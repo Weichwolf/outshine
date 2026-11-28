@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import (
@@ -156,6 +157,58 @@ def deck_bank_contacts(features, crossings, water):
             )
         planned.append(crossing)
     return planned
+
+
+def _bank_openings(leg, footprint, rim, width):
+    start = shapely.Point(leg.coords[0])
+    if not shapely.dwithin(footprint, start, 2e-6):
+        return ()
+    covered = [
+        part
+        for part in shapely.get_parts(leg.intersection(footprint))
+        if shapely.dwithin(part, start, 2e-6)
+    ]
+    stations = shapely.line_locate_point(
+        leg, shapely.points(shapely.get_coordinates(covered))
+    )
+    station = float(stations.max(initial=0))
+    if station >= leg.length - 2e-6:
+        return ()
+    exit_point = leg.interpolate(station)
+    tail = substring(leg, 0, min(station + width, leg.length))
+    gate = shapely.line_merge(rim.intersection(route_area(tail, width)))
+    return [
+        part
+        for part in shapely.get_parts(gate)
+        if part.geom_type == "LineString" and shapely.dwithin(part, exit_point, 2e-6)
+    ]
+
+
+def bank_walk_openings(features, decks, junctions, joined):
+    if not joined:
+        return decks
+    endpoints, routes = bridge_routes(features)
+    dry = shapely.union_all([patch.footprint for patch in junctions]).buffer(2e-6)
+    result = []
+    for deck in decks:
+        openings = []
+        if id(deck.span) in joined:
+            rim = deck.footprint.boundary.intersection(dry)
+            for way, mode, width in crossing_routes(deck, endpoints, routes):
+                if mode != "pedestrian":
+                    continue
+                for end in (way.coords[0], way.coords[-1]):
+                    for leg in endpoints[mode][end]:
+                        leg = shapely.reverse(leg) if leg.coords[-1] == end else leg
+                        openings.extend(_bank_openings(leg, deck.footprint, rim, width))
+        result.append(
+            replace(
+                deck, bank_contact=shapely.union_all([deck.bank_contact, *openings])
+            )
+            if openings
+            else deck
+        )
+    return result
 
 
 def approach_core(crossing):
