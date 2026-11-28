@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import shapely
+from shapely.ops import substring
 
 from outshine.terrain.ground_surface import (
     carriageway_footprint,
@@ -12,6 +13,7 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 
+from .elevated_rail import BALLAST_WIDTH
 from .rail_crossing_surface import RAIL_RISE_M, TRACK_LIFT_M, fit_crossing_surface
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
@@ -24,8 +26,9 @@ from .tram_rails import (
     track_strips,
 )
 
-HALF_BED_M = 2.6
+PREFERRED_HALF_BED_M = 2.6
 CONTACT_REACH_M = 15.0
+RESERVATION_GAP_M = 0.05
 GRID_M = 1e-6
 RECIPE = RailRecipe()
 
@@ -118,6 +121,38 @@ def _crossing_pavement(roads, paving, outline):
     return panels, local.union(infill, grid_size=GRID_M)
 
 
+def _track_approaches(line, contact, extent, reserved):
+    station = line.project(contact)
+    if min(station, line.length - station) < CONTACT_REACH_M:
+        return None
+    approach = substring(line, station - CONTACT_REACH_M, station + CONTACT_REACH_M)
+    clearances = [extent.boundary.distance(approach)]
+    if not reserved.is_empty:
+        clearances.append(reserved.distance(approach))
+    half_width = min(PREFERRED_HALF_BED_M, min(clearances) - RESERVATION_GAP_M - GRID_M)
+    if half_width < BALLAST_WIDTH / 2:
+        return None
+    allowance = half_width + RESERVATION_GAP_M
+    zone = extent.buffer(-allowance).difference(reserved.buffer(allowance))
+    path = next(
+        (
+            segment
+            for segment in shapely.get_parts(line.intersection(zone))
+            if segment.geom_type == "LineString" and segment.distance(contact) < GRID_M
+        ),
+        None,
+    )
+    if path is None:
+        return None
+    joined = path.project(contact)
+    if min(joined, path.length - joined) < CONTACT_REACH_M - GRID_M:
+        return None
+    outline = path.buffer(half_width, cap_style="flat", join_style="mitre")
+    if outline.geom_type != "Polygon" or outline.intersection(reserved).area > 1e-6:
+        return None
+    return path, outline, half_width
+
+
 def plan_level_crossings(
     graph, project, courses, extent, roads, blocked, vertices, quads
 ):
@@ -132,7 +167,7 @@ def plan_level_crossings(
     carriageways = carriageway_footprint(roads)
     paving = shapely.union_all(list(roads.values()), grid_size=GRID_M)
     fixed = shapely.union_all(blocked)
-    local = extent.buffer(-HALF_BED_M - 0.05)
+    local = extent.buffer(-BALLAST_WIDTH / 2 - RESERVATION_GAP_M)
     terrain = None
     placed = []
     for item in contacts:
@@ -150,32 +185,17 @@ def plan_level_crossings(
             continue
         permitted = contact.buffer(CONTACT_REACH_M)
         reserved = fixed.union(paving.difference(permitted))
-        zone = local.difference(reserved.buffer(HALF_BED_M + 0.05))
-        path = next(
-            (
-                segment
-                for segment in shapely.get_parts(arms[0].intersection(zone))
-                if segment.geom_type == "LineString"
-                and segment.distance(contact) < GRID_M
-            ),
-            None,
-        )
-        if (
-            path is None
-            or min(path.project(contact), path.length - path.project(contact))
-            < CONTACT_REACH_M
-        ):
+        track = _track_approaches(arms[0], contact, extent, reserved)
+        if track is None:
             continue
-        outline = path.buffer(HALF_BED_M, cap_style="flat", join_style="mitre")
-        if outline.geom_type != "Polygon" or outline.intersection(reserved).area > 1e-6:
-            continue
+        path, outline, half_width = track
         if terrain is None:
             terrain = shapely.STRtree(
                 shapely.polygons(vertices[terrain_triangles(quads), :2])
             )
         panels, contact_pavement = _crossing_pavement(roads, paving, outline)
         surface = fit_crossing_surface(
-            path, outline, contact_pavement, direction, vertices, terrain, HALF_BED_M
+            path, outline, contact_pavement, direction, vertices, terrain, half_width
         )
         if surface is not None:
             placed.append(
