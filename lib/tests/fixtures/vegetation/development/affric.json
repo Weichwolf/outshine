@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "utc": "2026-07-14T15:05:00Z",
+  "weather": "overcast",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "affric-sources.json",
+  "places": [
+    {
+      "id": "Affric-Near",
+      "latitude": 57.31353822,
+      "longitude": -4.8440494,
+      "heading_deg": 209,
+      "pitch_deg": -9,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Affric-Stand",
+      "latitude": 57.31360694,
+      "longitude": -4.84659817,
+      "heading_deg": 218,
+      "pitch_deg": -4,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Affric-Footpath": {
+      "origin": "Affric-Near",
+      "station_offsets_m": [
+        0,
+        -7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

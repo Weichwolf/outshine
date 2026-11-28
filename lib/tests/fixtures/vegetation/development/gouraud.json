@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "utc": "2026-10-04T12:47:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "gouraud-sources.json",
+  "places": [
+    {
+      "id": "Gouraud-Near",
+      "latitude": 33.42750984,
+      "longitude": -5.15599311,
+      "heading_deg": 152,
+      "pitch_deg": -7,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Gouraud-Stand",
+      "latitude": 33.4263776,
+      "longitude": -5.15494841,
+      "heading_deg": 257,
+      "pitch_deg": -3,
+      "support": "unpaved road"
+    }
+  ],
+  "walks": {
+    "Gouraud-Footpath": {
+      "origin": "Gouraud-Near",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

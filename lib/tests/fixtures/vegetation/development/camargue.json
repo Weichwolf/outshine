@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "utc": "2026-04-25T08:26:00Z",
+  "weather": "overcast",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "camargue-sources.json",
+  "places": [
+    {
+      "id": "Camargue-Near",
+      "latitude": 43.48907159,
+      "longitude": 4.40441486,
+      "heading_deg": 69,
+      "pitch_deg": -8,
+      "support": "sidewalk"
+    },
+    {
+      "id": "Camargue-Stand",
+      "latitude": 43.48893034,
+      "longitude": 4.40594541,
+      "heading_deg": 162,
+      "pitch_deg": -3,
+      "support": "sidewalk"
+    }
+  ],
+  "walks": {
+    "Camargue-Footpath": {
+      "origin": "Camargue-Near",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}
