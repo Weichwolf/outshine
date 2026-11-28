@@ -20,6 +20,32 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_ferry_route_leaves_open_water_between_landside_roads(self):
+        water = box(-24, -35, 24, 35)
+        road = {"class": "service"}
+        source = SimpleNamespace(
+            features=[
+                ("water", water, {"class": "river"}),
+                ("transportation", LineString([(-45, 0), (-25, 0)]), road),
+                ("transportation", LineString([(25, 0), (45, 0)]), road),
+                (
+                    "transportation",
+                    LineString([(-25, 0), (25, 0)]),
+                    {"class": "ferry"},
+                ),
+            ],
+            lat=0.0,
+            lon=0.0,
+            metres=np.full(2, 111000.0),
+            datum=0.0,
+            height=lambda xy: np.ones(len(xy)),
+        )
+        meshes = assemble(source, 45, water_plan=[WaterBody(water, 0.0)])
+        self.assertEqual(support_height(meshes["road"], (0, 0)).size, 0)
+        self.assertGreater(support_height(meshes["water"], (0, 0)).size, 0)
+        for x in (-35, 35):
+            self.assertGreater(support_height(meshes["road"], (x, 0)).size, 0)
+
     def test_local_mesh_uses_only_water_within_its_elevation_coverage(self):
         def height(xy):
             self.assertTrue((np.abs(xy) <= 30).all())
