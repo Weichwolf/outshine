@@ -25,10 +25,12 @@ from outshine.transport.passage_pavement import (
     profile_triangles,
     profile_vertices,
     sample_profile,
+    triangle_weights,
 )
 
 CLEARANCE_M = 2.60
 FLOOR_ABOVE_WATER_M = 0.25
+UNDERSIDE_ABOVE_WATER_M = 0.05
 GRADE_CHANGE_PER_M = 0.006
 PROFILE_REACH_M = 55
 PROFILE_SPACING_M = 1.75
@@ -218,6 +220,40 @@ def water_clearance(source, floors, points):
         lonlat = xy / source.metres + [source.lon, source.lat]
         heights[nearest] = np.maximum(heights[nearest], body.level_at(lonlat))
     return heights + FLOOR_ABOVE_WATER_M
+
+
+def fit_water_clearance(source, decks, floors):
+    eligible = connected_bridge_crossings(source.features, decks) if floors else ()
+    lifts = {}
+    for footprint, body in floors:
+        nearby = [c for c in eligible if c.footprint.intersects(footprint)]
+        if not nearby:
+            continue
+        vertices, faces = body.mesh(source, footprint)
+        triangles = vertices[faces]
+        areas = shapely.polygons(triangles[:, :, :2])
+        valid = shapely.area(areas) > 1e-10
+        triangles, areas = triangles[valid], areas[valid]
+        index = shapely.STRtree(areas)
+        for deck in nearby:
+            hits = index.query(deck.footprint, "intersects")
+            overlap = shapely.intersection(areas[hits], deck.footprint)
+            wet = shapely.area(overlap) > 0
+            xy, owners = shapely.get_coordinates(overlap[wet], return_index=True)
+            if not len(xy):
+                continue
+            source_triangles = triangles[hits[wet][owners]]
+            weights = triangle_weights(source_triangles[:, :, :2], xy)
+            water_z = (weights * source_triangles[:, :, 2]).sum(axis=1)
+            deficit = (water_z - deck.span.height(xy)).max()
+            lift = float(deficit + deck.thickness + UNDERSIDE_ABOVE_WATER_M)
+            lifts[id(deck)] = max(lift, lifts.get(id(deck), 0.0))
+    return [
+        replace(deck, span=replace(deck.span, elevation=deck.span.elevation + lift))
+        if (lift := lifts.get(id(deck), 0.0)) > 0
+        else deck
+        for deck in decks
+    ]
 
 
 def passage_routes(source, crossings, domain, water, floors, blocked, stairs):
@@ -466,6 +502,7 @@ def bridge_terrain(
     source, crossings, domain, water, roads, vertices, quads, terrain, stairs, floors
 ):
     decks = deck_bank_contacts(source.features, crossings, water)
+    decks = fit_water_clearance(source, decks, floors)
     fit_banks = bridge_bank_fitter(
         source, decks, domain, water, roads, vertices, terrain
     )
