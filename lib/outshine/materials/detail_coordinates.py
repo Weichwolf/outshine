@@ -24,6 +24,8 @@ VARIED_DETAILS = frozenset(
         "leaf litter",
         "redwood bark",
         "mangrove bark",
+        "mountain birch bark",
+        "birch forest floor",
         SAND_DETAIL,
         TREAD_DETAIL,
     )

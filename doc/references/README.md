@@ -160,6 +160,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Feuchtgebietsinventar](https://www.env.go.jp/nature/important_wetland/wetland/w239.html) ·
   [Lizenz und Namensnennung](https://www.biodic.go.jp/copyright/terms_of_service.html)
 
+- **Mehrstämmige Bergbirken im skandinavischen Fjäll**. Messungen bei Abisko
+  stützen die Zahl und Stärke der Stämme einer Bergbirke. Die Feldschicht
+  enthält Heidelbeere, Preiselbeere und Krähenbeere. Outshine nutzt die
+  Messungen für Wuchsformen und Unterwuchs in kartierten Waldflächen der
+  skandinavischen Birkenwald-Ökoregion.
+  [Friggens et al., Bergbirkenwald](vegetation/botany/2022-friggens-mountain-birch-understorey.pdf) ·
+  [Feldinventar am Njakajaure-Weg](https://www.stationlinne.se/sv/forskning-research/the-swedish-malaise-trap-project-smtp/traps/trap-id-50-abisko-birch-forest/)
+
 - **Offene Grasvegetation in Seronera und Tongariro**. Die Feldstudie von de
   Jonge et al. beschreibt die Grasschicht und die Regenzeiten der zentralen
   Serengeti. Das neuseeländische Department of Conservation beschreibt

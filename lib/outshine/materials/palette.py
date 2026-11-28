@@ -41,6 +41,13 @@ SURFACES = {
     "black mangrove leaves": ((0.097, 0.166, 0.057), 0.56),
     "mangrove sediment": ((0.146, 0.117, 0.075), 0.89),
     "mangrove margin": ((0.097, 0.145, 0.043), 0.90),
+    "mountain birch bark": ((0.435, 0.407, 0.352), 0.93),
+    "mountain birch leaves": ((0.100, 0.221, 0.047), 0.58),
+    "bilberry leaves": ((0.126, 0.226, 0.057), 0.62),
+    "lingonberry leaves": ((0.079, 0.177, 0.046), 0.49),
+    "crowberry leaves": ((0.074, 0.143, 0.037), 0.66),
+    "birch forest floor": ((0.109, 0.132, 0.052), 0.94),
+    "birch forest footpath": ((0.169, 0.141, 0.099), 0.94),
     "regional soil": ((0.19, 0.16, 0.105), 0.95),
     "grass": ((0.097, 0.145, 0.043), 0.9),
     "grass blades": ((0.083, 0.165, 0.037), 0.86),
@@ -129,6 +136,7 @@ SURFACES = {
 METALLIC = {"rail head": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
 GROUND_BLENDS = {
+    "birch forest footpath": "birch forest floor",
     "mangrove margin": "mangrove sediment",
     "meadow": "forest floor",
     "unpaved path": "forest floor",
@@ -140,6 +148,10 @@ GROUND_BLENDS = {
     **{profile.tread: profile.sand for profile in SAND_PROFILES.values()},
 }
 DIFFUSE_TRANSMISSION = {
+    "mountain birch leaves": 0.29,
+    "bilberry leaves": 0.27,
+    "lingonberry leaves": 0.19,
+    "crowberry leaves": 0.20,
     "red mangrove leaves": 0.24,
     "black mangrove leaves": 0.22,
     "redwood foliage": 0.18,

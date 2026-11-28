@@ -41,6 +41,7 @@ from outshine.transport.bridge_contacts import bank_cuts
 from outshine.transport.bridges import draw_water_crossings, plan_water_crossings
 from outshine.transport.viaducts import elevated_outline
 from outshine.vegetation.mangroves import MANGROVE_PROFILE, mangrove_sites
+from outshine.vegetation.mountain_birch import BIRCH_PROFILE, birch_sites
 from outshine.vegetation.redwood import REDWOOD_PROFILE, redwood_sites
 from outshine.vegetation.regional_canopy import crown_reach, rooted_crowns
 from outshine.vegetation.river_park_trees import riverside_verges, verge_tree_sites
@@ -70,6 +71,7 @@ class RegionalStands:
     verges: shapely.Geometry
     redwoods: tuple[np.ndarray, np.ndarray] | None = None
     mangroves: tuple[np.ndarray, np.ndarray] | None = None
+    birches: tuple[np.ndarray, np.ndarray] | None = None
 
 
 REGIONAL_LAND = (
@@ -574,6 +576,7 @@ def regional_stands(
     exclude=None,
     redwood=None,
     mangrove_atlas=None,
+    birch=None,
 ):
     reach = max(radius, crown_reach(focal)) + MIN_STEM_SPACING_M
     extent = box(-reach, -reach, reach, reach)
@@ -626,7 +629,19 @@ def regional_stands(
         if mangrove_atlas is not None
         else None
     )
-    return RegionalStands(woodland, riverside, verges, redwoods, mangroves)
+    birches = (
+        birch_sites(
+            source,
+            habitat(source, stems=False, features=features),
+            reach,
+            seed,
+            birch,
+            receipts,
+        )
+        if birch is not None
+        else None
+    )
+    return RegionalStands(woodland, riverside, verges, redwoods, mangroves, birches)
 
 
 def regional_meshes(
@@ -675,6 +690,7 @@ def regional_meshes(
                     (stands.woodland, ("regional wood",), None),
                     (stands.riverside, ("grass", "regional soil"), None),
                     (stands.redwoods, ("regional wood",), REDWOOD_PROFILE),
+                    (stands.birches, ("regional wood",), BIRCH_PROFILE),
                     (
                         stands.mangroves,
                         (

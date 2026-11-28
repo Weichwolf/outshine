@@ -52,6 +52,14 @@ from outshine.vegetation.mojave_sites import (
     mojave_woodland,
     mojave_yuccas,
 )
+from outshine.vegetation.mountain_birch import (
+    BIRCH_ECOREGION,
+    BIRCH_FLOOR,
+    BIRCH_PATH,
+    birch_batches,
+    birch_field,
+    birch_mask,
+)
 from outshine.vegetation.open_cover import (
     ACACIA_COMMIPHORA_BUSHLANDS,
     MOJAVE_DESERT,
@@ -332,6 +340,9 @@ class ReferenceScene:
         atlas_path = config.get("vegetation_atlas")
         atlas = VegetationAtlas(atlas_path) if atlas_path is not None else None
         sample = atlas.sample(self.source.lat, self.source.lon) if atlas else None
+        self.birch_atlas = (
+            atlas if sample and sample.ecoregion_id == BIRCH_ECOREGION else None
+        )
         self.mangrove_atlas = (
             atlas
             if sample and sample.ecoregion_id == BAHAMIAN_ANTILLEAN_MANGROVES
@@ -461,6 +472,11 @@ class ReferenceScene:
 
     def local_material(self, name, vertices, faces):
         base = self.soil_surfaces.get(name, name)
+        if self.birch_atlas is not None:
+            if name == "forest floor":
+                base = BIRCH_FLOOR
+            elif name == "unpaved path":
+                base = BIRCH_PATH
         if self.mangrove_atlas is not None and name == "grass":
             base = MANGROVE_MARGIN
         elif self.mangrove_atlas is not None and name in MANGROVE_GROUND and len(faces):
@@ -541,6 +557,7 @@ class ReferenceScene:
             exclude=self.woodland_exclusion,
             redwood=self.redwood_evidence if self.redwood_atlas is not None else None,
             mangrove_atlas=self.mangrove_atlas,
+            birch=self.birch_evidence if self.birch_atlas is not None else None,
         )
 
     def redwood_evidence(self, xy):
@@ -548,6 +565,9 @@ class ReferenceScene:
 
     def mangrove_evidence(self, xy):
         return mangrove_mask(self.mangrove_atlas, self.source, xy)
+
+    def birch_evidence(self, xy, *, field=False):
+        return birch_mask(self.birch_atlas, self.source, xy, field=field)
 
     def woodland_exclusion(self, xy):
         exclude = np.zeros(len(xy), dtype=bool)
@@ -557,6 +577,8 @@ class ReferenceScene:
             exclude |= self.redwood_evidence(xy)
         if self.mangrove_atlas is not None:
             exclude |= self.mangrove_evidence(xy)
+        if self.birch_atlas is not None:
+            exclude |= self.birch_evidence(xy)
         return exclude
 
     def grass_and_understory(self, seed):
@@ -579,14 +601,28 @@ class ReferenceScene:
             yield from self.open_cover.batches(self.local, self.eye, seed)
         if "forest floor" in self.local:
             redwood = self.redwood_evidence if self.redwood_atlas is not None else None
+            birch = (
+                partial(self.birch_evidence, field=True)
+                if self.birch_atlas is not None
+                else None
+            )
             yield from woodland_cover(
                 self.local["forest floor"],
                 self.source,
                 self.woodland_floor,
                 self.eye,
                 seed,
-                exclude=redwood,
+                exclude=redwood or birch,
             )
+            if birch is not None:
+                yield from birch_field(
+                    self.local["forest floor"],
+                    self.source,
+                    self.woodland_floor,
+                    self.eye,
+                    seed,
+                    birch,
+                )
             if redwood is not None and self.stands.redwoods is not None:
                 xy, marks = self.stands.redwoods
                 near = np.linalg.norm(xy - self.eye[:2], axis=1) < 84
@@ -627,6 +663,8 @@ class ReferenceScene:
             return mangrove_margin(
                 self.mangrove_atlas, self.source, np.asarray(vertices)[:, :2]
             )
+        if name == BIRCH_PATH:
+            name = "unpaved path"
         sand_tread = self.sand is not None and name == self.sand.tread
         if (
             (name == "mojave footpath" or sand_tread)
@@ -677,6 +715,10 @@ class ReferenceScene:
                 250,
                 eye_route=eye_route,
             )
+        if self.stands.birches is not None:
+            yield from birch_batches(
+                self.local, self.stands.birches, self.eye[:2], 250, eye_route=eye_route
+            )
         yield from tree_batches(
             self.source,
             250,
@@ -698,4 +740,5 @@ class ReferenceScene:
                 self.woodland_floor,
                 self.eye,
                 seed,
+                exclude=self.birch_evidence if self.birch_atlas is not None else None,
             )

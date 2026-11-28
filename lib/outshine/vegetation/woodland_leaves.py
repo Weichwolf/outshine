@@ -4,10 +4,26 @@ from dataclasses import replace
 from functools import cache
 
 import numpy as np
+from scipy.spatial import ConvexHull
 
 from outshine.vegetation.blade_surface import Blade
 
 KITE_FACES = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int32)
+
+
+def crown_sector_hulls(leaves, sectors, directions):
+    """Keep coarse crown lobes inside the detailed foliage's directional envelope."""
+    for sector in np.unique(sectors):
+        patch = leaves[sectors == sector]
+        if len(patch) < 12:
+            continue
+        tips = np.unique(patch[np.argmax(patch @ directions.T, axis=0)], axis=0)
+        hull = ConvexHull(tips)
+        faces = hull.simplices.copy()
+        a, b, c = tips[faces].transpose(1, 0, 2)
+        reverse = np.sum(np.cross(b - a, c - a) * hull.equations[:, :3], axis=1) < 0
+        faces[reverse] = faces[reverse, ::-1]
+        yield tips, faces
 
 
 def chestnut_blades():

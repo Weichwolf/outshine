@@ -26,6 +26,8 @@ DETAIL_SCALES = {
     "granodiorite": (2.31, 38.9, 0.012),
     "redwood bark": (2.42, 14.8, 0.088),
     "mangrove bark": (1.21, 12.7, 0.011),
+    "mountain birch bark": (1.67, 13.3, 0.014),
+    "birch forest floor": (2.73, 29.5, 0.023),
     SAND_DETAIL: (1.41, 34.7, 0.010),
     TREAD_DETAIL: (1.41, 34.7, 0.016),
 }
@@ -58,6 +60,7 @@ SURFACE_DETAIL = {
     "mojave footpath": "compacted",
     "granodiorite rock": "granodiorite",
     "forest floor": "leaf litter",
+    "birch forest floor": "birch forest floor",
     "wetland": "soil",
     "regional wood": CANOPY_DETAIL,
     "needle crown": CROWN_DETAIL,
@@ -70,6 +73,7 @@ SURFACE_DETAIL = {
     "vineyard": "grass",
     "orchard": "grass",
     "unpaved path": "compacted",
+    "birch forest footpath": "compacted",
     "unpaved road": "compacted road",
     "savanna unpaved road": "compacted road",
     "patagonian unpaved road": "compacted road",
@@ -86,6 +90,7 @@ SURFACE_DETAIL = {
     "redwood bark": "redwood bark",
     "red mangrove bark": "mangrove bark",
     "black mangrove bark": "mangrove bark",
+    "mountain birch bark": "mountain birch bark",
     "umbrella thorn bark": "umbrella thorn bark",
     "joshua tree bark": "umbrella thorn bark",
     "mojave yucca bark": "umbrella thorn bark",
@@ -219,6 +224,8 @@ def ground_detail(name):
         TREAD_DETAIL,
         "redwood bark",
         "mangrove bark",
+        "mountain birch bark",
+        "birch forest floor",
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -309,6 +316,21 @@ def ground_detail(name):
         roughness = 0.88 + 0.045 * fine + 0.06 * seam
         height = 0.0011 * grain - 0.0038 * seam + 0.0014 * salt
         macro = 0.5 + 0.14 * noise(rng, 26)
+    elif name == "mountain birch bark":
+        lenticels = np.clip((noise(rng, (2.2, 18)) - 1.12) * 1.45, 0, 1)
+        scars = np.clip((noise(rng, (12, 23)) - 0.53) * 1.18, 0, 1)
+        blotches = np.clip((noise(rng, (47, 63)) - 0.2) * 0.89, 0, 1)
+        tint = 0.96 + 0.087 * grain - 0.42 * lenticels - 0.51 * scars - 0.41 * blotches
+        roughness = 0.82 + 0.085 * scars + 0.045 * fine
+        height = 0.0012 * grain - 0.0018 * lenticels - 0.0046 * scars
+        macro = 0.5 + 0.17 * noise(rng, 12)
+    elif name == "birch forest floor":
+        moss = np.clip(0.46 + 0.27 * patches + 0.10 * grain, 0, 1)
+        litter = np.clip(0.57 + 0.23 * noise(rng, (2.7, 6.8)) - 0.63 * moss, 0, 1)
+        tint = 0.79 + 0.35 * moss + 0.093 * fine - 0.115 * litter
+        roughness = 0.79 + 0.095 * litter + 0.12 * moss
+        height = 0.0034 * moss + 0.0019 * litter + 0.00060 * grain
+        macro = 0.5 + 0.15 * noise(rng, 28.4)
     elif name in (SAND_DETAIL, TREAD_DETAIL):
         tint, roughness, height, macro = aeolian_sand(
             rng, fine, grain, tread=name == TREAD_DETAIL

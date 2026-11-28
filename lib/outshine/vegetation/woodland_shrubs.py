@@ -99,7 +99,7 @@ def shrub_mesh(plan, bark, foliage, blade_segments=3):
     return products, reach
 
 
-def woodland_shrubs(mesh, source, domain, eye, seed):
+def woodland_shrubs(mesh, source, domain, eye, seed, *, exclude=None):
     if domain is None or domain.is_empty:
         return
     centre = eye[:2]
@@ -123,6 +123,8 @@ def woodland_shrubs(mesh, source, domain, eye, seed):
     active = (marks[:, 2] < fade * (0.24 + 0.61 * np.maximum(0, patches))) & (
         shapely.contains_xy(habitat, *xy.T)
     )
+    if exclude is not None:
+        active &= ~exclude(xy)
     xy, marks = xy[active], marks[active]
     elevations = surface_elevations(mesh, xy)
     anchors = np.column_stack((xy, elevations - 0.025))
