@@ -5,9 +5,13 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 import numpy as np
+import shapely
+from shapely.ops import substring
 
 from .route_graph import ROADS
 from .route_tiles import geography
+
+DESIGN_TIE_IN_M = 65.0
 
 
 @dataclass(frozen=True)
@@ -15,6 +19,44 @@ class BridgeApproach:
     points: np.ndarray
     entry: bool
     exit: bool
+
+
+def _tie_in(approach, width):
+    points = np.asarray(approach.coords)
+    stations = np.r_[0.0, np.linalg.norm(np.diff(points, axis=0), axis=1).cumsum()]
+    start = np.maximum(4.0, stations[:-1] + 0.75 * width)
+    stop = np.minimum(stations[-1] - 4, stations[1:])
+    stop = np.minimum(stop, DESIGN_TIE_IN_M + width)
+    valid = stop > start + 1e-3
+    if not valid.any():
+        return None
+    choice = np.clip(DESIGN_TIE_IN_M, start[valid], stop[valid] - 1e-3)
+    return substring(
+        approach, 0, float(choice[np.argmin(abs(choice - DESIGN_TIE_IN_M))])
+    )
+
+
+def extend_carriageway(line, width, approaches):
+    anchors, mouths, extensions = [], [], []
+    coords = np.asarray(line.coords)
+    for end, approach in enumerate(approaches):
+        if approach is None:
+            continue
+        tied = _tie_in(shapely.LineString(approach.points), width)
+        if tied is None:
+            return None
+        route = np.asarray(tied.coords)
+        direction = route[-1] - route[-2]
+        side = direction[::-1] * [1, -1] / np.linalg.norm(direction)
+        anchors.append(
+            shapely.LineString(route[-1] + np.outer([-width / 2, width / 2], side))
+        )
+        mouths.append(shapely.Point(route[0]))
+        extensions.append(tied)
+        coords = (
+            np.vstack((coords, route[1:])) if end else np.vstack((route[:0:-1], coords))
+        )
+    return shapely.LineString(coords), anchors, mouths, extensions
 
 
 def mapped_approaches(graph, project):
