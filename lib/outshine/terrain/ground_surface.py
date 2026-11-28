@@ -146,7 +146,9 @@ def _path_footprints(paths, carriageways):
         yield material, footprint
 
 
-def at_grade_routes(features, domain, *, focal=None, replaced_paths=()):
+def at_grade_routes(
+    features, domain, *, focal=None, replaced_paths=(), road_widths=None
+):
     footprints = {name: [] for name in ROUTE_MATERIALS}
     carriageways, paths = [], []
     for geom, props in features:
@@ -184,7 +186,12 @@ def at_grade_routes(features, domain, *, focal=None, replaced_paths=()):
                 if part.is_empty:
                     continue
                 if material in CARRIAGEWAY_MATERIALS:
-                    area = route_area(part, width)
+                    adjusted = (
+                        road_widths.get(shapely.normalize(part), width)
+                        if road_widths
+                        else width
+                    )
+                    area = route_area(part, adjusted)
                     carriageways.append((part, area))
                     footprints[material].append(area)
                 else:

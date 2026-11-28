@@ -786,6 +786,16 @@ def ground_surfaces(
         portal_approaches=getattr(source, "road_tunnel_approaches", None),
     )
     if tunnels:
+        road_widths = {
+            line: width for tunnel in tunnels for line, width in tunnel.road_widths
+        }
+        if road_widths:
+            roads = at_grade_routes(
+                paved, extent, replaced_paths=replaced_paths, road_widths=road_widths
+            )
+            if routes:
+                roads["road"] = roads["road"].union(pavement, grid_size=1e-6)
+                roads["unpaved road"] = roads["unpaved road"].difference(pavement)
         for tunnel in tunnels:
             if tunnel.lift is not None:
                 vertices[tunnel.lift.vertices, 2] += tunnel.lift.displacement
