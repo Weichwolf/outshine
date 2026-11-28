@@ -1,10 +1,12 @@
-"""Join evidenced single-track level crossings to the paved ground."""
+"""Join evidenced level crossings to the paved ground."""
 
 from collections import defaultdict
 from dataclasses import dataclass
 
 import numpy as np
 import shapely
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from shapely.ops import substring
 
 from outshine.terrain.ground_surface import (
@@ -14,10 +16,15 @@ from outshine.terrain.ground_surface import (
 )
 
 from .elevated_rail import BALLAST_WIDTH
-from .rail_crossing_surface import RAIL_RISE_M, TRACK_LIFT_M, fit_crossing_surface
+from .rail_crossing_surface import (
+    RAIL_RISE_M,
+    TRACK_LIFT_M,
+    CrossingTrack,
+    fit_crossing_surface,
+)
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
-from .rail_switch_hardware import drape_section, sleeper_footprints
+from .rail_switch_hardware import TREAD_WIDTH_M, drape_section, sleeper_footprints
 from .route_tiles import geography
 from .tram_rails import (
     FLANGEWAY_DEPTH_M,
@@ -57,13 +64,11 @@ def _pavement_direction(graph, node, project):
     return direction / length if length > 1e-6 else None
 
 
-def _strips(line, offset, width, domain):
-    return shapely.union_all(
-        track_strips((line,), offset, width), grid_size=GRID_M
-    ).intersection(domain, grid_size=GRID_M)
+def _strips(axes, offset, width, domain):
+    return clip_route_areas(track_strips(axes, offset, width), domain)
 
 
-def _meshes(surface, outline, line, roads):
+def _meshes(surface, outline, axes, roads):
     roads = {name: clip_route_areas((mask,), outline) for name, mask in roads.items()}
     paving = shapely.union_all(list(roads.values()), grid_size=GRID_M)
     track = outline.difference(paving, grid_size=GRID_M)
@@ -78,13 +83,16 @@ def _meshes(surface, outline, line, roads):
 
     running = (RECIPE.gauge_m + RAIL_HEAD_WIDTH_M) / 2
     flange = (RECIPE.gauge_m - FLANGEWAY_WIDTH_M) / 2
-    heads = _strips(line, running, RAIL_HEAD_WIDTH_M, outline)
-    grooves = _strips(line, flange, FLANGEWAY_WIDTH_M, paving)
+    heads = _strips(axes, running, RAIL_HEAD_WIDTH_M, outline)
+    grooves = _strips(axes, flange, FLANGEWAY_WIDTH_M, paving)
     heads = heads.difference(grooves.buffer(4 * GRID_M), grid_size=GRID_M)
+    treads = _strips(axes, running, TREAD_WIDTH_M, outline)
+    if not heads.buffer(5 * GRID_M).covers(treads):
+        return None
     ramp = SECTION[5, 1] - SECTION[6, 1]
-    web = _strips(line, running, 2 * SECTION[3, 0], track)
-    foot = _strips(line, running, SECTION[1, 0] - SECTION[0, 0], track)
-    sleepers = sleeper_footprints((line,), outline, RECIPE).intersection(
+    web = _strips(axes, running, 2 * SECTION[3, 0], track)
+    foot = _strips(axes, running, SECTION[1, 0] - SECTION[0, 0], track)
+    sleepers = sleeper_footprints(axes, outline, RECIPE).intersection(
         track, grid_size=GRID_M
     )
     panels = paving.difference(shapely.union_all([heads, grooves]), grid_size=GRID_M)
@@ -153,6 +161,53 @@ def _track_approaches(line, contact, extent, reserved):
     return path, outline, half_width
 
 
+@dataclass(frozen=True, slots=True)
+class CrossingRequest:
+    contact: shapely.Point
+    course: shapely.LineString
+    road_direction: np.ndarray
+
+    def prepare(self, extent, paving, protected):
+        permitted = self.contact.buffer(CONTACT_REACH_M)
+        reserved = protected.union(paving.difference(permitted))
+        track = _track_approaches(self.course, self.contact, extent, reserved)
+        return CrossingTrack(*track, self.road_direction) if track is not None else None
+
+
+def _track_groups(tracks):
+    footprints = np.asarray([track.footprint for track in tracks])
+    i, j = shapely.STRtree(footprints).query(footprints, "intersects")
+    overlap = shapely.area(shapely.intersection(footprints[i], footprints[j])) > 1e-6
+    count = len(tracks)
+    adjacency = coo_matrix(
+        (np.ones(overlap.sum()), (i[overlap], j[overlap])), shape=(count, count)
+    )
+    groups, labels = connected_components(adjacency, directed=False)
+    return [np.flatnonzero(labels == group) for group in range(groups)]
+
+
+def _build_crossing(tracks, roads, paving, vertices, terrain):
+    axes = np.asarray([track.axis for track in tracks])
+    i, j = np.triu_indices(len(tracks), k=1)
+    if np.any(
+        shapely.dwithin(axes[i], axes[j], RECIPE.sleeper_length_m + RESERVATION_GAP_M)
+    ):
+        return None
+    outline = tracks[0].footprint
+    if len(tracks) > 1:
+        outline = shapely.union_all(
+            [track.footprint for track in tracks], grid_size=GRID_M
+        )
+    if outline.geom_type != "Polygon":
+        return None
+    panels, contact_pavement = _crossing_pavement(roads, paving, outline)
+    surface = fit_crossing_surface(tracks, outline, contact_pavement, vertices, terrain)
+    if surface is None:
+        return None
+    products = _meshes(surface, outline, tuple(axes), panels)
+    return LevelCrossing(outline, products) if products else None
+
+
 def plan_level_crossings(
     graph, project, courses, extent, roads, blocked, vertices, quads
 ):
@@ -168,8 +223,7 @@ def plan_level_crossings(
     paving = shapely.union_all(list(roads.values()), grid_size=GRID_M)
     fixed = shapely.union_all(blocked)
     local = extent.buffer(-BALLAST_WIDTH / 2 - RESERVATION_GAP_M)
-    terrain = None
-    placed = []
+    requests = []
     for item in contacts:
         arms = by_node[item.rail]
         xy = project(*np.asarray([geography(item.rail.point)]).T)[0]
@@ -183,23 +237,38 @@ def plan_level_crossings(
         direction = _pavement_direction(graph, item.road, project)
         if direction is None:
             continue
-        permitted = contact.buffer(CONTACT_REACH_M)
-        reserved = fixed.union(paving.difference(permitted))
-        track = _track_approaches(arms[0], contact, extent, reserved)
-        if track is None:
-            continue
-        path, outline, half_width = track
-        if terrain is None:
-            terrain = shapely.STRtree(
-                shapely.polygons(vertices[terrain_triangles(quads), :2])
-            )
-        panels, contact_pavement = _crossing_pavement(roads, paving, outline)
-        surface = fit_crossing_surface(
-            path, outline, contact_pavement, direction, vertices, terrain, half_width
+        request = CrossingRequest(contact, arms[0], direction)
+        if (track := request.prepare(extent, paving, fixed)) is not None:
+            requests.append((request, track))
+    if not requests:
+        return ()
+    candidates, tracks = zip(*requests, strict=True)
+    terrain = shapely.STRtree(shapely.polygons(vertices[terrain_triangles(quads), :2]))
+    placed = []
+    protected = fixed
+    for group in _track_groups(tracks):
+        selected = []
+        for i in group:
+            track = tracks[i]
+            if protected.intersection(track.footprint).area > 1e-6:
+                track = candidates[i].prepare(extent, paving, protected)
+            if track is not None:
+                selected.append(track)
+        crossing = (
+            _build_crossing(selected, roads, paving, vertices, terrain)
+            if selected
+            else None
         )
-        if surface is not None:
-            placed.append(
-                LevelCrossing(outline, _meshes(surface, outline, path, panels))
-            )
-            fixed = fixed.union(outline)
+        if crossing is not None:
+            placed.append(crossing)
+            protected = protected.union(crossing.footprint)
+        elif len(group) > 1:
+            for i in group:
+                track = candidates[i].prepare(extent, paving, protected)
+                if track is None:
+                    continue
+                crossing = _build_crossing((track,), roads, paving, vertices, terrain)
+                if crossing is not None:
+                    placed.append(crossing)
+                    protected = protected.union(crossing.footprint)
     return tuple(placed)
