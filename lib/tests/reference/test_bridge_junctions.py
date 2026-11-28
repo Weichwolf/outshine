@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import lattice
 from outshine.transport.bridges import (
     WaterCrossing,
@@ -20,6 +21,48 @@ from shapely.geometry import LineString, MultiLineString, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_curved_cycleway_joins_deck_and_ground_across_its_width(self):
+        water = box(-40, -95, 40, 95)
+        cycleway = {"class": "path", "subclass": "cycleway", "surface": "paved"}
+        bridge = {"brunnel": "bridge", "layer": 2}
+        turn = LineString([(-50, 6), (-61, 6), (-74, 12), (-132, 14)])
+        source = SimpleNamespace(
+            features=[
+                ("water", water, {}),
+                ("transportation", box(-50, -9, 50, 9), bridge | {"class": "bridge"}),
+                (
+                    "transportation",
+                    LineString([(-50, 0), (50, 0)]),
+                    bridge | {"class": "trunk"},
+                ),
+                ("transportation", LineString([(-50, 6), (50, 6)]), cycleway | bridge),
+                ("transportation", turn, cycleway),
+            ],
+            height=lambda xy: np.where(xy[:, 1] >= 5, 4.0, 5.0),
+            datum=0.0,
+            lat=0.0,
+            lon=0.0,
+            metres=np.full(2, 111000.0),
+        )
+        meshes = assemble(source, 135, water_plan=[WaterBody(water, -4.0)])
+        paving = indexed_surface_elevations(meshes["paving"])
+        xy = shapely.get_coordinates(
+            shapely.line_interpolate_point(turn, np.linspace(0, 8, 81))
+        )
+        stations = (
+            xy[:, None, :] + np.c_[np.zeros(7), np.linspace(-0.85, 0.85, 7)]
+        ).reshape(-1, 2)
+        z = paving(stations).reshape(-1, 7)
+        np.testing.assert_allclose(z[0], 5.0, atol=2e-6)
+        self.assertTrue(np.isfinite(z).all())
+        self.assertLessEqual(np.max(abs(np.diff(z, axis=0))) / 0.1, 0.08001)
+        self.assertLess(z[-1, 3], 5.0)
+        self.assertTrue(
+            np.isfinite(
+                indexed_surface_elevations(meshes["sidewalk"])([[-131, 13.96]])
+            ).all()
+        )
+
     def test_adjacent_outline_keeps_the_river_span_at_both_crop_sizes(self):
         water = box(-40, -80, 40, 80)
         bridge = {"brunnel": "bridge", "layer": 2}

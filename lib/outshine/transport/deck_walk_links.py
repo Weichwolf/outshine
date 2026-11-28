@@ -118,7 +118,9 @@ def branch_bands(branches, reach):
     return bands, ends
 
 
-def fit_deck_link(footprint, ground, lattice, port, deck, stair_edge, deck_edge, ends):
+def fit_deck_link(
+    footprint, ground, lattice, port, height, stair_edge, deck_edge, ends
+):
     mesh = patch_mesh(
         footprint, ground.heights, lattice, 0.72, breaks=ground.breaks_in(footprint)
     )
@@ -127,13 +129,16 @@ def fit_deck_link(footprint, ground, lattice, port, deck, stair_edge, deck_edge,
     pins = {}
     for edge, values in [
         (stair_edge, np.full(len(xy), port.elevation)),
-        (deck_edge, deck.span.height(xy)),
+        (deck_edge, height(xy)),
         *((end, mesh.vertices[:, 2]) for end in ends),
     ]:
         on = np.flatnonzero(shapely.dwithin(points, edge, 2e-6))
-        if len(on) < 2:
+        if len(on) < 2 or not np.isfinite(values[on]).all():
             return None
-        pins.update((int(i), values[i]) for i in on)
+        for i in on:
+            if i in pins and abs(pins[i] - values[i]) > 2e-6:
+                return None
+            pins[int(i)] = values[i]
     frames = np.broadcast_to(np.eye(2) / MAXIMUM_GRADE, (len(mesh.triangles), 2, 2))
     fitted = fit_surface_heights(
         mesh, frames, fixed=pins, budget=HeightBudget(time_limit_s=1)
@@ -184,7 +189,7 @@ def deck_walk_links(
                 ground,
                 vertices[0, :2],
                 port,
-                deck,
+                deck.span.height,
                 stair_edge,
                 deck_edge,
                 ends,
