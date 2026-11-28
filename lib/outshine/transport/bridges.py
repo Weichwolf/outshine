@@ -14,6 +14,7 @@ from outshine.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.transport.water_span import WaterSpan, fit_walkway_span, solve_water_span
 
 STAIR_SOFFIT_THICKNESS = 0.40
+SOFFIT_EDGE_MARGIN = 0.22
 
 
 def cap_mesh(polygon, height):
@@ -73,6 +74,7 @@ def slab(
         slab_walls(meshes, material, polygon, height, thickness)
         return
     shoulder = polygon.difference(recess)
+    shallow = polygon.intersection(recess)
     slab_walls(meshes, material, polygon, height, STAIR_SOFFIT_THICKNESS)
     slab_walls(
         meshes,
@@ -81,7 +83,7 @@ def slab(
         lambda xy: height(xy) - STAIR_SOFFIT_THICKNESS,
         thickness - STAIR_SOFFIT_THICKNESS,
     )
-    for area, depth in [(shoulder, thickness), (recess, STAIR_SOFFIT_THICKNESS)]:
+    for area, depth in [(shoulder, thickness), (shallow, STAIR_SOFFIT_THICKNESS)]:
         vertices, triangles = cap_mesh(area, height)
         meshes.add(material, vertices - [0, 0, depth], triangles[:, ::-1])
 

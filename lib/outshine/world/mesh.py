@@ -773,6 +773,7 @@ def ground_surfaces(
             else c
             for c in crossings
         ]
+    lower_cycleways = [path for landing in cycleways for path in landing.lower_paths]
     carried = junction_pavement(transport, crossings, junctions, joined_spans, roads)
     if routes:
         pavement = track_paving.intersection(junction_area, grid_size=1e-6)
@@ -807,6 +808,7 @@ def ground_surfaces(
     earthworks = (
         [(passage, passage.route.material) for passage in passages]
         + [(landing.path, landing.path.route.material) for landing in cycleways]
+        + [(path, path.route.material) for path in lower_cycleways]
         + [(link, link.material) for link in links]
         + [(landing, landing.material) for landing in [*landings, *aprons]]
         + [(a, "road") for a in approaches if a.footprint.intersects(extent)]
@@ -973,7 +975,7 @@ def ground_surfaces(
     graded = {
         i: item for i, item in enumerate(earthworks, start=first_stair + len(pieces))
     }
-    passage_ports = [
+    passage_ports = [path.joined_edge for path in lower_cycleways] + [
         contact.opening
         for passage in passages
         for contact in passage.route.stair_contacts
@@ -1082,6 +1084,7 @@ def ground_surfaces(
             for shape in [
                 *passages,
                 *(landing.path for landing in cycleways),
+                *lower_cycleways,
                 *bank_grades,
                 *rail_approaches.values(),
                 *(formation for formation, _ in surface_rails),

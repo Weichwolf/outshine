@@ -2,6 +2,7 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
+import shapely
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import at_grade_routes
@@ -20,6 +21,37 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class BridgePassageTest(unittest.TestCase):
+    def test_soffit_recess_opens_both_faces_of_an_oblique_deck(self):
+        polygon = Polygon(
+            [(4.3, -245.44), (-6.3, 197.62), (20.74, 198.15), (31.34, -244.91)]
+        )
+        recess = box(-12, 189.64, 25, 191.88)
+        portal = box(recess.bounds[0], 189.9, recess.bounds[2], 191.6)
+        meshes = Meshes()
+        slab(
+            meshes,
+            "bridge deck",
+            polygon,
+            lambda xy: np.full(len(xy), 5.0),
+            3.2,
+            recess=recess,
+        )
+        vertices, faces = meshes["bridge deck"]
+        triangles = np.asarray(vertices)[faces]
+        sides = (
+            np.abs(
+                np.cross(
+                    triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]
+                )[:, 2]
+            )
+            < 1e-9
+        )
+        below_soffit = triangles[:, :, 2].min(axis=1) < 4.6 - 1e-9
+        walls = shapely.convex_hull(
+            shapely.polygons(triangles[sides & below_soffit, :, :2])
+        )
+        self.assertFalse(shapely.intersects(walls, portal).any())
+
     def test_closed_slab_points_outward_with_reversed_rings(self):
         polygon = Polygon(
             [(0, 0), (0, 8), (8, 8), (8, 0)],
