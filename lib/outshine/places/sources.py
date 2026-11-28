@@ -113,7 +113,14 @@ def _retain(path, data):
 
 
 def acquire(
-    source, root, *, fetch=False, optional=False, max_bytes=16 * 1024**2, timeout_s=60
+    source,
+    root,
+    *,
+    fetch=False,
+    optional=False,
+    pins=None,
+    max_bytes=16 * 1024**2,
+    timeout_s=60,
 ):
     kind, tile, url = source
     tile = tile_tuple(tile)
@@ -125,6 +132,14 @@ def acquire(
         or not 0 < timeout_s <= 120
     ):
         raise ValueError("bounded source payload and timeout required")
+    if pins is not None and url in pins and pins[url] is None:
+        return {
+            "kind": kind,
+            "tile": list(tile),
+            "url": url,
+            "missing": True,
+            "reason": "Pinned source is unavailable",
+        }
     suffix = ".pbf" if kind == "vector" else ".webp"
     path = (
         Path(root)

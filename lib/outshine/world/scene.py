@@ -316,7 +316,9 @@ class ReferenceScene:
             transport_domain=transport_domain,
             pins=pins,
         )
-        self.far, self.faces, receipts = terrain_horizon(self.source, cache, 250)
+        self.far, self.faces, receipts = terrain_horizon(
+            self.source, cache, 250, pins=pins
+        )
         self.terrain_cover_sources = (
             self.source,
             place,

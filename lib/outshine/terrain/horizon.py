@@ -11,7 +11,45 @@ from outshine.places.sources import acquire
 HORIZON_RANGE_M = 100_000
 
 
-def terrain_horizon(source, cache, radius):
+def horizon_heights(lat, lon, world, zoom, cache, pins):
+    cells = np.floor(world * (2 ** zoom[:, None])).astype(int)
+    tiles = [
+        tuple(row) for row in np.unique(np.column_stack((zoom, cells)), axis=0).tolist()
+    ]
+
+    def load(tile):
+        url = "https://tiles.mapterhorn.com/" + "/".join(map(str, tile)) + ".webp"
+        if pins is not None and url not in pins:
+            raise ValueError(f"Unpinned horizon elevation source: {url}")
+        return acquire(("elevation", tile, url), cache, fetch=True, pins=pins)
+
+    with ThreadPoolExecutor(max_workers=6) as workers:
+        receipts = list(workers.map(load, tiles))
+        heights, _ = Elevation(receipts).sample_with_zoom(lat, lon, allow_missing=True)
+        requested = set(tiles)
+        for level in range(int(zoom.max(initial=0)) - 1, -1, -1):
+            gaps = ~np.isfinite(heights)
+            if not gaps.any():
+                break
+            cells = (
+                np.floor(world[gaps & (zoom > level)] * (1 << level))
+                .astype(int)
+                .tolist()
+            )
+            parents = sorted({(level, x, y) for x, y in cells} - requested)
+            requested.update(parents)
+            fallback = list(workers.map(load, parents))
+            receipts.extend(fallback)
+            if any(not receipt.get("missing") for receipt in fallback):
+                heights[gaps], _ = Elevation(receipts).sample_with_zoom(
+                    lat[gaps], lon[gaps], allow_missing=True
+                )
+    if not np.isfinite(heights).all():
+        raise ValueError("No pinned elevation coverage for the terrain horizon")
+    return heights, receipts
+
+
+def terrain_horizon(source, cache, radius, *, pins=None):
     edge = np.linspace(-1, 1, 129)[:-1]
     side = np.ones_like(edge)
     perimeter = np.concatenate(
@@ -42,17 +80,7 @@ def terrain_horizon(source, cache, radius):
         ).astype(int),
         len(perimeter),
     )
-    cells = np.floor(world * (2 ** zoom[:, None])).astype(int)
-    tiles = np.unique(np.column_stack((zoom, cells)), axis=0).tolist()
-
-    def load(tile):
-        url = "https://tiles.mapterhorn.com/" + "/".join(map(str, tile)) + ".webp"
-        return acquire(("elevation", tile, url), cache, fetch=True)
-
-    with ThreadPoolExecutor(max_workers=6) as workers:
-        receipts = list(workers.map(load, tiles))
-    dem = Elevation(receipts)
-    heights = dem.sample(lat, lon)
+    heights, receipts = horizon_heights(lat, lon, world, zoom, cache, pins)
     anchor = ecef(source.lat, source.lon, source.datum)
     vertices = (ecef(lat, lon, heights) - anchor) @ axes(source.lat, source.lon).T
     count = len(perimeter)
