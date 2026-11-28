@@ -1252,9 +1252,11 @@ def assemble(
     water_plan = tuple(water_plan)
     water = tuple(clipped_water(water_plan, extent))
     bodies = shapely.union_all([footprint for _, footprint in water])
+    bridge_height = getattr(source, "covered_height", source.height)
     if crossings is None:
+        span_water = shapely.union_all([body.footprint for body, _ in water])
         crossings = list(
-            plan_water_crossings(source.features, extent, bodies, source.height)
+            plan_water_crossings(source.features, extent, span_water, bridge_height)
         )
     crossing_space = shapely.union_all([deck.footprint for deck in crossings])
     meshes.bridge_networks = plan_road_bridge_networks(
@@ -1363,7 +1365,7 @@ def assemble(
             for c in crossings
         ]
     bridges = draw_water_crossings(
-        meshes, crossings, bodies, source.height, approaches, walk_edges=walk_edges
+        meshes, crossings, bodies, bridge_height, approaches, walk_edges=walk_edges
     )
     for viaduct in viaducts:
         draw_viaduct(meshes, viaduct, source.height, approaches)

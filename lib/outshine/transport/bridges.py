@@ -174,11 +174,20 @@ def _walking_spans(features, outlines, extent, water, height, exclude):
             )
 
 
-def plan_water_crossings(features, extent, water, height, *, exclude=None):
+def owns_crossing_outline(footprint, layer, crossings):
+    area = footprint.area
+    return area > 0 and any(
+        crossing.layer == layer
+        and crossing.footprint.intersection(footprint).area >= 0.8 * area
+        for crossing in crossings
+    )
+
+
+def plan_water_crossings(features, extent, water, height, *, exclude=None, owned=()):
     if water.is_empty:
         return
     outlines, routes, lanes = defaultdict(list), defaultdict(list), defaultdict(list)
-    pedestrian = defaultdict(list)
+    pedestrian, cycleways = defaultdict(list), defaultdict(list)
     for name, geom, prop in features:
         if name != "transportation":
             continue
@@ -200,11 +209,15 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None):
             kind = prop.get("class")
             if kind in ROAD_WIDTH and kind != "path":
                 lanes[level].append((geom, ROAD_WIDTH[kind]))
+            elif kind == "path" and prop.get("subclass") == "cycleway":
+                cycleways[level].append(geom)
     for level, pieces in outlines.items():
         for footprint in shapely.get_parts(shapely.union_all(pieces)):
-            if footprint.geom_type != "Polygon" or not extent.covers(footprint):
+            if footprint.geom_type != "Polygon" or not footprint.intersects(extent):
                 continue
             if exclude is not None and exclude.covers(footprint):
+                continue
+            if owns_crossing_outline(footprint, level, owned):
                 continue
             span = solve_water_span(footprint, routes[level], water, height)
             if span is None:
@@ -222,6 +235,11 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None):
                 [
                     *pedestrian[level],
                     *(area for area in pedestrian[None] if matching.covers(area)),
+                    *(
+                        route_area(line, ROAD_WIDTH["path"])
+                        for line in cycleways[level]
+                        if line.intersects(footprint)
+                    ),
                 ]
             ).intersection(footprint)
             yield WaterCrossing(footprint, span, paved, level, pedestrian_paving=walks)
@@ -271,7 +289,10 @@ def draw_water_crossings(
             top = lambda points, deck=span, offset=thickness - 0.03: (
                 deck.height(points) - offset
             )
-            depth = max(1.0, float(top(xy) - height(xy[None])[0]) + 3.0)
+            bed = height(xy[None])[0]
+            if not np.isfinite(bed):
+                continue
+            depth = max(1.0, float(top(xy) - bed) + 3.0)
             slab(meshes, "bridge deck", pier, top, depth)
         covered[crossing.layer].append(footprint)
     return {layer: shapely.union_all(parts) for layer, parts in covered.items()}

@@ -20,6 +20,71 @@ from shapely.geometry import LineString, MultiLineString, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_cropped_outline_carries_its_cycleway_at_the_same_deck_height(self):
+        water = box(-40, -90, 40, 90)
+        outline = box(-50, -8, 50, 8)
+        bridge = {"brunnel": "bridge", "layer": 2}
+        cycleway = LineString([(-50, 6), (50, 6)])
+        source = SimpleNamespace(
+            height=lambda xy: np.where(abs(xy[:, 0]) <= 40, -2.0, 6.0),
+            datum=0.0,
+            lat=0.0,
+            lon=0.0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", water, {}),
+                ("transportation", outline, bridge | {"class": "bridge"}),
+                (
+                    "transportation",
+                    LineString([(-50, 0), (50, 0)]),
+                    bridge | {"class": "trunk"},
+                ),
+                (
+                    "transportation",
+                    cycleway,
+                    bridge | {"class": "path", "subclass": "cycleway"},
+                ),
+            ],
+        )
+        for radius in (20, 60):
+            meshes = assemble(source, radius, water_plan=[WaterBody(water, 0.0)])
+            for x in (-18, 0, 18):
+                for y in (5.15, 6, 6.85):
+                    np.testing.assert_allclose(
+                        support_height(meshes["paving"], (x, y)), 6.0
+                    )
+                self.assertAlmostEqual(
+                    support_height(meshes["road"], (x, 0)).max(), 6.0
+                )
+            if "sidewalk" in meshes:
+                self.assertEqual(support_height(meshes["sidewalk"], (0, 6)).size, 0)
+
+        (owned,) = plan_water_crossings(
+            source.features, box(-20, -20, 20, 20), water, source.height
+        )
+        self.assertFalse(
+            list(
+                plan_water_crossings(
+                    source.features,
+                    box(-60, -60, 60, 60),
+                    water,
+                    source.height,
+                    exclude=box(-20, -20, 20, 20),
+                    owned=(owned,),
+                )
+            )
+        )
+        self.assertFalse(
+            list(
+                plan_water_crossings(
+                    source.features,
+                    box(-20, -20, 20, 20),
+                    water,
+                    lambda xy: np.full(len(xy), np.nan),
+                )
+            )
+        )
+
     def test_bent_footbridge_follows_the_mapped_landing_to_dry_pier(self):
         tags = {"class": "path", "subclass": "footway", "surface": "paved"}
         pier = box(16, -3, 45, 3)

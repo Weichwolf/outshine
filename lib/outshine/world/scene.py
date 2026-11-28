@@ -226,7 +226,7 @@ def local_bridge_approaches(source, spans, domain, region):
     water = shapely.union_all(
         [shapely.make_valid(geom) for name, geom, _ in features if name == "water"]
     )
-    return bridge_approaches(spans, features, source.height, water)
+    return bridge_approaches(spans, features, source.covered_height, water)
 
 
 def reference_water(source, transport, domain, radius, controls):
@@ -283,7 +283,7 @@ class ReferenceScene:
         )
         crossings = list(
             plan_water_crossings(
-                self.source.features, domain, water, self.source.height
+                self.source.features, domain, water, self.source.covered_height
             )
         )
         spans = [
@@ -349,6 +349,7 @@ class ReferenceScene:
             self.focal,
             250,
             viaducts=self.viaducts,
+            local_crossings=crossings,
             local_approaches=approaches,
             connect_bridgeheads=self.bridgeheads,
         )

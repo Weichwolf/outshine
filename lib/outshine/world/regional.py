@@ -39,7 +39,11 @@ from outshine.transport.bridge_approach import (
     earthwork_meshes,
 )
 from outshine.transport.bridge_contacts import bank_cuts
-from outshine.transport.bridges import draw_water_crossings, plan_water_crossings
+from outshine.transport.bridges import (
+    draw_water_crossings,
+    owns_crossing_outline,
+    plan_water_crossings,
+)
 from outshine.transport.viaducts import elevated_outline
 from outshine.vegetation.mangroves import MANGROVE_PROFILE, mangrove_sites
 from outshine.vegetation.mountain_birch import BIRCH_PROFILE, birch_sites
@@ -500,6 +504,7 @@ def regional_transport(
     radius,
     *,
     viaducts=(),
+    local_crossings=(),
     local_approaches=(),
     connect_bridgeheads=None,
 ):
@@ -560,11 +565,8 @@ def regional_transport(
 
     def terrain(xy):
         lon, lat = (xy / source.metres + [source.lon, source.lat]).T
-        return (
-            dem.sample(lat, lon)
-            - source.datum
-            - np.sum(xy * xy, axis=1) / (2 * 6371000.0)
-        )
+        z, _ = dem.sample_with_zoom(lat, lon, allow_missing=True)
+        return z - source.datum - np.sum(xy * xy, axis=1) / (2 * 6371000.0)
 
     water = shapely.union_all(water_shapes)
     crossings = list(
@@ -574,6 +576,7 @@ def regional_transport(
             water,
             terrain,
             exclude=box(-radius, -radius, radius, radius),
+            owned=local_crossings,
         )
     )
     spans = [(crossing.footprint, crossing.span) for crossing in crossings]
@@ -594,6 +597,7 @@ def regional_transport(
         k
         for k, g, l in originals
         if (l in solved and solved[l].covers(g.representative_point()))
+        or owns_crossing_outline(g, l, local_crossings)
         or elevated_outline(g, l, viaducts)
     }
     return RegionalTransport(
