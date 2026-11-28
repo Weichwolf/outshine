@@ -18,32 +18,17 @@ from outshine.transport.rail_approaches import (
     RailFormation,
     rail_neighbors,
 )
+from outshine.transport.rail_ballast import tunnel_roof_contacts
 from outshine.transport.rail_hardware import bake_rail_sleepers, build_rail_hardware
-from outshine.transport.road_tunnels import LINING_DEPTH
+from outshine.transport.shared_rail import shared_tunnel_rails
 
 
 def profile_floor(cells, tunnels):
     floor = np.full(len(cells), -np.inf)
     cells_index = shapely.STRtree(cells)
     for tunnel in tunnels:
-        points = tunnel.points
-        first, last = tunnel.covered
-        width = points.shape[1]
-        ids = tunnel.faces
-        panel = ids.min(axis=1) // width
-        covered = points.reshape(-1, 3)[ids[(panel >= first) & (panel < last)]]
-        roof = shapely.polygons(covered[:, :, :2])
-        triangle, cell = cells_index.query(roof, "intersects")
-        if not len(cell):
-            continue
-        points, owner = shapely.get_coordinates(
-            shapely.intersection(roof[triangle], cells[cell]), return_index=True
-        )
-        a, b, c = covered[triangle[owner]].transpose(1, 0, 2)
-        normal = np.cross(b - a, c - a)
-        z = a[:, 2] - ((points - a[:, :2]) * normal[:, :2]).sum(axis=1) / normal[:, 2]
-        z += tunnel.clearance + LINING_DEPTH + BALLAST_DEPTH
-        np.maximum.at(floor, cell[owner], z)
+        cell, _, bounds = tunnel_roof_contacts(tunnel, cells_index)
+        np.maximum.at(floor, cell, bounds)
     return np.maximum(np.r_[-np.inf, floor], np.r_[floor, -np.inf])
 
 
@@ -130,7 +115,7 @@ def _surface_lines(features, extent, decks, routes):
 
 
 def plan_surface_rail(
-    features, extent, height, *, blocked, tunnels=(), decks=(), routes=None
+    features, extent, height, *, blocked, tunnels=(), decks=(), routes=None, courses=()
 ):
     lines = _surface_lines(features, extent, decks, routes)
     if not len(lines):
@@ -148,6 +133,11 @@ def plan_surface_rail(
     ]
     found = []
     occupied = shapely.Polygon()
+    if len(candidates) > 1 and tunnels and courses and not decks:
+        found.extend(
+            shared_tunnel_rails(candidates, courses, allowed, blocked, tunnels, height)
+        )
+        occupied = shapely.union_all([formation.footprint for formation, _ in found])
     for line in sorted(candidates, key=lambda part: (-part.length, part.wkb)):
         result = route_sections(line, BALLAST_WIDTH)
         if result is None:

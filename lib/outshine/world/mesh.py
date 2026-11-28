@@ -888,6 +888,7 @@ def ground_surfaces(
         tunnels=(*tunnels, *(p.bore for p in meshes.pedestrian_tunnels)),
         decks=rail_decks,
         routes=getattr(source, "surface_rail_lines", None),
+        courses=getattr(source, "surface_rail_courses", ()),
     )
     earthworks.extend((formation, "rail ballast") for formation, _ in surface_rails)
     graded = {

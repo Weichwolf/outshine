@@ -1,0 +1,193 @@
+"""Plan a static position and hardware for ballasted switches."""
+
+from dataclasses import dataclass
+
+import numpy as np
+import shapely
+
+from outshine.terrain.ground_surface import project_triangles
+
+from .rail_hardware import RailRecipe
+from .rail_hardware._geometry import SECTION
+from .tram_rails import FLANGEWAY_WIDTH_M, RAIL_HEAD_WIDTH_M, track_strips
+
+GRID_M = 1e-6
+TREAD_WIDTH_M = 0.050
+DEFAULT_RECIPE = RailRecipe()
+
+
+@dataclass(frozen=True, slots=True)
+class SwitchHardware:
+    positions: tuple[bool, ...]
+    tread: shapely.Geometry
+    flangeways: shapely.Geometry
+    heads: shapely.Geometry
+    sleepers: shapely.Geometry
+
+
+def _band(axes, offset, width, outline):
+    if not axes:
+        return shapely.Polygon()
+    strips = track_strips(axes, offset, width)
+    return shapely.union_all(strips, grid_size=GRID_M).intersection(
+        outline, grid_size=GRID_M
+    )
+
+
+def _static_positions(treads, flanges):
+    count = len(treads) - 1
+    fixed = count
+    required = [[] for _ in range(count)]
+    forbidden = set()
+    a, b = shapely.STRtree(flanges).query(treads, "intersects")
+    conflicts = shapely.area(shapely.intersection(treads[a], flanges[b])) > 1e-8
+    for i, j in zip(a[conflicts], b[conflicts], strict=True):
+        if i == j == fixed:
+            return None
+        if i == fixed or j == fixed or i == j:
+            forbidden.add(j if i == fixed else i)
+        elif i // 2 != j // 2:
+            required[i].append(j ^ 1)
+            required[j].append(i ^ 1)
+    chosen = set()
+    for i in range(0, count, 2):
+        if i in chosen or i + 1 in chosen:
+            continue
+        for first in (i, i + 1):
+            waiting = [first]
+            new = set()
+            while waiting:
+                candidate = waiting.pop()
+                if candidate in new or candidate in chosen:
+                    continue
+                if (
+                    candidate in forbidden
+                    or candidate ^ 1 in new
+                    or candidate ^ 1 in chosen
+                ):
+                    break
+                new.add(candidate)
+                waiting.extend(required[candidate])
+            else:
+                chosen.update(new)
+                break
+        else:
+            return None
+    return tuple(i + 1 in chosen for i in range(0, count, 2))
+
+
+def _sleepers(axes, outline, recipe):
+    points, owner = shapely.get_coordinates(axes, return_index=True)
+    segments = np.diff(points, axis=0)[owner[:-1] == owner[1:]]
+    _, _, vectors = np.linalg.svd(segments, full_matrices=False)
+    direction = vectors[0]
+    side = direction[::-1] * [-1, 1]
+    bounds = shapely.get_coordinates(outline) @ np.stack((direction, side)).T
+    low, high = bounds.min(axis=0), bounds.max(axis=0)
+    step = recipe.sleeper_spacing_m
+    stations = np.arange(np.ceil(low[0] / step) * step, high[0], step)
+    cross_sections = shapely.linestrings(
+        stations[:, None, None] * direction
+        + np.array([low[1], high[1]])[None, :, None] * side
+    )
+    index = shapely.STRtree(axes)
+    section, track = index.query(cross_sections, "intersects")
+    hits, owner = shapely.get_coordinates(
+        shapely.intersection(cross_sections[section], index.geometries[track]),
+        return_index=True,
+    )
+    rows, lateral = section[owner], hits @ side
+    order = np.lexsort((lateral, rows))
+    rows, lateral = rows[order], lateral[order]
+    if not len(rows):
+        return shapely.Polygon()
+    starts = np.r_[
+        0,
+        1
+        + np.flatnonzero(
+            (rows[1:] != rows[:-1]) | (np.diff(lateral) > recipe.sleeper_length_m)
+        ),
+    ]
+    ends = np.r_[starts[1:] - 1, len(rows) - 1]
+    u = stations[rows[starts]]
+    s = recipe.sleeper_width_m / 2
+    v0 = lateral[starts] - recipe.sleeper_length_m / 2
+    v1 = lateral[ends] + recipe.sleeper_length_m / 2
+    x = np.c_[u - s, u + s, u + s, u - s]
+    y = np.c_[v0, v0, v1, v1]
+    rectangles = shapely.polygons(x[..., None] * direction + y[..., None] * side)
+    return shapely.union_all(rectangles, grid_size=GRID_M).intersection(
+        outline, grid_size=GRID_M
+    )
+
+
+def plan_switch_hardware(layout, fitted_axes, outline, recipe=DEFAULT_RECIPE):
+    head_centre = (recipe.gauge_m + RAIL_HEAD_WIDTH_M) / 2
+    flange_centre = (recipe.gauge_m - FLANGEWAY_WIDTH_M) / 2
+    options = [(path,) for turn in layout.turnouts for path in (turn.main, turn.branch)]
+    options.append(layout.ordinary)
+    treads = np.asarray(
+        [_band(lines, head_centre, TREAD_WIDTH_M, outline) for lines in options]
+    )
+    channels = np.asarray(
+        [_band(lines, flange_centre, FLANGEWAY_WIDTH_M, outline) for lines in options]
+    )
+    positions = _static_positions(treads, channels)
+    if positions is None:
+        return None
+    selected = [
+        *(2 * i + branch for i, branch in enumerate(positions)),
+        len(options) - 1,
+    ]
+    tread = shapely.union_all(treads[selected], grid_size=GRID_M)
+    flangeways = shapely.union_all(channels[selected], grid_size=GRID_M)
+    heads = _band(layout.axes, head_centre, RAIL_HEAD_WIDTH_M, outline).difference(
+        flangeways.buffer(4 * GRID_M), grid_size=GRID_M
+    )
+    sleepers = _sleepers(fitted_axes, outline, recipe)
+    if (
+        tread.is_empty
+        or sleepers.is_empty
+        or not heads.buffer(5 * GRID_M).covers(tread)
+    ):
+        return None
+    return SwitchHardware(positions, tread, flangeways, heads, sleepers)
+
+
+def _drape(triangles, index, outline, low, high):
+    parent = index.query(outline, "intersects")
+    overlap = shapely.intersection(index.geometries[parent], outline, grid_size=GRID_M)
+    cells, owner = shapely.get_parts(overlap, return_index=True)
+    select = (shapely.get_type_id(cells) == 3) & (shapely.area(cells) > 1e-10)
+    points, faces = project_triangles(cells[select], triangles[parent[owner[select]]])
+    points[:, 2] += high
+    edges = points[faces[:, [[0, 1], [1, 2], [2, 0]]]].reshape(-1, 2, 3)
+    rim = outline.boundary
+    xy = edges[:, :, :2]
+    hit = shapely.dwithin(rim, shapely.points(xy.mean(axis=1)), 2 * GRID_M)
+    on_rim = shapely.dwithin(rim, shapely.points(xy[hit]), 2 * GRID_M)
+    edges = edges[hit][on_rim.all(axis=1)]
+    base = edges.copy()
+    base[:, :, 2] += low - high
+    sides = np.concatenate((edges, base), axis=1).reshape(-1, 3)
+    side_faces = len(points) + 4 * np.arange(len(edges))[:, None] + [0, 2, 1, 1, 2, 3]
+    return np.vstack((points, sides)), np.vstack((faces, side_faces.reshape(-1, 3)))
+
+
+def switch_meshes(hardware, layout, outline, mesh, recipe=DEFAULT_RECIPE):
+    triangles = mesh.vertices[mesh.triangles]
+    tree = shapely.STRtree(shapely.polygons(triangles[:, :, :2]))
+    stem = recipe.sleeper_height_m
+    centre = (recipe.gauge_m + RAIL_HEAD_WIDTH_M) / 2
+    foot = _band(layout.axes, centre, SECTION[1, 0] - SECTION[0, 0], outline)
+    web = _band(layout.axes, centre, 2 * SECTION[3, 0], outline)
+    sections = (
+        ("rail sleeper", hardware.sleepers, 0.0, stem),
+        ("rail head", foot, stem, stem + SECTION[2, 1]),
+        ("rail head", web, stem + SECTION[2, 1], stem + SECTION[5, 1]),
+        ("rail head", hardware.heads, stem + SECTION[5, 1], stem + SECTION[6, 1]),
+    )
+    return [
+        (material, *_drape(triangles, tree, area, low, high))
+        for material, area, low, high in sections
+    ]

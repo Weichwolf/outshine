@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.transport.pedestrian_tunnels import HEADROOM
+from outshine.transport.rail_routes import surface_rail_courses
 from outshine.transport.route_graph import route_graph
 from outshine.transport.route_tiles import WORLD_CELLS, grid_point
 from outshine.world.mesh import assemble
@@ -68,5 +69,25 @@ class PedestrianTunnelTest(unittest.TestCase):
             self.assertLessEqual(rise.max(), 0.20)
             self.assertAlmostEqual(flight.heights[-1], floor)
             self.assertTrue(np.isclose(landing.vertices[:, 2], 0).all())
+
+        ways[3] = way(4, [(64, 25), (64, 69), (64, 103)], rail)
+        ways.append(way(5, [(64, 69), (73, 103)], rail))
+        joined = source()
+        joined.surface_rail_courses = tuple(
+            surface_rail_courses(joined.transport_graph, joined.metric)
+        )
+        joined.surface_rail_lines = tuple(
+            line for _, line in joined.surface_rail_courses
+        )
+        combined = assemble(joined, 58)
+        self.assertEqual(len(combined.pedestrian_tunnels), 1)
+        self.assertGreater(
+            support_height(combined["rail ballast"], (7, -32)).max(),
+            roof,
+        )
+        self.assertGreater(
+            support_height(combined["rail ballast"], (0, -32)).max(),
+            roof,
+        )
         ways[1]["properties"] |= {"wheelchair": "yes"}
         self.assertFalse(assemble(source(), 58).pedestrian_tunnels)
