@@ -44,6 +44,30 @@ class BuildingFoundationTest(unittest.TestCase):
         self.assertAlmostEqual(np.max(np.array(meshes["foundation"][0])[:, 2]), 0.9)
         self.assertAlmostEqual(np.min(np.array(meshes["roof"][0])[:, 2]), 5.9)
 
+    def test_foundation_stays_at_the_same_height_when_the_crop_cuts_the_lot(self):
+        footprint = shapely.box(5, -2, 13, 2)
+        source = SimpleNamespace(
+            height=lambda xy: 0.1 * xy[:, 0],
+            features=[("building", footprint, {"render_height": 5})],
+        )
+        local = assemble(source, 8)
+        wide = assemble(source, 16)
+        for a, b in zip(local["foundation"], wide["foundation"], strict=True):
+            np.testing.assert_array_equal(a, b)
+        ground = support_height(local["ground"], (5, 0)).max()
+        vertices = np.array(local["foundation"][0])
+        self.assertLess(vertices[:, 2].min(), ground)
+        self.assertGreater(vertices[:, 2].max(), ground)
+
+    def test_foundation_uses_only_fully_covered_lots(self):
+        available = shapely.box(-4, -3, 4, 3)
+        missing = shapely.box(5, 0, 7, 2)
+        (foundation,) = building_foundations(
+            [available, missing],
+            lambda xy: np.where(xy[:, 0] <= 6, 0.1 * xy[:, 0], np.nan),
+        )
+        self.assertEqual(foundation.footprint, available)
+
     def test_steep_lot_reaches_grade_with_a_retained_plinth(self):
         footprint = shapely.box(-4, -3, 4, 3)
         (foundation,) = building_foundations([footprint], lambda xy: 0.6 * xy[:, 0])
