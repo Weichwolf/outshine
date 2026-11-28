@@ -175,6 +175,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Kartierung bei Azrou](vegetation/botany/2017-map-atlas-cedar-azrou.pdf) ·
   [DOI](https://doi.org/10.3390/ijgi6090275)
 
+- **Saguaros und Strauchschicht im Arizona Upland**. Die Feldstichproben im
+  Tucson Mountain District liefern Höhenverteilung und Bestandsdichte. Die
+  ältere Erhebung belegt die Unterschiede im Armwuchs zwischen Standorten.
+  Outshine nutzt diese Werte für Größenklassen und Platzierungsdichte. Die
+  Vegetationsklassifikation stützt Palo Verde und *Ambrosia deltoidea* als
+  Begleiter auf steinigen Hängen und Schwemmfächern. Die Quellen beschreiben
+  Bestände und lassen die Position einzelner Pflanzen offen.
+  [NPS, Armwuchs](vegetation/botany/1983-saguaro-branching-excerpt.pdf) ([Vollbericht](https://npshistory.com/series/science/17/report.pdf)) ·
+  [NPS, Dichte und Höhenklassen](vegetation/botany/2018-saguaro-surveys-excerpt.pdf) ([Vollbericht](https://irma.nps.gov/DataStore/FileSource/Get/2249834?filename=SAGU_Saguaro-Surveys_Outreach_final_02-07-2018_508.pdf)) ·
+  [USGS, Vegetationsklassifikation](https://data.usgs.gov/usnvc-explorer/unitDetails/833228)
+
 - **Offene Grasvegetation in Seronera und Tongariro**. Die Feldstudie von de
   Jonge et al. beschreibt die Grasschicht und die Regenzeiten der zentralen
   Serengeti. Das neuseeländische Department of Conservation beschreibt

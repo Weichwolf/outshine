@@ -29,6 +29,8 @@ DETAIL_SCALES = {
     "mountain birch bark": (1.67, 13.3, 0.014),
     "birch forest floor": (2.73, 29.5, 0.023),
     "birch forest footpath": (3.10, 28.3, 0.018),
+    "sonoran gravelly soil": (3.06, 32.7, 0.024),
+    "sonoran footpath": (2.71, 26.3, 0.016),
     SAND_DETAIL: (1.41, 34.7, 0.010),
     TREAD_DETAIL: (1.41, 34.7, 0.016),
 }
@@ -38,6 +40,8 @@ SURFACE_RELIEF = {
     "mojave gravelly sand": 0.51,
     "mojave footpath": 0.64,
     "mojave unpaved road": 0.64,
+    "sonoran gravelly soil": 0.78,
+    "sonoran footpath": 0.62,
 }
 SIZE = 512
 
@@ -59,6 +63,8 @@ SURFACE_DETAIL = {
     "patagonian footpath": "gravelly soil",
     "mojave gravelly sand": "gravelly soil",
     "mojave footpath": "compacted",
+    "sonoran gravelly soil": "sonoran gravelly soil",
+    "sonoran footpath": "sonoran footpath",
     "granodiorite rock": "granodiorite",
     "forest floor": "leaf litter",
     "birch forest floor": "birch forest floor",
@@ -215,6 +221,18 @@ def birch_ground(rng, fine, grain, tread):
     return tint, roughness, height, macro
 
 
+def desert_gravel(rng, fine, grain, tread):
+    bed = np.tanh(0.71 * noise(rng, (17.5, 15.0)) + 0.31 * noise(rng, 37))
+    chips = np.clip(0.86 * noise(rng, 2.85) + 0.24 * grain - 0.78, 0, 1.65)
+    chips *= np.clip((0.24 if tread else 0.68) + 0.27 * bed, 0.03, 1)
+    fines = np.tanh(0.61 * grain + 0.20 * bed)
+    tint = 0.98 + 0.064 * bed + 0.040 * fines - 0.25 * chips
+    roughness = 0.90 - 0.065 * chips + 0.017 * fines
+    height = 0.0090 * chips + 0.00060 * fines + 0.00036 * fine
+    macro = 0.5 + 0.14 * noise(rng, 14.5)
+    return tint, roughness, height, macro
+
+
 @cache
 def ground_detail(name):
     seed = (
@@ -248,6 +266,8 @@ def ground_detail(name):
         "mountain birch bark",
         "birch forest floor",
         "birch forest footpath",
+        "sonoran gravelly soil",
+        "sonoran footpath",
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -349,6 +369,10 @@ def ground_detail(name):
     elif name in ("birch forest floor", "birch forest footpath"):
         tint, roughness, height, macro = birch_ground(
             rng, fine, grain, name == "birch forest footpath"
+        )
+    elif name in ("sonoran gravelly soil", "sonoran footpath"):
+        tint, roughness, height, macro = desert_gravel(
+            rng, fine, grain, name == "sonoran footpath"
         )
     elif name in (SAND_DETAIL, TREAD_DETAIL):
         tint, roughness, height, macro = aeolian_sand(

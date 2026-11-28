@@ -4,13 +4,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
-import shapely
 
-from outshine.terrain.ground_surface import (
-    ROUTE_MATERIALS,
-    SOIL_MATERIALS,
-    surface_elevations,
-)
+from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.vegetation.blackbrush import (
     BLACKBRUSH_PROFILE,
     BLACKBRUSH_TAXON,
@@ -25,9 +20,7 @@ from outshine.vegetation.muller_oak import (
 )
 from outshine.vegetation.open_cover import (
     MOJAVE_DESERT,
-    OPEN_SURFACES,
-    mesh_footprint,
-    planting_surface,
+    rooted_open_sites,
 )
 from outshine.vegetation.pinyon import (
     PINYON_PROFILE,
@@ -155,30 +148,9 @@ def mojave_yuccas(cover, surfaces, eye_xy, seed):
     for taxon, profile, reach, spacing, density, salt in YUCCA_POPULATIONS:
         halo = reach + spacing
         xy, marks = habitat_sites(cover, eye_xy, seed ^ salt, halo, density, taxon)
-        supported = rooted_sites(cover, surfaces, eye_xy, halo, xy, marks)
+        supported = rooted_open_sites(cover, surfaces, eye_xy, halo, xy, marks)
         if supported is not None:
             yield from yucca_batches(taxon, profile, *supported, eye_xy, reach, spacing)
-
-
-def rooted_sites(cover, surfaces, eye_xy, halo, xy, marks, *, materials=OPEN_SURFACES):
-    if not len(xy):
-        return None
-    ground = planting_surface(surfaces, eye_xy, materials, reach=halo + 4)
-    if ground is None:
-        return None
-    domain = mesh_footprint(ground)
-    routes = planting_surface(surfaces, eye_xy, ROUTE_MATERIALS, reach=halo + 4)
-    if routes is not None:
-        domain = domain.difference(mesh_footprint(routes))
-    if cover.exclusion is not None:
-        domain = domain.difference(cover.exclusion)
-    heights = surface_elevations(ground, xy)
-    supported = np.isfinite(heights) & shapely.contains_xy(domain, *xy.T)
-    if not supported.any():
-        return None
-    xy, marks, heights = (values[supported] for values in (xy, marks, heights))
-    clearance = shapely.distance(domain.boundary, shapely.points(xy))
-    return xy, marks, heights, clearance
 
 
 def yucca_batches(
@@ -263,7 +235,7 @@ def observed_plants(cover, plant, surfaces, eye_xy, seed):
     if not any(cover.atlas.evidence_windows(bounds, "observed_vegetation")):
         return
     xy, marks = observed_sites(cover, plant, eye_xy, halo, seed ^ plant.salt)
-    supported = rooted_sites(
+    supported = rooted_open_sites(
         cover, surfaces, eye_xy, halo, xy, marks, materials=SOIL_MATERIALS
     )
     if supported is None:
