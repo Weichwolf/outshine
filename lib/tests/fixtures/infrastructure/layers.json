@@ -599,7 +599,7 @@
       },
       "use_and_issue": [
         "label",
-        "#2210"
+        "#2211"
       ],
       "infrastructure_families": {}
     },
@@ -1498,7 +1498,7 @@
         ],
         "cableway": [
           33,
-          "#2218"
+          "#2262"
         ],
         "path": [
           22914,
@@ -1709,7 +1709,7 @@
       },
       "use_and_issue": [
         "water geometry and contact",
-        "#2211"
+        "#2244"
       ],
       "infrastructure_families": {
         "port": [
@@ -1811,7 +1811,7 @@
       },
       "use_and_issue": [
         "label",
-        "#2211"
+        "#2244"
       ],
       "infrastructure_families": {}
     },
@@ -1913,12 +1913,12 @@
       },
       "use_and_issue": [
         "water courses and drainage",
-        "#2211"
+        "#2244"
       ],
       "infrastructure_families": {
         "waterway": [
           5873,
-          "#2211"
+          "#2244"
         ]
       }
     }
