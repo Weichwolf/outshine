@@ -10,6 +10,70 @@ from outshine.world.scene import support_height
 
 
 class RoadTunnelTest(unittest.TestCase):
+    def test_compact_opposing_bores_keep_separate_portals_and_overlying_track(self):
+        def road(y, direction, lanes=None):
+            tags = {"class": "trunk", "oneway": direction}
+            if lanes is not None:
+                tags["lanes"] = lanes
+            parts = [
+                ((-84, -48), tags),
+                ((-48, 0), tags | {"brunnel": "tunnel", "layer": -1}),
+                ((0, 48), tags | {"brunnel": "tunnel", "layer": -1}),
+                ((48, 84), tags),
+            ]
+            return [
+                ("transportation", shapely.LineString([(a, y), (b, y)]), props)
+                for (a, b), props in parts
+            ]
+
+        def tracks():
+            return (
+                "transportation",
+                shapely.LineString([(0, -25), (0, 25)]),
+                {"class": "rail", "subclass": "rail"},
+            )
+
+        source = SimpleNamespace(
+            height=lambda xy: 6 * np.maximum(1 - (xy[:, 0] / 39) ** 2, 0),
+            features=[*road(-1.9, 1), *road(1.9, -1), tracks()],
+        )
+        terrain, quads = terrain_grid(source, 90)
+
+        def plan(features):
+            return plan_road_tunnels(
+                features,
+                shapely.box(-90, -90, 90, 90),
+                (),
+                shapely.Polygon(),
+                (),
+                terrain,
+                quads,
+                partial(terrain_height, terrain),
+            )
+
+        lower, upper = plan(source.features)
+        self.assertGreaterEqual(lower.footprint.distance(upper.footprint), 0.59)
+        for bore in (lower, upper):
+            self.assertAlmostEqual(bore.clearance, PREFERRED_CLEARANCE)
+            self.assertEqual(len(shapely.get_parts(bore.openings)), 2)
+            self.assertAlmostEqual(
+                np.linalg.norm(bore.points[0, -1, :2] - bore.points[0, 0, :2]), 3.2
+            )
+            centre = bore.points.mean(axis=1)
+            grade = abs(np.diff(centre[:, 2])) / np.linalg.norm(
+                np.diff(centre[:, :2], axis=0), axis=1
+            )
+            self.assertLessEqual(grade.max(), 0.08 + 1e-6)
+        model = assemble(source, 90)
+        for y in (-1.9, 1.9):
+            road_z = support_height(model["road"], (0, y)).min()
+            roof_z = support_height(model["bridge deck"], (0, y)).min()
+            track_z = support_height(model["rail ballast"], (0, y)).max()
+            self.assertAlmostEqual(roof_z - road_z, PREFERRED_CLEARANCE)
+            self.assertGreaterEqual(track_z - roof_z, 0.30)
+        self.assertFalse(plan([*road(-1.9, 1), *road(1.9, 1), tracks()]))
+        self.assertFalse(plan([*road(-1.9, 1), *road(1.9, -1, "2"), tracks()]))
+
     def test_fit_cover_and_floor_when_flat_ground_cannot_cover_the_tunnel(self):
         road = {"class": "secondary"}
         source = SimpleNamespace(

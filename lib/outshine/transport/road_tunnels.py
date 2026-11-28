@@ -35,6 +35,8 @@ from outshine.transport.tunnel_earthworks import (
 PREFERRED_CLEARANCE = 4.5
 MINIMUM_CLEARANCE = 4.0
 LINING_DEPTH = 0.30
+TWIN_BORE_LANE_WIDTH = 3.2
+TWIN_BORE_PARTITION = 0.30
 
 
 @dataclass(frozen=True)
@@ -57,8 +59,29 @@ class CoverOverlay:
     terrain_weights: np.ndarray
 
 
+@dataclass(frozen=True, slots=True)
+class TunnelAlignment:
+    bore: shapely.LineString
+    approaches: tuple[shapely.LineString, shapely.LineString]
+    width: float
+    pair_group: tuple
+    direction: int
+
+
+def _single_lane_direction(line, key, tags):
+    lanes = tags.get("lanes")
+    if lanes is not None and str(lanes) != "1":
+        return 0
+    direction = tags.get("oneway")
+    if direction in (1, "1", "yes", "true"):
+        return 1 if line == key else -1
+    if direction in (-1, "-1", "reverse"):
+        return -1 if line == key else 1
+    return 0
+
+
 def road_sources(features):
-    tunnels = defaultdict(set)
+    tunnels = defaultdict(lambda: defaultdict(set))
     links = defaultdict(dict)
     surfaces = []
     for name, geometry, tags in features:
@@ -88,7 +111,9 @@ def road_sources(features):
                 links[part.coords[0]][kind, key] = kind, part
                 links[part.coords[-1]][kind, key] = kind, shapely.reverse(part)
             if tags.get("brunnel") == "tunnel":
-                tunnels[(kind, tags.get("layer", -1))].add(key)
+                tunnels[kind, tags.get("layer", -1)][key].add(
+                    _single_lane_direction(part, key, tags)
+                )
     return tunnels, links, surfaces
 
 
@@ -102,6 +127,64 @@ def _tunnel_approach(links, point, kind, hints):
             return matched[0]
     candidates = [line for road, line in arms if road == kind]
     return candidates[0] if len(candidates) == 1 else None
+
+
+def _alignments(tunnels, links, hints, domain):
+    for group, parts in sorted(tunnels.items()):
+        kind, _ = group
+        segments = sorted(parts, key=lambda line: line.wkb)
+        merged = shapely.line_merge(shapely.MultiLineString(segments))
+        directed = [
+            key if next(iter(parts[key])) > 0 else shapely.reverse(key)
+            for key in segments
+            if len(parts[key]) == 1 and 0 not in parts[key]
+        ]
+        travel = {}
+        if directed:
+            for line in shapely.get_parts(
+                shapely.line_merge(shapely.MultiLineString(directed), directed=True)
+            ):
+                key = shapely.normalize(line)
+                travel[key] = 1 if line == key else -1
+        for bore in shapely.get_parts(merged):
+            bore = shapely.normalize(bore)
+            if bore.is_closed or not domain.covers(bore):
+                continue
+            left = _tunnel_approach(links, bore.coords[0], kind, hints)
+            right = _tunnel_approach(links, bore.coords[-1], kind, hints)
+            if left is not None and right is not None:
+                yield TunnelAlignment(
+                    bore, (left, right), ROAD_WIDTH[kind], group, travel.get(bore, 0)
+                )
+
+
+def _twin_bores(alignments):
+    directed = [a for a in alignments if a.direction]
+    index = shapely.STRtree([a.bore for a in directed])
+    chords = np.array(
+        [
+            (np.subtract(a.bore.coords[-1], a.bore.coords[0])) * a.direction
+            for a in directed
+        ]
+    )
+    if len(chords):
+        chords /= np.linalg.norm(chords, axis=1, keepdims=True)
+    neighbors = defaultdict(set)
+    for i, a in enumerate(directed):
+        for j in index.query(a.bore, "dwithin", a.width):
+            b = directed[j]
+            if j <= i or a.pair_group != b.pair_group:
+                continue
+            if chords[i] @ chords[j] > -0.9:
+                continue
+            if a.bore.hausdorff_distance(b.bore) > a.width:
+                continue
+            gap = a.bore.distance(b.bore)
+            if gap >= TWIN_BORE_LANE_WIDTH + TWIN_BORE_PARTITION:
+                neighbors[i].add(j)
+                neighbors[j].add(i)
+    mates = {i: next(iter(peers)) for i, peers in neighbors.items() if len(peers) == 1}
+    return {directed[i]: directed[j] for i, j in mates.items() if mates.get(j) == i}
 
 
 def ground_cover_constraints(pavement, terrain, height, vertices, faces):
@@ -311,6 +394,55 @@ def plan_road_tunnels(
         return ()
     protected = shapely.union_all(buildings)
     occupied = shapely.union_all([water, *reservations])
+    reach = (PREFERRED_CLEARANCE + LINING_DEPTH) / MAXIMUM_GRADE
+    reach += 2 * MAXIMUM_GRADE / GRADE_CHANGE_PER_M
+    alignments = tuple(_alignments(tunnels, links, portal_approaches or {}, domain))
+    mates = _twin_bores(alignments)
+    widths = {
+        shapely.normalize(line): TWIN_BORE_LANE_WIDTH
+        for alignment in alignments
+        if alignment in mates
+        for line in alignment.approaches
+    }
+    roads = [
+        (
+            line,
+            route_area(
+                line, widths.get(shapely.normalize(line), width) if widths else width
+            ),
+        )
+        for line, width in surfaces
+    ]
+    areas = shapely.STRtree([area for _, area in roads])
+    candidates = {}
+    for alignment in alignments:
+        bore = alignment.bore
+        left, right = alignment.approaches
+        width = TWIN_BORE_LANE_WIDTH if alignment in mates else alignment.width
+        route_domain = bore.buffer(reach + width)
+        cover = shapely.union_all(
+            [
+                protected,
+                *(
+                    roads[i][1]
+                    for i in areas.query(route_domain, "intersects")
+                    if not roads[i][0].equals(left) and not roads[i][0].equals(right)
+                ),
+            ]
+        )
+        approaches = [
+            approach_lengths(link, width, reach, cover, domain)
+            for link in (left, right)
+        ]
+        if all(len(lengths) for lengths in approaches):
+            candidates[alignment] = width, cover, approaches
+    candidates = {
+        a: data
+        for a, data in candidates.items()
+        if a not in mates or mates[a] in candidates
+    }
+    if not candidates:
+        return ()
     tram_ground = shapely.union_all(
         [
             route_area(geometry, 2 * TRACK_HALF_WIDTH)
@@ -325,72 +457,40 @@ def plan_road_tunnels(
     faces = terrain_triangles(quads)
     terrain = shapely.STRtree(shapely.polygons(vertices[faces, :2]))
     ground = GroundSections(vertices, quads, height, ())
-    roads = [(line, route_area(line, width)) for line, width in surfaces]
-    areas = shapely.STRtree([area for _, area in roads])
-    reach = (PREFERRED_CLEARANCE + LINING_DEPTH) / MAXIMUM_GRADE
-    reach += 2 * MAXIMUM_GRADE / GRADE_CHANGE_PER_M
-    hints = portal_approaches or {}
     fitted = []
-    for (kind, _), parts in sorted(tunnels.items()):
-        merged = shapely.line_merge(
-            shapely.MultiLineString(sorted(parts, key=lambda line: line.wkb))
-        )
-        for bore in shapely.get_parts(merged):
-            if not domain.covers(bore):
-                continue
-            left = _tunnel_approach(links, bore.coords[0], kind, hints)
-            right = _tunnel_approach(links, bore.coords[-1], kind, hints)
-            if left is None or right is None:
-                continue
-            width = ROAD_WIDTH[kind]
-            route_domain = bore.buffer(reach + width)
-            surfaces = shapely.union_all(
-                [
-                    protected,
-                    *(
-                        roads[i][1]
-                        for i in areas.query(route_domain, "intersects")
-                        if not roads[i][0].equals(left)
-                        and not roads[i][0].equals(right)
-                    ),
-                ]
-            )
-            approaches = [
-                approach_lengths(link, width, reach, surfaces, domain)
-                for link in (left, right)
-            ]
-            best = None
-            frozen = shapely.union_all(
-                [protected, occupied, tram_ground, domain.boundary]
-            )
-            for support in (None, frozen):
-                for route in tunnel_routes(bore, approaches, left, right):
-                    result = fit_tunnel(
-                        route,
-                        width,
-                        domain,
-                        surfaces,
-                        occupied,
-                        terrain,
-                        ground,
-                        height,
-                        (vertices, faces),
-                        support,
-                    )
-                    if result is None:
-                        continue
-                    if best is None or result.clearance > best.clearance + 1e-5:
-                        best = result
-                    if (
-                        support is not None
-                        or result.clearance >= PREFERRED_CLEARANCE - 1e-5
-                    ):
-                        break
-                if best is not None:
+    for alignment, (width, cover, approaches) in candidates.items():
+        bore = alignment.bore
+        left, right = alignment.approaches
+        best = None
+        frozen = shapely.union_all([protected, occupied, tram_ground, domain.boundary])
+        for support in (None, frozen):
+            for route in tunnel_routes(bore, approaches, left, right):
+                result = fit_tunnel(
+                    route,
+                    width,
+                    domain,
+                    cover,
+                    occupied,
+                    terrain,
+                    ground,
+                    height,
+                    (vertices, faces),
+                    support,
+                )
+                if result is None:
+                    continue
+                if best is None or result.clearance > best.clearance + 1e-5:
+                    best = result
+                if (
+                    support is not None
+                    or result.clearance >= PREFERRED_CLEARANCE - 1e-5
+                ):
                     break
             if best is not None:
-                fitted.append(best)
-                occupied = occupied.union(covered_ground(vertices, faces, best))
+                break
+        if best is not None:
+            fitted.append(best)
+            occupied = occupied.union(covered_ground(vertices, faces, best))
     return fitted
 
 
