@@ -1,15 +1,14 @@
 """Fit cut-and-cover road tunnels to mapped mouths and a shared terrain surface."""
 
 from collections import defaultdict
-from dataclasses import dataclass
-from itertools import pairwise, product
+from dataclasses import dataclass, replace
+from itertools import pairwise
 from types import SimpleNamespace
 
 import numpy as np
 import shapely
 from scipy.optimize import linprog
 from scipy.sparse import coo_matrix
-from shapely.ops import substring
 
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
@@ -22,6 +21,7 @@ from outshine.transport.elevated_rail import TRACK_HALF_WIDTH
 from outshine.transport.passage_pavement import (
     MAXIMUM_GRADE,
     GroundSections,
+    PavementProfile,
     pavement_ground_overlay,
     sample_profile,
     triangle_weights,
@@ -31,11 +31,20 @@ from outshine.transport.tunnel_earthworks import (
     cover_lift_patch,
     fit_cover_lift,
 )
+from outshine.transport.tunnel_pair_height import fit_shared_terrain
+from outshine.transport.tunnel_pair_layout import (
+    LANE_WIDTH as TWIN_BORE_LANE_WIDTH,
+)
+from outshine.transport.tunnel_pair_layout import (
+    approach_lengths,
+    paired_routes,
+    tunnel_routes,
+    upper_routes,
+)
 
 PREFERRED_CLEARANCE = 4.5
 MINIMUM_CLEARANCE = 4.0
 LINING_DEPTH = 0.30
-TWIN_BORE_LANE_WIDTH = 3.2
 TWIN_BORE_PARTITION = 0.30
 
 
@@ -48,6 +57,7 @@ class RoadTunnel:
     covered: tuple[int, int]
     clearance: float
     lift: CoverLift | None = None
+    road_widths: tuple = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +67,17 @@ class CoverOverlay:
     height: np.ndarray
     vertices: np.ndarray
     terrain_weights: np.ndarray
+
+
+@dataclass(frozen=True, slots=True)
+class TunnelSection:
+    station: np.ndarray
+    pavement: PavementProfile
+    overlap: CoverOverlay
+    cells: np.ndarray
+    footprint: shapely.Polygon
+    required: np.ndarray
+    sections: np.ndarray
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,12 +221,14 @@ def ground_cover_constraints(pavement, terrain, height, vertices, faces):
     )
 
 
-def fit_floor(guides, pavement, cover, required, end_grades, terrain, earthwork):
+def floor_constraints(section, end_grades=None):
+    pavement, cover = section.pavement, section.overlap
     target = pavement.prior
     count = len(target)
     limits = [(None, None)] * count
-    for index, value in ((0, target[0]), (-1, target[-1])):
-        limits[index] = (value, value)
+    if end_grades is not None:
+        limits[0] = target[0], target[0]
+        limits[-1] = target[-1], target[-1]
     limits.extend([(0, None)] * count)
     limits.append((MINIMUM_CLEARANCE, PREFERRED_CLEARANCE))
     rows, columns, data, values = [], [], [], []
@@ -219,8 +242,8 @@ def fit_floor(guides, pavement, cover, required, end_grades, terrain, earthwork)
     for i, z in enumerate(target):
         bound([i, count + i], [1, -1], z)
         bound([i, count + i], [-1, -1], -z)
-    steps = np.diff(guides.station)
-    panels, gains, bias = pavement.longitudinal_grade_terms(guides)
+    steps = np.diff(section.station)
+    panels, gains, bias = pavement.longitudinal_grade_terms(section)
     for panel, gain, slope in zip(panels, gains, bias, strict=True):
         for sign in (-1, 1):
             bound(
@@ -232,10 +255,11 @@ def fit_floor(guides, pavement, cover, required, end_grades, terrain, earthwork)
         rate = np.array((1 / a, -1 / a - 1 / b, 1 / b))
         for sign in (-1, 1):
             bound([i, i + 1, i + 2], sign * rate, GRADE_CHANGE_PER_M * (a + b) / 2)
-    for i, slope in ((0, end_grades[0]), (count - 2, end_grades[1])):
-        for sign in (-1, 1):
-            bound([i, i + 1], [-sign, sign], sign * slope * steps[i] + 1e-6)
-    selected = required[cover.sections.min(axis=1)]
+    if end_grades is not None:
+        for i, slope in ((0, end_grades[0]), (count - 2, end_grades[1])):
+            for sign in (-1, 1):
+                bound([i, i + 1], [-sign, sign], sign * slope * steps[i] + 1e-6)
+    selected = section.required[cover.sections.min(axis=1)]
     for indices, coefficients, z in zip(
         cover.sections[selected],
         cover.road_weights[selected],
@@ -246,6 +270,13 @@ def fit_floor(guides, pavement, cover, required, end_grades, terrain, earthwork)
     matrix = coo_matrix(
         (data, (rows, columns)), shape=(len(values), 2 * count + 1)
     ).tocsr()
+    return matrix, np.asarray(values), limits, selected
+
+
+def fit_floor(section, end_grades, terrain, earthwork):
+    matrix, values, limits, selected = floor_constraints(section, end_grades)
+    count = len(section.station)
+    cover = section.overlap
     if earthwork is not None:
         bounds = [*limits[:-1], (MINIMUM_CLEARANCE, MINIMUM_CLEARANCE)]
         fitted = fit_cover_lift(
@@ -277,6 +308,41 @@ def fit_floor(guides, pavement, cover, required, end_grades, terrain, earthwork)
     return (fit.x[:count] if fit.success else capacity.x[:count]), clearance, None
 
 
+def prepare_tunnel(
+    line,
+    width,
+    bore_stations,
+    domain,
+    protected,
+    occupied,
+    terrain,
+    ground,
+    height,
+    lattice,
+):
+    sectioned = route_sections(line, width)
+    if sectioned is None:
+        return None
+    station, sections, cells, footprint = sectioned
+    if not domain.covers(footprint) or footprint.intersects(occupied):
+        return None
+    guides = SimpleNamespace(sections=sections, station=station, stair_contacts=())
+    pavement = sample_profile(guides, ground)
+    must_cover = shapely.intersects(cells, protected)
+    bore_start, bore_end = bore_stations
+    middle = (bore_start + bore_end) / 2
+    cover_start = max(bore_start, middle - width)
+    cover_end = min(bore_end, middle + width)
+    must_cover |= (station[1:] > cover_start) & (station[:-1] < cover_end)
+    indices = np.flatnonzero(must_cover)
+    if indices[0] == 0 or indices[-1] == len(cells) - 1:
+        return None
+    required = np.zeros(len(cells), dtype=bool)
+    required[indices[0] : indices[-1] + 1] = True
+    cover = ground_cover_constraints(pavement, terrain, height, *lattice)
+    return TunnelSection(station, pavement, cover, cells, footprint, required, sections)
+
+
 def fit_tunnel(
     line,
     width,
@@ -290,99 +356,70 @@ def fit_tunnel(
     lattice,
     frozen,
 ):
-    sectioned = route_sections(line, width)
-    if sectioned is None:
+    section = prepare_tunnel(
+        line,
+        width,
+        bore_stations,
+        domain,
+        protected,
+        occupied,
+        terrain,
+        ground,
+        height,
+        lattice,
+    )
+    if section is None:
         return None
-    station, sections, cells, footprint = sectioned
-    if not domain.covers(footprint) or footprint.intersects(occupied):
-        return None
-    guides = SimpleNamespace(sections=sections, station=station, stair_contacts=())
-    pavement = sample_profile(guides, ground)
-    centres = sections.mean(axis=1)
     end_grades = np.clip(
-        np.diff(pavement.prior)[[0, -1]] / np.diff(station)[[0, -1]],
+        np.diff(section.pavement.prior)[[0, -1]] / np.diff(section.station)[[0, -1]],
         -MAXIMUM_GRADE * 0.8,
         MAXIMUM_GRADE * 0.8,
     )
-    must_cover = shapely.intersects(cells, protected)
-    bore_start, bore_end = bore_stations
-    middle = (bore_start + bore_end) / 2
-    cover_start = max(bore_start, middle - width)
-    cover_end = min(bore_end, middle + width)
-    must_cover |= (station[1:] > cover_start) & (station[:-1] < cover_end)
-    indices = np.flatnonzero(must_cover)
-    if indices[0] == 0 or indices[-1] == len(cells) - 1:
-        return None
-    required = np.zeros(len(cells), dtype=bool)
-    required[indices[0] : indices[-1] + 1] = True
-    cover = ground_cover_constraints(pavement, terrain, height, *lattice)
     earthwork = (
-        cover_lift_patch(*lattice, required, guides, frozen, width)
+        cover_lift_patch(*lattice, section.required, section, frozen, width)
         if frozen is not None
         else None
     )
-    fit = fit_floor(guides, pavement, cover, required, end_grades, lattice, earthwork)
+    fit = fit_floor(section, end_grades, lattice, earthwork)
     if fit is None:
         return None
     z, clearance, lift = fit
-    air = cover.height - (z[cover.sections] * cover.road_weights).sum(axis=1)
+    displacement = None
     if lift is not None:
         displacement = np.zeros(len(lattice[0]))
         displacement[lift.vertices] = lift.displacement
+    return tunnel_surface(section, z, clearance, displacement, lift)
+
+
+def tunnel_surface(section, z, clearance, displacement=None, lift=None):
+    cover = section.overlap
+    air = cover.height - (z[cover.sections] * cover.road_weights).sum(axis=1)
+    if displacement is not None:
         air += (displacement[cover.vertices] * cover.terrain_weights).sum(axis=1)
+    cells = section.cells
     by_panel = np.full(len(cells), np.inf)
     np.minimum.at(by_panel, cover.sections.min(axis=1), air)
     covered = by_panel >= clearance + LINING_DEPTH - 1e-6
-    if not np.all(covered[required]):
+    if not np.all(covered[section.required]):
         return None
-    first, last = indices[0], indices[-1] + 1
+    first, last = np.flatnonzero(section.required)[[0, -1]]
+    last += 1
     while first > 0 and covered[first - 1]:
         first -= 1
     while last < len(cells) and covered[last]:
         last += 1
     openings = shapely.union_all(np.r_[cells[:first], cells[last:]])
+    pavement = section.pavement
     points = np.c_[pavement.points, z[pavement.sections] + pavement.offsets]
     return RoadTunnel(
-        footprint,
+        section.footprint,
         openings,
-        points.reshape(len(centres), -1, 3),
+        points.reshape(len(section.station), -1, 3),
         pavement.triangles,
         (first, last),
         clearance,
         lift,
     )
-
-
-def approach_lengths(line, width, reach, protected, domain):
-    safe = domain.buffer(-width / 2).difference(protected.buffer(width / 2))
-    start = shapely.Point(line.coords[0])
-    candidates = shapely.get_parts(
-        substring(line, 0, min(reach, line.length)).intersection(safe)
-    )
-    lengths = [
-        part.length
-        for part in candidates
-        if part.geom_type == "LineString" and part.distance(start) < 1e-6
-    ]
-    if not lengths:
-        return ()
-    limit = max(lengths)
-    return np.unique(np.r_[np.arange(width, limit, 2 * width), limit])
-
-
-def tunnel_routes(bore, approaches, left, right):
-    bore_length = bore.length
-    for before, after in sorted(product(*approaches), key=sum):
-        yield (
-            shapely.LineString(
-                [
-                    *shapely.reverse(substring(left, 0, before)).coords[:-1],
-                    *bore.coords,
-                    *substring(right, 0, after).coords[1:],
-                ]
-            ),
-            (before, before + bore_length),
-        )
 
 
 def covered_ground(vertices, faces, tunnel):
@@ -392,6 +429,70 @@ def covered_ground(vertices, faces, tunnel):
     moved[tunnel.lift.vertices] = True
     patch = shapely.polygons(vertices[faces[moved[faces].any(axis=1)], :2])
     return shapely.union_all([tunnel.footprint, *patch])
+
+
+def _fit_coupled_pair(
+    pair, features, domain, protected, occupied, terrain, ground, height, lattice, reach
+):
+    width = TWIN_BORE_LANE_WIDTH
+    lower = {shapely.normalize(line) for item in pair for line in item.approaches}
+    scope = domain.buffer(-width / 2, quad_segs=1)
+    surfaces, corridors, stationary, widths = upper_routes(features, scope, lower)
+    covered = shapely.union_all(surfaces)
+    if not all(covered.intersects(item.bore) for item in pair):
+        return ()
+    road_cover = protected.union(covered)
+    frozen = shapely.union_all([protected, occupied, scope.boundary, *stationary])
+    vertices, faces = lattice
+    fallback = ()
+    expanded = reach + PREFERRED_CLEARANCE / (2 * MAXIMUM_GRADE)
+    for routes in paired_routes(pair, road_cover, domain, reach, expanded, height):
+        sections = [
+            prepare_tunnel(
+                route,
+                width,
+                bore_stations,
+                domain,
+                road_cover,
+                occupied,
+                terrain,
+                ground,
+                height,
+                lattice,
+            )
+            for route, bore_stations in routes
+        ]
+        if any(section is None for section in sections):
+            continue
+        if sections[0].footprint.intersects(sections[1].footprint):
+            continue
+        result = fit_shared_terrain(
+            sections,
+            [floor_constraints(section) for section in sections],
+            terrain,
+            vertices,
+            faces,
+            frozen,
+            corridors,
+            allow_minimum=not fallback,
+        )
+        if result is None:
+            continue
+        floors, clearance, lift = result
+        delta = np.zeros(len(vertices))
+        delta[lift.vertices] = lift.displacement
+        tunnels = [
+            tunnel_surface(section, floor, clearance, delta)
+            for section, floor in zip(sections, floors, strict=True)
+        ]
+        if all(tunnel is not None for tunnel in tunnels):
+            tunnels[0] = replace(
+                tunnels[0], lift=lift, road_widths=tuple(widths.items())
+            )
+            if clearance >= PREFERRED_CLEARANCE:
+                return tunnels
+            fallback = tunnels
+    return fallback
 
 
 def plan_road_tunnels(
@@ -458,7 +559,7 @@ def plan_road_tunnels(
         for a, data in candidates.items()
         if a not in mates or mates[a] in candidates
     }
-    if not candidates:
+    if not candidates and not mates:
         return ()
     tram_ground = shapely.union_all(
         [
@@ -475,6 +576,7 @@ def plan_road_tunnels(
     terrain = shapely.STRtree(shapely.polygons(vertices[faces, :2]))
     ground = GroundSections(vertices, quads, height, ())
     fitted = []
+    resolved = set()
     for alignment, (width, cover, approaches) in candidates.items():
         bore = alignment.bore
         left, right = alignment.approaches
@@ -508,7 +610,27 @@ def plan_road_tunnels(
                 break
         if best is not None:
             fitted.append(best)
+            resolved.add(alignment)
             occupied = occupied.union(covered_ground(vertices, faces, best))
+    for alignment, mate in mates.items():
+        if alignment in resolved or mate in resolved:
+            continue
+        resolved.update((alignment, mate))
+        pair = _fit_coupled_pair(
+            (alignment, mate),
+            features,
+            domain,
+            protected,
+            occupied,
+            terrain,
+            ground,
+            height,
+            (vertices, faces),
+            reach,
+        )
+        for tunnel in pair:
+            fitted.append(tunnel)
+            occupied = occupied.union(covered_ground(vertices, faces, tunnel))
     return fitted
 
 

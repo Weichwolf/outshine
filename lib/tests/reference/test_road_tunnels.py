@@ -17,6 +17,60 @@ from outshine.world.scene import support_height
 
 
 class RoadTunnelTest(unittest.TestCase):
+    def test_joint_fit_keeps_an_adjacent_road_and_tram_above_opposing_tunnels(self):
+        def way(x0, y0, x1, y1, **tags):
+            return "transportation", shapely.LineString([(x0, y0), (x1, y1)]), tags
+
+        features = []
+        for y, oneway in [(-1.9, 1), (1.9, -1)]:
+            tags = {"class": "trunk", "oneway": oneway}
+            features += [
+                way(-110, y, -27, y, **tags),
+                way(-27, y, 27, y, brunnel="tunnel", layer=-1, **tags),
+                way(27, y, 110, y, **tags),
+            ]
+        adjacent = way(27, 6.1, 110, 6.1, **{"class": "trunk", "oneway": -1})
+        features += [
+            adjacent,
+            way(0, -35, 0, 35, **{"class": "primary"}),
+            way(4, -35, 4, 35, **{"class": "transit", "subclass": "tram"}),
+        ]
+        source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=features)
+        domain = shapely.box(-120, -120, 120, 120)
+        terrain, quads = terrain_grid(source, 120)
+
+        def fit():
+            return plan_road_tunnels(
+                features,
+                domain,
+                (),
+                shapely.Polygon(),
+                (),
+                terrain,
+                quads,
+                partial(terrain_height, terrain),
+            )
+
+        tunnels = fit()
+        self.assertEqual(len(tunnels), 2)
+        first, second = tunnels
+        self.assertFalse(first.footprint.intersects(second.footprint))
+        self.assertEqual(dict(first.road_widths)[shapely.normalize(adjacent[1])], 3.2)
+        self.assertIsNotNone(first.lift)
+        self.assertIsNone(second.lift)
+        adjusted = terrain.copy()
+        adjusted[first.lift.vertices, 2] += first.lift.displacement
+        for tunnel in tunnels:
+            np.testing.assert_allclose(
+                terrain_height(adjusted, tunnel.points[[0, -1], :, :2].reshape(-1, 2)),
+                tunnel.points[[0, -1], :, 2].ravel(),
+                atol=1e-6,
+            )
+            self.assertAlmostEqual(tunnel.clearance, PREFERRED_CLEARANCE)
+            self.assertFalse(tunnel.openings.intersects(features[-1][1]))
+        adjacent[2]["lanes"] = 2
+        self.assertFalse(fit())
+
     def test_asymmetric_approaches_keep_cover_on_the_mapped_bore(self):
         def height(xy):
             x = xy[:, 0]
