@@ -40,7 +40,8 @@ from outshine.transport.bridge_approach import (
 from outshine.transport.bridge_contacts import bank_cuts
 from outshine.transport.bridges import draw_water_crossings, plan_water_crossings
 from outshine.transport.viaducts import elevated_outline
-from outshine.vegetation.redwood import redwood_sites
+from outshine.vegetation.mangroves import MANGROVE_PROFILE, mangrove_sites
+from outshine.vegetation.redwood import REDWOOD_PROFILE, redwood_sites
 from outshine.vegetation.regional_canopy import crown_reach, rooted_crowns
 from outshine.vegetation.river_park_trees import riverside_verges, verge_tree_sites
 from outshine.vegetation.woodland import habitat
@@ -68,6 +69,7 @@ class RegionalStands:
     riverside: tuple[np.ndarray, np.ndarray]
     verges: shapely.Geometry
     redwoods: tuple[np.ndarray, np.ndarray] | None = None
+    mangroves: tuple[np.ndarray, np.ndarray] | None = None
 
 
 REGIONAL_LAND = (
@@ -563,7 +565,15 @@ def regional_transport(
 
 
 def regional_stands(
-    source, transport, focal, radius, seed, *, exclude=None, redwood=None
+    source,
+    transport,
+    focal,
+    radius,
+    seed,
+    *,
+    exclude=None,
+    redwood=None,
+    mangrove_atlas=None,
 ):
     reach = max(radius, crown_reach(focal)) + MIN_STEM_SPACING_M
     extent = box(-reach, -reach, reach, reach)
@@ -611,7 +621,12 @@ def regional_stands(
             keep = ~exclude(xy)
             retained.append((xy[keep], marks[keep]))
         woodland, riverside = retained
-    return RegionalStands(woodland, riverside, verges, redwoods)
+    mangroves = (
+        mangrove_sites(mangrove_atlas, source, features, reach, seed, receipts)
+        if mangrove_atlas is not None
+        else None
+    )
+    return RegionalStands(woodland, riverside, verges, redwoods, mangroves)
 
 
 def regional_meshes(
@@ -656,10 +671,22 @@ def regional_meshes(
                 local_shore=local_shore,
             )
             if crown_sites is not None and tile.distance(origin) < reach:
-                for sites, materials, redwood in (
-                    (stands.woodland, ("regional wood",), False),
-                    (stands.riverside, ("grass", "regional soil"), False),
-                    (stands.redwoods, ("regional wood",), True),
+                for sites, materials, profile in (
+                    (stands.woodland, ("regional wood",), None),
+                    (stands.riverside, ("grass", "regional soil"), None),
+                    (stands.redwoods, ("regional wood",), REDWOOD_PROFILE),
+                    (
+                        stands.mangroves,
+                        (
+                            "grass",
+                            "regional soil",
+                            "regional wood",
+                            "wetland",
+                            "scrub",
+                            "sand",
+                        ),
+                        MANGROVE_PROFILE,
+                    ),
                 ):
                     if sites is None or not len(sites[0]):
                         continue
@@ -679,7 +706,7 @@ def regional_meshes(
                                 seed,
                                 sites,
                                 tile.bounds,
-                                redwood=redwood,
+                                profile=profile,
                             )
                         )
             tile_products = []
