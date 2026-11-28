@@ -1,0 +1,424 @@
+"""Fit connected carriageways and road junctions on a shared bridge surface."""
+
+from collections import defaultdict
+from dataclasses import dataclass
+from functools import cached_property
+
+import clarabel
+import numpy as np
+import shapely
+from scipy.sparse import csc_matrix, diags, triu, vstack
+from shapely.ops import substring
+
+from outshine.contracts import Mesh
+from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
+
+from .bridge_junctions import patch_mesh
+from .bridges import slab
+from .heights import _gradient_matrix, _gradient_weights
+from .passage_pavement import triangle_weights
+from .road_bridges import BridgeGround, _carriageway_width, _lower_routes
+from .road_grades import GRADE_LIMITS
+from .surface import _sorted_boundary, close_surface
+from .viaducts import SLAB_DEPTH
+
+PORTAL_GRADING_REACH_M = 16.0
+CHANNEL_CLEARANCE_M = 5.0
+DESIGN_TIE_IN_M = 65.0
+
+
+@dataclass(frozen=True)
+class RoadBridgeNetwork:
+    footprint: shapely.Geometry
+    lower_routes: shapely.Geometry
+    pier_exclusions: shapely.Geometry
+    outline_layer: int
+    carriageways: frozenset
+    outline: shapely.Geometry
+    top: Mesh
+    solid: Mesh
+    anchors: tuple
+    axes: tuple
+
+    @cached_property
+    def _elevations(self):
+        return indexed_surface_elevations((self.top.vertices, self.top.triangles))
+
+    def height(self, points):
+        points = np.asarray(points)
+        return self._elevations(points.reshape(-1, 2)).reshape(points.shape[:-1])
+
+    @cached_property
+    def earthworks(self):
+        pads = shapely.union_all(shapely.buffer(self.anchors, PORTAL_GRADING_REACH_M))
+        return self.footprint.intersection(pads).difference(self.lower_routes)
+
+
+def _tie_in(approach, width):
+    points = np.asarray(approach.coords)
+    stations = np.r_[0.0, np.linalg.norm(np.diff(points, axis=0), axis=1).cumsum()]
+    start = np.maximum(4.0, stations[:-1] + 0.75 * width)
+    stop = np.minimum(stations[-1] - 4, stations[1:])
+    stop = np.minimum(stop, DESIGN_TIE_IN_M + width)
+    valid = stop > start + 1e-3
+    if not valid.any():
+        return None
+    choice = np.clip(DESIGN_TIE_IN_M, start[valid], stop[valid] - 1e-3)
+    return substring(
+        approach, 0, float(choice[np.argmin(abs(choice - DESIGN_TIE_IN_M))])
+    )
+
+
+def _layout(carriageways, layer, approaches):
+    incidence = defaultdict(list)
+    for road in carriageways:
+        line, tags = road
+        direction = tags.get("oneway")
+        if direction in (1, "1", "yes", "true"):
+            forward = True
+        elif direction in (-1, "-1", "reverse"):
+            forward = False
+        else:
+            return None
+        for terminal, point in enumerate(np.round(np.asarray(line.coords)[[0, -1]], 6)):
+            incidence[tuple(point)].append(
+                (id(line), terminal, forward != bool(terminal))
+            )
+    if not any(len(arms) == 3 for arms in incidence.values()):
+        return None
+
+    links = {}
+    for point, arms in incidence.items():
+        if len(arms) > 1:
+            if len(arms) > 3 or len({arm[2] for arm in arms}) != 2:
+                return None
+            continue
+        way, index, enters = arms[0]
+        approach = approaches.get((layer, point))
+        if approach is None or not (approach.entry if enters else approach.exit):
+            return None
+        links[way, index] = shapely.LineString(approach.points)
+
+    axes, limits, areas = [], [], []
+    anchors, mouths, extensions = [], [], []
+    for line, tags in carriageways:
+        width = _carriageway_width(tags)
+        coords = np.asarray(line.coords)
+        for end in (0, 1):
+            approach = links.get((id(line), end))
+            if approach is None:
+                continue
+            tied = _tie_in(approach, width)
+            if tied is None:
+                return None
+            route = np.asarray(tied.coords)
+            direction = route[-1] - route[-2]
+            side = direction[::-1] * [1, -1] / np.linalg.norm(direction)
+            cross = shapely.LineString(
+                route[-1] + np.outer([-width / 2, width / 2], side)
+            )
+            anchors.append(cross)
+            mouths.append(shapely.Point(route[0]))
+            extensions.append(tied)
+            coords = (
+                np.vstack((coords, route[1:]))
+                if end
+                else np.vstack((route[:0:-1], coords))
+            )
+        axis = shapely.LineString(coords)
+        axes.append(axis)
+        limits.append(GRADE_LIMITS[tags["class"]])
+        areas.append(route_area(axis, width))
+    if len(anchors) < 3:
+        return None
+    footprint = shapely.union_all(areas, grid_size=1e-6)
+    switches = [
+        shapely.Point(point) for point, arms in incidence.items() if len(arms) == 3
+    ]
+    merge_zones = shapely.union_all(shapely.buffer(switches, 12.0))
+    eased = footprint.buffer(1.25).buffer(-1.25).intersection(merge_zones)
+    footprint = footprint.union(eased, grid_size=1e-6)
+    boundary = footprint.boundary.buffer(5e-6)
+    if any(anchor.difference(boundary).length > 1e-4 for anchor in anchors):
+        return None
+    return (
+        footprint,
+        tuple(axes),
+        np.asarray(limits),
+        tuple(anchors),
+        mouths,
+        extensions,
+    )
+
+
+def _contact_matrix(xy, faces, face, points):
+    owners = faces[face]
+    weights = triangle_weights(xy[owners], points)
+    return csc_matrix(
+        (weights.ravel(), (np.repeat(np.arange(len(face)), 3), owners.ravel())),
+        shape=(len(face), len(xy)),
+    )
+
+
+def _patch_contacts(index, xy, faces, area):
+    face = index.query(area, "intersects")
+    points, owner = shapely.get_coordinates(
+        shapely.intersection(index.geometries[face], area), return_index=True
+    )
+    return points, _contact_matrix(xy, faces, face[owner], points)
+
+
+def _floor_constraints(surface, ground, anchors, lower, water, source):
+    xy, faces = surface.vertices[:, :2], surface.triangles
+    panels = shapely.polygons(xy[faces])
+    index = shapely.STRtree(panels)
+    floor, base = ground.index.query(panels, "intersects")
+    points, owner = shapely.get_coordinates(
+        shapely.intersection(panels[floor], ground.index.geometries[base]),
+        return_index=True,
+    )
+    reach = shapely.distance(shapely.points(points), anchors)
+    allowance = 0.105 * np.clip(1 - reach / PORTAL_GRADING_REACH_M, 0, 1)
+    systems = [_contact_matrix(xy, faces, floor[owner], points)]
+    thresholds = [ground.height(points) + 0.025 - allowance]
+    prior = surface.vertices[:, 2].copy()
+    for body, area in water:
+        probes, equations = _patch_contacts(index, xy, faces, area)
+        water_z = body.heights(source, probes)
+        systems.append(equations)
+        thresholds.append(water_z + CHANNEL_CLEARANCE_M + SLAB_DEPTH)
+        distance = shapely.distance(shapely.points(xy), area)
+        span = float(np.median(water_z)) + CHANNEL_CLEARANCE_M + SLAB_DEPTH + 3.1
+        prior = np.maximum(prior, span - 0.055 * distance)
+    for area, clearance, _ in lower:
+        probes, equations = _patch_contacts(index, xy, faces, area)
+        systems.append(equations)
+        thresholds.append(ground.height(probes) + clearance + SLAB_DEPTH + 0.15)
+    return panels, prior, vstack(systems, format="csc"), np.concatenate(thresholds)
+
+
+def _grade_limits(xy, faces, centres, axes, road_limits, anchors, coefficients):
+    routes = np.asarray(axes, dtype=object)
+    index = shapely.STRtree(routes)
+    points = shapely.points(centres)
+    best = index.nearest(points)
+    lines = routes[best]
+    along = shapely.line_locate_point(lines, points)
+    before = shapely.get_coordinates(
+        shapely.line_interpolate_point(lines, np.maximum(0, along - 1))
+    )
+    after = shapely.get_coordinates(shapely.line_interpolate_point(lines, along + 1))
+    forward = after - before
+    forward /= np.linalg.norm(forward, axis=1)[:, None]
+    frame = np.stack((forward, forward[:, ::-1] * [1, -1]), axis=1)
+    directed = np.einsum("fij,fjk->fik", frame, coefficients)
+    grades = _gradient_matrix(faces, directed, len(xy))[:, : len(xy)]
+    reach = shapely.distance(points, anchors)
+    crossfall = 0.045 + 0.095 * np.clip(1 - reach / 18, 0, 1)
+    limits = np.c_[road_limits[best], crossfall].ravel()
+
+    # Junction faces carry every crossing lane's grade, including turning lanes.
+    panels = shapely.STRtree(shapely.polygons(xy[faces]))
+    coords = [np.asarray(axis.coords) for axis in axes]
+    spans = np.concatenate([np.stack((path[:-1], path[1:]), axis=1) for path in coords])
+    segments = shapely.linestrings(spans)
+    segment, face = panels.query(segments, "intersects")
+    hit = (
+        shapely.length(shapely.intersection(segments[segment], panels.geometries[face]))
+        > 1e-6
+    )
+    segment, face = segment[hit], face[hit]
+    vector = spans[segment, 1] - spans[segment, 0]
+    vector /= np.linalg.norm(vector, axis=1)[:, None]
+    lane = np.einsum("fi,fij->fj", vector, coefficients[face])[:, None, :]
+    travel = _gradient_matrix(faces[face], lane, len(xy))[:, : len(xy)]
+    return vstack((grades, travel), format="csc"), np.r_[
+        limits, np.repeat(road_limits, [len(path) - 1 for path in coords])[segment]
+    ]
+
+
+def _curvature_cost(xy, faces, centres, coefficients):
+    edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    order = np.lexsort(edges.T[::-1])
+    edges = edges[order]
+    shared = np.flatnonzero(np.all(edges[1:] == edges[:-1], axis=1))
+    first, second = order[shared] // 3, order[shared + 1] // 3
+    edge = xy[edges[shared, 1]] - xy[edges[shared, 0]]
+    lengths = np.linalg.norm(edge, axis=1)
+    normal = edge[:, ::-1] * [-1, 1] / lengths[:, None]
+    gradient = _gradient_matrix(faces, coefficients, len(xy))[:, : len(xy)].tocsr()
+    delta = (gradient[2 * first] - gradient[2 * second]).multiply(normal[:, :1])
+    delta += (gradient[2 * first + 1] - gradient[2 * second + 1]).multiply(
+        normal[:, 1:]
+    )
+    dual = np.maximum(0.25, np.linalg.norm(centres[first] - centres[second], axis=1))
+    bend = delta.multiply(np.sqrt(12.0**4 * lengths / dual)[:, None]).tocsc()
+    return bend.T @ bend
+
+
+def _fit_surface(
+    surface, axes, road_limits, anchor_edges, lower, water, ground, source
+):
+    xy, faces = surface.vertices[:, :2], surface.triangles
+    anchor = shapely.union_all(anchor_edges)
+    fixed = np.flatnonzero(shapely.dwithin(shapely.points(xy), anchor, 3e-6))
+    heights = surface.vertices[fixed, 2]
+    if any(
+        shapely.dwithin(shapely.points(xy[fixed]), line, 3e-6).sum() < 2
+        for line in anchor_edges
+    ):
+        return None
+    panels, target, floor, minimum = _floor_constraints(
+        surface, ground, anchor, lower, water, source
+    )
+    coefficients = _gradient_weights(xy, faces)
+    centres = xy[faces].mean(axis=1)
+    grades, limits = _grade_limits(
+        xy, faces, centres, axes, road_limits, anchor, coefficients
+    )
+    weight = np.bincount(
+        faces.ravel(), np.repeat(shapely.area(panels) / 3, 3), minlength=len(xy)
+    )
+    cost = diags(weight, format="csc") + _curvature_cost(
+        xy, faces, centres, coefficients
+    )
+    pins = csc_matrix(
+        (np.ones(len(fixed)), (np.arange(len(fixed)), fixed)),
+        shape=(len(fixed), len(xy)),
+    )
+    inequalities = vstack((grades, -grades, -floor), format="csc")
+    rhs = np.r_[limits, limits, -minimum]
+    options = clarabel.DefaultSettings()
+    options.verbose = False
+    options.time_limit = 5.0
+    options.max_threads = 1
+    solution = clarabel.DefaultSolver(
+        triu(cost, format="csc"),
+        -weight * target,
+        vstack((inequalities, pins), format="csc"),
+        np.r_[rhs, heights],
+        [clarabel.NonnegativeConeT(len(rhs)), clarabel.ZeroConeT(len(fixed))],
+        options,
+    ).solve()
+    result = np.asarray(solution.x)
+    if (
+        result.shape != (len(xy),)
+        or not np.isfinite(result).all()
+        or np.max(inequalities @ result - rhs) > 2e-6
+        or np.max(abs(result[fixed] - heights)) > 2e-6
+    ):
+        return None
+    return Mesh(np.c_[xy, result], faces)
+
+
+def plan_road_bridge_networks(
+    source, vertices, quads, outlines, water_bodies, occupied
+):
+    if not outlines:
+        return ()
+    approaches, context = getattr(source, "road_bridge_context", ({}, ()))
+    ground, decks = None, []
+    for outline in outlines:
+        roads = [
+            (line, tags)
+            for name, line, tags in source.features
+            if name == "transportation"
+            and id(line) in outline.carriageways
+            and tags.get("class") in GRADE_LIMITS
+            and tags.get("layer") == outline.outline_layer
+            and line.geom_type == "LineString"
+        ]
+        if len(roads) < 3 or len(roads) != len(outline.carriageways):
+            continue
+        layout = _layout(roads, outline.outline_layer, approaches)
+        if layout is None:
+            continue
+        footprint, axes, limits, anchors, mouths, extensions = layout
+        if footprint.intersection(occupied).area > 1e-6:
+            continue
+        if ground is None:
+            ground = BridgeGround(source, vertices, quads)
+        lower = tuple(_lower_routes(footprint, mouths, extensions, context))
+        water = [
+            (body, body.footprint.intersection(footprint)) for body in water_bodies
+        ]
+        water = [(body, area) for body, area in water if area.area > 1e-7]
+        if not lower and not water:
+            continue
+        try:
+            surface = patch_mesh(footprint, ground.height, np.zeros(2), 4.0)
+            top = _fit_surface(
+                surface, axes, limits, anchors, lower, water, ground, source
+            )
+            if top is None:
+                continue
+            solid = close_surface(top, SLAB_DEPTH)
+        except ValueError:
+            continue
+        decks.append(
+            RoadBridgeNetwork(
+                footprint,
+                shapely.union_all([area for area, _, _ in lower]),
+                shapely.union_all([area for _, _, area in lower]),
+                outline.outline_layer,
+                outline.carriageways,
+                outline.footprint,
+                top,
+                solid,
+                anchors,
+                axes,
+            )
+        )
+        occupied = occupied.union(footprint)
+    return tuple(decks)
+
+
+def draw_road_bridge_network(meshes, deck, height, regional_height, extent):
+    solid = deck.solid
+    size = len(deck.top.triangles)
+    meshes.add("road", solid.vertices, solid.triangles[:size])
+    meshes.add("bridge deck", solid.vertices, solid.triangles[size:])
+    edges = _sorted_boundary(solid.triangles[:size])
+    ab = solid.vertices[edges]
+    xy = ab[:, :, :2]
+    openings = shapely.union_all(deck.anchors).buffer(0.25)
+    useful = ~shapely.intersects(shapely.linestrings(xy), openings)
+    for ends in ab[useful]:
+        line = shapely.LineString(ends[:, :2])
+        if line.length < 0.05:
+            continue
+        a, b = ends
+        run = (b[:2] - a[:2]) / line.length
+        side = run[::-1] * [1, -1] * 0.15
+        footprint = shapely.Polygon([a[:2], b[:2], b[:2] + side, a[:2] + side])
+        grade = (b[2] - a[2]) / line.length
+        slab(
+            meshes,
+            "bridge deck",
+            footprint,
+            lambda points, a=a, run=run, grade=grade: (
+                a[2] + ((points - a[:2]) @ run) * grade + 0.92
+            ),
+            0.92,
+        )
+    for axis in deck.axes:
+        points = shapely.get_coordinates(
+            shapely.line_interpolate_point(
+                axis, np.arange(18.0, axis.length - 12.0, 24.0)
+            )
+        )
+        for point in points:
+            pier = shapely.Point(point).buffer(0.8, quad_segs=3)
+            if deck.pier_exclusions.intersects(pier) or not deck.footprint.covers(pier):
+                continue
+            underside = deck.height(point[None, :])[0] - SLAB_DEPTH
+            sample = height if extent.covers(pier) else regional_height
+            depth = underside - float(sample(point[None, :])[0])
+            if depth > 0.25:
+                slab(
+                    meshes,
+                    "bridge deck",
+                    pier,
+                    lambda xy, z=underside: np.full(len(xy), z),
+                    depth + 1.0,
+                )

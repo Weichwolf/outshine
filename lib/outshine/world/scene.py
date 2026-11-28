@@ -371,6 +371,12 @@ class ReferenceScene:
             blend_mineral_trails=self.soil_surfaces is MOJAVE_SURFACES,
             sand_area=self.sand_area,
         )
+        replaced = {network.outline for network in self.local.bridge_networks}
+        self.viaducts = (
+            *(deck for deck in self.viaducts if deck.footprint not in replaced),
+            *self.local.bridge_networks,
+            *self.local.road_bridges,
+        )
         self.water_bed = nearshore_bed(self.local.shore, domain, source=self.source)
         self.look = direction(place["heading_deg"], place["pitch_deg"])
         observer = Observer(place["latitude"], place["longitude"])

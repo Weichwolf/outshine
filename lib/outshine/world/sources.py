@@ -16,6 +16,7 @@ from outshine.places.sources import (
     tile_geography,
 )
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
+from outshine.transport.bridge_approaches import mapped_approaches
 from outshine.transport.rail_routes import surface_rail_lines
 from outshine.transport.route_graph import route_graph
 from outshine.transport.route_tiles import geography, grid_point
@@ -138,21 +139,7 @@ class LocalScene:
             for tile, layers in self.road_terrain.vectors.items()
             if "transportation" in layers
         }
-        approaches = {}
-        for portal in route_graph(transport).portals:
-            _, level, role, _, _ = portal.structure.domain
-            if (
-                role != "bridge"
-                or level <= 0
-                or "motor" not in (portal.enter_modes | portal.exit_modes)
-            ):
-                continue
-            mouth, lead = self.metric(
-                *np.asarray(
-                    [geography(portal.ground.point), geography(portal.ground_next)]
-                ).T
-            )
-            approaches[level, tuple(np.round(mouth, 6))] = lead
+        approaches = mapped_approaches(route_graph(transport), self.metric)
         features = [
             (line, tags)
             for tile, layer in transport.items()
