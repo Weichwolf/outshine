@@ -59,6 +59,7 @@ class NaturalMaterialsTest(unittest.TestCase):
             ("grass", [15380536.2, 4014154.0, 1633.0]),
             ("leaf litter", [15380536.2, 4014154.0, 1633.0]),
             ("birch forest floor", ABISKO_ORIGIN),
+            ("birch forest footpath", ABISKO_ORIGIN),
             (SAND_DETAIL, [1722241, -2747831, 612]),
             (TREAD_DETAIL, [-4772473, -289249, 37]),
         ):
@@ -75,7 +76,10 @@ class NaturalMaterialsTest(unittest.TestCase):
                     positions = np.vstack((xy, xy + [span, 0, 0], xy + [0, span, 0]))
                     uv = texture_position(frame, positions, span, stretch)
                     samples = map_coordinates(
-                        channel, uv[:, :2].T * len(channel), order=1, mode="grid-wrap"
+                        channel,
+                        np.array((uv[:, 0], -uv[:, 1])) * len(channel),
+                        order=1,
+                        mode="grid-wrap",
                     ).reshape(3, -1)
                     self.assertLess(np.max(np.abs(np.corrcoef(samples)[0, 1:])), 0.35)
 
