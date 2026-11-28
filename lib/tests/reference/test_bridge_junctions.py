@@ -12,6 +12,7 @@ from outshine.transport.bridges import (
 from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.tram_rails import RAIL_HEAD_RISE_M, RAIL_HEAD_WIDTH_M
 from outshine.transport.water_span import WaterSpan
+from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
 from outshine.world.regional import TerrainSeam
 from outshine.world.scene import support_height
@@ -19,6 +20,38 @@ from shapely.geometry import LineString, MultiLineString, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_wet_deck_is_lifted_with_its_two_mapped_landings(self):
+        tags = {"class": "path", "subclass": "footway", "surface": "paved"}
+        wet = box(-12, -55, 12, 55)
+        source = SimpleNamespace(
+            height=lambda xy: 1.4 - 0.25 * np.maximum(9 - abs(xy[:, 0]), 0),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.array([111000.0, 111000.0]),
+            features=[
+                ("water", wet, {}),
+                ("transportation", LineString([(-55, 0), (-15, 0)]), tags),
+                (
+                    "transportation",
+                    LineString([(-15, 0), (15, 0)]),
+                    tags | {"brunnel": "bridge"},
+                ),
+                ("transportation", LineString([(15, 0), (55, 0)]), tags),
+            ],
+        )
+        span = WaterSpan(np.array([-15, 0]), np.array([1, 0]), 30, 1.4, 0)
+        crossing = WaterCrossing(box(-15, -0.9, 15, 0.9), span, shapely.Polygon(), 1)
+        meshes = assemble(
+            source, 55, crossings=[crossing], water_plan=[WaterBody(wet, 1.1)]
+        )
+        deck = support_height(meshes["bridge deck"], (0, 0))
+        water = support_height(meshes["water"], (0, 0)).max()
+        self.assertAlmostEqual(deck.min() - water, 0.05, places=6)
+        for x in (-15.01, 15.01):
+            bank = support_height(meshes["sidewalk"], (x, 0)).max()
+            self.assertAlmostEqual(bank, deck.max(), delta=0.002)
+
     def test_bridgehead_uses_supported_terrain_beyond_the_draw_extent(self):
         tags = {"class": "path", "subclass": "footway", "surface": "paved"}
         height = lambda xy: 1.0 - 0.25 * np.maximum(12 - abs(xy[:, 0] - 26), 0)
@@ -287,6 +320,7 @@ class BridgeJunctionTest(unittest.TestCase):
     def test_tagged_road_fragment_uses_the_fitted_bank_surface(self):
         deck = box(-20, -5, 20, 5)
         carriageway = LineString([(-20.4, 0), (20.3, 0)])
+        water = box(-16, -150, 16, 150)
         span = WaterSpan(np.array([-20, 0]), np.array([1, 0]), 40, 1.2, 0.01)
         crossing = WaterCrossing(
             deck, span, carriageway.buffer(2).intersection(deck), 1
@@ -298,7 +332,7 @@ class BridgeJunctionTest(unittest.TestCase):
             lon=0,
             metres=np.array([111000.0, 111000.0]),
             features=[
-                ("water", box(-16, -150, 16, 150), {}),
+                ("water", water, {}),
                 (
                     "transportation",
                     carriageway,
@@ -334,7 +368,9 @@ class BridgeJunctionTest(unittest.TestCase):
                     {"class": "transit", "subclass": "tram"},
                 )
             )
-        mesh = assemble(source, 150, crossings=[crossing])
+        mesh = assemble(
+            source, 150, crossings=[crossing], water_plan=[WaterBody(water, 0.1)]
+        )
         vertices, faces = mesh["bridge deck"]
         triangles = np.asarray(vertices)[faces]
         for x in (-20.0, 20.0):
