@@ -653,18 +653,29 @@ def ground_surfaces(
     )
     stairs.extend(branches)
     original = crossings
-    crossings, junctions, joined_spans, passages = bridge_terrain(
-        source,
-        crossings,
-        extent,
-        bodies,
-        roads,
-        vertices,
-        quads,
-        height,
-        stairs,
-        [(footprint, body) for body, footprint in water],
-    )
+    floors = [(footprint, body) for body, footprint in water]
+    while True:
+        crossings, junctions, joined_spans, passages = bridge_terrain(
+            source,
+            original,
+            extent,
+            bodies,
+            roads,
+            vertices,
+            quads,
+            height,
+            stairs,
+            floors,
+        )
+        joined = {id(span) for span in joined_spans}
+        supported = [
+            old
+            for old, fitted in zip(original, crossings, strict=True)
+            if not old.follows_path or id(fitted.span) in joined
+        ]
+        if len(supported) == len(original):
+            break
+        original = supported
     meshes.bank_boundary = tuple(
         patch.mesh for patch in junctions if patch.footprint.intersects(extent.boundary)
     )
@@ -1473,6 +1484,15 @@ def assemble(
             bridge = prop.get("brunnel") == "bridge"
             level = prop.get("layer", 1 if bridge else 0)
             clipped = geometry.intersection(extent)
+            if (
+                prop.get("class") == "pier"
+                and not level
+                and not bridge
+                and geometry.geom_type.endswith("Polygon")
+            ):
+                clipped = shapely.union_all(
+                    list(polygons(clipped.intersection(bodies)))
+                )
             if "LineString" in clipped.geom_type:
                 width = {"sidewalk": 1.6, "road": 5.5}[material]
                 if prop.get("class") in ("transit", "rail"):
