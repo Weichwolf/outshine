@@ -5,6 +5,46 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+GRADE_CHANGE_PER_M = 0.002
+
+
+def fit_section_heights(station, heights, endpoint_grades, grade_bounds):
+    """Integrate face-bounded section slopes with limited changes between their midpoints."""
+    distance = np.diff(station)
+    lower, upper = np.asarray(grade_bounds, dtype=float).T.copy()
+    if (
+        not len(distance)
+        or np.any(distance <= 0)
+        or not np.isfinite(distance).all()
+        or not np.isfinite(grade_bounds).all()
+        or not np.isfinite([*heights, *endpoint_grades]).all()
+    ):
+        return None
+    for end, grade in zip((0, -1), endpoint_grades, strict=True):
+        allowance = GRADE_CHANGE_PER_M * distance[end] / 2
+        lower[end] = max(lower[end], grade - allowance)
+        upper[end] = min(upper[end], grade + allowance)
+    change = GRADE_CHANGE_PER_M * (distance[:-1] + distance[1:]) / 2
+    for i, limit in enumerate(change, 1):
+        lower[i] = max(lower[i], lower[i - 1] - limit)
+        upper[i] = min(upper[i], upper[i - 1] + limit)
+    for i in range(len(change) - 1, -1, -1):
+        lower[i] = max(lower[i], lower[i + 1] - change[i])
+        upper[i] = min(upper[i], upper[i + 1] + change[i])
+    if np.any(lower > upper):
+        return None
+    low, high = lower @ distance, upper @ distance
+    rise = heights[1] - heights[0]
+    if rise < low - 1e-10 or rise > high + 1e-10:
+        return None
+    weight = np.clip((rise - low) / (high - low), 0, 1) if high > low else 0.0
+    elevations = (
+        heights[0]
+        + np.r_[0.0, np.cumsum((lower + weight * (upper - lower)) * distance)]
+    )
+    elevations[-1] = heights[-1]
+    return elevations
+
 
 def derivative_bounds(breaks, coefficients):
     spans = np.diff(breaks)
@@ -193,7 +233,7 @@ def plan_endpoint_transition(
     end_grade,
     *,
     grade=0.08,
-    second_derivative=0.002,
+    second_derivative=GRADE_CHANGE_PER_M,
     method="envelope",
 ):
     values = (

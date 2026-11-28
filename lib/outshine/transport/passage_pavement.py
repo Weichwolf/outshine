@@ -12,6 +12,22 @@ MAXIMUM_GRADE = 0.08
 MINIMUM_END_CROSSFALL_REACH_M = 6.0
 
 
+def section_grade_bounds(station, panels, gains, biases):
+    distance = np.diff(station)
+    factor = gains * distance[panels]
+    varying = abs(factor) > 1e-12
+    if np.any(abs(biases[~varying]) > MAXIMUM_GRADE):
+        return None
+    scale, offset = factor[varying], biases[varying]
+    a = (-MAXIMUM_GRADE - offset) / scale
+    b = (MAXIMUM_GRADE - offset) / scale
+    lower = np.full(len(distance), -MAXIMUM_GRADE)
+    upper = np.full(len(distance), MAXIMUM_GRADE)
+    np.maximum.at(lower, panels[varying], np.minimum(a, b))
+    np.minimum.at(upper, panels[varying], np.maximum(a, b))
+    return np.column_stack((lower, upper))
+
+
 @dataclass(frozen=True)
 class PavementProfile:
     points: np.ndarray
