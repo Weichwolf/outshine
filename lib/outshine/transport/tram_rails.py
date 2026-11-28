@@ -8,6 +8,7 @@ import shapely
 from outshine.terrain.ground_surface import clip_route_areas, project_triangles
 from outshine.transport.bridges import cap_mesh
 from outshine.transport.rail_hardware import RailRecipe
+from outshine.transport.tram_turnouts import TURN_CHORD_ERROR_M, TramFormation
 from outshine.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 
 RAIL_HEAD_WIDTH_M = 0.072
@@ -15,6 +16,7 @@ RAIL_HEAD_SPACING_M = RailRecipe().gauge_m + RAIL_HEAD_WIDTH_M
 RAIL_HEAD_RISE_M = 0.007
 FLANGEWAY_WIDTH_M = 0.046
 FLANGEWAY_DEPTH_M = 0.029
+SWITCH_SEPARATION_M = RAIL_HEAD_WIDTH_M + FLANGEWAY_WIDTH_M + 2 * TURN_CHORD_ERROR_M
 TRAM_BED_WIDTH_M = 2.04
 TRAM_SURFACE_OFFSETS = {
     "tram rail": RAIL_HEAD_RISE_M,
@@ -130,7 +132,17 @@ def tram_underdeck_reservations(decks, vertices, faces, interest):
     return reserved
 
 
-def street_tram_surfaces(lines, extent, pavement, blocked, decks, vertices, faces):
+def _clip_axes(lines, usable):
+    return [
+        part
+        for part in shapely.get_parts(shapely.intersection(lines, usable))
+        if part.geom_type == "LineString" and part.length >= TRAM_BED_WIDTH_M
+    ]
+
+
+def street_tram_surfaces(tram, extent, pavement, blocked, decks, vertices, faces):
+    lines = tram.axes if isinstance(tram, TramFormation) else tram
+    has_turnouts = isinstance(tram, TramFormation) and tram.turnouts
     if not lines:
         return {}
     half = TRAM_BED_WIDTH_M / 2
@@ -138,20 +150,23 @@ def street_tram_surfaces(lines, extent, pavement, blocked, decks, vertices, face
     underdecks = tram_underdeck_reservations(decks, vertices, faces, interest)
     domain = extent.difference(shapely.union_all([*blocked, *underdecks]))
     usable = domain.buffer(-half, quad_segs=2)
-    routes = [
-        part
-        for part in shapely.get_parts(shapely.intersection(lines, usable))
-        if part.geom_type == "LineString" and part.length >= TRAM_BED_WIDTH_M
-    ]
+    routes = _clip_axes(lines, usable)
     if not routes:
         return {}
     gauge = RailRecipe().gauge_m
     heads = track_strips(routes, RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_WIDTH_M)
-    grooves = track_strips(routes, (gauge - FLANGEWAY_WIDTH_M) / 2, FLANGEWAY_WIDTH_M)
+    slot_axes = routes
+    if has_turnouts:
+        slot_axes = _clip_axes(tram.flangeways(SWITCH_SEPARATION_M), usable)
+    grooves = track_strips(
+        slot_axes, (gauge - FLANGEWAY_WIDTH_M) / 2, FLANGEWAY_WIDTH_M
+    )
     bed = clip_route_areas(
         shapely.buffer(routes, half, cap_style="flat", join_style="round"), domain
     )
     flangeway = clip_route_areas(grooves, bed)
+    if has_turnouts:
+        flangeway = shapely.set_precision(flangeway, 1e-6)
     rail = clip_route_areas(heads, bed).difference(flangeway, grid_size=1e-6)
     slab = bed.difference(pavement, grid_size=1e-6)
     return {"tram rail": rail, "tram flangeway": flangeway, "tram slab": slab}

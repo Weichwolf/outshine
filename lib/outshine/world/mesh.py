@@ -880,7 +880,8 @@ def ground_surfaces(
     footprints.update({i: roads[name] for i, name in enumerate(ROUTE_MATERIALS, 2)})
     surface, indices = compound_ground(vertices, quads, junctions, junction_area)
     tram = street_tram_surfaces(
-        getattr(source, "street_tram_lines", ()),
+        getattr(source, "street_tram_formation", None)
+        or getattr(source, "street_tram_lines", ()),
         extent,
         roads["road"],
         [

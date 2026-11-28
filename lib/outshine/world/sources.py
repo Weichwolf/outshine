@@ -166,8 +166,12 @@ class LocalScene:
         return tuple(surface_rail_lines(self.transport_graph, self.metric))
 
     @cached_property
+    def street_tram_formation(self):
+        return self.road_terrain.tram_formation(self.transport_graph, self.metric)
+
+    @cached_property
     def street_tram_lines(self):
-        return self.road_terrain.tram_lines(self.transport_graph, self.metric)
+        return self.street_tram_formation.axes
 
     def metric(self, longitude, latitude):
         return local_metric(longitude, latitude, (self.lon, self.lat), self.metres)

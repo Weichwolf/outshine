@@ -10,7 +10,7 @@ from outshine.places.sources import covering_tiles, tile_geography
 from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
 from outshine.terrain.lattice import lattice
 from outshine.transport.elevated_rail import BALLAST_WIDTH
-from outshine.transport.rail_routes import surface_rail_lines
+from outshine.transport.rail_routes import surface_rail_courses
 from outshine.transport.road_crossfall import (
     WORLD_METRES,
     MercatorTile,
@@ -27,6 +27,7 @@ from outshine.transport.route_tiles import WORLD_CELLS
 from outshine.transport.tram_curves import tram_corners
 from outshine.transport.tram_grades import fit_tram_grades
 from outshine.transport.tram_rails import TRAM_BED_WIDTH_M
+from outshine.transport.tram_turnouts import tram_formation
 
 from .crown_surface import CrownPatch, CrownSurface
 
@@ -251,12 +252,22 @@ class RoadTerrain:
             return turn[::-1]
         return turn
 
-    def tram_lines(self, graph, project):
-        return tuple(
-            surface_rail_lines(
-                graph, project, kind="transit", mode="tram", curves=self._tram_corner
-            )
+    def tram_formation(self, graph, project):
+        return tram_formation(
+            tuple(
+                surface_rail_courses(
+                    graph,
+                    project,
+                    kind="transit",
+                    mode="tram",
+                    curves=self._tram_corner,
+                )
+            ),
+            TRAM_BED_WIDTH_M / 2,
         )
+
+    def tram_lines(self, graph, project):
+        return self.tram_formation(graph, project).axes
 
     def _crossfall_reservations(self, parent, tile):
         frame = MercatorTile(parent)
