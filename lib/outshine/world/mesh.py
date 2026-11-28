@@ -77,6 +77,10 @@ from outshine.transport.elevated_rail import (
 )
 from outshine.transport.passage_trim import draw_passage_trim
 from outshine.transport.rail_approaches import plan_rail_approaches
+from outshine.transport.road_bridge_networks import (
+    draw_road_bridge_network,
+    plan_road_bridge_networks,
+)
 from outshine.transport.road_bridges import draw_road_bridge, plan_road_bridges
 from outshine.transport.road_tunnels import draw_road_tunnel, plan_road_tunnels
 from outshine.transport.stair_branches import local_stair_branches
@@ -100,6 +104,7 @@ class Meshes(dict):
     terrain_lattice = None
     covered_walks = ()
     road_bridges = ()
+    bridge_networks = ()
     trail_litter_edges = None
     mineral_trail_edges = None
     dirt_road_edges = None
@@ -869,6 +874,12 @@ def ground_surfaces(
         if not outside.is_empty:
             names[-2] = "outside local terrain"
             footprints[-2] = outside
+    bridge_cuts = shapely.union_all(
+        [bridge.earthworks for bridge in meshes.bridge_networks]
+    )
+    if not bridge_cuts.is_empty:
+        names[-3] = "bridge approach cut"
+        footprints[-3] = bridge_cuts.intersection(extent)
     footprints[1] = bodies
     if tunnels:
         names[-1] = "tunnel opening"
@@ -1024,7 +1035,7 @@ def ground_surfaces(
         footprints,
         breaks=breaks,
     ):
-        if name in {"tunnel opening", "outside local terrain"}:
+        if name in {"bridge approach cut", "tunnel opening", "outside local terrain"}:
             continue
         if name in TRAM_SURFACE_OFFSETS:
             rise = TRAM_SURFACE_OFFSETS[name]
@@ -1146,14 +1157,21 @@ def assemble(
         crossings = list(
             plan_water_crossings(source.features, extent, bodies, source.height)
         )
+    crossing_space = shapely.union_all([deck.footprint for deck in crossings])
+    meshes.bridge_networks = plan_road_bridge_networks(
+        source, vertices, quads, viaducts, water_plan, crossing_space
+    )
+    replaced = {deck.outline for deck in meshes.bridge_networks}
+    elevated = (*viaducts, *meshes.bridge_networks)
+    viaducts = tuple(deck for deck in viaducts if deck.footprint not in replaced)
     meshes.road_bridges = plan_road_bridges(
         source,
         vertices,
         quads,
         shapely.union_all(
-            [bodies, *(deck.footprint for deck in (*viaducts, *crossings))]
+            [bodies, crossing_space, *(deck.footprint for deck in elevated)]
         ),
-        {way for deck in viaducts for way in deck.carriageways},
+        {way for deck in elevated for way in deck.carriageways},
     )
     centre = Point(0, 0)
     footprints = [
@@ -1231,7 +1249,7 @@ def assemble(
         covered_walks=meshes.covered_walks,
         track_wall_ground=bool(buildings),
         structures=geometries,
-        viaducts=(*viaducts, *meshes.road_bridges),
+        viaducts=(*viaducts, *meshes.road_bridges, *meshes.bridge_networks),
         blend_mineral_trails=blend_mineral_trails,
         sand_area=sand_area,
     )
@@ -1249,6 +1267,8 @@ def assemble(
         draw_viaduct(meshes, viaduct, source.height, approaches)
     for deck in meshes.road_bridges:
         draw_road_bridge(meshes, deck, grade, extent)
+    for deck in meshes.bridge_networks:
+        draw_road_bridge_network(meshes, deck, grade, source.height, extent)
     forms = []
     form_tags = []
     for polygon, properties, wall in buildings:
@@ -1327,13 +1347,21 @@ def assemble(
         *bridges.items(),
         *(
             (deck.outline_layer, deck.footprint)
-            for deck in (*viaducts, *meshes.road_bridges)
+            for deck in (*viaducts, *meshes.road_bridges, *meshes.bridge_networks)
         ),
     )
-    profiled_roads = {way for deck in meshes.road_bridges for way in deck.carriageways}
+    profiled_roads = {
+        way
+        for deck in (*meshes.road_bridges, *meshes.bridge_networks)
+        for way in deck.carriageways
+    }
     for name, geom, prop in source.features:
         if name == "transportation" and prop.get("brunnel") != "tunnel":
             if at_grade_width(prop) is not None or id(geom) in profiled_roads:
+                continue
+            if prop.get("class") == "bridge" and any(
+                geom.equals(outline) for outline in replaced
+            ):
                 continue
             geometry = shapely.make_valid(geom) if not geom.is_valid else geom
             if owned := carried.get(id(geom)):

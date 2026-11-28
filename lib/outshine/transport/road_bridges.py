@@ -322,15 +322,15 @@ def plan_road_bridges(source, vertices, quads, occupied, claimed):
     bridges = []
     for line, tags in candidates:
         keys = tuple(map(tuple, np.round(np.asarray(line.coords)[[0, -1]], 6)))
-        leads = tuple(contacts.get((tags["layer"], key)) for key in keys)
-        if all(lead is not None for lead in leads):
+        approaches = tuple(contacts.get((tags["layer"], key)) for key in keys)
+        if all(approach is not None for approach in approaches):
             if ground is None:
                 ground = BridgeGround(source, vertices, quads)
             bridge = _fit(
                 line,
                 tags,
                 keys,
-                leads,
+                tuple(approach.points[1] for approach in approaches),
                 context,
                 occupied,
                 ground,
