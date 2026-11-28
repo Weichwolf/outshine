@@ -11,6 +11,7 @@ from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
 from outshine.terrain.lattice import lattice
 from outshine.transport.elevated_rail import BALLAST_WIDTH
 from outshine.transport.rail_routes import surface_rail_courses
+from outshine.transport.rail_turnouts import track_layout
 from outshine.transport.road_crossfall import (
     WORLD_METRES,
     MercatorTile,
@@ -27,7 +28,6 @@ from outshine.transport.route_tiles import WORLD_CELLS
 from outshine.transport.tram_curves import tram_corners
 from outshine.transport.tram_grades import fit_tram_grades
 from outshine.transport.tram_rails import TRAM_BED_WIDTH_M
-from outshine.transport.tram_turnouts import tram_formation
 
 from .crown_surface import CrownPatch, CrownSurface
 
@@ -253,7 +253,7 @@ class RoadTerrain:
         return turn
 
     def tram_formation(self, graph, project):
-        return tram_formation(
+        return track_layout(
             tuple(
                 surface_rail_courses(
                     graph,

@@ -5,6 +5,7 @@ import numpy as np
 import shapely
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.lattice import lattice
+from outshine.transport.rail_turnouts import TrackLayout, Turnout, track_layout
 from outshine.transport.route_graph import RouteNode
 from outshine.transport.tram_rails import (
     FLANGEWAY_WIDTH_M,
@@ -13,7 +14,6 @@ from outshine.transport.tram_rails import (
     TRAM_BED_WIDTH_M,
     street_tram_surfaces,
 )
-from outshine.transport.tram_turnouts import TramFormation, TramTurnout, tram_formation
 
 
 class StreetTramTests(unittest.TestCase):
@@ -85,10 +85,10 @@ class StreetTramTests(unittest.TestCase):
             ((pivot, RouteNode(end, domain)), shapely.LineString(((0, 0), end)))
             for end in far_ends
         ]
-        formation = tram_formation(courses, TRAM_BED_WIDTH_M / 2)
+        formation = track_layout(courses, TRAM_BED_WIDTH_M / 2)
         [switch] = formation.turnouts
-        alternate = TramFormation(
-            (), (TramTurnout(switch.members, switch.branch, switch.main),)
+        alternate = TrackLayout(
+            (), (Turnout(switch.members, switch.branch, switch.main),)
         )
         extent = shapely.box(-21, -8, 21, 14)
         for state in (formation, alternate):
@@ -122,8 +122,41 @@ class StreetTramTests(unittest.TestCase):
         node = RouteNode((0, 0), domain, cut=((0, 0),))
         (_, end), line = courses[-1]
         self.assertEqual(
-            tram_formation(
+            track_layout(
                 (*courses[:-1], ((node, end), line)), TRAM_BED_WIDTH_M / 2
             ).turnouts,
             (),
         )
+
+    def test_consecutive_turnouts_meet_on_the_same_track_section(self):
+        domain = ("tram", 0, "", "", False)
+        junctions = [(0, 0), (24, 0)]
+        spans = [
+            [(-20, 0), junctions[0]],
+            [junctions[0], (12, 0), junctions[1]],
+            [junctions[1], (44, 0)],
+            [junctions[0], (18, 4)],
+            [junctions[1], (6, -4)],
+        ]
+        courses = [
+            (
+                (RouteNode(knots[0], domain), RouteNode(knots[-1], domain)),
+                shapely.LineString(knots),
+            )
+            for knots in spans
+        ]
+        layout = track_layout(courses, TRAM_BED_WIDTH_M / 2)
+        self.assertEqual(len(layout.turnouts), 2)
+        self.assertEqual(layout.ordinary, ())
+        extent = shapely.box(-22, -6, 46, 6)
+        surfaces = street_tram_surfaces(
+            layout, extent, extent, (), (), self.vertices, self.faces
+        )
+        shared = shapely.intersection(layout.turnouts[0].main, layout.turnouts[1].main)
+        self.assertEqual(shared.geom_type, "Point")
+        head = RAIL_HEAD_SPACING_M / 2
+        for side in (-1, 1):
+            across_join = shapely.LineString(
+                [(shared.x - 0.1, side * head), (shared.x + 0.1, side * head)]
+            )
+            self.assertTrue(surfaces["tram rail"].covers(across_join))
