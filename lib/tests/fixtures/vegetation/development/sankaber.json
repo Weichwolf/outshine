@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "utc": "2026-12-26T07:50:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "sankaber-sources.json",
+  "places": [
+    {
+      "id": "Sankaber-Near",
+      "latitude": 13.23606818,
+      "longitude": 38.06832781,
+      "heading_deg": 17,
+      "pitch_deg": -7,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Sankaber-Stand",
+      "latitude": 13.23704617,
+      "longitude": 38.06860249,
+      "heading_deg": 39,
+      "pitch_deg": -3,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Sankaber-Footpath": {
+      "origin": "Sankaber-Near",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

@@ -168,6 +168,13 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Friggens et al., Bergbirkenwald](vegetation/botany/2022-friggens-mountain-birch-understorey.pdf) ·
   [Feldinventar am Njakajaure-Weg](https://www.stationlinne.se/sv/forskning-research/the-swedish-malaise-trap-project-smtp/traps/trap-id-50-abisko-birch-forest/)
 
+- **Zedern und immergrüne Eichen im Mittleren Atlas**. Die Kartierung bei
+  Azrou belegt Zedernbestände und Mischwälder mit immergrünen Eichen. Sie
+  stützt die Auswahl der Wuchsformen und den Vergleich von Rein- und
+  Mischbeständen im Entwicklungskorpus um Ifrane.
+  [Kartierung bei Azrou](vegetation/botany/2017-map-atlas-cedar-azrou.pdf) ·
+  [DOI](https://doi.org/10.3390/ijgi6090275)
+
 - **Offene Grasvegetation in Seronera und Tongariro**. Die Feldstudie von de
   Jonge et al. beschreibt die Grasschicht und die Regenzeiten der zentralen
   Serengeti. Das neuseeländische Department of Conservation beschreibt

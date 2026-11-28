@@ -409,6 +409,478 @@
         "Local species cover and mineral surface colour need closer evidence"
       ],
       "walk": "Toreadora-Footpath"
+    },
+    {
+      "id": "ma-ifrane-gouraud-cedars",
+      "continent": "Africa",
+      "stratum": "Middle Atlas cedar and evergreen oak forest beside a dry montane track",
+      "latitude": 33.42750984,
+      "longitude": -5.15599311,
+      "partition": "development",
+      "capture": "development/gouraud.json",
+      "views": [
+        "Gouraud-Near",
+        "Gouraud-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2012-10-04",
+          "url": "https://commons.wikimedia.org/wiki/File:%D0%9A%D0%B5%D0%B4%D1%80%D0%BE%D0%B2%D1%8B%D0%B9_%D0%BB%D0%B5%D1%81_%D0%B2_%D0%9C%D0%B0%D1%80%D0%BE%D0%BA%D0%BA%D0%BE_(8064740979).jpg",
+          "use": "Living cedar crown spacing, dry litter and open patches in the nearby Azrou forest",
+          "sha256": "7f656552368df7af3bbb5ad3fd4895968837323c64319f04390a1ec55986caf7",
+          "camera": {
+            "latitude": 33.438597,
+            "longitude": -5.149798
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://doi.org/10.3390/ijgi6090275"
+      ],
+      "checks": [
+        "Separate tall spreading cedar crowns from lower evergreen oak",
+        "Preserve dry litter and exposed soil beside the solved track"
+      ],
+      "evidence_gaps": [
+        "The living-stand photo is about 1.4 km from the cameras",
+        "Cedar age structure and the positions of individual trees are unresolved"
+      ],
+      "walk": "Gouraud-Footpath"
+    },
+    {
+      "id": "et-simien-jinbar-escarpment",
+      "continent": "Africa",
+      "stratum": "Afroalpine grass and shrub mosaic on a steep volcanic escarpment",
+      "latitude": 13.23606818,
+      "longitude": 38.06832781,
+      "partition": "development",
+      "capture": "development/sankaber.json",
+      "views": [
+        "Sankaber-Near",
+        "Sankaber-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-12-22",
+          "url": "https://commons.wikimedia.org/wiki/File:Simien_Mountains_I_(24057147692).jpg",
+          "use": "Dry-season grass, shrub clumps and exposed escarpment around the Jinbar gorge",
+          "sha256": "8d36c3d899fa95066e17dd15c95058e9ef1cf595f78ebf3fac96ea79a4cdfb91",
+          "camera": {
+            "latitude": 13.237422,
+            "longitude": 38.068575
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/9/",
+        "https://simienmountain.org/destinations/sankaber-camp/"
+      ],
+      "checks": [
+        "Keep shrub and grass cover clear of bare cliff faces",
+        "Check footing and exposed soil on the rising trail"
+      ],
+      "evidence_gaps": [
+        "The nearby photograph shows an escarpment aspect rather than a surveyed replay of either camera",
+        "Local grazing and species cover are unresolved"
+      ],
+      "walk": "Sankaber-Footpath"
+    },
+    {
+      "id": "my-kinabalu-upper-summit-trail",
+      "continent": "Asia",
+      "stratum": "Tropical alpine exposed granite with sparse crevice plants above the montane forest",
+      "latitude": 6.06616945,
+      "longitude": 116.56273377,
+      "partition": "development",
+      "capture": "development/kinabalu.json",
+      "views": [
+        "Kinabalu-Near",
+        "Kinabalu-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2010-06-01",
+          "url": "https://commons.wikimedia.org/wiki/File:Borneo_Mount_Kinabalu_Mountain_Top.jpg",
+          "use": "Granite slabs and isolated plants rooted in cracks on the upper summit route",
+          "sha256": "0ef9b0621214ea4d18a853560b59a2d6966e37d2694420b4a143bf85dab8172a",
+          "camera": {
+            "latitude": 6.06619444,
+            "longitude": 116.56269444
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1012/"
+      ],
+      "checks": [
+        "Keep most exposed granite free of blanket ground cover",
+        "Distinguish small rooted clumps and bare slab from the mapped trail"
+      ],
+      "evidence_gaps": [
+        "The fixed camera headings differ from the photo",
+        "Summit rope, shallow cracks and locally wet rock are not resolved by these sources",
+        "WorldCover labels the stand station as grass despite extensive bare granite in the photographed area"
+      ],
+      "walk": "Kinabalu-Footpath"
+    },
+    {
+      "id": "kr-jeju-hallasan-yeongsil",
+      "continent": "Asia",
+      "stratum": "Montane Jeju volcanic ridge with low shrubs and patchy conifer cover",
+      "latitude": 33.35922007,
+      "longitude": 126.50005952,
+      "partition": "development",
+      "capture": "development/hallasan.json",
+      "views": [
+        "Hallasan-Near",
+        "Hallasan-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2024-06-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Green_vegetation_on_the_low_cloud-swept_relief_in_Hallasan_National_Park_Jeju_South_Korea.jpg",
+          "use": "June shrub and herb cover, exposed rock and fog on the upper Yeongsil slope",
+          "sha256": "00a68175c7dd8b2c368e6eb90dc10710cb112f49a07c3cd27c5c124132ff1cce",
+          "camera": {
+            "latitude": 33.35908,
+            "longitude": 126.500082
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://m.visitjeju.net/en/detail/view?contentsid=CNTS_000000000018435"
+      ],
+      "checks": [
+        "Distinguish low shrubs, scattered fir forms and volcanic outcrop",
+        "Check the transition at the mapped walking route"
+      ],
+      "evidence_gaps": [
+        "The photograph records cloud at ground level and no measured wetness",
+        "The mapped at-grade route stands in for local wooden steps where no deck is supplied"
+      ],
+      "walk": "Hallasan-Footpath"
+    },
+    {
+      "id": "gb-glen-affric-dog-falls",
+      "continent": "Europe",
+      "stratum": "Caledonian pine and birch woodland with bilberry, exposed rock and a river edge",
+      "latitude": 57.31353822,
+      "longitude": -4.8440494,
+      "partition": "development",
+      "capture": "development/affric.json",
+      "views": [
+        "Affric-Near",
+        "Affric-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2018-05-24",
+          "url": "https://commons.wikimedia.org/wiki/File:Bilberry_bushes_beside_the_path_to_the_Dog_Falls_-_geograph.org.uk_-_5785531.jpg",
+          "use": "Close bilberry, rocky tread and woodland floor beside the Dog Falls path",
+          "sha256": "0d55adb6ef67b98954b0d39071151bc6fba7c6e39b76be33aa2216a8224b6157"
+        },
+        {
+          "date": "2009-07-14",
+          "url": "https://commons.wikimedia.org/wiki/File:River_Affric_above_Dog_Falls.jpg",
+          "use": "Summer wooded banks, rock and water upstream of Dog Falls",
+          "sha256": "9a576207a28c9b5d8e9f51d3543edc6be3cb1749cc7a343ca47f0eb8870e79f4",
+          "camera": {
+            "latitude": 57.31341667,
+            "longitude": -4.84611111
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://forestryandland.gov.scot/visit/destinations/dog-falls/trails",
+        "https://www.nature.scot/sites/default/files/national-scenic-area/9126/nsa-special-qualities.pdf"
+      ],
+      "checks": [
+        "Check pine and birch silhouettes and bilberry cover beside the path",
+        "Separate exposed bank rock, wet ground and the rooted woodland margin"
+      ],
+      "evidence_gaps": [
+        "The detail photo names the path and has no surveyed pose",
+        "River stage and the location of individual pines are unknown"
+      ],
+      "walk": "Affric-Footpath"
+    },
+    {
+      "id": "fr-camargue-pont-de-gau",
+      "continent": "Europe",
+      "stratum": "Managed Mediterranean coastal marsh with open saline ground and low vegetation",
+      "latitude": 43.48907159,
+      "longitude": 4.40441486,
+      "partition": "development",
+      "capture": "development/camargue.json",
+      "views": [
+        "Camargue-Near",
+        "Camargue-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-04-25",
+          "url": "https://commons.wikimedia.org/wiki/File:20170425_036_037_038_Camargue_(34303623202).jpg",
+          "use": "Spring marsh panorama with low cover, wet patches and exposed mineral ground",
+          "sha256": "e6d6a440c25751a4940d42fce37332f9d89bafbb75469999e930425a8e3a52ca"
+        }
+      ],
+      "habitat_references": [
+        "https://www.parcornithologique.com/fr/infos-pratiques/conseils-de-visite.html",
+        "https://pnr-camargue.n2000.fr/les-sites-du-parc/le-site-camargue/les-especes"
+      ],
+      "checks": [
+        "Separate open wet ground, low salt-tolerant cover and woody margins",
+        "Preserve the raised walking route and plausible clearances"
+      ],
+      "evidence_gaps": [
+        "The reference is from the same photo sequence as geotagged park images and lacks a surveyed pose",
+        "The scene-time controlled water levels and local salinity are unknown"
+      ],
+      "walk": "Camargue-Footpath"
+    },
+    {
+      "id": "us-saguaro-valley-view",
+      "continent": "North America",
+      "stratum": "Sonoran desert washes, columnar cactus and mixed open xeric scrub",
+      "latitude": 32.27789415,
+      "longitude": -111.19876303,
+      "partition": "development",
+      "capture": "development/saguaro.json",
+      "views": [
+        "Saguaro-Near",
+        "Saguaro-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2024-05-07",
+          "url": "https://commons.wikimedia.org/wiki/File:Cactuses_at_Saguaro_National_Park_West,_Arizona,_USA_2024-5_3.jpg",
+          "use": "Saguaro spacing, open desert shrub cover and mineral substrate in the west district",
+          "sha256": "433edfe3d0ac21a63c76a7481d6530c742f731019a44d4d934d28c4bc34634d5",
+          "camera": {
+            "latitude": 32.277454,
+            "longitude": -111.196156
+          }
+        },
+        {
+          "date": "2012-11-23",
+          "url": "https://commons.wikimedia.org/wiki/File:Saguaro_-_Flickr_-_Joe_Parks.jpg",
+          "use": "Ribbing and branching of mature saguaros on the Valley View trail",
+          "sha256": "a6a57f937677269418413d0f3ebada8760083d72997431a1b7c1b29eb95295a1",
+          "camera": {
+            "latitude": 32.278098,
+            "longitude": -111.199822
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.nps.gov/places/valley-view-overlook-nature-trail.htm"
+      ],
+      "checks": [
+        "Preserve bare interspaces and distinguish columnar cactus from woody scrub",
+        "Check wash and gravel-tread transitions"
+      ],
+      "evidence_gaps": [
+        "The May photograph supplies west-district context and is not a surveyed replay of the trail camera",
+        "Local cactus age, cover and recent summer rainfall are unresolved"
+      ],
+      "walk": "Saguaro-Footpath"
+    },
+    {
+      "id": "us-acadia-thunder-hole",
+      "continent": "North America",
+      "stratum": "Atlantic granite coast with seaward low cover and inland mixed conifer woodland",
+      "latitude": 44.31992661,
+      "longitude": -68.18929615,
+      "partition": "development",
+      "capture": "development/acadia.json",
+      "views": [
+        "Acadia-Near",
+        "Acadia-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-07-27",
+          "url": "https://commons.wikimedia.org/wiki/File:2017-07-27_08_21_23_View_northeast_from_an_overlook_along_the_Park_Loop_Road_just_south_of_Thunder_Hole_within_Acadia_National_Park,_in_Bar_Harbor,_Hancock_County,_Maine.jpg",
+          "use": "Granite, low foliage and evergreen silhouette on the Ocean Path shoreline",
+          "sha256": "5156ad2f15fb3e4a3bb059a0b58ebb07145d4a6db09dafedb7c49d809735ef85",
+          "camera": {
+            "latitude": 44.320117,
+            "longitude": -68.189042
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.nps.gov/thingstodo/hike-ocean-path-trail.htm",
+        "https://irma.nps.gov/DataStore/Reference/Profile/2192694"
+      ],
+      "checks": [
+        "Check patchy shoreline plants beside exposed granite and mixed woodland",
+        "Keep roots on land and preserve the paved and gravel route surfaces"
+      ],
+      "evidence_gaps": [
+        "Tidal level, individual plant positions and site-specific exposure are unresolved",
+        "The photo overlooks a nearby reach south of Thunder Hole",
+        "The atlas has no SoilGrids prior at either shoreline station"
+      ],
+      "walk": "Acadia-Footpath"
+    },
+    {
+      "id": "au-kosciuszko-rawson-pass",
+      "continent": "Oceania",
+      "stratum": "Treeless Australian alpine herbfield and exposed substrate above Rawson Pass",
+      "latitude": -36.457615,
+      "longitude": 148.26854849,
+      "partition": "development",
+      "capture": "development/kosciuszko.json",
+      "views": [
+        "Kosciuszko-Near",
+        "Kosciuszko-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2016-01-01",
+          "url": "https://commons.wikimedia.org/wiki/File:View_from_Mt_Kosciuszko,_looking_towards_Rawson_Pass_-_panoramio.jpg",
+          "use": "Summer herbfield, bare rock and the on-slope route towards Rawson Pass",
+          "sha256": "955fa7ea6120e4017d7a67d7069f5ed6208eeee3b6e98d25e16a5292e5dcaee6",
+          "camera": {
+            "latitude": -36.456792,
+            "longitude": 148.265425
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.nationalparks.nsw.gov.au/things-to-do/walking-tracks/mount-kosciuszko-summit-walk",
+        "https://www.environment.nsw.gov.au/topics/animals-and-plants/threatened-species/nsw-threatened-species-scientific-committee/determinations/final-determinations/2017-2018/snowpatch-feldmark-critically-endangered-ecological-community-listing"
+      ],
+      "checks": [
+        "Keep alpine grass, short herbs and rock separate from woody land cover",
+        "Check grade and continuity at the unpaved route shoulder"
+      ],
+      "evidence_gaps": [
+        "The reference covers the same saddle from a different station",
+        "Species abundance and snowpatch history near the path are unresolved"
+      ],
+      "walk": "Kosciuszko-Footpath"
+    },
+    {
+      "id": "nz-karekare-waitakere-ironsand",
+      "continent": "Oceania",
+      "stratum": "Black ironsand, dune grass and wind-exposed coastal scrub in the Waitākere Ranges",
+      "latitude": -36.98701329,
+      "longitude": 174.47789482,
+      "partition": "development",
+      "capture": "development/karekare.json",
+      "views": [
+        "Karekare-Near",
+        "Karekare-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2010-01-24",
+          "url": "https://commons.wikimedia.org/wiki/File:Karekare_Beach_in_2010.jpg",
+          "use": "Western beach sand, wet channels and coastal scrub seen from the beach",
+          "sha256": "1a0fdec4c3b57aa48c3fbcadb8bec0fe0c9cd18dcee34e361c422e235baa3c16",
+          "camera": {
+            "latitude": -36.985887,
+            "longitude": 174.472085
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.aucklandcouncil.govt.nz/en/parks-recreation/find-park-beach/park-detail/214.html",
+        "https://conservationauckland.nz/discover-tamaki-makaurau/learn-about-your-area/bfa-karekare-dunes/"
+      ],
+      "checks": [
+        "Distinguish dark dry sand, wet sand and patchy dune grass",
+        "Keep bare shore, scrub and the mapped route visually distinct"
+      ],
+      "evidence_gaps": [
+        "The 2010 photograph is from the same beach with unresolved tide and channel geometry",
+        "Dune boundaries and sparse seedling cover may have moved since the photograph",
+        "Neither coastal station has a local RESOLVE ecoregion cell"
+      ],
+      "walk": "Karekare-Footpath"
+    },
+    {
+      "id": "co-cocora-wax-palm-pastures",
+      "continent": "South America",
+      "stratum": "High Andean managed pasture with emergent wax palms and cloud-forest margins",
+      "latitude": 4.63817974,
+      "longitude": -75.48762378,
+      "partition": "development",
+      "capture": "development/cocora.json",
+      "views": [
+        "Cocora-Near",
+        "Cocora-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-08-09",
+          "url": "https://commons.wikimedia.org/wiki/File:Green_Hills_(229043875).jpeg",
+          "use": "Pasture slope, wax-palm scale and forest boundaries near the trail entrance",
+          "sha256": "17ffb60f824f1f935cc04ee787cb17d3017395441273c64d7d65d50fed7ec2d7",
+          "camera": {
+            "latitude": 4.63768115,
+            "longitude": -75.48912048
+          }
+        },
+        {
+          "date": "2019-01-24",
+          "url": "https://commons.wikimedia.org/wiki/File:Paisaje_Valle_del_Cocora.jpg",
+          "use": "Tall wax-palm stems and crowns rising above the valley",
+          "sha256": "c7118a674a51cfb004906f7e86b8ac81a15d80bd74a4ed388379967ac9bcf66d"
+        }
+      ],
+      "habitat_references": [
+        "https://minambiente.gov.co/images/BosquesBiodiversidadyServiciosEcosistemicos/pdf/Programas-para-la-gestion-de-fauna-y-flora/Plan_de_conservaci%C3%B3n_manejo_y_uso_sostenible_de_la_palma_de_cera_del_Quind%C3%ADo.pdf"
+      ],
+      "checks": [
+        "Distinguish widely spaced high palms from dense forest and pasture",
+        "Check planted cover and substrate at the trail entrance"
+      ],
+      "evidence_gaps": [
+        "The wax-palm close reference has no exact camera location",
+        "Current grazing, planting and individual palm locations are unresolved"
+      ],
+      "walk": "Cocora-Footpath"
+    },
+    {
+      "id": "cl-atacama-valle-de-la-luna",
+      "continent": "South America",
+      "stratum": "Hyperarid exposed sedimentary rock and salt-bearing dust with negligible vascular cover",
+      "latitude": -22.94296665,
+      "longitude": -68.30539798,
+      "partition": "development",
+      "capture": "development/atacama.json",
+      "views": [
+        "Atacama-Near",
+        "Atacama-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2016-12-24",
+          "url": "https://commons.wikimedia.org/wiki/File:Valle_de_la_Luna-CTJ-IMG_6533.jpg",
+          "use": "Bare mineral slope, fine bright deposits and the weathered rock face along the visitor road",
+          "sha256": "2a9230534ce9da13ba6584b16196441161d4dd304680782bd12609aee56b8749",
+          "camera": {
+            "latitude": -22.942482,
+            "longitude": -68.303872
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.conaf.cl/parque_nacionales/reserva-nacional-los-flamencos/",
+        "https://simbio.mma.gob.cl/CbaAP/VistaImpresion/1053"
+      ],
+      "checks": [
+        "Retain vegetative absence where evidence supports barren ground",
+        "Check colour, mineral grain and natural transition between access route and exposed terrain"
+      ],
+      "evidence_gaps": [
+        "Exact small-scale salt distribution and road maintenance history are unknown",
+        "The photograph precedes the terrain source and its date is retained as an appearance reference"
+      ],
+      "walk": "Atacama-Footpath"
     }
   ]
 }

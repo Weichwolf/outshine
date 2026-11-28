@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "utc": "2026-06-01T00:30:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "kinabalu-sources.json",
+  "places": [
+    {
+      "id": "Kinabalu-Near",
+      "latitude": 6.06616945,
+      "longitude": 116.56273377,
+      "heading_deg": 310,
+      "pitch_deg": -7,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Kinabalu-Stand",
+      "latitude": 6.06702821,
+      "longitude": 116.56188341,
+      "heading_deg": 161,
+      "pitch_deg": -2,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Kinabalu-Footpath": {
+      "origin": "Kinabalu-Near",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}
