@@ -9,9 +9,32 @@ from outshine.transport import (
     plan_endpoint_transition,
     sample_vertical_transition,
 )
+from outshine.transport.endpoint_grades import fit_section_heights
+from outshine.transport.passage_pavement import section_grade_bounds
 
 
 class EndpointGradeChecks(unittest.TestCase):
+    def test_full_width_section_fit_respects_constricted_inner_face(self):
+        station = np.arange(0.0, 61.0, 10.0)
+        panels = np.arange(6)
+        gains = np.array([0.1, 0.1, 0.2, -0.13, 0.08, 0.11])
+        biases = np.array([0.0, 0.0, 0.01, 0.001, 0.0, 0.0])
+        bounds = section_grade_bounds(station, panels, gains, biases)
+        elevation = fit_section_heights(station, (5.0, 7.65), (0.05, 0.05), bounds)
+        self.assertIsNotNone(elevation)
+        self.assertEqual(tuple(elevation[[0, -1]]), (5.0, 7.65))
+        differences = np.diff(elevation)
+        slope = differences / np.diff(station)
+        self.assertLessEqual(np.max(abs(differences * gains + biases)), 0.08000001)
+        self.assertLessEqual(np.max(abs(np.diff(slope))), 0.02000001)
+        self.assertLessEqual(np.max(abs(slope[[0, -1]] - 0.05)), 0.01000001)
+        self.assertIsNone(
+            fit_section_heights(station, (5.0, 9.7), (0.05, 0.05), bounds)
+        )
+        self.assertIsNone(
+            fit_section_heights([0, 4], (0, 0), (0.08, -0.08), [[-0.08, 0.08]])
+        )
+
     def test_affine_contact_is_retained_at_both_nonzero_ends(self):
         for method in ("envelope", "hermite"):
             curve, report = plan_endpoint_transition(

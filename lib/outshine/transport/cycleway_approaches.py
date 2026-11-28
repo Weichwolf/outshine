@@ -21,8 +21,15 @@ from outshine.transport.deck_walk_links import (
     fit_deck_link,
     stair_outline,
 )
-from outshine.transport.endpoint_grades import plan_endpoint_transition
-from outshine.transport.passage_pavement import MAXIMUM_GRADE, sample_profile
+from outshine.transport.endpoint_grades import (
+    fit_section_heights,
+    plan_endpoint_transition,
+)
+from outshine.transport.passage_pavement import (
+    MAXIMUM_GRADE,
+    sample_profile,
+    section_grade_bounds,
+)
 from outshine.transport.stairs import Stairway, fit_stairway
 from outshine.transport.water_span import WaterSpan
 
@@ -90,19 +97,35 @@ def fit_cycleway(line, edge, crossing, ground, domain, blocked, width, length):
     xy = np.asarray(path.coords)
     direction = xy[1] - xy[0]
     direction /= np.linalg.norm(direction)
-    profile, _ = plan_endpoint_transition(
-        surface.prior[0],
-        surface.prior[-1],
-        length,
+    elevation = surface.prior[[0, -1]]
+    grades = (
         crossing.span.grade * (direction @ crossing.span.direction),
         ends[1] - ends[0],
     )
-    if profile is None:
+    if max(map(abs, grades)) > MAXIMUM_GRADE:
         return None
-    heights = profile.evaluate(station)
-    panels, gains, biases = surface.longitudinal_grade_terms(route)
-    slopes = np.diff(heights)[panels] * gains + biases
-    if np.abs(slopes).max() > MAXIMUM_GRADE + 1e-6:
+    try:
+        panels, gains, biases = surface.longitudinal_grade_terms(route)
+    except np.linalg.LinAlgError:
+        return None
+    if not np.isfinite(gains).all() or not np.isfinite(biases).all():
+        return None
+    profile, _ = plan_endpoint_transition(*elevation, length, *grades)
+    heights = None if profile is None else profile.evaluate(station)
+    if (
+        heights is None
+        or np.max(abs(np.diff(heights)[panels] * gains + biases)) > MAXIMUM_GRADE + 1e-6
+    ):
+        bounds = section_grade_bounds(station, panels, gains, biases)
+        heights = (
+            None
+            if bounds is None
+            else fit_section_heights(station, elevation, grades, bounds)
+        )
+    if (
+        heights is None
+        or np.max(abs(np.diff(heights)[panels] * gains + biases)) > MAXIMUM_GRADE + 1e-6
+    ):
         return None
     return replace(floor_mesh(route, heights, surface), joined_edge=LineString(edge))
 
@@ -142,7 +165,7 @@ def stair_transition(
         heights[-1] = level
         return heights
 
-    for setback in np.linspace(width, 1.5 * width, 10):
+    for setback in np.linspace(width, 2 * width, 19):
         if setback + width >= line.length:
             break
         level = target
@@ -281,7 +304,7 @@ def cycleway_approaches(features, crossings, ground_factory, domain, occupied, s
             reach = min(guide.length - 0.51, APPROACH_REACH)
             if ground is None:
                 ground = ground_factory()
-            for length in np.arange(12.0, reach, 4.0):
+            for length in np.arange(12.0, reach, 2.0):
                 fit = fit_cycleway(
                     guide, edge, crossing, ground, domain, occupied, width, length
                 )
