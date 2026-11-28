@@ -25,11 +25,13 @@ DETAIL_SCALES = {
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
     "granodiorite": (2.31, 38.9, 0.012),
     "redwood bark": (2.42, 14.8, 0.088),
+    "mangrove bark": (1.21, 12.7, 0.011),
     SAND_DETAIL: (1.41, 34.7, 0.010),
     TREAD_DETAIL: (1.41, 34.7, 0.016),
 }
 DETAIL_TINTS = {"beech bark": (0.86, 1.0, 0.78), "leaf litter": (0.53, 1.26, 0.66)}
 SURFACE_RELIEF = {
+    "mangrove sediment": 0.72,
     "mojave gravelly sand": 0.51,
     "mojave footpath": 0.64,
     "mojave unpaved road": 0.64,
@@ -48,6 +50,7 @@ SURFACE_DETAIL = {
     "portal stone": "concrete",
     "window sill": "concrete",
     "ground": "soil",
+    "mangrove sediment": "soil",
     "dry savanna soil": "sandy clay loam",
     "patagonian gravel soil": "gravelly soil",
     "patagonian footpath": "gravelly soil",
@@ -59,6 +62,7 @@ SURFACE_DETAIL = {
     "regional wood": CANOPY_DETAIL,
     "needle crown": CROWN_DETAIL,
     "grass": "grass",
+    "mangrove margin": "grass",
     "meadow": MEADOW_DETAIL,
     "green crop": "grass",
     "dry crop": "meadow",
@@ -80,6 +84,8 @@ SURFACE_DETAIL = {
     "chestnut bark": "chestnut bark",
     "spruce bark": "spruce bark",
     "redwood bark": "redwood bark",
+    "red mangrove bark": "mangrove bark",
+    "black mangrove bark": "mangrove bark",
     "umbrella thorn bark": "umbrella thorn bark",
     "joshua tree bark": "umbrella thorn bark",
     "mojave yucca bark": "umbrella thorn bark",
@@ -212,6 +218,7 @@ def ground_detail(name):
         SAND_DETAIL,
         TREAD_DETAIL,
         "redwood bark",
+        "mangrove bark",
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -294,6 +301,14 @@ def ground_detail(name):
         roughness = 0.89 + 0.045 * fibres + 0.023 * fine
         height = 0.026 * ridges - 0.025 * furrows + 0.0018 * fine
         macro = 0.50 + 0.13 * noise(rng, (39, 15))
+    elif name == "mangrove bark":
+        scales = noise(rng, (2.7, 2.1))
+        seam = np.clip(0.88 - 3 * np.abs(scales), 0, 1)
+        salt = np.clip(noise(rng, 7.2) - 0.65, 0, 1)
+        tint = 0.92 + 0.11 * patches + 0.08 * grain + 0.17 * salt - 0.10 * seam
+        roughness = 0.88 + 0.045 * fine + 0.06 * seam
+        height = 0.0011 * grain - 0.0038 * seam + 0.0014 * salt
+        macro = 0.5 + 0.14 * noise(rng, 26)
     elif name in (SAND_DETAIL, TREAD_DETAIL):
         tint, roughness, height, macro = aeolian_sand(
             rng, fine, grain, tread=name == TREAD_DETAIL

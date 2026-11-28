@@ -35,6 +35,12 @@ SURFACES = {
     "redwood bark": ((0.172, 0.084, 0.046), 0.88),
     "redwood foliage": ((0.046, 0.112, 0.039), 0.77),
     "redwood fern": ((0.061, 0.163, 0.033), 0.78),
+    "red mangrove bark": ((0.108, 0.071, 0.049), 0.87),
+    "black mangrove bark": ((0.087, 0.074, 0.062), 0.91),
+    "red mangrove leaves": ((0.082, 0.171, 0.041), 0.48),
+    "black mangrove leaves": ((0.097, 0.166, 0.057), 0.56),
+    "mangrove sediment": ((0.146, 0.117, 0.075), 0.89),
+    "mangrove margin": ((0.097, 0.145, 0.043), 0.90),
     "regional soil": ((0.19, 0.16, 0.105), 0.95),
     "grass": ((0.097, 0.145, 0.043), 0.9),
     "grass blades": ((0.083, 0.165, 0.037), 0.86),
@@ -123,6 +129,7 @@ SURFACES = {
 METALLIC = {"rail head": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
 GROUND_BLENDS = {
+    "mangrove margin": "mangrove sediment",
     "meadow": "forest floor",
     "unpaved path": "forest floor",
     "unpaved road": "ground",
@@ -133,6 +140,8 @@ GROUND_BLENDS = {
     **{profile.tread: profile.sand for profile in SAND_PROFILES.values()},
 }
 DIFFUSE_TRANSMISSION = {
+    "red mangrove leaves": 0.24,
+    "black mangrove leaves": 0.22,
     "redwood foliage": 0.18,
     "redwood fern": 0.31,
     "foliage": 0.32,

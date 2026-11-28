@@ -22,6 +22,15 @@
       "heading_deg": 150,
       "pitch_deg": -3,
       "support": "sidewalk"
+    },
+    {
+      "id": "Weedon-Roots",
+      "latitude": 27.84718569,
+      "longitude": -82.60767043,
+      "heading_deg": 164,
+      "pitch_deg": -9,
+      "vertical_fov_deg": 47,
+      "support": "sidewalk"
     }
   ],
   "walks": {

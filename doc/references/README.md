@@ -142,6 +142,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   ([DOI](https://doi.org/10.1016/j.foreco.2016.05.018), [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/)) ·
   [USFS Silvics](https://research.fs.usda.gov/silvics/redwood)
 
+- **Atlantische Mangroven am Gezeitenrand**. Die Habitatbeschreibung für
+  Tampa Bay belegt den Gradient vom wasserwärts gelegenen Rotmangrovensaum
+  zur höher stehenden Schwarzmangrove. Die Quellen unterscheiden seitliche
+  Stützwurzeln und senkrechte Atemwurzeln. Outshine nutzt den Küstenabstand
+  als Näherung für den Gradient innerhalb der kartierten Mangrovenflächen
+  und setzt sichtbare Wurzeln auf den gelösten Boden.
+  [Florida Fish and Wildlife Conservation Commission](https://gis.myfwc.com/boating_guides/Tampa_Bay/pages/native_habitats.html) ·
+  [ERDC, Mangroven an der Küste](vegetation/botany/2021-erdc-mangrove-coastal-protection.pdf)
+
 - **Pflanzengesellschaften in japanischen Hochmooren**. Die Vegetationskarte
   des japanischen Umweltministeriums liefert abgegrenzte Moor- und
   Grasgesellschaften. Das Feuchtgebietsinventar beschreibt Pfeifengras und

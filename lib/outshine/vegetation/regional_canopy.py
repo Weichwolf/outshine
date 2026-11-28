@@ -8,6 +8,11 @@ from scipy.spatial import ConvexHull
 
 from outshine.terrain.ground_surface import surface_elevations, terrain_triangles
 from outshine.vegetation.axis_surface import axis_mesh
+from outshine.vegetation.mangroves import (
+    MANGROVE_HEIGHT,
+    MANGROVE_PROFILE,
+    mangrove_crown,
+)
 from outshine.vegetation.montane_trees import conifer_sites, needle_sprays, spruce_plan
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.redwood import (
@@ -103,7 +108,7 @@ def crown_template(species, form):
 
 
 def rooted_crowns(
-    source, receipt, data, forest, focal, seed, stand, bounds, *, redwood=False
+    source, receipt, data, forest, focal, seed, stand, bounds, *, profile=None
 ):
     xy, marks = stand
     lo, hi = np.asarray(bounds).reshape(2, 2)
@@ -111,11 +116,15 @@ def rooted_crowns(
     xy, marks = xy[owned], marks[owned]
     scale = marks[:, 2]
     distance = np.linalg.norm(xy, axis=1)
-    canopy_height = HEIGHT[redwood_forms(marks)] if redwood else CROWN_HEIGHT_M
+    canopy_height = CROWN_HEIGHT_M
+    minimum, full = MIN_CROWN_PIXELS, FULL_CROWN_PIXELS
+    if profile == REDWOOD_PROFILE:
+        canopy_height = HEIGHT[redwood_forms(marks)]
+    elif profile == MANGROVE_PROFILE:
+        canopy_height = 0.9 + np.asarray(MANGROVE_HEIGHT)[marks[:, 0].astype(int)]
+        minimum, full = 2.7, 4.8
     projected = focal * canopy_height * scale / np.maximum(distance, 1.0)
-    visibility = np.clip(
-        (projected - MIN_CROWN_PIXELS) / (FULL_CROWN_PIXELS - MIN_CROWN_PIXELS), 0, 1
-    )
+    visibility = np.clip((projected - minimum) / (full - minimum), 0, 1)
     keep = patch_density(source, xy, seed ^ 0x397C, scale=0.125) < visibility
     if not keep.any():
         return
@@ -131,12 +140,17 @@ def rooted_crowns(
     if not keep.any():
         return
     xy, marks, scale, height = xy[keep], marks[keep], scale[keep], height[keep]
-    anchors = np.c_[xy, height - (0.12 if redwood else 0.10)]
+    bury = {REDWOOD_PROFILE: 0.12, MANGROVE_PROFILE: 0.035}.get(profile, 0.10)
+    anchors = np.c_[xy, height - bury]
     placements = np.c_[anchors, 2 * np.pi * marks[:, 1], scale].astype(np.float32)
-    if redwood:
-        forms = redwood_forms(marks)
+    if profile in (REDWOOD_PROFILE, MANGROVE_PROFILE):
+        forms = (
+            redwood_forms(marks)
+            if profile == REDWOOD_PROFILE
+            else marks[:, 0].astype(int)
+        )
         for form in np.unique(forms):
-            yield (REDWOOD_PROFILE, int(form)), placements[forms == form]
+            yield (profile, int(form)), placements[forms == form]
         return
     features = source.metric_features(receipt, ("landcover",), data)
     conifers = conifer_sites(source, xy, height, marks[:, 0], features=features)
@@ -160,6 +174,13 @@ def crown_batches(sites):
         key = species, form
         groups.setdefault(key, []).append(placements)
     for (species, form), placements in groups.items():
+        if species == MANGROVE_PROFILE:
+            yield (
+                f"Regional {species} {form}",
+                mangrove_crown(form),
+                np.concatenate(placements),
+            )
+            continue
         if species == REDWOOD_PROFILE:
             yield (
                 f"Regional {species} {form}",

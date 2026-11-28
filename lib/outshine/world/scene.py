@@ -37,6 +37,15 @@ from outshine.vegetation.atlas import VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.grass_cover import blades
 from outshine.vegetation.landscape_cover import landscape_cover
+from outshine.vegetation.mangroves import (
+    BAHAMIAN_ANTILLEAN_MANGROVES,
+    MANGROVE_GROUND,
+    MANGROVE_MARGIN,
+    MANGROVE_SEDIMENT,
+    mangrove_batches,
+    mangrove_margin,
+    mangrove_mask,
+)
 from outshine.vegetation.meadow import meadow_cover
 from outshine.vegetation.mojave_sites import (
     mojave_blackbrush,
@@ -323,6 +332,11 @@ class ReferenceScene:
         atlas_path = config.get("vegetation_atlas")
         atlas = VegetationAtlas(atlas_path) if atlas_path is not None else None
         sample = atlas.sample(self.source.lat, self.source.lon) if atlas else None
+        self.mangrove_atlas = (
+            atlas
+            if sample and sample.ecoregion_id == BAHAMIAN_ANTILLEAN_MANGROVES
+            else None
+        )
         self.redwood_atlas = (
             atlas
             if sample
@@ -447,6 +461,15 @@ class ReferenceScene:
 
     def local_material(self, name, vertices, faces):
         base = self.soil_surfaces.get(name, name)
+        if self.mangrove_atlas is not None and name == "grass":
+            base = MANGROVE_MARGIN
+        elif self.mangrove_atlas is not None and name in MANGROVE_GROUND and len(faces):
+            triangles = np.asarray(faces, dtype=int).reshape(-1, 3)
+            centres = np.asarray(vertices)[triangles, :2].mean(axis=1)
+            tidal = self.mangrove_evidence(centres)
+            if tidal.any():
+                yield MANGROVE_SEDIMENT, vertices, triangles[tidal]
+                faces = triangles[~tidal]
         if (
             self.sand_area is not None
             and len(faces)
@@ -517,10 +540,14 @@ class ReferenceScene:
             self.canopy_seed,
             exclude=self.woodland_exclusion,
             redwood=self.redwood_evidence if self.redwood_atlas is not None else None,
+            mangrove_atlas=self.mangrove_atlas,
         )
 
     def redwood_evidence(self, xy):
         return redwood_mask(self.redwood_atlas, self.source, xy)
+
+    def mangrove_evidence(self, xy):
+        return mangrove_mask(self.mangrove_atlas, self.source, xy)
 
     def woodland_exclusion(self, xy):
         exclude = np.zeros(len(xy), dtype=bool)
@@ -528,6 +555,8 @@ class ReferenceScene:
             exclude |= self.open_cover.japanese_woodland_exclusion(xy)
         if self.redwood_atlas is not None:
             exclude |= self.redwood_evidence(xy)
+        if self.mangrove_atlas is not None:
+            exclude |= self.mangrove_evidence(xy)
         return exclude
 
     def grass_and_understory(self, seed):
@@ -587,11 +616,17 @@ class ReferenceScene:
 
     def ground_cover_exclusion(self, xy):
         exclusion = self.open_cover.replaces(xy)
+        if self.mangrove_atlas is not None:
+            exclusion |= self.mangrove_evidence(xy)
         if self.plant_exclusion is not None:
             exclusion |= shapely.intersects_xy(self.plant_exclusion, *xy.T)
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name == MANGROVE_MARGIN:
+            return mangrove_margin(
+                self.mangrove_atlas, self.source, np.asarray(vertices)[:, :2]
+            )
         sand_tread = self.sand is not None and name == self.sand.tread
         if (
             (name == "mojave footpath" or sand_tread)
@@ -633,6 +668,14 @@ class ReferenceScene:
         if self.stands.redwoods is not None:
             yield from redwood_batches(
                 self.local, self.stands.redwoods, self.eye[:2], 250, eye_route=eye_route
+            )
+        if self.stands.mangroves is not None:
+            yield from mangrove_batches(
+                self.local,
+                self.stands.mangroves,
+                self.eye[:2],
+                250,
+                eye_route=eye_route,
             )
         yield from tree_batches(
             self.source,

@@ -306,7 +306,8 @@
       "capture": "development/weedon.json",
       "views": [
         "Weedon-Near",
-        "Weedon-Stand"
+        "Weedon-Stand",
+        "Weedon-Roots"
       ],
       "reference_photos": [
         {
