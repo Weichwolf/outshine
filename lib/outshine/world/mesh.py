@@ -17,6 +17,7 @@ from outshine.buildings.building_envelope import (
     exposed_wall,
 )
 from outshine.buildings.building_foundations import (
+    SINK_M,
     BuildingFoundation,
     BuildingStamps,
     building_foundations,
@@ -1205,6 +1206,7 @@ def ground_surfaces(
         wall_ground,
         rail_decks,
         rail_approaches,
+        junctions,
     )
 
 
@@ -1318,6 +1320,7 @@ def assemble(
         wall_ground,
         rail_decks,
         rail_approaches,
+        junctions,
     ) = ground_surfaces(
         meshes,
         source,
@@ -1353,19 +1356,31 @@ def assemble(
         draw_road_bridge(meshes, deck, grade, extent)
     for deck in meshes.bridge_networks:
         draw_road_bridge_network(meshes, deck, grade, source.height, extent)
+    bank_ground = (
+        WallGround.from_triangles(
+            np.concatenate([j.mesh.vertices[j.mesh.triangles] for j in junctions])
+        )
+        if junctions and foundations
+        else None
+    )
     forms = []
     form_tags = []
     for polygon, properties, wall in buildings:
         floor = properties.get("render_min_height", 0)
         roof = properties.get("render_height", 0)
         if roof > floor:
+            foundation = by_footprint.get(polygon) if floor == 0 else None
+            if foundation is not None and bank_ground is not None:
+                bed = bank_ground.minimum(polygon.boundary)
+                if bed < foundation.sole_m:
+                    foundation = replace(foundation, sole_m=bed - SINK_M)
             forms.append(
                 building_form(
                     polygon,
                     floor,
                     roof,
                     source,
-                    by_footprint.get(polygon) if floor == 0 else None,
+                    foundation,
                     passages.get(polygon, ()),
                     wall,
                     groups.get(polygon),

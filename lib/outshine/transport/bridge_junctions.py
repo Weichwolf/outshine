@@ -4,6 +4,8 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import (
@@ -237,6 +239,18 @@ def graded_patch(
     return result.mesh
 
 
+def bank_components(pieces, crossings):
+    index = shapely.STRtree([crossing.footprint for crossing in crossings])
+    banks, decks = index.query(pieces, predicate="dwithin", distance=2e-6)
+    size = len(pieces) + len(crossings)
+    links = coo_matrix(
+        (np.ones(len(banks), dtype=bool), (banks, len(pieces) + decks)),
+        shape=(size, size),
+    )
+    _, labels = connected_components(links, directed=False)
+    return labels[: len(pieces)], labels[len(pieces) :]
+
+
 def bridge_junctions(features, crossings, domain, water, roads, vertices, terrain):
     served = connected_bridge_crossings(features, crossings)
     if not served:
@@ -264,10 +278,17 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
     lattice = vertices[0, :2]
     outline = core.buffer(shoulder, quad_segs=2).intersection(domain.buffer(-1))
     barriers = shapely.union_all([water, *(c.footprint for c in crossings)])
-    ground = outline.difference(barriers, grid_size=1e-6)
+    pieces = [
+        piece
+        for piece in shapely.get_parts(outline.difference(barriers, grid_size=1e-6))
+        if piece.geom_type == "Polygon" and piece.intersects(core)
+    ]
+    banks, decks = bank_components(pieces, served)
+    groups = set(decks)
+    failed = set()
     products = []
-    for piece in shapely.get_parts(ground):
-        if piece.geom_type != "Polygon" or not piece.intersects(core):
+    for piece, group in zip(pieces, banks, strict=True):
+        if group not in groups or group in failed:
             continue
         mesh = patch_mesh(piece, terrain, lattice, spacing)
         solved = graded_patch(
@@ -282,6 +303,11 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
             pedestrian,
         )
         if solved is None:
-            return [], []
-        products.append(BridgeJunction(piece, solved))
-    return products, [crossing.span for crossing in served] if products else []
+            failed.add(group)
+        else:
+            products.append((group, BridgeJunction(piece, solved)))
+    accepted = {group for group, _ in products} - failed
+    return (
+        [product for group, product in products if group in accepted],
+        [c.span for c, group in zip(served, decks, strict=True) if group in accepted],
+    )
