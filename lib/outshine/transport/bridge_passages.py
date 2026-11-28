@@ -45,9 +45,9 @@ PROFILE_SPACING_M = 1.75
 
 @dataclass(frozen=True)
 class StairContact:
-    end: int
+    end: int | None
     sections: np.ndarray
-    elevation: float
+    elevation: float | None
     opening: shapely.Geometry
 
 
@@ -396,14 +396,14 @@ def passage_routes(source, crossings, domain, water, floors, blocked, stairs):
     return routes
 
 
-def solve_profiles(routes, samples, crossings, minimum):
+def solve_profiles(routes, samples, crossings, minimum, *, fixed_decks=False):
     count = sum(len(p.prior) for p in samples)
     variables = count * 2 + len(crossings)
     weights = np.r_[
         np.zeros(count), np.ones(count), [c.footprint.area for c in crossings]
     ]
     limits = [(None, None)] * count + [(0, None)] * count
-    limits += [(float(z), None) for z in minimum]
+    limits += [(float(z), float(z) if fixed_decks else None) for z in minimum]
     rhs, rows, columns, values = [], [], [], []
 
     def constraint(index, coefficients, value):
@@ -421,8 +421,15 @@ def solve_profiles(routes, samples, crossings, minimum):
             limits[first + i] = (float(route.floor[i] - low[i]), None)
         pins = {first: z[0], end - 1: z[-1]}
         for contact in route.stair_contacts:
-            pins[first if contact.end == 0 else end - 1] = contact.elevation
-            pins.update((first + node, contact.elevation) for node in contact.sections)
+            nodes = first + contact.sections
+            if contact.elevation is None:
+                for node in nodes[1:]:
+                    constraint([nodes[0], node], [1, -1], 0)
+                    constraint([nodes[0], node], [-1, 1], 0)
+            else:
+                if contact.end is not None:
+                    pins[first if contact.end == 0 else end - 1] = contact.elevation
+                pins.update((node, contact.elevation) for node in nodes)
         for i, height in pins.items():
             if limits[i][0] is not None and height < limits[i][0]:
                 return None

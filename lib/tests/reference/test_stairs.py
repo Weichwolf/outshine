@@ -6,6 +6,10 @@ import shapely
 from outshine.transport.bridges import WaterCrossing, slab
 from outshine.transport.cycleway_approaches import covered_stairway
 from outshine.transport.stairs import fit_stairway
+from outshine.transport.underdeck_paths import (
+    join_underdeck_stairs,
+    plan_underdeck_path,
+)
 from outshine.transport.water_span import WaterSpan
 from outshine.world.mesh import Meshes, ground_surfaces, terrain_grid
 from outshine.world.scene import support_height
@@ -13,6 +17,75 @@ from shapely.geometry import LineString, box
 
 
 class StairwayTest(unittest.TestCase):
+    def test_underdeck_path_levels_both_stair_ports_and_joins_the_banks(self):
+        domain = box(-50, -10, 50, 10)
+        roof = box(-4, -2, 4, 2)
+        span = WaterSpan(np.array([0, 0]), np.array([0, 1]), 80, 3.5, 0)
+        crossing = WaterCrossing(roof, span, roof, 1)
+        route = LineString([(-45, 0), (45, 0)])
+        ground = SimpleNamespace(
+            heights=lambda xy: 0.01 * xy[:, 0] + 0.15 * xy[:, 1],
+            end_breaks=lambda *_: np.empty(0),
+        )
+        flights = [LineString([(x, 0.55), (x, 5.55)]) for x in (0, 6)]
+        initial = [fit_stairway(flight, 1.6, lambda _: [0, 1]) for flight in flights]
+        ports = tuple(stair.ports[0] for stair in initial)
+        path = (route, 2.0, "sidewalk")
+        lower = plan_underdeck_path(
+            path,
+            ports,
+            crossing,
+            ground,
+            domain,
+            shapely.Polygon(),
+            shapely.Polygon(),
+        )
+        self.assertIsNotNone(lower)
+        stairs = []
+        for flight, stair, elevation in zip(
+            flights, initial, lower.elevations, strict=True
+        ):
+            fitted, _ = covered_stairway(
+                flight,
+                1.6,
+                lambda xy, bottom=elevation: np.linspace(bottom, 1, len(xy)),
+                stair,
+                crossing,
+                shapely.Polygon(),
+                landing=(lower.path.footprint, elevation),
+            )
+            self.assertIsNotNone(fitted)
+            stairs.append(fitted)
+        passage = join_underdeck_stairs(lower, stairs)
+        self.assertIsNotNone(passage)
+        edges = passage.route.sections[[0, -1]].reshape(-1, 2)
+        np.testing.assert_allclose(
+            passage.surface.partition_heights(edges), ground.heights(edges)
+        )
+        cross_sections = np.array(
+            [[x, y] for x in (-3.0, 0.0, 3.0) for y in (-0.75, 0.25)]
+        )
+        z = passage.surface.partition_heights(cross_sections).reshape(-1, 2)
+        np.testing.assert_allclose(z[:, 0], z[:, 1])
+        for stair in stairs:
+            np.testing.assert_allclose(
+                passage.surface.partition_heights(stair.ports[0].edge), stair.heights[0]
+            )
+            self.assertLessEqual(
+                passage.footprint.intersection(stair.footprint).area, 1e-6
+            )
+        self.assertIsNone(
+            plan_underdeck_path(
+                path,
+                ports,
+                crossing,
+                ground,
+                domain,
+                shapely.Polygon(),
+                box(-2, -1, -1, 1),
+            )
+        )
+
     def test_underdeck_stairs_keep_both_ports_and_full_width_clearance(self):
         route = LineString([(0, 0), (4, 0), (12, 0)])
         ground = lambda xy: xy[:, 0] / 4
