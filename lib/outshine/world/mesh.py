@@ -75,6 +75,7 @@ from outshine.transport.elevated_rail import (
     draw_elevated_rail,
     plan_elevated_rail,
 )
+from outshine.transport.level_crossings import plan_level_crossings
 from outshine.transport.passage_trim import draw_passage_trim
 from outshine.transport.pedestrian_tunnels import (
     draw_pedestrian_tunnel,
@@ -871,24 +872,47 @@ def ground_surfaces(
         earthworks.extend(
             (approach, "rail ballast") for approach in rail_approaches.values()
         )
+    rail_reservations = [
+        bodies,
+        reserved_decks,
+        junction_area,
+        *structures,
+        *(item.footprint for item, _ in earthworks),
+        *(stair.footprint for stair in stairs),
+        *(deck.footprint for deck in rail_decks),
+    ]
+    rail_courses = getattr(source, "surface_rail_courses", ())
+    level_crossings = (
+        plan_level_crossings(
+            graph,
+            source.metric,
+            rail_courses,
+            extent,
+            roads,
+            [
+                *rail_reservations,
+                track_paving,
+                *(tunnel.footprint for tunnel in tunnels),
+                *(passage.bore.footprint for passage in meshes.pedestrian_tunnels),
+            ],
+            vertices,
+            quads,
+        )
+        if graph is not None and graph.contacts
+        else ()
+    )
+    crossing_cuts = shapely.union_all(
+        [crossing.footprint for crossing in level_crossings]
+    )
     surface_rails = plan_surface_rail(
         source.features,
         extent,
         height,
-        blocked=[
-            bodies,
-            reserved_decks,
-            junction_area,
-            *structures,
-            *roads.values(),
-            *(item.footprint for item, _ in earthworks),
-            *(stair.footprint for stair in stairs),
-            *(deck.footprint for deck in rail_decks),
-        ],
+        blocked=[*rail_reservations, *roads.values(), crossing_cuts],
         tunnels=(*tunnels, *(p.bore for p in meshes.pedestrian_tunnels)),
         decks=rail_decks,
         routes=getattr(source, "surface_rail_lines", None),
-        courses=getattr(source, "surface_rail_courses", ()),
+        courses=rail_courses,
     )
     earthworks.extend((formation, "rail ballast") for formation, _ in surface_rails)
     graded = {
@@ -924,6 +948,9 @@ def ground_surfaces(
     if not bridge_cuts.is_empty:
         names[-3] = "bridge approach cut"
         footprints[-3] = bridge_cuts.intersection(extent)
+    if not crossing_cuts.is_empty:
+        names[-4] = "rail crossing cut"
+        footprints[-4] = crossing_cuts
     footprints[1] = bodies
     if not cuts.is_empty:
         names[-1] = "tunnel opening"
@@ -946,6 +973,7 @@ def ground_surfaces(
             openings,
             track_paving,
             cuts,
+            crossing_cuts,
             *structures,
             *(crossing.footprint for crossing in crossings),
             *(deck.footprint for deck in rail_decks),
@@ -1079,7 +1107,12 @@ def ground_surfaces(
         footprints,
         breaks=breaks,
     ):
-        if name in {"bridge approach cut", "tunnel opening", "outside local terrain"}:
+        if name in {
+            "bridge approach cut",
+            "rail crossing cut",
+            "tunnel opening",
+            "outside local terrain",
+        }:
             continue
         if name in TRAM_SURFACE_OFFSETS:
             rise = TRAM_SURFACE_OFFSETS[name]
@@ -1135,6 +1168,9 @@ def ground_surfaces(
         draw_pedestrian_tunnel(meshes, tunnel, height)
     for _, products in surface_rails:
         for name, points, triangles in products:
+            meshes.add(name, points, triangles)
+    for crossing in level_crossings:
+        for name, points, triangles in crossing.products:
             meshes.add(name, points, triangles)
     wall_ground = WallGround(meshes) if track_wall_ground else None
     for link in links:
