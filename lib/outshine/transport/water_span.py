@@ -63,6 +63,8 @@ def fit_walkway_span(route, landings, width, water, terrain):
     if np.any(np.diff(np.asarray(route.coords), axis=0) @ direction <= 0):
         return None
     heights = terrain(axis[[0, -1]])
+    if not np.isfinite(heights).all():
+        return None
     footprint = route_area(LineString(axis), width)
     span = WaterSpan(
         axis[0], direction, length, heights[0], (heights[1] - heights[0]) / length
@@ -122,6 +124,8 @@ def solve_water_span(footprint, routes, water, terrain):
             return None
         contacts.append(points[np.argmax(dry)])
     heights = terrain(np.asarray(contacts))
+    if not np.isfinite(heights).all():
+        return None
     run = np.dot(contacts[1] - contacts[0], axis)
     grade = float((heights[1] - heights[0]) / run)
     elevation = float(heights[0] + np.dot(ends[0] - contacts[0], axis) * grade)

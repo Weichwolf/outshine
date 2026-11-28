@@ -66,10 +66,14 @@ def fit_approach(line, deck, span, terrain, width, length):
         return None
     direction /= run
     step = 2.0
-    z0, z1 = terrain(np.stack((end_xy - step * direction, end_xy + step * direction)))
+    z0, z1, end_z = terrain(
+        np.stack((end_xy - step * direction, end_xy + step * direction, end_xy))
+    )
+    if not np.isfinite([z0, z1, end_z]).all():
+        return None
     profile, _ = plan_endpoint_transition(
         float(span.height(origin)),
-        float(terrain(end_xy[None])[0]),
+        float(end_z),
         float(run),
         float(span.grade * (direction @ span.direction)),
         float((z1 - z0) / (2 * step)),

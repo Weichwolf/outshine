@@ -98,8 +98,17 @@ class LocalScene:
         self.road_terrain = RoadTerrain(self, vectors)
 
     def height(self, xy):
+        return self._height(xy, allow_missing=False)
+
+    def covered_height(self, xy):
+        return self._height(xy, allow_missing=True)
+
+    def _height(self, xy, *, allow_missing):
         lon, lat = (np.asarray(xy) / self.metres + [self.lon, self.lat]).T
-        return self.dem.sample(lat, dem_longitude(lon)) - self.datum
+        height, _ = self.dem.sample_with_zoom(
+            lat, dem_longitude(lon), allow_missing=allow_missing
+        )
+        return height - self.datum
 
     def add_features(self, receipt, extent, data=None):
         for name, geometry, properties in self.metric_features(
