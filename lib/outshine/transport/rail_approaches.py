@@ -41,7 +41,7 @@ class RailFormation:
         )
 
     def heights(self, ground):
-        z = self.surface.sample(ground[:, :2]).points_enu_m[:, 2]
+        z = self.surface.partition_heights(ground[:, :2])
         if not np.isfinite(z).all():
             raise ValueError("Unresolved rail approach surface")
         return z

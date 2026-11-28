@@ -2,7 +2,7 @@
 
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import isfinite
 from types import MappingProxyType
 
@@ -179,6 +179,17 @@ class SurfaceSampler:
                 xy[pairs[0, first]], pairs[1, first:last]
             )
         return chosen, heights[starts], shared & consistent
+
+    def partition_heights(self, xy: np.ndarray) -> np.ndarray:
+        """Resolve heights on an already partitioned, single-valued surface."""
+        samples = self.sample(xy)
+        heights = samples.points_enu_m[:, 2]
+        ambiguous = np.asarray(samples.reasons) == "ambiguous_projected_contact"
+        if self.xy_tolerance_m > 0 and ambiguous.any():
+            exact = replace(self, xy_tolerance_m=0.0)
+            heights = heights.copy()
+            heights[ambiguous] = exact.sample(xy[ambiguous]).points_enu_m[:, 2]
+        return heights
 
     def sample(
         self, xy: np.ndarray, *, max_queries: int = 65536, max_candidates: int = 1000000

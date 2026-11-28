@@ -12,6 +12,7 @@ from outshine.transport.bridge_passages import (
     Passage,
 )
 from outshine.transport.bridges import WaterCrossing, slab
+from outshine.transport.rail_approaches import RailFormation
 from outshine.transport.water_span import WaterSpan
 from outshine.world.mesh import Meshes, assemble, bank_protection
 from outshine.world.scene import support_height
@@ -53,21 +54,35 @@ class BridgePassageTest(unittest.TestCase):
         self.assertTrue(protected.covers(Point(3, 0)))
         self.assertFalse(protected.covers(Point(0, 0)))
 
-    def test_path_floor_prefers_the_containing_face_between_close_cut_edges(self):
+    def test_partitioned_floors_resolve_close_cut_edges(self):
         xs = np.array([0.0, 1.0, 1.0000015, 2.0])
         xy = np.stack(np.meshgrid(xs, [0.0, 1.0]), axis=-1).reshape(-1, 2)
         triangles = (np.arange(3)[:, None] + [0, 1, 5, 0, 5, 4]).reshape(-1, 3)
         mesh = Mesh(np.c_[xy, 0.02 * xy[:, 0]], triangles)
         sampler = SurfaceSampler(mesh, xy_tolerance_m=2e-6, height_tolerance_m=3e-6)
-        passage = Passage(SimpleNamespace(footprint=box(0, 0, 2, 1)), sampler, ())
+        footprint = box(0, 0, 2, 1)
+        passage = Passage(SimpleNamespace(footprint=footprint), sampler, ())
+        ballast = RailFormation(footprint, xy[:4], sampler)
         ground = np.array([[1.00000075, 0.4, 0.0]])
 
         self.assertEqual(
             sampler.sample(ground[:, :2]).reasons, ("ambiguous_projected_contact",)
         )
         np.testing.assert_allclose(passage.heights(ground), 0.02 * ground[:, 0])
+        np.testing.assert_allclose(ballast.heights(ground), 0.02 * ground[:, 0])
         with self.assertRaisesRegex(ValueError, "complete floor"):
             passage.heights(np.array([[1.5, -0.2, 0.0]]))
+
+    def test_ballast_rejects_overlapping_surfaces(self):
+        lower = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0]])
+        mesh = Mesh(
+            np.vstack((lower, lower + [0, 0, 0.1])), np.array([[0, 1, 2], [3, 4, 5]])
+        )
+        footprint = Polygon(lower[:, :2])
+        ballast = RailFormation(footprint, lower[:2, :2], SurfaceSampler(mesh))
+
+        with self.assertRaisesRegex(ValueError, "Unresolved rail"):
+            ballast.heights(np.array([[0.7, 0.3, 0.0]]))
 
     def test_dry_footway_and_raised_road_have_separate_usable_heights(self):
         footprint = box(-20, -5, 20, 5)
