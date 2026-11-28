@@ -46,7 +46,7 @@ def surface_rail_chains(graph, *, kind="rail", mode=None):
                 yield chain
 
 
-def surface_rail_lines(graph, project, *, kind="rail", mode=None, curves=None):
+def surface_rail_courses(graph, project, *, kind="rail", mode=None, curves=None):
     for chain in surface_rail_chains(graph, kind=kind, mode=mode):
         lonlat = np.asarray([geography(node.point) for node in chain])
         if curves is not None and len(chain) > 2:
@@ -59,4 +59,11 @@ def surface_rail_lines(graph, project, *, kind="rail", mode=None, curves=None):
             lonlat = np.concatenate([*points, lonlat[-1:]])
         line = LineString(project(*lonlat.T))
         if not line.is_ring and line.is_simple:
-            yield line
+            yield chain, line
+
+
+def surface_rail_lines(graph, project, *, kind="rail", mode=None, curves=None):
+    for _, line in surface_rail_courses(
+        graph, project, kind=kind, mode=mode, curves=curves
+    ):
+        yield line

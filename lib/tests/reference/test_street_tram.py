@@ -5,10 +5,15 @@ import numpy as np
 import shapely
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.lattice import lattice
+from outshine.transport.route_graph import RouteNode
 from outshine.transport.tram_rails import (
     FLANGEWAY_WIDTH_M,
+    RAIL_HEAD_SPACING_M,
+    RAIL_HEAD_WIDTH_M,
+    TRAM_BED_WIDTH_M,
     street_tram_surfaces,
 )
+from outshine.transport.tram_turnouts import TramFormation, TramTurnout, tram_formation
 
 
 class StreetTramTests(unittest.TestCase):
@@ -71,3 +76,54 @@ class StreetTramTests(unittest.TestCase):
         self.assertTrue(surfaces["tram flangeway"].contains(location))
         self.assertFalse(surfaces["tram rail"].covers(location))
         self.assertTrue(surfaces["tram rail"].contains(shapely.Point(0.61, 0.7535)))
+
+    def test_three_arm_turnout_provides_two_switch_positions(self):
+        domain = ("tram", 0, "", "", False)
+        pivot = RouteNode((0, 0), domain)
+        far_ends = [(-17, 0), (17, 0), (14, 10)]
+        courses = [
+            ((pivot, RouteNode(end, domain)), shapely.LineString(((0, 0), end)))
+            for end in far_ends
+        ]
+        formation = tram_formation(courses, TRAM_BED_WIDTH_M / 2)
+        [switch] = formation.turnouts
+        alternate = TramFormation(
+            (), (TramTurnout(switch.members, switch.branch, switch.main),)
+        )
+        extent = shapely.box(-21, -8, 21, 14)
+        for state in (formation, alternate):
+            choice = state.turnouts[0].main
+            surfaces = street_tram_surfaces(
+                state, extent, extent, (), (), self.vertices, self.faces
+            )
+            heads = surfaces["tram rail"]
+            flangeways = surfaces["tram flangeway"]
+            self.assertFalse(heads.buffer(-1e-6).intersects(flangeways.buffer(-1e-6)))
+            groove_offset = (
+                RAIL_HEAD_SPACING_M / 2 - (RAIL_HEAD_WIDTH_M + FLANGEWAY_WIDTH_M) / 2
+            )
+            for side in (-1, 1):
+                groove = shapely.offset_curve(choice, side * groove_offset)
+                self.assertTrue(flangeways.buffer(1e-6).covers(groove))
+            gaps = [
+                piece
+                for side in (-1, 1)
+                for piece in shapely.get_parts(
+                    shapely.offset_curve(
+                        choice, side * RAIL_HEAD_SPACING_M / 2
+                    ).difference(heads)
+                )
+                if piece.length > 1e-4
+            ]
+            [frog] = gaps
+            self.assertLess(frog.length, 3 * FLANGEWAY_WIDTH_M)
+            self.assertTrue(flangeways.buffer(1e-6).covers(frog))
+
+        node = RouteNode((0, 0), domain, cut=((0, 0),))
+        (_, end), line = courses[-1]
+        self.assertEqual(
+            tram_formation(
+                (*courses[:-1], ((node, end), line)), TRAM_BED_WIDTH_M / 2
+            ).turnouts,
+            (),
+        )
