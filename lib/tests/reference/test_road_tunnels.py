@@ -4,12 +4,54 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.transport.road_tunnels import PREFERRED_CLEARANCE, plan_road_tunnels
+from outshine.terrain.ground_surface import terrain_triangles
+from outshine.transport.passage_pavement import GroundSections
+from outshine.transport.road_tunnels import (
+    PREFERRED_CLEARANCE,
+    fit_tunnel,
+    plan_road_tunnels,
+    tunnel_routes,
+)
 from outshine.world.mesh import assemble, terrain_grid, terrain_height
 from outshine.world.scene import support_height
 
 
 class RoadTunnelTest(unittest.TestCase):
+    def test_asymmetric_approaches_keep_cover_on_the_mapped_bore(self):
+        def height(xy):
+            x = xy[:, 0]
+            return 8 * np.maximum(1 - (x / 16) ** 2, 0)
+
+        vertices, quads = terrain_grid(SimpleNamespace(height=height), 80)
+        faces = terrain_triangles(quads)
+        elevation = partial(terrain_height, vertices)
+        ground = GroundSections(vertices, quads, elevation, ())
+        terrain = shapely.STRtree(shapely.polygons(vertices[faces, :2]))
+        bore = shapely.LineString([(-12, 0), (12, 0)])
+        left = shapely.LineString([(-12, 0), (-28, 0)])
+        right = shapely.LineString([(12, 0), (68, 0)])
+        [(route, bore_stations)] = tunnel_routes(bore, ([16], [56]), left, right)
+        no_reservation = shapely.Polygon()
+        tunnel = fit_tunnel(
+            route,
+            6.5,
+            bore_stations,
+            shapely.box(-80, -80, 80, 80),
+            no_reservation,
+            no_reservation,
+            terrain,
+            ground,
+            elevation,
+            (vertices, faces),
+            None,
+        )
+        self.assertIsNotNone(tunnel)
+        start, end = tunnel.covered
+        self.assertAlmostEqual(tunnel.clearance, PREFERRED_CLEARANCE)
+        self.assertLess(tunnel.points[start, 0, 0], -6.5)
+        self.assertGreater(tunnel.points[end, 0, 0], 6.5)
+        self.assertTrue(tunnel.openings.covers(shapely.Point(20, 0)))
+
     def test_compact_opposing_bores_keep_separate_portals_and_overlying_track(self):
         def road(y, direction, lanes=None):
             tags = {"class": "trunk", "oneway": direction}

@@ -278,7 +278,17 @@ def fit_floor(guides, pavement, cover, required, end_grades, terrain, earthwork)
 
 
 def fit_tunnel(
-    line, width, domain, protected, occupied, terrain, ground, height, lattice, frozen
+    line,
+    width,
+    bore_stations,
+    domain,
+    protected,
+    occupied,
+    terrain,
+    ground,
+    height,
+    lattice,
+    frozen,
 ):
     sectioned = route_sections(line, width)
     if sectioned is None:
@@ -295,8 +305,11 @@ def fit_tunnel(
         MAXIMUM_GRADE * 0.8,
     )
     must_cover = shapely.intersects(cells, protected)
-    midpoint = station[-1] / 2
-    must_cover |= (station[1:] > midpoint - width) & (station[:-1] < midpoint + width)
+    bore_start, bore_end = bore_stations
+    middle = (bore_start + bore_end) / 2
+    cover_start = max(bore_start, middle - width)
+    cover_end = min(bore_end, middle + width)
+    must_cover |= (station[1:] > cover_start) & (station[:-1] < cover_end)
     indices = np.flatnonzero(must_cover)
     if indices[0] == 0 or indices[-1] == len(cells) - 1:
         return None
@@ -358,13 +371,17 @@ def approach_lengths(line, width, reach, protected, domain):
 
 
 def tunnel_routes(bore, approaches, left, right):
+    bore_length = bore.length
     for before, after in sorted(product(*approaches), key=sum):
-        yield shapely.LineString(
-            [
-                *shapely.reverse(substring(left, 0, before)).coords[:-1],
-                *bore.coords,
-                *substring(right, 0, after).coords[1:],
-            ]
+        yield (
+            shapely.LineString(
+                [
+                    *shapely.reverse(substring(left, 0, before)).coords[:-1],
+                    *bore.coords,
+                    *substring(right, 0, after).coords[1:],
+                ]
+            ),
+            (before, before + bore_length),
         )
 
 
@@ -464,10 +481,11 @@ def plan_road_tunnels(
         best = None
         frozen = shapely.union_all([protected, occupied, tram_ground, domain.boundary])
         for support in (None, frozen):
-            for route in tunnel_routes(bore, approaches, left, right):
+            for route, bore_stations in tunnel_routes(bore, approaches, left, right):
                 result = fit_tunnel(
                     route,
                     width,
+                    bore_stations,
                     domain,
                     cover,
                     occupied,
