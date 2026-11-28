@@ -1,5 +1,6 @@
-"""Fit a single rail running surface to the sides of a crossed roadway."""
+"""Fit rail running surfaces to the sides of a crossed roadway."""
 
+from dataclasses import dataclass
 from functools import partial
 
 import numpy as np
@@ -27,17 +28,28 @@ RAIL_CROSSFALL = 0.05
 ROAD_GRADE = 0.085
 
 
+@dataclass(frozen=True, slots=True)
+class CrossingTrack:
+    axis: shapely.LineString
+    footprint: shapely.Polygon
+    half_width: float
+    road_direction: np.ndarray
+
+    def caps(self):
+        ends = shapely.points(np.asarray(self.axis.coords)[[0, -1]])
+        reach = shapely.union_all(shapely.buffer(ends, self.half_width + 1e-7))
+        return self.footprint.boundary.intersection(reach)
+
+
 def _prior(height, pavement, xy):
     distance = shapely.distance(shapely.points(xy), pavement)
     transition = np.clip(distance / 17.0, 0, 1)
     return height(xy) + TRACK_LIFT_M * transition**2 * (3 - 2 * transition)
 
 
-def _crossing_mesh(line, outline, pavement, vertices, terrain, half_width):
+def _crossing_mesh(tracks, outline, pavement, vertices, terrain):
     height = partial(terrain_height, vertices)
-    xy = np.asarray(line.coords)
-    ends = shapely.buffer(shapely.points(xy[[0, -1]]), half_width + 1e-7)
-    caps = outline.boundary.intersection(shapely.union_all(ends))
+    caps = shapely.union_all([track.caps() for track in tracks])
     tie = pavement.intersection(outline.boundary)
     parent = terrain.query(tie.buffer(0.35), "intersects")
     native_edges = shapely.union_all(shapely.boundary(terrain.geometries[parent]))
@@ -59,14 +71,16 @@ def _crossing_mesh(line, outline, pavement, vertices, terrain, half_width):
     return mesh, targets, pinned | end
 
 
-def _grade_rows(mesh, line, pavement, road_direction):
+def _grade_rows(mesh, tracks, pavement):
     xy, faces = mesh.vertices[:, :2], mesh.triangles
     tree = shapely.STRtree(shapely.polygons(xy[faces]))
     gradients = _gradient_weights(xy, faces)
     rail_width = RailRecipe().gauge_m + 2 * RAIL_HEAD_WIDTH_M
-    rail, along, _ = _corridor_faces(tree, (line,), rail_width)
-    road = tree.query(pavement, "intersects")
-    driving = np.broadcast_to(road_direction, (len(road), 2))
+    axes = [track.axis for track in tracks]
+    rail, along, _ = _corridor_faces(tree, axes, rail_width)
+    regions = [pavement.intersection(track.footprint) for track in tracks]
+    track, road = tree.query(regions, "intersects")
+    driving = np.asarray([track.road_direction for track in tracks])[track]
     directions = np.vstack(
         (along, along[:, ::-1] * [-1, 1], driving, driving[:, ::-1] * [-1, 1])
     )
@@ -85,7 +99,10 @@ def _grade_rows(mesh, line, pavement, road_direction):
     )
     radius = (RailRecipe().gauge_m + RAIL_HEAD_WIDTH_M) / 2
     curvature = []
-    for head in shapely.offset_curve(line, [-radius, radius], join_style="round"):
+    heads = shapely.offset_curve(
+        np.asarray(axes)[:, None], [-radius, radius], join_style="round"
+    )
+    for head in heads.ravel():
         if head.geom_type != "LineString" or head.length <= 1:
             return None
         samples = np.linspace(
@@ -111,19 +128,17 @@ def _grade_rows(mesh, line, pavement, road_direction):
     ]
 
 
-def fit_crossing_surface(
-    line, outline, pavement, road_direction, vertices, terrain, half_width
-):
+def fit_crossing_surface(tracks, outline, pavement, vertices, terrain):
     span = np.ptp(np.reshape(outline.bounds, (2, 2)), axis=0)
     if np.prod(np.ceil(span / GRID_STEP_M) + 2) > 65536:
         return None
-    prepared = _crossing_mesh(line, outline, pavement, vertices, terrain, half_width)
+    prepared = _crossing_mesh(tracks, outline, pavement, vertices, terrain)
     if prepared is None:
         return None
     mesh, target, pinned = prepared
     prior = mesh.vertices[:, 2]
     count = len(prior)
-    constraints = _grade_rows(mesh, line, pavement, road_direction)
+    constraints = _grade_rows(mesh, tracks, pavement)
     if constraints is None:
         return None
     grades, caps = constraints
