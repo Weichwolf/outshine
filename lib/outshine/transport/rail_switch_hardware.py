@@ -76,7 +76,7 @@ def _static_positions(treads, flanges):
     return tuple(i + 1 in chosen for i in range(0, count, 2))
 
 
-def _sleepers(axes, outline, recipe):
+def sleeper_footprints(axes, outline, recipe):
     points, owner = shapely.get_coordinates(axes, return_index=True)
     segments = np.diff(points, axis=0)[owner[:-1] == owner[1:]]
     _, _, vectors = np.linalg.svd(segments, full_matrices=False)
@@ -144,7 +144,7 @@ def plan_switch_hardware(layout, fitted_axes, outline, recipe=DEFAULT_RECIPE):
     heads = _band(layout.axes, head_centre, RAIL_HEAD_WIDTH_M, outline).difference(
         flangeways.buffer(4 * GRID_M), grid_size=GRID_M
     )
-    sleepers = _sleepers(fitted_axes, outline, recipe)
+    sleepers = sleeper_footprints(fitted_axes, outline, recipe)
     if (
         tread.is_empty
         or sleepers.is_empty
@@ -154,13 +154,16 @@ def plan_switch_hardware(layout, fitted_axes, outline, recipe=DEFAULT_RECIPE):
     return SwitchHardware(positions, tread, flangeways, heads, sleepers)
 
 
-def _drape(triangles, index, outline, low, high):
+def drape_section(triangles, index, outline, low, high):
+    if outline.geom_type == "GeometryCollection":
+        parts = shapely.get_parts(outline)
+        outline = shapely.union_all(parts[shapely.get_dimensions(parts) == 2])
     parent = index.query(outline, "intersects")
     overlap = shapely.intersection(index.geometries[parent], outline, grid_size=GRID_M)
     cells, owner = shapely.get_parts(overlap, return_index=True)
     select = (shapely.get_type_id(cells) == 3) & (shapely.area(cells) > 1e-10)
     points, faces = project_triangles(cells[select], triangles[parent[owner[select]]])
-    points[:, 2] += high
+    points[:, 2] += high(points[:, :2]) if callable(high) else high
     edges = points[faces[:, [[0, 1], [1, 2], [2, 0]]]].reshape(-1, 2, 3)
     rim = outline.boundary
     xy = edges[:, :, :2]
@@ -168,7 +171,10 @@ def _drape(triangles, index, outline, low, high):
     on_rim = shapely.dwithin(rim, shapely.points(xy[hit]), 2 * GRID_M)
     edges = edges[hit][on_rim.all(axis=1)]
     base = edges.copy()
-    base[:, :, 2] += low - high
+    top = (
+        high(edges[:, :, :2].reshape(-1, 2)).reshape(-1, 2) if callable(high) else high
+    )
+    base[:, :, 2] += low - top
     sides = np.concatenate((edges, base), axis=1).reshape(-1, 3)
     side_faces = len(points) + 4 * np.arange(len(edges))[:, None] + [0, 2, 1, 1, 2, 3]
     return np.vstack((points, sides)), np.vstack((faces, side_faces.reshape(-1, 3)))
@@ -188,6 +194,6 @@ def switch_meshes(hardware, layout, outline, mesh, recipe=DEFAULT_RECIPE):
         ("rail head", hardware.heads, stem + SECTION[5, 1], stem + SECTION[6, 1]),
     )
     return [
-        (material, *_drape(triangles, tree, area, low, high))
+        (material, *drape_section(triangles, tree, area, low, high))
         for material, area, low, high in sections
     ]
