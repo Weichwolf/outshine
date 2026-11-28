@@ -7,8 +7,10 @@ from itertools import pairwise
 import numpy as np
 import shapely
 
-from outshine.terrain.ground_surface import ROAD_WIDTH, path_material
+from outshine.terrain.ground_surface import ROAD_WIDTH, path_material, route_area
+from outshine.transport.bridge_junctions import bridge_routes
 from outshine.transport.bridge_truss import draw_open_truss
+from outshine.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.transport.water_span import WaterSpan, solve_water_span
 
 
@@ -128,7 +130,43 @@ class WaterCrossing:
         return min(3.2, self.span.length / 40)
 
 
+def _walking_spans(features, outlines, extent, water, height, exclude):
+    endpoints, routes = bridge_routes(features)
+    landings = endpoints["pedestrian"]
+    for level, parts in sorted(routes.items()):
+        occupied = shapely.union_all(outlines.get(level, ()))
+        candidates = (
+            (line, width)
+            for line, mode, width in parts
+            if mode == "pedestrian"
+            and line.coords[0] in landings
+            and line.coords[-1] in landings
+            and extent.covers(line)
+            and water.intersects(line)
+        )
+        for line, width in sorted(
+            candidates, key=lambda pair: shapely.normalize(pair[0]).wkb
+        ):
+            footprint = route_area(line, width)
+            if (
+                footprint.geom_type != "Polygon"
+                or not extent.covers(footprint)
+                or (exclude is not None and exclude.covers(footprint))
+                or occupied.intersection(footprint).area > 1e-6
+            ):
+                continue
+            span = solve_water_span(footprint, (line,), water, height)
+            if span is None or abs(span.grade) > MAXIMUM_GRADE:
+                continue
+            occupied = occupied.union(footprint)
+            yield WaterCrossing(
+                shapely.orient_polygons(footprint), span, shapely.Polygon(), level
+            )
+
+
 def plan_water_crossings(features, extent, water, height, *, exclude=None):
+    if water.is_empty:
+        return
     outlines, routes, lanes = defaultdict(list), defaultdict(list), defaultdict(list)
     pedestrian = defaultdict(list)
     for name, geom, prop in features:
@@ -177,6 +215,7 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None):
                 ]
             ).intersection(footprint)
             yield WaterCrossing(footprint, span, paved, level, pedestrian_paving=walks)
+    yield from _walking_spans(features, outlines, extent, water, height, exclude)
 
 
 def draw_water_crossings(

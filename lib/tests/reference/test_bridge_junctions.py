@@ -17,6 +17,37 @@ from shapely.geometry import LineString, MultiLineString, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_connected_footbridge_without_outline_has_its_own_deck(self):
+        tags = {"class": "path", "subclass": "footway", "surface": "paved"}
+        route = LineString([(-16, 0), (16, 0)])
+        water = box(-14, -50, 14, 50)
+        height = lambda xy: 2 - 0.3 * np.maximum(14 - abs(xy[:, 0]), 0)
+        features = [
+            ("water", water, {}),
+            ("transportation", route, tags | {"brunnel": "bridge"}),
+            ("transportation", LineString([(-55, 0), (-16, 0)]), tags),
+            ("transportation", LineString([(16, 0), (55, 0)]), tags),
+        ]
+        extent = box(-50, -50, 50, 50)
+        self.assertEqual(
+            list(plan_water_crossings(features[:-1], extent, water, height)), []
+        )
+        source = SimpleNamespace(
+            height=height,
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.array([111000.0, 111000.0]),
+            features=features,
+        )
+        meshes = assemble(source, 50)
+        for x in (-15.99, 0, 15.99):
+            self.assertAlmostEqual(
+                support_height(meshes["bridge deck"], (x, 0)).max(), 2
+            )
+        for x in (-16.01, 16.01):
+            self.assertAlmostEqual(support_height(meshes["sidewalk"], (x, 0)).max(), 2)
+
     def test_wet_transverse_deck_edge_keeps_the_mapped_gate_open(self):
         deck = shapely.orient_polygons(box(-10, -4, 10, 4))
         water = box(-1, -7, 17, 7)
