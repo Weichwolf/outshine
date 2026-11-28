@@ -272,7 +272,8 @@
       "capture": "development/abisko.json",
       "views": [
         "Abisko-Near",
-        "Abisko-Stand"
+        "Abisko-Stand",
+        "Abisko-Field"
       ],
       "reference_photos": [
         {
@@ -284,7 +285,8 @@
       ],
       "habitat_references": [
         "https://www.lansstyrelsen.se/norrbotten/besoksmal/nationalparker/abisko.html",
-        "https://www.stationlinne.se/sv/forskning-research/the-swedish-malaise-trap-project-smtp/traps/trap-id-50-abisko-birch-forest/"
+        "https://www.stationlinne.se/sv/forskning-research/the-swedish-malaise-trap-project-smtp/traps/trap-id-50-abisko-birch-forest/",
+        "https://doi.org/10.1111/oik.09567"
       ],
       "checks": [
         "Check low, irregular birches and summer understory density",

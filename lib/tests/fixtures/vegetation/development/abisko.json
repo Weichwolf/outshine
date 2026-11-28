@@ -24,6 +24,14 @@
       "support": "unpaved path"
     }
   ],
+  "comparison_views": [
+    {
+      "id": "Abisko-Field",
+      "origin": "Abisko-Near",
+      "pitch_deg": -15,
+      "weather": "overcast"
+    }
+  ],
   "walks": {
     "Abisko-Footpath": {
       "origin": "Abisko-Near",

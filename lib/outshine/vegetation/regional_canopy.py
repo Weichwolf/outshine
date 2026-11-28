@@ -14,6 +14,12 @@ from outshine.vegetation.mangroves import (
     mangrove_crown,
 )
 from outshine.vegetation.montane_trees import conifer_sites, needle_sprays, spruce_plan
+from outshine.vegetation.mountain_birch import (
+    BIRCH_HEIGHT,
+    BIRCH_PROFILE,
+    ROOT_SINK_M,
+    birch_crown,
+)
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.redwood import (
     HEIGHT,
@@ -123,6 +129,9 @@ def rooted_crowns(
     elif profile == MANGROVE_PROFILE:
         canopy_height = 0.9 + np.asarray(MANGROVE_HEIGHT)[marks[:, 0].astype(int)]
         minimum, full = 2.7, 4.8
+    elif profile == BIRCH_PROFILE:
+        canopy_height = np.asarray(BIRCH_HEIGHT)[marks[:, 0].astype(int)]
+        minimum, full = 3.5, 7.1
     projected = focal * canopy_height * scale / np.maximum(distance, 1.0)
     visibility = np.clip((projected - minimum) / (full - minimum), 0, 1)
     keep = patch_density(source, xy, seed ^ 0x397C, scale=0.125) < visibility
@@ -140,10 +149,14 @@ def rooted_crowns(
     if not keep.any():
         return
     xy, marks, scale, height = xy[keep], marks[keep], scale[keep], height[keep]
-    bury = {REDWOOD_PROFILE: 0.12, MANGROVE_PROFILE: 0.035}.get(profile, 0.10)
+    bury = {
+        REDWOOD_PROFILE: 0.12,
+        MANGROVE_PROFILE: 0.035,
+        BIRCH_PROFILE: ROOT_SINK_M,
+    }.get(profile, 0.10)
     anchors = np.c_[xy, height - bury]
     placements = np.c_[anchors, 2 * np.pi * marks[:, 1], scale].astype(np.float32)
-    if profile in (REDWOOD_PROFILE, MANGROVE_PROFILE):
+    if profile in (REDWOOD_PROFILE, MANGROVE_PROFILE, BIRCH_PROFILE):
         forms = (
             redwood_forms(marks)
             if profile == REDWOOD_PROFILE
@@ -174,6 +187,13 @@ def crown_batches(sites):
         key = species, form
         groups.setdefault(key, []).append(placements)
     for (species, form), placements in groups.items():
+        if species == BIRCH_PROFILE:
+            yield (
+                f"Regional {species} {form}",
+                birch_crown(form),
+                np.concatenate(placements),
+            )
+            continue
         if species == MANGROVE_PROFILE:
             yield (
                 f"Regional {species} {form}",

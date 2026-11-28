@@ -5,7 +5,6 @@ from itertools import product
 
 import numpy as np
 import shapely
-from scipy.spatial import ConvexHull
 
 from outshine.terrain.ground_surface import (
     SOIL_MATERIALS,
@@ -19,6 +18,7 @@ from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.open_cover import planting_surface
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.tube_topology import close_rings
+from outshine.vegetation.woodland_leaves import crown_sector_hulls
 from outshine.vegetation.woodland_shrubs import shrub_mesh
 from outshine.vegetation.woodland_sites import spaced_sites
 from outshine.world.mesh import Meshes
@@ -201,17 +201,8 @@ def mangrove_crown(form):
     sectors = (angular * (7 / (2 * np.pi))).astype(int)
     directions = np.asarray(tuple(product((-1, 0, 1), repeat=3)))
     meshes = Meshes()
-    for sector in range(7):
-        patch = leaves[sectors == sector]
-        if len(patch) < 12:
-            continue
-        tips = np.unique(patch[np.argmax(patch @ directions.T, axis=0)], axis=0)
-        hull = ConvexHull(tips)
-        faces = hull.simplices.copy()
-        a, b, c = tips[faces].transpose(1, 0, 2)
-        reverse = np.sum(np.cross(b - a, c - a) * hull.equations[:, :3], axis=1) < 0
-        faces[reverse] = faces[reverse, ::-1]
-        meshes.add(LEAVES[species], tips, faces)
+    for part in crown_sector_hulls(leaves, sectors, directions):
+        meshes.add(LEAVES[species], *part)
     stem = mangrove_plan(form, False).levels[0]
     mesh = axis_mesh(stem.length, stem.bend, stem.base_radius, stem.tip_radius, 4, 5)
     upright = mesh["vertices"][:, (0, 2, 1)] * (1, -1, 1)
