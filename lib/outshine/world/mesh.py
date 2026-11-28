@@ -76,13 +76,17 @@ from outshine.transport.elevated_rail import (
     plan_elevated_rail,
 )
 from outshine.transport.passage_trim import draw_passage_trim
+from outshine.transport.pedestrian_tunnels import (
+    draw_pedestrian_tunnel,
+    plan_pedestrian_tunnels,
+)
 from outshine.transport.rail_approaches import plan_rail_approaches
 from outshine.transport.road_bridge_networks import (
     draw_road_bridge_network,
     plan_road_bridge_networks,
 )
 from outshine.transport.road_bridges import draw_road_bridge, plan_road_bridges
-from outshine.transport.road_tunnels import draw_road_tunnel, plan_road_tunnels
+from outshine.transport.road_tunnels import draw_terrain_tunnel, plan_road_tunnels
 from outshine.transport.stair_branches import local_stair_branches
 from outshine.transport.stair_guards import draw_stair_guards
 from outshine.transport.stair_landings import local_landings
@@ -103,6 +107,7 @@ class Meshes(dict):
     shore = None
     terrain_lattice = None
     covered_walks = ()
+    pedestrian_tunnels = ()
     road_bridges = ()
     bridge_networks = ()
     trail_litter_edges = None
@@ -799,7 +804,35 @@ def ground_surfaces(
         for tunnel in tunnels:
             if tunnel.lift is not None:
                 vertices[tunnel.lift.vertices, 2] += tunnel.lift.displacement
-        cuts = shapely.union_all([tunnel.openings for tunnel in tunnels])
+    graph = getattr(source, "transport_graph", None)
+    if graph is not None:
+        occupied = shapely.union_all(
+            [
+                bodies,
+                reserved_decks,
+                junction_area,
+                track_paving,
+                openings,
+                *(item.footprint for item, _ in earthworks),
+                *(stair.footprint for stair in stairs),
+                *(tunnel.footprint for tunnel in tunnels),
+            ]
+        )
+        meshes.pedestrian_tunnels = plan_pedestrian_tunnels(
+            graph,
+            source.metric,
+            source.features,
+            extent,
+            structures,
+            occupied,
+            vertices,
+            quads,
+            height,
+        )
+    cuts = shapely.union_all(
+        [tunnel.openings for tunnel in (*tunnels, *meshes.pedestrian_tunnels)]
+    )
+    if not cuts.is_empty:
         openings = openings.union(cuts)
         reserved_decks = reserved_decks.union(cuts)
     rail_decks = plan_elevated_rail(
@@ -852,7 +885,7 @@ def ground_surfaces(
             *(stair.footprint for stair in stairs),
             *(deck.footprint for deck in rail_decks),
         ],
-        tunnels=tunnels,
+        tunnels=(*tunnels, *(p.bore for p in meshes.pedestrian_tunnels)),
         decks=rail_decks,
         routes=getattr(source, "surface_rail_lines", None),
     )
@@ -891,7 +924,7 @@ def ground_surfaces(
         names[-3] = "bridge approach cut"
         footprints[-3] = bridge_cuts.intersection(extent)
     footprints[1] = bodies
-    if tunnels:
+    if not cuts.is_empty:
         names[-1] = "tunnel opening"
         footprints[-1] = cuts
     footprints.update(
@@ -911,7 +944,7 @@ def ground_surfaces(
             bodies,
             openings,
             track_paving,
-            cuts if tunnels else shapely.Polygon(),
+            cuts,
             *structures,
             *(crossing.footprint for crossing in crossings),
             *(deck.footprint for deck in rail_decks),
@@ -1096,7 +1129,9 @@ def ground_surfaces(
             if retain:
                 dry_banks.append(dry_shore_edges(shore, terrain, triangles))
     for tunnel in tunnels:
-        draw_road_tunnel(meshes, tunnel, height)
+        draw_terrain_tunnel(meshes, tunnel, height)
+    for tunnel in meshes.pedestrian_tunnels:
+        draw_pedestrian_tunnel(meshes, tunnel, height)
     for _, products in surface_rails:
         for name, points, triangles in products:
             meshes.add(name, points, triangles)

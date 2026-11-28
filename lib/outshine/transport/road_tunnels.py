@@ -49,7 +49,7 @@ TWIN_BORE_PARTITION = 0.30
 
 
 @dataclass(frozen=True)
-class RoadTunnel:
+class TerrainTunnel:
     footprint: shapely.Polygon
     openings: shapely.Geometry
     points: np.ndarray
@@ -411,7 +411,7 @@ def tunnel_surface(section, z, clearance, displacement=None, lift=None):
     openings = shapely.union_all(np.r_[cells[:first], cells[last:]])
     pavement = section.pavement
     points = np.c_[pavement.points, z[pavement.sections] + pavement.offsets]
-    return RoadTunnel(
+    return TerrainTunnel(
         section.footprint,
         openings,
         points.reshape(len(section.station), -1, 3),
@@ -642,11 +642,11 @@ def wall_panels(meshes, low, high, *, reverse=False):
     meshes.add("retaining wall", points, faces[:, ::-1] if reverse else faces)
 
 
-def draw_road_tunnel(meshes, tunnel, height):
+def draw_terrain_tunnel(meshes, tunnel, height, *, floor_material="road"):
     points = tunnel.points
     first, last = tunnel.covered
     width = points.shape[1]
-    meshes.add("road", points.reshape(-1, 3), tunnel.faces[:, ::-1])
+    meshes.add(floor_material, points.reshape(-1, 3), tunnel.faces[:, ::-1])
     ceiling = points.copy()
     ceiling[:, :, 2] += tunnel.clearance
     ceiling_faces = tunnel.faces[tunnel.faces.min(axis=1) // width >= first]
