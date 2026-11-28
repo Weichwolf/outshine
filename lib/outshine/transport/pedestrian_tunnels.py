@@ -1,0 +1,303 @@
+"""Connect mapped outdoor foot tunnels to their surface paths."""
+
+from collections import defaultdict
+from dataclasses import dataclass
+from itertools import pairwise
+from types import SimpleNamespace
+
+import numpy as np
+import shapely
+from shapely.ops import substring
+
+from outshine.contracts import Mesh
+from outshine.terrain.ground_surface import (
+    ROAD_WIDTH,
+    at_grade_width,
+    route_area,
+    terrain_triangles,
+)
+
+from .bridge_passages import route_sections
+from .elevated_rail import BALLAST_WIDTH
+from .heights import _face_gradients
+from .passage_pavement import (
+    GroundSections,
+    profile_triangles,
+    profile_vertices,
+    sample_profile,
+)
+from .road_tunnels import LINING_DEPTH, TerrainTunnel, draw_terrain_tunnel, wall_panels
+from .route_tiles import geography
+from .stair_guards import draw_guard_run
+from .stairs import fit_stairway
+from .tunnel_pair_layout import approach_lengths, tunnel_routes
+
+HEADROOM = 2.4
+WIDTH = ROAD_WIDTH["path"]
+LANDING_REACH = 1.2
+LANDING_MAX_GRADE = 0.12
+SEARCH_REACH = 18.0
+SEAM_TOLERANCE = 4e-6
+
+
+@dataclass(frozen=True, slots=True)
+class PedestrianTunnel:
+    bore: TerrainTunnel
+    openings: shapely.Geometry
+    stairs: tuple
+    landings: tuple
+    guard_exclusion: shapely.Geometry
+
+
+def _paths(graph, project):
+    portals = {
+        item.structure: item
+        for item in graph.portals
+        if item.structure.domain[2] == "tunnel"
+        and "walk" in item.enter_modes
+        and "walk" in item.exit_modes
+    }
+    if not portals:
+        return
+    branches, bores = defaultdict(dict), defaultdict(list)
+    ends = {(port.ground, port.ground_next) for port in portals.values()}
+    position = lambda nodes: project(
+        *np.asarray([geography(node.point) for node in nodes]).T
+    )
+    for path in graph.paths:
+        info = path.attributes
+        if (
+            info.kind != "path"
+            or "walk" not in info.modes_in(1)
+            or "walk" not in info.modes_in(-1)
+        ):
+            continue
+        tags = dict(info.tags)
+        if info.domain[2] == "tunnel":
+            if tags.get("subclass") in {"footway", "path", "corridor"} and tags.get(
+                "wheelchair"
+            ) not in {1, "yes", "designated"}:
+                bores[info.domain].append(shapely.LineString(position(path.nodes)))
+            continue
+        if info.domain[1:] != (0, "", "", False) or tags.get("subclass") == "steps":
+            continue
+        for nodes in (path.nodes, path.nodes[::-1]):
+            for i, (point, peer) in enumerate(pairwise(nodes)):
+                key = point, peer.point
+                if key in ends:
+                    approach = shapely.LineString(position(nodes[i:]))
+                    branches[key][approach.wkb] = approach
+    contacts = {}
+    for node, port in portals.items():
+        choices = branches[port.ground, port.ground_next]
+        if len(choices) == 1:
+            contacts[node.domain, tuple(position((node,))[0])] = next(
+                iter(choices.values())
+            )
+    for domain, lines in bores.items():
+        segments = sorted(
+            {shapely.normalize(line) for line in lines}, key=lambda line: line.wkb
+        )
+        merged = shapely.line_merge(shapely.MultiLineString(segments))
+        for axis in shapely.get_parts(merged):
+            if axis.geom_type != "LineString" or axis.is_closed:
+                continue
+            start = contacts.get((domain, axis.coords[0]))
+            end = contacts.get((domain, axis.coords[-1]))
+            if start is not None and end is not None:
+                yield axis, start, end
+
+
+def _upper_crossings(features, buildings, extent):
+    shapes = list(buildings)
+    for layer, geometry, tags in features:
+        if layer != "transportation" or tags.get("layer") or tags.get("brunnel"):
+            continue
+        kind = tags.get("class")
+        width = BALLAST_WIDTH if kind in {"rail", "transit"} else at_grade_width(tags)
+        if kind != "path" and width and geometry.intersects(extent):
+            shapes.append(route_area(geometry.intersection(extent), width))
+    return shapely.union_all(shapes)
+
+
+def _flight(line, start, end, floor, ground, descending):
+    outer, inner = (start, end) if descending else (end, start)
+    join = outer + LANDING_REACH if descending else outer - LANDING_REACH
+    flight_line = substring(line, join, inner)
+    landing_line = substring(line, outer, join)
+    if flight_line.geom_type != "LineString" or landing_line.geom_type != "LineString":
+        return None
+    top = float(ground.heights(np.asarray([flight_line.coords[0]]))[0])
+    if top <= floor + 0.10:
+        return None
+    profile = lambda xy: np.interp(
+        shapely.line_locate_point(flight_line, shapely.points(xy)),
+        [0.0, flight_line.length],
+        [top, floor],
+    )
+    flight = fit_stairway(flight_line, WIDTH, profile)
+    layout = route_sections(landing_line, WIDTH, spread_miters=True)
+    if flight is None or layout is None:
+        return None
+    station, sections, _, footprint = layout
+    edge = shapely.LineString(sections[-1])
+    if (
+        edge.hausdorff_distance(shapely.LineString(flight.ports[0].edge))
+        > SEAM_TOLERANCE
+    ):
+        return None
+    pavement = sample_profile(
+        SimpleNamespace(station=station, sections=sections, stair_contacts=()), ground
+    )
+    prior = ground.heights(pavement.points).reshape(len(station), -1)
+    blend = (station / station[-1])[:, None]
+    z = prior + blend * (top - prior[-1])
+    gradient = _face_gradients(pavement.points, pavement.triangles, z.ravel())
+    if footprint.intersection(flight.footprint).area > 1e-6 or np.any(
+        np.linalg.norm(gradient, axis=1) > LANDING_MAX_GRADE
+    ):
+        return None
+    landing = Mesh(np.c_[pavement.points, z.ravel()], pavement.triangles[:, ::-1])
+    return flight, landing, footprint
+
+
+def _fit(line, domain, protected, occupied, index, ground):
+    layout = route_sections(line, WIDTH, spread_miters=True)
+    if layout is None:
+        return None
+    station, sections, cells, footprint = layout
+    if not domain.covers(footprint) or footprint.intersects(occupied):
+        return None
+    crossing = np.flatnonzero(shapely.intersects(cells, protected))
+    if not len(crossing):
+        return None
+    start, stop = crossing[[0, -1]]
+    stop += 1
+    if station[start] <= LANDING_REACH or station[-1] - station[stop] <= LANDING_REACH:
+        return None
+    roof = shapely.union_all(cells[start:stop], grid_size=1e-6)
+    nearby = index.geometries[index.query(roof, "intersects")]
+    points = shapely.get_coordinates(shapely.intersection(roof, nearby))
+    if not len(points):
+        return None
+    floor = float(ground.heights(points).min() - HEADROOM - LINING_DEPTH)
+    sides = [
+        _flight(line, station[0], station[start], floor, ground, True),
+        _flight(line, station[stop], station[-1], floor, ground, False),
+    ]
+    if any(side is None for side in sides):
+        return None
+    stairs, landings, aprons = zip(*sides, strict=True)
+    for i, side in enumerate((start, stop)):
+        if (
+            shapely.LineString(sections[side]).hausdorff_distance(
+                shapely.LineString(stairs[i].ports[-1].edge)
+            )
+            > SEAM_TOLERANCE
+        ):
+            return None
+    cuts = shapely.union_all([*aprons, *(s.footprint for s in stairs)], grid_size=1e-6)
+    if cuts.intersects(occupied) or cuts.intersection(protected).area > 1e-6:
+        return None
+    if cuts.intersection(roof).area > 1e-6:
+        return None
+    centres = profile_vertices(sections[start : stop + 1])
+    surface = np.concatenate((centres, np.full((*centres.shape[:2], 1), floor)), axis=2)
+    bore = TerrainTunnel(
+        roof,
+        shapely.Polygon(),
+        surface,
+        profile_triangles(len(centres)),
+        (0, len(centres) - 1),
+        HEADROOM,
+    )
+    guard_exclusion = protected.buffer(0.24).intersection(cuts.buffer(0.25))
+    return PedestrianTunnel(bore, cuts, stairs, landings, guard_exclusion)
+
+
+def plan_pedestrian_tunnels(
+    graph, project, features, domain, buildings, occupied, vertices, quads, height
+):
+    paths = tuple(_paths(graph, project))
+    if not paths:
+        return ()
+    protected = _upper_crossings(features, buildings, domain)
+    faces = terrain_triangles(quads)
+    terrain = shapely.STRtree(shapely.polygons(vertices[faces, :2]))
+    ground = GroundSections(vertices, quads, height, ())
+    tunnels = []
+    for bore, start, end in paths:
+        lengths = [
+            approach_lengths(path, WIDTH, SEARCH_REACH, protected, domain)
+            for path in (start, end)
+        ]
+        for line, _ in tunnel_routes(bore, lengths, start, end):
+            tunnel = _fit(line, domain, protected, occupied, terrain, ground)
+            if tunnel is not None:
+                tunnels.append(tunnel)
+                occupied = occupied.union(tunnel.bore.footprint).union(tunnel.openings)
+                break
+    return tuple(tunnels)
+
+
+def draw_pedestrian_tunnel(meshes, tunnel, height):
+    draw_terrain_tunnel(meshes, tunnel.bore, height, floor_material="sidewalk")
+    for stair, landing in zip(tunnel.stairs, tunnel.landings, strict=True):
+        meshes.add("sidewalk", landing.vertices, landing.triangles)
+        xy = stair.sections
+        corners = np.concatenate((xy[:-1], xy[1:, ::-1]), axis=1)
+        treads = np.concatenate(
+            (
+                corners,
+                np.broadcast_to(stair.heights[:, None, None], (*corners.shape[:2], 1)),
+            ),
+            axis=2,
+        )
+        faces = (
+            4 * np.arange(len(treads))[:, None, None] + [[0, 2, 1], [0, 3, 2]]
+        ).reshape(-1, 3)
+        meshes.add("sidewalk", treads.reshape(-1, 3), faces)
+        ends = xy[1:-1]
+        low = np.concatenate(
+            (
+                ends,
+                np.broadcast_to(stair.heights[:-1, None, None], (*ends.shape[:2], 1)),
+            ),
+            axis=2,
+        )
+        high = low.copy()
+        high[:, :, 2] = stair.heights[1:, None]
+        wall_panels(meshes, low, high)
+        for side, index in enumerate(([0, 3], [1, 2])):
+            low = treads[:, index]
+            high = low.copy()
+            high[:, :, 2] = height(low[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
+            wall_panels(meshes, low, high, reverse=side == 0)
+        _rim_guards(meshes, stair, height, tunnel.guard_exclusion)
+
+
+def _rim_guards(meshes, stair, height, protected):
+    low = np.r_[
+        stair.heights[0],
+        np.minimum(stair.heights[:-1], stair.heights[1:]),
+        stair.heights[-1],
+    ]
+    for i in range(2):
+        edge = stair.sections[:, i]
+        z = height(edge)
+        drop = z - low
+        segments = shapely.linestrings(np.stack((edge[:-1], edge[1:]), axis=1))
+        guarded = (np.minimum(drop[:-1], drop[1:]) >= 0.55) & ~shapely.intersects(
+            segments, protected
+        )
+        if not guarded.any():
+            continue
+        inside = stair.sections[:, 1 - i] - edge
+        inside /= np.linalg.norm(inside, axis=1, keepdims=True)
+        station = np.r_[0, shapely.length(segments).cumsum()]
+        starts = np.flatnonzero(guarded & ~np.r_[False, guarded[:-1]])
+        stops = np.flatnonzero(guarded & ~np.r_[guarded[1:], False]) + 1
+        for start, stop in zip(starts, stops, strict=True):
+            draw_guard_run(
+                meshes, station[start : stop + 1], np.c_[edge, z], inside, station
+            )
