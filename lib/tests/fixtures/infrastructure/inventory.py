@@ -19,18 +19,18 @@ LAYER_OWNERS = {
     "landuse": ("ground and facility context", "#2211"),
     "mountain_peak": ("terrain reference and label", "#2211"),
     "park": ("mapped cover and access context", "#2211"),
-    "place": ("label", "#2210"),
+    "place": ("label", "#2211"),
     "poi": ("mapped objects and use evidence", "#2211"),
     "transportation": ("route geometry and access", "#2216"),
     "transportation_name": ("route label and designation", "#2216"),
-    "water": ("water geometry and contact", "#2211"),
-    "water_name": ("label", "#2211"),
-    "waterway": ("water courses and drainage", "#2211"),
+    "water": ("water geometry and contact", "#2244"),
+    "water_name": ("label", "#2244"),
+    "waterway": ("water courses and drainage", "#2244"),
 }
 
 FAMILY_OWNERS = {
     "bridge": "#2219",
-    "cableway": "#2218",
+    "cableway": "#2262",
     "path": "#2217",
     "port": "#2221",
     "rail": "#2218",
@@ -40,7 +40,7 @@ FAMILY_OWNERS = {
     "steps": "#2217",
     "taxiway": "#2220",
     "tunnel": "#2219",
-    "waterway": "#2211",
+    "waterway": "#2244",
 }
 
 

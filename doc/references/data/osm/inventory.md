@@ -1,5 +1,13 @@
 # OSM-Lieferumfang und Rezeptplan
 
+Der aktuelle [Rezeptplan #2210](https://github.com/Weichwolf/outshine/issues/2210)
+enthält Reihenfolge, Abhängigkeiten und Abnahme. [#2211](https://github.com/Weichwolf/outshine/issues/2211)
+ordnet gelieferte Layer, Klassen und Attribute den Rezepten und Metadaten zu.
+Der [fixierte Infrastrukturkorpus](../../../../lib/tests/fixtures/infrastructure/README.md)
+erfasst 16 Layer aus 474 Vektorkacheln.
+
+## Stichprobe vom Oktober
+
 Stand: 2026-10-09. Anbieter: OpenFreeMap. Runtime bleibt auf
 `20260927_080001_pt`; Inventur nutzt denselben Endpunkt. Aktuelles
 [TileJSON](https://tiles.openfreemap.org/planet) nennt `20261004_113936_pt`.
@@ -16,7 +24,6 @@ Europa, Asien, Afrika, Nord-/Südamerika und Ozeanien. Kein Beweis globaler Voll
 [Messdaten samt Koordinaten, URLs und Hashes](openfreemap-inventory-20261009.json),
 [alle beobachteten Klassen und Schlüssel](openfreemap-classes-20261009.md),
 [geliefertes TileJSON](openfreemap-tilejson-20261009.json).
-Reproduktion: `test/experiments/transport/osm_provider_inventory.py`; Ausgabe/Downloads ins System-Temp.
 Featurezahlen enthalten Zoom- und Kachelpuffer-Duplikate, sind keine Objektzahlen.
 Die Standortnamen benennen Untersuchungsgebiete, keine bewiesenen Einzelobjekte.
 
@@ -34,18 +41,7 @@ Generische Industrieflächen beweisen keine bestimmte Anlage. Nicht beobachtet h
 bei anderen Klassen nicht weltweit ausgeschlossen. Upstream-Schemata sind Referenzen;
 das tatsächliche Anbieter-TileJSON und Payload entscheiden.
 
-## Verantwortlichkeiten und Reihenfolge
-
-| Reihenfolge | Inhalt / gemeinsames Rezept | Besitzer |
-|---|---|---|
-| 1 | Alle gelieferten Layer/Attribute auf SSD erhalten; genutzte native Semantik ohne Quellenverlust normalisieren | [#17](https://github.com/Weichwolf/outshine/issues/17), Cachevertrag [#10](https://github.com/Weichwolf/outshine/issues/10) |
-| 2 | Sichere Gebäude: Haus/Reihe, Block/Büro, Halle, Garage, Glasbau; einfache vollständige Dächer | [#8](https://github.com/Weichwolf/outshine/issues/8) |
-| 3 | Sondervolumen: Schornstein, Silo/Tank, Wasserturm, Kirche, Kühlturm; nur belegte Klasse oder klarer Ersatz | [#8](https://github.com/Weichwolf/outshine/issues/8) |
-| 4 | Straßen/Schienen/Wege, Brücken/Tunnel/Stege, Flughafengeometrie, Seilbahnen | [#11](https://github.com/Weichwolf/outshine/issues/11), [#14](https://github.com/Weichwolf/outshine/issues/14) |
-| 5 | Gewässer, Kanäle, Becken, Hafen-/Uferkontakte, Dämme | [#3](https://github.com/Weichwolf/outshine/issues/3), [#14](https://github.com/Weichwolf/outshine/issues/14) |
-| 6 | Technische Anlagen: Windräder, Solarreihen, Kräne, Masten/Leitungen | [#14](https://github.com/Weichwolf/outshine/issues/14); Sonderklassendaten fehlen |
-| 7 | POI-Familien: Zugänge/Barrieren, Straßenmöbel, Parken/ÖPNV, Sport/Spiel, Versorgung/Gewerbe | [#14](https://github.com/Weichwolf/outshine/issues/14); Beschriftung/Nahfassade [#8](https://github.com/Weichwolf/outshine/issues/8) |
-| 8 | Landuse/Landcover: Landwirtschaft, Fels/Sand/Schnee/Nässe, Industrie-/Wohnflächen | [#13](https://github.com/Weichwolf/outshine/issues/13), [#6](https://github.com/Weichwolf/outshine/issues/6); Pflanzen zuletzt [#1](https://github.com/Weichwolf/outshine/issues/1) |
+## Rezeptwahl
 
 Gemeinsame Primitive und Parameterrezepte statt eines Generators je Tagwert. Grenzen,
 Ortsnamen und mehrsprachige Namen bleiben Metadaten; nicht jedes Attribut erzeugt Geometrie.
@@ -54,7 +50,8 @@ POI-Zuordnung braucht räumliche und fachliche Eindeutigkeit; kein pauschales Ne
 Fehlende Sonderklassendaten lassen sich durch einen besseren Shader nicht wiederherstellen.
 Der vorhandene Lieferumfang ist unmittelbar nutzbar. Fehlende Klassen dürfen aus Form, Höhe,
 Lage und Umfeld heuristisch ergänzt werden; Rendervergleiche verbessern allgemeine Regeln.
-Herkunft/Unsicherheit bleiben klar. Keine vorgeschaltete Sonderklassenbeschaffung ([#17](https://github.com/Weichwolf/outshine/issues/17)).
+Herkunft und Unsicherheit bleiben prüfbar. Evidenz und Lücken erfasst
+[#2211](https://github.com/Weichwolf/outshine/issues/2211).
 
 ## Optische Abnahme
 
