@@ -17,13 +17,36 @@ class WallGround:
             for name, (points, faces) in surfaces.items()
             if name in (*SOIL_MATERIALS, *ROUTE_MATERIALS) and len(faces)
         ]
-        xyz = np.concatenate(ground) if ground else np.empty((0, 3, 3))
+        self._index_triangles(np.concatenate(ground) if ground else np.empty((0, 3, 3)))
+
+    @classmethod
+    def from_triangles(cls, xyz):
+        ground = cls.__new__(cls)
+        ground._index_triangles(xyz)
+        return ground
+
+    def _index_triangles(self, xyz):
         normals = np.cross(xyz[:, 1] - xyz[:, 0], xyz[:, 2] - xyz[:, 0])
         valid = np.abs(normals[:, 2]) > 1e-10
         self.origins = xyz[valid, 0]
         self.maximum = xyz[valid, :, 2].max(axis=1) + GROUND_GAP_M
         self.slopes = -normals[valid, :2] / normals[valid, 2, None]
         self.index = shapely.STRtree(shapely.polygons(xyz[valid, :, :2]))
+
+    def _intersection_heights(self, shape, hits):
+        pieces = shapely.intersection(self.index.geometries[hits], shape)
+        xy, owners = shapely.get_coordinates(pieces, return_index=True)
+        parents = hits[owners]
+        origins = self.origins[parents]
+        heights = origins[:, 2] + np.einsum(
+            "ij,ij->i", xy - origins[:, :2], self.slopes[parents]
+        )
+        return xy, owners, heights
+
+    def minimum(self, edge):
+        hits = self.index.query(edge, "intersects")
+        _, _, heights = self._intersection_heights(edge, hits)
+        return float(heights.min(initial=np.inf))
 
     def buried(self, a, b, bottom, top):
         length = np.linalg.norm(b - a)
@@ -36,15 +59,9 @@ class WallGround:
         hits = hits[self.maximum[hits] > bottom]
         if not len(hits):
             return None
-        pieces = shapely.intersection(self.index.geometries[hits], strip)
-        xy, owners = shapely.get_coordinates(pieces, return_index=True)
+        xy, owners, heights = self._intersection_heights(strip, hits)
         if not len(owners):
             return None
-        parents = hits[owners]
-        origins = self.origins[parents]
-        heights = origins[:, 2] + np.einsum(
-            "ij,ij->i", xy - origins[:, :2], self.slopes[parents]
-        )
         u = np.clip((xy - a) @ axis, 0, length)
         profile = np.column_stack((u, heights + GROUND_GAP_M))
         cuts = []
