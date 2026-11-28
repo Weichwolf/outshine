@@ -11,6 +11,7 @@ from outshine.materials.aeolian_sand import (
     mapped_sand,
 )
 from outshine.materials.detail_coordinates import (
+    METRES_PER_DEGREE,
     WARP_METRES,
     WAVE_STRETCH,
     WAVES,
@@ -37,6 +38,26 @@ def texture_position(frame, xyz, span, stretch):
 def ground(x0, x1):
     xy = np.array(((x0, -23), (x1, -23), (x1, 23), (x0, 23)))
     return np.column_stack((xy, xy @ [0.11, 0.02])), np.array(((0, 1, 2), (0, 2, 3)))
+
+
+def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
+    x, y = np.meshgrid(np.linspace(0, span, 120), np.linspace(0, span, 120))
+    xy = np.column_stack((x.ravel(), y.ravel()))
+    points = np.column_stack((xy, xy @ slope))
+    directions = np.array([[1, 0], [0, 1], [1, 1]])
+    steps = span * np.column_stack((directions, directions @ slope))
+    positions = np.concatenate(
+        [points]
+        + [points + multiples * step for multiples in (1, 2, 4) for step in steps]
+    )
+    uv = texture_position(frame, positions, span, stretch)
+    samples = map_coordinates(
+        channel,
+        np.array((uv[:, 0], -uv[:, 1])) * len(channel),
+        order=1,
+        mode="grid-wrap",
+    ).reshape(1 + 3 * len(steps), -1)
+    return np.max(np.abs(np.corrcoef(samples)[0, 1:]))
 
 
 class NaturalMaterialsTest(unittest.TestCase):
@@ -69,22 +90,40 @@ class NaturalMaterialsTest(unittest.TestCase):
             frame = DetailFrame(np.array(origin), np.ones(3))
             texture = ground_detail(recipe)
             for band, stretch in enumerate(WAVE_STRETCH):
-                with self.subTest(recipe=recipe, band=band):
-                    span = detail_scale(recipe)[band]
-                    x, y = np.meshgrid(
-                        np.linspace(0, span, 120), np.linspace(0, span, 120)
-                    )
-                    xy = np.column_stack((x.ravel(), y.ravel(), np.zeros(x.size)))
-                    channel = texture[:, :, 2 if band == 0 else 3]
-                    positions = np.vstack((xy, xy + [span, 0, 0], xy + [0, span, 0]))
-                    uv = texture_position(frame, positions, span, stretch)
-                    samples = map_coordinates(
-                        channel,
-                        np.array((uv[:, 0], -uv[:, 1])) * len(channel),
-                        order=1,
-                        mode="grid-wrap",
-                    ).reshape(3, -1)
-                    self.assertLess(np.max(np.abs(np.corrcoef(samples)[0, 1:])), 0.35)
+                for channel in (0, 2) if band == 0 else (3,):
+                    with self.subTest(recipe=recipe, channel=channel):
+                        span = detail_scale(recipe)[band]
+                        self.assertLess(
+                            detail_correlation(
+                                frame, texture[:, :, channel], span, stretch
+                            ),
+                            0.35,
+                        )
+
+    def test_summit_granite_fissures_and_patina_vary_on_sloped_ground(self):
+        recipe = "summit granite"
+        texture = ground_detail(recipe)
+        fine, broad, _ = detail_scale(recipe)
+        for lon, lat, height in (
+            (116.56273377, 6.06616945, 3790),
+            (116.56188341, 6.06702821, 3831),
+        ):
+            frame = DetailFrame(
+                np.r_[METRES_PER_DEGREE * [lon, lat], height], np.ones(3)
+            )
+            for channel, span, stretch in (
+                (0, fine, WAVE_STRETCH[0]),
+                (2, fine, WAVE_STRETCH[0]),
+                (3, broad, WAVE_STRETCH[1]),
+            ):
+                for slope in ((0, 0), (-0.27, 0.16)):
+                    with self.subTest(latitude=lat, channel=channel, slope=slope):
+                        self.assertLess(
+                            detail_correlation(
+                                frame, texture[:, :, channel], span, stretch, slope
+                            ),
+                            0.35,
+                        )
 
     def test_bark_does_not_repeat_up_or_across_the_bole(self):
         for recipe, origin in (
@@ -117,6 +156,8 @@ class NaturalMaterialsTest(unittest.TestCase):
 
     def test_sand_overlay_preserves_mesh_support_and_uses_mapped_coverage(self):
         scene = object.__new__(ReferenceScene)
+        scene.source = None
+        scene.summit_atlas = None
         scene.birch_atlas = None
         scene.mangrove_atlas = None
         scene.sand = SAND_PROFILES[103]

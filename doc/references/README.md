@@ -232,6 +232,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Solari et al.](https://doi.org/10.1016/j.palaeo.2010.07.016) ·
   [Uferfoto vom 29. Dezember 2012](https://commons.wikimedia.org/wiki/File:Torres_del_Paine,_Laguna_Amarga.jpg)
 
+- **Granit und Zwerggebüsch am Kinabalu**. Die Höhenzonierung grenzt die
+  freiliegende Gipfelzone ab. Whitman et al. belegen die Bindung der Flora an
+  den Untergrund und zeigen offenen Granit mit lückigem Bewuchs. Die
+  geologische Feldbeschreibung stützt glatte Platten mit einzelnen Fugen.
+  Outshine leitet daraus das prozedurale Felsmaterial und die geringe
+  Pflanzendichte in geschützten Senken ab.
+  [Rafiqpoor und Nieder](https://doi.org/10.3112/erdkunde.2006.04.06) ·
+  [Whitman et al., Korrekturfahne](vegetation/ecography/2021-kinabalu-edaphic-specialization.pdf) ·
+  [Stauffer](https://doi.org/10.7186/bgsm01196707) ·
+  [Ortsfoto vom 1. Juni 2010](https://commons.wikimedia.org/wiki/File:Borneo_Mount_Kinabalu_Mountain_Top.jpg)
+
 - **Joshua Trees und Mojave-Yuccas in Hidden Valley**. Der U.S. Fish and
   Wildlife Service beschreibt Wuchsform und Blattmaße des westlichen Joshua
   Tree. Der National Park Service zeigt die längeren, breiteren Blätter der

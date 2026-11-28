@@ -24,6 +24,7 @@ DETAIL_SCALES = {
     "umbrella thorn bark": (1.30, 8.0, 0.020),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
     "granodiorite": (2.31, 38.9, 0.012),
+    "summit granite": (9.43, 67.3, 0.020),
     "redwood bark": (2.42, 14.8, 0.088),
     "mangrove bark": (1.21, 12.7, 0.011),
     "mountain birch bark": (1.67, 13.3, 0.014),
@@ -66,7 +67,10 @@ SURFACE_DETAIL = {
     "sonoran gravelly soil": "sonoran gravelly soil",
     "sonoran footpath": "sonoran footpath",
     "granodiorite rock": "granodiorite",
+    "summit granite": "summit granite",
     "forest floor": "leaf litter",
+    "alpine heath leaves": "leaf",
+    "alpine myrtle leaves": "leaf",
     "birch forest floor": "birch forest floor",
     "wetland": "soil",
     "regional wood": CANOPY_DETAIL,
@@ -233,6 +237,25 @@ def desert_gravel(rng, fine, grain, tread):
     return tint, roughness, height, macro
 
 
+def summit_granite(rng, fine, grain):
+    joints = np.zeros_like(fine)
+    for direction, age in (((43, 10), 1.0), ((11, 32), 0.62)):
+        trace = noise(rng, direction) + 0.14 * noise(rng, (6, 8))
+        width = 0.16 + 0.11 * np.tanh(noise(rng, (19, 22)))
+        erosion = np.clip(0.52 + 0.44 * noise(rng, (46, 29)), 0.0, 1.0)
+        joints = np.maximum(joints, age * erosion * np.exp(-((trace / width) ** 2)))
+    feldspar = np.clip(grain - 0.2, 0, 1.6)
+    mica = np.clip(-fine - 0.8, 0, 1.7)
+    patina = np.tanh(0.58 * noise(rng, (97, 61)) + 0.25 * noise(rng, (25, 31)))
+    tint = 0.96 + 0.09 * feldspar - 0.085 * mica - 0.32 * joints + 0.09 * patina
+    roughness = 0.83 + 0.11 * joints + 0.039 * patina + 0.023 * mica
+    height = 0.0009 * feldspar - 0.0065 * joints + 0.00036 * fine
+    macro = 0.49 + 0.23 * np.tanh(
+        0.48 * noise(rng, (15, 11)) + 0.35 * noise(rng, (6.5, 8.5))
+    )
+    return tint, roughness, height, macro
+
+
 @cache
 def ground_detail(name):
     seed = (
@@ -268,6 +291,7 @@ def ground_detail(name):
         "birch forest footpath",
         "sonoran gravelly soil",
         "sonoran footpath",
+        "summit granite",
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -339,6 +363,8 @@ def ground_detail(name):
         roughness = 0.86 - 0.05 * quartz + 0.047 * weathering + 0.032 * mafic
         height = 0.0012 * quartz + 0.0021 * chips + 0.00028 * fine
         macro = 0.5 + 0.12 * noise(rng, 27)
+    elif name == "summit granite":
+        tint, roughness, height, macro = summit_granite(rng, fine, grain)
     elif name == "redwood bark":
         y, x = np.indices((SIZE, SIZE), dtype=np.float32)
         channels = noise(rng, (52, 3.2))

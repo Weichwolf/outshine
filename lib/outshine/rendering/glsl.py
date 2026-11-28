@@ -655,8 +655,9 @@ def draw_surfaces(
         prog["hasGroundBlend"].value = target is not None
         prog["hasDetail"].value = detail is not None
         prog["detailVaried"].value = detail in VARIED_DETAILS
-        prog["blendDetailAxes"].value = (
-            base.endswith(" bark") or detail == "granodiorite"
+        prog["blendDetailAxes"].value = base.endswith(" bark") or detail in (
+            "granodiorite",
+            "summit granite",
         )
         prog["planarDetail"].value = detail in PLANAR_DETAILS
         prog["detailTint"].value = DETAIL_TINTS.get(detail, (1, 1, 1))

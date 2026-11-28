@@ -184,7 +184,7 @@ def detail_texels(material, name):
         sampler = nodes.new("ShaderNodeTexImage")
         sampler.image = image
         sampler.projection = "FLAT" if planar else "BOX"
-        if name.endswith(" bark") or name == "granodiorite":
+        if name.endswith(" bark") or name in ("granodiorite", "summit granite"):
             sampler.projection_blend = BARK_BOX_BLEND
         link(coords.outputs["Vector"], sampler.inputs["Vector"])
         texels.append(sampler)
