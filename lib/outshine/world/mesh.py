@@ -1472,7 +1472,11 @@ def assemble(
         for way in deck.carriageways
     }
     for name, geom, prop in source.features:
-        if name == "transportation" and prop.get("brunnel") != "tunnel":
+        if (
+            name == "transportation"
+            and prop.get("brunnel") != "tunnel"
+            and prop.get("class") != "ferry"
+        ):
             if at_grade_width(prop) is not None or id(geom) in profiled_roads:
                 continue
             if prop.get("class") == "bridge" and any(
