@@ -1,4 +1,4 @@
-"""Form the fixed and switched running paths of grounded tram junctions."""
+"""Form the fixed and switched running paths at mapped rail junctions."""
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -15,7 +15,7 @@ TURN_CHORD_ERROR_M = 0.002
 
 
 @dataclass(frozen=True, slots=True)
-class TramTurnout:
+class Turnout:
     members: tuple
     main: shapely.LineString
     branch: shapely.LineString
@@ -36,7 +36,7 @@ class TramTurnout:
 
 
 @dataclass(frozen=True, slots=True)
-class TramFormation:
+class TrackLayout:
     ordinary: tuple
     turnouts: tuple
 
@@ -121,29 +121,57 @@ def _turnout(arms, allowance, tracks):
         ):
             return None
         paths.append(path)
-    return TramTurnout(indices, *paths)
+    return Turnout(indices, *paths)
 
 
-def tram_formation(courses, allowance):
+def _split_arms(line):
+    xy = np.asarray(line.coords)
+    knots = np.r_[0, np.cumsum(np.linalg.norm(np.diff(xy, axis=0), axis=1))]
+    middle = knots[-1] / 2
+    segment = np.searchsorted(knots, middle) - 1
+    start, end = knots[segment : segment + 2]
+    if min(middle - start, end - middle) <= TURN_CHORD_ERROR_M:
+        middle = (start + end) / 2
+    return substring(line, 0, middle), substring(line, middle, line.length)
+
+
+def track_layout(courses, allowance):
+    courses = tuple(courses)
     ends = defaultdict(list)
-    for index, (nodes, line) in enumerate(courses):
-        xy = np.asarray(line.coords)
-        for endpoint, pointing_out in ((nodes[0], xy), (nodes[-1], xy[::-1])):
+    for index, (nodes, _) in enumerate(courses):
+        for endpoint, side in ((nodes[0], 0), (nodes[-1], 1)):
             if endpoint.cut is None:
-                ends[endpoint].append((index, pointing_out))
+                ends[endpoint].append((index, side))
     candidates = [arms for arms in ends.values() if len(arms) == 3]
+    lines = tuple(line for _, line in courses)
     if not candidates:
-        return TramFormation(tuple(line for _, line in courses), ())
+        return TrackLayout(lines, ())
     incidence = Counter(index for arms in candidates for index, _ in arms)
-    tracks = shapely.STRtree([line for _, line in courses])
-    turnouts = tuple(
-        turn
-        for arms in candidates
-        if all(incidence[index] == 1 for index, _ in arms)
-        and (turn := _turnout(arms, allowance, tracks)) is not None
-    )
-    replaced = {index for turn in turnouts for index in turn.members}
-    ordinary = tuple(
-        line for index, (_, line) in enumerate(courses) if index not in replaced
-    )
-    return TramFormation(ordinary, turnouts)
+    split = {
+        index: _split_arms(lines[index]) for index in incidence if incidence[index] > 1
+    }
+    tracks = shapely.STRtree(lines)
+    used = defaultdict(set)
+    turnouts = []
+    for arms in candidates:
+        local = []
+        for index, side in arms:
+            line = split[index][side] if index in split else lines[index]
+            xy = np.asarray(line.coords)
+            local.append((index, xy if side == 0 else xy[::-1]))
+        turn = _turnout(local, allowance, tracks)
+        if turn is not None:
+            turnouts.append(turn)
+            for index, side in arms:
+                used[index].add(side)
+    ordinary = []
+    for index, line in enumerate(lines):
+        if index not in used:
+            ordinary.append(line)
+        elif index in split:
+            ordinary.extend(
+                part
+                for side, part in enumerate(split[index])
+                if side not in used[index]
+            )
+    return TrackLayout(tuple(ordinary), tuple(turnouts))

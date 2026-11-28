@@ -9,7 +9,7 @@ from outshine.terrain.ground_surface import clip_route_areas, project_triangles
 from outshine.transport.bridges import cap_mesh
 from outshine.transport.passage_pavement import triangle_weights
 from outshine.transport.rail_hardware import RailRecipe
-from outshine.transport.tram_turnouts import TURN_CHORD_ERROR_M, TramFormation
+from outshine.transport.rail_turnouts import TURN_CHORD_ERROR_M, TrackLayout
 from outshine.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 
 RAIL_HEAD_WIDTH_M = 0.072
@@ -166,8 +166,8 @@ def _clip_axes(lines, usable):
 
 
 def street_tram_surfaces(tram, extent, pavement, blocked, decks, vertices, faces):
-    lines = tram.axes if isinstance(tram, TramFormation) else tram
-    has_turnouts = isinstance(tram, TramFormation) and tram.turnouts
+    lines = tram.axes if isinstance(tram, TrackLayout) else tram
+    has_turnouts = isinstance(tram, TrackLayout) and tram.turnouts
     if not lines:
         return {}
     half = TRAM_BED_WIDTH_M / 2
