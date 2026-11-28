@@ -20,6 +20,7 @@ from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     ROUTE_MATERIALS,
     clip_route_areas,
+    indexed_surface_elevations,
     partition_ground,
     route_footprints,
     terrain_triangles,
@@ -277,6 +278,42 @@ def class_fields(data, size, elevated, detail):
     return np.asarray(land), np.asarray(structures)
 
 
+def _seam_stations(stations, extra):
+    extra = np.unique(extra)
+    index = np.searchsorted(stations, extra)
+    left = stations[np.maximum(0, index - 1)]
+    right = stations[np.minimum(len(stations) - 1, index)]
+    keep = np.minimum(abs(left - extra), abs(right - extra)) > 1e-6
+    return np.sort(np.r_[stations, extra[keep]])
+
+
+class TerrainSeam:
+    def __init__(self, vertices, radius, banks):
+        self.vertices = vertices
+        east, north = boundary_stations(vertices, radius)
+        self.bank_height = None
+        if banks:
+            triangles = np.concatenate(
+                [mesh.vertices[mesh.triangles] for mesh in banks]
+            )
+            points = triangles.reshape(-1, 3)
+            boundary = np.abs(np.abs(points[:, :2]) - radius) <= 1e-6
+            east = _seam_stations(east, points[boundary[:, 1], 0])
+            north = _seam_stations(north, points[boundary[:, 0], 1])
+            self.bank_height = indexed_surface_elevations(
+                (points, np.arange(len(points)).reshape(-1, 3))
+            )
+        self.stations = east, north
+
+    def height(self, xy):
+        z = terrain_height(self.vertices, xy)
+        if self.bank_height is not None:
+            banks = self.bank_height(xy)
+            keep = np.isfinite(banks)
+            z[keep] = banks[keep]
+        return z
+
+
 def tile_surface(
     source,
     receipt,
@@ -303,9 +340,7 @@ def tile_surface(
     # Insert the four near-patch edges so the two source domains meet exactly.
     local = box(-radius, -radius, radius, radius)
     use_seam = seam is not None and tile.intersects(local.boundary)
-    inner_x, inner_y = (
-        boundary_stations(seam, radius) if use_seam else ([-radius, radius],) * 2
-    )
+    inner_x, inner_y = seam.stations if use_seam else ([-radius, radius],) * 2
     inner_x, inner_y = np.asarray(inner_x), np.asarray(inner_y)
     xx = np.unique(np.r_[x, inner_x[(x[0] < inner_x) & (inner_x < x[-1])]])
     yy = np.unique(np.r_[y, inner_y[(y[-1] < inner_y) & (inner_y < y[0])]])[::-1]
@@ -327,7 +362,7 @@ def tile_surface(
     if use_seam:
         boundary = (np.abs(gx) <= radius) & (np.abs(gy) <= radius)
         boundary &= (np.abs(gx) == radius) | (np.abs(gy) == radius)
-        z[boundary] = terrain_height(seam, xy[boundary])
+        z[boundary] = seam.height(xy[boundary])
     ground = np.dstack((xy, z)).reshape(-1, 3)
     side = len(xx)
     a = np.arange(len(ground)).reshape(gx.shape)[:-1, :-1]
@@ -654,6 +689,7 @@ def regional_meshes(
     seed,
     local_shore=None,
     local_terrain=None,
+    local_banks=(),
     crown_sites=None,
     stands=None,
 ):
@@ -661,9 +697,13 @@ def regional_meshes(
     align_seam = any(
         a.footprint.intersects(boundary) for a in transport.approaches
     ) or any(body.footprint.distance(boundary) <= SHORE_REACH_M for body in water_plan)
-    seam = local_terrain
-    if seam is None and align_seam:
-        seam = terrain_grid(source, radius)[0]
+    if local_terrain is None and (align_seam or local_banks):
+        local_terrain = terrain_grid(source, radius)[0]
+    seam = (
+        TerrainSeam(local_terrain, radius, local_banks)
+        if local_terrain is not None
+        else None
+    )
     reach = crown_reach(focal)
     origin = shapely.Point(0, 0)
     parcels = {}

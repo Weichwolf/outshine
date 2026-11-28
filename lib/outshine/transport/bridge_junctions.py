@@ -1,6 +1,7 @@
 """Shared grade-limited terrain surfaces at bridgeheads."""
 
 from dataclasses import dataclass, replace
+from functools import partial
 
 import numpy as np
 import shapely
@@ -11,20 +12,91 @@ from shapely.ops import substring
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
+    at_grade_routes,
     at_grade_width,
     carriageway_footprint,
     partition_ground,
+    partition_triangles,
     path_material,
     route_area,
 )
+from outshine.terrain.lattice import terrain_height
 from outshine.transport.bridge_approach import APPROACH_REACH
 from outshine.transport.heights import HeightBudget, fit_surface_heights
+
+BANK_SHOULDER_M = 20.0
 
 
 @dataclass(frozen=True)
 class BridgeJunction:
     footprint: shapely.Geometry
     mesh: Mesh
+
+
+def bridge_bank_fitter(source, decks, domain, water, roads, vertices, terrain):
+    surface = getattr(source, "road_terrain", None)
+    if surface is not None and any(
+        shapely.dwithin(deck.footprint, domain.boundary, BANK_SHOULDER_M)
+        for deck in decks
+    ):
+        support = domain.buffer(BANK_SHOULDER_M, join_style="mitre")
+        if grid := surface.grid(max(abs(bound) for bound in support.bounds)):
+            outside = support.difference(domain)
+            routes = [
+                (geom, tags)
+                for layer, geom, tags in source.features
+                if layer == "transportation" and geom.intersects(outside)
+            ]
+            roads = {
+                name: area.union(roads[name])
+                for name, area in at_grade_routes(routes, outside).items()
+            }
+            water = shapely.union_all(
+                [
+                    water,
+                    *(
+                        shapely.make_valid(geom).intersection(outside)
+                        for layer, geom, _ in source.features
+                        if layer == "water" and geom.intersects(outside)
+                    ),
+                ]
+            )
+            vertices = grid[0]
+            terrain = partial(terrain_height, vertices)
+            domain = support
+    return partial(
+        bridge_junctions,
+        source.features,
+        domain=domain,
+        water=water,
+        roads=roads,
+        vertices=vertices,
+        terrain=terrain,
+    )
+
+
+def clip_bank_junctions(junctions, extent):
+    for junction in junctions:
+        if extent.covers(junction.footprint):
+            yield junction
+            continue
+        footprint = junction.footprint.intersection(extent)
+        if footprint.area == 0:
+            continue
+        mesh = junction.mesh
+        clipped = partition_triangles(
+            mesh.vertices,
+            mesh.triangles,
+            np.zeros(len(mesh.triangles), dtype=int),
+            {0: "outside", 1: "bank"},
+            {1: footprint},
+        )
+        kept = [points[faces] for name, points, faces in clipped if name == "bank"]
+        if kept:
+            xyz = np.concatenate(kept).reshape(-1, 3)
+            yield BridgeJunction(
+                footprint, Mesh(xyz, np.arange(len(xyz)).reshape(-1, 3))
+            )
 
 
 def junction_pavement(features, crossings, junctions, joined_spans, roads):
@@ -326,7 +398,7 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
         [shape for name, shape in roads.items() if name != "road"]
     )
     pedestrian = walkways.intersection(pedestrian_core)
-    shoulder = 20.0
+    shoulder = BANK_SHOULDER_M
     spacing = (vertices[1, 0] - vertices[0, 0]) / 2
     lattice = vertices[0, :2]
     outline = core.buffer(shoulder, quad_segs=2).intersection(domain.buffer(-1))

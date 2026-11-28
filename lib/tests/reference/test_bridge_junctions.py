@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.terrain.lattice import lattice
 from outshine.transport.bridges import (
     WaterCrossing,
     guard_segments,
@@ -12,11 +13,50 @@ from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.tram_rails import RAIL_HEAD_RISE_M, RAIL_HEAD_WIDTH_M
 from outshine.transport.water_span import WaterSpan
 from outshine.world.mesh import assemble
+from outshine.world.regional import TerrainSeam
 from outshine.world.scene import support_height
 from shapely.geometry import LineString, MultiLineString, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_bridgehead_uses_supported_terrain_beyond_the_draw_extent(self):
+        tags = {"class": "path", "subclass": "footway", "surface": "paved"}
+        height = lambda xy: 1.0 - 0.25 * np.maximum(12 - abs(xy[:, 0] - 26), 0)
+
+        def grid(radius):
+            axis = np.arange(-np.ceil(radius), np.ceil(radius) + 1)
+            return lattice(axis, axis, height)
+
+        source = SimpleNamespace(
+            height=height,
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.array([111000.0, 111000.0]),
+            road_terrain=SimpleNamespace(grid=grid),
+            features=[
+                ("water", box(10, -80, 43, 80), {}),
+                ("transportation", LineString([(-70, 0), (9, 0)]), tags),
+                (
+                    "transportation",
+                    LineString([(9, 0), (47, 0)]),
+                    tags | {"brunnel": "bridge"},
+                ),
+                ("transportation", LineString([(47, 0), (80, 0)]), tags),
+            ],
+        )
+        span = WaterSpan(np.array([9, 0]), np.array([1, 0]), 38, 1.6, 0)
+        crossing = WaterCrossing(box(9, -0.9, 47, 0.9), span, shapely.Polygon(), 1)
+        meshes = assemble(source, 50, crossings=[crossing])
+        path = meshes["sidewalk"]
+        self.assertAlmostEqual(support_height(path, (47.01, 0)).max(), 1.6, delta=0.002)
+        self.assertGreater(support_height(path, (49.9, 0)).max(), 1.35)
+        self.assertEqual(support_height(path, (50.01, 0)).size, 0)
+        seam = TerrainSeam(meshes.terrain_lattice, 50, meshes.bank_boundary)
+        at_edge = support_height(path, (50, 0)).max()
+        self.assertGreater(at_edge, 1.35)
+        self.assertAlmostEqual(seam.height(np.array([[50, 0]]))[0], at_edge)
+
     def test_mapped_walking_route_opens_the_actual_side_exit(self):
         tags = {"class": "path", "subclass": "footway", "surface": "paved"}
         water = box(-9, -50, 9, 50)
