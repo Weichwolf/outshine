@@ -9,9 +9,9 @@
   "places": [
     {
       "id": "Cocora-Near",
-      "latitude": 4.63817974,
-      "longitude": -75.48762378,
-      "heading_deg": 265,
+      "latitude": 4.63840965,
+      "longitude": -75.48796685,
+      "heading_deg": 323,
       "pitch_deg": -7,
       "support": "sidewalk"
     },
@@ -19,7 +19,7 @@
       "id": "Cocora-Stand",
       "latitude": 4.63891496,
       "longitude": -75.48482014,
-      "heading_deg": 21,
+      "heading_deg": 346,
       "pitch_deg": -3,
       "support": "unpaved path"
     }

@@ -805,8 +805,8 @@
       "id": "co-cocora-wax-palm-pastures",
       "continent": "South America",
       "stratum": "High Andean managed pasture with emergent wax palms and cloud-forest margins",
-      "latitude": 4.63817974,
-      "longitude": -75.48762378,
+      "latitude": 4.63840965,
+      "longitude": -75.48796685,
       "partition": "development",
       "capture": "development/cocora.json",
       "views": [
