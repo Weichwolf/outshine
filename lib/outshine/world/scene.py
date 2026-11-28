@@ -36,6 +36,14 @@ from outshine.transport.viaducts import local_viaducts
 from outshine.vegetation.atlas import VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.grass_cover import blades
+from outshine.vegetation.kinabalu import (
+    KINABALU_ECOREGION,
+    sheltered_sites,
+    summit_mask,
+    summit_shrubs,
+    summit_surfaces,
+    summit_tufts,
+)
 from outshine.vegetation.landscape_cover import landscape_cover
 from outshine.vegetation.mangroves import (
     BAHAMIAN_ANTILLEAN_MANGROVES,
@@ -101,6 +109,7 @@ from outshine.world.regional import (
     skyline_sources,
     tile_rect,
 )
+from outshine.world.road_terrain import dem_longitude
 from outshine.world.sources import LocalScene
 
 SUPPORT_MATERIALS = {
@@ -358,6 +367,9 @@ class ReferenceScene:
         self.birch_atlas = (
             atlas if sample and sample.ecoregion_id == BIRCH_ECOREGION else None
         )
+        self.summit_atlas = (
+            atlas if sample and sample.ecoregion_id == KINABALU_ECOREGION else None
+        )
         self.mangrove_atlas = (
             atlas
             if sample and sample.ecoregion_id == BAHAMIAN_ANTILLEAN_MANGROVES
@@ -489,7 +501,9 @@ class ReferenceScene:
             for name, verts, faces in products:
                 if name == "sand" and self.sand:
                     name = self.sand.sand
-                yield name, verts, faces
+                yield from summit_surfaces(
+                    self.summit_atlas, self.source, name, verts, faces
+                )
             bounds.append(tile)
         yield "distant terrain", *beyond_region(self.far, self.faces, bounds)
         yield from skyline_meshes(self.source, self.skyline, self.focal, 250)
@@ -527,8 +541,9 @@ class ReferenceScene:
                 material = self.sand.sand if name == "ground" else self.sand.tread
                 yield material, vertices, triangles[sandy]
                 faces = triangles[~sandy]
-        if len(faces):
-            yield base, vertices, faces
+        yield from summit_surfaces(
+            self.summit_atlas, self.source, base, vertices, faces
+        )
 
     @cached_property
     def terrain_cover(self):
@@ -578,7 +593,7 @@ class ReferenceScene:
             self.focal,
             250,
             self.canopy_seed,
-            exclude=self.woodland_exclusion,
+            exclude=partial(self.woodland_exclusion, regional=True),
             redwood=self.redwood_evidence if self.redwood_atlas is not None else None,
             mangrove_atlas=self.mangrove_atlas,
             birch=self.birch_evidence if self.birch_atlas is not None else None,
@@ -593,7 +608,24 @@ class ReferenceScene:
     def birch_evidence(self, xy, *, field=False):
         return birch_mask(self.birch_atlas, self.source, xy, field=field)
 
-    def woodland_exclusion(self, xy):
+    def summit_evidence(self, xy, *, regional=False):
+        heights = None
+        if regional:
+            source = self.source
+            lon, lat = (np.array([source.lon, source.lat]) + xy / source.metres).T
+            absolute, _ = self.transport.dem.sample_with_zoom(
+                lat, dem_longitude(lon), allow_missing=True
+            )
+            heights = absolute - source.datum
+        return summit_mask(self.summit_atlas, self.source, xy, heights)
+
+    @cached_property
+    def summit_sites(self):
+        if self.summit_atlas is None:
+            return None
+        return sheltered_sites(self.open_cover, self.local, self.eye, self.canopy_seed)
+
+    def woodland_exclusion(self, xy, *, regional=False):
         exclude = np.zeros(len(xy), dtype=bool)
         if self.open_cover is not None and self.open_cover.has_japanese_open_ground:
             exclude |= self.open_cover.japanese_woodland_exclusion(xy)
@@ -603,6 +635,8 @@ class ReferenceScene:
             exclude |= self.mangrove_evidence(xy)
         if self.birch_atlas is not None:
             exclude |= self.birch_evidence(xy)
+        if self.summit_atlas is not None:
+            exclude |= self.summit_evidence(xy, regional=regional)
         return exclude
 
     def grass_and_understory(self, seed):
@@ -623,8 +657,10 @@ class ReferenceScene:
             )
         if self.open_cover is not None:
             yield from self.open_cover.batches(self.local, self.eye, seed)
+        yield from summit_tufts(self.summit_sites, self.eye)
         if "forest floor" in self.local:
             redwood = self.redwood_evidence if self.redwood_atlas is not None else None
+            summit = self.summit_evidence if self.summit_atlas is not None else None
             birch = (
                 partial(self.birch_evidence, field=True)
                 if self.birch_atlas is not None
@@ -636,7 +672,7 @@ class ReferenceScene:
                 self.woodland_floor,
                 self.eye,
                 seed,
-                exclude=redwood or birch,
+                exclude=redwood or birch or summit,
             )
             if birch is not None:
                 yield from birch_field(
@@ -678,6 +714,8 @@ class ReferenceScene:
         exclusion = self.open_cover.replaces(xy)
         if self.mangrove_atlas is not None:
             exclusion |= self.mangrove_evidence(xy)
+        if self.summit_atlas is not None:
+            exclusion |= self.summit_evidence(xy)
         if self.plant_exclusion is not None:
             exclusion |= shapely.intersects_xy(self.plant_exclusion, *xy.T)
         return exclusion
@@ -725,6 +763,7 @@ class ReferenceScene:
             )
             yield from mojave_woodland(self.open_cover, self.local, self.eye[:2], seed)
             yield from sonoran_woody(self.open_cover, self.local, self.eye[:2], seed)
+        yield from summit_shrubs(self.summit_sites)
         root_domain = shapely.union_all((self.woodland_floor, self.stands.verges))
         if self.plant_exclusion is not None:
             root_domain = root_domain.difference(self.plant_exclusion)
@@ -759,11 +798,16 @@ class ReferenceScene:
             skylight=skylight,
         )
         if "forest floor" in self.local:
+            exclude = None
+            if self.summit_atlas is not None:
+                exclude = self.summit_evidence
+            elif self.birch_atlas is not None:
+                exclude = self.birch_evidence
             yield from woodland_shrubs(
                 self.local["forest floor"],
                 self.source,
                 self.woodland_floor,
                 self.eye,
                 seed,
-                exclude=self.birch_evidence if self.birch_atlas is not None else None,
+                exclude=exclude,
             )
