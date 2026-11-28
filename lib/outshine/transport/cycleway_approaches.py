@@ -26,6 +26,11 @@ from outshine.transport.endpoint_grades import (
     fit_section_heights,
     plan_endpoint_transition,
 )
+from outshine.transport.footway_connections import (
+    FootwayConnection,
+    footway_connections,
+    mapped_footways,
+)
 from outshine.transport.passage_pavement import (
     MAXIMUM_GRADE,
     sample_profile,
@@ -50,6 +55,7 @@ class CyclewayLanding:
     stairs: tuple[tuple[int, Stairway, DeckWalkLink], ...]
     recess: shapely.Geometry | None = None
     lower_paths: tuple[Passage, ...] = ()
+    footways: tuple[FootwayConnection, ...] = ()
 
 
 def mapped_cycleway_landings(features):
@@ -429,6 +435,7 @@ def cycleway_approaches(
     width = ROAD_WIDTH["path"]
     banks, decks = mapped_cycleway_landings(features)
     ground = None
+    footways = None
     stair_flights = mapped_stair_flights(features) if stairs else {}
     paths = walkable_paths(features, domain) if stair_flights else ()
     stairs = list(stairs)
@@ -492,6 +499,9 @@ def cycleway_approaches(
                         *(link.footprint for _, _, link in attached),
                     ]
                 )
+                fit = replace(
+                    fit, side_openings=tuple(link.deck_edge for _, _, link in attached)
+                )
                 landings.append(CyclewayLanding(crossing.span, fit, attached, recess))
                 break
         if any(landing.recess is not None for landing in landings):
@@ -526,4 +536,30 @@ def cycleway_approaches(
                     lower_paths=(passage,),
                     recess=shapely.union_all([recess, landings[-1].recess]),
                 )
-        yield from landings
+        if landings and footways is None:
+            footways = mapped_footways(features)
+        for landing in landings:
+            blocked = shapely.union_all(
+                [
+                    occupied,
+                    crossing.footprint,
+                    other_decks,
+                    *(stair.footprint for stair in stairs),
+                ]
+            )
+            branches = tuple(
+                footway_connections(footways, landing.path, ground, domain, blocked)
+            )
+            if branches:
+                occupied = shapely.union_all(
+                    [occupied, *(branch.footprint for branch in branches)]
+                )
+                path = replace(
+                    landing.path,
+                    side_openings=(
+                        *landing.path.side_openings,
+                        *(branch.mouth for branch in branches),
+                    ),
+                )
+                landing = replace(landing, path=path, footways=branches)
+            yield landing

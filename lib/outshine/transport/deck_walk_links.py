@@ -25,7 +25,7 @@ class DeckWalkLink:
     deck_edge: shapely.Geometry
     ground_edges: tuple
     source: shapely.Geometry
-    span_id: int
+    span_id: int | None
 
     def retaining_sections(self):
         contacts = shapely.union_all(
@@ -118,20 +118,19 @@ def branch_bands(branches, reach):
     return bands, ends
 
 
-def fit_deck_link(
-    footprint, ground, lattice, port, height, stair_edge, deck_edge, ends
-):
+def fit_walk_surface(footprint, ground, lattice, contacts, *, breaks=()):
     mesh = patch_mesh(
-        footprint, ground.heights, lattice, 0.72, breaks=ground.breaks_in(footprint)
+        footprint,
+        ground.heights,
+        lattice,
+        0.72,
+        breaks=(*ground.breaks_in(footprint), *breaks),
     )
     xy = mesh.vertices[:, :2]
     points = shapely.points(xy)
     pins = {}
-    for edge, values in [
-        (stair_edge, np.full(len(xy), port.elevation)),
-        (deck_edge, height(xy)),
-        *((end, mesh.vertices[:, 2]) for end in ends),
-    ]:
+    for edge, height in contacts:
+        values = height(xy)
         on = np.flatnonzero(shapely.dwithin(points, edge, 2e-6))
         if len(on) < 2 or not np.isfinite(values[on]).all():
             return None
@@ -144,6 +143,21 @@ def fit_deck_link(
         mesh, frames, fixed=pins, budget=HeightBudget(time_limit_s=1)
     ).mesh
     return None if fitted is None else (fitted, mesh.vertices[:, 2])
+
+
+def fit_deck_link(
+    footprint, ground, lattice, port, height, stair_edge, deck_edge, ends
+):
+    return fit_walk_surface(
+        footprint,
+        ground,
+        lattice,
+        (
+            (stair_edge, lambda xy: np.full(len(xy), port.elevation)),
+            (deck_edge, height),
+            *((end, ground.heights) for end in ends),
+        ),
+    )
 
 
 def deck_walk_links(

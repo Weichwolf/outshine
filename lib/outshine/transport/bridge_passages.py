@@ -69,6 +69,7 @@ class Passage:
     surface: SurfaceSampler
     breaks: np.ndarray
     joined_edge: shapely.Geometry | None = None
+    side_openings: tuple[shapely.Geometry, ...] = ()
 
     @property
     def footprint(self):
@@ -77,10 +78,13 @@ class Passage:
     @property
     def retaining_edge(self):
         boundary = self.footprint.boundary
+        openings = self.side_openings
+        if self.joined_edge is not None:
+            openings += (self.joined_edge,)
         return (
-            boundary
-            if self.joined_edge is None
-            else boundary.difference(self.joined_edge.buffer(2e-6))
+            boundary.difference(shapely.union_all(openings).buffer(2e-6))
+            if openings
+            else boundary
         )
 
     def heights(self, ground):
