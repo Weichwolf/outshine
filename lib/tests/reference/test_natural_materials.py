@@ -24,6 +24,7 @@ from scipy.ndimage import map_coordinates
 from shapely.geometry import LineString, box
 
 ABISKO_ORIGIN = [2090409.15, 7596623.84, 397.0]
+SAGUARO_ORIGIN = [-12378589.59, 3587106.93, 811.0]
 
 
 def texture_position(frame, xyz, span, stretch):
@@ -60,6 +61,8 @@ class NaturalMaterialsTest(unittest.TestCase):
             ("leaf litter", [15380536.2, 4014154.0, 1633.0]),
             ("birch forest floor", ABISKO_ORIGIN),
             ("birch forest footpath", ABISKO_ORIGIN),
+            ("sonoran gravelly soil", SAGUARO_ORIGIN),
+            ("sonoran footpath", SAGUARO_ORIGIN),
             (SAND_DETAIL, [1722241, -2747831, 612]),
             (TREAD_DETAIL, [-4772473, -289249, 37]),
         ):

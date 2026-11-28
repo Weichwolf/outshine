@@ -28,6 +28,7 @@ JAPANESE_SILVERGRASS = 6
 ACACIA_COMMIPHORA_BUSHLANDS = 57
 NORTH_ISLAND_TEMPERATE_FORESTS = 171
 MOJAVE_DESERT = 433
+SONORAN_DESERT = 435
 MOJAVE_BARREN = frozenset(("JOTR-2012:90200", "JOTR-2012:90600", "JOTR-2012:90900"))
 TUFT_FORMS = {
     SAVANNA: (14, (1.30, 1.30, 0.69), 0.20, 0.12),
@@ -265,6 +266,29 @@ def mesh_footprint(mesh):
     vertices, faces = mesh
     polygons = shapely.polygons(vertices[faces][..., :2])
     return shapely.union_all(polygons[shapely.area(polygons) > 1e-10])
+
+
+def rooted_open_sites(
+    cover, surfaces, eye_xy, halo, xy, marks, *, materials=OPEN_SURFACES
+):
+    if not len(xy):
+        return None
+    ground = planting_surface(surfaces, eye_xy, materials, reach=halo + 4)
+    if ground is None:
+        return None
+    domain = mesh_footprint(ground)
+    routes = planting_surface(surfaces, eye_xy, ROUTE_MATERIALS, reach=halo + 4)
+    if routes is not None:
+        domain = domain.difference(mesh_footprint(routes))
+    if cover.exclusion is not None:
+        domain = domain.difference(cover.exclusion)
+    heights = surface_elevations(ground, xy)
+    supported = np.isfinite(heights) & shapely.contains_xy(domain, *xy.T)
+    if not supported.any():
+        return None
+    xy, marks, heights = (values[supported] for values in (xy, marks, heights))
+    clearance = shapely.distance(domain.boundary, shapely.points(xy))
+    return xy, marks, heights, clearance
 
 
 @cache

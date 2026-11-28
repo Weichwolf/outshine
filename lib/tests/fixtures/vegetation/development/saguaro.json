@@ -24,6 +24,14 @@
       "support": "unpaved path"
     }
   ],
+  "comparison_views": [
+    {
+      "id": "Saguaro-Detail",
+      "origin": "Saguaro-Near",
+      "heading_deg": 225,
+      "pitch_deg": 8
+    }
+  ],
   "walks": {
     "Saguaro-Footpath": {
       "origin": "Saguaro-Near",

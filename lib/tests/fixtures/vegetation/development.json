@@ -648,7 +648,8 @@
       "capture": "development/saguaro.json",
       "views": [
         "Saguaro-Near",
-        "Saguaro-Stand"
+        "Saguaro-Stand",
+        "Saguaro-Detail"
       ],
       "reference_photos": [
         {
@@ -673,7 +674,9 @@
         }
       ],
       "habitat_references": [
-        "https://www.nps.gov/places/valley-view-overlook-nature-trail.htm"
+        "https://www.nps.gov/places/valley-view-overlook-nature-trail.htm",
+        "https://www.nps.gov/sagu/learn/nature/2020-saguaro-census-final-report.htm",
+        "https://data.usgs.gov/usnvc-explorer/unitDetails/833228"
       ],
       "checks": [
         "Preserve bare interspaces and distinguish columnar cactus from woody scrub",

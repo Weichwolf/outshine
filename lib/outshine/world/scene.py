@@ -63,6 +63,7 @@ from outshine.vegetation.mountain_birch import (
 from outshine.vegetation.open_cover import (
     ACACIA_COMMIPHORA_BUSHLANDS,
     MOJAVE_DESERT,
+    SONORAN_DESERT,
     RegionalOpenCover,
     dry_savanna_season,
 )
@@ -78,6 +79,7 @@ from outshine.vegetation.redwood import (
     RADIUS as REDWOOD_RADIUS,
 )
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
+from outshine.vegetation.sonoran import SONORAN_PATH, SONORAN_SOIL, sonoran_woody
 from outshine.vegetation.understory import redwood_ferns, woodland_cover
 from outshine.vegetation.woodland import habitat, tree_batches
 from outshine.vegetation.woodland_shrubs import woodland_shrubs
@@ -124,6 +126,12 @@ MOJAVE_SURFACES = {
     "unpaved path": "mojave footpath",
     "unpaved road": "mojave unpaved road",
 }
+SONORAN_SURFACES = {
+    "ground": SONORAN_SOIL,
+    "grass": SONORAN_SOIL,
+    "scrub": SONORAN_SOIL,
+    "unpaved path": SONORAN_PATH,
+}
 
 
 def soil_surfaces(sample, time):
@@ -154,6 +162,13 @@ def soil_surfaces(sample, time):
         and soil.coarse_fragments_pct >= 5
     ):
         return MOJAVE_SURFACES
+    if (
+        sample.ecoregion_id == SONORAN_DESERT
+        and 400 <= soil.sand_g_kg <= 800
+        and soil.coarse_fragments_pct is not None
+        and soil.coarse_fragments_pct >= 5
+    ):
+        return SONORAN_SURFACES
     return {}
 
 
@@ -368,7 +383,10 @@ class ReferenceScene:
             crossings=crossings,
             water_plan=self.water_plan,
             facade_view=FacadeView(tuple(xy), self.focal, view_z),
-            blend_mineral_trails=self.soil_surfaces is MOJAVE_SURFACES,
+            blend_mineral_trails=(
+                self.soil_surfaces is MOJAVE_SURFACES
+                or self.soil_surfaces is SONORAN_SURFACES
+            ),
             sand_area=self.sand_area,
         )
         self.water_bed = nearshore_bed(self.local.shore, domain, source=self.source)
@@ -667,7 +685,7 @@ class ReferenceScene:
             name = "unpaved path"
         sand_tread = self.sand is not None and name == self.sand.tread
         if (
-            (name == "mojave footpath" or sand_tread)
+            (name in ("mojave footpath", SONORAN_PATH) or sand_tread)
             and vertices is self.local.get("unpaved path", (None,))[0]
             and self.local.mineral_trail_edges is not None
         ):
@@ -700,6 +718,7 @@ class ReferenceScene:
                 self.open_cover, self.local, self.eye[:2], seed
             )
             yield from mojave_woodland(self.open_cover, self.local, self.eye[:2], seed)
+            yield from sonoran_woody(self.open_cover, self.local, self.eye[:2], seed)
         root_domain = shapely.union_all((self.woodland_floor, self.stands.verges))
         if self.plant_exclusion is not None:
             root_domain = root_domain.difference(self.plant_exclusion)
