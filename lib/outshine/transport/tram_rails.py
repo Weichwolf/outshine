@@ -7,6 +7,7 @@ import shapely
 
 from outshine.terrain.ground_surface import clip_route_areas, project_triangles
 from outshine.transport.bridges import cap_mesh
+from outshine.transport.passage_pavement import triangle_weights
 from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.tram_turnouts import TURN_CHORD_ERROR_M, TramFormation
 from outshine.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
@@ -101,6 +102,24 @@ def rail_head_footprints(routes):
     return track_strips([line for _, line in routes], centre, RAIL_HEAD_WIDTH_M)
 
 
+def _unsafe_triangles(top, cells, ground, clearance):
+    deck = top.vertices[top.triangles]
+    built = shapely.STRtree(shapely.polygons(deck[:, :, :2]))
+    soil, plate = built.query(cells, "intersects")
+    overlap = shapely.intersection(cells[soil], built.geometries[plate])
+    points, owners = shapely.get_coordinates(overlap, return_index=True)
+    terrain = ground[soil[owners]]
+    pavement = deck[plate[owners]]
+    terrain_z = np.sum(
+        triangle_weights(terrain[:, :, :2], points) * terrain[:, :, 2], axis=1
+    )
+    deck_z = np.sum(
+        triangle_weights(pavement[:, :, :2], points) * pavement[:, :, 2], axis=1
+    )
+    unsafe = owners[(deck_z - terrain_z) < SLAB_DEPTH + clearance - 1e-6]
+    return shapely.union_all(overlap[np.unique(unsafe)])
+
+
 def tram_underdeck_reservations(decks, vertices, faces, interest):
     spans = [deck for deck in decks if deck.footprint.intersects(interest)]
     if not spans:
@@ -116,6 +135,12 @@ def tram_underdeck_reservations(decks, vertices, faces, interest):
             reserved.append(deck.footprint)
             continue
         cells = shapely.intersection(index.geometries[selected], lower)
+        if (top := getattr(deck, "top", None)) is not None:
+            unsafe = _unsafe_triangles(top, cells, ground[selected], clearance)
+            # Keep rounding slivers from growing to full track width during erosion.
+            permitted = lower.difference(unsafe, grid_size=1e-6)
+            reserved.append(deck.footprint.difference(permitted, grid_size=1e-6))
+            continue
         subfaces, owners = shapely.get_parts(cells, return_index=True)
         valid = shapely.get_type_id(subfaces) == shapely.GeometryType.POLYGON
         if not valid.any():
