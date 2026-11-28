@@ -47,6 +47,7 @@ class PavementProfile:
 class GroundSections:
     def __init__(self, vertices, quads, terrain, junctions):
         self.terrain = terrain
+        self.lattice_origin = vertices[0, :2]
         self.patches = [
             SurfaceSampler(j.mesh, xy_tolerance_m=2e-6, height_tolerance_m=3e-6)
             for j in junctions
@@ -136,9 +137,10 @@ def endpoint_crossfall(route, heights, centre):
     return offsets
 
 
-def sample_profile(route, ground):
+def sample_profile(route, ground, *, start_height=None):
     fixed = np.array([0.0, 0.5, 1.0])
     stair_ends = {contact.end for contact in route.stair_contacts}
+    planar_ends = stair_ends if start_height is None else stair_ends | {0}
     extra = np.sort(
         np.concatenate(
             [
@@ -146,7 +148,7 @@ def sample_profile(route, ground):
                 *(
                     ground.end_breaks(*section)
                     for side, section in enumerate(route.sections[[0, -1]])
-                    if side not in stair_ends
+                    if side not in planar_ends
                 ),
             ]
         )
@@ -160,6 +162,8 @@ def sample_profile(route, ground):
     count, width = grid.shape[:2]
     points = grid.reshape(-1, 2)
     heights = ground.heights(points).reshape(count, width)
+    if start_height is not None:
+        heights[0] = start_height(grid[0])
     offsets = endpoint_crossfall(route, heights, centre)
     return PavementProfile(
         points,

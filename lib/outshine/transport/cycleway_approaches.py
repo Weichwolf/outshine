@@ -1,0 +1,305 @@
+"""Fit mapped cycleway approaches to the carried surface of a water bridge."""
+
+from collections import defaultdict
+from dataclasses import dataclass, replace
+
+import numpy as np
+import shapely
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import substring
+
+from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
+from outshine.transport.bridge_approach import APPROACH_REACH
+from outshine.transport.bridge_passages import (
+    Passage,
+    PassageRoute,
+    floor_mesh,
+    route_sections,
+)
+from outshine.transport.deck_walk_links import (
+    DeckWalkLink,
+    fit_deck_link,
+    stair_outline,
+)
+from outshine.transport.endpoint_grades import plan_endpoint_transition
+from outshine.transport.passage_pavement import MAXIMUM_GRADE, sample_profile
+from outshine.transport.stairs import Stairway, fit_stairway
+from outshine.transport.water_span import WaterSpan
+
+
+@dataclass(frozen=True)
+class CyclewayLanding:
+    span: WaterSpan
+    path: Passage
+    stairs: tuple[tuple[int, Stairway, DeckWalkLink], ...]
+
+
+def mapped_cycleway_landings(features):
+    banks, decks = defaultdict(dict), defaultdict(set)
+    for name, geometry, tags in features:
+        if name != "transportation" or tags.get("subclass") != "cycleway":
+            continue
+        for line in shapely.get_parts(geometry):
+            if line.geom_type != "LineString" or line.is_empty:
+                continue
+            if tags.get("brunnel") == "bridge":
+                decks[tags.get("layer", 1)].update((line.coords[0], line.coords[-1]))
+            elif at_grade_width(tags) is not None:
+                for oriented in (line, shapely.reverse(line)):
+                    banks[oriented.coords[0]][oriented.wkb] = oriented
+    return banks, decks
+
+
+def deck_edge(start, forward, width, outline):
+    side = forward[::-1] * [1, -1]
+    offsets = start + np.outer([width / 2, -width / 2], side)
+    probes = shapely.linestrings(
+        offsets[:, None, :] + np.outer([-width / 4, width / 4], forward)
+    )
+    hits = shapely.intersection(probes, outline.boundary)
+    if not np.all(shapely.get_type_id(hits) == 0):
+        return None
+    edge = shapely.get_coordinates(hits)
+    if len(edge) != 2 or not outline.boundary.buffer(2e-6).covers(LineString(edge)):
+        return None
+    return edge
+
+
+def fit_cycleway(line, edge, crossing, ground, domain, blocked, width, length):
+    path = substring(line, 0, length)
+    layout = route_sections(path, width, spread_miters=True)
+    if layout is None:
+        return None
+    station, sections, _, _ = layout
+    sections[0] = edge
+    outline = Polygon(np.vstack((sections[:, 0], sections[::-1, 1])))
+    if not outline.is_valid or not domain.covers(outline):
+        return None
+    if outline.intersection(blocked).area > 1e-5:
+        return None
+    route = PassageRoute(
+        path, station, sections, outline, (), np.empty(0), "paving", ()
+    )
+    surface = sample_profile(route, ground, start_height=crossing.span.height)
+    tail = shapely.get_coordinates(
+        shapely.line_interpolate_point(line, [length - 0.5, length + 0.5])
+    )
+    ends = ground.heights(tail)
+    if not np.isfinite(ends).all() or not np.isfinite(surface.prior).all():
+        return None
+    xy = np.asarray(path.coords)
+    direction = xy[1] - xy[0]
+    direction /= np.linalg.norm(direction)
+    profile, _ = plan_endpoint_transition(
+        surface.prior[0],
+        surface.prior[-1],
+        length,
+        crossing.span.grade * (direction @ crossing.span.direction),
+        ends[1] - ends[0],
+    )
+    if profile is None:
+        return None
+    heights = profile.evaluate(station)
+    panels, gains, biases = surface.longitudinal_grade_terms(route)
+    slopes = np.diff(heights)[panels] * gains + biases
+    if np.abs(slopes).max() > MAXIMUM_GRADE + 1e-6:
+        return None
+    return replace(floor_mesh(route, heights, surface), joined_edge=LineString(edge))
+
+
+def mapped_stair_flights(features):
+    flights = defaultdict(dict)
+    for name, geometry, tags in features:
+        if name != "transportation" or tags.get("subclass") != "steps":
+            continue
+        if at_grade_width(tags) is None:
+            continue
+        for line in shapely.get_parts(geometry):
+            if line.geom_type == "LineString" and not line.is_empty:
+                line = shapely.normalize(line)
+                flights[frozenset((line.coords[0], line.coords[-1]))][line.wkb] = line
+    return flights
+
+
+def stair_transition(
+    stair,
+    line,
+    path,
+    span,
+    ground,
+    domain,
+    occupied,
+):
+    point = np.asarray(line.coords[-1])
+    width = np.linalg.norm(stair.ports[0].edge[1] - stair.ports[0].edge[0])
+    elevations = path.surface.partition_heights
+    target = float(elevations(point[None])[0])
+    if not np.isfinite(target):
+        return None
+
+    def terrain(xy):
+        heights = ground.heights(xy)
+        heights[-1] = level
+        return heights
+
+    for setback in np.linspace(width, 1.5 * width, 10):
+        if setback + width >= line.length:
+            break
+        level = target
+        cut = line.length - setback
+        flight = substring(line, 0, cut)
+        trimmed = fit_stairway(flight, width, terrain, stair.material)
+        if trimmed is None or trimmed.footprint.intersection(occupied).area > 1e-5:
+            continue
+        port = trimmed.ports[-1]
+        stair_edge = LineString(port.edge)
+        tail = substring(line, cut, line.length)
+        outline = stair_outline(tail, width, port)
+        if outline is None:
+            continue
+        area = outline.difference(
+            trimmed.footprint.union(path.footprint), grid_size=1e-6
+        )
+        for part in shapely.get_parts(area):
+            if part.geom_type != "Polygon" or not domain.covers(part):
+                continue
+            if not part.boundary.buffer(2e-6).covers(stair_edge):
+                continue
+            if part.intersection(occupied).area > 1e-5:
+                continue
+            contact = part.boundary.intersection(
+                path.footprint.boundary, grid_size=1e-6
+            )
+            if contact.length < width / 2:
+                continue
+            xy = shapely.get_coordinates(shapely.segmentize(contact, width / 20))
+            z = elevations(xy)
+            allowance = MAXIMUM_GRADE * shapely.distance(stair_edge, shapely.points(xy))
+            low, high = (z - allowance).max(), (z + allowance).min()
+            if not np.isfinite([low, high]).all() or low > high:
+                continue
+            level = (low + high) / 2
+            trimmed = fit_stairway(flight, width, terrain, stair.material)
+            if trimmed is None or trimmed.footprint.intersection(occupied).area > 1e-5:
+                continue
+            port = trimmed.ports[-1]
+            fitted = fit_deck_link(
+                part,
+                ground,
+                ground.lattice_origin,
+                port,
+                elevations,
+                stair_edge,
+                contact,
+                (),
+            )
+            if fitted is not None:
+                mesh, ground_z = fitted
+                return trimmed, DeckWalkLink(
+                    part,
+                    mesh,
+                    ground_z,
+                    stair.material,
+                    stair_edge,
+                    contact,
+                    (),
+                    tail,
+                    id(span),
+                )
+    return None
+
+
+def join_stair_flights(path, span, stairs, flights, ground, domain, occupied):
+    joined = []
+    stair_footprints = [stair.footprint for stair in stairs]
+    for i in np.flatnonzero(
+        shapely.area(shapely.intersection(stair_footprints, path.footprint)) > 1e-5
+    ):
+        stair = stairs[i]
+        ends = tuple(port.point for port in stair.ports)
+        sources = flights.get(frozenset(ends), {})
+        matches = [
+            point
+            for point in ends
+            if shapely.dwithin(path.route.line, Point(point), 2e-6)
+        ]
+        if len(sources) != 1 or len(matches) != 1:
+            return None
+        line = next(iter(sources.values()))
+        if line.coords[0] == matches[0]:
+            line = shapely.reverse(line)
+        blocked = shapely.union_all(
+            [
+                occupied,
+                path.footprint,
+                *stair_footprints[:i],
+                *stair_footprints[i + 1 :],
+            ]
+        )
+        result = stair_transition(stair, line, path, span, ground, domain, blocked)
+        if result is None:
+            return None
+        trimmed, link = result
+        joined.append((i, trimmed, link))
+        stair_footprints[i] = trimmed.footprint.union(link.footprint)
+    return tuple(joined)
+
+
+def cycleway_approaches(features, crossings, ground_factory, domain, occupied, stairs):
+    if not any(
+        c.pedestrian_paving is not None and not c.pedestrian_paving.is_empty
+        for c in crossings
+    ):
+        return
+    width = ROAD_WIDTH["path"]
+    banks, decks = mapped_cycleway_landings(features)
+    ground = None
+    stair_flights = mapped_stair_flights(features) if stairs else {}
+    stairs = list(stairs)
+    for crossing in crossings:
+        carried = crossing.pedestrian_paving
+        if carried is None or carried.is_empty:
+            continue
+        contacts = decks[crossing.layer] & banks.keys()
+        for end in sorted(contacts):
+            if not (
+                len(banks[end]) == 1
+                and shapely.dwithin(carried, Point(end), width / 4)
+                and shapely.dwithin(crossing.footprint.boundary, Point(end), width / 4)
+            ):
+                continue
+            line = next(iter(banks[end].values()))
+            xyz = np.asarray(line.coords)
+            direction = xyz[1] - xyz[0]
+            if np.linalg.norm(direction) <= 1e-6:
+                continue
+            direction /= np.linalg.norm(direction)
+            edge = deck_edge(xyz[0], direction, width, crossing.footprint)
+            if edge is None:
+                continue
+            guide = LineString(np.vstack((edge.mean(axis=0), xyz[1:])))
+            reach = min(guide.length - 0.51, APPROACH_REACH)
+            if ground is None:
+                ground = ground_factory()
+            for length in np.arange(12.0, reach, 4.0):
+                fit = fit_cycleway(
+                    guide, edge, crossing, ground, domain, occupied, width, length
+                )
+                if fit is None:
+                    continue
+                attached = join_stair_flights(
+                    fit, crossing.span, stairs, stair_flights, ground, domain, occupied
+                )
+                if attached is None:
+                    continue
+                for i, trimmed, _ in attached:
+                    stairs[i] = trimmed
+                occupied = shapely.union_all(
+                    [
+                        occupied,
+                        fit.footprint,
+                        *(link.footprint for _, _, link in attached),
+                    ]
+                )
+                yield CyclewayLanding(crossing.span, fit, attached)
+                break

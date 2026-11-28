@@ -69,6 +69,7 @@ from outshine.transport.bridge_contacts import bank_cuts
 from outshine.transport.bridge_junctions import junction_pavement
 from outshine.transport.bridge_passages import bridge_terrain
 from outshine.transport.bridges import draw_water_crossings, plan_water_crossings, slab
+from outshine.transport.cycleway_approaches import cycleway_approaches
 from outshine.transport.deck_walk_links import DeckWalkLink, deck_walk_links
 from outshine.transport.elevated_rail import (
     BALLAST_DEPTH,
@@ -77,6 +78,7 @@ from outshine.transport.elevated_rail import (
     plan_elevated_rail,
 )
 from outshine.transport.level_crossings import plan_level_crossings
+from outshine.transport.passage_pavement import GroundSections
 from outshine.transport.passage_trim import draw_passage_trim
 from outshine.transport.pedestrian_tunnels import (
     draw_pedestrian_tunnel,
@@ -735,6 +737,32 @@ def ground_surfaces(
         if links
         else None,
     )
+    cycleways = list(
+        cycleway_approaches(
+            source.features,
+            crossings,
+            lambda: GroundSections(vertices, quads, height, junctions),
+            extent,
+            shapely.union_all(
+                [
+                    bodies,
+                    openings,
+                    carriageway_footprint(roads),
+                    *structures,
+                    *(c.footprint for c in crossings),
+                    *(
+                        item.footprint
+                        for item in [*approaches, *links, *landings, *aprons]
+                    ),
+                ]
+            ),
+            stairs,
+        )
+    )
+    for landing in cycleways:
+        for index, stair, link in landing.stairs:
+            stairs[index] = stair
+            links.append(link)
     carried = junction_pavement(transport, crossings, junctions, joined_spans, roads)
     if routes:
         pavement = track_paving.intersection(junction_area, grid_size=1e-6)
@@ -768,6 +796,7 @@ def ground_surfaces(
     }
     earthworks = (
         [(passage, passage.route.material) for passage in passages]
+        + [(landing.path, landing.path.route.material) for landing in cycleways]
         + [(link, link.material) for link in links]
         + [(landing, landing.material) for landing in [*landings, *aprons]]
         + [(a, "road") for a in approaches if a.footprint.intersects(extent)]
@@ -1042,6 +1071,7 @@ def ground_surfaces(
             edge
             for shape in [
                 *passages,
+                *(landing.path for landing in cycleways),
                 *bank_grades,
                 *rail_approaches.values(),
                 *(formation for formation, _ in surface_rails),
@@ -1211,6 +1241,8 @@ def ground_surfaces(
     walk_edges = {}
     for link in links:
         walk_edges.setdefault(link.span_id, []).append(link.deck_edge)
+    for landing in cycleways:
+        walk_edges.setdefault(id(landing.span), []).append(landing.path.joined_edge)
     return (
         approaches,
         carried,
