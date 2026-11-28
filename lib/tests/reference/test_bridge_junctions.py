@@ -20,6 +20,27 @@ from shapely.geometry import LineString, MultiLineString, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_adjacent_outline_keeps_the_river_span_at_both_crop_sizes(self):
+        water = box(-40, -80, 40, 80)
+        bridge = {"brunnel": "bridge", "layer": 2}
+        outline = bridge | {"class": "bridge"}
+        river_axis = LineString([(-50, 0), (50, 0)])
+        road = bridge | {"class": "trunk"}
+        features = [
+            ("transportation", box(-50, -8, 5, 8), outline | {"id": 71}),
+            ("transportation", box(-5, -8, 50, 8), outline | {"id": 71}),
+            ("transportation", box(50, -8, 160, 8), outline | {"id": 83}),
+            ("transportation", river_axis, road),
+            ("transportation", LineString([(50, 0), (160, 0)]), road),
+        ]
+        height = lambda xy: np.full(len(xy), 5.0)
+        for radius in (35, 65):
+            domain = box(-radius, -radius, radius, radius)
+            (span,) = plan_water_crossings(features, domain, water, height)
+            self.assertTrue(span.footprint.equals(box(-50, -8, 50, 8)))
+            self.assertAlmostEqual(span.span.length, 100.0)
+            self.assertTrue(span.pavement.covers(river_axis))
+
     def test_cropped_outline_carries_its_cycleway_at_the_same_deck_height(self):
         water = box(-40, -90, 40, 90)
         outline = box(-50, -8, 50, 8)

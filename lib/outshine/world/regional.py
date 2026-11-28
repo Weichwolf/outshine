@@ -547,7 +547,9 @@ def regional_transport(
                 else:
                     if props.get("class") == "bridge":
                         layer = props.get("layer", 1)
-                        originals.append((id(f), geom, layer))
+                        if f.get("id") and "id" not in props:
+                            props = props | {"id": f["id"]}
+                        originals.append((id(f), geom, layer, props.get("id")))
                         if elevated_outline(geom, layer, viaducts):
                             continue
                     features.append((name, geom, props))
@@ -595,9 +597,9 @@ def regional_transport(
     solved = draw_water_crossings(bridges, crossings, water, terrain, approaches)
     elevated = {
         k
-        for k, g, l in originals
+        for k, g, l, outline_id in originals
         if (l in solved and solved[l].covers(g.representative_point()))
-        or owns_crossing_outline(g, l, local_crossings)
+        or owns_crossing_outline(g, l, local_crossings, outline_id=outline_id)
         or elevated_outline(g, l, viaducts)
     }
     return RegionalTransport(

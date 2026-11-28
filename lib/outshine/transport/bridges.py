@@ -125,6 +125,7 @@ class WaterCrossing:
     bank_contact: shapely.Geometry | None = None
     pedestrian_paving: shapely.Geometry | None = None
     follows_path: bool = False
+    outline_id: int | None = None
 
     @property
     def thickness(self):
@@ -135,7 +136,9 @@ def _walking_spans(features, outlines, extent, water, height, exclude):
     endpoints, routes = bridge_routes(features)
     landings = endpoints["pedestrian"]
     for level, parts in sorted(routes.items()):
-        occupied = shapely.union_all(outlines.get(level, ()))
+        occupied = shapely.union_all(
+            [part for group in outlines.get(level, {}).values() for part in group]
+        )
         candidates = (
             (line, width)
             for line, mode, width in parts
@@ -174,10 +177,11 @@ def _walking_spans(features, outlines, extent, water, height, exclude):
             )
 
 
-def owns_crossing_outline(footprint, layer, crossings):
+def owns_crossing_outline(footprint, layer, crossings, *, outline_id=None):
     area = footprint.area
     return area > 0 and any(
         crossing.layer == layer
+        and (outline_id is None or crossing.outline_id in (None, outline_id))
         and crossing.footprint.intersection(footprint).area >= 0.8 * area
         for crossing in crossings
     )
@@ -186,7 +190,8 @@ def owns_crossing_outline(footprint, layer, crossings):
 def plan_water_crossings(features, extent, water, height, *, exclude=None, owned=()):
     if water.is_empty:
         return
-    outlines, routes, lanes = defaultdict(list), defaultdict(list), defaultdict(list)
+    outlines = defaultdict(lambda: defaultdict(list))
+    routes, lanes = defaultdict(list), defaultdict(list)
     pedestrian, cycleways = defaultdict(list), defaultdict(list)
     for name, geom, prop in features:
         if name != "transportation":
@@ -203,7 +208,10 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
             continue
         level = prop.get("layer", 1)
         if prop["class"] == "bridge" and geom.geom_type.endswith("Polygon"):
-            outlines[level].append(shapely.make_valid(geom))
+            outline = shapely.make_valid(geom)
+            outline_id = prop.get("id")
+            geometry_key = shapely.normalize(outline) if outline_id is None else None
+            outlines[level][outline_id, geometry_key].append(outline)
         elif geom.geom_type.endswith("LineString"):
             routes[level].append(geom)
             kind = prop.get("class")
@@ -211,13 +219,18 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
                 lanes[level].append((geom, ROAD_WIDTH[kind]))
             elif kind == "path" and prop.get("subclass") == "cycleway":
                 cycleways[level].append(geom)
-    for level, pieces in outlines.items():
+    spans = (
+        (level, outline_id, pieces)
+        for level, groups in outlines.items()
+        for (outline_id, _), pieces in groups.items()
+    )
+    for level, outline_id, pieces in spans:
         for footprint in shapely.get_parts(shapely.union_all(pieces)):
             if footprint.geom_type != "Polygon" or not footprint.intersects(extent):
                 continue
             if exclude is not None and exclude.covers(footprint):
                 continue
-            if owns_crossing_outline(footprint, level, owned):
+            if owns_crossing_outline(footprint, level, owned, outline_id=outline_id):
                 continue
             span = solve_water_span(footprint, routes[level], water, height)
             if span is None:
@@ -242,7 +255,14 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
                     ),
                 ]
             ).intersection(footprint)
-            yield WaterCrossing(footprint, span, paved, level, pedestrian_paving=walks)
+            yield WaterCrossing(
+                footprint,
+                span,
+                paved,
+                level,
+                pedestrian_paving=walks,
+                outline_id=outline_id,
+            )
     yield from _walking_spans(features, outlines, extent, water, height, exclude)
 
 

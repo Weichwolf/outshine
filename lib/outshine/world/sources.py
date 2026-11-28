@@ -229,6 +229,9 @@ class LocalScene:
             for feature in layer["features"]:
                 geom = shapely.transform(shape(feature["geometry"]), local)
                 tags = feature["properties"]
-                if name == "water" and "id" not in tags and feature.get("id"):
+                preserves_id = name == "water" or (
+                    name == "transportation" and tags.get("class") == "bridge"
+                )
+                if preserves_id and "id" not in tags and feature.get("id"):
                     tags = tags | {"id": feature["id"]}
                 yield name, geom, tags
