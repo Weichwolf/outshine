@@ -13,6 +13,8 @@ from outshine.transport.bridge_truss import draw_open_truss
 from outshine.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.transport.water_span import WaterSpan, fit_walkway_span, solve_water_span
 
+STAIR_SOFFIT_THICKNESS = 0.40
+
 
 def cap_mesh(polygon, height):
     triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(polygon))
@@ -22,7 +24,34 @@ def cap_mesh(polygon, height):
     return np.column_stack((xy, height(xy))), np.arange(len(xy)).reshape(-1, 3)
 
 
-def slab(meshes, material, polygon, height, thickness, *, paved=None, pedestrian=None):
+def slab_walls(meshes, material, polygon, height, thickness):
+    for part in shapely.get_parts(shapely.orient_polygons(polygon)):
+        for ring in (part.exterior, *part.interiors):
+            xy = np.asarray(ring.coords)
+            top = np.column_stack((xy, height(xy)))
+            count = len(xy)
+            a = np.arange(count - 1)
+            sides = np.column_stack(
+                (a, a + count, a + 1, a + 1, a + count, a + count + 1)
+            )
+            meshes.add(
+                material,
+                np.vstack((top, top - [0, 0, thickness])),
+                sides.reshape(-1, 3),
+            )
+
+
+def slab(
+    meshes,
+    material,
+    polygon,
+    height,
+    thickness,
+    *,
+    paved=None,
+    pedestrian=None,
+    recess=None,
+):
     polygon = shapely.orient_polygons(polygon)
     top, faces = cap_mesh(polygon, height)
     surfaces = []
@@ -39,16 +68,22 @@ def slab(meshes, material, polygon, height, thickness, *, paved=None, pedestrian
         meshes.add(material, *cap_mesh(remaining, height))
         for surface, area in surfaces:
             meshes.add(surface, *cap_mesh(area, height))
-    meshes.add(material, top - [0, 0, thickness], faces[:, ::-1])
-    for ring in [polygon.exterior, *polygon.interiors]:
-        xy = np.asarray(ring.coords)
-        top = np.column_stack((xy, height(xy)))
-        count = len(xy)
-        a = np.arange(count - 1)
-        sides = np.column_stack((a, a + count, a + 1, a + 1, a + count, a + count + 1))
-        meshes.add(
-            material, np.vstack((top, top - [0, 0, thickness])), sides.reshape(-1, 3)
-        )
+    if recess is None or thickness <= STAIR_SOFFIT_THICKNESS:
+        meshes.add(material, top - [0, 0, thickness], faces[:, ::-1])
+        slab_walls(meshes, material, polygon, height, thickness)
+        return
+    shoulder = polygon.difference(recess)
+    slab_walls(meshes, material, polygon, height, STAIR_SOFFIT_THICKNESS)
+    slab_walls(
+        meshes,
+        material,
+        shoulder,
+        lambda xy: height(xy) - STAIR_SOFFIT_THICKNESS,
+        thickness - STAIR_SOFFIT_THICKNESS,
+    )
+    for area, depth in [(shoulder, thickness), (recess, STAIR_SOFFIT_THICKNESS)]:
+        vertices, triangles = cap_mesh(area, height)
+        meshes.add(material, vertices - [0, 0, depth], triangles[:, ::-1])
 
 
 def guard_segments(polygon, direction, access, water, *, carriageway=None):
@@ -126,6 +161,7 @@ class WaterCrossing:
     pedestrian_paving: shapely.Geometry | None = None
     follows_path: bool = False
     outline_id: int | None = None
+    stair_recess: shapely.Geometry | None = None
 
     @property
     def thickness(self):
@@ -284,6 +320,7 @@ def draw_water_crossings(
             thickness,
             paved=pavement,
             pedestrian=crossing.pedestrian_paving,
+            recess=crossing.stair_recess,
         )
         access = () if walk_edges is None else walk_edges.get(id(span), ())
         if crossing.bank_contact is not None:

@@ -16,6 +16,7 @@ from outshine.transport.bridge_passages import (
     floor_mesh,
     route_sections,
 )
+from outshine.transport.bridges import STAIR_SOFFIT_THICKNESS
 from outshine.transport.deck_walk_links import (
     DeckWalkLink,
     fit_deck_link,
@@ -33,12 +34,16 @@ from outshine.transport.passage_pavement import (
 from outshine.transport.stairs import Stairway, fit_stairway
 from outshine.transport.water_span import WaterSpan
 
+STAIR_HEADROOM = 2.10
+STAIR_SIDE_CLEARANCE = 0.22
+
 
 @dataclass(frozen=True)
 class CyclewayLanding:
     span: WaterSpan
     path: Passage
     stairs: tuple[tuple[int, Stairway, DeckWalkLink], ...]
+    recess: shapely.Geometry | None = None
 
 
 def mapped_cycleway_landings(features):
@@ -144,15 +149,55 @@ def mapped_stair_flights(features):
     return flights
 
 
-def stair_transition(
-    stair,
-    line,
-    path,
-    span,
-    ground,
-    domain,
-    occupied,
-):
+def covered_stairway(flight, width, height, stair, crossing, water):
+    roof = crossing.footprint
+    if stair.footprint.intersection(roof).area <= 1e-5:
+        return fit_stairway(flight, width, height, stair.material), None
+
+    shoulder = roof.buffer(width / 2 + STAIR_SIDE_CLEARANCE, quad_segs=2)
+    cuts = shapely.get_coordinates(flight.intersection(shoulder.boundary))
+    if len(cuts):
+        xy = np.vstack((flight.coords, cuts))
+        stations = shapely.line_locate_point(flight, shapely.points(xy))
+        indices = np.argsort(stations, kind="stable")
+        ordered = stations[indices]
+        flight = LineString(xy[indices[np.r_[True, np.diff(ordered) > 1e-6]]])
+
+    def ceilings(sections, depth):
+        bounds = []
+        for overlap in shapely.intersection(shapely.make_valid(sections), roof):
+            xy = shapely.get_coordinates(overlap)
+            bounds.append(
+                crossing.span.height(xy).min() - depth - STAIR_HEADROOM - 1e-5
+                if len(xy)
+                else np.inf
+            )
+        return bounds
+
+    depths = (crossing.thickness,)
+    if STAIR_SOFFIT_THICKNESS < crossing.thickness:
+        depths += (STAIR_SOFFIT_THICKNESS,)
+    for depth in depths:
+        fitted = fit_stairway(
+            flight,
+            width,
+            height,
+            stair.material,
+            ceiling=lambda sections, thickness=depth: ceilings(sections, thickness),
+        )
+        if fitted is None:
+            continue
+        if depth == crossing.thickness:
+            return fitted, None
+        recess = fitted.footprint.buffer(
+            STAIR_SIDE_CLEARANCE, join_style="mitre"
+        ).intersection(roof)
+        if roof.difference(recess).area > 1e-5 and not recess.intersects(water):
+            return fitted, recess
+    return None, None
+
+
+def stair_transition(stair, line, path, crossing, ground, domain, occupied, water):
     point = np.asarray(line.coords[-1])
     width = np.linalg.norm(stair.ports[0].edge[1] - stair.ports[0].edge[0])
     elevations = path.surface.partition_heights
@@ -188,7 +233,7 @@ def stair_transition(
                 continue
             if not part.boundary.buffer(2e-6).covers(stair_edge):
                 continue
-            if part.intersection(occupied).area > 1e-5:
+            if part.intersection(occupied.union(crossing.footprint)).area > 1e-5:
                 continue
             contact = part.boundary.intersection(
                 path.footprint.boundary, grid_size=1e-6
@@ -202,7 +247,9 @@ def stair_transition(
             if not np.isfinite([low, high]).all() or low > high:
                 continue
             level = (low + high) / 2
-            trimmed = fit_stairway(flight, width, terrain, stair.material)
+            trimmed, recess = covered_stairway(
+                flight, width, terrain, trimmed, crossing, water
+            )
             if trimmed is None or trimmed.footprint.intersection(occupied).area > 1e-5:
                 continue
             port = trimmed.ports[-1]
@@ -218,7 +265,7 @@ def stair_transition(
             )
             if fitted is not None:
                 mesh, ground_z = fitted
-                return trimmed, DeckWalkLink(
+                link = DeckWalkLink(
                     part,
                     mesh,
                     ground_z,
@@ -227,13 +274,16 @@ def stair_transition(
                     contact,
                     (),
                     tail,
-                    id(span),
+                    id(crossing.span),
                 )
+                return trimmed, link, recess
     return None
 
 
-def join_stair_flights(path, span, stairs, flights, ground, domain, occupied):
-    joined = []
+def join_stair_flights(
+    path, crossing, stairs, flights, ground, domain, occupied, water
+):
+    joined, recesses = [], []
     stair_footprints = [stair.footprint for stair in stairs]
     for i in np.flatnonzero(
         shapely.area(shapely.intersection(stair_footprints, path.footprint)) > 1e-5
@@ -259,16 +309,22 @@ def join_stair_flights(path, span, stairs, flights, ground, domain, occupied):
                 *stair_footprints[i + 1 :],
             ]
         )
-        result = stair_transition(stair, line, path, span, ground, domain, blocked)
+        result = stair_transition(
+            stair, line, path, crossing, ground, domain, blocked, water
+        )
         if result is None:
             return None
-        trimmed, link = result
+        trimmed, link, recess = result
+        if recess is not None:
+            recesses.append(recess)
         joined.append((i, trimmed, link))
         stair_footprints[i] = trimmed.footprint.union(link.footprint)
-    return tuple(joined)
+    return tuple(joined), shapely.union_all(recesses) if recesses else None
 
 
-def cycleway_approaches(features, crossings, ground_factory, domain, occupied, stairs):
+def cycleway_approaches(
+    features, crossings, ground_factory, domain, occupied, stairs, *, water
+):
     if not any(
         c.pedestrian_paving is not None and not c.pedestrian_paving.is_empty
         for c in crossings
@@ -283,6 +339,9 @@ def cycleway_approaches(features, crossings, ground_factory, domain, occupied, s
         carried = crossing.pedestrian_paving
         if carried is None or carried.is_empty:
             continue
+        other_decks = shapely.union_all(
+            [item.footprint for item in crossings if item is not crossing]
+        )
         contacts = decks[crossing.layer] & banks.keys()
         for end in sorted(contacts):
             if not (
@@ -304,17 +363,20 @@ def cycleway_approaches(features, crossings, ground_factory, domain, occupied, s
             reach = min(guide.length - 0.51, APPROACH_REACH)
             if ground is None:
                 ground = ground_factory()
+            blocked = occupied.union(other_decks)
+            deck_blocked = blocked.union(crossing.footprint)
             for length in np.arange(12.0, reach, 2.0):
                 fit = fit_cycleway(
-                    guide, edge, crossing, ground, domain, occupied, width, length
+                    guide, edge, crossing, ground, domain, deck_blocked, width, length
                 )
                 if fit is None:
                     continue
-                attached = join_stair_flights(
-                    fit, crossing.span, stairs, stair_flights, ground, domain, occupied
+                linked = join_stair_flights(
+                    fit, crossing, stairs, stair_flights, ground, domain, blocked, water
                 )
-                if attached is None:
+                if linked is None:
                     continue
+                attached, recess = linked
                 for i, trimmed, _ in attached:
                     stairs[i] = trimmed
                 occupied = shapely.union_all(
@@ -324,5 +386,5 @@ def cycleway_approaches(features, crossings, ground_factory, domain, occupied, s
                         *(link.footprint for _, _, link in attached),
                     ]
                 )
-                yield CyclewayLanding(crossing.span, fit, attached)
+                yield CyclewayLanding(crossing.span, fit, attached, recess)
                 break
