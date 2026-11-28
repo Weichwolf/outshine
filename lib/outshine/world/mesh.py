@@ -108,6 +108,7 @@ from outshine.water.water_surface import clipped_water, water_bodies
 class Meshes(dict):
     shore = None
     terrain_lattice = None
+    bank_boundary = ()
     covered_walks = ()
     pedestrian_tunnels = ()
     road_bridges = ()
@@ -663,6 +664,9 @@ def ground_surfaces(
         height,
         stairs,
         [(footprint, body) for body, footprint in water],
+    )
+    meshes.bank_boundary = tuple(
+        patch.mesh for patch in junctions if patch.footprint.intersects(extent.boundary)
     )
     openings = shapely.union_all([passage.footprint for passage in passages])
     junction_area = shapely.union_all([j.footprint for j in junctions])

@@ -500,6 +500,7 @@ class ReferenceScene:
             seed=self.canopy_seed,
             local_shore=self.local.shore.protection,
             local_terrain=self.local.terrain_lattice,
+            local_banks=self.local.bank_boundary,
             stands=self.stands if crown_sites is not None else None,
         ):
             for name, verts, faces in products:

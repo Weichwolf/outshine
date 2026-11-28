@@ -14,7 +14,8 @@ from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import at_grade_width, path_material, route_area
 from outshine.transport.bridge_junctions import (
     bank_walk_openings,
-    bridge_junctions,
+    bridge_bank_fitter,
+    clip_bank_junctions,
     connected_bridge_crossings,
     deck_bank_contacts,
 )
@@ -388,7 +389,16 @@ def floor_mesh(route, z, pavement):
 
 
 def fit_bridge_levels(
-    source, crossings, domain, water, roads, vertices, quads, terrain, stairs, floors
+    source,
+    crossings,
+    domain,
+    water,
+    vertices,
+    quads,
+    terrain,
+    stairs,
+    floors,
+    fit_banks,
 ):
     eligible = connected_bridge_crossings(source.features, crossings)
     if not eligible or water.is_empty:
@@ -430,9 +440,7 @@ def fit_bridge_levels(
             for c, z in zip(eligible, lift, strict=True)
         }
         planned = [elevated.get(id(c), c) for c in crossings]
-        junctions, spans = bridge_junctions(
-            source.features, planned, domain, water, roads, vertices, terrain
-        )
+        junctions, spans = fit_banks(planned)
         joined = {id(span) for span in spans}
         if any(
             id(elevated[id(eligible[index])].span) not in joined for index in required
@@ -458,16 +466,27 @@ def bridge_terrain(
     source, crossings, domain, water, roads, vertices, quads, terrain, stairs, floors
 ):
     decks = deck_bank_contacts(source.features, crossings, water)
+    fit_banks = bridge_bank_fitter(
+        source, decks, domain, water, roads, vertices, terrain
+    )
     plan = fit_bridge_levels(
-        source, decks, domain, water, roads, vertices, quads, terrain, stairs, floors
+        source,
+        decks,
+        domain,
+        water,
+        vertices,
+        quads,
+        terrain,
+        stairs,
+        floors,
+        fit_banks,
     )
     if plan is not None:
         decks, junctions, spans, passages = plan
     else:
-        junctions, spans = bridge_junctions(
-            source.features, decks, domain, water, roads, vertices, terrain
-        )
+        junctions, spans = fit_banks(decks)
         passages = []
+    junctions = list(clip_bank_junctions(junctions, domain))
     joined = {id(span) for span in spans}
     decks = [
         fitted if id(fitted.span) in joined else original
