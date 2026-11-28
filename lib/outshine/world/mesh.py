@@ -1247,7 +1247,7 @@ def assemble(
         meshes.terrain_lattice = vertices
     if water_plan is None:
         water_plan = water_bodies(
-            source.features, extent, vertices[:, :2], source.height, source.height
+            source.features, extent, vertices[:, :2], source.height
         )
     water_plan = tuple(water_plan)
     water = tuple(clipped_water(water_plan, extent))

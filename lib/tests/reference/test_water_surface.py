@@ -7,12 +7,37 @@ from outshine.water.river_control import RiverControl, control_surfaces
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
 from outshine.water.water_bed import nearshore_bed
 from outshine.water.water_surface import WaterBody, clipped_water, water_bodies
-from outshine.world.mesh import Meshes, shore_walls
+from outshine.world.mesh import Meshes, assemble, shore_walls
 from outshine.world.scene import support_height
-from shapely.geometry import GeometryCollection, LineString, Point, Polygon, box
+from shapely.geometry import (
+    GeometryCollection,
+    LineString,
+    MultiPolygon,
+    Point,
+    Polygon,
+    box,
+)
 
 
 class WaterSurfaceTests(TestCase):
+    def test_local_mesh_uses_only_water_within_its_elevation_coverage(self):
+        def height(xy):
+            self.assertTrue((np.abs(xy) <= 30).all())
+            return 0.1 * xy[:, 0]
+
+        water = MultiPolygon([box(-10, -8, 10, 8), box(45, -8, 55, 8)])
+        source = SimpleNamespace(
+            features=[("water", water, {"class": "river", "id": 17})],
+            lat=0.0,
+            lon=0.0,
+            metres=np.full(2, 111000.0),
+            datum=0.0,
+            height=height,
+        )
+        mesh = assemble(source, 30)["water"]
+        self.assertAlmostEqual(support_height(mesh, (0, 0)).max(), 0.0, places=4)
+        self.assertEqual(support_height(mesh, (50, 0)).size, 0)
+
     def test_gate_splits_one_id_and_keeps_grade_across_tile_edges(self):
         source = SimpleNamespace(
             lon=16.4, lat=48.2, metres=np.array([74300, 111180]), datum=160

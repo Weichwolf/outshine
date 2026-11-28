@@ -76,7 +76,7 @@ def water_bodies(
     domain,
     samples,
     local_height,
-    regional_height,
+    regional_height=None,
     *,
     source=None,
     controls=(),
@@ -98,12 +98,14 @@ def water_bodies(
         local = footprint.intersection(domain)
         if local.area > 0:
             level = water_level(local, samples, local_height)
-        else:
+        elif regional_height is not None:
             x0, y0, x1, y1 = footprint.bounds
             x = x0 + (0.5 + np.arange(24)) * (x1 - x0) / 24
             y = y0 + (0.5 + np.arange(24)) * (y1 - y0) / 24
             xy = np.stack(np.meshgrid(x, y), axis=-1).reshape(-1, 2)
             level = water_level(footprint, xy, regional_height)
+        else:
+            continue
         yield WaterBody(footprint, level, water_class=key[0], source_id=key[1])
 
 
