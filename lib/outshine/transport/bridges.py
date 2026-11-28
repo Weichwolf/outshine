@@ -11,7 +11,7 @@ from outshine.terrain.ground_surface import ROAD_WIDTH, path_material, route_are
 from outshine.transport.bridge_junctions import bridge_routes
 from outshine.transport.bridge_truss import draw_open_truss
 from outshine.transport.passage_pavement import MAXIMUM_GRADE
-from outshine.transport.water_span import WaterSpan, solve_water_span
+from outshine.transport.water_span import WaterSpan, fit_walkway_span, solve_water_span
 
 
 def cap_mesh(polygon, height):
@@ -124,6 +124,7 @@ class WaterCrossing:
     layer: int
     bank_contact: shapely.Geometry | None = None
     pedestrian_paving: shapely.Geometry | None = None
+    follows_path: bool = False
 
     @property
     def thickness(self):
@@ -148,19 +149,28 @@ def _walking_spans(features, outlines, extent, water, height, exclude):
             candidates, key=lambda pair: shapely.normalize(pair[0]).wkb
         ):
             footprint = route_area(line, width)
+            span = solve_water_span(footprint, (line,), water, height)
+            follows_path = span is None
+            if follows_path:
+                fitted = fit_walkway_span(line, landings, width, water, height)
+                if fitted is None:
+                    continue
+                footprint, span = fitted
             if (
                 footprint.geom_type != "Polygon"
                 or not extent.covers(footprint)
                 or (exclude is not None and exclude.covers(footprint))
                 or occupied.intersection(footprint).area > 1e-6
+                or abs(span.grade) > MAXIMUM_GRADE
             ):
-                continue
-            span = solve_water_span(footprint, (line,), water, height)
-            if span is None or abs(span.grade) > MAXIMUM_GRADE:
                 continue
             occupied = occupied.union(footprint)
             yield WaterCrossing(
-                shapely.orient_polygons(footprint), span, shapely.Polygon(), level
+                shapely.orient_polygons(footprint),
+                span,
+                shapely.Polygon(),
+                level,
+                follows_path=follows_path,
             )
 
 

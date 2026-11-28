@@ -20,6 +20,37 @@ from shapely.geometry import LineString, MultiLineString, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_bent_footbridge_follows_the_mapped_landing_to_dry_pier(self):
+        tags = {"class": "path", "subclass": "footway", "surface": "paved"}
+        pier = box(16, -3, 45, 3)
+        water = box(-12, -50, 50, 50).difference(pier)
+        source = SimpleNamespace(
+            height=lambda xy: np.full(len(xy), 1.4),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.array([111000.0, 111000.0]),
+            features=[
+                ("water", water, {}),
+                ("transportation", pier, {"class": "pier"}),
+                ("transportation", LineString([(-45, 0), (-15, 0)]), tags),
+                (
+                    "transportation",
+                    LineString([(-15, 0), (0, 6), (14, 0)]),
+                    tags | {"brunnel": "bridge"},
+                ),
+                ("transportation", LineString([(14, 0), (45, 0)]), tags),
+            ],
+        )
+        meshes = assemble(source, 50, water_plan=[WaterBody(water, 0.0)])
+        deck = meshes["bridge deck"]
+        self.assertAlmostEqual(support_height(deck, (0, 6)).max(), 1.4)
+        self.assertEqual(support_height(deck, (0, 0)).size, 0)
+        self.assertAlmostEqual(support_height(deck, (15.9, 0)).max(), 1.4)
+        self.assertAlmostEqual(support_height(meshes["sidewalk"], (18, 0)).max(), 1.4)
+        if "road" in meshes:
+            self.assertEqual(support_height(meshes["road"], (18, 0)).size, 0)
+
     def test_wet_deck_is_lifted_with_its_two_mapped_landings(self):
         tags = {"class": "path", "subclass": "footway", "surface": "paved"}
         wet = box(-12, -55, 12, 55)

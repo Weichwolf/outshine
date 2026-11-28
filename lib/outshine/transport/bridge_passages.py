@@ -11,12 +11,19 @@ from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
-from outshine.terrain.ground_surface import at_grade_width, path_material, route_area
+from outshine.terrain.ground_surface import (
+    ROAD_WIDTH,
+    at_grade_width,
+    path_material,
+    route_area,
+)
 from outshine.transport.bridge_junctions import (
     bank_walk_openings,
     bridge_bank_fitter,
+    bridge_routes,
     clip_bank_junctions,
     connected_bridge_crossings,
+    crossing_routes,
     deck_bank_contacts,
 )
 from outshine.transport.passage_pavement import (
@@ -254,6 +261,50 @@ def fit_water_clearance(source, decks, floors):
         else deck
         for deck in decks
     ]
+
+
+def _span_ends(span):
+    return np.stack((span.origin, span.origin + span.length * span.direction))
+
+
+def align_walkway_profiles(features, decks, water):
+    if not any(deck.follows_path for deck in decks):
+        return decks
+    endpoints, routes = bridge_routes(features)
+    peers = [
+        (deck.layer, deck.span, _span_ends(deck.span))
+        for deck in decks
+        if not deck.follows_path
+        and any(
+            mode == "pedestrian"
+            for _, mode, _ in crossing_routes(deck, endpoints, routes)
+        )
+    ]
+    result = []
+    for deck in decks:
+        if not deck.follows_path:
+            result.append(deck)
+            continue
+        ends = _span_ends(deck.span)
+        nearby = []
+        for level, span, other in peers:
+            along = span.direction @ deck.span.direction
+            if level != deck.layer or abs(along) < 0.9:
+                continue
+            aligned = other if along > 0 else other[::-1]
+            if np.linalg.norm(ends - aligned, axis=1).max() > 3 * ROAD_WIDTH["path"]:
+                continue
+            approaches = shapely.linestrings(np.stack((ends, aligned), axis=1))
+            if shapely.length(shapely.intersection(approaches, water)).max() <= 1e-6:
+                nearby.append(
+                    replace(
+                        deck.span,
+                        elevation=float(span.height(deck.span.origin)),
+                        grade=float(span.grade * along),
+                    )
+                )
+        result.append(replace(deck, span=nearby[0]) if len(nearby) == 1 else deck)
+    return result
 
 
 def passage_routes(source, crossings, domain, water, floors, blocked, stairs):
@@ -503,6 +554,9 @@ def bridge_terrain(
 ):
     decks = deck_bank_contacts(source.features, crossings, water)
     decks = fit_water_clearance(source, decks, floors)
+    aligned = align_walkway_profiles(source.features, decks, water)
+    if any(a is not d for a, d in zip(aligned, decks, strict=True)):
+        decks = fit_water_clearance(source, aligned, floors)
     fit_banks = bridge_bank_fitter(
         source, decks, domain, water, roads, vertices, terrain
     )

@@ -5,6 +5,9 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 from shapely.geometry import LineString
+from shapely.ops import substring
+
+from outshine.terrain.ground_surface import route_area
 
 
 @dataclass(frozen=True)
@@ -17,6 +20,54 @@ class WaterSpan:
 
     def height(self, xy):
         return self.elevation + ((xy - self.origin) @ self.direction) * self.grade
+
+
+def _walk_bank_tail(end, approaches, water, width):
+    if not water.intersects(shapely.Point(end)):
+        return np.empty((0, 2))
+    tails = {}
+    for approach in approaches:
+        if approach.coords[-1] == end:
+            approach = shapely.reverse(approach)
+        prefix = substring(approach, 0, min(2 * width, approach.length))
+        dry = [
+            part
+            for part in shapely.get_parts(prefix.difference(water))
+            if part.geom_type == "LineString" and part.length > 1e-5
+        ]
+        if not dry:
+            continue
+        first = min(
+            dry, key=lambda part: approach.project(shapely.Point(part.coords[0]))
+        )
+        start, stop = sorted(
+            approach.project(shapely.Point(xy))
+            for xy in (first.coords[0], first.coords[-1])
+        )
+        tail = substring(approach, 0, min(start + width / 2, (start + stop) / 2))
+        tails[tail.wkb] = np.asarray(tail.coords)[1:]
+    return next(iter(tails.values())) if len(tails) == 1 else None
+
+
+def fit_walkway_span(route, landings, width, water, terrain):
+    ends = (route.coords[0], route.coords[-1])
+    first, last = (_walk_bank_tail(end, landings[end], water, width) for end in ends)
+    if first is None or last is None:
+        return None
+    axis = np.vstack((first[::-1], route.coords, last))
+    chord = axis[-1] - axis[0]
+    length = np.linalg.norm(chord)
+    if length == 0:
+        return None
+    direction = chord / length
+    if np.any(np.diff(np.asarray(route.coords), axis=0) @ direction <= 0):
+        return None
+    heights = terrain(axis[[0, -1]])
+    footprint = route_area(LineString(axis), width)
+    span = WaterSpan(
+        axis[0], direction, length, heights[0], (heights[1] - heights[0]) / length
+    )
+    return footprint, span
 
 
 def solve_water_span(footprint, routes, water, terrain):
