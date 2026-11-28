@@ -1161,7 +1161,9 @@ def assemble(
     meshes.bridge_networks = plan_road_bridge_networks(
         source, vertices, quads, viaducts, water_plan, crossing_space
     )
-    replaced = {deck.outline for deck in meshes.bridge_networks}
+    replaced = {
+        deck.outline for deck in meshes.bridge_networks if deck.outline is not None
+    }
     elevated = (*viaducts, *meshes.bridge_networks)
     viaducts = tuple(deck for deck in viaducts if deck.footprint not in replaced)
     meshes.road_bridges = plan_road_bridges(

@@ -401,7 +401,11 @@ class ReferenceScene:
             ),
             sand_area=self.sand_area,
         )
-        replaced = {network.outline for network in self.local.bridge_networks}
+        replaced = {
+            network.outline
+            for network in self.local.bridge_networks
+            if network.outline is not None
+        }
         self.viaducts = (
             *(deck for deck in self.viaducts if deck.footprint not in replaced),
             *self.local.bridge_networks,
