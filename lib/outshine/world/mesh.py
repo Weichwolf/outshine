@@ -1354,9 +1354,8 @@ def assemble(
             for polygon, properties, _ in buildings
             if properties.get("render_min_height", 0) == 0
             and properties.get("render_height", 0) > 0
-            and extent.covers(polygon)
         ],
-        source.height,
+        bridge_height,
     )
     by_footprint = {foundation.footprint: foundation for foundation in foundations}
     grade = partial(terrain_height, vertices)

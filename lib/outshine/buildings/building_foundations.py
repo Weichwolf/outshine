@@ -48,10 +48,13 @@ def building_foundations(footprints, height):
             (owners, np.broadcast_to(large[:, None], inside.shape)[inside])
         )
     elevations = height(corners)
+    covered = np.ones(len(footprints), dtype=bool)
+    np.logical_and.at(covered, owners, np.isfinite(elevations))
     low = np.full(len(footprints), np.inf)
     high = np.full(len(footprints), -np.inf)
     np.minimum.at(low, owners, elevations)
     np.maximum.at(high, owners, elevations)
+    footprints, low, high = footprints[covered], low[covered], high[covered]
     relief = high - low
     sole = low - np.where(relief > SINK_M, 2 * relief, SINK_M)
     apron = np.hypot(
@@ -71,6 +74,7 @@ def building_foundations(footprints, height):
         for footprint, top, bottom, reach in zip(
             footprints, high, sole, apron, strict=True
         )
+        if np.isfinite(top)
     ]
 
 
