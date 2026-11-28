@@ -414,6 +414,7 @@ def fit_bridge_levels(
     routes = passage_routes(source, eligible, domain, water, floors, blocked, stairs)
     if not routes:
         return None
+    required = {index for route in routes for index, _, _ in route.ceilings}
     raw_ground = GroundSections(vertices, quads, terrain, ())
     raw = [sample_profile(route, raw_ground) for route in routes]
     first = solve_profiles(routes, raw, eligible, np.zeros(len(eligible)))
@@ -431,7 +432,10 @@ def fit_bridge_levels(
         junctions, spans = bridge_junctions(
             source.features, planned, domain, water, roads, vertices, terrain
         )
-        if not spans:
+        joined = {id(span) for span in spans}
+        if any(
+            id(elevated[id(eligible[index])].span) not in joined for index in required
+        ):
             return None
         ground = GroundSections(vertices, quads, terrain, junctions)
         samples = [sample_profile(route, ground) for route in routes]
@@ -457,8 +461,15 @@ def bridge_terrain(
         source, decks, domain, water, roads, vertices, quads, terrain, stairs, floors
     )
     if plan is not None:
-        return plan
-    junctions, spans = bridge_junctions(
-        source.features, decks, domain, water, roads, vertices, terrain
-    )
-    return decks if spans else crossings, junctions, spans, []
+        decks, junctions, spans, passages = plan
+    else:
+        junctions, spans = bridge_junctions(
+            source.features, decks, domain, water, roads, vertices, terrain
+        )
+        passages = []
+    joined = {id(span) for span in spans}
+    decks = [
+        fitted if id(fitted.span) in joined else original
+        for original, fitted in zip(crossings, decks, strict=True)
+    ]
+    return decks, junctions, spans, passages

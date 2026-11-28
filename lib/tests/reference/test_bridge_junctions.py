@@ -17,6 +17,38 @@ from shapely.geometry import LineString, MultiLineString, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_an_infeasible_bridgehead_leaves_independent_bank_connections_intact(self):
+        water = box(-9, -80, 9, 80)
+        tags = {"class": "path", "subclass": "footway", "surface": "paved"}
+        features = [("water", water, {})]
+        crossings = []
+        for y, elevation in ((-50, 1.6), (50, 40.0)):
+            features.extend(
+                ("transportation", LineString([(start, y), (end, y)]), properties)
+                for start, end, properties in (
+                    (-75, -10, tags),
+                    (-10, 10, tags | {"brunnel": "bridge"}),
+                    (10, 75, tags),
+                )
+            )
+            deck = box(-10, y - 0.9, 10, y + 0.9)
+            span = WaterSpan(np.array([-10, y]), np.array([1, 0]), 20, elevation, 0)
+            crossings.append(WaterCrossing(deck, span, shapely.Polygon(), 1))
+        source = SimpleNamespace(
+            height=lambda xy: np.ones(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.array([111000.0, 111000.0]),
+            features=features,
+        )
+        meshes = assemble(source, 80, crossings=crossings)
+        for x in (-10.01, 10.01):
+            joined = support_height(meshes["sidewalk"], (x, -50)).max()
+            self.assertAlmostEqual(joined, 1.6, delta=0.002)
+            unchanged = support_height(meshes["sidewalk"], (x, 50)).max()
+            self.assertAlmostEqual(unchanged, 1.0)
+
     def test_connected_footbridge_without_outline_has_its_own_deck(self):
         tags = {"class": "path", "subclass": "footway", "surface": "paved"}
         route = LineString([(-16, 0), (16, 0)])
