@@ -3,13 +3,45 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.transport.bridges import WaterCrossing, slab
+from outshine.transport.cycleway_approaches import covered_stairway
 from outshine.transport.stairs import fit_stairway
+from outshine.transport.water_span import WaterSpan
 from outshine.world.mesh import Meshes, ground_surfaces, terrain_grid
 from outshine.world.scene import support_height
 from shapely.geometry import LineString, box
 
 
 class StairwayTest(unittest.TestCase):
+    def test_underdeck_stairs_keep_both_ports_and_full_width_clearance(self):
+        route = LineString([(0, 0), (4, 0), (12, 0)])
+        ground = lambda xy: xy[:, 0] / 4
+        stair = fit_stairway(route, 1.8, ground)
+        roof = box(-0.4, -3, 3.5, 3)
+        span = WaterSpan(np.array([0, 0]), np.array([1, 0]), 80, 2.7, 0)
+        crossing = WaterCrossing(roof, span, roof, 1)
+        fitted, recess = covered_stairway(
+            route, 1.8, ground, stair, crossing, shapely.Polygon()
+        )
+        self.assertIsNotNone(recess)
+        meshes = Meshes()
+        slab(meshes, "deck", roof, span.height, crossing.thickness, recess=recess)
+        for old, new in zip(stair.ports, fitted.ports, strict=True):
+            np.testing.assert_array_equal(old.edge, new.edge)
+            self.assertEqual(old.elevation, new.elevation)
+        for tread, floor in zip(fitted.treads, fitted.heights, strict=True):
+            for xy in shapely.get_coordinates(tread.intersection(roof)):
+                self.assertGreaterEqual(
+                    min(support_height(meshes["deck"], xy)) - floor, 2.1
+                )
+        np.testing.assert_allclose(
+            np.sort(support_height(meshes["deck"], (2, 2.5))), [0.7, 2.7]
+        )
+        self.assertEqual(
+            covered_stairway(route, 1.8, ground, stair, crossing, box(-1, -1, 1, 1)),
+            (None, None),
+        )
+
     def test_ground_without_stairs_keeps_its_walkable_surface(self):
         source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=[])
         meshes = Meshes()

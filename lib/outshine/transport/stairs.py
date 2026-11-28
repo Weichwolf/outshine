@@ -26,7 +26,7 @@ class Stairway:
     sections: np.ndarray
 
 
-def fit_riser_counts(heights, capacities, count):
+def fit_riser_counts(heights, capacities, count, ceilings=None):
     if capacities.sum() < count:
         return None
     levels = np.linspace(heights[0], heights[-1], count + 1)
@@ -35,6 +35,9 @@ def fit_riser_counts(heights, capacities, count):
     parents = np.empty((len(capacities), count + 1), dtype=int)
     for i, (capacity, target) in enumerate(zip(capacities, heights[1:], strict=True)):
         previous = cost
+        if ceilings is not None:
+            allowed = levels <= ceilings[i]
+            previous[~allowed] = np.inf
         cost = (levels - target) ** 2
         window = deque()
         for j in range(count + 1):
@@ -45,13 +48,33 @@ def fit_riser_counts(heights, capacities, count):
             window.append(j)
             parents[i, j] = window[0]
             cost[j] += previous[window[0]]
+        if ceilings is not None:
+            cost[~allowed] = np.inf
+    if not np.isfinite(cost[-1]):
+        return None
     state = np.full(len(heights), count)
     for i in reversed(range(len(capacities))):
         state[i] = parents[i, state[i + 1]]
     return state, levels
 
 
-def flight_sections(points, lengths, width, heights):
+def riser_layout(heights, run, ceilings):
+    rise = abs(heights[-1] - heights[0])
+    if rise < 0.10:
+        return None
+    fewest = int(np.ceil(rise / 0.20))
+    preferred = max(round(rise / 0.16), fewest)
+    minimum = preferred if ceilings is None else fewest
+    for count in range(preferred, minimum - 1, -1):
+        depth = np.clip(0.63 - 2 * rise / count, 0.27, 0.40)
+        capacities = (np.maximum(0, run) / depth).astype(int)
+        fit = fit_riser_counts(heights, capacities, count, ceilings)
+        if fit is not None:
+            return *fit, depth
+    return None
+
+
+def flight_sections(points, lengths, width, heights, ceiling=None):
     along = np.diff(points, axis=0) / lengths[:, None]
     side = along[:, [1, 0]] * [1, -1] * (0.5 * width)
     corner_length = 1 + (along[:-1] * along[1:]).sum(axis=1)
@@ -62,16 +85,18 @@ def flight_sections(points, lengths, width, heights):
     )
     start = abs((miter[:-1] * along).sum(axis=1))
     end = lengths - abs((miter[1:] * along).sum(axis=1))
-    rise = abs(heights[-1] - heights[0])
-    if rise < 0.10:
-        return None
-    count = max(round(rise / 0.16), int(np.ceil(rise / 0.20)))
-    depth = np.clip(0.63 - 2 * rise / count, 0.27, 0.40)
-    capacities = (np.maximum(0, end - start) / depth).astype(int)
-    fit = fit_riser_counts(heights, capacities, count)
+    ceilings = None
+    if ceiling is not None:
+        left, right = points + miter, points - miter
+        ceilings = ceiling(
+            shapely.polygons(
+                np.stack((left[:-1], right[:-1], right[1:], left[1:]), axis=1)
+            )
+        )
+    fit = riser_layout(heights, end - start, ceilings)
     if fit is None:
         return None
-    state, levels = fit
+    state, levels, depth = fit
     corners, surfaces = [], []
     for i, risers in enumerate(np.diff(state)):
         offset = 0.5 * (start[i] + end[i] - risers * depth)
@@ -88,12 +113,12 @@ def flight_sections(points, lengths, width, heights):
     return np.asarray(corners), np.asarray(surfaces)
 
 
-def fit_stairway(line, width, height, material="sidewalk"):
+def fit_stairway(line, width, height, material="sidewalk", *, ceiling=None):
     points = np.asarray(line.coords)
     lengths = np.linalg.norm(np.diff(points, axis=0), axis=1)
     if not len(lengths) or np.any(lengths <= 1e-6):
         return None
-    result = flight_sections(points, lengths, width, height(points))
+    result = flight_sections(points, lengths, width, height(points), ceiling)
     if result is None:
         return None
     return stairway_from_treads(points, *result, material)

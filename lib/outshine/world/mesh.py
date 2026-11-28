@@ -749,7 +749,6 @@ def ground_surfaces(
                     openings,
                     carriageway_footprint(roads),
                     *structures,
-                    *(c.footprint for c in crossings),
                     *(
                         item.footprint
                         for item in [*approaches, *links, *landings, *aprons]
@@ -757,12 +756,23 @@ def ground_surfaces(
                 ]
             ),
             stairs,
+            water=bodies,
         )
     )
+    stair_recesses = {}
     for landing in cycleways:
+        if landing.recess is not None:
+            stair_recesses.setdefault(id(landing.span), []).append(landing.recess)
         for index, stair, link in landing.stairs:
             stairs[index] = stair
             links.append(link)
+    if stair_recesses:
+        crossings = [
+            replace(c, stair_recess=shapely.union_all(stair_recesses[id(c.span)]))
+            if id(c.span) in stair_recesses
+            else c
+            for c in crossings
+        ]
     carried = junction_pavement(transport, crossings, junctions, joined_spans, roads)
     if routes:
         pavement = track_paving.intersection(junction_area, grid_size=1e-6)
