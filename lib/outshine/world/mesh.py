@@ -766,6 +766,10 @@ def ground_surfaces(
         for index, stair, link in landing.stairs:
             stairs[index] = stair
             links.append(link)
+        for footway in landing.footways:
+            links.extend(footway.links)
+            if footway.stair is not None:
+                stairs.append(footway.stair)
     if stair_recesses:
         crossings = [
             replace(c, stair_recess=shapely.union_all(stair_recesses[id(c.span)]))
@@ -1253,7 +1257,8 @@ def ground_surfaces(
     draw_tram_rails(meshes, routes, junctions)
     walk_edges = {}
     for link in links:
-        walk_edges.setdefault(link.span_id, []).append(link.deck_edge)
+        if link.span_id is not None:
+            walk_edges.setdefault(link.span_id, []).append(link.deck_edge)
     for landing in cycleways:
         walk_edges.setdefault(id(landing.span), []).append(landing.path.joined_edge)
     return (
