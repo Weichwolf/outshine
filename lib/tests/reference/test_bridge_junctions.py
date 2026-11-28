@@ -17,6 +17,40 @@ from shapely.geometry import LineString, MultiLineString, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_mapped_walking_route_opens_the_actual_side_exit(self):
+        tags = {"class": "path", "subclass": "footway", "surface": "paved"}
+        water = box(-9, -50, 9, 50)
+        landing = LineString([(10, 0), (10, 4), (26, 15)])
+        source = SimpleNamespace(
+            height=lambda xy: 1.3 - 0.3 * np.maximum(6 - abs(xy[:, 0]), 0),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.array([111000.0, 111000.0]),
+            features=[
+                ("water", water, {}),
+                ("transportation", LineString([(-45, 0), (-12, 0)]), tags),
+                (
+                    "transportation",
+                    LineString([(-12, 0), (10, 0)]),
+                    tags | {"brunnel": "bridge"},
+                ),
+                ("transportation", landing, tags),
+            ],
+        )
+        span = WaterSpan(np.array([-12, 0]), np.array([1, 0]), 24, 1.3, 0.0)
+        crossing = WaterCrossing(box(-12, -0.9, 12, 0.9), span, shapely.Polygon(), 1)
+        meshes = assemble(source, 50, crossings=[crossing])
+        points, faces = meshes["bridge metal"]
+        panels = shapely.polygons(np.asarray(points)[np.asarray(faces), :2])
+        guards = shapely.union_all(panels[shapely.area(panels) > 0])
+        walking_strip = box(9.3, 0.4, 10.7, 1.4)
+        self.assertTrue(guards.disjoint(walking_strip))
+        self.assertTrue(guards.intersects(box(-1, 0.7, 1, 0.9)))
+        bank = support_height(meshes["sidewalk"], (10, 0.91)).max()
+        deck = support_height(meshes["bridge deck"], (10, 0.89)).max()
+        self.assertAlmostEqual(bank, deck, delta=0.002)
+
     def test_an_infeasible_bridgehead_leaves_independent_bank_connections_intact(self):
         water = box(-9, -80, 9, 80)
         tags = {"class": "path", "subclass": "footway", "surface": "paved"}

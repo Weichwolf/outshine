@@ -13,6 +13,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import at_grade_width, path_material, route_area
 from outshine.transport.bridge_junctions import (
+    bank_walk_openings,
     bridge_junctions,
     connected_bridge_crossings,
     deck_bank_contacts,
@@ -472,4 +473,5 @@ def bridge_terrain(
         fitted if id(fitted.span) in joined else original
         for original, fitted in zip(crossings, decks, strict=True)
     ]
+    decks = bank_walk_openings(source.features, decks, junctions, joined)
     return decks, junctions, spans, passages
