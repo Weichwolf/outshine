@@ -99,18 +99,19 @@ def transverse_contacts(line, crossings, water):
                 yield i, a, b
 
 
-def route_sections(line, width):
+def route_sections(line, width, *, keep_knots=True):
     knots = np.r_[
         0, np.linalg.norm(np.diff(np.asarray(line.coords), axis=0), axis=1).cumsum()
     ]
     regular = np.linspace(
         0, knots[-1], 1 + int(np.ceil(knots[-1] / PROFILE_SPACING_M))
     )[1:-1]
-    nearest = np.minimum(
-        abs(regular - knots[np.searchsorted(knots, regular)]),
-        abs(regular - knots[np.searchsorted(knots, regular) - 1]),
-    )
-    station = np.sort(np.r_[knots, regular[nearest > 0.025]])
+    if keep_knots:
+        slot = np.searchsorted(knots, regular)
+        nearest = np.minimum(abs(regular - knots[slot]), abs(regular - knots[slot - 1]))
+        station = np.sort(np.r_[knots, regular[nearest > 0.025]])
+    else:
+        station = np.r_[0, regular, knots[-1]]
     xy = shapely.get_coordinates(shapely.line_interpolate_point(line, station))
     delta = np.diff(xy, axis=0)
     distances = np.linalg.norm(delta, axis=1)

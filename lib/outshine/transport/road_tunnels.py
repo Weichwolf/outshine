@@ -22,7 +22,9 @@ from outshine.transport.elevated_rail import TRACK_HALF_WIDTH
 from outshine.transport.passage_pavement import (
     MAXIMUM_GRADE,
     GroundSections,
+    pavement_ground_overlay,
     sample_profile,
+    triangle_weights,
 )
 from outshine.transport.tunnel_earthworks import (
     CoverLift,
@@ -102,33 +104,16 @@ def _tunnel_approach(links, point, kind, hints):
     return candidates[0] if len(candidates) == 1 else None
 
 
-def _triangle_weights(triangles, points):
-    a, b, c = triangles.transpose(1, 0, 2)
-    u, v, world = b - a, c - a, points - a
-    cross = lambda x, y: x[:, 0] * y[:, 1] - x[:, 1] * y[:, 0]
-    det = cross(u, v)
-    beta, gamma = cross(world, v) / det, cross(u, world) / det
-    return np.c_[1 - beta - gamma, beta, gamma]
-
-
 def ground_cover_constraints(pavement, terrain, height, vertices, faces):
-    xy = pavement.points[pavement.triangles]
-    panels = shapely.polygons(xy)
-    face, ground = terrain.query(panels, "intersects")
-    points, owner = shapely.get_coordinates(
-        shapely.intersection(panels[face], terrain.geometries[ground]),
-        return_index=True,
-    )
-    weights = _triangle_weights(xy[face[owner]], points)
-    road = pavement.triangles[face[owner]]
-    ground = faces[ground[owner]]
+    road, ground, points, weights = pavement_ground_overlay(pavement, terrain)
+    ground = faces[ground]
     offsets = (pavement.offsets[road] * weights).sum(axis=1)
     return CoverOverlay(
         pavement.sections[road],
         weights,
         height(points) - offsets,
         ground,
-        _triangle_weights(vertices[ground, :2], points),
+        triangle_weights(vertices[ground, :2], points),
     )
 
 

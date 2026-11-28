@@ -132,6 +132,42 @@ class LocalScene:
         return approaches
 
     @cached_property
+    def road_bridge_context(self):
+        transport = {
+            tile: layers["transportation"]
+            for tile, layers in self.road_terrain.vectors.items()
+            if "transportation" in layers
+        }
+        approaches = {}
+        for portal in route_graph(transport).portals:
+            _, level, role, _, _ = portal.structure.domain
+            if (
+                role != "bridge"
+                or level <= 0
+                or "motor" not in (portal.enter_modes | portal.exit_modes)
+            ):
+                continue
+            mouth, lead = self.metric(
+                *np.asarray(
+                    [geography(portal.ground.point), geography(portal.ground_next)]
+                ).T
+            )
+            approaches[level, tuple(np.round(mouth, 6))] = lead
+        features = [
+            (line, tags)
+            for tile, layer in transport.items()
+            for _, line, tags in self.metric_features(
+                {"tile": tile}, ("transportation",), {"transportation": layer}
+            )
+            if not tags.get("brunnel")
+            and not tags.get("layer", 0)
+            and tags.get("class") in (*ROAD_WIDTH, "rail", "transit")
+            and "LineString" in line.geom_type
+        ]
+        features.extend((line, {"class": "transit"}) for line in self.street_tram_lines)
+        return approaches, features
+
+    @cached_property
     def ground_tile_joins(self):
         graph = self.transport_graph
         joined = []

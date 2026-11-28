@@ -93,6 +93,27 @@ def profile_triangles(count, width=3):
     return (cells[:, None] + [0, 1, width + 1, 0, width + 1, width]).reshape(-1, 3)
 
 
+def triangle_weights(triangles, points):
+    a, b, c = triangles.transpose(1, 0, 2)
+    u, v, world = b - a, c - a, points - a
+    cross = lambda x, y: x[:, 0] * y[:, 1] - x[:, 1] * y[:, 0]
+    det = cross(u, v)
+    beta, gamma = cross(world, v) / det, cross(u, world) / det
+    return np.c_[1 - beta - gamma, beta, gamma]
+
+
+def pavement_ground_overlay(pavement, terrain):
+    xy = pavement.points[pavement.triangles]
+    panels = shapely.polygons(xy)
+    face, ground = terrain.query(panels, "intersects")
+    points, owner = shapely.get_coordinates(
+        shapely.intersection(panels[face], terrain.geometries[ground]),
+        return_index=True,
+    )
+    weights = triangle_weights(xy[face[owner]], points)
+    return pavement.triangles[face[owner]], ground[owner], points, weights
+
+
 def endpoint_crossfall(route, heights, centre):
     offsets = np.zeros_like(heights)
     stair_ends = {contact.end for contact in route.stair_contacts}
