@@ -234,7 +234,9 @@ class VegetationAtlas:
         self.dry_pans = {}
         for row in self.manifest.get("dry_pans", ()):
             for tile in row["tiles"]:
-                self.dry_pans.setdefault(tuple(tile), set()).add(row["landcover_id"])
+                self.dry_pans.setdefault(tuple(tile), {})[row["landcover_id"]] = (
+                    row.get("standing_dead")
+                )
         self._tiles = lru_cache(maxsize=12)(self._load_tile)
 
     def _load_tile(self, name):

@@ -108,6 +108,7 @@ def stem_profile(plan, scale, *, oak, grounded, seed):
     widths = (radius / length) * rng.uniform(0.75, 1.25, 3)
     scar_samples = [-1.25, -0.55, 0.24, 0.7, 1.4] if grounded else [0.4]
     scar_sections = knots + widths * np.asarray(scar_samples)[:, None]
+    scar_sections = scar_sections[(scar_sections > 0) & (scar_sections < 1)]
     body = np.linspace(0, 1, 43 if grounded else 10)
     t = np.unique(
         np.round(
@@ -117,7 +118,7 @@ def stem_profile(plan, scale, *, oak, grounded, seed):
                 collar_end,
                 body[body > collar_end],
                 joints,
-                scar_sections.ravel(),
+                scar_sections,
             ],
             10,
         )

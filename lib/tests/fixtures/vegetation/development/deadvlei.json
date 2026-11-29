@@ -22,6 +22,15 @@
       "heading_deg": 190,
       "pitch_deg": -7,
       "support": "unpaved path"
+    },
+    {
+      "id": "Deadvlei-Stem",
+      "latitude": -24.7597257,
+      "longitude": 15.2929439,
+      "offset_east_north_m": [-16.2, 2.6],
+      "heading_deg": 274,
+      "pitch_deg": 13,
+      "support": "ground"
     }
   ],
   "walks": {

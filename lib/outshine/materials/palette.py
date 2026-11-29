@@ -1,5 +1,6 @@
 from outshine.buildings.modelling.material_schema import colour, srgb_to_linear
 from outshine.materials.aeolian_sand import SAND_PROFILES
+from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.terrain.land_cover import PARCEL_SURFACES
 
@@ -20,6 +21,8 @@ SURFACES = {
     "umbrella thorn bark": ((0.118, 0.102, 0.082), 0.89),
     "umbrella thorn foliage": ((0.105, 0.165, 0.045), 0.74),
     "umbrella thorn shaded foliage": ((0.067, 0.110, 0.034), 0.76),
+    BARK: ((0.053, 0.045, 0.038), 0.94),
+    HEARTWOOD: ((0.203, 0.172, 0.140), 0.93),
     "joshua tree bark": ((0.144, 0.116, 0.086), 0.92),
     "mojave yucca bark": ((0.133, 0.109, 0.077), 0.91),
     "joshua tree leaves": ((0.180, 0.219, 0.087), 0.75),
