@@ -153,6 +153,24 @@ void main() {
                         rtol=0,
                     )
 
+    def test_cloud_layer_uses_the_same_highland_surface_sample_for_neighboring_cameras(
+        self,
+    ):
+        sample = {"elevation_m": 3940, "temperature_c": 4.3, "dew_point_c": 4.2}
+        for longitude, latitude in (
+            (-79.22314363, -2.78295442),
+            (-79.22244778, -2.7827814),
+        ):
+            args = ("overcast", longitude, latitude, (0, 0), 0, 2083)
+            default = cloud_profile(*args)
+            weather = cloud_profile(*args, surface_weather=sample)
+            self.assertEqual(default.layer[:2], (0.90, 1.36))
+            np.testing.assert_allclose(weather.layer[:2], (3.9525, 4.4125))
+            self.assertEqual(default.layer[2:], weather.layer[2:])
+            self.assertNotEqual(default.archive_key, weather.archive_key)
+        with self.assertRaisesRegex(ValueError, "dew point"):
+            cloud_profile(*args, surface_weather=sample | {"dew_point_c": 5})
+
     def test_cloud_sky_keeps_its_advected_field_and_direct_light(self):
         def profile(name, elapsed):
             return cloud_profile(name, 16.22, 48.24, (0, 0), elapsed, 2083)

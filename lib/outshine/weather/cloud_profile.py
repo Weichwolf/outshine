@@ -1,7 +1,8 @@
-"""Seeded, wind-advected cloud fields for the Vienna sky reference."""
+"""Seeded, wind-advected cloud fields for the reference sky."""
 
 from dataclasses import dataclass
 from functools import cache
+from math import isfinite
 
 import numpy as np
 from scipy.ndimage import gaussian_filter
@@ -31,16 +32,35 @@ class CloudProfile:
         return origin
 
 
-def cloud_profile(weather, longitude, latitude, eye_xy, elapsed_s, seed):
+def cloud_base_km(elevation_m, temperature_c, dew_point_c):
+    if (
+        not all(map(isfinite, (elevation_m, temperature_c, dew_point_c)))
+        or dew_point_c > temperature_c
+    ):
+        raise ValueError(
+            "finite surface weather with dew point at or below temperature required"
+        )
+    # Estimate the lifting condensation level at 125 m/K above the station.
+    return max(0.0, (elevation_m + 125 * (temperature_c - dew_point_c)) / 1000)
+
+
+def cloud_profile(
+    weather, longitude, latitude, eye_xy, elapsed_s, seed, *, surface_weather=None
+):
     settings = {
         "broken-cloud": (1, (1.45, 2.95, 0.58, 5.5)),
         "overcast": (2, (0.90, 1.36, 0.37, 18.0)),
     }.get(weather)
     if settings is None:
         return None
+    kind, layer = settings
+    if surface_weather is not None:
+        bottom, top, threshold, extinction = layer
+        base = cloud_base_km(**surface_weather)
+        layer = (base, base + (top - bottom), threshold, extinction)
     site = np.asarray((longitude - 16, latitude - 48)) * KM_PER_DEGREE
     origin = site + np.asarray(eye_xy) * 0.001 - WIND_KM_S * elapsed_s
-    return CloudProfile(*settings, tuple(origin), seed)
+    return CloudProfile(kind, layer, tuple(origin), seed)
 
 
 @cache
