@@ -13,11 +13,18 @@ MEDIUM_INLINE float mediumTopReach(MEDIUM_ARG medium, float radiusKm, float cosZ
 }
 
 MEDIUM_INLINE float mediumGroundReach(MEDIUM_ARG medium, float radiusKm, float cosZenith) {
-  const float under = radiusKm * radiusKm * (cosZenith * cosZenith - 1.0f) +
-                      medium.BottomRadiusKm * medium.BottomRadiusKm;
+  if (cosZenith >= 0.0f) { return -1.0f; }
+  // Occultation uses an inward bias. Treat origins at or below the surface
+  // as immediate ground hits for inward rays.
+  const float radius = max(radiusKm, medium.BottomRadiusKm);
+  const float start = -radius * cosZenith;
+  const float above =
+      (radius - medium.BottomRadiusKm) * (radius + medium.BottomRadiusKm);
+  const float under = start * start - above;
   if (under < 0.0f) { return -1.0f; }
-  const float entry = -radiusKm * cosZenith - sqrt(under);
-  return entry >= 0.0f ? entry : -1.0f;
+  // The conjugate form resolves the near hit without subtracting two
+  // nearly equal distances at low altitude.
+  return above / (start + sqrt(under));
 }
 
 MEDIUM_INLINE float
