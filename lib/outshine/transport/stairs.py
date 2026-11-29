@@ -212,3 +212,21 @@ def local_stairways(features, domain, water, height, *, carried=()):
         ):
             accepted.append(stair)
     return accepted
+
+
+def draw_suspended_stair(meshes, stair, depth):
+    sections, z = stair.sections, stair.heights
+    xy = np.stack((sections[:-1], sections[1:]), axis=1)
+    above = np.broadcast_to(z[:, None, None, None], (*xy.shape[:-1], 1))
+    treads = np.concatenate((xy, above), axis=-1).reshape(-1, 3)
+    tread = 4 * np.arange(len(z))[:, None]
+    faces = (tread + [0, 2, 3, 0, 3, 1]).reshape(-1, 3)
+    meshes.add(stair.material, treads, faces)
+    smooth = np.r_[z[0], (z[:-1] + z[1:]) / 2, z[-1]] - depth
+    below = np.c_[sections.reshape(-1, 2), np.repeat(smooth, 2)]
+    bed = 2 * np.arange(len(z))[:, None] + len(treads)
+    soffit = (bed + [0, 3, 2, 0, 1, 3]).reshape(-1, 3)
+    a, b, c, d = (tread + np.arange(4)).T
+    lo, ro, le, re = (bed + np.arange(4)).T
+    sides = np.c_[a, lo, le, a, le, c, b, d, re, b, re, ro].reshape(-1, 3)
+    meshes.add("bridge deck", np.vstack((treads, below)), np.vstack((soffit, sides)))

@@ -408,7 +408,7 @@ def _guard_openings(outline, deck, approaches):
     return [*ends, *(a.mouth_edge for a in approaches)]
 
 
-def draw_viaduct(meshes, deck, height, approaches=(), *, extent=None):
+def draw_viaduct(meshes, deck, height, approaches=(), *, extent=None, foot_access=()):
     if deck.supports is not None and extent is not None:
         target = meshes
 
@@ -436,7 +436,7 @@ def draw_viaduct(meshes, deck, height, approaches=(), *, extent=None):
         meshes,
         outline,
         deck,
-        _guard_openings(outline, deck, approaches),
+        [*_guard_openings(outline, deck, approaches), *foot_access],
         all_edges=True,
         join_corners=True,
     )

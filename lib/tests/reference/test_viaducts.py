@@ -20,6 +20,74 @@ from outshine.world.mesh import Meshes, assemble
 
 
 class ViaductTest(unittest.TestCase):
+    def test_mapped_side_stair_opens_the_guard_only_after_a_deck_fit(self):
+        outline = shapely.box(-20, -4, 20, 4)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        steps = {"class": "path", "subclass": "steps", "surface": "paved"}
+        features = [
+            ("transportation", outline, bridge | {"class": "bridge"}),
+            (
+                "transportation",
+                shapely.LineString([(-25, 0), (25, 0)]),
+                bridge | {"class": "minor"},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(-25, -3.1), (25, -3.1)]),
+                bridge | {"class": "path", "subclass": "footway"},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(12, -11), (12, 11)]),
+                {"class": "minor"},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(-5, -24), (-5, -2.8)]),
+                steps,
+            ),
+        ]
+        source = SimpleNamespace(features=features, height=lambda xy: np.zeros(len(xy)))
+        extent = shapely.box(-29, -29, 29, 29)
+        decks = local_viaducts(source.features, extent, source.height)
+        (deck,) = decks
+        mesh = assemble(source, 29, decks)
+        (access,) = mesh.viaduct_stairs
+        heights = access.flight.heights
+        self.assertLessEqual(np.diff(heights).max(), 0.20)
+        self.assertLessEqual(np.count_nonzero(np.diff(heights)), 36)
+        self.assertEqual(access.flight.ports[0].elevation, 0.0)
+        mouth = np.linspace(*np.asarray(access.mouth_edge.coords), num=11)[1:-1]
+        np.testing.assert_allclose(
+            indexed_surface_elevations(mesh[access.flight.material])(mouth),
+            deck.height(mouth),
+        )
+        guard = indexed_surface_elevations(mesh["bridge metal"])
+        self.assertTrue(np.isneginf(guard(np.array([[-5, -3.92]])))[0])
+        self.assertAlmostEqual(guard(np.array([[-7, -3.92]]))[0], heights[-1] + 1.05)
+        features[-1] = (
+            "transportation",
+            shapely.LineString([(-5, -24), (-5, -4.5)]),
+            steps,
+        )
+        detached = assemble(source, 29, decks)
+        self.assertFalse(detached.viaduct_stairs)
+        guard = indexed_surface_elevations(detached["bridge metal"])
+        self.assertAlmostEqual(guard(np.array([[-5, -3.92]]))[0], heights[-1] + 1.05)
+        features[-1] = (
+            "transportation",
+            shapely.LineString([(-5, -24), (-5, -2.8)]),
+            steps,
+        )
+        features.append(
+            (
+                "transportation",
+                shapely.LineString([(-5, -2.8), (-8, 3)]),
+                {"class": "path", "subclass": "footway"},
+            )
+        )
+        self.assertFalse(assemble(source, 29, decks).viaduct_stairs)
+
     def test_guards_follow_stepped_edges_and_leave_connected_mouths_open(self):
         outline = shapely.Polygon(
             [(-15, -5), (0, -5), (0, -7), (7, -7), (7, -5), (15, -5), (15, 5), (-15, 5)]

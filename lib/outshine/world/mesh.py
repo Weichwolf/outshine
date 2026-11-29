@@ -147,6 +147,7 @@ from outshine.transport.tram_rails import (
     street_tram_surfaces,
 )
 from outshine.transport.tram_routes import tram_routes
+from outshine.transport.viaduct_stairs import draw_viaduct_stair, plan_viaduct_stairs
 from outshine.transport.viaducts import Viaduct, draw_viaduct
 from outshine.water.shore_grade import SHORE_REACH_M, bridge_revetments, shore_grade
 from outshine.water.water_surface import (
@@ -166,6 +167,7 @@ class Meshes(dict):
     surface_platforms = ()
     road_bridges = ()
     bridge_networks = ()
+    viaduct_stairs = ()
     rail_tunnels = ()
     funiculars = ()
     rail_deck_hardware = frozenset()
@@ -746,6 +748,19 @@ def ground_surfaces(
         path for bridge in meshes.pedestrian_overpasses for path in bridge.flights
     }
     roads = at_grade_routes(paved, extent, replaced_paths=carried_stairs)
+    meshes.viaduct_stairs = plan_viaduct_stairs(
+        source.features,
+        [deck for deck in viaducts if isinstance(deck, Viaduct)],
+        extent,
+        shapely.union_all([*structures, *(a.footprint for a in approaches)]),
+        bodies,
+        carriageway_footprint(roads),
+        height,
+    )
+    carried_stairs.update(access.source for access in meshes.viaduct_stairs)
+    if meshes.viaduct_stairs:
+        roads = at_grade_routes(paved, extent, replaced_paths=carried_stairs)
+    elevated_stairs += tuple(access.flight for access in meshes.viaduct_stairs)
     stairs = [
         *elevated_stairs,
         *local_stairways(
@@ -913,13 +928,19 @@ def ground_surfaces(
         )
     names = dict(enumerate(("ground", "water", *ROUTE_MATERIALS)))
     first_stair = len(names)
+    access_aprons = tuple(
+        piece for access in meshes.viaduct_stairs for piece in access.apron
+    )
     earthworks = (
         [(passage, passage.route.material) for passage in passages]
         + [(walk.floor, walk.floor.route.material) for walk in bridge_walks]
         + [(landing.path, landing.path.route.material) for landing in cycleways]
         + [(path, path.route.material) for path in lower_cycleways]
         + [(link, link.material) for link in links]
-        + [(landing, landing.material) for landing in [*landings, *aprons]]
+        + [
+            (landing, landing.material)
+            for landing in [*landings, *aprons, *access_aprons]
+        ]
         + [(a, "road") for a in approaches if a.footprint.intersects(extent)]
         + [(slope, "ground") for slope in bank_grades]
         + [
@@ -1369,6 +1390,10 @@ def ground_surfaces(
     deck_stair_edges = [
         *(link.stair_edge for link in links),
         *(edge for bridge in meshes.pedestrian_overpasses for edge in bridge.contacts),
+        *(
+            shapely.LineString(access.flight.ports[-1].edge)
+            for access in meshes.viaduct_stairs
+        ),
     ]
     stair_limit = shapely.LineString()
     if stairs:
@@ -1675,6 +1700,8 @@ def ground_surfaces(
         draw_rail_tunnel(meshes, tunnel, height)
     for route in meshes.funiculars:
         draw_funicular(meshes, route, height)
+    for access in meshes.viaduct_stairs:
+        draw_viaduct_stair(meshes, access, height)
     meshes.rail_deck_hardware = frozenset(
         track for formation, _ in surface_rails for track in formation.deck_hardware
     )
@@ -1701,7 +1728,7 @@ def ground_surfaces(
     draw_stair_guards(
         meshes,
         [stair for stair in stairs if id(stair) not in station_stair_ids],
-        [*landings, *aprons, *meshes.surface_platforms],
+        [*landings, *aprons, *access_aprons, *meshes.surface_platforms],
         [*passage_ports, *deck_stair_edges],
     )
     draw_stair_guards(
@@ -2034,7 +2061,16 @@ def assemble(
         meshes, crossings, bodies, bridge_height, approaches, walk_edges=walk_edges
     )
     for viaduct in viaducts:
-        draw_viaduct(meshes, viaduct, source.height, approaches, extent=extent)
+        draw_viaduct(
+            meshes,
+            viaduct,
+            source.height,
+            approaches,
+            extent=extent,
+            foot_access=(
+                a.mouth_edge for a in meshes.viaduct_stairs if a.deck is viaduct
+            ),
+        )
     for deck in meshes.road_bridges:
         draw_road_bridge(meshes, deck, grade, extent)
     for deck in meshes.bridge_networks:
