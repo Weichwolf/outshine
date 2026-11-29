@@ -13,6 +13,7 @@ from outshine.rendering.passage_light import (
     near_lower_deck,
     passage_probe_regions,
 )
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 from outshine.world.scene import support_height
 
@@ -82,6 +83,34 @@ class BuildingPassageTest(unittest.TestCase):
         mask = np.ptp(walls[:, :, 1], axis=1) < 1e-7
         blocked = (walls[:, :, 0].min(axis=1) < 0) & (walls[:, :, 0].max(axis=1) > 0)
         self.assertFalse((at_eye & mask & blocked).any())
+
+    def test_lower_bridge_walk_opens_two_buildings_along_the_connected_route(self):
+        bridge = FOOTWAY | {"brunnel": "bridge", "layer": 1}
+        roof = {"class": "bridge", "brunnel": "bridge", "layer": 2}
+        world = assemble(
+            Survey(
+                [
+                    ("building", self.block, HOUSE),
+                    ("building", shapely.box(-4, 7, 4, 13), HOUSE),
+                    ("transportation", shapely.box(-4, -7, 4, 16), roof),
+                    ("transportation", line((0, -13), (0, -5)), FOOTWAY),
+                    ("transportation", self.tunnel, bridge),
+                    ("transportation", line((0, 5), (0, 11)), FOOTWAY),
+                    ("transportation", line((0, 11), (0, 15)), bridge),
+                ]
+            ),
+            20,
+        )
+        self.assertEqual(len(world.covered_walks), 2)
+        route = indexed_surface_elevations(world["paving"])
+        y, x = np.meshgrid(np.linspace(-12.9, 14.9, 279), [-0.75, 0, 0.75])
+        z = route(np.c_[x.ravel(), y.ravel()]).reshape(y.shape)
+        self.assertTrue(np.isfinite(z).all())
+        self.assertLessEqual(np.max(abs(np.diff(z))) / 0.1, 0.08001)
+        for y in (-4.9, 0, 4.9, 7.1, 10, 12.9):
+            floor = route([[0, y]])[0]
+            ceiling = support_height(world["wall"], (0, y))
+            self.assertGreaterEqual(ceiling.min() - floor, 2.5999)
 
     def test_irradiance_region_covers_linked_sloping_walks(self):
         walks = []
