@@ -5,9 +5,10 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.terrain.native_tracks import MONGOLIAN_MANCHURIAN_GRASSLAND, native_tracks
 from outshine.vegetation.open_cover import PATAGONIAN, RegionalOpenCover
 from outshine.vegetation.plant_sites import scatter_mesh
-from shapely.geometry import box
+from shapely.geometry import LineString, box
 
 
 def slope(lower, upper):
@@ -16,6 +17,57 @@ def slope(lower, upper):
 
 
 class RegionalOpenCoverTest(unittest.TestCase):
+    def test_steppe_regrows_between_wheel_tracks_on_the_solved_road(self):
+        source = SimpleNamespace(
+            lon=105.899,
+            lat=47.738,
+            metres=np.array([74700, 111132]),
+            features=[],
+        )
+        atlas = SimpleNamespace(
+            land_cells=lambda lat, lon: (
+                np.full(len(lat), 30),
+                np.full(len(lat), MONGOLIAN_MANCHURIAN_GRASSLAND),
+            )
+        )
+        cover = RegionalOpenCover(atlas, source, datetime(2026, 9, 6, tzinfo=UTC))
+        tracks = native_tracks(
+            [
+                (
+                    LineString([(0, -8), (0, 8)]),
+                    {"class": "service", "surface": "unpaved"},
+                )
+            ],
+            box(-1.7, -8, 1.7, 8),
+        )
+
+        class Meshes(dict):
+            native_tracks = tracks
+
+        surfaces = Meshes({"ground": slope(-8, 8), "unpaved road": slope(-1.7, 1.7)})
+        points = np.array([[0, 0], [-0.79, 0], [0.79, 0], [-4, 0], [0, 7.8]])
+        marks = np.zeros((len(points), 3))
+        with (
+            patch(
+                "outshine.vegetation.open_cover.tile_sites",
+                return_value=iter([(points, marks)]),
+            ),
+            patch(
+                "outshine.vegetation.open_cover.scatter_mesh", wraps=scatter_mesh
+            ) as scatter,
+        ):
+            batches = list(cover.batches(surfaces, np.array([0, 0, 1.7]), 2083))
+        self.assertEqual([name for name, *_ in batches], ["steppe straw blades"])
+        np.testing.assert_allclose(
+            scatter.call_args.args[1], [[0, 0, 0], [-4, 0, -0.48]]
+        )
+        leaves = shapely.points(batches[0][1][:, :2])
+        self.assertFalse(shapely.intersects(tracks.tyres.buffer(0.38), leaves).any())
+        paint = tracks.vegetation_blend([[0, 0], [0.79, 0], [1.7, 0]], np.ones(3))
+        self.assertLess(paint[0], 0)
+        self.assertEqual(paint[1], 1)
+        self.assertLess(paint[2], paint[0])
+
     def test_steppe_requires_mapped_potential_community_and_open_observed_cover(self):
         source = SimpleNamespace(
             lon=-72.8,

@@ -94,6 +94,7 @@ from outshine.vegetation.mojave_sites import (
     mojave_woodland,
     mojave_yuccas,
 )
+from outshine.vegetation.mongolian_steppe import track_patches
 from outshine.vegetation.mountain_birch import (
     BIRCH_ECOREGION,
     BIRCH_FLOOR,
@@ -108,6 +109,7 @@ from outshine.vegetation.open_cover import (
     SONORAN_DESERT,
     RegionalOpenCover,
     dry_savanna_season,
+    steppe_turf,
 )
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.redwood import (
@@ -1300,6 +1302,7 @@ class ReferenceScene:
             )
         if self.open_cover is not None:
             yield from self.open_cover.batches(self.local, self.eye, seed)
+            yield from steppe_turf(self.open_cover, self.local, self.eye, seed)
         yield from summit_tufts(self.summit_sites, self.eye)
         if "forest floor" in self.local:
             redwood = self.redwood_evidence if self.redwood_atlas is not None else None
@@ -1366,7 +1369,12 @@ class ReferenceScene:
     def ground_blend(self, name, vertices):
         if name in SANDSTONE_BLENDS or name in EVAPORITE_BLENDS:
             return self.substrate_blends[id(vertices)]
-        if name in (NATIVE_ROAD, EVAPORITE_ROAD):
+        if name == NATIVE_ROAD:
+            patches = track_patches(
+                self.source, np.asarray(vertices)[:, :2], self.canopy_seed
+            )
+            return self.local.native_tracks.vegetation_blend(vertices, patches)
+        if name == EVAPORITE_ROAD:
             return self.local.native_tracks.wear(vertices)
         if name == EVAPORITE_PATH:
             edge = self.local.mineral_trail_edges

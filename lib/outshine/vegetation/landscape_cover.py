@@ -15,8 +15,10 @@ from outshine.terrain.granodiorite import (
     ROCK_MATERIAL,
 )
 from outshine.terrain.ground_surface import at_grade_routes
+from outshine.terrain.native_tracks import MONGOLIAN_MANCHURIAN_GRASSLAND, NATIVE_ROAD
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.japanese_open_ground import open_ground_colour
+from outshine.vegetation.mongolian_steppe import grass_fraction
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
 
@@ -124,6 +126,8 @@ def reserved_routes(source, xy, pitch, bounds):
 def landscape_cover(cover, eye, seed):
     if cover is None:
         return None
+    if cover.mongolian_steppe:
+        return mongolian_landscape(cover, seed)
     if cover.has_japanese_open_ground:
         return japanese_landscape(cover, seed)
     if GRANODIORITE_UNITS.intersection(getattr(cover.atlas, "geology_indices", ())):
@@ -162,6 +166,33 @@ def landscape_cover(cover, eye, seed):
         colour * (255 * weight.ravel()[picked, None])
     )
     return LandscapeCover(pixels, transform)
+
+
+def mongolian_landscape(cover, seed):
+    window = raster_window(cover, "worldcover")
+    if window is None:
+        return None
+    points, pitch, transform = window
+    xy = points.reshape(-1, 2)
+    land, ecoregion = cover.land_cells(xy)
+    fraction = grass_fraction(cover.source, xy, land, seed)
+    allowed = (fraction > 0) & (ecoregion == MONGOLIAN_MANCHURIAN_GRASSLAND)
+    border = distance_transform_edt(
+        np.pad(allowed.reshape(points.shape[:2]), 1), sampling=pitch[::-1]
+    )[1:-1, 1:-1]
+    weight = 0.91 * smooth_ramp(border.ravel(), 0, 22)
+    soil = np.asarray(SURFACES["ground"][0])
+    green = np.asarray((0.069, 0.131, 0.040))
+    straw = np.asarray((0.159, 0.139, 0.063))
+    colour = soil + fraction[:, None] * (
+        green + cover.steppe_straw * (straw - green) - soil
+    )
+    rgba = np.column_stack((colour * weight[:, None], weight))
+    return LandscapeCover(
+        np.rint(255 * rgba.reshape(*points.shape[:2], 4)).astype(np.uint8),
+        transform,
+        LANDSCAPE_MATERIALS | {NATIVE_ROAD},
+    )
 
 
 def japanese_landscape(cover, seed):

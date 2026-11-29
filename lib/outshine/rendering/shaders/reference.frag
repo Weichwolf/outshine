@@ -35,6 +35,7 @@ uniform vec4 crustMineral;
 uniform vec4 gravelMineral;
 uniform vec2 crustGrain;
 uniform int terrainCoverMode;
+uniform bool nativeTrackRegrowth;
 uniform sampler2D terrainCover;
 uniform vec4 terrainTransform;
 uniform float eyeKm;
@@ -441,8 +442,10 @@ void main(){
     }
     n=bumpNormal(n,dx,dy,height);
   }
-  if (terrainCoverMode==kLandscapeCover)
-    material.rgb=material.rgb*(1.-coverage.a)+coverage.rgb;
+  if (terrainCoverMode==kLandscapeCover) {
+    float regrowth = nativeTrackRegrowth ? clamp(-blendWeight,0.,1.) : 1.;
+    material.rgb=material.rgb*(1.-regrowth*coverage.a)+regrowth*coverage.rgb;
+  }
   if (hasShoreSubstrate) {
     vec2 uv=(point.xy-shoreTransform.xy)*shoreTransform.zw;
     vec3 weights=texture(shoreMap,uv).rgb;
