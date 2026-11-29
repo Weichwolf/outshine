@@ -2,8 +2,12 @@
 
 import numpy as np
 
+from outshine.materials.aeolian_sand import WADI_REGOLITH
+
 SANDSTONE_UNIT = "GA-1M:Lshe"
+WADI_SANDSTONE_UNIT = "JO-WR:EXPOSED_SANDSTONE"
 SANDSTONE_DETAIL = "bedded quartz sandstone"
+WADI_SANDSTONE_DETAIL = "wadi ferruginous sandstone"
 SANDSTONE_BLOCK = "sandstone block"
 FRACTURED_SANDSTONE_DETAIL = "fractured sandstone"
 BEDDED_SANDSTONE_DETAILS = (SANDSTONE_DETAIL, FRACTURED_SANDSTONE_DETAIL)
@@ -20,7 +24,17 @@ SANDSTONE_SURFACES = {
         "scree",
     )
 }
-SANDSTONE_BLENDS = dict.fromkeys(SANDSTONE_SURFACES.values(), SANDSTONE_DETAIL)
+WADI_SANDSTONE_SURFACES = {
+    name: f"{name} with wadi sandstone"
+    for name in ("ground", "regional soil", "sand", "bare rock", "scree", WADI_REGOLITH)
+}
+SANDSTONE_BLENDS = dict.fromkeys(SANDSTONE_SURFACES.values(), SANDSTONE_DETAIL) | (
+    dict.fromkeys(WADI_SANDSTONE_SURFACES.values(), WADI_SANDSTONE_DETAIL)
+)
+SANDSTONE_SOURCES = {
+    SANDSTONE_UNIT: "kakadu_geology",
+    WADI_SANDSTONE_UNIT: "wadi_surface_interpretation",
+}
 SLOPE_PROBE_M = 4.0
 GEOLOGY_PROBE_M = 12.0
 EXPOSURE_REACH_M = 2500.0
@@ -32,10 +46,10 @@ def bedding_phase(datum):
     return np.remainder(datum * BEDDING_ANGULAR, 2 * np.pi)
 
 
-def mapped_sandstone(atlas, source):
-    if atlas is None or SANDSTONE_UNIT not in atlas.geology_indices:
+def mapped_sandstone(atlas, source, unit=SANDSTONE_UNIT):
+    if atlas is None or unit not in atlas.geology_indices:
         return False
-    record = atlas.manifest["sources"].get("kakadu_geology")
+    record = atlas.manifest["sources"].get(SANDSTONE_SOURCES[unit])
     if record is None:
         return False
     bounds = record["bounds_wgs84"]
@@ -46,7 +60,7 @@ def mapped_sandstone(atlas, source):
     )
 
 
-def sandstone_weights(atlas, source, dem, vertices):
+def sandstone_weights(atlas, source, dem, vertices, unit=SANDSTONE_UNIT):
     coordinates = np.asarray(vertices)[:, :2] / source.metres + [source.lon, source.lat]
     lon, lat = coordinates.T
     cover, _ = atlas.land_cells(lat, lon)
@@ -59,7 +73,7 @@ def sandstone_weights(atlas, source, dem, vertices):
     lon, lat = (
         coordinates[support, None, :] + offsets * (GEOLOGY_PROBE_M / source.metres)
     ).transpose(2, 0, 1)
-    footprint = atlas.geology_cells(lat, lon) == atlas.geology_indices[SANDSTONE_UNIT]
+    footprint = atlas.geology_cells(lat, lon) == atlas.geology_indices[unit]
     confidence = (footprint[:, 0] * 2 + footprint[:, 1:].sum(axis=1)) / 6
     exposed = np.flatnonzero(support)[confidence > 0]
     if not len(exposed):

@@ -5,7 +5,14 @@ from functools import cache
 import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates
 
-from outshine.materials.aeolian_sand import SAND_DETAIL, SAND_PROFILES, TREAD_DETAIL
+from outshine.materials.aeolian_sand import (
+    SAND_DETAIL,
+    SAND_PARENT_BASES,
+    SAND_PROFILES,
+    TREAD_DETAIL,
+    WADI_REGOLITH,
+    WADI_VALLEY_SAND,
+)
 from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
 from outshine.materials.leaf_litter import bake_litter
@@ -24,6 +31,8 @@ from outshine.terrain.sandstone import (
     SANDSTONE_BLOCK,
     SANDSTONE_DETAIL,
     SANDSTONE_SURFACES,
+    WADI_SANDSTONE_DETAIL,
+    WADI_SANDSTONE_SURFACES,
 )
 from outshine.vegetation.eastern_redcedar import REDCEDAR
 from outshine.water.optics import BED_MATERIAL
@@ -85,6 +94,7 @@ DETAIL_TINTS = {
     CARBONATE_REEF_STONE: (0.85, 1.02, 0.87),
 }
 SURFACE_RELIEF = {
+    WADI_VALLEY_SAND: 0.47,
     f"{REDCEDAR} bark": 0.32,
     NATIVE_TREAD: 0.37,
     EVAPORITE_TREAD: 0.33,
@@ -135,6 +145,8 @@ SURFACE_DETAIL = {
     "granodiorite rock": "granodiorite",
     LIMESTONE_GLADES: LIMESTONE_GLADES,
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
+    WADI_SANDSTONE_DETAIL: SANDSTONE_DETAIL,
+    WADI_REGOLITH: "soil",
     SANDSTONE_BLOCK: FRACTURED_SANDSTONE_DETAIL,
     "submerged rock": "granodiorite",
     "periphyton": "periphyton",
@@ -200,7 +212,15 @@ SURFACE_DETAIL = {
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
-        for base, mixed in SANDSTONE_SURFACES.items()
+        for surfaces in (SANDSTONE_SURFACES, WADI_SANDSTONE_SURFACES)
+        for base, mixed in surfaces.items()
+        if base in SURFACE_DETAIL
+    }
+)
+SURFACE_DETAIL.update(
+    {
+        mixed: SURFACE_DETAIL[base]
+        for mixed, base in SAND_PARENT_BASES.items()
         if base in SURFACE_DETAIL
     }
 )

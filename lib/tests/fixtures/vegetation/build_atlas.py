@@ -23,7 +23,7 @@ import shapefile
 import shapely
 from outshine.places.sources import tile_geography
 from outshine.terrain.evaporite import EVAPORITE_UNIT
-from outshine.terrain.sandstone import SANDSTONE_UNIT
+from outshine.terrain.sandstone import SANDSTONE_UNIT, WADI_SANDSTONE_UNIT
 from outshine.vegetation.atlas import (
     CELLS_PER_DEGREE,
     NO_SOIL,
@@ -805,6 +805,44 @@ def chile_evaporite_geology(cache, keys, fetch, offset):
     return [record], [(polygon, offset + 1)], {"chile_geology": CHILE_GEOLOGY}
 
 
+def wadi_surfaces(output, keys, offset):
+    path = Path(__file__).with_name("wadi-rum-surface.geojson")
+    payload = path.read_bytes()
+    document = json.loads(payload)
+    geometry = {
+        row["properties"]["unit"]: shape(row["geometry"])
+        for row in document["features"]
+    }
+    deposit = geometry["JO-WR:VALLEY_SAND"]
+    outcrops = geometry[WADI_SANDSTONE_UNIT]
+    observed = deposit.union(outcrops)
+    if not any(observed.intersects(box(*tile_bounds(key))) for key in keys):
+        return [], [], {}, []
+    sand = shapely.to_wkb(shapely.normalize(deposit), byte_order=1)
+    digest = hashlib.sha256(sand).hexdigest()
+    write_bytes(output / f"wadi-valley-{digest}.wkb", sand)
+    reference = {
+        "release": document["name"],
+        "sha256": hashlib.sha256(payload).hexdigest(),
+        "bounds_wgs84": observed.bounds,
+        "references": document["sources"],
+        "reference_window": document["reference_window"],
+        "method": "Outshine interpretation of two Sentinel-2 views and local geology references at landform scale",
+    }
+    return (
+        [
+            {
+                "map_unit": WADI_SANDSTONE_UNIT,
+                "label": "Interpreted sandstone exposures",
+                "lithology": "sandstone",
+            }
+        ],
+        [(outcrops, offset + 1)],
+        {"wadi_surface_interpretation": reference},
+        [{"profile": "wadi-valley", "bounds": deposit.bounds, "sha256": digest}],
+    )
+
+
 def build_tile(
     key,
     cache,
@@ -973,6 +1011,13 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology_records.extend(chile_records)
     geology.extend(chile_shapes)
     geology_sources.update(chile_sources)
+    wadi_records, wadi_shapes, wadi_sources, wadi_deposits = wadi_surfaces(
+        output, keys, len(geology_records)
+    )
+    geology_records.extend(wadi_records)
+    geology.extend(wadi_shapes)
+    geology_sources.update(wadi_sources)
+    sand_deposits.extend(wadi_deposits)
     with ThreadPoolExecutor(max_workers=6) as pool:
         tiles = dict(
             pool.map(

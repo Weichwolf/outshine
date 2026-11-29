@@ -21,6 +21,7 @@ from outshine.materials.detail_coordinates import (
 )
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.ground_detail import detail_scale, ground_detail
+from outshine.materials.palette import GROUND_BLENDS
 from outshine.terrain.granodiorite import cube_surface, rock_field
 from outshine.terrain.sandstone import (
     BEDDING_AMPLITUDE_M,
@@ -349,6 +350,24 @@ class NaturalMaterialsTest(unittest.TestCase):
             )
             area[name] += shapely.area(shapely.polygons(triangles[..., :2])).sum()
         np.testing.assert_allclose(list(area.values()), [460, 460], atol=1e-4)
+
+    def test_wadi_sand_uses_one_ground_recipe_across_near_and_regional_batches(self):
+        scene = object.__new__(ReferenceScene)
+        scene.sand = SAND_PROFILES["wadi-valley"]
+        scene.sand_footprint = box(-1, -10, 0, 10)
+        scene.substrate_blends = {}
+        self.assertEqual(GROUND_BLENDS[scene.sand.sand], scene.sand.margin_ground)
+        positions = (0, 2000, 2300, 2575, 2800, 3000, 3100)
+        vertices = [(x, y, 0) for x in positions for y in (-1, 1)]
+        faces = [(0, 1, 2), (4, 7, 8), (10, 11, 12)]
+        for name in ("ground", "sand", "regional soil"):
+            batches = list(scene.sand_parent_surfaces(name, vertices, faces))
+            self.assertEqual(
+                [batch[0] for batch in batches[:2]], [scene.sand.margin_ground, name]
+            )
+            mixed, points, _ = batches[2]
+            self.assertEqual(GROUND_BLENDS[mixed], scene.sand.margin_ground)
+            np.testing.assert_allclose(scene.ground_blend(mixed, points), [1, 0.5, 0])
 
     def test_sand_tread_fades_into_the_same_unpaved_path(self):
         scene = object.__new__(ReferenceScene)

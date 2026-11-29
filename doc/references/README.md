@@ -301,13 +301,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
 - **Sandstein und Talfüllung im Wadi Rum**. Migoń und Goudie ordnen
   Schichtstufen, Felsstürze und Verwitterung den jeweiligen Gesteinseinheiten
   zu. Die Schutzgebietskartierung beschreibt die mit Sand gefüllten Täler
-  und deren lückige Vegetation. Die Quellen dienen zum Abgleich von
-  geschichtetem Festgestein, losem Hangschutt und Talboden. Einzelne
-  Fahrspuren und Pflanzenbüschel lassen sich anhand der Feldfotos prüfen.
+  und deren lückige Vegetation. Georeferenzierte Sentinel-2-Aufnahmen stützen
+  die Abgrenzung von Talfüllung und Felsrücken im Atlas. Die Abgrenzung gilt
+  für Geländeformen. Schichtung, Hangschutt und Farbton der Materialien
+  lassen sich anhand der Feldfotos prüfen.
   [Paper von Migoń und Goudie](terrain/2014-south-west-jordan-sandstone-geomorphology.pdf) ·
   [Primärquelle](https://doi.org/10.2478/quageo-2014-0035) ·
   [Lizenz CC BY-NC-ND 3.0](https://creativecommons.org/licenses/by-nc-nd/3.0/) ·
-  [Schutzgebietskartierung](https://whc.unesco.org/document/167435)
+  [Schutzgebietskartierung](https://whc.unesco.org/document/167434) ·
+  [Sentinel-2 vom 10. November 2024](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_36RYT_20241110_0_L2A) ·
+  [Sentinel-2 vom 30. November 2024](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_36RYT_20241130_0_L2A)
 
 - **Grasdeckung der mongolischen Waldsteppe**. Wallis de Vries, Manibazar
   und Dugerlham beschreiben Federgrasbestände und kurzrasige Bergsteppe.

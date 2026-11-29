@@ -1,5 +1,10 @@
 from outshine.buildings.modelling.material_schema import colour, srgb_to_linear
-from outshine.materials.aeolian_sand import SAND_PROFILES
+from outshine.materials.aeolian_sand import (
+    SAND_PARENT_BASES,
+    SAND_PARENT_BLENDS,
+    SAND_PROFILES,
+    WADI_REGOLITH,
+)
 from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.terrain.evaporite import (
@@ -22,6 +27,8 @@ from outshine.terrain.sandstone import (
     SANDSTONE_BLOCK,
     SANDSTONE_DETAIL,
     SANDSTONE_SURFACES,
+    WADI_SANDSTONE_DETAIL,
+    WADI_SANDSTONE_SURFACES,
 )
 from outshine.vegetation.eastern_redcedar import REDCEDAR
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
@@ -185,6 +192,8 @@ SURFACES = {
     EVAPORITE_GROUND: ((0.174, 0.108, 0.073), 0.94),
     EVAPORITE_TREAD: ((0.204, 0.133, 0.089), 0.90),
     SANDSTONE_DETAIL: ((0.163, 0.102, 0.073), 0.88),
+    WADI_SANDSTONE_DETAIL: ((0.215, 0.126, 0.091), 0.89),
+    WADI_REGOLITH: ((0.285, 0.174, 0.112), 0.94),
     SANDSTONE_BLOCK: ((0.179, 0.121, 0.091), 0.92),
     "dry savanna soil": ((0.177, 0.108, 0.060), 0.94),
     "patagonian gravel soil": PATAGONIAN_GRAVEL,
@@ -232,7 +241,11 @@ SURFACES = {
         for material, properties in profile.surfaces.items()
     },
 }
-SURFACES.update({mixed: SURFACES[base] for base, mixed in SANDSTONE_SURFACES.items()})
+for sandstone_surfaces in (SANDSTONE_SURFACES, WADI_SANDSTONE_SURFACES):
+    SURFACES.update(
+        {mixed: SURFACES[base] for base, mixed in sandstone_surfaces.items()}
+    )
+SURFACES.update({mixed: SURFACES[base] for mixed, base in SAND_PARENT_BASES.items()})
 SURFACES.update({mixed: SURFACES[base] for base, mixed in EVAPORITE_SURFACES.items()})
 SURFACES.update({mixed: SURFACES[base] for base, mixed in GLADE_SURFACES.items()})
 SURFACES[NATIVE_ROAD] = SURFACES["ground"]
@@ -242,6 +255,7 @@ METALLIC = {"rail head": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
 BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
 GROUND_BLENDS = {
+    **SAND_PARENT_BLENDS,
     **SANDSTONE_BLENDS,
     **EVAPORITE_BLENDS,
     **GLADE_BLENDS,
@@ -266,7 +280,7 @@ GROUND_BLENDS = {
     DRY_CLAY: SAND_PROFILES["namib-dune"].sand,
     **{profile.tread: profile.sand for profile in SAND_PROFILES.values()},
     **{
-        profile.sand: "ground"
+        profile.sand: profile.margin_ground or "ground"
         for profile in SAND_PROFILES.values()
         if profile.transition_m
     },

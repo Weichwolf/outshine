@@ -11,6 +11,7 @@ import shapely
 from outshine.buildings.facade import FacadeView
 from outshine.materials.aeolian_sand import (
     ECOREGION_SAND,
+    SAND_PARENT_BLENDS,
     SAND_PROFILES,
     SAND_TRAIL_SHOULDER_M,
     mapped_sand,
@@ -53,6 +54,9 @@ from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
     SANDSTONE_BLOCK,
     SANDSTONE_SURFACES,
+    SANDSTONE_UNIT,
+    WADI_SANDSTONE_SURFACES,
+    WADI_SANDSTONE_UNIT,
     mapped_sandstone,
     sandstone_weights,
 )
@@ -1077,7 +1081,12 @@ class ReferenceScene:
             for name, vertices, faces in surfaces:
                 yield from apply(name, vertices, faces)
             return
-        for name, vertices, faces in surfaces:
+        batches = (
+            batch
+            for surface in surfaces
+            for batch in self.sand_parent_surfaces(*surface)
+        )
+        for name, vertices, faces in batches:
             if self.cedar_glade_atlas is not None:
                 mixed = GLADE_SURFACES.get(name)
                 exposure = self.cedar_glade_exposure if mixed else None
@@ -1085,7 +1094,12 @@ class ReferenceScene:
                 mixed = EVAPORITE_SURFACES.get(name)
                 exposure = self.evaporite_exposure if mixed else None
             else:
-                mixed = SANDSTONE_SURFACES.get(name)
+                sandstone = (
+                    WADI_SANDSTONE_SURFACES
+                    if self.sandstone_unit == WADI_SANDSTONE_UNIT
+                    else SANDSTONE_SURFACES
+                )
+                mixed = sandstone.get(name)
                 exposure = self.sandstone_exposure if mixed else None
             if exposure is not None and len(faces):
                 points = np.asarray(vertices)
@@ -1103,11 +1117,45 @@ class ReferenceScene:
                     faces = triangles[~exposed]
             yield name, vertices, faces
 
+    def sand_parent_surfaces(self, name, vertices, faces):
+        mixed = self.sand.parent_surfaces.get(name) if self.sand else None
+        if mixed is None or self.sand_footprint is None or not len(faces):
+            yield name, vertices, faces
+            return
+        points = np.asarray(vertices)
+        distance = shapely.distance(shapely.points(points[:, :2]), self.sand_footprint)
+        weights = np.clip((2800 - distance) / 450, 0, 1).astype("f4")
+        triangles = np.asarray(faces)
+        inside = (weights[triangles] == 1).all(axis=1)
+        outside = (weights[triangles] == 0).all(axis=1)
+        if inside.any():
+            yield self.sand.margin_ground, vertices, triangles[inside]
+        if outside.any():
+            yield name, vertices, triangles[outside]
+        margin = ~(inside | outside)
+        if margin.any():
+            faces = triangles[margin]
+            used, indices = np.unique(faces, return_inverse=True)
+            visible = points[used]
+            self.substrate_blends[id(visible)] = weights[used]
+            yield mixed, visible, indices.reshape(faces.shape)
+
+    @cached_property
+    def sandstone_unit(self):
+        if self.open_cover is None:
+            return None
+        return next(
+            (
+                unit
+                for unit in (SANDSTONE_UNIT, WADI_SANDSTONE_UNIT)
+                if mapped_sandstone(self.open_cover.atlas, self.source, unit)
+            ),
+            None,
+        )
+
     @cached_property
     def sandstone_exposure(self):
-        if self.open_cover is None or not mapped_sandstone(
-            self.open_cover.atlas, self.source
-        ):
+        if self.sandstone_unit is None:
             return None
         window = raster_window(self.open_cover, "geology")
         if window is None:
@@ -1118,6 +1166,7 @@ class ReferenceScene:
             self.source,
             self.transport.dem,
             points.reshape(-1, 2),
+            self.sandstone_unit,
         )
         if not weights.any():
             return None
@@ -1431,7 +1480,12 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
-        if name in SANDSTONE_BLENDS or name in EVAPORITE_BLENDS or name in GLADE_BLENDS:
+        if (
+            name in SAND_PARENT_BLENDS
+            or name in SANDSTONE_BLENDS
+            or name in EVAPORITE_BLENDS
+            or name in GLADE_BLENDS
+        ):
             return self.substrate_blends[id(vertices)]
         if name == NATIVE_ROAD:
             pressure = track_pressure(

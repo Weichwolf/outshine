@@ -7,7 +7,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+import shapely
 from outshine.terrain.limestone_glade import glade_exposure_weights, open_glade_mask
+from outshine.terrain.sandstone import WADI_SANDSTONE_UNIT
 from outshine.vegetation.atlas import (
     COMMUNITY_DTYPE,
     NO_SOIL,
@@ -20,10 +22,36 @@ from outshine.vegetation.atlas import (
     tile_name,
 )
 from outshine.vegetation.species_catalog import species_catalog_digest
-from shapely.geometry import box
+from shapely.geometry import Point, box
+
+from lib.tests.fixtures.vegetation.build_atlas import wadi_surfaces
 
 
 class VegetationAtlasTest(unittest.TestCase):
+    def test_wadi_interpretation_distinguishes_the_valley_from_nearby_outcrops(self):
+        valley = Point(35.413358, 29.55771)
+        rock = Point(35.410281, 29.560131)
+        key, _ = grid_cell(valley.y, valley.x)
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            records, shapes, sources, deposits = wadi_surfaces(output, [key], 4)
+            self.assertEqual(wadi_surfaces(output, [(0, 0)], 0), ([], [], {}, []))
+            (deposit,) = deposits
+            payload = (
+                output / f"{deposit['profile']}-{deposit['sha256']}.wkb"
+            ).read_bytes()
+        self.assertEqual(hashlib.sha256(payload).hexdigest(), deposit["sha256"])
+        self.assertEqual(records[0]["map_unit"], WADI_SANDSTONE_UNIT)
+        ((outcrops, index),) = shapes
+        self.assertEqual(index, 5)
+        self.assertEqual(
+            sources["wadi_surface_interpretation"]["reference_window"]["pixel_m"], 10
+        )
+        sand = shapely.from_wkb(payload)
+        self.assertTrue(sand.covers(valley))
+        self.assertTrue(outcrops.covers(rock))
+        self.assertFalse(sand.intersection(outcrops).area)
+
     def test_limestone_glade_weights_respect_mapped_open_ground_after_recentering(self):
         source = SimpleNamespace(
             lon=-86.437, lat=35.872, metres=np.array([90000, 111000])
