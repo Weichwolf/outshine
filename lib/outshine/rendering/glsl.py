@@ -136,6 +136,11 @@ def shader(path):
     return re.sub(r'^#include "([^"]+)"', include, src, flags=re.MULTILINE)
 
 
+def atmospheric_eye_km(world):
+    # Marine cameras can be below the atmosphere's model ground radius.
+    return EARTH_RADIUS_KM + max(0.0, float(world.eye[2] + world.source.datum)) * 0.001
+
+
 def atmosphere(
     ctx,
     target,
@@ -154,7 +159,7 @@ def atmosphere(
     quad = ctx.vertex_array(prog, [])
     prog["linearOutput"].value = linear
     for key, value in {
-        "eyeKm": EARTH_RADIUS_KM + (world.eye[2] + world.source.datum) * 0.001,
+        "eyeKm": atmospheric_eye_km(world),
         "aerosolExtinction": world.aerosol_extinction,
         "sun": tuple(world.sun),
         "rightRay": tuple(right),
@@ -967,7 +972,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         )
     veil.use(1)
     prog["veil"].value = 1
-    prog["eyeKm"].value = EARTH_RADIUS_KM + (world.eye[2] + world.source.datum) * 0.001
+    prog["eyeKm"].value = atmospheric_eye_km(world)
     ctx.enable(moderngl.DEPTH_TEST)
     crown_sites = []
     draws = [

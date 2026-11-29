@@ -116,6 +116,7 @@ def aquatic_batches(
     optics,
     *,
     cover_zones=(),
+    cover=None,
     reach_m=REACH_M,
 ):
     habitat = body.footprint.difference(exclusion)
@@ -144,11 +145,12 @@ def aquatic_batches(
             optics,
             zones,
             reach_m,
+            cover,
         )
 
 
 def planted_form(
-    source, body, sample_bed, habitat, centre, seed, form, optics, zones, reach_m
+    source, body, sample_bed, habitat, centre, seed, form, optics, zones, reach_m, cover
 ):
     sites = list(
         tile_sites(
@@ -175,6 +177,8 @@ def planted_form(
     patch = 0.64 * patch_density(source, xy, seed, scale=0.63)
     patch += 0.36 * patch_density(source, xy, seed ^ 6647, scale=0.23)
     occupancy = smoothstep(np.clip((patch - 0.40) / 0.28, 0, 1))
+    if cover is not None:
+        occupancy = cover(xy) * (0.45 + 0.55 * occupancy)
     if zones:
         points = shapely.points(xy)
         for polygon, zone in zones:

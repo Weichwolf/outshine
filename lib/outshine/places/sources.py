@@ -5,6 +5,7 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path
+from urllib.request import urlopen
 
 import numpy as np
 
@@ -110,6 +111,24 @@ def _retain(path, data):
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+def pinned_snapshot(recipe, root, *, max_bytes=16 * 1024**2):
+    url, digest = recipe["url"], recipe["sha256"]
+    if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+        raise ValueError("a pinned snapshot requires a SHA-256 digest")
+    path = Path(root) / "surveys" / digest
+    if path.is_file():
+        with path.open("rb") as stream:
+            data = stream.read(max_bytes + 1)
+    else:
+        with urlopen(url, timeout=45) as stream:
+            data = stream.read(max_bytes + 1)
+    if not 0 < len(data) <= max_bytes or hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError(f"invalid pinned survey payload: {url}")
+    if not path.is_file():
+        _retain(path, data)
+    return data
 
 
 def acquire(

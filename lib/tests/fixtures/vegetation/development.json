@@ -309,7 +309,9 @@
       "views": [
         "Weedon-Near",
         "Weedon-Stand",
-        "Weedon-Roots"
+        "Weedon-Roots",
+        "Weedon-Seagrass-Above",
+        "Weedon-Seagrass-Below"
       ],
       "reference_photos": [
         {
@@ -320,16 +322,20 @@
         }
       ],
       "habitat_references": [
-        "https://www.weedonislandpreserve.org/boardwalks-trails.htm"
+        "https://www.weedonislandpreserve.org/boardwalks-trails.htm",
+        "https://gis.myfwc.com/hosting/rest/services/Open_Data/Seagrass_Statewide/MapServer/15",
+        "https://www.fisheries.noaa.gov/inport/item/64532"
       ],
       "checks": [
         "Check low tidal woodland next to dry ground and open water",
-        "Reserve walkable paths and distinguish aerial roots from dry woodland roots"
+        "Reserve walkable paths and distinguish aerial roots from dry woodland roots",
+        "Compare mapped shallow seagrass and exposed sediment in matched above- and below-water views"
       ],
       "evidence_gaps": [
         "The dated photograph has no exact pose or recording of tide level",
         "WorldCover labels the camera cells as woodland and maps mangroves around them",
-        "The fixed cameras use at-grade paths because the model lacks a solved deck at the surveyed boardwalk stations"
+        "The fixed cameras use at-grade paths because the model lacks a solved deck at the surveyed boardwalk stations",
+        "The seagrass map supplies cover classes. Local species mix, clarity and gauge transfer are estimated."
       ],
       "walk": "Weedon-Footpath"
     },
