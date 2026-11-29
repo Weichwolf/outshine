@@ -48,6 +48,7 @@ class RailTie:
     elevation: float
     grade: float
     approach: shapely.LineString
+    section: shapely.LineString | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,8 +57,12 @@ class RailAlignment:
     ties: tuple[RailTie, RailTie]
 
     @property
-    def formations(self):
-        return frozenset(tie.formation for tie in self.ties)
+    def replaced(self):
+        return frozenset(tie.formation for tie in self.ties if tie.section is None)
+
+    @property
+    def retained(self):
+        return frozenset(tie.formation for tie in self.ties if tie.section is not None)
 
 
 def tunnel_alignments(graph, project, courses):
@@ -118,38 +123,106 @@ def tunnel_alignments(graph, project, courses):
                 yield axis, tuple(next(iter(end)) for end in ends)
 
 
-def _matching_formation(lead, formations):
-    choices = []
+def _replacement_tie(lead, index, formation):
     start = np.asarray(lead.coords[0])
+    points = formation.centreline
+    direct = np.linalg.norm(points[0] - start)
+    reverse = np.linalg.norm(points[-1] - start)
+    if reverse < direct:
+        points = points[::-1]
+    if min(direct, reverse) > CONTACT_TOLERANCE_M:
+        return None
+    end = shapely.Point(points[-1])
+    if not lead.dwithin(end, CONTACT_TOLERANCE_M):
+        return None
+    approach = substring(lead, 0, lead.project(end))
+    if shapely.LineString(points).hausdorff_distance(approach) > CONTACT_TOLERANCE_M:
+        return None
+    tip = points[-2:]
+    z = formation.surface.partition_heights(tip)
+    if not np.isfinite(z).all():
+        return None
+    grade = (z[1] - z[0]) / np.linalg.norm(tip[1] - tip[0])
+    return RailTie(
+        index,
+        float(z[-1]),
+        float(np.clip(grade, -MAXIMUM_RAIL_GRADE, MAXIMUM_RAIL_GRADE)),
+        approach,
+    )
+
+
+def _retained_tie(lead, index, formation, points):
+    anchor = shapely.Point(points[0])
+    if not lead.dwithin(anchor, CONTACT_TOLERANCE_M):
+        return None
+    station = lead.project(anchor)
+    if station <= CONTACT_TOLERANCE_M:
+        return None
+    approach = substring(lead, 0, station)
+    before, end = np.asarray(approach.coords)[-2:]
+    forward = end - before
+    forward /= np.linalg.norm(forward)
+    outgoing = points[1] - points[0]
+    outgoing_length = float(np.linalg.norm(outgoing))
+    if outgoing_length <= CONTACT_TOLERANCE_M:
+        return None
+    outgoing /= outgoing_length
+    if np.linalg.norm(forward - outgoing) * BALLAST_WIDTH > 2 * CONTACT_TOLERANCE_M:
+        return None
+    normal = forward[::-1] * [1, -1]
+    edge = shapely.LineString(
+        end + np.array([-1, 1])[:, None] * normal * BALLAST_WIDTH / 2
+    )
+    if not formation.footprint.boundary.buffer(CONTACT_TOLERANCE_M).covers(edge):
+        return None
+    breaks = formation.breaks
+    edge_knots = shapely.get_coordinates(shapely.intersection(breaks, edge))
+    samples = np.vstack((end, np.asarray(edge.coords), edge_knots))
+    z = formation.surface.partition_heights(samples)
+    if not np.isfinite(z).all() or np.ptp(z) > CONTACT_TOLERANCE_M:
+        return None
+    reach = min(outgoing_length, 0.25)
+    axis = shapely.LineString((points[0], points[0] + reach * outgoing))
+    knots = shapely.get_coordinates(shapely.intersection(breaks, axis))
+    distances = (knots - points[0]) @ outgoing
+    ahead = distances[distances > CONTACT_TOLERANCE_M]
+    first = min(reach, float(np.min(ahead, initial=reach)))
+    probe = formation.surface.sample(np.asarray([points[0] + first * outgoing / 2]))
+    direction = probe.normals_enu[0]
+    if not np.isfinite(direction).all() or direction[2] <= 0:
+        return None
+    grade = -(direction[:2] @ outgoing) / direction[2]
+    if abs(grade) > MAXIMUM_RAIL_GRADE + 1e-7:
+        return None
+    return RailTie(
+        index,
+        float(z[0]),
+        float(np.clip(grade, -MAXIMUM_RAIL_GRADE, MAXIMUM_RAIL_GRADE)),
+        approach,
+        edge,
+    )
+
+
+def _matching_formation(lead, formations):
+    replacements = [
+        tie
+        for i, formation in enumerate(formations)
+        if not formation.running_axes
+        and (tie := _replacement_tie(lead, i, formation)) is not None
+    ]
+    if replacements:
+        return replacements[0] if len(replacements) == 1 else None
+    choices = []
     for i, formation in enumerate(formations):
-        points = formation.centreline
-        direct = np.linalg.norm(points[0] - start)
-        reverse = np.linalg.norm(points[-1] - start)
-        if reverse < direct:
-            points = points[::-1]
-        if min(direct, reverse) > CONTACT_TOLERANCE_M:
-            continue
-        end = shapely.Point(points[-1])
-        if not lead.dwithin(end, CONTACT_TOLERANCE_M):
-            continue
-        approach = substring(lead, 0, lead.project(end))
-        if (
-            shapely.LineString(points).hausdorff_distance(approach)
-            > CONTACT_TOLERANCE_M
-        ):
-            continue
-        tip = points[-2:]
-        z = formation.surface.partition_heights(tip)
-        if np.isfinite(z).all():
-            grade = (z[1] - z[0]) / np.linalg.norm(tip[1] - tip[0])
-            choices.append(
-                RailTie(
-                    i,
-                    float(z[-1]),
-                    float(np.clip(grade, -MAXIMUM_RAIL_GRADE, MAXIMUM_RAIL_GRADE)),
-                    approach,
-                )
-            )
+        axes = formation.running_axes or (shapely.LineString(formation.centreline),)
+        contacts = {}
+        for axis in axes:
+            points = np.asarray(axis.coords)
+            for oriented in (points, points[::-1]):
+                tie = _retained_tie(lead, i, formation, oriented)
+                if tie is not None:
+                    contacts[tie.approach.coords[-1]] = tie
+        choices.extend(contacts.values())
     return choices[0] if len(choices) == 1 else None
 
 
@@ -192,7 +265,7 @@ def _adjacent_bores(alignments):
     reach = 3 * RAIL_BORE_WIDTH_M
     neighbours = defaultdict(list)
     for i, j in zip(*index.query(axes, "dwithin", reach), strict=True):
-        if j <= i or alignments[i].formations & alignments[j].formations:
+        if j <= i or alignments[i].replaced & alignments[j].replaced:
             continue
         if axes[i].hausdorff_distance(axes[j]) <= reach:
             neighbours[i].append(j)
@@ -214,7 +287,8 @@ def _prepare_bore(
         first.approach,
         last.approach,
     )
-    for approach_width in (None, BALLAST_WIDTH):
+    widths = (BALLAST_WIDTH,) if alignment.retained else (None, BALLAST_WIDTH)
+    for approach_width in widths:
         section = prepare_tunnel(
             line,
             RAIL_BORE_WIDTH_M,
@@ -230,6 +304,15 @@ def _prepare_bore(
             approach_width=approach_width,
         )
         if section is not None:
+            if any(
+                tie.section is not None
+                and tie.section.hausdorff_distance(
+                    shapely.LineString(section.sections[i])
+                )
+                > CONTACT_TOLERANCE_M
+                for i, tie in zip((0, -1), alignment.ties, strict=True)
+            ):
+                continue
             prior = section.pavement.prior.copy()
             prior[[0, -1]] = first.elevation, last.elevation
             return replace(section, pavement=replace(section.pavement, prior=prior))
@@ -295,7 +378,7 @@ def _rail_tunnel_products(
         hardware = _track_hardware(bore)
         if hardware is None:
             return ()
-        products.append(RailTunnel(bore, hardware, alignment.formations))
+        products.append(RailTunnel(bore, hardware, alignment.replaced))
     return tuple(products)
 
 
@@ -329,7 +412,7 @@ def plan_rail_tunnels(
     upper = [row for row in features if row[2].get("class") != "rail"]
     _, guides, _, _ = upper_routes(upper, extent, set())
     immutable = shapely.union_all([extent.boundary, *frozen])
-    claimed, result = set(), []
+    claimed, retained, result = set(), set(), []
     for i, route in enumerate(routes):
         mate = adjacent.get(i)
         groups = (
@@ -338,18 +421,42 @@ def plan_rail_tunnels(
             else ((route,),)
         )
         for group in groups:
-            owners = frozenset().union(*(item.formations for item in group))
-            if owners & claimed:
+            owners = frozenset().union(*(item.replaced for item in group))
+            contacts = frozenset().union(*(item.retained for item in group))
+            if owners & (claimed | retained | contacts) or contacts & claimed:
                 continue
-            peers = [f.footprint for j, f in enumerate(formations) if j not in owners]
-            covers = shapely.union_all([protected, *peers])
+            peers = {
+                j: f.footprint for j, f in enumerate(formations) if j not in owners
+            }
+            covers = shapely.union_all([protected, *peers.values()])
             sections = [
                 _prepare_bore(
-                    item, extent, covers, occupied, terrain, ground, height, lattice
+                    item,
+                    extent,
+                    shapely.union_all(
+                        [
+                            protected,
+                            *(f for j, f in peers.items() if j not in item.retained),
+                        ]
+                    )
+                    if item.retained
+                    else covers,
+                    occupied,
+                    terrain,
+                    ground,
+                    height,
+                    lattice,
                 )
                 for item in group
             ]
-            frozen = shapely.union_all([immutable, occupied, *peers])
+            if any(
+                section is not None
+                and section.footprint.intersection(peers[j]).area > AREA_TOLERANCE_M2
+                for item, section in zip(group, sections, strict=True)
+                for j in item.retained
+            ):
+                continue
+            frozen = shapely.union_all([immutable, occupied, *peers.values()])
             products = _rail_tunnel_products(
                 group, sections, covers, terrain, lattice, frozen, guides
             )
@@ -362,6 +469,7 @@ def plan_rail_tunnels(
                     ]
                 )
                 claimed.update(owners)
+                retained.update(contacts)
                 break
     return tuple(result)
 

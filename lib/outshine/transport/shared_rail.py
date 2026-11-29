@@ -58,7 +58,14 @@ def fit_rail_bed(
     except ValueError:
         return None
     centre = np.asarray(max(axes, key=shapely.length).coords)
-    return _TrackBed(layout, RailFormation(outline, centre, surface), hardware)
+    running = (
+        *layout.fixed_axes,
+        *(
+            turn.branch if branch else turn.main
+            for turn, branch in zip(layout.turnouts, hardware.positions, strict=True)
+        ),
+    )
+    return _TrackBed(layout, RailFormation(outline, centre, surface, running), hardware)
 
 
 def _contains_switch(axes):
