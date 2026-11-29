@@ -49,6 +49,14 @@ from outshine.rendering.sky_environment import (
     sample_radiance,
     save_environment,
 )
+from outshine.rendering.snow import (
+    SNOW_COLOUR,
+    SNOW_ROUGHNESS,
+    SNOW_SLOPE,
+    ground_snow,
+    snow_radiance,
+    visible_snow,
+)
 from outshine.rendering.stars import visible_stars
 from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
@@ -728,7 +736,16 @@ def cover_texture(ctx, cover):
 
 
 def draw_surfaces(
-    ctx, prog, draws, textures, terrain, frame, *, capture=False, bed_map=None
+    ctx,
+    prog,
+    draws,
+    textures,
+    terrain,
+    frame,
+    *,
+    capture=False,
+    bed_map=None,
+    snow_depth_m=0.0,
 ):
     cover_mode = None
     for batch in draws:
@@ -742,6 +759,7 @@ def draw_surfaces(
         prog["metalness"].value = METALLIC.get(name, 0.0)
         prog["diffuseTransmission"].value = DIFFUSE_TRANSMISSION.get(name, 0.0)
         prog["waterSurface"].value = water
+        prog["snowCover"].value = ground_snow(base, snow_depth_m)
         if base == "distant terrain":
             mode = HORIZON_COVER
         elif LANDSCAPE_COVER in terrain and base in terrain[LANDSCAPE_COVER][2]:
@@ -844,7 +862,16 @@ def capture_reflections(
                 plane.offset + LEVEL_TOLERANCE_M / 2,
             )
             draw_surfaces(
-                ctx, prog, draws, textures, terrain, world.detail_frame, capture=True
+                ctx,
+                prog,
+                draws,
+                textures,
+                terrain,
+                world.detail_frame,
+                capture=True,
+                snow_depth_m=world.weather_state.snow_depth_m
+                if world.weather_state
+                else 0.0,
             )
     prog["reflectionCapture"].value = False
     prog["eye"].value = tuple(world.eye)
@@ -902,6 +929,28 @@ def save_view(target, path, *, linear):
         "RGB", target.size, target.read(components=3, alignment=1)
     ).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
     image.resize((1280, 720), Image.Resampling.BOX).save(path)
+
+
+def draw_snow(ctx, world, matrix, radiance, seed, *, linear):
+    mesh = visible_snow(world, seed)
+    if mesh is None:
+        return 0
+    points, faces = mesh
+    program = ctx.program(
+        vertex_shader=shader(HERE / "snow.vert"),
+        fragment_shader=shader(HERE / "snow.frag"),
+    )
+    program["viewProjection"].write(matrix.T.astype("f4").tobytes())
+    program["snowRadiance"].value = snow_radiance(cloud_veil_radiance(radiance))
+    program["cameraExposure"].value = world.exposure_ev
+    program["linearOutput"].value = linear
+    vertices = ctx.buffer(points.astype("f4").tobytes())
+    triangles = ctx.buffer(faces[:, (0, 1, 2, 0, 2, 3)].astype("i4").tobytes())
+    geometry = ctx.vertex_array(program, [(vertices, "3f", "snowPosition")], triangles)
+    geometry.render(moderngl.TRIANGLES)
+    for resource in (geometry, triangles, vertices, program):
+        resource.release()
+    return len(faces)
 
 
 def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky=False):
@@ -1005,6 +1054,8 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     prog["visibilityAirlight"].value = (
         cloud_veil_radiance(radiance) if world.visibility_layers else (0, 0, 0)
     )
+    prog["snowSurface"].value = (*SNOW_COLOUR, SNOW_ROUGHNESS)
+    prog["snowSlope"].value = SNOW_SLOPE
     sun_map_texture = None
     if cloud_map is not None:
         sun_map_texture = ctx.texture(
@@ -1151,7 +1202,17 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     prog["maxTransmissionShift"].value = MAX_WARP_UV
     target.use()
     prog["viewProjection"].write(m.T.astype("f4").tobytes())
-    draw_surfaces(ctx, prog, draws, textures, terrain_maps, frame, bed_map=bed_map)
+    draw_surfaces(
+        ctx,
+        prog,
+        draws,
+        textures,
+        terrain_maps,
+        frame,
+        bed_map=bed_map,
+        snow_depth_m=world.weather_state.snow_depth_m if world.weather_state else 0.0,
+    )
+    snowflakes = draw_snow(ctx, world, m, radiance, config["seed"], linear=linear)
     for batch in draws:
         batch.release()
     for texture in textures.values():
@@ -1178,6 +1239,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
             {
                 "place": place["id"],
                 "weather": world.weather,
+                **({"snowflake_quads": snowflakes} if snowflakes else {}),
                 "device": ctx.info["GL_RENDERER"],
                 "regional_crown_instances": sum(len(sites) for _, sites in crown_sites),
                 "cloud_sun": cloud_sun,

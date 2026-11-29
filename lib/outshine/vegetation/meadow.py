@@ -118,7 +118,15 @@ def meadow_forb(cream):
 
 
 def meadow_cover(
-    mesh, source, eye, seed, *, focal_pixels, woodland_edges=None, exclude=None
+    mesh,
+    source,
+    eye,
+    seed,
+    *,
+    focal_pixels,
+    woodland_edges=None,
+    exclude=None,
+    snow_depth_m=0.0,
 ):
     distant = coarse_tuft()
     distant_height = distant[0][:, 2].max()
@@ -146,6 +154,7 @@ def meadow_cover(
     xy, marks, coarse = xy[grounded], marks[grounded], coarse[grounded]
     anchors = np.column_stack((xy, heights[grounded] - 0.014))
     distance = np.linalg.norm(anchors - eye, axis=1)
+    anchors[:, 2] -= snow_depth_m
     pixels_per_metre = focal_pixels / np.maximum(distance, 0.05)
     fade = np.clip(
         (MEADOW_REACH_M - distance) / (MEADOW_REACH_M - FULL_MEADOW_COVER_M), 0, 1
@@ -178,7 +187,7 @@ def meadow_cover(
             active
             & (tall == stature)
             & ((clearance >= radius * scale) if stature else True)
-            & (folded[0][:, 2].max() * fitted * pixels_per_metre >= 1)
+            & ((folded[0][:, 2].max() * fitted - snow_depth_m) * pixels_per_metre >= 1)
         )
         fold_pixels = fold * fitted * pixels_per_metre
         detailed = 0.5 + 0.25 * marks[:, 0] < fold_pixels
@@ -209,6 +218,8 @@ def meadow_cover(
                 np.linalg.norm(v[:, :2], axis=1).max() for v, _ in geometry.values()
             )
             group &= clearance > radius * scale
+            tallest = max(v[:, 2].max() for v, _ in geometry.values())
+            group &= tallest * scale > snow_depth_m
             if not group.any():
                 continue
             for name, product in geometry.items():
@@ -224,7 +235,10 @@ def meadow_cover(
     selected = (
         coarse
         & (marks[:, 2] < coverage * (0.48 + 0.42 * patch))
-        & (distant_height * fitted * pixels_per_metre >= MIN_COARSE_HEIGHT_PX)
+        & (
+            (distant_height * fitted - snow_depth_m) * pixels_per_metre
+            >= MIN_COARSE_HEIGHT_PX
+        )
     )
     if selected.any():
         yield (

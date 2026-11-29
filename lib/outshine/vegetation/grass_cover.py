@@ -41,7 +41,7 @@ def tuft():
     return np.concatenate(vertices), np.concatenate(faces)
 
 
-def blades(mesh, source, eye, seed, *, exclude=None):
+def blades(mesh, source, eye, seed, *, exclude=None, snow_depth_m=0.0):
     batches = list(
         tile_sites(source, eye[:2], GRASS_REACH_M, seed ^ 3103, density=78, cell_size=2)
     )
@@ -65,12 +65,16 @@ def blades(mesh, source, eye, seed, *, exclude=None):
     lon, lat = (np.array([source.lon, source.lat]) + anchor[:, :2] / source.metres).T
     patch = np.sin(91400 * lon + 22800 * lat) * np.sin(27100 * lon - 83200 * lat)
     scale = 0.62 + 0.69 * marks[:, 1] ** 1.4 + 0.15 * patch
+    geometry = tuft()
+    exposed = geometry[0][:, 2].max() * scale > snow_depth_m
+    anchor[:, 2] -= snow_depth_m
     for name, group in (
         ("grass blades", marks[:, 1] < 0.83),
         ("grass pale blades", marks[:, 1] >= 0.83),
     ):
+        group &= exposed
         if group.any():
             yield (
                 name,
-                *scatter_mesh(tuft(), anchor[group], azimuth[group], scale[group]),
+                *scatter_mesh(geometry, anchor[group], azimuth[group], scale[group]),
             )

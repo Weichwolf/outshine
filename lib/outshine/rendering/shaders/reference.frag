@@ -41,6 +41,9 @@ uniform float cloudSunMapTopM;
 uniform vec3 cloudSunMapOrigin;
 uniform vec3 visibilityLayers[2];
 uniform vec3 visibilityAirlight;
+uniform float snowCover;
+uniform vec4 snowSurface;
+uniform vec2 snowSlope;
 uniform float glassIor;
 uniform bool waterSurface;
 uniform float waterIor;
@@ -413,6 +416,8 @@ void main(){
     material=mix(material,gravelMineral,weights.b);
     material=mix(mix(material,wetMineral,weights.r),crustMineral,weights.g*mineralGrain);
   }
+  if (snowCover > 0.)
+    material = mix(material, snowSurface, snowCover * smoothstep(snowSlope.x, snowSlope.y, geometricNormal.z));
   vec3 h=normalize(view+sun);
   float nl=max(0.,dot(n,sun)),nv=max(.001,dot(n,view));
   float glassF0=(glassIor-1.)/(glassIor+1.);

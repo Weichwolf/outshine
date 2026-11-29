@@ -448,6 +448,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Der Volltext ist über den Verlag verlinkt.
   [Primärquelle](https://doi.org/10.1175/1520-0469%281948%29005%3C0165%3ATDORWS%3E2.0.CO%3B2)
 
+- **Polarimetric Radar Relations for Estimation of Visibility in Aggregated
+  Snow**, Bukovčić et al., 2021. Die Messungen stützen die Extinktion über
+  die projizierte Teilchenfläche und zeigen die Spannweite nach
+  Aggregatdichte und Teilchenform. #2375 verwendet für die Python-Referenz
+  einen repräsentativen Aggregatdurchmesser und eine Fallgeschwindigkeit
+  zur Ableitung einer Sichtweitennäherung aus der Schneefallrate.
+  [Primärquelle](https://doi.org/10.1175/JTECH-D-20-0088.1) ·
+  [Volltext im NOAA-Archiv](https://repository.library.noaa.gov/view/noaa/31653/noaa_31653_DS1.pdf)
+
 - **The size of the auroral belt during magnetic storms**, Yokoyama et al., 1998.
   Die Dst-Beziehung begrenzt die Ausdehnung des Polarlichtovals zum Äquator bei
   starken Stürmen. Die Beziehung beschreibt das Sturmminimum nahe magnetischer

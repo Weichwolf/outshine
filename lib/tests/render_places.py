@@ -49,7 +49,7 @@ def main():
     )
     parser.add_argument("--weather-time", action="append", type=datetime.fromisoformat)
     parser.add_argument(
-        "--dry-control", action="store_true", help="set replay rainfall to zero"
+        "--dry-control", action="store_true", help="set airborne rain and snow to zero"
     )
     parser.add_argument("--blender", type=Path)
     parser.add_argument("--engine", choices=("eevee", "cycles"), default="eevee")
@@ -98,7 +98,7 @@ def main():
                 if suffix.endswith("000000Z"):
                     suffix = suffix[:-7] + "Z"
                 if args.dry_control:
-                    state = replace(state, rain_mm_h=0.0)
+                    state = replace(state, rain_mm_h=0.0, snowfall_cm_h=0.0)
                     suffix += "-dry"
                 timed_view = view | {
                     "id": f"{view['id']}-{suffix}",

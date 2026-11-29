@@ -91,6 +91,32 @@ nice -n 10 python -m lib.tests.fixtures.weather.sweep_weather \
   --output build/weather-receipts/annual-weather.json
 ```
 
+## Falling and deposited snow
+
+`kirigamine-2025-03-snow.json` includes a March 2025 ERA5 window and
+independent daily depth measurements from the Yashimagahara station.
+This series interpolates those depths between the station's 09:00 JST
+readings. Falling snow still follows the ERA5 accumulation intervals,
+using the same midpoint convention as rainfall. At the 3 March station
+reading the records show snowfall and 31 cm of settled snow.
+[Yashimagahara station readings](https://nature2.jp/marsh/weather/2025.pdf) ·
+[Nearby 1 March photograph](https://yamatabi-kabatan.jp/2025/03/06/kirigamine/)
+
+The snow and rain rates contribute to the same finite visibility layer.
+The snow estimate uses one representative ice aggregate for extinction.
+The shared near-camera mesh falls under gravity and moves with integrated
+wind. Terrain shading uses the supplied depth and surface slope. Short
+grass and meadow plants show only the height above that depth. The replay
+keeps the terrain geometry and uses the measured snow depth for surface
+appearance. Local drifting and particle size distributions are inferred.
+[Snow visibility measurements](https://doi.org/10.1175/JTECH-D-20-0088.1)
+
+For a same-light comparison use `--dry-control` at
+`2025-03-03T02:30:00Z`. This sets the two airborne precipitation rates to
+zero and retains the snow on the ground. The paired frames share the sky
+archive. Use `2025-03-01T04:25:00Z` with the same receipt for the sunny
+photographic comparison from the existing bog camera.
+
 ## Development anchors
 
 `development.json` adds 228 geodetic anchors to the twelve replayable pilot
