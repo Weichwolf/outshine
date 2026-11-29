@@ -20,6 +20,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.lattice import corridor_lattice, lattice, terrain_height
+from outshine.terrain.native_tracks import TYRE_OFFSET_M
 from outshine.vegetation.woodland import woodland_surface
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
@@ -29,6 +30,29 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_native_wheel_wear_keeps_the_track_centre_and_gravel_untreated(self):
+        native = LineString([(-12, 0), (0, 0), (10, 0)])
+        gravel = LineString([(10, 0), (14, 0)])
+        source = SimpleNamespace(
+            height=lambda xy: 0.12 * xy[:, 0] + 0.15 * xy[:, 1],
+            features=[
+                ("transportation", native, {"class": "minor", "surface": "unpaved"}),
+                ("transportation", gravel, {"class": "minor", "surface": "gravel"}),
+            ],
+        )
+        meshes = assemble(source, 14, native_dirt=True)
+        tracks = meshes.native_tracks
+        points = np.array(
+            [(-4, -TYRE_OFFSET_M), (-4, 0), (-4, TYRE_OFFSET_M), (-4, 2), (12, 0)]
+        )
+        np.testing.assert_allclose(tracks.wear(points), (1, 0, 1, 0, 0))
+        self.assertFalse(tracks.footprint.covers(Point(12, 0)))
+        for point in points:
+            self.assertAlmostEqual(
+                support_height(meshes["unpaved road"], point).max(),
+                np.dot(point, (0.12, 0.15)),
+            )
+
     def test_sidewalk_dust_follows_terrain_edges_and_stops_at_the_road(self):
         width = ROAD_WIDTH["path"] / 2
         footway = LineString([(-13, 0), (0, 0)])

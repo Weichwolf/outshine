@@ -7,6 +7,7 @@ import numpy as np
 from outshine.materials.aeolian_sand import SAND_DETAIL, TREAD_DETAIL
 from outshine.materials.deadwood import BARK
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.terrain.evaporite import EVAPORITE_GROUND
 from outshine.terrain.sandstone import BEDDED_SANDSTONE_DETAILS
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import REEF_STONE_MATERIAL
@@ -27,6 +28,7 @@ VARIED_DETAILS = frozenset(
         "compacted",
         "compacted road",
         "sidewalk concrete",
+        EVAPORITE_GROUND,
         "granodiorite",
         *BEDDED_SANDSTONE_DETAILS,
         "periphyton",

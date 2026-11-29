@@ -10,6 +10,14 @@ from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
 from outshine.materials.leaf_litter import bake_litter
 from outshine.materials.meadow_material import MEADOW_TILE_M, bake_meadow
+from outshine.terrain.evaporite import (
+    EVAPORITE_GROUND,
+    EVAPORITE_PATH,
+    EVAPORITE_ROAD,
+    EVAPORITE_SURFACES,
+    EVAPORITE_TREAD,
+)
+from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_TREAD
 from outshine.terrain.sandstone import (
     FRACTURED_SANDSTONE_DETAIL,
     SANDSTONE_BLOCK,
@@ -28,6 +36,8 @@ CANOPY_DETAIL = "regional canopy"
 CROWN_DETAIL = "crown sprays"
 MEADOW_DETAIL = "meadow canopy"
 PLANAR_DETAILS = (CANOPY_DETAIL, MEADOW_DETAIL)
+# Reduce resolved grain on distant evaporitic slopes while retaining broad stains.
+FINE_DETAIL_FADE_M = {EVAPORITE_GROUND: 24.0}
 DETAIL_SCALES = {
     CANOPY_DETAIL: (512.0, 1523.0, 2.4),
     CROWN_DETAIL: (24.8, 127.9, 0.48),
@@ -42,6 +52,7 @@ DETAIL_SCALES = {
     "granodiorite": (2.31, 38.9, 0.012),
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
     FRACTURED_SANDSTONE_DETAIL: (3.19, 15.7, 0.046),
+    EVAPORITE_GROUND: (4.46, 137.3, 0.042),
     "periphyton": (0.32, 6.19, 0.003),
     REEF_STONE_MATERIAL: (1.67, 13.2, 0.017),
     "summit granite": (9.43, 67.3, 0.020),
@@ -59,11 +70,14 @@ DETAIL_SCALES = {
     DRY_CLAY: (2.81, 31.3, 0.022),
 }
 DETAIL_TINTS = {
+    EVAPORITE_GROUND: (0.97, 1.11, 1.34),
     "beech bark": (0.86, 1.0, 0.78),
     "leaf litter": (0.53, 1.26, 0.66),
     REEF_STONE_MATERIAL: (1.02, 0.45, 0.72),
 }
 SURFACE_RELIEF = {
+    NATIVE_TREAD: 0.37,
+    EVAPORITE_TREAD: 0.33,
     "mangrove sediment": 0.72,
     "mojave gravelly sand": 0.51,
     "mojave footpath": 0.64,
@@ -87,6 +101,12 @@ SURFACE_DETAIL = {
     "portal stone": "concrete",
     "window sill": "concrete",
     "ground": "soil",
+    NATIVE_ROAD: "soil",
+    NATIVE_TREAD: "soil",
+    EVAPORITE_GROUND: EVAPORITE_GROUND,
+    EVAPORITE_ROAD: EVAPORITE_GROUND,
+    EVAPORITE_PATH: EVAPORITE_GROUND,
+    EVAPORITE_TREAD: EVAPORITE_GROUND,
     "mangrove sediment": "soil",
     "dry savanna soil": "sandy clay loam",
     "patagonian gravel soil": "gravelly soil",
@@ -166,6 +186,13 @@ SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
         for base, mixed in SANDSTONE_SURFACES.items()
+        if base in SURFACE_DETAIL
+    }
+)
+SURFACE_DETAIL.update(
+    {
+        mixed: SURFACE_DETAIL[base]
+        for base, mixed in EVAPORITE_SURFACES.items()
         if base in SURFACE_DETAIL
     }
 )
@@ -429,6 +456,7 @@ def ground_detail(name):
         "eucalypt fibrous bark",
         "eucalypt pale bark",
         FRACTURED_SANDSTONE_DETAIL,
+        EVAPORITE_GROUND,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -489,6 +517,15 @@ def ground_detail(name):
         roughness = 0.94 + 0.015 * dust - 0.075 * stones
         height = 0.0018 * crust + 0.0058 * stones + 0.00062 * grain
         macro = 0.5 + 0.24 * dust
+    elif name == EVAPORITE_GROUND:
+        chips = np.clip(noise(rng, 2.3) + 0.35 * grain - 0.84, 0, 1.55)
+        silt = np.tanh(0.67 * noise(rng, 19) + 0.32 * patches)
+        chips *= np.clip(0.60 + 0.32 * noise(rng, 41) + 0.15 * patches, 0.17, 1)
+        crust = np.clip(0.58 * noise(rng, 31) + 0.39 * noise(rng, 8) - 0.53, 0, 1.5)
+        tint = 0.92 + 0.19 * silt + 0.30 * chips + 0.52 * crust + 0.042 * fine
+        roughness = 0.94 + 0.024 * silt - 0.048 * chips - 0.034 * crust
+        height = 0.0053 * chips + 0.0018 * crust + 0.0009 * silt + 0.00040 * grain
+        macro = 0.46 + 0.09 * crust + 0.07 * silt
     elif name == "compacted road":
         dust = np.tanh(0.68 * noise(rng, 28) + 0.45 * patches)
         gravel = np.clip(noise(rng, 2.5) + 0.38 * grain - 1.35, 0, 1.8)

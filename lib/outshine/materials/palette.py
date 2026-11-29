@@ -2,7 +2,16 @@ from outshine.buildings.modelling.material_schema import colour, srgb_to_linear
 from outshine.materials.aeolian_sand import SAND_PROFILES
 from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.terrain.evaporite import (
+    EVAPORITE_BLENDS,
+    EVAPORITE_GROUND,
+    EVAPORITE_PATH,
+    EVAPORITE_ROAD,
+    EVAPORITE_SURFACES,
+    EVAPORITE_TREAD,
+)
 from outshine.terrain.land_cover import PARCEL_SURFACES
+from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_TREAD
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
     SANDSTONE_BLOCK,
@@ -152,6 +161,9 @@ SURFACES = {
     "weir overflow": ((0.18, 0.225, 0.195), 0.37),
     "distant terrain": ((0.11, 0.16, 0.10), 0.95),
     "ground": ((0.105, 0.073, 0.046), 0.92),
+    NATIVE_TREAD: ((0.125, 0.086, 0.055), 0.88),
+    EVAPORITE_GROUND: ((0.174, 0.108, 0.073), 0.94),
+    EVAPORITE_TREAD: ((0.204, 0.133, 0.089), 0.90),
     SANDSTONE_DETAIL: ((0.163, 0.102, 0.073), 0.88),
     SANDSTONE_BLOCK: ((0.179, 0.121, 0.091), 0.92),
     "dry savanna soil": ((0.177, 0.108, 0.060), 0.94),
@@ -201,12 +213,19 @@ SURFACES = {
     },
 }
 SURFACES.update({mixed: SURFACES[base] for base, mixed in SANDSTONE_SURFACES.items()})
+SURFACES.update({mixed: SURFACES[base] for base, mixed in EVAPORITE_SURFACES.items()})
+SURFACES[NATIVE_ROAD] = SURFACES["ground"]
+SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
 METALLIC = {"rail head": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
 BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
 GROUND_BLENDS = {
     **SANDSTONE_BLENDS,
+    **EVAPORITE_BLENDS,
+    NATIVE_ROAD: NATIVE_TREAD,
+    EVAPORITE_ROAD: EVAPORITE_TREAD,
+    EVAPORITE_PATH: EVAPORITE_TREAD,
     "submerged mixed bed": "submerged bedrock",
     REEF_BED_MATERIAL: REEF_STONE_MATERIAL,
     "submerged rock": "periphyton",

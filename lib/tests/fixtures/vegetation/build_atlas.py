@@ -22,6 +22,7 @@ import rasterio
 import shapefile
 import shapely
 from outshine.places.sources import tile_geography
+from outshine.terrain.evaporite import EVAPORITE_UNIT
 from outshine.terrain.sandstone import SANDSTONE_UNIT
 from outshine.vegetation.atlas import (
     CELLS_PER_DEGREE,
@@ -135,6 +136,21 @@ KAKADU_GEOLOGY = {
     "license": "CC-BY-4.0",
     "sha256": "d2e72e43ef21fe8a19915ed88cb6cbf8a13f2778c76ecaa0d1dc942c940d94b1",
     "bounds_wgs84": KAKADU_GEOLOGY_EXTENT.bounds,
+}
+CHILE_EVAPORITE_EXTENT = box(-68.377, -23.061, -68.178, -22.734)
+CHILE_GEOLOGY = {
+    "url": (
+        "https://lineasdebasepublicas.mma.gob.cl/datos_abiertos/dataset/"
+        "fe09e3df-c26e-41c8-bd7d-ac9605b1b0aa/resource/"
+        "44d0cc33-0059-4b65-88b0-f73bc46a3fdb/download/geologia-base_geojson.zip"
+    ),
+    "metadata_url": "https://lineasdebasepublicas.mma.gob.cl/datos_abiertos/dataset/geologia-base",
+    "release": "Geología Base 1:1,000,000, published 21 April 2026",
+    "attribution": "Servicio Nacional de Geología y Minería, Chile",
+    "license": "CC0",
+    "sha256": "7fd897d55a314e89069b355f7ab0fa42a46d3f7bb4ba4209c17dd2431c2aac21",
+    "objectid": 2373,
+    "bounds_wgs84": CHILE_EVAPORITE_EXTENT.bounds,
 }
 JAPAN_OBSERVATIONS = {
     "url": "https://www.biodic.go.jp/kiso/vg/tile/veg2024vector/{z}/{x}/{y}.pbf",
@@ -702,6 +718,42 @@ def kakadu_geology(cache, keys, fetch, offset):
     )
 
 
+def chile_evaporite_geology(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(CHILE_EVAPORITE_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+    path = pinned_source(cache, "chile-geology-base.zip", CHILE_GEOLOGY, fetch)
+    with ZipFile(path) as archive:
+        files = {
+            extension: io.BytesIO(archive.read(f"Geología Base.{extension}"))
+            for extension in ("shp", "shx", "dbf")
+        }
+    with shapefile.Reader(**files, encoding="latin-1") as source:
+        feature = next(
+            (
+                row
+                for row in source.iterShapeRecords(bbox=region.bounds)
+                if row.record["objectid"] == CHILE_GEOLOGY["objectid"]
+            ),
+            None,
+        )
+    if feature is None:
+        return [], [], {}
+    polygon = shapely.make_valid(shape(feature.shape.__geo_interface__)).intersection(
+        region
+    )
+    if not polygon.area:
+        return [], [], {}
+    record = {
+        "map_unit": EVAPORITE_UNIT,
+        "label": feature.record["lithostrat"],
+        "lithology": feature.record["lithology"],
+    }
+    return [record], [(polygon, offset + 1)], {"chile_geology": CHILE_GEOLOGY}
+
+
 def build_tile(
     key,
     cache,
@@ -858,6 +910,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology_records.extend(kakadu_records)
     geology.extend(kakadu_shapes)
     geology_sources.update(kakadu_sources)
+    chile_records, chile_shapes, chile_sources = chile_evaporite_geology(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(chile_records)
+    geology.extend(chile_shapes)
+    geology_sources.update(chile_sources)
     with ThreadPoolExecutor(max_workers=6) as pool:
         tiles = dict(
             pool.map(

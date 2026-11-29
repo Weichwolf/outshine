@@ -1,9 +1,6 @@
 """Estimate exposed quartz sandstone on the fitted terrain."""
 
-from dataclasses import dataclass
-
 import numpy as np
-from scipy.ndimage import map_coordinates
 
 SANDSTONE_UNIT = "GA-1M:Lshe"
 SANDSTONE_DETAIL = "bedded quartz sandstone"
@@ -33,17 +30,6 @@ BEDDING_AMPLITUDE_M = np.array((0.98, 1.17))
 
 def bedding_phase(datum):
     return np.remainder(datum * BEDDING_ANGULAR, 2 * np.pi)
-
-
-@dataclass(frozen=True, slots=True)
-class SandstoneExposure:
-    weights: np.ndarray
-    centre: np.ndarray
-    pitch: np.ndarray
-
-    def sample(self, xy):
-        col, row = ((xy - self.centre) / self.pitch).T
-        return map_coordinates(self.weights, (row, col), order=1, mode="grid-constant")
 
 
 def mapped_sandstone(atlas, source):

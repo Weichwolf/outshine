@@ -354,6 +354,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         scene = object.__new__(ReferenceScene)
         scene.source = None
         scene.summit_atlas = scene.birch_atlas = scene.mangrove_atlas = None
+        scene.evaporite_atlas = None
         scene.soil_surfaces = {}
         scene.sand = SAND_PROFILES["volcaniclastic-dune"]
         width = scene.sand.transition_m
