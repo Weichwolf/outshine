@@ -11,11 +11,28 @@
       "source_id": "6408131",
       "source": "https://www.wien.gv.at/spezial/studien/ma45/aspernerseemakrophytenmonitoring2023.pdf",
       "source_sha256": "d83d5dde7445e7692edbd556a07c59a0d9f294b7b25f255a1e1a3415e6705fd3",
-      "reference": "2023 lake survey, sections 3.3, 3.4 and 4, and appendix photos. The survey supports the plant forms and their order along the depth gradient. Bathymetry, numerical bands and shoot density are procedural estimates.",
+      "reference": "2023 lake survey, sections 3.3, 3.4 and 4, and appendix photos. The survey supports the plant forms and their order along the depth gradient. Bathymetry, numerical bands and colony density are procedural estimates.",
       "forms": [
         {"form": "milfoil", "taxon": "Myriophyllum spicatum", "depth_m": [0.43, 3.4], "shoots_per_m2": 16},
         {"form": "pondweed", "taxon": "Potamogeton crispus", "depth_m": [0.40, 3.0], "shoots_per_m2": 12},
-        {"form": "stonewort", "taxon": "Chara spp.", "depth_m": [1.5, 6.7], "shoots_per_m2": 19}
+        {"form": "stonewort", "taxon": "Chara spp.", "depth_m": [1.5, 6.9], "depth_fade_m": [1.55, 1.35], "shoots_per_m2": 48}
+      ],
+      "cover_zones": [
+        {
+          "id": "ASP04",
+          "reference": "Figures 1 and 5, shoreline section and lowest hydrophyte quantities. The waterward extent, cover fraction and transition are inferred from the section. The section map was registered against the pinned OSM waterline.",
+          "fraction": 0.10,
+          "transition_m": 7.0,
+          "lon_lat": [
+            [16.506808, 48.226786],
+            [16.507214, 48.226821],
+            [16.507437, 48.226736],
+            [16.507626, 48.226560],
+            [16.507398, 48.226366],
+            [16.507362, 48.226185],
+            [16.506766, 48.226212]
+          ]
+        }
       ]
     }
   ],
@@ -357,6 +374,24 @@
       "heading_deg": 267,
       "pitch_deg": -17,
       "utc": "2023-06-26T10:00:00.65Z"
+    },
+    {
+      "id": "AspernerSee-Stonewort-Below",
+      "origin": "AspernerSee",
+      "offset_east_north_m": [-62.8, 101.5],
+      "water_eye_offset_m": -3.94,
+      "heading_deg": 320,
+      "pitch_deg": -17,
+      "utc": "2023-06-26T10:00:00Z"
+    },
+    {
+      "id": "AspernerSee-ASP04-Sparse-Below",
+      "origin": "AspernerSee",
+      "offset_east_north_m": [101.25, 2.0],
+      "water_eye_offset_m": -3.94,
+      "heading_deg": 175,
+      "pitch_deg": -17,
+      "utc": "2023-06-26T10:00:00Z"
     },
     {
       "id": "AspernerSee-Snell-Window",
