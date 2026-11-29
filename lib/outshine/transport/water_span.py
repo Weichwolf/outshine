@@ -7,8 +7,6 @@ import shapely
 from shapely.geometry import LineString
 from shapely.ops import substring
 
-from outshine.terrain.ground_surface import route_area
-
 
 @dataclass(frozen=True)
 class WaterSpan:
@@ -22,7 +20,15 @@ class WaterSpan:
         return self.elevation + ((xy - self.origin) @ self.direction) * self.grade
 
 
-def _walk_bank_tail(end, approaches, water, width):
+def crosses_water(line, water):
+    wet_length = line.intersection(water).length
+    return wet_length > 0 and (
+        wet_length >= line.length / 2
+        or water.covers(line.interpolate(0.5, normalized=True))
+    )
+
+
+def _bank_tail(end, approaches, water, width):
     if not water.intersects(shapely.Point(end)):
         return np.empty((0, 2))
     tails = {}
@@ -49,9 +55,9 @@ def _walk_bank_tail(end, approaches, water, width):
     return next(iter(tails.values())) if len(tails) == 1 else None
 
 
-def fit_walkway_span(route, landings, width, water, terrain):
+def fit_connected_span(route, landings, width, water, terrain):
     ends = (route.coords[0], route.coords[-1])
-    first, last = (_walk_bank_tail(end, landings[end], water, width) for end in ends)
+    first, last = (_bank_tail(end, landings[end], water, width) for end in ends)
     if first is None or last is None:
         return None
     axis = np.vstack((first[::-1], route.coords, last))
@@ -65,11 +71,10 @@ def fit_walkway_span(route, landings, width, water, terrain):
     heights = terrain(axis[[0, -1]])
     if not np.isfinite(heights).all():
         return None
-    footprint = route_area(LineString(axis), width)
     span = WaterSpan(
         axis[0], direction, length, heights[0], (heights[1] - heights[0]) / length
     )
-    return footprint, span
+    return LineString(axis), span
 
 
 def solve_water_span(footprint, routes, water, terrain):
@@ -103,11 +108,7 @@ def solve_water_span(footprint, routes, water, terrain):
     if len(chords) != 1:
         return None
     line = chords[0]
-    wet = line.intersection(water)
-    if wet.length == 0 or (
-        not water.covers(line.interpolate(0.5, normalized=True))
-        and wet.length < line.length / 2
-    ):
+    if not crosses_water(line, water):
         return None
     ends = np.asarray(line.coords)[[0, -1]]
     length = line.length
