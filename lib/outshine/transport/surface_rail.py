@@ -22,6 +22,7 @@ from outshine.transport.passage_pavement import (
 from outshine.transport.rail_approaches import (
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
+    RAIL_CONTACT_TOLERANCE_M,
     RailFormation,
     rail_neighbors,
 )
@@ -167,14 +168,23 @@ def _independent_ballast(layout, height, tunnels, overpasses):
     )
 
 
-def _fit_formation(layout, height, tunnels, platform, overpasses):
+def _fit_formation(
+    layout, height, tunnels, platform, overpasses, *, verify_footprint=False
+):
     _, sections, _, footprint = layout
-    mesh = _independent_ballast(layout, height, tunnels, overpasses)
-    if mesh is None:
-        return None
     centre = sections.mean(axis=1)
     hardware, _ = build_rail_hardware(centre, 0.0)
     if hardware is None:
+        return None
+    if (
+        verify_footprint
+        and not shapely.covers(
+            footprint.buffer(RAIL_CONTACT_TOLERANCE_M), hardware.footprints
+        ).all()
+    ):
+        return None
+    mesh = _independent_ballast(layout, height, tunnels, overpasses)
+    if mesh is None:
         return None
     formation = RailFormation(
         footprint,
@@ -215,6 +225,7 @@ def _fit_independent_tracks(
     overpasses,
     *,
     spread_miters=False,
+    trim_shoulders=False,
 ):
     rejected, fitted = [], {}
     for line in sorted(candidates, key=lambda part: (-part.length, part.wkb)):
@@ -232,18 +243,35 @@ def _fit_independent_tracks(
                 line
             ):
                 continue
-        if footprint.intersection(occupied).area > 1e-6:
-            rejected.append(line)
-            continue
+        overlap = footprint.intersection(occupied).area > 1e-6
+        if overlap:
+            if not trim_shoulders:
+                rejected.append(line)
+                continue
+            footprint = footprint.difference(
+                occupied.buffer(RAIL_CONTACT_TOLERANCE_M), grid_size=1e-6
+            )
+            if footprint.geom_type != "Polygon" or not footprint.buffer(
+                RAIL_CONTACT_TOLERANCE_M
+            ).covers(line):
+                rejected.append(line)
+                continue
         overhead = tuple(
             deck for deck in overpasses if deck.footprint.intersects(footprint)
         )
         product = _fit_formation(
-            (*layout[:-1], footprint), height, tunnels, contact, overhead
+            (*layout[:-1], footprint),
+            height,
+            tunnels,
+            contact,
+            overhead,
+            verify_footprint=overlap,
         )
         if product is not None:
             fitted[line] = product
             occupied = occupied.union(footprint, grid_size=1e-6)
+        elif trim_shoulders:
+            rejected.append(line)
         elif overhead:
             obstruction = shapely.union_all([deck.footprint for deck in overhead])
             rejected.extend(
@@ -479,6 +507,18 @@ def plan_surface_rail(
         )
         found.extend(parallels)
     found.extend(fitted.values())
+    if rejected:
+        shoulders, rejected, occupied = _fit_independent_tracks(
+            rejected,
+            blocked,
+            occupied,
+            height,
+            tunnels,
+            platforms,
+            overpasses,
+            trim_shoulders=True,
+        )
+        found.extend(shoulders.values())
     if rejected:
         keep = centre_space.difference(occupied.buffer(half))
         parts = _parts_in_clearance(rejected, keep)
