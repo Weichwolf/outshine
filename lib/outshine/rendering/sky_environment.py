@@ -15,6 +15,7 @@ class SkyEnvironment:
     radiance: np.ndarray
     cloud_sun: float
     cloud_sun_map: np.ndarray | None = None
+    cloud_moon: float = 1.0
 
 
 def environment_path(directory, place):
@@ -31,6 +32,8 @@ def save_environment(
     clouds=None,
     cloud_sun=1.0,
     cloud_sun_map=None,
+    moon=None,
+    cloud_moon=1.0,
 ):
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez(
@@ -42,10 +45,11 @@ def save_environment(
         clouds=clouds.archive_key if clouds else (),
         cloud_sun=cloud_sun,
         **({"cloud_sun_map": cloud_sun_map} if cloud_sun_map is not None else {}),
+        **({"moon_enu": moon, "cloud_moon": cloud_moon} if moon is not None else {}),
     )
 
 
-def load_environment(path, sun, eye_m, *, aerosol=0.0, clouds=None):
+def load_environment(path, sun, eye_m, *, aerosol=0.0, clouds=None, moon=None):
     with np.load(path, allow_pickle=False) as sky:
         radiance = sky["radiance"]
         saved_sun = sky["sun_enu"]
@@ -77,6 +81,20 @@ def load_environment(path, sun, eye_m, *, aerosol=0.0, clouds=None):
         if saved_sun_fraction.shape or not 0.0 <= saved_sun_fraction <= 1.0:
             raise ValueError(f"{path}: expected a finite solar transmission fraction")
         cloud_sun = saved_sun_fraction.item()
+        saved_moon = sky.get("moon_enu")
+        if (
+            moon is not None
+            and saved_moon is not None
+            and (
+                saved_moon.shape != (3,)
+                or not np.allclose(saved_moon, moon, rtol=0, atol=1e-6)
+            )
+        ):
+            raise ValueError(f"{path}: sky moon differs from this view")
+        # Older cloudy archives have no measured transmission toward the Moon.
+        saved_moon_fraction = np.asarray(sky.get("cloud_moon", 0.0 if clouds else 1.0))
+        if saved_moon_fraction.shape or not 0.0 <= saved_moon_fraction <= 1.0:
+            raise ValueError(f"{path}: expected a finite lunar transmission fraction")
         cloud_sun_map = sky.get("cloud_sun_map")
         if cloud_sun_map is not None and (
             clouds is None
@@ -95,7 +113,9 @@ def load_environment(path, sun, eye_m, *, aerosol=0.0, clouds=None):
         or (radiance < 0).any()
     ):
         raise ValueError(f"{path}: expected finite scene-linear RGB sky radiance")
-    return SkyEnvironment(radiance, cloud_sun, cloud_sun_map)
+    return SkyEnvironment(
+        radiance, cloud_sun, cloud_sun_map, saved_moon_fraction.item()
+    )
 
 
 def diffuse_coefficients(radiance):

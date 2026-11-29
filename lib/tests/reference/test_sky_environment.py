@@ -285,6 +285,24 @@ void main() {
             with self.assertRaisesRegex(ValueError, "solar transmission map"):
                 load_environment(path, sun, eye, clouds=clouds)
 
+    def test_lunar_cloud_transmission_is_bound_to_the_archived_direction(self):
+        clouds = cloud_profile("broken-cloud", 16.22, 48.24, (0, 0), 0, 2083)
+        sun, moon, eye = (0.0, -0.6, -0.8), (0.0, 0.6, 0.8), 477.25
+        radiance = np.zeros((*CLOUD_ENVIRONMENT_SIZE[::-1], 3), dtype="f4")
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "sky.npz"
+            save_environment(path, radiance, sun, eye, clouds=clouds)
+            self.assertEqual(
+                load_environment(path, sun, eye, clouds=clouds).cloud_moon, 0
+            )
+            save_environment(
+                path, radiance, sun, eye, clouds=clouds, moon=moon, cloud_moon=0.17
+            )
+            archive = load_environment(path, sun, eye, clouds=clouds, moon=moon)
+            self.assertEqual(archive.cloud_moon, 0.17)
+            with self.assertRaisesRegex(ValueError, "sky moon differs"):
+                load_environment(path, sun, eye, clouds=clouds, moon=(0.0, 0.8, 0.6))
+
     def test_first_revision_cloud_radiance_replays_at_the_original_field(self):
         sun, eye = (0.0, 0.6, 0.8), 477.25
         clouds = cloud_profile("broken-cloud", 16.22, 48.24, (0, 0), 0, 2083)

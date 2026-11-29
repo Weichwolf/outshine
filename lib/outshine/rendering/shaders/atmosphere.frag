@@ -23,6 +23,12 @@ uniform sampler2D transmittance;
 uniform sampler2D multiScatter;
 uniform sampler2D skyView;
 uniform sampler2D skyArchive;
+uniform bool drawMoon;
+uniform vec3 moon;
+uniform vec3 moonRight;
+uniform vec3 moonUp;
+uniform sampler2D moonSurface;
+uniform vec3 cloudLightDirection;
 uniform float cloudSunMapRadiusKm;
 uniform float cloudSunMapOriginKm;
 uniform float cloudObserverSun;
@@ -44,7 +50,7 @@ void main() {
     colour=vec4(mediumSkyRay(air,eyeKm,ray,sun.z,transmittance,multiScatter,kSkyViewSteps,
       kMediumLuminanceSegment,kMediumGroundLiftKm),1.);
   } else if (stage == 5) {
-    colour = vec4(cloudSun(air, eyeKm, sun, vec2(0.), 32));
+    colour = vec4(cloudSun(air, eyeKm, cloudLightDirection, vec2(0.), 32));
   } else if (stage == 6) {
     vec2 offset = 2. * uv - 1.;
     vec2 start = offset * cloudSunMapRadiusKm;
@@ -74,16 +80,18 @@ void main() {
       colour = vec4(sky * solarIrradianceScale, cloudOpacity);
       return;
     }
-    if (cloudKind != 0) {
-      vec3 light = archivedSky(skyArchive, dir);
-      colour = vec4(linearOutput ? light : pow(filmic(light), vec3(1./2.2)), 1.);
-      return;
-    }
-    if(!sampleAt.HitsGround && dot(dir,sun)>cos(sunHalfAngleRad)){
+    if(cloudKind == 0 && !sampleAt.HitsGround && dot(dir,sun)>cos(sunHalfAngleRad)){
       rgb+=mediumTransmittanceToTop(air,MediumLook(eyeKm,dir.z),kTransmittanceSteps)/
         (4. * OUTSHINE_PI * pow(sin(.5 * sunHalfAngleRad), 2.));
     }
-    vec3 light = rgb * (2.5 / 1.2) * solarIrradianceScale;
+    vec3 light = cloudKind != 0 ? archivedSky(skyArchive, dir)
+                               : rgb * (2.5 / 1.2) * solarIrradianceScale;
+    float moonForward = dot(dir, moon);
+    if (drawMoon && !sampleAt.HitsGround && moonForward > 0.) {
+      vec2 lunarUV = .5 + vec2(dot(dir, moonRight), dot(dir, moonUp)) / moonForward;
+      if (all(greaterThanEqual(lunarUV, vec2(0.))) && all(lessThanEqual(lunarUV, vec2(1.))))
+        light += texture(moonSurface, lunarUV).rgb;
+    }
     colour=vec4(linearOutput ? light : pow(filmic(light),vec3(1./2.2)),1.);
   }
 }
