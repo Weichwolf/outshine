@@ -913,6 +913,7 @@ def ground_surfaces(
         vertices,
         quads,
         height,
+        ground_routes=roads,
     )
     rail_approaches = {}
     if rail_decks:
@@ -947,7 +948,7 @@ def ground_surfaces(
         *structures,
         *(item.footprint for item, _ in earthworks),
         *(stair.footprint for stair in stairs),
-        *(deck.footprint for deck in rail_decks),
+        *(pier for deck in rail_decks for pier in deck.supports),
     ]
     rail_courses = getattr(source, "surface_rail_courses", ())
     level_crossings = (
@@ -1073,7 +1074,7 @@ def ground_surfaces(
             crossing_cuts,
             *structures,
             *(crossing.footprint for crossing in crossings),
-            *(deck.footprint for deck in rail_decks),
+            *(pier for deck in rail_decks for pier in deck.supports),
             *(stair.footprint for stair in stairs),
             *(work.footprint for work, _ in earthworks),
         ],

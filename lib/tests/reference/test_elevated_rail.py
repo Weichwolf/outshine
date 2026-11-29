@@ -12,6 +12,65 @@ from outshine.world.scene import support_height
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_curved_subway_crossing_stays_inside_its_track_corridor(self):
+        inner = shapely.LineString(
+            [(-60, -40), (-25, -39), (0, -26), (18, 0), (26, 35), (27, 58)]
+        )
+        outer = inner.offset_curve(5, join_style="mitre")
+        tags = {"class": "transit", "subclass": "subway", "brunnel": "bridge"}
+        road = shapely.LineString([(-24, -26), (46, -26)])
+        ground_rail = shapely.LineString([(-40, -66), (-40, -20)])
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.array([111000, 111000]),
+            features=[
+                ("transportation", inner, tags),
+                ("transportation", outer, tags),
+                ("transportation", road, {"class": "minor"}),
+                ("transportation", ground_rail, {"class": "rail"}),
+            ],
+        )
+        terrain, quads = terrain_grid(source, 80)
+        empty = shapely.Polygon()
+        [deck] = plan_elevated_rail(
+            source.features,
+            shapely.box(-80, -80, 80, 80),
+            empty,
+            [],
+            empty,
+            terrain,
+            quads,
+            partial(terrain_height, terrain),
+        )
+        self.assertEqual(len(deck.tracks), 2)
+        missed_by_curve = shapely.Point(-17, -5)
+        self.assertTrue(deck.footprint.convex_hull.covers(missed_by_curve))
+        self.assertFalse(deck.footprint.covers(missed_by_curve))
+        road_area = route_area(road, 5.5)
+        self.assertTrue(all(not road_area.intersects(pier) for pier in deck.supports))
+
+        meshes = assemble(source, 80)
+        for track in (inner, outer):
+            for point in shapely.line_interpolate_point(
+                track, np.linspace(1, track.length - 1, 15)
+            ):
+                z = support_height(meshes["rail ballast"], (point.x, point.y))
+                self.assertAlmostEqual(z.max(), deck.elevation + 0.18)
+        self.assertGreater(len(meshes["rail head"][1]), 0)
+        road_top = support_height(meshes["road"], (0, -26)).max()
+        self.assertAlmostEqual(road_top, 0)
+        self.assertGreaterEqual(deck.elevation - SLAB_DEPTH - road_top, 4.8)
+        crossing = inner.intersection(ground_rail)
+        heads = support_height(
+            meshes["rail head"], (crossing.x + 1.435 / 2, crossing.y)
+        )
+        lower_head = heads[heads < deck.elevation].max()
+        self.assertGreater(lower_head, 0)
+        self.assertGreaterEqual(deck.elevation - SLAB_DEPTH - lower_head, 5.4)
+
     def test_parallel_tracks_share_dry_deck_and_clear_the_road(self):
         tracks = [shapely.LineString([(-15, y), (15, y)]) for y in (-3, 3)]
         road = shapely.LineString([(0, -20), (0, 20)])
@@ -67,7 +126,8 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertGreater(len(meshes["rail head"][1]), 0)
         self.assertGreater(len(meshes["rail sleeper"][1]), 0)
 
-    def test_dry_approach_descends_from_the_deck_at_bounded_grade(self):
+    def test_dry_subway_approach_descends_to_the_matching_track_at_bounded_grade(self):
+        subway = {"class": "transit", "subclass": "subway"}
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),
             datum=0,
@@ -78,12 +138,12 @@ class ElevatedRailTest(unittest.TestCase):
                 (
                     "transportation",
                     shapely.LineString([(-15, 0), (15, 0)]),
-                    {"class": "rail", "brunnel": "bridge"},
+                    {**subway, "brunnel": "bridge"},
                 ),
                 (
                     "transportation",
                     shapely.LineString([(15, 0), (250, 0)]),
-                    {"class": "rail"},
+                    subway,
                 ),
                 (
                     "transportation",
@@ -100,6 +160,11 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertLessEqual(np.max(abs(np.diff(z)) / np.diff(stations)), 0.030001)
         self.assertLess(z[-1], 0.24)
         self.assertEqual(support_height(meshes["ground"], (100, 0)).size, 0)
+
+        subway["subclass"] = "light_rail"
+        mismatched = assemble(source, 260)
+        self.assertEqual(support_height(mismatched["rail ballast"], (100, 0)).size, 0)
+        subway["subclass"] = "subway"
 
         source.features.append(
             (

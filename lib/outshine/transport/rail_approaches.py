@@ -11,7 +11,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.transport.bridge_passages import route_sections
-from outshine.transport.elevated_rail import track_centreline
+from outshine.transport.elevated_rail import deck_rail_mode, track_centreline
 from outshine.transport.endpoint_grades import plan_endpoint_transition
 from outshine.transport.passage_pavement import profile_triangles
 from outshine.transport.rail_hardware import build_rail_hardware
@@ -47,13 +47,17 @@ class RailFormation:
         return z
 
 
-def rail_neighbors(features):
+def rail_neighbors(features, *, mode=None):
     ports = defaultdict(list)
     seen = set()
     for name, geometry, tags in features:
         if (
             name != "transportation"
-            or tags.get("class") != "rail"
+            or (
+                tags.get("class") != "rail"
+                if mode is None
+                else deck_rail_mode(tags) != mode
+            )
             or tags.get("brunnel")
             or tags.get("layer")
         ):
@@ -149,10 +153,14 @@ def plan_rail_approaches(
 ):
     if not decks:
         return {}
-    ports, rails = rail_neighbors(features)
+    neighbors = {
+        mode: rail_neighbors(features, mode=mode)
+        for mode in {deck.mode for deck in decks}
+    }
     terrain = shapely.STRtree(shapely.polygons(vertices[terrain_triangles(quads), :2]))
     result = {}
     for deck in decks:
+        ports, rails = neighbors[deck.mode]
         other_decks = shapely.union_all(
             [other.footprint for other in decks if other is not deck]
         )
