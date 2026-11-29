@@ -8,12 +8,13 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.transport.elevated_rail import BALLAST_WIDTH
 from outshine.transport.rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_ballast import SPACING_M
+from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.rail_routes import surface_rail_courses, surface_rail_lines
 from outshine.transport.rail_switch_hardware import plan_switch_hardware
 from outshine.transport.rail_turnouts import RailDiamond, TrackLayout, track_layout
 from outshine.transport.route_graph import route_graph
 from outshine.transport.shared_rail import ALIGNMENT_ALLOWANCE_M
-from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
+from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M, RAIL_HEAD_WIDTH_M
 from outshine.world.mesh import assemble
 from shapely.affinity import rotate
 
@@ -40,7 +41,7 @@ class RailDiamondTest(unittest.TestCase):
         courses = tuple(surface_rail_courses(graph, metric))
         return graph, courses, tags, tracks
 
-    def _world(self, fixture, height):
+    def _world(self, fixture, height, radius=61):
         graph, courses, tags, tracks = fixture
         return assemble(
             SimpleNamespace(
@@ -60,7 +61,7 @@ class RailDiamondTest(unittest.TestCase):
                     for track in tracks
                 ],
             ),
-            61,
+            radius,
         )
 
     def test_fixed_crossing_keeps_the_two_mapped_paths_and_open_flangeways(self):
@@ -218,6 +219,41 @@ class RailDiamondTest(unittest.TestCase):
         graph, _, _, _ = self._crossover_fixture(ambiguous=True)
         self.assertIsNone(graph.rail_geometry)
         self.assertEqual(graph.rail_paths, graph.paths)
+
+    def test_clipped_crossover_keeps_the_clear_approach_to_the_diamond(self):
+        fixture = self._crossover_fixture()
+        graph, courses, _, _ = fixture
+        layout = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
+        [west] = [turn for turn in layout.turnouts if turn.branch.coords[0][0] < 0]
+        [diamond] = layout.diamonds
+        stem = shapely.Point(west.branch.coords[-1])
+        [through] = [axis for axis in diamond.axes if axis.distance(stem) < 1e-6]
+        axis = shapely.line_merge(west.branch.union(through)).intersection(
+            shapely.box(-24, -20, -13, 20)
+        )
+        xy = shapely.get_coordinates(
+            shapely.line_interpolate_point(axis, np.linspace(0, axis.length, 17))
+        )
+        forward = xy[-1] - xy[0]
+        offset = (RailRecipe().gauge_m + RAIL_HEAD_WIDTH_M) / 2
+        normal = forward[::-1] * [-1, 1] / np.linalg.norm(forward)
+        for radius in (26, 28):
+            with self.subTest(radius=radius):
+                world = self._world(fixture, lambda xy: 0.01 * xy[:, 0], radius)
+                rail = indexed_surface_elevations(world["rail head"])
+                for side in (-offset, offset):
+                    self.assertTrue(np.isfinite(rail(xy + normal * side)).all())
+                ballast = indexed_surface_elevations(world["rail ballast"])(xy)
+                grade = np.diff(ballast) / np.linalg.norm(np.diff(xy, axis=0), axis=1)
+                self.assertTrue(np.isfinite(grade).all())
+                self.assertLessEqual(abs(grade).max(), MAXIMUM_RAIL_GRADE + 1e-6)
+        wider = self._world(fixture, lambda xy: 0.01 * xy[:, 0], 30)
+        rail = indexed_surface_elevations(wider["rail head"])
+        x = np.linspace(-28, -18, 17)
+        for side in (-offset, offset):
+            self.assertTrue(
+                np.isfinite(rail(np.c_[x, np.full_like(x, 16 + side)])).all()
+            )
 
     def test_two_turnout_crossover_builds_a_continuous_bed_without_a_diamond(self):
         fixture = self._crossover_fixture(middle=False)
