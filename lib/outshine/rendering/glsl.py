@@ -82,6 +82,7 @@ from outshine.rendering.water_transmission import (
     aperture_geometry,
     transmission_axes,
 )
+from outshine.terrain.native_tracks import NATIVE_ROAD
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
@@ -812,6 +813,7 @@ def draw_surfaces(
                 texture, transform = terrain[mode][:2]
                 texture.use(TERRAIN_TEXTURE_UNIT)
                 prog["terrainTransform"].value = transform
+        prog["nativeTrackRegrowth"].value = base == NATIVE_ROAD
         prog["glassIor"].value = GLASS_IOR if name == "glass" else 1.0
         detail = SURFACE_DETAIL.get(base)
         target = GROUND_BLENDS.get(base)

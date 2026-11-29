@@ -1666,10 +1666,13 @@
         }
       ],
       "habitat_references": [
-        "https://www.hustai.mn/geomorphology-and-landscape/"
+        "https://www.hustai.mn/geomorphology-and-landscape/",
+        "https://www.hustai.mn/flora/",
+        "https://doi.org/10.1007/BF00044694",
+        "https://doi.org/10.15031/vegsci.30.85"
       ],
       "checks": [
-        "Distinguish short steppe grass, taller clumps and bare road shoulders",
+        "Distinguish low steppe grass, taller clumps, intermittent central regrowth and bare wheel tracks",
         "Preserve the open slope silhouette and continuous surfaces at both road stations"
       ],
       "evidence_gaps": [

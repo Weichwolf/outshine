@@ -277,6 +277,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Valle de la Luna, Chile Travel](https://www.chile.travel/en/blog-en-2/visiting-moon-valley/) ·
   [Geschotterte Zufahrt, Feldaufnahme](https://commons.wikimedia.org/wiki/File:Valle_de_La_Luna_6.jpg)
 
+- **Grasdeckung der mongolischen Waldsteppe**. Wallis de Vries, Manibazar
+  und Dugerlham beschreiben Federgrasbestände und kurzrasige Bergsteppe.
+  Die Aufnahme aus Hustai im September zeigt das Verhältnis von grünem
+  Gras, trockenen Halmen und höheren Büscheln. Die Feldstudien zum
+  Beweidungseinfluss begründen die variable Deckung. Outshine koppelt
+  das Gras an beobachtetes Offenland und hält die Radspuren frei.
+  [Wallis de Vries et al., Waldsteppe](https://doi.org/10.1007/BF00044694) ·
+  [Suzuki et al., Park und Pufferzone](https://doi.org/10.15031/vegsci.30.85) ·
+  [Septemberaufnahme](https://commons.wikimedia.org/wiki/File:Mongolie_Reserve_Khustain_Nuruu_National_Park_(7).jpg)
+
 - **Evaporithaltiges Sediment im Valle de la Luna**. Die Geologiekarte ordnet
   den regionalen Sedimentkörper zu. Die Beschreibung der Cordillera de la
   Sal und die Feldaufnahme stützen die Mischung aus rötlicher mineralischer

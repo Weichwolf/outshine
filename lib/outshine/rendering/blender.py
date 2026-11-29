@@ -101,6 +101,7 @@ from outshine.rendering.woody_visibility import (
     reference_visibility_test,
     visible_woody_placements,
 )
+from outshine.terrain.native_tracks import NATIVE_ROAD
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
@@ -522,11 +523,30 @@ def apply_landscape_cover(cover):
             continue
         texture = cover_texture(material, cover.transform, image)
         tree = material.node_tree
+        link = tree.links.new
         base = tree.nodes["Principled BSDF"].inputs["Base Color"]
+        colour, alpha = texture["Color"], texture["Alpha"]
+        if name == NATIVE_ROAD:
+            masks = tree.nodes.new("ShaderNodeAttribute")
+            masks.attribute_name = "ground blend"
+            regrowth = tree.nodes.new("ShaderNodeMath")
+            regrowth.operation = "MULTIPLY"
+            regrowth.inputs[1].default_value = -1
+            regrowth.use_clamp = True
+            link(masks.outputs["Fac"], regrowth.inputs[0])
+            tint = tree.nodes.new("ShaderNodeVectorMath")
+            tint.operation = "SCALE"
+            link(colour, tint.inputs[0])
+            link(regrowth.outputs[0], tint.inputs["Scale"])
+            opacity = tree.nodes.new("ShaderNodeMath")
+            opacity.operation = "MULTIPLY"
+            link(alpha, opacity.inputs[0])
+            link(regrowth.outputs[0], opacity.inputs[1])
+            colour, alpha = tint.outputs["Vector"], opacity.outputs[0]
         weight = tree.nodes.new("ShaderNodeMath")
         weight.operation = "SUBTRACT"
         weight.inputs[0].default_value = 1
-        tree.links.new(texture["Alpha"], weight.inputs[1])
+        link(alpha, weight.inputs[1])
         mix = tree.nodes.new("ShaderNodeVectorMath")
         mix.operation = "MULTIPLY_ADD"
         if base.is_linked:
@@ -534,7 +554,7 @@ def apply_landscape_cover(cover):
         else:
             mix.inputs[0].default_value = base.default_value[:3]
         tree.links.new(weight.outputs[0], mix.inputs[1])
-        tree.links.new(texture["Color"], mix.inputs[2])
+        link(colour, mix.inputs[2])
         tree.links.new(mix.outputs["Vector"], base)
 
 

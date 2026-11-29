@@ -26,12 +26,24 @@ TYRE_MARGIN_M = 0.38
 class NativeTracks:
     footprint: shapely.Geometry
     tyres: shapely.Geometry
+    axis: shapely.Geometry
+
+    def plantable_ground(self):
+        """Keep regrowth away from both wheel corridors and the open junctions."""
+        if self.tyres.is_empty:
+            return self.tyres
+        reserve = self.tyres.buffer(TYRE_MARGIN_M + 0.08, quad_segs=4)
+        # Avoid unpaired line ends, where the actual tyre paths are ambiguous.
+        tips = shapely.get_parts(shapely.boundary(shapely.get_parts(self.axis)))
+        reserve = reserve.union(shapely.union_all(shapely.buffer(tips, 1.0)))
+        return self.footprint.difference(reserve)
 
     def breaks(self):
         if self.tyres.is_empty:
             return (self.footprint.boundary,)
         return (
             self.footprint.boundary,
+            self.axis,
             self.tyres,
             *(
                 self.tyres.buffer(width, quad_segs=2).boundary.intersection(
@@ -46,6 +58,18 @@ class NativeTracks:
             return np.zeros(len(vertices), dtype="f4")
         weight = margin_weights(self.tyres, vertices, TYRE_MARGIN_M)
         return np.minimum(weight * (TYRE_MARGIN_M / (TYRE_MARGIN_M - TYRE_CORE_M)), 1)
+
+    def vegetation_blend(self, vertices, patches):
+        """Pack tyre wear as positive weights and grass cover as negative weights."""
+        wear = self.wear(vertices)
+        if self.axis.is_empty:
+            return wear
+        points = shapely.points(np.asarray(vertices)[:, :2])
+        offset = shapely.distance(points, self.axis)
+        outer = np.clip((offset - TYRE_OFFSET_M - TYRE_MARGIN_M) / 0.75, 0, 1)
+        centre = np.clip(1 - offset / (TYRE_OFFSET_M - TYRE_MARGIN_M), 0, 1)
+        grass = np.maximum(outer, 0.60 * centre * patches)
+        return np.where(wear > 0, wear, -grass).astype("f4")
 
 
 def native_tracks(features, carriageway):
@@ -80,7 +104,7 @@ def native_tracks(features, carriageway):
             for offset in (-TYRE_OFFSET_M, TYRE_OFFSET_M)
         ]
     ).intersection(footprint)
-    return NativeTracks(footprint, tyres)
+    return NativeTracks(footprint, tyres, network.intersection(footprint))
 
 
 def native_footpaths(features, unpaved):
