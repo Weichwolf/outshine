@@ -1,0 +1,118 @@
+{
+  "seed": 2083,
+  "utc": "2019-11-30T00:42:45Z",
+  "weather": "overcast",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "actaeon-kelp-sources.json",
+  "coastal_surveys": {
+    "actaeon-reef": {
+      "water_class": "ocean",
+      "source_id": "2351865547775574390",
+      "vertical_datum": "local_msl",
+      "water_level_m": 0,
+      "bed": {
+        "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/01_shallow_bathy.tif",
+        "sha256": "f28f9b94a4b7b6a6fadee3e1765cb675fc9eb3fd17cf0c70b5134087f8d72a7b",
+        "crs": 9473,
+        "window": [
+          514637,
+          382203,
+          88,
+          98
+        ],
+        "transform": [
+          10.0,
+          0.0,
+          1251984.3174818344,
+          0.0,
+          -10.0,
+          -4829526.259893589
+        ],
+        "vertical_datum": "local_msl",
+        "reference": "IMAS 10 m shallow bathymetry composite (10.25959/Y9VF-V723), native crop in local mean sea level. The underlying survey at this site is unresolved."
+      },
+      "substrate": {
+        "url": "https://services.thelist.tas.gov.au/arcgis/rest/services/Public/MarineAndCoastal/MapServer/2/query?where=1%3D1&geometry=146.974%2C-43.548%2C147.014%2C-43.508&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=OBJECTID%2CSUBSTRATE&orderByFields=OBJECTID&geometryPrecision=7&f=geojson",
+        "sha256": "604f0500804e6494ac11f21ab4de733bf2fd4e7c11bc53cdf57c6301131a38e4",
+        "class_field": "SUBSTRATE",
+        "rock_classes": {
+          "LP": 1,
+          "MP": 1
+        },
+        "reference": "TAFI marine habitat mapping. LP and MP identify low- and medium-profile reef, separate from mapped sand."
+      },
+      "secchi_depth_m": 6.5,
+      "gauge": "Representative local mean sea level. The level on the 2019 survey pass is unverified.",
+      "clarity_reference": "Representative Secchi proxy reused from the coastal development comparison. Local 2019 attenuation is unmeasured.",
+      "kelp": {
+        "taxon": "Macrocystis pyrifera",
+        "placement": "habitat",
+        "depth_m": [
+          3.0,
+          19.0
+        ],
+        "holdfasts_per_m2": 0.32,
+        "reference": "Transfer the Hopkins habitat and growth parameters. The 2019 Actaeon canopy outline evaluates the resulting stand; it is independent of placement. The local 2024 diver study establishes the taxon at a separate date and depth.",
+        "growth": {
+          "surface_fronds": [
+            14,
+            22,
+            34
+          ],
+          "longest_surface_frond_m": [
+            3.0,
+            7.0
+          ],
+          "reference": "Adult surface frond counts from Recreation Point, southern California (Hodder, 1977, Fig. 14). The floating length range is authored. Rassweiler et al. (2018) motivate varying the floating portion around roughly half the longest frond."
+        }
+      }
+    }
+  },
+  "places": [
+    {
+      "latitude": -43.52644775,
+      "longitude": 146.99402529899425,
+      "heading_deg": 250,
+      "coastal_survey": "actaeon-reef",
+      "id": "Actaeon-Kelp-Above",
+      "pitch_deg": -18,
+      "water_eye_offset_m": 0.85
+    },
+    {
+      "latitude": -43.52644775,
+      "longitude": 146.99402529899425,
+      "heading_deg": 250,
+      "coastal_survey": "actaeon-reef",
+      "id": "Actaeon-Kelp-Below",
+      "pitch_deg": 7,
+      "water_eye_offset_m": -2.15,
+      "exposure_ev": 0.45
+    },
+    {
+      "latitude": -43.52644775,
+      "longitude": 146.99402529899425,
+      "heading_deg": 250,
+      "coastal_survey": "actaeon-reef",
+      "id": "Actaeon-Kelp-Below-Step",
+      "offset_east_north_m": [
+        -0.7,
+        -0.34
+      ],
+      "pitch_deg": 7,
+      "water_eye_offset_m": -2.15,
+      "exposure_ev": 0.45
+    },
+    {
+      "id": "Actaeon-Sand-Control",
+      "latitude": -43.532605610026266,
+      "longitude": 146.99043277263988,
+      "heading_deg": 215,
+      "coastal_survey": "actaeon-reef",
+      "pitch_deg": -36,
+      "water_eye_offset_m": -7.4,
+      "exposure_ev": 1.6
+    }
+  ]
+}
