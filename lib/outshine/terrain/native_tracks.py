@@ -17,7 +17,6 @@ from .ground_surface import (
 )
 
 NATIVE_SURFACES = {"unpaved", "ground", "dirt", "earth", "sand"}
-MONGOLIAN_MANCHURIAN_GRASSLAND = 734
 NATIVE_ROAD = "native wheel track"
 NATIVE_TREAD = "compacted native soil"
 TYRE_OFFSET_M = 0.79

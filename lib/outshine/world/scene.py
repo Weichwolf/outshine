@@ -52,7 +52,7 @@ from outshine.terrain.limestone_glade import (
     mapped_cedar_glades,
     open_glade_mask,
 )
-from outshine.terrain.native_tracks import MONGOLIAN_MANCHURIAN_GRASSLAND, NATIVE_ROAD
+from outshine.terrain.native_tracks import NATIVE_ROAD
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
     SANDSTONE_SURFACES,
@@ -81,6 +81,7 @@ from outshine.vegetation.eucalypt import (
     eucalypt_batches,
     eucalypt_habitat,
 )
+from outshine.vegetation.eurasian_steppe import STEPPE_ECOREGIONS, track_pressure
 from outshine.vegetation.grass_cover import blades
 from outshine.vegetation.kelp import kelp_meshes
 from outshine.vegetation.kelp_detail import KelpDetail
@@ -108,7 +109,6 @@ from outshine.vegetation.mojave_sites import (
     mojave_woodland,
     mojave_yuccas,
 )
-from outshine.vegetation.mongolian_steppe import track_pressure
 from outshine.vegetation.mountain_birch import (
     BIRCH_ECOREGION,
     BIRCH_FLOOR,
@@ -549,7 +549,7 @@ class ReferenceScene:
             EVAPORITE_ROAD
             if self.evaporite_atlas is not None
             else NATIVE_ROAD
-            if sample and sample.ecoregion_id == MONGOLIAN_MANCHURIAN_GRASSLAND
+            if sample and sample.ecoregion_id in STEPPE_ECOREGIONS
             else None
         )
         self.sand, self.sand_footprint = (

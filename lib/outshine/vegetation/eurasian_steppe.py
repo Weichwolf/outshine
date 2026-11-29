@@ -1,26 +1,39 @@
-"""World-space grass cover for the Mongolian-Manchurian grassland."""
+"""World-space grass cover for continental Eurasian steppes."""
 
 import numpy as np
 
 from .plant_sites import patch_density
 
+KAZAKH_STEPPE = 732
+MONGOLIAN_MANCHURIAN_GRASSLAND = 734
+STEPPE_ECOREGIONS = (KAZAKH_STEPPE, MONGOLIAN_MANCHURIAN_GRASSLAND)
 
-def grass_fraction(source, xy, land, seed):
+
+def grass_fraction(source, xy, land, ecoregion, seed):
     patches = patch_density(source, xy, seed ^ 0x7FC8, scale=5.0)
     clumps = patch_density(source, xy, seed ^ 0x19DE, scale=1.15)
+    grass = np.where(
+        ecoregion == KAZAKH_STEPPE,
+        0.54 + 0.37 * patches + 0.08 * clumps,
+        0.44 + 0.43 * patches + 0.12 * clumps,
+    )
     return np.select(
         (land == 30, land == 20, land == 60),
         (
-            0.44 + 0.43 * patches + 0.12 * clumps,
+            grass,
             0.18 + 0.39 * patches + 0.14 * clumps,
             0.014 + 0.10 * clumps**2,
         ),
     )
 
 
-def straw_fraction(time):
+def straw_fraction(month, ecoregion):
+    if ecoregion == KAZAKH_STEPPE:
+        return (0.96, 0.96, 0.92, 0.70, 0.36, 0.19, 0.26, 0.31, 0.62, 0.86, 0.94, 0.96)[
+            month - 1
+        ]
     return (0.90, 0.90, 0.90, 0.83, 0.49, 0.22, 0.25, 0.36, 0.58, 0.78, 0.90, 0.90)[
-        time.month - 1
+        month - 1
     ]
 
 

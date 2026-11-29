@@ -15,10 +15,10 @@ from outshine.terrain.granodiorite import (
     ROCK_MATERIAL,
 )
 from outshine.terrain.ground_surface import at_grade_routes
-from outshine.terrain.native_tracks import MONGOLIAN_MANCHURIAN_GRASSLAND, NATIVE_ROAD
+from outshine.terrain.native_tracks import NATIVE_ROAD
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
+from outshine.vegetation.eurasian_steppe import STEPPE_ECOREGIONS, grass_fraction
 from outshine.vegetation.japanese_open_ground import open_ground_colour
-from outshine.vegetation.mongolian_steppe import grass_fraction
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
 
@@ -126,8 +126,8 @@ def reserved_routes(source, xy, pitch, bounds):
 def landscape_cover(cover, eye, seed):
     if cover is None:
         return None
-    if cover.mongolian_steppe:
-        return mongolian_landscape(cover, seed)
+    if cover.steppe_ecoregion is not None:
+        return steppe_landscape(cover, seed)
     if cover.has_japanese_open_ground:
         return japanese_landscape(cover, seed)
     if GRANODIORITE_UNITS.intersection(getattr(cover.atlas, "geology_indices", ())):
@@ -168,15 +168,15 @@ def landscape_cover(cover, eye, seed):
     return LandscapeCover(pixels, transform)
 
 
-def mongolian_landscape(cover, seed):
+def steppe_landscape(cover, seed):
     window = raster_window(cover, "worldcover")
     if window is None:
         return None
     points, pitch, transform = window
     xy = points.reshape(-1, 2)
     land, ecoregion = cover.land_cells(xy)
-    fraction = grass_fraction(cover.source, xy, land, seed)
-    allowed = (fraction > 0) & (ecoregion == MONGOLIAN_MANCHURIAN_GRASSLAND)
+    fraction = grass_fraction(cover.source, xy, land, ecoregion, seed)
+    allowed = (fraction > 0) & np.isin(ecoregion, STEPPE_ECOREGIONS)
     border = distance_transform_edt(
         np.pad(allowed.reshape(points.shape[:2]), 1), sampling=pitch[::-1]
     )[1:-1, 1:-1]

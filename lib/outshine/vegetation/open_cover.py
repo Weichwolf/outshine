@@ -7,18 +7,21 @@ import shapely
 
 from outshine.terrain.ground_surface import ROUTE_MATERIALS, surface_elevations
 from outshine.terrain.land_cover import COVER_PRIORITY, cover_material
-from outshine.terrain.native_tracks import MONGOLIAN_MANCHURIAN_GRASSLAND
+from outshine.vegetation.atlas import CELLS_PER_DEGREE
+from outshine.vegetation.eurasian_steppe import (
+    KAZAKH_STEPPE,
+    MONGOLIAN_MANCHURIAN_GRASSLAND,
+    STEPPE_ECOREGIONS,
+    grass_fraction,
+    straw_fraction,
+    track_pressure,
+)
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.grass_cover import tuft as short_grass_tuft
 from outshine.vegetation.japanese_open_ground import (
     OPEN_COMMUNITIES,
     community_types,
     open_ground_geometry,
-)
-from outshine.vegetation.mongolian_steppe import (
-    grass_fraction,
-    straw_fraction,
-    track_pressure,
 )
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_sites
@@ -36,6 +39,8 @@ GYP_GRAMA = 7
 ALKALI_SACATON = 8
 TOP_END_GRASS = 9
 MONGOLIAN_GRASS = 10
+KAZAKH_GRASS = 11
+STEPPE_GRASSES = (MONGOLIAN_GRASS, KAZAKH_GRASS)
 ARNHEM_LAND_TROPICAL_SAVANNA = 181
 CHIHUAHUAN_DESERT = 428
 WHITE_SANDS_GRASS = (
@@ -75,6 +80,7 @@ TUFT_FORMS = {
     ALKALI_SACATON: (33, (1.65, 1.65, 1.66), 0.34, 0.26),
     TOP_END_GRASS: (19, (1.65, 1.65, 1.34), 0.28, 0.19),
     MONGOLIAN_GRASS: (21, (1.34, 1.34, 0.83), 0.18, 0.10),
+    KAZAKH_GRASS: (19, (1.12, 1.12, 1.36), 0.14, 0.09),
 }
 
 
@@ -89,7 +95,7 @@ class RegionalOpenCover:
         self.exclusion = exclusion
         self.dry_savanna = dry_savanna_season(time)
         self.dry_top_end = 4 <= time.month <= 10
-        self.steppe_straw = straw_fraction(time)
+        self.month = time.month
         covers = {}
         for layer, geometry, properties in source.features:
             name = None
@@ -154,11 +160,37 @@ class RegionalOpenCover:
         return np.isin(cover, codes), ecoregion
 
     @cached_property
-    def mongolian_steppe(self):
+    def steppe_ecoregion(self):
         _, ecoregion = self.atlas.land_cells(
             np.array([self.source.lat]), np.array([self.source.lon])
         )
-        return int(ecoregion[0]) == MONGOLIAN_MANCHURIAN_GRASSLAND
+        region = int(ecoregion[0])
+        return region if region in STEPPE_ECOREGIONS else None
+
+    @cached_property
+    def steppe_straw(self):
+        return straw_fraction(self.month, self.steppe_ecoregion)
+
+    def steppe_density(self, xy, land, ecoregion, seed):
+        density = grass_fraction(self.source, xy, land, ecoregion, seed)
+        kazakh = (ecoregion == KAZAKH_STEPPE) & (density > 0)
+        if not kazakh.any():
+            return density
+        points = xy[kazakh]
+        pitch = self.source.metres / CELLS_PER_DEGREE
+        cells = np.column_stack(self.coordinates(points)) * CELLS_PER_DEGREE
+        inside = np.mod(cells, 1)
+        margin = np.ones(len(points))
+        for axis, direction in ((0, -1), (0, 1), (1, -1), (1, 1)):
+            offset = np.zeros(2)
+            offset[axis] = direction * pitch[axis]
+            cover, region = self.land_cells(points + offset)
+            neighbour = np.isin(cover, (20, 30, 60)) & (region == KAZAKH_STEPPE)
+            distance = inside[:, axis] if direction < 0 else 1 - inside[:, axis]
+            fade = np.clip(distance * pitch[axis] / 6.0, 0, 1)
+            margin *= np.where(neighbour, 1, fade**2 * (3 - 2 * fade))
+        density[kazakh] *= margin
+        return density
 
     @property
     def has_japanese_open_ground(self):
@@ -230,6 +262,9 @@ class RegionalOpenCover:
         groups[
             (open_land | (cover == 60)) & (ecoregion == MONGOLIAN_MANCHURIAN_GRASSLAND)
         ] = MONGOLIAN_GRASS
+        groups[(open_land | (cover == 60)) & (ecoregion == KAZAKH_STEPPE)] = (
+            KAZAKH_GRASS
+        )
         if self.has_japanese_open_ground:
             bog, silvergrass = self.japanese_communities(xy, cover)
             groups[bog] = BOG_GRASS
@@ -297,10 +332,10 @@ class RegionalOpenCover:
                 top_end,
             ),
         )
-        steppe = groups == MONGOLIAN_GRASS
+        steppe = np.isin(groups, STEPPE_GRASSES)
         if steppe.any():
-            probability[steppe] = grass_fraction(
-                self.source, xy[steppe], land[steppe], seed
+            probability[steppe] = self.steppe_density(
+                xy[steppe], land[steppe], ecoregion[steppe], seed
             )
         tracks = getattr(surfaces, "native_tracks", None)
         recovery = None
@@ -342,7 +377,7 @@ class RegionalOpenCover:
             footprint, xy[:, 0], xy[:, 1]
         )
         if recovery is not None:
-            supported &= (groups == MONGOLIAN_GRASS) | ~shapely.intersects_xy(
+            supported &= np.isin(groups, STEPPE_GRASSES) | ~shapely.intersects_xy(
                 recovery, *xy.T
             )
         if not supported.any():
@@ -418,7 +453,7 @@ def rooted_open_sites(
 
 
 def steppe_turf(cover, surfaces, eye, seed):
-    if not cover.mongolian_steppe:
+    if cover.steppe_ecoregion is None:
         return
     reach = 18.0
     candidates = list(
@@ -430,8 +465,8 @@ def steppe_turf(cover, surfaces, eye, seed):
     land, ecoregion = cover.land_cells(xy)
     distance = np.linalg.norm(xy - eye[:2], axis=1)
     fade = np.clip((reach - distance) / (reach - 5), 0, 1)
-    density = grass_fraction(cover.source, xy, land, seed)
-    present = (ecoregion == MONGOLIAN_MANCHURIAN_GRASSLAND) & (
+    density = cover.steppe_density(xy, land, ecoregion, seed)
+    present = np.isin(ecoregion, STEPPE_ECOREGIONS) & (
         marks[:, 2] < density * fade**2 * (3 - 2 * fade)
     )
     rooted = rooted_open_sites(
@@ -506,6 +541,7 @@ def draw_tufts(
             0.48,
             0.64 if dry_top_end else 0.19,
             steppe_straw,
+            steppe_straw,
         ),
     )
     dry = marks[:, 1] < dry_share
@@ -523,6 +559,7 @@ def draw_tufts(
         (ALKALI_SACATON, "alkali sacaton blades", "alkali sacaton straw"),
         (TOP_END_GRASS, "savanna grass blades", "savanna straw blades"),
         (MONGOLIAN_GRASS, "steppe grass blades", "steppe straw blades"),
+        (KAZAKH_GRASS, "steppe grass blades", "steppe straw blades"),
     ):
         for detailed in (False, True):
             for variant in range(3):

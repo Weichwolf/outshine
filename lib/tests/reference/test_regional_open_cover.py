@@ -5,7 +5,8 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.terrain.native_tracks import MONGOLIAN_MANCHURIAN_GRASSLAND, native_tracks
+from outshine.terrain.native_tracks import native_tracks
+from outshine.vegetation.eurasian_steppe import KAZAKH_STEPPE, STEPPE_ECOREGIONS
 from outshine.vegetation.open_cover import PATAGONIAN, RegionalOpenCover, mesh_footprint
 from outshine.vegetation.plant_sites import scatter_mesh
 from shapely.geometry import LineString, box
@@ -17,6 +18,24 @@ def slope(lower, upper):
 
 
 class RegionalOpenCoverTest(unittest.TestCase):
+    def test_kazakh_grass_feathers_inside_the_mapped_cover_edge(self):
+        source = SimpleNamespace(
+            lon=0, lat=0, metres=np.array([120000, 120000]), features=[]
+        )
+        atlas = SimpleNamespace(
+            land_cells=lambda lat, lon: (
+                np.where(lon < 10 / source.metres[0], 30, 50),
+                np.full(len(lat), KAZAKH_STEPPE),
+            )
+        )
+        cover = RegionalOpenCover(atlas, source, datetime(2025, 6, 1, tzinfo=UTC))
+        xy = np.array([[3.0, 5.0], [7.0, 5.0], [9.9, 5.0], [10.1, 5.0]])
+        density = cover.steppe_density(xy, *cover.land_cells(xy), 2083)
+        self.assertGreater(density[0], 0.5)
+        self.assertGreater(density[1], density[2])
+        self.assertLess(density[2], 0.001)
+        self.assertEqual(density[3], 0)
+
     def test_footprint_clearance_ignores_roundoff_gaps_between_ground_triangles(self):
         left, left_faces = slope(-8, 0)
         right, right_faces = slope(2e-8, 8)
@@ -28,6 +47,11 @@ class RegionalOpenCoverTest(unittest.TestCase):
         self.assertEqual(ground.boundary.distance(point), 8)
 
     def test_steppe_regrows_between_wheel_tracks_on_the_solved_road(self):
+        for region in STEPPE_ECOREGIONS:
+            with self.subTest(ecoregion=region):
+                self.assert_steppe_regrowth(region)
+
+    def assert_steppe_regrowth(self, region):
         source = SimpleNamespace(
             lon=105.899,
             lat=47.738,
@@ -37,7 +61,7 @@ class RegionalOpenCoverTest(unittest.TestCase):
         atlas = SimpleNamespace(
             land_cells=lambda lat, lon: (
                 np.full(len(lat), 30),
-                np.full(len(lat), MONGOLIAN_MANCHURIAN_GRASSLAND),
+                np.full(len(lat), region),
             )
         )
         cover = RegionalOpenCover(atlas, source, datetime(2026, 9, 6, tzinfo=UTC))
@@ -56,6 +80,12 @@ class RegionalOpenCoverTest(unittest.TestCase):
 
         surfaces = Meshes({"ground": slope(-8, 8), "unpaved road": slope(-1.7, 1.7)})
         points = np.array([[0, 0], [-0.79, 0], [0.79, 0], [-4, 0], [0, 7.8], [0, 3]])
+        groups = cover.groups(
+            points, np.array([30, 40, 50, 80, 90, 60]), np.full(6, region)
+        )
+        np.testing.assert_array_equal(
+            groups > 0, [True, False, False, False, False, True]
+        )
         marks = np.zeros((len(points), 3))
         with (
             patch(

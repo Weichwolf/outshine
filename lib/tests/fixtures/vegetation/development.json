@@ -1636,6 +1636,62 @@
       ]
     },
     {
+      "id": "kz-arshaly-autumn-steppe",
+      "continent": "Asia",
+      "stratum": "Dry late-autumn steppe near a road and a nearby field track",
+      "latitude": 51.065697,
+      "longitude": 71.790966,
+      "partition": "development",
+      "capture": "development/arshaly.json",
+      "views": ["Arshaly-Steppe", "Arshaly-Track", "Arshaly-TrackStep"],
+      "reference_photos": [
+        {
+          "date": "2013-11-01",
+          "url": "https://commons.wikimedia.org/wiki/File:Arshaly_District,_Kazakhstan_-_panoramio.jpg",
+          "sha256": "042528d9d0a4666d9b51a316546ebf9ba23448feadfc02795f317dd929fdc61b",
+          "camera": {"latitude": 51.065697, "longitude": 71.790966},
+          "use": "Late-season straw tones and the edge between short steppe grass and exposed wheel wear."
+        }
+      ],
+      "habitat_references": ["https://doi.org/10.1111/ddi.13110"],
+      "checks": [
+        "Compare the straw-coloured and green portions of the grass, its height and exposed soil beside the road.",
+        "Compare the two wheel lines, the broken median and the outside grass over a 7.2 m route advance."
+      ],
+      "evidence_gaps": [
+        "The photo viewpoint is geotagged. Heading and weather are estimated, and the vector snapshot is newer than the photograph.",
+        "The two track stations are about 1 km from the photo on a mapped route without a surface tag. The photo informs the regional grass and wear, not the location of those wheel lines."
+      ]
+    },
+    {
+      "id": "kz-astana-summer-steppe",
+      "continent": "Asia",
+      "stratum": "Green late-summer steppe grass with forbs near the edge of Astana",
+      "latitude": 51.212755,
+      "longitude": 71.273383,
+      "partition": "development",
+      "capture": "development/astana-steppe.json",
+      "views": ["Astana-Steppe", "Astana-SteppeStep"],
+      "reference_photos": [
+        {
+          "date": "2013-08-10",
+          "url": "https://commons.wikimedia.org/wiki/File:Wildflowers_in_the_steppe_of_Akmola_region.jpg",
+          "sha256": "a83e95149df20265f066b0b8002682f75d525d271ef7b9ccc92f61b6d0ac7961",
+          "camera": {"latitude": 51.212755, "longitude": 71.273383},
+          "use": "Close green grasses with flowering forbs and uneven height."
+        }
+      ],
+      "habitat_references": ["https://doi.org/10.1111/ddi.13110"],
+      "checks": [
+        "Compare the green blades, variable height and density against the close-range photograph.",
+        "Compare two nearby positions to verify that the grass stays rooted on solved ground."
+      ],
+      "evidence_gaps": [
+        "The photographer supplied a location without camera direction, time of day or eye height. Both captures use estimated lighting and framing.",
+        "The photograph shows flowering forbs. The grass recipe represents the graminoid cover and leaves flowering cover for a separate comparison."
+      ]
+    },
+    {
       "id": "mn-hustai-mountain-steppe",
       "continent": "Asia",
       "stratum": "Dry continental Mongolian mountain steppe and a worn unpaved road",

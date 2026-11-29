@@ -323,6 +323,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Feldaufnahmen aus dem Reservat](https://enu.kz/en/news/5020) ·
   [Ufer des Sultankeldy-Sees](https://guide.kz/files/SaryarkaGB_RU.pdf#page=45)
 
+- **Horstgräser in der kasachischen Steppe**. Baumann et al. beschreiben
+  *Stipa*, *Festuca* und *Koeleria* als prägende Horstgräser und erfassen
+  Grünland und Ackerflächen getrennt. Die Aufnahmen von Arshaly und Astana
+  ergänzen die Studie um Wuchshöhe, Lücken und die sichtbare Strohfärbung.
+  Outshine verwendet diese Merkmale für die Grasdecke und das Nachwachsen
+  zwischen den Fahrspuren auf kartiertem Offenland.
+  [Baumann et al. (2020), PDF](vegetation/botany/2020-baumann-eurasian-steppe.pdf) ·
+  [DOI](https://doi.org/10.1111/ddi.13110) ·
+  [Arshaly im November](https://commons.wikimedia.org/wiki/File:Arshaly_District,_Kazakhstan_-_panoramio.jpg) ·
+  [Astana im August](https://commons.wikimedia.org/wiki/File:Wildflowers_in_the_steppe_of_Akmola_region.jpg)
+
 - **Sandstein und Talfüllung im Wadi Rum**. Migoń und Goudie ordnen
   Schichtstufen, Felsstürze und Verwitterung den jeweiligen Gesteinseinheiten
   zu. Die Schutzgebietskartierung beschreibt die mit Sand gefüllten Täler
