@@ -1,0 +1,27 @@
+{
+  "seed": 2083,
+  "utc": "2026-04-16T17:30:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "ibera-sources.json",
+  "places": [
+    {
+      "id": "Ibera-Near",
+      "latitude": -28.53913176,
+      "longitude": -57.17593678,
+      "heading_deg": 105,
+      "pitch_deg": -10,
+      "support": "unpaved road"
+    },
+    {
+      "id": "Ibera-Stand",
+      "latitude": -28.53955554,
+      "longitude": -57.17448049,
+      "heading_deg": 74,
+      "pitch_deg": -4,
+      "support": "unpaved road"
+    }
+  ]
+}

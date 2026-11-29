@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "utc": "2026-08-21T19:00:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "savageriver-sources.json",
+  "places": [
+    {
+      "id": "SavageRiver-Near",
+      "latitude": 63.74000749,
+      "longitude": -149.29396839,
+      "heading_deg": 315,
+      "pitch_deg": -10,
+      "support": "sidewalk"
+    },
+    {
+      "id": "SavageRiver-Stand",
+      "latitude": 63.74117304,
+      "longitude": -149.29257325,
+      "heading_deg": 299,
+      "pitch_deg": -4,
+      "support": "sidewalk"
+    }
+  ],
+  "walks": {
+    "SavageRiver-Footpath": {
+      "origin": "SavageRiver-Near",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

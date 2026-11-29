@@ -147,7 +147,7 @@ def acquire(
         / (hashlib.sha256(url.encode()).hexdigest() + suffix)
     )
     if path.is_file():
-        if not 0 < path.stat().st_size <= max_bytes:
+        if not (0 if kind == "vector" else 1) <= path.stat().st_size <= max_bytes:
             raise ValueError("retained source exceeds the payload budget or is empty")
         data, origin = path.read_bytes(), "existing-source-cache"
     elif fetch:
@@ -162,13 +162,14 @@ def acquire(
                 "--max-filesize",
                 str(max_bytes),
                 "--write-out",
-                "\n%{http_code}",
+                "\n%{http_code}\n%{content_type}",
                 url,
             ]
         )
-        data, separator, status = encoded.rpartition(b"\n")
-        if not separator:
+        fields = encoded.rsplit(b"\n", 2)
+        if len(fields) != 3:
             raise ValueError("provider did not return an HTTP status")
+        data, status, content_type = fields
         if status == b"404" and (kind == "elevation" or optional):
             return {
                 "kind": kind,
@@ -177,7 +178,11 @@ def acquire(
                 "missing": True,
                 "reason": f"Preferred {kind} provider returns HTTP 404",
             }
-        if status != b"200" or not 0 < len(data) <= max_bytes:
+        empty_vector = (
+            kind == "vector"
+            and content_type.partition(b";")[0] == b"application/vnd.mapbox-vector-tile"
+        )
+        if status != b"200" or len(data) > max_bytes or not (data or empty_vector):
             raise ValueError(
                 "provider returned invalid status, size or an empty payload"
             )
@@ -200,7 +205,11 @@ def receipt_bytes(receipt, *, max_bytes=16 * 1024**2):
     if receipt.get("missing"):
         raise ValueError("missing source has no payload")
     path = Path(receipt["path"])
-    if not 0 < path.stat().st_size <= max_bytes:
+    if (
+        not (0 if receipt["kind"] == "vector" else 1)
+        <= path.stat().st_size
+        <= max_bytes
+    ):
         raise ValueError("source exceeds decode byte budget or is empty")
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() != receipt["sha256"]:

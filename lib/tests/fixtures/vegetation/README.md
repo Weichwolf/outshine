@@ -62,9 +62,14 @@ point takes the same directory as `vegetation_atlas`.
 
 The WorldCover grid uses geographic cells at 1/12,000 degree spacing.
 SoilGrids fields retain their 250 m source resolution and provide a coarse
-substrate prior. Source gaps return empty fields. Botanical regions provide
-candidate species from the packaged WCVP catalogue. Plant abundance and
-actual presence require site-level evidence.
+substrate prior. The builder reads new windows from ISRIC's WebDAV rasters and
+retains georeferenced subsets with their origin and digest. Existing WCS
+subsets keep their original bytes and pins. When fetching a pinned atlas,
+the pin records select the appropriate service for each soil layer. Source
+gaps return empty fields. Botanical regions provide candidate species from
+the packaged WCVP catalogue. Plant abundance and actual presence require
+site-level evidence.
+[ISRIC WebDAV](https://docs.isric.org/globaldata/soilgrids/WebDav.html)
 
 In Chile the builder also joins the 2017 vegetation belts of Luebert and
 Pliscoff. `potential_community` reports that regional source separately from
