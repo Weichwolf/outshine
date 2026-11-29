@@ -92,6 +92,10 @@ class RailTunnelTest(unittest.TestCase):
         self.assertFalse(first.replaced_formations & second.replaced_formations)
         floor = indexed_surface_elevations(meshes["rail ballast"])
         x = np.linspace(-54, 54, 217)
+        for tunnel in (first, second):
+            caps = tunnel.bore.points[[0, -1]]
+            widths = np.linalg.norm(caps[:, 0, :2] - caps[:, -1, :2], axis=1)
+            np.testing.assert_allclose(widths, BALLAST_WIDTH)
         for y in (-4, 4):
             z = floor(np.column_stack((x, np.full_like(x, y))))
             self.assertTrue(np.isfinite(z).all())
