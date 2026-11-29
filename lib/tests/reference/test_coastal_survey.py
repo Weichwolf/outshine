@@ -6,7 +6,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.terrain.ground_surface import surface_elevations
-from outshine.water.coastal_survey import CoastalSurvey
+from outshine.water.coastal_survey import CoastalSurvey, SurveyedSubstrate
 from outshine.water.water_bed import inferred_beds
 from outshine.water.water_surface import WaterBody
 from shapely.geometry import mapping
@@ -70,3 +70,16 @@ class CoastalSurveyTest(TestCase):
             results[:2], body.heights(self.source, xy[:2]) - [0, 0.75]
         )
         self.assertAlmostEqual(results[2], surface_elevations(original, xy)[2])
+
+    def test_attachment_uses_the_mapped_class_at_a_visual_blend_edge(self):
+        from affine import Affine
+
+        source = SimpleNamespace(lon=0, lat=0, metres=np.ones(2))
+        grid = SurveyedSubstrate(
+            np.array([[1, 53, 112, np.nan]]), Affine.translation(0, -0.5), 4326
+        )
+        points = np.array([[0.9, 0], [1.5, 0], [2.5, 0], [3.5, 0]])
+        np.testing.assert_allclose(
+            grid.sample(source, points, attachment=True), [0, 1, 0.38, 0]
+        )
+        self.assertAlmostEqual(grid.sample(source, points)[0], 0.4, places=6)

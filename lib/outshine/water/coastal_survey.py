@@ -14,6 +14,40 @@ from outshine.water.shore_grade import smoothstep
 
 # Representative cover within the survey's continuous and patchy classes.
 SEAGRASS_COVER = {"Continuous Seagrass": 0.58, "Patchy (Discontinuous) Seagrass": 0.17}
+SURVEY_RADIUS_M = 320
+
+
+def survey_raster(source, recipe, cache):
+    from rasterio.io import MemoryFile, ZipMemoryFile
+    from rasterio.warp import transform_bounds
+
+    member = recipe.get("member")
+    limit = (256 if member else 16) * 1024**2
+    payload = pinned_snapshot(recipe, cache, max_bytes=limit)
+    archive = ZipMemoryFile(payload) if member else MemoryFile(payload)
+    with archive, archive.open(member) if member else archive.open() as raster:
+        east, north = SURVEY_RADIUS_M / source.metres
+        bounds = transform_bounds(
+            "EPSG:4326",
+            raster.crs,
+            source.lon - east,
+            source.lat - north,
+            source.lon + east,
+            source.lat + north,
+        )
+        window = raster.window(*bounds).round_offsets().round_lengths()
+        elevation = raster.read(1, window=window, boundless=True, masked=True)
+        return (
+            elevation.astype("f4").filled(np.nan),
+            raster.window_transform(window),
+            raster.crs,
+        )
+
+
+def raster_coordinates(source, xy, grid, project):
+    lon, lat = (xy / source.metres + [source.lon, source.lat]).T
+    col, row = grid * project(lon, lat)
+    return np.array([row - 0.5, col - 0.5])
 
 
 class SurveyedDepth:
@@ -32,15 +66,33 @@ class SurveyedDepth:
         self.project = Transformer.from_crs(4326, crs, always_xy=True).transform
 
     def sample(self, source, xy):
-        lon, lat = (xy / source.metres + [source.lon, source.lat]).T
-        col, row = self.grid * self.project(lon, lat)
-        coords = np.array([row - 0.5, col - 0.5])
+        coords = raster_coordinates(source, xy, self.grid, self.project)
         valid = map_coordinates(self.valid, coords, order=1, mode="constant")
         depth = map_coordinates(self.depth, coords, order=1, mode="constant")
         influence = map_coordinates(self.weight, coords, order=1, mode="constant")
         return np.divide(
             depth, valid, out=np.zeros_like(depth), where=valid > 0
         ), influence
+
+
+class SurveyedSubstrate:
+    def __init__(self, codes, affine, crs):
+        from pyproj import Transformer
+
+        classes = np.where(np.isfinite(codes), codes % 10, 0)
+        self.classes = classes.astype("u1")
+        self.rock = np.where(classes == 3, 1.0, np.where(classes == 2, 0.38, 0)).astype(
+            "f4"
+        )
+        self.grid = ~affine
+        self.project = Transformer.from_crs(4326, crs, always_xy=True).transform
+
+    def sample(self, source, xy, *, attachment=False):
+        coords = raster_coordinates(source, xy, self.grid, self.project)
+        if attachment:
+            classes = map_coordinates(self.classes, coords, order=0, mode="constant")
+            return np.where(classes == 3, 1.0, np.where(classes == 2, 0.38, 0))
+        return map_coordinates(self.rock, coords, order=1, mode="constant")
 
 
 class CoastalSurvey:
@@ -56,15 +108,22 @@ class CoastalSurvey:
         self.level_m = float(recipe["water_level_m"])
         if not np.isfinite(self.level_m):
             raise ValueError("coastal survey requires a finite gauge level")
+        if "kelp" in recipe and "substrate" not in recipe:
+            raise ValueError("kelp habitat requires observed substrate classes")
 
     @cached_property
     def bottom(self):
-        from rasterio.io import MemoryFile
+        return SurveyedDepth(
+            *survey_raster(self.source, self.recipe["bed"], self.cache), self.level_m
+        )
 
-        payload = pinned_snapshot(self.recipe["bed"], self.cache)
-        with MemoryFile(payload) as archive, archive.open() as raster:
-            data = raster.read(1, masked=True).astype("f4").filled(np.nan)
-            return SurveyedDepth(data, raster.transform, raster.crs, self.level_m)
+    @cached_property
+    def substrate(self):
+        if "substrate" in self.recipe:
+            return SurveyedSubstrate(
+                *survey_raster(self.source, self.recipe["substrate"], self.cache)
+            )
+        return None
 
     @cached_property
     def cover(self):
@@ -87,6 +146,26 @@ class CoastalSurvey:
             np.array(fractions),
             shapely.boundary(geometries),
         )
+
+    @cached_property
+    def kelp_cover(self):
+        from pyogrio.raw import read
+
+        payload = pinned_snapshot(self.recipe["kelp"]["canopy"], self.cache)
+        metadata, _, shapes, _ = read(payload, columns=[])
+        if metadata["crs"] != "EPSG:4326":
+            raise ValueError("kelp canopy requires WGS84 coordinates")
+        anchor = np.array([self.source.lon, self.source.lat])
+        shapes = shapely.transform(
+            shapely.from_wkb(shapes), lambda xy: (xy - anchor) * self.source.metres
+        )
+        return shapely.STRtree(shapes)
+
+    def canopy_cover(self, xy):
+        rows, _ = self.kelp_cover.query(shapely.points(xy), predicate="within")
+        cover = np.zeros(len(xy), dtype=bool)
+        cover[rows] = True
+        return cover
 
     def plant_cover(self, xy):
         index, fractions, boundaries = self.cover
