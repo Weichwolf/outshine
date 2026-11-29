@@ -911,7 +911,13 @@ def draw_rail_tunnel(meshes, tunnel, height):
                 meshes.add(material, crop, local_faces)
 
         draw = SimpleNamespace(add=add)
-    draw_terrain_tunnel(draw, tunnel.bore, height, floor_material="rail ballast")
+    draw_terrain_tunnel(
+        draw,
+        tunnel.bore,
+        height,
+        floor_material="rail ballast",
+        covered_meshes=meshes if tunnel.clip_bounds is not None else None,
+    )
     for material, points, triangles in tunnel.hardware:
         draw.add(material, points, triangles)
 
