@@ -11,6 +11,7 @@ from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
 from outshine.materials.leaf_litter import bake_litter
 from outshine.materials.meadow_material import MEADOW_TILE_M, bake_meadow
 from outshine.water.optics import BED_MATERIAL
+from outshine.water.surveyed_reef import REEF_BED_MATERIAL, REEF_STONE_MATERIAL
 
 DETAIL_SPAN_M = 2.56
 MACRO_SPAN_M = 23.0
@@ -33,6 +34,7 @@ DETAIL_SCALES = {
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
     "granodiorite": (2.31, 38.9, 0.012),
     "periphyton": (0.32, 6.19, 0.003),
+    REEF_STONE_MATERIAL: (1.67, 13.2, 0.017),
     "summit granite": (9.43, 67.3, 0.020),
     "redwood bark": (2.42, 14.8, 0.088),
     "mangrove bark": (1.21, 12.7, 0.011),
@@ -45,7 +47,11 @@ DETAIL_SCALES = {
     TREAD_DETAIL: (1.41, 34.7, 0.016),
     DRY_CLAY: (2.81, 31.3, 0.022),
 }
-DETAIL_TINTS = {"beech bark": (0.86, 1.0, 0.78), "leaf litter": (0.53, 1.26, 0.66)}
+DETAIL_TINTS = {
+    "beech bark": (0.86, 1.0, 0.78),
+    "leaf litter": (0.53, 1.26, 0.66),
+    REEF_STONE_MATERIAL: (1.02, 0.45, 0.72),
+}
 SURFACE_RELIEF = {
     "mangrove sediment": 0.72,
     "mojave gravelly sand": 0.51,
@@ -77,6 +83,8 @@ SURFACE_DETAIL = {
     BED_MATERIAL: BED_MATERIAL,
     "submerged mixed bed": BED_MATERIAL,
     "submerged bedrock": "granodiorite",
+    REEF_BED_MATERIAL: BED_MATERIAL,
+    REEF_STONE_MATERIAL: REEF_STONE_MATERIAL,
     "mojave gravelly sand": "gravelly soil",
     "mojave footpath": "compacted",
     "sonoran gravelly soil": "sonoran gravelly soil",
@@ -360,6 +368,7 @@ def ground_detail(name):
         "soaptree yucca bark",
         BED_MATERIAL,
         "periphyton",
+        REEF_STONE_MATERIAL,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -438,6 +447,14 @@ def ground_detail(name):
         roughness = 0.87 + 0.065 * film + 0.033 * patches
         height = 0.00053 * aggregates + 0.00021 * fine + 0.00086 * film
         macro = 0.50 + 0.19 * film
+    elif name == REEF_STONE_MATERIAL:
+        crust = np.clip(0.58 * noise(rng, 17) + 0.34 * patches, -0.48, 1.05)
+        crust = np.clip((crust + 0.31) / 0.94, 0, 1)
+        chips = np.clip(noise(rng, 3.5) + 0.31 * grain - 0.78, 0, 1.8)
+        tint = 0.95 + 0.20 * chips - 0.27 * crust + 0.075 * fine
+        roughness = 0.86 + 0.054 * crust - 0.038 * chips
+        height = 0.0031 * chips + 0.0014 * crust + 0.00063 * fine
+        macro = 0.11 + 0.84 * crust
     elif name == "granodiorite":
         quartz = np.clip(noise(rng, (1.4, 1.9)) - 0.30, 0, 1.8)
         mafic = np.clip(-noise(rng, 1.0) - 1.04, 0, 1.9)

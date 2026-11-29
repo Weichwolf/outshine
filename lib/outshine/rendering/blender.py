@@ -94,6 +94,7 @@ from outshine.water.shore_substrate import (
     MINERAL_CRUST,
     MINERAL_GRAVEL,
 )
+from outshine.water.surveyed_reef import REEF_BED_MATERIAL
 from outshine.world.scene import ReferenceScene
 
 SUN_SHADOW_MIN_TEXEL_M = 0.016
@@ -737,7 +738,7 @@ def render(place, config, args):
             verts,
             faces,
             collection=geometry,
-            smooth=name in (BED_MATERIAL, OUTCROP_BED_MATERIAL)
+            smooth=name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, REEF_BED_MATERIAL)
             or name.endswith(" rock")
             or name.startswith("giant kelp "),
             ground_blend=world.ground_blend(name, verts),

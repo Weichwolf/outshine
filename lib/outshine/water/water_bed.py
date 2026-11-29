@@ -37,7 +37,9 @@ def inferred_depth(body, distance):
     return np.minimum(0.30 * distance, 7.0)
 
 
-def inferred_beds(source, bodies, extent, *, surveyed=None, outcrops=None, seed=0):
+def inferred_beds(
+    source, bodies, extent, *, surveyed=None, outcrops=None, reefs=None, seed=0
+):
     if extent.is_empty:
         return
     neighborhood = extent.buffer(BED_PROFILE_REACH_M)
@@ -47,52 +49,58 @@ def inferred_beds(source, bodies, extent, *, surveyed=None, outcrops=None, seed=
     if wet.is_empty:
         return
     coast = wet.boundary
-    components = clipped_water(bodies, extent)
-    if outcrops:
-        # Use whole cells for the ledges so moving crops keep their diagonals and midpoints.
-        low, high = np.asarray(extent.bounds).reshape(2, 2) / OUTCROP_GRID_M
-        grid_extent = shapely.box(
-            *(np.r_[np.floor(low), np.ceil(high)] * OUTCROP_GRID_M)
-        )
-        components = (
-            item
-            for body in bodies
-            for item in clipped_water(
-                (body,),
-                grid_extent
-                if (body.water_class, body.source_id) in outcrops
-                else extent,
-            )
-        )
-    for body, footprint in components:
+    for body in bodies:
         key = body.water_class, body.source_id
-        grid = OUTCROP_GRID_M if outcrops and key in outcrops else BED_GRID_M
-        lo, hi = np.asarray(footprint.bounds).reshape(2, 2) / grid
-        x, y = np.meshgrid(
-            *(np.arange(np.floor(a), np.ceil(b)) * grid for a, b in zip(lo, hi))
-        )
-        cells = shapely.box(x.ravel(), y.ravel(), x.ravel() + grid, y.ravel() + grid)
-        pieces = shapely.intersection(footprint, cells)
-        pieces = pieces[shapely.area(pieces) > 0]
-        triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(pieces))
-        rings = shapely.get_coordinates(shapely.orient_polygons(triangles)).reshape(
-            -1, 4, 2
-        )
-        corners = rings[:, :3]
-        # Midpoints give narrow reaches bed samples even when both banks cut one cell.
-        midpoints = (corners + rings[:, 1:]) * 0.5
-        refined = np.concatenate((corners, midpoints), axis=1)[:, REFINED_FACES]
-        xy, faces = np.unique(refined.reshape(-1, 2), axis=0, return_inverse=True)
-        distance = shapely.distance(shapely.points(xy), coast)
-        depth = inferred_depth(body, distance)
-        if outcrops and key in outcrops:
-            depth = outcrop_depths(source, xy, distance, depth, outcrops[key], seed)
-        if surveyed is not None and key in surveyed:
-            measured, weight = surveyed[key].sample(source, xy)
-            weight *= smoothstep(np.clip(distance / 2.0, 0, 1))
-            depth += (measured - depth) * weight
-        vertices = np.column_stack((xy, body.heights(source, xy) - depth))
-        yield body, (vertices, faces.reshape(-1, 3))
+        regions = outcrops.get(key) if outcrops else None
+        survey = surveyed.get(key) if surveyed else None
+        reef = reefs.get(key) if reefs and survey is not None else None
+        grid = OUTCROP_GRID_M if regions is not None else BED_GRID_M
+        clip = extent
+        if regions is not None or reef is not None:
+            # Whole cells keep their triangulation across camera crops.
+            low, high = np.asarray(extent.bounds).reshape(2, 2) / grid
+            clip = shapely.box(*(np.r_[np.floor(low), np.ceil(high)] * grid))
+        for _, footprint in clipped_water((body,), clip):
+            yield (
+                body,
+                bed_surface(
+                    source, body, footprint, coast, grid, regions, reef, survey, seed
+                ),
+            )
+
+
+def bed_surface(source, body, footprint, coast, grid, regions, reef, survey, seed):
+    lo, hi = np.asarray(footprint.bounds).reshape(2, 2) / grid
+    x, y = np.meshgrid(
+        *(np.arange(np.floor(a), np.ceil(b)) * grid for a, b in zip(lo, hi))
+    )
+    cells = shapely.box(x.ravel(), y.ravel(), x.ravel() + grid, y.ravel() + grid)
+    pieces = shapely.intersection(footprint, cells)
+    pieces = pieces[shapely.area(pieces) > 0]
+    triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(pieces))
+    rings = shapely.get_coordinates(shapely.orient_polygons(triangles)).reshape(
+        -1, 4, 2
+    )
+    corners = rings[:, :3]
+    # Midpoints give narrow reaches bed samples even when both banks cut one cell.
+    midpoints = (corners + rings[:, 1:]) * 0.5
+    refined = np.concatenate((corners, midpoints), axis=1)[:, REFINED_FACES]
+    xy, faces = np.unique(refined.reshape(-1, 2), axis=0, return_inverse=True)
+    faces = faces.reshape(-1, 3)
+    if reef is not None:
+        xy, faces = reef.refine(source, xy, faces)
+    distance = shapely.distance(shapely.points(xy), coast)
+    depth = inferred_depth(body, distance)
+    if regions:
+        depth = outcrop_depths(source, xy, distance, depth, regions, seed)
+    if survey is not None:
+        measured, weight = survey.sample(source, xy)
+        weight *= smoothstep(np.clip(distance / 2.0, 0, 1))
+        depth += (measured - depth) * weight
+        if reef is not None:
+            depth = np.maximum(0, depth - reef.relief(source, xy, survey, weight, seed))
+    vertices = np.column_stack((xy, body.heights(source, xy) - depth))
+    return vertices, faces
 
 
 def inferred_bed_surfaces(source, bodies, extent):

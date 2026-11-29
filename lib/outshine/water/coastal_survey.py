@@ -79,6 +79,19 @@ class SurveyedDepth:
             depth, valid, out=np.zeros_like(depth), where=valid > 0
         ), influence
 
+    def soundings_around(self, source, xy):
+        fractional = raster_coordinates(source, xy, self.grid, self.project).T
+        origin = np.floor(fractional)
+        step = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
+        corners = origin[:, None] + step
+        position = fractional[:, None] - origin[:, None]
+        weights = np.where(step == 1, position, 1 - position).prod(axis=-1)
+        row, col = corners.reshape(-1, 2).T + 0.5
+        east, north = (~self.grid) * (col, row)
+        lon, lat = self.project(east, north, direction="INVERSE")
+        local = (np.column_stack((lon, lat)) - [source.lon, source.lat]) * source.metres
+        return local.reshape(-1, 4, 2), weights
+
 
 class SurveyedSubstrate:
     def __init__(self, codes, affine, crs):
@@ -115,6 +128,8 @@ class CoastalSurvey:
             raise ValueError("coastal survey requires a finite gauge level")
         if "kelp" in recipe and "substrate" not in recipe:
             raise ValueError("kelp habitat requires observed substrate classes")
+        if "reef" in recipe and "substrate" not in recipe:
+            raise ValueError("reef relief requires observed substrate classes")
 
     @cached_property
     def bottom(self):
