@@ -21,6 +21,51 @@ from shapely.geometry import LineString, MultiLineString, Polygon, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_footbridge_fits_both_banks_with_a_pedestrian_area_at_one_end(self):
+        water = box(-12, -100, 12, 100)
+        footway = {"class": "path", "subclass": "footway"}
+        bridge = {"class": "path", "subclass": "pedestrian", "brunnel": "bridge"}
+        area = {"class": "path", "subclass": "pedestrian"}
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", water, {}),
+                ("transportation", LineString([(-95, 0), (-12, 0)]), footway),
+                ("transportation", LineString([(-12, 0), (11.8, 0)]), bridge),
+                ("transportation", box(12, -9, 90, 9), area),
+            ],
+        )
+        model = assemble(source, 95, water_plan=[WaterBody(water, 0.35)])
+        floor = [
+            indexed_surface_elevations(model[material])
+            for material in ("sidewalk", "paving", "bridge deck")
+        ]
+        x, y = np.meshgrid(np.linspace(-16, 16, 321), [-0.7, 0, 0.7])
+        heights = np.max(
+            [sample(np.c_[x.ravel(), y.ravel()]) for sample in floor], axis=0
+        )
+        self.assertTrue(np.isfinite(heights).all())
+        self.assertLessEqual(
+            np.max(abs(np.diff(heights.reshape(x.shape)))) / 0.1, 0.08001
+        )
+        under = support_height(model["bridge deck"], (0, 0)).min()
+        level = support_height(model["water"], (0, 0)).max()
+        self.assertGreaterEqual(under - level, 0.0499)
+        source.features[-1] = (
+            "transportation",
+            box(12, -9, 90, 9),
+            area | {"access": "private"},
+        )
+        domain = box(-95, -95, 95, 95)
+        self.assertEqual(
+            list(plan_water_crossings(source.features, domain, water, source.height)),
+            [],
+        )
+
     def test_wide_deck_joins_the_road_without_lifting_the_flanking_bank(self):
         water = box(-12, -110, 12, 110)
         deck = box(-20, -15, 20, 15)
