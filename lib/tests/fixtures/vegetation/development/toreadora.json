@@ -2,6 +2,11 @@
   "seed": 2083,
   "utc": "2026-08-21T20:20:00Z",
   "weather": "overcast",
+  "surface_weather": {
+    "elevation_m": 3940,
+    "temperature_c": 4.3,
+    "dew_point_c": 4.2
+  },
   "eye_height_m": 1.7,
   "vertical_fov_deg": 54,
   "source_snapshot": "20260927_080001_pt",
