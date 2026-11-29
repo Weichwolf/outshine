@@ -54,10 +54,12 @@ class GroundSurfaceTest(unittest.TestCase):
                     (-6, width - SIDEWALK_DUST_MARGIN_M / 2),
                     (-6, 0),
                     (-2.75, 0),
+                    (-2.75, width),
+                    (-2.75, -width),
                 ],
                 SIDEWALK_DUST_MARGIN_M,
             ),
-            [1, 0.5, 0, 0],
+            [1, 0.5, 0, 0, 0, 0],
         )
         scene = SimpleNamespace(local=meshes, sand=None, soil_surfaces={})
         weights = ReferenceScene.ground_blend(scene, "sidewalk", meshes["sidewalk"][0])
