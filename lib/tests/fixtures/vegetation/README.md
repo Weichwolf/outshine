@@ -60,6 +60,20 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
 
 Use `--backend blender --engine eevee` for the matching Blender references.
 
+North Turquoise Bay uses a pinned native 10 m bathymetry subset in local mean
+sea level. Its reference photo records include the direct image URL and digest.
+Build the coastal atlas separately from the terrestrial comparisons.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1369 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-turquoise-bay-pins.json \
+  --output build/vegetation-atlas/holdout-turquoise-bay
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1369 \
+  --vegetation-atlas build/vegetation-atlas/holdout-turquoise-bay --backend glsl
+```
+
 ## Build the atlas
 
 Install the optional atlas tools into the Python environment used for the

@@ -1,0 +1,69 @@
+{
+  "seed": 2083,
+  "utc": "2023-06-09T07:31:14Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "turquoise-bay-sources.json",
+  "coastal_surveys": {
+    "turquoise-bay": {
+      "water_class": "ocean",
+      "source_id": "5455658350806373700",
+      "vertical_datum": "local_msl",
+      "water_level_m": 0,
+      "gauge": "Representative local mean sea level. The water level at the time of photography is unresolved.",
+      "bed": {
+        "url": "https://warehouse.ausseabed.gov.au/geoserver/ows?service=WCS&version=2.0.1&request=GetCoverage&coverageId=ausseabed__North_West_Shelf_Satellite-derived_Bathymetry__10m_2020_OV&format=image%2Ftiff&subset=E%28178522%2C179362%29&subset=N%287552768%2C7553608%29",
+        "sha256": "9a5694a4b60d71440814b5412e448cf2b437bfc65ac25a699b195502ae9372f8",
+        "vertical_datum": "local_msl",
+        "reference": "AusSeabed North West Shelf Satellite-derived Bathymetry 2020, DOI 10.26186/144600. 10 m native UTM 50S WCS subset, stored as elevation relative to local mean sea level."
+      },
+      "secchi_depth_m": 6.5,
+      "clarity_reference": "Shared clear-coast test setting from the Pacific kelp development capture. The photographs do not provide a local attenuation measurement."
+    }
+  },
+  "places": [
+    {
+      "latitude": -22.096704,
+      "longitude": 113.888118,
+      "coastal_survey": "turquoise-bay",
+      "heading_deg": 77,
+      "id": "TurquoiseBay-Above",
+      "pitch_deg": -9,
+      "water_eye_offset_m": 0.78,
+      "utc": "2023-06-09T08:02:10Z"
+    },
+    {
+      "latitude": -22.096704,
+      "longitude": 113.888118,
+      "coastal_survey": "turquoise-bay",
+      "heading_deg": 77,
+      "id": "TurquoiseBay-Below",
+      "pitch_deg": -18,
+      "water_eye_offset_m": -0.73
+    },
+    {
+      "latitude": -22.096704,
+      "longitude": 113.888118,
+      "coastal_survey": "turquoise-bay",
+      "heading_deg": 77,
+      "id": "TurquoiseBay-Below-Step",
+      "pitch_deg": -18,
+      "water_eye_offset_m": -0.73,
+      "offset_east_north_m": [
+        4.0,
+        1.2
+      ]
+    },
+    {
+      "latitude": -22.097559,
+      "longitude": 113.887506,
+      "coastal_survey": "turquoise-bay",
+      "heading_deg": 48,
+      "id": "TurquoiseBay-Entry-Bed",
+      "pitch_deg": -28,
+      "water_eye_offset_m": -0.73
+    }
+  ]
+}

@@ -169,3 +169,21 @@ class VegetationCorpusTest(unittest.TestCase):
             holdout["rocky_beds"][0]["outcrop"]["relief_m"],
             reference["rocky_beds"][0]["outcrop"]["relief_m"],
         )
+
+    def test_turquoise_bay_pairs_cameras_on_one_pinned_survey(self):
+        site = next(row for row in load_holdout_anchors() if row["id"] == "whc-1369")
+        (above, config), (below, _), (step, _), (control, _) = site_views(site, {})
+        survey_name = above["coastal_survey"]
+        for view in (below, step, control):
+            self.assertEqual(view["coastal_survey"], survey_name)
+            self.assertLess(view["water_eye_offset_m"], 0)
+        self.assertGreater(above["water_eye_offset_m"], 0)
+        for coordinate in ("latitude", "longitude"):
+            self.assertEqual(above[coordinate], below[coordinate])
+            self.assertEqual(below[coordinate], step[coordinate])
+        self.assertTrue(step["offset_east_north_m"])
+        self.assertNotIn("offset_east_north_m", below)
+        survey = config["coastal_surveys"][survey_name]
+        self.assertEqual(survey["vertical_datum"], survey["bed"]["vertical_datum"])
+        self.assertRegex(survey["bed"]["sha256"], r"^[0-9a-f]{64}$")
+        self.assertTrue(config["source_pins"])

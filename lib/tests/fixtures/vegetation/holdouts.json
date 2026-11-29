@@ -257,7 +257,73 @@
     {"id": "whc-928", "continent": "North America", "partition": "holdout", "stratum": "Tropical dry forest and open volcanic ground", "name": "Area de Conservación Guanacaste", "countries": ["CR"], "latitude": 10.85, "longitude": -85.61666667, "source_id": "928"},
     {"id": "whc-889", "continent": "North America", "partition": "holdout", "stratum": "Dry tropical coastal karst and terraces", "name": "Desembarco del Granma National Park", "countries": ["CU"], "latitude": 19.88333, "longitude": -77.63333, "source_id": "889"},
     {"id": "whc-1094", "continent": "Oceania", "partition": "holdout", "stratum": "Tropical dry sandstone range and open woodland", "name": "Purnululu National Park", "countries": ["AU"], "latitude": -17.5, "longitude": 128.5, "source_id": "1094"},
-    {"id": "whc-1369", "continent": "Oceania", "partition": "holdout", "stratum": "An arid coast with dunes and low scrub", "name": "Ningaloo Coast", "countries": ["AU"], "latitude": -22.451, "longitude": 113.81, "source_id": "1369"},
+    {
+      "id": "whc-1369",
+      "continent": "Oceania",
+      "partition": "holdout",
+      "stratum": "Arid coast, pale sand and patchy shallow reef in a carbonate lagoon",
+      "name": "Ningaloo Coast",
+      "countries": [
+        "AU"
+      ],
+      "latitude": -22.451,
+      "longitude": 113.81,
+      "source_id": "1369",
+      "capture": "holdout/turquoise-bay.json",
+      "views": [
+        "TurquoiseBay-Above",
+        "TurquoiseBay-Below",
+        "TurquoiseBay-Below-Step",
+        "TurquoiseBay-Entry-Bed"
+      ],
+      "reference_photos": [
+        {
+          "date": "2023-06-09",
+          "url": "https://www.thelifeofpy.com/north-turquoise-bay",
+          "captured_utc": "2023-06-09T08:02:10Z",
+          "image_url": "https://static.wixstatic.com/media/3938b5_0d4fdf1e52e5492c93cdb073a5737212~mv2.jpg",
+          "sha256": "45c722e355ab035b4ba6e037765136fa98f62effd3afeb7b5c156e204b839af0",
+          "use": "Daylight coast, dry scrub, reflective shallows and the pale fine-sand fringe."
+        },
+        {
+          "date": "2023-06-09",
+          "url": "https://www.thelifeofpy.com/north-turquoise-bay",
+          "captured_utc": "2023-06-09T07:31:14Z",
+          "image_url": "https://static.wixstatic.com/media/3938b5_20fb207c255b4482ab49c77e6dbea05f~mv2.jpg",
+          "sha256": "ea9fb5d7ec9baf33492cf4efae988b5e9c9794bd313eb9bf5998e766bcd2db63",
+          "use": "Massive coral on broken rock and pale carbonate sediment in shallow water."
+        },
+        {
+          "date": "2023-06-09",
+          "url": "https://www.thelifeofpy.com/north-turquoise-bay",
+          "captured_utc": "2023-06-09T07:40:33Z",
+          "image_url": "https://static.wixstatic.com/media/3938b5_ab9961af39d44f25aa06422c1cf4df35~mv2.jpg",
+          "sha256": "ab0d8a81af9043f9379425ca5bbf9d072e911a7f155a71af645a747b310d07a0",
+          "use": "Patch boundary between a coral head, rough bed and pale sand."
+        }
+      ],
+      "route_reference": {
+        "url": "https://130331c6-f8b6-f5e6-494e-c7955d14fd22.filesusr.com/ugd/3938b5_440e59fc5b9e49b09bee3fef0c6d7192.gpx?dn=North_Turquoise_Bay.gpx",
+        "sha256": "7f39bf00de8c4a0dcf382976b3229e67c44111d93ab8878111acdfa2872d82fe",
+        "use": "Photo author’s published snorkel route sketch. Treat it as location context without matching GPX timestamps to photographs."
+      },
+      "habitat_references": [
+        "https://exploreparks.dbca.wa.gov.au/site/turquoise-bay",
+        "https://doi.org/10.26186/144600",
+        "https://doi.org/10.1371/journal.pone.0070105"
+      ],
+      "checks": [
+        "Compare shore reflectance and relative water color above the mapped lagoon bed.",
+        "Compare sandy and rough reef surfaces, relief and light below the surface.",
+        "Check camera clearance and surface continuity at the neighboring submerged position."
+      ],
+      "evidence_gaps": [
+        "Scenario times use the EXIF clocks interpreted in Western Australian Standard Time. Camera stations and headings are approximate. The published GPX line is a route sketch.",
+        "The satellite-derived bed elevations use local mean sea level. The tide and optical coefficients at capture time are unresolved.",
+        "The satellite-derived bathymetry resolves 10 m cells and does not locate individual coral colonies.",
+        "Habitat imagery is reserved for comparison. The capture has no fitted distributions of living coral or seagrass."
+      ]
+    },
     {
       "id": "whc-181",
       "continent": "Oceania",
