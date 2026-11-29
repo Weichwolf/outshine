@@ -3,6 +3,7 @@ from outshine.materials.aeolian_sand import SAND_PROFILES
 from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.terrain.land_cover import PARCEL_SURFACES
+from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
 
 GLASS_IOR = 1.52
 WATER_IOR = 1.333
@@ -109,6 +110,7 @@ SURFACES = {
     "regional wood": ((0.044, 0.093, 0.036), 0.89),
     "needle crown": ((0.035, 0.064, 0.025), 0.86),
     "regional water": ((0.028, 0.084, 0.095), 0.09),
+    BED_MATERIAL: (BED_ALBEDO, 0.92),
     "regional deck": ((0.21, 0.20, 0.18), 0.82),
     "regional roofs": ((0.27, 0.137, 0.09), 0.79),
     "regional walls": ((0.47, 0.39, 0.31), 0.86),

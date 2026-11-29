@@ -1,16 +1,19 @@
-"""Optical depth of an inferred bed beside mapped natural shorelines."""
+"""Inferred bed geometry and nearshore transmission."""
 
 from dataclasses import dataclass
 
 import numpy as np
 import shapely
 
+from outshine.water.optics import BED_MATERIAL, body_optics
 from outshine.water.shore_grade import coast_feet, smoothstep
+from outshine.water.water_surface import clipped_water
 
 BED_REACH_M = 10.0
 BED_TEXEL_M = 0.75
-EXTINCTION_PER_M = np.array([0.95, 0.60, 0.44])
-BED_ALBEDO = (0.119, 0.102, 0.067)
+BED_GRID_M = 4.0
+BED_PROFILE_REACH_M = 24.0
+REFINED_FACES = np.array(((0, 3, 5), (3, 1, 4), (5, 4, 2), (3, 4, 5)))
 
 
 @dataclass(frozen=True)
@@ -24,7 +27,49 @@ class WaterBed:
         return (*self.origin, 1 / (width * BED_TEXEL_M), 1 / (height * BED_TEXEL_M))
 
 
-def nearshore_bed(shore, extent, *, source=None):
+def inferred_depth(body, distance):
+    if body.control is not None:
+        return np.minimum(0.50 * distance, 5.0)
+    if body.water_class == "river":
+        return np.minimum(0.42 * distance, 4.0)
+    return np.minimum(0.30 * distance, 7.0)
+
+
+def inferred_bed_surfaces(source, bodies, extent):
+    neighborhood = extent.buffer(BED_PROFILE_REACH_M)
+    wet = shapely.union_all(
+        [body.footprint for body in bodies if neighborhood.intersects(body.footprint)]
+    )
+    if wet.is_empty:
+        return
+    coast = wet.boundary
+    for body, footprint in clipped_water(bodies, extent):
+        lo, hi = np.asarray(footprint.bounds).reshape(2, 2) / BED_GRID_M
+        x, y = np.meshgrid(
+            *(np.arange(np.floor(a), np.ceil(b)) * BED_GRID_M for a, b in zip(lo, hi))
+        )
+        cells = shapely.box(
+            x.ravel(), y.ravel(), x.ravel() + BED_GRID_M, y.ravel() + BED_GRID_M
+        )
+        pieces = shapely.intersection(footprint, cells)
+        pieces = pieces[shapely.area(pieces) > 0]
+        triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(pieces))
+        rings = shapely.get_coordinates(shapely.orient_polygons(triangles)).reshape(
+            -1, 4, 2
+        )
+        corners = rings[:, :3]
+        # Midpoints give narrow reaches bed samples even when both banks cut one cell.
+        midpoints = (corners + rings[:, 1:]) * 0.5
+        refined = np.concatenate((corners, midpoints), axis=1)[:, REFINED_FACES]
+        xy, faces = np.unique(refined.reshape(-1, 2), axis=0, return_inverse=True)
+        distance = shapely.distance(shapely.points(xy), coast)
+        vertices = np.column_stack(
+            (xy, body.heights(source, xy) - inferred_depth(body, distance))
+        )
+        yield BED_MATERIAL, vertices, faces.reshape(-1, 3)
+
+
+def nearshore_bed(shore, extent, *, source=None, optics=None):
     if not shore.contacts:
         return None
     coast = shapely.union_all(shore.contacts)
@@ -55,15 +100,13 @@ def nearshore_bed(shore, extent, *, source=None):
                 uses = body_ids == i
                 wall, _ = body.control.retaining_profile(source, coast_xy[uses])
                 natural[uses] *= 1 - wall
-    # The bed slopes and mean two-way optical path are reference parameters.
-    slopes = [
-        0.5
-        if body.control is not None
-        else (0.42 if body.water_class == "river" else 0.30)
-        for body in shore.bodies
-    ]
-    depth = distance * np.asarray(slopes)[body_ids]
-    transmission = np.exp(-2.5 * depth[:, None] * EXTINCTION_PER_M)
+    # Approximate the two-way path for the shallow above-water proxy.
+    transmission = np.zeros((len(rows), 3))
+    for i, body in enumerate(shore.bodies):
+        uses = body_ids == i
+        depth = inferred_depth(body, distance[uses])
+        extinction = np.asarray(body_optics(body, optics or {}).extinction)
+        transmission[uses] = np.exp(-2.5 * depth[:, None] * extinction)
     off_bank = 1 - smoothstep(np.clip((distance - 7.0) / 3.0, 0, 1))
     # Fade the local product to deep-water shading before the regional seam.
     edge = shapely.distance(points[rows], extent.boundary)

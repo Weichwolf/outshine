@@ -5,6 +5,23 @@
   "seed": 2083,
   "utc": "2026-06-21T10:00:00Z",
   "weather": "clear",
+  "water_optics": [
+    {
+      "water_class": "pond",
+      "source_id": "6408131",
+      "secchi_depth_m": 4.7,
+      "measurement_date": "2023-06-26",
+      "source": "https://www.wien.gv.at/spezial/studien/ma45/aspernerseegewaesseroekologmonitoring2023.pdf",
+      "source_sha256": "d946e33ffdfaf75c454292eac8e3d26946b9183d6628acd61e9ef884a13be7b6",
+      "reference": "Figure 2-12. The measurement constrains clarity, with an inferred bed and RGB spectrum.",
+      "surface_reference": {
+        "date": "2023-05-22",
+        "source": "https://www.wien.gv.at/spezial/studien/ma45/aspernerseemakrophytenmonitoring2023.pdf",
+        "source_sha256": "d83d5dde7445e7692edbd556a07c59a0d9f294b7b25f255a1e1a3415e6705fd3",
+        "reference": "Figure 6, drone orthophoto. The surface colour and plant patches are contextual evidence from a different day and viewing angle."
+      }
+    }
+  ],
   "walks": {
     "Wienerwald-Footpath": {
       "origin": "Wienerwald-Woodland",
@@ -265,6 +282,33 @@
       "offset_east_north_m": [77.023, -5.05],
       "heading_deg": 14,
       "pitch_deg": -8
+    },
+    {
+      "id": "AspernerSee-Waterline-Above",
+      "origin": "AspernerSee",
+      "offset_east_north_m": [-83.358, 101.193],
+      "water_eye_offset_m": 0.26,
+      "heading_deg": 267.6,
+      "pitch_deg": -22,
+      "utc": "2023-06-26T10:00:00Z"
+    },
+    {
+      "id": "AspernerSee-Waterline-Below",
+      "origin": "AspernerSee",
+      "offset_east_north_m": [-83.358, 101.193],
+      "water_eye_offset_m": -0.26,
+      "heading_deg": 267.6,
+      "pitch_deg": -22,
+      "utc": "2023-06-26T10:00:00Z"
+    },
+    {
+      "id": "AspernerSee-Snell-Window",
+      "origin": "AspernerSee",
+      "offset_east_north_m": [-83.358, 101.193],
+      "water_eye_offset_m": -0.26,
+      "heading_deg": 267.6,
+      "pitch_deg": 43,
+      "utc": "2023-06-26T10:00:00Z"
     }
   ],
   "places": [

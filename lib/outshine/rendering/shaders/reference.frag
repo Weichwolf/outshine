@@ -43,6 +43,8 @@ uniform bool waterSurface;
 uniform float waterIor;
 uniform vec4 waterBedTransform;
 uniform vec3 bedAlbedo;
+uniform bool submergedView;
+uniform vec3 waterExtinction, waterScatter, waterHorizon, waterZenith;
 uniform bool shadowPass;
 uniform bool blendDetailAxes;
 uniform bool detailVaried, overlayVaried;
@@ -283,11 +285,13 @@ vec3 reflectedEnvironment(vec3 ray) {
   return weight*scene.rgb + sky * (1.-weight*scene.a);
 }
 
-float waterFresnel(float cosine) {
+float waterFresnel(float cosine, float iorRatio) {
   float nv = clamp(cosine, 0., 1.);
-  float nt = sqrt(1. - (1. - nv * nv) / (waterIor * waterIor));
-  float s = (nv - waterIor * nt) / (nv + waterIor * nt);
-  float p = (waterIor * nv - nt) / (waterIor * nv + nt);
+  float ct2 = 1. - (1. - nv * nv) / (iorRatio * iorRatio);
+  if (ct2 <= 0.) return 1.;
+  float nt = sqrt(ct2);
+  float s = (nv - iorRatio * nt) / (nv + iorRatio * nt);
+  float p = (iorRatio * nv - nt) / (iorRatio * nv + nt);
   return .5 * (s * s + p * p);
 }
 
@@ -379,13 +383,25 @@ void main(){
   vec3 light = mix(reflected, transmitted, diffuseTransmission) * directSun * visibility + environment;
   gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
   if (reflectionCapture) { colour=vec4(light,1.); return; }
+  if (submergedView) {
+    if (waterSurface) {
+      vec3 exitRay = refract(-view, n, waterIor);
+      float reflection = waterFresnel(dot(n, view), 1. / waterIor);
+      vec3 sky = mix(waterHorizon, waterZenith, clamp(exitRay.z / .7, 0., 1.));
+      light = mix(sky, waterScatter, reflection);
+    }
+    vec3 through = exp(-waterExtinction * length(point - eye));
+    light = mix(waterScatter, light, through);
+    colour = vec4(linearOutput ? light : pow(filmic(max(light,vec3(0.))),vec3(1./2.2)),1.);
+    return;
+  }
   if (waterSurface) {
     vec3 ray=reflect(-view,n);
     vec2 bedUV=(point.xy-waterBedTransform.xy)*waterBedTransform.zw;
     vec3 transmission=texture(detailMap,bedUV).rgb;
     vec3 bodyColour=mix(surface.rgb,bedAlbedo,transmission);
     vec3 bodyLight = bodyColour * (diffuseSky(n) + (directSun / kPi) * nl * visibility);
-    light = mix(bodyLight, reflectedEnvironment(ray), waterFresnel(dot(n, view)));
+    light = mix(bodyLight, reflectedEnvironment(ray), waterFresnel(dot(n, view), waterIor));
   } else if (glassIor>1.) {
     vec3 ray=reflect(-view,n);
     vec3 sky=reflectedSky(normalize(vec3(ray.xy,max(ray.z,.001))));

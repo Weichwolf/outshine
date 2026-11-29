@@ -47,7 +47,11 @@ from outshine.rendering.blender_light import (
     configure_daylight,
     configure_research_view,
 )
-from outshine.rendering.blender_reflection import apply_reflection, capture_images
+from outshine.rendering.blender_reflection import (
+    apply_reflection,
+    apply_submerged_interface,
+    capture_images,
+)
 from outshine.rendering.blender_render import configure_gpu, render_png
 from outshine.rendering.diffuse_bounce import (
     RECEIVER_REACH_M,
@@ -72,12 +76,12 @@ from outshine.rendering.woody_visibility import (
     visible_woody_placements,
 )
 from outshine.vegetation.regional_canopy import crown_batches
+from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
 from outshine.water.shore_substrate import (
     CRUST_GRAIN,
     MINERAL_CRUST,
     MINERAL_GRAVEL,
 )
-from outshine.water.water_bed import BED_ALBEDO
 from outshine.world.scene import ReferenceScene
 
 SUN_SHADOW_MIN_TEXEL_M = 0.016
@@ -697,7 +701,7 @@ def render(place, config, args):
             verts,
             faces,
             collection=geometry,
-            smooth=name.endswith(" rock"),
+            smooth=name == BED_MATERIAL or name.endswith(" rock"),
             ground_blend=world.ground_blend(name, verts),
         )
     if material := bpy.data.materials.get("distant terrain"):
@@ -724,7 +728,11 @@ def render(place, config, args):
     scene.render.image_settings.compression = 0
     trace_sky = getattr(args, "street_sky", False)
     bounce = getattr(args, "street_bounce", False) and sun.data.energy > 0
-    planes = reflection_planes(world) if args.engine == "eevee" else ()
+    planes = (
+        reflection_planes(world)
+        if args.engine == "eevee" and world.submerged is None
+        else ()
+    )
     may_contribute = None
     # Probe, bounce and cloud captures can sample geometry outside the camera views.
     if (
@@ -743,7 +751,7 @@ def render(place, config, args):
         world, config["seed"], geometry, may_contribute=may_contribute
     )
     place_regional_crowns(crown_sites, geometry)
-    if world.water_bed is not None:
+    if world.water_bed is not None and world.submerged is None:
         apply_water_bed(world.water_bed)
     scene.eevee.taa_render_samples = 6
     receiver_start = perf_counter()
@@ -809,7 +817,11 @@ def render(place, config, args):
         images, capture_s = capture_images(
             scene, geometry, planes, cloud_lighting=cloud_lighting
         )
-    if args.engine == "eevee" and (planes or sky_image is not None):
+    if world.submerged is not None:
+        for name in WATER_MATERIALS:
+            if material := bpy.data.materials.get(name):
+                apply_submerged_interface(material, world.submerged, world.sun[2])
+    elif args.engine == "eevee" and (planes or sky_image is not None):
         for name in WATER_MATERIALS:
             if material := bpy.data.materials.get(name):
                 apply_reflection(
@@ -877,6 +889,9 @@ def render(place, config, args):
                 "woody_instances": woody_instances,
                 "regional_crown_instances": sum(len(sites) for _, sites in crown_sites),
                 "eye_m": eye_m,
+                "submerged_depth_m": round(world.submerged.depth, 3)
+                if world.submerged is not None
+                else None,
                 **device,
                 "sky_radiance": str(sky_path) if sky_path is not None else None,
                 "passage_irradiance_volumes": probes,
