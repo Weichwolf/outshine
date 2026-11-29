@@ -122,9 +122,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Outshine nutzt die offenen Kartiereinheiten für die Kronenplatzierung
   und den Übergang von verwittertem Kalkstein zu bewachsenem Boden.
   Cartwright und Hui belegen, wie Bodentiefe, Feuchte und Vegetationsdeckung
-  innerhalb der Lichtungen variieren.
+  innerhalb der Lichtungen variieren. Der US Forest Service beschreibt die
+  dichten Jugendkronen, breiteren Altkronen und anliegenden Schuppenblätter
+  des Virginischen Wacholders. Die USNVC-Assoziation ordnet ihn den
+  kartierten Wacholderbeständen zu.
   [NPS-Vegetationskartierung](https://irma.nps.gov/DataStore/Reference/Profile/2233396) ·
-  [Cartwright und Hui](vegetation/botany/2015-cartwright-hui-cedar-glades.pdf)
+  [Cartwright und Hui](vegetation/botany/2015-cartwright-hui-cedar-glades.pdf) ·
+  [US Forest Service](https://research.fs.usda.gov/feis/species-reviews/junvir) ·
+  [USNVC CEGL007124](https://data.usgs.gov/usnvc-explorer/unitDetails/683735)
 
 - **Äolische Sande und feuchte Ufersäume**. Die Namib-Dokumentation
   beschreibt eisenoxidgefärbte Quarzkörner und die stärkere Rotfärbung

@@ -101,15 +101,18 @@ def spruce_plan(form):
     )
 
 
-def needle_sprays(plant, step):
+def needle_sprays(plant, step, *, spray_width=SPRAY_WIDTH_M, cross_width=0.83):
     """Use two intersecting tapered profiles per physical needle window."""
     span = 0.12 * np.sqrt(step)
     budget = plant.window_summary(nominal_span_m=span)
     windows = plant.windows(budget["axes"], budget["windows"], nominal_span_m=span)
     retained = windows["orders"] == 2 if step >= 16 else slice(None)
-    groups = windows["needle_counts"][retained] / NEEDLES_PER_GROUP
-    length = (groups - 1) * NEEDLE_SPACING_M + 3.3 * plant.needles[0].length
-    width = SPRAY_WIDTH_M * (0.88 + 0.12 * np.cos(windows["phases"][retained]))
+    pattern = plant.patterns[2]
+    groups = windows["needle_counts"][retained] / pattern.group_size
+    length = (groups - 1) * pattern.spacing + max(
+        3.3 * plant.needles[0].length, 0.27 * spray_width
+    )
+    width = spray_width * (0.88 + 0.12 * np.cos(windows["phases"][retained]))
     profile = np.array(
         [
             [0, -0.5],
@@ -142,7 +145,7 @@ def needle_sprays(plant, step):
     vertices = np.stack(
         [
             centres + across[..., None] * frames[:, None, :, 0],
-            centres + 0.83 * across[..., None] * frames[:, None, :, 2],
+            centres + cross_width * across[..., None] * frames[:, None, :, 2],
         ],
         axis=1,
     ).reshape(-1, 3)

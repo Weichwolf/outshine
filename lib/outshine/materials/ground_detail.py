@@ -25,6 +25,7 @@ from outshine.terrain.sandstone import (
     SANDSTONE_DETAIL,
     SANDSTONE_SURFACES,
 )
+from outshine.vegetation.eastern_redcedar import REDCEDAR
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import (
     CARBONATE_REEF_BED,
@@ -84,6 +85,7 @@ DETAIL_TINTS = {
     CARBONATE_REEF_STONE: (0.85, 1.02, 0.87),
 }
 SURFACE_RELIEF = {
+    f"{REDCEDAR} bark": 0.32,
     NATIVE_TREAD: 0.37,
     EVAPORITE_TREAD: 0.33,
     "mangrove sediment": 0.72,
@@ -145,6 +147,7 @@ SURFACE_DETAIL = {
     DRY_CLAY: DRY_CLAY,
     "regional wood": CANOPY_DETAIL,
     "needle crown": CROWN_DETAIL,
+    f"{REDCEDAR} crown": CROWN_DETAIL,
     "grass": "grass",
     "mangrove margin": "grass",
     "meadow": MEADOW_DETAIL,
@@ -173,6 +176,7 @@ SURFACE_DETAIL = {
     "beech bark": "beech bark",
     "chestnut bark": "chestnut bark",
     "spruce bark": "spruce bark",
+    f"{REDCEDAR} bark": "redwood bark",
     "redwood bark": "redwood bark",
     "eucalypt fibrous bark": "eucalypt fibrous bark",
     "eucalypt pale bark": "eucalypt pale bark",

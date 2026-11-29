@@ -2143,16 +2143,19 @@
         "https://irma.nps.gov/DataStore/Reference/Profile/2233396",
         "https://irma.nps.gov/DataStore/DownloadFile/454639#page=27",
         "https://doi.org/10.1007/s11104-014-2348-6",
-        "https://doi.org/10.5066/F7NV9G9C"
+        "https://doi.org/10.5066/F7NV9G9C",
+        "https://research.fs.usda.gov/feis/species-reviews/junvir",
+        "https://data.usgs.gov/usnvc-explorer/unitDetails/683735"
       ],
       "checks": [
         "Preserve the mapped extent of annual grass glades amid the denser woody margin.",
+        "Check low compact eastern redcedar crowns in mapped redcedar stands and continuity into the coarser regional crown representation.",
         "Compare exposed flat limestone, gravel and sparse cover at the Near and Stand stations.",
         "Check contact at the edge of the mapped route through the 12 m walk."
       ],
       "evidence_gaps": [
         "The 2019 photograph is approximately 48 m from the Near camera and the heading is unknown.",
-        "The vegetation inventory classes delimit mapped communities at survey scale. Open limestone and herbs within each glade and the 2019 moisture are unresolved.",
+        "The vegetation inventory classes delimit mapped communities at survey scale. Individual stems, ages, open limestone and herbs within each glade and the 2019 moisture are unresolved.",
         "Use the local photo hour and representative clear weather. The rock and grass observations do not reconstruct the full survey-date view."
       ]
     }

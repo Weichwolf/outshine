@@ -13,6 +13,12 @@ from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import SOIL_MATERIALS, at_grade_width, route_area
 from outshine.vegetation import PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
+from outshine.vegetation.eastern_redcedar import (
+    REDCEDAR,
+    REDCEDAR_SPRAY_WIDTH_M,
+    redcedar_plan,
+    redcedar_sprays,
+)
 from outshine.vegetation.montane_trees import (
     SPRAY_WIDTH_M,
     conifer_sites,
@@ -232,7 +238,7 @@ def crown_leaf_frames(rows, seed, *, oak):
 
 def scaffold_parts(plan, step, species):
     rings, sides = (9, 10) if step <= 4 else (5, 8)
-    if species == "spruce" and step >= COARSE_LEAF_STEP:
+    if species in ("spruce", REDCEDAR) and step >= COARSE_LEAF_STEP:
         rings, sides = 3, 5
     for path in plan.children(()):
         axis = plan.axis(path)
@@ -242,8 +248,8 @@ def scaffold_parts(plan, step, species):
 
 
 def geometry(plant, step, *, has_stem, species):
-    spruce = species == "spruce"
-    plan = plant.wood if spruce else plant
+    conifer = species in ("spruce", REDCEDAR)
+    plan = plant.wood if conifer else plant
     rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
     meshes = Meshes()
     bark = f"{species} bark"
@@ -251,7 +257,7 @@ def geometry(plant, step, *, has_stem, species):
     if has_stem:
         part = template_stem(plan, oak=oak)
         meshes.add(bark, part["vertices"], part["faces"])
-    if has_stem or spruce:
+    if has_stem or conifer:
         for vertices, faces in scaffold_parts(plan, step, species):
             meshes.add(bark, vertices, faces)
     for i in range(1, len(rows["axis_ids"])):
@@ -277,9 +283,10 @@ def geometry(plant, step, *, has_stem, species):
         )
         vertices = part["vertices"] @ rows["axis_frames"][i].T + rows["axis_origins"][i]
         meshes.add(bark, lean_tree(plan, vertices, oak=oak), part["faces"])
-    if spruce:
-        vertices, faces = needle_sprays(plant, step)
-        meshes.add("spruce foliage", lean_tree(plan, vertices, oak=False), faces)
+    if conifer:
+        sprays = redcedar_sprays if species == REDCEDAR else needle_sprays
+        vertices, faces = sprays(plant, step)
+        meshes.add(f"{species} foliage", lean_tree(plan, vertices, oak=False), faces)
         return meshes
     variants = rows["leaf_variants"]
     chestnut = species == "chestnut"
@@ -384,6 +391,7 @@ def tree_batches(
     mature=None,
     riverside=None,
     exclude=None,
+    redcedar=None,
     skylight=False,
 ):
     domain = habitat(source)
@@ -435,6 +443,11 @@ def tree_batches(
     conifers = conifer_sites(
         source, positions[:stand_count], heights[:stand_count], marks[:stand_count, 0]
     )
+    cedars = (
+        redcedar(positions[:stand_count], marks[:stand_count, 0])
+        if redcedar is not None
+        else np.zeros(stand_count, dtype=bool)
+    )
     distances = (
         shapely.distance(shapely.points(positions), eye_route)
         if eye_route is not None
@@ -446,23 +459,31 @@ def tree_batches(
         managed = index >= stand_count
         if managed:
             species = "chestnut"
+        elif cedars[index]:
+            species = REDCEDAR
         elif conifers[index]:
             species = "spruce"
         else:
             species = "oak" if family < 0.5 else "beech"
-        form = int(canopy[index]) if species == "spruce" else int(family * 4) % 2
+        conifer = species in ("spruce", REDCEDAR)
+        form = int(canopy[index]) if conifer else int(family * 4) % 2
         key = species, form
         if key not in plans:
             if managed:
                 plans[key] = avenue_plan(form)
             elif species == "spruce":
                 plans[key] = spruce_plan(form)
+            elif species == REDCEDAR:
+                plans[key] = redcedar_plan(form)
             else:
                 plans[key] = stand_plan(species, form)
         plant = plans[key]
-        spruce = species == "spruce"
-        plan = plant.wood if spruce else plant
-        width = 0.30 * SPRAY_WIDTH_M if spruce else plan.blades[0].width
+        plan = plant.wood if conifer else plant
+        width = (
+            0.30 * (REDCEDAR_SPRAY_WIDTH_M if species == REDCEDAR else SPRAY_WIDTH_M)
+            if conifer
+            else plan.blades[0].width
+        )
         width_px = width * scale * focal_pixels / max(1, distance)
         group = foliage_step(width_px, compound=species == "chestnut")
         angle = rotation * 2 * np.pi
@@ -480,7 +501,7 @@ def tree_batches(
                 oak=species == "oak",
                 seed=int(rotation * 2**32),
             )
-            if spruce:
+            if conifer:
                 wood = stem["vertices"], stem["faces"]
             else:
                 scaffold = species, form, group
@@ -501,7 +522,9 @@ def tree_batches(
             species=species,
         )
         if skylight and group < COARSE_LEAF_STEP:
-            name = "spruce foliage" if species == "spruce" else "foliage"
+            name = (
+                f"{species} foliage" if species in ("spruce", REDCEDAR) else "foliage"
+            )
             key = species, form
             if key not in grouped_foliage:
                 grouped = geometry(

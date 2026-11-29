@@ -654,7 +654,7 @@ def stones_river_observations(cache, keys, fetch, offset):
     )
     attributes = dict(zip(metadata["fields"], fields, strict=True))
     units, labels = attributes["MapUnit_ID"], attributes["MapUnit_Name"]
-    glade_units = ("3938", "4340", "4346", "5131", "7124x")
+    glade_units = ("3938", "4340", "4346", "5131", "7124", "7124x")
     rows = []
     for raw, unit, label in zip(wkb, units, labels, strict=True):
         if unit not in glade_units:

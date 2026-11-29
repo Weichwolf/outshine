@@ -69,6 +69,7 @@ from outshine.vegetation.aquatic_plants import (
 from outshine.vegetation.atlas import VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.camelthorn import camelthorn_batches
+from outshine.vegetation.eastern_redcedar import redcedar_sites
 from outshine.vegetation.eucalypt import (
     EUCALYPT_TAXA,
     eucalypt_batches,
@@ -525,6 +526,11 @@ class ReferenceScene:
         self.soil_surfaces = soil_surfaces(sample, utc)
         self.cedar_glade_atlas = (
             atlas if mapped_cedar_glades(atlas, self.source) else None
+        )
+        self.redcedar = (
+            partial(redcedar_sites, self.cedar_glade_atlas, self.source)
+            if self.cedar_glade_atlas is not None
+            else None
         )
         self.evaporite_atlas = (
             atlas
@@ -1030,6 +1036,7 @@ class ReferenceScene:
             250,
             self.water_plan,
             crown_sites=crown_sites,
+            redcedar=self.redcedar,
             seed=self.canopy_seed,
             local_shore=self.local.shore.protection,
             local_terrain=self.local.terrain_lattice,
@@ -1517,6 +1524,7 @@ class ReferenceScene:
             mature=self.stands.woodland,
             riverside=self.stands.riverside,
             exclude=self.woodland_exclusion,
+            redcedar=self.redcedar,
             skylight=skylight,
         )
         if "forest floor" in self.local:

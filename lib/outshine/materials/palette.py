@@ -23,6 +23,7 @@ from outshine.terrain.sandstone import (
     SANDSTONE_DETAIL,
     SANDSTONE_SURFACES,
 )
+from outshine.vegetation.eastern_redcedar import REDCEDAR
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
 from outshine.water.surveyed_reef import (
     CARBONATE_REEF_BED,
@@ -49,6 +50,7 @@ SURFACES = {
     "stringybark leaves": ((0.124, 0.192, 0.071), 0.79),
     "chestnut bark": ((0.078, 0.071, 0.063), 0.92),
     "spruce bark": ((0.078, 0.054, 0.038), 0.91),
+    f"{REDCEDAR} bark": ((0.132, 0.085, 0.064), 0.91),
     "umbrella thorn bark": ((0.118, 0.102, 0.082), 0.89),
     "umbrella thorn foliage": ((0.105, 0.165, 0.045), 0.74),
     "umbrella thorn shaded foliage": ((0.067, 0.110, 0.034), 0.76),
@@ -74,6 +76,7 @@ SURFACES = {
     "muller oak leaves": ((0.112, 0.154, 0.083), 0.82),
     "foliage": ((0.095, 0.205, 0.044), 0.52),
     "spruce foliage": ((0.049, 0.121, 0.032), 0.60),
+    f"{REDCEDAR} foliage": ((0.063, 0.117, 0.032), 0.64),
     "redwood bark": ((0.172, 0.084, 0.046), 0.88),
     "redwood foliage": ((0.046, 0.112, 0.039), 0.77),
     "redwood fern": ((0.061, 0.163, 0.033), 0.78),
@@ -160,6 +163,7 @@ SURFACES = {
     "sapling leaves": ((0.102, 0.199, 0.043), 0.58),
     "regional wood": ((0.044, 0.093, 0.036), 0.89),
     "needle crown": ((0.035, 0.064, 0.025), 0.86),
+    f"{REDCEDAR} crown": ((0.055, 0.088, 0.027), 0.84),
     "regional water": ((0.028, 0.084, 0.095), 0.09),
     BED_MATERIAL: (BED_ALBEDO, 0.92),
     "submerged mixed bed": (BED_ALBEDO, 0.92),
@@ -287,6 +291,7 @@ DIFFUSE_TRANSMISSION = {
     "redwood fern": 0.31,
     "foliage": 0.32,
     "spruce foliage": 0.17,
+    f"{REDCEDAR} foliage": 0.15,
     "umbrella thorn foliage": 0.30,
     "umbrella thorn shaded foliage": 0.30,
     "joshua tree leaves": 0.16,
