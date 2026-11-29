@@ -24,8 +24,8 @@ from .elevated_rail import TRACK_HALF_WIDTH
 from .heights import _gradient_matrix, _gradient_weights
 from .parking_decks import PARKING_SERVICE, parking_bay_lines, parking_deck_layouts
 from .passage_pavement import triangle_weights
-from .road_bridges import BridgeGround, _carriageway_width, _lower_routes
-from .road_grades import GRADE_LIMITS
+from .road_bridges import BridgeGround, _lower_routes
+from .road_grades import GRADE_LIMITS, carriageway_width
 from .surface import _sorted_boundary, close_surface
 from .viaducts import SLAB_DEPTH
 
@@ -95,7 +95,7 @@ def _layout(carriageways, layer, approaches):
     axes, limits, areas = [], [], []
     anchors, mouths, extensions = [], [], []
     for line, tags in carriageways:
-        width = _carriageway_width(tags)
+        width = carriageway_width(tags)
         extended = extend_carriageway(
             line, width, [links.get((id(line), end)) for end in (0, 1)]
         )

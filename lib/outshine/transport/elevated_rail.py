@@ -26,11 +26,10 @@ from outshine.transport.rail_hardware import (
     bake_rail_sleepers,
     build_rail_hardware,
 )
+from outshine.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 
 TRACK_HALF_WIDTH = 2.2
-BALLAST_WIDTH = 3.3
-BALLAST_DEPTH = 0.18
 MAX_TRACK_SPACING = 10.0
 SUPPORT_SPACING = 36.0
 SUPPORT_RADIUS = 0.75
