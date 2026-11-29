@@ -350,6 +350,7 @@ class RailDiamondTest(unittest.TestCase):
         near_stock_end=False,
         connected=False,
         split_mapped_track=False,
+        stock_start=8,
     ):
         stock_levels = (48, 56, 64) if middle else (48, 64)
         tracks = [[(8, y), (120, y)] for y in stock_levels]
@@ -363,6 +364,7 @@ class RailDiamondTest(unittest.TestCase):
                 [(34, 47), (117, 59)],
             ]
         if connected:
+            tracks[0][0] = (stock_start, 48)
             tracks[0].insert(1, (30, 48))
             tracks[-1][0] = (30, 48)
         if split_mapped_track:
@@ -442,6 +444,25 @@ class RailDiamondTest(unittest.TestCase):
                         shapely.line_interpolate_point(turn.branch, stations)
                     )
                     self.assertTrue(np.isfinite(ballast(xy)).all())
+
+    def test_crossover_uses_a_short_stem_that_can_carry_the_switch_hardware(self):
+        for stock_start, continuous in ((26, True), (27, False)):
+            with self.subTest(stock_start=stock_start):
+                fixture = self._crossover_fixture(
+                    middle=False, connected=True, stock_start=stock_start
+                )
+                graph, courses, _, _ = fixture
+                layout = track_layout(
+                    courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths
+                )
+                turnout = min(layout.turnouts, key=lambda turn: turn.main.length)
+                world = self._world(fixture, lambda xy: 0.01 * xy[:, 0])
+                elevation = indexed_surface_elevations(world["rail ballast"])
+                stations = np.linspace(0.2, turnout.branch.length - 0.2, 61)
+                points = shapely.get_coordinates(
+                    shapely.line_interpolate_point(turnout.branch, stations)
+                )
+                self.assertEqual(np.isfinite(elevation(points)).all(), continuous)
 
     def test_crossover_uses_the_observed_intersection_inside_the_stock_end(self):
         fixture = self._crossover_fixture(middle=False, near_stock_end=True)

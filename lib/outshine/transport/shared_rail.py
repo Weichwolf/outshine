@@ -28,6 +28,9 @@ from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, TrackLayout, track_layout
 from .tram_rails import FLANGEWAY_WIDTH_M, RAIL_HEAD_WIDTH_M
 
 STEM_TOLERANCE_M = 2e-5
+MINIMUM_SWITCH_STEM_M = (
+    2 * DEFAULT_RECIPE.sleeper_spacing_m + DEFAULT_RECIPE.sleeper_width_m
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,7 +166,7 @@ def refit_rail_bed(formation, connections, height, tunnels, overpasses):
     return bed.product(), bores
 
 
-def _contains_switch(axes, stem_min=BALLAST_WIDTH):
+def _contains_switch(axes):
     if len(axes) != 2:
         return False
     main, branch = axes
@@ -179,10 +182,13 @@ def _contains_switch(axes, stem_min=BALLAST_WIDTH):
         ),
         default=0.0,
     )
-    return stem >= stem_min and min(main.length, branch.length) - stem >= BALLAST_WIDTH
+    return (
+        stem >= MINIMUM_SWITCH_STEM_M
+        and min(main.length, branch.length) - stem >= BALLAST_WIDTH
+    )
 
 
-def _local_switch_outlines(turnouts, allowed, blocked, covered, deck_terminals=()):
+def _local_switch_outlines(turnouts, allowed, blocked, covered):
     for switch in turnouts:
         paths = (switch.main, switch.branch)
         if not any(path.intersects(covered) for path in paths):
@@ -196,13 +202,7 @@ def _local_switch_outlines(turnouts, allowed, blocked, covered, deck_terminals=(
             if part.geom_type != "Polygon" or not part.intersects(covered):
                 continue
             local = _clip_axes(paths, part.buffer(2e-6).intersection(allowed))
-            stem = BALLAST_WIDTH
-            if len(local) == 2 and local[0].coords[0] in deck_terminals:
-                stem = (
-                    2 * DEFAULT_RECIPE.sleeper_spacing_m
-                    + DEFAULT_RECIPE.sleeper_width_m
-                )
-            if _contains_switch(local, stem):
+            if _contains_switch(local):
                 yield replace(switch, main=local[0], branch=local[1]), part
 
 
@@ -248,18 +248,14 @@ def _track_fragments_outside_switch(switch, allowed):
     return np.delete(axes, np.unique(a[a != b]))
 
 
-def _ground_patches(layout, allowed, blocked, deck_terminals=()):
+def _ground_patches(layout, allowed, blocked):
     for diamond in layout.diamonds:
         patch = _diamond_patch(diamond, allowed)
         if patch is not None:
             local, outline = patch
             yield TrackLayout((), (), (local,)), outline
     for turnout in layout.turnouts:
-        local = tuple(
-            _local_switch_outlines(
-                (turnout,), allowed, blocked, allowed, deck_terminals
-            )
-        )
+        local = tuple(_local_switch_outlines((turnout,), allowed, blocked, allowed))
         if local:
             for switch, outline in local:
                 yield TrackLayout((), (switch,)), outline
@@ -463,7 +459,7 @@ def ground_junction_rails(
     allowed = _deck_cap_clearance(
         network.axes, allowed, blocked, extent, deck_terminals
     )
-    patches = tuple(_ground_patches(network, allowed, blocked, deck_terminals))
+    patches = tuple(_ground_patches(network, allowed, blocked))
     for component in _junction_components(patches, crossover_turnouts, deck_terminals):
         outline = shapely.union_all([area for _, area in component], grid_size=1e-6)
         if (
