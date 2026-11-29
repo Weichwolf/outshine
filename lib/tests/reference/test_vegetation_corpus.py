@@ -122,9 +122,18 @@ class VegetationCorpusTest(unittest.TestCase):
             self.assertTrue(call.args[1]["source_pins"])
 
     def test_terrestrial_holdout_captures_pin_sources_and_reference_photos(self):
-        ids = {"whc-98", "whc-1193", "whc-151", "whc-937", "whc-985", "whc-447"}
-        sites = [site for site in load_holdout_anchors() if site["id"] in ids]
-        self.assertEqual({site["id"] for site in sites}, ids)
+        view_counts = {
+            "whc-98": 2,
+            "whc-1193": 2,
+            "whc-151": 2,
+            "whc-937": 2,
+            "whc-985": 2,
+            "whc-447": 2,
+            "whc-966": 3,
+            "whc-1416": 4,
+        }
+        sites = [site for site in load_holdout_anchors() if site["id"] in view_counts]
+        self.assertEqual({site["id"] for site in sites}, view_counts.keys())
         for site in sites:
             with self.subTest(site=site["id"]):
                 self.assertTrue(site["reference_photos"])
@@ -134,7 +143,7 @@ class VegetationCorpusTest(unittest.TestCase):
                     )
                     self.assertRegex(photo["sha256"], r"^[0-9a-f]{64}$")
                 captures = site_views(site, {})
-                self.assertEqual(len(captures), 2)
+                self.assertEqual(len(captures), view_counts[site["id"]])
                 for view, config in captures:
                     self.assertTrue(view["support"])
                     self.assertNotIn("absolute_eye_m", view)

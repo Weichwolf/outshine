@@ -284,6 +284,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Alligator Rivers Region, Geländeformen](https://www.agriculture.gov.au/sites/default/files/documents/alligator-rivers-region.pdf) ·
   [Ubirr-Feldaufnahme vom August 2019](https://ris.cdu.edu.au/ws/portalfiles/portal/68621707/Thesis_CDU_Tarbett_Buckley_C.pdf#page=189)
 
+- **Gesteinsformen und Bewuchs in unabhängigen Feldaufnahmen**. Cancha de
+  Bochas zeigt runde Konkretionen in offenem Sediment mit lückigem Bewuchs.
+  Am Stevns Klint zeigen die Aufnahmen den Kontakt zwischen Kreide, losem
+  Strandmaterial und Vegetation an der Kliffkante. Die Fotos dienen der
+  Abnahme von Gesteinsform, sichtbarer Schichtung und Standortübergängen.
+  [Cancha de Bochas](https://commons.wikimedia.org/wiki/File:Cancha_de_bochas_-_Ischigualasto_-_panoramio.jpg) ·
+  [Stevns Klint, Strand](https://commons.wikimedia.org/wiki/File:Stevns_klint_strand.jpg) ·
+  [Stevns Klint, Treppenzugang](https://commons.wikimedia.org/wiki/File:Stevns_Klint_stairs.jpg) ·
+  [Stevns Klint, Kliffrand bei Højerup](https://commons.wikimedia.org/wiki/File:H%C3%B8jerup_Gamle_Kirke_Stevns_1.jpg)
+
 - **Unbefestigte Fahrspuren in trockenen Offenlandschaften**. Die
   Aufnahmen aus Hustai zeigen freiliegenden Boden in den Radspuren und
   stellenweise Gras in der Mitte. In Bulgan fächern sich die Spuren in mehrere

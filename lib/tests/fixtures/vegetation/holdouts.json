@@ -191,7 +191,56 @@
         "There is no synchronized lake-level, bathymetry or underwater photograph for this reach."
       ]
     },
-    {"id": "whc-1416", "continent": "Europe", "partition": "holdout", "stratum": "Chalk sea cliff and grass cover", "name": "Stevns Klint", "countries": ["DK"], "latitude": 55.2672222222, "longitude": 12.4233333333, "source_id": "1416"},
+    {
+      "id": "whc-1416",
+      "continent": "Europe",
+      "partition": "holdout",
+      "stratum": "Chalk sea cliff and grass cover",
+      "name": "Stevns Klint",
+      "countries": ["DK"],
+      "latitude": 55.2672222222,
+      "longitude": 12.4233333333,
+      "source_id": "1416",
+      "capture": "holdout/stevns-klint.json",
+      "views": ["Stevns-Beach", "Stevns-BeachStep", "Stevns-Clifftop", "Stevns-Stairs"],
+      "reference_photos": [
+        {
+          "date": "2015-07-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Stevns_klint_strand.jpg",
+          "sha256": "afd04ee2e68406493403d8bf143256b0d8ff136fa829c1be2e2643ccea5c5f0e",
+          "use": "Narrow pebble beach, pale layered cliff, cliff-top greenery and shallow water at the contact.",
+          "camera": {"latitude": 55.280881, "longitude": 12.447177}
+        },
+        {
+          "date": "2026-08-17",
+          "url": "https://commons.wikimedia.org/wiki/File:H%C3%B8jerup_Gamle_Kirke_Stevns_1.jpg",
+          "sha256": "e8aad33ebf9094a9df3e37b7e31e129a3cb84474da3c7bbcc5899fc1269594b1",
+          "use": "Short grass, footpath edges and dense tree cover next to the old church.",
+          "camera": {"latitude": 55.279010, "longitude": 12.445460}
+        },
+        {
+          "date": "2026-08-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Stevns_Klint_stairs.jpg",
+          "sha256": "32ed1f394fb07f3797a742abfbaecab8973288c71aa51e8dfa215c0f078ff569",
+          "use": "Exposed rockfall blocks, shrubs on retained soil and the approach to the stairs.",
+          "camera": {"latitude": 55.278680, "longitude": 12.446250}
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1416/",
+        "https://stevnsklint.dk/stevns-klint/destinationen/hojerup/"
+      ],
+      "checks": [
+        "Compare the steep pale cliff, flint layers and loose beach material across two shoreline stations.",
+        "Compare turf, shrubs and trees at the cliff top and on soil around the stair approach."
+      ],
+      "evidence_gaps": [
+        "The beach views use nearby ground positions because the published geotag falls in the mapped water polygon.",
+        "View angles, eye height and weather are estimates. The beach photo and upper views were taken in different years.",
+        "WorldCover supplies land cover at the four stations. The atlas has no local ecoregion or SoilGrids values there.",
+        "These shore photographs do not establish a joint water level, bathymetry or submerged flora."
+      ]
+    },
     {"id": "whc-99", "continent": "Europe", "partition": "holdout", "stratum": "Freshwater lake and managed upland margins", "name": "Natural and Cultural Heritage of the Ohrid region", "countries": ["MK", "AL"], "latitude": 40.99764665465, "longitude": 20.6990522706, "source_id": "99"},
     {"id": "whc-1427", "continent": "Europe", "partition": "holdout", "stratum": "Volcanic lava and sparse pioneer plants", "name": "Mount Etna", "countries": ["IT"], "latitude": 37.7561111111, "longitude": 14.9966666667, "source_id": "1427"},
     {"id": "whc-1415", "continent": "North America", "partition": "holdout", "stratum": "Boreal forest and freshwater contacts", "name": "Pimachiowin Aki", "countries": ["CA"], "latitude": 51.8264166667, "longitude": -95.4112777778, "source_id": "1415"},
@@ -548,7 +597,53 @@
         "No synchronized tide, bathymetry or submerged vegetation evidence is available for this view."
       ]
     },
-    {"id": "whc-966", "continent": "South America", "partition": "holdout", "stratum": "Bare semiarid badlands and sparse vegetation", "name": "Ischigualasto / Talampaya Natural Parks", "countries": ["AR"], "latitude": -30.0, "longitude": -68.0, "source_id": "966"},
+    {
+      "id": "whc-966",
+      "continent": "South America",
+      "partition": "holdout",
+      "stratum": "Bare semiarid badlands and sparse vegetation",
+      "name": "Ischigualasto / Talampaya Natural Parks",
+      "countries": ["AR"],
+      "latitude": -30.0,
+      "longitude": -68.0,
+      "source_id": "966",
+      "capture": "holdout/ischigualasto.json",
+      "views": [
+        "Ischigualasto-Concretions",
+        "Ischigualasto-Badlands",
+        "Ischigualasto-Walkway"
+      ],
+      "walk": "Ischigualasto-Walk",
+      "reference_photos": [
+        {
+          "date": "2012-03-30",
+          "url": "https://commons.wikimedia.org/wiki/File:Cancha_de_bochas_-_Ischigualasto_-_panoramio.jpg",
+          "sha256": "51d06d4129d33640e2cc5cca846517c9b18c64f8a97dc51b138f3d136977dc1e",
+          "use": "Exposed pale sediment with dark rounded concretions, sparse low shrubs and layered badlands.",
+          "camera": {"latitude": -30.116921, "longitude": -67.901156}
+        },
+        {
+          "date": "2021-02-26",
+          "url": "https://www.ischigualasto.gob.ar/wp-content/uploads/2026/02/02-Ischigualasto-copia1-copia.jpg",
+          "sha256": "9c737b25a2961634c2d4af9877db37024ee18ba69b7b94151fddcf2dd3ab7980",
+          "use": "Raised wooden walkway, pale eroded sediments and scrub in the surrounding gully."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/966/",
+        "https://www.ischigualasto.gob.ar/?page_id=1675"
+      ],
+      "checks": [
+        "Compare bare sediment, shrub spacing and rounded concretions in the photo view and an adjacent ground view.",
+        "Check the paved footway support and the seam with the bare sediment along a short walk."
+      ],
+      "evidence_gaps": [
+        "The geotag fixes the photo station. Heading, field of view, eye height and weather are estimates.",
+        "The walkway station uses the mapped alignment. The field photograph is a ground view about 32 m away.",
+        "The park's boardwalk photo has an EXIF capture date and no camera coordinates. Its exact overlap with the mapped footway is unknown.",
+        "Zoom 12 elevation and land cover do not resolve individual concretions or erosion rills."
+      ]
+    },
     {"id": "whc-967", "continent": "South America", "partition": "holdout", "stratum": "Seasonal tropical savanna and forest", "name": "Noel Kempff Mercado National Park", "countries": ["BO"], "latitude": -14.26667, "longitude": -60.86667, "source_id": "967"},
     {"id": "whc-999", "continent": "South America", "partition": "holdout", "stratum": "Subtropical floodplain and riparian cover", "name": "Pantanal Conservation Area", "countries": ["BR"], "latitude": -17.656, "longitude": -57.359, "source_id": "999"},
     {"id": "whc-892", "continent": "South America", "partition": "holdout", "stratum": "Tropical Atlantic forest", "name": "Discovery Coast Atlantic Forest Reserves", "countries": ["BR"], "latitude": -17.043581219225, "longitude": -39.42168815205, "source_id": "892"},
