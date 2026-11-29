@@ -10,8 +10,14 @@ from outshine.geometry.sampling import SurfaceSampler
 from .elevated_rail import BALLAST_WIDTH
 from .rail_approaches import RailFormation
 from .rail_ballast import fit_shared_ballast
-from .rail_switch_hardware import SwitchHardware, plan_switch_hardware, switch_meshes
+from .rail_switch_hardware import (
+    DEFAULT_RECIPE,
+    SwitchHardware,
+    plan_switch_hardware,
+    switch_meshes,
+)
 from .rail_turnouts import TrackLayout, track_layout
+from .tram_rails import FLANGEWAY_WIDTH_M, RAIL_HEAD_WIDTH_M
 
 ALIGNMENT_ALLOWANCE_M = 0.20
 STEM_TOLERANCE_M = 2e-5
@@ -123,19 +129,49 @@ def _diamond_patch(diamond, allowed):
     return replace(diamond, axes=axes), outline
 
 
+def _plain_ground_patches(axes):
+    for axis in axes:
+        outline = axis.buffer(BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre")
+        yield TrackLayout((axis,), ()), outline
+
+
+def _track_fragments_outside_switch(switch, allowed):
+    common = switch.main.intersection(switch.branch)
+    endpoints = shapely.get_coordinates(shapely.boundary(common))
+    if not len(endpoints):
+        return ()
+    stem = shapely.Point(switch.main.coords[0])
+    points = shapely.points(endpoints)
+    tip = points[shapely.distance(points, stem).argmax()]
+    if allowed.covers(tip):
+        return ()
+    lines = shapely.line_merge(
+        shapely.union_all(_clip_axes((switch.main, switch.branch), allowed))
+    )
+    axes = shapely.get_parts(lines)
+    if any(shapely.get_type_id(axis) != 1 or not axis.is_simple for axis in axes):
+        return ()
+    clearance = DEFAULT_RECIPE.gauge_m + RAIL_HEAD_WIDTH_M + FLANGEWAY_WIDTH_M
+    a, b = shapely.STRtree(axes).query(axes, "dwithin", clearance)
+    return np.delete(axes, np.unique(a[a != b]))
+
+
 def _ground_patches(layout, allowed, blocked):
     for diamond in layout.diamonds:
         patch = _diamond_patch(diamond, allowed)
         if patch is not None:
             local, outline = patch
             yield TrackLayout((), (), (local,)), outline
-    for switch, outline in _local_switch_outlines(
-        layout.turnouts, allowed, blocked, allowed
-    ):
-        yield TrackLayout((), (switch,)), outline
-    for axis in _clip_axes(layout.ordinary, allowed):
-        outline = axis.buffer(BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre")
-        yield TrackLayout((axis,), ()), outline
+    for turnout in layout.turnouts:
+        local = tuple(_local_switch_outlines((turnout,), allowed, blocked, allowed))
+        if local:
+            for switch, outline in local:
+                yield TrackLayout((), (switch,)), outline
+        else:
+            yield from _plain_ground_patches(
+                _track_fragments_outside_switch(turnout, allowed)
+            )
+    yield from _plain_ground_patches(_clip_axes(layout.ordinary, allowed))
 
 
 def _junction_components(patches, crossover_turnouts):
