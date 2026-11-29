@@ -1054,6 +1054,8 @@ def ground_surfaces(
             height,
             features=source.features,
             frozen=(*rail_reservations, track_paving, crossing_cuts),
+            decks=rail_decks,
+            deck_approaches=rail_approaches,
         )
     if meshes.rail_tunnels:
         for tunnel in meshes.rail_tunnels:

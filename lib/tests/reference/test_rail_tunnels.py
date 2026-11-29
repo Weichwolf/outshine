@@ -10,13 +10,18 @@ from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     terrain_triangles,
 )
-from outshine.transport.elevated_rail import BALLAST_WIDTH
+from outshine.transport.elevated_rail import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
+    ElevatedRailDeck,
+)
 from outshine.transport.passage_pavement import GroundSections
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_ballast import (
     RailBoreConnection,
     fit_connected_rail_ballast,
 )
+from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.rail_routes import surface_rail_courses
 from outshine.transport.rail_tunnels import (
     RAIL_BORE_CLEARANCE_M,
@@ -27,6 +32,7 @@ from outshine.transport.road_tunnels import fit_floor, prepare_tunnel
 from outshine.transport.route_graph import route_graph
 from outshine.transport.shared_rail import fit_rail_bed
 from outshine.transport.surface_rail import plan_surface_rail
+from outshine.transport.tram_rails import RAIL_HEAD_WIDTH_M
 from outshine.world.mesh import assemble, terrain_grid
 from outshine.world.scene import support_height
 
@@ -35,7 +41,7 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailTunnelTest(unittest.TestCase):
-    def _scene(self, tracks, peak, *, beside=None, lateral_scale=1.0):
+    def _scene(self, tracks, peak, *, beside=None, lateral_scale=1.0, west_bridge=None):
         rail = {"class": "rail", "subclass": "rail"}
         tunnel = {"brunnel": "tunnel", "layer": -1}
         ways = []
@@ -50,6 +56,8 @@ class RailTunnelTest(unittest.TestCase):
         ways.append(way(7, [(64, 10), (64, 118)], {"class": "secondary"}))
         if beside is not None:
             ways.append(way(8, beside, rail))
+        if west_bridge is not None:
+            ways.append(way(9, west_bridge, rail | {"brunnel": "bridge", "layer": 1}))
         graph = route_graph({WEST: layer(*ways, extent=128)})
 
         def project(lon, lat):
@@ -193,6 +201,36 @@ class RailTunnelTest(unittest.TestCase):
         cap_centres = caps[:, :, 1].mean(axis=1)
         self.assertFalse(np.any(abs(cap_centres) < 1.4))
         self.assertTrue(np.any(abs(cap_centres - 3) < 1.4))
+
+    def test_bore_joins_the_built_deck_without_a_separate_ground_ramp(self):
+        scene = self._scene((64,), 8, west_bridge=((9, 64), (-16, 67)))
+        track = shapely.LineString(((-55, 0), (-80, -3)))
+        direction = np.array([-25.0, -3]) / track.length
+        deck = ElevatedRailDeck(
+            track.buffer(2.2, cap_style="flat"),
+            (track,),
+            (),
+            (),
+            direction,
+            0.0,
+            "rail",
+            (),
+        )
+        with patch("outshine.world.mesh.plan_elevated_rail", return_value=[deck]):
+            world = assemble(scene, 92)
+        [tunnel] = world.rail_tunnels
+        floor = indexed_surface_elevations(world["rail ballast"])
+        rail = indexed_surface_elevations(world["rail head"])
+        points = [-55, 0] + np.linspace(-0.12, 0.12, 17)[:, None] * direction
+        np.testing.assert_allclose(floor(points), BALLAST_DEPTH, atol=1e-6)
+        offset = (RailRecipe().gauge_m + RAIL_HEAD_WIDTH_M) / 2
+        normal = direction[::-1] * [-1, 1]
+        for side in (-offset, offset):
+            self.assertTrue(np.isfinite(rail(points + side * normal)).all())
+        edge = tunnel.bore.points[[0, -1]][:, [0, -1]].mean(axis=1)
+        np.testing.assert_allclose(
+            edge[np.argmin(edge[:, 0])], [-55, 0, BALLAST_DEPTH], atol=1e-6
+        )
 
     def test_coupled_ballast_and_bore_fit_preserves_the_verified_far_end(self):
         def height(xy):

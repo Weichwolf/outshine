@@ -12,7 +12,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import terrain_triangles
 
-from .elevated_rail import BALLAST_WIDTH
+from .elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
 from .passage_pavement import GroundSections
 from .rail_approaches import (
     MAXIMUM_GRADE_CHANGE,
@@ -21,7 +21,8 @@ from .rail_approaches import (
 from .rail_approaches import (
     RAIL_CONTACT_TOLERANCE_M as CONTACT_TOLERANCE_M,
 )
-from .rail_hardware import bake_rail_sleepers, build_rail_hardware
+from .rail_hardware import RailRecipe, bake_rail_sleepers, build_rail_hardware
+from .rail_turnouts import MINIMUM_TURN_RADIUS_M, TURN_CHORD_ERROR_M
 from .road_tunnels import (
     TerrainTunnel,
     covered_ground,
@@ -50,11 +51,12 @@ class RailTunnel:
 
 @dataclass(frozen=True, slots=True)
 class RailTie:
-    formation: int
+    formation: int | None
     elevation: float
     grade: float
     approach: shapely.LineString
     section: shapely.LineString | None = None
+    support: shapely.Geometry | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +70,11 @@ class RailAlignment:
 
     @property
     def retained(self):
-        return frozenset(tie.formation for tie in self.ties if tie.section is not None)
+        return frozenset(
+            tie.formation
+            for tie in self.ties
+            if tie.formation is not None and tie.section is not None
+        )
 
 
 def tunnel_alignments(graph, project, courses):
@@ -232,6 +238,122 @@ def _matching_formation(lead, formations):
     return choices[0] if len(choices) == 1 else None
 
 
+def _deck_aligned_approach(lead, outgoing):
+    points = np.asarray(lead.coords)
+    end = points[-1]
+    span = end - points[-2]
+    span_length = np.linalg.norm(span)
+    if span_length <= CONTACT_TOLERANCE_M:
+        return None
+    incoming = span / span_length
+    turn = np.linalg.norm(outgoing - incoming)
+    if turn * BALLAST_WIDTH <= 2 * CONTACT_TOLERANCE_M:
+        return lead
+    if incoming @ outgoing < 0.97:
+        return None
+
+    straight = RailRecipe().sleeper_width_m
+    stop = end - straight * outgoing
+    reach = 4 * MINIMUM_TURN_RADIUS_M * turn + 2 * straight
+    maximum_shift = (RAIL_BORE_WIDTH_M - BALLAST_WIDTH) / 2
+    admissible = lead.buffer(maximum_shift)
+    for run in reach * np.array([1.0, 1.125, 1.25]):
+        if run >= span_length - CONTACT_TOLERANCE_M:
+            return None
+        start = end - run * incoming
+        leg = np.linalg.norm(stop - start) / 3
+        control = np.array([start, start + leg * incoming, stop - leg * outgoing, stop])
+        velocity = 3 * np.diff(control, axis=0)
+        speed = np.min(velocity @ incoming)
+        acceleration = np.linalg.norm(2 * np.diff(velocity, axis=0), axis=1).max()
+        if speed <= 0 or acceleration * MINIMUM_TURN_RADIUS_M > speed**2:
+            continue
+        count = int(np.ceil(np.sqrt(acceleration / (8 * TURN_CHORD_ERROR_M))))
+        t = np.linspace(0, 1, count + 1)[:, None]
+        u = 1 - t
+        curve = np.hstack((u**3, 3 * u**2 * t, 3 * u * t**2, t**3)) @ control
+        line = shapely.LineString(np.vstack((points[:-1], curve, end)))
+        if line.is_simple and admissible.covers(line):
+            return line
+    return None
+
+
+def _deck_ports(graph, project, decks, approaches):
+    proven = {}
+    for portal in graph.portals:
+        mode, _, role, _, _ = portal.structure.domain
+        if mode != "rail" or role != "bridge":
+            continue
+        points = np.asarray(
+            [
+                geography(p)
+                for p in (
+                    portal.ground.point,
+                    portal.structure_next,
+                    portal.ground_next,
+                )
+            ]
+        )
+        anchor, neighbour, ground_next = project(*points.T)
+        along = neighbour - anchor
+        proven[tuple(anchor)] = (
+            along / np.linalg.norm(along),
+            shapely.Point(ground_next),
+        )
+    ports = defaultdict(list)
+    if not proven:
+        return ports
+    for deck in decks:
+        if deck.mode != "rail":
+            continue
+        for track in deck.tracks:
+            xy = np.asarray(track.coords)
+            if not any(tuple(point) in proven for point in xy[[0, -1]]):
+                continue
+            hardware, _ = build_rail_hardware(xy, 0)
+            if hardware is None:
+                continue
+            bed = track.buffer(BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre")
+            bed = bed.intersection(deck.footprint)
+            for end, neighbour in ((0, 1), (-1, -2)):
+                point = xy[end]
+                junction = proven.get(tuple(point))
+                if junction is None or (track, end) in approaches:
+                    continue
+                expected, ground_next = junction
+                tangent = xy[neighbour] - point
+                tangent /= np.linalg.norm(tangent)
+                if (
+                    np.linalg.norm(tangent - expected) * BALLAST_WIDTH
+                    > CONTACT_TOLERANCE_M
+                ):
+                    continue
+                normal = tangent[::-1] * [1, -1]
+                cap = shapely.LineString(
+                    point + np.array([-1, 1])[:, None] * normal * BALLAST_WIDTH / 2
+                )
+                if bed.boundary.buffer(CONTACT_TOLERANCE_M).covers(cap):
+                    ports[tuple(point)].append(
+                        (deck.elevation, tangent, cap, ground_next, bed)
+                    )
+    return ports
+
+
+def _matching_tie(lead, formations, deck_ports):
+    choice = deck_ports.get(lead.coords[-1], ())
+    if not choice:
+        return _matching_formation(lead, formations)
+    if len(choice) != 1:
+        return None
+    ((elevation, tangent, cap, ground_next, bed),) = choice
+    if not lead.dwithin(ground_next, CONTACT_TOLERANCE_M):
+        return None
+    approach = _deck_aligned_approach(lead, tangent)
+    if approach is None:
+        return None
+    return RailTie(None, elevation + BALLAST_DEPTH, 0.0, approach, cap, bed)
+
+
 def _track_hardware(bore):
     count, width = bore.points.shape[:2]
     ends = bore.points[:, [0, -1]]
@@ -258,10 +380,15 @@ def _track_hardware(bore):
     return tuple(products)
 
 
-def _matched_alignments(graph, project, courses, formations):
+def _matched_alignments(graph, project, courses, formations, *, deck_ports=None):
+    deck_ports = {} if deck_ports is None else deck_ports
     for axis, leads in tunnel_alignments(graph, project, courses):
-        first, last = (_matching_formation(lead, formations) for lead in leads)
-        if first is not None and last is not None and first.formation != last.formation:
+        first, last = (_matching_tie(lead, formations, deck_ports) for lead in leads)
+        if (
+            first is not None
+            and last is not None
+            and (first.formation is None or first.formation != last.formation)
+        ):
             yield RailAlignment(axis, (first, last))
 
 
@@ -293,7 +420,11 @@ def _prepare_bore(
         first.approach,
         last.approach,
     )
-    widths = (BALLAST_WIDTH,) if alignment.retained else (None, BALLAST_WIDTH)
+    widths = (
+        (BALLAST_WIDTH,)
+        if any(tie.section is not None for tie in alignment.ties)
+        else (None, BALLAST_WIDTH)
+    )
     for approach_width in widths:
         section = prepare_tunnel(
             line,
@@ -317,6 +448,12 @@ def _prepare_bore(
                 )
                 > CONTACT_TOLERANCE_M
                 for i, tie in zip((0, -1), alignment.ties, strict=True)
+            ):
+                continue
+            if any(
+                tie.support is not None
+                and section.footprint.intersection(tie.support).area > AREA_TOLERANCE_M2
+                for tie in alignment.ties
             ):
                 continue
             prior = section.pavement.prior.copy()
@@ -387,7 +524,7 @@ def _rail_tunnel_products(
         retained_ends = tuple(
             (tie.formation, tie.section)
             for tie in alignment.ties
-            if tie.section is not None
+            if tie.formation is not None and tie.section is not None
         )
         products.append(RailTunnel(bore, hardware, alignment.replaced, retained_ends))
     return tuple(products)
@@ -407,10 +544,15 @@ def plan_rail_tunnels(
     *,
     features,
     frozen,
+    decks=(),
+    deck_approaches=(),
 ):
-    if graph is None or not formations:
+    if graph is None or (not formations and not decks):
         return ()
-    routes = tuple(_matched_alignments(graph, project, courses, formations))
+    ports = _deck_ports(graph, project, decks, deck_approaches) if decks else {}
+    routes = tuple(
+        _matched_alignments(graph, project, courses, formations, deck_ports=ports)
+    )
     if not routes:
         return ()
     adjacent = _adjacent_bores(routes)
