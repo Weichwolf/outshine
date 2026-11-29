@@ -21,6 +21,37 @@ from shapely.geometry import LineString, MultiLineString, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_wide_deck_joins_the_road_without_lifting_the_flanking_bank(self):
+        water = box(-12, -110, 12, 110)
+        deck = box(-20, -15, 20, 15)
+        road = {"class": "primary"}
+        axis = LineString([(-20, 0), (31, 0)])
+        span = WaterSpan(np.array([-20, 0]), np.array([1, 0]), 40, 3, 0)
+        crossing = WaterCrossing(deck, span, axis.buffer(3.5).intersection(deck), 1)
+        source = SimpleNamespace(
+            height=lambda xy: 1.5 - 3.5 * np.clip((9 - abs(xy[:, 0])) / 6, 0, 1),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", water, {}),
+                ("transportation", axis, road | {"brunnel": "bridge", "layer": 1}),
+                ("transportation", LineString([(-105, 0), (-20, 0)]), road),
+                ("transportation", LineString([(31, 0), (105, 0)]), road),
+            ],
+        )
+        model = assemble(source, 105, crossings=[crossing])
+        pavement = indexed_surface_elevations(model["road"])
+        stations = np.linspace(17, 36, 191)
+        x, y = np.meshgrid(stations, np.linspace(-3.3, 3.3, 7))
+        for sign in (-1, 1):
+            heights = pavement(np.c_[sign * x.ravel(), y.ravel()]).reshape(x.shape)
+            self.assertTrue(np.isfinite(heights).all())
+            self.assertLessEqual(np.max(np.abs(np.diff(heights))) / 0.1, 0.08501)
+        ground = indexed_surface_elevations(model["ground"])
+        self.assertLess(ground([[20.1, 13]])[0], 2.75)
+
     def test_primary_bridge_joins_two_source_fragments_to_both_banks(self):
         water = box(-13, -70, 13, 70)
         primary = {"class": "primary"}

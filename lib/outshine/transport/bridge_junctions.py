@@ -269,6 +269,68 @@ def _bank_openings(leg, footprint, rim, width):
     ]
 
 
+def road_bank_edges(crossing, route, width, banks):
+    footprint = crossing.footprint
+    rim = footprint.boundary
+    covered = max(
+        (
+            part
+            for part in shapely.get_parts(route.intersection(footprint))
+            if part.geom_type == "LineString"
+        ),
+        key=lambda part: part.length,
+        default=None,
+    )
+    for end in (route.coords[0], route.coords[-1]):
+        point = shapely.Point(end)
+        if shapely.dwithin(footprint, point, 2e-6):
+            yield [
+                edge
+                for leg in banks[end]
+                for edge in _bank_openings(
+                    shapely.reverse(leg) if leg.coords[-1] == end else leg,
+                    footprint,
+                    rim,
+                    width,
+                )
+            ]
+        elif covered is not None:
+            exits = [shapely.Point(covered.coords[i]) for i in (0, -1)]
+            exit_point = min(exits, key=point.distance)
+            station = route.project(exit_point)
+            tail = substring(
+                route,
+                max(0, station - 2 * width),
+                min(route.length, station + 2 * width),
+            )
+            gate = shapely.line_merge(rim.intersection(route_area(tail, width)))
+            yield [
+                edge
+                for edge in shapely.get_parts(gate)
+                if edge.geom_type == "LineString"
+                and shapely.dwithin(edge, exit_point, 2e-6)
+            ]
+        else:
+            yield []
+
+
+def bank_constraints(crossings, endpoints, routes, roads):
+    edges = []
+    paving = [carriageway_footprint(roads)]
+    for crossing in crossings:
+        contacts = []
+        for route, mode, width in crossing_routes(crossing, endpoints, routes):
+            if mode != "road":
+                continue
+            openings = tuple(road_bank_edges(crossing, route, width, endpoints[mode]))
+            if all(openings):
+                contacts.extend(edge for bank in openings for edge in bank)
+                paving.append(route_area(route, width))
+        edge = shapely.union_all(contacts) if contacts else crossing.footprint.boundary
+        edges.append((edge, crossing.span))
+    return edges, shapely.union_all(paving)
+
+
 def bank_walk_openings(features, decks, junctions, joined):
     if not joined:
         return decks
@@ -349,18 +411,17 @@ def patch_mesh(footprint, terrain, lattice, spacing, *, breaks=()):
 
 
 def graded_patch(
-    mesh, footprint, exterior, core, crossings, road, track, shoulder, walkways
+    mesh, footprint, exterior, core, bank_edges, road, track, shoulder, walkways
 ):
     xy = mesh.vertices[:, :2]
     points = shapely.points(xy)
     border = shapely.dwithin(points, exterior, 2e-6)
     pins = {i: float(mesh.vertices[i, 2]) for i in np.flatnonzero(border)}
-    for crossing in crossings:
-        edge = crossing.footprint.boundary
+    for edge, span in bank_edges:
         if not footprint.intersects(edge.buffer(2e-6)):
             continue
         contact = np.flatnonzero(shapely.dwithin(points, edge, 2e-6))
-        pins.update(zip(contact, crossing.span.height(xy[contact]), strict=True))
+        pins.update(zip(contact, span.height(xy[contact]), strict=True))
     if len(pins) == np.count_nonzero(border):
         return None
     triangles = shapely.polygons(xy[mesh.triangles])
@@ -390,20 +451,10 @@ def bank_components(pieces, crossings):
 
 
 def _road_bank_contacts(crossing, dry, endpoints, routes):
-    rim = crossing.footprint.boundary.intersection(dry)
-    banks = endpoints["road"]
     for route, mode, width in crossing_routes(crossing, endpoints, routes):
         if mode == "road" and all(
-            any(
-                _bank_openings(
-                    shapely.reverse(leg) if leg.coords[-1] == end else leg,
-                    crossing.footprint,
-                    rim,
-                    width,
-                )
-                for leg in banks[end]
-            )
-            for end in (route.coords[0], route.coords[-1])
+            any(dry.intersects(edge) for edge in bank)
+            for bank in road_bank_edges(crossing, route, width, endpoints[mode])
         ):
             return True
     return False
@@ -418,6 +469,7 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
     ]
     if not served:
         return [], []
+    bank_edges, carriageway = bank_constraints(served, endpoints, routes, roads)
     track = shapely.union_all(
         [
             geom.buffer(1.0, cap_style="flat").intersection(domain)
@@ -453,14 +505,15 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
     for piece, group in zip(pieces, banks, strict=True):
         if group not in groups or group in failed:
             continue
-        mesh = patch_mesh(piece, terrain, lattice, spacing)
+        breaks = [edge for edge, _ in bank_edges if piece.intersects(edge.buffer(2e-6))]
+        mesh = patch_mesh(piece, terrain, lattice, spacing, breaks=breaks)
         solved = graded_patch(
             mesh,
             piece,
             outline.boundary,
             core,
-            served,
-            carriageway_footprint(roads),
+            bank_edges,
+            carriageway,
             track,
             shoulder,
             pedestrian,
