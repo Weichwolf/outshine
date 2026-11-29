@@ -401,6 +401,13 @@ class ElevatedRailTest(unittest.TestCase):
             ],
         )
         world = assemble(source, 50)
+        (platform,) = world.surface_platforms
+        self.assertTrue(platform.footprint.covers(shapely.Point(0, 0)))
+        self.assertAlmostEqual(
+            support_height(world["paving"], (0, 0)).max()
+            - support_height(world["rail head"], (0, 3.75)).max(),
+            0.8,
+        )
         for x in np.linspace(-28, 28, 57):
             for y in (-3, 3):
                 self.assertAlmostEqual(
@@ -434,6 +441,7 @@ class ElevatedRailTest(unittest.TestCase):
 
         source.features.pop()
         closed = assemble(source, 50)
+        self.assertFalse(closed.surface_platforms)
         self.assertEqual(support_height(closed["rail ballast"], (0, 3)).size, 0)
 
     def test_station_shares_ballast_across_grade_corrected_tracks(self):
