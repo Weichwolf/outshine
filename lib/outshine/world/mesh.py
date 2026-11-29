@@ -100,7 +100,11 @@ from outshine.transport.road_bridge_networks import (
     draw_road_bridge_network,
     plan_road_bridge_networks,
 )
-from outshine.transport.road_bridges import draw_road_bridge, plan_road_bridges
+from outshine.transport.road_bridges import (
+    RoadBridge,
+    draw_road_bridge,
+    plan_road_bridges,
+)
 from outshine.transport.road_tunnels import draw_terrain_tunnel, plan_road_tunnels
 from outshine.transport.stair_branches import local_stair_branches
 from outshine.transport.stair_guards import draw_stair_guards
@@ -865,7 +869,9 @@ def ground_surfaces(
     reserved_decks = shapely.union_all(
         [
             *(
-                deck.lower_reservation if isinstance(deck, Viaduct) else deck.footprint
+                deck.lower_reservation
+                if isinstance(deck, (Viaduct, RoadBridge))
+                else deck.footprint
                 for deck in viaducts
             ),
             *(deck.footprint for deck in crossings),
@@ -1035,7 +1041,13 @@ def ground_surfaces(
             *rail_obstacles,
             cuts,
             *(deck.footprint for deck in crossings),
-            *(deck.footprint for deck in viaducts if not isinstance(deck, Viaduct)),
+            *(
+                deck.lower_reservation
+                if isinstance(deck, RoadBridge)
+                else deck.footprint
+                for deck in viaducts
+                if not isinstance(deck, Viaduct)
+            ),
             *rail_road_reservations,
             crossing_cuts,
         ],
@@ -1540,14 +1552,24 @@ def assemble(
     }
     elevated = (*viaducts, *meshes.bridge_networks)
     viaducts = tuple(deck for deck in viaducts if deck.footprint not in replaced)
+    planar_decks = tuple(deck for deck in viaducts if isinstance(deck, Viaduct))
     meshes.road_bridges = plan_road_bridges(
         source,
         vertices,
         quads,
         shapely.union_all(
-            [bodies, crossing_space, *(deck.footprint for deck in elevated)]
+            [
+                bodies,
+                crossing_space,
+                *(
+                    deck.footprint
+                    for deck in elevated
+                    if not isinstance(deck, Viaduct) or deck.footprint in replaced
+                ),
+            ]
         ),
         {way for deck in elevated for way in deck.carriageways},
+        decks=planar_decks,
     )
     centre = Point(0, 0)
     footprints = [
