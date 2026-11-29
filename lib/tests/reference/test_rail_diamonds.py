@@ -1,4 +1,5 @@
 import unittest
+from math import radians, tan
 from types import SimpleNamespace
 
 import numpy as np
@@ -9,11 +10,12 @@ from outshine.transport.rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAI
 from outshine.transport.rail_ballast import SPACING_M
 from outshine.transport.rail_routes import surface_rail_courses, surface_rail_lines
 from outshine.transport.rail_switch_hardware import plan_switch_hardware
-from outshine.transport.rail_turnouts import TrackLayout, track_layout
+from outshine.transport.rail_turnouts import RailDiamond, TrackLayout, track_layout
 from outshine.transport.route_graph import route_graph
 from outshine.transport.shared_rail import ALIGNMENT_ALLOWANCE_M
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.world.mesh import assemble
+from shapely.affinity import rotate
 
 from lib.tests.reference.test_pedestrian_tunnels import metric
 from lib.tests.reference.test_route_graph import WEST, layer, way
@@ -142,6 +144,31 @@ class RailDiamondTest(unittest.TestCase):
         )
         self.assertTrue(hardware.sleepers.intersects(shapely.box(29, -1.5, 32, 1.5)))
         self.assertTrue(hardware.sleepers.intersects(shapely.box(-1.5, 29, 1.5, 32)))
+
+    def test_shallow_diamond_keeps_both_flange_clearances_open(self):
+        length = 32
+        across = length * tan(radians(4))
+        axes = tuple(
+            rotate(shapely.LineString(((-length, -rise), (length, rise))), 11)
+            for rise in (0, across)
+        )
+        outline = shapely.union_all(
+            shapely.buffer(axes, BALLAST_WIDTH / 2, cap_style="flat"), grid_size=1e-6
+        )
+        diamond = RailDiamond(frozenset(range(4)), axes)
+        hardware = plan_switch_hardware(TrackLayout((), (), (diamond,)), axes, outline)
+        self.assertIsNotNone(hardware)
+        self.assertEqual(hardware.tread.intersection(hardware.flangeways).area, 0)
+        machined_zone = hardware.flangeways.buffer(8e-6)
+        for axis in axes:
+            for offset in (-RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_SPACING_M / 2):
+                running = shapely.offset_curve(axis, offset)
+                gaps = shapely.get_parts(
+                    running.difference(hardware.tread.buffer(3e-6))
+                )
+                gaps = [gap for gap in gaps if gap.length > 1e-5]
+                self.assertEqual(len(gaps), 2)
+                self.assertTrue(all(machined_zone.covers(gap) for gap in gaps))
 
     def test_four_arms_with_no_through_path_evidence_do_not_become_a_diamond(self):
         graph, courses, _, _ = self._fixture(segmented=True)
