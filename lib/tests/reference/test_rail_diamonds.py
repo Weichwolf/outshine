@@ -7,7 +7,7 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.transport.elevated_rail import BALLAST_WIDTH
 from outshine.transport.rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_ballast import SPACING_M
-from outshine.transport.rail_routes import surface_rail_courses
+from outshine.transport.rail_routes import surface_rail_courses, surface_rail_lines
 from outshine.transport.rail_switch_hardware import plan_switch_hardware
 from outshine.transport.rail_turnouts import TrackLayout, track_layout
 from outshine.transport.route_graph import route_graph
@@ -46,7 +46,9 @@ class RailDiamondTest(unittest.TestCase):
                 metric=metric,
                 transport_graph=graph,
                 surface_rail_courses=courses,
-                surface_rail_lines=tuple(line for _, line in courses),
+                surface_rail_lines=tuple(
+                    surface_rail_lines(graph, metric, source_only=True)
+                ),
                 features=[
                     (
                         "transportation",
@@ -147,3 +149,59 @@ class RailDiamondTest(unittest.TestCase):
         self.assertEqual(
             track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.paths).diamonds, ()
         )
+
+    def _crossover_fixture(self, *, ambiguous=False, middle=True):
+        tracks = [[(8, y), (120, y)] for y in ((48, 56, 64) if middle else (48, 64))]
+        if ambiguous:
+            tracks.append([(8, 50), (120, 50)])
+        tracks.append([(30, 49), (96, 63)])
+        tags = {"class": "rail", "subclass": "rail"}
+        ways = [way(i, track, tags) for i, track in enumerate(tracks, 1)]
+        ways[-1]["properties"] = tags | {"service": "crossover"}
+        graph = route_graph({WEST: layer(*ways, extent=128)})
+        self.assertEqual(graph, route_graph({WEST: layer(*ways[::-1], extent=128)}))
+        return graph, tuple(surface_rail_courses(graph, metric)), tags, tracks
+
+    def test_mapped_crossover_joins_both_stock_rails_and_crosses_the_middle_track(self):
+        fixture = self._crossover_fixture()
+        graph, courses, _, _ = fixture
+        [crossover] = graph.rail_geometry.crossovers
+        [crossing] = crossover.crossings
+        self.assertNotIn(crossing, graph.paths[-1].nodes)
+        self.assertEqual(
+            graph.rail_paths[-1].nodes,
+            (crossover.turnouts[0], crossing, crossover.turnouts[1]),
+        )
+        layout = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
+        self.assertEqual(len(layout.turnouts), 2)
+        [diamond] = layout.diamonds
+        self.assertTrue(diamond.axes[0].crosses(diamond.axes[1]))
+        world = self._world(fixture, lambda xy: 0.01 * xy[:, 0])
+        ballast = indexed_surface_elevations(world["rail ballast"])
+        for axis in layout.axes:
+            stations = np.linspace(0.2, axis.length - 0.2, 61)
+            xy = shapely.get_coordinates(shapely.line_interpolate_point(axis, stations))
+            grade = np.diff(ballast(xy)) / np.diff(stations)
+            self.assertTrue(np.isfinite(grade).all())
+            self.assertLessEqual(abs(grade).max(), MAXIMUM_RAIL_GRADE + 1e-6)
+        self.assertIn("rail head", world)
+        self.assertIn("rail sleeper", world)
+
+    def test_crossover_with_two_possible_stock_rails_keeps_source_topology(self):
+        graph, _, _, _ = self._crossover_fixture(ambiguous=True)
+        self.assertIsNone(graph.rail_geometry)
+        self.assertEqual(graph.rail_paths, graph.paths)
+
+    def test_two_turnout_crossover_builds_a_continuous_bed_without_a_diamond(self):
+        fixture = self._crossover_fixture(middle=False)
+        graph, courses, _, _ = fixture
+        layout = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
+        self.assertEqual(layout.diamonds, ())
+        self.assertEqual(len(layout.turnouts), 2)
+        world = self._world(fixture, lambda xy: 0.01 * xy[:, 0])
+        ballast = indexed_surface_elevations(world["rail ballast"])
+        for turnout in layout.turnouts:
+            axis = turnout.branch
+            stations = np.linspace(0.2, axis.length - 0.2, 61)
+            xy = shapely.get_coordinates(shapely.line_interpolate_point(axis, stations))
+            self.assertTrue(np.isfinite(ballast(xy)).all())

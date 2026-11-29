@@ -4,6 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from functools import cache
 
+from .rail_crossovers import RailGeometry, recover_rail_crossovers
 from .route_portals import RoutePortal, route_portals
 from .route_seams import match_seams
 from .route_tiles import WORLD_CELLS, tile_fragments
@@ -81,6 +82,11 @@ class RouteGraph:
     frontiers: tuple[RouteFrontier, ...]
     seam_pairs: tuple[tuple[int, int], ...]
     portals: tuple[RoutePortal, ...]
+    rail_geometry: RailGeometry | None = None
+
+    @property
+    def rail_paths(self):
+        return self.paths if self.rail_geometry is None else self.rail_geometry.paths
 
     def connections(self, mode):
         """Yield directed source links. Structures still require a feasible height fit."""
@@ -253,4 +259,5 @@ def route_graph(tiles, *, bounds=None):
         frontiers,
         seam_pairs,
         route_portals(paths),
+        recover_rail_crossovers(paths, [fragment.cell for fragment in fragments]),
     )

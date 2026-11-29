@@ -12,9 +12,10 @@ def _node_key(node):
     return node.point, node.domain, node.cut or ()
 
 
-def surface_rail_chains(graph, *, kind="rail", mode=None):
+def surface_rail_chains(graph, *, kind="rail", mode=None, source_only=False):
     links = defaultdict(set)
-    for path in graph.paths:
+    paths = graph.rail_paths if kind == "rail" and not source_only else graph.paths
+    for path in paths:
         if path.attributes.kind != kind or path.attributes.domain[1:] != (
             0,
             "",
@@ -46,8 +47,12 @@ def surface_rail_chains(graph, *, kind="rail", mode=None):
                 yield chain
 
 
-def surface_rail_courses(graph, project, *, kind="rail", mode=None, curves=None):
-    for chain in surface_rail_chains(graph, kind=kind, mode=mode):
+def surface_rail_courses(
+    graph, project, *, kind="rail", mode=None, curves=None, source_only=False
+):
+    for chain in surface_rail_chains(
+        graph, kind=kind, mode=mode, source_only=source_only
+    ):
         lonlat = np.asarray([geography(node.point) for node in chain])
         if curves is not None and len(chain) > 2:
             points = [lonlat[:1]]
@@ -62,8 +67,10 @@ def surface_rail_courses(graph, project, *, kind="rail", mode=None, curves=None)
             yield chain, line
 
 
-def surface_rail_lines(graph, project, *, kind="rail", mode=None, curves=None):
+def surface_rail_lines(
+    graph, project, *, kind="rail", mode=None, curves=None, source_only=False
+):
     for _, line in surface_rail_courses(
-        graph, project, kind=kind, mode=mode, curves=curves
+        graph, project, kind=kind, mode=mode, curves=curves, source_only=source_only
     ):
         yield line
