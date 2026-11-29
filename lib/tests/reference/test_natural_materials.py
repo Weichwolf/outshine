@@ -191,6 +191,10 @@ class NaturalMaterialsTest(unittest.TestCase):
             ("redwood bark", [-13804410.7, 4596854.4, 53.0]),
             ("mangrove bark", [-9195877.1, 3094739.5, 0.5]),
             ("mountain birch bark", ABISKO_ORIGIN),
+            (
+                "soaptree yucca bark",
+                np.r_[METRES_PER_DEGREE * [-106.2126789, 32.79183023], 1221.5],
+            ),
             (CAMELTHORN_BARK, [1702402.72, -2751597.84, 561.5]),
         ):
             frame = DetailFrame(np.array(origin), np.ones(3))

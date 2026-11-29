@@ -88,8 +88,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 38)
-        self.assertEqual(len(catalog.aliases), 39)
+        self.assertEqual(len(catalog.records), 44)
+        self.assertEqual(len(catalog.aliases), 46)
         self.assertEqual(
             catalog.aliases["Acacia tortilis"], catalog.aliases["Vachellia tortilis"]
         )
@@ -102,10 +102,20 @@ class SpeciesCatalogTests(unittest.TestCase):
             ("Carnegiea gigantea", "ARI"),
             ("Parkinsonia microphylla", "ARI"),
             ("Ambrosia deltoidea", "ARI"),
+            ("Atriplex canescens", "NWM"),
+            ("Bouteloua breviseta", "NWM"),
+            ("Poliomintha incana", "NWM"),
+            ("Rhus trilobata", "NWM"),
+            ("Sporobolus airoides", "NWM"),
+            ("Yucca elata", "NWM"),
         ):
             self.assertIn(catalog.aliases[name], catalog.candidate_ids((region,)))
         self.assertNotIn(
             catalog.aliases["Picea abies"], catalog.candidate_ids(("CAL",))
+        )
+        self.assertEqual(
+            catalog.aliases["Rhus trilobata"],
+            catalog.aliases["Rhus aromatica var. aromatica"],
         )
         self.assertTrue(
             all(

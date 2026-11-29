@@ -25,6 +25,7 @@ DETAIL_SCALES = {
     CROWN_DETAIL: (24.8, 127.9, 0.48),
     MEADOW_DETAIL: (MEADOW_TILE_M, 31.0, HEIGHT_SPAN_M),
     "umbrella thorn bark": (1.30, 8.0, 0.020),
+    "soaptree yucca bark": (1.87, 8.6, 0.013),
     BARK: (1.64, 9.7, 0.021),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
@@ -121,6 +122,7 @@ SURFACE_DETAIL = {
     HEARTWOOD: BARK,
     "joshua tree bark": "umbrella thorn bark",
     "mojave yucca bark": "umbrella thorn bark",
+    "soaptree yucca bark": "soaptree yucca bark",
     "pinyon bark": "spruce bark",
     "muller oak bark": "oak bark",
     "foliage": "leaf",
@@ -347,6 +349,7 @@ def ground_detail(name):
         "rail ballast",
         DRY_CLAY,
         BARK,
+        "soaptree yucca bark",
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -527,6 +530,12 @@ def ground_detail(name):
         tint = 0.74 + 0.42 * lifted - 0.28 * rims + 0.19 * patches + 0.044 * fine
         roughness = 0.91 + 0.021 * grain + 0.030 * rims
         height = 0.0048 * lifted - 0.0028 * rims + 0.00062 * fine
+    elif name == "soaptree yucca bark":
+        fibres = noise(rng, (15, 2.5))
+        scars = np.maximum(noise(rng, (2.7, 8.4)) + 0.18 * fibres - 0.58, 0)
+        tint = 0.97 + 0.082 * fibres - 0.21 * scars + 0.078 * patches
+        roughness = 0.88 + 0.031 * scars + 0.017 * grain
+        height = 0.0009 * fibres - 0.0024 * scars + 0.00036 * fine
     elif name in ("umbrella thorn bark", BARK):
         y, x = np.indices((SIZE, SIZE), dtype=np.float32)
         shift = 5.4 * noise(rng, (27, 17)) + 2.1 * noise(rng, (9, 6))

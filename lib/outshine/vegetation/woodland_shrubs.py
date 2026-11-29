@@ -74,7 +74,7 @@ def prototype(sapling, form):
     return shrub_mesh(plan, "shrub wood", leaves)
 
 
-def shrub_mesh(plan, bark, foliage, blade_segments=3):
+def shrub_mesh(plan, bark, foliage, blade_segments=3, *, leaf_mesh=None):
     rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
     meshes = Meshes()
     for index, origin in enumerate(rows["axis_origins"]):
@@ -83,7 +83,7 @@ def shrub_mesh(plan, bark, foliage, blade_segments=3):
         part = axis_mesh(length, bend, *rows["axis_radii"][index], segments, 5)
         vertices = part["vertices"] @ rows["axis_frames"][index].T + origin
         meshes.add(bark, vertices, part["faces"])
-    leaf = plan.blades[0].mesh(blade_segments)
+    leaf = plan.blades[0].mesh(blade_segments) if leaf_mesh is None else leaf_mesh
     vertices = (
         np.einsum("mj,nij->nmi", leaf["vertices"], rows["leaf_frames"])
         + rows["leaf_origins"][:, None, :]

@@ -1736,7 +1736,8 @@
       "capture": "development/whitesands.json",
       "views": [
         "WhiteSands-Near",
-        "WhiteSands-Stand"
+        "WhiteSands-Stand",
+        "WhiteSands-Yucca"
       ],
       "reference_photos": [
         {
@@ -1762,11 +1763,13 @@
       ],
       "checks": [
         "Separate pale gypsum sand from compacted tread and darker vegetated hollows",
-        "Keep dune crests mostly bare and use recognisable soaptree yucca where visible"
+        "Keep dune crests mostly bare and distinguish the surveyed dune scrub, interdune scrub and grass patches",
+        "Check dense soaptree rosettes, aged leaf skirts and stem contacts from trail height"
       ],
       "evidence_gaps": [
         "The road photo is from a different point along Dunes Drive. The plant photo has no geodetic pose",
-        "Current sand drift and the mapped path position may differ"
+        "Current sand drift and the mapped path position may differ",
+        "Vegetation map units describe mixtures. Individual plant positions and growth stages are inferred"
       ],
       "walk": "WhiteSands-Footpath"
     },

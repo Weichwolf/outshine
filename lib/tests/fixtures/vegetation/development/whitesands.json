@@ -22,6 +22,15 @@
       "heading_deg": 240,
       "pitch_deg": -4,
       "support": "unpaved path"
+    },
+    {
+      "id": "WhiteSands-Yucca",
+      "latitude": 32.79183023,
+      "longitude": -106.2126789,
+      "heading_deg": 102.59,
+      "pitch_deg": -10,
+      "vertical_fov_deg": 48,
+      "support": "unpaved path"
     }
   ],
   "walks": {

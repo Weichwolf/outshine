@@ -1,4 +1,4 @@
-"""Western Joshua tree and Mojave yucca architecture in metres."""
+"""Joshua tree, Mojave yucca and soaptree yucca architecture in metres."""
 
 from functools import cache
 
@@ -22,22 +22,33 @@ def unit(vector):
     return vector / np.linalg.norm(vector)
 
 
-def leaf_ribbons(meshes, anchor, axis, name, rng, *, joshua, dry, detailed):
+def leaf_ribbons(
+    meshes, anchor, axis, name, rng, *, joshua, dry, detailed, soaptree=False
+):
     """Folded, tapered leaves with outer blades turning away from the growth tip."""
-    count = 78 if dry else 169 if joshua else 92
+    if soaptree:
+        count = 246 if dry else 420
+        size = (0.39, 0.89)
+        widths = (0.0055, 0.013)
+        skirt, spread = 0.54, 1.98
+    elif joshua:
+        count = 78 if dry else 169
+        size, widths = (0.19, 0.37), (0.010, 0.020)
+        skirt, spread = 0.29, 1.84
+    else:
+        count = 78 if dry else 92
+        size, widths = (0.43, 0.91), (0.019, 0.044)
+        skirt, spread = 0.25, 1.56
     angle = np.arange(count) * GOLDEN_ANGLE + rng.uniform(0, 2 * np.pi)
     layer = rng.uniform(0.05, 1.0, count)
-    size = (0.19, 0.37) if joshua else (0.43, 0.91)
     length = rng.uniform(*size, count)
-    width = (
-        rng.uniform(0.010, 0.020, count) if joshua else rng.uniform(0.019, 0.044, count)
-    )
+    width = rng.uniform(*widths, count)
     if dry:
         direction = -rng.uniform(0.62, 1.52, count)
-        base_height = -rng.uniform(0.04, 0.29 if joshua else 0.25, count)
+        base_height = -rng.uniform(0.04, skirt, count)
         length *= 0.88 if joshua else 0.72
     else:
-        direction = np.pi / 2 - (1.84 if joshua else 1.56) * layer
+        direction = np.pi / 2 - spread * layer
         base_height = 0.04 * (1 - layer)
     cross = unit(np.cross((0, 1, 0), axis))
     tangent = np.cross(axis, cross)
@@ -58,10 +69,11 @@ def leaf_ribbons(meshes, anchor, axis, name, rng, *, joshua, dry, detailed):
     half = 0.5 * width[:, None] * (0.52 + 1.22 * rest) * (1 - rest) ** 0.66
     half[:, -1] = 0.00018
     if not detailed:
+        blade_step = 2 if soaptree else 3
         centres, radial, lateral, half = (
-            values[::3] for values in (centres, radial, lateral, half)
+            values[::blade_step] for values in (centres, radial, lateral, half)
         )
-        half = 1.50 * half
+        half *= 1.30 if soaptree else 1.50
     middle = centres + 0.39 * half[..., None] * radial[:, None, :]
     offset = half[..., None] * lateral[:, None, :]
     vertices = np.stack((centres - offset, middle, centres + offset), axis=2)
@@ -202,6 +214,112 @@ def mojave_yucca(meshes, rng, variant, detailed):
         rosette(meshes, end, unit(stalk.derivative()(1)), rng, False, detailed)
 
 
+SOAP_BARK = "soaptree yucca bark"
+SOAP_LEAVES = "soaptree yucca leaves"
+SOAP_STALK = "soaptree yucca stalk"
+
+
+def spent_panicle(meshes, start, axis, rng, detailed):
+    rise = rng.uniform(0.68, 1.24)
+    stalk = woody_axis(
+        meshes,
+        (start, start + axis * rise * 0.38, start + axis * rise),
+        0.014,
+        0.003,
+        rng,
+        stations=9,
+        sides=6,
+        wander=0.012,
+        material=SOAP_STALK,
+    )
+    rotation = rng.uniform(0, 2 * np.pi)
+    for row, progress in enumerate(np.linspace(0.52, 0.95, 9 if detailed else 6)):
+        angle = rotation + row * GOLDEN_ANGLE
+        radial = np.array((np.cos(angle), np.sin(angle), 0.0))
+        base = stalk(progress)
+        tip = base + (0.15 * (1 - progress) + 0.024) * radial + 0.052 * axis
+        woody_axis(
+            meshes,
+            (base, (base + tip) * 0.5, tip),
+            0.0037,
+            0.0018,
+            rng,
+            stations=3,
+            sides=5,
+            wander=0.003,
+            material=SOAP_STALK,
+        )
+        woody_axis(
+            meshes,
+            (tip - 0.014 * axis, tip, tip + 0.032 * axis),
+            0.009,
+            0.004,
+            rng,
+            stations=4,
+            sides=5,
+            wander=0.002,
+            material=SOAP_STALK,
+        )
+
+
+@cache
+def soaptree_yucca(variant, detailed):
+    rng = np.random.default_rng(76151 + 223 * variant)
+    height = (0.24, 0.84, 1.37, 1.89)[variant] * rng.uniform(0.94, 1.08)
+    lean = rng.uniform(-0.23, 0.23, 2) * height
+    end = np.r_[lean, height]
+    meshes = Meshes()
+    trunk = woody_axis(
+        meshes,
+        ((0, 0, -0.35), (*(-0.19 * lean), 0.26 * height), end),
+        (0.057, 0.077, 0.095, 0.110)[variant],
+        0.046,
+        rng,
+        stations=14,
+        sides=9,
+        trunk=variant > 0,
+        wander=min(0.018, 0.018 * height),
+        material=SOAP_BARK,
+    )
+    crowns = [(end, unit(trunk.derivative()(1)))]
+    if variant == 3:
+        base = trunk(0.62)
+        direction = unit(np.r_[lean, 0.25])
+        twig = base + 0.53 * direction + np.array((0, 0, 0.29))
+        fork = woody_axis(
+            meshes,
+            (base, (base + twig) * 0.5, twig),
+            0.048,
+            0.033,
+            rng,
+            stations=8,
+            sides=8,
+            wander=0.024,
+            material=SOAP_BARK,
+        )
+        crowns.append((twig, unit(fork.derivative()(1))))
+    for index, (anchor, axis) in enumerate(crowns):
+        leaves = np.random.default_rng(rng.integers(2**32))
+        for dry in (False, True):
+            if dry and variant == 0:
+                continue
+            leaf_ribbons(
+                meshes,
+                anchor,
+                axis,
+                DEAD_LEAVES if dry else SOAP_LEAVES,
+                leaves,
+                joshua=False,
+                dry=dry,
+                detailed=detailed,
+                soaptree=True,
+            )
+        if index == 0 and variant in (1, 3):
+            flowers = np.random.default_rng(rng.integers(2**32))
+            spent_panicle(meshes, anchor + 0.13 * axis, axis, flowers, detailed)
+    return yucca_meshes(meshes)
+
+
 @cache
 def yucca_geometry(taxon, variant, mature, detailed):
     joshua = taxon == JOSHUA_TAXON
@@ -211,6 +329,10 @@ def yucca_geometry(taxon, variant, mature, detailed):
         joshua_tree(meshes, rng, variant, mature, detailed)
     else:
         mojave_yucca(meshes, rng, variant, detailed)
+    return yucca_meshes(meshes)
+
+
+def yucca_meshes(meshes):
     for name, (vertices, faces) in meshes.items():
         meshes[name] = np.asarray(vertices, np.float32), np.asarray(faces, np.int32)
     radius = max(
