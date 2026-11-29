@@ -4,6 +4,8 @@ uniform vec2 cloudOriginKm;
 uniform float cloudOvercastMix;
 uniform sampler3D cloudNoise;
 
+const float kReferenceSkyScale = 2.5 / 1.2;
+
 vec2 cloudSphere(float radius, float vertical, float boundary) {
   float b = radius * vertical;
   float discriminant = b*b + (boundary-radius)*(boundary+radius);
@@ -44,9 +46,13 @@ float cloudDensity(vec2 position, float altitude) {
   return profile * mix(broken, deck, cloudOvercastMix);
 }
 
+float cloudLightVertical(float radius, vec3 source, vec2 position) {
+  return clamp(source.z + dot(position, source.xy) / radius, -1., 1.);
+}
+
 float cloudSun(Medium air, float radius, vec3 sun, vec2 start, int steps) {
-  if (sun.z <= 0.) return 0.;
-  float vertical = clamp(sun.z + dot(start, sun.xy) / radius, -1., 1.);
+  float vertical = cloudLightVertical(radius, sun, start);
+  if (mediumGroundReach(air, radius, vertical) >= 0.) return 0.;
   vec2 span = cloudSpan(air, radius, vertical);
   float lengthKm = max(0., span.y-span.x);
   float stride = lengthKm / float(steps);
@@ -66,7 +72,7 @@ float cloudPhase(float scatterCos, float asymmetry) {
 }
 
 vec3 cloudRadiance(Medium air, float radius, vec3 dir, vec3 sun, vec3 sky,
-                   sampler2D transmittance, out float opacity) {
+                   sampler2D transmittance, sampler2D multiScatter, out float opacity) {
   opacity = 0.;
   vec2 span = cloudSpan(air, radius, dir.z);
   span.y = min(span.y, 95.);
@@ -78,10 +84,22 @@ vec3 cloudRadiance(Medium air, float radius, vec3 dir, vec3 sun, vec3 sky,
   float scatterCos = clamp(dot(dir, sun), -1., 1.);
   float singleScatter = .48*mix(cloudPhase(scatterCos, -.24),
                                 cloudPhase(scatterCos, .70), .35);
-  float diffuseDaylight = smoothstep(sin(radians(-18.)), 0., sun.z);
-  vec3 incident = textureLod(transmittance,
-      mediumTransmittanceUv(air, MediumLook(air.BottomRadiusKm+cloudLayer.y, sun.z),
-                           textureSize(transmittance,0)), 0.).rgb;
+  float roofRadius = air.BottomRadiusKm + cloudLayer.y;
+  vec2 cloudPosition = .5 * (span.x + span.y) * dir.xy;
+  float vertical = cloudLightVertical(roofRadius, sun, cloudPosition);
+  MediumLook roofLight = MediumLook(roofRadius, vertical);
+  vec3 incident = vec3(0.);
+  if (mediumGroundReach(air, roofRadius, vertical) < 0.)
+    incident = textureLod(transmittance,
+        mediumTransmittanceUv(air, roofLight, textureSize(transmittance, 0)), 0.).rgb;
+  ivec2 size = textureSize(multiScatter, 0);
+  MediumUv ambientUv = multiScatterSample(air, roofLight,
+      MediumLutSize(float(size.x), float(size.y)), kMediumGroundLiftKm);
+  vec3 skyMean = textureLod(multiScatter, vec2(ambientUv.U, ambientUv.V), 0.).rgb;
+  // Approximate diffuse light within the layer by the local mean of the
+  // atmosphere and isotropic redistribution of the beam intercepted by its top.
+  vec3 ambient = kReferenceSkyScale *
+      (skyMean + incident * (max(0., vertical) / (4. * OUTSHINE_PI)));
   for (int i=0; i<steps && transmission>.003; ++i) {
     float distance = span.x+(float(i)+.5)*stride;
     float altitude = cloudAltitude(air.BottomRadiusKm, radius, dir.z, distance);
@@ -89,8 +107,6 @@ vec3 cloudRadiance(Medium air, float radius, vec3 dir, vec3 sun, vec3 sky,
     float density = cloudDensity(p, altitude);
     if (density <= .001) continue;
     float sunlight = cloudSun(air, air.BottomRadiusKm+altitude, sun, p, 5);
-    float inner = (altitude-cloudLayer.x)/(cloudLayer.y-cloudLayer.x);
-    vec3 ambient = diffuseDaylight * mix(vec3(.107,.124,.151),vec3(.185,.198,.215),inner);
     vec3 colour = ambient + incident*(singleScatter*sunlight+.23*sqrt(sunlight));
     float stepT = exp(-density*cloudLayer.w*stride);
     light += transmission*(1.-stepT)*colour;

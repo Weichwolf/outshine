@@ -371,7 +371,7 @@ void main() {
             for clouds in (None, cloud_profile("overcast", 0, 0, (0, 0), 0, 2083)):
                 world.clouds = clouds
                 peaks = []
-                for sun, moon in ((-74, -77), (-6, -77), (-74, 38)):
+                for sun, moon in ((-74, -77), (-6, -77), (45, -77), (-74, 38)):
                     world.sun = direction(sun)
                     body.moon.direction = direction(moon)
                     air, sky, _, _, _, lunar = glsl.atmosphere(
@@ -390,10 +390,23 @@ void main() {
                     )
                     for resource in (air, sky, lunar):
                         resource.release()
-                night, twilight, moonlit = peaks
+                night, twilight, daylight, moonlit = peaks
                 self.assertEqual(night, 0)
                 self.assertGreater(twilight, 1e-5)
+                self.assertLess(twilight, 0.03 * daylight)
                 self.assertGreater(moonlit, 1e-8)
+
+            # At a high station a source slightly below the local horizontal
+            # still clears the Earth and a low cloud deck.
+            world.eye = (0.0, 0.0, 3939.0)
+            for elevation, expected in ((-1, 1.0), (-3, 0.0)):
+                world.sun = direction(elevation)
+                air, sky, transmission, *_ = glsl.atmosphere(
+                    ctx, target, world, (0, 1, 0), (0, 0, 1), environment=True
+                )
+                self.assertEqual(transmission, expected)
+                air.release()
+                sky.release()
 
     def test_cloud_sky_keeps_its_advected_field_and_direct_light(self):
         def profile(name, elapsed):
