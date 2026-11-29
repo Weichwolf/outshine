@@ -45,6 +45,11 @@ from outshine.transport.bridges import (
     plan_water_crossings,
 )
 from outshine.transport.viaducts import elevated_outline
+from outshine.vegetation.camelthorn import (
+    CamelthornStand,
+    camelthorn_stands,
+    regional_camelthorn,
+)
 from outshine.vegetation.mangroves import MANGROVE_PROFILE, mangrove_sites
 from outshine.vegetation.mountain_birch import BIRCH_PROFILE, birch_sites
 from outshine.vegetation.redwood import REDWOOD_PROFILE, redwood_sites
@@ -77,6 +82,7 @@ class RegionalStands:
     redwoods: tuple[np.ndarray, np.ndarray] | None = None
     mangroves: tuple[np.ndarray, np.ndarray] | None = None
     birches: tuple[np.ndarray, np.ndarray] | None = None
+    camelthorns: tuple[CamelthornStand, ...] = ()
 
 
 REGIONAL_LAND = (
@@ -618,14 +624,17 @@ def regional_stands(
     redwood=None,
     mangrove_atlas=None,
     birch=None,
+    dry_pan=None,
 ):
     reach = max(radius, crown_reach(focal)) + MIN_STEM_SPACING_M
     extent = box(-reach, -reach, reach, reach)
+    if dry_pan is not None and dry_pan.standing_dead:
+        extent = extent.union(dry_pan.footprint)
     shapely.prepare(extent)
     sources = {
         tuple(row["tile"]): row
         for row in (*source.receipts, *transport.receipts)
-        if row["kind"] == "vector"
+        if row["kind"] == "vector" and not row.get("missing")
     }
     layers = ("landcover", "building", "water", "transportation")
     receipts, features = [], []
@@ -682,7 +691,14 @@ def regional_stands(
         if birch is not None
         else None
     )
-    return RegionalStands(woodland, riverside, verges, redwoods, mangroves, birches)
+    camelthorns = (
+        tuple(camelthorn_stands(source, dry_pan, receipts, features, seed))
+        if dry_pan is not None and dry_pan.standing_dead
+        else ()
+    )
+    return RegionalStands(
+        woodland, riverside, verges, redwoods, mangroves, birches, camelthorns
+    )
 
 
 def regional_meshes(
@@ -731,6 +747,10 @@ def regional_meshes(
                 water_plan=water_plan,
                 local_shore=local_shore,
             )
+            if crown_sites is not None and stands.camelthorns:
+                crown_sites.extend(
+                    regional_camelthorn(stands.camelthorns, tile, products, radius)
+                )
             if crown_sites is not None and tile.distance(origin) < reach:
                 for sites, materials, profile in (
                     (stands.woodland, ("regional wood",), None),
