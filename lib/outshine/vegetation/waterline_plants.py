@@ -1,6 +1,7 @@
 """Put rooted floating leaves and emergent culms on the fitted water interface."""
 
 from dataclasses import dataclass
+from functools import cache, lru_cache
 
 import numpy as np
 import shapely
@@ -90,18 +91,38 @@ def waterline_meshes(source, body, mesh, exclusion, eye, seed, stands):
     return above, below
 
 
-def tube(meshes, material, centres, radii, sides=6, *, lateral=None):
+@cache
+def tube_cross_section(sides):
     angles = np.linspace(0, 2 * np.pi, sides, endpoint=False)
+    return np.column_stack((np.cos(angles), np.sin(angles), np.zeros(sides)))
+
+
+@cache
+def tube_link(sides):
+    a = np.arange(sides, dtype=np.int32)
+    b = (a + 1) % sides
+    return np.stack((a, b, b + sides, a, b + sides, a + sides), axis=-1).reshape(-1, 3)
+
+
+@lru_cache(maxsize=128)
+def tube_indices(rings, sides):
+    starts = np.arange(rings - 1, dtype=np.int32) * sides
+    return (tube_link(sides)[None] + starts[:, None, None]).reshape(-1, 3)
+
+
+def tube(meshes, material, centres, radii, sides=6, *, lateral=None, links=None):
+    section = tube_cross_section(sides)
     if lateral is None:
-        ring = np.column_stack((np.cos(angles), np.sin(angles), np.zeros(sides)))
+        ring = section
     else:
-        ring = lateral[:, None, :] * np.cos(angles)[None, :, None]
-        ring[..., 2] += np.sin(angles)
+        ring = lateral[:, None, :] * section[None, :, :1]
+        ring[..., 2] += section[:, 1]
     vertices = centres[:, None, :] + radii[:, None, None] * ring
-    starts = np.arange(len(centres) * sides).reshape(-1, sides)
-    next_side = np.roll(starts, -1, axis=1)
-    a, b, c, d = starts[:-1], next_side[:-1], next_side[1:], starts[1:]
-    faces = np.stack((a, b, c, a, c, d), axis=-1).reshape(-1, 3)
+    if links is None:
+        faces = tube_indices(len(centres), sides)
+    else:
+        starts = np.flatnonzero(links).astype(np.int32) * sides
+        faces = (tube_link(sides)[None] + starts[:, None, None]).reshape(-1, 3)
     meshes.add(material, vertices.reshape(-1, 3), faces)
 
 

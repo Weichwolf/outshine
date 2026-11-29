@@ -5,8 +5,15 @@ import numpy as np
 import shapely
 from outshine.places.sources import covering_tiles
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.vegetation.kelp import REACH_M, kelp_contacts, kelp_meshes
+from outshine.vegetation.kelp import (
+    REACH_M,
+    KelpMeshes,
+    WaterColumn,
+    kelp_contacts,
+    kelp_meshes,
+)
 from outshine.vegetation.kelp_detail import KelpDetail, detail_stipe
+from outshine.vegetation.waterline_plants import tube
 from outshine.water.water_surface import WaterBody
 
 
@@ -18,10 +25,31 @@ class KelpTest(TestCase):
         along = np.linspace(0, 1, len(centres))
         near = KelpDetail(np.array([1.0, 0, 2.0]), 680.0, 0.25)
         distant = KelpDetail(np.array([20.0, 0, 2.0]), 680.0, 0.25)
-        fine, _ = detail_stipe(centres, radii, along, near)
-        coarse, _ = detail_stipe(centres, radii, along, distant)
-        np.testing.assert_array_equal(fine, centres)
-        np.testing.assert_array_equal(coarse, centres[[0, 1, 3, 4]])
+        fine, fine_rings = detail_stipe(centres, radii, along, near)
+        coarse, coarse_rings = detail_stipe(centres, radii, along, distant)
+        np.testing.assert_array_equal(fine[fine_rings], centres)
+        np.testing.assert_array_equal(coarse[coarse_rings], centres[[0, 1, 3, 4]])
+
+        distant_centres = centres + [19, 0, 0]
+        column = WaterColumn()
+        column.stipes[len(centres)].extend(
+            [(centres, radii, along), (distant_centres, radii, along)]
+        )
+        actual, expected = KelpMeshes(), KelpMeshes()
+        material = "giant kelp stipe"
+        column.emit(actual, near)
+        tube(expected, material, centres, radii, sides=5)
+        tube(
+            expected,
+            material,
+            distant_centres[coarse_rings],
+            radii[coarse_rings],
+            sides=5,
+        )
+        for packed, separate in zip(
+            actual.assemble()[material], expected.assemble()[material], strict=True
+        ):
+            np.testing.assert_array_equal(packed, separate)
 
     def test_rock_attachment_clearance_canopy_and_shared_tile_contacts(self):
         lat, lon = 36.62, -121.90
