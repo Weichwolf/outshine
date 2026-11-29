@@ -20,10 +20,51 @@ from outshine.transport.stairs import fit_stairway_with_rest
 from outshine.transport.viaducts import LOWER_CLEARANCE
 
 JOIN_RUN_M = 1.5
-MINIMUM_JOIN_M = 1.2
+APPROACH_RADIUS_M = 0.6
 MAXIMUM_TOE_CORRECTION_M = 0.04
 MAXIMUM_FLIGHT_RISERS = 17
+PARTITION_GAP_M = 1.6
+EXTERIOR_WALL_MARGIN_M = 0.45
+RAIL_EDGE_MARGIN_M = 0.5
 PLAN_TOLERANCE_M2 = 1e-6
+
+
+def _approach(toe, direction, platform, connected, stair):
+    stand = shapely.Point(toe - (APPROACH_RADIUS_M + 0.1) * direction)
+    safe = connected.buffer(-APPROACH_RADIUS_M)
+    boarding = platform.difference(stair.footprint).buffer(-APPROACH_RADIUS_M)
+    for region in polygons(safe):
+        if not region.covers(stand):
+            continue
+        target = region.intersection(boarding)
+        if target.is_empty:
+            return None
+        near = shapely.get_point(shapely.shortest_line(stand, target), -1)
+        path = shapely.remove_repeated_points(
+            shapely.LineString([shapely.Point(toe), stand, near])
+        )
+        swept = path.buffer(APPROACH_RADIUS_M, cap_style="flat")
+        if swept.difference(connected, grid_size=1e-6).area <= PLAN_TOLERANCE_M2:
+            return path
+    return None
+
+
+def _open_platform_bay(platform, stair, allowed):
+    common = platform.footprint.union(stair.footprint, grid_size=1e-6)
+    half = PARTITION_GAP_M / 2
+    gaps = common.buffer(half, quad_segs=4).buffer(-half, quad_segs=4)
+    infill = gaps.intersection(allowed).difference(common, grid_size=1e-6)
+    infill = infill.intersection(stair.footprint.buffer(PARTITION_GAP_M))
+    edges = platform.footprint.boundary.buffer(2e-6)
+    bays = [
+        area
+        for area in polygons(infill)
+        if area.area >= 0.25 and area.boundary.intersection(edges).length > 0.5
+    ]
+    footprint = shapely.union_all([platform.footprint, *bays], grid_size=1e-6)
+    if footprint.geom_type != "Polygon":
+        return platform
+    return replace(platform, footprint=footprint)
 
 
 def _fit_platform_flight(path, platforms, top, material, occupied, rails):
@@ -58,23 +99,29 @@ def _fit_platform_flight(path, platforms, top, material, occupied, rails):
     apron = shapely.set_precision(
         shapely.Polygon(np.r_[edge, edge[::-1] - direction * JOIN_RUN_M]), 1e-6
     )
-    attachment = apron.intersection(platform.footprint.boundary)
     footprint = platform.footprint.union(apron, grid_size=1e-6).difference(
         stair.footprint, grid_size=1e-6
     )
     if (
-        attachment.length < MINIMUM_JOIN_M
-        or footprint.geom_type != "Polygon"
+        footprint.geom_type != "Polygon"
         or join.difference(footprint.buffer(2e-6)).length > 1e-5
         or apron.intersection(occupied).area > PLAN_TOLERANCE_M2
         or rails.dwithin(join, JOIN_RUN_M)
         or np.max(np.abs(platform.heights(edge) - bottom)) > MAXIMUM_TOE_CORRECTION_M
     ):
         return None
+    approach = _approach(xy[0], direction, platform.footprint, footprint, stair)
+    if approach is None:
+        return None
     return (
         stair,
         index,
-        replace(platform, footprint=footprint, landing=(edge, bottom, JOIN_RUN_M)),
+        replace(
+            platform,
+            footprint=footprint,
+            landing=(edge, bottom, JOIN_RUN_M),
+            approach=approach,
+        ),
     )
 
 
@@ -138,12 +185,25 @@ def _fit_station_walk(
         or first.footprint.intersection(last.footprint).area > PLAN_TOLERANCE_M2
     ):
         return None
+    allowed = domain.buffer(-EXTERIOR_WALL_MARGIN_M).difference(
+        occupied.union(rail_space.buffer(RAIL_EDGE_MARGIN_M))
+    )
+    left = _open_platform_bay(
+        left, first, allowed.difference(right.footprint.union(last.footprint))
+    )
+    right = _open_platform_bay(
+        right, last, allowed.difference(left.footprint.union(first.footprint))
+    )
     landings = ((a, left), (b, right))
     rooms = shapely.union_all(
         [
             footprint,
             first.footprint,
             last.footprint,
+            *(
+                p.approach.buffer(APPROACH_RADIUS_M, cap_style="flat")
+                for _, p in landings
+            ),
             *(
                 area
                 for index, platform in landings

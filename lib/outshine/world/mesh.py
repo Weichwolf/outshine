@@ -1213,7 +1213,8 @@ def ground_surfaces(
             *(roads[name] for name in CARRIAGEWAY_MATERIALS),
         ),
     )
-    if station_decks:
+    station_stairs = tuple(stair for deck in station_decks for stair in deck.stairs)
+    if station_stairs:
         replaced_ends = {
             frozenset((flight.coords[0], flight.coords[-1]))
             for deck in station_decks
@@ -1225,9 +1226,7 @@ def ground_surfaces(
             if frozenset(tuple(np.round(port.point, 6)) for port in stair.ports)
             not in replaced_ends
         ]
-        elevated_stairs += tuple(
-            stair for deck in station_decks for stair in deck.stairs
-        )
+        elevated_stairs += station_stairs
         stairs = [*elevated_stairs, *ground_stairs]
         meshes.pedestrian_overpasses += station_decks
     pieces = [
@@ -1613,11 +1612,21 @@ def ground_surfaces(
         pavement = walk.floor.surface.mesh
         meshes.add(walk.floor.route.material, pavement.vertices, pavement.triangles)
     staircase_risers(meshes, stairs)
+    station_stair_ids = {id(stair) for stair in station_stairs}
     draw_stair_guards(
         meshes,
-        stairs,
+        [stair for stair in stairs if id(stair) not in station_stair_ids],
         [*landings, *aprons, *meshes.surface_platforms],
         [*passage_ports, *deck_stair_edges],
+    )
+    draw_stair_guards(
+        meshes,
+        station_stairs,
+        (),
+        [
+            *deck_stair_edges,
+            *(shapely.LineString(stair.ports[0].edge) for stair in station_stairs),
+        ],
     )
     for body, footprint in water:
         meshes.add("water", *body.mesh(source, footprint))
