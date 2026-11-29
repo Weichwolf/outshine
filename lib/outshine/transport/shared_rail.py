@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
+from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
@@ -386,6 +387,37 @@ def _deck_ballast_anchors(axes, outline, decks, terminal_modes):
     return tuple(anchors.values())
 
 
+def _deck_cap_clearance(axes, allowed, blocked, extent, terminals):
+    if not terminals:
+        return allowed
+    leads = []
+    for axis in axes:
+        for course in (axis, shapely.reverse(axis)):
+            point = course.coords[0]
+            if point not in terminals or allowed.covers(shapely.Point(point)):
+                continue
+            parts = shapely.get_parts(course.intersection(allowed))
+            stations = [
+                course.project(shapely.Point(end))
+                for part in parts
+                if part.geom_type == "LineString"
+                for end in (part.coords[0], part.coords[-1])
+            ]
+            if not stations:
+                continue
+            reach = min(course.length, min(stations) + 8 * STEM_TOLERANCE_M)
+            lead = substring(course, 0, reach)
+            footprint = lead.buffer(
+                BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"
+            )
+            if (
+                extent.covers(footprint)
+                and footprint.intersection(blocked).area <= 1e-6
+            ):
+                leads.append(lead.buffer(2 * RAIL_CONTACT_TOLERANCE_M))
+    return allowed.union(shapely.union_all(leads)) if leads else allowed
+
+
 def ground_junction_rails(
     courses,
     graph,
@@ -396,6 +428,7 @@ def ground_junction_rails(
     overpasses,
     occupied,
     *,
+    extent,
     decks=(),
     deck_contact_required=False,
 ):
@@ -417,6 +450,9 @@ def ground_junction_rails(
                     )
     network, deck_terminals = align_deck_terminals(
         network, decks, terminal_modes, ALIGNMENT_ALLOWANCE_M
+    )
+    allowed = _deck_cap_clearance(
+        network.axes, allowed, blocked, extent, deck_terminals
     )
     patches = tuple(_ground_patches(network, allowed, blocked, deck_terminals))
     for component in _junction_components(patches, crossover_turnouts):

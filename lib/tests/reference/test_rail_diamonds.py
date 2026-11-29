@@ -317,17 +317,19 @@ class RailDiamondTest(unittest.TestCase):
             )
             for axis, elevation in zip(axes, (0.8, 1.0), strict=True)
         )
+        pier = shapely.box(-57.5, 0.2, -56.4, 1.4)
         [(formation, hardware)] = plan_surface_rail(
             features,
             shapely.box(-76, -76, 76, 76),
             lambda xy: np.zeros(len(xy)),
-            blocked=(),
+            blocked=(pier,),
             decks=decks,
             courses=courses,
             graph=graph,
             routes=tuple(surface_rail_lines(graph, metric, source_only=True)),
         )
         self.assertEqual(len(formation.open_ends), 2)
+        self.assertFalse(formation.footprint.intersects(pier))
         self.assertIn("rail head", {part[0] for part in hardware})
         for deck in decks:
             before, end = np.asarray(deck.tracks[0].coords)
