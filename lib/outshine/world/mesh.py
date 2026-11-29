@@ -100,6 +100,13 @@ from outshine.transport.elevated_rail import (
     draw_elevated_rail,
     plan_elevated_rail,
 )
+from outshine.transport.funicular import (
+    draw_funicular,
+    funicular_bridge_outline,
+    funicular_clearance,
+    funicular_owned_way,
+    plan_funiculars,
+)
 from outshine.transport.level_crossings import plan_level_crossings
 from outshine.transport.passage_pavement import GroundSections
 from outshine.transport.passage_trim import draw_passage_trim
@@ -159,6 +166,7 @@ class Meshes(dict):
     road_bridges = ()
     bridge_networks = ()
     rail_tunnels = ()
+    funiculars = ()
     rail_deck_hardware = frozenset()
     trail_litter_edges = None
     sidewalk_terrain_edges = None
@@ -995,13 +1003,28 @@ def ground_surfaces(
             height,
         )
     cuts = shapely.union_all(
-        [tunnel.openings for tunnel in (*tunnels, *meshes.pedestrian_tunnels)]
+        [
+            *(tunnel.openings for tunnel in (*tunnels, *meshes.pedestrian_tunnels)),
+            *(route.cuts for route in meshes.funiculars),
+        ]
     )
     if not cuts.is_empty:
         openings = openings.union(cuts)
         reserved_decks = reserved_decks.union(cuts)
+    rail_features = source.features
+    if meshes.funiculars:
+        rail_features = tuple(
+            (name, geometry, tags)
+            for name, geometry, tags in source.features
+            if not (
+                name == "transportation"
+                and tags.get("class") == "rail"
+                and tags.get("subclass") == "funicular"
+                and funicular_owned_way(geometry, meshes.funiculars)
+            )
+        )
     rail_decks = plan_elevated_rail(
-        source.features,
+        rail_features,
         extent,
         bodies,
         building_volumes,
@@ -1057,6 +1080,13 @@ def ground_surfaces(
     ]
     rail_reservations = [reserved_decks, *rail_obstacles]
     rail_courses = getattr(source, "surface_rail_courses", ())
+    if meshes.funiculars:
+        rail_courses = tuple(
+            (chain, line)
+            for chain, line in rail_courses
+            if chain[0].domain[0] != "funicular"
+            or not funicular_owned_way(line, meshes.funiculars)
+        )
     level_crossings = (
         plan_level_crossings(
             graph,
@@ -1110,7 +1140,7 @@ def ground_surfaces(
         *surface_stations.values(),
     )
     surface_rails = plan_surface_rail(
-        source.features,
+        rail_features,
         extent,
         height,
         blocked=[
@@ -1626,6 +1656,8 @@ def ground_surfaces(
         draw_pedestrian_tunnel(meshes, tunnel, height)
     for tunnel in meshes.rail_tunnels:
         draw_rail_tunnel(meshes, tunnel, height)
+    for route in meshes.funiculars:
+        draw_funicular(meshes, route, height)
     meshes.rail_deck_hardware = frozenset(
         track for formation, _ in surface_rails for track in formation.deck_hardware
     )
@@ -1716,6 +1748,19 @@ def assemble(
     vertices, quads = ground if ground is not None else terrain_grid(source, radius)
     if ground is not None:
         meshes.terrain_lattice = vertices
+    meshes.funiculars = plan_funiculars(source, extent, vertices, quads)
+    funicular_outlines = set()
+    if meshes.funiculars:
+        funicular_outlines = {
+            deck.footprint
+            for deck in viaducts
+            if isinstance(deck, Viaduct)
+            and not (deck.carriageways or deck.walks)
+            and funicular_bridge_outline(deck, meshes.funiculars)
+        }
+        viaducts = tuple(
+            deck for deck in viaducts if deck.footprint not in funicular_outlines
+        )
     if water_plan is None:
         water_plan = water_bodies(
             source.features, extent, vertices[:, :2], source.height
@@ -2031,12 +2076,27 @@ def assemble(
             ]
         ),
     )
+    building_meshes = meshes
+    if forms and (meshes.rail_tunnels or meshes.funiculars):
+        clearances = []
+        if meshes.rail_tunnels:
+            clearances.append(rail_tunnel_clearance(meshes.rail_tunnels))
+        if meshes.funiculars:
+            clearances.append(funicular_clearance(meshes.funiculars))
+
+        def add(material, vertices, faces):
+            for clearance in clearances:
+                vertices, faces = clearance.subtract(vertices, faces)
+            if len(faces):
+                meshes.add(material, vertices, faces)
+
+        building_meshes = SimpleNamespace(add=add)
     for index, roof in roofs:
-        meshes.add(
+        building_meshes.add(
             "roof tile", roof.surface, np.arange(len(roof.surface)).reshape(-1, 3)
         )
         if len(roof.ends):
-            meshes.add(
+            building_meshes.add(
                 forms[index].wall, roof.ends, np.arange(len(roof.ends)).reshape(-1, 3)
             )
     neighbours = building_neighbours(
@@ -2045,16 +2105,6 @@ def assemble(
     )
     fronts = frontages(forms, neighbours, source.features, bodies, meshes, wall_ground)
     pave_entrances(meshes, fronts)
-    building_meshes = meshes
-    if forms and meshes.rail_tunnels:
-        clearance = rail_tunnel_clearance(meshes.rail_tunnels)
-
-        def add(material, vertices, faces):
-            vertices, faces = clearance.subtract(vertices, faces)
-            if len(faces):
-                meshes.add(material, vertices, faces)
-
-        building_meshes = SimpleNamespace(add=add)
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
         building(
             building_meshes,
@@ -2085,6 +2135,7 @@ def assemble(
     profiled_walks = {
         shapely.normalize(deck.source) for deck in meshes.pedestrian_overpasses
     }
+    replaced.update(funicular_outlines)
     for name, geom, prop in source.features:
         if (
             name == "transportation"

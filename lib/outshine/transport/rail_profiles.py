@@ -52,7 +52,17 @@ def profile_floor(cells, tunnels):
     return np.maximum(np.r_[-np.inf, floor], np.r_[floor, -np.inf])
 
 
-def ballast_profile(station, sections, prior, floor, overpasses=(), *, ends=None):
+def ballast_profile(
+    station,
+    sections,
+    prior,
+    floor,
+    overpasses=(),
+    *,
+    ends=None,
+    maximum_grade=MAXIMUM_RAIL_GRADE,
+    maximum_grade_change=MAXIMUM_GRADE_CHANGE,
+):
     count = len(station)
     index = np.arange(count)
     edges = np.c_[index[:-1], index[1:]]
@@ -70,17 +80,17 @@ def ballast_profile(station, sections, prior, floor, overpasses=(), *, ends=None
     batches = [
         (target, np.tile([1, -1], (count, 1)), prior),
         (target, np.tile([-1, -1], (count, 1)), -prior),
-        (edges[panels], grade, np.full(len(panels), MAXIMUM_RAIL_GRADE)),
-        (edges[panels], -grade, np.full(len(panels), MAXIMUM_RAIL_GRADE)),
+        (edges[panels], grade, np.full(len(panels), maximum_grade)),
+        (edges[panels], -grade, np.full(len(panels), maximum_grade)),
         (
             np.c_[index[:-2], index[1:-1], index[2:]],
             curvature,
-            MAXIMUM_GRADE_CHANGE * (steps[:-1] + steps[1:]) / 2,
+            maximum_grade_change * (steps[:-1] + steps[1:]) / 2,
         ),
         (
             np.c_[index[:-2], index[1:-1], index[2:]],
             -curvature,
-            MAXIMUM_GRADE_CHANGE * (steps[:-1] + steps[1:]) / 2,
+            maximum_grade_change * (steps[:-1] + steps[1:]) / 2,
         ),
     ]
     limits = [(float(z) if np.isfinite(z) else None, None) for z in floor]
