@@ -12,6 +12,9 @@ from outshine.terrain.ground_surface import polygons
 SHORE_REACH_M = 14.0
 CONTACT_TOLERANCE_M = 2e-6
 RETAINING_SETBACK_M = 9.0
+REVETMENT_TRANSITION_M = 3.0
+NATURAL_BANK_GRADE = 0.55
+MINIMUM_RETAINED_RISE_M = 0.45
 
 
 @dataclass(frozen=True)
@@ -58,6 +61,7 @@ class ShoreGrade:
     protection: ShoreProtection
     neighbor: tuple[ShoreProtection, shapely.Geometry] | None = None
     retaining_height: Callable[[np.ndarray], np.ndarray] | None = None
+    revetments: shapely.Geometry | None = None
 
     @cached_property
     def coast_segments(self):
@@ -100,6 +104,10 @@ class ShoreGrade:
             local = protection.weight(bank_points[uses], xy[uses], distance[uses])
             weights[uses] += blend * (local - weights[uses])
         influence *= weights
+        if self.revetments is not None:
+            feet = coast_feet(index.geometries[indices[1, chosen]], bank_points)
+            blend = shapely.distance(feet, self.revetments) / REVETMENT_TRANSITION_M
+            influence *= smoothstep(np.clip(blend, 0, 1))
         heights = ground[:, 2].astype(float)
         for i in np.unique(bodies):
             uses = bodies == i
@@ -143,6 +151,15 @@ class ShoreGrade:
         )
         return banks[np.unique(hits)]
 
+    def revetment_edges(self, edges):
+        if self.revetments is None:
+            return np.zeros(len(edges), dtype=bool)
+        return shapely.dwithin(
+            shapely.points(edges[:, :, :2].mean(axis=1)),
+            self.revetments,
+            REVETMENT_TRANSITION_M,
+        )
+
 
 def smoothstep(t):
     return t * t * (3 - 2 * t)
@@ -161,6 +178,33 @@ def segment_index(geometries):
     starts = np.flatnonzero(lines[:-1] == lines[1:])
     edges = shapely.linestrings(points[starts[:, None] + [0, 1]])
     return shapely.STRtree(edges), owners[parent[lines[starts]]]
+
+
+def bridge_revetments(shore, source, decks, paving, ground):
+    if not decks or paving.is_empty:
+        return None
+    reach = shapely.union_all([deck.footprint for deck in decks]).buffer(SHORE_REACH_M)
+    paving = paving.intersection(reach.buffer(SHORE_REACH_M))
+    if paving.is_empty:
+        return None
+    result = []
+    for body, contact in zip(shore.bodies, shore.contacts, strict=True):
+        line = shapely.segmentize(contact.intersection(reach), 1.0)
+        segments, _ = segment_index((line,))
+        segments = segments.geometries
+        if not len(segments):
+            continue
+        feet = shapely.line_interpolate_point(segments, 0.5, normalized=True)
+        connections = shapely.shortest_line(feet, paving)
+        xy = shapely.get_coordinates(feet)
+        road = shapely.get_coordinates(shapely.get_point(connections, 1))
+        level = body.heights(source, xy)
+        rise = ground(xy) - level
+        paved_rise = ground(road) - level
+        short = paved_rise > NATURAL_BANK_GRADE * shapely.length(connections)
+        dry = shapely.length(shapely.intersection(connections, body.footprint)) < 1e-5
+        result.extend(segments[(rise >= MINIMUM_RETAINED_RISE_M) & short & dry])
+    return shapely.union_all(result) if result else None
 
 
 def shore_grade(bodies, extent, protected, *, neighbor=None, retaining_height=None):

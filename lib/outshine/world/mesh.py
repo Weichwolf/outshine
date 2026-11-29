@@ -107,7 +107,7 @@ from outshine.transport.tram_rails import (
 )
 from outshine.transport.tram_routes import tram_routes
 from outshine.transport.viaducts import draw_viaduct
-from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
+from outshine.water.shore_grade import SHORE_REACH_M, bridge_revetments, shore_grade
 from outshine.water.water_surface import (
     clipped_water,
     maximum_water_height,
@@ -504,7 +504,7 @@ def shore_walls(meshes, material, source, shore, banks, *, dry_banks=None):
         level = body.heights(source, points[:, :2]).reshape(-1, 2)
         top = points.reshape(-1, 2, 3)
         wall = (abs(top[:, :, 2] - level) > 0.005).any(axis=1)
-        retained = retained_wall_edges(body, source, top)
+        retained = retained_wall_edges(body, source, top) | shore.revetment_edges(top)
         natural = wall & ~retained
         vertical_faces(meshes, material, top[natural], level[natural] - 0.005)
         if dry_banks is None:
@@ -513,10 +513,8 @@ def shore_walls(meshes, material, source, shore, banks, *, dry_banks=None):
                 meshes, "retaining wall", top[wet_side], level[wet_side] - 0.005
             )
             continue
-        if body.control is None or body.control.retaining_limits_m is None:
-            continue
         dry = boundary_edges(dry_banks, contact)
-        dry = dry[retained_wall_edges(body, source, dry)]
+        dry = dry[retained_wall_edges(body, source, dry) | shore.revetment_edges(dry)]
         water = body.heights(source, dry.reshape(-1, 3)[:, :2]).reshape(-1, 2)
         exposed = (dry[:, :, 2] > water + 0.005).any(axis=1)
         vertical_faces(meshes, "retaining wall", dry[exposed], water[exposed] - 0.005)
@@ -1131,10 +1129,18 @@ def ground_surfaces(
             grid_size=1e-6,
         )
     shore = shore_grade(water_plan, extent, protected)
+    if crossings and shore.contacts:
+        paving = shapely.union_all(
+            [roads[name] for name in ("road", "paving", "sidewalk")]
+        )
+        revetments = bridge_revetments(
+            shore, source, crossings, paving, bridge_ground().heights
+        )
+        shore = replace(shore, revetments=revetments)
     meshes.shore = shore
     banks = np.empty((0, 2, 3))
     dry_banks = []
-    retain = any(
+    retain = shore.revetments is not None or any(
         body.control is not None and body.control.retaining_limits_m is not None
         for body in shore.bodies
     )
