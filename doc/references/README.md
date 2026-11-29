@@ -439,6 +439,23 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   - **Grenzen:** LUT-Auflösung/Updates und Sonnen-/Geländeschatten gegen Referenz; approximierte
     Streuung; Wetterparameter weder gemessene Aerosole noch Wolkenlösung.
 
+- **The size of the auroral belt during magnetic storms**, Yokoyama et al., 1998.
+  Die Dst-Beziehung begrenzt die Ausdehnung des Polarlichtovals zum Äquator bei
+  starken Stürmen. Die Beziehung beschreibt das Sturmminimum nahe magnetischer
+  Mitternacht. Position und Bewegung einzelner Bögen entstehen im Modell
+  entlang magnetischer Feldlinien.
+  [Primärquelle](https://doi.org/10.1007/s00585-998-0566-z) ·
+  [PDF](atmosphere/space-weather/1998-auroral-belt-dst.pdf)
+
+- **High temporal- and spatial-resolution photographs of the “Christmas”
+  red-green auroras taken over Germany during a main phase of the 10–11 May
+  2024 superstorm**, Tsurutani et al., 2026. Die datierten Beobachtungen
+  dokumentieren gemeinsame feldparallele Strahlen in hoher roter und tiefer
+  grüner Emission. Sie liefern Winkel- und Farbvergleiche für #2376. Die
+  absolute Flächenhelligkeit ist aus den Fotos nur eingeschränkt ableitbar.
+  [Primärquelle](https://doi.org/10.5194/angeo-44-1201-2026) ·
+  [PDF](atmosphere/space-weather/2026-red-green-auroras-may-2024.pdf)
+
 - **Surface Gradient-Based Bump Mapping Framework**, Mikkelsen, JCGT 9(3), 2020.
   [Quelle](https://jcgt.org/published/0009/03/04/paper.pdf) ·
   [PDF](materials/jcgt/2020-surface-gradient-bump-mapping.pdf).

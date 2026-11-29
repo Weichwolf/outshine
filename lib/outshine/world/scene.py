@@ -127,6 +127,7 @@ from outshine.water.water_surface import water_bodies
 from outshine.water.waves import water_waves
 from outshine.weather.air_profile import aerosol_extinction, direct_sun_transmission
 from outshine.weather.cloud_profile import cloud_profile
+from outshine.weather.geomagnetic import GeomagneticActivity
 from outshine.world.celestial import celestial_bodies
 from outshine.world.dry_pan import mapped_dry_pan
 from outshine.world.mesh import assemble, terrain_grid
@@ -302,6 +303,11 @@ def reference_water(source, transport, domain, radius, controls):
 class ReferenceScene:
     def __init__(self, place, config):
         cache = config["source_cache"]
+        self.utc = datetime.fromisoformat(place.get("utc", config["utc"]))
+        activity = place.get("geomagnetic_activity", config.get("geomagnetic_activity"))
+        self.geomagnetic_activity = (
+            GeomagneticActivity(**activity) if activity is not None else None
+        )
         self.exposure_ev = float(place.get("exposure_ev", 0.0))
         if not math.isfinite(self.exposure_ev):
             raise ValueError("camera exposure requires finite compensation in stops")
@@ -430,7 +436,7 @@ class ReferenceScene:
             view_z = place["absolute_eye_m"] - self.source.datum
         else:
             view_z = self.source.height(np.array([xy]))[0] + config["eye_height_m"]
-        utc = datetime.fromisoformat(place.get("utc", config["utc"]))
+        utc = self.utc
         atlas_path = config.get("vegetation_atlas")
         atlas = VegetationAtlas(atlas_path) if atlas_path is not None else None
         sample = atlas.sample(self.source.lat, self.source.lon) if atlas else None

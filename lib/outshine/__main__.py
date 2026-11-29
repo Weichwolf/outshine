@@ -49,6 +49,13 @@ def main():
         help="V-band night sky brightness in magnitudes per square arcsecond",
     )
     parser.add_argument("--engine", choices=("eevee", "cycles"), default="eevee")
+    parser.add_argument(
+        "--geomagnetic",
+        nargs=3,
+        type=float,
+        metavar=("KP", "DST_NT", "AE_NT"),
+        help="observed geomagnetic indices for the scenario time",
+    )
     parser.add_argument("--blender", type=Path, help="Blender executable")
     parser.add_argument("--cache", type=Path, default=Path("build/reference-sources"))
     parser.add_argument(
@@ -85,6 +92,11 @@ def main():
             weather=args.weather,
             surface_weather=surface_weather,
             sky_brightness_mag_arcsec2=args.sky_brightness,
+            geomagnetic_activity=(
+                dict(zip(("kp", "dst_nt", "ae_nt"), args.geomagnetic, strict=True))
+                if args.geomagnetic is not None
+                else None
+            ),
             cache=args.cache,
             snapshot=args.snapshot,
             engine=args.engine,

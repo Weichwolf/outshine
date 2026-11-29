@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "indices": {
+    "source": "https://spdf.gsfc.nasa.gov/pub/data/omni/low_res_omni/omni2_2024.dat",
+    "sha256": "41f3b5891ce3f1220719d5c1ea808f3014f28a1704557d3363eefb5ee7c249b1",
+    "format": "https://spdf.gsfc.nasa.gov/pub/data/omni/low_res_omni/omni2.text",
+    "retrieved": "2026-11-29",
+    "cadence_s": 3600,
+    "producer": "NASA SPDF OMNI2, Kp from GFZ and Dst and AE from Kyoto",
+    "rows": {
+      "2024-05-08T22:00:00Z": {
+        "kp": 1.0,
+        "dst_nt": 15,
+        "ae_nt": 73
+      },
+      "2024-05-10T22:00:00Z": {
+        "kp": 8.7,
+        "dst_nt": -339,
+        "ae_nt": 1073
+      },
+      "2024-05-11T08:00:00Z": {
+        "kp": 8.3,
+        "dst_nt": -364,
+        "ae_nt": 1189
+      },
+      "2024-05-11T10:00:00Z": {
+        "kp": 9.0,
+        "dst_nt": -318,
+        "ae_nt": 1506
+      }
+    }
+  },
+  "sites": {
+    "braunschweig": {
+      "latitude": 52.2689,
+      "longitude": 10.5268,
+      "height_m": 95.0,
+      "heading_deg": 67.5,
+      "pitch_deg": 29,
+      "vertical_fov_deg": 55,
+      "utc": "2024-05-10T22:16:00Z",
+      "activity_hour": "2024-05-10T22:00:00Z",
+      "reference": {
+        "url": "https://angeo.copernicus.org/articles/44/1201/2026/#Ch1.F2",
+        "asset": "https://angeo.copernicus.org/articles/44/1201/2026/angeo-44-1201-2026-f02.jpg",
+        "sha256": "bdd2b74ec20bf6f8a59ac3d8b2d0b7fa20627888171b523fb1d11eef8355b7e9",
+        "credit": "Philipp Schulz, Tsurutani et al. (2026), Fig. 2",
+        "notes": "Published observer city and east-northeast bearing. Camera coordinates, elevation, pitch and field of view are representative. The report describes red and green rays and diffuse green emission. Exact exposure and camera calibration are unavailable."
+      }
+    },
+    "auckland": {
+      "latitude": -36.848237,
+      "longitude": 174.775428,
+      "height_m": 64.0,
+      "heading_deg": 185,
+      "pitch_deg": 21,
+      "vertical_fov_deg": 50,
+      "utc": "2024-05-11T08:58:56Z",
+      "activity_hour": "2024-05-11T08:00:00Z",
+      "reference": {
+        "url": "https://commons.wikimedia.org/wiki/File:Aurora_australis_from_Auckland_20240511_205854.jpg",
+        "asset": "https://upload.wikimedia.org/wikipedia/commons/a/af/Aurora_australis_from_Auckland_20240511_205854.jpg",
+        "sha256": "2c469ea94268cd9abdd33be73d00a284d1374cc31b5acb559b044a90fb4b86f4",
+        "credit": "Prosperosity, CC BY 4.0",
+        "notes": "EXIF supplies GPS position and altitude and 20:58:56 with timezone +12:00. Southward camera bearing and upward pitch are estimates. The photo shows diffuse magenta emission above city buildings."
+      }
+    }
+  },
+  "control_hours": {
+    "quiet": "2024-05-08T22:00:00Z",
+    "daylight": "2024-05-11T10:00:00Z"
+  }
+}

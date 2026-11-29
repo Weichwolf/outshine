@@ -6,7 +6,7 @@ import numpy as np
 
 from outshine.rendering.sky_environment import CameraSkyImage, sample_radiance
 from outshine.rendering.water_reflection import camera_axes
-from outshine.weather.air_profile import EARTH_RADIUS_KM, direct_sun_transmission
+from outshine.weather.air_profile import directional_air_transmission
 from outshine.world.stars import hipparcos_catalog, stellar_directions
 
 SIZE = (1280, 720)
@@ -37,21 +37,6 @@ def _catalog_colors():
     c2 = 0.01438776877
     rgb = np.expm1(c2 / (bands * 5772)) / np.expm1(c2 / (bands * temperature[:, None]))
     return rgb / (rgb @ LUMA)[:, None]
-
-
-def _air_transmission(height_m, vertical, aerosol):
-    radius = EARTH_RADIUS_KM + max(height_m, 0) / 1000
-    horizon = -np.rad2deg(np.arccos(EARTH_RADIUS_KM / radius))
-    altitudes = np.r_[
-        np.linspace(horizon, 6, 37), np.arange(8, 26, 2), np.arange(26, 90, 4), 90
-    ]
-    directions = np.sin(np.deg2rad(altitudes))
-    samples = np.array(
-        [direct_sun_transmission(height_m, v, aerosol) for v in directions]
-    )
-    return np.stack(
-        [np.interp(vertical, directions, band, left=0.0) for band in samples.T], axis=1
-    )
 
 
 def _splat(points, flux, size=SIZE):
@@ -107,7 +92,7 @@ def visible_stars(world, environment=None, *, sky_brightness=None):
         return None
 
     local = directions[index]
-    air = _air_transmission(
+    air = directional_air_transmission(
         world.eye[2] + world.source.datum, local[:, 2], world.aerosol_extinction
     )
     tint = _catalog_colors()[index] * air

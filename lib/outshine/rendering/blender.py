@@ -41,6 +41,7 @@ from outshine.materials.palette import (
     WATER_MATERIALS,
     surface_properties,
 )
+from outshine.rendering.aurora import visible_aurora
 from outshine.rendering.blender_air import configure_aerial
 from outshine.rendering.blender_camera import configure_camera
 from outshine.rendering.blender_cloud import CloudLighting, cloud_reflection
@@ -722,6 +723,8 @@ def render(place, config, args):
         add_camera_sky_image(scene.world, lunar, "Outshine lunar disk")
     if stars := visible_stars(world, environment, sky_brightness=config.get("sky_brightness_mag_arcsec2")):
         add_camera_sky_image(scene.world, stars, "Outshine Hipparcos sky")
+    if aurora := visible_aurora(world, environment):
+        add_camera_sky_image(scene.world, aurora, "Outshine aurora")
     scene.cycles.seed = config["seed"]
     geometry = bpy.data.collections.new("World geometry")
     scene.collection.children.link(geometry)
