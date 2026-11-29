@@ -224,7 +224,12 @@ def ground_cover_constraints(pavement, terrain, height, vertices, faces):
 
 
 def floor_constraints(
-    section, end_grades=None, *, clearance=(MINIMUM_CLEARANCE, PREFERRED_CLEARANCE)
+    section,
+    end_grades=None,
+    *,
+    clearance=(MINIMUM_CLEARANCE, PREFERRED_CLEARANCE),
+    grade=MAXIMUM_GRADE,
+    grade_change=GRADE_CHANGE_PER_M,
 ):
     pavement, cover = section.pavement, section.overlap
     target = pavement.prior
@@ -253,12 +258,12 @@ def floor_constraints(
             bound(
                 [panel, panel + 1],
                 [-sign * gain, sign * gain],
-                MAXIMUM_GRADE - sign * slope,
+                grade - sign * slope,
             )
     for i, (a, b) in enumerate(pairwise(steps)):
         rate = np.array((1 / a, -1 / a - 1 / b, 1 / b))
         for sign in (-1, 1):
-            bound([i, i + 1, i + 2], sign * rate, GRADE_CHANGE_PER_M * (a + b) / 2)
+            bound([i, i + 1, i + 2], sign * rate, grade_change * (a + b) / 2)
     if end_grades is not None:
         for i, slope in ((0, end_grades[0]), (count - 2, end_grades[1])):
             for sign in (-1, 1):
@@ -277,9 +282,18 @@ def floor_constraints(
     return matrix, np.asarray(values), limits, selected
 
 
-def fit_floor(section, end_grades, terrain, earthwork, clearance):
+def fit_floor(
+    section,
+    end_grades,
+    terrain,
+    earthwork,
+    clearance,
+    *,
+    grade=MAXIMUM_GRADE,
+    grade_change=GRADE_CHANGE_PER_M,
+):
     matrix, values, limits, selected = floor_constraints(
-        section, end_grades, clearance=clearance
+        section, end_grades, clearance=clearance, grade=grade, grade_change=grade_change
     )
     count = len(section.station)
     cover = section.overlap
@@ -329,8 +343,10 @@ def prepare_tunnel(
     ground,
     height,
     lattice,
+    *,
+    rail_floor=False,
 ):
-    sectioned = route_sections(line, width)
+    sectioned = route_sections(line, width, spread_miters=rail_floor)
     if sectioned is None:
         return None
     station, sections, cells, footprint = sectioned
@@ -338,6 +354,8 @@ def prepare_tunnel(
         return None
     guides = SimpleNamespace(sections=sections, station=station, stair_contacts=())
     pavement = sample_profile(guides, ground)
+    if rail_floor:
+        pavement = replace(pavement, offsets=np.zeros_like(pavement.offsets))
     must_cover = shapely.intersects(cells, protected)
     bore_start, bore_end = bore_stations
     middle = (bore_start + bore_end) / 2

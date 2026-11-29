@@ -89,6 +89,7 @@ from outshine.transport.pedestrian_tunnels import (
     plan_pedestrian_tunnels,
 )
 from outshine.transport.rail_approaches import plan_rail_approaches
+from outshine.transport.rail_tunnels import draw_rail_tunnel, plan_rail_tunnels
 from outshine.transport.road_bridge_networks import (
     draw_road_bridge_network,
     plan_road_bridge_networks,
@@ -123,6 +124,7 @@ class Meshes(dict):
     pedestrian_tunnels = ()
     road_bridges = ()
     bridge_networks = ()
+    rail_tunnels = ()
     trail_litter_edges = None
     mineral_trail_edges = None
     dirt_road_edges = None
@@ -1023,6 +1025,43 @@ def ground_surfaces(
         routes=getattr(source, "surface_rail_lines", None),
         courses=rail_courses,
     )
+    if rail_courses and graph is not None and graph.portals:
+        meshes.rail_tunnels = plan_rail_tunnels(
+            graph,
+            source.metric,
+            rail_courses,
+            [formation for formation, _ in surface_rails],
+            extent,
+            (*rail_reservations, *rail_road_reservations, crossing_cuts),
+            (
+                bodies,
+                crossing_cuts,
+                *(tunnel.footprint for tunnel in tunnels),
+                *(tunnel.bore.footprint for tunnel in meshes.pedestrian_tunnels),
+            ),
+            vertices,
+            quads,
+            height,
+            features=source.features,
+            frozen=(*rail_reservations, track_paving, crossing_cuts),
+        )
+    if meshes.rail_tunnels:
+        for tunnel in meshes.rail_tunnels:
+            if tunnel.bore.lift is not None:
+                lift = tunnel.bore.lift
+                vertices[lift.vertices, 2] += lift.displacement
+        claimed = set().union(
+            *(tunnel.replaced_formations for tunnel in meshes.rail_tunnels)
+        )
+        surface_rails = [
+            track for i, track in enumerate(surface_rails) if i not in claimed
+        ]
+        rail_cuts = shapely.union_all(
+            [tunnel.bore.openings for tunnel in meshes.rail_tunnels]
+        )
+        cuts = cuts.union(rail_cuts)
+        openings = openings.union(rail_cuts)
+        reserved_decks = reserved_decks.union(rail_cuts)
     earthworks.extend((formation, "rail ballast") for formation, _ in surface_rails)
     if cycleways:
         paths = [*(landing.path for landing in cycleways), *lower_cycleways]
@@ -1319,6 +1358,8 @@ def ground_surfaces(
         draw_terrain_tunnel(meshes, tunnel, height)
     for tunnel in meshes.pedestrian_tunnels:
         draw_pedestrian_tunnel(meshes, tunnel, height)
+    for tunnel in meshes.rail_tunnels:
+        draw_rail_tunnel(meshes, tunnel, height)
     for _, products in surface_rails:
         for name, points, triangles in products:
             meshes.add(name, points, triangles)
