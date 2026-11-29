@@ -7,6 +7,9 @@ from scipy.ndimage import map_coordinates
 
 SANDSTONE_UNIT = "GA-1M:Lshe"
 SANDSTONE_DETAIL = "bedded quartz sandstone"
+SANDSTONE_BLOCK = "sandstone block"
+FRACTURED_SANDSTONE_DETAIL = "fractured sandstone"
+BEDDED_SANDSTONE_DETAILS = (SANDSTONE_DETAIL, FRACTURED_SANDSTONE_DETAIL)
 SANDSTONE_SURFACES = {
     name: f"{name} with sandstone"
     for name in (

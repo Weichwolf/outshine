@@ -293,9 +293,11 @@ def grounded_eucalypt_stems(mesh, poses, sample):
     return vertices, faces
 
 
-def eucalypt_batches(surfaces, stand, eye, radius, *, eye_route=None):
+def eucalypt_batches(surfaces, stand, eye, radius, *, eye_route=None, exclusion=None):
     xy, marks = stand
     owned = np.all(np.abs(xy) < radius, axis=1)
+    if exclusion is not None:
+        owned &= ~shapely.intersects_xy(exclusion.buffer(0.55), *xy.T)
     xy, marks = xy[owned], marks[owned]
     if not len(xy):
         return

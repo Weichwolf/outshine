@@ -5,6 +5,7 @@ from outshine.materials.dry_clay import DRY_CLAY
 from outshine.terrain.land_cover import PARCEL_SURFACES
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
+    SANDSTONE_BLOCK,
     SANDSTONE_DETAIL,
     SANDSTONE_SURFACES,
 )
@@ -152,6 +153,7 @@ SURFACES = {
     "distant terrain": ((0.11, 0.16, 0.10), 0.95),
     "ground": ((0.105, 0.073, 0.046), 0.92),
     SANDSTONE_DETAIL: ((0.163, 0.102, 0.073), 0.88),
+    SANDSTONE_BLOCK: ((0.179, 0.121, 0.091), 0.92),
     "dry savanna soil": ((0.177, 0.108, 0.060), 0.94),
     "patagonian gravel soil": PATAGONIAN_GRAVEL,
     "patagonian footpath": PATAGONIAN_GRAVEL,

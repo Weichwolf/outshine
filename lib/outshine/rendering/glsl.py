@@ -79,6 +79,7 @@ from outshine.rendering.water_transmission import (
     transmission_axes,
 )
 from outshine.terrain.sandstone import (
+    BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
     BEDDING_ANGULAR,
     SANDSTONE_BLENDS,
@@ -808,6 +809,7 @@ def draw_surfaces(
         prog["glassIor"].value = GLASS_IOR if name == "glass" else 1.0
         detail = SURFACE_DETAIL.get(base)
         target = GROUND_BLENDS.get(base)
+        prog["beddedDetail"].value = detail in BEDDED_SANDSTONE_DETAILS
         prog["beddedOverlay"].value = target == SANDSTONE_DETAIL
         shore = SHORE_SUBSTRATE in terrain and base in terrain[SHORE_SUBSTRATE][2]
         prog["hasShoreSubstrate"].value = shore
