@@ -11,6 +11,17 @@ horizon uses the highest available source at each location and pins any
 coarser tiles it needs for gaps. A replay uses the recorded absence and
 retained tile bytes.
 
+Toreadora's overcast capture uses the 21 August 2023 22:00 UTC ERA5 surface
+sample evaluated at 3,940 m. The reference photo's EXIF capture time is
+16:58:44, or approximately 22:00 UTC using local Ecuador time. Air temperature
+of 4.3 °C and dew point of 4.2 °C give an estimated cloud base of 3,952.5 m
+using the lifting condensation level approximation. The 460 m layer depth
+comes from the reference overcast recipe. The fixed capture keeps its own
+scenario time for the solar position.
+[ERA5 query](https://archive-api.open-meteo.com/v1/archive?latitude=-2.78295&longitude=-79.22314&elevation=3940&start_date=2023-08-21&end_date=2023-08-21&models=era5&hourly=temperature_2m,dew_point_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation)
+· [Cloud-base approximation](https://doi.org/10.1175/BAMS-86-2-225)
+· [Laguna Toreadora photograph](https://commons.wikimedia.org/wiki/File:El_Cajas_National_Park_Laguna_Toreadora_in_rainy_weather_seen_from_the_viewpoint_1.jpg)
+
 `holdouts.json` reserves ten independent site anchors per continent. The
 coordinates are the World Heritage property reference points published by
 UNESCO. Each anchor still needs walkable poses, input digests and dated

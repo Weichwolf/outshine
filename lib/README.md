@@ -29,6 +29,10 @@ for Blender light transport. Camera height defaults to 1.7 m above the solved
 surface. `--absolute-height` selects a height above sea level. Coordinates use
 the Web Mercator domain of the elevation and OSM providers. Source cache and
 snapshot can be selected via `--cache` and `--snapshot`.
+Cloudy scenarios can supply the station elevation, air temperature and dew
+point with `--surface-weather` to estimate the cloud base. The Python API
+takes the same values as `elevation_m`, `temperature_c` and `dew_point_c` in
+its `surface_weather` mapping.
 
 ```python
 from outshine import Camera, render_png

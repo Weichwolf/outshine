@@ -22,6 +22,7 @@ from outshine.materials.detail_coordinates import (
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.ground_detail import detail_scale, ground_detail
 from outshine.terrain.granodiorite import cube_surface, rock_field
+from outshine.water.optics import BED_MATERIAL
 from outshine.world.dry_pan import DryPan
 from outshine.world.mesh import Meshes
 from outshine.world.sand_deposits import regional_sand
@@ -91,6 +92,7 @@ class NaturalMaterialsTest(unittest.TestCase):
             ("sonoran footpath", SAGUARO_ORIGIN),
             (SAND_DETAIL, [1722241, -2747831, 612]),
             (TREAD_DETAIL, [-4772473, -289249, 37]),
+            (BED_MATERIAL, np.r_[METRES_PER_DEGREE * [16.5056821, 48.22656259], 152.0]),
         ):
             frame = DetailFrame(np.array(origin), np.ones(3))
             texture = ground_detail(recipe)

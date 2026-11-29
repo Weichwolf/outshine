@@ -34,6 +34,13 @@ def main():
         choices=("clear", "haze", "broken-cloud", "overcast"),
         default="clear",
     )
+    parser.add_argument(
+        "--surface-weather",
+        nargs=3,
+        type=float,
+        metavar=("ELEVATION_M", "TEMPERATURE_C", "DEW_POINT_C"),
+        help="station sample for the cloud base",
+    )
     parser.add_argument("--backend", choices=("blender", "glsl"), default="blender")
     parser.add_argument("--engine", choices=("eevee", "cycles"), default="eevee")
     parser.add_argument("--blender", type=Path, help="Blender executable")
@@ -44,6 +51,17 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
+        surface_weather = (
+            dict(
+                zip(
+                    ("elevation_m", "temperature_c", "dew_point_c"),
+                    args.surface_weather,
+                    strict=True,
+                )
+            )
+            if args.surface_weather is not None
+            else None
+        )
         camera = Camera(
             args.latitude,
             args.longitude,
@@ -59,6 +77,7 @@ def main():
             backend=args.backend,
             time=args.time,
             weather=args.weather,
+            surface_weather=surface_weather,
             cache=args.cache,
             snapshot=args.snapshot,
             engine=args.engine,

@@ -9,7 +9,18 @@ import bpy
 from mathutils import Matrix
 
 from outshine.materials.palette import WATER_IOR, WATER_MATERIALS
-from outshine.rendering.water_reflection import LEVEL_TOLERANCE_M, REFLECTION_RANGE_M
+from outshine.rendering.water_reflection import (
+    LEVEL_TOLERANCE_M,
+    REFLECTION_RANGE_M,
+    reflection_axes,
+)
+from outshine.water.optics import SKY_WINDOW_HORIZON, SKY_WINDOW_ZENITH, daylight
+from outshine.water.waves import (
+    FILTER_END,
+    FILTER_START,
+    GRAZING_COSINE,
+    MAX_REFLECTION_SHIFT,
+)
 
 
 def scalar(tree, operation, a, b):
@@ -23,6 +34,23 @@ def scalar(tree, operation, a, b):
     return node.outputs[0]
 
 
+def vector(tree, operation, a, b=None, *, scale=None):
+    node = tree.nodes.new("ShaderNodeVectorMath")
+    node.operation = operation
+    for target, source in zip(node.inputs, (a, b)):
+        if isinstance(source, bpy.types.NodeSocket):
+            tree.links.new(source, target)
+        elif source is not None:
+            target.default_value = source
+    if isinstance(scale, bpy.types.NodeSocket):
+        tree.links.new(scale, node.inputs["Scale"])
+    elif scale is not None:
+        node.inputs["Scale"].default_value = scale
+    return node.outputs[
+        "Value" if operation in ("DOT_PRODUCT", "DISTANCE") else "Vector"
+    ]
+
+
 def fade_out(tree, source, start, end):
     node = tree.nodes.new("ShaderNodeMapRange")
     node.interpolation_type = "SMOOTHSTEP"
@@ -32,6 +60,58 @@ def fade_out(tree, source, start, end):
     node.inputs["To Min"].default_value = 1
     node.inputs["To Max"].default_value = 0
     return node.outputs[0]
+
+
+def ripple_normal(tree, geometry, world):
+    position = geometry.outputs["Position"]
+    view = geometry.outputs["Incoming"]
+    base = geometry.outputs["True Normal"]
+    cosine = vector(tree, "DOT_PRODUCT", view, base)
+    facing = scalar(tree, "LESS_THAN", cosine, 0)
+    orientation = scalar(tree, "SUBTRACT", 1, scalar(tree, "MULTIPLY", facing, 2))
+    base = vector(tree, "SCALE", base, scale=orientation)
+    distance = vector(tree, "DISTANCE", position, tuple(world.eye))
+    incidence = scalar(
+        tree, "MAXIMUM", scalar(tree, "ABSOLUTE", cosine, 0), GRAZING_COSINE
+    )
+    footprint = scalar(
+        tree, "DIVIDE", scalar(tree, "MULTIPLY", distance, 1 / world.focal), incidence
+    )
+    gradient = (0.0, 0.0, 0.0)
+    for east, north, phase, amplitude in world.water_waves:
+        wave = (east, north, 0.0)
+        projected = vector(tree, "DOT_PRODUCT", position, wave)
+        argument = scalar(tree, "ADD", projected, phase)
+        oscillation = scalar(tree, "COSINE", argument, 0)
+        frequency = float((east * east + north * north) ** 0.5)
+        weight = fade_out(
+            tree,
+            scalar(tree, "MULTIPLY", frequency, footprint),
+            FILTER_START,
+            FILTER_END,
+        )
+        strength = scalar(
+            tree, "MULTIPLY", amplitude, scalar(tree, "MULTIPLY", oscillation, weight)
+        )
+        gradient = vector(
+            tree, "ADD", gradient, vector(tree, "SCALE", wave, scale=strength)
+        )
+    z = vector(tree, "DOT_PRODUCT", base, (0.0, 0.0, 1.0))
+    side = scalar(tree, "SIGN", z, 0)
+    change = vector(tree, "SCALE", gradient, scale=side)
+    return base, vector(tree, "NORMALIZE", vector(tree, "SUBTRACT", base, change))
+
+
+def warped_window(tree, window, delta, plane, axes):
+    mirrored = vector(tree, "REFLECT", delta, tuple(plane.normal))
+    uv = tree.nodes.new("ShaderNodeCombineXYZ")
+    for axis, direction in zip(("X", "Y"), (axes[0], -axes[1]), strict=True):
+        shift = vector(tree, "DOT_PRODUCT", mirrored, tuple(direction))
+        capped = scalar(tree, "MAXIMUM", shift, -MAX_REFLECTION_SHIFT)
+        tree.links.new(
+            scalar(tree, "MINIMUM", capped, MAX_REFLECTION_SHIFT), uv.inputs[axis]
+        )
+    return vector(tree, "ADD", window, uv.outputs[0])
 
 
 @contextmanager
@@ -141,7 +221,7 @@ def capture_images(scene, geometry, planes, *, cloud_lighting=None):
     return images, perf_counter() - start
 
 
-def shared_water_shaders(tree, sky_image, coordinates):
+def shared_water_shaders(tree, sky_image, normal, ray):
     nodes, link = tree.nodes, tree.links.new
     original = nodes["Principled BSDF"].inputs["Base Color"]
     body = nodes.new("ShaderNodeBsdfDiffuse")
@@ -149,18 +229,62 @@ def shared_water_shaders(tree, sky_image, coordinates):
         link(original.links[0].from_socket, body.inputs["Color"])
     else:
         body.inputs["Color"].default_value = original.default_value
+    link(normal, body.inputs["Normal"])
     sky = nodes.new("ShaderNodeTexEnvironment")
     sky.image = sky_image
     sky.projection = "EQUIRECTANGULAR"
-    link(coordinates.outputs["Reflection"], sky.inputs["Vector"])
+    link(ray, sky.inputs["Vector"])
     emission = nodes.new("ShaderNodeEmission")
     link(sky.outputs["Color"], emission.inputs["Color"])
     return body.outputs[0], emission.outputs[0]
 
 
-def apply_reflection(material, eye, planes, images, *, sky_image=None):
+def apply_submerged_interface(material, world):
     tree = material.node_tree
     nodes, link = tree.nodes, tree.links.new
+    geometry = nodes.new("ShaderNodeNewGeometry")
+    _, normal = ripple_normal(tree, geometry, world)
+    ray = vector(tree, "SCALE", geometry.outputs["Incoming"], scale=-1)
+    exit_ray = vector(tree, "REFRACT", ray, normal, scale=WATER_IOR)
+    axes = nodes.new("ShaderNodeSeparateXYZ")
+    link(exit_ray, axes.inputs[0])
+    sky = nodes.new("ShaderNodeMixRGB")
+    sky.use_clamp = True
+    link(
+        scalar(tree, "MINIMUM", scalar(tree, "DIVIDE", axes.outputs["Z"], 0.7), 1),
+        sky.inputs[0],
+    )
+    sun_up = world.sun[2]
+    amount = daylight(sun_up)
+    sky.inputs[1].default_value = (*(amount * c for c in SKY_WINDOW_HORIZON), 1)
+    sky.inputs[2].default_value = (*(amount * c for c in SKY_WINDOW_ZENITH), 1)
+    fresnel = nodes.new("ShaderNodeFresnel")
+    fresnel.inputs["IOR"].default_value = WATER_IOR
+    link(normal, fresnel.inputs["Normal"])
+    colour = nodes.new("ShaderNodeMixRGB")
+    link(fresnel.outputs[0], colour.inputs[0])
+    link(sky.outputs[0], colour.inputs[1])
+    colour.inputs[2].default_value = (*world.submerged.scatter_radiance(sun_up), 1)
+    emission = nodes.new("ShaderNodeEmission")
+    link(colour.outputs[0], emission.inputs["Color"])
+    light_path = nodes.new("ShaderNodeLightPath")
+    transparent = nodes.new("ShaderNodeBsdfTransparent")
+    shadow = nodes.new("ShaderNodeMixShader")
+    link(light_path.outputs["Is Shadow Ray"], shadow.inputs[0])
+    link(emission.outputs[0], shadow.inputs[1])
+    link(transparent.outputs[0], shadow.inputs[2])
+    link(shadow.outputs[0], nodes["Material Output"].inputs["Surface"])
+
+
+def apply_reflection(material, world, planes, images, *, sky_image=None):
+    tree = material.node_tree
+    nodes, link = tree.nodes, tree.links.new
+    geometry = nodes.new("ShaderNodeNewGeometry")
+    base, ripple = ripple_normal(tree, geometry, world)
+    link(ripple, nodes["Principled BSDF"].inputs["Normal"])
+    if not planes and sky_image is None:
+        return
+
     coordinates = nodes.new("ShaderNodeTexCoord")
     window = nodes.new("ShaderNodeVectorMath")
     window.operation = "MULTIPLY_ADD"
@@ -168,48 +292,46 @@ def apply_reflection(material, eye, planes, images, *, sky_image=None):
     window.inputs[1].default_value = (1.0, -1.0, 1.0)
     window.inputs[2].default_value = (0.0, 1.0, 0.0)
 
-    position = nodes.new("ShaderNodeNewGeometry").outputs["Position"]
-    relative = nodes.new("ShaderNodeVectorMath")
-    relative.operation = "SUBTRACT"
-    link(position, relative.inputs[0])
-    relative.inputs[1].default_value = (*eye[:2], 0)
-    horizontal = nodes.new("ShaderNodeVectorMath")
-    horizontal.operation = "MULTIPLY"
-    link(relative.outputs[0], horizontal.inputs[0])
-    horizontal.inputs[1].default_value = (1, 1, 0)
-    distance = nodes.new("ShaderNodeVectorMath")
-    distance.operation = "LENGTH"
-    link(horizontal.outputs[0], distance.inputs[0])
-    fade = fade_out(
-        tree, distance.outputs["Value"], 0.8 * REFLECTION_RANGE_M, REFLECTION_RANGE_M
-    )
+    position = geometry.outputs["Position"]
+    incoming = vector(tree, "SCALE", geometry.outputs["Incoming"], scale=-1)
+    ray = vector(tree, "REFLECT", incoming, ripple)
+    flat_ray = vector(tree, "REFLECT", incoming, base)
+    delta = vector(tree, "SUBTRACT", ray, flat_ray)
+    axes = reflection_axes(world.look, world.focal)
+    relative = vector(tree, "SUBTRACT", position, (*world.eye[:2], 0))
+    horizontal = vector(tree, "MULTIPLY", relative, (1, 1, 0))
+    distance = vector(tree, "DISTANCE", horizontal, (0, 0, 0))
+    fade = fade_out(tree, distance, 0.8 * REFLECTION_RANGE_M, REFLECTION_RANGE_M)
 
     fresnel = nodes.new("ShaderNodeFresnel")
     fresnel.inputs["IOR"].default_value = WATER_IOR
+    link(ripple, fresnel.inputs["Normal"])
     target = nodes["Material Output"].inputs["Surface"]
     shaded = target.links[0].from_socket
     if sky_image is not None:
-        body, shaded = shared_water_shaders(tree, sky_image, coordinates)
+        body, shaded = shared_water_shaders(tree, sky_image, ripple, ray)
         strength = fade
     else:
         strength = scalar(tree, "MULTIPLY", fresnel.outputs[0], fade)
     errors = []
     for plane in planes:
-        normal = nodes.new("ShaderNodeVectorMath")
-        normal.operation = "DOT_PRODUCT"
-        link(position, normal.inputs[0])
-        normal.inputs[1].default_value = plane.normal
-        signed = scalar(tree, "ADD", normal.outputs["Value"], plane.offset)
+        height = vector(tree, "DOT_PRODUCT", position, tuple(plane.normal))
+        signed = scalar(tree, "ADD", height, plane.offset)
         errors.append(scalar(tree, "ABSOLUTE", signed, 0))
     selection = [1] * len(errors)
     if len(errors) == 2:
         second = scalar(tree, "LESS_THAN", errors[1], errors[0])
         selection = [scalar(tree, "SUBTRACT", 1, second), second]
-    for error, belongs, image in zip(errors, selection, images, strict=True):
+    for plane, error, belongs, image in zip(
+        planes, errors, selection, images, strict=True
+    ):
         texture = nodes.new("ShaderNodeTexImage")
         texture.image = image
         texture.extension = "CLIP"
-        link(window.outputs[0], texture.inputs[0])
+        link(
+            warped_window(tree, window.outputs[0], delta, plane, axes),
+            texture.inputs[0],
+        )
         match = fade_out(tree, error, 0.75 * LEVEL_TOLERANCE_M, LEVEL_TOLERANCE_M)
         match = scalar(tree, "MULTIPLY", match, belongs)
         alpha = texture.outputs["Alpha"]

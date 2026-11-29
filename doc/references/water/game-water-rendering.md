@@ -1,6 +1,6 @@
 # Established game-water presentation
 
-Primary source checked 2026-11-19. Product work: [#1966](https://github.com/Weichwolf/outshine/issues/1966).
+Water contacts and reference rendering are tracked in [#1966](https://github.com/Weichwolf/outshine/issues/1966) and [#2358](https://github.com/Weichwolf/outshine/issues/2358).
 
 - Mark Finch, GPU Gems, chapter 1 (2004): [Effective Water Simulation from Physical Models](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models).
   - Method: summed analytic waves / Gerstner waves; analytic surface derivatives; geometric low frequencies plus texture-normal high frequencies.
@@ -13,3 +13,12 @@ Primary source checked 2026-11-19. Product work: [#1966](https://github.com/Weic
 Surface topology, monotone river courses and water/terrain/transport contacts are the generation problem. See [Outshine's own height/profile methods](../procedural/outshine-generation.md).
 
 Python references establish the chosen wave equations/derivatives and adequate cost; Python may dispatch the shared GLSL kernel. Native integration adds resource/lifetime engineering and target-device measurement. Do not develop a new presentation theory to make a plausible river visible.
+
+The reference uses Finch's analytic derivatives for short wind ripples. The two render paths share geographic phase, scenario time, amplitude and the projected-size filter. The changed normal drives the Fresnel term, the refracted sky window and a bounded offset into the planar reflection capture. `water_wind` can supply `speed_m_s` and `towards_deg`. The weather state supplies authored values for the missing wind fields. The fitted water surface continues to define the shoreline and the water level.
+
+## Water clarity and the interface
+
+- Castillo-Ramírez et al. compare empirical estimates of diffuse vertical light attenuation from Secchi depth. Section 1 gives the historical inverse-depth relation used to choose a preliminary clarity scale. The renderer uses that scale as a proxy and supplies RGB extinction and in-scattering as authored parameters. [Paper, CC BY 4.0](2020-secchi-diffuse-attenuation.pdf) · [DOI](https://doi.org/10.3390/jmse8080558)
+- The City of Vienna's 2023 monitoring supplies a local Secchi observation for the named Asperner See reference. Figure 2-12 supports the clarity input. The floor mesh starts from the mapped wet extent and the solved surface, with a bounded depth derived from distance to the shore where a sounding is unavailable. [Asperner See monitoring, §2.4](https://www.wien.gv.at/spezial/studien/ma45/aspernerseegewaesseroekologmonitoring2023.pdf)
+- The aquatic plant survey accompanies the water-quality report. Its 22 May orthophoto gives colour and shore-cover context for the lake. The vegetation survey and depth observations inform the aquatic plant package [#2359](https://github.com/Weichwolf/outshine/issues/2359). [Asperner See macrophyte survey, §3.5](https://www.wien.gv.at/spezial/studien/ma45/aspernerseemakrophytenmonitoring2023.pdf)
+- Guardado and Sánchez-Crespo give the two-medium refraction construction. In the underwater reference the escape cone selects the sky contribution and total internal reflection uses the water radiance. [Rendering Water Caustics](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-2-rendering-water-caustics)
