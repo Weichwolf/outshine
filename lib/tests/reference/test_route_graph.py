@@ -30,6 +30,28 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_bridge_ground_approach_retains_the_connected_junction_arms(self):
+        primary = {"class": "primary"}
+        graph = route_graph(
+            {
+                WEST: layer(
+                    way(
+                        1, [(2, 8), (5, 8)], primary | {"brunnel": "bridge", "layer": 1}
+                    ),
+                    way(2, [(5, 8), (8, 8), (14, 8)], primary),
+                    way(3, [(8, 8), (12, 12)], {"class": "minor"}),
+                    way(4, [(8, 8), (12, 4)], {"class": "minor", "access": "private"}),
+                )
+            }
+        )
+        (approach,) = mapped_approaches(
+            graph, lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
+        ).values()
+        self.assertEqual(len(approach.junction), 2)
+        self.assertEqual({arm.width for arm in approach.junction}, {7.0, 5.5})
+        for arm in approach.junction:
+            np.testing.assert_array_equal(arm.axis.coords[0], approach.points[-1])
+
     def test_tile_rounding_gap_at_bridge_ramp_joins_a_unique_directed_road(self):
         bridge = {"class": "primary", "brunnel": "bridge", "layer": 1, "oneway": 1}
         ramp = way(1, [(8, 3), (8, 7)], bridge | {"ramp": 1})

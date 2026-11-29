@@ -628,19 +628,22 @@ def draw_viaduct(
         _draw_shore(meshes, shore, paved, walks)
         if shore.source_layer is not None:
             shore_outline = shapely.orient_polygons(shore.footprint)
+            openings = shore.joins
+            if shore.at_grade is not None:
+                openings = (*openings, shore.at_grade)
             if shore.slab_depth < SLAB_DEPTH:
                 span = (
                     SimpleNamespace(height=shore.heights)
                     if shore.crosses_deck
                     else deck
                 )
-                edge_girders(meshes, shore_outline, span, shore.joins)
+                edge_girders(meshes, shore_outline, span, openings)
             else:
                 edge_guards(
                     meshes,
                     shore_outline,
                     deck,
-                    shore.joins,
+                    openings,
                     all_edges=True,
                     join_corners=True,
                     section_length=1.8,
