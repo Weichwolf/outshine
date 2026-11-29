@@ -137,6 +137,10 @@ from outshine.transport.road_bridges import (
     plan_road_bridges,
 )
 from outshine.transport.road_tunnels import draw_terrain_tunnel, plan_road_tunnels
+from outshine.transport.stacked_bridge_approaches import (
+    fit_stacked_bridge_approaches,
+    stacked_approach_clearances,
+)
 from outshine.transport.stair_branches import local_stair_branches
 from outshine.transport.stair_guards import draw_stair_guards
 from outshine.transport.stair_landings import local_landings
@@ -1415,7 +1419,15 @@ def ground_surfaces(
             names[-2] = "outside local terrain"
             footprints[-2] = outside
     bridge_cuts = shapely.union_all(
-        [bridge.earthworks for bridge in meshes.bridge_networks]
+        [
+            *(bridge.earthworks for bridge in meshes.bridge_networks),
+            *(
+                approach.earthworks
+                for deck in viaducts
+                if isinstance(deck, Viaduct)
+                for approach in deck.shore_approaches
+            ),
+        ]
     )
     if not bridge_cuts.is_empty:
         names[-3] = "bridge approach cut"
@@ -1826,6 +1838,10 @@ def assemble(
         if isinstance(deck, Viaduct) and deck.stack_spacing is not None
     ]
     if stacked:
+        viaducts = tuple(
+            fit_stacked_bridge_approaches(source, deck, vertices, quads)
+            for deck in viaducts
+        )
         crossings = [
             crossing
             for crossing in crossings
@@ -2083,6 +2099,11 @@ def assemble(
     bridges = draw_water_crossings(
         meshes, crossings, bodies, bridge_height, approaches, walk_edges=walk_edges
     )
+    lower_decks = {
+        deck.footprint: deck
+        for deck in viaducts
+        if isinstance(deck, Viaduct) and deck.shore_approaches
+    }
     for viaduct in viaducts:
         draw_viaduct(
             meshes,
@@ -2090,6 +2111,7 @@ def assemble(
             source.height,
             approaches,
             extent=extent,
+            lower=lower_decks.get(viaduct.footprint) if viaduct.stack_spacing else None,
             foot_access=(
                 a.mouth_edge for a in meshes.viaduct_stairs if a.deck is viaduct
             ),
@@ -2155,8 +2177,8 @@ def assemble(
         ),
     )
     building_meshes = meshes
-    if forms and (meshes.rail_tunnels or meshes.funiculars):
-        clearances = []
+    clearances = list(stacked_approach_clearances(viaducts)) if forms else []
+    if forms and (meshes.rail_tunnels or meshes.funiculars or clearances):
         if meshes.rail_tunnels:
             clearances.append(rail_tunnel_clearance(meshes.rail_tunnels))
         if meshes.funiculars:

@@ -10,7 +10,13 @@ import shapely
 from scipy.optimize import linprog
 
 from outshine.geometry.mesh_crop import crop_triangles
-from outshine.terrain.ground_surface import ROAD_WIDTH, clip_route_areas, route_area
+from outshine.terrain.ground_surface import (
+    ROAD_WIDTH,
+    clip_route_areas,
+    partition_triangles,
+    polygons,
+    route_area,
+)
 from outshine.transport.bridge_truss import draw_double_deck_truss
 from outshine.transport.bridges import (
     DECK_EDGE_ALIGNMENT,
@@ -64,6 +70,7 @@ class Viaduct:
     tracks: tuple[ViaductTrack, ...] = ()
     lane_space: shapely.Geometry = field(default_factory=shapely.Polygon)
     stack_spacing: float | None = None
+    shore_approaches: tuple = ()
 
     @cached_property
     def gradient(self):
@@ -71,7 +78,12 @@ class Viaduct:
         return self.direction * self.grade + transversal * self.cross_grade
 
     def height(self, points):
-        return self.elevation + (points - self.origin) @ self.gradient
+        xy = np.asarray(points)
+        height = self.elevation + (xy - self.origin) @ self.gradient
+        for approach in self.shore_approaches:
+            samples = approach.heights(xy.reshape(-1, 2)).reshape(height.shape)
+            height = np.where(np.isfinite(samples), samples, height)
+        return height
 
     def soffit(self, points):
         return self.height(points) - SLAB_DEPTH
@@ -544,10 +556,34 @@ def _guard_openings(outline, deck, approaches):
         shapely.LineString(edges[i : i + 2])
         for i in np.flatnonzero(transverse & at_ends)
     ]
-    return [*ends, *(a.mouth_edge for a in approaches)]
+    return [
+        *ends,
+        *(a.mouth_edge for a in approaches),
+        *(join for shore in deck.shore_approaches for join in shore.joins),
+    ]
 
 
-def draw_viaduct(meshes, deck, height, approaches=(), *, extent=None, foot_access=()):
+def _draw_shore(meshes, approach, pavement, walks):
+    vertices, faces = approach.top.vertices, approach.top.triangles
+    for material, positions, triangles in partition_triangles(
+        vertices,
+        faces,
+        np.zeros(len(faces), dtype=int),
+        {0: "bridge deck", 1: "paving", 2: "road"},
+        {1: walks, 2: pavement.union(approach.pavement)},
+    ):
+        meshes.add(material, positions, triangles)
+    solid = approach.solid
+    meshes.add("bridge deck", solid.vertices, solid.triangles[len(faces) :])
+    walls = approach.retaining.reshape(-1, 3)
+    faces = np.arange(len(walls)).reshape(-1, 4)[:, [0, 2, 1, 1, 2, 3]]
+    if len(faces):
+        meshes.add("retaining wall", walls, faces.reshape(-1, 3))
+
+
+def draw_viaduct(
+    meshes, deck, height, approaches=(), *, extent=None, foot_access=(), lower=None
+):
     if deck.supports is not None and extent is not None:
         target = meshes
 
@@ -562,17 +598,23 @@ def draw_viaduct(meshes, deck, height, approaches=(), *, extent=None, foot_acces
     pavement = shapely.union_all([deck.pavement, *(a.deck_contact for a in approaches)])
     walks = shapely.union_all([area for _, area in deck.walks])
     track_beds = draw_viaduct_tracks(meshes, deck, deck.lane_space.union(walks), extent)
-    slab(
-        meshes,
-        "bridge deck",
-        outline,
-        deck.height,
-        SLAB_DEPTH,
-        paved=pavement.difference(walks.union(track_beds)),
-        pedestrian=walks,
-    )
+    paved = pavement.difference(walks.union(track_beds))
+    flat = outline
+    for shore in deck.shore_approaches:
+        _draw_shore(meshes, shore, paved, walks)
+        flat = flat.difference(shore.footprint, grid_size=1e-6)
+    for piece in polygons(flat):
+        slab(
+            meshes,
+            "bridge deck",
+            piece,
+            deck.height,
+            SLAB_DEPTH,
+            paved=paved,
+            pedestrian=walks,
+        )
     if deck.stack_spacing:
-        draw_double_deck_truss(meshes, outline, deck, extent, SLAB_DEPTH)
+        draw_double_deck_truss(meshes, outline, deck, extent, SLAB_DEPTH, lower=lower)
     edge_guards(
         meshes,
         outline,

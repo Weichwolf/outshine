@@ -56,7 +56,7 @@ def draw_open_truss(meshes, outline, span):
     return True
 
 
-def draw_double_deck_truss(meshes, outline, upper, extent, slab_depth):
+def draw_double_deck_truss(meshes, outline, upper, extent, slab_depth, *, lower=None):
     separation = upper.stack_spacing
     bays = max(1, math.ceil(upper.length / (1.4 * separation)))
     pitch = upper.length / bays
@@ -87,9 +87,15 @@ def draw_double_deck_truss(meshes, outline, upper, extent, slab_depth):
                 + side * 0.15 * lateral
                 for section in (previous, following)
             )
-            z = upper.height(np.stack((a, b))) - slab_depth / 2
-            top = np.c_[np.stack((a, b)), z]
-            bottom = top - [0, 0, separation]
+            xy = np.stack((a, b))
+            z = upper.height(xy) - slab_depth / 2
+            top = np.c_[xy, z]
+            bottom = np.c_[
+                xy,
+                z - separation
+                if lower is None
+                else lower.height(xy - side * 0.17 * lateral) - slab_depth / 2,
+            ]
             steel_member(meshes, top[0], top[1], transverse, 0.32)
             steel_member(meshes, bottom[0], bottom[1], transverse, 0.32)
             steel_member(meshes, bottom[0], top[0], transverse, 0.30)
