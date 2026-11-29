@@ -1,6 +1,7 @@
 import unittest
 from dataclasses import replace
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -20,7 +21,6 @@ from outshine.transport.rail_routes import surface_rail_courses
 from outshine.transport.rail_tunnels import (
     RAIL_BORE_CLEARANCE_M,
     RAIL_BORE_WIDTH_M,
-    plan_rail_tunnels,
 )
 from outshine.transport.rail_turnouts import TrackLayout
 from outshine.transport.road_tunnels import fit_floor, prepare_tunnel
@@ -158,7 +158,7 @@ class RailTunnelTest(unittest.TestCase):
         scene.height = lambda xy: terrain(xy) + 0.01 * np.maximum(0, xy[:, 0] - 42)
         extent = shapely.box(-61, -61, 61, 61)
         approach = shapely.LineString(((-55, 0), (-33, 0)))
-        [(west, _)] = plan_surface_rail(
+        [west] = plan_surface_rail(
             (), extent, scene.height, blocked=(), routes=(approach,)
         )
         axes = (
@@ -168,25 +168,16 @@ class RailTunnelTest(unittest.TestCase):
         outline = shapely.union_all(
             shapely.buffer(axes, BALLAST_WIDTH / 2, cap_style="flat"), grid_size=1e-6
         )
-        bed = fit_rail_bed(
+        bed, hardware = fit_rail_bed(
             outline, TrackLayout(axes, ()), axes, scene.height, (), ()
-        ).formation
+        ).product()
         np.testing.assert_allclose(bed.centreline[0], (42, 3))
-        vertices, quads = terrain_grid(scene, 61)
-        [tunnel] = plan_rail_tunnels(
-            scene.transport_graph,
-            scene.metric,
-            scene.surface_rail_courses,
-            (west, bed),
-            extent,
-            (shapely.box(-3, -61, 3, 61),),
-            (),
-            vertices,
-            quads,
-            scene.height,
-            features=scene.features,
-            frozen=(),
-        )
+        with patch(
+            "outshine.world.mesh.plan_surface_rail",
+            return_value=[west, (bed, hardware)],
+        ):
+            world = assemble(scene, 61)
+        [tunnel] = world.rail_tunnels
         self.assertEqual(tunnel.replaced_formations, {0})
         self.assertEqual(tunnel.bore.footprint.intersection(bed.footprint).area, 0)
         entry = tunnel.bore.points[-1]
@@ -196,6 +187,12 @@ class RailTunnelTest(unittest.TestCase):
             entry[0, 0] - tunnel.bore.points[-2, 0, 0]
         )
         self.assertAlmostEqual(grade, 0.01, places=5)
+        vertices, faces = world["bridge deck"]
+        triangles = np.asarray(vertices)[faces]
+        caps = triangles[np.all(abs(triangles[:, :, 0] - 42) < 2e-6, axis=1)]
+        cap_centres = caps[:, :, 1].mean(axis=1)
+        self.assertFalse(np.any(abs(cap_centres) < 1.4))
+        self.assertTrue(np.any(abs(cap_centres - 3) < 1.4))
 
     def test_coupled_ballast_and_bore_fit_preserves_the_verified_far_end(self):
         def height(xy):
