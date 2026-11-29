@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.water.bed_outcrops import outcrop_depths
 from outshine.water.optics import BED_MATERIAL, body_optics
 from outshine.water.shore_grade import coast_feet, smoothstep
 from outshine.water.water_surface import clipped_water
@@ -12,6 +13,7 @@ from outshine.water.water_surface import clipped_water
 BED_REACH_M = 10.0
 BED_TEXEL_M = 0.75
 BED_GRID_M = 4.0
+OUTCROP_GRID_M = 2.0
 BED_PROFILE_REACH_M = 24.0
 REFINED_FACES = np.array(((0, 3, 5), (3, 1, 4), (5, 4, 2), (3, 4, 5)))
 
@@ -35,7 +37,9 @@ def inferred_depth(body, distance):
     return np.minimum(0.30 * distance, 7.0)
 
 
-def inferred_beds(source, bodies, extent, *, surveyed=None):
+def inferred_beds(source, bodies, extent, *, surveyed=None, outcrops=None, seed=0):
+    if extent.is_empty:
+        return
     neighborhood = extent.buffer(BED_PROFILE_REACH_M)
     wet = shapely.union_all(
         [body.footprint for body in bodies if neighborhood.intersects(body.footprint)]
@@ -43,14 +47,31 @@ def inferred_beds(source, bodies, extent, *, surveyed=None):
     if wet.is_empty:
         return
     coast = wet.boundary
-    for body, footprint in clipped_water(bodies, extent):
-        lo, hi = np.asarray(footprint.bounds).reshape(2, 2) / BED_GRID_M
+    components = clipped_water(bodies, extent)
+    if outcrops:
+        # Use whole cells for the ledges so moving crops keep their diagonals and midpoints.
+        low, high = np.asarray(extent.bounds).reshape(2, 2) / OUTCROP_GRID_M
+        grid_extent = shapely.box(
+            *(np.r_[np.floor(low), np.ceil(high)] * OUTCROP_GRID_M)
+        )
+        components = (
+            item
+            for body in bodies
+            for item in clipped_water(
+                (body,),
+                grid_extent
+                if (body.water_class, body.source_id) in outcrops
+                else extent,
+            )
+        )
+    for body, footprint in components:
+        key = body.water_class, body.source_id
+        grid = OUTCROP_GRID_M if outcrops and key in outcrops else BED_GRID_M
+        lo, hi = np.asarray(footprint.bounds).reshape(2, 2) / grid
         x, y = np.meshgrid(
-            *(np.arange(np.floor(a), np.ceil(b)) * BED_GRID_M for a, b in zip(lo, hi))
+            *(np.arange(np.floor(a), np.ceil(b)) * grid for a, b in zip(lo, hi))
         )
-        cells = shapely.box(
-            x.ravel(), y.ravel(), x.ravel() + BED_GRID_M, y.ravel() + BED_GRID_M
-        )
+        cells = shapely.box(x.ravel(), y.ravel(), x.ravel() + grid, y.ravel() + grid)
         pieces = shapely.intersection(footprint, cells)
         pieces = pieces[shapely.area(pieces) > 0]
         triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(pieces))
@@ -64,7 +85,8 @@ def inferred_beds(source, bodies, extent, *, surveyed=None):
         xy, faces = np.unique(refined.reshape(-1, 2), axis=0, return_inverse=True)
         distance = shapely.distance(shapely.points(xy), coast)
         depth = inferred_depth(body, distance)
-        key = body.water_class, body.source_id
+        if outcrops and key in outcrops:
+            depth = outcrop_depths(source, xy, distance, depth, outcrops[key], seed)
         if surveyed is not None and key in surveyed:
             measured, weight = surveyed[key].sample(source, xy)
             weight *= smoothstep(np.clip(distance / 2.0, 0, 1))

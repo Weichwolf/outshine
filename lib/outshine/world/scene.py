@@ -101,6 +101,11 @@ from outshine.vegetation.waterline_plants import waterline_meshes
 from outshine.vegetation.white_sands import white_sands_woody
 from outshine.vegetation.woodland import habitat, tree_batches
 from outshine.vegetation.woodland_shrubs import woodland_shrubs
+from outshine.water.bed_outcrops import (
+    OUTCROP_BED_MATERIAL,
+    outcrop_regions,
+    outcrop_weights,
+)
 from outshine.water.coastal_survey import CoastalSurvey
 from outshine.water.optics import (
     BED_MATERIAL,
@@ -636,10 +641,13 @@ class ReferenceScene:
             if self.coastal_survey is not None
             else None
         )
+        options = {
+            "surveyed": surveyed,
+            "outcrops": self.bed_outcrops,
+            "seed": self.canopy_seed,
+        }
         if self.submerged is not None:
-            return tuple(
-                inferred_beds(self.source, self.water_plan, domain, surveyed=surveyed)
-            )
+            return tuple(inferred_beds(self.source, self.water_plan, domain, **options))
         waterline = {
             key
             for key, profile in self.aquatic_profiles.items()
@@ -675,7 +683,7 @@ class ReferenceScene:
         return tuple(
             (body, mesh)
             for body, mesh in inferred_beds(
-                self.source, self.water_plan, domain, surveyed=surveyed
+                self.source, self.water_plan, domain, **options
             )
             if any(body is selected for selected in bodies)
         )
@@ -686,6 +694,31 @@ class ReferenceScene:
         if self.plant_exclusion is not None:
             exclusion = exclusion.union(self.plant_exclusion)
         return exclusion
+
+    @cached_property
+    def bed_outcrops(self):
+        return {
+            key: outcrop_regions(self.source, habitats, self.aquatic_exclusion)
+            for key, habitats in self.rocky_habitats.items()
+            if any(habitat.outcrop is not None for habitat in habitats)
+        }
+
+    @cached_property
+    def bed_outcrop_materials(self):
+        if not self.bed_outcrops:
+            return {}
+        return {
+            id(vertices): outcrop_weights(
+                self.source, body, vertices, regions, self.canopy_seed
+            )
+            for body, (vertices, _) in self.water_beds
+            if (regions := self.bed_outcrops.get((body.water_class, body.source_id)))
+        }
+
+    def bed_material(self, vertices):
+        if (blend := self.bed_outcrop_materials.get(id(vertices))) is not None:
+            return OUTCROP_BED_MATERIAL, blend
+        return BED_MATERIAL, None
 
     def bed_plants(self, body, mesh):
         key = body.water_class, body.source_id
@@ -782,8 +815,8 @@ class ReferenceScene:
                 self.local_material(name, verts, faces), local=True
             )
         if self.submerged is not None:
-            for _, mesh in self.water_beds:
-                yield BED_MATERIAL, *mesh
+            for _, (vertices, faces) in self.water_beds:
+                yield self.bed_material(vertices)[0], vertices, faces
             for group in self.bed_rock_geometry.values():
                 for field in group:
                     yield ROCK_BED_MATERIAL, field.vertices, field.faces
@@ -1062,6 +1095,8 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name == OUTCROP_BED_MATERIAL:
+            return self.bed_outcrop_materials[id(vertices)]
         if name == ROCK_BED_MATERIAL:
             for group in self.bed_rock_geometry.values():
                 for field in group:

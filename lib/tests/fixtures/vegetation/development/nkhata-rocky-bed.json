@@ -22,6 +22,7 @@
       "maximum_depth_m": 8.0,
       "clasts_per_m2": 0.94,
       "colonization": 0.68,
+      "outcrop": {"relief_m": 1.25, "depth_fade_m": [5.5, 8.0]},
       "habitat_source": "2007 Imperial College expedition account and the 2003 coastal substrate map. The shoreline patch, clast sizes, depth and film coverage are procedural estimates.",
       "community_source": "Higgins et al. 2003, rocky littoral epilithic periphyton survey. Lake-wide growth-form prior."
     }

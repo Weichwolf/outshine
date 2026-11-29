@@ -63,6 +63,7 @@ from outshine.rendering.water_transmission import (
     transmission_axes,
 )
 from outshine.vegetation.regional_canopy import crown_batches
+from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
 from outshine.water.optics import (
     BED_ALBEDO,
     BED_MATERIAL,
@@ -425,7 +426,9 @@ def upload(ctx, program, name, vertices, faces, placements, *, ground_blend=None
         blend = ctx.buffer(ground_blend.tobytes())
         content.append((blend, "1f", "groundBlend"))
         buffers.append(blend)
-    if name == BED_MATERIAL or name.endswith((" bark", " crown", " rock")):
+    if name in (BED_MATERIAL, OUTCROP_BED_MATERIAL) or name.endswith(
+        (" bark", " crown", " rock")
+    ):
         a, b, c = vertices[faces].transpose(1, 0, 2)
         area_normals = np.cross(b - a, c - a)
         normals = np.zeros_like(vertices)
