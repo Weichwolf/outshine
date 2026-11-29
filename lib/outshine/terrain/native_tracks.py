@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.materials.aeolian_sand import mapped_sand
+
 from .ground_surface import (
     at_grade_width,
     clip_route_areas,
@@ -20,6 +22,8 @@ NATIVE_TREAD = "compacted native soil"
 TYRE_OFFSET_M = 0.79
 TYRE_CORE_M = 0.12
 TYRE_MARGIN_M = 0.38
+SAND_RIM_M = 0.26
+SAND_RUT_WIDTHS = (TYRE_CORE_M, 0.19, SAND_RIM_M, 0.32, TYRE_MARGIN_M)
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +42,7 @@ class NativeTracks:
         reserve = reserve.union(shapely.union_all(shapely.buffer(tips, 1.0)))
         return self.footprint.difference(reserve)
 
-    def breaks(self):
+    def breaks(self, widths=(TYRE_CORE_M, TYRE_MARGIN_M)):
         if self.tyres.is_empty:
             return (self.footprint.boundary,)
         return (
@@ -49,7 +53,7 @@ class NativeTracks:
                 self.tyres.buffer(width, quad_segs=2).boundary.intersection(
                     self.footprint
                 )
-                for width in (TYRE_CORE_M, TYRE_MARGIN_M)
+                for width in widths
             ),
         )
 
@@ -73,6 +77,25 @@ class NativeTracks:
         regrowth = regrowth**2 * (3 - 2 * regrowth)
         grass = np.maximum(outer, centre * regrowth)
         return np.where(wear > 0, wear, -grass).astype("f4")
+
+    def sand_relief(self, vertices, pressure):
+        """Cut shallow ruts and deposit sand along their edges."""
+        if self.tyres.is_empty:
+            return np.zeros(len(vertices))
+        xy = np.asarray(vertices)[:, :2]
+        points = shapely.points(xy)
+        distance = shapely.distance(points, self.tyres)
+        width = 0.10 + 0.15 * pressure
+        depression = np.clip(1 - distance / width, 0, 1)
+        rim_centre = np.minimum(width + 0.07, SAND_RIM_M + 0.045)
+        rim = np.clip(1 - np.abs(distance - rim_centre) / 0.075, 0, 1)
+        rim *= np.clip((TYRE_MARGIN_M - distance) / 0.025, 0, 1)
+        margin = shapely.distance(points, self.footprint.boundary)
+        fade = np.clip((margin - 2e-6) / 0.08, 0, 1)
+        fade *= shapely.intersects_xy(self.footprint, *xy.T)
+        depth = np.clip((pressure - 0.28) / 0.55, 0, 1)
+        depth = 0.14 + 0.86 * depth**2 * (3 - 2 * depth)
+        return fade * depth * (0.021 * rim - 0.045 * depression)
 
 
 def native_tracks(features, carriageway):
@@ -108,6 +131,21 @@ def native_tracks(features, carriageway):
         ]
     ).intersection(footprint)
     return NativeTracks(footprint, tyres, network.intersection(footprint))
+
+
+def sandy_tracks(features, carriageway, landcover, *, sand_area=None):
+    sand = mapped_sand(landcover) if sand_area is None else sand_area
+    if sand.is_empty or not sand.intersects(carriageway):
+        return None
+    rock = shapely.union_all(
+        [
+            shapely.make_valid(geometry)
+            for layer, geometry, tags in landcover
+            if layer == "landcover" and tags.get("class") == "rock"
+        ]
+    )
+    loose_ground = sand.difference(rock).intersection(carriageway)
+    return native_tracks(features, loose_ground)
 
 
 def native_footpaths(features, unpaved):

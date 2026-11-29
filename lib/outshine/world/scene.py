@@ -120,6 +120,7 @@ from outshine.vegetation.open_cover import (
     steppe_turf,
 )
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
+from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.redwood import (
     OLD_GROWTH_REDWOOD,
     REDWOOD_TAXON,
@@ -1153,6 +1154,39 @@ class ReferenceScene:
 
     def local_material(self, name, vertices, faces):
         base = self.soil_surfaces.get(name, name)
+        if (
+            name == "unpaved road"
+            and len(faces)
+            and self.local.sandy_tracks is not None
+        ):
+            tracks = self.local.sandy_tracks
+            triangles = np.asarray(faces, dtype=int).reshape(-1, 3)
+            points = np.asarray(vertices)
+            centres = points[triangles, :2].mean(axis=1)
+            loose = shapely.intersects_xy(tracks.footprint, *centres.T)
+            if loose.any():
+                ruts = triangles[loose]
+                # Keep the fitted support surface and displace only this draw batch.
+                visible, indices = np.unique(
+                    points[ruts].reshape(-1, 3), axis=0, return_inverse=True
+                )
+                drift = patch_density(
+                    self.source, visible[:, :2], self.canopy_seed ^ 0xBA37, scale=1.3
+                )
+                local = patch_density(
+                    self.source, visible[:, :2], self.canopy_seed ^ 0x5D91, scale=0.32
+                )
+                pressure = 0.68 * drift + 0.32 * local
+                visible[:, 2] += tracks.sand_relief(visible, pressure)
+                sand = (
+                    self.sand.sand
+                    if self.sand_area is not None
+                    else self.soil_surfaces.get("ground", "ground")
+                )
+                yield sand, visible, indices.reshape(ruts.shape)
+                if loose.all():
+                    return
+                faces = triangles[~loose]
         tread, native = self.native_route(name)
         if native is not None and not native.is_empty and len(faces):
             triangles = np.asarray(faces, dtype=int).reshape(-1, 3)

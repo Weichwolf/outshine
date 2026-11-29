@@ -78,7 +78,12 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 from outshine.terrain.lattice import lattice, terrain_height
-from outshine.terrain.native_tracks import native_footpaths, native_tracks
+from outshine.terrain.native_tracks import (
+    SAND_RUT_WIDTHS,
+    native_footpaths,
+    native_tracks,
+    sandy_tracks,
+)
 from outshine.terrain.wall_ground import WallGround
 from outshine.transport.bridge_approach import earthwork_meshes
 from outshine.transport.bridge_banks import (
@@ -181,6 +186,7 @@ class Meshes(dict):
     mineral_trail_edges = None
     dirt_road_edges = None
     native_tracks = None
+    sandy_tracks = None
     native_footpaths = None
     meadow_woodland_edges = None
     skylight_foliage = None
@@ -1546,8 +1552,16 @@ def ground_surfaces(
         breaks.extend(building_stamps.breaks())
     dirt = roads["unpaved road"]
     if not dirt.is_empty:
+        meshes.sandy_tracks = sandy_tracks(
+            paved, dirt, source.features, sand_area=sand_area
+        )
+        if meshes.sandy_tracks is not None:
+            breaks.extend(meshes.sandy_tracks.breaks(SAND_RUT_WIDTHS))
         if native_dirt:
-            meshes.native_tracks = native_tracks(paved, dirt)
+            mineral = dirt
+            if meshes.sandy_tracks is not None:
+                mineral = dirt.difference(meshes.sandy_tracks.footprint)
+            meshes.native_tracks = native_tracks(paved, mineral)
             if meshes.native_tracks is not None:
                 breaks.extend(meshes.native_tracks.breaks())
         occupied = shapely.union_all(

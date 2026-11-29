@@ -53,6 +53,62 @@ class GroundSurfaceTest(unittest.TestCase):
                 np.dot(point, (0.12, 0.15)),
             )
 
+    def test_sand_ruts_reuse_the_ground_material_and_keep_the_solved_support(self):
+        route = LineString([(-10, 0), (10, 0)])
+        gravel = LineString([(-10, 4), (10, 4)])
+        source = SimpleNamespace(
+            lon=35.4,
+            lat=29.5,
+            metres=np.array([97000, 111132]),
+            height=lambda xy: xy @ (0.12, 0.15),
+            features=[
+                ("landcover", box(-12, -5, 12, 8), {"class": "sand"}),
+                ("landcover", box(5, -2, 12, 2), {"class": "rock"}),
+                ("transportation", route, {"class": "track", "surface": "unpaved"}),
+                ("transportation", gravel, {"class": "track", "surface": "gravel"}),
+            ],
+        )
+        meshes = assemble(source, 12)
+        tracks = meshes.sandy_tracks
+        tyre = (-5, TYRE_OFFSET_M)
+        rim = (-5, TYRE_OFFSET_M + 0.29)
+        shoulder = (-5, ROAD_WIDTH["track"] / 2)
+        points = np.array([tyre, rim, shoulder, (-5, 0), (7, TYRE_OFFSET_M), (-5, 4)])
+        displacements = tracks.sand_relief(points, np.full(len(points), 0.8))
+        self.assertLess(displacements[0], -0.03)
+        self.assertGreater(displacements[1], 0.01)
+        np.testing.assert_array_equal(displacements[2:], 0)
+        self.assertFalse(tracks.footprint.covers(Point(7, 0)))
+        self.assertFalse(tracks.footprint.covers(Point(-5, 4)))
+
+        scene = SimpleNamespace(
+            source=source,
+            local=meshes,
+            canopy_seed=2083,
+            sand_area=None,
+            soil_surfaces={},
+            native_route=lambda name: (None, None),
+            birch_atlas=None,
+            mangrove_atlas=None,
+            summit_atlas=None,
+        )
+        road = meshes["unpaved road"]
+        batches = {
+            name: (vertices, faces)
+            for name, vertices, faces in ReferenceScene.local_material(
+                scene, "unpaved road", *road
+            )
+        }
+        np.testing.assert_allclose(
+            indexed_surface_elevations(road)(points), source.height(points), atol=1e-10
+        )
+        rendered = indexed_surface_elevations(batches["ground"])([tyre, shoulder])
+        self.assertLess(rendered[0], source.height(np.array([tyre]))[0])
+        self.assertAlmostEqual(rendered[1], source.height(np.array([shoulder]))[0])
+        self.assertAlmostEqual(
+            support_height(batches["unpaved road"], (-5, 4)).max(), 0.0
+        )
+
     def test_sidewalk_dust_follows_terrain_edges_and_stops_at_the_road(self):
         width = ROAD_WIDTH["path"] / 2
         footway = LineString([(-13, 0), (0, 0)])
