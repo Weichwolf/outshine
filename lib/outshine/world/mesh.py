@@ -1036,6 +1036,7 @@ def ground_surfaces(
     graded = {
         i: item for i, item in enumerate(earthworks, start=first_stair + len(pieces))
     }
+    bridge_floors = {id(walk.floor) for walk in bridge_walks}
     passage_ports = [path.joined_edge for path in lower_cycleways] + [
         contact.opening
         for passage in passages
@@ -1258,6 +1259,8 @@ def ground_surfaces(
             for material, graded_vertices, indices in earthwork_meshes(
                 points, faces, earthwork, ground_material, rim
             ):
+                if id(earthwork) in bridge_floors and material == ground_material:
+                    continue
                 meshes.add(material, graded_vertices, indices)
                 if retain:
                     dry_banks.append(dry_shore_edges(shore, graded_vertices, indices))
@@ -1303,6 +1306,9 @@ def ground_surfaces(
         meshes.add(link.material, link.mesh.vertices, link.mesh.triangles)
         edges, ground_z = link.retaining_sections()
         vertical_faces(meshes, "bridge deck", edges, ground_z)
+    for walk in bridge_walks:
+        pavement = walk.floor.surface.mesh
+        meshes.add(walk.floor.route.material, pavement.vertices, pavement.triangles)
     staircase_risers(meshes, stairs)
     draw_stair_guards(
         meshes, stairs, [*landings, *aprons], [*passage_ports, *deck_stair_edges]
