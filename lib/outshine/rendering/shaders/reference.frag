@@ -5,6 +5,7 @@ const int kLandscapeCover=2;
 #include "metalRoughBrdf.glsl"
 #include "medium.glsl"
 #include "clear_air.glsl"
+#include "cloud_veil.glsl"
 #include "skyViewLookup.glsl"
 #include "display.glsl"
 #include "environmentSampling.glsl"
@@ -38,6 +39,8 @@ uniform sampler2D cloudSunMap;
 uniform float cloudSunMapScale;
 uniform float cloudSunMapTopM;
 uniform vec3 cloudSunMapOrigin;
+uniform vec3 cloudVeil;
+uniform vec3 cloudVeilAirlight;
 uniform float glassIor;
 uniform bool waterSurface;
 uniform float waterIor;
@@ -424,7 +427,19 @@ void main(){
   }
   vec3 light = mix(reflected, transmitted, diffuseTransmission) * directSun * visibility + environment;
   gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
-  if (reflectionCapture) { colour=vec4(light,1.); return; }
+  if (reflectionCapture) {
+    if (cloudVeil.z > 0.) {
+      vec3 ray = -view;
+      float end = length(point - eye) * .001;
+      float offset = reflectionClip.w - .5 * reflectionTolerance;
+      float start = clamp(-.001 * (dot(eye, reflectionClip.xyz) + offset) /
+                          max(dot(ray, reflectionClip.xyz), 1e-6), 0., end);
+      float depth = cloudVeilDepth(cloudVeil, eyeKm, ray.z, start, end);
+      light = mix(cloudVeilAirlight, light, exp(-depth));
+    }
+    colour=vec4(light,1.);
+    return;
+  }
   if (submergedView) {
     if (waterSurface) {
       vec3 exitRay = refract(-view, n, waterIor);
@@ -456,12 +471,17 @@ void main(){
   // The veil carries extinction. The mapping uses only the shared planet geometry.
   Medium air = referenceAir(0.);
   vec3 ray = -view;
-  vec3 transmission = segmentTransmission(veil, air, eyeKm, ray.z, length(point - eye) * .001);
+  float distanceKm = length(point - eye) * .001;
+  vec3 transmission = segmentTransmission(veil, air, eyeKm, ray.z, distanceKm);
   ivec2 skySize = textureSize(skyView, 0);
   MediumUv hazeUv = skyViewAtmosphereSample(air.BottomRadiusKm, eyeKm,
       SkyViewLook(ray.z, skyLightViewCos(ray, vec3(0., 0., 1.), sun)),
       MediumLutSize(float(skySize.x), float(skySize.y)));
   vec3 airlight = texture(skyView, vec2(hazeUv.U, hazeUv.V)).rgb * (2.5 / 1.2);
   light = mix(airlight, light, transmission);
+  if (cloudVeil.z > 0.) {
+    float cloudDepth = cloudVeilDepth(cloudVeil, eyeKm, ray.z, 0., distanceKm);
+    light = mix(cloudVeilAirlight, light, exp(-cloudDepth));
+  }
   colour=vec4(linearOutput ? light : pow(filmic(max(light,vec3(0.))),vec3(1./2.2)),1.);
 }

@@ -572,6 +572,7 @@ class ReferenceScene:
             self.submerged = SubmergedView(
                 level - z, body_optics(body, self.water_optics)
             )
+        surface_weather = place.get("surface_weather", config.get("surface_weather"))
         self.clouds = cloud_profile(
             self.weather,
             place["longitude"],
@@ -579,7 +580,12 @@ class ReferenceScene:
             xy,
             (utc - datetime.fromisoformat(config["utc"])).total_seconds(),
             config["seed"],
-            surface_weather=place.get("surface_weather", config.get("surface_weather")),
+            surface_weather=surface_weather,
+        )
+        self.cloud_veil = (
+            self.clouds.veil_parameters(z + self.source.datum)
+            if self.weather == "overcast" and surface_weather is not None
+            else None
         )
         self.direct_sun_transmission = direct_sun_transmission(
             z + self.source.datum, self.sun[2], self.aerosol_extinction

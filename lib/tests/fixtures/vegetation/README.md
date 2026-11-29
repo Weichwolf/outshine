@@ -22,6 +22,15 @@ scenario time for the solar position.
 · [Cloud-base approximation](https://doi.org/10.1175/BAMS-86-2-225)
 · [Laguna Toreadora photograph](https://commons.wikimedia.org/wiki/File:El_Cajas_National_Park_Laguna_Toreadora_in_rainy_weather_seen_from_the_viewpoint_1.jpg)
 
+The overcast surface sample also supplies a finite-distance cloud veil. Its
+trapezoidal vertical density uses the same estimated cloud base and top as the
+sky. Extinction uses the lower density of the overcast recipe, and airlight
+uses the mean shared sky radiance sampled near the horizon. EEVEE and GLSL
+integrate the layer to each visible surface, including the water-to-terrain
+leg of a planar reflection. The recipe approximates the cloud layer as
+horizontally uniform at this scale. The source evidence for rain and the
+remaining weather comparisons are tracked in [#2375](https://github.com/Weichwolf/outshine/issues/2375).
+
 `holdouts.json` reserves ten independent site anchors per continent. The
 coordinates are the World Heritage property reference points published by
 UNESCO. Each anchor still needs walkable poses, input digests and dated

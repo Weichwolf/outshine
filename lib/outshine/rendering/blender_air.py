@@ -113,8 +113,7 @@ def density_column(tree, vertical, curvature, eye_km, distance, scale_height):
     return math_node(tree, "MULTIPLY", distance, column)
 
 
-def atmospheric_columns(tree, scene, world, eye_m, distance):
-    vertical = zenith_rays(tree, scene, world)
+def atmospheric_columns(tree, world, eye_m, distance, vertical):
     eye_km = tree.nodes.new("ShaderNodeValue")
     eye_km.name = "Observer altitude km"
     eye_km = eye_km.outputs[0]
@@ -136,7 +135,62 @@ def atmospheric_columns(tree, scene, world, eye_m, distance):
             tree, vertical, curvature, eye_km, aerosol_distance, AEROSOL_HEIGHT_KM
         )
         aerosol_depth = math_node(tree, "MULTIPLY", aerosol, -world.aerosol_extinction)
-    return molecular, aerosol_depth
+    return molecular, aerosol_depth, curvature
+
+
+def veil_ramp(tree, altitude, start, end):
+    relative = math_node(tree, "SUBTRACT", altitude, start)
+    ramp = math_node(tree, "MULTIPLY", relative, 1 / (end - start))
+    return math_node(tree, "MINIMUM", 1, math_node(tree, "MAXIMUM", 0, ramp))
+
+
+def veil_area(tree, altitude):
+    altitude = math_node(tree, "MINIMUM", 1, math_node(tree, "MAXIMUM", 0, altitude))
+
+    def ramp_area(start, end):
+        ramp = veil_ramp(tree, altitude, start, end)
+        square = math_node(tree, "MULTIPLY", ramp, ramp)
+        tail = math_node(tree, "MAXIMUM", 0, math_node(tree, "SUBTRACT", altitude, end))
+        return math_node(tree, "MULTIPLY_ADD", square, 0.5 * (end - start), tail)
+
+    return math_node(tree, "SUBTRACT", ramp_area(0, 0.18), ramp_area(0.58, 1))
+
+
+def veil_mean_density(tree, start, end):
+    span = math_node(tree, "SUBTRACT", end, start)
+    area = math_node(tree, "SUBTRACT", veil_area(tree, end), veil_area(tree, start))
+    mean = math_node(tree, "DIVIDE", area, span)
+    mean = math_node(tree, "MINIMUM", 1, math_node(tree, "MAXIMUM", 0, mean))
+    mid = math_node(tree, "MULTIPLY", math_node(tree, "ADD", start, end), 0.5)
+    density = math_node(
+        tree, "SUBTRACT", veil_ramp(tree, mid, 0, 0.18), veil_ramp(tree, mid, 0.58, 1)
+    )
+    short_span = math_node(tree, "LESS_THAN", math_node(tree, "ABSOLUTE", span), 0.001)
+    difference = math_node(tree, "SUBTRACT", density, mean)
+    return math_node(tree, "MULTIPLY_ADD", short_span, difference, mean)
+
+
+def cloud_veil_depth(tree, parameters, distance, vertical, curvature, *, start=0.0):
+    base, inverse_thickness, extinction = parameters
+    mid_distance = math_node(
+        tree, "MULTIPLY", math_node(tree, "ADD", start, distance), 0.5
+    )
+
+    def altitude(reach):
+        slope = math_node(tree, "MULTIPLY_ADD", reach, curvature, vertical)
+        delta = math_node(tree, "MULTIPLY", reach, slope)
+        return math_node(tree, "MULTIPLY_ADD", delta, inverse_thickness, base)
+
+    entry, mid, end = altitude(start), altitude(mid_distance), altitude(distance)
+    densities = math_node(
+        tree,
+        "ADD",
+        veil_mean_density(tree, entry, mid),
+        veil_mean_density(tree, mid, end),
+    )
+    span = math_node(tree, "SUBTRACT", distance, start)
+    optical_length = math_node(tree, "MULTIPLY", span, densities)
+    return math_node(tree, "MULTIPLY", optical_length, 0.5 * extinction)
 
 
 def attenuate_colour(
@@ -146,6 +200,8 @@ def attenuate_colour(
     distance,
     optical_bias,
     coefficients=RAYLEIGH_SCATTERING_PER_KM,
+    *,
+    premultiply_airlight=False,
 ):
     foreground = tree.nodes.new("CompositorNodeSeparateColor")
     background = tree.nodes.new("CompositorNodeSeparateColor")
@@ -157,6 +213,8 @@ def attenuate_colour(
         background.inputs["Image"].default_value = airlight
     for channel, scattering in zip(("Red", "Green", "Blue"), coefficients, strict=True):
         air = background.outputs[channel]
+        if premultiply_airlight:
+            air = math_node(tree, "MULTIPLY", air, foreground.outputs["Alpha"])
         depth = math_node(tree, "MULTIPLY_ADD", distance, -scattering, optical_bias)
         transmission = math_node(tree, "EXPONENT", depth)
         contrast = math_node(tree, "SUBTRACT", foreground.outputs[channel], air)
@@ -201,13 +259,22 @@ def configure_submerged(scene, world, surface_filter):
 
 
 def configure_aerial(
-    scene, geometry, world, eye_altitude_m, *, cache_sky=False, surface_filter=None
+    scene,
+    geometry,
+    world,
+    eye_altitude_m,
+    *,
+    cache_sky=False,
+    surface_filter=None,
+    cloud_airlight=None,
 ):
     if world.submerged is not None:
         configure_submerged(scene, world, surface_filter)
         return 0.0
     ground = scene.view_layers[0]
     ground.use_pass_mist = True
+    if cloud_airlight is not None:
+        ground.use_pass_z = True
     if surface_filter is not None:
         ground.use_pass_position = True
     sky = scene.view_layers.new("Clear sky")
@@ -241,11 +308,23 @@ def configure_aerial(
         airlight.image = sky_image
 
     distance = math_node(tree, "MULTIPLY", surface.outputs["Mist"], mist.depth * 0.001)
-    molecular, aerosol_depth = atmospheric_columns(
-        tree, scene, world, eye_altitude_m, distance
+    vertical = zenith_rays(tree, scene, world)
+    molecular, aerosol_depth, curvature = atmospheric_columns(
+        tree, world, eye_altitude_m, distance, vertical
     )
     composed = attenuate_colour(
         tree, colour, airlight.outputs["Image"], molecular, aerosol_depth
     )
+    if cloud_airlight is not None:
+        depth = cloud_veil_depth(tree, world.cloud_veil, distance, vertical, curvature)
+        has_surface = math_node(
+            tree, "LESS_THAN", surface.outputs["Depth"], scene.camera.data.clip_end
+        )
+        optical_bias = math_node(
+            tree, "MULTIPLY", depth, math_node(tree, "MULTIPLY", has_surface, -1)
+        )
+        composed = attenuate_colour(
+            tree, composed, (*cloud_airlight, 1), 0, optical_bias
+        )
     tree.links.new(composed, tree.nodes.new("NodeGroupOutput").inputs["Image"])
     return sky_seconds
