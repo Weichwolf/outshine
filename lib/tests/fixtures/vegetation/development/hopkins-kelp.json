@@ -37,6 +37,11 @@
           19.0
         ],
         "holdfasts_per_m2": 0.32,
+        "growth": {
+          "surface_fronds": [14, 22, 34],
+          "longest_surface_frond_m": [3.0, 7.0],
+          "reference": "Adult surface frond counts from Recreation Point, southern California (Hodder, 1977, Fig. 14). The floating length range is authored. Rassweiler et al. (2018) motivate varying the floating portion around roughly half the longest frond."
+        },
         "canopy": {
           "url": "https://stacks.stanford.edu/file/druid:hj447nz0296/Hopkins_Kelp_2004.fgb",
           "sha256": "c5449dc5525c62da08d9cc712ffe9e1a231ad65d1bc7b170728269f3abe2ef0c",

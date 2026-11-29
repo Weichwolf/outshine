@@ -90,9 +90,13 @@ def waterline_meshes(source, body, mesh, exclusion, eye, seed, stands):
     return above, below
 
 
-def tube(meshes, material, centres, radii, sides=6):
+def tube(meshes, material, centres, radii, sides=6, *, lateral=None):
     angles = np.linspace(0, 2 * np.pi, sides, endpoint=False)
-    ring = np.column_stack((np.cos(angles), np.sin(angles), np.zeros(sides)))
+    if lateral is None:
+        ring = np.column_stack((np.cos(angles), np.sin(angles), np.zeros(sides)))
+    else:
+        ring = lateral[:, None, :] * np.cos(angles)[None, :, None]
+        ring[..., 2] += np.sin(angles)
     vertices = centres[:, None, :] + radii[:, None, None] * ring
     starts = np.arange(len(centres) * sides).reshape(-1, sides)
     next_side = np.roll(starts, -1, axis=1)

@@ -54,18 +54,38 @@ class KelpTest(TestCase):
         second = second[np.linalg.norm(second[:, :2] - eye, axis=1) < REACH_M]
         self.assertEqual(set(map(tuple, first)), set(map(tuple, second)))
 
-        above, below = kelp_meshes(source, body, bed, protected, eye, 2083, survey)
-        for mesh, dry in [(above, True), (below, False)]:
-            for vertices, faces in mesh.values():
-                vertices = np.asarray(vertices)
-                self.assertTrue(np.isfinite(vertices).all())
-                self.assertLess(np.max(faces), len(vertices))
-                self.assertFalse(
-                    shapely.intersects_xy(protected, *vertices[:, :2].T).any()
-                )
-                if dry:
-                    self.assertTrue((vertices[:, 2] > body.level).all())
-                else:
-                    self.assertTrue((vertices[:, 2] <= body.level).all())
+        def meshes():
+            above, below = kelp_meshes(source, body, bed, protected, eye, 2083, survey)
+            for mesh, dry in [(above, True), (below, False)]:
+                for vertices, faces in mesh.values():
+                    vertices = np.asarray(vertices)
+                    self.assertTrue(np.isfinite(vertices).all())
+                    self.assertLess(np.max(faces), len(vertices))
+                    self.assertFalse(
+                        shapely.intersects_xy(protected, *vertices[:, :2].T).any()
+                    )
+                    self.assertTrue(
+                        shapely.contains_xy(extent, *vertices[:, :2].T).all()
+                    )
+                    if dry:
+                        self.assertTrue((vertices[:, 2] > body.level).all())
+                    else:
+                        self.assertTrue((vertices[:, 2] <= body.level).all())
+            return above, below
+
+        above, below = meshes()
         self.assertIn("giant kelp canopy", above)
         self.assertIn("giant kelp float", below)
+        survey.recipe["kelp"]["growth"] = {
+            "surface_fronds": [14, 22, 34],
+            "longest_surface_frond_m": [3.0, 7.0],
+        }
+        grown_top, grown_bottom = meshes()
+        top, top_faces = grown_top["giant kelp canopy"]
+        bottom, bottom_faces = grown_bottom["giant kelp canopy underside"]
+        self.assertGreater(len(top_faces), 5 * len(above["giant kelp canopy"][1]))
+        np.testing.assert_array_equal(top[:, :2], bottom[:, :2])
+        np.testing.assert_array_equal(top_faces, bottom_faces[:, ::-1])
+        np.testing.assert_array_equal(
+            grown_bottom["giant kelp holdfast"][0], below["giant kelp holdfast"][0]
+        )

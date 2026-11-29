@@ -1,5 +1,7 @@
 """Rock-attached giant kelp with buoyed fronds and a floating canopy."""
 
+from collections import defaultdict
+
 import numpy as np
 import shapely
 
@@ -7,11 +9,34 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.waterline_plants import LEAF_DRAFT_M, LEAF_HEIGHT_M, tube
 from outshine.water.shore_grade import smoothstep
-from outshine.world.mesh import Meshes
 
 REACH_M = 32.0
 MAX_SPREAD_M = 2.8
 CANOPY_UNDERSIDE = "giant kelp canopy underside"
+CANOPY_BLADE_REACH_M = 0.80
+
+
+class KelpMeshes:
+    def __init__(self):
+        self.parts = defaultdict(list)
+
+    def add(self, name, vertices, faces):
+        self.parts[name].append(
+            (np.asarray(vertices), np.asarray(faces, dtype=np.int32))
+        )
+
+    def assemble(self):
+        meshes = {}
+        for name, parts in self.parts.items():
+            vertices, faces = zip(*parts, strict=True)
+            offsets = np.cumsum([0, *(len(part) for part in vertices[:-1])])
+            meshes[name] = (
+                np.concatenate(vertices),
+                np.concatenate(
+                    [part + offset for part, offset in zip(faces, offsets, strict=True)]
+                ),
+            )
+        return meshes
 
 
 def kelp_contacts(source, body, bed, exclusion, eye, seed, survey):
@@ -57,20 +82,63 @@ def kelp_contacts(source, body, bed, exclusion, eye, seed, survey):
 
 
 def kelp_meshes(source, body, bed, exclusion, eye, seed, survey):
-    above, below = Meshes(), Meshes()
+    above, below = KelpMeshes(), KelpMeshes()
+    growth = survey.recipe["kelp"].get("growth")
+    boundary = None
+    if growth is not None:
+        few, typical, many = growth["surface_fronds"]
+        shortest, longest = growth["longest_surface_frond_m"]
+        if not (
+            all(type(value) is int for value in (few, typical, many))
+            and 1 <= few <= typical <= many
+            and few < many <= 64
+            and 0 < shortest < longest <= REACH_M / 2
+        ):
+            raise ValueError("kelp growth requires bounded frond counts and lengths")
+        boundary = body.footprint.difference(exclusion).boundary
+
     for root, floor, level, rng, bottom in kelp_contacts(
         source, body, bed, exclusion, eye, seed, survey
     ):
         crown = draw_holdfast(below, root, floor, rng, bottom)
         heading = rng.uniform(0, 2 * np.pi)
-        for index in range(rng.integers(3, 8)):
+        if boundary is None:
+            mature = 3
+            count = rng.integers(3, 8)
+        else:
+            mature = round(rng.triangular(few, typical, many))
+            count = mature + rng.integers(2, 7)
+            longest_length = rng.uniform(shortest, longest)
+            clearance = boundary.distance(shapely.Point(root))
+        for index in range(count):
             azimuth = heading + 2.39996 * index + rng.uniform(-0.48, 0.48)
             displacement = rng.uniform(0.016, 0.038)
             base = crown + displacement * np.array(
                 [np.cos(azimuth), np.sin(azimuth), -0.25]
             )
-            draw_frond(above, below, base, level, azimuth, rng, mature=index < 3)
-    return above, below
+            tip = draw_frond(
+                below,
+                base,
+                level,
+                azimuth,
+                rng,
+                mature=index < mature,
+                blade_stations=13 if boundary is None else 7,
+            )
+            if index >= mature:
+                continue
+            if boundary is None:
+                draw_canopy(above, below, tip, azimuth, level, rng)
+                continue
+            fraction = 1 if index == 0 else rng.uniform(0.10, 0.88)
+            span = clearance - np.linalg.norm(tip[:2] - root) - CANOPY_BLADE_REACH_M
+            length = min(longest_length * fraction, span)
+            direction = heading + rng.uniform(-0.92, 0.92)
+            if length >= 0.25:
+                draw_surface_frond(above, below, tip, level, direction, length, rng)
+            else:
+                draw_canopy(above, below, tip, direction, level, rng)
+    return above.assemble(), below.assemble()
 
 
 def draw_holdfast(mesh, xy, floor, rng, bottom):
@@ -111,7 +179,7 @@ def draw_holdfast(mesh, xy, floor, rng, bottom):
     return crown
 
 
-def draw_frond(above, below, base, level, heading, rng, *, mature):
+def draw_frond(below, base, level, heading, rng, *, mature, blade_stations):
     depth = level - base[2]
     height = depth - 0.039 if mature else depth * rng.uniform(0.48, 0.92)
     direction = np.array([np.cos(heading), np.sin(heading)])
@@ -138,10 +206,11 @@ def draw_frond(above, below, base, level, heading, rng, *, mature):
     draw_floats(below, float_centres, directions, size)
     roots = float_centres.copy()
     roots[:, :2] += 0.028 * directions
-    vertices, faces = blade_ribbons(roots, directions, size, rng)
+    vertices, faces = blade_ribbons(
+        roots, directions, size, rng, stations=blade_stations
+    )
     below.add("giant kelp blade", vertices.reshape(-1, 3), faces)
-    if mature:
-        draw_canopy(above, below, centres[-1], heading, level, rng)
+    return centres[-1]
 
 
 def draw_floats(mesh, centres, direction, size):
@@ -167,8 +236,7 @@ def draw_floats(mesh, centres, direction, size):
     mesh.add("giant kelp float", vertices.reshape(-1, 3), indices.reshape(-1, 3))
 
 
-def blade_ribbons(roots, directions, size, rng):
-    stations = 13
+def blade_ribbons(roots, directions, size, rng, *, stations=13):
     t = np.linspace(0, 1, stations)[None, :, None]
     u = np.array([-1.0, 0.0, 1.0])[None, None, :]
     phase = rng.uniform(0, 2 * np.pi, len(roots))[:, None, None]
@@ -210,7 +278,45 @@ def draw_canopy(above, below, tip, heading, level, rng):
         sides=5,
     )
     vertices, faces = blade_ribbons(roots, directions, rng.uniform(0.62, 1.28, 3), rng)
-    relief = 0.10 * (vertices[..., 2] - roots[:, None, None, 2])
+    add_canopy_blades(above, below, vertices, faces, level)
+
+
+def draw_surface_frond(above, below, tip, level, heading, length, rng):
+    segments = max(2, int(np.ceil(length / 0.24)))
+    phase = np.linspace(0, 1, segments)
+    turns = heading + rng.uniform(-0.68, 0.68) * phase
+    turns += 0.22 * np.sin(2 * np.pi * phase + rng.uniform(0, 2 * np.pi))
+    steps = (length / segments) * np.column_stack((np.cos(turns), np.sin(turns)))
+    xy = tip[:2] + np.vstack((np.zeros(2), np.cumsum(steps, axis=0)))
+    z = np.full(len(xy), level - 0.021)
+    z[0] = tip[2]
+    tangents = np.gradient(xy, axis=0)
+    tangents /= np.linalg.norm(tangents, axis=1, keepdims=True)
+    lateral = np.column_stack((-tangents[:, 1], tangents[:, 0], np.zeros(len(xy))))
+    tube(
+        below,
+        "giant kelp stipe",
+        np.column_stack((xy, z)),
+        np.linspace(0.0044, 0.0025, len(xy)),
+        sides=5,
+        lateral=lateral,
+    )
+
+    side = rng.choice((-1, 1)) * (-1) ** np.arange(segments)
+    angles = turns + side * rng.uniform(0.65, 1.15, segments)
+    directions = np.column_stack((np.cos(angles), np.sin(angles)))
+    size = rng.uniform(0.71, 1.14, segments) * (1 - 0.42 * phase**2)
+    floats = np.column_stack((xy[1:] + directions * 0.030, z[1:] - 0.006))
+    draw_floats(below, floats, directions, size)
+    roots = np.column_stack(
+        (floats[:, :2] + directions * 0.028, np.full(segments, level))
+    )
+    vertices, faces = blade_ribbons(roots, directions, size, rng, stations=7)
+    add_canopy_blades(above, below, vertices, faces, level)
+
+
+def add_canopy_blades(above, below, vertices, faces, level):
+    relief = 0.10 * (vertices[..., 2] - level)
     top = vertices.copy()
     top[..., 2] = level + LEAF_HEIGHT_M + np.abs(relief)
     above.add("giant kelp canopy", top.reshape(-1, 3), faces)
