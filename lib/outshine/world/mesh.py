@@ -44,6 +44,7 @@ from outshine.buildings.rail_station import (
 )
 from outshine.buildings.street_facade import draw_low_front, draw_street_storey
 from outshine.buildings.structures import suppressed
+from outshine.buildings.surface_platforms import plan_surface_platforms
 from outshine.materials.aeolian_sand import SAND_TRAIL_SHOULDER_M
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
@@ -147,6 +148,7 @@ class Meshes(dict):
     covered_walks = ()
     pedestrian_tunnels = ()
     pedestrian_overpasses = ()
+    surface_platforms = ()
     road_bridges = ()
     bridge_networks = ()
     rail_tunnels = ()
@@ -1066,7 +1068,7 @@ def ground_surfaces(
     crossing_cuts = shapely.union_all(
         [crossing.footprint for crossing in level_crossings]
     )
-    platforms = shapely.union_all(
+    mapped_platforms = shapely.union_all(
         [
             polygon
             for geometry, tags in transport
@@ -1077,6 +1079,7 @@ def ground_surfaces(
             for polygon in polygons(shapely.make_valid(geometry))
         ]
     )
+    platforms = mapped_platforms
     rail_road_reservations = tuple(roads.values())
     if not platforms.is_empty or not station_rails.is_empty:
         walks = shapely.union_all(
@@ -1192,6 +1195,18 @@ def ground_surfaces(
         openings = openings.union(rail_cuts)
         reserved_decks = reserved_decks.union(rail_cuts)
     earthworks.extend((formation, "rail ballast") for formation, _ in surface_rails)
+    meshes.surface_platforms = plan_surface_platforms(
+        mapped_platforms,
+        tuple(surface_stations.values()),
+        (
+            *rail_obstacles,
+            cuts,
+            crossing_cuts,
+            *(roads[name] for name in CARRIAGEWAY_MATERIALS),
+        ),
+        tuple(formation for formation, _ in surface_rails),
+    )
+    earthworks.extend((platform, "paving") for platform in meshes.surface_platforms)
     rail_paths = [
         formation for formation, _ in surface_rails if formation.deck_hardware
     ]
@@ -1369,6 +1384,7 @@ def ground_surfaces(
                 *bank_grades,
                 *rail_approaches.values(),
                 *(formation for formation, _ in surface_rails),
+                *meshes.surface_platforms,
             ]
             for edge in shape.breaks
         ),
