@@ -1,0 +1,90 @@
+{
+  "clear_lunar_sky": {
+    "scene_linear_sky": {
+      "lunar_irradiance": 4.6147785237879325e-06,
+      "near_moon_sky_luma": 7.771737210055276e-08,
+      "opposite_azimuth_at_same_elevation_luma": 5.0172805753315617e-08,
+      "zenith_luma": 3.791568594397887e-08
+    },
+    "displayed_luma": {
+      "glsl": {
+        "sky_patch": 9.004,
+        "sand_patch": 5.144399999999999,
+        "yucca_shadow": 5.144399999999999,
+        "lower_half": 5.144399999999999
+      },
+      "blender": {
+        "sky_patch": 14.5106,
+        "sand_patch": 5.2166,
+        "yucca_shadow": 5.2166,
+        "lower_half": 5.2166
+      }
+    }
+  },
+  "clear_solar_only": {
+    "scene_linear_sky": {
+      "lunar_irradiance": 0.0,
+      "near_moon_sky_luma": 1.094766516261607e-08,
+      "opposite_azimuth_at_same_elevation_luma": 1.0946672065202563e-08,
+      "zenith_luma": 6.777834553681195e-09
+    },
+    "displayed_luma": {
+      "glsl": {
+        "sky_patch": 4.2086,
+        "sand_patch": 2.2808,
+        "yucca_shadow": 2.2808,
+        "lower_half": 2.2808
+      },
+      "blender": {
+        "sky_patch": 2.4934,
+        "sand_patch": 1.1404,
+        "yucca_shadow": 1.1404,
+        "lower_half": 1.1404
+      }
+    }
+  },
+  "overcast_lunar_sky": {
+    "scene_linear_sky": {
+      "lunar_irradiance": 4.6147785237879325e-06,
+      "near_moon_sky_luma": 2.2888103504103503e-06,
+      "opposite_azimuth_at_same_elevation_luma": 6.236048152283044e-07,
+      "zenith_luma": 4.904076399043333e-07
+    },
+    "displayed_luma": {
+      "glsl": {
+        "sky_patch": 22.2126,
+        "sand_patch": 17.5656,
+        "yucca_shadow": 18.2808,
+        "lower_half": 18.2808
+      },
+      "blender": {
+        "sky_patch": 44.9278,
+        "sand_patch": 37.9094,
+        "yucca_shadow": 38.837199999999996,
+        "lower_half": 38.122
+      }
+    }
+  },
+  "overcast_solar_only": {
+    "scene_linear_sky": {
+      "lunar_irradiance": 0.0,
+      "near_moon_sky_luma": 3.0844933255260503e-09,
+      "opposite_azimuth_at_same_elevation_luma": 3.1499234602533546e-09,
+      "zenith_luma": 3.1210330436126644e-09
+    },
+    "displayed_luma": {
+      "glsl": {
+        "sky_patch": 0.2126,
+        "sand_patch": 2.9186,
+        "yucca_shadow": 2.9186,
+        "lower_half": 3.6338
+      },
+      "blender": {
+        "sky_patch": 0.0,
+        "sand_patch": 5.0446,
+        "yucca_shadow": 5.2572,
+        "lower_half": 5.2572
+      }
+    }
+  }
+}
