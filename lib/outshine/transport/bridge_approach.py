@@ -101,7 +101,9 @@ def fit_approach(line, deck, span, terrain, width, length):
     )
 
 
-def earthwork_meshes(ground, faces, earthwork, material, rim_height=None):
+def earthwork_meshes(
+    ground, faces, earthwork, material, rim_height=None, *, wall_material="bridge deck"
+):
     used, remap = np.unique(faces, return_inverse=True)
     ground = ground[used]
     faces = remap.reshape(faces.shape)
@@ -120,7 +122,7 @@ def earthwork_meshes(ground, faces, earthwork, material, rim_height=None):
         walls = np.concatenate((top[edges], ground[edges[:, ::-1]]), axis=1)
         faces = np.arange(walls.size // 3).reshape(-1, 4)
         yield (
-            "bridge deck",
+            wall_material,
             walls.reshape(-1, 3),
             faces[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3),
         )
