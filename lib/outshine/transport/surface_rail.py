@@ -236,8 +236,11 @@ def _parallel_overpass_groups(candidates, overpasses):
             yield tuple(axes), outline
 
 
-def _approach_adjustment(axes, fitted, height, tunnels, overpasses):
+def _parallel_approaches(axes, fitted, height, tunnels, overpasses):
     maximum = 0.0
+    end_heights = (
+        {} if any(getattr(cover, "at_grade", False) for cover in overpasses) else None
+    )
     for axis in axes:
         if axis in fitted:
             bed = fitted[axis][0].surface.mesh
@@ -250,7 +253,11 @@ def _approach_adjustment(axes, fitted, height, tunnels, overpasses):
                 return None
         prior = height(bed.vertices[:, :2]) + BALLAST_DEPTH
         maximum = max(maximum, float(abs(bed.vertices[:, 2] - prior).max()))
-    return maximum
+        if end_heights is not None:
+            end_heights[axis.coords[0]], end_heights[axis.coords[-1]] = bed.vertices[
+                [0, -1], 2
+            ]
+    return maximum, end_heights
 
 
 def _fit_parallel_overpasses(
@@ -272,9 +279,10 @@ def _fit_parallel_overpasses(
             t for t in tunnels if outline.intersects(t.footprint.difference(t.openings))
         )
         overhead = tuple(d for d in overpasses if outline.intersects(d.footprint))
-        adjustment = _approach_adjustment(axes, fitted, height, below, overhead)
-        if adjustment is None:
+        approaches = _parallel_approaches(axes, fitted, height, below, overhead)
+        if approaches is None:
             continue
+        adjustment, end_heights = approaches
         bed = fit_rail_bed(
             outline,
             TrackLayout(axes, ()),
@@ -283,6 +291,7 @@ def _fit_parallel_overpasses(
             below,
             overhead,
             approach_adjustment_m=adjustment,
+            end_heights=end_heights,
         )
         if bed is not None:
             found.append(bed.product())

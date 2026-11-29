@@ -435,3 +435,38 @@ class ElevatedRailTest(unittest.TestCase):
         source.features.pop()
         closed = assemble(source, 50)
         self.assertEqual(support_height(closed["rail ballast"], (0, 3)).size, 0)
+
+    def test_station_shares_ballast_across_grade_corrected_tracks(self):
+        centres = (-1.5, 1.5)
+        source = SimpleNamespace(
+            height=lambda xy: 4.0 * np.exp(-0.5 * ((xy[:, 0] - 45.0) / 2.0) ** 2),
+            features=[
+                ("building", shapely.box(-22, -7, 22, 7), {"render_height": 12}),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(-45, y), (45, y)]),
+                        {"class": "rail", "subclass": "rail"},
+                    )
+                    for y in centres
+                ),
+                *(
+                    (
+                        "transportation",
+                        shapely.box(-21, lower, 21, upper),
+                        {"class": "path", "subclass": "platform"},
+                    )
+                    for lower, upper in ((-5.5, -3.5), (3.5, 5.5))
+                ),
+            ],
+        )
+        world = assemble(source, 50)
+        for centre in centres:
+            for station in np.linspace(-30, 30, 61):
+                for head in (-0.75, 0.75):
+                    self.assertTrue(
+                        support_height(
+                            world["rail head"], (station, centre + head)
+                        ).size
+                    )
+        self.assertTrue(support_height(world["rail ballast"], (0, 0)).size)
