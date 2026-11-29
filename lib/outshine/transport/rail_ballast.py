@@ -256,6 +256,7 @@ def _ballast_system(
     approach_adjustment_m,
     connections=(),
     anchors=(),
+    fixed_deck=None,
 ):
     minimum, maximum = np.asarray(outline.bounds).reshape(2, 2)
     if (
@@ -271,9 +272,20 @@ def _ballast_system(
         outline = shapely.snap(outline, knots, CONTACT_M)
         if not outline.is_valid:
             raise ValueError("existing rail anchors split the bed outline")
-    mesh = patch_mesh(
-        outline, lambda xy: terrain(xy) + BALLAST_DEPTH, np.zeros(2), SPACING_M
-    )
+    breaks = ()
+    if fixed_deck is not None:
+        deck_area, deck_height = fixed_deck
+        breaks = tuple(shapely.get_parts(deck_area.boundary))
+        deck_domain = deck_area.buffer(CONTACT_M)
+        shapely.prepare(deck_domain)
+
+    def prior_height(xy):
+        heights = terrain(xy) + BALLAST_DEPTH
+        if fixed_deck is not None:
+            heights[shapely.intersects_xy(deck_domain, *xy.T)] = deck_height
+        return heights
+
+    mesh = patch_mesh(outline, prior_height, np.zeros(2), SPACING_M, breaks=breaks)
     xy, prior, faces = mesh.vertices[:, :2], mesh.vertices[:, 2], mesh.triangles
     surface = xy[faces]
     tree = shapely.STRtree(shapely.polygons(surface))
@@ -294,6 +306,15 @@ def _ballast_system(
     def constrain(rows, maximum):
         matrices.append(sparse.hstack((rows, sparse.csr_matrix(rows.shape))))
         limits.append(np.broadcast_to(maximum, (rows.shape[0],)))
+
+    if fixed_deck is not None:
+        deck_faces = tree.query(deck_area, "intersects")
+        overlap = shapely.intersection(tree.geometries[deck_faces], deck_area)
+        points, owners = shapely.get_coordinates(overlap, return_index=True)
+        indices = deck_faces[owners]
+        rows = face_rows(indices, triangle_weights(surface[indices], points))
+        constrain(rows, deck_height + 1e-8)
+        constrain(-rows, -deck_height + 1e-8)
 
     cap_approaches = tuple(
         substring(anchor.continuation, 0, min(anchor.continuation.length, SPACING_M))
@@ -347,7 +368,9 @@ def _ballast_system(
             )
         tracks.append(pitch)
 
-    _fit_course_ends(ends, constrain, pin_terrain=not (connections or anchors))
+    _fit_course_ends(
+        ends, constrain, pin_terrain=not (connections or anchors or fixed_deck)
+    )
     matrix = sparse.vstack(matrices, format="csr")
     bounds = np.concatenate(limits)
     earthwork = MAXIMUM_BED_ADJUSTMENT_M + approach_adjustment_m
@@ -397,6 +420,7 @@ def fit_shared_ballast(
     overpasses=(),
     approach_adjustment_m=0.0,
     anchors=(),
+    fixed_deck=None,
 ):
     system = _ballast_system(
         outline,
@@ -406,6 +430,7 @@ def fit_shared_ballast(
         overpasses,
         approach_adjustment_m,
         anchors=anchors,
+        fixed_deck=fixed_deck,
     )
     size = len(system.mesh.vertices)
     heights, height_limits, grades, grade_targets = _anchor_constraints(

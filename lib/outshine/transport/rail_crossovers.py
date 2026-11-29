@@ -28,7 +28,7 @@ class RailGeometry:
 
 @dataclass(frozen=True, slots=True)
 class _Contact:
-    host: int
+    host: int | None
     point: shapely.Point
     station: float
 
@@ -137,7 +137,7 @@ def _derived_node(template, point):
     return replace(template, point=tuple(round(c) for c in point))
 
 
-def recover_rail_crossovers(paths, cells):
+def recover_rail_crossovers(paths, cells, structure_joints=()):
     ground = [
         i
         for i, path in enumerate(paths)
@@ -186,6 +186,8 @@ def recover_rail_crossovers(paths, cells):
         known = tuple(
             _Contact(lookup[next(iter(owners))], shapely.Point(node.point), station)
             if owners
+            else _Contact(None, shapely.Point(node.point), station)
+            if node in structure_joints
             else None
             for owners, node, station in zip(
                 neighbours, (start, end), (0.0, axis.length), strict=True

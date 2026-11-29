@@ -12,6 +12,7 @@ from outshine.transport.elevated_rail import (
 )
 from outshine.transport.rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_ballast import SPACING_M
+from outshine.transport.rail_deck_crossing import fit_deck_crossing
 from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.rail_routes import surface_rail_courses, surface_rail_lines
 from outshine.transport.rail_switch_hardware import plan_switch_hardware
@@ -28,6 +29,73 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailDiamondTest(unittest.TestCase):
+    def test_mapped_deck_port_is_retained_in_the_crossing_candidate(self):
+        rail = {"class": "rail", "subclass": "rail"}
+        tiles = {
+            WEST: layer(
+                way(1, [(8, 48), (121, 48)], rail),
+                way(2, [(8, 64), (121, 64)], rail),
+                way(3, [(31, 47), (107, 63)], rail | {"service": "crossover"}),
+                way(4, [(8, 42), (31, 47)], rail | {"brunnel": "bridge", "layer": 1}),
+                extent=128,
+            )
+        }
+        graph = route_graph(tiles)
+        [portal] = graph.portals
+        [crossover] = graph.deck_rail_geometry.crossovers
+        self.assertIn(portal.ground, crossover.turnouts)
+        self.assertEqual(len(crossover.crossings), 1)
+        self.assertNotIn(portal.ground, graph.rail_geometry.crossovers[0].turnouts)
+
+    def test_shallow_crossing_spans_a_supported_deck_and_ground(self):
+        ground = tuple(
+            shapely.LineString([(-4, -4 * slope), (42, 42 * slope)])
+            for slope in (0, 0.07)
+        )
+        tracks = tuple(
+            shapely.LineString([(-42, -42 * slope), (-4, -4 * slope)])
+            for slope in (0, 0.07)
+        )
+        outline = shapely.union_all(
+            shapely.buffer(ground, BALLAST_WIDTH / 2, cap_style="flat"), grid_size=1e-6
+        )
+        deck = ElevatedRailDeck(
+            shapely.union_all(
+                shapely.buffer(tracks, 2.2, cap_style="flat"), grid_size=1e-6
+            ),
+            tracks,
+            tracks,
+            (),
+            np.array([1.0, 0.0]),
+            0.8,
+            "rail",
+            (),
+        )
+        layout = TrackLayout((), (), (RailDiamond(frozenset(range(4)), ground),))
+        self.assertIsNone(plan_switch_hardware(layout, ground, outline))
+        formation, hardware = fit_deck_crossing(
+            outline,
+            layout,
+            (deck,),
+            shapely.box(-42, -14, 42, 14),
+            lambda xy: np.zeros(len(xy)),
+            (),
+            (),
+            (),
+        )
+        self.assertEqual(
+            set(formation.deck_hardware), {(id(deck), track) for track in tracks}
+        )
+        on_deck = np.array([[-40.0, 0.0], [-18.0, -0.6], [-5.0, 0.0]])
+        self.assertFalse(shapely.intersects_xy(formation.footprint, *on_deck.T).any())
+        floor = formation.surface.partition_heights
+        np.testing.assert_allclose(
+            floor(on_deck), deck.elevation + BALLAST_DEPTH, atol=2e-7
+        )
+        self.assertGreater(
+            sum(len(faces) for name, _, faces in hardware if name == "rail head"), 0
+        )
+
     def _fixture(self, *, segmented=False, perpendicular=False, turnout=False):
         across = (
             [(64, 9), (64, 64), (64, 119)]
