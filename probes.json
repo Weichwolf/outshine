@@ -1,0 +1,77 @@
+{
+  "timestamp": "2017-09-06T12:30:51+00:00",
+  "eye_m": 60.148087989120754,
+  "aerosol_sea_level_per_km": 0.1452285509905528,
+  "aerosol_only_direct_sun_fraction": [
+    0.7814928237454175,
+    0.7814928237454174,
+    0.7814928237454174
+  ],
+  "sun_altitude_deg": 42.23269495541654,
+  "probes": {
+    "sky_above_horizon": {
+      "pixel": [
+        640,
+        75
+      ],
+      "surface": null,
+      "glsl_measured_luma": 69.45039999999999,
+      "glsl_zero_luma": 171.3158,
+      "blender_measured_luma": 114.0252,
+      "blender_zero_luma": 187.9066
+    },
+    "offshore_horizon": {
+      "pixel": [
+        640,
+        105
+      ],
+      "surface": "regional water",
+      "distance_m": 2927.037320357508,
+      "aerosol_only_direct_fraction": 0.6605709886036487,
+      "glsl_measured_luma": 68.0934,
+      "glsl_zero_luma": 161.24759999999998,
+      "blender_measured_luma": 106.3072,
+      "blender_zero_luma": 181.55360000000002
+    },
+    "open_ocean": {
+      "pixel": [
+        720,
+        215
+      ],
+      "surface": "regional water",
+      "distance_m": 369.0407320402599,
+      "aerosol_only_direct_fraction": 0.9490684014604307,
+      "glsl_measured_luma": 61.117000000000004,
+      "glsl_zero_luma": 65.2838,
+      "blender_measured_luma": 100.5566,
+      "blender_zero_luma": 107.7956
+    },
+    "near_water": {
+      "pixel": [
+        640,
+        329
+      ],
+      "surface": "water",
+      "distance_m": 189.28976979758926,
+      "aerosol_only_direct_fraction": 0.9735435639824767,
+      "glsl_measured_luma": 55.76519999999999,
+      "glsl_zero_luma": 58.561800000000005,
+      "blender_measured_luma": 93.567,
+      "blender_zero_luma": 98.93839999999999
+    },
+    "foreground": {
+      "pixel": [
+        599,
+        477
+      ],
+      "surface": "ground",
+      "distance_m": 106.75771432336134,
+      "aerosol_only_direct_fraction": 0.985030035011977,
+      "glsl_measured_luma": 54.0378,
+      "glsl_zero_luma": 60.3908,
+      "blender_measured_luma": 98.45899999999999,
+      "blender_zero_luma": 107.59939999999999
+    }
+  },
+  "cloud_sun_fraction": 1.0
+}

@@ -1,0 +1,32 @@
+{
+  "panorama": {
+    "edge_row": 43,
+    "sky_luma": 151.9564,
+    "water_luma": 78.46979999999999,
+    "michelson_contrast": 0.3189159913239033
+  },
+  "glsl_measured": {
+    "edge_row": 95,
+    "sky_luma": 68.4504,
+    "water_luma": 68.306,
+    "michelson_contrast": 0.0010558920825643593
+  },
+  "glsl_zero": {
+    "edge_row": 91,
+    "sky_luma": 166.8946,
+    "water_luma": 177.9588,
+    "michelson_contrast": 0.03208377820836333
+  },
+  "blender_measured": {
+    "edge_row": 95,
+    "sky_luma": 112.81259999999999,
+    "water_luma": 107.5198,
+    "michelson_contrast": 0.02402188693083716
+  },
+  "blender_zero": {
+    "edge_row": 91,
+    "sky_luma": 185.76619999999997,
+    "water_luma": 190.9748,
+    "michelson_contrast": 0.013825413214914274
+  }
+}
