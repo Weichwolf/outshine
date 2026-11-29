@@ -72,6 +72,17 @@ class _BallastSystem:
     anchors: tuple
 
 
+@dataclass(frozen=True, slots=True)
+class _ConnectedProfile:
+    matrix: sparse.csr_matrix
+    limits: np.ndarray
+    bounds: list
+    cost: np.ndarray
+    bed_contact: sparse.csr_matrix
+    profile_contact: sparse.csr_matrix
+    expected: np.ndarray
+
+
 def _fit_course_ends(ends, constrain, *, pin_terrain):
     for coincident in ends.values():
         joined = set()
@@ -482,6 +493,57 @@ def fit_shared_ballast(
     return Mesh(np.c_[xy, fitted], system.mesh.triangles), report
 
 
+def _solve_connected_profiles(bed, profiles):
+    size = len(bed.mesh.vertices)
+    bounds = [*bed.bounds, *(bound for profile in profiles for bound in profile.bounds)]
+    offsets = np.cumsum([len(bed.bounds), *(len(p.bounds) for p in profiles)])
+    contacts = []
+    for profile, offset in zip(profiles, offsets[:-1], strict=True):
+        count = profile.bed_contact.shape[0]
+        contacts.append(
+            sparse.hstack(
+                (
+                    profile.bed_contact,
+                    sparse.csr_matrix((count, offset - size)),
+                    profile.profile_contact,
+                    sparse.csr_matrix(
+                        (count, len(bounds) - offset - len(profile.bounds))
+                    ),
+                )
+            )
+        )
+    matrix = sparse.block_diag(
+        (bed.matrix, *(p.matrix for p in profiles)), format="csr"
+    )
+    limits = np.concatenate((bed.limits, *(p.limits for p in profiles)))
+    anchor_bounds, anchor_limits, anchor_grades, anchor_targets = _anchor_constraints(
+        bed.anchors, len(bounds)
+    )
+    if anchor_bounds:
+        matrix = sparse.vstack((matrix, *anchor_bounds), format="csr")
+        limits = np.concatenate((limits, *anchor_limits))
+    seam = sparse.vstack((*contacts, *anchor_grades), format="csr")
+    expected = np.concatenate((*(p.expected for p in profiles), *anchor_targets))
+    fit = linprog(
+        np.concatenate((np.zeros(size), np.ones(size), *(p.cost for p in profiles))),
+        A_ub=matrix,
+        b_ub=limits,
+        A_eq=seam,
+        b_eq=expected,
+        bounds=bounds,
+        method="highs",
+        options={"time_limit": 20},
+    )
+    if not fit.success:
+        raise ValueError(fit.message)
+    if (
+        np.max(matrix @ fit.x - limits) > 1e-7
+        or np.max(abs(seam @ fit.x - expected)) > 1e-7
+    ):
+        raise ValueError("coupled rail profile violates a fit constraint")
+    return fit.x[:size], np.split(fit.x, offsets[:-1])[1:]
+
+
 def fit_connected_rail_ballast(
     outline,
     courses,
@@ -506,10 +568,7 @@ def fit_connected_rail_ballast(
         connections,
         anchors,
     )
-    size = len(bed.mesh.vertices)
-    matrices, limits, bounds = [bed.matrix], [bed.limits], list(bed.bounds)
-    costs = [np.r_[np.zeros(size), np.ones(size)]]
-    eq_rows, offsets = [], []
+    profiles = []
     for connection, (height, grade) in zip(connections, bed.connections, strict=True):
         section, end = connection.section, connection.bore_end
         known = (
@@ -537,62 +596,25 @@ def fit_connected_rail_ballast(
             ),
             shape=(count + 1, len(box)),
         )
-        eq_rows.append((sparse.vstack((height, grade), format="csr"), bore_rows))
-        offsets.append(len(bounds))
-        matrices.append(block)
-        limits.append(rhs)
-        bounds.extend(box)
-        costs.append(np.r_[np.zeros(n), np.ones(n), 0.0])
-    linked = []
-    for (dry, bore), offset in zip(eq_rows, offsets, strict=True):
-        count = dry.shape[0]
-        linked.append(
-            sparse.hstack(
-                (
-                    dry,
-                    sparse.csr_matrix((count, offset - size)),
-                    bore,
-                    sparse.csr_matrix((count, len(bounds) - offset - bore.shape[1])),
-                )
+        profiles.append(
+            _ConnectedProfile(
+                block,
+                rhs,
+                box,
+                np.r_[np.zeros(n), np.ones(n), 0.0],
+                sparse.vstack((height, grade), format="csr"),
+                bore_rows,
+                np.zeros(count + 1),
             )
         )
-    matrix = sparse.block_diag(matrices, format="csr")
-    limits = np.concatenate(limits)
-    expected = [np.zeros(row.shape[0]) for row in linked]
-    anchor_bounds, anchor_limits, anchor_grades, anchor_targets = _anchor_constraints(
-        bed.anchors, len(bounds)
-    )
-    linked.extend(anchor_grades)
-    expected.extend(anchor_targets)
-    if anchor_bounds:
-        matrix = sparse.vstack((matrix, *anchor_bounds), format="csr")
-        limits = np.concatenate((limits, *anchor_limits))
-    seam = sparse.vstack(linked, format="csr")
-    expected = np.concatenate(expected)
-    fit = linprog(
-        np.concatenate(costs),
-        A_ub=matrix,
-        b_ub=limits,
-        A_eq=seam,
-        b_eq=expected,
-        bounds=bounds,
-        method="highs",
-        options={"time_limit": 20},
-    )
-    if not fit.success:
-        raise ValueError(fit.message)
-    if (
-        np.max(matrix @ fit.x - limits) > 1e-7
-        or np.max(abs(seam @ fit.x - expected)) > 1e-7
-    ):
-        raise ValueError("coupled rail profile violates a fit constraint")
+    heights, fitted = _solve_connected_profiles(bed, profiles)
     bores = tuple(
-        tunnel_surface(c.section, fit.x[i : i + len(c.section.station)], c.clearance_m)
-        for i, c in zip(offsets, connections, strict=True)
+        tunnel_surface(c.section, z[: len(c.section.station)], c.clearance_m)
+        for c, z in zip(connections, fitted, strict=True)
     )
     if any(bore is None for bore in bores):
         raise ValueError("coupled rail profile does not cover its required bore")
-    mesh = Mesh(np.c_[bed.mesh.vertices[:, :2], fit.x[:size]], bed.mesh.triangles)
+    mesh = Mesh(np.c_[bed.mesh.vertices[:, :2], heights], bed.mesh.triangles)
     surface = SurfaceSampler(mesh, xy_tolerance_m=3e-6, height_tolerance_m=CONTACT_M)
     for connection, bore in zip(connections, bores, strict=True):
         edge = bore.points[connection.bore_end]
