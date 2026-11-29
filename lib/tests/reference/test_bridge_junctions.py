@@ -25,9 +25,10 @@ class BridgeJunctionTest(unittest.TestCase):
         water = box(-12, -110, 12, 110)
         deck = box(-20, -15, 20, 15)
         road = {"class": "primary"}
-        axis = LineString([(-20, 0), (31, 0)])
+        axis = LineString([(-17.5, 0), (31, 0)])
         span = WaterSpan(np.array([-20, 0]), np.array([1, 0]), 40, 3, 0)
-        crossing = WaterCrossing(deck, span, axis.buffer(3.5).intersection(deck), 1)
+        pavement = axis.buffer(3.5, cap_style="flat").intersection(deck)
+        crossing = WaterCrossing(deck, span, pavement, 1)
         source = SimpleNamespace(
             height=lambda xy: 1.5 - 3.5 * np.clip((9 - abs(xy[:, 0])) / 6, 0, 1),
             datum=0,
@@ -37,7 +38,7 @@ class BridgeJunctionTest(unittest.TestCase):
             features=[
                 ("water", water, {}),
                 ("transportation", axis, road | {"brunnel": "bridge", "layer": 1}),
-                ("transportation", LineString([(-105, 0), (-20, 0)]), road),
+                ("transportation", LineString([(-105, 0), (-17.5, 0)]), road),
                 ("transportation", LineString([(31, 0), (105, 0)]), road),
             ],
         )

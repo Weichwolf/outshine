@@ -210,7 +210,8 @@ def deck_bank_contacts(features, crossings, water):
     endpoints, routes = bridge_routes(features)
     planned = []
     for crossing in crossings:
-        deck, pavement = crossing.footprint, crossing.pavement
+        deck = crossing.footprint
+        paving = [crossing.pavement]
         extensions = []
         for route, mode, width in crossing_routes(crossing, endpoints, routes):
             if mode == "tram":
@@ -218,6 +219,8 @@ def deck_bank_contacts(features, crossings, water):
             connected = route_with_banks(route, endpoints[mode])
             nearby = crossing.footprint.buffer(width / 2, quad_segs=2)
             contact = route_area(connected, width).intersection(nearby)
+            if mode == "road" and not crossing.inferred_carriageway:
+                paving.append(contact.intersection(deck))
             for extension in shapely.get_parts(
                 contact.difference(deck, grid_size=1e-6)
             ):
@@ -232,13 +235,17 @@ def deck_bank_contacts(features, crossings, water):
                     deck = joined
                     extensions.append(extension)
                     if mode == "road":
-                        pavement = pavement.union(extension, grid_size=1e-6)
-        if extensions:
+                        paving.append(extension)
+        if extensions or len(paving) > 1:
             crossing = replace(
                 crossing,
                 footprint=shapely.orient_polygons(deck),
-                pavement=pavement,
-                bank_contact=shapely.union_all(extensions),
+                pavement=shapely.union_all(paving),
+                bank_contact=(
+                    shapely.union_all(extensions)
+                    if extensions
+                    else crossing.bank_contact
+                ),
             )
         planned.append(crossing)
     return planned
