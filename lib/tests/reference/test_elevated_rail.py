@@ -12,6 +12,60 @@ from outshine.world.scene import support_height
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_subway_clears_low_roof_and_joins_both_sides_of_station(self):
+        low_roof = shapely.box(-49, -12, -31, 12)
+        station = shapely.box(10, -11, 50, 11)
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.array([111000, 111000]),
+            features=[
+                ("building", low_roof, {"render_height": 3.6}),
+                ("building", station, {"render_height": 15}),
+                (
+                    "building",
+                    shapely.box(6, -14, 58, 14),
+                    {"hide_3d": True, "render_height": 5},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(-66, -24), (-66, 24)]),
+                    {"class": "minor"},
+                ),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(-110, y), (110, y)]),
+                        {"class": "transit", "subclass": "subway", "brunnel": "bridge"},
+                    )
+                    for y in (-3, 3)
+                ),
+                (
+                    "transportation",
+                    shapely.box(12, -1, 48, 1),
+                    {"class": "path", "subclass": "platform"},
+                ),
+            ],
+        )
+        meshes = assemble(source, 120)
+        for x in (-70, -40, 9.99, 10.01, 30, 49.99, 50.01, 75):
+            for y in (-3, 3):
+                ballast = support_height(meshes["rail ballast"], (x, y)).max()
+                self.assertAlmostEqual(ballast, 6.13)
+                self.assertAlmostEqual(
+                    support_height(meshes["rail head"], (x, y + 1.435 / 2)).max(),
+                    ballast + 0.352,
+                )
+        self.assertGreater(support_height(meshes["bridge deck"], (-40, 0)).min(), 3.6)
+        self.assertAlmostEqual(support_height(meshes["paving"], (30, 0)).max(), 7.282)
+
+        source.features.pop()
+        closed = assemble(source, 120)
+        self.assertEqual(support_height(closed["rail ballast"], (30, 3)).size, 0)
+        self.assertGreater(support_height(closed["rail ballast"], (75, 3)).size, 0)
+
     def test_curved_subway_crossing_stays_inside_its_track_corridor(self):
         inner = shapely.LineString(
             [(-60, -40), (-25, -39), (0, -26), (18, 0), (26, 35), (27, 58)]
