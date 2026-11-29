@@ -43,10 +43,10 @@ The corpus and checked output are tracked under [#2215](https://github.com/Weich
 and [#2208](https://github.com/Weichwolf/outshine/issues/2208).
 
 [`supplemental.json`](supplemental.json) adds cases outside the fixed 300 and
-reuses their source receipts by tile key. The Brisbane rail tunnel records
-both endpoint pairs of a single multi-part source feature. Each pair demands
-its own two mapped ground contacts and a continuous separate bore. This case
-tests geometry and materials under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+reuses their source receipts by tile key. The Brisbane case distinguishes two
+bores in one source feature. Miraflores follows one bore into two clipped surface
+approaches. Both require mapped ground contacts and check geometry and
+materials under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

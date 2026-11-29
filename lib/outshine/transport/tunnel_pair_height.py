@@ -1,4 +1,4 @@
-"""Fit two tunnel floors and the surface above them in one constrained solve."""
+"""Fit tunnel floors and their surface cover in one constrained solve."""
 
 import numpy as np
 import shapely
@@ -91,7 +91,16 @@ def _surface_limits(index, vertices, faces, eligible, roads):
 
 
 def fit_shared_terrain(
-    sections, systems, index, vertices, faces, frozen, roads, *, allow_minimum=True
+    sections,
+    systems,
+    index,
+    vertices,
+    faces,
+    frozen,
+    roads,
+    *,
+    allow_minimum=True,
+    conform_portals=True,
 ):
     xy = vertices[:, :2]
     packed = shapely.union_all([section.footprint for section in sections])
@@ -120,18 +129,19 @@ def fit_shared_terrain(
                 (sparse.csr_matrix((matrix.shape[0] - change.shape[0], free)), change)
             )
         )
-        contact = _portal_rows(
-            section, index, vertices, faces, eligible, offsets[i], columns
-        )
-        if contact is None:
-            return None
-        eq, eq_rhs, seam, seam_rhs = contact
-        pins.append(eq)
-        pin_values.append(eq_rhs)
-        seams.extend((seam, -seam))
-        seam_values.extend(
-            (seam_rhs + PORTAL_GRADE_TOLERANCE, -seam_rhs + PORTAL_GRADE_TOLERANCE)
-        )
+        if conform_portals:
+            contact = _portal_rows(
+                section, index, vertices, faces, eligible, offsets[i], columns
+            )
+            if contact is None:
+                return None
+            eq, eq_rhs, seam, seam_rhs = contact
+            pins.append(eq)
+            pin_values.append(eq_rhs)
+            seams.extend((seam, -seam))
+            seam_values.extend(
+                (seam_rhs + PORTAL_GRADE_TOLERANCE, -seam_rhs + PORTAL_GRADE_TOLERANCE)
+            )
     surface, upper = _surface_limits(index, vertices, faces, eligible, roads)
     upper_rows = sparse.hstack((sparse.csr_matrix((len(upper), columns)), surface))
     terrain = sparse.vstack(cover_rows, format="csr")
@@ -141,13 +151,15 @@ def fit_shared_terrain(
     if constraints.shape[0] > BUDGET.max_faces:
         return None
     rhs = np.concatenate([*(system[1] for system in systems), upper, *seam_values])
-    equality = sparse.vstack(pins, format="csr")
-    known = np.concatenate(pin_values)
+    equality = sparse.vstack(pins, format="csr") if pins else None
+    known = np.concatenate(pin_values) if pins else None
 
     def signed(matrix):
         return sparse.hstack((matrix, -matrix[:, -free:]), format="csc")
 
-    constraints, equality = signed(constraints), signed(equality)
+    constraints = signed(constraints)
+    if equality is not None:
+        equality = signed(equality)
     cost = np.ones(columns + 2 * free)
     limits = [bound for system in systems for bound in system[2]]
     for section, offset in zip(sections, offsets[:-1], strict=True):
@@ -173,7 +185,10 @@ def fit_shared_terrain(
         if (
             not np.all(np.isfinite(fit.x))
             or np.max(constraints @ fit.x - rhs) > SOLVE_TOLERANCE
-            or np.max(abs(equality @ fit.x - known)) > SOLVE_TOLERANCE
+            or (
+                equality is not None
+                and np.max(abs(equality @ fit.x - known)) > SOLVE_TOLERANCE
+            )
         ):
             continue
         delta = fit.x[columns : columns + free] - fit.x[columns + free :]

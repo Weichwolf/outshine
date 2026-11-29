@@ -34,6 +34,37 @@
         "the two bores stay separate with uninterrupted overhead support",
         "both approaches and the interior show coherent portal, lining and ballast materials"
       ]
+    },
+    {
+      "id": "na-panama-miraflores-rail-tunnel",
+      "split": "development",
+      "family": "rail-tunnel",
+      "at": [9.005998665, -79.594329895],
+      "radius_m": 208,
+      "tiles": [
+        "12/1142/1944",
+        "12/1142/1945",
+        "14/4569/7779",
+        "14/4569/7780",
+        "14/4570/7779",
+        "14/4570/7780"
+      ],
+      "evidence": [
+        ["14/4569/7780", "transportation", 524610732, {"brunnel": "tunnel", "class": "rail", "layer": -1, "subclass": "rail"}]
+      ],
+      "bores": [
+        [[9.00643842, -79.59519625], [9.00555891, -79.59346354]]
+      ],
+      "views_bore": [
+        {"from": "first", "sections_outside": 10, "eye_m": 1.85},
+        {"from": "last", "sections_outside": 10, "eye_m": 1.85}
+      ],
+      "utc": "2026-06-21T15:30:00+00:00",
+      "checks": [
+        "rail deck and hardware continue through both portals up to the crop limit",
+        "all covered sections meet the rail corridor clearance",
+        "both portal views and the bore show continuous concrete and ballast"
+      ]
     }
   ]
 }
