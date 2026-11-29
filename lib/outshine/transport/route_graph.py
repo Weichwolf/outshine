@@ -95,6 +95,13 @@ class RouteGraph:
     def rail_paths(self):
         return self.paths if self.rail_geometry is None else self.rail_geometry.paths
 
+    def bridge_transitions(self, mode):
+        if mode == "motor":
+            return self.bridge_joints
+        if mode in {"walk", "bicycle"}:
+            return route_bridge_joints(self.paths, mode=mode)
+        return ()
+
     def connections(self, mode):
         """Yield directed source links. Structures still require a feasible height fit."""
         emitted = set()
@@ -113,12 +120,11 @@ class RouteGraph:
                 yield portal.ground, portal.structure
             if mode in portal.exit_modes:
                 yield portal.structure, portal.ground
-        if mode == "motor":
-            for joint in self.bridge_joints:
-                if joint.to_upper:
-                    yield joint.lower, joint.upper
-                if joint.to_lower:
-                    yield joint.upper, joint.lower
+        for joint in self.bridge_transitions(mode):
+            if joint.to_upper:
+                yield joint.lower, joint.upper
+            if joint.to_lower:
+                yield joint.upper, joint.lower
 
 
 def _mode_defaults(kind, subclass):

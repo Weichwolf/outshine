@@ -261,6 +261,29 @@ def _curvature_cost(xy, faces, centres, coefficients):
     return bend.T @ bend
 
 
+def _corridor_grades(panels, xy, faces, coefficients, corridors):
+    index = shapely.STRtree(panels)
+    rows, bounds = [], []
+    for axis, width, along, cross in corridors:
+        points = np.asarray(axis.coords)
+        step = np.diff(points, axis=0)
+        lengths = np.linalg.norm(step, axis=1)
+        valid = lengths > 1e-8
+        ends = np.stack((points[:-1], points[1:]), axis=1)[valid]
+        segments = shapely.linestrings(ends)
+        direction = step[valid] / lengths[valid, None]
+        bands = shapely.buffer(segments, width / 2, quad_segs=2)
+        segment, face = index.query(bands, "intersects")
+        area = shapely.area(shapely.intersection(bands[segment], panels[face]))
+        segment, face = segment[area > 1e-9], face[area > 1e-9]
+        forward = direction[segment]
+        frame = np.stack((forward, forward[:, ::-1] * [1, -1]), axis=1)
+        weights = np.einsum("fij,fjk->fik", frame, coefficients[face])
+        rows.append(_gradient_matrix(faces[face], weights, len(xy))[:, : len(xy)])
+        bounds.append(np.tile([along, cross], len(face)))
+    return vstack(rows, format="csc"), np.concatenate(bounds)
+
+
 def fit_bridge_surface(
     surface,
     axes,
@@ -273,6 +296,7 @@ def fit_bridge_surface(
     *,
     slab_depth=SLAB_DEPTH,
     clearance_floors=(),
+    bounded_corridors=(),
 ):
     xy, faces = surface.vertices[:, :2], surface.triangles
     anchor = shapely.union_all(anchor_edges)
@@ -291,6 +315,12 @@ def fit_bridge_surface(
     grades, limits = _grade_limits(
         xy, faces, centres, axes, road_limits, anchor, coefficients
     )
+    if bounded_corridors:
+        rows, bounds = _corridor_grades(
+            panels, xy, faces, coefficients, bounded_corridors
+        )
+        grades = vstack((grades, rows), format="csc")
+        limits = np.r_[limits, bounds]
     weight = np.bincount(
         faces.ravel(), np.repeat(shapely.area(panels) / 3, 3), minlength=len(xy)
     )

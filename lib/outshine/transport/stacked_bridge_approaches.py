@@ -1,6 +1,6 @@
 """Connect a stacked roadway to its mapped shore links."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 
 import numpy as np
@@ -10,6 +10,7 @@ from shapely.ops import substring
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.terrain.ground_surface import (
+    ROAD_WIDTH,
     indexed_surface_elevations,
     partition_triangles,
     route_area,
@@ -17,6 +18,7 @@ from outshine.terrain.ground_surface import (
 from outshine.transport.bridge_approaches import DESIGN_TIE_IN_M
 from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.bridges import ROAD_GUARD_SHOULDER_M
+from outshine.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.transport.road_bridge_networks import fit_bridge_surface
 from outshine.transport.road_bridges import BridgeGround, _lower_routes
 from outshine.transport.road_grades import GRADE_LIMITS, carriageway_width
@@ -30,6 +32,7 @@ from outshine.transport.viaducts import (
 
 BANK_TRANSITION_MARGIN_M = 3.0
 ROAD_CONTACT_REACH_M = 95.0
+SHORE_PATH_CROSSFALL = 0.045
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,7 @@ class StackedBridgeApproach:
     slab_depth: float = SLAB_DEPTH
     relayered_axes: tuple = ()
     replaced_surface: shapely.Geometry | None = None
+    walks: shapely.Geometry = field(default_factory=shapely.Polygon)
 
     @cached_property
     def heights(self):
@@ -67,7 +71,7 @@ class StackedBridgeApproach:
 
 
 @dataclass(frozen=True)
-class _ShoreRoad:
+class _ShoreLink:
     road: shapely.LineString
     axis: shapely.LineString
     pavement: shapely.Geometry
@@ -76,7 +80,9 @@ class _ShoreRoad:
     relay: tuple[int, shapely.LineString] | None = None
 
 
-def _shore_links(deck, rows, contacts, ramps, origin, direction, shore):
+def _shore_links(
+    deck, rows, contacts, ramps, origin, direction, shore, *, mode="motor"
+):
     for road, tags in rows:
         coords = np.asarray(road.coords)
         for end, point in enumerate(coords[[0, -1]]):
@@ -102,21 +108,29 @@ def _shore_links(deck, rows, contacts, ramps, origin, direction, shore):
                 continue
             one_way = tags.get("oneway")
             enters = bool(end) if one_way in (-1, "-1") else not end
-            if one_way in (1, -1, "1", "-1", "yes") and not (
-                contact.entry if enters else contact.exit
+            if (
+                mode != "walk"
+                and one_way in (1, -1, "1", "-1", "yes")
+                and not (contact.entry if enters else contact.exit)
             ):
                 continue
             ground = contact if relay is None else encounter.ground
             approach = shapely.LineString(ground.points)
-            reach = ROAD_CONTACT_REACH_M if relay is None else DESIGN_TIE_IN_M
-            length = min(reach, approach.length - 5)
-            if length < 20:
+            if mode == "motor":
+                reach = ROAD_CONTACT_REACH_M if relay is None else DESIGN_TIE_IN_M
+                length = min(reach, approach.length - 5)
+                minimum = 20
+                width = carriageway_width(tags)
+            else:
+                length = min(DESIGN_TIE_IN_M, approach.length - 2)
+                minimum = 4
+                width = ROAD_WIDTH["path"]
+            if length < minimum:
                 continue
             tail = substring(approach, 0, length)
             xy = np.asarray(tail.coords)
             forward = xy[-2] - xy[-1]
             side = forward[::-1] * [-1, 1] / np.linalg.norm(forward)
-            width = carriageway_width(tags)
             anchor = shapely.LineString(
                 xy[-1] + np.outer([-width / 2, width / 2], side)
             )
@@ -128,7 +142,7 @@ def _shore_links(deck, rows, contacts, ramps, origin, direction, shore):
             pavement = route_area(substring(axis, 0, reach), width)
             if relay is None:
                 pavement = pavement.difference(deck.footprint)
-            yield _ShoreRoad(road, axis, pavement, anchor, tail, relay)
+            yield _ShoreLink(road, axis, pavement, anchor, tail, relay)
             break
 
 
@@ -167,7 +181,17 @@ def _anchor_cuts(anchors, footprint):
 
 
 def _fit_shore(
-    source, deck, water, rows, contacts, context, ramps, grid, end, clearance_floors
+    source,
+    deck,
+    water,
+    rows,
+    contacts,
+    context,
+    ramps,
+    grid,
+    end,
+    clearance_floors,
+    active=(),
 ):
     origin = deck.origin + end * deck.length * deck.direction
     direction = (-1 if end else 1) * deck.direction
@@ -178,6 +202,13 @@ def _fit_shore(
     links = tuple(_shore_links(deck, rows, contacts, ramps, origin, direction, shore))
     if not links:
         return None
+    walk_links = tuple(
+        link
+        for (road, tags), mode, mapped in active
+        for link in _shore_links(
+            deck, ((road, tags),), {}, mapped, origin, direction, shore, mode=mode
+        )
+    )
     sides = direction[::-1] * [-1, 1]
     xy = shapely.get_coordinates(deck.footprint) - origin
     lo, hi = (xy @ sides).min() - 1, (xy @ sides).max() + 1
@@ -203,10 +234,14 @@ def _fit_shore(
             return None
         replaced = dry
         dry = deck.footprint.intersection(shapely.Polygon(limits(cutoff)))
+    pavement = shapely.union_all([link.pavement for link in links], grid_size=1e-6)
+    walks = shapely.union_all(
+        [link.pavement for link in walk_links], grid_size=1e-6
+    ).difference(pavement)
+    links += walk_links
     anchors = tuple(link.anchor for link in links)
     tails = tuple(link.ground for link in links)
-    pavement = shapely.union_all([link.pavement for link in links], grid_size=1e-6)
-    footprint = shapely.union_all([dry, pavement], grid_size=1e-6)
+    footprint = shapely.union_all([dry, pavement, walks], grid_size=1e-6)
     if footprint.geom_type != "Polygon":
         return None
     mouths = [shapely.Point(tail.coords[0]) for tail in tails]
@@ -214,7 +249,13 @@ def _fit_shore(
     lower_areas = shapely.union_all([area for area, _, _ in lower])
     continuations = {id(link.road): link.axis for link in links}
     axes = [continuations.get(id(road), road) for road, _ in rows]
-    limits = np.array([GRADE_LIMITS[tags["class"]] for _, tags in rows])
+    axes.extend(link.axis for link in walk_links)
+    limits = np.array(
+        [
+            *(GRADE_LIMITS[tags["class"]] for _, tags in rows),
+            *(MAXIMUM_GRADE for _ in walk_links),
+        ]
+    )
     ground = grid(footprint)
     try:
         breaks = _anchor_cuts(anchors, footprint) if relayered else ()
@@ -232,6 +273,10 @@ def _fit_shore(
             ground,
             source,
             clearance_floors=clearance_floors,
+            bounded_corridors=tuple(
+                (link.axis, ROAD_WIDTH["path"], MAXIMUM_GRADE, SHORE_PATH_CROSSFALL)
+                for link in walk_links
+            ),
         )
         if top is None or top.vertices[:, 2].max() > deck.elevation + 2e-6:
             return None
@@ -255,8 +300,9 @@ def _fit_shore(
         top,
         solid,
         _retaining_wall(top, earthworks, ground),
-        relayered_axes=relayered,
+        relayered_axes=(*relayered, *(link.relay for link in walk_links)),
         replaced_surface=replaced,
+        walks=walks,
     )
 
 
@@ -285,30 +331,50 @@ def fit_stacked_bridge_approaches(
     if water.area <= 1e-6 or not rows:
         return deck
     ramps = getattr(source, "road_bridge_ramps", {})
+    active = _path_shore_inputs(source, deck)
 
     def grid(footprint):
         return shore_ground(source, footprint, vertices, quads)
 
-    approaches = tuple(
-        result
-        for end in (0, 1)
+    profiles = []
+    for end in (0, 1):
+        args = source, deck, water, rows, contacts, context, ramps, grid, end
+        profile = _fit_shore(*args, clearance_floors, active)
+        if profile is None and active:
+            profile = _fit_shore(*args, clearance_floors)
+        if profile is not None:
+            profiles.append(profile)
+    return replace(deck, shore_approaches=tuple(profiles)) if profiles else deck
+
+
+def _path_shore_inputs(source, deck):
+    if not deck.walks:
+        return ()
+    mode_ramps = getattr(source, "active_bridge_ramps", {})
+    walk_ids = {key for key, _ in deck.walks}
+    active = []
+    for name, geom, tags in source.features:
         if (
-            result := _fit_shore(
-                source,
-                deck,
-                water,
-                rows,
-                contacts,
-                context,
-                ramps,
-                grid,
-                end,
-                clearance_floors,
-            )
+            name != "transportation"
+            or id(geom) not in walk_ids
+            or geom.geom_type != "LineString"
+        ):
+            continue
+        keys = [
+            (deck.outline_layer, tuple(np.round(p, 6)))
+            for p in (geom.coords[0], geom.coords[-1])
+        ]
+        modes = (
+            ("bicycle", "walk")
+            if tags.get("subclass") == "cycleway"
+            else ("walk", "bicycle")
         )
-        is not None
-    )
-    return replace(deck, shore_approaches=approaches) if approaches else deck
+        for mode in modes:
+            mapped = mode_ramps.get(mode, {})
+            if any(key in mapped for key in keys):
+                active.append(((geom, tags), mode, mapped))
+                break
+    return tuple(active)
 
 
 def stacked_approach_clearances(decks):
@@ -318,7 +384,7 @@ def stacked_approach_clearances(decks):
         walks = shapely.union_all([area for _, area in deck.walks])
         for approach in deck.shore_approaches:
             vertices, faces = approach.top.vertices, approach.top.triangles
-            walk = walks.intersection(approach.footprint)
+            walk = walks.intersection(approach.footprint).union(approach.walks)
             road = approach.pavement.union(deck.pavement, grid_size=1e-6)
             road = road.buffer(ROAD_GUARD_SHOULDER_M, quad_segs=1).intersection(
                 approach.footprint

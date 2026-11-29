@@ -114,13 +114,14 @@ def route_portals(paths):
     return tuple(portal for portal in candidates if counts[portal.ground] == 1)
 
 
-def route_bridge_joints(paths):
+def route_bridge_joints(paths, *, mode="motor"):
     ends = {
         node
         for path in paths
         if path.attributes.domain[0] == "land"
         and path.attributes.domain[2] == "bridge"
-        and "motor" in path.attributes.public_modes
+        and mode in path.attributes.public_modes
+        and (mode == "motor" or path.attributes.kind == "path")
         for node in (path.nodes[0], path.nodes[-1])
         if _structure_end(node) and node.domain[1] > 0
     }
@@ -144,8 +145,8 @@ def route_bridge_joints(paths):
         ((far, (upper_arrive, upper_leave)),) = spokes[upper].items()
         if not opposing_spokes(point, near, far):
             continue
-        to_upper = "motor" in lower_arrive & upper_leave
-        to_lower = "motor" in upper_arrive & lower_leave
+        to_upper = mode in lower_arrive & upper_leave
+        to_lower = mode in upper_arrive & lower_leave
         if to_upper or to_lower:
             joints.append(RouteBridgeJoint(lower, upper, near, to_upper, to_lower))
     return tuple(joints)

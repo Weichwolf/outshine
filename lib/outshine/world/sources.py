@@ -207,6 +207,19 @@ class LocalScene:
             self._road_route_graph, self.metric, self.road_bridge_context[0]
         )
 
+    @cached_property
+    def active_bridge_ramps(self):
+        graph = self._road_route_graph
+        return {
+            mode: mapped_bridge_ramps(
+                graph,
+                self.metric,
+                mapped_approaches(graph, self.metric, mode=mode),
+                mode=mode,
+            )
+            for mode in ("walk", "bicycle")
+        }
+
     def road_bridge_feeders(self, layer, outline):
         return mapped_bridge_feeders(
             self._road_route_graph,

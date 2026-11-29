@@ -79,31 +79,32 @@ def extend_carriageway(line, width, approaches):
     return shapely.LineString(coords), anchors, mouths, extensions
 
 
-def _motor_spokes(paths, on_domain):
+def _mode_spokes(paths, on_domain, mode="motor"):
     outward = defaultdict(dict)
+    kinds = ROADS if mode == "motor" else {"path"}
     for path in paths:
         tags = path.attributes
-        if tags.kind not in ROADS or not on_domain(tags.domain):
+        if tags.kind not in kinds or not on_domain(tags.domain):
             continue
         for a, b in pairwise(path.nodes):
             for terminal, peer, direction in ((a, b, 1), (b, a, -1)):
                 modes = outward[terminal].setdefault(peer, set())
-                if "motor" in tags.modes_in(direction):
+                if mode in tags.modes_in(direction):
                     modes.add(1)
-                if "motor" in tags.modes_in(-direction):
+                if mode in tags.modes_in(-direction):
                     modes.add(-1)
     return outward
 
 
-def mapped_approaches(graph, project):
-    outward = _motor_spokes(
-        graph.paths, lambda domain: domain == ("land", 0, "", "", False)
+def mapped_approaches(graph, project, *, mode="motor"):
+    outward = _mode_spokes(
+        graph.paths, lambda domain: domain == ("land", 0, "", "", False), mode
     )
     result = {}
     for portal in graph.portals:
         _, layer, role, _, _ = portal.structure.domain
-        enter = "motor" in portal.enter_modes
-        exit = "motor" in portal.exit_modes
+        enter = mode in portal.enter_modes
+        exit = mode in portal.exit_modes
         if role != "bridge" or layer <= 0 or not (enter or exit):
             continue
         required = ({-1} if enter else set()) | ({1} if exit else set())
@@ -131,12 +132,13 @@ def mapped_approaches(graph, project):
     return result
 
 
-def mapped_bridge_ramps(graph, project, ground_approaches):
-    if not graph.bridge_joints:
+def mapped_bridge_ramps(graph, project, ground_approaches, *, mode="motor"):
+    joints = graph.bridge_transitions(mode)
+    if not joints:
         return {}
-    outward = _motor_spokes(graph.paths, lambda domain: domain[2] == "bridge")
+    outward = _mode_spokes(graph.paths, lambda domain: domain[2] == "bridge", mode)
     result = {}
-    for joint in graph.bridge_joints:
+    for joint in joints:
         required = ({-1} if joint.to_upper else set()) | (
             {1} if joint.to_lower else set()
         )
