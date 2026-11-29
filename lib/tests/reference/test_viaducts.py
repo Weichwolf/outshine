@@ -7,6 +7,7 @@ import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
+from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.transport.viaducts import (
     LOWER_CLEARANCE,
     SLAB_DEPTH,
@@ -72,6 +73,52 @@ class ViaductTest(unittest.TestCase):
         sample = indexed_surface_elevations(blocked["rail ballast"])
         self.assertTrue(np.isfinite(sample(np.array([[0, -25], [0, 25]]))).all())
         self.assertFalse(np.isfinite(sample(np.array([[0, 0]]))[0]))
+
+    def test_parallel_tracks_with_overlapping_ballast_both_pass_under_the_road(self):
+        centres = [-1.24, 1.24]
+        features = [
+            (
+                "transportation",
+                shapely.box(-40, -8, 40, 8),
+                {"class": "bridge", "brunnel": "bridge", "layer": 1},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(-40, 0), (40, 0)]),
+                {"class": "secondary", "brunnel": "bridge", "layer": 1},
+            ),
+            *(
+                (
+                    "transportation",
+                    shapely.LineString([(x, -55), (x, 55)]),
+                    {"class": "rail", "subclass": "rail"},
+                )
+                for x in centres
+            ),
+        ]
+        source = SimpleNamespace(features=features, height=lambda xy: 0.01 * xy[:, 1])
+        [deck] = local_viaducts(features, shapely.box(-61, -61, 61, 61), source.height)
+        world = assemble(source, 61, [deck])
+        ballast = indexed_surface_elevations(world["rail ballast"])
+        stations = np.linspace(-54, 54, 217)
+        rail_vertices, rail_faces = world["rail head"]
+        rail_xy = np.asarray(rail_vertices)[rail_faces, :2]
+        heads = shapely.union_all(shapely.polygons(rail_xy), grid_size=1e-6)
+        for x in centres:
+            xy = np.c_[np.full(len(stations), x), stations]
+            z = ballast(xy)
+            self.assertTrue(np.isfinite(z).all())
+            self.assertLessEqual(
+                np.abs(np.diff(z)).max() / 0.5, MAXIMUM_RAIL_GRADE + 1e-6
+            )
+            under = np.abs(stations) <= 8
+            headroom = deck.soffit(xy[under]) - z[under] - RAIL_TOP_ABOVE_BED
+            self.assertGreaterEqual(headroom.min(), LOWER_CLEARANCE["rail"] - 1e-6)
+            for side in (-1, 1):
+                head_x = x + side * RAIL_HEAD_SPACING_M / 2
+                self.assertTrue(shapely.intersects_xy(heads, head_x, stations).all())
+        self.assertTrue(np.isfinite(ballast(np.array([[0, 0]]))[0]))
+        self.assertFalse(shapely.intersects_xy(heads, 0.0, stations).any())
 
     def test_shared_deck_carries_both_motorway_lanes_above_crossing_road(self):
         outline = shapely.box(-40, -8, 40, 8)

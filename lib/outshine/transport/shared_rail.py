@@ -18,7 +18,7 @@ STEM_TOLERANCE_M = 2e-5
 
 
 @dataclass(frozen=True, slots=True)
-class _SwitchBed:
+class _TrackBed:
     layout: TrackLayout
     formation: RailFormation
     hardware: SwitchHardware
@@ -39,19 +39,26 @@ def _clip_axes(axes, domain):
     ]
 
 
-def _fit_switch_bed(outline, layout, axes, height, tunnels, overpasses):
+def fit_rail_bed(
+    outline, layout, axes, height, tunnels, overpasses, *, approach_adjustment_m=0.0
+):
     hardware = plan_switch_hardware(layout, axes, outline)
     if hardware is None:
         return None
     try:
         mesh, _ = fit_shared_ballast(
-            outline, axes, height, tunnels, overpasses=overpasses
+            outline,
+            axes,
+            height,
+            tunnels,
+            overpasses=overpasses,
+            approach_adjustment_m=approach_adjustment_m,
         )
         surface = SurfaceSampler(mesh, xy_tolerance_m=3e-6, height_tolerance_m=4e-6)
     except ValueError:
         return None
     centre = np.asarray(max(axes, key=shapely.length).coords)
-    return _SwitchBed(layout, RailFormation(outline, centre, surface), hardware)
+    return _TrackBed(layout, RailFormation(outline, centre, surface), hardware)
 
 
 def _contains_switch(axes):
@@ -148,6 +155,26 @@ def _combined_layout(patches):
     )
 
 
+def rail_tunnel_leads(courses, graph):
+    rail_mouths = {
+        portal.ground
+        for portal in (() if graph is None else graph.portals)
+        if portal.structure.domain[0] == "rail"
+        and portal.structure.domain[2] == "tunnel"
+        and (portal.enter_modes or portal.exit_modes)
+    }
+    return shapely.STRtree(
+        [line for nodes, line in courses if {nodes[0], nodes[-1]} & rail_mouths]
+    )
+
+
+def overlaps_tunnel_lead(outline, tunnel_leads):
+    nearby = tunnel_leads.geometries[tunnel_leads.query(outline, "intersects")]
+    return np.any(
+        shapely.length(shapely.intersection(nearby, outline)) > STEM_TOLERANCE_M
+    )
+
+
 def ground_diamond_rails(
     courses, graph, allowed, blocked, height, tunnels, overpasses, occupied
 ):
@@ -155,16 +182,7 @@ def ground_diamond_rails(
     if not network.diamonds:
         return ()
     tracks = shapely.STRtree([line for _, line in courses])
-    rail_mouths = {
-        portal.ground
-        for portal in graph.portals
-        if portal.structure.domain[0] == "rail"
-        and portal.structure.domain[2] == "tunnel"
-        and (portal.enter_modes or portal.exit_modes)
-    }
-    tunnel_leads = shapely.STRtree(
-        [line for nodes, line in courses if {nodes[0], nodes[-1]} & rail_mouths]
-    )
+    tunnel_leads = rail_tunnel_leads(courses, graph)
     fitted = []
     patches = tuple(_ground_patches(network, allowed, blocked))
     for component in _diamond_components(patches):
@@ -173,12 +191,7 @@ def ground_diamond_rails(
             outline.geom_type != "Polygon"
             or outline.intersection(blocked).area > 1e-6
             or outline.intersection(occupied).area > 1e-6
-            or any(
-                line.intersection(outline).length > STEM_TOLERANCE_M
-                for line in tunnel_leads.geometries[
-                    tunnel_leads.query(outline, "intersects")
-                ]
-            )
+            or overlaps_tunnel_lead(outline, tunnel_leads)
         ):
             continue
         layout = _combined_layout(component)
@@ -194,7 +207,7 @@ def ground_diamond_rails(
         below = tuple(
             t for t in tunnels if outline.intersects(t.footprint.difference(t.openings))
         )
-        bed = _fit_switch_bed(outline, layout, layout.axes, height, below, overpasses)
+        bed = fit_rail_bed(outline, layout, layout.axes, height, below, overpasses)
         if bed is not None:
             fitted.append(bed.product())
             occupied = occupied.union(outline, grid_size=1e-6)
@@ -228,7 +241,7 @@ def _recover_switch_beds(
         group = TrackLayout(
             (), (*(turn for bed in neighbours for turn in bed.layout.turnouts), switch)
         )
-        bed = _fit_switch_bed(footprint, group, group.axes, height, tunnels, overpasses)
+        bed = fit_rail_bed(footprint, group, group.axes, height, tunnels, overpasses)
         if bed is not None:
             replaced = {id(item) for item in neighbours}
             fitted = [item for item in fitted if id(item) not in replaced]
@@ -262,7 +275,7 @@ def shared_tunnel_rails(
         local_axes = axes[shapely.covered_by(axes, boundary)]
         if len(local_axes) < 2:
             continue
-        bed = _fit_switch_bed(outline, layout, local_axes, height, tunnels, overpasses)
+        bed = fit_rail_bed(outline, layout, local_axes, height, tunnels, overpasses)
         if bed is not None:
             result.append(bed)
     recovered = _recover_switch_beds(
