@@ -5,11 +5,18 @@ from collections import defaultdict
 import numpy as np
 from shapely import LineString
 
-from .route_tiles import geography
+from .route_tiles import geography, opposing_spokes
 
 
 def _node_key(node):
     return node.point, node.domain, node.cut or ()
+
+
+def _through(node, neighbors):
+    if len(neighbors) != 2:
+        return False
+    a, b = neighbors
+    return opposing_spokes(node.point, a.point, b.point)
 
 
 def surface_rail_chains(graph, *, kind="rail", mode=None, source_only=False):
@@ -28,8 +35,9 @@ def surface_rail_chains(graph, *, kind="rail", mode=None, source_only=False):
         for a, b in zip(path.nodes[:-1], path.nodes[1:], strict=True):
             links[a].add(b)
             links[b].add(a)
+    stops = {node for node, neighbors in links.items() if not _through(node, neighbors)}
     used = set()
-    ordered = sorted(links, key=lambda node: (len(links[node]) == 2, _node_key(node)))
+    ordered = sorted(links, key=lambda node: (node not in stops, _node_key(node)))
     for first in ordered:
         for second in sorted(links[first], key=_node_key):
             if (first, second) in used:
@@ -39,7 +47,7 @@ def surface_rail_chains(graph, *, kind="rail", mode=None, source_only=False):
             while (previous, node) not in used:
                 used.update(((previous, node), (node, previous)))
                 chain.append(node)
-                if len(links[node]) != 2:
+                if node in stops:
                     break
                 (following,) = links[node] - {previous}
                 previous, node = node, following

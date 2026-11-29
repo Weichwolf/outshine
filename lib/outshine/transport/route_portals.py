@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .route_tiles import WORLD_CELLS
+from .route_tiles import opposing_spokes
 
 if TYPE_CHECKING:
     from .route_graph import RouteNode
@@ -49,13 +49,6 @@ def _spokes(paths, points):
     return spokes
 
 
-def _opposite(origin, a, b):
-    half = WORLD_CELLS // 2
-    dx = (a[0] - origin[0] + half) % WORLD_CELLS - half
-    ex = (b[0] - origin[0] + half) % WORLD_CELLS - half
-    return dx * ex + (a[1] - origin[1]) * (b[1] - origin[1]) < 0
-
-
 def route_portals(paths):
     """Link the source topology at clear mouths. Grade and clearance belong to the surface fit."""
     ends = {
@@ -82,7 +75,9 @@ def route_portals(paths):
         choices = []
         for ground_next, (incoming, outgoing) in spokes[land].items():
             enter, leave = incoming & depart, arrive & outgoing
-            if (enter or leave) and _opposite(land.point, ground_next, structure_next):
+            if (enter or leave) and opposing_spokes(
+                land.point, ground_next, structure_next
+            ):
                 choices.append(
                     RoutePortal(
                         land,
