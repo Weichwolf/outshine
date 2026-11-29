@@ -58,6 +58,7 @@ def survey_window(recipe, cache):
 
 
 def survey_raster(source, recipe, cache):
+    from rasterio.crs import CRS
     from rasterio.io import MemoryFile, ZipMemoryFile
     from rasterio.warp import transform_bounds
 
@@ -68,11 +69,19 @@ def survey_raster(source, recipe, cache):
     payload = pinned_snapshot(recipe, cache, max_bytes=limit)
     archive = ZipMemoryFile(payload) if member else MemoryFile(payload)
     with archive, archive.open(member) if member else archive.open() as raster:
+        crs = raster.crs
+        if "crs" in recipe:
+            declared = CRS.from_epsg(recipe["crs"])
+            if crs is not None and crs != declared:
+                raise ValueError("survey raster CRS differs from the pinned CRS")
+            crs = declared
+        if crs is None:
+            raise ValueError("survey raster requires a horizontal CRS")
         if member:
             east, north = SURVEY_RADIUS_M / source.metres
             bounds = transform_bounds(
                 "EPSG:4326",
-                raster.crs,
+                crs,
                 source.lon - east,
                 source.lat - north,
                 source.lon + east,
@@ -87,7 +96,7 @@ def survey_raster(source, recipe, cache):
         return (
             values.astype("f4").filled(np.nan),
             transform,
-            raster.crs,
+            crs,
         )
 
 

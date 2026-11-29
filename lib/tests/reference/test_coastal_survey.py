@@ -1,9 +1,11 @@
 import json
 from hashlib import sha256
+from io import BytesIO
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
+from zipfile import ZipFile
 
 import numpy as np
 import shapely
@@ -115,9 +117,33 @@ class CoastalSurveyTest(TestCase):
             "outshine.water.coastal_survey.pinned_snapshot", return_value=payload
         ):
             values, original_grid, _ = survey_raster(source, {}, None)
+            with self.assertRaisesRegex(ValueError, "differs from the pinned CRS"):
+                survey_raster(source, {"crs": 3857}, None)
         self.assertEqual(original_grid, transform)
         self.assertTrue(np.isnan(values[0, 0]))
         np.testing.assert_array_equal(values[1:, :], samples[1:, :])
+
+    def test_archived_ascii_grid_uses_the_pinned_projection_and_native_cells(self):
+        source = SimpleNamespace(lon=-115.0, lat=0.0006, metres=np.full(2, 111000))
+        ascii_grid = (
+            "ncols 3\nnrows 2\nxllcorner 499950\nyllcorner 0\n"
+            "cellsize 50\nNODATA_value -9999\n101 102 103\n99 -9999 101\n"
+        )
+        with BytesIO() as buffer:
+            with ZipFile(buffer, "w") as archive:
+                archive.writestr("bed.asc", ascii_grid)
+            payload = buffer.getvalue()
+        with patch(
+            "outshine.water.coastal_survey.pinned_snapshot", return_value=payload
+        ):
+            values, grid, crs = survey_raster(
+                source, {"member": "bed.asc", "crs": 3400}, None
+            )
+        self.assertEqual(crs.to_epsg(), 3400)
+        self.assertEqual((grid.a, grid.e), (50, -50))
+        np.testing.assert_array_equal(
+            values[np.isfinite(values)], [101, 102, 103, 99, 101]
+        )
 
     def test_native_window_is_verified_and_replayed_from_retained_pixels(self):
         from rasterio.io import MemoryFile
