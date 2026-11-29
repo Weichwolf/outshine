@@ -37,6 +37,7 @@ from outshine.materials.palette import (
     WATER_MATERIALS,
     surface_properties,
 )
+from outshine.rendering.lunar import visible_lunar_image
 from outshine.rendering.sky_environment import (
     CLOUD_ENVIRONMENT_SIZE,
     SKY_ENVIRONMENT_SIZE,
@@ -153,6 +154,7 @@ def atmosphere(
     linear=False,
     archive=None,
     lighting_target=None,
+    lunar=None,
 ):
     prog = ctx.program(
         vertex_shader=SCREEN, fragment_shader=shader(HERE / "atmosphere.frag")
@@ -173,6 +175,21 @@ def atmosphere(
     placeholder = ctx.texture(
         (1, 1), 4, dtype="f4", data=np.zeros(4, dtype="f4").tobytes()
     )
+    lunar_texture = placeholder
+    prog["drawMoon"].value = lunar is not None
+    prog["moonSurface"].value = 5
+    if lunar is not None:
+        lunar_texture = ctx.texture(
+            lunar.radiance.shape[1::-1], 3, lunar.radiance.tobytes(), dtype="f4"
+        )
+        lunar_texture.repeat_x = lunar_texture.repeat_y = False
+        for key, value in (
+            ("moon", lunar.direction),
+            ("moonRight", lunar.right),
+            ("moonUp", lunar.up),
+        ):
+            prog[key].value = tuple(value)
+    lunar_texture.use(5)
     for unit, key in enumerate(("transmittance", "multiScatter", "skyView")):
         placeholder.use(unit)
         prog[key].value = unit
@@ -220,13 +237,19 @@ def atmosphere(
         prog["stage"].value = 4
         prog["extent"].value = lighting_target.size
         quad.render(vertices=3)
-    cloud_sun, sun_map = 1.0, None
+    cloud_sun, cloud_moon, sun_map = 1.0, 1.0, None
     if environment and clouds:
         probe = ctx.simple_framebuffer((1, 1), components=4, dtype="f4")
         probe.use()
         prog["stage"].value = 5
+        prog["cloudLightDirection"].value = tuple(world.sun)
         quad.render(vertices=3)
         cloud_sun = float(
+            np.frombuffer(probe.read(components=1, dtype="f4"), dtype="f4")[0]
+        )
+        prog["cloudLightDirection"].value = tuple(world.celestial.moon.direction)
+        quad.render(vertices=3)
+        cloud_moon = float(
             np.frombuffer(probe.read(components=1, dtype="f4"), dtype="f4")[0]
         )
         probe.release()
@@ -248,12 +271,14 @@ def atmosphere(
         ).reshape(SUN_MAP_SIZE, SUN_MAP_SIZE)
         sun_map_target.release()
     shape_texture.release()
+    if lunar_texture is not placeholder:
+        lunar_texture.release()
     placeholder.release()
     quad.release()
     prog.release()
     veil, multi_scatter, sky_view = textures
     multi_scatter.release()
-    return veil, sky_view, cloud_sun, sun_map
+    return veil, sky_view, cloud_sun, sun_map, cloud_moon
 
 
 def export_sky(ctx, place, config, out):
@@ -262,7 +287,7 @@ def export_sky(ctx, place, config, out):
     size = CLOUD_ENVIRONMENT_SIZE if world.clouds else SKY_ENVIRONMENT_SIZE
     target = ctx.simple_framebuffer(size, components=4, dtype="f4")
     ctx.disable(moderngl.DEPTH_TEST)
-    veil, sky, cloud_sun, sun_map = atmosphere(
+    veil, sky, cloud_sun, sun_map, cloud_moon = atmosphere(
         ctx, target, world, right, up, environment=True
     )
     width, height = target.size
@@ -285,6 +310,8 @@ def export_sky(ctx, place, config, out):
         clouds=world.clouds,
         cloud_sun=cloud_sun,
         cloud_sun_map=sun_map,
+        moon=world.celestial.moon.direction,
+        cloud_moon=cloud_moon,
     )
     for resource in (veil, sky, target):
         resource.release()
@@ -295,6 +322,7 @@ def export_sky(ctx, place, config, out):
                 "weather": world.weather,
                 "sky": str(path),
                 "cloud_sun": cloud_sun,
+                "cloud_moon": cloud_moon,
                 "cloud_cover": cloud_cover,
                 "cloud_layer_km": world.clouds.layer[:2] if world.clouds else None,
                 "cloud_recipe_version": world.clouds.archive_key[0]
@@ -837,6 +865,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
             world.eye[2] + world.source.datum,
             aerosol=world.aerosol_extinction,
             clouds=world.clouds,
+            moon=world.celestial.moon.direction,
         )
         if sky_path is not None
         else None
@@ -854,7 +883,10 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         if environment is None
         else None
     )
-    veil, sky, _, _ = atmosphere(
+    lunar = visible_lunar_image(
+        world, config["source_cache"], environment.cloud_moon if environment else 1.0
+    )
+    veil, sky, _, _, _ = atmosphere(
         ctx,
         target,
         world,
@@ -863,6 +895,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         linear=linear,
         archive=source,
         lighting_target=lighting_target,
+        lunar=lunar,
     )
     if lighting_target is None:
         radiance = environment.radiance

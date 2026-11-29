@@ -2,6 +2,8 @@
 
 from math import cos, pi, sin
 
+import numpy as np
+
 
 def configure_research_view(scene):
     """Use the same view for rendered and imported scene-linear pixels."""
@@ -38,34 +40,80 @@ def configure_daylight(scene):
     return settings
 
 
+def _world_dot(tree, incoming, axis):
+    dot = tree.nodes.new("ShaderNodeVectorMath")
+    dot.operation = "DOT_PRODUCT"
+    tree.links.new(incoming, dot.inputs[0])
+    dot.inputs[1].default_value = tuple(-axis)
+    return dot.outputs["Value"]
+
+
+def _camera_sky_layer(tree, forward, cutoff):
+    mask = tree.nodes.new("ShaderNodeMath")
+    mask.operation = "GREATER_THAN"
+    tree.links.new(forward, mask.inputs[0])
+    mask.inputs[1].default_value = cutoff
+    camera = tree.nodes.new("ShaderNodeLightPath").outputs["Is Camera Ray"]
+    visible = tree.nodes.new("ShaderNodeMath")
+    visible.operation = "MULTIPLY"
+    tree.links.new(mask.outputs[0], visible.inputs[0])
+    tree.links.new(camera, visible.inputs[1])
+    disk = tree.nodes.new("ShaderNodeBackground")
+    tree.links.new(visible.outputs[0], disk.inputs["Strength"])
+    surface = tree.nodes["World Output"].inputs["Surface"]
+    previous = surface.links[0].from_socket
+    sky = tree.nodes.new("ShaderNodeAddShader")
+    tree.links.new(previous, sky.inputs[0])
+    tree.links.new(disk.outputs[0], sky.inputs[1])
+    tree.links.new(sky.outputs[0], surface)
+    return disk.inputs["Color"]
+
+
 def add_solar_disk(world, sun, irradiance_scale, transmission):
     """Add the camera-visible disk while the sun lamp supplies direct light."""
-    nodes = world.node_tree.nodes
-    links = world.node_tree.links
-    direction = nodes.new("ShaderNodeNewGeometry").outputs["Incoming"]
-    cosine = nodes.new("ShaderNodeVectorMath")
-    cosine.operation = "DOT_PRODUCT"
-    links.new(direction, cosine.inputs[0])
-    cosine.inputs[1].default_value = tuple(-sun.direction)
-    mask = nodes.new("ShaderNodeMath")
-    mask.operation = "GREATER_THAN"
-    links.new(cosine.outputs["Value"], mask.inputs[0])
-    mask.inputs[1].default_value = cos(sun.angular_radius_rad)
-    camera = nodes.new("ShaderNodeLightPath").outputs["Is Camera Ray"]
-    visible = nodes.new("ShaderNodeMath")
-    visible.operation = "MULTIPLY"
-    links.new(mask.outputs[0], visible.inputs[0])
-    links.new(camera, visible.inputs[1])
-
+    tree = world.node_tree
+    direction = tree.nodes.new("ShaderNodeNewGeometry").outputs["Incoming"]
+    forward = _world_dot(tree, direction, sun.direction)
+    color = _camera_sky_layer(tree, forward, cos(sun.angular_radius_rad))
     solid_angle = 4 * pi * sin(sun.angular_radius_rad * 0.5) ** 2
     radiance = (2.5 / 1.2) * irradiance_scale / solid_angle
-    disk = nodes.new("ShaderNodeBackground")
-    disk.inputs["Color"].default_value = (
+    color.default_value = (
         *(radiance * channel for channel in transmission),
         1.0,
     )
-    links.new(visible.outputs[0], disk.inputs["Strength"])
-    sky = nodes.new("ShaderNodeAddShader")
-    links.new(nodes["Background"].outputs[0], sky.inputs[0])
-    links.new(disk.outputs[0], sky.inputs[1])
-    links.new(sky.outputs[0], nodes["World Output"].inputs["Surface"])
+
+
+def add_lunar_disk(world, lunar):
+    import bpy
+
+    tree = world.node_tree
+    nodes, links = tree.nodes, tree.links
+    direction = nodes.new("ShaderNodeNewGeometry").outputs["Incoming"]
+    forward = _world_dot(tree, direction, lunar.direction)
+    reciprocal = nodes.new("ShaderNodeMath")
+    reciprocal.operation = "DIVIDE"
+    reciprocal.inputs[0].default_value = 1.0
+    links.new(forward, reciprocal.inputs[1])
+    tangent = nodes.new("ShaderNodeVectorMath")
+    tangent.operation = "SCALE"
+    links.new(direction, tangent.inputs[0])
+    links.new(reciprocal.outputs[0], tangent.inputs["Scale"])
+    uv = nodes.new("ShaderNodeCombineXYZ")
+    links.new(_world_dot(tree, tangent.outputs[0], lunar.right), uv.inputs["X"])
+    links.new(_world_dot(tree, tangent.outputs[0], lunar.up), uv.inputs["Y"])
+    offset = nodes.new("ShaderNodeVectorMath")
+    offset.operation = "ADD"
+    links.new(uv.outputs[0], offset.inputs[0])
+    offset.inputs[1].default_value = (0.5, 0.5, 0.0)
+
+    height, width = lunar.radiance.shape[:2]
+    image = bpy.data.images.new("Outshine lunar disk", width, height, float_buffer=True)
+    image.colorspace_settings.name = "Non-Color"
+    rgba = np.ones((height, width, 4), dtype=np.float32)
+    rgba[..., :3] = lunar.radiance
+    image.pixels.foreach_set(rgba.ravel())
+    texture = nodes.new("ShaderNodeTexImage")
+    texture.image = image
+    texture.extension = "CLIP"
+    links.new(offset.outputs[0], texture.inputs["Vector"])
+    links.new(texture.outputs["Color"], _camera_sky_layer(tree, forward, 0.0))

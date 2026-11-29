@@ -1,0 +1,129 @@
+{
+  "source": "https://ssd.jpl.nasa.gov/api/horizons.api",
+  "retrieved": "2026-11-29",
+  "request": {
+    "EPHEM_TYPE": "OBSERVER",
+    "CENTER": "coord@399",
+    "COORD_TYPE": "GEODETIC",
+    "QUANTITIES": "4,10,14,15,17",
+    "CSV_FORMAT": "YES",
+    "APPARENT": "AIRLESS",
+    "EXTRA_PREC": "YES"
+  },
+  "target": "301",
+  "frame": "MOON_ME",
+  "cases": [
+    {
+      "observer": [
+        -36.98708477,
+        174.47616479,
+        5.338
+      ],
+      "utc": "2025-11-28T10:00:00Z",
+      "sub_observer_deg": [
+        352.109672,
+        0.080487
+      ],
+      "sub_solar_deg": [
+        80.811282,
+        -1.515621
+      ],
+      "apparent_north_pole_angle_deg": 339.6915,
+      "pck_angles_rad": [
+        0.017689255177549577,
+        0.38310255552578926,
+        4740.387231648324
+      ]
+    },
+    {
+      "observer": [
+        -36.98708477,
+        174.47616479,
+        5.338
+      ],
+      "utc": "2025-11-28T08:00:00Z",
+      "sub_observer_deg": [
+        352.383857,
+        0.353341
+      ],
+      "sub_solar_deg": [
+        81.8247,
+        -1.515591
+      ],
+      "apparent_north_pole_angle_deg": 339.7951,
+      "pck_angles_rad": [
+        0.017688170870025385,
+        0.38308329908316957,
+        4740.368067997359
+      ]
+    },
+    {
+      "observer": [
+        48.24095447,
+        16.224893,
+        476.809
+      ],
+      "utc": "2025-11-05T23:00:00Z",
+      "sub_observer_deg": [
+        359.838963,
+        -5.444427
+      ],
+      "sub_solar_deg": [
+        354.264455,
+        -1.30091
+      ],
+      "apparent_north_pole_angle_deg": 344.5202,
+      "pck_angles_rad": [
+        0.017575860698364504,
+        0.38383217410320425,
+        4735.222317245928
+      ]
+    },
+    {
+      "observer": [
+        48.24095447,
+        16.224893,
+        476.809
+      ],
+      "utc": "2025-11-28T19:00:00Z",
+      "sub_observer_deg": [
+        351.990689,
+        0.821057
+      ],
+      "sub_solar_deg": [
+        76.251541,
+        -1.51581
+      ],
+      "apparent_north_pole_angle_deg": 339.0461,
+      "pck_angles_rad": [
+        0.017706568935278427,
+        0.3831889962628934,
+        4740.473456200643
+      ]
+    },
+    {
+      "observer": [
+        68.35556799,
+        18.77934604,
+        453
+      ],
+      "utc": "2025-12-21T11:00:00Z",
+      "sub_observer_deg": [
+        356.211105,
+        6.424579
+      ],
+      "sub_solar_deg": [
+        160.717046,
+        -1.498207
+      ],
+      "apparent_north_pole_angle_deg": 354.0649,
+      "pck_angles_rad": [
+        0.020655439232427304,
+        0.3824766214162448,
+        4745.683546345556
+      ]
+    }
+  ],
+  "pck_source": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/moon_pa_de440_200625.bpc",
+  "pck_sha256": "60cd55aa401ea2ea97360636f567554bfe4e37bb829f901b4460a455dfaf783f"
+}

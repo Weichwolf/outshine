@@ -75,3 +75,20 @@ are airless. The Python reference uses UTC in place of UT1 and uses zero polar
 motion. Export a fresh sky archive when replaying a view calculated with the
 older ephemeris. [JPL Horizons API](https://ssd-api.jpl.nasa.gov/doc/horizons.html) ·
 [ERFA](https://github.com/liberfa/erfa)
+
+`lunar-horizons.json` checks topocentric libration, the subsolar point and the
+position angle of lunar north. It records the three DE440 orientation angles
+at each retarded emission time for offline regression. The real render reads
+the SHA-256-pinned JPL binary kernel and applies the fixed mean Earth rotation
+defined in `moon_de440_250416.tf`. Its angles are 67.8526, 78.6944 and 0.2785
+arcseconds about axes 3, 2 and 1. [JPL NAIF frame definition](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/fk/satellites/moon_de440_250416.tf)
+
+Both renderers project the same scene-linear disk with the NASA Scientific
+Visualization Studio's 2025 LROC color map `lroc_color_2k.jpg` and LOLA
+elevation map `ldem_4_uint.tif`. Both maps place the equator in the middle,
+north on top and zero longitude in the middle with east increasing to the
+right. The unsigned elevations give half-metres above a 1,727.4 km radius.
+The ray intersects the displaced surface. Terrain normals and self-shadowing
+resolve visible relief at the terminator. Cloudy archives retain transmission
+toward the Moon's centre. Re-export older cloudy archives to add that field.
+[NASA Scientific Visualization Studio CGI Moon Kit](https://svs.gsfc.nasa.gov/4720/)

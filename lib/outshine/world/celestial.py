@@ -21,28 +21,38 @@ class ApparentDisk:
 
 
 @dataclass(frozen=True)
+class LunarGeometry:
+    emission_tdb: tuple[float, float]
+    toward_observer: np.ndarray  # Moon-centred vectors in inertial axes.
+    toward_sun: np.ndarray
+    enu_to_icrf: np.ndarray
+
+
+@dataclass(frozen=True)
 class CelestialBodies:
     sun: ApparentDisk
     moon: ApparentDisk
     lunar_illuminated_fraction: float
+    lunar_geometry: LunarGeometry
 
     @property
     def solar_irradiance_scale(self) -> float:
         return self.sun.distance_au**-2
 
 
-def _barycentric_position(tt1, tt2, *, lunar):
+def _barycentric_state(tt1, tt2, *, lunar):
     earth_heliocentric, earth_barycentric = erfa.epv00(tt1, tt2)
     if lunar:
-        return earth_barycentric["p"] + erfa.moon98(tt1, tt2)["p"]
-    return earth_barycentric["p"] - earth_heliocentric["p"]
+        moon = erfa.moon98(tt1, tt2)
+        return earth_barycentric["p"] + moon["p"], earth_barycentric["v"] + moon["v"]
+    return earth_barycentric["p"] - earth_heliocentric["p"], None
 
 
 def _observed_body(tt1, tt2, astrom, *, lunar):
     # Iterate the light travel time with the observer fixed at reception.
     emission = tt2
     for _ in range(3):
-        position = _barycentric_position(tt1, emission, lunar=lunar)
+        position, velocity = _barycentric_state(tt1, emission, lunar=lunar)
         line_of_sight = position - astrom["eb"]
         distance = float(np.linalg.norm(line_of_sight))
         emission = tt2 - distance * LIGHT_DAYS_PER_AU
@@ -54,7 +64,25 @@ def _observed_body(tt1, tt2, astrom, *, lunar):
     azimuth, zenith, *_ = erfa.atioq(ra, dec, astrom)
     enu = erfa.s2c(np.pi / 2 - azimuth, np.pi / 2 - zenith)
     radius = LUNAR_RADIUS_KM if lunar else SOLAR_RADIUS_KM
-    return ApparentDisk(enu, distance, asin(radius / (distance * AU_KM))), position
+    return (
+        ApparentDisk(enu, distance, asin(radius / (distance * AU_KM))),
+        position,
+        velocity,
+    )
+
+
+def _enu_to_icrf(latitude, astrom):
+    rotation = astrom["eral"]
+    sin_h, cos_h = np.sin(rotation), np.cos(rotation)
+    sin_l, cos_l = np.sin(latitude), np.cos(latitude)
+    enu_to_cirs = np.array(
+        [
+            [-sin_h, -sin_l * cos_h, cos_l * cos_h],
+            [cos_h, -sin_l * sin_h, cos_l * sin_h],
+            [0.0, cos_l, sin_l],
+        ]
+    )
+    return astrom["bpn"].T @ enu_to_cirs
 
 
 def celestial_bodies(
@@ -79,12 +107,13 @@ def celestial_bodies(
         time.second + time.microsecond / 1e6,
     )
     tt1, tt2 = erfa.taitt(*erfa.utctai(utc1, utc2))
+    latitude_rad = radians(latitude)
     astrom, _ = erfa.apco13(
         utc1,
         utc2,
         dut1=0.0,
         elong=radians(longitude),
-        phi=radians(latitude),
+        phi=latitude_rad,
         hm=altitude_m,
         xp=0.0,
         yp=0.0,
@@ -93,12 +122,27 @@ def celestial_bodies(
         rh=0.0,
         wl=0.55,
     )
-    sun, sun_position = _observed_body(tt1, tt2, astrom, lunar=False)
-    moon, moon_position = _observed_body(tt1, tt2, astrom, lunar=True)
+    sun, sun_position, _ = _observed_body(tt1, tt2, astrom, lunar=False)
+    moon, moon_position, velocity = _observed_body(tt1, tt2, astrom, lunar=True)
     moon_to_sun = sun_position - moon_position
     moon_to_observer = astrom["eb"] - moon_position
+    solar_range = np.linalg.norm(moon_to_sun)
     phase_cosine = np.dot(moon_to_sun, moon_to_observer) / (
-        np.linalg.norm(moon_to_sun) * moon.distance_au
+        solar_range * moon.distance_au
     )
     phase = float((1.0 + np.clip(phase_cosine, -1.0, 1.0)) * 0.5)
-    return CelestialBodies(sun, moon, phase)
+    emission = tt2 - moon.distance_au * LIGHT_DAYS_PER_AU
+    tdb_offset = erfa.dtdb(tt1, emission, 0.0, 0.0, 0.0, 0.0)
+    velocity *= LIGHT_DAYS_PER_AU
+    geometry = LunarGeometry(
+        erfa.tttdb(tt1, emission, tdb_offset),
+        moon_to_observer / moon.distance_au,
+        erfa.ab(
+            moon_to_sun / solar_range,
+            velocity,
+            solar_range,
+            np.sqrt(1 - velocity @ velocity),
+        ),
+        _enu_to_icrf(latitude_rad, astrom),
+    )
+    return CelestialBodies(sun, moon, phase, geometry)
