@@ -637,6 +637,7 @@ class ReferenceScene:
             redwood=self.redwood_evidence if self.redwood_atlas is not None else None,
             mangrove_atlas=self.mangrove_atlas,
             birch=self.birch_evidence if self.birch_atlas is not None else None,
+            dry_pan=self.dry_pan,
         )
 
     def redwood_evidence(self, xy):
@@ -798,11 +799,10 @@ class ReferenceScene:
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
         if self.dry_pan is not None and self.dry_pan.standing_dead:
             yield from camelthorn_batches(
-                self.source,
+                self.stands.camelthorns,
                 self.local,
-                self.dry_pan,
                 self.eye[:2],
-                seed,
+                250,
                 eye_route=eye_route,
             )
         if self.open_cover is not None:

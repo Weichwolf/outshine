@@ -312,6 +312,16 @@ def terrain_triangles(quads):
     return quads[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
 
 
+def ground_heights(meshes, xy):
+    height = np.full(len(xy), -np.inf)
+    for vertices, faces in meshes:
+        if len(faces):
+            faces = np.asarray(faces)
+            triangles = terrain_triangles(faces) if faces.shape[1] == 4 else faces
+            height = np.maximum(height, surface_elevations((vertices, triangles), xy))
+    return height
+
+
 def partition_ground(vertices, quads, base, names, footprints, *, breaks=()):
     yield from partition_triangles(
         vertices,

@@ -4,8 +4,11 @@ import numpy as np
 from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.vegetation.camelthorn import (
     ROOT_BURIAL_M,
+    CamelthornStand,
+    camelthorn_batches,
     dead_geometry,
     dead_plan,
+    regional_camelthorn,
     root_geometry,
     rooted_batches,
 )
@@ -48,3 +51,36 @@ class CamelthornTest(unittest.TestCase):
         _, group, _, poses = batches[0]
         self.assertIsNotNone(group)
         np.testing.assert_allclose(poses[0, :3], (9, 45, 9 / 4 - ROOT_BURIAL_M))
+
+    def test_near_boundary_has_one_owner_and_regional_roots_use_the_tile_grade(self):
+        radius = 10
+        domain = box(-13, -8, 24, 8)
+        xy = np.array([[9.9, 0], [10, 0], [15, 0], [20, 6], [20, -6]])
+        stand = CamelthornStand(domain, xy, np.tile([0.33, 0.28, 0.42], (len(xy), 1)))
+        near = list(
+            camelthorn_batches(
+                (stand,), {"ground": patch(-10, -10, 10, 10)}, np.array([50, 0]), radius
+            )
+        )
+        points, _ = patch(10, -2, 22, 2)
+        quad = np.array([[0, 1, 2, 3]])
+        products = [
+            ("sand", points, quad),
+            ("unpaved path", *patch(14.6, -1, 15.5, 1)),
+            ("regional water", *patch(10, 2, 22, 8)),
+        ]
+        west = list(
+            regional_camelthorn((stand,), box(-12, -8, 10, 8), products, radius)
+        )
+        east = list(regional_camelthorn((stand,), box(10, -8, 22, 8), products, radius))
+        self.assertEqual(west, [])
+        self.assertEqual(len(near), 1)
+        self.assertEqual(len(east), 1)
+        self.assertEqual(near[0][1], east[0][0][1])
+        np.testing.assert_allclose(
+            near[0][3][:, :3], [[9.9, 0, 9.9 / 4 - ROOT_BURIAL_M]]
+        )
+        np.testing.assert_allclose(
+            east[0][1][:, :3], [[10.0, 0, 10.0 / 4 - ROOT_BURIAL_M]]
+        )
+        np.testing.assert_allclose(near[0][3][:, 3:], east[0][1][:, 3:])

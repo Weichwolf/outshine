@@ -6,8 +6,9 @@ from functools import cache
 import numpy as np
 from scipy.spatial import ConvexHull
 
-from outshine.terrain.ground_surface import surface_elevations, terrain_triangles
+from outshine.terrain.ground_surface import ground_heights
 from outshine.vegetation.axis_surface import axis_mesh
+from outshine.vegetation.camelthorn import CAMELTHORN_TAXON, dead_geometry
 from outshine.vegetation.mangroves import (
     MANGROVE_HEIGHT,
     MANGROVE_PROFILE,
@@ -138,13 +139,7 @@ def rooted_crowns(
     if not keep.any():
         return
     xy, marks, scale = xy[keep], marks[keep], scale[keep]
-    height = np.full(len(xy), -np.inf)
-    for vertices, faces in forest:
-        if not len(faces):
-            continue
-        faces = np.asarray(faces)
-        triangles = terrain_triangles(faces) if faces.shape[1] == 4 else faces
-        height = np.maximum(height, surface_elevations((vertices, triangles), xy))
+    height = ground_heights(forest, xy)
     keep = np.isfinite(height)
     if not keep.any():
         return
@@ -187,6 +182,13 @@ def crown_batches(sites):
         key = species, form
         groups.setdefault(key, []).append(placements)
     for (species, form), placements in groups.items():
+        if species == CAMELTHORN_TAXON:
+            yield (
+                f"Regional camelthorn {form}",
+                dead_geometry(form),
+                np.concatenate(placements),
+            )
+            continue
         if species == BIRCH_PROFILE:
             yield (
                 f"Regional {species} {form}",
