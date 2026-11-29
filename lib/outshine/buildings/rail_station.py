@@ -33,6 +33,7 @@ class StationHall:
     ceiling: float
     platform: shapely.Geometry | None = None
     roof: shapely.Geometry | None = None
+    ceiling_limit: float = -np.inf
 
     @property
     def platform_top(self):
@@ -186,7 +187,14 @@ def plan_surface_station_halls(features, forms, extent, maximum_ground, routes=N
             + 0.15
         )
         if form.top - ceiling >= MINIMUM_LINTEL:
-            result[outline] = StationHall(clear, swept, form.bottom, ceiling, roof=roof)
+            result[outline] = StationHall(
+                clear,
+                swept,
+                form.bottom,
+                ceiling,
+                roof=roof,
+                ceiling_limit=form.top - MINIMUM_LINTEL,
+            )
     return result
 
 

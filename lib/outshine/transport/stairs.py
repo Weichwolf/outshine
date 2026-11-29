@@ -58,22 +58,32 @@ def fit_riser_counts(heights, capacities, count, ceilings=None):
     return state, levels
 
 
-def riser_layout(heights, run, ceilings):
+def riser_layout(heights, run, ceilings, rest=None, max_risers=None):
     rise = abs(heights[-1] - heights[0])
     if rise < 0.10:
         return None
     fewest = int(np.ceil(rise / 0.20))
     preferred = max(round(rise / 0.16), fewest)
+    if max_risers is not None:
+        preferred = min(preferred, max_risers * (1 if rest is None else 2))
     for count in range(preferred, fewest - 1, -1):
         depth = np.clip(0.63 - 2 * rise / count, 0.27, 0.40)
         capacities = (np.maximum(0, run) / depth).astype(int)
+        if rest is not None:
+            capacities[rest] = 0
         fit = fit_riser_counts(heights, capacities, count, ceilings)
         if fit is not None:
+            if rest is not None:
+                before = fit[0][np.flatnonzero(rest)[0]]
+                if max(before, count - before) > max_risers:
+                    continue
             return *fit, depth
     return None
 
 
-def flight_sections(points, lengths, width, heights, ceiling=None):
+def flight_sections(
+    points, lengths, width, heights, ceiling=None, *, rest=None, max_risers=None
+):
     along = np.diff(points, axis=0) / lengths[:, None]
     side = along[:, [1, 0]] * [1, -1] * (0.5 * width)
     corner_length = 1 + (along[:-1] * along[1:]).sum(axis=1)
@@ -92,7 +102,7 @@ def flight_sections(points, lengths, width, heights, ceiling=None):
                 np.stack((left[:-1], right[:-1], right[1:], left[1:]), axis=1)
             )
         )
-    fit = riser_layout(heights, end - start, ceilings)
+    fit = riser_layout(heights, end - start, ceilings, rest, max_risers)
     if fit is None:
         return None
     state, levels, depth = fit
@@ -121,6 +131,32 @@ def fit_stairway(line, width, height, material="sidewalk", *, ceiling=None):
     if result is None:
         return None
     return stairway_from_treads(points, *result, material)
+
+
+def fit_stairway_with_rest(
+    line, width, bottom, top, material, *, rest_depth, max_risers
+):
+    points = np.asarray(line.coords)
+    lengths = np.linalg.norm(np.diff(points, axis=0), axis=1)
+    if not len(lengths) or np.any(lengths <= 1e-6):
+        return None
+    stations = np.r_[0.0, lengths.cumsum()]
+    rest = None
+    if top - bottom > 0.16 * max_risers:
+        if rest_depth >= stations[-1]:
+            return None
+        lo, hi = (stations[-1] + np.array([-rest_depth, rest_depth])) / 2
+        stations = np.unique(np.r_[stations, lo, hi])
+        lengths = np.diff(stations)
+        if np.any(lengths <= 1e-6):
+            return None
+        points = shapely.get_coordinates(shapely.line_interpolate_point(line, stations))
+        rest = (stations[:-1] >= lo) & (stations[1:] <= hi)
+    heights = np.interp(stations, [0, stations[-1]], [bottom, top])
+    result = flight_sections(
+        points, lengths, width, heights, rest=rest, max_risers=max_risers
+    )
+    return None if result is None else stairway_from_treads(points, *result, material)
 
 
 def stairway_from_treads(points, corners, heights, material):

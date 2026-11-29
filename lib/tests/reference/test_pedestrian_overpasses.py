@@ -10,6 +10,74 @@ from outshine.world.mesh import assemble
 
 
 class PedestrianOverpassTest(unittest.TestCase):
+    def test_station_stairs_join_raised_platforms_under_a_clear_ceiling(self):
+        outline = shapely.box(-18, -20, 18, 20)
+        bridge = shapely.LineString(
+            [(-9.5, 0), (-9.5, 2), (-8, 4), (8, 4), (9.5, 2), (9.5, 0)]
+        )
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("building", outline, {"render_height": 13}),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(x, -45), (x, 45)]),
+                        {"class": "rail", "subclass": "rail"},
+                    )
+                    for x in (-3, 3)
+                ),
+                *(
+                    (
+                        "transportation",
+                        shapely.box(lo, -17, hi, 17),
+                        {"class": "path", "subclass": "platform"},
+                    )
+                    for lo, hi in ((-10, -5.1), (5.1, 10))
+                ),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(x, -10), (x, 0)]),
+                        {"class": "path", "subclass": "steps"},
+                    )
+                    for x in (-9.5, 9.5)
+                ),
+                (
+                    "transportation",
+                    bridge,
+                    {
+                        "class": "path",
+                        "subclass": "footway",
+                        "brunnel": "bridge",
+                        "layer": 1,
+                    },
+                ),
+            ],
+        )
+        world = assemble(source, 48)
+        (deck,) = world.pedestrian_overpasses
+        paving = indexed_surface_elevations(world["paving"])
+        for stair in deck.stairs:
+            toe = stair.ports[0]
+            self.assertGreater(toe.elevation, 1.0)
+            section = np.linspace(*toe.edge, num=9)
+            np.testing.assert_allclose(paving(section), toe.elevation, atol=2e-6)
+            rises = np.diff(stair.heights)
+            self.assertLessEqual(rises.max(), 0.20 + 1e-8)
+            landings = np.flatnonzero(rises == 0)
+            self.assertGreaterEqual(landings.size, 2)
+            self.assertLessEqual(max(landings[0], len(rises) - landings[-1] - 1), 17)
+        section = np.array([[-3.75, 4.0], [3.75, 4.0]])
+        rail_heads = indexed_surface_elevations(world["rail head"])(section)
+        np.testing.assert_allclose(rail_heads, 0.532)
+        self.assertGreaterEqual(
+            deck.elevation - DECK_DEPTH_M - rail_heads.max(), LOWER_CLEARANCE["rail"]
+        )
+
+        source.features[0] = ("building", outline, {"render_height": 8})
+        self.assertFalse(assemble(source, 48).pedestrian_overpasses)
+
     def test_walk_joins_both_stairs_and_keeps_the_track_open(self):
         bridge = shapely.LineString([(-8, 0), (8, 0)])
         stairs = (
