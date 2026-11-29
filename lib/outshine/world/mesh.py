@@ -42,6 +42,7 @@ from outshine.buildings.rail_station import (
     plan_station_halls,
     plan_surface_station_halls,
 )
+from outshine.buildings.station_walks import plan_station_walks
 from outshine.buildings.street_facade import draw_low_front, draw_street_storey
 from outshine.buildings.structures import suppressed
 from outshine.buildings.surface_platforms import plan_surface_platforms
@@ -880,16 +881,8 @@ def ground_surfaces(
             ),
             extent,
         )
-    pieces = [
-        (foot, z, stair.material)
-        for stair in stairs[len(elevated_stairs) :]
-        for foot, z in zip(stair.treads, stair.heights, strict=True)
-    ]
     names = dict(enumerate(("ground", "water", *ROUTE_MATERIALS)))
     first_stair = len(names)
-    stair_tops = {
-        i: (z, name) for i, (_, z, name) in enumerate(pieces, start=first_stair)
-    }
     earthworks = (
         [(passage, passage.route.material) for passage in passages]
         + [(walk.floor, walk.floor.route.material) for walk in bridge_walks]
@@ -1206,6 +1199,45 @@ def ground_surfaces(
         ),
         tuple(formation for formation, _ in surface_rails),
     )
+    station_decks, meshes.surface_platforms = plan_station_walks(
+        source.features,
+        extent,
+        meshes.surface_platforms,
+        surface_stations,
+        tuple(formation for formation, _ in surface_rails),
+        structures,
+        (
+            bodies,
+            reserved_decks,
+            crossing_cuts,
+            *(roads[name] for name in CARRIAGEWAY_MATERIALS),
+        ),
+    )
+    if station_decks:
+        replaced_ends = {
+            frozenset((flight.coords[0], flight.coords[-1]))
+            for deck in station_decks
+            for flight in deck.flights
+        }
+        ground_stairs = [
+            stair
+            for stair in stairs[len(elevated_stairs) :]
+            if frozenset(tuple(np.round(port.point, 6)) for port in stair.ports)
+            not in replaced_ends
+        ]
+        elevated_stairs += tuple(
+            stair for deck in station_decks for stair in deck.stairs
+        )
+        stairs = [*elevated_stairs, *ground_stairs]
+        meshes.pedestrian_overpasses += station_decks
+    pieces = [
+        (foot, z, stair.material)
+        for stair in stairs[len(elevated_stairs) :]
+        for foot, z in zip(stair.treads, stair.heights, strict=True)
+    ]
+    stair_tops = {
+        i: (z, name) for i, (_, z, name) in enumerate(pieces, start=first_stair)
+    }
     earthworks.extend((platform, "paving") for platform in meshes.surface_platforms)
     rail_paths = [
         formation for formation, _ in surface_rails if formation.deck_hardware
@@ -1582,7 +1614,10 @@ def ground_surfaces(
         meshes.add(walk.floor.route.material, pavement.vertices, pavement.triangles)
     staircase_risers(meshes, stairs)
     draw_stair_guards(
-        meshes, stairs, [*landings, *aprons], [*passage_ports, *deck_stair_edges]
+        meshes,
+        stairs,
+        [*landings, *aprons, *meshes.surface_platforms],
+        [*passage_ports, *deck_stair_edges],
     )
     for body, footprint in water:
         meshes.add("water", *body.mesh(source, footprint))
@@ -1839,6 +1874,13 @@ def assemble(
         sand_area=sand_area,
         substrate_breaks=substrate_breaks,
     )
+    if surface_stations:
+        forms = [
+            replace(form, station=surface_stations[form.polygon])
+            if form.polygon in surface_stations
+            else form
+            for form in forms
+        ]
     if not track_paving.is_empty:
         crossings = [
             replace(

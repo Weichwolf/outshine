@@ -111,7 +111,7 @@ def _independent_routes(lower, flights):
                 yield part, tags
 
 
-def _fit(path, layer, material, flights, ground, lower, occupied):
+def walking_deck_footprint(path, flights):
     guide = route_sections(path, WIDTH_M, spread_miters=True)
     if guide is None:
         return None
@@ -128,8 +128,31 @@ def _fit(path, layer, material, flights, ground, lower, occupied):
     footprint = shapely.Polygon(border)
     if not footprint.is_valid:
         return None
-    footprint = shapely.set_precision(footprint, 1e-6)
-    if footprint.is_empty or footprint.intersection(occupied).area > 1e-6:
+    return shapely.set_precision(footprint, 1e-6)
+
+
+def walking_deck_supports(path, footprint, forbidden):
+    support = []
+    for endpoint in (0.0, path.length):
+        for reach in np.linspace(0.65, min(3.5, path.length / 3), 7):
+            mark = reach if endpoint == 0 else endpoint - reach
+            point = path.interpolate(mark)
+            pier = point.buffer(0.24, quad_segs=2)
+            if footprint.covers(pier) and not forbidden.intersects(pier):
+                support.append((mark, (shapely.get_coordinates(point)[0], pier)))
+                break
+    if len(support) != 2 or support[1][0] - support[0][0] > MAX_SUPPORT_SPAN_M:
+        return ()
+    return tuple(item for _, item in support)
+
+
+def _fit(path, layer, material, flights, ground, lower, occupied):
+    footprint = walking_deck_footprint(path, flights)
+    if (
+        footprint is None
+        or footprint.is_empty
+        or footprint.intersection(occupied).area > 1e-6
+    ):
         return None
     under = tuple(
         _lower_routes(
@@ -156,16 +179,8 @@ def _fit(path, layer, material, flights, ground, lower, occupied):
     forbidden = shapely.union_all([area for _, _, area in under])
     if any(stair.footprint.intersection(forbidden).area > 1e-6 for stair in stairs):
         return None
-    support = []
-    for endpoint in (0.0, path.length):
-        for reach in np.linspace(0.65, min(3.5, path.length / 3), 7):
-            mark = reach if endpoint == 0 else endpoint - reach
-            point = path.interpolate(mark)
-            pier = point.buffer(0.24, quad_segs=2)
-            if footprint.covers(pier) and not forbidden.intersects(pier):
-                support.append((mark, (shapely.get_coordinates(point)[0], pier)))
-                break
-    if len(support) != 2 or support[1][0] - support[0][0] > MAX_SUPPORT_SPAN_M:
+    support = walking_deck_supports(path, footprint, forbidden)
+    if not support:
         return None
     return PedestrianOverpass(
         footprint,
@@ -176,14 +191,12 @@ def _fit(path, layer, material, flights, ground, lower, occupied):
         tuple(shapely.normalize(flight) for flight in flights),
         stairs,
         shapely.union_all([area for area, _, _ in under]),
-        (support[0][1], support[1][1]),
+        support,
     )
 
 
-def plan_pedestrian_overpasses(source, extent, vertices, quads, occupied):
-    walks, flights = _source_paths(source.features, extent)
-    ground, lower = None, None
-    result = []
+def mapped_walking_decks(features, extent):
+    walks, flights = _source_paths(features, extent)
     for path, layer, material in walks:
         ends = [
             tuple(flights[point].values())
@@ -191,6 +204,18 @@ def plan_pedestrian_overpasses(source, extent, vertices, quads, occupied):
         ]
         if any(len(options) != 1 for options in ends) or ends[0][0].equals(ends[1][0]):
             continue
+        yield (
+            path,
+            layer,
+            material,
+            tuple(shapely.reverse(options[0]) for options in ends),
+        )
+
+
+def plan_pedestrian_overpasses(source, extent, vertices, quads, occupied):
+    ground, lower = None, None
+    result = []
+    for path, layer, material, flights in mapped_walking_decks(source.features, extent):
         if lower is None:
             lower = getattr(source, "road_bridge_context", (None, None))[1]
             if lower is None:
@@ -213,7 +238,7 @@ def plan_pedestrian_overpasses(source, extent, vertices, quads, occupied):
             path,
             layer,
             material,
-            tuple(shapely.reverse(options[0]) for options in ends),
+            flights,
             ground,
             lower,
             occupied,

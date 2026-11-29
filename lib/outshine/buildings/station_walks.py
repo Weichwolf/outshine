@@ -1,0 +1,214 @@
+"""Connect mapped station decks to raised platforms without altering the tracks."""
+
+from dataclasses import replace
+
+import numpy as np
+import shapely
+
+from outshine.terrain.ground_surface import polygons
+from outshine.transport.pedestrian_overpasses import (
+    CORRIDOR_MARGIN_M,
+    DECK_DEPTH_M,
+    WIDTH_M,
+    PedestrianOverpass,
+    mapped_walking_decks,
+    walking_deck_footprint,
+    walking_deck_supports,
+)
+from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
+from outshine.transport.stairs import fit_stairway_with_rest
+from outshine.transport.viaducts import LOWER_CLEARANCE
+
+JOIN_RUN_M = 1.5
+MINIMUM_JOIN_M = 1.2
+MAXIMUM_TOE_CORRECTION_M = 0.04
+MAXIMUM_FLIGHT_RISERS = 17
+PLAN_TOLERANCE_M2 = 1e-6
+
+
+def _fit_platform_flight(path, platforms, top, material, occupied, rails):
+    xy = np.asarray(path.coords)
+    toe = shapely.Point(xy[0])
+    candidates = [
+        (i, platform)
+        for i, platform in enumerate(platforms)
+        if platform.landing is None and platform.footprint.dwithin(toe, WIDTH_M / 2)
+    ]
+    if len(candidates) != 1:
+        return None
+    index, platform = candidates[0]
+    bottom = float(platform.heights(xy[:1])[0])
+    if bottom >= top - 0.10:
+        return None
+    stair = fit_stairway_with_rest(
+        path,
+        WIDTH_M,
+        bottom,
+        top,
+        material,
+        rest_depth=JOIN_RUN_M,
+        max_risers=MAXIMUM_FLIGHT_RISERS,
+    )
+    if stair is None or stair.footprint.intersection(occupied).area > PLAN_TOLERANCE_M2:
+        return None
+    edge = stair.ports[0].edge
+    join = shapely.LineString(edge)
+    direction = xy[1] - xy[0]
+    direction /= np.linalg.norm(direction)
+    apron = shapely.set_precision(
+        shapely.Polygon(np.r_[edge, edge[::-1] - direction * JOIN_RUN_M]), 1e-6
+    )
+    attachment = apron.intersection(platform.footprint.boundary)
+    footprint = platform.footprint.union(apron, grid_size=1e-6).difference(
+        stair.footprint, grid_size=1e-6
+    )
+    if (
+        attachment.length < MINIMUM_JOIN_M
+        or footprint.geom_type != "Polygon"
+        or join.difference(footprint.buffer(2e-6)).length > 1e-5
+        or apron.intersection(occupied).area > PLAN_TOLERANCE_M2
+        or rails.dwithin(join, JOIN_RUN_M)
+        or np.max(np.abs(platform.heights(edge) - bottom)) > MAXIMUM_TOE_CORRECTION_M
+    ):
+        return None
+    return (
+        stair,
+        index,
+        replace(platform, footprint=footprint, landing=(edge, bottom, JOIN_RUN_M)),
+    )
+
+
+def _crossing_rails(deck, path, formations):
+    crossed, highest = [], -np.inf
+    for formation in formations:
+        if not deck.intersects(formation.footprint):
+            continue
+        crossed.append(formation)
+        mesh = formation.surface.mesh
+        triangles = mesh.vertices[mesh.triangles]
+        hit = shapely.intersects(shapely.polygons(triangles[:, :, :2]), deck)
+        highest = max(highest, triangles[hit, :, 2].max(initial=-np.inf))
+    if not any(
+        axis.crosses(path)
+        for formation in crossed
+        for axis in formation.running_axes
+        or (shapely.LineString(formation.centreline),)
+    ):
+        return (), -np.inf
+    return crossed, highest + RAIL_TOP_ABOVE_BED
+
+
+def _fit_station_walk(
+    path, layer, material, flights, platforms, halls, rails, occupied
+):
+    footprint = walking_deck_footprint(path, flights)
+    if footprint is None or footprint.is_empty:
+        return None
+    station = {
+        outline: hall for outline, hall in halls.items() if outline.intersects(path)
+    }
+    domain = shapely.union_all(list(station))
+    if not domain.covers(footprint) or not all(
+        domain.covers(flight) for flight in flights
+    ):
+        return None
+    crossed, head = _crossing_rails(footprint, path, rails)
+    if not crossed or not np.isfinite(head):
+        return None
+    rail_space = shapely.union_all([rail.footprint for rail in rails])
+    forbidden = shapely.union_all([rail_space, occupied], grid_size=1e-6)
+    top = head + LOWER_CLEARANCE["rail"] + DECK_DEPTH_M + CORRIDOR_MARGIN_M
+    ceiling = top + LOWER_CLEARANCE["path"]
+    supports = walking_deck_supports(path, footprint, forbidden)
+    if not supports or footprint.intersection(occupied).area > PLAN_TOLERANCE_M2:
+        return None
+    contacts = [
+        _fit_platform_flight(flight, platforms, top, material, forbidden, rail_space)
+        for flight in flights
+    ]
+    if any(contact is None for contact in contacts):
+        return None
+    (first, a, left), (last, b, right) = contacts
+    if (
+        a == b
+        or any(
+            stair.footprint.intersection(footprint).area > PLAN_TOLERANCE_M2
+            for stair in (first, last)
+        )
+        or first.footprint.intersection(last.footprint).area > PLAN_TOLERANCE_M2
+    ):
+        return None
+    landings = ((a, left), (b, right))
+    rooms = shapely.union_all(
+        [
+            footprint,
+            first.footprint,
+            last.footprint,
+            *(
+                area
+                for index, platform in landings
+                for area in polygons(
+                    platform.footprint.difference(
+                        platforms[index].footprint, grid_size=1e-6
+                    )
+                )
+            ),
+        ],
+        grid_size=1e-6,
+    )
+    if rooms.difference(domain).area > PLAN_TOLERANCE_M2:
+        return None
+    changed = {}
+    for outline, hall in halls.items():
+        inside = shapely.union_all(
+            list(polygons(outline.intersection(rooms, grid_size=1e-6)))
+        )
+        if inside.area <= PLAN_TOLERANCE_M2:
+            continue
+        raised = max(hall.ceiling, ceiling)
+        if raised > hall.ceiling_limit:
+            return None
+        changed[outline] = replace(
+            hall,
+            ceiling=raised,
+            openings=hall.openings.union(inside, grid_size=1e-6),
+            roof=hall.roof.union(inside, grid_size=1e-6),
+        )
+    deck = PedestrianOverpass(
+        footprint,
+        top,
+        layer,
+        material,
+        path,
+        tuple(shapely.normalize(flights)),
+        (first, last),
+        rail_space,
+        supports,
+    )
+    return deck, changed, landings
+
+
+def plan_station_walks(features, extent, platforms, halls, rails, structures, reserved):
+    if len(platforms) < 2 or not halls or not rails:
+        return (), platforms
+    structures = shapely.union_all(
+        [*reserved, *(outline for outline in structures if outline not in halls)],
+        grid_size=1e-6,
+    )
+    decks, platforms = [], list(platforms)
+    for path, layer, material, flights in mapped_walking_decks(features, extent):
+        fitted = _fit_station_walk(
+            path, layer, material, flights, platforms, halls, rails, structures
+        )
+        if fitted is None:
+            continue
+        deck, changed, landings = fitted
+        decks.append(deck)
+        halls.update(changed)
+        for index, platform in landings:
+            platforms[index] = platform
+        structures = shapely.union_all(
+            [structures, deck.footprint, *(stair.footprint for stair in deck.stairs)],
+            grid_size=1e-6,
+        )
+    return tuple(decks), tuple(platforms)

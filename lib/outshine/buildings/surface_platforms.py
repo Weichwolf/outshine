@@ -30,6 +30,7 @@ class SurfacePlatform:
     stations: np.ndarray
     elevation: np.ndarray
     crossfall: float
+    landing: tuple[np.ndarray, float, float] | None = None
 
     @property
     def retaining_edge(self):
@@ -40,13 +41,25 @@ class SurfacePlatform:
         side = (shapely.get_coordinates(self.footprint) - self.origin) @ self.across
         centre = self.origin + self.stations[1:-1, None] * self.along
         ends = centre[:, None] + np.outer([side.min(), side.max()], self.across)
-        return shapely.linestrings(ends)
+        edges = shapely.linestrings(ends)
+        if self.landing is None:
+            return edges
+        edge, _, run = self.landing
+        blend = shapely.LineString(edge).buffer(run, quad_segs=2).boundary
+        return (*edges, blend.intersection(self.footprint))
 
     def heights(self, ground):
         relative = ground[:, :2] - self.origin
-        return np.interp(
+        level = np.interp(
             relative @ self.along, self.stations, self.elevation
         ) + self.crossfall * (relative @ self.across)
+        if self.landing is not None:
+            edge, toe, run = self.landing
+            distance = shapely.distance(
+                shapely.points(ground[:, :2]), shapely.LineString(edge)
+            )
+            level += np.clip(1 - distance / run, 0, 1) * (toe - level)
+        return level
 
 
 def _boarding_samples(area, beds):
