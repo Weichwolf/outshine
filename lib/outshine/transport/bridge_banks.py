@@ -1,16 +1,23 @@
 """Grade the open bank beside a mapped route without moving its pavement."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
 
+from outshine.contracts import Mesh
+from outshine.geometry.sampling import SurfaceSampler
+from outshine.terrain.ground_surface import boundary_contact
+from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.bridge_passages import Passage
+from outshine.transport.heights import HeightBudget, fit_surface_heights
 
 BANK_REACH_M = 8.0
 MOUTH_REACH_M = 12.0
 END_TAPER_M = 3.0
 TRANSPORT_MARGIN_M = 0.2
+APPROACH_CUT_MIN_M = 0.40
+APPROACH_BANK_GRADE = 0.75
 
 
 @dataclass(frozen=True)
@@ -20,6 +27,7 @@ class BankSlope:
     exterior: shapely.Geometry
     ends: shapely.Geometry
     passage: Passage
+    surface: SurfaceSampler | None = None
 
     @property
     def retaining_edge(self):
@@ -27,10 +35,18 @@ class BankSlope:
 
     @property
     def breaks(self):
+        if self.surface is not None:
+            mesh = self.surface.mesh
+            return shapely.boundary(shapely.polygons(mesh.vertices[mesh.triangles, :2]))
         bands = shapely.buffer(self.contact, [1.25, 2.5, 5.0], quad_segs=2)
         return shapely.intersection(shapely.boundary(bands), self.footprint)
 
     def heights(self, ground):
+        if self.surface is not None:
+            z = self.surface.partition_heights(ground[:, :2])
+            if not np.isfinite(z).all():
+                raise ValueError("Bank grade does not cover the assigned ground")
+            return z
         points = shapely.points(ground[:, :2])
         inside = shapely.distance(points, self.contact)
         outside = shapely.distance(points, self.exterior)
@@ -96,11 +112,137 @@ def bank_slopes(passages, water, protected, extent):
     return result
 
 
+def approach_bands(path, ground, occupied):
+    sections = path.route.sections
+    heights = path.surface.partition_heights(sections.reshape(-1, 2)).reshape(-1, 2)
+    reaches = np.arange(0.5, BANK_REACH_M + 0.1, 0.5)
+    shapely.prepare(occupied)
+    for side in (0, 1):
+        edge = sections[:, side]
+        outward = edge - sections[:, 1 - side]
+        outward /= np.linalg.norm(outward, axis=1)[:, None]
+        toe = edge[:, None] + outward[:, None] * reaches[None, :, None]
+        z = ground.heights(toe.reshape(-1, 2)).reshape(toe.shape[:-1])
+        cut = ground.heights(edge) - heights[:, side]
+        feasible = abs(z - heights[:, side, None]) <= 0.5 * reaches
+        starts = np.broadcast_to((edge + 1e-3 * outward)[:, None], toe.shape)
+        rays = shapely.linestrings(np.stack((starts, toe), axis=2).reshape(-1, 2, 2))
+        blocked = shapely.intersects(occupied, rays).reshape(feasible.shape)
+        feasible &= ~blocked & (cut[:, None] >= APPROACH_CUT_MIN_M)
+        widths = np.where(feasible.any(axis=1), reaches[feasible.argmax(axis=1)], 0)
+        toe = edge + widths[:, None] * outward
+        active = np.flatnonzero((widths[:-1] > 0) & (widths[1:] > 0))
+        for run in np.split(active, np.flatnonzero(np.diff(active) != 1) + 1):
+            if not len(run):
+                continue
+            ids = slice(run[0], run[-1] + 2)
+            contact = shapely.LineString(edge[ids])
+            if contact.length >= END_TAPER_M:
+                cells = shapely.polygons(
+                    np.stack((edge[run], edge[run + 1], toe[run + 1], toe[run]), axis=1)
+                )
+                strip = shapely.union_all(shapely.make_valid(cells))
+                yield contact, strip
+
+
+def fit_approach_bank(path, ground, footprint, contact):
+    exterior = footprint.boundary.difference(contact, grid_size=1e-6)
+    seed = BankSlope(footprint, contact, exterior, contact.boundary, path)
+    breaks = shapely.get_parts(shapely.intersection(path.breaks, footprint))
+    mesh = patch_mesh(
+        footprint,
+        ground.heights,
+        ground.lattice_origin,
+        0.5,
+        breaks=(
+            *ground.breaks_in(footprint),
+            *breaks[shapely.get_type_id(breaks) == 1],
+        ),
+    )
+    xy = mesh.vertices[:, :2]
+    heights = seed.heights(mesh.vertices)
+    sites = shapely.points(xy)
+    boundary = shapely.dwithin(sites, footprint.boundary, 2e-6)
+    rim = shapely.dwithin(sites, contact, 2e-6)
+    heights[boundary] = mesh.vertices[boundary, 2]
+    heights[rim] = approach_rim(seed, mesh.vertices[rim])
+    axes = np.broadcast_to(np.eye(2) / APPROACH_BANK_GRADE, (len(mesh.triangles), 2, 2))
+    fitted = fit_surface_heights(
+        Mesh(np.c_[xy, heights], mesh.triangles),
+        axes,
+        fixed=dict(zip(np.flatnonzero(boundary), heights[boundary], strict=True)),
+        budget=HeightBudget(time_limit_s=0.5),
+    ).mesh
+    if fitted is not None:
+        return replace(
+            seed,
+            surface=SurfaceSampler(
+                fitted, xy_tolerance_m=2e-6, height_tolerance_m=3e-6
+            ),
+        )
+    return None
+
+
+def approach_rim(slope, ground):
+    points = shapely.points(ground[:, :2])
+    nearest = shapely.get_coordinates(
+        shapely.get_point(shapely.shortest_line(points, slope.contact), -1)
+    )
+    pavement = slope.passage.surface.partition_heights(nearest)
+    t = np.clip(
+        shapely.distance(shapely.points(nearest), slope.ends) / END_TAPER_M, 0, 1
+    )
+    original = ground[:, 2]
+    return original + t * t * (3 - 2 * t) * np.minimum(pavement - original, 0)
+
+
+def approach_banks(paths, ground, protected, extent):
+    occupied = protected
+    for path in paths:
+        for edge, strip in approach_bands(path, ground, occupied):
+            free = strip.intersection(extent, grid_size=1e-6).difference(
+                occupied, grid_size=1e-6
+            )
+            for area in shapely.get_parts(free):
+                if area.geom_type != "Polygon" or area.area < 1:
+                    continue
+                contact = shapely.line_merge(
+                    boundary_contact(area, edge).intersection(
+                        boundary_contact(area, path.retaining_edge)
+                    )
+                )
+                contact = max(
+                    (
+                        part
+                        for part in shapely.get_parts(contact)
+                        if part.geom_type == "LineString"
+                    ),
+                    key=lambda part: part.length,
+                    default=None,
+                )
+                if contact is None or contact.length < END_TAPER_M:
+                    continue
+                slope = fit_approach_bank(path, ground, area, contact)
+                if slope is not None:
+                    occupied = occupied.union(area, grid_size=1e-6)
+                    yield slope
+
+
 def bank_rim(ground, slopes):
     heights = ground[:, 2].copy()
     points = shapely.points(ground[:, :2])
     for slope in slopes:
         hit = shapely.dwithin(points, slope.contact, 2e-6)
         if hit.any():
-            heights[hit] = slope.heights(ground[hit])
+            if slope.surface is None:
+                heights[hit] = slope.heights(ground[hit])
+                continue
+            contact = shapely.get_coordinates(
+                shapely.get_point(shapely.shortest_line(points[hit], slope.contact), -1)
+            )
+            z = slope.surface.partition_heights(contact)
+            missing = ~np.isfinite(z)
+            if missing.any():
+                z[missing] = approach_rim(slope, ground[hit][missing])
+            heights[hit] = z
     return heights

@@ -1,5 +1,7 @@
 """Partition terrain along vector shorelines, roads and paths."""
 
+from itertools import pairwise
+
 import numpy as np
 import shapely
 from shapely.geometry import shape
@@ -98,6 +100,12 @@ def shared_edges(area, neighbour, reserved):
         return edge
     parts = shapely.get_parts(edge.difference(reserved))
     return shapely.union_all(parts[(shapely.get_dimensions(parts) == 1)])
+
+
+def boundary_contact(footprint, boundary):
+    edges = shapely.linestrings(list(pairwise(footprint.exterior.coords)))
+    matches = shapely.dwithin(shapely.centroid(edges), boundary, 2e-6)
+    return shapely.union_all(edges[matches & (shapely.length(edges) > 2e-6)])
 
 
 def margin_weights(edge, vertices, width):
