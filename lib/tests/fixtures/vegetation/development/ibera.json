@@ -9,18 +9,18 @@
   "places": [
     {
       "id": "Ibera-Near",
-      "latitude": -28.53913176,
-      "longitude": -57.17593678,
-      "heading_deg": 105,
-      "pitch_deg": -10,
+      "latitude": -28.53988481,
+      "longitude": -57.17774576,
+      "heading_deg": 197,
+      "pitch_deg": -8,
       "support": "unpaved road"
     },
     {
       "id": "Ibera-Stand",
-      "latitude": -28.53955554,
-      "longitude": -57.17448049,
-      "heading_deg": 74,
-      "pitch_deg": -4,
+      "latitude": -28.53978097,
+      "longitude": -57.17809429,
+      "heading_deg": 181,
+      "pitch_deg": -3,
       "support": "unpaved road"
     }
   ]
