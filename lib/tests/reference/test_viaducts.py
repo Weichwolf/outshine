@@ -24,7 +24,8 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
-    def test_elevated_ramp_owns_the_surface_between_the_upper_deck_and_ground(self):
+    @staticmethod
+    def _elevated_ramp(crossing=None):
         mouth = (-50, 0)
         terminal = (-220, 0)
         travel = {"class": "primary", "oneway": 1}
@@ -66,8 +67,14 @@ class ViaductTest(unittest.TestCase):
                 ("transportation", ground, travel),
             ],
         )
+        if crossing is not None:
+            source.features.append(("transportation", crossing, travel))
+            source.road_bridge_context[1].append((crossing, travel))
         extent = shapely.box(-265, -265, 265, 265)
-        lower, upper = local_viaducts(source.features, extent, height)
+        return source, local_viaducts(source.features, extent, height)
+
+    def test_elevated_ramp_owns_the_surface_between_the_upper_deck_and_ground(self):
+        source, (lower, upper) = self._elevated_ramp()
         world = assemble(source, 265, (lower, upper))
         for x in (-125, -190):
             heights = support_height(world["road"], (x, 0))
@@ -83,6 +90,28 @@ class ViaductTest(unittest.TestCase):
         xy = np.array([[-125.0, -1.67], [-125.0, 1.67]])
         asphalt = indexed_surface_elevations(world["road"])(xy)
         np.testing.assert_allclose(rail(xy) - asphalt, 1.05, atol=0.05)
+
+    def test_shallow_bridge_ramp_preserves_the_road_clearance_below(self):
+        crossing = shapely.LineString([(-185, -45), (-185, 45)])
+        source, (lower, upper) = self._elevated_ramp(crossing)
+        source.features.append(
+            (
+                "transportation",
+                shapely.box(-220, -4, -50, 4),
+                {"class": "bridge", "brunnel": "bridge", "layer": 1},
+            )
+        )
+        world = assemble(source, 265, (lower, upper))
+        levels = support_height(world["road"], (-185, 0))
+        soffit = support_height(world["bridge deck"], (-185, 0)).min()
+        self.assertEqual(len(np.unique(levels.round(5))), 2)
+        self.assertAlmostEqual(levels.min(), 0.0, delta=0.05)
+        self.assertAlmostEqual(levels.max() - soffit, 0.5, places=5)
+        self.assertGreaterEqual(soffit - levels.min(), VEHICLE_CLEARANCE_M)
+        xy = np.array([[-185.0, -1.67], [-185.0, 1.67]])
+        girders = indexed_surface_elevations(world["bridge metal"])(xy)
+        asphalt = indexed_surface_elevations(world["road"])(xy)
+        np.testing.assert_allclose(girders - asphalt, 1.05, atol=0.05)
 
     def test_stacked_road_joins_land_without_blocking_a_lower_cross_street(self):
         span = shapely.box(-80, -14, 100, 14)
