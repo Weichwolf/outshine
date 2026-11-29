@@ -55,6 +55,7 @@ class RailBallastAnchor:
     continuation: shapely.LineString
     section: shapely.LineString
     retained: SurfaceSampler
+    reference_inward: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,13 +235,14 @@ def _anchor_rows(anchor, breaks, outline, tree, sampler, face_rows):
         sampler,
         face_rows,
     )
-    reach = _seam_probe(centre, -direction, 0.25, reference_tree)
+    side = 1 if anchor.reference_inward else -1
+    reach = _seam_probe(centre, side * direction, 0.25, reference_tree)
     reference = anchor.retained.partition_heights(
-        np.vstack((points, centre, centre - reach * direction))
+        np.vstack((points, centre, centre + side * reach * direction))
     )
     if not np.isfinite(reference).all():
         raise ValueError("existing rails do not support the full ballast anchor")
-    slope = (reference[-2] - reference[-1]) / reach
+    slope = (reference[-1] - reference[-2]) / (side * reach)
     return sparse.vstack((height, grade), format="csr"), np.r_[reference[:-2], slope]
 
 

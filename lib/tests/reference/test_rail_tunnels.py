@@ -318,3 +318,99 @@ class RailTunnelTest(unittest.TestCase):
         self.assertTrue(np.any(np.all(bed.vertices[:, :2] == [96, 0.31], axis=1)))
         joint = np.array([[95.95, 0], [96, 0]])
         self.assertAlmostEqual(np.diff(floor(joint))[0] / 0.05, 0.004, places=6)
+
+    def test_scene_refits_shared_ballast_and_retains_the_adjacent_track(self):
+        rail = {"class": "rail", "subclass": "rail"}
+        ways = [
+            way(1, [(19, 64), (54, 64)], rail),
+            way(2, [(54, 64), (86, 64)], rail | {"brunnel": "tunnel", "layer": -1}),
+            way(3, [(86, 64), (112, 64)], rail),
+            way(4, [(72, 44), (72, 84)], {"class": "secondary"}),
+            way(5, [(91, 60), (112, 60)], rail),
+        ]
+        graph = route_graph({WEST: layer(*ways, extent=128)})
+
+        def project(lon, lat):
+            return metric(lon, lat) * [2, 1]
+
+        def height(xy):
+            hill = np.maximum(0, 4.2 - 0.3 * np.maximum(0, abs(xy[:, 0] - 16) - 9))
+            return hill + (xy[:, 0] > 45) * 0.012 * abs(xy[:, 1])
+
+        courses = tuple(surface_rail_courses(graph, project))
+        scene = SimpleNamespace(
+            height=height,
+            metric=project,
+            transport_graph=graph,
+            surface_rail_courses=courses,
+            surface_rail_lines=tuple(line for _, line in courses),
+            features=[
+                (
+                    "transportation",
+                    shapely.LineString(
+                        (np.asarray(w["geometry"]["coordinates"]) - 64) * [2, -1]
+                    ),
+                    w["properties"],
+                )
+                for w in ways
+            ],
+        )
+        extent = shapely.box(-110, -110, 110, 110)
+        [west] = plan_surface_rail(
+            (),
+            extent,
+            height,
+            blocked=(),
+            routes=(shapely.LineString(((-90, 0), (-20, 0))),),
+        )
+        axes = (
+            shapely.LineString(((48, 0), (96, 0))),
+            shapely.LineString(((54, 4), (96, 4))),
+        )
+        outline = shapely.union_all(
+            shapely.buffer(axes, BALLAST_WIDTH / 2, cap_style="flat")
+        )
+        old, hardware = fit_rail_bed(
+            outline, TrackLayout(axes, ()), axes, height, (), ()
+        ).product()
+        with patch(
+            "outshine.world.mesh.plan_surface_rail",
+            return_value=[west, (old, hardware)],
+        ):
+            world = assemble(scene, 110)
+        [tunnel] = world.rail_tunnels
+        self.assertIsNone(tunnel.bore.lift)
+        roof = indexed_surface_elevations(world["bridge deck"])
+        floor = indexed_surface_elevations(world["rail ballast"])
+        road = indexed_surface_elevations(world["road"])
+        crossing = np.array([[16.0, 0]])
+        self.assertAlmostEqual(
+            float((roof(crossing) - floor(crossing))[0]), RAIL_BORE_CLEARANCE_M
+        )
+        self.assertAlmostEqual(float(road(crossing)[0]), 4.2)
+
+        (seam,) = floor(np.array([[48.0, 0]]))
+        self.assertLess(seam, -0.01)
+        across = np.c_[
+            np.full(17, 48), np.linspace(-BALLAST_WIDTH / 2, BALLAST_WIDTH / 2, 17)
+        ]
+        np.testing.assert_allclose(floor(across), seam, atol=1e-6)
+        terminals = np.vstack(
+            [
+                np.c_[
+                    np.full(17, 96),
+                    y + np.linspace(-BALLAST_WIDTH / 2, BALLAST_WIDTH / 2, 17),
+                ]
+                for y in (0, 4)
+            ]
+        )
+        np.testing.assert_allclose(
+            floor(terminals), old.surface.partition_heights(terminals), atol=1e-6
+        )
+        rail_heads = indexed_surface_elevations(world["rail head"])
+        x = np.linspace(55, 95, 81)
+        offset = (RailRecipe().gauge_m + RAIL_HEAD_WIDTH_M) / 2
+        for side in (-offset, offset):
+            self.assertTrue(
+                np.isfinite(rail_heads(np.c_[x, np.full_like(x, 4 + side)])).all()
+            )

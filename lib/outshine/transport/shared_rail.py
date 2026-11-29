@@ -8,8 +8,12 @@ import shapely
 from outshine.geometry.sampling import SurfaceSampler
 
 from .elevated_rail import BALLAST_WIDTH
-from .rail_approaches import RailFormation
-from .rail_ballast import fit_shared_ballast
+from .rail_approaches import RAIL_CONTACT_TOLERANCE_M, RailFormation
+from .rail_ballast import (
+    RailBallastAnchor,
+    fit_connected_rail_ballast,
+    fit_shared_ballast,
+)
 from .rail_switch_hardware import (
     DEFAULT_RECIPE,
     SwitchHardware,
@@ -71,7 +75,73 @@ def fit_rail_bed(
             for turn, branch in zip(layout.turnouts, hardware.positions, strict=True)
         ),
     )
-    return _TrackBed(layout, RailFormation(outline, centre, surface, running), hardware)
+    refittable = layout if tuple(axes) == layout.axes else None
+    return _TrackBed(
+        layout,
+        RailFormation(outline, centre, surface, running, layout=refittable),
+        hardware,
+    )
+
+
+def _retained_bed_ends(formation, connections):
+    tolerance = RAIL_CONTACT_TOLERANCE_M
+    rim = formation.footprint.boundary.buffer(tolerance)
+    joined = shapely.points([s.continuation.coords[0] for s in connections])
+    anchors = {}
+    for axis in formation.layout.axes:
+        for inward in (axis, shapely.reverse(axis)):
+            points = np.asarray(inward.coords)
+            position = shapely.Point(points[0])
+            if (
+                not rim.covers(position)
+                or shapely.dwithin(joined, position, tolerance).any()
+            ):
+                continue
+            direction = points[1] - points[0]
+            direction /= np.linalg.norm(direction)
+            normal = direction[::-1] * [1, -1]
+            section = shapely.LineString(
+                points[0] + np.array([-1, 1])[:, None] * normal * BALLAST_WIDTH / 2
+            )
+            if not rim.covers(section):
+                raise ValueError("existing rail bed has an incomplete terminal section")
+            point = tuple(points[0])
+            if point in anchors and not anchors[point].section.equals_exact(
+                section, tolerance
+            ):
+                raise ValueError(
+                    "existing rail bed disagrees on the terminal direction"
+                )
+            anchors[point] = RailBallastAnchor(
+                inward, section, formation.surface, reference_inward=True
+            )
+    return tuple(anchors.values())
+
+
+def refit_rail_bed(formation, connections, height, tunnels, overpasses):
+    layout = formation.layout
+    outline = formation.footprint
+    hardware = plan_switch_hardware(layout, layout.axes, outline)
+    if hardware is None:
+        return None
+    below = tuple(
+        t for t in tunnels if outline.intersects(t.footprint.difference(t.openings))
+    )
+    try:
+        mesh, bores = fit_connected_rail_ballast(
+            outline,
+            layout.axes,
+            height,
+            below,
+            connections,
+            overpasses=overpasses,
+            anchors=_retained_bed_ends(formation, connections),
+        )
+        surface = SurfaceSampler(mesh, xy_tolerance_m=3e-6, height_tolerance_m=4e-6)
+    except ValueError:
+        return None
+    bed = _TrackBed(layout, replace(formation, surface=surface), hardware)
+    return bed.product(), bores
 
 
 def _contains_switch(axes):

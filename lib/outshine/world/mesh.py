@@ -1015,6 +1015,8 @@ def ground_surfaces(
             *(roads[name] for name in CARRIAGEWAY_MATERIALS),
             walks.difference(platforms),
         )
+    covered_tunnels = (*tunnels, *(p.bore for p in meshes.pedestrian_tunnels))
+    rail_overpasses = tuple(deck for deck in viaducts if isinstance(deck, Viaduct))
     surface_rails = plan_surface_rail(
         source.features,
         extent,
@@ -1028,15 +1030,15 @@ def ground_surfaces(
             crossing_cuts,
         ],
         platforms=platforms,
-        tunnels=(*tunnels, *(p.bore for p in meshes.pedestrian_tunnels)),
+        tunnels=covered_tunnels,
         decks=rail_decks,
         routes=getattr(source, "surface_rail_lines", None),
         courses=rail_courses,
         graph=graph,
-        overpasses=tuple(deck for deck in viaducts if isinstance(deck, Viaduct)),
+        overpasses=rail_overpasses,
     )
     if rail_courses and graph is not None and graph.portals:
-        meshes.rail_tunnels = plan_rail_tunnels(
+        meshes.rail_tunnels, revised_beds = plan_rail_tunnels(
             graph,
             source.metric,
             rail_courses,
@@ -1056,7 +1058,11 @@ def ground_surfaces(
             frozen=(*rail_reservations, track_paving, crossing_cuts),
             decks=rail_decks,
             deck_approaches=rail_approaches,
+            tunnels=covered_tunnels,
+            overpasses=rail_overpasses,
         )
+        for index, bed in revised_beds.items():
+            surface_rails[index] = bed
     if meshes.rail_tunnels:
         for tunnel in meshes.rail_tunnels:
             if tunnel.bore.lift is not None:
