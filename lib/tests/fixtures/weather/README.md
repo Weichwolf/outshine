@@ -41,4 +41,24 @@ substitute its output directory and source pin file, and compare the resulting
 `atlas.json` digest. Use an empty `atlas` array for the remaining sites. The
 geometry cache comes from the inherited view. Record image verdicts, changed
 evidence and reproducibility gaps in the corpus issue.
+
+## Holdout sites
+
+`holdouts.json` reserves ten sites per inhabited continent. Each group shares
+six anchors from `../vegetation/holdouts.json` and three survey windows from
+`../infrastructure/survey.csv`. Look up shared anchors by site ID or survey
+area, respectively. Each survey window counts once regardless of case or
+camera count. The tenth site on each continent links directly to its coordinate
+source and a potential evidence provider.
+
+The reservation pins WGS84 anchors and the weather or lighting checks sought
+at each site. It excludes these sites and their observations from recipe tuning.
+Qualification adds the camera and its elevation datum, pinned source assets,
+UTC weather and image evidence, and applicability of the checks. If a holdout
+informs tuning, preserve its result and record the replacement in the corpus
+issue.
+
+Use the completed non-leap year 2025 for the hourly numeric sweep. Dated image
+comparisons retain their own capture years.
+
 [Weather corpus #2373](https://github.com/Weichwolf/outshine/issues/2373)
