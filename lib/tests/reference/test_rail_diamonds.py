@@ -5,7 +5,11 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.transport.elevated_rail import BALLAST_WIDTH
+from outshine.transport.elevated_rail import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
+    ElevatedRailDeck,
+)
 from outshine.transport.rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_ballast import SPACING_M
 from outshine.transport.rail_hardware import RailRecipe
@@ -14,6 +18,7 @@ from outshine.transport.rail_switch_hardware import plan_switch_hardware
 from outshine.transport.rail_turnouts import RailDiamond, TrackLayout, track_layout
 from outshine.transport.route_graph import route_graph
 from outshine.transport.shared_rail import ALIGNMENT_ALLOWANCE_M
+from outshine.transport.surface_rail import plan_surface_rail
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M, RAIL_HEAD_WIDTH_M
 from outshine.world.mesh import assemble
 from shapely.affinity import rotate
@@ -284,6 +289,55 @@ class RailDiamondTest(unittest.TestCase):
         offset = (RailRecipe().gauge_m + RAIL_HEAD_WIDTH_M) / 2
         for side in (-offset, offset):
             self.assertTrue(np.isfinite(rail(points + side * normal)).all())
+
+    def test_shared_crossover_bed_joins_both_constructed_deck_caps(self):
+        graph, courses, tags, tracks = self._crossover_fixture(middle=False)
+        features = [
+            (
+                "transportation",
+                shapely.LineString((np.asarray(track) - 64) * [1, -1]),
+                tags,
+            )
+            for track in tracks
+        ]
+        axes = tuple(shapely.LineString([(-72, y), (-56, y)]) for y in (0, 16))
+        decks = tuple(
+            ElevatedRailDeck(
+                axis.buffer(2.2, cap_style="flat"),
+                (axis,),
+                (axis,),
+                (),
+                np.array([1.0, 0.0]),
+                elevation,
+                "rail",
+                (),
+            )
+            for axis, elevation in zip(axes, (0.8, 1.0), strict=True)
+        )
+        [(formation, hardware)] = plan_surface_rail(
+            features,
+            shapely.box(-76, -76, 76, 76),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            decks=decks,
+            courses=courses,
+            graph=graph,
+            routes=tuple(surface_rail_lines(graph, metric, source_only=True)),
+        )
+        self.assertEqual(len(formation.open_ends), 2)
+        self.assertIn("rail head", {part[0] for part in hardware})
+        for deck in decks:
+            x, y = deck.tracks[0].coords[-1]
+            points = np.c_[
+                np.full(31, x), y + np.linspace(-1, 1, 31) * BALLAST_WIDTH / 2
+            ]
+            floor = formation.surface.partition_heights
+            np.testing.assert_allclose(
+                floor(points), deck.elevation + BALLAST_DEPTH, atol=2e-7
+            )
+            self.assertAlmostEqual(
+                np.diff(floor([[x, y], [x + 0.05, y]]))[0] / 0.05, 0, places=6
+            )
 
     def test_clipped_crossover_keeps_the_clear_approach_to_the_diamond(self):
         fixture = self._crossover_fixture()

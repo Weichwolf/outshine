@@ -361,7 +361,8 @@ def plan_surface_rail(
     overpasses=(),
 ):
     lines = _surface_lines(features, extent, decks, routes)
-    if not len(lines):
+    deck_junctions = bool(decks and courses and graph is not None)
+    if not len(lines) and not deck_junctions:
         return ()
     blocked = shapely.union_all(
         [
@@ -406,7 +407,7 @@ def plan_surface_rail(
             )
         )
         occupied = shapely.union_all([formation.footprint for formation, _ in found])
-    if len(candidates) > 1 and courses and graph is not None:
+    if courses and graph is not None and (len(candidates) > 1 or deck_junctions):
         found.extend(
             ground_junction_rails(
                 courses,
@@ -417,6 +418,8 @@ def plan_surface_rail(
                 tunnels,
                 overpasses,
                 occupied,
+                decks=decks,
+                deck_contact_required=len(candidates) <= 1,
             )
         )
         occupied = shapely.union_all([formation.footprint for formation, _ in found])

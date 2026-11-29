@@ -5,9 +5,10 @@ from dataclasses import dataclass, replace
 import numpy as np
 import shapely
 
+from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 
-from .elevated_rail import BALLAST_WIDTH
+from .elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M, RailFormation
 from .rail_ballast import (
     RailBallastAnchor,
@@ -50,7 +51,15 @@ def _clip_axes(axes, domain):
 
 
 def fit_rail_bed(
-    outline, layout, axes, height, tunnels, overpasses, *, approach_adjustment_m=0.0
+    outline,
+    layout,
+    axes,
+    height,
+    tunnels,
+    overpasses,
+    *,
+    approach_adjustment_m=0.0,
+    anchors=(),
 ):
     hardware = plan_switch_hardware(layout, axes, outline)
     if hardware is None:
@@ -63,6 +72,7 @@ def fit_rail_bed(
             tunnels,
             overpasses=overpasses,
             approach_adjustment_m=approach_adjustment_m,
+            anchors=anchors,
         )
         surface = SurfaceSampler(mesh, xy_tolerance_m=3e-6, height_tolerance_m=4e-6)
     except ValueError:
@@ -78,7 +88,14 @@ def fit_rail_bed(
     refittable = layout if tuple(axes) == layout.axes else None
     return _TrackBed(
         layout,
-        RailFormation(outline, centre, surface, running, layout=refittable),
+        RailFormation(
+            outline,
+            centre,
+            surface,
+            running,
+            tuple(anchor.section for anchor in anchors),
+            refittable,
+        ),
         hardware,
     )
 
@@ -304,8 +321,75 @@ def _crossover_turnouts(courses, geometry):
     return {frozenset(members) for members in ends.values() if len(members) == 3}
 
 
+def _deck_ballast_anchors(axes, outline, decks, terminal_modes):
+    if not decks:
+        return ()
+    ends = {}
+    for axis in axes:
+        for course in (axis, shapely.reverse(axis)):
+            ends.setdefault(course.coords[0], []).append(course)
+    boundary = outline.boundary.buffer(RAIL_CONTACT_TOLERANCE_M)
+    anchors, ambiguous = {}, set()
+    for deck in decks:
+        supported = deck.footprint.buffer(RAIL_CONTACT_TOLERANCE_M)
+        for track in deck.tracks:
+            for inward in (track, shapely.reverse(track)):
+                point = inward.coords[0]
+                if (
+                    point not in ends
+                    or point in ambiguous
+                    or deck.mode not in terminal_modes.get(point, ())
+                ):
+                    continue
+                start, neighbour = np.asarray(inward.coords[:2])
+                tangent = neighbour - start
+                length = np.linalg.norm(tangent)
+                tangent /= length
+                normal = tangent[::-1] * [-1, 1]
+                edge = start + np.array([-1, 1])[:, None] * normal * BALLAST_WIDTH / 2
+                section = shapely.LineString(edge)
+                if not boundary.covers(section):
+                    continue
+                reference = np.vstack((edge, edge + min(0.25, length) * tangent))
+                if not supported.covers(shapely.Polygon(reference[[0, 1, 3, 2]])):
+                    continue
+                [course, *_] = ends[point]
+                outgoing = np.asarray(course.coords[1]) - start
+                outgoing /= np.linalg.norm(outgoing)
+                if (
+                    np.linalg.norm(tangent + outgoing) * BALLAST_WIDTH
+                    > RAIL_CONTACT_TOLERANCE_M
+                ):
+                    continue
+                height = deck.elevation + BALLAST_DEPTH
+                if point in anchors:
+                    if (
+                        abs(anchors[point].retained.mesh.vertices[0, 2] - height)
+                        > RAIL_CONTACT_TOLERANCE_M
+                    ):
+                        ambiguous.add(point)
+                        del anchors[point]
+                    continue
+                retained = SurfaceSampler(
+                    Mesh(np.c_[reference, np.full(4, height)], [[0, 1, 3], [0, 3, 2]]),
+                    xy_tolerance_m=RAIL_CONTACT_TOLERANCE_M,
+                )
+                anchors[point] = RailBallastAnchor(course, section, retained)
+    return tuple(anchors.values())
+
+
 def ground_junction_rails(
-    courses, graph, allowed, blocked, height, tunnels, overpasses, occupied
+    courses,
+    graph,
+    allowed,
+    blocked,
+    height,
+    tunnels,
+    overpasses,
+    occupied,
+    *,
+    decks=(),
+    deck_contact_required=False,
 ):
     network = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
     crossover_turnouts = _crossover_turnouts(courses, graph.rail_geometry)
@@ -314,6 +398,15 @@ def ground_junction_rails(
     tracks = shapely.STRtree([line for _, line in courses])
     tunnel_leads = rail_tunnel_leads(courses, graph)
     fitted = []
+    terminal_modes = {}
+    if decks:
+        for nodes, axis in courses:
+            for side in (0, -1):
+                node = nodes[side]
+                if node.cut is None:
+                    terminal_modes.setdefault(axis.coords[side], set()).add(
+                        node.domain[0]
+                    )
     patches = tuple(_ground_patches(network, allowed, blocked))
     for component in _junction_components(patches, crossover_turnouts):
         outline = shapely.union_all([area for _, area in component], grid_size=1e-6)
@@ -337,7 +430,28 @@ def ground_junction_rails(
         below = tuple(
             t for t in tunnels if outline.intersects(t.footprint.difference(t.openings))
         )
-        bed = fit_rail_bed(outline, layout, layout.axes, height, below, overpasses)
+        anchors = _deck_ballast_anchors(layout.axes, outline, decks, terminal_modes)
+        if deck_contact_required and not anchors:
+            continue
+        allowance = 0.0
+        if anchors:
+            points = np.array([anchor.continuation.coords[0] for anchor in anchors])
+            elevations = np.array(
+                [anchor.retained.mesh.vertices[0, 2] for anchor in anchors]
+            )
+            allowance = float(
+                np.max(np.abs(elevations - height(points) - BALLAST_DEPTH))
+            )
+        bed = fit_rail_bed(
+            outline,
+            layout,
+            layout.axes,
+            height,
+            below,
+            overpasses,
+            approach_adjustment_m=allowance,
+            anchors=anchors,
+        )
         if bed is not None:
             fitted.append(bed.product())
             occupied = occupied.union(outline, grid_size=1e-6)
