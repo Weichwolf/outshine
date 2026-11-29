@@ -1,5 +1,6 @@
 """Associate bridge outlines with carried roads and fit clearance above lower routes."""
 
+from collections import defaultdict
 from dataclasses import dataclass, field
 from functools import cached_property
 from types import SimpleNamespace
@@ -10,14 +11,17 @@ from scipy.optimize import linprog
 
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.ground_surface import ROAD_WIDTH, clip_route_areas, route_area
+from outshine.transport.bridge_truss import draw_double_deck_truss
 from outshine.transport.bridges import DECK_EDGE_ALIGNMENT, edge_guards, slab
+from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
+from outshine.transport.rail_parameters import BALLAST_DEPTH
 from outshine.transport.road_grades import carriageway_width
 from outshine.transport.viaduct_tracks import (
     ViaductTrack,
     draw_viaduct_tracks,
     viaduct_tracks,
 )
-from outshine.transport.water_span import solve_water_span
+from outshine.transport.water_span import WATERWAY_HEADROOM_M, solve_water_span
 
 SLAB_DEPTH = 1.0
 LOWER_CLEARANCE = {"path": 2.7, "track": 2.7, "rail": 5.4, "transit": 5.4}
@@ -25,6 +29,7 @@ PIER_RADIUS_M = 0.95
 COVER_PIER_SPAN_M = 36.0
 COVER_PROFILE_ALLOWANCE_M = 0.60
 MAX_WALKABLE_COVER_GRADE = 0.02
+VEHICLE_CLEARANCE_M = 4.8
 
 
 @dataclass(frozen=True)
@@ -44,6 +49,7 @@ class Viaduct:
     cross_grade: float = 0.0
     tracks: tuple[ViaductTrack, ...] = ()
     lane_space: shapely.Geometry = field(default_factory=shapely.Polygon)
+    stack_spacing: float | None = None
 
     @cached_property
     def gradient(self):
@@ -309,8 +315,113 @@ def _fit_rail_cover(footprint, layer, upper, lower, blocked, height):
     )
 
 
+def _stacked_surfaces(footprint, direction, upper):
+    lanes = defaultdict(list)
+    for row in carried_routes(
+        footprint,
+        direction,
+        ((line, tags) for line, tags in upper if tags["class"] != "path"),
+    ):
+        lanes[row[2].get("layer", 1)].append(row)
+    return {
+        level: (
+            rows,
+            shapely.union_all(
+                [route_area(axis, carriageway_width(tags)) for axis, _, tags, _ in rows]
+            ).intersection(footprint),
+        )
+        for level, rows in lanes.items()
+    }
+
+
+def _fit_stacked_crossing(
+    footprint, layer, upper, lower, water, ferries, height, domain
+):
+    local = footprint.intersection(domain)
+    wet = local.intersection(water)
+    if wet.area <= 1e-6 or wet.area < local.area / 2:
+        return ()
+    direction, first, last = footprint_axis(footprint)
+    levels = _stacked_surfaces(footprint, direction, upper)
+    above = layer + 1
+    if set(levels) != {layer, above}:
+        return ()
+    _, bottom_lane = levels[layer]
+    _, top_lane = levels[above]
+    shared = bottom_lane.intersection(top_lane).intersection(local)
+    if shared.area <= 1e-6 or shared.area < 0.15 * min(
+        bottom_lane.intersection(local).area, top_lane.intersection(local).area
+    ):
+        return ()
+    length = last - first
+    origin = np.asarray(footprint.centroid.coords[0])
+    origin += (first - origin @ direction) * direction
+    tracks = viaduct_tracks(footprint, layer, direction, upper)
+    lower_clearance = (
+        max(
+            VEHICLE_CLEARANCE_M,
+            LOWER_CLEARANCE["rail"] + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED,
+        )
+        if tracks
+        else VEHICLE_CLEARANCE_M
+    )
+    separation = lower_clearance + SLAB_DEPTH + 0.15
+    heights = height(shapely.get_coordinates(shapely.segmentize(wet, 8.0)))
+    if not len(heights) or not np.isfinite(heights).all():
+        return ()
+    air_draft = WATERWAY_HEADROOM_M
+    if any(route.intersects(footprint) for route in ferries):
+        air_draft = max(air_draft, footprint.area / length)
+    low = float(heights.max() + air_draft)
+    for _, points, clearance in clearance_surfaces(
+        local, direction, (first, last), lower, ()
+    ):
+        z = height(points)
+        if not np.isfinite(z).all():
+            return ()
+        low = max(low, float(z.max() + clearance))
+    base = low + SLAB_DEPTH + 0.15
+    result = []
+    for level, lift in ((layer, 0.0), (above, separation)):
+        rows, pavement = levels[level]
+        walks = tuple(
+            (key, path.difference(pavement))
+            for axis, key, _, width in carried_routes(
+                footprint,
+                direction,
+                (
+                    (g, t)
+                    for g, t in upper
+                    if t["class"] == "path" and t.get("layer", 1) == level
+                ),
+            )
+            if (path := route_area(axis, width).intersection(footprint)).area > 0
+        )
+        result.append(
+            Viaduct(
+                footprint,
+                pavement,
+                level,
+                frozenset(key for _, key, _, _ in rows),
+                local,
+                origin,
+                direction,
+                length,
+                base + lift,
+                0.0,
+                walks,
+                supports=(),
+                tracks=tracks if level == layer else (),
+                lane_space=pavement,
+                stack_spacing=lift,
+            )
+        )
+    return tuple(result)
+
+
 def local_viaducts(features, domain, height, *, lower_context=None):
     outlines, upper, lower, by_layer = [], [], [], {}
+    ferries = []
     water = shapely.union_all(
         [shapely.make_valid(geom) for name, geom, _ in features if name == "water"]
     )
@@ -318,6 +429,8 @@ def local_viaducts(features, domain, height, *, lower_context=None):
         if name != "transportation" or not geom.intersects(domain):
             continue
         kind = tags.get("class")
+        if kind == "ferry":
+            ferries.append(geom)
         if tags.get("brunnel") == "bridge":
             if kind == "bridge" and geom.geom_type.endswith("Polygon"):
                 outlines.append((geom, tags.get("layer", 1)))
@@ -335,6 +448,13 @@ def local_viaducts(features, domain, height, *, lower_context=None):
     covers = None
     for geom, layer in outlines:
         for footprint in shapely.get_parts(shapely.make_valid(geom)):
+            if footprint.geom_type == "Polygon" and (
+                stack := _fit_stacked_crossing(
+                    footprint, layer, upper, lower, water, ferries, height, domain
+                )
+            ):
+                candidate_decks.extend(stack)
+                continue
             if (
                 footprint.geom_type == "Polygon"
                 and solve_water_span(footprint, by_layer.get(layer, ()), water, height)
@@ -413,7 +533,7 @@ def draw_viaduct(meshes, deck, height, approaches=(), *, extent=None, foot_acces
         target = meshes
 
         def add(material, vertices, faces):
-            vertices, faces = crop_triangles(vertices, faces, extent.bounds)
+            vertices, faces = crop_triangles(vertices, np.asarray(faces), extent.bounds)
             if len(faces):
                 target.add(material, vertices, faces)
 
@@ -432,6 +552,8 @@ def draw_viaduct(meshes, deck, height, approaches=(), *, extent=None, foot_acces
         paved=pavement.difference(walks.union(track_beds)),
         pedestrian=walks,
     )
+    if deck.stack_spacing:
+        draw_double_deck_truss(meshes, outline, deck, extent, SLAB_DEPTH)
     edge_guards(
         meshes,
         outline,

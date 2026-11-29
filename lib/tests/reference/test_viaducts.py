@@ -17,9 +17,66 @@ from outshine.transport.viaducts import (
     viaduct_columns,
 )
 from outshine.world.mesh import Meshes, assemble
+from outshine.world.road_terrain import metres_at
+from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_overlapping_mapped_water_decks_keep_road_rail_and_ferry_envelopes(self):
+        outline = shapely.box(-50, -10, 50, 10)
+        road = {"class": "minor", "brunnel": "bridge", "oneway": 1}
+        tracks = {
+            "class": "transit",
+            "subclass": "subway",
+            "brunnel": "bridge",
+            "layer": 2,
+        }
+        line = lambda y: shapely.LineString([(-55, y), (55, y)])
+        ferry = shapely.LineString([(0, -40), (0, 40)])
+        source = SimpleNamespace(
+            lat=0.0,
+            lon=0.0,
+            datum=0.0,
+            metres=metres_at(0.0),
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("water", shapely.box(-60, -42, 60, 42), {"class": "ocean"}),
+                (
+                    "transportation",
+                    outline,
+                    {"class": "bridge", "brunnel": "bridge", "layer": 2},
+                ),
+                ("transportation", ferry, {"class": "ferry"}),
+                ("transportation", line(0), tracks),
+                *(
+                    ("transportation", line(y), road | {"layer": level})
+                    for y in (-4, 4)
+                    for level in (2, 3)
+                ),
+            ],
+        )
+        extent = shapely.box(-30, -30, 30, 30)
+        lower, upper = local_viaducts(source.features, extent, source.height)
+        self.assertEqual((lower.outline_layer, upper.outline_layer), (2, 3))
+        self.assertEqual(len(lower.tracks), 1)
+        world = assemble(source, 30, (lower, upper))
+        for x in (-20.0, 0.0, 20.0):
+            self.assertGreaterEqual(
+                lower.soffit(np.array([[x, 0.0]]))[0], outline.area / lower.length
+            )
+            np.testing.assert_allclose(
+                np.unique(support_height(world["road"], (x, 4)).round(8)),
+                [lower.elevation, upper.elevation],
+            )
+            rail = support_height(world["rail head"], (x, 0.7535)).max()
+            self.assertGreaterEqual(upper.soffit(np.array([[x, 0.0]]))[0] - rail, 5.4)
+        steel = np.asarray(world["bridge metal"][0])
+        self.assertTrue(
+            np.any(
+                (steel[:, 2] > lower.elevation + 2.0) & (steel[:, 2] < upper.elevation)
+            )
+        )
+
     def test_mapped_side_stair_opens_the_guard_only_after_a_deck_fit(self):
         outline = shapely.box(-20, -4, 20, 4)
         bridge = {"brunnel": "bridge", "layer": 1}

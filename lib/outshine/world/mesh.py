@@ -1819,7 +1819,25 @@ def assemble(
         crossings = list(
             plan_water_crossings(source.features, extent, span_water, bridge_height)
         )
-    crossing_space = shapely.union_all([deck.footprint for deck in crossings])
+    stacked = [
+        deck
+        for deck in viaducts
+        if isinstance(deck, Viaduct) and deck.stack_spacing is not None
+    ]
+    if stacked:
+        crossings = [
+            crossing
+            for crossing in crossings
+            if not any(
+                crossing.layer == deck.outline_layer
+                and crossing.footprint.intersection(deck.footprint).area
+                >= 0.8 * crossing.footprint.area
+                for deck in stacked
+            )
+        ]
+    crossing_space = shapely.union_all(
+        [deck.footprint for deck in (*crossings, *stacked)]
+    )
     meshes.bridge_networks = plan_road_bridge_networks(
         source, vertices, quads, viaducts, water_plan, crossing_space
     )
