@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.water.waves import REFLECTION_WARP
+
 REFLECTION_RANGE_M = 650
 LEVEL_TOLERANCE_M = 0.10
 MAX_REFLECTIONS = 2
@@ -36,6 +38,11 @@ def camera_axes(look):
     right = np.cross(look, [0, 0, 1])
     right /= np.linalg.norm(right)
     return right, np.cross(right, look)
+
+
+def reflection_axes(look, focal):
+    right, up = camera_axes(look)
+    return REFLECTION_WARP * np.array((right * focal / 1280, up * focal / 720))
 
 
 def fit_plane(world, body, xy, level):
