@@ -2111,6 +2111,50 @@
         "The 10 m habitat classes combine coral and algae on consolidated ground. Individual coral colonies and their health are unresolved.",
         "The dated field photos and the Jetty Flat monitoring transect represent nearby settings and different viewpoints and capture times. The simulated scene uses local mean sea level and daylight during the 2023 field survey month."
       ]
+    },
+    {
+      "id": "us-stones-river-cedar-glade",
+      "continent": "North America",
+      "stratum": "Temperate limestone glades with shallow regolith, open annual grass and an eastern redcedar margin",
+      "latitude": 35.8726022,
+      "longitude": -86.43782068,
+      "partition": "development",
+      "capture": "development/stones-river-glade.json",
+      "views": [
+        "StonesRiverGlade-Near",
+        "StonesRiverGlade-Stand",
+        "StonesRiverGlade-Step"
+      ],
+      "walk": "StonesRiverGlade-Trail",
+      "reference_photos": [
+        {
+          "date": "2019-04-10",
+          "url": "https://www.flickr.com/photos/dbrianhendrixphotos/33708898718/",
+          "image_url": "https://live.staticflickr.com/7853/33708898718_1069acbe87_b.jpg",
+          "sha256": "84fe8adc56c4eb8e1241e01eb7c48facd674f28dc68687be60c4b5281f335447",
+          "camera": {
+            "latitude": 35.872247,
+            "longitude": -86.438134
+          },
+          "use": "Spring grass and low cover bounded by eastern redcedar at an opening close to the Near camera."
+        }
+      ],
+      "habitat_references": [
+        "https://irma.nps.gov/DataStore/Reference/Profile/2233396",
+        "https://irma.nps.gov/DataStore/DownloadFile/454639#page=27",
+        "https://doi.org/10.1007/s11104-014-2348-6",
+        "https://doi.org/10.5066/F7NV9G9C"
+      ],
+      "checks": [
+        "Preserve the mapped extent of annual grass glades amid the denser woody margin.",
+        "Compare exposed flat limestone, gravel and sparse cover at the Near and Stand stations.",
+        "Check contact at the edge of the mapped route through the 12 m walk."
+      ],
+      "evidence_gaps": [
+        "The 2019 photograph is approximately 48 m from the Near camera and the heading is unknown.",
+        "The vegetation inventory classes delimit mapped communities at survey scale. Open limestone and herbs within each glade and the 2019 moisture are unresolved.",
+        "Use the local photo hour and representative clear weather. The rock and grass observations do not reconstruct the full survey-date view."
+      ]
     }
   ]
 }

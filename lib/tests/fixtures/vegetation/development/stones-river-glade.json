@@ -1,0 +1,49 @@
+{
+  "seed": 2083,
+  "utc": "2019-04-10T15:43:23Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "stones-river-glade-sources.json",
+  "places": [
+    {
+      "id": "StonesRiverGlade-Near",
+      "latitude": 35.8726022,
+      "longitude": -86.43782068,
+      "heading_deg": 289.7,
+      "pitch_deg": -14,
+      "support": "sidewalk"
+    },
+    {
+      "id": "StonesRiverGlade-Stand",
+      "latitude": 35.87317826,
+      "longitude": -86.43590791,
+      "heading_deg": 290.2,
+      "pitch_deg": -5,
+      "support": "sidewalk"
+    },
+    {
+      "id": "StonesRiverGlade-Step",
+      "latitude": 35.8726022,
+      "longitude": -86.43782068,
+      "heading_deg": 289.7,
+      "pitch_deg": -14,
+      "support": "sidewalk",
+      "offset_east_north_m": [
+        -0.2910520073214009,
+        -11.786940583188741
+      ]
+    }
+  ],
+  "walks": {
+    "StonesRiverGlade-Trail": {
+      "origin": "StonesRiverGlade-Near",
+      "station_offsets_m": [
+        0,
+        12.0
+      ],
+      "step_m": 0.6
+    }
+  }
+}

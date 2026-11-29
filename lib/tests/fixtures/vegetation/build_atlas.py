@@ -90,6 +90,16 @@ CHILE_COMMUNITIES = {
 }
 CHILE_EXTENT = box(-75.70, -55.99, -66.41, -17.49)
 CHILE_CRS = "EPSG:5360"
+STRI_EXTENT = box(-86.4437, 35.8495, -86.4078, 35.8927)
+STRI_OBSERVATIONS = {
+    "url": "https://irma.nps.gov/DataStore/DownloadFile/569307?Reference=2233396",
+    "metadata_url": "https://irma.nps.gov/DataStore/Reference/Profile/2233396",
+    "title": "Stones River National Battlefield Vegetation Mapping Inventory Project",
+    "sha256": "02533e7ce9e60985f5e36825fef4dfa59aa6aaaee3ae82e6044ab16dcc612daa",
+    "layer": "STRI_VegPolys",
+    "attribution": "National Park Service",
+    "bounds_wgs84": STRI_EXTENT.bounds,
+}
 JOTR_EXTENT = box(-116.20, 33.98, -116.14, 34.04)
 JOTR_OBSERVATIONS = {
     "url": (
@@ -627,6 +637,47 @@ def white_sands_observations(cache, output, keys, fetch, offset):
     )
 
 
+def stones_river_observations(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(STRI_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+
+    from pyogrio.raw import read
+
+    archive = pinned_source(cache, "stri-vegetation.zip", STRI_OBSERVATIONS, fetch)
+    metadata, _, wkb, fields = read(
+        f"/vsizip/{archive.resolve()}/strigeodata/strigeodata.gdb",
+        layer=STRI_OBSERVATIONS["layer"],
+        columns=["MapUnit_ID", "MapUnit_Name"],
+    )
+    attributes = dict(zip(metadata["fields"], fields, strict=True))
+    units, labels = attributes["MapUnit_ID"], attributes["MapUnit_Name"]
+    glade_units = ("3938", "4340", "4346", "5131", "7124x")
+    rows = []
+    for raw, unit, label in zip(wkb, units, labels, strict=True):
+        if unit not in glade_units:
+            continue
+        polygon = shapely.make_valid(shapely.from_wkb(raw))
+        geometry = transform_geom(
+            metadata["crs"], "EPSG:4326", polygon.__geo_interface__
+        )
+        clipped = shapely.make_valid(shape(geometry)).intersection(region)
+        if clipped.area:
+            rows.append((clipped, (f"STRI-VMI:{unit}", label)))
+    records = sorted({record for _, record in rows})
+    indices = {row: index for index, row in enumerate(records, offset + 1)}
+    return (
+        [
+            {"map_unit": unit, "label": label, "height_class": 0, "density_class": 0}
+            for unit, label in records
+        ],
+        [(polygon, indices[row]) for polygon, row in rows],
+        {"stones_river_observed_vegetation": STRI_OBSERVATIONS},
+    )
+
+
 def geopackage_shape(blob):
     if blob[:2] != b"GP":
         raise ValueError("expected a GeoPackage geometry")
@@ -903,6 +954,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     observation_records.extend(whsa_records)
     observations.extend(whsa_shapes)
     observation_sources.update(whsa_sources)
+    stri_records, stri_shapes, stri_sources = stones_river_observations(
+        cache, keys, fetch, len(observation_records)
+    )
+    observation_records.extend(stri_records)
+    observations.extend(stri_shapes)
+    observation_sources.update(stri_sources)
     geology_records, geology, geology_sources = jotr_geology(cache, keys, fetch)
     kakadu_records, kakadu_shapes, kakadu_sources = kakadu_geology(
         cache, keys, fetch, len(geology_records)

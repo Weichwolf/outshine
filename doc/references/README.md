@@ -117,6 +117,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Vollständiger Bericht](https://irma.nps.gov/DataStore/Reference/Profile/2260027) ·
   [NPS-Wuchsformen der Soaptree-Yucca](https://www.nps.gov/whsa/learn/nature/plant-survival-strategies.htm)
 
+- **Kalklichtungen in Tennessee**. Die NPS-Kartierung trennt offene
+  annuelle Grasfluren von Gebüsch und Mischbeständen aus Rotwacholder.
+  Outshine nutzt die offenen Kartiereinheiten für die Kronenplatzierung
+  und den Übergang von verwittertem Kalkstein zu bewachsenem Boden.
+  Cartwright und Hui belegen, wie Bodentiefe, Feuchte und Vegetationsdeckung
+  innerhalb der Lichtungen variieren.
+  [NPS-Vegetationskartierung](https://irma.nps.gov/DataStore/Reference/Profile/2233396) ·
+  [Cartwright und Hui](vegetation/botany/2015-cartwright-hui-cedar-glades.pdf)
+
 - **Äolische Sande und feuchte Ufersäume**. Die Namib-Dokumentation
   beschreibt eisenoxidgefärbte Quarzkörner und die stärkere Rotfärbung
   landeinwärts. Die IUCN dokumentiert die hellen Dünen und saisonalen
