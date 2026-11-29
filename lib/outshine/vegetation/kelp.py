@@ -1,6 +1,7 @@
 """Rock-attached giant kelp with buoyed fronds and a floating canopy."""
 
 from collections import defaultdict
+from functools import cache
 
 import numpy as np
 import shapely
@@ -15,6 +16,24 @@ REACH_M = 32.0
 MAX_SPREAD_M = 2.8
 CANOPY_UNDERSIDE = "giant kelp canopy underside"
 CANOPY_BLADE_REACH_M = 0.80
+WATER_COLUMN_STATIONS = 7
+BLADE_BATCH_SIZE = 4096
+FLOAT_RINGS = np.array(
+    [(0, 1, 0), (0, 0, 1), (0, -1, 0), (0, 0, -1), (-1, 0, 0), (1, 0, 0)]
+)
+FLOAT_FACES = np.array(
+    [
+        (4, 1, 0),
+        (4, 2, 1),
+        (4, 3, 2),
+        (4, 0, 3),
+        (5, 0, 1),
+        (5, 1, 2),
+        (5, 2, 3),
+        (5, 3, 0),
+    ],
+    dtype=np.int32,
+)
 
 
 class KelpMeshes:
@@ -38,6 +57,46 @@ class KelpMeshes:
                 ),
             )
         return meshes
+
+
+class WaterColumn:
+    def __init__(self):
+        self.stipes = defaultdict(list)
+        self.leaves = []
+
+    def emit(self, mesh, detail):
+        for paths in self.stipes.values():
+            centres, radii, time = map(np.stack, zip(*paths, strict=True))
+            centres, keep = detail_stipe(centres, radii, time, detail)
+            fronds, _ = np.nonzero(keep)
+            tube(
+                mesh,
+                "giant kelp stipe",
+                centres[keep],
+                radii[keep],
+                sides=5,
+                links=fronds[1:] == fronds[:-1],
+            )
+
+        if not self.leaves:
+            return
+        leaves = tuple(map(np.concatenate, zip(*self.leaves, strict=True)))
+        for start in range(0, len(leaves[0]), BLADE_BATCH_SIZE):
+            stop = start + BLADE_BATCH_SIZE
+            centres, directions, size, phase = (values[start:stop] for values in leaves)
+            keep, float_size = detail_floats(centres, size, detail)
+            if keep.any():
+                draw_floats(mesh, centres[keep], directions[keep], float_size)
+            roots = centres.copy()
+            roots[:, :2] += 0.028 * directions
+            vertices = blade_ribbons(
+                roots, directions, size, phase, WATER_COLUMN_STATIONS
+            )
+            for patch in detail_ribbons(vertices, roots, detail):
+                if len(patch):
+                    mesh.add(
+                        "giant kelp blade", patch.reshape(-1, 3), blade_faces(patch)
+                    )
 
 
 def kelp_contacts(source, body, bed, exclusion, eye, seed, survey):
@@ -99,6 +158,7 @@ def kelp_meshes(source, body, bed, exclusion, eye, seed, survey, *, detail=None)
         boundary = body.footprint.difference(exclusion).boundary
     else:
         detail = None
+    water_column = None if detail is None else WaterColumn()
 
     for root, floor, level, rng, bottom in kelp_contacts(
         source, body, bed, exclusion, eye, seed, survey
@@ -126,8 +186,8 @@ def kelp_meshes(source, body, bed, exclusion, eye, seed, survey, *, detail=None)
                 azimuth,
                 rng,
                 mature=index < mature,
-                blade_stations=13 if boundary is None else 7,
-                detail=detail,
+                blade_stations=13 if boundary is None else WATER_COLUMN_STATIONS,
+                water_column=water_column,
             )
             if index >= mature:
                 continue
@@ -142,6 +202,8 @@ def kelp_meshes(source, body, bed, exclusion, eye, seed, survey, *, detail=None)
                 draw_surface_frond(above, below, tip, level, direction, length, rng)
             else:
                 draw_canopy(above, below, tip, direction, level, rng)
+    if water_column is not None:
+        water_column.emit(below, detail)
     return above.assemble(), below.assemble()
 
 
@@ -183,12 +245,19 @@ def draw_holdfast(mesh, xy, floor, rng, bottom):
     return crown
 
 
-def draw_frond(below, base, level, heading, rng, *, mature, blade_stations, detail):
+@cache
+def unit_stations(count):
+    return np.linspace(0, 1, count)
+
+
+def draw_frond(
+    below, base, level, heading, rng, *, mature, blade_stations, water_column
+):
     depth = level - base[2]
     height = depth - 0.039 if mature else depth * rng.uniform(0.48, 0.92)
     direction = np.array([np.cos(heading), np.sin(heading)])
     across = direction[::-1] * [-1, 1]
-    t = np.linspace(0, 1, int(np.clip(height / 0.31, 8, 38)))
+    t = unit_stations(int(np.clip(height / 0.31, 8, 38))).copy()
     t[1:-1] += rng.uniform(-0.22, 0.22, len(t) - 2) / (len(t) - 1)
     t = 1 - (1 - t) ** 1.32
     sway = rng.uniform(0.54, 1.32) * t**1.36 + 0.35 * np.sin(2.15 * np.pi * t)
@@ -197,13 +266,6 @@ def draw_frond(below, base, level, heading, rng, *, mature, blade_stations, deta
     xy = base[:2] + sway[:, None] * direction + meander[:, None] * across
     centres = np.column_stack((xy, base[2] + height * t))
     radius = rng.uniform(0.005, 0.012) * (1 - 0.68 * t)
-    stipe = (
-        (centres, radius)
-        if detail is None
-        else detail_stipe(centres, radius, t, detail)
-    )
-    tube(below, "giant kelp stipe", *stipe, sides=5)
-
     nodes = centres[1:-1:2]
     angle = (
         heading + np.arange(len(nodes)) * 2.62 + rng.uniform(-0.58, 0.58, len(nodes))
@@ -212,54 +274,52 @@ def draw_frond(below, base, level, heading, rng, *, mature, blade_stations, deta
     size = rng.uniform(0.75, 1.24, len(nodes)) * (0.72 + 0.36 * t[1:-1:2])
     float_centres = nodes.copy()
     float_centres[:, :2] += 0.029 * directions
-    if detail is None:
+    phase = rng.uniform(0, 2 * np.pi, len(nodes))
+    if water_column is None:
+        tube(below, "giant kelp stipe", centres, radius, sides=5)
         draw_floats(below, float_centres, directions, size)
+        roots = float_centres.copy()
+        roots[:, :2] += 0.028 * directions
+        vertices = blade_ribbons(roots, directions, size, phase, blade_stations)
+        below.add("giant kelp blade", vertices.reshape(-1, 3), blade_faces(vertices))
     else:
-        keep, float_size = detail_floats(float_centres, size, detail)
-        if keep.any():
-            draw_floats(below, float_centres[keep], directions[keep], float_size)
-    roots = float_centres.copy()
-    roots[:, :2] += 0.028 * directions
-    vertices = blade_ribbons(roots, directions, size, rng, stations=blade_stations)
-    patches = (vertices,) if detail is None else detail_ribbons(vertices, roots, detail)
-    for patch in patches:
-        if len(patch):
-            below.add("giant kelp blade", patch.reshape(-1, 3), blade_faces(patch))
+        water_column.stipes[len(centres)].append((centres, radius, t))
+        water_column.leaves.append((float_centres, directions, size, phase))
     return centres[-1]
 
 
 def draw_floats(mesh, centres, direction, size):
     across = direction[:, ::-1] * [-1, 1]
-    rings = np.array(
-        [(0, 1, 0), (0, 0, 1), (0, -1, 0), (0, 0, -1), (-1, 0, 0), (1, 0, 0)]
-    )
     length, width, height = (size * extent for extent in (0.045, 0.018, 0.021))
     forward = length[:, None] * direction
     side = width[:, None] * across
-    xy = forward[:, None] * rings[None, :, :1] + side[:, None] * rings[None, :, 1:2]
-    z = height[:, None, None] * rings[None, :, 2:]
-    vertices = centres[:, None] + np.concatenate((xy, z), axis=-1)
-    edge = np.arange(4)
-    successor = np.roll(edge, -1)
-    faces = np.vstack(
-        (
-            np.column_stack((np.full(4, 4), successor, edge)),
-            np.column_stack((np.full(4, 5), edge, successor)),
-        )
+    xy = (
+        forward[:, None] * FLOAT_RINGS[None, :, :1]
+        + side[:, None] * FLOAT_RINGS[None, :, 1:2]
     )
-    indices = faces[None] + 6 * np.arange(len(centres))[:, None, None]
+    z = height[:, None, None] * FLOAT_RINGS[None, :, 2:]
+    vertices = centres[:, None] + np.concatenate((xy, z), axis=-1)
+    indices = (
+        FLOAT_FACES[None] + 6 * np.arange(len(centres), dtype=np.int32)[:, None, None]
+    )
     mesh.add("giant kelp float", vertices.reshape(-1, 3), indices.reshape(-1, 3))
 
 
-def blade_ribbons(roots, directions, size, rng, *, stations=13):
-    t = np.linspace(0, 1, stations)[None, :, None]
+@cache
+def blade_profile(stations):
+    t = unit_stations(stations)[None, :, None]
     u = np.array([-1.0, 0.0, 1.0])[None, None, :]
-    phase = rng.uniform(0, 2 * np.pi, len(roots))[:, None, None]
+    envelope = np.maximum(0.012, np.sin(np.pi * (0.035 + 0.965 * t)) ** 1.24)
+    return t, u, t**1.6, envelope
+
+
+def blade_ribbons(roots, directions, size, phase, stations=13):
+    t, u, curvature, envelope = blade_profile(stations)
+    phase = phase[:, None, None]
     stretch = size[:, None, None]
     undulation = np.sin(6 * np.pi * t + phase)
-    envelope = np.maximum(0.012, np.sin(np.pi * (0.035 + 0.965 * t)) ** 1.24)
     width = stretch * envelope * (0.054 + 0.011 * np.sin(phase))
-    curve = 0.066 * stretch * t**1.6 * np.sin(2.65 * t + phase)
+    curve = 0.066 * stretch * curvature * np.sin(2.65 * t + phase)
     lateral = curve + width * u * (1 + 0.11 * undulation * u)
     length = (0.50 + 0.09 * np.cos(phase)) * stretch * t + np.zeros_like(u)
     across = directions[:, ::-1] * [-1, 1]
@@ -268,19 +328,26 @@ def blade_ribbons(roots, directions, size, rng, *, stations=13):
         + lateral[..., None] * across[:, None, None]
     )
     z = stretch * (
-        (-0.12 + 0.058 * np.sin(phase)) * t**1.6
+        (-0.12 + 0.058 * np.sin(phase)) * curvature
         + envelope * (0.022 * u * np.cos(phase + 3.8 * t) + 0.012 * u**2 * undulation)
     )
     return roots[:, None, None] + np.concatenate((xy, z[..., None]), axis=-1)
 
 
+@cache
+def blade_indices(stations):
+    quads = 3 * np.arange(stations - 1, dtype=np.int32)[:, None] + np.arange(
+        2, dtype=np.int32
+    )
+    return (
+        quads[..., None, None] + np.array(((0, 3, 1), (1, 3, 4)), dtype=np.int32)
+    ).reshape(-1, 3)
+
+
 def blade_faces(vertices):
     blades, stations = vertices.shape[:2]
-    quads = 3 * np.arange(stations - 1)[:, None] + np.arange(2)
-    triangles = quads[..., None, None] + np.array(((0, 3, 1), (1, 3, 4)))
-    faces = (
-        triangles[None] + (3 * stations) * np.arange(blades)[:, None, None, None, None]
-    )
+    offsets = (3 * stations) * np.arange(blades, dtype=np.int32)
+    faces = blade_indices(stations)[None] + offsets[:, None, None]
     return faces.reshape(-1, 3)
 
 
@@ -295,13 +362,14 @@ def draw_canopy(above, below, tip, heading, level, rng):
         np.full(2, 0.004),
         sides=5,
     )
-    vertices = blade_ribbons(roots, directions, rng.uniform(0.62, 1.28, 3), rng)
+    size = rng.uniform(0.62, 1.28, 3)
+    vertices = blade_ribbons(roots, directions, size, rng.uniform(0, 2 * np.pi, 3))
     add_canopy_blades(above, below, vertices, level)
 
 
 def draw_surface_frond(above, below, tip, level, heading, length, rng):
     segments = max(2, int(np.ceil(length / 0.24)))
-    phase = np.linspace(0, 1, segments)
+    phase = unit_stations(segments)
     turns = heading + rng.uniform(-0.68, 0.68) * phase
     turns += 0.22 * np.sin(2 * np.pi * phase + rng.uniform(0, 2 * np.pi))
     steps = (length / segments) * np.column_stack((np.cos(turns), np.sin(turns)))
@@ -329,7 +397,9 @@ def draw_surface_frond(above, below, tip, level, heading, length, rng):
     roots = np.column_stack(
         (floats[:, :2] + directions * 0.028, np.full(segments, level))
     )
-    vertices = blade_ribbons(roots, directions, size, rng, stations=7)
+    vertices = blade_ribbons(
+        roots, directions, size, rng.uniform(0, 2 * np.pi, segments), stations=7
+    )
     add_canopy_blades(above, below, vertices, level)
 
 

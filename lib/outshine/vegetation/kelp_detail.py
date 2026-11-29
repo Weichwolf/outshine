@@ -25,20 +25,23 @@ def detail_weight(pixels):
 
 def detail_stipe(centres, radii, time, detail):
     # The odd interior rings anchor blade and float pairs on the stipe.
-    rows = np.arange(2, len(centres) - 1, 2)
-    before, after = centres[rows - 1], centres[rows + 1]
-    t = (time[rows] - time[rows - 1]) / (time[rows + 1] - time[rows - 1])
-    chord = before + t[:, None] * (after - before)
-    error = np.linalg.norm(centres[rows] - chord, axis=1)
-    radius = radii[rows - 1, None]
-    lower = np.minimum(np.minimum(before, after), centres[rows]) - radius
-    upper = np.maximum(np.maximum(before, after), centres[rows]) + radius
+    rows = np.arange(2, centres.shape[-2] - 1, 2)
+    before, after = centres[..., rows - 1, :], centres[..., rows + 1, :]
+    middle = centres[..., rows, :]
+    t = (time[..., rows] - time[..., rows - 1]) / (
+        time[..., rows + 1] - time[..., rows - 1]
+    )
+    chord = before + t[..., None] * (after - before)
+    error = np.linalg.norm(middle - chord, axis=-1)
+    radius = radii[..., rows - 1, None]
+    lower = np.minimum(np.minimum(before, after), middle) - radius
+    upper = np.maximum(np.maximum(before, after), middle) + radius
     weight = detail_weight(error * detail.pixel_scale(lower, upper))
-    keep = np.ones(len(centres), dtype=bool)
-    keep[rows] = weight > 0
+    keep = np.ones(radii.shape, dtype=bool)
+    keep[..., rows] = weight > 0
     result = centres.copy()
-    result[rows] = chord + weight[:, None] * (centres[rows] - chord)
-    return result[keep], radii[keep]
+    result[..., rows, :] = chord + weight[..., None] * (middle - chord)
+    return result, keep
 
 
 def detail_ribbons(vertices, roots, detail):
