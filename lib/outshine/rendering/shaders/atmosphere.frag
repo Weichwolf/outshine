@@ -103,16 +103,16 @@ void main() {
       SkyViewSample lunarAt = skyViewSample(air.BottomRadiusKm, eyeKm,
           SkyViewLook(dir.z, skyLightViewCos(dir, vec3(0.,0.,1.), moon)),
           MediumLutSize(float(res.x), float(res.y)));
-      lunarRgb = texture(lunarSkyView, vec2(lunarAt.Uv.U, lunarAt.Uv.V)).rgb * (2.5 / 1.2);
+      lunarRgb = texture(lunarSkyView, vec2(lunarAt.Uv.U, lunarAt.Uv.V)).rgb * kReferenceSkyScale;
     }
     if (stage == 4) {
-      vec3 sky = rgb * (2.5 / 1.2);
+      vec3 sky = rgb * kReferenceSkyScale;
       float cloudOpacity = 0.;
       if (cloudKind != 0 && !sampleAt.HitsGround) {
-        sky = cloudRadiance(air, eyeKm, dir, sun, sky, transmittance, cloudOpacity);
+        sky = cloudRadiance(air, eyeKm, dir, sun, sky, transmittance, multiScatter, cloudOpacity);
         if (lunarSkyScale > 0.) {
           float lunarOpacity;
-          lunarRgb = cloudRadiance(air, eyeKm, dir, moon, lunarRgb, transmittance, lunarOpacity);
+          lunarRgb = cloudRadiance(air, eyeKm, dir, moon, lunarRgb, transmittance, multiScatter, lunarOpacity);
         }
       }
       vec3 light = applySkyBrightness(sky * solarIrradianceScale + lunarRgb * lunarSkyScale, dir.z);
@@ -120,11 +120,11 @@ void main() {
       return;
     }
     vec3 light = useSkyArchive ? archivedSky(skyArchive, dir) :
-        applySkyBrightness(rgb * (2.5 / 1.2) * solarIrradianceScale + lunarRgb * lunarSkyScale, dir.z);
+        applySkyBrightness(rgb * kReferenceSkyScale * solarIrradianceScale + lunarRgb * lunarSkyScale, dir.z);
     if (solarDiskTransmission > 0. && !sampleAt.HitsGround && dot(dir,sun) > cos(sunHalfAngleRad)) {
       float solidAngle = 4. * OUTSHINE_PI * pow(sin(.5 * sunHalfAngleRad), 2.);
       vec3 diskAir = mediumTransmittanceToTop(air, MediumLook(eyeKm, dir.z), kTransmittanceSteps);
-      light += diskAir * ((2.5 / 1.2) * solarIrradianceScale * solarDiskTransmission / solidAngle);
+      light += diskAir * (kReferenceSkyScale * solarIrradianceScale * solarDiskTransmission / solidAngle);
     }
     float moonForward = dot(dir, moon);
     if (drawMoon && !sampleAt.HitsGround && moonForward > 0.) {
