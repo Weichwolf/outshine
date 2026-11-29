@@ -19,8 +19,14 @@ from outshine.transport.rail_approaches import (
     rail_neighbors,
 )
 from outshine.transport.rail_ballast import tunnel_roof_contacts
-from outshine.transport.rail_hardware import bake_rail_sleepers, build_rail_hardware
+from outshine.transport.rail_hardware import (
+    RailRecipe,
+    bake_rail_sleepers,
+    build_rail_hardware,
+)
 from outshine.transport.shared_rail import shared_tunnel_rails
+
+PLATFORM_SLEEPER_MARGIN_M = 0.10
 
 
 def profile_floor(cells, tunnels):
@@ -114,7 +120,7 @@ def _surface_lines(features, extent, decks, routes):
     return shapely.get_parts(shapely.line_merge(shapely.MultiLineString(lines)))
 
 
-def _fit_formation(layout, height, tunnels):
+def _fit_formation(layout, height, tunnels, platform=None):
     station, sections, cells, footprint = layout
     centre = sections.mean(axis=1)
     floor = profile_floor(cells, tunnels)
@@ -135,6 +141,11 @@ def _fit_formation(layout, height, tunnels):
         ("rail sleeper", bake_rail_sleepers(hardware.sleeper_transforms)),
     ):
         points = product.vertices.copy()
+        if (
+            platform is not None
+            and shapely.intersects_xy(platform, *points[:, :2].T).any()
+        ):
+            return None
         sampled = np.concatenate(
             [
                 formation.surface.sample(chunk[:, :2]).points_enu_m[:, 2]
@@ -149,7 +160,7 @@ def _fit_formation(layout, height, tunnels):
 
 
 def _fit_independent_tracks(
-    candidates, blocked, occupied, height, tunnels, *, spread_miters=False
+    candidates, blocked, occupied, height, tunnels, platforms, *, spread_miters=False
 ):
     rejected, fitted = [], []
     for line in sorted(candidates, key=lambda part: (-part.length, part.wkb)):
@@ -159,18 +170,45 @@ def _fit_independent_tracks(
         footprint = layout[-1]
         if footprint.intersection(blocked).area > 1e-6:
             continue
+        contact = None
+        if platforms.intersects(footprint):
+            contact = platforms.intersection(footprint)
+            footprint = footprint.difference(contact, grid_size=1e-6)
+            if footprint.geom_type != "Polygon" or not footprint.buffer(2e-6).covers(
+                line
+            ):
+                continue
         if footprint.intersection(occupied).area > 1e-6:
             rejected.append(line)
             continue
-        product = _fit_formation(layout, height, tunnels)
+        product = _fit_formation((*layout[:-1], footprint), height, tunnels, contact)
         if product is not None:
             fitted.append(product)
             occupied = occupied.union(footprint, grid_size=1e-6)
     return fitted, rejected, occupied
 
 
+def _parts_in_clearance(lines, clearance):
+    return [
+        part
+        for part in shapely.get_parts(shapely.intersection(lines, clearance))
+        if part.geom_type == "LineString"
+        and part.is_simple
+        and part.length >= BALLAST_WIDTH
+    ]
+
+
 def plan_surface_rail(
-    features, extent, height, *, blocked, tunnels=(), decks=(), routes=None, courses=()
+    features,
+    extent,
+    height,
+    *,
+    blocked,
+    tunnels=(),
+    decks=(),
+    routes=None,
+    courses=(),
+    platforms=None,
 ):
     lines = _surface_lines(features, extent, decks, routes)
     if not len(lines):
@@ -178,34 +216,45 @@ def plan_surface_rail(
     blocked = shapely.union_all(blocked)
     half = BALLAST_WIDTH / 2
     allowed = extent.buffer(-half).difference(blocked.buffer(half))
-    candidates = [
-        part
-        for line in lines
-        for part in shapely.get_parts(line.intersection(allowed))
-        if part.geom_type == "LineString"
-        and part.is_simple
-        and part.length >= BALLAST_WIDTH
-    ]
+    platforms = shapely.Polygon() if platforms is None else platforms
+    centre_space = allowed
+    if not platforms.is_empty:
+        sleeper_clearance = (
+            RailRecipe().sleeper_length_m / 2 + PLATFORM_SLEEPER_MARGIN_M
+        )
+        centre_space = allowed.difference(platforms.buffer(sleeper_clearance))
+        shapely.prepare(platforms)
+    candidates = _parts_in_clearance(lines, centre_space)
     found = []
     occupied = shapely.Polygon()
     if len(candidates) > 1 and tunnels and courses and not decks:
+        shared_blocked, shared_allowed, shared_candidates = blocked, allowed, candidates
+        if not platforms.is_empty:
+            shared_blocked = blocked.union(platforms)
+            shared_allowed = extent.buffer(-half).difference(
+                shared_blocked.buffer(half)
+            )
+            shared_candidates = _parts_in_clearance(lines, shared_allowed)
         found.extend(
-            shared_tunnel_rails(candidates, courses, allowed, blocked, tunnels, height)
+            shared_tunnel_rails(
+                shared_candidates,
+                courses,
+                shared_allowed,
+                shared_blocked,
+                tunnels,
+                height,
+            )
         )
         occupied = shapely.union_all([formation.footprint for formation, _ in found])
     fitted, rejected, occupied = _fit_independent_tracks(
-        candidates, blocked, occupied, height, tunnels
+        candidates, blocked, occupied, height, tunnels, platforms
     )
     found.extend(fitted)
     if rejected:
-        keep = allowed.difference(occupied.buffer(half))
-        parts = [
-            part
-            for part in shapely.get_parts(shapely.intersection(rejected, keep))
-            if part.geom_type == "LineString" and part.length >= BALLAST_WIDTH
-        ]
+        keep = centre_space.difference(occupied.buffer(half))
+        parts = _parts_in_clearance(rejected, keep)
         recovered, _, _ = _fit_independent_tracks(
-            parts, blocked, occupied, height, tunnels, spread_miters=True
+            parts, blocked, occupied, height, tunnels, platforms, spread_miters=True
         )
         found.extend(recovered)
     return found
