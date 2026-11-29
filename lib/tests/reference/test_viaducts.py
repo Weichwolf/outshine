@@ -10,6 +10,7 @@ from outshine.transport.bridge_approaches import BridgeApproach, MappedBridgeRam
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.transport.rail_parameters import BALLAST_DEPTH
+from outshine.transport.road_bridges import _lower_routes
 from outshine.transport.stacked_bridge_feeders import _feeders_clear
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.transport.viaducts import (
@@ -26,6 +27,36 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_shared_bridge_landing_retains_clearance_for_unjoined_roads_and_rails(self):
+        junction = shapely.Point(0, 0)
+        landing = shapely.box(-3, -3, 3, 3)
+        connected = shapely.LineString([(-12, 0), (0, 0), (12, 0)])
+        separate = shapely.LineString([(0, -12), (0, 12)])
+        walk = shapely.LineString([(-12, 1), (12, 1)])
+        rail = shapely.LineString([(-12, 2), (12, 2)])
+        features = [
+            (connected, {"class": "primary"}),
+            (separate, {"class": "minor"}),
+            (walk, {"class": "path"}),
+            (rail, {"class": "rail"}),
+        ]
+        rules = tuple(
+            _lower_routes(
+                shapely.box(-8, -8, 8, 8),
+                (),
+                (),
+                features,
+                landings=((junction, landing),),
+            )
+        )
+        road, crossing, path, railway = rules
+        self.assertFalse(road[0].covers(junction))
+        self.assertTrue(crossing[0].covers(junction))
+        self.assertFalse(path[0].covers(shapely.Point(0, 1)))
+        self.assertTrue(path[0].covers(shapely.Point(4, 1)))
+        self.assertTrue(railway[0].covers(shapely.Point(0, 2)))
+        self.assertEqual(railway[1], LOWER_CLEARANCE["rail"])
+
     def test_crossing_bridge_ramps_need_vehicle_clearance_across_both_lanes(self):
         def approach(bounds, elevation, grade=0.0):
             footprint = shapely.box(*bounds)

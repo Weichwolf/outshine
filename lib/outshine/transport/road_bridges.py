@@ -130,7 +130,7 @@ class BridgeGround:
         return rows, floor
 
 
-def _lower_routes(footprint, mouths, approaches, features, *, rise=None):
+def _lower_routes(footprint, mouths, approaches, features, *, rise=None, landings=()):
     for axis, tags in features:
         kind = tags.get("class")
         if kind in ROAD_WIDTH:
@@ -145,6 +145,18 @@ def _lower_routes(footprint, mouths, approaches, features, *, rise=None):
         for mouth, approach in zip(mouths, approaches, strict=True):
             if kind in ROAD_WIDTH and axis.distance(mouth) < 1e-6:
                 overlap = overlap.difference(approach.buffer(width))
+        for junction, landing in landings:
+            if not overlap.intersects(landing):
+                continue
+            if kind == "path" or (
+                kind in ROAD_WIDTH
+                and np.any(
+                    shapely.dwithin(
+                        shapely.points(shapely.get_coordinates(axis)), junction, 2e-6
+                    )
+                )
+            ):
+                overlap = overlap.difference(landing)
         if overlap.area > 0:
             support_width = max(width, ROAD_WIDTH.get(kind, width))
             yield (

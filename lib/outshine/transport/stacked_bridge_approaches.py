@@ -51,6 +51,7 @@ class StackedBridgeApproach:
     relayered_axes: tuple = ()
     replaced_surface: shapely.Geometry | None = None
     walks: shapely.Geometry = field(default_factory=shapely.Polygon)
+    at_grade: shapely.Geometry | None = None
 
     @cached_property
     def heights(self):
