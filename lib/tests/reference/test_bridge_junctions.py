@@ -21,6 +21,45 @@ from shapely.geometry import LineString, MultiLineString, Polygon, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_mapped_stair_flights_raise_the_central_landing_over_water(self):
+        water = box(-10, -80, 10, 80)
+        walking = {"class": "path", "subclass": "footway", "surface": "paved"}
+        bridge = {"brunnel": "bridge", "layer": 1}
+        steps = walking | bridge | {"subclass": "steps"}
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", water, {}),
+                ("transportation", box(-22, -2, 22, 2), bridge | {"class": "bridge"}),
+                ("transportation", LineString([(-22, 0), (-3, 0)]), steps),
+                ("transportation", LineString([(-3, 0), (3, 0)]), walking | bridge),
+                ("transportation", LineString([(3, 0), (22, 0)]), steps),
+                ("transportation", LineString([(-40, 0), (-22, 0)]), walking),
+                ("transportation", LineString([(22, 0), (40, 0)]), walking),
+            ],
+        )
+        model = assemble(source, 48, water_plan=[WaterBody(water, 0.0)])
+        samples = np.column_stack((np.linspace(-21.9, 21.9, 112), np.full(112, 0.3)))
+        treads = indexed_surface_elevations(model["paving"])(samples)
+        self.assertTrue(np.isfinite(treads).all())
+        np.testing.assert_allclose(treads[[0, -1]], 0, atol=1e-5)
+        self.assertGreater(treads[55], 2.8)
+        self.assertLessEqual(np.abs(np.diff(treads)).max(), 0.20)
+        self.assertGreater(support_height(model["bridge deck"], (0.7, 0.3)).min(), 2.39)
+        self.assertGreater(support_height(model["bridge deck"], (9.9, 0.3)).min(), 0.05)
+        self.assertLess(support_height(model["bridge deck"], (13.0, 0.3)).min(), 0.0)
+
+        source.features.pop()
+        domain = box(-48, -48, 48, 48)
+        [unconnected] = plan_water_crossings(
+            source.features, domain, water, source.height
+        )
+        self.assertIsNone(unconnected.stair_anchors)
+
     def test_curved_mapped_footbridge_preserves_the_full_walkable_deck(self):
         water = box(-42, -100, 42, 100)
         path = LineString([(-43, 0), (-21, 13), (0, 20), (21, 13), (43, 0)])
