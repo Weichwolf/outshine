@@ -124,6 +124,8 @@ def route_bridge_joints(paths):
         for node in (path.nodes[0], path.nodes[-1])
         if _structure_end(node) and node.domain[1] > 0
     }
+    if not ends:
+        return ()
     by_point = defaultdict(list)
     for node in sorted(ends, key=lambda node: (node.point, node.domain[1])):
         by_point[node.point].append(node)

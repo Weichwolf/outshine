@@ -141,6 +141,7 @@ from outshine.transport.stacked_bridge_approaches import (
     fit_stacked_bridge_approaches,
     stacked_approach_clearances,
 )
+from outshine.transport.stacked_bridge_ramps import fit_stacked_bridge_ramps
 from outshine.transport.stair_branches import local_stair_branches
 from outshine.transport.stair_guards import draw_stair_guards
 from outshine.transport.stair_landings import local_landings
@@ -1842,6 +1843,21 @@ def assemble(
             fit_stacked_bridge_approaches(source, deck, vertices, quads)
             for deck in viaducts
         )
+        lower = {
+            deck.footprint: deck
+            for deck in viaducts
+            if isinstance(deck, Viaduct) and deck.stack_spacing == 0
+        }
+        viaducts = tuple(
+            fit_stacked_bridge_ramps(
+                source, deck, lower[deck.footprint], vertices, quads
+            )
+            if isinstance(deck, Viaduct)
+            and deck.stack_spacing
+            and deck.footprint in lower
+            else deck
+            for deck in viaducts
+        )
         crossings = [
             crossing
             for crossing in crossings
@@ -2234,6 +2250,17 @@ def assemble(
         for deck in (*meshes.road_bridges, *meshes.bridge_networks)
         for way in deck.carriageways
     }
+    upper_links = {}
+    for deck in viaducts:
+        if not isinstance(deck, Viaduct):
+            continue
+        for approach in deck.shore_approaches:
+            if approach.source_axis is not None:
+                ribbon = approach.source_axis.buffer(0.01, cap_style="flat")
+                level = approach.source_layer
+                upper_links[level] = upper_links.get(level, shapely.Polygon()).union(
+                    ribbon
+                )
     profiled_walks = {
         shapely.normalize(deck.source) for deck in meshes.pedestrian_overpasses
     }
@@ -2288,6 +2315,14 @@ def assemble(
             material = "sidewalk" if prop.get("class") == "path" else "road"
             bridge = prop.get("brunnel") == "bridge"
             level = prop.get("layer", 1 if bridge else 0)
+            if (
+                bridge
+                and level in upper_links
+                and geometry.geom_type.endswith("LineString")
+            ):
+                owned = geometry.intersection(upper_links[level])
+                if owned.length > 3.0:
+                    geometry = geometry.difference(upper_links[level])
             clipped = geometry.intersection(extent)
             if (
                 prop.get("class") == "pier"

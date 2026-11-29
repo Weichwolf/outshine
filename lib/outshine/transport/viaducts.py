@@ -602,6 +602,16 @@ def draw_viaduct(
     flat = outline
     for shore in deck.shore_approaches:
         _draw_shore(meshes, shore, paved, walks)
+        if shore.source_layer is not None:
+            edge_guards(
+                meshes,
+                shapely.orient_polygons(shore.footprint),
+                deck,
+                shore.joins,
+                all_edges=True,
+                join_corners=True,
+                section_length=1.8,
+            )
         flat = flat.difference(shore.footprint, grid_size=1e-6)
     for piece in polygons(flat):
         slab(
@@ -623,7 +633,11 @@ def draw_viaduct(
         all_edges=True,
         join_corners=True,
     )
-    for position, column in viaduct_columns(deck):
+    supports = (
+        *viaduct_columns(deck),
+        *(support for shore in deck.shore_approaches for support in shore.supports),
+    )
+    for position, column in supports:
         if (
             deck.supports is not None
             and extent is not None

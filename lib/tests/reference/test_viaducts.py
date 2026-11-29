@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.transport.bridge_approaches import BridgeApproach
+from outshine.transport.bridge_approaches import BridgeApproach, MappedBridgeRamp
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.transport.rail_parameters import BALLAST_DEPTH
@@ -24,6 +24,66 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_elevated_ramp_owns_the_surface_between_the_upper_deck_and_ground(self):
+        mouth = (-50, 0)
+        terminal = (-220, 0)
+        travel = {"class": "primary", "oneway": 1}
+        bridge = {"brunnel": "bridge"}
+        ramp = shapely.LineString([mouth, terminal])
+        ground = shapely.LineString([terminal, (-290, 0)])
+        approach = BridgeApproach(np.asarray(ground.coords), False, True)
+        height = lambda xy: np.zeros(len(xy))
+        source = SimpleNamespace(
+            height=height,
+            lat=0.0,
+            lon=0.0,
+            datum=0.0,
+            metres=metres_at(0.0),
+            road_bridge_ramps={
+                (3, mouth): MappedBridgeRamp(
+                    np.asarray(ramp.coords), 1, approach, False, True
+                )
+            },
+            road_bridge_context=({(1, terminal): approach}, [(ground, travel)]),
+            features=[
+                ("water", shapely.box(-20, -60, 125, 60), {"class": "river"}),
+                (
+                    "transportation",
+                    shapely.box(-50, -12, 120, 12),
+                    bridge | {"class": "bridge", "layer": 2},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(125, 0), mouth]),
+                    bridge | travel | {"layer": 2},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(125, 0), mouth]),
+                    bridge | travel | {"layer": 3},
+                ),
+                ("transportation", ramp, bridge | travel | {"layer": 1}),
+                ("transportation", ground, travel),
+            ],
+        )
+        extent = shapely.box(-265, -265, 265, 265)
+        lower, upper = local_viaducts(source.features, extent, height)
+        world = assemble(source, 265, (lower, upper))
+        for x in (-125, -190):
+            heights = support_height(world["road"], (x, 0))
+            self.assertGreater(heights.min(), 0.05)
+            self.assertLess(heights.max(), upper.elevation)
+        self.assertAlmostEqual(
+            support_height(world["road"], (-225, 0)).max(), 0.0, delta=0.1
+        )
+        at_mouth = support_height(world["road"], (-50.5, 0))
+        self.assertAlmostEqual(at_mouth.max(), upper.elevation, delta=0.051)
+        self.assertAlmostEqual(support_height(world["road"], (-246, 0)).max(), 0.0)
+        rail = indexed_surface_elevations(world["bridge metal"])
+        xy = np.array([[-125.0, -1.67], [-125.0, 1.67]])
+        asphalt = indexed_surface_elevations(world["road"])(xy)
+        np.testing.assert_allclose(rail(xy) - asphalt, 1.05, atol=0.05)
+
     def test_stacked_road_joins_land_without_blocking_a_lower_cross_street(self):
         span = shapely.box(-80, -14, 100, 14)
         mouth = (-80, 0)

@@ -167,6 +167,7 @@ def edge_guards(
     steps=None,
     all_edges=False,
     join_corners=False,
+    section_length=None,
 ):
     rails = guard_segments(
         polygon,
@@ -181,6 +182,8 @@ def edge_guards(
             shapely.offset_curve(chains, GUARD_INSET_M, join_style="mitre")
         )
         rails = (rail for rail in rails if rail.geom_type == "LineString")
+    if section_length is not None:
+        rails = (shapely.segmentize(rail, section_length) for rail in rails)
     height = span.height
     if steps is not None:
         height = lambda xy: steps.elevation((xy - span.origin) @ span.direction)
