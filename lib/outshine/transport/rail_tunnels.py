@@ -432,7 +432,7 @@ def _prepare_bore(
     widths = (
         (BALLAST_WIDTH,)
         if any(tie.section is not None for tie in alignment.ties)
-        else (None, BALLAST_WIDTH)
+        else (BALLAST_WIDTH, None)
     )
     for approach_width in widths:
         section = prepare_tunnel(
