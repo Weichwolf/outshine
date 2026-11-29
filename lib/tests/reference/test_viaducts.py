@@ -157,7 +157,7 @@ class ViaductTest(unittest.TestCase):
         slab = support_height(world["bridge deck"], (-65, 0))
         self.assertGreaterEqual(slab[slab > 0].min(), VEHICLE_CLEARANCE_M - 1e-6)
 
-    def test_relayered_shore_road_stays_on_its_lower_deck_to_the_ground(self):
+    def test_relayered_shore_road_and_cycleway_reach_their_ground_routes(self):
         mouth = (52, -2)
         terminal = (145, -2)
         lower_road = shapely.LineString([(-100, -2), mouth])
@@ -165,8 +165,13 @@ class ViaductTest(unittest.TestCase):
         ground_road = shapely.LineString([terminal, (258, -2)])
         crossing = shapely.LineString([(91, -32), (91, 32)])
         road = {"class": "primary", "oneway": 1}
+        cycleway = {"class": "path", "subclass": "cycleway", "foot": "no"}
         bridge = {"brunnel": "bridge"}
         contact = BridgeApproach(np.asarray(ground_road.coords), False, True)
+        cycle_mouth, cycle_portal = (52, 8), (190, 8)
+        cycle_ramp = shapely.LineString([cycle_mouth, cycle_portal])
+        ground_cycleway = shapely.LineString([cycle_portal, (258, 8)])
+        cycle_contact = BridgeApproach(np.asarray(ground_cycleway.coords), True, True)
         height = lambda xy: np.zeros(len(xy))
         source = SimpleNamespace(
             height=height,
@@ -176,12 +181,19 @@ class ViaductTest(unittest.TestCase):
             metres=metres_at(0.0),
             road_bridge_context=(
                 {(1, terminal): contact},
-                [(ground_road, road), (crossing, road)],
+                [(ground_road, road), (crossing, road), (ground_cycleway, cycleway)],
             ),
             road_bridge_ramps={
                 (2, mouth): MappedBridgeRamp(
                     np.asarray(relay.coords), 1, contact, False, True
                 )
+            },
+            active_bridge_ramps={
+                "bicycle": {
+                    (2, cycle_mouth): MappedBridgeRamp(
+                        np.asarray(cycle_ramp.coords), 1, cycle_contact, True, True
+                    )
+                }
             },
             features=[
                 ("water", shapely.box(-95, -45, 0, 45), {"class": "river"}),
@@ -199,6 +211,13 @@ class ViaductTest(unittest.TestCase):
                 ),
                 ("transportation", ground_road, road),
                 ("transportation", crossing, road),
+                (
+                    "transportation",
+                    shapely.LineString([(-100, 8), cycle_mouth]),
+                    bridge | cycleway | {"layer": 2},
+                ),
+                ("transportation", cycle_ramp, bridge | cycleway | {"layer": 1}),
+                ("transportation", ground_cycleway, cycleway),
             ],
         )
         lower, upper = local_viaducts(
@@ -212,6 +231,19 @@ class ViaductTest(unittest.TestCase):
         )
         self.assertLess(at_crossing[1], upper.elevation)
         self.assertAlmostEqual(support_height(world["road"], (215, -2)).min(), 0.0)
+        paving = indexed_surface_elevations(world["paving"])
+        points = np.column_stack((np.arange(141, 249), np.full(108, 8)))
+        profile = paving(points)
+        self.assertTrue(np.isfinite(profile).all())
+        self.assertTrue(np.all(abs(np.diff(profile)) <= 0.08001))
+        self.assertGreater(profile[0], 0.05)
+        for x in np.linspace(cycle_portal[0] - 0.25, cycle_portal[0] + 0.25, 11):
+            guards = support_height(world["bridge metal"], (x, cycle_portal[1]))
+            self.assertFalse(
+                np.any((guards > profile[49]) & (guards < profile[49] + 2.7))
+            )
+        ground_cycle = support_height(world["sidewalk"], (257, 8))
+        self.assertAlmostEqual(ground_cycle.max(), 0.0, delta=0.04)
 
     def test_transverse_tower_keeps_both_deck_envelopes_open(self):
         span = shapely.box(-45, -15, 45, 15)

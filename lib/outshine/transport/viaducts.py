@@ -579,6 +579,7 @@ def _guard_openings(outline, deck, approaches):
 
 def _draw_shore(meshes, approach, pavement, walks):
     vertices, faces = approach.top.vertices, approach.top.triangles
+    walks = walks.union(approach.walks)
     for material, positions, triangles in partition_triangles(
         vertices,
         faces,
@@ -649,8 +650,9 @@ def draw_viaduct(
             shore.footprint if old_surface is None else old_surface, grid_size=1e-6
         )
         if old_surface is not None and not shore.crosses_deck:
+            unguarded = shore.earthworks.difference(shore.walks, grid_size=1e-6)
             guarded = guarded.difference(old_surface, grid_size=1e-6).union(
-                shore.footprint.difference(shore.earthworks), grid_size=1e-6
+                shore.footprint.difference(unguarded), grid_size=1e-6
             )
     for piece in polygons(flat):
         slab(
