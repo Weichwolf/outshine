@@ -1,0 +1,140 @@
+{
+  "karekare-twilight": {
+    "sky": {
+      "before": {
+        "sun_elevation_deg": -6.002862130624619,
+        "upper_mean_luma": 0.08995223422385702,
+        "sun_transmission": 0.0,
+        "moon_transmission": 0.0
+      },
+      "after": {
+        "sun_elevation_deg": -6.002862130624619,
+        "upper_mean_luma": 4.659023878734752e-05,
+        "sun_transmission": 0.0,
+        "moon_transmission": 0.0
+      },
+      "equal_angular_cloud_transmission": true,
+      "equal_spatial_solar_transmission": true
+    },
+    "display": {
+      "glsl": {
+        "before": {
+          "upper_patch": 254.99999999999997,
+          "lower_patch": 250.85679999999996
+        },
+        "after": {
+          "upper_patch": 19.4188,
+          "lower_patch": 7.1404
+        }
+      },
+      "blender": {
+        "before": {
+          "upper_patch": 254.99999999999997,
+          "lower_patch": 228.6454
+        },
+        "after": {
+          "upper_patch": 39.7706,
+          "lower_patch": 7.918599999999999
+        }
+      }
+    }
+  },
+  "karekare-dawn": {
+    "sky": {
+      "before": {
+        "sun_elevation_deg": -0.9146517557683785,
+        "upper_mean_luma": 0.12207899130310629,
+        "sun_transmission": 0.0,
+        "moon_transmission": 0.0
+      },
+      "after": {
+        "sun_elevation_deg": -0.9146517557683785,
+        "upper_mean_luma": 0.004666276813484005,
+        "sun_transmission": 0.0,
+        "moon_transmission": 0.0
+      },
+      "equal_angular_cloud_transmission": true,
+      "equal_spatial_solar_transmission": true
+    }
+  },
+  "karekare-day": {
+    "sky": {
+      "before": {
+        "sun_elevation_deg": 31.366413992476527,
+        "upper_mean_luma": 0.20116600630141496,
+        "sun_transmission": 0.028404833748936653,
+        "moon_transmission": 0.0002585413458291441
+      },
+      "after": {
+        "sun_elevation_deg": 31.366413992476527,
+        "upper_mean_luma": 0.16116774835096262,
+        "sun_transmission": 0.028404833748936653,
+        "moon_transmission": 0.0002585413458291441
+      },
+      "equal_angular_cloud_transmission": true,
+      "equal_spatial_solar_transmission": true
+    },
+    "display": {
+      "glsl": {
+        "before": {
+          "upper_patch": 152.1444,
+          "lower_patch": 48.2134
+        },
+        "after": {
+          "upper_patch": 135.706,
+          "lower_patch": 41.782999999999994
+        }
+      },
+      "blender": {
+        "before": {
+          "upper_patch": 178.07219999999998,
+          "lower_patch": 84.708
+        },
+        "after": {
+          "upper_patch": 167.5656,
+          "lower_patch": 75.775
+        }
+      }
+    }
+  },
+  "cajas": {
+    "sky": {
+      "before": {
+        "sun_elevation_deg": 19.22149168636106,
+        "upper_mean_luma": 0.1291178200127,
+        "sun_transmission": 1.613037348136004e-08,
+        "moon_transmission": 0.0021269740536808968
+      },
+      "after": {
+        "sun_elevation_deg": 19.22149168636106,
+        "upper_mean_luma": 0.06599383119543949,
+        "sun_transmission": 1.613037348136004e-08,
+        "moon_transmission": 0.0021269740536808968
+      },
+      "equal_angular_cloud_transmission": true,
+      "equal_spatial_solar_transmission": true
+    },
+    "display": {
+      "glsl": {
+        "before": {
+          "upper_patch": 114.0252,
+          "lower_patch": 26.2808
+        },
+        "after": {
+          "upper_patch": 74.377,
+          "lower_patch": 18.212600000000002
+        }
+      },
+      "blender": {
+        "before": {
+          "upper_patch": 154.08939999999998,
+          "lower_patch": 52.1404
+        },
+        "after": {
+          "upper_patch": 119.8074,
+          "lower_patch": 34.502599999999994
+        }
+      }
+    }
+  }
+}

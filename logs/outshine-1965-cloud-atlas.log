@@ -1,0 +1,3 @@
+/home/cosmo/Git/outshine/build/reference-python/lib/python3.13/site-packages/rasterio/features.py:381: NotGeoreferencedWarning: Dataset has no geotransform, gcps, or rpcs. The identity matrix will be returned.
+  _rasterize(
+Built 9 atlas tiles
