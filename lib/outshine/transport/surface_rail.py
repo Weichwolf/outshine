@@ -114,6 +114,61 @@ def _surface_lines(features, extent, decks, routes):
     return shapely.get_parts(shapely.line_merge(shapely.MultiLineString(lines)))
 
 
+def _fit_formation(layout, height, tunnels):
+    station, sections, cells, footprint = layout
+    centre = sections.mean(axis=1)
+    floor = profile_floor(cells, tunnels)
+    mesh = fit_ballast(station, sections, height(centre) + BALLAST_DEPTH, floor)
+    if mesh is None:
+        return None
+    hardware, _ = build_rail_hardware(centre, 0.0)
+    if hardware is None:
+        return None
+    formation = RailFormation(
+        footprint,
+        centre,
+        SurfaceSampler(mesh, xy_tolerance_m=3e-6, height_tolerance_m=4e-6),
+    )
+    products = []
+    for material, product in (
+        ("rail head", hardware.rails),
+        ("rail sleeper", bake_rail_sleepers(hardware.sleeper_transforms)),
+    ):
+        points = product.vertices.copy()
+        sampled = np.concatenate(
+            [
+                formation.surface.sample(chunk[:, :2]).points_enu_m[:, 2]
+                for chunk in np.array_split(points, 1 + len(points) // 65536)
+            ]
+        )
+        if not np.isfinite(sampled).all():
+            return None
+        points[:, 2] += sampled
+        products.append((material, points, product.triangles))
+    return formation, products
+
+
+def _fit_independent_tracks(
+    candidates, blocked, occupied, height, tunnels, *, spread_miters=False
+):
+    rejected, fitted = [], []
+    for line in sorted(candidates, key=lambda part: (-part.length, part.wkb)):
+        layout = route_sections(line, BALLAST_WIDTH, spread_miters=spread_miters)
+        if layout is None:
+            continue
+        footprint = layout[-1]
+        if footprint.intersection(blocked).area > 1e-6:
+            continue
+        if footprint.intersection(occupied).area > 1e-6:
+            rejected.append(line)
+            continue
+        product = _fit_formation(layout, height, tunnels)
+        if product is not None:
+            fitted.append(product)
+            occupied = occupied.union(footprint, grid_size=1e-6)
+    return fitted, rejected, occupied
+
+
 def plan_surface_rail(
     features, extent, height, *, blocked, tunnels=(), decks=(), routes=None, courses=()
 ):
@@ -138,46 +193,19 @@ def plan_surface_rail(
             shared_tunnel_rails(candidates, courses, allowed, blocked, tunnels, height)
         )
         occupied = shapely.union_all([formation.footprint for formation, _ in found])
-    for line in sorted(candidates, key=lambda part: (-part.length, part.wkb)):
-        result = route_sections(line, BALLAST_WIDTH)
-        if result is None:
-            continue
-        station, sections, cells, footprint = result
-        if (
-            footprint.intersection(occupied).area > 1e-6
-            or footprint.intersection(blocked).area > 1e-6
-        ):
-            continue
-        centre = sections.mean(axis=1)
-        floor = profile_floor(cells, tunnels)
-        mesh = fit_ballast(station, sections, height(centre) + BALLAST_DEPTH, floor)
-        if mesh is None:
-            continue
-        hardware, _ = build_rail_hardware(centre, 0.0)
-        if hardware is None:
-            continue
-        formation = RailFormation(
-            footprint,
-            centre,
-            SurfaceSampler(mesh, xy_tolerance_m=3e-6, height_tolerance_m=4e-6),
+    fitted, rejected, occupied = _fit_independent_tracks(
+        candidates, blocked, occupied, height, tunnels
+    )
+    found.extend(fitted)
+    if rejected:
+        keep = allowed.difference(occupied.buffer(half))
+        parts = [
+            part
+            for part in shapely.get_parts(shapely.intersection(rejected, keep))
+            if part.geom_type == "LineString" and part.length >= BALLAST_WIDTH
+        ]
+        recovered, _, _ = _fit_independent_tracks(
+            parts, blocked, occupied, height, tunnels, spread_miters=True
         )
-        products = []
-        for material, product in (
-            ("rail head", hardware.rails),
-            ("rail sleeper", bake_rail_sleepers(hardware.sleeper_transforms)),
-        ):
-            points = product.vertices.copy()
-            sampled = np.concatenate(
-                [
-                    formation.surface.sample(chunk[:, :2]).points_enu_m[:, 2]
-                    for chunk in np.array_split(points, 1 + len(points) // 65536)
-                ]
-            )
-            if not np.isfinite(sampled).all():
-                break
-            points[:, 2] += sampled
-            products.append((material, points, product.triangles))
-        if len(products) == 2:
-            found.append((formation, products))
-            occupied = occupied.union(footprint, grid_size=1e-6)
+        found.extend(recovered)
     return found
