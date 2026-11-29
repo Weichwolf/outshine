@@ -88,6 +88,8 @@ def render_aurora_sky(mode, view, config, root):
         source=SimpleNamespace(datum=0, lat=lat, lon=lon),
         focal=360 / tan(radians(view["vertical_fov_deg"] / 2)),
         look=direction(view["heading_deg"], view["pitch_deg"]),
+        exposure_ev=0.0,
+        submerged=None,
         aerosol_extinction=0.0,
         weather=view["weather"],
         geomagnetic_activity=GeomagneticActivity(**config["geomagnetic_activity"]),

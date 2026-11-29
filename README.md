@@ -6,7 +6,7 @@ Open the four comparison panels. The Braunschweig and Auckland rows show full sc
 
 ## Replay
 
-Check out Outshine at 0a7c5e559. Extract this review tree to a separate directory, set the absolute paths below and run from the Outshine root. Use the installed Python reference and a Blender 5.2.5 binary with a working EEVEE GPU backend. The terrain was pinned against cache snapshot 20260927_080001_pt.
+Check out Outshine at 460238f18. Extract this review tree to a separate directory, set the absolute paths below and run from the Outshine root. Use the installed Python reference and a Blender 5.2.5 binary with a working EEVEE GPU backend. The terrain was pinned against cache snapshot 20260927_080001_pt.
 
 ```sh
 export PYTHONPATH="$PWD/lib:$PWD"
