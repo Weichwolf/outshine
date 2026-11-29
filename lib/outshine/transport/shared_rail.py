@@ -65,6 +65,7 @@ def fit_rail_bed(
     *,
     approach_adjustment_m=0.0,
     anchors=(),
+    end_heights=None,
 ):
     hardware = plan_switch_hardware(layout, axes, outline)
     if hardware is None:
@@ -78,6 +79,7 @@ def fit_rail_bed(
             overpasses=overpasses,
             approach_adjustment_m=approach_adjustment_m,
             anchors=anchors,
+            end_heights=end_heights,
         )
         surface = SurfaceSampler(mesh, xy_tolerance_m=3e-6, height_tolerance_m=4e-6)
     except ValueError:

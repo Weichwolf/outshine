@@ -268,6 +268,7 @@ def _ballast_system(
     connections=(),
     anchors=(),
     fixed_deck=None,
+    end_heights=None,
 ):
     minimum, maximum = np.asarray(outline.bounds).reshape(2, 2)
     if (
@@ -374,7 +375,10 @@ def _ballast_system(
         for i, sign, height in zip((0, -1), (1, -1), target, strict=True):
             tangent = points[i + sign] - points[i]
             length = np.linalg.norm(tangent)
-            ends[tuple(points[i])].append(
+            end = tuple(points[i])
+            if end_heights is not None:
+                height = end_heights.get(end, height)
+            ends[end].append(
                 _CourseEnd(tangent / length, step, pitch[i] * sign, z[i], height)
             )
         tracks.append(pitch)
@@ -432,6 +436,7 @@ def fit_shared_ballast(
     approach_adjustment_m=0.0,
     anchors=(),
     fixed_deck=None,
+    end_heights=None,
 ):
     system = _ballast_system(
         outline,
@@ -442,6 +447,7 @@ def fit_shared_ballast(
         approach_adjustment_m,
         anchors=anchors,
         fixed_deck=fixed_deck,
+        end_heights=end_heights,
     )
     size = len(system.mesh.vertices)
     heights, height_limits, grades, grade_targets = _anchor_constraints(
