@@ -197,13 +197,12 @@ def _feeder_walk(portal, next_nodes, layer, outline, position):
             return selected
         nodes, branched = pending.pop()
         if len(nodes) > 64:
-            continue
+            return None
         current = nodes[-1]
         choices = [
             node
             for node in next_nodes[current]
             if node not in nodes
-            and node.cut is None
             and (len(nodes) > 1 or node.point == portal.structure_next)
         ]
         branched |= len(choices) > 1
@@ -220,7 +219,7 @@ def _feeder_walk(portal, next_nodes, layer, outline, position):
 
 def _bridge_motor_edges(graph):
     tags = {}
-    for path in graph.paths:
+    for path in graph.bridge_road_paths:
         attributes = path.attributes
         if (
             attributes.domain[2] != "bridge"

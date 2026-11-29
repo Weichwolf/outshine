@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from functools import cache
 
 from .rail_crossovers import RailGeometry, recover_rail_crossovers
+from .road_bridge_contacts import RoadBridgeGeometry, recover_road_bridge_joins
 from .route_portals import (
     RouteBridgeJoint,
     RoutePortal,
@@ -90,10 +91,16 @@ class RouteGraph:
     rail_geometry: RailGeometry | None = None
     deck_rail_geometry: RailGeometry | None = None
     bridge_joints: tuple[RouteBridgeJoint, ...] = ()
+    road_bridge_geometry: RoadBridgeGeometry | None = None
 
     @property
     def rail_paths(self):
         return self.paths if self.rail_geometry is None else self.rail_geometry.paths
+
+    @property
+    def bridge_road_paths(self):
+        geometry = self.road_bridge_geometry
+        return self.paths if geometry is None else geometry.paths
 
     def bridge_transitions(self, mode):
         if mode == "motor":
@@ -105,7 +112,8 @@ class RouteGraph:
     def connections(self, mode):
         """Yield directed source links. Structures still require a feasible height fit."""
         emitted = set()
-        for path in self.paths:
+        paths = self.bridge_road_paths if mode == "motor" else self.paths
+        for path in paths:
             if mode not in path.attributes.public_modes:
                 continue
             directions = [d for d in (1, -1) if mode in path.attributes.modes_in(d)]
@@ -274,6 +282,9 @@ def route_graph(tiles, *, bounds=None):
     )
     portals = route_portals(paths)
     cells = [fragment.cell for fragment in fragments]
+    road_bridge_geometry = recover_road_bridge_joins(
+        paths, cells, {portal.structure for portal in portals}
+    )
     rail_geometry = recover_rail_crossovers(paths, cells)
     bridge_joints = _rail_bridge_joints(paths) | {
         portal.ground
@@ -304,6 +315,7 @@ def route_graph(tiles, *, bounds=None):
         rail_geometry,
         deck_geometry,
         route_bridge_joints(paths),
+        road_bridge_geometry,
     )
 
 

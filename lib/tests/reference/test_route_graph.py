@@ -30,6 +30,32 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_tile_rounding_gap_at_bridge_ramp_joins_a_unique_directed_road(self):
+        bridge = {"class": "primary", "brunnel": "bridge", "layer": 1, "oneway": 1}
+        ramp = way(1, [(8, 3), (8, 7)], bridge | {"ramp": 1})
+        road = way(2, [(2, 8), (14, 8)], bridge)
+        graph = route_graph({WEST: layer(ramp, road)})
+        (join,) = graph.road_bridge_geometry.joins
+        original_ramp, original_road = graph.paths
+        self.assertEqual(join.original, original_ramp.nodes[-1])
+        self.assertNotIn(join.contact, original_road.nodes)
+        edges = set(graph.connections("motor"))
+        self.assertIn((original_ramp.nodes[0], join.contact), edges)
+        self.assertIn((join.contact, original_road.nodes[-1]), edges)
+        self.assertNotIn((join.contact, original_ramp.nodes[0]), edges)
+        self.assertNotIn((join.contact, original_road.nodes[0]), edges)
+
+    def test_bridge_ramp_join_rejects_ambiguity_and_different_levels(self):
+        bridge = {"class": "primary", "brunnel": "bridge", "layer": 1}
+        ramp = way(1, [(8, 3), (8, 7)], bridge | {"ramp": 1})
+        upper = way(2, [(2, 8), (14, 8)], bridge | {"layer": 2})
+        self.assertIsNone(route_graph({WEST: layer(ramp, upper)}).road_bridge_geometry)
+        lower = way(3, [(2, 8), (14, 8)], bridge)
+        parallel = way(4, [(2, 7), (14, 7)], bridge)
+        self.assertIsNone(
+            route_graph({WEST: layer(ramp, lower, parallel)}).road_bridge_geometry
+        )
+
     def test_two_mapped_feeders_share_one_directed_bridge_mouth(self):
         road = ROAD | {"oneway": 1}
         lower = road | {"brunnel": "bridge", "layer": 1}

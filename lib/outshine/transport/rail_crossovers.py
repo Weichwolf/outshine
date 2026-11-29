@@ -8,7 +8,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from .route_tiles import WORLD_CELLS
+from .route_geometry import insert_route_nodes, route_axis
 
 _ALIGNED = 0.95
 
@@ -31,14 +31,6 @@ class _Contact:
     hosts: frozenset[int]
     point: shapely.Point
     station: float
-
-
-def _axis(path):
-    points = np.asarray([node.point for node in path.nodes])
-    if np.abs(np.diff(points[:, 0])).max() > WORLD_CELLS / 2:
-        return None
-    line = shapely.LineString(points)
-    return line if line.is_simple and line.length > 0 else None
 
 
 def _direction(line, station, step):
@@ -122,19 +114,6 @@ def _trace(axis, cell, hosts, cells, tree, maximum, known):
     return line, first, last, sorted(crossings, key=lambda contact: contact.station)
 
 
-def _insert_nodes(path, line, additions):
-    points = shapely.points([node.point for node in path.nodes])
-    stations = shapely.line_locate_point(line, points)
-    nodes = dict.fromkeys(
-        node
-        for _, node in sorted(
-            [*zip(stations, path.nodes, strict=True), *additions],
-            key=lambda item: item[0],
-        )
-    )
-    return replace(path, nodes=tuple(nodes))
-
-
 def _derived_node(template, point):
     return replace(template, point=tuple(round(c) for c in point))
 
@@ -154,7 +133,7 @@ def recover_rail_crossovers(paths, cells, structure_joints=()):
     stock = defaultdict(list)
     crossover_set = set(crossovers)
     for i in ground:
-        if i not in crossover_set and (axis := _axis(paths[i])) is not None:
+        if i not in crossover_set and (axis := route_axis(paths[i])) is not None:
             stock[paths[i].attributes.domain].append((i, axis))
     indices = {
         domain: (
@@ -180,7 +159,7 @@ def recover_rail_crossovers(paths, cells, structure_joints=()):
         if neighbours[0] and neighbours[1]:
             continue
         domain = path.attributes.domain
-        if domain not in indices or (axis := _axis(path)) is None:
+        if domain not in indices or (axis := route_axis(path)) is None:
             continue
         hosts, lookup, tree, largest = indices[domain]
         if any(n - lookup.keys() for n in neighbours):
@@ -218,7 +197,7 @@ def recover_rail_crossovers(paths, cells, structure_joints=()):
         revised = replace(
             path, nodes=tuple(_derived_node(start, p) for p in line.coords)
         )
-        revised = _insert_nodes(
+        revised = insert_route_nodes(
             revised,
             line,
             [(hit.station, n) for hit, n in zip(crossings, nodes[1:-1], strict=True)],
@@ -244,5 +223,7 @@ def recover_rail_crossovers(paths, cells, structure_joints=()):
     if not reports:
         return None
     for owner, nodes in additions.items():
-        geometry[owner] = _insert_nodes(paths[owner], _axis(paths[owner]), nodes)
+        geometry[owner] = insert_route_nodes(
+            paths[owner], route_axis(paths[owner]), nodes
+        )
     return RailGeometry(tuple(geometry), tuple(reports))
