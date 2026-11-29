@@ -1,16 +1,74 @@
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
 import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.transport.bridge_approaches import BridgeApproach
+from outshine.transport.passage_pavement import triangle_weights
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
-from outshine.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
+from outshine.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH, local_viaducts
 from outshine.world.mesh import assemble
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_upper_road_spans_the_lower_road_deck_without_cutting_ground_rail(self):
+        start, finish = (-120.0, 0.0), (120.0, 0.0)
+        ground_rail = shapely.LineString([(-42, 1), (42, 19)])
+        lower_footprint = shapely.box(-8, -40, 8, 40)
+        lower_axis = shapely.LineString([(0, -39), (0, 39)])
+        upper_axis = shapely.LineString([start, finish])
+        lower_tags = {"class": "secondary", "brunnel": "bridge", "layer": 1}
+        upper_tags = lower_tags | {"layer": 2}
+        rail_tags = {"class": "rail", "subclass": "rail"}
+        features = [
+            (
+                "transportation",
+                lower_footprint,
+                {"class": "bridge", "brunnel": "bridge", "layer": 1},
+            ),
+            ("transportation", lower_axis, lower_tags),
+            ("transportation", upper_axis, upper_tags),
+            ("transportation", ground_rail, rail_tags),
+        ]
+        ground = lambda xy: np.zeros(len(xy))
+        approaches = {
+            (2, start): BridgeApproach(np.array([start, (-145, 0)]), True, True),
+            (2, finish): BridgeApproach(np.array([finish, (145, 0)]), True, True),
+        }
+        source = SimpleNamespace(
+            features=features,
+            height=ground,
+            road_bridge_context=(approaches, [(ground_rail, rail_tags)]),
+        )
+        [lower] = local_viaducts(features, shapely.box(-150, -150, 150, 150), ground)
+        world = assemble(source, 150, [lower])
+        [upper] = world.road_bridges
+
+        centre = upper.sections.mean(axis=1)
+        np.testing.assert_allclose(upper.height(centre[[0, -1]]), 0, atol=1e-6)
+        panels = upper.top.vertices[upper.top.triangles]
+        area = shapely.polygons(panels[:, :, :2])
+        for corridor, height in (
+            (lower.pavement, 4.8),
+            (lower.footprint.difference(lower.pavement), LOWER_CLEARANCE["path"]),
+        ):
+            probes, owner = shapely.get_coordinates(
+                shapely.intersection(area, corridor), return_index=True
+            )
+            weights = triangle_weights(panels[owner, :, :2], probes)
+            top = (weights * panels[owner, :, 2]).sum(axis=1)
+            clearance = top - SLAB_DEPTH - lower.height(probes)
+            self.assertGreaterEqual(clearance.min(), height)
+        self.assertTrue(upper.pier_exclusions.covers(lower.footprint))
+        nearby = np.array([[-3.0, 9.357], [0.0, 10.0], [3.0, 10.643]])
+        ballast = indexed_surface_elevations(world["rail ballast"])(nearby)
+        self.assertTrue(np.isfinite(ballast).all())
+
+        broad = replace(lower, footprint=shapely.box(-40, -60, 40, 60))
+        self.assertFalse(assemble(source, 150, [broad]).road_bridges)
+
     def test_two_one_way_ramps_merge_on_one_deck_over_an_independent_road(self):
         west, northwest, east = (-90.0, -30.0), (-90.0, 30.0), (110.0, 0.0)
         node = (0.0, 0.0)

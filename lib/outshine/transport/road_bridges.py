@@ -33,6 +33,7 @@ from .tram_routes import TRAM_BED_WIDTH_M
 from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 
 APPROACH_SLOPE_SAMPLE_M = 2.0
+PIER_INTERVAL_M = 24.0
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,13 @@ class RoadBridge:
     station: np.ndarray
     sections: np.ndarray
     deck_range: slice
+    underlying_decks: shapely.Geometry | None = None
+
+    @property
+    def lower_reservation(self):
+        if self.underlying_decks is None:
+            return self.footprint
+        return self.footprint.difference(self.underlying_decks)
 
     @cached_property
     def _elevations(self):
@@ -158,7 +166,7 @@ def _lower_routes(footprint, mouths, approaches, features):
             )
 
 
-def _floor(cells, lower, ground, offsets):
+def _floor(cells, lower, ground, offsets, beneath):
     index = shapely.STRtree(cells)
     floors = np.full(len(cells) + 1, -np.inf)
     for area, clearance, _ in lower:
@@ -171,7 +179,44 @@ def _floor(cells, lower, ground, offsets):
             )
             rows = slice(panel, panel + 2)
             floors[rows] = np.maximum(floors[rows], required - offsets[rows])
-    return floors
+    covered = np.zeros(len(cells), dtype=bool)
+    for deck in beneath:
+        for panel in index.query(deck.footprint, "intersects"):
+            overlap = cells[panel].intersection(deck.footprint)
+            if overlap.area <= 1e-7:
+                continue
+            covered[panel] = True
+            clearance = (
+                4.8 if overlap.intersects(deck.pavement) else LOWER_CLEARANCE["path"]
+            )
+            highest = deck.height(shapely.get_coordinates(overlap)).max()
+            rows = slice(panel, panel + 2)
+            required = highest + clearance + SLAB_DEPTH + 0.15
+            floors[rows] = np.maximum(floors[rows], required - offsets[rows])
+    return floors, covered
+
+
+def _pier_candidates(station, sections, footprint, exclusions):
+    limit = station[-1] - PIER_INTERVAL_M / 2
+    for mark in np.arange(PIER_INTERVAL_M, limit, PIER_INTERVAL_M):
+        index = int(np.searchsorted(station, mark))
+        xy = sections[index].mean(axis=0)
+        post = shapely.Point(xy).buffer(0.65, quad_segs=2)
+        if footprint.covers(post) and not exclusions.intersects(post):
+            yield station[index], xy, post
+
+
+def _supported_over_decks(station, sections, footprint, exclusions, covered):
+    piers = _pier_candidates(station, sections, footprint, exclusions)
+    supports = np.r_[0.0, [s for s, _, _ in piers], station[-1]]
+    span = 2 * PIER_INTERVAL_M + np.diff(station).max()
+    panels = np.searchsorted(station, supports)
+    return all(
+        run <= span or not covered[start:end].any()
+        for start, end, run in zip(
+            panels[:-1], panels[1:], np.diff(supports), strict=True
+        )
+    )
 
 
 def _solve(guide, pavement, minimum, ground_floor, grade, end_grade):
@@ -241,7 +286,7 @@ def _solve(guide, pavement, minimum, ground_floor, grade, end_grade):
     return fit.x[:count] if fit.success else None
 
 
-def _fit(line, tags, keys, leads, features, occupied, ground, claimed):
+def _fit(line, tags, keys, leads, features, occupied, ground, claimed, decks=()):
     width = _carriageway_width(tags)
     mouths, leads = np.asarray(keys), np.asarray(leads)
     vectors = leads - mouths
@@ -262,13 +307,18 @@ def _fit(line, tags, keys, leads, features, occupied, ground, claimed):
     lower = tuple(
         _lower_routes(footprint, shapely.points(mouths), extensions, features)
     )
-    if not lower:
+    overlapping = [
+        deck for deck in decks if deck.footprint.intersection(footprint).area > 1e-7
+    ]
+    if any(deck.outline_layer >= tags["layer"] for deck in overlapping):
+        return None
+    if not lower and not overlapping:
         return None
     guide = SimpleNamespace(station=station, sections=sections, stair_contacts=())
     try:
         pavement = sample_profile(guide, ground.sections)
         low, _ = pavement.offset_bounds()
-        minimum = _floor(cells, lower, ground, low)
+        minimum, covered = _floor(cells, lower, ground, low, overlapping)
         floor = ground.deck_floor(pavement, station)
         tangent = np.minimum(APPROACH_SLOPE_SAMPLE_M, lengths - reach)
         beside = anchors + tangent[:, None] * direction
@@ -280,6 +330,13 @@ def _fit(line, tags, keys, leads, features, occupied, ground, claimed):
     )
     if height is None:
         return None
+    exclusion = shapely.union_all([area for _, _, area in lower])
+    underlying = None
+    if overlapping:
+        underlying = shapely.union_all([deck.footprint for deck in overlapping])
+        exclusion = exclusion.union(underlying)
+        if not _supported_over_decks(station, sections, footprint, exclusion, covered):
+            return None
     top = Mesh(
         np.c_[pavement.points, height[pavement.sections] + pavement.offsets],
         pavement.triangles[:, ::-1],
@@ -291,7 +348,7 @@ def _fit(line, tags, keys, leads, features, occupied, ground, claimed):
     return RoadBridge(
         footprint,
         shapely.union_all([area for area, _, _ in lower]),
-        shapely.union_all([area for _, _, area in lower]),
+        exclusion,
         tags["layer"],
         claimed,
         top,
@@ -299,10 +356,11 @@ def _fit(line, tags, keys, leads, features, occupied, ground, claimed):
         station,
         sections,
         slice(start, finish + 1),
+        underlying,
     )
 
 
-def plan_road_bridges(source, vertices, quads, occupied, claimed):
+def plan_road_bridges(source, vertices, quads, occupied, claimed, *, decks=()):
     candidates = [
         (line, tags)
         for layer, line, tags in source.features
@@ -335,6 +393,7 @@ def plan_road_bridges(source, vertices, quads, occupied, claimed):
                 occupied,
                 ground,
                 frozenset({id(line)}),
+                decks,
             )
             if bridge is not None:
                 bridges.append(bridge)
@@ -364,15 +423,10 @@ def draw_road_bridge(meshes, bridge, height, extent):
         faces = profile_triangles(len(stations), width=2)
         rail = close_surface(Mesh(vertices, faces if side else faces[:, ::-1]), 0.95)
         meshes.add("bridge deck", rail.vertices, rail.triangles)
-    for mark in np.arange(24.0, bridge.station[-1] - 12.0, 24.0):
-        index = int(np.searchsorted(bridge.station, mark))
-        xy = bridge.sections[index].mean(axis=0)
-        post = shapely.Point(xy).buffer(0.65, quad_segs=2)
-        if (
-            not extent.covers(post)
-            or bridge.pier_exclusions.intersects(post)
-            or not bridge.footprint.covers(post)
-        ):
+    for _, xy, post in _pier_candidates(
+        bridge.station, bridge.sections, bridge.footprint, bridge.pier_exclusions
+    ):
+        if not extent.covers(post):
             continue
         underside = bridge.height(xy[None, :])[0] - SLAB_DEPTH
         depth = underside - float(height(xy[None, :])[0])
