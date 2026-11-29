@@ -264,6 +264,96 @@
       "soc"
     ]
   },
+  "10769-3021": {
+    "sha256": "5d49db2ccdd9a5b7e7e318f97942375acf21547f76d52cf88cba62b9b469eba2",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "10769-3022": {
+    "sha256": "336139068c54d94cb601db8ba484352c9836e2bd54f59820c1df2b103164b638",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "10769-3023": {
+    "sha256": "f1588290b8db9efeb66c0209d7ef5093b8dc0c3c6a7cad3d8681f32f3de3a145",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "10770-3021": {
+    "sha256": "0c7707933f61f808ba6e141be4cd450d4038a435a293f13810c9dccc0a957c0d",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "10770-3022": {
+    "sha256": "78b739cfa5fc29d6d2ea4b0a29dadc7fe13fe77f76238536d34be740c5bd3d68",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "10770-3023": {
+    "sha256": "c0c6b15ebf53101bc2dab08a27840ef331c561430289ef01b0a4c731d635e19e",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "10771-3021": {
+    "sha256": "8a0dcd37419e50a45b77d4f4481bcb1f8e038200fb3b70b7d3f50ef100cd83fc",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "10771-3022": {
+    "sha256": "1533dcba824d5e50c76d57f771dff199392d9ef0b90c0c9658124fd9277d055e",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "10771-3023": {
+    "sha256": "b47a4fb57c9cb4c961df5c4ee690e7e77dec0526c6e9ad618a45fd315faf48c5",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
   "10817-4541": "f781a69bc8ced3f7c18bcf3260e70b7ffc539b94cc77f5cce526379fd796656b",
   "10817-4542": "18a8f786b62f7ac59ea9d2e1c08a2c2fa51a420ed43a2c12f1fc09847c3887bf",
   "10817-4543": "527aec0baca5210ab5f7619082a5ab8cb10723fd4ad6929dd9e46dae6ee7e9cf",

@@ -2158,6 +2158,52 @@
         "The vegetation inventory classes delimit mapped communities at survey scale. Individual stems, ages, open limestone and herbs within each glade and the 2019 moisture are unresolved.",
         "Use the local photo hour and representative clear weather. The rock and grass observations do not reconstruct the full survey-date view."
       ]
+    },
+    {
+      "id": "jo-wadi-rum-lawrence-spring",
+      "continent": "Asia",
+      "stratum": "Exposed sand in an arid sandstone valley with sparse scrub and unpaved vehicle tracks",
+      "latitude": 29.55770958,
+      "longitude": 35.413358,
+      "partition": "development",
+      "capture": "development/wadi-rum.json",
+      "views": [
+        "WadiRum-Near",
+        "WadiRum-Photo",
+        "WadiRum-Step"
+      ],
+      "reference_photos": [
+        {
+          "date": "2009-11-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_10.JPG",
+          "sha256": "e087f8eab6adfa87ada49ac27d217fa45fee6abd7fcf0b087a060b5128c4f54a",
+          "camera": {
+            "latitude": 29.557850,
+            "longitude": 35.413358
+          },
+          "use": "Compare overlapping shallow tyre grooves in loose sand, isolated low vegetation and the stratified rock behind the valley floor."
+        },
+        {
+          "date": "2009-04-11",
+          "url": "https://commons.wikimedia.org/wiki/File:View_down_Rum_Valley_with_tire_tracks.jpg",
+          "sha256": "a8b3733ad07befcd8608d8d387d01e3724b6075ab714b7da7bccceb81696bf63",
+          "use": "Regional elevated view of tyre traces fading into same-coloured sand."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1377/",
+        "https://whc.unesco.org/document/167435",
+        "https://doi.org/10.2478/quageo-2014-0035"
+      ],
+      "checks": [
+        "Check whether the wheel grooves read through relief and intermittent wear within the same sand as the surrounding ground.",
+        "Inspect the bounds of loose valley sand where it meets exposed bedrock and rubble, and compare sparse shrub islands."
+      ],
+      "evidence_gaps": [
+        "The Near camera is on the nearest unpaved line about 16 m from the geotagged photograph. Camera heading and pitch at the photo coordinates are estimates.",
+        "The snapshot maps one route line at the Near view. The dated photographs show overlapping lines that cannot be associated individually with that route.",
+        "The terrain and mapped substrate do not resolve tyre depth, individual shrubs, steep bedding profiles or vehicle activity on the photo date."
+      ]
     }
   ]
 }

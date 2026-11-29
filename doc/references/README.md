@@ -298,6 +298,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Valle de la Luna, Chile Travel](https://chile.travel/en/blog/visiting-moon-valley/) ·
   [Geschotterte Zufahrt, Feldaufnahme](https://commons.wikimedia.org/wiki/File:Valle_de_La_Luna_6.jpg)
 
+- **Sandstein und Talfüllung im Wadi Rum**. Migoń und Goudie ordnen
+  Schichtstufen, Felsstürze und Verwitterung den jeweiligen Gesteinseinheiten
+  zu. Die Schutzgebietskartierung beschreibt die mit Sand gefüllten Täler
+  und deren lückige Vegetation. Die Quellen dienen zum Abgleich von
+  geschichtetem Festgestein, losem Hangschutt und Talboden. Einzelne
+  Fahrspuren und Pflanzenbüschel lassen sich anhand der Feldfotos prüfen.
+  [Paper von Migoń und Goudie](terrain/2014-south-west-jordan-sandstone-geomorphology.pdf) ·
+  [Primärquelle](https://doi.org/10.2478/quageo-2014-0035) ·
+  [Lizenz CC BY-NC-ND 3.0](https://creativecommons.org/licenses/by-nc-nd/3.0/) ·
+  [Schutzgebietskartierung](https://whc.unesco.org/document/167435)
+
 - **Grasdeckung der mongolischen Waldsteppe**. Wallis de Vries, Manibazar
   und Dugerlham beschreiben Federgrasbestände und kurzrasige Bergsteppe.
   Die Aufnahme aus Hustai im September zeigt das Verhältnis von grünem
