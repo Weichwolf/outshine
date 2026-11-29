@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
-from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
+from outshine.terrain.ground_surface import ROAD_WIDTH, clip_route_areas, route_area
 from outshine.transport.bridges import edge_guards, slab
 from outshine.transport.water_span import solve_water_span
 
@@ -62,7 +62,7 @@ def clearance_surfaces(footprint, along, ends, lower, road_classes):
     for geom, tags in lower:
         kind = tags["class"]
         width = ROAD_WIDTH.get(kind, 4.0)
-        overlap = route_area(geom, width).intersection(footprint)
+        overlap = clip_route_areas((route_area(geom, width),), footprint)
         if overlap.area == 0:
             continue
         points = shapely.get_coordinates(shapely.segmentize(overlap, 2.0))
@@ -112,7 +112,7 @@ def fit_viaduct(footprint, layer, upper, lower, water, height):
         float(np.max(height(xy) + clearance - ((xy - origin) @ along) * grade))
         for _, xy, clearance in nearby
     )
-    wet = water.intersection(footprint)
+    wet = clip_route_areas((water,), footprint)
     if wet.area:
         xy = shapely.get_coordinates(shapely.segmentize(wet, 2.0))
         lift = max(lift, float(np.max(height(xy) - ((xy - origin) @ along) * grade)))
