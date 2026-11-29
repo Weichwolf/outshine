@@ -6,6 +6,11 @@ photographic references and habitat checks. Use the Python image driver with
 `sha256` refers to the original image linked from its source page. Its
 `camera` records the photographer's pose where available.
 
+Capture pin files record unavailable horizon DEM tiles as `null`. The
+horizon uses the highest available source at each location and pins any
+coarser tiles it needs for gaps. A replay uses the recorded absence and
+retained tile bytes.
+
 `holdouts.json` reserves ten independent site anchors per continent. The
 coordinates are the World Heritage property reference points published by
 UNESCO. Each anchor still needs walkable poses, input digests and dated

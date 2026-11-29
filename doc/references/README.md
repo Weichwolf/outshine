@@ -115,6 +115,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [IUCN-Evaluierung Lençóis Maranhenses](https://whc.unesco.org/document/208457) ·
   [Twomey et al.](https://opg.optica.org/ao/abstract.cfm?uri=ao-25-3-431)
 
+- **Tonpfannen im Namib-Sandmeer**. Feder et al. unterscheiden anhand von
+  Feldbeobachtungen und Fernerkundung feinkörnige Ablagerungen in den
+  Senken, fluvial umgelagerte Sedimente und aktiven Dünensand. Die
+  Ergebnisse stützen die Materialtrennung im Deadvlei. Eine datierte
+  Nahaufnahme ergänzt Maßstab und Form der Trockenrisse.
+  [Publikation](https://doi.org/10.1080/17445647.2018.1526719) ·
+  [PDF, CC BY 4.0](terrain/jom/2018-sossusvlei-sedimentary-facies.pdf) ·
+  [Bodenaufnahme vom 7. Oktober 2009](https://commons.wikimedia.org/wiki/File:Dead_Vlei_Kalkkruste.jpg)
+
 - **Unabhängige Standorte für die Vegetationsabnahme**. Die Welterbeliste
   der UNESCO liefert amtliche Koordinaten und dauerhaft referenzierbare
   Gebiete. Outshine nutzt sie, um Kontrollgebiete nach Kontinent und Habitat

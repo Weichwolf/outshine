@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "utc": "2026-04-26T16:30:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "conguillio-sources.json",
+  "places": [
+    {
+      "id": "Conguillio-Near",
+      "latitude": -38.6160208,
+      "longitude": -71.5999852,
+      "heading_deg": 172,
+      "pitch_deg": -7,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Conguillio-Stand",
+      "latitude": -38.615831,
+      "longitude": -71.5997605,
+      "heading_deg": 206,
+      "pitch_deg": -3,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Conguillio-Footpath": {
+      "origin": "Conguillio-Near",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

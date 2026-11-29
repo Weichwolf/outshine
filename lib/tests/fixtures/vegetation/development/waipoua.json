@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "utc": "2026-04-15T01:40:00Z",
+  "weather": "overcast",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "waipoua-sources.json",
+  "places": [
+    {
+      "id": "Waipoua-Near",
+      "latitude": -35.6010493,
+      "longitude": 173.5270283,
+      "heading_deg": 249,
+      "pitch_deg": -8,
+      "support": "sidewalk"
+    },
+    {
+      "id": "Waipoua-Stand",
+      "latitude": -35.6004462,
+      "longitude": 173.5277379,
+      "heading_deg": 248,
+      "pitch_deg": -4,
+      "support": "sidewalk"
+    }
+  ],
+  "walks": {
+    "Waipoua-Footpath": {
+      "origin": "Waipoua-Near",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

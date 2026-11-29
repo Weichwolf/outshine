@@ -19,6 +19,7 @@ from outshine.places import (
     receipt_bytes,
     tile_geography,
 )
+from outshine.terrain.horizon import horizon_heights
 from PIL import Image
 
 
@@ -115,6 +116,37 @@ class PlaceCameraTests(unittest.TestCase):
 
 
 class PlaceHeightTests(unittest.TestCase):
+    def test_horizon_pins_absent_tiles_and_replays_the_available_ancestor(self):
+        lat, lon = np.array([40.0, 40.0]), np.array([-126.0, -58.0])
+        world = np.column_stack(
+            ((lon + 180) / 360, (1 - np.arcsinh(np.tan(np.deg2rad(lat))) / np.pi) / 2)
+        )
+        zoom = np.full(len(lat), 3)
+        data = {
+            "3/1/3.webp": webp(np.full((2, 2), 42)) + b"\n200",
+            "3/2/3.webp": b"\n404",
+            "2/1/1.webp": b"\n404",
+            "1/0/0.webp": webp(np.full((2, 2), 17)) + b"\n200",
+        }
+        prefix = "https://tiles.mapterhorn.com/"
+        with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
+            with patch(
+                "outshine.places.sources.subprocess.check_output",
+                side_effect=lambda args: data[args[-1].removeprefix(prefix)],
+            ):
+                heights, receipts = horizon_heights(lat, lon, world, zoom, root, None)
+            pins = {row["url"]: row.get("sha256") for row in receipts}
+            self.assertEqual(pins.keys(), {prefix + path for path in data})
+            self.assertIsNone(pins[prefix + "3/2/3.webp"])
+            self.assertIsNone(pins[prefix + "2/1/1.webp"])
+            np.testing.assert_allclose(heights, [42, 17])
+            with patch(
+                "outshine.places.sources.subprocess.check_output",
+                side_effect=AssertionError("offline horizon attempted fetch"),
+            ):
+                replay, _ = horizon_heights(lat, lon, world, zoom, root, pins)
+            np.testing.assert_array_equal(replay, heights)
+
     def test_lossless_fractional_terrarium_and_owned_readonly_raster(self):
         expected = np.array(((0, 10.5), (20.25, 30)))
         decoded = decode_terrarium(webp(expected))

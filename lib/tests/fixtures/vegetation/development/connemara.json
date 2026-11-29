@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "utc": "2026-06-02T13:55:00Z",
+  "weather": "overcast",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "connemara-sources.json",
+  "places": [
+    {
+      "id": "Connemara-Near",
+      "latitude": 53.5463665,
+      "longitude": -9.9321678,
+      "heading_deg": 232,
+      "pitch_deg": -8,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Connemara-Stand",
+      "latitude": 53.5471606,
+      "longitude": -9.9280719,
+      "heading_deg": 211,
+      "pitch_deg": -4,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Connemara-Footpath": {
+      "origin": "Connemara-Near",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

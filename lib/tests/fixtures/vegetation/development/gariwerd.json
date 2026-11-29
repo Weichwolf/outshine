@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "utc": "2026-11-23T00:25:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "gariwerd-sources.json",
+  "places": [
+    {
+      "id": "Gariwerd-Near",
+      "latitude": -37.1596498,
+      "longitude": 142.5150101,
+      "heading_deg": 150,
+      "pitch_deg": -8,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Gariwerd-Stand",
+      "latitude": -37.1599082,
+      "longitude": 142.5152348,
+      "heading_deg": 80,
+      "pitch_deg": -6,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Gariwerd-Footpath": {
+      "origin": "Gariwerd-Near",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}
