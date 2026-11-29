@@ -10,6 +10,7 @@ from shapely.ops import substring
 from outshine.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
+    deck_rail_mode,
     track_centreline,
 )
 from outshine.transport.rail_approaches import rail_neighbors
@@ -78,17 +79,21 @@ def plan_station_halls(features, decks, forms, approaches):
         return {}, {}
     raw = defaultdict(set)
     for name, geom, tags in features:
+        mode = deck_rail_mode(tags)
         if (
             name == "transportation"
-            and tags.get("class") == "rail"
+            and mode is not None
             and tags.get("brunnel") == "bridge"
         ):
-            raw[tags.get("layer", 1)].update(
+            raw[tags.get("layer", 1), mode].update(
                 shapely.normalize(part)
                 for part in shapely.get_parts(geom)
                 if part.geom_type == "LineString" and not part.is_empty
             )
-    neighbors, _ = rail_neighbors(features)
+    neighbors = {
+        mode: rail_neighbors(features, mode=mode)[0]
+        for mode in {deck.mode for deck in decks}
+    }
     solid = shapely.STRtree([form.polygon for form in forms])
     halls, routes = {}, {}
     for deck in decks:
@@ -98,7 +103,7 @@ def plan_station_halls(features, decks, forms, approaches):
         for track in deck.tracks:
             originals = [
                 line
-                for line in raw[deck.layer]
+                for line in raw[deck.layer, deck.mode]
                 if line.buffer(CONTACT_TOLERANCE).covers(track)
             ]
             if len(originals) != 1:
@@ -127,7 +132,7 @@ def plan_station_halls(features, decks, forms, approaches):
                 ):
                     continue
                 route = rail_inside_station(
-                    originals[0], track, end, outline, neighbors
+                    originals[0], track, end, outline, neighbors[deck.mode]
                 )
                 if route is None:
                     continue

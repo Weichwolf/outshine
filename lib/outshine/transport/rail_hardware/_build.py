@@ -2,11 +2,12 @@
 
 import numpy as np
 
-from ._geometry import SLEEPER, footprints, sleeper_instances, sweep_rails
+from ._geometry import SECTION, SLEEPER, footprints, sleeper_instances, sweep_rails
 from ._types import RailBudget, RailHardware, RailRecipe
 
 DEFAULT_RECIPE = RailRecipe()
 DEFAULT_BUDGET = RailBudget()
+RAIL_TOP_ABOVE_BED = DEFAULT_RECIPE.sleeper_height_m + float(SECTION[:, 1].max())
 
 
 def build_rail_hardware(xy, datum_m, recipe=DEFAULT_RECIPE, budget=DEFAULT_BUDGET):
