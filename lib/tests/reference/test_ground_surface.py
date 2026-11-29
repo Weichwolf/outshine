@@ -15,6 +15,7 @@ from outshine.terrain.ground_surface import (
     partition_ground,
 )
 from outshine.terrain.land_cover import cover_material
+from outshine.terrain.lattice import corridor_lattice, lattice, terrain_height
 from outshine.vegetation.woodland import woodland_surface
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
@@ -24,6 +25,25 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_corridor_keeps_the_same_terrain_planes_on_diagonals_and_bends(self):
+        east = np.r_[np.arange(-128, 0, 2), np.arange(129)]
+        north = np.r_[np.arange(-128, 0), np.arange(0, 129, 3)]
+        route = LineString([(-120, -112), (20, 72), (120, 105)])
+        corridor = route.buffer(4)
+
+        def relief(xy):
+            x, y = xy.T
+            return 7 * np.sin(x / 17) + 4 * np.cos(y / 11)
+
+        full, _ = lattice(east, north, relief)
+        _, _, sample = corridor_lattice(east, north, corridor, relief)
+        stations = shapely.get_coordinates(
+            shapely.line_interpolate_point(route, np.linspace(0, route.length, 513))
+        )
+        probes = np.vstack((stations, stations + [1, -1], stations + [-1, 1]))
+        np.testing.assert_allclose(sample(probes), terrain_height(full, probes))
+        self.assertTrue(np.isnan(sample([[100, -100]])[0]))
+
     def test_platform_bounds_the_ballast_without_cutting_the_rail_hardware(self):
         axis = LineString([(-32, 0), (32, 0)])
         platform = box(-22, 1.55, 22, 8)

@@ -1,6 +1,7 @@
 """Triangulated rectangular terrain, increasing east and north."""
 
 import numpy as np
+import shapely
 
 
 def lattice(x, y, z):
@@ -16,16 +17,56 @@ def axes(vertices):
     return vertices[:size, 0], vertices[::size, 1]
 
 
-def terrain_height(vertices, points):
-    east, north = axes(vertices)
+def _cell(east, north, points):
     x, y = np.asarray(points).T
     i = np.clip(np.searchsorted(east, x, side="right") - 1, 0, len(east) - 2)
     j = np.clip(np.searchsorted(north, y, side="right") - 1, 0, len(north) - 2)
     u = (x - east[i]) / (east[i + 1] - east[i])
     v = (y - north[j]) / (north[j + 1] - north[j])
-    first = i + j * len(east)
-    a, b, c, d = vertices[first[:, None] + [0, 1, len(east) + 1, len(east)], 2].T
+    return i + j * len(east), u, v
+
+
+def _height(u, v, corners):
+    a, b, c, d = corners.T
     return a + np.where(u >= v, u * (b - a) + v * (c - b), v * (d - a) + u * (c - d))
+
+
+def terrain_height(vertices, points):
+    east, north = axes(vertices)
+    first, u, v = _cell(east, north, points)
+    return _height(u, v, vertices[first[:, None] + [0, 1, len(east) + 1, len(east)], 2])
+
+
+def corridor_lattice(east, north, corridor, elevation):
+    bands = shapely.box(east[0], north[:-1], east[-1], north[1:])
+    pieces, row = shapely.get_parts(
+        shapely.intersection(bands, corridor), return_index=True
+    )
+    used = ~shapely.is_empty(pieces)
+    left, _, right, _ = shapely.bounds(pieces[used]).T
+    first = np.maximum(0, np.searchsorted(east, left, side="left") - 1)
+    last = np.minimum(len(east) - 1, np.searchsorted(east, right, side="right"))
+    count = last - first
+    bases = row[used] * len(east) + first
+    starts = np.cumsum(count) - count
+    cells = np.unique(np.repeat(bases - starts, count) + np.arange(count.sum()))
+    corners = cells[:, None] + [0, 1, len(east) + 1, len(east)]
+    ids, faces = np.unique(corners, return_inverse=True)
+    faces = faces.reshape(-1, 4)
+    y, x = np.divmod(ids, len(east))
+    xy = np.c_[east[x], north[y]]
+    z = elevation(xy)
+
+    def sample(points):
+        cell, u, v = _cell(east, north, points)
+        index = np.searchsorted(cells, cell)
+        used = (index < len(cells)) & (u >= 0) & (u <= 1) & (v >= 0) & (v <= 1)
+        used[used] &= cells[index[used]] == cell[used]
+        result = np.full(len(cell), np.nan)
+        result[used] = _height(u[used], v[used], z[faces[index[used]]])
+        return result
+
+    return np.c_[xy, z], faces, sample
 
 
 def boundary_stations(vertices, radius):

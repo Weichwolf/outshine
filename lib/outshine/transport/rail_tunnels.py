@@ -2,7 +2,6 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from functools import partial
 from itertools import pairwise
 from types import SimpleNamespace
 
@@ -15,7 +14,7 @@ from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import clip_route_areas, terrain_triangles
-from outshine.terrain.lattice import axes, lattice, terrain_height
+from outshine.terrain.lattice import axes, corridor_lattice, terrain_height
 
 from .elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
 from .passage_pavement import GroundSections
@@ -444,16 +443,22 @@ def _adjacent_bores(alignments):
     }
 
 
-def _prepare_bore(
-    alignment, extent, covers, occupied, terrain, ground, height, lattice
-):
+def _bore_route(alignment):
     first, last = alignment.ties
-    ((line, stations),) = tunnel_routes(
+    (route,) = tunnel_routes(
         alignment.axis,
         [[first.approach.length], [last.approach.length]],
         first.approach,
         last.approach,
     )
+    return route
+
+
+def _prepare_bore(
+    alignment, extent, covers, occupied, terrain, ground, height, lattice, *, route=None
+):
+    first, last = alignment.ties
+    line, stations = _bore_route(alignment) if route is None else route
     widths = (
         (BALLAST_WIDTH,)
         if any(tie.section is not None for tie in alignment.ties)
@@ -609,8 +614,8 @@ def _context_axis(samples, minimum, maximum):
     ]
 
 
-def _context_terrain(domain, vertices, outside_height):
-    west, south, east, north = domain.bounds
+def _context_terrain(corridor, vertices, outside_height):
+    west, south, east, north = corridor.bounds
     local_x, local_y = axes(vertices)
     local = shapely.box(local_x[0], local_y[0], local_x[-1], local_y[-1])
 
@@ -622,9 +627,10 @@ def _context_terrain(domain, vertices, outside_height):
             z[~inside] = outside_height(points[~inside])
         return z
 
-    return lattice(
+    return corridor_lattice(
         _context_axis(local_x, west, east),
         _context_axis(local_y, south, north),
+        corridor,
         heights,
     )
 
@@ -698,24 +704,30 @@ def _context_bores(
         design_cover = shapely.union_all(
             [protected, *(shape for j, shape in peers.items() if j not in contacts)]
         )
-        domain = shapely.union_all([axis, *(t.approach for t in ties)]).envelope
-        domain = domain.buffer(RAIL_BORE_WIDTH_M).envelope
-        ground, quads = _context_terrain(domain, vertices, outside_height)
+        layout = _bore_route(route)
+        corridor = layout[0].buffer(
+            RAIL_BORE_WIDTH_M + CONTACT_TOLERANCE_M,
+            cap_style="square",
+            join_style="mitre",
+        )
+        ground, quads, context_height = _context_terrain(
+            corridor, vertices, outside_height
+        )
         if not np.isfinite(ground).all():
             continue
         faces = terrain_triangles(quads)
         lattice_data = ground, faces
         terrain = shapely.STRtree(shapely.polygons(ground[faces, :2]))
-        context_height = partial(terrain_height, ground)
         section = _prepare_bore(
             route,
-            domain,
+            corridor.envelope,
             design_cover,
             occupied,
             terrain,
             GroundSections(ground, quads, context_height, ()),
             context_height,
             lattice_data,
+            route=layout,
         )
         if section is None or any(
             section.footprint.intersection(peers[j]).area > AREA_TOLERANCE_M2
@@ -733,7 +745,9 @@ def _context_bores(
             openings=clip_route_areas((product.bore.openings,), extent),
             footprint=clip_route_areas((product.bore.footprint,), extent),
         )
-        occupied = occupied.union(product.bore.footprint)
+        first, last = product.bore.covered
+        covered = shapely.union_all(section.cells[first:last], grid_size=1e-6)
+        occupied = shapely.union_all([occupied, local_bore.footprint, covered])
         claimed.update(owners)
         retained.update(contacts)
         yield replace(product, bore=local_bore, clip_bounds=extent.bounds)
@@ -897,7 +911,13 @@ def draw_rail_tunnel(meshes, tunnel, height):
                 meshes.add(material, crop, local_faces)
 
         draw = SimpleNamespace(add=add)
-    draw_terrain_tunnel(draw, tunnel.bore, height, floor_material="rail ballast")
+    draw_terrain_tunnel(
+        draw,
+        tunnel.bore,
+        height,
+        floor_material="rail ballast",
+        covered_meshes=meshes if tunnel.clip_bounds is not None else None,
+    )
     for material, points, triangles in tunnel.hardware:
         draw.add(material, points, triangles)
 

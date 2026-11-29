@@ -834,26 +834,37 @@ def wall_panels(meshes, low, high, *, reverse=False):
     meshes.add("retaining wall", points, faces[:, ::-1] if reverse else faces)
 
 
-def draw_terrain_tunnel(meshes, tunnel, height, *, floor_material="road"):
+def draw_terrain_tunnel(
+    meshes, tunnel, height, *, floor_material="road", covered_meshes=None
+):
     points = tunnel.points
     first, last = tunnel.covered
     width = points.shape[1]
-    meshes.add(floor_material, points.reshape(-1, 3), tunnel.faces[:, ::-1])
-    ceiling = points.copy()
-    ceiling[:, :, 2] += tunnel.clearance
-    ceiling_faces = tunnel.faces[tunnel.faces.min(axis=1) // width >= first]
-    ceiling_faces = ceiling_faces[ceiling_faces.max(axis=1) // width <= last]
-    meshes.add("bridge deck", ceiling.reshape(-1, 3), ceiling_faces)
+    covered_faces = (tunnel.faces.min(axis=1) // width >= first) & (
+        tunnel.faces.max(axis=1) // width <= last
+    )
+    floor = points.reshape(-1, 3)
+    lining = points[first : last + 1].reshape(-1, 3)
+    lining_faces = tunnel.faces[covered_faces] - first * width
+    if covered_meshes is None:
+        meshes.add(floor_material, floor, tunnel.faces[:, ::-1])
+        covered_meshes = meshes
+    else:
+        meshes.add(floor_material, floor, tunnel.faces[~covered_faces, ::-1])
+        covered_meshes.add(floor_material, lining, lining_faces[:, ::-1])
+    ceiling = np.array([0, 0, tunnel.clearance])
+    covered_meshes.add("bridge deck", lining + ceiling, lining_faces)
     adjacent = np.arange(len(points) - 1)[:, None] + [0, 1]
     covered = (adjacent[:, 0] >= first) & (adjacent[:, 0] < last)
     for side in (0, -1):
         low = points[adjacent, side]
-        high = low.copy()
-        high[:, :, 2] = height(low[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
-        high[covered, :, 2] = low[covered, :, 2] + tunnel.clearance
-        wall_panels(meshes, low, high, reverse=side == 0)
+        open_wall = low[~covered].copy()
+        open_wall[:, :, 2] = height(open_wall[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
+        wall_panels(meshes, low[~covered], open_wall, reverse=side == 0)
+        roof_wall = low[covered] + ceiling
+        wall_panels(covered_meshes, low[covered], roof_wall, reverse=side == 0)
     for station in (first, last):
-        rim = ceiling[station, np.arange(width - 1)[:, None] + [0, 1]]
+        rim = points[station, np.arange(width - 1)[:, None] + [0, 1]] + ceiling
         bank = rim.copy()
         bank[:, :, 2] = height(rim[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
         wall_panels(meshes, rim, bank, reverse=station == last)
