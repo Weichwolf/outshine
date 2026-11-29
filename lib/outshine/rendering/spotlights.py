@@ -41,7 +41,7 @@ class Spotlight:
             or abs(self.latitude) >= 85.05112878
             or abs(self.longitude) > 180
             or abs(self.pitch_deg) > 90
-            or not 0 < self.beam_deg < 180
+            or not 1 <= self.beam_deg < 180
             or not 0 < self.radius_m < self.reach_m
             or not 0 <= self.blend <= 1
             or self.intensity_cd < 0

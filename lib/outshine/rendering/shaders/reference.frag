@@ -465,7 +465,7 @@ void main(){
   vec3 transmitted=material.rgb*(max(0.,dot(n,-sun))/kPi);
   vec3 diffuseColour = material.rgb * (1. - metalness);
   vec3 front = diffuseColour * diffuseSky(n);
-  if (!waterSurface && glassIor <= 1.) {
+  if (!waterSurface) {
     float roughness = clamp(material.a, 0., 1.);
     vec2 brdf = textureLod(skyBrdf, vec2(roughness, nv), 0.).rg;
     vec3 reflectance = clamp(f0 * brdf.x + vec3(brdf.y), 0., 1.);
@@ -550,11 +550,6 @@ void main(){
 #ifdef OUTSHINE_SPOTLIGHTS
     light += spotlightRadiance;
 #endif
-  } else if (glassIor>1.) {
-    vec3 ray=reflect(-view,n);
-    vec3 sky=archivedSky(skyRadiance, normalize(vec3(ray.xy,max(ray.z,.001))));
-    vec3 environment=mix(vec3(.07,.065,.057),sky,smoothstep(-.23,.07,ray.z));
-    light+=environment*brdfFresnel(f0,1.,nv);
   }
   // The veil carries extinction. The mapping uses only the shared planet geometry.
   Medium air = referenceAir(0.);
