@@ -1,4 +1,6 @@
 import json
+from hashlib import sha256
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
@@ -116,3 +118,88 @@ class CoastalSurveyTest(TestCase):
         self.assertEqual(original_grid, transform)
         self.assertTrue(np.isnan(values[0, 0]))
         np.testing.assert_array_equal(values[1:, :], samples[1:, :])
+
+    def test_native_window_is_verified_and_replayed_from_retained_pixels(self):
+        from rasterio.io import MemoryFile
+        from rasterio.transform import from_origin
+
+        source = self.source
+        transform = from_origin(1200000, -4800000, 10, 10)
+        samples = np.arange(20, dtype="<f4").reshape(4, 5)
+        samples[2, 2] = -9999
+        expected = samples[1:3, 1:4].copy()
+        expected[1, 1] = np.nan
+        window_transform = from_origin(1200010, -4800010, 10, 10)
+        pin = {
+            "url": "https://example.com/coast.tif",
+            "sha256": sha256(expected.tobytes()).hexdigest(),
+            "window": [1, 1, 3, 2],
+            "transform": tuple(window_transform)[:6],
+            "crs": 9473,
+        }
+        with TemporaryDirectory() as cache, MemoryFile() as archive:
+            with archive.open(
+                driver="GTiff",
+                dtype="float32",
+                count=1,
+                width=5,
+                height=4,
+                crs="EPSG:9473",
+                transform=transform,
+                nodata=-9999,
+            ) as raster:
+                raster.write(samples, 1)
+            with patch("rasterio.open", side_effect=lambda _: archive.open()) as remote:
+                values, grid, crs = survey_raster(source, pin, cache)
+                replay, _, _ = survey_raster(source, pin, cache)
+                remote.assert_called_once_with("/vsicurl/https://example.com/coast.tif")
+            self.assertEqual(grid, window_transform)
+            self.assertEqual(crs.to_epsg(), 9473)
+            np.testing.assert_array_equal(values, expected)
+            np.testing.assert_array_equal(replay, expected)
+            with (
+                patch("rasterio.open", side_effect=lambda _: archive.open()),
+                self.assertRaisesRegex(ValueError, "grid changed"),
+            ):
+                survey_raster(
+                    source,
+                    pin | {"sha256": "0" * 64, "transform": tuple(transform)[:6]},
+                    cache,
+                )
+
+    def test_habitat_placement_uses_only_supported_submerged_depth_and_mapped_rock(
+        self,
+    ):
+        source = self.source
+        rocky = shapely.box(-6, -6, 6, 6)
+        geometry = shapely.transform(
+            rocky, lambda xy: xy / source.metres + [source.lon, source.lat]
+        )
+        payload = json.dumps(
+            {"features": [{"geometry": mapping(geometry), "properties": {"BED": "LP"}}]}
+        )
+        recipe = {
+            "vertical_datum": "local_msl",
+            "water_class": self.key[0],
+            "source_id": self.key[1],
+            "water_level_m": 0,
+            "bed": {"vertical_datum": "local_msl"},
+            "substrate": {"class_field": "BED", "rock_classes": {"LP": 1.0}},
+            "kelp": {"placement": "habitat"},
+        }
+        survey = CoastalSurvey(source, recipe, None)
+        survey.__dict__["bottom"] = SimpleNamespace(
+            sample=lambda source, xy: (np.array([3, 0, 4]), np.array([1.0, 1.0, 0.6]))
+        )
+        points = np.array([[0.0, 0], [5.8, 0], [6.2, 0]])
+        with patch(
+            "outshine.water.coastal_survey.pinned_snapshot", return_value=payload
+        ):
+            eligible = survey.kelp_eligible(points)
+            attachment = survey.substrate.sample(source, points, attachment=True)
+            feathered = survey.substrate.sample(source, points)
+        np.testing.assert_array_equal(eligible, [True, False, False])
+        np.testing.assert_array_equal(attachment, [1, 1, 0])
+        self.assertTrue(0 < feathered[1] < 0.1)
+        with self.assertRaisesRegex(ValueError, "same datum"):
+            CoastalSurvey(source, recipe | {"bed": {}}, None)

@@ -17,10 +17,52 @@ SEAGRASS_COVER = {"Continuous Seagrass": 0.58, "Patchy (Discontinuous) Seagrass"
 SURVEY_RADIUS_M = 320
 
 
+def survey_window(recipe, cache):
+    import rasterio
+    from affine import Affine
+    from rasterio.windows import Window
+
+    col, row, width, height = recipe["window"]
+    if (
+        any(type(value) is not int for value in recipe["window"])
+        or min(col, row) < 0
+        or not (1 <= width <= 512 and 1 <= height <= 512)
+    ):
+        raise ValueError("coastal survey requires a bounded native raster window")
+    window = Window(col, row, width, height)
+    transform = Affine(*recipe["transform"])
+    crs = rasterio.crs.CRS.from_epsg(recipe["crs"])
+    size = 4 * width * height
+
+    def extract(url):
+        with (
+            rasterio.Env(
+                GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_TIMEOUT="20"
+            ),
+            rasterio.open(f"/vsicurl/{url}") as raster,
+        ):
+            if (
+                raster.crs != crs
+                or raster.window_transform(window) != transform
+                or col + width > raster.width
+                or row + height > raster.height
+            ):
+                raise ValueError(f"coastal raster grid changed: {url}")
+            values = raster.read(1, window=window, masked=True)
+            return values.astype("<f4").filled(np.nan).tobytes()
+
+    data = pinned_snapshot(recipe, cache, max_bytes=size, extract=extract)
+    if len(data) != size:
+        raise ValueError("incorrect coastal raster window length")
+    return np.frombuffer(data, dtype="<f4").reshape(height, width), transform, crs
+
+
 def survey_raster(source, recipe, cache):
     from rasterio.io import MemoryFile, ZipMemoryFile
     from rasterio.warp import transform_bounds
 
+    if "window" in recipe:
+        return survey_window(recipe, cache)
     member = recipe.get("member")
     limit = (256 if member else 16) * 1024**2
     payload = pinned_snapshot(recipe, cache, max_bytes=limit)
@@ -113,12 +155,43 @@ class SurveyedSubstrate:
         return map_coordinates(self.rock, coords, order=1, mode="constant")
 
 
+class MappedCover:
+    def __init__(self, source, document, class_field, class_fractions):
+        anchor = np.array([source.lon, source.lat])
+        geometries, fractions = [], []
+        for feature in document["features"]:
+            fraction = class_fractions.get(feature["properties"][class_field], 0.0)
+            if not fraction:
+                continue
+            if not 0 < fraction <= 1:
+                raise ValueError("mapped cover requires fractions between zero and one")
+            for polygon in polygons(shapely.make_valid(shape(feature["geometry"]))):
+                geometries.append(
+                    shapely.transform(polygon, lambda xy: (xy - anchor) * source.metres)
+                )
+                fractions.append(fraction)
+        self.index = shapely.STRtree(geometries)
+        self.fractions = np.array(fractions)
+        self.boundaries = shapely.boundary(geometries)
+
+    def sample(self, source, xy, *, attachment=False):
+        points = shapely.points(xy)
+        rows, zones = self.index.query(points, predicate="within")
+        weights = self.fractions[zones]
+        if not attachment:
+            distance = shapely.distance(points[rows], self.boundaries[zones])
+            weights = weights * smoothstep(np.clip(distance / 2.5, 0, 1))
+        result = np.zeros(len(points))
+        np.maximum.at(result, rows, weights)
+        return result
+
+
 class CoastalSurvey:
     def __init__(self, source, recipe, cache):
-        if recipe["vertical_datum"] != "NAVD88":
-            raise ValueError(
-                "coastal soundings and gauge require the same NAVD88 datum"
-            )
+        datum = recipe["vertical_datum"]
+        bed_datum = recipe.get("bed", {}).get("vertical_datum", "NAVD88")
+        if datum not in ("NAVD88", "local_msl") or bed_datum != datum:
+            raise ValueError("coastal bed and water level require the same datum")
         self.source = source
         self.cache = cache
         self.recipe = recipe
@@ -128,6 +201,13 @@ class CoastalSurvey:
             raise ValueError("coastal survey requires a finite gauge level")
         if "kelp" in recipe and "substrate" not in recipe:
             raise ValueError("kelp habitat requires observed substrate classes")
+        if "kelp" in recipe:
+            kelp = recipe["kelp"]
+            placement = kelp.get("placement", "mapped")
+            if placement not in ("mapped", "habitat") or (
+                ("canopy" in kelp) != (placement == "mapped")
+            ):
+                raise ValueError("kelp requires mapped canopy or habitat placement")
         if "reef" in recipe and "substrate" not in recipe:
             raise ValueError("reef relief requires observed substrate classes")
 
@@ -139,33 +219,22 @@ class CoastalSurvey:
 
     @cached_property
     def substrate(self):
-        if "substrate" in self.recipe:
-            return SurveyedSubstrate(
-                *survey_raster(self.source, self.recipe["substrate"], self.cache)
+        recipe = self.recipe.get("substrate")
+        if recipe is None:
+            return None
+        if "rock_classes" in recipe:
+            return MappedCover(
+                self.source,
+                json.loads(pinned_snapshot(recipe, self.cache)),
+                recipe["class_field"],
+                recipe["rock_classes"],
             )
-        return None
+        return SurveyedSubstrate(*survey_raster(self.source, recipe, self.cache))
 
     @cached_property
     def cover(self):
         document = json.loads(pinned_snapshot(self.recipe["seagrass"], self.cache))
-        anchor = np.array([self.source.lon, self.source.lat])
-        geometries, fractions = [], []
-        for feature in document["features"]:
-            fraction = SEAGRASS_COVER.get(feature["properties"]["DESCRIPT"])
-            if fraction is None:
-                continue
-            for polygon in polygons(shapely.make_valid(shape(feature["geometry"]))):
-                geometries.append(
-                    shapely.transform(
-                        polygon, lambda xy: (xy - anchor) * self.source.metres
-                    )
-                )
-                fractions.append(fraction)
-        return (
-            shapely.STRtree(geometries),
-            np.array(fractions),
-            shapely.boundary(geometries),
-        )
+        return MappedCover(self.source, document, "DESCRIPT", SEAGRASS_COVER)
 
     @cached_property
     def kelp_cover(self):
@@ -181,19 +250,14 @@ class CoastalSurvey:
         )
         return shapely.STRtree(shapes)
 
-    def canopy_cover(self, xy):
+    def kelp_eligible(self, xy):
+        if self.recipe["kelp"].get("placement") == "habitat":
+            depth, supported = self.bottom.sample(self.source, xy)
+            return (depth > 0) & (supported >= 0.999)
         rows, _ = self.kelp_cover.query(shapely.points(xy), predicate="within")
         cover = np.zeros(len(xy), dtype=bool)
         cover[rows] = True
         return cover
 
     def plant_cover(self, xy):
-        index, fractions, boundaries = self.cover
-        points = shapely.points(xy)
-        rows, areas = index.query(points, predicate="within")
-        distance = shapely.distance(points[rows], boundaries[areas])
-        weights = np.zeros(len(xy))
-        np.maximum.at(
-            weights, rows, fractions[areas] * smoothstep(np.clip(distance / 2.5, 0, 1))
-        )
-        return weights
+        return self.cover.sample(self.source, xy)
