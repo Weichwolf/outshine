@@ -187,7 +187,63 @@
     {"id": "whc-1685", "continent": "Asia", "partition": "holdout", "stratum": "Riparian woodland in an arid continental basin", "name": "Tugay forests of the Tigrovaya Balka Nature Reserve", "countries": ["TJ"], "latitude": 37.2047222222, "longitude": 68.3413888889, "source_id": "1685"},
     {"id": "whc-1013", "continent": "Asia", "partition": "holdout", "stratum": "Lowland tropical forest on limestone", "name": "Gunung Mulu National Park", "countries": ["MY"], "latitude": 4.13333, "longitude": 114.91667, "source_id": "1013"},
     {"id": "whc-1591", "continent": "Asia", "partition": "holdout", "stratum": "Temperate intertidal mudflat and salt-tolerant margins", "name": "Getbol, Korean Tidal Flats", "countries": ["KR"], "latitude": 35.557977314800006, "longitude": 126.61449722216666, "source_id": "1591"},
-    {"id": "whc-33", "continent": "Europe", "partition": "holdout", "stratum": "Lowland temperate mixed forest", "name": "Białowieża Forest", "countries": ["PL", "BY"], "latitude": 52.7275, "longitude": 23.9401388889, "source_id": "33"},
+    {
+      "id": "whc-33",
+      "continent": "Europe",
+      "partition": "holdout",
+      "stratum": "Lowland temperate mixed forest",
+      "name": "Białowieża Forest",
+      "countries": [
+        "PL",
+        "BY"
+      ],
+      "latitude": 52.7275,
+      "longitude": 23.9401388889,
+      "source_id": "33",
+      "capture": "holdout/bialowieza-forest.json",
+      "views": [
+        "Bialowieza-ForestFloor",
+        "Bialowieza-Stand"
+      ],
+      "walk": "Bialowieza-StandWalk",
+      "reference_photos": [
+        {
+          "date": "2010-05-28",
+          "url": "https://commons.wikimedia.org/wiki/File:Bia%C5%82owie%C5%BCa_National_Park,_Poland_(4663865391).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/35/Bia%C5%82owie%C5%BCa_National_Park%2C_Poland_%284663865391%29.jpg",
+          "sha256": "18087e6a25e010a2cf66c37903e09def98033a7131abc6a9d9ba605e76046e83",
+          "use": "Spring canopy, dense leafy understory and an upright snag at the published forest station.",
+          "camera": {
+            "latitude": 52.71893,
+            "longitude": 23.845653
+          }
+        },
+        {
+          "date": "2010-05-24",
+          "url": "https://commons.wikimedia.org/wiki/File:Bia%C5%82owie%C5%BCa_National_Park,_Poland_(4664010761).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/86/Bia%C5%82owie%C5%BCa_National_Park%2C_Poland_%284664010761%29.jpg",
+          "sha256": "1c74727e277c46def440c8da2b44e3bc55114ce1d3db6d2cdb26a23ec746a411",
+          "use": "Regional check for standing and fallen deadwood under an uneven closed canopy."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/33/",
+        "https://bpn.com.pl/index.php?Itemid=234&id=183&lang=en&option=com_content&task=view"
+      ],
+      "checks": [
+        "Compare tree height and variation in mature trunk diameters, standing and fallen deadwood, leafy spring understory and canopy openings.",
+        "Check continuous forest floor and a clear walking strip along the mapped route."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The dense canopy is present. The current under-canopy light and the visible spring understory and deadwood differ from the photographs."
+      },
+      "evidence_gaps": [
+        "The first camera uses the published photo geotag. Its bearing and pitch are approximate. The second camera follows a mapped path about 41 m away.",
+        "The clear-sky preset approximates the photographed morning. Sky cover and exposure were not measured.",
+        "The second photograph is a regional deadwood comparison with no camera pose. WorldCover and OpenFreeMap provide mapped forest cover. They do not supply a stand inventory, ages or individual deadwood locations."
+      ]
+    },
     {"id": "whc-1722", "continent": "Europe", "partition": "holdout", "stratum": "Atlantic blanket bog", "name": "The Flow Country", "countries": ["GB"], "latitude": 58.32126984125714, "longitude": -3.9219841269571427, "source_id": "1722"},
     {"id": "whc-685", "continent": "Europe", "partition": "holdout", "stratum": "Mediterranean dune and wetland mosaic", "name": "Doñana National Park", "countries": ["ES"], "latitude": 36.9477, "longitude": -6.358861, "source_id": "685"},
     {"id": "whc-1604", "continent": "Europe", "partition": "holdout", "stratum": "Bare volcanic soil and glacial pioneer cover", "name": "Vatnajökull National Park - Dynamic Nature of Fire and Ice", "countries": ["IS"], "latitude": 64.577363, "longitude": -16.8815404444, "source_id": "1604"},
@@ -375,7 +431,64 @@
         "The photographer used a local flash. The refracted visibility and color comparison has no measured attenuation or flash calibration."
       ]
     },
-    {"id": "whc-419", "continent": "North America", "partition": "holdout", "stratum": "Serpentine barrens beside coastal uplands", "name": "Gros Morne National Park", "countries": ["CA"], "latitude": 49.6125, "longitude": -57.53138889, "source_id": "419"},
+    {
+      "id": "whc-419",
+      "continent": "North America",
+      "partition": "holdout",
+      "stratum": "Serpentine barrens beside coastal uplands",
+      "name": "Gros Morne National Park",
+      "countries": [
+        "CA"
+      ],
+      "latitude": 49.6125,
+      "longitude": -57.53138889,
+      "source_id": "419",
+      "capture": "holdout/gros-morne-tablelands.json",
+      "views": [
+        "Tablelands-BoulderField",
+        "Tablelands-Trail"
+      ],
+      "walk": "Tablelands-TrailWalk",
+      "reference_photos": [
+        {
+          "date": "2017-06-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Tablelands_at_Gros_Morne_National_Park,_NL.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b5/Tablelands_at_Gros_Morne_National_Park%2C_NL.jpg",
+          "sha256": "2cbcb62a16083ba7c804cd289cfc4cd8ec553d93aebee45622da71c9322e9d1c",
+          "use": "Rust-weathered, nearly bare slopes and the boulder-to-gravel sequence beside Winter House Brook.",
+          "camera": {
+            "latitude": 49.465919,
+            "longitude": -57.957017,
+            "heading_deg": 339.55
+          }
+        },
+        {
+          "date": "2019-08-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Tablelands_Trail_-_Gros_Morne_National_Park,_Newfoundland_2019-08-17_(01).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/27/Tablelands_Trail_-_Gros_Morne_National_Park%2C_Newfoundland_2019-08-17_%2801%29.jpg",
+          "sha256": "fbc36a51e38f9f99feb5d02ef36e163864e642ad0c36fa711148f667f2d73359",
+          "use": "Regional comparison for angular loose rock, a gravel old roadbed and discontinuous low vegetation at its edges."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/419/",
+        "https://www.parks.canada.ca/pn-np/nl/grosmorne/activ/experiences/tablelands",
+        "https://parks.canada.ca/pn-np/nl/grosmorne/nature/enviro/geo"
+      ],
+      "checks": [
+        "Check sparse cover on exposed peridotite and low vegetation in protected pockets.",
+        "Compare the exposed rock to loose angular boulders, finer debris and the gravel trail with its irregular margins."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The open slopes are recognizable. Angular blocks, the low vegetation patches and the irregular trail edges remain missing."
+      },
+      "evidence_gaps": [
+        "The boulder-field camera uses the published coordinates and reported heading; pitch and the panorama crop are approximate. The trail view is a separate nearby station and the second reference photo has no geotag.",
+        "Selected zoom 17 Mapterhorn coverage is missing. The zoom 12 support cannot resolve the loose boulders visible in the photographs.",
+        "Water is incidental to this terrestrial capture. The panorama shows the stream at the surface. No matched stage, bed survey or submerged camera is available for this shallow reach."
+      ]
+    },
     {
       "id": "whc-151",
       "continent": "North America",
@@ -434,7 +547,55 @@
     {"id": "whc-1061", "continent": "North America", "partition": "holdout", "stratum": "Seasonally dry tropical forest", "name": "Ancient Maya City and Protected Tropical Forests of Calakmul, Campeche", "countries": ["MX"], "latitude": 18.0530277778, "longitude": -89.7372833333, "source_id": "1061"},
     {"id": "whc-928", "continent": "North America", "partition": "holdout", "stratum": "Tropical dry forest and open volcanic ground", "name": "Area de Conservación Guanacaste", "countries": ["CR"], "latitude": 10.85, "longitude": -85.61666667, "source_id": "928"},
     {"id": "whc-889", "continent": "North America", "partition": "holdout", "stratum": "Dry tropical coastal karst and terraces", "name": "Desembarco del Granma National Park", "countries": ["CU"], "latitude": 19.88333, "longitude": -77.63333, "source_id": "889"},
-    {"id": "whc-1094", "continent": "Oceania", "partition": "holdout", "stratum": "Tropical dry sandstone range and open woodland", "name": "Purnululu National Park", "countries": ["AU"], "latitude": -17.5, "longitude": 128.5, "source_id": "1094"},
+    {
+      "id": "whc-1094",
+      "continent": "Oceania",
+      "partition": "holdout",
+      "stratum": "Tropical dry sandstone range and open woodland",
+      "name": "Purnululu National Park",
+      "countries": [
+        "AU"
+      ],
+      "latitude": -17.5,
+      "longitude": 128.5,
+      "source_id": "1094",
+      "capture": "holdout/purnululu-domes.json",
+      "views": [
+        "Purnululu-Domes",
+        "Purnululu-DomesTrail"
+      ],
+      "walk": "Purnululu-DomesTrailWalk",
+      "reference_photos": [
+        {
+          "date": "2013-08-28",
+          "url": "https://commons.wikimedia.org/wiki/File:The_Domes_Walk,_Purnululu_National_Park.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/74/The_Domes_Walk%2C_Purnululu_National_Park.jpg",
+          "sha256": "7d8ac8c0fef776d6d047cbbcb0efc34b8458465e2031b1de94accd0ac160ec63",
+          "use": "Dry-season grass and scattered low woody cover below orange sandstone domes with dark bands.",
+          "camera": {
+            "latitude": -17.488984,
+            "longitude": 128.374883
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1094/",
+        "https://exploreparks.dbca.wa.gov.au/park/purnululu-national-park",
+        "https://trailswa.com.au/trails/trail/the-domes-purnululu-np"
+      ],
+      "checks": [
+        "Compare pale dry grasses, scattered shrubs and open rock at the foot of the domes.",
+        "Check dome silhouettes and the horizontal dark bands on steep exposed sandstone, with a continuous natural trail edge."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The views lack the distinct banded sandstone towers and the grass and shrub patches at the foot of the slopes."
+      },
+      "evidence_gaps": [
+        "The dome view uses the published photo geotag and an estimated north-northeast bearing. Its field of view is broader than the telephoto reference. The second camera is on a mapped trail about 33 m away.",
+        "Selected zoom 17 Mapterhorn coverage is missing. The atlas supplies soil priors. No site-scale map of exposed bands, grass species or individual shrubs is pinned."
+      ]
+    },
     {
       "id": "whc-1369",
       "continent": "Oceania",

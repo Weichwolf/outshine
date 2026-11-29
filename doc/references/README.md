@@ -294,6 +294,29 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Stevns Klint, Treppenzugang](https://commons.wikimedia.org/wiki/File:Stevns_Klint_stairs.jpg) ·
   [Stevns Klint, Kliffrand bei Højerup](https://commons.wikimedia.org/wiki/File:H%C3%B8jerup_Gamle_Kirke_Stevns_1.jpg)
 
+- **Peridotit und Schutt in den Tablelands, Neufundland**. Die Fotos zeigen
+  rostfarben verwitterte Felsflanken, kantige Blöcke am Bach und einen
+  feinkörnigeren Weg mit lückig bewachsenem Rand. Sie dienen der unabhängigen
+  Abnahme der Übergänge zwischen Fels, Schutt, Kies und niedriger Vegetation.
+  [Parks Canada, Geologie](https://parks.canada.ca/pn-np/nl/grosmorne/nature/enviro/geo) ·
+  [Feldaufnahme am Bach](https://commons.wikimedia.org/wiki/File:Tablelands_at_Gros_Morne_National_Park,_NL.jpg) ·
+  [Feldaufnahme vom Weg](https://commons.wikimedia.org/wiki/File:Tablelands_Trail_-_Gros_Morne_National_Park,_Newfoundland_2019-08-17_(01).jpg)
+
+- **Sandsteindome und trockenes Offenland in Purnululu**. Die Feldaufnahme
+  verbindet die horizontale Bänderung der steilen Sandsteinflanken mit
+  trockenen Gräsern und lückigen Sträuchern am Hangfuß. Sie dient der
+  unabhängigen Abnahme von Silhouette, Gesteinsoberfläche und Bewuchs.
+  [UNESCO, Geologie und Entstehung der Bänder](https://whc.unesco.org/en/list/1094/) ·
+  [Feldaufnahme vom Domes Walk](https://commons.wikimedia.org/wiki/File:The_Domes_Walk,_Purnululu_National_Park.jpg)
+
+- **Totholz und Unterwuchs im Tiefland-Mischwald von Białowieża**. Die
+  Frühlingsaufnahmen zeigen stehendes und liegendes Totholz, unterschiedlich
+  starke Stämme und dichten, laubigen Unterwuchs. Sie dienen der unabhängigen
+  Abnahme von Waldstruktur und Bodenbedeckung.
+  [UNESCO, Waldstruktur](https://whc.unesco.org/en/list/33/) ·
+  [Standortaufnahme](https://commons.wikimedia.org/wiki/File:Bia%C5%82owie%C5%BCa_National_Park,_Poland_(4663865391).jpg) ·
+  [Totholz im Bestand](https://commons.wikimedia.org/wiki/File:Bia%C5%82owie%C5%BCa_National_Park,_Poland_(4664010761).jpg)
+
 - **Unbefestigte Fahrspuren in trockenen Offenlandschaften**. Die
   Aufnahmen aus Hustai zeigen freiliegenden Boden in den Radspuren und
   stellenweise Gras in der Mitte. In Bulgan fächern sich die Spuren in mehrere
