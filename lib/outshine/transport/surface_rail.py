@@ -420,6 +420,7 @@ def plan_surface_rail(
                 occupied,
                 decks=decks,
                 deck_contact_required=len(candidates) <= 1,
+                extent=extent,
             )
         )
         occupied = shapely.union_all([formation.footprint for formation, _ in found])
