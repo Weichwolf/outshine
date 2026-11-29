@@ -33,6 +33,7 @@ from outshine.transport.stacked_bridge_ramps import (
 )
 from outshine.transport.surface import close_surface
 from outshine.transport.viaducts import (
+    LOWER_CLEARANCE,
     SLAB_DEPTH,
     VEHICLE_CLEARANCE_M,
     Viaduct,
@@ -45,6 +46,7 @@ FIT_CLEARANCE_MARGIN_M = 0.15
 TRACK_RISE = BALLAST_DEPTH + RAIL_TOP_ABOVE_BED
 LANDING_ARM_WIDTHS = 4.0
 LANDING_SNAP_MARGIN_M = 5e-6
+RAIL_CLEARANCE_MARGIN_M = 0.02
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +58,14 @@ class FeederLayout:
     seam: shapely.LineString
     arms: tuple[GroundRoadArm, ...]
     landings: tuple
+
+
+@dataclass(frozen=True, kw_only=True)
+class BridgeFeeder(StackedBridgeApproach):
+    seed: Mesh
+    axes: tuple
+    grades: np.ndarray
+    lower_routes: tuple
 
 
 def _tie_edge(axis, width):
@@ -228,15 +238,15 @@ def _draft_feeder(source, upper, lower, group, vertices, quads):
         contact = shapely.dwithin(shapely.points(pinned[:, :2]), seam, 2e-6)
         pinned[contact, 2] = upper.height(pinned[contact, :2])
         joins = (*layout.ties, *foot_edges, seam)
+        seed = Mesh(pinned, mesh.triangles)
+        axes = (*layout.axes, *(arm.axis for arm in layout.arms))
+        grades = np.array(
+            [*(feeder.grade for feeder in group), *(arm.grade for arm in layout.arms)]
+        )
         top = fit_bridge_surface(
-            Mesh(pinned, mesh.triangles),
-            (*layout.axes, *(arm.axis for arm in layout.arms)),
-            np.array(
-                [
-                    *(feeder.grade for feeder in group),
-                    *(arm.grade for arm in layout.arms),
-                ]
-            ),
+            seed,
+            axes,
+            grades,
             joins,
             lower_routes,
             (),
@@ -267,7 +277,7 @@ def _draft_feeder(source, upper, lower, group, vertices, quads):
         ):
             if all(not column.intersects(existing) for _, existing in supports):
                 supports.append((point, column))
-    return StackedBridgeApproach(
+    return BridgeFeeder(
         footprint,
         footprint,
         earthworks,
@@ -283,7 +293,123 @@ def _draft_feeder(source, upper, lower, group, vertices, quads):
         ),
         replaced_surface=shapely.Polygon(),
         at_grade=landing if layout.landings else None,
+        seed=seed,
+        axes=axes,
+        grades=grades,
+        lower_routes=lower_routes,
     )
+
+
+def _rail_heads(feeder, formations):
+    lo, hi = np.asarray(feeder.footprint.bounds).reshape(2, 2)
+    heads, beds = [], []
+    for formation, products in formations:
+        if not formation.footprint.intersects(feeder.footprint):
+            continue
+        beds.append(formation.footprint)
+        for material, points, faces in products:
+            if material != "rail head":
+                continue
+            triangles = points[faces]
+            xy = triangles[:, :, :2]
+            near = ((xy.max(axis=1) >= lo) & (xy.min(axis=1) <= hi)).all(axis=1)
+            panels = shapely.polygons(xy[near])
+            valid = (shapely.area(panels) > 1e-10) & shapely.intersects(
+                panels, feeder.footprint
+            )
+            heads.append(triangles[near][valid])
+    if not any(len(head) for head in heads):
+        return None, shapely.union_all(beds)
+    xyz = np.concatenate(heads).reshape(-1, 3)
+    return Mesh(xyz, np.arange(len(xyz)).reshape(-1, 3)), shapely.union_all(beds)
+
+
+def _fit_over_rail(source, upper, lower, feeder, formations, vertices, quads):
+    heads, beds = _rail_heads(feeder, formations)
+    supports = tuple(
+        (point, column)
+        for point, column in feeder.supports
+        if not beds.intersects(column)
+    )
+    if len(supports) != len(feeder.supports):
+        feeder = replace(feeder, supports=supports)
+    if heads is None:
+        return feeder
+    xy, above, below = surface_overlay(feeder.top, heads, feeder.footprint)
+    gap = face_height(feeder.top, above, xy) - face_height(heads, below, xy)
+    required = LOWER_CLEARANCE["rail"]
+    if np.all(gap >= feeder.slab_depth + required - 2e-6):
+        return feeder
+    ground = shore_ground(source, feeder.footprint, vertices, quads)
+    top = fit_bridge_surface(
+        feeder.seed,
+        feeder.axes,
+        feeder.grades,
+        feeder.joins,
+        feeder.lower_routes,
+        (),
+        ground,
+        source,
+        slab_depth=feeder.slab_depth,
+        clearance_floors=(
+            (heads, feeder.footprint, required + RAIL_CLEARANCE_MARGIN_M),
+        ),
+    )
+    if top is None or not _clears_upper_deck(top, upper, feeder.joins[-1]):
+        return None
+    revised = replace(
+        feeder,
+        top=top,
+        solid=close_surface(top, feeder.slab_depth),
+        retaining=_retaining_wall(top, feeder.earthworks, ground, feeder.slab_depth),
+    )
+    return (
+        revised if _feeder_clearance(revised, lower, plan=False) is not None else None
+    )
+
+
+def fit_feeders_over_rails(source, decks, formations, vertices, quads):
+    if not formations:
+        return {}, ()
+    lower = {
+        deck.footprint: deck
+        for deck in decks
+        if isinstance(deck, Viaduct) and deck.stack_spacing == 0
+    }
+    revisions, unresolved = {}, []
+    for deck in decks:
+        if (
+            not isinstance(deck, Viaduct)
+            or not deck.stack_spacing
+            or deck.footprint not in lower
+        ):
+            continue
+        approaches = list(deck.shore_approaches)
+        for index, feeder in enumerate(approaches):
+            if not isinstance(feeder, BridgeFeeder):
+                continue
+            revised = _fit_over_rail(
+                source, deck, lower[deck.footprint], feeder, formations, vertices, quads
+            )
+            if revised is feeder:
+                continue
+            if revised is None or any(
+                other is not None
+                and other is not feeder
+                and not _feeders_clear(revised, other)
+                for other in approaches
+            ):
+                unresolved.extend(feeder.owned_axes)
+                approaches[index] = None
+            else:
+                approaches[index] = revised
+        if any(
+            a is not b for a, b in zip(approaches, deck.shore_approaches, strict=True)
+        ):
+            revisions[id(deck)] = replace(
+                deck, shore_approaches=tuple(a for a in approaches if a is not None)
+            )
+    return revisions, tuple(unresolved)
 
 
 def _feeder_clearance(feeder, lower, *, plan):

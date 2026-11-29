@@ -7,11 +7,17 @@ import shapely
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.transport.bridge_approaches import BridgeApproach, MappedBridgeRamp
+from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.transport.rail_parameters import BALLAST_DEPTH
 from outshine.transport.road_bridges import _lower_routes
-from outshine.transport.stacked_bridge_feeders import _feeders_clear
+from outshine.transport.stacked_bridge_feeders import (
+    BridgeFeeder,
+    _feeders_clear,
+    fit_feeders_over_rails,
+)
+from outshine.transport.surface import close_surface
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.transport.viaducts import (
     LOWER_CLEARANCE,
@@ -21,7 +27,7 @@ from outshine.transport.viaducts import (
     local_viaducts,
     viaduct_columns,
 )
-from outshine.world.mesh import Meshes, assemble
+from outshine.world.mesh import Meshes, assemble, terrain_grid
 from outshine.world.road_terrain import metres_at
 from outshine.world.scene import support_height
 
@@ -75,6 +81,51 @@ class ViaductTest(unittest.TestCase):
         self.assertFalse(
             _feeders_clear(lower, approach(bounds, VEHICLE_CLEARANCE_M + 0.6, 0.1))
         )
+
+    def test_ramp_keeps_ground_ties_and_clears_the_generated_rail(self):
+        source, (lower, upper) = self._elevated_ramp()
+        footprint = shapely.box(-210, -3, -60, 3)
+        bed = shapely.box(-142, -15, -138, 15)
+        head = shapely.box(-140.05, -10, -139.95, 10)
+        joins = tuple(shapely.LineString([(end, -3), (end, 3)]) for end in (-210, -60))
+        axis = shapely.LineString([(-210, 0), (-60, 0)])
+        top = patch_mesh(footprint, lambda xy: np.full(len(xy), 6.0), np.zeros(2), 3.0)
+        rail = patch_mesh(head, lambda xy: np.full(len(xy), 1.5), np.zeros(2), 3.0)
+        feeder = BridgeFeeder(
+            footprint,
+            footprint,
+            shapely.Polygon(),
+            joins,
+            top,
+            close_surface(top, 0.5),
+            np.empty((0, 4, 3)),
+            source_layer=3,
+            source_axis=axis,
+            supports=((np.array([-140, 0]), bed),),
+            slab_depth=0.5,
+            seed=top,
+            axes=(axis,),
+            grades=np.array([0.1]),
+            lower_routes=(),
+        )
+        upper = replace(upper, shore_approaches=(feeder,))
+        formations = (
+            (
+                SimpleNamespace(footprint=bed),
+                (("rail head", rail.vertices, rail.triangles),),
+            ),
+        )
+        revisions, unresolved = fit_feeders_over_rails(
+            source, (lower, upper), formations, *terrain_grid(source, 265)
+        )
+        self.assertFalse(unresolved)
+        (revised,) = revisions[id(upper)].shore_approaches
+        self.assertFalse(revised.supports)
+        np.testing.assert_allclose(
+            revised.heights([[-210, 0], [-60, 0]]), 6.0, atol=2e-6
+        )
+        xy = np.c_[np.full(19, -140), np.linspace(-3, 3, 19)]
+        self.assertGreaterEqual(revised.soffit(xy).min() - 1.5, LOWER_CLEARANCE["rail"])
 
     @staticmethod
     def _elevated_ramp(crossing=None):
