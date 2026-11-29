@@ -41,6 +41,13 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.horizon import HORIZON_RANGE_M, terrain_horizon
 from outshine.terrain.horizon_cover import distant_cover
+from outshine.terrain.limestone_glade import (
+    GLADE_BLENDS,
+    GLADE_SURFACES,
+    glade_exposure_weights,
+    mapped_cedar_glades,
+    open_glade_mask,
+)
 from outshine.terrain.native_tracks import MONGOLIAN_MANCHURIAN_GRASSLAND, NATIVE_ROAD
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
@@ -516,6 +523,9 @@ class ReferenceScene:
             else None
         )
         self.soil_surfaces = soil_surfaces(sample, utc)
+        self.cedar_glade_atlas = (
+            atlas if mapped_cedar_glades(atlas, self.source) else None
+        )
         self.evaporite_atlas = (
             atlas
             if sample and sample.geology and sample.geology.map_unit == EVAPORITE_UNIT
@@ -1060,7 +1070,10 @@ class ReferenceScene:
                 yield from apply(name, vertices, faces)
             return
         for name, vertices, faces in surfaces:
-            if self.evaporite_atlas is not None:
+            if self.cedar_glade_atlas is not None:
+                mixed = GLADE_SURFACES.get(name)
+                exposure = self.cedar_glade_exposure if mixed else None
+            elif self.evaporite_atlas is not None:
                 mixed = EVAPORITE_SURFACES.get(name)
                 exposure = self.evaporite_exposure if mixed else None
             else:
@@ -1111,6 +1124,17 @@ class ReferenceScene:
             return None
         points, pitch, _ = window
         weights = evaporite_weights(self.evaporite_atlas, self.source, points)
+        return TerrainExposure(weights, points[0, 0], pitch) if weights.any() else None
+
+    @cached_property
+    def cedar_glade_exposure(self):
+        window = raster_window(self.open_cover, "observed_vegetation")
+        if window is None:
+            return None
+        points, pitch, _ = window
+        weights = glade_exposure_weights(
+            self.cedar_glade_atlas, self.source, points, self.canopy_seed
+        )
         return TerrainExposure(weights, points[0, 0], pitch) if weights.any() else None
 
     def native_route(self, name):
@@ -1258,6 +1282,8 @@ class ReferenceScene:
 
     def woodland_exclusion(self, xy, *, regional=False):
         exclude = np.zeros(len(xy), dtype=bool)
+        if self.cedar_glade_atlas is not None:
+            exclude |= open_glade_mask(self.cedar_glade_atlas, self.source, xy)
         if self.open_cover is not None and self.open_cover.has_japanese_open_ground:
             exclude |= self.open_cover.japanese_woodland_exclusion(xy)
         if self.redwood_atlas is not None:
@@ -1364,7 +1390,7 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
-        if name in SANDSTONE_BLENDS or name in EVAPORITE_BLENDS:
+        if name in SANDSTONE_BLENDS or name in EVAPORITE_BLENDS or name in GLADE_BLENDS:
             return self.substrate_blends[id(vertices)]
         if name == NATIVE_ROAD:
             patches = track_patches(
@@ -1499,6 +1525,8 @@ class ReferenceScene:
                 exclude = self.summit_evidence
             elif self.birch_atlas is not None:
                 exclude = self.birch_evidence
+            elif self.cedar_glade_atlas is not None:
+                exclude = self.woodland_exclusion
             yield from woodland_shrubs(
                 self.local["forest floor"],
                 self.source,

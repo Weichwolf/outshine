@@ -17,6 +17,7 @@ from outshine.terrain.evaporite import (
     EVAPORITE_SURFACES,
     EVAPORITE_TREAD,
 )
+from outshine.terrain.limestone_glade import GLADE_SURFACES, LIMESTONE_GLADES
 from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_TREAD
 from outshine.terrain.sandstone import (
     FRACTURED_SANDSTONE_DETAIL,
@@ -55,6 +56,7 @@ DETAIL_SCALES = {
     BED_MATERIAL: (0.81, 17.9, 0.009),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
     "granodiorite": (2.31, 38.9, 0.012),
+    LIMESTONE_GLADES: (2.32, 17.8, 0.022),
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
     FRACTURED_SANDSTONE_DETAIL: (3.19, 15.7, 0.046),
     EVAPORITE_GROUND: (4.46, 137.3, 0.042),
@@ -129,6 +131,7 @@ SURFACE_DETAIL = {
     "sonoran gravelly soil": "sonoran gravelly soil",
     "sonoran footpath": "sonoran footpath",
     "granodiorite rock": "granodiorite",
+    LIMESTONE_GLADES: LIMESTONE_GLADES,
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
     SANDSTONE_BLOCK: FRACTURED_SANDSTONE_DETAIL,
     "submerged rock": "granodiorite",
@@ -201,6 +204,13 @@ SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
         for base, mixed in EVAPORITE_SURFACES.items()
+        if base in SURFACE_DETAIL
+    }
+)
+SURFACE_DETAIL.update(
+    {
+        mixed: SURFACE_DETAIL[base]
+        for base, mixed in GLADE_SURFACES.items()
         if base in SURFACE_DETAIL
     }
 )
@@ -469,6 +479,7 @@ def ground_detail(name):
         "eucalypt pale bark",
         FRACTURED_SANDSTONE_DETAIL,
         EVAPORITE_GROUND,
+        LIMESTONE_GLADES,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -584,6 +595,15 @@ def ground_detail(name):
         roughness = 0.86 - 0.05 * quartz + 0.047 * weathering + 0.032 * mafic
         height = 0.0012 * quartz + 0.0021 * chips + 0.00028 * fine
         macro = 0.5 + 0.12 * noise(rng, 27)
+    elif name == LIMESTONE_GLADES:
+        joint_x = np.abs(noise(rng, (28, 3.8)) + 0.35 * patches)
+        joint_y = np.abs(noise(rng, (3.5, 25)) - 0.28 * patches)
+        seams = np.exp(-((np.minimum(joint_x, joint_y) / 0.125) ** 2))
+        gravel = np.clip(noise(rng, 2.3) + 0.22 * grain - 0.91, 0, 1.6)
+        tint = 0.92 - 0.32 * seams + 0.19 * gravel + 0.07 * fine
+        roughness = 0.9 + 0.05 * seams - 0.028 * gravel
+        height = 0.0038 * gravel - 0.0062 * seams + 0.00044 * fine
+        macro = 0.5 + 0.14 * patches
     elif name == "summit granite":
         tint, roughness, height, macro = summit_granite(rng, fine, grain)
     elif name in (SANDSTONE_DETAIL, FRACTURED_SANDSTONE_DETAIL):

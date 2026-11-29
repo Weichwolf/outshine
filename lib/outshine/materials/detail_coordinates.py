@@ -8,6 +8,7 @@ from outshine.materials.aeolian_sand import SAND_DETAIL, TREAD_DETAIL
 from outshine.materials.deadwood import BARK
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.terrain.evaporite import EVAPORITE_GROUND
+from outshine.terrain.limestone_glade import LIMESTONE_GLADES
 from outshine.terrain.sandstone import BEDDED_SANDSTONE_DETAILS
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import REEF_STONE_MATERIAL
@@ -30,6 +31,7 @@ VARIED_DETAILS = frozenset(
         "sidewalk concrete",
         EVAPORITE_GROUND,
         "granodiorite",
+        LIMESTONE_GLADES,
         *BEDDED_SANDSTONE_DETAILS,
         "periphyton",
         REEF_STONE_MATERIAL,

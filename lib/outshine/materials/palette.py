@@ -11,6 +11,11 @@ from outshine.terrain.evaporite import (
     EVAPORITE_TREAD,
 )
 from outshine.terrain.land_cover import PARCEL_SURFACES
+from outshine.terrain.limestone_glade import (
+    GLADE_BLENDS,
+    GLADE_SURFACES,
+    LIMESTONE_GLADES,
+)
 from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_TREAD
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
@@ -159,6 +164,7 @@ SURFACES = {
     BED_MATERIAL: (BED_ALBEDO, 0.92),
     "submerged mixed bed": (BED_ALBEDO, 0.92),
     "submerged bedrock": ((0.233, 0.163, 0.083), 0.87),
+    LIMESTONE_GLADES: ((0.38, 0.364, 0.332), 0.91),
     REEF_BED_MATERIAL: (BED_ALBEDO, 0.92),
     REEF_STONE_MATERIAL: ((0.247, 0.222, 0.217), 0.86),
     # Heron Reef field spectra 79 (sand) and mean of 76 and 84 (algal cover).
@@ -224,6 +230,7 @@ SURFACES = {
 }
 SURFACES.update({mixed: SURFACES[base] for base, mixed in SANDSTONE_SURFACES.items()})
 SURFACES.update({mixed: SURFACES[base] for base, mixed in EVAPORITE_SURFACES.items()})
+SURFACES.update({mixed: SURFACES[base] for base, mixed in GLADE_SURFACES.items()})
 SURFACES[NATIVE_ROAD] = SURFACES["ground"]
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
@@ -233,6 +240,7 @@ BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
 GROUND_BLENDS = {
     **SANDSTONE_BLENDS,
     **EVAPORITE_BLENDS,
+    **GLADE_BLENDS,
     NATIVE_ROAD: NATIVE_TREAD,
     EVAPORITE_ROAD: EVAPORITE_TREAD,
     EVAPORITE_PATH: EVAPORITE_TREAD,

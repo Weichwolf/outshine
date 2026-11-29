@@ -2,10 +2,12 @@ import hashlib
 import json
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+from outshine.terrain.limestone_glade import glade_exposure_weights, open_glade_mask
 from outshine.vegetation.atlas import (
     COMMUNITY_DTYPE,
     NO_SOIL,
@@ -22,6 +24,30 @@ from shapely.geometry import box
 
 
 class VegetationAtlasTest(unittest.TestCase):
+    def test_limestone_glade_weights_respect_mapped_open_ground_after_recentering(self):
+        source = SimpleNamespace(
+            lon=-86.437, lat=35.872, metres=np.array([90000, 111000])
+        )
+        atlas = SimpleNamespace(
+            observed_cells=lambda lat, lon: (np.where(lon < -86.437, 1, 2), None),
+            observation_indices={"STRI-VMI:4340": (1,), "STRI-VMI:7124x": (2,)},
+        )
+        atlas.observation_mask = partial(VegetationAtlas.observation_mask, atlas)
+        xy = np.array([[-20.0, 5.0], [20.0, -5.0]])
+        np.testing.assert_array_equal(open_glade_mask(atlas, source, xy), [True, False])
+        weights = glade_exposure_weights(atlas, source, xy, 2083)
+        self.assertGreater(weights[0], 0.16)
+        self.assertEqual(weights[1], 0)
+        shift = 18.0
+        moved = SimpleNamespace(
+            lon=source.lon + shift / source.metres[0],
+            lat=source.lat,
+            metres=source.metres,
+        )
+        np.testing.assert_array_equal(
+            weights, glade_exposure_weights(atlas, moved, xy - [shift, 0], 2083)
+        )
+
     def build_fixture(self, root, key, *, community=False, observed=False):
         values = {
             "cover": 10,
