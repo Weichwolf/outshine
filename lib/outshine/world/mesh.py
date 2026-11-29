@@ -1206,6 +1206,7 @@ def ground_surfaces(
             *(roads[name] for name in CARRIAGEWAY_MATERIALS),
         ),
         tuple(formation for formation, _ in surface_rails),
+        extent,
     )
     station_decks, meshes.surface_platforms = plan_station_walks(
         source.features,

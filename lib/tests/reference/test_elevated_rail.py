@@ -471,11 +471,41 @@ class ElevatedRailTest(unittest.TestCase):
                 if abs(x) < 15.0:
                     ceiling = support_height(world["bridge deck"], (x, y)).max()
                     self.assertGreaterEqual(ceiling - head, 5.4)
-        self.assertTrue(world.surface_platforms)
+        (raised,) = world.surface_platforms
+        self.assertTrue(raised.boarding_edges)
+        for x in np.linspace(-24, 24, 193):
+            self.assertAlmostEqual(support_height(world["paving"], (x, 0)).max(), 1.332)
 
         source.features.pop()
         unproven = assemble(source, 50)
         self.assertEqual(support_height(unproven["rail ballast"], (0, 3)).size, 0)
+
+    def test_open_air_platform_keeps_its_crop_edges_open(self):
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                (
+                    "transportation",
+                    shapely.LineString([(-70, 3), (70, 3)]),
+                    {"class": "rail", "subclass": "rail"},
+                ),
+                (
+                    "transportation",
+                    shapely.box(-60, -1.25, 60, 1.25),
+                    {"class": "path", "subclass": "platform"},
+                ),
+            ],
+        )
+        world = assemble(source, 48)
+        (platform,) = world.surface_platforms
+        for x in (-45.0, 0.0, 45.0):
+            self.assertAlmostEqual(support_height(world["paving"], (x, 0)).max(), 1.332)
+        self.assertGreater(sum(edge.length for edge in platform.boarding_edges), 80.0)
+        self.assertTrue(
+            platform.retaining_edge.intersection(
+                shapely.box(-48, -48, 48, 48).boundary
+            ).is_empty
+        )
 
     def test_station_shares_ballast_across_grade_corrected_tracks(self):
         centres = (-1.5, 1.5)
