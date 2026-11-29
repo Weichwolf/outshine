@@ -121,6 +121,9 @@ uniform float cameraExposure;
 #ifdef OUTSHINE_LOCAL_SKYLIGHT
 #include "local_skylight.glsl"
 #endif
+#ifdef OUTSHINE_SPOTLIGHTS
+#include "spotlights.glsl"
+#endif
 vec2 detailCoordinates(vec3 normal, vec3 position) {
   vec3 axis=abs(normal);
   // Use Blender BOX axes and mirroring for the shared texture.
@@ -492,6 +495,13 @@ void main(){
     light += mix((moonBrdf.diffuse + moonBrdf.specular) * moonNl,
                  lunarTransmission, diffuseTransmission) * lunarBeam;
   }
+#ifdef OUTSHINE_SPOTLIGHTS
+  float waterF0 = (waterIor - 1.) / (waterIor + 1.);
+  vec3 spotlightRadiance = localSpotlightRadiance(point, n, view, geometricNormal,
+      waterSurface ? vec3(0.) : diffuseColour, waterSurface ? vec3(waterF0 * waterF0) : f0,
+      material.a, nv, diffuseTransmission);
+  light += spotlightRadiance;
+#endif
   gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
   if (reflectionCapture) {
     if (visibilityLayers[0].z > 0.) {
@@ -537,6 +547,9 @@ void main(){
       bodyLight = transmittedScene(bodyLight, view, n, geometricNormal);
     vec3 flatRay = reflect(-view, geometricNormal);
     light = mix(bodyLight, reflectedEnvironment(ray, flatRay, lunarVisibility), waterFresnel(dot(n, view), waterIor));
+#ifdef OUTSHINE_SPOTLIGHTS
+    light += spotlightRadiance;
+#endif
   } else if (glassIor>1.) {
     vec3 ray=reflect(-view,n);
     vec3 sky=archivedSky(skyRadiance, normalize(vec3(ray.xy,max(ray.z,.001))));

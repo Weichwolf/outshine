@@ -16,6 +16,7 @@ _EXPORTS = {
     ),
     "pipeline": ("PreparedWorld", "prepare"),
     "rendering.image": ("Camera", "render_png"),
+    "rendering.spotlights": ("Spotlight",),
     "weather.series": ("WeatherSeries",),
 }
 _MODULES = ("buildings", "geometry", "transport", "vegetation")

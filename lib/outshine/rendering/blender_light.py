@@ -1,6 +1,6 @@
 """Explicit common research daylight; callers retain ownership of other lights and materials."""
 
-from math import cos, pi, sin
+from math import cos, pi, radians, sin
 
 import numpy as np
 
@@ -40,6 +40,31 @@ def configure_daylight(scene):
     background.inputs["Color"].default_value = (*settings["world_linear_rgb"], 1.0)
     background.inputs["Strength"].default_value = settings["world_strength"]
     return settings
+
+
+def add_spotlights(scene, world, light_scale):
+    import bpy
+    from mathutils import Vector
+
+    for spotlight in world.spotlights:
+        lamp = bpy.data.lights.new("Geodetic spotlight", "SPOT")
+        intensity = spotlight.reference_intensity
+        peak = max(intensity)
+        lamp.energy = 4 * pi * peak * light_scale
+        lamp.color = tuple(channel / peak for channel in intensity)
+        lamp.normalize = True
+        lamp.shadow_soft_size = spotlight.radius_m
+        lamp.spot_size = radians(spotlight.beam_deg)
+        lamp.spot_blend = spotlight.blend
+        lamp.use_custom_distance = True
+        lamp.cutoff_distance = spotlight.reach_m
+        lamp.use_shadow_jitter = True
+        obj = bpy.data.objects.new("Geodetic spotlight", lamp)
+        obj.location = spotlight.position(world.source)
+        obj.rotation_euler = (
+            Vector(spotlight.direction).to_track_quat("-Z", "Y").to_euler()
+        )
+        scene.collection.objects.link(obj)
 
 
 def _world_dot(tree, incoming, axis):
