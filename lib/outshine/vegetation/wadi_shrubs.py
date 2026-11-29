@@ -210,17 +210,34 @@ def sand_candidates(cover, sand, plant, eye, halo, seed):
 def wadi_shrubs(cover, surfaces, sand, eye, seed):
     if sand is None or sand.is_empty:
         return
+    occupied = shapely.union_all(
+        [
+            geometry
+            for name, geometry in cover.overrides
+            if name
+            in {"bare rock", "scree", "settlement", "water", "wetland", "wood", "ice"}
+        ]
+    )
+    habitat = sand.difference(occupied)
     for plant in WADI_SHRUBS:
         if plant.taxon not in cover.atlas.species.records:
             continue
         halo = plant.reach + plant.spacing
-        if not shapely.dwithin(sand, shapely.Point(eye), halo):
+        if not shapely.dwithin(habitat, shapely.Point(eye), halo):
             continue
         candidates = list(
-            sand_candidates(cover, sand, plant, eye, halo, seed ^ plant.salt)
+            sand_candidates(cover, habitat, plant, eye, halo, seed ^ plant.salt)
         )
         if candidates:
             xy, marks = (np.concatenate(rows) for rows in zip(*candidates, strict=True))
             yield from rooted_woody_batches(
-                cover, plant, surfaces, eye, halo, xy, marks, minimum_fit=0.65
+                cover,
+                plant,
+                surfaces,
+                eye,
+                halo,
+                xy,
+                marks,
+                habitat=habitat,
+                minimum_fit=0.65,
             )

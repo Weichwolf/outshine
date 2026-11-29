@@ -29,10 +29,17 @@ class ObservedPlant:
 
 
 def rooted_woody_batches(
-    cover, plant, surfaces, eye_xy, halo, xy, marks, *, minimum_fit=None
+    cover, plant, surfaces, eye_xy, halo, xy, marks, *, habitat=None, minimum_fit=None
 ):
     supported = rooted_open_sites(
-        cover, surfaces, eye_xy, halo, xy, marks, materials=SOIL_MATERIALS
+        cover,
+        surfaces,
+        eye_xy,
+        halo,
+        xy,
+        marks,
+        materials=SOIL_MATERIALS,
+        habitat=habitat,
     )
     if supported is None:
         return

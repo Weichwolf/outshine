@@ -395,14 +395,14 @@ def mesh_footprint(mesh):
 
 
 def rooted_open_sites(
-    cover, surfaces, eye_xy, halo, xy, marks, *, materials=OPEN_SURFACES
+    cover, surfaces, eye_xy, halo, xy, marks, *, materials=OPEN_SURFACES, habitat=None
 ):
     if not len(xy):
         return None
     ground = planting_surface(surfaces, eye_xy, materials, reach=halo + 4)
     if ground is None:
         return None
-    domain = mesh_footprint(ground)
+    domain = mesh_footprint(ground) if habitat is None else habitat
     routes = planting_surface(surfaces, eye_xy, ROUTE_MATERIALS, reach=halo + 4)
     if routes is not None:
         domain = domain.difference(mesh_footprint(routes))
