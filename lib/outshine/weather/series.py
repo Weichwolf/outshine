@@ -20,6 +20,8 @@ class WeatherState:
     wind_north_m_s: float
     drift_east_km: float
     drift_north_km: float
+    snowfall_cm_h: float = 0.0
+    snow_depth_m: float = 0.0
 
     @property
     def surface_weather(self):
@@ -31,7 +33,7 @@ class WeatherState:
 
 
 class WeatherSeries:
-    """Samples with UTC timestamps, cover fractions, rain rates and ENU wind."""
+    """Timed numerical samples for clouds, precipitation, snow depth and ENU wind."""
 
     def __init__(
         self,
@@ -47,6 +49,8 @@ class WeatherSeries:
         rain_mm_h,
         wind_east_m_s,
         wind_north_m_s,
+        snowfall_cm_h=None,
+        snow_depth_m=None,
     ):
         times = [
             datetime.fromisoformat(value) if isinstance(value, str) else value
@@ -74,21 +78,24 @@ class WeatherSeries:
                 rain_mm_h,
                 wind_east_m_s,
                 wind_north_m_s,
+                np.zeros(len(times)) if snowfall_cm_h is None else snowfall_cm_h,
+                np.zeros(len(times)) if snow_depth_m is None else snow_depth_m,
             )
         ).astype(float)
         if (
-            data.shape != (len(times), 9)
+            data.shape != (len(times), 11)
             or not np.isfinite(data).all()
             or not np.isfinite(elevation_m)
             or np.any(data[:, 1] > data[:, 0])
             or np.any((data[:, 2:6] < 0) | (data[:, 2:6] > 1))
             or np.any(data[:, 6] < 0)
+            or np.any(data[:, 9:] < 0)
         ):
             raise ValueError("invalid weather series samples or units")
         self._elevation = float(elevation_m)
         self._seconds = seconds
         self._data = data
-        wind = data[:, -2:]
+        wind = data[:, 7:9]
         displacement = (wind[:-1] + wind[1:]) * (0.0005 * intervals[:, None])
         self._drift = np.vstack((np.zeros(2), np.cumsum(displacement, axis=0)))
 
@@ -108,5 +115,10 @@ class WeatherSeries:
         fraction = dt / (self._seconds[left + 1] - self._seconds[left])
         previous, following = self._data[left : left + 2]
         state = (1 - fraction) * previous + fraction * following
-        drift = self._drift[left] + (previous[-2:] + state[-2:]) * (0.0005 * dt)
-        return WeatherState(self._elevation, *map(float, state), *map(float, drift))
+        drift = self._drift[left] + (previous[7:9] + state[7:9]) * (0.0005 * dt)
+        return WeatherState(
+            self._elevation,
+            *map(float, state[:9]),
+            *map(float, drift),
+            *map(float, state[9:]),
+        )

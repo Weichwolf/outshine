@@ -75,6 +75,14 @@ from outshine.rendering.sky_environment import (
     environment_path,
     load_environment,
 )
+from outshine.rendering.snow import (
+    SNOW_COLOUR,
+    SNOW_ROUGHNESS,
+    SNOW_SLOPE,
+    ground_snow,
+    snow_radiance,
+    visible_snow,
+)
 from outshine.rendering.stars import visible_stars
 from outshine.rendering.street_sky import (
     bake_street_sky,
@@ -434,7 +442,7 @@ def apply_landscape_cover(cover):
         tree.links.new(mix.outputs["Vector"], base)
 
 
-def mix_shore_surface(material, weight, colour, roughness):
+def mix_material_surface(material, weight, colour, roughness):
     tree = material.node_tree
     bsdf = tree.nodes["Principled BSDF"]
     paint = tree.nodes.new("ShaderNodeMixRGB")
@@ -494,12 +502,35 @@ def apply_shore_appearance(appearance):
             tree.links.new(contrast.outputs[0], mask.inputs[0])
             tree.links.new(crust, mask.inputs[1])
             crust = mask.outputs[0]
-        mix_shore_surface(material, fields.outputs["Blue"], *MINERAL_GRAVEL)
-        mix_shore_surface(material, fields.outputs["Red"], *appearance.wet)
-        mix_shore_surface(material, crust, *MINERAL_CRUST)
+        mix_material_surface(material, fields.outputs["Blue"], *MINERAL_GRAVEL)
+        mix_material_surface(material, fields.outputs["Red"], *appearance.wet)
+        mix_material_surface(material, crust, *MINERAL_CRUST)
 
 
-def upload(name, vertices, faces, *, collection, smooth=False, ground_blend=None):
+def apply_ground_snow(depth_m):
+    for material in bpy.data.materials:
+        base, _, _ = surface_properties(material.name)
+        weight = ground_snow(base, depth_m)
+        if weight <= 0:
+            continue
+        tree = material.node_tree
+        geometry = tree.nodes.new("ShaderNodeNewGeometry")
+        normal = tree.nodes.new("ShaderNodeSeparateXYZ")
+        tree.links.new(geometry.outputs["True Normal"], normal.inputs[0])
+        retention = tree.nodes.new("ShaderNodeMapRange")
+        retention.interpolation_type = "SMOOTHSTEP"
+        retention.inputs["From Min"].default_value = SNOW_SLOPE[0]
+        retention.inputs["From Max"].default_value = SNOW_SLOPE[1]
+        retention.inputs["To Max"].default_value = weight
+        tree.links.new(normal.outputs["Z"], retention.inputs["Value"])
+        mix_material_surface(
+            material, retention.outputs["Result"], SNOW_COLOUR, SNOW_ROUGHNESS
+        )
+
+
+def upload(
+    name, vertices, faces, *, collection, smooth=False, ground_blend=None, material=None
+):
     mesh = bpy.data.meshes.new(name)
     if isinstance(vertices, np.ndarray) and isinstance(faces, np.ndarray):
         used, indices = np.unique(faces, return_inverse=True)
@@ -524,10 +555,28 @@ def upload(name, vertices, faces, *, collection, smooth=False, ground_blend=None
     if smooth:
         mesh.polygons.foreach_set("use_smooth", np.ones(len(mesh.polygons), dtype=bool))
     mesh.update()
-    mesh.materials.append(surface_material(name))
+    mesh.materials.append(material if material is not None else surface_material(name))
     obj = bpy.data.objects.new(name, mesh)
     collection.objects.link(obj)
     return obj
+
+
+def add_falling_snow(world, environment, seed, geometry):
+    mesh = visible_snow(world, seed)
+    if mesh is None:
+        return 0
+    vertices, faces = mesh
+    material = bpy.data.materials.new("Falling snow")
+    material.use_nodes = True
+    tree = material.node_tree
+    emission = tree.nodes.new("ShaderNodeEmission")
+    emission.inputs["Color"].default_value = (
+        *snow_radiance(cloud_veil_radiance(environment.radiance)),
+        1,
+    )
+    tree.links.new(emission.outputs[0], tree.nodes["Material Output"].inputs["Surface"])
+    upload("Falling snow", vertices, faces, collection=geometry, material=material)
+    return len(faces)
 
 
 def place_woody_plants(world, seed, geometry, *, eye_route=None, may_contribute=None):
@@ -723,7 +772,9 @@ def render(place, config, args):
     )
     if lunar is not None:
         add_camera_sky_image(scene.world, lunar, "Outshine lunar disk")
-    if stars := visible_stars(world, environment, sky_brightness=config.get("sky_brightness_mag_arcsec2")):
+    if stars := visible_stars(
+        world, environment, sky_brightness=config.get("sky_brightness_mag_arcsec2")
+    ):
         add_camera_sky_image(scene.world, stars, "Outshine Hipparcos sky")
     if aurora := visible_aurora(world, environment):
         add_camera_sky_image(scene.world, aurora, "Outshine aurora")
@@ -749,6 +800,8 @@ def render(place, config, args):
         apply_landscape_cover(cover)
     if shore := world.shore_appearance:
         apply_shore_appearance(shore)
+    if world.weather_state is not None and world.weather_state.snow_depth_m > 0:
+        apply_ground_snow(world.weather_state.snow_depth_m)
     for name, verts, faces in world.grass_and_understory(config["seed"]):
         upload(name, verts, faces, collection=geometry)
     eye, look = Vector(world.eye), Vector(world.look)
@@ -888,6 +941,7 @@ def render(place, config, args):
                     sky_image=sky_image if args.engine == "eevee" else None,
                     transmission=refraction,
                 )
+    snowflakes = add_falling_snow(world, environment, config["seed"], geometry)
     surface_filter = None
     cloud_ambient_s = 0.0
     if cloud_lighting is not None:
@@ -934,6 +988,7 @@ def render(place, config, args):
             {
                 "place": place["id"],
                 "weather": world.weather,
+                **({"snowflake_quads": snowflakes} if snowflakes else {}),
                 "cloud_sun": environment.cloud_sun if environment else 1.0,
                 "spatial_cloud_sun": cloud_lighting is not None,
                 "cloud_ambient_capture_s": round(cloud_ambient_s, 3),

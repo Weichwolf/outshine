@@ -1,18 +1,27 @@
 import json
 import unittest
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 from outshine import Camera, WeatherSeries, render_png
+from outshine.materials.detail_coordinates import METRES_PER_DEGREE, DetailFrame
 from outshine.rendering.image import _needs_sky_archive
+from outshine.rendering.snow import _particle_offsets, ground_snow, visible_snow
 from outshine.weather.cloud_profile import NOISE_PERIOD_KM, observed_cloud_profile
-from outshine.weather.visibility import RAIN_EXTINCTION, rain_veil
+from outshine.weather.visibility import (
+    RAIN_EXTINCTION,
+    SNOW_EXTINCTION,
+    SNOW_FALL_SPEED_M_S,
+    precipitation_veil,
+)
 
 from lib.tests.fixtures.weather.catalog import PILOT
 from lib.tests.fixtures.weather.era5 import load_era5_series
 
 TOREADORA = PILOT.with_name("toreadora-2023-08-21-era5.json")
+KIRIGAMINE = PILOT.with_name("kirigamine-2025-03-snow.json")
 
 
 def series(**overrides):
@@ -111,6 +120,60 @@ class WeatherSeriesTest(unittest.TestCase):
         index = document["hourly"]["time"].index("2023-08-21T22:00")
         self.assertEqual(state.rain_mm_h, document["hourly"]["rain"][index])
         self.assertEqual(state.cloud_cover, 1)
-        layer = rain_veil(state.elevation_m, 4.19, state.rain_mm_h)
+        layer = precipitation_veil(state.elevation_m, 4.19, state.rain_mm_h)
         self.assertAlmostEqual(layer.extinction_per_km, RAIN_EXTINCTION * 2.1**0.63)
         self.assertGreater(layer.top_km, 4.19)
+
+    def test_snowfall_and_deposit_are_independent_inputs(self):
+        series = load_era5_series(KIRIGAMINE)
+        measured = series.at(datetime.fromisoformat("2025-03-03T00:00Z"))
+        strongest = series.at(datetime.fromisoformat("2025-03-03T01:30Z"))
+        self.assertEqual(measured.snow_depth_m, 0.31)
+        self.assertEqual(strongest.snowfall_cm_h, 3.15)
+        self.assertGreater(strongest.snow_depth_m, measured.snow_depth_m)
+        rain = precipitation_veil(1637, 1.82, 0.4)
+        mixed = precipitation_veil(1637, 1.82, 0.4, strongest.snowfall_cm_h)
+        self.assertAlmostEqual(
+            mixed.extinction_per_km - rain.extinction_per_km,
+            3.15 * SNOW_EXTINCTION,
+        )
+        self.assertEqual(ground_snow("water", 0.4), 0)
+        self.assertEqual(ground_snow("distant terrain", 0), 0)
+        self.assertGreater(
+            ground_snow("distant terrain", 0.04), ground_snow("distant terrain", 0.01)
+        )
+
+    def test_flake_motion_follows_integrated_wind_and_gravity(self):
+        samples = np.array([[0.32, 0.35, 0.41, 0.0, 0.5, 0.3, 0.4]])
+        eye = np.array((0.0, 0.0, 0.0))
+        frame = DetailFrame(np.zeros(3), np.ones(3))
+        first, _ = _particle_offsets(samples, frame, eye, (0.0, 0.0), 0.0)
+        second, _ = _particle_offsets(samples, frame, eye, (0.1, -0.2), 0.5)
+        np.testing.assert_allclose(
+            second - first, [[0.1, -0.2, -0.5 * SNOW_FALL_SPEED_M_S]], atol=1e-9
+        )
+        east = DetailFrame(np.array([180 * METRES_PER_DEGREE[0], 0, 0]), np.ones(3))
+        west = DetailFrame(-east.origin, east.scale)
+        a, _ = _particle_offsets(samples, east, eye, (0.0, 0.0), 0.0)
+        b, _ = _particle_offsets(samples, west, eye, (0.0, 0.0), 0.0)
+        np.testing.assert_allclose(a, b, atol=1e-8)
+
+    def test_snow_geometry_is_repeatable_and_absent_for_dry_weather(self):
+        clock = datetime.fromisoformat("2025-03-03T02:30Z")
+        weather = load_era5_series(KIRIGAMINE).at(clock)
+        world = SimpleNamespace(
+            weather_state=weather,
+            submerged=None,
+            detail_frame=DetailFrame(np.zeros(3), np.ones(3)),
+            utc=clock,
+            eye=np.array((0.0, 0.0, 0.0)),
+            look=np.array((0.0, 1.0, 0.0)),
+            source=SimpleNamespace(datum=weather.elevation_m),
+            visibility_layers=[precipitation_veil(weather.elevation_m, 1.8, 0, 2.87)],
+        )
+        vertices, faces = visible_snow(world, 2083)
+        self.assertGreater(len(faces), 50)
+        self.assertTrue(np.isfinite(vertices).all())
+        np.testing.assert_array_equal(vertices, visible_snow(world, 2083)[0])
+        world.weather_state = series().at(datetime.fromisoformat("2025-12-31T23:30Z"))
+        self.assertIsNone(visible_snow(world, 2083))

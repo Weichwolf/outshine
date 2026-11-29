@@ -135,7 +135,7 @@ from outshine.weather.cloud_profile import (
 )
 from outshine.weather.geomagnetic import GeomagneticActivity
 from outshine.weather.series import WeatherState
-from outshine.weather.visibility import rain_veil
+from outshine.weather.visibility import precipitation_veil
 from outshine.world.celestial import celestial_bodies
 from outshine.world.dry_pan import mapped_dry_pan
 from outshine.world.mesh import assemble, terrain_grid
@@ -594,6 +594,7 @@ class ReferenceScene:
         self.weather = place.get("weather", config.get("weather", "clear"))
         observed = place.get("observed_weather")
         weather_state = WeatherState(**observed) if observed is not None else None
+        self.weather_state = weather_state
         self.water_waves = water_waves(
             self.detail_frame,
             utc.timestamp(),
@@ -659,12 +660,13 @@ class ReferenceScene:
             layer = self.clouds.veil_layer()
             if layer.extinction_per_km > 0:
                 self.visibility_layers.append(layer)
-            if weather_state.rain_mm_h > 0:
+            if weather_state.rain_mm_h > 0 or weather_state.snowfall_cm_h > 0:
                 self.visibility_layers.append(
-                    rain_veil(
+                    precipitation_veil(
                         weather_state.elevation_m,
                         cloud_base_km(**weather_state.surface_weather),
                         weather_state.rain_mm_h,
+                        weather_state.snowfall_cm_h,
                     )
                 )
         self.direct_sun_transmission = direct_sun_transmission(
@@ -1100,9 +1102,17 @@ class ReferenceScene:
 
     def grass_and_understory(self, seed):
         exclude = self.ground_cover_exclusion if self.open_cover else None
+        snow_depth = (
+            self.weather_state.snow_depth_m if self.weather_state is not None else 0.0
+        )
         if "grass" in self.local:
             yield from blades(
-                self.local["grass"], self.source, self.eye, seed, exclude=exclude
+                self.local["grass"],
+                self.source,
+                self.eye,
+                seed,
+                exclude=exclude,
+                snow_depth_m=snow_depth,
             )
         if "meadow" in self.local:
             yield from meadow_cover(
@@ -1113,6 +1123,7 @@ class ReferenceScene:
                 focal_pixels=self.focal,
                 woodland_edges=self.local.meadow_woodland_edges,
                 exclude=exclude,
+                snow_depth_m=snow_depth,
             )
         if self.open_cover is not None:
             yield from self.open_cover.batches(self.local, self.eye, seed)

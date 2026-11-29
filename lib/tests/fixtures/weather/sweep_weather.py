@@ -1,4 +1,4 @@
-"""Audit hourly ERA5-derived clouds, advection and rain extinction."""
+"""Audit hourly ERA5-derived clouds, advection and precipitation extinction."""
 
 import argparse
 import hashlib
@@ -13,7 +13,7 @@ from outshine.weather.cloud_profile import (
     cloud_base_km,
     observed_cloud_profile,
 )
-from outshine.weather.visibility import rain_veil
+from outshine.weather.visibility import precipitation_veil
 
 from .catalog import HOLDOUTS, load_anchors
 from .era5 import load_era5_series
@@ -56,24 +56,29 @@ def check_site(task):
     times = document["hourly"]["time"]
     if len(times) != hours:
         raise ValueError(f"{path}: expected {hours} UTC records")
-    values = np.empty((hours, 7))
+    values = np.empty((hours, 9))
     drift_residual = 0.0
     for index in range(hours):
         instant = first + timedelta(hours=index)
         state = series.at(instant)
         cloud = observed_cloud_profile(state, longitude, latitude, (0, 0), 2083)
         bottom, top, threshold, extinction = cloud.layer
-        rain = rain_veil(
-            state.elevation_m, cloud_base_km(**state.surface_weather), state.rain_mm_h
+        precipitation = precipitation_veil(
+            state.elevation_m,
+            cloud_base_km(**state.surface_weather),
+            state.rain_mm_h,
+            state.snowfall_cm_h,
         )
         values[index] = (
             bottom,
             top - bottom,
             threshold,
             extinction,
-            rain.extinction_per_km,
+            precipitation.extinction_per_km,
             state.rain_mm_h,
             state.cloud_cover,
+            state.snowfall_cm_h,
+            state.snow_depth_m,
         )
         if index % 24 == 1:
             drift_residual = max(
@@ -95,11 +100,16 @@ def check_site(task):
         "hourly_samples": hours,
         "max_advection_residual_m": 1000 * drift_residual,
         "cloud_base_km": [float(values[:, 0].min()), float(values[:, 0].max())],
-        "peak_rain_extinction_per_km": float(values[:, 4].max()),
+        "peak_precipitation_extinction_per_km": float(values[:, 4].max()),
         "peak_rain_mm_h": float(values[:, 5].max()),
         "rain_hours": int(np.count_nonzero(values[:, 5])),
         "overcast_input_hours": int((values[:, 6] >= 0.95).sum()),
-        "snowfall_receipt_hours": int(np.count_nonzero(document["hourly"]["snowfall"])),
+        "snowfall_hours": int(np.count_nonzero(values[:, 7])),
+        "peak_snowfall_cm_h": float(values[:, 7].max()),
+        "snow_cover_hours": int(np.count_nonzero(values[:, 8])),
+        "snowfall_receipt_hours": int(
+            np.count_nonzero(document["hourly"].get("snowfall", []))
+        ),
     }
 
 

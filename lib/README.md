@@ -44,8 +44,10 @@ start. The CLI reads the constructor fields from a JSON file through
 `times` with timezone offsets, `temperature_c`, `dew_point_c`, `cloud_cover`,
 `cloud_cover_low`, `cloud_cover_mid`, `cloud_cover_high`, `rain_mm_h`,
 `wind_east_m_s` and `wind_north_m_s`. Cloud cover values are fractions from
-zero to one. Wind components point in the direction of transport. Scenario
-times need to fall between the first and last samples.
+zero to one. Wind components point in the direction of transport.
+The optional `snowfall_cm_h` array describes falling fresh snow and
+`snow_depth_m` describes the snow already on the ground. Scenario times
+need to fall between the first and last samples.
 [Dated weather replay](tests/fixtures/weather/README.md#time-series-replay)
 
 At night, stars use the packaged Hipparcos subset. The camera can take a
