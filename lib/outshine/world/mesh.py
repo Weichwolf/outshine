@@ -34,7 +34,11 @@ from outshine.buildings.entrances import (
 )
 from outshine.buildings.facade import FacadeView, draw_facade
 from outshine.buildings.platform_canopies import draw_platform_canopy, platform_canopies
-from outshine.buildings.rail_station import StationHall, plan_station_halls
+from outshine.buildings.rail_station import (
+    StationHall,
+    plan_station_halls,
+    plan_surface_station_halls,
+)
 from outshine.buildings.street_facade import draw_low_front, draw_street_storey
 from outshine.buildings.structures import suppressed
 from outshine.materials.aeolian_sand import SAND_TRAIL_SHOULDER_M
@@ -105,6 +109,7 @@ from outshine.transport.road_bridge_networks import (
     plan_road_bridge_networks,
 )
 from outshine.transport.road_bridges import (
+    BridgeGround,
     RoadBridge,
     draw_road_bridge,
     plan_road_bridges,
@@ -185,9 +190,15 @@ class BuildingForm:
         if self.station is not None:
             hall = self.station
             return [
-                BuildingVolume(self.polygon, foot, hall.floor),
                 *(
-                    BuildingVolume(pier, hall.floor, hall.ceiling)
+                    []
+                    if hall.at_grade
+                    else [BuildingVolume(self.polygon, foot, hall.floor)]
+                ),
+                *(
+                    BuildingVolume(
+                        pier, foot if hall.at_grade else hall.floor, hall.ceiling
+                    )
                     for pier in polygons(self.polygon.difference(hall.openings))
                 ),
                 BuildingVolume(self.polygon, hall.ceiling, top),
@@ -283,20 +294,22 @@ def building(
 
 def station_envelope(meshes, form, view, neighbours, front, wall_ground):
     hall = form.station
-    building_walls(
-        meshes,
-        form.polygon,
-        form.bottom,
-        hall.floor,
-        view,
-        neighbours,
-        form.foundation,
-        grounded=form.minimum_height == 0,
-        wall=form.wall,
-        front=front,
-        street=has_street_storey(form) and hall.floor - form.bottom > STREET_STOREY_M,
-        wall_ground=wall_ground,
-    )
+    if not hall.at_grade:
+        building_walls(
+            meshes,
+            form.polygon,
+            form.bottom,
+            hall.floor,
+            view,
+            neighbours,
+            form.foundation,
+            grounded=form.minimum_height == 0,
+            wall=form.wall,
+            front=front,
+            street=has_street_storey(form)
+            and hall.floor - form.bottom > STREET_STOREY_M,
+            wall_ground=wall_ground,
+        )
     for pier in polygons(form.polygon.difference(hall.openings)):
         building_walls(
             meshes,
@@ -305,6 +318,7 @@ def station_envelope(meshes, form, view, neighbours, front, wall_ground):
             hall.ceiling,
             view,
             neighbours,
+            form.foundation if hall.at_grade else None,
             bays=False,
             wall=form.wall,
         )
@@ -319,8 +333,11 @@ def station_envelope(meshes, form, view, neighbours, front, wall_ground):
         wall=form.wall,
     )
     for opening in polygons(form.polygon.intersection(hall.openings)):
-        cap(meshes, "bridge deck", opening, lambda xy: hall.floor)
+        if not hall.at_grade:
+            cap(meshes, "bridge deck", opening, lambda xy: hall.floor)
         cap(meshes, "bridge deck", opening, lambda xy: hall.ceiling, underside=True)
+    if hall.at_grade:
+        return
     for bed in polygons(hall.ballast):
         slab(
             meshes,
@@ -668,11 +685,13 @@ def ground_surfaces(
     track_wall_ground=False,
     structures=(),
     building_volumes=(),
+    surface_stations=None,
     viaducts=(),
     blend_mineral_trails=False,
     sand_area=None,
     substrate_breaks=(),
 ):
+    surface_stations = surface_stations or {}
     transport = [(g, p) for layer, g, p in source.features if layer == "transportation"]
     paved = [
         *transport,
@@ -1000,10 +1019,18 @@ def ground_surfaces(
         earthworks.extend(
             (approach, "rail ballast") for approach in rail_approaches.values()
         )
+    station_rails = shapely.union_all(
+        [hall.ballast for hall in surface_stations.values()]
+    )
     rail_obstacles = [
         bodies,
         junction_area,
-        *structures,
+        *(
+            structure.difference(surface_stations[structure].openings, grid_size=1e-6)
+            if structure in surface_stations
+            else structure
+            for structure in structures
+        ),
         *(item.footprint for item, _ in earthworks),
         *(stair.footprint for stair in stairs),
         *(pier for deck in rail_decks for pier in deck.supports),
@@ -1044,19 +1071,22 @@ def ground_surfaces(
         ]
     )
     rail_road_reservations = tuple(roads.values())
-    if not platforms.is_empty:
+    if not platforms.is_empty or not station_rails.is_empty:
         walks = shapely.union_all(
             [area for name, area in roads.items() if name not in CARRIAGEWAY_MATERIALS]
         )
-        platforms = platforms.intersection(walks)
+        platforms = platforms.intersection(walks).difference(
+            station_rails, grid_size=1e-6
+        )
         rail_road_reservations = (
             *(roads[name] for name in CARRIAGEWAY_MATERIALS),
-            walks.difference(platforms),
+            walks.difference(platforms.union(station_rails), grid_size=1e-6),
         )
     covered_tunnels = (*tunnels, *(p.bore for p in meshes.pedestrian_tunnels))
     rail_overpasses = (
         *(deck for deck in viaducts if isinstance(deck, Viaduct)),
         *meshes.pedestrian_overpasses,
+        *surface_stations.values(),
     )
     surface_rails = plan_surface_rail(
         source.features,
@@ -1338,7 +1368,12 @@ def ground_surfaces(
     ]
     if foundations:
         reserved = shapely.union_all(
-            [*footprints.values(), junction_area, extent.boundary]
+            [
+                *footprints.values(),
+                junction_area,
+                extent.boundary,
+                *(hall.openings for hall in surface_stations.values()),
+            ]
         )
         building_stamps = BuildingStamps(foundations, reserved)
         breaks.extend(building_stamps.breaks())
@@ -1710,6 +1745,22 @@ def assemble(
                 )
             )
             form_tags.append(properties)
+
+    @cache
+    def station_ground():
+        return BridgeGround(source, vertices, quads)
+
+    surface_stations = plan_surface_station_halls(
+        source.features,
+        forms,
+        extent,
+        lambda area: station_ground().maximum(area),
+        getattr(source, "surface_rail_lines", None),
+    )
+    if surface_stations:
+        forms = [
+            replace(form, station=surface_stations.get(form.polygon)) for form in forms
+        ]
     (
         approaches,
         carried,
@@ -1740,6 +1791,7 @@ def assemble(
         building_volumes=[
             volume for form in forms for volume in form.volumes(form.top)
         ],
+        surface_stations=surface_stations,
         viaducts=(*viaducts, *meshes.road_bridges, *meshes.bridge_networks),
         blend_mineral_trails=blend_mineral_trails,
         sand_area=sand_area,
@@ -1784,7 +1836,10 @@ def assemble(
     )
     if station_halls:
         forms = [
-            replace(form, station=station_halls.get(form.polygon)) for form in forms
+            replace(form, station=station_halls[form.polygon])
+            if form.station is None and form.polygon in station_halls
+            else form
+            for form in forms
         ]
     for deck in rail_decks:
         draw_elevated_rail(
