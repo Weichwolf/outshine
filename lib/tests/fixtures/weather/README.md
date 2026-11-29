@@ -96,6 +96,38 @@ motion. Export a fresh sky archive when replaying a view calculated with the
 older ephemeris. [JPL Horizons API](https://ssd-api.jpl.nasa.gov/doc/horizons.html) ·
 [ERFA](https://github.com/liberfa/erfa)
 
+Run the annual celestial sweep from the repository root with the Python
+reference installed. It checks the Sun, Moon and seven Hipparcos directions
+at all 8,760 hours at each development anchor. It adds the hour before and
+after the reference year for continuity. The first and last hourly crossings
+of the geometric horizon and the civil, nautical and astronomical twilight
+levels are narrowed to intervals of about 56 seconds.
+
+```sh
+sweep_dir=build/2374-sweep
+mkdir -p "$sweep_dir"
+curl -fL https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp \
+  -o "$sweep_dir/de440s.bsp"
+OPENBLAS_NUM_THREADS=1 nice -n 10 python -m lib.tests.fixtures.weather.sweep_celestial \
+  --workers 5 --de440s "$sweep_dir/de440s.bsp" --output "$sweep_dir/development.json"
+```
+
+The DE440s option checks roughly monthly airless Sun and Moon positions
+through Astropy and jplephem. The reference run used Astropy 7.2.4 and
+jplephem 2.24. Both transforms approximate UT1 by UTC. The limits of
+2 arcseconds for the Sun and 10 arcseconds for the Moon are smaller than
+a pixel in the 720p comparison views.
+
+The sweep uses the pilot and aurora camera heights and NOAA instrument
+elevations. `annual-observer-elevations.json` pins Copernicus GLO-90 terrain
+heights at the reused vegetation and infrastructure anchors. The API requests
+group those anchors by sorted ID in batches of 50. These heights approximate
+the observer height for the sweep. The computed horizon follows the local
+horizontal plane. A terrain silhouette, weather and exposure are checked
+in the corresponding visual cases.
+[Copernicus elevation data through Open-Meteo](https://open-meteo.com/en/docs/elevation-api) ·
+[JPL DE440 and DE441](https://doi.org/10.3847/1538-3881/abd414)
+
 `lunar-horizons.json` checks topocentric libration, the subsolar point and the
 position angle of lunar north. It records the three DE440 orientation angles
 at each retarded emission time for offline regression. The real render reads

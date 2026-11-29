@@ -709,12 +709,13 @@ def render(place, config, args):
         irradiance_scale=world.celestial.solar_irradiance_scale,
         haze=bool(world.aerosol_extinction),
     )
-    if world.clouds is None and peak > 0:
+    disk_cloud_transmission = environment.cloud_sun if environment is not None else 1.0
+    if peak > 0 and disk_cloud_transmission > 0:
         add_solar_disk(
             scene.world,
             world.celestial.sun,
             world.celestial.solar_irradiance_scale,
-            transmission,
+            tuple(channel * disk_cloud_transmission for channel in transmission),
         )
     lunar = visible_lunar_image(
         world, config["source_cache"], environment.cloud_moon if environment else 1.0
