@@ -83,6 +83,7 @@ class RouteGraph:
     seam_pairs: tuple[tuple[int, int], ...]
     portals: tuple[RoutePortal, ...]
     rail_geometry: RailGeometry | None = None
+    deck_rail_geometry: RailGeometry | None = None
 
     @property
     def rail_paths(self):
@@ -253,11 +254,49 @@ def route_graph(tiles, *, bounds=None):
             {(path, peer) for (path, _), (_, _, peer) in seams.items() if path < peer}
         )
     )
+    portals = route_portals(paths)
+    cells = [fragment.cell for fragment in fragments]
+    rail_geometry = recover_rail_crossovers(paths, cells)
+    bridge_joints = _rail_bridge_joints(paths) | {
+        portal.ground
+        for portal in portals
+        if portal.structure.domain[2] == "bridge" and portal.ground.domain[0] == "rail"
+    }
+    moved_joint = (
+        bridge_joints
+        and rail_geometry is not None
+        and any(
+            original is not revised
+            and any(
+                n in bridge_joints and n not in revised.nodes
+                for n in (original.nodes[0], original.nodes[-1])
+            )
+            for original, revised in zip(paths, rail_geometry.paths, strict=True)
+        )
+    )
+    deck_geometry = (
+        recover_rail_crossovers(paths, cells, bridge_joints) if moved_joint else None
+    )
     return RouteGraph(
         tuple(paths),
         _level_crossings(paths),
         frontiers,
         seam_pairs,
-        route_portals(paths),
-        recover_rail_crossovers(paths, [fragment.cell for fragment in fragments]),
+        portals,
+        rail_geometry,
+        deck_geometry,
     )
+
+
+def _rail_bridge_joints(paths):
+    ground, deck = set(), set()
+    for path in paths:
+        mode, level, structure, floor, indoor = path.attributes.domain
+        if mode != "rail" or level is None or floor or indoor:
+            continue
+        ends = (node for node in (path.nodes[0], path.nodes[-1]) if node.cut is None)
+        if structure == "bridge" and level > 0:
+            deck.update(node.point for node in ends)
+        elif structure == "" and level == 0:
+            ground.update(ends)
+    return {node for node in ground if node.point in deck}

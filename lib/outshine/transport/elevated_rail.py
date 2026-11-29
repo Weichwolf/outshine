@@ -591,7 +591,9 @@ def draw_track_hardware(meshes, line, elevation, approaches, station):
         meshes.add(material, vertices, product.triangles)
 
 
-def draw_elevated_rail(meshes, deck, height, approaches, station_tracks):
+def draw_elevated_rail(
+    meshes, deck, height, approaches, station_tracks, shared_hardware=()
+):
     slab(meshes, "bridge deck", deck.footprint, deck.height, SLAB_DEPTH)
     edge_guards(meshes, shapely.orient_polygons(deck.footprint), deck)
     if deck.arch is not None:
@@ -619,10 +621,11 @@ def draw_elevated_rail(meshes, deck, height, approaches, station_tracks):
                     lambda xy, z=top: np.full(len(xy), z),
                     BALLAST_DEPTH,
                 )
-        draw_track_hardware(
-            meshes,
-            line,
-            top,
-            (approaches.get((line, 0)), approaches.get((line, -1))),
-            (station_tracks.get((line, 0)), station_tracks.get((line, -1))),
-        )
+        if (id(deck), line) not in shared_hardware:
+            draw_track_hardware(
+                meshes,
+                line,
+                top,
+                (approaches.get((line, 0)), approaches.get((line, -1))),
+                (station_tracks.get((line, 0)), station_tracks.get((line, -1))),
+            )

@@ -31,6 +31,7 @@ class RailFormation:
     running_axes: tuple[shapely.LineString, ...] = ()
     open_ends: tuple[shapely.LineString, ...] = ()
     layout: TrackLayout | None = None
+    deck_hardware: tuple[tuple[int, shapely.LineString], ...] = ()
 
     @property
     def retaining_edge(self):
