@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
@@ -18,6 +19,7 @@ from outshine.transport.elevated_rail import (
 from outshine.transport.passage_pavement import GroundSections
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_ballast import (
+    RailBallastAnchor,
     RailBoreConnection,
     fit_connected_rail_ballast,
 )
@@ -271,14 +273,30 @@ class RailTunnelTest(unittest.TestCase):
                 grade_change=0.002,
             )
         )
-        axis = shapely.LineString(((48.000002, 0), (79, 0)))
+        axis = shapely.LineString(((48.000002, 0), (96, 0)))
         outline = axis.buffer(BALLAST_WIDTH / 2, cap_style="flat")
+        half = BALLAST_WIDTH / 2
+        cap = shapely.LineString(((96, -half), (96, half)))
+        existing = np.array([[x, y] for y in (-half, 0.31, half) for x in (96, 103)])
+        y = existing[:, 1]
+        elevation = 0.22 + 0.004 * (existing[:, 0] - 96) + 0.012 * y
+        elevation += 0.008 * np.maximum(0, y - 0.31)
+        retained = SurfaceSampler(
+            Mesh(
+                np.c_[existing, elevation],
+                np.array([[0, 1, 3], [0, 3, 2], [2, 3, 5], [2, 5, 4]]),
+            ),
+            xy_tolerance_m=3e-6,
+            height_tolerance_m=4e-6,
+        )
+        anchor = RailBallastAnchor(shapely.reverse(axis), cap, retained)
         bed, (bore,) = fit_connected_rail_ballast(
             outline,
             (axis,),
             height,
             (),
             (RailBoreConnection(section, axis, -1, 0.0, 4.7),),
+            anchors=(anchor,),
         )
         self.assertAlmostEqual(bore.points[0, 0, 2], 0.18)
         self.assertLess(bore.points[-1, 0, 2], 0)
@@ -293,3 +311,10 @@ class RailTunnelTest(unittest.TestCase):
         bore_grade = (edge[0, 2] - bore.points[-2, 0, 2]) / run
         bed_grade = (floor(np.array([[48.1, 0]]))[0] - edge[0, 2]) / 0.1
         self.assertAlmostEqual(bore_grade, bed_grade, places=5)
+        terminal = np.c_[np.full(33, 96), np.linspace(-half, half, 33)]
+        np.testing.assert_allclose(
+            floor(terminal), retained.partition_heights(terminal), atol=1e-8
+        )
+        self.assertTrue(np.any(np.all(bed.vertices[:, :2] == [96, 0.31], axis=1)))
+        joint = np.array([[95.95, 0], [96, 0]])
+        self.assertAlmostEqual(np.diff(floor(joint))[0] / 0.05, 0.004, places=6)

@@ -50,6 +50,13 @@ class RailBoreConnection:
 
 
 @dataclass(frozen=True, slots=True)
+class RailBallastAnchor:
+    continuation: shapely.LineString
+    section: shapely.LineString
+    retained: SurfaceSampler
+
+
+@dataclass(frozen=True, slots=True)
 class _BallastSystem:
     mesh: Mesh
     matrix: sparse.csr_matrix
@@ -59,6 +66,7 @@ class _BallastSystem:
     roof: sparse.csr_matrix | None
     floor: np.ndarray | None
     connections: tuple
+    anchors: tuple
 
 
 def _fit_course_ends(ends, constrain, *, pin_terrain):
@@ -116,60 +124,123 @@ def _profile_faces(sampler, points):
     return faces
 
 
-def _seam_rows(connection, outline, mesh, tree, sampler, face_rows):
-    section, end = connection.section, connection.bore_end
-    if end not in (0, -1):
-        raise ValueError("rail connection must use a bore end")
-    cap = section.sections[end]
-    centre = cap.mean(axis=0)
-    boundary = shapely.LineString(cap)
-    start, next_point = np.asarray(connection.continuation.coords)[:2]
+def _seam_probe(centre, direction, reach, tree):
+    axis = shapely.LineString((centre, centre + reach * direction))
+    intersections = shapely.intersection(
+        tree.geometries[tree.query(axis, "intersects")], axis
+    )
+    cuts = (shapely.get_coordinates(intersections) - centre) @ direction
+    return min(reach, float(np.min(cuts[cuts > CONTACT_M], initial=reach))) / 2
+
+
+def _seam_knots(mesh, tree, boundary):
+    near = tree.query(boundary, "dwithin", CONTACT_M)
+    edge_knots = shapely.get_coordinates(
+        shapely.intersection(tree.geometries[near], boundary)
+    )
+    vertices = np.unique(mesh.triangles[near])
+    on_cap = shapely.dwithin(
+        shapely.points(mesh.vertices[vertices, :2]), boundary, CONTACT_M
+    )
+    return edge_knots, vertices[on_cap]
+
+
+def _contact_rows(boundary, centre, direction, length, knots, tree, sampler, face_rows):
+    mesh = sampler.mesh
+    step = _seam_probe(centre, direction, min(0.25, length), tree)
+    edge_knots, vertices = _seam_knots(mesh, tree, boundary)
+    points = np.unique(np.vstack((boundary.coords, edge_knots, knots)), axis=0)
+    probes = np.vstack((points, centre, centre + step * direction))
+    face = _profile_faces(sampler, probes)
+    faces = mesh.vertices[mesh.triangles[face], :2]
+    rows = face_rows(face, triangle_weights(faces, probes))
+    height = sparse.csr_matrix(
+        (np.ones(len(vertices)), (np.arange(len(vertices)), vertices)),
+        shape=(len(vertices), len(mesh.vertices)),
+    )
+    return (
+        sparse.vstack((rows[:-1], height), format="csr"),
+        (rows[-1:] - rows[-2:-1]) / step,
+        np.vstack((probes[:-1], mesh.vertices[vertices, :2])),
+    )
+
+
+def _contact_frame(outline, boundary, continuation):
+    centre = np.asarray(boundary.coords).mean(axis=0)
+    start, next_point = np.asarray(continuation.coords)[:2]
     direction = next_point - start
     length = np.linalg.norm(direction)
     if (
         length <= CONTACT_M
         or np.linalg.norm(start - centre) > CONTACT_M
         or not outline.boundary.buffer(CONTACT_M).covers(boundary)
-        or np.any(section.pavement.offsets.reshape(len(section.station), -1)[end])
     ):
-        raise ValueError("bore and rail bed lack a common level cross-section")
-    direction /= length
+        raise ValueError("rail bed lacks the required terminal cross-section")
+    return centre, direction / length, length
+
+
+def _seam_rows(connection, outline, tree, sampler, face_rows):
+    section, end = connection.section, connection.bore_end
+    if end not in (0, -1):
+        raise ValueError("rail connection must use a bore end")
+    boundary = shapely.LineString(section.sections[end])
+    centre, direction, length = _contact_frame(
+        outline, boundary, connection.continuation
+    )
     neighbour = 1 if end == 0 else -2
     outgoing = centre - section.sections[neighbour].mean(axis=0)
     outgoing /= np.linalg.norm(outgoing)
     if np.linalg.norm(outgoing - direction) * boundary.length > 2 * CONTACT_M:
         raise ValueError("bore and rail bed disagree on the connection tangent")
-
-    reach = min(0.25, length)
-    axis = shapely.LineString((centre, centre + reach * direction))
-    intersections = shapely.intersection(
-        tree.geometries[tree.query(axis, "intersects")], axis
-    )
-    cuts = (shapely.get_coordinates(intersections) - centre) @ direction
-    step = min(reach, float(np.min(cuts[cuts > CONTACT_M], initial=reach))) / 2
-    near = tree.query(boundary, "dwithin", CONTACT_M)
-    edge_knots = shapely.get_coordinates(
-        shapely.intersection(tree.geometries[near], boundary)
-    )
     terminal = 0 if end == 0 else len(section.station) - 1
-    bore_knots = section.pavement.points[section.pavement.sections == terminal]
-    points = np.unique(np.vstack((cap, edge_knots, bore_knots)), axis=0)
-    points = np.vstack((points, centre, centre + step * direction))
-    face = _profile_faces(sampler, points)
-    faces = mesh.vertices[mesh.triangles[face], :2]
-    rows = face_rows(face, triangle_weights(faces, points))
-    vertices = np.unique(mesh.triangles[near])
-    on_cap = shapely.dwithin(
-        shapely.points(mesh.vertices[vertices, :2]), boundary, CONTACT_M
+    pavement = section.pavement
+    selected = pavement.sections == terminal
+    if np.any(pavement.offsets[selected]):
+        raise ValueError("bore seam requires a level cross-section")
+    height, grade, _ = _contact_rows(
+        boundary,
+        centre,
+        direction,
+        length,
+        pavement.points[selected],
+        tree,
+        sampler,
+        face_rows,
     )
-    vertices = vertices[on_cap]
-    height = sparse.csr_matrix(
-        (np.ones(len(vertices)), (np.arange(len(vertices)), vertices)),
-        shape=(len(vertices), len(mesh.vertices)),
+    return height, grade
+
+
+def _anchor_breaks(anchor):
+    mesh = anchor.retained.mesh
+    reference_tree = shapely.STRtree(
+        shapely.polygons(mesh.vertices[mesh.triangles, :2])
     )
-    return sparse.vstack((rows[:-1], height), format="csr"), (
-        rows[-1:] - rows[-2:-1]
-    ) / step
+    knots, vertices = _seam_knots(mesh, reference_tree, anchor.section)
+    return reference_tree, np.vstack((knots, mesh.vertices[vertices, :2]))
+
+
+def _anchor_rows(anchor, breaks, outline, tree, sampler, face_rows):
+    boundary = anchor.section
+    centre, direction, length = _contact_frame(outline, boundary, anchor.continuation)
+    reference_tree, knots = breaks
+    height, grade, points = _contact_rows(
+        boundary,
+        centre,
+        direction,
+        length,
+        knots,
+        tree,
+        sampler,
+        face_rows,
+    )
+    reach = _seam_probe(centre, -direction, 0.25, reference_tree)
+    reference = anchor.retained.partition_heights(
+        np.vstack((points, centre, centre - reach * direction))
+    )
+    if not np.isfinite(reference).all():
+        raise ValueError("existing rails do not support the full ballast anchor")
+    slope = (reference[-2] - reference[-1]) / reach
+    return sparse.vstack((height, grade), format="csr"), np.r_[reference[:-2], slope]
 
 
 def _ballast_system(
@@ -180,6 +251,7 @@ def _ballast_system(
     overpasses,
     approach_adjustment_m,
     connections=(),
+    anchors=(),
 ):
     minimum, maximum = np.asarray(outline.bounds).reshape(2, 2)
     if (
@@ -187,6 +259,14 @@ def _ballast_system(
         or np.prod(np.ceil((maximum - minimum) / SPACING_M) + 2) > 40000
     ):
         raise ValueError("rail bed window exceeds the formation fit budget")
+    anchor_breaks = tuple(_anchor_breaks(anchor) for anchor in anchors)
+    if anchor_breaks:
+        knots = shapely.MultiPoint(
+            np.concatenate([points for _, points in anchor_breaks])
+        )
+        outline = shapely.snap(outline, knots, CONTACT_M)
+        if not outline.is_valid:
+            raise ValueError("existing rail anchors split the bed outline")
     mesh = patch_mesh(
         outline, lambda xy: terrain(xy) + BALLAST_DEPTH, np.zeros(2), SPACING_M
     )
@@ -260,9 +340,7 @@ def _ballast_system(
     matrix = sparse.vstack(matrices, format="csr")
     bounds = np.concatenate(limits)
     earthwork = MAXIMUM_BED_ADJUSTMENT_M + approach_adjustment_m
-    seams = tuple(
-        _seam_rows(c, outline, mesh, tree, sampler, face_rows) for c in connections
-    )
+    seams = tuple(_seam_rows(c, outline, tree, sampler, face_rows) for c in connections)
     return _BallastSystem(
         mesh,
         matrix,
@@ -272,6 +350,10 @@ def _ballast_system(
         roof,
         floor,
         seams,
+        tuple(
+            _anchor_rows(anchor, breaks, outline, tree, sampler, face_rows)
+            for anchor, breaks in zip(anchors, anchor_breaks, strict=True)
+        ),
     )
 
 
@@ -323,6 +405,7 @@ def fit_connected_rail_ballast(
     *,
     overpasses=(),
     approach_adjustment_m=0.0,
+    anchors=(),
 ):
     """Fit prepared footprints together, fixing the far end of each bore."""
     if not connections or len(connections) > 2:
@@ -335,6 +418,7 @@ def fit_connected_rail_ballast(
         overpasses,
         approach_adjustment_m,
         connections,
+        anchors,
     )
     size = len(bed.mesh.vertices)
     matrices, limits, bounds = [bed.matrix], [bed.limits], list(bed.bounds)
@@ -388,20 +472,30 @@ def fit_connected_rail_ballast(
         )
     matrix = sparse.block_diag(matrices, format="csr")
     limits = np.concatenate(limits)
+    expected = [np.zeros(row.shape[0]) for row in linked]
+    for row, targets in bed.anchors:
+        linked.append(
+            sparse.hstack((row, sparse.csr_matrix((len(targets), len(bounds) - size))))
+        )
+        expected.append(targets)
     seam = sparse.vstack(linked, format="csr")
+    expected = np.concatenate(expected)
     fit = linprog(
         np.concatenate(costs),
         A_ub=matrix,
         b_ub=limits,
         A_eq=seam,
-        b_eq=np.zeros(seam.shape[0]),
+        b_eq=expected,
         bounds=bounds,
         method="highs",
         options={"time_limit": 20},
     )
     if not fit.success:
         raise ValueError(fit.message)
-    if np.max(matrix @ fit.x - limits) > 1e-7 or np.max(abs(seam @ fit.x)) > 1e-7:
+    if (
+        np.max(matrix @ fit.x - limits) > 1e-7
+        or np.max(abs(seam @ fit.x - expected)) > 1e-7
+    ):
         raise ValueError("coupled rail profile violates a fit constraint")
     bores = tuple(
         tunnel_surface(c.section, fit.x[i : i + len(c.section.station)], c.clearance_m)
