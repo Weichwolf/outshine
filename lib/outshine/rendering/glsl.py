@@ -138,8 +138,8 @@ def shader(path):
 
 
 def atmospheric_eye_km(world):
-    # Marine cameras can be below the atmosphere's model ground radius.
-    return EARTH_RADIUS_KM + max(0.0, float(world.eye[2] + world.source.datum)) * 0.001
+    # Match the native atmosphere's 10 m ground lift at the model boundary.
+    return EARTH_RADIUS_KM + max(10.0, float(world.eye[2] + world.source.datum)) * 0.001
 
 
 def atmosphere(

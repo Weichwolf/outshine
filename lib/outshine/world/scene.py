@@ -634,6 +634,10 @@ class ReferenceScene:
         if not self.water_optics:
             return ()
         nearby = shapely.Point(self.eye[:2])
+        # Refraction samples the local aperture and its neighbours, not the far floor.
+        reach = REACH_M + 13
+        lower, upper = self.eye[:2] - reach, self.eye[:2] + reach
+        domain = domain.intersection(shapely.box(*lower, *upper))
         bodies = tuple(
             body
             for body in self.water_plan
