@@ -108,6 +108,42 @@ class RailTunnelTest(unittest.TestCase):
             for head in (-0.75, 0.75):
                 self.assertTrue(support_height(meshes["rail head"], (0, y + head)).size)
 
+    def test_crop_inside_a_mapped_bore_preserves_the_tracks_without_end_caps(self):
+        scene = self._scene((64,), 8)
+        radius = 25
+        scene.rail_context_graph = scene.transport_graph
+        paths = [
+            path
+            for path in scene.transport_graph.paths
+            if path.attributes.domain[2] == "tunnel"
+        ]
+        scene.transport_graph = replace(scene.transport_graph, paths=paths, portals=())
+        scene.surface_rail_courses = ()
+        scene.surface_rail_lines = ()
+        world = assemble(scene, radius)
+        [tunnel] = world.rail_tunnels
+        self.assertEqual(tunnel.bore.footprint.bounds[::2], (-radius, radius))
+        self.assertGreater(abs(tunnel.bore.points[0, 1, 0]), radius)
+        self.assertGreater(abs(tunnel.bore.points[-1, 1, 0]), radius)
+
+        x = np.linspace(-24.99, 24.99, 101)
+        ballast = indexed_surface_elevations(world["rail ballast"])(np.c_[x, x * 0])
+        self.assertTrue(np.isfinite(ballast).all())
+        for offset in (-0.75, 0.75):
+            heads = indexed_surface_elevations(world["rail head"])(
+                np.c_[x, x * 0 + offset]
+            )
+            self.assertTrue(np.all(heads > ballast))
+        for material in ("rail head", "rail sleeper", "rail ballast", "bridge deck"):
+            xy = np.asarray(world[material][0])[:, :2]
+            self.assertTrue(np.all(abs(xy) <= radius))
+        vertices, faces = world["retaining wall"]
+        x = np.asarray(vertices)[faces, 0]
+        self.assertFalse(np.isclose(abs(x), radius).all(axis=1).any())
+
+        scene.covered_height = lambda xy: np.full(len(xy), np.nan)
+        self.assertEqual(assemble(scene, radius).rail_tunnels, ())
+
     def test_cover_fit_preserves_rail_ties_when_the_hill_is_too_low(self):
         meshes = assemble(self._scene((60,), 3), 61)
         [tunnel] = meshes.rail_tunnels
@@ -120,6 +156,27 @@ class RailTunnelTest(unittest.TestCase):
         road = support_height(meshes["road"], (0, 4)).min()
         self.assertGreater(road, roof)
         self.assertGreater(road, 3.0)
+
+    def test_rail_passage_cuts_the_occupied_height_out_of_a_building_foundation(self):
+        scene = self._scene((64,), 8)
+        terrain = scene.height
+        scene.height = lambda xy: terrain(xy) - 0.6 * np.maximum(-xy[:, 1] - 4, 0)
+        scene.features.append(
+            ("building", shapely.box(-2, -9, 2, 7), {"render_height": 12})
+        )
+        world = assemble(scene, 61)
+        [tunnel] = world.rail_tunnels
+        points, faces = world["foundation"]
+        panels = np.asarray(points)[faces]
+        selected = np.isclose(panels[:, :, 0], -2).all(axis=1)
+        wall = shapely.union_all(shapely.polygons(panels[selected, :, 1:]))
+        floor = indexed_surface_elevations(world["rail ballast"])([[-2, 0]])[0]
+        self.assertTrue(np.isfinite(floor))
+        self.assertFalse(shapely.intersects_xy(wall, 0, floor + 1.7))
+        self.assertTrue(shapely.contains_xy(wall, 3, floor + 1.7))
+        self.assertTrue(
+            shapely.contains_xy(wall, 0, floor + tunnel.bore.clearance + 0.05)
+        )
 
     def test_parallel_bores_share_one_terrain_fit_beneath_the_same_road(self):
         meshes = assemble(self._scene((60, 68), 3), 61)

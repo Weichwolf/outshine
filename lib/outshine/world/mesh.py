@@ -3,6 +3,7 @@
 import itertools
 from dataclasses import dataclass, replace
 from functools import cache, partial
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -90,7 +91,11 @@ from outshine.transport.pedestrian_tunnels import (
     plan_pedestrian_tunnels,
 )
 from outshine.transport.rail_approaches import plan_rail_approaches
-from outshine.transport.rail_tunnels import draw_rail_tunnel, plan_rail_tunnels
+from outshine.transport.rail_tunnels import (
+    draw_rail_tunnel,
+    plan_rail_tunnels,
+    rail_tunnel_clearance,
+)
 from outshine.transport.road_bridge_networks import (
     draw_road_bridge_network,
     plan_road_bridge_networks,
@@ -1039,10 +1044,22 @@ def ground_surfaces(
         graph=graph,
         overpasses=rail_overpasses,
         project=source.metric if graph is not None else None,
-        bridge_graph=lambda: getattr(source, "rail_bridge_graph", graph),
+        bridge_graph=lambda: getattr(source, "rail_context_graph", graph),
         reserved_deck_tracks=rail_approaches.keys(),
     )
-    if rail_courses and graph is not None and graph.portals:
+    tunnel_context = (
+        getattr(source, "rail_context_graph", None)
+        if graph is not None
+        and any(
+            path.attributes.domain[0] == "rail"
+            and path.attributes.domain[2] == "tunnel"
+            for path in graph.paths
+        )
+        else None
+    )
+    if (
+        rail_courses and graph is not None and graph.portals
+    ) or tunnel_context is not None:
         meshes.rail_tunnels, revised_beds = plan_rail_tunnels(
             graph,
             source.metric,
@@ -1065,6 +1082,8 @@ def ground_surfaces(
             deck_approaches=rail_approaches,
             tunnels=covered_tunnels,
             overpasses=rail_overpasses,
+            context_graph=tunnel_context,
+            outside_height=getattr(source, "covered_height", source.height),
         )
         for index, bed in revised_beds.items():
             surface_rails[index] = bed
@@ -1735,9 +1754,19 @@ def assemble(
     )
     fronts = frontages(forms, neighbours, source.features, bodies, meshes, wall_ground)
     pave_entrances(meshes, fronts)
+    building_meshes = meshes
+    if forms and meshes.rail_tunnels:
+        clearance = rail_tunnel_clearance(meshes.rail_tunnels)
+
+        def add(material, vertices, faces):
+            vertices, faces = clearance.subtract(vertices, faces)
+            if len(faces):
+                meshes.add(material, vertices, faces)
+
+        building_meshes = SimpleNamespace(add=add)
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
         building(
-            meshes,
+            building_meshes,
             form,
             eaves[index],
             grade,

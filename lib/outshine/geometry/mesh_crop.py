@@ -1,0 +1,55 @@
+"""Clip triangular surfaces to a local XY rectangle without adding caps."""
+
+from itertools import pairwise
+
+import numpy as np
+
+
+def _clip_edge(polygon, axis, edge, sign):
+    output = []
+    previous = polygon[-1]
+    before = sign * (previous[axis] - edge)
+    for point in polygon:
+        after = sign * (point[axis] - edge)
+        if before * after < 0:
+            crossing = previous + before / (before - after) * (point - previous)
+            crossing[axis] = edge
+            output.append(crossing)
+        if after >= 0:
+            output.append(point)
+        previous, before = point, after
+    return output
+
+
+def crop_triangles(vertices, faces, bounds):
+    if not len(faces):
+        return vertices[:0], faces
+    lower, upper = np.asarray(bounds).reshape(2, 2)
+    xy = vertices[:, :2]
+    points_inside = np.all((xy >= lower) & (xy <= upper), axis=1)
+    inside = points_inside[faces].all(axis=1)
+    remaining = vertices[faces[~inside]]
+    positions = remaining[:, :, :2]
+    touches = np.all(positions.max(axis=1) >= lower, axis=1) & np.all(
+        positions.min(axis=1) <= upper, axis=1
+    )
+    clipped = []
+    for polygon in remaining[touches]:
+        for axis, edge, sign in (
+            (0, lower[0], 1),
+            (1, lower[1], 1),
+            (0, upper[0], -1),
+            (1, upper[1], -1),
+        ):
+            polygon = _clip_edge(polygon, axis, edge, sign)
+            if len(polygon) < 3:
+                break
+        clipped.extend((polygon[0], a, b) for a, b in pairwise(polygon[1:]))
+    used, kept = np.unique(faces[inside], return_inverse=True)
+    if not clipped:
+        return vertices[used], kept.reshape(-1, 3)
+    extra = np.asarray(clipped).reshape(-1, 3)
+    new_faces = np.arange(len(used), len(used) + len(extra)).reshape(-1, 3)
+    return np.vstack((vertices[used], extra)), np.vstack(
+        (kept.reshape(-1, 3), new_faces)
+    )

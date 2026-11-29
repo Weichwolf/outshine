@@ -1,0 +1,109 @@
+"""Subtract a vertically swept floor from other triangle surfaces."""
+
+from collections import defaultdict
+
+import numpy as np
+import shapely
+
+
+def _opening(planes, origin, edges):
+    polygon = np.array([[0, 0], [1, 0], [0, 1]], dtype=float)
+    normal, offset = planes[:, :3], planes[:, 3]
+    projected = normal @ edges.T
+    height = normal @ origin + offset
+    for direction, start in zip(projected, height, strict=True):
+        distances = polygon @ direction + start
+        if distances.max() < -1e-9:
+            return None
+        if distances.min() >= -1e-9:
+            continue
+        clipped = []
+        previous, before = polygon[-1], distances[-1]
+        for point, after in zip(polygon, distances, strict=True):
+            if before * after < 0:
+                clipped.append(
+                    previous + before / (before - after) * (point - previous)
+                )
+            if after >= 0:
+                clipped.append(point)
+            previous, before = point, after
+        if len(clipped) < 3:
+            return None
+        polygon = np.asarray(clipped)
+    return shapely.Polygon(polygon)
+
+
+class ClearanceCut:
+    def __init__(self, floor, clearance):
+        self.index = shapely.STRtree(shapely.polygons(floor[:, :, :2]))
+        self.z_min = floor[:, :, 2].min(axis=1)
+        self.z_max = floor[:, :, 2].max(axis=1) + clearance
+        corners = floor[:, 0]
+        sides = np.roll(floor, -1, axis=1) - floor
+        upward = np.cross(sides[:, 0], sides[:, 1])
+        orientation = np.sign(upward[:, 2])
+        upward *= orientation[:, None] / np.linalg.norm(upward, axis=1)[:, None]
+        inward = np.stack((-sides[:, :, 1], sides[:, :, 0], sides[:, :, 0] * 0), axis=2)
+        inward *= (
+            orientation[:, None, None] / np.linalg.norm(inward, axis=2)[:, :, None]
+        )
+        side_offset = -np.einsum("ijk,ijk->ij", inward, floor)
+        floor_offset = -np.einsum("ij,ij->i", upward, corners)
+        self.planes = np.column_stack(
+            (
+                np.dstack((inward, side_offset)),
+                np.c_[upward, floor_offset][:, None, :],
+                np.c_[-upward, -floor_offset + clearance * upward[:, 2]][:, None, :],
+            )
+        )
+
+    def subtract(self, vertices, faces):
+        vertices, faces = np.asarray(vertices), np.asarray(faces)
+        if not len(faces):
+            return vertices, faces
+        triangles = vertices[faces]
+        xy = triangles[:, :, :2]
+        bounds = shapely.box(*np.c_[xy.min(axis=1), xy.max(axis=1)].T)
+        candidates = defaultdict(list)
+        face_ids, prism_ids = self.index.query(bounds)
+        z = triangles[:, :, 2]
+        possible = (z.max(axis=1)[face_ids] >= self.z_min[prism_ids]) & (
+            z.min(axis=1)[face_ids] <= self.z_max[prism_ids]
+        )
+        for face, prism in zip(face_ids[possible], prism_ids[possible], strict=True):
+            candidates[face].append(prism)
+        if not candidates:
+            return vertices, faces
+        unit = shapely.Polygon(((0, 0), (1, 0), (0, 1)))
+        keep = np.ones(len(faces), dtype=bool)
+        fragments = []
+        for face, prisms in candidates.items():
+            origin = triangles[face, 0]
+            edges = triangles[face, 1:] - origin
+            openings = [
+                cut
+                for prism in prisms
+                if (cut := _opening(self.planes[prism], origin, edges)) is not None
+            ]
+            if not openings:
+                continue
+            keep[face] = False
+            area = unit.difference(
+                shapely.union_all(openings, grid_size=1e-9), grid_size=1e-9
+            )
+            if not area.is_empty:
+                triangles_2d = shapely.orient_polygons(
+                    shapely.constrained_delaunay_triangles(area)
+                )
+                xy = shapely.get_coordinates(triangles_2d).reshape(-1, 4, 2)[:, :3]
+                fragments.append(origin + xy.reshape(-1, 2) @ edges)
+        if keep.all():
+            return vertices, faces
+        original, kept = np.unique(faces[keep], return_inverse=True)
+        if not fragments:
+            return vertices[original], kept.reshape(-1, 3)
+        points = np.vstack(fragments)
+        new_faces = np.arange(len(original), len(original) + len(points)).reshape(-1, 3)
+        return np.vstack((vertices[original], points)), np.vstack(
+            (kept.reshape(-1, 3), new_faces)
+        )
