@@ -31,6 +31,7 @@ class SurfacePlatform:
     elevation: np.ndarray
     crossfall: float
     landing: tuple[np.ndarray, float, float] | None = None
+    approach: shapely.LineString | None = None
 
     @property
     def retaining_edge(self):
