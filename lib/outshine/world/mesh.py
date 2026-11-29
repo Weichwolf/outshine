@@ -306,6 +306,15 @@ def station_envelope(meshes, form, view, neighbours, front, wall_ground):
             lambda xy: np.full(len(xy), hall.floor + BALLAST_DEPTH),
             BALLAST_DEPTH,
         )
+    if hall.platform is not None:
+        for platform in polygons(hall.platform):
+            slab(
+                meshes,
+                "paving",
+                platform,
+                lambda xy: np.full(len(xy), hall.platform_top),
+                hall.platform_top - hall.floor,
+            )
 
 
 def passage_ceilings(meshes, polygon, passages, corridor, storey_top, grade, wall):
@@ -636,6 +645,7 @@ def ground_surfaces(
     covered_walks=(),
     track_wall_ground=False,
     structures=(),
+    building_volumes=(),
     viaducts=(),
     blend_mineral_trails=False,
     sand_area=None,
@@ -909,7 +919,7 @@ def ground_surfaces(
         source.features,
         extent,
         bodies,
-        structures,
+        building_volumes,
         reserved_decks,
         vertices,
         quads,
@@ -1420,6 +1430,25 @@ def assemble(
                 item for item in passages[polygon] if item.crown_m + 0.4 < ridge
             ]
     meshes.covered_walks = tuple(item for group in passages.values() for item in group)
+    forms = []
+    form_tags = []
+    for polygon, properties, wall in buildings:
+        floor = properties.get("render_min_height", 0)
+        roof = properties.get("render_height", 0)
+        if roof > floor:
+            forms.append(
+                building_form(
+                    polygon,
+                    floor,
+                    roof,
+                    source,
+                    by_footprint.get(polygon) if floor == 0 else None,
+                    passages.get(polygon, ()),
+                    wall,
+                    groups.get(polygon),
+                )
+            )
+            form_tags.append(properties)
     (
         approaches,
         carried,
@@ -1446,6 +1475,9 @@ def assemble(
         covered_walks=meshes.covered_walks,
         track_wall_ground=bool(buildings),
         structures=geometries,
+        building_volumes=[
+            volume for form in forms for volume in form.volumes(form.top)
+        ],
         viaducts=(*viaducts, *meshes.road_bridges, *meshes.bridge_networks),
         blend_mineral_trails=blend_mineral_trails,
         sand_area=sand_area,
@@ -1473,30 +1505,15 @@ def assemble(
         if junctions and foundations
         else None
     )
-    forms = []
-    form_tags = []
-    for polygon, properties, wall in buildings:
-        floor = properties.get("render_min_height", 0)
-        roof = properties.get("render_height", 0)
-        if roof > floor:
-            foundation = by_footprint.get(polygon) if floor == 0 else None
-            if foundation is not None and bank_ground is not None:
-                bed = bank_ground.minimum(polygon.boundary)
+    if bank_ground is not None:
+        for i, form in enumerate(forms):
+            foundation = form.foundation
+            if foundation is not None:
+                bed = bank_ground.minimum(form.polygon.boundary)
                 if bed < foundation.sole_m:
-                    foundation = replace(foundation, sole_m=bed - SINK_M)
-            forms.append(
-                building_form(
-                    polygon,
-                    floor,
-                    roof,
-                    source,
-                    foundation,
-                    passages.get(polygon, ()),
-                    wall,
-                    groups.get(polygon),
-                )
-            )
-            form_tags.append(properties)
+                    forms[i] = replace(
+                        form, foundation=replace(foundation, sole_m=bed - SINK_M)
+                    )
     station_halls, station_tracks = plan_station_halls(
         source.features, rail_decks, forms, rail_approaches
     )
@@ -1559,6 +1576,9 @@ def assemble(
             for deck in (*viaducts, *meshes.road_bridges, *meshes.bridge_networks)
         ),
     )
+    station_platforms = shapely.union_all(
+        [hall.platform for hall in station_halls.values() if hall.platform is not None]
+    )
     profiled_roads = {
         way
         for deck in (*meshes.road_bridges, *meshes.bridge_networks)
@@ -1599,6 +1619,8 @@ def assemble(
                 clipped = clipped.buffer(width / 2, cap_style="flat")
             if bridge and level in bridges:
                 clipped = clipped.difference(bridges[level])
+            if level > 0 and prop.get("subclass") == "platform":
+                clipped = clipped.difference(station_platforms)
             if bridge and prop.get("class") in ROAD_WIDTH and material == "road":
                 clipped = clipped.difference(bodies)
             if bridge:

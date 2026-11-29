@@ -1,7 +1,7 @@
 """Infer elevated station openings from continuous rail and mapped platforms."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
@@ -10,16 +10,19 @@ from shapely.ops import substring
 from outshine.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
+    STATION_CLEARANCE,
     deck_rail_mode,
     track_centreline,
 )
 from outshine.transport.rail_approaches import rail_neighbors
-from outshine.transport.rail_hardware import build_rail_hardware
+from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED, build_rail_hardware
 
 PORTAL_HALF_WIDTH = 1.95
-STATION_CLEARANCE = 4.5
 MINIMUM_LINTEL = 0.35
 CONTACT_TOLERANCE = 2e-6
+PLATFORM_REACH_M = 4.0
+BOARDING_HEIGHT_M = 0.8
+BOARDING_EDGE_TOLERANCE_M = 0.8
 
 
 @dataclass(frozen=True)
@@ -28,6 +31,11 @@ class StationHall:
     ballast: shapely.Geometry
     floor: float
     ceiling: float
+    platform: shapely.Geometry | None = None
+
+    @property
+    def platform_top(self):
+        return self.floor + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED + BOARDING_HEIGHT_M
 
 
 def rail_inside_station(raw, track, end, outline, neighbors):
@@ -63,6 +71,33 @@ def track_opening(route, half_width):
     outside = xy[0] - direction / np.linalg.norm(direction) * half_width
     extended = shapely.LineString(np.vstack((outside, xy)))
     return extended.buffer(half_width, cap_style="flat", join_style="mitre")
+
+
+def with_station_platform(hall, outline, platforms, solid, forms):
+    adjacent = platforms.query(hall.openings, "dwithin", BOARDING_EDGE_TOLERANCE_M)
+    candidates = platforms.geometries[adjacent]
+    areas = [shape for shape in candidates if shape.geom_type.endswith("Polygon")]
+    if not areas:
+        return hall
+    platform = shapely.union_all(areas).intersection(
+        outline.intersection(hall.openings.buffer(PLATFORM_REACH_M, quad_segs=2))
+    )
+    transfer = hall.openings.buffer(BOARDING_EDGE_TOLERANCE_M, quad_segs=2)
+    boarding_edge = platform.buffer(BOARDING_EDGE_TOLERANCE_M, quad_segs=2)
+    platform = platform.union(transfer.intersection(boarding_edge)).intersection(
+        outline
+    )
+    conflicts = [
+        other.polygon
+        for index in solid.query(platform, "intersects")
+        if (other := forms[index]).polygon != outline
+        and other.bottom < hall.ceiling
+        and other.top > hall.floor
+    ]
+    boarded = platform.difference(shapely.union_all([hall.openings, *conflicts]))
+    if boarded.is_empty:
+        return hall
+    return replace(hall, openings=hall.openings.union(boarded), platform=boarded)
 
 
 def plan_station_halls(features, decks, forms, approaches):
@@ -196,4 +231,10 @@ def plan_station_halls(features, decks, forms, approaches):
                 beds = bearing if existing is None else existing.ballast.union(bearing)
                 halls[outline] = StationHall(all_openings, beds, floor, ceiling)
                 routes[(track, end)] = centreline
-    return halls, routes
+    return (
+        {
+            outline: with_station_platform(hall, outline, platforms, solid, forms)
+            for outline, hall in halls.items()
+        },
+        routes,
+    )
