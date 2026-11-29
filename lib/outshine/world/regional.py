@@ -514,7 +514,7 @@ def regional_transport(
     local_approaches=(),
     connect_bridgeheads=None,
 ):
-    dem = Elevation(receipts)
+    dem = source.elevation(receipts)
     features, water_shapes, originals = [], [], []
     nearby = {}
     reach = 2.5 * focal
@@ -592,7 +592,7 @@ def regional_transport(
         extra = connect_bridgeheads(spans, receipts)
         if extra:
             receipts = [*receipts, *extra]
-            dem = Elevation(receipts)
+            dem = source.elevation(receipts)
             for row in extra:
                 collect(row)
             water = shapely.union_all(water_shapes)
@@ -818,7 +818,7 @@ def regional_meshes(
 def skyline_meshes(source, receipts, focal, radius):
     if not receipts:
         return
-    dem = Elevation(receipts)
+    dem = source.elevation(receipts)
     for receipt in receipts:
         if receipt["kind"] == "vector":
             nw, se = tile_rect(source, receipt["tile"])

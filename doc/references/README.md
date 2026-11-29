@@ -244,6 +244,13 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [FHWA, Oberflächenrauheit](https://www.fhwa.dot.gov/pavement/t504036.cfm) ·
   [Parks Australia, Ubirr](https://kakadu.gov.au/things-do/activities/walks/ubirr-walk/)
 
+- **Sandsteinstufen und Geländeauflösung am Ubirr**. Das LiDAR-Geländemodell
+  von Geoscience Australia dient als Referenz für die Form und Neigung der
+  Sandsteinflanken. Outshine nutzt dafür höher aufgelöste Mapterhorn-Kacheln
+  und behält einen gemeinsamen Höhenbezug für Boden und Wege.
+  [Geoscience Australia, 5-m-LiDAR](https://ecat.ga.gov.au/geonetwork/srv/api/records/22be4b55-2466-4320-e053-10a3070a5236) ·
+  [Mapterhorn, Abdeckung](https://mapterhorn.com/coverage/)
+
 - **Patagonische Gebüsche und Horstgrassteppen**. Die chilenische Karte von
   Luebert und Pliscoff ergänzt den Vegetationsatlas um potenzielle
   Pflanzengesellschaften. WorldCover und OSM liefern die heutige Bedeckung

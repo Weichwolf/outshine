@@ -8,12 +8,13 @@ import shapely
 from shapely.geometry import box, shape
 
 from outshine.buildings.building_footprints import building_footprints
-from outshine.places.height import Elevation
+from outshine.places.height import Elevation, ElevationDetail
 from outshine.places.sources import (
     acquire,
     covering_tiles,
     decode_vector,
     tile_geography,
+    tile_tuple,
 )
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
 from outshine.transport.bridge_approaches import mapped_approaches
@@ -37,14 +38,37 @@ from .road_terrain import (
 LOCAL_LAYERS = (*ROAD_LAYERS, "landcover")
 
 
+def terrain_detail_sources(tiles, cache, pins):
+    if not isinstance(tiles, (list, tuple)) or len(tiles) > 64:
+        raise ValueError("expected up to 64 explicitly selected terrain detail tiles")
+    if not tiles:
+        return []
+    tiles = sorted({tile_tuple(tile) for tile in tiles})
+    if tiles[0][0] <= 12 or tiles[0][0] != tiles[-1][0]:
+        raise ValueError("terrain detail requires one zoom above local terrain zoom 12")
+    receipts = []
+    for tile in tiles:
+        url = "https://tiles.mapterhorn.com/" + "/".join(map(str, tile)) + ".webp"
+        if pins is not None and url not in pins:
+            raise ValueError(f"Unpinned terrain detail source: {url}")
+        receipt = acquire(("elevation", tile, url), cache, fetch=True, pins=pins)
+        if pins is not None and receipt.get("sha256") != pins[url]:
+            raise ValueError(f"Changed terrain detail source: {url}")
+        receipts.append(receipt)
+    return receipts
+
+
 class LocalScene:
-    def __init__(self, place, snapshot, cache, radius, *, pins=None):
+    def __init__(self, place, snapshot, cache, radius, *, pins=None, detail_tiles=()):
         self.lat, self.lon = place["latitude"], place["longitude"]
         self.metres = metres_at(self.lat)
         self.receipts = []
         self.features = []
         self._radius = radius
-        self.dem = Elevation([])
+        self.detail_receipts = terrain_detail_sources(detail_tiles, Path(cache), pins)
+        self.terrain_detail = (
+            ElevationDetail(self.detail_receipts) if self.detail_receipts else None
+        )
         transport_tiles = {}
         vectors = {}
         ground_tiles = terrain_halo(terrain_tiles(self.lat, self.lon, radius))
@@ -87,7 +111,7 @@ class LocalScene:
                             transport_tiles[tile] = data["transportation"]
                         self.add_features(receipt, extent, data)
             if kind == "elevation":
-                self.dem = Elevation(self.receipts)
+                self.dem = self.elevation(self.receipts)
         self.datum = float(self.dem.sample(self.lat, self.lon))
         east, north = (radius + max(ROAD_WIDTH.values()) / 2) / self.metres
         bounds = (
@@ -96,6 +120,9 @@ class LocalScene:
         )
         self.transport_graph = route_graph(transport_tiles, bounds=bounds)
         self.road_terrain = RoadTerrain(self, vectors)
+
+    def elevation(self, receipts):
+        return Elevation(receipts, detail=self.terrain_detail)
 
     def height(self, xy):
         return self._height(xy, allow_missing=False)

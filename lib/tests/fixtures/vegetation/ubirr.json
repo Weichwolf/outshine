@@ -6,6 +6,12 @@
   "vertical_fov_deg": 54,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "ubirr-sources.json",
+  "terrain_detail_tiles": [
+    [14, 14242, 8760],
+    [14, 14242, 8761],
+    [14, 14243, 8760],
+    [14, 14243, 8761]
+  ],
   "places": [
     {
       "id": "Ubirr-Near",

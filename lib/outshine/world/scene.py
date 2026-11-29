@@ -17,7 +17,6 @@ from outshine.materials.aeolian_sand import (
 )
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
-from outshine.places.height import Elevation
 from outshine.terrain.granodiorite import ROCK_MATERIAL, rock_field
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
@@ -291,7 +290,7 @@ def reference_water(source, transport, domain, radius, controls):
             ):
                 yield name, shapely.make_valid(shape).intersection(bounds), tags
 
-    dem = Elevation([*source.receipts, *transport.receipts])
+    dem = source.elevation([*source.receipts, *transport.receipts])
 
     def regional_height(points):
         lon, lat = (points / source.metres + [source.lon, source.lat]).T
@@ -324,7 +323,12 @@ class ReferenceScene:
             raise ValueError("camera exposure requires finite compensation in stops")
         pins = config.get("source_pins")
         self.source = LocalScene(
-            place, config["source_snapshot"], cache, 250, pins=pins
+            place,
+            config["source_snapshot"],
+            cache,
+            250,
+            pins=pins,
+            detail_tiles=config.get("terrain_detail_tiles", ()),
         )
         domain = shapely.box(-250, -250, 250, 250)
         self.viaducts = local_viaducts(
@@ -395,7 +399,13 @@ class ReferenceScene:
             region,
             pins,
         )
-        self._base_receipts = (*self.source.receipts, *receipts, *region, *self.skyline)
+        self._base_receipts = (
+            *self.source.receipts,
+            *self.source.detail_receipts,
+            *receipts,
+            *region,
+            *self.skyline,
+        )
         if pins is not None:
             for row in self._base_receipts:
                 url = row["url"]
