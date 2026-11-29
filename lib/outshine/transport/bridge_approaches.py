@@ -39,6 +39,7 @@ class BridgeFeeder:
     ground: BridgeApproach
     grade: float
     owned_axes: tuple[tuple[int, shapely.LineString], ...]
+    outbound: bool = False
 
 
 def _tie_in(approach, width):
@@ -178,35 +179,42 @@ def mapped_bridge_ramps(graph, project, ground_approaches, *, mode="motor"):
     return result
 
 
+def _enters_bridge_outline(current, following, layer, outline, position):
+    if current.point == following.point or following.domain[1] != layer:
+        return False
+    a, b = position(current), position(following)
+    if outline.covers(shapely.Point(a)) or not outline.covers(shapely.Point(b)):
+        return False
+    crossing = shapely.LineString([a, b]).intersection(outline.boundary)
+    return crossing.geom_type == "Point" and not crossing.is_empty
+
+
 def _feeder_walk(portal, next_nodes, layer, outline, position):
-    current = portal.structure
-    nodes = [current]
-    seen = {current}
-    required = portal.structure_next
-    while len(nodes) <= 64:
+    pending = [((portal.structure,), False)]
+    selected = None
+    for _ in range(128):
+        if not pending:
+            return selected
+        nodes, branched = pending.pop()
+        if len(nodes) > 64:
+            continue
+        current = nodes[-1]
         choices = [
             node
             for node in next_nodes[current]
-            if node not in seen
+            if node not in nodes
             and node.cut is None
-            and (required is None or node.point == required)
+            and (len(nodes) > 1 or node.point == portal.structure_next)
         ]
-        if len(choices) != 1:
-            return None
-        following = choices[0]
-        if current.point != following.point and following.domain[1] == layer:
-            a, b = position(current), position(following)
-            if not outline.covers(shapely.Point(a)) and outline.covers(
-                shapely.Point(b)
-            ):
-                crossing = shapely.LineString([a, b]).intersection(outline.boundary)
-                if crossing.geom_type != "Point" or crossing.is_empty:
+        branched |= len(choices) > 1
+        for following in choices:
+            route = (*nodes, following)
+            if _enters_bridge_outline(current, following, layer, outline, position):
+                if selected is not None:
                     return None
-                return (current, following), (*nodes, following)
-        nodes.append(following)
-        seen.add(following)
-        current = following
-        required = None
+                selected = (current, following), route, branched
+            else:
+                pending.append((route, branched))
     return None
 
 
@@ -239,6 +247,7 @@ def mapped_bridge_feeders(graph, project, approaches, layer, outline):
         return project(*geography(node.point))[0]
 
     groups = defaultdict(list)
+    exits_from_forks = set()
     for portal in graph.portals:
         node = portal.structure
         if node.domain[2] != "bridge" or node.domain[1] > layer:
@@ -256,7 +265,7 @@ def mapped_bridge_feeders(graph, project, approaches, layer, outline):
             route = _feeder_walk(portal, edges, layer, outline, position)
             if route is None:
                 continue
-            joint, nodes = route
+            joint, nodes, branched = route
             properties = tags.get(nodes[:2])
             if properties is None:
                 continue
@@ -269,13 +278,21 @@ def mapped_bridge_feeders(graph, project, approaches, layer, outline):
                     axis = shapely.LineString(points)
                     if axis.length:
                         owned.append((level, axis))
-            groups[sense, joint].append(
+            group_key = sense, joint
+            if sense < 0 and branched:
+                exits_from_forks.add(group_key)
+            groups[group_key].append(
                 BridgeFeeder(
                     shapely.LineString(xy),
                     carriageway_width(properties),
                     ground,
                     GRADE_LIMITS[properties["class"]],
                     tuple(owned),
+                    outbound=sense < 0,
                 )
             )
-    return tuple(tuple(group) for group in groups.values() if len(group) > 1)
+    return tuple(
+        tuple(group)
+        for key, group in groups.items()
+        if len(group) > 1 or key in exits_from_forks
+    )
