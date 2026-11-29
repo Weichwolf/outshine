@@ -17,6 +17,15 @@ from outshine.materials.aeolian_sand import (
 )
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.terrain.evaporite import (
+    EVAPORITE_BLENDS,
+    EVAPORITE_PATH,
+    EVAPORITE_ROAD,
+    EVAPORITE_SURFACES,
+    EVAPORITE_UNIT,
+    evaporite_weights,
+)
+from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.granodiorite import GRANODIORITE_UNITS, ROCK_MATERIAL, rock_field
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
@@ -32,11 +41,11 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.horizon import HORIZON_RANGE_M, terrain_horizon
 from outshine.terrain.horizon_cover import distant_cover
+from outshine.terrain.native_tracks import MONGOLIAN_MANCHURIAN_GRASSLAND, NATIVE_ROAD
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
     SANDSTONE_BLOCK,
     SANDSTONE_SURFACES,
-    SandstoneExposure,
     mapped_sandstone,
     sandstone_weights,
 )
@@ -505,6 +514,18 @@ class ReferenceScene:
             else None
         )
         self.soil_surfaces = soil_surfaces(sample, utc)
+        self.evaporite_atlas = (
+            atlas
+            if sample and sample.geology and sample.geology.map_unit == EVAPORITE_UNIT
+            else None
+        )
+        self.native_road_material = (
+            EVAPORITE_ROAD
+            if self.evaporite_atlas is not None
+            else NATIVE_ROAD
+            if sample and sample.ecoregion_id == MONGOLIAN_MANCHURIAN_GRASSLAND
+            else None
+        )
         self.sand, self.sand_footprint = (
             sand_deposit(
                 atlas,
@@ -559,7 +580,9 @@ class ReferenceScene:
             blend_mineral_trails=(
                 self.soil_surfaces is MOJAVE_SURFACES
                 or self.soil_surfaces is SONORAN_SURFACES
+                or self.evaporite_atlas is not None
             ),
+            native_dirt=self.native_road_material is not None,
             sand_area=self.sand_area,
             substrate_breaks=substrate_breaks,
         )
@@ -639,7 +662,7 @@ class ReferenceScene:
             if atlas is not None
             else None
         )
-        self.sandstone_blends = {}
+        self.substrate_blends = {}
         self.weather = place.get("weather", config.get("weather", "clear"))
         observed = place.get("observed_weather")
         weather_state = WeatherState(**observed) if observed is not None else None
@@ -1038,18 +1061,23 @@ class ReferenceScene:
                 yield from apply(name, vertices, faces)
             return
         for name, vertices, faces in surfaces:
-            mixed = SANDSTONE_SURFACES.get(name)
-            if mixed is not None and len(faces) and self.sandstone_exposure is not None:
+            if self.evaporite_atlas is not None:
+                mixed = EVAPORITE_SURFACES.get(name)
+                exposure = self.evaporite_exposure if mixed else None
+            else:
+                mixed = SANDSTONE_SURFACES.get(name)
+                exposure = self.sandstone_exposure if mixed else None
+            if exposure is not None and len(faces):
                 points = np.asarray(vertices)
-                weights = self.sandstone_exposure.sample(points[:, :2])
+                weights = exposure.sample(points[:, :2])
                 triangles = np.asarray(faces)
                 exposed = (weights[triangles] > 0).any(axis=1)
                 if exposed.any():
                     rock = triangles[exposed]
                     used, indices = np.unique(rock, return_inverse=True)
-                    bedded = points[used]
-                    self.sandstone_blends[id(bedded)] = weights[used]
-                    yield mixed, bedded, indices.reshape(rock.shape)
+                    visible = points[used]
+                    self.substrate_blends[id(visible)] = weights[used]
+                    yield mixed, visible, indices.reshape(rock.shape)
                     if exposed.all():
                         continue
                     faces = triangles[~exposed]
@@ -1073,10 +1101,38 @@ class ReferenceScene:
         )
         if not weights.any():
             return None
-        return SandstoneExposure(weights.reshape(points.shape[:2]), points[0, 0], pitch)
+        return TerrainExposure(weights.reshape(points.shape[:2]), points[0, 0], pitch)
+
+    @cached_property
+    def evaporite_exposure(self):
+        if self.evaporite_atlas is None or self.open_cover is None:
+            return None
+        window = raster_window(self.open_cover, "geology")
+        if window is None:
+            return None
+        points, pitch, _ = window
+        weights = evaporite_weights(self.evaporite_atlas, self.source, points)
+        return TerrainExposure(weights, points[0, 0], pitch) if weights.any() else None
+
+    def native_route(self, name):
+        if name == "unpaved road" and self.local.native_tracks is not None:
+            return self.native_road_material, self.local.native_tracks.footprint
+        if name == "unpaved path" and self.evaporite_atlas is not None:
+            return EVAPORITE_PATH, self.local.native_footpaths
+        return None, None
 
     def local_material(self, name, vertices, faces):
         base = self.soil_surfaces.get(name, name)
+        tread, native = self.native_route(name)
+        if native is not None and not native.is_empty and len(faces):
+            triangles = np.asarray(faces, dtype=int).reshape(-1, 3)
+            centres = np.asarray(vertices)[triangles, :2].mean(axis=1)
+            worn = shapely.intersects_xy(native, *centres.T)
+            if worn.any():
+                yield tread, vertices, triangles[worn]
+                if worn.all():
+                    return
+                faces = triangles[~worn]
         if self.birch_atlas is not None:
             if name == "forest floor":
                 base = BIRCH_FLOOR
@@ -1308,8 +1364,15 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
-        if name in SANDSTONE_BLENDS:
-            return self.sandstone_blends[id(vertices)]
+        if name in SANDSTONE_BLENDS or name in EVAPORITE_BLENDS:
+            return self.substrate_blends[id(vertices)]
+        if name in (NATIVE_ROAD, EVAPORITE_ROAD):
+            return self.local.native_tracks.wear(vertices)
+        if name == EVAPORITE_PATH:
+            edge = self.local.mineral_trail_edges
+            if edge is None:
+                return None
+            return 0.82 * (1 - margin_weights(edge, vertices, MINERAL_TRAIL_SHOULDER_M))
         if name in (OUTCROP_BED_MATERIAL, REEF_BED_MATERIAL):
             return self.bed_material_blends[id(vertices)][1]
         if name == ROCK_BED_MATERIAL:

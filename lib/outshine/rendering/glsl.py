@@ -20,6 +20,7 @@ from outshine.materials.detail_coordinates import (
 from outshine.materials.ground_detail import (
     BARK_BOX_BLEND,
     DETAIL_TINTS,
+    FINE_DETAIL_FADE_M,
     PLANAR_DETAILS,
     SURFACE_DETAIL,
     detail_scale,
@@ -820,6 +821,7 @@ def draw_surfaces(
         prog["hasShoreSubstrate"].value = shore
         prog["hasGroundBlend"].value = target is not None
         prog["hasDetail"].value = detail is not None
+        prog["detailFadeM"].value = FINE_DETAIL_FADE_M.get(detail, 0.0)
         prog["detailVaried"].value = detail in VARIED_DETAILS
         prog["blendDetailAxes"].value = base.endswith(" bark") or detail in (
             "granodiorite",
@@ -838,6 +840,7 @@ def draw_surfaces(
                 prog["detailBroadOffset"].value = tuple(frame.offset(broad))
         if target is not None:
             overlay = SURFACE_DETAIL[target]
+            prog["overlayFadeM"].value = FINE_DETAIL_FADE_M.get(overlay, 0.0)
             prog["overlayScale"].value = surface_detail_scale(overlay, target)
             prog["overlayColour"].value = SURFACES[target][0]
             prog["overlayTint"].value = DETAIL_TINTS.get(overlay, (1, 1, 1))

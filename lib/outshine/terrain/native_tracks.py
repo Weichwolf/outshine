@@ -1,0 +1,96 @@
+"""Material wear on unpaved routes made from the surrounding ground."""
+
+from dataclasses import dataclass
+
+import numpy as np
+import shapely
+
+from .ground_surface import (
+    at_grade_width,
+    clip_route_areas,
+    margin_weights,
+    path_material,
+    route_area,
+)
+
+NATIVE_SURFACES = {"unpaved", "ground", "dirt", "earth", "sand"}
+MONGOLIAN_MANCHURIAN_GRASSLAND = 734
+NATIVE_ROAD = "native wheel track"
+NATIVE_TREAD = "compacted native soil"
+TYRE_OFFSET_M = 0.79
+TYRE_CORE_M = 0.12
+TYRE_MARGIN_M = 0.38
+
+
+@dataclass(frozen=True, slots=True)
+class NativeTracks:
+    footprint: shapely.Geometry
+    tyres: shapely.Geometry
+
+    def breaks(self):
+        if self.tyres.is_empty:
+            return (self.footprint.boundary,)
+        return (
+            self.footprint.boundary,
+            self.tyres,
+            *(
+                self.tyres.buffer(width, quad_segs=2).boundary.intersection(
+                    self.footprint
+                )
+                for width in (TYRE_CORE_M, TYRE_MARGIN_M)
+            ),
+        )
+
+    def wear(self, vertices):
+        if self.tyres.is_empty:
+            return np.zeros(len(vertices), dtype="f4")
+        weight = margin_weights(self.tyres, vertices, TYRE_MARGIN_M)
+        return np.minimum(weight * (TYRE_MARGIN_M / (TYRE_MARGIN_M - TYRE_CORE_M)), 1)
+
+
+def native_tracks(features, carriageway):
+    if carriageway.is_empty:
+        return None
+    native, imported, axes = [], [], []
+    for geometry, tags in features:
+        width = at_grade_width(tags)
+        if (
+            width is None
+            or tags["class"] == "path"
+            or not geometry.intersects(carriageway)
+        ):
+            continue
+        surface = tags.get("surface")
+        if surface not in NATIVE_SURFACES:
+            if surface in {"compacted", "fine_gravel", "gravel", "pebblestone"}:
+                imported.append(route_area(geometry, width))
+            continue
+        native.append(route_area(geometry, width))
+        if geometry.geom_type.endswith("LineString"):
+            axes.append(geometry)
+    footprint = clip_route_areas(native, carriageway).difference(
+        shapely.union_all(imported)
+    )
+    if footprint.is_empty:
+        return None
+    network = shapely.line_merge(shapely.union_all(axes))
+    tyres = shapely.union_all(
+        [
+            shapely.offset_curve(network, offset, quad_segs=2)
+            for offset in (-TYRE_OFFSET_M, TYRE_OFFSET_M)
+        ]
+    ).intersection(footprint)
+    return NativeTracks(footprint, tyres)
+
+
+def native_footpaths(features, unpaved):
+    areas = [
+        route_area(geometry, width)
+        for geometry, tags in features
+        if (width := at_grade_width(tags)) is not None
+        and tags["class"] == "path"
+        and path_material(tags) == "unpaved path"
+        and tags.get("surface") in NATIVE_SURFACES | {None}
+        and geometry.intersects(unpaved)
+    ]
+    return clip_route_areas(areas, unpaved)

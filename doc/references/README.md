@@ -267,6 +267,26 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Alligator Rivers Region, Geländeformen](https://www.agriculture.gov.au/sites/default/files/documents/alligator-rivers-region.pdf) ·
   [Ubirr-Feldaufnahme vom August 2019](https://ris.cdu.edu.au/ws/portalfiles/portal/68621707/Thesis_CDU_Tarbett_Buckley_C.pdf#page=189)
 
+- **Unbefestigte Fahrspuren in trockenen Offenlandschaften**. Die
+  Aufnahme aus Hustai zeigt freiliegenden Boden in den beiden Radspuren und
+  Gras im weniger befahrenen Mittelstreifen. Die Fotos aus dem Valle de la
+  Luna zeigen Spuren im örtlichen Sediment und einen gesondert geschotterten
+  Zufahrtsabschnitt. Outshine nutzt diese Unterscheidung für Verdichtung,
+  Fahrspuren und die Wahl eines eigenen Belags.
+  [Hustai-Feldaufnahme](https://commons.wikimedia.org/wiki/File:Hustai_National_Park_20.JPG) ·
+  [Valle de la Luna, Chile Travel](https://www.chile.travel/en/blog-en-2/visiting-moon-valley/) ·
+  [Geschotterte Zufahrt, Feldaufnahme](https://commons.wikimedia.org/wiki/File:Valle_de_La_Luna_6.jpg)
+
+- **Evaporithaltiges Sediment im Valle de la Luna**. Die Geologiekarte ordnet
+  den regionalen Sedimentkörper zu. Die Beschreibung der Cordillera de la
+  Sal und die Feldaufnahme stützen die Mischung aus rötlicher mineralischer
+  Matrix, kantigem Schutt und örtlich hellen Krusten. WorldCover grenzt
+  freiliegendes Substrat ein. Die kleinräumigen Krusten werden prozedural
+  verteilt.
+  [SERNAGEOMIN, Geología Base](https://lineasdebasepublicas.mma.gob.cl/datos_abiertos/dataset/geologia-base) ·
+  [Pananont et al., Cordillera de la Sal](https://doi.org/10.1029/2003TC001595) ·
+  [Feldaufnahme vom 24. Dezember 2016](https://commons.wikimedia.org/wiki/File:Valle_de_la_Luna-CTJ-IMG_6533.jpg)
+
 - **Eukalyptuswald im Top End**. Der Kakadu-Managementplan stützt die Auswahl
   von *Eucalyptus miniata* und *Eucalyptus tetrodonta* für offene Tieflandbestände
   mit Grasunterwuchs. EUCLID beschreibt die Blattformen und den artspezifischen

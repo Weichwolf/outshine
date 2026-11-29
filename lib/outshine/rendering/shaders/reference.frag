@@ -17,6 +17,7 @@ uniform sampler2D veil;
 uniform sampler2D detailMap;
 uniform vec3 detailScale;
 uniform vec3 detailTint;
+uniform float detailFadeM;
 uniform float barkBoxBlend;
 uniform bool hasDetail;
 uniform bool planarDetail;
@@ -26,6 +27,7 @@ uniform sampler2D shoreMap;
 uniform vec3 overlayColour;
 uniform vec3 overlayScale;
 uniform vec3 overlayTint;
+uniform float overlayFadeM;
 uniform bool hasShoreSubstrate;
 uniform vec4 shoreTransform;
 uniform vec4 wetMineral;
@@ -133,6 +135,13 @@ vec3 variedDetailPosition(float stretch, vec3 phase, vec3 offset) {
   vec3 metric=point*detailFrameScale;
   vec3 wave=vec3(dot(metric,detailWaves[0]),dot(metric,detailWaves[1]),dot(metric,detailWaves[2]));
   return metric+offset+stretch*waveMetres*sin(wave/stretch+phase);
+}
+
+vec4 filterFineDetail(vec4 fine, float fadeStart) {
+  if (fadeStart <= 0.)
+    return fine;
+  float fade = smoothstep(fadeStart, 2. * fadeStart, length(point - eye));
+  return mix(fine, vec4(.5, .9, .5, .5), fade);
 }
 
 vec4 boxDetail(vec3 normal, vec3 position, float span) {
@@ -403,6 +412,7 @@ void main(){
         broadUv = vec2(broadPoint.x+broadPoint.y,bedding+detailBroadOffset.z);
       }
       vec4 fine=blendDetailAxes ? boxDetail(objectNormal,finePoint,detailScale.x) : texture(detailMap,uv/detailScale.x);
+      fine = filterFineDetail(fine, detailFadeM);
       if (hasShoreSubstrate)
         mineralGrain=clamp(fine.r*crustGrain.x+crustGrain.y,0.,1.);
       float macro=blendDetailAxes ? boxDetail(objectNormal,broadPoint,detailScale.y).a : texture(detailMap,broadUv/detailScale.y).a;
@@ -421,7 +431,7 @@ void main(){
         overlayUv = detailCoordinates(objectNormal,overlayPoint);
         overlayBroadUv = detailCoordinates(objectNormal,overlayBroad);
       }
-      vec4 overlay = texture(overlayMap,overlayUv/overlayScale.x);
+      vec4 overlay = filterFineDetail(texture(overlayMap,overlayUv/overlayScale.x), overlayFadeM);
       float broad = texture(overlayMap,overlayBroadUv/overlayScale.y).a;
       float weight = pow(smoothstep(0.,1.,blendWeight),1.35 - .70 * overlay.a);
       vec3 albedo = overlayColour * overlay.r * (1.68 + .64 * broad) *

@@ -24,6 +24,7 @@ from outshine.materials.detail_coordinates import (
 from outshine.materials.ground_detail import (
     BARK_BOX_BLEND,
     DETAIL_TINTS,
+    FINE_DETAIL_FADE_M,
     PLANAR_DETAILS,
     SURFACE_DETAIL,
     detail_scale,
@@ -277,8 +278,28 @@ def detail_nodes(material, name, colour, surface):
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
     detail, macro = detail_texels(material, name)
+    packed, accent = detail.outputs["Color"], detail.outputs["Alpha"]
+    if start := FINE_DETAIL_FADE_M.get(name):
+        distance = nodes.new("ShaderNodeCameraData").outputs["View Distance"]
+        fade = nodes.new("ShaderNodeMapRange")
+        fade.clamp = True
+        fade.interpolation_type = "SMOOTHSTEP"
+        fade.inputs["From Min"].default_value = start
+        fade.inputs["From Max"].default_value = 2 * start
+        link(distance, fade.inputs["Value"])
+        packed_mix = nodes.new("ShaderNodeMixRGB")
+        packed_mix.inputs[2].default_value = (0.5, 0.9, 0.5, 1)
+        link(fade.outputs[0], packed_mix.inputs[0])
+        link(packed, packed_mix.inputs[1])
+        packed = packed_mix.outputs[0]
+        alpha_mix = nodes.new("ShaderNodeMix")
+        alpha_mix.data_type = "FLOAT"
+        alpha_mix.inputs[3].default_value = 0.5
+        link(fade.outputs[0], alpha_mix.inputs[0])
+        link(accent, alpha_mix.inputs[2])
+        accent = alpha_mix.outputs[0]
     channels = nodes.new("ShaderNodeSeparateColor")
-    link(detail.outputs["Color"], channels.inputs["Color"])
+    link(packed, channels.inputs["Color"])
     variance = nodes.new("ShaderNodeMath")
     variance.operation = "MULTIPLY_ADD"
     link(macro.outputs["Alpha"], variance.inputs[0])
@@ -297,7 +318,7 @@ def detail_nodes(material, name, colour, surface):
         pigment = nodes.new("ShaderNodeMixRGB")
         pigment.blend_type = "MULTIPLY"
         pigment.inputs[2].default_value = (*pigment_tint, 1)
-        link(detail.outputs["Alpha"], pigment.inputs[0])
+        link(accent, pigment.inputs[0])
         link(reflectance, pigment.inputs[1])
         reflectance = pigment.outputs["Color"]
     relief = nodes.new("ShaderNodeMath")
@@ -310,7 +331,7 @@ def detail_nodes(material, name, colour, surface):
         reflectance,
         channels.outputs["Green"],
         relief.outputs[0],
-        detail.outputs["Alpha"],
+        accent,
     )
 
 

@@ -981,11 +981,23 @@
             "latitude": -22.942482,
             "longitude": -68.303872
           }
+        },
+        {
+          "date": "2008-11-14",
+          "url": "https://commons.wikimedia.org/wiki/File:Valle_de_La_Luna_6.jpg",
+          "use": "Marked, gravelled access road in the same valley as a contrast to native soil tracks",
+          "sha256": "1748e4c71c8daecd51ac9bcf0aca9e50a2d430b5fc9f5b3d8e3845f78a448288",
+          "camera": {
+            "latitude": -22.909167,
+            "longitude": -68.323611
+          }
         }
       ],
       "habitat_references": [
         "https://www.conaf.cl/parque_nacionales/reserva-nacional-los-flamencos/",
-        "https://simbio.mma.gob.cl/CbaAP/VistaImpresion/1053"
+        "https://simbio.mma.gob.cl/CbaAP/VistaImpresion/1053",
+        "https://lineasdebasepublicas.mma.gob.cl/datos_abiertos/dataset/geologia-base",
+        "https://www.chile.travel/en/blog-en-2/visiting-moon-valley/"
       ],
       "checks": [
         "Retain vegetative absence where evidence supports barren ground",

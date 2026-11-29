@@ -77,6 +77,7 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 from outshine.terrain.lattice import lattice, terrain_height
+from outshine.terrain.native_tracks import native_footpaths, native_tracks
 from outshine.terrain.wall_ground import WallGround
 from outshine.transport.bridge_approach import earthwork_meshes
 from outshine.transport.bridge_banks import (
@@ -164,6 +165,8 @@ class Meshes(dict):
     sidewalk_terrain_edges = None
     mineral_trail_edges = None
     dirt_road_edges = None
+    native_tracks = None
+    native_footpaths = None
     meadow_woodland_edges = None
     skylight_foliage = None
 
@@ -716,6 +719,7 @@ def ground_surfaces(
     canopy_rails=(),
     viaducts=(),
     blend_mineral_trails=False,
+    native_dirt=False,
     sand_area=None,
     substrate_breaks=(),
 ):
@@ -1469,6 +1473,10 @@ def ground_surfaces(
         breaks.extend(building_stamps.breaks())
     dirt = roads["unpaved road"]
     if not dirt.is_empty:
+        if native_dirt:
+            meshes.native_tracks = native_tracks(paved, dirt)
+            if meshes.native_tracks is not None:
+                breaks.extend(meshes.native_tracks.breaks())
         occupied = shapely.union_all(
             [
                 extent.boundary,
@@ -1542,6 +1550,10 @@ def ground_surfaces(
         if not edges.is_empty:
             meshes.mineral_trail_edges = edges
             breaks.append(edges.buffer(width, quad_segs=4).boundary.intersection(trail))
+        if native_dirt and not trail.is_empty:
+            meshes.native_footpaths = native_footpaths(paved, trail)
+            if not meshes.native_footpaths.is_empty:
+                breaks.append(meshes.native_footpaths.boundary)
     for label, (material, cover) in enumerate(vegetation.items(), cover_start):
         if not cover.is_empty:
             names[label] = material
@@ -1705,6 +1717,7 @@ def assemble(
     water_plan=None,
     facade_view=None,
     blend_mineral_trails=False,
+    native_dirt=False,
     sand_area=None,
     substrate_breaks=(),
 ):
@@ -1943,6 +1956,7 @@ def assemble(
         canopy_rails=tuple(canopy.rail_space for canopy in canopy_plans),
         viaducts=(*viaducts, *meshes.road_bridges, *meshes.bridge_networks),
         blend_mineral_trails=blend_mineral_trails,
+        native_dirt=native_dirt,
         sand_area=sand_area,
         substrate_breaks=substrate_breaks,
     )
