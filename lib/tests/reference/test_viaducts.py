@@ -12,6 +12,7 @@ from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.transport.viaducts import (
     LOWER_CLEARANCE,
     SLAB_DEPTH,
+    VEHICLE_CLEARANCE_M,
     draw_viaduct,
     local_viaducts,
     viaduct_columns,
@@ -22,6 +23,54 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_transverse_tower_keeps_both_deck_envelopes_open(self):
+        span = shapely.box(-45, -15, 45, 15)
+        tower = shapely.box(-2.5, -14.5, 2.5, 14.5)
+        house = shapely.box(12, 6, 18, 14)
+        bridge = {"brunnel": "bridge", "layer": 2}
+        height = lambda xy: np.zeros(len(xy))
+        source = SimpleNamespace(
+            height=height,
+            lat=0.0,
+            lon=0.0,
+            datum=0.0,
+            metres=metres_at(0.0),
+            features=[
+                ("water", shapely.box(-50, -40, 50, 40), {"class": "river"}),
+                ("transportation", span, bridge | {"class": "bridge"}),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(-52, 0), (52, 0)]),
+                        bridge | {"class": "primary", "layer": level},
+                    )
+                    for level in (2, 3)
+                ),
+                ("building", tower, {"render_height": 40}),
+                ("building", house, {"render_height": 13}),
+            ],
+        )
+        extent = shapely.box(-40, -40, 40, 40)
+        lower, upper = local_viaducts(source.features, extent, height)
+        world = assemble(source, 40, (lower, upper))
+        for x in (-2, 0, 2):
+            np.testing.assert_allclose(
+                np.unique(support_height(world["road"], (x, 0)).round(8)),
+                [lower.elevation, upper.elevation],
+            )
+            soffits = support_height(world["bridge deck"], (x, 0))
+            self.assertAlmostEqual(
+                min(z for z in soffits if z > upper.elevation) - upper.elevation,
+                VEHICLE_CLEARANCE_M,
+            )
+            self.assertEqual(
+                indexed_surface_elevations(world["bridge deck"])(np.array([[x, 13.0]]))[
+                    0
+                ],
+                40.5,
+            )
+        self.assertAlmostEqual(support_height(world["roof"], (15, 10)).max(), 13.5)
+
     def test_stacked_crossing_joins_mapped_fragments_at_the_dry_approach(self):
         span = shapely.box(-40, -10, 80, 10)
         approach = shapely.box(-115, -20, -35, 20)
