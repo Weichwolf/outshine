@@ -14,6 +14,7 @@ from outshine.rendering.water_reflection import (
     REFLECTION_RANGE_M,
     reflection_axes,
 )
+from outshine.rendering.water_transmission import MAX_WARP_UV, transmission_axes
 from outshine.water.optics import SKY_WINDOW_HORIZON, SKY_WINDOW_ZENITH, daylight
 from outshine.water.waves import (
     FILTER_END,
@@ -276,13 +277,60 @@ def apply_submerged_interface(material, world):
     link(shadow.outputs[0], nodes["Material Output"].inputs["Surface"])
 
 
-def apply_reflection(material, world, planes, images, *, sky_image=None):
+def transmitted_body(
+    tree, world, image, incoming, normal, base, window, fallback, weight
+):
+    nodes, link = tree.nodes, tree.links.new
+    ray = vector(tree, "REFRACT", incoming, normal, scale=1 / WATER_IOR)
+    flat_ray = vector(tree, "REFRACT", incoming, base, scale=1 / WATER_IOR)
+    change = vector(tree, "SUBTRACT", ray, flat_ray)
+    shift = nodes.new("ShaderNodeCombineXYZ")
+    for axis, direction in zip(
+        ("X", "Y"), transmission_axes(world.look, world.focal), strict=True
+    ):
+        offset = vector(tree, "DOT_PRODUCT", change, tuple(direction))
+        capped = scalar(tree, "MAXIMUM", offset, -MAX_WARP_UV)
+        link(scalar(tree, "MINIMUM", capped, MAX_WARP_UV), shift.inputs[axis])
+    samples = []
+    for uv in (window, vector(tree, "ADD", window, shift.outputs[0])):
+        texture = nodes.new("ShaderNodeTexImage")
+        texture.image = image
+        texture.extension = "EXTEND"
+        link(uv, texture.inputs["Vector"])
+        alpha = texture.outputs["Alpha"]
+        divisor = scalar(tree, "MAXIMUM", alpha, 1.0e-6)
+        colour = vector(
+            tree,
+            "SCALE",
+            texture.outputs["Color"],
+            scale=scalar(tree, "DIVIDE", 1, divisor),
+        )
+        samples.append((colour, alpha))
+
+    (flat, coverage), (warped, shifted_coverage) = samples
+    colours = nodes.new("ShaderNodeMixRGB")
+    for value, socket in zip(
+        (shifted_coverage, flat, warped), colours.inputs, strict=True
+    ):
+        link(value, socket)
+    emission = nodes.new("ShaderNodeEmission")
+    link(colours.outputs[0], emission.inputs["Color"])
+    mix = nodes.new("ShaderNodeMixShader")
+    link(scalar(tree, "MULTIPLY", coverage, weight), mix.inputs[0])
+    link(fallback, mix.inputs[1])
+    link(emission.outputs[0], mix.inputs[2])
+    return mix.outputs[0]
+
+
+def apply_reflection(
+    material, world, planes, images, *, sky_image=None, transmission=None
+):
     tree = material.node_tree
     nodes, link = tree.nodes, tree.links.new
     geometry = nodes.new("ShaderNodeNewGeometry")
     base, ripple = ripple_normal(tree, geometry, world)
     link(ripple, nodes["Principled BSDF"].inputs["Normal"])
-    if not planes and sky_image is None:
+    if not planes and sky_image is None and transmission is None:
         return
 
     coordinates = nodes.new("ShaderNodeTexCoord")
@@ -350,9 +398,34 @@ def apply_reflection(material, world, planes, images, *, sky_image=None):
         link(emission.outputs[0], mix.inputs[2])
         shaded = mix.outputs[0]
     if sky_image is not None:
+        if transmission is not None:
+            body = transmitted_body(
+                tree,
+                world,
+                transmission,
+                incoming,
+                ripple,
+                base,
+                coordinates.outputs["Window"],
+                body,
+                1,
+            )
         mix = nodes.new("ShaderNodeMixShader")
         link(fresnel.outputs[0], mix.inputs[0])
         link(body, mix.inputs[1])
         link(shaded, mix.inputs[2])
         shaded = mix.outputs[0]
+    elif transmission is not None:
+        weight = scalar(tree, "SUBTRACT", 1, fresnel.outputs[0])
+        shaded = transmitted_body(
+            tree,
+            world,
+            transmission,
+            incoming,
+            ripple,
+            base,
+            coordinates.outputs["Window"],
+            shaded,
+            weight,
+        )
     link(shaded, target)

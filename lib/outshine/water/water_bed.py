@@ -35,7 +35,7 @@ def inferred_depth(body, distance):
     return np.minimum(0.30 * distance, 7.0)
 
 
-def inferred_bed_surfaces(source, bodies, extent):
+def inferred_beds(source, bodies, extent):
     neighborhood = extent.buffer(BED_PROFILE_REACH_M)
     wet = shapely.union_all(
         [body.footprint for body in bodies if neighborhood.intersects(body.footprint)]
@@ -66,7 +66,12 @@ def inferred_bed_surfaces(source, bodies, extent):
         vertices = np.column_stack(
             (xy, body.heights(source, xy) - inferred_depth(body, distance))
         )
-        yield BED_MATERIAL, vertices, faces.reshape(-1, 3)
+        yield body, (vertices, faces.reshape(-1, 3))
+
+
+def inferred_bed_surfaces(source, bodies, extent):
+    for _, mesh in inferred_beds(source, bodies, extent):
+        yield BED_MATERIAL, *mesh
 
 
 def nearshore_bed(shore, extent, *, source=None, optics=None):

@@ -33,6 +33,7 @@ Den geprüften Kern anschließend nativ wiederverwenden und optimieren.
 | Material / Licht #1962 / #1965 | [Frostbite PBR](lighting/siggraph/2014-frostbite-pbr-course-notes.pdf), [Surface Gradients](materials/jcgt/2020-surface-gradient-bump-mapping.pdf), [Clustered Shading](lighting/hpg/2012-clustered-shading.pdf), [Sonnen- und Kontaktschatten](lighting/established-lighting.md) |
 | Transport / Gebäude / Vegetation #1964 / #1963 / #1961 | [Eigene Python-/native Verfahren und offene Generierungsfragen](procedural/outshine-generation.md), [Transportvorbilder](transport/README.md) |
 | Wasser / Wetter #1966 / #1967 / #2358 | [Wellen und Wasseroptik](water/game-water-rendering.md), [Atmosphäre](atmosphere/egsr/2020-production-ready-atmosphere.pdf), [Wolken](clouds/siggraph/2015-horizon-volumetric-cloudscapes.pdf) |
+| Unterwasservegetation #2359 | [Kartierung am Asperner See](water/game-water-rendering.md#water-clarity-and-the-interface) für Wuchsformen, Tiefenzonierung und offene Stellen im Bestand |
 | Messung / Geräte #1956 / #1960 | [GPU-Zeitstempel und Python/GLSL-Vergleiche](engine/profiling.md) |
 | Sandbox / NPC #1969 / #1978 | [Navigation/Steering/Physik](animation/autonomous-actors.md), [Spatial Audio](audio/bounded-spatial-audio.md) |
 | Koordination #1971 | [Gemeinsame Methoden-/Referenzregeln](../../AGENTS.md); Aufgabenbesitz und Abhängigkeitsgraph, keine neue Algorithmusforschung |

@@ -35,6 +35,7 @@ from outshine.terrain.horizon_cover import distant_cover
 from outshine.transport.bridge_approach import APPROACH_SEARCH, bridge_approaches
 from outshine.transport.bridges import plan_water_crossings
 from outshine.transport.viaducts import local_viaducts
+from outshine.vegetation.aquatic_plants import aquatic_batches, aquatic_profiles
 from outshine.vegetation.atlas import VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.camelthorn import camelthorn_batches
@@ -96,6 +97,7 @@ from outshine.vegetation.white_sands import white_sands_woody
 from outshine.vegetation.woodland import habitat, tree_batches
 from outshine.vegetation.woodland_shrubs import woodland_shrubs
 from outshine.water.optics import (
+    BED_MATERIAL,
     SubmergedView,
     body_optics,
     optics_profiles,
@@ -103,7 +105,7 @@ from outshine.water.optics import (
 )
 from outshine.water.river_control import RiverControl, control_surfaces
 from outshine.water.shore_substrate import mineral_shore
-from outshine.water.water_bed import inferred_bed_surfaces, nearshore_bed
+from outshine.water.water_bed import inferred_beds, nearshore_bed
 from outshine.water.water_surface import water_bodies
 from outshine.water.waves import water_waves
 from outshine.weather.air_profile import aerosol_extinction, direct_sun_transmission
@@ -480,9 +482,10 @@ class ReferenceScene:
             *self.local.bridge_networks,
             *self.local.road_bridges,
         )
-        profiles = optics_profiles(config.get("water_optics", ()))
+        self.aquatic_profiles = aquatic_profiles(config.get("water_vegetation", ()))
+        self.water_optics = optics_profiles(config.get("water_optics", ()))
         self.water_bed = nearshore_bed(
-            self.local.shore, domain, source=self.source, optics=profiles
+            self.local.shore, domain, source=self.source, optics=self.water_optics
         )
         self.look = direction(place["heading_deg"], place["pitch_deg"])
         observer = Observer(place["latitude"], place["longitude"])
@@ -566,7 +569,9 @@ class ReferenceScene:
         self.submerged = None
         if contact is not None and z < contact[0]:
             level, body = contact
-            self.submerged = SubmergedView(level - z, body_optics(body, profiles))
+            self.submerged = SubmergedView(
+                level - z, body_optics(body, self.water_optics)
+            )
         self.clouds = cloud_profile(
             self.weather,
             place["longitude"],
@@ -580,17 +585,60 @@ class ReferenceScene:
             z + self.source.datum, self.sun[2], self.aerosol_extinction
         )
 
+    @cached_property
+    def water_beds(self):
+        domain = shapely.box(-250, -250, 250, 250)
+        if self.submerged is not None:
+            return tuple(inferred_beds(self.source, self.water_plan, domain))
+        if not self.water_optics:
+            return ()
+        nearby = shapely.Point(self.eye[:2])
+        bodies = tuple(
+            body
+            for body in self.water_plan
+            if body.profile is None
+            and (body.water_class, body.source_id) in self.water_optics
+            and nearby.dwithin(body.footprint, 27)
+        )
+        if not bodies:
+            return ()
+        return tuple(
+            (body, mesh)
+            for body, mesh in inferred_beds(self.source, self.water_plan, domain)
+            if any(body is selected for selected in bodies)
+        )
+
+    def bed_plants(self, body, mesh):
+        forms = self.aquatic_profiles.get((body.water_class, body.source_id), ())
+        if not forms:
+            return
+        exclusion = self.local.shore.protection.footprint
+        if self.plant_exclusion is not None:
+            exclusion = exclusion.union(self.plant_exclusion)
+        yield from aquatic_batches(
+            self.source,
+            body,
+            mesh,
+            exclusion,
+            self.eye[:2],
+            self.canopy_seed,
+            forms,
+            body_optics(body, self.water_optics),
+        )
+
+    def aquatic_plants(self):
+        if self.submerged is not None:
+            for body, mesh in self.water_beds:
+                yield from self.bed_plants(body, mesh)
+
     def surfaces(self, *, crown_sites=None):
         for name, (verts, faces) in self.local.items():
             yield from self.substrate_surfaces(
                 self.local_material(name, verts, faces), local=True
             )
         if self.submerged is not None:
-            yield from inferred_bed_surfaces(
-                self.source,
-                self.water_plan,
-                shapely.box(-250, -250, 250, 250),
-            )
+            for _, mesh in self.water_beds:
+                yield BED_MATERIAL, *mesh
         if self.rocks is not None:
             yield ROCK_MATERIAL, *self.rocks.mesh
         yield from control_surfaces(self.source, self.water_plan)

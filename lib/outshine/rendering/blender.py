@@ -3,6 +3,7 @@
 import json
 import sys
 from functools import partial
+from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -53,6 +54,7 @@ from outshine.rendering.blender_reflection import (
     capture_images,
 )
 from outshine.rendering.blender_render import configure_gpu, render_png
+from outshine.rendering.blender_transmission import capture_transmission
 from outshine.rendering.diffuse_bounce import (
     RECEIVER_REACH_M,
     bake_sun_bounce,
@@ -551,8 +553,8 @@ def place_woody_plants(world, seed, geometry, *, eye_route=None, may_contribute=
     return count
 
 
-def place_regional_crowns(sites, geometry):
-    for species, meshes, placements in crown_batches(sites):
+def place_plant_instances(batches, geometry):
+    for species, meshes, placements in batches:
         template = bpy.data.collections.new(species)
         for name, (vertices, faces) in meshes.items():
             upload(
@@ -600,7 +602,7 @@ def place_regional_crowns(sites, geometry):
             instances.outputs["Instances"],
             nodes.new("NodeGroupOutput").inputs["Geometry"],
         )
-        obj.modifiers.new("Crown instances", "NODES").node_group = group
+        obj.modifiers.new("Plant instances", "NODES").node_group = group
 
 
 def configure_world_sky(scene, sunlight, radiance, *, haze=False):
@@ -750,7 +752,9 @@ def render(place, config, args):
     woody_instances = place_woody_plants(
         world, config["seed"], geometry, may_contribute=may_contribute
     )
-    place_regional_crowns(crown_sites, geometry)
+    place_plant_instances(
+        chain(crown_batches(crown_sites), world.aquatic_plants()), geometry
+    )
     if world.water_bed is not None and world.submerged is None:
         apply_water_bed(world.water_bed)
     scene.eevee.taa_render_samples = 6
@@ -813,6 +817,11 @@ def render(place, config, args):
         sun.data.energy = sun_energy
     images = ()
     capture_s = 0.0
+    refraction_start = perf_counter()
+    refraction = capture_transmission(
+        world, sun.data.energy * np.asarray(sun.data.color)
+    )
+    refraction_s = perf_counter() - refraction_start
     if planes:
         images, capture_s = capture_images(
             scene, geometry, planes, cloud_lighting=cloud_lighting
@@ -830,6 +839,7 @@ def render(place, config, args):
                     planes,
                     images,
                     sky_image=sky_image if args.engine == "eevee" else None,
+                    transmission=refraction,
                 )
     surface_filter = None
     cloud_ambient_s = 0.0
@@ -923,6 +933,7 @@ def render(place, config, args):
                 else None,
                 "reflection_levels_m": [round(plane.height, 3) for plane in planes],
                 "reflection_capture_s": round(capture_s, 3),
+                "transmission_prepare_s": round(refraction_s, 3),
                 "sky_capture_s": round(sky_s, 3),
                 "seconds_to_png": seconds,
             }
