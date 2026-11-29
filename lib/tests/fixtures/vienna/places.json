@@ -350,6 +350,15 @@
       "utc": "2023-06-26T10:00:00Z"
     },
     {
+      "id": "AspernerSee-Macrophytes-Above-Later",
+      "origin": "AspernerSee",
+      "offset_east_north_m": [-75.2, 101.5],
+      "water_eye_offset_m": 0.5,
+      "heading_deg": 267,
+      "pitch_deg": -17,
+      "utc": "2023-06-26T10:00:00.65Z"
+    },
+    {
       "id": "AspernerSee-Snell-Window",
       "origin": "AspernerSee",
       "offset_east_north_m": [-83.358, 101.193],

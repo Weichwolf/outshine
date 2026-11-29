@@ -585,39 +585,59 @@ class ReferenceScene:
         )
 
     @cached_property
-    def submerged_beds(self):
-        if self.submerged is None:
+    def water_beds(self):
+        domain = shapely.box(-250, -250, 250, 250)
+        if self.submerged is not None:
+            return tuple(inferred_beds(self.source, self.water_plan, domain))
+        if not self.water_optics:
+            return ()
+        nearby = shapely.Point(self.eye[:2])
+        bodies = tuple(
+            body
+            for body in self.water_plan
+            if body.profile is None
+            and (body.water_class, body.source_id) in self.water_optics
+            and nearby.dwithin(body.footprint, 27)
+        )
+        if not bodies:
             return ()
         return tuple(
-            inferred_beds(
-                self.source, self.water_plan, shapely.box(-250, -250, 250, 250)
-            )
+            (body, mesh)
+            for body, mesh in inferred_beds(self.source, self.water_plan, domain)
+            if any(body is selected for selected in bodies)
         )
 
-    def aquatic_plants(self):
+    def bed_plants(self, body, mesh):
+        forms = self.aquatic_profiles.get((body.water_class, body.source_id), ())
+        if not forms:
+            return
         exclusion = self.local.shore.protection.footprint
         if self.plant_exclusion is not None:
             exclusion = exclusion.union(self.plant_exclusion)
-        for body, mesh in self.submerged_beds:
-            forms = self.aquatic_profiles.get((body.water_class, body.source_id), ())
-            yield from aquatic_batches(
-                self.source,
-                body,
-                mesh,
-                exclusion,
-                self.eye[:2],
-                self.canopy_seed,
-                forms,
-                body_optics(body, self.water_optics),
-            )
+        yield from aquatic_batches(
+            self.source,
+            body,
+            mesh,
+            exclusion,
+            self.eye[:2],
+            self.canopy_seed,
+            forms,
+            body_optics(body, self.water_optics),
+        )
+
+    def aquatic_plants(self):
+        if self.submerged is not None:
+            for body, mesh in self.water_beds:
+                yield from self.bed_plants(body, mesh)
 
     def surfaces(self, *, crown_sites=None):
         for name, (verts, faces) in self.local.items():
             yield from self.substrate_surfaces(
                 self.local_material(name, verts, faces), local=True
             )
-        for _, mesh in self.submerged_beds:
-            yield BED_MATERIAL, *mesh
+        if self.submerged is not None:
+            for _, mesh in self.water_beds:
+                yield BED_MATERIAL, *mesh
         if self.rocks is not None:
             yield ROCK_MATERIAL, *self.rocks.mesh
         yield from control_surfaces(self.source, self.water_plan)

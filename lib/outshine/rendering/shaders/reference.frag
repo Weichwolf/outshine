@@ -43,6 +43,10 @@ uniform bool waterSurface;
 uniform float waterIor;
 uniform vec4 waterBedTransform;
 uniform vec3 bedAlbedo;
+uniform bool hasTransmission;
+uniform sampler2D transmissionMap;
+uniform vec3 transmissionRight, transmissionUp;
+uniform float maxTransmissionShift;
 uniform bool submergedView;
 uniform vec3 waterExtinction, waterScatter, waterHorizon, waterZenith;
 uniform vec4 waterWaves[5];
@@ -315,6 +319,22 @@ vec3 waveNormal(vec3 base, vec3 view) {
   return normalize(base - sign(base.z) * vec3(gradient, 0.));
 }
 
+vec3 transmittedScene(vec3 fallback, vec3 view, vec3 normal, vec3 base) {
+  vec4 clip = viewProjection * vec4(point, 1.);
+  vec2 uv = .5 + .5 * clip.xy / clip.w;
+  vec4 flatSample = texture(transmissionMap, uv);
+  if (flatSample.a <= 0.)
+    return fallback;
+  float eta = 1. / waterIor;
+  vec3 bend = refract(-view, normal, eta) - refract(-view, base, eta);
+  vec2 shift = clamp(vec2(dot(bend, transmissionRight), dot(bend, transmissionUp)),
+                     -maxTransmissionShift, maxTransmissionShift);
+  vec4 ripple = texture(transmissionMap, uv + shift);
+  vec3 transmitted = mix(flatSample.rgb / max(flatSample.a, 1.e-6),
+                         ripple.rgb / max(ripple.a, 1.e-6), ripple.a);
+  return mix(fallback, transmitted, flatSample.a);
+}
+
 void main(){
   if (shadowPass) { gl_FragDepth=gl_FragCoord.z; return; }
   if (reflectionCapture && dot(reflectionClip,vec4(point,1.))<0.) discard;
@@ -423,6 +443,8 @@ void main(){
     vec3 transmission=texture(detailMap,bedUV).rgb;
     vec3 bodyColour=mix(surface.rgb,bedAlbedo,transmission);
     vec3 bodyLight = bodyColour * (diffuseSky(n) + (directSun / kPi) * nl * visibility);
+    if (hasTransmission)
+      bodyLight = transmittedScene(bodyLight, view, n, geometricNormal);
     vec3 flatRay = reflect(-view, geometricNormal);
     light = mix(bodyLight, reflectedEnvironment(ray, flatRay), waterFresnel(dot(n, view), waterIor));
   } else if (glassIor>1.) {

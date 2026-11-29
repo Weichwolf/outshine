@@ -1,0 +1,188 @@
+"""Project shallow underwater geometry through its fitted water interface."""
+
+import numpy as np
+
+from outshine.materials.palette import WATER_IOR, surface_properties
+from outshine.rendering.water_reflection import camera_axes
+from outshine.vegetation.plant_sites import scatter_mesh
+from outshine.water.optics import BED_MATERIAL, body_optics, daylight
+from outshine.water.shore_grade import smoothstep
+
+CAPTURE_SIZE = (1280, 720)
+CAPTURE_RANGE_M = 26.0
+WARP_SCALE = 0.38
+MAX_WARP_UV = 0.012
+
+# Blender GPU and desktop GLSL arrange their own attribute declarations.
+CAPTURE_VERTEX = """
+void main() {
+  gl_Position = aperture;
+  radiance = light;
+}
+"""
+CAPTURE_FRAGMENT = """
+void main() {
+  fragColor = vec4(radiance.rgb * radiance.a, radiance.a);
+}
+"""
+
+
+def transmission_axes(look, focal):
+    return (
+        WARP_SCALE
+        * np.asarray(camera_axes(look))
+        * (focal / np.asarray(CAPTURE_SIZE))[:, None]
+    )
+
+
+def flat_aperture(eye, level, vertices):
+    """Return the Snell entry point and in-water distance for each submerged vertex."""
+    offset = vertices[:, :2] - eye[:2]
+    radius = np.linalg.norm(offset, axis=1)
+    air = eye[2] - level
+    depth = np.maximum(0, level - vertices[:, 2])
+    index_sq = WATER_IOR**2
+    # For t = tan(theta_air), r = air*t + depth*t/sqrt(n² + (n²-1)*t²).
+    # The underwater lateral displacement is at most depth/sqrt(n²-1).
+    tangent = np.maximum(0, (radius - depth / np.sqrt(index_sq - 1)) / air)
+    # The equation is increasing and concave, so Newton steps from below converge
+    # toward the solution without overshooting it.
+    for _ in range(8):
+        divisor = np.sqrt(index_sq + (index_sq - 1) * tangent**2)
+        residual = (air + depth / divisor) * tangent - radius
+        tangent -= residual / (air + depth * index_sq / divisor**3)
+    entry_radius = air * tangent
+    fraction = entry_radius / np.maximum(radius, 1e-12)
+    aperture = np.column_stack(
+        (eye[:2] + fraction[:, None] * offset, np.full(len(offset), level))
+    )
+    return aperture, np.hypot(radius - entry_radius, depth)
+
+
+def subdivide(triangles):
+    a, b, c = triangles.transpose(1, 0, 2)
+    ab, bc, ca = (a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5
+    return np.concatenate(
+        [
+            np.stack(corners, axis=1)
+            for corners in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))
+        ]
+    )
+
+
+def vertex_normals(vertices, triangles):
+    a, b, c = vertices[triangles].transpose((1, 0, 2))
+    area = np.cross(b - a, c - a)
+    normal = np.zeros_like(vertices)
+    for corner in triangles.T:
+        np.add.at(normal, corner, area)
+    normal /= np.maximum(1e-15, np.linalg.norm(normal, axis=1, keepdims=True))
+    return normal
+
+
+def capture_meshes(world, body, bed, level, clip_matrix, sun_inside):
+    vertices, faces = bed
+    triangles = vertices[faces]
+    near = np.linalg.norm(triangles[:, :, :2].mean(axis=1) - world.eye[:2], axis=1)
+    # A triangle that straddles the optical falloff needs its original neighbours.
+    triangles = triangles[near < CAPTURE_RANGE_M + 9]
+    if len(triangles):
+        triangles = subdivide(subdivide(subdivide(triangles)))
+        vertices, faces = np.unique(
+            triangles.reshape(-1, 3), axis=0, return_inverse=True
+        )
+        faces = faces.reshape(-1, 3)
+        normals = vertex_normals(vertices, faces)
+        yield BED_MATERIAL, vertices, faces, np.maximum(0, normals @ sun_inside)
+
+    for _, geometry, instances in world.bed_plants(body, bed):
+        aperture, _ = flat_aperture(world.eye, level, instances[:, :3])
+        x, y, forward = ((aperture - world.eye) @ clip_matrix.T).T
+        margin = 0.55
+        keep = (
+            (forward > -margin)
+            & (np.abs(x) < forward + margin)
+            & (np.abs(y) < forward + margin)
+        )
+        if keep.any():
+            anchors, yaw, scale = np.split(instances[keep], (3, 4), axis=1)
+            yaw = yaw.ravel()
+            c, s = np.cos(yaw), np.sin(yaw)
+            east, north, up = sun_inside
+            light = np.column_stack(
+                (c * east + s * north, -s * east + c * north, np.full(len(yaw), up))
+            )
+            for name, mesh in geometry.items():
+                cosine = (light @ vertex_normals(*mesh).T).ravel()
+                yield (
+                    name,
+                    *scatter_mesh(mesh, anchors, yaw, scale.ravel()),
+                    0.7 * np.abs(cosine) + 0.12,
+                )
+
+
+def aperture_geometry(world, direct_sun):
+    if world.submerged is not None:
+        return
+    right, up = camera_axes(world.look)
+    width, height = CAPTURE_SIZE
+    basis = np.array(
+        (right * world.focal / (width / 2), up * world.focal / (height / 2), world.look)
+    )
+    sun_plane = world.sun[:2] / WATER_IOR
+    sun_inside = np.r_[sun_plane, np.sqrt(1 - sun_plane @ sun_plane)]
+    for body, bed in world.water_beds:
+        level = float(body.heights(world.source, world.eye[None, :2])[0])
+        if world.eye[2] <= level + 0.01:
+            continue
+        optics = body_optics(body, world.water_optics)
+        for name, vertices, faces, cosine in capture_meshes(
+            world, body, bed, level, basis, sun_inside
+        ):
+            aperture, distance = flat_aperture(world.eye, level, vertices)
+            screen_x, screen_y, forward = ((aperture - world.eye) @ basis.T).T
+            opacity = 1 - smoothstep(
+                np.clip(
+                    (np.linalg.norm(aperture[:, :2] - world.eye[:2], axis=1) - 17.0)
+                    / (CAPTURE_RANGE_M - 17.0),
+                    0,
+                    1,
+                )
+            )
+            visible = (forward > 0.05) & (opacity > 0)
+            if not visible.any():
+                continue
+            faces = faces[np.any(visible[faces], axis=1)]
+            z = 1 - 2 / (1 + distance / 2)
+            clip = np.column_stack((screen_x, screen_y, z * forward, forward)).astype(
+                "f4"
+            )
+            radiance = submerged_light(
+                name,
+                level - vertices[:, 2],
+                distance,
+                cosine,
+                sun_inside[2],
+                world.sun[2],
+                direct_sun,
+                optics,
+            )
+            yield clip, np.column_stack((radiance, opacity)).astype("f4"), faces
+
+
+def submerged_light(
+    name, depth, distance, cosine, underwater_sun_up, sun_up, direct_sun, optics
+):
+    _, reflectance, _ = surface_properties(name)
+    depth = np.maximum(0, depth[:, None])
+    extinction = np.asarray(optics.extinction)
+    through = np.exp(-distance[:, None] * extinction)
+    sun_filter = np.exp(-depth * extinction / underwater_sun_up)
+    ambient = (0.25 * daylight(sun_up)) * np.exp(-depth * extinction * 1.4)
+    beam = (
+        np.asarray(direct_sun) * cosine[:, None] * sun_filter * (0.96 / np.pi)
+        if sun_up > 0
+        else 0
+    )
+    scatter = np.asarray(optics.scatter) * daylight(sun_up)
+    return reflectance * (beam + ambient) * through + scatter * (1 - through)
