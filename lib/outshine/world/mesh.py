@@ -920,11 +920,12 @@ def ground_surfaces(
         extent,
         bodies,
         building_volumes,
-        reserved_decks,
+        shapely.union_all([cuts, *(deck.footprint for deck in viaducts)]),
         vertices,
         quads,
         height,
         ground_routes=roads,
+        water_crossings=crossings,
     )
     rail_approaches = {}
     if rail_decks:
@@ -1523,9 +1524,8 @@ def assemble(
         ]
     for deck in rail_decks:
         draw_elevated_rail(meshes, deck, grade, rail_approaches, station_tracks)
-        bridges[deck.layer] = deck.footprint.union(
-            bridges.get(deck.layer, shapely.Polygon())
-        )
+        for layer, footprint in deck.layer_footprints:
+            bridges[layer] = footprint.union(bridges.get(layer, shapely.Polygon()))
     rail_mesh = meshes.get("rail head")
     for polygon, canopy in canopies.items():
         draw_platform_canopy(meshes, polygon, canopy, extent, grade, rail_mesh)
