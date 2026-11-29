@@ -108,12 +108,20 @@ def raster_coordinates(source, xy, grid, project):
 
 class SurveyedDepth:
     def __init__(self, elevation, affine, crs, level):
-        from pyproj import Transformer
+        from pyproj import CRS, Transformer
 
         valid = np.isfinite(elevation)
         self.depth = np.where(valid, np.maximum(0, level - elevation), 0)
         self.valid = valid.astype("f4")
-        spacing = (abs(affine.e), abs(affine.a))
+        crs = CRS.from_user_input(crs)
+        dx, dy = abs(affine.a), abs(affine.e)
+        if crs.is_geographic:
+            rows, cols = elevation.shape
+            lon, lat = affine * (cols / 2, rows / 2)
+            geod = crs.get_geod()
+            dx = geod.inv(lon, lat, lon + dx, lat)[2]
+            dy = geod.inv(lon, lat, lon, lat + dy)[2]
+        spacing = (dy, dx)
         distance = distance_transform_edt(np.pad(valid, 1), sampling=spacing)[
             1:-1, 1:-1
         ]
@@ -145,23 +153,28 @@ class SurveyedDepth:
 
 
 class SurveyedSubstrate:
-    def __init__(self, codes, affine, crs):
+    def __init__(self, codes, affine, crs, code_fractions=None):
         from pyproj import Transformer
 
-        classes = np.where(np.isfinite(codes), codes % 10, 0)
-        self.classes = classes.astype("u1")
-        self.rock = np.where(classes == 3, 1.0, np.where(classes == 2, 0.38, 0)).astype(
-            "f4"
-        )
+        if code_fractions is None:
+            classes = np.where(np.isfinite(codes), codes % 10, 0)
+            self.rock = np.select((classes == 3, classes == 2), (1.0, 0.38)).astype(
+                "f4"
+            )
+        else:
+            self.rock = np.zeros(codes.shape, dtype="f4")
+            for code, fraction in code_fractions.items():
+                if not 0 <= fraction <= 1:
+                    raise ValueError("surveyed substrate fractions must be in [0, 1]")
+                self.rock[codes == int(code)] = fraction
         self.grid = ~affine
         self.project = Transformer.from_crs(4326, crs, always_xy=True).transform
 
     def sample(self, source, xy, *, attachment=False):
         coords = raster_coordinates(source, xy, self.grid, self.project)
-        if attachment:
-            classes = map_coordinates(self.classes, coords, order=0, mode="constant")
-            return np.where(classes == 3, 1.0, np.where(classes == 2, 0.38, 0))
-        return map_coordinates(self.rock, coords, order=1, mode="constant")
+        return map_coordinates(
+            self.rock, coords, order=0 if attachment else 1, mode="constant"
+        )
 
 
 class MappedCover:
@@ -238,7 +251,10 @@ class CoastalSurvey:
                 recipe["class_field"],
                 recipe["rock_classes"],
             )
-        return SurveyedSubstrate(*survey_raster(self.source, recipe, self.cache))
+        return SurveyedSubstrate(
+            *survey_raster(self.source, recipe, self.cache),
+            code_fractions=recipe.get("code_fractions"),
+        )
 
     @cached_property
     def cover(self):

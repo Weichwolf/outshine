@@ -12,6 +12,7 @@ import shapely
 from outshine.terrain.ground_surface import surface_elevations
 from outshine.water.coastal_survey import (
     CoastalSurvey,
+    SurveyedDepth,
     SurveyedSubstrate,
     survey_raster,
 )
@@ -91,6 +92,33 @@ class CoastalSurveyTest(TestCase):
             grid.sample(source, points, attachment=True), [0, 1, 0.38, 0]
         )
         self.assertAlmostEqual(grid.sample(source, points)[0], 0.4, places=6)
+
+    def test_global_raster_fades_depth_in_metres(self):
+        from rasterio.transform import from_origin
+
+        source = self.source
+        cell = 0.0001
+        affine = from_origin(source.lon - cell / 2, source.lat + cell / 2, cell, cell)
+        grid = SurveyedDepth(np.full((2, 2), -3), affine, 4326, 0.25)
+        depth, weight = grid.sample(source, np.array([[0.0, 0.0], [-20.0, 0.0]]))
+        np.testing.assert_allclose(depth, [3.25, 0])
+        np.testing.assert_allclose(weight, [1, 0])
+
+    def test_raster_classes_match_explicit_codes_before_filtering(self):
+        from affine import Affine
+
+        source = SimpleNamespace(lon=0, lat=0, metres=np.ones(2))
+        grid = SurveyedSubstrate(
+            np.array([[11, 15, 25, np.nan]]),
+            Affine.translation(0, -0.5),
+            4326,
+            code_fractions={"15": 1.0},
+        )
+        cells = np.array([[0.5, 0], [1.5, 0], [2.5, 0], [3.5, 0]])
+        np.testing.assert_array_equal(
+            grid.sample(source, cells, attachment=True), [0, 1, 0, 0]
+        )
+        np.testing.assert_allclose(grid.sample(source, np.array([[1.0, 0]])), [0.5])
 
     def test_standalone_tiff_keeps_its_original_sampling_boundary(self):
         from rasterio.io import MemoryFile
