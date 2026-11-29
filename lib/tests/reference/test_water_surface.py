@@ -3,6 +3,8 @@ from unittest import TestCase
 
 import numpy as np
 from outshine.transport.bridge_passages import FLOOR_ABOVE_WATER_M, water_clearance
+from outshine.transport.bridges import WaterCrossing
+from outshine.transport.water_span import WaterSpan
 from outshine.water.river_control import RiverControl, control_surfaces
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
 from outshine.water.water_bed import nearshore_bed
@@ -20,6 +22,46 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_narrow_bridge_bank_uses_a_retaining_face_below_the_paved_walk(self):
+        water = box(-12, -80, 12, 80)
+        outline = box(-14, -2, 14, 2)
+        span = WaterSpan(np.array([-14, 0]), np.array([1, 0]), 28, 2, 0)
+        bridge = WaterCrossing(outline, span, Polygon(), 1)
+        footway = {"class": "path", "subclass": "footway"}
+        source = SimpleNamespace(
+            features=[
+                ("water", water, {"class": "canal"}),
+                ("transportation", box(13, 3, 15, 18), footway),
+                ("transportation", LineString([(-40, 0), (-14, 0)]), footway),
+                (
+                    "transportation",
+                    LineString([(-14, 0), (14, 0)]),
+                    footway | {"brunnel": "bridge"},
+                ),
+                ("transportation", LineString([(14, 0), (40, 0)]), footway),
+            ],
+            lat=0.0,
+            lon=0.0,
+            metres=np.full(2, 111000.0),
+            datum=0.0,
+            height=lambda xy: np.full(len(xy), 2.0),
+        )
+        scene = assemble(
+            source, 40, crossings=[bridge], water_plan=[WaterBody(water, 0.0)]
+        )
+        self.assertAlmostEqual(max(support_height(scene["sidewalk"], (14, 8))), 2.0)
+        self.assertAlmostEqual(max(support_height(scene["ground"], (12.2, 8))), 2.0)
+        self.assertLess(max(support_height(scene["ground"], (-12.2, 8))), 0.05)
+        vertices, faces = scene["retaining wall"]
+        triangles = np.asarray(vertices)[faces]
+        selected = np.all(np.isclose(triangles[..., 0], 12), axis=1)
+        selected &= (triangles[..., 1].min(axis=1) <= 8) & (
+            triangles[..., 1].max(axis=1) >= 8
+        )
+        self.assertGreater(np.count_nonzero(selected), 0)
+        self.assertAlmostEqual(float(triangles[selected, :, 2].max()), 2.0)
+        self.assertLessEqual(triangles[selected, :, 2].min(), 0)
+
     def test_ferry_route_leaves_open_water_between_landside_roads(self):
         water = box(-24, -35, 24, 35)
         road = {"class": "service"}
