@@ -75,13 +75,19 @@ def path_material(props):
     return "sidewalk"
 
 
-def clip_route_areas(areas, domain):
-    clipped = shapely.union_all(areas).intersection(domain)
+def clip_route_areas(areas, domain, *, grid_size=None):
+    clipped = shapely.union_all(areas, grid_size=grid_size).intersection(
+        domain, grid_size=grid_size
+    )
     if clipped.geom_type in ("Polygon", "MultiPolygon"):
         return clipped
     parts = shapely.get_parts(clipped)
     areal = parts[shapely.get_dimensions(parts) == 2]
-    return shapely.union_all(areal) if len(areal) else shapely.Polygon()
+    return (
+        shapely.union_all(areal, grid_size=grid_size)
+        if len(areal)
+        else shapely.Polygon()
+    )
 
 
 def forest_trail_edges(path, woodland, reserved):

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
-from outshine.terrain.ground_surface import project_triangles
+from outshine.terrain.ground_surface import clip_route_areas, project_triangles
 
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
@@ -28,9 +28,8 @@ class SwitchHardware:
 def _band(axes, offset, width, outline):
     if not axes:
         return shapely.Polygon()
-    strips = track_strips(axes, offset, width)
-    return shapely.union_all(strips, grid_size=GRID_M).intersection(
-        outline, grid_size=GRID_M
+    return clip_route_areas(
+        track_strips(axes, offset, width), outline, grid_size=GRID_M
     )
 
 
@@ -116,9 +115,7 @@ def sleeper_footprints(axes, outline, recipe):
     x = np.c_[u - s, u + s, u + s, u - s]
     y = np.c_[v0, v0, v1, v1]
     rectangles = shapely.polygons(x[..., None] * direction + y[..., None] * side)
-    return shapely.union_all(rectangles, grid_size=GRID_M).intersection(
-        outline, grid_size=GRID_M
-    )
+    return clip_route_areas(rectangles, outline, grid_size=GRID_M)
 
 
 def plan_switch_hardware(layout, fitted_axes, outline, recipe=DEFAULT_RECIPE):

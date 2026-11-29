@@ -11,9 +11,26 @@ from outshine.transport.rail_hardware import (
     bake_rail_sleepers,
     build_rail_hardware,
 )
+from outshine.transport.rail_switch_hardware import plan_switch_hardware
+from outshine.transport.rail_turnouts import TrackLayout
 
 
 class RailHardwareAPI(unittest.TestCase):
+    def test_clipped_switch_hardware_keeps_the_head_supported_by_area(self):
+        axis = shapely.LineString([(0, 0), (10, 0)])
+        layout = TrackLayout((axis,), ())
+        gauge = RailRecipe().gauge_m
+        outline = shapely.box(-0.1, -gauge / 2, 10.1, 2)
+        plan = plan_switch_hardware(layout, (axis,), outline)
+        self.assertEqual(plan.heads.geom_type, "Polygon")
+        self.assertFalse(plan.heads.is_empty)
+        self.assertTrue(plan.heads.covers(shapely.Point(5, gauge / 2 + 0.04)))
+        self.assertFalse(
+            plan.heads.intersects(
+                shapely.LineString([(0, -gauge / 2), (10, -gauge / 2)])
+            )
+        )
+
     def test_shared_template_and_owned_immutable_products(self):
         axis = np.array([[0.0, 0], [10, 0]])
         first, report = build_rail_hardware(axis, 3.0)
