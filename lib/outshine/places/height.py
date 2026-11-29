@@ -7,6 +7,8 @@ from PIL import Image
 
 from .sources import receipt_bytes, tile_tuple
 
+DETAIL_FEATHER_FRACTION = 1 / 32
+
 
 def decode_terrarium(data):
     if not 12 <= len(data) <= 16 * 1024**2:
@@ -45,10 +47,11 @@ def decode_terrarium(data):
 
 
 class Elevation:
-    def __init__(self, receipts):
+    def __init__(self, receipts, *, detail=None):
         if not isinstance(receipts, (list, tuple)) or len(receipts) > 65536:
             raise ValueError("bounded explicit source receipts required")
         self.receipts, self._rasters = {}, {}
+        self.detail = detail
         for row in receipts:
             if row["kind"] != "elevation" or row.get("missing"):
                 continue
@@ -141,7 +144,7 @@ class Elevation:
                         used_zoom[pending[selected]] = zoom
 
     def sample_with_zoom(self, latitude, longitude, *, allow_missing=False):
-        """Return the finest available height and zoom, with NaN and -1 for allowed misses."""
+        """Return the height and dominant zoom, with NaN and -1 for allowed misses."""
         latitude, longitude = np.broadcast_arrays(latitude, longitude)
         if (
             not np.isfinite(latitude).all()
@@ -160,8 +163,18 @@ class Elevation:
                 (1 - np.arcsinh(np.tan(np.deg2rad(latitude))) / np.pi) / 2,
             )
         )
-        result = np.full(len(latitude), np.nan)
-        used_zoom = np.full(len(latitude), -1, dtype=np.int16)
+        result, used_zoom = self._sample_world(world)
+        if self.detail is not None:
+            self.detail.blend(world, result, used_zoom)
+        if not allow_missing and not np.isfinite(result).all():
+            raise ValueError(
+                f"DEM does not cover {int(np.count_nonzero(~np.isfinite(result)))} requested samples"
+            )
+        return result.reshape(shape), used_zoom.reshape(shape)
+
+    def _sample_world(self, world):
+        result = np.full(len(world), np.nan)
+        used_zoom = np.full(len(world), -1, dtype=np.int16)
         zooms = sorted({tile[0] for tile in self.receipts}, reverse=True)
         for zoom in zooms:
             unresolved = np.flatnonzero(~np.isfinite(result))
@@ -192,11 +205,56 @@ class Elevation:
                 )
                 used_zoom[unresolved[selected]] = zoom
         self._sample_covered_boundaries(world, zooms, result, used_zoom)
-        if not allow_missing and not np.isfinite(result).all():
-            raise ValueError(
-                f"DEM does not cover {int(np.count_nonzero(~np.isfinite(result)))} requested samples"
-            )
-        return result.reshape(shape), used_zoom.reshape(shape)
+        return result, used_zoom
 
     def sample(self, latitude, longitude):
         return self.sample_with_zoom(latitude, longitude)[0]
+
+
+class ElevationDetail:
+    """Pinned finer tiles with a smooth transition to coarser coverage."""
+
+    def __init__(self, receipts):
+        zooms = {tile_tuple(row["tile"])[0] for row in receipts}
+        if len(zooms) != 1:
+            raise ValueError("terrain detail tiles must have one common zoom")
+        self.zoom = zooms.pop()
+        self.side = 1 << self.zoom
+        self.dem = Elevation(receipts)
+        self.edges = {}
+        for tile in self.dem.receipts:
+            _, x, y = tile
+            self.edges[x, y] = np.array(
+                [
+                    (dx, dy)
+                    for dx in (-1, 0, 1)
+                    for dy in (-1, 0, 1)
+                    if (self.zoom, (x + dx) % self.side, y + dy)
+                    not in self.dem.receipts
+                ]
+            ).reshape(-1, 2)
+
+    def blend(self, world, heights, zooms):
+        coordinates = world * self.side
+        for (x, y), exposed in self.edges.items():
+            local = coordinates - (x, y)
+            indices = np.flatnonzero(
+                ((local >= 0) & (local < 1)).all(axis=1) & (zooms < self.zoom)
+            )
+            if not len(indices):
+                continue
+            detail, _ = self.dem._sample_world(world[indices])
+            if len(exposed):
+                # Distances to missing neighbour squares, including diagonal gaps.
+                offset = local[indices, None, :] - exposed
+                distance = np.hypot(*np.maximum(-offset, offset - 1).clip(0).T)
+                t = np.clip(distance.min(axis=0) / DETAIL_FEATHER_FRACTION, 0, 1)
+                weight = t * t * (3 - 2 * t)
+            else:
+                weight = 1.0
+            base = heights[indices]
+            heights[indices] = np.where(
+                np.isfinite(base), base + weight * (detail - base), detail
+            )
+            finer = ~np.isfinite(base) | (weight >= 0.5)
+            zooms[indices[finer]] = self.zoom

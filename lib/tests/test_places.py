@@ -19,6 +19,7 @@ from outshine.places import (
     receipt_bytes,
     tile_geography,
 )
+from outshine.places.height import ElevationDetail
 from outshine.terrain.horizon import horizon_heights
 from PIL import Image
 
@@ -116,6 +117,42 @@ class PlaceCameraTests(unittest.TestCase):
 
 
 class PlaceHeightTests(unittest.TestCase):
+    def test_detail_blends_only_at_the_edge_of_retained_tiles(self):
+        with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
+            coarse = stored(root, np.full((2, 2), 10), name="coarse")
+            west = stored(root, np.full((2, 2), 26), (2, 1, 1), "west")
+            east = stored(root, np.full((2, 2), 30), (2, 2, 1), "east")
+            missing = {"kind": "elevation", "tile": [2, 3, 1], "missing": True}
+            detail = ElevationDetail([west, east, missing])
+            elevation = Elevation([coarse], detail=detail)
+            epsilon = 1e-9
+            longitude = [
+                -90 - epsilon,
+                -90,
+                -90 + 90 / 64,
+                -45,
+                0,
+                45,
+                90 - epsilon,
+                90,
+            ]
+            height, zoom = elevation.sample_with_zoom(40, longitude)
+            np.testing.assert_allclose(height, [10, 10, 18, 26, 28, 30, 10, 10])
+            np.testing.assert_array_equal(zoom, [0, 0, 2, 2, 2, 2, 0, 0])
+            np.testing.assert_allclose(
+                elevation.sample(40, [-epsilon, epsilon]), [28, 28]
+            )
+
+    def test_detail_preserves_coverage_when_no_parent_is_available(self):
+        with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
+            fine = stored(root, np.full((2, 2), 30), (2, 2, 1), "fine")
+            elevation = Elevation([], detail=ElevationDetail([fine]))
+            height, zoom = elevation.sample_with_zoom(
+                40, [0.001, -1], allow_missing=True
+            )
+            np.testing.assert_allclose(height, [30, np.nan])
+            np.testing.assert_array_equal(zoom, [2, -1])
+
     def test_horizon_pins_absent_tiles_and_replays_the_available_ancestor(self):
         lat, lon = np.array([40.0, 40.0]), np.array([-126.0, -58.0])
         world = np.column_stack(

@@ -11,7 +11,7 @@ from outshine.places.sources import acquire
 HORIZON_RANGE_M = 100_000
 
 
-def horizon_heights(lat, lon, world, zoom, cache, pins):
+def horizon_heights(lat, lon, world, zoom, cache, pins, *, detail=None):
     cells = np.floor(world * (2 ** zoom[:, None])).astype(int)
     tiles = [
         tuple(row) for row in np.unique(np.column_stack((zoom, cells)), axis=0).tolist()
@@ -25,7 +25,9 @@ def horizon_heights(lat, lon, world, zoom, cache, pins):
 
     with ThreadPoolExecutor(max_workers=6) as workers:
         receipts = list(workers.map(load, tiles))
-        heights, _ = Elevation(receipts).sample_with_zoom(lat, lon, allow_missing=True)
+        heights, used_zoom = Elevation(receipts).sample_with_zoom(
+            lat, lon, allow_missing=True
+        )
         requested = set(tiles)
         for level in range(int(zoom.max(initial=0)) - 1, -1, -1):
             gaps = ~np.isfinite(heights)
@@ -41,9 +43,11 @@ def horizon_heights(lat, lon, world, zoom, cache, pins):
             fallback = list(workers.map(load, parents))
             receipts.extend(fallback)
             if any(not receipt.get("missing") for receipt in fallback):
-                heights[gaps], _ = Elevation(receipts).sample_with_zoom(
+                heights[gaps], used_zoom[gaps] = Elevation(receipts).sample_with_zoom(
                     lat[gaps], lon[gaps], allow_missing=True
                 )
+    if detail is not None:
+        detail.blend(world, heights, used_zoom)
     if not np.isfinite(heights).all():
         raise ValueError("No pinned elevation coverage for the terrain horizon")
     return heights, receipts
@@ -80,7 +84,9 @@ def terrain_horizon(source, cache, radius, *, pins=None):
         ).astype(int),
         len(perimeter),
     )
-    heights, receipts = horizon_heights(lat, lon, world, zoom, cache, pins)
+    heights, receipts = horizon_heights(
+        lat, lon, world, zoom, cache, pins, detail=source.terrain_detail
+    )
     anchor = ecef(source.lat, source.lon, source.datum)
     vertices = (ecef(lat, lon, heights) - anchor) @ axes(source.lat, source.lon).T
     count = len(perimeter)
