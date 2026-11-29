@@ -62,23 +62,26 @@ def _terminal(axis, side, cell, hosts, cells, tree, maximum):
         uncertainty = hypot(cell, cell) / 2 + hypot(cells[owner], cells[owner]) / 2
         if host.distance(end) > uncertainty:
             continue
-        station = host.project(end)
+        hits = axis.intersection(host)
+        if not hits.is_empty and hits.geom_type != "Point":
+            continue
+        contact = host.interpolate(host.project(end)) if hits.is_empty else hits
+        station = host.project(contact)
         if not uncertainty < station < host.length - uncertainty:
             continue
         direction = _direction(host, station, cells[owner])
         if abs(float(tangent @ direction)) < _ALIGNED:
             continue
-        hits = axis.intersection(host)
         if hits.is_empty:
-            choices.append(_Contact(index, host.interpolate(station), terminal))
+            choices.append(_Contact(index, contact, terminal))
             continue
-        if hits.geom_type != "Point" or host.boundary.distance(hits) <= uncertainty:
+        if host.boundary.distance(contact) <= uncertainty:
             continue
-        at = axis.project(hits)
+        at = axis.project(contact)
         trim = abs(at - terminal)
         sine = abs(tangent[0] * direction[1] - tangent[1] * direction[0])
         if sine > 0 and trim < reach and trim * sine <= uncertainty:
-            choices.append(_Contact(index, hits, at))
+            choices.append(_Contact(index, contact, at))
     return choices[0] if len(choices) == 1 else None
 
 
