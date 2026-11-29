@@ -123,10 +123,10 @@ class PlaceHeightTests(unittest.TestCase):
         )
         zoom = np.full(len(lat), 3)
         data = {
-            "3/1/3.webp": webp(np.full((2, 2), 42)) + b"\n200",
-            "3/2/3.webp": b"\n404",
-            "2/1/1.webp": b"\n404",
-            "1/0/0.webp": webp(np.full((2, 2), 17)) + b"\n200",
+            "3/1/3.webp": webp(np.full((2, 2), 42)) + b"\n200\nimage/webp",
+            "3/2/3.webp": b"\n404\n",
+            "2/1/1.webp": b"\n404\n",
+            "1/0/0.webp": webp(np.full((2, 2), 17)) + b"\n200\nimage/webp",
         }
         prefix = "https://tiles.mapterhorn.com/"
         with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
@@ -275,7 +275,7 @@ class PlaceSourceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
             with patch(
                 "outshine.places.sources.subprocess.check_output",
-                return_value=b"source\n200",
+                return_value=b"source\n200\napplication/vnd.mapbox-vector-tile",
             ) as network:
                 first = acquire(source, root, fetch=True)
                 self.assertEqual(network.call_count, 1)
@@ -291,7 +291,7 @@ class PlaceSourceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
             with patch(
                 "outshine.places.sources.subprocess.check_output",
-                return_value=b"absent\n404",
+                return_value=b"absent\n404\ntext/plain",
             ):
                 result = acquire(
                     ("elevation", (0, 0, 0), "https://example.test/dem"),
@@ -308,7 +308,7 @@ class PlaceSourceTests(unittest.TestCase):
             with (
                 patch(
                     "outshine.places.sources.subprocess.check_output",
-                    return_value=b"long source\n200",
+                    return_value=b"long source\n200\napplication/vnd.mapbox-vector-tile",
                 ),
                 self.assertRaises(ValueError),
             ):
@@ -319,6 +319,27 @@ class PlaceSourceTests(unittest.TestCase):
                     max_bytes=2,
                 )
             self.assertEqual(list(Path(root).rglob("*.pbf")), [])
+
+    def test_empty_vector_tile_has_retained_bytes_and_decodes_as_no_layers(self):
+        source = "vector", (14, 1, 1), "https://example.test/map"
+        with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
+            with (
+                patch(
+                    "outshine.places.sources.subprocess.check_output",
+                    return_value=b"\n200\ntext/html",
+                ),
+                self.assertRaises(ValueError),
+            ):
+                acquire(source, root, fetch=True)
+            with patch(
+                "outshine.places.sources.subprocess.check_output",
+                return_value=b"\n200\napplication/vnd.mapbox-vector-tile",
+            ):
+                first = acquire(source, root, fetch=True)
+            replay = acquire(source, root)
+            self.assertEqual(replay["sha256"], first["sha256"])
+            self.assertEqual(receipt_bytes(replay), b"")
+            self.assertEqual(decode_vector(replay, layers=("landcover",)), {})
 
     def test_geography_retains_buffered_extent_and_source_windows_wrap(self):
         latitude, longitude = tile_geography(

@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "utc": "2026-08-01T01:30:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "sigatoka-sources.json",
+  "places": [
+    {
+      "id": "Sigatoka-Near",
+      "latitude": -18.16945767,
+      "longitude": 177.48795443,
+      "heading_deg": 248,
+      "pitch_deg": -11,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Sigatoka-Stand",
+      "latitude": -18.16890815,
+      "longitude": 177.48795239,
+      "heading_deg": 156,
+      "pitch_deg": -6,
+      "support": "sidewalk"
+    }
+  ],
+  "walks": {
+    "Sigatoka-Footpath": {
+      "origin": "Sigatoka-Near",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "utc": "2026-11-06T06:30:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "bromo-sources.json",
+  "places": [
+    {
+      "id": "Bromo-Near",
+      "latitude": -7.97495156,
+      "longitude": 112.95517719,
+      "heading_deg": 325,
+      "pitch_deg": -12,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Bromo-Stand",
+      "latitude": -7.97491541,
+      "longitude": 112.95385768,
+      "heading_deg": 355,
+      "pitch_deg": -3,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Bromo-Footpath": {
+      "origin": "Bromo-Near",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

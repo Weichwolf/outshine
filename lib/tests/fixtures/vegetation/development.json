@@ -1423,6 +1423,515 @@
         "Individual crowns and recent ash distribution are unresolved"
       ],
       "walk": "Conguillio-Footpath"
+    },
+    {
+      "id": "mg-isalo-sandstone-scrub",
+      "continent": "Africa",
+      "stratum": "Dry Madagascan sandstone massif with sparse scrub, grass and wooded ravines",
+      "latitude": -22.51569383,
+      "longitude": 45.35286069,
+      "partition": "development",
+      "capture": "development/isalo.json",
+      "views": [
+        "Isalo-Near",
+        "Isalo-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2009-09-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Isalo_National_Park,_Madagascar_(4042685496).jpg",
+          "use": "Dry plateau cover around exposed sandstone and an open view across the massif",
+          "sha256": "722bd8813a9eee23d5192b879755f448c37ebb0d6173de6d8144115fb8c7231f",
+          "camera": {
+            "latitude": -22.509385,
+            "longitude": 45.377655
+          }
+        },
+        {
+          "date": "2013-07-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Isalo_National_Park_2013_36.jpg",
+          "use": "Patchy woody cover along the sandstone ravines",
+          "sha256": "dba2ae3ed6c432edbdcc4be71f462123fdb71acde46fa4bb581b6d6d1950e8ce"
+        }
+      ],
+      "habitat_references": [
+        "https://parcs-madagascar.com/en/parc/isalo-2/",
+        "https://protectedareas.mg/landscape/show/59"
+      ],
+      "checks": [
+        "Separate bare sandstone ledges, low dry cover and greener ravine pockets",
+        "Compare the tread to adjacent mineral ground from two elevations along the trail"
+      ],
+      "evidence_gaps": [
+        "The first photo is geotagged to the wider area rather than the trail station and the second has no geodetic pose",
+        "The DEM does not resolve thin erosion ledges or rock crevices"
+      ],
+      "walk": "Isalo-Footpath"
+    },
+    {
+      "id": "mw-nyika-chelinda",
+      "continent": "Africa",
+      "stratum": "Afromontane plateau grassland, rolling slopes and scattered woody patches near Chelinda",
+      "latitude": -10.55485965,
+      "longitude": 33.81116068,
+      "partition": "development",
+      "capture": "development/nyika.json",
+      "views": [
+        "Nyika-Near",
+        "Nyika-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2005-06-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Nyika_grassland.jpg",
+          "use": "Dry-season grass field and scattered dark cover along the plateau contours",
+          "sha256": "de8205cd8c644aed3839b7134a2f9eedfa36df4fd2614ba07e4c6ce52348b371"
+        },
+        {
+          "date": "2014-08-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Roan_antelope,_Nyika_National_Park_(14874729907).jpg",
+          "use": "Near-ground dry grass and isolated woody patches on the plateau",
+          "sha256": "381c7baa7e5ce01db9a4b7c2092040f18920318ae4b47997968af54d170eef84",
+          "camera": {
+            "latitude": -10.591925,
+            "longitude": 33.810119
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.malawiembassyusa.com/nationalparks",
+        "https://visitmalawi.mw/nyika-national-park/"
+      ],
+      "checks": [
+        "Retain open grass slopes interrupted by local woody patches",
+        "Check grass height and colour variation beside the exposed plateau track"
+      ],
+      "evidence_gaps": [
+        "The first photograph date comes from the original EXIF and its camera is unlocated",
+        "The second photo is several kilometres from the Chelinda stations. The mapped track lacks a surface tag"
+      ]
+    },
+    {
+      "id": "mn-hustai-mountain-steppe",
+      "continent": "Asia",
+      "stratum": "Dry continental Mongolian mountain steppe and a worn unpaved road",
+      "latitude": 47.73823475,
+      "longitude": 105.89911989,
+      "partition": "development",
+      "capture": "development/hustai.json",
+      "views": [
+        "Hustai-Near",
+        "Hustai-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2011-09-06",
+          "url": "https://commons.wikimedia.org/wiki/File:Mongolie_Reserve_Khustain_Nuruu_National_Park_(7).jpg",
+          "use": "Close grass structure and the low grazing horizon at a geotagged station",
+          "sha256": "12b26d9c477bc10262b74ba284c95f8feaadf88c575654d97d07909e062f2fd7",
+          "camera": {
+            "latitude": 47.73824444,
+            "longitude": 105.89915278
+          }
+        },
+        {
+          "date": "2010-07-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Hustai_National_Park_20.JPG",
+          "use": "Open steppe slopes, bare wheel lines and grass beyond a road in the buffer area",
+          "sha256": "2c23fc183a32b96eebfa55293b2b2747572ed9431a2a76d8461b2e68cb72c207"
+        }
+      ],
+      "habitat_references": [
+        "https://www.hustai.mn/geomorphology-and-landscape/"
+      ],
+      "checks": [
+        "Distinguish short steppe grass, taller clumps and bare road shoulders",
+        "Preserve the open slope silhouette and continuous surfaces at both road stations"
+      ],
+      "evidence_gaps": [
+        "Local grass species, animal activity and grazing intensity are unresolved",
+        "The broad landscape photo is from the park buffer zone"
+      ]
+    },
+    {
+      "id": "id-bromo-savana",
+      "continent": "Asia",
+      "stratum": "Tropical volcanic caldera grassland adjoining an exposed ash and sand track",
+      "latitude": -7.97495156,
+      "longitude": 112.95517719,
+      "partition": "development",
+      "capture": "development/bromo.json",
+      "views": [
+        "Bromo-Near",
+        "Bromo-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2018-11-06",
+          "url": "https://commons.wikimedia.org/wiki/File:Bukit_Teletubbies_(Bromo_Tengger_Semeru_National_Park)_4.jpg",
+          "use": "Landscape orientation, dark mineral ground and the green slope above the track",
+          "sha256": "3f5335c331545383a328dc378815c36d9fa7ec9e4e48713c96604712a62044de",
+          "camera": {
+            "latitude": -7.974486,
+            "longitude": 112.955742
+          }
+        },
+        {
+          "date": "2017-01-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Bromo_Savanna.jpg",
+          "use": "Adjacent grass-covered hills and the boundary of the caldera floor",
+          "sha256": "da4b3f0e5cc62b51249209aeb03a2e5db72d90f8b2cbe267147c6b302c38a1c4",
+          "camera": {
+            "latitude": -7.975019,
+            "longitude": 112.955553
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://ksdae.kehutanan.go.id/kawasan-konservasi/100242021/",
+        "https://bromotenggersemeru.org/wisata/travel-pattern-utama/"
+      ],
+      "checks": [
+        "Separate dark volcanic sediment, grass-covered slopes and scrub patches",
+        "Check a continuous footpath and a loose edge between ash and grass"
+      ],
+      "evidence_gaps": [
+        "The photographs document different prior seasons and disturbance histories",
+        "Recent burns, ash depth and local grass heights are unresolved"
+      ],
+      "walk": "Bromo-Footpath"
+    },
+    {
+      "id": "pl-biebrza-bagno-lawki",
+      "continent": "Europe",
+      "stratum": "Broad lowland sedge fen and peat hollows beside the Długa Luka boardwalk approach",
+      "latitude": 53.28667006,
+      "longitude": 22.61108551,
+      "partition": "development",
+      "capture": "development/biebrza.json",
+      "views": [
+        "Biebrza-Near",
+        "Biebrza-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2010-05-25",
+          "url": "https://commons.wikimedia.org/wiki/File:D%C5%82uga_Luka,_Bagno_%C5%81awki,_Biebrza%C5%84ski_Park_Narodowy,_Polska_(4664146151).jpg",
+          "use": "Late spring sedge cover above wet peat and an elevated boardwalk",
+          "sha256": "ec56ea4b3e427afb3c61f69f1abf5d087fe991ae82d49772e6b4a944eed2ac34",
+          "camera": {
+            "latitude": 53.286383,
+            "longitude": 22.608232
+          }
+        },
+        {
+          "date": "2016-04-16",
+          "url": "https://commons.wikimedia.org/wiki/File:160416_-_Swamp_%C5%81awki_Long_Luka_Biebrza_National_Park,_PL_-_01.jpg",
+          "use": "Open spring sedge structure and wet hollows on the adjacent raised trail",
+          "sha256": "7d11437af5b157281477e884e28a7e0dc4f7bcfdd08c9367eb1a7bead8e00044",
+          "camera": {
+            "latitude": 53.28560806,
+            "longitude": 22.605445
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://bbpn.gov.pl/"
+      ],
+      "checks": [
+        "Preserve the open fen, low vegetation and visible spring wet hollows",
+        "Compare the approach road with adjacent peat and leave raised visitor surfaces clear of vegetation"
+      ],
+      "evidence_gaps": [
+        "Both cameras use the mapped road on the eastern approach. The photos were taken farther into the fen",
+        "The boardwalk deck, water table and local plant heights require separate evidence"
+      ]
+    },
+    {
+      "id": "rs-deliblato-cardak-steppe",
+      "continent": "Europe",
+      "stratum": "Pannonian inland dune reserve with sandy grass openings and wooded shelter belts",
+      "latitude": 44.82175822,
+      "longitude": 21.10602083,
+      "partition": "development",
+      "capture": "development/deliblato.json",
+      "views": [
+        "Deliblato-Near",
+        "Deliblato-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2023-04-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Deliblato_Sands_View.jpg",
+          "use": "Open spring steppe cover and irregular low woody edges in the reserve",
+          "sha256": "4d6b6c92b0005c4712054f49ab35c9403982685419c00b92c69cde54b0ec13e0"
+        },
+        {
+          "date": "2022-06-04",
+          "url": "https://commons.wikimedia.org/wiki/File:Braca%27s_trail_on_Cardak,_Deliblato_Sands.jpg",
+          "use": "Trail-level grass and woody margin structure near Čardak",
+          "sha256": "b90ef42d28ed4411c1d206476e367e4e99b737dde97f66c893b2e624c640fc6f"
+        }
+      ],
+      "habitat_references": [
+        "https://www.vojvodinasume.rs/en/special-nature-reserve-deliblato-sands/"
+      ],
+      "checks": [
+        "Distinguish dry sandy wear surfaces, grass openings and closed woody edges",
+        "Keep variation in vegetation height and texture across the dune relief"
+      ],
+      "evidence_gaps": [
+        "The two mapped track stations have incomplete surface tags",
+        "The photographs lack geodetic poses and document different positions and vegetation conditions"
+      ]
+    },
+    {
+      "id": "us-denali-savage-river",
+      "continent": "North America",
+      "stratum": "Subarctic valley tundra with dwarf shrub cover, gravel bars and rocky ribs at Savage River",
+      "latitude": 63.74000749,
+      "longitude": -149.29396839,
+      "partition": "development",
+      "capture": "development/savageriver.json",
+      "views": [
+        "SavageRiver-Near",
+        "SavageRiver-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-08-21",
+          "url": "https://commons.wikimedia.org/wiki/File:Looking_down_into_the_Savage_River_Canyon_from_the_Savage_Alpine_Trail%27s_western_end._(b9b0f41b-f375-4012-b4d4-b46375825fce).JPG",
+          "use": "Summer low tundra cover, stony foreground and the shape of the river valley from a higher trail",
+          "sha256": "a4a4d8dac60de7aaafd334856ff83d0a62c74bf4994309675460a7f8ade327e1"
+        },
+        {
+          "date": "2008-09-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Denali_National_Park_near_Savage_River.jpg",
+          "use": "Nearby late-season colour and the low woody cover around Savage River",
+          "sha256": "2e3887eb8db31111ae89fe38ce54e84e57609cc4c4c96ed24eb0d4ee97c21dba"
+        }
+      ],
+      "habitat_references": [
+        "https://www.nps.gov/thingstodo/denali-savage-river.htm",
+        "https://home.nps.gov/dena/planyourvisit/savagecanyon.htm",
+        "https://www.nps.gov/articles/aps-v5-i1-c2.htm"
+      ],
+      "checks": [
+        "Keep continuous low shrubs below exposed stone and avoid tall woodland on the tundra slopes",
+        "Check footpath continuity and exposed gravel against wet river margins"
+      ],
+      "evidence_gaps": [
+        "The cameras use an at-grade mapped footway whose surface is untagged",
+        "The photographs give nearby seasonal and habitat evidence without exact geodetic camera poses"
+      ],
+      "walk": "SavageRiver-Footpath"
+    },
+    {
+      "id": "us-white-sands-dune-life",
+      "continent": "North America",
+      "stratum": "Gypsum dunes and semi-bare interdune hollows with scattered soaptree yucca",
+      "latitude": 32.79214653,
+      "longitude": -106.21260375,
+      "partition": "development",
+      "capture": "development/whitesands.json",
+      "views": [
+        "WhiteSands-Near",
+        "WhiteSands-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2020-10-06",
+          "url": "https://commons.wikimedia.org/wiki/File:USA_-_New_Mexico_-_White_Sands_National_Park.jpg",
+          "use": "White mineral substrate and sparse woody patches where park circulation meets dunes",
+          "sha256": "f82c81d7622d7f473b3a7a9b2d8a69f4584459aa705025110d20e47bdd499d17",
+          "camera": {
+            "latitude": 32.796655,
+            "longitude": -106.219212
+          }
+        },
+        {
+          "date": "2008-01-18",
+          "url": "https://commons.wikimedia.org/wiki/File:White_Sands_yucca_on_top_of_dune_at_dusk.jpg",
+          "use": "Species form and size against a white gypsum crest",
+          "sha256": "558b802f94203432f70bbe49dbbade15b3ac5004ef63cb2f9ec6f840e20f57f6"
+        }
+      ],
+      "habitat_references": [
+        "https://www.nps.gov/places/dune-life-nature-trail.htm",
+        "https://www.nps.gov/whsa/learn/nature/wildflowers.htm"
+      ],
+      "checks": [
+        "Separate pale gypsum sand from compacted tread and darker vegetated hollows",
+        "Keep dune crests mostly bare and use recognisable soaptree yucca where visible"
+      ],
+      "evidence_gaps": [
+        "The road photo is from a different point along Dunes Drive. The plant photo has no geodetic pose",
+        "Current sand drift and the mapped path position may differ"
+      ],
+      "walk": "WhiteSands-Footpath"
+    },
+    {
+      "id": "fj-sigatoka-sand-dunes",
+      "continent": "Oceania",
+      "stratum": "Tropical coastal dunes of Viti Levu with sand, low pioneer cover and sheltered woody patches",
+      "latitude": -18.16945767,
+      "longitude": 177.48795443,
+      "partition": "development",
+      "capture": "development/sigatoka.json",
+      "views": [
+        "Sigatoka-Near",
+        "Sigatoka-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2026-08-01",
+          "url": "https://commons.wikimedia.org/wiki/File:Sigatoka_Sand_Dunes_National_Park_(8).jpg",
+          "use": "Pale sand in direct contact with low coastal scrub and higher sheltered vegetation",
+          "sha256": "2aff1c041cf41e3b48dd2c304aa66e1ba98881ec7625249518dc1024105ef096",
+          "camera": {
+            "latitude": -18.168948,
+            "longitude": 177.487932
+          }
+        },
+        {
+          "date": "2026-08-01",
+          "url": "https://commons.wikimedia.org/wiki/File:Sigatoka_Sand_Dunes_National_Park_(2).jpg",
+          "use": "Pioneer plant patches and grass at another point on the dune trail",
+          "sha256": "9703560c24c32ae3a92d89c3e4b912b478d8164cea4be5235510781036398d2a",
+          "camera": {
+            "latitude": -18.164338,
+            "longitude": 177.482263
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://nationaltrust.org.fj/ssd/"
+      ],
+      "checks": [
+        "Retain broad bare dune lobes and separate pioneers, coastal scrub and woody margins",
+        "Compare a walkable sand tread with the vegetated dune and coastal ground"
+      ],
+      "evidence_gaps": [
+        "Recent crest and footpath movement are unresolved",
+        "The transition through the coastal edge is limited by the mapped cover and field elevations"
+      ],
+      "walk": "Sigatoka-Footpath"
+    },
+    {
+      "id": "au-lesueur-kwongan",
+      "continent": "Oceania",
+      "stratum": "Southwest Australian kwongan shrubland on exposed mineral soils along Lesueur Scenic Drive",
+      "latitude": -30.18366902,
+      "longitude": 115.15586972,
+      "partition": "development",
+      "capture": "development/lesueur.json",
+      "views": [
+        "Lesueur-Near",
+        "Lesueur-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2014-08-31",
+          "url": "https://commons.wikimedia.org/wiki/File:Lesueur_National_Park.jpg",
+          "use": "Early spring kwongan structure, varied shrub heights and exposed soil in the park",
+          "sha256": "a68737c9511ac3894732bc722352800390314cbdb14210d26b153b96ea863db8",
+          "camera": {
+            "latitude": -30.1626,
+            "longitude": 115.1551
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://exploreparks.dbca.wa.gov.au/park/lesueur-national-park",
+        "https://exploreparks.dbca.wa.gov.au/site/lesueur-scenic-drive"
+      ],
+      "checks": [
+        "Keep shrub height and crown texture varied in the open heath and distinguish occasional taller plants",
+        "Check mineral openings and clear sightlines at the mapped drive edge"
+      ],
+      "evidence_gaps": [
+        "The photographed station is about 2.3 km from the mapped drive stations",
+        "Individual shrubs, seasonal flowering, burn history and fine mineral exposures are unresolved"
+      ]
+    },
+    {
+      "id": "ar-ibera-laguna-edge",
+      "continent": "South America",
+      "stratum": "Freshwater Iberá lagoon margin with emergent plants, floating cover and a managed road edge",
+      "latitude": -28.53913176,
+      "longitude": -57.17593678,
+      "partition": "development",
+      "capture": "development/ibera.json",
+      "views": [
+        "Ibera-Near",
+        "Ibera-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2014-01-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Vista_de_los_esteros_del_Iber%C3%A1,_Argentina.JPG",
+          "use": "Dense floating-leaved cover and nearby emergent vegetation in the Iberá wetlands",
+          "sha256": "fc2fb60b1ea149f43e5054e2ad2499f757f27784692b7c70342c4c90b623ed93"
+        },
+        {
+          "date": "2016-04-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Marsh_deer_-_Iber%C3%A1_Wetlands_(26697997000).jpg",
+          "use": "Dated and geotagged autumn marsh vegetation north of the road stations",
+          "sha256": "4ad99b7c25b5f639fb3472d91c2f4fac4508486fbb72dfc2f079dbc05d552304",
+          "camera": {
+            "latitude": -28.536153,
+            "longitude": -57.176656
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://parqueibera.gob.ar/portales/portal-laguna-ibera/",
+        "https://www.argentina.gob.ar/parquesnacionales/nea/parque-nacional-ibera/ficha-del-area-protegida"
+      ],
+      "checks": [
+        "Keep open fresh water distinct from vegetation mats, emergent vegetation and wet ground",
+        "Check the road margin and retain gaps in woody cover beside the wetland"
+      ],
+      "evidence_gaps": [
+        "Floating species, water level and annual flood extent are unresolved",
+        "The first photo has no geodetic pose and the second is nearby lagoon-margin evidence"
+      ]
+    },
+    {
+      "id": "bo-sajama-quenual-puna",
+      "continent": "South America",
+      "stratum": "High dry puna with scattered queñua, bunchgrass and volcanic mineral ground in Sajama",
+      "latitude": -18.05372379,
+      "longitude": -68.88386711,
+      "partition": "development",
+      "capture": "development/sajama.json",
+      "views": [
+        "Sajama-Near",
+        "Sajama-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2011-06-21",
+          "url": "https://commons.wikimedia.org/wiki/File:Polylepis_Tarapacana_2.jpg",
+          "use": "Queñua silhouette, wind-exposed foliage and dry bunchgrass against the Sajama volcano",
+          "sha256": "03b2c43e4c697b9810fd1ac7101457312c22e5ba60f31cee2f823b0fa4e1c18f",
+          "camera": {
+            "latitude": -18.03375721,
+            "longitude": -68.89471633
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.sernap.gob.bo/index.php/nota_prensa/el-sernap-invita-a-las-familias-bolivianas-a-conectar-con-la-naturaleza-este-feriado-de-semana-santa/"
+      ],
+      "checks": [
+        "Keep the high puna open and separate low crooked queñua forms from bunchgrass and rock",
+        "Check high-elevation grade and variable mineral soil along the unpaved track"
+      ],
+      "evidence_gaps": [
+        "The geotagged photograph was taken about 2.5 km from the road stations",
+        "Fine canopy distribution and local volcanic soil subdivisions are unresolved"
+      ]
     }
   ]
 }

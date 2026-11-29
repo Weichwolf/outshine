@@ -78,6 +78,7 @@ SOILGRID = {
     "license": "CC-BY-4.0",
     "resolution_m": 250,
 }
+SOIL_VRT_ROOT = "https://files.isric.org/soilgrids/latest/data/"
 CHILE_COMMUNITIES = {
     "url": "https://geoportal.cl/geoportal/catalog/download/d9aca777-8e22-35ee-96a1-c8cfe7d8019a",
     "release": "Pisos vegetacionales de Luebert y Pliscoff 2017",
@@ -155,15 +156,6 @@ def write_bytes(path, payload):
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
-
-
-def cached_bytes(path, url, fetch):
-    if path.is_file() or not fetch:
-        return path.read_bytes()
-    with urlopen(url, timeout=40) as response:
-        payload = response.read()
-    write_bytes(path, payload)
-    return payload
 
 
 def pinned_source(root, name, source, fetch):
@@ -249,7 +241,7 @@ def worldcover_window(bounds, path, fetch):
     }
 
 
-def soil_window(bounds, layer, path, fetch):
+def soil_window(bounds, layer, path, fetch, *, webdav=True):
     west, south, east, north = bounds
     x, y = transform(
         "EPSG:4326", HOMOLOSINE, [west, east] * 2, [south] * 2 + [north] * 2
@@ -269,9 +261,18 @@ def soil_window(bounds, layer, path, fetch):
         ("OUTPUTCRS", SOIL_CRS),
     ]
     url = SOILGRID["url"] + "mapserv?" + urlencode(query)
-    payload = cached_bytes(path, url, fetch)
+    if fetch and not path.is_file():
+        if webdav:
+            retain_soil_window(path, layer, (lo_x, lo_y, hi_x, hi_y))
+            payload = path.read_bytes()
+        else:
+            with urlopen(url, timeout=40) as response:
+                payload = response.read()
+    else:
+        payload = path.read_bytes()
     target = np.full((TILE_CELLS, TILE_CELLS), NO_SOIL, dtype="<i2")
     with rasterio.MemoryFile(payload) as source, source.open() as raster:
+        url = raster.tags().get("soilgrids_vrt", url)
         values = raster.read(1, masked=True).filled(NO_SOIL)
         values[values < 0] = NO_SOIL
         reproject(
@@ -285,7 +286,41 @@ def soil_window(bounds, layer, path, fetch):
             dst_nodata=NO_SOIL,
             resampling=Resampling.nearest,
         )
+    if fetch and not path.is_file():
+        write_bytes(path, payload)
     return target, {"url": url, "sha256": hashlib.sha256(payload).hexdigest()}
+
+
+def retain_soil_window(path, layer, bounds):
+    uri = f"{SOIL_VRT_ROOT}{layer}/{layer}_0-5cm_mean.vrt"
+    with (
+        rasterio.Env(
+            GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR",
+            CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".vrt,.tif",
+            GDAL_HTTP_TIMEOUT="30",
+        ),
+        rasterio.open(f"/vsicurl/{uri}") as source,
+        rasterio.MemoryFile() as retained,
+    ):
+        if source.res != (250.0, 250.0) or source.dtypes != ("int16",):
+            raise ValueError(f"unexpected SoilGrids source {uri}")
+        window = source.window(*bounds).round_offsets().round_lengths()
+        values = source.read(1, window=window, masked=True)
+        if values.shape != (int(window.height), int(window.width)):
+            raise ValueError(f"incomplete SoilGrids window {bounds}")
+        with retained.open(
+            driver="GTiff",
+            width=values.shape[1],
+            height=values.shape[0],
+            count=1,
+            dtype="int16",
+            nodata=NO_SOIL,
+            crs=source.crs,
+            transform=source.window_transform(window),
+        ) as output:
+            output.write(values.filled(NO_SOIL), 1)
+            output.update_tags(soilgrids_vrt=uri)
+        write_bytes(path, retained.read())
 
 
 def polygon_layer(features, bounds):
@@ -571,6 +606,7 @@ def build_tile(
     communities,
     observations,
     geology,
+    vrt_layers=SOIL_LAYERS,
 ):
     name = tile_name(key)
     bounds = tile_bounds(key)
@@ -611,7 +647,11 @@ def build_tile(
     water_or_ice = np.isin(cover, (70, 80))
     for layer in SOIL_LAYERS:
         values, soil[layer] = soil_window(
-            bounds, layer, cache / f"{name}-{layer}.tif", fetch
+            bounds,
+            layer,
+            cache / f"{name}-{layer}.tif",
+            fetch,
+            webdav=layer in vrt_layers,
         )
         layers[layer] = values
     # The WCS can return zero-filled pixels without a declared nodata value.
@@ -713,6 +753,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
                     communities,
                     observations,
                     geology,
+                    pinned_vrt_layers(pinned, key),
                 ),
                 keys,
             )
@@ -762,14 +803,29 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
 
 
 def source_pins(manifest):
-    return {
-        name: hashlib.sha256(
+    pins = {}
+    for name, tile in manifest["tiles"].items():
+        digest = hashlib.sha256(
             json.dumps(
                 {"worldcover": tile["worldcover"], "soil": tile["soil"]}, sort_keys=True
             ).encode()
         ).hexdigest()
-        for name, tile in manifest["tiles"].items()
-    }
+        vrt_layers = sorted(
+            layer
+            for layer, row in tile["soil"].items()
+            if row["url"].startswith(SOIL_VRT_ROOT)
+        )
+        pins[name] = (
+            {"sha256": digest, "vrt_layers": vrt_layers} if vrt_layers else digest
+        )
+    return pins
+
+
+def pinned_vrt_layers(pinned, key):
+    row = pinned.get(tile_name(key)) if pinned is not None else None
+    if row is None:
+        return SOIL_LAYERS
+    return row["vrt_layers"] if isinstance(row, dict) else ()
 
 
 def main():

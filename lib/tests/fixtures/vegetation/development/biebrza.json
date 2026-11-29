@@ -1,0 +1,27 @@
+{
+  "seed": 2083,
+  "utc": "2026-05-25T14:30:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "biebrza-sources.json",
+  "places": [
+    {
+      "id": "Biebrza-Near",
+      "latitude": 53.28667006,
+      "longitude": 22.61108551,
+      "heading_deg": 265,
+      "pitch_deg": -10,
+      "support": "road"
+    },
+    {
+      "id": "Biebrza-Stand",
+      "latitude": 53.28844633,
+      "longitude": 22.61015252,
+      "heading_deg": 240,
+      "pitch_deg": -5,
+      "support": "road"
+    }
+  ]
+}
