@@ -137,11 +137,8 @@ from outshine.transport.road_bridges import (
     plan_road_bridges,
 )
 from outshine.transport.road_tunnels import draw_terrain_tunnel, plan_road_tunnels
-from outshine.transport.stacked_bridge_approaches import (
-    fit_stacked_bridge_approaches,
-    stacked_approach_clearances,
-)
-from outshine.transport.stacked_bridge_ramps import fit_stacked_bridge_ramps
+from outshine.transport.stacked_bridge_approaches import stacked_approach_clearances
+from outshine.transport.stacked_bridge_feeders import fit_stacked_bridges
 from outshine.transport.stair_branches import local_stair_branches
 from outshine.transport.stair_guards import draw_stair_guards
 from outshine.transport.stair_landings import local_landings
@@ -1839,25 +1836,7 @@ def assemble(
         if isinstance(deck, Viaduct) and deck.stack_spacing is not None
     ]
     if stacked:
-        viaducts = tuple(
-            fit_stacked_bridge_approaches(source, deck, vertices, quads)
-            for deck in viaducts
-        )
-        lower = {
-            deck.footprint: deck
-            for deck in viaducts
-            if isinstance(deck, Viaduct) and deck.stack_spacing == 0
-        }
-        viaducts = tuple(
-            fit_stacked_bridge_ramps(
-                source, deck, lower[deck.footprint], vertices, quads
-            )
-            if isinstance(deck, Viaduct)
-            and deck.stack_spacing
-            and deck.footprint in lower
-            else deck
-            for deck in viaducts
-        )
+        viaducts = fit_stacked_bridges(source, viaducts, vertices, quads)
         crossings = [
             crossing
             for crossing in crossings

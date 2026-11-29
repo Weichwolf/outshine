@@ -145,6 +145,10 @@ def _dry_stack_supports(source, deck, lower):
     feed = getattr(source, "road_bridge_feeders", None)
     feeders = feed(deck.outline_layer, deck.footprint) if feed else ()
     blocked = _dry_stack_obstacles(source, lower, separated, feeders)
+    if deck.shore_approaches:
+        blocked = blocked.union(
+            shapely.union_all([part.footprint for part in deck.shore_approaches])
+        )
     clearance = separated.buffer(-PIER_RADIUS_M).difference(
         blocked.buffer(PIER_RADIUS_M)
     )
@@ -269,7 +273,7 @@ def fit_stacked_bridge_ramps(source, deck, lower, vertices, quads):
     ramps = getattr(source, "road_bridge_ramps", {})
     if not ramps:
         return deck
-    fitted = []
+    fitted = list(deck.shore_approaches)
 
     def grid(footprint):
         return shore_ground(source, footprint, vertices, quads)

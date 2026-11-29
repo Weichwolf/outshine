@@ -52,6 +52,13 @@ class StackedBridgeApproach:
     def heights(self):
         return indexed_surface_elevations((self.top.vertices, self.top.triangles))
 
+    def soffit(self, xy):
+        return self.heights(xy) - self.slab_depth
+
+    @property
+    def crosses_deck(self):
+        return self.replaced_surface is not None and self.replaced_surface.is_empty
+
     @property
     def owned_axes(self):
         if self.source_axis is None:
@@ -159,7 +166,9 @@ def _anchor_cuts(anchors, footprint):
     return cuts
 
 
-def _fit_shore(source, deck, water, rows, contacts, context, ramps, grid, end):
+def _fit_shore(
+    source, deck, water, rows, contacts, context, ramps, grid, end, clearance_floors
+):
     origin = deck.origin + end * deck.length * deck.direction
     direction = (-1 if end else 1) * deck.direction
     shore = float(((shapely.get_coordinates(water) - origin) @ direction).min())
@@ -222,6 +231,7 @@ def _fit_shore(source, deck, water, rows, contacts, context, ramps, grid, end):
             (),
             ground,
             source,
+            clearance_floors=clearance_floors,
         )
         if top is None or top.vertices[:, 2].max() > deck.elevation + 2e-6:
             return None
@@ -250,7 +260,9 @@ def _fit_shore(source, deck, water, rows, contacts, context, ramps, grid, end):
     )
 
 
-def fit_stacked_bridge_approaches(source, deck, vertices, quads):
+def fit_stacked_bridge_approaches(
+    source, deck, vertices, quads, *, clearance_floors=()
+):
     if not isinstance(deck, Viaduct) or deck.stack_spacing != 0 or deck.tracks:
         return deck
     contacts, context = getattr(source, "road_bridge_context", ({}, ()))
@@ -282,7 +294,16 @@ def fit_stacked_bridge_approaches(source, deck, vertices, quads):
         for end in (0, 1)
         if (
             result := _fit_shore(
-                source, deck, water, rows, contacts, context, ramps, grid, end
+                source,
+                deck,
+                water,
+                rows,
+                contacts,
+                context,
+                ramps,
+                grid,
+                end,
+                clearance_floors,
             )
         )
         is not None

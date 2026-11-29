@@ -1,0 +1,298 @@
+"""Fit shared shore feeders and reserve their openings in the lower deck."""
+
+from dataclasses import replace
+
+import numpy as np
+import shapely
+from shapely.ops import substring
+
+from outshine.contracts import Mesh
+from outshine.terrain.ground_surface import polygons, route_area
+from outshine.transport.bridge_junctions import patch_mesh
+from outshine.transport.road_bridge_networks import (
+    face_height,
+    fit_bridge_surface,
+    surface_overlay,
+)
+from outshine.transport.road_bridges import _lower_routes
+from outshine.transport.stacked_bridge_approaches import (
+    StackedBridgeApproach,
+    _retaining_wall,
+    fit_stacked_bridge_approaches,
+    shore_ground,
+)
+from outshine.transport.stacked_bridge_ramps import (
+    EDGE_GIRDER_SLAB_DEPTH_M,
+    _ramp_supports,
+    fit_stacked_bridge_ramps,
+)
+from outshine.transport.surface import close_surface
+from outshine.transport.viaducts import (
+    SLAB_DEPTH,
+    VEHICLE_CLEARANCE_M,
+    Viaduct,
+    carried_clearance,
+)
+
+FEEDER_TIE_REACH_M = 40.0
+DECK_ATTACHMENT_REACH_M = 15.0
+FIT_CLEARANCE_MARGIN_M = 0.15
+
+
+def _feeder_layout(upper, group):
+    traced = np.asarray(group[0].axis.coords)
+    link = shapely.LineString(traced[-2:])
+    mouth = link.intersection(upper.footprint.boundary)
+    if mouth.geom_type != "Point" or mouth.is_empty:
+        return None
+    axes, ties, tails = [], [], []
+    for feeder in group:
+        street = shapely.LineString(feeder.ground.points)
+        reach = min(FEEDER_TIE_REACH_M, street.length - 5.0)
+        if reach < 6.0:
+            return None
+        tail = substring(street, 0, reach)
+        coords = np.asarray(tail.coords)
+        along = coords[-1] - coords[-2]
+        across = along[::-1] * [-1, 1] / np.linalg.norm(along)
+        ties.append(
+            shapely.LineString(
+                coords[-1] + np.outer([-0.5, 0.5], across * feeder.width)
+            )
+        )
+        axes.append(shapely.LineString([*coords[:0:-1], *feeder.axis.coords]))
+        tails.append(tail)
+    widths = [feeder.width for feeder in group]
+    strip = shapely.union_all(
+        [route_area(axis, width) for axis, width in zip(axes, widths, strict=True)],
+        grid_size=1e-6,
+    )
+    attachment = mouth.buffer(DECK_ATTACHMENT_REACH_M)
+    footprint = strip.difference(attachment.intersection(upper.footprint))
+    seam = shapely.line_merge(
+        strip.intersection(attachment).intersection(upper.footprint.boundary)
+    )
+    if (
+        footprint.geom_type != "Polygon"
+        or seam.is_empty
+        or seam.length < min(widths) / 2
+    ):
+        return None
+    return footprint, axes, tuple(ties), tails, seam
+
+
+def _clears_upper_deck(top, deck, join):
+    occupied = deck.footprint.difference(join.buffer(5e-6))
+    panels = shapely.polygons(top.vertices[top.triangles, :2])
+    overlap = shapely.intersection(panels, occupied)
+    faces = np.flatnonzero(shapely.area(overlap) > 1e-9)
+    xy, owner = shapely.get_coordinates(overlap[faces], return_index=True)
+    if not len(xy):
+        return True
+    above = deck.soffit(xy) - face_height(top, faces[owner], xy)
+    return bool(np.all(above >= VEHICLE_CLEARANCE_M - 2e-6))
+
+
+def _draft_feeder(source, upper, lower, group, vertices, quads):
+    layout = _feeder_layout(upper, group)
+    if layout is None:
+        return None
+    footprint, axes, ties, tails, seam = layout
+    lower_routes = tuple(
+        _lower_routes(
+            footprint,
+            [shapely.Point(tail.coords[0]) for tail in tails],
+            tails,
+            source.road_bridge_context[1],
+        )
+    )
+    ground = shore_ground(source, footprint, vertices, quads)
+    depth = EDGE_GIRDER_SLAB_DEPTH_M
+    try:
+        mesh = patch_mesh(footprint, ground.height, np.zeros(2), 3.0)
+        pinned = mesh.vertices.copy()
+        contact = shapely.dwithin(shapely.points(pinned[:, :2]), seam, 2e-6)
+        pinned[contact, 2] = upper.height(pinned[contact, :2])
+        joins = (*ties, seam)
+        top = fit_bridge_surface(
+            Mesh(pinned, mesh.triangles),
+            axes,
+            np.array([feeder.grade for feeder in group]),
+            joins,
+            lower_routes,
+            (),
+            ground,
+            source,
+            slab_depth=depth,
+        )
+        if top is None or not _clears_upper_deck(top, upper, seam):
+            return None
+        solid = close_surface(top, depth)
+    except ValueError:
+        return None
+    earthworks = (
+        shapely.union_all(
+            [
+                route_area(tail, feeder.width)
+                for tail, feeder in zip(tails, group, strict=True)
+            ]
+        )
+        .intersection(footprint)
+        .difference(shapely.union_all([area for area, _, _ in lower_routes]))
+    )
+    supports = []
+    for axis in axes:
+        for point, column in _ramp_supports(
+            source, axis, footprint, earthworks, lower_routes, lower
+        ):
+            if all(not column.intersects(existing) for _, existing in supports):
+                supports.append((point, column))
+    return StackedBridgeApproach(
+        footprint,
+        footprint,
+        earthworks,
+        joins,
+        top,
+        solid,
+        _retaining_wall(top, earthworks, ground, depth),
+        source_layer=upper.outline_layer,
+        supports=tuple(supports),
+        slab_depth=depth,
+        relayered_axes=tuple(
+            dict.fromkeys(axis for feeder in group for axis in feeder.owned_axes)
+        ),
+        replaced_surface=shapely.Polygon(),
+    )
+
+
+def _feeder_clearance(feeder, lower, *, plan):
+    floors = []
+    flat = lower.footprint
+    for shore in lower.shore_approaches:
+        replaced = shore.replaced_surface
+        flat = flat.difference(shore.footprint if replaced is None else replaced)
+        for area in polygons(shore.footprint.intersection(feeder.footprint)):
+            xy, own, below = surface_overlay(feeder.top, shore.top, area)
+            if not len(xy):
+                continue
+            difference = face_height(feeder.top, own, xy) - face_height(
+                shore.top, below, xy
+            )
+            if (
+                difference.min()
+                >= feeder.slab_depth + carried_clearance(lower.tracks) - 2e-6
+            ):
+                continue
+            if (
+                difference.max() <= -shore.slab_depth - VEHICLE_CLEARANCE_M + 2e-6
+                or plan
+                and difference.max() < 0.0
+            ):
+                floors.append(
+                    (feeder.top, area, VEHICLE_CLEARANCE_M + FIT_CLEARANCE_MARGIN_M)
+                )
+            else:
+                return None
+    triangles = feeder.top.vertices[feeder.top.triangles]
+    overlap = shapely.intersection(shapely.polygons(triangles[:, :, :2]), flat)
+    present = np.flatnonzero(shapely.area(overlap) > 1e-9)
+    xy, within = shapely.get_coordinates(overlap[present], return_index=True)
+    if len(xy):
+        delta = face_height(feeder.top, present[within], xy) - lower.height(xy)
+        if (
+            delta.min() < feeder.slab_depth + carried_clearance(lower.tracks) - 2e-6
+            and delta.max() > -SLAB_DEPTH - VEHICLE_CLEARANCE_M + 2e-6
+        ):
+            return None
+    return floors
+
+
+def fit_stacked_bridge_feeders(source, upper, original_lower, lower, vertices, quads):
+    discover = getattr(source, "road_bridge_feeders", None)
+    if discover is None or not any(
+        a.replaced_surface is not None for a in lower.shore_approaches
+    ):
+        return upper, lower
+    fitted, floors, sleeves = [], [], []
+    for group in discover(upper.outline_layer, upper.footprint):
+        feeder = _draft_feeder(source, upper, lower, group, vertices, quads)
+        if feeder is None or any(
+            a.footprint.intersection(feeder.footprint).area > 1e-7 for a in fitted
+        ):
+            continue
+        required = _feeder_clearance(feeder, lower, plan=True)
+        if required is None:
+            continue
+        adjusted = lower
+        if required:
+            adjusted = fit_stacked_bridge_approaches(
+                source,
+                original_lower,
+                vertices,
+                quads,
+                clearance_floors=(*floors, *required),
+            )
+            if {a.footprint for a in adjusted.shore_approaches} != {
+                a.footprint for a in lower.shore_approaches
+            }:
+                continue
+        if any(
+            _feeder_clearance(item, adjusted, plan=False) is None
+            for item in (*fitted, feeder)
+        ):
+            continue
+        lower = adjusted
+        fitted.append(feeder)
+        floors.extend(required)
+        for path in group:
+            end = path.axis.coords[-1]
+            last_link = shapely.LineString(path.axis.coords[-2:])
+            sleeves.extend(
+                (
+                    route_area(last_link, path.width),
+                    shapely.Point(end).buffer(path.width / 2),
+                )
+            )
+    if not fitted:
+        return upper, lower
+    contact = shapely.union_all(sleeves).intersection(upper.footprint)
+    return replace(
+        upper,
+        shore_approaches=tuple(fitted),
+        pavement=upper.pavement.union(contact),
+        lane_space=upper.lane_space.union(contact),
+    ), lower
+
+
+def fit_stacked_bridges(source, decks, vertices, quads):
+    lower = {
+        deck.footprint: deck
+        for deck in decks
+        if isinstance(deck, Viaduct) and deck.stack_spacing == 0
+    }
+    fitted = {
+        shape: fit_stacked_bridge_approaches(source, deck, vertices, quads)
+        for shape, deck in lower.items()
+    }
+    upper = {}
+    for deck in decks:
+        if (
+            not isinstance(deck, Viaduct)
+            or not deck.stack_spacing
+            or deck.footprint not in fitted
+        ):
+            continue
+        shape = deck.footprint
+        deck, fitted[shape] = fit_stacked_bridge_feeders(
+            source, deck, lower[shape], fitted[shape], vertices, quads
+        )
+        upper[shape] = fit_stacked_bridge_ramps(
+            source, deck, fitted[shape], vertices, quads
+        )
+    result = []
+    for deck in decks:
+        if isinstance(deck, Viaduct) and deck.stack_spacing is not None:
+            profiles = upper if deck.stack_spacing else fitted
+            deck = profiles.get(deck.footprint, deck)
+        result.append(deck)
+    return tuple(result)

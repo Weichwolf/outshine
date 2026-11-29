@@ -5,14 +5,50 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.lattice import lattice
 from outshine.transport.bridge_approaches import BridgeApproach
+from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.passage_pavement import triangle_weights
+from outshine.transport.road_bridge_networks import (
+    face_height,
+    fit_bridge_surface,
+    surface_overlay,
+)
+from outshine.transport.road_bridges import BridgeGround
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH, local_viaducts
 from outshine.world.mesh import assemble
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_shared_shore_fit_preserves_clearance_above_a_sloped_ramp(self):
+        height = lambda xy: np.zeros(len(xy))
+        source = SimpleNamespace(height=height)
+        axis = np.arange(-5.0, 126.0, 5.0)
+        vertices, quads = lattice(axis, np.arange(-10.0, 11.0, 5.0), height)
+        ground = BridgeGround(source, vertices, quads)
+        deck_area = shapely.box(0, -3, 120, 3)
+        crossing = shapely.box(48.5, -5.5, 62.5, 4.75)
+        surface = patch_mesh(deck_area, height, np.zeros(2), 6)
+        ramp = patch_mesh(crossing, lambda xy: 0.5 + 0.1 * xy[:, 1], np.zeros(2), 4)
+        axes = [shapely.LineString([(0, 0), (120, 0)])]
+        ports = [shapely.LineString([(x, -3), (x, 3)]) for x in (0, 120)]
+        deck = fit_bridge_surface(
+            surface,
+            axes,
+            np.array([0.16]),
+            ports,
+            (),
+            (),
+            ground,
+            source,
+            clearance_floors=((ramp, crossing, 4.95),),
+        )
+        self.assertIsNotNone(deck)
+        xy, upper, lower = surface_overlay(deck, ramp, crossing)
+        difference = face_height(deck, upper, xy) - face_height(ramp, lower, xy)
+        self.assertGreaterEqual(difference.min() - SLAB_DEPTH, 4.95 - 2e-6)
+
     def test_upper_road_spans_the_lower_road_deck_without_cutting_ground_rail(self):
         start, finish = (-120.0, 0.0), (120.0, 0.0)
         ground_rail = shapely.LineString([(-42, 1), (42, 19)])

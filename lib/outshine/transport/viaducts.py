@@ -84,6 +84,8 @@ class Viaduct:
         if underside:
             height -= SLAB_DEPTH
         for approach in self.shore_approaches:
+            if approach.crosses_deck:
+                continue
             samples = approach.heights(xy.reshape(-1, 2)).reshape(height.shape)
             if underside:
                 samples -= approach.slab_depth
@@ -567,7 +569,11 @@ def _guard_openings(outline, deck, approaches):
     return [
         *ends,
         *(a.mouth_edge for a in approaches),
-        *(join for shore in deck.shore_approaches for join in shore.joins),
+        *(
+            join
+            for shore in deck.shore_approaches
+            for join in (shore.joins[-1:] if shore.crosses_deck else shore.joins)
+        ),
     ]
 
 
@@ -622,7 +628,12 @@ def draw_viaduct(
         if shore.source_layer is not None:
             shore_outline = shapely.orient_polygons(shore.footprint)
             if shore.slab_depth < SLAB_DEPTH:
-                edge_girders(meshes, shore_outline, deck, shore.joins)
+                span = (
+                    SimpleNamespace(height=shore.heights)
+                    if shore.crosses_deck
+                    else deck
+                )
+                edge_girders(meshes, shore_outline, span, shore.joins)
             else:
                 edge_guards(
                     meshes,
@@ -637,7 +648,7 @@ def draw_viaduct(
         flat = flat.difference(
             shore.footprint if old_surface is None else old_surface, grid_size=1e-6
         )
-        if old_surface is not None:
+        if old_surface is not None and not shore.crosses_deck:
             guarded = guarded.difference(old_surface, grid_size=1e-6).union(
                 shore.footprint.difference(shore.earthworks), grid_size=1e-6
             )
@@ -654,6 +665,10 @@ def draw_viaduct(
     if deck.stack_spacing:
         draw_double_deck_truss(meshes, outline, deck, extent, SLAB_DEPTH, lower=lower)
         draw_tower_truss(meshes, deck, towers, extent, carried_clearance(deck.tracks))
+    follows_grade = any(
+        shore.replaced_surface is not None and not shore.crosses_deck
+        for shore in deck.shore_approaches
+    )
     for piece in polygons(shapely.orient_polygons(guarded)):
         edge_guards(
             meshes,
@@ -662,24 +677,29 @@ def draw_viaduct(
             [*_guard_openings(piece, deck, approaches), *foot_access],
             all_edges=True,
             join_corners=True,
+            section_length=1.8 if follows_grade else None,
         )
     supports = (
-        *viaduct_columns(deck),
-        *(support for shore in deck.shore_approaches for support in shore.supports),
+        *((deck.soffit, *support) for support in viaduct_columns(deck)),
+        *(
+            (shore.soffit, *support)
+            for shore in deck.shore_approaches
+            for support in shore.supports
+        ),
     )
-    for position, column in supports:
+    for soffit, position, column in supports:
         if (
             deck.supports is not None
             and extent is not None
             and not extent.intersects(column)
         ):
             continue
-        depth = float((deck.soffit(position[None]) - height(position[None]))[0])
+        depth = float((soffit(position[None]) - height(position[None]))[0])
         if depth > 0:
             slab(
                 meshes,
                 "bridge deck",
                 column,
-                lambda xy: deck.soffit(xy) + 0.03,
+                lambda xy, surface=soffit: surface(xy) + 0.03,
                 depth + 0.23,
             )
