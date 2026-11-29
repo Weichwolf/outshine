@@ -6,10 +6,23 @@ import shapely
 from outshine.places.sources import covering_tiles
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.vegetation.kelp import REACH_M, kelp_contacts, kelp_meshes
+from outshine.vegetation.kelp_detail import KelpDetail, detail_stipe
 from outshine.water.water_surface import WaterBody
 
 
 class KelpTest(TestCase):
+    def test_stipe_keeps_attachment_nodes_as_detail_fades(self):
+        centres = np.array([[0, 0, z] for z in range(5)], dtype=float)
+        centres[2, 1] = 0.04
+        radii = np.full(len(centres), 0.006)
+        along = np.linspace(0, 1, len(centres))
+        near = KelpDetail(np.array([1.0, 0, 2.0]), 680.0, 0.25)
+        distant = KelpDetail(np.array([20.0, 0, 2.0]), 680.0, 0.25)
+        fine, _ = detail_stipe(centres, radii, along, near)
+        coarse, _ = detail_stipe(centres, radii, along, distant)
+        np.testing.assert_array_equal(fine, centres)
+        np.testing.assert_array_equal(coarse, centres[[0, 1, 3, 4]])
+
     def test_rock_attachment_clearance_canopy_and_shared_tile_contacts(self):
         lat, lon = 36.62, -121.90
         source = SimpleNamespace(
@@ -54,8 +67,10 @@ class KelpTest(TestCase):
         second = second[np.linalg.norm(second[:, :2] - eye, axis=1) < REACH_M]
         self.assertEqual(set(map(tuple, first)), set(map(tuple, second)))
 
-        def meshes():
-            above, below = kelp_meshes(source, body, bed, protected, eye, 2083, survey)
+        def meshes(detail=None):
+            above, below = kelp_meshes(
+                source, body, bed, protected, eye, 2083, survey, detail=detail
+            )
             for mesh, dry in [(above, True), (below, False)]:
                 for vertices, faces in mesh.values():
                     vertices = np.asarray(vertices)
@@ -89,3 +104,13 @@ class KelpTest(TestCase):
         np.testing.assert_array_equal(
             grown_bottom["giant kelp holdfast"][0], below["giant kelp holdfast"][0]
         )
+        reduced_top, reduced_bottom = meshes(KelpDetail(np.r_[eye, -3.0], 680.0, 0.45))
+        for name in ("giant kelp stipe", "giant kelp blade", "giant kelp float"):
+            self.assertLess(len(reduced_bottom[name][1]), len(grown_bottom[name][1]))
+        for reduced, full, name in (
+            (reduced_top, grown_top, "giant kelp canopy"),
+            (reduced_bottom, grown_bottom, "giant kelp canopy underside"),
+            (reduced_bottom, grown_bottom, "giant kelp holdfast"),
+        ):
+            for actual, expected in zip(reduced[name], full[name], strict=True):
+                np.testing.assert_array_equal(actual, expected)

@@ -45,6 +45,7 @@ from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.camelthorn import camelthorn_batches
 from outshine.vegetation.grass_cover import blades
 from outshine.vegetation.kelp import kelp_meshes
+from outshine.vegetation.kelp_detail import KelpDetail
 from outshine.vegetation.kinabalu import (
     KINABALU_ECOREGION,
     sheltered_sites,
@@ -879,6 +880,13 @@ class ReferenceScene:
                     self.eye[:2],
                     self.canopy_seed,
                     survey,
+                    detail=KelpDetail(
+                        self.eye,
+                        self.focal,
+                        min(self.submerged.optics.extinction),
+                    )
+                    if self.submerged is not None
+                    else None,
                 )
             elif profile and profile.waterline_stands:
                 parts = waterline_meshes(
