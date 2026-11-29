@@ -7,11 +7,14 @@ from outshine.rendering.image import blender_run, gl_context, render_scene
 
 from .fixtures.vegetation.catalog import load_sites, site_views
 from .fixtures.vienna.catalog import ROOT, available_views, load_catalog, selected_views
+from .fixtures.weather.catalog import load_sites as load_weather_sites
+from .fixtures.weather.catalog import site_views as weather_views
 
 
 def main():
     config = load_catalog()
     sites = load_sites()
+    weather_sites = load_weather_sites()
     parser = argparse.ArgumentParser(description=__doc__)
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument(
@@ -22,6 +25,12 @@ def main():
         action="append",
         choices=sites,
         help="render the pinned views for a vegetation corpus site",
+    )
+    selection.add_argument(
+        "--weather-site",
+        action="append",
+        choices=weather_sites,
+        help="render the pinned weather comparisons for a corpus site",
     )
     parser.add_argument("--backend", choices=("blender", "glsl"), default="blender")
     parser.add_argument("--blender", type=Path)
@@ -38,7 +47,13 @@ def main():
         "--vegetation-atlas", type=Path, help="directory containing the compiled atlas"
     )
     args = parser.parse_args()
-    if args.vegetation_site:
+    if args.weather_site:
+        views = [
+            entry
+            for site_id in dict.fromkeys(args.weather_site)
+            for entry in weather_views(weather_sites[site_id], config, sites)
+        ]
+    elif args.vegetation_site:
         views = [
             entry
             for site_id in dict.fromkeys(args.vegetation_site)

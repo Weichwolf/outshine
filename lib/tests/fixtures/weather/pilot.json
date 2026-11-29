@@ -1,0 +1,668 @@
+{
+  "version": 1,
+  "sites": [
+    {
+      "id": "at-vienna-franz-karl-fernsicht",
+      "continent": "Europe",
+      "partition": "development",
+      "stratum": "broken cloud and daylight",
+      "latitude": 48.24095447,
+      "longitude": 16.224893,
+      "camera": {
+        "view": "FranzKarlFernsicht-BrokenCloud"
+      },
+      "cases": [
+        {
+          "id": "FranzKarlFernsicht-BrokenCloud",
+          "utc": "2026-06-21T10:00:00Z",
+          "weather": "broken-cloud",
+          "reference": {
+            "date": "2010-08-29",
+            "camera_clock": "2010-08-29T16:04:01",
+            "capture_utc": "2010-08-29T16:04:01Z",
+            "clock_basis": "EXIF GPS UTC",
+            "url": "https://commons.wikimedia.org/wiki/File:Wiener_Blick_Panorama.jpg",
+            "sha256": "957100a0889ce40acda6f28e7d64f4cbd4b84bbdd92f97375f90cabb11ab45e4"
+          },
+          "weather_evidence": {
+            "source": "https://archive-api.open-meteo.com/v1/archive?latitude=48.24095447&longitude=16.224893&start_date=2010-08-29&end_date=2010-08-29&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+            "model": "ERA5",
+            "sample_utc": "2010-08-29T16:00:00Z",
+            "grid_latitude": 48.25,
+            "grid_longitude": 16.25,
+            "elevation_m": 500.0,
+            "temperature_2m": 15.8,
+            "dew_point_2m": 6.2,
+            "cloud_cover": 42,
+            "cloud_cover_low": 4,
+            "cloud_cover_mid": 13,
+            "cloud_cover_high": 32,
+            "precipitation": 0.0,
+            "wind_speed_10m": 4.1,
+            "wind_direction_10m": 267
+          },
+          "checks": [
+            "cloud gaps and angular scale",
+            "contrast over the wooded horizon"
+          ],
+          "evidence_limits": "Retains the established Vienna comparison clock and camera. The dated panorama is a nearby cloud-form comparison.",
+          "camera_altitude_m": 476.809
+        }
+      ]
+    },
+    {
+      "id": "se-abisko-kungsleden",
+      "continent": "Europe",
+      "partition": "development",
+      "stratum": "subarctic daylight",
+      "latitude": 68.35556799,
+      "longitude": 18.77934604,
+      "camera": {
+        "view": "Abisko-Stand",
+        "vegetation_site": "se-abisko-kungsleden"
+      },
+      "cases": [
+        {
+          "id": "Abisko-Stand-Overcast",
+          "utc": "2012-07-13T11:56:57Z",
+          "weather": "overcast",
+          "reference": {
+            "date": "2012-07-13",
+            "camera_clock": "2012-07-13T13:56:57",
+            "capture_utc": "2012-07-13T11:56:57Z",
+            "clock_basis": "EXIF capture clock interpreted as local time in Europe/Stockholm",
+            "url": "https://commons.wikimedia.org/wiki/File:Abisko_national_park_birch_forest.jpg",
+            "sha256": "07ba0dd3d374f06108d5d62d9271fa7bde7490e363e8c5488eb2ee6aee381acb"
+          },
+          "weather_evidence": {
+            "source": "https://archive-api.open-meteo.com/v1/archive?latitude=68.35556799&longitude=18.77934604&start_date=2012-07-13&end_date=2012-07-13&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+            "model": "ERA5",
+            "sample_utc": "2012-07-13T12:00:00Z",
+            "grid_latitude": 68.25,
+            "grid_longitude": 18.75,
+            "elevation_m": 399.0,
+            "temperature_2m": 16.0,
+            "dew_point_2m": 14.7,
+            "cloud_cover": 100,
+            "cloud_cover_low": 100,
+            "cloud_cover_mid": 99,
+            "cloud_cover_high": 100,
+            "precipitation": 0.4,
+            "wind_speed_10m": 3.52,
+            "wind_direction_10m": 105
+          },
+          "checks": [
+            "muted canopy shadow contrast",
+            "seasonal Sun elevation at this latitude"
+          ],
+          "evidence_limits": "The photo is within the birch stand and supports diffuse illumination and vegetation colour. The sky is screened by the canopy.",
+          "surface_weather": {
+            "elevation_m": 399.0,
+            "temperature_c": 16.0,
+            "dew_point_c": 14.7
+          },
+          "camera_altitude_m": 402.161
+        }
+      ]
+    },
+    {
+      "id": "za-cape-point-dias-trail",
+      "continent": "Africa",
+      "partition": "development",
+      "stratum": "coastal atmosphere",
+      "latitude": -34.35353975,
+      "longitude": 18.48481733,
+      "camera": {
+        "view": "CapePoint-Stand",
+        "vegetation_site": "za-cape-point-dias-trail"
+      },
+      "cases": [
+        {
+          "id": "CapePoint-Stand-Clear",
+          "utc": "2023-04-04T12:54:59Z",
+          "weather": "clear",
+          "reference": {
+            "date": "2023-04-04",
+            "camera_clock": "2023-04-04T14:54:59",
+            "capture_utc": "2023-04-04T12:54:59Z",
+            "clock_basis": "EXIF capture clock and embedded offset",
+            "url": "https://commons.wikimedia.org/wiki/File:View_of_Cape_Point_at_-34.3540,_18.4897.jpg",
+            "sha256": "caaec80177dd10d7347888db3ed7a25a9b2773183f0dbe34b27dd8c4447cbe84"
+          },
+          "weather_evidence": {
+            "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-34.35353975&longitude=18.48481733&start_date=2023-04-04&end_date=2023-04-04&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+            "model": "ERA5",
+            "sample_utc": "2023-04-04T13:00:00Z",
+            "grid_latitude": -34.25,
+            "grid_longitude": 18.5,
+            "elevation_m": 72.0,
+            "temperature_2m": 16.7,
+            "dew_point_2m": 15.0,
+            "cloud_cover": 40,
+            "cloud_cover_low": 0,
+            "cloud_cover_mid": 0,
+            "cloud_cover_high": 40,
+            "precipitation": 0.0,
+            "wind_speed_10m": 4.67,
+            "wind_direction_10m": 170
+          },
+          "checks": [
+            "sea horizon contrast",
+            "sunlit versus shaded coastal slopes"
+          ],
+          "evidence_limits": "The photo looks along the cape from a nearby viewpoint. The reanalysis reports high cloud around the coast, while the photographed sector is predominantly clear.",
+          "camera_altitude_m": 91.901
+        }
+      ]
+    },
+    {
+      "id": "na-deadvlei-clay-pan",
+      "continent": "Africa",
+      "partition": "development",
+      "stratum": "dryland clear sky",
+      "latitude": -24.7583589,
+      "longitude": 15.2925325,
+      "camera": {
+        "view": "Deadvlei-Stand",
+        "vegetation_site": "na-deadvlei-clay-pan"
+      },
+      "cases": [
+        {
+          "id": "Deadvlei-Stand-Clear",
+          "utc": "2009-10-07T05:28:44Z",
+          "weather": "clear",
+          "reference": {
+            "date": "2009-10-07",
+            "camera_clock": "2009-10-07T07:28:44",
+            "capture_utc": "2009-10-07T05:28:44Z",
+            "clock_basis": "EXIF capture clock interpreted as local time in Africa/Windhoek",
+            "url": "https://commons.wikimedia.org/wiki/File:Dead_Vlei_1.jpg",
+            "sha256": "fb3c91266da957ca20b22a64baa032ddeb2cb7184ddfa010ea10060e4640e41a",
+            "position": {
+              "latitude": -24.75967,
+              "longitude": 15.29211333
+            }
+          },
+          "weather_evidence": {
+            "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-24.7583589&longitude=15.2925325&start_date=2009-10-07&end_date=2009-10-07&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+            "model": "ERA5",
+            "sample_utc": "2009-10-07T05:00:00Z",
+            "grid_latitude": -24.75,
+            "grid_longitude": 15.25,
+            "elevation_m": 562.0,
+            "temperature_2m": 14.0,
+            "dew_point_2m": 4.5,
+            "cloud_cover": 0,
+            "cloud_cover_low": 0,
+            "cloud_cover_mid": 0,
+            "cloud_cover_high": 0,
+            "precipitation": 0.0,
+            "wind_speed_10m": 3.04,
+            "wind_direction_10m": 99
+          },
+          "checks": [
+            "dune silhouette",
+            "shadow direction and edge contrast"
+          ],
+          "evidence_limits": "The photograph is monochrome and constrains silhouettes and lighting contrast.",
+          "camera_altitude_m": 563.7
+        }
+      ],
+      "atlas": {
+        "pins": "atlas-deadvlei-pins.json",
+        "output": "build/vegetation-atlas/weather-deadvlei",
+        "manifest_sha256": "6224eaed657dda3e95bf097c92ffab0ee0c4ae2663df2f49c317b5b65b11afe6"
+      }
+    },
+    {
+      "id": "kr-jeju-hallasan-yeongsil",
+      "continent": "Asia",
+      "partition": "development",
+      "stratum": "low cloud and slope visibility",
+      "latitude": 33.35922007,
+      "longitude": 126.50005952,
+      "camera": {
+        "view": "Hallasan-Near",
+        "vegetation_site": "kr-jeju-hallasan-yeongsil"
+      },
+      "cases": [
+        {
+          "id": "Hallasan-Near-Overcast",
+          "utc": "2024-06-16T03:06:34Z",
+          "weather": "overcast",
+          "reference": {
+            "date": "2024-06-16",
+            "camera_clock": "2024-06-16T12:08:52",
+            "capture_utc": "2024-06-16T03:06:34Z",
+            "clock_basis": "EXIF GPS UTC",
+            "url": "https://commons.wikimedia.org/wiki/File:Green_vegetation_on_the_low_cloud-swept_relief_in_Hallasan_National_Park_Jeju_South_Korea.jpg",
+            "sha256": "00a68175c7dd8b2c368e6eb90dc10710cb112f49a07c3cd27c5c124132ff1cce",
+            "position": {
+              "latitude": 33.35908,
+              "longitude": 126.500082
+            }
+          },
+          "weather_evidence": {
+            "source": "https://archive-api.open-meteo.com/v1/archive?latitude=33.35922007&longitude=126.50005952&start_date=2024-06-16&end_date=2024-06-16&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+            "model": "ERA5",
+            "sample_utc": "2024-06-16T03:00:00Z",
+            "grid_latitude": 33.25,
+            "grid_longitude": 126.5,
+            "elevation_m": 1548.0,
+            "temperature_2m": 16.2,
+            "dew_point_2m": 12.0,
+            "cloud_cover": 86,
+            "cloud_cover_low": 24,
+            "cloud_cover_mid": 27,
+            "cloud_cover_high": 79,
+            "precipitation": 0.1,
+            "wind_speed_10m": 2.05,
+            "wind_direction_10m": 313
+          },
+          "checks": [
+            "contrast with terrain depth",
+            "visible cloud contact at the ridge"
+          ],
+          "evidence_limits": "ERA5 supplies a regional surface prior. The extent of low, irregular cloud is assessed from the photograph.",
+          "surface_weather": {
+            "elevation_m": 1548.0,
+            "temperature_c": 16.2,
+            "dew_point_c": 12.0
+          },
+          "camera_altitude_m": 1556.691
+        }
+      ]
+    },
+    {
+      "id": "jp-kirigamine-yashimagahara",
+      "continent": "Asia",
+      "partition": "development",
+      "stratum": "wetland horizon and cloud cover",
+      "latitude": 36.12181959,
+      "longitude": 138.16438517,
+      "camera": {
+        "view": "Kirigamine-Bog",
+        "vegetation_site": "jp-kirigamine-yashimagahara"
+      },
+      "cases": [
+        {
+          "id": "Kirigamine-Bog-Overcast",
+          "utc": "2011-08-04T01:15:07Z",
+          "weather": "overcast",
+          "reference": {
+            "date": "2011-08-04",
+            "camera_clock": "2011-08-04T10:15:07",
+            "capture_utc": "2011-08-04T01:15:07Z",
+            "clock_basis": "EXIF capture clock interpreted as local time in Asia/Tokyo",
+            "url": "https://commons.wikimedia.org/wiki/File:Yashimagahara_Wetland_01.jpg",
+            "sha256": "2fdb0df5a9b4a7766f2b015b91afafb7c7c6af36bd5ff74321f2e3804772d17f"
+          },
+          "weather_evidence": {
+            "source": "https://archive-api.open-meteo.com/v1/archive?latitude=36.12181959&longitude=138.16438517&start_date=2011-08-04&end_date=2011-08-04&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+            "model": "ERA5",
+            "sample_utc": "2011-08-04T01:00:00Z",
+            "grid_latitude": 36.0,
+            "grid_longitude": 138.25,
+            "elevation_m": 1637.0,
+            "temperature_2m": 20.6,
+            "dew_point_2m": 14.2,
+            "cloud_cover": 96,
+            "cloud_cover_low": 70,
+            "cloud_cover_mid": 6,
+            "cloud_cover_high": 92,
+            "precipitation": 0.0,
+            "wind_speed_10m": 1.78,
+            "wind_direction_10m": 128
+          },
+          "checks": [
+            "diffuse marsh lighting",
+            "cloud-belt contrast along the distant ridge"
+          ],
+          "evidence_limits": "The elevated photograph and fixed stand camera frame different portions of the marsh.",
+          "surface_weather": {
+            "elevation_m": 1637.0,
+            "temperature_c": 20.6,
+            "dew_point_c": 14.2
+          },
+          "camera_altitude_m": 1637.336
+        }
+      ]
+    },
+    {
+      "id": "us-denali-savage-river",
+      "continent": "North America",
+      "partition": "development",
+      "stratum": "subarctic mountain visibility",
+      "latitude": 63.74117304,
+      "longitude": -149.29257325,
+      "camera": {
+        "view": "SavageRiver-Stand",
+        "vegetation_site": "us-denali-savage-river"
+      },
+      "cases": [
+        {
+          "id": "SavageRiver-Stand-Overcast",
+          "utc": "2017-08-21T23:37:12Z",
+          "weather": "overcast",
+          "reference": {
+            "date": "2017-08-21",
+            "camera_clock": "2017-08-21T15:37:12",
+            "capture_utc": "2017-08-21T23:37:12Z",
+            "clock_basis": "EXIF capture clock interpreted as local time in America/Anchorage",
+            "url": "https://commons.wikimedia.org/wiki/File:Looking_down_into_the_Savage_River_Canyon_from_the_Savage_Alpine_Trail%27s_western_end._(b9b0f41b-f375-4012-b4d4-b46375825fce).JPG",
+            "sha256": "a4a4d8dac60de7aaafd334856ff83d0a62c74bf4994309675460a7f8ade327e1"
+          },
+          "weather_evidence": {
+            "source": "https://archive-api.open-meteo.com/v1/archive?latitude=63.74117304&longitude=-149.29257325&start_date=2017-08-22&end_date=2017-08-22&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+            "model": "ERA5",
+            "sample_utc": "2017-08-22T00:00:00Z",
+            "grid_latitude": 63.75,
+            "grid_longitude": -149.25,
+            "elevation_m": 787.0,
+            "temperature_2m": 12.0,
+            "dew_point_2m": 6.6,
+            "cloud_cover": 99,
+            "cloud_cover_low": 92,
+            "cloud_cover_mid": 83,
+            "cloud_cover_high": 23,
+            "precipitation": 0.1,
+            "wind_speed_10m": 3.1,
+            "wind_direction_10m": 358
+          },
+          "checks": [
+            "contrast from valley floor to ridge",
+            "cloud contact with the upper slopes"
+          ],
+          "evidence_limits": "The NPS photograph is taken higher along the trail. Use its cloud and lighting evidence for the valley and ridgeline.",
+          "surface_weather": {
+            "elevation_m": 787.0,
+            "temperature_c": 12.0,
+            "dew_point_c": 6.6
+          },
+          "camera_altitude_m": 787.923
+        }
+      ]
+    },
+    {
+      "id": "us-white-sands-dune-life",
+      "continent": "North America",
+      "partition": "development",
+      "stratum": "desert twilight",
+      "latitude": 32.79183023,
+      "longitude": -106.2126789,
+      "camera": {
+        "view": "WhiteSands-Yucca",
+        "vegetation_site": "us-white-sands-dune-life"
+      },
+      "cases": [
+        {
+          "id": "WhiteSands-Yucca-Twilight",
+          "utc": "2008-01-19T00:07:26Z",
+          "weather": "clear",
+          "reference": {
+            "date": "2008-01-18",
+            "camera_clock": "2008-01-18T17:07:26",
+            "capture_utc": "2008-01-19T00:07:26Z",
+            "clock_basis": "EXIF capture clock interpreted as local time in America/Denver",
+            "url": "https://commons.wikimedia.org/wiki/File:White_Sands_yucca_on_top_of_dune_at_dusk.jpg",
+            "sha256": "558b802f94203432f70bbe49dbbade15b3ac5004ef63cb2f9ec6f840e20f57f6"
+          },
+          "weather_evidence": {
+            "source": "https://archive-api.open-meteo.com/v1/archive?latitude=32.79183023&longitude=-106.2126789&start_date=2008-01-19&end_date=2008-01-19&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+            "model": "ERA5",
+            "sample_utc": "2008-01-19T00:00:00Z",
+            "grid_latitude": 32.75,
+            "grid_longitude": -106.25,
+            "elevation_m": 1219.0,
+            "temperature_2m": 5.9,
+            "dew_point_2m": -13.1,
+            "cloud_cover": 0,
+            "cloud_cover_low": 0,
+            "cloud_cover_mid": 0,
+            "cloud_cover_high": 0,
+            "precipitation": 0.0,
+            "wind_speed_10m": 2.3,
+            "wind_direction_10m": 360
+          },
+          "checks": [
+            "apparent Sun elevation and shadow direction",
+            "warm direct and cool diffuse light on gypsum"
+          ],
+          "evidence_limits": "The dune and yucca in the source are nearby examples. The image records late-day light from a camera clock interpreted as local time.",
+          "camera_altitude_m": 1221.537
+        }
+      ],
+      "atlas": {
+        "pins": "atlas-white-sands-pins.json",
+        "output": "build/vegetation-atlas/weather-white-sands",
+        "manifest_sha256": "c0298dd60de5dcd2a7168db4c438b16925c095e2558d989999d7fce8df785c7a"
+      }
+    },
+    {
+      "id": "ec-cajas-laguna-toreadora",
+      "continent": "South America",
+      "partition": "development",
+      "stratum": "highland overcast and rain veil",
+      "latitude": -2.7827814,
+      "longitude": -79.22244778,
+      "camera": {
+        "view": "Toreadora-Stand",
+        "vegetation_site": "ec-cajas-laguna-toreadora"
+      },
+      "cases": [
+        {
+          "id": "Toreadora-Stand",
+          "utc": "2026-08-21T20:20:00Z",
+          "weather": "overcast",
+          "reference": {
+            "date": "2023-08-21",
+            "camera_clock": "2023-08-21T16:58:44",
+            "capture_utc": "2023-08-21T21:58:44Z",
+            "clock_basis": "EXIF capture clock interpreted as local time in America/Guayaquil",
+            "url": "https://commons.wikimedia.org/wiki/File:El_Cajas_National_Park_Laguna_Toreadora_in_rainy_weather_seen_from_the_viewpoint_1.jpg",
+            "sha256": "bfea1bbc8060d67af47dedbb9a82e2c520f9aab289663409415bd82923f3ae5d",
+            "position": {
+              "latitude": -2.783027,
+              "longitude": -79.222584
+            }
+          },
+          "weather_evidence": {
+            "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-2.78295&longitude=-79.22314&start_date=2023-08-21&end_date=2023-08-21&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT&elevation=3940",
+            "model": "ERA5",
+            "sample_utc": "2023-08-21T22:00:00Z",
+            "grid_latitude": -2.75,
+            "grid_longitude": -79.25,
+            "elevation_m": 3940.0,
+            "temperature_2m": 4.3,
+            "dew_point_2m": 4.2,
+            "cloud_cover": 100,
+            "cloud_cover_low": 93,
+            "cloud_cover_mid": 67,
+            "cloud_cover_high": 100,
+            "precipitation": 2.1,
+            "wind_speed_10m": 0.41,
+            "wind_direction_10m": 14
+          },
+          "checks": [
+            "contrast with terrain depth",
+            "veil in the lake reflection"
+          ],
+          "evidence_limits": "Retains the established Cajas comparison clock, pose and weather input. The dated rain photograph documents a comparable scene at a lower solar angle.",
+          "surface_weather": {
+            "elevation_m": 3940.0,
+            "temperature_c": 4.3,
+            "dew_point_c": 4.2
+          },
+          "camera_altitude_m": 3941.232
+        }
+      ],
+      "atlas": {
+        "pins": "atlas-toreadora-pins.json",
+        "output": "build/vegetation-atlas/toreadora",
+        "manifest_sha256": "61c29b4397eba510bf3e23ceb0d1dd2b2f283eb681e97dcdbe033e219ed97f37"
+      }
+    },
+    {
+      "id": "cl-atacama-valle-de-la-luna",
+      "continent": "South America",
+      "partition": "development",
+      "stratum": "dry highland sunlight",
+      "latitude": -22.94240834,
+      "longitude": -68.30373545,
+      "camera": {
+        "view": "Atacama-Stand",
+        "vegetation_site": "cl-atacama-valle-de-la-luna"
+      },
+      "cases": [
+        {
+          "id": "Atacama-Stand-LateDay",
+          "utc": "2016-12-24T21:03:11Z",
+          "weather": "clear",
+          "reference": {
+            "date": "2016-12-24",
+            "camera_clock": "2016-12-24T18:03:25",
+            "capture_utc": "2016-12-24T21:03:11Z",
+            "clock_basis": "EXIF GPS UTC",
+            "url": "https://commons.wikimedia.org/wiki/File:Valle_de_la_Luna-CTJ-IMG_6533.jpg",
+            "sha256": "2a9230534ce9da13ba6584b16196441161d4dd304680782bd12609aee56b8749",
+            "position": {
+              "latitude": -22.942482,
+              "longitude": -68.303872
+            }
+          },
+          "weather_evidence": {
+            "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-22.94240834&longitude=-68.30373545&start_date=2016-12-24&end_date=2016-12-24&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+            "model": "ERA5",
+            "sample_utc": "2016-12-24T21:00:00Z",
+            "grid_latitude": -23.0,
+            "grid_longitude": -68.25,
+            "elevation_m": 2537.0,
+            "temperature_2m": 24.5,
+            "dew_point_2m": 1.2,
+            "cloud_cover": 56,
+            "cloud_cover_low": 0,
+            "cloud_cover_mid": 7,
+            "cloud_cover_high": 53,
+            "precipitation": 0.0,
+            "wind_speed_10m": 5.32,
+            "wind_direction_10m": 282
+          },
+          "checks": [
+            "low-angle shadow on rock",
+            "sky brightness gradient"
+          ],
+          "evidence_limits": "The photo contains thin high wisps. The clear recipe provides the illumination control and the visible wisps remain an open comparison.",
+          "camera_altitude_m": 2527.641
+        }
+      ]
+    },
+    {
+      "id": "au-kosciuszko-rawson-pass",
+      "continent": "Oceania",
+      "partition": "development",
+      "stratum": "alpine horizon and cloud cover",
+      "latitude": -36.45568341,
+      "longitude": 148.26711957,
+      "camera": {
+        "view": "Kosciuszko-Stand",
+        "vegetation_site": "au-kosciuszko-rawson-pass"
+      },
+      "cases": [
+        {
+          "id": "Kosciuszko-Stand-Clear",
+          "utc": "2026-01-01T00:30:00Z",
+          "weather": "clear",
+          "reference": {
+            "date": "2016-01-01",
+            "camera_clock": "2016-01-01T04:16:47",
+            "capture_utc": null,
+            "clock_basis": "Camera clock is inconsistent with the daylight in the photograph.",
+            "url": "https://commons.wikimedia.org/wiki/File:View_from_Mt_Kosciuszko,_looking_towards_Rawson_Pass_-_panoramio.jpg",
+            "sha256": "955fa7ea6120e4017d7a67d7069f5ed6208eeee3b6e98d25e16a5292e5dcaee6",
+            "position": {
+              "latitude": -36.456792,
+              "longitude": 148.265425
+            }
+          },
+          "weather_evidence": {
+            "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-36.45568341&longitude=148.26711957&start_date=2016-01-01&end_date=2016-01-01&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+            "model": "ERA5",
+            "sample_utc": "2016-01-01T01:00:00Z",
+            "grid_latitude": -36.5,
+            "grid_longitude": 148.25,
+            "elevation_m": 2133.0,
+            "temperature_2m": 20.0,
+            "dew_point_2m": 2.9,
+            "cloud_cover": 100,
+            "cloud_cover_low": 0,
+            "cloud_cover_mid": 56,
+            "cloud_cover_high": 100,
+            "precipitation": 0.0,
+            "wind_speed_10m": 0.61,
+            "wind_direction_10m": 171
+          },
+          "checks": [
+            "alpine horizon contrast",
+            "bright and shaded sides of the relief"
+          ],
+          "evidence_limits": "The camera clock is unresolved. The scenario keeps the existing catalog time. The weather receipt uses a daytime sample on the photo date. The thin high cloud is an open comparison.",
+          "camera_altitude_m": 2137.299
+        }
+      ]
+    },
+    {
+      "id": "nz-karekare-waitakere-ironsand",
+      "continent": "Oceania",
+      "partition": "development",
+      "stratum": "coastal light and visibility",
+      "latitude": -36.98708477,
+      "longitude": 174.47616479,
+      "camera": {
+        "view": "Karekare-Stand",
+        "vegetation_site": "nz-karekare-waitakere-ironsand"
+      },
+      "cases": [
+        {
+          "id": "Karekare-Stand-LateDay",
+          "utc": "2010-01-24T07:01:05Z",
+          "weather": "clear",
+          "reference": {
+            "date": "2010-01-24",
+            "camera_clock": "2010-01-24T20:01:05",
+            "capture_utc": "2010-01-24T07:01:05Z",
+            "clock_basis": "EXIF GPS UTC",
+            "url": "https://commons.wikimedia.org/wiki/File:Karekare_Beach_in_2010.jpg",
+            "sha256": "1a0fdec4c3b57aa48c3fbcadb8bec0fe0c9cd18dcee34e361c422e235baa3c16",
+            "position": {
+              "latitude": -36.985887,
+              "longitude": 174.472085
+            }
+          },
+          "weather_evidence": {
+            "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-36.98708477&longitude=174.47616479&start_date=2010-01-24&end_date=2010-01-24&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+            "model": "ERA5",
+            "sample_utc": "2010-01-24T07:00:00Z",
+            "grid_latitude": -36.75,
+            "grid_longitude": 174.5,
+            "elevation_m": 8.0,
+            "temperature_2m": 19.3,
+            "dew_point_2m": 13.8,
+            "cloud_cover": 9,
+            "cloud_cover_low": 8,
+            "cloud_cover_mid": 0,
+            "cloud_cover_high": 0,
+            "precipitation": 0.0,
+            "wind_speed_10m": 4.8,
+            "wind_direction_10m": 239
+          },
+          "checks": [
+            "horizon visibility",
+            "shoreline reflections near sunset"
+          ],
+          "evidence_limits": "The dated image uses a nearby viewpoint and shows sparse small clouds.",
+          "camera_altitude_m": 5.338
+        }
+      ]
+    }
+  ]
+}

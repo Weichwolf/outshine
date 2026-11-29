@@ -1,0 +1,44 @@
+# Weather and lighting corpus
+
+The pilot has two development sites per inhabited continent. Each site links
+to an existing camera and its geometry pins. Its weather case pins the recipe,
+UTC scenario time, dated photo and SHA-256, and an ERA5 hourly receipt retrieved
+through Open-Meteo. Photograph time and scenario time are separate fields. The
+receipt records the resolved grid point and the provider's sample elevation.
+That elevation belongs to the weather sample. The reviewed camera altitude in
+`camera_altitude_m` comes from the inherited DEM and support solver.
+
+Where available, the photo clock uses embedded UTC or the recorded time zone.
+Cases with inferred or unresolved clocks record the basis and evidence limits.
+The Vienna and Cajas cases retain their established scenario clock and pose.
+The other cases match the photo clock where the evidence supports it. The
+coarse weather receipt provides regional context. Cloud contact and local
+visibility are checked against the photographed scene. The overcast cases
+with a surface sample use its temperature, dew point and elevation.
+
+Run the existing comparison driver from the repository root with the reference
+library installed. This example reuses the retained Cajas atlas and gives both
+renderers the same sky archive.
+
+```sh
+site=ec-cajas-laguna-toreadora
+shots=build/shots/2373
+atlas_dir=build/vegetation-atlas/toreadora
+nice -n 10 python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site "$site" --fetch --output "$atlas_dir" \
+  --check-pins lib/tests/fixtures/weather/atlas-toreadora-pins.json
+atlas=(--vegetation-atlas "$atlas_dir")
+nice -n 10 python -m lib.tests.render_places --weather-site "$site" "${atlas[@]}" \
+  --backend glsl --export-sky --output "$shots/sky"
+for backend in glsl blender; do
+  nice -n 10 python -m lib.tests.render_places --weather-site "$site" "${atlas[@]}" \
+    --backend "$backend" --sky-dir "$shots/sky" --output "$shots/$backend"
+done
+```
+
+Repeat with the other IDs in `pilot.json`. For the cases with an `atlas` entry,
+substitute its output directory and source pin file, and compare the resulting
+`atlas.json` digest. Use an empty `atlas` array for the remaining sites. The
+geometry cache comes from the inherited view. Record image verdicts, changed
+evidence and reproducibility gaps in the corpus issue.
+[Weather corpus #2373](https://github.com/Weichwolf/outshine/issues/2373)
