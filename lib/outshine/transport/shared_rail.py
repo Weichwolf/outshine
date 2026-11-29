@@ -15,6 +15,7 @@ from .rail_ballast import (
     fit_connected_rail_ballast,
     fit_shared_ballast,
 )
+from .rail_deck_alignment import align_deck_terminals
 from .rail_switch_hardware import (
     DEFAULT_RECIPE,
     SwitchHardware,
@@ -161,7 +162,7 @@ def refit_rail_bed(formation, connections, height, tunnels, overpasses):
     return bed.product(), bores
 
 
-def _contains_switch(axes):
+def _contains_switch(axes, stem_min=BALLAST_WIDTH):
     if len(axes) != 2:
         return False
     main, branch = axes
@@ -177,13 +178,10 @@ def _contains_switch(axes):
         ),
         default=0.0,
     )
-    return (
-        stem >= BALLAST_WIDTH
-        and min(main.length, branch.length) - stem >= BALLAST_WIDTH
-    )
+    return stem >= stem_min and min(main.length, branch.length) - stem >= BALLAST_WIDTH
 
 
-def _local_switch_outlines(turnouts, allowed, blocked, covered):
+def _local_switch_outlines(turnouts, allowed, blocked, covered, deck_terminals=()):
     for switch in turnouts:
         paths = (switch.main, switch.branch)
         if not any(path.intersects(covered) for path in paths):
@@ -197,7 +195,13 @@ def _local_switch_outlines(turnouts, allowed, blocked, covered):
             if part.geom_type != "Polygon" or not part.intersects(covered):
                 continue
             local = _clip_axes(paths, part.buffer(2e-6).intersection(allowed))
-            if _contains_switch(local):
+            stem = BALLAST_WIDTH
+            if len(local) == 2 and local[0].coords[0] in deck_terminals:
+                stem = (
+                    2 * DEFAULT_RECIPE.sleeper_spacing_m
+                    + DEFAULT_RECIPE.sleeper_width_m
+                )
+            if _contains_switch(local, stem):
                 yield replace(switch, main=local[0], branch=local[1]), part
 
 
@@ -243,14 +247,18 @@ def _track_fragments_outside_switch(switch, allowed):
     return np.delete(axes, np.unique(a[a != b]))
 
 
-def _ground_patches(layout, allowed, blocked):
+def _ground_patches(layout, allowed, blocked, deck_terminals=()):
     for diamond in layout.diamonds:
         patch = _diamond_patch(diamond, allowed)
         if patch is not None:
             local, outline = patch
             yield TrackLayout((), (), (local,)), outline
     for turnout in layout.turnouts:
-        local = tuple(_local_switch_outlines((turnout,), allowed, blocked, allowed))
+        local = tuple(
+            _local_switch_outlines(
+                (turnout,), allowed, blocked, allowed, deck_terminals
+            )
+        )
         if local:
             for switch, outline in local:
                 yield TrackLayout((), (switch,)), outline
@@ -407,7 +415,10 @@ def ground_junction_rails(
                     terminal_modes.setdefault(axis.coords[side], set()).add(
                         node.domain[0]
                     )
-    patches = tuple(_ground_patches(network, allowed, blocked))
+    network, deck_terminals = align_deck_terminals(
+        network, decks, terminal_modes, ALIGNMENT_ALLOWANCE_M
+    )
+    patches = tuple(_ground_patches(network, allowed, blocked, deck_terminals))
     for component in _junction_components(patches, crossover_turnouts):
         outline = shapely.union_all([area for _, area in component], grid_size=1e-6)
         if (
@@ -432,6 +443,14 @@ def ground_junction_rails(
         )
         anchors = _deck_ballast_anchors(layout.axes, outline, decks, terminal_modes)
         if deck_contact_required and not anchors:
+            continue
+        anchored = {anchor.continuation.coords[0] for anchor in anchors}
+        if any(
+            turn.main.coords[0] in deck_terminals
+            and turn.main.coords[0] not in anchored
+            and not _contains_switch((turn.main, turn.branch))
+            for turn in layout.turnouts
+        ):
             continue
         allowance = 0.0
         if anchors:

@@ -300,7 +300,10 @@ class RailDiamondTest(unittest.TestCase):
             )
             for track in tracks
         ]
-        axes = tuple(shapely.LineString([(-72, y), (-56, y)]) for y in (0, 16))
+        axes = (
+            shapely.LineString([(-72, 0), (-56, 0)]),
+            shapely.LineString([(-72, 15.72), (-56, 16)]),
+        )
         decks = tuple(
             ElevatedRailDeck(
                 axis.buffer(2.2, cap_style="flat"),
@@ -327,16 +330,17 @@ class RailDiamondTest(unittest.TestCase):
         self.assertEqual(len(formation.open_ends), 2)
         self.assertIn("rail head", {part[0] for part in hardware})
         for deck in decks:
-            x, y = deck.tracks[0].coords[-1]
-            points = np.c_[
-                np.full(31, x), y + np.linspace(-1, 1, 31) * BALLAST_WIDTH / 2
-            ]
+            before, end = np.asarray(deck.tracks[0].coords)
+            tangent = end - before
+            tangent /= np.linalg.norm(tangent)
+            normal = tangent[::-1] * [-1, 1]
+            points = end + np.linspace(-1, 1, 31)[:, None] * BALLAST_WIDTH / 2 * normal
             floor = formation.surface.partition_heights
             np.testing.assert_allclose(
                 floor(points), deck.elevation + BALLAST_DEPTH, atol=2e-7
             )
             self.assertAlmostEqual(
-                np.diff(floor([[x, y], [x + 0.05, y]]))[0] / 0.05, 0, places=6
+                np.diff(floor([end, end + 0.05 * tangent]))[0] / 0.05, 0, places=6
             )
 
     def test_clipped_crossover_keeps_the_clear_approach_to_the_diamond(self):
