@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from scipy.optimize import linprog
 from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
@@ -31,7 +32,15 @@ from outshine.transport.rail_hardware import (
     bake_rail_sleepers,
     build_rail_hardware,
 )
-from outshine.transport.shared_rail import ground_diamond_rails, shared_tunnel_rails
+from outshine.transport.rail_turnouts import TrackLayout
+from outshine.transport.shared_rail import (
+    fit_rail_bed,
+    ground_diamond_rails,
+    overlaps_tunnel_lead,
+    rail_tunnel_leads,
+    shared_tunnel_rails,
+)
+from outshine.transport.tram_rails import RAIL_HEAD_WIDTH_M
 from outshine.transport.viaducts import viaduct_columns
 
 PLATFORM_SLEEPER_MARGIN_M = 0.10
@@ -139,15 +148,24 @@ def _surface_lines(features, extent, decks, routes):
     return shapely.get_parts(shapely.line_merge(shapely.MultiLineString(lines)))
 
 
-def _fit_formation(layout, height, tunnels, platform, overpasses):
-    station, sections, cells, footprint = layout
+def _independent_ballast(layout, height, tunnels, overpasses):
+    station, sections, cells, _ = layout
     centre = sections.mean(axis=1)
-    floor = profile_floor(cells, tunnels)
-    mesh = fit_ballast(
-        station, sections, height(centre) + BALLAST_DEPTH, floor, overpasses
+    return fit_ballast(
+        station,
+        sections,
+        height(centre) + BALLAST_DEPTH,
+        profile_floor(cells, tunnels),
+        overpasses,
     )
+
+
+def _fit_formation(layout, height, tunnels, platform, overpasses):
+    _, sections, _, footprint = layout
+    mesh = _independent_ballast(layout, height, tunnels, overpasses)
     if mesh is None:
         return None
+    centre = sections.mean(axis=1)
     hardware, _ = build_rail_hardware(centre, 0.0)
     if hardware is None:
         return None
@@ -191,7 +209,7 @@ def _fit_independent_tracks(
     *,
     spread_miters=False,
 ):
-    rejected, fitted = [], []
+    rejected, fitted = [], {}
     for line in sorted(candidates, key=lambda part: (-part.length, part.wkb)):
         layout = route_sections(line, BALLAST_WIDTH, spread_miters=spread_miters)
         if layout is None:
@@ -217,7 +235,7 @@ def _fit_independent_tracks(
             (*layout[:-1], footprint), height, tunnels, contact, overhead
         )
         if product is not None:
-            fitted.append(product)
+            fitted[line] = product
             occupied = occupied.union(footprint, grid_size=1e-6)
         elif overhead:
             obstruction = shapely.union_all([deck.footprint for deck in overhead])
@@ -239,6 +257,93 @@ def _track_parts(geometry):
 
 def _parts_in_clearance(lines, clearance):
     return _track_parts(shapely.intersection(lines, clearance))
+
+
+def _parallel_overpass_groups(candidates, overpasses):
+    span = shapely.union_all([deck.footprint for deck in overpasses])
+    crossing = np.asarray(candidates, dtype=object)[shapely.crosses(candidates, span)]
+    if len(crossing) < 2:
+        return
+    beds = shapely.buffer(
+        crossing, BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"
+    )
+    covered = shapely.intersection(beds, span)
+    a, b = shapely.STRtree(covered).query(covered, "intersects")
+    unique = a < b
+    a, b = a[unique], b[unique]
+    overlap = shapely.area(shapely.intersection(covered[a], covered[b])) > 1e-6
+    a, b = a[overlap], b[overlap]
+    if not len(a):
+        return
+    size = len(crossing)
+    joins = coo_matrix((np.ones(len(a)), (a, b)), shape=(size, size))
+    _, membership = connected_components(joins, directed=False)
+    recipe = RailRecipe()
+    head_to_sleeper = (recipe.sleeper_length_m + recipe.gauge_m) / 2 + RAIL_HEAD_WIDTH_M
+    for group in np.unique(membership[a]):
+        axes = crossing[membership == group]
+        left, right = shapely.STRtree(axes).query(axes, "dwithin", head_to_sleeper)
+        if np.any(left != right):
+            continue
+        outline = shapely.union_all(beds[membership == group], grid_size=1e-6)
+        if outline.geom_type == "Polygon":
+            yield tuple(axes), outline
+
+
+def _approach_adjustment(axes, fitted, height, tunnels, overpasses):
+    maximum = 0.0
+    for axis in axes:
+        if axis in fitted:
+            bed = fitted[axis][0].surface.mesh
+        else:
+            layout = route_sections(axis, BALLAST_WIDTH)
+            if layout is None:
+                return None
+            bed = _independent_ballast(layout, height, tunnels, overpasses)
+            if bed is None:
+                return None
+        prior = height(bed.vertices[:, :2]) + BALLAST_DEPTH
+        maximum = max(maximum, float(abs(bed.vertices[:, 2] - prior).max()))
+    return maximum
+
+
+def _fit_parallel_overpasses(
+    candidates, fitted, blocked, occupied, height, tunnels, overpasses, tunnel_leads
+):
+    found = []
+    for axes, outline in _parallel_overpass_groups(candidates, overpasses):
+        replaced = {axis: fitted[axis][0].footprint for axis in axes if axis in fitted}
+        other_beds = occupied.difference(
+            shapely.union_all(tuple(replaced.values())), grid_size=1e-6
+        )
+        if outline.intersection(blocked).area > 1e-6:
+            continue
+        if outline.intersection(other_beds).area > 1e-6 or any(
+            overlaps_tunnel_lead(axis.buffer(1e-6), tunnel_leads) for axis in axes
+        ):
+            continue
+        below = tuple(
+            t for t in tunnels if outline.intersects(t.footprint.difference(t.openings))
+        )
+        overhead = tuple(d for d in overpasses if outline.intersects(d.footprint))
+        adjustment = _approach_adjustment(axes, fitted, height, below, overhead)
+        if adjustment is None:
+            continue
+        bed = fit_rail_bed(
+            outline,
+            TrackLayout(axes, ()),
+            axes,
+            height,
+            below,
+            overhead,
+            approach_adjustment_m=adjustment,
+        )
+        if bed is not None:
+            found.append(bed.product())
+            occupied = other_beds.union(outline, grid_size=1e-6)
+            for axis in replaced:
+                del fitted[axis]
+    return found, occupied
 
 
 def plan_surface_rail(
@@ -318,7 +423,19 @@ def plan_surface_rail(
     fitted, rejected, occupied = _fit_independent_tracks(
         candidates, blocked, occupied, height, tunnels, platforms, overpasses
     )
-    found.extend(fitted)
+    if len(candidates) > 1 and overpasses:
+        parallels, occupied = _fit_parallel_overpasses(
+            candidates,
+            fitted,
+            blocked.union(platforms),
+            occupied,
+            height,
+            tunnels,
+            overpasses,
+            rail_tunnel_leads(courses, graph),
+        )
+        found.extend(parallels)
+    found.extend(fitted.values())
     if rejected:
         keep = centre_space.difference(occupied.buffer(half))
         parts = _parts_in_clearance(rejected, keep)
@@ -332,5 +449,5 @@ def plan_surface_rail(
             overpasses,
             spread_miters=True,
         )
-        found.extend(recovered)
+        found.extend(recovered.values())
     return found

@@ -22,6 +22,7 @@ from outshine.transport.tram_grades import _corridor_faces
 from outshine.transport.viaducts import LOWER_CLEARANCE
 
 SPACING_M = 1.8
+MAXIMUM_BED_ADJUSTMENT_M = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +77,9 @@ def overpass_ballast_limits(overpasses, triangles):
         yield face[owner], xy, deck.soffit(xy) - clearance
 
 
-def fit_shared_ballast(outline, courses, terrain, tunnels, *, overpasses=()):
+def fit_shared_ballast(
+    outline, courses, terrain, tunnels, *, overpasses=(), approach_adjustment_m=0.0
+):
     minimum, maximum = np.asarray(outline.bounds).reshape(2, 2)
     if (
         len(courses) > 64
@@ -163,11 +166,12 @@ def fit_shared_ballast(outline, courses, terrain, tunnels, *, overpasses=()):
     _fit_course_ends(ends, constrain)
     matrix = sparse.vstack(matrices, format="csr")
     bounds = np.concatenate(limits)
+    earthwork = MAXIMUM_BED_ADJUSTMENT_M + approach_adjustment_m
     fit = linprog(
         np.r_[np.zeros(size), np.ones(size)],
         A_ub=matrix,
         b_ub=bounds,
-        bounds=[(z - 1, z + 1) for z in prior] + [(0, None)] * size,
+        bounds=[(z - earthwork, z + earthwork) for z in prior] + [(0, None)] * size,
         method="highs",
         options={"time_limit": 14},
     )
