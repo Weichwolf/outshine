@@ -820,12 +820,16 @@ def render(place, config, args):
     if world.submerged is not None:
         for name in WATER_MATERIALS:
             if material := bpy.data.materials.get(name):
-                apply_submerged_interface(material, world.submerged, world.sun[2])
-    elif args.engine == "eevee" and (planes or sky_image is not None):
+                apply_submerged_interface(material, world)
+    else:
         for name in WATER_MATERIALS:
             if material := bpy.data.materials.get(name):
                 apply_reflection(
-                    material, world.eye, planes, images, sky_image=sky_image
+                    material,
+                    world,
+                    planes,
+                    images,
+                    sky_image=sky_image if args.engine == "eevee" else None,
                 )
     surface_filter = None
     cloud_ambient_s = 0.0

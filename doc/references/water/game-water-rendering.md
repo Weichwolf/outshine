@@ -14,6 +14,8 @@ Surface topology, monotone river courses and water/terrain/transport contacts ar
 
 Python references establish the chosen wave equations/derivatives and adequate cost; Python may dispatch the shared GLSL kernel. Native integration adds resource/lifetime engineering and target-device measurement. Do not develop a new presentation theory to make a plausible river visible.
 
+The reference uses Finch's analytic derivatives for short wind ripples. The two render paths share geographic phase, scenario time, amplitude and the projected-size filter. The changed normal drives the Fresnel term, the refracted sky window and a bounded offset into the planar reflection capture. `water_wind` can supply `speed_m_s` and `towards_deg`. The weather state supplies authored values for the missing wind fields. The fitted water surface continues to define the shoreline and the water level.
+
 ## Water clarity and the interface
 
 - Castillo-Ramírez et al. compare empirical estimates of diffuse vertical light attenuation from Secchi depth. Section 1 gives the historical inverse-depth relation used to choose a preliminary clarity scale. The renderer uses that scale as a proxy and supplies RGB extinction and in-scattering as authored parameters. [Paper, CC BY 4.0](2020-secchi-diffuse-attenuation.pdf) · [DOI](https://doi.org/10.3390/jmse8080558)
