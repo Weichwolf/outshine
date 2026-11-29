@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.transport.passage_pavement import GroundSections
+from outshine.transport.road_grades import GRADE_LIMITS
 from outshine.transport.road_tunnels import (
     PREFERRED_CLEARANCE,
     fit_tunnel,
@@ -17,6 +18,49 @@ from outshine.world.scene import support_height
 
 
 class RoadTunnelTest(unittest.TestCase):
+    def test_single_bore_fits_under_a_platform_and_parallel_yard_track(self):
+        road = {"class": "secondary"}
+        platform = shapely.box(-15, -38, 4, 38)
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("transportation", shapely.LineString([(-50, 0), (-19, 0)]), road),
+                (
+                    "transportation",
+                    shapely.LineString([(-19, 0), (19, 0)]),
+                    road | {"brunnel": "tunnel", "layer": -1},
+                ),
+                ("transportation", shapely.LineString([(19, 0), (50, 0)]), road),
+                ("transportation", shapely.LineString([(-62, 0), (-50, 0)]), road),
+                ("transportation", shapely.LineString([(50, 0), (62, 0)]), road),
+                (
+                    "transportation",
+                    shapely.LineString([(10, -45), (10, 45)]),
+                    {"class": "rail", "subclass": "rail", "service": "yard"},
+                ),
+                ("transportation", platform, {"class": "path", "subclass": "platform"}),
+            ],
+        )
+        meshes = assemble(source, 64)
+        for x in (-12.0, 0.0, 10.0):
+            for y in (-2.5, 0.0, 2.5):
+                asphalt = support_height(meshes["road"], (x, y)).min()
+                ceiling = support_height(meshes["bridge deck"], (x, y)).min()
+                self.assertAlmostEqual(ceiling - asphalt, PREFERRED_CLEARANCE)
+                top = "rail ballast" if x == 10.0 else "sidewalk"
+                self.assertGreaterEqual(
+                    support_height(meshes[top], (x, y)).max() - ceiling, 0.30 - 1e-6
+                )
+        stations = np.linspace(-61, 61, 489)
+        for y in (-2.5, 0, 2.5):
+            floor = np.array(
+                [support_height(meshes["road"], (x, y)).min() for x in stations]
+            )
+            grade = abs(np.diff(floor)) / np.diff(stations)
+            approach = np.abs((stations[:-1] + stations[1:]) / 2) <= 49
+            self.assertLessEqual(grade[approach].max(), 0.08 + 1e-6)
+            self.assertLessEqual(grade.max(), GRADE_LIMITS["secondary"] + 1e-6)
+
     def test_joint_fit_keeps_an_adjacent_road_and_tram_above_opposing_tunnels(self):
         def way(x0, y0, x1, y1, **tags):
             return "transportation", shapely.LineString([(x0, y0), (x1, y1)]), tags

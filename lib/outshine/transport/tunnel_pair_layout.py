@@ -22,6 +22,8 @@ LANE_WIDTH = 3.2
 ALIGNMENT_MARGIN = 0.27
 MAX_AXIS_SHIFT = 0.28
 RESAMPLE_METRES = 4.0
+PLATFORM_GRADE = 0.03
+PLATFORM_CROSSFALL = 0.025
 
 
 def _road_width(tags, nominal):
@@ -33,7 +35,33 @@ def _road_width(tags, nominal):
     return nominal
 
 
-def upper_routes(features, domain, lower):
+def _platform_strip(outline, area):
+    hull = shapely.get_coordinates(outline.convex_hull)
+    sides = np.diff(hull, axis=0)
+    lengths = np.linalg.norm(sides, axis=1)
+    if len(sides) < 3 or not np.all(lengths > 0):
+        return None
+    _, axes = np.linalg.eigh((sides / lengths[:, None]).T @ sides)
+    along = axes[:, 1]
+    across = axes[:, 0]
+    width = np.ptp(hull @ across)
+    span = np.ptp(hull @ along)
+    if width <= 0 or span < 2 * width:
+        return None
+    points = shapely.get_coordinates(area)
+    projected = points @ along
+    offset = points @ across
+    width = np.ptp(offset)
+    if width <= 0:
+        return None
+    ends = (
+        np.array([projected.min(), projected.max()])[:, None] * along
+        + (offset.min() + offset.max()) / 2 * across
+    )
+    return shapely.LineString(ends), width, PLATFORM_GRADE, PLATFORM_CROSSFALL
+
+
+def upper_routes(features, domain, lower, *, platform_contact=None):
     double = LANE_WIDTH * 2
     influence = shapely.union_all(sorted(lower, key=lambda line: line.wkb)).buffer(
         double, quad_segs=2
@@ -53,7 +81,17 @@ def upper_routes(features, domain, lower):
             if line.geom_type == "Polygon":
                 area = line.intersection(domain)
                 surfaces.append(area)
-                stationary.append(area)
+                strip = None
+                if (
+                    platform_contact is not None
+                    and tags.get("subclass") == "platform"
+                    and area.intersects(platform_contact)
+                ):
+                    strip = _platform_strip(line, area)
+                if strip is None:
+                    stationary.append(area)
+                else:
+                    corridors.append(strip)
                 continue
             if line.geom_type != "LineString":
                 continue

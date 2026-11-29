@@ -9,6 +9,7 @@ import numpy as np
 import shapely
 from scipy.optimize import linprog
 from scipy.sparse import coo_matrix
+from shapely.ops import substring
 
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
@@ -26,6 +27,7 @@ from outshine.transport.passage_pavement import (
     sample_profile,
     triangle_weights,
 )
+from outshine.transport.tram_grades import SHARED_ROAD_CROSSFALL_LIMIT
 from outshine.transport.tunnel_earthworks import (
     CoverLift,
     cover_lift_patch,
@@ -505,6 +507,142 @@ def _fit_coupled_pair(
     return fallback
 
 
+def _fit_platform_cover(
+    alignment,
+    width,
+    approaches,
+    features,
+    domain,
+    cover,
+    occupied,
+    terrain,
+    ground,
+    height,
+    lattice,
+    protected,
+):
+    contact = route_area(alignment.bore, width)
+    if not any(
+        name == "transportation"
+        and tags.get("subclass") == "platform"
+        and not tags.get("brunnel")
+        and not tags.get("layer")
+        and shape.geom_type.endswith("Polygon")
+        and shape.intersects(contact)
+        for name, shape, tags in features
+    ):
+        return None
+    left, right = alignment.approaches
+    limits = [[lengths[-1]] for lengths in approaches]
+    ((route, stations),) = tunnel_routes(alignment.bore, limits, left, right)
+    section = prepare_tunnel(
+        route,
+        width,
+        stations,
+        domain,
+        cover,
+        occupied,
+        terrain,
+        ground,
+        height,
+        lattice,
+    )
+    if section is None:
+        return None
+    scope = domain.buffer(-width / 2, quad_segs=1)
+    lower = {shapely.normalize(lead) for lead in alignment.approaches}
+    _, upper, stationary, widths = upper_routes(
+        features, scope, lower, platform_contact=contact
+    )
+    for lead, (end,) in zip(alignment.approaches, limits, strict=True):
+        if end < lead.length:
+            tail = substring(lead, end, lead.length).intersection(scope)
+            upper.extend(
+                (part, width, MAXIMUM_GRADE, SHARED_ROAD_CROSSFALL_LIMIT)
+                for part in shapely.get_parts(tail)
+                if part.geom_type == "LineString"
+            )
+    frozen = shapely.union_all([protected, occupied, scope.boundary, *stationary])
+    vertices, faces = lattice
+    fitted = fit_shared_terrain(
+        [section], [floor_constraints(section)], terrain, vertices, faces, frozen, upper
+    )
+    if fitted is None:
+        return None
+    (floor,), clearance, lift = fitted
+    displacement = np.zeros(len(vertices))
+    displacement[lift.vertices] = lift.displacement
+    tunnel = tunnel_surface(section, floor, clearance, displacement, lift)
+    adjusted_widths = tuple(
+        (line, value) for line, value in widths.items() if line not in lower
+    )
+    return replace(tunnel, road_widths=adjusted_widths) if tunnel else None
+
+
+def _fit_single_alignment(
+    alignment,
+    width,
+    approaches,
+    features,
+    domain,
+    cover,
+    occupied,
+    terrain,
+    ground,
+    height,
+    lattice,
+    protected,
+    tram_ground,
+    *,
+    platform_cover,
+):
+    if platform_cover:
+        tunnel = _fit_platform_cover(
+            alignment,
+            width,
+            approaches,
+            features,
+            domain,
+            cover,
+            occupied,
+            terrain,
+            ground,
+            height,
+            lattice,
+            protected,
+        )
+        if tunnel is not None:
+            return tunnel
+    frozen = shapely.union_all([protected, occupied, tram_ground, domain.boundary])
+    best = None
+    for support in (None, frozen):
+        for route, stations in tunnel_routes(
+            alignment.bore, approaches, *alignment.approaches
+        ):
+            result = fit_tunnel(
+                route,
+                width,
+                stations,
+                domain,
+                cover,
+                occupied,
+                terrain,
+                ground,
+                height,
+                lattice,
+                support,
+            )
+            if result is None:
+                continue
+            if best is None or result.clearance > best.clearance + 1e-5:
+                best = result
+            if support is not None or result.clearance >= PREFERRED_CLEARANCE - 1e-5:
+                break
+        if best is not None:
+            return best
+    return None
+
+
 def plan_road_tunnels(
     features,
     domain,
@@ -588,36 +726,22 @@ def plan_road_tunnels(
     fitted = []
     resolved = set()
     for alignment, (width, cover, approaches) in candidates.items():
-        bore = alignment.bore
-        left, right = alignment.approaches
-        best = None
-        frozen = shapely.union_all([protected, occupied, tram_ground, domain.boundary])
-        for support in (None, frozen):
-            for route, bore_stations in tunnel_routes(bore, approaches, left, right):
-                result = fit_tunnel(
-                    route,
-                    width,
-                    bore_stations,
-                    domain,
-                    cover,
-                    occupied,
-                    terrain,
-                    ground,
-                    height,
-                    (vertices, faces),
-                    support,
-                )
-                if result is None:
-                    continue
-                if best is None or result.clearance > best.clearance + 1e-5:
-                    best = result
-                if (
-                    support is not None
-                    or result.clearance >= PREFERRED_CLEARANCE - 1e-5
-                ):
-                    break
-            if best is not None:
-                break
+        best = _fit_single_alignment(
+            alignment,
+            width,
+            approaches,
+            features,
+            domain,
+            cover,
+            occupied,
+            terrain,
+            ground,
+            height,
+            (vertices, faces),
+            protected,
+            tram_ground,
+            platform_cover=alignment not in mates,
+        )
         if best is not None:
             fitted.append(best)
             resolved.add(alignment)
