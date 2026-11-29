@@ -5,19 +5,62 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.terrain.ground_surface import terrain_triangles
-from outshine.transport.passage_pavement import GroundSections
+from outshine.transport.passage_pavement import GroundSections, profile_triangles
 from outshine.transport.road_grades import GRADE_LIMITS
 from outshine.transport.road_tunnels import (
     PREFERRED_CLEARANCE,
+    TerrainTunnel,
     fit_tunnel,
     plan_road_tunnels,
     tunnel_routes,
 )
+from outshine.transport.route_graph import RouteNode
+from outshine.transport.shared_rail import shared_tunnel_rails
 from outshine.world.mesh import assemble, terrain_grid, terrain_height
 from outshine.world.scene import support_height
 
 
 class RoadTunnelTest(unittest.TestCase):
+    def test_tunnel_keeps_a_turnout_when_the_wider_rail_bed_conflicts(self):
+        domain = ("land", 0, "", "", False)
+        paths = (
+            ((-48, 0), (0, 0)),
+            ((0, 0), (48, 0)),
+            ((0, 0), (48, 12)),
+            ((26, -16), (26, 16)),
+        )
+        courses = [
+            (
+                tuple(RouteNode(point, domain) for point in path),
+                shapely.LineString(path),
+            )
+            for path in paths
+        ]
+        outline = shapely.box(18, -20, 22, 20)
+        tunnel = TerrainTunnel(
+            outline,
+            shapely.Polygon(),
+            np.array([[(18, -20, -6), (22, -20, -6)], [(18, 20, -6), (22, 20, -6)]]),
+            profile_triangles(2, 2),
+            (0, 1),
+            PREFERRED_CLEARANCE,
+        )
+        pieces = [line for _, line in courses]
+        [(bed, hardware)] = shared_tunnel_rails(
+            pieces,
+            courses,
+            shapely.box(-51, -20, 51, 19),
+            shapely.Polygon(),
+            (tunnel,),
+            lambda xy: np.zeros(len(xy)),
+        )
+        self.assertTrue(bed.footprint.covers(shapely.Point(-35, 0)))
+        self.assertTrue(bed.footprint.covers(shapely.Point(38, 9.5)))
+        self.assertFalse(bed.footprint.covers(shapely.Point(26, -12)))
+        xy = np.array([(20, 0), (20, 5)])
+        np.testing.assert_allclose(bed.heights(xy), 0.18, atol=1e-7)
+        self.assertTrue(all(len(triangles) for _, _, triangles in hardware))
+
     def test_single_bore_fits_under_a_platform_and_parallel_yard_track(self):
         road = {"class": "secondary"}
         platform = shapely.box(-15, -38, 4, 38)

@@ -187,8 +187,19 @@ class SurfaceSampler:
         ambiguous = np.asarray(samples.reasons) == "ambiguous_projected_contact"
         if self.xy_tolerance_m > 0 and ambiguous.any():
             exact = replace(self, xy_tolerance_m=0.0)
+            rows = np.flatnonzero(ambiguous)
+            result = exact.sample(xy[rows])
             heights = heights.copy()
-            heights[ambiguous] = exact.sample(xy[ambiguous]).points_enu_m[:, 2]
+            heights[rows] = result.points_enu_m[:, 2]
+            exterior = rows[np.asarray(result.reasons) == "outside_surface"]
+            if len(exterior):
+                points = xy[exterior]
+                nearest = self._tree.query_nearest(
+                    shapely.points(points), max_distance=self.xy_tolerance_m
+                )
+                if nearest.size:
+                    chosen, distance_heights, valid = self._contacts(points, nearest)
+                    heights[exterior[chosen[0, valid]]] = distance_heights[valid]
         return heights
 
     def sample(
