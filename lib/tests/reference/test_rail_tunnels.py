@@ -7,9 +7,16 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.transport.elevated_rail import BALLAST_WIDTH
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_routes import surface_rail_courses
-from outshine.transport.rail_tunnels import RAIL_BORE_CLEARANCE_M, RAIL_BORE_WIDTH_M
+from outshine.transport.rail_tunnels import (
+    RAIL_BORE_CLEARANCE_M,
+    RAIL_BORE_WIDTH_M,
+    plan_rail_tunnels,
+)
+from outshine.transport.rail_turnouts import TrackLayout
 from outshine.transport.route_graph import route_graph
-from outshine.world.mesh import assemble
+from outshine.transport.shared_rail import fit_rail_bed
+from outshine.transport.surface_rail import plan_surface_rail
+from outshine.world.mesh import assemble, terrain_grid
 from outshine.world.scene import support_height
 
 from lib.tests.reference.test_pedestrian_tunnels import metric
@@ -133,3 +140,48 @@ class RailTunnelTest(unittest.TestCase):
             )
         beside = shapely.box(42, -3.4 - BALLAST_WIDTH / 2, 59, -3.4 + BALLAST_WIDTH / 2)
         self.assertFalse(tunnel.bore.openings.intersects(beside))
+
+    def test_bore_joins_the_measured_end_of_a_retained_shared_formation(self):
+        scene = self._scene((64,), 8)
+        terrain = scene.height
+        scene.height = lambda xy: terrain(xy) + 0.01 * np.maximum(0, xy[:, 0] - 42)
+        extent = shapely.box(-61, -61, 61, 61)
+        approach = shapely.LineString(((-55, 0), (-33, 0)))
+        [(west, _)] = plan_surface_rail(
+            (), extent, scene.height, blocked=(), routes=(approach,)
+        )
+        axes = (
+            shapely.LineString(((42, 0), (55, 0))),
+            shapely.LineString(((42, 3), (59, 3))),
+        )
+        outline = shapely.union_all(
+            shapely.buffer(axes, BALLAST_WIDTH / 2, cap_style="flat"), grid_size=1e-6
+        )
+        bed = fit_rail_bed(
+            outline, TrackLayout(axes, ()), axes, scene.height, (), ()
+        ).formation
+        np.testing.assert_allclose(bed.centreline[0], (42, 3))
+        vertices, quads = terrain_grid(scene, 61)
+        [tunnel] = plan_rail_tunnels(
+            scene.transport_graph,
+            scene.metric,
+            scene.surface_rail_courses,
+            (west, bed),
+            extent,
+            (shapely.box(-3, -61, 3, 61),),
+            (),
+            vertices,
+            quads,
+            scene.height,
+            features=scene.features,
+            frozen=(),
+        )
+        self.assertEqual(tunnel.replaced_formations, {0})
+        self.assertEqual(tunnel.bore.footprint.intersection(bed.footprint).area, 0)
+        entry = tunnel.bore.points[-1]
+        np.testing.assert_allclose(entry[:, 0], 42, atol=1e-6)
+        np.testing.assert_allclose(entry[:, 2], bed.heights(entry), atol=1e-6)
+        grade = (entry[0, 2] - tunnel.bore.points[-2, 0, 2]) / (
+            entry[0, 0] - tunnel.bore.points[-2, 0, 0]
+        )
+        self.assertAlmostEqual(grade, 0.01, places=5)

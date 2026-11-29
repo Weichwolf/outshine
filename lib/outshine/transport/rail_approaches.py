@@ -26,6 +26,7 @@ class RailFormation:
     footprint: shapely.Polygon
     centreline: np.ndarray
     surface: SurfaceSampler
+    running_axes: tuple[shapely.LineString, ...] = ()
 
     @property
     def retaining_edge(self):
