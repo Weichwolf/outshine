@@ -42,5 +42,11 @@ issues define which values affect geometry, layout, access, materials or labels.
 The corpus and checked output are tracked under [#2215](https://github.com/Weichwolf/outshine/issues/2215)
 and [#2208](https://github.com/Weichwolf/outshine/issues/2208).
 
+[`supplemental.json`](supplemental.json) adds cases outside the fixed 300 and
+reuses their source receipts by tile key. The Brisbane rail tunnel records
+both endpoint pairs of a single multi-part source feature. Each pair demands
+its own two mapped ground contacts and a continuous separate bore. This case
+tests geometry and materials under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
