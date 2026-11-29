@@ -56,6 +56,16 @@
       "water_eye_offset_m": -14.4,
       "heading_deg": 34,
       "pitch_deg": -24
+    },
+    {
+      "id": "OtterPoint-Rock-Sand-Crossing",
+      "latitude": -14.03917222,
+      "longitude": 34.82231389,
+      "offset_east_north_m": [7.5, 57.5],
+      "water_eye_offset_m": -13.4,
+      "heading_deg": 50,
+      "pitch_deg": -65,
+      "exposure_ev": 2.71
     }
   ],
   "comparison_views": [
