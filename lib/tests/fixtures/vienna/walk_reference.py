@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 from outshine.terrain.ground_surface import at_grade_width
-from outshine.world.scene import support_height
+from outshine.world.scene import ReferenceScene, support_height
 from shapely.geometry import LineString, Point
 from shapely.ops import substring
 
@@ -81,3 +81,17 @@ def plan_walk(world, config, profile):
         route.length / (len(xy) - 1),
         elevation(stations(0.1)),
     )
+
+
+def walk_keyframes(view, config, profile):
+    """Sample the solved route using the capture's original coordinate frame."""
+    world = ReferenceScene(view, config)
+    route = plan_walk(world, config, profile).route
+    for suffix, fraction in (("Start", 0), ("Middle", 0.5), ("End", 1)):
+        point = route.interpolate(fraction, normalized=True).coords[0]
+        if suffix == "Start" and np.allclose(point, world.eye[:2], rtol=0, atol=0.001):
+            continue
+        yield view | {
+            "id": f"{view['id']}-Walk{suffix}",
+            "offset_east_north_m": list(point),
+        }

@@ -42,14 +42,14 @@ CC BY-SA 4.0. The manifest lists the dataset and source record identifiers.
 [UNESCO World Heritage List](https://data.unesco.org/explore/assets/whc001/)
 · [Data license](https://creativecommons.org/licenses/by-sa/4.0/)
 
-Build the nine terrestrial holdout atlas inputs independently of the
+Build the twelve terrestrial holdout atlas inputs independently of the
 development atlas. Add `--fetch` when populating the source cache.
 
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
   --holdout whc-98 --holdout whc-1193 --holdout whc-151 --holdout whc-937 \
   --holdout whc-985 --holdout whc-447 --holdout whc-966 --holdout whc-1416 \
-  --holdout whc-1102 \
+  --holdout whc-1102 --holdout whc-33 --holdout whc-419 --holdout whc-1094 \
   --check-pins lib/tests/fixtures/vegetation/atlas-holdout-terrestrial-pins.json \
   --output build/vegetation-atlas/holdout-terrestrial
 nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
@@ -57,11 +57,16 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-holdout whc-151 --vegetation-holdout whc-937 \
   --vegetation-holdout whc-985 --vegetation-holdout whc-447 \
   --vegetation-holdout whc-966 --vegetation-holdout whc-1416 \
-  --vegetation-holdout whc-1102 \
+  --vegetation-holdout whc-1102 --vegetation-holdout whc-33 \
+  --vegetation-holdout whc-419 --vegetation-holdout whc-1094 \
   --vegetation-atlas build/vegetation-atlas/holdout-terrestrial --backend glsl
 ```
 
 Use `--backend blender --engine eevee` for the matching Blender references.
+Add `--vegetation-walks` to render keyframes at the midpoint and end of each
+available pinned walk. The driver also renders the start if it differs from
+the origin camera. The route follows the solved path mesh and the keyframes
+reuse the same scene coordinates, inputs and camera orientation.
 
 North Turquoise Bay uses a pinned native 10 m bathymetry subset in local mean
 sea level. Its reference photo records include the direct image URL and digest.

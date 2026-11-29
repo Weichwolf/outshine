@@ -9,8 +9,25 @@ from outshine.rendering.image import blender_run, gl_context, render_scene
 
 from .fixtures.vegetation.catalog import load_holdout_anchors, load_sites, site_views
 from .fixtures.vienna.catalog import ROOT, available_views, load_catalog, selected_views
+from .fixtures.vienna.walk_reference import walk_keyframes
 from .fixtures.weather.catalog import load_sites as load_weather_sites
 from .fixtures.weather.catalog import site_views as weather_views
+
+
+def vegetation_views(records, site_ids, catalog, atlas, *, walks):
+    for site_id in dict.fromkeys(site_ids):
+        site = records[site_id]
+        for view, config in site_views(site, catalog):
+            if atlas is not None:
+                config = config | {"vegetation_atlas": atlas}
+            yield view, config
+            if walks and "walk" in site:
+                profile = config["walks"][site["walk"]]
+                if view["id"] == profile["origin"]:
+                    yield from (
+                        (frame, config)
+                        for frame in walk_keyframes(view, config, profile)
+                    )
 
 
 def main():
@@ -64,7 +81,18 @@ def main():
     parser.add_argument(
         "--vegetation-atlas", type=Path, help="directory containing the compiled atlas"
     )
+    parser.add_argument(
+        "--vegetation-walks",
+        action="store_true",
+        help="also render keyframes along each pinned vegetation walk",
+    )
     args = parser.parse_args()
+    vegetation = args.vegetation_site or args.vegetation_holdout
+    if args.vegetation_walks and not vegetation:
+        parser.error(
+            "--vegetation-walks requires --vegetation-site or --vegetation-holdout"
+        )
+    atlas = str(args.vegetation_atlas.resolve()) if args.vegetation_atlas else None
     if args.weather_receipt and (not args.weather_site or len(args.weather_site) != 1):
         parser.error("--weather-receipt requires one --weather-site")
     if (args.weather_time or args.dry_control) and not args.weather_receipt:
@@ -75,15 +103,11 @@ def main():
             for site_id in dict.fromkeys(args.weather_site)
             for entry in weather_views(weather_sites[site_id], config, sites)
         ]
-    elif args.vegetation_site or args.vegetation_holdout:
+    elif vegetation:
         records = sites if args.vegetation_site else holdouts
-        views = [
-            entry
-            for site_id in dict.fromkeys(
-                args.vegetation_site or args.vegetation_holdout
-            )
-            for entry in site_views(records[site_id], config)
-        ]
+        views = vegetation_views(
+            records, vegetation, config, atlas, walks=args.vegetation_walks
+        )
     else:
         views = [(view, config) for view in selected_views(config, args.place)]
     if args.weather_receipt:
@@ -107,10 +131,9 @@ def main():
                 }
                 timed_views.append((timed_view, view_config))
         views = timed_views
-    if args.vegetation_atlas:
-        path = str(args.vegetation_atlas.resolve())
+    if atlas is not None and not vegetation:
         views = [
-            (view, view_config | {"vegetation_atlas": path})
+            (view, view_config | {"vegetation_atlas": atlas})
             for view, view_config in views
         ]
     default = (
