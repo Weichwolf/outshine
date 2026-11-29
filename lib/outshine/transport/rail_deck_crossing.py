@@ -20,9 +20,8 @@ from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, TrackLayout
 from .tram_rails import RAIL_HEAD_WIDTH_M, track_strips
 
 
-def _deck_tails(decks, extent, reserved_tracks):
+def _deck_tails(decks, reserved_tracks):
     tails = {}
-    boundary = extent.boundary
     for deck in decks:
         if deck.mode != "rail":
             continue
@@ -30,14 +29,9 @@ def _deck_tails(decks, extent, reserved_tracks):
             if (track, 0) in reserved_tracks or (track, -1) in reserved_tracks:
                 continue
             for incoming in (track, shapely.reverse(track)):
-                if shapely.dwithin(
-                    boundary,
-                    shapely.Point(incoming.coords[0]),
-                    RAIL_CONTACT_TOLERANCE_M,
-                ):
-                    tails.setdefault(incoming.coords[-1], []).append(
-                        (deck, track, incoming)
-                    )
+                tails.setdefault(incoming.coords[-1], []).append(
+                    (deck, track, incoming)
+                )
     return tails
 
 
@@ -55,8 +49,9 @@ def fit_deck_crossing(
     blocked=None,
     occupied=None,
 ):
-    tails = _deck_tails(decks, extent, reserved_tracks)
+    tails = _deck_tails(decks, reserved_tracks)
     carried = []
+    outer = extent.boundary
 
     def extend(axis):
         for reverse in (False, True):
@@ -76,7 +71,10 @@ def fit_deck_crossing(
             joined = shapely.LineString([*incoming.coords[:-1], *ground.coords])
             if not joined.is_simple:
                 continue
-            carried.append((deck, track, start))
+            at_crop = shapely.dwithin(
+                outer, shapely.Point(incoming.coords[0]), RAIL_CONTACT_TOLERANCE_M
+            )
+            carried.append((deck, track, start, at_crop))
             return shapely.reverse(joined) if reverse else joined
         return axis
 
@@ -87,21 +85,22 @@ def fit_deck_crossing(
             for diamond in layout.diamonds
         ),
     )
-    if not carried or len({id(deck) for deck, _, _ in carried}) != 1:
+    if not carried or len({id(deck) for deck, _, _, _ in carried}) != 1:
         return None
     deck = carried[0][0]
-    owned = tuple(track for _, track, _ in carried)
-    product = _fit_formation(
-        outline,
-        combined,
-        deck,
-        owned,
-        height,
-        tunnels,
-        overpasses,
-        np.asarray([point for _, _, point in carried]),
-        layout,
-    )
+    product = None
+    if all(at_crop for _, _, _, at_crop in carried):
+        product = _fit_formation(
+            outline,
+            combined,
+            deck,
+            tuple(track for _, track, _, _ in carried),
+            height,
+            tunnels,
+            overpasses,
+            np.asarray([point for _, _, point, _ in carried]),
+            layout,
+        )
     if product is not None or joint_layout is None:
         return product
     return _fit_joint_component(
@@ -204,7 +203,15 @@ def _fit_formation(
     support = _ballast_outline(owned).intersection(deck.footprint, grid_size=GRID_M)
     domain = outline.union(support, grid_size=GRID_M)
     if domain.geom_type != "Polygon":
-        return None
+        pieces = [
+            part
+            for part in shapely.get_parts(domain)
+            if support.difference(part, grid_size=GRID_M).is_empty
+        ]
+        if len(pieces) != 1:
+            return None
+        domain = pieces[0]
+        outline = outline.intersection(domain, grid_size=GRID_M)
     hardware = plan_switch_hardware(combined, combined.axes, domain)
     if hardware is None:
         return None
