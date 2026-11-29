@@ -1,6 +1,6 @@
 """Associate bridge outlines with carried roads and fit clearance above lower routes."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 from types import SimpleNamespace
 
@@ -11,6 +11,12 @@ from scipy.optimize import linprog
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.ground_surface import ROAD_WIDTH, clip_route_areas, route_area
 from outshine.transport.bridges import edge_guards, slab
+from outshine.transport.road_grades import carriageway_width
+from outshine.transport.viaduct_tracks import (
+    ViaductTrack,
+    draw_viaduct_tracks,
+    viaduct_tracks,
+)
 from outshine.transport.water_span import solve_water_span
 
 SLAB_DEPTH = 1.0
@@ -36,6 +42,8 @@ class Viaduct:
     walks: tuple[tuple[int, shapely.Geometry], ...] = ()
     supports: tuple[tuple[np.ndarray, shapely.Polygon], ...] | None = None
     cross_grade: float = 0.0
+    tracks: tuple[ViaductTrack, ...] = ()
+    lane_space: shapely.Geometry = field(default_factory=shapely.Polygon)
 
     @cached_property
     def gradient(self):
@@ -155,6 +163,20 @@ def fit_viaduct(footprint, layer, upper, lower, water, height):
         (key, route_area(line, width).intersection(footprint))
         for line, key, _, width in carried_routes(footprint, along, footways)
     )
+    tracks = viaduct_tracks(footprint, layer, along, upper)
+    lane_space = (
+        shapely.union_all(
+            [route_area(line, carriageway_width(tags)) for line, _, tags, _ in carried]
+        ).intersection(footprint)
+        if tracks
+        else shapely.Polygon()
+    )
+    if tracks:
+        walks = tuple(
+            (key, clear)
+            for key, area in walks
+            if (clear := area.difference(lane_space)).area > 1e-6
+        )
     return Viaduct(
         footprint,
         pavement,
@@ -167,6 +189,8 @@ def fit_viaduct(footprint, layer, upper, lower, water, height):
         lift + SLAB_DEPTH + 0.15,
         grade,
         walks,
+        tracks=tracks,
+        lane_space=lane_space,
     )
 
 
@@ -379,13 +403,14 @@ def draw_viaduct(meshes, deck, height, approaches=(), *, extent=None):
         [deck.pavement, *(a.deck_contact for a in approaches if a.span is deck)]
     )
     walks = shapely.union_all([area for _, area in deck.walks])
+    track_beds = draw_viaduct_tracks(meshes, deck, deck.lane_space.union(walks), extent)
     slab(
         meshes,
         "bridge deck",
         outline,
         deck.height,
         SLAB_DEPTH,
-        paved=pavement.difference(walks),
+        paved=pavement.difference(walks.union(track_beds)),
         pedestrian=walks,
     )
     edge_guards(meshes, outline, deck)

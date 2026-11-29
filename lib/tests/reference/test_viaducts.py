@@ -7,6 +7,7 @@ import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
+from outshine.transport.rail_parameters import BALLAST_DEPTH
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.transport.viaducts import (
     LOWER_CLEARANCE,
@@ -19,6 +20,50 @@ from outshine.world.mesh import Meshes, assemble
 
 
 class ViaductTest(unittest.TestCase):
+    def test_shared_road_deck_carries_rail_without_narrowing_the_lanes(self):
+        outline = shapely.box(-44, -8, 44, 8)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        rail = bridge | {"class": "rail", "subclass": "rail", "gauge": 1000}
+        roads = bridge | {"class": "minor", "oneway": 1}
+        paths = bridge | {"class": "path", "subclass": "footway"}
+        axis = lambda start, stop, y: shapely.LineString([(start, y), (stop, y)])
+        shapes = [
+            (outline, bridge | {"class": "bridge"}),
+            (axis(-48, 48, 0), rail),
+            (axis(-21, 44, 0.03), rail),
+            *((axis(-48, 48, y), roads) for y in (-2.9, 2.9)),
+            *((axis(-48, 48, y), paths) for y in (-5.5, 5.5)),
+            (shapely.LineString([(0, -15), (0, 15)]), {"class": "minor"}),
+        ]
+        source = SimpleNamespace(
+            features=[("transportation", geometry, tags) for geometry, tags in shapes],
+            height=lambda xy: 0.02 * xy[:, 0],
+        )
+        extent = shapely.box(-38, -38, 38, 38)
+        [deck] = local_viaducts(source.features, extent, source.height)
+        self.assertEqual(len(deck.tracks), 1)
+        self.assertEqual(deck.tracks[0].recipe.gauge_m, 1.0)
+        world = assemble(source, 38, [deck])
+        stations = np.linspace(-37, 37, 41)
+        expected = lambda xy: deck.height(xy) + BALLAST_DEPTH
+        bed = indexed_surface_elevations(world["rail ballast"])
+        strip = lambda y: np.c_[stations, np.full(len(stations), y)]
+        np.testing.assert_allclose(bed(strip(0)), expected(strip(0)), atol=3e-6)
+        head = indexed_surface_elevations(world["rail head"])
+        rise = RAIL_TOP_ABOVE_BED * np.sqrt(1 + deck.grade**2)
+        for y in (-0.536, 0.536):
+            np.testing.assert_allclose(
+                head(strip(y)), expected(strip(y)) + rise, atol=3e-6
+            )
+        road = indexed_surface_elevations(world["road"])
+        for y in (-4.26, -1.54, 1.54, 4.26):
+            np.testing.assert_allclose(road(strip(y)), deck.height(strip(y)), atol=3e-6)
+        paving = indexed_surface_elevations(world["paving"])
+        for y in (-5.5, 5.5):
+            np.testing.assert_allclose(
+                paving(strip(y)), deck.height(strip(y)), atol=3e-6
+            )
+
     def test_outline_only_deck_and_unfitted_upper_walk_keep_the_rail_clear(self):
         footprint = shapely.box(-40, -8, 40, 8)
         rail = shapely.LineString([(0, -29), (0, 29)])

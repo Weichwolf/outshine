@@ -34,6 +34,18 @@ SHOULDER_GRADE = 0.55
 GRADE_BUDGET = HeightBudget()
 
 
+def carriageway_width(tags):
+    kind = tags["class"]
+    width = ROAD_WIDTH[kind]
+    if kind in {"primary", "secondary", "tertiary", "minor"} or tags.get("ramp"):
+        lanes = str(tags.get("lanes", ""))
+        if lanes.isdecimal() and int(lanes) > 0:
+            return width * (int(lanes) / 2)
+        if tags.get("oneway") in (1, -1, "yes", "1", "-1"):
+            return width / 2
+    return width
+
+
 @dataclass(frozen=True, slots=True)
 class RoadGradeFit:
     vertices: np.ndarray

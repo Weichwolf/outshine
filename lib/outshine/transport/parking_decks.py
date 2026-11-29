@@ -10,8 +10,7 @@ import shapely
 from outshine.terrain.ground_surface import route_area
 
 from .bridge_approaches import extend_carriageway
-from .road_bridges import _carriageway_width
-from .road_grades import GRADE_LIMITS
+from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_graph import NON_PUBLIC
 
 PARKING_SERVICE = {"parking_aisle", "driveway"}
@@ -114,7 +113,7 @@ def _match_host(ports, hosts, approaches, layer):
             continue
         if not contacts[int(reverse)].entry or not contacts[int(not reverse)].exit:
             continue
-        width = _carriageway_width(tags)
+        width = carriageway_width(tags)
         yield host, tags, vertices, contacts, width
 
 

@@ -27,7 +27,7 @@ from .passage_pavement import (
     profile_triangles,
     sample_profile,
 )
-from .road_grades import GRADE_LIMITS
+from .road_grades import GRADE_LIMITS, carriageway_width
 from .surface import close_surface
 from .tram_routes import TRAM_BED_WIDTH_M
 from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
@@ -63,18 +63,6 @@ class RoadBridge:
     def height(self, xy):
         xy = np.asarray(xy)
         return self._elevations(xy.reshape(-1, 2)).reshape(xy.shape[:-1])
-
-
-def _carriageway_width(tags):
-    kind = tags["class"]
-    width = ROAD_WIDTH[kind]
-    if kind in {"primary", "secondary", "tertiary", "minor"} or tags.get("ramp"):
-        lanes = str(tags.get("lanes", ""))
-        if lanes.isdecimal() and int(lanes) > 0:
-            return width * (int(lanes) / 2)
-        if tags.get("oneway") in (1, -1, "yes", "1", "-1"):
-            return width / 2
-    return width
 
 
 def _sections(line, width):
@@ -146,7 +134,7 @@ def _lower_routes(footprint, mouths, approaches, features, *, rise=None):
     for axis, tags in features:
         kind = tags.get("class")
         if kind in ROAD_WIDTH:
-            width = _carriageway_width(tags)
+            width = carriageway_width(tags)
         elif kind in {"rail", "transit"}:
             width = 2 * TRAM_BED_WIDTH_M
         else:
@@ -287,7 +275,7 @@ def _solve(guide, pavement, minimum, ground_floor, grade, end_grade):
 
 
 def _fit(line, tags, keys, leads, features, occupied, ground, claimed, decks=()):
-    width = _carriageway_width(tags)
+    width = carriageway_width(tags)
     mouths, leads = np.asarray(keys), np.asarray(leads)
     vectors = leads - mouths
     lengths = np.linalg.norm(vectors, axis=1)
