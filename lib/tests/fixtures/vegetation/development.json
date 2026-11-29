@@ -938,7 +938,8 @@
       "capture": "development/deadvlei.json",
       "views": [
         "Deadvlei-Near",
-        "Deadvlei-Stand"
+        "Deadvlei-Stand",
+        "Deadvlei-Stem"
       ],
       "reference_photos": [
         {

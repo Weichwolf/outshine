@@ -6,6 +6,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates
 
 from outshine.materials.aeolian_sand import SAND_DETAIL, SAND_PROFILES, TREAD_DETAIL
+from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
 from outshine.materials.leaf_litter import bake_litter
 from outshine.materials.meadow_material import MEADOW_TILE_M, bake_meadow
@@ -24,6 +25,7 @@ DETAIL_SCALES = {
     CROWN_DETAIL: (24.8, 127.9, 0.48),
     MEADOW_DETAIL: (MEADOW_TILE_M, 31.0, HEIGHT_SPAN_M),
     "umbrella thorn bark": (1.30, 8.0, 0.020),
+    BARK: (1.64, 9.7, 0.021),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
     "granodiorite": (2.31, 38.9, 0.012),
@@ -110,6 +112,8 @@ SURFACE_DETAIL = {
     "black mangrove bark": "mangrove bark",
     "mountain birch bark": "mountain birch bark",
     "umbrella thorn bark": "umbrella thorn bark",
+    BARK: BARK,
+    HEARTWOOD: BARK,
     "joshua tree bark": "umbrella thorn bark",
     "mojave yucca bark": "umbrella thorn bark",
     "pinyon bark": "spruce bark",
@@ -337,6 +341,7 @@ def ground_detail(name):
         "summit granite",
         "rail ballast",
         DRY_CLAY,
+        BARK,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -517,7 +522,7 @@ def ground_detail(name):
         tint = 0.74 + 0.42 * lifted - 0.28 * rims + 0.19 * patches + 0.044 * fine
         roughness = 0.91 + 0.021 * grain + 0.030 * rims
         height = 0.0048 * lifted - 0.0028 * rims + 0.00062 * fine
-    elif name == "umbrella thorn bark":
+    elif name in ("umbrella thorn bark", BARK):
         y, x = np.indices((SIZE, SIZE), dtype=np.float32)
         shift = 5.4 * noise(rng, (27, 17)) + 2.1 * noise(rng, (9, 6))
         ridges = map_coordinates(

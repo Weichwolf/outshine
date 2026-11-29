@@ -11,6 +11,7 @@ from outshine.materials.aeolian_sand import (
     TREAD_DETAIL,
     mapped_sand,
 )
+from outshine.materials.deadwood import BARK as CAMELTHORN_BARK
 from outshine.materials.detail_coordinates import (
     METRES_PER_DEGREE,
     WARP_METRES,
@@ -189,6 +190,7 @@ class NaturalMaterialsTest(unittest.TestCase):
             ("redwood bark", [-13804410.7, 4596854.4, 53.0]),
             ("mangrove bark", [-9195877.1, 3094739.5, 0.5]),
             ("mountain birch bark", ABISKO_ORIGIN),
+            (CAMELTHORN_BARK, [1702402.72, -2751597.84, 561.5]),
         ):
             frame = DetailFrame(np.array(origin), np.ones(3))
             texture = ground_detail(recipe)

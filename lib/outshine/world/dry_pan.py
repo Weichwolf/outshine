@@ -35,6 +35,7 @@ class DryPan:
     footprint: shapely.Geometry
     edge: shapely.Geometry
     inner_edge: shapely.Geometry
+    standing_dead: tuple = ()
 
     def local_surfaces(self, name, vertices, faces):
         # Local terrain is cut at both pan edges before route materials are assigned.
@@ -80,6 +81,7 @@ class DryPan:
 
 def mapped_dry_pan(source, receipts, tile_ids):
     parts = []
+    deadwood = {}
     for receipt in receipts:
         if receipt["kind"] != "vector" or receipt.get("missing"):
             continue
@@ -95,19 +97,37 @@ def mapped_dry_pan(source, receipts, tile_ids):
         ]
         if not features:
             continue
-        layer = {"landcover": cover | {"features": features}}
         nw, se = tile_rect(source, receipt["tile"])
         tile = box(nw[0], se[1], se[0], nw[1])
-        for _, geometry, _ in source.metric_features(receipt, ("landcover",), layer):
-            valid = shapely.make_valid(geometry)
-            parts.extend(
-                area.intersection(tile)
-                for area in shapely.get_parts(valid)
-                if area.area > 0
-            )
+        for feature in features:
+            layer = {"landcover": cover | {"features": [feature]}}
+            for _, geometry, _ in source.metric_features(
+                receipt, ("landcover",), layer
+            ):
+                clipped = [
+                    area.intersection(tile)
+                    for area in shapely.get_parts(shapely.make_valid(geometry))
+                    if area.area > 0
+                ]
+                parts.extend(clipped)
+                if (entry := ids[feature["id"]]) is not None:
+                    key = (
+                        entry["taxon"],
+                        tuple(map(tuple, entry["stand_observations_lon_lat"])),
+                    )
+                    deadwood.setdefault(key, []).extend(clipped)
     if not parts:
         return None
     footprint = shapely.union_all(parts, grid_size=1e-6)
     if footprint.is_empty:
         return None
-    return DryPan(footprint, footprint.boundary, footprint.buffer(-PAN_EDGE_M).boundary)
+    populations = tuple(
+        (taxon, observations, shapely.union_all(areas, grid_size=1e-6))
+        for (taxon, observations), areas in deadwood.items()
+    )
+    return DryPan(
+        footprint,
+        footprint.boundary,
+        footprint.buffer(-PAN_EDGE_M).boundary,
+        populations,
+    )

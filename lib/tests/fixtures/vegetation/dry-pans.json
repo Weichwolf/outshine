@@ -2,6 +2,16 @@
   {
     "landcover_id": 1061268972,
     "tiles": [[14, 8887, 9355], [14, 8887, 9356], [14, 8888, 9355], [14, 8888, 9356]],
+    "standing_dead": {
+      "taxon": "outshine:taxon:wcvp:2609114",
+      "stand_observations_lon_lat": [[15.29211333, -24.75967], [15.293226, -24.759926]],
+      "provenance": [
+        "https://commons.wikimedia.org/wiki/File:Dead_Vlei_1.jpg",
+        "https://commons.wikimedia.org/wiki/File:Deadvlei,_pou%C5%A1%C5%A5_Namib_-_Namibie_-_panoramio.jpg",
+        "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:77089273-1",
+        "https://pza.sanbi.org/vachellia-erioloba"
+      ]
+    },
     "provenance": [
       "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/8888/9355.pbf",
       "https://doi.org/10.1080/17445647.2018.1526719",

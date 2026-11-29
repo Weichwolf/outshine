@@ -36,6 +36,7 @@ from outshine.transport.bridges import plan_water_crossings
 from outshine.transport.viaducts import local_viaducts
 from outshine.vegetation.atlas import VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
+from outshine.vegetation.camelthorn import camelthorn_batches
 from outshine.vegetation.grass_cover import blades
 from outshine.vegetation.kinabalu import (
     KINABALU_ECOREGION,
@@ -795,6 +796,15 @@ class ReferenceScene:
         return None
 
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
+        if self.dry_pan is not None and self.dry_pan.standing_dead:
+            yield from camelthorn_batches(
+                self.source,
+                self.local,
+                self.dry_pan,
+                self.eye[:2],
+                seed,
+                eye_route=eye_route,
+            )
         if self.open_cover is not None:
             yield from savanna_woody(self.open_cover, self.local, self.eye[:2], seed)
             yield from steppe_shrubs(self.open_cover, self.local, self.eye[:2], seed)
