@@ -17,6 +17,7 @@ VARIED_DETAILS = frozenset(
         "soil",
         "sandy clay loam",
         "gravelly soil",
+        "rail ballast",
         "compacted",
         "compacted road",
         "granodiorite",

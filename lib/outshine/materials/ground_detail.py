@@ -12,6 +12,7 @@ from outshine.materials.meadow_material import MEADOW_TILE_M, bake_meadow
 DETAIL_SPAN_M = 2.56
 MACRO_SPAN_M = 23.0
 HEIGHT_SPAN_M = 0.024
+BALLAST_CHIP_SPACING_M = 0.046
 BARK_BOX_BLEND = 0.35
 CANOPY_DETAIL = "regional canopy"
 CROWN_DETAIL = "crown sprays"
@@ -23,6 +24,7 @@ DETAIL_SCALES = {
     MEADOW_DETAIL: (MEADOW_TILE_M, 31.0, HEIGHT_SPAN_M),
     "umbrella thorn bark": (1.30, 8.0, 0.020),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
+    "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
     "granodiorite": (2.31, 38.9, 0.012),
     "summit granite": (9.43, 67.3, 0.020),
     "redwood bark": (2.42, 14.8, 0.088),
@@ -53,6 +55,8 @@ SURFACE_DETAIL = {
     "bridge deck": "concrete",
     "retaining wall": "concrete",
     "sidewalk": "concrete",
+    "rail ballast": "rail ballast",
+    "rail sleeper": "concrete",
     "stair limestone": "concrete",
     "foundation": "concrete",
     "portal stone": "concrete",
@@ -237,6 +241,42 @@ def desert_gravel(rng, fine, grain, tread):
     return tint, roughness, height, macro
 
 
+def crushed_ballast(rng, grain, patches):
+    cells = round(DETAIL_SPAN_M / BALLAST_CHIP_SPACING_M)
+    xy = (np.indices((SIZE, SIZE), dtype=np.float32) + 0.5) * (cells / SIZE)
+    row, col = np.floor(xy).astype(np.intp)
+    offsets = rng.uniform(0.10, 0.90, (2, cells, cells)).astype(np.float32)
+    chips = rng.uniform(0.0, 1.0, (5, cells, cells)).astype(np.float32)
+    nearest = np.full(row.shape, np.inf, dtype=np.float32)
+    second = nearest.copy()
+    owner = np.zeros_like(row)
+    axis_y, axis_x = np.zeros_like(nearest), np.zeros_like(nearest)
+    for dy, dx in np.ndindex(3, 3):
+        j, i = row + dy - 1, col + dx - 1
+        key = j % cells, i % cells
+        v = xy[0] - (j + offsets[0][key])
+        u = xy[1] - (i + offsets[1][key])
+        distance = u * u + v * v
+        closer = distance < nearest
+        second = np.minimum(second, np.where(closer, nearest, distance))
+        nearest = np.minimum(nearest, distance)
+        owner[closer] = (key[0] * cells + key[1])[closer]
+        axis_y[closer], axis_x[closer] = v[closer], u[closer]
+    value, relief, direction, size, tilt = chips.reshape(5, -1)[:, owner]
+    bevel = np.clip((second - nearest - 0.028) / 0.23, 0, 1)
+    phase = direction * (2 * np.pi)
+    face = np.cos(phase) * axis_x + np.sin(phase) * axis_y
+    facet = np.abs(np.sin(phase) * axis_x - np.cos(phase) * axis_y)
+    hull = np.maximum.reduce((abs(face), facet, 0.76 * (abs(face) + facet)))
+    outline = np.clip((0.33 + 0.31 * size - hull) / 0.18, 0, 1)
+    bevel = np.minimum(bevel, outline)
+    bevel = bevel * bevel * (3 - 2 * bevel)
+    tint = 0.55 + (0.26 + 0.50 * value) * bevel + 0.055 * grain
+    roughness = 0.97 - (0.025 + 0.07 * value) * bevel + 0.02 * grain
+    height = bevel * (0.006 + 0.008 * relief + 0.004 * tilt * face - 0.004 * facet)
+    return tint, roughness, height + 0.00028 * grain, 0.5 + 0.18 * patches
+
+
 def summit_granite(rng, fine, grain):
     joints = np.zeros_like(fine)
     for direction, age in (((43, 10), 1.0), ((11, 32), 0.62)):
@@ -292,6 +332,7 @@ def ground_detail(name):
         "sonoran gravelly soil",
         "sonoran footpath",
         "summit granite",
+        "rail ballast",
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -318,6 +359,8 @@ def ground_detail(name):
         tint = 1 - 0.12 * pits + 0.045 * grain
         roughness = 0.77 + 0.045 * pits + 0.025 * patches
         height = -0.0010 * pits + 0.00030 * grain
+    elif name == "rail ballast":
+        tint, roughness, height, macro = crushed_ballast(rng, grain, patches)
     elif name == "compacted":
         wear = np.tanh(0.8 * patches + 0.55 * noise(rng, (29, 19)))
         exposed = np.clip(0.45 + 0.24 * wear + 0.32 * noise(rng, 6), 0, 1)
