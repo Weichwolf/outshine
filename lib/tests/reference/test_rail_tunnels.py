@@ -121,6 +121,27 @@ class RailTunnelTest(unittest.TestCase):
         self.assertGreater(road, roof)
         self.assertGreater(road, 3.0)
 
+    def test_rail_passage_cuts_the_occupied_height_out_of_a_building_foundation(self):
+        scene = self._scene((64,), 8)
+        terrain = scene.height
+        scene.height = lambda xy: terrain(xy) - 0.6 * np.maximum(-xy[:, 1] - 4, 0)
+        scene.features.append(
+            ("building", shapely.box(-2, -9, 2, 7), {"render_height": 12})
+        )
+        world = assemble(scene, 61)
+        [tunnel] = world.rail_tunnels
+        points, faces = world["foundation"]
+        panels = np.asarray(points)[faces]
+        selected = np.isclose(panels[:, :, 0], -2).all(axis=1)
+        wall = shapely.union_all(shapely.polygons(panels[selected, :, 1:]))
+        floor = indexed_surface_elevations(world["rail ballast"])([[-2, 0]])[0]
+        self.assertTrue(np.isfinite(floor))
+        self.assertFalse(shapely.intersects_xy(wall, 0, floor + 1.7))
+        self.assertTrue(shapely.contains_xy(wall, 3, floor + 1.7))
+        self.assertTrue(
+            shapely.contains_xy(wall, 0, floor + tunnel.bore.clearance + 0.05)
+        )
+
     def test_parallel_bores_share_one_terrain_fit_beneath_the_same_road(self):
         meshes = assemble(self._scene((60, 68), 3), 61)
         first, second = meshes.rail_tunnels

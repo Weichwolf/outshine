@@ -3,6 +3,7 @@
 import itertools
 from dataclasses import dataclass, replace
 from functools import cache, partial
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -90,7 +91,11 @@ from outshine.transport.pedestrian_tunnels import (
     plan_pedestrian_tunnels,
 )
 from outshine.transport.rail_approaches import plan_rail_approaches
-from outshine.transport.rail_tunnels import draw_rail_tunnel, plan_rail_tunnels
+from outshine.transport.rail_tunnels import (
+    draw_rail_tunnel,
+    plan_rail_tunnels,
+    rail_tunnel_clearance,
+)
 from outshine.transport.road_bridge_networks import (
     draw_road_bridge_network,
     plan_road_bridge_networks,
@@ -1735,9 +1740,19 @@ def assemble(
     )
     fronts = frontages(forms, neighbours, source.features, bodies, meshes, wall_ground)
     pave_entrances(meshes, fronts)
+    building_meshes = meshes
+    if forms and meshes.rail_tunnels:
+        clearance = rail_tunnel_clearance(meshes.rail_tunnels)
+
+        def add(material, vertices, faces):
+            vertices, faces = clearance.subtract(vertices, faces)
+            if len(faces):
+                meshes.add(material, vertices, faces)
+
+        building_meshes = SimpleNamespace(add=add)
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
         building(
-            meshes,
+            building_meshes,
             form,
             eaves[index],
             grade,

@@ -9,6 +9,7 @@ import shapely
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
+from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import terrain_triangles
 
@@ -705,3 +706,10 @@ def draw_rail_tunnel(meshes, tunnel, height):
     draw_terrain_tunnel(meshes, tunnel.bore, height, floor_material="rail ballast")
     for material, points, triangles in tunnel.hardware:
         meshes.add(material, points, triangles)
+
+
+def rail_tunnel_clearance(tunnels):
+    floor = np.concatenate(
+        [t.bore.points.reshape(-1, 3)[t.bore.faces] for t in tunnels]
+    )
+    return ClearanceCut(floor, RAIL_BORE_CLEARANCE_M)
