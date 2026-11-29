@@ -1,6 +1,5 @@
 """One scene-linear lunar disk for the GLSL and Blender reference skies."""
 
-from dataclasses import dataclass
 from functools import lru_cache
 from io import BytesIO
 from math import asin, atan2, cos, hypot, tan
@@ -13,6 +12,7 @@ from jplephem.pck import PCK
 from PIL import Image
 
 from outshine.places.sources import pinned_snapshot
+from outshine.rendering.sky_environment import CameraSkyImage
 from outshine.weather.air_profile import direct_sun_transmission
 from outshine.world.celestial import AU_KM
 
@@ -31,14 +31,6 @@ ORIENTATION = {
 }
 # Principal axes to mean Earth frame, from JPL NAIF moon_de440_250416.tf.
 _FRAME_ANGLES = np.deg2rad(np.array([67.8526, 78.6944, 0.2785]) / 3600)
-
-
-@dataclass(frozen=True)
-class LunarImage:
-    radiance: np.ndarray  # RGB, row zero at the bottom.
-    direction: np.ndarray
-    right: np.ndarray  # Scaled to a unit-wide gnomonic texture projection.
-    up: np.ndarray
 
 
 def _unit(vector):
@@ -214,7 +206,7 @@ def project_lunar_surface(celestial, cache, transmission, *, size=256):
         * celestial.solar_irradiance_scale
         * transmission
     )
-    return LunarImage(
+    return CameraSkyImage(
         radiance.reshape(size, size, 3),
         moon.direction,
         right / (2 * tangent),

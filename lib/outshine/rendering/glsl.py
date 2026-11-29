@@ -48,6 +48,7 @@ from outshine.rendering.sky_environment import (
     sample_radiance,
     save_environment,
 )
+from outshine.rendering.stars import visible_stars
 from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
     REFLECTION_RANGE_M,
@@ -156,6 +157,7 @@ def atmosphere(
     archive=None,
     lighting_target=None,
     lunar=None,
+    stars=None,
 ):
     prog = ctx.program(
         vertex_shader=SCREEN, fragment_shader=shader(HERE / "atmosphere.frag")
@@ -191,6 +193,15 @@ def atmosphere(
         ):
             prog[key].value = tuple(value)
     lunar_texture.use(5)
+    star_texture = placeholder
+    prog["drawStars"].value = stars is not None
+    prog["starSurface"].value = 6
+    if stars is not None:
+        star_texture = ctx.texture(
+            stars.radiance.shape[1::-1], 3, stars.radiance.tobytes(), dtype="f4"
+        )
+        star_texture.repeat_x = star_texture.repeat_y = False
+    star_texture.use(6)
     for unit, key in enumerate(("transmittance", "multiScatter", "skyView")):
         placeholder.use(unit)
         prog[key].value = unit
@@ -274,6 +285,8 @@ def atmosphere(
     shape_texture.release()
     if lunar_texture is not placeholder:
         lunar_texture.release()
+    if star_texture is not placeholder:
+        star_texture.release()
     placeholder.release()
     quad.release()
     prog.release()
@@ -313,6 +326,7 @@ def export_sky(ctx, place, config, out):
         cloud_sun_map=sun_map,
         moon=world.celestial.moon.direction,
         cloud_moon=cloud_moon,
+        cloud_transmission=np.clip(1 - rgba[..., 3:], 0, 1) if world.clouds else None,
     )
     for resource in (veil, sky, target):
         resource.release()
@@ -889,6 +903,9 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     lunar = visible_lunar_image(
         world, config["source_cache"], environment.cloud_moon if environment else 1.0
     )
+    stars = visible_stars(
+        world, environment, sky_brightness=config.get("sky_brightness_mag_arcsec2")
+    )
     veil, sky, _, _, _ = atmosphere(
         ctx,
         target,
@@ -899,6 +916,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         archive=source,
         lighting_target=lighting_target,
         lunar=lunar,
+        stars=stars,
     )
     if lighting_target is None:
         radiance = environment.radiance

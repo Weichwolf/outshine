@@ -83,13 +83,13 @@ def add_solar_disk(world, sun, irradiance_scale, transmission):
     )
 
 
-def add_lunar_disk(world, lunar):
+def add_camera_sky_image(world, projection, name):
     import bpy
 
     tree = world.node_tree
     nodes, links = tree.nodes, tree.links
     direction = nodes.new("ShaderNodeNewGeometry").outputs["Incoming"]
-    forward = _world_dot(tree, direction, lunar.direction)
+    forward = _world_dot(tree, direction, projection.direction)
     reciprocal = nodes.new("ShaderNodeMath")
     reciprocal.operation = "DIVIDE"
     reciprocal.inputs[0].default_value = 1.0
@@ -99,18 +99,18 @@ def add_lunar_disk(world, lunar):
     links.new(direction, tangent.inputs[0])
     links.new(reciprocal.outputs[0], tangent.inputs["Scale"])
     uv = nodes.new("ShaderNodeCombineXYZ")
-    links.new(_world_dot(tree, tangent.outputs[0], lunar.right), uv.inputs["X"])
-    links.new(_world_dot(tree, tangent.outputs[0], lunar.up), uv.inputs["Y"])
+    links.new(_world_dot(tree, tangent.outputs[0], projection.right), uv.inputs["X"])
+    links.new(_world_dot(tree, tangent.outputs[0], projection.up), uv.inputs["Y"])
     offset = nodes.new("ShaderNodeVectorMath")
     offset.operation = "ADD"
     links.new(uv.outputs[0], offset.inputs[0])
     offset.inputs[1].default_value = (0.5, 0.5, 0.0)
 
-    height, width = lunar.radiance.shape[:2]
-    image = bpy.data.images.new("Outshine lunar disk", width, height, float_buffer=True)
+    height, width = projection.radiance.shape[:2]
+    image = bpy.data.images.new(name, width, height, float_buffer=True)
     image.colorspace_settings.name = "Non-Color"
     rgba = np.ones((height, width, 4), dtype=np.float32)
-    rgba[..., :3] = lunar.radiance
+    rgba[..., :3] = projection.radiance
     image.pixels.foreach_set(rgba.ravel())
     texture = nodes.new("ShaderNodeTexImage")
     texture.image = image

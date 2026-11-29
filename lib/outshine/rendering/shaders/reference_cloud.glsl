@@ -78,6 +78,7 @@ vec3 cloudRadiance(Medium air, float radius, vec3 dir, vec3 sun, vec3 sky,
   float scatterCos = clamp(dot(dir, sun), -1., 1.);
   float singleScatter = .48*mix(cloudPhase(scatterCos, -.24),
                                 cloudPhase(scatterCos, .70), .35);
+  float diffuseDaylight = smoothstep(sin(radians(-18.)), 0., sun.z);
   vec3 incident = textureLod(transmittance,
       mediumTransmittanceUv(air, MediumLook(air.BottomRadiusKm+cloudLayer.y, sun.z),
                            textureSize(transmittance,0)), 0.).rgb;
@@ -89,7 +90,7 @@ vec3 cloudRadiance(Medium air, float radius, vec3 dir, vec3 sun, vec3 sky,
     if (density <= .001) continue;
     float sunlight = cloudSun(air, air.BottomRadiusKm+altitude, sun, p, 5);
     float inner = (altitude-cloudLayer.x)/(cloudLayer.y-cloudLayer.x);
-    vec3 ambient = mix(vec3(.107,.124,.151),vec3(.185,.198,.215),inner);
+    vec3 ambient = diffuseDaylight * mix(vec3(.107,.124,.151),vec3(.185,.198,.215),inner);
     vec3 colour = ambient + incident*(singleScatter*sunlight+.23*sqrt(sunlight));
     float stepT = exp(-density*cloudLayer.w*stride);
     light += transmission*(1.-stepT)*colour;

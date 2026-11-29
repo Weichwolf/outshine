@@ -7,7 +7,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from math import isfinite
+from math import isfinite, radians, sin
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -60,11 +60,13 @@ def render_png(
     blender=None,
     engine="eevee",
     vegetation_atlas=None,
+    sky_brightness_mag_arcsec2=None,
 ):
     """Render a geographic view. Camera height is above solved ground by default.
 
     Cloudy views can use a surface weather sample with elevation_m, temperature_c
     and dew_point_c to estimate the cloud base from the same station for all poses.
+    The optional V-band night sky brightness is in magnitudes per square arcsecond.
     """
     time = datetime.now(UTC) if time is None else time
     if time.utcoffset() is None:
@@ -91,6 +93,10 @@ def render_png(
     }
     if vegetation_atlas is not None:
         config["vegetation_atlas"] = str(Path(vegetation_atlas).resolve())
+    if sky_brightness_mag_arcsec2 is not None:
+        if not isfinite(sky_brightness_mag_arcsec2):
+            raise ValueError("sky brightness must be finite")
+        config["sky_brightness_mag_arcsec2"] = sky_brightness_mag_arcsec2
     return render_scene(
         place, config, output, backend=backend, engine=engine, blender=blender
     )
@@ -145,6 +151,24 @@ def blender_run(expression, request, binary=None):
         )
 
 
+def _needs_sky_archive(place, config, backend):
+    weather = place.get("weather", config.get("weather", "clear"))
+    if weather in ("broken-cloud", "overcast"):
+        return True
+    if backend != "blender":
+        return False
+    from outshine.rendering.stars import TWILIGHT_START_DEG
+    from outshine.world.celestial import celestial_bodies
+
+    sky = celestial_bodies(
+        place["latitude"],
+        place["longitude"],
+        place.get("absolute_eye_m", 0.0),
+        datetime.fromisoformat(place.get("utc", config["utc"])),
+    )
+    return sky.sun.direction[2] < -sin(radians(TWILIGHT_START_DEG))
+
+
 def render_scene(
     place,
     config,
@@ -163,8 +187,7 @@ def render_scene(
         raise ValueError("output must be a PNG path")
     if backend not in ("blender", "glsl"):
         raise ValueError(f"unknown renderer {backend!r}")
-    weather = place.get("weather", config.get("weather", "clear"))
-    if sky_dir is None and weather in ("broken-cloud", "overcast"):
+    if sky_dir is None and _needs_sky_archive(place, config, backend):
         from .glsl import export_sky
 
         with TemporaryDirectory(prefix="outshine-reference-sky-") as directory:

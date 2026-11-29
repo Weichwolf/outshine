@@ -327,6 +327,26 @@ void main() {
                     with self.assertRaisesRegex(ValueError, "cloud recipe"):
                         load_environment(path, sun, eye, clouds=clouds)
 
+    def test_angular_cloud_transmission_round_trips_with_the_sky(self):
+        clouds = cloud_profile("overcast", 16.22, 48.24, (0, 0), 0, 2083)
+        sun, eye = (0.0, -0.6, -0.8), 477.25
+        radiance = np.zeros((*CLOUD_ENVIRONMENT_SIZE[::-1], 3), dtype="f4")
+        transmission = np.ones((*CLOUD_ENVIRONMENT_SIZE[::-1], 1), dtype="f4")
+        transmission[:40] = 0.13
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "sky.npz"
+            save_environment(
+                path, radiance, sun, eye, clouds=clouds, cloud_transmission=transmission
+            )
+            archive = load_environment(path, sun, eye, clouds=clouds)
+            np.testing.assert_array_equal(archive.cloud_transmission, transmission)
+            transmission[0, 0] = np.nan
+            save_environment(
+                path, radiance, sun, eye, clouds=clouds, cloud_transmission=transmission
+            )
+            with self.assertRaisesRegex(ValueError, "angular cloud transmission"):
+                load_environment(path, sun, eye, clouds=clouds)
+
 
 if __name__ == "__main__":
     unittest.main()
