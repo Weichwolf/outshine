@@ -1,6 +1,5 @@
 """Infer elevated station openings from continuous rail and mapped platforms."""
 
-from collections import defaultdict
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -11,7 +10,6 @@ from outshine.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
     STATION_CLEARANCE,
-    deck_rail_mode,
     track_centreline,
 )
 from outshine.transport.rail_approaches import rail_neighbors
@@ -112,19 +110,6 @@ def plan_station_halls(features, decks, forms, approaches):
     )
     if len(platforms.geometries) == 0:
         return {}, {}
-    raw = defaultdict(set)
-    for name, geom, tags in features:
-        mode = deck_rail_mode(tags)
-        if (
-            name == "transportation"
-            and mode is not None
-            and tags.get("brunnel") == "bridge"
-        ):
-            raw[tags.get("layer", 1), mode].update(
-                shapely.normalize(part)
-                for part in shapely.get_parts(geom)
-                if part.geom_type == "LineString" and not part.is_empty
-            )
     neighbors = {
         mode: rail_neighbors(features, mode=mode)[0]
         for mode in {deck.mode for deck in decks}
@@ -138,7 +123,7 @@ def plan_station_halls(features, decks, forms, approaches):
         for track in deck.tracks:
             originals = [
                 line
-                for line in raw[deck.layer, deck.mode]
+                for line in deck.courses
                 if line.buffer(CONTACT_TOLERANCE).covers(track)
             ]
             if len(originals) != 1:

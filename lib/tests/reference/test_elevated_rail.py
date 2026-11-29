@@ -1,18 +1,21 @@
 import unittest
+from dataclasses import replace
 from functools import partial
 from types import SimpleNamespace
 
 import numpy as np
 import shapely
 from outshine.terrain.ground_surface import route_area
+from outshine.transport.bridges import WaterCrossing
 from outshine.transport.elevated_rail import plan_elevated_rail
 from outshine.transport.viaducts import SLAB_DEPTH
+from outshine.transport.water_span import WaterSpan
 from outshine.world.mesh import assemble, terrain_grid, terrain_height
 from outshine.world.scene import support_height
 
 
 class ElevatedRailTest(unittest.TestCase):
-    def test_subway_clears_low_roof_and_joins_both_sides_of_station(self):
+    def test_subway_continues_across_a_layer_change_inside_its_station(self):
         low_roof = shapely.box(-49, -12, -31, 12)
         station = shapely.box(10, -11, 50, 11)
         source = SimpleNamespace(
@@ -34,13 +37,29 @@ class ElevatedRailTest(unittest.TestCase):
                     shapely.LineString([(-66, -24), (-66, 24)]),
                     {"class": "minor"},
                 ),
+                (
+                    "transportation",
+                    shapely.box(50, -18, 105, 18),
+                    {"class": "path", "subclass": "pedestrian"},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(66, -20), (66, 20)]),
+                    {"class": "path", "subclass": "footway"},
+                ),
                 *(
                     (
                         "transportation",
-                        shapely.LineString([(-110, y), (110, y)]),
-                        {"class": "transit", "subclass": "subway", "brunnel": "bridge"},
+                        shapely.LineString([(start, y), (end, y)]),
+                        {
+                            "class": "transit",
+                            "subclass": "subway",
+                            "brunnel": "bridge",
+                            "layer": layer,
+                        },
                     )
                     for y in (-3, 3)
+                    for start, end, layer in ((-110, 30, 1), (30, 110, 2))
                 ),
                 (
                     "transportation",
@@ -49,8 +68,15 @@ class ElevatedRailTest(unittest.TestCase):
                 ),
             ],
         )
-        meshes = assemble(source, 120)
-        for x in (-70, -40, 9.99, 10.01, 30, 49.99, 50.01, 75):
+        crossing_area = shapely.box(80, -18, 87, 18)
+        crossing = WaterCrossing(
+            crossing_area,
+            WaterSpan(np.array([83.5, -18]), np.array([0, 1]), 36, 0.0, 0.0),
+            crossing_area,
+            1,
+        )
+        meshes = assemble(source, 120, crossings=[crossing])
+        for x in (-70, -40, 9.99, 10.01, 30, 49.99, 50.01, 75, 84):
             for y in (-3, 3):
                 ballast = support_height(meshes["rail ballast"], (x, y)).max()
                 self.assertAlmostEqual(ballast, 6.13)
@@ -60,6 +86,12 @@ class ElevatedRailTest(unittest.TestCase):
                 )
         self.assertGreater(support_height(meshes["bridge deck"], (-40, 0)).min(), 3.6)
         self.assertAlmostEqual(support_height(meshes["paving"], (30, 0)).max(), 7.282)
+        self.assertAlmostEqual(support_height(meshes["road"], (84, 0)).max(), 0.0)
+        self.assertGreater(support_height(meshes["bridge deck"], (66, 0)).min(), 2.7)
+        high_crossing = replace(crossing, span=replace(crossing.span, elevation=3.0))
+        blocked = assemble(source, 120, crossings=[high_crossing])
+        self.assertEqual(support_height(blocked["rail ballast"], (84, 3)).size, 0)
+        self.assertGreater(support_height(blocked["rail ballast"], (-40, 3)).size, 0)
 
         source.features.pop()
         closed = assemble(source, 120)
