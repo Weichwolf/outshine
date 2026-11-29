@@ -345,6 +345,52 @@ class RailDiamondTest(unittest.TestCase):
                 np.diff(floor([end, end + 0.05 * tangent]))[0] / 0.05, 0, places=6
             )
 
+    def test_isolated_rail_bed_reaches_its_mapped_deck_end(self):
+        tags = {"class": "rail", "subclass": "rail"}
+        graph = route_graph(
+            {WEST: layer(way(1, [(8, 52), (114, 52)], tags), extent=128)}
+        )
+        courses = tuple(surface_rail_courses(graph, metric))
+        ground = courses[0][1]
+        axis = shapely.LineString([(-72, 11.72), (-56, 12)])
+        start, end = np.asarray(axis.coords)
+        tangent = end - start
+        tangent /= np.linalg.norm(tangent)
+        deck = ElevatedRailDeck(
+            axis.buffer(2.2, cap_style="flat"),
+            (axis,),
+            (axis,),
+            (),
+            tangent,
+            0.9,
+            "rail",
+            (),
+        )
+        [(formation, hardware)] = plan_surface_rail(
+            [("transportation", ground, tags)],
+            shapely.box(-76, -76, 76, 76),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            decks=(deck,),
+            courses=courses,
+            graph=graph,
+            routes=(ground,),
+        )
+        self.assertEqual(len(formation.open_ends), 1)
+        floor = formation.surface.partition_heights
+        normal = tangent[::-1] * [-1, 1]
+        cap = end + np.linspace(-1, 1, 31)[:, None] * BALLAST_WIDTH / 2 * normal
+        np.testing.assert_allclose(floor(cap), 0.9 + BALLAST_DEPTH, atol=2e-7)
+        self.assertLessEqual(
+            abs(np.diff(floor([end, end + 0.05 * tangent]))[0]) / 0.05,
+            MAXIMUM_RAIL_GRADE + 1e-6,
+        )
+        stations = np.c_[np.linspace(-54, 49, 207), np.full(207, 12.0)]
+        self.assertLessEqual(
+            abs(np.diff(floor(stations))).max() / 0.5, MAXIMUM_RAIL_GRADE + 1e-6
+        )
+        self.assertIn("rail head", {part[0] for part in hardware})
+
     def test_clipped_crossover_keeps_the_clear_approach_to_the_diamond(self):
         fixture = self._crossover_fixture()
         graph, courses, _, _ = fixture
