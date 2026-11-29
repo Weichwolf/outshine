@@ -1,0 +1,258 @@
+{
+  "source": "https://docs.astropy.org/en/stable/api/astropy.coordinates.AltAz.html",
+  "version": "7.2.4",
+  "catalogue": "ESA 1997 Hipparcos I/239 via HEASARC",
+  "pressure_hpa": 0,
+  "radial_velocity_km_s": 0,
+  "time_basis": "Astropy packaged IERS Earth-orientation data, auto-download disabled",
+  "cases": [
+    {
+      "observer": [
+        -36.98708477,
+        174.47616479,
+        5.338
+      ],
+      "utc": "2025-05-27T11:00:00Z",
+      "stars": [
+        {
+          "hip": 60718,
+          "azimuth_deg": 208.89717207,
+          "elevation_deg": 55.25047111,
+          "vmag": 0.77
+        },
+        {
+          "hip": 62434,
+          "azimuth_deg": 211.75306528,
+          "elevation_deg": 59.20232787,
+          "vmag": 1.25
+        },
+        {
+          "hip": 61084,
+          "azimuth_deg": 218.13268867,
+          "elevation_deg": 58.53373866,
+          "vmag": 1.59
+        },
+        {
+          "hip": 59747,
+          "azimuth_deg": 216.89109129,
+          "elevation_deg": 55.93776825,
+          "vmag": 2.79
+        },
+        {
+          "hip": 68702,
+          "azimuth_deg": 195.57604289,
+          "elevation_deg": 65.01282941,
+          "vmag": 0.61
+        },
+        {
+          "hip": 71683,
+          "azimuth_deg": 185.2175129,
+          "elevation_deg": 65.884076,
+          "vmag": -0.01
+        },
+        {
+          "hip": 104382,
+          "azimuth_deg": 178.56964566,
+          "elevation_deg": 36.8229645,
+          "vmag": 5.45
+        }
+      ]
+    },
+    {
+      "observer": [
+        -36.98708477,
+        174.47616479,
+        5.338
+      ],
+      "utc": "2025-05-27T13:00:00Z",
+      "stars": [
+        {
+          "hip": 60718,
+          "azimuth_deg": 214.30457679,
+          "elevation_deg": 42.30376013,
+          "vmag": 0.77
+        },
+        {
+          "hip": 62434,
+          "azimuth_deg": 218.97396086,
+          "elevation_deg": 44.86684503,
+          "vmag": 1.25
+        },
+        {
+          "hip": 61084,
+          "azimuth_deg": 222.44455029,
+          "elevation_deg": 42.62311076,
+          "vmag": 1.59
+        },
+        {
+          "hip": 59747,
+          "azimuth_deg": 219.99481528,
+          "elevation_deg": 40.66355461,
+          "vmag": 2.79
+        },
+        {
+          "hip": 68702,
+          "azimuth_deg": 215.18273688,
+          "elevation_deg": 54.04058546,
+          "vmag": 0.61
+        },
+        {
+          "hip": 71683,
+          "azimuth_deg": 211.00763539,
+          "elevation_deg": 57.75180037,
+          "vmag": -0.01
+        },
+        {
+          "hip": 104382,
+          "azimuth_deg": 178.65435133,
+          "elevation_deg": 37.41884085,
+          "vmag": 5.45
+        }
+      ]
+    },
+    {
+      "observer": [
+        32.79183023,
+        -106.2126789,
+        1221.537
+      ],
+      "utc": "2025-12-20T06:00:00Z",
+      "stars": [
+        {
+          "hip": 32349,
+          "azimuth_deg": 146.58029035,
+          "elevation_deg": 33.36038701,
+          "vmag": -1.44
+        },
+        {
+          "hip": 27989,
+          "azimuth_deg": 145.66543126,
+          "elevation_deg": 60.46398292,
+          "vmag": 0.45
+        },
+        {
+          "hip": 24436,
+          "azimuth_deg": 170.86459841,
+          "elevation_deg": 48.62859773,
+          "vmag": 0.18
+        },
+        {
+          "hip": 26727,
+          "azimuth_deg": 158.51804229,
+          "elevation_deg": 53.27610263,
+          "vmag": 1.74
+        },
+        {
+          "hip": 26311,
+          "azimuth_deg": 159.97584555,
+          "elevation_deg": 54.32379509,
+          "vmag": 1.69
+        },
+        {
+          "hip": 25930,
+          "azimuth_deg": 161.28959293,
+          "elevation_deg": 55.48599054,
+          "vmag": 2.25
+        },
+        {
+          "hip": 11767,
+          "azimuth_deg": 359.67212364,
+          "elevation_deg": 33.35073531,
+          "vmag": 1.97
+        }
+      ]
+    },
+    {
+      "observer": [
+        68.35556799,
+        18.77934604,
+        402.161
+      ],
+      "utc": "2025-12-22T23:59:55Z",
+      "stars": [
+        {
+          "hip": 11767,
+          "azimuth_deg": 358.46729276,
+          "elevation_deg": 68.62349785,
+          "vmag": 1.97
+        },
+        {
+          "hip": 37826,
+          "azimuth_deg": 171.58707765,
+          "elevation_deg": 49.43897972,
+          "vmag": 1.16
+        },
+        {
+          "hip": 91262,
+          "azimuth_deg": 9.05151976,
+          "elevation_deg": 17.48597231,
+          "vmag": 0.03
+        },
+        {
+          "hip": 69673,
+          "azimuth_deg": 70.35679208,
+          "elevation_deg": 12.76549853,
+          "vmag": -0.05
+        },
+        {
+          "hip": 32349,
+          "azimuth_deg": 188.61477103,
+          "elevation_deg": 4.64473562,
+          "vmag": -1.44
+        }
+      ]
+    },
+    {
+      "observer": [
+        -2.7827814,
+        -79.22244778,
+        3941.232
+      ],
+      "utc": "2025-03-20T02:05:00Z",
+      "stars": [
+        {
+          "hip": 32349,
+          "azimuth_deg": 241.4714479,
+          "elevation_deg": 58.85783333,
+          "vmag": -1.44
+        },
+        {
+          "hip": 27989,
+          "azimuth_deg": 284.32245276,
+          "elevation_deg": 48.0724495,
+          "vmag": 0.45
+        },
+        {
+          "hip": 24436,
+          "azimuth_deg": 261.72903492,
+          "elevation_deg": 39.02647012,
+          "vmag": 0.18
+        },
+        {
+          "hip": 26727,
+          "azimuth_deg": 270.08355612,
+          "elevation_deg": 45.64627908,
+          "vmag": 1.74
+        },
+        {
+          "hip": 26311,
+          "azimuth_deg": 271.06880263,
+          "elevation_deg": 44.48227159,
+          "vmag": 1.69
+        },
+        {
+          "hip": 25930,
+          "azimuth_deg": 272.24416126,
+          "elevation_deg": 43.38453712,
+          "vmag": 2.25
+        },
+        {
+          "hip": 11767,
+          "azimuth_deg": 359.37683748,
+          "elevation_deg": -2.71918706,
+          "vmag": 1.97
+        }
+      ]
+    }
+  ]
+}

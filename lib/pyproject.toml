@@ -25,5 +25,5 @@ render = ["pyerfa>=2.0.1.5,<3", "jplephem>=2.23,<3", "moderngl>=5.12,<6", "mapbo
 include = ["outshine*"]
 
 [tool.setuptools.package-data]
-outshine = ["py.typed", "vegetation/data/*.json", "rendering/shaders/*"]
+outshine = ["py.typed", "vegetation/data/*.json", "rendering/shaders/*", "world/data/*.csv.gz"]
 

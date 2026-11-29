@@ -37,6 +37,13 @@ point with `--surface-weather` to estimate the cloud base. The Python API
 takes the same values as `elevation_m`, `temperature_c` and `dew_point_c` in
 its `surface_weather` mapping.
 
+At night, stars use the packaged Hipparcos subset. The camera can take a
+measured V-band night sky brightness in magnitudes per square arcsecond via
+`--sky-brightness` or the `sky_brightness_mag_arcsec2` argument to `render_png`.
+It controls stellar visibility alongside twilight, moonlight and cloud
+transmission. Without a measurement the reference uses a 22 mag/arcsec²
+rural sky. [Catalogue and validation](tests/fixtures/weather/README.md#stellar-astrometry-and-visibility)
+
 ```python
 from outshine import Camera, render_png
 

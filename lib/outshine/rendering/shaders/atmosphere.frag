@@ -28,6 +28,8 @@ uniform vec3 moon;
 uniform vec3 moonRight;
 uniform vec3 moonUp;
 uniform sampler2D moonSurface;
+uniform bool drawStars;
+uniform sampler2D starSurface;
 uniform vec3 cloudLightDirection;
 uniform float cloudSunMapRadiusKm;
 uniform float cloudSunMapOriginKm;
@@ -92,6 +94,8 @@ void main() {
       if (all(greaterThanEqual(lunarUV, vec2(0.))) && all(lessThanEqual(lunarUV, vec2(1.))))
         light += texture(moonSurface, lunarUV).rgb;
     }
+    if (drawStars && !sampleAt.HitsGround)
+      light += texture(starSurface, uv).rgb;
     colour=vec4(linearOutput ? light : pow(filmic(light),vec3(1./2.2)),1.);
   }
 }

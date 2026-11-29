@@ -42,6 +42,12 @@ def main():
         help="station sample for the cloud base",
     )
     parser.add_argument("--backend", choices=("blender", "glsl"), default="blender")
+    parser.add_argument(
+        "--sky-brightness",
+        type=float,
+        metavar="MAG_ARCSEC2",
+        help="V-band night sky brightness in magnitudes per square arcsecond",
+    )
     parser.add_argument("--engine", choices=("eevee", "cycles"), default="eevee")
     parser.add_argument("--blender", type=Path, help="Blender executable")
     parser.add_argument("--cache", type=Path, default=Path("build/reference-sources"))
@@ -78,6 +84,7 @@ def main():
             time=args.time,
             weather=args.weather,
             surface_weather=surface_weather,
+            sky_brightness_mag_arcsec2=args.sky_brightness,
             cache=args.cache,
             snapshot=args.snapshot,
             engine=args.engine,

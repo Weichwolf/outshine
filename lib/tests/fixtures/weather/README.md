@@ -92,3 +92,30 @@ The ray intersects the displaced surface. Terrain normals and self-shadowing
 resolve visible relief at the terminator. Cloudy archives retain transmission
 toward the Moon's centre. Re-export older cloudy archives to add that field.
 [NASA Scientific Visualization Studio CGI Moon Kit](https://svs.gsfc.nasa.gov/4720/)
+
+## Stellar astrometry and visibility
+
+The packaged Hipparcos subset contains 25,713 ICRS entries from the ESA 1997
+catalogue (CDS I/239), using the HEASARC export last modified 2022-02-05. It
+retains entries with coordinates and Johnson V magnitude at or below 7.5.
+Missing proper motion and parallax use zero, and missing B−V uses 0.65.
+The source digest is pinned in `build_hipparcos.py`. Rebuild with
+`python -m lib.tests.fixtures.weather.build_hipparcos heasarc_hipparcos.tdat.gz lib/outshine/world/data/hipparcos_vmag75_v1.csv.gz`.
+The packaged gzip has SHA-256
+`8efbf4d9f0b2318ad7b7ae71e5876ebaaaf9617b96ade8db086a3d34e1506aac`.
+[ESA catalogue](https://www.cosmos.esa.int/web/hipparcos/catalogues) ·
+[NASA HEASARC export](https://heasarc.gsfc.nasa.gov/W3Browse/star-catalog/hipparcos.html)
+
+`hipparcos-altaz.json` compares the airless directions against Astropy AltAz
+after propagating the J1991.25 star coordinates to the scenario time. The
+0.005° regression tolerance is about 0.05 pixels at a 70° vertical field of
+view and 720 pixels at frame centre. Both approaches use zero radial velocity.
+The reference renderer uses UTC for UT1 and zero polar motion. [Astropy AltAz](https://docs.astropy.org/en/stable/api/astropy.coordinates.AltAz.html)
+
+The shared star image deposits Johnson V point flux before display encoding.
+Atmospheric extinction and the angular cloud transmission archive attenuate
+each direction. A smooth visibility curve accounts for twilight, lunar
+brightness and the optionally measured V-band night sky brightness. The
+reference exposure uses an empirical scale for points. Re-export older cloudy
+skies to add angular transmission. The star image omits unresolved Milky Way
+light and airglow.

@@ -45,7 +45,7 @@ from outshine.rendering.blender_air import configure_aerial
 from outshine.rendering.blender_camera import configure_camera
 from outshine.rendering.blender_cloud import CloudLighting, cloud_reflection
 from outshine.rendering.blender_light import (
-    add_lunar_disk,
+    add_camera_sky_image,
     add_solar_disk,
     configure_daylight,
     configure_research_view,
@@ -74,6 +74,7 @@ from outshine.rendering.sky_environment import (
     environment_path,
     load_environment,
 )
+from outshine.rendering.stars import visible_stars
 from outshine.rendering.street_sky import (
     bake_street_sky,
     capture_probe_diffuse,
@@ -717,7 +718,9 @@ def render(place, config, args):
         world, config["source_cache"], environment.cloud_moon if environment else 1.0
     )
     if lunar is not None:
-        add_lunar_disk(scene.world, lunar)
+        add_camera_sky_image(scene.world, lunar, "Outshine lunar disk")
+    if stars := visible_stars(world, environment, sky_brightness=config.get("sky_brightness_mag_arcsec2")):
+        add_camera_sky_image(scene.world, stars, "Outshine Hipparcos sky")
     scene.cycles.seed = config["seed"]
     geometry = bpy.data.collections.new("World geometry")
     scene.collection.children.link(geometry)

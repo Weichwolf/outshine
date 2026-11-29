@@ -16,6 +16,15 @@ class SkyEnvironment:
     cloud_sun: float
     cloud_sun_map: np.ndarray | None = None
     cloud_moon: float = 1.0
+    cloud_transmission: np.ndarray | None = None
+
+
+@dataclass(frozen=True)
+class CameraSkyImage:
+    radiance: np.ndarray  # RGB, row zero at the bottom.
+    direction: np.ndarray
+    right: np.ndarray  # Axes scaled to the gnomonic texture projection.
+    up: np.ndarray
 
 
 def environment_path(directory, place):
@@ -34,6 +43,7 @@ def save_environment(
     cloud_sun_map=None,
     moon=None,
     cloud_moon=1.0,
+    cloud_transmission=None,
 ):
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez(
@@ -46,6 +56,11 @@ def save_environment(
         cloud_sun=cloud_sun,
         **({"cloud_sun_map": cloud_sun_map} if cloud_sun_map is not None else {}),
         **({"moon_enu": moon, "cloud_moon": cloud_moon} if moon is not None else {}),
+        **(
+            {"cloud_transmission": cloud_transmission}
+            if cloud_transmission is not None
+            else {}
+        ),
     )
 
 
@@ -105,6 +120,18 @@ def load_environment(path, sun, eye_m, *, aerosol=0.0, clouds=None, moon=None):
             or (cloud_sun_map > 1).any()
         ):
             raise ValueError(f"{path}: expected a finite cloud solar transmission map")
+        cloud_transmission = sky.get("cloud_transmission")
+        if cloud_transmission is not None and (
+            clouds is None
+            or cloud_transmission.shape != (*CLOUD_ENVIRONMENT_SIZE[::-1], 1)
+            or cloud_transmission.dtype != np.float32
+            or not np.isfinite(cloud_transmission).all()
+            or (cloud_transmission < 0).any()
+            or (cloud_transmission > 1).any()
+        ):
+            raise ValueError(
+                f"{path}: expected a finite angular cloud transmission map"
+            )
     size = CLOUD_ENVIRONMENT_SIZE if clouds else SKY_ENVIRONMENT_SIZE
     if (
         radiance.shape != (*size[::-1], 3)
@@ -114,7 +141,11 @@ def load_environment(path, sun, eye_m, *, aerosol=0.0, clouds=None, moon=None):
     ):
         raise ValueError(f"{path}: expected finite scene-linear RGB sky radiance")
     return SkyEnvironment(
-        radiance, cloud_sun, cloud_sun_map, saved_moon_fraction.item()
+        radiance,
+        cloud_sun,
+        cloud_sun_map,
+        saved_moon_fraction.item(),
+        cloud_transmission,
     )
 
 

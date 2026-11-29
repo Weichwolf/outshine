@@ -34,6 +34,7 @@ class CelestialBodies:
     moon: ApparentDisk
     lunar_illuminated_fraction: float
     lunar_geometry: LunarGeometry
+    astrom: np.void
 
     @property
     def solar_irradiance_scale(self) -> float:
@@ -145,4 +146,4 @@ def celestial_bodies(
         ),
         _enu_to_icrf(latitude_rad, astrom),
     )
-    return CelestialBodies(sun, moon, phase, geometry)
+    return CelestialBodies(sun, moon, phase, geometry, astrom)
