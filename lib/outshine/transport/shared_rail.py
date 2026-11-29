@@ -11,7 +11,7 @@ from .elevated_rail import BALLAST_WIDTH
 from .rail_approaches import RailFormation
 from .rail_ballast import fit_shared_ballast
 from .rail_switch_hardware import SwitchHardware, plan_switch_hardware, switch_meshes
-from .rail_turnouts import TrackLayout, track_layout
+from .rail_turnouts import TrackLayout, rail_diamonds, track_layout
 
 ALIGNMENT_ALLOWANCE_M = 0.20
 STEM_TOLERANCE_M = 2e-5
@@ -92,6 +92,59 @@ def _local_switch_outlines(turnouts, allowed, blocked, covered):
             local = _clip_axes(paths, part.buffer(2e-6).intersection(allowed))
             if _contains_switch(local):
                 yield replace(switch, main=local[0], branch=local[1]), part
+
+
+def _diamond_patch(diamond, allowed):
+    pivot = diamond.axes[0].intersection(diamond.axes[1])
+    axes = _clip_axes(diamond.axes, allowed)
+    axes = tuple(axes[shapely.dwithin(axes, pivot, STEM_TOLERANCE_M)])
+    if len(axes) != 2 or not axes[0].crosses(axes[1]):
+        return None
+    outline = shapely.union_all(
+        shapely.buffer(axes, BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"),
+        grid_size=1e-6,
+    )
+    if outline.geom_type != "Polygon":
+        return None
+    return replace(diamond, axes=axes), outline
+
+
+def ground_diamond_rails(
+    courses, paths, allowed, blocked, height, tunnels, overpasses, occupied
+):
+    tracks = shapely.STRtree([line for _, line in courses])
+    half = BALLAST_WIDTH / 2
+    fitted = []
+    for diamond in rail_diamonds(courses, paths, ALIGNMENT_ALLOWANCE_M):
+        patch = _diamond_patch(diamond, allowed)
+        if patch is None:
+            continue
+        local, outline = patch
+        if (
+            outline.intersection(blocked).area > 1e-6
+            or outline.intersection(occupied).area > 1e-6
+        ):
+            continue
+        peers = [
+            i for i in tracks.query(outline, "dwithin", half) if i not in local.members
+        ]
+        if any(
+            outline.intersection(
+                tracks.geometries[i].buffer(half, cap_style="flat")
+            ).area
+            > 1e-6
+            for i in peers
+        ):
+            continue
+        below = tuple(
+            t for t in tunnels if outline.intersects(t.footprint.difference(t.openings))
+        )
+        layout = TrackLayout((), (), (local,))
+        bed = _fit_switch_bed(outline, layout, local.axes, height, below, overpasses)
+        if bed is not None:
+            fitted.append(bed.product())
+            occupied = occupied.union(outline, grid_size=1e-6)
+    return fitted
 
 
 def _recover_switch_beds(

@@ -118,17 +118,44 @@ def sleeper_footprints(axes, outline, recipe):
     return clip_route_areas(rectangles, outline, grid_size=GRID_M)
 
 
+def _diamond_grooves(diamonds, head_centre, flange_centre, outline):
+    grooves = []
+    for diamond in diamonds:
+        a, b = diamond.axes
+        first = shapely.offset_curve(a, [-head_centre, head_centre])
+        second = shapely.offset_curve(b, [-head_centre, head_centre])
+        frogs = shapely.intersection(first[:, None], second)
+        if not np.all(
+            (shapely.get_type_id(frogs) == shapely.GeometryType.POINT)
+            & ~shapely.is_empty(frogs)
+            & shapely.contains(outline, frogs)
+        ):
+            return None
+        for line, crossing in ((a, b), (b, a)):
+            running = _band((line,), head_centre, TREAD_WIDTH_M, outline)
+            clearance = _band((crossing,), flange_centre, FLANGEWAY_WIDTH_M, outline)
+            grooves.append(
+                running.intersection(clearance.buffer(4 * GRID_M), grid_size=GRID_M)
+            )
+    return shapely.union_all(grooves, grid_size=GRID_M)
+
+
 def plan_switch_hardware(layout, fitted_axes, outline, recipe=DEFAULT_RECIPE):
     head_centre = (recipe.gauge_m + RAIL_HEAD_WIDTH_M) / 2
     flange_centre = (recipe.gauge_m - FLANGEWAY_WIDTH_M) / 2
     options = [(path,) for turn in layout.turnouts for path in (turn.main, turn.branch)]
-    options.append(layout.ordinary)
+    options.append(layout.fixed_axes)
     treads = np.asarray(
         [_band(lines, head_centre, TREAD_WIDTH_M, outline) for lines in options]
     )
     channels = np.asarray(
         [_band(lines, flange_centre, FLANGEWAY_WIDTH_M, outline) for lines in options]
     )
+    if layout.diamonds:
+        grooves = _diamond_grooves(layout.diamonds, head_centre, flange_centre, outline)
+        if grooves is None:
+            return None
+        treads[-1] = treads[-1].difference(grooves, grid_size=GRID_M)
     positions = _static_positions(treads, channels)
     if positions is None:
         return None
@@ -141,7 +168,13 @@ def plan_switch_hardware(layout, fitted_axes, outline, recipe=DEFAULT_RECIPE):
     heads = _band(layout.axes, head_centre, RAIL_HEAD_WIDTH_M, outline).difference(
         flangeways.buffer(4 * GRID_M), grid_size=GRID_M
     )
-    sleepers = sleeper_footprints(fitted_axes, outline, recipe)
+    if layout.diamonds:
+        sleepers = shapely.union_all(
+            [sleeper_footprints((axis,), outline, recipe) for axis in fitted_axes],
+            grid_size=GRID_M,
+        )
+    else:
+        sleepers = sleeper_footprints(fitted_axes, outline, recipe)
     if (
         tread.is_empty
         or sleepers.is_empty

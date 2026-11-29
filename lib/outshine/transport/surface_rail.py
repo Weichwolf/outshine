@@ -31,7 +31,7 @@ from outshine.transport.rail_hardware import (
     bake_rail_sleepers,
     build_rail_hardware,
 )
-from outshine.transport.shared_rail import shared_tunnel_rails
+from outshine.transport.shared_rail import ground_diamond_rails, shared_tunnel_rails
 from outshine.transport.viaducts import viaduct_columns
 
 PLATFORM_SLEEPER_MARGIN_M = 0.10
@@ -251,6 +251,7 @@ def plan_surface_rail(
     decks=(),
     routes=None,
     courses=(),
+    paths=(),
     platforms=None,
     overpasses=(),
 ):
@@ -297,6 +298,20 @@ def plan_surface_rail(
                 tunnels,
                 height,
                 overpasses=overpasses,
+            )
+        )
+        occupied = shapely.union_all([formation.footprint for formation, _ in found])
+    if len(candidates) > 1 and courses and paths:
+        found.extend(
+            ground_diamond_rails(
+                courses,
+                paths,
+                centre_space,
+                blocked.union(platforms),
+                height,
+                tunnels,
+                overpasses,
+                occupied,
             )
         )
         occupied = shapely.union_all([formation.footprint for formation, _ in found])

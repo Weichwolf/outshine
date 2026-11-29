@@ -36,14 +36,28 @@ class Turnout:
 
 
 @dataclass(frozen=True, slots=True)
+class RailDiamond:
+    members: frozenset[int]
+    axes: tuple[shapely.LineString, shapely.LineString]
+
+
+@dataclass(frozen=True, slots=True)
 class TrackLayout:
     ordinary: tuple
     turnouts: tuple
+    diamonds: tuple[RailDiamond, ...] = ()
+
+    @property
+    def fixed_axes(self):
+        return (
+            *self.ordinary,
+            *(axis for diamond in self.diamonds for axis in diamond.axes),
+        )
 
     @property
     def axes(self):
         return (
-            *self.ordinary,
+            *self.fixed_axes,
             *(
                 axis
                 for switch in self.turnouts
@@ -53,7 +67,7 @@ class TrackLayout:
 
     def flangeways(self, separation):
         return (
-            *self.ordinary,
+            *self.fixed_axes,
             *(
                 axis
                 for switch in self.turnouts
@@ -135,13 +149,57 @@ def _split_arms(line):
     return substring(line, 0, middle), substring(line, middle, line.length)
 
 
-def track_layout(courses, allowance):
-    courses = tuple(courses)
+def _course_ends(courses):
     ends = defaultdict(list)
     for index, (nodes, _) in enumerate(courses):
         for endpoint, side in ((nodes[0], 0), (nodes[-1], 1)):
             if endpoint.cut is None:
                 ends[endpoint].append((index, side))
+    return ends
+
+
+def _through_axes(courses, arms, pairs, allowance):
+    routes = {}
+    for index, end in arms:
+        nodes, line = courses[index]
+        xy = np.asarray(line.coords)
+        adjacent = nodes[1] if end == 0 else nodes[-2]
+        routes[adjacent] = index, xy if end == 0 else xy[::-1]
+    if len(routes) != 4 or len(pairs) != 2 or set().union(*pairs) != routes.keys():
+        return None
+    pairs_by_course = sorted(
+        tuple(sorted(routes[node][0] for node in pair)) for pair in pairs
+    )
+    outward = dict(routes.values())
+    choices = [
+        _joined_axis(outward[a], outward[b], allowance) for a, b in pairs_by_course
+    ]
+    if any(choice is None for choice in choices):
+        return None
+    return tuple(choice[0] for choice in choices)
+
+
+def rail_diamonds(courses, paths, allowance):
+    ends = _course_ends(courses)
+    crossings = {node: arms for node, arms in ends.items() if len(arms) == 4}
+    if not crossings:
+        return
+    through = defaultdict(set)
+    for path in paths:
+        for a, centre, b in zip(path.nodes, path.nodes[1:], path.nodes[2:]):
+            if centre in crossings and a != b:
+                through[centre].add(frozenset((a, b)))
+    for node, arms in crossings.items():
+        axes = _through_axes(courses, arms, through[node], allowance)
+        if axes is None or not axes[0].crosses(axes[1]):
+            continue
+        if axes[0].intersection(axes[1]).geom_type == "Point":
+            yield RailDiamond(frozenset(index for index, _ in arms), axes)
+
+
+def track_layout(courses, allowance):
+    courses = tuple(courses)
+    ends = _course_ends(courses)
     candidates = [arms for arms in ends.values() if len(arms) == 3]
     lines = tuple(line for _, line in courses)
     if not candidates:

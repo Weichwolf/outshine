@@ -93,11 +93,12 @@ def fit_shared_ballast(outline, courses, terrain, tunnels, *, overpasses=()):
         if len(floor):
             roof_rows.append(face_rows(face, triangle_weights(surface[face], contact)))
             roof_floor.append(floor)
-    if not roof_rows:
+    if tunnels and not roof_rows:
         raise ValueError("no shared formation face overlaps the covered section")
-    roof = sparse.vstack(roof_rows, format="csr")
-    floor = np.concatenate(roof_floor)
-    constrain(-roof, -floor)
+    roof = sparse.vstack(roof_rows, format="csr") if roof_rows else None
+    floor = np.concatenate(roof_floor) if roof_rows else None
+    if roof is not None:
+        constrain(-roof, -floor)
 
     tracks = []
     sampler = SurfaceSampler(mesh, xy_tolerance_m=3e-6, height_tolerance_m=4e-6)
@@ -148,7 +149,9 @@ def fit_shared_ballast(outline, courses, terrain, tunnels, *, overpasses=()):
         "vertices": size,
         "fit_constraints": len(bounds),
         "largest_fit_residual": error,
-        "cover_above_required_m": float(np.min(roof @ fitted - floor)),
+        "cover_above_required_m": float(np.min(roof @ fitted - floor))
+        if roof is not None
+        else None,
         "height_change_m": [float(delta.min()), float(delta.max())],
         "maximum_sampled_track_grades": [
             float(np.max(np.abs(pitch @ fitted))) for pitch in tracks
