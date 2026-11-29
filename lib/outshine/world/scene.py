@@ -99,6 +99,7 @@ from outshine.vegetation.redwood import (
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
 from outshine.vegetation.sonoran import SONORAN_PATH, SONORAN_SOIL, sonoran_woody
 from outshine.vegetation.understory import redwood_ferns, woodland_cover
+from outshine.vegetation.waterline_plants import waterline_meshes
 from outshine.vegetation.white_sands import white_sands_woody
 from outshine.vegetation.woodland import habitat, tree_batches
 from outshine.vegetation.woodland_shrubs import woodland_shrubs
@@ -631,7 +632,12 @@ class ReferenceScene:
             return tuple(
                 inferred_beds(self.source, self.water_plan, domain, surveyed=surveyed)
             )
-        if not self.water_optics:
+        waterline = {
+            key
+            for key, profile in self.aquatic_profiles.items()
+            if profile.waterline_stands
+        }
+        if not (self.water_optics or waterline):
             return ()
         nearby = shapely.Point(self.eye[:2])
         # Refraction samples the local aperture and its neighbours, not the far floor.
@@ -641,9 +647,14 @@ class ReferenceScene:
         bodies = tuple(
             body
             for body in self.water_plan
-            if body.profile is None
-            and (body.water_class, body.source_id) in self.water_optics
-            and nearby.dwithin(body.footprint, 27)
+            if nearby.dwithin(body.footprint, REACH_M)
+            and (
+                (body.water_class, body.source_id) in waterline
+                or (
+                    body.profile is None
+                    and (body.water_class, body.source_id) in self.water_optics
+                )
+            )
         )
         if not bodies:
             return ()
@@ -655,14 +666,18 @@ class ReferenceScene:
             if any(body is selected for selected in bodies)
         )
 
+    @cached_property
+    def aquatic_exclusion(self):
+        exclusion = self.local.shore.protection.footprint
+        if self.plant_exclusion is not None:
+            exclusion = exclusion.union(self.plant_exclusion)
+        return exclusion
+
     def bed_plants(self, body, mesh):
         key = body.water_class, body.source_id
         profile = self.aquatic_profiles.get(key)
         if profile is None:
             return
-        exclusion = self.local.shore.protection.footprint
-        if self.plant_exclusion is not None:
-            exclusion = exclusion.union(self.plant_exclusion)
         cover = (
             self.coastal_survey.plant_cover
             if self.coastal_survey is not None and self.coastal_survey.key == key
@@ -672,7 +687,7 @@ class ReferenceScene:
             self.source,
             body,
             mesh,
-            exclusion,
+            self.aquatic_exclusion,
             self.eye[:2],
             self.canopy_seed,
             profile.forms,
@@ -689,6 +704,34 @@ class ReferenceScene:
             for body, mesh in self.water_beds:
                 yield from self.bed_plants(body, mesh)
 
+    @cached_property
+    def waterline_geometry(self):
+        result = {}
+        if not any(
+            profile.waterline_stands for profile in self.aquatic_profiles.values()
+        ):
+            return result
+        for body, mesh in self.water_beds:
+            key = body.water_class, body.source_id
+            if (profile := self.aquatic_profiles.get(key)) and profile.waterline_stands:
+                above, below = waterline_meshes(
+                    self.source,
+                    body,
+                    mesh,
+                    self.aquatic_exclusion,
+                    self.eye[:2],
+                    self.canopy_seed,
+                    profile.waterline_stands,
+                )
+                result[id(body)] = tuple(
+                    tuple(
+                        (name, np.asarray(v), np.asarray(f))
+                        for name, (v, f) in part.items()
+                    )
+                    for part in (above, below)
+                )
+        return result
+
     def surfaces(self, *, crown_sites=None):
         for name, (verts, faces) in self.local.items():
             yield from self.substrate_surfaces(
@@ -697,6 +740,10 @@ class ReferenceScene:
         if self.submerged is not None:
             for _, mesh in self.water_beds:
                 yield BED_MATERIAL, *mesh
+        for above, below in self.waterline_geometry.values():
+            yield from above
+            if self.submerged is not None:
+                yield from below
         if self.rocks is not None:
             yield ROCK_MATERIAL, *self.rocks.mesh
         yield from control_surfaces(self.source, self.water_plan)

@@ -1,0 +1,223 @@
+"""Put rooted floating leaves and emergent culms on the fitted water interface."""
+
+from dataclasses import dataclass
+
+import numpy as np
+import shapely
+
+from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.water.shore_grade import smoothstep
+from outshine.world.mesh import Meshes
+
+LEAF_HEIGHT_M = 0.003
+LEAF_DRAFT_M = 0.004
+LILY_UNDERSIDE = "water lily underside"
+REACH_M = 27
+
+
+@dataclass(frozen=True)
+class WaterlineStand:
+    form: str
+    lon_lat: tuple[tuple[float, float], ...]
+    depth: tuple[float, float]
+    shoots_per_m2: float
+
+    def __post_init__(self):
+        if self.form not in ("water lily", "lake bulrush"):
+            raise ValueError(f"unknown waterline growth form {self.form}")
+        if not (0 <= self.depth[0] < self.depth[1] < np.inf):
+            raise ValueError("waterline stands require ordered finite depths")
+        if not (0 < self.shoots_per_m2 < np.inf):
+            raise ValueError("waterline stands require finite positive density")
+        polygon = shapely.Polygon(self.lon_lat)
+        if not polygon.is_valid or polygon.area == 0:
+            raise ValueError("waterline stands require a valid footprint")
+
+    def local_polygon(self, source):
+        return shapely.Polygon(
+            (np.asarray(self.lon_lat) - [source.lon, source.lat]) * source.metres
+        )
+
+
+def waterline_meshes(source, body, mesh, exclusion, eye, seed, stands):
+    above, below = Meshes(), Meshes()
+    if not stands or not len(mesh[1]):
+        return above, below
+    habitat = body.footprint.difference(exclusion)
+    sample_bed = indexed_surface_elevations(mesh)
+    for stand in stands:
+        patch = stand.local_polygon(source)
+        if patch.distance(shapely.Point(eye)) >= REACH_M:
+            continue
+        sites = list(
+            tile_sites(
+                source, eye, REACH_M, seed, density=stand.shoots_per_m2, cell_size=4
+            )
+        )
+        if not sites:
+            continue
+        xy = np.concatenate([points for points, _ in sites])
+        marks = np.concatenate([values for _, values in sites])
+        inside = shapely.contains_xy(patch.intersection(habitat), *xy.T)
+        xy, marks = xy[inside], marks[inside]
+        bed = sample_bed(xy)
+        depth = body.heights(source, xy) - bed
+        low, high = stand.depth
+        valid = (depth > low) & (depth < high)
+        xy, marks, bed, depth = xy[valid], marks[valid], bed[valid], depth[valid]
+        if not len(xy):
+            continue
+        points = shapely.points(xy)
+        edge = shapely.distance(points, patch.boundary)
+        clearance = shapely.distance(points, habitat.boundary)
+        density = patch_density(source, xy, seed ^ 29881, scale=0.48)
+        if stand.form == "water lily":
+            density = smoothstep(np.clip((density - 0.24) / 0.60, 0, 1))
+        depth_margin = np.minimum(depth - low, high - depth)
+        density *= smoothstep(np.clip(edge / 1.6, 0, 1))
+        density *= smoothstep(np.clip(depth_margin / 0.23, 0, 1))
+        keep = marks[:, 2] < density
+        for root, base, water_depth, mark, free in zip(
+            xy[keep], bed[keep], depth[keep], marks[keep], clearance[keep], strict=True
+        ):
+            yaw = 2 * np.pi * mark[0]
+            direction = np.array([np.cos(yaw), np.sin(yaw)])
+            if stand.form == "water lily":
+                lily(above, below, root, base, water_depth, mark[1], direction, free)
+            else:
+                bulrush(above, below, root, base, water_depth, mark[1], direction, free)
+    return above, below
+
+
+def tube(meshes, material, centres, radii, sides=6):
+    angles = np.linspace(0, 2 * np.pi, sides, endpoint=False)
+    ring = np.column_stack((np.cos(angles), np.sin(angles), np.zeros(sides)))
+    vertices = centres[:, None, :] + radii[:, None, None] * ring
+    starts = np.arange(len(centres) * sides).reshape(-1, sides)
+    next_side = np.roll(starts, -1, axis=1)
+    a, b, c, d = starts[:-1], next_side[:-1], next_side[1:], starts[1:]
+    faces = np.stack((a, b, c, a, c, d), axis=-1).reshape(-1, 3)
+    meshes.add(material, vertices.reshape(-1, 3), faces)
+
+
+def lily(above, below, root, bed, depth, size, direction, clearance):
+    radius = 0.068 + 0.115 * size
+    offset = min(0.52, 0.34 * depth) * (0.48 + 0.52 * size)
+    if clearance <= offset + 1.20 * radius:
+        return
+    material = "young water lily" if size < 0.34 else "water lily"
+    tip = root + direction * offset
+    level = bed + depth
+    t = np.linspace(0.0, 1.0, 9)
+    curve = t * (0.25 + 0.75 * t) * offset
+    centres = np.column_stack((root + curve[:, None] * direction, bed + depth * t))
+    thickness = (0.0015 + radius * 0.017) * (1 - 0.45 * t)
+    tube(below, "lily petiole", centres, thickness)
+    tube(
+        above,
+        "lily petiole",
+        np.array([centres[-1], [*tip, level + LEAF_HEIGHT_M]]),
+        np.repeat(thickness[-1], 2),
+    )
+    lily_leaf(above, below, tip, level, radius, size, direction, material)
+
+
+def lily_leaf(above, below, anchor, level, radius, size, direction, material):
+    # The two basal lobes come back toward the petiole, leaving a narrow open sinus.
+    angle = np.linspace(-np.pi + 0.18, np.pi - 0.18, 29)
+    wave = 1 + 0.035 * np.sin(7 * angle + size * 12) + 0.031 * np.sin(3 * angle)
+    dist = radius * wave * (1 + 0.12 * np.cos(angle))
+    dist[[0, -1]] *= 0.34
+    dist[[1, -2]] *= 0.86
+    perpendicular = np.array([-direction[1], direction[0]])
+    xy = dist[:, None] * (
+        np.cos(angle)[:, None] * direction
+        + 0.91 * np.sin(angle)[:, None] * perpendicular
+    )
+    lift = radius * (0.045 + 0.036 * np.cos(2 * angle + size * 9))
+    z = level + LEAF_HEIGHT_M
+    inner = np.column_stack((anchor + 0.61 * xy, z + 0.35 * lift))
+    edge = np.column_stack((anchor + xy, z + lift))
+    top = np.vstack(([*anchor, z], inner, edge))
+    i = np.arange(1, len(angle))
+    j = i + len(angle)
+    triangles = np.concatenate(
+        (
+            np.column_stack((np.zeros_like(i), i, i + 1)),
+            np.column_stack((i, j, j + 1)),
+            np.column_stack((i, j + 1, i + 1)),
+        )
+    )
+    underside = top.copy()
+    underside[:, 2] = level - LEAF_DRAFT_M + 0.18 * (top[:, 2] - z)
+    rim = np.r_[0, 1, j, j[-1] + 1, i[-1] + 1]
+    after = np.roll(rim, -1)
+    n = len(top)
+    sides = np.vstack(
+        (
+            np.column_stack((rim, n + rim, after)),
+            np.column_stack((after, n + rim, n + after)),
+        )
+    )
+    above.add(material, top, triangles)
+    above.add(material, np.vstack((top, underside)), sides)
+    below.add(LILY_UNDERSIDE, underside, triangles[:, ::-1])
+    lily_veins(above, top[0], inner, edge, radius, size)
+
+
+def lily_veins(meshes, attachment, inner, edge, radius, size):
+    rays = np.arange(3 + int(3 * size), len(inner) - 3, 3)
+    tips = 0.22 * inner[rays] + 0.78 * edge[rays]
+    base = attachment + 0.09 * (inner[rays] - attachment)
+    vein = np.stack((base, inner[rays], tips), axis=1) + [0, 0, 0.0007]
+    xy = tips[:, :2] - attachment[:2]
+    side = np.column_stack((-xy[:, 1], xy[:, 0], np.zeros(len(rays))))
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    widths = radius * np.array([0.008, 0.004, 0.001])
+    offsets = side[:, None, :] * widths[None, :, None]
+    points = np.stack((vein - offsets, vein + offsets), axis=2)
+    rows = 6 * np.arange(len(rays))[:, None, None]
+    faces = rows + np.array(((0, 2, 3), (0, 3, 1), (2, 4, 5), (2, 5, 3)))
+    meshes.add("water lily veins", points.reshape(-1, 3), faces.reshape(-1, 3))
+
+
+def bulrush(above, below, root, bed, depth, size, direction, clearance):
+    height = 0.72 + 0.90 * size
+    lean = height * (0.065 + 0.11 * size)
+    if clearance <= lean + 0.081:
+        return
+    split = min(1.0, depth / height)
+
+    def culm(meshes, start, end, rings):
+        t = np.linspace(start, end, rings)
+        curve = lean * t**2
+        centres = np.column_stack((root + curve[:, None] * direction, bed + height * t))
+        radius = (0.0035 + 0.0030 * size) * (1 - 0.82 * t**1.8)
+        tube(meshes, "bulrush culm", centres, radius)
+
+    culm(below, 0, split, 7)
+    if split < 1:
+        culm(above, split, 1, 7)
+    if depth + 0.12 < height and size > 0.48:
+        centre = root + lean * 0.94**2 * direction
+        spikelets(above, centre, bed + height * 0.94, direction, size)
+
+
+def spikelets(meshes, centre, height, direction, size):
+    across = np.array([-direction[1], direction[0]])
+    for spread, rise in ((-0.55, 0.015), (0.08, 0.035), (0.72, 0.028), (0.37, 0.009)):
+        offset = (0.019 * direction + spread * 0.028 * across) * size
+        route = np.column_stack(
+            (
+                centre + np.arange(4)[:, None] * offset / 3,
+                height + [0, rise, rise + 0.014, rise + 0.021],
+            )
+        )
+        tube(
+            meshes,
+            "bulrush spikelets",
+            route,
+            np.array([0.0008, 0.0036, 0.0029, 0.0006]),
+            sides=5,
+        )

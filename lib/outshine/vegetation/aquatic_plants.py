@@ -9,6 +9,7 @@ import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.vegetation.aquatic_shoots import submerged_shoot
 from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.waterline_plants import WaterlineStand
 from outshine.water.shore_grade import smoothstep
 
 REACH_M = 27
@@ -78,6 +79,7 @@ class CoverZone:
 class AquaticProfile:
     forms: tuple[AquaticForm, ...]
     cover_zones: tuple[CoverZone, ...]
+    waterline_stands: tuple[WaterlineStand, ...]
 
 
 def aquatic_profiles(recipes):
@@ -90,7 +92,7 @@ def aquatic_profiles(recipes):
                     form["shoots_per_m2"],
                     tuple(form.get("depth_fade_m", (0.32, 0.75))),
                 )
-                for form in row["forms"]
+                for form in row.get("forms", ())
             ),
             tuple(
                 CoverZone(
@@ -99,6 +101,15 @@ def aquatic_profiles(recipes):
                     zone["transition_m"],
                 )
                 for zone in row.get("cover_zones", ())
+            ),
+            tuple(
+                WaterlineStand(
+                    stand["form"],
+                    tuple(map(tuple, stand["lon_lat"])),
+                    tuple(stand["depth_m"]),
+                    stand["shoots_per_m2"],
+                )
+                for stand in row.get("waterline_stands", ())
             ),
         )
         for row in recipes
