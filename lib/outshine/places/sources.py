@@ -113,7 +113,7 @@ def _retain(path, data):
             temporary.unlink(missing_ok=True)
 
 
-def pinned_snapshot(recipe, root, *, max_bytes=16 * 1024**2):
+def pinned_snapshot(recipe, root, *, max_bytes=16 * 1024**2, extract=None):
     url, digest = recipe["url"], recipe["sha256"]
     if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
         raise ValueError("a pinned snapshot requires a SHA-256 digest")
@@ -121,6 +121,8 @@ def pinned_snapshot(recipe, root, *, max_bytes=16 * 1024**2):
     if path.is_file():
         with path.open("rb") as stream:
             data = stream.read(max_bytes + 1)
+    elif extract is not None:
+        data = extract(url)
     else:
         with urlopen(url, timeout=45) as stream:
             data = stream.read(max_bytes + 1)

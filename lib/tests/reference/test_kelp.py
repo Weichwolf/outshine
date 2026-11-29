@@ -32,7 +32,7 @@ class KelpTest(TestCase):
         protected = shapely.box(-12, -3, 9, 2)
         survey = SimpleNamespace(
             recipe={"kelp": {"depth_m": [3, 12], "holdfasts_per_m2": 0.20}},
-            canopy_cover=lambda xy: xy[:, 0] < 9,
+            kelp_eligible=lambda xy: xy[:, 0] < 9,
             substrate=SimpleNamespace(
                 sample=lambda source, xy, *, attachment: (xy[:, 0] > -9).astype(float)
             ),

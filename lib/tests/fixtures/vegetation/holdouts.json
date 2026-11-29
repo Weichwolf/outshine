@@ -71,7 +71,50 @@
     {"id": "whc-889", "continent": "North America", "partition": "holdout", "stratum": "Dry tropical coastal karst and terraces", "name": "Desembarco del Granma National Park", "countries": ["CU"], "latitude": 19.88333, "longitude": -77.63333, "source_id": "889"},
     {"id": "whc-1094", "continent": "Oceania", "partition": "holdout", "stratum": "Tropical dry sandstone range and open woodland", "name": "Purnululu National Park", "countries": ["AU"], "latitude": -17.5, "longitude": 128.5, "source_id": "1094"},
     {"id": "whc-1369", "continent": "Oceania", "partition": "holdout", "stratum": "An arid coast with dunes and low scrub", "name": "Ningaloo Coast", "countries": ["AU"], "latitude": -22.451, "longitude": 113.81, "source_id": "1369"},
-    {"id": "whc-181", "continent": "Oceania", "partition": "holdout", "stratum": "Cool temperate rainforest and mountain vegetation", "name": "Tasmanian Wilderness", "countries": ["AU"], "latitude": -43.1184722222, "longitude": 146.2305555556, "source_id": "181"},
+    {
+      "id": "whc-181",
+      "continent": "Oceania",
+      "partition": "holdout",
+      "stratum": "Cool temperate rainforest and mountain vegetation, with a rocky coastal comparison",
+      "name": "Tasmanian Wilderness",
+      "countries": ["AU"],
+      "latitude": -43.1184722222,
+      "longitude": 146.2305555556,
+      "source_id": "181",
+      "capture": "holdout/rocky-bay.json",
+      "views": ["RockyBay-Kelp-Above", "RockyBay-Kelp-Below", "RockyBay-Kelp-Below-Step", "RockyBay-Sand-Control"],
+      "canopy_observation": {
+        "date": "2019-11-30",
+        "url": "https://services.thelist.tas.gov.au/arcgis/rest/services/Public/MarineAndCoastal/MapServer/94/query?where=OBJECTID%3D97&outFields=OBJECTID,DENSITY,RELIABILIT&outSR=4326&geometryPrecision=7&f=geojson",
+        "sha256": "cca49bd628c52b0bb73de1eee57fc91c06cb36cc07221440acf52b49cf3a0fcb",
+        "use": "Reserved for comparing modeled surface blade coverage with the dense, reliability-A survey polygon."
+      },
+      "reference_photos": [
+        {
+          "date": "2019-11-30",
+          "url": "https://data.imas.utas.edu.au/attachments/f0904e61-2e15-4346-bb0e-638366b7e626/Macrocystis_survey_images_2019.zip",
+          "archive_member": "Images/IMG_6342.JPG",
+          "sha256": "958c16f6c4ba0861ece6eb01252f14e856f31149b0ba5daf40292b4dba722241",
+          "use": "First Recherche Bay survey pass. Rocky shoreline and surface canopy context."
+        },
+        {
+          "date": "2019-11-30",
+          "url": "https://data.imas.utas.edu.au/attachments/f0904e61-2e15-4346-bb0e-638366b7e626/Macrocystis_survey_images_2019.zip",
+          "archive_member": "Images/IMG_6370.JPG",
+          "sha256": "1a9da5159fab307f0dd1e49d79356737157b40e8abb3dc2104c20b1f4c2bf865",
+          "use": "Second Recherche Bay survey pass. Surface canopy structure around a shallow reef."
+        }
+      ],
+      "habitat_references": [
+        "https://researchdata.edu.au/aerial-surveys-giant-tasmania-2019/1730418",
+        "https://services.thelist.tas.gov.au/arcgis/rest/services/Public/MarineAndCoastal/MapServer/94",
+        "https://doi.org/10.25959/Y9VF-V723",
+        "https://services.thelist.tas.gov.au/arcgis/rest/services/Public/MarineAndCoastal/MapServer/2"
+      ],
+      "evidence_gaps": [
+        "The paired render poses are authored. The aerial frames lack precise camera positions. Local underwater imagery, Secchi depth and the tide at the comparison time are unresolved."
+      ]
+    },
     {"id": "whc-186", "continent": "Oceania", "partition": "holdout", "stratum": "Subtropical island forest and wind-exposed coast", "name": "Lord Howe Island Group", "countries": ["AU"], "latitude": -31.56555556, "longitude": 159.0883333, "source_id": "186"},
     {"id": "whc-368", "continent": "Oceania", "partition": "holdout", "stratum": "Subtropical upland rainforest and forest transitions", "name": "Gondwana Rainforests of Australia", "countries": ["AU"], "latitude": -28.925475828852502, "longitude": 152.43948420476747, "source_id": "368"},
     {"id": "whc-447", "continent": "Oceania", "partition": "holdout", "stratum": "Arid red sand, spinifex and bare rock", "name": "Uluru-Kata Tjuta National Park", "countries": ["AU"], "latitude": -25.33333333, "longitude": 131.0, "source_id": "447"},

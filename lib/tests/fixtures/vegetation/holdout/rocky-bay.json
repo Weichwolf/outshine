@@ -1,0 +1,86 @@
+{
+  "seed": 2083,
+  "utc": "2019-11-30T00:27:14Z",
+  "weather": "overcast",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "rocky-bay-sources.json",
+  "coastal_surveys": {
+    "rocky-bay": {
+      "water_class": "ocean",
+      "source_id": "2351865547775574390",
+      "vertical_datum": "local_msl",
+      "water_level_m": 0,
+      "gauge": "Representative mean sea level. A matching gauge level for the first 2019 survey pass is unavailable.",
+      "bed": {
+        "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/01_shallow_bathy.tif",
+        "sha256": "54b66ca106a5b5fc1d7ed26ba1a0904ff4cfa2bb3018073d008f2c525b4070ba",
+        "crs": 9473,
+        "window": [513748, 382625, 103, 107],
+        "transform": [10, 0, 1243094.3174818344, 0, -10, -4833746.259893589],
+        "vertical_datum": "local_msl",
+        "reference": "IMAS shallow bathymetry composite, DOI 10.25959/Y9VF-V723. Stored elevations are negative below mean sea level. The supporting survey within the mosaic is unresolved locally."
+      },
+      "substrate": {
+        "url": "https://services.thelist.tas.gov.au/arcgis/rest/services/Public/MarineAndCoastal/MapServer/2/query?where=1%3D1&geometry=146.890%2c-43.582%2c146.901%2c-43.573&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=OBJECTID,SUBSTRATE&orderByFields=OBJECTID&geometryPrecision=7&f=geojson",
+        "sha256": "90bc50fa4b0ac93b833c3faa82a8e046fdd70e1818ee36e8f5a8f346821b3486",
+        "class_field": "SUBSTRATE",
+        "rock_classes": {"LP": 1},
+        "reference": "TAFI Marine Habitat Mapping 1:25K. LP represents low-profile reef. HS and SA are hard sand and sand."
+      },
+      "secchi_depth_m": 6.5,
+      "clarity_reference": "Representative coastal proxy reused from the development case. Local attenuation remains unmeasured for these views.",
+      "kelp": {
+        "taxon": "Macrocystis pyrifera",
+        "placement": "habitat",
+        "depth_m": [3, 19],
+        "holdfasts_per_m2": 0.32,
+        "reference": "The Hopkins depth and density recipe is frozen for the transfer check. Regional sources establish the taxon in Recherche Bay. The local 2019 canopy observations are reserved for evaluation."
+      }
+    }
+  },
+  "places": [
+    {
+      "id": "RockyBay-Kelp-Above",
+      "latitude": -43.5774303,
+      "longitude": 146.8950319,
+      "heading_deg": 220,
+      "pitch_deg": -21,
+      "water_eye_offset_m": 0.78,
+      "coastal_survey": "rocky-bay"
+    },
+    {
+      "id": "RockyBay-Kelp-Below",
+      "latitude": -43.5774303,
+      "longitude": 146.8950319,
+      "heading_deg": 220,
+      "pitch_deg": -24,
+      "water_eye_offset_m": -1.58,
+      "exposure_ev": 0.55,
+      "coastal_survey": "rocky-bay"
+    },
+    {
+      "id": "RockyBay-Kelp-Below-Step",
+      "latitude": -43.5774303,
+      "longitude": 146.8950319,
+      "heading_deg": 220,
+      "pitch_deg": -24,
+      "offset_east_north_m": [-0.74, -0.30],
+      "water_eye_offset_m": -1.58,
+      "exposure_ev": 0.55,
+      "coastal_survey": "rocky-bay"
+    },
+    {
+      "id": "RockyBay-Sand-Control",
+      "latitude": -43.5774303,
+      "longitude": 146.8950319,
+      "heading_deg": 90,
+      "pitch_deg": -23,
+      "offset_east_north_m": [116.88, -17.32],
+      "water_eye_offset_m": -1.58,
+      "exposure_ev": 0.55,
+      "coastal_survey": "rocky-bay"
+    }
+  ]
+}

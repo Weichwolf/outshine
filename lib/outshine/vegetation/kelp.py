@@ -27,7 +27,7 @@ def kelp_contacts(source, body, bed, exclusion, eye, seed, survey):
     if habitat.is_empty or not sites or not len(bed[1]):
         return
     xy, marks = (np.concatenate(rows) for rows in zip(*sites, strict=True))
-    eligible = shapely.contains_xy(habitat, *xy.T) & survey.canopy_cover(xy)
+    eligible = shapely.contains_xy(habitat, *xy.T) & survey.kelp_eligible(xy)
     xy, marks = xy[eligible], marks[eligible]
     if not len(xy):
         return
