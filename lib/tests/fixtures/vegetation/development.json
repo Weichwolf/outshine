@@ -33,6 +33,36 @@
       "walk": "Dune45-Footpath"
     },
     {
+      "id": "mw-nkhata-rocky-bed",
+      "continent": "Africa",
+      "stratum": "Exposed rocky headland and periphyton-bearing freshwater littoral in Nkhata Bay",
+      "latitude": -11.6039,
+      "longitude": 34.3001,
+      "partition": "development",
+      "capture": "development/nkhata-rocky-bed.json",
+      "views": ["Nkhata-Rocky-Bed-Above", "Nkhata-Rocky-Bed-Above-Step", "Nkhata-Rocky-Bed-Below"],
+      "reference_photos": [
+        {
+          "date": "2014-06-29",
+          "url": "https://commons.wikimedia.org/wiki/File:Nkhata_Bay_Lake_Malawi.jpg",
+          "use": "Avi Alpert, CC BY-SA 2.0. Bay-scale water colour, exposed rocks and sheltered shore contrast. The photo does not establish the dive-camera pose.",
+          "sha256": "1085d04660533cd8e2763c4538c9173798b2aba07fe0c7c6810730fedf418791"
+        }
+      ],
+      "habitat_references": [
+        "https://www.imperial.ac.uk/media/imperial-college/be-inspired/exploration-board/public/42633717.pdf",
+        "https://mspace.lib.umanitoba.ca/server/api/core/bitstreams/783a06f9-9483-4f3e-8ae2-7459bead5d8c/content",
+        "https://doi.org/10.1016/S0380-1330(03)70547-4"
+      ],
+      "checks": [
+        "Compare sediment openings, fitted submerged clasts and mottled attached biofilm across the water surface",
+        "Keep the Nkhata development recipe geographically separate from the Lake Malawi National Park holdout"
+      ],
+      "evidence_gaps": [
+        "Local bathymetry, clast distribution, biofilm coverage and clarity are inferred. Site evidence constrains the regional substrate and organism type."
+      ]
+    },
+    {
       "id": "in-keoladeo-bharatpur",
       "continent": "Asia",
       "stratum": "Managed subtropical freshwater wetland with embankments and wooded margins",

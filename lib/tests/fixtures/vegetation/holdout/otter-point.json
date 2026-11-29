@@ -1,0 +1,47 @@
+{
+  "seed": 2083,
+  "utc": "2008-07-26T09:30:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "otter-point-sources.json",
+  "water_optics": [
+    {
+      "water_class": "lake",
+      "source_id": "2631184",
+      "secchi_depth_m": 7.0,
+      "reference": "Reuse the Nkhata clear-water proxy. Sabbah et al. measured spectral attenuation during 23–29 July 2008. The capture uses a representative time in that interval."
+    }
+  ],
+  "rocky_beds": [
+    {
+      "water_class": "lake",
+      "source_id": "2631184",
+      "lon_lat": [[34.82169, -14.03980], [34.82272, -14.03980], [34.82278, -14.03877], [34.82175, -14.03869]],
+      "maximum_depth_m": 8.0,
+      "clasts_per_m2": 0.94,
+      "colonization": 0.68,
+      "habitat_source": "Sabbah et al. locate the exposed rocky transect. Wet extent uses pinned OSM. The polygon bounds the shallow reference neighbourhood, with an inferred bed.",
+      "community_source": "The Nkhata development parameters are frozen for this holdout."
+    }
+  ],
+  "places": [
+    {
+      "id": "OtterPoint-Rocky-Bed-Above",
+      "latitude": -14.03917222,
+      "longitude": 34.82231389,
+      "water_eye_offset_m": 0.64,
+      "heading_deg": 203,
+      "pitch_deg": -24
+    },
+    {
+      "id": "OtterPoint-Rocky-Bed-Below",
+      "latitude": -14.03917222,
+      "longitude": 34.82231389,
+      "water_eye_offset_m": -0.62,
+      "heading_deg": 203,
+      "pitch_deg": -11
+    }
+  ]
+}

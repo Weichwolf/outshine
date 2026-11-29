@@ -2,11 +2,12 @@
 
 import numpy as np
 
-from outshine.materials.palette import WATER_IOR, surface_properties
+from outshine.materials.palette import GROUND_BLENDS, WATER_IOR, surface_properties
 from outshine.rendering.water_reflection import camera_axes
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.waterline_plants import LILY_UNDERSIDE
 from outshine.water.optics import BED_MATERIAL, body_optics, daylight
+from outshine.water.rock_bed import ROCK_BED_MATERIAL
 from outshine.water.shore_grade import smoothstep
 
 CAPTURE_SIZE = (1280, 720)
@@ -94,7 +95,12 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside):
         )
         faces = faces.reshape(-1, 3)
         normals = vertex_normals(vertices, faces)
-        yield BED_MATERIAL, vertices, faces, np.maximum(0, normals @ sun_inside)
+        yield BED_MATERIAL, vertices, faces, np.maximum(0, normals @ sun_inside), None
+
+    for field in world.bed_rock_geometry.get(id(body), ()):
+        normals = vertex_normals(field.vertices, field.faces)
+        cosine = np.maximum(0, normals @ sun_inside)
+        yield ROCK_BED_MATERIAL, field.vertices, field.faces, cosine, field.periphyton
 
     _, submerged = world.waterline_geometry.get(id(body), ((), ()))
     for name, vertices, faces in submerged:
@@ -102,7 +108,7 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside):
         if name == LILY_UNDERSIDE:
             continue
         cosine = 0.7 * np.abs(vertex_normals(vertices, faces) @ sun_inside) + 0.12
-        yield name, vertices, faces, cosine
+        yield name, vertices, faces, cosine, None
 
     for _, geometry, instances in world.bed_plants(body, bed):
         aperture, _ = flat_aperture(world.eye, level, instances[:, :3])
@@ -127,6 +133,7 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside):
                     name,
                     *scatter_mesh(mesh, anchors, yaw, scale.ravel()),
                     0.7 * np.abs(cosine) + 0.12,
+                    None,
                 )
 
 
@@ -141,16 +148,16 @@ def aperture_geometry(world, direct_sun):
     sun_plane = world.sun[:2] / WATER_IOR
     sun_inside = np.r_[sun_plane, np.sqrt(1 - sun_plane @ sun_plane)]
     for body, bed in world.water_beds:
-        if (
-            body.profile is not None
-            or (body.water_class, body.source_id) not in world.water_optics
+        key = body.water_class, body.source_id
+        if body.profile is not None or (
+            key not in world.water_optics and key not in world.rocky_habitats
         ):
             continue
         level = float(body.heights(world.source, world.eye[None, :2])[0])
         if world.eye[2] <= level + 0.01:
             continue
         optics = body_optics(body, world.water_optics)
-        for name, vertices, faces, cosine in capture_meshes(
+        for name, vertices, faces, cosine, blend in capture_meshes(
             world, body, bed, level, basis, sun_inside
         ):
             aperture, distance = flat_aperture(world.eye, level, vertices)
@@ -180,14 +187,27 @@ def aperture_geometry(world, direct_sun):
                 world.sun[2],
                 direct_sun,
                 optics,
+                blend=blend,
             )
             yield clip, np.column_stack((radiance, opacity)).astype("f4"), faces
 
 
 def submerged_light(
-    name, depth, distance, cosine, underwater_sun_up, sun_up, direct_sun, optics
+    name,
+    depth,
+    distance,
+    cosine,
+    underwater_sun_up,
+    sun_up,
+    direct_sun,
+    optics,
+    *,
+    blend=None,
 ):
     _, reflectance, _ = surface_properties(name)
+    if blend is not None:
+        _, overlay, _ = surface_properties(GROUND_BLENDS[name])
+        reflectance = reflectance + blend[:, None] * (np.asarray(overlay) - reflectance)
     depth = np.maximum(0, depth[:, None])
     extinction = np.asarray(optics.extinction)
     through = np.exp(-distance[:, None] * extinction)

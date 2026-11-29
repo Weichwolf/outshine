@@ -32,6 +32,7 @@ DETAIL_SCALES = {
     BED_MATERIAL: (0.81, 17.9, 0.009),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
     "granodiorite": (2.31, 38.9, 0.012),
+    "periphyton": (0.32, 6.19, 0.003),
     "summit granite": (9.43, 67.3, 0.020),
     "redwood bark": (2.42, 14.8, 0.088),
     "mangrove bark": (1.21, 12.7, 0.011),
@@ -79,6 +80,8 @@ SURFACE_DETAIL = {
     "sonoran gravelly soil": "sonoran gravelly soil",
     "sonoran footpath": "sonoran footpath",
     "granodiorite rock": "granodiorite",
+    "submerged rock": "granodiorite",
+    "periphyton": "periphyton",
     "summit granite": "summit granite",
     "forest floor": "leaf litter",
     "alpine heath leaves": "leaf",
@@ -354,6 +357,7 @@ def ground_detail(name):
         BARK,
         "soaptree yucca bark",
         BED_MATERIAL,
+        "periphyton",
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -425,6 +429,13 @@ def ground_detail(name):
         roughness = 0.92 - 0.05 * grains + 0.018 * silt
         height = 0.0022 * grains + 0.00064 * silt + 0.00034 * fine
         macro = 0.5 + 0.18 * noise(rng, 18)
+    elif name == "periphyton":
+        film = np.tanh(0.68 * noise(rng, 12) + 0.26 * patches)
+        aggregates = np.clip(grain + 0.35 * fine - 0.67, 0, 1.5)
+        tint = 0.94 + 0.21 * film - 0.11 * aggregates + 0.044 * fine
+        roughness = 0.87 + 0.065 * film + 0.033 * patches
+        height = 0.00053 * aggregates + 0.00021 * fine + 0.00086 * film
+        macro = 0.50 + 0.19 * film
     elif name == "granodiorite":
         quartz = np.clip(noise(rng, (1.4, 1.9)) - 0.30, 0, 1.8)
         mafic = np.clip(-noise(rng, 1.0) - 1.04, 0, 1.9)

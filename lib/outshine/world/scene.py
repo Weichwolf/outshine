@@ -110,6 +110,12 @@ from outshine.water.optics import (
     water_contact,
 )
 from outshine.water.river_control import RiverControl, control_surfaces
+from outshine.water.rock_bed import (
+    ROCK_BED_MATERIAL,
+    ROCK_REACH_M,
+    rock_beds,
+    rocky_habitats,
+)
 from outshine.water.shore_substrate import mineral_shore
 from outshine.water.water_bed import inferred_beds, nearshore_bed
 from outshine.water.water_surface import water_bodies
@@ -512,6 +518,7 @@ class ReferenceScene:
             (*config.get("water_vegetation", ()), *survey)
         )
         self.water_optics = optics_profiles((*config.get("water_optics", ()), *survey))
+        self.rocky_habitats = rocky_habitats(config.get("rocky_beds", ()))
         self.water_bed = nearshore_bed(
             self.local.shore, domain, source=self.source, optics=self.water_optics
         )
@@ -638,22 +645,28 @@ class ReferenceScene:
             for key, profile in self.aquatic_profiles.items()
             if profile.waterline_stands
         }
-        if not (self.water_optics or waterline):
+        if not (self.water_optics or waterline or self.rocky_habitats):
             return ()
         nearby = shapely.Point(self.eye[:2])
         # Refraction samples the local aperture and its neighbours, not the far floor.
-        reach = REACH_M + 13
+        reach = max(REACH_M + 13, ROCK_REACH_M + 5)
         lower, upper = self.eye[:2] - reach, self.eye[:2] + reach
         domain = domain.intersection(shapely.box(*lower, *upper))
         bodies = tuple(
             body
             for body in self.water_plan
-            if nearby.dwithin(body.footprint, REACH_M)
-            and (
-                (body.water_class, body.source_id) in waterline
-                or (
-                    body.profile is None
-                    and (body.water_class, body.source_id) in self.water_optics
+            if (
+                (body.water_class, body.source_id) in self.rocky_habitats
+                and nearby.dwithin(body.footprint, ROCK_REACH_M)
+            )
+            or (
+                nearby.dwithin(body.footprint, REACH_M)
+                and (
+                    (body.water_class, body.source_id) in waterline
+                    or (
+                        body.profile is None
+                        and (body.water_class, body.source_id) in self.water_optics
+                    )
                 )
             )
         )
@@ -688,7 +701,7 @@ class ReferenceScene:
             self.source,
             body,
             mesh,
-            self.aquatic_exclusion,
+            self.rooted_water_exclusion(body),
             self.eye[:2],
             self.canopy_seed,
             profile.forms,
@@ -706,6 +719,36 @@ class ReferenceScene:
                 yield from self.bed_plants(body, mesh)
 
     @cached_property
+    def bed_rock_geometry(self):
+        if not self.rocky_habitats:
+            return {}
+        result = {}
+        for body, mesh in self.water_beds:
+            key = body.water_class, body.source_id
+            if habitats := self.rocky_habitats.get(key):
+                result[id(body)] = tuple(
+                    rock_beds(
+                        self.source,
+                        body,
+                        mesh,
+                        self.aquatic_exclusion,
+                        self.eye[:2],
+                        self.canopy_seed,
+                        habitats,
+                        body_optics(body, self.water_optics),
+                    )
+                )
+        return result
+
+    def rooted_water_exclusion(self, body):
+        rocks = self.bed_rock_geometry.get(id(body), ())
+        if not rocks:
+            return self.aquatic_exclusion
+        return shapely.union_all(
+            [self.aquatic_exclusion, *(rock.footprint for rock in rocks)]
+        )
+
+    @cached_property
     def waterline_geometry(self):
         result = {}
         if not any(
@@ -719,7 +762,7 @@ class ReferenceScene:
                     self.source,
                     body,
                     mesh,
-                    self.aquatic_exclusion,
+                    self.rooted_water_exclusion(body),
                     self.eye[:2],
                     self.canopy_seed,
                     profile.waterline_stands,
@@ -741,6 +784,9 @@ class ReferenceScene:
         if self.submerged is not None:
             for _, mesh in self.water_beds:
                 yield BED_MATERIAL, *mesh
+            for group in self.bed_rock_geometry.values():
+                for field in group:
+                    yield ROCK_BED_MATERIAL, field.vertices, field.faces
         for above, below in self.waterline_geometry.values():
             yield from above
             if self.submerged is not None:
@@ -1016,6 +1062,11 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name == ROCK_BED_MATERIAL:
+            for group in self.bed_rock_geometry.values():
+                for field in group:
+                    if field.vertices is vertices:
+                        return field.periphyton
         if name == DRY_CLAY:
             return self.dry_pan.sand_weights(vertices)
         if (

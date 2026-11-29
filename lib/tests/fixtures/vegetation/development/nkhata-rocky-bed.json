@@ -1,0 +1,58 @@
+{
+  "seed": 2083,
+  "utc": "2014-06-29T06:35:51Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "nkhata-rocky-bed-sources.json",
+  "water_optics": [
+    {
+      "water_class": "lake",
+      "source_id": "2631184",
+      "secchi_depth_m": 7.0,
+      "reference": "Clear-water regional proxy for the development capture. No dated local Secchi measurement is applied."
+    }
+  ],
+  "rocky_beds": [
+    {
+      "water_class": "lake",
+      "source_id": "2631184",
+      "lon_lat": [[34.29901, -11.60458], [34.30028, -11.60459], [34.30028, -11.60363], [34.29920, -11.60350]],
+      "maximum_depth_m": 8.0,
+      "clasts_per_m2": 0.94,
+      "colonization": 0.68,
+      "habitat_source": "2007 Imperial College expedition account and the 2003 coastal substrate map. The shoreline patch, clast sizes, depth and film coverage are procedural estimates.",
+      "community_source": "Higgins et al. 2003, rocky littoral epilithic periphyton survey. Lake-wide growth-form prior."
+    }
+  ],
+  "places": [
+    {
+      "id": "Nkhata-Rocky-Bed-Above",
+      "latitude": -11.6039,
+      "longitude": 34.3001,
+      "offset_east_north_m": [-51.0, -18.0],
+      "water_eye_offset_m": 0.64,
+      "heading_deg": 246,
+      "pitch_deg": -25
+    },
+    {
+      "id": "Nkhata-Rocky-Bed-Above-Step",
+      "latitude": -11.6039,
+      "longitude": 34.3001,
+      "offset_east_north_m": [-51.411, -18.183],
+      "water_eye_offset_m": 0.64,
+      "heading_deg": 246,
+      "pitch_deg": -25
+    },
+    {
+      "id": "Nkhata-Rocky-Bed-Below",
+      "latitude": -11.6039,
+      "longitude": 34.3001,
+      "offset_east_north_m": [-51.0, -18.0],
+      "water_eye_offset_m": -0.85,
+      "heading_deg": 246,
+      "pitch_deg": -10
+    }
+  ]
+}
