@@ -10,11 +10,69 @@ from outshine.transport.bridges import WaterCrossing
 from outshine.transport.elevated_rail import plan_elevated_rail
 from outshine.transport.viaducts import SLAB_DEPTH
 from outshine.transport.water_span import WaterSpan
+from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble, terrain_grid, terrain_height
 from outshine.world.scene import support_height
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_railway_arch_leaves_waterway_clear_between_dry_bearings(self):
+        water = shapely.box(-45, -150, 45, 150)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        source = SimpleNamespace(
+            height=lambda xy: np.where(abs(xy[:, 0]) < 45, -2.0, 2.5),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.array([111000, 111000]),
+            features=[
+                ("water", water, {"class": "river"}),
+                (
+                    "transportation",
+                    shapely.box(-52, -5.2, 52, 5.2),
+                    bridge | {"class": "bridge"},
+                ),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(-110, y), (110, y)]),
+                        bridge | {"class": "transit", "subclass": "subway"},
+                    )
+                    for y in (-3, 3)
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(0, -115), (0, 115)]),
+                    {"class": "ferry"},
+                ),
+            ],
+        )
+        plan = [WaterBody(water, 0)]
+        world = assemble(source, 120, water_plan=plan)
+        self.assertNotIn("road", world)
+        water_top = np.asarray(world["water"][0])[:, 2].max()
+        for x in np.linspace(-49, 49, 35):
+            for y in (-3, 3):
+                np.testing.assert_allclose(
+                    support_height(world["rail ballast"], (x, y)).max(),
+                    water_top + 6.0 + SLAB_DEPTH + 0.15 + 0.18,
+                )
+                self.assertGreaterEqual(
+                    support_height(world["bridge deck"], (x, y)).min(), 6.0
+                )
+        metal, _ = world["bridge metal"]
+        self.assertGreater(np.asarray(metal)[:, 2].max(), 20.0)
+        partial_crop = assemble(source, 35, water_plan=plan)
+        self.assertNotIn("bridge deck", partial_crop)
+        self.assertNotIn("road", partial_crop)
+
+        one_bank = shapely.box(-45, -150, 125, 150)
+        source.features[0] = ("water", one_bank, {"class": "river"})
+        bank_only = assemble(source, 120, water_plan=[WaterBody(one_bank, 0)])
+        ballast = bank_only["rail ballast"]
+        self.assertGreater(support_height(ballast, (-70, 3)).size, 0)
+        self.assertEqual(support_height(ballast, (0, 3)).size, 0)
+
     def test_subway_continues_across_a_layer_change_inside_its_station(self):
         low_roof = shapely.box(-49, -12, -31, 12)
         station = shapely.box(10, -11, 50, 11)

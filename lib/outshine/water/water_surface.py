@@ -114,3 +114,17 @@ def clipped_water(bodies, domain):
         if body.footprint.intersects(domain):
             for part in polygons(body.footprint.intersection(domain)):
                 yield body, part
+
+
+def maximum_water_height(source, bodies, area):
+    upper = -np.inf
+    for body, footprint in bodies:
+        if not footprint.intersects(area):
+            continue
+        points, faces = body.mesh(source, footprint)
+        triangles = points[faces]
+        panels = shapely.polygons(triangles[:, :, :2])
+        touches = shapely.intersects(panels, area)
+        if touches.any():
+            upper = max(upper, float(triangles[touches, :, 2].max()))
+    return upper

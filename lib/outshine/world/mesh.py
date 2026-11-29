@@ -107,7 +107,11 @@ from outshine.transport.tram_rails import (
 )
 from outshine.transport.viaducts import draw_viaduct
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
-from outshine.water.water_surface import clipped_water, water_bodies
+from outshine.water.water_surface import (
+    clipped_water,
+    maximum_water_height,
+    water_bodies,
+)
 
 
 class Meshes(dict):
@@ -926,6 +930,7 @@ def ground_surfaces(
         height,
         ground_routes=roads,
         water_crossings=crossings,
+        water_height=partial(maximum_water_height, source, water) if water else None,
     )
     rail_approaches = {}
     if rail_decks:
@@ -1621,7 +1626,10 @@ def assemble(
                 clipped = clipped.difference(bridges[level])
             if level > 0 and prop.get("subclass") == "platform":
                 clipped = clipped.difference(station_platforms)
-            if bridge and prop.get("class") in ROAD_WIDTH and material == "road":
+            if bridge and (
+                prop.get("class") == "bridge"
+                or (prop.get("class") in ROAD_WIDTH and material == "road")
+            ):
                 clipped = clipped.difference(bodies)
             if bridge:
                 for viaduct in viaducts:
