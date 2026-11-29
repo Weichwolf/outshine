@@ -659,6 +659,7 @@ def render(place, config, args):
     device = configure_gpu(scene, "eevee")
     configure_daylight(scene)
     world = ReferenceScene(place, config)
+    scene.view_settings.exposure += world.exposure_ev
     sunlight = Vector(world.sun)
     sun = next(o for o in scene.objects if o.type == "LIGHT" and o.data.type == "SUN")
     sun.rotation_euler = (-sunlight).to_track_quat("-Z", "Y").to_euler()

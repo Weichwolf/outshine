@@ -164,6 +164,14 @@ def atmosphere(
     )
     quad = ctx.vertex_array(prog, [])
     prog["linearOutput"].value = linear
+    prog["cameraExposure"].value = world.exposure_ev
+    water = world.submerged
+    prog["submergedBackground"].value = water is not None
+    if water is not None:
+        prog["waterBackground"].value = tuple(
+            np.exp(-water.depth * np.asarray(water.optics.diffuse_extinction))
+            * water.scatter_radiance(world.sun[2])
+        )
     for key, value in {
         "eyeKm": atmospheric_eye_km(world),
         "aerosolExtinction": world.aerosol_extinction,
@@ -976,6 +984,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         sun_map_texture.repeat_x = sun_map_texture.repeat_y = False
     (sun_map_texture or sky).use(11)
     prog["linearOutput"].value = linear
+    prog["cameraExposure"].value = world.exposure_ev
     prog["skyIrradiance"].write(diffuse_coefficients(radiance).tobytes())
     atlas, brdf = sky_specular_atlas(ctx, source)
     atlas.use(7)
@@ -1037,6 +1046,9 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     if water is not None:
         sun_up = world.sun[2]
         prog["waterExtinction"].value = water.optics.extinction
+        prog["waterDownwelling"].value = water.optics.diffuse_extinction
+        prog["waterEyeDepth"].value = water.depth
+        prog["waterSurfaceSlope"].value = water.surface_slope
         prog["waterScatter"].value = water.scatter_radiance(sun_up)
         prog["waterHorizon"].value = tuple(
             daylight(sun_up) * c for c in SKY_WINDOW_HORIZON
