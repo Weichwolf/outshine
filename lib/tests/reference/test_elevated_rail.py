@@ -444,6 +444,39 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertFalse(closed.surface_platforms)
         self.assertEqual(support_height(closed["rail ballast"], (0, 3)).size, 0)
 
+    def test_mapped_station_cover_joins_parallel_rail_leads(self):
+        rail = {"class": "rail", "subclass": "rail"}
+        platform = shapely.box(-30, -1.85, 30, 1.85)
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("building", shapely.box(-15, -9, 15, 9), {"render_height": 5}),
+                *(
+                    ("transportation", shapely.LineString([(a, y), (b, y)]), tags)
+                    for y in (-3, 3)
+                    for a, b, tags in (
+                        (-45, -18, rail),
+                        (-18, 18, rail | {"brunnel": "tunnel", "layer": -1}),
+                        (18, 45, rail),
+                    )
+                ),
+                ("transportation", platform, {"class": "path", "subclass": "platform"}),
+            ],
+        )
+        world = assemble(source, 50)
+        for y in (-3, 3):
+            for x in np.linspace(-25.0, 25.0, 51):
+                head = support_height(world["rail head"], (x, y + 0.75)).max()
+                self.assertAlmostEqual(head, 0.532)
+                if abs(x) < 15.0:
+                    ceiling = support_height(world["bridge deck"], (x, y)).max()
+                    self.assertGreaterEqual(ceiling - head, 5.4)
+        self.assertTrue(world.surface_platforms)
+
+        source.features.pop()
+        unproven = assemble(source, 50)
+        self.assertEqual(support_height(unproven["rail ballast"], (0, 3)).size, 0)
+
     def test_station_shares_ballast_across_grade_corrected_tracks(self):
         centres = (-1.5, 1.5)
         source = SimpleNamespace(
