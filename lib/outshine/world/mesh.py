@@ -26,6 +26,10 @@ from outshine.buildings.building_foundations import (
 from outshine.buildings.building_passages import building_passages, vault_panels
 from outshine.buildings.building_roofs import plan_roofs
 from outshine.buildings.covered_bridge_walks import ROOF_DEPTH_M, covered_bridge_walks
+from outshine.buildings.covered_station_rails import (
+    covered_station_rails,
+    join_covered_rail_axes,
+)
 from outshine.buildings.entrances import (
     STREET_STOREY_M,
     frontages,
@@ -38,6 +42,7 @@ from outshine.buildings.platform_canopies import (
     platform_canopies,
 )
 from outshine.buildings.rail_station import (
+    MINIMUM_LINTEL,
     StationHall,
     plan_station_halls,
     plan_surface_station_halls,
@@ -695,6 +700,7 @@ def ground_surfaces(
     structures=(),
     building_volumes=(),
     surface_stations=None,
+    surface_rail_routes=None,
     canopy_rails=(),
     viaducts=(),
     blend_mineral_trails=False,
@@ -1022,7 +1028,7 @@ def ground_surfaces(
             (approach, "rail ballast") for approach in rail_approaches.values()
         )
     station_rails = shapely.union_all(
-        [*canopy_rails, *(hall.ballast for hall in surface_stations.values())]
+        [*canopy_rails, *(hall.rail_space for hall in surface_stations.values())]
     )
     rail_obstacles = [
         bodies,
@@ -1112,7 +1118,9 @@ def ground_surfaces(
         platforms=platforms,
         tunnels=covered_tunnels,
         decks=rail_decks,
-        routes=getattr(source, "surface_rail_lines", None),
+        routes=surface_rail_routes
+        if surface_rail_routes is not None
+        else getattr(source, "surface_rail_lines", None),
         courses=rail_courses,
         graph=graph,
         overpasses=rail_overpasses,
@@ -1835,16 +1843,42 @@ def assemble(
     def station_ground():
         return BridgeGround(source, vertices, quads)
 
+    base_rail_axes, covered_axes = covered_station_rails(
+        source.features, forms, extent, getattr(source, "surface_rail_lines", None)
+    )
+    station_axes = (
+        join_covered_rail_axes(
+            base_rail_axes, (axis for axes in covered_axes.values() for axis in axes)
+        )
+        if covered_axes
+        else base_rail_axes
+    )
     surface_stations = plan_surface_station_halls(
         source.features,
         forms,
         extent,
         lambda area: station_ground().maximum(area),
-        getattr(source, "surface_rail_lines", None),
+        station_axes,
+        covers=covered_axes,
     )
+    surface_rail_routes = None
+    if covered_axes:
+        accepted = [
+            axis
+            for outline, axes in covered_axes.items()
+            if outline in surface_stations
+            for axis in axes
+        ]
+        if accepted:
+            surface_rail_routes = join_covered_rail_axes(base_rail_axes, accepted)
     if surface_stations:
         forms = [
-            replace(form, station=surface_stations.get(form.polygon)) for form in forms
+            replace(
+                form, station=hall, top=max(form.top, hall.ceiling + MINIMUM_LINTEL)
+            )
+            if (hall := surface_stations.get(form.polygon)) is not None
+            else form
+            for form in forms
         ]
     (
         approaches,
@@ -1877,6 +1911,7 @@ def assemble(
             volume for form in forms for volume in form.volumes(form.top)
         ],
         surface_stations=surface_stations,
+        surface_rail_routes=surface_rail_routes,
         canopy_rails=tuple(canopy.rail_space for canopy in canopy_plans),
         viaducts=(*viaducts, *meshes.road_bridges, *meshes.bridge_networks),
         blend_mineral_trails=blend_mineral_trails,

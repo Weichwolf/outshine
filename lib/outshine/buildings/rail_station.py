@@ -19,6 +19,7 @@ from outshine.transport.viaducts import LOWER_CLEARANCE
 
 PORTAL_HALF_WIDTH = 1.95
 MINIMUM_LINTEL = 0.35
+MAXIMUM_COVER_RISE_M = 3.0
 CONTACT_TOLERANCE = 2e-6
 PLATFORM_REACH_M = 4.0
 BOARDING_HEIGHT_M = 0.8
@@ -34,6 +35,7 @@ class StationHall:
     platform: shapely.Geometry | None = None
     roof: shapely.Geometry | None = None
     ceiling_limit: float = -np.inf
+    approach_space: shapely.Geometry | None = None
 
     @property
     def platform_top(self):
@@ -50,6 +52,10 @@ class StationHall:
     @property
     def lower_routes(self):
         return self.ballast
+
+    @property
+    def rail_space(self):
+        return self.ballast if self.approach_space is None else self.approach_space
 
     supports = ()
 
@@ -119,8 +125,8 @@ def with_station_platform(hall, outline, platforms, solid, forms):
     return replace(hall, openings=hall.openings.union(boarded), platform=boarded)
 
 
-def plan_surface_station_halls(features, forms, extent, maximum_ground, routes=None):
-    platforms = shapely.STRtree(
+def surface_platform_index(features):
+    return shapely.STRtree(
         [
             geom
             for name, geom, tags in features
@@ -132,6 +138,13 @@ def plan_surface_station_halls(features, forms, extent, maximum_ground, routes=N
             and geom.geom_type.endswith("Polygon")
         ]
     )
+
+
+def plan_surface_station_halls(
+    features, forms, extent, maximum_ground, routes=None, *, covers=None
+):
+    covers = covers or {}
+    platforms = surface_platform_index(features)
     if not len(platforms.geometries):
         return {}
     if routes is None:
@@ -155,6 +168,8 @@ def plan_surface_station_halls(features, forms, extent, maximum_ground, routes=N
             continue
         portals = outline.buffer(TRACK_HALF_WIDTH)
         openings = []
+        approaches = []
+        covered = covers.get(outline, ())
         for rail in tracks.geometries[tracks.query(outline, "crosses")]:
             for span in shapely.get_parts(rail.intersection(outline)):
                 if (
@@ -171,6 +186,13 @@ def plan_surface_station_halls(features, forms, extent, maximum_ground, routes=N
                             TRACK_HALF_WIDTH, cap_style="flat", join_style="mitre"
                         ).intersection(portals)
                     )
+                    if any(
+                        rail.intersection(axis).length >= 0.95 * axis.length
+                        for axis in covered
+                    ):
+                        approaches.append(
+                            rail.intersection(extent).buffer(TRACK_HALF_WIDTH)
+                        )
                     break
         if not openings:
             continue
@@ -186,14 +208,18 @@ def plan_surface_station_halls(features, forms, extent, maximum_ground, routes=N
             + LOWER_CLEARANCE["rail"]
             + 0.15
         )
-        if form.top - ceiling >= MINIMUM_LINTEL:
+        supported_top = form.top + (MAXIMUM_COVER_RISE_M if outline in covers else 0.0)
+        if supported_top - ceiling >= MINIMUM_LINTEL:
             result[outline] = StationHall(
                 clear,
                 swept,
                 form.bottom,
                 ceiling,
                 roof=roof,
-                ceiling_limit=form.top - MINIMUM_LINTEL,
+                ceiling_limit=max(form.top - MINIMUM_LINTEL, ceiling),
+                approach_space=shapely.union_all([swept, *approaches])
+                if approaches
+                else None,
             )
     return result
 
