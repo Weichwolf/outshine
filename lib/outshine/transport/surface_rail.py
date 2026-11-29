@@ -68,13 +68,15 @@ def _independent_ballast(layout, height, tunnels, overpasses):
     prior = height(centre) + BALLAST_DEPTH
     if not np.isfinite(prior).all():
         return None
-    return fit_ballast(
-        station,
-        sections,
-        prior,
-        profile_floor(cells, tunnels),
-        overpasses,
-    )
+    floor = profile_floor(cells, tunnels)
+    ends = None
+    if any(getattr(cover, "at_grade", False) for cover in overpasses):
+        # Terrain samples at cropped ends can violate the grade before clearance is applied.
+        approach = fit_ballast(station, sections, prior, floor)
+        if approach is None:
+            return None
+        ends = approach.vertices[[0, -1], 2]
+    return fit_ballast(station, sections, prior, floor, overpasses, ends=ends)
 
 
 def _fit_formation(

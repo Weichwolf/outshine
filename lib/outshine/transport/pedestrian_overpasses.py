@@ -100,6 +100,17 @@ def _fit_stairs(paths, ground, elevation, material):
     return tuple(stairways)
 
 
+def _independent_routes(lower, flights):
+    owned = set(shapely.normalize(flights))
+    for route, tags in lower:
+        if tags.get("class") != "path" or tags.get("subclass") != "steps":
+            yield route, tags
+            continue
+        for part in shapely.get_parts(route):
+            if shapely.normalize(shapely.set_precision(part, 1e-6)) not in owned:
+                yield part, tags
+
+
 def _fit(path, layer, material, flights, ground, lower, occupied):
     guide = route_sections(path, WIDTH_M, spread_miters=True)
     if guide is None:
@@ -120,7 +131,11 @@ def _fit(path, layer, material, flights, ground, lower, occupied):
     footprint = shapely.set_precision(footprint, 1e-6)
     if footprint.is_empty or footprint.intersection(occupied).area > 1e-6:
         return None
-    under = tuple(_lower_routes(footprint, (), (), lower, rise=CORRIDOR_RISE))
+    under = tuple(
+        _lower_routes(
+            footprint, (), (), _independent_routes(lower, flights), rise=CORRIDOR_RISE
+        )
+    )
     if not under:
         return None
     elevation = max(

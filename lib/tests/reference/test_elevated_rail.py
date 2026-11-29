@@ -378,3 +378,60 @@ class ElevatedRailTest(unittest.TestCase):
         source.features.pop()
         closed = assemble(source, 80)
         self.assertEqual(support_height(closed["rail ballast"], (30, -3)).size, 0)
+
+    def test_ground_station_preserves_both_tracks_through_the_building(self):
+        outline = shapely.box(-22.0000003, -9, 22.0000003, 9)
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("building", outline, {"render_height": 12}),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(-45, y), (45, y)]),
+                        {"class": "rail", "subclass": "rail"},
+                    )
+                    for y in (-3, 3)
+                ),
+                (
+                    "transportation",
+                    shapely.box(-22, -0.7, 22, 0.7),
+                    {"class": "path", "subclass": "platform"},
+                ),
+            ],
+        )
+        world = assemble(source, 50)
+        for x in np.linspace(-28, 28, 57):
+            for y in (-3, 3):
+                self.assertAlmostEqual(
+                    support_height(world["rail ballast"], (x, y)).max(), 0.18
+                )
+                head = support_height(world["rail head"], (x, y + 0.75)).max()
+                if abs(x) < 22:
+                    self.assertGreaterEqual(
+                        support_height(world["bridge deck"], (x, y)).max() - head, 5.4
+                    )
+        sections = []
+        for vertices, faces in world.values():
+            triangles = np.asarray(vertices)[faces]
+            front = triangles[(abs(triangles[:, :, 0] - 22) < 1e-5).all(axis=1)]
+            sections.extend(shapely.polygons(front[:, :, 1:]))
+        facade = shapely.union_all([panel for panel in sections if panel.area > 1e-8])
+        self.assertFalse(facade.covers(shapely.Point(3, 1)))
+        self.assertTrue(facade.covers(shapely.Point(3, 8)))
+        self.assertTrue(facade.covers(shapely.Point(8, 1)))
+
+        source.height = lambda xy: 4.0 * np.exp(-0.5 * ((xy[:, 0] - 45.0) / 2.0) ** 2)
+        graded = assemble(source, 50)
+        x = np.linspace(-40, 40, 81)
+        z = np.array(
+            [
+                support_height(graded["rail ballast"], (station, 3)).max()
+                for station in x
+            ]
+        )
+        self.assertLessEqual(np.max(abs(np.diff(z))), 0.030001)
+
+        source.features.pop()
+        closed = assemble(source, 50)
+        self.assertEqual(support_height(closed["rail ballast"], (0, 3)).size, 0)

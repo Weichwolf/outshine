@@ -52,7 +52,7 @@ def profile_floor(cells, tunnels):
     return np.maximum(np.r_[-np.inf, floor], np.r_[floor, -np.inf])
 
 
-def ballast_profile(station, sections, prior, floor, overpasses=()):
+def ballast_profile(station, sections, prior, floor, overpasses=(), *, ends=None):
     count = len(station)
     index = np.arange(count)
     edges = np.c_[index[:-1], index[1:]]
@@ -91,10 +91,11 @@ def ballast_profile(station, sections, prior, floor, overpasses=()):
             batches.append(
                 (faces[face] // 2, triangle_weights(triangles[face], xy), ceiling)
             )
-        if any(floor[i] > prior[i] for i in (0, -1)):
+        ends = prior[[0, -1]] if ends is None else ends
+        if np.any(floor[[0, -1]] > ends):
             return None
-        limits[0] = (prior[0], prior[0])
-        limits[-1] = (prior[-1], prior[-1])
+        limits[0] = (ends[0], ends[0])
+        limits[-1] = (ends[1], ends[1])
     limits.extend([(0, None)] * count)
     rows, columns, data, rhs = [], [], [], []
     offset = 0
@@ -111,8 +112,8 @@ def ballast_profile(station, sections, prior, floor, overpasses=()):
     return BallastProfile(station, xyz, faces, matrix, np.concatenate(rhs), limits)
 
 
-def fit_ballast(station, sections, prior, floor, overpasses=()):
-    profile = ballast_profile(station, sections, prior, floor, overpasses)
+def fit_ballast(station, sections, prior, floor, overpasses=(), *, ends=None):
+    profile = ballast_profile(station, sections, prior, floor, overpasses, ends=ends)
     if profile is None:
         return None
     fit = linprog(

@@ -10,10 +10,12 @@ from outshine.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
     STATION_CLEARANCE,
+    TRACK_HALF_WIDTH,
     track_centreline,
 )
 from outshine.transport.rail_approaches import rail_neighbors
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED, build_rail_hardware
+from outshine.transport.viaducts import LOWER_CLEARANCE
 
 PORTAL_HALF_WIDTH = 1.95
 MINIMUM_LINTEL = 0.35
@@ -30,10 +32,28 @@ class StationHall:
     floor: float
     ceiling: float
     platform: shapely.Geometry | None = None
+    roof: shapely.Geometry | None = None
 
     @property
     def platform_top(self):
         return self.floor + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED + BOARDING_HEIGHT_M
+
+    @property
+    def footprint(self):
+        return self.openings if self.roof is None else self.roof
+
+    @property
+    def at_grade(self):
+        return self.roof is not None
+
+    @property
+    def lower_routes(self):
+        return self.ballast
+
+    supports = ()
+
+    def soffit(self, xy):
+        return np.full(len(xy), self.ceiling)
 
 
 def rail_inside_station(raw, track, end, outline, neighbors):
@@ -96,6 +116,78 @@ def with_station_platform(hall, outline, platforms, solid, forms):
     if boarded.is_empty:
         return hall
     return replace(hall, openings=hall.openings.union(boarded), platform=boarded)
+
+
+def plan_surface_station_halls(features, forms, extent, maximum_ground, routes=None):
+    platforms = shapely.STRtree(
+        [
+            geom
+            for name, geom, tags in features
+            if name == "transportation"
+            and tags.get("subclass") == "platform"
+            and not tags.get("brunnel")
+            and not tags.get("level")
+            and not tags.get("layer")
+            and geom.geom_type.endswith("Polygon")
+        ]
+    )
+    if not len(platforms.geometries):
+        return {}
+    if routes is None:
+        _, raw = rail_neighbors(features)
+        routes = shapely.get_parts(
+            shapely.line_merge(shapely.MultiLineString(list(raw.geometries)))
+        )
+    tracks = shapely.STRtree(routes)
+    result = {}
+    for form in forms:
+        outline = form.polygon
+        if form.minimum_height or form.passages or not extent.covers(outline):
+            continue
+        inside = platforms.query(outline, "intersects")
+        if not len(inside):
+            continue
+        boarding = shapely.union_all(
+            shapely.make_valid(platforms.geometries[inside])
+        ).intersection(outline)
+        if boarding.area <= 1e-6:
+            continue
+        portals = outline.buffer(TRACK_HALF_WIDTH)
+        openings = []
+        for rail in tracks.geometries[tracks.query(outline, "crosses")]:
+            for span in shapely.get_parts(rail.intersection(outline)):
+                if (
+                    span.geom_type == "LineString"
+                    and span.length >= 2 * TRACK_HALF_WIDTH
+                    and outline.boundary.distance(shapely.Point(span.coords[0]))
+                    < CONTACT_TOLERANCE
+                    and outline.boundary.distance(shapely.Point(span.coords[-1]))
+                    < CONTACT_TOLERANCE
+                    and span.distance(boarding) <= PLATFORM_REACH_M
+                ):
+                    openings.append(
+                        rail.buffer(
+                            TRACK_HALF_WIDTH, cap_style="flat", join_style="mitre"
+                        ).intersection(portals)
+                    )
+                    break
+        if not openings:
+            continue
+        mouths = shapely.union_all(openings, grid_size=1e-6)
+        swept = mouths.intersection(outline)
+        boarding = boarding.intersection(swept.buffer(PLATFORM_REACH_M, quad_segs=2))
+        clear = mouths.union(boarding, grid_size=1e-6)
+        roof = clear.intersection(outline)
+        ceiling = (
+            maximum_ground(roof)
+            + BALLAST_DEPTH
+            + RAIL_TOP_ABOVE_BED
+            + LOWER_CLEARANCE["rail"]
+            + 0.15
+        )
+        if form.top - ceiling >= MINIMUM_LINTEL:
+            result[outline] = StationHall(clear, swept, form.bottom, ceiling, roof=roof)
+    return result
 
 
 def plan_station_halls(features, decks, forms, approaches):

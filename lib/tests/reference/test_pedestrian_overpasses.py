@@ -27,6 +27,16 @@ class PedestrianOverpassTest(unittest.TestCase):
             ("transportation", stairs[1], stairs_tags),
         ]
         source = SimpleNamespace(features=features, height=lambda xy: np.zeros(len(xy)))
+        source.road_bridge_context = (
+            {},
+            [
+                (axis, features[0][2]),
+                (
+                    shapely.MultiLineString([stairs[0], [(8 - 0.3e-6, 0), (18, 0)]]),
+                    stairs_tags,
+                ),
+            ],
+        )
 
         world = assemble(source, 32)
         (overpass,) = world.pedestrian_overpasses
