@@ -50,7 +50,7 @@ def main():
         "--sky-brightness",
         type=float,
         metavar="MAG_ARCSEC2",
-        help="V-band night sky brightness in magnitudes per square arcsecond",
+        help="V-band sky brightness floor in magnitudes per square arcsecond",
     )
     parser.add_argument("--engine", choices=("eevee", "cycles"), default="eevee")
     parser.add_argument(

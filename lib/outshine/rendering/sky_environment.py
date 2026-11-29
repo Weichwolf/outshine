@@ -8,6 +8,30 @@ from outshine.weather.cloud_profile import SUN_MAP_SIZE
 
 SKY_ENVIRONMENT_SIZE = (512, 256)
 CLOUD_ENVIRONMENT_SIZE = (2048, 1024)
+REFERENCE_SOLAR_IRRADIANCE = 2.5
+VISUAL_SUN_MAGNITUDE = -26.74  # Johnson V at 1 AU.
+V_ZERO_IRRADIANCE = REFERENCE_SOLAR_IRRADIANCE * 10 ** (0.4 * VISUAL_SUN_MAGNITUDE)
+V_LUMA = np.array([0.2126, 0.7152, 0.0722])
+SQUARE_ARCSECOND_SR = np.deg2rad(1 / 3600) ** 2
+
+
+def sky_brightness_radiance(magnitude):
+    """Convert a V-band brightness per square arcsecond into reference radiance."""
+    if magnitude is None:
+        return 0.0
+    # Bound extreme inputs at the approximate brightness of the solar disk.
+    return float(
+        V_ZERO_IRRADIANCE * 10 ** (-0.4 * max(-10.0, magnitude)) / SQUARE_ARCSECOND_SR
+    )
+
+
+def apply_sky_brightness_floor(radiance, floor):
+    if floor <= 0:
+        return radiance
+    result = radiance.copy()
+    visible_sky = result[len(result) // 2 :]
+    visible_sky += np.maximum(0, floor - visible_sky @ V_LUMA)[..., None]
+    return result
 
 
 @dataclass(frozen=True)

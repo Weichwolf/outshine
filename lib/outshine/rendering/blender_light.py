@@ -4,6 +4,8 @@ from math import cos, pi, sin
 
 import numpy as np
 
+from outshine.rendering.sky_environment import REFERENCE_SOLAR_IRRADIANCE
+
 
 def configure_research_view(scene):
     """Use the same view for rendered and imported scene-linear pixels."""
@@ -21,7 +23,7 @@ def configure_daylight(scene):
     settings = {
         "profile": "research-daylight-v2",
         "sun_rotation_radians": [0.45, -0.65, -0.6],
-        "sun_energy": 2.5,
+        "sun_energy": REFERENCE_SOLAR_IRRADIANCE,
         "sun_angle_radians": 0.0093084,  # Twice the shared atmosphere's kSunHalfAngleRad.
         "world_linear_rgb": [0.35, 0.45, 0.6],
         "world_strength": 0.35,
@@ -76,7 +78,7 @@ def add_solar_disk(world, sun, irradiance_scale, transmission):
     forward = _world_dot(tree, direction, sun.direction)
     color = _camera_sky_layer(tree, forward, cos(sun.angular_radius_rad))
     solid_angle = 4 * pi * sin(sun.angular_radius_rad * 0.5) ** 2
-    radiance = (2.5 / 1.2) * irradiance_scale / solid_angle
+    radiance = (REFERENCE_SOLAR_IRRADIANCE / 1.2) * irradiance_scale / solid_angle
     color.default_value = (
         *(radiance * channel for channel in transmission),
         1.0,

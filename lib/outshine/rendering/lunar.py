@@ -12,7 +12,10 @@ from jplephem.pck import PCK
 from PIL import Image
 
 from outshine.places.sources import pinned_snapshot
-from outshine.rendering.sky_environment import CameraSkyImage
+from outshine.rendering.sky_environment import (
+    REFERENCE_SOLAR_IRRADIANCE,
+    CameraSkyImage,
+)
 from outshine.weather.air_profile import direct_sun_transmission
 from outshine.world.celestial import AU_KM
 
@@ -49,7 +52,7 @@ def lunar_irradiance(celestial):
     taper = min(1.0, fraction / 0.01)
     distance = celestial.moon.distance_au * AU_KM
     return (
-        2.5
+        REFERENCE_SOLAR_IRRADIANCE
         * FULL_MOON_TO_SUN
         * celestial.solar_irradiance_scale
         * (MEAN_LUNAR_DISTANCE_KM / distance) ** 2

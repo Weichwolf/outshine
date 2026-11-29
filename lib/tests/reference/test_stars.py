@@ -5,8 +5,14 @@ from math import tan
 from types import SimpleNamespace
 
 import numpy as np
-from outshine.rendering.sky_environment import SkyEnvironment
-from outshine.rendering.stars import _flux, _splat, visible_stars
+from outshine.rendering.sky_environment import (
+    V_LUMA,
+    V_ZERO_IRRADIANCE,
+    SkyEnvironment,
+    apply_sky_brightness_floor,
+    sky_brightness_radiance,
+)
+from outshine.rendering.stars import _flux, _pixel_solid_angle, _splat, visible_stars
 from outshine.world.celestial import celestial_bodies
 from outshine.world.scene import direction
 from outshine.world.stars import hipparcos_catalog, stellar_directions
@@ -50,13 +56,19 @@ class HipparcosTest(unittest.TestCase):
     def test_pixel_flux_uses_the_johnson_magnitude_ratio(self):
         sizes = (40, 28)
         points = np.array([[8.1, 10.7], [29.34, 18.56]])
-        flux = np.repeat(_flux(np.array([0, 5]))[:, None], 3, axis=1)
-        canvas = _splat(points, flux, size=sizes)
-        measured = np.array([canvas[:, :20, 1].sum(), canvas[:, 20:, 1].sum()])
-        np.testing.assert_allclose(measured, [1.0, 0.01], rtol=1e-6)
+        focal = 18
+        flux = V_ZERO_IRRADIANCE * np.repeat(
+            _flux(np.array([0, 5]))[:, None], 3, axis=1
+        )
+        canvas = _splat(points, flux, focal, size=sizes)
+        rows, cols = np.indices(canvas.shape[:2])
+        area = _pixel_solid_angle(cols - sizes[0] / 2, rows - sizes[1] / 2, focal)
+        integrated = canvas[..., 1] * area
+        measured = np.array([integrated[:, :20].sum(), integrated[:, 20:].sum()])
+        np.testing.assert_allclose(measured, [5.03e-11, 5.03e-13], rtol=0.002, atol=0)
         self.assertAlmostEqual(float(measured[0] / measured[1]), 100.0, places=4)
 
-    def test_daylight_cloud_attenuation_and_sky_brightness_change_visibility(self):
+    def test_cloud_transmission_attenuates_stars_without_rescaling_their_flux(self):
         sky = celestial_bodies(
             -36.98708477,
             174.47616479,
@@ -74,10 +86,14 @@ class HipparcosTest(unittest.TestCase):
             clouds=None,
         )
         rural = visible_stars(world).radiance
-        urban = visible_stars(world, sky_brightness=18).radiance
         self.assertGreater(rural.sum(), 0)
-        self.assertLess(urban.sum(), 0.45 * rural.sum())
         world.clouds = object()
+        cloud = SkyEnvironment(
+            np.ones((8, 16, 3)), 0.0, cloud_transmission=np.full((8, 16, 1), 0.2)
+        )
+        np.testing.assert_allclose(
+            visible_stars(world, cloud).radiance, rural * 0.2, rtol=1e-6, atol=0
+        )
         opaque = SkyEnvironment(
             np.zeros((8, 16, 3)), 0.0, cloud_transmission=np.zeros((8, 16, 1))
         )
@@ -85,4 +101,17 @@ class HipparcosTest(unittest.TestCase):
         self.assertIsNone(visible_stars(world))
         world.clouds = None
         world.sun = (0, 1, 0)
-        self.assertIsNone(visible_stars(world))
+        np.testing.assert_array_equal(visible_stars(world).radiance, rural)
+
+    def test_measured_sky_brightness_sets_only_a_minimum_visible_sky_radiance(self):
+        floor = sky_brightness_radiance(18.0)
+        self.assertAlmostEqual(floor / sky_brightness_radiance(23.0), 100.0)
+        sky = np.zeros((4, 2, 3), dtype="f4")
+        sky[3, 0] = (2, 3, 4)
+        brighter = apply_sky_brightness_floor(sky, floor)
+        np.testing.assert_array_equal(brighter[:2], sky[:2])
+        np.testing.assert_array_equal(brighter[3, 0], sky[3, 0])
+        np.testing.assert_allclose(
+            brighter[2] @ V_LUMA, [floor, floor], rtol=1e-6, atol=0
+        )
+        self.assertEqual(float(sky[2].max()), 0.0)
