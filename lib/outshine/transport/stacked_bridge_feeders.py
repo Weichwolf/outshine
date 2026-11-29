@@ -10,6 +10,8 @@ from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import polygons, route_area
 from outshine.transport.bridge_approaches import DESIGN_TIE_IN_M
 from outshine.transport.bridge_junctions import patch_mesh
+from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
+from outshine.transport.rail_parameters import BALLAST_DEPTH
 from outshine.transport.road_bridge_networks import (
     face_height,
     fit_bridge_surface,
@@ -38,6 +40,7 @@ from outshine.transport.viaducts import (
 FEEDER_TIE_REACH_M = 40.0
 DECK_ATTACHMENT_REACH_M = 15.0
 FIT_CLEARANCE_MARGIN_M = 0.15
+TRACK_RISE = BALLAST_DEPTH + RAIL_TOP_ABOVE_BED
 
 
 def _feeder_layout(upper, group):
@@ -108,6 +111,7 @@ def _draft_feeder(source, upper, lower, group, vertices, quads):
             [shapely.Point(tail.coords[0]) for tail in tails],
             tails,
             source.road_bridge_context[1],
+            rise={"rail": TRACK_RISE, "transit": TRACK_RISE},
         )
     )
     ground = shore_ground(source, footprint, vertices, quads)
@@ -245,6 +249,44 @@ def _separate_feeder_supports(feeders):
     return tuple(result)
 
 
+def _feeder_groups(group):
+    yield group
+    if group[0].outbound and len(group) > 1:
+        by_reach = tuple(sorted(group, key=lambda branch: branch.axis.length))
+        for count in range(len(group) - 1, 0, -1):
+            yield by_reach[:count]
+
+
+def _fit_feeder_group(
+    source, upper, original_lower, lower, vertices, quads, group, fitted, floors
+):
+    feeder = _draft_feeder(source, upper, lower, group, vertices, quads)
+    if feeder is None or any(not _feeders_clear(feeder, a) for a in fitted):
+        return None
+    required = _feeder_clearance(feeder, lower, plan=True)
+    if required is None:
+        return None
+    adjusted = lower
+    if required:
+        adjusted = fit_stacked_bridge_approaches(
+            source,
+            original_lower,
+            vertices,
+            quads,
+            clearance_floors=(*floors, *required),
+        )
+        if {a.footprint for a in adjusted.shore_approaches} != {
+            a.footprint for a in lower.shore_approaches
+        }:
+            return None
+    if any(
+        _feeder_clearance(item, adjusted, plan=False) is None
+        for item in (*fitted, feeder)
+    ):
+        return None
+    return feeder, adjusted, required
+
+
 def fit_stacked_bridge_feeders(source, upper, original_lower, lower, vertices, quads):
     discover = getattr(source, "road_bridge_feeders", None)
     if discover is None or not any(
@@ -252,32 +294,17 @@ def fit_stacked_bridge_feeders(source, upper, original_lower, lower, vertices, q
     ):
         return upper, lower
     fitted, floors, sleeves = [], [], []
-    for group in discover(upper.outline_layer, upper.footprint):
-        feeder = _draft_feeder(source, upper, lower, group, vertices, quads)
-        if feeder is None or any(not _feeders_clear(feeder, a) for a in fitted):
-            continue
-        required = _feeder_clearance(feeder, lower, plan=True)
-        if required is None:
-            continue
-        adjusted = lower
-        if required:
-            adjusted = fit_stacked_bridge_approaches(
-                source,
-                original_lower,
-                vertices,
-                quads,
-                clearance_floors=(*floors, *required),
+    args = source, upper, original_lower
+    for branches in discover(upper.outline_layer, upper.footprint):
+        for group in _feeder_groups(branches):
+            result = _fit_feeder_group(
+                *args, lower, vertices, quads, group, fitted, floors
             )
-            if {a.footprint for a in adjusted.shore_approaches} != {
-                a.footprint for a in lower.shore_approaches
-            }:
-                continue
-        if any(
-            _feeder_clearance(item, adjusted, plan=False) is None
-            for item in (*fitted, feeder)
-        ):
+            if result is not None:
+                break
+        else:
             continue
-        lower = adjusted
+        feeder, lower, required = result
         fitted.append(feeder)
         floors.extend(required)
         for path in group:
