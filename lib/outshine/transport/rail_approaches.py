@@ -19,6 +19,7 @@ from outshine.transport.rail_hardware import build_rail_hardware
 MAXIMUM_RAIL_GRADE = 0.03
 MAXIMUM_GRADE_CHANGE = 0.002
 MAXIMUM_BALLAST_CUT = 0.08
+RAIL_CONTACT_TOLERANCE_M = 4e-6
 
 
 @dataclass(frozen=True)
@@ -27,10 +28,17 @@ class RailFormation:
     centreline: np.ndarray
     surface: SurfaceSampler
     running_axes: tuple[shapely.LineString, ...] = ()
+    open_ends: tuple[shapely.LineString, ...] = ()
 
     @property
     def retaining_edge(self):
-        return self.footprint.boundary
+        boundary = self.footprint.boundary
+        if not self.open_ends:
+            return boundary
+        openings = shapely.union_all(self.open_ends).buffer(
+            RAIL_CONTACT_TOLERANCE_M, cap_style="square"
+        )
+        return boundary.difference(openings)
 
     @property
     def breaks(self):

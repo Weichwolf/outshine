@@ -1063,6 +1063,16 @@ def ground_surfaces(
         claimed = set().union(
             *(tunnel.replaced_formations for tunnel in meshes.rail_tunnels)
         )
+        retained_ends = {}
+        for tunnel in meshes.rail_tunnels:
+            for index, section in tunnel.retained_ends:
+                retained_ends.setdefault(index, []).append(section)
+        for index, sections in retained_ends.items():
+            formation, products = surface_rails[index]
+            surface_rails[index] = (
+                replace(formation, open_ends=(*formation.open_ends, *sections)),
+                products,
+            )
         surface_rails = [
             track for i, track in enumerate(surface_rails) if i not in claimed
         ]

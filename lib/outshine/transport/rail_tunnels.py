@@ -14,7 +14,13 @@ from outshine.terrain.ground_surface import terrain_triangles
 
 from .elevated_rail import BALLAST_WIDTH
 from .passage_pavement import GroundSections
-from .rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
+from .rail_approaches import (
+    MAXIMUM_GRADE_CHANGE,
+    MAXIMUM_RAIL_GRADE,
+)
+from .rail_approaches import (
+    RAIL_CONTACT_TOLERANCE_M as CONTACT_TOLERANCE_M,
+)
 from .rail_hardware import bake_rail_sleepers, build_rail_hardware
 from .road_tunnels import (
     TerrainTunnel,
@@ -31,7 +37,6 @@ from .tunnel_pair_layout import tunnel_routes, upper_routes
 
 RAIL_BORE_WIDTH_M = 3.85
 RAIL_BORE_CLEARANCE_M = 4.70
-CONTACT_TOLERANCE_M = 4e-6
 AREA_TOLERANCE_M2 = 1e-5
 
 
@@ -40,6 +45,7 @@ class RailTunnel:
     bore: TerrainTunnel
     hardware: tuple[tuple[str, np.ndarray, np.ndarray], ...]
     replaced_formations: frozenset[int]
+    retained_ends: tuple[tuple[int, shapely.LineString], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -378,7 +384,12 @@ def _rail_tunnel_products(
         hardware = _track_hardware(bore)
         if hardware is None:
             return ()
-        products.append(RailTunnel(bore, hardware, alignment.replaced))
+        retained_ends = tuple(
+            (tie.formation, tie.section)
+            for tie in alignment.ties
+            if tie.section is not None
+        )
+        products.append(RailTunnel(bore, hardware, alignment.replaced, retained_ends))
     return tuple(products)
 
 
