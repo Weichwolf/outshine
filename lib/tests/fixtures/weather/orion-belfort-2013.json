@@ -1,0 +1,37 @@
+{
+  "photo": {
+    "author": "Thomas Bresson",
+    "page": "https://commons.wikimedia.org/wiki/File:Orion_constellation_(8472210301).jpg",
+    "asset": "https://upload.wikimedia.org/wikipedia/commons/0/00/Orion_constellation_%288472210301%29.jpg",
+    "sha256": "93eb0efc5531238940ac7c64c496d103b5bf7f18d9da1f0d83fc2dfe6eae6c03",
+    "license": "https://creativecommons.org/licenses/by/2.0/",
+    "utc": "2013-02-13T21:40:03Z",
+    "clock_basis": "Embedded GPS clock and date.",
+    "aperture": 2.5,
+    "shutter_s": 2.0,
+    "iso": 320,
+    "evidence_scope": "Two photographed fields, each stacked from eleven exposures. Use relative point visibility and the rough background appearance. The mosaic and JPEG processing limit absolute photometry."
+  },
+  "camera": {
+    "latitude": 47.651794550017924,
+    "longitude": 6.846655009920635,
+    "absolute_eye_m": 369.0,
+    "heading_deg": 217.7762415299947,
+    "pitch_deg": 35.16416206579951,
+    "vertical_fov_deg": 25.347522327473268,
+    "exposure_ev": 15.034215715337912
+  },
+  "projection_fit": {
+    "photo_roll_deg": -4.745435125458622,
+    "photo_focal_pixels": 2192.2942638909526,
+    "inputs": ["Betelgeuse", "Bellatrix", "Saiph", "Rigel"],
+    "check": ["Alnitak", "Alnilam", "Mintaka"]
+  },
+  "weather": {
+    "source": "https://archive-api.open-meteo.com/v1/archive?latitude=47.65179455&longitude=6.84665501&start_date=2013-02-13&end_date=2013-02-13&models=era5&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high&timezone=GMT",
+    "sha256": "96e47ec86b55bb9f44aff4bf2eb165d90164cc5bff291eb059dec451de3ce0db",
+    "grid": [47.75, 6.75, 370.0],
+    "cloud_cover_percent": {"2013-02-13T21:00": 6, "2013-02-13T22:00": 3},
+    "render": "Clear sector supported by the photographed stars and low regional cloud cover."
+  }
+}

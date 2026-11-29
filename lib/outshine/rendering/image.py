@@ -72,7 +72,8 @@ def render_png(
     Cloudy views can use a surface weather sample with elevation_m, temperature_c
     and dew_point_c to estimate the cloud base from the same station for all poses.
     A WeatherSeries supplies time-interpolated clouds, precipitation, fog and wind.
-    The optional V-band night sky brightness is in magnitudes per square arcsecond.
+    The optional V-band sky brightness sets an above-horizon radiance floor in
+    magnitudes per square arcsecond.
     Pass observed kp, dst_nt and ae_nt in geomagnetic_activity for the scenario time.
     """
     time = datetime.now(UTC) if time is None else time
@@ -175,7 +176,8 @@ def _needs_sky_archive(place, config, backend):
         return True
     if backend != "blender":
         return False
-    from outshine.rendering.stars import TWILIGHT_START_DEG
+    if config.get("sky_brightness_mag_arcsec2") is not None:
+        return True
     from outshine.world.celestial import celestial_bodies
 
     sky = celestial_bodies(
@@ -184,7 +186,7 @@ def _needs_sky_archive(place, config, backend):
         place.get("absolute_eye_m", 0.0),
         datetime.fromisoformat(place.get("utc", config["utc"])),
     )
-    return sky.sun.direction[2] < -sin(radians(TWILIGHT_START_DEG))
+    return sky.sun.direction[2] < -sin(radians(4.0))
 
 
 def render_scene(

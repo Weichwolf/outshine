@@ -4,23 +4,17 @@ from functools import lru_cache
 
 import numpy as np
 
-from outshine.rendering.sky_environment import CameraSkyImage, sample_radiance
+from outshine.rendering.sky_environment import (
+    V_LUMA,
+    V_ZERO_IRRADIANCE,
+    CameraSkyImage,
+    sample_radiance,
+)
 from outshine.rendering.water_reflection import camera_axes
 from outshine.weather.air_profile import directional_air_transmission
 from outshine.world.stars import hipparcos_catalog, stellar_directions
 
 SIZE = (1280, 720)
-LUMA = np.array([0.2126, 0.7152, 0.0722])
-PRISTINE_SKY_MAG = 22.0  # Visual magnitudes per square arcsecond.
-TWILIGHT_START_DEG = 4.0
-NIGHT_LIMIT_MAG = 6.8
-# Integrated point brightness for Johnson V=0 in the reference display exposure.
-ZERO_MAGNITUDE_FLUX = 0.60
-
-
-def _smoothstep(value):
-    t = np.clip(value, 0, 1)
-    return t * t * (3 - 2 * t)
 
 
 def _flux(magnitude):
@@ -36,11 +30,27 @@ def _catalog_colors():
     bands = np.array([610e-9, 550e-9, 460e-9])
     c2 = 0.01438776877
     rgb = np.expm1(c2 / (bands * 5772)) / np.expm1(c2 / (bands * temperature[:, None]))
-    return rgb / (rgb @ LUMA)[:, None]
+    return rgb / (rgb @ V_LUMA)[:, None]
 
 
-def _splat(points, flux, size=SIZE):
-    """Conserve integrated RGB flux across subpixel point-spread kernels."""
+def _pixel_solid_angle(x, y, focal):
+    """Solid angle of a unit pixel with the given camera-plane lower corner."""
+
+    def corner(x, y):
+        return np.arctan2(x * y, focal * np.hypot(focal, np.hypot(x, y)))
+
+    area = corner(x + 1, y + 1) - corner(x, y + 1) - corner(x + 1, y) + corner(x, y)
+    # The Jacobian at the pixel centre also covers cancellation at extreme angles.
+    centre_distance = np.hypot(focal, np.hypot(x + 0.5, y + 0.5))
+    return np.where(
+        area > 16 * np.finfo(float).eps,
+        area,
+        (focal / centre_distance) / centre_distance**2,
+    )
+
+
+def _splat(points, flux, focal, size=SIZE):
+    """Deposit irradiance through a subpixel PSF, then divide by pixel solid angle."""
     width, height = size
     offsets = np.arange(-2, 4)
     xx = np.floor(points[:, 0] - 0.5).astype(int)[:, None] + offsets
@@ -58,18 +68,16 @@ def _splat(points, flux, size=SIZE):
     )
     rows = np.broadcast_to(yy[:, :, None], valid.shape)
     cols = np.broadcast_to(xx[:, None, :], valid.shape)
+    area = _pixel_solid_angle(cols[valid] - width / 2, rows[valid] - height / 2, focal)
     np.add.at(
         pixels,
         (rows[valid], cols[valid]),
-        (weights[..., None] * flux[:, None, None, :])[valid],
+        (weights[..., None] * flux[:, None, None, :])[valid] / area[:, None],
     )
     return pixels
 
 
-def visible_stars(world, environment=None, *, sky_brightness=None):
-    depression = -np.rad2deg(np.arcsin(world.sun[2]))
-    if depression <= TWILIGHT_START_DEG:
-        return None
+def visible_stars(world, environment=None):
     cloud = environment.cloud_transmission if environment is not None else None
     if world.clouds and cloud is None:
         return None
@@ -98,37 +106,14 @@ def visible_stars(world, environment=None, *, sky_brightness=None):
     tint = _catalog_colors()[index] * air
     if cloud is not None:
         tint *= sample_radiance(cloud, local)
-    transmission = tint @ LUMA
-    magnitudes = catalog["magnitude"][index]
-    observed = magnitudes - 2.5 * np.log10(np.maximum(transmission, 1e-12))
-
-    twilight = 8.4 * (
-        1 - _smoothstep((depression - TWILIGHT_START_DEG) / (18 - TWILIGHT_START_DEG))
-    )
-    urban = (
-        0.0
-        if sky_brightness is None
-        else 0.5 * max(0, PRISTINE_SKY_MAG - sky_brightness)
-    )
-    moonlight = (1.2 + 1.8 * np.maximum(moon_cosine[index], 0) ** 2) * (
-        np.sqrt(max(0, moon.direction[2])) * celestial.lunar_illuminated_fraction**2
-    )
-    if cloud is not None:
-        moonlight *= environment.cloud_moon
-    penalty = twilight + urban + moonlight
-    visibility = _smoothstep(NIGHT_LIMIT_MAG - penalty - observed + 0.5)
-    keep = visibility > 0
+    keep = np.any(tint > 0, axis=1)
     if not np.any(keep):
         return None
 
     index = index[keep]
     points = half + offset[index] / forward[index, None]
-    flux = (
-        ZERO_MAGNITUDE_FLUX
-        * _flux(magnitudes[keep] + 0.7 * penalty[keep])
-        * visibility[keep]
-    )
-    layer = _splat(points, flux[:, None] * tint[keep])
+    flux = V_ZERO_IRRADIANCE * _flux(catalog["magnitude"][index])
+    layer = _splat(points, flux[:, None] * tint[keep], world.focal)
     return CameraSkyImage(
         layer, world.look, right * world.focal / SIZE[0], up * world.focal / SIZE[1]
     )

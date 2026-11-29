@@ -276,13 +276,24 @@ after propagating the J1991.25 star coordinates to the scenario time. The
 view and 720 pixels at frame centre. Both approaches use zero radial velocity.
 The reference renderer uses UTC for UT1 and zero polar motion. [Astropy AltAz](https://docs.astropy.org/en/stable/api/astropy.coordinates.AltAz.html)
 
-The shared star image deposits Johnson V point flux before display encoding.
-Atmospheric extinction and the angular cloud transmission archive attenuate
-each direction. A smooth visibility curve accounts for twilight, lunar
-brightness and the optionally measured V-band night sky brightness. The
-reference exposure uses an empirical scale for points. Re-export older cloudy
-skies to add angular transmission. The star image omits unresolved Milky Way
-light and airglow.
+The shared star image uses the apparent solar magnitude of −26.74 and the
+reference solar irradiance at 1 AU to set the zero-magnitude flux. It
+distributes point flux over the subpixel point spread and converts it to
+radiance using each pinhole pixel's solid angle. Atmospheric extinction and the
+angular cloud transmission archive attenuate each direction. Twilight and
+moonlight change the surrounding sky radiance and camera contrast.
+
+The optional V-band sky brightness in magnitudes per square arcsecond raises
+the above-horizon radiance to that level where the modeled sky is darker.
+This is a uniform lower bound for the camera sky and surface illumination.
+Re-export older cloudy skies to add angular transmission. Unresolved Milky Way
+light and airglow need separate models. [NASA solar photometry](https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html?level=1)
+
+The [Belfort Orion case](orion-belfort-2013.json) pins the photograph, GPS time,
+clear-sky weather evidence and camera fitted to four stars. The source is a
+processed mosaic of two stacked fields. The belt stars check the local fit.
+The EXIF exposure describes an individual exposure with a nominal EV100 15
+daylight reference for the renderer's relative exposure.
 
 ## Auroral events
 

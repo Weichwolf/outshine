@@ -23,6 +23,7 @@ uniform float solarIrradianceScale;
 uniform float lunarSkyScale;
 uniform float lutLightVertical;
 uniform float solarDiskTransmission;
+uniform float skyBrightnessFloor;
 uniform vec3 rightRay;
 uniform vec3 upRay;
 uniform vec3 forward;
@@ -47,6 +48,12 @@ uniform vec3 fogAirlight;
 uniform float cloudSunMapRadiusKm;
 uniform float cloudSunMapOriginKm;
 uniform float cloudObserverSun;
+
+vec3 applySkyBrightness(vec3 radiance, float vertical) {
+  float luma = dot(radiance, vec3(.2126, .7152, .0722));
+  return radiance + vec3(step(0., vertical) * max(0., skyBrightnessFloor - luma));
+}
+
 void main() {
   Medium air = referenceAir(aerosolExtinction);
   vec2 uv=gl_FragCoord.xy/extent;
@@ -108,11 +115,12 @@ void main() {
           lunarRgb = cloudRadiance(air, eyeKm, dir, moon, lunarRgb, transmittance, lunarOpacity);
         }
       }
-      colour = vec4(sky * solarIrradianceScale + lunarRgb * lunarSkyScale, cloudOpacity);
+      vec3 light = applySkyBrightness(sky * solarIrradianceScale + lunarRgb * lunarSkyScale, dir.z);
+      colour = vec4(light, cloudOpacity);
       return;
     }
-    vec3 light = useSkyArchive ? archivedSky(skyArchive, dir)
-                               : rgb * (2.5 / 1.2) * solarIrradianceScale + lunarRgb * lunarSkyScale;
+    vec3 light = useSkyArchive ? archivedSky(skyArchive, dir) :
+        applySkyBrightness(rgb * (2.5 / 1.2) * solarIrradianceScale + lunarRgb * lunarSkyScale, dir.z);
     if (solarDiskTransmission > 0. && !sampleAt.HitsGround && dot(dir,sun) > cos(sunHalfAngleRad)) {
       float solidAngle = 4. * OUTSHINE_PI * pow(sin(.5 * sunHalfAngleRad), 2.);
       vec3 diskAir = mediumTransmittanceToTop(air, MediumLook(eyeKm, dir.z), kTransmittanceSteps);

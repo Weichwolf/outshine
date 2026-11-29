@@ -75,9 +75,11 @@ from outshine.rendering.passage_light import (
     near_lower_deck,
 )
 from outshine.rendering.sky_environment import (
+    apply_sky_brightness_floor,
     cloud_veil_radiance,
     environment_path,
     load_environment,
+    sky_brightness_radiance,
 )
 from outshine.rendering.snow import (
     SNOW_COLOUR,
@@ -817,7 +819,12 @@ def render(place, config, args):
         if sky_path is not None
         else None
     )
-    radiance = environment.radiance if environment is not None else None
+    sky_floor = sky_brightness_radiance(config.get("sky_brightness_mag_arcsec2"))
+    radiance = (
+        apply_sky_brightness_floor(environment.radiance, sky_floor)
+        if environment is not None
+        else None
+    )
     if radiance is not None and light_scale != 1.0:
         radiance = radiance * light_scale
     sun_energy = sun.data.energy
@@ -864,9 +871,7 @@ def render(place, config, args):
     lunar = visible_lunar_image(world, config["source_cache"], cloud_moon)
     if lunar is not None:
         add_camera_sky_image(scene.world, lunar, "Outshine lunar disk", light_scale)
-    if stars := visible_stars(
-        world, environment, sky_brightness=config.get("sky_brightness_mag_arcsec2")
-    ):
+    if stars := visible_stars(world, environment):
         add_camera_sky_image(scene.world, stars, "Outshine Hipparcos sky", light_scale)
     if aurora := visible_aurora(world, environment):
         add_camera_sky_image(scene.world, aurora, "Outshine aurora", light_scale)

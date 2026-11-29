@@ -46,13 +46,16 @@ from outshine.rendering.lunar import (
 )
 from outshine.rendering.sky_environment import (
     CLOUD_ENVIRONMENT_SIZE,
+    REFERENCE_SOLAR_IRRADIANCE,
     SKY_ENVIRONMENT_SIZE,
+    apply_sky_brightness_floor,
     cloud_veil_radiance,
     diffuse_coefficients,
     environment_path,
     load_environment,
     sample_radiance,
     save_environment,
+    sky_brightness_radiance,
 )
 from outshine.rendering.snow import (
     SNOW_COLOUR,
@@ -181,6 +184,7 @@ def atmosphere(
     lighting_target=None,
     solar_cloud_transmission=0.0,
     lunar_flux=0.0,
+    sky_floor=0.0,
     lunar=None,
     stars=None,
     aurora=None,
@@ -209,7 +213,8 @@ def atmosphere(
         "sun": tuple(world.sun),
         "sunHalfAngleRad": world.celestial.sun.angular_radius_rad,
         "solarIrradianceScale": world.celestial.solar_irradiance_scale,
-        "lunarSkyScale": lunar_flux / 2.5,
+        "lunarSkyScale": lunar_flux / REFERENCE_SOLAR_IRRADIANCE,
+        "skyBrightnessFloor": sky_floor,
         "rightRay": tuple(right),
         "upRay": tuple(up),
         "forward": tuple(world.look),
@@ -1009,7 +1014,13 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     )
     if environment is not None:
         lunar_flux = environment.lunar_irradiance or 0.0
-    source = sky_radiance_texture(ctx, environment.radiance) if environment else None
+    sky_floor = sky_brightness_radiance(config.get("sky_brightness_mag_arcsec2"))
+    radiance = (
+        apply_sky_brightness_floor(environment.radiance, sky_floor)
+        if environment
+        else None
+    )
+    source = sky_radiance_texture(ctx, radiance) if radiance is not None else None
     target = ctx.simple_framebuffer(
         (2560, 1440), components=4, dtype="f4" if linear else "f1"
     )
@@ -1025,9 +1036,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     lunar = visible_lunar_image(
         world, config["source_cache"], environment.cloud_moon if environment else 1.0
     )
-    stars = visible_stars(
-        world, environment, sky_brightness=config.get("sky_brightness_mag_arcsec2")
-    )
+    stars = visible_stars(world, environment)
     aurora = visible_aurora(world, environment)
     veil, sky, _, _, _, lunar_sky = atmosphere(
         ctx,
@@ -1037,21 +1046,21 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         up,
         linear=linear,
         archive=source
-        if world.clouds or (environment and environment.lunar_irradiance is not None)
+        if world.clouds
+        or (environment and (environment.lunar_irradiance is not None or sky_floor > 0))
         else None,
         lighting_target=lighting_target,
         solar_cloud_transmission=environment.cloud_sun if environment else 1.0,
         lunar_flux=lunar_flux,
+        sky_floor=sky_floor,
         lunar=lunar,
         stars=stars,
         aurora=aurora,
-        fog_airlight=cloud_veil_radiance(environment.radiance)
+        fog_airlight=cloud_veil_radiance(radiance)
         if world.ground_fog is not None
         else None,
     )
-    if lighting_target is None:
-        radiance = environment.radiance
-    else:
+    if lighting_target is not None:
         radiance = np.frombuffer(
             lighting_target.read(components=3, dtype="f4"), dtype="f4"
         ).reshape(*SKY_ENVIRONMENT_SIZE[::-1], 3)
@@ -1074,7 +1083,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     cloud_sun = environment.cloud_sun if environment else 1.0
     cloud_map = environment.cloud_sun_map if environment and world.sun[2] > 0 else None
     direct_sun = (
-        2.5
+        REFERENCE_SOLAR_IRRADIANCE
         * world.celestial.solar_irradiance_scale
         * np.asarray(world.direct_sun_transmission)
         * (cloud_sun if cloud_map is None else 1.0)
@@ -1133,7 +1142,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     prog["skyView"].value = 0
     (lunar_sky or sky).use(LUNAR_SKY_TEXTURE_UNIT)
     prog["lunarSkyView"].value = LUNAR_SKY_TEXTURE_UNIT
-    prog["lunarSkyScale"].value = lunar_flux / 2.5
+    prog["lunarSkyScale"].value = lunar_flux / REFERENCE_SOLAR_IRRADIANCE
     sky.use(2)
     prog["detailMap"].value = 2
     prog["overlayMap"].value = 12
