@@ -17,7 +17,8 @@
         "14/15156/9493"
       ],
       "evidence": [
-        ["14/15155/9492", "transportation", 94729820, {"brunnel": "tunnel", "class": "rail", "layer": -1, "subclass": "rail"}]
+        ["14/15155/9492", "transportation", 94729820, {"brunnel": "tunnel", "class": "rail", "layer": -1, "subclass": "rail"}],
+        ["14/15155/9492", "transportation", 43279310, {"class": "rail", "subclass": "rail"}]
       ],
       "bores": [
         [[-27.46698855, 153.01253021], [-27.46626031, 153.01316321]],
@@ -31,6 +32,7 @@
       "checks": [
         "each bore joins both of its own mapped ground rail approaches",
         "both tracks have continuous gauge and bounded grade through both mouths",
+        "preserve the two source-supported through axes at the four-arm ground crossing and the mapped neighbouring turnout",
         "the two bores stay separate with uninterrupted overhead support",
         "both approaches and the interior show coherent portal, lining and ballast materials"
       ]
