@@ -54,13 +54,18 @@ def render_png(
     backend="blender",
     time=None,
     weather="clear",
+    surface_weather=None,
     cache="build/reference-sources",
     snapshot="latest",
     blender=None,
     engine="eevee",
     vegetation_atlas=None,
 ):
-    """Render a geographic view. Camera height is above solved ground by default."""
+    """Render a geographic view. Camera height is above solved ground by default.
+
+    Cloudy views can use a surface weather sample with elevation_m, temperature_c
+    and dew_point_c to estimate the cloud base from the same station for all poses.
+    """
     time = datetime.now(UTC) if time is None else time
     if time.utcoffset() is None:
         raise ValueError("an explicit timezone is required")
@@ -80,6 +85,7 @@ def render_png(
         "eye_height_m": camera.height_m,
         "vertical_fov_deg": camera.vertical_fov_deg,
         "seed": 2083,
+        "surface_weather": surface_weather,
         "source_snapshot": snapshot,
         "source_cache": str(Path(cache).resolve()),
     }

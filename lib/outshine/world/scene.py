@@ -579,6 +579,7 @@ class ReferenceScene:
             xy,
             (utc - datetime.fromisoformat(config["utc"])).total_seconds(),
             config["seed"],
+            surface_weather=place.get("surface_weather", config.get("surface_weather")),
         )
         self.direct_sun_transmission = direct_sun_transmission(
             z + self.source.datum, self.sun[2], self.aerosol_extinction

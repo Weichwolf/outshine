@@ -288,6 +288,7 @@ def export_sky(ctx, place, config, out):
                 "sky": str(path),
                 "cloud_sun": cloud_sun,
                 "cloud_cover": cloud_cover,
+                "cloud_layer_km": world.clouds.layer[:2] if world.clouds else None,
                 "cloud_recipe_version": world.clouds.archive_key[0]
                 if world.clouds
                 else None,
