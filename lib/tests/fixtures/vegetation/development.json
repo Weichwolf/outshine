@@ -366,6 +366,45 @@
       ]
     },
     {
+      "id": "au-actaeon-kelp",
+      "continent": "Oceania",
+      "stratum": "Canopy-forming giant kelp on shallow rocky reef on the south-east Tasmanian coast",
+      "latitude": -43.52644775,
+      "longitude": 146.99402529899425,
+      "partition": "development",
+      "capture": "development/actaeon-kelp.json",
+      "views": ["Actaeon-Kelp-Above", "Actaeon-Kelp-Below", "Actaeon-Kelp-Below-Step", "Actaeon-Sand-Control"],
+      "canopy_observation": {
+        "date": "2019-11-30",
+        "url": "https://services.thelist.tas.gov.au/arcgis/rest/services/Public/MarineAndCoastal/MapServer/94/query?where=1%3D1&geometry=146.974%2C-43.548%2C147.014%2C-43.508&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=%2A&orderByFields=OBJECTID&geometryPrecision=7&f=geojson",
+        "sha256": "9d0c5ebee107a601ee449ac2fc091b21acf59d97bf6429dcb2f2bf52ff782bff",
+        "use": "Use the dense, reliability-A feature OBJECTID 99 to evaluate surface placement."
+      },
+      "reference_photos": [
+        {
+          "date": "2019-11-30",
+          "url": "https://data.imas.utas.edu.au/attachments/f0904e61-2e15-4346-bb0e-638366b7e626/Macrocystis_survey_images_2019.zip",
+          "archive_member": "Images/IMG_6410.JPG",
+          "use": "Inspect the floating band and gaps beside the rocky coast. The nearby flight track constrains the approximate viewpoint.",
+          "sha256": "54905e9d9fd80f5bb3ffda41e1ace46f35a991239208cf1e00f71b3cc4ed7377"
+        }
+      ],
+      "habitat_references": [
+        "https://services.thelist.tas.gov.au/arcgis/rest/services/Public/MarineAndCoastal/MapServer/94",
+        "https://services.thelist.tas.gov.au/arcgis/rest/services/Public/MarineAndCoastal/MapServer/2",
+        "https://doi.org/10.25959/Y9VF-V723",
+        "https://doi.org/10.1111/jpy.70210"
+      ],
+      "checks": [
+        "Compare the surface band with Actaeon Island aerial canopy feature 99 and the survey photo",
+        "Check that the fitted reef bed supports the same holdfasts and continuous fronds across the paired above- and below-water poses and a short underwater step",
+        "Use a mapped sand patch beyond the reef and the observed canopy as the bare-bottom control"
+      ],
+      "evidence_gaps": [
+        "The 2019 aerial inventory maps canopy extent; the separate 2024 dive survey reports stipe counts on a deeper reef. Holdfast positions, tide, underwater appearance and attenuation at the camera stations are inferred."
+      ]
+    },
+    {
       "id": "us-weedon-island-mangroves",
       "continent": "North America",
       "stratum": "Tidal mangrove scrub, pine flatwoods margin and coastal footpaths in Tampa Bay",
