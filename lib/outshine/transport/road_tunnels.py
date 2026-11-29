@@ -237,8 +237,9 @@ def floor_constraints(
     count = len(target)
     limits = [(None, None)] * count
     if end_grades is not None:
-        limits[0] = target[0], target[0]
-        limits[-1] = target[-1], target[-1]
+        for end, slope in zip((0, -1), end_grades, strict=True):
+            if slope is not None:
+                limits[end] = target[end], target[end]
     limits.extend([(0, None)] * count)
     limits.append(clearance)
     rows, columns, data, values = [], [], [], []
@@ -267,6 +268,8 @@ def floor_constraints(
             bound([i, i + 1, i + 2], sign * rate, grade_change * (a + b) / 2)
     if end_grades is not None:
         for i, slope in ((0, end_grades[0]), (count - 2, end_grades[1])):
+            if slope is None:
+                continue
             for sign in (-1, 1):
                 bound([i, i + 1], [-sign, sign], sign * slope * steps[i] + 1e-6)
     selected = section.required[cover.sections.min(axis=1)]

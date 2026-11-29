@@ -17,12 +17,18 @@ from outshine.transport.heights import _gradient_weights
 from outshine.transport.passage_pavement import triangle_weights
 from outshine.transport.rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
-from outshine.transport.road_tunnels import LINING_DEPTH
+from outshine.transport.road_tunnels import (
+    LINING_DEPTH,
+    TunnelSection,
+    floor_constraints,
+    tunnel_surface,
+)
 from outshine.transport.tram_grades import _corridor_faces
 from outshine.transport.viaducts import LOWER_CLEARANCE
 
 SPACING_M = 1.8
 MAXIMUM_BED_ADJUSTMENT_M = 1.0
+CONTACT_M = 4e-6
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,7 +40,28 @@ class _CourseEnd:
     target: float
 
 
-def _fit_course_ends(ends, constrain):
+@dataclass(frozen=True, slots=True)
+class RailBoreConnection:
+    section: TunnelSection
+    continuation: shapely.LineString
+    bore_end: int
+    outer_grade: float
+    clearance_m: float
+
+
+@dataclass(frozen=True, slots=True)
+class _BallastSystem:
+    mesh: Mesh
+    matrix: sparse.csr_matrix
+    limits: np.ndarray
+    bounds: list
+    grades: tuple
+    roof: sparse.csr_matrix | None
+    floor: np.ndarray | None
+    connections: tuple
+
+
+def _fit_course_ends(ends, constrain, *, pin_terrain):
     for coincident in ends.values():
         joined = set()
         for (i, a), (j, b) in combinations(enumerate(coincident), 2):
@@ -45,7 +72,7 @@ def _fit_course_ends(ends, constrain):
             constrain(-a.grade - b.grade, rate)
             joined.update((i, j))
         for i, end in enumerate(coincident):
-            if i not in joined:
+            if pin_terrain and i not in joined:
                 constrain(end.height, end.target + 0.06)
                 constrain(-end.height, -end.target + 0.06)
 
@@ -77,8 +104,82 @@ def overpass_ballast_limits(overpasses, triangles):
         yield face[owner], xy, deck.soffit(xy) - clearance
 
 
-def fit_shared_ballast(
-    outline, courses, terrain, tunnels, *, overpasses=(), approach_adjustment_m=0.0
+def _profile_faces(sampler, points):
+    faces = sampler.sample(points).face_indices
+    missing = faces < 0
+    if missing.any():
+        exact = SurfaceSampler(sampler.mesh, xy_tolerance_m=0.0)
+        faces = faces.copy()
+        faces[missing] = exact.sample(points[missing]).face_indices
+    if np.any(faces < 0):
+        raise ValueError("mapped rail stations lack a complete formation surface")
+    return faces
+
+
+def _seam_rows(connection, outline, mesh, tree, sampler, face_rows):
+    section, end = connection.section, connection.bore_end
+    if end not in (0, -1):
+        raise ValueError("rail connection must use a bore end")
+    cap = section.sections[end]
+    centre = cap.mean(axis=0)
+    boundary = shapely.LineString(cap)
+    start, next_point = np.asarray(connection.continuation.coords)[:2]
+    direction = next_point - start
+    length = np.linalg.norm(direction)
+    if (
+        length <= CONTACT_M
+        or np.linalg.norm(start - centre) > CONTACT_M
+        or not outline.boundary.buffer(CONTACT_M).covers(boundary)
+        or np.any(section.pavement.offsets.reshape(len(section.station), -1)[end])
+    ):
+        raise ValueError("bore and rail bed lack a common level cross-section")
+    direction /= length
+    neighbour = 1 if end == 0 else -2
+    outgoing = centre - section.sections[neighbour].mean(axis=0)
+    outgoing /= np.linalg.norm(outgoing)
+    if np.linalg.norm(outgoing - direction) * boundary.length > 2 * CONTACT_M:
+        raise ValueError("bore and rail bed disagree on the connection tangent")
+
+    reach = min(0.25, length)
+    axis = shapely.LineString((centre, centre + reach * direction))
+    intersections = shapely.intersection(
+        tree.geometries[tree.query(axis, "intersects")], axis
+    )
+    cuts = (shapely.get_coordinates(intersections) - centre) @ direction
+    step = min(reach, float(np.min(cuts[cuts > CONTACT_M], initial=reach))) / 2
+    near = tree.query(boundary, "dwithin", CONTACT_M)
+    edge_knots = shapely.get_coordinates(
+        shapely.intersection(tree.geometries[near], boundary)
+    )
+    terminal = 0 if end == 0 else len(section.station) - 1
+    bore_knots = section.pavement.points[section.pavement.sections == terminal]
+    points = np.unique(np.vstack((cap, edge_knots, bore_knots)), axis=0)
+    points = np.vstack((points, centre, centre + step * direction))
+    face = _profile_faces(sampler, points)
+    faces = mesh.vertices[mesh.triangles[face], :2]
+    rows = face_rows(face, triangle_weights(faces, points))
+    vertices = np.unique(mesh.triangles[near])
+    on_cap = shapely.dwithin(
+        shapely.points(mesh.vertices[vertices, :2]), boundary, CONTACT_M
+    )
+    vertices = vertices[on_cap]
+    height = sparse.csr_matrix(
+        (np.ones(len(vertices)), (np.arange(len(vertices)), vertices)),
+        shape=(len(vertices), len(mesh.vertices)),
+    )
+    return sparse.vstack((rows[:-1], height), format="csr"), (
+        rows[-1:] - rows[-2:-1]
+    ) / step
+
+
+def _ballast_system(
+    outline,
+    courses,
+    terrain,
+    tunnels,
+    overpasses,
+    approach_adjustment_m,
+    connections=(),
 ):
     minimum, maximum = np.asarray(outline.bounds).reshape(2, 2)
     if (
@@ -139,15 +240,7 @@ def fit_shared_ballast(
         count = int(np.ceil(line.length / SPACING_M))
         station = np.linspace(0, line.length, count + 1)
         points = shapely.get_coordinates(shapely.line_interpolate_point(line, station))
-        sampled = sampler.sample(points)
-        face = sampled.face_indices
-        if np.any(face < 0):
-            exact = SurfaceSampler(mesh, xy_tolerance_m=0.0)
-            face = face.copy()
-            missing = face < 0
-            face[missing] = exact.sample(points[missing]).face_indices
-        if np.any(face < 0):
-            raise ValueError("mapped rail stations lack a complete formation surface")
+        face = _profile_faces(sampler, points)
         z = face_rows(face, triangle_weights(surface[face], points))
         step = line.length / count
         pitch = (z[1:] - z[:-1]) / step
@@ -163,36 +256,167 @@ def fit_shared_ballast(
             )
         tracks.append(pitch)
 
-    _fit_course_ends(ends, constrain)
+    _fit_course_ends(ends, constrain, pin_terrain=not connections)
     matrix = sparse.vstack(matrices, format="csr")
     bounds = np.concatenate(limits)
     earthwork = MAXIMUM_BED_ADJUSTMENT_M + approach_adjustment_m
+    seams = tuple(
+        _seam_rows(c, outline, mesh, tree, sampler, face_rows) for c in connections
+    )
+    return _BallastSystem(
+        mesh,
+        matrix,
+        bounds,
+        [(z - earthwork, z + earthwork) for z in prior] + [(0, None)] * size,
+        tuple(tracks),
+        roof,
+        floor,
+        seams,
+    )
+
+
+def fit_shared_ballast(
+    outline, courses, terrain, tunnels, *, overpasses=(), approach_adjustment_m=0.0
+):
+    system = _ballast_system(
+        outline, courses, terrain, tunnels, overpasses, approach_adjustment_m
+    )
+    size = len(system.mesh.vertices)
     fit = linprog(
         np.r_[np.zeros(size), np.ones(size)],
-        A_ub=matrix,
-        b_ub=bounds,
-        bounds=[(z - earthwork, z + earthwork) for z in prior] + [(0, None)] * size,
+        A_ub=system.matrix,
+        b_ub=system.limits,
+        bounds=system.bounds,
         method="highs",
         options={"time_limit": 14},
     )
     if not fit.success:
         raise ValueError(fit.message)
-    error = float(np.max(matrix @ fit.x - bounds))
+    error = float(np.max(system.matrix @ fit.x - system.limits))
     if error > 1e-7:
         raise ValueError(f"shared formation violates a fit constraint by {error}")
     fitted = fit.x[:size]
+    xy, prior = system.mesh.vertices[:, :2], system.mesh.vertices[:, 2]
     delta = fitted - prior
     report = {
-        "courses": len(tracks),
+        "courses": len(system.grades),
         "vertices": size,
-        "fit_constraints": len(bounds),
+        "fit_constraints": len(system.limits),
         "largest_fit_residual": error,
-        "cover_above_required_m": float(np.min(roof @ fitted - floor))
-        if roof is not None
+        "cover_above_required_m": float(np.min(system.roof @ fitted - system.floor))
+        if system.roof is not None
         else None,
         "height_change_m": [float(delta.min()), float(delta.max())],
         "maximum_sampled_track_grades": [
-            float(np.max(np.abs(pitch @ fitted))) for pitch in tracks
+            float(np.max(np.abs(pitch @ fitted))) for pitch in system.grades
         ],
     }
-    return Mesh(np.c_[xy, fitted], faces), report
+    return Mesh(np.c_[xy, fitted], system.mesh.triangles), report
+
+
+def fit_connected_rail_ballast(
+    outline,
+    courses,
+    terrain,
+    tunnels,
+    connections,
+    *,
+    overpasses=(),
+    approach_adjustment_m=0.0,
+):
+    """Fit prepared footprints together, fixing the far end of each bore."""
+    if not connections or len(connections) > 2:
+        raise ValueError("one or two complete rail bore connections required")
+    bed = _ballast_system(
+        outline,
+        courses,
+        terrain,
+        tunnels,
+        overpasses,
+        approach_adjustment_m,
+        connections,
+    )
+    size = len(bed.mesh.vertices)
+    matrices, limits, bounds = [bed.matrix], [bed.limits], list(bed.bounds)
+    costs = [np.r_[np.zeros(size), np.ones(size)]]
+    eq_rows, offsets = [], []
+    for connection, (height, grade) in zip(connections, bed.connections, strict=True):
+        section, end = connection.section, connection.bore_end
+        known = (
+            (None, connection.outer_grade)
+            if end == 0
+            else (connection.outer_grade, None)
+        )
+        clearance = (connection.clearance_m, connection.clearance_m)
+        block, rhs, box, _ = floor_constraints(
+            section,
+            known,
+            clearance=clearance,
+            grade=MAXIMUM_RAIL_GRADE,
+            grade_change=MAXIMUM_GRADE_CHANGE,
+        )
+        n = len(section.station)
+        count = height.shape[0]
+        terminal, neighbour = (0, 1) if end == 0 else (n - 1, n - 2)
+        step = abs(section.station[terminal] - section.station[neighbour])
+        indices = np.arange(count + 1)
+        bore_rows = sparse.coo_matrix(
+            (
+                np.r_[np.full(count, -1.0), -1 / step, 1 / step],
+                (np.r_[indices, count], np.r_[np.full(count + 1, terminal), neighbour]),
+            ),
+            shape=(count + 1, len(box)),
+        )
+        eq_rows.append((sparse.vstack((height, grade), format="csr"), bore_rows))
+        offsets.append(len(bounds))
+        matrices.append(block)
+        limits.append(rhs)
+        bounds.extend(box)
+        costs.append(np.r_[np.zeros(n), np.ones(n), 0.0])
+    linked = []
+    for (dry, bore), offset in zip(eq_rows, offsets, strict=True):
+        count = dry.shape[0]
+        linked.append(
+            sparse.hstack(
+                (
+                    dry,
+                    sparse.csr_matrix((count, offset - size)),
+                    bore,
+                    sparse.csr_matrix((count, len(bounds) - offset - bore.shape[1])),
+                )
+            )
+        )
+    matrix = sparse.block_diag(matrices, format="csr")
+    limits = np.concatenate(limits)
+    seam = sparse.vstack(linked, format="csr")
+    fit = linprog(
+        np.concatenate(costs),
+        A_ub=matrix,
+        b_ub=limits,
+        A_eq=seam,
+        b_eq=np.zeros(seam.shape[0]),
+        bounds=bounds,
+        method="highs",
+        options={"time_limit": 20},
+    )
+    if not fit.success:
+        raise ValueError(fit.message)
+    if np.max(matrix @ fit.x - limits) > 1e-7 or np.max(abs(seam @ fit.x)) > 1e-7:
+        raise ValueError("coupled rail profile violates a fit constraint")
+    bores = tuple(
+        tunnel_surface(c.section, fit.x[i : i + len(c.section.station)], c.clearance_m)
+        for i, c in zip(offsets, connections, strict=True)
+    )
+    if any(bore is None for bore in bores):
+        raise ValueError("coupled rail profile does not cover its required bore")
+    mesh = Mesh(np.c_[bed.mesh.vertices[:, :2], fit.x[:size]], bed.mesh.triangles)
+    surface = SurfaceSampler(mesh, xy_tolerance_m=3e-6, height_tolerance_m=CONTACT_M)
+    for connection, bore in zip(connections, bores, strict=True):
+        edge = bore.points[connection.bore_end]
+        heights = surface.partition_heights(edge[:, :2])
+        if (
+            not np.isfinite(heights).all()
+            or np.max(abs(heights - edge[:, 2])) > CONTACT_M
+        ):
+            raise ValueError("fitted bore and ballast have a height discontinuity")
+    return mesh, bores
