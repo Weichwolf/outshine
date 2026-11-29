@@ -43,7 +43,16 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailTunnelTest(unittest.TestCase):
-    def _scene(self, tracks, peak, *, beside=None, lateral_scale=1.0, west_bridge=None):
+    def _scene(
+        self,
+        tracks,
+        peak,
+        *,
+        beside=None,
+        lateral_scale=1.0,
+        west_bridge=None,
+        east_join=None,
+    ):
         rail = {"class": "rail", "subclass": "rail"}
         tunnel = {"brunnel": "tunnel", "layer": -1}
         ways = []
@@ -52,7 +61,7 @@ class RailTunnelTest(unittest.TestCase):
                 [
                     way(1 + 3 * i, [(9, y), (31, y)], rail),
                     way(2 + 3 * i, [(31, y), (97, y)], rail | tunnel),
-                    way(3 + 3 * i, [(97, y), (119, y)], rail),
+                    way(3 + 3 * i, [(97, y), east_join or (119, y)], rail),
                 ]
             )
         ways.append(way(7, [(64, 10), (64, 118)], {"class": "secondary"}))
@@ -85,6 +94,15 @@ class RailTunnelTest(unittest.TestCase):
             ],
         )
 
+    def _crop_rail_graph(self, scene):
+        scene.rail_context_graph = graph = scene.transport_graph
+        tunnels = tuple(
+            path for path in graph.paths if path.attributes.domain[2] == "tunnel"
+        )
+        scene.transport_graph = replace(graph, paths=tunnels, portals=())
+        scene.surface_rail_courses = ()
+        scene.surface_rail_lines = ()
+
     def test_parallel_bores_connect_their_own_rail_approaches_under_a_road(self):
         meshes = assemble(self._scene((60, 68), 8), 61)
         first, second = meshes.rail_tunnels
@@ -111,15 +129,7 @@ class RailTunnelTest(unittest.TestCase):
     def test_crop_inside_a_mapped_bore_preserves_the_tracks_without_end_caps(self):
         scene = self._scene((64,), 8)
         radius = 25
-        scene.rail_context_graph = scene.transport_graph
-        paths = [
-            path
-            for path in scene.transport_graph.paths
-            if path.attributes.domain[2] == "tunnel"
-        ]
-        scene.transport_graph = replace(scene.transport_graph, paths=paths, portals=())
-        scene.surface_rail_courses = ()
-        scene.surface_rail_lines = ()
+        self._crop_rail_graph(scene)
         world = assemble(scene, radius)
         [tunnel] = world.rail_tunnels
         self.assertEqual(tunnel.bore.footprint.bounds[::2], (-radius, radius))
@@ -143,6 +153,17 @@ class RailTunnelTest(unittest.TestCase):
 
         scene.covered_height = lambda xy: np.full(len(xy), np.nan)
         self.assertEqual(assemble(scene, radius).rail_tunnels, ())
+
+    def test_separate_bores_can_converge_on_the_same_approach_outside_the_scene(self):
+        scene = self._scene((60, 68), 8, east_join=(122, 64))
+        self._crop_rail_graph(scene)
+        world = assemble(scene, 25)
+        first, second = world.rail_tunnels
+        self.assertFalse(first.bore.footprint.intersects(second.bore.footprint))
+        x = np.linspace(-24.9, 24.9, 101)
+        ballast = indexed_surface_elevations(world["rail ballast"])
+        for y in (-4, 4):
+            self.assertTrue(np.isfinite(ballast(np.c_[x, np.full_like(x, y)])).all())
 
     def test_cover_fit_preserves_rail_ties_when_the_hill_is_too_low(self):
         meshes = assemble(self._scene((60,), 3), 61)

@@ -745,7 +745,9 @@ def _context_bores(
             openings=clip_route_areas((product.bore.openings,), extent),
             footprint=clip_route_areas((product.bore.footprint,), extent),
         )
-        occupied = occupied.union(product.bore.footprint)
+        first, last = product.bore.covered
+        covered = shapely.union_all(section.cells[first:last], grid_size=1e-6)
+        occupied = shapely.union_all([occupied, local_bore.footprint, covered])
         claimed.update(owners)
         retained.update(contacts)
         yield replace(product, bore=local_bore, clip_bounds=extent.bounds)
