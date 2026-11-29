@@ -9,6 +9,7 @@ from outshine.terrain.granodiorite import anchored_blocks, block_footprints
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.woodland_sites import spaced_sites
+from outshine.water.bed_outcrops import BedOutcrop
 from outshine.water.shore_grade import smoothstep
 
 ROCK_BED_MATERIAL = "submerged rock"
@@ -21,6 +22,7 @@ class RockyHabitat:
     maximum_depth_m: float
     clasts_per_m2: float
     colonization: float
+    outcrop: BedOutcrop | None = None
 
     def __post_init__(self):
         polygon = shapely.Polygon(self.lon_lat)
@@ -57,6 +59,7 @@ def rocky_habitats(rows):
                 float(row["maximum_depth_m"]),
                 float(row["clasts_per_m2"]),
                 float(row["colonization"]),
+                BedOutcrop.from_recipe(row["outcrop"]) if "outcrop" in row else None,
             )
         )
     return profiles

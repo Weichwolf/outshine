@@ -85,6 +85,7 @@ from outshine.rendering.woody_visibility import (
     visible_woody_placements,
 )
 from outshine.vegetation.regional_canopy import crown_batches
+from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
 from outshine.water.shore_substrate import (
     CRUST_GRAIN,
@@ -728,7 +729,8 @@ def render(place, config, args):
             verts,
             faces,
             collection=geometry,
-            smooth=name == BED_MATERIAL or name.endswith(" rock"),
+            smooth=name in (BED_MATERIAL, OUTCROP_BED_MATERIAL)
+            or name.endswith(" rock"),
             ground_blend=world.ground_blend(name, verts),
         )
     if material := bpy.data.materials.get("distant terrain"):

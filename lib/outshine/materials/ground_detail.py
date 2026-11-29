@@ -75,6 +75,8 @@ SURFACE_DETAIL = {
     "patagonian gravel soil": "gravelly soil",
     "patagonian footpath": "gravelly soil",
     BED_MATERIAL: BED_MATERIAL,
+    "submerged mixed bed": BED_MATERIAL,
+    "submerged bedrock": "granodiorite",
     "mojave gravelly sand": "gravelly soil",
     "mojave footpath": "compacted",
     "sonoran gravelly soil": "sonoran gravelly soil",

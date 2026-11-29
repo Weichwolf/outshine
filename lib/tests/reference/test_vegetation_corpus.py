@@ -143,3 +143,7 @@ class VegetationCorpusTest(unittest.TestCase):
             self.assertEqual(
                 holdout["rocky_beds"][0][key], reference["rocky_beds"][0][key]
             )
+        self.assertEqual(
+            holdout["rocky_beds"][0]["outcrop"]["relief_m"],
+            reference["rocky_beds"][0]["outcrop"]["relief_m"],
+        )

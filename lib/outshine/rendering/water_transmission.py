@@ -6,7 +6,8 @@ from outshine.materials.palette import GROUND_BLENDS, WATER_IOR, surface_propert
 from outshine.rendering.water_reflection import camera_axes
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.waterline_plants import LILY_UNDERSIDE
-from outshine.water.optics import BED_MATERIAL, body_optics, daylight
+from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
+from outshine.water.optics import body_optics, daylight
 from outshine.water.rock_bed import ROCK_BED_MATERIAL
 from outshine.water.shore_grade import smoothstep
 
@@ -84,18 +85,24 @@ def vertex_normals(vertices, triangles):
 
 def capture_meshes(world, body, bed, level, clip_matrix, sun_inside):
     vertices, faces = bed
-    triangles = vertices[faces]
-    near = np.linalg.norm(triangles[:, :, :2].mean(axis=1) - world.eye[:2], axis=1)
+    near = np.linalg.norm(vertices[faces, :2].mean(axis=1) - world.eye[:2], axis=1)
     # A triangle that straddles the optical falloff needs its original neighbours.
-    triangles = triangles[near < CAPTURE_RANGE_M + 9]
-    if len(triangles):
-        triangles = subdivide(subdivide(subdivide(triangles)))
-        vertices, faces = np.unique(
-            triangles.reshape(-1, 3), axis=0, return_inverse=True
+    close = faces[near < CAPTURE_RANGE_M + 9]
+    if len(close):
+        material, blend = world.bed_material(vertices)
+        payload = vertices if blend is None else np.column_stack((vertices, blend))
+        triangles = payload[close]
+        triangles = subdivide(subdivide(triangles))
+        if material != OUTCROP_BED_MATERIAL:
+            triangles = subdivide(triangles)
+        points = triangles.reshape(-1, payload.shape[1])
+        vertices, rows, faces = np.unique(
+            points[:, :3], axis=0, return_index=True, return_inverse=True
         )
         faces = faces.reshape(-1, 3)
         normals = vertex_normals(vertices, faces)
-        yield BED_MATERIAL, vertices, faces, np.maximum(0, normals @ sun_inside), None
+        blend = None if blend is None else points[rows, 3]
+        yield material, vertices, faces, np.maximum(0, normals @ sun_inside), blend
 
     for field in world.bed_rock_geometry.get(id(body), ()):
         normals = vertex_normals(field.vertices, field.faces)

@@ -26,7 +26,7 @@ from outshine.vegetation.waterline_plants import (
 from outshine.vegetation.waterline_plants import (
     REACH_M as WATERLINE_REACH_M,
 )
-from outshine.water.optics import DEFAULT_OPTICS
+from outshine.water.optics import BED_MATERIAL, DEFAULT_OPTICS
 from outshine.water.water_bed import inferred_beds
 from outshine.water.water_surface import WaterBody
 
@@ -224,6 +224,7 @@ class WaterlinePlantsTest(TestCase):
         )
         world = SimpleNamespace(
             eye=np.array([0.0, 0.0, 0.55]),
+            bed_material=lambda vertices: (BED_MATERIAL, None),
             waterline_geometry={id(self.body): ((), meshes)},
             bed_rock_geometry={},
             bed_plants=lambda body, bed: (),

@@ -10,20 +10,24 @@
     {
       "water_class": "lake",
       "source_id": "2631184",
-      "secchi_depth_m": 7.0,
-      "reference": "Reuse the Nkhata clear-water proxy. Sabbah et al. measured spectral attenuation during 23–29 July 2008. The capture uses a representative time in that interval."
+      "beam_extinction_rgb_m_inv": [0.43, 0.28, 0.32],
+      "wavelength_rgb_nm": [620, 545, 460],
+      "source": "https://misclab.umeoce.maine.edu/documents/Sabbah%20et%20al.%202011.pdf",
+      "source_sha256": "906c40d4335a93a4d893f5842eaf83fde0194c1d55ff637999d85668060a1d65",
+      "reference": "Rock habitat median of total beam attenuation in Figure 10B, digitized at indicative RGB wavelengths. The path uses RGB Beer attenuation and the existing authored in-scatter."
     }
   ],
   "rocky_beds": [
     {
       "water_class": "lake",
       "source_id": "2631184",
-      "lon_lat": [[34.82169, -14.03980], [34.82272, -14.03980], [34.82278, -14.03877], [34.82175, -14.03869]],
+      "lon_lat": [[34.82146, -14.03980], [34.82272, -14.03980], [34.82293, -14.03823], [34.82145, -14.03820]],
       "maximum_depth_m": 8.0,
       "clasts_per_m2": 0.94,
       "colonization": 0.68,
-      "habitat_source": "Sabbah et al. locate the exposed rocky transect. Wet extent uses pinned OSM. The polygon bounds the shallow reference neighbourhood, with an inferred bed.",
-      "community_source": "The Nkhata development parameters are frozen for this holdout."
+      "outcrop": {"relief_m": 1.25, "depth_fade_m": [14.0, 16.0]},
+      "habitat_source": "Sabbah et al. locate the rocky transect and report rock to sand at 15 m. OSM constrains wet extent. The polygon and synthetic distance-to-depth slope are inferred.",
+      "community_source": "This is a replay of the previously exposed Otter Point holdout, using the Nkhata clast and outcrop relief recipe. PR 2389 holds the original shallow capture."
     }
   ],
   "places": [
@@ -42,6 +46,15 @@
       "water_eye_offset_m": -0.62,
       "heading_deg": 203,
       "pitch_deg": -11
+    },
+    {
+      "id": "OtterPoint-Rocky-Bed-Transition",
+      "latitude": -14.03917222,
+      "longitude": 34.82231389,
+      "offset_east_north_m": [0.0, 46.0],
+      "water_eye_offset_m": -13.0,
+      "heading_deg": 312,
+      "pitch_deg": -36
     }
   ]
 }

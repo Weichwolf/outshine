@@ -22,13 +22,23 @@ SKY_WINDOW_ZENITH = (0.21, 0.36, 0.58)
 def optics_profiles(recipes):
     profiles = {}
     for row in recipes:
-        secchi = float(row["secchi_depth_m"])
-        if not np.isfinite(secchi) or secchi <= 0:
-            raise ValueError("water clarity requires positive Secchi depth")
-        # The Secchi observation sets the bulk scale. The RGB ratios are authored.
-        extinction = tuple(
-            float(value) for value in (1.7 / secchi) * np.array([1.34, 1, 1.10])
-        )
+        if "beam_extinction_rgb_m_inv" in row:
+            extinction = tuple(map(float, row["beam_extinction_rgb_m_inv"]))
+            if (
+                len(extinction) != 3
+                or not np.isfinite(extinction).all()
+                or min(extinction) <= 0
+            ):
+                raise ValueError(
+                    "water beam attenuation requires three positive RGB coefficients"
+                )
+        else:
+            secchi = float(row["secchi_depth_m"])
+            if not np.isfinite(secchi) or secchi <= 0:
+                raise ValueError("water clarity requires positive Secchi depth")
+            extinction = tuple(
+                float(value) for value in (1.7 / secchi) * np.array([1.34, 1, 1.10])
+            )
         profiles[row["water_class"], str(row["source_id"])] = WaterOptics(
             extinction, (0.045, 0.140, 0.128)
         )

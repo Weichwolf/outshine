@@ -124,6 +124,8 @@ SURFACES = {
     "needle crown": ((0.035, 0.064, 0.025), 0.86),
     "regional water": ((0.028, 0.084, 0.095), 0.09),
     BED_MATERIAL: (BED_ALBEDO, 0.92),
+    "submerged mixed bed": (BED_ALBEDO, 0.92),
+    "submerged bedrock": ((0.233, 0.163, 0.083), 0.87),
     "regional deck": ((0.21, 0.20, 0.18), 0.82),
     "regional roofs": ((0.27, 0.137, 0.09), 0.79),
     "regional walls": ((0.47, 0.39, 0.31), 0.86),
@@ -181,6 +183,7 @@ SURFACES = {
 METALLIC = {"rail head": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
 GROUND_BLENDS = {
+    "submerged mixed bed": "submerged bedrock",
     "submerged rock": "periphyton",
     "birch forest footpath": "birch forest floor",
     "sonoran footpath": "sonoran gravelly soil",
