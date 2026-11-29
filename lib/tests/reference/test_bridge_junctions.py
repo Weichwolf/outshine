@@ -17,7 +17,7 @@ from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
 from outshine.world.regional import TerrainSeam
 from outshine.world.scene import support_height
-from shapely.geometry import LineString, MultiLineString, box
+from shapely.geometry import LineString, MultiLineString, Polygon, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
@@ -463,6 +463,30 @@ class BridgeJunctionTest(unittest.TestCase):
         disconnected = assemble(source, 140, water_plan=[lake])
         self.assertNotIn("bridge deck", disconnected)
         self.assertEqual(support_height(disconnected["road"], mid).size, 0)
+
+    def test_axis_bridge_keeps_both_lane_edges_level_at_an_oblique_approach(self):
+        water = Polygon([(-35, -100), (34, -100), (30, 100), (-32, 100)])
+        road = {"class": "service"}
+        axis = LineString([(-34, 0), (34, 0)])
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", water, {}),
+                ("transportation", axis, road | {"brunnel": "bridge"}),
+                ("transportation", LineString([(-98, -15), (-45, -2), (-34, 0)]), road),
+                ("transportation", LineString([(34, 0), (48, -0.5), (98, -4)]), road),
+            ],
+        )
+        scene = assemble(source, 100, water_plan=[WaterBody(water, 0.35)])
+        pavement = indexed_surface_elevations(scene["road"])
+        x, y = np.meshgrid(np.linspace(-35.5, -31.5, 81), np.linspace(-1.35, 1.35, 9))
+        heights = pavement(np.c_[x.ravel(), y.ravel()]).reshape(x.shape)
+        self.assertTrue(np.isfinite(heights).all())
+        self.assertLessEqual(np.max(np.abs(np.diff(heights))) / 0.05, 0.171)
 
     def test_wet_transverse_deck_edge_keeps_the_mapped_gate_open(self):
         deck = shapely.orient_polygons(box(-10, -4, 10, 4))

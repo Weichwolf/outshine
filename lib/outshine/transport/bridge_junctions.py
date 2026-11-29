@@ -326,8 +326,10 @@ def bank_constraints(crossings, endpoints, routes, roads):
             if all(openings):
                 contacts.extend(edge for bank in openings for edge in bank)
                 paving.append(route_area(route, width))
-        edge = shapely.union_all(contacts) if contacts else crossing.footprint.boundary
-        edges.append((edge, crossing.span))
+        rim = crossing.footprint.boundary
+        if crossing.inferred_carriageway:
+            contacts = [rim.intersection(crossing.pavement.buffer(2e-6))]
+        edges.append((shapely.union_all(contacts) if contacts else rim, crossing.span))
     return edges, shapely.union_all(paving)
 
 
