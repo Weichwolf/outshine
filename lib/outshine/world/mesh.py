@@ -103,8 +103,8 @@ from outshine.transport.tram_rails import (
     TRAM_SURFACE_OFFSETS,
     draw_tram_rails,
     street_tram_surfaces,
-    tram_routes,
 )
+from outshine.transport.tram_routes import tram_routes
 from outshine.transport.viaducts import draw_viaduct
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
 from outshine.water.water_surface import (
