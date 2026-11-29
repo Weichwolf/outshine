@@ -339,6 +339,62 @@ void main() {
                 np.testing.assert_allclose(lunar[:, :3], fraction * solar[:, :3])
                 np.testing.assert_array_equal(lunar[:, 3], solar[:, 3])
 
+    def test_planet_shadow_blocks_night_radiance_including_downward_rays(self):
+        try:
+            from outshine.rendering import glsl
+            from outshine.rendering.image import gl_context
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"OpenGL reference unavailable: {error}")
+
+        def direction(elevation):
+            angle = np.deg2rad(elevation)
+            return (np.cos(angle), 0, np.sin(angle))
+
+        body = SimpleNamespace(
+            sun=SimpleNamespace(angular_radius_rad=0.00465),
+            moon=SimpleNamespace(),
+            solar_irradiance_scale=1.0,
+        )
+        world = SimpleNamespace(
+            exposure_ev=0.0,
+            submerged=None,
+            aerosol_extinction=0.0,
+            source=SimpleNamespace(datum=0.0),
+            eye=(0.0, 0.0, 5.338),
+            look=(1.0, 0.0, 0.0),
+            celestial=body,
+        )
+        with context as ctx:
+            target = ctx.simple_framebuffer((192, 256), components=4, dtype="f4")
+            for clouds in (None, cloud_profile("overcast", 0, 0, (0, 0), 0, 2083)):
+                world.clouds = clouds
+                peaks = []
+                for sun, moon in ((-74, -77), (-6, -77), (-74, 38)):
+                    world.sun = direction(sun)
+                    body.moon.direction = direction(moon)
+                    air, sky, _, _, _, lunar = glsl.atmosphere(
+                        ctx,
+                        target,
+                        world,
+                        (0, 1, 0),
+                        (0, 0, 1),
+                        environment=True,
+                        lunar_flux=4e-6,
+                    )
+                    peaks.append(
+                        np.frombuffer(
+                            target.read(components=3, dtype="f4"), dtype="f4"
+                        ).max()
+                    )
+                    for resource in (air, sky, lunar):
+                        resource.release()
+                night, twilight, moonlit = peaks
+                self.assertEqual(night, 0)
+                self.assertGreater(twilight, 1e-5)
+                self.assertGreater(moonlit, 1e-8)
+
     def test_cloud_sky_keeps_its_advected_field_and_direct_light(self):
         def profile(name, elapsed):
             return cloud_profile(name, 16.22, 48.24, (0, 0), elapsed, 2083)
