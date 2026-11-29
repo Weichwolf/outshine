@@ -22,6 +22,21 @@ The older investigations below retain historical context, not current acceptance
 These are reusable building blocks, not proof of a complete functional 240 km world.
 No requirement to add their runtimes, formats or source code to Outshine.
 
+## Design references
+
+Choose recipe dimensions by mode and region. Use explicit map dimensions to
+model existing structures and the chosen vehicle envelope to determine which
+movements fit. Use documented defaults where the map is sparse.
+
+| Scope | Recipe use | Source |
+|---|---|---|
+| Building access | Clear openings, thresholds, ramps and paths serving buildings | [DIN 18040-1](https://www.dinmedia.de/en/standard/din-en-18040-1/133692028), [ISO 21542:2021](https://www.iso.org/standard/71860.html) |
+| Building stairs | Treads, risers and clear space by stair and occupancy category | [DIN 18065:2020-08](https://www.dinmedia.de/en/standard/din-18065/322316050) |
+| Public walking surfaces | Public routes and open spaces. The shared, walkable cover deck uses a 2% gradient cap in every direction, rounded conservatively from the US pedestrian cross-slope reference of 1:48 (2.083%). Approach ramps have separate criteria. | [DIN 18040-3](https://www.dinmedia.de/de/norm/din-18040-3/223713891), [US Access Board R302 and R407](https://www.access-board.gov/prowag/technical.html) |
+| Rail clearance | Choose a structure gauge by network and vehicle profile. The current scalar rail height and width are recipe defaults. | [DIN EN 15273-3](https://www.dinmedia.de/en/standard/din-en-15273-3/395762224), [DIN EN 15273-4](https://www.dinmedia.de/de/norm/din-en-15273-4/395762099) |
+| Road clearance | Apply the local design vehicle and road class. | [FHWA highway design](https://highways.fhwa.dot.gov/sites/fhwa.dot.gov/files/Chapter_09.pdf) |
+| Bridge structure | Select plausible bearing and deck families. Current pier reach and slab depth are procedural geometry parameters. | [JRC Eurocode 1 bridge loads](https://eurocodes.jrc.ec.europa.eu/EN-Eurocodes/eurocode-1-actions-structures) |
+
 ## Local source review
 
 Research checkouts live outside Outshine in `/Users/cosmo/Git/outshine-references/`:

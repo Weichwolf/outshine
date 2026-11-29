@@ -343,7 +343,7 @@ class ReferenceScene:
             )
         )
         spans = [
-            *((deck.footprint, deck) for deck in self.viaducts),
+            *((deck.footprint, deck) for deck in self.viaducts if deck.carriageways),
             *((crossing.footprint, crossing.span) for crossing in crossings),
         ]
         self.fov = place.get("vertical_fov_deg", config["vertical_fov_deg"])

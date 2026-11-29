@@ -1,6 +1,7 @@
 """Associate bridge outlines with carried roads and fit clearance above lower routes."""
 
 from dataclasses import dataclass
+from functools import cached_property
 from types import SimpleNamespace
 
 import numpy as np
@@ -17,7 +18,7 @@ LOWER_CLEARANCE = {"path": 2.7, "track": 2.7, "rail": 5.4, "transit": 5.4}
 PIER_RADIUS_M = 0.95
 COVER_PIER_SPAN_M = 36.0
 COVER_PROFILE_ALLOWANCE_M = 0.60
-MAX_COVER_GRADE = 0.02
+MAX_WALKABLE_COVER_GRADE = 0.02
 
 
 @dataclass(frozen=True)
@@ -34,9 +35,15 @@ class Viaduct:
     grade: float
     walks: tuple[tuple[int, shapely.Geometry], ...] = ()
     supports: tuple[tuple[np.ndarray, shapely.Polygon], ...] | None = None
+    cross_grade: float = 0.0
+
+    @cached_property
+    def gradient(self):
+        transversal = self.direction[::-1] * [-1, 1]
+        return self.direction * self.grade + transversal * self.cross_grade
 
     def height(self, points):
-        return self.elevation + ((points - self.origin) @ self.direction) * self.grade
+        return self.elevation + (points - self.origin) @ self.gradient
 
     def soffit(self, points):
         return self.height(points) - SLAB_DEPTH
@@ -210,17 +217,22 @@ def _cover_plane(corridors, support_points, origin, along, height):
     )
     if not np.isfinite(required).all():
         return None
-    rows = np.c_[np.ones(len(sites)), (sites - origin) @ along]
+    across = along[::-1] * [-1, 1]
+    rows = np.c_[np.ones(len(sites)), (sites - origin) @ np.stack((along, across)).T]
+    # The inscribed slope polygon bounds grade in every direction across the deck.
+    angles = np.arange(16) * (2 * np.pi / 16)
+    slopes = np.c_[np.zeros(len(angles)), np.cos(angles), np.sin(angles)]
+    grade_limit = MAX_WALKABLE_COVER_GRADE * np.cos(np.pi / 16)
     fit = linprog(
-        (1.0, 0.0),
-        A_ub=-rows,
-        b_ub=-required,
-        bounds=((None, None), (-MAX_COVER_GRADE, MAX_COVER_GRADE)),
+        (1.0, 0.0, 0.0),
+        A_ub=np.vstack((-rows, slopes)),
+        b_ub=np.r_[-required, np.full(len(angles), grade_limit)],
+        bounds=[(None, None)] * 3,
         method="highs",
     )
-    if not fit.success:
+    if not fit.success or np.min(rows @ fit.x - required) < -1e-7:
         return None
-    return float(fit.x[0] + SLAB_DEPTH), float(fit.x[1])
+    return float(fit.x[0] + SLAB_DEPTH), float(fit.x[1]), float(fit.x[2])
 
 
 def _fit_rail_cover(footprint, layer, upper, lower, blocked, height):
@@ -247,7 +259,7 @@ def _fit_rail_cover(footprint, layer, upper, lower, blocked, height):
     plane = _cover_plane(corridors, support_points, origin, along, height)
     if plane is None:
         return None
-    elevation, grade = plane
+    elevation, grade, cross_grade = plane
     walks = tuple(
         (id(line), area)
         for line, tags in upper
@@ -269,6 +281,7 @@ def _fit_rail_cover(footprint, layer, upper, lower, blocked, height):
         grade,
         walks,
         supports,
+        cross_grade,
     )
 
 
