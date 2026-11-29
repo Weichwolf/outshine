@@ -1,0 +1,5 @@
+{"case": "braunschweig-baseline", "aurora_peak": 0.192447692155838, "aurora_integrated_rgb": [12813.023137189448, 9754.831195456674, 2217.3051528888827]}
+{"case": "auckland-baseline", "aurora_peak": 0.17493602633476257, "aurora_integrated_rgb": [18576.41709370073, 932.598620905861, 2714.0966508458205]}
+{"case": "braunschweig-cloud", "aurora_peak": 0.0005617710412479937, "aurora_integrated_rgb": [17.16578560580399, 12.893039464444797, 2.9283635283874725]}
+{"case": "braunschweig-quiet", "aurora_peak": 0.00011509604519233108, "aurora_integrated_rgb": [0.45456469696995927, 0.023542221772185616, 0.006078640885837972]}
+{"case": "braunschweig-daylight", "aurora_peak": 0, "aurora_integrated_rgb": [0, 0, 0]}
