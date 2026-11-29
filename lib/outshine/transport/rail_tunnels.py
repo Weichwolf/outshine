@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from itertools import pairwise
+from itertools import chain, pairwise
 from types import SimpleNamespace
 
 import numpy as np
@@ -16,6 +16,7 @@ from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import clip_route_areas, terrain_triangles
 from outshine.terrain.lattice import axes, corridor_lattice, terrain_height
 
+from .bridge_passages import PROFILE_SPACING_M
 from .elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
 from .passage_pavement import GroundSections
 from .rail_approaches import (
@@ -28,7 +29,11 @@ from .rail_approaches import (
 from .rail_ballast import RailBoreConnection
 from .rail_hardware import RailRecipe, bake_rail_sleepers, build_rail_hardware
 from .rail_routes import ground_rail_extensions, surface_rail_courses
-from .rail_turnouts import MINIMUM_TURN_RADIUS_M, TURN_CHORD_ERROR_M
+from .rail_turnouts import (
+    ALIGNMENT_ALLOWANCE_M,
+    MINIMUM_TURN_RADIUS_M,
+    TURN_CHORD_ERROR_M,
+)
 from .road_tunnels import (
     LINING_DEPTH,
     TerrainTunnel,
@@ -109,8 +114,8 @@ def tunnel_alignments(graph, project, courses):
         return
     keys = set(portals.values())
     leads = defaultdict(set)
-    for chain, _ in courses:
-        for nodes in (chain, chain[::-1]):
+    for course, _ in courses:
+        for nodes in (course, course[::-1]):
             for i, (first, next_node) in enumerate(pairwise(nodes)):
                 key = first, next_node.point
                 if key in keys:
@@ -669,18 +674,55 @@ def _context_tie(lead, extent, formations, ports, outside_height):
     return replace(tie, formation=None) if tie is not None else None
 
 
-def _fit_context_bore(
-    route, extent, formations, protected, occupied, vertices, outside_height
+def _portal_adjustments(layout, occupied):
+    line, stations = layout
+    reach = float(np.ceil(2 * RAIL_BORE_WIDTH_M))
+    original = np.asarray(line.coords)
+    knots = np.r_[0, np.cumsum(np.linalg.norm(np.diff(original, axis=0), axis=1))]
+    for portal in stations:
+        if not reach < portal < line.length - reach:
+            continue
+        section = substring(line, portal - reach, portal + reach)
+        collision = section.buffer(
+            RAIL_BORE_WIDTH_M / 2, cap_style="flat", join_style="mitre"
+        ).intersection(occupied)
+        if collision.is_empty:
+            continue
+        point = np.asarray(line.interpolate(portal).coords[0])
+        direction = np.subtract(
+            line.interpolate(portal + PROFILE_SPACING_M / 2).coords[0],
+            line.interpolate(portal - PROFILE_SPACING_M / 2).coords[0],
+        )
+        length = np.linalg.norm(direction)
+        if length <= CONTACT_TOLERANCE_M:
+            continue
+        normal = direction[::-1] * [1, -1] / length
+        side = (np.asarray(collision.centroid.coords[0]) - point) @ normal
+        if abs(side) <= CONTACT_TOLERANCE_M:
+            continue
+        normal *= -np.sign(side)
+        count = 1 + 2 * int(np.ceil(reach / PROFILE_SPACING_M))
+        extra = np.linspace(portal - reach, portal + reach, count)
+        gaps = abs(extra[:, None] - knots)
+        extra = extra[gaps.min(axis=1) > PROFILE_SPACING_M / 20]
+        sampled = np.sort(np.r_[knots, extra])
+        points = shapely.get_coordinates(shapely.line_interpolate_point(line, sampled))
+        window = np.clip((sampled - portal) / reach, -1, 1)
+        weight = (1 + np.cos(np.pi * window)) / 2
+        for distance in ALIGNMENT_ALLOWANCE_M * np.arange(1, 9) / 8:
+            moved = points + distance * weight[:, None] * normal
+            revised = shapely.LineString(moved)
+            if revised.is_simple and not revised.is_ring:
+                along = np.r_[
+                    0, np.cumsum(np.linalg.norm(np.diff(moved, axis=0), axis=1))
+                ]
+                yield revised, tuple(np.interp(stations, sampled, along))
+
+
+def _fit_context_layout(
+    route, layout, extent, contacts, covers, occupied, vertices, outside_height
 ):
-    peers = {
-        j: f.footprint for j, f in enumerate(formations) if j not in route.replaced
-    }
-    covers = shapely.union_all([protected, *peers.values()])
-    contacts = route.retained
-    design_cover = shapely.union_all(
-        [protected, *(shape for j, shape in peers.items() if j not in contacts)]
-    )
-    layout = _bore_route(route)
+    design_cover, protected_cover = covers
     corridor = layout[0].buffer(
         RAIL_BORE_WIDTH_M + CONTACT_TOLERANCE_M,
         cap_style="square",
@@ -704,14 +746,14 @@ def _fit_context_bore(
         route=layout,
     )
     if section is None or any(
-        section.footprint.intersection(peers[j]).area > AREA_TOLERANCE_M2
-        for j in contacts
+        section.footprint.intersection(contact).area > AREA_TOLERANCE_M2
+        for contact in contacts
     ):
         return None
     first_tie, last_tie = route.ties
     grades = (-first_tie.grade, last_tie.grade)
     bores = _fixed_bores((section,), (grades,), lattice)
-    products = _rail_tunnel_products((route,), bores, covers)
+    products = _rail_tunnel_products((route,), bores, protected_cover)
     if not products:
         return None
     [product] = products
@@ -728,6 +770,58 @@ def _fit_context_bore(
         clip_bounds=extent.bounds,
         covered_footprint=covered,
     )
+
+
+def _fit_context_bore(
+    route, extent, formations, protected, occupied, vertices, outside_height
+):
+    peers = {
+        j: f.footprint for j, f in enumerate(formations) if j not in route.replaced
+    }
+    contacts = tuple(peers[j] for j in sorted(route.retained))
+    design_cover = shapely.union_all(
+        [protected, *(shape for j, shape in peers.items() if j not in route.retained)]
+    )
+    covers = design_cover, shapely.union_all([protected, *peers.values()])
+    layout = _bore_route(route)
+    for trial in chain((layout,), _portal_adjustments(layout, occupied)):
+        product = _fit_context_layout(
+            route, trial, extent, contacts, covers, occupied, vertices, outside_height
+        )
+        if product is not None:
+            return product
+    return None
+
+
+def _context_lead_trials(leads, extent, extend):
+    yield leads
+    extensions, next_ends = [], []
+    for lead in leads:
+        extended = (
+            lead
+            if extent.covers(shapely.Point(lead.coords[0]))
+            else extend(lead, RAIL_APPROACH_REACH_M)
+        )
+        extensions.append(extended)
+        if len(extended.coords) == len(lead.coords):
+            next_ends.append(lead)
+            continue
+        first_new = extended.coords[len(lead.coords)]
+        distance = shapely.Point(lead.coords[-1]).distance(shapely.Point(first_new))
+        station = (
+            np.ceil((lead.length + distance) / PROFILE_SPACING_M) * PROFILE_SPACING_M
+        )
+        end = min(
+            extended.length,
+            RAIL_APPROACH_REACH_M,
+            station,
+        )
+        next_ends.append(substring(extended, 0, end))
+    previous = leads
+    for trial in (tuple(next_ends), tuple(extensions)):
+        if trial != previous:
+            yield trial
+            previous = trial
 
 
 def _context_bores(
@@ -752,15 +846,7 @@ def _context_bores(
             shapely.Point(leads[1].coords[0])
         ):
             axis, leads = shapely.reverse(axis), leads[::-1]
-        for extended in (False, True):
-            trial = tuple(
-                extend(lead, RAIL_APPROACH_REACH_M)
-                if extended and not extent.covers(shapely.Point(lead.coords[0]))
-                else lead
-                for lead in leads
-            )
-            if extended and trial == leads:
-                break
+        for trial in _context_lead_trials(leads, extent, extend):
             ties = tuple(
                 _context_tie(lead, extent, formations, ports, outside_height)
                 for lead in trial

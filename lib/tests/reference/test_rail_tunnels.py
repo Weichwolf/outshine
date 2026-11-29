@@ -28,6 +28,7 @@ from outshine.transport.rail_routes import surface_rail_courses
 from outshine.transport.rail_tunnels import (
     RAIL_BORE_CLEARANCE_M,
     RAIL_BORE_WIDTH_M,
+    plan_rail_tunnels,
 )
 from outshine.transport.rail_turnouts import TrackLayout
 from outshine.transport.road_tunnels import fit_floor, prepare_tunnel
@@ -204,6 +205,37 @@ class RailTunnelTest(unittest.TestCase):
         for y in (-0.75, 0.75):
             self.assertTrue(np.all(rail(np.c_[x, np.full_like(x, y)]) > floor))
         self.assertTrue(np.all(np.isneginf(rail([[-41, 0.75], [41, 0.75]]))))
+
+    def test_context_bore_clears_a_portal_conflict_with_its_anchors_fixed(self):
+        scene = self._scene((64,), 8)
+        self._crop_rail_graph(scene)
+        extent = shapely.box(-25, -25, 25, 25)
+        obstacle = shapely.box(-33.2, -2.05, -32.8, -1.9)
+        vertices, quads = terrain_grid(scene, 25)
+        bores, _ = plan_rail_tunnels(
+            scene.transport_graph,
+            scene.metric,
+            (),
+            (),
+            extent,
+            (shapely.box(-3.25, -25, 3.25, 25),),
+            (obstacle,),
+            vertices,
+            quads,
+            scene.height,
+            features=scene.features,
+            frozen=(),
+            context_graph=scene.rail_context_graph,
+            outside_height=scene.height,
+        )
+        [tunnel] = bores
+        points = tunnel.bore.points
+        outline = shapely.Polygon(np.r_[points[:, 0, :2], points[::-1, -1, :2]])
+        self.assertFalse(outline.intersects(obstacle))
+        np.testing.assert_allclose(
+            points[[0, -1]].mean(axis=1)[:, :2], [[-55, 0], [55, 0]], atol=1e-8
+        )
+        self.assertEqual(tunnel.bore.clearance, RAIL_BORE_CLEARANCE_M)
 
     def test_cover_fit_preserves_rail_ties_when_the_hill_is_too_low(self):
         meshes = assemble(self._scene((60,), 3), 61)
