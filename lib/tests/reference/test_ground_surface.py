@@ -24,6 +24,25 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_rail_bed_overlap_keeps_the_clear_part_of_an_independent_track(self):
+        rail = {"class": "rail", "subclass": "rail"}
+        main = LineString([(-48, 0), (48, 0)])
+        siding = LineString([(-40, 2.7), (-13, 2.7), (-3, 6), (38, 6)])
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[("transportation", axis, rail) for axis in (main, siding)],
+        )
+        meshes = assemble(source, 50)
+        for x in np.linspace(-45, 45, 19):
+            self.assertAlmostEqual(
+                support_height(meshes["rail ballast"], (x, 0)).max(), 0.18
+            )
+        for x in np.linspace(0, 36, 19):
+            self.assertAlmostEqual(
+                support_height(meshes["rail ballast"], (x, 6)).max(), 0.18
+            )
+        self.assertEqual(support_height(meshes["rail ballast"], (-30, 2.7)).size, 0)
+
     def test_mapped_dirt_road_keeps_its_grade_and_blends_into_the_shoulder(self):
         dirt = LineString([(-15, 0), (15, 0)])
         paved = LineString([(5, -15), (5, 15)])
