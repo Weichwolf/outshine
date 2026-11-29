@@ -17,6 +17,42 @@
         {"form": "pondweed", "taxon": "Potamogeton crispus", "depth_m": [0.40, 3.0], "shoots_per_m2": 12},
         {"form": "stonewort", "taxon": "Chara spp.", "depth_m": [1.5, 6.9], "depth_fade_m": [1.55, 1.35], "shoots_per_m2": 48}
       ],
+      "waterline_stands": [
+        {
+          "form": "water lily",
+          "taxon": "Nymphaea alba",
+          "reference": "Figure 8, south indentation east of the U-Bahn bridge, and appendix. The approximate stand was registered to Figure 6 and the pinned shoreline. Extent, depth band and density are inferred.",
+          "depth_m": [0.18, 2.8],
+          "shoots_per_m2": 8,
+          "lon_lat": [
+            [16.508728, 48.226315],
+            [16.508786, 48.226355],
+            [16.508866, 48.226344],
+            [16.508973, 48.226322],
+            [16.509047, 48.226300],
+            [16.509042, 48.226251],
+            [16.508906, 48.226242],
+            [16.508797, 48.226264]
+          ]
+        },
+        {
+          "form": "lake bulrush",
+          "taxon": "Schoenoplectus lacustris",
+          "reference": "Figure 9 and appendix. The indicated submerged and emergent stands are around mapped islands west of the U-Bahn bridge. The approximate extent was registered to Figure 6. Depth band and density are inferred.",
+          "depth_m": [0.02, 1.85],
+          "shoots_per_m2": 36,
+          "lon_lat": [
+            [16.506897, 48.227103],
+            [16.506931, 48.227202],
+            [16.507060, 48.227229],
+            [16.507187, 48.227201],
+            [16.507265, 48.227131],
+            [16.507227, 48.227054],
+            [16.507101, 48.227018],
+            [16.506976, 48.227038]
+          ]
+        }
+      ],
       "cover_zones": [
         {
           "id": "ASP04",
@@ -391,6 +427,51 @@
       "water_eye_offset_m": -3.94,
       "heading_deg": 175,
       "pitch_deg": -17,
+      "utc": "2023-06-26T10:00:00Z"
+    },
+    {
+      "id": "AspernerSee-Lilies-Above",
+      "origin": "AspernerSee",
+      "offset_east_north_m": [242.8, -25.2],
+      "water_eye_offset_m": 0.56,
+      "heading_deg": 234,
+      "pitch_deg": -14,
+      "utc": "2023-06-26T10:00:00Z"
+    },
+    {
+      "id": "AspernerSee-Lilies-Above-Step",
+      "origin": "AspernerSee",
+      "offset_east_north_m": [242.436, -25.465],
+      "water_eye_offset_m": 0.56,
+      "heading_deg": 234,
+      "pitch_deg": -14,
+      "utc": "2023-06-26T10:00:00.65Z"
+    },
+    {
+      "id": "AspernerSee-Lilies-Below",
+      "origin": "AspernerSee",
+      "offset_east_north_m": [242.8, -25.2],
+      "water_eye_offset_m": -0.48,
+      "heading_deg": 234,
+      "pitch_deg": 4,
+      "utc": "2023-06-26T10:00:00Z"
+    },
+    {
+      "id": "AspernerSee-Bulrush-Above",
+      "origin": "AspernerSee",
+      "offset_east_north_m": [109.6, 62.5],
+      "water_eye_offset_m": 0.47,
+      "heading_deg": 303,
+      "pitch_deg": -5,
+      "utc": "2023-06-26T10:00:00Z"
+    },
+    {
+      "id": "AspernerSee-Bulrush-Below",
+      "origin": "AspernerSee",
+      "offset_east_north_m": [109.6, 62.5],
+      "water_eye_offset_m": -0.52,
+      "heading_deg": 303,
+      "pitch_deg": -4,
       "utc": "2023-06-26T10:00:00Z"
     },
     {

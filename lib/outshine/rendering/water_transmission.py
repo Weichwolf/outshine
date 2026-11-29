@@ -5,6 +5,7 @@ import numpy as np
 from outshine.materials.palette import WATER_IOR, surface_properties
 from outshine.rendering.water_reflection import camera_axes
 from outshine.vegetation.plant_sites import scatter_mesh
+from outshine.vegetation.waterline_plants import LILY_UNDERSIDE
 from outshine.water.optics import BED_MATERIAL, body_optics, daylight
 from outshine.water.shore_grade import smoothstep
 
@@ -95,6 +96,14 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside):
         normals = vertex_normals(vertices, faces)
         yield BED_MATERIAL, vertices, faces, np.maximum(0, normals @ sun_inside)
 
+    _, submerged = world.waterline_geometry.get(id(body), ((), ()))
+    for name, vertices, faces in submerged:
+        # The floating leaf already supplies this silhouette at the interface.
+        if name == LILY_UNDERSIDE:
+            continue
+        cosine = 0.7 * np.abs(vertex_normals(vertices, faces) @ sun_inside) + 0.12
+        yield name, vertices, faces, cosine
+
     for _, geometry, instances in world.bed_plants(body, bed):
         aperture, _ = flat_aperture(world.eye, level, instances[:, :3])
         x, y, forward = ((aperture - world.eye) @ clip_matrix.T).T
@@ -132,6 +141,11 @@ def aperture_geometry(world, direct_sun):
     sun_plane = world.sun[:2] / WATER_IOR
     sun_inside = np.r_[sun_plane, np.sqrt(1 - sun_plane @ sun_plane)]
     for body, bed in world.water_beds:
+        if (
+            body.profile is not None
+            or (body.water_class, body.source_id) not in world.water_optics
+        ):
+            continue
         level = float(body.heights(world.source, world.eye[None, :2])[0])
         if world.eye[2] <= level + 0.01:
             continue

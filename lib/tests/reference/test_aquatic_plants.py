@@ -4,7 +4,11 @@ from unittest import TestCase
 import numpy as np
 import shapely
 from outshine.places.sources import covering_tiles
-from outshine.terrain.ground_surface import surface_elevations
+from outshine.rendering.water_transmission import capture_meshes
+from outshine.terrain.ground_surface import (
+    indexed_surface_elevations,
+    surface_elevations,
+)
 from outshine.vegetation.aquatic_plants import (
     REACH_M,
     SURFACE_GAP_M,
@@ -14,6 +18,14 @@ from outshine.vegetation.aquatic_plants import (
 )
 from outshine.vegetation.aquatic_shoots import submerged_shoot
 from outshine.vegetation.plant_sites import scatter_mesh
+from outshine.vegetation.waterline_plants import (
+    LEAF_DRAFT_M,
+    WaterlineStand,
+    waterline_meshes,
+)
+from outshine.vegetation.waterline_plants import (
+    REACH_M as WATERLINE_REACH_M,
+)
 from outshine.water.optics import DEFAULT_OPTICS
 from outshine.water.water_bed import inferred_beds
 from outshine.water.water_surface import WaterBody
@@ -111,3 +123,115 @@ class AquaticPlantsTest(TestCase):
                 set(map(tuple, far["stonewort"][0])),
                 set(map(tuple, near["stonewort"][0])),
             )
+
+
+class WaterlinePlantsTest(TestCase):
+    def setUp(self):
+        lat, lon = 48.226, 16.507
+        self.source = SimpleNamespace(
+            lat=lat,
+            lon=lon,
+            metres=np.array([74300, 111180]),
+            datum=150,
+            receipts=[
+                {"kind": "vector", "tile": tile}
+                for tile in covering_tiles(lat, lon, 65, 14)
+            ],
+        )
+        extent = shapely.box(-33, -30, 33, 30)
+        xy = np.asarray(extent.exterior.coords)[:4]
+        self.bed = (
+            np.column_stack((xy, -0.98 + 0.005 * xy[:, 0])),
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        self.body = WaterBody(extent, 0, water_class="pond")
+        self.exclusion = shapely.box(-8, -3, -1, 8)
+        self.zone = shapely.box(-31, -27, 31, 27)
+
+    def plants(self, name, eye):
+        geo = np.asarray(self.zone.exterior.coords) / self.source.metres + [
+            self.source.lon,
+            self.source.lat,
+        ]
+        stand = WaterlineStand(name, tuple(map(tuple, geo)), (0.1, 2.1), 4)
+        above, below = waterline_meshes(
+            self.source, self.body, self.bed, self.exclusion, eye, 2083, (stand,)
+        )
+        habitat = self.body.footprint.difference(self.exclusion)
+        for part in (above, below):
+            for vertices, _ in part.values():
+                self.assertTrue(
+                    shapely.contains_xy(habitat, *np.asarray(vertices)[:, :2].T).all()
+                )
+        return above, below
+
+    def test_lily_roots_and_floating_leaves_keep_contact_in_overlapping_queries(self):
+        first, second = np.array([-3.0, 0.0]), np.array([1.3, -2.0])
+
+        def roots(eye):
+            above, below = self.plants("water lily", eye)
+            petioles = (
+                np.asarray(below["lily petiole"][0]).reshape(-1, 9, 6, 3).mean(axis=2)
+            )
+            roots, tips = petioles[:, 0], petioles[:, -1]
+            self.assertGreater(len(roots), 30)
+            np.testing.assert_allclose(
+                roots[:, 2],
+                indexed_surface_elevations(self.bed)(roots[:, :2]),
+                atol=1e-10,
+            )
+            surface = self.body.heights(self.source, tips[:, :2])
+            np.testing.assert_allclose(tips[:, 2], surface, atol=1e-5)
+            dry = np.asarray(above["lily petiole"][0]).reshape(-1, 2, 6, 3).mean(axis=2)
+            wet = np.asarray(below["water lily underside"][0]).reshape(
+                len(roots), -1, 3
+            )
+            np.testing.assert_allclose(dry[:, 0], tips, atol=1e-10)
+            np.testing.assert_allclose(
+                wet[:, 0], tips - [0, 0, LEAF_DRAFT_M], atol=1e-10
+            )
+            return roots
+
+        a, b = roots(first), roots(second)
+        a = a[np.linalg.norm(a[:, :2] - second, axis=1) < WATERLINE_REACH_M]
+        b = b[np.linalg.norm(b[:, :2] - first, axis=1) < WATERLINE_REACH_M]
+        self.assertEqual(set(map(tuple, a)), set(map(tuple, b)))
+
+    def test_bulrush_keeps_submerged_and_emergent_stems_in_the_same_stand(self):
+        above, below = self.plants("lake bulrush", np.array([1.0, 0.0]))
+        dry = np.asarray(above["bulrush culm"][0]).reshape(-1, 7, 6, 3)
+        wet = np.asarray(below["bulrush culm"][0]).reshape(-1, 7, 6, 3)
+        self.assertGreater(len(wet), len(dry))
+        self.assertGreater(len(dry), 20)
+        self.assertTrue(above["bulrush spikelets"][1])
+        roots = wet[:, 0].mean(axis=1)
+        np.testing.assert_allclose(
+            roots[:, 2], indexed_surface_elevations(self.bed)(roots[:, :2]), atol=1e-10
+        )
+        surface = set(map(tuple, np.round(wet[:, -1].reshape(-1, 3), 10)))
+        self.assertLessEqual(
+            set(map(tuple, np.round(dry[:, 0].reshape(-1, 3), 10))), surface
+        )
+
+    def test_shallow_refraction_keeps_stems_and_uses_the_surface_leaf_silhouette(self):
+        triangle = np.array(
+            [[0.0, 0.0, -0.004], [0.1, 0.0, -0.004], [0.1, 0.1, -0.004]]
+        )
+        faces = np.array([[0, 1, 2]])
+        meshes = (
+            ("water lily underside", triangle, faces),
+            ("lily petiole", triangle - [0, 0, 0.15], faces),
+        )
+        world = SimpleNamespace(
+            eye=np.array([0.0, 0.0, 0.55]),
+            waterline_geometry={id(self.body): ((), meshes)},
+            bed_plants=lambda body, bed: (),
+        )
+        names = [
+            name
+            for name, *_ in capture_meshes(
+                world, self.body, self.bed, 0.0, np.eye(3), np.array([0.0, 0.0, 1.0])
+            )
+        ]
+        self.assertIn("lily petiole", names)
+        self.assertNotIn("water lily underside", names)
