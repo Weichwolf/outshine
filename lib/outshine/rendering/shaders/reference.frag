@@ -39,8 +39,8 @@ uniform sampler2D cloudSunMap;
 uniform float cloudSunMapScale;
 uniform float cloudSunMapTopM;
 uniform vec3 cloudSunMapOrigin;
-uniform vec3 cloudVeil;
-uniform vec3 cloudVeilAirlight;
+uniform vec3 visibilityLayers[2];
+uniform vec3 visibilityAirlight;
 uniform float glassIor;
 uniform bool waterSurface;
 uniform float waterIor;
@@ -343,6 +343,14 @@ vec3 transmittedScene(vec3 fallback, vec3 view, vec3 normal, vec3 base) {
   return mix(fallback, transmitted, flatSample.a);
 }
 
+float visibilityDepth(vec3 ray, float start, float end) {
+  float depth = 0.;
+  for (int i = 0; i < 2; ++i)
+    if (visibilityLayers[i].z > 0.)
+      depth += cloudVeilDepth(visibilityLayers[i], eyeKm, ray.z, start, end);
+  return depth;
+}
+
 void main(){
   if (shadowPass) { gl_FragDepth=gl_FragCoord.z; return; }
   if (reflectionCapture && dot(reflectionClip,vec4(point,1.))<0.) discard;
@@ -433,14 +441,13 @@ void main(){
   vec3 light = mix(reflected, transmitted, diffuseTransmission) * directSun * visibility + environment;
   gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
   if (reflectionCapture) {
-    if (cloudVeil.z > 0.) {
+    if (visibilityLayers[0].z > 0.) {
       vec3 ray = -view;
       float end = length(point - eye) * .001;
       float offset = reflectionClip.w - .5 * reflectionTolerance;
       float start = clamp(-.001 * (dot(eye, reflectionClip.xyz) + offset) /
                           max(dot(ray, reflectionClip.xyz), 1e-6), 0., end);
-      float depth = cloudVeilDepth(cloudVeil, eyeKm, ray.z, start, end);
-      light = mix(cloudVeilAirlight, light, exp(-depth));
+      light = mix(visibilityAirlight, light, exp(-visibilityDepth(ray, start, end)));
     }
     colour=vec4(light,1.);
     return;
@@ -494,9 +501,7 @@ void main(){
   vec3 airlight = texture(skyView, vec2(hazeUv.U, hazeUv.V)).rgb *
                   (2.5 / 1.2) * solarIrradianceScale;
   light = mix(airlight, light, transmission);
-  if (cloudVeil.z > 0.) {
-    float cloudDepth = cloudVeilDepth(cloudVeil, eyeKm, ray.z, 0., distanceKm);
-    light = mix(cloudVeilAirlight, light, exp(-cloudDepth));
-  }
+  if (visibilityLayers[0].z > 0.)
+    light = mix(visibilityAirlight, light, exp(-visibilityDepth(ray, 0., distanceKm)));
   colour=vec4(linearOutput ? light : pow(filmic(exp2(cameraExposure) * max(light,vec3(0.))),vec3(1./2.2)),1.);
 }

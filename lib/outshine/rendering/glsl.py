@@ -242,6 +242,11 @@ def atmosphere(
     if clouds and environment:
         prog["cloudLayer"].value = clouds.layer
         prog["cloudOriginKm"].value = clouds.origin_km
+        prog["cloudOvercastMix"].value = (
+            float(clouds.kind == 2)
+            if clouds.overcast_mix is None
+            else clouds.overcast_mix
+        )
     textures = []
     for i, (key, size) in enumerate(
         (
@@ -790,6 +795,11 @@ def draw_surfaces(
         batch.vao.render(instances=len(batch.placements))
 
 
+def set_visibility_layers(program, world, eye_m):
+    layers = [layer.parameters(eye_m) for layer in world.visibility_layers]
+    program["visibilityLayers"].value = (layers + [(0.0, 0.0, 0.0)] * 2)[:2]
+
+
 def capture_reflections(
     ctx, prog, draws, textures, terrain, world, projection_matrix, planes
 ):
@@ -824,10 +834,10 @@ def capture_reflections(
             )
             reflected_eye = (mirror @ np.r_[world.eye, 1.0])[:3]
             prog["eye"].value = tuple(reflected_eye)
-            if world.cloud_veil:
+            if world.visibility_layers:
                 altitude = reflected_eye[2] + world.source.datum
                 prog["eyeKm"].value = EARTH_RADIUS_KM + altitude * 0.001
-                prog["cloudVeil"].value = world.clouds.veil_parameters(altitude)
+                set_visibility_layers(prog, world, altitude)
             prog["reflectionClip"].value = (
                 *plane.normal,
                 plane.offset + LEVEL_TOLERANCE_M / 2,
@@ -837,11 +847,10 @@ def capture_reflections(
             )
     prog["reflectionCapture"].value = False
     prog["eye"].value = tuple(world.eye)
-    if world.cloud_veil:
-        prog["eyeKm"].value = (
-            EARTH_RADIUS_KM + (world.eye[2] + world.source.datum) * 0.001
-        )
-        prog["cloudVeil"].value = world.cloud_veil
+    if world.visibility_layers:
+        altitude = world.eye[2] + world.source.datum
+        prog["eyeKm"].value = EARTH_RADIUS_KM + altitude * 0.001
+        set_visibility_layers(prog, world, altitude)
     capture.release()
     depth.release()
     placeholder.release()
@@ -991,9 +1000,9 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         else (0, 0, 0)
     )
     prog["cloudSunMap"].value = 11
-    prog["cloudVeil"].value = world.cloud_veil or (0, 0, 0)
-    prog["cloudVeilAirlight"].value = (
-        cloud_veil_radiance(radiance) if world.cloud_veil else (0, 0, 0)
+    set_visibility_layers(prog, world, world.eye[2] + world.source.datum)
+    prog["visibilityAirlight"].value = (
+        cloud_veil_radiance(radiance) if world.visibility_layers else (0, 0, 0)
     )
     sun_map_texture = None
     if cloud_map is not None:

@@ -127,8 +127,14 @@ from outshine.water.water_bed import inferred_beds, nearshore_bed
 from outshine.water.water_surface import water_bodies
 from outshine.water.waves import water_waves
 from outshine.weather.air_profile import aerosol_extinction, direct_sun_transmission
-from outshine.weather.cloud_profile import cloud_profile
+from outshine.weather.cloud_profile import (
+    cloud_base_km,
+    cloud_profile,
+    observed_cloud_profile,
+)
 from outshine.weather.geomagnetic import GeomagneticActivity
+from outshine.weather.series import WeatherState
+from outshine.weather.visibility import rain_veil
 from outshine.world.celestial import celestial_bodies
 from outshine.world.dry_pan import mapped_dry_pan
 from outshine.world.mesh import assemble, terrain_grid
@@ -585,6 +591,8 @@ class ReferenceScene:
             else None
         )
         self.weather = place.get("weather", config.get("weather", "clear"))
+        observed = place.get("observed_weather")
+        weather_state = WeatherState(**observed) if observed is not None else None
         self.water_waves = water_waves(
             self.detail_frame,
             utc.timestamp(),
@@ -630,20 +638,34 @@ class ReferenceScene:
                 level - z, body_optics(body, self.water_optics), slope
             )
         surface_weather = place.get("surface_weather", config.get("surface_weather"))
-        self.clouds = cloud_profile(
-            self.weather,
-            place["longitude"],
-            place["latitude"],
-            xy,
-            (utc - datetime.fromisoformat(config["utc"])).total_seconds(),
-            config["seed"],
-            surface_weather=surface_weather,
-        )
-        self.cloud_veil = (
-            self.clouds.veil_parameters(z + self.source.datum)
-            if self.weather == "overcast" and surface_weather is not None
-            else None
-        )
+        self.visibility_layers = []
+        if weather_state is None:
+            self.clouds = cloud_profile(
+                self.weather,
+                place["longitude"],
+                place["latitude"],
+                xy,
+                (utc - datetime.fromisoformat(config["utc"])).total_seconds(),
+                config["seed"],
+                surface_weather=surface_weather,
+            )
+            if self.weather == "overcast" and surface_weather is not None:
+                self.visibility_layers.append(self.clouds.veil_layer())
+        else:
+            self.clouds = observed_cloud_profile(
+                weather_state, place["longitude"], place["latitude"], xy, config["seed"]
+            )
+            layer = self.clouds.veil_layer()
+            if layer.extinction_per_km > 0:
+                self.visibility_layers.append(layer)
+            if weather_state.rain_mm_h > 0:
+                self.visibility_layers.append(
+                    rain_veil(
+                        weather_state.elevation_m,
+                        cloud_base_km(**weather_state.surface_weather),
+                        weather_state.rain_mm_h,
+                    )
+                )
         self.direct_sun_transmission = direct_sun_transmission(
             z + self.source.datum, self.sun[2], self.aerosol_extinction
         )

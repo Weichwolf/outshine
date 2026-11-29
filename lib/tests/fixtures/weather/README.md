@@ -42,6 +42,55 @@ substitute its output directory and source pin file, and compare the resulting
 geometry cache comes from the inherited view. Record image verdicts, changed
 evidence and reproducibility gaps in the corpus issue.
 
+## Time series replay
+
+The pinned Cajas receipt spans 20–22 August 2023 and includes the photograph's
+local capture time, 16:58:44 in Ecuador. The provider records surface values
+and cloud fractions on its regional ERA5 grid. The fixture adapter converts
+wind bearings to east and north components before interpolation. It places
+each preceding-hour rain amount at the middle of that hour and interpolates
+the resulting rates. Temperature and dew point differences up to 0.2 °C
+are resolved at saturation when the rounded dew point is higher.
+
+The renderer integrates the interpolated wind and infers one representative
+cloud layer from the reported low, mid and high fractions. The low component
+uses the estimated lifting condensation level. The liquid rain rate sets
+optical depth below the cloud base through a Marshall–Palmer drop distribution
+and geometric-optics extinction. A smooth vertical profile distributes the
+rain around the station elevation. Both renderers apply it to the visible
+surface and to the reflected terrain beyond the water. The 10 m wind is a
+transport proxy, and both the vertical structure and local extinction are
+modeled from the regional receipt.
+[Open-Meteo historical data](https://open-meteo.com/en/docs/historical-weather-api)
+
+```sh
+shots=build/shots/2375/timed-toreadora
+weather=(--weather-site ec-cajas-laguna-toreadora
+  --weather-receipt lib/tests/fixtures/weather/toreadora-2023-08-21-era5.json
+  --weather-time 2023-08-21T21:58:44Z
+  --vegetation-atlas build/vegetation-atlas/toreadora)
+nice -n 10 python -m lib.tests.render_places "${weather[@]}" --export-sky --output "$shots/sky"
+cp "$shots/sky/Toreadora-Stand-20230821T215844Z-sky.npz" \
+  "$shots/sky/Toreadora-Stand-20230821T215844Z-dry-sky.npz"
+for backend in glsl blender; do
+  nice -n 10 python -m lib.tests.render_places "${weather[@]}" \
+    --backend "$backend" --sky-dir "$shots/sky" --output "$shots/$backend"
+  nice -n 10 python -m lib.tests.render_places "${weather[@]}" --dry-control \
+    --backend "$backend" --sky-dir "$shots/sky" --output "$shots/$backend"
+done
+```
+
+For the annual numerical check, store one UTC ERA5 receipt per development
+anchor under `build/weather-receipts/2025` using the site ID as the file stem.
+Include the original query in `source` and the provider's unit, grid and
+hourly metadata. The report carries hashes, missing IDs and per-site checks.
+
+```sh
+nice -n 10 python -m lib.tests.fixtures.weather.sweep_weather \
+  --receipts build/weather-receipts/2025 --workers 3 \
+  --output build/weather-receipts/annual-weather.json
+```
+
 ## Development anchors
 
 `development.json` adds 228 geodetic anchors to the twelve replayable pilot

@@ -37,6 +37,17 @@ point with `--surface-weather` to estimate the cloud base. The Python API
 takes the same values as `elevation_m`, `temperature_c` and `dew_point_c` in
 its `surface_weather` mapping.
 
+`render_png` also accepts a `WeatherSeries` as `weather_series`. Use the
+same series across frames so cloud advection integrates wind from the same
+start. The CLI reads the constructor fields from a JSON file through
+`--weather-series`. Supply one `elevation_m` and equally sized arrays for
+`times` with timezone offsets, `temperature_c`, `dew_point_c`, `cloud_cover`,
+`cloud_cover_low`, `cloud_cover_mid`, `cloud_cover_high`, `rain_mm_h`,
+`wind_east_m_s` and `wind_north_m_s`. Cloud cover values are fractions from
+zero to one. Wind components point in the direction of transport. Scenario
+times need to fall between the first and last samples.
+[Dated weather replay](tests/fixtures/weather/README.md#time-series-replay)
+
 At night, stars use the packaged Hipparcos subset. The camera can take a
 measured V-band night sky brightness in magnitudes per square arcsecond via
 `--sky-brightness` or the `sky_brightness_mag_arcsec2` argument to `render_png`.

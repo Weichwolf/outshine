@@ -8,8 +8,8 @@ import numpy as np
 from outshine.rendering.blender_air import (
     attenuate_colour,
     capture_linear,
-    cloud_veil_depth,
     math_node,
+    visibility_depth,
 )
 from outshine.weather.air_profile import EARTH_RADIUS_KM
 from outshine.weather.cloud_profile import SUN_MAP_RADIUS_KM
@@ -108,9 +108,10 @@ def reflected_veil(tree, surface, colour, world, plane, airlight):
     start = math_node(
         tree, "MULTIPLY", math_node(tree, "MINIMUM", fraction, 1), distance
     )
-    depth = cloud_veil_depth(
+    depth = visibility_depth(
         tree,
-        world.clouds.veil_parameters(altitude),
+        world.visibility_layers,
+        altitude,
         distance,
         vertical,
         curvature,

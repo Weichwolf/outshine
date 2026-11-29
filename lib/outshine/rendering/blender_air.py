@@ -193,6 +193,19 @@ def cloud_veil_depth(tree, parameters, distance, vertical, curvature, *, start=0
     return math_node(tree, "MULTIPLY", optical_length, 0.5 * extinction)
 
 
+def visibility_depth(tree, layers, eye_m, distance, vertical, curvature, *, start=0.0):
+    depths = [
+        cloud_veil_depth(
+            tree, layer.parameters(eye_m), distance, vertical, curvature, start=start
+        )
+        for layer in layers
+    ]
+    depth, *remaining = depths
+    for other in remaining:
+        depth = math_node(tree, "ADD", depth, other)
+    return depth
+
+
 def attenuate_colour(
     tree,
     surface,
@@ -373,7 +386,9 @@ def configure_aerial(
         tree, colour, airlight.outputs["Image"], molecular, aerosol_depth
     )
     if cloud_airlight is not None:
-        depth = cloud_veil_depth(tree, world.cloud_veil, distance, vertical, curvature)
+        depth = visibility_depth(
+            tree, world.visibility_layers, eye_altitude_m, distance, vertical, curvature
+        )
         has_surface = math_node(
             tree, "LESS_THAN", surface.outputs["Depth"], scene.camera.data.clip_end
         )
