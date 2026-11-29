@@ -30,7 +30,7 @@ PYTHONPATH="$PWD/lib:$PWD" OPENBLAS_NUM_THREADS=1 nice -n 10 \
 bash "$review_dir/replay-kirigamine-day.sh"
 ```
 
-The 2025 numerical report covers 216 development anchors and 1,892,160 site-hours. It records the weather checks, the exact receipt hashes, and the remaining 24 sites. The source data are ERA5 weather served by Open-Meteo, with provider queries and grid metadata retained.
+The 2025 numerical report covers all 240 development anchors and 2,102,400 site-hours. It records the weather checks and exact receipt hashes. The independent holdouts are reserved for the recipe freeze. The source data are ERA5 weather served by Open-Meteo, with provider queries and grid metadata retained.
 
 ```sh
 mkdir -p build/weather-receipts/2025
@@ -41,3 +41,5 @@ PYTHONPATH="$PWD/lib:$PWD" nice -n 10 build/reference-python/bin/python \
 ```
 
 [Copernicus ERA5](https://doi.org/10.24381/cds.adbb2d47) · [Open-Meteo historical weather API](https://open-meteo.com/en/docs/historical-weather-api)
+
+[Opened 24-hour sequence and measurements](24h/)
