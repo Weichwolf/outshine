@@ -1,5 +1,7 @@
 """Generate a single bed and switch assembly for overlapping ground tracks."""
 
+from dataclasses import dataclass, replace
+
 import numpy as np
 import shapely
 
@@ -8,10 +10,26 @@ from outshine.geometry.sampling import SurfaceSampler
 from .elevated_rail import BALLAST_WIDTH
 from .rail_approaches import RailFormation
 from .rail_ballast import fit_shared_ballast
-from .rail_switch_hardware import plan_switch_hardware, switch_meshes
-from .rail_turnouts import track_layout
+from .rail_switch_hardware import SwitchHardware, plan_switch_hardware, switch_meshes
+from .rail_turnouts import TrackLayout, track_layout
 
 ALIGNMENT_ALLOWANCE_M = 0.20
+STEM_TOLERANCE_M = 2e-5
+
+
+@dataclass(frozen=True, slots=True)
+class _SwitchBed:
+    layout: TrackLayout
+    formation: RailFormation
+    hardware: SwitchHardware
+
+    def product(self):
+        return self.formation, switch_meshes(
+            self.hardware,
+            self.layout,
+            self.formation.footprint,
+            self.formation.surface.mesh,
+        )
 
 
 def _clip_axes(axes, domain):
@@ -19,6 +37,92 @@ def _clip_axes(axes, domain):
     return parts[
         (shapely.get_type_id(parts) == 1) & (shapely.length(parts) >= BALLAST_WIDTH)
     ]
+
+
+def _fit_switch_bed(outline, layout, axes, height, tunnels):
+    hardware = plan_switch_hardware(layout, axes, outline)
+    if hardware is None:
+        return None
+    try:
+        mesh, _ = fit_shared_ballast(outline, axes, height, tunnels)
+        surface = SurfaceSampler(mesh, xy_tolerance_m=3e-6, height_tolerance_m=4e-6)
+    except ValueError:
+        return None
+    centre = np.asarray(max(axes, key=shapely.length).coords)
+    return _SwitchBed(layout, RailFormation(outline, centre, surface), hardware)
+
+
+def _contains_switch(axes):
+    if len(axes) != 2:
+        return False
+    main, branch = axes
+    start = shapely.Point(main.coords[0])
+    if not shapely.dwithin(start, shapely.Point(branch.coords[0]), STEM_TOLERANCE_M):
+        return False
+    overlap = main.intersection(branch.buffer(STEM_TOLERANCE_M))
+    stem = max(
+        (
+            part.length
+            for part in shapely.get_parts(overlap)
+            if shapely.dwithin(part, start, STEM_TOLERANCE_M)
+        ),
+        default=0.0,
+    )
+    return (
+        stem >= BALLAST_WIDTH
+        and min(main.length, branch.length) - stem >= BALLAST_WIDTH
+    )
+
+
+def _local_switch_outlines(turnouts, allowed, blocked, covered):
+    for switch in turnouts:
+        paths = (switch.main, switch.branch)
+        if not any(path.intersects(covered) for path in paths):
+            continue
+        axes = _clip_axes(paths, allowed)
+        beds = shapely.buffer(
+            axes, BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"
+        )
+        outline = shapely.union_all(beds, grid_size=1e-6).difference(blocked)
+        for part in shapely.get_parts(outline):
+            if part.geom_type != "Polygon" or not part.intersects(covered):
+                continue
+            local = _clip_axes(paths, part.buffer(2e-6).intersection(allowed))
+            if _contains_switch(local):
+                yield replace(switch, main=local[0], branch=local[1]), part
+
+
+def _recover_switch_beds(layout, allowed, blocked, height, tunnels, claimed):
+    covered = shapely.union_all([t.footprint.difference(t.openings) for t in tunnels])
+    fixed = shapely.union_all([bed.formation.footprint for bed in claimed])
+    fitted = []
+    for switch, outline in _local_switch_outlines(
+        layout.turnouts, allowed, blocked, covered
+    ):
+        if outline.intersection(fixed).area > 1e-6:
+            continue
+        neighbours = [
+            bed
+            for bed in fitted
+            if outline.intersection(bed.formation.footprint).area > 1e-6
+        ]
+        footprint = shapely.union_all(
+            [outline, *(bed.formation.footprint for bed in neighbours)], grid_size=1e-6
+        )
+        if (
+            footprint.geom_type != "Polygon"
+            or footprint.intersection(blocked).area > 1e-6
+        ):
+            continue
+        group = TrackLayout(
+            (), (*(turn for bed in neighbours for turn in bed.layout.turnouts), switch)
+        )
+        bed = _fit_switch_bed(footprint, group, group.axes, height, tunnels)
+        if bed is not None:
+            replaced = {id(item) for item in neighbours}
+            fitted = [item for item in fitted if id(item) not in replaced]
+            fitted.append(bed)
+    return fitted
 
 
 def shared_tunnel_rails(candidates, courses, allowed, blocked, tunnels, height):
@@ -45,19 +149,8 @@ def shared_tunnel_rails(candidates, courses, allowed, blocked, tunnels, height):
         local_axes = axes[shapely.covered_by(axes, boundary)]
         if len(local_axes) < 2:
             continue
-        hardware = plan_switch_hardware(layout, local_axes, outline)
-        if hardware is None:
-            continue
-        try:
-            mesh, _ = fit_shared_ballast(outline, local_axes, height, tunnels)
-            surface = SurfaceSampler(mesh, xy_tolerance_m=3e-6, height_tolerance_m=4e-6)
-        except ValueError:
-            continue
-        centre = np.asarray(max(local_axes, key=shapely.length).coords)
-        result.append(
-            (
-                RailFormation(outline, centre, surface),
-                switch_meshes(hardware, layout, outline, mesh),
-            )
-        )
-    return result
+        bed = _fit_switch_bed(outline, layout, local_axes, height, tunnels)
+        if bed is not None:
+            result.append(bed)
+    recovered = _recover_switch_beds(layout, allowed, blocked, height, tunnels, result)
+    return [bed.product() for bed in (*result, *recovered)]
