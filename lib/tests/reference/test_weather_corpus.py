@@ -1,16 +1,74 @@
 import collections
 import datetime
+import json
 import unittest
 from unittest.mock import patch
 
 from lib.tests import render_places
-from lib.tests.fixtures.vegetation.catalog import CONTINENTS
+from lib.tests.fixtures.infrastructure.catalog import load_survey
+from lib.tests.fixtures.vegetation.catalog import CONTINENTS, load_holdout_anchors
 from lib.tests.fixtures.vegetation.catalog import load_sites as vegetation_sites
 from lib.tests.fixtures.vienna.catalog import load_catalog
 from lib.tests.fixtures.weather.catalog import PILOT, load_sites, site_views
 
 
 class WeatherCorpusTest(unittest.TestCase):
+    def test_holdout_reservation_has_distinct_sites_and_preserves_shared_splits(self):
+        reservation = json.loads(PILOT.with_name("holdouts.json").read_text())
+        self.assertEqual(reservation["version"], 1)
+        self.assertEqual(reservation["partition"], "holdout")
+        year = reservation["reference_year"]
+        self.assertEqual(
+            (datetime.date(year + 1, 1, 1) - datetime.date(year, 1, 1)).days, 365
+        )
+        sites = reservation["sites"]
+        self.assertEqual(
+            collections.Counter(site["continent"] for site in sites),
+            dict.fromkeys(CONTINENTS, 10),
+        )
+        development = load_sites()
+        ids = set(development)
+        coordinates = {
+            (site["latitude"], site["longitude"]) for site in development.values()
+        }
+        vegetation = {site["id"]: site for site in load_holdout_anchors()}
+        infrastructure = {window.area: window for window in load_survey()}
+        survey_continents = {
+            "Africa": "AF",
+            "Asia": "AS",
+            "Europe": "EU",
+            "North America": "NA",
+            "Oceania": "OC",
+            "South America": "SA",
+        }
+
+        for site in sites:
+            with self.subTest(site=site["id"]):
+                site_id = site["id"]
+                at = (site["latitude"], site["longitude"])
+                self.assertNotIn(site_id, ids)
+                self.assertNotIn(at, coordinates)
+                ids.add(site_id)
+                coordinates.add(at)
+                self.assertLess(abs(at[0]), 85.05112878)
+                self.assertLess(abs(at[1]), 180)
+                self.assertTrue(site["stratum"])
+                if site["source"] == "vegetation":
+                    anchor = vegetation[site_id]
+                    self.assertEqual(anchor["partition"], "holdout")
+                    self.assertEqual(anchor["continent"], site["continent"])
+                    self.assertEqual(at, (anchor["latitude"], anchor["longitude"]))
+                elif site["source"] == "infrastructure":
+                    window = infrastructure[site_id]
+                    self.assertEqual(window.split, "holdout")
+                    self.assertEqual(
+                        window.continent, survey_continents[site["continent"]]
+                    )
+                    self.assertEqual(at, (window.latitude, window.longitude))
+                else:
+                    self.assertTrue(site["source"].startswith("https://"))
+                    self.assertTrue(site["evidence_lead"].startswith("https://"))
+
     def test_pilot_has_two_replayable_development_sites_per_continent(self):
         sites = load_sites()
         counts = collections.Counter(site["continent"] for site in sites.values())
