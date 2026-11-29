@@ -21,6 +21,57 @@ from shapely.geometry import LineString, MultiLineString, Polygon, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_curved_mapped_footbridge_preserves_the_full_walkable_deck(self):
+        water = box(-42, -100, 42, 100)
+        path = LineString([(-43, 0), (-21, 13), (0, 20), (21, 13), (43, 0)])
+        outline = path.buffer(2.7, cap_style="flat", join_style="mitre")
+        walking = {"class": "path", "subclass": "pedestrian", "surface": "paved"}
+        bridge = {"brunnel": "bridge", "layer": 1}
+        source = SimpleNamespace(
+            height=lambda xy: np.full(len(xy), 1.5),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", water, {}),
+                ("transportation", outline, bridge | {"class": "bridge", "id": 1}),
+                ("transportation", path, walking | bridge),
+                ("transportation", LineString([(-77, -20), (-43, 0)]), walking),
+                ("transportation", LineString([(43, 0), (77, -20)]), walking),
+            ],
+        )
+        model = assemble(source, 76, water_plan=[WaterBody(water, 0.5)])
+        floor = np.max(
+            [
+                indexed_surface_elevations(model[material])(
+                    np.array([[-43.1, -0.06], [0, 18], [0, 20], [43.1, -0.06]])
+                )
+                for material in ("sidewalk", "paving")
+                if material in model
+            ],
+            axis=0,
+        )
+        np.testing.assert_allclose(floor, 1.5, atol=0.01)
+        soffit = support_height(model["bridge deck"], (0, 18)).min()
+        self.assertGreater(soffit, 0.5)
+        self.assertEqual(support_height(model["paving"], (0, 0)).size, 0)
+
+        domain = box(-76, -76, 76, 76)
+        source.features.append(
+            ("transportation", path, bridge | {"class": "rail", "subclass": "rail"})
+        )
+        self.assertEqual(
+            list(plan_water_crossings(source.features, domain, water, source.height)),
+            [],
+        )
+        source.features.pop()
+        source.features.pop()
+        self.assertEqual(
+            list(plan_water_crossings(source.features, domain, water, source.height)),
+            [],
+        )
+
     def test_footbridge_fits_both_banks_with_a_pedestrian_area_at_one_end(self):
         water = box(-12, -100, 12, 100)
         footway = {"class": "path", "subclass": "footway"}

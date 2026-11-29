@@ -41,7 +41,15 @@ def bridge_bank_fitter(source, decks, domain, water, roads, vertices, terrain):
         shapely.dwithin(deck.footprint, domain.boundary, BANK_SHOULDER_M)
         for deck in decks
     ):
-        support = domain.buffer(BANK_SHOULDER_M, join_style="mitre")
+        reach = BANK_SHOULDER_M
+        for deck in decks:
+            if deck.axis is None or not deck.footprint.intersects(domain):
+                continue
+            mouths = shapely.points([deck.axis.coords[0], deck.axis.coords[-1]])
+            outside = shapely.distance(mouths, domain).max()
+            if 0 < outside <= APPROACH_REACH:
+                reach = max(reach, float(outside) + 2 * BANK_SHOULDER_M)
+        support = domain.buffer(reach, join_style="mitre")
         if grid := surface.grid(max(abs(bound) for bound in support.bounds)):
             outside = support.difference(domain)
             routes = [
