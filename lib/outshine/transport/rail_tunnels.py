@@ -21,6 +21,7 @@ from .rail_approaches import (
 from .rail_approaches import (
     RAIL_CONTACT_TOLERANCE_M as CONTACT_TOLERANCE_M,
 )
+from .rail_ballast import RailBoreConnection
 from .rail_hardware import RailRecipe, bake_rail_sleepers, build_rail_hardware
 from .rail_turnouts import MINIMUM_TURN_RADIUS_M, TURN_CHORD_ERROR_M
 from .road_tunnels import (
@@ -33,6 +34,7 @@ from .road_tunnels import (
     tunnel_surface,
 )
 from .route_tiles import geography
+from .shared_rail import refit_rail_bed
 from .tunnel_pair_height import fit_shared_terrain
 from .tunnel_pair_layout import tunnel_routes, upper_routes
 
@@ -57,6 +59,8 @@ class RailTie:
     approach: shapely.LineString
     section: shapely.LineString | None = None
     support: shapely.Geometry | None = None
+    continuation: shapely.LineString | None = None
+    requires_refit: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,7 +195,10 @@ def _retained_tie(lead, index, formation, points):
     edge_knots = shapely.get_coordinates(shapely.intersection(breaks, edge))
     samples = np.vstack((end, np.asarray(edge.coords), edge_knots))
     z = formation.surface.partition_heights(samples)
-    if not np.isfinite(z).all() or np.ptp(z) > CONTACT_TOLERANCE_M:
+    if not np.isfinite(z).all():
+        return None
+    requires_refit = np.ptp(z) > CONTACT_TOLERANCE_M
+    if requires_refit and formation.layout is None:
         return None
     reach = min(outgoing_length, 0.25)
     axis = shapely.LineString((points[0], points[0] + reach * outgoing))
@@ -212,6 +219,8 @@ def _retained_tie(lead, index, formation, points):
         float(np.clip(grade, -MAXIMUM_RAIL_GRADE, MAXIMUM_RAIL_GRADE)),
         approach,
         edge,
+        continuation=shapely.LineString(points),
+        requires_refit=requires_refit,
     )
 
 
@@ -462,7 +471,7 @@ def _prepare_bore(
     return None
 
 
-def _fit_bores(sections, grades, terrain, lattice, frozen, guides):
+def _fixed_bores(sections, grades, lattice):
     clearance = (RAIL_BORE_CLEARANCE_M, RAIL_BORE_CLEARANCE_M)
     limits = {"grade": MAXIMUM_RAIL_GRADE, "grade_change": MAXIMUM_GRADE_CHANGE}
     fits = [
@@ -474,6 +483,12 @@ def _fit_bores(sections, grades, terrain, lattice, frozen, guides):
             tunnel_surface(section, *fit[:2])
             for section, fit in zip(sections, fits, strict=True)
         )
+    return ()
+
+
+def _lift_bores(sections, grades, terrain, lattice, frozen, guides):
+    clearance = (RAIL_BORE_CLEARANCE_M, RAIL_BORE_CLEARANCE_M)
+    limits = {"grade": MAXIMUM_RAIL_GRADE, "grade_change": MAXIMUM_GRADE_CHANGE}
     systems = [
         floor_constraints(section, end, clearance=clearance, **limits)
         for section, end in zip(sections, grades, strict=True)
@@ -501,17 +516,43 @@ def _fit_bores(sections, grades, terrain, lattice, frozen, guides):
     )
 
 
-def _rail_tunnel_products(
-    alignments, sections, covers, terrain, lattice, frozen, guides
+def _coupled_bores(
+    alignments, sections, grades, formations, retained, height, tunnels, overpasses
 ):
-    if any(section is None for section in sections):
-        return ()
-    if len(sections) == 2 and sections[0].footprint.intersects(sections[1].footprint):
-        return ()
-    grades = [
-        (-first.grade, last.grade) for first, last in (a.ties for a in alignments)
-    ]
-    bores = _fit_bores(sections, grades, terrain, lattice, frozen, guides)
+    shared = set.intersection(*(set(item.retained) for item in alignments)) - retained
+    candidates = [i for i in sorted(shared) if formations[i].layout is not None]
+    if len(candidates) != 1:
+        return None
+    [index] = candidates
+    if any(
+        tie.requires_refit and tie.formation != index
+        for item in alignments
+        for tie in item.ties
+    ):
+        return None
+    connections = []
+    for alignment, section, end_grades in zip(
+        alignments, sections, grades, strict=True
+    ):
+        [end] = [i for i, tie in enumerate(alignment.ties) if tie.formation == index]
+        continuation = alignment.ties[end].continuation
+        if continuation is None:
+            return None
+        connections.append(
+            RailBoreConnection(
+                section, continuation, -end, end_grades[1 - end], RAIL_BORE_CLEARANCE_M
+            )
+        )
+    revised = refit_rail_bed(
+        formations[index], connections, height, tunnels, overpasses
+    )
+    if revised is None:
+        return None
+    bed, bores = revised
+    return bores, index, bed
+
+
+def _rail_tunnel_products(alignments, bores, covers):
     if not bores:
         return ()
     products = []
@@ -546,15 +587,17 @@ def plan_rail_tunnels(
     frozen,
     decks=(),
     deck_approaches=(),
+    tunnels=(),
+    overpasses=(),
 ):
     if graph is None or (not formations and not decks):
-        return ()
+        return (), {}
     ports = _deck_ports(graph, project, decks, deck_approaches) if decks else {}
     routes = tuple(
         _matched_alignments(graph, project, courses, formations, deck_ports=ports)
     )
     if not routes:
-        return ()
+        return (), {}
     adjacent = _adjacent_bores(routes)
     faces = terrain_triangles(quads)
     lattice = vertices, faces
@@ -566,6 +609,7 @@ def plan_rail_tunnels(
     _, guides, _, _ = upper_routes(upper, extent, set())
     immutable = shapely.union_all([extent.boundary, *frozen])
     claimed, retained, result = set(), set(), []
+    refitted = {}
     for i, route in enumerate(routes):
         mate = adjacent.get(i)
         groups = (
@@ -602,17 +646,47 @@ def plan_rail_tunnels(
                 )
                 for item in group
             ]
+            if any(section is None for section in sections) or (
+                len(sections) == 2
+                and sections[0].footprint.intersects(sections[1].footprint)
+            ):
+                continue
             if any(
-                section is not None
-                and section.footprint.intersection(peers[j]).area > AREA_TOLERANCE_M2
+                section.footprint.intersection(peers[j]).area > AREA_TOLERANCE_M2
                 for item, section in zip(group, sections, strict=True)
                 for j in item.retained
             ):
                 continue
-            frozen = shapely.union_all([immutable, occupied, *peers.values()])
-            products = _rail_tunnel_products(
-                group, sections, covers, terrain, lattice, frozen, guides
+            grades = [(-item.ties[0].grade, item.ties[1].grade) for item in group]
+            requires_refit = any(
+                tie.requires_refit for item in group for tie in item.ties
             )
+            bores = () if requires_refit else _fixed_bores(sections, grades, lattice)
+            products = _rail_tunnel_products(group, bores, covers)
+            if not bores:
+                coupled = _coupled_bores(
+                    group,
+                    sections,
+                    grades,
+                    formations,
+                    retained,
+                    height,
+                    tunnels,
+                    overpasses,
+                )
+                if coupled is not None:
+                    bores, index, bed = coupled
+                    products = _rail_tunnel_products(group, bores, covers)
+                    if products:
+                        refitted[index] = bed
+                if not products and not requires_refit:
+                    protected_ground = shapely.union_all(
+                        [immutable, occupied, *peers.values()]
+                    )
+                    bores = _lift_bores(
+                        sections, grades, terrain, lattice, protected_ground, guides
+                    )
+                    products = _rail_tunnel_products(group, bores, covers)
             if products:
                 result.extend(products)
                 occupied = shapely.union_all(
@@ -624,7 +698,7 @@ def plan_rail_tunnels(
                 claimed.update(owners)
                 retained.update(contacts)
                 break
-    return tuple(result)
+    return tuple(result), refitted
 
 
 def draw_rail_tunnel(meshes, tunnel, height):

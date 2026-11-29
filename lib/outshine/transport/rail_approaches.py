@@ -15,6 +15,7 @@ from outshine.transport.elevated_rail import deck_rail_mode, track_centreline
 from outshine.transport.endpoint_grades import plan_endpoint_transition
 from outshine.transport.passage_pavement import profile_triangles
 from outshine.transport.rail_hardware import build_rail_hardware
+from outshine.transport.rail_turnouts import TrackLayout
 
 MAXIMUM_RAIL_GRADE = 0.03
 MAXIMUM_GRADE_CHANGE = 0.002
@@ -29,6 +30,7 @@ class RailFormation:
     surface: SurfaceSampler
     running_axes: tuple[shapely.LineString, ...] = ()
     open_ends: tuple[shapely.LineString, ...] = ()
+    layout: TrackLayout | None = None
 
     @property
     def retaining_edge(self):
