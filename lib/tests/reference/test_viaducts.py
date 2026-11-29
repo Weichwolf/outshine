@@ -41,8 +41,10 @@ class ViaductTest(unittest.TestCase):
                 },
             ),
         ]
-        source = SimpleNamespace(features=features, height=lambda xy: np.zeros(len(xy)))
+        source = SimpleNamespace(features=features, height=lambda xy: 0.012 * xy[:, 1])
         [deck] = local_viaducts(features, shapely.box(-55, -55, 55, 55), source.height)
+        self.assertGreater(deck.cross_grade, 0.005)
+        self.assertLessEqual(np.linalg.norm(deck.gradient), 0.02 + 1e-7)
         supports = list(viaduct_columns(deck))
         self.assertTrue(supports)
         self.assertTrue(

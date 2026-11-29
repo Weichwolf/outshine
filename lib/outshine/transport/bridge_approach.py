@@ -71,11 +71,12 @@ def fit_approach(line, deck, span, terrain, width, length):
     )
     if not np.isfinite([z0, z1, end_z]).all():
         return None
+    start_z, ahead_z = span.height(np.stack((origin, origin + direction)))
     profile, _ = plan_endpoint_transition(
-        float(span.height(origin)),
+        float(start_z),
         float(end_z),
         float(run),
-        float(span.grade * (direction @ span.direction)),
+        float(ahead_z - start_z),
         float((z1 - z0) / (2 * step)),
     )
     if profile is None:
