@@ -1,0 +1,2 @@
+590bd64c46c42d2f91a1a89c89d5c356e62c0965e19178cb4ca9a1c2b5af928c  lib/tests/fixtures/weather/toreadora-2023-08-21-era5.json
+4d558d2d0ee23e89ac3df3e1486774c16ae352b55bd99b7308039653df7cdbf2  build/vegetation-atlas/toreadora-cloud-irradiance/atlas.json

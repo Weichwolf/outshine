@@ -1,0 +1,111 @@
+Resuming 15 EEVEE frames from a4dd15923
+Blender 5.2.5 LTS (hash 5f2fd03c4701 built 2026-11-24 02:15:05)
+00:39.456  render           | Saved: '/tmp/outshine-vienna-light-8_h7yqj4/cloud-ambient.exr'
+00:40.135  render           | Saved: '/tmp/outshine-vienna-reflection-xa9t71i1/plane-0.exr'
+00:40.599  render           | Saved: '/tmp/outshine-vienna-light-eu3kf41h/cloud-ambient.exr'
+00:42.062  render           | Saved: '/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/blender/Toreadora-Stand-20230821T140000Z.png'
+{"place": "Toreadora-Stand-20230821T140000Z", "weather": "overcast", "exposure_before_shading_ev": 0.0, "cloud_sun": 0.029878156259655952, "spatial_cloud_sun": true, "cloud_ambient_capture_s": 0.378, "sun_angle_rad": 0.009193399921059608, "eevee_sun_jitter": true, "eevee_samples": 6, "cycles_sample_cap": null, "surface": "unpaved path", "woody_instances": 261, "regional_crown_instances": 663, "eye_m": 3941.2322126489125, "submerged_depth_m": null, "backend": "VULKAN", "device": "NVIDIA GeForce RTX 3060", "sky_radiance": "/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/sky/Toreadora-Stand-20230821T140000Z-sky.npz", "passage_irradiance_volumes": 0, "passage_irradiance_bake_s": 0.0, "woodland_sky_volume": false, "woodland_sun_bake_s": 0.0, "street_bounce": null, "street_sky": null, "reflection_levels_m": [-30.532], "reflection_capture_s": 1.912, "transmission_prepare_s": 0.0, "sky_capture_s": 0.0, "seconds_to_png": 1.0018570720021671}
+
+Blender quit
+Blender 5.2.5 LTS (hash 5f2fd03c4701 built 2026-11-24 02:15:05)
+00:39.273  render           | Saved: '/tmp/outshine-vienna-light-drp9xd7o/cloud-ambient.exr'
+00:39.888  render           | Saved: '/tmp/outshine-vienna-reflection-2f84g7bi/plane-0.exr'
+00:40.322  render           | Saved: '/tmp/outshine-vienna-light-64f_qnf0/cloud-ambient.exr'
+00:41.689  render           | Saved: '/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/blender/Toreadora-Stand-20230821T150000Z.png'
+{"place": "Toreadora-Stand-20230821T150000Z", "weather": "overcast", "exposure_before_shading_ev": 0.0, "cloud_sun": 0.08324125409126282, "spatial_cloud_sun": true, "cloud_ambient_capture_s": 0.352, "sun_angle_rad": 0.009193546138703823, "eevee_sun_jitter": true, "eevee_samples": 6, "cycles_sample_cap": null, "surface": "unpaved path", "woody_instances": 261, "regional_crown_instances": 663, "eye_m": 3941.2322126489125, "submerged_depth_m": null, "backend": "VULKAN", "device": "NVIDIA GeForce RTX 3060", "sky_radiance": "/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/sky/Toreadora-Stand-20230821T150000Z-sky.npz", "passage_irradiance_volumes": 0, "passage_irradiance_bake_s": 0.0, "woodland_sky_volume": false, "woodland_sun_bake_s": 0.0, "street_bounce": null, "street_sky": null, "reflection_levels_m": [-30.532], "reflection_capture_s": 1.755, "transmission_prepare_s": 0.0, "sky_capture_s": 0.0, "seconds_to_png": 0.9450956110013067}
+
+Blender quit
+Blender 5.2.5 LTS (hash 5f2fd03c4701 built 2026-11-24 02:15:05)
+00:39.357  render           | Saved: '/tmp/outshine-vienna-light-w35kbd_n/cloud-ambient.exr'
+00:40.084  render           | Saved: '/tmp/outshine-vienna-reflection-uhu08aqr/plane-0.exr'
+00:40.633  render           | Saved: '/tmp/outshine-vienna-light-d9lozsn7/cloud-ambient.exr'
+00:42.226  render           | Saved: '/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/blender/Toreadora-Stand-20230821T160000Z.png'
+{"place": "Toreadora-Stand-20230821T160000Z", "weather": "overcast", "exposure_before_shading_ev": 0.0, "cloud_sun": 0.003285867627710104, "spatial_cloud_sun": true, "cloud_ambient_capture_s": 0.458, "sun_angle_rad": 0.009193670004606247, "eevee_sun_jitter": true, "eevee_samples": 6, "cycles_sample_cap": null, "surface": "unpaved path", "woody_instances": 261, "regional_crown_instances": 663, "eye_m": 3941.2322126489125, "submerged_depth_m": null, "backend": "VULKAN", "device": "NVIDIA GeForce RTX 3060", "sky_radiance": "/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/sky/Toreadora-Stand-20230821T160000Z-sky.npz", "passage_irradiance_volumes": 0, "passage_irradiance_bake_s": 0.0, "woodland_sky_volume": false, "woodland_sun_bake_s": 0.0, "street_bounce": null, "street_sky": null, "reflection_levels_m": [-30.532], "reflection_capture_s": 1.994, "transmission_prepare_s": 0.0, "sky_capture_s": 0.0, "seconds_to_png": 1.1355172129988205}
+
+Blender quit
+Blender 5.2.5 LTS (hash 5f2fd03c4701 built 2026-11-24 02:15:05)
+00:39.556  render           | Saved: '/tmp/outshine-vienna-light-ug8vrc8w/cloud-ambient.exr'
+00:40.279  render           | Saved: '/tmp/outshine-vienna-reflection-gp3n3dkp/plane-0.exr'
+00:40.849  render           | Saved: '/tmp/outshine-vienna-light-i_hcdc7i/cloud-ambient.exr'
+00:42.381  render           | Saved: '/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/blender/Toreadora-Stand-20230821T170000Z.png'
+{"place": "Toreadora-Stand-20230821T170000Z", "weather": "overcast", "exposure_before_shading_ev": 0.0, "cloud_sun": 0.0021511034574359655, "spatial_cloud_sun": true, "cloud_ambient_capture_s": 0.482, "sun_angle_rad": 0.009193770587444305, "eevee_sun_jitter": true, "eevee_samples": 6, "cycles_sample_cap": null, "surface": "unpaved path", "woody_instances": 261, "regional_crown_instances": 663, "eye_m": 3941.2322126489125, "submerged_depth_m": null, "backend": "VULKAN", "device": "NVIDIA GeForce RTX 3060", "sky_radiance": "/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/sky/Toreadora-Stand-20230821T170000Z-sky.npz", "passage_irradiance_volumes": 0, "passage_irradiance_bake_s": 0.0, "woodland_sky_volume": false, "woodland_sun_bake_s": 0.0, "street_bounce": null, "street_sky": null, "reflection_levels_m": [-30.532], "reflection_capture_s": 2.026, "transmission_prepare_s": 0.0, "sky_capture_s": 0.0, "seconds_to_png": 1.0495194549985172}
+
+Blender quit
+Blender 5.2.5 LTS (hash 5f2fd03c4701 built 2026-11-24 02:15:05)
+00:39.455  render           | Saved: '/tmp/outshine-vienna-light-8epi2mju/cloud-ambient.exr'
+00:40.172  render           | Saved: '/tmp/outshine-vienna-reflection-wmo0r21k/plane-0.exr'
+00:40.747  render           | Saved: '/tmp/outshine-vienna-light-k4i91x9u/cloud-ambient.exr'
+00:42.307  render           | Saved: '/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/blender/Toreadora-Stand-20230821T180000Z.png'
+{"place": "Toreadora-Stand-20230821T180000Z", "weather": "overcast", "exposure_before_shading_ev": 0.0, "cloud_sun": 0.0019464741926640272, "spatial_cloud_sun": true, "cloud_ambient_capture_s": 0.481, "sun_angle_rad": 0.00919384602457285, "eevee_sun_jitter": true, "eevee_samples": 6, "cycles_sample_cap": null, "surface": "unpaved path", "woody_instances": 261, "regional_crown_instances": 663, "eye_m": 3941.2322126489125, "submerged_depth_m": null, "backend": "VULKAN", "device": "NVIDIA GeForce RTX 3060", "sky_radiance": "/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/sky/Toreadora-Stand-20230821T180000Z-sky.npz", "passage_irradiance_volumes": 0, "passage_irradiance_bake_s": 0.0, "woodland_sky_volume": false, "woodland_sun_bake_s": 0.0, "street_bounce": null, "street_sky": null, "reflection_levels_m": [-30.532], "reflection_capture_s": 1.978, "transmission_prepare_s": 0.0, "sky_capture_s": 0.0, "seconds_to_png": 1.0901530629998888}
+
+Blender quit
+Blender 5.2.5 LTS (hash 5f2fd03c4701 built 2026-11-24 02:15:05)
+00:40.003  render           | Saved: '/tmp/outshine-vienna-light-4otazxbk/cloud-ambient.exr'
+00:40.755  render           | Saved: '/tmp/outshine-vienna-reflection-icx1uqtf/plane-0.exr'
+00:41.481  render           | Saved: '/tmp/outshine-vienna-light-_bqjliya/cloud-ambient.exr'
+00:43.154  render           | Saved: '/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/blender/Toreadora-Stand-20230821T190000Z.png'
+{"place": "Toreadora-Stand-20230821T190000Z", "weather": "overcast", "exposure_before_shading_ev": 0.0, "cloud_sun": 0.0006674514734186232, "spatial_cloud_sun": true, "cloud_ambient_capture_s": 0.606, "sun_angle_rad": 0.009193895384669304, "eevee_sun_jitter": true, "eevee_samples": 6, "cycles_sample_cap": null, "surface": "unpaved path", "woody_instances": 261, "regional_crown_instances": 663, "eye_m": 3941.2322126489125, "submerged_depth_m": null, "backend": "VULKAN", "device": "NVIDIA GeForce RTX 3060", "sky_radiance": "/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/sky/Toreadora-Stand-20230821T190000Z-sky.npz", "passage_irradiance_volumes": 0, "passage_irradiance_bake_s": 0.0, "woodland_sky_volume": false, "woodland_sun_bake_s": 0.0, "street_bounce": null, "street_sky": null, "reflection_levels_m": [-30.532], "reflection_capture_s": 2.037, "transmission_prepare_s": 0.0, "sky_capture_s": 0.0, "seconds_to_png": 1.1468074039985368}
+
+Blender quit
+Blender 5.2.5 LTS (hash 5f2fd03c4701 built 2026-11-24 02:15:05)
+00:39.277  render           | Saved: '/tmp/outshine-vienna-light-zsk7sn9w/cloud-ambient.exr'
+00:40.075  render           | Saved: '/tmp/outshine-vienna-reflection-46uvx75z/plane-0.exr'
+00:40.652  render           | Saved: '/tmp/outshine-vienna-light-7lp0hsgj/cloud-ambient.exr'
+00:42.234  render           | Saved: '/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/blender/Toreadora-Stand-20230821T200000Z.png'
+{"place": "Toreadora-Stand-20230821T200000Z", "weather": "overcast", "exposure_before_shading_ev": 0.0, "cloud_sun": 0.00037367056938819587, "spatial_cloud_sun": true, "cloud_ambient_capture_s": 0.485, "sun_angle_rad": 0.009193921461701393, "eevee_sun_jitter": true, "eevee_samples": 6, "cycles_sample_cap": null, "surface": "unpaved path", "woody_instances": 261, "regional_crown_instances": 663, "eye_m": 3941.2322126489125, "submerged_depth_m": null, "backend": "VULKAN", "device": "NVIDIA GeForce RTX 3060", "sky_radiance": "/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/sky/Toreadora-Stand-20230821T200000Z-sky.npz", "passage_irradiance_volumes": 0, "passage_irradiance_bake_s": 0.0, "woodland_sky_volume": false, "woodland_sun_bake_s": 0.0, "street_bounce": null, "street_sky": null, "reflection_levels_m": [-30.532], "reflection_capture_s": 2.01, "transmission_prepare_s": 0.0, "sky_capture_s": 0.0, "seconds_to_png": 1.1106889660004526}
+
+Blender quit
+Blender 5.2.5 LTS (hash 5f2fd03c4701 built 2026-11-24 02:15:05)
+00:39.666  render           | Saved: '/tmp/outshine-vienna-light-cq3kh3_x/cloud-ambient.exr'
+00:40.401  render           | Saved: '/tmp/outshine-vienna-reflection-dcjeipqs/plane-0.exr'
+00:40.980  render           | Saved: '/tmp/outshine-vienna-light-usyqar40/cloud-ambient.exr'
+00:42.492  render           | Saved: '/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/blender/Toreadora-Stand-20230821T210000Z.png'
+{"place": "Toreadora-Stand-20230821T210000Z", "weather": "overcast", "exposure_before_shading_ev": 0.0, "cloud_sun": 3.4601023799041286e-05, "spatial_cloud_sun": true, "cloud_ambient_capture_s": 0.489, "sun_angle_rad": 0.009193927980959415, "eevee_sun_jitter": true, "eevee_samples": 6, "cycles_sample_cap": null, "surface": "unpaved path", "woody_instances": 261, "regional_crown_instances": 663, "eye_m": 3941.2322126489125, "submerged_depth_m": null, "backend": "VULKAN", "device": "NVIDIA GeForce RTX 3060", "sky_radiance": "/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/sky/Toreadora-Stand-20230821T210000Z-sky.npz", "passage_irradiance_volumes": 0, "passage_irradiance_bake_s": 0.0, "woodland_sky_volume": false, "woodland_sun_bake_s": 0.0, "street_bounce": null, "street_sky": null, "reflection_levels_m": [-30.532], "reflection_capture_s": 2.068, "transmission_prepare_s": 0.0, "sky_capture_s": 0.0, "seconds_to_png": 1.0530832839976938}
+
+Blender quit
+Blender 5.2.5 LTS (hash 5f2fd03c4701 built 2026-11-24 02:15:05)
+00:39.309  render           | Saved: '/tmp/outshine-vienna-light-sshysaar/cloud-ambient.exr'
+00:40.060  render           | Saved: '/tmp/outshine-vienna-reflection-c8o2g54p/plane-0.exr'
+00:40.618  render           | Saved: '/tmp/outshine-vienna-light-zyxa5iar/cloud-ambient.exr'
+00:42.189  render           | Saved: '/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/blender/Toreadora-Stand-20230821T220000Z.png'
+{"place": "Toreadora-Stand-20230821T220000Z", "weather": "overcast", "exposure_before_shading_ev": 0.0, "cloud_sun": 1.1919038200858267e-08, "spatial_cloud_sun": true, "cloud_ambient_capture_s": 0.463, "sun_angle_rad": 0.009193919599056244, "eevee_sun_jitter": true, "eevee_samples": 6, "cycles_sample_cap": null, "surface": "unpaved path", "woody_instances": 261, "regional_crown_instances": 663, "eye_m": 3941.2322126489125, "submerged_depth_m": null, "backend": "VULKAN", "device": "NVIDIA GeForce RTX 3060", "sky_radiance": "/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/sky/Toreadora-Stand-20230821T220000Z-sky.npz", "passage_irradiance_volumes": 0, "passage_irradiance_bake_s": 0.0, "woodland_sky_volume": false, "woodland_sun_bake_s": 0.0, "street_bounce": null, "street_sky": null, "reflection_levels_m": [-30.532], "reflection_capture_s": 2.123, "transmission_prepare_s": 0.0, "sky_capture_s": 0.0, "seconds_to_png": 1.111119231001794}
+
+Blender quit
+Blender 5.2.5 LTS (hash 5f2fd03c4701 built 2026-11-24 02:15:05)
+00:39.449  render           | Saved: '/tmp/outshine-vienna-light-409n9us1/cloud-ambient.exr'
+00:40.400  render           | Saved: '/tmp/outshine-vienna-reflection-5e4zad7w/plane-0.exr'
+00:41.081  render           | Saved: '/tmp/outshine-vienna-light-hpn2pc1c/cloud-ambient.exr'
+00:42.682  render           | Saved: '/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/blender/Toreadora-Stand-20230821T230000Z.png'
+{"place": "Toreadora-Stand-20230821T230000Z", "weather": "overcast", "exposure_before_shading_ev": 0.0, "cloud_sun": 8.750313566279952e-18, "spatial_cloud_sun": true, "cloud_ambient_capture_s": 0.583, "sun_angle_rad": 0.0091939028352499, "eevee_sun_jitter": true, "eevee_samples": 6, "cycles_sample_cap": null, "surface": "unpaved path", "woody_instances": 261, "regional_crown_instances": 663, "eye_m": 3941.2322126489125, "submerged_depth_m": null, "backend": "VULKAN", "device": "NVIDIA GeForce RTX 3060", "sky_radiance": "/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/sky/Toreadora-Stand-20230821T230000Z-sky.npz", "passage_irradiance_volumes": 0, "passage_irradiance_bake_s": 0.0, "woodland_sky_volume": false, "woodland_sun_bake_s": 0.0, "street_bounce": null, "street_sky": null, "reflection_levels_m": [-30.532], "reflection_capture_s": 2.531, "transmission_prepare_s": 0.0, "sky_capture_s": 0.0, "seconds_to_png": 1.1672861100014416}
+
+Blender quit
+Blender 5.2.5 LTS (hash 5f2fd03c4701 built 2026-11-24 02:15:05)
+00:40.188  render           | Saved: '/tmp/outshine-vienna-reflection-4v0a75uw/plane-0.exr'
+00:41.859  render           | Saved: '/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/blender/Toreadora-Stand-20230822T000000Z.png'
+{"place": "Toreadora-Stand-20230822T000000Z", "weather": "overcast", "exposure_before_shading_ev": 0.0, "cloud_sun": 0.0, "spatial_cloud_sun": false, "cloud_ambient_capture_s": 0.0, "sun_angle_rad": 0.009193883277475834, "eevee_sun_jitter": true, "eevee_samples": 6, "cycles_sample_cap": null, "surface": "unpaved path", "woody_instances": 261, "regional_crown_instances": 663, "eye_m": 3941.2322126489125, "submerged_depth_m": null, "backend": "VULKAN", "device": "NVIDIA GeForce RTX 3060", "sky_radiance": "/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/sky/Toreadora-Stand-20230822T000000Z-sky.npz", "passage_irradiance_volumes": 0, "passage_irradiance_bake_s": 0.0, "woodland_sky_volume": false, "woodland_sun_bake_s": 0.0, "street_bounce": null, "street_sky": null, "reflection_levels_m": [-30.532], "reflection_capture_s": 2.072, "transmission_prepare_s": 0.0, "sky_capture_s": 0.0, "seconds_to_png": 1.214603342999908}
+
+Blender quit
+Blender 5.2.5 LTS (hash 5f2fd03c4701 built 2026-11-24 02:15:05)
+00:39.659  render           | Saved: '/tmp/outshine-vienna-reflection-n8p_7x6k/plane-0.exr'
+00:41.308  render           | Saved: '/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/blender/Toreadora-Stand-20230822T010000Z.png'
+{"place": "Toreadora-Stand-20230822T010000Z", "weather": "overcast", "exposure_before_shading_ev": 0.0, "cloud_sun": 0.0, "spatial_cloud_sun": false, "cloud_ambient_capture_s": 0.0, "sun_angle_rad": 0.00919386837631464, "eevee_sun_jitter": true, "eevee_samples": 6, "cycles_sample_cap": null, "surface": "unpaved path", "woody_instances": 261, "regional_crown_instances": 663, "eye_m": 3941.2322126489125, "submerged_depth_m": null, "backend": "VULKAN", "device": "NVIDIA GeForce RTX 3060", "sky_radiance": "/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/sky/Toreadora-Stand-20230822T010000Z-sky.npz", "passage_irradiance_volumes": 0, "passage_irradiance_bake_s": 0.0, "woodland_sky_volume": false, "woodland_sun_bake_s": 0.0, "street_bounce": null, "street_sky": null, "reflection_levels_m": [-30.532], "reflection_capture_s": 1.741, "transmission_prepare_s": 0.0, "sky_capture_s": 0.0, "seconds_to_png": 1.141974439000478}
+
+Blender quit
+Blender 5.2.5 LTS (hash 5f2fd03c4701 built 2026-11-24 02:15:05)
+00:39.604  render           | Saved: '/tmp/outshine-vienna-reflection-ptnrg558/plane-0.exr'
+00:40.947  render           | Saved: '/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/blender/Toreadora-Stand-20230822T020000Z.png'
+{"place": "Toreadora-Stand-20230822T020000Z", "weather": "overcast", "exposure_before_shading_ev": 0.0, "cloud_sun": 0.0, "spatial_cloud_sun": false, "cloud_ambient_capture_s": 0.0, "sun_angle_rad": 0.009193864651024342, "eevee_sun_jitter": true, "eevee_samples": 6, "cycles_sample_cap": null, "surface": "unpaved path", "woody_instances": 261, "regional_crown_instances": 663, "eye_m": 3941.2322126489125, "submerged_depth_m": null, "backend": "VULKAN", "device": "NVIDIA GeForce RTX 3060", "sky_radiance": "/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/sky/Toreadora-Stand-20230822T020000Z-sky.npz", "passage_irradiance_volumes": 0, "passage_irradiance_bake_s": 0.0, "woodland_sky_volume": false, "woodland_sun_bake_s": 0.0, "street_bounce": null, "street_sky": null, "reflection_levels_m": [-30.532], "reflection_capture_s": 1.688, "transmission_prepare_s": 0.0, "sky_capture_s": 0.0, "seconds_to_png": 1.0823053120002442}
+
+Blender quit
+Blender 5.2.5 LTS (hash 5f2fd03c4701 built 2026-11-24 02:15:05)
+00:39.628  render           | Saved: '/tmp/outshine-vienna-reflection-ewbe0xqh/plane-0.exr'
+00:40.939  render           | Saved: '/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/blender/Toreadora-Stand-20230822T030000Z.png'
+{"place": "Toreadora-Stand-20230822T030000Z", "weather": "overcast", "exposure_before_shading_ev": 0.0, "cloud_sun": 0.0, "spatial_cloud_sun": false, "cloud_ambient_capture_s": 0.0, "sun_angle_rad": 0.009193877689540386, "eevee_sun_jitter": true, "eevee_samples": 6, "cycles_sample_cap": null, "surface": "unpaved path", "woody_instances": 261, "regional_crown_instances": 663, "eye_m": 3941.2322126489125, "submerged_depth_m": null, "backend": "VULKAN", "device": "NVIDIA GeForce RTX 3060", "sky_radiance": "/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/sky/Toreadora-Stand-20230822T030000Z-sky.npz", "passage_irradiance_volumes": 0, "passage_irradiance_bake_s": 0.0, "woodland_sky_volume": false, "woodland_sun_bake_s": 0.0, "street_bounce": null, "street_sky": null, "reflection_levels_m": [-30.532], "reflection_capture_s": 1.695, "transmission_prepare_s": 0.0, "sky_capture_s": 0.0, "seconds_to_png": 1.0626440329979232}
+
+Blender quit
+Blender 5.2.5 LTS (hash 5f2fd03c4701 built 2026-11-24 02:15:05)
+00:39.491  render           | Saved: '/tmp/outshine-vienna-reflection-g6wjlp9b/plane-0.exr'
+00:40.708  render           | Saved: '/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/blender/Toreadora-Stand-20230822T040000Z.png'
+{"place": "Toreadora-Stand-20230822T040000Z", "weather": "overcast", "exposure_before_shading_ev": 0.0, "cloud_sun": 0.0, "spatial_cloud_sun": false, "cloud_ambient_capture_s": 0.0, "sun_angle_rad": 0.009193911217153072, "eevee_sun_jitter": true, "eevee_samples": 6, "cycles_sample_cap": null, "surface": "unpaved path", "woody_instances": 261, "regional_crown_instances": 663, "eye_m": 3941.2322126489125, "submerged_depth_m": null, "backend": "VULKAN", "device": "NVIDIA GeForce RTX 3060", "sky_radiance": "/home/cosmo/Git/outshine/build/shots/1965/toreadora-24h/sky/Toreadora-Stand-20230822T040000Z-sky.npz", "passage_irradiance_volumes": 0, "passage_irradiance_bake_s": 0.0, "woodland_sky_volume": false, "woodland_sun_bake_s": 0.0, "street_bounce": null, "street_sky": null, "reflection_levels_m": [-30.532], "reflection_capture_s": 1.625, "transmission_prepare_s": 0.0, "sky_capture_s": 0.0, "seconds_to_png": 0.9641625099975499}
+
+Blender quit
