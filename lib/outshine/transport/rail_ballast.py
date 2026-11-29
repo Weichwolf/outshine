@@ -339,7 +339,7 @@ def _ballast_system(
             )
         tracks.append(pitch)
 
-    _fit_course_ends(ends, constrain, pin_terrain=not connections)
+    _fit_course_ends(ends, constrain, pin_terrain=not (connections or anchors))
     matrix = sparse.vstack(matrices, format="csr")
     bounds = np.concatenate(limits)
     earthwork = MAXIMUM_BED_ADJUSTMENT_M + approach_adjustment_m
@@ -360,24 +360,74 @@ def _ballast_system(
     )
 
 
+def _anchor_constraints(anchors, width):
+    heights, height_limits, grades, grade_targets = [], [], [], []
+    for row, targets in anchors:
+        if row.shape[1] < width:
+            row = sparse.hstack(
+                (row, sparse.csr_matrix((row.shape[0], width - row.shape[1]))),
+                format="csr",
+            )
+        heights.extend((row[:-1], -row[:-1]))
+        height_limits.extend(
+            (
+                targets[:-1] + ANCHOR_HEIGHT_TOLERANCE_M,
+                -targets[:-1] + ANCHOR_HEIGHT_TOLERANCE_M,
+            )
+        )
+        grades.append(row[-1:])
+        grade_targets.append(targets[-1:])
+    return heights, height_limits, grades, grade_targets
+
+
 def fit_shared_ballast(
-    outline, courses, terrain, tunnels, *, overpasses=(), approach_adjustment_m=0.0
+    outline,
+    courses,
+    terrain,
+    tunnels,
+    *,
+    overpasses=(),
+    approach_adjustment_m=0.0,
+    anchors=(),
 ):
     system = _ballast_system(
-        outline, courses, terrain, tunnels, overpasses, approach_adjustment_m
+        outline,
+        courses,
+        terrain,
+        tunnels,
+        overpasses,
+        approach_adjustment_m,
+        anchors=anchors,
     )
     size = len(system.mesh.vertices)
+    heights, height_limits, grades, grade_targets = _anchor_constraints(
+        system.anchors, 2 * size
+    )
+    matrix = (
+        sparse.vstack((system.matrix, *heights), format="csr")
+        if heights
+        else system.matrix
+    )
+    limits = (
+        np.concatenate((system.limits, *height_limits)) if heights else system.limits
+    )
+    seam = sparse.vstack(grades, format="csr") if grades else None
+    expected = np.concatenate(grade_targets) if grades else None
     fit = linprog(
         np.r_[np.zeros(size), np.ones(size)],
-        A_ub=system.matrix,
-        b_ub=system.limits,
+        A_ub=matrix,
+        b_ub=limits,
+        A_eq=seam,
+        b_eq=expected,
         bounds=system.bounds,
         method="highs",
         options={"time_limit": 14},
     )
     if not fit.success:
         raise ValueError(fit.message)
-    error = float(np.max(system.matrix @ fit.x - system.limits))
+    error = float(np.max(matrix @ fit.x - limits))
+    if seam is not None:
+        error = max(error, float(np.max(np.abs(seam @ fit.x - expected))))
     if error > 1e-7:
         raise ValueError(f"shared formation violates a fit constraint by {error}")
     fitted = fit.x[:size]
@@ -386,7 +436,7 @@ def fit_shared_ballast(
     report = {
         "courses": len(system.grades),
         "vertices": size,
-        "fit_constraints": len(system.limits),
+        "fit_constraints": len(limits) + len(grade_targets),
         "largest_fit_residual": error,
         "cover_above_required_m": float(np.min(system.roof @ fitted - system.floor))
         if system.roof is not None
@@ -476,23 +526,11 @@ def fit_connected_rail_ballast(
     matrix = sparse.block_diag(matrices, format="csr")
     limits = np.concatenate(limits)
     expected = [np.zeros(row.shape[0]) for row in linked]
-    anchor_bounds = []
-    anchor_limits = []
-    for row, targets in bed.anchors:
-        rows = sparse.hstack(
-            (row, sparse.csr_matrix((len(targets), len(bounds) - size))),
-            format="csr",
-        )
-        heights = rows[:-1]
-        anchor_bounds.extend((heights, -heights))
-        anchor_limits.extend(
-            (
-                targets[:-1] + ANCHOR_HEIGHT_TOLERANCE_M,
-                -targets[:-1] + ANCHOR_HEIGHT_TOLERANCE_M,
-            )
-        )
-        linked.append(rows[-1:])
-        expected.append(targets[-1:])
+    anchor_bounds, anchor_limits, anchor_grades, anchor_targets = _anchor_constraints(
+        bed.anchors, len(bounds)
+    )
+    linked.extend(anchor_grades)
+    expected.extend(anchor_targets)
     if anchor_bounds:
         matrix = sparse.vstack((matrix, *anchor_bounds), format="csr")
         limits = np.concatenate((limits, *anchor_limits))
