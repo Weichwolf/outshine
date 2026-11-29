@@ -546,6 +546,7 @@ def upload(ctx, program, name, vertices, faces, placements, *, ground_blend=None
         buffers.append(blend)
     if (
         name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, *REEF_BED_MATERIALS)
+        or name == NATIVE_ROAD
         or name in SAND_RUT_BASES
         or name in SANDSTONE_BLENDS
         or name.endswith((" bark", " crown", " rock"))
