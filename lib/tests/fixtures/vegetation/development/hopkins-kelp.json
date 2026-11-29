@@ -25,6 +25,11 @@
       },
       "secchi_depth_m": 6.5,
       "clarity_reference": "Representative nearshore proxy from the California State Water Resources Control Board historical report. Historical conditions at the camera stations are unresolved.",
+      "reef": {
+        "lon_lat": [[-121.90188, 36.62013], [-121.90049, 36.62013], [-121.90049, 36.62155], [-121.90188, 36.62155]],
+        "relief_m": 0.54,
+        "reference": "The USGS 2 m survey sets the measured large-scale shape and mapped rock fraction. Subsample rock fractures and coralline crust are inferred from local reef accounts and underwater imagery."
+      },
       "kelp": {
         "taxon": "Macrocystis pyrifera",
         "depth_m": [

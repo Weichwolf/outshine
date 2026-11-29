@@ -8,6 +8,7 @@ from outshine.materials.aeolian_sand import SAND_DETAIL, TREAD_DETAIL
 from outshine.materials.deadwood import BARK
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.water.optics import BED_MATERIAL
+from outshine.water.surveyed_reef import REEF_STONE_MATERIAL
 
 METRES_PER_DEGREE = np.array([111319.49, 111132.0])
 WAVES = np.array(
@@ -26,6 +27,7 @@ VARIED_DETAILS = frozenset(
         "compacted road",
         "granodiorite",
         "periphyton",
+        REEF_STONE_MATERIAL,
         "summit granite",
         "grass",
         "leaf litter",

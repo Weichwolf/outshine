@@ -80,6 +80,7 @@ from outshine.water.shore_substrate import (
     MINERAL_GRAVEL,
     MINERAL_WET,
 )
+from outshine.water.surveyed_reef import REEF_BED_MATERIAL
 from outshine.water.waves import (
     FILTER_END,
     FILTER_START,
@@ -492,7 +493,7 @@ def upload(ctx, program, name, vertices, faces, placements, *, ground_blend=None
         content.append((blend, "1f", "groundBlend"))
         buffers.append(blend)
     if (
-        name in (BED_MATERIAL, OUTCROP_BED_MATERIAL)
+        name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, REEF_BED_MATERIAL)
         or name.endswith((" bark", " crown", " rock"))
         or name.startswith("giant kelp ")
     ):

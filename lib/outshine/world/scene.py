@@ -123,6 +123,7 @@ from outshine.water.rock_bed import (
     rocky_habitats,
 )
 from outshine.water.shore_substrate import mineral_shore
+from outshine.water.surveyed_reef import REEF_BED_MATERIAL, SurveyedReef
 from outshine.water.water_bed import inferred_beds, nearshore_bed
 from outshine.water.water_surface import water_bodies
 from outshine.water.waves import water_waves
@@ -659,6 +660,7 @@ class ReferenceScene:
         options = {
             "surveyed": surveyed,
             "outcrops": self.bed_outcrops,
+            "reefs": self.surveyed_reefs,
             "seed": self.canopy_seed,
         }
         if self.submerged is not None:
@@ -719,15 +721,30 @@ class ReferenceScene:
         }
 
     @cached_property
-    def bed_outcrop_materials(self):
+    def surveyed_reefs(self):
+        survey = self.coastal_survey
+        if survey is None or "reef" not in survey.recipe:
+            return {}
+        return {
+            survey.key: SurveyedReef.from_recipe(
+                self.source,
+                survey.substrate,
+                survey.recipe["reef"],
+                self.aquatic_exclusion,
+            )
+        }
+
+    @cached_property
+    def bed_material_blends(self):
         survey = self.coastal_survey
         if not self.bed_outcrops and (survey is None or survey.substrate is None):
             return {}
         result = {}
         for body, (vertices, _) in self.water_beds:
             key = body.water_class, body.source_id
+            blend = None
             if regions := self.bed_outcrops.get(key):
-                result[id(vertices)] = outcrop_weights(
+                blend = outcrop_weights(
                     self.source, body, vertices, regions, self.canopy_seed
                 )
             if (
@@ -736,13 +753,18 @@ class ReferenceScene:
                 and survey.substrate is not None
             ):
                 mapped = survey.substrate.sample(self.source, vertices[:, :2])
-                result[id(vertices)] = np.maximum(mapped, result.get(id(vertices), 0))
+                blend = mapped if blend is None else np.maximum(mapped, blend)
+            if blend is not None:
+                material = (
+                    REEF_BED_MATERIAL
+                    if key in self.surveyed_reefs
+                    else OUTCROP_BED_MATERIAL
+                )
+                result[id(vertices)] = material, blend
         return result
 
     def bed_material(self, vertices):
-        if (blend := self.bed_outcrop_materials.get(id(vertices))) is not None:
-            return OUTCROP_BED_MATERIAL, blend
-        return BED_MATERIAL, None
+        return self.bed_material_blends.get(id(vertices), (BED_MATERIAL, None))
 
     def bed_plants(self, body, mesh):
         key = body.water_class, body.source_id
@@ -1136,8 +1158,8 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
-        if name == OUTCROP_BED_MATERIAL:
-            return self.bed_outcrop_materials[id(vertices)]
+        if name in (OUTCROP_BED_MATERIAL, REEF_BED_MATERIAL):
+            return self.bed_material_blends[id(vertices)][1]
         if name == ROCK_BED_MATERIAL:
             for group in self.bed_rock_geometry.values():
                 for field in group:

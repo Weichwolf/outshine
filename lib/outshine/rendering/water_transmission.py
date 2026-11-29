@@ -11,6 +11,7 @@ from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
 from outshine.water.optics import body_optics, daylight, water_path_terms
 from outshine.water.rock_bed import ROCK_BED_MATERIAL
 from outshine.water.shore_grade import smoothstep
+from outshine.water.surveyed_reef import REEF_BED_MATERIAL
 
 CAPTURE_SIZE = (1280, 720)
 CAPTURE_RANGE_M = 26.0
@@ -93,8 +94,10 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside):
         material, blend = world.bed_material(vertices)
         payload = vertices if blend is None else np.column_stack((vertices, blend))
         triangles = payload[close]
-        triangles = subdivide(subdivide(triangles))
-        if material != OUTCROP_BED_MATERIAL:
+        triangles = subdivide(triangles)
+        if material != REEF_BED_MATERIAL:
+            triangles = subdivide(triangles)
+        if material not in (OUTCROP_BED_MATERIAL, REEF_BED_MATERIAL):
             triangles = subdivide(triangles)
         points = triangles.reshape(-1, payload.shape[1])
         vertices, rows, faces = np.unique(

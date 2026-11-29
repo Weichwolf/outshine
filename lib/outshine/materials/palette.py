@@ -4,6 +4,7 @@ from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.terrain.land_cover import PARCEL_SURFACES
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
+from outshine.water.surveyed_reef import REEF_BED_MATERIAL, REEF_STONE_MATERIAL
 
 GLASS_IOR = 1.52
 WATER_IOR = 1.333
@@ -132,6 +133,8 @@ SURFACES = {
     BED_MATERIAL: (BED_ALBEDO, 0.92),
     "submerged mixed bed": (BED_ALBEDO, 0.92),
     "submerged bedrock": ((0.233, 0.163, 0.083), 0.87),
+    REEF_BED_MATERIAL: (BED_ALBEDO, 0.92),
+    REEF_STONE_MATERIAL: ((0.247, 0.222, 0.217), 0.86),
     "regional deck": ((0.21, 0.20, 0.18), 0.82),
     "regional roofs": ((0.27, 0.137, 0.09), 0.79),
     "regional walls": ((0.47, 0.39, 0.31), 0.86),
@@ -190,6 +193,7 @@ METALLIC = {"rail head": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
 GROUND_BLENDS = {
     "submerged mixed bed": "submerged bedrock",
+    REEF_BED_MATERIAL: REEF_STONE_MATERIAL,
     "submerged rock": "periphyton",
     "birch forest footpath": "birch forest floor",
     "sonoran footpath": "sonoran gravelly soil",
