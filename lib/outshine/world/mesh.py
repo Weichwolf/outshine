@@ -63,6 +63,7 @@ from outshine.terrain.wall_ground import WallGround
 from outshine.transport.bridge_approach import earthwork_meshes
 from outshine.transport.bridge_banks import (
     BANK_REACH_M,
+    RAIL_BANK_REACH_M,
     TRANSPORT_MARGIN_M,
     BankSlope,
     approach_banks,
@@ -1095,11 +1096,18 @@ def ground_surfaces(
         openings = openings.union(rail_cuts)
         reserved_decks = reserved_decks.union(rail_cuts)
     earthworks.extend((formation, "rail ballast") for formation, _ in surface_rails)
-    if cycleways:
-        paths = [*(landing.path for landing in cycleways), *lower_cycleways]
-        nearby = shapely.union_all([path.footprint for path in paths]).buffer(
-            BANK_REACH_M, quad_segs=2
+    rail_paths = [
+        formation for formation, _ in surface_rails if formation.deck_hardware
+    ]
+    if cycleways or rail_paths:
+        paths = (
+            [*(landing.path for landing in cycleways), *lower_cycleways]
+            if cycleways
+            else []
         )
+        nearby = shapely.union_all(
+            [path.footprint for path in (*paths, *rail_paths)]
+        ).buffer(RAIL_BANK_REACH_M if rail_paths else BANK_REACH_M, quad_segs=2)
         shapely.prepare(nearby)
         protected = shapely.union_all(
             [
@@ -1116,12 +1124,20 @@ def ground_surfaces(
                     *(deck.footprint for deck in rail_decks),
                     *(tunnel.footprint for tunnel in tunnels),
                     *(item.bore.footprint for item in meshes.pedestrian_tunnels),
+                    *(item.bore.footprint for item in meshes.rail_tunnels),
                 )
                 if nearby.intersects(shape)
             ],
             grid_size=1e-6,
         )
         dry_banks = list(approach_banks(paths, bridge_ground(), protected, extent))
+        if rail_paths:
+            occupied = shapely.union_all(
+                [protected, *(bank.footprint for bank in dry_banks)], grid_size=1e-6
+            )
+            dry_banks.extend(
+                approach_banks(rail_paths, bridge_ground(), occupied, extent, rail=True)
+            )
         bank_grades.extend(dry_banks)
         earthworks.extend((bank, "ground") for bank in dry_banks)
     graded = {
@@ -1357,10 +1373,17 @@ def ground_surfaces(
                 isinstance(earthwork, BankSlope) and earthwork.surface is not None
             ):
                 continue
-            slopes = [slope for slope in bank_grades if slope.passage is earthwork]
+            slopes = [slope for slope in bank_grades if slope.approach is earthwork]
             rim = partial(bank_rim, slopes=slopes) if slopes else None
             for material, graded_vertices, indices in earthwork_meshes(
-                points, faces, earthwork, ground_material, rim
+                points,
+                faces,
+                earthwork,
+                ground_material,
+                rim,
+                wall_material="retaining wall"
+                if ground_material == "rail ballast"
+                else "bridge deck",
             ):
                 if id(earthwork) in bridge_floors and material == ground_material:
                     continue

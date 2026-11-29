@@ -53,6 +53,37 @@ class BridgePassageTest(unittest.TestCase):
             np.linalg.norm(normals[:, :2] / normals[:, 2, None], axis=1).max(), 0.750001
         )
 
+    def test_raised_rail_bank_fills_open_ground_and_leaves_roadside_retained(self):
+        domain = box(-20, -20, 20, 20)
+        terrain = lambda xy: np.zeros(len(xy))
+        vertices, quads = terrain_grid(SimpleNamespace(height=terrain), 20)
+        ground = GroundSections(vertices, quads, terrain, ())
+        footprint = box(-10, -1, 10, 1)
+        height = 2.0
+        mesh = Mesh(
+            np.c_[np.array(footprint.exterior.coords[:4]), np.full(4, height)],
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        rail = RailFormation(
+            footprint,
+            np.array([[-10, 0], [10, 0]]),
+            SurfaceSampler(mesh),
+            open_ends=(
+                LineString([(-10, -1), (-10, 1)]),
+                LineString([(10, -1), (10, 1)]),
+            ),
+        )
+        road = box(-20, -20, 20, -2)
+        [bank] = approach_banks(
+            [rail], ground, footprint.union(road), domain, rail=True
+        )
+        self.assertTrue(bank.footprint.disjoint(road))
+        np.testing.assert_allclose(
+            bank_rim(np.array([[0, 1, 0], [0, -1, 0]]), [bank]), [height, 0], atol=3e-6
+        )
+        toe = np.asarray([[0, bank.footprint.bounds[3], 0]])
+        np.testing.assert_allclose(bank.heights(toe), [0], atol=3e-6)
+
     def test_soffit_recess_opens_both_faces_of_an_oblique_deck(self):
         polygon = Polygon(
             [(4.3, -245.44), (-6.3, 197.62), (20.74, 198.15), (31.34, -244.91)]
