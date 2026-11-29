@@ -68,7 +68,7 @@ class NativeTracks:
         offset = shapely.distance(points, self.axis)
         outer = np.clip((offset - TYRE_OFFSET_M - TYRE_MARGIN_M) / 0.75, 0, 1)
         centre = np.clip(1 - offset / (TYRE_OFFSET_M - TYRE_MARGIN_M), 0, 1)
-        grass = np.maximum(outer, 0.60 * centre * patches)
+        grass = np.maximum(outer, centre * (0.75 + 0.25 * patches))
         return np.where(wear > 0, wear, -grass).astype("f4")
 
 

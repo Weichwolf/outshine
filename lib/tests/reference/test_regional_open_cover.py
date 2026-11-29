@@ -64,9 +64,11 @@ class RegionalOpenCoverTest(unittest.TestCase):
         leaves = shapely.points(batches[0][1][:, :2])
         self.assertFalse(shapely.intersects(tracks.tyres.buffer(0.38), leaves).any())
         paint = tracks.vegetation_blend([[0, 0], [0.79, 0], [1.7, 0]], np.ones(3))
-        self.assertLess(paint[0], 0)
+        self.assertEqual(paint[0], -1)
         self.assertEqual(paint[1], 1)
-        self.assertLess(paint[2], paint[0])
+        self.assertLess(paint[2], 0)
+        sparse = tracks.vegetation_blend([[0, 0], [0.79, 0]], np.zeros(2))
+        np.testing.assert_allclose(sparse, [-0.75, 1])
 
     def test_steppe_requires_mapped_potential_community_and_open_observed_cover(self):
         source = SimpleNamespace(
