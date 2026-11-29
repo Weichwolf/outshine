@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.transport.bridge_approaches import BridgeApproach
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.transport.rail_parameters import BALLAST_DEPTH
@@ -23,6 +24,50 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_stacked_road_joins_land_without_blocking_a_lower_cross_street(self):
+        span = shapely.box(-80, -14, 100, 14)
+        mouth = (-80, 0)
+        approach = shapely.LineString([(-200, 0), mouth])
+        transverse = shapely.LineString([(-65, -40), (-65, 40)])
+        road = {"class": "primary", "oneway": 1}
+        lower_way = shapely.LineString([mouth, (110, 0)])
+        bridge = {"brunnel": "bridge"}
+        ground = lambda xy: np.zeros(len(xy))
+        context = [(approach, road), (transverse, road)]
+        source = SimpleNamespace(
+            height=ground,
+            lat=0.0,
+            lon=0.0,
+            datum=0.0,
+            metres=metres_at(0.0),
+            road_bridge_context=(
+                {(2, mouth): BridgeApproach(np.array([mouth, (-200, 0)]), True, False)},
+                context,
+            ),
+            features=[
+                ("water", shapely.box(-20, -70, 110, 70), {"class": "river"}),
+                ("transportation", span, bridge | {"class": "bridge", "layer": 2}),
+                ("transportation", lower_way, bridge | road | {"layer": 2}),
+                ("transportation", lower_way, bridge | road | {"layer": 3}),
+                *(("transportation", shape, tags) for shape, tags in context),
+            ],
+        )
+        decks = local_viaducts(
+            source.features, shapely.box(-190, -190, 190, 190), ground
+        )
+        world = assemble(source, 190, decks)
+        samples = [
+            support_height(world["road"], (x, 0)).min()
+            for x in (-176, -174, -140, -100, -81, -79)
+        ]
+        self.assertAlmostEqual(samples[0], 0.0)
+        self.assertGreater(samples[2], 0.0)
+        self.assertLess(abs(samples[4] - samples[5]), 0.2)
+        crossing = support_height(world["road"], (-65, 0))
+        self.assertAlmostEqual(crossing.min(), 0.0)
+        slab = support_height(world["bridge deck"], (-65, 0))
+        self.assertGreaterEqual(slab[slab > 0].min(), VEHICLE_CLEARANCE_M - 1e-6)
+
     def test_transverse_tower_keeps_both_deck_envelopes_open(self):
         span = shapely.box(-45, -15, 45, 15)
         tower = shapely.box(-2.5, -14.5, 2.5, 14.5)

@@ -235,7 +235,7 @@ def _curvature_cost(xy, faces, centres, coefficients):
     return bend.T @ bend
 
 
-def _fit_surface(
+def fit_bridge_surface(
     surface, axes, road_limits, anchor_edges, lower, water, ground, source
 ):
     xy, faces = surface.vertices[:, :2], surface.triangles
@@ -295,7 +295,9 @@ def _network_top(footprint, axes, limits, anchors, lower, water, ground, source)
         return None
     try:
         surface = patch_mesh(footprint, ground.height, np.zeros(2), 4.0)
-        top = _fit_surface(surface, axes, limits, anchors, lower, water, ground, source)
+        top = fit_bridge_surface(
+            surface, axes, limits, anchors, lower, water, ground, source
+        )
         if top is not None:
             return top, close_surface(top, SLAB_DEPTH)
     except ValueError:
