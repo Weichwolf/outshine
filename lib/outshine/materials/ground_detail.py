@@ -30,6 +30,7 @@ DETAIL_SCALES = {
     "soaptree yucca bark": (1.87, 8.6, 0.013),
     BARK: (1.64, 9.7, 0.021),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
+    "sidewalk concrete": (1.84, 18.7, 0.016),
     BED_MATERIAL: (0.81, 17.9, 0.009),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
     "granodiorite": (2.31, 38.9, 0.012),
@@ -68,7 +69,7 @@ SURFACE_DETAIL = {
     "paving": "stone",
     "bridge deck": "concrete",
     "retaining wall": "concrete",
-    "sidewalk": "concrete",
+    "sidewalk": "sidewalk concrete",
     "rail ballast": "rail ballast",
     "rail sleeper": "concrete",
     "stair limestone": "concrete",
@@ -369,6 +370,7 @@ def ground_detail(name):
         BED_MATERIAL,
         "periphyton",
         REEF_STONE_MATERIAL,
+        "sidewalk concrete",
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -395,6 +397,14 @@ def ground_detail(name):
         tint = 1 - 0.12 * pits + 0.045 * grain
         roughness = 0.77 + 0.045 * pits + 0.025 * patches
         height = -0.0010 * pits + 0.00030 * grain
+    elif name == "sidewalk concrete":
+        wear = np.tanh(0.58 * patches + 0.42 * noise(rng, (31, 19)))
+        aggregate = np.clip(0.78 * grain + 0.24 * fine + 0.38 * wear - 0.95, 0, 1.35)
+        pores = np.clip(-fine - 1.45, 0, 1)
+        tint = 0.95 + 0.085 * wear + 0.12 * aggregate - 0.10 * pores + 0.020 * fine
+        roughness = 0.81 + 0.043 * wear + 0.034 * pores - 0.025 * aggregate
+        height = 0.00060 * aggregate - 0.0008 * pores + 0.00019 * fine
+        macro = 0.47 + 0.12 * np.tanh(0.75 * noise(rng, 27) + 0.25 * patches)
     elif name == "rail ballast":
         tint, roughness, height, macro = crushed_ballast(rng, grain, patches)
     elif name == "compacted":

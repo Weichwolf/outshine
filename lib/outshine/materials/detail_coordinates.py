@@ -25,6 +25,7 @@ VARIED_DETAILS = frozenset(
         "rail ballast",
         "compacted",
         "compacted road",
+        "sidewalk concrete",
         "granodiorite",
         "periphyton",
         REEF_STONE_MATERIAL,
