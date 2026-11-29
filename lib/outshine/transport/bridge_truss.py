@@ -71,13 +71,21 @@ def draw_double_deck_truss(meshes, outline, upper, extent, slab_depth, *, lower=
     stations = np.clip(np.arange(first, last + 1) * pitch, 0.10, upper.length - 0.10)
     centers = upper.origin + stations[:, None] * upper.direction
     across = outline.area / upper.length * 3
+    if lower is not None:
+        separate = [
+            shore.replaced_surface
+            for shore in lower.shore_approaches
+            if shore.replaced_surface is not None
+        ]
+        if separate:
+            outline = outline.difference(shapely.union_all(separate))
     cuts = shapely.linestrings(
         centers[:, None, :] + np.array([-across, across])[None, :, None] * lateral
     )
     sections = shapely.intersection(outline, cuts)
-    for idx, (previous, following) in enumerate(pairwise(sections), start=first):
-        if previous.geom_type != "LineString" or following.geom_type != "LineString":
-            continue
+    usable = (shapely.get_type_id(sections) == 1) & ~shapely.is_empty(sections)
+    for index in np.flatnonzero(usable[:-1] & usable[1:]):
+        previous, following = sections[index : index + 2]
         for side in (-1, 1):
             a, b = (
                 np.asarray(
@@ -100,7 +108,7 @@ def draw_double_deck_truss(meshes, outline, upper, extent, slab_depth, *, lower=
             steel_member(meshes, top[0], top[1], transverse, 0.32)
             steel_member(meshes, bottom[0], bottom[1], transverse, 0.32)
             steel_member(meshes, bottom[0], top[0], transverse, 0.30)
-            diagonal = idx & 1
+            diagonal = (first + index) & 1
             steel_member(meshes, bottom[diagonal], top[1 - diagonal], transverse, 0.25)
 
 

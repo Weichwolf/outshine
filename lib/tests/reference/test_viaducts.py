@@ -157,6 +157,62 @@ class ViaductTest(unittest.TestCase):
         slab = support_height(world["bridge deck"], (-65, 0))
         self.assertGreaterEqual(slab[slab > 0].min(), VEHICLE_CLEARANCE_M - 1e-6)
 
+    def test_relayered_shore_road_stays_on_its_lower_deck_to_the_ground(self):
+        mouth = (52, -2)
+        terminal = (145, -2)
+        lower_road = shapely.LineString([(-100, -2), mouth])
+        relay = shapely.LineString([mouth, terminal])
+        ground_road = shapely.LineString([terminal, (258, -2)])
+        crossing = shapely.LineString([(91, -32), (91, 32)])
+        road = {"class": "primary", "oneway": 1}
+        bridge = {"brunnel": "bridge"}
+        contact = BridgeApproach(np.asarray(ground_road.coords), False, True)
+        height = lambda xy: np.zeros(len(xy))
+        source = SimpleNamespace(
+            height=height,
+            lat=0.0,
+            lon=0.0,
+            datum=0.0,
+            metres=metres_at(0.0),
+            road_bridge_context=(
+                {(1, terminal): contact},
+                [(ground_road, road), (crossing, road)],
+            ),
+            road_bridge_ramps={
+                (2, mouth): MappedBridgeRamp(
+                    np.asarray(relay.coords), 1, contact, False, True
+                )
+            },
+            features=[
+                ("water", shapely.box(-95, -45, 0, 45), {"class": "river"}),
+                (
+                    "transportation",
+                    shapely.box(-100, -12, 250, 12),
+                    bridge | {"class": "bridge", "layer": 2},
+                ),
+                ("transportation", lower_road, bridge | road | {"layer": 2}),
+                ("transportation", relay, bridge | road | {"layer": 1}),
+                (
+                    "transportation",
+                    shapely.LineString([(-100, -2), (250, -2)]),
+                    bridge | road | {"layer": 3},
+                ),
+                ("transportation", ground_road, road),
+                ("transportation", crossing, road),
+            ],
+        )
+        lower, upper = local_viaducts(
+            source.features, shapely.box(-265, -265, 265, 265), height
+        )
+        world = assemble(source, 260, (lower, upper))
+        at_crossing = np.unique(support_height(world["road"], (91, -2)).round(5))
+        self.assertEqual(len(at_crossing), 3)
+        self.assertGreaterEqual(
+            at_crossing[1] - at_crossing[0] - SLAB_DEPTH, VEHICLE_CLEARANCE_M
+        )
+        self.assertLess(at_crossing[1], upper.elevation)
+        self.assertAlmostEqual(support_height(world["road"], (215, -2)).min(), 0.0)
+
     def test_transverse_tower_keeps_both_deck_envelopes_open(self):
         span = shapely.box(-45, -15, 45, 15)
         tower = shapely.box(-2.5, -14.5, 2.5, 14.5)

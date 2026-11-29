@@ -2260,17 +2260,16 @@ def assemble(
         for deck in (*meshes.road_bridges, *meshes.bridge_networks)
         for way in deck.carriageways
     }
-    upper_links = {}
+    fitted_links = {}
     fitted_ramp_axes = {}
     for deck in viaducts:
         if not isinstance(deck, Viaduct):
             continue
         for approach in deck.shore_approaches:
-            if approach.source_axis is not None:
-                ribbon = approach.source_axis.buffer(0.01, cap_style="flat")
-                level = approach.source_layer
-                fitted_ramp_axes.setdefault(level, []).append(approach.source_axis)
-                upper_links[level] = upper_links.get(level, shapely.Polygon()).union(
+            for level, axis in approach.owned_axes:
+                ribbon = axis.buffer(0.01, cap_style="flat")
+                fitted_ramp_axes.setdefault(level, []).append(axis)
+                fitted_links[level] = fitted_links.get(level, shapely.Polygon()).union(
                     ribbon
                 )
     profiled_walks = {
@@ -2334,12 +2333,12 @@ def assemble(
                 continue
             if (
                 bridge
-                and level in upper_links
+                and level in fitted_links
                 and geometry.geom_type.endswith("LineString")
             ):
-                owned = geometry.intersection(upper_links[level])
+                owned = geometry.intersection(fitted_links[level])
                 if owned.length > 3.0:
-                    geometry = geometry.difference(upper_links[level])
+                    geometry = geometry.difference(fitted_links[level])
             clipped = geometry.intersection(extent)
             if (
                 prop.get("class") == "pier"
