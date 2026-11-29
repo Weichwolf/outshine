@@ -35,7 +35,7 @@ def inferred_depth(body, distance):
     return np.minimum(0.30 * distance, 7.0)
 
 
-def inferred_beds(source, bodies, extent):
+def inferred_beds(source, bodies, extent, *, surveyed=None):
     neighborhood = extent.buffer(BED_PROFILE_REACH_M)
     wet = shapely.union_all(
         [body.footprint for body in bodies if neighborhood.intersects(body.footprint)]
@@ -63,9 +63,13 @@ def inferred_beds(source, bodies, extent):
         refined = np.concatenate((corners, midpoints), axis=1)[:, REFINED_FACES]
         xy, faces = np.unique(refined.reshape(-1, 2), axis=0, return_inverse=True)
         distance = shapely.distance(shapely.points(xy), coast)
-        vertices = np.column_stack(
-            (xy, body.heights(source, xy) - inferred_depth(body, distance))
-        )
+        depth = inferred_depth(body, distance)
+        key = body.water_class, body.source_id
+        if surveyed is not None and key in surveyed:
+            measured, weight = surveyed[key].sample(source, xy)
+            weight *= smoothstep(np.clip(distance / 2.0, 0, 1))
+            depth += (measured - depth) * weight
+        vertices = np.column_stack((xy, body.heights(source, xy) - depth))
         yield body, (vertices, faces.reshape(-1, 3))
 
 

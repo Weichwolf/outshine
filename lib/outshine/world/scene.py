@@ -1,6 +1,7 @@
 """Camera-driven world products shared by both reference renderers."""
 
 import math
+from dataclasses import replace
 from datetime import datetime
 from functools import cached_property, partial
 
@@ -35,7 +36,12 @@ from outshine.terrain.horizon_cover import distant_cover
 from outshine.transport.bridge_approach import APPROACH_SEARCH, bridge_approaches
 from outshine.transport.bridges import plan_water_crossings
 from outshine.transport.viaducts import local_viaducts
-from outshine.vegetation.aquatic_plants import aquatic_batches, aquatic_profiles
+from outshine.vegetation.aquatic_plants import (
+    REACH_M,
+    aquatic_batches,
+    aquatic_profiles,
+    underwater_reach,
+)
 from outshine.vegetation.atlas import VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.camelthorn import camelthorn_batches
@@ -96,6 +102,7 @@ from outshine.vegetation.understory import redwood_ferns, woodland_cover
 from outshine.vegetation.white_sands import white_sands_woody
 from outshine.vegetation.woodland import habitat, tree_batches
 from outshine.vegetation.woodland_shrubs import woodland_shrubs
+from outshine.water.coastal_survey import CoastalSurvey
 from outshine.water.optics import (
     BED_MATERIAL,
     SubmergedView,
@@ -374,6 +381,24 @@ class ReferenceScene:
         self.water_plan = reference_water(
             self.source, self.transport, domain, 250, config.get("water_controls", ())
         )
+        self.coastal_survey = None
+        if survey_id := place.get("coastal_survey"):
+            self.coastal_survey = CoastalSurvey(
+                self.source, config["coastal_surveys"][survey_id], cache
+            )
+            key = self.coastal_survey.key
+            if not any(
+                (body.water_class, body.source_id) == key for body in self.water_plan
+            ):
+                raise ValueError(
+                    f"missing mapped water body for coastal survey {survey_id}"
+                )
+            self.water_plan = tuple(
+                replace(body, level=self.coastal_survey.level_m - self.source.datum)
+                if (body.water_class, body.source_id) == key
+                else body
+                for body in self.water_plan
+            )
         xy = place.get("offset_east_north_m", (0.0, 0.0))
         contact = water_contact(self.source, self.water_plan, xy)
         water_offset = place.get("water_eye_offset_m")
@@ -482,8 +507,11 @@ class ReferenceScene:
             *self.local.bridge_networks,
             *self.local.road_bridges,
         )
-        self.aquatic_profiles = aquatic_profiles(config.get("water_vegetation", ()))
-        self.water_optics = optics_profiles(config.get("water_optics", ()))
+        survey = () if self.coastal_survey is None else (self.coastal_survey.recipe,)
+        self.aquatic_profiles = aquatic_profiles(
+            (*config.get("water_vegetation", ()), *survey)
+        )
+        self.water_optics = optics_profiles((*config.get("water_optics", ()), *survey))
         self.water_bed = nearshore_bed(
             self.local.shore, domain, source=self.source, optics=self.water_optics
         )
@@ -594,11 +622,22 @@ class ReferenceScene:
     @cached_property
     def water_beds(self):
         domain = shapely.box(-250, -250, 250, 250)
+        surveyed = (
+            {self.coastal_survey.key: self.coastal_survey.bottom}
+            if self.coastal_survey is not None
+            else None
+        )
         if self.submerged is not None:
-            return tuple(inferred_beds(self.source, self.water_plan, domain))
+            return tuple(
+                inferred_beds(self.source, self.water_plan, domain, surveyed=surveyed)
+            )
         if not self.water_optics:
             return ()
         nearby = shapely.Point(self.eye[:2])
+        # Refraction samples the local aperture and its neighbours, not the far floor.
+        reach = REACH_M + 13
+        lower, upper = self.eye[:2] - reach, self.eye[:2] + reach
+        domain = domain.intersection(shapely.box(*lower, *upper))
         bodies = tuple(
             body
             for body in self.water_plan
@@ -610,17 +649,25 @@ class ReferenceScene:
             return ()
         return tuple(
             (body, mesh)
-            for body, mesh in inferred_beds(self.source, self.water_plan, domain)
+            for body, mesh in inferred_beds(
+                self.source, self.water_plan, domain, surveyed=surveyed
+            )
             if any(body is selected for selected in bodies)
         )
 
     def bed_plants(self, body, mesh):
-        forms = self.aquatic_profiles.get((body.water_class, body.source_id), ())
-        if not forms:
+        key = body.water_class, body.source_id
+        profile = self.aquatic_profiles.get(key)
+        if profile is None:
             return
         exclusion = self.local.shore.protection.footprint
         if self.plant_exclusion is not None:
             exclusion = exclusion.union(self.plant_exclusion)
+        cover = (
+            self.coastal_survey.plant_cover
+            if self.coastal_survey is not None and self.coastal_survey.key == key
+            else None
+        )
         yield from aquatic_batches(
             self.source,
             body,
@@ -628,8 +675,13 @@ class ReferenceScene:
             exclusion,
             self.eye[:2],
             self.canopy_seed,
-            forms,
+            profile.forms,
             body_optics(body, self.water_optics),
+            cover_zones=profile.cover_zones,
+            cover=cover,
+            reach_m=underwater_reach(self.submerged.optics)
+            if self.submerged
+            else REACH_M,
         )
 
     def aquatic_plants(self):

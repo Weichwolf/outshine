@@ -4,6 +4,9 @@
 sources, procedural generators, materials and the Blender and GLSL renderers.
 The C++ realtime application lives in `src/` and its tests live in `test/`.
 
+Install the optional `bathymetry` extra alongside `render` to load surveyed
+GeoTIFFs for coastal references such as Weedon Island.
+
 | Path | Contents |
 |---|---|
 | `outshine/` | Python implementation and reference shader sources |

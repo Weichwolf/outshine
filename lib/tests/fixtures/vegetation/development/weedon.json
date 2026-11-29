@@ -6,6 +6,30 @@
   "vertical_fov_deg": 54,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "weedon-sources.json",
+  "coastal_surveys": {
+    "weedon-seagrass": {
+      "water_class": "ocean",
+      "source_id": "3660825877513119108",
+      "vertical_datum": "NAVD88",
+      "water_level_m": -0.082,
+      "gauge": "NOAA CO-OPS 8726520 St. Petersburg, verified 2024-02-15T17:00:00Z observation, regional gauge transfer",
+      "bed": {
+        "url": "https://noaa-nos-coastal-lidar-pds.s3.us-east-1.amazonaws.com/dem/NGS_TampaBay_Topobathy_DEM_2019_9278/block02/2019_341000e_3081000n_dem.tif",
+        "sha256": "10ea72ccf19435589364a8cf05735a8798662bf5e03463bc1888995dfd8b1ed9"
+      },
+      "seagrass": {
+        "url": "https://gis.myfwc.com/hosting/rest/services/Open_Data/Seagrass_Statewide/MapServer/15/query?f=geojson&where=1%3D1&geometry=-82.62%2C27.831%2C-82.586%2C27.861&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&geometryPrecision=7&orderByFields=OBJECTID&outFields=OBJECTID%2CDESCRIPT%2CSOURCEDATE%2CSEAGRASS%2CMETADATA",
+        "sha256": "fe404215e5f78be01493f1dcb91663fb40736ffb51f39d1024f9d7acddbf3d01",
+        "reference": "SWFWMD 2024 through FWRI. The map distinguishes cover classes. Species and within-patch densities are historical regional priors."
+      },
+      "secchi_depth_m": 1.5,
+      "clarity_reference": "Regional proxy from the Tampa Bay Estuary Program. No dated local Secchi observation is pinned.",
+      "forms": [
+        {"form": "turtle grass", "taxon": "Thalassia testudinum", "depth_m": [0.25, 2.3], "shoots_per_m2": 95},
+        {"form": "shoal grass", "taxon": "Halodule wrightii", "depth_m": [0.12, 1.75], "shoots_per_m2": 125}
+      ]
+    }
+  },
   "places": [
     {
       "id": "Weedon-Near",
@@ -31,6 +55,26 @@
       "pitch_deg": -9,
       "vertical_fov_deg": 47,
       "support": "sidewalk"
+    },
+    {
+      "id": "Weedon-Seagrass-Above",
+      "latitude": 27.84371209,
+      "longitude": -82.61001993,
+      "heading_deg": 208,
+      "pitch_deg": -23,
+      "water_eye_offset_m": 0.44,
+      "utc": "2024-02-15T17:00:00Z",
+      "coastal_survey": "weedon-seagrass"
+    },
+    {
+      "id": "Weedon-Seagrass-Below",
+      "latitude": 27.84371209,
+      "longitude": -82.61001993,
+      "heading_deg": 208,
+      "pitch_deg": -18,
+      "water_eye_offset_m": -0.66,
+      "utc": "2024-02-15T17:00:00Z",
+      "coastal_survey": "weedon-seagrass"
     }
   ],
   "walks": {

@@ -9,8 +9,10 @@ from outshine.vegetation.aquatic_plants import (
     REACH_M,
     SURFACE_GAP_M,
     AquaticForm,
+    CoverZone,
     aquatic_batches,
 )
+from outshine.vegetation.aquatic_shoots import submerged_shoot
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.water.optics import DEFAULT_OPTICS
 from outshine.water.water_bed import inferred_beds
@@ -36,10 +38,18 @@ class AquaticPlantsTest(TestCase):
         protected = shapely.box(-13, -2, 7, 2)
         form = AquaticForm("milfoil", (0.40, 4.0), 17)
 
-        def query(centre):
+        def query(centre, zones=()):
             batches = list(
                 aquatic_batches(
-                    source, body, bed, protected, centre, 2083, (form,), DEFAULT_OPTICS
+                    source,
+                    body,
+                    bed,
+                    protected,
+                    centre,
+                    2083,
+                    (form,),
+                    DEFAULT_OPTICS,
+                    cover_zones=zones,
                 )
             )
             self.assertTrue(batches)
@@ -74,3 +84,30 @@ class AquaticPlantsTest(TestCase):
         common_a = first[np.linalg.norm(first[:, :2] - b, axis=1) < REACH_M]
         common_b = second[np.linalg.norm(second[:, :2] - a, axis=1) < REACH_M]
         self.assertEqual(set(map(tuple, common_a)), set(map(tuple, common_b)))
+
+        local_zone = shapely.box(-14, 2.5, 4, 22)
+        geographic = np.asarray(local_zone.exterior.coords) / source.metres + [lon, lat]
+        zone = CoverZone(tuple(map(tuple, geographic)), 0, 2.5)
+        reduced = query(a, (zone,))
+        self.assertTrue(shapely.contains_xy(local_zone, *first[:, :2].T).any())
+        self.assertFalse(shapely.contains_xy(local_zone, *reduced[:, :2].T).any())
+        marks = set(map(tuple, first))
+        self.assertLess(set(map(tuple, reduced)), marks)
+        outside = shapely.distance(local_zone, shapely.points(first[:, :2])) > 2.51
+        self.assertLessEqual(set(map(tuple, first[outside])), set(map(tuple, reduced)))
+
+    def test_stonewort_distance_mesh_keeps_the_same_stems_and_whorls(self):
+        for variant in range(6):
+            near = submerged_shoot("stonewort", variant)
+            far = submerged_shoot("stonewort", variant, detailed=False)
+            np.testing.assert_array_equal(
+                near["submerged stems"][0], far["submerged stems"][0]
+            )
+            np.testing.assert_array_equal(
+                near["submerged stems"][1], far["submerged stems"][1]
+            )
+            self.assertLess(len(far["stonewort"][1]), len(near["stonewort"][1]))
+            self.assertLessEqual(
+                set(map(tuple, far["stonewort"][0])),
+                set(map(tuple, near["stonewort"][0])),
+            )
