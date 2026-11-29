@@ -2200,16 +2200,39 @@
           "url": "https://commons.wikimedia.org/wiki/File:Tire_tracks_in_the_Wadi_Rum_valley.jpg",
           "sha256": "34b9acf5bb50a275bdc6ea14a4317df90ff109880abdb6dc8cb4588c4da5f0d5",
           "use": "Compare faint and heavily travelled tyre lines across the same sand sheet."
+        },
+        {
+          "date": "2023-05-05",
+          "url": "https://commons.wikimedia.org/wiki/File:Haloxylon_persicum_kz05.jpg",
+          "sha256": "1322e4993b6cf59310d23b16aab63b2db9719c15b22b49ae270e3e70a89e0faf",
+          "camera": {
+            "latitude": 29.57597222,
+            "longitude": 35.50217222
+          },
+          "use": "Regional white saxaul habit reference with thick woody scaffolds and a loose crown of drooping shoot clusters."
+        },
+        {
+          "date": "2023-05-05",
+          "url": "https://commons.wikimedia.org/wiki/File:Retama_raetam_kz21.jpg",
+          "sha256": "6925c3a4706c93e35bea362b2723b2fa9770c74b66fc74f0ac4aacaa891f166c",
+          "camera": {
+            "latitude": 29.51992778,
+            "longitude": 35.44287222
+          },
+          "use": "Regional white broom habit reference with several basal stems and long, fine, arching sprays."
         }
       ],
       "habitat_references": [
         "https://whc.unesco.org/en/list/1377/",
         "https://whc.unesco.org/document/167435",
+        "https://whc.unesco.org/document/167433",
+        "https://doi.org/10.3390/conservation2010012",
         "https://doi.org/10.2478/quageo-2014-0035"
       ],
       "checks": [
         "Check whether the wheel grooves read through relief and intermittent wear within the same sand as the surrounding ground.",
-        "Inspect the bounds of loose valley sand where it meets exposed bedrock and rubble, and compare sparse shrub islands."
+        "Inspect the bounds of loose valley sand where it meets exposed bedrock and rubble, and compare sparse shrub islands.",
+        "Compare open stem silhouettes and shrub gaps, and verify that the same shrubs stay rooted during the eight metre camera advance."
       ],
       "evidence_gaps": [
         "The Near camera is on the nearest unpaved line about 16 m from the geotagged photograph. Camera heading and pitch at the photo coordinates are estimates.",

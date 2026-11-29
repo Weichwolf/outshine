@@ -16,6 +16,7 @@ from outshine.materials.aeolian_sand import (
     SAND_RUT_BASES,
     SAND_RUT_MATERIALS,
     SAND_TRAIL_SHOULDER_M,
+    WADI_VALLEY_SAND,
     mapped_sand,
 )
 from outshine.materials.detail_coordinates import DetailFrame
@@ -140,6 +141,7 @@ from outshine.vegetation.redwood import (
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
 from outshine.vegetation.sonoran import SONORAN_PATH, SONORAN_SOIL, sonoran_woody
 from outshine.vegetation.understory import redwood_ferns, woodland_cover
+from outshine.vegetation.wadi_shrubs import wadi_shrubs
 from outshine.vegetation.waterline_plants import waterline_meshes
 from outshine.vegetation.white_sands import white_sands_woody
 from outshine.vegetation.woodland import habitat, tree_batches
@@ -1571,6 +1573,10 @@ class ReferenceScene:
             yield from white_sands_woody(
                 self.open_cover, self.local, self.eye[:2], seed
             )
+            if self.sand is not None and self.sand.sand == WADI_VALLEY_SAND:
+                yield from wadi_shrubs(
+                    self.open_cover, self.local, self.sand_area, self.eye[:2], seed
+                )
         yield from summit_shrubs(self.summit_sites)
         root_domain = shapely.union_all((self.woodland_floor, self.stands.verges))
         if self.plant_exclusion is not None:

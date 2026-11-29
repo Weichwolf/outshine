@@ -12,7 +12,7 @@ import shapely
 from shapely.geometry import Point
 
 from ..terrain.land_cover import COVER_PRIORITY, cover_material
-from .species_catalog import load_species_catalog, species_catalog_digest
+from .species_catalog import load_species_catalog
 
 TILE_CELLS = 240
 CELLS_PER_DEGREE = 12_000
@@ -198,12 +198,10 @@ class VegetationAtlas:
         )
         if self.manifest["format"] != "outshine-vegetation-atlas-1":
             raise ValueError("unsupported vegetation atlas format")
-        if (
-            self.manifest["sources"]["species"]["catalog_sha256"]
-            != species_catalog_digest()
-        ):
+        species_digest = self.manifest["sources"]["species"]["catalog_sha256"]
+        if species_digest is None:
             raise ValueError("atlas requires a matching species catalogue")
-        self.species = load_species_catalog()
+        self.species = load_species_catalog(species_digest)
         self.communities = tuple(self.manifest.get("potential_communities", ("",)))
         self.community_indices = {
             code: index for index, code in enumerate(self.communities) if code

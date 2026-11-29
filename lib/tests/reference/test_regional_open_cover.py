@@ -6,7 +6,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.terrain.native_tracks import MONGOLIAN_MANCHURIAN_GRASSLAND, native_tracks
-from outshine.vegetation.open_cover import PATAGONIAN, RegionalOpenCover
+from outshine.vegetation.open_cover import PATAGONIAN, RegionalOpenCover, mesh_footprint
 from outshine.vegetation.plant_sites import scatter_mesh
 from shapely.geometry import LineString, box
 
@@ -17,6 +17,16 @@ def slope(lower, upper):
 
 
 class RegionalOpenCoverTest(unittest.TestCase):
+    def test_footprint_clearance_ignores_roundoff_gaps_between_ground_triangles(self):
+        left, left_faces = slope(-8, 0)
+        right, right_faces = slope(2e-8, 8)
+        ground = mesh_footprint(
+            (np.vstack((left, right)), np.vstack((left_faces, right_faces + 4)))
+        )
+        point = shapely.Point(0, 0)
+        self.assertTrue(ground.contains(point))
+        self.assertEqual(ground.boundary.distance(point), 8)
+
     def test_steppe_regrows_between_wheel_tracks_on_the_solved_road(self):
         source = SimpleNamespace(
             lon=105.899,

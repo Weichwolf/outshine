@@ -28,7 +28,9 @@ class ObservedPlant:
     burial_m: float = 0.03
 
 
-def rooted_woody_batches(cover, plant, surfaces, eye_xy, halo, xy, marks):
+def rooted_woody_batches(
+    cover, plant, surfaces, eye_xy, halo, xy, marks, *, minimum_fit=None
+):
     supported = rooted_open_sites(
         cover, surfaces, eye_xy, halo, xy, marks, materials=SOIL_MATERIALS
     )
@@ -40,14 +42,18 @@ def rooted_woody_batches(cover, plant, surfaces, eye_xy, halo, xy, marks):
     lo, hi = plant.scale
     scale = lo + (hi - lo) * np.mod(11 * marks[:, 0], 1)
     angles = 2 * np.pi * marks[:, 1]
-    fine = distance < plant.fine_reach * scale
     geometries = {
         v: tuple(plant.geometry(int(v), high) for high in (False, True))
         for v in np.unique(variant)
     }
     radii = {v: max(radius for _, radius in lods) for v, lods in geometries.items()}
-    bounds = np.array([radii[v] for v in variant]) * scale
-    fits = clearance > bounds + 0.09
+    radius = np.array([radii[v] for v in variant])
+    fits = clearance > radius * scale + 0.09
+    if minimum_fit is not None:
+        fitted_scale = np.minimum(scale, (clearance - 0.09) / radius)
+        fits = fitted_scale >= minimum_fit * scale
+        scale = fitted_scale
+    fine = distance < plant.fine_reach * scale
     candidates = np.flatnonzero(fits)
     chosen = candidates[
         spaced_sites(xy[candidates], marks[candidates, 0], plant.spacing)

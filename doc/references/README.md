@@ -313,6 +313,19 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Sentinel-2 vom 10. November 2024](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_36RYT_20241110_0_L2A) ·
   [Sentinel-2 vom 30. November 2024](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_36RYT_20241130_0_L2A)
 
+- **Sträucher auf den Sandflächen im Wadi Rum**. Taifour et al. und der
+  Schutzgebietsplan stützen die Auswahl von Weißsaxaul (*Haloxylon persicum*)
+  und Wüstenginster (*Retama raetam*). Die Feldfotos liefern Vorbilder für
+  den Aufbau der holzigen Achsen, die feinen grünen Triebe und die
+  lückige Deckung im Tal. Die Artenliste von Kew begrenzt den
+  Einsatz der prozeduralen Rezepte auf belegte Herkunftsgebiete.
+  [Paper von Taifour et al.](vegetation/botany/2022-jordan-vegetation-map.pdf) ·
+  [Primärquelle](https://doi.org/10.3390/conservation2010012) ·
+  [Lizenz CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ·
+  [Schutzgebietsplan, Abschnitt 3.5.2](https://whc.unesco.org/document/167433) ·
+  [Feldaufnahme Weißsaxaul](https://commons.wikimedia.org/wiki/File:Haloxylon_persicum_kz05.jpg) ·
+  [Feldaufnahme Wüstenginster](https://commons.wikimedia.org/wiki/File:Retama_raetam_kz21.jpg)
+
 - **Grasdeckung der mongolischen Waldsteppe**. Wallis de Vries, Manibazar
   und Dugerlham beschreiben Federgrasbestände und kurzrasige Bergsteppe.
   Die Aufnahme aus Hustai im September zeigt das Verhältnis von grünem

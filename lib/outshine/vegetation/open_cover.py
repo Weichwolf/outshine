@@ -119,7 +119,7 @@ class RegionalOpenCover:
             np.array([self.source.lon, self.source.lat]) + xy / self.source.metres
         ).T
 
-    def land_cells(self, xy, *, include_wood=False):
+    def land_cells(self, xy, *, include_wood=False, include_sand=False):
         lon, lat = self.coordinates(xy)
         cover, ecoregion = self.atlas.land_cells(lat, lon)
         for name, geometry in self.overrides:
@@ -134,6 +134,8 @@ class RegionalOpenCover:
                 if include_wood and name == "wood"
                 else 90
                 if include_wood and name == "wetland" and self.has_japanese_open_ground
+                else 60
+                if include_sand and name == "sand"
                 else 30
                 if name in OPEN_COVER
                 else 0
@@ -388,7 +390,8 @@ def planting_surface(surfaces, centre, materials=OPEN_SURFACES, *, reach=REACH_M
 def mesh_footprint(mesh):
     vertices, faces = mesh
     polygons = shapely.polygons(vertices[faces][..., :2])
-    return shapely.union_all(polygons[shapely.area(polygons) > 1e-10])
+    # Remove round-off gaps between adjacent triangles before measuring clearance.
+    return shapely.union_all(polygons[shapely.area(polygons) > 1e-10], grid_size=1e-6)
 
 
 def rooted_open_sites(

@@ -4,6 +4,7 @@ import copy
 import unittest
 
 from outshine.vegetation import SpeciesCatalog, load_species_catalog
+from outshine.vegetation.species_catalog import species_catalog_digest
 
 
 def document():
@@ -43,6 +44,15 @@ def document():
 
 
 class SpeciesCatalogTests(unittest.TestCase):
+    def test_compiled_atlas_can_keep_its_previous_taxonomy_snapshot(self):
+        prior = "17cae7b3a1e68e82c5365bb530f67d7923a0eca652ca6f983aa48a9cc0bcd13e"
+        old = load_species_catalog(prior)
+        current = load_species_catalog(species_catalog_digest())
+        self.assertNotIn("Haloxylon persicum", old.aliases)
+        self.assertEqual(old.candidate_ids(("NTA",)), current.candidate_ids(("NTA",)))
+        with self.assertRaisesRegex(ValueError, "matching species catalogue"):
+            load_species_catalog("0" * 64)
+
     def test_extant_certain_native_and_introduced_pools_remain_separate(self):
         catalog = SpeciesCatalog(document())
         one, two = "outshine:taxon:wcvp:1", "outshine:taxon:wcvp:2"
@@ -88,8 +98,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 46)
-        self.assertEqual(len(catalog.aliases), 48)
+        self.assertEqual(len(catalog.records), 48)
+        self.assertEqual(len(catalog.aliases), 50)
         self.assertEqual(
             catalog.aliases["Acacia tortilis"], catalog.aliases["Vachellia tortilis"]
         )
@@ -98,6 +108,8 @@ class SpeciesCatalogTests(unittest.TestCase):
             ("Eucalyptus globulus", "TAS"),
             ("Eucalyptus miniata", "NTA"),
             ("Eucalyptus tetrodonta", "NTA"),
+            ("Haloxylon persicum", "PAL"),
+            ("Retama raetam", "PAL"),
             ("Sequoia sempervirens", "CAL"),
             ("Sequoiadendron giganteum", "CAL"),
             ("Vachellia tortilis", "KEN"),

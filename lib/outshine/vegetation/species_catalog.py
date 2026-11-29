@@ -10,7 +10,9 @@ from types import MappingProxyType
 from ..contracts import immutable
 
 FIELDS = ("region", "introduced", "extinct", "doubtful", "source_ids")
-PILOT_CATALOG = files(__package__) / "data" / "species-pilot-1.json"
+CATALOG_DATA = files(__package__) / "data"
+PILOT_CATALOG = CATALOG_DATA / "species-pilot-2.json"
+PREVIOUS_CATALOG = CATALOG_DATA / "species-pilot-1.json"
 
 
 def region_code(code):
@@ -120,9 +122,13 @@ class SpeciesCatalog:
         return tuple(sorted(result))
 
 
-def load_species_catalog() -> SpeciesCatalog:
-    """Read the pinned packaged pilot once; caller owns/reuses the result."""
-    return SpeciesCatalog(json.loads(PILOT_CATALOG.read_text(encoding="utf-8")))
+def load_species_catalog(digest=None) -> SpeciesCatalog:
+    """Read the current pilot or the exact snapshot used to build an atlas."""
+    for catalog in (PILOT_CATALOG, PREVIOUS_CATALOG):
+        data = catalog.read_bytes()
+        if digest is None or hashlib.sha256(data).hexdigest() == digest:
+            return SpeciesCatalog(json.loads(data))
+    raise ValueError("atlas requires a matching species catalogue")
 
 
 def species_catalog_digest() -> str:
