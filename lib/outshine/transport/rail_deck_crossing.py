@@ -184,7 +184,12 @@ def _fit_joint_component(
     )
     if not owned:
         return None
-    bed_area = _ballast_outline(layout.axes).intersection(extent, grid_size=GRID_M)
+    bands = _ballast_outline(layout.axes)
+    half_width = BALLAST_WIDTH / 2
+    yard = bands.buffer(half_width, quad_segs=3).buffer(-half_width, quad_segs=3)
+    bed_area = bands.union(yard, grid_size=GRID_M).intersection(
+        extent, grid_size=GRID_M
+    )
     ground = bed_area.difference(blocked.union(occupied), grid_size=GRID_M)
     ground = ground.difference(deck.footprint, grid_size=GRID_M)
     contacts = np.asarray([track.coords[end] for track in owned for end in (0, -1)])
