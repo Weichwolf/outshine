@@ -37,6 +37,15 @@ MAX_WALKABLE_COVER_GRADE = 0.02
 VEHICLE_CLEARANCE_M = 4.8
 
 
+def carried_clearance(tracks):
+    if not tracks:
+        return VEHICLE_CLEARANCE_M
+    return max(
+        VEHICLE_CLEARANCE_M,
+        LOWER_CLEARANCE["rail"] + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED,
+    )
+
+
 @dataclass(frozen=True)
 class Viaduct:
     footprint: shapely.Geometry
@@ -370,15 +379,7 @@ def _fit_stacked_crossing(
         for track in viaduct_tracks(footprint, layer, direction, upper)
         if track.axis.intersection(waterway).length >= 2 * BALLAST_WIDTH
     )
-    lower_clearance = (
-        max(
-            VEHICLE_CLEARANCE_M,
-            LOWER_CLEARANCE["rail"] + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED,
-        )
-        if tracks
-        else VEHICLE_CLEARANCE_M
-    )
-    separation = lower_clearance + SLAB_DEPTH + 0.15
+    separation = carried_clearance(tracks) + SLAB_DEPTH + 0.15
     heights = height(shapely.get_coordinates(shapely.segmentize(wet, 8.0)))
     if not len(heights) or not np.isfinite(heights).all():
         return ()

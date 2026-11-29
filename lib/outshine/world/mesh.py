@@ -9,6 +9,7 @@ import numpy as np
 import shapely
 from shapely.geometry import Point, box
 
+from outshine.buildings.bridge_towers import bridge_towers, draw_bridge_tower
 from outshine.buildings.building_colours import facade_colours, wall_material
 from outshine.buildings.building_envelope import (
     BuildingVolume,
@@ -1922,13 +1923,14 @@ def assemble(
         for polygon, properties, _ in buildings
         if polygon in by_footprint and properties.get("render_height", 0) > 3.4
     }
+    towers = bridge_towers(roofs, by_footprint, viaducts, transport)
+    if towers:
+        foundations = [f for f in foundations if f.footprint not in towers]
+        for footprint in towers:
+            del roofs[footprint]
     passages = building_passages(
         transport,
-        [
-            polygon
-            for polygon, properties, _ in buildings
-            if polygon in by_footprint and properties.get("render_height", 0) > 3.4
-        ],
+        [polygon for polygon, properties, _ in buildings if polygon in roofs],
         extent,
         grade,
     )
@@ -1956,6 +1958,8 @@ def assemble(
     forms = []
     form_tags = []
     for polygon, properties, wall in buildings:
+        if polygon in towers:
+            continue
         floor = properties.get("render_min_height", 0)
         roof = properties.get("render_height", 0)
         if polygon in roofs:
@@ -2044,7 +2048,8 @@ def assemble(
         track_wall_ground=bool(buildings),
         structures=geometries,
         building_volumes=[
-            volume for form in forms for volume in form.volumes(form.top)
+            *(volume for form in forms for volume in form.volumes(form.top)),
+            *(volume for tower in towers.values() for volume in tower.volumes()),
         ],
         surface_stations=surface_stations,
         surface_rail_routes=surface_rail_routes,
@@ -2189,6 +2194,8 @@ def assemble(
             fronts.get(index),
             wall_ground,
         )
+    for tower in towers.values():
+        draw_bridge_tower(building_meshes, tower)
     deck_levels = (
         *bridges.items(),
         *((deck.layer, deck.footprint) for deck in meshes.pedestrian_overpasses),
