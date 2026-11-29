@@ -22,6 +22,8 @@ class WeatherState:
     drift_north_km: float
     snowfall_cm_h: float = 0.0
     snow_depth_m: float = 0.0
+    fog_depth_m: float = 0.0
+    fog_extinction_per_km: float = 0.0
 
     @property
     def surface_weather(self):
@@ -33,7 +35,7 @@ class WeatherState:
 
 
 class WeatherSeries:
-    """Timed numerical samples for clouds, precipitation, snow depth and ENU wind."""
+    """Timed numerical samples for clouds, precipitation, fog and ENU wind."""
 
     def __init__(
         self,
@@ -51,6 +53,8 @@ class WeatherSeries:
         wind_north_m_s,
         snowfall_cm_h=None,
         snow_depth_m=None,
+        fog_depth_m=None,
+        fog_extinction_per_km=None,
     ):
         times = [
             datetime.fromisoformat(value) if isinstance(value, str) else value
@@ -80,16 +84,21 @@ class WeatherSeries:
                 wind_north_m_s,
                 np.zeros(len(times)) if snowfall_cm_h is None else snowfall_cm_h,
                 np.zeros(len(times)) if snow_depth_m is None else snow_depth_m,
+                np.zeros(len(times)) if fog_depth_m is None else fog_depth_m,
+                np.zeros(len(times))
+                if fog_extinction_per_km is None
+                else fog_extinction_per_km,
             )
         ).astype(float)
         if (
-            data.shape != (len(times), 11)
+            data.shape != (len(times), 13)
             or not np.isfinite(data).all()
             or not np.isfinite(elevation_m)
             or np.any(data[:, 1] > data[:, 0])
             or np.any((data[:, 2:6] < 0) | (data[:, 2:6] > 1))
             or np.any(data[:, 6] < 0)
             or np.any(data[:, 9:] < 0)
+            or np.any((data[:, 11] == 0) & (data[:, 12] > 0))
         ):
             raise ValueError("invalid weather series samples or units")
         self._elevation = float(elevation_m)

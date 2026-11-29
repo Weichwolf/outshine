@@ -22,6 +22,8 @@ CARRIAGEWAY_MATERIALS = ("road", "unpaved road")
 ROUTE_MATERIALS = ("road", "sidewalk", "paving", "unpaved path", "unpaved road")
 SOIL_MATERIALS = ("ground", "forest floor", "grass", "meadow")
 TRAIL_SHOULDER_M = 0.42
+SIDEWALK_DUST_MARGIN_M = 0.28
+SIDEWALK_DUST_FRACTION = 0.64
 MINERAL_TRAIL_SHOULDER_M = 0.54
 MEADOW_MARGIN_M = 2.4
 DIRT_ROAD_SHOULDER_M = 0.82
@@ -106,6 +108,13 @@ def shared_edges(area, neighbour, reserved):
         return edge
     parts = shapely.get_parts(edge.difference(reserved))
     return shapely.union_all(parts[(shapely.get_dimensions(parts) == 1)])
+
+
+def sidewalk_terrain_edges(sidewalk, extent, excluded):
+    if sidewalk.is_empty:
+        return sidewalk
+    reserved = shapely.union_all([extent.boundary, *excluded])
+    return sidewalk.boundary.difference(reserved.buffer(1e-4))
 
 
 def boundary_contact(footprint, boundary):

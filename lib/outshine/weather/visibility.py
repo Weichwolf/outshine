@@ -43,3 +43,12 @@ def precipitation_veil(elevation_m, cloud_base_km, rain_mm_h, snowfall_cm_h=0.0)
         ground + depth * 1.2,
         RAIN_EXTINCTION * rain_mm_h**0.63 + SNOW_EXTINCTION * snowfall_cm_h,
     )
+
+
+def ground_fog(elevation_m, depth_m, extinction_per_km):
+    """Place the measured surface extinction on the flat part of the layer."""
+    return VeilLayer(
+        (elevation_m - depth_m / 3) * 0.001,
+        (elevation_m + depth_m) * 0.001,
+        extinction_per_km,
+    )

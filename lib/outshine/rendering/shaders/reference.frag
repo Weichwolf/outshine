@@ -39,7 +39,7 @@ uniform sampler2D cloudSunMap;
 uniform float cloudSunMapScale;
 uniform float cloudSunMapTopM;
 uniform vec3 cloudSunMapOrigin;
-uniform vec3 visibilityLayers[2];
+uniform vec3 visibilityLayers[3];
 uniform vec3 visibilityAirlight;
 uniform float snowCover;
 uniform vec4 snowSurface;
@@ -348,7 +348,7 @@ vec3 transmittedScene(vec3 fallback, vec3 view, vec3 normal, vec3 base) {
 
 float visibilityDepth(vec3 ray, float start, float end) {
   float depth = 0.;
-  for (int i = 0; i < 2; ++i)
+  for (int i = 0; i < visibilityLayers.length(); ++i)
     if (visibilityLayers[i].z > 0.)
       depth += cloudVeilDepth(visibilityLayers[i], eyeKm, ray.z, start, end);
   return depth;

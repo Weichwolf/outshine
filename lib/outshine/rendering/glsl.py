@@ -170,6 +170,7 @@ def atmosphere(
     lunar=None,
     stars=None,
     aurora=None,
+    fog_airlight=None,
 ):
     prog = ctx.program(
         vertex_shader=SCREEN, fragment_shader=shader(HERE / "atmosphere.frag")
@@ -177,6 +178,10 @@ def atmosphere(
     quad = ctx.vertex_array(prog, [])
     prog["linearOutput"].value = linear
     prog["cameraExposure"].value = world.exposure_ev
+    if fog_airlight is not None:
+        eye_m = world.eye[2] + world.source.datum
+        prog["fogLayer"].value = world.ground_fog.parameters(eye_m)
+        prog["fogAirlight"].value = fog_airlight
     water = world.submerged
     prog["submergedBackground"].value = water is not None
     if water is not None:
@@ -816,7 +821,8 @@ def draw_surfaces(
 
 def set_visibility_layers(program, world, eye_m):
     layers = [layer.parameters(eye_m) for layer in world.visibility_layers]
-    program["visibilityLayers"].value = (layers + [(0.0, 0.0, 0.0)] * 2)[:2]
+    uniform = program["visibilityLayers"]
+    uniform.value = layers + [(0.0, 0.0, 0.0)] * (uniform.array_length - len(layers))
 
 
 def capture_reflections(
@@ -1004,6 +1010,9 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         lunar=lunar,
         stars=stars,
         aurora=aurora,
+        fog_airlight=cloud_veil_radiance(environment.radiance)
+        if world.ground_fog is not None
+        else None,
     )
     if lighting_target is None:
         radiance = environment.radiance

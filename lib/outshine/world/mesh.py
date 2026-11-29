@@ -53,6 +53,7 @@ from outshine.terrain.ground_surface import (
     MINERAL_TRAIL_SHOULDER_M,
     ROAD_WIDTH,
     ROUTE_MATERIALS,
+    SIDEWALK_DUST_MARGIN_M,
     SOIL_MATERIALS,
     TRAIL_SHOULDER_M,
     at_grade_routes,
@@ -64,6 +65,7 @@ from outshine.terrain.ground_surface import (
     partition_triangles,
     polygons,
     shared_edges,
+    sidewalk_terrain_edges,
     terrain_triangles,
 )
 from outshine.terrain.lattice import lattice, terrain_height
@@ -150,6 +152,7 @@ class Meshes(dict):
     rail_tunnels = ()
     rail_deck_hardware = frozenset()
     trail_litter_edges = None
+    sidewalk_terrain_edges = None
     mineral_trail_edges = None
     dirt_road_edges = None
     meadow_woodland_edges = None
@@ -1400,6 +1403,21 @@ def ground_surfaces(
                 breaks.append(
                     edges.buffer(width, quad_segs=4).boundary.intersection(dirt)
                 )
+    sidewalk = roads["sidewalk"]
+    if not sidewalk.is_empty:
+        occupied = (
+            area for label, area in footprints.items() if names[label] != "sidewalk"
+        )
+        edges = sidewalk_terrain_edges(
+            sidewalk, extent, (*occupied, track_paving, bodies)
+        )
+        if not edges.is_empty:
+            meshes.sidewalk_terrain_edges = edges
+            breaks.append(
+                edges.buffer(SIDEWALK_DUST_MARGIN_M, quad_segs=4).boundary.intersection(
+                    sidewalk
+                )
+            )
     cover_start = first_tram + len(tram)
     vegetation = ground_cover(
         meshes,
