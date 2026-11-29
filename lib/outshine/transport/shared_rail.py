@@ -11,7 +11,7 @@ from .elevated_rail import BALLAST_WIDTH
 from .rail_approaches import RailFormation
 from .rail_ballast import fit_shared_ballast
 from .rail_switch_hardware import SwitchHardware, plan_switch_hardware, switch_meshes
-from .rail_turnouts import TrackLayout, rail_diamonds, track_layout
+from .rail_turnouts import TrackLayout, track_layout
 
 ALIGNMENT_ALLOWANCE_M = 0.20
 STEM_TOLERANCE_M = 2e-5
@@ -109,38 +109,92 @@ def _diamond_patch(diamond, allowed):
     return replace(diamond, axes=axes), outline
 
 
-def ground_diamond_rails(
-    courses, paths, allowed, blocked, height, tunnels, overpasses, occupied
-):
-    tracks = shapely.STRtree([line for _, line in courses])
-    half = BALLAST_WIDTH / 2
-    fitted = []
-    for diamond in rail_diamonds(courses, paths, ALIGNMENT_ALLOWANCE_M):
+def _ground_patches(layout, allowed, blocked):
+    for diamond in layout.diamonds:
         patch = _diamond_patch(diamond, allowed)
-        if patch is None:
+        if patch is not None:
+            local, outline = patch
+            yield TrackLayout((), (), (local,)), outline
+    for switch, outline in _local_switch_outlines(
+        layout.turnouts, allowed, blocked, allowed
+    ):
+        yield TrackLayout((), (switch,)), outline
+    for axis in _clip_axes(layout.ordinary, allowed):
+        outline = axis.buffer(BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre")
+        yield TrackLayout((axis,), ()), outline
+
+
+def _diamond_components(patches):
+    outlines = shapely.STRtree([outline for _, outline in patches])
+    assigned = set()
+    for index, (layout, _) in enumerate(patches):
+        if index in assigned or not layout.diamonds:
             continue
-        local, outline = patch
+        component, pending = {index}, [index]
+        while pending:
+            outline = outlines.geometries[pending.pop()]
+            neighbours = set(outlines.query(outline, "dwithin", STEM_TOLERANCE_M))
+            pending.extend(neighbours - component)
+            component.update(neighbours)
+        assigned.update(component)
+        yield [patches[i] for i in sorted(component)]
+
+
+def _combined_layout(patches):
+    return TrackLayout(
+        tuple(axis for layout, _ in patches for axis in layout.ordinary),
+        tuple(switch for layout, _ in patches for switch in layout.turnouts),
+        tuple(diamond for layout, _ in patches for diamond in layout.diamonds),
+    )
+
+
+def ground_diamond_rails(
+    courses, graph, allowed, blocked, height, tunnels, overpasses, occupied
+):
+    network = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.paths)
+    if not network.diamonds:
+        return ()
+    tracks = shapely.STRtree([line for _, line in courses])
+    rail_mouths = {
+        portal.ground
+        for portal in graph.portals
+        if portal.structure.domain[0] == "rail"
+        and portal.structure.domain[2] == "tunnel"
+        and (portal.enter_modes or portal.exit_modes)
+    }
+    tunnel_leads = shapely.STRtree(
+        [line for nodes, line in courses if {nodes[0], nodes[-1]} & rail_mouths]
+    )
+    fitted = []
+    patches = tuple(_ground_patches(network, allowed, blocked))
+    for component in _diamond_components(patches):
+        outline = shapely.union_all([area for _, area in component], grid_size=1e-6)
         if (
-            outline.intersection(blocked).area > 1e-6
+            outline.geom_type != "Polygon"
+            or outline.intersection(blocked).area > 1e-6
             or outline.intersection(occupied).area > 1e-6
+            or any(
+                line.intersection(outline).length > STEM_TOLERANCE_M
+                for line in tunnel_leads.geometries[
+                    tunnel_leads.query(outline, "intersects")
+                ]
+            )
         ):
             continue
-        peers = [
-            i for i in tracks.query(outline, "dwithin", half) if i not in local.members
-        ]
+        layout = _combined_layout(component)
+        band = shapely.union_all(layout.axes).buffer(
+            ALIGNMENT_ALLOWANCE_M + STEM_TOLERANCE_M
+        )
+        relevant = tracks.geometries[tracks.query(outline, "intersects")]
         if any(
-            outline.intersection(
-                tracks.geometries[i].buffer(half, cap_style="flat")
-            ).area
-            > 1e-6
-            for i in peers
+            axis.intersection(outline).difference(band).length > STEM_TOLERANCE_M
+            for axis in relevant
         ):
             continue
         below = tuple(
             t for t in tunnels if outline.intersects(t.footprint.difference(t.openings))
         )
-        layout = TrackLayout((), (), (local,))
-        bed = _fit_switch_bed(outline, layout, local.axes, height, below, overpasses)
+        bed = _fit_switch_bed(outline, layout, layout.axes, height, below, overpasses)
         if bed is not None:
             fitted.append(bed.product())
             occupied = occupied.union(outline, grid_size=1e-6)
