@@ -10,6 +10,7 @@ from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
 from outshine.materials.leaf_litter import bake_litter
 from outshine.materials.meadow_material import MEADOW_TILE_M, bake_meadow
+from outshine.terrain.sandstone import SANDSTONE_DETAIL, SANDSTONE_SURFACES
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import REEF_BED_MATERIAL, REEF_STONE_MATERIAL
 
@@ -34,6 +35,7 @@ DETAIL_SCALES = {
     BED_MATERIAL: (0.81, 17.9, 0.009),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
     "granodiorite": (2.31, 38.9, 0.012),
+    SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
     "periphyton": (0.32, 6.19, 0.003),
     REEF_STONE_MATERIAL: (1.67, 13.2, 0.017),
     "summit granite": (9.43, 67.3, 0.020),
@@ -91,6 +93,7 @@ SURFACE_DETAIL = {
     "sonoran gravelly soil": "sonoran gravelly soil",
     "sonoran footpath": "sonoran footpath",
     "granodiorite rock": "granodiorite",
+    SANDSTONE_DETAIL: SANDSTONE_DETAIL,
     "submerged rock": "granodiorite",
     "periphyton": "periphyton",
     "summit granite": "summit granite",
@@ -146,6 +149,13 @@ SURFACE_DETAIL = {
     "woodland low leaves": "leaf",
     "weir overflow": "weir overflow",
 }
+SURFACE_DETAIL.update(
+    {
+        mixed: SURFACE_DETAIL[base]
+        for base, mixed in SANDSTONE_SURFACES.items()
+        if base in SURFACE_DETAIL
+    }
+)
 
 
 def noise(rng, scale):
@@ -327,6 +337,30 @@ def summit_granite(rng, fine, grain):
     return tint, roughness, height, macro
 
 
+def bedded_sandstone(rng, fine, grain):
+    thickness = rng.uniform(19, 62, 14)
+    boundaries = np.r_[0, np.cumsum(thickness / thickness.sum()) * SIZE]
+    boundaries[-1] = SIZE
+    y = np.arange(SIZE)[:, None] + 0.5
+    warp = 3.1 * np.tanh(noise(rng, (15, 43)))
+    phase = np.remainder(y + warp, SIZE)
+    bed = np.searchsorted(boundaries, phase, side="right") - 1
+    lower = phase - boundaries[bed]
+    upper = boundaries[bed + 1] - phase
+    shoulder = np.exp(-np.minimum(lower, upper) / 6.4)
+    parting = np.exp(-np.square(np.minimum(lower, upper) / 1.8))
+    layers = rng.uniform(-0.18, 0.21, len(thickness))[bed]
+    joints = np.clip(-noise(rng, (25, 4)) - 0.9, 0, 0.85)
+    exposure = np.tanh(0.53 * noise(rng, 22) + 0.42 * noise(rng, 59))
+    quartz = np.maximum(grain + 0.18 * fine - 0.85, 0)
+    tint = 0.91 + layers + 0.20 * exposure + 0.10 * quartz - 0.31 * parting
+    tint -= 0.16 * joints
+    roughness = 0.88 + 0.037 * exposure + 0.029 * parting - 0.020 * quartz
+    height = -0.030 * shoulder - 0.014 * joints + 0.0015 * quartz + 0.00065 * fine
+    macro = 0.54 + 0.28 * exposure
+    return tint, roughness, height, macro
+
+
 @cache
 def ground_detail(name):
     seed = (
@@ -371,6 +405,7 @@ def ground_detail(name):
         "periphyton",
         REEF_STONE_MATERIAL,
         "sidewalk concrete",
+        SANDSTONE_DETAIL,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -476,6 +511,8 @@ def ground_detail(name):
         macro = 0.5 + 0.12 * noise(rng, 27)
     elif name == "summit granite":
         tint, roughness, height, macro = summit_granite(rng, fine, grain)
+    elif name == SANDSTONE_DETAIL:
+        tint, roughness, height, macro = bedded_sandstone(rng, fine, grain)
     elif name == "redwood bark":
         y, x = np.indices((SIZE, SIZE), dtype=np.float32)
         channels = noise(rng, (52, 3.2))

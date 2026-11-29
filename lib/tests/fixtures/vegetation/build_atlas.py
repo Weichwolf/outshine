@@ -22,6 +22,7 @@ import rasterio
 import shapefile
 import shapely
 from outshine.places.sources import tile_geography
+from outshine.terrain.sandstone import SANDSTONE_UNIT
 from outshine.vegetation.atlas import (
     CELLS_PER_DEGREE,
     NO_SOIL,
@@ -119,6 +120,21 @@ JOTR_GEOLOGY = {
     "bounds_wgs84": JOTR_EXTENT.bounds,
     "table": "JOTR_Geologic_Units",
     "crs": "EPSG:26911",
+}
+KAKADU_GEOLOGY_EXTENT = box(132.90, -12.47, 133.04, -12.35)
+KAKADU_GEOLOGY = {
+    "url": (
+        "https://services.ga.gov.au/gis/rest/services/GA_Surface_Geology/MapServer/11/"
+        "query?f=geojson&where=1%3D1&geometry=132.90%2C-12.47%2C133.04%2C-12.35"
+        "&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326"
+        "&outFields=objectid%2Cname%2Cmapsymbol%2Clithology%2Cresscale&orderByFields=objectid"
+    ),
+    "metadata_url": "https://services.ga.gov.au/gis/rest/services/GA_Surface_Geology/MapServer/11",
+    "release": "Surface Geology of Australia 1:1M, 2012 edition",
+    "attribution": "© Commonwealth of Australia (Geoscience Australia) 2016",
+    "license": "CC-BY-4.0",
+    "sha256": "d2e72e43ef21fe8a19915ed88cb6cbf8a13f2778c76ecaa0d1dc942c940d94b1",
+    "bounds_wgs84": KAKADU_GEOLOGY_EXTENT.bounds,
 }
 JAPAN_OBSERVATIONS = {
     "url": "https://www.biodic.go.jp/kiso/vg/tile/veg2024vector/{z}/{x}/{y}.pbf",
@@ -658,6 +674,34 @@ def jotr_geology(cache, keys, fetch):
     )
 
 
+def kakadu_geology(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(KAKADU_GEOLOGY_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+    source = pinned_source(cache, "kakadu-geology.geojson", KAKADU_GEOLOGY, fetch)
+    polygons = []
+    record = None
+    for feature in json.loads(source.read_text())["features"]:
+        row = feature["properties"]
+        if f"GA-1M:{row['mapsymbol']}" != SANDSTONE_UNIT:
+            continue
+        polygon = shapely.make_valid(shape(feature["geometry"])).intersection(region)
+        if polygon.area:
+            polygons.append((polygon, offset + 1))
+            record = {
+                "map_unit": SANDSTONE_UNIT,
+                "label": row["name"],
+                "lithology": row["lithology"],
+            }
+    return (
+        [] if record is None else [record],
+        polygons,
+        {"kakadu_geology": KAKADU_GEOLOGY},
+    )
+
+
 def build_tile(
     key,
     cache,
@@ -808,6 +852,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     observations.extend(whsa_shapes)
     observation_sources.update(whsa_sources)
     geology_records, geology, geology_sources = jotr_geology(cache, keys, fetch)
+    kakadu_records, kakadu_shapes, kakadu_sources = kakadu_geology(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(kakadu_records)
+    geology.extend(kakadu_shapes)
+    geology_sources.update(kakadu_sources)
     with ThreadPoolExecutor(max_workers=6) as pool:
         tiles = dict(
             pool.map(
