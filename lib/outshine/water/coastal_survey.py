@@ -26,20 +26,25 @@ def survey_raster(source, recipe, cache):
     payload = pinned_snapshot(recipe, cache, max_bytes=limit)
     archive = ZipMemoryFile(payload) if member else MemoryFile(payload)
     with archive, archive.open(member) if member else archive.open() as raster:
-        east, north = SURVEY_RADIUS_M / source.metres
-        bounds = transform_bounds(
-            "EPSG:4326",
-            raster.crs,
-            source.lon - east,
-            source.lat - north,
-            source.lon + east,
-            source.lat + north,
-        )
-        window = raster.window(*bounds).round_offsets().round_lengths()
-        elevation = raster.read(1, window=window, boundless=True, masked=True)
+        if member:
+            east, north = SURVEY_RADIUS_M / source.metres
+            bounds = transform_bounds(
+                "EPSG:4326",
+                raster.crs,
+                source.lon - east,
+                source.lat - north,
+                source.lon + east,
+                source.lat + north,
+            )
+            window = raster.window(*bounds).round_offsets().round_lengths()
+            values = raster.read(1, window=window, boundless=True, masked=True)
+            transform = raster.window_transform(window)
+        else:
+            values = raster.read(1, masked=True)
+            transform = raster.transform
         return (
-            elevation.astype("f4").filled(np.nan),
-            raster.window_transform(window),
+            values.astype("f4").filled(np.nan),
+            transform,
             raster.crs,
         )
 

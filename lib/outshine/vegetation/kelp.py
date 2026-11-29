@@ -65,28 +65,49 @@ def kelp_meshes(source, body, bed, exclusion, eye, seed, survey):
         heading = rng.uniform(0, 2 * np.pi)
         for index in range(rng.integers(3, 8)):
             azimuth = heading + 2.39996 * index + rng.uniform(-0.48, 0.48)
-            draw_frond(above, below, crown, level, azimuth, rng, mature=index < 3)
+            displacement = rng.uniform(0.016, 0.038)
+            base = crown + displacement * np.array(
+                [np.cos(azimuth), np.sin(azimuth), -0.25]
+            )
+            draw_frond(above, below, base, level, azimuth, rng, mature=index < 3)
     return above, below
 
 
 def draw_holdfast(mesh, xy, floor, rng, bottom):
-    crown = np.array([*xy, floor + rng.uniform(0.13, 0.23)])
-    count = rng.integers(11, 22)
+    crown = np.array([*xy, floor + rng.uniform(0.075, 0.15)])
+    count = rng.integers(15, 25)
     phase = rng.uniform(0, 2 * np.pi) + np.arange(count) * 2.39996
-    reach = rng.uniform(0.07, 0.36, count)
-    tips = xy + reach[:, None] * np.column_stack((np.cos(phase), np.sin(phase)))
-    elevation = bottom(tips)
-    for tip, goal in zip(tips, elevation, strict=True):
-        if np.isfinite(goal):
-            ledge = [*(0.75 * tip + 0.25 * xy), 0.56 * goal + 0.44 * crown[2] + 0.035]
-            centres = np.array([[*tip, goal - 0.006], ledge, crown])
+    phase += rng.uniform(-0.52, 0.52, count)
+    t = np.linspace(0, 1, 6)[None, :]
+    outer = rng.uniform(0.11, 0.35, (count, 1))
+    inner = rng.uniform(0.017, 0.055, (count, 1))
+    radius = inner + (outer - inner) * (1 - t) ** 1.22
+    twist = rng.uniform(-1.56, 1.56, (count, 1))
+    angle = phase[:, None] + twist * t + 0.29 * np.sin(np.pi * t + phase[:, None])
+    lateral = xy + radius[..., None] * np.stack((np.cos(angle), np.sin(angle)), axis=-1)
+    terrain = bottom(lateral.reshape(-1, 2)).reshape(count, -1)
+    for path, elevations in zip(lateral, terrain, strict=True):
+        if np.isfinite(elevations).all():
+            lift = rng.uniform(0.012, 0.040) * np.sin(np.pi * t[0]) - 0.006
+            height = elevations + lift
+            height += (crown[2] + rng.uniform(-0.022, 0.015) - height[-1]) * t[0] ** 3
             tube(
                 mesh,
                 "giant kelp holdfast",
-                centres,
-                np.array([0.007, 0.013, 0.018]),
+                np.column_stack((path, height)),
+                rng.uniform(0.7, 1.3)
+                * np.array([0.003, 0.006, 0.008, 0.010, 0.011, 0.012]),
                 sides=5,
             )
+    collar = np.broadcast_to(crown, (6, 3)).copy()
+    collar[:, 2] = np.linspace(floor - 0.006, crown[2] + 0.005, len(collar))
+    tube(
+        mesh,
+        "giant kelp holdfast",
+        collar,
+        np.array([0.045, 0.062, 0.064, 0.056, 0.051, 0.044]),
+        sides=5,
+    )
     return crown
 
 

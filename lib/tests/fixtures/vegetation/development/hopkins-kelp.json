@@ -75,6 +75,16 @@
       "exposure_ev": 0.52
     },
     {
+      "id": "Hopkins-Kelp-Holdfast",
+      "latitude": 36.620855,
+      "longitude": -121.90092,
+      "heading_deg": 159.8,
+      "pitch_deg": -36,
+      "water_eye_offset_m": -11.16,
+      "coastal_survey": "hopkins-reef",
+      "exposure_ev": 2.2
+    },
+    {
       "id": "Hopkins-Sand-Control",
       "latitude": 36.620855,
       "longitude": -121.9003603,

@@ -337,7 +337,7 @@
       "longitude": -121.90092,
       "partition": "development",
       "capture": "development/hopkins-kelp.json",
-      "views": ["Hopkins-Kelp-Above", "Hopkins-Kelp-Below", "Hopkins-Kelp-Below-Step", "Hopkins-Sand-Control"],
+      "views": ["Hopkins-Kelp-Above", "Hopkins-Kelp-Below", "Hopkins-Kelp-Below-Step", "Hopkins-Kelp-Holdfast", "Hopkins-Sand-Control"],
       "reference_photos": [
         {
           "date": "2012-01-17",

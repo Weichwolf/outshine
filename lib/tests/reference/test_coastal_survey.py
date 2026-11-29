@@ -6,7 +6,11 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.terrain.ground_surface import surface_elevations
-from outshine.water.coastal_survey import CoastalSurvey, SurveyedSubstrate
+from outshine.water.coastal_survey import (
+    CoastalSurvey,
+    SurveyedSubstrate,
+    survey_raster,
+)
 from outshine.water.water_bed import inferred_beds
 from outshine.water.water_surface import WaterBody
 from shapely.geometry import mapping
@@ -83,3 +87,32 @@ class CoastalSurveyTest(TestCase):
             grid.sample(source, points, attachment=True), [0, 1, 0.38, 0]
         )
         self.assertAlmostEqual(grid.sample(source, points)[0], 0.4, places=6)
+
+    def test_standalone_tiff_keeps_its_original_sampling_boundary(self):
+        from rasterio.io import MemoryFile
+        from rasterio.transform import from_origin
+
+        source = self.source
+        transform = from_origin(source.lon, source.lat, 0.00001, 0.00001)
+        samples = np.arange(48, dtype="f4").reshape(6, 8)
+        samples[0, 0] = -9999
+        with MemoryFile() as archive:
+            with archive.open(
+                driver="GTiff",
+                dtype="float32",
+                count=1,
+                width=8,
+                height=6,
+                crs="EPSG:4326",
+                transform=transform,
+                nodata=-9999,
+            ) as raster:
+                raster.write(samples, 1)
+            payload = archive.read()
+        with patch(
+            "outshine.water.coastal_survey.pinned_snapshot", return_value=payload
+        ):
+            values, original_grid, _ = survey_raster(source, {}, None)
+        self.assertEqual(original_grid, transform)
+        self.assertTrue(np.isnan(values[0, 0]))
+        np.testing.assert_array_equal(values[1:, :], samples[1:, :])
