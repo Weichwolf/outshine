@@ -57,6 +57,7 @@ class RailTunnel:
     replaced_formations: frozenset[int]
     retained_ends: tuple[tuple[int, shapely.LineString], ...] = ()
     clip_bounds: tuple[float, float, float, float] | None = None
+    covered_footprint: shapely.Geometry | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -750,7 +751,12 @@ def _context_bores(
         occupied = shapely.union_all([occupied, local_bore.footprint, covered])
         claimed.update(owners)
         retained.update(contacts)
-        yield replace(product, bore=local_bore, clip_bounds=extent.bounds)
+        yield replace(
+            product,
+            bore=local_bore,
+            clip_bounds=extent.bounds,
+            covered_footprint=covered,
+        )
 
 
 def plan_rail_tunnels(
@@ -918,8 +924,21 @@ def draw_rail_tunnel(meshes, tunnel, height):
         floor_material="rail ballast",
         covered_meshes=meshes if tunnel.clip_bounds is not None else None,
     )
+    coverage = tunnel.covered_footprint
+    if coverage is not None:
+        coverage = coverage.buffer(CONTACT_TOLERANCE_M)
+        shapely.prepare(coverage)
     for material, points, triangles in tunnel.hardware:
-        draw.add(material, points, triangles)
+        if coverage is None:
+            draw.add(material, points, triangles)
+            continue
+        enclosed = shapely.intersects_xy(coverage, *points[:, :2].T)[triangles].all(
+            axis=1
+        )
+        draw.add(material, points, triangles[~enclosed])
+        used, faces = np.unique(triangles[enclosed], return_inverse=True)
+        if len(faces):
+            meshes.add(material, points[used], faces.reshape(-1, 3))
 
 
 def rail_tunnel_clearance(tunnels):
