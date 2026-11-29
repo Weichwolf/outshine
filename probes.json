@@ -1,0 +1,99 @@
+{
+  "probes": {
+    "sky": {
+      "pixel": [
+        485,
+        80
+      ],
+      "surface": null,
+      "distance_m": null,
+      "glsl_rain_luma": 114.953,
+      "glsl_dry_luma": 114.953,
+      "blender_rain_luma": 154.08939999999998,
+      "blender_dry_luma": 154.08939999999998
+    },
+    "near": {
+      "pixel": [
+        960,
+        640
+      ],
+      "surface": "unpaved path",
+      "distance_m": 14.237844506918826,
+      "rain_transmission": 0.993794395424122,
+      "glsl_rain_luma": 34.0682,
+      "glsl_dry_luma": 33.995999999999995,
+      "blender_rain_luma": 68.20859999999999,
+      "blender_dry_luma": 67.2086
+    },
+    "lake": {
+      "pixel": [
+        525,
+        387
+      ],
+      "surface": "water",
+      "distance_m": 183.88754962049853,
+      "rain_transmission": 0.9227493675500015,
+      "glsl_rain_luma": 66.596,
+      "glsl_dry_luma": 61.596,
+      "blender_rain_luma": 110.1708,
+      "blender_dry_luma": 103.9582
+    },
+    "ridge": {
+      "pixel": [
+        930,
+        100
+      ],
+      "surface": "regional soil",
+      "distance_m": 996.4064386013799,
+      "rain_transmission": 0.6817083997185899,
+      "glsl_rain_luma": 65.3702,
+      "glsl_dry_luma": 33.7834,
+      "blender_rain_luma": 109.1576,
+      "blender_dry_luma": 65.78339999999999
+    }
+  },
+  "weather_sequence": {
+    "2023-08-21T21:43:44Z": {
+      "elevation_m": 3940.0,
+      "temperature_c": 4.8422222222222215,
+      "dew_point_c": 4.471111111111111,
+      "cloud_cover": 1.0,
+      "cloud_cover_low": 0.9381333333333333,
+      "cloud_cover_mid": 0.5832444444444445,
+      "cloud_cover_high": 0.9972888888888889,
+      "rain_mm_h": 1.7337777777777776,
+      "wind_east_m_s": -0.1548064509253469,
+      "wind_north_m_s": -0.3167764282888754,
+      "drift_east_km": -19.692016082393383,
+      "drift_north_km": -27.33885922222868
+    },
+    "2023-08-21T21:58:44Z": {
+      "elevation_m": 3940.0,
+      "temperature_c": 4.342222222222222,
+      "dew_point_c": 4.221111111111112,
+      "cloud_cover": 1.0,
+      "cloud_cover_low": 0.9306333333333334,
+      "cloud_cover_mid": 0.6632444444444445,
+      "cloud_cover_high": 0.9997888888888888,
+      "rain_mm_h": 1.3337777777777777,
+      "wind_east_m_s": -0.10351892392070058,
+      "wind_north_m_s": -0.39151038068216926,
+      "drift_east_km": -19.808262501074104,
+      "drift_north_km": -27.65758828626565
+    },
+    "2023-08-21T22:13:44Z": {
+      "elevation_m": 3940.0,
+      "temperature_c": 4.437333333333333,
+      "dew_point_c": 4.245777777777778,
+      "cloud_cover": 0.9954222222222222,
+      "cloud_cover_low": 0.8086888888888889,
+      "cloud_cover_mid": 0.5738666666666666,
+      "cloud_cover_high": 0.9931333333333332,
+      "rain_mm_h": 0.9337777777777777,
+      "wind_east_m_s": -0.16825862329576793,
+      "wind_north_m_s": -0.3535254058671422,
+      "drift_east_km": -19.926153362719084,
+      "drift_north_km": -27.997137709446758
+    }
+  }
+}

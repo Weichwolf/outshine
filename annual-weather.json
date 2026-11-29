@@ -1,0 +1,2299 @@
+{
+  "year": 2025,
+  "missing_site_ids": [
+    "mg-isalo-sandstone-scrub",
+    "mombasa-makupa",
+    "mumbai-cst",
+    "mw-nkhata-rocky-bed",
+    "mw-nyika-chelinda",
+    "my-kinabalu-upper-summit-trail",
+    "na-namib-dune45",
+    "nairobi-central",
+    "ncei-01008099999",
+    "ncei-02720099999",
+    "ncei-03026099999",
+    "ncei-03649099999",
+    "ncei-04063099999",
+    "ncei-06630499999",
+    "ncei-08419099999",
+    "ncei-11934099999",
+    "ncei-12882099999",
+    "ncei-15552099999",
+    "ncei-16054099999",
+    "ncei-16746099999",
+    "ncei-21823099999",
+    "ncei-31735099999",
+    "ncei-32540099999",
+    "ncei-42705399999",
+    "ncei-47425099999",
+    "ncei-47545099999",
+    "ncei-47883099999",
+    "ncei-51463599999",
+    "ncei-55591099999",
+    "ncei-61832099999",
+    "ncei-61990099999",
+    "ncei-62366199999",
+    "ncei-64210099999",
+    "ncei-64387099999",
+    "ncei-67083099999",
+    "ncei-67341099999",
+    "ncei-68032099999",
+    "ncei-68112099999",
+    "ncei-68424099999",
+    "ncei-71936099999",
+    "ncei-71957099999",
+    "ncei-71964099999",
+    "ncei-72375003103",
+    "ncei-72791094224",
+    "ncei-78666099999",
+    "ncei-78762099999",
+    "ncei-82022099999",
+    "ncei-82244099999",
+    "ncei-82400099999",
+    "ncei-82917099999",
+    "ncei-83827099999",
+    "ncei-84688099999",
+    "ncei-84691099999",
+    "ncei-84735099999",
+    "ncei-84752099999",
+    "ncei-85223099999",
+    "ncei-85874099999",
+    "ncei-85934099999",
+    "ncei-87860099999",
+    "ncei-91610099999",
+    "ncei-91643080705",
+    "ncei-91843099999",
+    "ncei-91938099999",
+    "ncei-93245099999",
+    "ncei-93721099999",
+    "ncei-93845099999",
+    "ncei-93985099999",
+    "ncei-93994099999",
+    "ncei-94203099999",
+    "ncei-94287099999",
+    "ncei-94300099999",
+    "ncei-94326099999",
+    "ncei-94637099999",
+    "ncei-94998099999",
+    "ncei-95981099999",
+    "ncei-98429099999",
+    "new-york-central-park",
+    "newark-airport",
+    "np-chitwan-sauraha-rapti",
+    "nz-tongariro-mangatepopo",
+    "nz-waipoua-tane-mahuta",
+    "nz-wellington-zealandia-karori",
+    "oakland-port",
+    "oslo-bjorvika",
+    "panama-miraflores",
+    "paris-austerlitz",
+    "paso-los-libertadores",
+    "philadelphia-30th",
+    "pl-biebrza-bagno-lawki",
+    "port-moresby-harbour",
+    "porto-alegre-mercado",
+    "prague-main",
+    "quito-san-roque",
+    "rabat-bouregreg",
+    "rio-central",
+    "rotterdam-waalhaven",
+    "rs-deliblato-cardak-steppe",
+    "santiago-estacion-central",
+    "santos-port",
+    "sao-paulo-luz",
+    "seattle-king-street",
+    "seoul-yongsan",
+    "serra-rio-rastro",
+    "sg-bukit-timah-summit-trail",
+    "shanghai-bund",
+    "singapore-changi",
+    "singapore-marina",
+    "souss-foothills",
+    "suez-canal",
+    "suva-port",
+    "sydney-central",
+    "tangier-med",
+    "taroko-gorge",
+    "tioga-pass",
+    "tizi-n-tichka",
+    "tokyo-haneda",
+    "tokyo-shibuya",
+    "toronto-union",
+    "tw-yangmingshan-qingtiangang",
+    "tz-serengeti-seronera",
+    "us-acadia-thunder-hole",
+    "us-joshua-tree-hidden-valley",
+    "us-prairie-creek-redwoods",
+    "us-saguaro-valley-view",
+    "us-weedon-island-mangroves",
+    "valparaiso-cordillera",
+    "vancouver-burrard",
+    "venice-piazzale-roma",
+    "vienna-strudlhofstiege",
+    "warsaw-central",
+    "washington-union",
+    "zurich-hb"
+  ],
+  "sites": {
+    "abidjan-plateau": {
+      "receipt_sha256": "8b66c689395f821cfeb9834626946f9e891d6fdda07601618ccc635e843a5159",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=5.3181%2C8.9788%2C-34.9217%2C31.1857%2C-28.53913176%2C-42.9442&longitude=-4.0146%2C38.8009%2C138.595%2C29.865%2C-57.17593678%2C171.5666&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        5.5,
+        -4.0,
+        18.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.0029334214018707e-08,
+      "cloud_base_km": [
+        0.018,
+        6.018
+      ],
+      "peak_rain_extinction_per_km": 1.5061012218766476,
+      "peak_rain_mm_h": 9.5,
+      "rain_hours": 3564,
+      "overcast_input_hours": 3073,
+      "snowfall_receipt_hours": 0
+    },
+    "addis-ababa-bole": {
+      "receipt_sha256": "3bd34096c28bb0611dcdad31bd576d61d629df5d6f7ca270d5577be6b84209e5",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=5.3181%2C8.9788%2C-34.9217%2C31.1857%2C-28.53913176%2C-42.9442&longitude=-4.0146%2C38.8009%2C138.595%2C29.865%2C-57.17593678%2C171.5666&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        9.0,
+        38.75,
+        2324.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.387323927687158e-09,
+      "cloud_base_km": [
+        2.324,
+        8.324
+      ],
+      "peak_rain_extinction_per_km": 1.5110902856094108,
+      "peak_rain_mm_h": 9.55,
+      "rain_hours": 2710,
+      "overcast_input_hours": 1107,
+      "snowfall_receipt_hours": 0
+    },
+    "adelaide-station": {
+      "receipt_sha256": "35240da4cb0bf34c1fcd6ff373fd1f73bc0f804d79bbb397099dc51e785f1eca",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=5.3181%2C8.9788%2C-34.9217%2C31.1857%2C-28.53913176%2C-42.9442&longitude=-4.0146%2C38.8009%2C138.595%2C29.865%2C-57.17593678%2C171.5666&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -34.75,
+        138.5,
+        43.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 8.159730253882646e-09,
+      "cloud_base_km": [
+        0.08049999999999997,
+        6.043
+      ],
+      "peak_rain_extinction_per_km": 0.6738033876100834,
+      "peak_rain_mm_h": 2.65,
+      "rain_hours": 1358,
+      "overcast_input_hours": 1346,
+      "snowfall_receipt_hours": 0
+    },
+    "alexandria-port": {
+      "receipt_sha256": "7fbb6473ff4f5581c3ef721a7fcfb321bbbea5b898d27d651e13ef5998b691bc",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=5.3181%2C8.9788%2C-34.9217%2C31.1857%2C-28.53913176%2C-42.9442&longitude=-4.0146%2C38.8009%2C138.595%2C29.865%2C-57.17593678%2C171.5666&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        31.0,
+        29.75,
+        0.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.2933516926173811e-08,
+      "cloud_base_km": [
+        0.0,
+        6.0
+      ],
+      "peak_rain_extinction_per_km": 0.3168363352775694,
+      "peak_rain_mm_h": 0.8,
+      "rain_hours": 392,
+      "overcast_input_hours": 651,
+      "snowfall_receipt_hours": 0
+    },
+    "ar-ibera-laguna-edge": {
+      "receipt_sha256": "20d0f3c8acea827058ee4628351e09501b2d14bc49e618590e1a9519d6ec2dfa",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=5.3181%2C8.9788%2C-34.9217%2C31.1857%2C-28.53913176%2C-42.9442&longitude=-4.0146%2C38.8009%2C138.595%2C29.865%2C-57.17593678%2C171.5666&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -28.5,
+        -57.25,
+        67.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 9.588075337973374e-09,
+      "cloud_base_km": [
+        0.067,
+        6.067
+      ],
+      "peak_rain_extinction_per_km": 1.7948734637313475,
+      "peak_rain_mm_h": 12.55,
+      "rain_hours": 1555,
+      "overcast_input_hours": 1994,
+      "snowfall_receipt_hours": 0
+    },
+    "arthurs-pass": {
+      "receipt_sha256": "ad3ff588d688233c474559f92001a029eb7d0064fc3e4418212e9951a13c9651",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=5.3181%2C8.9788%2C-34.9217%2C31.1857%2C-28.53913176%2C-42.9442&longitude=-4.0146%2C38.8009%2C138.595%2C29.865%2C-57.17593678%2C171.5666&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -43.0,
+        171.5,
+        735.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 8.523186262397821e-09,
+      "cloud_base_km": [
+        0.735,
+        6.735
+      ],
+      "peak_rain_extinction_per_km": 1.651831262042848,
+      "peak_rain_mm_h": 11.0,
+      "rain_hours": 4177,
+      "overcast_input_hours": 4132,
+      "snowfall_receipt_hours": 11
+    },
+    "at-koerbersee-treeline": {
+      "receipt_sha256": "853887ce4657a1239f53b1e1af56ec5dc58cd2a6ae553dc14cd1b80847af5c89",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=47.25574433%2C48.19055452%2C-37.1596498%2C-12.41108432%2C-30.18366902%2C-39.02209243&longitude=10.10500994%2C16.47657737%2C142.5150101%2C132.95629958%2C115.15586972%2C146.30368296&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        47.25,
+        10.0,
+        1663.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 2.0850298037258007e-09,
+      "cloud_base_km": [
+        1.663,
+        7.663
+      ],
+      "peak_rain_extinction_per_km": 1.2480943961127389,
+      "peak_rain_mm_h": 7.050000000000001,
+      "rain_hours": 2620,
+      "overcast_input_hours": 2825,
+      "snowfall_receipt_hours": 548
+    },
+    "at-lobau-dechantlacke": {
+      "receipt_sha256": "5a0bccedc89320f1fb7a1aaaac12260ab69a703d8e0e705176a15a18deff0b71",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=47.25574433%2C48.19055452%2C-37.1596498%2C-12.41108432%2C-30.18366902%2C-39.02209243&longitude=10.10500994%2C16.47657737%2C142.5150101%2C132.95629958%2C115.15586972%2C146.30368296&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        48.25,
+        16.5,
+        158.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 2.7059693505532086e-09,
+      "cloud_base_km": [
+        0.158,
+        6.158
+      ],
+      "peak_rain_extinction_per_km": 0.9732070886594356,
+      "peak_rain_mm_h": 4.75,
+      "rain_hours": 1503,
+      "overcast_input_hours": 2960,
+      "snowfall_receipt_hours": 91
+    },
+    "at-vienna-franz-karl-fernsicht": {
+      "receipt_sha256": "4d3c32f1c74068905963c3947416bcc34754a9acefa57f64d4f4677158956fc2",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=48.24095447%2C-36.45568341%2C-22.94240834%2C-2.7827814&longitude=16.224893%2C148.26711957%2C-68.30373545%2C-79.22244778&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        48.25,
+        16.25,
+        500.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.563779892290194e-09,
+      "cloud_base_km": [
+        0.5,
+        6.5
+      ],
+      "peak_rain_extinction_per_km": 0.9796484802206947,
+      "peak_rain_mm_h": 4.800000000000001,
+      "rain_hours": 1576,
+      "overcast_input_hours": 2846,
+      "snowfall_receipt_hours": 77
+    },
+    "au-gariwerd-the-pinnacle": {
+      "receipt_sha256": "25882c94eee68493f4078cc595bc433588e540ec5362315bd2f96a643b4054aa",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=47.25574433%2C48.19055452%2C-37.1596498%2C-12.41108432%2C-30.18366902%2C-39.02209243&longitude=10.10500994%2C16.47657737%2C142.5150101%2C132.95629958%2C115.15586972%2C146.30368296&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -37.25,
+        142.5,
+        667.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.963387556417093e-09,
+      "cloud_base_km": [
+        0.667,
+        6.667
+      ],
+      "peak_rain_extinction_per_km": 0.8733454944092046,
+      "peak_rain_mm_h": 4.0,
+      "rain_hours": 1529,
+      "overcast_input_hours": 2571,
+      "snowfall_receipt_hours": 0
+    },
+    "au-kakadu-ubirr": {
+      "receipt_sha256": "135d3a81ec0fd8fae9fb77ec8df19ac3d5c1a5b1560879225765aeaa0969be97",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=47.25574433%2C48.19055452%2C-37.1596498%2C-12.41108432%2C-30.18366902%2C-39.02209243&longitude=10.10500994%2C16.47657737%2C142.5150101%2C132.95629958%2C115.15586972%2C146.30368296&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -12.5,
+        133.0,
+        18.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.4244448075091711e-08,
+      "cloud_base_km": [
+        0.018,
+        6.018
+      ],
+      "peak_rain_extinction_per_km": 1.6987439731817586,
+      "peak_rain_mm_h": 11.5,
+      "rain_hours": 2226,
+      "overcast_input_hours": 3494,
+      "snowfall_receipt_hours": 0
+    },
+    "au-kosciuszko-rawson-pass": {
+      "receipt_sha256": "2117ff76ac2dc1895d48a22d997dec42d96122588618c8fb4d52f5cbe710ffd9",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=48.24095447%2C-36.45568341%2C-22.94240834%2C-2.7827814&longitude=16.224893%2C148.26711957%2C-68.30373545%2C-79.22244778&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -36.5,
+        148.25,
+        2133.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.802618187100413e-09,
+      "cloud_base_km": [
+        2.133,
+        8.133
+      ],
+      "peak_rain_extinction_per_km": 1.1858334703358586,
+      "peak_rain_mm_h": 6.5,
+      "rain_hours": 2243,
+      "overcast_input_hours": 2193,
+      "snowfall_receipt_hours": 345
+    },
+    "au-lesueur-kwongan": {
+      "receipt_sha256": "d5d0f219dea05d59d4d168192280d621b56011aebc3217d6b531040ebf84b3b6",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=47.25574433%2C48.19055452%2C-37.1596498%2C-12.41108432%2C-30.18366902%2C-39.02209243&longitude=10.10500994%2C16.47657737%2C142.5150101%2C132.95629958%2C115.15586972%2C146.30368296&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -30.25,
+        115.25,
+        152.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 5.832073691372444e-09,
+      "cloud_base_km": [
+        0.16449999999999995,
+        6.152
+      ],
+      "peak_rain_extinction_per_km": 1.174307063365163,
+      "peak_rain_mm_h": 6.4,
+      "rain_hours": 1073,
+      "overcast_input_hours": 614,
+      "snowfall_receipt_hours": 0
+    },
+    "au-wilsons-promontory-squeaky-beach": {
+      "receipt_sha256": "dd378a885f2d927ba36817d9301b0d1bce0a865cc31d0ee2d05c509bb9f06c8d",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=47.25574433%2C48.19055452%2C-37.1596498%2C-12.41108432%2C-30.18366902%2C-39.02209243&longitude=10.10500994%2C16.47657737%2C142.5150101%2C132.95629958%2C115.15586972%2C146.30368296&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -38.75,
+        146.25,
+        19.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 8.756990982785292e-09,
+      "cloud_base_km": [
+        0.03149999999999996,
+        6.019
+      ],
+      "peak_rain_extinction_per_km": 0.9796484802206945,
+      "peak_rain_mm_h": 4.8,
+      "rain_hours": 2398,
+      "overcast_input_hours": 2292,
+      "snowfall_receipt_hours": 0
+    },
+    "auckland": {
+      "receipt_sha256": "db5ce2ec7fb43e1ac8d00912dda95deac6e1fb2e88fb6b53d5d1eb2b5e09a787",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-36.848237%2C-37.0127%2C39.2499%2C13.7385%2C47.56625%2C52.4982&longitude=174.775428%2C174.7917%2C-76.5425%2C100.5166%2C7.60905%2C13.3739&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -36.75,
+        174.75,
+        9.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.729964466174004e-09,
+      "cloud_base_km": [
+        0.009,
+        6.009
+      ],
+      "peak_rain_extinction_per_km": 1.3355377656173166,
+      "peak_rain_mm_h": 7.85,
+      "rain_hours": 2550,
+      "overcast_input_hours": 2285,
+      "snowfall_receipt_hours": 0
+    },
+    "auckland-airport": {
+      "receipt_sha256": "8daa2b4b59a805fc03001affc4582a21328e8814d0275ce95be14bb530ac7f7f",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-36.848237%2C-37.0127%2C39.2499%2C13.7385%2C47.56625%2C52.4982&longitude=174.775428%2C174.7917%2C-76.5425%2C100.5166%2C7.60905%2C13.3739&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -37.0,
+        174.75,
+        0.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 3.957125635953198e-09,
+      "cloud_base_km": [
+        0.0,
+        6.0
+      ],
+      "peak_rain_extinction_per_km": 1.3780160538284247,
+      "peak_rain_mm_h": 8.25,
+      "rain_hours": 2458,
+      "overcast_input_hours": 2425,
+      "snowfall_receipt_hours": 0
+    },
+    "baltimore-seagirt": {
+      "receipt_sha256": "334d68dabc295d2386a1bff60cc897488fb545d7dbaefca7723f00dbeb3650e7",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-36.848237%2C-37.0127%2C39.2499%2C13.7385%2C47.56625%2C52.4982&longitude=174.775428%2C174.7917%2C-76.5425%2C100.5166%2C7.60905%2C13.3739&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        39.25,
+        -76.5,
+        0.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 7.832610874526561e-09,
+      "cloud_base_km": [
+        0.03749999999999998,
+        6.0
+      ],
+      "peak_rain_extinction_per_km": 1.4300570486419135,
+      "peak_rain_mm_h": 8.75,
+      "rain_hours": 1838,
+      "overcast_input_hours": 2992,
+      "snowfall_receipt_hours": 131
+    },
+    "bangkok-hua-lamphong": {
+      "receipt_sha256": "bd901aa182ad1447250c57bd731114e2d28fe4d6c7a7ae164667d2ad16b3b57e",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-36.848237%2C-37.0127%2C39.2499%2C13.7385%2C47.56625%2C52.4982&longitude=174.775428%2C174.7917%2C-76.5425%2C100.5166%2C7.60905%2C13.3739&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        13.75,
+        100.5,
+        4.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.502310842242174e-09,
+      "cloud_base_km": [
+        0.04387590799031441,
+        6.004
+      ],
+      "peak_rain_extinction_per_km": 1.3885156180986722,
+      "peak_rain_mm_h": 8.35,
+      "rain_hours": 2746,
+      "overcast_input_hours": 4115,
+      "snowfall_receipt_hours": 0
+    },
+    "basel-badischer": {
+      "receipt_sha256": "e5efef028c5caf8957ac8824f62a2934f20174742c16f301db32f15ff3b573d7",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-36.848237%2C-37.0127%2C39.2499%2C13.7385%2C47.56625%2C52.4982&longitude=174.775428%2C174.7917%2C-76.5425%2C100.5166%2C7.60905%2C13.3739&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        47.5,
+        7.5,
+        263.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 2.0003034542291086e-09,
+      "cloud_base_km": [
+        0.263,
+        6.263
+      ],
+      "peak_rain_extinction_per_km": 1.0551066450215063,
+      "peak_rain_mm_h": 5.4,
+      "rain_hours": 2721,
+      "overcast_input_hours": 2921,
+      "snowfall_receipt_hours": 3
+    },
+    "berlin-gleisdreieck": {
+      "receipt_sha256": "8ad169db73fcf64766166a0a2f4d40620e06c26550e57ebfb9f76c4890ed7283",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-36.848237%2C-37.0127%2C39.2499%2C13.7385%2C47.56625%2C52.4982&longitude=174.775428%2C174.7917%2C-76.5425%2C100.5166%2C7.60905%2C13.3739&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        52.5,
+        13.25,
+        39.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.230818365464018e-09,
+      "cloud_base_km": [
+        0.039,
+        6.039
+      ],
+      "peak_rain_extinction_per_km": 0.7736634349995845,
+      "peak_rain_mm_h": 3.3,
+      "rain_hours": 1627,
+      "overcast_input_hours": 3110,
+      "snowfall_receipt_hours": 105
+    },
+    "bo-sajama-quenual-puna": {
+      "receipt_sha256": "26b7183f326cbe3b5631f5bd936d2d87dcb4812ae05f294d4157038639466e60",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-18.05372379%2C4.7026%2C-2.58100459%2C-3.00490577%2C-19.3787856%2C52.2689&longitude=-68.88386711%2C-74.145%2C-42.84872218%2C-59.93859529%2C-43.5928008%2C10.5268&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -18.0,
+        -69.0,
+        4581.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 7.3678561632367425e-09,
+      "cloud_base_km": [
+        4.581,
+        10.930999999999997
+      ],
+      "peak_rain_extinction_per_km": 1.8968030828997342,
+      "peak_rain_mm_h": 13.7,
+      "rain_hours": 2216,
+      "overcast_input_hours": 2229,
+      "snowfall_receipt_hours": 41
+    },
+    "bogota-el-dorado": {
+      "receipt_sha256": "4513c03460716e61ed0ac9e518e53dff0c1c68ecc53a03bc1f0e3d1a1fd0de0c",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-18.05372379%2C4.7026%2C-2.58100459%2C-3.00490577%2C-19.3787856%2C52.2689&longitude=-68.88386711%2C-74.145%2C-42.84872218%2C-59.93859529%2C-43.5928008%2C10.5268&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        4.75,
+        -74.25,
+        2546.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 2.352183321377946e-09,
+      "cloud_base_km": [
+        2.546,
+        8.546
+      ],
+      "peak_rain_extinction_per_km": 1.0051697082966948,
+      "peak_rain_mm_h": 5.0,
+      "rain_hours": 4255,
+      "overcast_input_hours": 5183,
+      "snowfall_receipt_hours": 0
+    },
+    "br-lencois-barreirinhas-dunes": {
+      "receipt_sha256": "cda62aaf77d00d28f969ef67ae36975e13e7a0387776fea1f438d4e4d719eccf",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-18.05372379%2C4.7026%2C-2.58100459%2C-3.00490577%2C-19.3787856%2C52.2689&longitude=-68.88386711%2C-74.145%2C-42.84872218%2C-59.93859529%2C-43.5928008%2C10.5268&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -2.5,
+        -43.0,
+        16.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 3.793353454711032e-08,
+      "cloud_base_km": [
+        0.16599999999999993,
+        6.016
+      ],
+      "peak_rain_extinction_per_km": 1.6753840581600659,
+      "peak_rain_mm_h": 11.25,
+      "rain_hours": 4047,
+      "overcast_input_hours": 1903,
+      "snowfall_receipt_hours": 0
+    },
+    "br-manaus-ducke-musa": {
+      "receipt_sha256": "c4ae44d51afe621935f1d35fb7a0e62380c76f724f6e947ce1850f9476f20c67",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-18.05372379%2C4.7026%2C-2.58100459%2C-3.00490577%2C-19.3787856%2C52.2689&longitude=-68.88386711%2C-74.145%2C-42.84872218%2C-59.93859529%2C-43.5928008%2C10.5268&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -3.0,
+        -60.0,
+        124.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.7343590309918675e-09,
+      "cloud_base_km": [
+        0.1615000000000001,
+        6.124
+      ],
+      "peak_rain_extinction_per_km": 2.099851541596217,
+      "peak_rain_mm_h": 16.1,
+      "rain_hours": 4090,
+      "overcast_input_hours": 3709,
+      "snowfall_receipt_hours": 0
+    },
+    "br-serra-do-cipo-farofa-trail": {
+      "receipt_sha256": "5a7e750d49d2bc2efb0cd49b7caf6fd545813a4c95ac93777e286e1b16f4bca6",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-18.05372379%2C4.7026%2C-2.58100459%2C-3.00490577%2C-19.3787856%2C52.2689&longitude=-68.88386711%2C-74.145%2C-42.84872218%2C-59.93859529%2C-43.5928008%2C10.5268&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -19.5,
+        -43.5,
+        801.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 8.652478197207747e-09,
+      "cloud_base_km": [
+        0.8384999999999997,
+        6.801
+      ],
+      "peak_rain_extinction_per_km": 1.09166515594172,
+      "peak_rain_mm_h": 5.699999999999999,
+      "rain_hours": 2363,
+      "overcast_input_hours": 2458,
+      "snowfall_receipt_hours": 0
+    },
+    "braunschweig": {
+      "receipt_sha256": "d75c26bfdb2d76d005ff67f8de5e76f9f28168fd5b7af84b92b1260a81709644",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-18.05372379%2C4.7026%2C-2.58100459%2C-3.00490577%2C-19.3787856%2C52.2689&longitude=-68.88386711%2C-74.145%2C-42.84872218%2C-59.93859529%2C-43.5928008%2C10.5268&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        52.25,
+        10.5,
+        71.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 8.153020605241357e-09,
+      "cloud_base_km": [
+        0.071,
+        6.071
+      ],
+      "peak_rain_extinction_per_km": 0.7285756962525565,
+      "peak_rain_mm_h": 3.0,
+      "rain_hours": 1876,
+      "overcast_input_hours": 3044,
+      "snowfall_receipt_hours": 125
+    },
+    "brisbane-roma-street": {
+      "receipt_sha256": "921e6aa87deabbad4e4929579db7634495003ef22c231b7169adb91fa3a017dc",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-29.6117%2C-7.97495156%2C43.48907159%2C19.4469%2C-27.4649%2C-38.6160208&longitude=31.1194%2C112.95517719%2C4.40441486%2C-99.151%2C153.013%2C-71.5999852&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -27.5,
+        153.0,
+        26.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 6.225602740846241e-09,
+      "cloud_base_km": [
+        0.026,
+        6.026
+      ],
+      "peak_rain_extinction_per_km": 2.380711111825919,
+      "peak_rain_mm_h": 19.65,
+      "rain_hours": 2114,
+      "overcast_input_hours": 1544,
+      "snowfall_receipt_hours": 0
+    },
+    "bucharest-gara-de-nord": {
+      "receipt_sha256": "4413653091d459bdaefb6141f8165a050ad62757669abc326a3e06a210bee1a7",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=44.4471%2C39.7449%2C14.6825%2C22.2824%2C53.15823884%2C39.7536&longitude=26.075%2C-105.2433%2C-17.4314%2C114.1575%2C9.97298956%2C-105.0005&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        44.5,
+        26.0,
+        89.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 5.169290296901045e-09,
+      "cloud_base_km": [
+        0.089,
+        6.089
+      ],
+      "peak_rain_extinction_per_km": 1.036546168567607,
+      "peak_rain_mm_h": 5.25,
+      "rain_hours": 1304,
+      "overcast_input_hours": 2628,
+      "snowfall_receipt_hours": 121
+    },
+    "buenos-aires-retiro": {
+      "receipt_sha256": "c55c586f7c41d8c2f45f5e5c7666dea4c2faeb2b206b9fc0a3eb51627e666c33",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-34.5906%2C-29.8937%2C22.351%2C36.8018523%2C33.7739%2C-12.0431&longitude=-58.3756%2C31.0025%2C114.074%2C-2.0630181%2C-118.25%2C-77.14&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -34.5,
+        -58.5,
+        19.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 8.33374352539548e-09,
+      "cloud_base_km": [
+        0.019,
+        6.019
+      ],
+      "peak_rain_extinction_per_km": 1.6185217593771415,
+      "peak_rain_mm_h": 10.649999999999999,
+      "rain_hours": 1347,
+      "overcast_input_hours": 2025,
+      "snowfall_receipt_hours": 0
+    },
+    "busan-north-port": {
+      "receipt_sha256": "6c3f7756edafdc062537234bd9d43e50bae545d26a89cda7c4d054b554ac6429",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=35.1132%2C45.5873896%2C23.7325%2C41.7768%2C30.0631%2C35.1931&longitude=129.0433%2C-78.3703606%2C90.4261%2C-87.7275%2C31.2469%2C139.0202&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        35.25,
+        129.0,
+        4.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.668206548866872e-09,
+      "cloud_base_km": [
+        0.016500000000000178,
+        6.004
+      ],
+      "peak_rain_extinction_per_km": 2.1770813179017146,
+      "peak_rain_mm_h": 17.05,
+      "rain_hours": 1342,
+      "overcast_input_hours": 2675,
+      "snowfall_receipt_hours": 0
+    },
+    "ca-algonquin-sunday-creek-spruce-bog": {
+      "receipt_sha256": "f098fbbbb33a910f53393dc548ae24136c70567aa9a3eecc6bb1234cb91f87ce",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=35.1132%2C45.5873896%2C23.7325%2C41.7768%2C30.0631%2C35.1931&longitude=129.0433%2C-78.3703606%2C90.4261%2C-87.7275%2C31.2469%2C139.0202&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        45.5,
+        -78.25,
+        418.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 8.677089832307406e-09,
+      "cloud_base_km": [
+        0.418,
+        6.418
+      ],
+      "peak_rain_extinction_per_km": 1.3301722679581873,
+      "peak_rain_mm_h": 7.800000000000001,
+      "rain_hours": 1332,
+      "overcast_input_hours": 3882,
+      "snowfall_receipt_hours": 971
+    },
+    "cairo-ramses": {
+      "receipt_sha256": "2a979bbc95afb3a5b0003f84c793ef0e3548a28795db41e6a440b93e48c62a3f",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=35.1132%2C45.5873896%2C23.7325%2C41.7768%2C30.0631%2C35.1931&longitude=129.0433%2C-78.3703606%2C90.4261%2C-87.7275%2C31.2469%2C139.0202&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        30.0,
+        31.25,
+        31.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.1830377556345828e-08,
+      "cloud_base_km": [
+        0.0935,
+        6.031
+      ],
+      "peak_rain_extinction_per_km": 0.18821366754170654,
+      "peak_rain_mm_h": 0.35,
+      "rain_hours": 89,
+      "overcast_input_hours": 535,
+      "snowfall_receipt_hours": 0
+    },
+    "callao-port": {
+      "receipt_sha256": "9f5fb96ac7af15769fbce114f9436d24d410065035b164e9c94ee3f1ae7baa28",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-34.5906%2C-29.8937%2C22.351%2C36.8018523%2C33.7739%2C-12.0431&longitude=-58.3756%2C31.0025%2C114.074%2C-2.0630181%2C-118.25%2C-77.14&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -12.0,
+        -77.0,
+        3.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.7002582667112094e-08,
+      "cloud_base_km": [
+        0.0655,
+        6.003
+      ],
+      "peak_rain_extinction_per_km": 0.27798649913321416,
+      "peak_rain_mm_h": 0.65,
+      "rain_hours": 1010,
+      "overcast_input_hours": 2263,
+      "snowfall_receipt_hours": 0
+    },
+    "cape-town-waterfront": {
+      "receipt_sha256": "835d89130cf5abcb615f5ef258c0f9d0b549e7601fe57b9ec11777d2580360e6",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=41.8782%2C-33.9073%2C21.0435%2C49.6329%2C33.5901%2C10.7661&longitude=-87.6406%2C18.4221%2C105.8575%2C-114.6485%2C-7.5901%2C106.7084&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -33.75,
+        18.5,
+        0.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 9.702506391363559e-09,
+      "cloud_base_km": [
+        0.0,
+        6.0
+      ],
+      "peak_rain_extinction_per_km": 1.0240633978298936,
+      "peak_rain_mm_h": 5.15,
+      "rain_hours": 953,
+      "overcast_input_hours": 1122,
+      "snowfall_receipt_hours": 0
+    },
+    "casablanca-voyageurs": {
+      "receipt_sha256": "ca27747dea966a7979a4ac2b2cae15e72102c041520a9d844fa22c2302501f46",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=41.8782%2C-33.9073%2C21.0435%2C49.6329%2C33.5901%2C10.7661&longitude=-87.6406%2C18.4221%2C105.8575%2C-114.6485%2C-7.5901%2C106.7084&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        33.5,
+        -7.5,
+        28.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.737082456407426e-09,
+      "cloud_base_km": [
+        0.028,
+        6.028
+      ],
+      "peak_rain_extinction_per_km": 0.7054082771948006,
+      "peak_rain_mm_h": 2.8499999999999996,
+      "rain_hours": 1202,
+      "overcast_input_hours": 1159,
+      "snowfall_receipt_hours": 0
+    },
+    "chicago-belt": {
+      "receipt_sha256": "55238c7a149a0aa66a63dbdb57d3578cac974f85a582befb4b9abb420c6b0513",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=35.1132%2C45.5873896%2C23.7325%2C41.7768%2C30.0631%2C35.1931&longitude=129.0433%2C-78.3703606%2C90.4261%2C-87.7275%2C31.2469%2C139.0202&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        41.75,
+        -87.75,
+        186.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 3.816507834195808e-09,
+      "cloud_base_km": [
+        0.186,
+        6.186
+      ],
+      "peak_rain_extinction_per_km": 1.852890975908666,
+      "peak_rain_mm_h": 13.2,
+      "rain_hours": 1273,
+      "overcast_input_hours": 3105,
+      "snowfall_receipt_hours": 318
+    },
+    "chicago-union": {
+      "receipt_sha256": "d218f39fc20db18a337fd1a80a4baadbd920b4e435c9deacd446064490f46a04",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=41.8782%2C-33.9073%2C21.0435%2C49.6329%2C33.5901%2C10.7661&longitude=-87.6406%2C18.4221%2C105.8575%2C-114.6485%2C-7.5901%2C106.7084&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        42.0,
+        -87.75,
+        206.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 5.288839201589559e-09,
+      "cloud_base_km": [
+        0.206,
+        6.206
+      ],
+      "peak_rain_extinction_per_km": 1.7080352241787686,
+      "peak_rain_mm_h": 11.6,
+      "rain_hours": 1255,
+      "overcast_input_hours": 3056,
+      "snowfall_receipt_hours": 328
+    },
+    "cl-atacama-valle-de-la-luna": {
+      "receipt_sha256": "f0b50595d85864c169f2e9999ada68580e1d9021b5526ff4f4efb7223b5235ed",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=48.24095447%2C-36.45568341%2C-22.94240834%2C-2.7827814&longitude=16.224893%2C148.26711957%2C-68.30373545%2C-79.22244778&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -23.0,
+        -68.25,
+        2537.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 3.833771366670875e-09,
+      "cloud_base_km": [
+        3.1253947939262474,
+        9.2995
+      ],
+      "peak_rain_extinction_per_km": 0.34124089352980497,
+      "peak_rain_mm_h": 0.9,
+      "rain_hours": 213,
+      "overcast_input_hours": 534,
+      "snowfall_receipt_hours": 0
+    },
+    "cl-conguillio-sierra-nevada": {
+      "receipt_sha256": "51d2290a77c8a1c671882ce9427a4ee84b661907256f91f73d9cc7fb780a14db",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-29.6117%2C-7.97495156%2C43.48907159%2C19.4469%2C-27.4649%2C-38.6160208&longitude=31.1194%2C112.95517719%2C4.40441486%2C-99.151%2C153.013%2C-71.5999852&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -38.5,
+        -71.5,
+        1687.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.992745421056696e-09,
+      "cloud_base_km": [
+        1.687,
+        7.687
+      ],
+      "peak_rain_extinction_per_km": 1.0856224399201166,
+      "peak_rain_mm_h": 5.65,
+      "rain_hours": 2036,
+      "overcast_input_hours": 2726,
+      "snowfall_receipt_hours": 791
+    },
+    "cl-torres-del-paine-laguna-amarga": {
+      "receipt_sha256": "9cfbec913c398eef4e3a5f485fa55c809da5349e3b5df6731a435744e0124156",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=13.23606818%2C27.15872348%2C50.037%2C45.4849%2C-18.16945767%2C-50.97991335&longitude=38.06832781%2C77.50932124%2C8.5706%2C-73.5612%2C177.48795443%2C-72.80085831&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -51.0,
+        -72.75,
+        85.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.4031232422777697e-08,
+      "cloud_base_km": [
+        0.085,
+        6.085
+      ],
+      "peak_rain_extinction_per_km": 1.1096767458782966,
+      "peak_rain_mm_h": 5.85,
+      "rain_hours": 4205,
+      "overcast_input_hours": 3084,
+      "snowfall_receipt_hours": 14
+    },
+    "co-cocora-wax-palm-pastures": {
+      "receipt_sha256": "f0c640dcf9abd8babe2fe7e2f0366b4759f632d96fc9bb4b141f31a508824214",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-26.1975%2C-6.1059%2C57.31353822%2C18.3320962%2C-32.051%2C4.63840965&longitude=28.0414%2C106.8864%2C-4.8440494%2C-97.4580875%2C115.7441%2C-75.48796685&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        4.75,
+        -75.5,
+        2390.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 2.4284592360792363e-09,
+      "cloud_base_km": [
+        2.39,
+        8.28125
+      ],
+      "peak_rain_extinction_per_km": 1.7586173142078119,
+      "peak_rain_mm_h": 12.149999999999999,
+      "rain_hours": 8498,
+      "overcast_input_hours": 6450,
+      "snowfall_receipt_hours": 0
+    },
+    "crowsnest-pass": {
+      "receipt_sha256": "f4372018751477ade1b6b06891e3ec8e7248533eb4c4bd0ded1cea99302ad6e4",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=41.8782%2C-33.9073%2C21.0435%2C49.6329%2C33.5901%2C10.7661&longitude=-87.6406%2C18.4221%2C105.8575%2C-114.6485%2C-7.5901%2C106.7084&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        49.75,
+        -114.75,
+        1455.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 8.444093717630345e-09,
+      "cloud_base_km": [
+        1.455,
+        7.455
+      ],
+      "peak_rain_extinction_per_km": 0.7285756962525565,
+      "peak_rain_mm_h": 3.0,
+      "rain_hours": 1694,
+      "overcast_input_hours": 2699,
+      "snowfall_receipt_hours": 917
+    },
+    "curitiba-rodoferroviaria": {
+      "receipt_sha256": "7fd50df2de512d2a43a130b5a52d1afc8e4e7ea2848130c8a83028c4c22efd97",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-0.52629565%2C22.5854%2C60.1629%2C67.017%2C-42.8866%2C-25.437&longitude=36.72204852%2C88.3458%2C24.9572%2C-50.689%2C147.333%2C-49.2574&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -25.5,
+        -49.25,
+        891.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.36937257652672e-09,
+      "cloud_base_km": [
+        0.891,
+        6.891
+      ],
+      "peak_rain_extinction_per_km": 1.9011614057116852,
+      "peak_rain_mm_h": 13.75,
+      "rain_hours": 2776,
+      "overcast_input_hours": 4427,
+      "snowfall_receipt_hours": 0
+    },
+    "dakar-port": {
+      "receipt_sha256": "4e89f374fe7db621a81f3b16d140a91c30e4d85641b9420683ef5918ab9aafb4",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=44.4471%2C39.7449%2C14.6825%2C22.2824%2C53.15823884%2C39.7536&longitude=26.075%2C-105.2433%2C-17.4314%2C114.1575%2C9.97298956%2C-105.0005&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        14.75,
+        -17.25,
+        2.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.801297586961422e-08,
+      "cloud_base_km": [
+        0.0645,
+        6.002
+      ],
+      "peak_rain_extinction_per_km": 1.1096767458782966,
+      "peak_rain_mm_h": 5.85,
+      "rain_hours": 672,
+      "overcast_input_hours": 1588,
+      "snowfall_receipt_hours": 0
+    },
+    "de-lueneburg-totengrund": {
+      "receipt_sha256": "bb03ba4e254353fad0b5209e0b2f18d2c664b16b6112e128f71eff3af9214be9",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=44.4471%2C39.7449%2C14.6825%2C22.2824%2C53.15823884%2C39.7536&longitude=26.075%2C-105.2433%2C-17.4314%2C114.1575%2C9.97298956%2C-105.0005&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        53.25,
+        10.0,
+        136.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 8.761179974923834e-09,
+      "cloud_base_km": [
+        0.136,
+        6.136
+      ],
+      "peak_rain_extinction_per_km": 0.9732070886594356,
+      "peak_rain_mm_h": 4.75,
+      "rain_hours": 1897,
+      "overcast_input_hours": 3397,
+      "snowfall_receipt_hours": 69
+    },
+    "denver-foothills": {
+      "receipt_sha256": "fe3ca64c891dd5752645f88b132a61dc970b8cf486f8f5fb56a2a71f7dbe3b72",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=44.4471%2C39.7449%2C14.6825%2C22.2824%2C53.15823884%2C39.7536&longitude=26.075%2C-105.2433%2C-17.4314%2C114.1575%2C9.97298956%2C-105.0005&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        39.75,
+        -105.25,
+        2011.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 8.886370158036752e-09,
+      "cloud_base_km": [
+        2.011,
+        8.011
+      ],
+      "peak_rain_extinction_per_km": 0.934017678680184,
+      "peak_rain_mm_h": 4.45,
+      "rain_hours": 1615,
+      "overcast_input_hours": 1413,
+      "snowfall_receipt_hours": 388
+    },
+    "denver-union": {
+      "receipt_sha256": "ed3e3e5398d074226453b5fc63a264bfd36b33e6120d7382833883b923ca5340",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=44.4471%2C39.7449%2C14.6825%2C22.2824%2C53.15823884%2C39.7536&longitude=26.075%2C-105.2433%2C-17.4314%2C114.1575%2C9.97298956%2C-105.0005&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        39.75,
+        -105.0,
+        1578.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.411697364278026e-09,
+      "cloud_base_km": [
+        1.5905,
+        7.578
+      ],
+      "peak_rain_extinction_per_km": 1.0427545351956393,
+      "peak_rain_mm_h": 5.3,
+      "rain_hours": 1121,
+      "overcast_input_hours": 1478,
+      "snowfall_receipt_hours": 285
+    },
+    "dhaka-kamalapur": {
+      "receipt_sha256": "5024d5184e60737402211efa6d91a210d10f919e2a6a80b7b71d78cb34ffbcc4",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=35.1132%2C45.5873896%2C23.7325%2C41.7768%2C30.0631%2C35.1931&longitude=129.0433%2C-78.3703606%2C90.4261%2C-87.7275%2C31.2469%2C139.0202&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        23.75,
+        90.5,
+        11.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 7.571297088995319e-09,
+      "cloud_base_km": [
+        0.011,
+        6.011
+      ],
+      "peak_rain_extinction_per_km": 1.8793106014393268,
+      "peak_rain_mm_h": 13.5,
+      "rain_hours": 2897,
+      "overcast_input_hours": 2733,
+      "snowfall_receipt_hours": 0
+    },
+    "durban-bayhead": {
+      "receipt_sha256": "c16b943468bac558ed8e5174057c25571428f1e8fca9b1ce729ddd8a3ecd3a8e",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-34.5906%2C-29.8937%2C22.351%2C36.8018523%2C33.7739%2C-12.0431&longitude=-58.3756%2C31.0025%2C114.074%2C-2.0630181%2C-118.25%2C-77.14&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -30.0,
+        31.0,
+        7.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 2.9033644076885503e-09,
+      "cloud_base_km": [
+        0.0695,
+        6.007
+      ],
+      "peak_rain_extinction_per_km": 1.9142013301873606,
+      "peak_rain_mm_h": 13.9,
+      "rain_hours": 2291,
+      "overcast_input_hours": 2052,
+      "snowfall_receipt_hours": 0
+    },
+    "durban-king-shaka": {
+      "receipt_sha256": "2315b1da989e64650236986718a37d126824fbebd871bd77d31527b34051b24d",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-29.6117%2C-7.97495156%2C43.48907159%2C19.4469%2C-27.4649%2C-38.6160208&longitude=31.1194%2C112.95517719%2C4.40441486%2C-99.151%2C153.013%2C-71.5999852&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -29.5,
+        31.0,
+        91.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 2.7403287456282986e-09,
+      "cloud_base_km": [
+        0.10349999999999973,
+        6.091
+      ],
+      "peak_rain_extinction_per_km": 1.8262482257574988,
+      "peak_rain_mm_h": 12.899999999999999,
+      "rain_hours": 2745,
+      "overcast_input_hours": 2210,
+      "snowfall_receipt_hours": 0
+    },
+    "ec-cajas-laguna-toreadora": {
+      "receipt_sha256": "8f7d2df694dbda820fa4af36ba4908ff3e5d518fdf3ffbdab459eae97c0c9470",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=48.24095447%2C-36.45568341%2C-22.94240834%2C-2.7827814&longitude=16.224893%2C148.26711957%2C-68.30373545%2C-79.22244778&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -2.75,
+        -79.25,
+        3929.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 2.4783981077627235e-09,
+      "cloud_base_km": [
+        3.929,
+        9.929
+      ],
+      "peak_rain_extinction_per_km": 1.0734773091867102,
+      "peak_rain_mm_h": 5.550000000000001,
+      "rain_hours": 5383,
+      "overcast_input_hours": 3604,
+      "snowfall_receipt_hours": 0
+    },
+    "es-cabo-de-gata-los-escullos": {
+      "receipt_sha256": "0b6803c5b716d476e31e37169bcbf1c45c4361b19d0a6d7d33e0f378268b2b15",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-34.5906%2C-29.8937%2C22.351%2C36.8018523%2C33.7739%2C-12.0431&longitude=-58.3756%2C31.0025%2C114.074%2C-2.0630181%2C-118.25%2C-77.14&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        37.0,
+        -2.0,
+        5.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.3523888400775475e-09,
+      "cloud_base_km": [
+        0.01750000000000018,
+        6.005
+      ],
+      "peak_rain_extinction_per_km": 0.9667405601038304,
+      "peak_rain_mm_h": 4.7,
+      "rain_hours": 781,
+      "overcast_input_hours": 1273,
+      "snowfall_receipt_hours": 0
+    },
+    "et-simien-jinbar-escarpment": {
+      "receipt_sha256": "787f44ad0074f093d04f606d00416dd43104437c1a326ea452635caad645e133",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=13.23606818%2C27.15872348%2C50.037%2C45.4849%2C-18.16945767%2C-50.97991335&longitude=38.06832781%2C77.50932124%2C8.5706%2C-73.5612%2C177.48795443%2C-72.80085831&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        13.25,
+        38.25,
+        3090.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.1143636852313513e-09,
+      "cloud_base_km": [
+        3.09,
+        9.09
+      ],
+      "peak_rain_extinction_per_km": 2.696812581924396,
+      "peak_rain_mm_h": 23.95,
+      "rain_hours": 4539,
+      "overcast_input_hours": 1881,
+      "snowfall_receipt_hours": 0
+    },
+    "fj-sigatoka-sand-dunes": {
+      "receipt_sha256": "4638165f71e36b9c92e7495c427a651a4db55f55f6e25e0d85d22bc042dca78e",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=13.23606818%2C27.15872348%2C50.037%2C45.4849%2C-18.16945767%2C-50.97991335&longitude=38.06832781%2C77.50932124%2C8.5706%2C-73.5612%2C177.48795443%2C-72.80085831&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -18.0,
+        177.5,
+        9.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.0625568968131974e-08,
+      "cloud_base_km": [
+        0.03399999999999991,
+        6.009
+      ],
+      "peak_rain_extinction_per_km": 1.9658488868825814,
+      "peak_rain_mm_h": 14.5,
+      "rain_hours": 2992,
+      "overcast_input_hours": 2574,
+      "snowfall_receipt_hours": 0
+    },
+    "fr-camargue-pont-de-gau": {
+      "receipt_sha256": "ad5d28ef9e83e65543521c7dd5b439950eec43d8874cbd86968441fc7e874b2d",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-29.6117%2C-7.97495156%2C43.48907159%2C19.4469%2C-27.4649%2C-38.6160208&longitude=31.1194%2C112.95517719%2C4.40441486%2C-99.151%2C153.013%2C-71.5999852&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        43.75,
+        4.5,
+        2.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 9.975335466268747e-09,
+      "cloud_base_km": [
+        0.002,
+        6.002
+      ],
+      "peak_rain_extinction_per_km": 1.0612509351955364,
+      "peak_rain_mm_h": 5.449999999999999,
+      "rain_hours": 1477,
+      "overcast_input_hours": 2222,
+      "snowfall_receipt_hours": 0
+    },
+    "frankfurt-airport": {
+      "receipt_sha256": "a5406e0f57c32c741d1c50247f37161d5c4bb335e62cb14191a33997de1904bf",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=13.23606818%2C27.15872348%2C50.037%2C45.4849%2C-18.16945767%2C-50.97991335&longitude=38.06832781%2C77.50932124%2C8.5706%2C-73.5612%2C177.48795443%2C-72.80085831&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        50.0,
+        8.5,
+        105.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 2.7641036200777773e-09,
+      "cloud_base_km": [
+        0.11749999999999995,
+        6.105
+      ],
+      "peak_rain_extinction_per_km": 0.7810278458160069,
+      "peak_rain_mm_h": 3.3499999999999996,
+      "rain_hours": 1830,
+      "overcast_input_hours": 2971,
+      "snowfall_receipt_hours": 8
+    },
+    "fremantle-port": {
+      "receipt_sha256": "9eb54716dea9aa80de7c17c40b6d1f4b038c9e80ca90fd835f98f6b842480679",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-26.1975%2C-6.1059%2C57.31353822%2C18.3320962%2C-32.051%2C4.63840965&longitude=28.0414%2C106.8864%2C-4.8440494%2C-97.4580875%2C115.7441%2C-75.48796685&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -32.0,
+        115.75,
+        0.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 9.42589682209473e-09,
+      "cloud_base_km": [
+        0.03749999999999987,
+        6.0
+      ],
+      "peak_rain_extinction_per_km": 1.1275182426662298,
+      "peak_rain_mm_h": 6.0,
+      "rain_hours": 1384,
+      "overcast_input_hours": 732,
+      "snowfall_receipt_hours": 0
+    },
+    "gb-glen-affric-dog-falls": {
+      "receipt_sha256": "c75acbebd3f3ce0f684d3370a36eeeeae951b714e08abc542b05be19710c6597",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-26.1975%2C-6.1059%2C57.31353822%2C18.3320962%2C-32.051%2C4.63840965&longitude=28.0414%2C106.8864%2C-4.8440494%2C-97.4580875%2C115.7441%2C-75.48796685&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        57.25,
+        -4.75,
+        222.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 9.89806807021063e-09,
+      "cloud_base_km": [
+        0.222,
+        6.222
+      ],
+      "peak_rain_extinction_per_km": 0.9073468074124713,
+      "peak_rain_mm_h": 4.25,
+      "rain_hours": 3336,
+      "overcast_input_hours": 4716,
+      "snowfall_receipt_hours": 19
+    },
+    "hakone-pass": {
+      "receipt_sha256": "72565802b23262ff3f2cac8488a2d6eb33af54298029398c01cd8c96f5bb8679",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=35.1132%2C45.5873896%2C23.7325%2C41.7768%2C30.0631%2C35.1931&longitude=129.0433%2C-78.3703606%2C90.4261%2C-87.7275%2C31.2469%2C139.0202&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        35.25,
+        139.0,
+        728.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 2.349549717578487e-09,
+      "cloud_base_km": [
+        0.728,
+        6.728
+      ],
+      "peak_rain_extinction_per_km": 1.6423547966727354,
+      "peak_rain_mm_h": 10.899999999999999,
+      "rain_hours": 2411,
+      "overcast_input_hours": 3491,
+      "snowfall_receipt_hours": 48
+    },
+    "hanoi-long-bien": {
+      "receipt_sha256": "785e8e1f04cd09952e49a0586d8be09f04fb404a8b52747d71a0026f79b610b1",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=41.8782%2C-33.9073%2C21.0435%2C49.6329%2C33.5901%2C10.7661&longitude=-87.6406%2C18.4221%2C105.8575%2C-114.6485%2C-7.5901%2C106.7084&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        21.0,
+        105.75,
+        11.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 5.528415278443848e-09,
+      "cloud_base_km": [
+        0.011,
+        6.011
+      ],
+      "peak_rain_extinction_per_km": 1.6753840581600659,
+      "peak_rain_mm_h": 11.25,
+      "rain_hours": 3119,
+      "overcast_input_hours": 4562,
+      "snowfall_receipt_hours": 0
+    },
+    "helsinki-south-harbour": {
+      "receipt_sha256": "f743ec49ba2e0e07641c82b362b69bcb807ce9d14ad7214adf6eb63f540e085e",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-0.52629565%2C22.5854%2C60.1629%2C67.017%2C-42.8866%2C-25.437&longitude=36.72204852%2C88.3458%2C24.9572%2C-50.689%2C147.333%2C-49.2574&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        60.25,
+        25.0,
+        0.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.781804749458251e-09,
+      "cloud_base_km": [
+        0.0,
+        6.0
+      ],
+      "peak_rain_extinction_per_km": 0.9140572896949888,
+      "peak_rain_mm_h": 4.3,
+      "rain_hours": 2003,
+      "overcast_input_hours": 4265,
+      "snowfall_receipt_hours": 321
+    },
+    "ho-chi-minh-ben-nghe": {
+      "receipt_sha256": "7b68ee6ce6076d4fe21c710ff7b26501f66f92807a03cf6acc788bec9d63f75e",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=41.8782%2C-33.9073%2C21.0435%2C49.6329%2C33.5901%2C10.7661&longitude=-87.6406%2C18.4221%2C105.8575%2C-114.6485%2C-7.5901%2C106.7084&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        10.75,
+        106.75,
+        0.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.38426263850292e-09,
+      "cloud_base_km": [
+        0.0,
+        6.0
+      ],
+      "peak_rain_extinction_per_km": 1.3194029366886773,
+      "peak_rain_mm_h": 7.699999999999999,
+      "rain_hours": 3431,
+      "overcast_input_hours": 4319,
+      "snowfall_receipt_hours": 0
+    },
+    "hobart-salamanca": {
+      "receipt_sha256": "649e8dad16b302e805b0ac6863d9fb1104f97a964acbdecb6bd47a2421cdc8a4",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-0.52629565%2C22.5854%2C60.1629%2C67.017%2C-42.8866%2C-25.437&longitude=36.72204852%2C88.3458%2C24.9572%2C-50.689%2C147.333%2C-49.2574&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -43.0,
+        147.25,
+        2.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 9.123092900408041e-09,
+      "cloud_base_km": [
+        0.02699999999999991,
+        6.002
+      ],
+      "peak_rain_extinction_per_km": 0.9732070886594356,
+      "peak_rain_mm_h": 4.75,
+      "rain_hours": 1971,
+      "overcast_input_hours": 2387,
+      "snowfall_receipt_hours": 0
+    },
+    "hong-kong-central": {
+      "receipt_sha256": "0a8bd4071672886dd3ce9038b8454abfba21af2a9bbbf61d9d0c4127c45eee5c",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=44.4471%2C39.7449%2C14.6825%2C22.2824%2C53.15823884%2C39.7536&longitude=26.075%2C-105.2433%2C-17.4314%2C114.1575%2C9.97298956%2C-105.0005&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        22.5,
+        114.25,
+        32.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 8.399540993272967e-09,
+      "cloud_base_km": [
+        0.03381653042688465,
+        6.032
+      ],
+      "peak_rain_extinction_per_km": 1.740323841609031,
+      "peak_rain_mm_h": 11.95,
+      "rain_hours": 3113,
+      "overcast_input_hours": 3605,
+      "snowfall_receipt_hours": 0
+    },
+    "hong-kong-tsing-ma": {
+      "receipt_sha256": "c8431d1c4a3a789d24f6a3650424fe3474f7a64a264c25ce9ddff5d29597d860",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-34.5906%2C-29.8937%2C22.351%2C36.8018523%2C33.7739%2C-12.0431&longitude=-58.3756%2C31.0025%2C114.074%2C-2.0630181%2C-118.25%2C-77.14&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        22.5,
+        114.0,
+        0.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.364996921476478e-08,
+      "cloud_base_km": [
+        0.001614856681469521,
+        6.0
+      ],
+      "peak_rain_extinction_per_km": 1.8617219678101782,
+      "peak_rain_mm_h": 13.3,
+      "rain_hours": 3113,
+      "overcast_input_hours": 3462,
+      "snowfall_receipt_hours": 0
+    },
+    "id-bromo-savana": {
+      "receipt_sha256": "e49cfc65986934eb38c1e8bd5d1d0fba413da515594f7ee2223c1bf094449346",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-29.6117%2C-7.97495156%2C43.48907159%2C19.4469%2C-27.4649%2C-38.6160208&longitude=31.1194%2C112.95517719%2C4.40441486%2C-99.151%2C153.013%2C-71.5999852&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -8.0,
+        113.0,
+        2095.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 5.033980180920455e-09,
+      "cloud_base_km": [
+        2.095,
+        8.095
+      ],
+      "peak_rain_extinction_per_km": 1.7767997024517321,
+      "peak_rain_mm_h": 12.35,
+      "rain_hours": 4638,
+      "overcast_input_hours": 5173,
+      "snowfall_receipt_hours": 0
+    },
+    "ie-connemara-owengarve-blanket-bog": {
+      "receipt_sha256": "fed402bd2ba3cafd23d58ac6cdf897a4de1933b73f1d79993478517ddbda19f3",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-0.858694%2C3.1342%2C53.5463665%2C71.287%2C-43.6083%2C-16.5037&longitude=36.3627417%2C101.686%2C-9.9321678%2C-156.739%2C172.722%2C-68.1324&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        53.5,
+        -10.0,
+        159.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 9.559175160188096e-09,
+      "cloud_base_km": [
+        0.159,
+        6.159
+      ],
+      "peak_rain_extinction_per_km": 0.9140572896949888,
+      "peak_rain_mm_h": 4.3,
+      "rain_hours": 3718,
+      "overcast_input_hours": 3987,
+      "snowfall_receipt_hours": 24
+    },
+    "in-keoladeo-bharatpur": {
+      "receipt_sha256": "3332df78fe9be99bbe335222a5a3b69806099a6c2e3c9cfda2c9524c8026bb06",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=13.23606818%2C27.15872348%2C50.037%2C45.4849%2C-18.16945767%2C-50.97991335&longitude=38.06832781%2C77.50932124%2C8.5706%2C-73.5612%2C177.48795443%2C-72.80085831&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        27.25,
+        77.5,
+        175.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.9809190296890147e-09,
+      "cloud_base_km": [
+        0.175,
+        6.175
+      ],
+      "peak_rain_extinction_per_km": 1.3621779671799632,
+      "peak_rain_mm_h": 8.100000000000001,
+      "rain_hours": 1646,
+      "overcast_input_hours": 1611,
+      "snowfall_receipt_hours": 0
+    },
+    "innsbruck-nordkette": {
+      "receipt_sha256": "1b777810ed835feba2557805c3054a96fe029efcb22c43b0f09f35d05061def8",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=6.4434%2C34.9953%2C47.2813%2C55.359%2C-37.6736%2C-12.044&longitude=3.3732%2C135.7813%2C11.3941%2C-131.722%2C144.8432%2C-77.029&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        47.25,
+        11.5,
+        777.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.1491667344180035e-09,
+      "cloud_base_km": [
+        0.777,
+        6.777
+      ],
+      "peak_rain_extinction_per_km": 0.9406155913630935,
+      "peak_rain_mm_h": 4.5,
+      "rain_hours": 3144,
+      "overcast_input_hours": 2840,
+      "snowfall_receipt_hours": 90
+    },
+    "jakarta-tanjung-priok": {
+      "receipt_sha256": "1226c5343936103d9debaa20eb8782f3ca45dad6f4fe103ef6928921eab11e30",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-26.1975%2C-6.1059%2C57.31353822%2C18.3320962%2C-32.051%2C4.63840965&longitude=28.0414%2C106.8864%2C-4.8440494%2C-97.4580875%2C115.7441%2C-75.48796685&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -6.25,
+        107.0,
+        2.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 2.4199000393103142e-09,
+      "cloud_base_km": [
+        0.0645,
+        6.002
+      ],
+      "peak_rain_extinction_per_km": 2.124417712843773,
+      "peak_rain_mm_h": 16.4,
+      "rain_hours": 4665,
+      "overcast_input_hours": 4335,
+      "snowfall_receipt_hours": 0
+    },
+    "johannesburg-park": {
+      "receipt_sha256": "dfe569581cfd910919a59268b7c04729fa59e66040baec7244adbd2d7de8a5a0",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-26.1975%2C-6.1059%2C57.31353822%2C18.3320962%2C-32.051%2C4.63840965&longitude=28.0414%2C106.8864%2C-4.8440494%2C-97.4580875%2C115.7441%2C-75.48796685&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -26.25,
+        28.0,
+        1741.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 8.22522036564495e-09,
+      "cloud_base_km": [
+        1.741,
+        7.741
+      ],
+      "peak_rain_extinction_per_km": 1.5848046656496173,
+      "peak_rain_mm_h": 10.3,
+      "rain_hours": 2153,
+      "overcast_input_hours": 1589,
+      "snowfall_receipt_hours": 0
+    },
+    "jp-kirigamine-yashimagahara": {
+      "receipt_sha256": "0b4daccc224ceef1ea0bc0a42ad2c5d25c91dceb3fc9380fbfbc50a2ededc9bb",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=36.12181959%2C33.35922007%2C-24.7583589%2C-36.98708477&longitude=138.16438517%2C126.50005952%2C15.2925325%2C174.47616479&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        36.0,
+        138.25,
+        1637.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.799810499013099e-09,
+      "cloud_base_km": [
+        1.637,
+        7.6370000000000005
+      ],
+      "peak_rain_extinction_per_km": 1.4810086025217728,
+      "peak_rain_mm_h": 9.25,
+      "rain_hours": 1968,
+      "overcast_input_hours": 2734,
+      "snowfall_receipt_hours": 483
+    },
+    "ke-aberdare-karuru": {
+      "receipt_sha256": "0e4e9f043139eb586f1f1e06f1ceb2b92367c4ba82f877827cf323d85cfc3048",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-0.52629565%2C22.5854%2C60.1629%2C67.017%2C-42.8866%2C-25.437&longitude=36.72204852%2C88.3458%2C24.9572%2C-50.689%2C147.333%2C-49.2574&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -0.5,
+        36.75,
+        2923.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 5.131344587642366e-09,
+      "cloud_base_km": [
+        2.923,
+        8.923
+      ],
+      "peak_rain_extinction_per_km": 1.3247940292321974,
+      "peak_rain_mm_h": 7.75,
+      "rain_hours": 3522,
+      "overcast_input_hours": 2641,
+      "snowfall_receipt_hours": 0
+    },
+    "ke-hells-gate-fischers-tower": {
+      "receipt_sha256": "7dd09d440bffaef265c6ca9e00f3d3ba15b29573d0ae97927bd0826a1600cb93",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-0.858694%2C3.1342%2C53.5463665%2C71.287%2C-43.6083%2C-16.5037&longitude=36.3627417%2C101.686%2C-9.9321678%2C-156.739%2C172.722%2C-68.1324&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -0.75,
+        36.25,
+        1934.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.2531070908122e-09,
+      "cloud_base_km": [
+        1.934,
+        7.934
+      ],
+      "peak_rain_extinction_per_km": 1.346230980273592,
+      "peak_rain_mm_h": 7.949999999999999,
+      "rain_hours": 2372,
+      "overcast_input_hours": 2319,
+      "snowfall_receipt_hours": 0
+    },
+    "kolkata-howrah": {
+      "receipt_sha256": "9894559b7bb4f71a19b6b6b3a64cdbbfe1973b4c34ea9bb35219c2b246e2204a",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-0.52629565%2C22.5854%2C60.1629%2C67.017%2C-42.8866%2C-25.437&longitude=36.72204852%2C88.3458%2C24.9572%2C-50.689%2C147.333%2C-49.2574&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        22.5,
+        88.25,
+        1.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.691974463135599e-09,
+      "cloud_base_km": [
+        0.001,
+        6.001
+      ],
+      "peak_rain_extinction_per_km": 1.4403318026908498,
+      "peak_rain_mm_h": 8.85,
+      "rain_hours": 2714,
+      "overcast_input_hours": 2777,
+      "snowfall_receipt_hours": 0
+    },
+    "kr-jeju-hallasan-yeongsil": {
+      "receipt_sha256": "628151a174c70c6d526d7f5afb581016011603adf9bc471a931a9a71622cbea2",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=36.12181959%2C33.35922007%2C-24.7583589%2C-36.98708477&longitude=138.16438517%2C126.50005952%2C15.2925325%2C174.47616479&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        33.25,
+        126.5,
+        1548.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.9345898634907715e-09,
+      "cloud_base_km": [
+        1.5605,
+        7.548
+      ],
+      "peak_rain_extinction_per_km": 1.7080352241787689,
+      "peak_rain_mm_h": 11.600000000000001,
+      "rain_hours": 2383,
+      "overcast_input_hours": 2851,
+      "snowfall_receipt_hours": 106
+    },
+    "kuala-lumpur-sentral": {
+      "receipt_sha256": "708eb5b916dd1529d3c977642ea62658336c9dfe7fcac964814e398580304bda",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-0.858694%2C3.1342%2C53.5463665%2C71.287%2C-43.6083%2C-16.5037&longitude=36.3627417%2C101.686%2C-9.9321678%2C-156.739%2C172.722%2C-68.1324&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        3.25,
+        101.75,
+        47.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 2.866493768522081e-09,
+      "cloud_base_km": [
+        0.047,
+        6.047
+      ],
+      "peak_rain_extinction_per_km": 1.9315071960605035,
+      "peak_rain_mm_h": 14.1,
+      "rain_hours": 4068,
+      "overcast_input_hours": 5450,
+      "snowfall_receipt_hours": 0
+    },
+    "kyoto-kiyomizu": {
+      "receipt_sha256": "6957e6fad9965198a78b51381dd88693c7d054860988d6de2b0b4368d9e58d29",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=6.4434%2C34.9953%2C47.2813%2C55.359%2C-37.6736%2C-12.044&longitude=3.3732%2C135.7813%2C11.3941%2C-131.722%2C144.8432%2C-77.029&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        35.0,
+        135.75,
+        84.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 3.8705473128127795e-09,
+      "cloud_base_km": [
+        0.084,
+        6.084
+      ],
+      "peak_rain_extinction_per_km": 1.63760450573975,
+      "peak_rain_mm_h": 10.85,
+      "rain_hours": 2119,
+      "overcast_input_hours": 2846,
+      "snowfall_receipt_hours": 18
+    },
+    "kz-charyn-valley-of-castles": {
+      "receipt_sha256": "3e0617506973bdcf71af145773682afc0731d80717922c6dba23c34b08af55c2",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=33.42750984%2C43.3550704%2C38.7067%2C58.739%2C-37.8182%2C6.2563&longitude=-5.15599311%2C79.0589967%2C-9.1726%2C-94.066%2C144.9525%2C-75.6218&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        43.25,
+        79.0,
+        1121.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.401348352088912e-09,
+      "cloud_base_km": [
+        1.1663827,
+        7.121
+      ],
+      "peak_rain_extinction_per_km": 0.6413024848476476,
+      "peak_rain_mm_h": 2.45,
+      "rain_hours": 1221,
+      "overcast_input_hours": 1957,
+      "snowfall_receipt_hours": 287
+    },
+    "la-paz-teleferico": {
+      "receipt_sha256": "24710e8a6d73d721a0a82035569dd98f7d902efcb06ff192be95497722eb13a3",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-0.858694%2C3.1342%2C53.5463665%2C71.287%2C-43.6083%2C-16.5037&longitude=36.3627417%2C101.686%2C-9.9321678%2C-156.739%2C172.722%2C-68.1324&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -16.5,
+        -68.25,
+        3599.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 5.4531881075664854e-09,
+      "cloud_base_km": [
+        3.599,
+        9.599
+      ],
+      "peak_rain_extinction_per_km": 0.8938375399003774,
+      "peak_rain_mm_h": 4.15,
+      "rain_hours": 3184,
+      "overcast_input_hours": 3374,
+      "snowfall_receipt_hours": 0
+    },
+    "lagos-apapa": {
+      "receipt_sha256": "a84fe071389e81fdf54b385becc311e1be5e6313e6724b26251504241db8b5f4",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=6.4434%2C34.9953%2C47.2813%2C55.359%2C-37.6736%2C-12.044&longitude=3.3732%2C135.7813%2C11.3941%2C-131.722%2C144.8432%2C-77.029&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        6.5,
+        3.25,
+        6.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.8059889088227877e-08,
+      "cloud_base_km": [
+        0.10600000000000008,
+        6.006
+      ],
+      "peak_rain_extinction_per_km": 1.1568916871332218,
+      "peak_rain_mm_h": 6.25,
+      "rain_hours": 4370,
+      "overcast_input_hours": 2985,
+      "snowfall_receipt_hours": 0
+    },
+    "lima-desamparados": {
+      "receipt_sha256": "d3b177ddd6587e4abe2af14edd91514b0fef3894a1b0fa71b2344fe4a744c32a",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=6.4434%2C34.9953%2C47.2813%2C55.359%2C-37.6736%2C-12.044&longitude=3.3732%2C135.7813%2C11.3941%2C-131.722%2C144.8432%2C-77.029&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -12.0,
+        -77.0,
+        148.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.6984644098635917e-08,
+      "cloud_base_km": [
+        0.19799999999999984,
+        6.148
+      ],
+      "peak_rain_extinction_per_km": 0.27798649913321416,
+      "peak_rain_mm_h": 0.65,
+      "rain_hours": 1010,
+      "overcast_input_hours": 2263,
+      "snowfall_receipt_hours": 0
+    },
+    "lisbon-alcantara": {
+      "receipt_sha256": "9d75bba881cf433b392a740bd8b176c3f5e56e3261c67a654a5ff9a7353b62bc",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=33.42750984%2C43.3550704%2C38.7067%2C58.739%2C-37.8182%2C6.2563&longitude=-5.15599311%2C79.0589967%2C-9.1726%2C-94.066%2C144.9525%2C-75.6218&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        38.75,
+        -9.25,
+        9.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.0375340705900779e-08,
+      "cloud_base_km": [
+        0.009,
+        6.009
+      ],
+      "peak_rain_extinction_per_km": 1.9743792980497321,
+      "peak_rain_mm_h": 14.600000000000001,
+      "rain_hours": 1830,
+      "overcast_input_hours": 1745,
+      "snowfall_receipt_hours": 0
+    },
+    "london-bank": {
+      "receipt_sha256": "07cc58376e5633a97dc63fad469abc5868a98c6c780c3b73d61ad1dbbc78eb95",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=31.6311%2C47.73823475%2C51.5113%2C63.756%2C7.083%2C-34.9067&longitude=-7.9873%2C105.89911989%2C-0.0882%2C-68.556%2C171.133%2C-56.212&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        51.5,
+        0.0,
+        28.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 6.944229995805296e-09,
+      "cloud_base_km": [
+        0.028,
+        6.028
+      ],
+      "peak_rain_extinction_per_km": 0.7209018824826035,
+      "peak_rain_mm_h": 2.95,
+      "rain_hours": 1557,
+      "overcast_input_hours": 3295,
+      "snowfall_receipt_hours": 15
+    },
+    "los-angeles-wilmington": {
+      "receipt_sha256": "d84a2328f2af290e7fb6f3be8e64c73376ee4c47513ac0334e99f5ae5d9b3f1b",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-34.5906%2C-29.8937%2C22.351%2C36.8018523%2C33.7739%2C-12.0431&longitude=-58.3756%2C31.0025%2C114.074%2C-2.0630181%2C-118.25%2C-77.14&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        33.75,
+        -118.25,
+        2.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 9.303208290904758e-09,
+      "cloud_base_km": [
+        0.002,
+        6.002
+      ],
+      "peak_rain_extinction_per_km": 1.0856224399201166,
+      "peak_rain_mm_h": 5.65,
+      "rain_hours": 669,
+      "overcast_input_hours": 1239,
+      "snowfall_receipt_hours": 0
+    },
+    "lyttelton-port": {
+      "receipt_sha256": "d8e3c22330dd97722249c034e050ad61ea59791a27f7cc0c162b7211df278538",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-0.858694%2C3.1342%2C53.5463665%2C71.287%2C-43.6083%2C-16.5037&longitude=36.3627417%2C101.686%2C-9.9321678%2C-156.739%2C172.722%2C-68.1324&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -43.75,
+        172.75,
+        0.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.419426528612656e-09,
+      "cloud_base_km": [
+        0.0,
+        6.0
+      ],
+      "peak_rain_extinction_per_km": 0.8595259478656279,
+      "peak_rain_mm_h": 3.9,
+      "rain_hours": 1837,
+      "overcast_input_hours": 2645,
+      "snowfall_receipt_hours": 0
+    },
+    "ma-ifrane-gouraud-cedars": {
+      "receipt_sha256": "6bcf233ea0e7cf776517332a83d2fe0e8d02bfcdcf275e8ea6f7b2c287cf3576",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=33.42750984%2C43.3550704%2C38.7067%2C58.739%2C-37.8182%2C6.2563&longitude=-5.15599311%2C79.0589967%2C-9.1726%2C-94.066%2C144.9525%2C-75.6218&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        33.5,
+        -5.25,
+        1692.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.053275040923657e-09,
+      "cloud_base_km": [
+        1.692,
+        7.692
+      ],
+      "peak_rain_extinction_per_km": 1.1858334703358586,
+      "peak_rain_mm_h": 6.5,
+      "rain_hours": 1672,
+      "overcast_input_hours": 1325,
+      "snowfall_receipt_hours": 29
+    },
+    "marrakech-medina": {
+      "receipt_sha256": "5cde805777447a5b53659cac87df323f1887af9093417bde9b8b90c4ec880015",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=31.6311%2C47.73823475%2C51.5113%2C63.756%2C7.083%2C-34.9067&longitude=-7.9873%2C105.89911989%2C-0.0882%2C-68.556%2C171.133%2C-56.212&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        31.75,
+        -8.0,
+        464.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 9.59237633932451e-09,
+      "cloud_base_km": [
+        0.464,
+        6.464
+      ],
+      "peak_rain_extinction_per_km": 0.7285756962525565,
+      "peak_rain_mm_h": 3.0,
+      "rain_hours": 940,
+      "overcast_input_hours": 839,
+      "snowfall_receipt_hours": 0
+    },
+    "medellin-san-javier": {
+      "receipt_sha256": "9b0eaf040283a79dba5d112c72d4ac0ecd1e4a103b55fa4638eca638e21ac969",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=33.42750984%2C43.3550704%2C38.7067%2C58.739%2C-37.8182%2C6.2563&longitude=-5.15599311%2C79.0589967%2C-9.1726%2C-94.066%2C144.9525%2C-75.6218&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        6.25,
+        -75.5,
+        1586.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 2.098745583550584e-09,
+      "cloud_base_km": [
+        1.586,
+        7.586
+      ],
+      "peak_rain_extinction_per_km": 1.1685188872392844,
+      "peak_rain_mm_h": 6.35,
+      "rain_hours": 5463,
+      "overcast_input_hours": 5762,
+      "snowfall_receipt_hours": 0
+    },
+    "melbourne-airport": {
+      "receipt_sha256": "bd3b578d56d9727f465f93945e4601bf96fe6ac786c3dc2522bec5174c788829",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=6.4434%2C34.9953%2C47.2813%2C55.359%2C-37.6736%2C-12.044&longitude=3.3732%2C135.7813%2C11.3941%2C-131.722%2C144.8432%2C-77.029&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -37.75,
+        144.75,
+        112.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 3.887993785632452e-09,
+      "cloud_base_km": [
+        0.12449999999999996,
+        6.112
+      ],
+      "peak_rain_extinction_per_km": 0.852567059990516,
+      "peak_rain_mm_h": 3.8499999999999996,
+      "rain_hours": 1521,
+      "overcast_input_hours": 2279,
+      "snowfall_receipt_hours": 0
+    },
+    "melbourne-southern-cross": {
+      "receipt_sha256": "cbe5f21bfb97712a7c2f4ac574d686402ad9e31bc6e9d69b869de1846ab75a21",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=33.42750984%2C43.3550704%2C38.7067%2C58.739%2C-37.8182%2C6.2563&longitude=-5.15599311%2C79.0589967%2C-9.1726%2C-94.066%2C144.9525%2C-75.6218&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -37.75,
+        145.0,
+        20.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.880564337520186e-09,
+      "cloud_base_km": [
+        0.02,
+        6.02
+      ],
+      "peak_rain_extinction_per_km": 0.9988253700626826,
+      "peak_rain_mm_h": 4.95,
+      "rain_hours": 1634,
+      "overcast_input_hours": 2409,
+      "snowfall_receipt_hours": 0
+    },
+    "mexico-city-buenavista": {
+      "receipt_sha256": "df76fab4a71458d8869740348f187b48eb085a41fa1fe47dd2267306c167123a",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-29.6117%2C-7.97495156%2C43.48907159%2C19.4469%2C-27.4649%2C-38.6160208&longitude=31.1194%2C112.95517719%2C4.40441486%2C-99.151%2C153.013%2C-71.5999852&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        19.5,
+        -99.25,
+        2239.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 3.903813791253465e-09,
+      "cloud_base_km": [
+        2.239,
+        8.239
+      ],
+      "peak_rain_extinction_per_km": 1.372748622325039,
+      "peak_rain_mm_h": 8.2,
+      "rain_hours": 2605,
+      "overcast_input_hours": 2527,
+      "snowfall_receipt_hours": 0
+    },
+    "mn-hustai-mountain-steppe": {
+      "receipt_sha256": "2225643834cbb1fd1ebf5b4ab670f02d7a69fd007925c40efb2e0c864351c830",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=31.6311%2C47.73823475%2C51.5113%2C63.756%2C7.083%2C-34.9067&longitude=-7.9873%2C105.89911989%2C-0.0882%2C-68.556%2C171.133%2C-56.212&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        47.75,
+        106.0,
+        1428.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 5.209841855020024e-09,
+      "cloud_base_km": [
+        1.4405,
+        7.428
+      ],
+      "peak_rain_extinction_per_km": 0.880207275858525,
+      "peak_rain_mm_h": 4.05,
+      "rain_hours": 505,
+      "overcast_input_hours": 1976,
+      "snowfall_receipt_hours": 174
+    },
+    "montevideo-port": {
+      "receipt_sha256": "b39364bfe19715f9643e4992f38f190c3468571b013f7c150cd4fc7c1bd809e5",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=31.6311%2C47.73823475%2C51.5113%2C63.756%2C7.083%2C-34.9067&longitude=-7.9873%2C105.89911989%2C-0.0882%2C-68.556%2C171.133%2C-56.212&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -34.75,
+        -56.25,
+        10.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.614654902966006e-09,
+      "cloud_base_km": [
+        0.01,
+        6.01
+      ],
+      "peak_rain_extinction_per_km": 2.346216386153159,
+      "peak_rain_mm_h": 19.2,
+      "rain_hours": 1314,
+      "overcast_input_hours": 2279,
+      "snowfall_receipt_hours": 0
+    },
+    "montreal-canal": {
+      "receipt_sha256": "b5aeb7608dc54bcf7ecbbd9a214e95ffe8a90d76c3e85cf57958a520a00268c0",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=13.23606818%2C27.15872348%2C50.037%2C45.4849%2C-18.16945767%2C-50.97991335&longitude=38.06832781%2C77.50932124%2C8.5706%2C-73.5612%2C177.48795443%2C-72.80085831&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        45.5,
+        -73.5,
+        15.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.0149202925518119e-08,
+      "cloud_base_km": [
+        0.015,
+        6.015
+      ],
+      "peak_rain_extinction_per_km": 0.9924572758219684,
+      "peak_rain_mm_h": 4.9,
+      "rain_hours": 1556,
+      "overcast_input_hours": 3370,
+      "snowfall_receipt_hours": 769
+    },
+    "mx-zapotitlan-helia-bravo-cactus-forest": {
+      "receipt_sha256": "0be86fdd3de87aa50060381d674f2895d87e63dc8b382b8fe270575c8fde2d80",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-26.1975%2C-6.1059%2C57.31353822%2C18.3320962%2C-32.051%2C4.63840965&longitude=28.0414%2C106.8864%2C-4.8440494%2C-97.4580875%2C115.7441%2C-75.48796685&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        18.25,
+        -97.5,
+        1479.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 8.204963391337898e-09,
+      "cloud_base_km": [
+        1.479,
+        7.479
+      ],
+      "peak_rain_extinction_per_km": 0.9988253700626826,
+      "peak_rain_mm_h": 4.95,
+      "rain_hours": 1435,
+      "overcast_input_hours": 2421,
+      "snowfall_receipt_hours": 0
+    },
+    "na-deadvlei-clay-pan": {
+      "receipt_sha256": "81a0550957977ddc48f07304d9b9b2526411f0535fae1b5c7e43d5023f40c11e",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=36.12181959%2C33.35922007%2C-24.7583589%2C-36.98708477&longitude=138.16438517%2C126.50005952%2C15.2925325%2C174.47616479&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -24.75,
+        15.25,
+        562.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 2.2495013069864896e-09,
+      "cloud_base_km": [
+        0.562,
+        6.562
+      ],
+      "peak_rain_extinction_per_km": 0.9924572758219684,
+      "peak_rain_mm_h": 4.9,
+      "rain_hours": 142,
+      "overcast_input_hours": 293,
+      "snowfall_receipt_hours": 0
+    },
+    "ncei-04231099999": {
+      "receipt_sha256": "ea25b51acc01dc5b771a5c48aad0a773da067001b832121d8c201444bc2d6880",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-0.52629565%2C22.5854%2C60.1629%2C67.017%2C-42.8866%2C-25.437&longitude=36.72204852%2C88.3458%2C24.9572%2C-50.689%2C147.333%2C-49.2574&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        67.0,
+        -50.75,
+        49.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.073583968275338e-09,
+      "cloud_base_km": [
+        0.049,
+        6.049
+      ],
+      "peak_rain_extinction_per_km": 0.852567059990516,
+      "peak_rain_mm_h": 3.85,
+      "rain_hours": 1036,
+      "overcast_input_hours": 4077,
+      "snowfall_receipt_hours": 398
+    },
+    "ncei-70026027502": {
+      "receipt_sha256": "508876331b0ec04d4d540611d73648f8b2f81f3cddd9dccec6d7420af025f5db",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=-0.858694%2C3.1342%2C53.5463665%2C71.287%2C-43.6083%2C-16.5037&longitude=36.3627417%2C101.686%2C-9.9321678%2C-156.739%2C172.722%2C-68.1324&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        71.25,
+        -156.75,
+        5.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.293332999280786e-08,
+      "cloud_base_km": [
+        0.005,
+        6.005
+      ],
+      "peak_rain_extinction_per_km": 0.4405534064830284,
+      "peak_rain_mm_h": 1.35,
+      "rain_hours": 427,
+      "overcast_input_hours": 5964,
+      "snowfall_receipt_hours": 847
+    },
+    "ncei-70395025325": {
+      "receipt_sha256": "df089e5eef3b68eb197f7addbd57cec377ed88d33a411053af5ec01bf251c024",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=6.4434%2C34.9953%2C47.2813%2C55.359%2C-37.6736%2C-12.044&longitude=3.3732%2C135.7813%2C11.3941%2C-131.722%2C144.8432%2C-77.029&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        55.5,
+        -131.75,
+        23.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.039351182707898e-08,
+      "cloud_base_km": [
+        0.023,
+        6.023
+      ],
+      "peak_rain_extinction_per_km": 1.145195446352854,
+      "peak_rain_mm_h": 6.15,
+      "rain_hours": 4577,
+      "overcast_input_hours": 4921,
+      "snowfall_receipt_hours": 59
+    },
+    "ncei-71618099999": {
+      "receipt_sha256": "ea8a7bdebda196c49b6fcca553386a08cf4a22380fdc79ad42cde1d0eff3ffcf",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=33.42750984%2C43.3550704%2C38.7067%2C58.739%2C-37.8182%2C6.2563&longitude=-5.15599311%2C79.0589967%2C-9.1726%2C-94.066%2C144.9525%2C-75.6218&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        58.75,
+        -94.25,
+        17.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.7390231182845154e-08,
+      "cloud_base_km": [
+        0.017,
+        6.017
+      ],
+      "peak_rain_extinction_per_km": 0.8172574062941531,
+      "peak_rain_mm_h": 3.6,
+      "rain_hours": 801,
+      "overcast_input_hours": 4538,
+      "snowfall_receipt_hours": 763
+    },
+    "ncei-71909099999": {
+      "receipt_sha256": "9b593f9ac3c678a00fda5c29382b97a0d0e596d7395cb6611cd5d8e80ac5d5a0",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=31.6311%2C47.73823475%2C51.5113%2C63.756%2C7.083%2C-34.9067&longitude=-7.9873%2C105.89911989%2C-0.0882%2C-68.556%2C171.133%2C-56.212&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        63.75,
+        -68.5,
+        27.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 7.197529902700991e-09,
+      "cloud_base_km": [
+        0.0395,
+        6.027
+      ],
+      "peak_rain_extinction_per_km": 0.8385481172827872,
+      "peak_rain_mm_h": 3.75,
+      "rain_hours": 1186,
+      "overcast_input_hours": 4598,
+      "snowfall_receipt_hours": 1515
+    },
+    "ncei-91369199999": {
+      "receipt_sha256": "0479f21ef15b9f8553ff84d962228c3541d73e0f943170a0f62982c8d29f9922",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=31.6311%2C47.73823475%2C51.5113%2C63.756%2C7.083%2C-34.9067&longitude=-7.9873%2C105.89911989%2C-0.0882%2C-68.556%2C171.133%2C-56.212&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        7.0,
+        171.25,
+        0.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 3.29884758154834e-08,
+      "cloud_base_km": [
+        0.1875,
+        6.0
+      ],
+      "peak_rain_extinction_per_km": 2.534299406350125,
+      "peak_rain_mm_h": 21.7,
+      "rain_hours": 6266,
+      "overcast_input_hours": 2946,
+      "snowfall_receipt_hours": 0
+    },
+    "nz-karekare-waitakere-ironsand": {
+      "receipt_sha256": "d321477841c11ff428ad14190ac1e7e9c89a5b47326460d21d8cff50e8e6cef0",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=36.12181959%2C33.35922007%2C-24.7583589%2C-36.98708477&longitude=138.16438517%2C126.50005952%2C15.2925325%2C174.47616479&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -36.75,
+        174.5,
+        8.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 4.778109944753698e-09,
+      "cloud_base_km": [
+        0.008,
+        6.008
+      ],
+      "peak_rain_extinction_per_km": 1.367469293479185,
+      "peak_rain_mm_h": 8.149999999999999,
+      "rain_hours": 2631,
+      "overcast_input_hours": 2218,
+      "snowfall_receipt_hours": 0
+    },
+    "se-abisko-kungsleden": {
+      "receipt_sha256": "421f95acc616357a05a4cac39ab34ace7a94f68f104141df9e5af5b56d2165d9",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=68.35556799%2C63.74117304%2C32.79183023%2C-34.35353975&longitude=18.77934604%2C-149.29257325%2C-106.2126789%2C18.48481733&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        68.25,
+        18.75,
+        399.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 5.4617149278774e-09,
+      "cloud_base_km": [
+        0.399,
+        6.399
+      ],
+      "peak_rain_extinction_per_km": 0.8028809573182412,
+      "peak_rain_mm_h": 3.5,
+      "rain_hours": 2686,
+      "overcast_input_hours": 4996,
+      "snowfall_receipt_hours": 1257
+    },
+    "us-denali-savage-river": {
+      "receipt_sha256": "9e5d924586772587eeaf0172a0c4705847bbdbe6d20b4ae1388d558afade4f69",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=68.35556799%2C63.74117304%2C32.79183023%2C-34.35353975&longitude=18.77934604%2C-149.29257325%2C-106.2126789%2C18.48481733&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        63.75,
+        -149.25,
+        787.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 9.139708406506671e-09,
+      "cloud_base_km": [
+        0.787,
+        6.787
+      ],
+      "peak_rain_extinction_per_km": 0.5643352609121178,
+      "peak_rain_mm_h": 2.0,
+      "rain_hours": 1664,
+      "overcast_input_hours": 3711,
+      "snowfall_receipt_hours": 1103
+    },
+    "us-white-sands-dune-life": {
+      "receipt_sha256": "ad38fdb4dc700937d619f65f86836fc08711f6d96a0cf7922a86e4e89ae23683",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=68.35556799%2C63.74117304%2C32.79183023%2C-34.35353975&longitude=18.77934604%2C-149.29257325%2C-106.2126789%2C18.48481733&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        32.75,
+        -106.25,
+        1219.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 8.985800984254016e-09,
+      "cloud_base_km": [
+        1.257278975,
+        7.919
+      ],
+      "peak_rain_extinction_per_km": 0.7810278458160069,
+      "peak_rain_mm_h": 3.35,
+      "rain_hours": 531,
+      "overcast_input_hours": 851,
+      "snowfall_receipt_hours": 13
+    },
+    "za-cape-point-dias-trail": {
+      "receipt_sha256": "fbf6429091e8b1d17d399305e919e0211fdf924df8441e7acca087d91c93a6a4",
+      "source": "https://archive-api.open-meteo.com/v1/archive?latitude=68.35556799%2C63.74117304%2C32.79183023%2C-34.35353975&longitude=18.77934604%2C-149.29257325%2C-106.2126789%2C18.48481733&start_date=2025-01-01&end_date=2025-12-31&models=era5&hourly=temperature_2m%2Cdew_point_2m%2Ccloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation%2Crain%2Csnowfall%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT",
+      "grid": [
+        -34.25,
+        18.5,
+        72.0
+      ],
+      "hourly_samples": 8760,
+      "max_advection_residual_m": 1.3402787123393137e-08,
+      "cloud_base_km": [
+        0.08449999999999996,
+        6.072
+      ],
+      "peak_rain_extinction_per_km": 1.0051697082966948,
+      "peak_rain_mm_h": 5.0,
+      "rain_hours": 1334,
+      "overcast_input_hours": 1108,
+      "snowfall_receipt_hours": 0
+    }
+  }
+}
