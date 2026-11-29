@@ -69,7 +69,7 @@ class GroundSurfaceTest(unittest.TestCase):
             features=[
                 ("landcover", box(-12, -5, 12, 8), {"class": "sand"}),
                 ("landcover", box(5, -2, 12, 2), {"class": "rock"}),
-                ("transportation", route, {"class": "track", "surface": "unpaved"}),
+                ("transportation", route, {"class": "track"}),
                 ("transportation", gravel, {"class": "track", "surface": "gravel"}),
             ],
         )
@@ -544,6 +544,25 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertTrue(products["paving"].covers(Point(10, 0)))
         self.assertFalse(products["paving"].covers(Point(10, 3)))
         self.assertTrue(products["unpaved path"].covers(Point(10, 3)))
+
+    def test_track_surface_defaults_preserve_explicit_surfaces_and_firmness(self):
+        routes = [
+            {"class": "track"},
+            {"class": "track", "surface": "concrete"},
+            {"class": "track", "tracktype": "grade1"},
+            {"class": "track", "tracktype": "grade2"},
+            {"class": "track", "tracktype": "grade1", "surface": "earth"},
+            {"class": "minor"},
+        ]
+        features = [
+            (LineString([(0, dy), (20, dy)]), tags)
+            for dy, tags in zip(range(0, 36, 6), routes, strict=True)
+        ]
+        products = at_grade_routes(features, box(0, -5, 20, 35))
+        for dy in (0, 18, 24):
+            self.assertTrue(products["unpaved road"].covers(Point(10, dy)))
+        for dy in (6, 12, 30):
+            self.assertTrue(products["road"].covers(Point(10, dy)))
 
     def test_crossing_and_terminating_footways_keep_the_carriageway(self):
         road = LineString([(-8, 0), (8, 0)])

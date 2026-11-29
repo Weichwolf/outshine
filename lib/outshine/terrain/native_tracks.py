@@ -9,6 +9,7 @@ from outshine.materials.aeolian_sand import mapped_sand
 
 from .ground_surface import (
     at_grade_width,
+    carriageway_surface,
     clip_route_areas,
     margin_weights,
     path_material,
@@ -113,7 +114,7 @@ def native_tracks(features, carriageway):
             or not geometry.intersects(carriageway)
         ):
             continue
-        surface = tags.get("surface")
+        surface = carriageway_surface(tags)
         if surface not in NATIVE_SURFACES:
             if surface in {"compacted", "fine_gravel", "gravel", "pebblestone"}:
                 imported.append(route_area(geometry, width))

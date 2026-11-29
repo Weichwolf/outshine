@@ -58,6 +58,22 @@
       "heading_deg": 270,
       "pitch_deg": -9,
       "support": "unpaved road"
+    },
+    {
+      "id": "WadiRum-Track",
+      "latitude": 29.55677722,
+      "longitude": 35.41470438,
+      "heading_deg": 21.74,
+      "pitch_deg": -9,
+      "support": "road"
+    },
+    {
+      "id": "WadiRum-TrackStep",
+      "latitude": 29.55683756,
+      "longitude": 35.4147319,
+      "heading_deg": 21.74,
+      "pitch_deg": -9,
+      "support": "road"
     }
   ],
   "terrain_detail_tiles": [
