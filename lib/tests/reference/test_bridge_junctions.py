@@ -21,6 +21,40 @@ from shapely.geometry import LineString, MultiLineString, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_primary_bridge_joins_two_source_fragments_to_both_banks(self):
+        water = box(-13, -70, 13, 70)
+        primary = {"class": "primary"}
+        bridge = {"brunnel": "bridge", "layer": 1}
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.array([111000.0, 111000.0]),
+            features=[
+                ("water", water, {}),
+                ("transportation", box(-16, -5, 16, 5), bridge | {"class": "bridge"}),
+                *(
+                    ("transportation", LineString([(a, 0), (b, 0)]), tags)
+                    for a, b, tags in (
+                        (-100, -16, primary),
+                        (-16, 0, primary | bridge),
+                        (16, 0, primary | bridge),
+                        (16, 100, primary),
+                    )
+                ),
+            ],
+        )
+        world = assemble(source, 100, water_plan=[WaterBody(water, 0.9)])
+        road = indexed_surface_elevations(world["road"])
+        soffit = support_height(world["bridge deck"], (0, 0)).max()
+        self.assertGreaterEqual(soffit, 0.949)
+        for end in (-16, 16):
+            xy = np.array([[end - 0.01, 0], [end + 0.01, 0]])
+            z = road(xy)
+            self.assertTrue(np.isfinite(z).all())
+            self.assertLess(abs(z[1] - z[0]), 0.003)
+
     def test_curved_cycleway_joins_deck_and_ground_across_its_width(self):
         water = box(-40, -95, 40, 95)
         cycleway = {"class": "path", "subclass": "cycleway", "surface": "paved"}
