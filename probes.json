@@ -1,0 +1,114 @@
+{
+  "time": "2026-01-31T07:50:00+00:00",
+  "weather": {
+    "elevation_m": 581.0,
+    "temperature_c": 0.0,
+    "dew_point_c": -2.0,
+    "cloud_cover": 1.0,
+    "cloud_cover_low": 1.0,
+    "cloud_cover_mid": 0.0,
+    "cloud_cover_high": 0.0,
+    "rain_mm_h": 0.0,
+    "wind_east_m_s": 0.0,
+    "wind_north_m_s": 0.0,
+    "drift_east_km": 2.4530336118000005,
+    "drift_north_km": 4.9025253735,
+    "snowfall_cm_h": 0.0,
+    "snow_depth_m": 0.0,
+    "fog_depth_m": 152.4,
+    "fog_extinction_per_km": 0.449359841
+  },
+  "probes": {
+    "upper_sky": {
+      "pixel": [
+        640,
+        90
+      ],
+      "distance_m": null,
+      "surface": null,
+      "fog_transmission": 0.9372254371286312,
+      "glsl_fog_luma": 119.95299999999999,
+      "glsl_control_luma": 120.16559999999998,
+      "blender_fog_luma": 158.22979999999998,
+      "blender_control_luma": 159.0172
+    },
+    "valley_horizon": {
+      "pixel": [
+        822,
+        450
+      ],
+      "distance_m": 15408.1183392494,
+      "surface": "distant terrain",
+      "fog_transmission": 0.2182336040486283,
+      "glsl_fog_luma": 116.8808,
+      "glsl_control_luma": 116.8808,
+      "blender_fog_luma": 156.0172,
+      "blender_control_luma": 156.0172
+    },
+    "left_slope": {
+      "pixel": [
+        275,
+        432
+      ],
+      "distance_m": 3742.3742140728586,
+      "surface": "regional wood",
+      "fog_transmission": 0.4652090259985641,
+      "glsl_fog_luma": 84.4516,
+      "glsl_control_luma": 29.517,
+      "blender_fog_luma": 129.5238,
+      "blender_control_luma": 61.1812
+    },
+    "near_river": {
+      "pixel": [
+        350,
+        656
+      ],
+      "distance_m": 229.54029618228938,
+      "surface": "water",
+      "fog_transmission": 0.901995100280708,
+      "glsl_fog_luma": 39.3754,
+      "glsl_control_luma": 24.946199999999997,
+      "blender_fog_luma": 71.7416,
+      "blender_control_luma": 45.959399999999995
+    },
+    "city_blocks": {
+      "pixel": [
+        762,
+        553
+      ],
+      "distance_m": 260.9101482693739,
+      "surface": "regional walls",
+      "fog_transmission": 0.8893694568954543,
+      "glsl_fog_luma": 54.0,
+      "glsl_control_luma": 43.2086,
+      "blender_fog_luma": 91.4882,
+      "blender_control_luma": 75.1364
+    },
+    "opposite_bank": {
+      "pixel": [
+        448,
+        604
+      ],
+      "distance_m": 271.3403487437437,
+      "surface": "grass",
+      "fog_transmission": 0.8852108126396339,
+      "glsl_fog_luma": 41.799,
+      "glsl_control_luma": 30.0798,
+      "blender_fog_luma": 72.65859999999999,
+      "blender_control_luma": 52.01
+    },
+    "right_hillside": {
+      "pixel": [
+        1016,
+        417
+      ],
+      "distance_m": 4738.496659009051,
+      "surface": "regional wood",
+      "fog_transmission": 0.5876892070545275,
+      "glsl_fog_luma": 114.953,
+      "glsl_control_luma": 113.8808,
+      "blender_fog_luma": 154.8046,
+      "blender_control_luma": 153.8046
+    }
+  }
+}
