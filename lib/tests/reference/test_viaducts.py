@@ -19,6 +19,35 @@ from outshine.world.mesh import Meshes, assemble
 
 
 class ViaductTest(unittest.TestCase):
+    def test_lower_clearance_keeps_crossing_area_at_a_tangent_track(self):
+        footprint = shapely.box(-40, -8, 40, 8)
+        tracks = shapely.MultiLineString(
+            [
+                [(0, -20), (0, 20)],
+                [(42, -20), (42, 20)],
+            ]
+        )
+        features = [
+            (
+                "transportation",
+                footprint,
+                {"class": "bridge", "brunnel": "bridge", "layer": 1},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(-40, 0), (40, 0)]),
+                {"class": "secondary", "brunnel": "bridge", "layer": 1},
+            ),
+            ("transportation", tracks, {"class": "rail", "subclass": "rail"}),
+        ]
+        [deck] = local_viaducts(
+            features, shapely.box(-60, -60, 60, 60), lambda xy: np.zeros(len(xy))
+        )
+        self.assertTrue(deck.lower_routes.equals(shapely.box(-2, -8, 2, 8)))
+        self.assertGreaterEqual(
+            deck.soffit(np.zeros((1, 2)))[0], LOWER_CLEARANCE["rail"]
+        )
+
     def test_rail_under_a_road_deck_keeps_headroom_and_its_surface_approaches(self):
         footprint = shapely.box(-40, -8, 40, 8)
         rail = shapely.LineString([(0, -58), (0, 58)])
