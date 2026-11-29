@@ -259,6 +259,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Geoscience Australia, Oberflächengeologie](https://services.ga.gov.au/gis/rest/services/GA_Surface_Geology/MapServer/11) ·
   [Feldaufnahmen, Tarbett-Buckley, S. 163–165](https://ris.cdu.edu.au/ws/portalfiles/portal/68621707/Thesis_CDU_Tarbett_Buckley_C.pdf#page=189)
 
+- **Eukalyptuswald im Top End**. Der Kakadu-Managementplan stützt die Auswahl
+  von *Eucalyptus miniata* und *Eucalyptus tetrodonta* für offene Tieflandbestände
+  mit Grasunterwuchs. EUCLID beschreibt die Blattformen und den artspezifischen
+  Wechsel von faseriger Stammrinde zu heller, glatter Rinde bei *E. miniata*.
+  Feldmessungen liefern den Maßstab für Stammdurchmesser und Blattfläche.
+  [Kakadu-Managementplan](https://www.legislation.gov.au/F2016L00002/asmade/2016-01-04/text/original/epub/OEBPS/document_1/document_1.html) ·
+  [EUCLID, E. miniata](https://apps.lucidcentral.org/euclid/text/entities/eucalyptus_miniata.htm) ·
+  [EUCLID, E. tetrodonta](https://apps.lucidcentral.org/euclid/text/entities/eucalyptus_tetrodonta.htm) ·
+  [Feldmessungen in Kakadu](https://doi.org/10.1071/BT99026) ·
+  [Blattflächenmessungen im Top End](https://doi.org/10.1071/BT99022)
+
 - **Patagonische Gebüsche und Horstgrassteppen**. Die chilenische Karte von
   Luebert und Pliscoff ergänzt den Vegetationsatlas um potenzielle
   Pflanzengesellschaften. WorldCover und OSM liefern die heutige Bedeckung

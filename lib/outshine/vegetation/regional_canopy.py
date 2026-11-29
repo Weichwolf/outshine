@@ -9,6 +9,14 @@ from scipy.spatial import ConvexHull
 from outshine.terrain.ground_surface import ground_heights
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.camelthorn import CAMELTHORN_TAXON, dead_geometry
+from outshine.vegetation.eucalypt import (
+    EUCALYPT_HEIGHT_M,
+    EUCALYPT_PROFILE,
+    eucalypt_geometry,
+)
+from outshine.vegetation.eucalypt import (
+    ROOT_SINK_M as EUCALYPT_ROOT_SINK_M,
+)
 from outshine.vegetation.mangroves import (
     MANGROVE_HEIGHT,
     MANGROVE_PROFILE,
@@ -133,6 +141,8 @@ def rooted_crowns(
     elif profile == BIRCH_PROFILE:
         canopy_height = np.asarray(BIRCH_HEIGHT)[marks[:, 0].astype(int)]
         minimum, full = 3.5, 7.1
+    elif profile == EUCALYPT_PROFILE:
+        canopy_height = np.asarray(EUCALYPT_HEIGHT_M)[marks[:, 0].astype(int)]
     projected = focal * canopy_height * scale / np.maximum(distance, 1.0)
     visibility = np.clip((projected - minimum) / (full - minimum), 0, 1)
     keep = patch_density(source, xy, seed ^ 0x397C, scale=0.125) < visibility
@@ -148,10 +158,11 @@ def rooted_crowns(
         REDWOOD_PROFILE: 0.12,
         MANGROVE_PROFILE: 0.035,
         BIRCH_PROFILE: ROOT_SINK_M,
+        EUCALYPT_PROFILE: EUCALYPT_ROOT_SINK_M,
     }.get(profile, 0.10)
     anchors = np.c_[xy, height - bury]
     placements = np.c_[anchors, 2 * np.pi * marks[:, 1], scale].astype(np.float32)
-    if profile in (REDWOOD_PROFILE, MANGROVE_PROFILE, BIRCH_PROFILE):
+    if profile in (REDWOOD_PROFILE, MANGROVE_PROFILE, BIRCH_PROFILE, EUCALYPT_PROFILE):
         forms = (
             redwood_forms(marks)
             if profile == REDWOOD_PROFILE
@@ -207,6 +218,13 @@ def crown_batches(sites):
             yield (
                 f"Regional {species} {form}",
                 redwood_geometry(form, False, True),
+                np.concatenate(placements),
+            )
+            continue
+        if species == EUCALYPT_PROFILE:
+            yield (
+                f"Regional {species} {form}",
+                eucalypt_geometry(form, False, regional=True),
                 np.concatenate(placements),
             )
             continue

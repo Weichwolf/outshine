@@ -27,6 +27,8 @@ BOG_GRASS = 5
 JAPANESE_SILVERGRASS = 6
 GYP_GRAMA = 7
 ALKALI_SACATON = 8
+TOP_END_GRASS = 9
+ARNHEM_LAND_TROPICAL_SAVANNA = 181
 CHIHUAHUAN_DESERT = 428
 WHITE_SANDS_GRASS = (
     (
@@ -63,6 +65,7 @@ TUFT_FORMS = {
     JAPANESE_SILVERGRASS: (32, (2.15, 2.15, 2.43), 0.52, 0.34),
     GYP_GRAMA: (20, (1.30, 1.30, 0.83), 0.20, 0.13),
     ALKALI_SACATON: (33, (1.65, 1.65, 1.66), 0.34, 0.26),
+    TOP_END_GRASS: (19, (1.65, 1.65, 1.34), 0.28, 0.19),
 }
 
 
@@ -76,6 +79,7 @@ class RegionalOpenCover:
         self.source = source
         self.exclusion = exclusion
         self.dry_savanna = dry_savanna_season(time)
+        self.dry_top_end = 4 <= time.month <= 10
         covers = {}
         for layer, geometry, properties in source.features:
             name = None
@@ -109,6 +113,12 @@ class RegionalOpenCover:
         lon, lat = self.coordinates(xy)
         cover, ecoregion = self.atlas.land_cells(lat, lon)
         for name, geometry in self.overrides:
+            selected = shapely.intersects_xy(geometry, xy[:, 0], xy[:, 1])
+            if name == "wood" and not include_wood:
+                cover[selected] = np.where(
+                    ecoregion[selected] == ARNHEM_LAND_TROPICAL_SAVANNA, 10, 0
+                )
+                continue
             inferred = (
                 10
                 if include_wood and name == "wood"
@@ -118,7 +128,7 @@ class RegionalOpenCover:
                 if name in OPEN_COVER
                 else 0
             )
-            cover[shapely.intersects_xy(geometry, xy[:, 0], xy[:, 1])] = inferred
+            cover[selected] = inferred
         mojave = (ecoregion == MOJAVE_DESERT) & (cover != 0)
         if mojave.any() and getattr(self.atlas, "observation_indices", None):
             indices, _ = self.atlas.observed_cells(lat[mojave], lon[mojave])
@@ -189,6 +199,9 @@ class RegionalOpenCover:
         open_land = np.isin(cover, (20, 30))
         groups = np.zeros(len(xy), dtype=np.uint8)
         groups[open_land & (ecoregion == ACACIA_COMMIPHORA_BUSHLANDS)] = SAVANNA
+        groups[
+            (open_land | (cover == 10)) & (ecoregion == ARNHEM_LAND_TROPICAL_SAVANNA)
+        ] = TOP_END_GRASS
         groups[(open_land | (cover == 60)) & (ecoregion == MOJAVE_DESERT)] = MOJAVE
         upslope = open_land & (ecoregion == NORTH_ISLAND_TEMPERATE_FORESTS)
         if upslope.any():
@@ -235,6 +248,9 @@ class RegionalOpenCover:
         silvergrass = 0.22 + 0.74 * patch**1.7
         grama = 0.012 + 0.34 * patch**2.5
         sacaton = 0.028 + 0.64 * patch**2.2
+        top_end = np.where(
+            land == 10, 0.055 + 0.48 * patch**1.8, 0.13 + 0.67 * patch**1.38
+        )
         probability = np.select(
             (
                 groups == SAVANNA,
@@ -245,6 +261,7 @@ class RegionalOpenCover:
                 groups == JAPANESE_SILVERGRASS,
                 groups == GYP_GRAMA,
                 groups == ALKALI_SACATON,
+                groups == TOP_END_GRASS,
             ),
             (
                 savanna_cover,
@@ -255,6 +272,7 @@ class RegionalOpenCover:
                 silvergrass,
                 grama,
                 sacaton,
+                top_end,
             ),
         )
         probability *= distance_density * outer
@@ -267,6 +285,8 @@ class RegionalOpenCover:
         materials = OPEN_SURFACES
         if np.isin(groups, (BOG_GRASS, JAPANESE_SILVERGRASS)).any():
             materials += ("wetland", "forest floor", "scrub")
+        elif (groups == TOP_END_GRASS).any():
+            materials += ("forest floor", "scrub")
         mesh = planting_surface(surfaces, eye[:2], materials)
         if mesh is None:
             return
@@ -290,7 +310,14 @@ class RegionalOpenCover:
         clearance = shapely.distance(footprint.boundary, shapely.points(xy))
         scale = 0.62 + 0.58 * np.mod(marks[:, 0] * 19, 1) + 0.22 * patch
         yield from draw_tufts(
-            anchors, marks, groups, distance, scale, clearance, self.dry_savanna
+            anchors,
+            marks,
+            groups,
+            distance,
+            scale,
+            clearance,
+            self.dry_savanna,
+            dry_top_end=self.dry_top_end,
         )
 
 
@@ -361,10 +388,31 @@ def tuft_geometry(profile, detailed, variant):
     return (vertices, mesh["faces"]), radius
 
 
-def draw_tufts(anchors, marks, groups, distance, scale, clearance, dry_savanna):
+def draw_tufts(
+    anchors,
+    marks,
+    groups,
+    distance,
+    scale,
+    clearance,
+    dry_savanna,
+    *,
+    dry_top_end=False,
+):
     dry_share = np.choose(
         groups,
-        (0, 0.82 if dry_savanna else 0.15, 0.77, 0.84, 0.82, 0.25, 0.14, 0.62, 0.48),
+        (
+            0,
+            0.82 if dry_savanna else 0.15,
+            0.77,
+            0.84,
+            0.82,
+            0.25,
+            0.14,
+            0.62,
+            0.48,
+            0.64 if dry_top_end else 0.19,
+        ),
     )
     dry = marks[:, 1] < dry_share
     angles = 2 * np.pi * marks[:, 0]
@@ -379,6 +427,7 @@ def draw_tufts(anchors, marks, groups, distance, scale, clearance, dry_savanna):
         (JAPANESE_SILVERGRASS, "silvergrass blades", "silvergrass straw"),
         (GYP_GRAMA, "gyp grama blades", "gyp grama straw"),
         (ALKALI_SACATON, "alkali sacaton blades", "alkali sacaton straw"),
+        (TOP_END_GRASS, "savanna grass blades", "savanna straw blades"),
     ):
         for detailed in (False, True):
             for variant in range(3):

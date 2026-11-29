@@ -40,6 +40,8 @@ DETAIL_SCALES = {
     REEF_STONE_MATERIAL: (1.67, 13.2, 0.017),
     "summit granite": (9.43, 67.3, 0.020),
     "redwood bark": (2.42, 14.8, 0.088),
+    "eucalypt fibrous bark": (0.97, 7.1, 0.042),
+    "eucalypt pale bark": (1.81, 11.6, 0.014),
     "mangrove bark": (1.21, 12.7, 0.011),
     "mountain birch bark": (1.67, 13.3, 0.014),
     "birch forest floor": (2.73, 29.5, 0.023),
@@ -134,6 +136,10 @@ SURFACE_DETAIL = {
     "chestnut bark": "chestnut bark",
     "spruce bark": "spruce bark",
     "redwood bark": "redwood bark",
+    "eucalypt fibrous bark": "eucalypt fibrous bark",
+    "eucalypt pale bark": "eucalypt pale bark",
+    "woollybutt leaves": "leaf",
+    "stringybark leaves": "leaf",
     "red mangrove bark": "mangrove bark",
     "black mangrove bark": "mangrove bark",
     "mountain birch bark": "mountain birch bark",
@@ -406,6 +412,8 @@ def ground_detail(name):
         REEF_STONE_MATERIAL,
         "sidewalk concrete",
         SANDSTONE_DETAIL,
+        "eucalypt fibrous bark",
+        "eucalypt pale bark",
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -513,6 +521,24 @@ def ground_detail(name):
         tint, roughness, height, macro = summit_granite(rng, fine, grain)
     elif name == SANDSTONE_DETAIL:
         tint, roughness, height, macro = bedded_sandstone(rng, fine, grain)
+    elif name == "eucalypt fibrous bark":
+        y, x = np.indices((SIZE, SIZE), dtype=np.float32)
+        fibres = noise(rng, (34, 2.8))
+        warp = 4.2 * noise(rng, (26, 11))
+        strips = map_coordinates(fibres, [y, x + warp], order=1, mode="grid-wrap")
+        fissures = np.clip(-0.62 * strips - 0.31 * noise(rng, (13, 6)), 0, 1)
+        plates = np.tanh(0.58 * strips + 0.37 * noise(rng, (12, 10)))
+        tint = 0.97 + 0.18 * plates - 0.38 * fissures + 0.10 * fine
+        roughness = 0.93 - 0.068 * plates + 0.034 * fissures
+        height = 0.0098 * plates - 0.0086 * fissures + 0.0013 * fine
+        macro = 0.5 + 0.18 * noise(rng, (23, 7))
+    elif name == "eucalypt pale bark":
+        pigment = np.tanh(0.58 * noise(rng, (18, 22)) + 0.48 * noise(rng, 42))
+        sheets = np.clip(noise(rng, (23, 9)) * 0.65 - 0.70, 0, 1)
+        tint = 0.98 + 0.13 * pigment - 0.19 * sheets + 0.037 * fine
+        roughness = 0.83 + 0.04 * pigment + 0.043 * sheets
+        height = 0.0025 * sheets + 0.00043 * fine
+        macro = 0.48 + 0.23 * pigment
     elif name == "redwood bark":
         y, x = np.indices((SIZE, SIZE), dtype=np.float32)
         channels = noise(rng, (52, 3.2))

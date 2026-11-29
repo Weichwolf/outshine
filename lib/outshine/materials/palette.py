@@ -23,6 +23,10 @@ SURFACES = {
     "bridge metal": ((0.085, 0.13, 0.115), 0.46),
     "oak bark": ((0.135, 0.098, 0.070), 0.91),
     "beech bark": ((0.158, 0.150, 0.131), 0.84),
+    "eucalypt fibrous bark": ((0.169, 0.112, 0.077), 0.93),
+    "eucalypt pale bark": ((0.435, 0.419, 0.377), 0.83),
+    "woollybutt leaves": ((0.102, 0.198, 0.058), 0.72),
+    "stringybark leaves": ((0.124, 0.192, 0.071), 0.79),
     "chestnut bark": ((0.078, 0.071, 0.063), 0.92),
     "spruce bark": ((0.078, 0.054, 0.038), 0.91),
     "umbrella thorn bark": ((0.118, 0.102, 0.082), 0.89),
@@ -198,6 +202,7 @@ SURFACES.update({mixed: SURFACES[base] for base, mixed in SANDSTONE_SURFACES.ite
 
 METALLIC = {"rail head": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
+BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
 GROUND_BLENDS = {
     **SANDSTONE_BLENDS,
     "submerged mixed bed": "submerged bedrock",
@@ -228,6 +233,8 @@ GROUND_BLENDS = {
     },
 }
 DIFFUSE_TRANSMISSION = {
+    "woollybutt leaves": 0.28,
+    "stringybark leaves": 0.25,
     "mountain birch leaves": 0.29,
     "bilberry leaves": 0.27,
     "lingonberry leaves": 0.19,

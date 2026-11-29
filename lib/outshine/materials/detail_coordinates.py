@@ -35,6 +35,8 @@ VARIED_DETAILS = frozenset(
         "grass",
         "leaf litter",
         "redwood bark",
+        "eucalypt fibrous bark",
+        "eucalypt pale bark",
         "mangrove bark",
         "mountain birch bark",
         "soaptree yucca bark",

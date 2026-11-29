@@ -51,6 +51,11 @@ from outshine.vegetation.aquatic_plants import (
 from outshine.vegetation.atlas import VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.camelthorn import camelthorn_batches
+from outshine.vegetation.eucalypt import (
+    EUCALYPT_TAXA,
+    eucalypt_batches,
+    eucalypt_habitat,
+)
 from outshine.vegetation.grass_cover import blades
 from outshine.vegetation.kelp import kelp_meshes
 from outshine.vegetation.kelp_detail import KelpDetail
@@ -475,6 +480,12 @@ class ReferenceScene:
         sample = atlas.sample(self.source.lat, self.source.lon) if atlas else None
         self.birch_atlas = (
             atlas if sample and sample.ecoregion_id == BIRCH_ECOREGION else None
+        )
+        self.eucalypt_atlas = (
+            atlas
+            if sample
+            and any(taxon in sample.native_candidates for taxon in EUCALYPT_TAXA)
+            else None
         )
         self.summit_atlas = (
             atlas if sample and sample.ecoregion_id == KINABALU_ECOREGION else None
@@ -1148,6 +1159,7 @@ class ReferenceScene:
             mangrove_atlas=self.mangrove_atlas,
             birch=self.birch_evidence if self.birch_atlas is not None else None,
             dry_pan=self.dry_pan,
+            eucalypt_atlas=self.eucalypt_atlas,
         )
 
     def redwood_evidence(self, xy):
@@ -1186,6 +1198,8 @@ class ReferenceScene:
             exclude |= self.mangrove_evidence(xy)
         if self.birch_atlas is not None:
             exclude |= self.birch_evidence(xy)
+        if self.eucalypt_atlas is not None:
+            exclude |= eucalypt_habitat(self.eucalypt_atlas, self.source, xy)[1]
         if self.summit_atlas is not None:
             exclude |= self.summit_evidence(xy, regional=regional)
         return exclude
@@ -1374,6 +1388,14 @@ class ReferenceScene:
         if self.stands.birches is not None:
             yield from birch_batches(
                 self.local, self.stands.birches, self.eye[:2], 250, eye_route=eye_route
+            )
+        if self.stands.eucalypts is not None:
+            yield from eucalypt_batches(
+                self.local,
+                self.stands.eucalypts,
+                self.eye[:2],
+                250,
+                eye_route=eye_route,
             )
         yield from tree_batches(
             self.source,
