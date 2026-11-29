@@ -616,6 +616,7 @@ def draw_viaduct(
     track_beds = draw_viaduct_tracks(meshes, deck, deck.lane_space.union(walks), extent)
     paved = pavement.difference(walks.union(track_beds))
     flat = outline
+    guarded = outline
     for shore in deck.shore_approaches:
         _draw_shore(meshes, shore, paved, walks)
         if shore.source_layer is not None:
@@ -632,7 +633,14 @@ def draw_viaduct(
                     join_corners=True,
                     section_length=1.8,
                 )
-        flat = flat.difference(shore.footprint, grid_size=1e-6)
+        old_surface = shore.replaced_surface
+        flat = flat.difference(
+            shore.footprint if old_surface is None else old_surface, grid_size=1e-6
+        )
+        if old_surface is not None:
+            guarded = guarded.difference(old_surface, grid_size=1e-6).union(
+                shore.footprint.difference(shore.earthworks), grid_size=1e-6
+            )
     for piece in polygons(flat):
         slab(
             meshes,
@@ -646,14 +654,15 @@ def draw_viaduct(
     if deck.stack_spacing:
         draw_double_deck_truss(meshes, outline, deck, extent, SLAB_DEPTH, lower=lower)
         draw_tower_truss(meshes, deck, towers, extent, carried_clearance(deck.tracks))
-    edge_guards(
-        meshes,
-        outline,
-        deck,
-        [*_guard_openings(outline, deck, approaches), *foot_access],
-        all_edges=True,
-        join_corners=True,
-    )
+    for piece in polygons(shapely.orient_polygons(guarded)):
+        edge_guards(
+            meshes,
+            piece,
+            deck,
+            [*_guard_openings(piece, deck, approaches), *foot_access],
+            all_edges=True,
+            join_corners=True,
+        )
     supports = (
         *viaduct_columns(deck),
         *(support for shore in deck.shore_approaches for support in shore.supports),
