@@ -21,6 +21,14 @@ class BridgeApproach:
     points: np.ndarray
     entry: bool
     exit: bool
+    junction: tuple["GroundRoadArm", ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class GroundRoadArm:
+    axis: shapely.LineString
+    width: float
+    grade: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,14 +88,17 @@ def extend_carriageway(line, width, approaches):
     return shapely.LineString(coords), anchors, mouths, extensions
 
 
-def _mode_spokes(paths, on_domain, mode="motor"):
+def _mode_spokes(paths, on_domain, mode="motor", *, road_tags=None):
     outward = defaultdict(dict)
     kinds = ROADS if mode == "motor" else {"path"}
     for path in paths:
         tags = path.attributes
         if tags.kind not in kinds or not on_domain(tags.domain):
             continue
+        properties = dict(tags.tags) if road_tags is not None else None
         for a, b in pairwise(path.nodes):
+            if road_tags is not None and tags.kind in GRADE_LIMITS:
+                road_tags[a, b] = road_tags[b, a] = properties
             for terminal, peer, direction in ((a, b, 1), (b, a, -1)):
                 modes = outward[terminal].setdefault(peer, set())
                 if mode in tags.modes_in(direction):
@@ -98,8 +109,12 @@ def _mode_spokes(paths, on_domain, mode="motor"):
 
 
 def mapped_approaches(graph, project, *, mode="motor"):
+    road_tags = {} if mode == "motor" else None
     outward = _mode_spokes(
-        graph.paths, lambda domain: domain == ("land", 0, "", "", False), mode
+        graph.paths,
+        lambda domain: domain == ("land", 0, "", "", False),
+        mode,
+        road_tags=road_tags,
     )
     result = {}
     for portal in graph.portals:
@@ -129,8 +144,40 @@ def mapped_approaches(graph, project, *, mode="motor"):
             next_point = None
         if len(points) >= 2:
             xy = project(*np.asarray([geography(p.point) for p in points]).T)
-            result[layer, tuple(np.round(xy[0], 6))] = BridgeApproach(xy, enter, exit)
+            arms = (
+                _ground_junction(ground, explored, outward[ground], road_tags, project)
+                if road_tags is not None
+                else ()
+            )
+            result[layer, tuple(np.round(xy[0], 6))] = BridgeApproach(
+                xy, enter, exit, arms
+            )
     return result
+
+
+def _ground_junction(node, explored, spokes, road_tags, project):
+    peers = [
+        peer
+        for peer, moves in spokes.items()
+        if moves
+        and peer not in explored
+        and peer.cut is None
+        and (node, peer) in road_tags
+    ]
+    if len(peers) < 2:
+        return ()
+    arms = []
+    for peer in sorted(peers, key=lambda peer: peer.point):
+        geometry = shapely.LineString(
+            project(*np.asarray([geography(node.point), geography(peer.point)]).T)
+        )
+        tags = road_tags[node, peer]
+        arms.append(
+            GroundRoadArm(
+                geometry, carriageway_width(tags), GRADE_LIMITS[tags["class"]]
+            )
+        )
+    return tuple(arms)
 
 
 def mapped_bridge_ramps(graph, project, ground_approaches, *, mode="motor"):
