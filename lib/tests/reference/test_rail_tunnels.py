@@ -108,6 +108,42 @@ class RailTunnelTest(unittest.TestCase):
             for head in (-0.75, 0.75):
                 self.assertTrue(support_height(meshes["rail head"], (0, y + head)).size)
 
+    def test_crop_inside_a_mapped_bore_preserves_the_tracks_without_end_caps(self):
+        scene = self._scene((64,), 8)
+        radius = 25
+        scene.rail_context_graph = scene.transport_graph
+        paths = [
+            path
+            for path in scene.transport_graph.paths
+            if path.attributes.domain[2] == "tunnel"
+        ]
+        scene.transport_graph = replace(scene.transport_graph, paths=paths, portals=())
+        scene.surface_rail_courses = ()
+        scene.surface_rail_lines = ()
+        world = assemble(scene, radius)
+        [tunnel] = world.rail_tunnels
+        self.assertEqual(tunnel.bore.footprint.bounds[::2], (-radius, radius))
+        self.assertGreater(abs(tunnel.bore.points[0, 1, 0]), radius)
+        self.assertGreater(abs(tunnel.bore.points[-1, 1, 0]), radius)
+
+        x = np.linspace(-24.99, 24.99, 101)
+        ballast = indexed_surface_elevations(world["rail ballast"])(np.c_[x, x * 0])
+        self.assertTrue(np.isfinite(ballast).all())
+        for offset in (-0.75, 0.75):
+            heads = indexed_surface_elevations(world["rail head"])(
+                np.c_[x, x * 0 + offset]
+            )
+            self.assertTrue(np.all(heads > ballast))
+        for material in ("rail head", "rail sleeper", "rail ballast", "bridge deck"):
+            xy = np.asarray(world[material][0])[:, :2]
+            self.assertTrue(np.all(abs(xy) <= radius))
+        vertices, faces = world["retaining wall"]
+        x = np.asarray(vertices)[faces, 0]
+        self.assertFalse(np.isclose(abs(x), radius).all(axis=1).any())
+
+        scene.covered_height = lambda xy: np.full(len(xy), np.nan)
+        self.assertEqual(assemble(scene, radius).rail_tunnels, ())
+
     def test_cover_fit_preserves_rail_ties_when_the_hill_is_too_low(self):
         meshes = assemble(self._scene((60,), 3), 61)
         [tunnel] = meshes.rail_tunnels

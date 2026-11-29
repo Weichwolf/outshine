@@ -155,10 +155,13 @@ def _surface_lines(features, extent, decks, routes):
 def _independent_ballast(layout, height, tunnels, overpasses):
     station, sections, cells, _ = layout
     centre = sections.mean(axis=1)
+    prior = height(centre) + BALLAST_DEPTH
+    if not np.isfinite(prior).all():
+        return None
     return fit_ballast(
         station,
         sections,
-        height(centre) + BALLAST_DEPTH,
+        prior,
         profile_floor(cells, tunnels),
         overpasses,
     )

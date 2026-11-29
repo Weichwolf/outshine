@@ -1044,10 +1044,22 @@ def ground_surfaces(
         graph=graph,
         overpasses=rail_overpasses,
         project=source.metric if graph is not None else None,
-        bridge_graph=lambda: getattr(source, "rail_bridge_graph", graph),
+        bridge_graph=lambda: getattr(source, "rail_context_graph", graph),
         reserved_deck_tracks=rail_approaches.keys(),
     )
-    if rail_courses and graph is not None and graph.portals:
+    tunnel_context = (
+        getattr(source, "rail_context_graph", None)
+        if graph is not None
+        and any(
+            path.attributes.domain[0] == "rail"
+            and path.attributes.domain[2] == "tunnel"
+            for path in graph.paths
+        )
+        else None
+    )
+    if (
+        rail_courses and graph is not None and graph.portals
+    ) or tunnel_context is not None:
         meshes.rail_tunnels, revised_beds = plan_rail_tunnels(
             graph,
             source.metric,
@@ -1070,6 +1082,8 @@ def ground_surfaces(
             deck_approaches=rail_approaches,
             tunnels=covered_tunnels,
             overpasses=rail_overpasses,
+            context_graph=tunnel_context,
+            outside_height=getattr(source, "covered_height", source.height),
         )
         for index, bed in revised_beds.items():
             surface_rails[index] = bed
