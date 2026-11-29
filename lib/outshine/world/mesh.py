@@ -33,7 +33,10 @@ from outshine.buildings.entrances import (
     pave_entrances,
 )
 from outshine.buildings.facade import FacadeView, draw_facade
-from outshine.buildings.platform_canopies import draw_platform_canopy, platform_canopies
+from outshine.buildings.platform_canopies import (
+    draw_platform_canopies,
+    platform_canopies,
+)
 from outshine.buildings.rail_station import (
     StationHall,
     plan_station_halls,
@@ -686,6 +689,7 @@ def ground_surfaces(
     structures=(),
     building_volumes=(),
     surface_stations=None,
+    canopy_rails=(),
     viaducts=(),
     blend_mineral_trails=False,
     sand_area=None,
@@ -1020,7 +1024,7 @@ def ground_surfaces(
             (approach, "rail ballast") for approach in rail_approaches.values()
         )
     station_rails = shapely.union_all(
-        [hall.ballast for hall in surface_stations.values()]
+        [*canopy_rails, *(hall.ballast for hall in surface_stations.values())]
     )
     rail_obstacles = [
         bodies,
@@ -1649,7 +1653,10 @@ def assemble(
         )
         if polygon.distance(centre) <= radius
     ]
-    canopies = platform_canopies(source.features, footprints)
+    canopies = platform_canopies(
+        source.features, footprints, getattr(source, "surface_rail_lines", None)
+    )
+    canopy_plans = tuple(dict.fromkeys(canopies.values()))
     footprints = [(g, tags) for g, tags in footprints if g not in canopies]
     geometries = [g for g, _ in footprints]
     meshes.pedestrian_overpasses = plan_pedestrian_overpasses(
@@ -1792,6 +1799,7 @@ def assemble(
             volume for form in forms for volume in form.volumes(form.top)
         ],
         surface_stations=surface_stations,
+        canopy_rails=tuple(canopy.rail_space for canopy in canopy_plans),
         viaducts=(*viaducts, *meshes.road_bridges, *meshes.bridge_networks),
         blend_mineral_trails=blend_mineral_trails,
         sand_area=sand_area,
@@ -1853,8 +1861,7 @@ def assemble(
         for layer, footprint in deck.layer_footprints:
             bridges[layer] = footprint.union(bridges.get(layer, shapely.Polygon()))
     rail_mesh = meshes.get("rail head")
-    for polygon, canopy in canopies.items():
-        draw_platform_canopy(meshes, polygon, canopy, extent, grade, rail_mesh)
+    draw_platform_canopies(meshes, canopy_plans, extent, grade, rail_mesh)
     footprints = [form.polygon for form in forms]
     eaves, roofs = plan_roofs(
         footprints,

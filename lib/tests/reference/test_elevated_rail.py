@@ -470,3 +470,37 @@ class ElevatedRailTest(unittest.TestCase):
                         ).size
                     )
         self.assertTrue(support_height(world["rail ballast"], (0, 0)).size)
+
+    def test_wide_platform_canopy_preserves_the_track_sweep_and_small_buildings(self):
+        low = {"render_height": 5}
+        roof = shapely.box(-16, -5, 16, 5)
+        alias = shapely.box(-16, -5, -3, 5)
+        kiosk = shapely.box(2, -1, 6, 1)
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                *(("building", outline, low) for outline in (roof, alias, kiosk)),
+                (
+                    "transportation",
+                    shapely.box(-17, -3.7, 17, 3.7),
+                    {"class": "path", "subclass": "platform"},
+                ),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(-40, y), (40, y)]),
+                        {"class": "rail", "subclass": "rail"},
+                    )
+                    for y in (-4.4, 4.4)
+                ),
+            ],
+        )
+        world = assemble(source, 48)
+        for station in np.linspace(-18, 18, 37):
+            for head in (-3.65, 3.65):
+                rail = support_height(world["rail head"], (station, head)).max()
+                if abs(station) < 16:
+                    soffit = support_height(world["bridge deck"], (station, head)).min()
+                    self.assertGreaterEqual(soffit - rail, 5.4 - 1e-6)
+        self.assertTrue(support_height(world["roof"], (4, 0)).size)
+        self.assertFalse(support_height(world["roof"], (-9, 0)).size)
