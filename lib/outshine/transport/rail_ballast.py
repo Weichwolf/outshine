@@ -1,5 +1,9 @@
 """Coupled ballasted track grades above covered infrastructure."""
 
+from collections import defaultdict
+from dataclasses import dataclass
+from itertools import combinations
+
 import numpy as np
 import shapely
 from scipy import sparse
@@ -18,6 +22,31 @@ from outshine.transport.tram_grades import _corridor_faces
 from outshine.transport.viaducts import LOWER_CLEARANCE
 
 SPACING_M = 1.8
+
+
+@dataclass(frozen=True, slots=True)
+class _CourseEnd:
+    tangent: np.ndarray
+    spacing: float
+    grade: sparse.csr_matrix
+    height: sparse.csr_matrix
+    target: float
+
+
+def _fit_course_ends(ends, constrain):
+    for coincident in ends.values():
+        joined = set()
+        for (i, a), (j, b) in combinations(enumerate(coincident), 2):
+            if a.tangent @ b.tangent >= -0.95:
+                continue
+            rate = MAXIMUM_GRADE_CHANGE * (a.spacing + b.spacing) / 2
+            constrain(a.grade + b.grade, rate)
+            constrain(-a.grade - b.grade, rate)
+            joined.update((i, j))
+        for i, end in enumerate(coincident):
+            if i not in joined:
+                constrain(end.height, end.target + 0.06)
+                constrain(-end.height, -end.target + 0.06)
 
 
 def tunnel_roof_contacts(tunnel, tree):
@@ -101,6 +130,7 @@ def fit_shared_ballast(outline, courses, terrain, tunnels, *, overpasses=()):
         constrain(-roof, -floor)
 
     tracks = []
+    ends = defaultdict(list)
     sampler = SurfaceSampler(mesh, xy_tolerance_m=3e-6, height_tolerance_m=4e-6)
     for line in courses:
         count = int(np.ceil(line.length / SPACING_M))
@@ -121,12 +151,16 @@ def fit_shared_ballast(outline, courses, terrain, tunnels, *, overpasses=()):
         rate = (pitch[1:] - pitch[:-1]) / step
         constrain(rate, MAXIMUM_GRADE_CHANGE)
         constrain(-rate, MAXIMUM_GRADE_CHANGE)
-        end = z[[0, -1]]
         target = terrain(points[[0, -1]]) + BALLAST_DEPTH
-        constrain(end, target + 0.06)
-        constrain(-end, -target + 0.06)
+        for i, sign, height in zip((0, -1), (1, -1), target, strict=True):
+            tangent = points[i + sign] - points[i]
+            length = np.linalg.norm(tangent)
+            ends[tuple(points[i])].append(
+                _CourseEnd(tangent / length, step, pitch[i] * sign, z[i], height)
+            )
         tracks.append(pitch)
 
+    _fit_course_ends(ends, constrain)
     matrix = sparse.vstack(matrices, format="csr")
     bounds = np.concatenate(limits)
     fit = linprog(

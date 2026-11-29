@@ -5,10 +5,11 @@ import numpy as np
 import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.transport.elevated_rail import BALLAST_WIDTH
-from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
+from outshine.transport.rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
+from outshine.transport.rail_ballast import SPACING_M
 from outshine.transport.rail_routes import surface_rail_courses
 from outshine.transport.rail_switch_hardware import plan_switch_hardware
-from outshine.transport.rail_turnouts import TrackLayout, rail_diamonds
+from outshine.transport.rail_turnouts import TrackLayout, track_layout
 from outshine.transport.route_graph import route_graph
 from outshine.transport.shared_rail import ALIGNMENT_ALLOWANCE_M
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
@@ -19,13 +20,16 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailDiamondTest(unittest.TestCase):
-    def _fixture(self, *, segmented=False, perpendicular=False):
+    def _fixture(self, *, segmented=False, perpendicular=False, turnout=False):
         across = (
             [(64, 9), (64, 64), (64, 119)]
             if perpendicular
             else [(9, 85), (64, 64), (119, 43)]
         )
         tracks = ([(9, 64), (64, 64), (119, 64)], across)
+        if turnout:
+            tracks[0].insert(-1, (88, 64))
+            tracks = (*tracks, [(88, 64), (119, 70)])
         if segmented:
             tracks = tuple(part for track in tracks for part in (track[:2], track[1:]))
         tags = {"class": "rail", "subclass": "rail"}
@@ -34,9 +38,32 @@ class RailDiamondTest(unittest.TestCase):
         courses = tuple(surface_rail_courses(graph, metric))
         return graph, courses, tags, tracks
 
+    def _world(self, fixture, height):
+        graph, courses, tags, tracks = fixture
+        return assemble(
+            SimpleNamespace(
+                height=height,
+                metric=metric,
+                transport_graph=graph,
+                surface_rail_courses=courses,
+                surface_rail_lines=tuple(line for _, line in courses),
+                features=[
+                    (
+                        "transportation",
+                        shapely.LineString((np.asarray(track) - 64) * [1, -1]),
+                        tags,
+                    )
+                    for track in tracks
+                ],
+            ),
+            61,
+        )
+
     def test_fixed_crossing_keeps_the_two_mapped_paths_and_open_flangeways(self):
         graph, courses, tags, tracks = self._fixture()
-        [diamond] = rail_diamonds(courses, graph.paths, ALIGNMENT_ALLOWANCE_M)
+        [diamond] = track_layout(
+            courses, ALIGNMENT_ALLOWANCE_M, paths=graph.paths
+        ).diamonds
         axes = diamond.axes
         self.assertTrue(axes[0].crosses(axes[1]))
         outline = shapely.union_all(
@@ -58,22 +85,9 @@ class RailDiamondTest(unittest.TestCase):
                     all(hardware.flangeways.buffer(1e-5).covers(gap) for gap in gaps)
                 )
 
-        source = SimpleNamespace(
-            height=lambda xy: 0.015 * xy[:, 0],
-            metric=metric,
-            transport_graph=graph,
-            surface_rail_courses=courses,
-            surface_rail_lines=tuple(line for _, line in courses),
-            features=[
-                (
-                    "transportation",
-                    shapely.LineString((np.asarray(track) - 64) * [1, -1]),
-                    tags,
-                )
-                for track in tracks
-            ],
+        product = self._world(
+            (graph, courses, tags, tracks), lambda xy: 0.015 * xy[:, 0]
         )
-        product = assemble(source, 61)
         ballast = indexed_surface_elevations(product["rail ballast"])
         for axis in axes:
             stations = np.linspace(0.5, axis.length - 0.5, 111)
@@ -86,9 +100,38 @@ class RailDiamondTest(unittest.TestCase):
         self.assertIn("rail head", product)
         self.assertIn("rail sleeper", product)
 
+    def test_diamond_and_nearby_turnout_share_the_connected_formation(self):
+        fixture = self._fixture(turnout=True)
+        graph, courses, _, _ = fixture
+        layout = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.paths)
+        [diamond] = layout.diamonds
+        [turnout] = layout.turnouts
+        self.assertEqual(diamond.axes[0].intersection(turnout.main).geom_type, "Point")
+        self.assertGreaterEqual(len(diamond.members & set(turnout.members)), 1)
+
+        def terrain(xy):
+            x = xy[:, 0]
+            return 0.01 * x + 0.55 * np.exp(-(((x - 12) / 2.5) ** 2))
+
+        product = self._world(fixture, terrain)
+        ballast = indexed_surface_elevations(product["rail ballast"])
+        for axis in layout.axes:
+            stations = np.linspace(0.2, axis.length - 0.2, 121)
+            xy = shapely.get_coordinates(shapely.line_interpolate_point(axis, stations))
+            z = ballast(xy)
+            self.assertTrue(np.isfinite(z).all())
+            self.assertLessEqual(
+                np.abs(np.diff(z) / np.diff(stations)).max(), MAXIMUM_RAIL_GRADE + 1e-6
+            )
+        height = ballast(np.c_[12 + SPACING_M * np.array([-1, 0, 1]), [0, 0, 0]])
+        change = abs(height[0] - 2 * height[1] + height[2]) / SPACING_M**2
+        self.assertLessEqual(change, MAXIMUM_GRADE_CHANGE + 1e-6)
+
     def test_perpendicular_tracks_each_have_sleepers_away_from_the_crossing(self):
         graph, courses, _, _ = self._fixture(perpendicular=True)
-        [diamond] = rail_diamonds(courses, graph.paths, ALIGNMENT_ALLOWANCE_M)
+        [diamond] = track_layout(
+            courses, ALIGNMENT_ALLOWANCE_M, paths=graph.paths
+        ).diamonds
         outline = shapely.union_all(
             shapely.buffer(diamond.axes, BALLAST_WIDTH / 2, cap_style="flat")
         )
@@ -102,5 +145,5 @@ class RailDiamondTest(unittest.TestCase):
         graph, courses, _, _ = self._fixture(segmented=True)
         self.assertEqual(len(courses), 4)
         self.assertEqual(
-            list(rail_diamonds(courses, graph.paths, ALIGNMENT_ALLOWANCE_M)), []
+            track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.paths).diamonds, ()
         )

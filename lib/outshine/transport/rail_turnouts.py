@@ -158,70 +158,80 @@ def _course_ends(courses):
     return ends
 
 
-def _through_axes(courses, arms, pairs, allowance):
-    routes = {}
-    for index, end in arms:
-        nodes, line = courses[index]
-        xy = np.asarray(line.coords)
-        adjacent = nodes[1] if end == 0 else nodes[-2]
-        routes[adjacent] = index, xy if end == 0 else xy[::-1]
-    if len(routes) != 4 or len(pairs) != 2 or set().union(*pairs) != routes.keys():
-        return None
-    pairs_by_course = sorted(
-        tuple(sorted(routes[node][0] for node in pair)) for pair in pairs
-    )
-    outward = dict(routes.values())
+def _diamond(arms, pairs_by_course, allowance):
+    outward = dict(arms)
     choices = [
         _joined_axis(outward[a], outward[b], allowance) for a, b in pairs_by_course
     ]
     if any(choice is None for choice in choices):
         return None
-    return tuple(choice[0] for choice in choices)
+    axes = tuple(choice[0] for choice in choices)
+    if axes[0].crosses(axes[1]) and axes[0].intersection(axes[1]).geom_type == "Point":
+        return RailDiamond(frozenset(outward), axes)
+    return None
 
 
-def rail_diamonds(courses, paths, allowance):
-    ends = _course_ends(courses)
+def _diamond_pairs(courses, ends, paths):
     crossings = {node: arms for node, arms in ends.items() if len(arms) == 4}
-    if not crossings:
-        return
     through = defaultdict(set)
-    for path in paths:
+    for path in paths if crossings else ():
         for a, centre, b in zip(path.nodes, path.nodes[1:], path.nodes[2:]):
             if centre in crossings and a != b:
                 through[centre].add(frozenset((a, b)))
     for node, arms in crossings.items():
-        axes = _through_axes(courses, arms, through[node], allowance)
-        if axes is None or not axes[0].crosses(axes[1]):
-            continue
-        if axes[0].intersection(axes[1]).geom_type == "Point":
-            yield RailDiamond(frozenset(index for index, _ in arms), axes)
+        neighbours = {
+            courses[index][0][1 if end == 0 else -2]: index for index, end in arms
+        }
+        pairs = through[node]
+        if (
+            len(neighbours) == 4
+            and len(pairs) == 2
+            and set().union(*pairs) == neighbours.keys()
+        ):
+            yield (
+                node,
+                sorted(
+                    tuple(sorted(neighbours[adjacent] for adjacent in pair))
+                    for pair in pairs
+                ),
+            )
 
 
-def track_layout(courses, allowance):
+def track_layout(courses, allowance, *, paths=()):
     courses = tuple(courses)
     ends = _course_ends(courses)
-    candidates = [arms for arms in ends.values() if len(arms) == 3]
+    pairs = dict(_diamond_pairs(courses, ends, paths))
+    candidates = {
+        node: arms for node, arms in ends.items() if len(arms) == 3 or node in pairs
+    }
     lines = tuple(line for _, line in courses)
     if not candidates:
         return TrackLayout(lines, ())
-    incidence = Counter(index for arms in candidates for index, _ in arms)
+    incidence = Counter(index for arms in candidates.values() for index, _ in arms)
     split = {
         index: _split_arms(lines[index]) for index in incidence if incidence[index] > 1
     }
     tracks = shapely.STRtree(lines)
     used = defaultdict(set)
-    turnouts = []
-    for arms in candidates:
+    turnouts, diamonds = [], []
+    for node, arms in candidates.items():
         local = []
         for index, side in arms:
             line = split[index][side] if index in split else lines[index]
             xy = np.asarray(line.coords)
             local.append((index, xy if side == 0 else xy[::-1]))
-        turn = _turnout(local, allowance, tracks)
-        if turn is not None:
+        if node in pairs:
+            diamond = _diamond(local, pairs[node], allowance)
+            if diamond is None:
+                continue
+            diamonds.append(diamond)
+        else:
+            turn = _turnout(local, allowance, tracks)
+            if turn is None:
+                continue
             turnouts.append(turn)
-            for index, side in arms:
-                used[index].add(side)
+        for index, side in arms:
+            used[index].add(side)
     ordinary = []
     for index, line in enumerate(lines):
         if index not in used:
@@ -232,4 +242,4 @@ def track_layout(courses, allowance):
                 for side, part in enumerate(split[index])
                 if side not in used[index]
             )
-    return TrackLayout(tuple(ordinary), tuple(turnouts))
+    return TrackLayout(tuple(ordinary), tuple(turnouts), tuple(diamonds))

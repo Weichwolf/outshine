@@ -251,7 +251,7 @@ def plan_surface_rail(
     decks=(),
     routes=None,
     courses=(),
-    paths=(),
+    graph=None,
     platforms=None,
     overpasses=(),
 ):
@@ -301,11 +301,11 @@ def plan_surface_rail(
             )
         )
         occupied = shapely.union_all([formation.footprint for formation, _ in found])
-    if len(candidates) > 1 and courses and paths:
+    if len(candidates) > 1 and courses and graph is not None:
         found.extend(
             ground_diamond_rails(
                 courses,
-                paths,
+                graph,
                 centre_space,
                 blocked.union(platforms),
                 height,
