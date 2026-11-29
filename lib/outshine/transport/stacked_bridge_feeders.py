@@ -8,6 +8,7 @@ from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import polygons, route_area
+from outshine.transport.bridge_approaches import DESIGN_TIE_IN_M
 from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.road_bridge_networks import (
     face_height,
@@ -46,9 +47,10 @@ def _feeder_layout(upper, group):
     if mouth.geom_type != "Point" or mouth.is_empty:
         return None
     axes, ties, tails = [], [], []
+    tie_reach = DESIGN_TIE_IN_M if group[0].outbound else FEEDER_TIE_REACH_M
     for feeder in group:
         street = shapely.LineString(feeder.ground.points)
-        reach = min(FEEDER_TIE_REACH_M, street.length - 5.0)
+        reach = min(tie_reach, street.length - 5.0)
         if reach < 6.0:
             return None
         tail = substring(street, 0, reach)
@@ -68,6 +70,8 @@ def _feeder_layout(upper, group):
         grid_size=1e-6,
     )
     attachment = mouth.buffer(DECK_ATTACHMENT_REACH_M)
+    if group[0].outbound:
+        attachment = attachment.union(link.buffer(max(widths), quad_segs=2))
     footprint = strip.difference(attachment.intersection(upper.footprint))
     seam = shapely.line_merge(
         strip.intersection(attachment).intersection(upper.footprint.boundary)
@@ -207,6 +211,40 @@ def _feeder_clearance(feeder, lower, *, plan):
     return floors
 
 
+def _feeders_clear(first, second):
+    overlap = first.footprint.intersection(second.footprint)
+    for area in polygons(overlap):
+        if area.area <= 1e-7:
+            continue
+        xy, own, other = surface_overlay(first.top, second.top, area)
+        if not len(xy):
+            return False
+        gap = face_height(first.top, own, xy) - face_height(second.top, other, xy)
+        if (
+            gap.min() < first.slab_depth + VEHICLE_CLEARANCE_M - 2e-6
+            and gap.max() > -second.slab_depth - VEHICLE_CLEARANCE_M + 2e-6
+        ):
+            return False
+    return True
+
+
+def _separate_feeder_supports(feeders):
+    if len(feeders) < 2:
+        return tuple(feeders)
+    result = []
+    for current in feeders:
+        other_spans = shapely.union_all(
+            [other.footprint for other in feeders if other is not current]
+        )
+        supports = tuple(
+            (point, column)
+            for point, column in current.supports
+            if not other_spans.intersects(column)
+        )
+        result.append(replace(current, supports=supports))
+    return tuple(result)
+
+
 def fit_stacked_bridge_feeders(source, upper, original_lower, lower, vertices, quads):
     discover = getattr(source, "road_bridge_feeders", None)
     if discover is None or not any(
@@ -216,9 +254,7 @@ def fit_stacked_bridge_feeders(source, upper, original_lower, lower, vertices, q
     fitted, floors, sleeves = [], [], []
     for group in discover(upper.outline_layer, upper.footprint):
         feeder = _draft_feeder(source, upper, lower, group, vertices, quads)
-        if feeder is None or any(
-            a.footprint.intersection(feeder.footprint).area > 1e-7 for a in fitted
-        ):
+        if feeder is None or any(not _feeders_clear(feeder, a) for a in fitted):
             continue
         required = _feeder_clearance(feeder, lower, plan=True)
         if required is None:
@@ -258,7 +294,7 @@ def fit_stacked_bridge_feeders(source, upper, original_lower, lower, vertices, q
     contact = shapely.union_all(sleeves).intersection(upper.footprint)
     return replace(
         upper,
-        shore_approaches=tuple(fitted),
+        shore_approaches=_separate_feeder_supports(fitted),
         pavement=upper.pavement.union(contact),
         lane_space=upper.lane_space.union(contact),
     ), lower
