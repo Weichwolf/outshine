@@ -11,16 +11,16 @@
       "id": "Astana-Steppe",
       "latitude": 51.212755,
       "longitude": 71.273383,
-      "heading_deg": 205,
-      "pitch_deg": -9,
+      "heading_deg": 350,
+      "pitch_deg": -17,
       "support": "ground"
     },
     {
       "id": "Astana-SteppeStep",
-      "latitude": 51.2127,
-      "longitude": 71.273343,
-      "heading_deg": 205,
-      "pitch_deg": -9,
+      "latitude": 51.212814,
+      "longitude": 71.273367,
+      "heading_deg": 350,
+      "pitch_deg": -17,
       "support": "ground"
     }
   ]
