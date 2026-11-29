@@ -1,11 +1,13 @@
 """Procedural submerged shoots in metres, with the bed contact at the origin."""
 
+from dataclasses import replace
 from functools import cache
 
 import numpy as np
 
 from outshine.vegetation import Blade, Shoot
 from outshine.vegetation.axis_surface import axis_mesh
+from outshine.vegetation.curve_frame import arc_frame
 from outshine.world.mesh import Meshes
 
 
@@ -37,9 +39,11 @@ def milfoil_leaf():
 
 
 @cache
-def submerged_shoot(form, variant):
+def submerged_shoot(form, variant, *, detailed=True):
     rng = np.random.default_rng(971 + variant)
     variation = rng.uniform(0.81, 1.19)
+    if form == "stonewort":
+        return stonewort_colony(variant, variation, rng, detailed)
     blade = Blade(
         length=0.092 * variation,
         width=0.016,
@@ -83,35 +87,82 @@ def submerged_shoot(form, variant):
         t, u = mesh["parameters"].T
         vertices[:, 2] += 0.0022 * u**2 * np.sin(t * 11 * np.pi) * np.sin(t * np.pi)
         leaf = vertices, mesh["faces"]
-    elif form == "stonewort":
-        shoot = Shoot(
-            seed=variant,
-            length=0.18 * variation,
-            bend=0.23,
-            internode=0.034,
-            first=0.15,
-            last=0.95,
-            arrangement="whorled",
-            whorl=7,
-            leaf_angle=0.87,
-            blade=blade,
-        )
-        leaf = stonewort_branchlet(variation)
     else:
         raise ValueError(f"unknown submerged growth form {form}")
     return assemble_shoot(form, shoot, leaf, rng)
 
 
-def stonewort_branchlet(scale):
-    limb = axis_mesh(0.041, 0.26, 0.00082, 0.00024, 3, 3)
-    spur = axis_mesh(0.010, 0.18, 0.00041, 0.00013, 2, 3)
+def thin_branchlet(length, radius, bend):
+    # Two tapered ribbons keep the fine branchlets readable across viewing angles.
+    t = np.array([0.0, 0.48, 0.79, 1.0])
+    center, _, lateral, normal = arc_frame(length, bend, 0, t)
+    widths = radius * np.array([1.0, 0.77, 0.40])[:, None]
+    sides = np.stack((lateral[:-1], normal[:-1])) * widths
+    pairs = np.stack((center[:-1] - sides, center[:-1] + sides), axis=2).reshape(
+        2, 6, 3
+    )
+    ribbons = np.concatenate((pairs, np.broadcast_to(center[-1], (2, 1, 3))), axis=1)
+    faces = np.array(((0, 1, 2), (1, 3, 2), (2, 3, 4), (3, 5, 4), (4, 5, 6)))
+    return ribbons.reshape(14, 3), np.concatenate((faces, faces + 7))
+
+
+def stonewort_branchlet(scale, detailed):
     mesh = Meshes()
-    mesh.add("branchlet", limb["vertices"], limb["faces"])
-    for along, direction in ((0.022, 1), (0.028, -1)):
-        vertices = spur["vertices"][:, [1, 0, 2]] * [direction, -direction, 1]
-        mesh.add("branchlet", vertices + (0, along, 0.0001), spur["faces"])
+    length, bend = 0.051, 0.43
+    mesh.add("branchlet", *thin_branchlet(length, 0.0011, bend))
+    if not detailed:
+        vertices, faces = mesh["branchlet"]
+        return np.asarray(vertices) * scale, np.asarray(faces)
+    for along, direction in ((0.42, 1), (0.62, -1)):
+        center, _, _, _ = arc_frame(length, bend, 0, along)
+        vertices, faces = thin_branchlet(0.016, 0.00059, 0.15)
+        phase = direction * 0.66
+        c, s = np.cos(phase), np.sin(phase)
+        turn = np.array(((c, s, 0), (-s, c, 0), (0, 0, 1)))
+        mesh.add("branchlet", vertices @ turn.T + center, faces)
     vertices, faces = mesh["branchlet"]
     return np.asarray(vertices) * scale, np.asarray(faces)
+
+
+def stonewort_colony(variant, variation, rng, detailed):
+    main = Shoot(
+        seed=variant,
+        length=0.28 * variation,
+        bend=rng.uniform(0.29, 0.50),
+        internode=0.044,
+        first=0.08,
+        last=0.95,
+        arrangement="whorled",
+        whorl=6,
+        leaf_angle=0.76,
+    )
+    leaf = stonewort_branchlet(variation, detailed)
+    mesh = Meshes()
+    for name, part in assemble_shoot("stonewort", main, leaf, rng).items():
+        mesh.add(name, *part)
+    for i in range(2 + variant % 2):
+        along = rng.uniform(0.07, 0.19)
+        origin, _, _, _ = arc_frame(main.length, main.bend, 0, along)
+        root = origin[[0, 2, 1]] * [1, -1, 1]
+        shoot = replace(
+            main,
+            seed=variant * 5 + i,
+            length=main.length * rng.uniform(0.53, 0.83),
+            bend=rng.uniform(0.28, 0.65),
+            internode=0.042,
+            leaf_angle=rng.uniform(0.66, 0.97),
+        )
+        tilt = rng.uniform(0.29, 0.57)
+        c, s = np.cos(tilt), np.sin(tilt)
+        lean = np.array(((c, 0, s), (0, 1, 0), (-s, 0, c)))
+        yaw = 2.40 * i + rng.uniform(-0.35, 0.35)
+        c, s = np.cos(yaw), np.sin(yaw)
+        turn = np.array(((c, -s, 0), (s, c, 0), (0, 0, 1)))
+        for name, (vertices, faces) in assemble_shoot(
+            "stonewort", shoot, leaf, rng
+        ).items():
+            mesh.add(name, vertices @ (turn @ lean).T + root, faces)
+    return {name: (np.asarray(v), np.asarray(f)) for name, (v, f) in mesh.items()}
 
 
 def assemble_shoot(form, shoot, leaf, rng):

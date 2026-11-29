@@ -35,7 +35,12 @@ from outshine.terrain.horizon_cover import distant_cover
 from outshine.transport.bridge_approach import APPROACH_SEARCH, bridge_approaches
 from outshine.transport.bridges import plan_water_crossings
 from outshine.transport.viaducts import local_viaducts
-from outshine.vegetation.aquatic_plants import aquatic_batches, aquatic_profiles
+from outshine.vegetation.aquatic_plants import (
+    REACH_M,
+    aquatic_batches,
+    aquatic_profiles,
+    underwater_reach,
+)
 from outshine.vegetation.atlas import VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.camelthorn import camelthorn_batches
@@ -609,8 +614,8 @@ class ReferenceScene:
         )
 
     def bed_plants(self, body, mesh):
-        forms = self.aquatic_profiles.get((body.water_class, body.source_id), ())
-        if not forms:
+        profile = self.aquatic_profiles.get((body.water_class, body.source_id))
+        if profile is None:
             return
         exclusion = self.local.shore.protection.footprint
         if self.plant_exclusion is not None:
@@ -622,8 +627,12 @@ class ReferenceScene:
             exclusion,
             self.eye[:2],
             self.canopy_seed,
-            forms,
+            profile.forms,
             body_optics(body, self.water_optics),
+            cover_zones=profile.cover_zones,
+            reach_m=underwater_reach(self.submerged.optics)
+            if self.submerged
+            else REACH_M,
         )
 
     def aquatic_plants(self):
