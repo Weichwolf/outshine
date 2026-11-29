@@ -165,6 +165,29 @@ class RailTunnelTest(unittest.TestCase):
         for y in (-4, 4):
             self.assertTrue(np.isfinite(ballast(np.c_[x, np.full_like(x, y)])).all())
 
+    def test_offscreen_tunnel_grade_can_continue_through_a_mapped_switch(self):
+        scene = self._scene((64,), 4.8)
+        rail = {"class": "rail", "subclass": "rail"}
+        tunnel = rail | {"brunnel": "tunnel", "layer": -1}
+        scene.transport_graph = route_graph(
+            {
+                WEST: layer(
+                    way(1, [(9, 64), (31, 64)], rail),
+                    way(2, [(31, 64), (97, 64)], tunnel),
+                    way(3, [(97, 64), (102, 64), (124, 64)], rail),
+                    way(4, [(102, 64), (119, 69)], rail | {"service": "siding"}),
+                    extent=128,
+                )
+            }
+        )
+        self._crop_rail_graph(scene)
+        world = assemble(scene, 25)
+        [product] = world.rail_tunnels
+        self.assertGreater(product.bore.points[:, :, 0].max(), 55)
+        ballast = indexed_surface_elevations(world["rail ballast"])([(0, 0)])[0]
+        roof = indexed_surface_elevations(world["bridge deck"])([(0, 0)])[0]
+        self.assertAlmostEqual(roof - ballast, RAIL_BORE_CLEARANCE_M)
+
     def test_covered_bore_remains_traversable_beyond_the_scene_crop(self):
         scene = self._scene((64,), 8)
         scene.height = lambda xy: np.clip(27 - abs(xy[:, 0]), 0, 8)

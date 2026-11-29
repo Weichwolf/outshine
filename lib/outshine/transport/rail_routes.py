@@ -20,15 +20,75 @@ def _through(node, neighbors):
     return opposing_spokes(node.point, a.point, b.point)
 
 
-def surface_rail_chains(graph, *, kind="rail", mode=None, source_only=False):
+def _ground_paths(graph, kind, mode, source_only):
     paths = graph.rail_paths if kind == "rail" and not source_only else graph.paths
-    return trace_rail_chains(
-        path.nodes
+    return (
+        path
         for path in paths
         if path.attributes.kind == kind
         and path.attributes.domain[1:] == (0, "", "", False)
         and (mode is None or path.attributes.domain[0] == mode)
     )
+
+
+def surface_rail_chains(graph, *, kind="rail", mode=None, source_only=False):
+    return trace_rail_chains(
+        path.nodes for path in _ground_paths(graph, kind, mode, source_only)
+    )
+
+
+def ground_rail_extensions(graph, project):
+    links = defaultdict(set)
+    for path in _ground_paths(graph, "rail", "rail", False):
+        for first, second in pairwise(path.nodes):
+            links[first].add(second)
+            links[second].add(first)
+    nodes = tuple(links)
+    if not nodes:
+        return lambda line, reach: line
+    positions = project(*np.asarray([geography(node.point) for node in nodes]).T)
+    coords = dict(zip(nodes, map(tuple, positions), strict=True))
+    edges = defaultdict(set)
+    for node, neighbours in links.items():
+        for other in neighbours:
+            edges[coords[node], coords[other]].add((node, other))
+
+    continues = defaultdict(set)
+    for path in _ground_paths(graph, "rail", "rail", True):
+        for before, node, after in zip(path.nodes, path.nodes[1:], path.nodes[2:]):
+            if len(links.get(node, ())) > 2:
+                continues[before, node].add(after)
+                continues[after, node].add(before)
+
+    def extend(line, reach):
+        tail = list(line.coords)
+        ends = edges.get(tuple(tail[-2:]), ())
+        length = line.length
+        if length >= reach or len(ends) != 1:
+            return line
+        [(before, node)] = ends
+        visited = {before}
+        while length < reach and node.cut is None and node not in visited:
+            visited.add(node)
+            options = {
+                other
+                for other in links[node] - {before}
+                if opposing_spokes(node.point, before.point, other.point)
+            }
+            proven = options.intersection(continues.get((before, node), ()))
+            choices = proven or options
+            if len(choices) != 1:
+                break
+            [after] = choices
+            if after in visited:
+                break
+            tail.append(coords[after])
+            length += np.linalg.norm(np.subtract(tail[-1], tail[-2]))
+            before, node = node, after
+        extended = LineString(tail)
+        return extended if extended.is_simple and not extended.is_ring else line
+
+    return extend
 
 
 def trace_rail_chains(paths):
