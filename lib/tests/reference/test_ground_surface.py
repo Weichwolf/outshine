@@ -24,6 +24,35 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_platform_bounds_the_ballast_without_cutting_the_rail_hardware(self):
+        axis = LineString([(-32, 0), (32, 0)])
+        platform = box(-22, 1.55, 22, 8)
+        tags = {"class": "path", "subclass": "platform"}
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("transportation", axis, {"class": "rail", "subclass": "rail"}),
+                ("transportation", platform, tags),
+            ],
+        )
+        meshes = assemble(source, 38)
+        for x in np.arange(-29, 30):
+            self.assertAlmostEqual(
+                support_height(meshes["rail ballast"], (x, 0)).max(), 0.18
+            )
+        self.assertEqual(support_height(meshes["rail ballast"], (0, 1.60)).size, 0)
+        self.assertAlmostEqual(
+            support_height(meshes["rail ballast"], (0, -1.60)).max(), 0.18
+        )
+        self.assertAlmostEqual(support_height(meshes["sidewalk"], (0, 1.60)).max(), 0)
+        for material in ("rail head", "rail sleeper"):
+            vertices = np.asarray(meshes[material][0])
+            self.assertFalse(shapely.intersects_xy(platform, *vertices[:, :2].T).any())
+
+        source.features[-1] = ("transportation", box(-22, 1.1, 22, 8), tags)
+        narrow = assemble(source, 38)
+        self.assertEqual(support_height(narrow["rail ballast"], (0, 0)).size, 0)
+
     def test_rail_bed_overlap_keeps_the_clear_part_of_an_independent_track(self):
         rail = {"class": "rail", "subclass": "rail"}
         main = LineString([(-48, 0), (48, 0)])

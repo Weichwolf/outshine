@@ -991,11 +991,33 @@ def ground_surfaces(
     crossing_cuts = shapely.union_all(
         [crossing.footprint for crossing in level_crossings]
     )
+    platforms = shapely.union_all(
+        [
+            polygon
+            for geometry, tags in transport
+            if tags.get("class") == "path"
+            and tags.get("subclass") == "platform"
+            and at_grade_width(tags) is not None
+            and geometry.geom_type.endswith("Polygon")
+            for polygon in polygons(shapely.make_valid(geometry))
+        ]
+    )
+    rail_road_reservations = tuple(roads.values())
+    if not platforms.is_empty:
+        walks = shapely.union_all(
+            [area for name, area in roads.items() if name not in CARRIAGEWAY_MATERIALS]
+        )
+        platforms = platforms.intersection(walks)
+        rail_road_reservations = (
+            *(roads[name] for name in CARRIAGEWAY_MATERIALS),
+            walks.difference(platforms),
+        )
     surface_rails = plan_surface_rail(
         source.features,
         extent,
         height,
-        blocked=[*rail_reservations, *roads.values(), crossing_cuts],
+        blocked=[*rail_reservations, *rail_road_reservations, crossing_cuts],
+        platforms=platforms,
         tunnels=(*tunnels, *(p.bore for p in meshes.pedestrian_tunnels)),
         decks=rail_decks,
         routes=getattr(source, "surface_rail_lines", None),
