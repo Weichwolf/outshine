@@ -19,6 +19,13 @@
         "source": "https://www.wien.gv.at/spezial/studien/ma45/aspernerseemakrophytenmonitoring2023.pdf",
         "source_sha256": "d83d5dde7445e7692edbd556a07c59a0d9f294b7b25f255a1e1a3415e6705fd3",
         "reference": "Figure 6, drone orthophoto. The surface colour and plant patches are contextual evidence from a different day and viewing angle."
+      },
+      "ripple_reference": {
+        "date": "2020-01-01",
+        "credit": "Alexander Migl, CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Asperner_See_Vienna_19-20_IMG_2223.jpg",
+        "source_sha256": "75e0cae8b0819812fdf51ad368be5cc25ff666cc94c47d848001db3d0fdd8e14",
+        "reference": "Shore-level photograph of small wind ripples and broken reflections. Season, viewpoint and wind conditions differ from the rendered reference."
       }
     }
   ],
@@ -291,6 +298,15 @@
       "heading_deg": 267.6,
       "pitch_deg": -22,
       "utc": "2023-06-26T10:00:00Z"
+    },
+    {
+      "id": "AspernerSee-Waterline-Above-Later",
+      "origin": "AspernerSee",
+      "offset_east_north_m": [-83.358, 101.193],
+      "water_eye_offset_m": 0.26,
+      "heading_deg": 267.6,
+      "pitch_deg": -22,
+      "utc": "2023-06-26T10:00:00.65Z"
     },
     {
       "id": "AspernerSee-Waterline-Below",

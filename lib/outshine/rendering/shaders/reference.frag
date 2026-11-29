@@ -45,6 +45,10 @@ uniform vec4 waterBedTransform;
 uniform vec3 bedAlbedo;
 uniform bool submergedView;
 uniform vec3 waterExtinction, waterScatter, waterHorizon, waterZenith;
+uniform vec4 waterWaves[5];
+uniform vec4 waterWaveFilter;  // Phase footprint fade start/end, grazing floor, inverse focal length.
+uniform vec3 reflectionRight, reflectionUp;
+uniform float maxReflectionShift;
 uniform bool shadowPass;
 uniform bool blendDetailAxes;
 uniform bool detailVaried, overlayVaried;
@@ -250,7 +254,7 @@ vec3 reflectedSky(vec3 ray) {
   return texture(skyView,vec2(s.Uv.U,s.Uv.V)).rgb*(2.5/1.2);
 }
 
-vec3 reflectedEnvironment(vec3 ray) {
+vec3 reflectedEnvironment(vec3 ray, vec3 flatRay) {
   vec3 sky = archivedSky(skyRadiance, ray);
   float distance = length(point.xy - eye.xy);
   if (reflectionCount == 0 || distance >= reflectionRange)
@@ -266,6 +270,9 @@ vec3 reflectedEnvironment(vec3 ray) {
   if (projection.w<=0.)
     return sky;
   vec2 uv = .5 + .5*projection.xy/projection.w;
+  vec3 offset = reflect(ray - flatRay, normal);
+  uv += clamp(vec2(dot(offset, reflectionRight), dot(offset, reflectionUp)),
+              -maxReflectionShift, maxReflectionShift);
   if (any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.))))
     return sky;
   vec2 extent = vec2(textureSize(reflectionMap,0));
@@ -295,6 +302,19 @@ float waterFresnel(float cosine, float iorRatio) {
   return .5 * (s * s + p * p);
 }
 
+vec3 waveNormal(vec3 base, vec3 view) {
+  float incidence = max(abs(dot(base, view)), waterWaveFilter.z);
+  float footprint = length(point-eye) * waterWaveFilter.w / incidence;
+  vec2 gradient = vec2(0.);
+  for (int i=0; i<5; ++i) {
+    vec4 wave = waterWaves[i];
+    float frequency = length(wave.xy);
+    float weight = 1. - smoothstep(waterWaveFilter.x, waterWaveFilter.y, frequency * footprint);
+    gradient += wave.xy * (wave.w * weight * cos(dot(wave.xy, point.xy) + wave.z));
+  }
+  return normalize(base - sign(base.z) * vec3(gradient, 0.));
+}
+
 void main(){
   if (shadowPass) { gl_FragDepth=gl_FragCoord.z; return; }
   if (reflectionCapture && dot(reflectionClip,vec4(point,1.))<0.) discard;
@@ -307,6 +327,8 @@ void main(){
     n=normalize(smoothNormal);
     if(dot(n,view)<0.) n=-n;
   }
+  if (waterSurface)
+    n = waveNormal(n, view);
   vec4 material=surface;
   if (!gl_FrontFacing)
     material.rgb=backfaceReflectance;
@@ -401,7 +423,8 @@ void main(){
     vec3 transmission=texture(detailMap,bedUV).rgb;
     vec3 bodyColour=mix(surface.rgb,bedAlbedo,transmission);
     vec3 bodyLight = bodyColour * (diffuseSky(n) + (directSun / kPi) * nl * visibility);
-    light = mix(bodyLight, reflectedEnvironment(ray), waterFresnel(dot(n, view), waterIor));
+    vec3 flatRay = reflect(-view, geometricNormal);
+    light = mix(bodyLight, reflectedEnvironment(ray, flatRay), waterFresnel(dot(n, view), waterIor));
   } else if (glassIor>1.) {
     vec3 ray=reflect(-view,n);
     vec3 sky=reflectedSky(normalize(vec3(ray.xy,max(ray.z,.001))));

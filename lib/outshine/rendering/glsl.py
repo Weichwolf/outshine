@@ -50,6 +50,7 @@ from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
     REFLECTION_RANGE_M,
     camera_axes,
+    reflection_axes,
     reflection_planes,
 )
 from outshine.vegetation.regional_canopy import crown_batches
@@ -65,6 +66,12 @@ from outshine.water.shore_substrate import (
     MINERAL_CRUST,
     MINERAL_GRAVEL,
     MINERAL_WET,
+)
+from outshine.water.waves import (
+    FILTER_END,
+    FILTER_START,
+    GRAZING_COSINE,
+    MAX_REFLECTION_SHIFT,
 )
 from outshine.weather.air_profile import EARTH_RADIUS_KM
 from outshine.weather.cloud_profile import SUN_MAP_RADIUS_KM, SUN_MAP_SIZE, cloud_noise
@@ -895,6 +902,17 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     prog["waterBedTransform"].value = bed.transform if bed is not None else (0, 0, 1, 1)
     prog["bedAlbedo"].value = BED_ALBEDO
     prog["waterIor"].value = WATER_IOR
+    prog["waterWaves"].write(world.water_waves.astype("f4").tobytes())
+    prog["waterWaveFilter"].value = (
+        FILTER_START,
+        FILTER_END,
+        GRAZING_COSINE,
+        1 / world.focal,
+    )
+    right_axis, up_axis = reflection_axes(world.look, world.focal)
+    prog["reflectionRight"].value = tuple(right_axis)
+    prog["reflectionUp"].value = tuple(up_axis)
+    prog["maxReflectionShift"].value = MAX_REFLECTION_SHIFT
     water = world.submerged
     prog["submergedView"].value = water is not None
     if water is not None:

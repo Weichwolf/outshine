@@ -105,6 +105,7 @@ from outshine.water.river_control import RiverControl, control_surfaces
 from outshine.water.shore_substrate import mineral_shore
 from outshine.water.water_bed import inferred_bed_surfaces, nearshore_bed
 from outshine.water.water_surface import water_bodies
+from outshine.water.waves import water_waves
 from outshine.weather.air_profile import aerosol_extinction, direct_sun_transmission
 from outshine.weather.cloud_profile import cloud_profile
 from outshine.world.dry_pan import mapped_dry_pan
@@ -533,6 +534,13 @@ class ReferenceScene:
         )
         self.sun = direction(azimuth(observer, utc), elevation(observer, utc))
         self.weather = place.get("weather", config.get("weather", "clear"))
+        self.water_waves = water_waves(
+            self.detail_frame,
+            utc.timestamp(),
+            self.canopy_seed,
+            self.weather,
+            place.get("water_wind", config.get("water_wind")),
+        )
         self.aerosol_extinction = aerosol_extinction(self.weather)
         if water_offset is not None or "absolute_eye_m" in place:
             self.support = "absolute station"
