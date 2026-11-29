@@ -61,12 +61,14 @@ def render_png(
     engine="eevee",
     vegetation_atlas=None,
     sky_brightness_mag_arcsec2=None,
+    geomagnetic_activity=None,
 ):
     """Render a geographic view. Camera height is above solved ground by default.
 
     Cloudy views can use a surface weather sample with elevation_m, temperature_c
     and dew_point_c to estimate the cloud base from the same station for all poses.
     The optional V-band night sky brightness is in magnitudes per square arcsecond.
+    Pass observed kp, dst_nt and ae_nt in geomagnetic_activity for the scenario time.
     """
     time = datetime.now(UTC) if time is None else time
     if time.utcoffset() is None:
@@ -97,6 +99,11 @@ def render_png(
         if not isfinite(sky_brightness_mag_arcsec2):
             raise ValueError("sky brightness must be finite")
         config["sky_brightness_mag_arcsec2"] = sky_brightness_mag_arcsec2
+    if geomagnetic_activity is not None:
+        from outshine.weather.geomagnetic import GeomagneticActivity
+
+        GeomagneticActivity(**geomagnetic_activity)
+        config["geomagnetic_activity"] = dict(geomagnetic_activity)
     return render_scene(
         place, config, output, backend=backend, engine=engine, blender=blender
     )

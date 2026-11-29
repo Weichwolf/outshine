@@ -67,3 +67,19 @@ def direct_sun_transmission(eye_m, sun_vertical, aerosol):
         + (half @ (ozone @ COLUMN_WEIGHTS)) * np.array(OZONE_ABSORPTION_PER_KM)
     )
     return tuple(np.exp(-depth))
+
+
+def directional_air_transmission(height_m, vertical, aerosol):
+    """Sample the shared optical column for multiple sky directions."""
+    radius = EARTH_RADIUS_KM + max(height_m, 0) / 1000
+    horizon = -np.rad2deg(np.arccos(EARTH_RADIUS_KM / radius))
+    altitudes = np.r_[
+        np.linspace(horizon, 6, 37), np.arange(8, 26, 2), np.arange(26, 90, 4), 90
+    ]
+    directions = np.sin(np.deg2rad(altitudes))
+    samples = np.array(
+        [direct_sun_transmission(height_m, v, aerosol) for v in directions]
+    )
+    return np.stack(
+        [np.interp(vertical, directions, band, left=0.0) for band in samples.T], axis=1
+    )

@@ -44,6 +44,12 @@ It controls stellar visibility alongside twilight, moonlight and cloud
 transmission. Without a measurement the reference uses a 22 mag/arcsec²
 rural sky. [Catalogue and validation](tests/fixtures/weather/README.md#stellar-astrometry-and-visibility)
 
+Pass the observed Kp, Dst and AE for the scene's time through
+`--geomagnetic KP DST_NT AE_NT` or the `geomagnetic_activity` mapping with
+`kp`, `dst_nt` and `ae_nt` in `render_png`. This enables field-aligned aurora
+with the same atmosphere and clouds as the stars.
+[Aurora events and model](tests/fixtures/weather/README.md#auroral-events)
+
 ```python
 from outshine import Camera, render_png
 

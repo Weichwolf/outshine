@@ -119,3 +119,32 @@ brightness and the optionally measured V-band night sky brightness. The
 reference exposure uses an empirical scale for points. Re-export older cloudy
 skies to add angular transmission. The star image omits unresolved Milky Way
 light and airglow.
+
+## Auroral events
+
+`aurora-events.json` pins northern and southern development observations of
+the 10–11 May 2024 Gannon storm. Each camera selects a containing one-hour
+OMNI2 record. Its Kp originates at GFZ and its Dst and AE at WDC Kyoto. The
+record also pins both photographs and states the camera and clock evidence.
+Quiet and daytime controls use other documented OMNI2 hours.
+[NASA SPDF OMNI2 format and sources](https://spdf.gsfc.nasa.gov/pub/data/omni/low_res_omni/omni2.text)
+
+The renderer interpolates the first-degree IGRF-14 coefficients from 1900 to
+2030. It uses the resulting centred dipole and the projected Sun to calculate
+magnetic latitude and local time. The Kp oval follows a simplified local-time
+dependence. During severe activity the Yokoyama storm-minimum relationship
+constrains the equatorward red emission. AE scales the glow. These indices
+define the overall activity, and the reference models individual curtains
+procedurally along magnetic field lines.
+[IGRF-14 coefficients](https://www.ngdc.noaa.gov/IAGA/vmod/coeffs/igrf14coeffs.txt) ·
+[Auroral belt and Dst](https://doi.org/10.1007/s00585-998-0566-z)
+
+The image integrates emission between 85 km and 435 km, with green oxygen
+centred at 114 km, red oxygen at 239 km and violet nitrogen bands below the
+green and in a weak storm component. Both renderers sample the same volume
+projection with the shared atmospheric and angular cloud transmission. An
+empirical gain maps the emission to the reference camera exposure. The
+geometric comparison uses representative poses, and the photographs have
+their own exposure and white balance.
+[Braunschweig observation](https://doi.org/10.5194/angeo-44-1201-2026) ·
+[Auckland observation](https://commons.wikimedia.org/wiki/File:Aurora_australis_from_Auckland_20240511_205854.jpg)

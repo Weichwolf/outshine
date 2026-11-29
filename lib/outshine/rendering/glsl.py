@@ -37,6 +37,7 @@ from outshine.materials.palette import (
     WATER_MATERIALS,
     surface_properties,
 )
+from outshine.rendering.aurora import visible_aurora
 from outshine.rendering.lunar import visible_lunar_image
 from outshine.rendering.sky_environment import (
     CLOUD_ENVIRONMENT_SIZE,
@@ -158,6 +159,7 @@ def atmosphere(
     lighting_target=None,
     lunar=None,
     stars=None,
+    aurora=None,
 ):
     prog = ctx.program(
         vertex_shader=SCREEN, fragment_shader=shader(HERE / "atmosphere.frag")
@@ -202,6 +204,15 @@ def atmosphere(
         )
         star_texture.repeat_x = star_texture.repeat_y = False
     star_texture.use(6)
+    aurora_texture = placeholder
+    prog["drawAurora"].value = aurora is not None
+    prog["auroraSurface"].value = 7
+    if aurora is not None:
+        aurora_texture = ctx.texture(
+            aurora.radiance.shape[1::-1], 3, aurora.radiance.tobytes(), dtype="f4"
+        )
+        aurora_texture.repeat_x = aurora_texture.repeat_y = False
+    aurora_texture.use(7)
     for unit, key in enumerate(("transmittance", "multiScatter", "skyView")):
         placeholder.use(unit)
         prog[key].value = unit
@@ -287,6 +298,8 @@ def atmosphere(
         lunar_texture.release()
     if star_texture is not placeholder:
         star_texture.release()
+    if aurora_texture is not placeholder:
+        aurora_texture.release()
     placeholder.release()
     quad.release()
     prog.release()
@@ -906,6 +919,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     stars = visible_stars(
         world, environment, sky_brightness=config.get("sky_brightness_mag_arcsec2")
     )
+    aurora = visible_aurora(world, environment)
     veil, sky, _, _, _ = atmosphere(
         ctx,
         target,
@@ -917,6 +931,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         lighting_target=lighting_target,
         lunar=lunar,
         stars=stars,
+        aurora=aurora,
     )
     if lighting_target is None:
         radiance = environment.radiance
