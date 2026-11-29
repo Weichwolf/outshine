@@ -24,6 +24,8 @@ class WeatherState:
     snow_depth_m: float = 0.0
     fog_depth_m: float = 0.0
     fog_extinction_per_km: float = 0.0
+    aerosol_optical_depth_550: float | None = None
+    aerosol_elevation_m: float | None = None
 
     @property
     def surface_weather(self):
@@ -35,7 +37,7 @@ class WeatherState:
 
 
 class WeatherSeries:
-    """Timed numerical samples for clouds, precipitation, fog and ENU wind."""
+    """Timed numerical samples for clouds, precipitation, fog, aerosols and wind."""
 
     def __init__(
         self,
@@ -55,6 +57,8 @@ class WeatherSeries:
         snow_depth_m=None,
         fog_depth_m=None,
         fog_extinction_per_km=None,
+        aerosol_optical_depth_550=None,
+        aerosol_elevation_m=None,
     ):
         times = [
             datetime.fromisoformat(value) if isinstance(value, str) else value
@@ -104,6 +108,22 @@ class WeatherSeries:
         self._elevation = float(elevation_m)
         self._seconds = seconds
         self._data = data
+        self._aerosol_depth = None
+        self._aerosol_elevation = None
+        if aerosol_optical_depth_550 is not None:
+            depth = np.asarray(aerosol_optical_depth_550, dtype=float)
+            reference = (
+                elevation_m if aerosol_elevation_m is None else aerosol_elevation_m
+            )
+            if (
+                depth.shape != (len(times),)
+                or not np.isfinite(depth).all()
+                or np.any(depth < 0)
+                or not np.isfinite(reference)
+            ):
+                raise ValueError("invalid aerosol optical depth samples or elevation")
+            self._aerosol_depth = depth.copy()
+            self._aerosol_elevation = float(reference)
         wind = data[:, 7:9]
         displacement = (wind[:-1] + wind[1:]) * (0.0005 * intervals[:, None])
         self._drift = np.vstack((np.zeros(2), np.cumsum(displacement, axis=0)))
@@ -125,9 +145,16 @@ class WeatherSeries:
         previous, following = self._data[left : left + 2]
         state = (1 - fraction) * previous + fraction * following
         drift = self._drift[left] + (previous[7:9] + state[7:9]) * (0.0005 * dt)
+        aerosol = (
+            float(np.interp(elapsed, self._seconds, self._aerosol_depth))
+            if self._aerosol_depth is not None
+            else None
+        )
         return WeatherState(
             self._elevation,
             *map(float, state[:9]),
             *map(float, drift),
             *map(float, state[9:]),
+            aerosol_optical_depth_550=aerosol,
+            aerosol_elevation_m=self._aerosol_elevation,
         )

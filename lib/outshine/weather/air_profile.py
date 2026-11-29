@@ -16,13 +16,20 @@ COLUMN_SAMPLES = tuple(zip(0.5 * (1 + nodes), 0.5 * weights, strict=True))
 COLUMN_NODES, COLUMN_WEIGHTS = np.polynomial.legendre.leggauss(12)
 
 
-def aerosol_extinction(weather):
+def aerosol_extinction(weather, optical_depth_550=None, elevation_m=0.0):
+    """Resolve sea-level extinction from the 550 nm column above the instrument."""
     try:
-        return {"clear": 0.0, "haze": 0.04, "broken-cloud": 0.0, "overcast": 0.0}[
+        preset = {"clear": 0.0, "haze": 0.04, "broken-cloud": 0.0, "overcast": 0.0}[
             weather
         ]
     except KeyError as error:
         raise ValueError(f"unsupported reference weather {weather!r}") from error
+    if optical_depth_550 is None:
+        return preset
+    height = max(0.0, elevation_m * 0.001)
+    return float(
+        optical_depth_550 * np.exp(height / AEROSOL_HEIGHT_KM) / AEROSOL_HEIGHT_KM
+    )
 
 
 def direct_sun_transmission(eye_m, sun_vertical, aerosol):
