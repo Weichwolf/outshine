@@ -19,6 +19,47 @@ from outshine.world.mesh import Meshes, assemble
 
 
 class ViaductTest(unittest.TestCase):
+    def test_outline_only_deck_and_unfitted_upper_walk_keep_the_rail_clear(self):
+        footprint = shapely.box(-40, -8, 40, 8)
+        rail = shapely.LineString([(0, -29), (0, 29)])
+        walk = shapely.LineString([(-47, 0), (47, 0)])
+        features = [
+            (
+                "transportation",
+                footprint,
+                {"class": "bridge", "brunnel": "bridge", "layer": 1},
+            ),
+            ("transportation", rail, {"class": "rail", "subclass": "rail"}),
+            (
+                "transportation",
+                walk,
+                {
+                    "class": "path",
+                    "subclass": "footway",
+                    "brunnel": "bridge",
+                    "layer": 2,
+                },
+            ),
+        ]
+        source = SimpleNamespace(features=features, height=lambda xy: np.zeros(len(xy)))
+        [deck] = local_viaducts(features, shapely.box(-55, -55, 55, 55), source.height)
+        supports = list(viaduct_columns(deck))
+        self.assertTrue(supports)
+        self.assertTrue(
+            all(not base.intersects(deck.lower_routes) for _, base in supports)
+        )
+
+        world = assemble(source, 55, [deck])
+        stations = np.linspace(-28, 28, 113)
+        xy = np.c_[stations * 0, stations]
+        ballast = indexed_surface_elevations(world["rail ballast"])(xy)
+        self.assertTrue(np.isfinite(ballast).all())
+        clearance = deck.soffit(xy) - ballast - RAIL_TOP_ABOVE_BED
+        self.assertGreaterEqual(clearance.min(), LOWER_CLEARANCE["rail"])
+        sidewalk = indexed_surface_elevations(world["sidewalk"])
+        self.assertFalse(np.isfinite(sidewalk([[0, 0]])[0]))
+        self.assertTrue(np.isfinite(sidewalk([[44, 0]])[0]))
+
     def test_lower_clearance_keeps_crossing_area_at_a_tangent_track(self):
         footprint = shapely.box(-40, -8, 40, 8)
         tracks = shapely.MultiLineString(
