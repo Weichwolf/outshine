@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.buildings.rail_station import StationHall
 from outshine.terrain.ground_surface import route_area
 from outshine.transport.bridges import WaterCrossing
 from outshine.transport.elevated_rail import plan_elevated_rail
@@ -13,6 +14,7 @@ from outshine.transport.water_span import WaterSpan
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble, terrain_grid, terrain_height
 from outshine.world.scene import support_height
+from shapely.affinity import rotate
 
 
 class ElevatedRailTest(unittest.TestCase):
@@ -506,6 +508,16 @@ class ElevatedRailTest(unittest.TestCase):
                 shapely.box(-48, -48, 48, 48).boundary
             ).is_empty
         )
+
+    def test_oblique_station_portals_leave_the_walkway_open(self):
+        def station_axis(shape):
+            return rotate(shape, 29, origin=(0, 0))
+
+        outline = station_axis(shapely.box(-20, -10, 20, 10))
+        route = station_axis(shapely.LineString([(-21, 0), (21, 0)]))
+        opening = outline.intersection(route.buffer(2), grid_size=1e-6)
+        hall = StationHall(opening, opening, 0, 6, roof=opening)
+        self.assertTrue(hall.solid_below(outline).disjoint(route.buffer(0.6)))
 
     def test_station_shares_ballast_across_grade_corrected_tracks(self):
         centres = (-1.5, 1.5)

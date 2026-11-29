@@ -213,7 +213,7 @@ class BuildingForm:
                     BuildingVolume(
                         pier, foot if hall.at_grade else hall.floor, hall.ceiling
                     )
-                    for pier in polygons(self.polygon.difference(hall.openings))
+                    for pier in polygons(hall.solid_below(self.polygon))
                 ),
                 BuildingVolume(self.polygon, hall.ceiling, top),
             ]
@@ -324,7 +324,7 @@ def station_envelope(meshes, form, view, neighbours, front, wall_ground):
             and hall.floor - form.bottom > STREET_STOREY_M,
             wall_ground=wall_ground,
         )
-    for pier in polygons(form.polygon.difference(hall.openings)):
+    for pier in polygons(hall.solid_below(form.polygon)):
         building_walls(
             meshes,
             pier,
@@ -1034,7 +1034,7 @@ def ground_surfaces(
         bodies,
         junction_area,
         *(
-            structure.difference(surface_stations[structure].openings, grid_size=1e-6)
+            surface_stations[structure].solid_below(structure)
             if structure in surface_stations
             else structure
             for structure in structures
