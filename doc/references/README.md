@@ -313,6 +313,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Valle de la Luna, Chile Travel](https://chile.travel/en/blog/visiting-moon-valley/) ·
   [Geschotterte Zufahrt, Feldaufnahme](https://commons.wikimedia.org/wiki/File:Valle_de_La_Luna_6.jpg)
 
+- **Steppengras und Fahrspuren in Korgalzhyn**. Das Feldfoto zeigt zwei
+  eingeschnittene Radspuren mit bewachsener Mitte. Die Feldaufnahmen der
+  Eurasischen Nationaluniversität zeigen niedriges Gras und fleckige höhere
+  Bestände. Die Aufnahme vom Sultankeldy-See zeigt den Röhrichtsaum. Für die
+  unabhängige Abnahme liefern die Bilder Maßstäbe für Spurform, Wuchshöhe
+  und Übergänge zwischen offenem Boden, Bewuchs und Wasser.
+  [Feldweg in Korgalzhyn](https://commons.wikimedia.org/wiki/File:%D0%94%D0%BE%D1%80%D0%BE%D0%B3%D0%B8_%D0%9A%D0%BE%D1%80%D0%B3%D0%B0%D0%BB%D0%B6%D1%8B%D0%BD%D0%B0.jpg) ·
+  [Feldaufnahmen aus dem Reservat](https://enu.kz/en/news/5020) ·
+  [Ufer des Sultankeldy-Sees](https://guide.kz/files/SaryarkaGB_RU.pdf#page=45)
+
 - **Sandstein und Talfüllung im Wadi Rum**. Migoń und Goudie ordnen
   Schichtstufen, Felsstürze und Verwitterung den jeweiligen Gesteinseinheiten
   zu. Die Schutzgebietskartierung beschreibt die mit Sand gefüllten Täler
