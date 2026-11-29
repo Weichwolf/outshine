@@ -37,6 +37,8 @@ def vault_profile(crown):
 
 
 def vault_panels(passage, cut, crown):
+    if not passage.vault:
+        return
     frame = passage_axis(passage)
     if frame is None:
         return
@@ -66,6 +68,7 @@ class BuildingPassage:
     properties: dict
     floor_m: float
     crown_m: float
+    vault: bool = True
 
 
 def building_passages(transport, footprints, extent, height):

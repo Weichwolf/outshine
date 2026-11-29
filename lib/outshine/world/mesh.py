@@ -24,6 +24,7 @@ from outshine.buildings.building_foundations import (
 )
 from outshine.buildings.building_passages import building_passages, vault_panels
 from outshine.buildings.building_roofs import plan_roofs
+from outshine.buildings.covered_bridge_walks import ROOF_DEPTH_M, covered_bridge_walks
 from outshine.buildings.entrances import (
     STREET_STOREY_M,
     frontages,
@@ -647,6 +648,7 @@ def ground_surfaces(
     water_plan=(),
     foundations=(),
     covered_walks=(),
+    bridge_walks=(),
     track_wall_ground=False,
     structures=(),
     building_volumes=(),
@@ -833,6 +835,7 @@ def ground_surfaces(
     }
     earthworks = (
         [(passage, passage.route.material) for passage in passages]
+        + [(walk.floor, walk.floor.route.material) for walk in bridge_walks]
         + [(landing.path, landing.path.route.material) for landing in cycleways]
         + [(path, path.route.material) for path in lower_cycleways]
         + [(link, link.material) for link in links]
@@ -1419,8 +1422,14 @@ def assemble(
     )
     by_footprint = {foundation.footprint: foundation for foundation in foundations}
     grade = partial(terrain_height, vertices)
+    transport = [(g, p) for name, g, p in source.features if name == "transportation"]
+    roofs = {
+        polygon: by_footprint[polygon].seat_m + properties["render_height"]
+        for polygon, properties, _ in buildings
+        if polygon in by_footprint and properties.get("render_height", 0) > 3.4
+    }
     passages = building_passages(
-        [(g, p) for name, g, p in source.features if name == "transportation"],
+        transport,
         [
             polygon
             for polygon, properties, _ in buildings
@@ -1435,12 +1444,28 @@ def assemble(
             passages[polygon] = [
                 item for item in passages[polygon] if item.crown_m + 0.4 < ridge
             ]
+    bridge_walks = tuple(
+        covered_bridge_walks(
+            transport, roofs, extent, lambda: GroundSections(vertices, quads, grade, ())
+        )
+    )
+    replaced_walks = {}
+    for walk in bridge_walks:
+        for footprint, passage in walk.openings:
+            passages.setdefault(footprint, []).append(passage)
+            roofs[footprint] = max(roofs[footprint], passage.crown_m + ROOF_DEPTH_M)
+        for key in walk.replaced:
+            replaced_walks[key] = walk.floor.footprint.union(
+                replaced_walks.get(key, shapely.Polygon())
+            )
     meshes.covered_walks = tuple(item for group in passages.values() for item in group)
     forms = []
     form_tags = []
     for polygon, properties, wall in buildings:
         floor = properties.get("render_min_height", 0)
         roof = properties.get("render_height", 0)
+        if polygon in roofs:
+            roof = roofs[polygon] - by_footprint[polygon].seat_m
         if roof > floor:
             forms.append(
                 building_form(
@@ -1479,6 +1504,7 @@ def assemble(
         water_plan=water_plan,
         foundations=foundations,
         covered_walks=meshes.covered_walks,
+        bridge_walks=bridge_walks,
         track_wall_ground=bool(buildings),
         structures=geometries,
         building_volumes=[
@@ -1645,6 +1671,8 @@ def assemble(
                         clipped = clipped.difference(footprint)
             if not openings.is_empty:
                 clipped = clipped.difference(openings)
+            if id(geom) in replaced_walks:
+                clipped = clipped.difference(replaced_walks[id(geom)])
             for poly in polygons(clipped):
                 cap(
                     meshes,
