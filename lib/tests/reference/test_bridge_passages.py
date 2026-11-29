@@ -6,21 +6,53 @@ import shapely
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import at_grade_routes
+from outshine.transport.bridge_banks import approach_banks, bank_rim
 from outshine.transport.bridge_passages import (
     CLEARANCE_M,
     FLOOR_ABOVE_WATER_M,
     MAXIMUM_GRADE,
     Passage,
+    PassageRoute,
+    floor_mesh,
+    route_sections,
 )
 from outshine.transport.bridges import WaterCrossing, slab
+from outshine.transport.passage_pavement import GroundSections, sample_profile
 from outshine.transport.rail_approaches import RailFormation
 from outshine.transport.water_span import WaterSpan
-from outshine.world.mesh import Meshes, assemble, bank_protection
+from outshine.world.mesh import Meshes, assemble, bank_protection, terrain_grid
 from outshine.world.scene import support_height
 from shapely.geometry import LineString, Point, Polygon, box
 
 
 class BridgePassageTest(unittest.TestCase):
+    def test_dry_approach_cuts_open_ground_and_reserves_the_road(self):
+        domain = box(-20, -20, 20, 20)
+        terrain = lambda xy: np.ones(len(xy))
+        vertices, quads = terrain_grid(SimpleNamespace(height=terrain), 20)
+        ground = GroundSections(vertices, quads, terrain, ())
+        line = LineString([(-8, 0), (8, 0)])
+        station, sections, _, footprint = route_sections(line, 2)
+        route = PassageRoute(
+            line, station, sections, footprint, (), np.empty(0), "paving", ()
+        )
+        path = floor_mesh(route, np.zeros(len(station)), sample_profile(route, ground))
+        road = box(-20, -20, 20, -1)
+        (bank,) = approach_banks([path], ground, footprint.union(road), domain)
+        self.assertLessEqual(bank.footprint.intersection(road).area, 1e-6)
+        np.testing.assert_allclose(
+            bank_rim(np.array([[0, 1, 1], [0, -1, 1]]), [bank]), [0, 1], atol=3e-6
+        )
+        toe = np.asarray([[0, bank.footprint.bounds[3], 1]])
+        np.testing.assert_allclose(bank.heights(toe), [1], atol=3e-6)
+        triangles = bank.surface.mesh.vertices[bank.surface.mesh.triangles]
+        normals = np.cross(
+            triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]
+        )
+        self.assertLessEqual(
+            np.linalg.norm(normals[:, :2] / normals[:, 2, None], axis=1).max(), 0.750001
+        )
+
     def test_soffit_recess_opens_both_faces_of_an_oblique_deck(self):
         polygon = Polygon(
             [(4.3, -245.44), (-6.3, 197.62), (20.74, 198.15), (31.34, -244.91)]

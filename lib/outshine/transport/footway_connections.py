@@ -2,14 +2,17 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
-from itertools import pairwise
 
 import numpy as np
 import shapely
 from shapely.geometry import LineString
 from shapely.ops import substring
 
-from outshine.terrain.ground_surface import at_grade_width, path_material
+from outshine.terrain.ground_surface import (
+    at_grade_width,
+    boundary_contact,
+    path_material,
+)
 from outshine.transport.bridge_approach import APPROACH_REACH
 from outshine.transport.bridge_passages import route_sections
 from outshine.transport.deck_walk_links import DeckWalkLink, fit_walk_surface
@@ -57,12 +60,6 @@ def mapped_footways(features):
                     steps,
                 )
     return paths
-
-
-def boundary_contact(footprint, boundary):
-    edges = shapely.linestrings(list(pairwise(footprint.exterior.coords)))
-    matches = shapely.dwithin(shapely.centroid(edges), boundary, 2e-6)
-    return shapely.union_all(edges[matches & (shapely.length(edges) > 2e-6)])
 
 
 def branch_footprint(line, width, path, domain, occupied):
