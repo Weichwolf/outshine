@@ -28,10 +28,11 @@ from outshine.transport.rail_routes import surface_rail_courses
 from outshine.transport.rail_tunnels import (
     RAIL_BORE_CLEARANCE_M,
     RAIL_BORE_WIDTH_M,
+    _track_hardware,
     plan_rail_tunnels,
 )
 from outshine.transport.rail_turnouts import TrackLayout
-from outshine.transport.road_tunnels import fit_floor, prepare_tunnel
+from outshine.transport.road_tunnels import fit_floor, prepare_tunnel, tunnel_surface
 from outshine.transport.route_graph import route_graph
 from outshine.transport.shared_rail import fit_rail_bed
 from outshine.transport.surface_rail import plan_surface_rail
@@ -292,6 +293,41 @@ class RailTunnelTest(unittest.TestCase):
         road = support_height(meshes["road"], (0, 4)).min()
         self.assertGreater(road, roof)
         self.assertGreater(road, 3.0)
+
+    def test_curved_approach_keeps_full_sleeper_support_where_exactly_clear(self):
+        scene = self._scene((64,), 8)
+        vertices, quads = terrain_grid(scene, 61)
+        faces = terrain_triangles(quads)
+        ground = GroundSections(vertices, quads, scene.height, ())
+        terrain = shapely.STRtree(shapely.polygons(vertices[faces, :2]))
+        neighbour = shapely.box(42, -4.5, 45.9, -1.301)
+        rail = RailRecipe()
+        section = prepare_tunnel(
+            shapely.LineString(((-55, 0), (46, 0), (49, 0.6), (55, 1.8))),
+            RAIL_BORE_WIDTH_M,
+            (22, 88),
+            shapely.box(-61, -61, 61, 61),
+            shapely.box(-3, -2, 3, 2),
+            neighbour,
+            terrain,
+            ground,
+            scene.height,
+            (vertices, faces),
+            rail_floor=True,
+            approach_width=BALLAST_WIDTH,
+            approach_width_limits=(rail.gauge_m, rail.sleeper_length_m),
+        )
+        self.assertTrue(neighbour.disjoint(section.footprint))
+        floor, clearance, _ = fit_floor(
+            section,
+            (0.0, 0.0),
+            (vertices, faces),
+            None,
+            (RAIL_BORE_CLEARANCE_M,) * 2,
+            grade=MAXIMUM_RAIL_GRADE,
+            grade_change=0.002,
+        )
+        self.assertIsNotNone(_track_hardware(tunnel_surface(section, floor, clearance)))
 
     def test_rail_passage_cuts_the_occupied_height_out_of_a_building_foundation(self):
         scene = self._scene((64,), 8)

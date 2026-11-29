@@ -336,8 +336,8 @@ def fit_floor(
     return (fit.x[:count] if fit.success else capacity.x[:count]), clearance, None
 
 
-def _approach_shoulder_widths(
-    sectioned, bore_stations, width_profile, occupied, minimum
+def _fit_open_shoulders(
+    line, width, bore_stations, width_profile, sectioned, domain, occupied, limits
 ):
     station, sections, cells, _ = sectioned
     panels = np.flatnonzero(shapely.intersects(cells, occupied))
@@ -354,9 +354,26 @@ def _approach_shoulder_widths(
     axes = shapely.linestrings(sections.mean(axis=1)[corners])
     clearance = 2 * (shapely.distance(axes, occupied) - 4e-6)
     miter = np.linalg.norm(sections[:, 0] - sections[:, 1], axis=1) / widths
-    limits = clearance[:, None] / miter[corners]
-    np.minimum.at(widths, corners.ravel(), limits.ravel())
-    return (station, widths) if widths.min() >= minimum else None
+    maximum_widths = clearance[:, None] / miter[corners]
+    np.minimum.at(widths, corners.ravel(), maximum_widths.ravel())
+    minimum, support = limits
+    if widths.min() < minimum:
+        return None
+
+    # The miter distance bound can be stricter than exact polygon clearance.
+    trials = (
+        (np.maximum(widths, support), widths) if widths.min() < support else (widths,)
+    )
+    for trial in trials:
+        profile = station, trial
+        layout = route_sections(line, width, spread_miters=True, width_profile=profile)
+        if (
+            layout is not None
+            and domain.covers(layout[-1])
+            and occupied.disjoint(layout[-1])
+        ):
+            return layout, profile
+    return None
 
 
 def prepare_tunnel(
@@ -373,7 +390,7 @@ def prepare_tunnel(
     *,
     rail_floor=False,
     approach_width=None,
-    minimum_approach_width=None,
+    approach_width_limits=None,
 ):
     bore_start, bore_end = bore_stations
     width_profile = None
@@ -405,20 +422,23 @@ def prepare_tunnel(
     if sectioned is None:
         return None
     if (
-        minimum_approach_width is not None
+        approach_width_limits is not None
         and width_profile is not None
         and sectioned[-1].intersects(occupied)
     ):
-        width_profile = _approach_shoulder_widths(
-            sectioned, bore_stations, width_profile, occupied, minimum_approach_width
+        opened = _fit_open_shoulders(
+            line,
+            width,
+            bore_stations,
+            width_profile,
+            sectioned,
+            domain,
+            occupied,
+            approach_width_limits,
         )
-        if width_profile is None:
+        if opened is None:
             return None
-        sectioned = route_sections(
-            line, width, spread_miters=rail_floor, width_profile=width_profile
-        )
-        if sectioned is None:
-            return None
+        sectioned, width_profile = opened
     station, sections, cells, footprint = sectioned
     if not domain.covers(footprint) or footprint.intersects(occupied):
         return None
