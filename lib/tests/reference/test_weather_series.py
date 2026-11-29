@@ -14,6 +14,7 @@ from outshine.weather.visibility import (
     RAIN_EXTINCTION,
     SNOW_EXTINCTION,
     SNOW_FALL_SPEED_M_S,
+    ground_fog,
     precipitation_veil,
 )
 
@@ -157,6 +158,35 @@ class WeatherSeriesTest(unittest.TestCase):
         a, _ = _particle_offsets(samples, east, eye, (0.0, 0.0), 0.0)
         b, _ = _particle_offsets(samples, west, eye, (0.0, 0.0), 0.0)
         np.testing.assert_allclose(a, b, atol=1e-8)
+
+    def test_fog_interpolates_extinction_and_depth_independently(self):
+        clock = datetime.fromisoformat("2025-12-31T23:30Z")
+        self.assertEqual(series().at(clock).fog_extinction_per_km, 0)
+        weather = series(
+            fog_depth_m=[80, 120, 90],
+            fog_extinction_per_km=[0, 2, 0.3],
+        ).at(clock)
+        self.assertEqual(weather.fog_depth_m, 100)
+        self.assertEqual(weather.fog_extinction_per_km, 1)
+        layer = ground_fog(
+            weather.elevation_m, weather.fog_depth_m, weather.fog_extinction_per_km
+        )
+        self.assertAlmostEqual(layer.top_km, 1.35)
+        self.assertAlmostEqual(layer.parameters(weather.elevation_m)[0], 0.25)
+        with self.assertRaisesRegex(ValueError, "weather series samples or units"):
+            series(fog_extinction_per_km=[0, 0.2, 0])
+
+        record = json.loads(
+            PILOT.with_name("innsbruck-2026-01-31-fog.json").read_text()
+        )
+        fog_series = WeatherSeries(**record["series"])
+        mist, clearing = (
+            fog_series.at(datetime.fromisoformat(capture["utc"]))
+            for capture in record["captures"]
+        )
+        self.assertEqual(mist.fog_depth_m, 152.4)
+        self.assertAlmostEqual(mist.fog_extinction_per_km, 0.449359841)
+        self.assertEqual(clearing.fog_extinction_per_km, 0)
 
     def test_snow_geometry_is_repeatable_and_absent_for_dry_weather(self):
         clock = datetime.fromisoformat("2025-03-03T02:30Z")

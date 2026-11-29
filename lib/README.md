@@ -46,8 +46,11 @@ start. The CLI reads the constructor fields from a JSON file through
 `wind_east_m_s` and `wind_north_m_s`. Cloud cover values are fractions from
 zero to one. Wind components point in the direction of transport.
 The optional `snowfall_cm_h` array describes falling fresh snow and
-`snow_depth_m` describes the snow already on the ground. Scenario times
-need to fall between the first and last samples.
+`snow_depth_m` describes the snow already on the ground. Supply
+`fog_depth_m` above the weather sample elevation and
+`fog_extinction_per_km` near the surface for a finite fog layer. A zero
+extinction leaves the fog inactive. Scenario times need to fall between the
+first and last samples.
 [Dated weather replay](tests/fixtures/weather/README.md#time-series-replay)
 
 At night, stars use the packaged Hipparcos subset. The camera can take a

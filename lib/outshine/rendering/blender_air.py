@@ -206,6 +206,26 @@ def visibility_depth(tree, layers, eye_m, distance, vertical, curvature, *, star
     return depth
 
 
+def fog_background_depth(tree, layer, eye_m, distance, vertical, curvature):
+    eye_km = eye_m * 0.001
+    radius = EARTH_RADIUS_KM + eye_km
+    rise = layer.top_km - eye_km
+    radial = rise * (2 * radius + rise)
+    slope = math_node(tree, "MULTIPLY", vertical, radius)
+    discriminant = math_node(tree, "MULTIPLY_ADD", slope, slope, radial)
+    root = math_node(tree, "SQRT", math_node(tree, "MAXIMUM", discriminant, 0))
+    near = math_node(tree, "DIVIDE", radial, math_node(tree, "ADD", root, slope))
+    far = math_node(tree, "SUBTRACT", root, slope)
+    ascending = math_node(tree, "GREATER_THAN", slope, 0)
+    reach = math_node(
+        tree, "MULTIPLY_ADD", ascending, math_node(tree, "SUBTRACT", near, far), far
+    )
+    reach = math_node(tree, "MINIMUM", distance, math_node(tree, "MAXIMUM", reach, 0))
+    intersects = math_node(tree, "GREATER_THAN", discriminant, 0)
+    reach = math_node(tree, "MULTIPLY", reach, intersects)
+    return cloud_veil_depth(tree, layer.parameters(eye_m), reach, vertical, curvature)
+
+
 def attenuate_colour(
     tree,
     surface,
@@ -392,9 +412,19 @@ def configure_aerial(
         has_surface = math_node(
             tree, "LESS_THAN", surface.outputs["Depth"], scene.camera.data.clip_end
         )
-        optical_bias = math_node(
-            tree, "MULTIPLY", depth, math_node(tree, "MULTIPLY", has_surface, -1)
-        )
+        depth = math_node(tree, "MULTIPLY", has_surface, depth)
+        if world.ground_fog is not None:
+            background_depth = fog_background_depth(
+                tree, world.ground_fog, eye_altitude_m, distance, vertical, curvature
+            )
+            depth = math_node(
+                tree,
+                "MULTIPLY_ADD",
+                math_node(tree, "SUBTRACT", 1, has_surface),
+                background_depth,
+                depth,
+            )
+        optical_bias = math_node(tree, "MULTIPLY", depth, -1)
         composed = attenuate_colour(
             tree, composed, (*cloud_airlight, 1), 0, optical_bias
         )

@@ -1,6 +1,7 @@
 #version 410 core
 #include "medium.glsl"
 #include "clear_air.glsl"
+#include "cloud_veil.glsl"
 #include "reference_cloud.glsl"
 #include "skyViewLookup.glsl"
 #include "display.glsl"
@@ -37,6 +38,8 @@ uniform sampler2D starSurface;
 uniform bool drawAurora;
 uniform sampler2D auroraSurface;
 uniform vec3 cloudLightDirection;
+uniform vec3 fogLayer;
+uniform vec3 fogAirlight;
 uniform float cloudSunMapRadiusKm;
 uniform float cloudSunMapOriginKm;
 uniform float cloudObserverSun;
@@ -109,6 +112,18 @@ void main() {
       light += texture(starSurface, uv).rgb;
     if (drawAurora && !sampleAt.HitsGround)
       light += texture(auroraSurface, uv).rgb;
+    if (fogLayer.z > 0.) {
+      float rise = (1. - fogLayer.x) / fogLayer.y;
+      float radial = rise * (2. * eyeKm + rise);
+      float vertical = eyeKm * dir.z;
+      float discriminant = vertical * vertical + radial;
+      if (discriminant > 0.) {
+        float root = sqrt(discriminant);
+        float exit = vertical > 0. ? radial / (root + vertical) : root - vertical;
+        float depth = cloudVeilDepth(fogLayer, eyeKm, dir.z, 0., clamp(exit, 0., 240.));
+        light = mix(fogAirlight, light, exp(-depth));
+      }
+    }
     colour=vec4(linearOutput ? light : pow(filmic(exp2(cameraExposure) * light),vec3(1./2.2)),1.);
   }
 }
