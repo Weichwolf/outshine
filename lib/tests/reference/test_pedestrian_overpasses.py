@@ -46,7 +46,7 @@ class PedestrianOverpassTest(unittest.TestCase):
                         tags,
                     )
                     for sign in (-1, 1)
-                    for a, b, tags in ((14, 27, steps), (27, 38, foot))
+                    for a, b, tags in ((14, 25, steps), (25, 38, foot))
                 ),
             ],
         )
@@ -62,7 +62,18 @@ class PedestrianOverpassTest(unittest.TestCase):
                 atol=2e-6,
             )
             self.assertLessEqual(np.diff(stair.heights).max(), 0.20 + 1e-8)
-        np.testing.assert_allclose(paving(np.array([[0, -27.1], [0, 27.1]])), 0.0)
+        np.testing.assert_allclose(paving(np.array([[0, -25.1], [0, 25.1]])), 0.0)
+        vertices, faces = map(np.asarray, world["wall"])
+        triangles = vertices[faces]
+        eye_level = (triangles[:, :, 2].min(axis=1) < 1.7) & (
+            triangles[:, :, 2].max(axis=1) > 1.7
+        )
+        walls = shapely.convex_hull(shapely.multipoints(triangles[eye_level, :, :2]))
+        for sign in (-1, 1):
+            entry = shapely.LineString([(0, sign * 25.3), (0, sign * 28.5)]).buffer(
+                0.6, cap_style="flat"
+            )
+            self.assertFalse(shapely.intersects(walls, entry).any())
         head = indexed_surface_elevations(world["rail head"])(np.array([[0, 0.75]]))[0]
         self.assertGreaterEqual(
             deck.elevation - DECK_DEPTH_M - head, LOWER_CLEARANCE["rail"]

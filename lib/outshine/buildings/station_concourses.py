@@ -157,7 +157,7 @@ def _fit_concourse(
     top = hall.ceiling + DECK_DEPTH_M
     reserved = shapely.union_all([rails, blocked], grid_size=1e-6)
     fitted, contacts, flights, used_platforms = [], {}, [], set()
-    aprons = []
+    aprons, entrances = [], []
     platforms = list(platforms)
     for point in terminals:
         path = shapely.reverse(next(iter(mapped_steps[point].values())))
@@ -171,8 +171,22 @@ def _fit_concourse(
             platforms[index] = platform
             used_platforms.add(index)
         else:
-            if not any(
-                not roof.covers(walk) for walk in lower_paths.get(path.coords[0], ())
+            onward = [
+                walk
+                for walk in lower_paths.get(path.coords[0], ())
+                if not roof.covers(walk)
+            ]
+            if len(onward) != 1:
+                return None
+            opening = (
+                onward[0]
+                .buffer(WIDTH_M / 2, cap_style="flat")
+                .intersection(roof.buffer(0.05))
+            )
+            if not opening.is_empty and (
+                opening.intersection(reserved).area > PLAN_TOLERANCE_M2
+                or hall.ceiling - ground(shapely.get_coordinates(opening)).max()
+                < LOWER_CLEARANCE["path"]
             ):
                 return None
             stair = _ground_flight(path, top, ground, material, JOIN_RUN_M)
@@ -186,6 +200,7 @@ def _fit_concourse(
                 return None
             reserved = reserved.union(apron.footprint, grid_size=1e-6)
             aprons.append(apron)
+            entrances.append(opening)
         fitted.append(stair)
         contacts[point] = stair.ports[-1].edge
         flights.append(shapely.normalize(path))
@@ -208,7 +223,10 @@ def _fit_concourse(
     ):
         return None
     wells = shapely.union_all([walk.footprint for walk in fitted], grid_size=1e-6)
-    openings = shapely.union_all([hall.openings, wells], grid_size=1e-6)
+    openings = shapely.union_all(
+        [hall.openings, wells, *entrances, *(apron.footprint for apron in aprons)],
+        grid_size=1e-6,
+    )
     clear = shapely.union_all(
         list(polygons(roof.intersection(openings, grid_size=1e-6)))
     )
