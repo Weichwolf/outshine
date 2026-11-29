@@ -9,6 +9,7 @@ from outshine import Camera, WeatherSeries, render_png
 from outshine.materials.detail_coordinates import METRES_PER_DEGREE, DetailFrame
 from outshine.rendering.image import _needs_sky_archive
 from outshine.rendering.snow import _particle_offsets, ground_snow, visible_snow
+from outshine.weather.air_profile import aerosol_extinction, direct_sun_transmission
 from outshine.weather.cloud_profile import NOISE_PERIOD_KM, observed_cloud_profile
 from outshine.weather.visibility import (
     RAIN_EXTINCTION,
@@ -187,6 +188,25 @@ class WeatherSeriesTest(unittest.TestCase):
         self.assertEqual(mist.fog_depth_m, 152.4)
         self.assertAlmostEqual(mist.fog_extinction_per_km, 0.449359841)
         self.assertEqual(clearing.fog_extinction_per_km, 0)
+
+    def test_aerosol_column_uses_its_own_instrument_elevation(self):
+        clock = datetime.fromisoformat("2025-12-31T23:30Z")
+        weather = series(
+            aerosol_optical_depth_550=[0.1, 0.3, 0.0], aerosol_elevation_m=230
+        ).at(clock)
+        self.assertAlmostEqual(weather.aerosol_optical_depth_550, 0.2)
+        self.assertEqual(weather.aerosol_elevation_m, 230)
+        beta = aerosol_extinction(
+            "clear", weather.aerosol_optical_depth_550, weather.aerosol_elevation_m
+        )
+        reference = direct_sun_transmission(230, 1, 0)[1]
+        observed = direct_sun_transmission(230, 1, beta)[1]
+        self.assertAlmostEqual(-np.log(observed / reference), 0.2, places=6)
+        self.assertIsNone(series().at(clock).aerosol_optical_depth_550)
+        self.assertEqual(aerosol_extinction("haze"), 0.04)
+        self.assertEqual(aerosol_extinction("haze", 0.0, 230), 0.0)
+        with self.assertRaisesRegex(ValueError, "aerosol optical depth samples"):
+            series(aerosol_optical_depth_550=[0.1, -0.3, 0.0])
 
     def test_snow_geometry_is_repeatable_and_absent_for_dry_weather(self):
         clock = datetime.fromisoformat("2025-03-03T02:30Z")

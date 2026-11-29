@@ -51,6 +51,12 @@ The optional `snowfall_cm_h` array describes falling fresh snow and
 `fog_extinction_per_km` near the surface for a finite fog layer. A zero
 extinction leaves the fog inactive. Scenario times need to fall between the
 first and last samples.
+
+Supply `aerosol_optical_depth_550` for the vertical aerosol column at
+550 nm. `aerosol_elevation_m` gives the instrument altitude and defaults to
+the weather sample elevation. The reference extends the measured column to
+sea level with its 1.2 km aerosol scale height. Zero optical depth is a
+molecular-air control. An omitted column uses the selected weather preset.
 [Dated weather replay](tests/fixtures/weather/README.md#time-series-replay)
 
 At night, stars use the packaged Hipparcos subset. The camera can take a

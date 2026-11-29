@@ -136,6 +136,24 @@ the fog-top height remain inferred.
 [Webcam metadata](https://www.foto-webcam.eu/webcam/innsbruck-uni-west/infos/) ·
 [WMO meteorological optical range](https://space.oscar.wmo.int/variables/view/meteorological_optical_range_mor_surface)
 
+## Measured coastal aerosols
+
+`cape-point-2017-09-06-haze.json` pairs a Dias Beach panorama with the Cape
+Point sun photometer at 230 m. The recorded camera clock is interpreted as
+14:30:51 SAST, inside the EBAS sampling interval of 12:30–13:29 UTC. The
+500.9 nm and 863.0 nm observations give an optical depth of 0.14388 at
+550 nm under an Ångström power law. ERA5 supplies the remaining weather.
+The fixture uses the measured column over the camera sector and retains the
+estimated camera orientation and observed local clock basis. The aerosol
+scale height is the reference atmosphere's assumption. The scenario seed
+keeps the Sun unobscured and the hemispheric cover close to ERA5.
+
+Replay the aerosol control with zero optical depth and identical camera,
+wind, cloud and precipitation inputs. Export a sky archive per variant so
+both renderers use the same radiance for each optical column.
+[Dated panorama](https://commons.wikimedia.org/wiki/File:Cape_of_Good_Hope_panorama_(46478992695).jpg) ·
+[GAW-WDCA measurements via EBAS](https://doi.org/10.48597/FTWY-TXFC)
+
 ## Development anchors
 
 `development.json` adds 228 geodetic anchors to the twelve replayable pilot

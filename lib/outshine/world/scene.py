@@ -620,7 +620,17 @@ class ReferenceScene:
             self.weather,
             place.get("water_wind", config.get("water_wind")),
         )
-        self.aerosol_extinction = aerosol_extinction(self.weather)
+        self.aerosol_extinction = (
+            aerosol_extinction(self.weather)
+            if weather_state is None
+            else aerosol_extinction(
+                self.weather,
+                weather_state.aerosol_optical_depth_550,
+                weather_state.aerosol_elevation_m
+                if weather_state.aerosol_elevation_m is not None
+                else weather_state.elevation_m,
+            )
+        )
         if water_offset is not None or "absolute_eye_m" in place:
             self.support = "absolute station"
             z = view_z
