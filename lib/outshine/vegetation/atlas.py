@@ -294,6 +294,16 @@ class VegetationAtlas:
         """Read cover codes and ecoregion IDs for broadcast geographic positions."""
         return self._cells(latitude, longitude, {"cover": "u1", "ecoregion": "<u2"})
 
+    def native_mask(self, latitude, longitude, taxon):
+        regions = self.manifest["botanical_regions"]
+        indices = self._cells(latitude, longitude, {"botanical": "<u2"})[0]
+        native_indices = [
+            index
+            for index in np.unique(indices)
+            if regions[index] and taxon in self.species.candidate_ids((regions[index],))
+        ]
+        return np.isin(indices, native_indices)
+
     def community_mask(self, latitude, longitude, codes):
         """Select mapped potential communities. Missing coverage remains unknown."""
         accepted = [

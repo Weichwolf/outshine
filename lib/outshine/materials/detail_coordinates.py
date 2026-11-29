@@ -29,6 +29,7 @@ VARIED_DETAILS = frozenset(
         "redwood bark",
         "mangrove bark",
         "mountain birch bark",
+        "soaptree yucca bark",
         "birch forest floor",
         "birch forest footpath",
         "sonoran gravelly soil",

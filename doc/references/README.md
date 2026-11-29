@@ -104,6 +104,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [WCVP](https://powo.science.kew.org/about-wcvp) ·
   [SoilGrids](https://docs.isric.org/globaldata/soilgrids/)
 
+- **Pflanzengesellschaften in White Sands**. Muldavin et al. ordnen den
+  kartierten Gipsdünen, Dünensenken und alluvialen Strauchflächen ihre
+  Pflanzenassoziationen zu. Outshine nutzt die Tabellen zur Auswahl von
+  Yucca, Sträuchern und Horstgräsern. Die Kartiereinheiten beschreiben
+  Mischbestände. Outshine bestimmt die einzelnen Wuchspositionen prozedural.
+  [Tabellenauszug](vegetation/botany/2019-white-sands-vegetation-map-tables.pdf) ·
+  [Vollständiger Bericht](https://irma.nps.gov/DataStore/Reference/Profile/2260027) ·
+  [NPS-Wuchsformen der Soaptree-Yucca](https://www.nps.gov/whsa/learn/nature/plant-survival-strategies.htm)
+
 - **Äolische Sande und feuchte Ufersäume**. Die Namib-Dokumentation
   beschreibt eisenoxidgefärbte Quarzkörner und die stärkere Rotfärbung
   landeinwärts. Die IUCN dokumentiert die hellen Dünen und saisonalen

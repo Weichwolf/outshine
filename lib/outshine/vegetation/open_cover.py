@@ -25,6 +25,30 @@ PATAGONIAN = 3
 MOJAVE = 4
 BOG_GRASS = 5
 JAPANESE_SILVERGRASS = 6
+GYP_GRAMA = 7
+ALKALI_SACATON = 8
+CHIHUAHUAN_DESERT = 428
+WHITE_SANDS_GRASS = (
+    (
+        GYP_GRAMA,
+        "outshine:taxon:wcvp:399410",
+        frozenset(("WHSA-VMI:1A", "WHSA-VMI:2A", "WHSA-VMI:2B", "WHSA-VMI:2C")),
+    ),
+    (
+        ALKALI_SACATON,
+        "outshine:taxon:wcvp:444008",
+        frozenset(
+            (
+                "WHSA-VMI:2D",
+                "WHSA-VMI:2E",
+                "WHSA-VMI:2F",
+                "WHSA-VMI:3A",
+                "WHSA-VMI:5A",
+                "WHSA-VMI:5B",
+            )
+        ),
+    ),
+)
 ACACIA_COMMIPHORA_BUSHLANDS = 57
 NORTH_ISLAND_TEMPERATE_FORESTS = 171
 MOJAVE_DESERT = 433
@@ -37,6 +61,8 @@ TUFT_FORMS = {
     MOJAVE: (22, (1.20, 1.20, 0.58), 0.23, 0.09),
     BOG_GRASS: (30, (1.77, 1.77, 1.08), 0.35, 0.20),
     JAPANESE_SILVERGRASS: (32, (2.15, 2.15, 2.43), 0.52, 0.34),
+    GYP_GRAMA: (20, (1.30, 1.30, 0.83), 0.20, 0.13),
+    ALKALI_SACATON: (33, (1.65, 1.65, 1.66), 0.34, 0.26),
 }
 
 
@@ -145,6 +171,20 @@ class RegionalOpenCover:
             xy, *self.land_cells(xy, include_wood=self.has_japanese_open_ground)
         )
 
+    def surveyed_dune_grasses(self, xy, groups, eligible):
+        legend = getattr(self.atlas, "observation_indices", {})
+        if not eligible.any() or not any(
+            units.intersection(legend) for _, _, units in WHITE_SANDS_GRASS
+        ):
+            return
+        candidates = np.flatnonzero(eligible)
+        lon, lat = self.coordinates(xy[candidates])
+        indices, _ = self.atlas.observed_cells(lat, lon)
+        for group, taxon, units in WHITE_SANDS_GRASS:
+            matches = self.atlas.observation_mask(indices, units)
+            matches &= self.atlas.native_mask(lat, lon, taxon)
+            groups[candidates[matches]] = group
+
     def groups(self, xy, cover, ecoregion):
         open_land = np.isin(cover, (20, 30))
         groups = np.zeros(len(xy), dtype=np.uint8)
@@ -159,6 +199,9 @@ class RegionalOpenCover:
             bog, silvergrass = self.japanese_communities(xy, cover)
             groups[bog] = BOG_GRASS
             groups[silvergrass] = JAPANESE_SILVERGRASS
+        self.surveyed_dune_grasses(
+            xy, groups, (open_land | (cover == 60)) & (ecoregion == CHIHUAHUAN_DESERT)
+        )
         return groups
 
     def replaces(self, xy):
@@ -190,6 +233,8 @@ class RegionalOpenCover:
         desert_cover = np.where(land == 60, 0.13, 0.38) * patch**1.68
         bog_cover = 0.28 + 0.65 * patch**1.5
         silvergrass = 0.22 + 0.74 * patch**1.7
+        grama = 0.012 + 0.34 * patch**2.5
+        sacaton = 0.028 + 0.64 * patch**2.2
         probability = np.select(
             (
                 groups == SAVANNA,
@@ -198,6 +243,8 @@ class RegionalOpenCover:
                 groups == MOJAVE,
                 groups == BOG_GRASS,
                 groups == JAPANESE_SILVERGRASS,
+                groups == GYP_GRAMA,
+                groups == ALKALI_SACATON,
             ),
             (
                 savanna_cover,
@@ -206,6 +253,8 @@ class RegionalOpenCover:
                 desert_cover,
                 bog_cover,
                 silvergrass,
+                grama,
+                sacaton,
             ),
         )
         probability *= distance_density * outer
@@ -314,7 +363,8 @@ def tuft_geometry(profile, detailed, variant):
 
 def draw_tufts(anchors, marks, groups, distance, scale, clearance, dry_savanna):
     dry_share = np.choose(
-        groups, (0, 0.82 if dry_savanna else 0.15, 0.77, 0.84, 0.82, 0.25, 0.14)
+        groups,
+        (0, 0.82 if dry_savanna else 0.15, 0.77, 0.84, 0.82, 0.25, 0.14, 0.62, 0.48),
     )
     dry = marks[:, 1] < dry_share
     angles = 2 * np.pi * marks[:, 0]
@@ -327,6 +377,8 @@ def draw_tufts(anchors, marks, groups, distance, scale, clearance, dry_savanna):
         (MOJAVE, "mojave grass blades", "mojave straw blades"),
         (BOG_GRASS, "bog grass blades", "bog grass straw"),
         (JAPANESE_SILVERGRASS, "silvergrass blades", "silvergrass straw"),
+        (GYP_GRAMA, "gyp grama blades", "gyp grama straw"),
+        (ALKALI_SACATON, "alkali sacaton blades", "alkali sacaton straw"),
     ):
         for detailed in (False, True):
             for variant in range(3):

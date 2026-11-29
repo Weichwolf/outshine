@@ -92,6 +92,7 @@ from outshine.vegetation.redwood import (
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
 from outshine.vegetation.sonoran import SONORAN_PATH, SONORAN_SOIL, sonoran_woody
 from outshine.vegetation.understory import redwood_ferns, woodland_cover
+from outshine.vegetation.white_sands import white_sands_woody
 from outshine.vegetation.woodland import habitat, tree_batches
 from outshine.vegetation.woodland_shrubs import woodland_shrubs
 from outshine.water.river_control import RiverControl, control_surfaces
@@ -879,6 +880,9 @@ class ReferenceScene:
             )
             yield from mojave_woodland(self.open_cover, self.local, self.eye[:2], seed)
             yield from sonoran_woody(self.open_cover, self.local, self.eye[:2], seed)
+            yield from white_sands_woody(
+                self.open_cover, self.local, self.eye[:2], seed
+            )
         yield from summit_shrubs(self.summit_sites)
         root_domain = shapely.union_all((self.woodland_floor, self.stands.verges))
         if self.plant_exclusion is not None:
