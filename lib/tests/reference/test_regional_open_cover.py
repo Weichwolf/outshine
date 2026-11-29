@@ -45,12 +45,16 @@ class RegionalOpenCoverTest(unittest.TestCase):
             native_tracks = tracks
 
         surfaces = Meshes({"ground": slope(-8, 8), "unpaved road": slope(-1.7, 1.7)})
-        points = np.array([[0, 0], [-0.79, 0], [0.79, 0], [-4, 0], [0, 7.8]])
+        points = np.array([[0, 0], [-0.79, 0], [0.79, 0], [-4, 0], [0, 7.8], [0, 3]])
         marks = np.zeros((len(points), 3))
         with (
             patch(
                 "outshine.vegetation.open_cover.tile_sites",
                 return_value=iter([(points, marks)]),
+            ),
+            patch(
+                "outshine.vegetation.open_cover.track_pressure",
+                side_effect=lambda source, xy, seed: np.where(xy[:, 1] == 3, 1, 0),
             ),
             patch(
                 "outshine.vegetation.open_cover.scatter_mesh", wraps=scatter_mesh
@@ -63,12 +67,15 @@ class RegionalOpenCoverTest(unittest.TestCase):
         )
         leaves = shapely.points(batches[0][1][:, :2])
         self.assertFalse(shapely.intersects(tracks.tyres.buffer(0.38), leaves).any())
-        paint = tracks.vegetation_blend([[0, 0], [0.79, 0], [1.7, 0]], np.ones(3))
-        self.assertEqual(paint[0], -1)
-        self.assertEqual(paint[1], 1)
-        self.assertLess(paint[2], 0)
-        sparse = tracks.vegetation_blend([[0, 0], [0.79, 0]], np.zeros(2))
-        np.testing.assert_allclose(sparse, [-0.75, 1])
+        transect = [[0, 0], [0.47, 0], [0.79, 0], [1.7, 0]]
+        light = tracks.vegetation_blend(transect, np.zeros(4))
+        heavy = tracks.vegetation_blend(transect, np.ones(4))
+        self.assertEqual(light[0], -1)
+        self.assertEqual(heavy[0], 0)
+        self.assertLess(light[1], 0)
+        self.assertGreater(heavy[1], 0.5)
+        np.testing.assert_allclose((light[2], heavy[2]), (1, 1))
+        self.assertLess(heavy[3], 0)
 
     def test_steppe_requires_mapped_potential_community_and_open_observed_cover(self):
         source = SimpleNamespace(

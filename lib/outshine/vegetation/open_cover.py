@@ -18,7 +18,7 @@ from outshine.vegetation.japanese_open_ground import (
 from outshine.vegetation.mongolian_steppe import (
     grass_fraction,
     straw_fraction,
-    track_patches,
+    track_pressure,
 )
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_sites
@@ -305,9 +305,10 @@ class RegionalOpenCover:
         if steppe.any() and tracks is not None:
             recovery = tracks.plantable_ground()
             on_track = steppe & shapely.intersects_xy(tracks.footprint, *xy.T)
-            probability[on_track] *= 0.25 + 0.44 * track_patches(
-                self.source, xy[on_track], seed
-            )
+            track_sites = xy[on_track]
+            pressure = track_pressure(self.source, track_sites, seed)
+            regrowth = np.maximum(-tracks.vegetation_blend(track_sites, pressure), 0)
+            probability[on_track] *= 0.75 * regrowth
         probability *= distance_density * outer
         selected = (groups != 0) & (marks[:, 2] < probability)
         if not selected.any():

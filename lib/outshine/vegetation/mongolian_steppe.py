@@ -24,5 +24,7 @@ def straw_fraction(time):
     ]
 
 
-def track_patches(source, xy, seed):
-    return patch_density(source, xy, seed ^ 0xA61D, scale=0.56)
+def track_pressure(source, xy, seed):
+    broad = patch_density(source, xy, seed ^ 0xA61D, scale=1.75)
+    local = patch_density(source, xy, seed ^ 0xC619, scale=0.56)
+    return 0.78 * broad + 0.22 * local

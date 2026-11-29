@@ -102,7 +102,7 @@ from outshine.vegetation.mojave_sites import (
     mojave_woodland,
     mojave_yuccas,
 )
-from outshine.vegetation.mongolian_steppe import track_patches
+from outshine.vegetation.mongolian_steppe import track_pressure
 from outshine.vegetation.mountain_birch import (
     BIRCH_ECOREGION,
     BIRCH_FLOOR,
@@ -1400,10 +1400,10 @@ class ReferenceScene:
         if name in SANDSTONE_BLENDS or name in EVAPORITE_BLENDS or name in GLADE_BLENDS:
             return self.substrate_blends[id(vertices)]
         if name == NATIVE_ROAD:
-            patches = track_patches(
+            pressure = track_pressure(
                 self.source, np.asarray(vertices)[:, :2], self.canopy_seed
             )
-            return self.local.native_tracks.vegetation_blend(vertices, patches)
+            return self.local.native_tracks.vegetation_blend(vertices, pressure)
         if name == EVAPORITE_ROAD:
             return self.local.native_tracks.wear(vertices)
         if name == EVAPORITE_PATH:

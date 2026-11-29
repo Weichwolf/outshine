@@ -53,22 +53,25 @@ class NativeTracks:
             ),
         )
 
-    def wear(self, vertices):
+    def wear(self, vertices, margin=TYRE_MARGIN_M):
         if self.tyres.is_empty:
             return np.zeros(len(vertices), dtype="f4")
-        weight = margin_weights(self.tyres, vertices, TYRE_MARGIN_M)
-        return np.minimum(weight * (TYRE_MARGIN_M / (TYRE_MARGIN_M - TYRE_CORE_M)), 1)
+        weight = margin_weights(self.tyres, vertices, margin)
+        return np.minimum(weight * (margin / (margin - TYRE_CORE_M)), 1).astype("f4")
 
-    def vegetation_blend(self, vertices, patches):
+    def vegetation_blend(self, vertices, pressure):
         """Pack tyre wear as positive weights and grass cover as negative weights."""
-        wear = self.wear(vertices)
+        margin = TYRE_MARGIN_M + 0.34 * (pressure - 0.5)
+        wear = self.wear(vertices, margin)
         if self.axis.is_empty:
             return wear
         points = shapely.points(np.asarray(vertices)[:, :2])
         offset = shapely.distance(points, self.axis)
-        outer = np.clip((offset - TYRE_OFFSET_M - TYRE_MARGIN_M) / 0.75, 0, 1)
-        centre = np.clip(1 - offset / (TYRE_OFFSET_M - TYRE_MARGIN_M), 0, 1)
-        grass = np.maximum(outer, centre * (0.75 + 0.25 * patches))
+        outer = np.clip((offset - TYRE_OFFSET_M - margin) / 0.75, 0, 1)
+        centre = np.clip(1 - offset / (TYRE_OFFSET_M - margin), 0, 1)
+        regrowth = np.clip((0.70 - pressure) / 0.22, 0, 1)
+        regrowth = regrowth**2 * (3 - 2 * regrowth)
+        grass = np.maximum(outer, centre * regrowth)
         return np.where(wear > 0, wear, -grass).astype("f4")
 
 
