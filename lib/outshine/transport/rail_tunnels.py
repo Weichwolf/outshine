@@ -401,6 +401,10 @@ def _track_hardware(bore):
     hardware, _ = build_rail_hardware(centres, 0)
     if hardware is None:
         return None
+    support = bore.footprint.buffer(CONTACT_TOLERANCE_M)
+    shapely.prepare(support)
+    if not shapely.covers(support, hardware.footprints).all():
+        return None
     surface = SurfaceSampler(
         Mesh(bore.points.reshape(count * width, 3), bore.faces[:, ::-1]),
         xy_tolerance_m=3e-6,
@@ -487,6 +491,7 @@ def _prepare_bore(
             lattice,
             rail_floor=True,
             approach_width=approach_width,
+            minimum_approach_width=RailRecipe().gauge_m,
         )
         if section is not None:
             if any(

@@ -237,6 +237,49 @@ class RailTunnelTest(unittest.TestCase):
         )
         self.assertEqual(tunnel.bore.clearance, RAIL_BORE_CLEARANCE_M)
 
+    def test_context_bore_keeps_rails_and_sleepers_on_a_trimmed_open_approach(self):
+        scene = self._scene((64,), 8)
+        self._crop_rail_graph(scene)
+        extent = shapely.box(-25, -25, 25, 25)
+        vertices, quads = terrain_grid(scene, 25)
+
+        def fit(barrier):
+            bores, _ = plan_rail_tunnels(
+                scene.transport_graph,
+                scene.metric,
+                (),
+                (),
+                extent,
+                (shapely.box(-3.25, -25, 3.25, 25),),
+                (barrier,),
+                vertices,
+                quads,
+                scene.height,
+                features=scene.features,
+                frozen=(),
+                context_graph=scene.rail_context_graph,
+                outside_height=scene.height,
+            )
+            return bores
+
+        beside = shapely.box(40, -4.7, 48, -1.40)
+        [tunnel] = fit(beside)
+        points = tunnel.bore.points
+        outline = shapely.Polygon(np.r_[points[:, 0, :2], points[::-1, -1, :2]])
+        self.assertFalse(outline.intersects(beside))
+        np.testing.assert_allclose(points[:, :, 1].mean(axis=1), 0, atol=1e-8)
+        widths = np.linalg.norm(points[:, 0, :2] - points[:, -1, :2], axis=1)
+        np.testing.assert_allclose(widths[[0, -1]], BALLAST_WIDTH)
+        first, last = tunnel.bore.covered
+        np.testing.assert_allclose(widths[first : last + 1], RAIL_BORE_WIDTH_M)
+        self.assertAlmostEqual(widths.min(), 2.80, places=4)
+        self.assertEqual(tunnel.bore.clearance, RAIL_BORE_CLEARANCE_M)
+        for _, xyz, faces in tunnel.hardware:
+            self.assertTrue(
+                shapely.covers(outline.buffer(4e-6), shapely.points(xyz[:, :2])).all()
+            )
+        self.assertFalse(fit(shapely.box(40, -4.7, 48, -1.25)))
+
     def test_cover_fit_preserves_rail_ties_when_the_hill_is_too_low(self):
         meshes = assemble(self._scene((60,), 3), 61)
         [tunnel] = meshes.rail_tunnels

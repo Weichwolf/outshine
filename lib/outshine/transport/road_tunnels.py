@@ -336,6 +336,29 @@ def fit_floor(
     return (fit.x[:count] if fit.success else capacity.x[:count]), clearance, None
 
 
+def _approach_shoulder_widths(
+    sectioned, bore_stations, width_profile, occupied, minimum
+):
+    station, sections, cells, _ = sectioned
+    panels = np.flatnonzero(shapely.intersects(cells, occupied))
+    if not len(panels):
+        return None
+    corners = panels[:, None] + [0, 1]
+    if (corners == 0).any() or (corners == len(station) - 1).any():
+        return None
+    start, end = bore_stations
+    if ((station[corners[:, 0]] < end) & (station[corners[:, 1]] > start)).any():
+        return None
+
+    widths = np.interp(station, *width_profile)
+    axes = shapely.linestrings(sections.mean(axis=1)[corners])
+    clearance = 2 * (shapely.distance(axes, occupied) - 4e-6)
+    miter = np.linalg.norm(sections[:, 0] - sections[:, 1], axis=1) / widths
+    limits = clearance[:, None] / miter[corners]
+    np.minimum.at(widths, corners.ravel(), limits.ravel())
+    return (station, widths) if widths.min() >= minimum else None
+
+
 def prepare_tunnel(
     line,
     width,
@@ -350,6 +373,7 @@ def prepare_tunnel(
     *,
     rail_floor=False,
     approach_width=None,
+    minimum_approach_width=None,
 ):
     bore_start, bore_end = bore_stations
     width_profile = None
@@ -380,6 +404,21 @@ def prepare_tunnel(
     )
     if sectioned is None:
         return None
+    if (
+        minimum_approach_width is not None
+        and width_profile is not None
+        and sectioned[-1].intersects(occupied)
+    ):
+        width_profile = _approach_shoulder_widths(
+            sectioned, bore_stations, width_profile, occupied, minimum_approach_width
+        )
+        if width_profile is None:
+            return None
+        sectioned = route_sections(
+            line, width, spread_miters=rail_floor, width_profile=width_profile
+        )
+        if sectioned is None:
+            return None
     station, sections, cells, footprint = sectioned
     if not domain.covers(footprint) or footprint.intersects(occupied):
         return None
