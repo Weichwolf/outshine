@@ -131,11 +131,16 @@ def _ground_patches(layout, allowed, blocked):
         yield TrackLayout((axis,), ()), outline
 
 
-def _diamond_components(patches):
+def _junction_components(patches, crossover_turnouts):
     outlines = shapely.STRtree([outline for _, outline in patches])
     assigned = set()
     for index, (layout, _) in enumerate(patches):
-        if index in assigned or not layout.diamonds:
+        if index in assigned:
+            continue
+        if not layout.diamonds and not any(
+            frozenset(switch.members) in crossover_turnouts
+            for switch in layout.turnouts
+        ):
             continue
         component, pending = {index}, [index]
         while pending:
@@ -175,17 +180,29 @@ def overlaps_tunnel_lead(outline, tunnel_leads):
     )
 
 
-def ground_diamond_rails(
+def _crossover_turnouts(courses, geometry):
+    if geometry is None:
+        return set()
+    ends = {node: set() for route in geometry.crossovers for node in route.turnouts}
+    for i, (nodes, _) in enumerate(courses):
+        for node in (nodes[0], nodes[-1]):
+            if node in ends:
+                ends[node].add(i)
+    return {frozenset(members) for members in ends.values() if len(members) == 3}
+
+
+def ground_junction_rails(
     courses, graph, allowed, blocked, height, tunnels, overpasses, occupied
 ):
-    network = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.paths)
-    if not network.diamonds:
+    network = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
+    crossover_turnouts = _crossover_turnouts(courses, graph.rail_geometry)
+    if not network.diamonds and not crossover_turnouts:
         return ()
     tracks = shapely.STRtree([line for _, line in courses])
     tunnel_leads = rail_tunnel_leads(courses, graph)
     fitted = []
     patches = tuple(_ground_patches(network, allowed, blocked))
-    for component in _diamond_components(patches):
+    for component in _junction_components(patches, crossover_turnouts):
         outline = shapely.union_all([area for _, area in component], grid_size=1e-6)
         if (
             outline.geom_type != "Polygon"

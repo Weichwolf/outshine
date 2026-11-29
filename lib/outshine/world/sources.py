@@ -17,7 +17,7 @@ from outshine.places.sources import (
 )
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
 from outshine.transport.bridge_approaches import mapped_approaches
-from outshine.transport.rail_routes import surface_rail_courses
+from outshine.transport.rail_routes import surface_rail_courses, surface_rail_lines
 from outshine.transport.route_graph import route_graph
 from outshine.transport.route_tiles import geography, grid_point
 
@@ -199,6 +199,10 @@ class LocalScene:
 
     @cached_property
     def surface_rail_lines(self):
+        if self.transport_graph.rail_geometry is not None:
+            return tuple(
+                surface_rail_lines(self.transport_graph, self.metric, source_only=True)
+            )
         return tuple(line for _, line in self.surface_rail_courses)
 
     @cached_property

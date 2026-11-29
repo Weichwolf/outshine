@@ -35,7 +35,7 @@ from outshine.transport.rail_hardware import (
 from outshine.transport.rail_turnouts import TrackLayout
 from outshine.transport.shared_rail import (
     fit_rail_bed,
-    ground_diamond_rails,
+    ground_junction_rails,
     overlaps_tunnel_lead,
     rail_tunnel_leads,
     shared_tunnel_rails,
@@ -408,7 +408,7 @@ def plan_surface_rail(
         occupied = shapely.union_all([formation.footprint for formation, _ in found])
     if len(candidates) > 1 and courses and graph is not None:
         found.extend(
-            ground_diamond_rails(
+            ground_junction_rails(
                 courses,
                 graph,
                 centre_space,
