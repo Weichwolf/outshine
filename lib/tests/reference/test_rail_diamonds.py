@@ -13,7 +13,7 @@ from outshine.transport.elevated_rail import (
 )
 from outshine.transport.rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_ballast import SPACING_M
-from outshine.transport.rail_deck_crossing import fit_deck_crossing
+from outshine.transport.rail_deck_crossing import _fit_formation, fit_deck_crossing
 from outshine.transport.rail_deck_routes import bridge_track_layout
 from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.rail_routes import surface_rail_courses, surface_rail_lines
@@ -131,6 +131,46 @@ class RailDiamondTest(unittest.TestCase):
         )
         self.assertGreater(
             sum(len(faces) for name, _, faces in hardware if name == "rail head"), 0
+        )
+        apron = outline.intersection(shapely.box(-5, -4, -1, 4), grid_size=1e-6)
+        extended_deck = replace(
+            deck, footprint=deck.footprint.union(apron, grid_size=1e-6)
+        )
+        ground_outline = outline.difference(extended_deck.footprint, grid_size=1e-6)
+        diamond = layout.diamonds[0]
+        combined = replace(
+            layout,
+            diamonds=(
+                replace(
+                    diamond,
+                    axes=tuple(
+                        shapely.LineString([*track.coords[:-1], *axis.coords])
+                        for track, axis in zip(tracks, diamond.axes, strict=True)
+                    ),
+                ),
+            ),
+        )
+        inputs = (
+            ground_outline,
+            combined,
+            extended_deck,
+            tracks,
+            lambda xy: np.zeros(len(xy)),
+            (),
+            (),
+            np.array([[-1.0, 0.0]]),
+            layout,
+        )
+        self.assertIsNone(_fit_formation(*inputs))
+        joined, products = _fit_formation(*inputs, deck_bed=apron)
+        point = np.array([[-2.0, 0.0]])
+        np.testing.assert_allclose(
+            joined.surface.partition_heights(point), 0.98, atol=2e-7
+        )
+        infill = [(p, f) for material, p, f in products if material == "rail ballast"]
+        [ballast] = infill
+        np.testing.assert_allclose(
+            indexed_surface_elevations(ballast)(point), 0.98, atol=2e-7
         )
         neighbour = shapely.LineString([(-42, 0.03), (-8, 0.03)])
         conflicting = replace(deck, tracks=(*tracks, neighbour))

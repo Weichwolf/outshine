@@ -184,23 +184,46 @@ def _fit_joint_component(
     )
     if not owned:
         return None
-    ground = _ballast_outline(layout.axes).intersection(extent, grid_size=GRID_M)
-    ground = ground.difference(blocked.union(occupied), grid_size=GRID_M)
+    bed_area = _ballast_outline(layout.axes).intersection(extent, grid_size=GRID_M)
+    ground = bed_area.difference(blocked.union(occupied), grid_size=GRID_M)
     ground = ground.difference(deck.footprint, grid_size=GRID_M)
     contacts = np.asarray([track.coords[end] for track in owned for end in (0, -1)])
     contacts = contacts[shapely.dwithin(ground, shapely.points(contacts), GRID_M)]
     if not len(contacts):
         return None
     return _fit_formation(
-        ground, layout, deck, owned, height, tunnels, overpasses, contacts, layout
+        ground,
+        layout,
+        deck,
+        owned,
+        height,
+        tunnels,
+        overpasses,
+        contacts,
+        layout,
+        deck_bed=bed_area.intersection(deck.footprint, grid_size=GRID_M),
     )
 
 
 def _fit_formation(
-    outline, combined, deck, owned, height, tunnels, overpasses, contacts, layout
+    outline,
+    combined,
+    deck,
+    owned,
+    height,
+    tunnels,
+    overpasses,
+    contacts,
+    layout,
+    *,
+    deck_bed=None,
 ):
     deck_z = deck.elevation + BALLAST_DEPTH
     support = _ballast_outline(owned).intersection(deck.footprint, grid_size=GRID_M)
+    infill = None
+    if deck_bed is not None:
+        support = support.union(deck_bed, grid_size=GRID_M)
+        infill = deck_bed.difference(_ballast_outline(deck.tracks), grid_size=GRID_M)
     domain = outline.union(support, grid_size=GRID_M)
     if domain.geom_type != "Polygon":
         pieces = [
@@ -265,4 +288,6 @@ def _fit_formation(
         open_ends=(seam,),
         deck_hardware=tuple((id(deck), track) for track in owned),
     )
-    return formation, switch_meshes(hardware, combined, domain, bed)
+    return formation, switch_meshes(
+        hardware, combined, domain, bed, ballast_infill=infill
+    )

@@ -7,6 +7,7 @@ import shapely
 
 from outshine.terrain.ground_surface import clip_route_areas, project_triangles
 
+from .elevated_rail import BALLAST_DEPTH
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
 from .tram_rails import FLANGEWAY_WIDTH_M, RAIL_HEAD_WIDTH_M, track_strips
@@ -214,7 +215,9 @@ def drape_section(triangles, index, outline, low, high):
     return np.vstack((points, sides)), np.vstack((faces, side_faces.reshape(-1, 3)))
 
 
-def switch_meshes(hardware, layout, outline, mesh, recipe=DEFAULT_RECIPE):
+def switch_meshes(
+    hardware, layout, outline, mesh, recipe=DEFAULT_RECIPE, *, ballast_infill=None
+):
     triangles = mesh.vertices[mesh.triangles]
     tree = shapely.STRtree(shapely.polygons(triangles[:, :, :2]))
     stem = recipe.sleeper_height_m
@@ -227,7 +230,15 @@ def switch_meshes(hardware, layout, outline, mesh, recipe=DEFAULT_RECIPE):
         ("rail head", web, stem + SECTION[2, 1], stem + SECTION[5, 1]),
         ("rail head", hardware.heads, stem + SECTION[5, 1], stem + SECTION[6, 1]),
     )
-    return [
+    meshes = [
         (material, *drape_section(triangles, tree, area, low, high))
         for material, area, low, high in sections
     ]
+    if ballast_infill is not None and not ballast_infill.is_empty:
+        meshes.append(
+            (
+                "rail ballast",
+                *drape_section(triangles, tree, ballast_infill, -BALLAST_DEPTH, 0.0),
+            )
+        )
+    return meshes
