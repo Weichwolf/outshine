@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from math import radians, tan
 from types import SimpleNamespace
 
@@ -94,6 +95,20 @@ class RailDiamondTest(unittest.TestCase):
         )
         self.assertGreater(
             sum(len(faces) for name, _, faces in hardware if name == "rail head"), 0
+        )
+        neighbour = shapely.LineString([(-42, 0.03), (-8, 0.03)])
+        conflicting = replace(deck, tracks=(*tracks, neighbour))
+        self.assertIsNone(
+            fit_deck_crossing(
+                outline,
+                layout,
+                (conflicting,),
+                shapely.box(-42, -14, 42, 14),
+                lambda xy: np.zeros(len(xy)),
+                (),
+                (),
+                (),
+            )
         )
 
     def _fixture(self, *, segmented=False, perpendicular=False, turnout=False):
