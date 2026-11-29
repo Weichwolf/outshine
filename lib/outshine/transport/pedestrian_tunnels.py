@@ -17,16 +17,24 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 
-from .bridge_passages import route_sections
+from .bridge_passages import GRADE_CHANGE_PER_M, route_sections
 from .elevated_rail import BALLAST_WIDTH
 from .heights import _face_gradients
 from .passage_pavement import (
+    MAXIMUM_GRADE,
     GroundSections,
     profile_triangles,
     profile_vertices,
     sample_profile,
 )
-from .road_tunnels import LINING_DEPTH, TerrainTunnel, draw_terrain_tunnel, wall_panels
+from .road_tunnels import (
+    LINING_DEPTH,
+    TerrainTunnel,
+    draw_terrain_tunnel,
+    fit_tunnel,
+    road_sources,
+    wall_panels,
+)
 from .route_tiles import geography
 from .stair_guards import draw_guard_run
 from .stairs import fit_stairway
@@ -105,7 +113,7 @@ def _paths(graph, project):
             start = contacts.get((domain, axis.coords[0]))
             end = contacts.get((domain, axis.coords[-1]))
             if start is not None and end is not None:
-                yield axis, start, end
+                yield axis, start, end, domain[1] or -1
 
 
 def _upper_crossings(features, buildings, extent):
@@ -215,6 +223,64 @@ def _fit(line, domain, protected, occupied, index, ground):
     return PedestrianTunnel(bore, cuts, stairs, landings, guard_exclusion)
 
 
+def _road_companions(features):
+    roads, _, _ = road_sources(features)
+    by_layer = defaultdict(list)
+    for (kind, level), parts in sorted(roads.items()):
+        lines = sorted(parts, key=lambda line: line.wkb)
+        merged = shapely.line_merge(shapely.MultiLineString(lines))
+        reach = (ROAD_WIDTH[kind] + WIDTH) / 2 + WIDTH
+        for axis in shapely.get_parts(merged):
+            by_layer[level].append((axis, reach))
+    return by_layer
+
+
+def _follows_road(bore, roads):
+    ends = np.asarray(bore.coords)[[0, -1]]
+    for road, reach in roads:
+        if abs(road.length - bore.length) > 2 * reach:
+            continue
+        own = np.asarray(road.coords)[[0, -1]]
+        gap = min(
+            np.linalg.norm(ends - own, axis=1).max(),
+            np.linalg.norm(ends - own[::-1], axis=1).max(),
+        )
+        if gap <= reach and road.buffer(reach).covers(bore):
+            return True
+    return False
+
+
+def _ramped_bore(
+    bore, start, end, domain, protected, occupied, terrain, ground, height, lattice
+):
+    reach = (HEADROOM + LINING_DEPTH) / MAXIMUM_GRADE
+    reach += 2 * MAXIMUM_GRADE / GRADE_CHANGE_PER_M
+    limits = [
+        approach_lengths(path, WIDTH, reach, protected, domain) for path in (start, end)
+    ]
+    if not all(len(lengths) for lengths in limits):
+        return None
+    routes = tunnel_routes(bore, [[lengths[-1]] for lengths in limits], start, end)
+    ((route, stations),) = routes
+    tunnel = fit_tunnel(
+        route,
+        WIDTH,
+        stations,
+        domain,
+        protected,
+        occupied,
+        terrain,
+        ground,
+        height,
+        lattice,
+        None,
+        clearance=(HEADROOM, HEADROOM),
+    )
+    if tunnel is None:
+        return None
+    return PedestrianTunnel(tunnel, tunnel.openings, (), (), shapely.Polygon())
+
+
 def plan_pedestrian_tunnels(
     graph, project, features, domain, buildings, occupied, vertices, quads, height
 ):
@@ -225,8 +291,26 @@ def plan_pedestrian_tunnels(
     faces = terrain_triangles(quads)
     terrain = shapely.STRtree(shapely.polygons(vertices[faces, :2]))
     ground = GroundSections(vertices, quads, height, ())
+    roads = _road_companions(features)
     tunnels = []
-    for bore, start, end in paths:
+    for bore, start, end, level in paths:
+        if _follows_road(bore, roads[level]):
+            ramped = _ramped_bore(
+                bore,
+                start,
+                end,
+                domain,
+                protected,
+                occupied,
+                terrain,
+                ground,
+                height,
+                (vertices, faces),
+            )
+            if ramped is not None:
+                tunnels.append(ramped)
+                occupied = occupied.union(ramped.bore.footprint)
+                continue
         lengths = [
             approach_lengths(path, WIDTH, SEARCH_REACH, protected, domain)
             for path in (start, end)
