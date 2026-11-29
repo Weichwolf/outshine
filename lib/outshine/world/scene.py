@@ -7,8 +7,6 @@ from functools import cached_property, partial
 
 import numpy as np
 import shapely
-from astral import Observer
-from astral.sun import azimuth, elevation
 
 from outshine.buildings.facade import FacadeView
 from outshine.materials.aeolian_sand import (
@@ -118,6 +116,7 @@ from outshine.water.water_surface import water_bodies
 from outshine.water.waves import water_waves
 from outshine.weather.air_profile import aerosol_extinction, direct_sun_transmission
 from outshine.weather.cloud_profile import cloud_profile
+from outshine.world.celestial import celestial_bodies
 from outshine.world.dry_pan import mapped_dry_pan
 from outshine.world.mesh import assemble, terrain_grid
 from outshine.world.regional import (
@@ -517,7 +516,6 @@ class ReferenceScene:
             self.local.shore, domain, source=self.source, optics=self.water_optics
         )
         self.look = direction(place["heading_deg"], place["pitch_deg"])
-        observer = Observer(place["latitude"], place["longitude"])
         self.mineral_shore = (
             mineral_shore(
                 self.local.shore,
@@ -564,7 +562,6 @@ class ReferenceScene:
             if atlas is not None
             else None
         )
-        self.sun = direction(azimuth(observer, utc), elevation(observer, utc))
         self.weather = place.get("weather", config.get("weather", "clear"))
         self.water_waves = water_waves(
             self.detail_frame,
@@ -595,6 +592,10 @@ class ReferenceScene:
             z, self.support = max(hits)
             z += config["eye_height_m"]
         self.eye = np.array([*xy, z])
+        self.celestial = celestial_bodies(
+            place["latitude"], place["longitude"], z + self.source.datum, utc
+        )
+        self.sun = self.celestial.sun.direction
         self.submerged = None
         if contact is not None and z < contact[0]:
             level, body = contact

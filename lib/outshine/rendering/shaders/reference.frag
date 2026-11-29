@@ -90,6 +90,8 @@ flat in vec2 rotation;
 out vec4 colour;
 uniform vec3 eye;
 uniform vec3 sun;
+uniform float sunHalfAngleRad = kSunHalfAngleRad;
+uniform float solarIrradianceScale = 1.;
 uniform vec4 surface;
 uniform float metalness;
 uniform float diffuseTransmission;
@@ -189,7 +191,7 @@ float localDepthVisibility(sampler2DShadow depthMap, sampler2D rawDepth, vec3 uv
   vec3 up = normalize(vec3(projection[0][1], projection[1][1], projection[2][1]));
   vec2 receiverPlane = vec2(dot(normal, right), dot(normal, up)) *
                        (span.x / (facing * span.y));
-  float angularRadius = tan(kSunHalfAngleRad);
+  float angularRadius = tan(sunHalfAngleRad);
   float searchRadius = angularRadius * kLocalBlockerReachM / span.x;
   float totalGap = 0.;
   int blockers = 0;
@@ -258,7 +260,7 @@ float sunVisibility(vec3 position, vec3 normal) {
 vec3 reflectedSky(vec3 ray) {
   ivec2 res=textureSize(skyView,0);
   SkyViewSample s=skyViewSample(6360.,eyeKm,SkyViewLook(ray.z,skyLightViewCos(ray,vec3(0.,0.,1.),sun)), MediumLutSize(float(res.x),float(res.y)));
-  return texture(skyView,vec2(s.Uv.U,s.Uv.V)).rgb*(2.5/1.2);
+  return texture(skyView,vec2(s.Uv.U,s.Uv.V)).rgb*(2.5/1.2)*solarIrradianceScale;
 }
 
 vec3 reflectedEnvironment(vec3 ray, vec3 flatRay) {
@@ -477,7 +479,8 @@ void main(){
   MediumUv hazeUv = skyViewAtmosphereSample(air.BottomRadiusKm, eyeKm,
       SkyViewLook(ray.z, skyLightViewCos(ray, vec3(0., 0., 1.), sun)),
       MediumLutSize(float(skySize.x), float(skySize.y)));
-  vec3 airlight = texture(skyView, vec2(hazeUv.U, hazeUv.V)).rgb * (2.5 / 1.2);
+  vec3 airlight = texture(skyView, vec2(hazeUv.U, hazeUv.V)).rgb *
+                  (2.5 / 1.2) * solarIrradianceScale;
   light = mix(airlight, light, transmission);
   if (cloudVeil.z > 0.) {
     float cloudDepth = cloudVeilDepth(cloudVeil, eyeKm, ray.z, 0., distanceKm);
