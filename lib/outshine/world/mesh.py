@@ -1006,6 +1006,11 @@ def ground_surfaces(
             quads,
             height,
         )
+    for passage in meshes.pedestrian_tunnels:
+        if (bridge := passage.bridge) is not None:
+            roads[bridge.material] = roads[bridge.material].union(
+                bridge.footprint, grid_size=1e-6
+            )
     cuts = shapely.union_all(
         [
             *(tunnel.openings for tunnel in (*tunnels, *meshes.pedestrian_tunnels)),
@@ -2149,6 +2154,12 @@ def assemble(
     profiled_walks = {
         shapely.normalize(deck.source) for deck in meshes.pedestrian_overpasses
     }
+    layered_walks = {
+        axis
+        for passage in meshes.pedestrian_tunnels
+        if (bridge := passage.bridge) is not None
+        for axis in (bridge.upper, bridge.lower)
+    }
     replaced.update(funicular_outlines)
     for name, geom, prop in source.features:
         if (
@@ -2163,6 +2174,18 @@ def assemble(
             ):
                 continue
             geometry = shapely.make_valid(geom) if not geom.is_valid else geom
+            if (
+                layered_walks
+                and prop.get("class") == "path"
+                and (prop.get("brunnel") == "bridge" or prop.get("layer") == -1)
+            ):
+                geometry = shapely.union_all(
+                    [
+                        part
+                        for part in shapely.get_parts(geometry)
+                        if shapely.normalize(part) not in layered_walks
+                    ]
+                )
             if (
                 profiled_walks
                 and prop.get("class") == "path"

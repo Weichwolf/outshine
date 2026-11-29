@@ -419,6 +419,10 @@ def prepare_tunnel(
     sectioned = route_sections(
         line, width, spread_miters=rail_floor, width_profile=width_profile
     )
+    if sectioned is None and not rail_floor:
+        sectioned = route_sections(
+            line, width, spread_miters=True, width_profile=width_profile
+        )
     if sectioned is None:
         return None
     if (

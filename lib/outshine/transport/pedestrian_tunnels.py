@@ -1,7 +1,7 @@
 """Connect mapped outdoor foot tunnels to their surface paths."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from types import SimpleNamespace
 
@@ -13,11 +13,13 @@ from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     at_grade_width,
+    path_material,
     route_area,
     terrain_triangles,
 )
 
 from .bridge_passages import GRADE_CHANGE_PER_M, route_sections
+from .bridges import edge_guards
 from .elevated_rail import BALLAST_WIDTH
 from .heights import _face_gradients
 from .passage_pavement import (
@@ -35,6 +37,7 @@ from .road_tunnels import (
     road_sources,
     wall_panels,
 )
+from .route_graph import NON_PUBLIC
 from .route_tiles import geography
 from .stair_guards import draw_guard_run
 from .stairs import fit_stairway
@@ -45,7 +48,17 @@ WIDTH = ROAD_WIDTH["path"]
 LANDING_REACH = 1.2
 LANDING_MAX_GRADE = 0.12
 SEARCH_REACH = 18.0
+BRIDGE_SEARCH_REACH = 32.0
 SEAM_TOLERANCE = 4e-6
+
+
+@dataclass(frozen=True, slots=True)
+class WalkBridgeCover:
+    upper: shapely.LineString
+    lower: shapely.LineString
+    footprint: shapely.Polygon
+    ends: tuple[shapely.LineString, shapely.LineString]
+    material: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +68,114 @@ class PedestrianTunnel:
     stairs: tuple
     landings: tuple
     guard_exclusion: shapely.Geometry
+    bridge: WalkBridgeCover | None = None
+
+
+def _walk_layers(features, extent):
+    ground, lower, upper = defaultdict(dict), {}, {}
+    for name, geometry, tags in features:
+        if (
+            name != "transportation"
+            or tags.get("class") != "path"
+            or tags.get("subclass") not in {"footway", "path", "pedestrian"}
+            or tags.get("access") in NON_PUBLIC
+            or tags.get("foot") in NON_PUBLIC
+            or tags.get("indoor")
+            or tags.get("level") is not None
+        ):
+            continue
+        level, role = tags.get("layer", 0), tags.get("brunnel")
+        for line in shapely.get_parts(geometry):
+            if line.geom_type != "LineString" or line.is_empty or line.is_closed:
+                continue
+            key = shapely.normalize(line)
+            if role == "bridge" and level >= 0 and extent.covers(line):
+                upper[key] = path_material(tags)
+            elif not role and level == -1 and extent.covers(line):
+                lower[key] = any(
+                    tags.get(mode) in {1, "yes", "designated"}
+                    for mode in ("wheelchair", "bicycle", "horse")
+                )
+            elif not role and level == 0:
+                ground[line.coords[0]][key] = line
+                ground[line.coords[-1]][key] = shapely.reverse(line)
+    return ground, lower, upper
+
+
+def _walk_approaches(axis, ground):
+    branches = [
+        ground.get(endpoint, {}) for endpoint in (axis.coords[0], axis.coords[-1])
+    ]
+    if any(len(lines) != 1 for lines in branches):
+        return ()
+    a, b = (next(iter(lines.values())) for lines in branches)
+    return (a, b) if not a.equals(b) else ()
+
+
+def _layered_paths(features, extent, graph, project):
+    ground, lower, upper = _walk_layers(features, extent)
+    if not lower or not upper:
+        return
+    portals = defaultdict(set)
+    for portal in graph.portals:
+        _, layer, role, _, _ = portal.structure.domain
+        if (role == "bridge" or (layer == -1 and not role)) and (
+            "walk" in portal.enter_modes and "walk" in portal.exit_modes
+        ):
+            lon, lat = geography(portal.structure.point)
+            xy = project(np.asarray([lon]), np.asarray([lat]))[0]
+            portals[role].add(tuple(np.round(xy, 6)))
+
+    def connected(axis, role):
+        return all(
+            tuple(np.round(end, 6)) in portals[role]
+            for end in (axis.coords[0], axis.coords[-1])
+        )
+
+    bridges = shapely.STRtree(list(upper))
+    for axis, step_free in lower.items():
+        if not connected(axis, ""):
+            continue
+        hits = bridges.query(axis, "crosses")
+        if len(hits) != 1:
+            continue
+        bridge = bridges.geometries[hits[0]]
+        approaches = _walk_approaches(axis, ground)
+        if not approaches or not connected(bridge, "bridge"):
+            continue
+        layout = route_sections(bridge, WIDTH, spread_miters=True)
+        if layout is None:
+            continue
+        _, sections, _, footprint = layout
+        cover = WalkBridgeCover(
+            bridge,
+            axis,
+            footprint,
+            (shapely.LineString(sections[0]), shapely.LineString(sections[-1])),
+            upper[bridge],
+        )
+        yield axis, approaches, cover, step_free
+
+
+def _outside_bridge(line, footprint):
+    buffered = footprint.buffer(WIDTH / 2 + 1e-4)
+    if not buffered.covers(shapely.Point(line.coords[0])):
+        return line, ()
+    parts = [
+        part
+        for part in shapely.get_parts(line.difference(buffered))
+        if part.geom_type == "LineString"
+    ]
+    if not parts:
+        return None, ()
+    first = min(
+        line.project(shapely.Point(endpoint))
+        for part in parts
+        for endpoint in (part.coords[0], part.coords[-1])
+    )
+    if first > 2 * WIDTH:
+        return None, ()
+    return substring(line, first, line.length), tuple(substring(line, 0, first).coords)
 
 
 def _paths(graph, project):
@@ -281,11 +402,46 @@ def _ramped_bore(
     return PedestrianTunnel(tunnel, tunnel.openings, (), (), shapely.Polygon())
 
 
+def _layered_passage(axis, approaches, bridge, step_free, context):
+    domain, protected, occupied, terrain, ground, height, lattice = context
+    (start, a), (end, b) = (
+        _outside_bridge(side, bridge.footprint) for side in approaches
+    )
+    if start is None or end is None or bridge.footprint.intersects(occupied):
+        return None
+    extended = shapely.LineString([*a[:0:-1], *axis.coords, *b[1:]])
+    protected = protected.union(bridge.footprint)
+    if step_free:
+        fitted = _ramped_bore(
+            extended,
+            start,
+            end,
+            domain,
+            protected,
+            occupied,
+            terrain,
+            ground,
+            height,
+            lattice,
+        )
+        return None if fitted is None else replace(fitted, bridge=bridge)
+    lengths = [
+        approach_lengths(path, WIDTH, BRIDGE_SEARCH_REACH, protected, domain)
+        for path in (start, end)
+    ]
+    for line, _ in tunnel_routes(extended, lengths, start, end):
+        fitted = _fit(line, domain, protected, occupied, terrain, ground)
+        if fitted is not None:
+            return replace(fitted, bridge=bridge)
+    return None
+
+
 def plan_pedestrian_tunnels(
     graph, project, features, domain, buildings, occupied, vertices, quads, height
 ):
     paths = tuple(_paths(graph, project))
-    if not paths:
+    layered = tuple(_layered_paths(features, domain, graph, project))
+    if not paths and not layered:
         return ()
     protected = _upper_crossings(features, buildings, domain)
     faces = terrain_triangles(quads)
@@ -321,11 +477,36 @@ def plan_pedestrian_tunnels(
                 tunnels.append(tunnel)
                 occupied = occupied.union(tunnel.bore.footprint).union(tunnel.openings)
                 break
+    for axis, approaches, bridge, step_free in layered:
+        context = (
+            domain,
+            protected,
+            occupied,
+            terrain,
+            ground,
+            height,
+            (vertices, faces),
+        )
+        fitted = _layered_passage(axis, approaches, bridge, step_free, context)
+        if fitted is not None:
+            tunnels.append(fitted)
+            occupied = shapely.union_all(
+                [occupied, bridge.footprint, fitted.bore.footprint, fitted.openings]
+            )
     return tuple(tunnels)
 
 
 def draw_pedestrian_tunnel(meshes, tunnel, height):
     draw_terrain_tunnel(meshes, tunnel.bore, height, floor_material="sidewalk")
+    if tunnel.bridge is not None:
+        bridge = tunnel.bridge
+        edge_guards(
+            meshes,
+            shapely.orient_polygons(bridge.footprint),
+            SimpleNamespace(height=height),
+            bridge.ends,
+            all_edges=True,
+        )
     for stair, landing in zip(tunnel.stairs, tunnel.landings, strict=True):
         meshes.add("sidewalk", landing.vertices, landing.triangles)
         xy = stair.sections
