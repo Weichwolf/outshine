@@ -80,6 +80,7 @@ class TunnelSection:
     footprint: shapely.Polygon
     required: np.ndarray
     sections: np.ndarray
+    coverable: np.ndarray | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -345,19 +346,41 @@ def prepare_tunnel(
     lattice,
     *,
     rail_floor=False,
+    approach_width=None,
 ):
-    sectioned = route_sections(line, width, spread_miters=rail_floor)
+    bore_start, bore_end = bore_stations
+    width_profile = None
+    if approach_width is not None:
+        if not 0 < approach_width <= width:
+            raise ValueError("Invalid tunnel approach width")
+        flare = width / 2
+        width_profile = (
+            [
+                0,
+                max(0, bore_start - flare),
+                bore_start,
+                bore_end,
+                min(line.length, bore_end + flare),
+                line.length,
+            ],
+            [
+                approach_width,
+                approach_width,
+                width,
+                width,
+                approach_width,
+                approach_width,
+            ],
+        )
+    sectioned = route_sections(
+        line, width, spread_miters=rail_floor, width_profile=width_profile
+    )
     if sectioned is None:
         return None
     station, sections, cells, footprint = sectioned
     if not domain.covers(footprint) or footprint.intersects(occupied):
         return None
-    guides = SimpleNamespace(sections=sections, station=station, stair_contacts=())
-    pavement = sample_profile(guides, ground)
-    if rail_floor:
-        pavement = replace(pavement, offsets=np.zeros_like(pavement.offsets))
     must_cover = shapely.intersects(cells, protected)
-    bore_start, bore_end = bore_stations
     middle = (bore_start + bore_end) / 2
     cover_start = max(bore_start, middle - width)
     cover_end = min(bore_end, middle + width)
@@ -367,8 +390,20 @@ def prepare_tunnel(
         return None
     required = np.zeros(len(cells), dtype=bool)
     required[indices[0] : indices[-1] + 1] = True
+    coverable = None
+    if width_profile is not None:
+        full_width = np.interp(station, *width_profile) >= width - 1e-6
+        coverable = full_width[:-1] & full_width[1:]
+        if not coverable[required].all():
+            return None
+    guides = SimpleNamespace(sections=sections, station=station, stair_contacts=())
+    pavement = sample_profile(guides, ground)
+    if rail_floor:
+        pavement = replace(pavement, offsets=np.zeros_like(pavement.offsets))
     cover = ground_cover_constraints(pavement, terrain, height, *lattice)
-    return TunnelSection(station, pavement, cover, cells, footprint, required, sections)
+    return TunnelSection(
+        station, pavement, cover, cells, footprint, required, sections, coverable
+    )
 
 
 def fit_tunnel(
@@ -430,6 +465,8 @@ def tunnel_surface(section, z, clearance, displacement=None, lift=None):
     by_panel = np.full(len(cells), np.inf)
     np.minimum.at(by_panel, cover.sections.min(axis=1), air)
     covered = by_panel >= clearance + LINING_DEPTH - 1e-6
+    if section.coverable is not None:
+        covered &= section.coverable
     if not np.all(covered[section.required]):
         return None
     first, last = np.flatnonzero(section.required)[[0, -1]]

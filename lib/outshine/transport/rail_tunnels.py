@@ -12,6 +12,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import terrain_triangles
 
+from .elevated_rail import BALLAST_WIDTH
 from .passage_pavement import GroundSections
 from .rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from .rail_hardware import bake_rail_sleepers, build_rail_hardware
@@ -213,24 +214,26 @@ def _prepare_bore(
         first.approach,
         last.approach,
     )
-    section = prepare_tunnel(
-        line,
-        RAIL_BORE_WIDTH_M,
-        stations,
-        extent,
-        covers,
-        occupied,
-        terrain,
-        ground,
-        height,
-        lattice,
-        rail_floor=True,
-    )
-    if section is None:
-        return None
-    prior = section.pavement.prior.copy()
-    prior[[0, -1]] = first.elevation, last.elevation
-    return replace(section, pavement=replace(section.pavement, prior=prior))
+    for approach_width in (None, BALLAST_WIDTH):
+        section = prepare_tunnel(
+            line,
+            RAIL_BORE_WIDTH_M,
+            stations,
+            extent,
+            covers,
+            occupied,
+            terrain,
+            ground,
+            height,
+            lattice,
+            rail_floor=True,
+            approach_width=approach_width,
+        )
+        if section is not None:
+            prior = section.pavement.prior.copy()
+            prior[[0, -1]] = first.elevation, last.elevation
+            return replace(section, pavement=replace(section.pavement, prior=prior))
+    return None
 
 
 def _fit_bores(sections, grades, terrain, lattice, frozen, guides):

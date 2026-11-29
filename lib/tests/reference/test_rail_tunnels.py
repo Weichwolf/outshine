@@ -4,9 +4,10 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.transport.elevated_rail import BALLAST_WIDTH
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_routes import surface_rail_courses
-from outshine.transport.rail_tunnels import RAIL_BORE_CLEARANCE_M
+from outshine.transport.rail_tunnels import RAIL_BORE_CLEARANCE_M, RAIL_BORE_WIDTH_M
 from outshine.transport.route_graph import route_graph
 from outshine.world.mesh import assemble
 from outshine.world.scene import support_height
@@ -16,7 +17,7 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailTunnelTest(unittest.TestCase):
-    def _scene(self, tracks, peak):
+    def _scene(self, tracks, peak, *, beside=None, lateral_scale=1.0):
         rail = {"class": "rail", "subclass": "rail"}
         tunnel = {"brunnel": "tunnel", "layer": -1}
         ways = []
@@ -29,11 +30,17 @@ class RailTunnelTest(unittest.TestCase):
                 ]
             )
         ways.append(way(7, [(64, 10), (64, 118)], {"class": "secondary"}))
+        if beside is not None:
+            ways.append(way(8, beside, rail))
         graph = route_graph({WEST: layer(*ways, extent=128)})
-        courses = tuple(surface_rail_courses(graph, metric))
+
+        def project(lon, lat):
+            return metric(lon, lat) * [1, lateral_scale]
+
+        courses = tuple(surface_rail_courses(graph, project))
         return SimpleNamespace(
             height=lambda xy: peak * np.maximum(0, 1 - np.abs(xy[:, 0]) / 29),
-            metric=metric,
+            metric=project,
             transport_graph=graph,
             surface_rail_courses=courses,
             surface_rail_lines=tuple(line for _, line in courses),
@@ -41,7 +48,8 @@ class RailTunnelTest(unittest.TestCase):
                 (
                     "transportation",
                     shapely.LineString(
-                        (np.asarray(entry["geometry"]["coordinates"]) - 64) * [1, -1]
+                        (np.asarray(entry["geometry"]["coordinates"]) - 64)
+                        * [1, -lateral_scale]
                     ),
                     entry["properties"],
                 )
@@ -105,3 +113,23 @@ class RailTunnelTest(unittest.TestCase):
             self.assertGreaterEqual(
                 float((road(centre) - roof(centre))[0]), 0.30 - 1e-6
             )
+
+    def test_open_approach_passes_a_parallel_track_without_reducing_bore_width(self):
+        scene = self._scene((64,), 8, beside=[(106, 68), (123, 68)], lateral_scale=0.85)
+        world = assemble(scene, 61)
+        [tunnel] = world.rail_tunnels
+        points = tunnel.bore.points
+        widths = np.linalg.norm(points[:, 0, :2] - points[:, -1, :2], axis=1)
+        first, last = tunnel.bore.covered
+        np.testing.assert_allclose(widths[[0, -1]], BALLAST_WIDTH)
+        np.testing.assert_allclose(widths[first : last + 1], RAIL_BORE_WIDTH_M)
+        first_track = indexed_surface_elevations(world["rail ballast"])
+        stations = np.linspace(42.5, 54.5, 25)
+        for y in (0, -3.4):
+            self.assertTrue(
+                np.isfinite(
+                    first_track(np.c_[stations, np.full_like(stations, y)])
+                ).all()
+            )
+        beside = shapely.box(42, -3.4 - BALLAST_WIDTH / 2, 59, -3.4 + BALLAST_WIDTH / 2)
+        self.assertFalse(tunnel.bore.openings.intersects(beside))
