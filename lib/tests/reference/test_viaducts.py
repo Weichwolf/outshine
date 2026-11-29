@@ -20,6 +20,41 @@ from outshine.world.mesh import Meshes, assemble
 
 
 class ViaductTest(unittest.TestCase):
+    def test_guards_follow_stepped_edges_and_leave_connected_mouths_open(self):
+        outline = shapely.Polygon(
+            [(-15, -5), (0, -5), (0, -7), (7, -7), (7, -5), (15, -5), (15, 5), (-15, 5)]
+        )
+        bridge = {"brunnel": "bridge", "layer": 1}
+        features = [
+            ("transportation", outline, bridge | {"class": "bridge"}),
+            (
+                "transportation",
+                shapely.LineString([(-18, 0), (18, 0)]),
+                bridge | {"class": "secondary"},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(2, -12), (2, 12)]),
+                {"class": "minor"},
+            ),
+        ]
+        ground = lambda xy: np.zeros(len(xy))
+        [deck] = local_viaducts(features, shapely.box(-20, -20, 20, 20), ground)
+        approach = SimpleNamespace(
+            span=deck,
+            mouth_edge=shapely.LineString([(-5, 5), (-3, 5)]),
+            deck_contact=shapely.box(-5, 4, -3, 5),
+        )
+        mesh = Meshes()
+        draw_viaduct(mesh, deck, ground, (approach,))
+        guard = indexed_surface_elevations(mesh["bridge metal"])
+        defended = np.array(
+            [[0.08, -6], [0.08, -4.92], [0.08, -6.92], [6.92, -6], [0, 4.92]]
+        )
+        np.testing.assert_allclose(guard(defended), deck.height(defended) + 1.05)
+        openings = np.array([[-14.92, 0], [14.92, 0], [-4, 4.92]])
+        self.assertTrue(np.isneginf(guard(openings)).all())
+
     def test_shared_road_deck_carries_rail_without_narrowing_the_lanes(self):
         outline = shapely.box(-44, -8, 44, 8)
         bridge = {"brunnel": "bridge", "layer": 1}

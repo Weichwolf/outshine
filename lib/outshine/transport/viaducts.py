@@ -10,7 +10,7 @@ from scipy.optimize import linprog
 
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.ground_surface import ROAD_WIDTH, clip_route_areas, route_area
-from outshine.transport.bridges import edge_guards, slab
+from outshine.transport.bridges import DECK_EDGE_ALIGNMENT, edge_guards, slab
 from outshine.transport.road_grades import carriageway_width
 from outshine.transport.viaduct_tracks import (
     ViaductTrack,
@@ -388,6 +388,26 @@ def viaduct_columns(deck):
                 yield position, column
 
 
+def _guard_openings(outline, deck, approaches):
+    edges = np.asarray(outline.exterior.coords)
+    direction = deck.direction
+    stations = edges @ direction
+    start, stop = stations.min(), stations.max()
+    bands = min(outline.area / (2 * deck.length), deck.length / 4)
+    delta = np.diff(edges, axis=0)
+    transverse = abs(delta @ direction) < DECK_EDGE_ALIGNMENT * np.linalg.norm(
+        delta, axis=1
+    )
+    at_ends = (np.maximum(stations[:-1], stations[1:]) <= start + bands) | (
+        np.minimum(stations[:-1], stations[1:]) >= stop - bands
+    )
+    ends = [
+        shapely.LineString(edges[i : i + 2])
+        for i in np.flatnonzero(transverse & at_ends)
+    ]
+    return [*ends, *(a.mouth_edge for a in approaches)]
+
+
 def draw_viaduct(meshes, deck, height, approaches=(), *, extent=None):
     if deck.supports is not None and extent is not None:
         target = meshes
@@ -399,9 +419,8 @@ def draw_viaduct(meshes, deck, height, approaches=(), *, extent=None):
 
         meshes = SimpleNamespace(add=add)
     outline = shapely.orient_polygons(deck.footprint)
-    pavement = shapely.union_all(
-        [deck.pavement, *(a.deck_contact for a in approaches if a.span is deck)]
-    )
+    approaches = tuple(a for a in approaches if a.span is deck)
+    pavement = shapely.union_all([deck.pavement, *(a.deck_contact for a in approaches)])
     walks = shapely.union_all([area for _, area in deck.walks])
     track_beds = draw_viaduct_tracks(meshes, deck, deck.lane_space.union(walks), extent)
     slab(
@@ -413,7 +432,14 @@ def draw_viaduct(meshes, deck, height, approaches=(), *, extent=None):
         paved=pavement.difference(walks.union(track_beds)),
         pedestrian=walks,
     )
-    edge_guards(meshes, outline, deck)
+    edge_guards(
+        meshes,
+        outline,
+        deck,
+        _guard_openings(outline, deck, approaches),
+        all_edges=True,
+        join_corners=True,
+    )
     for position, column in viaduct_columns(deck):
         if (
             deck.supports is not None
