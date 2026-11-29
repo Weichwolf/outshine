@@ -267,6 +267,33 @@ class RouteGraphTest(unittest.TestCase):
         self.assertEqual(route_graph({WEST: layer(bridge, blocked)}).portals, ())
         self.assertEqual(len(route_graph({WEST: layer(bridge, a)}).portals), 1)
 
+    def test_layered_cycleway_connects_only_in_its_mapped_direction(self):
+        cycleway = {"class": "path", "subclass": "cycleway", "foot": "no", "oneway": 1}
+        bridge = cycleway | {"brunnel": "bridge"}
+        graph = route_graph(
+            {
+                WEST: layer(
+                    way(1, [(1, 7), (5, 7)], cycleway),
+                    way(2, [(5, 7), (9, 7)], bridge | {"layer": 1}),
+                    way(3, [(9, 7), (14, 7)], bridge | {"layer": 2}),
+                )
+            }
+        )
+        (joint,) = graph.bridge_transitions("bicycle")
+        edges = set(graph.connections("bicycle"))
+        self.assertIn((joint.lower, joint.upper), edges)
+        self.assertNotIn((joint.upper, joint.lower), edges)
+        self.assertFalse(graph.bridge_transitions("walk"))
+        project = lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
+        (ramp,) = mapped_bridge_ramps(
+            graph,
+            project,
+            mapped_approaches(graph, project, mode="bicycle"),
+            mode="bicycle",
+        ).values()
+        self.assertTrue(ramp.entry)
+        self.assertFalse(ramp.exit)
+
     def test_access_and_construction_keep_source_evidence(self):
         tags = ROAD | {"access": "private", "foot": "yes", "horse": "no"}
         private = way(1, [(2, 8), (8, 8)], tags)
