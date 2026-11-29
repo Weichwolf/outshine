@@ -50,6 +50,7 @@ from outshine.vegetation.camelthorn import (
     camelthorn_stands,
     regional_camelthorn,
 )
+from outshine.vegetation.eucalypt import EUCALYPT_PROFILE, eucalypt_sites
 from outshine.vegetation.mangroves import MANGROVE_PROFILE, mangrove_sites
 from outshine.vegetation.mountain_birch import BIRCH_PROFILE, birch_sites
 from outshine.vegetation.redwood import REDWOOD_PROFILE, redwood_sites
@@ -83,6 +84,7 @@ class RegionalStands:
     mangroves: tuple[np.ndarray, np.ndarray] | None = None
     birches: tuple[np.ndarray, np.ndarray] | None = None
     camelthorns: tuple[CamelthornStand, ...] = ()
+    eucalypts: tuple[np.ndarray, np.ndarray] | None = None
 
 
 REGIONAL_LAND = (
@@ -625,6 +627,7 @@ def regional_stands(
     mangrove_atlas=None,
     birch=None,
     dry_pan=None,
+    eucalypt_atlas=None,
 ):
     reach = max(radius, crown_reach(focal)) + MIN_STEM_SPACING_M
     extent = box(-reach, -reach, reach, reach)
@@ -696,8 +699,20 @@ def regional_stands(
         if dry_pan is not None and dry_pan.standing_dead
         else ()
     )
+    eucalypts = (
+        eucalypt_sites(eucalypt_atlas, source, features, receipts, reach, seed)
+        if eucalypt_atlas is not None
+        else None
+    )
     return RegionalStands(
-        woodland, riverside, verges, redwoods, mangroves, birches, camelthorns
+        woodland,
+        riverside,
+        verges,
+        redwoods,
+        mangroves,
+        birches,
+        camelthorns,
+        eucalypts,
     )
 
 
@@ -757,6 +772,11 @@ def regional_meshes(
                     (stands.riverside, ("grass", "regional soil"), None),
                     (stands.redwoods, ("regional wood",), REDWOOD_PROFILE),
                     (stands.birches, ("regional wood",), BIRCH_PROFILE),
+                    (
+                        stands.eucalypts,
+                        ("regional soil", "regional wood", "grass", "scrub"),
+                        EUCALYPT_PROFILE,
+                    ),
                     (
                         stands.mangroves,
                         (
