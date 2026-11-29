@@ -1,0 +1,414 @@
+{
+  "white-sands": {
+    "glsl": {
+      "Sirius": {
+        "expected_pixel": [
+          488.2478444664265,
+          342.9968518767978
+        ],
+        "local_sky_code": 3.996,
+        "peak_minus_background": 186.94379999999998,
+        "peak_relative_to_background_plus_one": 38.41869495596477
+      },
+      "Betelgeuse": {
+        "expected_pixel": [
+          535.2765233693545,
+          54.39206328289811
+        ],
+        "local_sky_code": 3.0682,
+        "peak_minus_background": 118.93759999999999,
+        "peak_relative_to_background_plus_one": 30.23592743719581
+      },
+      "Rigel": {
+        "expected_pixel": [
+          678.9884838546719,
+          203.38352463890774
+        ],
+        "local_sky_code": 3.0682,
+        "peak_minus_background": 97.66699999999999,
+        "peak_relative_to_background_plus_one": 25.007423430509807
+      },
+      "Alnitak": {
+        "expected_pixel": [
+          599.9677583246691,
+          153.2815637797007
+        ],
+        "local_sky_code": 3.0682,
+        "peak_minus_background": 36.016,
+        "peak_relative_to_background_plus_one": 9.853055405338969
+      }
+    },
+    "blender": {
+      "Sirius": {
+        "expected_pixel": [
+          488.2478444664265,
+          342.9968518767978
+        ],
+        "local_sky_code": 1.353,
+        "peak_minus_background": 189.58279999999996,
+        "peak_relative_to_background_plus_one": 81.57067573310667
+      },
+      "Betelgeuse": {
+        "expected_pixel": [
+          535.2765233693545,
+          54.39206328289811
+        ],
+        "local_sky_code": 0.9278,
+        "peak_minus_background": 140.9496,
+        "peak_relative_to_background_plus_one": 74.11422346716465
+      },
+      "Rigel": {
+        "expected_pixel": [
+          678.9884838546719,
+          203.38352463890774
+        ],
+        "local_sky_code": 1.1404,
+        "peak_minus_background": 129.3782,
+        "peak_relative_to_background_plus_one": 61.44580452251915
+      },
+      "Alnitak": {
+        "expected_pixel": [
+          599.9677583246691,
+          153.2815637797007
+        ],
+        "local_sky_code": 1.1404,
+        "peak_minus_background": 63.4504,
+        "peak_relative_to_background_plus_one": 30.64417865819473
+      }
+    }
+  },
+  "karekare": {
+    "glsl": {
+      "Acrux": {
+        "expected_pixel": [
+          690.1101027224565,
+          199.9185612191254
+        ],
+        "local_sky_code": 4.923799999999999,
+        "peak_minus_background": 54.236599999999996,
+        "peak_relative_to_background_plus_one": 10.155710861271482
+      },
+      "Mimosa": {
+        "expected_pixel": [
+          712.2652089039123,
+          162.96421969748616
+        ],
+        "local_sky_code": 4.2086,
+        "peak_minus_background": 44.02,
+        "peak_relative_to_background_plus_one": 9.451407287946857
+      },
+      "Gacrux": {
+        "expected_pixel": [
+          743.3859620846507,
+          172.92650136192552
+        ],
+        "local_sky_code": 4.923799999999999,
+        "peak_minus_background": 37.472199999999994,
+        "peak_relative_to_background_plus_one": 7.325703095985685
+      },
+      "Imai": {
+        "expected_pixel": [
+          733.8557910804896,
+          198.88499745597048
+        ],
+        "local_sky_code": 4.923799999999999,
+        "peak_minus_background": 13.2928,
+        "peak_relative_to_background_plus_one": 3.243965022451805
+      }
+    },
+    "blender": {
+      "Acrux": {
+        "expected_pixel": [
+          690.1101027224565,
+          199.9185612191254
+        ],
+        "local_sky_code": 3.4212,
+        "peak_minus_background": 87.1014,
+        "peak_relative_to_background_plus_one": 20.700850447842214
+      },
+      "Mimosa": {
+        "expected_pixel": [
+          712.2652089039123,
+          162.96421969748616
+        ],
+        "local_sky_code": 2.706,
+        "peak_minus_background": 74.8848,
+        "peak_relative_to_background_plus_one": 21.20636805180788
+      },
+      "Gacrux": {
+        "expected_pixel": [
+          743.3859620846507,
+          172.92650136192552
+        ],
+        "local_sky_code": 2.4934,
+        "peak_minus_background": 64.3198,
+        "peak_relative_to_background_plus_one": 19.411805118222933
+      },
+      "Imai": {
+        "expected_pixel": [
+          733.8557910804896,
+          198.88499745597048
+        ],
+        "local_sky_code": 3.4212,
+        "peak_minus_background": 28.5828,
+        "peak_relative_to_background_plus_one": 7.464941644802316
+      }
+    }
+  },
+  "karekare-bright": {
+    "glsl": {
+      "Acrux": {
+        "expected_pixel": [
+          690.1101027224565,
+          199.9185612191254
+        ],
+        "local_sky_code": 12.1404,
+        "peak_minus_background": 50.7352,
+        "peak_relative_to_background_plus_one": 4.861008797296886
+      },
+      "Mimosa": {
+        "expected_pixel": [
+          712.2652089039123,
+          162.96421969748616
+        ],
+        "local_sky_code": 12.1404,
+        "peak_minus_background": 40.0882,
+        "peak_relative_to_background_plus_one": 4.050759489817661
+      },
+      "Gacrux": {
+        "expected_pixel": [
+          743.3859620846507,
+          172.92650136192552
+        ],
+        "local_sky_code": 12.1404,
+        "peak_minus_background": 34.327799999999996,
+        "peak_relative_to_background_plus_one": 3.612386228729719
+      },
+      "Imai": {
+        "expected_pixel": [
+          733.8557910804896,
+          198.88499745597048
+        ],
+        "local_sky_code": 12.1404,
+        "peak_minus_background": 11.0762,
+        "peak_relative_to_background_plus_one": 1.8429119357097197
+      }
+    },
+    "blender": {
+      "Acrux": {
+        "expected_pixel": [
+          690.1101027224565,
+          199.9185612191254
+        ],
+        "local_sky_code": 22.493399999999998,
+        "peak_minus_background": 72.95700000000001,
+        "peak_relative_to_background_plus_one": 4.105425353503538
+      },
+      "Mimosa": {
+        "expected_pixel": [
+          712.2652089039123,
+          162.96421969748616
+        ],
+        "local_sky_code": 22.2808,
+        "peak_minus_background": 60.30999999999999,
+        "peak_relative_to_background_plus_one": 3.590546716607676
+      },
+      "Gacrux": {
+        "expected_pixel": [
+          743.3859620846507,
+          172.92650136192552
+        ],
+        "local_sky_code": 22.2808,
+        "peak_minus_background": 50.46419999999999,
+        "peak_relative_to_background_plus_one": 3.1676316965052744
+      },
+      "Imai": {
+        "expected_pixel": [
+          733.8557910804896,
+          198.88499745597048
+        ],
+        "local_sky_code": 22.2086,
+        "peak_minus_background": 19.795400000000004,
+        "peak_relative_to_background_plus_one": 1.8529338262540611
+      }
+    }
+  },
+  "karekare-cloud": {
+    "glsl": {
+      "Acrux": {
+        "expected_pixel": [
+          690.1101027224565,
+          199.9185612191254
+        ],
+        "local_sky_code": 1.8556,
+        "peak_minus_background": 10.288799999999998,
+        "peak_relative_to_background_plus_one": 4.603025633842274
+      },
+      "Mimosa": {
+        "expected_pixel": [
+          712.2652089039123,
+          162.96421969748616
+        ],
+        "local_sky_code": 1.8556,
+        "peak_minus_background": 9.288799999999998,
+        "peak_relative_to_background_plus_one": 4.252836531727133
+      },
+      "Gacrux": {
+        "expected_pixel": [
+          743.3859620846507,
+          172.92650136192552
+        ],
+        "local_sky_code": 1.8556,
+        "peak_minus_background": 8.352999999999998,
+        "peak_relative_to_background_plus_one": 3.9251295699677824
+      },
+      "Imai": {
+        "expected_pixel": [
+          733.8557910804896,
+          198.88499745597048
+        ],
+        "local_sky_code": 1.8556,
+        "peak_minus_background": 3.2165999999999997,
+        "peak_relative_to_background_plus_one": 2.1264182658635664
+      }
+    },
+    "blender": {
+      "Acrux": {
+        "expected_pixel": [
+          690.1101027224565,
+          199.9185612191254
+        ],
+        "local_sky_code": 0.0,
+        "peak_minus_background": 17.651,
+        "peak_relative_to_background_plus_one": 18.651
+      },
+      "Mimosa": {
+        "expected_pixel": [
+          712.2652089039123,
+          162.96421969748616
+        ],
+        "local_sky_code": 0.0,
+        "peak_minus_background": 14.8636,
+        "peak_relative_to_background_plus_one": 15.8636
+      },
+      "Gacrux": {
+        "expected_pixel": [
+          743.3859620846507,
+          172.92650136192552
+        ],
+        "local_sky_code": 0.0,
+        "peak_minus_background": 10.9146,
+        "peak_relative_to_background_plus_one": 11.9146
+      },
+      "Imai": {
+        "expected_pixel": [
+          733.8557910804896,
+          198.88499745597048
+        ],
+        "local_sky_code": 0.0,
+        "peak_minus_background": 2.0,
+        "peak_relative_to_background_plus_one": 3.0
+      }
+    }
+  },
+  "belfort-orion": {
+    "glsl": {
+      "Betelgeuse": {
+        "expected_pixel": [
+          653.6854770426165,
+          120.18673473714588
+        ],
+        "local_sky_code": 4.2086,
+        "peak_minus_background": 213.81960000000004,
+        "peak_relative_to_background_plus_one": 42.05126137541759
+      },
+      "Rigel": {
+        "expected_pixel": [
+          731.8109383737279,
+          639.2570896330824
+        ],
+        "local_sky_code": 6.0642,
+        "peak_minus_background": 218.0802,
+        "peak_relative_to_background_plus_one": 31.87118145012882
+      },
+      "Alnitak": {
+        "expected_pixel": [
+          637.4036637764933,
+          401.4066236497052
+        ],
+        "local_sky_code": 5.136399999999999,
+        "peak_minus_background": 150.74319999999997,
+        "peak_relative_to_background_plus_one": 25.565412945701063
+      },
+      "Alnilam": {
+        "expected_pixel": [
+          674.8650368001839,
+          395.61847392468434
+        ],
+        "local_sky_code": 5.136399999999999,
+        "peak_minus_background": 142.7432,
+        "peak_relative_to_background_plus_one": 24.26171696760316
+      },
+      "Mintaka": {
+        "expected_pixel": [
+          712.0788419864746,
+          384.73426573303175
+        ],
+        "local_sky_code": 5.136399999999999,
+        "peak_minus_background": 99.9558,
+        "peak_relative_to_background_plus_one": 17.288996805944855
+      }
+    },
+    "blender": {
+      "Betelgeuse": {
+        "expected_pixel": [
+          653.6854770426165,
+          120.18673473714588
+        ],
+        "local_sky_code": 3.2086,
+        "peak_minus_background": 202.39999999999998,
+        "peak_relative_to_background_plus_one": 49.0920020909566
+      },
+      "Rigel": {
+        "expected_pixel": [
+          731.8109383737279,
+          639.2570896330824
+        ],
+        "local_sky_code": 5.702,
+        "peak_minus_background": 204.4424,
+        "peak_relative_to_background_plus_one": 31.504685168606386
+      },
+      "Alnitak": {
+        "expected_pixel": [
+          637.4036637764933,
+          401.4066236497052
+        ],
+        "local_sky_code": 3.6338,
+        "peak_minus_background": 163.2378,
+        "peak_relative_to_background_plus_one": 36.22763174932021
+      },
+      "Alnilam": {
+        "expected_pixel": [
+          674.8650368001839,
+          395.61847392468434
+        ],
+        "local_sky_code": 3.6338,
+        "peak_minus_background": 159.95299999999997,
+        "peak_relative_to_background_plus_one": 35.51875350684104
+      },
+      "Mintaka": {
+        "expected_pixel": [
+          712.0788419864746,
+          384.73426573303175
+        ],
+        "local_sky_code": 3.6338,
+        "peak_minus_background": 131.0974,
+        "peak_relative_to_background_plus_one": 29.291553368725452
+      }
+    }
+  },
+  "white_sands_top_of_view_integrated_starlight": {
+    "previous": 2.0530966555786033e-05,
+    "calibrated": 8.424111189193533e-10
+  }
+}
