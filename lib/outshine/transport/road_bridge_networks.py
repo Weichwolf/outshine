@@ -147,7 +147,24 @@ def _patch_contacts(index, xy, faces, area):
     return points, _contact_matrix(xy, faces, face[owner], points)
 
 
-def _floor_constraints(surface, ground, anchors, lower, water, source, slab_depth):
+def surface_overlay(surface, other, area):
+    first = shapely.polygons(surface.vertices[surface.triangles, :2])
+    second = shapely.polygons(other.vertices[other.triangles, :2])
+    i, j = shapely.STRtree(first).query(second, "intersects")
+    shared = shapely.intersection(shapely.intersection(second[i], first[j]), area)
+    valid = shapely.area(shared) > 1e-9
+    xy, owner = shapely.get_coordinates(shared[valid], return_index=True)
+    return xy, j[valid][owner], i[valid][owner]
+
+
+def face_height(surface, faces, xy):
+    triangle = surface.vertices[surface.triangles[faces]]
+    return (triangle_weights(triangle[:, :, :2], xy) * triangle[:, :, 2]).sum(axis=1)
+
+
+def _floor_constraints(
+    surface, ground, anchors, lower, water, source, slab_depth, clearance_floors
+):
     xy, faces = surface.vertices[:, :2], surface.triangles
     panels = shapely.polygons(xy[faces])
     index = shapely.STRtree(panels)
@@ -173,6 +190,15 @@ def _floor_constraints(surface, ground, anchors, lower, water, source, slab_dept
         probes, equations = _patch_contacts(index, xy, faces, area)
         systems.append(equations)
         thresholds.append(ground.height(probes) + clearance + slab_depth + 0.15)
+    for carried, area, clearance in clearance_floors:
+        if not area.intersects(shapely.box(*np.r_[xy.min(axis=0), xy.max(axis=0)])):
+            continue
+        probes, own, below = surface_overlay(surface, carried, area)
+        if len(probes):
+            systems.append(_contact_matrix(xy, faces, own, probes))
+            thresholds.append(
+                face_height(carried, below, probes) + clearance + slab_depth
+            )
     return panels, prior, vstack(systems, format="csc"), np.concatenate(thresholds)
 
 
@@ -246,6 +272,7 @@ def fit_bridge_surface(
     source,
     *,
     slab_depth=SLAB_DEPTH,
+    clearance_floors=(),
 ):
     xy, faces = surface.vertices[:, :2], surface.triangles
     anchor = shapely.union_all(anchor_edges)
@@ -257,7 +284,7 @@ def fit_bridge_surface(
     ):
         return None
     panels, target, floor, minimum = _floor_constraints(
-        surface, ground, anchor, lower, water, source, slab_depth
+        surface, ground, anchor, lower, water, source, slab_depth, clearance_floors
     )
     coefficients = _gradient_weights(xy, faces)
     centres = xy[faces].mean(axis=1)
