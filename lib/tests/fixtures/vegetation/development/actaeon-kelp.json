@@ -110,9 +110,9 @@
       "longitude": 146.99043277263988,
       "heading_deg": 215,
       "coastal_survey": "actaeon-reef",
-      "pitch_deg": -36,
-      "water_eye_offset_m": -7.4,
-      "exposure_ev": 1.6
+      "pitch_deg": -59,
+      "water_eye_offset_m": -8.7,
+      "exposure_ev": 2.3
     }
   ]
 }
