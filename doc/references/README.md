@@ -251,6 +251,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Geoscience Australia, 5-m-LiDAR](https://ecat.ga.gov.au/geonetwork/srv/api/records/22be4b55-2466-4320-e053-10a3070a5236) ·
   [Mapterhorn, Abdeckung](https://mapterhorn.com/coverage/)
 
+- **Quarzsandstein im Kakadu-Nationalpark**. Die Geologiekarte von Geoscience
+  Australia ordnet die Mamadawerre-Formation auf regionaler Ebene zu. Für die
+  Darstellung bestimmen Geländeform und WorldCover, wo Gestein freiliegt.
+  Die Feldaufnahmen kalibrieren die Größe der Schichtfugen und die Verwitterung
+  im Gesteinsmaterial.
+  [Geoscience Australia, Oberflächengeologie](https://services.ga.gov.au/gis/rest/services/GA_Surface_Geology/MapServer/11) ·
+  [Feldaufnahmen, Tarbett-Buckley, S. 163–165](https://ris.cdu.edu.au/ws/portalfiles/portal/68621707/Thesis_CDU_Tarbett_Buckley_C.pdf#page=189)
+
 - **Patagonische Gebüsche und Horstgrassteppen**. Die chilenische Karte von
   Luebert und Pliscoff ergänzt den Vegetationsatlas um potenzielle
   Pflanzengesellschaften. WorldCover und OSM liefern die heutige Bedeckung

@@ -3,6 +3,11 @@ from outshine.materials.aeolian_sand import SAND_PROFILES
 from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.terrain.land_cover import PARCEL_SURFACES
+from outshine.terrain.sandstone import (
+    SANDSTONE_BLENDS,
+    SANDSTONE_DETAIL,
+    SANDSTONE_SURFACES,
+)
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
 from outshine.water.surveyed_reef import REEF_BED_MATERIAL, REEF_STONE_MATERIAL
 
@@ -142,6 +147,7 @@ SURFACES = {
     "weir overflow": ((0.18, 0.225, 0.195), 0.37),
     "distant terrain": ((0.11, 0.16, 0.10), 0.95),
     "ground": ((0.105, 0.073, 0.046), 0.92),
+    SANDSTONE_DETAIL: ((0.163, 0.102, 0.073), 0.88),
     "dry savanna soil": ((0.177, 0.108, 0.060), 0.94),
     "patagonian gravel soil": PATAGONIAN_GRAVEL,
     "patagonian footpath": PATAGONIAN_GRAVEL,
@@ -188,10 +194,12 @@ SURFACES = {
         for material, properties in profile.surfaces.items()
     },
 }
+SURFACES.update({mixed: SURFACES[base] for base, mixed in SANDSTONE_SURFACES.items()})
 
 METALLIC = {"rail head": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
 GROUND_BLENDS = {
+    **SANDSTONE_BLENDS,
     "submerged mixed bed": "submerged bedrock",
     REEF_BED_MATERIAL: REEF_STONE_MATERIAL,
     "submerged rock": "periphyton",

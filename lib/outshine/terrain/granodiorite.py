@@ -18,6 +18,7 @@ from outshine.vegetation.woodland_sites import spaced_sites
 
 BEDROCK = frozenset(("JOTR-GRI:Khv",))
 RESIDUUM = frozenset(("JOTR-GRI:QTwrs/Khv", "JOTR-GRI:Twrs/Khv"))
+GRANODIORITE_UNITS = BEDROCK | RESIDUUM
 OUTCROPS = frozenset(("JOTR-2012:90200",))
 ROCK_MATERIAL = "granodiorite rock"
 REACH_M = 195.0

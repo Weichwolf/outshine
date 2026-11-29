@@ -22,6 +22,14 @@ from outshine.materials.detail_coordinates import (
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.ground_detail import detail_scale, ground_detail
 from outshine.terrain.granodiorite import cube_surface, rock_field
+from outshine.terrain.sandstone import (
+    BEDDING_AMPLITUDE_M,
+    BEDDING_ANGULAR,
+    SANDSTONE_DETAIL,
+    SANDSTONE_UNIT,
+    bedding_phase,
+    sandstone_weights,
+)
 from outshine.water.optics import BED_MATERIAL
 from outshine.world.dry_pan import DryPan
 from outshine.world.mesh import Meshes
@@ -67,6 +75,66 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_sandstone_exposure_is_supported_by_geology_and_terrain(self):
+        atlas = SimpleNamespace(
+            geology_indices={SANDSTONE_UNIT: 1},
+            geology_cells=lambda lat, lon: (lon > 0) & (lon < 100),
+            land_cells=lambda lat, lon: (
+                np.where(lat >= 70, 90, np.where(lat >= 20, 60, 30)),
+                None,
+            ),
+        )
+        dem = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, allow_missing: (
+                np.where(lat < 10, 0.7 * lon, 0.0),
+                None,
+            )
+        )
+        positions = np.array(
+            [[-50, 0], [20, 0], [50, 35], [70, 80], [100, 0], [120, 0]]
+        )
+        source = SimpleNamespace(lon=0, lat=0, metres=np.ones(2))
+        weights = sandstone_weights(atlas, source, dem, positions)
+        np.testing.assert_allclose(weights, [0, 1, 0.88, 0, 1 / 6, 0])
+        moved_source = SimpleNamespace(lon=7, lat=3, metres=np.ones(2))
+        np.testing.assert_array_equal(
+            sandstone_weights(atlas, moved_source, dem, positions - [7, 3]), weights
+        )
+
+    def test_sandstone_partings_run_across_beds_and_have_relief(self):
+        texture = ground_detail(SANDSTONE_DETAIL)
+        relief = texture[..., 2]
+        cross_beds = np.std(relief - np.roll(relief, 8, axis=0))
+        along_beds = np.std(relief - np.roll(relief, 8, axis=1))
+        self.assertGreater(cross_beds, 2 * along_beds)
+        self.assertGreater(np.ptp(relief) * detail_scale(SANDSTONE_DETAIL)[2], 0.025)
+
+    def test_sandstone_beds_hold_their_world_height_and_vary_across_spans(self):
+        span = detail_scale(SANDSTONE_DETAIL)[0]
+        heights = np.linspace(3, 29, 700)
+
+        def bedding(z, datum):
+            shift = np.sin(z[:, None] * BEDDING_ANGULAR + bedding_phase(datum))
+            return (z + datum % span + shift @ BEDDING_AMPLITUDE_M) / span
+
+        original = bedding(heights, 14.78)
+        recentered = bedding(heights + 4, 10.78)
+        np.testing.assert_allclose(original, recentered)
+        relief = ground_detail(SANDSTONE_DETAIL)[..., 2]
+
+        def sample(depth):
+            return map_coordinates(
+                relief,
+                (depth * len(relief), np.full(len(depth), 112.0)),
+                order=1,
+                mode="grid-wrap",
+            )
+
+        profile = sample(original)
+        for multiple in (1, 2, 3, 4):
+            repeated = sample(bedding(heights + multiple * span, 14.78))
+            self.assertLess(abs(np.corrcoef(profile, repeated)[0, 1]), 0.25)
+
     def test_detail_keeps_its_geographic_phase_after_recentring(self):
         points = np.array([[6, 10, 1], [59, -34, -0.3], [-29, -17, 8]])
         a = DetailFrame(

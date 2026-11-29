@@ -73,6 +73,13 @@ from outshine.rendering.water_transmission import (
     aperture_geometry,
     transmission_axes,
 )
+from outshine.terrain.sandstone import (
+    BEDDING_AMPLITUDE_M,
+    BEDDING_ANGULAR,
+    SANDSTONE_BLENDS,
+    SANDSTONE_DETAIL,
+    bedding_phase,
+)
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
 from outshine.water.optics import (
@@ -512,6 +519,7 @@ def upload(ctx, program, name, vertices, faces, placements, *, ground_blend=None
         buffers.append(blend)
     if (
         name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, REEF_BED_MATERIAL)
+        or name in SANDSTONE_BLENDS
         or name.endswith((" bark", " crown", " rock"))
         or name.startswith("giant kelp ")
     ):
@@ -781,6 +789,7 @@ def draw_surfaces(
         prog["glassIor"].value = GLASS_IOR if name == "glass" else 1.0
         detail = SURFACE_DETAIL.get(base)
         target = GROUND_BLENDS.get(base)
+        prog["beddedOverlay"].value = target == SANDSTONE_DETAIL
         shore = SHORE_SUBSTRATE in terrain and base in terrain[SHORE_SUBSTRATE][2]
         prog["hasShoreSubstrate"].value = shore
         prog["hasGroundBlend"].value = target is not None
@@ -1097,6 +1106,9 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     prog["fineWavePhase"].value = tuple(frame.phase(WAVE_STRETCH[0]))
     prog["broadWavePhase"].value = tuple(frame.phase(WAVE_STRETCH[1]))
     prog["barkBoxBlend"].value = BARK_BOX_BLEND
+    prog["beddingAngular"].value = tuple(BEDDING_ANGULAR)
+    prog["beddingAmplitude"].value = tuple(BEDDING_AMPLITUDE_M)
+    prog["beddingPhase"].value = tuple(bedding_phase(frame.origin[2]))
     bed = world.water_bed
     transmission = bed.transmission if bed is not None else np.zeros((1, 1, 3))
     bed_map = ctx.texture(

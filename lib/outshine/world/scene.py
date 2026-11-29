@@ -17,7 +17,7 @@ from outshine.materials.aeolian_sand import (
 )
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
-from outshine.terrain.granodiorite import ROCK_MATERIAL, rock_field
+from outshine.terrain.granodiorite import GRANODIORITE_UNITS, ROCK_MATERIAL, rock_field
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     MEADOW_MARGIN_M,
@@ -32,6 +32,13 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.horizon import HORIZON_RANGE_M, terrain_horizon
 from outshine.terrain.horizon_cover import distant_cover
+from outshine.terrain.sandstone import (
+    SANDSTONE_BLENDS,
+    SANDSTONE_SURFACES,
+    SandstoneExposure,
+    mapped_sandstone,
+    sandstone_weights,
+)
 from outshine.transport.bridge_approach import APPROACH_SEARCH, bridge_approaches
 from outshine.transport.bridges import plan_water_crossings
 from outshine.transport.viaducts import local_viaducts
@@ -55,7 +62,7 @@ from outshine.vegetation.kinabalu import (
     summit_surfaces,
     summit_tufts,
 )
-from outshine.vegetation.landscape_cover import landscape_cover
+from outshine.vegetation.landscape_cover import landscape_cover, raster_window
 from outshine.vegetation.mangroves import (
     BAHAMIAN_ANTILLEAN_MANGROVES,
     MANGROVE_GROUND,
@@ -591,7 +598,8 @@ class ReferenceScene:
                 self.canopy_seed,
                 exclusion=self.bare_shore,
             )
-            if atlas is not None and atlas.geology_indices
+            if atlas is not None
+            and GRANODIORITE_UNITS.intersection(atlas.geology_indices)
             else None
         )
         exclusions = [
@@ -609,6 +617,7 @@ class ReferenceScene:
             if atlas is not None
             else None
         )
+        self.sandstone_blends = {}
         self.weather = place.get("weather", config.get("weather", "clear"))
         observed = place.get("observed_weather")
         weather_state = WeatherState(**observed) if observed is not None else None
@@ -997,12 +1006,50 @@ class ReferenceScene:
         yield from skyline_meshes(self.source, self.skyline, self.focal, 250)
 
     def substrate_surfaces(self, surfaces, *, local=False):
-        if self.dry_pan is None:
-            yield from surfaces
+        if self.dry_pan is not None:
+            apply = (
+                self.dry_pan.local_surfaces if local else self.dry_pan.regional_surfaces
+            )
+            for name, vertices, faces in surfaces:
+                yield from apply(name, vertices, faces)
             return
-        apply = self.dry_pan.local_surfaces if local else self.dry_pan.regional_surfaces
         for name, vertices, faces in surfaces:
-            yield from apply(name, vertices, faces)
+            mixed = SANDSTONE_SURFACES.get(name)
+            if mixed is not None and len(faces) and self.sandstone_exposure is not None:
+                points = np.asarray(vertices)
+                weights = self.sandstone_exposure.sample(points[:, :2])
+                triangles = np.asarray(faces)
+                exposed = (weights[triangles] > 0).any(axis=1)
+                if exposed.any():
+                    rock = triangles[exposed]
+                    used, indices = np.unique(rock, return_inverse=True)
+                    bedded = points[used]
+                    self.sandstone_blends[id(bedded)] = weights[used]
+                    yield mixed, bedded, indices.reshape(rock.shape)
+                    if exposed.all():
+                        continue
+                    faces = triangles[~exposed]
+            yield name, vertices, faces
+
+    @cached_property
+    def sandstone_exposure(self):
+        if self.open_cover is None or not mapped_sandstone(
+            self.open_cover.atlas, self.source
+        ):
+            return None
+        window = raster_window(self.open_cover, "geology")
+        if window is None:
+            return None
+        points, pitch, _ = window
+        weights = sandstone_weights(
+            self.open_cover.atlas,
+            self.source,
+            self.transport.dem,
+            points.reshape(-1, 2),
+        )
+        if not weights.any():
+            return None
+        return SandstoneExposure(weights.reshape(points.shape[:2]), points[0, 0], pitch)
 
     def local_material(self, name, vertices, faces):
         base = self.soil_surfaces.get(name, name)
@@ -1234,6 +1281,8 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name in SANDSTONE_BLENDS:
+            return self.sandstone_blends[id(vertices)]
         if name in (OUTCROP_BED_MATERIAL, REEF_BED_MATERIAL):
             return self.bed_material_blends[id(vertices)][1]
         if name == ROCK_BED_MATERIAL:

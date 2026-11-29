@@ -7,7 +7,13 @@ import shapely
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 from outshine.materials.palette import SURFACES
-from outshine.terrain.granodiorite import BEDROCK, OUTCROPS, RESIDUUM, ROCK_MATERIAL
+from outshine.terrain.granodiorite import (
+    BEDROCK,
+    GRANODIORITE_UNITS,
+    OUTCROPS,
+    RESIDUUM,
+    ROCK_MATERIAL,
+)
 from outshine.terrain.ground_surface import at_grade_routes
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.japanese_open_ground import open_ground_colour
@@ -120,7 +126,7 @@ def landscape_cover(cover, eye, seed):
         return None
     if cover.has_japanese_open_ground:
         return japanese_landscape(cover, seed)
-    if getattr(cover.atlas, "geology_indices", None):
+    if GRANODIORITE_UNITS.intersection(getattr(cover.atlas, "geology_indices", ())):
         geology = geology_landscape(cover, seed)
         if geology is not None:
             return geology

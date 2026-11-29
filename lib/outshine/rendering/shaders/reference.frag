@@ -62,7 +62,8 @@ uniform vec4 waterWaveFilter;  // Phase footprint fade start/end, grazing floor,
 uniform vec3 reflectionRight, reflectionUp;
 uniform float maxReflectionShift;
 uniform bool shadowPass;
-uniform bool blendDetailAxes;
+uniform bool blendDetailAxes, beddedOverlay;
+uniform vec2 beddingAngular, beddingAmplitude, beddingPhase;
 uniform bool detailVaried, overlayVaried;
 uniform vec3 detailFrameScale, fineWavePhase, broadWavePhase, waveMetres;
 uniform mat3 detailWaves;
@@ -364,7 +365,8 @@ void main(){
   vec3 geometricNormal=n;
   if(dot(smoothNormal,smoothNormal)>.01) {
     n=normalize(smoothNormal);
-    if(dot(n,view)<0.) n=-n;
+    if(dot(n,beddedOverlay ? geometricNormal : view)<0.) n=-n;
+    if(beddedOverlay) n=normalize(mix(geometricNormal,n,smoothstep(0.,1.,blendWeight)));
   }
   if (waterSurface)
     n = waveNormal(n, view);
@@ -379,27 +381,38 @@ void main(){
       coverage=texture(terrainCover,uv);
     if (terrainCoverMode==kHorizonCover && coverage.a>0.) material=coverage;
   }
-  if (hasDetail) {
+  if (hasDetail || hasGroundBlend) {
     vec3 objectNormal=vec3(
         dot(vec2(rotation.x,rotation.y),n.xy),
         dot(vec2(-rotation.y,rotation.x),n.xy),n.z);
-    vec3 finePoint=detailVaried ? variedDetailPosition(1.,fineWavePhase,detailFineOffset) : point;
-    vec3 broadPoint=detailVaried ? variedDetailPosition(broadWaveStretch,broadWavePhase,detailBroadOffset) : point;
-    vec2 uv=planarDetail ? vec2(-point.y,point.x) : detailCoordinates(objectNormal,finePoint);
-    vec2 broadUv=planarDetail ? uv : detailCoordinates(objectNormal,broadPoint);
-    vec4 fine=blendDetailAxes ? boxDetail(objectNormal,finePoint,detailScale.x) : texture(detailMap,uv/detailScale.x);
-    if (hasShoreSubstrate)
-      mineralGrain=clamp(fine.r*crustGrain.x+crustGrain.y,0.,1.);
-    float macro=blendDetailAxes ? boxDetail(objectNormal,broadPoint,detailScale.y).a : texture(detailMap,broadUv/detailScale.y).a;
-    material.rgb*=fine.r*(1.68+.64*macro)*mix(vec3(1.),detailTint,fine.a);
-    material.a=fine.g;
-    float height = (fine.b-.5) * detailScale.z;
+    float height = 0.;
+    if (hasDetail) {
+      vec3 finePoint=detailVaried ? variedDetailPosition(1.,fineWavePhase,detailFineOffset) : point;
+      vec3 broadPoint=detailVaried ? variedDetailPosition(broadWaveStretch,broadWavePhase,detailBroadOffset) : point;
+      vec2 uv=planarDetail ? vec2(-point.y,point.x) : detailCoordinates(objectNormal,finePoint);
+      vec2 broadUv=planarDetail ? uv : detailCoordinates(objectNormal,broadPoint);
+      vec4 fine=blendDetailAxes ? boxDetail(objectNormal,finePoint,detailScale.x) : texture(detailMap,uv/detailScale.x);
+      if (hasShoreSubstrate)
+        mineralGrain=clamp(fine.r*crustGrain.x+crustGrain.y,0.,1.);
+      float macro=blendDetailAxes ? boxDetail(objectNormal,broadPoint,detailScale.y).a : texture(detailMap,broadUv/detailScale.y).a;
+      material.rgb*=fine.r*(1.68+.64*macro)*mix(vec3(1.),detailTint,fine.a);
+      material.a=fine.g;
+      height = (fine.b-.5) * detailScale.z;
+    }
     if (hasGroundBlend) {
       vec3 overlayPoint=overlayVaried ? variedDetailPosition(1.,fineWavePhase,overlayFineOffset) : point;
       vec3 overlayBroad=overlayVaried ? variedDetailPosition(broadWaveStretch,broadWavePhase,overlayBroadOffset) : point;
-      vec2 overlayUv = detailCoordinates(objectNormal,overlayPoint);
+      vec2 overlayUv, overlayBroadUv;
+      if (beddedOverlay) {
+        float bedding = point.z + dot(beddingAmplitude,sin(point.z*beddingAngular+beddingPhase));
+        overlayUv = vec2(overlayPoint.x+overlayPoint.y,bedding+overlayFineOffset.z);
+        overlayBroadUv = vec2(overlayBroad.x+overlayBroad.y,bedding+overlayBroadOffset.z);
+      } else {
+        overlayUv = detailCoordinates(objectNormal,overlayPoint);
+        overlayBroadUv = detailCoordinates(objectNormal,overlayBroad);
+      }
       vec4 overlay = texture(overlayMap,overlayUv/overlayScale.x);
-      float broad = texture(overlayMap,detailCoordinates(objectNormal,overlayBroad)/overlayScale.y).a;
+      float broad = texture(overlayMap,overlayBroadUv/overlayScale.y).a;
       float weight = pow(smoothstep(0.,1.,blendWeight),1.35 - .70 * overlay.a);
       vec3 albedo = overlayColour * overlay.r * (1.68 + .64 * broad) *
                     mix(vec3(1.),overlayTint,overlay.a);

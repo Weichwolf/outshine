@@ -94,6 +94,13 @@ from outshine.rendering.woody_visibility import (
     reference_visibility_test,
     visible_woody_placements,
 )
+from outshine.terrain.sandstone import (
+    BEDDING_AMPLITUDE_M,
+    BEDDING_ANGULAR,
+    SANDSTONE_BLENDS,
+    SANDSTONE_DETAIL,
+    bedding_phase,
+)
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
@@ -162,6 +169,31 @@ def configure_detail_domain(frame):
         link(warped.outputs["Vector"], output.inputs[name])
 
 
+def bedding_height(nodes, link, position, datum):
+    vertical = nodes.new("ShaderNodeSeparateXYZ")
+    link(position, vertical.inputs[0])
+    local_z = vertical.outputs["Z"]
+    height = local_z
+    for angular, phase, amplitude in zip(
+        BEDDING_ANGULAR, bedding_phase(datum), BEDDING_AMPLITUDE_M, strict=True
+    ):
+        angle = nodes.new("ShaderNodeMath")
+        angle.operation = "MULTIPLY_ADD"
+        link(local_z, angle.inputs[0])
+        angle.inputs[1].default_value = float(angular)
+        angle.inputs[2].default_value = float(phase)
+        sine = nodes.new("ShaderNodeMath")
+        sine.operation = "SINE"
+        link(angle.outputs[0], sine.inputs[0])
+        shift = nodes.new("ShaderNodeMath")
+        shift.operation = "MULTIPLY_ADD"
+        link(sine.outputs[0], shift.inputs[0])
+        shift.inputs[1].default_value = float(amplitude)
+        link(height, shift.inputs[2])
+        height = shift.outputs[0]
+    return height
+
+
 def detail_texels(material, name):
     image_name = f"Outshine detail {name}"
     image = bpy.data.images.get(image_name)
@@ -184,6 +216,10 @@ def detail_texels(material, name):
         domain.node_tree = coordinate_group
         link(position, domain.inputs["Position"])
     planar = name in PLANAR_DETAILS
+    bedded = name == SANDSTONE_DETAIL
+    if bedded:
+        datum = coordinate_group["origin"][2] if varied else 0.0
+        bedding = bedding_height(nodes, link, position, datum)
     if planar:
         axes = nodes.new("ShaderNodeVectorRotate")
         axes.rotation_type = "Z_AXIS"
@@ -202,13 +238,27 @@ def detail_texels(material, name):
             )
             link(domain.outputs[band], phase.inputs[0])
             sample_position = phase.outputs["Vector"]
+        if bedded:
+            # Side projections use absolute height, including on shallow slopes.
+            along = nodes.new("ShaderNodeVectorMath")
+            along.operation = "DOT_PRODUCT"
+            along.inputs[1].default_value = (1, 1, 0)
+            link(sample_position, along.inputs[0])
+            height = nodes.new("ShaderNodeMath")
+            height.operation = "ADD"
+            height.inputs[1].default_value = datum % span
+            link(bedding, height.inputs[0])
+            section = nodes.new("ShaderNodeCombineXYZ")
+            link(along.outputs["Value"], section.inputs["X"])
+            link(height.outputs[0], section.inputs["Y"])
+            sample_position = section.outputs["Vector"]
         coords = nodes.new("ShaderNodeVectorMath")
         coords.operation = "SCALE"
         coords.inputs["Scale"].default_value = 1 / span
         link(sample_position, coords.inputs[0])
         sampler = nodes.new("ShaderNodeTexImage")
         sampler.image = image
-        sampler.projection = "FLAT" if planar else "BOX"
+        sampler.projection = "FLAT" if planar or bedded else "BOX"
         if name.endswith(" bark") or name in ("granodiorite", "summit granite"):
             sampler.projection_blend = BARK_BOX_BLEND
         link(coords.outputs["Vector"], sampler.inputs["Vector"])
@@ -289,15 +339,24 @@ def blend_ground(material, target, colour, roughness, height):
         link(inner, blend.inputs[2])
         link(outer, blend.inputs[3])
         properties.append(blend.outputs[0])
-    return properties
+    return (*properties, edge.outputs[0])
 
 
-def apply_detail(material, bsdf, name, colour, ground_target, surface):
+def apply_detail(material, bsdf, name, colour, base_roughness, ground_target, surface):
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
-    reflectance, roughness, height, _ = detail_nodes(material, name, colour, surface)
+    if name is None:
+        reflectance = nodes.new("ShaderNodeRGB").outputs[0]
+        reflectance.default_value = (*colour, 1)
+        roughness = nodes.new("ShaderNodeValue").outputs[0]
+        roughness.default_value = base_roughness
+        height = nodes.new("ShaderNodeValue").outputs[0]
+    else:
+        reflectance, roughness, height, _ = detail_nodes(
+            material, name, colour, surface
+        )
     if ground_target is not None:
-        reflectance, roughness, height = blend_ground(
+        reflectance, roughness, height, coverage = blend_ground(
             material, ground_target, reflectance, roughness, height
         )
     link(reflectance, bsdf.inputs["Base Color"])
@@ -305,6 +364,14 @@ def apply_detail(material, bsdf, name, colour, ground_target, surface):
     bump = nodes.new("ShaderNodeBump")
     bump.inputs["Distance"].default_value = 1.0
     link(height, bump.inputs["Height"])
+    if ground_target == SANDSTONE_DETAIL:
+        geometry = nodes.new("ShaderNodeNewGeometry")
+        normal = nodes.new("ShaderNodeMix")
+        normal.data_type = "VECTOR"
+        link(coverage, normal.inputs[0])
+        link(geometry.outputs["True Normal"], normal.inputs[4])
+        link(geometry.outputs["Normal"], normal.inputs[5])
+        link(normal.outputs[1], bump.inputs["Normal"])
     link(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
 
@@ -323,8 +390,9 @@ def surface_material(name):
         bsdf.inputs["IOR"].default_value = GLASS_IOR
     if name in WATER_MATERIALS:
         bsdf.inputs["IOR"].default_value = WATER_IOR
-    if detail := SURFACE_DETAIL.get(base):
-        apply_detail(material, bsdf, detail, colour, GROUND_BLENDS.get(base), base)
+    detail, target = SURFACE_DETAIL.get(base), GROUND_BLENDS.get(base)
+    if detail is not None or target is not None:
+        apply_detail(material, bsdf, detail, colour, roughness, target, base)
     if pale_side := BACKFACE_REFLECTANCE.get(base):
         tree = material.node_tree
         backfacing = tree.nodes.new("ShaderNodeNewGeometry").outputs["Backfacing"]
@@ -790,6 +858,7 @@ def render(place, config, args):
             faces,
             collection=geometry,
             smooth=name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, REEF_BED_MATERIAL)
+            or name in SANDSTONE_BLENDS
             or name.endswith(" rock")
             or name.startswith("giant kelp "),
             ground_blend=world.ground_blend(name, verts),
