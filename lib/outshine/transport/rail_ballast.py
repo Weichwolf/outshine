@@ -8,11 +8,12 @@ import numpy as np
 import shapely
 from scipy import sparse
 from scipy.optimize import linprog
+from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.transport.bridge_junctions import patch_mesh
-from outshine.transport.elevated_rail import BALLAST_DEPTH
+from outshine.transport.elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.transport.heights import _gradient_weights
 from outshine.transport.passage_pavement import triangle_weights
 from outshine.transport.rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
@@ -294,7 +295,14 @@ def _ballast_system(
         matrices.append(sparse.hstack((rows, sparse.csr_matrix(rows.shape))))
         limits.append(np.broadcast_to(maximum, (rows.shape[0],)))
 
-    face, heading, _ = _corridor_faces(tree, courses, RailRecipe().sleeper_length_m)
+    cap_approaches = tuple(
+        substring(anchor.continuation, 0, min(anchor.continuation.length, SPACING_M))
+        for anchor in anchors
+    )
+    widths = [RailRecipe().sleeper_length_m] * len(courses) + [BALLAST_WIDTH] * len(
+        cap_approaches
+    )
+    face, heading, _ = _corridor_faces(tree, (*courses, *cap_approaches), widths)
     gradients = _gradient_weights(xy, faces)
     for axis in (heading, heading[:, [1, 0]] * [-1, 1]):
         rows = face_rows(face, np.einsum("fi,fij->fj", axis, gradients[face]))

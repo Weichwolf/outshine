@@ -270,15 +270,21 @@ def _ground_patches(layout, allowed, blocked, deck_terminals=()):
     yield from _plain_ground_patches(_clip_axes(layout.ordinary, allowed))
 
 
-def _junction_components(patches, crossover_turnouts):
+def _is_track_junction(layout, crossover_turnouts):
+    return bool(layout.diamonds) or any(
+        frozenset(switch.members) in crossover_turnouts for switch in layout.turnouts
+    )
+
+
+def _junction_components(patches, crossover_turnouts, deck_terminals=()):
     outlines = shapely.STRtree([outline for _, outline in patches])
     assigned = set()
     for index, (layout, _) in enumerate(patches):
         if index in assigned:
             continue
-        if not layout.diamonds and not any(
-            frozenset(switch.members) in crossover_turnouts
-            for switch in layout.turnouts
+        if not _is_track_junction(layout, crossover_turnouts) and not any(
+            axis.coords[0] in deck_terminals or axis.coords[-1] in deck_terminals
+            for axis in layout.axes
         ):
             continue
         component, pending = {index}, [index]
@@ -434,7 +440,7 @@ def ground_junction_rails(
 ):
     network = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
     crossover_turnouts = _crossover_turnouts(courses, graph.rail_geometry)
-    if not network.diamonds and not crossover_turnouts:
+    if not decks and not _is_track_junction(network, crossover_turnouts):
         return ()
     tracks = shapely.STRtree([line for _, line in courses])
     tunnel_leads = rail_tunnel_leads(courses, graph)
@@ -455,7 +461,7 @@ def ground_junction_rails(
         network.axes, allowed, blocked, extent, deck_terminals
     )
     patches = tuple(_ground_patches(network, allowed, blocked, deck_terminals))
-    for component in _junction_components(patches, crossover_turnouts):
+    for component in _junction_components(patches, crossover_turnouts, deck_terminals):
         outline = shapely.union_all([area for _, area in component], grid_size=1e-6)
         if (
             outline.geom_type != "Polygon"
@@ -478,7 +484,9 @@ def ground_junction_rails(
             t for t in tunnels if outline.intersects(t.footprint.difference(t.openings))
         )
         anchors = _deck_ballast_anchors(layout.axes, outline, decks, terminal_modes)
-        if deck_contact_required and not anchors:
+        if not anchors and (
+            deck_contact_required or not _is_track_junction(layout, crossover_turnouts)
+        ):
             continue
         anchored = {anchor.continuation.coords[0] for anchor in anchors}
         if any(
