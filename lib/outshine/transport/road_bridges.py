@@ -142,7 +142,7 @@ class BridgeGround:
         return rows, floor
 
 
-def _lower_routes(footprint, mouths, approaches, features):
+def _lower_routes(footprint, mouths, approaches, features, *, rise=None):
     for axis, tags in features:
         kind = tags.get("class")
         if kind in ROAD_WIDTH:
@@ -161,7 +161,7 @@ def _lower_routes(footprint, mouths, approaches, features):
             support_width = max(width, ROAD_WIDTH.get(kind, width))
             yield (
                 overlap,
-                LOWER_CLEARANCE.get(kind, 4.8),
+                LOWER_CLEARANCE.get(kind, 4.8) + (rise.get(kind, 0.0) if rise else 0.0),
                 route_area(axis, support_width),
             )
 

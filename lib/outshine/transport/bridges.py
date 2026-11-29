@@ -122,7 +122,7 @@ def guard_segments(polygon, direction, access, water, *, carriageway=None):
             a, b = np.asarray(rail.coords)[[0, -1]]
             delta = b - a
             length = np.linalg.norm(delta)
-            if abs(delta @ direction) >= 0.72 * length:
+            if direction is None or abs(delta @ direction) >= 0.72 * length:
                 yield rail
             elif wet is not None:
                 for part in shapely.get_parts(rail.intersection(wet)):
@@ -152,10 +152,22 @@ def _guard_runs(rails, span, steps):
 
 
 def edge_guards(
-    meshes, polygon, span, access=(), *, water=None, carriageway=None, steps=None
+    meshes,
+    polygon,
+    span,
+    access=(),
+    *,
+    water=None,
+    carriageway=None,
+    steps=None,
+    all_edges=False,
 ):
     rails = guard_segments(
-        polygon, span.direction, access, water, carriageway=carriageway
+        polygon,
+        None if all_edges else span.direction,
+        access,
+        water,
+        carriageway=carriageway,
     )
     height = span.height
     if steps is not None:
