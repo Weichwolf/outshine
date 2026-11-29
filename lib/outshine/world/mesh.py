@@ -1031,6 +1031,7 @@ def ground_surfaces(
         decks=rail_decks,
         routes=getattr(source, "surface_rail_lines", None),
         courses=rail_courses,
+        paths=graph.paths if graph is not None else (),
         overpasses=tuple(deck for deck in viaducts if isinstance(deck, Viaduct)),
     )
     if rail_courses and graph is not None and graph.portals:
