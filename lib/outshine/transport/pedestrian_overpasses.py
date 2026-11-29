@@ -29,7 +29,7 @@ class PedestrianOverpass:
     elevation: float
     layer: int
     material: str
-    source: shapely.LineString
+    source: shapely.LineString | shapely.MultiLineString
     flights: tuple[shapely.LineString, ...]
     stairs: tuple[Stairway, ...]
     lower_routes: shapely.Geometry

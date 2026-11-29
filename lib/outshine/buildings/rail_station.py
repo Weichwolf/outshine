@@ -36,6 +36,9 @@ class StationHall:
     roof: shapely.Geometry | None = None
     ceiling_limit: float = -np.inf
     approach_space: shapely.Geometry | None = None
+    concourse: shapely.Geometry | None = None
+    stairwells: shapely.Geometry | None = None
+    upper_ceiling: float | None = None
 
     @property
     def platform_top(self):

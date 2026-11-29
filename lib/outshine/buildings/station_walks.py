@@ -19,6 +19,8 @@ from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.transport.stairs import fit_stairway_with_rest
 from outshine.transport.viaducts import LOWER_CLEARANCE
 
+from .surface_platforms import PlatformLanding
+
 JOIN_RUN_M = 1.5
 APPROACH_RADIUS_M = 0.6
 MAXIMUM_TOE_CORRECTION_M = 0.04
@@ -67,13 +69,13 @@ def _open_platform_bay(platform, stair, allowed):
     return replace(platform, footprint=footprint)
 
 
-def _fit_platform_flight(path, platforms, top, material, occupied, rails):
+def fit_platform_flight(path, platforms, top, material, occupied, rails):
     xy = np.asarray(path.coords)
     toe = shapely.Point(xy[0])
     candidates = [
         (i, platform)
         for i, platform in enumerate(platforms)
-        if platform.landing is None and platform.footprint.dwithin(toe, WIDTH_M / 2)
+        if platform.footprint.dwithin(toe, WIDTH_M / 2)
     ]
     if len(candidates) != 1:
         return None
@@ -94,6 +96,11 @@ def _fit_platform_flight(path, platforms, top, material, occupied, rails):
         return None
     edge = stair.ports[0].edge
     join = shapely.LineString(edge)
+    blend_run = (
+        min(JOIN_RUN_M, rails.distance(join) - 0.05)
+        if not rails.is_empty
+        else JOIN_RUN_M
+    )
     direction = xy[1] - xy[0]
     direction /= np.linalg.norm(direction)
     apron = shapely.set_precision(
@@ -106,7 +113,11 @@ def _fit_platform_flight(path, platforms, top, material, occupied, rails):
         footprint.geom_type != "Polygon"
         or join.difference(footprint.buffer(2e-6)).length > 1e-5
         or apron.intersection(occupied).area > PLAN_TOLERANCE_M2
-        or rails.dwithin(join, JOIN_RUN_M)
+        or blend_run < APPROACH_RADIUS_M
+        or any(
+            shapely.LineString(limit.edge).dwithin(join, limit.run + blend_run)
+            for limit in platform.landings
+        )
         or np.max(np.abs(platform.heights(edge) - bottom)) > MAXIMUM_TOE_CORRECTION_M
     ):
         return None
@@ -119,8 +130,10 @@ def _fit_platform_flight(path, platforms, top, material, occupied, rails):
         replace(
             platform,
             footprint=footprint,
-            landing=(edge, bottom, JOIN_RUN_M),
-            approach=approach,
+            landings=(
+                *platform.landings,
+                PlatformLanding(edge, bottom, blend_run, approach),
+            ),
         ),
     )
 
@@ -170,7 +183,7 @@ def _fit_station_walk(
     if not supports or footprint.intersection(occupied).area > PLAN_TOLERANCE_M2:
         return None
     contacts = [
-        _fit_platform_flight(flight, platforms, top, material, forbidden, rail_space)
+        fit_platform_flight(flight, platforms, top, material, forbidden, rail_space)
         for flight in flights
     ]
     if any(contact is None for contact in contacts):
@@ -201,7 +214,7 @@ def _fit_station_walk(
             first.footprint,
             last.footprint,
             *(
-                p.approach.buffer(APPROACH_RADIUS_M, cap_style="flat")
+                p.landings[-1].approach.buffer(APPROACH_RADIUS_M, cap_style="flat")
                 for _, p in landings
             ),
             *(
