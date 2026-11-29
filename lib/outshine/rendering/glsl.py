@@ -40,6 +40,7 @@ from outshine.materials.palette import (
 from outshine.rendering.sky_environment import (
     CLOUD_ENVIRONMENT_SIZE,
     SKY_ENVIRONMENT_SIZE,
+    cloud_veil_radiance,
     diffuse_coefficients,
     environment_path,
     load_environment,
@@ -744,7 +745,12 @@ def capture_reflections(
             prog["viewProjection"].write(
                 (projection_matrix @ mirror).T.astype("f4").tobytes()
             )
-            prog["eye"].value = tuple((mirror @ np.r_[world.eye, 1.0])[:3])
+            reflected_eye = (mirror @ np.r_[world.eye, 1.0])[:3]
+            prog["eye"].value = tuple(reflected_eye)
+            if world.cloud_veil:
+                altitude = reflected_eye[2] + world.source.datum
+                prog["eyeKm"].value = EARTH_RADIUS_KM + altitude * 0.001
+                prog["cloudVeil"].value = world.clouds.veil_parameters(altitude)
             prog["reflectionClip"].value = (
                 *plane.normal,
                 plane.offset + LEVEL_TOLERANCE_M / 2,
@@ -754,6 +760,11 @@ def capture_reflections(
             )
     prog["reflectionCapture"].value = False
     prog["eye"].value = tuple(world.eye)
+    if world.cloud_veil:
+        prog["eyeKm"].value = (
+            EARTH_RADIUS_KM + (world.eye[2] + world.source.datum) * 0.001
+        )
+        prog["cloudVeil"].value = world.cloud_veil
     capture.release()
     depth.release()
     placeholder.release()
@@ -888,6 +899,10 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         else (0, 0, 0)
     )
     prog["cloudSunMap"].value = 11
+    prog["cloudVeil"].value = world.cloud_veil or (0, 0, 0)
+    prog["cloudVeilAirlight"].value = (
+        cloud_veil_radiance(radiance) if world.cloud_veil else (0, 0, 0)
+    )
     sun_map_texture = None
     if cloud_map is not None:
         sun_map_texture = ctx.texture(

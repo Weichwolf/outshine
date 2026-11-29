@@ -20,6 +20,67 @@ from outshine.weather.cloud_profile import SUN_MAP_SIZE, WIND_KM_S, cloud_profil
 
 
 class SkyEnvironmentTest(unittest.TestCase):
+    def test_cloud_veil_integrates_only_the_finite_path_to_a_surface(self):
+        try:
+            from outshine.rendering import glsl
+            from outshine.rendering.image import gl_context
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"OpenGL reference unavailable: {error}")
+
+        cloud = cloud_profile("overcast", -79.22, -2.78, (0, 0), 0, 2083)
+        bottom, top, _, extinction = cloud.layer
+        with context as ctx:
+            program = ctx.program(
+                vertex_shader=glsl.SCREEN,
+                fragment_shader="#version 410 core\n"
+                + glsl.shader(glsl.HERE / "cloud_veil.glsl")
+                + """
+out vec4 colour;
+uniform vec3 veil;
+uniform float eyeRadius, vertical, start, reach;
+void main() { colour = vec4(cloudVeilDepth(veil, eyeRadius, vertical, start, reach)); }
+""",
+            )
+            quad = ctx.vertex_array(program, [])
+            target = ctx.simple_framebuffer((1, 1), components=4, dtype="f4")
+            target.use()
+            for altitude, vertical, start, reach in (
+                (bottom - 0.015, 0.0, 0.0, 1.0),
+                (bottom - 0.015, 0.1, 0.0, 0.05),
+                (bottom - 0.015, 0.1, 0.0, 1.5),
+                (bottom - 0.015, 1.0, 0.0, 0.6),
+                (bottom + 0.2, 0.0, 0.0, 2.0),
+                (bottom + 0.2, -0.2, 0.0, 2.0),
+                (top + 0.1, -0.2, 0.0, 2.0),
+                (bottom + 0.2, 0.1, 0.5, 1.5),
+            ):
+                with self.subTest(
+                    altitude=altitude, vertical=vertical, start=start, reach=reach
+                ):
+                    radius = 6360 + altitude
+                    program["eyeRadius"].value = radius
+                    program["veil"].value = cloud.veil_parameters(altitude * 1000)
+                    program["vertical"].value = vertical
+                    program["start"].value = start
+                    program["reach"].value = reach
+                    quad.render(vertices=3)
+                    actual = np.frombuffer(
+                        target.read(components=1, dtype="f4"), dtype="f4"
+                    )[0]
+                    sample = start + (reach - start) * (np.arange(4096) + 0.5) / 4096
+                    height = (
+                        np.sqrt(radius**2 + sample * (2 * radius * vertical + sample))
+                        - 6360
+                    )
+                    z = (height - bottom) / (top - bottom)
+                    density = np.clip(z / 0.18, 0, 1) - np.clip((z - 0.58) / 0.42, 0, 1)
+                    expected = float(
+                        density.mean() * (reach - start) * 0.32 * extinction
+                    )
+                    self.assertAlmostEqual(actual, expected, delta=0.001)
+
     def test_sky_lookup_wraps_longitude_and_clamps_both_poles(self):
         width, height = SKY_ENVIRONMENT_SIZE
         longitude = np.pi * (1 - 2 * (np.arange(width) + 0.5) / width)

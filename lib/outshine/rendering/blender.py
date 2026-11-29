@@ -43,7 +43,7 @@ from outshine.materials.palette import (
 )
 from outshine.rendering.blender_air import configure_aerial
 from outshine.rendering.blender_camera import configure_camera
-from outshine.rendering.blender_cloud import CloudLighting
+from outshine.rendering.blender_cloud import CloudLighting, cloud_reflection
 from outshine.rendering.blender_light import (
     configure_daylight,
     configure_research_view,
@@ -66,7 +66,11 @@ from outshine.rendering.passage_light import (
     bake_reference_irradiance,
     near_lower_deck,
 )
-from outshine.rendering.sky_environment import environment_path, load_environment
+from outshine.rendering.sky_environment import (
+    cloud_veil_radiance,
+    environment_path,
+    load_environment,
+)
 from outshine.rendering.street_sky import (
     bake_street_sky,
     capture_probe_diffuse,
@@ -678,6 +682,9 @@ def render(place, config, args):
     )
     sun_energy = sun.data.energy
     cloud_lighting = None
+    cloud_airlight = (
+        cloud_veil_radiance(environment.radiance) if world.cloud_veil else None
+    )
     if environment is not None:
         if (
             args.engine == "eevee"
@@ -823,8 +830,18 @@ def render(place, config, args):
     )
     refraction_s = perf_counter() - refraction_start
     if planes:
+        reflection_compositor = (
+            partial(
+                cloud_reflection,
+                world=world,
+                lighting=cloud_lighting,
+                airlight=cloud_airlight,
+            )
+            if cloud_lighting is not None or cloud_airlight is not None
+            else None
+        )
         images, capture_s = capture_images(
-            scene, geometry, planes, cloud_lighting=cloud_lighting
+            scene, geometry, planes, compositor=reflection_compositor
         )
     if world.submerged is not None:
         for name in WATER_MATERIALS:
@@ -872,6 +889,7 @@ def render(place, config, args):
         world,
         eye_m,
         surface_filter=surface_filter,
+        cloud_airlight=cloud_airlight,
     )
     if args.engine == "cycles":
         device = configure_cycles_reference(

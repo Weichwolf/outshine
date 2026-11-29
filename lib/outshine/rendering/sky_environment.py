@@ -146,3 +146,17 @@ def sample_radiance(radiance, directions):
     bottom = (1 - s) * radiance[y, left] + s * radiance[y, right]
     top = (1 - s) * radiance[upper, left] + s * radiance[upper, right]
     return (1 - t) * bottom + t * top
+
+
+def cloud_veil_radiance(radiance):
+    """Estimate low-cloud airlight from the shared sky just above the horizon."""
+    azimuth = np.arange(8) * (np.pi / 4)
+    elevation = np.deg2rad(5)
+    directions = np.column_stack(
+        (
+            np.cos(elevation) * np.cos(azimuth),
+            np.cos(elevation) * np.sin(azimuth),
+            np.full(8, np.sin(elevation)),
+        )
+    )
+    return tuple(sample_radiance(radiance, directions).mean(axis=0))
