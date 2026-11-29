@@ -16,6 +16,7 @@ from outshine.terrain.granodiorite import (
 )
 from outshine.terrain.ground_surface import at_grade_routes
 from outshine.terrain.native_tracks import NATIVE_ROAD
+from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.eurasian_steppe import STEPPE_ECOREGIONS, grass_fraction
 from outshine.vegetation.japanese_open_ground import open_ground_colour
@@ -32,6 +33,7 @@ LANDSCAPE_MATERIALS = frozenset(
         "grass",
         "meadow",
         "scrub",
+        OPEN_SOIL_FOOTPATH,
     )
 )
 

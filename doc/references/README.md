@@ -317,6 +317,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Standortaufnahme](https://commons.wikimedia.org/wiki/File:Bia%C5%82owie%C5%BCa_National_Park,_Poland_(4663865391).jpg) ·
   [Totholz im Bestand](https://commons.wikimedia.org/wiki/File:Bia%C5%82owie%C5%BCa_National_Park,_Poland_(4664010761).jpg)
 
+- **Unbefestigte Fußwege in Isalo und Los Escullos**. In Isalo zeigen
+  freiliegender Sandstein, Boden und lückiger Bewuchs den natürlichen
+  Materialwechsel am Weg. Auf der Küstenroute bei Los Escullos geht der
+  helle Kies stellenweise in lose Steine und Pflanzen am Wegrand über.
+  Die Fotos dienen als Referenz für Übergänge vom Trittbereich zur
+  benachbarten Oberfläche.
+  [Feldaufnahme aus Isalo](https://commons.wikimedia.org/wiki/File:Isalo_National_Park,_Madagascar_(4042685496).jpg) ·
+  [Küstenroute Los Escullos](https://commons.wikimedia.org/wiki/File:Ruta_Los_Escullos_-_San_Jose_-_panoramio.jpg)
+
 - **Unbefestigte Fahrspuren in trockenen Offenlandschaften**. Die
   Aufnahmen aus Hustai zeigen freiliegenden Boden in den Radspuren und
   stellenweise Gras in der Mitte. In Bulgan fächern sich die Spuren in mehrere

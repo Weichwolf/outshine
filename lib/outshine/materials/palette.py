@@ -23,6 +23,7 @@ from outshine.terrain.limestone_glade import (
     LIMESTONE_GLADES,
 )
 from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_TREAD
+from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
     SANDSTONE_BLOCK,
@@ -256,6 +257,7 @@ SURFACES.update({mixed: SURFACES[base] for base, mixed in EVAPORITE_SURFACES.ite
 SURFACES.update({mixed: SURFACES[base] for base, mixed in GLADE_SURFACES.items()})
 SURFACES[NATIVE_ROAD] = SURFACES["ground"]
 SURFACES[NATIVE_TREAD] = (SURFACES["ground"][0], 0.88)
+SURFACES[OPEN_SOIL_FOOTPATH] = SURFACES["unpaved path"]
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
 METALLIC = {"rail head": 1.0}
@@ -278,6 +280,7 @@ GROUND_BLENDS = {
     "mangrove margin": "mangrove sediment",
     "meadow": "forest floor",
     "unpaved path": "forest floor",
+    OPEN_SOIL_FOOTPATH: "ground",
     "sidewalk": "ground",
     "unpaved road": "ground",
     "savanna unpaved road": "dry savanna soil",
@@ -297,6 +300,7 @@ GROUND_BLENDS = {
         if profile.transition_m
     },
 }
+LANDSCAPE_BLEND_SIGNS = {NATIVE_ROAD: -1, OPEN_SOIL_FOOTPATH: 1}
 DIFFUSE_TRANSMISSION = {
     "woollybutt leaves": 0.28,
     "stringybark leaves": 0.25,

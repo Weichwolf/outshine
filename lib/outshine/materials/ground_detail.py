@@ -26,6 +26,7 @@ from outshine.terrain.evaporite import (
 )
 from outshine.terrain.limestone_glade import GLADE_SURFACES, LIMESTONE_GLADES
 from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_TREAD
+from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.terrain.sandstone import (
     FRACTURED_SANDSTONE_DETAIL,
     SANDSTONE_BLOCK,
@@ -175,6 +176,7 @@ SURFACE_DETAIL = {
     "vineyard": "grass",
     "orchard": "grass",
     "unpaved path": "compacted",
+    OPEN_SOIL_FOOTPATH: "compacted",
     "birch forest footpath": "birch forest footpath",
     "unpaved road": "compacted road",
     "savanna unpaved road": "compacted road",

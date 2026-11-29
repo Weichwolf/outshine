@@ -53,6 +53,7 @@ from outshine.terrain.limestone_glade import (
     open_glade_mask,
 )
 from outshine.terrain.native_tracks import NATIVE_ROAD
+from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
     SANDSTONE_SURFACES,
@@ -614,6 +615,18 @@ class ReferenceScene:
                 self.soil_surfaces is MOJAVE_SURFACES
                 or self.soil_surfaces is SONORAN_SURFACES
                 or self.evaporite_atlas is not None
+            ),
+            blend_open_trails=not any(
+                (
+                    self.soil_surfaces,
+                    self.sand_footprint is not None,
+                    self.dry_pan is not None,
+                    self.birch_atlas is not None,
+                    self.mangrove_atlas is not None,
+                    self.cedar_glade_atlas is not None,
+                    self.summit_atlas is not None,
+                    sample and sample.geology,
+                )
             ),
             native_dirt=self.native_road_material is not None,
             sand_area=self.sand_area,
@@ -1211,6 +1224,13 @@ class ReferenceScene:
             return EVAPORITE_PATH, self.local.native_footpaths
         return None, None
 
+    @cached_property
+    def open_trail_blend(self):
+        vertices, _ = self.local["unpaved path"]
+        xy = np.asarray(vertices)[:, :2]
+        wear = patch_density(self.source, xy, self.canopy_seed ^ 0x246B, scale=0.68)
+        return self.local.open_trail_shoulders.weights(vertices, wear)
+
     def local_material(self, name, vertices, faces):
         base = self.soil_surfaces.get(name, name)
         if (
@@ -1296,6 +1316,16 @@ class ReferenceScene:
                             else self.sand.sand
                         )
                     yield material, vertices, triangles[sandy]
+        if (
+            name == "unpaved path"
+            and self.local.open_trail_shoulders is not None
+            and len(faces)
+        ):
+            triangles = np.asarray(faces, dtype=int).reshape(-1, 3)
+            shoulder = (self.open_trail_blend[triangles] > 0).any(axis=1)
+            if shoulder.any():
+                yield OPEN_SOIL_FOOTPATH, vertices, triangles[shoulder]
+                faces = triangles[~shoulder]
         yield from summit_surfaces(
             self.summit_atlas, self.source, base, vertices, faces
         )
@@ -1494,6 +1524,8 @@ class ReferenceScene:
 
     def ground_blend(self, name, vertices):
         name = SAND_RUT_BASES.get(name, name)
+        if name == OPEN_SOIL_FOOTPATH:
+            return self.open_trail_blend
         if (
             name in SAND_PARENT_BLENDS
             or name in SANDSTONE_BLENDS

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.materials.aeolian_sand import SAND_PROFILES, SAND_RUT_MATERIALS
-from outshine.materials.palette import surface_properties
+from outshine.materials.palette import GROUND_BLENDS, surface_properties
 from outshine.terrain.ground_surface import (
     DIRT_ROAD_SHOULDER_M,
     MEADOW_MARGIN_M,
@@ -23,6 +23,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.lattice import corridor_lattice, lattice, terrain_height
 from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_TREAD, TYRE_OFFSET_M
+from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.vegetation.woodland import woodland_surface
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
@@ -415,6 +416,79 @@ class GroundSurfaceTest(unittest.TestCase):
         ]
         np.testing.assert_allclose(
             margin_weights(edge, positions, TRAIL_SHOULDER_M), [1, 0.5, 0, 0, 0]
+        )
+
+    def test_open_footpath_blend_respects_tread_and_adjoining_surfaces(self):
+        source = SimpleNamespace(
+            height=lambda xy: xy @ (0.12, 0.15),
+            features=[
+                (
+                    "transportation",
+                    LineString([(-12, 0), (12, 0)]),
+                    {
+                        "class": "path",
+                        "subclass": "path",
+                    },
+                ),
+                (
+                    "transportation",
+                    LineString([(-12, 4), (12, 4)]),
+                    {
+                        "class": "path",
+                        "surface": "gravel",
+                    },
+                ),
+                (
+                    "transportation",
+                    LineString([(9, -12), (9, 12)]),
+                    {
+                        "class": "minor",
+                        "surface": "asphalt",
+                    },
+                ),
+                ("landcover", box(0, -2, 4, 2), {"class": "wood"}),
+            ],
+        )
+        before = assemble(source, 12)
+        after = assemble(source, 12, blend_open_trails=True)
+        shoulders = after.open_trail_shoulders
+        points = np.array(
+            [(-5, 0.9), (-5, 0.5), (-5, 4.9), (-5, 4.5), (2, 0.9), (5.9, 4.9)]
+        )
+        low = shoulders.weights(points, np.zeros(len(points)))
+        high = shoulders.weights(points, np.ones(len(points)))
+        np.testing.assert_allclose(low, [1, 1 - 0.4 / 0.52, 1, 0, 0, 0])
+        self.assertGreater(high[1], low[1])
+        self.assertEqual(GROUND_BLENDS[OPEN_SOIL_FOOTPATH], "ground")
+        vertices, faces = after["unpaved path"]
+        weights = shoulders.weights(vertices, np.zeros(len(vertices)))
+        scene = SimpleNamespace(
+            source=source,
+            local=after,
+            open_trail_blend=weights,
+            soil_surfaces={},
+            native_route=lambda name: (None, None),
+            birch_atlas=None,
+            mangrove_atlas=None,
+            sand_area=None,
+            summit_atlas=None,
+        )
+        batches = list(
+            ReferenceScene.local_material(scene, "unpaved path", vertices, faces)
+        )
+        self.assertEqual(
+            [name for name, *_ in batches], [OPEN_SOIL_FOOTPATH, "unpaved path"]
+        )
+        self.assertEqual(sum(len(triangles) for _, _, triangles in batches), len(faces))
+        self.assertIs(
+            ReferenceScene.ground_blend(scene, OPEN_SOIL_FOOTPATH, vertices), weights
+        )
+        np.testing.assert_allclose(
+            indexed_surface_elevations(after["unpaved path"])(points),
+            indexed_surface_elevations(before["unpaved path"])(points),
+        )
+        self.assertTrue(
+            np.isfinite(indexed_surface_elevations(after["road"])([(9, 4)])).all()
         )
 
     def test_diagonal_trail_retains_both_edges_across_the_woodland_cut(self):

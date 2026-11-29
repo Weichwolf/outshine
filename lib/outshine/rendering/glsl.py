@@ -33,6 +33,7 @@ from outshine.materials.palette import (
     DIFFUSE_TRANSMISSION,
     GLASS_IOR,
     GROUND_BLENDS,
+    LANDSCAPE_BLEND_SIGNS,
     METALLIC,
     SURFACES,
     WATER_IOR,
@@ -816,7 +817,7 @@ def draw_surfaces(
                 texture, transform = terrain[mode][:2]
                 texture.use(TERRAIN_TEXTURE_UNIT)
                 prog["terrainTransform"].value = transform
-        prog["nativeTrackRegrowth"].value = base == NATIVE_ROAD
+        prog["landscapeBlendSign"].value = LANDSCAPE_BLEND_SIGNS.get(base, 0)
         prog["glassIor"].value = GLASS_IOR if name == "glass" else 1.0
         detail = SURFACE_DETAIL.get(base)
         target = GROUND_BLENDS.get(base)

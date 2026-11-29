@@ -390,6 +390,7 @@ class NaturalMaterialsTest(unittest.TestCase):
 
     def test_sand_tread_fades_into_the_same_unpaved_path(self):
         scene = object.__new__(ReferenceScene)
+        scene.local = Meshes()
         scene.source = None
         scene.summit_atlas = scene.birch_atlas = scene.mangrove_atlas = None
         scene.evaporite_atlas = None
