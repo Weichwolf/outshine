@@ -2,10 +2,30 @@ from unittest import TestCase
 
 import numpy as np
 from outshine.materials.palette import WATER_IOR
-from outshine.rendering.water_transmission import flat_aperture, subdivide
+from outshine.rendering.water_transmission import (
+    aperture_faces,
+    flat_aperture,
+    subdivide,
+    vertex_normals,
+)
 
 
 class WaterTransmissionTest(TestCase):
+    def test_aperture_keeps_a_crossing_face_and_uses_neighbouring_normals(self):
+        triangles = np.array([[0, 1, 2], [1, 3, 4], [3, 4, 5]])
+        x = np.array([-2.0, 2.0, 0.0, 2.1, 2.3, 2.5])
+        y = np.array([0.0, 0.0, 0.5, 0.2, -0.2, 0.3])
+        forward = np.ones(len(x))
+        faces = aperture_faces(triangles, x, y, forward, np.ones(len(x), dtype=bool))
+        np.testing.assert_array_equal(faces, triangles[:1])
+        vertices = np.column_stack((x, y, [0.0, 0.0, 0.1, 0.3, -0.4, 0.0]))
+        used = np.zeros(len(vertices), dtype=bool)
+        used[faces] = True
+        np.testing.assert_array_equal(
+            vertex_normals(vertices, triangles, used=used),
+            vertex_normals(vertices, triangles)[used],
+        )
+
     def test_aperture_obeys_snell_at_nadir_and_grazing_angles(self):
         level = 3.21
         eye = np.array([5.2, -8.7, level + 0.16])

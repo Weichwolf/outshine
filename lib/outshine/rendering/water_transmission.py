@@ -75,14 +75,32 @@ def subdivide(triangles):
     )
 
 
-def vertex_normals(vertices, triangles):
+def vertex_normals(vertices, triangles, *, used=None):
+    if used is not None:
+        triangles = triangles[used[triangles].any(axis=1)]
+        index = np.cumsum(used, dtype=np.int32) - 1
+        normals = np.zeros((np.count_nonzero(used), 3), dtype=vertices.dtype)
+    else:
+        normals = np.zeros_like(vertices)
     a, b, c = vertices[triangles].transpose((1, 0, 2))
     area = np.cross(b - a, c - a)
-    normal = np.zeros_like(vertices)
     for corner in triangles.T:
-        np.add.at(normal, corner, area)
-    normal /= np.maximum(1e-15, np.linalg.norm(normal, axis=1, keepdims=True))
-    return normal
+        if used is None:
+            np.add.at(normals, corner, area)
+        else:
+            nearby = used[corner]
+            np.add.at(normals, index[corner[nearby]], area[nearby])
+    return normals / np.maximum(1e-15, np.linalg.norm(normals, axis=1, keepdims=True))
+
+
+def aperture_faces(faces, screen_x, screen_y, forward, visible):
+    faces = faces[visible[faces].any(axis=1)]
+    margin = forward + 1e-4 * np.maximum(1, np.abs(forward))
+    for coordinate in (screen_x, screen_y):
+        inside = (coordinate[faces] <= margin[faces]).any(axis=1)
+        inside &= (-coordinate[faces] <= margin[faces]).any(axis=1)
+        faces = faces[inside]
+    return faces
 
 
 def capture_meshes(world, body, bed, level, clip_matrix, sun_inside):
@@ -118,8 +136,7 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside):
         # The floating leaf already supplies this silhouette at the interface.
         if name in (LILY_UNDERSIDE, CANOPY_UNDERSIDE):
             continue
-        cosine = 0.7 * np.abs(vertex_normals(vertices, faces) @ sun_inside) + 0.12
-        yield name, vertices, faces, cosine, None
+        yield name, vertices, faces, None, None
 
     for _, geometry, instances in world.bed_plants(body, bed):
         aperture, _ = flat_aperture(world.eye, level, instances[:, :3])
@@ -184,7 +201,28 @@ def aperture_geometry(world, direct_sun):
             visible = (forward > 0.05) & (opacity > 0)
             if not visible.any():
                 continue
-            faces = faces[np.any(visible[faces], axis=1)]
+            if cosine is None:
+                selected = aperture_faces(faces, screen_x, screen_y, forward, visible)
+                if not len(selected):
+                    continue
+                used = np.zeros(len(vertices), dtype=bool)
+                used[selected] = True
+                normals = vertex_normals(vertices, faces, used=used)
+                cosine = 0.7 * np.abs(normals @ sun_inside) + 0.12
+                index = np.cumsum(used, dtype=np.int32) - 1
+                faces = index[selected]
+                vertices, distance, opacity = (
+                    vertices[used],
+                    distance[used],
+                    opacity[used],
+                )
+                screen_x, screen_y, forward = (
+                    screen_x[used],
+                    screen_y[used],
+                    forward[used],
+                )
+            else:
+                faces = faces[np.any(visible[faces], axis=1)]
             z = 1 - 2 / (1 + distance / 2)
             clip = np.column_stack((screen_x, screen_y, z * forward, forward)).astype(
                 "f4"
