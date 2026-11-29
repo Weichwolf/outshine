@@ -34,9 +34,10 @@ class RouteGraphTest(unittest.TestCase):
         bridge = {"class": "primary", "brunnel": "bridge", "layer": 1, "oneway": 1}
         ramp = way(1, [(8, 3), (8, 7)], bridge | {"ramp": 1})
         road = way(2, [(2, 8), (14, 8)], bridge)
-        graph = route_graph({WEST: layer(ramp, road)})
+        street = way(3, [(14, 8), (15, 8)], {"class": "primary", "oneway": 1})
+        graph = route_graph({WEST: layer(ramp, road, street)})
         (join,) = graph.road_bridge_geometry.joins
-        original_ramp, original_road = graph.paths
+        original_ramp, original_road, _ = graph.paths
         self.assertEqual(join.original, original_ramp.nodes[-1])
         self.assertNotIn(join.contact, original_road.nodes)
         edges = set(graph.connections("motor"))
@@ -44,6 +45,11 @@ class RouteGraphTest(unittest.TestCase):
         self.assertIn((join.contact, original_road.nodes[-1]), edges)
         self.assertNotIn((join.contact, original_ramp.nodes[0]), edges)
         self.assertNotIn((join.contact, original_road.nodes[0]), edges)
+        (observed,) = graph.portals
+        (derived,) = graph.bridge_road_portals
+        self.assertEqual(derived.structure, observed.structure)
+        self.assertEqual(derived.structure_next, join.contact.point)
+        self.assertEqual(observed.structure_next, original_road.nodes[0].point)
 
     def test_bridge_ramp_join_rejects_ambiguity_and_different_levels(self):
         bridge = {"class": "primary", "brunnel": "bridge", "layer": 1}

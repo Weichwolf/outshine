@@ -247,7 +247,7 @@ def mapped_bridge_feeders(graph, project, approaches, layer, outline):
 
     groups = defaultdict(list)
     exits_from_forks = set()
-    for portal in graph.portals:
+    for portal in graph.bridge_road_portals:
         node = portal.structure
         if node.domain[2] != "bridge" or node.domain[1] > layer:
             continue

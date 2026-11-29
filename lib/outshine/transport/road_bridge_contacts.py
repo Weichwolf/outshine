@@ -50,7 +50,10 @@ def _terminal_join(axis, end, reach, receiver_ids, cells, index, largest):
     xy = np.asarray(axis.coords)
     point = xy[end]
     direction = point - xy[1 if end == 0 else -2]
-    direction /= np.linalg.norm(direction)
+    length = np.linalg.norm(direction)
+    if length == 0:
+        return None
+    direction /= length
     choices = []
     for slot in index.query(
         shapely.Point(point), "dwithin", (reach + largest) / sqrt(2)

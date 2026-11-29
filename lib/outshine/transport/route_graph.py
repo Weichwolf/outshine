@@ -102,6 +102,11 @@ class RouteGraph:
         geometry = self.road_bridge_geometry
         return self.paths if geometry is None else geometry.paths
 
+    @property
+    def bridge_road_portals(self):
+        geometry = self.road_bridge_geometry
+        return self.portals if geometry is None else route_portals(geometry.paths)
+
     def bridge_transitions(self, mode):
         if mode == "motor":
             return self.bridge_joints
