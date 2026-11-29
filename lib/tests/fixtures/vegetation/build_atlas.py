@@ -737,6 +737,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
         "shore_substrates": json.loads(
             Path(__file__).with_name("shore-substrates.json").read_text()
         ),
+        "dry_pans": json.loads(Path(__file__).with_name("dry-pans.json").read_text()),
         "ecoregions": ecoregions,
         "tiles": tiles,
     }

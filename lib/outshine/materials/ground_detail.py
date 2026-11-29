@@ -6,6 +6,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates
 
 from outshine.materials.aeolian_sand import SAND_DETAIL, SAND_PROFILES, TREAD_DETAIL
+from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
 from outshine.materials.leaf_litter import bake_litter
 from outshine.materials.meadow_material import MEADOW_TILE_M, bake_meadow
 
@@ -36,6 +37,7 @@ DETAIL_SCALES = {
     "sonoran footpath": (2.71, 26.3, 0.016),
     SAND_DETAIL: (1.41, 34.7, 0.010),
     TREAD_DETAIL: (1.41, 34.7, 0.016),
+    DRY_CLAY: (2.81, 31.3, 0.022),
 }
 DETAIL_TINTS = {"beech bark": (0.86, 1.0, 0.78), "leaf litter": (0.53, 1.26, 0.66)}
 SURFACE_RELIEF = {
@@ -77,6 +79,7 @@ SURFACE_DETAIL = {
     "alpine myrtle leaves": "leaf",
     "birch forest floor": "birch forest floor",
     "wetland": "soil",
+    DRY_CLAY: DRY_CLAY,
     "regional wood": CANOPY_DETAIL,
     "needle crown": CROWN_DETAIL,
     "grass": "grass",
@@ -333,6 +336,7 @@ def ground_detail(name):
         "sonoran footpath",
         "summit granite",
         "rail ballast",
+        DRY_CLAY,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -446,6 +450,16 @@ def ground_detail(name):
     elif name in (SAND_DETAIL, TREAD_DETAIL):
         tint, roughness, height, macro = aeolian_sand(
             rng, fine, grain, tread=name == TREAD_DETAIL
+        )
+    elif name == DRY_CLAY:
+        tint, roughness, height, macro = bake_dry_clay(
+            rng,
+            fine,
+            grain,
+            noise(rng, 4.2),
+            (noise(rng, 8.2), noise(rng, 9.4)),
+            noise(rng, 21),
+            noise(rng, 17),
         )
     elif name == "leaf litter":
         tint, roughness, height, macro = bake_litter(

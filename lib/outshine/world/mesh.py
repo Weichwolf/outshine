@@ -655,6 +655,7 @@ def ground_surfaces(
     viaducts=(),
     blend_mineral_trails=False,
     sand_area=None,
+    substrate_breaks=(),
 ):
     transport = [(g, p) for layer, g, p in source.features if layer == "transportation"]
     paved = [
@@ -1269,6 +1270,10 @@ def ground_surfaces(
         boundary = sand_area.boundary.intersection(extent)
         if not boundary.is_empty:
             breaks.append(boundary)
+    for edge in substrate_breaks:
+        clipped = edge.intersection(extent)
+        if not clipped.is_empty:
+            breaks.append(clipped)
     if blend_mineral_trails or sand_area is not None:
         trail = roads["unpaved path"]
         occupied = shapely.union_all(
@@ -1433,6 +1438,7 @@ def assemble(
     facade_view=None,
     blend_mineral_trails=False,
     sand_area=None,
+    substrate_breaks=(),
 ):
     facade_view = facade_view or FacadeView()
     meshes = Meshes()
@@ -1597,6 +1603,7 @@ def assemble(
         viaducts=(*viaducts, *meshes.road_bridges, *meshes.bridge_networks),
         blend_mineral_trails=blend_mineral_trails,
         sand_area=sand_area,
+        substrate_breaks=substrate_breaks,
     )
     if not track_paving.is_empty:
         crossings = [

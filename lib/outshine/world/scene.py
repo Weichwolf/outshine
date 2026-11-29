@@ -16,6 +16,7 @@ from outshine.materials.aeolian_sand import (
     mapped_sand,
 )
 from outshine.materials.detail_coordinates import DetailFrame
+from outshine.materials.dry_clay import DRY_CLAY
 from outshine.places.height import Elevation
 from outshine.terrain.granodiorite import ROCK_MATERIAL, rock_field
 from outshine.terrain.ground_surface import (
@@ -97,6 +98,7 @@ from outshine.water.water_bed import nearshore_bed
 from outshine.water.water_surface import water_bodies
 from outshine.weather.air_profile import aerosol_extinction, direct_sun_transmission
 from outshine.weather.cloud_profile import cloud_profile
+from outshine.world.dry_pan import mapped_dry_pan
 from outshine.world.mesh import assemble, terrain_grid
 from outshine.world.regional import (
     beyond_region,
@@ -387,6 +389,15 @@ class ReferenceScene:
         )
         self.soil_surfaces = soil_surfaces(sample, utc)
         self.sand = SAND_PROFILES.get(sample.ecoregion_id) if sample else None
+        self.dry_pan = (
+            mapped_dry_pan(
+                self.source,
+                (*self.source.receipts, *self.transport.receipts),
+                atlas.dry_pans,
+            )
+            if atlas and atlas.dry_pans
+            else None
+        )
         self.sand_area = mapped_sand(self.source.features) if self.sand else None
         if self.sand_area is not None and self.sand_area.is_empty:
             self.sand, self.sand_area = None, None
@@ -403,6 +414,11 @@ class ReferenceScene:
                 or self.soil_surfaces is SONORAN_SURFACES
             ),
             sand_area=self.sand_area,
+            substrate_breaks=(
+                (self.dry_pan.edge, self.dry_pan.inner_edge)
+                if self.dry_pan is not None
+                else ()
+            ),
         )
         replaced = {
             network.outline
@@ -440,11 +456,16 @@ class ReferenceScene:
             if atlas is not None and atlas.geology_indices
             else None
         )
-        self.plant_exclusion = self.bare_shore
-        if self.rocks is not None:
-            self.plant_exclusion = shapely.union_all(
-                (self.bare_shore, self.rocks.footprints)
+        exclusions = [
+            footprint
+            for footprint in (
+                self.bare_shore,
+                self.rocks.footprints if self.rocks is not None else None,
+                self.dry_pan.footprint if self.dry_pan is not None else None,
             )
+            if footprint is not None
+        ]
+        self.plant_exclusion = shapely.union_all(exclusions) if exclusions else None
         self.open_cover = (
             RegionalOpenCover(atlas, self.source, utc, exclusion=self.plant_exclusion)
             if atlas is not None
@@ -488,7 +509,9 @@ class ReferenceScene:
 
     def surfaces(self, *, crown_sites=None):
         for name, (verts, faces) in self.local.items():
-            yield from self.local_material(name, verts, faces)
+            yield from self.substrate_surfaces(
+                self.local_material(name, verts, faces), local=True
+            )
         if self.rocks is not None:
             yield ROCK_MATERIAL, *self.rocks.mesh
         yield from control_surfaces(self.source, self.water_plan)
@@ -509,12 +532,20 @@ class ReferenceScene:
             for name, verts, faces in products:
                 if name == "sand" and self.sand:
                     name = self.sand.sand
-                yield from summit_surfaces(
-                    self.summit_atlas, self.source, name, verts, faces
+                yield from self.substrate_surfaces(
+                    summit_surfaces(self.summit_atlas, self.source, name, verts, faces)
                 )
             bounds.append(tile)
         yield "distant terrain", *beyond_region(self.far, self.faces, bounds)
         yield from skyline_meshes(self.source, self.skyline, self.focal, 250)
+
+    def substrate_surfaces(self, surfaces, *, local=False):
+        if self.dry_pan is None:
+            yield from surfaces
+            return
+        apply = self.dry_pan.local_surfaces if local else self.dry_pan.regional_surfaces
+        for name, vertices, faces in surfaces:
+            yield from apply(name, vertices, faces)
 
     def local_material(self, name, vertices, faces):
         base = self.soil_surfaces.get(name, name)
@@ -729,6 +760,8 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name == DRY_CLAY:
+            return self.dry_pan.sand_weights(vertices)
         if name == MANGROVE_MARGIN:
             return mangrove_margin(
                 self.mangrove_atlas, self.source, np.asarray(vertices)[:, :2]

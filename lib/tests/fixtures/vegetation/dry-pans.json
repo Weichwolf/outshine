@@ -1,0 +1,11 @@
+[
+  {
+    "landcover_id": 1061268972,
+    "tiles": [[14, 8887, 9355], [14, 8887, 9356], [14, 8888, 9355], [14, 8888, 9356]],
+    "provenance": [
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/8888/9355.pbf",
+      "https://doi.org/10.1080/17445647.2018.1526719",
+      "https://commons.wikimedia.org/wiki/File:Dead_Vlei_Kalkkruste.jpg"
+    ]
+  }
+]
