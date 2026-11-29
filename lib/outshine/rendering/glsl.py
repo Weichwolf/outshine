@@ -954,7 +954,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
                 caster = upload(ctx, prog, name, *grouped[1], plants)
                 if caster is not None:
                     skylight_foliage[id(batch)] = caster
-    for _, meshes, plants in crown_batches(crown_sites):
+    for _, meshes, plants in chain(crown_batches(crown_sites), world.aquatic_plants()):
         draws.extend(upload(ctx, prog, n, v, f, plants) for n, (v, f) in meshes.items())
     draws = [batch for batch in draws if batch is not None]
     shadow_maps, shadow_time = render_shadows(ctx, prog, draws, world)

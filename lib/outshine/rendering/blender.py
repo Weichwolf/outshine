@@ -3,6 +3,7 @@
 import json
 import sys
 from functools import partial
+from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -551,8 +552,8 @@ def place_woody_plants(world, seed, geometry, *, eye_route=None, may_contribute=
     return count
 
 
-def place_regional_crowns(sites, geometry):
-    for species, meshes, placements in crown_batches(sites):
+def place_plant_instances(batches, geometry):
+    for species, meshes, placements in batches:
         template = bpy.data.collections.new(species)
         for name, (vertices, faces) in meshes.items():
             upload(
@@ -600,7 +601,7 @@ def place_regional_crowns(sites, geometry):
             instances.outputs["Instances"],
             nodes.new("NodeGroupOutput").inputs["Geometry"],
         )
-        obj.modifiers.new("Crown instances", "NODES").node_group = group
+        obj.modifiers.new("Plant instances", "NODES").node_group = group
 
 
 def configure_world_sky(scene, sunlight, radiance, *, haze=False):
@@ -750,7 +751,9 @@ def render(place, config, args):
     woody_instances = place_woody_plants(
         world, config["seed"], geometry, may_contribute=may_contribute
     )
-    place_regional_crowns(crown_sites, geometry)
+    place_plant_instances(
+        chain(crown_batches(crown_sites), world.aquatic_plants()), geometry
+    )
     if world.water_bed is not None and world.submerged is None:
         apply_water_bed(world.water_bed)
     scene.eevee.taa_render_samples = 6
