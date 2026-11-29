@@ -15,6 +15,12 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 from outshine.transport.bridges import edge_guards, slab
+from outshine.transport.rail_arch import (
+    RailArch,
+    arch_bearings,
+    draw_rail_arch,
+    plan_rail_arch,
+)
 from outshine.transport.rail_hardware import (
     RAIL_TOP_ABOVE_BED,
     bake_rail_sleepers,
@@ -33,6 +39,7 @@ DECK_SAMPLE_SPACING = 2.0
 STATION_CLEARANCE = 4.5
 DECK_CLEARANCE_MARGIN = 0.15
 PLAZA_EDGE_CLEARANCE_M = 1.5
+WATERWAY_HEADROOM_M = 6.0
 
 
 @dataclass(frozen=True)
@@ -45,6 +52,7 @@ class ElevatedRailDeck:
     elevation: float
     mode: str
     layer_footprints: tuple
+    arch: RailArch | None = None
 
     def height(self, xy):
         return np.full(len(xy), self.elevation)
@@ -261,7 +269,19 @@ def water_deck_conflicts(footprint, crossings, soffit):
         yield overlap, clear
 
 
-def support_footprints(footprint, spine, occupied):
+def support_rows(stations, candidates):
+    available = stations[candidates]
+    selected = [candidates[0]]
+    while selected[-1] < candidates[-1]:
+        limit = stations[selected[-1]] + SUPPORT_SPACING
+        following = candidates[np.searchsorted(available, limit, side="right") - 1]
+        if following <= selected[-1]:
+            return []
+        selected.append(following)
+    return selected
+
+
+def support_footprints(footprint, spine, occupied, water, tracks):
     rows = int(np.ceil((spine.length - 2) / 1.5)) + 1
     stations = np.linspace(1, spine.length - 1, rows)
     centres, before, after = (
@@ -284,21 +304,33 @@ def support_footprints(footprint, spine, occupied):
         len(candidates) < 2
         or stations[candidates[0]] > end_reach
         or spine.length - stations[candidates[-1]] > end_reach
-        or np.max(np.diff(available)) > SUPPORT_SPACING
     ):
-        return ()
-    selected = [candidates[0]]
-    while selected[-1] < candidates[-1]:
-        limit = stations[selected[-1]] + SUPPORT_SPACING
-        following = candidates[np.searchsorted(available, limit, side="right") - 1]
-        if following <= selected[-1]:
-            return ()
-        selected.append(following)
+        return None
+    arch = None
+    bearing_rows = ()
+    if not water.is_empty:
+        bearings = arch_bearings(spine, water, available)
+        if bearings is None:
+            return None
+        start, stop = bearings
+        bearing_rows = tuple(candidates[[start, stop]])
+        arch = plan_rail_arch(footprint, tracks, centres[list(bearing_rows)])
+        left = support_rows(stations, candidates[: start + 1])
+        right = support_rows(stations, candidates[stop:])
+        if arch is None or not left or not right:
+            return None
+        selected = left + right
+    else:
+        selected = support_rows(stations, candidates)
+        if not selected:
+            return None
     supports = []
     for row in selected:
         section = np.flatnonzero(clear[row])
         low, high = section[[0, -1]]
-        if across[high] - across[low] > 8:
+        if row in bearing_rows and across[high] - across[low] < 3:
+            return None
+        if row in bearing_rows or across[high] - across[low] > 8:
             supports.extend(xy[row, [low, high]])
         else:
             centre = 0.5 * (low + high)
@@ -308,11 +340,11 @@ def support_footprints(footprint, spine, occupied):
         not shapely.covers(footprint, piers).all()
         or shapely.intersects(occupied, piers).any()
     ):
-        return ()
-    return tuple(piers)
+        return None
+    return tuple(piers), arch
 
 
-def supported_sections(footprint, tracks, buildings, lower_routes, elevation):
+def supported_sections(footprint, tracks, buildings, lower_routes, elevation, water):
     obstacles = shapely.union_all(
         [
             item.footprint
@@ -324,6 +356,7 @@ def supported_sections(footprint, tracks, buildings, lower_routes, elevation):
     pier_exclusions = shapely.union_all(
         [
             *lower_routes,
+            water,
             *(
                 item.footprint
                 for item in buildings
@@ -349,21 +382,26 @@ def supported_sections(footprint, tracks, buildings, lower_routes, elevation):
         if not carried:
             continue
         spine = max(carried, key=lambda line: line.length)
-        supports = support_footprints(section, spine, pier_exclusions)
-        if not supports:
-            if may_split and section.intersection(overpasses).area > 1e-6:
+        wet = water.intersection(section)
+        if wet.area <= 1e-6:
+            wet = shapely.Polygon()
+        support = support_footprints(section, spine, pier_exclusions, wet, carried)
+        if support is None:
+            blocked = wet if not wet.is_empty else overpasses
+            if may_split and section.intersection(blocked).area > 1e-6:
                 sections.extend(
                     (part, False)
-                    for part in shapely.get_parts(section.difference(overpasses))
+                    for part in shapely.get_parts(section.difference(blocked))
                 )
             continue
         endpoints = np.asarray(spine.coords)[[0, -1]]
         axis = endpoints[1] - endpoints[0]
         direction = axis / np.linalg.norm(axis)
-        yield section, carried, supports, direction
+        supports, arch = support
+        yield section, carried, supports, direction, arch
 
 
-def deck_groups(features, extent, water):
+def deck_groups(features, extent, water, *, allow_wet):
     tracks = defaultdict(set)
     for name, geometry, tags in features:
         if name != "transportation" or tags.get("brunnel") != "bridge":
@@ -380,18 +418,18 @@ def deck_groups(features, extent, water):
             )
     result = []
     for mode, lines in sorted(tracks.items()):
-        dry = sorted(
+        routes = sorted(
             (
                 part
                 for part in lines
-                if part[0].is_simple and not part[0].intersects(water)
+                if part[0].is_simple and (allow_wet or not part[0].intersects(water))
             ),
             key=lambda part: (part[1], part[0].wkb),
         )
-        if not dry:
+        if not routes:
             continue
         by_level = defaultdict(dict)
-        for course, parts in connected_deck_courses(dry):
+        for course, parts in connected_deck_courses(routes):
             levels = tuple(sorted({level for _, level in parts}))
             by_level[levels][course] = parts
         for levels, courses in by_level.items():
@@ -413,8 +451,9 @@ def plan_elevated_rail(
     *,
     ground_routes=None,
     water_crossings=(),
+    water_height=None,
 ):
-    groups = deck_groups(features, extent, water)
+    groups = deck_groups(features, extent, water, allow_wet=water_height is not None)
     if not groups:
         return []
 
@@ -425,11 +464,7 @@ def plan_elevated_rail(
     decks = []
     for _, mode, group, courses in groups:
         footprint = deck_footprint(group).intersection(extent)
-        if (
-            footprint.geom_type != "Polygon"
-            or footprint.is_empty
-            or footprint.intersects(water)
-        ):
+        if footprint.geom_type != "Polygon" or footprint.is_empty:
             continue
         if footprint.intersection(reserved).area > 1e-6:
             continue
@@ -447,6 +482,16 @@ def plan_elevated_rail(
             for corridor, area in joined
             if area.area > 0 and not ports.intersection(corridor.endpoints)
         ]
+        wet = footprint.intersection(water)
+        if wet.area > 1e-6:
+            if water_height is None:
+                continue
+            level = water_height(wet)
+            if not np.isfinite(level):
+                continue
+            required.append(level + WATERWAY_HEADROOM_M)
+        else:
+            wet = shapely.Polygon()
         if not required:
             continue
         elevation = (
@@ -479,7 +524,7 @@ def plan_elevated_rail(
             (level, footprint if len(layers) == 1 else deck_footprint(lines))
             for level, lines in sorted(layers.items())
         )
-        for section, carried, supports, direction in supported_sections(
+        for section, carried, supports, direction, arch in supported_sections(
             footprint.difference(missing_clearance),
             group,
             neighbours,
@@ -491,6 +536,7 @@ def plan_elevated_rail(
                 *(area for area, _ in water_contacts),
             ],
             elevation,
+            wet,
         ):
             decks.append(
                 ElevatedRailDeck(
@@ -505,6 +551,7 @@ def plan_elevated_rail(
                         (level, area.intersection(section))
                         for level, area in layer_footprints
                     ),
+                    arch,
                 )
             )
             reserved = reserved.union(section)
@@ -547,6 +594,10 @@ def draw_track_hardware(meshes, line, elevation, approaches, station):
 def draw_elevated_rail(meshes, deck, height, approaches, station_tracks):
     slab(meshes, "bridge deck", deck.footprint, deck.height, SLAB_DEPTH)
     edge_guards(meshes, shapely.orient_polygons(deck.footprint), deck)
+    if deck.arch is not None:
+        draw_rail_arch(
+            meshes, deck.arch, deck.elevation, BALLAST_DEPTH + STATION_CLEARANCE
+        )
     for support in deck.supports:
         top = deck.elevation - SLAB_DEPTH + 0.02
         samples = shapely.get_coordinates(support)

@@ -286,8 +286,10 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
             geometry_key = shapely.normalize(outline) if outline_id is None else None
             outlines[level][outline_id, geometry_key].append(outline)
         elif geom.geom_type.endswith("LineString"):
-            routes[level].append(geom)
             kind = prop.get("class")
+            if kind in {"rail", "transit"} and prop.get("subclass") != "tram":
+                continue
+            routes[level].append(geom)
             if kind in ROAD_WIDTH and kind != "path":
                 lanes[level].append((geom, ROAD_WIDTH[kind]))
             elif kind == "path" and prop.get("subclass") == "cycleway":
