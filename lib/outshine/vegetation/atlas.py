@@ -231,6 +231,10 @@ class VegetationAtlas:
             tuple(row["water_key"]): row["profile"]
             for row in self.manifest.get("shore_substrates", ())
         }
+        self.dry_pans = {}
+        for row in self.manifest.get("dry_pans", ()):
+            for tile in row["tiles"]:
+                self.dry_pans.setdefault(tuple(tile), set()).add(row["landcover_id"])
         self._tiles = lru_cache(maxsize=12)(self._load_tile)
 
     def _load_tile(self, name):

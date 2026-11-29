@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
+import shapely
 from outshine.materials.aeolian_sand import (
     SAND_DETAIL,
     SAND_PROFILES,
@@ -17,8 +18,10 @@ from outshine.materials.detail_coordinates import (
     WAVES,
     DetailFrame,
 )
+from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.ground_detail import detail_scale, ground_detail
 from outshine.terrain.granodiorite import cube_surface, rock_field
+from outshine.world.dry_pan import DryPan
 from outshine.world.mesh import Meshes
 from outshine.world.scene import ReferenceScene
 from scipy.ndimage import map_coordinates
@@ -99,6 +102,62 @@ class NaturalMaterialsTest(unittest.TestCase):
                             ),
                             0.35,
                         )
+
+    def test_clay_cracks_and_patina_vary_at_both_deadvlei_views(self):
+        texture = ground_detail(DRY_CLAY)
+        fine, broad, _ = detail_scale(DRY_CLAY)
+        for lon, lat, height in (
+            (15.2929439, -24.7597257, 561.5),
+            (15.2925325, -24.7583589, 562.0),
+        ):
+            frame = DetailFrame(
+                np.r_[METRES_PER_DEGREE * [lon, lat], height],
+                np.array((1.1006, 1.0033, 1)),
+            )
+            for channel, span, stretch in (
+                (0, fine, WAVE_STRETCH[0]),
+                (2, fine, WAVE_STRETCH[0]),
+                (3, broad, WAVE_STRETCH[1]),
+            ):
+                with self.subTest(latitude=lat, channel=channel):
+                    self.assertLess(
+                        detail_correlation(
+                            frame, texture[:, :, channel], span, stretch
+                        ),
+                        0.35,
+                    )
+
+    def test_pan_cuts_ground_on_its_existing_grade_and_blends_to_the_dune(self):
+        outline = box(-15, -17, 19, 14)
+        inner = box(-3, -5, 7, 2)
+        pan = DryPan(outline, outline.boundary, inner.boundary)
+        vertices, faces = ground(-27, 27)
+        surfaces = {}
+        for name, points, triangles in pan.regional_surfaces("sand", vertices, faces):
+            xyz = points[triangles]
+            np.testing.assert_allclose(xyz[:, :, 2], xyz[:, :, :2] @ [0.11, 0.02])
+            polygons = shapely.polygons(xyz[:, :, :2])
+            surface = shapely.union_all(polygons)
+            surfaces.setdefault(name, []).append(surface)
+        clay = shapely.union_all(surfaces[DRY_CLAY])
+        sand = shapely.union_all(surfaces["sand"])
+        self.assertAlmostEqual(clay.symmetric_difference(outline).area, 0)
+        self.assertAlmostEqual(clay.intersection(sand).area, 0)
+        self.assertAlmostEqual(clay.union(sand).area, 54 * 46)
+        np.testing.assert_allclose(
+            pan.sand_weights([(-15, 0, 0), (-9, 0, 0), (-3, 0, 0)]),
+            [1, 0.5, 0],
+        )
+        self.assertEqual(
+            [name for name, _, _ in pan.regional_surfaces("road", vertices, faces)],
+            ["road"],
+        )
+        tread = SAND_PROFILES[103].tread
+        points = np.array([(-17, -1, 0), (-15, -1, 0), (-15, 1, 0), (-14, 0, 0)])
+        local = list(pan.local_surfaces(tread, points, [[0, 1, 2], [1, 3, 2]]))
+        self.assertEqual([name for name, _, _ in local], [DRY_CLAY, tread])
+        for _, batch_vertices, _ in local:
+            self.assertIs(batch_vertices, points)
 
     def test_summit_granite_fissures_and_patina_vary_on_sloped_ground(self):
         recipe = "summit granite"

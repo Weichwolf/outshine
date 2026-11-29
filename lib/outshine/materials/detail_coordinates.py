@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from outshine.materials.aeolian_sand import SAND_DETAIL, TREAD_DETAIL
+from outshine.materials.dry_clay import DRY_CLAY
 
 METRES_PER_DEGREE = np.array([111319.49, 111132.0])
 WAVES = np.array(
@@ -33,6 +34,7 @@ VARIED_DETAILS = frozenset(
         "sonoran footpath",
         SAND_DETAIL,
         TREAD_DETAIL,
+        DRY_CLAY,
     )
 )
 

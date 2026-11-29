@@ -1,5 +1,6 @@
 from outshine.buildings.modelling.material_schema import colour, srgb_to_linear
 from outshine.materials.aeolian_sand import SAND_PROFILES
+from outshine.materials.dry_clay import DRY_CLAY
 from outshine.terrain.land_cover import PARCEL_SURFACES
 
 GLASS_IOR = 1.52
@@ -57,6 +58,7 @@ SURFACES = {
     "sonoran gravelly soil": ((0.229, 0.171, 0.117), 0.92),
     "sonoran footpath": ((0.270, 0.198, 0.126), 0.91),
     "regional soil": ((0.19, 0.16, 0.105), 0.95),
+    DRY_CLAY: ((0.49, 0.445, 0.36), 0.92),
     "grass": ((0.097, 0.145, 0.043), 0.9),
     "grass blades": ((0.083, 0.165, 0.037), 0.86),
     "grass pale blades": ((0.147, 0.201, 0.058), 0.87),
@@ -158,6 +160,7 @@ GROUND_BLENDS = {
     "patagonian unpaved road": "patagonian gravel soil",
     "mojave unpaved road": "mojave gravelly sand",
     "mojave footpath": "mojave gravelly sand",
+    DRY_CLAY: SAND_PROFILES[103].sand,
     **{profile.tread: profile.sand for profile in SAND_PROFILES.values()},
 }
 DIFFUSE_TRANSMISSION = {
