@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 from outshine.rendering.sky_environment import (
@@ -213,6 +214,57 @@ void main() {
                         atol=2e-5,
                         rtol=0,
                     )
+
+    def test_cloudy_camera_disk_adds_the_transmitted_direct_beam(self):
+        try:
+            from outshine.rendering import glsl
+            from outshine.rendering.image import gl_context
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"OpenGL reference unavailable: {error}")
+
+        sun = (0.0, 0.6, 0.8)
+        world = SimpleNamespace(
+            exposure_ev=0.0,
+            submerged=None,
+            aerosol_extinction=0.0,
+            source=SimpleNamespace(datum=0.0),
+            eye=(0.0, 0.0, 170.0),
+            sun=sun,
+            look=sun,
+            celestial=SimpleNamespace(
+                sun=SimpleNamespace(angular_radius_rad=0.00465),
+                solar_irradiance_scale=1.0,
+            ),
+            clouds=cloud_profile("broken-cloud", 0, 0, (0, 0), 0, 2083),
+        )
+        with context as ctx:
+            target = ctx.simple_framebuffer((1, 1), components=4, dtype="f4")
+            archive = glsl.sky_radiance_texture(
+                ctx, np.full((2, 4, 3), 0.125, dtype="f4")
+            )
+            pixels = []
+            for transmission in (0.0, 0.27, 1.0):
+                air, sky, *_ = glsl.atmosphere(
+                    ctx,
+                    target,
+                    world,
+                    (1, 0, 0),
+                    (0, -0.8, 0.6),
+                    linear=True,
+                    archive=archive,
+                    solar_cloud_transmission=transmission,
+                )
+                air.release()
+                sky.release()
+                pixels.append(
+                    np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
+                )
+            opaque, partial, transparent = pixels
+        np.testing.assert_array_equal(opaque, 0.125)
+        self.assertTrue(np.all(transparent > 100))
+        np.testing.assert_allclose(partial - opaque, 0.27 * (transparent - opaque))
 
     def test_cloud_layer_uses_the_same_highland_surface_sample_for_neighboring_cameras(
         self,

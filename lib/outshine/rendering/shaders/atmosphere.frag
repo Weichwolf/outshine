@@ -19,6 +19,7 @@ uniform float aerosolExtinction;
 uniform vec3 sun;
 uniform float sunHalfAngleRad;
 uniform float solarIrradianceScale;
+uniform float solarDiskTransmission;
 uniform vec3 rightRay;
 uniform vec3 upRay;
 uniform vec3 forward;
@@ -91,12 +92,13 @@ void main() {
       colour = vec4(sky * solarIrradianceScale, cloudOpacity);
       return;
     }
-    if(cloudKind == 0 && !sampleAt.HitsGround && dot(dir,sun)>cos(sunHalfAngleRad)){
-      rgb+=mediumTransmittanceToTop(air,MediumLook(eyeKm,dir.z),kTransmittanceSteps)/
-        (4. * OUTSHINE_PI * pow(sin(.5 * sunHalfAngleRad), 2.));
-    }
     vec3 light = cloudKind != 0 ? archivedSky(skyArchive, dir)
                                : rgb * (2.5 / 1.2) * solarIrradianceScale;
+    if (solarDiskTransmission > 0. && !sampleAt.HitsGround && dot(dir,sun) > cos(sunHalfAngleRad)) {
+      float solidAngle = 4. * OUTSHINE_PI * pow(sin(.5 * sunHalfAngleRad), 2.);
+      vec3 diskAir = mediumTransmittanceToTop(air, MediumLook(eyeKm, dir.z), kTransmittanceSteps);
+      light += diskAir * ((2.5 / 1.2) * solarIrradianceScale * solarDiskTransmission / solidAngle);
+    }
     float moonForward = dot(dir, moon);
     if (drawMoon && !sampleAt.HitsGround && moonForward > 0.) {
       vec2 lunarUV = .5 + vec2(dot(dir, moonRight), dot(dir, moonUp)) / moonForward;

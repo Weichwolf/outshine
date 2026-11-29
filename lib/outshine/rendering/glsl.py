@@ -157,6 +157,7 @@ def atmosphere(
     linear=False,
     archive=None,
     lighting_target=None,
+    solar_cloud_transmission=0.0,
     lunar=None,
     stars=None,
     aurora=None,
@@ -226,6 +227,7 @@ def atmosphere(
         prog[key].value = unit
     clouds = world.clouds
     prog["cloudKind"].value = clouds.kind if clouds else 0
+    prog["solarDiskTransmission"].value = solar_cloud_transmission if clouds else 1.0
     prog["skyArchive"].value = 4
     (archive or placeholder).use(4)
     volume = (
@@ -937,6 +939,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         linear=linear,
         archive=source,
         lighting_target=lighting_target,
+        solar_cloud_transmission=environment.cloud_sun if environment else 1.0,
         lunar=lunar,
         stars=stars,
         aurora=aurora,
