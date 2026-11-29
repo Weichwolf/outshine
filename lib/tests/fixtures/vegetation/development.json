@@ -973,7 +973,8 @@
         }
       ],
       "habitat_references": [
-        "https://whc.unesco.org/en/list/1430/"
+        "https://whc.unesco.org/en/list/1430/",
+        "https://doi.org/10.1080/17445647.2018.1526719"
       ],
       "checks": [
         "Keep the clay pan free of blanket living cover",
