@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 from io import BytesIO
-from math import asin, atan2, cos, hypot, tan
+from math import acos, asin, atan2, cos, degrees, hypot, pi, sin, tan
 from pathlib import Path
 
 import erfa
@@ -31,10 +31,57 @@ ORIENTATION = {
 }
 # Principal axes to mean Earth frame, from JPL NAIF moon_de440_250416.tf.
 _FRAME_ANGLES = np.deg2rad(np.array([67.8526, 78.6944, 0.2785]) / 3600)
+MEAN_LUNAR_DISTANCE_KM = 384_400.0
+# Full Moon and Sun differ by approximately 14 Johnson V magnitudes.
+FULL_MOON_TO_SUN = 10 ** (-0.4 * 14)
 
 
 def _unit(vector):
     return vector / np.linalg.norm(vector, axis=-1, keepdims=True)
+
+
+def lunar_irradiance(celestial):
+    """Normal irradiance outside the atmosphere in reference scene units."""
+    fraction = celestial.lunar_illuminated_fraction
+    phase = degrees(acos(2 * fraction - 1))
+    # Krisciunas and Schaefer (1991), disk-integrated V-band phase law.
+    phase_magnitudes = 0.026 * phase + 4e-9 * phase**4
+    taper = min(1.0, fraction / 0.01)
+    distance = celestial.moon.distance_au * AU_KM
+    return (
+        2.5
+        * FULL_MOON_TO_SUN
+        * celestial.solar_irradiance_scale
+        * (MEAN_LUNAR_DISTANCE_KM / distance) ** 2
+        * 10 ** (-0.4 * phase_magnitudes)
+        * taper
+    )
+
+
+def lunar_air_transmission(world):
+    return np.asarray(
+        direct_sun_transmission(
+            world.eye[2] + world.source.datum,
+            world.celestial.moon.direction[2],
+            world.aerosol_extinction,
+        )
+    )
+
+
+def direct_moonlight(world, cloud_transmission):
+    return (
+        lunar_irradiance(world.celestial)
+        * cloud_transmission
+        * lunar_air_transmission(world)
+    )
+
+
+def reflected_moon_parameters(moon, focal, irradiance):
+    """Mean radiance and a narrow antialiasing interval for the reflected disk."""
+    radius = moon.angular_radius_rad
+    pixel = 0.5 / focal
+    edge = cos(radius + pixel), cos(max(0.0, radius - pixel))
+    return edge, irradiance / (pi * sin(radius) ** 2)
 
 
 @lru_cache(maxsize=1)
@@ -194,18 +241,17 @@ def project_lunar_surface(celestial, cache, transmission, *, size=256):
     emission = np.maximum(np.sum(normal * -rays, axis=1), 0.0)
     sunlit = np.flatnonzero(incidence > 0)
     incidence[sunlit[_relief_shadow(points[sunlit], sun, radius)]] = 0.0
-    # Normalized Lommel–Seeliger scattering. Scale the range-adjusted NASA
-    # image's near-side linear mean (0.397) to a geometric albedo of 0.12.
+    # Retain the mapped Lommel–Seeliger surface contrast and normalize its
+    # projected V-band flux to the same phase law as the directional light.
     phase = 2 * incidence / np.maximum(incidence + emission, 1e-12)
-    scale = (0.12 / 0.397) * (2.5 / 1.2) / np.pi
+    colours = _sample(color, longitude, latitude) * phase[:, None]
+    angular_area = (2 * tangent / size) ** 2 * (rays @ observer) ** 4
+    disk_flux = angular_area @ (colours @ [0.2126, 0.7152, 0.0722])
     radiance = np.zeros((size * size, 3), dtype=np.float32)
-    radiance[pixels] = (
-        _sample(color, longitude, latitude)
-        * phase[:, None]
-        * scale
-        * celestial.solar_irradiance_scale
-        * transmission
-    )
+    if disk_flux > 0:
+        radiance[pixels] = (
+            colours * (lunar_irradiance(celestial) / disk_flux) * transmission
+        )
     return CameraSkyImage(
         radiance.reshape(size, size, 3),
         moon.direction,
@@ -221,9 +267,7 @@ def visible_lunar_image(world, cache, cloud_moon=1.0):
         atan2(hypot(640, 360), world.focal) + 1.01 * moon.angular_radius_rad
     ):
         return None
-    air = direct_sun_transmission(
-        world.eye[2] + world.source.datum, moon.direction[2], world.aerosol_extinction
-    )
+    air = lunar_air_transmission(world)
     if max(air) > 0:
-        return project_lunar_surface(celestial, cache, cloud_moon * np.asarray(air))
+        return project_lunar_surface(celestial, cache, cloud_moon * air)
     return None

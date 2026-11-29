@@ -38,7 +38,11 @@ from outshine.materials.palette import (
     surface_properties,
 )
 from outshine.rendering.aurora import visible_aurora
-from outshine.rendering.lunar import visible_lunar_image
+from outshine.rendering.lunar import (
+    direct_moonlight,
+    reflected_moon_parameters,
+    visible_lunar_image,
+)
 from outshine.rendering.sky_environment import (
     CLOUD_ENVIRONMENT_SIZE,
     SKY_ENVIRONMENT_SIZE,
@@ -608,14 +612,15 @@ def shadow_depth(ctx, prog, casters, light, size):
     return texture
 
 
-def render_shadows(ctx, prog, draws, world):
-    regional = shadow_projection(world, REGIONAL_SHADOW_SPAN, 1000)
-    local = shadow_projection(world, LOCAL_SHADOW_SPAN, 12)
+def render_shadows(ctx, prog, draws, world, direction=None):
+    regional = shadow_projection(world, REGIONAL_SHADOW_SPAN, 1000, direction=direction)
+    local = shadow_projection(world, LOCAL_SHADOW_SPAN, 12, direction=direction)
     near = shadow_projection(
         world,
         (NEAR_SHADOW_WIDTH, LOCAL_SHADOW_SPAN[1]),
         3,
         resolution=NEAR_SHADOW_RESOLUTION,
+        direction=direction,
     )
     # The two maps share the sunward plane used to test regional casters.
     near[2] = local[2]
@@ -1054,6 +1059,17 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         * (cloud_sun if cloud_map is None else 1.0)
     )
     prog["directSunRadiance"].value = tuple(direct_sun)
+    moon = world.celestial.moon
+    moonlight = direct_moonlight(world, environment.cloud_moon if environment else 1.0)
+    observer_sun = direct_sun * (cloud_sun if cloud_map is not None else 1.0)
+    shadow_moon = bool(np.max(moonlight) > np.max(observer_sun))
+    prog["moonDirection"].value = tuple(moon.direction)
+    prog["directMoonRadiance"].value = tuple(moonlight)
+    prog["moonHalfAngleRad"].value = moon.angular_radius_rad
+    prog["shadowMoon"].value = shadow_moon
+    moon_edge, moon_reflection = reflected_moon_parameters(moon, world.focal, moonlight)
+    prog["moonReflectionEdge"].value = moon_edge
+    prog["moonReflectionRadiance"].value = tuple(moon_reflection)
     prog["cloudSunMapScale"].value = (
         0 if cloud_map is None else 1e-3 / (2 * SUN_MAP_RADIUS_KM)
     )
@@ -1191,7 +1207,9 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     for _, meshes, plants in chain(crown_batches(crown_sites), world.aquatic_plants()):
         draws.extend(upload(ctx, prog, n, v, f, plants) for n, (v, f) in meshes.items())
     draws = [batch for batch in draws if batch is not None]
-    shadow_maps, shadow_time = render_shadows(ctx, prog, draws, world)
+    shadow_maps, shadow_time = render_shadows(
+        ctx, prog, draws, world, moon.direction if shadow_moon else None
+    )
     skylight_time = None
     if street_sky:
         sky_draws = [skylight_foliage.get(id(batch), batch) for batch in draws]

@@ -97,6 +97,12 @@ out vec4 colour;
 uniform vec3 eye;
 uniform vec3 sun;
 uniform float sunHalfAngleRad = kSunHalfAngleRad;
+uniform vec3 moonDirection;
+uniform float moonHalfAngleRad;
+uniform vec3 directMoonRadiance;
+uniform bool shadowMoon;
+uniform vec2 moonReflectionEdge;
+uniform vec3 moonReflectionRadiance;
 uniform float solarIrradianceScale = 1.;
 uniform vec4 surface;
 uniform float metalness;
@@ -198,7 +204,7 @@ float localDepthVisibility(sampler2DShadow depthMap, sampler2D rawDepth, vec3 uv
   vec3 up = normalize(vec3(projection[0][1], projection[1][1], projection[2][1]));
   vec2 receiverPlane = vec2(dot(normal, right), dot(normal, up)) *
                        (span.x / (facing * span.y));
-  float angularRadius = tan(sunHalfAngleRad);
+  float angularRadius = tan(shadowMoon ? moonHalfAngleRad : sunHalfAngleRad);
   float searchRadius = angularRadius * kLocalBlockerReachM / span.x;
   float totalGap = 0.;
   int blockers = 0;
@@ -231,7 +237,7 @@ float sunVisibility(vec3 position, vec3 normal) {
   vec3 localUV = (localShadowMatrix * worldPoint).xyz * .5 + .5;
   float localWeight = shadowWeight(localUV);
   // Transmitting leaves can be lit on either side of the receiver plane.
-  float lightAngle = abs(dot(normal, sun));
+  float lightAngle = abs(dot(normal, shadowMoon ? moonDirection : sun));
   float slope = sqrt(max(0., 1. - lightAngle * lightAngle)) / max(lightAngle, .10);
   vec3 regionalUV = (shadowMatrix * worldPoint).xyz * .5 + .5;
   float regionalVisibility = 1.;
@@ -270,8 +276,10 @@ vec3 reflectedSky(vec3 ray) {
   return texture(skyView,vec2(s.Uv.U,s.Uv.V)).rgb*(2.5/1.2)*solarIrradianceScale;
 }
 
-vec3 reflectedEnvironment(vec3 ray, vec3 flatRay) {
+vec3 reflectedEnvironment(vec3 ray, vec3 flatRay, float lunarVisibility) {
   vec3 sky = archivedSky(skyRadiance, ray);
+  sky += moonReflectionRadiance * lunarVisibility *
+         smoothstep(moonReflectionEdge.x, moonReflectionEdge.y, dot(ray, moonDirection));
   float distance = length(point.xy - eye.xy);
   if (reflectionCount == 0 || distance >= reflectionRange)
     return sky;
@@ -456,7 +464,22 @@ void main(){
     vec2 projected = offset.xy - offset.z * sun.xy / max(sun.z, .01);
     directSun *= texture(cloudSunMap, projected * cloudSunMapScale + .5).r;
   }
-  vec3 light = mix(reflected, transmitted, diffuseTransmission) * directSun * visibility + environment;
+  vec3 light = mix(reflected, transmitted, diffuseTransmission) * directSun *
+               (shadowMoon ? 1. : visibility) + environment;
+  vec3 moonIrradiance = vec3(0.);
+  float lunarVisibility = shadowMoon ? visibility : 1.;
+  if (any(greaterThan(directMoonRadiance, vec3(0.)))) {
+    vec3 halfVector = view + moonDirection;
+    halfVector /= max(length(halfVector), 1e-6);
+    float moonNl = max(0., dot(n, moonDirection));
+    Brdf moonBrdf = metalRoughBrdf(diffuseColour, f0,
+        1., pow(material.a,4.), moonNl, nv, max(0.,dot(n,halfVector)), max(0.,dot(view,halfVector)));
+    vec3 lunarBeam = directMoonRadiance * lunarVisibility;
+    vec3 lunarTransmission = material.rgb * (max(0., dot(n,-moonDirection)) / kPi);
+    moonIrradiance = lunarBeam * moonNl;
+    light += mix((moonBrdf.diffuse + moonBrdf.specular) * moonNl,
+                 lunarTransmission, diffuseTransmission) * lunarBeam;
+  }
   gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
   if (reflectionCapture) {
     if (visibilityLayers[0].z > 0.) {
@@ -496,11 +519,12 @@ void main(){
     vec2 bedUV=(point.xy-waterBedTransform.xy)*waterBedTransform.zw;
     vec3 transmission=texture(detailMap,bedUV).rgb;
     vec3 bodyColour=mix(surface.rgb,bedAlbedo,transmission);
-    vec3 bodyLight = bodyColour * (diffuseSky(n) + (directSun / kPi) * nl * visibility);
+    vec3 bodyLight = bodyColour * (diffuseSky(n) +
+        (directSun * nl * (shadowMoon ? 1. : visibility) + moonIrradiance) / kPi);
     if (hasTransmission)
       bodyLight = transmittedScene(bodyLight, view, n, geometricNormal);
     vec3 flatRay = reflect(-view, geometricNormal);
-    light = mix(bodyLight, reflectedEnvironment(ray, flatRay), waterFresnel(dot(n, view), waterIor));
+    light = mix(bodyLight, reflectedEnvironment(ray, flatRay, lunarVisibility), waterFresnel(dot(n, view), waterIor));
   } else if (glassIor>1.) {
     vec3 ray=reflect(-view,n);
     vec3 sky=reflectedSky(normalize(vec3(ray.xy,max(ray.z,.001))));
