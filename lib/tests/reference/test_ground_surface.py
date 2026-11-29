@@ -11,6 +11,7 @@ from outshine.terrain.ground_surface import (
     carriageway_footprint,
     dirt_road_weights,
     forest_trail_edges,
+    indexed_surface_elevations,
     margin_weights,
     partition_ground,
 )
@@ -91,6 +92,25 @@ class GroundSurfaceTest(unittest.TestCase):
                 support_height(meshes["rail ballast"], (x, 6)).max(), 0.18
             )
         self.assertEqual(support_height(meshes["rail ballast"], (-30, 2.7)).size, 0)
+
+    def test_overlapping_ballast_shoulders_keep_both_tracks_continuous(self):
+        rail = {"class": "rail", "subclass": "rail"}
+        first = LineString([(-48, 0), (48, 0)])
+        second = LineString([(-44, 4.5), (-16, 3), (16, 3), (44, 4.5)])
+        source = SimpleNamespace(
+            height=lambda xy: 0.01 * xy[:, 0],
+            features=[("transportation", axis, rail) for axis in (first, second)],
+        )
+        world = assemble(source, 50)
+        ballast = indexed_surface_elevations(world["rail ballast"])
+        heads = indexed_surface_elevations(world["rail head"])
+        x = np.linspace(-15.5, 15.5, 125)
+        for y in (0.0, 3.0):
+            z = ballast(np.c_[x, np.full_like(x, y)])
+            self.assertTrue(np.isfinite(z).all())
+            self.assertLessEqual(np.max(abs(np.diff(z)) / np.diff(x)), 0.030001)
+            for side in (-0.75, 0.75):
+                self.assertTrue(np.all(heads(np.c_[x, np.full_like(x, y + side)]) > z))
 
     def test_mapped_dirt_road_keeps_its_grade_and_blends_into_the_shoulder(self):
         dirt = LineString([(-15, 0), (15, 0)])
