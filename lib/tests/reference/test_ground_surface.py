@@ -6,6 +6,9 @@ import shapely
 from outshine.terrain.ground_surface import (
     DIRT_ROAD_SHOULDER_M,
     MEADOW_MARGIN_M,
+    ROAD_WIDTH,
+    SIDEWALK_DUST_FRACTION,
+    SIDEWALK_DUST_MARGIN_M,
     TRAIL_SHOULDER_M,
     at_grade_routes,
     carriageway_footprint,
@@ -21,11 +24,46 @@ from outshine.vegetation.woodland import woodland_surface
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
 from outshine.world.regional import REGIONAL_LAND, class_fields
-from outshine.world.scene import support_height
+from outshine.world.scene import ReferenceScene, support_height
 from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_sidewalk_dust_follows_terrain_edges_and_stops_at_the_road(self):
+        width = ROAD_WIDTH["path"] / 2
+        footway = LineString([(-13, 0), (0, 0)])
+        road = LineString([(0, -13), (0, 13)])
+        source = SimpleNamespace(
+            height=lambda xy: 0.12 * xy[:, 0] + 0.15 * xy[:, 1],
+            features=[
+                ("transportation", footway, {"class": "path", "subclass": "footway"}),
+                ("transportation", road, {"class": "minor", "surface": "asphalt"}),
+            ],
+        )
+        meshes = assemble(source, 12)
+        shoulder = (-6, width)
+        for name in ("ground", "sidewalk"):
+            self.assertAlmostEqual(
+                support_height(meshes[name], shoulder).max(), -0.72 + 0.15 * width
+            )
+        np.testing.assert_allclose(
+            margin_weights(
+                meshes.sidewalk_terrain_edges,
+                [
+                    shoulder,
+                    (-6, width - SIDEWALK_DUST_MARGIN_M / 2),
+                    (-6, 0),
+                    (-2.75, 0),
+                ],
+                SIDEWALK_DUST_MARGIN_M,
+            ),
+            [1, 0.5, 0, 0],
+        )
+        scene = SimpleNamespace(local=meshes, sand=None, soil_surfaces={})
+        weights = ReferenceScene.ground_blend(scene, "sidewalk", meshes["sidewalk"][0])
+        self.assertAlmostEqual(weights.max(), SIDEWALK_DUST_FRACTION)
+        self.assertEqual(weights.min(), 0)
+
     def test_corridor_keeps_the_same_terrain_planes_on_diagonals_and_bends(self):
         east = np.r_[np.arange(-128, 0, 2), np.arange(129)]
         north = np.r_[np.arange(-128, 0), np.arange(0, 129, 3)]

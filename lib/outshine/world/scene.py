@@ -24,6 +24,8 @@ from outshine.terrain.ground_surface import (
     MEADOW_MARGIN_M,
     MINERAL_TRAIL_SHOULDER_M,
     ROUTE_MATERIALS,
+    SIDEWALK_DUST_FRACTION,
+    SIDEWALK_DUST_MARGIN_M,
     SOIL_MATERIALS,
     TRAIL_SHOULDER_M,
     dirt_road_weights,
@@ -1249,6 +1251,10 @@ class ReferenceScene:
             return None
         if name == "unpaved road" and self.local.dirt_road_edges is not None:
             return dirt_road_weights(self.local.dirt_road_edges, vertices)
+        if name == "sidewalk" and self.local.sidewalk_terrain_edges is not None:
+            return SIDEWALK_DUST_FRACTION * margin_weights(
+                self.local.sidewalk_terrain_edges, vertices, SIDEWALK_DUST_MARGIN_M
+            )
         if name == "meadow" and self.local.meadow_woodland_edges is not None:
             return margin_weights(
                 self.local.meadow_woodland_edges, vertices, MEADOW_MARGIN_M

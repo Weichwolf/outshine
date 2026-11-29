@@ -200,6 +200,7 @@ GROUND_BLENDS = {
     "mangrove margin": "mangrove sediment",
     "meadow": "forest floor",
     "unpaved path": "forest floor",
+    "sidewalk": "ground",
     "unpaved road": "ground",
     "savanna unpaved road": "dry savanna soil",
     "patagonian unpaved road": "patagonian gravel soil",

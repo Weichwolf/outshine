@@ -235,6 +235,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Parkwege und Instandsetzung](https://tatotz.org/serengeti-road-maintenance-project/) ·
   [Seronera-Aufnahme vom 23. Februar 2014](https://www.butterblume-in-afrika.de/tansania-nord-uganda-2014/23-02-14-seronera-serengeti/)
 
+- **Betonwege und Anschluss an offenen Boden**. Die FHWA beschreibt feine
+  Zuschläge als Quelle der Mikrostruktur von Betonoberflächen. In Outshine
+  strukturieren feine Körnung und Poren das Gehwegmaterial. Eine Staubschicht
+  aus dem Bodenmaterial läuft an realen Kontakten aus. Die Breite und Stärke
+  dieser Schicht sind Parameter der Darstellung. Parks Australia unterscheidet
+  befestigte oder verdichtete Wege und den felsigen Anstieg am Ubirr.
+  [FHWA, Oberflächenrauheit](https://www.fhwa.dot.gov/pavement/t504036.cfm) ·
+  [Parks Australia, Ubirr](https://kakadu.gov.au/things-do/activities/walks/ubirr-walk/)
+
 - **Patagonische Gebüsche und Horstgrassteppen**. Die chilenische Karte von
   Luebert und Pliscoff ergänzt den Vegetationsatlas um potenzielle
   Pflanzengesellschaften. WorldCover und OSM liefern die heutige Bedeckung
