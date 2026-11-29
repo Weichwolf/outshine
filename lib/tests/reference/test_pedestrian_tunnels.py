@@ -23,6 +23,65 @@ def metric(longitude, latitude):
 
 
 class PedestrianTunnelTest(unittest.TestCase):
+    def test_layered_path_and_bridge_share_a_crossing_with_separate_floors(self):
+        foot = {"class": "path", "subclass": "footway", "surface": "paved"}
+        ways = [
+            way(1, [(20, 64), (50, 64)], foot),
+            way(2, [(50, 64), (78, 64)], foot | {"brunnel": "bridge"}),
+            way(3, [(78, 64), (108, 64)], foot),
+            way(4, [(64, 6), (64, 63)], foot),
+            way(5, [(64, 63), (64, 65)], foot | {"layer": -1}),
+            way(6, [(64, 65), (64, 122)], foot),
+        ]
+
+        def source():
+            return SimpleNamespace(
+                height=lambda xy: np.zeros(len(xy)),
+                metric=metric,
+                transport_graph=route_graph({WEST: layer(*ways, extent=128)}),
+                features=[
+                    (
+                        "transportation",
+                        shapely.LineString(
+                            (np.asarray(entry["geometry"]["coordinates"]) - 64)
+                            * [1, -1]
+                        ),
+                        entry["properties"],
+                    )
+                    for entry in ways
+                ],
+            )
+
+        scene = source()
+        portals = scene.transport_graph.portals
+        self.assertEqual(len(portals), 4)
+        self.assertEqual(sum(port.structure.domain[1] == -1 for port in portals), 2)
+        self.assertTrue(
+            all(port.enter_modes == port.exit_modes == {"walk"} for port in portals)
+        )
+        world = assemble(scene, 60)
+        (crossing,) = world.pedestrian_tunnels
+        self.assertTrue(world["bridge metal"][1])
+        for xy in ((0, 0), (0.5, 0), (-0.5, 0)):
+            walkways = support_height(world["sidewalk"], xy)
+            self.assertEqual(len(np.unique(walkways.round(6))), 2)
+            roof = support_height(world["bridge deck"], xy).min()
+            self.assertAlmostEqual(roof - walkways.min(), HEADROOM)
+            self.assertAlmostEqual(walkways.max(), 0.0)
+        for flight in crossing.stairs:
+            self.assertAlmostEqual(flight.heights[0], 0.0)
+            self.assertAlmostEqual(flight.heights[-1], -2.4 - 0.3)
+        ways[4]["properties"]["wheelchair"] = "yes"
+        (ramped,) = assemble(source(), 60).pedestrian_tunnels
+        self.assertFalse(ramped.stairs)
+        sections = ramped.bore.points.mean(axis=1)
+        grades = np.diff(sections[:, 2]) / np.linalg.norm(
+            np.diff(sections[:, :2], axis=0), axis=1
+        )
+        self.assertLessEqual(np.max(np.abs(grades)), 0.08001)
+        ways[4]["properties"].pop("layer")
+        self.assertFalse(assemble(source(), 60).pedestrian_tunnels)
+
     def test_mapped_approaches_form_a_stair_accessed_rail_underpass(self):
         foot = {"class": "path", "subclass": "footway"}
         rail = {"class": "rail", "subclass": "rail"}

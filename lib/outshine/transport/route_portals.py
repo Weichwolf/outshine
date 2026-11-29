@@ -29,8 +29,9 @@ def _structure_end(node):
     return (role == "bridge" and level >= 0) or (role == "tunnel" and level <= 0)
 
 
-def _spokes(paths, points):
+def _spokes(paths, ends):
     spokes = defaultdict(dict)
+    points = {node.point for node in ends}
     for path in paths:
         forward = path.attributes.modes_in(1)
         backward = path.attributes.modes_in(-1)
@@ -41,12 +42,22 @@ def _spokes(paths, points):
             ):
                 if node.cut is not None or node.point not in points:
                     continue
-                if node.domain[1:] != (0, "", "", False) and not _structure_end(node):
+                if node.domain[1:] != (0, "", "", False) and node not in ends:
                     continue
                 arrival, departure = spokes[node].setdefault(peer.point, (set(), set()))
                 arrival.update(incoming)
                 departure.update(outgoing)
     return spokes
+
+
+def _lower_path(path):
+    attributes = path.attributes
+    return (
+        attributes.kind == "path"
+        and attributes.domain == ("land", -1, "", "", False)
+        and "walk" in attributes.public_modes
+        and dict(attributes.tags).get("subclass") in {"footway", "path", "pedestrian"}
+    )
 
 
 def route_portals(paths):
@@ -55,11 +66,11 @@ def route_portals(paths):
         node
         for path in paths
         for node in (path.nodes[0], path.nodes[-1])
-        if _structure_end(node)
+        if _structure_end(node) or (node.cut is None and _lower_path(path))
     }
     if not ends:
         return ()
-    spokes = _spokes(paths, {node.point for node in ends})
+    spokes = _spokes(paths, ends)
     ground = {
         (node.point, node.domain[0]): node
         for node in spokes
