@@ -3,6 +3,10 @@
 import numpy as np
 
 
+class InvalidTubeSurface(ValueError):
+    """A swept surface produced degenerate or inconsistently oriented faces."""
+
+
 def close_rings(surface, normals, centre, tangents):
     stations, sides, _ = surface.shape
     vertices = np.vstack((surface.reshape(-1, 3), centre[0], centre[-1]))
@@ -30,5 +34,7 @@ def close_rings(surface, normals, centre, tangents):
         or not np.isfinite(corners).all()
         or not np.all(np.sum(cross[:, None] * corners, axis=2) > 0)
     ):
-        raise ValueError("tube subdivision does not resolve the oriented surface")
+        raise InvalidTubeSurface(
+            "tube subdivision does not resolve the oriented surface"
+        )
     return {"vertices": vertices, "faces": faces, "normals": corners.reshape(-1, 3)}

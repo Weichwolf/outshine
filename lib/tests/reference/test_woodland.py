@@ -381,3 +381,37 @@ class WoodlandTest(unittest.TestCase):
         vertices, faces = stem["vertices"], stem["faces"]
         collar = vertices[faces[faces[:, 0] == len(vertices) - 2, 1]]
         np.testing.assert_allclose(collar[:, 2], height(collar[:, :2]) - 0.08)
+
+    def test_stem_shortens_its_flare_when_root_rings_fold_on_steep_ground(self):
+        def height(points):
+            return 1.7 * (points[:, 0] + 0.164 * points[:, 1])
+
+        position = np.array([0.0, 0.0, -0.08])
+        plan = stand_plan("beech", 0)
+        domain = shapely.box(-3, -3, 3, 3)
+        flat = rooted_stem(
+            plan,
+            domain,
+            lambda points: np.zeros(len(points)),
+            position,
+            6.02724,
+            1.84,
+            oak=False,
+            seed=4120012605,
+        )
+        steep = rooted_stem(
+            plan,
+            domain,
+            height,
+            position,
+            6.02724,
+            1.84,
+            oak=False,
+            seed=4120012605,
+        )
+        vertices, faces = steep["vertices"], steep["faces"]
+        base = faces[faces[:, 0] == len(vertices) - 2, 1]
+        collar = vertices[base]
+        np.testing.assert_allclose(collar[:, 2], height(collar[:, :2]) - 0.08)
+        flat_reach = np.linalg.norm(flat["vertices"][base, :2], axis=1).max()
+        self.assertLess(np.linalg.norm(collar[:, :2], axis=1).max(), flat_reach)

@@ -5,7 +5,7 @@ import shapely
 
 from outshine.vegetation.axis_surface import tube_mesh
 from outshine.vegetation.curve_frame import arc_frame
-from outshine.vegetation.tube_topology import close_rings
+from outshine.vegetation.tube_topology import InvalidTubeSurface, close_rings
 
 ROOT_COLLAR_RADII = 3.2
 GROUND_BLEND_RADII = 6.0
@@ -159,6 +159,23 @@ def stem_profile(plan, scale, *, oak, grounded, seed):
     return t, centre, tangent, radial, sections, flare
 
 
+def stem_shell(surface, t, centre, tangent):
+    along = np.gradient(surface, t, axis=0)
+    around = np.roll(surface, -1, axis=1) - np.roll(surface, 1, axis=1)
+    normals = np.cross(along, around)
+    normals /= np.linalg.norm(normals, axis=2, keepdims=True)
+    return close_rings(surface, normals, centre, tangent)
+
+
+def follow_ground(surface, position, height, blend_height):
+    relative_z = surface[..., 2] - position[2]
+    active = relative_z < blend_height
+    fraction = np.clip(relative_z[active] / blend_height, 0, 1)
+    collar = 1 - fraction**2 * (3 - 2 * fraction)
+    base = height(position[None, :2])[0]
+    surface[active, 2] += collar * (height(surface[active, :2]) - base)
+
+
 def stem_mesh(
     plan, scale, *, oak, position=None, rotation=0, domain=None, height=None, seed=None
 ):
@@ -173,33 +190,29 @@ def stem_mesh(
     surface = centre[:, None, :] + radial * sections[..., None]
     surface = lean_tree(plan, surface, oak=oak, scale=scale)
     centre = lean_tree(plan, centre, oak=oak, scale=scale)
-    if grounded:
-        c, s = np.cos(rotation), np.sin(rotation)
-        frame = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
-        centre = centre @ frame.T + position
-        tangent = tangent @ frame.T
-        radial = radial @ frame.T
-        surface = surface @ frame.T + position
-        for extent in (1.0, 0.75, 0.5, 0.25, 0.0):
-            foot = surface[0] + radial[0] * (extent * flare[0])[:, None]
-            if domain.covers(shapely.Polygon(foot[:, :2])):
-                break
-        flare *= extent
-    surface += radial * flare[..., None]
-    if grounded:
-        blend_height = GROUND_BLEND_RADII * plan.radii(())[0] * scale
-        relative_z = surface[..., 2] - position[2]
-        active = relative_z < blend_height
-        fraction = np.clip(relative_z[active] / blend_height, 0, 1)
-        collar = 1 - fraction**2 * (3 - 2 * fraction)
-        heights = height(surface[active, :2])
-        base = height(position[None, :2])[0]
-        surface[active, 2] += collar * (heights - base)
-    along = np.gradient(surface, t, axis=0)
-    around = np.roll(surface, -1, axis=1) - np.roll(surface, 1, axis=1)
-    normals = np.cross(along, around)
-    normals /= np.linalg.norm(normals, axis=2, keepdims=True)
-    return close_rings(surface, normals, centre, tangent)
+    if not grounded:
+        surface += radial * flare[..., None]
+        return stem_shell(surface, t, centre, tangent)
+
+    c, s = np.cos(rotation), np.sin(rotation)
+    frame = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+    centre = centre @ frame.T + position
+    tangent = tangent @ frame.T
+    radial = radial @ frame.T
+    surface = surface @ frame.T + position
+    blend_height = GROUND_BLEND_RADII * plan.radii(())[0] * scale
+    for extent in (1.0, 0.75, 0.5, 0.25, 0.0):
+        foot = surface[0] + radial[0] * (extent * flare[0])[:, None]
+        if extent and not domain.covers(shapely.Polygon(foot[:, :2])):
+            continue
+        following = surface + radial * (extent * flare)[..., None]
+        follow_ground(following, position, height, blend_height)
+        try:
+            return stem_shell(following, t, centre, tangent)
+        except InvalidTubeSurface:
+            # On steep ground, a shorter flare can follow the slope without folding.
+            if not extent:
+                raise
 
 
 def rooted_stem(plan, domain, height, position, rotation, scale, *, oak, seed=None):
