@@ -1382,7 +1382,7 @@ def ground_surfaces(
                 ground_material,
                 rim,
                 wall_material="retaining wall"
-                if ground_material == "rail ballast"
+                if ground_material == "rail ballast" and earthwork.deck_hardware
                 else "bridge deck",
             ):
                 if id(earthwork) in bridge_floors and material == ground_material:
