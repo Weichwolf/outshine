@@ -29,7 +29,7 @@ from .passage_pavement import (
 )
 from .road_grades import GRADE_LIMITS
 from .surface import close_surface
-from .tram_rails import TRAM_BED_WIDTH_M
+from .tram_routes import TRAM_BED_WIDTH_M
 from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 
 APPROACH_SLOPE_SAMPLE_M = 2.0

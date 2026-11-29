@@ -7,7 +7,8 @@ from .horizontal import corner
 from .rail_hardware import RailRecipe
 from .rail_routes import surface_rail_chains
 from .route_tiles import geography
-from .tram_rails import RAIL_HEAD_WIDTH_M, TRAM_BED_WIDTH_M
+from .tram_rails import RAIL_HEAD_WIDTH_M
+from .tram_routes import TRAM_BED_WIDTH_M
 
 PREFERRED_RADIUS_M = 20.0
 MINIMUM_RADIUS_M = 12.0

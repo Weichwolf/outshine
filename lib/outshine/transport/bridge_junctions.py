@@ -24,6 +24,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.lattice import terrain_height
 from outshine.transport.bridge_approach import APPROACH_REACH
 from outshine.transport.heights import HeightBudget, fit_surface_heights
+from outshine.transport.tram_routes import TRAM_BED_WIDTH_M, tram_routes
 
 BANK_SHOULDER_M = 20.0
 
@@ -279,53 +280,52 @@ def _bank_openings(leg, footprint, rim, width):
 def road_bank_edges(crossing, route, width, banks):
     footprint = crossing.footprint
     rim = footprint.boundary
-    covered = max(
-        (
-            part
-            for part in shapely.get_parts(route.intersection(footprint))
-            if part.geom_type == "LineString"
-        ),
-        key=lambda part: part.length,
-        default=None,
-    )
-    for end in (route.coords[0], route.coords[-1]):
-        point = shapely.Point(end)
-        if shapely.dwithin(footprint, point, 2e-6):
-            yield [
-                edge
-                for leg in banks[end]
-                for edge in _bank_openings(
-                    shapely.reverse(leg) if leg.coords[-1] == end else leg,
-                    footprint,
-                    rim,
-                    width,
-                )
-            ]
-        elif covered is not None:
+    for approach in (shapely.reverse(route), route):
+        end = approach.coords[-1]
+        mouths = []
+        for leg in banks[end]:
+            leg = shapely.reverse(leg) if leg.coords[-1] == end else leg
+            trace = shapely.LineString([*approach.coords, *list(leg.coords)[1:]])
+            covered = max(
+                (
+                    part
+                    for part in shapely.get_parts(trace.intersection(footprint))
+                    if part.geom_type == "LineString"
+                ),
+                key=lambda part: part.length,
+                default=None,
+            )
+            if covered is None:
+                continue
             exits = [shapely.Point(covered.coords[i]) for i in (0, -1)]
-            exit_point = min(exits, key=point.distance)
-            station = route.project(exit_point)
+            exit_point = max(exits, key=trace.project)
+            if not shapely.dwithin(rim, exit_point, 2e-6):
+                continue
+            station = trace.project(exit_point)
             tail = substring(
-                route,
+                trace,
                 max(0, station - 2 * width),
-                min(route.length, station + 2 * width),
+                min(trace.length, station + 2 * width),
             )
             gate = shapely.line_merge(rim.intersection(route_area(tail, width)))
-            yield [
+            mouths.extend(
                 edge
                 for edge in shapely.get_parts(gate)
                 if edge.geom_type == "LineString"
                 and shapely.dwithin(edge, exit_point, 2e-6)
-            ]
-        else:
-            yield []
+            )
+        yield mouths
 
 
-def bank_constraints(crossings, endpoints, routes, roads):
+def bank_constraints(crossings, endpoints, routes, roads, trams):
     edges = []
     paving = [carriageway_footprint(roads)]
+    tram_beds = defaultdict(list)
+    for crossing, route in trams:
+        tram_beds[id(crossing)].append(route_area(route, TRAM_BED_WIDTH_M))
     for crossing in crossings:
-        contacts = []
+        rim = crossing.footprint.boundary
+        contacts = [rim.intersection(area) for area in tram_beds[id(crossing)]]
         for route, mode, width in crossing_routes(crossing, endpoints, routes):
             if mode != "road":
                 continue
@@ -333,10 +333,10 @@ def bank_constraints(crossings, endpoints, routes, roads):
             if all(openings):
                 contacts.extend(edge for bank in openings for edge in bank)
                 paving.append(route_area(route, width))
-        rim = crossing.footprint.boundary
         if crossing.inferred_carriageway:
             contacts = [rim.intersection(crossing.pavement.buffer(2e-6))]
-        edges.append((shapely.union_all(contacts) if contacts else rim, crossing.span))
+        contacts = shapely.union_all(contacts)
+        edges.append((rim if contacts.is_empty else contacts, crossing.span))
     return edges, shapely.union_all(paving)
 
 
@@ -478,14 +478,19 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
     ]
     if not served:
         return [], []
-    bank_edges, carriageway = bank_constraints(served, endpoints, routes, roads)
+    trams = tram_routes(features, served)
+    bank_edges, carriageway = bank_constraints(served, endpoints, routes, roads, trams)
     track = shapely.union_all(
         [
-            geom.buffer(1.0, cap_style="flat").intersection(domain)
+            route_area(geom, TRAM_BED_WIDTH_M).intersection(domain)
             for name, geom, tags in features
             if name == "transportation"
             and tags.get("subclass") == "tram"
             and not tags.get("brunnel")
+        ]
+        + [
+            route_area(route, TRAM_BED_WIDTH_M).intersection(domain)
+            for _, route in trams
         ]
     )
     cores = [(crossing, approach_core(crossing)) for crossing in served]

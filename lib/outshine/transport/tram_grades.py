@@ -7,7 +7,8 @@ from outshine.terrain.ground_surface import terrain_triangles
 
 from .heights import _face_gradients, _gradient_weights
 from .road_grades import GRADE_BUDGET, SHOULDER_GRADE, _patches
-from .tram_rails import RAIL_HEAD_SPACING_M, TRAM_BED_WIDTH_M
+from .tram_rails import RAIL_HEAD_SPACING_M
+from .tram_routes import TRAM_BED_WIDTH_M
 from .weighted_heights._solve import solve
 
 TRAM_GRADE_LIMIT = 0.06

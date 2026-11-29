@@ -694,3 +694,37 @@ class BridgeJunctionTest(unittest.TestCase):
                     rail = support_height(mesh["rail head"], xy).max()
                     road = support_height(mesh["road"], xy).max()
                     self.assertAlmostEqual(rail - road, RAIL_HEAD_RISE_M, places=5)
+
+    def test_separate_tram_lane_joins_both_mixed_deck_approaches(self):
+        water = box(-15, -100, 15, 100)
+        deck = box(-20, -6, 20, 9)
+        span = WaterSpan(np.array([-20, 0]), np.array([1, 0]), 40, 2.5, 0)
+        crossing = WaterCrossing(deck, span, box(-20, -3.25, 20, 3.25), 1)
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[("water", water, {})],
+        )
+        for y, tags in (
+            (0, {"class": "secondary"}),
+            (6, {"class": "transit", "subclass": "tram"}),
+        ):
+            source.features.extend(
+                ("transportation", LineString([(a, y), (b, y)]), properties)
+                for a, b, properties in (
+                    (-100, -20, tags),
+                    (-20, 20, tags | {"brunnel": "bridge", "layer": 1}),
+                    (20, 100, tags),
+                )
+            )
+        world = assemble(
+            source, 100, crossings=[crossing], water_plan=[WaterBody(water, -1)]
+        )
+        rails = indexed_surface_elevations(world["rail head"])
+        offset = (RailRecipe().gauge_m + RAIL_HEAD_WIDTH_M) / 2
+        x, y = np.meshgrid([-20.02, -19.98, 19.98, 20.02], [6 - offset, 6 + offset])
+        head = rails(np.c_[x.ravel(), y.ravel()])
+        np.testing.assert_allclose(head, 2.5 + RAIL_HEAD_RISE_M, atol=0.002)
