@@ -14,6 +14,8 @@ uniform vec2 extent;
 uniform float eyeKm;
 uniform float aerosolExtinction;
 uniform vec3 sun;
+uniform float sunHalfAngleRad;
+uniform float solarIrradianceScale;
 uniform vec3 rightRay;
 uniform vec3 upRay;
 uniform vec3 forward;
@@ -69,7 +71,7 @@ void main() {
       float cloudOpacity = 0.;
       if (cloudKind != 0 && !sampleAt.HitsGround)
         sky = cloudRadiance(air, eyeKm, dir, sun, sky, transmittance, cloudOpacity);
-      colour = vec4(sky, cloudOpacity);
+      colour = vec4(sky * solarIrradianceScale, cloudOpacity);
       return;
     }
     if (cloudKind != 0) {
@@ -77,11 +79,11 @@ void main() {
       colour = vec4(linearOutput ? light : pow(filmic(light), vec3(1./2.2)), 1.);
       return;
     }
-    if(!sampleAt.HitsGround && dot(dir,sun)>cos(kSunHalfAngleRad)){
+    if(!sampleAt.HitsGround && dot(dir,sun)>cos(sunHalfAngleRad)){
       rgb+=mediumTransmittanceToTop(air,MediumLook(eyeKm,dir.z),kTransmittanceSteps)/
-        (OUTSHINE_PI*kSunHalfAngleRad*kSunHalfAngleRad);
+        (4. * OUTSHINE_PI * pow(sin(.5 * sunHalfAngleRad), 2.));
     }
-    vec3 light = rgb * (2.5 / 1.2);
+    vec3 light = rgb * (2.5 / 1.2) * solarIrradianceScale;
     colour=vec4(linearOutput ? light : pow(filmic(light),vec3(1./2.2)),1.);
   }
 }

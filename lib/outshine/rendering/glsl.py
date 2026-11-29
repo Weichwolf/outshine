@@ -163,6 +163,8 @@ def atmosphere(
         "eyeKm": atmospheric_eye_km(world),
         "aerosolExtinction": world.aerosol_extinction,
         "sun": tuple(world.sun),
+        "sunHalfAngleRad": world.celestial.sun.angular_radius_rad,
+        "solarIrradianceScale": world.celestial.solar_irradiance_scale,
         "rightRay": tuple(right),
         "upRay": tuple(up),
         "forward": tuple(world.look),
@@ -882,10 +884,13 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     prog["viewProjection"].write(m.T.astype("f4").tobytes())
     prog["eye"].value = tuple(world.eye)
     prog["sun"].value = tuple(world.sun)
+    prog["sunHalfAngleRad"].value = world.celestial.sun.angular_radius_rad
+    prog["solarIrradianceScale"].value = world.celestial.solar_irradiance_scale
     cloud_sun = environment.cloud_sun if environment else 1.0
     cloud_map = environment.cloud_sun_map if environment and world.sun[2] > 0 else None
     direct_sun = (
         2.5
+        * world.celestial.solar_irradiance_scale
         * np.asarray(world.direct_sun_transmission)
         * (cloud_sun if cloud_map is None else 1.0)
     )

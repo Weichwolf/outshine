@@ -62,3 +62,16 @@ Use the completed non-leap year 2025 for the hourly numeric sweep. Dated image
 comparisons retain their own capture years.
 
 [Weather corpus #2373](https://github.com/Weichwolf/outshine/issues/2373)
+
+## Sun and Moon ephemerides
+
+`celestial-horizons.json` records JPL Horizons values for development observers.
+Use target `10` for the Sun and `301` for the Moon. Pass the timestamp as
+`TLIST` in UTC and the observer as `SITE_COORD` in longitude, latitude and
+elevation in kilometres. The regression compares direction along the sphere
+with a 10 arcsecond tolerance, angular diameter with a 0.1 arcsecond tolerance,
+and lunar illumination with a 0.01 percentage point tolerance. The directions
+are airless. The Python reference uses UTC in place of UT1 and uses zero polar
+motion. Export a fresh sky archive when replaying a view calculated with the
+older ephemeris. [JPL Horizons API](https://ssd-api.jpl.nasa.gov/doc/horizons.html) ·
+[ERFA](https://github.com/liberfa/erfa)

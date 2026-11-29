@@ -45,6 +45,7 @@ from outshine.rendering.blender_air import configure_aerial
 from outshine.rendering.blender_camera import configure_camera
 from outshine.rendering.blender_cloud import CloudLighting, cloud_reflection
 from outshine.rendering.blender_light import (
+    add_solar_disk,
     configure_daylight,
     configure_research_view,
 )
@@ -609,7 +610,7 @@ def place_plant_instances(batches, geometry):
         obj.modifiers.new("Plant instances", "NODES").node_group = group
 
 
-def configure_world_sky(scene, sunlight, radiance, *, haze=False):
+def configure_world_sky(scene, sunlight, radiance, *, irradiance_scale, haze=False):
     nodes = scene.world.node_tree.nodes
     background = nodes["Background"]
     image = None
@@ -618,7 +619,7 @@ def configure_world_sky(scene, sunlight, radiance, *, haze=False):
         sky.sky_type = "HOSEK_WILKIE"
         sky.sun_direction = sunlight
         sky.turbidity = 4.0 if haze else 2.2
-        background.inputs["Strength"].default_value = 0.25
+        background.inputs["Strength"].default_value = 0.25 * irradiance_scale
     else:
         height, width, _ = radiance.shape
         image = bpy.data.images.new(
@@ -657,9 +658,10 @@ def render(place, config, args):
     sunlight = Vector(world.sun)
     sun = next(o for o in scene.objects if o.type == "LIGHT" and o.data.type == "SUN")
     sun.rotation_euler = (-sunlight).to_track_quat("-Z", "Y").to_euler()
+    sun.data.angle = 2 * world.celestial.sun.angular_radius_rad
     transmission = world.direct_sun_transmission
     peak = max(transmission)
-    sun.data.energy *= peak
+    sun.data.energy *= peak * world.celestial.solar_irradiance_scale
     if peak > 0:
         sun.data.color = tuple(channel / peak for channel in transmission)
     sun.data.shadow_maximum_resolution = SUN_SHADOW_MIN_TEXEL_M
@@ -697,8 +699,16 @@ def render(place, config, args):
         scene,
         sunlight,
         environment.radiance if environment else None,
+        irradiance_scale=world.celestial.solar_irradiance_scale,
         haze=bool(world.aerosol_extinction),
     )
+    if world.clouds is None and peak > 0:
+        add_solar_disk(
+            scene.world,
+            world.celestial.sun,
+            world.celestial.solar_irradiance_scale,
+            transmission,
+        )
     scene.cycles.seed = config["seed"]
     geometry = bpy.data.collections.new("World geometry")
     scene.collection.children.link(geometry)

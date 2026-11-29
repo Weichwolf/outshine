@@ -1,0 +1,169 @@
+{
+  "source": "https://ssd.jpl.nasa.gov/api/horizons.api",
+  "retrieved": "2026-11-29",
+  "request": {
+    "EPHEM_TYPE": "OBSERVER",
+    "CENTER": "coord@399",
+    "COORD_TYPE": "GEODETIC",
+    "APPARENT": "AIRLESS",
+    "QUANTITIES": "4,10,13,20",
+    "CSV_FORMAT": "YES",
+    "EXTRA_PREC": "YES"
+  },
+  "cases": [
+    {
+      "observer": [
+        48.24095447,
+        16.224893,
+        475
+      ],
+      "utc": "2025-03-20T09:00:00Z",
+      "sun": {
+        "azimuth_deg": 141.565703552,
+        "elevation_deg": 34.964877576,
+        "diameter_arcsec": 1926.43,
+        "distance_au": 0.99586428547817,
+        "illuminated_percent": 100.0
+      },
+      "moon": {
+        "azimuth_deg": 249.030739269,
+        "elevation_deg": -17.506465665,
+        "diameter_arcsec": 1774.178,
+        "distance_au": 0.00270043486784,
+        "illuminated_percent": 70.46208
+      }
+    },
+    {
+      "observer": [
+        68.35556799,
+        18.77934604,
+        453
+      ],
+      "utc": "2025-06-21T00:00:00Z",
+      "sun": {
+        "azimuth_deg": 16.802640899,
+        "elevation_deg": 2.777435612,
+        "diameter_arcsec": 1887.89,
+        "distance_au": 1.01619400696732,
+        "illuminated_percent": 100.0
+      },
+      "moon": {
+        "azimuth_deg": 77.896926731,
+        "elevation_deg": 9.168229436,
+        "diameter_arcsec": 1963.039,
+        "distance_au": 0.00244063176067,
+        "illuminated_percent": 25.87235
+      }
+    },
+    {
+      "observer": [
+        68.35556799,
+        18.77934604,
+        453
+      ],
+      "utc": "2025-12-21T11:00:00Z",
+      "sun": {
+        "azimuth_deg": 183.890750532,
+        "elevation_deg": -1.849244854,
+        "diameter_arcsec": 1950.026,
+        "distance_au": 0.98381400614303,
+        "illuminated_percent": 100.0
+      },
+      "moon": {
+        "azimuth_deg": 168.349565556,
+        "elevation_deg": -6.468480173,
+        "diameter_arcsec": 1786.88,
+        "distance_au": 0.0026812384435,
+        "illuminated_percent": 1.98977
+      }
+    },
+    {
+      "observer": [
+        -2.7827814,
+        -79.22244778,
+        3952
+      ],
+      "utc": "2025-09-22T11:20:00Z",
+      "sun": {
+        "azimuth_deg": 89.759588854,
+        "elevation_deg": 2.605187703,
+        "diameter_arcsec": 1911.379,
+        "distance_au": 1.00370567617398,
+        "illuminated_percent": 100.0
+      },
+      "moon": {
+        "azimuth_deg": 94.489682665,
+        "elevation_deg": -4.083956306,
+        "diameter_arcsec": 1794.399,
+        "distance_au": 0.00267000450721,
+        "illuminated_percent": 0.51343
+      }
+    },
+    {
+      "observer": [
+        -36.98708477,
+        174.47616479,
+        3
+      ],
+      "utc": "2010-01-24T07:01:05Z",
+      "sun": {
+        "azimuth_deg": 250.637820871,
+        "elevation_deg": 6.280086374,
+        "diameter_arcsec": 1948.917,
+        "distance_au": 0.98437357473035,
+        "illuminated_percent": 100.0
+      },
+      "moon": {
+        "azimuth_deg": 356.673249721,
+        "elevation_deg": 31.385536416,
+        "diameter_arcsec": 1884.673,
+        "distance_au": 0.00254211403975,
+        "illuminated_percent": 58.99554
+      }
+    },
+    {
+      "observer": [
+        33.35922007,
+        126.50005952,
+        1241
+      ],
+      "utc": "2025-11-05T23:55:00Z",
+      "sun": {
+        "azimuth_deg": 127.244017409,
+        "elevation_deg": 20.951028004,
+        "diameter_arcsec": 1935.277,
+        "distance_au": 0.99131159835197,
+        "illuminated_percent": 100.0
+      },
+      "moon": {
+        "azimuth_deg": 308.207750248,
+        "elevation_deg": -14.217527645,
+        "diameter_arcsec": 2000.049,
+        "distance_au": 0.00239546938148,
+        "illuminated_percent": 99.65084
+      }
+    },
+    {
+      "observer": [
+        32.79183023,
+        -106.2126789,
+        1208
+      ],
+      "utc": "2025-12-20T01:43:00Z",
+      "sun": {
+        "azimuth_deg": 254.733192637,
+        "elevation_deg": -20.583037349,
+        "diameter_arcsec": 1949.801,
+        "distance_au": 0.98392716622597,
+        "illuminated_percent": 100.0
+      },
+      "moon": {
+        "azimuth_deg": 250.16590752,
+        "elevation_deg": -23.646739053,
+        "diameter_arcsec": 1765.348,
+        "distance_au": 0.00271394135079,
+        "illuminated_percent": 0.20871
+      }
+    }
+  ]
+}
