@@ -1,4 +1,4 @@
-"""Material wear on unpaved routes made from the surrounding ground."""
+"""Wear and rut relief on unpaved routes made from the surrounding ground."""
 
 from dataclasses import dataclass
 
@@ -80,6 +80,20 @@ class NativeTracks:
         shoulder = margin_weights(self.footprint.boundary, vertices, 0.42)
         return (exposure * (1 - shoulder) - shoulder).astype("f4")
 
+    def soil_relief(self, vertices, pressure):
+        """Depress the compacted soil inside each wheel corridor."""
+        if self.tyres.is_empty:
+            return np.zeros(len(vertices))
+        xy = np.asarray(vertices)[:, :2]
+        points = shapely.points(xy)
+        distance = shapely.distance(points, self.tyres)
+        width = 0.20 + 0.13 * pressure
+        depression = np.clip(1 - distance / width, 0, 1)
+        depression = depression**2 * (3 - 2 * depression)
+        wear = np.clip((pressure - 0.28) / 0.55, 0, 1)
+        depth = 0.008 + 0.066 * wear**2 * (3 - 2 * wear)
+        return -self._boundary_fade(xy, points) * depth * depression
+
     def sand_relief(self, vertices, pressure):
         """Cut shallow ruts and deposit sand along their edges."""
         if self.tyres.is_empty:
@@ -93,12 +107,16 @@ class NativeTracks:
         rim_centre = np.minimum(width + 0.07, SAND_RIM_M + 0.045)
         rim = np.clip(1 - np.abs(distance - rim_centre) / 0.075, 0, 1)
         rim *= np.clip((TYRE_MARGIN_M - distance) / 0.025, 0, 1)
-        margin = shapely.distance(points, self.footprint.boundary)
-        fade = np.clip((margin - 2e-6) / 0.08, 0, 1)
-        fade *= shapely.intersects_xy(self.footprint, *xy.T)
         depth = np.clip((pressure - 0.28) / 0.55, 0, 1)
         depth = 0.055 + 0.945 * depth**2 * (3 - 2 * depth)
-        return fade * depth * (0.021 * rim - 0.045 * depression)
+        return (
+            self._boundary_fade(xy, points) * depth * (0.021 * rim - 0.045 * depression)
+        )
+
+    def _boundary_fade(self, xy, points):
+        margin = shapely.distance(points, self.footprint.boundary)
+        fade = np.clip((margin - 2e-6) / 0.08, 0, 1)
+        return fade * shapely.intersects_xy(self.footprint, *xy.T)
 
 
 def native_tracks(features, carriageway):

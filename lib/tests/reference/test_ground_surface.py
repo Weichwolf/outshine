@@ -32,13 +32,16 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
-    def test_native_wheel_wear_keeps_the_track_centre_and_gravel_untreated(self):
+    def test_native_wheel_ruts_leave_the_track_centre_and_solved_support_intact(self):
         self.assertEqual(
             surface_properties(NATIVE_ROAD)[1], surface_properties(NATIVE_TREAD)[1]
         )
         native = LineString([(-12, 0), (0, 0), (10, 0)])
         gravel = LineString([(10, 0), (14, 0)])
         source = SimpleNamespace(
+            lon=105.9,
+            lat=47.7,
+            metres=np.array([75000, 111132]),
             height=lambda xy: 0.12 * xy[:, 0] + 0.15 * xy[:, 1],
             features=[
                 ("transportation", native, {"class": "minor", "surface": "unpaved"}),
@@ -52,11 +55,39 @@ class GroundSurfaceTest(unittest.TestCase):
         )
         np.testing.assert_allclose(tracks.wear(points), (1, 0, 1, 0, 0))
         self.assertFalse(tracks.footprint.covers(Point(12, 0)))
-        for point in points:
-            self.assertAlmostEqual(
-                support_height(meshes["unpaved road"], point).max(),
-                np.dot(point, (0.12, 0.15)),
+        weak = tracks.soil_relief(points, np.full(len(points), 0.25))
+        strong = tracks.soil_relief(points, np.full(len(points), 0.8))
+        self.assertLess(strong[0], -0.060)
+        self.assertGreater(weak[0], -0.010)
+        np.testing.assert_array_equal(strong[[1, 3, 4]], 0)
+        np.testing.assert_array_equal(strong[[0, 2]], strong[0])
+
+        scene = SimpleNamespace(
+            source=source,
+            local=meshes,
+            canopy_seed=2083,
+            sand_area=None,
+            soil_surfaces={},
+            native_route=lambda name: (NATIVE_ROAD, tracks.footprint),
+            birch_atlas=None,
+            mangrove_atlas=None,
+            summit_atlas=None,
+        )
+        road = meshes["unpaved road"]
+        batches = {
+            name: (vertices, faces)
+            for name, vertices, faces in ReferenceScene.local_material(
+                scene, "unpaved road", *road
             )
+        }
+        height = source.height(points)
+        rendered = indexed_surface_elevations(batches[NATIVE_ROAD])(points[:4])
+        self.assertTrue((rendered[[0, 2]] < height[[0, 2]] - 0.007).all())
+        np.testing.assert_allclose(rendered[[1, 3]], height[[1, 3]])
+        self.assertAlmostEqual(
+            support_height(batches["unpaved road"], points[4]).max(), height[4]
+        )
+        np.testing.assert_allclose(indexed_surface_elevations(road)(points), height)
 
     def test_sand_ruts_reuse_the_ground_material_and_keep_the_solved_support(self):
         route = LineString([(-10, 0), (10, 0)])

@@ -292,6 +292,13 @@ def support_height(mesh, xy=(0.0, 0.0)):
     return (a[keep, 2] + w * edge[keep, 2] + v * side[keep, 2])[hits]
 
 
+def track_draw_mesh(vertices, triangles):
+    """Keep shared vertices within the draw batch and leave route support intact."""
+    points = np.asarray(vertices)[triangles].reshape(-1, 3)
+    visible, indices = np.unique(points, axis=0, return_inverse=True)
+    return visible, indices.reshape(triangles.shape)
+
+
 def local_bridge_approaches(source, spans, domain, region):
     if not spans:
         return []
@@ -1217,11 +1224,7 @@ class ReferenceScene:
             centres = points[triangles, :2].mean(axis=1)
             loose = shapely.intersects_xy(tracks.footprint, *centres.T)
             if loose.any():
-                ruts = triangles[loose]
-                # Keep the fitted support surface and displace only this draw batch.
-                visible, indices = np.unique(
-                    points[ruts].reshape(-1, 3), axis=0, return_inverse=True
-                )
+                visible, indices = track_draw_mesh(points, triangles[loose])
                 drift = patch_density(
                     self.source, visible[:, :2], self.canopy_seed ^ 0xBA37, scale=1.3
                 )
@@ -1231,7 +1234,7 @@ class ReferenceScene:
                 pressure = 0.68 * drift + 0.32 * local
                 visible[:, 2] += tracks.sand_relief(visible, pressure)
                 sand = self.sand.sand if self.sand else "sand"
-                yield SAND_RUT_MATERIALS[sand], visible, indices.reshape(ruts.shape)
+                yield SAND_RUT_MATERIALS[sand], visible, indices
                 if loose.all():
                     return
                 faces = triangles[~loose]
@@ -1241,7 +1244,17 @@ class ReferenceScene:
             centres = np.asarray(vertices)[triangles, :2].mean(axis=1)
             worn = shapely.intersects_xy(native, *centres.T)
             if worn.any():
-                yield tread, vertices, triangles[worn]
+                if tread == NATIVE_ROAD:
+                    visible, indices = track_draw_mesh(vertices, triangles[worn])
+                    pressure = track_pressure(
+                        self.source, visible[:, :2], self.canopy_seed
+                    )
+                    visible[:, 2] += self.local.native_tracks.soil_relief(
+                        visible, pressure
+                    )
+                    yield tread, visible, indices
+                else:
+                    yield tread, vertices, triangles[worn]
                 if worn.all():
                     return
                 faces = triangles[~worn]
