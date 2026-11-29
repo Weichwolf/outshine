@@ -7,7 +7,7 @@ from lib.tests import render_places
 from lib.tests.fixtures.vegetation.catalog import CONTINENTS
 from lib.tests.fixtures.vegetation.catalog import load_sites as vegetation_sites
 from lib.tests.fixtures.vienna.catalog import load_catalog
-from lib.tests.fixtures.weather.catalog import load_sites, site_views
+from lib.tests.fixtures.weather.catalog import PILOT, load_sites, site_views
 
 
 class WeatherCorpusTest(unittest.TestCase):
@@ -21,6 +21,9 @@ class WeatherCorpusTest(unittest.TestCase):
         for site in sites.values():
             with self.subTest(site=site["id"]):
                 self.assertEqual(site["partition"], "development")
+                if atlas := site.get("atlas"):
+                    self.assertTrue(PILOT.with_name(atlas["pins"]).is_file())
+                    self.assertRegex(atlas["manifest_sha256"], r"^[a-f0-9]{64}$")
                 for case, (view, config) in zip(
                     site["cases"], site_views(site, vienna, vegetation), strict=True
                 ):

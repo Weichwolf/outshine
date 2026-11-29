@@ -45,7 +45,8 @@
             "cloud gaps and angular scale",
             "contrast over the wooded horizon"
           ],
-          "evidence_limits": "Retains the established Vienna comparison clock and camera. The dated panorama is a nearby cloud-form comparison."
+          "evidence_limits": "Retains the established Vienna comparison clock and camera. The dated panorama is a nearby cloud-form comparison.",
+          "camera_altitude_m": 476.809
         }
       ]
     },
@@ -99,7 +100,8 @@
             "elevation_m": 399.0,
             "temperature_c": 16.0,
             "dew_point_c": 14.7
-          }
+          },
+          "camera_altitude_m": 402.161
         }
       ]
     },
@@ -148,7 +150,8 @@
             "sea horizon contrast",
             "sunlit versus shaded coastal slopes"
           ],
-          "evidence_limits": "The photo looks along the cape from a nearby viewpoint. The reanalysis reports high cloud around the coast, while the photographed sector is predominantly clear."
+          "evidence_limits": "The photo looks along the cape from a nearby viewpoint. The reanalysis reports high cloud around the coast, while the photographed sector is predominantly clear.",
+          "camera_altitude_m": 91.901
         }
       ]
     },
@@ -201,9 +204,15 @@
             "dune silhouette",
             "shadow direction and edge contrast"
           ],
-          "evidence_limits": "The photograph is monochrome and constrains silhouettes and lighting contrast."
+          "evidence_limits": "The photograph is monochrome and constrains silhouettes and lighting contrast.",
+          "camera_altitude_m": 563.7
         }
-      ]
+      ],
+      "atlas": {
+        "pins": "atlas-deadvlei-pins.json",
+        "output": "build/vegetation-atlas/weather-deadvlei",
+        "manifest_sha256": "6224eaed657dda3e95bf097c92ffab0ee0c4ae2663df2f49c317b5b65b11afe6"
+      }
     },
     {
       "id": "kr-jeju-hallasan-yeongsil",
@@ -259,7 +268,8 @@
             "elevation_m": 1548.0,
             "temperature_c": 16.2,
             "dew_point_c": 12.0
-          }
+          },
+          "camera_altitude_m": 1556.691
         }
       ]
     },
@@ -313,7 +323,8 @@
             "elevation_m": 1637.0,
             "temperature_c": 20.6,
             "dew_point_c": 14.2
-          }
+          },
+          "camera_altitude_m": 1637.336
         }
       ]
     },
@@ -367,7 +378,8 @@
             "elevation_m": 787.0,
             "temperature_c": 12.0,
             "dew_point_c": 6.6
-          }
+          },
+          "camera_altitude_m": 787.923
         }
       ]
     },
@@ -416,9 +428,15 @@
             "apparent Sun elevation and shadow direction",
             "warm direct and cool diffuse light on gypsum"
           ],
-          "evidence_limits": "The dune and yucca in the source are nearby examples. The image records late-day light from a camera clock interpreted as local time."
+          "evidence_limits": "The dune and yucca in the source are nearby examples. The image records late-day light from a camera clock interpreted as local time.",
+          "camera_altitude_m": 1221.537
         }
-      ]
+      ],
+      "atlas": {
+        "pins": "atlas-white-sands-pins.json",
+        "output": "build/vegetation-atlas/weather-white-sands",
+        "manifest_sha256": "c0298dd60de5dcd2a7168db4c438b16925c095e2558d989999d7fce8df785c7a"
+      }
     },
     {
       "id": "ec-cajas-laguna-toreadora",
@@ -474,9 +492,15 @@
             "elevation_m": 3940.0,
             "temperature_c": 4.3,
             "dew_point_c": 4.2
-          }
+          },
+          "camera_altitude_m": 3941.232
         }
-      ]
+      ],
+      "atlas": {
+        "pins": "atlas-toreadora-pins.json",
+        "output": "build/vegetation-atlas/toreadora",
+        "manifest_sha256": "61c29b4397eba510bf3e23ceb0d1dd2b2f283eb681e97dcdbe033e219ed97f37"
+      }
     },
     {
       "id": "cl-atacama-valle-de-la-luna",
@@ -527,7 +551,8 @@
             "low-angle shadow on rock",
             "sky brightness gradient"
           ],
-          "evidence_limits": "The photo contains thin high wisps. The clear recipe provides the illumination control and the visible wisps remain an open comparison."
+          "evidence_limits": "The photo contains thin high wisps. The clear recipe provides the illumination control and the visible wisps remain an open comparison.",
+          "camera_altitude_m": 2527.641
         }
       ]
     },
@@ -580,7 +605,8 @@
             "alpine horizon contrast",
             "bright and shaded sides of the relief"
           ],
-          "evidence_limits": "The camera clock is unresolved. The scenario keeps the existing catalog time. The weather receipt uses a daytime sample on the photo date. The thin high cloud is an open comparison."
+          "evidence_limits": "The camera clock is unresolved. The scenario keeps the existing catalog time. The weather receipt uses a daytime sample on the photo date. The thin high cloud is an open comparison.",
+          "camera_altitude_m": 2137.299
         }
       ]
     },
@@ -633,7 +659,8 @@
             "horizon visibility",
             "shoreline reflections near sunset"
           ],
-          "evidence_limits": "The dated image uses a nearby viewpoint and shows sparse small clouds."
+          "evidence_limits": "The dated image uses a nearby viewpoint and shows sparse small clouds.",
+          "camera_altitude_m": 5.338
         }
       ]
     }
