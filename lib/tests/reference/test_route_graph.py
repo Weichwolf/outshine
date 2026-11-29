@@ -1,10 +1,15 @@
 import unittest
 
 import numpy as np
-from outshine.transport.bridge_approaches import mapped_approaches, mapped_bridge_ramps
+import shapely
+from outshine.transport.bridge_approaches import (
+    mapped_approaches,
+    mapped_bridge_feeders,
+    mapped_bridge_ramps,
+)
 from outshine.transport.rail_routes import surface_rail_chains, surface_rail_lines
 from outshine.transport.route_graph import route_graph
-from outshine.transport.route_tiles import WORLD_CELLS
+from outshine.transport.route_tiles import WORLD_CELLS, geography
 
 WEST = (14, 8942, 5683)
 EAST = (14, 8943, 5683)
@@ -25,6 +30,44 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_two_mapped_feeders_share_one_directed_bridge_mouth(self):
+        road = ROAD | {"oneway": 1}
+        lower = road | {"brunnel": "bridge", "layer": 1}
+        upper = road | {"brunnel": "bridge", "layer": 3}
+        streets = (
+            way(1, [(1, 3), (4, 3)], road),
+            way(2, [(1, 13), (4, 13)], road),
+        )
+        feeders = (
+            way(3, [(4, 3), (7, 8)], lower),
+            way(4, [(4, 13), (7, 8)], lower),
+        )
+        transition = way(5, [(7, 8), (9, 8)], lower)
+        bridge = way(6, [(9, 8), (14, 8)], upper)
+        graph = route_graph({WEST: layer(*streets, *feeders, transition, bridge)})
+        project = lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
+        path = next(p for p in graph.paths if p.attributes.domain[1] == 3)
+        points = project(*np.asarray([geography(n.point) for n in path.nodes]).T)
+        (x, y), (end, _) = points
+        outline = shapely.box((x + end) / 2, y - 10, end + 10, y + 10)
+        (group,) = mapped_bridge_feeders(
+            graph, project, mapped_approaches(graph, project), 3, outline
+        )
+        self.assertEqual(len(group), 2)
+        self.assertEqual(len({feeder.axis.coords[0] for feeder in group}), 2)
+        self.assertEqual(
+            {feeder.axis.coords[-1] for feeder in group}, {tuple(points[-1])}
+        )
+        one_way_away = way(4, [(7, 8), (4, 13)], lower)
+        graph = route_graph(
+            {WEST: layer(*streets, feeders[0], one_way_away, transition, bridge)}
+        )
+        self.assertFalse(
+            mapped_bridge_feeders(
+                graph, project, mapped_approaches(graph, project), 3, outline
+            )
+        )
+
     def test_directed_bridge_ramp_joins_observed_endpoints_across_layers(self):
         road = ROAD | {"oneway": 1}
         lower = road | {"brunnel": "bridge", "layer": 1}

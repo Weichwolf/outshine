@@ -17,7 +17,11 @@ from outshine.places.sources import (
     tile_tuple,
 )
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
-from outshine.transport.bridge_approaches import mapped_approaches, mapped_bridge_ramps
+from outshine.transport.bridge_approaches import (
+    mapped_approaches,
+    mapped_bridge_feeders,
+    mapped_bridge_ramps,
+)
 from outshine.transport.rail_routes import surface_rail_courses, surface_rail_lines
 from outshine.transport.route_graph import route_graph
 from outshine.transport.route_tiles import geography, grid_point
@@ -201,6 +205,15 @@ class LocalScene:
     def road_bridge_ramps(self):
         return mapped_bridge_ramps(
             self._road_route_graph, self.metric, self.road_bridge_context[0]
+        )
+
+    def road_bridge_feeders(self, layer, outline):
+        return mapped_bridge_feeders(
+            self._road_route_graph,
+            self.metric,
+            self.road_bridge_context[0],
+            layer,
+            outline,
         )
 
     @cached_property
