@@ -864,7 +864,10 @@ def ground_surfaces(
     )
     reserved_decks = shapely.union_all(
         [
-            *(deck.footprint for deck in viaducts),
+            *(
+                deck.lower_reservation if isinstance(deck, Viaduct) else deck.footprint
+                for deck in viaducts
+            ),
             *(deck.footprint for deck in crossings),
         ]
     )
@@ -1683,7 +1686,7 @@ def assemble(
         meshes, crossings, bodies, bridge_height, approaches, walk_edges=walk_edges
     )
     for viaduct in viaducts:
-        draw_viaduct(meshes, viaduct, source.height, approaches)
+        draw_viaduct(meshes, viaduct, source.height, approaches, extent=extent)
     for deck in meshes.road_bridges:
         draw_road_bridge(meshes, deck, grade, extent)
     for deck in meshes.bridge_networks:
@@ -1849,6 +1852,9 @@ def assemble(
                 for upper, footprint in deck_levels:
                     if upper > level and clipped.intersects(footprint):
                         clipped = clipped.difference(footprint)
+                for deck in viaducts:
+                    if deck.supports is not None and level >= deck.outline_layer:
+                        clipped = clipped.difference(deck.footprint)
             if not openings.is_empty:
                 clipped = clipped.difference(openings)
             if id(geom) in replaced_walks:

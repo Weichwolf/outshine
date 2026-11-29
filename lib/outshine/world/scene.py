@@ -324,7 +324,12 @@ class ReferenceScene:
             place, config["source_snapshot"], cache, 250, pins=pins
         )
         domain = shapely.box(-250, -250, 250, 250)
-        self.viaducts = local_viaducts(self.source.features, domain, self.source.height)
+        self.viaducts = local_viaducts(
+            self.source.features,
+            domain,
+            self.source.covered_height,
+            lower_context=lambda: self.source.road_bridge_context[1],
+        )
         water = shapely.union_all(
             [
                 shapely.make_valid(geom)
