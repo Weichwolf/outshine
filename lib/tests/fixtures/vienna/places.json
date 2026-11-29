@@ -5,6 +5,20 @@
   "seed": 2083,
   "utc": "2026-06-21T10:00:00Z",
   "weather": "clear",
+  "water_vegetation": [
+    {
+      "water_class": "pond",
+      "source_id": "6408131",
+      "source": "https://www.wien.gv.at/spezial/studien/ma45/aspernerseemakrophytenmonitoring2023.pdf",
+      "source_sha256": "d83d5dde7445e7692edbd556a07c59a0d9f294b7b25f255a1e1a3415e6705fd3",
+      "reference": "2023 lake survey, sections 3.3, 3.4 and 4, and appendix photos. The survey supports the plant forms and their order along the depth gradient. Bathymetry, numerical bands and shoot density are procedural estimates.",
+      "forms": [
+        {"form": "milfoil", "taxon": "Myriophyllum spicatum", "depth_m": [0.43, 3.4], "shoots_per_m2": 16},
+        {"form": "pondweed", "taxon": "Potamogeton crispus", "depth_m": [0.40, 3.0], "shoots_per_m2": 12},
+        {"form": "stonewort", "taxon": "Chara spp.", "depth_m": [1.5, 6.7], "shoots_per_m2": 19}
+      ]
+    }
+  ],
   "water_optics": [
     {
       "water_class": "pond",
@@ -316,6 +330,33 @@
       "heading_deg": 267.6,
       "pitch_deg": -22,
       "utc": "2023-06-26T10:00:00Z"
+    },
+    {
+      "id": "AspernerSee-Macrophytes-Below",
+      "origin": "AspernerSee",
+      "offset_east_north_m": [-75.2, 101.5],
+      "water_eye_offset_m": -0.88,
+      "heading_deg": 267,
+      "pitch_deg": -17,
+      "utc": "2023-06-26T10:00:00Z"
+    },
+    {
+      "id": "AspernerSee-Macrophytes-Above",
+      "origin": "AspernerSee",
+      "offset_east_north_m": [-75.2, 101.5],
+      "water_eye_offset_m": 0.5,
+      "heading_deg": 267,
+      "pitch_deg": -17,
+      "utc": "2023-06-26T10:00:00Z"
+    },
+    {
+      "id": "AspernerSee-Macrophytes-Above-Later",
+      "origin": "AspernerSee",
+      "offset_east_north_m": [-75.2, 101.5],
+      "water_eye_offset_m": 0.5,
+      "heading_deg": 267,
+      "pitch_deg": -17,
+      "utc": "2023-06-26T10:00:00.65Z"
     },
     {
       "id": "AspernerSee-Snell-Window",

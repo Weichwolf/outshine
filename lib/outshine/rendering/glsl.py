@@ -53,6 +53,14 @@ from outshine.rendering.water_reflection import (
     reflection_axes,
     reflection_planes,
 )
+from outshine.rendering.water_transmission import (
+    CAPTURE_FRAGMENT,
+    CAPTURE_SIZE,
+    CAPTURE_VERTEX,
+    MAX_WARP_UV,
+    aperture_geometry,
+    transmission_axes,
+)
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.water.optics import (
     BED_ALBEDO,
@@ -91,6 +99,7 @@ SKYLIGHT_ATLAS_TILES = (4, 2)
 SKYLIGHT_TEXTURE_UNIT = 5
 TERRAIN_TEXTURE_UNIT = 13
 SHORE_TEXTURE_UNIT = 16
+TRANSMISSION_TEXTURE_UNIT = 17
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
 SHORE_SUBSTRATE = 3
@@ -752,6 +761,37 @@ def capture_reflections(
     return atlas, query.elapsed * 1e-6
 
 
+def capture_transmission(ctx, world, direct_sun):
+    geometry = aperture_geometry(world, direct_sun)
+    first = next(geometry, None)
+    if first is None:
+        return None
+    program = ctx.program(
+        vertex_shader="#version 410 core\nin vec4 aperture, light; out vec4 radiance;\n"
+        + CAPTURE_VERTEX,
+        fragment_shader="#version 410 core\nin vec4 radiance; out vec4 fragColor;\n"
+        + CAPTURE_FRAGMENT,
+    )
+    image = ctx.texture(CAPTURE_SIZE, 4, dtype="f2")
+    image.repeat_x = image.repeat_y = False
+    depth = ctx.depth_renderbuffer(CAPTURE_SIZE)
+    capture = ctx.framebuffer([image], depth)
+    capture.use()
+    capture.clear(0, 0, 0, 0, depth=1)
+    for clip, light, faces in chain((first,), geometry):
+        vertices = ctx.buffer(np.column_stack((clip, light)).tobytes())
+        indices = ctx.buffer(faces.astype("i4").tobytes())
+        array = ctx.vertex_array(
+            program, [(vertices, "4f 4f", "aperture", "light")], indices
+        )
+        array.render(moderngl.TRIANGLES)
+        for buffer in (array, vertices, indices):
+            buffer.release()
+    for resource in (capture, depth, program):
+        resource.release()
+    return image
+
+
 def save_view(target, path, *, linear):
     path.parent.mkdir(parents=True, exist_ok=True)
     if linear:
@@ -955,7 +995,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
                 caster = upload(ctx, prog, name, *grouped[1], plants)
                 if caster is not None:
                     skylight_foliage[id(batch)] = caster
-    for _, meshes, plants in crown_batches(crown_sites):
+    for _, meshes, plants in chain(crown_batches(crown_sites), world.aquatic_plants()):
         draws.extend(upload(ctx, prog, n, v, f, plants) for n, (v, f) in meshes.items())
     draws = [batch for batch in draws if batch is not None]
     shadow_maps, shadow_time = render_shadows(ctx, prog, draws, world)
@@ -973,6 +1013,21 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     reflection, reflection_ms = capture_reflections(
         ctx, prog, draws, textures, terrain_maps, world, m, planes
     )
+    refraction_start = perf_counter()
+    refraction = capture_transmission(
+        ctx, world, direct_sun * (cloud_sun if cloud_map is not None else 1)
+    )
+    refraction_s = perf_counter() - refraction_start
+    (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
+    prog["transmissionMap"].value = TRANSMISSION_TEXTURE_UNIT
+    prog["hasTransmission"].value = refraction is not None
+    for uniform, axis in zip(
+        ("transmissionRight", "transmissionUp"),
+        transmission_axes(world.look, world.focal),
+        strict=True,
+    ):
+        prog[uniform].value = tuple(axis)
+    prog["maxTransmissionShift"].value = MAX_WARP_UV
     target.use()
     prog["viewProjection"].write(m.T.astype("f4").tobytes())
     draw_surfaces(ctx, prog, draws, textures, terrain_maps, frame, bed_map=bed_map)
@@ -983,6 +1038,8 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     for shadow in shadow_maps:
         shadow.release()
     reflection.release()
+    if refraction is not None:
+        refraction.release()
     bed_map.release()
     for texture, *_ in terrain_maps.values():
         texture.release()
@@ -1016,6 +1073,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
                 ),
                 "reflection_levels_m": [round(plane.height, 3) for plane in planes],
                 "reflection_gpu_ms": round(reflection_ms, 2),
+                "transmission_prepare_s": round(refraction_s, 3),
                 "build_and_npy_s" if linear else "build_and_png_s": round(
                     perf_counter() - start, 2
                 ),
