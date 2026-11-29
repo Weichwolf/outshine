@@ -313,7 +313,7 @@ class RailTunnelTest(unittest.TestCase):
         self.assertAlmostEqual(bore_grade, bed_grade, places=5)
         terminal = np.c_[np.full(33, 96), np.linspace(-half, half, 33)]
         np.testing.assert_allclose(
-            floor(terminal), retained.partition_heights(terminal), atol=1e-8
+            floor(terminal), retained.partition_heights(terminal), atol=2e-7, rtol=0
         )
         self.assertTrue(np.any(np.all(bed.vertices[:, :2] == [96, 0.31], axis=1)))
         joint = np.array([[95.95, 0], [96, 0]])

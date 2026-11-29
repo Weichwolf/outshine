@@ -29,6 +29,7 @@ from outshine.transport.viaducts import LOWER_CLEARANCE
 SPACING_M = 1.8
 MAXIMUM_BED_ADJUSTMENT_M = 1.0
 CONTACT_M = 4e-6
+ANCHOR_HEIGHT_TOLERANCE_M = CONTACT_M * MAXIMUM_RAIL_GRADE * np.sqrt(2)
 
 
 @dataclass(frozen=True, slots=True)
@@ -473,11 +474,26 @@ def fit_connected_rail_ballast(
     matrix = sparse.block_diag(matrices, format="csr")
     limits = np.concatenate(limits)
     expected = [np.zeros(row.shape[0]) for row in linked]
+    anchor_bounds = []
+    anchor_limits = []
     for row, targets in bed.anchors:
-        linked.append(
-            sparse.hstack((row, sparse.csr_matrix((len(targets), len(bounds) - size))))
+        rows = sparse.hstack(
+            (row, sparse.csr_matrix((len(targets), len(bounds) - size))),
+            format="csr",
         )
-        expected.append(targets)
+        heights = rows[:-1]
+        anchor_bounds.extend((heights, -heights))
+        anchor_limits.extend(
+            (
+                targets[:-1] + ANCHOR_HEIGHT_TOLERANCE_M,
+                -targets[:-1] + ANCHOR_HEIGHT_TOLERANCE_M,
+            )
+        )
+        linked.append(rows[-1:])
+        expected.append(targets[-1:])
+    if anchor_bounds:
+        matrix = sparse.vstack((matrix, *anchor_bounds), format="csr")
+        limits = np.concatenate((limits, *anchor_limits))
     seam = sparse.vstack(linked, format="csr")
     expected = np.concatenate(expected)
     fit = linprog(
