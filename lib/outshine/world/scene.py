@@ -34,11 +34,13 @@ from outshine.terrain.horizon import HORIZON_RANGE_M, terrain_horizon
 from outshine.terrain.horizon_cover import distant_cover
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
+    SANDSTONE_BLOCK,
     SANDSTONE_SURFACES,
     SandstoneExposure,
     mapped_sandstone,
     sandstone_weights,
 )
+from outshine.terrain.sandstone_talus import sandstone_talus
 from outshine.transport.bridge_approach import APPROACH_SEARCH, bridge_approaches
 from outshine.transport.bridges import plan_water_crossings
 from outshine.transport.viaducts import local_viaducts
@@ -613,11 +615,20 @@ class ReferenceScene:
             and GRANODIORITE_UNITS.intersection(atlas.geology_indices)
             else None
         )
+        self.talus = sandstone_talus(
+            atlas,
+            self.source,
+            self.local,
+            np.asarray(xy),
+            self.canopy_seed,
+            exclusion=self.bare_shore,
+        )
         exclusions = [
             footprint
             for footprint in (
                 self.bare_shore,
                 self.rocks.footprints if self.rocks is not None else None,
+                self.talus.field.footprints if self.talus is not None else None,
                 self.dry_pan.footprint if self.dry_pan is not None else None,
             )
             if footprint is not None
@@ -976,6 +987,8 @@ class ReferenceScene:
                 yield from below
         if self.rocks is not None:
             yield ROCK_MATERIAL, *self.rocks.mesh
+        if self.talus is not None:
+            yield SANDSTONE_BLOCK, *self.talus.field.mesh
         yield from control_surfaces(self.source, self.water_plan)
         bounds = []
         for products, tile in regional_meshes(
@@ -1396,6 +1409,7 @@ class ReferenceScene:
                 self.eye[:2],
                 250,
                 eye_route=eye_route,
+                exclusion=self.plant_exclusion,
             )
         yield from tree_batches(
             self.source,

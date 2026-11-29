@@ -64,7 +64,7 @@ uniform vec4 waterWaveFilter;  // Phase footprint fade start/end, grazing floor,
 uniform vec3 reflectionRight, reflectionUp;
 uniform float maxReflectionShift;
 uniform bool shadowPass;
-uniform bool blendDetailAxes, beddedOverlay;
+uniform bool blendDetailAxes, beddedDetail, beddedOverlay;
 uniform vec2 beddingAngular, beddingAmplitude, beddingPhase;
 uniform bool detailVaried, overlayVaried;
 uniform vec3 detailFrameScale, fineWavePhase, broadWavePhase, waveMetres;
@@ -390,11 +390,18 @@ void main(){
         dot(vec2(rotation.x,rotation.y),n.xy),
         dot(vec2(-rotation.y,rotation.x),n.xy),n.z);
     float height = 0.;
+    float bedding = point.z;
+    if (beddedDetail || beddedOverlay)
+      bedding += dot(beddingAmplitude,sin(point.z*beddingAngular+beddingPhase));
     if (hasDetail) {
       vec3 finePoint=detailVaried ? variedDetailPosition(1.,fineWavePhase,detailFineOffset) : point;
       vec3 broadPoint=detailVaried ? variedDetailPosition(broadWaveStretch,broadWavePhase,detailBroadOffset) : point;
       vec2 uv=planarDetail ? vec2(-point.y,point.x) : detailCoordinates(objectNormal,finePoint);
       vec2 broadUv=planarDetail ? uv : detailCoordinates(objectNormal,broadPoint);
+      if (beddedDetail) {
+        uv = vec2(finePoint.x+finePoint.y,bedding+detailFineOffset.z);
+        broadUv = vec2(broadPoint.x+broadPoint.y,bedding+detailBroadOffset.z);
+      }
       vec4 fine=blendDetailAxes ? boxDetail(objectNormal,finePoint,detailScale.x) : texture(detailMap,uv/detailScale.x);
       if (hasShoreSubstrate)
         mineralGrain=clamp(fine.r*crustGrain.x+crustGrain.y,0.,1.);
@@ -408,7 +415,6 @@ void main(){
       vec3 overlayBroad=overlayVaried ? variedDetailPosition(broadWaveStretch,broadWavePhase,overlayBroadOffset) : point;
       vec2 overlayUv, overlayBroadUv;
       if (beddedOverlay) {
-        float bedding = point.z + dot(beddingAmplitude,sin(point.z*beddingAngular+beddingPhase));
         overlayUv = vec2(overlayPoint.x+overlayPoint.y,bedding+overlayFineOffset.z);
         overlayBroadUv = vec2(overlayBroad.x+overlayBroad.y,bedding+overlayBroadOffset.z);
       } else {

@@ -1,18 +1,17 @@
 """Rounded blocks on mapped granodiorite and loose clasts on its residuum."""
 
-from dataclasses import dataclass
 from functools import cache
 
 import numpy as np
 import shapely
 
-from outshine.terrain.ground_surface import (
-    ROUTE_MATERIALS,
-    SOIL_MATERIALS,
-    indexed_surface_elevations,
-    surface_elevations,
+from outshine.terrain.ground_surface import surface_elevations
+from outshine.terrain.rock_support import (
+    RockField,
+    block_footprints,
+    rock_field_mesh,
+    rock_support,
 )
-from outshine.vegetation.open_cover import mesh_footprint, planting_surface
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.woodland_sites import spaced_sites
 
@@ -24,12 +23,6 @@ ROCK_MATERIAL = "granodiorite rock"
 REACH_M = 195.0
 PILE_SPACING_M = 8.4
 RUBBLE_REACH_M = 52.0
-
-
-@dataclass(frozen=True)
-class RockField:
-    mesh: tuple
-    footprints: object
 
 
 def coordinates(source, xy):
@@ -203,28 +196,16 @@ def loose_stone(atlas, source, eye_xy, height_at, clearance, footprint, seed):
             )
 
 
-def block_footprints(meshes):
-    return shapely.union_all(
-        [shapely.MultiPoint(vertices[:, :2]).convex_hull for vertices, _ in meshes]
-    )
-
-
-def rock_field(atlas, source, surfaces, eye_xy, seed, *, exclusion=None):
+def rock_field(
+    atlas, source, surfaces, eye_xy, seed, *, exclusion=None
+) -> RockField | None:
     lon, lat = coordinates(source, np.array([eye_xy - REACH_M, eye_xy + REACH_M]))
     if not any(atlas.evidence_windows((lon[0], lat[0], lon[1], lat[1]), "geology")):
         return None
-    ground = planting_surface(surfaces, eye_xy, SOIL_MATERIALS, reach=REACH_M + 11)
-    if ground is None:
+    support = rock_support(surfaces, eye_xy, REACH_M + 11, exclusion)
+    if support is None:
         return None
-    clearance = mesh_footprint(ground)
-    routes = planting_surface(surfaces, eye_xy, ROUTE_MATERIALS, reach=REACH_M + 11)
-    if routes is not None:
-        clearance = clearance.difference(mesh_footprint(routes).buffer(0.28))
-    if exclusion is not None:
-        clearance = clearance.difference(exclusion)
-    if clearance.is_empty:
-        return None
-    height_at = indexed_surface_elevations(ground)
+    height_at, clearance = support
     meshes = list(piles(atlas, source, eye_xy, height_at, clearance, seed ^ 0x8F31))
     occupied = block_footprints(meshes)
     rubble = list(
@@ -235,12 +216,4 @@ def rock_field(atlas, source, surfaces, eye_xy, seed, *, exclusion=None):
     meshes.extend(rubble)
     if not meshes:
         return None
-    vertices, faces = zip(*meshes, strict=True)
-    starts = np.r_[0, np.cumsum(list(map(len, vertices)))[:-1]]
-    joined = (
-        np.concatenate(vertices),
-        np.concatenate(
-            [part + first for part, first in zip(faces, starts, strict=True)]
-        ),
-    )
-    return RockField(joined, occupied.union(block_footprints(rubble)))
+    return rock_field_mesh(meshes, occupied.union(block_footprints(rubble)))

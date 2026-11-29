@@ -1,0 +1,52 @@
+"""Solved ground and path clearances shared by detached rock fields."""
+
+from dataclasses import dataclass
+
+import numpy as np
+import shapely
+
+from outshine.terrain.ground_surface import (
+    ROUTE_MATERIALS,
+    SOIL_MATERIALS,
+    indexed_surface_elevations,
+)
+from outshine.vegetation.open_cover import mesh_footprint, planting_surface
+
+
+@dataclass(frozen=True)
+class RockField:
+    mesh: tuple
+    footprints: object
+
+
+def rock_support(surfaces, centre, reach, exclusion, *, materials=SOIL_MATERIALS):
+    ground = planting_surface(surfaces, centre, materials, reach=reach)
+    if ground is None:
+        return None
+    clearance = mesh_footprint(ground)
+    routes = planting_surface(surfaces, centre, ROUTE_MATERIALS, reach=reach)
+    if routes is not None:
+        clearance = clearance.difference(mesh_footprint(routes).buffer(0.28))
+    if exclusion is not None:
+        clearance = clearance.difference(exclusion)
+    if clearance.is_empty:
+        return None
+    return indexed_surface_elevations(ground), clearance
+
+
+def block_footprints(meshes):
+    return shapely.union_all(
+        [shapely.MultiPoint(vertices[:, :2]).convex_hull for vertices, _ in meshes]
+    )
+
+
+def rock_field_mesh(meshes, footprints):
+    vertices, faces = zip(*meshes, strict=True)
+    starts = np.r_[0, np.cumsum(list(map(len, vertices)))[:-1]]
+    joined = (
+        np.concatenate(vertices),
+        np.concatenate(
+            [part + first for part, first in zip(faces, starts, strict=True)]
+        ),
+    )
+    return RockField(joined, footprints)

@@ -10,7 +10,12 @@ from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
 from outshine.materials.leaf_litter import bake_litter
 from outshine.materials.meadow_material import MEADOW_TILE_M, bake_meadow
-from outshine.terrain.sandstone import SANDSTONE_DETAIL, SANDSTONE_SURFACES
+from outshine.terrain.sandstone import (
+    FRACTURED_SANDSTONE_DETAIL,
+    SANDSTONE_BLOCK,
+    SANDSTONE_DETAIL,
+    SANDSTONE_SURFACES,
+)
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import REEF_BED_MATERIAL, REEF_STONE_MATERIAL
 
@@ -36,6 +41,7 @@ DETAIL_SCALES = {
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
     "granodiorite": (2.31, 38.9, 0.012),
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
+    FRACTURED_SANDSTONE_DETAIL: (3.19, 15.7, 0.046),
     "periphyton": (0.32, 6.19, 0.003),
     REEF_STONE_MATERIAL: (1.67, 13.2, 0.017),
     "summit granite": (9.43, 67.3, 0.020),
@@ -96,6 +102,7 @@ SURFACE_DETAIL = {
     "sonoran footpath": "sonoran footpath",
     "granodiorite rock": "granodiorite",
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
+    SANDSTONE_BLOCK: FRACTURED_SANDSTONE_DETAIL,
     "submerged rock": "granodiorite",
     "periphyton": "periphyton",
     "summit granite": "summit granite",
@@ -343,7 +350,7 @@ def summit_granite(rng, fine, grain):
     return tint, roughness, height, macro
 
 
-def bedded_sandstone(rng, fine, grain):
+def bedded_sandstone(rng, fine, grain, *, fractured=False):
     thickness = rng.uniform(19, 62, 14)
     boundaries = np.r_[0, np.cumsum(thickness / thickness.sum()) * SIZE]
     boundaries[-1] = SIZE
@@ -364,6 +371,13 @@ def bedded_sandstone(rng, fine, grain):
     roughness = 0.88 + 0.037 * exposure + 0.029 * parting - 0.020 * quartz
     height = -0.030 * shoulder - 0.014 * joints + 0.0015 * quartz + 0.00065 * fine
     macro = 0.54 + 0.28 * exposure
+    if fractured:
+        crust = np.clip(0.55 * noise(rng, 15) + 0.37 * noise(rng, 39) - 0.11, 0, 1)
+        chips = np.clip(noise(rng, 2.8) + 0.29 * grain - 0.91, 0, 1.5)
+        tint = 0.75 + 0.51 * (tint - 0.75) - 0.29 * crust + 0.24 * chips + 0.085 * fine
+        roughness += 0.047 * crust
+        height = height * 0.59 + 0.0020 * chips + 0.0012 * fine
+        macro = 0.44 + 0.28 * exposure + 0.15 * crust
     return tint, roughness, height, macro
 
 
@@ -414,6 +428,7 @@ def ground_detail(name):
         SANDSTONE_DETAIL,
         "eucalypt fibrous bark",
         "eucalypt pale bark",
+        FRACTURED_SANDSTONE_DETAIL,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -519,8 +534,10 @@ def ground_detail(name):
         macro = 0.5 + 0.12 * noise(rng, 27)
     elif name == "summit granite":
         tint, roughness, height, macro = summit_granite(rng, fine, grain)
-    elif name == SANDSTONE_DETAIL:
-        tint, roughness, height, macro = bedded_sandstone(rng, fine, grain)
+    elif name in (SANDSTONE_DETAIL, FRACTURED_SANDSTONE_DETAIL):
+        tint, roughness, height, macro = bedded_sandstone(
+            rng, fine, grain, fractured=name == FRACTURED_SANDSTONE_DETAIL
+        )
     elif name == "eucalypt fibrous bark":
         y, x = np.indices((SIZE, SIZE), dtype=np.float32)
         fibres = noise(rng, (34, 2.8))

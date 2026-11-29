@@ -259,6 +259,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Geoscience Australia, Oberflächengeologie](https://services.ga.gov.au/gis/rest/services/GA_Surface_Geology/MapServer/11) ·
   [Feldaufnahmen, Tarbett-Buckley, S. 163–165](https://ris.cdu.edu.au/ws/portalfiles/portal/68621707/Thesis_CDU_Tarbett_Buckley_C.pdf#page=189)
 
+- **Sandsteinblöcke und Schutt am Hangfuß**. Die Beschreibung der
+  Alligator-Rivers-Region verbindet geklüfteten Sandstein mit abgestuften
+  Felswänden und Schutthängen. Outshine nutzt diese Hangform zur Platzierung
+  loser, kantiger Platten und kleinerer Bruchstücke im gelösten Gelände.
+  Die Ubirr-Feldaufnahmen stützen Form und Maßstab der sichtbaren Bruchflächen.
+  [Alligator Rivers Region, Geländeformen](https://www.agriculture.gov.au/sites/default/files/documents/alligator-rivers-region.pdf) ·
+  [Ubirr-Feldaufnahme vom August 2019](https://ris.cdu.edu.au/ws/portalfiles/portal/68621707/Thesis_CDU_Tarbett_Buckley_C.pdf#page=189)
+
 - **Eukalyptuswald im Top End**. Der Kakadu-Managementplan stützt die Auswahl
   von *Eucalyptus miniata* und *Eucalyptus tetrodonta* für offene Tieflandbestände
   mit Grasunterwuchs. EUCLID beschreibt die Blattformen und den artspezifischen

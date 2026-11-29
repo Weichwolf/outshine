@@ -99,6 +99,7 @@ from outshine.rendering.woody_visibility import (
     visible_woody_placements,
 )
 from outshine.terrain.sandstone import (
+    BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
     BEDDING_ANGULAR,
     SANDSTONE_BLENDS,
@@ -220,7 +221,7 @@ def detail_texels(material, name):
         domain.node_tree = coordinate_group
         link(position, domain.inputs["Position"])
     planar = name in PLANAR_DETAILS
-    bedded = name == SANDSTONE_DETAIL
+    bedded = name in BEDDED_SANDSTONE_DETAILS
     if bedded:
         datum = coordinate_group["origin"][2] if varied else 0.0
         bedding = bedding_height(nodes, link, position, datum)
