@@ -1,0 +1,50 @@
+{
+  "US National Park Service photograph, centre crop": {
+    "sky_rgb": [
+      109.0,
+      151.0,
+      173.0
+    ],
+    "sand_rgb": [
+      159.0,
+      178.0,
+      188.0
+    ]
+  },
+  "EEVEE +11.44 EV": {
+    "sky_rgb": [
+      114.0,
+      125.0,
+      173.0
+    ],
+    "sand_rgb": [
+      105.0,
+      61.0,
+      67.0
+    ]
+  },
+  "GLSL +2.5 EV, provisional exposure": {
+    "sky_rgb": [
+      2.0,
+      2.0,
+      3.0
+    ],
+    "sand_rgb": [
+      2.0,
+      1.0,
+      1.0
+    ]
+  },
+  "GLSL +11.44 EV": {
+    "sky_rgb": [
+      68.0,
+      72.0,
+      138.0
+    ],
+    "sand_rgb": [
+      47.0,
+      24.0,
+      31.0
+    ]
+  }
+}

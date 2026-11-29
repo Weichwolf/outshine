@@ -1,0 +1,322 @@
+[
+  {
+    "backend": "glsl",
+    "frame": "white-sands-moonlit",
+    "region": "yucca_shadow",
+    "pixel_bounds": [
+      240,
+      364,
+      260,
+      368
+    ],
+    "median_p99_max_displayed_luma": [
+      2.28,
+      12.11,
+      12.28
+    ]
+  },
+  {
+    "backend": "glsl",
+    "frame": "white-sands-moonlit",
+    "region": "sand_north_of_shadow",
+    "pixel_bounds": [
+      240,
+      348,
+      260,
+      352
+    ],
+    "median_p99_max_displayed_luma": [
+      18.49,
+      19.42,
+      19.42
+    ]
+  },
+  {
+    "backend": "glsl",
+    "frame": "white-sands-moonlit",
+    "region": "lower_half",
+    "pixel_bounds": [
+      0,
+      360,
+      1280,
+      720
+    ],
+    "median_p99_max_displayed_luma": [
+      18.21,
+      20.21,
+      22.14
+    ]
+  },
+  {
+    "backend": "glsl",
+    "frame": "white-sands-moon-beam-zero",
+    "region": "yucca_shadow",
+    "pixel_bounds": [
+      240,
+      364,
+      260,
+      368
+    ],
+    "median_p99_max_displayed_luma": [
+      2.28,
+      2.28,
+      2.28
+    ]
+  },
+  {
+    "backend": "glsl",
+    "frame": "white-sands-moon-beam-zero",
+    "region": "sand_north_of_shadow",
+    "pixel_bounds": [
+      240,
+      348,
+      260,
+      352
+    ],
+    "median_p99_max_displayed_luma": [
+      2.28,
+      2.28,
+      2.28
+    ]
+  },
+  {
+    "backend": "glsl",
+    "frame": "white-sands-moon-beam-zero",
+    "region": "lower_half",
+    "pixel_bounds": [
+      0,
+      360,
+      1280,
+      720
+    ],
+    "median_p99_max_displayed_luma": [
+      2.28,
+      3.0,
+      3.0
+    ]
+  },
+  {
+    "backend": "glsl",
+    "frame": "cape-point-moon-reflection",
+    "region": "offshore_glint",
+    "pixel_bounds": [
+      600,
+      360,
+      680,
+      600
+    ],
+    "median_p99_max_displayed_luma": [
+      0.93,
+      7.13,
+      165.19
+    ]
+  },
+  {
+    "backend": "glsl",
+    "frame": "cape-point-moon-reflection",
+    "region": "glint_peak",
+    "pixel_bounds": [
+      629,
+      378,
+      630,
+      379
+    ],
+    "median_p99_max_displayed_luma": [
+      165.19,
+      165.19,
+      165.19
+    ]
+  },
+  {
+    "backend": "glsl",
+    "frame": "cape-point-moon-beam-zero",
+    "region": "offshore_glint",
+    "pixel_bounds": [
+      600,
+      360,
+      680,
+      600
+    ],
+    "median_p99_max_displayed_luma": [
+      0.93,
+      5.77,
+      11.61
+    ]
+  },
+  {
+    "backend": "glsl",
+    "frame": "cape-point-moon-beam-zero",
+    "region": "glint_peak",
+    "pixel_bounds": [
+      629,
+      378,
+      630,
+      379
+    ],
+    "median_p99_max_displayed_luma": [
+      0.93,
+      0.93,
+      0.93
+    ]
+  },
+  {
+    "backend": "blender",
+    "frame": "white-sands-moonlit",
+    "region": "yucca_shadow",
+    "pixel_bounds": [
+      240,
+      364,
+      260,
+      368
+    ],
+    "median_p99_max_displayed_luma": [
+      0.0,
+      9.23,
+      10.63
+    ]
+  },
+  {
+    "backend": "blender",
+    "frame": "white-sands-moonlit",
+    "region": "sand_north_of_shadow",
+    "pixel_bounds": [
+      240,
+      348,
+      260,
+      352
+    ],
+    "median_p99_max_displayed_luma": [
+      34.2,
+      34.67,
+      34.84
+    ]
+  },
+  {
+    "backend": "blender",
+    "frame": "white-sands-moonlit",
+    "region": "lower_half",
+    "pixel_bounds": [
+      0,
+      360,
+      1280,
+      720
+    ],
+    "median_p99_max_displayed_luma": [
+      31.85,
+      37.2,
+      40.06
+    ]
+  },
+  {
+    "backend": "blender",
+    "frame": "white-sands-moon-beam-zero",
+    "region": "yucca_shadow",
+    "pixel_bounds": [
+      240,
+      364,
+      260,
+      368
+    ],
+    "median_p99_max_displayed_luma": [
+      0.0,
+      1.0,
+      1.0
+    ]
+  },
+  {
+    "backend": "blender",
+    "frame": "white-sands-moon-beam-zero",
+    "region": "sand_north_of_shadow",
+    "pixel_bounds": [
+      240,
+      348,
+      260,
+      352
+    ],
+    "median_p99_max_displayed_luma": [
+      0.0,
+      1.0,
+      1.0
+    ]
+  },
+  {
+    "backend": "blender",
+    "frame": "white-sands-moon-beam-zero",
+    "region": "lower_half",
+    "pixel_bounds": [
+      0,
+      360,
+      1280,
+      720
+    ],
+    "median_p99_max_displayed_luma": [
+      0.0,
+      1.0,
+      1.0
+    ]
+  },
+  {
+    "backend": "blender",
+    "frame": "cape-point-moon-reflection",
+    "region": "offshore_glint",
+    "pixel_bounds": [
+      600,
+      360,
+      680,
+      600
+    ],
+    "median_p99_max_displayed_luma": [
+      0.0,
+      50.25,
+      177.43
+    ]
+  },
+  {
+    "backend": "blender",
+    "frame": "cape-point-moon-reflection",
+    "region": "glint_peak",
+    "pixel_bounds": [
+      629,
+      378,
+      630,
+      379
+    ],
+    "median_p99_max_displayed_luma": [
+      177.43,
+      177.43,
+      177.43
+    ]
+  },
+  {
+    "backend": "blender",
+    "frame": "cape-point-moon-beam-zero",
+    "region": "offshore_glint",
+    "pixel_bounds": [
+      600,
+      360,
+      680,
+      600
+    ],
+    "median_p99_max_displayed_luma": [
+      0.0,
+      4.41,
+      12.31
+    ]
+  },
+  {
+    "backend": "blender",
+    "frame": "cape-point-moon-beam-zero",
+    "region": "glint_peak",
+    "pixel_bounds": [
+      629,
+      378,
+      630,
+      379
+    ],
+    "median_p99_max_displayed_luma": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  }
+]
