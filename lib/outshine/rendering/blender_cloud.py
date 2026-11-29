@@ -5,7 +5,13 @@ from contextlib import contextmanager
 import bpy
 import numpy as np
 
-from outshine.rendering.blender_air import capture_linear, math_node
+from outshine.rendering.blender_air import (
+    attenuate_colour,
+    capture_linear,
+    cloud_veil_depth,
+    math_node,
+)
+from outshine.weather.air_profile import EARTH_RADIUS_KM
 from outshine.weather.cloud_profile import SUN_MAP_RADIUS_KM
 
 
@@ -71,35 +77,89 @@ class CloudLighting:
         tree.links.new(surface.outputs["Image"], mix.inputs[7])
         return mix.outputs[2]
 
-    @contextmanager
-    def reflection(self, scene):
-        ambient = self.capture_ambient(scene)
-        layer = scene.view_layers[0]
-        original = (
+
+def reflected_veil(tree, surface, colour, world, plane, airlight):
+    eye = (plane.mirror() @ np.r_[world.eye, 1.0])[:3]
+    altitude = eye[2] + world.source.datum
+    radius = EARTH_RADIUS_KM + altitude * 0.001
+    position = tree.nodes.new("ShaderNodeSeparateXYZ")
+    tree.links.new(surface.outputs["Position"], position.inputs[0])
+    delta = [
+        math_node(tree, "SUBTRACT", position.outputs[axis], origin)
+        for axis, origin in zip(("X", "Y", "Z"), eye, strict=True)
+    ]
+    square, projection = 0.0, 0.0
+    for component, normal in zip(delta, plane.normal, strict=True):
+        square = math_node(tree, "MULTIPLY_ADD", component, component, square)
+        projection = math_node(tree, "MULTIPLY_ADD", component, normal, projection)
+    distance_m = math_node(tree, "SQRT", square)
+    distance = math_node(tree, "MULTIPLY", distance_m, 0.001)
+    vertical = math_node(
+        tree, "DIVIDE", delta[2], math_node(tree, "MAXIMUM", distance_m, 1e-6)
+    )
+    horizontal_squared = math_node(
+        tree, "MULTIPLY_ADD", vertical, math_node(tree, "MULTIPLY", vertical, -1), 1
+    )
+    curvature = math_node(tree, "MULTIPLY", horizontal_squared, 1 / (2 * radius))
+    gap = max(0.0, -(plane.normal @ eye + plane.offset))
+    fraction = math_node(
+        tree, "DIVIDE", gap, math_node(tree, "MAXIMUM", projection, 1e-6)
+    )
+    start = math_node(
+        tree, "MULTIPLY", math_node(tree, "MINIMUM", fraction, 1), distance
+    )
+    depth = cloud_veil_depth(
+        tree,
+        world.clouds.veil_parameters(altitude),
+        distance,
+        vertical,
+        curvature,
+        start=start,
+    )
+    return attenuate_colour(
+        tree,
+        colour,
+        (*airlight, 1),
+        0,
+        math_node(tree, "MULTIPLY", depth, -1),
+        premultiply_airlight=True,
+    )
+
+
+@contextmanager
+def cloud_reflection(scene, plane, *, world, lighting, airlight):
+    ambient = lighting.capture_ambient(scene) if lighting else None
+    layer = scene.view_layers[0]
+    original = (
+        scene.compositing_node_group,
+        scene.render.use_compositing,
+        layer.use_pass_position,
+    )
+    tree = bpy.data.node_groups.new("Cloud light in reflection", "CompositorNodeTree")
+    try:
+        scene.compositing_node_group = tree
+        scene.render.use_compositing = True
+        layer.use_pass_position = True
+        tree.interface.new_socket(
+            name="Image", in_out="OUTPUT", socket_type="NodeSocketColor"
+        )
+        surface = tree.nodes.new("CompositorNodeRLayers")
+        surface.layer = layer.name
+        colour = (
+            lighting.mix(tree, surface, ambient=ambient)
+            if lighting
+            else surface.outputs["Image"]
+        )
+        if airlight is not None:
+            colour = reflected_veil(tree, surface, colour, world, plane, airlight)
+        tree.links.new(colour, tree.nodes.new("NodeGroupOutput").inputs["Image"])
+        yield
+    finally:
+        (
             scene.compositing_node_group,
             scene.render.use_compositing,
             layer.use_pass_position,
-        )
-        tree = bpy.data.node_groups.new(
-            "Cloud light in reflection", "CompositorNodeTree"
-        )
-        try:
-            scene.compositing_node_group = tree
-            scene.render.use_compositing = True
-            layer.use_pass_position = True
-            tree.interface.new_socket(
-                name="Image", in_out="OUTPUT", socket_type="NodeSocketColor"
-            )
-            surface = tree.nodes.new("CompositorNodeRLayers")
-            surface.layer = layer.name
-            colour = self.mix(tree, surface, ambient=ambient)
-            tree.links.new(colour, tree.nodes.new("NodeGroupOutput").inputs["Image"])
-            yield
-        finally:
-            (
-                scene.compositing_node_group,
-                scene.render.use_compositing,
-                layer.use_pass_position,
-            ) = original
-            bpy.data.node_groups.remove(tree)
+        ) = original
+        bpy.data.node_groups.remove(tree)
+        if ambient is not None:
             bpy.data.images.remove(ambient)

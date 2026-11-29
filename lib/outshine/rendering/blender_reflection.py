@@ -154,7 +154,7 @@ def mirrored_camera(scene, plane, pose):
     scene.camera.matrix_world = mirror @ pose @ flip_up
 
 
-def capture_images(scene, geometry, planes, *, cloud_lighting=None):
+def capture_images(scene, geometry, planes, *, compositor=None):
     start = perf_counter()
     settings = scene.render
     format_before = settings.image_settings.file_format
@@ -195,11 +195,7 @@ def capture_images(scene, geometry, planes, *, cloud_lighting=None):
                 for normal, threshold in clips:
                     normal.default_value = plane.normal
                     threshold.default_value = -plane.offset - LEVEL_TOLERANCE_M / 2
-                with (
-                    cloud_lighting.reflection(scene)
-                    if cloud_lighting
-                    else nullcontext()
-                ):
+                with compositor(scene, plane) if compositor else nullcontext():
                     settings.filepath = str(Path(tmp) / f"plane-{i}.exr")
                     if "FINISHED" not in bpy.ops.render.render(
                         write_still=True, scene=scene.name

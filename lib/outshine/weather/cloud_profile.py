@@ -31,6 +31,17 @@ class CloudProfile:
         origin[2] = min(origin[2], self.layer[0] * 1000 - datum_m - 250)
         return origin
 
+    def veil_parameters(self, eye_m):
+        """Observer height, inverse thickness and extinction for the low cloud deck."""
+        bottom, top, _, extinction = self.layer
+        inverse_thickness = 1 / (top - bottom)
+        # Use the lower density of the overcast field for a horizontally uniform veil.
+        return (
+            (eye_m * 0.001 - bottom) * inverse_thickness,
+            inverse_thickness,
+            0.32 * extinction,
+        )
+
 
 def cloud_base_km(elevation_m, temperature_c, dew_point_c):
     if (
