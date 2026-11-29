@@ -40,6 +40,9 @@ class StackedBridgeApproach:
     top: Mesh
     solid: Mesh
     retaining: np.ndarray
+    source_layer: int | None = None
+    source_axis: shapely.LineString | None = None
+    supports: tuple = ()
 
     @cached_property
     def heights(self):
@@ -100,6 +103,17 @@ def _retaining_wall(mesh, earthworks, ground):
     return np.concatenate((edge[valid], bottom[valid]), axis=1)
 
 
+def shore_ground(source, footprint, vertices, quads):
+    road_terrain = getattr(source, "road_terrain", None)
+    extent = shapely.box(*vertices[0, :2], *vertices[-1, :2])
+    if road_terrain is not None and not extent.covers(footprint):
+        reach = float(np.max(np.abs(footprint.bounds))) + 3
+        support = road_terrain.grid(reach)
+        if support is not None:
+            vertices, quads = support
+    return BridgeGround(source, vertices, quads)
+
+
 def _fit_shore(source, deck, water, rows, contacts, context, grid, end):
     origin = deck.origin + end * deck.length * deck.direction
     direction = (-1 if end else 1) * deck.direction
@@ -131,8 +145,7 @@ def _fit_shore(source, deck, water, rows, contacts, context, grid, end):
     continuations = {id(road): axis for road, axis, *_ in links}
     axes = [continuations.get(id(road), road) for road, _ in rows]
     limits = np.array([GRADE_LIMITS[tags["class"]] for _, tags in rows])
-    vertices, quads = grid(footprint)
-    ground = BridgeGround(source, vertices, quads)
+    ground = grid(footprint)
     try:
         mesh = patch_mesh(footprint, ground.height, np.zeros(2), 4.0)
         pinned = mesh.vertices.copy()
@@ -189,15 +202,7 @@ def fit_stacked_bridge_approaches(source, deck, vertices, quads):
         return deck
 
     def grid(footprint):
-        reach = float(np.max(np.abs(footprint.bounds))) + 3
-        road_terrain = getattr(source, "road_terrain", None)
-        if road_terrain is not None:
-            extent = shapely.box(*vertices[0, :2], *vertices[-1, :2])
-            if not extent.covers(footprint):
-                support = road_terrain.grid(reach)
-                if support is not None:
-                    return support
-        return vertices, quads
+        return shore_ground(source, footprint, vertices, quads)
 
     approaches = tuple(
         result

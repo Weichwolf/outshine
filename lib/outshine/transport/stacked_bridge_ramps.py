@@ -1,0 +1,222 @@
+"""Fit ramp surfaces between mapped elevated and at-grade road ports."""
+
+from dataclasses import replace
+
+import numpy as np
+import shapely
+from shapely.ops import substring
+
+from outshine.contracts import Mesh
+from outshine.terrain.ground_surface import route_area
+from outshine.transport.bridge_junctions import patch_mesh
+from outshine.transport.passage_pavement import triangle_weights
+from outshine.transport.road_bridge_networks import fit_bridge_surface
+from outshine.transport.road_bridges import _lower_routes
+from outshine.transport.road_grades import GRADE_LIMITS, carriageway_width
+from outshine.transport.stacked_bridge_approaches import (
+    StackedBridgeApproach,
+    _retaining_wall,
+    shore_ground,
+)
+from outshine.transport.surface import close_surface
+from outshine.transport.viaducts import PIER_RADIUS_M, SLAB_DEPTH, carried_clearance
+
+LOCAL_LANE_WIDTH_M = 3.0
+
+
+def _uses_lower_clearance(top, lower):
+    points = top.vertices[top.triangles]
+    plan = shapely.polygons(points[:, :, :2])
+    index = shapely.STRtree(plan)
+    reserve = SLAB_DEPTH + carried_clearance(lower.tracks)
+    flat = lower.footprint
+    for approach in lower.shore_approaches:
+        flat = flat.difference(approach.footprint)
+        deck = approach.top.vertices[approach.top.triangles]
+        deck_plan = shapely.polygons(deck[:, :, :2])
+        i, j = index.query(deck_plan, "intersects")
+        overlap = shapely.intersection(deck_plan[i], plan[j])
+        valid = shapely.area(overlap) > 1e-9
+        if valid.any():
+            xy, patch = shapely.get_coordinates(overlap[valid], return_index=True)
+            upper_faces = points[j[valid][patch]]
+            lower_faces = deck[i[valid][patch]]
+            z_high = (
+                triangle_weights(upper_faces[:, :, :2], xy) * upper_faces[:, :, 2]
+            ).sum(axis=1)
+            z_low = (
+                triangle_weights(lower_faces[:, :, :2], xy) * lower_faces[:, :, 2]
+            ).sum(axis=1)
+            if not np.all(z_high - z_low >= reserve - 2e-6):
+                return False
+    hits = index.query(flat, "intersects")
+    overlap = shapely.intersection(plan[hits], flat)
+    valid = shapely.area(overlap) > 1e-9
+    if not valid.any():
+        return True
+    xy, patch = shapely.get_coordinates(overlap[valid], return_index=True)
+    faces = points[hits[valid][patch]]
+    z = (triangle_weights(faces[:, :, :2], xy) * faces[:, :, 2]).sum(axis=1)
+    return bool(np.all(z - lower.height(xy) >= reserve - 2e-6))
+
+
+def _ramp_supports(source, axis, footprint, earthworks, low_roads, lower):
+    geometry = shapely.union_all(
+        [
+            earthworks,
+            lower.footprint,
+            *(part.footprint for part in lower.shore_approaches),
+            *(area for _, _, area in low_roads),
+            *(
+                shapely.make_valid(shape)
+                for name, shape, _ in source.features
+                if name == "building" and footprint.intersects(shape)
+            ),
+        ]
+    )
+    stations = np.arange(16.0, axis.length - 14.0, 24.0)
+    points = axis.interpolate(stations)
+    columns = shapely.buffer(points, PIER_RADIUS_M, quad_segs=2)
+    accepted = shapely.covers(footprint, columns) & ~shapely.intersects(
+        geometry, columns
+    )
+    return tuple(
+        zip(shapely.get_coordinates(points[accepted]), columns[accepted], strict=True)
+    )
+
+
+def _fit_ramp(source, upper, lower, axis, ground_tail, ramp, width, grade, grid):
+    strip = route_area(axis, width)
+    footprint = strip.difference(upper.footprint)
+    seam = strip.intersection(upper.footprint.boundary)
+    if (
+        footprint.geom_type != "Polygon"
+        or seam.geom_type != "LineString"
+        or seam.length < width / 2
+    ):
+        return None
+    a, b = np.asarray(ground_tail.coords)[-2:]
+    tangent = b - a
+    side = tangent[::-1] * [-1, 1] / np.linalg.norm(tangent)
+    tie = shapely.LineString(b + np.outer([-width / 2, width / 2], side))
+    context = source.road_bridge_context[1]
+    lower_routes = tuple(
+        _lower_routes(
+            footprint, [shapely.Point(ground_tail.coords[0])], [ground_tail], context
+        )
+    )
+    ground = grid(footprint)
+    try:
+        mesh = patch_mesh(footprint, ground.height, np.zeros(2), 3.0)
+        pinned = mesh.vertices.copy()
+        contact = shapely.dwithin(shapely.points(pinned[:, :2]), seam, 2e-6)
+        pinned[contact, 2] = upper.height(pinned[contact, :2])
+        top = fit_bridge_surface(
+            Mesh(pinned, mesh.triangles),
+            [axis],
+            np.array([grade]),
+            (tie, seam),
+            lower_routes,
+            (),
+            ground,
+            source,
+        )
+        if top is None or not _uses_lower_clearance(top, lower):
+            return None
+        solid = close_surface(top, SLAB_DEPTH)
+    except ValueError:
+        return None
+    earthworks = (
+        route_area(ground_tail, width)
+        .intersection(footprint)
+        .difference(shapely.union_all([area for area, _, _ in lower_routes]))
+    )
+    return StackedBridgeApproach(
+        footprint,
+        footprint,
+        earthworks,
+        (tie, seam),
+        top,
+        solid,
+        _retaining_wall(top, earthworks, ground),
+        ramp.layer,
+        shapely.LineString(ramp.points),
+        _ramp_supports(source, axis, footprint, earthworks, lower_routes, lower),
+    )
+
+
+def _ramp_candidates(source, deck, ramps):
+    for name, road, tags in source.features:
+        if (
+            name != "transportation"
+            or id(road) not in deck.carriageways
+            or tags.get("layer", 1) != deck.outline_layer
+            or tags.get("class") not in GRADE_LIMITS
+            or road.geom_type != "LineString"
+        ):
+            continue
+        coords = np.asarray(road.coords)
+        for end, point in enumerate(coords[[0, -1]]):
+            ramp = ramps.get((deck.outline_layer, tuple(np.round(point, 6))))
+            if (
+                ramp is not None
+                and shapely.Point(point).distance(deck.footprint.boundary) < 1.0
+            ):
+                yield shapely.LineString(coords[:: -1 if end else 1]), tags, ramp
+
+
+def fit_stacked_bridge_ramps(source, deck, lower, vertices, quads):
+    ramps = getattr(source, "road_bridge_ramps", {})
+    if not ramps:
+        return deck
+    fitted = []
+
+    def grid(footprint):
+        return shore_ground(source, footprint, vertices, quads)
+
+    for road, tags, ramp in _ramp_candidates(source, deck, ramps):
+        if ramp.ground.points.shape[0] < 2:
+            continue
+        start = shapely.get_coordinates(road.interpolate(6))[0]
+        street = shapely.LineString(ramp.ground.points)
+        reach = min(25.0, street.length - 5.0)
+        if reach < 6:
+            continue
+        widest = carriageway_width(tags)
+        lanes = 2 if ramp.entry and ramp.exit else 1
+        widths = [widest]
+        if (
+            "width" not in tags
+            and "lanes" not in tags
+            and widest > lanes * LOCAL_LANE_WIDTH_M
+        ):
+            widths.append(lanes * LOCAL_LANE_WIDTH_M)
+        for width in widths:
+            for length in sorted(
+                {reach, min(reach, 18.0), min(reach, 8.0)}, reverse=True
+            ):
+                tail = substring(street, 0, length)
+                axis = shapely.LineString(
+                    np.vstack((start, ramp.points, np.asarray(tail.coords)[1:]))
+                )
+                option = _fit_ramp(
+                    source,
+                    deck,
+                    lower,
+                    axis,
+                    tail,
+                    ramp,
+                    width,
+                    GRADE_LIMITS[tags["class"]],
+                    grid,
+                )
+                if option is not None and not any(
+                    option.footprint.intersection(other.footprint).area > 1e-7
+                    for other in fitted
+                ):
+                    fitted.append(option)
+                    break
+            else:
+                continue
+            break
+    return replace(deck, shore_approaches=tuple(fitted)) if fitted else deck

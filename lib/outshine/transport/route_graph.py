@@ -5,7 +5,12 @@ from dataclasses import dataclass
 from functools import cache
 
 from .rail_crossovers import RailGeometry, recover_rail_crossovers
-from .route_portals import RoutePortal, route_portals
+from .route_portals import (
+    RouteBridgeJoint,
+    RoutePortal,
+    route_bridge_joints,
+    route_portals,
+)
 from .route_seams import match_seams
 from .route_tiles import WORLD_CELLS, tile_fragments
 
@@ -84,6 +89,7 @@ class RouteGraph:
     portals: tuple[RoutePortal, ...]
     rail_geometry: RailGeometry | None = None
     deck_rail_geometry: RailGeometry | None = None
+    bridge_joints: tuple[RouteBridgeJoint, ...] = ()
 
     @property
     def rail_paths(self):
@@ -107,6 +113,12 @@ class RouteGraph:
                 yield portal.ground, portal.structure
             if mode in portal.exit_modes:
                 yield portal.structure, portal.ground
+        if mode == "motor":
+            for joint in self.bridge_joints:
+                if joint.to_upper:
+                    yield joint.lower, joint.upper
+                if joint.to_lower:
+                    yield joint.upper, joint.lower
 
 
 def _mode_defaults(kind, subclass):
@@ -285,6 +297,7 @@ def route_graph(tiles, *, bounds=None):
         portals,
         rail_geometry,
         deck_geometry,
+        route_bridge_joints(paths),
     )
 
 

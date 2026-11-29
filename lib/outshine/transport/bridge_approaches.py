@@ -21,6 +21,15 @@ class BridgeApproach:
     exit: bool
 
 
+@dataclass(frozen=True, slots=True)
+class MappedBridgeRamp:
+    points: np.ndarray
+    layer: int
+    ground: BridgeApproach
+    entry: bool
+    exit: bool
+
+
 def _tie_in(approach, width):
     points = np.asarray(approach.coords)
     stations = np.r_[0.0, np.linalg.norm(np.diff(points, axis=0), axis=1).cumsum()]
@@ -59,11 +68,11 @@ def extend_carriageway(line, width, approaches):
     return shapely.LineString(coords), anchors, mouths, extensions
 
 
-def mapped_approaches(graph, project):
+def _motor_spokes(paths, on_domain):
     outward = defaultdict(dict)
-    for path in graph.paths:
+    for path in paths:
         tags = path.attributes
-        if tags.kind not in ROADS or tags.domain != ("land", 0, "", "", False):
+        if tags.kind not in ROADS or not on_domain(tags.domain):
             continue
         for a, b in pairwise(path.nodes):
             for terminal, peer, direction in ((a, b, 1), (b, a, -1)):
@@ -72,6 +81,13 @@ def mapped_approaches(graph, project):
                     modes.add(1)
                 if "motor" in tags.modes_in(-direction):
                     modes.add(-1)
+    return outward
+
+
+def mapped_approaches(graph, project):
+    outward = _motor_spokes(
+        graph.paths, lambda domain: domain == ("land", 0, "", "", False)
+    )
     result = {}
     for portal in graph.portals:
         _, layer, role, _, _ = portal.structure.domain
@@ -101,4 +117,49 @@ def mapped_approaches(graph, project):
         if len(points) >= 2:
             xy = project(*np.asarray([geography(p.point) for p in points]).T)
             result[layer, tuple(np.round(xy[0], 6))] = BridgeApproach(xy, enter, exit)
+    return result
+
+
+def mapped_bridge_ramps(graph, project, ground_approaches):
+    if not graph.bridge_joints:
+        return {}
+    outward = _motor_spokes(graph.paths, lambda domain: domain[2] == "bridge")
+    result = {}
+    for joint in graph.bridge_joints:
+        required = ({-1} if joint.to_upper else set()) | (
+            {1} if joint.to_lower else set()
+        )
+        points = [joint.lower]
+        seen = {joint.lower}
+        current = joint.lower
+        next_point = joint.lower_next
+        while len(points) <= 64:
+            choices = [
+                peer
+                for peer, moves in outward[current].items()
+                if peer not in seen
+                and peer.cut is None
+                and required.issubset(moves)
+                and (next_point is None or peer.point == next_point)
+            ]
+            if len(points) > 1 and not choices:
+                xy = project(*np.asarray([geography(n.point) for n in points]).T)
+                below = current.domain[1]
+                land = ground_approaches.get((below, tuple(np.round(xy[-1], 6))))
+                if (
+                    land is not None
+                    and (not joint.to_upper or land.entry)
+                    and (not joint.to_lower or land.exit)
+                ):
+                    key = joint.upper.domain[1], tuple(np.round(xy[0], 6))
+                    result[key] = MappedBridgeRamp(
+                        xy, below, land, joint.to_upper, joint.to_lower
+                    )
+                break
+            if len(choices) != 1:
+                break
+            current = choices[0]
+            points.append(current)
+            seen.add(current)
+            next_point = None
     return result
