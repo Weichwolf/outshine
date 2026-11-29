@@ -42,6 +42,7 @@ from outshine.terrain.ground_surface import (
     DIRT_ROAD_SHOULDER_M,
     MEADOW_MARGIN_M,
     MINERAL_TRAIL_SHOULDER_M,
+    ROAD_WIDTH,
     ROUTE_MATERIALS,
     SOIL_MATERIALS,
     TRAIL_SHOULDER_M,
@@ -675,7 +676,7 @@ def ground_surfaces(
         supported = [
             old
             for old, fitted in zip(original, crossings, strict=True)
-            if not old.follows_path or id(fitted.span) in joined
+            if not old.requires_bank_fit or id(fitted.span) in joined
         ]
         if len(supported) == len(original):
             break
@@ -1598,6 +1599,8 @@ def assemble(
                 clipped = clipped.buffer(width / 2, cap_style="flat")
             if bridge and level in bridges:
                 clipped = clipped.difference(bridges[level])
+            if bridge and prop.get("class") in ROAD_WIDTH and material == "road":
+                clipped = clipped.difference(bodies)
             if bridge:
                 for viaduct in viaducts:
                     is_outline = (

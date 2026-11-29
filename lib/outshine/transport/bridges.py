@@ -11,10 +11,17 @@ from outshine.terrain.ground_surface import ROAD_WIDTH, path_material, route_are
 from outshine.transport.bridge_junctions import bridge_routes
 from outshine.transport.bridge_truss import draw_open_truss
 from outshine.transport.passage_pavement import MAXIMUM_GRADE
-from outshine.transport.water_span import WaterSpan, fit_walkway_span, solve_water_span
+from outshine.transport.road_grades import GRADE_LIMITS
+from outshine.transport.water_span import (
+    WaterSpan,
+    crosses_water,
+    fit_connected_span,
+    solve_water_span,
+)
 
 STAIR_SOFFIT_THICKNESS = 0.40
 SOFFIT_EDGE_MARGIN = 0.22
+ROAD_GUARD_SHOULDER_M = 0.26
 
 
 def cap_mesh(polygon, height):
@@ -164,54 +171,82 @@ class WaterCrossing:
     follows_path: bool = False
     outline_id: int | None = None
     stair_recess: shapely.Geometry | None = None
+    inferred_carriageway: bool = False
+
+    @property
+    def requires_bank_fit(self):
+        return self.follows_path or self.inferred_carriageway
 
     @property
     def thickness(self):
         return min(3.2, self.span.length / 40)
 
 
-def _walking_spans(features, outlines, extent, water, height, exclude):
+def _axis_spans(features, outlines, extent, water, height, exclude, owned):
     endpoints, routes = bridge_routes(features)
-    landings = endpoints["pedestrian"]
+    ferry_routes = shapely.STRtree(
+        [
+            geometry
+            for name, geometry, tags in features
+            if name == "transportation" and tags.get("class") == "ferry"
+        ]
+    )
     for level, parts in sorted(routes.items()):
         occupied = shapely.union_all(
-            [part for group in outlines.get(level, {}).values() for part in group]
+            [
+                *(part for group in outlines.get(level, {}).values() for part in group),
+                *(crossing.footprint for crossing in owned if crossing.layer == level),
+            ]
         )
         candidates = (
-            (line, width)
-            for line, mode, width in parts
-            if mode == "pedestrian"
-            and line.coords[0] in landings
-            and line.coords[-1] in landings
+            (line, mode, width, kind)
+            for line, mode, width, kind in parts
+            if mode in endpoints
+            and line.coords[0] in endpoints[mode]
+            and line.coords[-1] in endpoints[mode]
             and extent.covers(line)
             and water.intersects(line)
         )
-        for line, width in sorted(
-            candidates, key=lambda pair: shapely.normalize(pair[0]).wkb
+        for line, mode, width, kind in sorted(
+            candidates,
+            key=lambda item: (item[1] == "pedestrian", shapely.normalize(item[0]).wkb),
         ):
+            road = mode == "road"
+            if road and not crosses_water(line, water):
+                continue
             footprint = route_area(line, width)
-            span = solve_water_span(footprint, (line,), water, height)
-            follows_path = span is None
-            if follows_path:
-                fitted = fit_walkway_span(line, landings, width, water, height)
+            span = None if road else solve_water_span(footprint, (line,), water, height)
+            follows_path = not road and span is None
+            pavement = shapely.Polygon()
+            if road or follows_path:
+                fitted = fit_connected_span(line, endpoints[mode], width, water, height)
                 if fitted is None:
                     continue
-                footprint, span = fitted
+                axis, span = fitted
+                footing = width + 2 * ROAD_GUARD_SHOULDER_M if road else width
+                footprint = route_area(axis, footing)
+                if road:
+                    pavement = route_area(axis, width)
+            if road and span.length < 0.95 * line.length:
+                continue
+            grade_limit = GRADE_LIMITS[kind] if road else MAXIMUM_GRADE
             if (
                 footprint.geom_type != "Polygon"
                 or not extent.covers(footprint)
                 or (exclude is not None and exclude.covers(footprint))
                 or occupied.intersection(footprint).area > 1e-6
-                or abs(span.grade) > MAXIMUM_GRADE
+                or (road and len(ferry_routes.query(footprint, "intersects")) > 0)
+                or abs(span.grade) > grade_limit
             ):
                 continue
             occupied = occupied.union(footprint)
             yield WaterCrossing(
                 shapely.orient_polygons(footprint),
                 span,
-                shapely.Polygon(),
+                pavement,
                 level,
                 follows_path=follows_path,
+                inferred_carriageway=road,
             )
 
 
@@ -301,7 +336,7 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
                 pedestrian_paving=walks,
                 outline_id=outline_id,
             )
-    yield from _walking_spans(features, outlines, extent, water, height, exclude)
+    yield from _axis_spans(features, outlines, extent, water, height, exclude, owned)
 
 
 def draw_water_crossings(

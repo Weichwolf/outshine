@@ -38,6 +38,7 @@ from outshine.transport.passage_pavement import (
 CLEARANCE_M = 2.60
 FLOOR_ABOVE_WATER_M = 0.25
 UNDERSIDE_ABOVE_WATER_M = 0.05
+INFERRED_ROAD_FREEBOARD_M = 0.6
 GRADE_CHANGE_PER_M = 0.006
 PROFILE_REACH_M = 55
 PROFILE_SPACING_M = 1.75
@@ -263,7 +264,12 @@ def fit_water_clearance(source, decks, floors):
             weights = triangle_weights(source_triangles[:, :, :2], xy)
             water_z = (weights * source_triangles[:, :, 2]).sum(axis=1)
             deficit = (water_z - deck.span.height(xy)).max()
-            lift = float(deficit + deck.thickness + UNDERSIDE_ABOVE_WATER_M)
+            freeboard = (
+                INFERRED_ROAD_FREEBOARD_M
+                if deck.inferred_carriageway
+                else UNDERSIDE_ABOVE_WATER_M
+            )
+            lift = float(deficit + deck.thickness + freeboard)
             lifts[id(deck)] = max(lift, lifts.get(id(deck), 0.0))
     return [
         replace(deck, span=replace(deck.span, elevation=deck.span.elevation + lift))

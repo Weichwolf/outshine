@@ -163,7 +163,9 @@ def bridge_routes(features):
                 continue
             if tags.get("brunnel") == "bridge":
                 width = ROAD_WIDTH.get(kind)
-                routes.setdefault(tags.get("layer", 1), []).append((line, mode, width))
+                routes.setdefault(tags.get("layer", 1), []).append(
+                    (line, mode, width, kind)
+                )
             elif mode != "tram" and at_grade_width(tags) is not None:
                 for end in (line.coords[0], line.coords[-1]):
                     ends[mode].setdefault(end, []).append(line)
@@ -171,7 +173,7 @@ def bridge_routes(features):
 
 
 def crossing_routes(crossing, endpoints, routes):
-    for route, mode, width in routes.get(crossing.layer, ()):
+    for route, mode, width, _ in routes.get(crossing.layer, ()):
         if route.intersection(crossing.footprint).length <= crossing.span.length / 2:
             continue
         if mode == "tram" or (
@@ -376,8 +378,33 @@ def bank_components(pieces, crossings):
     return labels[: len(pieces)], labels[len(pieces) :]
 
 
+def _road_bank_contacts(crossing, dry, endpoints, routes):
+    rim = crossing.footprint.boundary.intersection(dry)
+    banks = endpoints["road"]
+    for route, mode, width in crossing_routes(crossing, endpoints, routes):
+        if mode == "road" and all(
+            any(
+                _bank_openings(
+                    shapely.reverse(leg) if leg.coords[-1] == end else leg,
+                    crossing.footprint,
+                    rim,
+                    width,
+                )
+                for leg in banks[end]
+            )
+            for end in (route.coords[0], route.coords[-1])
+        ):
+            return True
+    return False
+
+
 def bridge_junctions(features, crossings, domain, water, roads, vertices, terrain):
-    served = connected_bridge_crossings(features, crossings)
+    endpoints, routes = bridge_routes(features)
+    served = [
+        crossing
+        for crossing in crossings
+        if any(crossing_routes(crossing, endpoints, routes))
+    ]
     if not served:
         return [], []
     track = shapely.union_all(
@@ -432,7 +459,22 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
         else:
             products.append((group, BridgeJunction(piece, solved)))
     accepted = {group for group, _ in products} - failed
+    bank_patches = [product for group, product in products if group in accepted]
+    inferred = any(c.inferred_carriageway for c in served)
+    dry = (
+        shapely.union_all([patch.footprint for patch in bank_patches]).buffer(2e-6)
+        if inferred
+        else None
+    )
     return (
-        [product for group, product in products if group in accepted],
-        [c.span for c, group in zip(served, decks, strict=True) if group in accepted],
+        bank_patches,
+        [
+            c.span
+            for c, group in zip(served, decks, strict=True)
+            if group in accepted
+            and (
+                not c.inferred_carriageway
+                or _road_bank_contacts(c, dry, endpoints, routes)
+            )
+        ],
     )

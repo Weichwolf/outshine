@@ -347,6 +347,58 @@ class BridgeJunctionTest(unittest.TestCase):
         for x in (-16.01, 16.01):
             self.assertAlmostEqual(support_height(meshes["sidewalk"], (x, 0)).max(), 2)
 
+    def test_road_axis_spans_offset_shore_with_paved_contacts_and_clearance(self):
+        water = box(-20, -140, 22.25, 140)
+        service = {"class": "service"}
+        route = LineString([(-22, 0), (22, 0)])
+        source = SimpleNamespace(
+            height=lambda xy: np.where(np.abs(xy[:, 0]) > 20, 1.0, -2.0),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.array([111000.0, 111000.0]),
+            features=[
+                ("water", water, {}),
+                ("transportation", route, service | {"brunnel": "bridge"}),
+                ("transportation", LineString([(-140, 0), (-22, 0)]), service),
+                ("transportation", LineString([(22, 0), (140, 0)]), service),
+            ],
+        )
+        lake = WaterBody(water, 1.2)
+        meshes = assemble(source, 140, water_plan=[lake])
+        road = indexed_surface_elevations(meshes["road"])
+        x = np.linspace(-29, 29, 233)
+        y = np.linspace(-1.65, 1.65, 7)
+        xy = np.stack(np.meshgrid(x, y), axis=-1)
+        z = road(xy.reshape(-1, 2)).reshape(len(y), len(x))
+        self.assertTrue(np.isfinite(z).all())
+        self.assertLess(np.max(abs(np.diff(z, axis=1))) / (x[1] - x[0]), 0.09)
+        mid = (0.0, 0.0)
+        soffit = support_height(meshes["bridge deck"], mid).max()
+        self.assertAlmostEqual(
+            soffit - support_height(meshes["water"], mid).max(), 0.6, delta=1e-5
+        )
+        guards, faces = meshes["bridge metal"]
+        panels = shapely.polygons(np.asarray(guards)[faces, :2])
+        self.assertEqual(
+            shapely.area(shapely.intersection(panels, box(-15, -1.7, 15, 1.7))).sum(), 0
+        )
+
+        ferry = (
+            "transportation",
+            LineString([(0, -130), (0, 130)]),
+            {"class": "ferry"},
+        )
+        blocked = plan_water_crossings(
+            [*source.features, ferry], box(-140, -140, 140, 140), water, source.height
+        )
+        self.assertEqual(list(blocked), [])
+
+        source.features.pop()
+        disconnected = assemble(source, 140, water_plan=[lake])
+        self.assertNotIn("bridge deck", disconnected)
+        self.assertEqual(support_height(disconnected["road"], mid).size, 0)
+
     def test_wet_transverse_deck_edge_keeps_the_mapped_gate_open(self):
         deck = shapely.orient_polygons(box(-10, -4, 10, 4))
         water = box(-1, -7, 17, 7)
