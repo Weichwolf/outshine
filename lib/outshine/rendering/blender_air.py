@@ -139,17 +139,25 @@ def atmospheric_columns(tree, scene, world, eye_m, distance):
     return molecular, aerosol_depth
 
 
-def attenuate_colour(tree, surface, airlight, molecular, aerosol_depth):
+def attenuate_colour(
+    tree,
+    surface,
+    airlight,
+    distance,
+    optical_bias,
+    coefficients=RAYLEIGH_SCATTERING_PER_KM,
+):
     foreground = tree.nodes.new("CompositorNodeSeparateColor")
     background = tree.nodes.new("CompositorNodeSeparateColor")
     result = tree.nodes.new("CompositorNodeCombineColor")
     tree.links.new(surface, foreground.inputs["Image"])
-    tree.links.new(airlight, background.inputs["Image"])
-    for channel, scattering in zip(
-        ("Red", "Green", "Blue"), RAYLEIGH_SCATTERING_PER_KM, strict=True
-    ):
+    if isinstance(airlight, bpy.types.NodeSocket):
+        tree.links.new(airlight, background.inputs["Image"])
+    else:
+        background.inputs["Image"].default_value = airlight
+    for channel, scattering in zip(("Red", "Green", "Blue"), coefficients, strict=True):
         air = background.outputs[channel]
-        depth = math_node(tree, "MULTIPLY_ADD", molecular, -scattering, aerosol_depth)
+        depth = math_node(tree, "MULTIPLY_ADD", distance, -scattering, optical_bias)
         transmission = math_node(tree, "EXPONENT", depth)
         contrast = math_node(tree, "SUBTRACT", foreground.outputs[channel], air)
         colour = math_node(tree, "MULTIPLY_ADD", transmission, contrast, air)
@@ -158,9 +166,46 @@ def attenuate_colour(tree, surface, airlight, molecular, aerosol_depth):
     return result.outputs["Image"]
 
 
+def configure_submerged(scene, world, surface_filter):
+    ground = scene.view_layers[0]
+    ground.use_pass_position = True
+    ground.use_pass_z = True
+    tree = bpy.data.node_groups.new("Water extinction", "CompositorNodeTree")
+    tree.interface.new_socket(
+        name="Image", in_out="OUTPUT", socket_type="NodeSocketColor"
+    )
+    scene.compositing_node_group = tree
+    surface = tree.nodes.new("CompositorNodeRLayers")
+    surface.layer = ground.name
+    colour = (
+        surface.outputs["Image"]
+        if surface_filter is None
+        else surface_filter(tree, surface)
+    )
+    position = tree.nodes.new("ShaderNodeSeparateXYZ")
+    tree.links.new(surface.outputs["Position"], position.inputs[0])
+    squared = 0.0
+    for axis, origin in zip(("X", "Y", "Z"), world.eye, strict=True):
+        delta = math_node(tree, "SUBTRACT", position.outputs[axis], origin)
+        squared = math_node(tree, "MULTIPLY_ADD", delta, delta, squared)
+    distance = math_node(tree, "SQRT", squared)
+    background = math_node(
+        tree, "GREATER_THAN", surface.outputs["Depth"], scene.camera.data.clip_end
+    )
+    distance = math_node(tree, "MULTIPLY_ADD", background, 1000, distance)
+    scatter = (*world.submerged.scatter_radiance(world.sun[2]), 1)
+    water = attenuate_colour(
+        tree, colour, scatter, distance, 0, world.submerged.optics.extinction
+    )
+    tree.links.new(water, tree.nodes.new("NodeGroupOutput").inputs["Image"])
+
+
 def configure_aerial(
     scene, geometry, world, eye_altitude_m, *, cache_sky=False, surface_filter=None
 ):
+    if world.submerged is not None:
+        configure_submerged(scene, world, surface_filter)
+        return 0.0
     ground = scene.view_layers[0]
     ground.use_pass_mist = True
     if surface_filter is not None:

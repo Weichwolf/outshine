@@ -10,6 +10,7 @@ from mathutils import Matrix
 
 from outshine.materials.palette import WATER_IOR, WATER_MATERIALS
 from outshine.rendering.water_reflection import LEVEL_TOLERANCE_M, REFLECTION_RANGE_M
+from outshine.water.optics import SKY_WINDOW_HORIZON, SKY_WINDOW_ZENITH, daylight
 
 
 def scalar(tree, operation, a, b):
@@ -156,6 +157,45 @@ def shared_water_shaders(tree, sky_image, coordinates):
     emission = nodes.new("ShaderNodeEmission")
     link(sky.outputs["Color"], emission.inputs["Color"])
     return body.outputs[0], emission.outputs[0]
+
+
+def apply_submerged_interface(material, view, sun_up):
+    tree = material.node_tree
+    nodes, link = tree.nodes, tree.links.new
+    geometry = nodes.new("ShaderNodeNewGeometry")
+    axes = nodes.new("ShaderNodeSeparateXYZ")
+    link(geometry.outputs["Incoming"], axes.inputs[0])
+    vertical = axes.outputs["Z"]
+    square = scalar(tree, "MULTIPLY", vertical, vertical)
+    tangent_squared = scalar(tree, "SUBTRACT", 1, square)
+    exit_squared = scalar(
+        tree, "SUBTRACT", 1, scalar(tree, "MULTIPLY", WATER_IOR**2, tangent_squared)
+    )
+    exit_vertical = scalar(tree, "SQRT", scalar(tree, "MAXIMUM", exit_squared, 0), 0)
+    sky = nodes.new("ShaderNodeMixRGB")
+    sky.use_clamp = True
+    link(
+        scalar(tree, "MINIMUM", scalar(tree, "DIVIDE", exit_vertical, 0.7), 1),
+        sky.inputs[0],
+    )
+    amount = daylight(sun_up)
+    sky.inputs[1].default_value = (*(amount * c for c in SKY_WINDOW_HORIZON), 1)
+    sky.inputs[2].default_value = (*(amount * c for c in SKY_WINDOW_ZENITH), 1)
+    fresnel = nodes.new("ShaderNodeFresnel")
+    fresnel.inputs["IOR"].default_value = WATER_IOR
+    colour = nodes.new("ShaderNodeMixRGB")
+    link(fresnel.outputs[0], colour.inputs[0])
+    link(sky.outputs[0], colour.inputs[1])
+    colour.inputs[2].default_value = (*view.scatter_radiance(sun_up), 1)
+    emission = nodes.new("ShaderNodeEmission")
+    link(colour.outputs[0], emission.inputs["Color"])
+    light_path = nodes.new("ShaderNodeLightPath")
+    transparent = nodes.new("ShaderNodeBsdfTransparent")
+    shadow = nodes.new("ShaderNodeMixShader")
+    link(light_path.outputs["Is Shadow Ray"], shadow.inputs[0])
+    link(emission.outputs[0], shadow.inputs[1])
+    link(transparent.outputs[0], shadow.inputs[2])
+    link(shadow.outputs[0], nodes["Material Output"].inputs["Surface"])
 
 
 def apply_reflection(material, eye, planes, images, *, sky_image=None):

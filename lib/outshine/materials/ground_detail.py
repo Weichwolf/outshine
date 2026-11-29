@@ -10,6 +10,7 @@ from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
 from outshine.materials.leaf_litter import bake_litter
 from outshine.materials.meadow_material import MEADOW_TILE_M, bake_meadow
+from outshine.water.optics import BED_MATERIAL
 
 DETAIL_SPAN_M = 2.56
 MACRO_SPAN_M = 23.0
@@ -28,6 +29,7 @@ DETAIL_SCALES = {
     "soaptree yucca bark": (1.87, 8.6, 0.013),
     BARK: (1.64, 9.7, 0.021),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
+    BED_MATERIAL: (0.81, 17.9, 0.009),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
     "granodiorite": (2.31, 38.9, 0.012),
     "summit granite": (9.43, 67.3, 0.020),
@@ -71,6 +73,7 @@ SURFACE_DETAIL = {
     "dry savanna soil": "sandy clay loam",
     "patagonian gravel soil": "gravelly soil",
     "patagonian footpath": "gravelly soil",
+    BED_MATERIAL: BED_MATERIAL,
     "mojave gravelly sand": "gravelly soil",
     "mojave footpath": "compacted",
     "sonoran gravelly soil": "sonoran gravelly soil",
@@ -350,6 +353,7 @@ def ground_detail(name):
         DRY_CLAY,
         BARK,
         "soaptree yucca bark",
+        BED_MATERIAL,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -414,6 +418,13 @@ def ground_detail(name):
         roughness = 0.94 - 0.11 * stones + 0.02 * fines
         height = 0.0093 * stones + 0.0014 * beds + 0.00046 * fine
         macro = 0.5 + 0.20 * noise(rng, 24)
+    elif name == BED_MATERIAL:
+        silt = np.tanh(0.64 * noise(rng, 31) + 0.35 * patches)
+        grains = np.clip(noise(rng, 2.2) + 0.28 * grain - 1.44, 0, 1.4)
+        tint = 0.94 + 0.15 * silt + 0.24 * grains + 0.057 * fine
+        roughness = 0.92 - 0.05 * grains + 0.018 * silt
+        height = 0.0022 * grains + 0.00064 * silt + 0.00034 * fine
+        macro = 0.5 + 0.18 * noise(rng, 18)
     elif name == "granodiorite":
         quartz = np.clip(noise(rng, (1.4, 1.9)) - 0.30, 0, 1.8)
         mafic = np.clip(-noise(rng, 1.0) - 1.04, 0, 1.9)

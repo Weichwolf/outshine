@@ -53,13 +53,19 @@ from outshine.rendering.water_reflection import (
     reflection_planes,
 )
 from outshine.vegetation.regional_canopy import crown_batches
+from outshine.water.optics import (
+    BED_ALBEDO,
+    BED_MATERIAL,
+    SKY_WINDOW_HORIZON,
+    SKY_WINDOW_ZENITH,
+    daylight,
+)
 from outshine.water.shore_substrate import (
     CRUST_GRAIN,
     MINERAL_CRUST,
     MINERAL_GRAVEL,
     MINERAL_WET,
 )
-from outshine.water.water_bed import BED_ALBEDO
 from outshine.weather.air_profile import EARTH_RADIUS_KM
 from outshine.weather.cloud_profile import SUN_MAP_RADIUS_KM, SUN_MAP_SIZE, cloud_noise
 from outshine.world.scene import ReferenceScene
@@ -394,7 +400,7 @@ def upload(ctx, program, name, vertices, faces, placements, *, ground_blend=None
         blend = ctx.buffer(ground_blend.tobytes())
         content.append((blend, "1f", "groundBlend"))
         buffers.append(blend)
-    if name.endswith((" bark", " crown", " rock")):
+    if name == BED_MATERIAL or name.endswith((" bark", " crown", " rock")):
         a, b, c = vertices[faces].transpose(1, 0, 2)
         area_normals = np.cross(b - a, c - a)
         normals = np.zeros_like(vertices)
@@ -888,6 +894,18 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     prog["waterBedTransform"].value = bed.transform if bed is not None else (0, 0, 1, 1)
     prog["bedAlbedo"].value = BED_ALBEDO
     prog["waterIor"].value = WATER_IOR
+    water = world.submerged
+    prog["submergedView"].value = water is not None
+    if water is not None:
+        sun_up = world.sun[2]
+        prog["waterExtinction"].value = water.optics.extinction
+        prog["waterScatter"].value = water.scatter_radiance(sun_up)
+        prog["waterHorizon"].value = tuple(
+            daylight(sun_up) * c for c in SKY_WINDOW_HORIZON
+        )
+        prog["waterZenith"].value = tuple(
+            daylight(sun_up) * c for c in SKY_WINDOW_ZENITH
+        )
     veil.use(1)
     prog["veil"].value = 1
     prog["eyeKm"].value = EARTH_RADIUS_KM + (world.eye[2] + world.source.datum) * 0.001
@@ -932,7 +950,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         for batch in skylight_foliage.values():
             batch.release()
     textures = {}
-    planes = reflection_planes(world)
+    planes = () if water is not None else reflection_planes(world)
     reflection, reflection_ms = capture_reflections(
         ctx, prog, draws, textures, terrain_maps, world, m, planes
     )
@@ -967,6 +985,9 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
                 "regional_crown_instances": sum(len(sites) for _, sites in crown_sites),
                 "cloud_sun": cloud_sun,
                 "spatial_cloud_sun": cloud_map is not None,
+                "submerged_depth_m": round(water.depth, 3)
+                if water is not None
+                else None,
                 "sky_radiance": str(sky_path) if sky_path is not None else "computed",
                 "shadow_gpu_ms": round(shadow_time.elapsed * 1e-6, 2),
                 **(

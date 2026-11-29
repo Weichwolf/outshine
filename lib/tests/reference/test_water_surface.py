@@ -2,12 +2,19 @@ from types import SimpleNamespace
 from unittest import TestCase
 
 import numpy as np
+import shapely
 from outshine.transport.bridge_passages import FLOOR_ABOVE_WATER_M, water_clearance
 from outshine.transport.bridges import WaterCrossing
 from outshine.transport.water_span import WaterSpan
+from outshine.water.optics import (
+    DEFAULT_OPTICS,
+    body_optics,
+    optics_profiles,
+    water_contact,
+)
 from outshine.water.river_control import RiverControl, control_surfaces
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
-from outshine.water.water_bed import nearshore_bed
+from outshine.water.water_bed import inferred_bed_surfaces, nearshore_bed
 from outshine.water.water_surface import WaterBody, clipped_water, water_bodies
 from outshine.world.mesh import Meshes, assemble, shore_walls
 from outshine.world.scene import support_height
@@ -232,6 +239,76 @@ class WaterSurfaceTests(TestCase):
         self.assertLess(channel[1], channel[2])
         np.testing.assert_array_equal(texel(-0.5, 15), [0, 0, 0])
         self.assertTrue((texel(-0.5, 29) < 0.08).all())
+
+    def test_inferred_bed_covers_water_without_treating_tile_edge_as_bank(self):
+        source = SimpleNamespace(
+            lat=0.0, lon=0.0, metres=np.full(2, 111000.0), datum=0.0
+        )
+        footprint = box(-24, -12, 24, 12).difference(box(-10, -2, -6, 2))
+        body = WaterBody(footprint, 0.0, water_class="pond")
+        extent = box(-20, -12, 20, 12)
+        _, vertices, faces = next(inferred_bed_surfaces(source, (body,), extent))
+        triangles = shapely.polygons(vertices[faces, :2])
+        self.assertAlmostEqual(
+            float(shapely.area(triangles).sum()), footprint.intersection(extent).area
+        )
+        self.assertTrue(
+            shapely.union_all(triangles).equals(footprint.intersection(extent))
+        )
+        xy = vertices[:, :2]
+        depth = body.heights(source, xy) - vertices[:, 2]
+        self.assertTrue(np.all(depth >= 0))
+        real_bank = np.isclose(np.abs(xy[:, 1]), 12)
+        np.testing.assert_allclose(depth[real_bank], 0, atol=1e-8)
+        seam = np.isclose(xy[:, 0], 20) & np.isclose(xy[:, 1], 0)
+        np.testing.assert_allclose(depth[seam], 1.2, atol=1e-8)
+        self.assertTrue(seam.any())
+
+    def test_camera_contact_and_water_clarity_use_the_mapped_body(self):
+        source = SimpleNamespace(
+            lat=0.0, lon=0.0, metres=np.full(2, 111000.0), datum=0.0
+        )
+        pond = WaterBody(
+            box(-10, -10, 10, 10), 3.0, water_class="pond", source_id="6408131"
+        )
+        self.assertEqual(water_contact(source, (pond,), (0, 0)), (3.0, pond))
+        self.assertIsNone(water_contact(source, (pond,), (20, 0)))
+        profiles = optics_profiles(
+            [{"water_class": "pond", "source_id": "6408131", "secchi_depth_m": 4.7}]
+        )
+        clear = body_optics(pond, profiles)
+        self.assertAlmostEqual(clear.extinction[1], 1.7 / 4.7)
+        self.assertTrue(
+            np.all(np.asarray(clear.extinction) < DEFAULT_OPTICS.extinction)
+        )
+        self.assertIs(
+            body_optics(WaterBody(pond.footprint, 3.0), profiles), DEFAULT_OPTICS
+        )
+
+    def test_bed_resolves_depth_when_a_stream_fits_inside_one_grid_column(self):
+        source = SimpleNamespace(
+            lat=0.0, lon=0.0, metres=np.full(2, 111000.0), datum=0.0
+        )
+        body = WaterBody(box(1, -20, 2, 20), 0.0, water_class="river")
+        extent = box(-12, -12, 12, 12)
+        _, vertices, faces = next(inferred_bed_surfaces(source, (body,), extent))
+        depth = body.heights(source, vertices[:, :2]) - vertices[:, 2]
+        self.assertAlmostEqual(float(depth.max()), 0.21)
+        self.assertTrue((np.ptp(depth[faces], axis=1) > 0).all())
+
+    def test_bed_continues_across_tiles_with_shore_outside_bank_grading_reach(self):
+        source = SimpleNamespace(
+            lat=0.0, lon=0.0, metres=np.full(2, 111000.0), datum=0.0
+        )
+        bodies = (WaterBody(box(-120, -120, 20, 120), 0.0),)
+        west = box(-32, -12, 0, 12)
+        east = box(0, -12, 32, 12)
+        for extent in (west, east):
+            _, vertices, _ = next(inferred_bed_surfaces(source, bodies, extent))
+            seam = vertices[np.isclose(vertices[:, 0], 0)]
+            self.assertGreater(len(seam), 0)
+            level = bodies[0].heights(source, seam[:, :2])
+            np.testing.assert_allclose(level - seam[:, 2], 6, atol=1e-8)
 
     def test_retained_shore_uses_dry_ground_and_ties_into_the_natural_bank(self):
         source = SimpleNamespace(

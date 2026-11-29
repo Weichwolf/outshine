@@ -95,9 +95,15 @@ from outshine.vegetation.understory import redwood_ferns, woodland_cover
 from outshine.vegetation.white_sands import white_sands_woody
 from outshine.vegetation.woodland import habitat, tree_batches
 from outshine.vegetation.woodland_shrubs import woodland_shrubs
+from outshine.water.optics import (
+    SubmergedView,
+    body_optics,
+    optics_profiles,
+    water_contact,
+)
 from outshine.water.river_control import RiverControl, control_surfaces
 from outshine.water.shore_substrate import mineral_shore
-from outshine.water.water_bed import nearshore_bed
+from outshine.water.water_bed import inferred_bed_surfaces, nearshore_bed
 from outshine.water.water_surface import water_bodies
 from outshine.weather.air_profile import aerosol_extinction, direct_sun_transmission
 from outshine.weather.cloud_profile import cloud_profile
@@ -366,7 +372,19 @@ class ReferenceScene:
             self.source, self.transport, domain, 250, config.get("water_controls", ())
         )
         xy = place.get("offset_east_north_m", (0.0, 0.0))
-        if "absolute_eye_m" in place:
+        contact = water_contact(self.source, self.water_plan, xy)
+        water_offset = place.get("water_eye_offset_m")
+        if water_offset is not None:
+            if (
+                contact is None
+                or not math.isfinite(water_offset)
+                or "absolute_eye_m" in place
+            ):
+                raise ValueError(
+                    f"{place['id']}: water-relative camera needs a water contact"
+                )
+            view_z = contact[0] + water_offset
+        elif "absolute_eye_m" in place:
             view_z = place["absolute_eye_m"] - self.source.datum
         else:
             view_z = self.source.height(np.array([xy]))[0] + config["eye_height_m"]
@@ -461,7 +479,10 @@ class ReferenceScene:
             *self.local.bridge_networks,
             *self.local.road_bridges,
         )
-        self.water_bed = nearshore_bed(self.local.shore, domain, source=self.source)
+        profiles = optics_profiles(config.get("water_optics", ()))
+        self.water_bed = nearshore_bed(
+            self.local.shore, domain, source=self.source, optics=profiles
+        )
         self.look = direction(place["heading_deg"], place["pitch_deg"])
         observer = Observer(place["latitude"], place["longitude"])
         self.mineral_shore = (
@@ -513,7 +534,7 @@ class ReferenceScene:
         self.sun = direction(azimuth(observer, utc), elevation(observer, utc))
         self.weather = place.get("weather", config.get("weather", "clear"))
         self.aerosol_extinction = aerosol_extinction(self.weather)
-        if "absolute_eye_m" in place:
+        if water_offset is not None or "absolute_eye_m" in place:
             self.support = "absolute station"
             z = view_z
         else:
@@ -534,6 +555,10 @@ class ReferenceScene:
             z, self.support = max(hits)
             z += config["eye_height_m"]
         self.eye = np.array([*xy, z])
+        self.submerged = None
+        if contact is not None and z < contact[0]:
+            level, body = contact
+            self.submerged = SubmergedView(level - z, body_optics(body, profiles))
         self.clouds = cloud_profile(
             self.weather,
             place["longitude"],
@@ -550,6 +575,12 @@ class ReferenceScene:
         for name, (verts, faces) in self.local.items():
             yield from self.substrate_surfaces(
                 self.local_material(name, verts, faces), local=True
+            )
+        if self.submerged is not None:
+            yield from inferred_bed_surfaces(
+                self.source,
+                self.water_plan,
+                shapely.box(-250, -250, 250, 250),
             )
         if self.rocks is not None:
             yield ROCK_MATERIAL, *self.rocks.mesh
