@@ -20,14 +20,18 @@ from outshine.materials.detail_coordinates import (
     DetailFrame,
 )
 from outshine.materials.dry_clay import DRY_CLAY
-from outshine.materials.ground_detail import detail_scale, ground_detail
+from outshine.materials.ground_detail import SURFACE_DETAIL, detail_scale, ground_detail
 from outshine.materials.palette import GROUND_BLENDS
 from outshine.terrain.granodiorite import cube_surface, rock_field
 from outshine.terrain.sandstone import (
+    BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
     BEDDING_ANGULAR,
     SANDSTONE_DETAIL,
     SANDSTONE_UNIT,
+    WADI_FRACTURE_DETAIL,
+    WADI_SANDSTONE_DETAIL,
+    WADI_SANDSTONE_SURFACES,
     bedding_phase,
     sandstone_weights,
 )
@@ -110,6 +114,20 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertGreater(cross_beds, 2 * along_beds)
         self.assertGreater(np.ptp(relief) * detail_scale(SANDSTONE_DETAIL)[2], 0.025)
 
+    def test_wadi_sandstone_uses_bedded_coordinates_and_its_own_joint_relief(self):
+        for name in WADI_SANDSTONE_SURFACES.values():
+            detail = SURFACE_DETAIL[GROUND_BLENDS[name]]
+            self.assertEqual(detail, WADI_SANDSTONE_DETAIL)
+            self.assertIn(detail, BEDDED_SANDSTONE_DETAILS)
+        relief = ground_detail(WADI_SANDSTONE_DETAIL)[..., 2]
+        along_beds = np.std(relief - np.roll(relief, 8, axis=1))
+        cross_beds = np.std(relief - np.roll(relief, 8, axis=0))
+        self.assertGreater(along_beds, 0.04)
+        self.assertGreater(cross_beds, 0.04)
+        self.assertGreater(
+            np.ptp(relief) * detail_scale(WADI_SANDSTONE_DETAIL)[2], 0.08
+        )
+
     def test_sandstone_beds_hold_their_world_height_and_vary_across_spans(self):
         span = detail_scale(SANDSTONE_DETAIL)[0]
         heights = np.linspace(3, 29, 700)
@@ -161,6 +179,7 @@ class NaturalMaterialsTest(unittest.TestCase):
             ("sonoran footpath", SAGUARO_ORIGIN),
             (SAND_DETAIL, [1722241, -2747831, 612]),
             (TREAD_DETAIL, [-4772473, -289249, 37]),
+            (WADI_FRACTURE_DETAIL, np.r_[METRES_PER_DEGREE * [35.41, 29.558], 993.0]),
             (BED_MATERIAL, np.r_[METRES_PER_DEGREE * [16.5056821, 48.22656259], 152.0]),
         ):
             frame = DetailFrame(np.array(origin), np.ones(3))
@@ -360,7 +379,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         positions = (0, 2000, 2300, 2575, 2800, 3000, 3100)
         vertices = [(x, y, 0) for x in positions for y in (-1, 1)]
         faces = [(0, 1, 2), (4, 7, 8), (10, 11, 12)]
-        for name in ("ground", "sand", "regional soil"):
+        for name in ("ground", "sand", "regional soil", "bare rock", "scree"):
             batches = list(scene.sand_parent_surfaces(name, vertices, faces))
             self.assertEqual(
                 [batch[0] for batch in batches[:2]], [scene.sand.margin_ground, name]

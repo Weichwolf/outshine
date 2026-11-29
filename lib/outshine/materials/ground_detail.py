@@ -31,6 +31,8 @@ from outshine.terrain.sandstone import (
     SANDSTONE_BLOCK,
     SANDSTONE_DETAIL,
     SANDSTONE_SURFACES,
+    WADI_FRACTURE_DETAIL,
+    WADI_SANDSTONE_BLOCK,
     WADI_SANDSTONE_DETAIL,
     WADI_SANDSTONE_SURFACES,
 )
@@ -52,8 +54,8 @@ CANOPY_DETAIL = "regional canopy"
 CROWN_DETAIL = "crown sprays"
 MEADOW_DETAIL = "meadow canopy"
 PLANAR_DETAILS = (CANOPY_DETAIL, MEADOW_DETAIL)
-# Reduce resolved grain on distant evaporitic slopes while retaining broad stains.
-FINE_DETAIL_FADE_M = {EVAPORITE_GROUND: 24.0}
+# Retain the broad stains after fine grain and partings lose screen coverage.
+FINE_DETAIL_FADE_M = {EVAPORITE_GROUND: 24.0, WADI_SANDSTONE_DETAIL: 145.0}
 DETAIL_SCALES = {
     CANOPY_DETAIL: (512.0, 1523.0, 2.4),
     CROWN_DETAIL: (24.8, 127.9, 0.48),
@@ -68,6 +70,8 @@ DETAIL_SCALES = {
     "granodiorite": (2.31, 38.9, 0.012),
     LIMESTONE_GLADES: (2.32, 17.8, 0.022),
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
+    WADI_SANDSTONE_DETAIL: (31.3, 367.1, 0.210),
+    WADI_FRACTURE_DETAIL: (4.79, 16.13, 0.065),
     FRACTURED_SANDSTONE_DETAIL: (3.19, 15.7, 0.046),
     EVAPORITE_GROUND: (4.46, 137.3, 0.042),
     "periphyton": (0.32, 6.19, 0.003),
@@ -88,6 +92,7 @@ DETAIL_SCALES = {
 }
 DETAIL_TINTS = {
     EVAPORITE_GROUND: (0.97, 1.11, 1.34),
+    WADI_FRACTURE_DETAIL: (1.07, 0.92, 0.83),
     "beech bark": (0.86, 1.0, 0.78),
     "leaf litter": (0.53, 1.26, 0.66),
     REEF_STONE_MATERIAL: (1.02, 0.45, 0.72),
@@ -145,9 +150,10 @@ SURFACE_DETAIL = {
     "granodiorite rock": "granodiorite",
     LIMESTONE_GLADES: LIMESTONE_GLADES,
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
-    WADI_SANDSTONE_DETAIL: SANDSTONE_DETAIL,
+    WADI_SANDSTONE_DETAIL: WADI_SANDSTONE_DETAIL,
     WADI_REGOLITH: "soil",
     SANDSTONE_BLOCK: FRACTURED_SANDSTONE_DETAIL,
+    WADI_SANDSTONE_BLOCK: WADI_FRACTURE_DETAIL,
     "submerged rock": "granodiorite",
     "periphyton": "periphyton",
     "summit granite": "summit granite",
@@ -454,6 +460,35 @@ def bedded_sandstone(rng, fine, grain, *, fractured=False):
     return tint, roughness, height, macro
 
 
+def wadi_sandstone(rng, fine, grain):
+    tint, roughness, height, _ = bedded_sandstone(rng, fine, grain)
+    trace = noise(rng, (92, 15)) + 0.19 * noise(rng, (32, 12))
+    continuity = np.clip(0.48 + 0.36 * noise(rng, (42, 21)), 0, 1)
+    joint = continuity * np.exp(-np.square(trace / 0.12))
+    shoulder = continuity * np.exp(-np.square(trace / 0.46))
+    runoff = np.tanh(0.73 * noise(rng, (87, 13)) + 0.29 * noise(rng, (29, 21)))
+    iron = np.tanh(0.78 * noise(rng, (6.8, 88)) + 0.24 * noise(rng, (31, 26)))
+    varnish = np.clip(0.61 * runoff + 0.29 * iron, 0, 1)
+    tint *= 1.05 + 0.17 * iron - 0.35 * varnish - 0.39 * joint
+    roughness += 0.053 * joint - 0.073 * varnish
+    height -= 0.054 * shoulder + 0.036 * joint
+    macro = 0.52 + 0.24 * iron - 0.20 * runoff
+    return tint, roughness, height, macro
+
+
+def wadi_fracture(rng, fine, grain):
+    patches = noise(rng, (17, 48)) + 0.47 * noise(rng, (31, 23))
+    varnish = np.clip(0.55 * patches - 0.08, 0, 1)
+    edges = noise(rng, (28, 6)) + 0.22 * noise(rng, (12, 8))
+    cracks = np.exp(-np.square(edges / 0.18)) * np.clip(0.42 + 0.47 * patches, 0, 1)
+    chips = np.maximum(noise(rng, (2.8, 3.9)) + 0.15 * grain - 0.65, 0)
+    tint = 1.05 - 0.45 * varnish - 0.29 * cracks + 0.16 * chips + 0.047 * fine
+    roughness = 0.88 - 0.11 * varnish + 0.04 * cracks + 0.022 * grain
+    height = -0.018 * cracks + 0.0051 * chips + 0.0014 * fine
+    macro = 0.60 - 0.34 * varnish + 0.10 * np.tanh(patches)
+    return tint, roughness, height, macro
+
+
 @cache
 def ground_detail(name):
     seed = (
@@ -504,6 +539,8 @@ def ground_detail(name):
         FRACTURED_SANDSTONE_DETAIL,
         EVAPORITE_GROUND,
         LIMESTONE_GLADES,
+        WADI_SANDSTONE_DETAIL,
+        WADI_FRACTURE_DETAIL,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -634,6 +671,10 @@ def ground_detail(name):
         tint, roughness, height, macro = bedded_sandstone(
             rng, fine, grain, fractured=name == FRACTURED_SANDSTONE_DETAIL
         )
+    elif name == WADI_SANDSTONE_DETAIL:
+        tint, roughness, height, macro = wadi_sandstone(rng, fine, grain)
+    elif name == WADI_FRACTURE_DETAIL:
+        tint, roughness, height, macro = wadi_fracture(rng, fine, grain)
     elif name == "eucalypt fibrous bark":
         y, x = np.indices((SIZE, SIZE), dtype=np.float32)
         fibres = noise(rng, (34, 2.8))

@@ -16,6 +16,34 @@
       "support": "unpaved road"
     },
     {
+      "id": "WadiRum-Cliff",
+      "latitude": 29.552833,
+      "longitude": 35.415172,
+      "heading_deg": 328.1,
+      "pitch_deg": 2,
+      "vertical_fov_deg": 45,
+      "utc": "2009-11-11T08:12:50Z",
+      "support": "ground"
+    },
+    {
+      "id": "WadiRum-RockFoot",
+      "latitude": 29.55843,
+      "longitude": 35.41128,
+      "heading_deg": 309,
+      "pitch_deg": 5,
+      "vertical_fov_deg": 44,
+      "support": "ground"
+    },
+    {
+      "id": "WadiRum-RockFootStep",
+      "latitude": 29.558465,
+      "longitude": 35.41122,
+      "heading_deg": 309,
+      "pitch_deg": 5,
+      "vertical_fov_deg": 44,
+      "support": "ground"
+    },
+    {
       "id": "WadiRum-Photo",
       "latitude": 29.55785,
       "longitude": 35.413358,

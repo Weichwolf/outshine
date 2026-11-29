@@ -9,7 +9,7 @@ TREAD_DETAIL = "aeolian sand tread"
 SAND_TRAIL_SHOULDER_M = 0.70
 WADI_VALLEY_SAND = "wadi valley sand"
 WADI_REGOLITH = "wadi sandstone regolith"
-SAND_PARENT_MATERIALS = ("ground", "regional soil", "sand")
+SAND_PARENT_MATERIALS = ("ground", "regional soil", "sand", "bare rock", "scree")
 
 
 @dataclass(frozen=True)

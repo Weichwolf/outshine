@@ -28,6 +28,7 @@ from outshine.terrain.sandstone import (
     SANDSTONE_BLOCK,
     SANDSTONE_DETAIL,
     SANDSTONE_SURFACES,
+    WADI_SANDSTONE_BLOCK,
     WADI_SANDSTONE_DETAIL,
     WADI_SANDSTONE_SURFACES,
 )
@@ -199,6 +200,7 @@ SURFACES = {
     WADI_SANDSTONE_DETAIL: ((0.215, 0.126, 0.091), 0.89),
     WADI_REGOLITH: ((0.285, 0.174, 0.112), 0.94),
     SANDSTONE_BLOCK: ((0.179, 0.121, 0.091), 0.92),
+    WADI_SANDSTONE_BLOCK: ((0.240, 0.142, 0.097), 0.90),
     "dry savanna soil": ((0.177, 0.108, 0.060), 0.94),
     "patagonian gravel soil": PATAGONIAN_GRAVEL,
     "patagonian footpath": PATAGONIAN_GRAVEL,

@@ -9,8 +9,14 @@ WADI_SANDSTONE_UNIT = "JO-WR:EXPOSED_SANDSTONE"
 SANDSTONE_DETAIL = "bedded quartz sandstone"
 WADI_SANDSTONE_DETAIL = "wadi ferruginous sandstone"
 SANDSTONE_BLOCK = "sandstone block"
+WADI_SANDSTONE_BLOCK = "wadi sandstone block"
 FRACTURED_SANDSTONE_DETAIL = "fractured sandstone"
-BEDDED_SANDSTONE_DETAILS = (SANDSTONE_DETAIL, FRACTURED_SANDSTONE_DETAIL)
+WADI_FRACTURE_DETAIL = "iron-stained sandstone fractures"
+BEDDED_SANDSTONE_DETAILS = (
+    SANDSTONE_DETAIL,
+    WADI_SANDSTONE_DETAIL,
+    FRACTURED_SANDSTONE_DETAIL,
+)
 SANDSTONE_SURFACES = {
     name: f"{name} with sandstone"
     for name in (

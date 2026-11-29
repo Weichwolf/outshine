@@ -2176,7 +2176,10 @@
       "views": [
         "WadiRum-Near",
         "WadiRum-Photo",
-        "WadiRum-Step"
+        "WadiRum-Step",
+        "WadiRum-Cliff",
+        "WadiRum-RockFoot",
+        "WadiRum-RockFootStep"
       ],
       "reference_photos": [
         {
@@ -2220,6 +2223,22 @@
             "longitude": 35.44287222
           },
           "use": "Regional white broom habit reference with several basal stems and long, fine, arching sprays."
+        },
+        {
+          "date": "2009-11-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_15.JPG",
+          "sha256": "29a14c09a3b05f33422a697da141820b4c782a9888e2dee02048ac668250e5d1",
+          "camera": {
+            "latitude": 29.552833,
+            "longitude": 35.415172
+          },
+          "use": "Valley view towards Lawrence Spring showing vertical clefts, ledges and a loose apron of debris."
+        },
+        {
+          "date": "2009-04-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Large_rock_at_Lawrence_Spring,_Wadi_Rum,_Jordan.jpg",
+          "sha256": "30b86807df24c693269cb33bdbe6405856b06e0c5b3f511a4fd92e0f93e45be0",
+          "use": "Nearby sandstone block and debris reference for the range of angular fragments and weathering."
         }
       ],
       "habitat_references": [
@@ -2232,12 +2251,14 @@
       "checks": [
         "Check whether the wheel grooves read through relief and intermittent wear within the same sand as the surrounding ground.",
         "Inspect the bounds of loose valley sand where it meets exposed bedrock and rubble, and compare sparse shrub islands.",
-        "Compare open stem silhouettes and shrub gaps, and verify that the same shrubs stay rooted during the eight metre camera advance."
+        "Compare open stem silhouettes and shrub gaps, and verify that the same shrubs stay rooted during the eight metre camera advance.",
+        "Compare bedding height, partly varnished joints and detached blocks between the cliff and the two footslope views."
       ],
       "evidence_gaps": [
         "The Near camera is on the nearest unpaved line about 16 m from the geotagged photograph. Camera heading and pitch at the photo coordinates are estimates.",
         "The snapshot maps one route line at the Near view. The dated photographs show overlapping lines that cannot be associated individually with that route.",
-        "The terrain and mapped substrate do not resolve tyre depth, individual shrubs, steep bedding profiles or vehicle activity on the photo date."
+        "The terrain and mapped substrate do not resolve tyre depth, individual shrubs, steep bedding profiles or vehicle activity on the photo date.",
+        "The Cliff heading uses the bearing to the mapped spring from the photo position. The two RockFoot views are nearby pedestrian comparisons. Individual block locations are procedural."
       ]
     }
   ]

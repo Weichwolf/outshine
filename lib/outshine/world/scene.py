@@ -55,7 +55,6 @@ from outshine.terrain.limestone_glade import (
 from outshine.terrain.native_tracks import MONGOLIAN_MANCHURIAN_GRASSLAND, NATIVE_ROAD
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
-    SANDSTONE_BLOCK,
     SANDSTONE_SURFACES,
     SANDSTONE_UNIT,
     WADI_SANDSTONE_SURFACES,
@@ -1035,7 +1034,7 @@ class ReferenceScene:
         if self.rocks is not None:
             yield ROCK_MATERIAL, *self.rocks.mesh
         if self.talus is not None:
-            yield SANDSTONE_BLOCK, *self.talus.field.mesh
+            yield self.talus.material, *self.talus.field.mesh
         yield from control_surfaces(self.source, self.water_plan)
         bounds = []
         for products, tile in regional_meshes(

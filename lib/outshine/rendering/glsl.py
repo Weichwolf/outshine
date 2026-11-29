@@ -89,7 +89,7 @@ from outshine.terrain.sandstone import (
     BEDDING_AMPLITUDE_M,
     BEDDING_ANGULAR,
     SANDSTONE_BLENDS,
-    SANDSTONE_DETAIL,
+    WADI_FRACTURE_DETAIL,
     bedding_phase,
 )
 from outshine.vegetation.regional_canopy import crown_batches
@@ -819,8 +819,9 @@ def draw_surfaces(
         prog["glassIor"].value = GLASS_IOR if name == "glass" else 1.0
         detail = SURFACE_DETAIL.get(base)
         target = GROUND_BLENDS.get(base)
+        overlay = SURFACE_DETAIL.get(target)
         prog["beddedDetail"].value = detail in BEDDED_SANDSTONE_DETAILS
-        prog["beddedOverlay"].value = target == SANDSTONE_DETAIL
+        prog["beddedOverlay"].value = overlay in BEDDED_SANDSTONE_DETAILS
         shore = SHORE_SUBSTRATE in terrain and base in terrain[SHORE_SUBSTRATE][2]
         prog["hasShoreSubstrate"].value = shore
         prog["hasGroundBlend"].value = target is not None
@@ -830,6 +831,7 @@ def draw_surfaces(
         prog["blendDetailAxes"].value = base.endswith(" bark") or detail in (
             "granodiorite",
             "summit granite",
+            WADI_FRACTURE_DETAIL,
         )
         prog["planarDetail"].value = detail in PLANAR_DETAILS
         prog["detailTint"].value = surface_detail_tint(detail, base) or (1, 1, 1)
@@ -843,7 +845,6 @@ def draw_surfaces(
                 prog["detailFineOffset"].value = tuple(frame.offset(fine))
                 prog["detailBroadOffset"].value = tuple(frame.offset(broad))
         if target is not None:
-            overlay = SURFACE_DETAIL[target]
             prog["overlayFadeM"].value = FINE_DETAIL_FADE_M.get(overlay, 0.0)
             prog["overlayScale"].value = surface_detail_scale(overlay, target)
             prog["overlayColour"].value = SURFACES[target][0]

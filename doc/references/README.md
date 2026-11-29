@@ -305,11 +305,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   und deren lückige Vegetation. Georeferenzierte Sentinel-2-Aufnahmen stützen
   die Abgrenzung von Talfüllung und Felsrücken im Atlas. Die Abgrenzung gilt
   für Geländeformen. Schichtung, Hangschutt und Farbton der Materialien
-  lassen sich anhand der Feldfotos prüfen.
+  lassen sich anhand der Feldfotos prüfen. Vertikale Klüfte und
+  Verwitterungsspuren geben das Materialbild vor. Das Gefälle zum
+  Hangfuß und der kartierte Fels hangaufwärts begrenzen die Verteilung
+  modellierter Blöcke.
   [Paper von Migoń und Goudie](terrain/2014-south-west-jordan-sandstone-geomorphology.pdf) ·
   [Primärquelle](https://doi.org/10.2478/quageo-2014-0035) ·
   [Lizenz CC BY-NC-ND 3.0](https://creativecommons.org/licenses/by-nc-nd/3.0/) ·
   [Schutzgebietskartierung](https://whc.unesco.org/document/167434) ·
+  [Felswand und Hangschutt, 11. November 2009](https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_15.JPG) ·
+  [Block und Bruchstücke am Felsfuß, 11. April 2009](https://commons.wikimedia.org/wiki/File:Large_rock_at_Lawrence_Spring,_Wadi_Rum,_Jordan.jpg) ·
   [Sentinel-2 vom 10. November 2024](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_36RYT_20241110_0_L2A) ·
   [Sentinel-2 vom 30. November 2024](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_36RYT_20241130_0_L2A)
 

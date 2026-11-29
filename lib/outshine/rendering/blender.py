@@ -108,7 +108,7 @@ from outshine.terrain.sandstone import (
     BEDDING_AMPLITUDE_M,
     BEDDING_ANGULAR,
     SANDSTONE_BLENDS,
-    SANDSTONE_DETAIL,
+    WADI_FRACTURE_DETAIL,
     bedding_phase,
 )
 from outshine.vegetation.regional_canopy import crown_batches
@@ -269,7 +269,11 @@ def detail_texels(material, name):
         sampler = nodes.new("ShaderNodeTexImage")
         sampler.image = image
         sampler.projection = "FLAT" if planar or bedded else "BOX"
-        if name.endswith(" bark") or name in ("granodiorite", "summit granite"):
+        if name.endswith(" bark") or name in (
+            "granodiorite",
+            "summit granite",
+            WADI_FRACTURE_DETAIL,
+        ):
             sampler.projection_blend = BARK_BOX_BLEND
         link(coords.outputs["Vector"], sampler.inputs["Vector"])
         texels.append(sampler)
@@ -394,7 +398,7 @@ def apply_detail(material, bsdf, name, colour, base_roughness, ground_target, su
     bump = nodes.new("ShaderNodeBump")
     bump.inputs["Distance"].default_value = 1.0
     link(height, bump.inputs["Height"])
-    if ground_target == SANDSTONE_DETAIL:
+    if SURFACE_DETAIL.get(ground_target) in BEDDED_SANDSTONE_DETAILS:
         geometry = nodes.new("ShaderNodeNewGeometry")
         normal = nodes.new("ShaderNodeMix")
         normal.data_type = "VECTOR"
