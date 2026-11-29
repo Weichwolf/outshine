@@ -118,9 +118,12 @@ def sleeper_footprints(axes, outline, recipe):
     return clip_route_areas(rectangles, outline, grid_size=GRID_M)
 
 
-def _diamond_grooves(diamonds, head_centre, flange_centre, outline):
-    grooves = []
-    for diamond in diamonds:
+def _fixed_treads(layout, head_centre, flange_centre, outline):
+    ordinary = _band(layout.ordinary, head_centre, TREAD_WIDTH_M, outline)
+    if not layout.diamonds:
+        return ordinary
+    treads = [ordinary]
+    for diamond in layout.diamonds:
         a, b = diamond.axes
         first = shapely.offset_curve(a, [-head_centre, head_centre])
         second = shapely.offset_curve(b, [-head_centre, head_centre])
@@ -134,28 +137,29 @@ def _diamond_grooves(diamonds, head_centre, flange_centre, outline):
         for line, crossing in ((a, b), (b, a)):
             running = _band((line,), head_centre, TREAD_WIDTH_M, outline)
             clearance = _band((crossing,), flange_centre, FLANGEWAY_WIDTH_M, outline)
-            grooves.append(
-                running.intersection(clearance.buffer(4 * GRID_M), grid_size=GRID_M)
+            treads.append(
+                running.difference(clearance.buffer(4 * GRID_M), grid_size=GRID_M)
             )
-    return shapely.union_all(grooves, grid_size=GRID_M)
+    return shapely.union_all(treads, grid_size=GRID_M)
 
 
 def plan_switch_hardware(layout, fitted_axes, outline, recipe=DEFAULT_RECIPE):
     head_centre = (recipe.gauge_m + RAIL_HEAD_WIDTH_M) / 2
     flange_centre = (recipe.gauge_m - FLANGEWAY_WIDTH_M) / 2
+    fixed = _fixed_treads(layout, head_centre, flange_centre, outline)
+    if fixed is None:
+        return None
     options = [(path,) for turn in layout.turnouts for path in (turn.main, turn.branch)]
-    options.append(layout.fixed_axes)
     treads = np.asarray(
-        [_band(lines, head_centre, TREAD_WIDTH_M, outline) for lines in options]
+        [
+            *(_band(lines, head_centre, TREAD_WIDTH_M, outline) for lines in options),
+            fixed,
+        ]
     )
+    options.append(layout.fixed_axes)
     channels = np.asarray(
         [_band(lines, flange_centre, FLANGEWAY_WIDTH_M, outline) for lines in options]
     )
-    if layout.diamonds:
-        grooves = _diamond_grooves(layout.diamonds, head_centre, flange_centre, outline)
-        if grooves is None:
-            return None
-        treads[-1] = treads[-1].difference(grooves, grid_size=GRID_M)
     positions = _static_positions(treads, channels)
     if positions is None:
         return None
