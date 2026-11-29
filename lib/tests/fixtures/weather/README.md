@@ -117,6 +117,25 @@ zero and retains the snow on the ground. The paired frames share the sky
 archive. Use `2025-03-01T04:25:00Z` with the same receipt for the sunny
 photographic comparison from the existing bog camera.
 
+## Valley fog and clearing
+
+`innsbruck-2026-01-31-fog.json` reuses the Innsbruck development anchor.
+The LOWI station reported 4 km prevailing visibility and mist at 07:50 UTC,
+and at least 10 km visibility at 11:20 UTC. Both times have archived images
+from the same camera above the river. The fixture estimates extra extinction
+with the WMO 5% optical range and uses the reported broken or overcast ceiling
+as a proxy for fog depth. It records the station and camera separately. The
+render camera is raised 12 m to clear the modelled roof. Its orientation and
+field of view come from a skyline fit to the clearer image.
+
+The `series` object can be passed to `WeatherSeries`. For the same-time control,
+set the fog extinction to zero while sharing the original sky archive. Compare
+the dated clearing separately with its own weather and lighting. The visibility
+is measured at the airport, about 3 km west of the camera. Local patchiness and
+the fog-top height remain inferred.
+[Webcam metadata](https://www.foto-webcam.eu/webcam/innsbruck-uni-west/infos/) ·
+[WMO meteorological optical range](https://space.oscar.wmo.int/variables/view/meteorological_optical_range_mor_surface)
+
 ## Development anchors
 
 `development.json` adds 228 geodetic anchors to the twelve replayable pilot

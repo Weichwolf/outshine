@@ -136,7 +136,7 @@ from outshine.weather.cloud_profile import (
 )
 from outshine.weather.geomagnetic import GeomagneticActivity
 from outshine.weather.series import WeatherState
-from outshine.weather.visibility import precipitation_veil
+from outshine.weather.visibility import ground_fog, precipitation_veil
 from outshine.world.celestial import celestial_bodies
 from outshine.world.dry_pan import mapped_dry_pan
 from outshine.world.mesh import assemble, terrain_grid
@@ -647,6 +647,7 @@ class ReferenceScene:
             )
         surface_weather = place.get("surface_weather", config.get("surface_weather"))
         self.visibility_layers = []
+        self.ground_fog = None
         if weather_state is None:
             self.clouds = cloud_profile(
                 self.weather,
@@ -666,6 +667,13 @@ class ReferenceScene:
             layer = self.clouds.veil_layer()
             if layer.extinction_per_km > 0:
                 self.visibility_layers.append(layer)
+            if weather_state.fog_extinction_per_km > 0:
+                self.ground_fog = ground_fog(
+                    weather_state.elevation_m,
+                    weather_state.fog_depth_m,
+                    weather_state.fog_extinction_per_km,
+                )
+                self.visibility_layers.append(self.ground_fog)
             if weather_state.rain_mm_h > 0 or weather_state.snowfall_cm_h > 0:
                 self.visibility_layers.append(
                     precipitation_veil(

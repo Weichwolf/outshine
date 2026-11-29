@@ -71,7 +71,7 @@ def render_png(
     Camera exposure adds stops to the selected renderer's display preset.
     Cloudy views can use a surface weather sample with elevation_m, temperature_c
     and dew_point_c to estimate the cloud base from the same station for all poses.
-    A WeatherSeries supplies time-interpolated cloud, rainfall and wind inputs.
+    A WeatherSeries supplies time-interpolated clouds, precipitation, fog and wind.
     The optional V-band night sky brightness is in magnitudes per square arcsecond.
     Pass observed kp, dst_nt and ae_nt in geomagnetic_activity for the scenario time.
     """
