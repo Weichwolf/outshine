@@ -64,7 +64,11 @@ from outshine.rendering.diffuse_bounce import (
     reflection_index,
     street_receivers,
 )
-from outshine.rendering.lunar import direct_moonlight, visible_lunar_image
+from outshine.rendering.lunar import (
+    direct_moonlight,
+    lunar_irradiance,
+    visible_lunar_image,
+)
 from outshine.rendering.passage_light import (
     bake_light_probes,
     bake_reference_irradiance,
@@ -629,7 +633,7 @@ def upload(
     return obj
 
 
-def add_falling_snow(world, environment, seed, geometry):
+def add_falling_snow(world, radiance, seed, geometry):
     mesh = visible_snow(world, seed)
     if mesh is None:
         return 0
@@ -639,7 +643,7 @@ def add_falling_snow(world, environment, seed, geometry):
     tree = material.node_tree
     emission = tree.nodes.new("ShaderNodeEmission")
     emission.inputs["Color"].default_value = (
-        *snow_radiance(cloud_veil_radiance(environment.radiance)),
+        *snow_radiance(cloud_veil_radiance(radiance)),
         1,
     )
     tree.links.new(emission.outputs[0], tree.nodes["Material Output"].inputs["Surface"])
@@ -778,14 +782,19 @@ def render(place, config, args):
     device = configure_gpu(scene, "eevee")
     configure_daylight(scene)
     world = ReferenceScene(place, config)
-    scene.view_settings.exposure += world.exposure_ev
+    # Preserve faint sky irradiance in EEVEE's intermediate light buffers.
+    exposure_before_shading = (
+        max(0.0, min(16.0, world.exposure_ev)) if args.engine == "eevee" else 0.0
+    )
+    light_scale = 2.0**exposure_before_shading
+    scene.view_settings.exposure += world.exposure_ev - exposure_before_shading
     sunlight = Vector(world.sun)
     sun = next(o for o in scene.objects if o.type == "LIGHT" and o.data.type == "SUN")
     sun.rotation_euler = (-sunlight).to_track_quat("-Z", "Y").to_euler()
     sun.data.angle = 2 * world.celestial.sun.angular_radius_rad
     transmission = world.direct_sun_transmission
     peak = max(transmission)
-    sun.data.energy *= peak * world.celestial.solar_irradiance_scale
+    sun.data.energy *= peak * world.celestial.solar_irradiance_scale * light_scale
     if peak > 0:
         sun.data.color = tuple(channel / peak for channel in transmission)
     sun.data.shadow_maximum_resolution = SUN_SHADOW_MIN_TEXEL_M
@@ -803,15 +812,17 @@ def render(place, config, args):
             aerosol=world.aerosol_extinction,
             clouds=world.clouds,
             moon=world.celestial.moon.direction,
+            lunar_irradiance=lunar_irradiance(world.celestial),
         )
         if sky_path is not None
         else None
     )
+    radiance = environment.radiance if environment is not None else None
+    if radiance is not None and light_scale != 1.0:
+        radiance = radiance * light_scale
     sun_energy = sun.data.energy
     cloud_lighting = None
-    cloud_airlight = (
-        cloud_veil_radiance(environment.radiance) if world.visibility_layers else None
-    )
+    cloud_airlight = cloud_veil_radiance(radiance) if world.visibility_layers else None
     if environment is not None:
         if (
             args.engine == "eevee"
@@ -823,8 +834,8 @@ def render(place, config, args):
     sky_image = configure_world_sky(
         scene,
         sunlight,
-        environment.radiance if environment else None,
-        irradiance_scale=world.celestial.solar_irradiance_scale,
+        radiance,
+        irradiance_scale=world.celestial.solar_irradiance_scale * light_scale,
         haze=bool(world.aerosol_extinction),
     )
     disk_cloud_transmission = environment.cloud_sun if environment is not None else 1.0
@@ -832,11 +843,11 @@ def render(place, config, args):
         add_solar_disk(
             scene.world,
             world.celestial.sun,
-            world.celestial.solar_irradiance_scale,
+            world.celestial.solar_irradiance_scale * light_scale,
             tuple(channel * disk_cloud_transmission for channel in transmission),
         )
     cloud_moon = environment.cloud_moon if environment else 1.0
-    moonlight = direct_moonlight(world, cloud_moon)
+    moonlight = direct_moonlight(world, cloud_moon) * light_scale
     if max(moonlight) > 0:
         moon = world.celestial.moon
         lamp = bpy.data.lights.new("Moon", "SUN")
@@ -852,13 +863,13 @@ def render(place, config, args):
         scene.collection.objects.link(light)
     lunar = visible_lunar_image(world, config["source_cache"], cloud_moon)
     if lunar is not None:
-        add_camera_sky_image(scene.world, lunar, "Outshine lunar disk")
+        add_camera_sky_image(scene.world, lunar, "Outshine lunar disk", light_scale)
     if stars := visible_stars(
         world, environment, sky_brightness=config.get("sky_brightness_mag_arcsec2")
     ):
-        add_camera_sky_image(scene.world, stars, "Outshine Hipparcos sky")
+        add_camera_sky_image(scene.world, stars, "Outshine Hipparcos sky", light_scale)
     if aurora := visible_aurora(world, environment):
-        add_camera_sky_image(scene.world, aurora, "Outshine aurora")
+        add_camera_sky_image(scene.world, aurora, "Outshine aurora", light_scale)
     scene.cycles.seed = config["seed"]
     geometry = bpy.data.collections.new("World geometry")
     scene.collection.children.link(geometry)
@@ -977,7 +988,7 @@ def render(place, config, args):
         bake_street_sky(
             scene,
             receivers,
-            environment.radiance,
+            radiance,
             index=ray_index,
             below_deck=below_deck,
             woodland=woodland,
@@ -991,7 +1002,7 @@ def render(place, config, args):
     capture_s = 0.0
     refraction_start = perf_counter()
     refraction = capture_transmission(
-        world, sun.data.energy * np.asarray(sun.data.color)
+        world, (sun.data.energy / light_scale) * np.asarray(sun.data.color), light_scale
     )
     refraction_s = perf_counter() - refraction_start
     if planes:
@@ -1011,7 +1022,7 @@ def render(place, config, args):
     if world.submerged is not None:
         for name in WATER_MATERIALS:
             if material := bpy.data.materials.get(name):
-                apply_submerged_interface(material, world)
+                apply_submerged_interface(material, world, light_scale)
     else:
         for name in WATER_MATERIALS:
             if material := bpy.data.materials.get(name):
@@ -1024,7 +1035,7 @@ def render(place, config, args):
                     transmission=refraction,
                     moonlight=moonlight,
                 )
-    snowflakes = add_falling_snow(world, environment, config["seed"], geometry)
+    snowflakes = add_falling_snow(world, radiance, config["seed"], geometry)
     surface_filter = None
     cloud_ambient_s = 0.0
     if cloud_lighting is not None:
@@ -1057,6 +1068,7 @@ def render(place, config, args):
         eye_m,
         surface_filter=surface_filter,
         cloud_airlight=cloud_airlight,
+        light_scale=light_scale,
     )
     if args.engine == "cycles":
         device = configure_cycles_reference(
@@ -1071,6 +1083,7 @@ def render(place, config, args):
             {
                 "place": place["id"],
                 "weather": world.weather,
+                "exposure_before_shading_ev": exposure_before_shading,
                 **({"snowflake_quads": snowflakes} if snowflakes else {}),
                 "cloud_sun": environment.cloud_sun if environment else 1.0,
                 "spatial_cloud_sun": cloud_lighting is not None,

@@ -40,6 +40,7 @@ from outshine.materials.palette import (
 from outshine.rendering.aurora import visible_aurora
 from outshine.rendering.lunar import (
     direct_moonlight,
+    lunar_irradiance,
     reflected_moon_parameters,
     visible_lunar_image,
 )
@@ -125,6 +126,7 @@ SKYLIGHT_TEXTURE_UNIT = 5
 TERRAIN_TEXTURE_UNIT = 13
 SHORE_TEXTURE_UNIT = 16
 TRANSMISSION_TEXTURE_UNIT = 17
+LUNAR_SKY_TEXTURE_UNIT = 18
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
 SHORE_SUBSTRATE = 3
@@ -178,6 +180,7 @@ def atmosphere(
     archive=None,
     lighting_target=None,
     solar_cloud_transmission=0.0,
+    lunar_flux=0.0,
     lunar=None,
     stars=None,
     aurora=None,
@@ -206,6 +209,7 @@ def atmosphere(
         "sun": tuple(world.sun),
         "sunHalfAngleRad": world.celestial.sun.angular_radius_rad,
         "solarIrradianceScale": world.celestial.solar_irradiance_scale,
+        "lunarSkyScale": lunar_flux / 2.5,
         "rightRay": tuple(right),
         "upRay": tuple(up),
         "forward": tuple(world.look),
@@ -254,7 +258,11 @@ def atmosphere(
     prog["cloudKind"].value = clouds.kind if clouds else 0
     prog["solarDiskTransmission"].value = solar_cloud_transmission if clouds else 1.0
     prog["skyArchive"].value = 4
+    prog["useSkyArchive"].value = archive is not None
     (archive or placeholder).use(4)
+    prog["lunarSkyView"].value = 8
+    placeholder.use(8)
+    prog["lutLightVertical"].value = world.sun[2]
     volume = (
         cloud_noise(clouds.seed)
         if environment and clouds
@@ -272,25 +280,28 @@ def atmosphere(
             if clouds.overcast_mix is None
             else clouds.overcast_mix
         )
-    textures = []
-    for i, (key, size) in enumerate(
-        (
-            ("transmittance", (512, 64)),
-            ("multiScatter", (32, 32)),
-            ("skyView", (192, 108)),
-        )
-    ):
+
+    def render_lut(stage, unit, size):
         tex = ctx.texture(size, 4, dtype="f4")
         tex.repeat_x = tex.repeat_y = False
         dest = ctx.framebuffer([tex])
         dest.use()
-        prog["stage"].value = i
+        prog["stage"].value = stage
         prog["extent"].value = size
         quad.render(vertices=3)
         dest.release()
-        textures.append(tex)
-        tex.use(i)
-        prog[key].value = i
+        tex.use(unit)
+        return tex
+
+    veil = render_lut(0, 0, (512, 64))
+    multi_scatter = render_lut(1, 1, (32, 32))
+    sky_view = render_lut(2, 2, (192, 108))
+    lunar_sky_view = None
+    if lunar_flux > 0:
+        direction = tuple(world.celestial.moon.direction)
+        prog["moon"].value = direction
+        prog["lutLightVertical"].value = direction[2]
+        lunar_sky_view = render_lut(2, 8, sky_view.size)
     target.use()
     prog["stage"].value = 4 if environment else 3
     prog["extent"].value = target.size
@@ -343,9 +354,8 @@ def atmosphere(
     placeholder.release()
     quad.release()
     prog.release()
-    veil, multi_scatter, sky_view = textures
     multi_scatter.release()
-    return veil, sky_view, cloud_sun, sun_map, cloud_moon
+    return veil, sky_view, cloud_sun, sun_map, cloud_moon, lunar_sky_view
 
 
 def export_sky(ctx, place, config, out):
@@ -354,8 +364,9 @@ def export_sky(ctx, place, config, out):
     size = CLOUD_ENVIRONMENT_SIZE if world.clouds else SKY_ENVIRONMENT_SIZE
     target = ctx.simple_framebuffer(size, components=4, dtype="f4")
     ctx.disable(moderngl.DEPTH_TEST)
-    veil, sky, cloud_sun, sun_map, cloud_moon = atmosphere(
-        ctx, target, world, right, up, environment=True
+    lunar_flux = lunar_irradiance(world.celestial)
+    veil, sky, cloud_sun, sun_map, cloud_moon, lunar_sky = atmosphere(
+        ctx, target, world, right, up, environment=True, lunar_flux=lunar_flux
     )
     width, height = target.size
     rgba = np.frombuffer(target.read(components=4, dtype="f4"), dtype="f4").reshape(
@@ -379,10 +390,13 @@ def export_sky(ctx, place, config, out):
         cloud_sun_map=sun_map,
         moon=world.celestial.moon.direction,
         cloud_moon=cloud_moon,
+        lunar_irradiance=lunar_flux,
         cloud_transmission=np.clip(1 - rgba[..., 3:], 0, 1) if world.clouds else None,
     )
     for resource in (veil, sky, target):
         resource.release()
+    if lunar_sky is not None:
+        lunar_sky.release()
     print(
         json.dumps(
             {
@@ -976,6 +990,7 @@ def draw_snow(ctx, world, matrix, radiance, seed, *, linear):
 def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky=False):
     start = perf_counter()
     world = ReferenceScene(place, config)
+    lunar_flux = lunar_irradiance(world.celestial)
     sky_path = environment_path(sky_dir, place) if sky_dir is not None else None
     if world.clouds and sky_path is None:
         raise ValueError(f"{place['id']}: export its cloud sky and specify --sky-dir")
@@ -987,10 +1002,13 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
             aerosol=world.aerosol_extinction,
             clouds=world.clouds,
             moon=world.celestial.moon.direction,
+            lunar_irradiance=lunar_flux,
         )
         if sky_path is not None
         else None
     )
+    if environment is not None:
+        lunar_flux = environment.lunar_irradiance or 0.0
     source = sky_radiance_texture(ctx, environment.radiance) if environment else None
     target = ctx.simple_framebuffer(
         (2560, 1440), components=4, dtype="f4" if linear else "f1"
@@ -1011,16 +1029,19 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         world, environment, sky_brightness=config.get("sky_brightness_mag_arcsec2")
     )
     aurora = visible_aurora(world, environment)
-    veil, sky, _, _, _ = atmosphere(
+    veil, sky, _, _, _, lunar_sky = atmosphere(
         ctx,
         target,
         world,
         right,
         up,
         linear=linear,
-        archive=source,
+        archive=source
+        if world.clouds or (environment and environment.lunar_irradiance is not None)
+        else None,
         lighting_target=lighting_target,
         solar_cloud_transmission=environment.cloud_sun if environment else 1.0,
+        lunar_flux=lunar_flux,
         lunar=lunar,
         stars=stars,
         aurora=aurora,
@@ -1110,6 +1131,9 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     prog["skyRadiance"].value = 10
     sky.use(0)
     prog["skyView"].value = 0
+    (lunar_sky or sky).use(LUNAR_SKY_TEXTURE_UNIT)
+    prog["lunarSkyView"].value = LUNAR_SKY_TEXTURE_UNIT
+    prog["lunarSkyScale"].value = lunar_flux / 2.5
     sky.use(2)
     prog["detailMap"].value = 2
     prog["overlayMap"].value = 12
@@ -1271,6 +1295,8 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     prog.release()
     veil.release()
     sky.release()
+    if lunar_sky is not None:
+        lunar_sky.release()
     for texture in (atlas, brdf, source):
         texture.release()
     print(

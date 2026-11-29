@@ -245,7 +245,7 @@ def shared_water_shaders(tree, sky_image, normal, ray, world, moonlight):
     return body.outputs[0], emission.outputs[0]
 
 
-def apply_submerged_interface(material, world):
+def apply_submerged_interface(material, world, light_scale=1.0):
     tree = material.node_tree
     nodes, link = tree.nodes, tree.links.new
     geometry = nodes.new("ShaderNodeNewGeometry")
@@ -272,6 +272,7 @@ def apply_submerged_interface(material, world):
     link(sky.outputs[0], colour.inputs[1])
     colour.inputs[2].default_value = (*world.submerged.scatter_radiance(sun_up), 1)
     emission = nodes.new("ShaderNodeEmission")
+    emission.inputs["Strength"].default_value = light_scale
     link(colour.outputs[0], emission.inputs["Color"])
     light_path = nodes.new("ShaderNodeLightPath")
     transparent = nodes.new("ShaderNodeBsdfTransparent")

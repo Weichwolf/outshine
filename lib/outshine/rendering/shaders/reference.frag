@@ -11,6 +11,8 @@ const int kLandscapeCover=2;
 #include "environmentSampling.glsl"
 #include "archived_sky.glsl"
 uniform sampler2D skyView;
+uniform sampler2D lunarSkyView;
+uniform float lunarSkyScale;
 uniform sampler2D veil;
 uniform sampler2D detailMap;
 uniform vec3 detailScale;
@@ -270,12 +272,6 @@ float sunVisibility(vec3 position, vec3 normal) {
   return mix(regionalVisibility, localVisibility * outsideVisibility, localWeight);
 }
 
-vec3 reflectedSky(vec3 ray) {
-  ivec2 res=textureSize(skyView,0);
-  SkyViewSample s=skyViewSample(6360.,eyeKm,SkyViewLook(ray.z,skyLightViewCos(ray,vec3(0.,0.,1.),sun)), MediumLutSize(float(res.x),float(res.y)));
-  return texture(skyView,vec2(s.Uv.U,s.Uv.V)).rgb*(2.5/1.2)*solarIrradianceScale;
-}
-
 vec3 reflectedEnvironment(vec3 ray, vec3 flatRay, float lunarVisibility) {
   vec3 sky = archivedSky(skyRadiance, ray);
   sky += moonReflectionRadiance * lunarVisibility *
@@ -527,7 +523,7 @@ void main(){
     light = mix(bodyLight, reflectedEnvironment(ray, flatRay, lunarVisibility), waterFresnel(dot(n, view), waterIor));
   } else if (glassIor>1.) {
     vec3 ray=reflect(-view,n);
-    vec3 sky=reflectedSky(normalize(vec3(ray.xy,max(ray.z,.001))));
+    vec3 sky=archivedSky(skyRadiance, normalize(vec3(ray.xy,max(ray.z,.001))));
     vec3 environment=mix(vec3(.07,.065,.057),sky,smoothstep(-.23,.07,ray.z));
     light+=environment*brdfFresnel(f0,1.,nv);
   }
@@ -542,6 +538,12 @@ void main(){
       MediumLutSize(float(skySize.x), float(skySize.y)));
   vec3 airlight = texture(skyView, vec2(hazeUv.U, hazeUv.V)).rgb *
                   (2.5 / 1.2) * solarIrradianceScale;
+  if (lunarSkyScale > 0.) {
+    MediumUv lunarUv = skyViewAtmosphereSample(air.BottomRadiusKm, eyeKm,
+        SkyViewLook(ray.z, skyLightViewCos(ray, vec3(0., 0., 1.), moonDirection)),
+        MediumLutSize(float(skySize.x), float(skySize.y)));
+    airlight += texture(lunarSkyView, vec2(lunarUv.U, lunarUv.V)).rgb * (2.5 / 1.2) * lunarSkyScale;
+  }
   light = mix(airlight, light, transmission);
   if (visibilityLayers[0].z > 0.)
     light = mix(visibilityAirlight, light, exp(-visibilityDepth(ray, 0., distanceKm)));

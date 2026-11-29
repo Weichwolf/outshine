@@ -15,7 +15,7 @@ from outshine.rendering.water_transmission import (
 )
 
 
-def capture_transmission(world, direct_sun):
+def capture_transmission(world, direct_sun, light_scale=1.0):
     geometry = aperture_geometry(world, direct_sun)
     first = next(geometry, None)
     if first is None:
@@ -40,6 +40,7 @@ def capture_transmission(world, direct_sun):
             gpu.state.depth_test_set("LESS_EQUAL")
             gpu.state.depth_mask_set(True)
             for clip, light, triangles in chain((first,), geometry):
+                light[:, :3] *= light_scale
                 batch_for_shader(
                     shader,
                     "TRIS",

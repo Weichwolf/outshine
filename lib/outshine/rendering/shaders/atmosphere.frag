@@ -20,6 +20,8 @@ uniform float aerosolExtinction;
 uniform vec3 sun;
 uniform float sunHalfAngleRad;
 uniform float solarIrradianceScale;
+uniform float lunarSkyScale;
+uniform float lutLightVertical;
 uniform float solarDiskTransmission;
 uniform vec3 rightRay;
 uniform vec3 upRay;
@@ -27,7 +29,9 @@ uniform vec3 forward;
 uniform sampler2D transmittance;
 uniform sampler2D multiScatter;
 uniform sampler2D skyView;
+uniform sampler2D lunarSkyView;
 uniform sampler2D skyArchive;
+uniform bool useSkyArchive;
 uniform bool drawMoon;
 uniform vec3 moon;
 uniform vec3 moonRight;
@@ -58,7 +62,7 @@ void main() {
     colour=vec4(lum/(1.-transfer),1.);
   } else if(stage==2){
     SkyViewLook ray=skyViewParams(air,eyeKm,coord,size);
-    colour=vec4(mediumSkyRay(air,eyeKm,ray,sun.z,transmittance,multiScatter,kSkyViewSteps,
+    colour=vec4(mediumSkyRay(air,eyeKm,ray,lutLightVertical,transmittance,multiScatter,kSkyViewSteps,
       kMediumLuminanceSegment,kMediumGroundLiftKm),1.);
   } else if (stage == 5) {
     colour = vec4(cloudSun(air, eyeKm, cloudLightDirection, vec2(0.), 32));
@@ -87,16 +91,28 @@ void main() {
     SkyViewSample sampleAt=skyViewSample(air.BottomRadiusKm,eyeKm,
       SkyViewLook(dir.z,skyLightViewCos(dir,vec3(0.,0.,1.),sun)), MediumLutSize(float(res.x),float(res.y)));
     vec3 rgb=texture(skyView,vec2(sampleAt.Uv.U,sampleAt.Uv.V)).rgb;
+    vec3 lunarRgb = vec3(0.);
+    if (lunarSkyScale > 0. && (stage == 4 || !useSkyArchive)) {
+      SkyViewSample lunarAt = skyViewSample(air.BottomRadiusKm, eyeKm,
+          SkyViewLook(dir.z, skyLightViewCos(dir, vec3(0.,0.,1.), moon)),
+          MediumLutSize(float(res.x), float(res.y)));
+      lunarRgb = texture(lunarSkyView, vec2(lunarAt.Uv.U, lunarAt.Uv.V)).rgb * (2.5 / 1.2);
+    }
     if (stage == 4) {
       vec3 sky = rgb * (2.5 / 1.2);
       float cloudOpacity = 0.;
-      if (cloudKind != 0 && !sampleAt.HitsGround)
+      if (cloudKind != 0 && !sampleAt.HitsGround) {
         sky = cloudRadiance(air, eyeKm, dir, sun, sky, transmittance, cloudOpacity);
-      colour = vec4(sky * solarIrradianceScale, cloudOpacity);
+        if (lunarSkyScale > 0.) {
+          float lunarOpacity;
+          lunarRgb = cloudRadiance(air, eyeKm, dir, moon, lunarRgb, transmittance, lunarOpacity);
+        }
+      }
+      colour = vec4(sky * solarIrradianceScale + lunarRgb * lunarSkyScale, cloudOpacity);
       return;
     }
-    vec3 light = cloudKind != 0 ? archivedSky(skyArchive, dir)
-                               : rgb * (2.5 / 1.2) * solarIrradianceScale;
+    vec3 light = useSkyArchive ? archivedSky(skyArchive, dir)
+                               : rgb * (2.5 / 1.2) * solarIrradianceScale + lunarRgb * lunarSkyScale;
     if (solarDiskTransmission > 0. && !sampleAt.HitsGround && dot(dir,sun) > cos(sunHalfAngleRad)) {
       float solidAngle = 4. * OUTSHINE_PI * pow(sin(.5 * sunHalfAngleRad), 2.);
       vec3 diskAir = mediumTransmittanceToTop(air, MediumLook(eyeKm, dir.z), kTransmittanceSteps);
