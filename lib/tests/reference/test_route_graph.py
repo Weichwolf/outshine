@@ -1,7 +1,7 @@
 import unittest
 
 import numpy as np
-from outshine.transport.rail_routes import surface_rail_lines
+from outshine.transport.rail_routes import surface_rail_chains, surface_rail_lines
 from outshine.transport.route_graph import route_graph
 from outshine.transport.route_tiles import WORLD_CELLS
 
@@ -24,6 +24,23 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_outgoing_rail_legs_at_a_deck_end_stay_separate(self):
+        stock = way(1, [(32, 32), (96, 32)], RAIL)
+        branch = way(2, [(32, 32), (96, 48)], RAIL | {"service": "crossover"})
+        deck = way(3, [(6, 32), (32, 32)], RAIL | {"brunnel": "bridge", "layer": 1})
+        graph = route_graph({WEST: layer(stock, branch, deck, extent=128)})
+        stock_path, branch_path = [
+            path for path in graph.paths if not path.attributes.domain[2]
+        ]
+        [shared] = set(stock_path.nodes).intersection(branch_path.nodes)
+        self.assertFalse(graph.portals)
+        chains = tuple(surface_rail_chains(graph))
+        self.assertEqual(
+            {frozenset(chain) for chain in chains},
+            {frozenset(path.nodes) for path in (stock_path, branch_path)},
+        )
+        self.assertTrue(all(shared in (chain[0], chain[-1]) for chain in chains))
+
     def test_a_directed_road_continues_across_a_quantized_tile_seam(self):
         reverse = ROAD | {"oneway": -1}
         west = way(72, [(4, 4), (14, 4), (20, 5)], reverse)

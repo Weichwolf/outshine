@@ -178,7 +178,9 @@ class RailDiamondTest(unittest.TestCase):
             track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.paths).diamonds, ()
         )
 
-    def _crossover_fixture(self, *, ambiguous=False, middle=True, near_stock_end=False):
+    def _crossover_fixture(
+        self, *, ambiguous=False, middle=True, near_stock_end=False, connected=False
+    ):
         stock_levels = (48, 56, 64) if middle else (48, 64)
         tracks = [[(8, y), (120, y)] for y in stock_levels]
         if ambiguous:
@@ -190,6 +192,9 @@ class RailDiamondTest(unittest.TestCase):
                 [(8, 60), (124, 60)],
                 [(34, 47), (117, 59)],
             ]
+        if connected:
+            tracks[0].insert(1, (30, 48))
+            tracks[-1][0] = (30, 48)
         tags = {"class": "rail", "subclass": "rail"}
         ways = [way(i, track, tags) for i, track in enumerate(tracks, 1)]
         ways[-1]["properties"] = tags | {"service": "crossover"}
@@ -226,6 +231,25 @@ class RailDiamondTest(unittest.TestCase):
         graph, _, _, _ = self._crossover_fixture(ambiguous=True)
         self.assertIsNone(graph.rail_geometry)
         self.assertEqual(graph.rail_paths, graph.paths)
+
+    def test_crossover_with_a_mapped_joint_recovers_the_remaining_end(self):
+        fixture = self._crossover_fixture(middle=False, connected=True)
+        graph, courses, _, _ = fixture
+        [crossover] = graph.rail_geometry.crossovers
+        first, last = crossover.turnouts
+        self.assertEqual(sum(first in path.nodes for path in graph.paths), 2)
+        self.assertFalse(any(last in path.nodes for path in graph.paths))
+        self.assertEqual(sum(last in path.nodes for path in graph.rail_paths), 2)
+        layout = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
+        self.assertEqual(len(layout.turnouts), 2)
+        world = self._world(fixture, lambda xy: 0.01 * xy[:, 0])
+        ballast = indexed_surface_elevations(world["rail ballast"])
+        for turn in layout.turnouts:
+            stations = np.linspace(0.2, turn.branch.length - 0.2, 61)
+            xy = shapely.get_coordinates(
+                shapely.line_interpolate_point(turn.branch, stations)
+            )
+            self.assertTrue(np.isfinite(ballast(xy)).all())
 
     def test_crossover_uses_the_observed_intersection_inside_the_stock_end(self):
         fixture = self._crossover_fixture(middle=False, near_stock_end=True)

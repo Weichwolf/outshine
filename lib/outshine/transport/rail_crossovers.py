@@ -85,9 +85,9 @@ def _terminal(axis, side, cell, hosts, cells, tree, maximum):
     return choices[0] if len(choices) == 1 else None
 
 
-def _trace(axis, cell, hosts, cells, tree, maximum):
-    first = _terminal(axis, 0, cell, hosts, cells, tree, maximum)
-    last = _terminal(axis, -1, cell, hosts, cells, tree, maximum)
+def _trace(axis, cell, hosts, cells, tree, maximum, known):
+    first = known[0] or _terminal(axis, 0, cell, hosts, cells, tree, maximum)
+    last = known[1] or _terminal(axis, -1, cell, hosts, cells, tree, maximum)
     if first is None or last is None or first.host == last.host:
         return None
     if last.station - first.station < 2 * cell:
@@ -155,7 +155,12 @@ def recover_rail_crossovers(paths, cells):
         if i not in crossover_set and (axis := _axis(paths[i])) is not None:
             stock[paths[i].attributes.domain].append((i, axis))
     indices = {
-        domain: (ids, shapely.STRtree(lines), max(cells[i] for i in ids))
+        domain: (
+            ids,
+            {owner: index for index, owner in enumerate(ids)},
+            shapely.STRtree(lines),
+            max(cells[i] for i in ids),
+        )
         for domain, entries in stock.items()
         for ids, lines in [zip(*entries, strict=True)]
     }
@@ -167,14 +172,27 @@ def recover_rail_crossovers(paths, cells):
     for i in crossovers:
         path = paths[i]
         start, end = path.nodes[0], path.nodes[-1]
-        if any(n.cut is not None or len(incidence[n]) != 1 for n in (start, end)):
+        if start.cut is not None or end.cut is not None:
+            continue
+        neighbours = tuple(incidence[n] - {i} for n in (start, end))
+        if (neighbours[0] and neighbours[1]) or any(len(n) > 1 for n in neighbours):
             continue
         domain = path.attributes.domain
         if domain not in indices or (axis := _axis(path)) is None:
             continue
-        hosts, tree, largest = indices[domain]
+        hosts, lookup, tree, largest = indices[domain]
+        if any(n - lookup.keys() for n in neighbours):
+            continue
+        known = tuple(
+            _Contact(lookup[next(iter(owners))], shapely.Point(node.point), station)
+            if owners
+            else None
+            for owners, node, station in zip(
+                neighbours, (start, end), (0.0, axis.length), strict=True
+            )
+        )
         maximum = hypot(1, 1) * (cells[i] + largest) / 2
-        result = _trace(axis, cells[i], hosts, cells, tree, maximum)
+        result = _trace(axis, cells[i], hosts, cells, tree, maximum, known)
         if result is None:
             continue
         line, first, last, crossings = result
@@ -188,6 +206,7 @@ def recover_rail_crossovers(paths, cells):
                 n,
             )
             for contact, n in zip(contacts, nodes, strict=True)
+            if contact not in known
         )
         if any(incidence.get(n, set()) - {i, owner} for owner, _, n in staged):
             continue

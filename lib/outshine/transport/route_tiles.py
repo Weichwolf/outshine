@@ -42,6 +42,13 @@ def grid_point(longitude, latitude):
     )
 
 
+def opposing_spokes(origin, a, b):
+    half = WORLD_CELLS // 2
+    dx = (a[0] - origin[0] + half) % WORLD_CELLS - half
+    ex = (b[0] - origin[0] + half) % WORLD_CELLS - half
+    return dx * ex + (a[1] - origin[1]) * (b[1] - origin[1]) < 0
+
+
 def _clip_lines(coordinates, extent, core):
     points = tuple(
         point
