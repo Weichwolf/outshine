@@ -4,11 +4,13 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.transport.bridge_approaches import BridgeApproach, MappedBridgeRamp
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.transport.rail_parameters import BALLAST_DEPTH
+from outshine.transport.stacked_bridge_feeders import _feeders_clear
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.transport.viaducts import (
     LOWER_CLEARANCE,
@@ -24,6 +26,25 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_crossing_bridge_ramps_need_vehicle_clearance_across_both_lanes(self):
+        def approach(bounds, elevation, grade=0.0):
+            footprint = shapely.box(*bounds)
+            xy = np.asarray(footprint.exterior.coords)[:-1]
+            top = Mesh(
+                np.c_[xy, elevation + grade * xy[:, 1]],
+                np.array([[0, 1, 2], [0, 2, 3]]),
+            )
+            return SimpleNamespace(footprint=footprint, top=top, slab_depth=0.5)
+
+        lower = approach((-15, -3, 15, 3), 0.0)
+        bounds = (-2, -10, 2, 10)
+        upper = approach(bounds, VEHICLE_CLEARANCE_M + 0.6)
+        self.assertTrue(_feeders_clear(lower, upper))
+        self.assertTrue(_feeders_clear(upper, lower))
+        self.assertFalse(
+            _feeders_clear(lower, approach(bounds, VEHICLE_CLEARANCE_M + 0.6, 0.1))
+        )
+
     @staticmethod
     def _elevated_ramp(crossing=None):
         mouth = (-50, 0)

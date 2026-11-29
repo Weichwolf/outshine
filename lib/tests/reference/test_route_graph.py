@@ -68,6 +68,47 @@ class RouteGraphTest(unittest.TestCase):
             )
         )
 
+    def test_bridge_exit_through_a_fork_needs_one_traced_deck_connection(self):
+        road = ROAD | {"oneway": 1}
+        lower = road | {"brunnel": "bridge", "layer": 1}
+        upper = road | {"brunnel": "bridge", "layer": 3}
+        ways = (
+            way(1, [(3, 8), (7, 8)], upper),
+            way(2, [(7, 8), (10, 8), (13, 8)], lower),
+            way(3, [(10, 3), (10, 8)], lower),
+            way(4, [(13, 8), (15, 8)], road),
+        )
+        project = lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
+        graph = route_graph({WEST: layer(*ways)})
+        deck = next(p for p in graph.paths if p.attributes.domain[1] == 3)
+        start, end = project(*np.asarray([geography(n.point) for n in deck.nodes]).T)
+        side = end[0] - start[0]
+        outline = shapely.box(
+            start[0] - 10, start[1] - 2 * side, (start[0] + end[0]) / 2, start[1] + side
+        )
+        ((exit_lane,),) = mapped_bridge_feeders(
+            graph, project, mapped_approaches(graph, project), 3, outline
+        )
+        self.assertTrue(exit_lane.outbound)
+        self.assertTrue(exit_lane.ground.exit)
+        self.assertFalse(exit_lane.ground.entry)
+        np.testing.assert_array_equal(exit_lane.axis.coords[-1], start)
+
+        branch = (
+            way(5, [(3, 3), (7, 3)], upper),
+            way(6, [(7, 3), (10, 3)], lower),
+        )
+        graph = route_graph({WEST: layer(*ways, *branch)})
+        self.assertFalse(
+            mapped_bridge_feeders(
+                graph,
+                project,
+                mapped_approaches(graph, project),
+                3,
+                outline,
+            )
+        )
+
     def test_directed_bridge_ramp_joins_observed_endpoints_across_layers(self):
         road = ROAD | {"oneway": 1}
         lower = road | {"brunnel": "bridge", "layer": 1}
