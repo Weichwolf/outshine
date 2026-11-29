@@ -12,9 +12,10 @@ from outshine.transport.elevated_rail import BALLAST_DEPTH
 from outshine.transport.heights import _gradient_weights
 from outshine.transport.passage_pavement import triangle_weights
 from outshine.transport.rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
-from outshine.transport.rail_hardware import RailRecipe
+from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
 from outshine.transport.road_tunnels import LINING_DEPTH
 from outshine.transport.tram_grades import _corridor_faces
+from outshine.transport.viaducts import LOWER_CLEARANCE
 
 SPACING_M = 1.8
 
@@ -37,7 +38,16 @@ def tunnel_roof_contacts(tunnel, tree):
     return face, xy, floor
 
 
-def fit_shared_ballast(outline, courses, terrain, tunnels):
+def overpass_ballast_limits(overpasses, triangles):
+    clearance = LOWER_CLEARANCE["rail"] + RAIL_TOP_ABOVE_BED
+    for deck in overpasses:
+        face = triangles.query(deck.footprint, "intersects")
+        overlap = shapely.intersection(triangles.geometries[face], deck.footprint)
+        xy, owner = shapely.get_coordinates(overlap, return_index=True)
+        yield face[owner], xy, deck.soffit(xy) - clearance
+
+
+def fit_shared_ballast(outline, courses, terrain, tunnels, *, overpasses=()):
     minimum, maximum = np.asarray(outline.bounds).reshape(2, 2)
     if (
         len(courses) > 64
@@ -74,6 +84,8 @@ def fit_shared_ballast(outline, courses, terrain, tunnels):
         rows = face_rows(face, np.einsum("fi,fij->fj", axis, gradients[face]))
         constrain(rows, MAXIMUM_RAIL_GRADE)
         constrain(-rows, MAXIMUM_RAIL_GRADE)
+    for face, points, ceiling in overpass_ballast_limits(overpasses, tree):
+        constrain(face_rows(face, triangle_weights(surface[face], points)), ceiling)
 
     roof_rows, roof_floor = [], []
     for tunnel in tunnels:
