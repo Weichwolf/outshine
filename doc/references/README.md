@@ -286,13 +286,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
 
 - **Unbefestigte Fahrspuren in trockenen Offenlandschaften**. Die
   Aufnahmen aus Hustai zeigen freiliegenden Boden in den Radspuren und
-  stellenweise Gras in der Mitte. Im Wadi Rum zeichnen sich flache Rinnen und
-  aufgeworfener Sand im selben Material wie das Gelände ab. Auf einem
+  stellenweise Gras in der Mitte. In Bulgan fächern sich die Spuren in mehrere
+  Fahrkorridore mit unterschiedlich stark abgetragenem Bewuchs auf. Im Wadi
+  Rum zeichnen sich flache Rinnen und aufgeworfener Sand im selben Material
+  wie das Gelände ab. Nahe Lawrence Spring überlagern sich mehrere Spuren. Auf einem
   geschotterten Zufahrtsabschnitt im Valle de la Luna sind dagegen Körnung
   und Straßenkante sichtbar. Die Fotos dienen als Referenz für Spurtiefe,
   Bewuchs, Randübergänge und die Wahl eines eigenen Belags.
   [Hustai-Feldaufnahme](https://commons.wikimedia.org/wiki/File:Hustai_National_Park_20.JPG) ·
   [Hustai, sandiger Abschnitt](https://commons.wikimedia.org/wiki/File:Hustai_National_Park_14.JPG) ·
+  [Bulgan, Fahrkorridore](https://www.flickr.com/photos/151887236@N05/25711728318/) ·
+  [Wadi Rum, Spuren bei Lawrence Spring](https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_15.JPG) ·
   [Wadi Rum, Nahaufnahme](https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_10.JPG) ·
   [Wadi Rum, Talblick](https://commons.wikimedia.org/wiki/File:View_down_Rum_Valley_with_tire_tracks.jpg) ·
   [Wadi Rum, unterschiedlich stark befahrene Sandspuren](https://commons.wikimedia.org/wiki/File:Tire_tracks_in_the_Wadi_Rum_valley.jpg) ·
