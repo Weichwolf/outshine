@@ -221,7 +221,9 @@ def ground_cover_constraints(pavement, terrain, height, vertices, faces):
     )
 
 
-def floor_constraints(section, end_grades=None):
+def floor_constraints(
+    section, end_grades=None, *, clearance=(MINIMUM_CLEARANCE, PREFERRED_CLEARANCE)
+):
     pavement, cover = section.pavement, section.overlap
     target = pavement.prior
     count = len(target)
@@ -230,7 +232,7 @@ def floor_constraints(section, end_grades=None):
         limits[0] = target[0], target[0]
         limits[-1] = target[-1], target[-1]
     limits.extend([(0, None)] * count)
-    limits.append((MINIMUM_CLEARANCE, PREFERRED_CLEARANCE))
+    limits.append(clearance)
     rows, columns, data, values = [], [], [], []
 
     def bound(indices, coefficients, value):
@@ -273,12 +275,14 @@ def floor_constraints(section, end_grades=None):
     return matrix, np.asarray(values), limits, selected
 
 
-def fit_floor(section, end_grades, terrain, earthwork):
-    matrix, values, limits, selected = floor_constraints(section, end_grades)
+def fit_floor(section, end_grades, terrain, earthwork, clearance):
+    matrix, values, limits, selected = floor_constraints(
+        section, end_grades, clearance=clearance
+    )
     count = len(section.station)
     cover = section.overlap
     if earthwork is not None:
-        bounds = [*limits[:-1], (MINIMUM_CLEARANCE, MINIMUM_CLEARANCE)]
+        bounds = [*limits[:-1], (clearance[0], clearance[0])]
         fitted = fit_cover_lift(
             matrix,
             values,
@@ -299,12 +303,16 @@ def fit_floor(section, end_grades, terrain, earthwork):
         "method": "highs",
         "options": {"time_limit": 2.0},
     }
+    cost = np.r_[np.zeros(count), np.ones(count), 0]
+    if clearance[0] == clearance[1]:
+        fit = linprog(cost, bounds=limits, **options)
+        return (fit.x[:count], clearance[0], None) if fit.success else None
     capacity = linprog(np.r_[np.zeros(2 * count), -1], bounds=limits, **options)
     if not capacity.success:
         return None
     clearance = float(capacity.x[-1])
     limits[-1] = (clearance, clearance)
-    fit = linprog(np.r_[np.zeros(count), np.ones(count), 0], bounds=limits, **options)
+    fit = linprog(cost, bounds=limits, **options)
     return (fit.x[:count] if fit.success else capacity.x[:count]), clearance, None
 
 
@@ -355,6 +363,8 @@ def fit_tunnel(
     height,
     lattice,
     frozen,
+    *,
+    clearance=(MINIMUM_CLEARANCE, PREFERRED_CLEARANCE),
 ):
     section = prepare_tunnel(
         line,
@@ -380,7 +390,7 @@ def fit_tunnel(
         if frozen is not None
         else None
     )
-    fit = fit_floor(section, end_grades, lattice, earthwork)
+    fit = fit_floor(section, end_grades, lattice, earthwork, clearance)
     if fit is None:
         return None
     z, clearance, lift = fit

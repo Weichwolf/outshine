@@ -13,6 +13,15 @@ from outshine.world.scene import support_height
 from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
+def metric(longitude, latitude):
+    tile_size = WORLD_CELLS >> WEST[0]
+    origin = (np.array(WEST[1:]) + 0.5) * tile_size
+    points = np.array(
+        [grid_point(lon, lat) for lon, lat in zip(longitude, latitude, strict=True)]
+    )
+    return (points - origin) * (128 / tile_size) * [1, -1]
+
+
 class PedestrianTunnelTest(unittest.TestCase):
     def test_mapped_approaches_form_a_stair_accessed_rail_underpass(self):
         foot = {"class": "path", "subclass": "footway"}
@@ -23,22 +32,11 @@ class PedestrianTunnelTest(unittest.TestCase):
             way(3, [(81, 64), (118, 64)], foot),
             way(4, [(64, 25), (64, 103)], rail),
         ]
-        tile_size = WORLD_CELLS >> WEST[0]
-        origin = (np.array(WEST[1:]) + 0.5) * tile_size
-
-        def project(longitude, latitude):
-            points = np.array(
-                [
-                    grid_point(lon, lat)
-                    for lon, lat in zip(longitude, latitude, strict=True)
-                ]
-            )
-            return (points - origin) * (128 / tile_size) * [1, -1]
 
         def source():
             return SimpleNamespace(
                 height=lambda xy: np.zeros(len(xy)),
-                metric=project,
+                metric=metric,
                 transport_graph=route_graph({WEST: layer(*ways, extent=128)}),
                 features=[
                     (
@@ -91,3 +89,46 @@ class PedestrianTunnelTest(unittest.TestCase):
         )
         ways[1]["properties"] |= {"wheelchair": "yes"}
         self.assertFalse(assemble(source(), 58).pedestrian_tunnels)
+
+    def test_parallel_mapped_footway_uses_a_continuous_grade_below_tracks(self):
+        foot = {"class": "path", "subclass": "footway"}
+        tunnel = {"brunnel": "tunnel", "layer": -1}
+        ways = [
+            way(1, [(1, 68), (34, 68)], foot),
+            way(2, [(34, 68), (94, 68)], foot | tunnel),
+            way(3, [(94, 68), (127, 68)], foot),
+            way(4, [(34, 63), (94, 63)], {"class": "secondary"} | tunnel),
+            way(5, [(64, 26), (64, 103)], {"class": "rail", "subclass": "rail"}),
+        ]
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            metric=metric,
+            transport_graph=route_graph({WEST: layer(*ways, extent=128)}),
+            features=[
+                (
+                    "transportation",
+                    shapely.LineString(
+                        (np.asarray(entry["geometry"]["coordinates"]) - 64) * [1, -1]
+                    ),
+                    entry["properties"],
+                )
+                for entry in ways
+            ],
+        )
+        meshes = assemble(source, 63)
+        [passage] = meshes.pedestrian_tunnels
+        self.assertFalse(passage.stairs)
+        self.assertEqual(len(shapely.get_parts(passage.openings)), 2)
+        for y in (-4.7, -4.0, -3.3):
+            floor = [
+                support_height(meshes["sidewalk"], (x, y)).min()
+                for x in np.linspace(-62.5, 62.5, 251)
+            ]
+            self.assertLessEqual(np.max(abs(np.diff(floor))) / 0.5, 0.08001)
+            self.assertAlmostEqual(floor[0], 0.0)
+            self.assertAlmostEqual(floor[-1], 0.0)
+            ceiling = support_height(meshes["bridge deck"], (0, y)).min()
+            self.assertAlmostEqual(ceiling - floor[125], HEADROOM)
+            self.assertGreater(
+                support_height(meshes["rail ballast"], (0, y)).max(), ceiling
+            )
