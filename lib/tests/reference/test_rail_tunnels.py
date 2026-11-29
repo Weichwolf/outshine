@@ -165,20 +165,22 @@ class RailTunnelTest(unittest.TestCase):
         for y in (-4, 4):
             self.assertTrue(np.isfinite(ballast(np.c_[x, np.full_like(x, y)])).all())
 
-    def test_covered_bore_remains_enclosed_beyond_the_scene_crop(self):
+    def test_covered_bore_remains_traversable_beyond_the_scene_crop(self):
         scene = self._scene((64,), 8)
         scene.height = lambda xy: np.clip(27 - abs(xy[:, 0]), 0, 8)
         self._crop_rail_graph(scene)
         radius = 10
         world = assemble(scene, radius)
         [tunnel] = world.rail_tunnels
-        outside = [(x, 0) for x in (-14, 14)]
+        x = np.r_[np.linspace(-17, -11, 25), np.linspace(11, 17, 25)]
+        outside = np.c_[x, np.zeros_like(x)]
         roof = indexed_surface_elevations(world["bridge deck"])(outside)
         floor = indexed_surface_elevations(world["rail ballast"])(outside)
         np.testing.assert_allclose(roof - floor, tunnel.bore.clearance)
-        self.assertLessEqual(
-            np.max(abs(np.asarray(world["rail head"][0])[:, 0])), radius
-        )
+        rail = indexed_surface_elevations(world["rail head"])
+        for y in (-0.75, 0.75):
+            self.assertTrue(np.all(rail(np.c_[x, np.full_like(x, y)]) > floor))
+        self.assertTrue(np.all(np.isneginf(rail([[-41, 0.75], [41, 0.75]]))))
 
     def test_cover_fit_preserves_rail_ties_when_the_hill_is_too_low(self):
         meshes = assemble(self._scene((60,), 3), 61)
