@@ -17,7 +17,7 @@ from outshine.places.sources import (
     tile_tuple,
 )
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
-from outshine.transport.bridge_approaches import mapped_approaches
+from outshine.transport.bridge_approaches import mapped_approaches, mapped_bridge_ramps
 from outshine.transport.rail_routes import surface_rail_courses, surface_rail_lines
 from outshine.transport.route_graph import route_graph
 from outshine.transport.route_tiles import geography, grid_point
@@ -169,16 +169,23 @@ class LocalScene:
         return approaches
 
     @cached_property
-    def road_bridge_context(self):
-        transport = {
+    def _road_transport(self):
+        return {
             tile: layers["transportation"]
             for tile, layers in self.road_terrain.vectors.items()
             if "transportation" in layers
         }
-        approaches = mapped_approaches(route_graph(transport), self.metric)
+
+    @cached_property
+    def _road_route_graph(self):
+        return route_graph(self._road_transport)
+
+    @cached_property
+    def road_bridge_context(self):
+        approaches = mapped_approaches(self._road_route_graph, self.metric)
         features = [
             (line, tags)
-            for tile, layer in transport.items()
+            for tile, layer in self._road_transport.items()
             for _, line, tags in self.metric_features(
                 {"tile": tile}, ("transportation",), {"transportation": layer}
             )
@@ -189,6 +196,12 @@ class LocalScene:
         ]
         features.extend((line, {"class": "transit"}) for line in self.street_tram_lines)
         return approaches, features
+
+    @cached_property
+    def road_bridge_ramps(self):
+        return mapped_bridge_ramps(
+            self._road_route_graph, self.metric, self.road_bridge_context[0]
+        )
 
     @cached_property
     def rail_context_graph(self):

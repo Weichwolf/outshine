@@ -1,6 +1,7 @@
 import unittest
 
 import numpy as np
+from outshine.transport.bridge_approaches import mapped_approaches, mapped_bridge_ramps
 from outshine.transport.rail_routes import surface_rail_chains, surface_rail_lines
 from outshine.transport.route_graph import route_graph
 from outshine.transport.route_tiles import WORLD_CELLS
@@ -24,6 +25,36 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_directed_bridge_ramp_joins_observed_endpoints_across_layers(self):
+        road = ROAD | {"oneway": 1}
+        lower = road | {"brunnel": "bridge", "layer": 1}
+        upper = road | {"brunnel": "bridge", "layer": 3}
+        street = way(1, [(2, 8), (4, 8)], road)
+        ramp = way(2, [(4, 8), (7, 8)], lower)
+        approach = way(3, [(7, 8), (9, 8)], lower)
+        deck = way(4, [(9, 8), (14, 8)], upper)
+        overpass = way(
+            5, [(9, 3), (9, 8), (9, 14)], ROAD | {"brunnel": "bridge", "layer": 2}
+        )
+        graph = route_graph({WEST: layer(street, ramp, approach, deck, overpass)})
+        (joint,) = graph.bridge_joints
+        edges = set(graph.connections("motor"))
+        self.assertIn((joint.lower, joint.upper), edges)
+        self.assertNotIn((joint.upper, joint.lower), edges)
+        self.assertNotIn((graph.paths[-1].nodes[1], joint.upper), edges)
+        project = lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
+        (mapped,) = mapped_bridge_ramps(
+            graph, project, mapped_approaches(graph, project)
+        ).values()
+        self.assertEqual(mapped.layer, 1)
+        self.assertEqual(len(mapped.points), 3)
+        self.assertTrue(mapped.entry)
+        self.assertFalse(mapped.exit)
+        fork = way(6, [(8, 5), (9, 8)], lower)
+        self.assertFalse(
+            route_graph({WEST: layer(street, ramp, approach, deck, fork)}).bridge_joints
+        )
+
     def test_outgoing_rail_legs_at_a_deck_end_stay_separate(self):
         stock = way(1, [(32, 32), (96, 32)], RAIL)
         branch = way(2, [(32, 32), (96, 48)], RAIL | {"service": "crossover"})

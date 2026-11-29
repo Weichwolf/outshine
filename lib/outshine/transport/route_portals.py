@@ -22,6 +22,15 @@ class RoutePortal:
     exit_modes: frozenset[str]
 
 
+@dataclass(frozen=True, slots=True)
+class RouteBridgeJoint:
+    lower: RouteNode
+    upper: RouteNode
+    lower_next: tuple[int, int]
+    to_upper: bool
+    to_lower: bool
+
+
 def _structure_end(node):
     _, level, role, floor, indoor = node.domain
     if node.cut is not None or level is None or floor or indoor:
@@ -103,3 +112,38 @@ def route_portals(paths):
             candidates.extend(choices)
     counts = Counter(portal.ground for portal in candidates)
     return tuple(portal for portal in candidates if counts[portal.ground] == 1)
+
+
+def route_bridge_joints(paths):
+    ends = {
+        node
+        for path in paths
+        if path.attributes.domain[0] == "land"
+        and path.attributes.domain[2] == "bridge"
+        and "motor" in path.attributes.public_modes
+        for node in (path.nodes[0], path.nodes[-1])
+        if _structure_end(node) and node.domain[1] > 0
+    }
+    by_point = defaultdict(list)
+    for node in sorted(ends, key=lambda node: (node.point, node.domain[1])):
+        by_point[node.point].append(node)
+    spokes = _spokes(paths, ends)
+    surface = {
+        node.point for node in spokes if node.domain == ("land", 0, "", "", False)
+    }
+    joints = []
+    for point, nodes in by_point.items():
+        if len(nodes) != 2 or point in surface:
+            continue
+        lower, upper = nodes
+        if len(spokes[lower]) != 1 or len(spokes[upper]) != 1:
+            continue
+        ((near, (lower_arrive, lower_leave)),) = spokes[lower].items()
+        ((far, (upper_arrive, upper_leave)),) = spokes[upper].items()
+        if not opposing_spokes(point, near, far):
+            continue
+        to_upper = "motor" in lower_arrive & upper_leave
+        to_lower = "motor" in upper_arrive & lower_leave
+        if to_upper or to_lower:
+            joints.append(RouteBridgeJoint(lower, upper, near, to_upper, to_lower))
+    return tuple(joints)
