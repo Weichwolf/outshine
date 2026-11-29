@@ -7,7 +7,7 @@ from outshine.rendering.water_reflection import camera_axes
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.waterline_plants import LILY_UNDERSIDE
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
-from outshine.water.optics import body_optics, daylight
+from outshine.water.optics import body_optics, daylight, water_path_terms
 from outshine.water.rock_bed import ROCK_BED_MATERIAL
 from outshine.water.shore_grade import smoothstep
 
@@ -190,7 +190,6 @@ def aperture_geometry(world, direct_sun):
                 level - vertices[:, 2],
                 distance,
                 cosine,
-                sun_inside[2],
                 world.sun[2],
                 direct_sun,
                 optics,
@@ -204,7 +203,6 @@ def submerged_light(
     depth,
     distance,
     cosine,
-    underwater_sun_up,
     sun_up,
     direct_sun,
     optics,
@@ -215,15 +213,10 @@ def submerged_light(
     if blend is not None:
         _, overlay, _ = surface_properties(GROUND_BLENDS[name])
         reflectance = reflectance + blend[:, None] * (np.asarray(overlay) - reflectance)
-    depth = np.maximum(0, depth[:, None])
-    extinction = np.asarray(optics.extinction)
-    through = np.exp(-distance[:, None] * extinction)
-    sun_filter = np.exp(-depth * extinction / underwater_sun_up)
-    ambient = (0.25 * daylight(sun_up)) * np.exp(-depth * extinction * 1.4)
+    through, incident, veil = water_path_terms(distance, 0, depth, optics)
+    ambient = 0.25 * daylight(sun_up)
     beam = (
-        np.asarray(direct_sun) * cosine[:, None] * sun_filter * (0.96 / np.pi)
-        if sun_up > 0
-        else 0
+        np.asarray(direct_sun) * cosine[:, None] * (0.96 / np.pi) if sun_up > 0 else 0
     )
     scatter = np.asarray(optics.scatter) * daylight(sun_up)
-    return reflectance * (beam + ambient) * through + scatter * (1 - through)
+    return reflectance * (beam + ambient) * incident * through + scatter * veil

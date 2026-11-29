@@ -10,6 +10,13 @@ import shapely
 class WaterOptics:
     extinction: tuple[float, float, float]
     scatter: tuple[float, float, float]
+    downwelling: tuple[float, float, float] | None = None
+
+    @property
+    def diffuse_extinction(self):
+        if self.downwelling is not None:
+            return self.downwelling
+        return tuple(0.55 * value for value in self.extinction)
 
 
 DEFAULT_OPTICS = WaterOptics((0.95, 0.60, 0.44), (0.034, 0.105, 0.110))
@@ -39,8 +46,19 @@ def optics_profiles(recipes):
             extinction = tuple(
                 float(value) for value in (1.7 / secchi) * np.array([1.34, 1, 1.10])
             )
+        downwelling = None
+        if "downwelling_rgb_m_inv" in row:
+            downwelling = tuple(map(float, row["downwelling_rgb_m_inv"]))
+            if (
+                len(downwelling) != 3
+                or not np.isfinite(downwelling).all()
+                or min(downwelling) <= 0
+            ):
+                raise ValueError(
+                    "water downwelling attenuation requires three positive RGB coefficients"
+                )
         profiles[row["water_class"], str(row["source_id"])] = WaterOptics(
-            extinction, (0.045, 0.140, 0.128)
+            extinction, (0.045, 0.140, 0.128), downwelling
         )
     return profiles
 
@@ -63,6 +81,7 @@ def water_contact(source, bodies, xy):
 class SubmergedView:
     depth: float
     optics: WaterOptics
+    surface_slope: tuple[float, float] = (0.0, 0.0)
 
     def scatter_radiance(self, sun_up):
         return tuple(value * daylight(sun_up) for value in self.optics.scatter)
@@ -70,3 +89,24 @@ class SubmergedView:
 
 def daylight(sun_up):
     return float(np.clip(0.07 + 1.2 * sun_up, 0.02, 1.0))
+
+
+def water_path_terms(distance, eye_depth, hit_depth, optics):
+    """Return view transmission, incident light and integrated veil in RGB."""
+    eye_depth = np.maximum(0, np.asarray(eye_depth))[..., None]
+    hit_depth = np.maximum(0, np.asarray(hit_depth))[..., None]
+    optical_length = np.maximum(0, np.asarray(distance))[..., None] * optics.extinction
+    diffuse = np.asarray(optics.diffuse_extinction)
+    transmission = np.exp(-optical_length)
+    incident = np.exp(-hit_depth * diffuse)
+    start = np.exp(-eye_depth * diffuse)
+    end = transmission * incident
+    delta = np.abs(optical_length + (hit_depth - eye_depth) * diffuse)
+    # This is the integral of the depth-dependent source along the ray.
+    # At equal endpoint integrands its mean tends to their common value.
+    mean = np.where(
+        delta < 1e-4,
+        np.sqrt(start * end),
+        np.abs(start - end) / np.maximum(delta, 1e-4),
+    )
+    return transmission, incident, optical_length * mean

@@ -302,6 +302,9 @@ def reference_water(source, transport, domain, radius, controls):
 class ReferenceScene:
     def __init__(self, place, config):
         cache = config["source_cache"]
+        self.exposure_ev = float(place.get("exposure_ev", 0.0))
+        if not math.isfinite(self.exposure_ev):
+            raise ValueError("camera exposure requires finite compensation in stops")
         pins = config.get("source_pins")
         self.source = LocalScene(
             place, config["source_snapshot"], cache, 250, pins=pins
@@ -611,8 +614,13 @@ class ReferenceScene:
         self.submerged = None
         if contact is not None and z < contact[0]:
             level, body = contact
+            probes = np.asarray(xy) + np.array(
+                ((1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0))
+            )
+            grades = body.heights(self.source, probes).reshape(2, 2)
+            slope = tuple(0.5 * (grades[:, 0] - grades[:, 1]))
             self.submerged = SubmergedView(
-                level - z, body_optics(body, self.water_optics)
+                level - z, body_optics(body, self.water_optics), slope
             )
         surface_weather = place.get("surface_weather", config.get("surface_weather"))
         self.clouds = cloud_profile(

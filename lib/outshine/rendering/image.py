@@ -21,6 +21,7 @@ class Camera:
     height_m: float = 1.7
     vertical_fov_deg: float = 54.0
     above_ground: bool = True
+    exposure_ev: float = 0.0
 
     def __post_init__(self):
         if (
@@ -34,6 +35,7 @@ class Camera:
                         self.pitch_deg,
                         self.height_m,
                         self.vertical_fov_deg,
+                        self.exposure_ev,
                     ),
                 )
             )
@@ -64,6 +66,7 @@ def render_png(
 ):
     """Render a geographic view. Camera height is above solved ground by default.
 
+    Camera exposure adds stops to the selected renderer's display preset.
     Cloudy views can use a surface weather sample with elevation_m, temperature_c
     and dew_point_c to estimate the cloud base from the same station for all poses.
     The optional V-band night sky brightness is in magnitudes per square arcsecond.
@@ -78,6 +81,7 @@ def render_png(
         "heading_deg": camera.heading_deg,
         "pitch_deg": camera.pitch_deg,
         "vertical_fov_deg": camera.vertical_fov_deg,
+        "exposure_ev": camera.exposure_ev,
         "weather": weather,
     }
     if not camera.above_ground:

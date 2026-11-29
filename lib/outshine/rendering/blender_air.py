@@ -243,19 +243,76 @@ def configure_submerged(scene, world, surface_filter):
     position = tree.nodes.new("ShaderNodeSeparateXYZ")
     tree.links.new(surface.outputs["Position"], position.inputs[0])
     squared = 0.0
-    for axis, origin in zip(("X", "Y", "Z"), world.eye, strict=True):
-        delta = math_node(tree, "SUBTRACT", position.outputs[axis], origin)
+    offsets = tuple(
+        math_node(tree, "SUBTRACT", position.outputs[axis], origin)
+        for axis, origin in zip(("X", "Y", "Z"), world.eye, strict=True)
+    )
+    for delta in offsets:
         squared = math_node(tree, "MULTIPLY_ADD", delta, delta, squared)
     distance = math_node(tree, "SQRT", squared)
     background = math_node(
         tree, "GREATER_THAN", surface.outputs["Depth"], scene.camera.data.clip_end
     )
     distance = math_node(tree, "MULTIPLY_ADD", background, 1000, distance)
-    scatter = (*world.submerged.scatter_radiance(world.sun[2]), 1)
-    water = attenuate_colour(
-        tree, colour, scatter, distance, 0, world.submerged.optics.extinction
+    view = world.submerged
+    depth = math_node(tree, "SUBTRACT", view.depth, offsets[2])
+    for offset, slope in zip(offsets[:2], view.surface_slope, strict=True):
+        depth = math_node(tree, "MULTIPLY_ADD", offset, slope, depth)
+    depth = math_node(tree, "MAXIMUM", depth, 0)
+    depth = math_node(
+        tree,
+        "MULTIPLY_ADD",
+        background,
+        math_node(tree, "SUBTRACT", view.depth, depth),
+        depth,
     )
+    water = underwater_transport(tree, colour, distance, depth, view, world.sun[2])
     tree.links.new(water, tree.nodes.new("NodeGroupOutput").inputs["Image"])
+
+
+def underwater_transport(tree, colour, distance, depth, view, sun_up):
+    surface = tree.nodes.new("CompositorNodeSeparateColor")
+    result = tree.nodes.new("CompositorNodeCombineColor")
+    tree.links.new(colour, surface.inputs["Image"])
+    for channel, beam, diffuse, scatter in zip(
+        ("Red", "Green", "Blue"),
+        view.optics.extinction,
+        view.optics.diffuse_extinction,
+        view.scatter_radiance(sun_up),
+        strict=True,
+    ):
+        tau = math_node(tree, "MULTIPLY", distance, beam)
+        start = np.exp(-diffuse * view.depth)
+        end = math_node(
+            tree,
+            "EXPONENT",
+            math_node(
+                tree,
+                "MULTIPLY_ADD",
+                depth,
+                -diffuse,
+                math_node(tree, "MULTIPLY", tau, -1),
+            ),
+        )
+        difference = math_node(tree, "SUBTRACT", depth, view.depth)
+        delta = math_node(
+            tree, "ABSOLUTE", math_node(tree, "MULTIPLY_ADD", difference, diffuse, tau)
+        )
+        denominator = math_node(tree, "MAXIMUM", delta, 1e-4)
+        magnitude = math_node(tree, "ABSOLUTE", math_node(tree, "SUBTRACT", start, end))
+        mean = math_node(tree, "DIVIDE", magnitude, denominator)
+        equal = math_node(tree, "LESS_THAN", delta, 1e-4)
+        limit = math_node(tree, "SQRT", math_node(tree, "MULTIPLY", start, end))
+        mean = math_node(
+            tree, "MULTIPLY_ADD", equal, math_node(tree, "SUBTRACT", limit, mean), mean
+        )
+        airlight = math_node(
+            tree, "MULTIPLY", mean, math_node(tree, "MULTIPLY", tau, scatter)
+        )
+        light = math_node(tree, "MULTIPLY_ADD", surface.outputs[channel], end, airlight)
+        tree.links.new(light, result.inputs[channel])
+    tree.links.new(surface.outputs["Alpha"], result.inputs["Alpha"])
+    return result.outputs["Image"]
 
 
 def configure_aerial(
