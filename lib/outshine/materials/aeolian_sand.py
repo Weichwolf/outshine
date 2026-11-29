@@ -15,24 +15,45 @@ class SandProfile:
     tread: str
     dry: tuple[float, float, float]
     wet: tuple[float, float, float] | None = None
+    transition_m: float = 0.0
+
+    @property
+    def tread_margin(self):
+        return f"{self.tread} margin"
 
     @property
     def surfaces(self):
-        return {
+        surfaces = {
             self.sand: (self.dry, 0.91),
             self.tread: (tuple(channel * 0.93 for channel in self.dry), 0.88),
         }
+        if self.transition_m:
+            surfaces[self.tread_margin] = surfaces[self.tread]
+        return surfaces
 
 
 SAND_PROFILES = {
-    103: SandProfile("namib dune sand", "namib sand tread", (0.52, 0.220, 0.093)),
-    485: SandProfile(
+    "namib-dune": SandProfile(
+        "namib dune sand", "namib sand tread", (0.52, 0.220, 0.093)
+    ),
+    "restinga-dune": SandProfile(
         "restinga dune sand",
         "restinga sand tread",
         (0.67, 0.602, 0.485),
         (0.35, 0.285, 0.216),
     ),
+    "gypsum-dune": SandProfile(
+        "gypsum sand", "gypsum sand tread", (0.73, 0.704, 0.651), transition_m=9.0
+    ),
+    "volcaniclastic-dune": SandProfile(
+        "volcaniclastic sand",
+        "volcaniclastic sand tread",
+        (0.46, 0.420, 0.357),
+        (0.235, 0.205, 0.165),
+        transition_m=3.6,
+    ),
 }
+ECOREGION_SAND = {103: "namib-dune", 485: "restinga-dune"}
 
 
 def mapped_sand(features):

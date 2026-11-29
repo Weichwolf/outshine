@@ -163,8 +163,18 @@ GROUND_BLENDS = {
     "patagonian unpaved road": "patagonian gravel soil",
     "mojave unpaved road": "mojave gravelly sand",
     "mojave footpath": "mojave gravelly sand",
-    DRY_CLAY: SAND_PROFILES[103].sand,
+    DRY_CLAY: SAND_PROFILES["namib-dune"].sand,
     **{profile.tread: profile.sand for profile in SAND_PROFILES.values()},
+    **{
+        profile.sand: "ground"
+        for profile in SAND_PROFILES.values()
+        if profile.transition_m
+    },
+    **{
+        profile.tread_margin: "unpaved path"
+        for profile in SAND_PROFILES.values()
+        if profile.transition_m
+    },
 }
 DIFFUSE_TRANSMISSION = {
     "mountain birch leaves": 0.29,

@@ -100,6 +100,11 @@ SURFACE_DETAIL = {
     "mojave unpaved road": "compacted road",
     **{profile.sand: SAND_DETAIL for profile in SAND_PROFILES.values()},
     **{profile.tread: TREAD_DETAIL for profile in SAND_PROFILES.values()},
+    **{
+        profile.tread_margin: TREAD_DETAIL
+        for profile in SAND_PROFILES.values()
+        if profile.transition_m
+    },
     "wall": "plaster",
     "street base": "plaster",
     "street trim": "concrete",

@@ -11,6 +11,7 @@ from astral.sun import azimuth, elevation
 
 from outshine.buildings.facade import FacadeView
 from outshine.materials.aeolian_sand import (
+    ECOREGION_SAND,
     SAND_PROFILES,
     SAND_TRAIL_SHOULDER_M,
     mapped_sand,
@@ -29,7 +30,7 @@ from outshine.terrain.ground_surface import (
     dirt_road_weights,
     margin_weights,
 )
-from outshine.terrain.horizon import terrain_horizon
+from outshine.terrain.horizon import HORIZON_RANGE_M, terrain_horizon
 from outshine.terrain.horizon_cover import distant_cover
 from outshine.transport.bridge_approach import APPROACH_SEARCH, bridge_approaches
 from outshine.transport.bridges import plan_water_crossings
@@ -111,8 +112,10 @@ from outshine.world.regional import (
     skyline_meshes,
     skyline_sources,
     tile_rect,
+    view_sector,
 )
 from outshine.world.road_terrain import dem_longitude
+from outshine.world.sand_deposits import regional_sand, sand_deposit, sand_margin
 from outshine.world.sources import LocalScene
 
 SUPPORT_MATERIALS = {
@@ -389,7 +392,16 @@ class ReferenceScene:
             else None
         )
         self.soil_surfaces = soil_surfaces(sample, utc)
-        self.sand = SAND_PROFILES.get(sample.ecoregion_id) if sample else None
+        self.sand, self.sand_footprint = (
+            sand_deposit(
+                atlas,
+                self.source,
+                (*self.source.receipts, *self.transport.receipts),
+                domain.union(view_sector(place, self.focal, HORIZON_RANGE_M)),
+            )
+            if atlas
+            else (None, None)
+        )
         self.dry_pan = (
             mapped_dry_pan(
                 self.source,
@@ -399,9 +411,30 @@ class ReferenceScene:
             if atlas and atlas.dry_pans
             else None
         )
-        self.sand_area = mapped_sand(self.source.features) if self.sand else None
+        if self.sand_footprint is not None:
+            self.sand_area = self.sand_footprint.intersection(domain.buffer(2))
+        else:
+            self.sand = (
+                SAND_PROFILES.get(ECOREGION_SAND.get(sample.ecoregion_id))
+                if sample
+                else None
+            )
+            self.sand_area = mapped_sand(self.source.features) if self.sand else None
         if self.sand_area is not None and self.sand_area.is_empty:
-            self.sand, self.sand_area = None, None
+            self.sand_area = None
+            if self.sand_footprint is None:
+                self.sand = None
+        substrate_breaks = []
+        self.sand_edge = self.sand_core = self.sand_inner = None
+        if self.sand_footprint is not None and self.sand.transition_m:
+            self.sand_edge = self.sand_footprint.boundary
+            self.sand_core = self.sand_footprint.buffer(
+                -self.sand.transition_m, quad_segs=2
+            )
+            self.sand_inner = self.sand_core.boundary
+            substrate_breaks.append(self.sand_inner)
+        if self.dry_pan is not None:
+            substrate_breaks.extend((self.dry_pan.edge, self.dry_pan.inner_edge))
         self.local = assemble(
             self.source,
             250,
@@ -415,11 +448,7 @@ class ReferenceScene:
                 or self.soil_surfaces is SONORAN_SURFACES
             ),
             sand_area=self.sand_area,
-            substrate_breaks=(
-                (self.dry_pan.edge, self.dry_pan.inner_edge)
-                if self.dry_pan is not None
-                else ()
-            ),
+            substrate_breaks=substrate_breaks,
         )
         replaced = {
             network.outline
@@ -444,6 +473,14 @@ class ReferenceScene:
             if atlas
             else None
         )
+        if (
+            self.sand_edge is not None
+            and self.mineral_shore
+            and self.sand.wet is not None
+        ):
+            self.sand_edge = self.sand_edge.difference(
+                self.mineral_shore.contact.buffer(self.sand.transition_m, quad_segs=2)
+            )
         self.bare_shore = self.mineral_shore.bare if self.mineral_shore else None
         self.rocks = (
             rock_field(
@@ -531,11 +568,26 @@ class ReferenceScene:
             stands=self.stands if crown_sites is not None else None,
         ):
             for name, verts, faces in products:
-                if name == "sand" and self.sand:
+                if name == "sand" and self.sand and self.sand_footprint is None:
                     name = self.sand.sand
-                yield from self.substrate_surfaces(
-                    summit_surfaces(self.summit_atlas, self.source, name, verts, faces)
+                batches = regional_sand(
+                    name,
+                    verts,
+                    faces,
+                    self.sand_footprint,
+                    self.sand.sand if self.sand else None,
+                    self.sand_inner,
                 )
+                for material, vertices, triangles in batches:
+                    yield from self.substrate_surfaces(
+                        summit_surfaces(
+                            self.summit_atlas,
+                            self.source,
+                            material,
+                            vertices,
+                            triangles,
+                        )
+                    )
             bounds.append(tile)
         yield "distant terrain", *beyond_region(self.far, self.faces, bounds)
         yield from skyline_meshes(self.source, self.skyline, self.focal, 250)
@@ -578,9 +630,15 @@ class ReferenceScene:
             centres = np.asarray(vertices)[triangles, :2].mean(axis=1)
             sandy = shapely.intersects_xy(self.sand_area, *centres.T)
             if sandy.any():
-                material = self.sand.sand if name == "ground" else self.sand.tread
-                yield material, vertices, triangles[sandy]
                 faces = triangles[~sandy]
+                if name == "unpaved path" and self.sand.transition_m:
+                    margin = sandy & ~shapely.intersects_xy(self.sand_core, *centres.T)
+                    if margin.any():
+                        yield self.sand.tread_margin, vertices, triangles[margin]
+                        sandy &= ~margin
+                if sandy.any():
+                    material = self.sand.sand if name == "ground" else self.sand.tread
+                    yield material, vertices, triangles[sandy]
         yield from summit_surfaces(
             self.summit_atlas, self.source, base, vertices, faces
         )
@@ -590,6 +648,7 @@ class ReferenceScene:
         return distant_cover(
             *self.terrain_cover_sources,
             sand_material=self.sand.sand if self.sand else None,
+            sand_footprint=self.sand_footprint,
         )
 
     @cached_property
@@ -764,6 +823,12 @@ class ReferenceScene:
     def ground_blend(self, name, vertices):
         if name == DRY_CLAY:
             return self.dry_pan.sand_weights(vertices)
+        if (
+            self.sand
+            and self.sand.transition_m
+            and name in (self.sand.sand, self.sand.tread_margin)
+        ):
+            return sand_margin(self.sand_edge, vertices, self.sand.transition_m)
         if name == MANGROVE_MARGIN:
             return mangrove_margin(
                 self.mangrove_atlas, self.source, np.asarray(vertices)[:, :2]

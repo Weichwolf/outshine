@@ -1,0 +1,13 @@
+[
+  {
+    "profile": "volcaniclastic-dune",
+    "tiles": [[14, 16269, 9033], [14, 16270, 9033]],
+    "landcover_ids": [14348320092, 14348320102, 15289562712, 15289562722, 15289562792],
+    "provenance": [
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/16269/9033.pbf",
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/16270/9033.pbf",
+      "https://whc.unesco.org/en/tentativelists/1375/",
+      "https://www.sciencedirect.com/science/article/pii/0037073868900316"
+    ]
+  }
+]

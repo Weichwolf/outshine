@@ -24,6 +24,7 @@ from outshine.materials.ground_detail import detail_scale, ground_detail
 from outshine.terrain.granodiorite import cube_surface, rock_field
 from outshine.world.dry_pan import DryPan
 from outshine.world.mesh import Meshes
+from outshine.world.sand_deposits import regional_sand
 from outshine.world.scene import ReferenceScene
 from scipy.ndimage import map_coordinates
 from shapely.geometry import LineString, box
@@ -153,7 +154,7 @@ class NaturalMaterialsTest(unittest.TestCase):
             [name for name, _, _ in pan.regional_surfaces("road", vertices, faces)],
             ["road"],
         )
-        tread = SAND_PROFILES[103].tread
+        tread = SAND_PROFILES["namib-dune"].tread
         points = np.array([(-17, -1, 0), (-15, -1, 0), (-15, 1, 0), (-14, 0, 0)])
         local = list(pan.local_surfaces(tread, points, [[0, 1, 2], [1, 3, 2]]))
         self.assertEqual([name for name, _, _ in local], [DRY_CLAY, tread])
@@ -221,7 +222,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         scene.summit_atlas = None
         scene.birch_atlas = None
         scene.mangrove_atlas = None
-        scene.sand = SAND_PROFILES[103]
+        scene.sand = SAND_PROFILES["namib-dune"]
         scene.soil_surfaces = {}
         scene.sand_area = mapped_sand(
             [
@@ -259,6 +260,49 @@ class NaturalMaterialsTest(unittest.TestCase):
         scene.local["unpaved path"] = route, []
         np.testing.assert_allclose(
             scene.ground_blend(scene.sand.tread, route), [1, 0.5, 0]
+        )
+
+    def test_regional_sand_cuts_the_footprint_without_changing_solved_heights(self):
+        vertices, faces = ground(0, 20)
+        substrate = box(6, -30, 16, 30)
+        area = {"regional soil": 0.0, "gypsum sand": 0.0}
+        for name, xyz, indices in regional_sand(
+            "regional soil", vertices, faces, substrate, "gypsum sand"
+        ):
+            triangles = xyz[np.asarray(indices)]
+            np.testing.assert_allclose(
+                triangles[..., 2], triangles[..., :2] @ [0.11, 0.02]
+            )
+            area[name] += shapely.area(shapely.polygons(triangles[..., :2])).sum()
+        np.testing.assert_allclose(list(area.values()), [460, 460], atol=1e-4)
+
+    def test_sand_tread_fades_into_the_same_unpaved_path(self):
+        scene = object.__new__(ReferenceScene)
+        scene.source = None
+        scene.summit_atlas = scene.birch_atlas = scene.mangrove_atlas = None
+        scene.soil_surfaces = {}
+        scene.sand = SAND_PROFILES["volcaniclastic-dune"]
+        width = scene.sand.transition_m
+        scene.sand_area = box(0, -8, 20, 8)
+        scene.sand_core = scene.sand_area.buffer(-width)
+        scene.sand_edge = scene.sand_area.boundary
+        vertices = [
+            (x + dx, dy, 0) for x in (-2, 1, 6) for dx, dy in ((0, 0), (0, 1), (1, 0))
+        ]
+        triangles = [(0, 1, 2), (3, 4, 5), (6, 7, 8)]
+        batches = list(scene.local_material("unpaved path", vertices, triangles))
+        self.assertEqual(
+            [name for name, _, _ in batches],
+            [scene.sand.tread_margin, scene.sand.tread, "unpaved path"],
+        )
+        for (_, xyz, faces), tri in zip(
+            batches, (triangles[1], triangles[2], triangles[0])
+        ):
+            self.assertIs(xyz, vertices)
+            np.testing.assert_array_equal(faces, [tri])
+        boundary = [(0, 0, 0), (width / 2, 0, 0), (width, 0, 0)]
+        np.testing.assert_allclose(
+            scene.ground_blend(scene.sand.tread_margin, boundary), [1, 0.5, 0]
         )
 
     def test_block_has_closed_outward_faces_and_never_occupies_the_route(self):

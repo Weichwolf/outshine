@@ -87,3 +87,10 @@ to the procedural recipes.
 `shore-substrates.json` associates a mapped water body with documented
 mineral shore material. The reference uses the solved shoreline contact for
 moisture, deposits and the adjacent plant exclusion.
+
+The White Sands windows include NPS vegetation map units. The atlas derives
+and hashes a gypsum footprint from the surveyed dune and interdune classes.
+`sand-tiles.json` links the Sigatoka beach and exposed dunes to their pinned
+OpenFreeMap features. The two sources select procedural sand profiles across
+the local and regional terrain and in the horizon cover.
+[NPS White Sands vegetation inventory](https://irma.nps.gov/DataStore/Reference/Profile/2253430)

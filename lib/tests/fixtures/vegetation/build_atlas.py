@@ -144,6 +144,18 @@ REDW_OBSERVATIONS = {
     "license": "Public NPS GIS service. See metadata for use limitations.",
     "bounds_wgs84": REDW_EXTENT.bounds,
 }
+WHSA_EXTENT = box(-106.47963, 32.6563034, -106.136909, 32.87312)
+WHSA_OBSERVATIONS = {
+    "url": "https://irma.nps.gov/DataStore/DownloadFile/636521?Reference=2253430",
+    "metadata_url": "https://irma.nps.gov/DataStore/Reference/Profile/2253430",
+    "release": "WHSA Vegetation Mapping Inventory, final 2018 geodatabase",
+    "attribution": "National Park Service, Inventory and Monitoring Division",
+    "sha256": "ee7cbf43d2826df36e75d05fb77ff308f2460f42cc1f47aebb9157a7c5eecc7c",
+    "bounds_wgs84": WHSA_EXTENT.bounds,
+    "layer": "WHSAVegMapClassification",
+}
+WHSA_GDB = "whsa_geodatabase_rev3/whsa_geodatabase_rev3/WHSA_Final_Deliverables2018.gdb"
+WHSA_GYPSUM_UNITS = ("1A", "1B", "1C", "2A", "2B", "2C", "2D", "2E", "2F", "8B", "9A")
 HOMOLOSINE = "+proj=igh +ellps=WGS84 +units=m"
 SOIL_CRS = "http://www.opengis.net/def/crs/EPSG/0/152160"
 
@@ -533,6 +545,56 @@ def redwood_observations(cache, keys, fetch, offset):
     )
 
 
+def white_sands_observations(cache, output, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(WHSA_EXTENT) for key in keys]
+    )
+    if region.area == 0:
+        return [], [], {}, []
+
+    from pyogrio.raw import read
+
+    archive = pinned_source(
+        cache, "nps-white-sands-vegetation.zip", WHSA_OBSERVATIONS, fetch
+    )
+    description, _, wkb, fields = read(
+        f"/vsizip/{archive.resolve()}/{WHSA_GDB}",
+        layer=WHSA_OBSERVATIONS["layer"],
+        columns=["Level_1_2", "MapUnitName"],
+    )
+    attributes = dict(zip(description["fields"], fields, strict=True))
+    units, labels = attributes["Level_1_2"], attributes["MapUnitName"]
+    source_crs = description["crs"]
+    geometries = shapely.make_valid(shapely.from_wkb(wkb))
+    projected_window = box(*transform_bounds("EPSG:4326", source_crs, *region.bounds))
+    rows = []
+    for index in np.flatnonzero(shapely.intersects(geometries, projected_window)):
+        geometry = geometries[index].intersection(projected_window)
+        projected = transform_geom(source_crs, "EPSG:4326", geometry.__geo_interface__)
+        polygon = shapely.make_valid(shape(projected)).intersection(region)
+        if polygon.area > 0:
+            rows.append((polygon, (f"WHSA-VMI:{units[index]}", labels[index])))
+    records = sorted({record for _, record in rows})
+    indices = {row: index for index, row in enumerate(records, offset + 1)}
+
+    dune_units = geometries[np.isin(units, WHSA_GYPSUM_UNITS)]
+    deposit = shapely.simplify(shapely.union_all(dune_units, grid_size=0.10), 5.0)
+    projected = transform_geom(source_crs, "EPSG:4326", deposit.__geo_interface__)
+    deposit = shapely.normalize(shapely.make_valid(shape(projected)))
+    payload = shapely.to_wkb(deposit, byte_order=1)
+    digest = hashlib.sha256(payload).hexdigest()
+    write_bytes(output / f"gypsum-dune-{digest}.wkb", payload)
+    return (
+        [
+            {"map_unit": unit, "label": label, "height_class": 0, "density_class": 0}
+            for unit, label in records
+        ],
+        [(polygon, indices[row]) for polygon, row in rows],
+        {"white_sands_observed_vegetation": WHSA_OBSERVATIONS},
+        [{"profile": "gypsum-dune", "bounds": deposit.bounds, "sha256": digest}],
+    )
+
+
 def geopackage_shape(blob):
     if blob[:2] != b"GP":
         raise ValueError("expected a GeoPackage geometry")
@@ -739,6 +801,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     observation_records.extend(redwood_records)
     observations.extend(redwood_shapes)
     observation_sources.update(redwood_sources)
+    whsa_records, whsa_shapes, whsa_sources, sand_deposits = white_sands_observations(
+        cache, output, keys, fetch, len(observation_records)
+    )
+    observation_records.extend(whsa_records)
+    observations.extend(whsa_shapes)
+    observation_sources.update(whsa_sources)
     geology_records, geology, geology_sources = jotr_geology(cache, keys, fetch)
     with ThreadPoolExecutor(max_workers=6) as pool:
         tiles = dict(
@@ -779,6 +847,10 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
             Path(__file__).with_name("shore-substrates.json").read_text()
         ),
         "dry_pans": json.loads(Path(__file__).with_name("dry-pans.json").read_text()),
+        "sand_deposits": sand_deposits,
+        "sand_tiles": json.loads(
+            Path(__file__).with_name("sand-tiles.json").read_text()
+        ),
         "ecoregions": ecoregions,
         "tiles": tiles,
     }
