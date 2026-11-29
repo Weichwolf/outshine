@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "source_manifest": "cases.json",
+  "cases": [
+    {
+      "id": "oc-brisbane-roma-street-rail-tunnels",
+      "split": "development",
+      "family": "rail-tunnel",
+      "at": [-27.46662919, 153.0128757],
+      "radius_m": 172,
+      "tiles": [
+        "12/3788/2373",
+        "12/3789/2373",
+        "14/15155/9492",
+        "14/15155/9493",
+        "14/15156/9492",
+        "14/15156/9493"
+      ],
+      "evidence": [
+        ["14/15155/9492", "transportation", 94729820, {"brunnel": "tunnel", "class": "rail", "layer": -1, "subclass": "rail"}]
+      ],
+      "bores": [
+        [[-27.46698855, 153.01253021], [-27.46626031, 153.01316321]],
+        [[-27.46699807, 153.01257312], [-27.46626031, 153.01323831]]
+      ],
+      "views_enu": [
+        {"xy_m": [-48, -62], "look_xy": [28, 35], "eye_m": 2.2, "pitch": 4},
+        {"xy_m": [56, 52], "look_xy": [-26, -17], "eye_m": 2.2, "pitch": 4}
+      ],
+      "utc": "2026-12-20T01:00:00+00:00",
+      "checks": [
+        "each bore joins both of its own mapped ground rail approaches",
+        "both tracks have continuous gauge and bounded grade through both mouths",
+        "the two bores stay separate with uninterrupted overhead support",
+        "both approaches and the interior show coherent portal, lining and ballast materials"
+      ]
+    }
+  ]
+}
