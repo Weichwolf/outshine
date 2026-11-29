@@ -33,11 +33,10 @@ def _rail_recipe(tags):
 def viaduct_tracks(footprint, layer, direction, upper):
     candidates = []
     for geometry, tags in upper:
-        if (
-            tags.get("class") != "rail"
-            or tags.get("subclass", "rail") != "rail"
-            or tags.get("layer", 1) != layer
-        ):
+        if (tags.get("class"), tags.get("subclass", "rail")) not in {
+            ("rail", "rail"),
+            ("transit", "subway"),
+        } or tags.get("layer", 1) != layer:
             continue
         recipe = _rail_recipe(tags)
         if recipe is None:

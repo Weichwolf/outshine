@@ -1,6 +1,7 @@
 """Open steel side trusses for narrow, straight water crossings."""
 
 import math
+from itertools import pairwise
 
 import numpy as np
 import shapely
@@ -53,3 +54,44 @@ def draw_open_truss(meshes, outline, span):
             if i >= bays // 2 or i == 0:
                 steel_member(meshes, upper[i], lower[i + 1], transverse, 0.15)
     return True
+
+
+def draw_double_deck_truss(meshes, outline, upper, extent, slab_depth):
+    separation = upper.stack_spacing
+    bays = max(1, math.ceil(upper.length / (1.4 * separation)))
+    pitch = upper.length / bays
+    lateral = upper.direction[::-1] * [-1, 1]
+    transverse = np.r_[lateral, 0]
+    first, last = 0, bays
+    if extent is not None:
+        window = (shapely.get_coordinates(extent) - upper.origin) @ upper.direction
+        first = max(0, math.floor(window.min() / pitch) - 1)
+        last = min(bays, math.ceil(window.max() / pitch) + 1)
+    stations = np.clip(np.arange(first, last + 1) * pitch, 0.10, upper.length - 0.10)
+    centers = upper.origin + stations[:, None] * upper.direction
+    across = outline.area / upper.length * 3
+    cuts = shapely.linestrings(
+        centers[:, None, :] + np.array([-across, across])[None, :, None] * lateral
+    )
+    sections = shapely.intersection(outline, cuts)
+    for idx, (previous, following) in enumerate(pairwise(sections), start=first):
+        if previous.geom_type != "LineString" or following.geom_type != "LineString":
+            continue
+        for side in (-1, 1):
+            a, b = (
+                np.asarray(
+                    max(
+                        section.coords, key=lambda xy: side * (np.asarray(xy) @ lateral)
+                    )
+                )
+                + side * 0.15 * lateral
+                for section in (previous, following)
+            )
+            z = upper.height(np.stack((a, b))) - slab_depth / 2
+            top = np.c_[np.stack((a, b)), z]
+            bottom = top - [0, 0, separation]
+            steel_member(meshes, top[0], top[1], transverse, 0.32)
+            steel_member(meshes, bottom[0], bottom[1], transverse, 0.32)
+            steel_member(meshes, bottom[0], top[0], transverse, 0.30)
+            diagonal = idx & 1
+            steel_member(meshes, bottom[diagonal], top[1 - diagonal], transverse, 0.25)
