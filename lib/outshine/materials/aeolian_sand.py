@@ -83,6 +83,11 @@ SAND_PARENT_BLENDS = {
     for profile in SAND_PROFILES.values()
     for mixed in profile.parent_surfaces.values()
 }
+SAND_RUT_MATERIALS = {
+    sand: f"{sand} with tyre ruts"
+    for sand in ("sand", *(profile.sand for profile in SAND_PROFILES.values()))
+}
+SAND_RUT_BASES = {rutted: sand for sand, rutted in SAND_RUT_MATERIALS.items()}
 
 
 def mapped_sand(features):

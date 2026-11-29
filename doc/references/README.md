@@ -295,6 +295,7 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Hustai, sandiger Abschnitt](https://commons.wikimedia.org/wiki/File:Hustai_National_Park_14.JPG) ·
   [Wadi Rum, Nahaufnahme](https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_10.JPG) ·
   [Wadi Rum, Talblick](https://commons.wikimedia.org/wiki/File:View_down_Rum_Valley_with_tire_tracks.jpg) ·
+  [Wadi Rum, unterschiedlich stark befahrene Sandspuren](https://commons.wikimedia.org/wiki/File:Tire_tracks_in_the_Wadi_Rum_valley.jpg) ·
   [Valle de la Luna, Chile Travel](https://chile.travel/en/blog/visiting-moon-valley/) ·
   [Geschotterte Zufahrt, Feldaufnahme](https://commons.wikimedia.org/wiki/File:Valle_de_La_Luna_6.jpg)
 

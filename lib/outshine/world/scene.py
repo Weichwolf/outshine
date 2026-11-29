@@ -13,6 +13,8 @@ from outshine.materials.aeolian_sand import (
     ECOREGION_SAND,
     SAND_PARENT_BLENDS,
     SAND_PROFILES,
+    SAND_RUT_BASES,
+    SAND_RUT_MATERIALS,
     SAND_TRAIL_SHOULDER_M,
     mapped_sand,
 )
@@ -576,7 +578,7 @@ class ReferenceScene:
                 if sample
                 else None
             )
-            self.sand_area = mapped_sand(self.source.features) if self.sand else None
+            self.sand_area = mapped_sand(self.source.features)
         if self.sand_area is not None and self.sand_area.is_empty:
             self.sand_area = None
             if self.sand_footprint is None:
@@ -1227,12 +1229,8 @@ class ReferenceScene:
                 )
                 pressure = 0.68 * drift + 0.32 * local
                 visible[:, 2] += tracks.sand_relief(visible, pressure)
-                sand = (
-                    self.sand.sand
-                    if self.sand_area is not None
-                    else self.soil_surfaces.get("ground", "ground")
-                )
-                yield sand, visible, indices.reshape(ruts.shape)
+                sand = self.sand.sand if self.sand else "sand"
+                yield SAND_RUT_MATERIALS[sand], visible, indices.reshape(ruts.shape)
                 if loose.all():
                     return
                 faces = triangles[~loose]
@@ -1263,12 +1261,7 @@ class ReferenceScene:
         if (
             self.sand_area is not None
             and len(faces)
-            and name
-            in (
-                "ground",
-                "unpaved path",
-                "unpaved road",
-            )
+            and (name in ("ground", "sand") or (name == "unpaved path" and self.sand))
         ):
             triangles = np.asarray(faces, dtype=int).reshape(-1, 3)
             centres = np.asarray(vertices)[triangles, :2].mean(axis=1)
@@ -1281,7 +1274,13 @@ class ReferenceScene:
                         yield self.sand.tread_margin, vertices, triangles[margin]
                         sandy &= ~margin
                 if sandy.any():
-                    material = self.sand.sand if name == "ground" else self.sand.tread
+                    material = "sand"
+                    if self.sand is not None:
+                        material = (
+                            self.sand.tread
+                            if name == "unpaved path"
+                            else self.sand.sand
+                        )
                     yield material, vertices, triangles[sandy]
         yield from summit_surfaces(
             self.summit_atlas, self.source, base, vertices, faces
@@ -1480,6 +1479,7 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        name = SAND_RUT_BASES.get(name, name)
         if (
             name in SAND_PARENT_BLENDS
             or name in SANDSTONE_BLENDS

@@ -76,7 +76,9 @@ class NativeTracks:
         regrowth = np.clip((0.70 - pressure) / 0.22, 0, 1)
         regrowth = regrowth**2 * (3 - 2 * regrowth)
         grass = np.maximum(outer, centre * regrowth)
-        return np.where(wear > 0, wear, -grass).astype("f4")
+        exposure = np.where(wear > 0, wear, -grass)
+        shoulder = margin_weights(self.footprint.boundary, vertices, 0.42)
+        return (exposure * (1 - shoulder) - shoulder).astype("f4")
 
     def sand_relief(self, vertices, pressure):
         """Cut shallow ruts and deposit sand along their edges."""
@@ -87,6 +89,7 @@ class NativeTracks:
         distance = shapely.distance(points, self.tyres)
         width = 0.10 + 0.15 * pressure
         depression = np.clip(1 - distance / width, 0, 1)
+        depression = depression**2 * (3 - 2 * depression)
         rim_centre = np.minimum(width + 0.07, SAND_RIM_M + 0.045)
         rim = np.clip(1 - np.abs(distance - rim_centre) / 0.075, 0, 1)
         rim *= np.clip((TYRE_MARGIN_M - distance) / 0.025, 0, 1)
@@ -94,7 +97,7 @@ class NativeTracks:
         fade = np.clip((margin - 2e-6) / 0.08, 0, 1)
         fade *= shapely.intersects_xy(self.footprint, *xy.T)
         depth = np.clip((pressure - 0.28) / 0.55, 0, 1)
-        depth = 0.14 + 0.86 * depth**2 * (3 - 2 * depth)
+        depth = 0.055 + 0.945 * depth**2 * (3 - 2 * depth)
         return fade * depth * (0.021 * rim - 0.045 * depression)
 
 

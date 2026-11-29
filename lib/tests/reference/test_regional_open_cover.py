@@ -75,7 +75,8 @@ class RegionalOpenCoverTest(unittest.TestCase):
         self.assertLess(light[1], 0)
         self.assertGreater(heavy[1], 0.5)
         np.testing.assert_allclose((light[2], heavy[2]), (1, 1))
-        self.assertLess(heavy[3], 0)
+        self.assertEqual(light[3], -1)
+        self.assertEqual(heavy[3], -1)
 
     def test_steppe_requires_mapped_potential_community_and_open_observed_cover(self):
         source = SimpleNamespace(

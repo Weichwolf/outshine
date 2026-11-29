@@ -3,6 +3,8 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.materials.aeolian_sand import SAND_PROFILES, SAND_RUT_MATERIALS
+from outshine.materials.palette import surface_properties
 from outshine.terrain.ground_surface import (
     DIRT_ROAD_SHOULDER_M,
     MEADOW_MARGIN_M,
@@ -20,7 +22,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.lattice import corridor_lattice, lattice, terrain_height
-from outshine.terrain.native_tracks import TYRE_OFFSET_M
+from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_TREAD, TYRE_OFFSET_M
 from outshine.vegetation.woodland import woodland_surface
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
@@ -31,6 +33,9 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 class GroundSurfaceTest(unittest.TestCase):
     def test_native_wheel_wear_keeps_the_track_centre_and_gravel_untreated(self):
+        self.assertEqual(
+            surface_properties(NATIVE_ROAD)[1], surface_properties(NATIVE_TREAD)[1]
+        )
         native = LineString([(-12, 0), (0, 0), (10, 0)])
         gravel = LineString([(10, 0), (14, 0)])
         source = SimpleNamespace(
@@ -80,12 +85,15 @@ class GroundSurfaceTest(unittest.TestCase):
         np.testing.assert_array_equal(displacements[2:], 0)
         self.assertFalse(tracks.footprint.covers(Point(7, 0)))
         self.assertFalse(tracks.footprint.covers(Point(-5, 4)))
+        weak = tracks.sand_relief(points[:1], np.array([0.25]))
+        self.assertGreater(weak[0], -0.004)
 
         scene = SimpleNamespace(
             source=source,
             local=meshes,
             canopy_seed=2083,
-            sand_area=None,
+            sand_area=source.features[0][1],
+            sand=None,
             soil_surfaces={},
             native_route=lambda name: (None, None),
             birch_atlas=None,
@@ -102,9 +110,25 @@ class GroundSurfaceTest(unittest.TestCase):
         np.testing.assert_allclose(
             indexed_surface_elevations(road)(points), source.height(points), atol=1e-10
         )
-        rendered = indexed_surface_elevations(batches["ground"])([tyre, shoulder])
+        rutted_sand = SAND_RUT_MATERIALS["sand"]
+        self.assertEqual(surface_properties(rutted_sand), surface_properties("sand"))
+        rendered = indexed_surface_elevations(batches[rutted_sand])([tyre, shoulder])
         self.assertLess(rendered[0], source.height(np.array([tyre]))[0])
         self.assertAlmostEqual(rendered[1], source.height(np.array([shoulder]))[0])
+        self.assertAlmostEqual(
+            support_height(batches["unpaved road"], (-5, 4)).max(), 0.0
+        )
+        ground = list(ReferenceScene.local_material(scene, "ground", *meshes["ground"]))
+        self.assertIn("sand", [name for name, *_ in ground])
+        scene.sand = SAND_PROFILES["wadi-valley"]
+        profile_ruts = SAND_RUT_MATERIALS[scene.sand.sand]
+        batches = {
+            name: (vertices, faces)
+            for name, vertices, faces in ReferenceScene.local_material(
+                scene, "unpaved road", *road
+            )
+        }
+        self.assertIn(profile_ruts, batches)
         self.assertAlmostEqual(
             support_height(batches["unpaved road"], (-5, 4)).max(), 0.0
         )

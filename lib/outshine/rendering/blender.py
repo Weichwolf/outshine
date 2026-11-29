@@ -15,6 +15,7 @@ from mathutils import Vector
 from PIL import Image
 from shapely import Point
 
+from outshine.materials.aeolian_sand import SAND_RUT_BASES
 from outshine.materials.detail_coordinates import (
     VARIED_DETAILS,
     WARP_METRES,
@@ -929,6 +930,7 @@ def render(place, config, args):
             faces,
             collection=geometry,
             smooth=name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, *REEF_BED_MATERIALS)
+            or name in SAND_RUT_BASES
             or name in SANDSTONE_BLENDS
             or name.endswith(" rock")
             or name.startswith("giant kelp "),

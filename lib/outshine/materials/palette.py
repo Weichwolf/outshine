@@ -3,6 +3,7 @@ from outshine.materials.aeolian_sand import (
     SAND_PARENT_BASES,
     SAND_PARENT_BLENDS,
     SAND_PROFILES,
+    SAND_RUT_BASES,
     WADI_REGOLITH,
 )
 from outshine.materials.deadwood import BARK, HEARTWOOD
@@ -188,7 +189,6 @@ SURFACES = {
     "weir overflow": ((0.18, 0.225, 0.195), 0.37),
     "distant terrain": ((0.11, 0.16, 0.10), 0.95),
     "ground": ((0.105, 0.073, 0.046), 0.92),
-    NATIVE_TREAD: ((0.125, 0.086, 0.055), 0.88),
     EVAPORITE_GROUND: ((0.174, 0.108, 0.073), 0.94),
     EVAPORITE_TREAD: ((0.204, 0.133, 0.089), 0.90),
     SANDSTONE_DETAIL: ((0.163, 0.102, 0.073), 0.88),
@@ -249,6 +249,7 @@ SURFACES.update({mixed: SURFACES[base] for mixed, base in SAND_PARENT_BASES.item
 SURFACES.update({mixed: SURFACES[base] for base, mixed in EVAPORITE_SURFACES.items()})
 SURFACES.update({mixed: SURFACES[base] for base, mixed in GLADE_SURFACES.items()})
 SURFACES[NATIVE_ROAD] = SURFACES["ground"]
+SURFACES[NATIVE_TREAD] = (SURFACES["ground"][0], 0.88)
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
 METALLIC = {"rail head": 1.0}
@@ -361,6 +362,7 @@ DIFFUSE_TRANSMISSION = {
 
 def surface_properties(name):
     base, separator, encoded = name.partition(" #")
+    base = SAND_RUT_BASES.get(base, base)
     rgb, roughness = SURFACES[base]
     if separator:
         rgb = tuple(srgb_to_linear(colour(("#" + encoded,))))

@@ -1661,8 +1661,14 @@
         {
           "date": "2010-07-02",
           "url": "https://commons.wikimedia.org/wiki/File:Hustai_National_Park_20.JPG",
-          "use": "Open steppe slopes, bare wheel lines and grass beyond a road in the buffer area",
+          "use": "Established route with pale exposed soil, a discontinuous grassy median and a lighter pair of wheel lines on the adjacent steppe",
           "sha256": "2c23fc183a32b96eebfa55293b2b2747572ed9431a2a76d8461b2e68cb72c207"
+        },
+        {
+          "date": "2010-07-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Hustai_National_Park_14.JPG",
+          "use": "Sandy route with irregular encroachment from grass and a patchy, partly vegetated median",
+          "sha256": "baec4dcbfaecbe29a275ae4387f7682c4725c85d25a88a4445a1545a30101611"
         }
       ],
       "habitat_references": [
@@ -2188,6 +2194,12 @@
           "url": "https://commons.wikimedia.org/wiki/File:View_down_Rum_Valley_with_tire_tracks.jpg",
           "sha256": "a8b3733ad07befcd8608d8d387d01e3724b6075ab714b7da7bccceb81696bf63",
           "use": "Regional elevated view of tyre traces fading into same-coloured sand."
+        },
+        {
+          "date": "2009-04-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Tire_tracks_in_the_Wadi_Rum_valley.jpg",
+          "sha256": "34b9acf5bb50a275bdc6ea14a4317df90ff109880abdb6dc8cb4588c4da5f0d5",
+          "use": "Compare faint and heavily travelled tyre lines across the same sand sheet."
         }
       ],
       "habitat_references": [
