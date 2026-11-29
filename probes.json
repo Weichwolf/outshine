@@ -1,0 +1,115 @@
+{
+  "probes": {
+    "sky": {
+      "pixel": [
+        882,
+        84
+      ],
+      "surface": null,
+      "distance_m": null,
+      "glsl_snow_luma": 123.1656,
+      "glsl_dry_luma": 123.1656,
+      "blender_snow_luma": 160.2298,
+      "blender_dry_luma": 160.2298
+    },
+    "near": {
+      "pixel": [
+        640,
+        615
+      ],
+      "surface": "grass",
+      "distance_m": 3.799097772091926,
+      "snow_transmission": 0.9791868333298523,
+      "glsl_snow_luma": 114.60000000000001,
+      "glsl_dry_luma": 113.8848,
+      "blender_snow_luma": 154.7364,
+      "blender_dry_luma": 154.0212
+    },
+    "mid": {
+      "pixel": [
+        525,
+        341
+      ],
+      "surface": "ground",
+      "distance_m": 57.13378321779235,
+      "snow_transmission": 0.7288350881938042,
+      "glsl_snow_luma": 118.953,
+      "glsl_dry_luma": 113.6,
+      "blender_snow_luma": 157.8768,
+      "blender_dry_luma": 154.7364
+    },
+    "hill": {
+      "pixel": [
+        245,
+        236
+      ],
+      "surface": "grass",
+      "distance_m": 2579.8272729940054,
+      "snow_transmission": 7.985968498966213e-07,
+      "glsl_snow_luma": 131.2338,
+      "glsl_dry_luma": 51.5182,
+      "blender_snow_luma": 165.298,
+      "blender_dry_luma": 91.02759999999999
+    }
+  },
+  "weather_sequence": {
+    "2025-03-01T04:25:00Z": {
+      "elevation_m": 1637.0,
+      "temperature_c": 12.391666666666666,
+      "dew_point_c": -15.241666666666665,
+      "cloud_cover": 0.39666666666666667,
+      "cloud_cover_low": 0.0,
+      "cloud_cover_mid": 0.0,
+      "cloud_cover_high": 0.39666666666666667,
+      "rain_mm_h": 0.0,
+      "wind_east_m_s": 1.0300018249466658,
+      "wind_north_m_s": 1.5323982185769545,
+      "drift_east_km": 9.444420428003687,
+      "drift_north_km": 21.332137965896592,
+      "snowfall_cm_h": 0.0,
+      "snow_depth_m": 0.4189583333333333
+    },
+    "2025-03-03T00:00:00Z": {
+      "elevation_m": 1637.0,
+      "temperature_c": -2.3,
+      "dew_point_c": -2.6,
+      "cloud_cover": 1.0,
+      "cloud_cover_low": 0.93,
+      "cloud_cover_mid": 1.0,
+      "cloud_cover_high": 0.99,
+      "rain_mm_h": 1.25,
+      "wind_east_m_s": -0.6118668678153129,
+      "wind_north_m_s": -2.65028657621584,
+      "drift_east_km": 120.30753892469394,
+      "drift_north_km": 82.12101818012988,
+      "snowfall_cm_h": 1.4,
+      "snow_depth_m": 0.31
+    },
+    "2025-03-03T02:30:00Z": {
+      "elevation_m": 1637.0,
+      "temperature_c": -3.1500000000000004,
+      "dew_point_c": -3.75,
+      "cloud_cover": 1.0,
+      "cloud_cover_low": 0.94,
+      "cloud_cover_mid": 1.0,
+      "cloud_cover_high": 1.0,
+      "rain_mm_h": 0.0,
+      "wind_east_m_s": -0.5289024469880592,
+      "wind_north_m_s": -1.1959017927148574,
+      "drift_east_km": 113.58617484967598,
+      "drift_north_km": 68.5100496219764,
+      "snowfall_cm_h": 2.87,
+      "snow_depth_m": 0.3141665
+    }
+  },
+  "sky_flake_difference": {
+    "glsl": {
+      "top_160_rows_changed_by_3_or_more": 82,
+      "largest_code_value_difference": 17
+    },
+    "blender": {
+      "top_160_rows_changed_by_3_or_more": 64,
+      "largest_code_value_difference": 11
+    }
+  }
+}
