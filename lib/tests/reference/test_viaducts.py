@@ -22,6 +22,58 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_stacked_crossing_joins_mapped_fragments_at_the_dry_approach(self):
+        span = shapely.box(-40, -10, 80, 10)
+        approach = shapely.box(-115, -20, -35, 20)
+        outline = {"class": "bridge", "brunnel": "bridge", "id": 1, "layer": 2}
+        road = {"class": "minor", "brunnel": "bridge"}
+        routes = [
+            (
+                "transportation",
+                shapely.LineString([(-115, 0), (80, 0)]),
+                road | {"layer": level},
+            )
+            for level in (2, 3)
+        ]
+        features = [
+            ("water", shapely.box(0, -50, 50, 50), {"class": "river"}),
+            ("transportation", span, outline),
+            (
+                "transportation",
+                shapely.LineString([(20, -50), (20, 50)]),
+                {"class": "ferry"},
+            ),
+            *routes,
+            (
+                "transportation",
+                shapely.LineString([(-110, 4), (-45, 4)]),
+                road | {"layer": 1},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(-110, 7), (-45, 7)]),
+                {
+                    "class": "transit",
+                    "subclass": "subway",
+                    "brunnel": "bridge",
+                    "layer": 2,
+                },
+            ),
+        ]
+        extent = shapely.box(-130, -50, 90, 50)
+        height = lambda xy: np.zeros(len(xy))
+        base = local_viaducts(features, extent, height)
+        joined = local_viaducts(
+            [*features, ("transportation", approach, outline)], extent, height
+        )
+        self.assertEqual([deck.outline_layer for deck in joined], [2, 3])
+        self.assertFalse(joined[0].tracks)
+        points = np.array([[-55.0, 0.0], [-39.0, 0.0], [20.0, 0.0]])
+        for original, continuous in zip(base, joined, strict=True):
+            self.assertTrue(continuous.footprint.equals(span.union(approach)))
+            self.assertTrue(continuous.pavement.covers(shapely.LineString(points)))
+            np.testing.assert_allclose(continuous.height(points), original.elevation)
+
     def test_overlapping_mapped_water_decks_keep_road_rail_and_ferry_envelopes(self):
         outline = shapely.box(-50, -10, 50, 10)
         road = {"class": "minor", "brunnel": "bridge", "oneway": 1}

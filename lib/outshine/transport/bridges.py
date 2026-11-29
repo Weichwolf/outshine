@@ -301,7 +301,7 @@ def _axis_spans(features, outlines, extent, water, height, exclude, owned, topol
     for level, parts in sorted(routes.items()):
         occupied = shapely.union_all(
             [
-                *(part for group in outlines.get(level, {}).values() for part in group),
+                *outlines[level],
                 *(crossing.footprint for crossing in owned if crossing.layer == level),
             ]
         )
@@ -367,10 +367,23 @@ def owns_crossing_outline(footprint, layer, crossings, *, outline_id=None):
     )
 
 
+def mapped_bridge_outlines(pieces, extent):
+    groups = defaultdict(list)
+    for geometry, tags in pieces:
+        outline = shapely.make_valid(geometry)
+        identifier = tags.get("id")
+        anonymous_key = shapely.normalize(outline) if identifier is None else None
+        groups[tags.get("layer", 1), identifier, anonymous_key].append(outline)
+    for (level, identifier, _), outlines in groups.items():
+        for footprint in polygons(shapely.union_all(outlines)):
+            if footprint.intersects(extent):
+                yield level, identifier, footprint
+
+
 def plan_water_crossings(features, extent, water, height, *, exclude=None, owned=()):
     if water.is_empty:
         return
-    outlines = defaultdict(lambda: defaultdict(list))
+    outlines = []
     routes, lanes = defaultdict(list), defaultdict(list)
     pedestrian, cycleways = defaultdict(list), defaultdict(list)
     other_modes = defaultdict(list)
@@ -390,10 +403,7 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
             continue
         level = prop.get("layer", 1)
         if prop["class"] == "bridge" and geom.geom_type.endswith("Polygon"):
-            outline = shapely.make_valid(geom)
-            outline_id = prop.get("id")
-            geometry_key = shapely.normalize(outline) if outline_id is None else None
-            outlines[level][outline_id, geometry_key].append(outline)
+            outlines.append((geom, prop))
         elif geom.geom_type.endswith("LineString"):
             kind = prop.get("class")
             if (
@@ -412,87 +422,81 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
                 lanes[level].append((geom, ROAD_WIDTH[kind]))
             elif kind == "path" and prop.get("subclass") == "cycleway":
                 cycleways[level].append(geom)
-    spans = (
-        (level, outline_id, pieces)
-        for level, groups in outlines.items()
-        for (outline_id, _), pieces in groups.items()
-    )
     topology = bridge_routes(features)
     endpoints, bridge_axes = topology
-    for level, outline_id, pieces in spans:
-        for footprint in shapely.get_parts(shapely.union_all(pieces)):
-            if footprint.geom_type != "Polygon" or not footprint.intersects(extent):
-                continue
-            if exclude is not None and exclude.covers(footprint):
-                continue
-            if owns_crossing_outline(footprint, level, owned, outline_id=outline_id):
-                continue
-            span = solve_water_span(footprint, routes[level], water, height)
-            if span is None:
-                fitted = _mapped_walk_span(
-                    footprint,
-                    bridge_axes.get(level, ()),
-                    other_modes[level],
-                    endpoints["pedestrian"],
-                    water,
-                    height,
+    occupied = defaultdict(list)
+    for level, outline_id, footprint in mapped_bridge_outlines(outlines, extent):
+        occupied[level].append(footprint)
+        if exclude is not None and exclude.covers(footprint):
+            continue
+        if owns_crossing_outline(footprint, level, owned, outline_id=outline_id):
+            continue
+        span = solve_water_span(footprint, routes[level], water, height)
+        if span is None:
+            fitted = _mapped_walk_span(
+                footprint,
+                bridge_axes.get(level, ()),
+                other_modes[level],
+                endpoints["pedestrian"],
+                water,
+                height,
+            )
+            if fitted is not None:
+                axis, profile = fitted
+                yield WaterCrossing(
+                    shapely.orient_polygons(footprint),
+                    profile,
+                    shapely.Polygon(),
+                    level,
+                    pedestrian_paving=footprint,
+                    follows_path=True,
+                    outline_id=outline_id,
+                    axis=axis,
                 )
-                if fitted is not None:
-                    axis, profile = fitted
-                    yield WaterCrossing(
-                        shapely.orient_polygons(footprint),
-                        profile,
-                        shapely.Polygon(),
-                        level,
-                        pedestrian_paving=footprint,
-                        follows_path=True,
-                        outline_id=outline_id,
-                        axis=axis,
-                    )
-                continue
-            footprint = shapely.orient_polygons(footprint)
-            paved = shapely.union_all(
-                [
-                    g.intersection(footprint).buffer(width / 2, cap_style="flat")
-                    for g, width in lanes[level]
-                    if g.intersects(footprint)
-                ]
-            ).intersection(footprint)
-            matching = footprint.buffer(2e-6)
-            walks = shapely.union_all(
-                [
-                    *pedestrian[level],
-                    *(area for area in pedestrian[None] if matching.covers(area)),
-                    *(
-                        route_area(line, ROAD_WIDTH["path"])
-                        for line in cycleways[level]
-                        if line.intersects(footprint)
-                    ),
-                ]
-            ).intersection(footprint)
-            stairs = None
-            if flights[level]:
-                stairs = stepped_route(
-                    footprint,
-                    span,
-                    flights[level],
-                    bridge_axes.get(level, ()),
-                    endpoints["pedestrian"],
-                    other_modes[level],
-                    water,
-                )
-            yield WaterCrossing(
+            continue
+        footprint = shapely.orient_polygons(footprint)
+        paved = shapely.union_all(
+            [
+                g.intersection(footprint).buffer(width / 2, cap_style="flat")
+                for g, width in lanes[level]
+                if g.intersects(footprint)
+            ]
+        ).intersection(footprint)
+        matching = footprint.buffer(2e-6)
+        walks = shapely.union_all(
+            [
+                *pedestrian[level],
+                *(area for area in pedestrian[None] if matching.covers(area)),
+                *(
+                    route_area(line, ROAD_WIDTH["path"])
+                    for line in cycleways[level]
+                    if line.intersects(footprint)
+                ),
+            ]
+        ).intersection(footprint)
+        stairs = None
+        if flights[level]:
+            stairs = stepped_route(
                 footprint,
                 span,
-                paved,
-                level,
-                pedestrian_paving=walks,
-                outline_id=outline_id,
-                stair_anchors=stairs,
+                flights[level],
+                bridge_axes.get(level, ()),
+                endpoints["pedestrian"],
+                other_modes[level],
+                water,
             )
+        yield WaterCrossing(
+            footprint,
+            span,
+            paved,
+            level,
+            pedestrian_paving=walks,
+            outline_id=outline_id,
+            stair_anchors=stairs,
+        )
     yield from _axis_spans(
         features,
-        outlines,
+        occupied,
         extent,
         water,
         height,

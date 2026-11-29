@@ -17,6 +17,7 @@ from outshine.transport.bridge_passages import (
     route_sections,
 )
 from outshine.transport.bridges import WaterCrossing, slab
+from outshine.transport.cycleway_approaches import fit_cycleway
 from outshine.transport.passage_pavement import GroundSections, sample_profile
 from outshine.transport.rail_approaches import RailFormation
 from outshine.transport.water_span import WaterSpan
@@ -26,6 +27,22 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class BridgePassageTest(unittest.TestCase):
+    def test_curved_cycleway_uses_the_generated_profile_length(self):
+        domain = box(-100, -100, 100, 100)
+        terrain = lambda xy: np.zeros(len(xy))
+        vertices, quads = terrain_grid(SimpleNamespace(height=terrain), 100)
+        ground = GroundSections(vertices, quads, terrain, ())
+        line = LineString([(0, 0), (9, 0), (43, 17), (63, 17)])
+        edge = np.array([[0, -1], [0, 1]])
+        outline = box(-10, -2, 0, 2)
+        span = WaterSpan(np.array([-10, 0]), np.array([1, 0]), 10.0, 0.0, 0.0)
+        crossing = WaterCrossing(outline, span, outline, 1)
+
+        approach = fit_cycleway(line, edge, crossing, ground, domain, outline, 2, 26)
+
+        self.assertIsNotNone(approach)
+        self.assertTrue(approach.joined_edge.equals(LineString(edge)))
+
     def test_dry_approach_cuts_open_ground_and_reserves_the_road(self):
         domain = box(-20, -20, 20, 20)
         terrain = lambda xy: np.ones(len(xy))
