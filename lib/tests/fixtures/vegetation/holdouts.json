@@ -196,7 +196,91 @@
     {"id": "whc-1427", "continent": "Europe", "partition": "holdout", "stratum": "Volcanic lava and sparse pioneer plants", "name": "Mount Etna", "countries": ["IT"], "latitude": 37.7561111111, "longitude": 14.9966666667, "source_id": "1427"},
     {"id": "whc-1415", "continent": "North America", "partition": "holdout", "stratum": "Boreal forest and freshwater contacts", "name": "Pimachiowin Aki", "countries": ["CA"], "latitude": 51.8264166667, "longitude": -95.4112777778, "source_id": "1415"},
     {"id": "whc-1149", "continent": "North America", "partition": "holdout", "stratum": "Arctic tundra and glacial shore", "name": "Ilulissat Icefjord", "countries": ["DK"], "latitude": 69.13333333, "longitude": -49.5, "source_id": "1149"},
-    {"id": "whc-304", "continent": "North America", "partition": "holdout", "stratum": "Subalpine forest and montane substrate", "name": "Canadian Rocky Mountain Parks", "countries": ["CA"], "latitude": 51.42472222, "longitude": -116.4797222, "source_id": "304"},
+    {
+      "id": "whc-304",
+      "continent": "North America",
+      "partition": "holdout",
+      "stratum": "Subalpine forest, coarse reservoir shore and a submerged dam shelf",
+      "name": "Canadian Rocky Mountain Parks",
+      "countries": [
+        "CA"
+      ],
+      "latitude": 51.42472222,
+      "longitude": -116.4797222,
+      "source_id": "304",
+      "capture": "holdout/minnewanka.json",
+      "views": [
+        "Minnewanka-Dam",
+        "Minnewanka-Above",
+        "Minnewanka-Below",
+        "Minnewanka-Below-Step"
+      ],
+      "reference_photos": [
+        {
+          "date": "2008-11-09",
+          "url": "https://commons.wikimedia.org/wiki/File:Lake_Minnewanka_2008.JPG",
+          "sha256": "81d79b3cfd421f4c3ce36a5e182af8233f8fb470b15fa0b2195c94096e902de7",
+          "camera": {
+            "latitude": 51.246189,
+            "longitude": -115.498169
+          },
+          "use": "View from the west dam toward Mount Inglismaldie. Use the waterline, conifer cover and mountain silhouette for comparison."
+        },
+        {
+          "date": "2002-10",
+          "date_precision": "month",
+          "url": "https://huntrods.com/scuba_diving/minnewanka2002.html",
+          "image_url": "https://huntrods.com/scuba_diving/minnewanka2002/minnewanka18.jpg",
+          "sha256": "ebc9818a91dd45f5a31c50bc0fac354d6b385f29350cf95cec255d5d1a517640",
+          "use": "Coarse pale stones below the old dam. Recorded with the camera’s internal flash."
+        },
+        {
+          "date": "2002-10",
+          "date_precision": "month",
+          "url": "https://huntrods.com/scuba_diving/minnewanka2002.html",
+          "image_url": "https://huntrods.com/scuba_diving/minnewanka2002/minnewanka13.jpg",
+          "sha256": "f88a8eaec246ba72396d9b9ea95716981896694976ab6292fbb80d1c4a3696b1",
+          "use": "Local near-to-far change in contrast and blue-green color along the submerged dam."
+        }
+      ],
+      "gauge_observations": {
+        "october-dive": {
+          "url": "https://api.weather.gc.ca/collections/hydrometric-daily-mean/items?STATION_NUMBER=05BD003&datetime=2002-10-01%2F2002-10-31&f=csv&limit=60",
+          "sha256": "c7d0a171d51a4735d106567499b18594e4903951819e5dae1579a82770c20e24",
+          "station": "05BD003",
+          "vertical_datum": "CGVD28",
+          "aggregation": "mean of October daily means",
+          "level_m": 1474.197,
+          "observations": 31
+        },
+        "november-dam": {
+          "url": "https://api.weather.gc.ca/collections/hydrometric-daily-mean/items?STATION_NUMBER=05BD003&datetime=2008-11-09%2F2008-11-09&f=csv&limit=10",
+          "sha256": "ee157b02af43a3ec97ea98ee21728674689cdfd6880541e59dc8e550b2f2b407",
+          "station": "05BD003",
+          "vertical_datum": "CGVD28",
+          "aggregation": "daily mean",
+          "level_m": 1474.33,
+          "observations": 1
+        }
+      },
+      "habitat_references": [
+        "https://ags.aer.ca/publications/all-publications/dig-2008-0470",
+        "https://parks.canada.ca/pn-np/ab/banff/activ/nautiques-sports/plonge-diving",
+        "https://wateroffice.ec.gc.ca/report/datum_faq_e.html"
+      ],
+      "checks": [
+        "Compare exposed mineral shore and subalpine cover by the western reservoir.",
+        "Check that the paired cameras use one bed and one level, with clearance over the neighboring underwater station.",
+        "Compare coarse lakebed appearance and water attenuation qualitatively against the published dive photos."
+      ],
+      "evidence_gaps": [
+        "The dam camera is on the supported road about 80 m from the published photo coordinates. The terrain-derived road is locally low compared with the gauge level.",
+        "The underwater route is known only by description. Use a representative October date, a monthly level and nearby camera stations.",
+        "The gauge datum is CGVD28. The grid describes elevations above mean sea level and leaves the datum realization unspecified. The scene uses the legacy datum as an approximation.",
+        "The grid cells are 50 m. The source resolves lakebed elevation at that scale; stone sizes, dam remains and aquatic cover lack mapped inputs.",
+        "The photographer used a local flash. The refracted visibility and color comparison has no measured attenuation or flash calibration."
+      ]
+    },
     {"id": "whc-419", "continent": "North America", "partition": "holdout", "stratum": "Serpentine barrens beside coastal uplands", "name": "Gros Morne National Park", "countries": ["CA"], "latitude": 49.6125, "longitude": -57.53138889, "source_id": "419"},
     {
       "id": "whc-151",

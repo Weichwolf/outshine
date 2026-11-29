@@ -74,6 +74,21 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-turquoise-bay --backend glsl
 ```
 
+Lake Minnewanka uses the native Alberta Geological Survey ASCII bed grid. Its
+archive metadata supplies the horizontal CRS. The manifest pins the Water
+Survey of Canada daily records used for both scenario water levels and gives
+the limit of the vertical datum alignment.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-304 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-minnewanka-pins.json \
+  --output build/vegetation-atlas/holdout-minnewanka
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-304 \
+  --vegetation-atlas build/vegetation-atlas/holdout-minnewanka --backend glsl
+```
+
 ## Build the atlas
 
 Install the optional atlas tools into the Python environment used for the
