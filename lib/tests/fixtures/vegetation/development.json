@@ -884,6 +884,543 @@
         "The photograph precedes the terrain source and its date is retained as an appearance reference"
       ],
       "walk": "Atacama-Footpath"
+    },
+    {
+      "id": "ke-hells-gate-fischers-tower",
+      "continent": "Africa",
+      "stratum": "Great Rift Valley dry grassland and shrub patches on volcanic ground near Fischer’s Tower",
+      "latitude": -0.858694,
+      "longitude": 36.3627417,
+      "partition": "development",
+      "capture": "development/hellsgate.json",
+      "views": [
+        "Hellsgate-Near",
+        "Hellsgate-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2010-12-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Fishers_Tower,_Hell%27s_Gate_National_Park,_Rift_Valley,_Kenya_-_panoramio.jpg",
+          "use": "Woody cover around the volcanic plug and open grass near the road",
+          "sha256": "1292cac2303a4beb360b3dd1799b109eb8e86a2edebaecd2b9c34388f212bd21",
+          "camera": {
+            "latitude": -0.858492,
+            "longitude": 36.36245
+          }
+        },
+        {
+          "date": "2022-07-31",
+          "url": "https://commons.wikimedia.org/wiki/File:The_majestic_stone_hill_as_you_enter_Hells_gate_kenya.jpg",
+          "use": "Volcanic outcrop and surrounding vegetation from the entrance reach",
+          "sha256": "2f311e2931739286895bbea4f862d179915e8b953c13238ea68baf83cc32f077"
+        }
+      ],
+      "habitat_references": [
+        "https://kws.go.ke/park/hells-gate-national-park/"
+      ],
+      "checks": [
+        "Keep exposed volcanic rock visually distinct from grass and woody pockets",
+        "Check natural variation between compacted road tread and open ground"
+      ],
+      "evidence_gaps": [
+        "Both stations use the mapped unpaved roads",
+        "The 2022 photograph names the formation but lacks a geodetic camera",
+        "Vegetation in the photographs spans different grazing and rainfall histories"
+      ]
+    },
+    {
+      "id": "na-deadvlei-clay-pan",
+      "continent": "Africa",
+      "stratum": "Desiccated clay pan, standing dead camelthorn and red dune sand",
+      "latitude": -24.7597257,
+      "longitude": 15.2929439,
+      "partition": "development",
+      "capture": "development/deadvlei.json",
+      "views": [
+        "Deadvlei-Near",
+        "Deadvlei-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2009-10-07",
+          "url": "https://commons.wikimedia.org/wiki/File:Dead_Vlei_1.jpg",
+          "use": "Standing dead tree silhouettes and the open clay pan against dune sand",
+          "sha256": "fb3c91266da957ca20b22a64baa032ddeb2cb7184ddfa010ea10060e4640e41a",
+          "camera": {
+            "latitude": -24.75967,
+            "longitude": 15.29211333
+          }
+        },
+        {
+          "date": "2009-10-07",
+          "url": "https://commons.wikimedia.org/wiki/File:Dead_Vlei_Kalkkruste.jpg",
+          "use": "Close clay colour and desiccation cracks",
+          "sha256": "3e561efcf9859745f4b0e15ee2843e295fd053e31e88a8c301d8667f4c2fe899",
+          "camera": {
+            "latitude": -24.75968333,
+            "longitude": 15.29211833
+          }
+        },
+        {
+          "date": "2014-10-08",
+          "url": "https://commons.wikimedia.org/wiki/File:Deadvlei,_pou%C5%A1%C5%A5_Namib_-_Namibie_-_panoramio.jpg",
+          "use": "Colour and relative area of red sand, pale pan and dead stems",
+          "sha256": "169efac4090754fef67b646a269a38127e915fc4647a2c09f2a6eb4978edd39a",
+          "camera": {
+            "latitude": -24.759926,
+            "longitude": 15.293226
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1430/"
+      ],
+      "checks": [
+        "Keep the clay pan free of blanket living cover",
+        "Separate cracked pan from red dune sand and check standing dead tree form and ground contact"
+      ],
+      "evidence_gaps": [
+        "The DEM and broad land-cover inputs do not resolve individual dead stems or the centimetre-scale clay cracks",
+        "SoilGrids reports sandy soil at both camera cells. The pinned map has overlapping sand and generic wetland around the pan",
+        "The 2009 stand photo is monochrome"
+      ],
+      "walk": "Deadvlei-Footpath"
+    },
+    {
+      "id": "kz-charyn-valley-of-castles",
+      "continent": "Asia",
+      "stratum": "Dry continental canyon with exposed stratified rock and sparse slope scrub",
+      "latitude": 43.3550704,
+      "longitude": 79.0589967,
+      "partition": "development",
+      "capture": "development/charyn.json",
+      "views": [
+        "Charyn-Near",
+        "Charyn-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2025-04-03",
+          "url": "https://commons.wikimedia.org/wiki/File:%D0%A7%D0%B0%D1%80%D1%8B%D0%BD%D1%81%D0%BA%D0%B8%D0%B9_%D0%BA%D0%B0%D0%BD%D1%8C%D0%BE%D0%BD,_%D0%94%D0%BE%D0%BB%D0%B8%D0%BD%D0%B0_%D0%97%D0%B0%D0%BC%D0%BA%D0%BE%D0%B2_3.jpg",
+          "use": "Exposed valley walls, patchy vegetation and spring colours from the Valley of Castles",
+          "sha256": "cc7d086bfe16c2c09e379a1436aaf40d5e68f815dcbf3d0bac959d1ef2f8113e",
+          "camera": {
+            "latitude": 43.355077,
+            "longitude": 79.059088
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://oq.gov.kz/en/abai/sharyn-shatqaly"
+      ],
+      "checks": [
+        "Retain large bare slope areas outside shrub pockets",
+        "Check mineral track colour and continuous contact on the edge of the canyon"
+      ],
+      "evidence_gaps": [
+        "The photograph and the two fixed views have different headings",
+        "Major cliffs and notches are limited by the available elevation sampling",
+        "Individual plant positions and colonised fissures are unresolved"
+      ],
+      "walk": "Charyn-Footpath"
+    },
+    {
+      "id": "tw-yangmingshan-qingtiangang",
+      "continent": "Asia",
+      "stratum": "Managed subtropical grassland on a volcanic terrace with taller verge patches",
+      "latitude": 25.16670075,
+      "longitude": 121.57510845,
+      "partition": "development",
+      "capture": "development/qingtiangang.json",
+      "views": [
+        "Qingtiangang-Near",
+        "Qingtiangang-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2012-11-04",
+          "url": "https://commons.wikimedia.org/wiki/File:Qingtiangang,_Yangmingshan_(%E6%93%8E%E5%A4%A9%E5%B4%97)_-_panoramio.jpg",
+          "use": "Late-season grass heights, shrub patches and a gravel walking route on the terrace",
+          "sha256": "e5a0283c92abc899ecf8b6bc54d763b7a8e2245ffd27b63b3735ffb95491063b",
+          "camera": {
+            "latitude": 25.166701,
+            "longitude": 121.575111
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.taiwan.nps.gov.tw/home/en-us/NP_Quarterly/31715/9591.html",
+        "https://www.ymsnp.gov.tw/en/sglarticle/trail-classification-system"
+      ],
+      "checks": [
+        "Distinguish short grazed areas from taller grass and shrub patches",
+        "Keep the mapped circulation surfaces clear of plants"
+      ],
+      "evidence_gaps": [
+        "Local fence and stonework changed after the photograph",
+        "WorldCover labels the near camera as grass and the stand cell as trees",
+        "Actual grazing intensity and present height of the turf are unresolved"
+      ],
+      "walk": "Qingtiangang-Footpath"
+    },
+    {
+      "id": "ie-connemara-owengarve-blanket-bog",
+      "continent": "Europe",
+      "stratum": "Atlantic blanket bog with exposed rock, low heath and wet hollows below Diamond Hill",
+      "latitude": 53.5463665,
+      "longitude": -9.9321678,
+      "partition": "development",
+      "capture": "development/connemara.json",
+      "views": [
+        "Connemara-Near",
+        "Connemara-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2018-06-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Bogland_of_the_Owengarve_valley_-_geograph.org.uk_-_5803451.jpg",
+          "use": "Open blanket bog, grass or sedge clumps and surface rock beside the lower path",
+          "sha256": "ac3c2371e5ff0a172a6c9343076da14c9680982cbc85001b211ca51467a191bb",
+          "camera": {
+            "latitude": 53.54653163,
+            "longitude": -9.93206467
+          }
+        },
+        {
+          "date": "2014-09-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Diamond_Hill_Path.jpg",
+          "use": "Stone tread texture and low vegetation on Diamond Hill",
+          "sha256": "dee2aef5a472a0fa46169e627140646f96d3b8ac810afac6b7696796029bcdb9"
+        }
+      ],
+      "habitat_references": [
+        "https://www.nationalparks.ie/connemara/things-to-do/",
+        "https://www.nationalparks.ie/connemara/"
+      ],
+      "checks": [
+        "Separate dark peat, rock and living patches including their wet ground transitions",
+        "Maintain continuous short-walk support beside the open bog"
+      ],
+      "evidence_gaps": [
+        "The close path photo is from higher on the hill and has no exact pose",
+        "Local water table, exposed peat areas and individual boardwalk sections are unresolved"
+      ],
+      "walk": "Connemara-Footpath"
+    },
+    {
+      "id": "es-cabo-de-gata-los-escullos",
+      "continent": "Europe",
+      "stratum": "Semiarid Mediterranean coast with esparto, low scrub and exposed fossil dune rock",
+      "latitude": 36.8018523,
+      "longitude": -2.0630181,
+      "partition": "development",
+      "capture": "development/escullos.json",
+      "views": [
+        "Escullos-Near",
+        "Escullos-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2023-09-26",
+          "url": "https://commons.wikimedia.org/wiki/File:Dunas_F%C3%B3siles_en_Cabo_de_Gata_(2023)_by_MiriamEG.jpg",
+          "use": "Pale weathered fossil dune rock and the sea-facing vegetation limit",
+          "sha256": "9e8bab777233399fea9e3a79c65855536330328c647c0a5ab635a1c74c9d3c7f",
+          "camera": {
+            "latitude": 36.801904,
+            "longitude": -2.062168
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.juntadeandalucia.es/medioambiente/contenidoExterno/Pub_renpa/boletin25/noticias/boletin_renpa25_con_impre.html",
+        "https://www.juntadeandalucia.es/medioambiente/portal/documents/20151/383c294a-1e65-a9d7-62ae-71dce1d77100"
+      ],
+      "checks": [
+        "Keep exposed wind-cut rock and patchy low cover distinct",
+        "Check the edge of the unpaved track and dry coastal mineral ground"
+      ],
+      "evidence_gaps": [
+        "The geotagged photo faces the fossil-dune shoreline from a nearby station",
+        "Both camera cells lack RESOLVE and SoilGrids priors",
+        "Depth of soil and the mapped distribution of esparto and dwarf palm are unresolved"
+      ],
+      "walk": "Escullos-Footpath"
+    },
+    {
+      "id": "ca-algonquin-sunday-creek-spruce-bog",
+      "continent": "North America",
+      "stratum": "Northern spruce bog with dark water channels, peatland shrubs and sparse black spruce",
+      "latitude": 45.5873896,
+      "longitude": -78.3703606,
+      "partition": "development",
+      "capture": "development/sprucebog.json",
+      "views": [
+        "SpruceBog-Near",
+        "SpruceBog-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2020-10-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Sunday_Creek_Bog2.jpg",
+          "use": "October low bog vegetation, black spruce edge and meandering water next to the loop",
+          "sha256": "25b01c78010999deea7fee3fd0556afe36fb58804da5eb8c72a9768eba9bd440",
+          "camera": {
+            "latitude": 45.587384,
+            "longitude": -78.370359
+          }
+        },
+        {
+          "date": "2020-10-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Sunday_Creek_Bog.jpg",
+          "use": "Bog surface and forest boundary at the neighboring Sunday Creek station",
+          "sha256": "6d83f9b6079e820565fb9ca75a3425a3b7e2d4d837b1c0e9de5ef30ddcbc8482",
+          "camera": {
+            "latitude": 45.587479,
+            "longitude": -78.369716
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://algonquinpark.on.ca/visit/recreational_activites/spruce-bog-boardwalk-trail.php"
+      ],
+      "checks": [
+        "Keep shrub islands, open water and wooded bog margins distinct",
+        "Check supports at the approach and plant exclusion from mapped elevated sections"
+      ],
+      "evidence_gaps": [
+        "The near and stand cameras use at-grade sections of the loop",
+        "WorldCover reports trees at both stations, while the photos also show open bog and water",
+        "Boardwalk dimensions, contemporary water level and local peat thickness are unresolved"
+      ],
+      "walk": "SpruceBog-Footpath"
+    },
+    {
+      "id": "mx-zapotitlan-helia-bravo-cactus-forest",
+      "continent": "North America",
+      "stratum": "Managed access through a Tehuacán valley columnar cactus forest",
+      "latitude": 18.3320962,
+      "longitude": -97.4580875,
+      "partition": "development",
+      "capture": "development/zapotitlan.json",
+      "views": [
+        "Zapotitlan-Near",
+        "Zapotitlan-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2016-06-06",
+          "url": "https://commons.wikimedia.org/wiki/File:Zapotitlan_salinas_Botanical_Garden,_Mexico_(Unsplash).jpg",
+          "use": "Columnar cactus abundance and bare interspaces at the botanical garden",
+          "sha256": "9869a3704db8fe7cdda32674fdb6a995c099c8defeac488be173bbe933ae8338"
+        },
+        {
+          "date": "2024-04-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Cephalocereus_columna-trajani_3.jpg",
+          "use": "Top and rib details of a local Cephalocereus columna-trajani",
+          "sha256": "dafa275f2ec8dded1c7a6106233022db2581845b8a6255d486c14af1217f6cd8"
+        },
+        {
+          "date": "2024-12-18",
+          "url": "https://commons.wikimedia.org/wiki/File:Cephalocereus_tetetzo_10.jpg",
+          "use": "Branching of a local Cephalocereus tetetzo",
+          "sha256": "98318d714a88a1d111ec217d41980480deaeb9d66e7222a7f0fe21b36e61f940"
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1534/",
+        "https://whc.unesco.org/document/165562"
+      ],
+      "checks": [
+        "Preserve the distinctive columnar cactus woodland and size variation above sparse low cover",
+        "Check exposed soil and clearances around the garden paths"
+      ],
+      "evidence_gaps": [
+        "The species photos are taxon and form evidence",
+        "Relative density of mature cacti and other plants around the two paths is unresolved"
+      ],
+      "walk": "Zapotitlan-Footpath"
+    },
+    {
+      "id": "au-gariwerd-the-pinnacle",
+      "continent": "Oceania",
+      "stratum": "Sandstone rock ledges, sclerophyll vegetation and a forested valley in Gariwerd",
+      "latitude": -37.1596498,
+      "longitude": 142.5150101,
+      "partition": "development",
+      "capture": "development/gariwerd.json",
+      "views": [
+        "Gariwerd-Near",
+        "Gariwerd-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2008-11-23",
+          "url": "https://commons.wikimedia.org/wiki/File:Grampians_Halls_Gap_from_Pinnacle_-_Nov_2008.jpg",
+          "use": "Steep ledges, tall valley cover and exposed rock from The Pinnacle",
+          "sha256": "add4db5cd2fc2ba4ff2ddb99b64d798dda7ed0bacdcfd49b411cb72464379761",
+          "camera": {
+            "latitude": -37.15975222,
+            "longitude": 142.51521707
+          }
+        },
+        {
+          "date": "2015-08-16",
+          "url": "https://commons.wikimedia.org/wiki/File:150816-015_The_Pinnacle.jpg",
+          "use": "Small woody plants against near sandstone ledges at the lookout",
+          "sha256": "e86dad37bacd3dbd79f057dcbf9954b224cae94b9aa5e2e9e1fdba7a577bce2c",
+          "camera": {
+            "latitude": -37.16011167,
+            "longitude": 142.51536
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.parks.vic.gov.au/places-to-see/parks/grampians-national-park/attractions/central-grampians/things-to-do/the-pinnacle-walks"
+      ],
+      "checks": [
+        "Keep cliffs and slabs sparse and separate small shrubs from taller valley trees",
+        "Check exposed sandstone near the narrow footpath"
+      ],
+      "evidence_gaps": [
+        "Rock ledges, lookout railings and fire history since the photographs are unresolved",
+        "The camera is on the mapped approach to the lookout"
+      ],
+      "walk": "Gariwerd-Footpath"
+    },
+    {
+      "id": "nz-waipoua-tane-mahuta",
+      "continent": "Oceania",
+      "stratum": "Northland kauri forest with large old boles and dense mixed understory",
+      "latitude": -35.6010493,
+      "longitude": 173.5270283,
+      "partition": "development",
+      "capture": "development/waipoua.json",
+      "views": [
+        "Waipoua-Near",
+        "Waipoua-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-04-15",
+          "url": "https://commons.wikimedia.org/wiki/File:NZ150415_Waipoua_Forest_Tane_Mahuta_01.jpg",
+          "use": "Massive kauri bole, branch structure and understory scale around Tāne Mahuta",
+          "sha256": "558ad321009cf468852f9f99003dffab8f4926678687c48a5298c7526370fe5b",
+          "camera": {
+            "latitude": -35.60085833,
+            "longitude": 173.527445
+          }
+        },
+        {
+          "date": "2009-01-08",
+          "url": "https://commons.wikimedia.org/wiki/File:Waipoua_Kauri_Forest_-_panoramio.jpg",
+          "use": "Evergreen understory and surrounding forest near the tree",
+          "sha256": "e4689f193a171145bd5a2aba6a3ed40e3f54d955bd7ef437678851bcdcf9df74",
+          "camera": {
+            "latitude": -35.601278,
+            "longitude": 173.527271
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.doc.govt.nz/our-work/rakau-rangatira-project/"
+      ],
+      "checks": [
+        "Separate mature kauri form and bark from surrounding broadleaf trees and ferns",
+        "Check root anchoring and keep understory clear of the visitor route"
+      ],
+      "evidence_gaps": [
+        "The dated images precede the latest boardwalk rebuild",
+        "The fixture uses mapped at-grade support where the current raised deck is unresolved",
+        "The photograph documents the named tree but individual positions are not present in the atlas"
+      ],
+      "walk": "Waipoua-Footpath"
+    },
+    {
+      "id": "br-serra-do-cipo-farofa-trail",
+      "continent": "South America",
+      "stratum": "Cerrado open grass and scrub with scattered crooked woody forms beside a mixed-use dirt track",
+      "latitude": -19.3787856,
+      "longitude": -43.5928008,
+      "partition": "development",
+      "capture": "development/cipo.json",
+      "views": [
+        "Cipo-Near",
+        "Cipo-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2012-12-27",
+          "url": "https://commons.wikimedia.org/wiki/File:Trilha_para_a_Cachoeira_da_Farofa_-_PARNA_da_Serra_do_Cip%C3%B3_-_MInas_Gerais_-_Brasil.jpg",
+          "use": "Narrow worn dirt lines, grass between them and sparse woody cover near Farofa",
+          "sha256": "33add79d4932a1307b5fbb5795934d1c756ba3fd2bff7d5a41bbf5984137652e",
+          "camera": {
+            "latitude": -19.3788267,
+            "longitude": -43.5927129
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.gov.br/icmbio/pt-br/assuntos/biodiversidade/unidade-de-conservacao/unidades-de-biomas/cerrado/lista-de-ucs/parna-da-serra-do-cipo",
+        "https://www.gov.br/icmbio/pt-br/centrais-de-conteudo/travessias-uma-aventura-pelos-parques-nacionais-do-brasil-pdf"
+      ],
+      "checks": [
+        "Keep grass and low scrub interspersed with regionally plausible woody silhouettes",
+        "Check gradual transitions from the worn tracks to adjacent grass"
+      ],
+      "evidence_gaps": [
+        "The map encodes a single unpaved path width",
+        "The wheel spacing, fine soil composition and local woody density are unresolved"
+      ],
+      "walk": "Cipo-Footpath"
+    },
+    {
+      "id": "cl-conguillio-sierra-nevada",
+      "continent": "South America",
+      "stratum": "Andean Araucaria forest and exposed volcanic slopes above Laguna Conguillío",
+      "latitude": -38.6160208,
+      "longitude": -71.5999852,
+      "partition": "development",
+      "capture": "development/conguillio.json",
+      "views": [
+        "Conguillio-Near",
+        "Conguillio-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2026-04-26",
+          "url": "https://commons.wikimedia.org/wiki/File:Araucarias_in_Conguill%C3%ADo_National_Park_26-04-26.jpg",
+          "use": "Crown shape, sparse high slope cover, exposed volcanic rock and snow beyond the forest",
+          "sha256": "67e876e5a8ffb36eea0d7dbc6291a2a2999bdc835ea13d83b75ad49a8b2e2174",
+          "camera": {
+            "latitude": -38.616028,
+            "longitude": -71.600119
+          }
+        },
+        {
+          "date": "2010-12-31",
+          "url": "https://commons.wikimedia.org/wiki/File:Araucaria_araucana_-_Parque_Nacional_Conguill%C3%ADo_por_lautaroj_-_001.jpg",
+          "use": "Araucaria crown and branches on the Sierra Nevada trail",
+          "sha256": "c1da291bb0e0fd16b983c0d81f98385b7d60a18ff82471dd6e425f16d595cf77",
+          "camera": {
+            "latitude": -38.636137,
+            "longitude": -71.640644
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.conaf.cl/parque_nacionales/parque-nacional-conguillio/"
+      ],
+      "checks": [
+        "Distinguish Araucaria silhouettes from lower broadleaf forest and bare terrain",
+        "Check volcanic ground and vegetation contact close to the route"
+      ],
+      "evidence_gaps": [
+        "Autumn canopy state and lingering snow differ with elevation",
+        "WorldCover labels both camera cells as grass. The Chilean atlas records potential community CHL-2017:P114 at both cells",
+        "The close crown photo is several kilometres away along the Sierra Nevada route",
+        "Individual crowns and recent ash distribution are unresolved"
+      ],
+      "walk": "Conguillio-Footpath"
     }
   ]
 }

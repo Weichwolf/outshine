@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "utc": "2026-12-27T16:30:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "cipo-sources.json",
+  "places": [
+    {
+      "id": "Cipo-Near",
+      "latitude": -19.3787856,
+      "longitude": -43.5928008,
+      "heading_deg": 132,
+      "pitch_deg": -8,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Cipo-Stand",
+      "latitude": -19.37788094,
+      "longitude": -43.59372749,
+      "heading_deg": 137,
+      "pitch_deg": -4,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Cipo-Footpath": {
+      "origin": "Cipo-Near",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}
