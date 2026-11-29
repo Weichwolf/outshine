@@ -110,10 +110,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Lagunen der Lençóis Maranhenses. Outshine nutzt diese Belege zur
   Farbwahl für kartierte Sande. Die optischen Messungen von Twomey et al.
   begründen die geringere diffuse Reflektanz auf feuchtem Sand neben
-  der gelösten Uferlinie.
+  der gelösten Uferlinie. Die NPS-Kartierung grenzt in White Sands Gipsdünen
+  und ihre Zwischenflächen ab. Die Herkunft der Sande von Sigatoka aus
+  verwittertem Vulkangestein stützt dort ein dunkleres Küstensandprofil.
   [Namib-Sandmeer](https://whc.unesco.org/uploads/nominations/1430.pdf) ·
   [IUCN-Evaluierung Lençóis Maranhenses](https://whc.unesco.org/document/208457) ·
-  [Twomey et al.](https://opg.optica.org/ao/abstract.cfm?uri=ao-25-3-431)
+  [Twomey et al.](https://opg.optica.org/ao/abstract.cfm?uri=ao-25-3-431) ·
+  [NPS-Kartierung White Sands](https://irma.nps.gov/DataStore/Reference/Profile/2253430) ·
+  [Dickinson, Sigatoka](https://www.sciencedirect.com/science/article/pii/0037073868900316)
 
 - **Tonpfannen im Namib-Sandmeer**. Feder et al. unterscheiden anhand von
   Feldbeobachtungen und Fernerkundung feinkörnige Ablagerungen in den

@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+import shapely
 from shapely.geometry import Point
 
 from ..terrain.land_cover import COVER_PRIORITY, cover_material
@@ -237,7 +238,23 @@ class VegetationAtlas:
                 self.dry_pans.setdefault(tuple(tile), {})[row["landcover_id"]] = (
                     row.get("standing_dead")
                 )
+        self.sand_tiles = {}
+        for row in self.manifest.get("sand_tiles", ()):
+            for tile in row["tiles"]:
+                self.sand_tiles.setdefault(tuple(tile), {}).update(
+                    dict.fromkeys(row["landcover_ids"], row["profile"])
+                )
         self._tiles = lru_cache(maxsize=12)(self._load_tile)
+
+    def sand_deposits(self, extent):
+        for row in self.manifest.get("sand_deposits", ()):
+            if not extent.intersects(shapely.box(*row["bounds"])):
+                continue
+            profile, digest = row["profile"], row["sha256"]
+            data = (self.root / f"{profile}-{digest}.wkb").read_bytes()
+            if hashlib.sha256(data).hexdigest() != digest:
+                raise ValueError(f"changed vegetation atlas sand deposit {profile}")
+            yield profile, shapely.from_wkb(data)
 
     def _load_tile(self, name):
         record = self.manifest["tiles"].get(name)

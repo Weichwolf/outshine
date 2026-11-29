@@ -2,6 +2,7 @@ import unittest
 
 import numpy as np
 import shapely
+from outshine.materials.palette import SURFACES
 from outshine.terrain.horizon_cover import COVER_CODES, COVER_MATERIALS, rasterize_cover
 from outshine.terrain.land_cover import cover_material
 
@@ -12,6 +13,20 @@ def material_pixel(name):
 
 
 class HorizonCoverTest(unittest.TestCase):
+    def test_surveyed_sand_keeps_unrelated_sand_its_original_colour(self):
+        features = [(COVER_CODES["sand"], shapely.box(1, 1, 19, 19))]
+        cover = rasterize_cover(
+            features,
+            (0, 0, 20, 20),
+            size=40,
+            sand_material="gypsum sand",
+            sand_footprint=shapely.box(6, 6, 12, 12),
+        )
+        colour, roughness = SURFACES["gypsum sand"]
+        gypsum = np.rint(255 * np.asarray((*colour, roughness)))
+        np.testing.assert_array_equal(cover.pixels[18, 18], gypsum)
+        np.testing.assert_array_equal(cover.pixels[30, 30], material_pixel("sand"))
+
     def test_coverage_uses_world_axis_order_and_keeps_a_clearance(self):
         woodland = shapely.box(-5, 2, 16.37, 15).difference(shapely.box(8, 7, 11, 12))
         features = [woodland, shapely.box(17, 11, 23, 19), shapely.box(9, 8, 11, 10)]

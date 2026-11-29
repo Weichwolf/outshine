@@ -17,7 +17,7 @@ from outshine.terrain.ground_surface import (
 
 from .regional import tile_rect
 
-NAMIB_SAND = SAND_PROFILES[103]
+NAMIB_SAND = SAND_PROFILES["namib-dune"]
 PAN_EDGE_M = 12.0
 PAN_SURFACES = {
     "ground",

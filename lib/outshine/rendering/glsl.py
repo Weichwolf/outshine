@@ -77,6 +77,7 @@ SKYLIGHT_TILE = 768
 SKYLIGHT_ATLAS_TILES = (4, 2)
 SKYLIGHT_TEXTURE_UNIT = 5
 TERRAIN_TEXTURE_UNIT = 13
+SHORE_TEXTURE_UNIT = 14
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
 SHORE_SUBSTRATE = 3
@@ -683,8 +684,7 @@ def draw_surfaces(
             detail_texture(ctx, textures, overlay).use(12)
         if shore:
             texture, transform, _ = terrain[SHORE_SUBSTRATE]
-            # Shore materials use the overlay slot without a ground blend.
-            texture.use(12)
+            texture.use(SHORE_TEXTURE_UNIT)
             prog["shoreTransform"].value = transform
         batch.vao.render(instances=len(batch.placements))
 
@@ -856,6 +856,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     sky.use(2)
     prog["detailMap"].value = 2
     prog["overlayMap"].value = 12
+    prog["shoreMap"].value = SHORE_TEXTURE_UNIT
     frame = world.detail_frame
     prog["detailFrameScale"].value = tuple(frame.scale)
     prog["detailWaves"].write(WAVES.astype("f4").tobytes())

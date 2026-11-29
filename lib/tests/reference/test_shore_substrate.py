@@ -26,7 +26,7 @@ class ShoreSubstrateTest(unittest.TestCase):
         water = WaterBody(box(-35, -30, 15, 0), 0, water_class="pond")
         grade = shore_grade((water,), box(-90, -90, 90, 90), box(6, -3, 11, 3))
         mapped = box(-30, 0, 14, 8)
-        profile = SAND_PROFILES[485]
+        profile = SAND_PROFILES["restinga-dune"]
         shore = mineral_shore(grade, {}, sand=profile, sand_area=mapped)
         source = SimpleNamespace(
             lon=-42.87, lat=-2.60, metres=np.array([111204, 111132]), features=[]
