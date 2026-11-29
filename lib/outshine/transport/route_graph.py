@@ -257,7 +257,7 @@ def route_graph(tiles, *, bounds=None):
     portals = route_portals(paths)
     cells = [fragment.cell for fragment in fragments]
     rail_geometry = recover_rail_crossovers(paths, cells)
-    bridge_joints = {
+    bridge_joints = _rail_bridge_joints(paths) | {
         portal.ground
         for portal in portals
         if portal.structure.domain[2] == "bridge" and portal.ground.domain[0] == "rail"
@@ -286,3 +286,17 @@ def route_graph(tiles, *, bounds=None):
         rail_geometry,
         deck_geometry,
     )
+
+
+def _rail_bridge_joints(paths):
+    ground, deck = set(), set()
+    for path in paths:
+        mode, level, structure, floor, indoor = path.attributes.domain
+        if mode != "rail" or level is None or floor or indoor:
+            continue
+        ends = (node for node in (path.nodes[0], path.nodes[-1]) if node.cut is None)
+        if structure == "bridge" and level > 0:
+            deck.update(node.point for node in ends)
+        elif structure == "" and level == 0:
+            ground.update(ends)
+    return {node for node in ground if node.point in deck}

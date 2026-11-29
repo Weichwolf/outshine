@@ -14,12 +14,17 @@ from outshine.transport.elevated_rail import (
 from outshine.transport.rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_ballast import SPACING_M
 from outshine.transport.rail_deck_crossing import fit_deck_crossing
+from outshine.transport.rail_deck_routes import bridge_track_layout
 from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.rail_routes import surface_rail_courses, surface_rail_lines
 from outshine.transport.rail_switch_hardware import plan_switch_hardware
-from outshine.transport.rail_turnouts import RailDiamond, TrackLayout, track_layout
+from outshine.transport.rail_turnouts import (
+    ALIGNMENT_ALLOWANCE_M,
+    RailDiamond,
+    TrackLayout,
+    track_layout,
+)
 from outshine.transport.route_graph import route_graph
-from outshine.transport.shared_rail import ALIGNMENT_ALLOWANCE_M
 from outshine.transport.surface_rail import plan_surface_rail
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M, RAIL_HEAD_WIDTH_M
 from outshine.world.mesh import assemble
@@ -30,6 +35,37 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailDiamondTest(unittest.TestCase):
+    def test_deck_edge_diamond_keeps_stock_and_crossover_as_distinct_routes(self):
+        stock = {"class": "rail", "subclass": "rail"}
+        crossover = stock | {"service": "crossover"}
+        bridge = {"brunnel": "bridge", "layer": 1}
+        graph = route_graph(
+            {
+                WEST: layer(
+                    way(1, [(12, 54), (64, 64)], stock | bridge),
+                    way(2, [(12, 74), (64, 64)], crossover | bridge),
+                    way(3, [(64, 64), (116, 74)], stock),
+                    way(4, [(64, 64), (116, 54)], crossover),
+                    way(5, [(4, 52), (12, 54)], stock),
+                    way(6, [(4, 76), (12, 74)], crossover),
+                    extent=128,
+                )
+            }
+        )
+        self.assertEqual(len(graph.portals), 2)
+        layout = bridge_track_layout(graph, metric, ALIGNMENT_ALLOWANCE_M)
+        [diamond] = layout.diamonds
+        for axis in diamond.axes:
+            self.assertLess(axis.distance(shapely.Point(0.0, 0.0)), 1e-6)
+        one, two = diamond.axes
+        self.assertTrue(one.crosses(two))
+        transfers = {
+            (a, b) for a, b in graph.connections("rail") if a.domain != b.domain
+        }
+        self.assertEqual(
+            {a.point for a, _ in transfers}, {p.ground.point for p in graph.portals}
+        )
+
     def test_mapped_deck_port_is_retained_in_the_crossing_candidate(self):
         rail = {"class": "rail", "subclass": "rail"}
         tiles = {

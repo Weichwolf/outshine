@@ -1038,6 +1038,7 @@ def ground_surfaces(
         graph=graph,
         overpasses=rail_overpasses,
         project=source.metric if graph is not None else None,
+        bridge_graph=lambda: getattr(source, "rail_bridge_graph", graph),
         reserved_deck_tracks=rail_approaches.keys(),
     )
     if rail_courses and graph is not None and graph.portals:

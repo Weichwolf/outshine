@@ -1,6 +1,7 @@
 """Fit mapped surface rail to a continuous formation above any covered road."""
 
 from dataclasses import replace
+from functools import cache
 from types import SimpleNamespace
 
 import numpy as np
@@ -28,13 +29,14 @@ from outshine.transport.rail_ballast import (
     overpass_ballast_limits,
     tunnel_roof_contacts,
 )
+from outshine.transport.rail_deck_routes import bridge_track_layout
 from outshine.transport.rail_hardware import (
     RailRecipe,
     bake_rail_sleepers,
     build_rail_hardware,
 )
 from outshine.transport.rail_routes import surface_rail_courses
-from outshine.transport.rail_turnouts import TrackLayout
+from outshine.transport.rail_turnouts import ALIGNMENT_ALLOWANCE_M, TrackLayout
 from outshine.transport.shared_rail import (
     fit_rail_bed,
     ground_junction_rails,
@@ -362,6 +364,7 @@ def plan_surface_rail(
     platforms=None,
     overpasses=(),
     project=None,
+    bridge_graph=None,
     reserved_deck_tracks=(),
 ):
     lines = _surface_lines(features, extent, decks, routes)
@@ -415,6 +418,12 @@ def plan_surface_rail(
         rail_blockers = blocked.union(platforms)
         if decks and project is not None and graph.deck_rail_geometry is not None:
             alternate = replace(graph, rail_geometry=graph.deck_rail_geometry)
+
+            @cache
+            def joint_layout():
+                context = alternate if bridge_graph is None else bridge_graph()
+                return bridge_track_layout(context, project, ALIGNMENT_ALLOWANCE_M)
+
             found.extend(
                 ground_junction_rails(
                     tuple(surface_rail_courses(alternate, project)),
@@ -429,6 +438,7 @@ def plan_surface_rail(
                     decks=decks,
                     deck_crossings_only=True,
                     reserved_deck_tracks=reserved_deck_tracks,
+                    joint_deck_layout=joint_layout,
                 )
             )
             occupied = shapely.union_all(

@@ -16,6 +16,7 @@ from .rail_switch_hardware import (
     plan_switch_hardware,
     switch_meshes,
 )
+from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, TrackLayout
 from .tram_rails import RAIL_HEAD_WIDTH_M, track_strips
 
 
@@ -41,7 +42,18 @@ def _deck_tails(decks, extent, reserved_tracks):
 
 
 def fit_deck_crossing(
-    outline, layout, decks, extent, height, tunnels, overpasses, reserved_tracks
+    outline,
+    layout,
+    decks,
+    extent,
+    height,
+    tunnels,
+    overpasses,
+    reserved_tracks,
+    *,
+    joint_layout=None,
+    blocked=None,
+    occupied=None,
 ):
     tails = _deck_tails(decks, extent, reserved_tracks)
     carried = []
@@ -78,23 +90,124 @@ def fit_deck_crossing(
     if not carried or len({id(deck) for deck, _, _ in carried}) != 1:
         return None
     deck = carried[0][0]
-    deck_z = deck.elevation + BALLAST_DEPTH
-    support = shapely.union_all(
-        [
-            track.buffer(
-                BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"
-            ).intersection(deck.footprint)
-            for _, track, _ in carried
-        ],
+    owned = tuple(track for _, track, _ in carried)
+    product = _fit_formation(
+        outline,
+        combined,
+        deck,
+        owned,
+        height,
+        tunnels,
+        overpasses,
+        np.asarray([point for _, _, point in carried]),
+        layout,
+    )
+    if product is not None or joint_layout is None:
+        return product
+    return _fit_joint_component(
+        outline,
+        deck,
+        joint_layout(),
+        extent,
+        blocked,
+        occupied,
+        height,
+        tunnels,
+        overpasses,
+        reserved_tracks,
+    )
+
+
+def _ballast_outline(axes):
+    return shapely.union_all(
+        shapely.buffer(axes, BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"),
         grid_size=GRID_M,
     )
+
+
+def _local_axis(axis, extent):
+    part = axis.intersection(extent)
+    return part if part.geom_type == "LineString" and part.length > GRID_M else None
+
+
+def _component_layout(network, extent, seed):
+    ordinary = []
+    for axis in network.ordinary:
+        if (
+            shapely.dwithin(axis, seed, BALLAST_WIDTH / 2)
+            and (part := _local_axis(axis, extent)) is not None
+        ):
+            ordinary.append(part)
+    turnouts = []
+    for turn in network.turnouts:
+        if any(
+            shapely.dwithin(axis, seed, BALLAST_WIDTH / 2)
+            for axis in (turn.main, turn.branch)
+        ):
+            main = _local_axis(turn.main, extent)
+            branch = _local_axis(turn.branch, extent)
+            if main is not None and branch is not None:
+                turnouts.append(replace(turn, main=main, branch=branch))
+    diamonds = []
+    for diamond in network.diamonds:
+        a, b = diamond.axes
+        if not shapely.dwithin(a.intersection(b), seed, BALLAST_WIDTH / 2):
+            continue
+        axes = tuple(_local_axis(axis, extent) for axis in diamond.axes)
+        if all(axis is not None for axis in axes):
+            diamonds.append(replace(diamond, axes=axes))
+    return TrackLayout(tuple(ordinary), tuple(turnouts), tuple(diamonds))
+
+
+def _fit_joint_component(
+    outline,
+    deck,
+    network,
+    extent,
+    blocked,
+    occupied,
+    height,
+    tunnels,
+    overpasses,
+    reserved,
+):
+    seed = outline.union(deck.footprint, grid_size=GRID_M)
+    layout = _component_layout(network, extent, seed)
+    if not layout.diamonds or not layout.turnouts:
+        return None
+    axis_band = shapely.union_all(layout.axes).buffer(ALIGNMENT_ALLOWANCE_M + GRID_M)
+    owned = tuple(
+        track
+        for track in deck.tracks
+        if axis_band.covers(track)
+        and (track, 0) not in reserved
+        and (track, -1) not in reserved
+    )
+    if not owned:
+        return None
+    ground = _ballast_outline(layout.axes).intersection(extent, grid_size=GRID_M)
+    ground = ground.difference(blocked.union(occupied), grid_size=GRID_M)
+    ground = ground.difference(deck.footprint, grid_size=GRID_M)
+    contacts = np.asarray([track.coords[end] for track in owned for end in (0, -1)])
+    contacts = contacts[shapely.dwithin(ground, shapely.points(contacts), GRID_M)]
+    if not len(contacts):
+        return None
+    return _fit_formation(
+        ground, layout, deck, owned, height, tunnels, overpasses, contacts, layout
+    )
+
+
+def _fit_formation(
+    outline, combined, deck, owned, height, tunnels, overpasses, contacts, layout
+):
+    deck_z = deck.elevation + BALLAST_DEPTH
+    support = _ballast_outline(owned).intersection(deck.footprint, grid_size=GRID_M)
     domain = outline.union(support, grid_size=GRID_M)
     if domain.geom_type != "Polygon":
         return None
     hardware = plan_switch_hardware(combined, combined.axes, domain)
     if hardware is None:
         return None
-    owned = {track for _, track, _ in carried}
     neighbours = tuple(track for track in deck.tracks if track not in owned)
     if neighbours:
         head_offset = (DEFAULT_RECIPE.gauge_m + RAIL_HEAD_WIDTH_M) / 2
@@ -104,14 +217,20 @@ def fit_deck_crossing(
         keep_clear = hardware.heads.union(hardware.flangeways, grid_size=GRID_M)
         if independent.intersection(keep_clear).area > 1e-6:
             return None
-    contacts = np.asarray([point for _, _, point in carried])
     allowance = float(np.max(abs(deck_z - BALLAST_DEPTH - height(contacts))))
+    below = tuple(
+        t for t in tunnels if domain.intersects(t.footprint.difference(t.openings))
+    )
+    parts = shapely.get_parts(shapely.intersection(combined.axes, domain))
+    courses = parts[
+        (shapely.get_type_id(parts) == 1) & (shapely.length(parts) > GRID_M)
+    ]
     try:
         bed, _ = fit_shared_ballast(
             domain,
-            combined.axes,
+            courses,
             height,
-            tunnels,
+            below,
             overpasses=overpasses,
             approach_adjustment_m=allowance,
             fixed_deck=(support, deck_z),
@@ -137,6 +256,6 @@ def fit_deck_crossing(
             ),
         ),
         open_ends=(seam,),
-        deck_hardware=tuple((id(deck), track) for _, track, _ in carried),
+        deck_hardware=tuple((id(deck), track) for track in owned),
     )
     return formation, switch_meshes(hardware, combined, domain, bed)
