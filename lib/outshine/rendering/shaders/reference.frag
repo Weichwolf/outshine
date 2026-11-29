@@ -51,7 +51,9 @@ uniform sampler2D transmissionMap;
 uniform vec3 transmissionRight, transmissionUp;
 uniform float maxTransmissionShift;
 uniform bool submergedView;
-uniform vec3 waterExtinction, waterScatter, waterHorizon, waterZenith;
+uniform vec3 waterExtinction, waterDownwelling, waterScatter, waterHorizon, waterZenith;
+uniform vec2 waterSurfaceSlope;
+uniform float waterEyeDepth;
 uniform vec4 waterWaves[5];
 uniform vec4 waterWaveFilter;  // Phase footprint fade start/end, grazing floor, inverse focal length.
 uniform vec3 reflectionRight, reflectionUp;
@@ -101,6 +103,7 @@ uniform sampler2D skyRadiance;
 uniform sampler2D skySpecularMap;
 uniform sampler2D skyBrdf;
 uniform bool linearOutput;
+uniform float cameraExposure;
 #ifdef OUTSHINE_LOCAL_SKYLIGHT
 #include "local_skylight.glsl"
 #endif
@@ -443,15 +446,24 @@ void main(){
     return;
   }
   if (submergedView) {
+    vec3 offset = point - eye;
+    float hitDepth = max(waterEyeDepth + dot(waterSurfaceSlope, offset.xy) - offset.z, 0.);
     if (waterSurface) {
       vec3 exitRay = refract(-view, n, waterIor);
       float reflection = waterFresnel(dot(n, view), 1. / waterIor);
       vec3 sky = mix(waterHorizon, waterZenith, clamp(exitRay.z / .7, 0., 1.));
       light = mix(sky, waterScatter, reflection);
+      hitDepth = 0.;
     }
-    vec3 through = exp(-waterExtinction * length(point - eye));
-    light = mix(waterScatter, light, through);
-    colour = vec4(linearOutput ? light : pow(filmic(max(light,vec3(0.))),vec3(1./2.2)),1.);
+    vec3 tau = waterExtinction * length(offset);
+    vec3 incident = exp(-waterDownwelling * hitDepth);
+    vec3 start = exp(-waterDownwelling * waterEyeDepth);
+    vec3 end = exp(-tau) * incident;
+    vec3 delta = abs(tau + waterDownwelling * (hitDepth - waterEyeDepth));
+    vec3 mean = mix(abs(start - end) / max(delta, vec3(1e-4)),
+                    sqrt(start * end), lessThan(delta, vec3(1e-4)));
+    light = light * end + waterScatter * tau * mean;
+    colour = vec4(linearOutput ? light : pow(filmic(exp2(cameraExposure) * max(light,vec3(0.))),vec3(1./2.2)),1.);
     return;
   }
   if (waterSurface) {
@@ -486,5 +498,5 @@ void main(){
     float cloudDepth = cloudVeilDepth(cloudVeil, eyeKm, ray.z, 0., distanceKm);
     light = mix(cloudVeilAirlight, light, exp(-cloudDepth));
   }
-  colour=vec4(linearOutput ? light : pow(filmic(max(light,vec3(0.))),vec3(1./2.2)),1.);
+  colour=vec4(linearOutput ? light : pow(filmic(exp2(cameraExposure) * max(light,vec3(0.))),vec3(1./2.2)),1.);
 }

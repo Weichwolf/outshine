@@ -31,7 +31,7 @@
       "longitude": 34.88333,
       "source_id": "289",
       "capture": "holdout/otter-point.json",
-      "views": ["OtterPoint-Rocky-Bed-Above", "OtterPoint-Rocky-Bed-Below", "OtterPoint-Rocky-Bed-Transition"],
+      "views": ["OtterPoint-Rocky-Bed-Above", "OtterPoint-Rocky-Bed-Below", "OtterPoint-Rocky-Bed-Transition", "OtterPoint-Rocky-Bed-Transition-Exposed", "OtterPoint-Rock-Sand-Crossing"],
       "habitat_references": [
         "https://doi.org/10.1242/jeb.051284",
         "https://commons.wikimedia.org/wiki/File:Otter_Point,_Cape_Maclear_(Malawi).jpg",

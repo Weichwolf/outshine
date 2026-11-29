@@ -106,7 +106,6 @@ class RockyBedTest(TestCase):
             np.ones(2),
             np.ones(2),
             np.ones(2),
-            0.9,
             0.8,
             (1.0, 1.0, 1.0),
             DEFAULT_OPTICS,

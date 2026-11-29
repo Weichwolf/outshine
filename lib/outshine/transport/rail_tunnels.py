@@ -477,6 +477,7 @@ def _prepare_bore(
         if any(tie.section is not None for tie in alignment.ties)
         else (BALLAST_WIDTH, None)
     )
+    track = RailRecipe()
     for approach_width in widths:
         section = prepare_tunnel(
             line,
@@ -491,7 +492,10 @@ def _prepare_bore(
             lattice,
             rail_floor=True,
             approach_width=approach_width,
-            minimum_approach_width=RailRecipe().gauge_m,
+            approach_width_limits=(
+                track.gauge_m,
+                track.sleeper_length_m + 4 * CONTACT_TOLERANCE_M,
+            ),
         )
         if section is not None:
             if any(

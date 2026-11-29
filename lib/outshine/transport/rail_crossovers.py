@@ -28,7 +28,7 @@ class RailGeometry:
 
 @dataclass(frozen=True, slots=True)
 class _Contact:
-    host: int | None
+    hosts: frozenset[int]
     point: shapely.Point
     station: float
 
@@ -73,7 +73,7 @@ def _terminal(axis, side, cell, hosts, cells, tree, maximum):
         if abs(float(tangent @ direction)) < _ALIGNED:
             continue
         if hits.is_empty:
-            choices.append(_Contact(index, contact, terminal))
+            choices.append(_Contact(frozenset({index}), contact, terminal))
             continue
         if host.boundary.distance(contact) <= uncertainty:
             continue
@@ -81,14 +81,16 @@ def _terminal(axis, side, cell, hosts, cells, tree, maximum):
         trim = abs(at - terminal)
         sine = abs(tangent[0] * direction[1] - tangent[1] * direction[0])
         if sine > 0 and trim < reach and trim * sine <= uncertainty:
-            choices.append(_Contact(index, contact, at))
+            choices.append(_Contact(frozenset({index}), contact, at))
     return choices[0] if len(choices) == 1 else None
 
 
 def _trace(axis, cell, hosts, cells, tree, maximum, known):
     first = known[0] or _terminal(axis, 0, cell, hosts, cells, tree, maximum)
     last = known[1] or _terminal(axis, -1, cell, hosts, cells, tree, maximum)
-    if first is None or last is None or first.host == last.host:
+    if first is None or last is None:
+        return None
+    if first.hosts & last.hosts or not (first.hosts or last.hosts):
         return None
     if last.station - first.station < 2 * cell:
         return None
@@ -98,20 +100,20 @@ def _trace(axis, cell, hosts, cells, tree, maximum, known):
     )
     if not line.is_simple:
         return None
+    terminals = {host: end.point for end in (first, last) for host in end.hosts}
     crossings = []
     for index in tree.query(line, "intersects"):
         rail = tree.geometries[index]
         hits = line.intersection(rail)
-        if index in (first.host, last.host):
-            end = first.point if index == first.host else last.point
-            if not hits.difference(end.buffer(1)).is_empty:
+        if index in terminals:
+            if not hits.difference(terminals[index].buffer(1)).is_empty:
                 return None
         elif (
             hits.geom_type == "Point"
             and line.crosses(rail)
             and min(line.boundary.distance(hits), rail.boundary.distance(hits)) > cell
         ):
-            crossings.append(_Contact(index, hits, line.project(hits)))
+            crossings.append(_Contact(frozenset({index}), hits, line.project(hits)))
         else:
             return None
     stations = sorted([0.0, line.length, *(x.station for x in crossings)])
@@ -175,7 +177,7 @@ def recover_rail_crossovers(paths, cells, structure_joints=()):
         if start.cut is not None or end.cut is not None:
             continue
         neighbours = tuple(incidence[n] - {i} for n in (start, end))
-        if (neighbours[0] and neighbours[1]) or any(len(n) > 1 for n in neighbours):
+        if neighbours[0] and neighbours[1]:
             continue
         domain = path.attributes.domain
         if domain not in indices or (axis := _axis(path)) is None:
@@ -184,10 +186,12 @@ def recover_rail_crossovers(paths, cells, structure_joints=()):
         if any(n - lookup.keys() for n in neighbours):
             continue
         known = tuple(
-            _Contact(lookup[next(iter(owners))], shapely.Point(node.point), station)
-            if owners
-            else _Contact(None, shapely.Point(node.point), station)
-            if node in structure_joints
+            _Contact(
+                frozenset(lookup[owner] for owner in owners),
+                shapely.Point(node.point),
+                station,
+            )
+            if owners or node in structure_joints
             else None
             for owners, node, station in zip(
                 neighbours, (start, end), (0.0, axis.length), strict=True
@@ -201,15 +205,14 @@ def recover_rail_crossovers(paths, cells, structure_joints=()):
 
         contacts = (first, *crossings, last)
         nodes = [_derived_node(start, contact.point.coords[0]) for contact in contacts]
-        staged = tuple(
-            (
-                hosts[contact.host],
-                tree.geometries[contact.host].project(contact.point),
-                n,
+        staged = []
+        for contact, node in zip(contacts, nodes, strict=True):
+            if contact in known:
+                continue
+            [host] = contact.hosts
+            staged.append(
+                (hosts[host], tree.geometries[host].project(contact.point), node)
             )
-            for contact, n in zip(contacts, nodes, strict=True)
-            if contact not in known
-        )
         if any(incidence.get(n, set()) - {i, owner} for owner, _, n in staged):
             continue
         revised = replace(

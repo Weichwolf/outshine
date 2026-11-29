@@ -11,10 +11,11 @@
       "water_class": "lake",
       "source_id": "2631184",
       "beam_extinction_rgb_m_inv": [0.43, 0.28, 0.32],
+      "downwelling_rgb_m_inv": [0.37, 0.14, 0.15],
       "wavelength_rgb_nm": [620, 545, 460],
       "source": "https://misclab.umeoce.maine.edu/documents/Sabbah%20et%20al.%202011.pdf",
       "source_sha256": "906c40d4335a93a4d893f5842eaf83fde0194c1d55ff637999d85668060a1d65",
-      "reference": "Rock habitat median of total beam attenuation in Figure 10B, digitized at indicative RGB wavelengths. The path uses RGB Beer attenuation and the existing authored in-scatter."
+      "reference": "Rock habitat total beam attenuation in Figure 10B and diffuse downwelling attenuation in Figure 5, digitized at indicative RGB wavelengths. The surface amplitude of the in-scattered radiance is authored."
     }
   ],
   "rocky_beds": [
@@ -51,10 +52,27 @@
       "id": "OtterPoint-Rocky-Bed-Transition",
       "latitude": -14.03917222,
       "longitude": 34.82231389,
-      "offset_east_north_m": [0.0, 46.0],
-      "water_eye_offset_m": -13.0,
-      "heading_deg": 312,
-      "pitch_deg": -36
+      "offset_east_north_m": [0.0, 49.25],
+      "water_eye_offset_m": -14.4,
+      "heading_deg": 34,
+      "pitch_deg": -24
+    },
+    {
+      "id": "OtterPoint-Rock-Sand-Crossing",
+      "latitude": -14.03917222,
+      "longitude": 34.82231389,
+      "offset_east_north_m": [7.5, 57.5],
+      "water_eye_offset_m": -13.4,
+      "heading_deg": 50,
+      "pitch_deg": -65,
+      "exposure_ev": 2.71
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "OtterPoint-Rocky-Bed-Transition-Exposed",
+      "origin": "OtterPoint-Rocky-Bed-Transition",
+      "exposure_ev": 2.91
     }
   ]
 }

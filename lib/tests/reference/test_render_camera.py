@@ -10,7 +10,9 @@ from outshine.rendering.image import blender_run
 
 class RenderCameraTest(unittest.TestCase):
     def test_geographic_camera_does_not_require_catalog_pins(self):
-        camera = Camera(-34.6037, -58.3816, 72, height_m=75, above_ground=False)
+        camera = Camera(
+            -34.6037, -58.3816, 72, height_m=75, above_ground=False, exposure_ev=2.63
+        )
         clock = datetime(2026, 1, 9, 18, tzinfo=UTC)
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "view.png"
@@ -24,6 +26,7 @@ class RenderCameraTest(unittest.TestCase):
         self.assertEqual(place["latitude"], -34.6037)
         self.assertEqual(place["longitude"], -58.3816)
         self.assertEqual(place["absolute_eye_m"], 75)
+        self.assertEqual(place["exposure_ev"], 2.63)
         self.assertEqual(config["utc"], clock.isoformat())
         self.assertEqual(config["source_snapshot"], "latest")
         self.assertNotIn("source_pins", config)

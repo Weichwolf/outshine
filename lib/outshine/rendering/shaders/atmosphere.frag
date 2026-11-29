@@ -10,6 +10,9 @@ in vec2 ndc;
 out vec4 colour;
 uniform int stage;
 uniform bool linearOutput;
+uniform float cameraExposure;
+uniform bool submergedBackground;
+uniform vec3 waterBackground;
 uniform vec2 extent;
 uniform float eyeKm;
 uniform float aerosolExtinction;
@@ -63,6 +66,10 @@ void main() {
     float edge = max(abs(offset.x), abs(offset.y));
     colour = vec4(mix(transmission, cloudObserverSun, smoothstep(.85, 1., edge)));
   } else {
+    if (stage == 3 && submergedBackground) {
+      colour = vec4(linearOutput ? waterBackground : pow(filmic(exp2(cameraExposure) * waterBackground), vec3(1./2.2)), 1.);
+      return;
+    }
     vec3 dir;
     if (stage == 4) {
       // Blender's environment map has +X at the centre and +Z at the top.
@@ -100,6 +107,6 @@ void main() {
       light += texture(starSurface, uv).rgb;
     if (drawAurora && !sampleAt.HitsGround)
       light += texture(auroraSurface, uv).rgb;
-    colour=vec4(linearOutput ? light : pow(filmic(light),vec3(1./2.2)),1.);
+    colour=vec4(linearOutput ? light : pow(filmic(exp2(cameraExposure) * light),vec3(1./2.2)),1.);
   }
 }
