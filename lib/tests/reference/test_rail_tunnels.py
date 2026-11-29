@@ -1,11 +1,21 @@
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.geometry.sampling import SurfaceSampler
+from outshine.terrain.ground_surface import (
+    indexed_surface_elevations,
+    terrain_triangles,
+)
 from outshine.transport.elevated_rail import BALLAST_WIDTH
+from outshine.transport.passage_pavement import GroundSections
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
+from outshine.transport.rail_ballast import (
+    RailBoreConnection,
+    fit_connected_rail_ballast,
+)
 from outshine.transport.rail_routes import surface_rail_courses
 from outshine.transport.rail_tunnels import (
     RAIL_BORE_CLEARANCE_M,
@@ -13,6 +23,7 @@ from outshine.transport.rail_tunnels import (
     plan_rail_tunnels,
 )
 from outshine.transport.rail_turnouts import TrackLayout
+from outshine.transport.road_tunnels import fit_floor, prepare_tunnel
 from outshine.transport.route_graph import route_graph
 from outshine.transport.shared_rail import fit_rail_bed
 from outshine.transport.surface_rail import plan_surface_rail
@@ -185,3 +196,65 @@ class RailTunnelTest(unittest.TestCase):
             entry[0, 0] - tunnel.bore.points[-2, 0, 0]
         )
         self.assertAlmostEqual(grade, 0.01, places=5)
+
+    def test_coupled_ballast_and_bore_fit_preserves_the_verified_far_end(self):
+        def height(xy):
+            hill = np.maximum(0, 4.2 - 0.3 * np.maximum(0, abs(xy[:, 0] - 16) - 9))
+            return hill + (xy[:, 0] > 45) * 0.012 * abs(xy[:, 1])
+
+        vertices, quads = terrain_grid(SimpleNamespace(height=height), 100)
+        faces = terrain_triangles(quads)
+        ground = GroundSections(vertices, quads, height, ())
+        tree = shapely.STRtree(shapely.polygons(vertices[faces, :2]))
+        wet = shapely.Polygon()
+        section = prepare_tunnel(
+            shapely.LineString(((-90, 0), (48, 0))),
+            RAIL_BORE_WIDTH_M,
+            (70, 134),
+            shapely.box(-100, -100, 100, 100),
+            shapely.box(12, -2, 20, 2),
+            wet,
+            tree,
+            ground,
+            height,
+            (vertices, faces),
+            rail_floor=True,
+            approach_width=BALLAST_WIDTH,
+        )
+        self.assertIsNotNone(section)
+        prior = section.pavement.prior.copy()
+        prior[[0, -1]] = 0.18
+        section = replace(section, pavement=replace(section.pavement, prior=prior))
+        self.assertIsNone(
+            fit_floor(
+                section,
+                (0.0, 0.0),
+                (vertices, faces),
+                None,
+                (4.7, 4.7),
+                grade=0.03,
+                grade_change=0.002,
+            )
+        )
+        axis = shapely.LineString(((48.000002, 0), (79, 0)))
+        outline = axis.buffer(BALLAST_WIDTH / 2, cap_style="flat")
+        bed, (bore,) = fit_connected_rail_ballast(
+            outline,
+            (axis,),
+            height,
+            (),
+            (RailBoreConnection(section, axis, -1, 0.0, 4.7),),
+        )
+        self.assertAlmostEqual(bore.points[0, 0, 2], 0.18)
+        self.assertLess(bore.points[-1, 0, 2], 0)
+        floor = SurfaceSampler(
+            bed, xy_tolerance_m=3e-6, height_tolerance_m=4e-6
+        ).partition_heights
+        edge = bore.points[-1]
+        np.testing.assert_allclose(edge[:, 2], floor(edge[:, :2]), atol=1e-7)
+        across = np.c_[np.full(33, 48), np.linspace(-1.65, 1.65, 33)]
+        np.testing.assert_allclose(floor(across), edge[0, 2], atol=1e-7)
+        run = section.station[-1] - section.station[-2]
+        bore_grade = (edge[0, 2] - bore.points[-2, 0, 2]) / run
+        bed_grade = (floor(np.array([[48.1, 0]]))[0] - edge[0, 2]) / 0.1
+        self.assertAlmostEqual(bore_grade, bed_grade, places=5)
