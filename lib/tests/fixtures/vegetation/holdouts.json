@@ -18,7 +18,60 @@
     {"id": "whc-682", "continent": "Africa", "partition": "holdout", "stratum": "Tropical montane rainforest", "name": "Bwindi Impenetrable National Park", "countries": ["UG"], "latitude": -1.047, "longitude": 29.692, "source_id": "682"},
     {"id": "whc-1432", "continent": "Africa", "partition": "holdout", "stratum": "Seasonally inundated inland delta and grassland", "name": "Okavango Delta", "countries": ["BW"], "latitude": -19.2833333333, "longitude": 22.9, "source_id": "1432"},
     {"id": "whc-494", "continent": "Africa", "partition": "holdout", "stratum": "Seasonally dry and spiny forest", "name": "Andrefana Dry Forests", "countries": ["MG"], "latitude": -17.8654599537, "longitude": 46.29159777778333, "source_id": "494"},
-    {"id": "whc-985", "continent": "Africa", "partition": "holdout", "stratum": "High elevation basalt grassland and exposed rock", "name": "Maloti-Drakensberg Park", "countries": ["LS", "ZA"], "latitude": -29.6493038889, "longitude": 29.3318077778, "source_id": "985"},
+    {
+      "id": "whc-985",
+      "continent": "Africa",
+      "partition": "holdout",
+      "stratum": "High elevation basalt grassland and exposed rock",
+      "name": "Maloti-Drakensberg Park",
+      "countries": [
+        "LS",
+        "ZA"
+      ],
+      "latitude": -29.6493038889,
+      "longitude": 29.3318077778,
+      "source_id": "985",
+      "capture": "holdout/sani-pass.json",
+      "views": [
+        "SaniPass-Valley",
+        "SaniPass-Road"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-08-08",
+          "url": "https://commons.wikimedia.org/wiki/File:SANI_-_Mountain_road_viewed_from_Sani_Pass,_2017.jpg",
+          "sha256": "a8a46dbfc16c20ad8c427c92d73917cb09685ae27f3b9881adc59e914e3b9cad",
+          "use": "Late-winter extent of dry grass, dark basalt terraces and the switchbacks below the pass.",
+          "camera": {
+            "latitude": -29.588139,
+            "longitude": 29.292722
+          }
+        },
+        {
+          "date": "2017-08-08",
+          "url": "https://commons.wikimedia.org/wiki/File:SANI_-_Upper_section_of_the_road_to_Sani_Pass,_South_Africa,_2017.jpg",
+          "sha256": "94c20a30e6b58d6694fdfbcfaedd3635666c8e5699eca824ea92842b36e1df28",
+          "use": "Short dry grass and scattered shrubs across exposed rock and talus above the road.",
+          "camera": {
+            "latitude": -29.588139,
+            "longitude": 29.292722
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/985"
+      ],
+      "checks": [
+        "Compare winter grass cover on benches and gentler slopes with exposed basalt and talus.",
+        "Compare the loose mineral road surface and continuity at its unsealed verge."
+      ],
+      "evidence_gaps": [
+        "Both rendered cameras use the nearby mapped road surface. The source coordinates are published for both photos, with no measured yaw or pitch.",
+        "The second view faces the saddle visible in the telephoto image. The photographed and rendered fields of view differ.",
+        "The mapped road is tagged unpaved. The photos do not establish grain size, source of aggregate or recent grading.",
+        "WorldCover provides grassland and SoilGrids provides soil texture. The atlas has no local survey of vegetation or mapped bedrock at the two camera points."
+      ]
+    },
     {"id": "whc-25", "continent": "Africa", "partition": "holdout", "stratum": "Sahel floodplain and wetland margins", "name": "Djoudj National Bird Sanctuary", "countries": ["SN"], "latitude": 16.414602, "longitude": -16.237906, "source_id": "25"},
     {
       "id": "whc-289",
@@ -251,7 +304,54 @@
     },
     {"id": "whc-186", "continent": "Oceania", "partition": "holdout", "stratum": "Subtropical island forest and wind-exposed coast", "name": "Lord Howe Island Group", "countries": ["AU"], "latitude": -31.56555556, "longitude": 159.0883333, "source_id": "186"},
     {"id": "whc-368", "continent": "Oceania", "partition": "holdout", "stratum": "Subtropical upland rainforest and forest transitions", "name": "Gondwana Rainforests of Australia", "countries": ["AU"], "latitude": -28.925475828852502, "longitude": 152.43948420476747, "source_id": "368"},
-    {"id": "whc-447", "continent": "Oceania", "partition": "holdout", "stratum": "Arid red sand, spinifex and bare rock", "name": "Uluru-Kata Tjuta National Park", "countries": ["AU"], "latitude": -25.33333333, "longitude": 131.0, "source_id": "447"},
+    {
+      "id": "whc-447",
+      "continent": "Oceania",
+      "partition": "holdout",
+      "stratum": "Arid red sand, spinifex and bare rock",
+      "name": "Uluru-Kata Tjuta National Park",
+      "countries": [
+        "AU"
+      ],
+      "latitude": -25.33333333,
+      "longitude": 131.0,
+      "source_id": "447",
+      "capture": "holdout/uluru.json",
+      "views": [
+        "Uluru-BaseWalk",
+        "Uluru-SandVerge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2016-04-12",
+          "url": "https://commons.wikimedia.org/wiki/File:Uluru_Base_Walk.JPG",
+          "sha256": "1a208091dfeca042b581b6383efd3d94493ab67836e14d899fd04f17ede06c6b",
+          "use": "Hummock grasses, low shrubs and visible red sand in front of the sandstone monolith.",
+          "camera": {
+            "latitude": -25.337211,
+            "longitude": 131.049117,
+            "heading_deg": 216.24
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://uluru.gov.au/things-do/activities/walks/uluru-walks/uluru-base-walk/",
+        "https://uluru.gov.au/discover/nature/geology/",
+        "https://www.dcceew.gov.au/parks-heritage/heritage/places/world/uluru"
+      ],
+      "checks": [
+        "Compare the spacing and scale of hummock grasses and shrubs against exposed red sand.",
+        "Compare the oxidized mineral ground and its transition at the walked verge.",
+        "Compare the sandstone silhouette and exposed rock against the photograph."
+      ],
+      "evidence_gaps": [
+        "The closest rendered camera is about 12 m from the published photo coordinates on the mapped public path.",
+        "The second heading samples the nearby verge. Its image has no co-located photographic control.",
+        "WorldCover provides grassland and SoilGrids provides soil texture. The atlas has no local survey of vegetation or mapped bedrock at the two camera points.",
+        "Park-level habitat descriptions and this photograph do not establish species identity or abundance at individual render points."
+      ],
+      "walk": "Uluru-BasePath"
+    },
     {"id": "whc-486", "continent": "Oceania", "partition": "holdout", "stratum": "Tropical wet forest", "name": "Wet Tropics of Queensland", "countries": ["AU"], "latitude": -17.614186507914287, "longitude": 145.86541666665715, "source_id": "486"},
     {"id": "whc-630", "continent": "Oceania", "partition": "holdout", "stratum": "Coastal sand forest and dunes", "name": "K’gari", "countries": ["AU"], "latitude": -25.21666667, "longitude": 153.1333333, "source_id": "630"},
     {"id": "whc-551", "continent": "Oceania", "partition": "holdout", "stratum": "Very wet temperate forest and glacial terrain", "name": "Te Wahipounamu – South West New Zealand", "countries": ["NZ"], "latitude": -45.03602778, "longitude": 167.3196111, "source_id": "551"},

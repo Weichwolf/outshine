@@ -42,17 +42,19 @@ CC BY-SA 4.0. The manifest lists the dataset and source record identifiers.
 [UNESCO World Heritage List](https://data.unesco.org/explore/assets/whc001/)
 · [Data license](https://creativecommons.org/licenses/by-sa/4.0/)
 
-Build the four terrestrial holdout atlas inputs independently of the
+Build the six terrestrial holdout atlas inputs independently of the
 development atlas. Add `--fetch` when populating the source cache.
 
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
   --holdout whc-98 --holdout whc-1193 --holdout whc-151 --holdout whc-937 \
+  --holdout whc-985 --holdout whc-447 \
   --check-pins lib/tests/fixtures/vegetation/atlas-holdout-terrestrial-pins.json \
   --output build/vegetation-atlas/holdout-terrestrial
 nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-holdout whc-98 --vegetation-holdout whc-1193 \
   --vegetation-holdout whc-151 --vegetation-holdout whc-937 \
+  --vegetation-holdout whc-985 --vegetation-holdout whc-447 \
   --vegetation-atlas build/vegetation-atlas/holdout-terrestrial --backend glsl
 ```
 

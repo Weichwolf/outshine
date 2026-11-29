@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2016-04-11T23:06:45Z",
+  "places": [
+    {
+      "id": "Uluru-BaseWalk",
+      "latitude": -25.33710431,
+      "longitude": 131.04912534,
+      "heading_deg": 216.24,
+      "pitch_deg": -2,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Uluru-SandVerge",
+      "latitude": -25.33708896,
+      "longitude": 131.04888754,
+      "heading_deg": 98,
+      "pitch_deg": -8,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Uluru-BasePath": {
+      "origin": "Uluru-SandVerge",
+      "station_offsets_m": [
+        0,
+        -7.2
+      ],
+      "step_m": 0.45
+    }
+  },
+  "source_pins": "uluru-sources.json"
+}

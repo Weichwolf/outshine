@@ -122,7 +122,7 @@ class VegetationCorpusTest(unittest.TestCase):
             self.assertTrue(call.args[1]["source_pins"])
 
     def test_terrestrial_holdout_captures_pin_sources_and_reference_photos(self):
-        ids = {"whc-98", "whc-1193", "whc-151", "whc-937"}
+        ids = {"whc-98", "whc-1193", "whc-151", "whc-937", "whc-985", "whc-447"}
         sites = [site for site in load_holdout_anchors() if site["id"] in ids]
         self.assertEqual({site["id"] for site in sites}, ids)
         for site in sites:
