@@ -2,12 +2,14 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from functools import cache
 from itertools import pairwise
 
 import numpy as np
 import shapely
 from shapely.ops import substring
 
+from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_graph import ROADS
 from .route_tiles import geography
 
@@ -28,6 +30,12 @@ class MappedBridgeRamp:
     ground: BridgeApproach
     entry: bool
     exit: bool
+
+
+@dataclass(frozen=True, slots=True)
+class BridgeFeeder:
+    axis: shapely.LineString
+    width: float
 
 
 def _tie_in(approach, width):
@@ -163,3 +171,96 @@ def mapped_bridge_ramps(graph, project, ground_approaches):
             seen.add(current)
             next_point = None
     return result
+
+
+def _feeder_walk(portal, next_nodes, layer, outline, position):
+    current = portal.structure
+    nodes = [current]
+    seen = {current}
+    required = portal.structure_next
+    while len(nodes) <= 64:
+        choices = [
+            node
+            for node in next_nodes[current]
+            if node not in seen
+            and node.cut is None
+            and (required is None or node.point == required)
+        ]
+        if len(choices) != 1:
+            return None
+        following = choices[0]
+        if current.point != following.point and following.domain[1] == layer:
+            a, b = position(current), position(following)
+            if not outline.covers(shapely.Point(a)) and outline.covers(
+                shapely.Point(b)
+            ):
+                crossing = shapely.LineString([a, b]).intersection(outline.boundary)
+                if crossing.geom_type != "Point" or crossing.is_empty:
+                    return None
+                return (current, following), (*nodes, following)
+        nodes.append(following)
+        seen.add(following)
+        current = following
+        required = None
+    return None
+
+
+def _bridge_motor_edges(graph):
+    tags = {}
+    for path in graph.paths:
+        attributes = path.attributes
+        if (
+            attributes.domain[2] != "bridge"
+            or "motor" not in attributes.public_modes
+            or attributes.kind not in GRADE_LIMITS
+        ):
+            continue
+        properties = dict(attributes.tags)
+        for a, b in pairwise(path.nodes):
+            tags[a, b] = tags[b, a] = properties
+    return tags
+
+
+def mapped_bridge_feeders(graph, project, approaches, layer, outline):
+    outgoing, incoming = defaultdict(set), defaultdict(set)
+    for a, b in graph.connections("motor"):
+        if a.domain[2] == b.domain[2] == "bridge":
+            outgoing[a].add(b)
+            incoming[b].add(a)
+    tags = _bridge_motor_edges(graph)
+
+    @cache
+    def position(node):
+        return project(*geography(node.point))[0]
+
+    groups = defaultdict(list)
+    for portal in graph.portals:
+        node = portal.structure
+        if node.domain[2] != "bridge" or node.domain[1] > layer:
+            continue
+        key = node.domain[1], tuple(np.round(position(node), 6))
+        ground = approaches.get(key)
+        if ground is None:
+            continue
+        for sense, modes, edges in (
+            (1, portal.enter_modes, outgoing),
+            (-1, portal.exit_modes, incoming),
+        ):
+            if "motor" not in modes:
+                continue
+            route = _feeder_walk(portal, edges, layer, outline, position)
+            if route is None:
+                continue
+            joint, nodes = route
+            properties = tags.get(nodes[:2])
+            if properties is None:
+                continue
+            xy = np.asarray([position(n) for n in nodes])
+            xy = xy[np.r_[True, np.any(np.diff(xy, axis=0) != 0, axis=1)]]
+            groups[sense, joint].append(
+                BridgeFeeder(
+                    shapely.LineString(xy),
+                    carriageway_width(properties),
+                )
+            )
+    return tuple(tuple(group) for group in groups.values() if len(group) > 1)

@@ -11,7 +11,10 @@ from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import route_area
 from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.passage_pavement import triangle_weights
-from outshine.transport.road_bridge_networks import fit_bridge_surface
+from outshine.transport.road_bridge_networks import (
+    _rail_foundation_exclusions,
+    fit_bridge_surface,
+)
 from outshine.transport.road_bridges import _lower_routes
 from outshine.transport.road_grades import GRADE_LIMITS, carriageway_width
 from outshine.transport.stacked_bridge_approaches import (
@@ -24,6 +27,7 @@ from outshine.transport.viaducts import PIER_RADIUS_M, SLAB_DEPTH, carried_clear
 
 LOCAL_LANE_WIDTH_M = 3.0
 EDGE_GIRDER_SLAB_DEPTH_M = 0.5
+PIER_PITCH_M = 24.0
 
 
 def _uses_lower_clearance(top, lower, slab_depth):
@@ -33,7 +37,10 @@ def _uses_lower_clearance(top, lower, slab_depth):
     reserve = slab_depth + carried_clearance(lower.tracks)
     flat = lower.footprint
     for approach in lower.shore_approaches:
-        flat = flat.difference(approach.footprint)
+        old_surface = approach.replaced_surface
+        flat = flat.difference(
+            approach.footprint if old_surface is None else old_surface
+        )
         deck = approach.top.vertices[approach.top.triangles]
         deck_plan = shapely.polygons(deck[:, :, :2])
         i, j = index.query(deck_plan, "intersects")
@@ -76,7 +83,7 @@ def _ramp_supports(source, axis, footprint, earthworks, low_roads, lower):
             ),
         ]
     )
-    stations = np.arange(16.0, axis.length - 14.0, 24.0)
+    stations = np.arange(16.0, axis.length - 14.0, PIER_PITCH_M)
     points = axis.interpolate(stations)
     columns = shapely.buffer(points, PIER_RADIUS_M, quad_segs=2)
     accepted = shapely.covers(footprint, columns) & ~shapely.intersects(
@@ -85,6 +92,90 @@ def _ramp_supports(source, axis, footprint, earthworks, low_roads, lower):
     return tuple(
         zip(shapely.get_coordinates(points[accepted]), columns[accepted], strict=True)
     )
+
+
+def _dry_stack_obstacles(source, lower, region, feeders):
+    return shapely.union_all(
+        [
+            lower.pavement,
+            *(path for _, path in lower.walks),
+            *(part.pavement for part in lower.shore_approaches),
+            *(part.earthworks for part in lower.shore_approaches),
+            *(
+                area
+                for _, _, area in _lower_routes(
+                    region, (), (), source.road_bridge_context[1]
+                )
+            ),
+            *(
+                route_area(feeder.axis, feeder.width)
+                for group in feeders
+                for feeder in group
+            ),
+            *_rail_foundation_exclusions(source.features, region),
+            *(
+                route_area(line, carriageway_width(tags))
+                for name, line, tags in source.features
+                if name == "transportation"
+                and tags.get("brunnel") == "bridge"
+                and 0 < tags.get("layer", 0) <= lower.outline_layer
+                and (tags.get("class") in GRADE_LIMITS or tags.get("class") == "path")
+                and line.intersects(region)
+            ),
+            *(
+                shapely.make_valid(shape)
+                for name, shape, _ in source.features
+                if name in {"building", "water"} and region.intersects(shape)
+            ),
+        ]
+    )
+
+
+def _dry_stack_supports(source, deck, lower):
+    separated = shapely.union_all(
+        [
+            shore.replaced_surface
+            for shore in lower.shore_approaches
+            if shore.replaced_surface is not None
+        ]
+    ).intersection(deck.footprint)
+    occupied = deck.pavement.intersection(separated)
+    if occupied.is_empty:
+        return ()
+    feed = getattr(source, "road_bridge_feeders", None)
+    feeders = feed(deck.outline_layer, deck.footprint) if feed else ()
+    blocked = _dry_stack_obstacles(source, lower, separated, feeders)
+    clearance = separated.buffer(-PIER_RADIUS_M).difference(
+        blocked.buffer(PIER_RADIUS_M)
+    )
+    if clearance.is_empty:
+        return ()
+    across = deck.direction[::-1] * [-1, 1]
+    stations = (shapely.get_coordinates(occupied) - deck.origin) @ deck.direction
+    lateral = (shapely.get_coordinates(separated) - deck.origin) @ across
+    early = np.ceil(stations.min() / PIER_PITCH_M) * PIER_PITCH_M
+    centers = (
+        deck.origin
+        + np.arange(early, stations.max(), PIER_PITCH_M)[:, None] * deck.direction
+    )
+    offsets = np.arange(lateral.min(), lateral.max(), PIER_RADIUS_M)
+    probes = centers[:, None, :] + offsets[:, None] * across
+    available = shapely.intersects_xy(clearance, probes[:, :, 0], probes[:, :, 1])
+    result = []
+    for row, accepted in zip(probes, available, strict=True):
+        choices = np.flatnonzero(accepted)
+        if not len(choices):
+            continue
+        low, high = offsets[choices[[0, -1]]]
+        targets = low + (high - low) * np.array([0.25, 0.75])
+        slots = choices[np.argmin(abs(offsets[choices, None] - targets), axis=0)]
+        if offsets[slots[1]] - offsets[slots[0]] < 4 * PIER_RADIUS_M:
+            slots = [choices[np.argmin(abs(offsets[choices] - (low + high) / 2))]]
+        for slot in slots:
+            point = row[slot]
+            column = shapely.Point(point).buffer(PIER_RADIUS_M, quad_segs=2)
+            result.append((point, column))
+    return tuple(result)
 
 
 def _fit_ramp(
@@ -172,6 +263,9 @@ def _ramp_candidates(source, deck, ramps):
 
 
 def fit_stacked_bridge_ramps(source, deck, lower, vertices, quads):
+    supports = _dry_stack_supports(source, deck, lower)
+    if supports:
+        deck = replace(deck, supports=(*(deck.supports or ()), *supports))
     ramps = getattr(source, "road_bridge_ramps", {})
     if not ramps:
         return deck
