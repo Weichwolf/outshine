@@ -5,7 +5,7 @@ import numpy as np
 import shapely
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
-from outshine.terrain.ground_surface import at_grade_routes
+from outshine.terrain.ground_surface import at_grade_routes, indexed_surface_elevations
 from outshine.transport.bridge_banks import approach_banks, bank_rim
 from outshine.transport.bridge_passages import (
     CLEARANCE_M,
@@ -100,6 +100,31 @@ class BridgePassageTest(unittest.TestCase):
         )
         toe = np.asarray([[0, bank.footprint.bounds[3], 0]])
         np.testing.assert_allclose(bank.heights(toe), [0], atol=3e-6)
+
+    def test_surface_rail_crossing_a_hollow_terraces_the_open_side(self):
+        source = SimpleNamespace(
+            height=lambda xy: -2.0 * np.exp(-0.5 * (xy[:, 0] / 4.0) ** 2),
+            features=[
+                (
+                    "transportation",
+                    LineString([(-40, 0), (40, 0)]),
+                    {"class": "rail", "subclass": "rail"},
+                ),
+                (
+                    "transportation",
+                    LineString([(-40, -5), (40, -5)]),
+                    {"class": "service"},
+                ),
+            ],
+        )
+        world = assemble(source, 45)
+        bank = indexed_surface_elevations(world["ground"])
+        z = bank([[0, 2], [0, 3], [0, 4], [0, 6], [0, -2]])
+        self.assertTrue((np.diff(z[:4]) < 0).all())
+        self.assertGreater(z[2], -1.5)
+        np.testing.assert_allclose(z[-2:], -2.0)
+        np.testing.assert_allclose(support_height(world["road"], (0, -5)), -2.0)
+        self.assertGreater(support_height(world["rail ballast"], (0, 0)).min(), -0.2)
 
     def test_soffit_recess_opens_both_faces_of_an_oblique_deck(self):
         polygon = Polygon(

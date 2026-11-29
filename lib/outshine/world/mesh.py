@@ -1346,8 +1346,21 @@ def ground_surfaces(
         i: (z, name) for i, (_, z, name) in enumerate(pieces, start=first_stair)
     }
     earthworks.extend((platform, "paving") for platform in meshes.surface_platforms)
+    bridge_approaches = tuple(
+        approach
+        for deck in viaducts
+        if isinstance(deck, Viaduct)
+        for approach in deck.shore_approaches
+    )
+    bridge_cuts = shapely.union_all(
+        [
+            *(bridge.earthworks for bridge in meshes.bridge_networks),
+            *(approach.earthworks for approach in bridge_approaches),
+        ]
+    )
     rail_paths = [
-        formation for formation, _ in surface_rails if formation.deck_hardware
+        *rail_approaches.values(),
+        *(formation for formation, _ in surface_rails),
     ]
     if cycleways or rail_paths:
         paths = (
@@ -1367,11 +1380,17 @@ def ground_surfaces(
                     reserved_decks,
                     track_paving,
                     crossing_cuts,
+                    bridge_cuts,
                     *structures,
                     *roads.values(),
                     *(item.footprint for item, _ in earthworks),
                     *(stair.footprint for stair in stairs),
                     *(deck.footprint for deck in rail_decks),
+                    *(
+                        column
+                        for approach in bridge_approaches
+                        for _, column in approach.supports
+                    ),
                     *(tunnel.footprint for tunnel in tunnels),
                     *(item.bore.footprint for item in meshes.pedestrian_tunnels),
                     *(item.bore.footprint for item in meshes.rail_tunnels),
@@ -1425,17 +1444,6 @@ def ground_surfaces(
         if not outside.is_empty:
             names[-2] = "outside local terrain"
             footprints[-2] = outside
-    bridge_cuts = shapely.union_all(
-        [
-            *(bridge.earthworks for bridge in meshes.bridge_networks),
-            *(
-                approach.earthworks
-                for deck in viaducts
-                if isinstance(deck, Viaduct)
-                for approach in deck.shore_approaches
-            ),
-        ]
-    )
     if not bridge_cuts.is_empty:
         names[-3] = "bridge approach cut"
         footprints[-3] = bridge_cuts.intersection(extent)

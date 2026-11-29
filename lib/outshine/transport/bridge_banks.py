@@ -244,18 +244,26 @@ def rail_approach_bands(path, ground, occupied):
         outward = np.vstack((normals[0], normals[:-1] + normals[1:], normals[-1]))
         lengths = np.linalg.norm(outward, axis=1)
         outward /= np.maximum(lengths[:, None], 1e-6)
-        toes = xy[:, None] + outward[:, None] * reaches[None, :, None]
-        start = np.broadcast_to((xy + 0.002 * outward)[:, None], toes.shape)
+        rim = path.surface.partition_heights(xy)
+        active = np.flatnonzero(
+            (lengths > 1e-6) & (abs(ground.heights(xy) - rim) >= APPROACH_CUT_MIN_M)
+        )
+        if not len(active):
+            continue
+        origins = xy[active]
+        directions = outward[active]
+        toes = origins[:, None] + directions[:, None] * reaches[None, :, None]
+        start = np.broadcast_to((origins + 0.002 * directions)[:, None], toes.shape)
         rays = shapely.linestrings(np.stack((start, toes), axis=2).reshape(-1, 2, 2))
         free = ~shapely.intersects(occupied, rays).reshape(toes.shape[:2])
         terrain = ground.heights(toes.reshape(-1, 2)).reshape(toes.shape[:2])
-        rim = path.surface.partition_heights(xy)
-        valid = free & (abs(terrain - rim[:, None]) <= RAIL_DAYLIGHT_GRADE * reaches)
-        valid &= (
-            (lengths > 1e-6) & (abs(ground.heights(xy) - rim) >= APPROACH_CUT_MIN_M)
-        )[:, None]
-        toe = toes[np.arange(len(xy)), valid.argmax(axis=1)]
-        usable = valid.any(axis=1)
+        valid = free & (
+            abs(terrain - rim[active, None]) <= RAIL_DAYLIGHT_GRADE * reaches
+        )
+        toe = xy.copy()
+        toe[active] = toes[np.arange(len(active)), valid.argmax(axis=1)]
+        usable = np.zeros(len(xy), dtype=bool)
+        usable[active] = valid.any(axis=1)
         segments = np.flatnonzero(usable[:-1] & usable[1:])
         for run in np.split(segments, np.flatnonzero(np.diff(segments) != 1) + 1):
             if not len(run):
