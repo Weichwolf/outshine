@@ -34,6 +34,7 @@ from outshine.transport.passage_pavement import (
     sample_profile,
     triangle_weights,
 )
+from outshine.transport.stepped_bridge import fit_stepped_bridge
 
 CLEARANCE_M = 2.60
 FLOOR_ABOVE_WATER_M = 0.25
@@ -607,4 +608,10 @@ def bridge_terrain(
         for original, fitted in zip(crossings, decks, strict=True)
     ]
     decks = bank_walk_openings(source.features, decks, junctions, joined)
+    decks = [
+        replace(deck, steps=fit_stepped_bridge(source, deck, floors))
+        if deck.stair_anchors is not None
+        else deck
+        for deck in decks
+    ]
     return decks, junctions, spans, passages
