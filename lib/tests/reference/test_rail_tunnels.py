@@ -80,3 +80,28 @@ class RailTunnelTest(unittest.TestCase):
         road = support_height(meshes["road"], (0, 4)).min()
         self.assertGreater(road, roof)
         self.assertGreater(road, 3.0)
+
+    def test_parallel_bores_share_one_terrain_fit_beneath_the_same_road(self):
+        meshes = assemble(self._scene((60, 68), 3), 61)
+        first, second = meshes.rail_tunnels
+        self.assertFalse(first.bore.footprint.intersects(second.bore.footprint))
+        self.assertEqual(sum(t.bore.lift is not None for t in meshes.rail_tunnels), 1)
+        ballast = indexed_surface_elevations(meshes["rail ballast"])
+        road = indexed_surface_elevations(meshes["road"])
+        roof = indexed_surface_elevations(meshes["bridge deck"])
+        x = np.linspace(-54, 54, 217)
+        for y in (-4, 4):
+            xy = np.column_stack((x, np.full_like(x, y)))
+            floor = ballast(xy)
+            self.assertTrue(np.isfinite(floor).all())
+            np.testing.assert_allclose(floor[[0, -1]], 0.18, atol=1e-6)
+            self.assertLessEqual(
+                np.abs(np.diff(floor)).max() / 0.5, MAXIMUM_RAIL_GRADE + 1e-6
+            )
+            centre = xy[len(x) // 2 : len(x) // 2 + 1]
+            np.testing.assert_allclose(
+                roof(centre) - ballast(centre), RAIL_BORE_CLEARANCE_M, atol=1e-6
+            )
+            self.assertGreaterEqual(
+                float((road(centre) - roof(centre))[0]), 0.30 - 1e-6
+            )
