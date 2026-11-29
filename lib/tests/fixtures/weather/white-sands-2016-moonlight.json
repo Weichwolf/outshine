@@ -1,0 +1,58 @@
+{
+  "site_id": "us-white-sands-dune-life",
+  "photo": {
+    "url": "https://npgallery.nps.gov/AssetDetail/20A33859-1DD8-B71B-0B80FDC4B415757E",
+    "asset": "https://npgallery.nps.gov/GetAsset/20A33859-1DD8-B71B-0B80FDC4B415757E/original.jpg",
+    "sha256": "6a9616c34bba3beb01c3a5641422635740503d27c0f85604633aa6b65e6d643d",
+    "local_clock": "2016-06-20T20:42:45",
+    "utc": "2016-06-21T02:42:45Z",
+    "clock_basis": "EXIF camera clock interpreted as local daylight time in America/Denver.",
+    "gps_altitude_m": 1210.4844,
+    "exposure_ev": 11.44,
+    "exposure_basis": "EXIF f/2.8, 1/60 s and ISO 4000 give EV100 3.56. The render uses that exposure relative to a nominal EV100 15 daylight reference.",
+    "camera": {
+      "latitude": 32.7965116667,
+      "longitude": -106.272125,
+      "heading_deg": 113.25,
+      "pitch_deg": 0.25,
+      "vertical_fov_deg": 14.3
+    },
+    "pose_basis": "EXIF GPS position, Canon EOS 70D and 50 mm focal length. Image bearing and pitch approximated from the centre of the photographed Moon. Ground-supported model camera and equivalent 16:9 centre crop.",
+    "evidence_scope": "Dated lunar position and twilight colour. Camera pointing is fitted to the lunar centre. The photograph contains people and a different foreground dune profile."
+  },
+  "night_control": {
+    "view": "WhiteSands-Yucca",
+    "utc": "2016-06-21T07:42:45Z",
+    "exposure_ev": 14.0,
+    "evidence_scope": "Clear same-night diagnostic with Moon above the southern horizon, a nearby established fixed camera and explicit long-exposure rendering. The cloud-transmission-zero variant shares this camera, clock, geometry and sky radiance."
+  },
+  "water_control": {
+    "site_id": "za-cape-point-dias-trail",
+    "utc": "2025-07-09T04:00:00Z",
+    "exposure_ev": 6.0,
+    "camera": {
+      "latitude": -34.361,
+      "longitude": 18.4815,
+      "absolute_eye_m": 2.5,
+      "heading_deg": 241.7,
+      "pitch_deg": -8,
+      "vertical_fov_deg": 42
+    },
+    "evidence_scope": "Offshore geodetic camera selected for a clear numerical Moon reflection control at about 8 degrees elevation. Paired sky archives isolate the lunar contribution."
+  },
+  "weather_evidence": {
+    "source": "https://archive-api.open-meteo.com/v1/archive?latitude=32.7965116667&longitude=-106.272125&start_date=2016-06-21&end_date=2016-06-21&models=era5&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m&timezone=GMT&wind_speed_unit=ms",
+    "sha256": "896b79e6d8ce7fa0daf4b9966f76c41eeaf00c450a028390dfeb934ae107660b",
+    "grid": [
+      32.75,
+      -106.25,
+      1211.0
+    ],
+    "cloud_cover_percent": {
+      "2016-06-21T02:00": 0,
+      "2016-06-21T03:00": 0,
+      "2016-06-21T07:00": 0,
+      "2016-06-21T08:00": 0
+    }
+  }
+}

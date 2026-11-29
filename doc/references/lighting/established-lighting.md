@@ -13,3 +13,5 @@ Primary online references checked 2026-11-19; implementation: [#1965](https://gi
 Use established PBR, cascaded/clipmapped shadow sampling, PCF/contact techniques and dirty-region reuse as appropriate. There is no need for new lighting theory to remove unnecessary redraws or obtain a coherent game look.
 
 Python and shared GLSL can prototype sampling, selection and invalidation against a full-update baseline. Useful comparisons include moving cameras and casters, newly visible areas, changing light, total render cost and memory. Use the visual and device results to choose an application approach.
+
+The Python reference uses the disk-integrated V-band phase law and inverse-square distance scaling for direct lunar irradiance. The measured full-Moon illuminance of roughly 0.3 lux for a high, clear Moon provides an order-of-magnitude check. This is broadband scaling. The phase law's atmospheric sky-brightness model would also need a separate scattering calculation. [Krisciunas and Schaefer, 1991](https://doi.org/10.1086/132921) · [Kyba et al., 2017](https://academic.oup.com/astrogeo/article/58/1/1.31/2938119)

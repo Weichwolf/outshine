@@ -9,6 +9,7 @@ import bpy
 from mathutils import Matrix
 
 from outshine.materials.palette import WATER_IOR, WATER_MATERIALS
+from outshine.rendering.lunar import reflected_moon_parameters
 from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
     REFLECTION_RANGE_M,
@@ -218,7 +219,7 @@ def capture_images(scene, geometry, planes, *, compositor=None):
     return images, perf_counter() - start
 
 
-def shared_water_shaders(tree, sky_image, normal, ray):
+def shared_water_shaders(tree, sky_image, normal, ray, world, moonlight):
     nodes, link = tree.nodes, tree.links.new
     original = nodes["Principled BSDF"].inputs["Base Color"]
     body = nodes.new("ShaderNodeBsdfDiffuse")
@@ -231,8 +232,16 @@ def shared_water_shaders(tree, sky_image, normal, ray):
     sky.image = sky_image
     sky.projection = "EQUIRECTANGULAR"
     link(ray, sky.inputs["Vector"])
+    radiance = sky.outputs["Color"]
+    if moonlight is not None and max(moonlight) > 0:
+        moon = world.celestial.moon
+        edge, disk_radiance = reflected_moon_parameters(moon, world.focal, moonlight)
+        cosine = vector(tree, "DOT_PRODUCT", ray, tuple(moon.direction))
+        disk = scalar(tree, "SUBTRACT", 1, fade_out(tree, cosine, *edge))
+        glint = vector(tree, "SCALE", tuple(disk_radiance), scale=disk)
+        radiance = vector(tree, "ADD", radiance, glint)
     emission = nodes.new("ShaderNodeEmission")
-    link(sky.outputs["Color"], emission.inputs["Color"])
+    link(radiance, emission.inputs["Color"])
     return body.outputs[0], emission.outputs[0]
 
 
@@ -319,7 +328,14 @@ def transmitted_body(
 
 
 def apply_reflection(
-    material, world, planes, images, *, sky_image=None, transmission=None
+    material,
+    world,
+    planes,
+    images,
+    *,
+    sky_image=None,
+    transmission=None,
+    moonlight=None,
 ):
     tree = material.node_tree
     nodes, link = tree.nodes, tree.links.new
@@ -353,7 +369,9 @@ def apply_reflection(
     target = nodes["Material Output"].inputs["Surface"]
     shaded = target.links[0].from_socket
     if sky_image is not None:
-        body, shaded = shared_water_shaders(tree, sky_image, ripple, ray)
+        body, shaded = shared_water_shaders(
+            tree, sky_image, ripple, ray, world, moonlight
+        )
         strength = fade
     else:
         strength = scalar(tree, "MULTIPLY", fresnel.outputs[0], fade)

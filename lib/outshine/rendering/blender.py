@@ -64,7 +64,7 @@ from outshine.rendering.diffuse_bounce import (
     reflection_index,
     street_receivers,
 )
-from outshine.rendering.lunar import visible_lunar_image
+from outshine.rendering.lunar import direct_moonlight, visible_lunar_image
 from outshine.rendering.passage_light import (
     bake_light_probes,
     bake_reference_irradiance,
@@ -835,9 +835,22 @@ def render(place, config, args):
             world.celestial.solar_irradiance_scale,
             tuple(channel * disk_cloud_transmission for channel in transmission),
         )
-    lunar = visible_lunar_image(
-        world, config["source_cache"], environment.cloud_moon if environment else 1.0
-    )
+    cloud_moon = environment.cloud_moon if environment else 1.0
+    moonlight = direct_moonlight(world, cloud_moon)
+    if max(moonlight) > 0:
+        moon = world.celestial.moon
+        lamp = bpy.data.lights.new("Moon", "SUN")
+        lamp.energy = max(moonlight)
+        lamp.color = tuple(moonlight / lamp.energy)
+        lamp.angle = 2 * moon.angular_radius_rad
+        lamp.shadow_maximum_resolution = SUN_SHADOW_MIN_TEXEL_M
+        lamp.use_shadow_jitter = True
+        light = bpy.data.objects.new("Moon", lamp)
+        light.rotation_euler = (
+            (-Vector(moon.direction)).to_track_quat("-Z", "Y").to_euler()
+        )
+        scene.collection.objects.link(light)
+    lunar = visible_lunar_image(world, config["source_cache"], cloud_moon)
     if lunar is not None:
         add_camera_sky_image(scene.world, lunar, "Outshine lunar disk")
     if stars := visible_stars(
@@ -1009,6 +1022,7 @@ def render(place, config, args):
                     images,
                     sky_image=sky_image if args.engine == "eevee" else None,
                     transmission=refraction,
+                    moonlight=moonlight,
                 )
     snowflakes = add_falling_snow(world, environment, config["seed"], geometry)
     surface_filter = None
