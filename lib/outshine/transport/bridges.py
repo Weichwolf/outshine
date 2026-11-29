@@ -172,6 +172,7 @@ class WaterCrossing:
     outline_id: int | None = None
     stair_recess: shapely.Geometry | None = None
     inferred_carriageway: bool = False
+    axis: shapely.LineString | None = None
 
     @property
     def requires_bank_fit(self):
@@ -179,11 +180,42 @@ class WaterCrossing:
 
     @property
     def thickness(self):
+        if self.axis is not None:
+            return float(np.clip(self.footprint.area / self.axis.length / 10, 0.4, 1.2))
         return min(3.2, self.span.length / 40)
 
 
-def _axis_spans(features, outlines, extent, water, height, exclude, owned):
-    endpoints, routes = bridge_routes(features)
+def _mapped_walk_span(footprint, routes, other_modes, landings, water, height):
+    if not footprint.intersects(water):
+        return None
+    if any(
+        line.intersection(footprint).length > ROAD_WIDTH["path"] for line in other_modes
+    ):
+        return None
+    matching = footprint.buffer(2e-6)
+    candidates = {
+        shapely.normalize(line): width
+        for line, mode, width, _ in routes
+        if mode == "pedestrian" and matching.covers(line) and crosses_water(line, water)
+    }
+    if len(candidates) != 1:
+        return None
+    ((line, width),) = candidates.items()
+    ends = (line.coords[0], line.coords[-1])
+    if not all(
+        end in landings
+        and shapely.dwithin(shapely.Point(end), footprint.boundary, width)
+        for end in ends
+    ):
+        return None
+    fitted = fit_connected_span(line, landings, width, water, height)
+    if fitted is None or abs(fitted[1].grade) > MAXIMUM_GRADE:
+        return None
+    return line, fitted[1]
+
+
+def _axis_spans(features, outlines, extent, water, height, exclude, owned, topology):
+    endpoints, routes = topology
     ferry_routes = shapely.STRtree(
         [
             geometry
@@ -266,6 +298,7 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
     outlines = defaultdict(lambda: defaultdict(list))
     routes, lanes = defaultdict(list), defaultdict(list)
     pedestrian, cycleways = defaultdict(list), defaultdict(list)
+    other_modes = defaultdict(list)
     for name, geom, prop in features:
         if name != "transportation":
             continue
@@ -287,6 +320,8 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
             outlines[level][outline_id, geometry_key].append(outline)
         elif geom.geom_type.endswith("LineString"):
             kind = prop.get("class")
+            if kind != "path":
+                other_modes[level].append(geom)
             if kind in {"rail", "transit"} and prop.get("subclass") != "tram":
                 continue
             routes[level].append(geom)
@@ -299,6 +334,8 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
         for level, groups in outlines.items()
         for (outline_id, _), pieces in groups.items()
     )
+    topology = bridge_routes(features)
+    endpoints, bridge_axes = topology
     for level, outline_id, pieces in spans:
         for footprint in shapely.get_parts(shapely.union_all(pieces)):
             if footprint.geom_type != "Polygon" or not footprint.intersects(extent):
@@ -309,6 +346,26 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
                 continue
             span = solve_water_span(footprint, routes[level], water, height)
             if span is None:
+                fitted = _mapped_walk_span(
+                    footprint,
+                    bridge_axes.get(level, ()),
+                    other_modes[level],
+                    endpoints["pedestrian"],
+                    water,
+                    height,
+                )
+                if fitted is not None:
+                    axis, profile = fitted
+                    yield WaterCrossing(
+                        shapely.orient_polygons(footprint),
+                        profile,
+                        shapely.Polygon(),
+                        level,
+                        pedestrian_paving=footprint,
+                        follows_path=True,
+                        outline_id=outline_id,
+                        axis=axis,
+                    )
                 continue
             footprint = shapely.orient_polygons(footprint)
             paved = shapely.union_all(
@@ -338,7 +395,36 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
                 pedestrian_paving=walks,
                 outline_id=outline_id,
             )
-    yield from _axis_spans(features, outlines, extent, water, height, exclude, owned)
+    yield from _axis_spans(
+        features,
+        outlines,
+        extent,
+        water,
+        height,
+        exclude,
+        owned,
+        topology,
+    )
+
+
+def pier_positions(crossing):
+    span = crossing.span
+    axis = crossing.axis
+    length = span.length if axis is None else axis.length
+    width = crossing.footprint.area / length
+    intervals = int(np.ceil(length / max(35.0, 3 * width)))
+    for distance in np.linspace(0, length, intervals + 1)[1:-1]:
+        if axis is None:
+            xy = span.origin + distance * span.direction
+            direction = span.direction
+        else:
+            xy = shapely.get_coordinates(axis.interpolate(distance))[0]
+            before, after = shapely.get_coordinates(
+                shapely.line_interpolate_point(axis, [distance - 0.1, distance + 0.1])
+            )
+            direction = (after - before) / np.linalg.norm(after - before)
+        lateral = np.array([-direction[1], direction[0]])
+        yield xy, width, lateral
 
 
 def draw_water_crossings(
@@ -364,17 +450,15 @@ def draw_water_crossings(
         access = () if walk_edges is None else walk_edges.get(id(span), ())
         if crossing.bank_contact is not None:
             access = (*access, crossing.bank_contact)
-        if opens_deck_side(access, span) or not draw_open_truss(
-            meshes, footprint, span
+        if (
+            crossing.axis is not None
+            or opens_deck_side(access, span)
+            or not draw_open_truss(meshes, footprint, span)
         ):
             edge_guards(
                 meshes, footprint, span, access, water=water, carriageway=pavement
             )
-        width = footprint.area / span.length
-        intervals = int(np.ceil(span.length / max(35.0, 3 * width)))
-        lateral = np.array([-span.direction[1], span.direction[0]])
-        for t in np.linspace(0, span.length, intervals + 1)[1:-1]:
-            xy = span.origin + t * span.direction
+        for xy, width, lateral in pier_positions(crossing):
             if not footprint.contains(shapely.Point(xy)) or not water.contains(
                 shapely.Point(xy)
             ):
@@ -382,6 +466,8 @@ def draw_water_crossings(
             pier = shapely.LineString(
                 [xy - 0.22 * width * lateral, xy + 0.22 * width * lateral]
             ).buffer(min(2.0, 0.065 * width))
+            if crossing.axis is not None and not footprint.covers(pier):
+                continue
             top = lambda points, deck=span, offset=thickness - 0.03: (
                 deck.height(points) - offset
             )
