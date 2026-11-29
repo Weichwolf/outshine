@@ -33,14 +33,30 @@ remaining weather comparisons are tracked in [#2375](https://github.com/Weichwol
 
 `holdouts.json` reserves ten independent site anchors per continent. The
 coordinates are the World Heritage property reference points published by
-UNESCO. Each anchor still needs walkable poses, input digests and dated
-visual evidence before it can be evaluated. Use the reserved sites for final
+UNESCO. Captured entries provide solved camera poses, pinned source digests
+and dated visual evidence. Use the reserved sites for final
 evaluation. If a reserved site informs recipe tuning, keep its verdict and
 qualify a comparable replacement from the same continent. The selected
 coordinates and labels were adapted from the World Heritage List under
 CC BY-SA 4.0. The manifest lists the dataset and source record identifiers.
 [UNESCO World Heritage List](https://data.unesco.org/explore/assets/whc001/)
 · [Data license](https://creativecommons.org/licenses/by-sa/4.0/)
+
+Build the four terrestrial holdout atlas inputs independently of the
+development atlas. Add `--fetch` when populating the source cache.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-98 --holdout whc-1193 --holdout whc-151 --holdout whc-937 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-terrestrial-pins.json \
+  --output build/vegetation-atlas/holdout-terrestrial
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-98 --vegetation-holdout whc-1193 \
+  --vegetation-holdout whc-151 --vegetation-holdout whc-937 \
+  --vegetation-atlas build/vegetation-atlas/holdout-terrestrial --backend glsl
+```
+
+Use `--backend blender --engine eevee` for the matching Blender references.
 
 ## Build the atlas
 

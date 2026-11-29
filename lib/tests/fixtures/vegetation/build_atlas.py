@@ -52,7 +52,7 @@ from rasterio.windows import Window
 from shapely.geometry import box, shape
 
 from ..vienna.catalog import ROOT, load_catalog
-from .catalog import load_sites, site_views
+from .catalog import load_holdout_anchors, load_sites, site_views
 
 RESOLVE = {
     "url": "https://storage.googleapis.com/teow2016/Ecoregions2017.zip",
@@ -1026,12 +1026,24 @@ def main():
         help="build every capture outside the pilot",
     )
     sites = load_sites()
+    holdouts = {
+        site["id"]: site for site in load_holdout_anchors() if "capture" in site
+    }
     selection.add_argument("--site", action="append", choices=sites)
+    selection.add_argument(
+        "--holdout",
+        action="append",
+        choices=holdouts,
+        help="build atlas windows for independent captures",
+    )
     args = parser.parse_args()
     pinned = json.loads(args.check_pins.read_text()) if args.check_pins else None
     default_output = "selection"
     if args.site:
         keys = site_keys(sites[site_id] for site_id in dict.fromkeys(args.site))
+    elif args.holdout:
+        keys = site_keys(holdouts[site_id] for site_id in dict.fromkeys(args.holdout))
+        default_output = "holdout"
     elif args.at:
         keys = covering_keys(args.at)
     elif args.development:

@@ -268,13 +268,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Ubirr-Feldaufnahme vom August 2019](https://ris.cdu.edu.au/ws/portalfiles/portal/68621707/Thesis_CDU_Tarbett_Buckley_C.pdf#page=189)
 
 - **Unbefestigte Fahrspuren in trockenen Offenlandschaften**. Die
-  Aufnahme aus Hustai zeigt freiliegenden Boden in den beiden Radspuren und
-  Gras im weniger befahrenen Mittelstreifen. Die Fotos aus dem Valle de la
-  Luna zeigen Spuren im örtlichen Sediment und einen gesondert geschotterten
-  Zufahrtsabschnitt. Outshine nutzt diese Unterscheidung für Verdichtung,
-  Fahrspuren und die Wahl eines eigenen Belags.
+  Aufnahmen aus Hustai zeigen freiliegenden Boden in den Radspuren und
+  stellenweise Gras in der Mitte. Im Wadi Rum zeichnen sich flache Rinnen und
+  aufgeworfener Sand im selben Material wie das Gelände ab. Auf einem
+  geschotterten Zufahrtsabschnitt im Valle de la Luna sind dagegen Körnung
+  und Straßenkante sichtbar. Die Fotos dienen als Referenz für Spurtiefe,
+  Bewuchs, Randübergänge und die Wahl eines eigenen Belags.
   [Hustai-Feldaufnahme](https://commons.wikimedia.org/wiki/File:Hustai_National_Park_20.JPG) ·
-  [Valle de la Luna, Chile Travel](https://www.chile.travel/en/blog-en-2/visiting-moon-valley/) ·
+  [Hustai, sandiger Abschnitt](https://commons.wikimedia.org/wiki/File:Hustai_National_Park_14.JPG) ·
+  [Wadi Rum, Nahaufnahme](https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_10.JPG) ·
+  [Wadi Rum, Talblick](https://commons.wikimedia.org/wiki/File:View_down_Rum_Valley_with_tire_tracks.jpg) ·
+  [Valle de la Luna, Chile Travel](https://chile.travel/en/blog/visiting-moon-valley/) ·
   [Geschotterte Zufahrt, Feldaufnahme](https://commons.wikimedia.org/wiki/File:Valle_de_La_Luna_6.jpg)
 
 - **Grasdeckung der mongolischen Waldsteppe**. Wallis de Vries, Manibazar

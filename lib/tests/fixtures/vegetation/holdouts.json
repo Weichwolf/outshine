@@ -41,7 +41,47 @@
     {"id": "whc-1317", "continent": "Africa", "partition": "holdout", "stratum": "Oceanic volcanic slope and montane vegetation", "name": "Pitons, cirques and remparts of Reunion Island", "countries": ["FR"], "latitude": -21.0994444444, "longitude": 55.48, "source_id": "1317"},
     {"id": "whc-798", "continent": "Asia", "partition": "holdout", "stratum": "Tidal mangrove and intertidal mud", "name": "The Sundarbans", "countries": ["BD"], "latitude": 21.839117666666667, "longitude": 89.47228266666666, "source_id": "798"},
     {"id": "whc-1505", "continent": "Asia", "partition": "holdout", "stratum": "Hyperarid barren desert", "name": "Lut Desert", "countries": ["IR"], "latitude": 30.2161111111, "longitude": 58.8388888889, "source_id": "1505"},
-    {"id": "whc-1193", "continent": "Asia", "partition": "holdout", "stratum": "Cool mixed forest and exposed sea coast", "name": "Shiretoko", "countries": ["JP"], "latitude": 43.94944, "longitude": 144.96583, "source_id": "1193"},
+    {
+      "id": "whc-1193",
+      "continent": "Asia",
+      "partition": "holdout",
+      "stratum": "Cool mixed forest and exposed sea coast",
+      "name": "Shiretoko",
+      "countries": [
+        "JP"
+      ],
+      "latitude": 43.94944,
+      "longitude": 144.96583,
+      "source_id": "1193",
+      "capture": "holdout/shiretoko.json",
+      "views": [
+        "Shiretoko-Boardwalk",
+        "Shiretoko-Lake"
+      ],
+      "reference_photos": [
+        {
+          "date": "2011-09-23",
+          "url": "https://commons.wikimedia.org/wiki/File:Shiretoko_Goko_Lakes02s3.jpg",
+          "sha256": "9367a1edfcec1dce8d8f05e4753ce6e7a3a593fe6c189036da3e390d2e65c3c1",
+          "use": "Elevated wooden path over mixed vegetation at the forest-lake margin.",
+          "camera": {
+            "latitude": 44.122988,
+            "longitude": 145.076053
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.goko.go.jp/multilingual_eng/faq.html"
+      ],
+      "checks": [
+        "Compare the distribution and height of tall and low vegetation around the lake.",
+        "Check whether the place resolves the elevated boardwalk described by the park."
+      ],
+      "evidence_gaps": [
+        "The camera positions follow the mapped main walkway near the published photo position.",
+        "The photo and park description support the above-water habitat and deck comparison. They do not establish bathymetry or underwater vegetation."
+      ]
+    },
     {"id": "whc-1406", "continent": "Asia", "partition": "holdout", "stratum": "Western Himalayan montane to alpine transition", "name": "Great Himalayan National Park Conservation Area", "countries": ["IN"], "latitude": 31.8333333333, "longitude": 77.5833333333, "source_id": "1406"},
     {"id": "whc-1102", "continent": "Asia", "partition": "holdout", "stratum": "Continental steppe and saline lake margin", "name": "Saryarka – Steppe and Lakes of Northern Kazakhstan", "countries": ["KZ"], "latitude": 51.345888888880005, "longitude": 65.02577777778001, "source_id": "1102"},
     {"id": "whc-1574", "continent": "Asia", "partition": "holdout", "stratum": "Subtropical evergreen island forest", "name": "Amami-Oshima Island, Tokunoshima Island, Northern part of Okinawa Island, and Iriomote Island", "countries": ["JP"], "latitude": 26.991385555580003, "longitude": 127.8607716666, "source_id": "1574"},
@@ -55,7 +95,49 @@
     {"id": "whc-1604", "continent": "Europe", "partition": "holdout", "stratum": "Bare volcanic soil and glacial pioneer cover", "name": "Vatnajökull National Park - Dynamic Nature of Fire and Ice", "countries": ["IS"], "latitude": 64.577363, "longitude": -16.8815404444, "source_id": "1604"},
     {"id": "whc-774", "continent": "Europe", "partition": "holdout", "stratum": "Boreal to alpine tundra transition", "name": "Laponian Area", "countries": ["SE"], "latitude": 67.33333, "longitude": 17.58333, "source_id": "774"},
     {"id": "whc-1179", "continent": "Europe", "partition": "holdout", "stratum": "Alpine grassland and bare rock", "name": "Swiss Tectonic Arena Sardona", "countries": ["CH"], "latitude": 46.9166666667, "longitude": 9.25, "source_id": "1179"},
-    {"id": "whc-98", "continent": "Europe", "partition": "holdout", "stratum": "Karst forest and freshwater shore", "name": "Plitvice Lakes National Park", "countries": ["HR"], "latitude": 44.87778, "longitude": 15.61444, "source_id": "98"},
+    {
+      "id": "whc-98",
+      "continent": "Europe",
+      "partition": "holdout",
+      "stratum": "Karst forest and freshwater shore",
+      "name": "Plitvice Lakes National Park",
+      "countries": [
+        "HR"
+      ],
+      "latitude": 44.87778,
+      "longitude": 15.61444,
+      "source_id": "98",
+      "capture": "holdout/plitvice.json",
+      "walk": "Plitvice-Walk",
+      "views": [
+        "Plitvice-Overlook",
+        "Plitvice-Shore"
+      ],
+      "reference_photos": [
+        {
+          "date": "2007-11-19",
+          "url": "https://commons.wikimedia.org/wiki/File:A_wooden_walkway_through_the_lake.jpg",
+          "sha256": "ff639bfe09f6ee6f33a10bd8c507bde8653e2f49c196d134f8330a530e423322",
+          "use": "Wooden footway, exposed carbonate cascade and adjacent pool in late autumn.",
+          "camera": {
+            "latitude": 44.900236,
+            "longitude": 15.611912
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://np-plitvicka-jezera.hr/en/natural-and-cultural-heritage/natural-heritage/karst-landscape/"
+      ],
+      "checks": [
+        "Compare leaf-off shore cover, adjacent pool continuity and exposed carbonate.",
+        "Check the walkable support against the observed boardwalk."
+      ],
+      "evidence_gaps": [
+        "View headings use mapped reaches because the published photo direction and its target disagree.",
+        "The rendered cameras lie on mapped walking surfaces. The photographed viewing height and weather are approximate.",
+        "There is no synchronized lake-level, bathymetry or underwater photograph for this reach."
+      ]
+    },
     {"id": "whc-1416", "continent": "Europe", "partition": "holdout", "stratum": "Chalk sea cliff and grass cover", "name": "Stevns Klint", "countries": ["DK"], "latitude": 55.2672222222, "longitude": 12.4233333333, "source_id": "1416"},
     {"id": "whc-99", "continent": "Europe", "partition": "holdout", "stratum": "Freshwater lake and managed upland margins", "name": "Natural and Cultural Heritage of the Ohrid region", "countries": ["MK", "AL"], "latitude": 40.99764665465, "longitude": 20.6990522706, "source_id": "99"},
     {"id": "whc-1427", "continent": "Europe", "partition": "holdout", "stratum": "Volcanic lava and sparse pioneer plants", "name": "Mount Etna", "countries": ["IT"], "latitude": 37.7561111111, "longitude": 14.9966666667, "source_id": "1427"},
@@ -63,7 +145,59 @@
     {"id": "whc-1149", "continent": "North America", "partition": "holdout", "stratum": "Arctic tundra and glacial shore", "name": "Ilulissat Icefjord", "countries": ["DK"], "latitude": 69.13333333, "longitude": -49.5, "source_id": "1149"},
     {"id": "whc-304", "continent": "North America", "partition": "holdout", "stratum": "Subalpine forest and montane substrate", "name": "Canadian Rocky Mountain Parks", "countries": ["CA"], "latitude": 51.42472222, "longitude": -116.4797222, "source_id": "304"},
     {"id": "whc-419", "continent": "North America", "partition": "holdout", "stratum": "Serpentine barrens beside coastal uplands", "name": "Gros Morne National Park", "countries": ["CA"], "latitude": 49.6125, "longitude": -57.53138889, "source_id": "419"},
-    {"id": "whc-151", "continent": "North America", "partition": "holdout", "stratum": "Pacific temperate rainforest", "name": "Olympic National Park", "countries": ["US"], "latitude": 47.947919999999996, "longitude": -124.117345, "source_id": "151"},
+    {
+      "id": "whc-151",
+      "continent": "North America",
+      "partition": "holdout",
+      "stratum": "Pacific temperate rainforest",
+      "name": "Olympic National Park",
+      "countries": [
+        "US"
+      ],
+      "latitude": 47.947919999999996,
+      "longitude": -124.117345,
+      "source_id": "151",
+      "capture": "holdout/hoh.json",
+      "walk": "Hoh-Walk",
+      "views": [
+        "Hoh-Trail",
+        "Hoh-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2024-09-22",
+          "url": "https://commons.wikimedia.org/wiki/File:Hoh_Rain_Forest_-_54019689968.jpg",
+          "sha256": "3275c538066921bbbc76425b4ef9c96cfab24b31cfd323bd6ea5939fc8965649",
+          "use": "Trail margin, shoulder-height ferns and epiphytes on old trees in September.",
+          "camera": {
+            "latitude": 47.860625,
+            "longitude": -123.933839,
+            "heading_deg": 98
+          }
+        },
+        {
+          "date": "2018-06-10",
+          "url": "https://commons.wikimedia.org/wiki/File:Hoh_Rain_Forest_Olympic_June_2018_007.jpg",
+          "sha256": "c2ddd8869ffc87ef1be07953547e7da6440b0c2975f88d3818efbdfcdf69c2b9",
+          "use": "June understory, visible ground gaps and vertical distribution of hanging moss.",
+          "camera": {
+            "latitude": 47.862656,
+            "longitude": -123.934237
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.nps.gov/olym/learn/nature/temperate-rain-forests.htm"
+      ],
+      "checks": [
+        "Compare irregular crown gaps, fern cover and trailside wear.",
+        "Compare trunk and branch moss above the understory."
+      ],
+      "evidence_gaps": [
+        "Cameras use the nearest supported mapped trail surfaces. Their viewpoints differ from the photographs by several metres.",
+        "The photographs describe two dates. They do not give a quantitative survey of the local canopy or ground cover."
+      ]
+    },
     {"id": "whc-1751", "continent": "North America", "partition": "holdout", "stratum": "Freshwater peat swamp and forest", "name": "Okefenokee National Wildlife Refuge", "countries": ["US"], "latitude": 30.7988888889, "longitude": -82.305, "source_id": "1751"},
     {"id": "whc-1410", "continent": "North America", "partition": "holdout", "stratum": "Warm sandy desert and sparse volcanic cover", "name": "El Pinacate and Gran Desierto de Altar Biosphere Reserve", "countries": ["MX"], "latitude": 32.0, "longitude": -113.9166666667, "source_id": "1410"},
     {"id": "whc-1061", "continent": "North America", "partition": "holdout", "stratum": "Seasonally dry tropical forest", "name": "Ancient Maya City and Protected Tropical Forests of Calakmul, Campeche", "countries": ["MX"], "latitude": 18.0530277778, "longitude": -89.7372833333, "source_id": "1061"},
@@ -123,7 +257,47 @@
     {"id": "whc-551", "continent": "Oceania", "partition": "holdout", "stratum": "Very wet temperate forest and glacial terrain", "name": "Te Wahipounamu – South West New Zealand", "countries": ["NZ"], "latitude": -45.03602778, "longitude": 167.3196111, "source_id": "551"},
     {"id": "whc-854", "continent": "Oceania", "partition": "holdout", "stratum": "Tropical island rainforest and freshwater lake margin", "name": "East Rennell", "countries": ["SB"], "latitude": -11.68333, "longitude": 160.33333, "source_id": "854"},
     {"id": "whc-145", "continent": "South America", "partition": "holdout", "stratum": "Glacial foreland and southern beech forest", "name": "Los Glaciares National Park", "countries": ["AR"], "latitude": -50.0, "longitude": -73.24944, "source_id": "145"},
-    {"id": "whc-937", "continent": "South America", "partition": "holdout", "stratum": "Arid steppe and Atlantic coastal margins", "name": "Península Valdés", "countries": ["AR"], "latitude": -42.5, "longitude": -64.0, "source_id": "937"},
+    {
+      "id": "whc-937",
+      "continent": "South America",
+      "partition": "holdout",
+      "stratum": "Arid steppe and Atlantic coastal margins",
+      "name": "Península Valdés",
+      "countries": [
+        "AR"
+      ],
+      "latitude": -42.5,
+      "longitude": -64.0,
+      "source_id": "937",
+      "capture": "holdout/caleta-valdes.json",
+      "views": [
+        "CaletaValdes-Inlet",
+        "CaletaValdes-Scrub"
+      ],
+      "reference_photos": [
+        {
+          "date": "2004-11-28",
+          "url": "https://commons.wikimedia.org/wiki/File:Caleta_Vald%C3%A9s_desde_Punta_Cantor.jpg",
+          "sha256": "2fe2865b561f9ed5b62e5b27dcadfe1479844eec5968e68a0576e44d19df2853",
+          "use": "Bunch grass and shrubs on a dry bluff, pale foreshore and adjacent tidal inlet.",
+          "camera": {
+            "latitude": -42.495,
+            "longitude": -63.608639
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://peninsulavaldes.org.ar/explore-area/caleta-valdes/"
+      ],
+      "checks": [
+        "Compare the distribution of bare ground, grass clumps and shrubs on the bluff.",
+        "Compare the exposed foreshore, water and spit. The photo does not establish a tide level."
+      ],
+      "evidence_gaps": [
+        "The photographed panorama and perspective render have different fields of view. The second camera samples the nearby bluff.",
+        "No synchronized tide, bathymetry or submerged vegetation evidence is available for this view."
+      ]
+    },
     {"id": "whc-966", "continent": "South America", "partition": "holdout", "stratum": "Bare semiarid badlands and sparse vegetation", "name": "Ischigualasto / Talampaya Natural Parks", "countries": ["AR"], "latitude": -30.0, "longitude": -68.0, "source_id": "966"},
     {"id": "whc-967", "continent": "South America", "partition": "holdout", "stratum": "Seasonal tropical savanna and forest", "name": "Noel Kempff Mercado National Park", "countries": ["BO"], "latitude": -14.26667, "longitude": -60.86667, "source_id": "967"},
     {"id": "whc-999", "continent": "South America", "partition": "holdout", "stratum": "Subtropical floodplain and riparian cover", "name": "Pantanal Conservation Area", "countries": ["BR"], "latitude": -17.656, "longitude": -57.359, "source_id": "999"},

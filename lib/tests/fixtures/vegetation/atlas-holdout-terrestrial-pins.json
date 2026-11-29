@@ -1,0 +1,362 @@
+{
+  "16252-2292": {
+    "sha256": "b30cec1ae56855cd2860cfef23af27eba6d6bcc6953af9a14107873f9e8526d0",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "16252-2293": {
+    "sha256": "9a6ade6fcc0cce6df000c7a9fbb089b4c9eeb1b73ef612446a3cb48377e46100",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "16252-2294": {
+    "sha256": "bf3ae39e646483e176bc834685fce75c8e4b3ef04e08e56f79407a0040ae07da",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "16253-2292": {
+    "sha256": "394141ce9157304ec7e92de640b91ee11ef7229f968d12d2384ccfb95054e60e",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "16253-2293": {
+    "sha256": "675064a38375a7ed81fdf37627f58a6046773c0fe2fa99e5052c18a07748b4db",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "16253-2294": {
+    "sha256": "4242c22d4fd02cfc93d22a8ff45eb5c96ac6ae3118622860f83a05fd6053daf2",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "16254-2292": {
+    "sha256": "01771d7da587834012130640372a1b90dd72ea69c79562c6f6e0cba598a4851a",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "16254-2293": {
+    "sha256": "d6115a44f36b0927d5ea4927d25d20b35cecd9a99feb250dc8e9a0f4db9068c3",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "16254-2294": {
+    "sha256": "72ba08872c0d6b10a99f31040d883c89c19a4aa6faf076ba5e3d0e383ee7c72b",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "2802-2105": {
+    "sha256": "161cde80a20ccb72518daa9a044f123d0fac3853d8250f7ad617422704278124",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "2802-2106": {
+    "sha256": "12963e3be1301e8c35beb5559300294075256abe91ae51203bfb7e3fba3c99ec",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "2802-2107": {
+    "sha256": "1b99fdd652342289400e381aed3d27c8493e8f25c9a89ca9f436ffe4beab4222",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "2803-2105": {
+    "sha256": "a8725ebcce2a5e4d597b2a9d2c3f1ccdad99ebd5efc5b7f3fc6b09e86d9c17ff",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "2803-2106": {
+    "sha256": "448368ab3500212e64eca0e26cf2c8033a6bed9fa6359f7193a2d785154e79ec",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "2803-2107": {
+    "sha256": "985a72165982b86864df56874e73af69d762d07ba8566516a6ab9bb62d5f684b",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "2804-2105": {
+    "sha256": "b013bd1b94a001be47ad4ffd0d7c273822c19cdbbfb37139233ab700f612dbfb",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "2804-2106": {
+    "sha256": "1070d167bf2234113ff075ae85cccd60c208498162596fad24749c21c04cb818",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "2804-2107": {
+    "sha256": "706653cd73e1cc1b61e7be9bb2259077063ea9ebf52c124feb1ea4cfe4e0c2f2",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5818-6623": {
+    "sha256": "b530beb7c3211e8893f0fe9bb0e154de0c219b7f60a0195d45c8d434f4ee55b9",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5818-6624": {
+    "sha256": "8fb6da84bfffb7d60b898a75b50a151b9f00e6e70f92202f81f9865895ab0927",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5818-6625": {
+    "sha256": "67e96a2708b84bdd5187fa0f50abeff8d66295b1d3ef9994f251ae1f65426f0f",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5819-6623": {
+    "sha256": "bfbd0418abdb72d9be2e45983dc80fc7ac3b62dbe505f981ab2569103d63910c",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5819-6624": {
+    "sha256": "97faecbce2266362bdf59dbed849ade828d56f809a21184c3e80203dbbb5cd50",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5819-6625": {
+    "sha256": "810411323dc00d2e4b210a1e8fbcfaa903e7e7717456694ea6a7da78665af7f9",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5820-6623": {
+    "sha256": "250cd9cec26de91cd14cf4bcfc2b35c63ba9a395988c0226aa80781e7a6c7892",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5820-6624": {
+    "sha256": "733c40cbdf43ec9a7f40934f9e0c2dc1fddd362c865f36af8a8ef3f582e288ad",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5820-6625": {
+    "sha256": "e3709ad7014900763e16ffe08a7fa8c961edb5f3f2f4aed293902e5f443671c7",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9779-2253": {
+    "sha256": "7134c1a541423fc8cc462e0607c8e6787b0c250ad5b4e6957a6c19aee6e6fe4e",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9779-2254": {
+    "sha256": "d5fc3757cb11dd533ee6a471183e96144de237835464307e0285a4abe4683349",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9779-2255": {
+    "sha256": "287e07710360983fef2cc402ae66966a9c7d058221bf2c1490fdb1d5f212d83c",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9780-2253": {
+    "sha256": "d2e8d8556bf4b49298a0d3841722a780117f3bb1790e3485a8b231ddc9d0c123",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9780-2254": {
+    "sha256": "4f89190b86ab1ad0d512425254bd0a294f4ea79ee00dd372a7d4338827da0ac0",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9780-2255": {
+    "sha256": "827de150b1464806173670d700873f972c31ba980900a02d04944453080875a4",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9781-2253": {
+    "sha256": "c7f57f90b00869989595c1ced11cb149c02fdaad56f86cd4ffafee4ccd77c693",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9781-2254": {
+    "sha256": "be97c323abb5c2df1bc8dd50f4fe2efe058115f0ae41610d069f112710ad8fba",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9781-2255": {
+    "sha256": "bfc525a8923ef980c65979d68eb171953698c0a362c09e98d39c22b1172eea47",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  }
+}

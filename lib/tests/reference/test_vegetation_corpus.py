@@ -121,6 +121,28 @@ class VegetationCorpusTest(unittest.TestCase):
             self.assertEqual(Path(call.args[2]).name, f"{view_id}.png")
             self.assertTrue(call.args[1]["source_pins"])
 
+    def test_terrestrial_holdout_captures_pin_sources_and_reference_photos(self):
+        ids = {"whc-98", "whc-1193", "whc-151", "whc-937"}
+        sites = [site for site in load_holdout_anchors() if site["id"] in ids]
+        self.assertEqual({site["id"] for site in sites}, ids)
+        for site in sites:
+            with self.subTest(site=site["id"]):
+                self.assertTrue(site["reference_photos"])
+                for photo in site["reference_photos"]:
+                    self.assertEqual(
+                        date.fromisoformat(photo["date"]).isoformat(), photo["date"]
+                    )
+                    self.assertRegex(photo["sha256"], r"^[0-9a-f]{64}$")
+                captures = site_views(site, {})
+                self.assertEqual(len(captures), 2)
+                for view, config in captures:
+                    self.assertTrue(view["support"])
+                    self.assertNotIn("absolute_eye_m", view)
+                    self.assertTrue(config["source_pins"])
+                if "walk" in site:
+                    walk = captures[0][1]["walks"][site["walk"]]
+                    self.assertIn(walk["origin"], site["views"])
+
     def test_rocky_bed_holdout_replays_the_development_recipe_at_a_reserved_site(self):
         site_id = "whc-289"
         development = load_sites()
