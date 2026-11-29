@@ -150,7 +150,7 @@ from outshine.water.rock_bed import (
     rocky_habitats,
 )
 from outshine.water.shore_substrate import mineral_shore
-from outshine.water.surveyed_reef import REEF_BED_MATERIAL, SurveyedReef
+from outshine.water.surveyed_reef import REEF_BED_MATERIALS, SurveyedReef
 from outshine.water.water_bed import inferred_beds, nearshore_bed
 from outshine.water.water_surface import water_bodies
 from outshine.water.waves import water_waves
@@ -871,11 +871,8 @@ class ReferenceScene:
                 mapped = survey.substrate.sample(self.source, vertices[:, :2])
                 blend = mapped if blend is None else np.maximum(mapped, blend)
             if blend is not None:
-                material = (
-                    REEF_BED_MATERIAL
-                    if key in self.surveyed_reefs
-                    else OUTCROP_BED_MATERIAL
-                )
+                reef = self.surveyed_reefs.get(key)
+                material = reef.bed_material if reef else OUTCROP_BED_MATERIAL
                 result[id(vertices)] = material, blend
         return result
 
@@ -1381,7 +1378,7 @@ class ReferenceScene:
             if edge is None:
                 return None
             return 0.82 * (1 - margin_weights(edge, vertices, MINERAL_TRAIL_SHOULDER_M))
-        if name in (OUTCROP_BED_MATERIAL, REEF_BED_MATERIAL):
+        if name in (OUTCROP_BED_MATERIAL, *REEF_BED_MATERIALS):
             return self.bed_material_blends[id(vertices)][1]
         if name == ROCK_BED_MATERIAL:
             for group in self.bed_rock_geometry.values():

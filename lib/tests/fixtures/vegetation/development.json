@@ -2062,6 +2062,55 @@
         "The geotagged photograph was taken about 2.5 km from the road stations",
         "Fine canopy distribution and local volcanic soil subdivisions are unresolved"
       ]
+    },
+    {
+      "id": "au-heron-island-reef-flat",
+      "continent": "Oceania",
+      "stratum": "Tropical carbonate sand, rubble and patchy hard bottom on the western Great Barrier Reef flat",
+      "latitude": -23.4445467,
+      "longitude": 151.911268,
+      "partition": "development",
+      "capture": "development/heron-reef.json",
+      "views": [
+        "HeronReef-Above",
+        "HeronReef-Below",
+        "HeronReef-Below-Step"
+      ],
+      "reference_photos": [
+        {
+          "date": "2009-11-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Heron_Island_-_Southern_Great_Barrier_Reef_Queensland.jpg",
+          "sha256": "a4a99a450a69978b271a8cc6c0f25e834b7759c856feace3396d0d37c3513dd4",
+          "use": "Heron Island coastal context for pale carbonate sand and water colour. The camera is on shore."
+        },
+        {
+          "date": "2007-09-23",
+          "url": "https://doi.org/10.1594/PANGAEA.792619",
+          "archive_url": "https://hdl.handle.net/10013/epic.40080.d002",
+          "archive_member": "2007-09-23/20070923_HRRF01_058_small.jpg",
+          "sha256": "a4e7cde1a8536624c2dd7ea265f6e173c32b1007a889f2ffd50db3e17177ab4d",
+          "camera": {
+            "latitude": -23.444492,
+            "longitude": 151.91112
+          },
+          "use": "Downward underwater photoquadrat about 16 m away. Compare the pale carbonate sand pocket and the rough, algae- and coral-covered consolidated ground at its edge."
+        }
+      ],
+      "habitat_references": [
+        "https://doi.org/10.4225/25/5a207b36022d2",
+        "https://researchdata.edu.au/great-barrier-reef-gbrmp-benthic/2294994",
+        "https://doi.org/10.1594/PANGAEA.804589",
+        "https://assets.nationbuilder.com/rca/pages/105/attachments/original/1720490206/Heron_Report_2023_Final.pdf?1720490206=#page=25"
+      ],
+      "checks": [
+        "Compare mapped pale sand patches and consolidated reef ground across a paired waterline view.",
+        "Check surveyed bed depth and continuity of the sand and reef edge at the neighboring underwater camera."
+      ],
+      "evidence_gaps": [
+        "The regional 30 m bathymetric grid does not resolve coral colonies. Survey acquisition date within the compilation and actual tidal height at the photographed stations are unresolved.",
+        "The 10 m habitat classes combine coral and algae on consolidated ground. Individual coral colonies and their health are unresolved.",
+        "The dated field photos and the Jetty Flat monitoring transect represent nearby settings and different viewpoints and capture times. The simulated scene uses local mean sea level and daylight during the 2023 field survey month."
+      ]
     }
   ]
 }

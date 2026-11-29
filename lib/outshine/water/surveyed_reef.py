@@ -10,6 +10,10 @@ from outshine.water.shore_grade import smoothstep
 
 REEF_BED_MATERIAL = "submerged coastal reef"
 REEF_STONE_MATERIAL = "coralline reef stone"
+CARBONATE_REEF_BED = "submerged carbonate reef"
+CARBONATE_REEF_STONE = "algae-covered carbonate reef stone"
+REEF_BED_MATERIALS = (REEF_BED_MATERIAL, CARBONATE_REEF_BED)
+REEF_PALETTES = {"coralline": REEF_BED_MATERIAL, "carbonate": CARBONATE_REEF_BED}
 
 # Each pattern splits the selected AB, BC and CA edges of an ordered triangle.
 EDGE_SPLITS = (
@@ -29,6 +33,7 @@ class SurveyedReef:
     footprint: shapely.Geometry
     substrate: object
     relief_m: float
+    bed_material: str = REEF_BED_MATERIAL
 
     @classmethod
     def from_recipe(cls, source, substrate, row, exclusion):
@@ -41,7 +46,12 @@ class SurveyedReef:
         local = shapely.transform(
             polygon, lambda xy: (xy - [source.lon, source.lat]) * source.metres
         )
-        return cls(local.difference(exclusion), substrate, relief)
+        palette = row.get("palette", "coralline")
+        if palette not in REEF_PALETTES:
+            raise ValueError(f"unknown surveyed reef palette: {palette}")
+        return cls(
+            local.difference(exclusion), substrate, relief, REEF_PALETTES[palette]
+        )
 
     def refine(self, source, xy, faces):
         for _ in range(2):

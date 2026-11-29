@@ -19,7 +19,12 @@ from outshine.terrain.sandstone import (
     SANDSTONE_SURFACES,
 )
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
-from outshine.water.surveyed_reef import REEF_BED_MATERIAL, REEF_STONE_MATERIAL
+from outshine.water.surveyed_reef import (
+    CARBONATE_REEF_BED,
+    CARBONATE_REEF_STONE,
+    REEF_BED_MATERIAL,
+    REEF_STONE_MATERIAL,
+)
 
 GLASS_IOR = 1.52
 WATER_IOR = 1.333
@@ -156,6 +161,9 @@ SURFACES = {
     "submerged bedrock": ((0.233, 0.163, 0.083), 0.87),
     REEF_BED_MATERIAL: (BED_ALBEDO, 0.92),
     REEF_STONE_MATERIAL: ((0.247, 0.222, 0.217), 0.86),
+    # Heron Reef field spectra 79 (sand) and mean of 76 and 84 (algal cover).
+    CARBONATE_REEF_BED: ((0.823, 0.779, 0.575), 0.92),
+    CARBONATE_REEF_STONE: ((0.268, 0.163, 0.068), 0.86),
     "regional deck": ((0.21, 0.20, 0.18), 0.82),
     "regional roofs": ((0.27, 0.137, 0.09), 0.79),
     "regional walls": ((0.47, 0.39, 0.31), 0.86),
@@ -230,6 +238,7 @@ GROUND_BLENDS = {
     EVAPORITE_PATH: EVAPORITE_TREAD,
     "submerged mixed bed": "submerged bedrock",
     REEF_BED_MATERIAL: REEF_STONE_MATERIAL,
+    CARBONATE_REEF_BED: CARBONATE_REEF_STONE,
     "submerged rock": "periphyton",
     "birch forest footpath": "birch forest floor",
     "sonoran footpath": "sonoran gravelly soil",

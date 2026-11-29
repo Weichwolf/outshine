@@ -25,7 +25,12 @@ from outshine.terrain.sandstone import (
     SANDSTONE_SURFACES,
 )
 from outshine.water.optics import BED_MATERIAL
-from outshine.water.surveyed_reef import REEF_BED_MATERIAL, REEF_STONE_MATERIAL
+from outshine.water.surveyed_reef import (
+    CARBONATE_REEF_BED,
+    CARBONATE_REEF_STONE,
+    REEF_BED_MATERIAL,
+    REEF_STONE_MATERIAL,
+)
 
 DETAIL_SPAN_M = 2.56
 MACRO_SPAN_M = 23.0
@@ -74,6 +79,7 @@ DETAIL_TINTS = {
     "beech bark": (0.86, 1.0, 0.78),
     "leaf litter": (0.53, 1.26, 0.66),
     REEF_STONE_MATERIAL: (1.02, 0.45, 0.72),
+    CARBONATE_REEF_STONE: (0.85, 1.02, 0.87),
 }
 SURFACE_RELIEF = {
     NATIVE_TREAD: 0.37,
@@ -116,6 +122,8 @@ SURFACE_DETAIL = {
     "submerged bedrock": "granodiorite",
     REEF_BED_MATERIAL: BED_MATERIAL,
     REEF_STONE_MATERIAL: REEF_STONE_MATERIAL,
+    CARBONATE_REEF_BED: BED_MATERIAL,
+    CARBONATE_REEF_STONE: REEF_STONE_MATERIAL,
     "mojave gravelly sand": "gravelly soil",
     "mojave footpath": "compacted",
     "sonoran gravelly soil": "sonoran gravelly soil",
@@ -210,6 +218,10 @@ def detail_scale(name):
 def surface_detail_scale(detail, material):
     fine, broad, height = detail_scale(detail)
     return fine, broad, height * SURFACE_RELIEF.get(material, 1.0)
+
+
+def surface_detail_tint(detail, material):
+    return DETAIL_TINTS.get(material, DETAIL_TINTS.get(detail))
 
 
 def regional_canopy(rng):

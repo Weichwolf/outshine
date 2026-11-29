@@ -19,13 +19,13 @@ from outshine.materials.detail_coordinates import (
 )
 from outshine.materials.ground_detail import (
     BARK_BOX_BLEND,
-    DETAIL_TINTS,
     FINE_DETAIL_FADE_M,
     PLANAR_DETAILS,
     SURFACE_DETAIL,
     detail_scale,
     ground_detail,
     surface_detail_scale,
+    surface_detail_tint,
 )
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
@@ -106,7 +106,7 @@ from outshine.water.shore_substrate import (
     MINERAL_GRAVEL,
     MINERAL_WET,
 )
-from outshine.water.surveyed_reef import REEF_BED_MATERIAL
+from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 from outshine.water.waves import (
     FILTER_END,
     FILTER_START,
@@ -544,7 +544,7 @@ def upload(ctx, program, name, vertices, faces, placements, *, ground_blend=None
         content.append((blend, "1f", "groundBlend"))
         buffers.append(blend)
     if (
-        name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, REEF_BED_MATERIAL)
+        name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, *REEF_BED_MATERIALS)
         or name in SANDSTONE_BLENDS
         or name.endswith((" bark", " crown", " rock"))
         or name.startswith("giant kelp ")
@@ -830,7 +830,7 @@ def draw_surfaces(
             "summit granite",
         )
         prog["planarDetail"].value = detail in PLANAR_DETAILS
-        prog["detailTint"].value = DETAIL_TINTS.get(detail, (1, 1, 1))
+        prog["detailTint"].value = surface_detail_tint(detail, base) or (1, 1, 1)
         if water:
             bed_map.use(2)
         elif detail is not None:
@@ -845,7 +845,11 @@ def draw_surfaces(
             prog["overlayFadeM"].value = FINE_DETAIL_FADE_M.get(overlay, 0.0)
             prog["overlayScale"].value = surface_detail_scale(overlay, target)
             prog["overlayColour"].value = SURFACES[target][0]
-            prog["overlayTint"].value = DETAIL_TINTS.get(overlay, (1, 1, 1))
+            prog["overlayTint"].value = surface_detail_tint(overlay, target) or (
+                1,
+                1,
+                1,
+            )
             prog["overlayVaried"].value = overlay in VARIED_DETAILS
             if overlay in VARIED_DETAILS:
                 fine, broad, _ = detail_scale(overlay)

@@ -23,13 +23,13 @@ from outshine.materials.detail_coordinates import (
 )
 from outshine.materials.ground_detail import (
     BARK_BOX_BLEND,
-    DETAIL_TINTS,
     FINE_DETAIL_FADE_M,
     PLANAR_DETAILS,
     SURFACE_DETAIL,
     detail_scale,
     ground_detail,
     surface_detail_scale,
+    surface_detail_tint,
 )
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
@@ -118,7 +118,7 @@ from outshine.water.shore_substrate import (
     MINERAL_CRUST,
     MINERAL_GRAVEL,
 )
-from outshine.water.surveyed_reef import REEF_BED_MATERIAL
+from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 from outshine.world.scene import ReferenceScene
 
 SUN_SHADOW_MIN_TEXEL_M = 0.016
@@ -315,7 +315,7 @@ def detail_nodes(material, name, colour, surface):
     base.inputs[0].default_value = colour
     link(tint.outputs[0], base.inputs["Scale"])
     reflectance = base.outputs["Vector"]
-    if pigment_tint := DETAIL_TINTS.get(name):
+    if pigment_tint := surface_detail_tint(name, surface):
         pigment = nodes.new("ShaderNodeMixRGB")
         pigment.blend_type = "MULTIPLY"
         pigment.inputs[2].default_value = (*pigment_tint, 1)
@@ -928,7 +928,7 @@ def render(place, config, args):
             verts,
             faces,
             collection=geometry,
-            smooth=name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, REEF_BED_MATERIAL)
+            smooth=name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, *REEF_BED_MATERIALS)
             or name in SANDSTONE_BLENDS
             or name.endswith(" rock")
             or name.startswith("giant kelp "),
