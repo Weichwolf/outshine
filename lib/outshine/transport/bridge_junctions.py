@@ -146,11 +146,60 @@ def route_with_banks(route, endpoints):
     return shapely.line_merge(shapely.union_all([route, *first, *last]))
 
 
+def pedestrian_area_ports(routes, ends, areas):
+    if not areas:
+        return
+    index = shapely.STRtree(areas)
+    approaches = defaultdict(dict)
+    for group in routes.values():
+        for line, mode, width, _ in group:
+            if mode != "pedestrian":
+                continue
+            for end, inside in (
+                (line.coords[0], line.coords[1]),
+                (line.coords[-1], line.coords[-2]),
+            ):
+                if end not in ends:
+                    approaches[end][shapely.normalize(line)] = (inside, width)
+    for end, incoming in approaches.items():
+        if len(incoming) != 1:
+            continue
+        ((inside, width),) = incoming.values()
+        delta = np.subtract(end, inside)
+        length = np.linalg.norm(delta)
+        if length == 0:
+            continue
+        direction = delta / length
+        near, middle, far = end + np.array([0.5, 1.0, 2.0])[:, None] * width * direction
+        path = shapely.LineString([end, far])
+        approach = shapely.LineString([near, far])
+        mouth = route_area(shapely.LineString([middle, far]), width)
+        matches = index.geometries[index.query(mouth, predicate="covered_by")]
+        landings = {area for area in matches if area.covers(approach)}
+        if len(landings) == 1:
+            ends[end] = [path]
+
+
 def bridge_routes(features):
     ends, routes = {"road": {}, "pedestrian": {}}, {}
     road_fragments = defaultdict(set)
+    pedestrian_areas = set()
     for name, geom, tags in features:
-        if name != "transportation" or not geom.geom_type.endswith("LineString"):
+        if name != "transportation":
+            continue
+        if geom.geom_type.endswith("Polygon"):
+            if (
+                tags.get("class") == "path"
+                and tags.get("subclass") == "pedestrian"
+                and at_grade_width(tags) is not None
+                and tags.get("access") not in ("no", "private")
+                and tags.get("foot") not in ("no", "private")
+            ):
+                pedestrian_areas.update(
+                    shapely.get_parts(shapely.normalize(shapely.make_valid(geom)))
+                )
+            continue
+        if not geom.geom_type.endswith("LineString"):
             continue
         kind = tags.get("class")
         if tags.get("subclass") == "tram":
@@ -181,6 +230,9 @@ def bridge_routes(features):
         routes.setdefault(level, []).extend(
             (line, "road", ROAD_WIDTH[kind], kind) for line in shapely.get_parts(axis)
         )
+    pedestrian_area_ports(
+        routes, ends["pedestrian"], sorted(pedestrian_areas, key=lambda area: area.wkb)
+    )
     return ends, routes
 
 
