@@ -1,5 +1,6 @@
 """Shared grade-limited terrain surfaces at bridgeheads."""
 
+from collections import defaultdict
 from dataclasses import dataclass, replace
 from functools import partial
 
@@ -146,6 +147,7 @@ def route_with_banks(route, endpoints):
 
 def bridge_routes(features):
     ends, routes = {"road": {}, "pedestrian": {}}, {}
+    road_fragments = defaultdict(set)
     for name, geom, tags in features:
         if name != "transportation" or not geom.geom_type.endswith("LineString"):
             continue
@@ -163,12 +165,21 @@ def bridge_routes(features):
                 continue
             if tags.get("brunnel") == "bridge":
                 width = ROAD_WIDTH.get(kind)
-                routes.setdefault(tags.get("layer", 1), []).append(
-                    (line, mode, width, kind)
-                )
+                level = tags.get("layer", 1)
+                if mode == "road":
+                    road_fragments[level, kind].add(shapely.normalize(line))
+                else:
+                    routes.setdefault(level, []).append((line, mode, width, kind))
             elif mode != "tram" and at_grade_width(tags) is not None:
                 for end in (line.coords[0], line.coords[-1]):
                     ends[mode].setdefault(end, []).append(line)
+    for (level, kind), fragments in sorted(road_fragments.items()):
+        axis = shapely.line_merge(
+            shapely.MultiLineString(sorted(fragments, key=lambda line: line.wkb))
+        )
+        routes.setdefault(level, []).extend(
+            (line, "road", ROAD_WIDTH[kind], kind) for line in shapely.get_parts(axis)
+        )
     return ends, routes
 
 
