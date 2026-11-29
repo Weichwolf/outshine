@@ -1,6 +1,8 @@
 """Render the pinned comparison cameras used by the Python tests."""
 
 import argparse
+from dataclasses import asdict, replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 from outshine.rendering.image import blender_run, gl_context, render_scene
@@ -42,6 +44,13 @@ def main():
         help="render the pinned weather comparisons for a corpus site",
     )
     parser.add_argument("--backend", choices=("blender", "glsl"), default="blender")
+    parser.add_argument(
+        "--weather-receipt", type=Path, help="ERA5 data for one weather site"
+    )
+    parser.add_argument("--weather-time", action="append", type=datetime.fromisoformat)
+    parser.add_argument(
+        "--dry-control", action="store_true", help="set replay rainfall to zero"
+    )
     parser.add_argument("--blender", type=Path)
     parser.add_argument("--engine", choices=("eevee", "cycles"), default="eevee")
     parser.add_argument("--cycles-samples", type=int)
@@ -56,6 +65,10 @@ def main():
         "--vegetation-atlas", type=Path, help="directory containing the compiled atlas"
     )
     args = parser.parse_args()
+    if args.weather_receipt and (not args.weather_site or len(args.weather_site) != 1):
+        parser.error("--weather-receipt requires one --weather-site")
+    if (args.weather_time or args.dry_control) and not args.weather_receipt:
+        parser.error("--weather-time and --dry-control require --weather-receipt")
     if args.weather_site:
         views = [
             entry
@@ -73,6 +86,27 @@ def main():
         ]
     else:
         views = [(view, config) for view in selected_views(config, args.place)]
+    if args.weather_receipt:
+        from .fixtures.weather.era5 import load_era5_series
+
+        series = load_era5_series(args.weather_receipt)
+        timed_views = []
+        for view, view_config in views:
+            for instant in args.weather_time or [datetime.fromisoformat(view["utc"])]:
+                state = series.at(instant)
+                suffix = instant.astimezone(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+                if suffix.endswith("000000Z"):
+                    suffix = suffix[:-7] + "Z"
+                if args.dry_control:
+                    state = replace(state, rain_mm_h=0.0)
+                    suffix += "-dry"
+                timed_view = view | {
+                    "id": f"{view['id']}-{suffix}",
+                    "utc": instant.isoformat(),
+                    "observed_weather": asdict(state),
+                }
+                timed_views.append((timed_view, view_config))
+        views = timed_views
     if args.vegetation_atlas:
         path = str(args.vegetation_atlas.resolve())
         views = [

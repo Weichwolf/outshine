@@ -16,6 +16,7 @@ _EXPORTS = {
     ),
     "pipeline": ("PreparedWorld", "prepare"),
     "rendering.image": ("Camera", "render_png"),
+    "weather.series": ("WeatherSeries",),
 }
 _MODULES = ("buildings", "geometry", "transport", "vegetation")
 __all__ = [name for names in _EXPORTS.values() for name in names] + list(_MODULES)

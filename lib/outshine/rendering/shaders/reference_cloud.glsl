@@ -1,6 +1,7 @@
 uniform int cloudKind;
 uniform vec4 cloudLayer;
 uniform vec2 cloudOriginKm;
+uniform float cloudOvercastMix;
 uniform sampler3D cloudNoise;
 
 vec2 cloudSphere(float radius, float vertical, float boundary) {
@@ -36,12 +37,11 @@ float cloudDensity(vec2 position, float altitude) {
   float weather = textureLod(cloudNoise, vec3(p / 48., .29), 0.).r;
   float shape = textureLod(cloudNoise, vec3(p / 12., altitude / 3.7), 0.).g - .5;
   float erosion = textureLod(cloudNoise, vec3(p / 4.7, altitude / 2.2), 0.).b - .5;
-  if (cloudKind == 1) {
-    float edge = weather + .54*shape + .18*erosion - cloudLayer.z - .20*z*z;
-    return profile * smoothstep(-.01, .125, edge);
-  }
-  float edge = weather + .24*shape + .065*erosion - cloudLayer.z;
-  return profile * mix(.32, .96, smoothstep(-.04, .18, edge));
+  float brokenEdge = weather + .54*shape + .18*erosion - cloudLayer.z - .20*z*z;
+  float deckEdge = weather + .24*shape + .065*erosion - cloudLayer.z;
+  float broken = smoothstep(-.01, .125, brokenEdge);
+  float deck = mix(.32, .96, smoothstep(-.04, .18, deckEdge));
+  return profile * mix(broken, deck, cloudOvercastMix);
 }
 
 float cloudSun(Medium air, float radius, vec3 sun, vec2 start, int steps) {

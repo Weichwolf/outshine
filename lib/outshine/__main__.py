@@ -1,6 +1,7 @@
 """Single-image entry for the Outshine Python reference."""
 
 import argparse
+import json
 from datetime import datetime
 from pathlib import Path
 
@@ -41,6 +42,9 @@ def main():
         metavar=("ELEVATION_M", "TEMPERATURE_C", "DEW_POINT_C"),
         help="station sample for the cloud base",
     )
+    parser.add_argument(
+        "--weather-series", type=Path, help="time series of numerical weather samples"
+    )
     parser.add_argument("--backend", choices=("blender", "glsl"), default="blender")
     parser.add_argument(
         "--sky-brightness",
@@ -64,6 +68,16 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
+        weather_series = None
+        if args.weather_series is not None:
+            from .weather.series import WeatherSeries
+
+            try:
+                weather_series = WeatherSeries(
+                    **json.loads(args.weather_series.read_text())
+                )
+            except TypeError as error:
+                parser.error(f"--weather-series: {error}")
         surface_weather = (
             dict(
                 zip(
@@ -91,6 +105,7 @@ def main():
             time=args.time,
             weather=args.weather,
             surface_weather=surface_weather,
+            weather_series=weather_series,
             sky_brightness_mag_arcsec2=args.sky_brightness,
             geomagnetic_activity=(
                 dict(zip(("kp", "dst_nt", "ae_nt"), args.geomagnetic, strict=True))

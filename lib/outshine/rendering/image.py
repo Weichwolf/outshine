@@ -5,7 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from math import isfinite, radians, sin
 from pathlib import Path
@@ -57,6 +57,7 @@ def render_png(
     time=None,
     weather="clear",
     surface_weather=None,
+    weather_series=None,
     cache="build/reference-sources",
     snapshot="latest",
     blender=None,
@@ -70,6 +71,7 @@ def render_png(
     Camera exposure adds stops to the selected renderer's display preset.
     Cloudy views can use a surface weather sample with elevation_m, temperature_c
     and dew_point_c to estimate the cloud base from the same station for all poses.
+    A WeatherSeries supplies time-interpolated cloud, rainfall and wind inputs.
     The optional V-band night sky brightness is in magnitudes per square arcsecond.
     Pass observed kp, dst_nt and ae_nt in geomagnetic_activity for the scenario time.
     """
@@ -88,6 +90,8 @@ def render_png(
     }
     if not camera.above_ground:
         place["absolute_eye_m"] = camera.height_m
+    if weather_series is not None:
+        place["observed_weather"] = asdict(weather_series.at(time))
     config = {
         "utc": time.isoformat(),
         "eye_height_m": camera.height_m,
@@ -164,7 +168,10 @@ def blender_run(expression, request, binary=None):
 
 def _needs_sky_archive(place, config, backend):
     weather = place.get("weather", config.get("weather", "clear"))
-    if weather in ("broken-cloud", "overcast"):
+    if place.get("observed_weather") is not None or weather in (
+        "broken-cloud",
+        "overcast",
+    ):
         return True
     if backend != "blender":
         return False

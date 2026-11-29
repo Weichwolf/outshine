@@ -439,6 +439,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   - **Grenzen:** LUT-Auflösung/Updates und Sonnen-/Geländeschatten gegen Referenz; approximierte
     Streuung; Wetterparameter weder gemessene Aerosole noch Wolkenlösung.
 
+- **The Distribution of Raindrops with Size**, Marshall und Palmer, 1948.
+  Die exponentielle Tropfengrößenverteilung liefert für #2375 die
+  größenintegrierte Extinktion bei gegebener Regenrate. Die Python-Referenz
+  kombiniert sie mit geometrisch-optischer Extinktion und einem
+  höhenabhängigen Profil unterhalb der Wolkenbasis. Regionale Regenrate
+  und modelliertes Profil begrenzen Aussagen zur Sichtweite vor Ort.
+  Der Volltext ist über den Verlag verlinkt.
+  [Primärquelle](https://doi.org/10.1175/1520-0469%281948%29005%3C0165%3ATDORWS%3E2.0.CO%3B2)
+
 - **The size of the auroral belt during magnetic storms**, Yokoyama et al., 1998.
   Die Dst-Beziehung begrenzt die Ausdehnung des Polarlichtovals zum Äquator bei
   starken Stürmen. Die Beziehung beschreibt das Sturmminimum nahe magnetischer

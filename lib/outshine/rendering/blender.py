@@ -693,7 +693,7 @@ def render(place, config, args):
     sun_energy = sun.data.energy
     cloud_lighting = None
     cloud_airlight = (
-        cloud_veil_radiance(environment.radiance) if world.cloud_veil else None
+        cloud_veil_radiance(environment.radiance) if world.visibility_layers else None
     )
     if environment is not None:
         if (
