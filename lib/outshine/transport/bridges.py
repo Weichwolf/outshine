@@ -34,6 +34,8 @@ from outshine.transport.water_span import (
 STAIR_SOFFIT_THICKNESS = 0.40
 SOFFIT_EDGE_MARGIN = 0.22
 ROAD_GUARD_SHOULDER_M = 0.26
+GUARD_INSET_M = 0.08
+DECK_EDGE_ALIGNMENT = 0.72
 
 
 def cap_mesh(polygon, height):
@@ -122,7 +124,10 @@ def guard_segments(polygon, direction, access, water, *, carriageway=None):
             a, b = np.asarray(rail.coords)[[0, -1]]
             delta = b - a
             length = np.linalg.norm(delta)
-            if direction is None or abs(delta @ direction) >= 0.72 * length:
+            if (
+                direction is None
+                or abs(delta @ direction) >= DECK_EDGE_ALIGNMENT * length
+            ):
                 yield rail
             elif wet is not None:
                 for part in shapely.get_parts(rail.intersection(wet)):
@@ -135,20 +140,20 @@ def guard_segments(polygon, direction, access, water, *, carriageway=None):
 
 def _guard_runs(rails, span, steps):
     for rail in rails:
-        start, end = np.asarray(rail.coords)[[0, -1]]
-        if steps is None:
-            yield start, end
-            continue
-        a, b = (np.stack((start, end)) - span.origin) @ span.direction
-        if abs(b - a) <= 1e-6:
-            yield start, end
-            continue
-        breaks = steps.anchors[1:-1]
-        points = np.sort(
-            (breaks[(breaks > min(a, b)) & (breaks < max(a, b))] - a) / (b - a)
-        )
-        cuts = start + np.r_[0.0, points, 1.0][:, None] * (end - start)
-        yield from pairwise(cuts)
+        for start, end in pairwise(np.asarray(rail.coords)):
+            if steps is None:
+                yield start, end
+                continue
+            a, b = (np.stack((start, end)) - span.origin) @ span.direction
+            if abs(b - a) <= 1e-6:
+                yield start, end
+                continue
+            breaks = steps.anchors[1:-1]
+            points = np.sort(
+                (breaks[(breaks > min(a, b)) & (breaks < max(a, b))] - a) / (b - a)
+            )
+            cuts = start + np.r_[0.0, points, 1.0][:, None] * (end - start)
+            yield from pairwise(cuts)
 
 
 def edge_guards(
@@ -161,6 +166,7 @@ def edge_guards(
     carriageway=None,
     steps=None,
     all_edges=False,
+    join_corners=False,
 ):
     rails = guard_segments(
         polygon,
@@ -169,16 +175,26 @@ def edge_guards(
         water,
         carriageway=carriageway,
     )
+    if join_corners:
+        chains = shapely.line_merge(shapely.MultiLineString(list(rails)), directed=True)
+        rails = shapely.get_parts(
+            shapely.offset_curve(chains, GUARD_INSET_M, join_style="mitre")
+        )
+        rails = (rail for rail in rails if rail.geom_type == "LineString")
     height = span.height
     if steps is not None:
         height = lambda xy: steps.elevation((xy - span.origin) @ span.direction)
+    posts = set()
     for a, b in _guard_runs(rails, span, steps):
         delta = b - a
         length = np.linalg.norm(delta)
-        if length < 0.16:
+        if length < (1e-6 if join_corners else 0.16):
             continue
-        # Move the rail just inside the walking edge.
-        inset = np.array([-delta[1], delta[0]]) * (0.08 / length)
+        inset = (
+            0.0
+            if join_corners
+            else np.array([-delta[1], delta[0]]) * (GUARD_INSET_M / length)
+        )
         start, end = a + inset, b + inset
         for rise in (0.55, 1.05):
             bar = shapely.LineString([start, end]).buffer(0.032, cap_style="flat")
@@ -191,6 +207,10 @@ def edge_guards(
             )
         divisions = max(1, int(np.ceil(length / 1.8)))
         for x, y in np.linspace(start, end, divisions + 1):
+            if join_corners:
+                if (x, y) in posts:
+                    continue
+                posts.add((x, y))
             post = shapely.box(x - 0.036, y - 0.036, x + 0.036, y + 0.036)
             depth = 1.15 if steps is not None else 1.05
             slab(meshes, "bridge metal", post, lambda xy: height(xy) + 1.05, depth)
@@ -203,7 +223,10 @@ def opens_deck_side(edges, span):
                 continue
             sides = np.diff(np.asarray(line.coords), axis=0)
             length = np.linalg.norm(sides, axis=1)
-            if np.any((length > 1e-6) & (abs(sides @ span.direction) >= 0.72 * length)):
+            if np.any(
+                (length > 1e-6)
+                & (abs(sides @ span.direction) >= DECK_EDGE_ALIGNMENT * length)
+            ):
                 return True
     return False
 
