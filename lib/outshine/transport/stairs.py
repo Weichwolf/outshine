@@ -64,8 +64,7 @@ def riser_layout(heights, run, ceilings):
         return None
     fewest = int(np.ceil(rise / 0.20))
     preferred = max(round(rise / 0.16), fewest)
-    minimum = preferred if ceilings is None else fewest
-    for count in range(preferred, minimum - 1, -1):
+    for count in range(preferred, fewest - 1, -1):
         depth = np.clip(0.63 - 2 * rise / count, 0.27, 0.40)
         capacities = (np.maximum(0, run) / depth).astype(int)
         fit = fit_riser_counts(heights, capacities, count, ceilings)
@@ -149,13 +148,18 @@ def stairway_from_treads(points, corners, heights, material):
     return Stairway(treads, heights, outline, material, ports, np.round(sections, 6))
 
 
-def local_stairways(features, domain, water, height):
+def local_stairways(features, domain, water, height, *, carried=()):
     flights = [
         (line, at_grade_width(tags), path_material(tags))
         for name, geom, tags in features
         if name == "transportation" and tags.get("subclass") == "steps"
         for line in shapely.get_parts(geom)
-        if line.geom_type == "LineString" and domain.covers(line)
+        if line.geom_type == "LineString"
+        and domain.covers(line)
+        and (
+            not carried
+            or shapely.normalize(shapely.set_precision(line, 1e-6)) not in carried
+        )
     ]
     accepted = []
     for line, width, material in sorted(flights, key=lambda row: -row[0].length):

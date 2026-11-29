@@ -44,6 +44,12 @@ evidenced dimensions and regional or network profiles for local differences.
 | Road clearance | Apply the local design vehicle and road class. | [FHWA highway design](https://highways.fhwa.dot.gov/sites/fhwa.dot.gov/files/Chapter_09.pdf) |
 | Bridge structure | Select plausible bearing and deck families. Current pier reach and slab depth are procedural geometry parameters. | [JRC Eurocode 1 bridge loads](https://eurocodes.jrc.ec.europa.eu/EN-Eurocodes/eurocode-1-actions-structures) |
 
+The freestanding stair overpass recipe joins mapped flights to a common deck.
+Its geometric checks use the default 5.40 m opening above the emitted rail
+heads, a 0.20 m riser cap and a 0.27 m minimum tread. Those are recipe limits.
+Network-specific gauges, intermediate landings and structural design require
+their own profiles and checks.
+
 ## Local source review
 
 Research checkouts live outside Outshine in `/Users/cosmo/Git/outshine-references/`:

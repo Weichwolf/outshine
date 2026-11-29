@@ -172,13 +172,18 @@ def at_grade_routes(
             continue
         if (
             replaced_paths
-            and props.get("subclass") == "footway"
+            and props.get("subclass") in {"footway", "steps"}
             and geom.geom_type.endswith("LineString")
         ):
             kept = [
                 part
                 for part in shapely.get_parts(geom)
-                if shapely.normalize(part) not in replaced_paths
+                if shapely.normalize(
+                    shapely.set_precision(part, 1e-6)
+                    if props.get("subclass") == "steps"
+                    else part
+                )
+                not in replaced_paths
             ]
             if not kept:
                 continue

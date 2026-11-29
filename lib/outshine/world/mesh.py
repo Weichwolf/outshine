@@ -86,6 +86,10 @@ from outshine.transport.elevated_rail import (
 from outshine.transport.level_crossings import plan_level_crossings
 from outshine.transport.passage_pavement import GroundSections
 from outshine.transport.passage_trim import draw_passage_trim
+from outshine.transport.pedestrian_overpasses import (
+    draw_pedestrian_overpass,
+    plan_pedestrian_overpasses,
+)
 from outshine.transport.pedestrian_tunnels import (
     draw_pedestrian_tunnel,
     plan_pedestrian_tunnels,
@@ -132,6 +136,7 @@ class Meshes(dict):
     bank_boundary = ()
     covered_walks = ()
     pedestrian_tunnels = ()
+    pedestrian_overpasses = ()
     road_bridges = ()
     bridge_networks = ()
     rail_tunnels = ()
@@ -674,9 +679,20 @@ def ground_surfaces(
         *getattr(source, "ground_tile_joins", ()),
         *((p.corridor, p.properties) for p in covered_walks),
     ]
-    roads = at_grade_routes(paved, extent)
     height = lambda points: terrain_height(vertices, points)
-    stairs = local_stairways(source.features, extent, bodies, height)
+    elevated_stairs = tuple(
+        stair for bridge in meshes.pedestrian_overpasses for stair in bridge.stairs
+    )
+    carried_stairs = {
+        path for bridge in meshes.pedestrian_overpasses for path in bridge.flights
+    }
+    roads = at_grade_routes(paved, extent, replaced_paths=carried_stairs)
+    stairs = [
+        *elevated_stairs,
+        *local_stairways(
+            source.features, extent, bodies, height, carried=carried_stairs
+        ),
+    ]
     branches, aprons, replaced_paths = local_stair_branches(
         source.features,
         stairs,
@@ -685,6 +701,7 @@ def ground_surfaces(
         height,
     )
     stairs.extend(branches)
+    replaced_paths.update(carried_stairs)
     original = crossings
     floors = [(footprint, body) for body, footprint in water]
     while True:
@@ -837,7 +854,7 @@ def ground_surfaces(
         )
     pieces = [
         (foot, z, stair.material)
-        for stair in stairs
+        for stair in stairs[len(elevated_stairs) :]
         for foot, z in zip(stair.treads, stair.heights, strict=True)
     ]
     names = dict(enumerate(("ground", "water", *ROUTE_MATERIALS)))
@@ -875,6 +892,11 @@ def ground_surfaces(
                 for deck in viaducts
             ),
             *(deck.footprint for deck in crossings),
+            *(
+                pier
+                for deck in meshes.pedestrian_overpasses
+                for _, pier in deck.supports
+            ),
         ]
     )
     tunnels = plan_road_tunnels(
@@ -1032,7 +1054,10 @@ def ground_surfaces(
             walks.difference(platforms),
         )
     covered_tunnels = (*tunnels, *(p.bore for p in meshes.pedestrian_tunnels))
-    rail_overpasses = tuple(deck for deck in viaducts if isinstance(deck, Viaduct))
+    rail_overpasses = (
+        *(deck for deck in viaducts if isinstance(deck, Viaduct)),
+        *meshes.pedestrian_overpasses,
+    )
     surface_rails = plan_surface_rail(
         source.features,
         extent,
@@ -1183,7 +1208,10 @@ def ground_surfaces(
         for passage in passages
         for contact in passage.route.stair_contacts
     ]
-    deck_stair_edges = [link.stair_edge for link in links]
+    deck_stair_edges = [
+        *(link.stair_edge for link in links),
+        *(edge for bridge in meshes.pedestrian_overpasses for edge in bridge.contacts),
+    ]
     stair_limit = shapely.LineString()
     if stairs:
         perimeter = shapely.union_all([stair.footprint for stair in stairs]).boundary
@@ -1237,6 +1265,11 @@ def ground_surfaces(
             *structures,
             *(crossing.footprint for crossing in crossings),
             *(pier for deck in rail_decks for pier in deck.supports),
+            *(
+                pier
+                for deck in meshes.pedestrian_overpasses
+                for _, pier in deck.supports
+            ),
             *(stair.footprint for stair in stairs),
             *(work.footprint for work, _ in earthworks),
         ],
@@ -1584,6 +1617,21 @@ def assemble(
     canopies = platform_canopies(source.features, footprints)
     footprints = [(g, tags) for g, tags in footprints if g not in canopies]
     geometries = [g for g, _ in footprints]
+    meshes.pedestrian_overpasses = plan_pedestrian_overpasses(
+        source,
+        extent,
+        vertices,
+        quads,
+        [
+            bodies,
+            crossing_space,
+            *geometries,
+            *(
+                deck.footprint
+                for deck in (*viaducts, *meshes.road_bridges, *meshes.bridge_networks)
+            ),
+        ],
+    )
     tags = [p for _, p in footprints]
     colours = facade_colours(geometries, tags)
     parents = building_groups(geometries, tags)
@@ -1713,6 +1761,8 @@ def assemble(
         draw_road_bridge(meshes, deck, grade, extent)
     for deck in meshes.bridge_networks:
         draw_road_bridge_network(meshes, deck, grade, source.height, extent)
+    for deck in meshes.pedestrian_overpasses:
+        draw_pedestrian_overpass(meshes, deck, grade)
     bank_ground = (
         WallGround.from_triangles(
             np.concatenate([j.mesh.vertices[j.mesh.triangles] for j in junctions])
@@ -1802,6 +1852,7 @@ def assemble(
         )
     deck_levels = (
         *bridges.items(),
+        *((deck.layer, deck.footprint) for deck in meshes.pedestrian_overpasses),
         *(
             (deck.outline_layer, deck.footprint)
             for deck in (*viaducts, *meshes.road_bridges, *meshes.bridge_networks)
@@ -1814,6 +1865,9 @@ def assemble(
         way
         for deck in (*meshes.road_bridges, *meshes.bridge_networks)
         for way in deck.carriageways
+    }
+    profiled_walks = {
+        shapely.normalize(deck.source) for deck in meshes.pedestrian_overpasses
     }
     for name, geom, prop in source.features:
         if (
@@ -1828,6 +1882,20 @@ def assemble(
             ):
                 continue
             geometry = shapely.make_valid(geom) if not geom.is_valid else geom
+            if (
+                profiled_walks
+                and prop.get("class") == "path"
+                and prop.get("brunnel") == "bridge"
+                and geometry.geom_type.endswith("LineString")
+            ):
+                geometry = shapely.union_all(
+                    [
+                        path
+                        for path in shapely.get_parts(geometry)
+                        if shapely.normalize(shapely.set_precision(path, 1e-6))
+                        not in profiled_walks
+                    ]
+                )
             if owned := carried.get(id(geom)):
                 geometry = geometry.difference(owned)
             material = "sidewalk" if prop.get("class") == "path" else "road"
