@@ -178,11 +178,18 @@ class RailDiamondTest(unittest.TestCase):
             track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.paths).diamonds, ()
         )
 
-    def _crossover_fixture(self, *, ambiguous=False, middle=True):
-        tracks = [[(8, y), (120, y)] for y in ((48, 56, 64) if middle else (48, 64))]
+    def _crossover_fixture(self, *, ambiguous=False, middle=True, near_stock_end=False):
+        stock_levels = (48, 56, 64) if middle else (48, 64)
+        tracks = [[(8, y), (120, y)] for y in stock_levels]
         if ambiguous:
             tracks.append([(8, 50), (120, 50)])
         tracks.append([(30, 49), (96, 63)])
+        if near_stock_end:
+            tracks = [
+                [(35, 48), (124, 48)],
+                [(8, 60), (124, 60)],
+                [(34, 47), (117, 59)],
+            ]
         tags = {"class": "rail", "subclass": "rail"}
         ways = [way(i, track, tags) for i, track in enumerate(tracks, 1)]
         ways[-1]["properties"] = tags | {"service": "crossover"}
@@ -219,6 +226,40 @@ class RailDiamondTest(unittest.TestCase):
         graph, _, _, _ = self._crossover_fixture(ambiguous=True)
         self.assertIsNone(graph.rail_geometry)
         self.assertEqual(graph.rail_paths, graph.paths)
+
+    def test_crossover_uses_the_observed_intersection_inside_the_stock_end(self):
+        fixture = self._crossover_fixture(middle=False, near_stock_end=True)
+        graph, courses, _, _ = fixture
+        [crossover] = graph.rail_geometry.crossovers
+        layout = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
+        self.assertEqual(len(layout.turnouts), 2)
+        self.assertEqual(len(crossover.turnouts), 2)
+        self.assertTrue(
+            all(
+                node not in path.nodes
+                for path in graph.paths
+                for node in crossover.turnouts
+            )
+        )
+        world = self._world(fixture, lambda xy: np.zeros(len(xy)))
+        floor = indexed_surface_elevations(world["rail ballast"])
+        rail = indexed_surface_elevations(world["rail head"])
+        [branch] = [
+            axis
+            for _, axis in courses
+            if abs(axis.coords[0][1] - axis.coords[-1][1]) > 10
+        ]
+        points = shapely.get_coordinates(
+            shapely.line_interpolate_point(
+                branch, np.linspace(17, branch.length - 17, 101)
+            )
+        )
+        self.assertTrue(np.isfinite(floor(points)).all())
+        tangent = points[-1] - points[0]
+        normal = tangent[::-1] * [1, -1] / np.linalg.norm(tangent)
+        offset = (RailRecipe().gauge_m + RAIL_HEAD_WIDTH_M) / 2
+        for side in (-offset, offset):
+            self.assertTrue(np.isfinite(rail(points + side * normal)).all())
 
     def test_clipped_crossover_keeps_the_clear_approach_to_the_diamond(self):
         fixture = self._crossover_fixture()
