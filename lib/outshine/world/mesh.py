@@ -47,6 +47,7 @@ from outshine.buildings.rail_station import (
     plan_station_halls,
     plan_surface_station_halls,
 )
+from outshine.buildings.station_concourses import plan_station_concourses
 from outshine.buildings.station_walks import plan_station_walks
 from outshine.buildings.street_facade import draw_low_front, draw_street_storey
 from outshine.buildings.structures import suppressed
@@ -215,7 +216,7 @@ class BuildingForm:
                     )
                     for pier in polygons(hall.solid_below(self.polygon))
                 ),
-                BuildingVolume(self.polygon, hall.ceiling, top),
+                BuildingVolume(self.polygon, hall.upper_ceiling or hall.ceiling, top),
             ]
         if self.passages:
             return [
@@ -346,7 +347,18 @@ def station_envelope(meshes, form, view, neighbours, front, wall_ground):
         bays=False,
         wall=form.wall,
     )
-    for opening in polygons(form.polygon.intersection(hall.openings)):
+    lower_openings = form.polygon.intersection(hall.openings, grid_size=1e-6)
+    if hall.concourse is not None:
+        cuts = shapely.union_all([hall.concourse, hall.stairwells], grid_size=1e-6)
+        lower_openings = lower_openings.difference(cuts, grid_size=1e-6)
+        cap(
+            meshes,
+            "bridge deck",
+            form.polygon,
+            lambda xy: hall.upper_ceiling,
+            underside=True,
+        )
+    for opening in polygons(lower_openings):
         if not hall.at_grade:
             cap(meshes, "bridge deck", opening, lambda xy: hall.floor)
         cap(meshes, "bridge deck", opening, lambda xy: hall.ceiling, underside=True)
@@ -1208,20 +1220,35 @@ def ground_surfaces(
         tuple(formation for formation, _ in surface_rails),
         extent,
     )
+    station_reservations = (
+        bodies,
+        reserved_decks,
+        crossing_cuts,
+        *(roads[name] for name in CARRIAGEWAY_MATERIALS),
+    )
+    station_formations = tuple(formation for formation, _ in surface_rails)
     station_decks, meshes.surface_platforms = plan_station_walks(
         source.features,
         extent,
         meshes.surface_platforms,
         surface_stations,
-        tuple(formation for formation, _ in surface_rails),
+        station_formations,
         structures,
-        (
-            bodies,
-            reserved_decks,
-            crossing_cuts,
-            *(roads[name] for name in CARRIAGEWAY_MATERIALS),
-        ),
+        station_reservations,
     )
+    concourses, meshes.surface_platforms, concourse_aprons = plan_station_concourses(
+        source.features,
+        extent,
+        meshes.surface_platforms,
+        surface_stations,
+        station_formations,
+        structures,
+        (*station_reservations, *(deck.footprint for deck in station_decks)),
+        height,
+    )
+    station_decks += concourses
+    aprons.extend(concourse_aprons)
+    earthworks.extend((apron, apron.material) for apron in concourse_aprons)
     station_stairs = tuple(stair for deck in station_decks for stair in deck.stairs)
     if station_stairs:
         replaced_ends = {
@@ -1921,8 +1948,14 @@ def assemble(
     )
     if surface_stations:
         forms = [
-            replace(form, station=surface_stations[form.polygon])
-            if form.polygon in surface_stations
+            replace(
+                form,
+                station=hall,
+                top=max(
+                    form.top, (hall.upper_ceiling or hall.ceiling) + MINIMUM_LINTEL
+                ),
+            )
+            if (hall := surface_stations.get(form.polygon)) is not None
             else form
             for form in forms
         ]

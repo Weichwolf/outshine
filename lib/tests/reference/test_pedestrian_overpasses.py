@@ -10,6 +10,67 @@ from outshine.world.mesh import assemble
 
 
 class PedestrianOverpassTest(unittest.TestCase):
+    def test_station_concourse_connects_both_ends_of_each_platform(self):
+        rail = {"class": "rail", "subclass": "rail"}
+        covered = rail | {"brunnel": "tunnel", "layer": -1}
+        foot = {"class": "path", "subclass": "footway"}
+        steps = foot | {"subclass": "steps"}
+        platform = foot | {"subclass": "platform"}
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("building", shapely.box(-24, -28, 24, 28), {"render_height": 5}),
+                *(
+                    ("transportation", shapely.LineString([(a, y), (b, y)]), tags)
+                    for y in (-8, 0, 8)
+                    for a, b, tags in (
+                        (-44, -26, rail),
+                        (-26, 26, covered),
+                        (26, 44, rail),
+                    )
+                ),
+                *(
+                    ("transportation", shapely.box(-23, y - 2, 23, y + 2), platform)
+                    for y in (-4, 4)
+                ),
+                ("transportation", shapely.LineString([(0, -14), (0, 14)]), foot),
+                *(
+                    ("transportation", shapely.LineString([(a, y), (b, y)]), tags)
+                    for y in (-4, 4)
+                    for a, b, tags in ((-9, 9, foot), (-21, -9, steps), (9, 21, steps))
+                ),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(0, sign * a), (0, sign * b)]),
+                        tags,
+                    )
+                    for sign in (-1, 1)
+                    for a, b, tags in ((14, 27, steps), (27, 38, foot))
+                ),
+            ],
+        )
+        world = assemble(source, 48)
+        (deck,) = world.pedestrian_overpasses
+        self.assertEqual(len(deck.stairs), 6)
+        self.assertEqual([len(p.landings) for p in world.surface_platforms], [2, 2])
+        paving = indexed_surface_elevations(world["paving"])
+        for stair in deck.stairs:
+            np.testing.assert_allclose(
+                paving(np.linspace(*stair.ports[-1].edge, num=9)),
+                deck.elevation,
+                atol=2e-6,
+            )
+            self.assertLessEqual(np.diff(stair.heights).max(), 0.20 + 1e-8)
+        np.testing.assert_allclose(paving(np.array([[0, -27.1], [0, 27.1]])), 0.0)
+        head = indexed_surface_elevations(world["rail head"])(np.array([[0, 0.75]]))[0]
+        self.assertGreaterEqual(
+            deck.elevation - DECK_DEPTH_M - head, LOWER_CLEARANCE["rail"]
+        )
+
+        source.features.pop()
+        self.assertFalse(assemble(source, 48).pedestrian_overpasses)
+
     def test_station_stairs_join_raised_platforms_under_a_clear_ceiling(self):
         outline = shapely.box(-18, -20, 18, 20)
         bridge = shapely.LineString(
@@ -61,12 +122,13 @@ class PedestrianOverpassTest(unittest.TestCase):
         handrail = indexed_surface_elevations(world["painted iron"])
         for stair in deck.stairs:
             toe = stair.ports[0]
-            platform = next(
-                platform
+            platform, landing = next(
+                (platform, landing)
                 for platform in world.surface_platforms
-                if platform.approach.coords[0] == toe.point
+                for landing in platform.landings
+                if landing.approach.coords[0] == toe.point
             )
-            approach = platform.approach.buffer(0.60, cap_style="flat")
+            approach = landing.approach.buffer(0.60, cap_style="flat")
             self.assertLess(approach.difference(platform.footprint).area, 1e-6)
             self.assertGreater(toe.elevation, 1.0)
             section = np.linspace(*toe.edge, num=9)

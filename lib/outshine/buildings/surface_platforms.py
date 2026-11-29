@@ -24,6 +24,14 @@ MAXIMUM_OUTSIDE_EDGE_ERROR_M = 0.65
 
 
 @dataclass(frozen=True, slots=True)
+class PlatformLanding:
+    edge: np.ndarray
+    elevation: float
+    run: float
+    approach: shapely.LineString
+
+
+@dataclass(frozen=True, slots=True)
 class SurfacePlatform:
     footprint: shapely.Polygon
     origin: np.ndarray
@@ -32,8 +40,7 @@ class SurfacePlatform:
     stations: np.ndarray
     elevation: np.ndarray
     crossfall: float
-    landing: tuple[np.ndarray, float, float] | None = None
-    approach: shapely.LineString | None = None
+    landings: tuple[PlatformLanding, ...] = ()
     open_boundary: shapely.Geometry | None = None
     boarding_edges: tuple[shapely.LineString, ...] = ()
 
@@ -52,23 +59,28 @@ class SurfacePlatform:
         centre = self.origin + self.stations[1:-1, None] * self.along
         ends = centre[:, None] + np.outer([side.min(), side.max()], self.across)
         edges = shapely.linestrings(ends)
-        if self.landing is None:
-            return edges
-        edge, _, run = self.landing
-        blend = shapely.LineString(edge).buffer(run, quad_segs=2).boundary
-        return (*edges, blend.intersection(self.footprint))
+        return (
+            *edges,
+            *(
+                shapely.LineString(landing.edge)
+                .buffer(landing.run, quad_segs=2)
+                .boundary.intersection(self.footprint)
+                for landing in self.landings
+            ),
+        )
 
     def heights(self, ground):
         relative = ground[:, :2] - self.origin
         level = np.interp(
             relative @ self.along, self.stations, self.elevation
         ) + self.crossfall * (relative @ self.across)
-        if self.landing is not None:
-            edge, toe, run = self.landing
+        for landing in self.landings:
             distance = shapely.distance(
-                shapely.points(ground[:, :2]), shapely.LineString(edge)
+                shapely.points(ground[:, :2]), shapely.LineString(landing.edge)
             )
-            level += np.clip(1 - distance / run, 0, 1) * (toe - level)
+            level += np.clip(1 - distance / landing.run, 0, 1) * (
+                landing.elevation - level
+            )
         return level
 
 
