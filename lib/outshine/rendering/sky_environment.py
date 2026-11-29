@@ -17,6 +17,7 @@ class SkyEnvironment:
     cloud_sun_map: np.ndarray | None = None
     cloud_moon: float = 1.0
     cloud_transmission: np.ndarray | None = None
+    lunar_irradiance: float | None = None
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,7 @@ def save_environment(
     moon=None,
     cloud_moon=1.0,
     cloud_transmission=None,
+    lunar_irradiance=None,
 ):
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez(
@@ -57,6 +59,11 @@ def save_environment(
         **({"cloud_sun_map": cloud_sun_map} if cloud_sun_map is not None else {}),
         **({"moon_enu": moon, "cloud_moon": cloud_moon} if moon is not None else {}),
         **(
+            {"lunar_irradiance": lunar_irradiance}
+            if lunar_irradiance is not None
+            else {}
+        ),
+        **(
             {"cloud_transmission": cloud_transmission}
             if cloud_transmission is not None
             else {}
@@ -64,7 +71,9 @@ def save_environment(
     )
 
 
-def load_environment(path, sun, eye_m, *, aerosol=0.0, clouds=None, moon=None):
+def load_environment(
+    path, sun, eye_m, *, aerosol=0.0, clouds=None, moon=None, lunar_irradiance=None
+):
     with np.load(path, allow_pickle=False) as sky:
         radiance = sky["radiance"]
         saved_sun = sky["sun_enu"]
@@ -106,6 +115,22 @@ def load_environment(path, sun, eye_m, *, aerosol=0.0, clouds=None, moon=None):
             )
         ):
             raise ValueError(f"{path}: sky moon differs from this view")
+        lunar_flux = sky.get("lunar_irradiance")
+        if lunar_flux is not None:
+            if (
+                lunar_flux.shape
+                or not np.isfinite(lunar_flux)
+                or lunar_flux < 0
+                or saved_moon is None
+                or saved_moon.shape != (3,)
+                or not np.isfinite(saved_moon).all()
+            ):
+                raise ValueError(f"{path}: expected lunar sky irradiance and direction")
+            lunar_flux = lunar_flux.item()
+            if lunar_irradiance is not None and not np.isclose(
+                lunar_flux, lunar_irradiance, rtol=1e-6, atol=1e-13
+            ):
+                raise ValueError(f"{path}: lunar sky irradiance differs from this view")
         # Older cloudy archives have no measured transmission toward the Moon.
         saved_moon_fraction = np.asarray(sky.get("cloud_moon", 0.0 if clouds else 1.0))
         if saved_moon_fraction.shape or not 0.0 <= saved_moon_fraction <= 1.0:
@@ -146,6 +171,7 @@ def load_environment(path, sun, eye_m, *, aerosol=0.0, clouds=None, moon=None):
         cloud_sun_map,
         saved_moon_fraction.item(),
         cloud_transmission,
+        lunar_flux,
     )
 
 

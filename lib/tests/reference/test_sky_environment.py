@@ -284,6 +284,61 @@ void main() {
         with self.assertRaisesRegex(ValueError, "dew point"):
             cloud_profile(*args, surface_weather=sample | {"dew_point_c": 5})
 
+    def test_lunar_sky_scales_the_same_atmosphere_and_cloud_transport(self):
+        try:
+            from outshine.rendering import glsl
+            from outshine.rendering.image import gl_context
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"OpenGL reference unavailable: {error}")
+
+        light = (0.0, 0.6, 0.8)
+        world = SimpleNamespace(
+            exposure_ev=0.0,
+            submerged=None,
+            aerosol_extinction=0.04,
+            source=SimpleNamespace(datum=0.0),
+            eye=(0.0, 0.0, 170.0),
+            sun=light,
+            look=light,
+            celestial=SimpleNamespace(
+                sun=SimpleNamespace(angular_radius_rad=0.00465),
+                moon=SimpleNamespace(direction=light),
+                solar_irradiance_scale=1.0,
+            ),
+        )
+        fraction = 2.5e-6
+        with context as ctx:
+            target = ctx.simple_framebuffer((64, 32), components=4, dtype="f4")
+            for clouds in (None, cloud_profile("overcast", 0, 0, (0, 0), 0, 2083)):
+                world.clouds = clouds
+                frames = []
+                for solar_scale, lunar_flux in ((1.0, 0.0), (0.0, 2.5 * fraction)):
+                    world.celestial.solar_irradiance_scale = solar_scale
+                    air, sky, _, _, _, lunar = glsl.atmosphere(
+                        ctx,
+                        target,
+                        world,
+                        (1, 0, 0),
+                        (0, -0.8, 0.6),
+                        environment=True,
+                        lunar_flux=lunar_flux,
+                    )
+                    frames.append(
+                        np.frombuffer(
+                            target.read(components=4, dtype="f4"), dtype="f4"
+                        ).reshape(-1, 4)
+                    )
+                    air.release()
+                    sky.release()
+                    if lunar is not None:
+                        lunar.release()
+                solar, lunar = frames
+                self.assertGreater(solar[:, :3].max(), 0.01)
+                np.testing.assert_allclose(lunar[:, :3], fraction * solar[:, :3])
+                np.testing.assert_array_equal(lunar[:, 3], solar[:, 3])
+
     def test_cloud_sky_keeps_its_advected_field_and_direct_light(self):
         def profile(name, elapsed):
             return cloud_profile(name, 16.22, 48.24, (0, 0), elapsed, 2083)
@@ -352,8 +407,25 @@ void main() {
             )
             archive = load_environment(path, sun, eye, clouds=clouds, moon=moon)
             self.assertEqual(archive.cloud_moon, 0.17)
+            self.assertIsNone(archive.lunar_irradiance)
             with self.assertRaisesRegex(ValueError, "sky moon differs"):
                 load_environment(path, sun, eye, clouds=clouds, moon=(0.0, 0.8, 0.6))
+            save_environment(
+                path,
+                radiance,
+                sun,
+                eye,
+                clouds=clouds,
+                moon=moon,
+                lunar_irradiance=6e-6,
+            )
+            self.assertEqual(
+                load_environment(path, sun, eye, clouds=clouds).lunar_irradiance, 6e-6
+            )
+            with self.assertRaisesRegex(ValueError, "lunar sky irradiance differs"):
+                load_environment(
+                    path, sun, eye, clouds=clouds, moon=moon, lunar_irradiance=5e-7
+                )
 
     def test_first_revision_cloud_radiance_replays_at_the_original_field(self):
         sun, eye = (0.0, 0.6, 0.8), 477.25

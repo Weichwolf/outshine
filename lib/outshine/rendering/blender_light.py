@@ -83,7 +83,7 @@ def add_solar_disk(world, sun, irradiance_scale, transmission):
     )
 
 
-def add_camera_sky_image(world, projection, name):
+def add_camera_sky_image(world, projection, name, light_scale=1.0):
     import bpy
 
     tree = world.node_tree
@@ -110,7 +110,7 @@ def add_camera_sky_image(world, projection, name):
     image = bpy.data.images.new(name, width, height, float_buffer=True)
     image.colorspace_settings.name = "Non-Color"
     rgba = np.ones((height, width, 4), dtype=np.float32)
-    rgba[..., :3] = projection.radiance
+    rgba[..., :3] = projection.radiance * light_scale
     image.pixels.foreach_set(rgba.ravel())
     texture = nodes.new("ShaderNodeTexImage")
     texture.image = image

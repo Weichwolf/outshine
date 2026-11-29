@@ -257,7 +257,7 @@ def attenuate_colour(
     return result.outputs["Image"]
 
 
-def configure_submerged(scene, world, surface_filter):
+def configure_submerged(scene, world, surface_filter, light_scale):
     ground = scene.view_layers[0]
     ground.use_pass_position = True
     ground.use_pass_z = True
@@ -299,11 +299,13 @@ def configure_submerged(scene, world, surface_filter):
         math_node(tree, "SUBTRACT", view.depth, depth),
         depth,
     )
-    water = underwater_transport(tree, colour, distance, depth, view, world.sun[2])
+    water = underwater_transport(
+        tree, colour, distance, depth, view, world.sun[2], light_scale
+    )
     tree.links.new(water, tree.nodes.new("NodeGroupOutput").inputs["Image"])
 
 
-def underwater_transport(tree, colour, distance, depth, view, sun_up):
+def underwater_transport(tree, colour, distance, depth, view, sun_up, light_scale):
     surface = tree.nodes.new("CompositorNodeSeparateColor")
     result = tree.nodes.new("CompositorNodeCombineColor")
     tree.links.new(colour, surface.inputs["Image"])
@@ -340,7 +342,10 @@ def underwater_transport(tree, colour, distance, depth, view, sun_up):
             tree, "MULTIPLY_ADD", equal, math_node(tree, "SUBTRACT", limit, mean), mean
         )
         airlight = math_node(
-            tree, "MULTIPLY", mean, math_node(tree, "MULTIPLY", tau, scatter)
+            tree,
+            "MULTIPLY",
+            mean,
+            math_node(tree, "MULTIPLY", tau, scatter * light_scale),
         )
         light = math_node(tree, "MULTIPLY_ADD", surface.outputs[channel], end, airlight)
         tree.links.new(light, result.inputs[channel])
@@ -357,9 +362,10 @@ def configure_aerial(
     cache_sky=False,
     surface_filter=None,
     cloud_airlight=None,
+    light_scale=1.0,
 ):
     if world.submerged is not None:
-        configure_submerged(scene, world, surface_filter)
+        configure_submerged(scene, world, surface_filter, light_scale)
         return 0.0
     ground = scene.view_layers[0]
     ground.use_pass_mist = True
