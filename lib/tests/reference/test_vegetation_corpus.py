@@ -120,3 +120,26 @@ class VegetationCorpusTest(unittest.TestCase):
         for call, view_id in zip(render.call_args_list, expected, strict=True):
             self.assertEqual(Path(call.args[2]).name, f"{view_id}.png")
             self.assertTrue(call.args[1]["source_pins"])
+
+    def test_rocky_bed_holdout_replays_the_development_recipe_at_a_reserved_site(self):
+        site_id = "whc-289"
+        development = load_sites()
+        self.assertNotIn(site_id, development)
+        expected = next(
+            site for site in load_holdout_anchors() if site["id"] == site_id
+        )
+        with (
+            patch("sys.argv", ["render_places", "--vegetation-holdout", site_id]),
+            patch("lib.tests.render_places.render_scene") as render,
+        ):
+            main()
+        self.assertEqual(
+            [call.args[0]["id"] for call in render.call_args_list], expected["views"]
+        )
+        holdout = render.call_args.args[1]
+        self.assertTrue(holdout["source_pins"])
+        _, reference = site_views(development["mw-nkhata-rocky-bed"], {})[0]
+        for key in ("maximum_depth_m", "clasts_per_m2", "colonization"):
+            self.assertEqual(
+                holdout["rocky_beds"][0][key], reference["rocky_beds"][0][key]
+            )

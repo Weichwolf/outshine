@@ -225,6 +225,7 @@ class WaterlinePlantsTest(TestCase):
         world = SimpleNamespace(
             eye=np.array([0.0, 0.0, 0.55]),
             waterline_geometry={id(self.body): ((), meshes)},
+            bed_rock_geometry={},
             bed_plants=lambda body, bed: (),
         )
         names = [

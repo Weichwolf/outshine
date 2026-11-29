@@ -25,6 +25,7 @@ VARIED_DETAILS = frozenset(
         "compacted",
         "compacted road",
         "granodiorite",
+        "periphyton",
         "summit granite",
         "grass",
         "leaf litter",

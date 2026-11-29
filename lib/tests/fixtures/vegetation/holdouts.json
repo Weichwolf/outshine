@@ -20,7 +20,24 @@
     {"id": "whc-494", "continent": "Africa", "partition": "holdout", "stratum": "Seasonally dry and spiny forest", "name": "Andrefana Dry Forests", "countries": ["MG"], "latitude": -17.8654599537, "longitude": 46.29159777778333, "source_id": "494"},
     {"id": "whc-985", "continent": "Africa", "partition": "holdout", "stratum": "High elevation basalt grassland and exposed rock", "name": "Maloti-Drakensberg Park", "countries": ["LS", "ZA"], "latitude": -29.6493038889, "longitude": 29.3318077778, "source_id": "985"},
     {"id": "whc-25", "continent": "Africa", "partition": "holdout", "stratum": "Sahel floodplain and wetland margins", "name": "Djoudj National Bird Sanctuary", "countries": ["SN"], "latitude": 16.414602, "longitude": -16.237906, "source_id": "25"},
-    {"id": "whc-289", "continent": "Africa", "partition": "holdout", "stratum": "Freshwater rocky shoreline and seasonally dry woodland", "name": "Lake Malawi National Park", "countries": ["MW"], "latitude": -14.03333, "longitude": 34.88333, "source_id": "289"},
+    {
+      "id": "whc-289",
+      "continent": "Africa",
+      "partition": "holdout",
+      "stratum": "Freshwater rocky shoreline and seasonally dry woodland",
+      "name": "Lake Malawi National Park",
+      "countries": ["MW"],
+      "latitude": -14.03333,
+      "longitude": 34.88333,
+      "source_id": "289",
+      "capture": "holdout/otter-point.json",
+      "views": ["OtterPoint-Rocky-Bed-Above", "OtterPoint-Rocky-Bed-Below"],
+      "habitat_references": [
+        "https://doi.org/10.1242/jeb.051284",
+        "https://commons.wikimedia.org/wiki/File:Otter_Point,_Cape_Maclear_(Malawi).jpg",
+        "https://papaco.org/wp-content/uploads/2015/09/EOH-Lake-Malawi.pdf"
+      ]
+    },
     {"id": "whc-1317", "continent": "Africa", "partition": "holdout", "stratum": "Oceanic volcanic slope and montane vegetation", "name": "Pitons, cirques and remparts of Reunion Island", "countries": ["FR"], "latitude": -21.0994444444, "longitude": 55.48, "source_id": "1317"},
     {"id": "whc-798", "continent": "Asia", "partition": "holdout", "stratum": "Tidal mangrove and intertidal mud", "name": "The Sundarbans", "countries": ["BD"], "latitude": 21.839117666666667, "longitude": 89.47228266666666, "source_id": "798"},
     {"id": "whc-1505", "continent": "Asia", "partition": "holdout", "stratum": "Hyperarid barren desert", "name": "Lut Desert", "countries": ["IR"], "latitude": 30.2161111111, "longitude": 58.8388888889, "source_id": "1505"},

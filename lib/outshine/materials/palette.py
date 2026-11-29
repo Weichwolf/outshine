@@ -136,6 +136,8 @@ SURFACES = {
     "patagonian footpath": PATAGONIAN_GRAVEL,
     "mojave gravelly sand": ((0.248, 0.193, 0.133), 0.94),
     "granodiorite rock": ((0.291, 0.252, 0.203), 0.88),
+    "submerged rock": ((0.267, 0.237, 0.187), 0.86),
+    "periphyton": ((0.112, 0.119, 0.048), 0.88),
     "summit granite": ((0.238, 0.234, 0.225), 0.83),
     "alpine heath leaves": ((0.070, 0.099, 0.035), 0.69),
     "alpine myrtle leaves": ((0.091, 0.114, 0.049), 0.65),
@@ -179,6 +181,7 @@ SURFACES = {
 METALLIC = {"rail head": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
 GROUND_BLENDS = {
+    "submerged rock": "periphyton",
     "birch forest footpath": "birch forest floor",
     "sonoran footpath": "sonoran gravelly soil",
     "mangrove margin": "mangrove sediment",
