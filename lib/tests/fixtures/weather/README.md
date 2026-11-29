@@ -42,6 +42,26 @@ substitute its output directory and source pin file, and compare the resulting
 geometry cache comes from the inherited view. Record image verdicts, changed
 evidence and reproducibility gaps in the corpus issue.
 
+## Development anchors
+
+`development.json` adds 228 geodetic anchors to the twelve replayable pilot
+sites. The inventory has 40 development sites per inhabited continent.
+It reuses vegetation development locations, infrastructure development survey
+windows and the two auroral cameras. A survey window counts once. The NOAA
+Integrated Surface Database station metadata fills geographic and weather gaps
+such as polar day and night, Patagonia, equatorial islands and dry inland
+basins. The station ID follows `ncei-<USAF><WBAN>`. Its listed elevation belongs
+to the instrument site. The stratum describes the evidence sought. The two
+auroral cases have separate review records. The new anchors still need full
+weather qualification.
+
+Use `load_anchors("development")` and `load_anchors("holdout")` from
+`lib.tests.fixtures.weather.catalog` for the geodetic inventory.
+`load_sites()` is the catalogue of replayable weather cases. A case records its
+camera and elevation datum, geometry pins, scenario seed, UTC weather and
+photographic provenance.
+[NOAA Integrated Surface Database](https://www.ncei.noaa.gov/products/land-based-station/integrated-surface-database)
+
 ## Holdout sites
 
 `holdouts.json` reserves ten sites per inhabited continent. Each group shares

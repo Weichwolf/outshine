@@ -9,47 +9,54 @@ from lib.tests.fixtures.infrastructure.catalog import load_survey
 from lib.tests.fixtures.vegetation.catalog import CONTINENTS, load_holdout_anchors
 from lib.tests.fixtures.vegetation.catalog import load_sites as vegetation_sites
 from lib.tests.fixtures.vienna.catalog import load_catalog
-from lib.tests.fixtures.weather.catalog import PILOT, load_sites, site_views
+from lib.tests.fixtures.weather.catalog import (
+    DEVELOPMENT,
+    HOLDOUTS,
+    PILOT,
+    load_anchors,
+    load_sites,
+    site_views,
+)
+
+SURVEY_CONTINENTS = {
+    "Africa": "AF",
+    "Asia": "AS",
+    "Europe": "EU",
+    "North America": "NA",
+    "Oceania": "OC",
+    "South America": "SA",
+}
+
+
+def coordinates(site):
+    return site["latitude"], site["longitude"]
 
 
 class WeatherCorpusTest(unittest.TestCase):
     def test_holdout_reservation_has_distinct_sites_and_preserves_shared_splits(self):
-        reservation = json.loads(PILOT.with_name("holdouts.json").read_text())
-        self.assertEqual(reservation["version"], 1)
-        self.assertEqual(reservation["partition"], "holdout")
-        year = reservation["reference_year"]
+        year = json.loads(HOLDOUTS.read_text())["reference_year"]
         self.assertEqual(
             (datetime.date(year + 1, 1, 1) - datetime.date(year, 1, 1)).days, 365
         )
-        sites = reservation["sites"]
+        sites = load_anchors("holdout").values()
         self.assertEqual(
             collections.Counter(site["continent"] for site in sites),
             dict.fromkeys(CONTINENTS, 10),
         )
-        development = load_sites()
+        development = load_anchors("development")
         ids = set(development)
-        coordinates = {
-            (site["latitude"], site["longitude"]) for site in development.values()
-        }
+        positions = {coordinates(site) for site in development.values()}
         vegetation = {site["id"]: site for site in load_holdout_anchors()}
         infrastructure = {window.area: window for window in load_survey()}
-        survey_continents = {
-            "Africa": "AF",
-            "Asia": "AS",
-            "Europe": "EU",
-            "North America": "NA",
-            "Oceania": "OC",
-            "South America": "SA",
-        }
 
         for site in sites:
             with self.subTest(site=site["id"]):
                 site_id = site["id"]
-                at = (site["latitude"], site["longitude"])
+                at = coordinates(site)
                 self.assertNotIn(site_id, ids)
-                self.assertNotIn(at, coordinates)
+                self.assertNotIn(at, positions)
                 ids.add(site_id)
-                coordinates.add(at)
+                positions.add(at)
                 self.assertLess(abs(at[0]), 85.05112878)
                 self.assertLess(abs(at[1]), 180)
                 self.assertTrue(site["stratum"])
@@ -57,17 +64,66 @@ class WeatherCorpusTest(unittest.TestCase):
                     anchor = vegetation[site_id]
                     self.assertEqual(anchor["partition"], "holdout")
                     self.assertEqual(anchor["continent"], site["continent"])
-                    self.assertEqual(at, (anchor["latitude"], anchor["longitude"]))
+                    self.assertEqual(at, coordinates(anchor))
                 elif site["source"] == "infrastructure":
                     window = infrastructure[site_id]
                     self.assertEqual(window.split, "holdout")
                     self.assertEqual(
-                        window.continent, survey_continents[site["continent"]]
+                        window.continent, SURVEY_CONTINENTS[site["continent"]]
                     )
                     self.assertEqual(at, (window.latitude, window.longitude))
                 else:
                     self.assertTrue(site["source"].startswith("https://"))
                     self.assertTrue(site["evidence_lead"].startswith("https://"))
+
+    def test_development_anchors_reuse_shared_development_sites(self):
+        inventory = json.loads(DEVELOPMENT.read_text())["station_inventory"]
+        self.assertTrue(inventory["url"].startswith("https://www.ncei.noaa.gov/"))
+        self.assertRegex(inventory["sha256"], r"^[a-f0-9]{64}$")
+        sites = load_anchors("development")
+        self.assertEqual(
+            collections.Counter(site["continent"] for site in sites.values()),
+            dict.fromkeys(CONTINENTS, 40),
+        )
+        self.assertEqual(
+            len({coordinates(site) for site in sites.values()}), len(sites)
+        )
+        self.assertTrue(sites.keys() >= load_sites().keys())
+        for site in load_holdout_anchors():
+            self.assertNotIn(site["id"], sites)
+
+        records = {
+            "weather-pilot": load_sites(),
+            "vegetation": vegetation_sites(),
+            "aurora": json.loads(PILOT.with_name("aurora-events.json").read_text())[
+                "sites"
+            ],
+        }
+        infrastructure = {window.area: window for window in load_survey()}
+        for site_id, site in sites.items():
+            with self.subTest(site=site_id):
+                at = coordinates(site)
+                self.assertLess(abs(at[0]), 85.05112878)
+                self.assertLess(abs(at[1]), 180)
+                self.assertTrue(site["stratum"])
+                source = site["source"]
+                if source == "infrastructure":
+                    window = infrastructure[site_id]
+                    self.assertEqual(window.split, "development")
+                    self.assertEqual(
+                        window.continent, SURVEY_CONTINENTS[site["continent"]]
+                    )
+                    self.assertEqual(at, (window.latitude, window.longitude))
+                elif source == "ncei-isd":
+                    self.assertRegex(site_id, r"^ncei-\d{11}$")
+                    self.assertTrue(site["station_name"])
+                    self.assertTrue(-500 <= site["station_elevation_m"] <= 9000)
+                else:
+                    record = records[source][site_id]
+                    self.assertEqual(at, coordinates(record))
+                    if source != "aurora":
+                        self.assertEqual(record["partition"], "development")
+                        self.assertEqual(record["continent"], site["continent"])
 
     def test_pilot_has_two_replayable_development_sites_per_continent(self):
         sites = load_sites()

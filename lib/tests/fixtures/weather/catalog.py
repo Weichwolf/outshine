@@ -7,6 +7,8 @@ from ..vegetation.catalog import site_views as vegetation_views
 from ..vienna.catalog import available_views
 
 PILOT = Path(__file__).with_name("pilot.json")
+DEVELOPMENT = PILOT.with_name("development.json")
+HOLDOUTS = PILOT.with_name("holdouts.json")
 
 
 def load_sites():
@@ -18,6 +20,28 @@ def load_sites():
     if len(sites) != len(records):
         raise ValueError("duplicate weather site ID")
     return sites
+
+
+def load_anchors(partition):
+    """Read the geodetic inventory for one partition of the weather corpus."""
+    path = {"development": DEVELOPMENT, "holdout": HOLDOUTS}[partition]
+    document = json.loads(path.read_text())
+    if document["version"] != 1 or document["partition"] != partition:
+        raise ValueError(f"invalid weather anchor manifest {path.name}")
+    records = document["sites"]
+    if partition == "development":
+        records.extend(
+            {
+                key: site[key]
+                for key in ("id", "continent", "latitude", "longitude", "stratum")
+            }
+            | {"source": "weather-pilot"}
+            for site in load_sites().values()
+        )
+    anchors = {record["id"]: record for record in records}
+    if len(anchors) != len(records):
+        raise ValueError(f"duplicate {partition} weather anchor ID")
+    return anchors
 
 
 def site_views(site, vienna, vegetation):
