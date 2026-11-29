@@ -1,0 +1,71 @@
+from types import SimpleNamespace
+from unittest import TestCase
+
+import numpy as np
+import shapely
+from outshine.places.sources import covering_tiles
+from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.vegetation.kelp import REACH_M, kelp_contacts, kelp_meshes
+from outshine.water.water_surface import WaterBody
+
+
+class KelpTest(TestCase):
+    def test_rock_attachment_clearance_canopy_and_shared_tile_contacts(self):
+        lat, lon = 36.62, -121.90
+        source = SimpleNamespace(
+            lat=lat,
+            lon=lon,
+            metres=np.array([89340, 111180]),
+            datum=0,
+            receipts=[
+                {"kind": "vector", "tile": tile}
+                for tile in covering_tiles(lat, lon, 80, 14)
+            ],
+        )
+        extent = shapely.box(-55, -55, 55, 55)
+        body = WaterBody(extent, 0.60, water_class="ocean")
+        xy = np.asarray(extent.exterior.coords)[:4]
+        bed = (
+            np.column_stack((xy, -8.0 + 0.012 * xy[:, 0])),
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        protected = shapely.box(-12, -3, 9, 2)
+        survey = SimpleNamespace(
+            recipe={"kelp": {"depth_m": [3, 12], "holdfasts_per_m2": 0.20}},
+            canopy_cover=lambda xy: xy[:, 0] < 9,
+            substrate=SimpleNamespace(
+                sample=lambda source, xy, *, attachment: (xy[:, 0] > -9).astype(float)
+            ),
+        )
+
+        def contacts(eye):
+            rows = list(kelp_contacts(source, body, bed, protected, eye, 2083, survey))
+            self.assertGreater(len(rows), 20)
+            roots = np.array([(*xy, floor) for xy, floor, *_ in rows])
+            self.assertTrue(((roots[:, 0] > -9) & (roots[:, 0] < 9)).all())
+            np.testing.assert_allclose(
+                roots[:, 2], indexed_surface_elevations(bed)(roots[:, :2]), atol=1e-10
+            )
+            return roots
+
+        eye, step = np.array([-2.0, 0.0]), np.array([3.1, 0.0])
+        first, second = contacts(eye), contacts(step)
+        first = first[np.linalg.norm(first[:, :2] - step, axis=1) < REACH_M]
+        second = second[np.linalg.norm(second[:, :2] - eye, axis=1) < REACH_M]
+        self.assertEqual(set(map(tuple, first)), set(map(tuple, second)))
+
+        above, below = kelp_meshes(source, body, bed, protected, eye, 2083, survey)
+        for mesh, dry in [(above, True), (below, False)]:
+            for vertices, faces in mesh.values():
+                vertices = np.asarray(vertices)
+                self.assertTrue(np.isfinite(vertices).all())
+                self.assertLess(np.max(faces), len(vertices))
+                self.assertFalse(
+                    shapely.intersects_xy(protected, *vertices[:, :2].T).any()
+                )
+                if dry:
+                    self.assertTrue((vertices[:, 2] > body.level).all())
+                else:
+                    self.assertTrue((vertices[:, 2] <= body.level).all())
+        self.assertIn("giant kelp canopy", above)
+        self.assertIn("giant kelp float", below)

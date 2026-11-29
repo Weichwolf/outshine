@@ -737,7 +737,8 @@ def render(place, config, args):
             faces,
             collection=geometry,
             smooth=name in (BED_MATERIAL, OUTCROP_BED_MATERIAL)
-            or name.endswith(" rock"),
+            or name.endswith(" rock")
+            or name.startswith("giant kelp "),
             ground_blend=world.ground_blend(name, verts),
         )
     if material := bpy.data.materials.get("distant terrain"):

@@ -1,0 +1,98 @@
+{
+  "seed": 2083,
+  "utc": "2004-09-17T19:00:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "hopkins-kelp-sources.json",
+  "coastal_surveys": {
+    "hopkins-reef": {
+      "water_class": "ocean",
+      "source_id": "17894021001819244436",
+      "vertical_datum": "NAVD88",
+      "water_level_m": 0.905,
+      "gauge": "NOAA CO-OPS 9413450 Monterey tidal datum. Local mean sea level 0.862 m and NAVD88 -0.043 m relative to MLLW. Year-only canopy archive uses a representative water level.",
+      "bed": {
+        "url": "https://cmgds.marine.usgs.gov/data/csmp/OffshoreMonterey/data/Bathymetry_2m_OffshoreMonterey.zip",
+        "sha256": "2a769bc2bb343f6df5041ad7cab7bfcfe3eb641e2ef0bba7f3709edcd07c17f1",
+        "member": "Bathymetry_2m_OffshoreMonterey/Bathymetry_2m_OffshoreMonterey.tif"
+      },
+      "substrate": {
+        "url": "https://cmgds.marine.usgs.gov/data/csmp/OffshoreMonterey/data/SeafloorCharacter_2m_OffshoreMonterey.zip",
+        "sha256": "8ca813f1fbfd7afb231914d7a9ebdb5667559bf0172a2024f3d45e9180d94e08",
+        "member": "SeafloorCharacter_2m_OffshoreMonterey.tif"
+      },
+      "secchi_depth_m": 6.5,
+      "clarity_reference": "Representative nearshore proxy from the California State Water Resources Control Board historical report. Historical conditions at the camera stations are unresolved.",
+      "kelp": {
+        "taxon": "Macrocystis pyrifera",
+        "depth_m": [
+          3.0,
+          19.0
+        ],
+        "holdfasts_per_m2": 0.32,
+        "canopy": {
+          "url": "https://stacks.stanford.edu/file/druid:hj447nz0296/Hopkins_Kelp_2004.fgb",
+          "sha256": "c5449dc5525c62da08d9cc712ffe9e1a231ad65d1bc7b170728269f3abe2ef0c",
+          "reference": "California Department of Fish and Game 2004 aerial map, via Stanford Digital Repository. Giant kelp form follows site-level diver studies. Underwater holdfast positions and density are inferred."
+        }
+      }
+    }
+  },
+  "places": [
+    {
+      "id": "Hopkins-Kelp-Above",
+      "latitude": 36.620855,
+      "longitude": -121.90092,
+      "heading_deg": 333,
+      "pitch_deg": -19,
+      "water_eye_offset_m": 0.78,
+      "coastal_survey": "hopkins-reef"
+    },
+    {
+      "id": "Hopkins-Kelp-Below",
+      "latitude": 36.620855,
+      "longitude": -121.90092,
+      "heading_deg": 333,
+      "pitch_deg": 7,
+      "water_eye_offset_m": -3.5,
+      "coastal_survey": "hopkins-reef",
+      "exposure_ev": 0.52
+    },
+    {
+      "id": "Hopkins-Kelp-Below-Step",
+      "latitude": 36.620855,
+      "longitude": -121.90092,
+      "offset_east_north_m": [
+        -0.68,
+        -0.39
+      ],
+      "heading_deg": 333,
+      "pitch_deg": 7,
+      "water_eye_offset_m": -3.5,
+      "coastal_survey": "hopkins-reef",
+      "exposure_ev": 0.52
+    },
+    {
+      "id": "Hopkins-Kelp-Holdfast",
+      "latitude": 36.620855,
+      "longitude": -121.90092,
+      "heading_deg": 159.8,
+      "pitch_deg": -36,
+      "water_eye_offset_m": -11.16,
+      "coastal_survey": "hopkins-reef",
+      "exposure_ev": 2.2
+    },
+    {
+      "id": "Hopkins-Sand-Control",
+      "latitude": 36.620855,
+      "longitude": -121.9003603,
+      "heading_deg": 86,
+      "pitch_deg": -43,
+      "water_eye_offset_m": -12.5,
+      "coastal_survey": "hopkins-reef",
+      "exposure_ev": 2.45
+    }
+  ]
+}

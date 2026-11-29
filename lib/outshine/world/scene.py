@@ -44,6 +44,7 @@ from outshine.vegetation.atlas import VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.camelthorn import camelthorn_batches
 from outshine.vegetation.grass_cover import blades
+from outshine.vegetation.kelp import kelp_meshes
 from outshine.vegetation.kinabalu import (
     KINABALU_ECOREGION,
     sheltered_sites,
@@ -719,15 +720,24 @@ class ReferenceScene:
 
     @cached_property
     def bed_outcrop_materials(self):
-        if not self.bed_outcrops:
+        survey = self.coastal_survey
+        if not self.bed_outcrops and (survey is None or survey.substrate is None):
             return {}
-        return {
-            id(vertices): outcrop_weights(
-                self.source, body, vertices, regions, self.canopy_seed
-            )
-            for body, (vertices, _) in self.water_beds
-            if (regions := self.bed_outcrops.get((body.water_class, body.source_id)))
-        }
+        result = {}
+        for body, (vertices, _) in self.water_beds:
+            key = body.water_class, body.source_id
+            if regions := self.bed_outcrops.get(key):
+                result[id(vertices)] = outcrop_weights(
+                    self.source, body, vertices, regions, self.canopy_seed
+                )
+            if (
+                survey is not None
+                and survey.key == key
+                and survey.substrate is not None
+            ):
+                mapped = survey.substrate.sample(self.source, vertices[:, :2])
+                result[id(vertices)] = np.maximum(mapped, result.get(id(vertices), 0))
+        return result
 
     def bed_material(self, vertices):
         if (blend := self.bed_outcrop_materials.get(id(vertices))) is not None:
@@ -737,7 +747,7 @@ class ReferenceScene:
     def bed_plants(self, body, mesh):
         key = body.water_class, body.source_id
         profile = self.aquatic_profiles.get(key)
-        if profile is None:
+        if profile is None or not profile.forms:
             return
         cover = (
             self.coastal_survey.plant_cover
@@ -798,14 +808,29 @@ class ReferenceScene:
     @cached_property
     def waterline_geometry(self):
         result = {}
-        if not any(
+        survey = self.coastal_survey
+        kelp_key = (
+            survey.key if survey is not None and "kelp" in survey.recipe else None
+        )
+        if kelp_key is None and not any(
             profile.waterline_stands for profile in self.aquatic_profiles.values()
         ):
             return result
         for body, mesh in self.water_beds:
             key = body.water_class, body.source_id
-            if (profile := self.aquatic_profiles.get(key)) and profile.waterline_stands:
-                above, below = waterline_meshes(
+            profile = self.aquatic_profiles.get(key)
+            if key == kelp_key:
+                parts = kelp_meshes(
+                    self.source,
+                    body,
+                    mesh,
+                    self.rooted_water_exclusion(body),
+                    self.eye[:2],
+                    self.canopy_seed,
+                    survey,
+                )
+            elif profile and profile.waterline_stands:
+                parts = waterline_meshes(
                     self.source,
                     body,
                     mesh,
@@ -814,13 +839,15 @@ class ReferenceScene:
                     self.canopy_seed,
                     profile.waterline_stands,
                 )
-                result[id(body)] = tuple(
-                    tuple(
-                        (name, np.asarray(v), np.asarray(f))
-                        for name, (v, f) in part.items()
-                    )
-                    for part in (above, below)
+            else:
+                continue
+            result[id(body)] = tuple(
+                tuple(
+                    (name, np.asarray(v), np.asarray(f))
+                    for name, (v, f) in part.items()
                 )
+                for part in parts
+            )
         return result
 
     def surfaces(self, *, crown_sites=None):

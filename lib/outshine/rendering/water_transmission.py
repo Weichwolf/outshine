@@ -4,6 +4,7 @@ import numpy as np
 
 from outshine.materials.palette import GROUND_BLENDS, WATER_IOR, surface_properties
 from outshine.rendering.water_reflection import camera_axes
+from outshine.vegetation.kelp import CANOPY_UNDERSIDE
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.waterline_plants import LILY_UNDERSIDE
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
@@ -112,7 +113,7 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside):
     _, submerged = world.waterline_geometry.get(id(body), ((), ()))
     for name, vertices, faces in submerged:
         # The floating leaf already supplies this silhouette at the interface.
-        if name == LILY_UNDERSIDE:
+        if name in (LILY_UNDERSIDE, CANOPY_UNDERSIDE):
             continue
         cosine = 0.7 * np.abs(vertex_normals(vertices, faces) @ sun_inside) + 0.12
         yield name, vertices, faces, cosine, None
