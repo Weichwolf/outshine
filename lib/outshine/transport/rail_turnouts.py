@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from itertools import chain
 
 import numpy as np
 import shapely
@@ -9,6 +10,7 @@ from shapely.ops import substring
 
 from .horizontal import corner
 
+ALIGNMENT_ALLOWANCE_M = 0.20
 PREFERRED_TURN_RADIUS_M = 20.0
 MINIMUM_TURN_RADIUS_M = 12.0
 TURN_CHORD_ERROR_M = 0.002
@@ -174,8 +176,8 @@ def _diamond(arms, pairs_by_course, allowance):
 def _diamond_pairs(courses, ends, paths):
     crossings = {node: arms for node, arms in ends.items() if len(arms) == 4}
     through = defaultdict(set)
-    for path in paths if crossings else ():
-        for a, centre, b in zip(path.nodes, path.nodes[1:], path.nodes[2:]):
+    for nodes in paths if crossings else ():
+        for a, centre, b in zip(nodes, nodes[1:], nodes[2:]):
             if centre in crossings and a != b:
                 through[centre].add(frozenset((a, b)))
     for node, arms in crossings.items():
@@ -197,10 +199,12 @@ def _diamond_pairs(courses, ends, paths):
             )
 
 
-def track_layout(courses, allowance, *, paths=()):
+def track_layout(courses, allowance, *, paths=(), continuities=()):
     courses = tuple(courses)
     ends = _course_ends(courses)
-    pairs = dict(_diamond_pairs(courses, ends, paths))
+    pairs = dict(
+        _diamond_pairs(courses, ends, chain((p.nodes for p in paths), continuities))
+    )
     candidates = {
         node: arms for node, arms in ends.items() if len(arms) == 3 or node in pairs
     }

@@ -125,6 +125,7 @@ class Meshes(dict):
     road_bridges = ()
     bridge_networks = ()
     rail_tunnels = ()
+    rail_deck_hardware = frozenset()
     trail_litter_edges = None
     mineral_trail_edges = None
     dirt_road_edges = None
@@ -1036,6 +1037,9 @@ def ground_surfaces(
         courses=rail_courses,
         graph=graph,
         overpasses=rail_overpasses,
+        project=source.metric if graph is not None else None,
+        bridge_graph=lambda: getattr(source, "rail_bridge_graph", graph),
+        reserved_deck_tracks=rail_approaches.keys(),
     )
     if rail_courses and graph is not None and graph.portals:
         meshes.rail_tunnels, revised_beds = plan_rail_tunnels(
@@ -1392,6 +1396,9 @@ def ground_surfaces(
         draw_pedestrian_tunnel(meshes, tunnel, height)
     for tunnel in meshes.rail_tunnels:
         draw_rail_tunnel(meshes, tunnel, height)
+    meshes.rail_deck_hardware = frozenset(
+        track for formation, _ in surface_rails for track in formation.deck_hardware
+    )
     for _, products in surface_rails:
         for name, points, triangles in products:
             meshes.add(name, points, triangles)
@@ -1663,7 +1670,14 @@ def assemble(
             replace(form, station=station_halls.get(form.polygon)) for form in forms
         ]
     for deck in rail_decks:
-        draw_elevated_rail(meshes, deck, grade, rail_approaches, station_tracks)
+        draw_elevated_rail(
+            meshes,
+            deck,
+            grade,
+            rail_approaches,
+            station_tracks,
+            meshes.rail_deck_hardware,
+        )
         for layer, footprint in deck.layer_footprints:
             bridges[layer] = footprint.union(bridges.get(layer, shapely.Polygon()))
     rail_mesh = meshes.get("rail head")

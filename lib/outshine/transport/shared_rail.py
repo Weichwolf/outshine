@@ -17,16 +17,16 @@ from .rail_ballast import (
     fit_shared_ballast,
 )
 from .rail_deck_alignment import align_deck_terminals
+from .rail_deck_crossing import fit_deck_crossing
 from .rail_switch_hardware import (
     DEFAULT_RECIPE,
     SwitchHardware,
     plan_switch_hardware,
     switch_meshes,
 )
-from .rail_turnouts import TrackLayout, track_layout
+from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, TrackLayout, track_layout
 from .tram_rails import FLANGEWAY_WIDTH_M, RAIL_HEAD_WIDTH_M
 
-ALIGNMENT_ALLOWANCE_M = 0.20
 STEM_TOLERANCE_M = 2e-5
 
 
@@ -437,6 +437,9 @@ def ground_junction_rails(
     extent,
     decks=(),
     deck_contact_required=False,
+    deck_crossings_only=False,
+    reserved_deck_tracks=(),
+    joint_deck_layout=None,
 ):
     network = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
     crossover_turnouts = _crossover_turnouts(courses, graph.rail_geometry)
@@ -483,6 +486,25 @@ def ground_junction_rails(
         below = tuple(
             t for t in tunnels if outline.intersects(t.footprint.difference(t.openings))
         )
+        if deck_crossings_only:
+            if layout.diamonds:
+                product = fit_deck_crossing(
+                    outline,
+                    layout,
+                    decks,
+                    extent,
+                    height,
+                    tunnels,
+                    overpasses,
+                    reserved_deck_tracks,
+                    joint_layout=joint_deck_layout,
+                    blocked=blocked,
+                    occupied=occupied,
+                )
+                if product is not None:
+                    fitted.append(product)
+                    occupied = occupied.union(product[0].footprint, grid_size=1e-6)
+            continue
         anchors = _deck_ballast_anchors(layout.axes, outline, decks, terminal_modes)
         if not anchors and (
             deck_contact_required or not _is_track_junction(layout, crossover_turnouts)

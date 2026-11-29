@@ -1,6 +1,7 @@
 """Trace ground rail chains through proven graph nodes and tile joins."""
 
 from collections import defaultdict
+from itertools import pairwise
 
 import numpy as np
 from shapely import LineString
@@ -20,19 +21,20 @@ def _through(node, neighbors):
 
 
 def surface_rail_chains(graph, *, kind="rail", mode=None, source_only=False):
-    links = defaultdict(set)
     paths = graph.rail_paths if kind == "rail" and not source_only else graph.paths
-    for path in paths:
-        if path.attributes.kind != kind or path.attributes.domain[1:] != (
-            0,
-            "",
-            "",
-            False,
-        ):
-            continue
-        if mode is not None and path.attributes.domain[0] != mode:
-            continue
-        for a, b in zip(path.nodes[:-1], path.nodes[1:], strict=True):
+    return trace_rail_chains(
+        path.nodes
+        for path in paths
+        if path.attributes.kind == kind
+        and path.attributes.domain[1:] == (0, "", "", False)
+        and (mode is None or path.attributes.domain[0] == mode)
+    )
+
+
+def trace_rail_chains(paths):
+    links = defaultdict(set)
+    for nodes in paths:
+        for a, b in pairwise(nodes):
             links[a].add(b)
             links[b].add(a)
     stops = {node for node, neighbors in links.items() if not _through(node, neighbors)}
@@ -58,9 +60,12 @@ def surface_rail_chains(graph, *, kind="rail", mode=None, source_only=False):
 def surface_rail_courses(
     graph, project, *, kind="rail", mode=None, curves=None, source_only=False
 ):
-    for chain in surface_rail_chains(
-        graph, kind=kind, mode=mode, source_only=source_only
-    ):
+    chains = surface_rail_chains(graph, kind=kind, mode=mode, source_only=source_only)
+    return project_rail_courses(chains, project, curves=curves)
+
+
+def project_rail_courses(chains, project, *, curves=None):
+    for chain in chains:
         lonlat = np.asarray([geography(node.point) for node in chain])
         if curves is not None and len(chain) > 2:
             points = [lonlat[:1]]

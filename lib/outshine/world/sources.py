@@ -164,6 +164,22 @@ class LocalScene:
         return approaches, features
 
     @cached_property
+    def rail_bridge_graph(self):
+        layers = {}
+        for tile, data in self.road_terrain.vectors.items():
+            if (layer := data.get("transportation")) is None:
+                continue
+            layers[tile] = dict(
+                layer,
+                features=[
+                    f
+                    for f in layer["features"]
+                    if f["properties"].get("class") == "rail"
+                ],
+            )
+        return route_graph(layers)
+
+    @cached_property
     def ground_tile_joins(self):
         graph = self.transport_graph
         joined = []
