@@ -38,8 +38,9 @@ def surface_rail_chains(graph, *, kind="rail", mode=None, source_only=False):
 
 
 def ground_rail_extensions(graph, project):
+    paths = tuple(_ground_paths(graph, "rail", "rail", False))
     links = defaultdict(set)
-    for path in _ground_paths(graph, "rail", "rail", False):
+    for path in paths:
         for first, second in pairwise(path.nodes):
             links[first].add(second)
             links[second].add(first)
@@ -54,7 +55,7 @@ def ground_rail_extensions(graph, project):
             edges[coords[node], coords[other]].add((node, other))
 
     continues = defaultdict(set)
-    for path in _ground_paths(graph, "rail", "rail", True):
+    for path in paths:
         for before, node, after in zip(path.nodes, path.nodes[1:], path.nodes[2:]):
             if len(links.get(node, ())) > 2:
                 continues[before, node].add(after)

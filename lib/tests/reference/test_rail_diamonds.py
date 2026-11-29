@@ -16,7 +16,11 @@ from outshine.transport.rail_ballast import SPACING_M
 from outshine.transport.rail_deck_crossing import _fit_formation, fit_deck_crossing
 from outshine.transport.rail_deck_routes import bridge_track_layout
 from outshine.transport.rail_hardware import RailRecipe
-from outshine.transport.rail_routes import surface_rail_courses, surface_rail_lines
+from outshine.transport.rail_routes import (
+    ground_rail_extensions,
+    surface_rail_courses,
+    surface_rail_lines,
+)
 from outshine.transport.rail_switch_hardware import plan_switch_hardware
 from outshine.transport.rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
@@ -25,6 +29,7 @@ from outshine.transport.rail_turnouts import (
     track_layout,
 )
 from outshine.transport.route_graph import route_graph
+from outshine.transport.route_tiles import geography
 from outshine.transport.surface_rail import plan_surface_rail
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M, RAIL_HEAD_WIDTH_M
 from outshine.world.mesh import assemble
@@ -406,6 +411,22 @@ class RailDiamondTest(unittest.TestCase):
         graph, _, _, _ = self._crossover_fixture(ambiguous=True)
         self.assertIsNone(graph.rail_geometry)
         self.assertEqual(graph.rail_paths, graph.paths)
+
+    def test_a_tunnel_approach_follows_its_track_through_a_recovered_diamond(self):
+        graph, _, _, _ = self._crossover_fixture()
+        [crossing] = graph.rail_geometry.crossovers[0].crossings
+        paths = [path.nodes for path in graph.rail_paths if crossing in path.nodes]
+        self.assertEqual(len(paths), 2)
+        extend = ground_rail_extensions(graph, metric)
+        for nodes in paths:
+            i = nodes.index(crossing)
+            points = metric(
+                *np.asarray([geography(n.point) for n in nodes[i - 1 : i + 2]]).T
+            )
+            for direction in (points, points[::-1]):
+                lead = shapely.LineString(direction[:2])
+                joined = extend(lead, lead.length + 0.01)
+                np.testing.assert_allclose(joined.coords, direction)
 
     def test_crossover_with_a_mapped_joint_recovers_the_remaining_end(self):
         for split_mapped_track in (False, True):
