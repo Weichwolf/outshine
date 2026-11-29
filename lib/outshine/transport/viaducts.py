@@ -17,7 +17,7 @@ from outshine.terrain.ground_surface import (
     polygons,
     route_area,
 )
-from outshine.transport.bridge_truss import draw_double_deck_truss
+from outshine.transport.bridge_truss import draw_double_deck_truss, draw_tower_truss
 from outshine.transport.bridges import (
     DECK_EDGE_ALIGNMENT,
     edge_girders,
@@ -590,7 +590,15 @@ def _draw_shore(meshes, approach, pavement, walks):
 
 
 def draw_viaduct(
-    meshes, deck, height, approaches=(), *, extent=None, foot_access=(), lower=None
+    meshes,
+    deck,
+    height,
+    approaches=(),
+    *,
+    extent=None,
+    foot_access=(),
+    lower=None,
+    towers=(),
 ):
     if deck.supports is not None and extent is not None:
         target = meshes
@@ -637,6 +645,7 @@ def draw_viaduct(
         )
     if deck.stack_spacing:
         draw_double_deck_truss(meshes, outline, deck, extent, SLAB_DEPTH, lower=lower)
+        draw_tower_truss(meshes, deck, towers, extent, carried_clearance(deck.tracks))
     edge_guards(
         meshes,
         outline,

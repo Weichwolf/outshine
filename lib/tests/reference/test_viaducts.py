@@ -205,6 +205,52 @@ class ViaductTest(unittest.TestCase):
             )
         self.assertAlmostEqual(support_height(world["roof"], (15, 10)).max(), 13.5)
 
+    def test_truss_connects_mapped_towers_outside_the_render_crop(self):
+        span = shapely.box(-45, -15, 45, 15)
+        bridge = {"brunnel": "bridge", "layer": 2}
+        height = lambda xy: np.zeros(len(xy))
+        source = SimpleNamespace(
+            height=height,
+            lat=0.0,
+            lon=0.0,
+            datum=0.0,
+            metres=metres_at(0.0),
+            features=[
+                ("water", shapely.box(-55, -40, 55, 40), {"class": "river"}),
+                ("transportation", span, bridge | {"class": "bridge"}),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(-52, 0), (52, 0)]),
+                        bridge | {"class": "primary", "layer": level},
+                    )
+                    for level in (2, 3)
+                ),
+                *(
+                    (
+                        "building",
+                        shapely.box(x - 2.5, -14.5, x + 2.5, 14.5),
+                        {"render_height": 50},
+                    )
+                    for x in (-30, 30)
+                ),
+            ],
+        )
+        decks = local_viaducts(source.features, shapely.box(-40, -40, 40, 40), height)
+        lower, upper = decks
+        world = assemble(source, 22, decks)
+        for x in (-10, 10):
+            road = support_height(world["road"], (x, 0))
+            np.testing.assert_allclose(
+                np.unique(road.round(8)), [lower.elevation, upper.elevation]
+            )
+            steel = support_height(world["bridge metal"], (x, 0))
+            structure = steel[steel > upper.elevation]
+            self.assertGreater(len(structure), 0)
+            self.assertGreaterEqual(
+                structure.min() - upper.elevation, VEHICLE_CLEARANCE_M
+            )
+
     def test_stacked_crossing_joins_mapped_fragments_at_the_dry_approach(self):
         span = shapely.box(-40, -10, 80, 10)
         approach = shapely.box(-115, -20, -35, 20)

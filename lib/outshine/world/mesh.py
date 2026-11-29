@@ -1955,11 +1955,11 @@ def assemble(
         for polygon, properties, _ in buildings
         if polygon in by_footprint and properties.get("render_height", 0) > 3.4
     }
-    towers = bridge_towers(roofs, by_footprint, viaducts, transport)
+    towers = bridge_towers(source.features, planar_decks, bridge_height)
     if towers:
         foundations = [f for f in foundations if f.footprint not in towers]
         for footprint in towers:
-            del roofs[footprint]
+            roofs.pop(footprint, None)
     passages = building_passages(
         transport,
         [polygon for polygon, properties, _ in buildings if polygon in roofs],
@@ -2118,7 +2118,7 @@ def assemble(
     lower_decks = {
         deck.footprint: deck
         for deck in viaducts
-        if isinstance(deck, Viaduct) and deck.shore_approaches
+        if isinstance(deck, Viaduct) and deck.stack_spacing == 0
     }
     for viaduct in viaducts:
         draw_viaduct(
@@ -2130,6 +2130,15 @@ def assemble(
             lower=lower_decks.get(viaduct.footprint) if viaduct.stack_spacing else None,
             foot_access=(
                 a.mouth_edge for a in meshes.viaduct_stairs if a.deck is viaduct
+            ),
+            towers=(
+                tuple(
+                    tower
+                    for footprint, tower in towers.items()
+                    if viaduct.footprint.covers(footprint)
+                )
+                if viaduct.stack_spacing
+                else ()
             ),
         )
     for deck in meshes.road_bridges:
@@ -2233,7 +2242,8 @@ def assemble(
             wall_ground,
         )
     for tower in towers.values():
-        draw_bridge_tower(building_meshes, tower)
+        if extent.intersects(tower.outline):
+            draw_bridge_tower(building_meshes, tower)
     deck_levels = (
         *bridges.items(),
         *((deck.layer, deck.footprint) for deck in meshes.pedestrian_overpasses),

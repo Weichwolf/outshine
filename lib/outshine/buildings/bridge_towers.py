@@ -7,6 +7,8 @@ import numpy as np
 import shapely
 
 from outshine.buildings.building_envelope import BuildingVolume
+from outshine.buildings.building_foundations import building_foundations
+from outshine.buildings.structures import suppressed
 from outshine.terrain.ground_surface import polygons, route_area
 from outshine.transport.bridge_truss import steel_member
 from outshine.transport.bridges import ROAD_GUARD_SHOULDER_M, slab
@@ -102,12 +104,28 @@ def _fit_tower(footprint, foundation, top, decks, roads):
     return BridgeTower(footprint, legs, base, crown, top, axis, depth)
 
 
-def bridge_towers(buildings, foundations, viaducts, transport):
+def bridge_towers(features, viaducts, height):
     lower = {d.footprint: d for d in viaducts if d.stack_spacing == 0}
-    if not lower or not buildings:
+    if not lower:
         return {}
-    axes = {id(geometry): geometry for geometry, _ in transport}
-    shapes = list(buildings)
+    corridors = shapely.union_all(list(lower))
+    shapely.prepare(corridors)
+    buildings = {
+        polygon: tags["render_height"]
+        for name, geometry, tags in features
+        if name == "building"
+        and tags.get("render_min_height", 0) == 0
+        and tags.get("render_height", 0) > 3.4
+        and not suppressed(tags)
+        and corridors.intersects(geometry)
+        for polygon in polygons(shapely.make_valid(geometry))
+    }
+    axes = {
+        id(geometry): geometry
+        for name, geometry, _ in features
+        if name == "transportation"
+    }
+    shapes = np.asarray(list(buildings), dtype=object)
     index = shapely.STRtree(shapes)
     result = {}
     for upper in viaducts:
@@ -118,12 +136,13 @@ def bridge_towers(buildings, foundations, viaducts, transport):
             [axes[key] for key in deck.carriageways if key in axes]
             for deck in (bottom, upper)
         ]
-        for index_id in index.query(upper.footprint, "covers"):
-            footprint = shapes[index_id]
+        candidates = shapes[index.query(upper.footprint, "covers")]
+        for foundation in building_foundations(candidates, height):
+            footprint = foundation.footprint
             fit = _fit_tower(
                 footprint,
-                foundations[footprint],
-                buildings[footprint],
+                foundation,
+                foundation.seat_m + buildings[footprint],
                 (bottom, upper),
                 roads,
             )
