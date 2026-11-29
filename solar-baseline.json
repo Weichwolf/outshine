@@ -1,0 +1,418 @@
+[
+  {
+    "eye_m": 5.338,
+    "weather": "clear",
+    "solar_elevation_deg": -74,
+    "lower_peak": 0.0001503857895722831,
+    "upper_mean": 6.481317305338939e-08,
+    "upper_peak": 5.71452023413066e-07
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "clear",
+    "solar_elevation_deg": -30,
+    "lower_peak": 0.00024502779207155075,
+    "upper_mean": 6.53927470703733e-08,
+    "upper_peak": 5.767805462784104e-07
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "clear",
+    "solar_elevation_deg": -21,
+    "lower_peak": 0.00027031818202910926,
+    "upper_mean": 6.672458585338444e-08,
+    "upper_peak": 5.891077989796045e-07
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "clear",
+    "solar_elevation_deg": -18,
+    "lower_peak": 0.0002752662054229859,
+    "upper_mean": 6.6677890815105e-08,
+    "upper_peak": 6.248135691462764e-07
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "clear",
+    "solar_elevation_deg": -15,
+    "lower_peak": 0.00027747091880362404,
+    "upper_mean": 7.560734063905699e-08,
+    "upper_peak": 1.9394923875132976e-06
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "clear",
+    "solar_elevation_deg": -12,
+    "lower_peak": 0.00028249988018576457,
+    "upper_mean": 3.3338899910214764e-07,
+    "upper_peak": 2.0515619857252433e-05
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "clear",
+    "solar_elevation_deg": -9,
+    "lower_peak": 0.00028556948033706245,
+    "upper_mean": 5.0391610118245045e-06,
+    "upper_peak": 0.0001934011039616962
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "clear",
+    "solar_elevation_deg": -6,
+    "lower_peak": 0.0002884969649569939,
+    "upper_mean": 7.627503928733926e-05,
+    "upper_peak": 0.001421764205553336
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "clear",
+    "solar_elevation_deg": -3,
+    "lower_peak": 0.0003251540220255265,
+    "upper_mean": 0.0012513310753506485,
+    "upper_peak": 0.00789320866134949
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "clear",
+    "solar_elevation_deg": 0,
+    "lower_peak": 0.0004954831469280179,
+    "upper_mean": 0.00812876288533648,
+    "upper_peak": 0.03329980736626312
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "clear",
+    "solar_elevation_deg": 3,
+    "lower_peak": 0.0029918892099289225,
+    "upper_mean": 0.0190625511559882,
+    "upper_peak": 0.07386564311124384
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "clear",
+    "solar_elevation_deg": 15,
+    "lower_peak": 0.01944970412440598,
+    "upper_mean": 0.04104322877001042,
+    "upper_peak": 0.1659713975518942
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "clear",
+    "solar_elevation_deg": 45,
+    "lower_peak": 0.052783365034312,
+    "upper_mean": 0.04787799962367898,
+    "upper_peak": 0.17142801862359047
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "overcast",
+    "solar_elevation_deg": -74,
+    "lower_peak": 0.0001503857895722831,
+    "upper_mean": 1.1251042075390102e-08,
+    "upper_peak": 5.586861412234967e-07
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "overcast",
+    "solar_elevation_deg": -30,
+    "lower_peak": 0.00024502779207155075,
+    "upper_mean": 1.135153759441029e-08,
+    "upper_peak": 5.638950438462409e-07
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "overcast",
+    "solar_elevation_deg": -21,
+    "lower_peak": 0.00027031818202910926,
+    "upper_mean": 1.157824769945941e-08,
+    "upper_peak": 5.759385468884659e-07
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "overcast",
+    "solar_elevation_deg": -18,
+    "lower_peak": 0.0002752662054229859,
+    "upper_mean": 1.1574578792962413e-08,
+    "upper_peak": 6.106350643891645e-07
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "overcast",
+    "solar_elevation_deg": -15,
+    "lower_peak": 0.00027747091880362404,
+    "upper_mean": 0.008889748534275196,
+    "upper_peak": 0.009789745374023913
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "overcast",
+    "solar_elevation_deg": -12,
+    "lower_peak": 0.00028249988018576457,
+    "upper_mean": 0.031621588473840966,
+    "upper_peak": 0.03482292292714119
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "overcast",
+    "solar_elevation_deg": -9,
+    "lower_peak": 0.00028556948033706245,
+    "upper_mean": 0.06179014579175192,
+    "upper_peak": 0.06804487290382386
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "overcast",
+    "solar_elevation_deg": -6,
+    "lower_peak": 0.0002884969649569939,
+    "upper_mean": 0.09246339476104337,
+    "upper_peak": 0.10181397854983806
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "overcast",
+    "solar_elevation_deg": -3,
+    "lower_peak": 0.0003251540220255265,
+    "upper_mean": 0.1164401344940901,
+    "upper_peak": 0.12811384242922066
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "overcast",
+    "solar_elevation_deg": 0,
+    "lower_peak": 0.0004954831469280179,
+    "upper_mean": 0.12673178037614188,
+    "upper_peak": 0.13878756004869935
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "overcast",
+    "solar_elevation_deg": 3,
+    "lower_peak": 0.0029918892099289225,
+    "upper_mean": 0.12857793777992835,
+    "upper_peak": 0.1390804135084152
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "overcast",
+    "solar_elevation_deg": 15,
+    "lower_peak": 0.01944970412440598,
+    "upper_mean": 0.14397581058527237,
+    "upper_peak": 0.16525856159329413
+  },
+  {
+    "eye_m": 5.338,
+    "weather": "overcast",
+    "solar_elevation_deg": 45,
+    "lower_peak": 0.052783365034312,
+    "upper_mean": 0.21908669238619097,
+    "upper_peak": 0.3623605391383171
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "clear",
+    "solar_elevation_deg": -74,
+    "lower_peak": 4.1163704669882063e-07,
+    "upper_mean": 0.0,
+    "upper_peak": 0.0
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "clear",
+    "solar_elevation_deg": -30,
+    "lower_peak": 4.1590783518319354e-07,
+    "upper_mean": 2.258521378812284e-14,
+    "upper_peak": 3.959811133087991e-12
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "clear",
+    "solar_elevation_deg": -21,
+    "lower_peak": 4.2538452977969317e-07,
+    "upper_mean": 6.824298657384942e-11,
+    "upper_peak": 2.4272360684807203e-09
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "clear",
+    "solar_elevation_deg": -18,
+    "lower_peak": 5.683139761368805e-07,
+    "upper_mean": 5.719103633548312e-10,
+    "upper_peak": 6.927138548808997e-08
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "clear",
+    "solar_elevation_deg": -15,
+    "lower_peak": 3.3570768166995893e-06,
+    "upper_mean": 1.3187689375471485e-08,
+    "upper_peak": 2.585443151761524e-06
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "clear",
+    "solar_elevation_deg": -12,
+    "lower_peak": 4.11725223029407e-05,
+    "upper_mean": 3.487725176137227e-07,
+    "upper_peak": 3.806858999751057e-05
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "clear",
+    "solar_elevation_deg": -9,
+    "lower_peak": 0.00036290697464355615,
+    "upper_mean": 6.082006261347634e-06,
+    "upper_peak": 0.00035300053887913236
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "clear",
+    "solar_elevation_deg": -6,
+    "lower_peak": 0.0024256833387364166,
+    "upper_mean": 8.957833740794088e-05,
+    "upper_peak": 0.002432193006505258
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "clear",
+    "solar_elevation_deg": -3,
+    "lower_peak": 0.012187405378883706,
+    "upper_mean": 0.00140582207255861,
+    "upper_peak": 0.012728286913596093
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "clear",
+    "solar_elevation_deg": 0,
+    "lower_peak": 0.0502741578232497,
+    "upper_mean": 0.008598100561099416,
+    "upper_peak": 0.050221370377764106
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "clear",
+    "solar_elevation_deg": 3,
+    "lower_peak": 0.09768805514276027,
+    "upper_mean": 0.01751429690369498,
+    "upper_peak": 0.09562327101156115
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "clear",
+    "solar_elevation_deg": 15,
+    "lower_peak": 0.18489282628297807,
+    "upper_mean": 0.03183658450882366,
+    "upper_peak": 0.17124155448675155
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "clear",
+    "solar_elevation_deg": 45,
+    "lower_peak": 0.1876927360832691,
+    "upper_mean": 0.034939563579111134,
+    "upper_peak": 0.16437890667915342
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "overcast",
+    "solar_elevation_deg": -74,
+    "lower_peak": 4.1163704669882063e-07,
+    "upper_mean": 0.0,
+    "upper_peak": 0.0
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "overcast",
+    "solar_elevation_deg": -30,
+    "lower_peak": 4.1590783518319354e-07,
+    "upper_mean": 2.258521378812284e-14,
+    "upper_peak": 3.959811133087991e-12
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "overcast",
+    "solar_elevation_deg": -21,
+    "lower_peak": 4.2538452977969317e-07,
+    "upper_mean": 6.824298657384942e-11,
+    "upper_peak": 2.4272360684807203e-09
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "overcast",
+    "solar_elevation_deg": -18,
+    "lower_peak": 5.683139761368805e-07,
+    "upper_mean": 5.719103633548312e-10,
+    "upper_peak": 6.927138548808997e-08
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "overcast",
+    "solar_elevation_deg": -15,
+    "lower_peak": 3.3570768166995893e-06,
+    "upper_mean": 1.3187689375471485e-08,
+    "upper_peak": 2.585443151761524e-06
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "overcast",
+    "solar_elevation_deg": -12,
+    "lower_peak": 4.11725223029407e-05,
+    "upper_mean": 3.487725176137227e-07,
+    "upper_peak": 3.806858999751057e-05
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "overcast",
+    "solar_elevation_deg": -9,
+    "lower_peak": 0.00036290697464355615,
+    "upper_mean": 6.082006261347634e-06,
+    "upper_peak": 0.00035300053887913236
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "overcast",
+    "solar_elevation_deg": -6,
+    "lower_peak": 0.0024256833387364166,
+    "upper_mean": 8.957833740794088e-05,
+    "upper_peak": 0.002432193006505258
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "overcast",
+    "solar_elevation_deg": -3,
+    "lower_peak": 0.012187405378883706,
+    "upper_mean": 0.00140582207255861,
+    "upper_peak": 0.012728286913596093
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "overcast",
+    "solar_elevation_deg": 0,
+    "lower_peak": 0.0502741578232497,
+    "upper_mean": 0.008598100561099416,
+    "upper_peak": 0.050221370377764106
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "overcast",
+    "solar_elevation_deg": 3,
+    "lower_peak": 0.09768805514276027,
+    "upper_mean": 0.01751429690369498,
+    "upper_peak": 0.09562327101156115
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "overcast",
+    "solar_elevation_deg": 15,
+    "lower_peak": 0.18489282628297807,
+    "upper_mean": 0.03183658450882366,
+    "upper_peak": 0.17124155448675155
+  },
+  {
+    "eye_m": 3939.0,
+    "weather": "overcast",
+    "solar_elevation_deg": 45,
+    "lower_peak": 0.1876927360832691,
+    "upper_mean": 0.034939563579111134,
+    "upper_peak": 0.16437890667915342
+  }
+]

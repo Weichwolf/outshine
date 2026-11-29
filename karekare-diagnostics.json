@@ -1,0 +1,80 @@
+{
+  "karekare": {
+    "archives": {
+      "calibrated-stars": {
+        "upper_max": 5.138070362654012e-07,
+        "lower_max": 7.129844683744864e-05
+      },
+      "ground-shadow": {
+        "upper_max": 0.0,
+        "lower_max": 0.0
+      }
+    },
+    "frames": {
+      "glsl": {
+        "calibrated-stars": {
+          "ground_median": 13.9066,
+          "ground_p95": 45.4022
+        },
+        "ground-shadow": {
+          "ground_median": 0.0,
+          "ground_p95": 0.0
+        }
+      },
+      "blender": {
+        "calibrated-stars": {
+          "ground_median": 21.8028,
+          "ground_p95": 31.578199999999995
+        },
+        "ground-shadow": {
+          "ground_median": 0.0,
+          "ground_p95": 1.0
+        }
+      }
+    },
+    "archive_transmission_preserved": {
+      "cloud_sun": true,
+      "cloud_moon": true
+    }
+  },
+  "karekare-cloud": {
+    "archives": {
+      "calibrated-stars": {
+        "upper_max": 5.809384051692845e-07,
+        "lower_max": 0.0013051292206957442
+      },
+      "ground-shadow": {
+        "upper_max": 0.0,
+        "lower_max": 0.0
+      }
+    },
+    "frames": {
+      "glsl": {
+        "calibrated-stars": {
+          "ground_median": 19.7294,
+          "ground_p95": 62.5464
+        },
+        "ground-shadow": {
+          "ground_median": 0.0,
+          "ground_p95": 0.0
+        }
+      },
+      "blender": {
+        "calibrated-stars": {
+          "ground_median": 42.7748,
+          "ground_p95": 49.2498
+        },
+        "ground-shadow": {
+          "ground_median": 0.0,
+          "ground_p95": 1.0
+        }
+      }
+    },
+    "archive_transmission_preserved": {
+      "cloud_sun": true,
+      "cloud_moon": true,
+      "cloud_sun_map": true,
+      "cloud_transmission": true
+    }
+  }
+}
