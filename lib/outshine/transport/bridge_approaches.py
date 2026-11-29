@@ -3,7 +3,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from functools import cache
-from itertools import pairwise
+from itertools import groupby, pairwise
 
 import numpy as np
 import shapely
@@ -36,6 +36,9 @@ class MappedBridgeRamp:
 class BridgeFeeder:
     axis: shapely.LineString
     width: float
+    ground: BridgeApproach
+    grade: float
+    owned_axes: tuple[tuple[int, shapely.LineString], ...]
 
 
 def _tie_in(approach, width):
@@ -257,10 +260,20 @@ def mapped_bridge_feeders(graph, project, approaches, layer, outline):
                 continue
             xy = np.asarray([position(n) for n in nodes])
             xy = xy[np.r_[True, np.any(np.diff(xy, axis=0) != 0, axis=1)]]
+            owned = []
+            for level, run in groupby(nodes, key=lambda n: n.domain[1]):
+                points = [position(n) for n in run]
+                if len(points) > 1:
+                    axis = shapely.LineString(points)
+                    if axis.length:
+                        owned.append((level, axis))
             groups[sense, joint].append(
                 BridgeFeeder(
                     shapely.LineString(xy),
                     carriageway_width(properties),
+                    ground,
+                    GRADE_LIMITS[properties["class"]],
+                    tuple(owned),
                 )
             )
     return tuple(tuple(group) for group in groups.values() if len(group) > 1)
