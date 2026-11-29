@@ -61,6 +61,21 @@ class Contacts(unittest.TestCase):
             self.assertEqual(result.reasons, ("ambiguous_projected_contact",) * 2)
             self.assertTrue(np.isnan(result.points_enu_m[:, 2]).all())
 
+    def test_partition_height_uses_the_nearest_face_just_outside_a_rounded_edge(self):
+        p = self.mesh.vertices.copy()
+        p[3, 2] += 0.1
+        sampler = SurfaceSampler(
+            Mesh(p, self.mesh.triangles), xy_tolerance_m=1e-6, height_tolerance_m=1e-10
+        )
+        xy = np.array([[-1e-7, 1e-7], [-1e-4, 1e-4]])
+        self.assertEqual(
+            sampler.sample(xy).reasons,
+            ("ambiguous_projected_contact", "outside_surface"),
+        )
+        z = sampler.partition_heights(xy)
+        self.assertAlmostEqual(z[0], 10 + xy[0] @ [0.05, 0.25], places=12)
+        self.assertTrue(np.isnan(z[1]))
+
     def test_candidate_budget_preserves_previous_contacts(self):
         sampler = SurfaceSampler(self.mesh)
         result = sampler.sample(np.array([[1.8, .2], [.2, 1.8], [1., 1.]]), max_candidates=2)
