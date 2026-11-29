@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.buildings.rail_station import StationHall
 from outshine.terrain.ground_surface import route_area
 from outshine.transport.bridges import WaterCrossing
 from outshine.transport.elevated_rail import plan_elevated_rail
@@ -13,6 +14,7 @@ from outshine.transport.water_span import WaterSpan
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble, terrain_grid, terrain_height
 from outshine.world.scene import support_height
+from shapely.affinity import rotate
 
 
 class ElevatedRailTest(unittest.TestCase):
@@ -471,11 +473,51 @@ class ElevatedRailTest(unittest.TestCase):
                 if abs(x) < 15.0:
                     ceiling = support_height(world["bridge deck"], (x, y)).max()
                     self.assertGreaterEqual(ceiling - head, 5.4)
-        self.assertTrue(world.surface_platforms)
+        (raised,) = world.surface_platforms
+        self.assertTrue(raised.boarding_edges)
+        for x in np.linspace(-24, 24, 193):
+            self.assertAlmostEqual(support_height(world["paving"], (x, 0)).max(), 1.332)
 
         source.features.pop()
         unproven = assemble(source, 50)
         self.assertEqual(support_height(unproven["rail ballast"], (0, 3)).size, 0)
+
+    def test_open_air_platform_keeps_its_crop_edges_open(self):
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                (
+                    "transportation",
+                    shapely.LineString([(-70, 3), (70, 3)]),
+                    {"class": "rail", "subclass": "rail"},
+                ),
+                (
+                    "transportation",
+                    shapely.box(-60, -1.25, 60, 1.25),
+                    {"class": "path", "subclass": "platform"},
+                ),
+            ],
+        )
+        world = assemble(source, 48)
+        (platform,) = world.surface_platforms
+        for x in (-45.0, 0.0, 45.0):
+            self.assertAlmostEqual(support_height(world["paving"], (x, 0)).max(), 1.332)
+        self.assertGreater(sum(edge.length for edge in platform.boarding_edges), 80.0)
+        self.assertTrue(
+            platform.retaining_edge.intersection(
+                shapely.box(-48, -48, 48, 48).boundary
+            ).is_empty
+        )
+
+    def test_oblique_station_portals_leave_the_walkway_open(self):
+        def station_axis(shape):
+            return rotate(shape, 29, origin=(0, 0))
+
+        outline = station_axis(shapely.box(-20, -10, 20, 10))
+        route = station_axis(shapely.LineString([(-21, 0), (21, 0)]))
+        opening = outline.intersection(route.buffer(2), grid_size=1e-6)
+        hall = StationHall(opening, opening, 0, 6, roof=opening)
+        self.assertTrue(hall.solid_below(outline).disjoint(route.buffer(0.6)))
 
     def test_station_shares_ballast_across_grade_corrected_tracks(self):
         centres = (-1.5, 1.5)

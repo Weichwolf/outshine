@@ -57,6 +57,9 @@ class StationHall:
     def rail_space(self):
         return self.ballast if self.approach_space is None else self.approach_space
 
+    def solid_below(self, outline):
+        return outline.difference(self.openings, grid_size=1e-6)
+
     supports = ()
 
     def soffit(self, xy):
