@@ -1,12 +1,78 @@
 import unittest
+from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.transport.viaducts import SLAB_DEPTH, draw_viaduct, local_viaducts
-from outshine.world.mesh import Meshes
+from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
+from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
+from outshine.transport.viaducts import (
+    LOWER_CLEARANCE,
+    SLAB_DEPTH,
+    draw_viaduct,
+    local_viaducts,
+    viaduct_columns,
+)
+from outshine.world.mesh import Meshes, assemble
 
 
 class ViaductTest(unittest.TestCase):
+    def test_rail_under_a_road_deck_keeps_headroom_and_its_surface_approaches(self):
+        footprint = shapely.box(-40, -8, 40, 8)
+        rail = shapely.LineString([(0, -58), (0, 58)])
+        features = [
+            (
+                "transportation",
+                footprint,
+                {"class": "bridge", "brunnel": "bridge", "layer": 1},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(-40, 0), (40, 0)]),
+                {"class": "secondary", "brunnel": "bridge", "layer": 1},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(-40, 3), (40, 3)]),
+                {
+                    "class": "path",
+                    "subclass": "footway",
+                    "brunnel": "bridge",
+                    "layer": 1,
+                },
+            ),
+            ("transportation", rail, {"class": "rail", "subclass": "rail"}),
+        ]
+        source = SimpleNamespace(features=features, height=lambda xy: np.zeros(len(xy)))
+        [deck] = local_viaducts(features, shapely.box(-61, -61, 61, 61), source.height)
+        world = assemble(source, 61, [deck])
+        ballast = indexed_surface_elevations(world["rail ballast"])
+        stations = np.linspace(-57, 57, 229)
+        xy = np.column_stack((np.zeros_like(stations), stations))
+        z = ballast(xy)
+        self.assertTrue(np.isfinite(z).all())
+        self.assertLessEqual(np.max(abs(np.diff(z))) / 0.5, MAXIMUM_RAIL_GRADE + 1e-6)
+        under = np.abs(stations) <= 8
+        headroom = deck.soffit(xy[under]) - z[under] - RAIL_TOP_ABOVE_BED
+        self.assertGreaterEqual(headroom.min(), LOWER_CLEARANCE["rail"] - 1e-6)
+        walk_sample = np.array([[0, 3]])
+        walk = indexed_surface_elevations(world["paving"])
+        np.testing.assert_allclose(walk(walk_sample), deck.height(walk_sample))
+        if "sidewalk" in world:
+            sidewalk = indexed_surface_elevations(world["sidewalk"])
+            self.assertFalse(np.isfinite(sidewalk(walk_sample)).any())
+        for _, support in viaduct_columns(deck):
+            self.assertFalse(
+                np.isfinite(ballast([[support.centroid.x, support.centroid.y]])[0])
+            )
+
+        low = replace(deck, elevation=SLAB_DEPTH + 3)
+        blocked = assemble(source, 61, [low])
+        sample = indexed_surface_elevations(blocked["rail ballast"])
+        self.assertTrue(np.isfinite(sample(np.array([[0, -25], [0, 25]]))).all())
+        self.assertFalse(np.isfinite(sample(np.array([[0, 0]]))[0]))
+
     def test_shared_deck_carries_both_motorway_lanes_above_crossing_road(self):
         outline = shapely.box(-40, -8, 40, 8)
         lanes = [shapely.LineString([(-40, y), (40, y)]) for y in [-3.8, 3.8]]

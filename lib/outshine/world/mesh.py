@@ -107,7 +107,7 @@ from outshine.transport.tram_rails import (
     street_tram_surfaces,
 )
 from outshine.transport.tram_routes import tram_routes
-from outshine.transport.viaducts import draw_viaduct
+from outshine.transport.viaducts import Viaduct, draw_viaduct
 from outshine.water.shore_grade import SHORE_REACH_M, bridge_revetments, shore_grade
 from outshine.water.water_surface import (
     clipped_water,
@@ -961,15 +961,15 @@ def ground_surfaces(
         earthworks.extend(
             (approach, "rail ballast") for approach in rail_approaches.values()
         )
-    rail_reservations = [
+    rail_obstacles = [
         bodies,
-        reserved_decks,
         junction_area,
         *structures,
         *(item.footprint for item, _ in earthworks),
         *(stair.footprint for stair in stairs),
         *(pier for deck in rail_decks for pier in deck.supports),
     ]
+    rail_reservations = [reserved_decks, *rail_obstacles]
     rail_courses = getattr(source, "surface_rail_courses", ())
     level_crossings = (
         plan_level_crossings(
@@ -1018,12 +1018,20 @@ def ground_surfaces(
         source.features,
         extent,
         height,
-        blocked=[*rail_reservations, *rail_road_reservations, crossing_cuts],
+        blocked=[
+            *rail_obstacles,
+            cuts,
+            *(deck.footprint for deck in crossings),
+            *(deck.footprint for deck in viaducts if not isinstance(deck, Viaduct)),
+            *rail_road_reservations,
+            crossing_cuts,
+        ],
         platforms=platforms,
         tunnels=(*tunnels, *(p.bore for p in meshes.pedestrian_tunnels)),
         decks=rail_decks,
         routes=getattr(source, "surface_rail_lines", None),
         courses=rail_courses,
+        overpasses=tuple(deck for deck in viaducts if isinstance(deck, Viaduct)),
     )
     if rail_courses and graph is not None and graph.portals:
         meshes.rail_tunnels = plan_rail_tunnels(
@@ -1739,6 +1747,11 @@ def assemble(
                     )
                     if is_outline or id(geom) in viaduct.carriageways:
                         clipped = clipped.difference(viaduct.footprint)
+                    if material == "sidewalk":
+                        assigned = shapely.union_all(
+                            [area for key, area in viaduct.walks if key == id(geom)]
+                        )
+                        clipped = clipped.difference(assigned)
             if bridge or level:
                 # An unfitted DEM cap has no vertical clearance through a deck.
                 for upper, footprint in deck_levels:

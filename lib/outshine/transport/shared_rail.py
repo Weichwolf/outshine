@@ -39,12 +39,14 @@ def _clip_axes(axes, domain):
     ]
 
 
-def _fit_switch_bed(outline, layout, axes, height, tunnels):
+def _fit_switch_bed(outline, layout, axes, height, tunnels, overpasses):
     hardware = plan_switch_hardware(layout, axes, outline)
     if hardware is None:
         return None
     try:
-        mesh, _ = fit_shared_ballast(outline, axes, height, tunnels)
+        mesh, _ = fit_shared_ballast(
+            outline, axes, height, tunnels, overpasses=overpasses
+        )
         surface = SurfaceSampler(mesh, xy_tolerance_m=3e-6, height_tolerance_m=4e-6)
     except ValueError:
         return None
@@ -92,7 +94,9 @@ def _local_switch_outlines(turnouts, allowed, blocked, covered):
                 yield replace(switch, main=local[0], branch=local[1]), part
 
 
-def _recover_switch_beds(layout, allowed, blocked, height, tunnels, claimed):
+def _recover_switch_beds(
+    layout, allowed, blocked, height, tunnels, claimed, overpasses
+):
     covered = shapely.union_all([t.footprint.difference(t.openings) for t in tunnels])
     fixed = shapely.union_all([bed.formation.footprint for bed in claimed])
     fitted = []
@@ -117,7 +121,7 @@ def _recover_switch_beds(layout, allowed, blocked, height, tunnels, claimed):
         group = TrackLayout(
             (), (*(turn for bed in neighbours for turn in bed.layout.turnouts), switch)
         )
-        bed = _fit_switch_bed(footprint, group, group.axes, height, tunnels)
+        bed = _fit_switch_bed(footprint, group, group.axes, height, tunnels, overpasses)
         if bed is not None:
             replaced = {id(item) for item in neighbours}
             fitted = [item for item in fitted if id(item) not in replaced]
@@ -125,7 +129,9 @@ def _recover_switch_beds(layout, allowed, blocked, height, tunnels, claimed):
     return fitted
 
 
-def shared_tunnel_rails(candidates, courses, allowed, blocked, tunnels, height):
+def shared_tunnel_rails(
+    candidates, courses, allowed, blocked, tunnels, height, *, overpasses=()
+):
     beds = shapely.buffer(
         candidates, BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"
     )
@@ -149,8 +155,10 @@ def shared_tunnel_rails(candidates, courses, allowed, blocked, tunnels, height):
         local_axes = axes[shapely.covered_by(axes, boundary)]
         if len(local_axes) < 2:
             continue
-        bed = _fit_switch_bed(outline, layout, local_axes, height, tunnels)
+        bed = _fit_switch_bed(outline, layout, local_axes, height, tunnels, overpasses)
         if bed is not None:
             result.append(bed)
-    recovered = _recover_switch_beds(layout, allowed, blocked, height, tunnels, result)
+    recovered = _recover_switch_beds(
+        layout, allowed, blocked, height, tunnels, result, overpasses
+    )
     return [bed.product() for bed in (*result, *recovered)]

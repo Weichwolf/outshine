@@ -11,20 +11,28 @@ from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.transport.bridge_passages import route_sections
 from outshine.transport.elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
-from outshine.transport.passage_pavement import PavementProfile, profile_triangles
+from outshine.transport.passage_pavement import (
+    PavementProfile,
+    profile_triangles,
+    triangle_weights,
+)
 from outshine.transport.rail_approaches import (
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
     RailFormation,
     rail_neighbors,
 )
-from outshine.transport.rail_ballast import tunnel_roof_contacts
+from outshine.transport.rail_ballast import (
+    overpass_ballast_limits,
+    tunnel_roof_contacts,
+)
 from outshine.transport.rail_hardware import (
     RailRecipe,
     bake_rail_sleepers,
     build_rail_hardware,
 )
 from outshine.transport.shared_rail import shared_tunnel_rails
+from outshine.transport.viaducts import viaduct_columns
 
 PLATFORM_SLEEPER_MARGIN_M = 0.10
 
@@ -38,7 +46,7 @@ def profile_floor(cells, tunnels):
     return np.maximum(np.r_[-np.inf, floor], np.r_[floor, -np.inf])
 
 
-def fit_ballast(station, sections, prior, floor):
+def fit_ballast(station, sections, prior, floor, overpasses=()):
     count = len(station)
     index = np.arange(count)
     edges = np.c_[index[:-1], index[1:]]
@@ -69,6 +77,19 @@ def fit_ballast(station, sections, prior, floor):
             MAXIMUM_GRADE_CHANGE * (steps[:-1] + steps[1:]) / 2,
         ),
     ]
+    limits = [(float(z) if np.isfinite(z) else None, None) for z in floor]
+    if overpasses:
+        triangles = xyz[faces]
+        surface = shapely.STRtree(shapely.polygons(triangles))
+        for face, xy, ceiling in overpass_ballast_limits(overpasses, surface):
+            batches.append(
+                (faces[face] // 2, triangle_weights(triangles[face], xy), ceiling)
+            )
+        if any(floor[i] > prior[i] for i in (0, -1)):
+            return None
+        limits[0] = (prior[0], prior[0])
+        limits[-1] = (prior[-1], prior[-1])
+    limits.extend([(0, None)] * count)
     rows, columns, data, rhs = [], [], [], []
     offset = 0
     for indices, weights, bounds in batches:
@@ -81,8 +102,6 @@ def fit_ballast(station, sections, prior, floor):
         (np.concatenate(data), (np.concatenate(rows), np.concatenate(columns))),
         shape=(offset, 2 * count),
     ).tocsr()
-    limits = [(float(z) if np.isfinite(z) else None, None) for z in floor]
-    limits.extend([(0, None)] * count)
     fit = linprog(
         np.r_[np.zeros(count), np.ones(count)],
         A_ub=matrix,
@@ -120,11 +139,13 @@ def _surface_lines(features, extent, decks, routes):
     return shapely.get_parts(shapely.line_merge(shapely.MultiLineString(lines)))
 
 
-def _fit_formation(layout, height, tunnels, platform=None):
+def _fit_formation(layout, height, tunnels, platform, overpasses):
     station, sections, cells, footprint = layout
     centre = sections.mean(axis=1)
     floor = profile_floor(cells, tunnels)
-    mesh = fit_ballast(station, sections, height(centre) + BALLAST_DEPTH, floor)
+    mesh = fit_ballast(
+        station, sections, height(centre) + BALLAST_DEPTH, floor, overpasses
+    )
     if mesh is None:
         return None
     hardware, _ = build_rail_hardware(centre, 0.0)
@@ -160,7 +181,15 @@ def _fit_formation(layout, height, tunnels, platform=None):
 
 
 def _fit_independent_tracks(
-    candidates, blocked, occupied, height, tunnels, platforms, *, spread_miters=False
+    candidates,
+    blocked,
+    occupied,
+    height,
+    tunnels,
+    platforms,
+    overpasses,
+    *,
+    spread_miters=False,
 ):
     rejected, fitted = [], []
     for line in sorted(candidates, key=lambda part: (-part.length, part.wkb)):
@@ -181,21 +210,35 @@ def _fit_independent_tracks(
         if footprint.intersection(occupied).area > 1e-6:
             rejected.append(line)
             continue
-        product = _fit_formation((*layout[:-1], footprint), height, tunnels, contact)
+        overhead = tuple(
+            deck for deck in overpasses if deck.footprint.intersects(footprint)
+        )
+        product = _fit_formation(
+            (*layout[:-1], footprint), height, tunnels, contact, overhead
+        )
         if product is not None:
             fitted.append(product)
             occupied = occupied.union(footprint, grid_size=1e-6)
+        elif overhead:
+            obstruction = shapely.union_all([deck.footprint for deck in overhead])
+            rejected.extend(
+                _track_parts(line.difference(obstruction.buffer(BALLAST_WIDTH / 2)))
+            )
     return fitted, rejected, occupied
 
 
-def _parts_in_clearance(lines, clearance):
+def _track_parts(geometry):
     return [
         part
-        for part in shapely.get_parts(shapely.intersection(lines, clearance))
+        for part in shapely.get_parts(geometry)
         if part.geom_type == "LineString"
         and part.is_simple
         and part.length >= BALLAST_WIDTH
     ]
+
+
+def _parts_in_clearance(lines, clearance):
+    return _track_parts(shapely.intersection(lines, clearance))
 
 
 def plan_surface_rail(
@@ -209,11 +252,21 @@ def plan_surface_rail(
     routes=None,
     courses=(),
     platforms=None,
+    overpasses=(),
 ):
     lines = _surface_lines(features, extent, decks, routes)
     if not len(lines):
         return ()
-    blocked = shapely.union_all(blocked)
+    blocked = shapely.union_all(
+        [
+            *blocked,
+            *(
+                deck.footprint.difference(deck.lower_routes, grid_size=1e-6)
+                for deck in overpasses
+            ),
+            *(column for deck in overpasses for _, column in viaduct_columns(deck)),
+        ]
+    )
     half = BALLAST_WIDTH / 2
     allowed = extent.buffer(-half).difference(blocked.buffer(half))
     platforms = shapely.Polygon() if platforms is None else platforms
@@ -243,18 +296,26 @@ def plan_surface_rail(
                 shared_blocked,
                 tunnels,
                 height,
+                overpasses=overpasses,
             )
         )
         occupied = shapely.union_all([formation.footprint for formation, _ in found])
     fitted, rejected, occupied = _fit_independent_tracks(
-        candidates, blocked, occupied, height, tunnels, platforms
+        candidates, blocked, occupied, height, tunnels, platforms, overpasses
     )
     found.extend(fitted)
     if rejected:
         keep = centre_space.difference(occupied.buffer(half))
         parts = _parts_in_clearance(rejected, keep)
         recovered, _, _ = _fit_independent_tracks(
-            parts, blocked, occupied, height, tunnels, platforms, spread_miters=True
+            parts,
+            blocked,
+            occupied,
+            height,
+            tunnels,
+            platforms,
+            overpasses,
+            spread_miters=True,
         )
         found.extend(recovered)
     return found
