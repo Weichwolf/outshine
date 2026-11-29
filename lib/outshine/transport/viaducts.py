@@ -20,6 +20,7 @@ from outshine.terrain.ground_surface import (
 from outshine.transport.bridge_truss import draw_double_deck_truss
 from outshine.transport.bridges import (
     DECK_EDGE_ALIGNMENT,
+    edge_girders,
     edge_guards,
     mapped_bridge_outlines,
     slab,
@@ -77,16 +78,23 @@ class Viaduct:
         transversal = self.direction[::-1] * [-1, 1]
         return self.direction * self.grade + transversal * self.cross_grade
 
-    def height(self, points):
+    def _surface_height(self, points, underside):
         xy = np.asarray(points)
         height = self.elevation + (xy - self.origin) @ self.gradient
+        if underside:
+            height -= SLAB_DEPTH
         for approach in self.shore_approaches:
             samples = approach.heights(xy.reshape(-1, 2)).reshape(height.shape)
+            if underside:
+                samples -= approach.slab_depth
             height = np.where(np.isfinite(samples), samples, height)
         return height
 
+    def height(self, points):
+        return self._surface_height(points, False)
+
     def soffit(self, points):
-        return self.height(points) - SLAB_DEPTH
+        return self._surface_height(points, True)
 
     @property
     def lower_reservation(self):
@@ -603,15 +611,19 @@ def draw_viaduct(
     for shore in deck.shore_approaches:
         _draw_shore(meshes, shore, paved, walks)
         if shore.source_layer is not None:
-            edge_guards(
-                meshes,
-                shapely.orient_polygons(shore.footprint),
-                deck,
-                shore.joins,
-                all_edges=True,
-                join_corners=True,
-                section_length=1.8,
-            )
+            shore_outline = shapely.orient_polygons(shore.footprint)
+            if shore.slab_depth < SLAB_DEPTH:
+                edge_girders(meshes, shore_outline, deck, shore.joins)
+            else:
+                edge_guards(
+                    meshes,
+                    shore_outline,
+                    deck,
+                    shore.joins,
+                    all_edges=True,
+                    join_corners=True,
+                    section_length=1.8,
+                )
         flat = flat.difference(shore.footprint, grid_size=1e-6)
     for piece in polygons(flat):
         slab(

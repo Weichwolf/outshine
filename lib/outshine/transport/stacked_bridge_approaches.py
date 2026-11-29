@@ -43,6 +43,7 @@ class StackedBridgeApproach:
     source_layer: int | None = None
     source_axis: shapely.LineString | None = None
     supports: tuple = ()
+    slab_depth: float = SLAB_DEPTH
 
     @cached_property
     def heights(self):
@@ -90,11 +91,11 @@ def _shore_links(deck, rows, contacts, origin, direction):
             break
 
 
-def _retaining_wall(mesh, earthworks, ground):
+def _retaining_wall(mesh, earthworks, ground, slab_depth=SLAB_DEPTH):
     edge = mesh.vertices[_sorted_boundary(mesh.triangles)]
     mids = shapely.points(edge[:, :, :2].mean(axis=1))
     edge = edge[shapely.dwithin(mids, earthworks.boundary, 2e-6)].copy()
-    edge[:, :, 2] -= SLAB_DEPTH
+    edge[:, :, 2] -= slab_depth
     bottom = edge.copy()
     bottom[:, :, 2] = ground.height(bottom[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
     valid = np.isfinite(bottom[:, :, 2]).all(axis=1)
@@ -239,8 +240,8 @@ def stacked_approach_clearances(decks):
                 if role is None or not len(indices):
                     continue
                 triangles = points[indices].copy()
-                triangles[:, :, 2] -= SLAB_DEPTH
+                triangles[:, :, 2] -= approach.slab_depth
                 height = (
                     VEHICLE_CLEARANCE_M if role == "road" else LOWER_CLEARANCE["path"]
                 )
-                yield ClearanceCut(triangles, height + SLAB_DEPTH)
+                yield ClearanceCut(triangles, height + approach.slab_depth)

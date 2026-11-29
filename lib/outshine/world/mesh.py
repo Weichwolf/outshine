@@ -2251,6 +2251,7 @@ def assemble(
         for way in deck.carriageways
     }
     upper_links = {}
+    fitted_ramp_axes = {}
     for deck in viaducts:
         if not isinstance(deck, Viaduct):
             continue
@@ -2258,6 +2259,7 @@ def assemble(
             if approach.source_axis is not None:
                 ribbon = approach.source_axis.buffer(0.01, cap_style="flat")
                 level = approach.source_layer
+                fitted_ramp_axes.setdefault(level, []).append(approach.source_axis)
                 upper_links[level] = upper_links.get(level, shapely.Polygon()).union(
                     ribbon
                 )
@@ -2315,6 +2317,11 @@ def assemble(
             material = "sidewalk" if prop.get("class") == "path" else "road"
             bridge = prop.get("brunnel") == "bridge"
             level = prop.get("layer", 1 if bridge else 0)
+            if prop.get("class") == "bridge" and any(
+                geometry.intersection(axis).length >= 0.8 * axis.length
+                for axis in fitted_ramp_axes.get(level, ())
+            ):
+                continue
             if (
                 bridge
                 and level in upper_links

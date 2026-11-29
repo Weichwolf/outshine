@@ -147,7 +147,7 @@ def _patch_contacts(index, xy, faces, area):
     return points, _contact_matrix(xy, faces, face[owner], points)
 
 
-def _floor_constraints(surface, ground, anchors, lower, water, source):
+def _floor_constraints(surface, ground, anchors, lower, water, source, slab_depth):
     xy, faces = surface.vertices[:, :2], surface.triangles
     panels = shapely.polygons(xy[faces])
     index = shapely.STRtree(panels)
@@ -165,14 +165,14 @@ def _floor_constraints(surface, ground, anchors, lower, water, source):
         probes, equations = _patch_contacts(index, xy, faces, area)
         water_z = body.heights(source, probes)
         systems.append(equations)
-        thresholds.append(water_z + CHANNEL_CLEARANCE_M + SLAB_DEPTH)
+        thresholds.append(water_z + CHANNEL_CLEARANCE_M + slab_depth)
         distance = shapely.distance(shapely.points(xy), area)
-        span = float(np.median(water_z)) + CHANNEL_CLEARANCE_M + SLAB_DEPTH + 3.1
+        span = float(np.median(water_z)) + CHANNEL_CLEARANCE_M + slab_depth + 3.1
         prior = np.maximum(prior, span - 0.055 * distance)
     for area, clearance, _ in lower:
         probes, equations = _patch_contacts(index, xy, faces, area)
         systems.append(equations)
-        thresholds.append(ground.height(probes) + clearance + SLAB_DEPTH + 0.15)
+        thresholds.append(ground.height(probes) + clearance + slab_depth + 0.15)
     return panels, prior, vstack(systems, format="csc"), np.concatenate(thresholds)
 
 
@@ -236,7 +236,16 @@ def _curvature_cost(xy, faces, centres, coefficients):
 
 
 def fit_bridge_surface(
-    surface, axes, road_limits, anchor_edges, lower, water, ground, source
+    surface,
+    axes,
+    road_limits,
+    anchor_edges,
+    lower,
+    water,
+    ground,
+    source,
+    *,
+    slab_depth=SLAB_DEPTH,
 ):
     xy, faces = surface.vertices[:, :2], surface.triangles
     anchor = shapely.union_all(anchor_edges)
@@ -248,7 +257,7 @@ def fit_bridge_surface(
     ):
         return None
     panels, target, floor, minimum = _floor_constraints(
-        surface, ground, anchor, lower, water, source
+        surface, ground, anchor, lower, water, source, slab_depth
     )
     coefficients = _gradient_weights(xy, faces)
     centres = xy[faces].mean(axis=1)

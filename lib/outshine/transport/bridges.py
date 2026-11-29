@@ -219,6 +219,16 @@ def edge_guards(
             slab(meshes, "bridge metal", post, lambda xy: height(xy) + 1.05, depth)
 
 
+def edge_girders(meshes, polygon, span, openings):
+    rails = guard_segments(polygon, None, openings, None)
+    chains = shapely.line_merge(shapely.MultiLineString(list(rails)), directed=True)
+    bands = shapely.buffer(chains, 0.18, cap_style="flat", join_style="mitre")
+    bands = bands.intersection(polygon.buffer(-2e-5, join_style="mitre"))
+    bands = bands.difference(shapely.union_all(openings).buffer(0.20))
+    for band in polygons(shapely.segmentize(bands, 1.8)):
+        slab(meshes, "bridge metal", band, lambda xy: span.height(xy) + 1.05, 1.25)
+
+
 def opens_deck_side(edges, span):
     for edge in edges:
         for line in shapely.get_parts(edge):

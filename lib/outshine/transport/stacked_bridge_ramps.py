@@ -1,6 +1,7 @@
 """Fit ramp surfaces between mapped elevated and at-grade road ports."""
 
 from dataclasses import replace
+from itertools import product
 
 import numpy as np
 import shapely
@@ -22,13 +23,14 @@ from outshine.transport.surface import close_surface
 from outshine.transport.viaducts import PIER_RADIUS_M, SLAB_DEPTH, carried_clearance
 
 LOCAL_LANE_WIDTH_M = 3.0
+EDGE_GIRDER_SLAB_DEPTH_M = 0.5
 
 
-def _uses_lower_clearance(top, lower):
+def _uses_lower_clearance(top, lower, slab_depth):
     points = top.vertices[top.triangles]
     plan = shapely.polygons(points[:, :, :2])
     index = shapely.STRtree(plan)
-    reserve = SLAB_DEPTH + carried_clearance(lower.tracks)
+    reserve = slab_depth + carried_clearance(lower.tracks)
     flat = lower.footprint
     for approach in lower.shore_approaches:
         flat = flat.difference(approach.footprint)
@@ -85,7 +87,9 @@ def _ramp_supports(source, axis, footprint, earthworks, low_roads, lower):
     )
 
 
-def _fit_ramp(source, upper, lower, axis, ground_tail, ramp, width, grade, grid):
+def _fit_ramp(
+    source, upper, lower, axis, ground_tail, ramp, width, grade, grid, slab_depth
+):
     strip = route_area(axis, width)
     footprint = strip.difference(upper.footprint)
     seam = strip.intersection(upper.footprint.boundary)
@@ -120,10 +124,11 @@ def _fit_ramp(source, upper, lower, axis, ground_tail, ramp, width, grade, grid)
             (),
             ground,
             source,
+            slab_depth=slab_depth,
         )
-        if top is None or not _uses_lower_clearance(top, lower):
+        if top is None or not _uses_lower_clearance(top, lower, slab_depth):
             return None
-        solid = close_surface(top, SLAB_DEPTH)
+        solid = close_surface(top, slab_depth)
     except ValueError:
         return None
     earthworks = (
@@ -138,10 +143,11 @@ def _fit_ramp(source, upper, lower, axis, ground_tail, ramp, width, grade, grid)
         (tie, seam),
         top,
         solid,
-        _retaining_wall(top, earthworks, ground),
+        _retaining_wall(top, earthworks, ground, slab_depth),
         ramp.layer,
         shapely.LineString(ramp.points),
         _ramp_supports(source, axis, footprint, earthworks, lower_routes, lower),
+        slab_depth=slab_depth,
     )
 
 
@@ -191,32 +197,30 @@ def fit_stacked_bridge_ramps(source, deck, lower, vertices, quads):
             and widest > lanes * LOCAL_LANE_WIDTH_M
         ):
             widths.append(lanes * LOCAL_LANE_WIDTH_M)
-        for width in widths:
-            for length in sorted(
-                {reach, min(reach, 18.0), min(reach, 8.0)}, reverse=True
+        lengths = sorted({reach, min(reach, 18.0), min(reach, 8.0)}, reverse=True)
+        for depth, width, length in product(
+            (SLAB_DEPTH, EDGE_GIRDER_SLAB_DEPTH_M), widths, lengths
+        ):
+            tail = substring(street, 0, length)
+            axis = shapely.LineString(
+                np.vstack((start, ramp.points, np.asarray(tail.coords)[1:]))
+            )
+            option = _fit_ramp(
+                source,
+                deck,
+                lower,
+                axis,
+                tail,
+                ramp,
+                width,
+                GRADE_LIMITS[tags["class"]],
+                grid,
+                depth,
+            )
+            if option is not None and not any(
+                option.footprint.intersection(other.footprint).area > 1e-7
+                for other in fitted
             ):
-                tail = substring(street, 0, length)
-                axis = shapely.LineString(
-                    np.vstack((start, ramp.points, np.asarray(tail.coords)[1:]))
-                )
-                option = _fit_ramp(
-                    source,
-                    deck,
-                    lower,
-                    axis,
-                    tail,
-                    ramp,
-                    width,
-                    GRADE_LIMITS[tags["class"]],
-                    grid,
-                )
-                if option is not None and not any(
-                    option.footprint.intersection(other.footprint).area > 1e-7
-                    for other in fitted
-                ):
-                    fitted.append(option)
-                    break
-            else:
-                continue
-            break
+                fitted.append(option)
+                break
     return replace(deck, shore_approaches=tuple(fitted)) if fitted else deck
