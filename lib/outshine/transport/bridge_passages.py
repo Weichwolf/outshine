@@ -116,7 +116,9 @@ def transverse_contacts(line, crossings, water):
                 yield i, a, b
 
 
-def route_sections(line, width, *, keep_knots=True, spread_miters=False):
+def route_sections(
+    line, width, *, keep_knots=True, spread_miters=False, width_profile=None
+):
     source_edges = np.diff(np.asarray(line.coords), axis=0)
     source_lengths = np.linalg.norm(source_edges, axis=1)
     knots = np.r_[0, source_lengths.cumsum()]
@@ -149,9 +151,12 @@ def route_sections(line, width, *, keep_knots=True, spread_miters=False):
     side = np.vstack(
         (lateral[0], (lateral[:-1] + lateral[1:]) / cosine[:, None], lateral[-1])
     )
+    span = width
+    if width_profile is not None:
+        span = np.interp(station, *width_profile)[:, None, None]
     sections = np.round(
         xy[:, None, :]
-        + (width / 2) * np.array([1, -1])[None, :, None] * side[:, None, :],
+        + (span / 2) * np.array([1, -1])[None, :, None] * side[:, None, :],
         6,
     )
     corners = profile_vertices(sections).reshape(-1, 2)[
