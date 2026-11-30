@@ -772,7 +772,7 @@ def weathered_sandstone(rng, fine, grain):
 
 @cache
 def ground_detail(name):
-    seed = (
+    materials = (
         "asphalt",
         "stone",
         "concrete",
@@ -834,13 +834,17 @@ def ground_detail(name):
         SALT_ROAD,
         CYPRESS_LITTER,
         SERRA_SANDSTONE_DETAIL,
-        "vault brick",
-        "non-slip steel plate",
-        "limestone ashlar",
-    ).index(name)
-    # These materials were introduced independently with committed seeds.
-    seed = {"vault brick": 55, "non-slip steel plate": 56, "limestone ashlar": 57}.get(
-        name, seed
+    )
+    # Retain the established infrastructure seeds alongside the natural materials.
+    infrastructure_seeds = {
+        "terrazzo": 46,
+        "tactile pavers": 47,
+        "vault brick": 48,
+        "non-slip steel plate": 49,
+        "limestone ashlar": 50,
+    }
+    seed = (
+        infrastructure_seeds[name] if name in infrastructure_seeds else materials.index(name)
     )
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
