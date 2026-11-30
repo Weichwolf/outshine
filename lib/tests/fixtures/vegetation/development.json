@@ -2655,6 +2655,59 @@
         "The hillside photo shows the local plant community and has no geodetic camera position. The uphill cameras are an independent view of the same coastal massif.",
         "Regional flora references describe possible assemblages and give no count or position for individual shrubs in the capture."
       ]
+    },
+    {
+      "id": "my-danum-valley-lowland-rainforest",
+      "continent": "Asia",
+      "name": "Danum Valley Conservation Area",
+      "stratum": "Bornean lowland dipterocarp forest with patchy broad-leaved understory",
+      "latitude": 4.965441232284821,
+      "longitude": 117.79739046943172,
+      "partition": "development",
+      "capture": "development/danum.json",
+      "views": [
+        "Danum-ForestTrail",
+        "Danum-ForestTrailStep",
+        "Danum-Understory"
+      ],
+      "walk": "Danum-ForestWalk",
+      "reference_photos": [
+        {
+          "date": "2014-03-21",
+          "url": "https://commons.wikimedia.org/wiki/File:Dipterocarp_Forest_at_Danum_Valley_%2813997742647%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/35/Dipterocarp_Forest_at_Danum_Valley_%2813997742647%29.jpg",
+          "sha256": "a24eeacb4622ae6a12272c021ca9eb0963d47cb01169b215864b026b97147a41",
+          "author": "Mike Prince",
+          "license": "CC BY 2.0",
+          "use": "Compare the overlapping crown layers, climbers and emergent trees of the valley forest."
+        },
+        {
+          "date": "2014-03-21",
+          "url": "https://commons.wikimedia.org/wiki/File:Dipterocarp_Forest_at_Danum_Valley_%2814181741692%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4d/Dipterocarp_Forest_at_Danum_Valley_%2814181741692%29.jpg",
+          "sha256": "05897da8f35d713221b9152ca837d40c7e5833ab8574e392729a4e3d71696dfc",
+          "author": "Mike Prince",
+          "license": "CC BY 2.0",
+          "use": "Compare the irregular heights and separation of emergent crowns above the forest layer near the field centre."
+        }
+      ],
+      "habitat_references": [
+        "https://www.searrp.org/location/",
+        "https://pubmed.ncbi.nlm.nih.gov/11605620/",
+        "https://www.nature.com/articles/s43247-022-00564-w",
+        "https://www.verticalgardenpatrickblanc.com/patrick-blanc/portraits?page=23",
+        "https://www.verticalgardenpatrickblanc.com/node/25482?page=6"
+      ],
+      "checks": [
+        "Compare low herb patches, broad sedge fans, and raised drooping leaves against the July 2022 Danum field photographs.",
+        "Check full crown clearance on the fitted unpaved forest path and secure footing across the 7.2 m walk.",
+        "Compare the spread of broad-leaved forms and the low vegetation gaps from the trail and an oblique look into the forest floor."
+      ],
+      "evidence_gaps": [
+        "The photographs constrain forest structure and understory growth forms in the same named conservation area. The exact camera coordinates are unavailable. The fitted trail cameras use a mapped section of the field centre trail grid.",
+        "The scene time uses the reported 17:07 local photo time with a UTC+8 offset and an approximate cloud preset. Individual plants and their positions are procedural.",
+        "The sampled herb forms represent local functional groups. The streambank photos include larger Alocasia beyond the scale of the trail recipe."
+      ]
     }
   ]
 }
