@@ -21,6 +21,20 @@
         "foundation_width_m": 55.31,
         "hanger_pairs": 39
       },
+      "road_access": {
+        "ground_relief_m": 6.87,
+        "mesh_spacing_m": 3,
+        "deck_seat_inset_m": 2,
+        "lower_approach_reach_m": 66,
+        "shoulder_reach_m": 15,
+        "pier_lateral_reserve_m": 0.25,
+        "pier_radius_m": 0.8,
+        "pier_span_m": 24,
+        "footing_depth_m": 1,
+        "minimum_exposed_m": 0.25,
+        "road_clearance_m": 4.8,
+        "clearance_reserve_m": 0.15
+      },
       "references": [
         "https://www.openstreetmap.org/way/325369042/history/8",
         "https://web.archive.org/web/20160304002803id_/http://www.howrahbridgekolkata.gov.in/Bridge_details_middle.htm"
@@ -29,24 +43,10 @@
   ],
   "bridgehead_fit": {
     "radius_m": 480,
-    "ground_relief_m": 6.87,
-    "mesh_spacing_m": 3,
-    "deck_seat_inset_m": 2,
     "expected_lower_way_ids": {
       "east": [521522840],
       "west": [2041452502, 4742773072]
-    },
-    "lower_approach_reach_m": 66,
-    "shoulder_reach_m": 15,
-    "pier_lateral_reserve_m": 0.25,
-    "ramp_pier": {
-      "radius_m": 0.8,
-      "span_m": 24,
-      "footing_depth_m": 1,
-      "minimum_exposed_m": 0.25
-    },
-    "road_clearance_m": 4.8,
-    "clearance_reserve_m": 0.15
+    }
   },
   "bridgehead_profile_cases": {
     "east": {

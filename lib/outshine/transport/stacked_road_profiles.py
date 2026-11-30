@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import clarabel
 import numpy as np
 import shapely
+from scipy.sparse import block_diag, csc_matrix, hstack, vstack
+
 from outshine.contracts import Mesh
 from outshine.transport.road_bridge_networks import (
     APPROACH_SLOPE_SAMPLE_M,
@@ -14,7 +16,6 @@ from outshine.transport.road_bridge_networks import (
     _longitudinal_profile,
     surface_overlay,
 )
-from scipy.sparse import block_diag, csc_matrix, hstack, vstack
 
 
 @dataclass(frozen=True, slots=True)

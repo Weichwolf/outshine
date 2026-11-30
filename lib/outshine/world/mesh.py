@@ -93,6 +93,11 @@ from outshine.transport.bridge_banks import (
 from outshine.transport.bridge_contacts import bank_cuts
 from outshine.transport.bridge_junctions import clip_bank_junctions, junction_pavement
 from outshine.transport.bridge_passages import bridge_terrain
+from outshine.transport.bridgehead_fit import (
+    bridgehead_deck_limit,
+    draw_bridgehead,
+    plan_water_bridgeheads,
+)
 from outshine.transport.bridges import draw_water_crossings, plan_water_crossings, slab
 from outshine.transport.buried_rail import plan_buried_rails
 from outshine.transport.covered_waterways import (
@@ -192,6 +197,7 @@ class Meshes(dict):
     surface_platforms = ()
     road_bridges = ()
     bridge_networks = ()
+    water_bridgeheads = ()
     road_crossing_gaps = ()
     viaduct_stairs = ()
     ramp_rail_conflicts = ()
@@ -846,6 +852,15 @@ def ground_surfaces(
             (apron for deck in meshes.bridge_networks for apron in deck.aprons), extent
         )
     )
+    head_terrain = tuple(
+        clip_bank_junctions((head.terrain for head in meshes.water_bridgeheads), extent)
+    )
+    if head_terrain:
+        replaced = shapely.union_all([patch.footprint for patch in head_terrain])
+        junctions = [
+            *clip_bank_junctions(junctions, extent.difference(replaced)),
+            *head_terrain,
+        ]
     meshes.fords = (
         tuple(
             fit_fords(
@@ -1624,6 +1639,11 @@ def ground_surfaces(
     if cut_banks:
         bridge_cuts = shapely.union_all([bridge_cuts, *cut_banks], grid_size=1e-7)
     footprints = {}
+    if meshes.water_bridgeheads:
+        names[-5] = "fitted lower pavement"
+        footprints[-5] = shapely.union_all(
+            [head.lower_pavement for head in meshes.water_bridgeheads]
+        ).intersection(extent)
     if meshes.terrain_lattice is not None:
         outside = box(*vertices[0, :2], *vertices[-1, :2]).difference(extent)
         if not outside.is_empty:
@@ -1686,6 +1706,7 @@ def ground_surfaces(
             [
                 track_paving,
                 *(c.footprint for c in crossings),
+                *(patch.footprint for patch in head_terrain),
                 *(
                     geom
                     for key, geom in footprints.items()
@@ -1840,6 +1861,7 @@ def ground_surfaces(
     ):
         if name in {
             "bridge approach cut",
+            "fitted lower pavement",
             "rail crossing cut",
             "tunnel opening",
             "outside local terrain",
@@ -2063,6 +2085,31 @@ def assemble(
     crossing_space = shapely.union_all(
         [deck.footprint for deck in (*crossings, *stacked)]
     )
+    deck_limits = {}
+    road_seats = {}
+    bridgehead_claims = {}
+    bridgeheads = []
+    occupied_heads = shapely.Polygon()
+    for crossing in crossings:
+        heads = plan_water_bridgeheads(source, vertices, quads, crossing)
+        if not heads:
+            continue
+        area = shapely.union_all([head.cut.footprint for head in heads])
+        if (
+            sum(head.cut.footprint.area for head in heads) - area.area > 1e-6
+            or occupied_heads.intersection(area).area > 1e-6
+        ):
+            continue
+        occupied_heads = occupied_heads.union(area)
+        deck_limits[crossing.outline_id] = bridgehead_deck_limit(crossing)
+        road_seats[crossing.outline_id] = tuple(
+            head.roads[0].anchors[-1] for head in heads
+        )
+        bridgehead_claims.setdefault(crossing.layer, []).extend(
+            (crossing.footprint, *(head.upper_pavement for head in heads))
+        )
+        bridgeheads.extend(heads)
+    meshes.water_bridgeheads = tuple(bridgeheads)
     meshes.bridge_networks = plan_road_bridge_networks(
         source, vertices, quads, viaducts, water_plan, crossing_space, extent=extent
     )
@@ -2316,8 +2363,17 @@ def assemble(
             for c in crossings
         ]
     bridges = draw_water_crossings(
-        meshes, crossings, bodies, bridge_height, approaches, walk_edges=walk_edges
+        meshes,
+        crossings,
+        bodies,
+        bridge_height,
+        approaches,
+        walk_edges=walk_edges,
+        deck_limits=deck_limits,
+        road_seats=road_seats,
     )
+    for head in meshes.water_bridgeheads:
+        draw_bridgehead(meshes, head)
     lower_decks = {
         deck.footprint: deck
         for deck in viaducts
@@ -2515,6 +2571,9 @@ def assemble(
         if (bridge := passage.bridge) is not None
         for axis in (bridge.upper, bridge.lower)
     }
+    bridgehead_claims = {
+        layer: shapely.union_all(areas) for layer, areas in bridgehead_claims.items()
+    }
     replaced.update(funicular_outlines)
     for name, geom, prop in source.features:
         if (
@@ -2600,6 +2659,8 @@ def assemble(
                 clipped = clipped.buffer(width / 2, cap_style="flat")
             if bridge and level in bridges:
                 clipped = clipped.difference(bridges[level])
+            if bridge and level in bridgehead_claims:
+                clipped = clipped.difference(bridgehead_claims[level])
             if level > 0 and prop.get("subclass") == "platform":
                 clipped = clipped.difference(station_platforms)
             if bridge and (
