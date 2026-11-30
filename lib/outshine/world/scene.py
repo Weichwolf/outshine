@@ -98,6 +98,7 @@ from outshine.transport.bridge_approach import APPROACH_SEARCH, bridge_approache
 from outshine.transport.bridges import plan_water_crossings
 from outshine.transport.viaducts import local_viaducts
 from outshine.vegetation import borneo_understory
+from outshine.vegetation.afromontane_ferns import afromontane_ferns
 from outshine.vegetation.aquatic_plants import (
     REACH_M,
     aquatic_batches,
@@ -1989,6 +1990,9 @@ class ReferenceScene:
             )
         if self.open_cover is not None:
             yield from savanna_woody(self.open_cover, self.local, self.eye[:2], seed)
+            yield from afromontane_ferns(
+                self.open_cover, self.local, self.water_plan, self.eye[:2], seed
+            )
             yield from steppe_shrubs(self.open_cover, self.local, self.eye[:2], seed)
             yield from craters_woodland(self.open_cover, self.local, self.eye[:2], seed)
             yield from mojave_yuccas(self.open_cover, self.local, self.eye[:2], seed)

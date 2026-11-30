@@ -11,8 +11,8 @@ from ..contracts import immutable
 
 FIELDS = ("region", "introduced", "extinct", "doubtful", "source_ids")
 CATALOG_DATA = files(__package__) / "data"
-PILOT_CATALOG = CATALOG_DATA / "species-pilot-3.json"
-PREVIOUS_CATALOGS = tuple(CATALOG_DATA / f"species-pilot-{revision}.json" for revision in (2, 1))
+PILOT_CATALOG = CATALOG_DATA / "species-pilot-4.json"
+PREVIOUS_CATALOGS = tuple(CATALOG_DATA / f"species-pilot-{revision}.json" for revision in (3, 2, 1))
 
 
 def region_code(code):

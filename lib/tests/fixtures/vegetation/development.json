@@ -270,6 +270,41 @@
       "walk": "Karuru-Footpath"
     },
     {
+      "id": "rw-nyungwe-shava",
+      "continent": "Africa",
+      "stratum": "Lower montane riparian forest with spiny tree fern thickets",
+      "latitude": -2.57253538,
+      "longitude": 29.20183418,
+      "partition": "development",
+      "capture": "development/nyungwe-shava.json",
+      "views": [
+        "Nyungwe-Shava-Lower",
+        "Nyungwe-Shava-Upper"
+      ],
+      "reference_photos": [
+        {
+          "date": "2003-10-31",
+          "url": "https://www.zimbabweflora.co.zw/speciesdata/images/10/101250-1.jpg",
+          "sha256": "2649cd6b777031562400aaad6fcf1dde5766e437995d4a0564e75c22d44d3b57",
+          "use": "Species morphology in Bunga Forest, Zimbabwe: curved crowns on narrow caudices and layered pinnules"
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/document/192665",
+        "https://whc.unesco.org/en/list/1697/gallery/",
+        "https://www.zimbabweflora.co.zw/speciesdata/species-record.php?record_id=7601",
+        "https://doi.org/10.1111/jfb.70185"
+      ],
+      "checks": [
+        "Compare the lower montane riparian cover against the open forest and riverside tree ferns in Nyungwe nomination photo 25 from 2015.",
+        "Check that the stands root in mapped forest on the dry banks and leave the road and wetted channel clear."
+      ],
+      "evidence_gaps": [
+        "The two stations use forest ground near the mapped road to Bweyeye. The exact camera pose and the month and day of the 2015 Shava photograph are unresolved.",
+        "The source maps Shava as a named waterway centerline here. River width, individual stem locations and density are unresolved."
+      ]
+    },
+    {
       "id": "np-chitwan-sauraha-rapti",
       "continent": "Asia",
       "stratum": "Subtropical alluvial grassland and seasonally wet Rapti floodplain with wooded margins",
