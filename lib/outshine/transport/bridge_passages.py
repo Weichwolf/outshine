@@ -266,9 +266,37 @@ def water_deck_deficit(overlap, source_triangles, span):
     return (bottom - span.height(xy)).max()
 
 
+def navigation_deck_lift(source, deck, bodies):
+    channel, headroom = deck.navigation
+    protected = channel.intersection(deck.footprint)
+    deficit = -np.inf
+    for body in bodies:
+        overlap = protected.intersection(body.footprint)
+        if overlap.area <= 1e-10:
+            continue
+        vertices, faces = body.mesh(source, overlap)
+        triangles = vertices[faces]
+        areas = shapely.polygons(triangles[:, :, :2])
+        deficit = max(deficit, water_deck_deficit(areas, triangles, deck.span))
+    error = DECK_PROFILE_ERROR_M if deck.span.crown is not None else 0
+    return deficit + headroom + deck.thickness + error
+
+
 def fit_water_clearance(source, decks, floors):
-    eligible = connected_bridge_crossings(source.features, decks) if floors else ()
-    lifts = {}
+    if not floors:
+        return decks
+    connected = {
+        id(deck) for deck in connected_bridge_crossings(source.features, decks)
+    }
+    eligible = [
+        deck for deck in decks if id(deck) in connected or deck.navigation is not None
+    ]
+    bodies = tuple({id(body): body for _, body in floors}.values())
+    lifts = {
+        id(deck): max(0.0, navigation_deck_lift(source, deck, bodies))
+        for deck in eligible
+        if deck.navigation is not None
+    }
     for footprint, body in floors:
         nearby = [c for c in eligible if c.footprint.intersects(footprint)]
         if not nearby:
@@ -289,14 +317,6 @@ def fit_water_clearance(source, decks, floors):
                 else UNDERSIDE_ABOVE_WATER_M
             )
             rise = water_deck_deficit(overlap, water_triangles, deck.span) + freeboard
-            if deck.navigation is not None:
-                channel, headroom = deck.navigation
-                section = shapely.intersection(overlap, channel)
-                deficit = water_deck_deficit(section, water_triangles, deck.span)
-                envelope_error = (
-                    DECK_PROFILE_ERROR_M if deck.span.crown is not None else 0
-                )
-                rise = max(rise, deficit + headroom + envelope_error)
             lift = float(rise + deck.thickness)
             lifts[id(deck)] = max(lift, lifts.get(id(deck), 0.0))
     return [
@@ -608,6 +628,10 @@ def bridge_terrain(
     aligned = align_walkway_profiles(source.features, decks, water)
     if any(a is not d for a, d in zip(aligned, decks, strict=True)):
         decks = fit_water_clearance(source, aligned, floors)
+    fallback = [
+        fitted if original.navigation is not None else original
+        for original, fitted in zip(crossings, decks, strict=True)
+    ]
     fit_banks = bridge_bank_fitter(
         source, decks, domain, water, roads, vertices, terrain
     )
@@ -631,8 +655,8 @@ def bridge_terrain(
     junctions = list(clip_bank_junctions(junctions, domain))
     joined = {id(span) for span in spans}
     decks = [
-        fitted if id(fitted.span) in joined else original
-        for original, fitted in zip(crossings, decks, strict=True)
+        fitted if id(fitted.span) in joined else initial
+        for initial, fitted in zip(fallback, decks, strict=True)
     ]
     decks = bank_walk_openings(source.features, decks, junctions, joined)
     decks = [

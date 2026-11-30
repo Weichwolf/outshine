@@ -1069,6 +1069,10 @@ def draw_water_crossings(
             pier = shapely.LineString(
                 [xy - 0.22 * width * lateral, xy + 0.22 * width * lateral]
             ).buffer(min(2.0, 0.065 * width))
+            if crossing.navigation is not None and pier.intersects(
+                crossing.navigation[0]
+            ):
+                continue
             if crossing.axis is not None and not footprint.covers(pier):
                 continue
             top = lambda points, deck=span, offset=thickness - 0.03: (

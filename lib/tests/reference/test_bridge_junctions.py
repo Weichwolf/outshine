@@ -16,6 +16,7 @@ from outshine.transport.bridges import (
 from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.tram_rails import RAIL_HEAD_RISE_M, RAIL_HEAD_WIDTH_M
 from outshine.transport.water_span import (
+    DECK_PROFILE_ERROR_M,
     WaterBridgeProfile,
     WaterSpan,
     water_bridge_profiles_by_outline,
@@ -58,6 +59,53 @@ def stepped_bridge_source():
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_elevated_span_keeps_its_mapped_navigation_opening(self):
+        river = box(-83, -75, 83, 75)
+        outline = box(-96, -4, 96, 4)
+        bridge = {"brunnel": "bridge", "layer": 2}
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", river, {}),
+                ("waterway", LineString([(0, -75), (0, 75)]), {"id": 82}),
+                ("transportation", outline, bridge | {"class": "bridge", "id": 72}),
+                (
+                    "transportation",
+                    LineString([(-96, 0), (96, 0)]),
+                    bridge | {"class": "primary"},
+                ),
+            ],
+            water_bridge_profiles=water_bridge_profiles_by_outline(
+                [
+                    {
+                        "osm_way": {"id": 7, "tags": {"man_made": "bridge"}},
+                        "navigation": {
+                            "waterway_id": 8,
+                            "width_m": 16,
+                            "headroom_m": 12,
+                        },
+                        "references": ["fixture"],
+                    }
+                ]
+            ),
+        )
+        model = assemble(source, 110, water_plan=[WaterBody(river, 0.5)])
+        vertices, faces = map(np.asarray, model["bridge deck"])
+        vertices[:, 2] *= -1
+        bottom = indexed_surface_elevations((vertices, faces))
+        points = np.stack(
+            np.meshgrid(np.linspace(-7.9, 7.9, 31), np.linspace(-3.9, 3.9, 17)), axis=-1
+        ).reshape(-1, 2)
+        water = indexed_surface_elevations(model["water"])(points)
+        clearance = -bottom(points) - water
+        self.assertTrue(np.isfinite(clearance).all())
+        self.assertGreaterEqual(clearance.min(), 12.0 - 2e-6)
+        self.assertLessEqual(clearance.max(), 12.0 + DECK_PROFILE_ERROR_M)
+
     def test_curved_deck_guards_join_at_corners_and_leave_bank_access_open(self):
         axis = LineString([(-20, 0), (5, 0), (-5, 14), (20, 14)])
         outline = shapely.orient_polygons(
