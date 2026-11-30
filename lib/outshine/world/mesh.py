@@ -2096,6 +2096,7 @@ def assemble(
     )
     deck_limits = {}
     deck_contacts = {}
+    cantilever_banks = {}
     bridgehead_claims = {}
     bridgeheads = []
     occupied_heads = shapely.Polygon()
@@ -2114,6 +2115,9 @@ def assemble(
         deck_contacts[crossing.outline_id] = (
             *(head.roads[0].anchors[-1] for head in heads),
             *(walk.deck_edge for head in heads for walk in head.walks),
+        )
+        cantilever_banks[crossing.outline_id] = tuple(
+            head.cantilever_bank for head in heads if head.cantilever_bank is not None
         )
         bridgehead_claims.setdefault(crossing.layer, []).extend(
             (crossing.footprint, *(head.upper_pavement for head in heads))
@@ -2381,6 +2385,7 @@ def assemble(
         walk_edges=walk_edges,
         deck_limits=deck_limits,
         deck_contacts=deck_contacts,
+        cantilever_banks=cantilever_banks,
     )
     for head in meshes.water_bridgeheads:
         draw_bridgehead(meshes, head, extent)

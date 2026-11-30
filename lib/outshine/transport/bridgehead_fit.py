@@ -15,6 +15,7 @@ from .balanced_cantilever import deck_band
 from .bridge_junctions import BridgeJunction, patch_mesh
 from .bridgehead_roads import lower_bridgehead_roads, mapped_bridgehead_roads
 from .bridgehead_walks import BridgeheadWalk, draw_bridgehead_walk, fit_bridgehead_walks
+from .cantilever_anchors import CantileverBank, fit_cantilever_bank
 from .road_bridge_piers import RoadBridgePier, fit_road_bridge_piers
 from .road_cut import RoadCut, _soil_patch, fit_road_cut
 from .road_grades import GRADE_LIMITS, SHOULDER_GRADE, carriageway_width
@@ -35,6 +36,7 @@ class RoadBridgehead:
     lower_sources: frozenset
     upper_pavement: shapely.Geometry
     walks: tuple[BridgeheadWalk, ...] = ()
+    cantilever_bank: CantileverBank | None = None
 
     @property
     def terrain(self):
@@ -302,7 +304,12 @@ def fit_bridgehead(source, vertices, quads, crossing, station, inward):
         raise ValueError("no clear supports between the road ties and bridge bearing")
     result = RoadBridgehead(surfaces, roads, contacts, cut, piers, lower_sources, deck)
     walks = fit_bridgehead_walks(crossing, result, ground, support_ground, protected)
-    return replace(result, walks=walks)
+    result = replace(result, walks=walks)
+    try:
+        bank = fit_cantilever_bank(crossing, result, ground, protected, inward)
+    except (ValueError, shapely.GEOSException):
+        bank = None
+    return replace(result, cantilever_bank=bank)
 
 
 def _deck_seat_station(crossing):
