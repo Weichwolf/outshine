@@ -99,6 +99,7 @@ class BridgeGround:
         self.source = source
         self.vertices = vertices
         self.extent = shapely.box(*vertices[0, :2], *vertices[-1, :2])
+        self.quads = quads
         self.index = shapely.STRtree(
             shapely.polygons(vertices[terrain_triangles(quads), :2])
         )
