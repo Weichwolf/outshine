@@ -358,7 +358,9 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Mittelstreifen. Im Wadi Rum zeichnen sich flache Rinnen und aufgeworfener
   Sand im selben Material wie das Gelände ab. Nahe Lawrence Spring
   überlagern sich Spuren unterschiedlicher Breite. Der Talblick zeigt, wie
-  einzelne Rinnen in der Sandfläche auslaufen. Auf einem geschotterten Zufahrtsabschnitt
+  einzelne Rinnen in der Sandfläche auslaufen. Die NPS-Aufnahmen aus Death Valley
+  zeigen helles Feinmaterial in den Radspuren und dunkle Steine dazwischen.
+  Auf einem geschotterten Zufahrtsabschnitt
   im Valle de la Luna und auf der namibischen C24 sind Körnung und
   Straßenkante sichtbar. Die Fotos dienen als Referenz für Spurtiefe,
   Bewuchs, Randübergänge und die Wahl eines eigenen Belags.
@@ -370,6 +372,7 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Wadi Rum, Nahaufnahme](https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_10.JPG) ·
   [Wadi Rum, Talblick](https://commons.wikimedia.org/wiki/File:View_down_Rum_Valley_with_tire_tracks.jpg) ·
   [Wadi Rum, unterschiedlich stark befahrene Sandspuren](https://commons.wikimedia.org/wiki/File:Tire_tracks_in_the_Wadi_Rum_valley.jpg) ·
+  [Death Valley, NPS-Fotopaar zur Wiederherstellung der Steinwüste](https://www.nps.gov/deva/learn/no-driving-off-designated-roads.htm#Management) ·
   [Valle de la Luna, Chile Travel](https://chile.travel/en/blog/visiting-moon-valley/) ·
   [Geschotterte Zufahrt, Feldaufnahme](https://commons.wikimedia.org/wiki/File:Valle_de_La_Luna_6.jpg) ·
   [Namibia, C24 mit Kiestragschicht 2012](https://commons.wikimedia.org/wiki/File:C24_westlich_von_Rehoboth.JPG)
