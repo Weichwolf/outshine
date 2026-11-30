@@ -188,6 +188,7 @@ class StairwayTest(unittest.TestCase):
             "escalator": step["id"],
             "landings": [(lower, -2), (upper, 0)],
             "rise_m": 6.0,
+            "platform": fixture["platform"],
             "itinerary": [
                 (w, a, b)
                 for w, (a, b) in zip(
@@ -212,6 +213,29 @@ class StairwayTest(unittest.TestCase):
         np.testing.assert_allclose(support_height(world["ground"], (-0.8, 0)), 0)
         roof = world.get("roof tile", world.get("roof"))
         self.assertGreater(support_height(roof, (4.0, -4.0)).max(), 7.0)
+        platform = mounted.platform
+        self.assertIsNotNone(platform)
+        self.assertEqual(platform.height, mounted.route.approach.height)
+        self.assertAlmostEqual(platform.height - platform.rail_head, 0.2032)
+        self.assertAlmostEqual(
+            platform.roof - platform.rail_head, fixture["platform"]["track_headroom_m"]
+        )
+        self.assertAlmostEqual(
+            platform.surface.boundary.intersection(
+                platform.doorway, grid_size=1e-6
+            ).length,
+            platform.doorway.length,
+        )
+        for track in platform.tracks:
+            self.assertGreaterEqual(
+                platform.surface.distance(track.axis), platform.boarding_offset - 1e-6
+            )
+            self.assertAlmostEqual(
+                track.hardware.rails.vertices[:, 2].max(), platform.rail_head
+            )
+            self.assertEqual(len(track.stops), 1)
+            self.assertEqual(len(track.portals), 1)
+        self.assertTrue(world["rail buffer"][1])
         road = ("transportation", LineString([(-6, 0), (6, 0)]), {"class": "service"})
         source.features.append(road)
         self.assertFalse(assemble(source, 55).indoor_routes)

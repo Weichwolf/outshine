@@ -96,6 +96,16 @@
     ],
     "escalator": 443259285
   },
+  "platform": {
+    "way": 231953959,
+    "tracks": [
+      231516043,
+      23754684
+    ],
+    "edge_offset_m": 1.5494,
+    "boarding_height_m": 0.2032,
+    "track_headroom_m": 5.2
+  },
   "ways": [
     {"id": 443259230, "version": 8, "nodes": [4408699545, 4408699547, 6978056651, 4408699543, 7015593968, 8203895320, 4408699637, 4408699739, 4408699791, 4408699935, 4408699961, 8203881323, 4408700000, 4408700001], "tags": {"access": "yes", "highway": "corridor", "indoor": "yes", "level": "-1", "tunnel": "yes"}},
     {"id": 443259253, "version": 5, "nodes": [4408700002, 4408700001], "tags": {"highway": "steps", "indoor": "yes", "level": "-2;-1", "step_count": "7", "tunnel": "building_passage"}},
@@ -111,7 +121,10 @@
     {"id": 443259285, "version": 5, "nodes": [4408699827, 4408699826], "tags": {"conveying": "forward", "highway": "steps", "incline": "up", "indoor": "yes", "level": "-2;0", "tunnel": "building_passage"}},
     {"id": 443259263, "version": 3, "nodes": [4408699829, 4408699827], "tags": {"access": "yes", "highway": "corridor", "indoor": "yes", "level": "-2", "tunnel": "building_passage"}},
     {"id": 443259229, "version": 3, "nodes": [4408700006, 4408699984, 4408699897, 4408699853, 4408699829, 4408699816, 4408699786, 4408699768, 4408699705, 4408699590, 4408699552], "tags": {"access": "yes", "highway": "corridor", "indoor": "yes", "level": "-2", "tunnel": "building_passage"}},
-    {"id": 443259312, "version": 4, "nodes": [4408700005, 4408699507], "tags": {"access": "yes", "highway": "corridor", "indoor": "yes", "level": "-2", "tunnel": "building_passage"}}
+    {"id": 443259312, "version": 4, "nodes": [4408700005, 4408699507], "tags": {"access": "yes", "highway": "corridor", "indoor": "yes", "level": "-2", "tunnel": "building_passage"}},
+    {"id": 231953959, "version": 9, "nodes": [2402746255, 4408699507, 4408700021, 2402746254, 6985072659, 2402746251, 2402746255], "tags": {"area": "yes", "departures_board": "yes", "layer": "-2", "level": "-2", "location": "underground", "operator": "Amtrak", "operator:wikidata": "Q23239", "public_transport": "platform", "railway": "platform", "ref": "9;11", "train": "yes", "tunnel": "yes"}},
+    {"id": 231516043, "version": 22, "nodes": [7727108062, 2398877285, 2402077145, 11331583627, 6985522821, 11331583624, 6985522850], "tags": {"electrified": "no", "gauge": "1435", "highspeed": "no", "layer": "-2", "level": "-2", "maxspeed": "15 mph", "maxspeed:freight": "10 mph", "name": "Chicago Subdivision", "old_railway_operator": "joint (Milwaukee/PRR)", "operator": "Amtrak", "operator:wikidata": "Q23239", "owner": "National Railroad Passenger Corporation", "railway": "rail", "railway:atc": "no", "railway:ctc": "yes", "railway:preferred_direction": "both", "railway:ptc": "no", "railway:radio": "US:AAR", "railway:track_class": "1", "railway:track_ref": "11", "railway:traffic_mode": "passenger", "reporting_marks": "AMTK", "tunnel": "yes", "usage": "main", "workrules": "US:GCOR"}},
+    {"id": 23754684, "version": 43, "nodes": [7727108061, 271555253, 2402077149, 6985522847, 6985522845], "tags": {"electrified": "no", "gauge": "1435", "highspeed": "no", "layer": "-2", "level": "-2", "maxspeed": "15 mph", "maxspeed:freight": "10 mph", "name": "Chicago Subdivision", "old_railway_operator": "joint (Milwaukee/PRR)", "operator": "Amtrak", "operator:wikidata": "Q23239", "owner": "National Railroad Passenger Corporation", "railway": "rail", "railway:atc": "no", "railway:ctc": "yes", "railway:preferred_direction": "both", "railway:ptc": "no", "railway:radio": "US:AAR", "railway:track_class": "1", "railway:track_ref": "9", "railway:traffic_mode": "passenger", "reporting_marks": "AMTK", "tunnel": "yes", "usage": "main", "workrules": "US:GCOR"}}
   ],
   "nodes": [
     {"id": 4408699545, "lat": 41.8783591, "lon": -87.6394504, "version": 2},
@@ -172,6 +185,23 @@
     {"id": 4408699705, "lat": 41.8786096, "lon": -87.6391136, "version": 1},
     {"id": 4408699590, "lat": 41.8784126, "lon": -87.6391069, "version": 1},
     {"id": 4408699552, "lat": 41.8783653, "lon": -87.6391052, "version": 1},
-    {"id": 4408699507, "lat": 41.879055, "lon": -87.6391861, "version": 2}
+    {"id": 4408699507, "lat": 41.879055, "lon": -87.6391861, "version": 2},
+    {"id": 2402746255, "lat": 41.8790544, "lon": -87.6392214, "version": 4},
+    {"id": 4408700021, "lat": 41.8790555, "lon": -87.6391532, "version": 3},
+    {"id": 2402746254, "lat": 41.8816259, "lon": -87.6392342, "version": 2},
+    {"id": 6985072659, "lat": 41.8816256, "lon": -87.6392701, "version": 2},
+    {"id": 2402746251, "lat": 41.8816249, "lon": -87.6392994, "version": 3},
+    {"id": 7727108062, "lat": 41.8790594, "lon": -87.6391416, "version": 1, "tags": {"railway": "buffer_stop"}},
+    {"id": 2398877285, "lat": 41.8790688, "lon": -87.6391417, "version": 9},
+    {"id": 2402077145, "lat": 41.8814336, "lon": -87.6392177, "version": 2},
+    {"id": 11331583627, "lat": 41.8816269, "lon": -87.6392213, "version": 1},
+    {"id": 6985522821, "lat": 41.8816954, "lon": -87.6392225, "version": 3},
+    {"id": 11331583624, "lat": 41.881863, "lon": -87.6392127, "version": 2},
+    {"id": 6985522850, "lat": 41.8819208, "lon": -87.639208, "version": 3},
+    {"id": 7727108061, "lat": 41.8790581, "lon": -87.6392321, "version": 1, "tags": {"railway": "buffer_stop"}},
+    {"id": 271555253, "lat": 41.8790674, "lon": -87.6392328, "version": 9},
+    {"id": 2402077149, "lat": 41.8816235, "lon": -87.6393098, "version": 4},
+    {"id": 6985522847, "lat": 41.8818608, "lon": -87.6392875, "version": 3},
+    {"id": 6985522845, "lat": 41.8820934, "lon": -87.6392732, "version": 1}
   ]
 }
