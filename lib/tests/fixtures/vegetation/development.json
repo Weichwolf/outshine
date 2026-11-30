@@ -2605,6 +2605,56 @@
         "The photo geotag is 27.5 m from the nearest mapped centreline in the pinned 2026 snapshot. The two road cameras use the nearest line and its tangent. Pitch and eye height are estimates. The original time is interpreted as local summer time.",
         "The snapshot supplies two parallel road lines and the photo shows additional close wheel paths. Zooms 14–16 returned missing terrain for the checked tiles, so these scenes use the base DEM. Neither the small ruts nor the individual grass patches are present in the terrain source."
       ]
+    },
+    {
+      "id": "tn-korbous-cap-bon-maquis",
+      "continent": "Africa",
+      "name": "Jebel Korbous, Cap Bon",
+      "stratum": "North African Mediterranean coastal slope with evergreen maquis and rock outcrops",
+      "latitude": 36.813098,
+      "longitude": 10.565295,
+      "partition": "development",
+      "capture": "development/korbous.json",
+      "views": [
+        "Korbous-Coast",
+        "Korbous-Slope",
+        "Korbous-SlopeStep"
+      ],
+      "reference_photos": [
+        {
+          "date": "2022-10-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Korbous_tunisia.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/61/Korbous_tunisia.jpg",
+          "sha256": "747d4a172513b7ebc3f4b86f9da6cdf0f627d85d297f6c22108b085aca35d52f",
+          "camera": {
+            "latitude": 36.813098,
+            "longitude": 10.565295
+          },
+          "use": "Compare scattered evergreen bushes and taller coastal trees on the rocky verge."
+        },
+        {
+          "date": "2009-05-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Jebel_Korbous.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/53/Jebel_Korbous.jpg",
+          "sha256": "69345a02cf1233a5c3c3e71e3a7e949f72d5c7847098ce4c9106c3ad68c9ffcf",
+          "use": "Compare irregular rounded evergreen crowns, exposed boulders and cover across opposing slopes."
+        }
+      ],
+      "habitat_references": [
+        "https://www.cbd.int/doc/nr/nr-06/tn-nr-06-fr.pdf",
+        "https://forumibnkhaldoun.org/wp-content/uploads/2023/10/Les-Montagnes-de-Tunisie-Pub.pdf",
+        "https://comptes-rendus.academie-sciences.fr/biologies/articles/fr/10.1016/j.crvi.2009.12.014/"
+      ],
+      "checks": [
+        "Compare small broad evergreen leaves and irregular low woody crowns against the dated hillside photograph.",
+        "Check the country road margin and vegetation placement across a 7.2 m advance.",
+        "Distinguish mapped open shrubland, mixed low woody cover, taller woodland and exposed substrate."
+      ],
+      "evidence_gaps": [
+        "The coastal camera is 3.05 m from the photograph's geotag on the solved road. Heading and eye orientation are estimates. The photo's reported altitude differs from the fitted road and the horizontal crop is a comparison view.",
+        "The hillside photo shows the local plant community and has no geodetic camera position. The uphill cameras are an independent view of the same coastal massif.",
+        "Regional flora references describe possible assemblages and give no count or position for individual shrubs in the capture."
+      ]
     }
   ]
 }

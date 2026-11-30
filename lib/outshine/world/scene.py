@@ -47,6 +47,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.horizon import HORIZON_RANGE_M, terrain_horizon
 from outshine.terrain.horizon_cover import distant_cover
+from outshine.terrain.land_cover import MAQUIS_SURFACES
 from outshine.terrain.lava_blocks import lava_block_field
 from outshine.terrain.limestone_glade import (
     GLADE_BLENDS,
@@ -130,6 +131,11 @@ from outshine.vegetation.mangroves import (
     mangrove_mask,
 )
 from outshine.vegetation.meadow import meadow_cover
+from outshine.vegetation.mediterranean_maquis import (
+    MEDITERRANEAN_WOODLANDS,
+    maquis_batches,
+    maquis_habitat,
+)
 from outshine.vegetation.mediterranean_marsh import (
     MEDITERRANEAN_BIOME,
     REGIONAL_MARSH_REACH_M,
@@ -782,6 +788,7 @@ class ReferenceScene:
             if atlas is not None
             else None
         )
+        self.maquis = sample is not None and sample.ecoregion_id == MEDITERRANEAN_WOODLANDS
         self.marsh_month = (
             utc.month if sample is not None and sample.biome_id == MEDITERRANEAN_BIOME
             else None
@@ -1176,7 +1183,7 @@ class ReferenceScene:
                     self.sand_inner,
                 )
                 for material, vertices, triangles in batches:
-                    yield from self.substrate_surfaces(
+                    for batch in self.substrate_surfaces(
                         summit_surfaces(
                             self.summit_atlas,
                             self.source,
@@ -1184,10 +1191,34 @@ class ReferenceScene:
                             vertices,
                             triangles,
                         )
-                    )
+                    ):
+                        yield from self.maquis_surfaces(*batch)
             bounds.append(tile)
         yield "distant terrain", *beyond_region(self.far, self.faces, bounds)
         yield from skyline_meshes(self.source, self.skyline, self.focal, 250)
+
+    def maquis_surfaces(self, name, vertices, faces):
+        mixed = MAQUIS_SURFACES.get(name)
+        if self.maquis and mixed is not None and len(faces):
+            points = np.asarray(vertices)
+            xy = points[:, :2]
+            weight = maquis_habitat(self.open_cover, xy)
+            selected = weight > 0
+            weight[selected] *= 0.55 + 0.45 * patch_density(
+                self.source, xy[selected], self.canopy_seed ^ 0xE828, scale=2.35
+            )
+            triangles = np.asarray(faces)
+            occupied = selected[triangles].any(axis=1)
+            if occupied.any():
+                marked = triangles[occupied]
+                used, indices = np.unique(marked, return_inverse=True)
+                split = points[used]
+                self.substrate_blends[id(split)] = weight[used].astype("f4")
+                yield mixed, split, indices.reshape(marked.shape)
+                if occupied.all():
+                    return
+                faces = triangles[~occupied]
+        yield name, vertices, faces
 
     def substrate_surfaces(self, surfaces, *, local=False):
         if self.dry_pan is not None:
@@ -1605,6 +1636,8 @@ class ReferenceScene:
 
     def woodland_exclusion(self, xy, *, regional=False):
         exclude = np.zeros(len(xy), dtype=bool)
+        if self.maquis:
+            exclude |= maquis_habitat(self.open_cover, xy) > 0
         if self.cedar_glade_atlas is not None:
             exclude |= open_glade_mask(self.cedar_glade_atlas, self.source, xy)
         if self.open_cover is not None and self.open_cover.has_japanese_open_ground:
@@ -1719,6 +1752,8 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name in MAQUIS_SURFACES.values():
+            return self.substrate_blends[id(vertices)]
         if name in SAND_RUT_BASES:
             _, wear = self.local.sandy_tracks.sand_surface(
                 vertices, self.source, self.canopy_seed
@@ -1800,6 +1835,8 @@ class ReferenceScene:
         return None
 
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
+        if self.maquis:
+            yield from maquis_batches(self.open_cover, self.local, self.eye[:2], seed)
         if self.dry_pan is not None and self.dry_pan.standing_dead:
             yield from camelthorn_batches(
                 self.stands.camelthorns,
@@ -1875,7 +1912,7 @@ class ReferenceScene:
                 exclude = self.summit_evidence
             elif self.birch_atlas is not None:
                 exclude = self.birch_evidence
-            elif self.cedar_glade_atlas is not None:
+            elif self.cedar_glade_atlas is not None or self.maquis:
                 exclude = self.woodland_exclusion
             yield from woodland_shrubs(
                 self.local["forest floor"],

@@ -2442,6 +2442,96 @@
   "9499-1841": "096917e222265e067f437f643e40a261746b1887712f2fe5a302288facfe7189",
   "9499-1842": "187956a06970205636ac219d99078f4f6c10630f6096a1e07201d65c4dc7f5b5",
   "9499-1843": "2a1941de60dadfed7c103348d2c6027746ca4f6a53e80f10718cb4c697a1dd67",
+  "9527-2658": {
+    "sha256": "1d7fb4c7bf2288fe56eb1282e20f0461920f252f68ecb96755123e7821f3f406",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9527-2659": {
+    "sha256": "8385725390b4cd972785e4f6ff9a2f533bdfaf31d0c598f27783668a27c4337b",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9527-2660": {
+    "sha256": "3064f3b35545e30238eb0ddbffd2ebec214c1976e7be68bd2c4e2326f5f2cc4f",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9528-2658": {
+    "sha256": "40cb7a49680a97a9e08188182552c58ef6b82d095541be60492b80773d73a917",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9528-2659": {
+    "sha256": "1852e625dbb6f0c1e274e730e9621d9551121f37a9d88c528de894e772576585",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9528-2660": {
+    "sha256": "1add06e16f07efe1b5e6510e46db65ba9b558de4dbe73a45a9f5016eabbcf6b8",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9529-2658": {
+    "sha256": "ebbc802b937d58ecff991642db9b91f7838516b7f4ebf0a23684d3e8c8f1f0cf",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9529-2659": {
+    "sha256": "3c51729bedd7fa6f381356b8043896e790cfd4dfe9cc81ec558f3d3513cf8644",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "9529-2660": {
+    "sha256": "fb2b04c3dfb8392818a4a075c8cc9131e940ff1654cf5cc40feed48ab8359506",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
   "9763-5736": "d9c0996a02e1ea52356b9ac7dd0e4dd3decf649700ac1709f568c2f57acdc236",
   "9763-5737": "bbb6d09ac8ad55de425400d2bb6a14d9ad74b458b02256b6b8213e08376eaa31",
   "9763-5738": "c2203c0331af92a8d9ac7446bd607dd28326bafd2730a38c491f8dd882f75e9e",

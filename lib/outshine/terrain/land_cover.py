@@ -48,6 +48,10 @@ COVER_ORDER = (
     "ice",
 )
 COVER_PRIORITY = {name: i for i, name in enumerate(COVER_ORDER)}
+MAQUIS_COVER = "maquis crown cover"
+MAQUIS_SURFACES = {
+    name: f"{name} with maquis" for name in ("regional soil", "regional wood", "scrub")
+}
 
 
 def cover_material(layer, tags, feature_id=None):

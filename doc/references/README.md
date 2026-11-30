@@ -243,6 +243,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Erhebungsdaten](https://catalogue.ceh.ac.uk/documents/4e36cdfa-0281-423f-99a8-e7c331b2e0d1) ·
   [UNESCO-Gebietsbeschreibung](https://whc.unesco.org/en/list/8/)
 
+- **Immergrünes Gebüsch an den Hängen des Cap Bon**. Die tunesische
+  Vegetationsbeschreibung unterscheidet Bestände mit Berberthuja, Wacholder
+  und Kermeseiche auf der Halbinsel. Die Feldaufnahmen zeigen rundliche,
+  bodennahe Kronen, Lücken und Fels zwischen den Sträuchern. Sie dienen als
+  Vorlage für Wuchsformen und für die Übergänge zwischen niedrigem Gebüsch
+  und höherem Wald.
+  [Vegetation der tunesischen Gebirge](https://forumibnkhaldoun.org/wp-content/uploads/2023/10/Les-Montagnes-de-Tunisie-Pub.pdf) ·
+  [Korbous am Hang](https://commons.wikimedia.org/wiki/File:Jebel_Korbous.jpg) ·
+  [Korbous an der Küste](https://commons.wikimedia.org/wiki/File:Korbous_tunisia.jpg)
+
 - **Niedriger Bewuchs auf zeitweise überfluteten Flächen in der Camargue**.
   Die Beobachtungen von Tour du Valat im Marais du Verdier belegen
   niedrige Gräser auf zeitweise überfluteten, beweideten Salzflächen.
