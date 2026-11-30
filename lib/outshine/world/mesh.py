@@ -91,7 +91,7 @@ from outshine.transport.bridge_banks import (
     bank_slopes,
 )
 from outshine.transport.bridge_contacts import bank_cuts
-from outshine.transport.bridge_junctions import junction_pavement
+from outshine.transport.bridge_junctions import clip_bank_junctions, junction_pavement
 from outshine.transport.bridge_passages import bridge_terrain
 from outshine.transport.bridges import draw_water_crossings, plan_water_crossings, slab
 from outshine.transport.covered_waterways import (
@@ -814,6 +814,11 @@ def ground_surfaces(
         if len(supported) == len(original):
             break
         original = supported
+    junctions.extend(
+        clip_bank_junctions(
+            (apron for deck in meshes.bridge_networks for apron in deck.aprons), extent
+        )
+    )
     meshes.bank_boundary = tuple(
         patch.mesh for patch in junctions if patch.footprint.intersects(extent.boundary)
     )
@@ -1913,7 +1918,7 @@ def assemble(
         [deck.footprint for deck in (*crossings, *stacked)]
     )
     meshes.bridge_networks = plan_road_bridge_networks(
-        source, vertices, quads, viaducts, water_plan, crossing_space
+        source, vertices, quads, viaducts, water_plan, crossing_space, extent=extent
     )
     replaced = {
         deck.outline for deck in meshes.bridge_networks if deck.outline is not None
