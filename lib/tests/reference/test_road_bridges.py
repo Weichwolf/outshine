@@ -11,6 +11,7 @@ from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.passage_pavement import triangle_weights
 from outshine.transport.road_bridge_coupling import fit_coupled_bridgeheads
 from outshine.transport.road_bridge_networks import (
+    _axis_grade_change,
     _bridge_surface_problem,
     face_height,
     fit_bridge_surface,
@@ -25,6 +26,15 @@ from outshine.world.mesh import assemble
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_grade_change_includes_a_crease_between_regular_stations(self):
+        axis = shapely.LineString([(0, 0), (12, 0)])
+        xy = np.array([(0, -1), (5.1, -1), (12, -1), (0, 1), (5.1, 1), (12, 1)])
+        faces = np.array([(0, 1, 4), (0, 4, 3), (1, 2, 5), (1, 5, 4)])
+        lookup = shapely.STRtree(shapely.polygons(xy[faces]))
+        rows, _ = _axis_grade_change(xy, faces, lookup, axis, 2.0)
+        heights = 0.08 * np.maximum(xy[:, 0] - 5.1, 0)
+        self.assertAlmostEqual(float(abs(rows @ heights).max()), 0.08 / 2)
+
     def test_adjacent_bridgeheads_share_terrain_with_both_deck_profiles(self):
         height = lambda xy: np.zeros(len(xy))
         source = SimpleNamespace(height=height)

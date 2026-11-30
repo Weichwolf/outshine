@@ -22,6 +22,7 @@ from outshine.terrain.ground_surface import (
 
 from .bridge_approaches import extend_carriageway
 from .bridge_junctions import patch_mesh
+from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridges import slab
 from .elevated_rail import TRACK_HALF_WIDTH
 from .heights import _gradient_matrix, _gradient_weights
@@ -30,7 +31,7 @@ from .passage_pavement import triangle_weights
 from .road_bridge_components import contextual_bridge_roads
 from .road_bridge_coupling import TERRAIN_BLEND_M, fit_coupled_bridgeheads
 from .road_bridge_terrain import fit_bridgeheads
-from .road_bridges import BridgeGround, _lower_routes
+from .road_bridges import APPROACH_SLOPE_SAMPLE_M, BridgeGround, _lower_routes
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .surface import _sorted_boundary, close_surface
 from .viaducts import SLAB_DEPTH
@@ -39,6 +40,7 @@ PORTAL_GRADING_REACH_M = 16.0
 CHANNEL_CLEARANCE_M = 5.0
 CONTACT_TOLERANCE_M = 2e-6
 BRIDGEHEAD_TIE_ADJUSTMENT_M = 0.65
+SMOOTHING_LENGTH_M = 12.0
 
 
 @dataclass(frozen=True)
@@ -266,8 +268,78 @@ def _curvature_cost(xy, faces, centres, coefficients):
         normal[:, 1:]
     )
     dual = np.maximum(0.25, np.linalg.norm(centres[first] - centres[second], axis=1))
-    bend = delta.multiply(np.sqrt(12.0**4 * lengths / dual)[:, None]).tocsc()
+    bend = delta.multiply(
+        np.sqrt(SMOOTHING_LENGTH_M**4 * lengths / dual)[:, None]
+    ).tocsc()
     return bend.T @ bend
+
+
+def _axis_grade_change(xy, faces, index, axis, step):
+    if axis.length <= 2 * step:
+        return None
+    coordinates = shapely.get_coordinates(axis)
+    delta = np.diff(coordinates, axis=0)
+    lengths = np.linalg.norm(delta, axis=1)
+    valid = lengths > 0
+    travelled = np.r_[0.0, np.cumsum(lengths)]
+    segments = shapely.linestrings(
+        np.stack((coordinates[:-1], coordinates[1:]), axis=1)[valid]
+    )
+    raw_segment, panel = index.query(segments, "intersects")
+    cuts, owner = shapely.get_coordinates(
+        shapely.intersection(segments[raw_segment], index.geometries[panel]),
+        return_index=True,
+    )
+    segment = np.flatnonzero(valid)[raw_segment[owner]]
+    local = cuts - coordinates[segment]
+    station = travelled[segment] + (
+        np.einsum("ij,ij->i", local, delta[segment]) / lengths[segment]
+    )
+    end = axis.length - step
+    # The moving difference is affine between mesh and axis breaks at each offset.
+    breaks = (station[:, None] + [-step, 0, step]).round(7)
+    centers = np.unique(np.r_[step, end, np.clip(breaks, step, end).ravel()])
+    positions = shapely.line_interpolate_point(
+        axis, np.r_[centers - step, centers, centers + step]
+    )
+    triangle = index.nearest(positions)
+    if np.any(shapely.distance(positions, index.geometries[triangle]) > 2e-6):
+        return None
+    height = _contact_matrix(
+        xy, faces, triangle, shapely.get_coordinates(positions)
+    ).tocsr()
+    count = len(centers)
+    rows = height[:count] - 2 * height[count : 2 * count] + height[2 * count :]
+    influence = np.diff(centers, prepend=centers[0]) + np.diff(
+        centers, append=centers[-1]
+    )
+    return rows / step**2, influence * step
+
+
+def _longitudinal_profile(problem, axes):
+    surface = problem.surface
+    xy, faces = surface.vertices[:, :2], surface.triangles
+    index = shapely.STRtree(shapely.polygons(xy[faces]))
+    step = APPROACH_SLOPE_SAMPLE_M
+    profiles = [
+        _axis_grade_change(xy, faces, index, axis, step)
+        for axis in axes
+        if axis.length > 2 * step
+    ]
+    if not profiles or any(profile is None for profile in profiles):
+        return problem
+    rows, weight = zip(*profiles, strict=True)
+    change = vstack(rows, format="csc")
+    bend = change.multiply(np.sqrt(np.concatenate(weight))[:, None]).tocsc()
+    cost = problem.objective + SMOOTHING_LENGTH_M**4 * (bend.T @ bend)
+    return replace(
+        problem,
+        objective=triu(cost, format="csc"),
+        grades_and_clearance=vstack(
+            (problem.grades_and_clearance, change, -change), format="csc"
+        ),
+        limits=np.r_[problem.limits, np.full(2 * change.shape[0], GRADE_CHANGE_PER_M)],
+    )
 
 
 def _corridor_grades(panels, xy, faces, coefficients, corridors):
@@ -620,7 +692,18 @@ def _couple_networks(candidate, previous, decks, ground, source, protected):
         inputs = [item.height_input(ground, source) for item in group.values()]
         if any(item[0] is None for item in inputs):
             return None
-        fitted = fit_coupled_bridgeheads(inputs, ground, protected)
+        profiled = [
+            (_longitudinal_profile(problem, item.layout[1]), anchors, extensions, grade)
+            for (problem, anchors, extensions, grade), item in zip(
+                inputs, group.values(), strict=True
+            )
+        ]
+        fitted = fit_coupled_bridgeheads(profiled, ground, protected)
+        if fitted is None and any(
+            trial[0] is not original[0]
+            for trial, original in zip(profiled, inputs, strict=True)
+        ):
+            fitted = fit_coupled_bridgeheads(inputs, ground, protected)
         if fitted is None:
             return None
         tops, aprons = fitted
