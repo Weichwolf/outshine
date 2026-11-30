@@ -43,6 +43,7 @@ from outshine.transport.source_attributes import (
 from outshine.transport.suspension_bridges import suspension_designs_by_outline
 from outshine.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.transport.water_span import water_bridge_profiles_by_outline
+from outshine.water.connected_water import WATER_CONTROL_LAYERS, is_water_control
 
 from .rail_tunnel_elevation import load_elevation_samples
 from .road_terrain import (
@@ -58,7 +59,7 @@ from .road_terrain import (
     terrain_tiles,
 )
 
-LOCAL_LAYERS = (*ROAD_LAYERS, "landcover", "waterway")
+LOCAL_LAYERS = (*ROAD_LAYERS, "landcover", "waterway", *WATER_CONTROL_LAYERS)
 VICMAP_TILE_URL = (
     "https://tiles-ap1.arcgis.com/P744lA0wf4LlBZ84/arcgis/rest/services/"
     "Vicmap_10m_DEM/ImageServer/tile/{z}/{y}/{x}"
@@ -256,7 +257,12 @@ class LocalScene:
 
     def add_features(self, receipt, extent, data=None):
         for name, geometry, properties in self.metric_features(
-            receipt, LOCAL_LAYERS, data
+            receipt,
+            LOCAL_LAYERS,
+            data,
+            select=lambda name, tags: (
+                name not in WATER_CONTROL_LAYERS or is_water_control(tags)
+            ),
         ):
             if not extent.intersects(geometry):
                 continue
@@ -509,7 +515,7 @@ class LocalScene:
     def metric(self, longitude, latitude):
         return local_metric(longitude, latitude, (self.lon, self.lat), self.metres)
 
-    def metric_features(self, receipt, names, data=None, *, project=None):
+    def metric_features(self, receipt, names, data=None, *, project=None, select=None):
         project = self.metric if project is None else project
         tile = receipt["tile"]
         if data is None:
@@ -524,8 +530,10 @@ class LocalScene:
                 return project(lon, lat)
 
             for feature in layer["features"]:
-                geom = shapely.transform(shape(feature["geometry"]), local)
                 tags = feature["properties"]
+                if select is not None and not select(name, tags):
+                    continue
+                geom = shapely.transform(shape(feature["geometry"]), local)
                 preserves_id = name in {"water", "waterway"} or (
                     name == "transportation"
                     and (

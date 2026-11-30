@@ -1,4 +1,4 @@
-"""Shared inferred water levels for the Vienna reference meshes."""
+"""Water levels and surfaces shared by local and regional meshes."""
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -8,6 +8,12 @@ import shapely
 
 from outshine.terrain.ground_surface import polygons
 from outshine.transport.bridges import cap_mesh
+from outshine.water.connected_water import (
+    InletProfile,
+    fit_open_inlets,
+    is_open_waterway,
+    is_water_control,
+)
 from outshine.water.geodetic import local_points
 from outshine.water.river_control import RiverControl, RiverProfile
 
@@ -16,7 +22,7 @@ from outshine.water.river_control import RiverControl, RiverProfile
 class WaterBody:
     footprint: shapely.Geometry
     level: float
-    profile: RiverProfile | None = None
+    profile: RiverProfile | InletProfile | None = None
     control: RiverControl | None = None
     water_class: str = ""
     source_id: str = ""
@@ -24,7 +30,7 @@ class WaterBody:
     def level_at(self, lonlat):
         if self.profile is None:
             return np.full(len(lonlat), self.level)
-        return self.level + self.profile.drop(lonlat)
+        return self.level + self.profile.offset(lonlat)
 
     def heights(self, source, points):
         lonlat = points / source.metres + [source.lon, source.lat]
@@ -41,10 +47,9 @@ class WaterBody:
 
 def water_footprints(features):
     groups = defaultdict(list)
-    for name, geometry, props in features:
-        if name == "water":
-            key = props.get("class", ""), str(props.get("id", ""))
-            groups[key].extend(polygons(shapely.make_valid(geometry)))
+    for geometry, props in features:
+        key = props.get("class", ""), str(props.get("id", ""))
+        groups[key].extend(polygons(shapely.make_valid(geometry)))
     # Touching mapped reaches keep their identities. Resolve area overlaps once.
     entries = [
         (key, part)
@@ -81,6 +86,14 @@ def water_bodies(
     source=None,
     controls=(),
 ):
+    surfaces, waterways, barriers = [], [], []
+    for name, geometry, tags in features:
+        if name == "water":
+            surfaces.append((geometry, tags))
+        if is_water_control(tags):
+            barriers.append(shapely.make_valid(geometry))
+        elif name == "waterway" and is_open_waterway(tags):
+            waterways.append((geometry, tags))
     control_by_key = {}
     for control in controls:
         if source is None or control.key in control_by_key:
@@ -88,12 +101,15 @@ def water_bodies(
                 "Water control requires a source frame and a unique mapped ID"
             )
         control_by_key[control.key] = control
-    for key, footprint in water_footprints(features):
+    bodies = []
+    for key, footprint in water_footprints(surfaces):
         if control := control_by_key.get(key):
             for part, downstream in control.reaches(source, footprint):
                 level = control.downstream_m if downstream else control.upstream_m
                 profile = control.profile if downstream else None
-                yield WaterBody(part, level - source.datum, profile, control, *key)
+                bodies.append(
+                    WaterBody(part, level - source.datum, profile, control, *key)
+                )
             continue
         local = footprint.intersection(domain)
         if local.area > 0:
@@ -106,7 +122,8 @@ def water_bodies(
             level = water_level(footprint, xy, regional_height)
         else:
             continue
-        yield WaterBody(footprint, level, water_class=key[0], source_id=key[1])
+        bodies.append(WaterBody(footprint, level, water_class=key[0], source_id=key[1]))
+    yield from fit_open_inlets(bodies, waterways, barriers, source)
 
 
 def clipped_water(bodies, domain):

@@ -51,7 +51,7 @@ class RiverProfile:
         distance = (chain - chain[0]) * axis.length / (chain[-1] - chain[0])
         return cls(origin, metres, axis, distance, heights - heights[0])
 
-    def drop(self, lonlat):
+    def offset(self, lonlat):
         points = shapely.points((lonlat - self.origin) * self.metres)
         along = shapely.line_locate_point(self.axis, points)
         return np.interp(along, self.stations_m, self.drops_m)

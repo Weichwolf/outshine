@@ -273,6 +273,7 @@ from outshine.water.bed_outcrops import (
 )
 from outshine.water.caustics import sees_caustic_depth, water_caustics
 from outshine.water.coastal_survey import CoastalSurvey
+from outshine.water.connected_water import WATER_CONTROL_LAYERS, is_water_feature
 from outshine.water.optics import (
     BED_MATERIAL,
     SubmergedView,
@@ -467,7 +468,10 @@ def reference_water(source, transport, domain, radius, controls):
             nw, se = tile_rect(source, row["tile"])
             bounds = shapely.box(*np.minimum(nw, se), *np.maximum(nw, se))
             for name, shape, tags in source.metric_features(
-                row, ("water",), transport.nearby.get(url)
+                row,
+                ("water", "waterway", *WATER_CONTROL_LAYERS),
+                transport.nearby.get(url),
+                select=is_water_feature,
             ):
                 yield name, shapely.make_valid(shape).intersection(bounds), tags
 

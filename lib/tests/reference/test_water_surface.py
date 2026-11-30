@@ -535,3 +535,56 @@ class WaterSurfaceTests(TestCase):
             self.assertEqual(
                 [b.level for b in bodies if b.footprint.contains(Point(x, y))], [level]
             )
+
+    def test_open_river_inlet_has_a_shared_shore_level(self):
+        features = [
+            ("water", box(-60, -4, 0, 4), {"class": "river", "id": 1}),
+            ("water", box(0, -30, 60, 30), {"class": "lake", "id": 2}),
+        ]
+        tags = {"class": "river", "id": 3}
+        west = LineString([(-55, 0), (0, 0)])
+        east = LineString([(0, 0), (50, 0)])
+        source = SimpleNamespace(
+            lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0
+        )
+        samples = np.array([[-3, 0], [3, 0]])
+        height = lambda xy: np.where(xy[:, 0] < 0, 6.0, 1.0)
+        domain = box(-65, -35, 65, 35)
+
+        def plan(lines):
+            bodies = water_bodies(
+                iter(features + lines), domain, samples, height, source=source
+            )
+            return {body.water_class: body for body in bodies}
+
+        open_water = [("waterway", west, tags), ("waterway", east, tags)]
+        solved = plan(open_water)
+        river, lake = solved["river"], solved["lake"]
+        seam = np.array([[0, -4], [0, 0], [0, 4]])
+        np.testing.assert_allclose(
+            river.heights(source, seam), lake.heights(source, seam)
+        )
+        upstream = river.heights(source, np.array([[-50, 0]]))[0]
+        self.assertGreater(upstream, 1.0)
+        self.assertLess(upstream, 1.051)
+        river_surface = river.mesh(source, river.footprint)
+        lake_surface = lake.mesh(source, lake.footprint)
+        self.assertLess(
+            abs(
+                support_height(river_surface, (-0.02, 0)).max()
+                - support_height(lake_surface, (0.02, 0)).max()
+            ),
+            0.001,
+        )
+
+        gated = (*open_water, ("landuse", box(-11, -4, -9, 4), {"class": "dam"}))
+        reversed_way = [("waterway", LineString([(50, 0), (-55, 0)]), tags)]
+        buried = [
+            ("waterway", LineString([(-55, 0), (50, 0)]), tags | {"brunnel": "tunnel"})
+        ]
+        lock = [("waterway", LineString([(-55, 0), (50, 0)]), tags | {"lock": "yes"})]
+        for lines in (open_water[:1], gated, reversed_way, buried, lock):
+            separate = plan(list(lines))
+            self.assertIsNone(separate["river"].profile)
+            self.assertEqual(separate["river"].level, 6.0)
+            self.assertEqual(separate["lake"].level, 1.0)
