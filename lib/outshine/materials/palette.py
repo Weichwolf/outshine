@@ -191,6 +191,9 @@ SURFACES = {
     "meadow cream flowers": ((0.68, 0.63, 0.40), 0.70),
     "meadow purple flowers": ((0.34, 0.084, 0.31), 0.69),
     "woodland ferns": ((0.085, 0.195, 0.035), 0.84),
+    "tree fern caudex": ((0.055, 0.044, 0.027), 0.91),
+    "tree fern rachis": ((0.121, 0.084, 0.035), 0.74),
+    "tree fern pinnules": ((0.063, 0.165, 0.025), 0.68),
     "woodland grasses": ((0.127, 0.174, 0.043), 0.89),
     "gyp grama blades": ((0.146, 0.208, 0.065), 0.81),
     "gyp grama straw": ((0.301, 0.232, 0.110), 0.91),
@@ -343,6 +346,7 @@ METALLIC = {"rail head": 1.0, "conductor rail": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
 BACKFACE_REFLECTANCE["bitterbrush leaves"] = (0.225, 0.252, 0.196)
 BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
+BACKFACE_REFLECTANCE["tree fern pinnules"] = (0.119, 0.221, 0.056)
 GROUND_BLENDS = {
     **MINERAL_ROAD_BLENDS,
     **{rutted: SAND_WEAR_MATERIALS[sand] for rutted, sand in SAND_RUT_BASES.items()},
@@ -450,6 +454,7 @@ DIFFUSE_TRANSMISSION = {
     "alkali sacaton straw": 0.19,
     "meadow blades": 0.42,
     "woodland ferns": 0.36,
+    "tree fern pinnules": 0.37,
     "woodland grasses": 0.34,
     "woodland low leaves": 0.31,
     "borneo aroid": 0.35,

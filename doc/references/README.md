@@ -108,6 +108,18 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [WCVP](https://powo.science.kew.org/about-wcvp) ·
   [SoilGrids](https://docs.isric.org/globaldata/soilgrids/)
 
+- **Afrikanischer Stachelbaumfarn**. Bekele-Tesemma beschreibt den schlanken,
+  oft geneigten Stamm, die haftenden Blattbasen und die zwei bis drei Meter
+  langen, überhängenden Wedel. Die Aufnahmen aus dem Bunga Forest vom
+  31. Oktober 2003 zeigen die Fiederung, die Kronenform und die Oberflächen
+  des Stamms. Die Aberdare-Flora liefert einen lokalen Höhenbereich für
+  feuchten Bergwald und Bachufer. Das Nyungwe-Dossier beschreibt
+  Fernbestände an Flüssen im westlichen Nationalpark.
+  [Artprofil](vegetation/botany/2007-bekele-tesemma-spiny-tree-fern.pdf) ·
+  [Bunga Forest](https://www.zimbabweflora.co.zw/speciesdata/species-record.php?record_id=7601) ·
+  [Aberdare-Flora](https://doi.org/10.3897/phytokeys.149.48042) ·
+  [Nyungwe](https://whc.unesco.org/document/192665)
+
 - **Irische Torfböden und Deckenmoore**. Die Irish Peat Soils Map liefert
   die Ausdehnung von atlantischem und montanem Deckenmoor für den
   Vegetationsatlas. Offenland und kartierte Wasserflächen begrenzen

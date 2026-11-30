@@ -281,6 +281,7 @@ SURFACE_DETAIL = {
     f"{REDCEDAR} bark": "redwood bark",
     "redwood bark": "redwood bark",
     "eucalypt fibrous bark": "eucalypt fibrous bark",
+    "tree fern caudex": "eucalypt fibrous bark",
     "eucalypt pale bark": "eucalypt pale bark",
     "woollybutt leaves": "leaf",
     "stringybark leaves": "leaf",
