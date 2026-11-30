@@ -2543,6 +2543,46 @@
         "The first pose follows the mapped trail about two metres from the photo point. The paired views use an oblique pitch to expose the near field. The landscape camera uses the second geotag with estimated orientation.",
         "The geology polygons resolve flow types at 1:24,000. Folds and surface joints are procedural. Their dimensions use published centimetre-scale ranges. Meter-scale fractures and rafted monoliths are separate features."
       ]
+    },
+    {
+      "id": "mn-saikhan-bulgan-forest-steppe-road",
+      "continent": "Asia",
+      "name": "Saikhan approach road, Bulgan",
+      "stratum": "Grazed open forest-steppe slopes in Bulgan with parallel unpaved road alignments",
+      "latitude": 48.73495,
+      "longitude": 102.714697,
+      "partition": "development",
+      "capture": "development/saikhan.json",
+      "views": [
+        "Saikhan-PhotoStation",
+        "Saikhan-Track",
+        "Saikhan-TrackStep"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-07-29",
+          "url": "https://commons.wikimedia.org/wiki/File:Dirt_Road_in_Mongolia.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Dirt_Road_in_Mongolia.JPG",
+          "sha256": "ab7864beef721c1beae36aac3d3621da125bcc32bdc004f17f2ce307095c39d7",
+          "camera": {
+            "latitude": 48.73495,
+            "longitude": 102.714697
+          },
+          "use": "Römert’s south-west-facing photograph shows the open rolling grass slopes, extensive exposed earth, irregular grass between and alongside wheel lanes, and parallel routes."
+        }
+      ],
+      "habitat_references": [
+        "https://www.fao.org/4/y8344e/y8344e0e.htm"
+      ],
+      "checks": [
+        "Compare the broad open grassland and relative height of the slopes from the photo metadata station.",
+        "Follow the mapped unpaved road forward by 7.2 m to check grass persistence and the transition from native exposed soil to pasture.",
+        "Distinguish the condition of the current mapped alignment from the parallel wheel paths visible in the 2015 photograph."
+      ],
+      "evidence_gaps": [
+        "The photo geotag is 27.5 m from the nearest mapped centreline in the pinned 2026 snapshot. The two road cameras use the nearest line and its tangent. Pitch and eye height are estimates. The original time is interpreted as local summer time.",
+        "The snapshot supplies two parallel road lines and the photo shows additional close wheel paths. Zooms 14–16 returned missing terrain for the checked tiles, so these scenes use the base DEM. Neither the small ruts nor the individual grass patches are present in the terrain source."
+      ]
     }
   ]
 }
