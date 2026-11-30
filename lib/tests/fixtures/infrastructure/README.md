@@ -171,10 +171,11 @@ the eastern rail window and cross-tile approach. Both direct bridge-to-tunnel
 entries inherit their grade and gauge from the bridge and stay lined through
 the first buried stretch. The station-side window shows the layer-2 main track
 and siding at 1,432 mm. The second main track approaches the station on layer 3.
-Its transverse frames straddle the lower railway. Check the emitted soffit
-above the lower rail heads and keep the piers out of roads and rail space.
-The upper deck elevation must also satisfy the tunnel cover and grade at the
-first crossing footpath. The rail clearance here is a geometric recipe envelope.
+Its transverse frames straddle the lower railway. The tunnel profile can lower
+this deck within its independent clearance limits. A dry cut joins the deck to
+the bore while retaining the footpath over the first covered section. Check
+the soffit over the lower rails and the continuous upper running profile.
+The rail clearance here is a geometric recipe envelope.
 See OSM ways [220096046](https://www.openstreetmap.org/way/220096046/history/21),
 [220096050](https://www.openstreetmap.org/way/220096050/history/14), and
 [220096061](https://www.openstreetmap.org/way/220096061/history/13).

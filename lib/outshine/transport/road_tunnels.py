@@ -297,6 +297,7 @@ def fit_floor(
     *,
     grade=MAXIMUM_GRADE,
     grade_change=GRADE_CHANGE_PER_M,
+    terminal_minima=(None, None),
 ):
     matrix, values, limits, selected = floor_constraints(
         section, end_grades, clearance=clearance, grade=grade, grade_change=grade_change
@@ -326,6 +327,21 @@ def fit_floor(
         "options": {"time_limit": 2.0},
     }
     cost = np.r_[np.zeros(count), np.ones(count), 0]
+    adjustable = [
+        i
+        for i, minimum in zip((0, count - 1), terminal_minima, strict=True)
+        if minimum is not None and limits[i][1] is not None and minimum < limits[i][1]
+    ]
+    if adjustable:
+        for i in adjustable:
+            limits[i] = terminal_minima[0 if i == 0 else 1], limits[i][1]
+        target = np.zeros_like(cost)
+        target[adjustable] = -1
+        terminals = linprog(target, bounds=limits, **options)
+        if not terminals.success:
+            return None
+        for i in adjustable:
+            limits[i] = terminals.x[i], terminals.x[i]
     if clearance[0] == clearance[1]:
         fit = linprog(cost, bounds=limits, **options)
         return (fit.x[:count], clearance[0], None) if fit.success else None
