@@ -149,5 +149,14 @@ additional openings and stairs. The survey elevations, other transfers,
 surface access and dynamic boarding clearance remain open.
 [TfL figure 4.1](https://content.tfl.gov.uk/bscu-twao-envstatement-esfiguresvolume.pdf)
 
+[`tsing-ma-suspension.json`](tsing-ma-suspension.json) supplies `suspension_designs`
+to `render_png` for the two Tsing Ma development cases. OpenFreeMap preserves
+the outline ID. The pinned original OSM way supplies the suspension tag. Its
+outline and the published span dimensions place the cable saddles in one
+geographic profile. The profile supplies the same minimum deck underside in
+both crops. The cable elevations and pier sections are procedural estimates.
+The two deck levels share their cable and tower assembly. Use the existing
+road, rail and water contacts for clearance checks under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

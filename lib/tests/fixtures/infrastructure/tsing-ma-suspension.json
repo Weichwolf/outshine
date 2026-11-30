@@ -1,0 +1,33 @@
+{
+  "cases": ["as-hong-kong-tsing-ma-1", "as-hong-kong-tsing-ma-2"],
+  "suspension_designs": [
+    {
+      "osm_way": {
+        "id": 635348630,
+        "version": 11,
+        "tags": {"bridge:structure": "suspension", "layer": "2", "man_made": "bridge"}
+      },
+      "anchors_lon_lat_elevation_m": [
+        [114.06296254, 22.34804107, 25],
+        [114.06756647, 22.34932249, 206],
+        [114.08037377, 22.35288717, 206],
+        [114.08305242, 22.35363272, 62]
+      ],
+      "sag_m": [17, 124, 10],
+      "cable_spacing_m": 42,
+      "cable_diameter_m": 1.1,
+      "hanger_pitch_m": 18,
+      "tower_width_m": 6,
+      "minimum_deck_underside_elevation_m": 62,
+      "references": [
+        "https://www.openstreetmap.org/way/635348630/history/11",
+        "https://www.hyd.gov.hk/en/information_corner/hyd_factsheets/doc/e_Tsing_Ma_Bridge.pdf",
+        "https://www.mardep.gov.hk/filemanager/en/share/aboutus/pdf/pac/pac_m101215.pdf"
+      ]
+    }
+  ],
+  "dimensions": {
+    "documented_m": {"spans": [495, 1377, 288], "tower_base_to_saddle": 206, "cable_diameter": 1.1, "typical_deck_segment": 36, "physical_underbridge_clearance": 62},
+    "inferred": "Align the spans to the center of the full OSM outline. Apply the reported physical clearance at the local reference sea level, without a tidal correction. Saddle and anchorage elevations, sag, cable spacing and tower width approximate the reference elevation within the local terrain datum. Use two hanger stations per typical deck segment."
+  }
+}
