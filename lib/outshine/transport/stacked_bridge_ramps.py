@@ -73,8 +73,11 @@ def _ramp_supports(source, axis, footprint, earthworks, low_roads, lower):
     geometry = shapely.union_all(
         [
             earthworks,
-            lower.footprint,
-            *(part.footprint for part in lower.shore_approaches),
+            *(
+                (lower.footprint, *(part.footprint for part in lower.shore_approaches))
+                if lower is not None
+                else ()
+            ),
             *(area for _, _, area in low_roads),
             *(
                 shapely.make_valid(shape)

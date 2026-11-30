@@ -289,7 +289,9 @@ def _bridge_movements(graph):
     return outgoing, incoming
 
 
-def mapped_bridge_feeders(graph, project, approaches, layer, outline):
+def mapped_bridge_feeders(
+    graph, project, approaches, layer, outline, *, include_single=False
+):
     outgoing, incoming = _bridge_movements(graph)
     tags = _bridge_motor_edges(graph)
 
@@ -348,5 +350,5 @@ def mapped_bridge_feeders(graph, project, approaches, layer, outline):
     return tuple(
         tuple(group)
         for key, group in groups.items()
-        if len(group) > 1 or key in exits_from_forks
+        if include_single or len(group) > 1 or key in exits_from_forks
     )

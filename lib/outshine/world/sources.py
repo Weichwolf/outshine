@@ -325,13 +325,14 @@ class LocalScene:
             for mode in ("walk", "bicycle")
         }
 
-    def road_bridge_feeders(self, layer, outline):
+    def road_bridge_feeders(self, layer, outline, *, include_single=False):
         return mapped_bridge_feeders(
             self._road_route_graph,
             self.metric,
             self.road_bridge_context[0],
             layer,
             outline,
+            include_single=include_single,
         )
 
     @cached_property
