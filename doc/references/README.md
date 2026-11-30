@@ -574,6 +574,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Karekare Beach, 2010](https://commons.wikimedia.org/wiki/File:Karekare_Beach_in_2010.jpg) ·
   [Dickinson, Sigatoka](https://www.sciencedirect.com/science/article/pii/0037073868900316)
 
+- **Wegspuren in den Dünen von Karekare**. Die Aufnahme am Zion-Hill-Rundweg
+  zeigt, wie Tritt und Fahrspuren im dunklen Eisensand durch Relief und
+  Verdichtung sichtbar bleiben. Outshine nutzt die Aufnahme für die
+  Materialwirkung am Sandkontakt. Den Verlauf des Fußwegs liefert die
+  kartierte Route. Die Stärke der Verdichtung wird anhand der Aufnahme
+  angenähert.
+  [Zion Hill Track, Dünenaufnahme](https://freewalks.nz/auckland/mt-zion-walking-track/track/)
+
 - **Dünenpflanzen in Karekare**. Auckland Council belegt Kōwhangatara
   und Pīngao für die aktiven Vordünen. Flora of New Zealand beschreibt
   die kriechenden Ausläufer, schmalen Blätter und kugeligen weiblichen

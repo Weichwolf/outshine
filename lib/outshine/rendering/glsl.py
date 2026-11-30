@@ -37,6 +37,7 @@ from outshine.materials.palette import (
     GROUND_BLENDS,
     LANDSCAPE_BLEND,
     METALLIC,
+    SECONDARY_GROUND_BLENDS,
     STONE_MOSS_RGB,
     SURFACES,
     WATER_IOR,
@@ -616,7 +617,8 @@ def upload(
     buffers = [instances]
     if ground_blend is not None:
         blend = ctx.buffer(ground_blend.tobytes())
-        content.append((blend, "1f", "groundBlend"))
+        layout = "1f" if ground_blend.ndim == 1 else "2f"
+        content.append((blend, layout, "groundBlend"))
         buffers.append(blend)
     if name == RETAINING_RUNOFF_SURFACE:
         fall = ctx.buffer(wall_runoff_drop(vertices, faces).tobytes())
@@ -961,6 +963,18 @@ def draw_surfaces(
         detail = SURFACE_DETAIL.get(base)
         target = GROUND_BLENDS.get(name, GROUND_BLENDS.get(base))
         overlay = SURFACE_DETAIL.get(target)
+        secondary = SECONDARY_GROUND_BLENDS.get(name)
+        prog["secondaryGroundMode"].value = secondary[1] if secondary else 0
+        if secondary:
+            material, _ = secondary
+            recipe = SURFACE_DETAIL[material]
+            fine, broad, height = surface_detail_scale(recipe, material)
+            prog["secondaryGroundScale"].value = fine, broad, height
+            prog["secondaryGroundColour"].value = SURFACES[material][0]
+            prog["secondaryFineOffset"].value = tuple(frame.offset(fine))
+            prog["secondaryBroadOffset"].value = tuple(frame.offset(broad))
+            # A blended trail and a wet shore use separate draws.
+            detail_texture(ctx, textures, recipe).use(SHORE_TEXTURE_UNIT)
         prog["beddedDetail"].value = detail in BEDDED_SANDSTONE_DETAILS
         prog["beddedOverlay"].value = overlay in BEDDED_SANDSTONE_DETAILS
         for layer, material in (("detail", detail), ("overlay", overlay)):
@@ -975,6 +989,7 @@ def draw_surfaces(
         runoff = name == RETAINING_RUNOFF_SURFACE
         shore = (
             not runoff
+            and secondary is None
             and SHORE_SUBSTRATE in terrain
             and base in terrain[SHORE_SUBSTRATE][2]
         )

@@ -820,6 +820,7 @@ def ground_surfaces(
     viaducts=(),
     blend_mineral_trails=False,
     blend_open_trails=False,
+    blend_dune_trails=False,
     native_dirt=False,
     native_trails=False,
     dryland_tracks=False,
@@ -1978,10 +1979,16 @@ def ground_surfaces(
                     if names[label] != "unpaved path"
                 ),
                 bodies,
-                *(() if sand_area is None else (sand_area,)),
+                *(() if sand_area is None or blend_dune_trails else (sand_area,)),
             ]
         )
-        meshes.trail_shoulders = trail_shoulders(trail, paved, reserved, vegetation)
+        meshes.trail_shoulders = trail_shoulders(
+            trail,
+            paved,
+            reserved,
+            vegetation,
+            sand=sand_area if blend_dune_trails else None,
+        )
         for shoulder in meshes.trail_shoulders.values():
             breaks.extend(shoulder.breaks(trail))
     if blend_mineral_trails or sand_area is not None:
@@ -2198,6 +2205,7 @@ def assemble(
     facade_view=None,
     blend_mineral_trails=False,
     blend_open_trails=False,
+    blend_dune_trails=False,
     native_dirt=False,
     native_trails=False,
     dryland_tracks=False,
@@ -2523,6 +2531,7 @@ def assemble(
         viaducts=(*viaducts, *meshes.road_bridges, *meshes.bridge_networks),
         blend_mineral_trails=blend_mineral_trails,
         blend_open_trails=blend_open_trails,
+        blend_dune_trails=blend_dune_trails,
         native_dirt=native_dirt,
         native_trails=native_trails,
         dryland_tracks=dryland_tracks,

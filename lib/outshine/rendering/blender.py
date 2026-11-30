@@ -39,6 +39,8 @@ from outshine.materials.palette import (
     GROUND_BLENDS,
     LANDSCAPE_BLEND,
     METALLIC,
+    SECONDARY_GROUND_BLENDS,
+    SHOULDER_TARGET_BLEND,
     STONE_MOSS_RGB,
     SURFACES,
     WATER_IOR,
@@ -429,16 +431,20 @@ def blend_stone_cover(material, edge, colour, roughness, height):
     )
 
 
-def blend_ground(material, target, colour, roughness, height):
+def ground_blend_mask(material, attribute):
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
     mask = nodes.new("ShaderNodeAttribute")
-    mask.attribute_name = "ground blend"
+    mask.attribute_name = attribute
     edge = nodes.new("ShaderNodeMapRange")
     edge.interpolation_type = "SMOOTHSTEP"
     link(mask.outputs["Fac"], edge.inputs["Value"])
-    if target == STONE_COVER:
-        return blend_stone_cover(material, edge.outputs[0], colour, roughness, height)
+    return edge.outputs[0]
+
+
+def ground_blend_fields(material, target, edge):
+    nodes = material.node_tree.nodes
+    link = material.node_tree.links.new
     ground, ground_roughness, ground_height, variation = detail_nodes(
         material, SURFACE_DETAIL[target], SURFACES[target][0], target
     )
@@ -449,21 +455,46 @@ def blend_ground(material, target, colour, roughness, height):
     exponent.inputs[2].default_value = 1.35
     factor = nodes.new("ShaderNodeMath")
     factor.operation = "POWER"
-    link(edge.outputs[0], factor.inputs[0])
+    link(edge, factor.inputs[0])
     link(exponent.outputs[0], factor.inputs[1])
+    return (ground, ground_roughness, ground_height), factor.outputs[0]
+
+
+def mix_ground_fields(material, factor, interior, exterior):
+    nodes = material.node_tree.nodes
+    link = material.node_tree.links.new
     mix = nodes.new("ShaderNodeMixRGB")
-    link(factor.outputs[0], mix.inputs[0])
-    link(colour, mix.inputs[1])
-    link(ground, mix.inputs[2])
+    link(factor, mix.inputs[0])
+    link(interior[0], mix.inputs[1])
+    link(exterior[0], mix.inputs[2])
     properties = [mix.outputs[0]]
-    for inner, outer in ((roughness, ground_roughness), (height, ground_height)):
+    for inner, outer in zip(interior[1:], exterior[1:], strict=True):
         blend = nodes.new("ShaderNodeMix")
         blend.data_type = "FLOAT"
-        link(factor.outputs[0], blend.inputs[0])
+        link(factor, blend.inputs[0])
         link(inner, blend.inputs[2])
         link(outer, blend.inputs[3])
         properties.append(blend.outputs[0])
-    return (*properties, edge.outputs[0])
+    return tuple(properties)
+
+
+def blend_ground(material, target, colour, roughness, height, surface):
+    edge = ground_blend_mask(material, "ground blend")
+    if target == STONE_COVER:
+        return blend_stone_cover(material, edge, colour, roughness, height)
+    interior = (colour, roughness, height)
+    exterior, weight = ground_blend_fields(material, target, edge)
+    secondary = SECONDARY_GROUND_BLENDS.get(surface)
+    if secondary is None:
+        return (*mix_ground_fields(material, weight, interior, exterior), edge)
+    target, mode = secondary
+    secondary_edge = ground_blend_mask(material, "ground secondary blend")
+    field, weight_secondary = ground_blend_fields(material, target, secondary_edge)
+    if mode == SHOULDER_TARGET_BLEND:
+        exterior = mix_ground_fields(material, weight_secondary, exterior, field)
+        return (*mix_ground_fields(material, weight, interior, exterior), edge)
+    combined = mix_ground_fields(material, weight, interior, exterior)
+    return (*mix_ground_fields(material, weight_secondary, combined, field), edge)
 
 
 def wall_runoff_tint(material, reflectance):
@@ -553,7 +584,7 @@ def apply_detail(material, bsdf, name, colour, base_roughness, ground_target, su
         reflectance = wall_runoff_tint(material, reflectance)
     if ground_target is not None:
         reflectance, roughness, height, coverage = blend_ground(
-            material, ground_target, reflectance, roughness, height
+            material, ground_target, reflectance, roughness, height, surface
         )
     link(reflectance, bsdf.inputs["Base Color"])
     link(roughness, bsdf.inputs["Roughness"])
@@ -897,9 +928,17 @@ def upload(
     else:
         mesh.from_pydata(vertices, [], faces)
     if ground_blend is not None:
-        data = ground_blend[used] if array_mesh else ground_blend
-        attribute = mesh.attributes.new("ground blend", "FLOAT", "POINT")
-        attribute.data.foreach_set("value", data)
+        data = np.asarray(ground_blend)
+        if array_mesh:
+            data = data[used]
+        fields = (
+            (("ground blend", data),)
+            if data.ndim == 1
+            else (("ground blend", data[:, 0]), ("ground secondary blend", data[:, 1]))
+        )
+        for field, values in fields:
+            attribute = mesh.attributes.new(field, "FLOAT", "POINT")
+            attribute.data.foreach_set("value", np.ascontiguousarray(values))
     if name == RETAINING_RUNOFF_SURFACE and len(faces):
         fall = wall_runoff_drop(vertices, faces)
         attribute = mesh.attributes.new("wall runoff drop", "FLOAT", "POINT")

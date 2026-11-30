@@ -33,6 +33,20 @@
       "support": "ground"
     },
     {
+      "id": "Karekare-PathSandJoin",
+      "origin": "Karekare-Stand",
+      "offset_east_north_m": [-29.441284, 5.398318],
+      "heading_deg": 300.03,
+      "pitch_deg": -11
+    },
+    {
+      "id": "Karekare-PathInSand",
+      "origin": "Karekare-Stand",
+      "offset_east_north_m": [-38.251585, 10.099026],
+      "heading_deg": 293.34,
+      "pitch_deg": -11
+    },
+    {
       "id": "Karekare-DunePlants",
       "origin": "Karekare-Stand",
       "offset_east_north_m": [-10.0, 27.60],

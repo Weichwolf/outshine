@@ -1036,6 +1036,8 @@
         "Karekare-Near",
         "Karekare-Stand",
         "Karekare-OpenSand",
+        "Karekare-PathSandJoin",
+        "Karekare-PathInSand",
         "Karekare-DunePlants",
         "Karekare-DunePlantsStep"
       ],
@@ -1058,6 +1060,7 @@
       "checks": [
         "Distinguish dark dry sand, wet sand and patchy dune grass",
         "Keep bare shore, scrub and the mapped route visually distinct",
+        "Follow the mapped footpath beside coastal scrub and through the open sand crossing",
         "Check close wind ripples on mapped sand at the virtual beach station",
         "Compare the silvery running Spinifex and upright golden pīngao, their dune contact and the bare and wet controls"
       ],

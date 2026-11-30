@@ -51,7 +51,7 @@ from outshine.terrain.native_tracks import (
     NATIVE_ROAD,
     NATIVE_TREAD,
 )
-from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
+from outshine.terrain.open_trails import DUNE_TRAIL_SHOULDERS, TRAIL_BLEND_TARGETS
 from outshine.terrain.sandstone import (
     KORBOUS_SANDSTONE_BLOCK,
     PARACAS_AMBO_DETAIL,
@@ -388,6 +388,7 @@ SURFACES[NATIVE_TREAD] = (SURFACES["ground"][0], 0.88)
 for soil, road in DRY_ROAD_MATERIALS.items():
     SURFACES[road] = SURFACES[DRY_TREAD_MATERIALS[road]] = SURFACES[soil]
 SURFACES.update(dict.fromkeys(TRAIL_BLEND_TARGETS, SURFACES["unpaved path"]))
+SURFACES.update(dict.fromkeys(DUNE_TRAIL_SHOULDERS.values(), SURFACES["unpaved path"]))
 SURFACES[SCORIA_GROUND] = SURFACES[SCORIA_TREAD] = ((0.066, 0.052, 0.047), 0.94)
 SURFACES[BASALT_GROUND] = SURFACES[BASALT_TREAD] = ((0.058, 0.050, 0.046), 0.90)
 SURFACES[BASALT_BANK] = ((0.129, 0.116, 0.103), 0.90)
@@ -445,6 +446,10 @@ GROUND_BLENDS = {
     GRASS_BANK: "ground",
     "unpaved path": "forest floor",
     **TRAIL_BLEND_TARGETS,
+    **{
+        name: TRAIL_BLEND_TARGETS[material]
+        for (_, material), name in DUNE_TRAIL_SHOULDERS.items()
+    },
     "sidewalk": "ground",
     "unpaved road": "ground",
     "savanna unpaved road": "dry savanna soil",
@@ -461,7 +466,20 @@ GROUND_BLENDS = {
     **{
         profile.tread_margin: "unpaved path"
         for profile in SAND_PROFILES.values()
-        if profile.transition_m
+        if profile.tread_transition_width
+    },
+}
+SHOULDER_TARGET_BLEND = 1
+TREAD_EDGE_BLEND = 2
+SECONDARY_GROUND_BLENDS = {
+    **{
+        name: (sand, SHOULDER_TARGET_BLEND)
+        for (sand, _), name in DUNE_TRAIL_SHOULDERS.items()
+    },
+    **{
+        profile.tread_margin: (profile.sand, TREAD_EDGE_BLEND)
+        for profile in SAND_PROFILES.values()
+        if profile.vegetation_margin_m and profile.tread_transition_m
     },
 }
 LANDSCAPE_BLEND = {

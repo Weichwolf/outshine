@@ -773,6 +773,45 @@ class NaturalMaterialsTest(unittest.TestCase):
             scene.ground_blend(scene.sand.tread_margin, boundary), [1, 0.5, 0]
         )
 
+    def test_ironsand_tread_join_is_independent_of_bare_sand_and_gravel(self):
+        scene = object.__new__(ReferenceScene)
+        scene.local = Meshes()
+        scene.source = None
+        scene.summit_atlas = scene.birch_atlas = scene.mangrove_atlas = None
+        scene.evaporite_atlas = None
+        scene.soil_surfaces = {}
+        scene.sand = SAND_PROFILES["coastal-ironsand"]
+        scene.sand_area = box(0, -8, 20, 8)
+        width = scene.sand.tread_transition_width
+        scene.sand_core = scene.sand_area.buffer(-width)
+        scene.sand_edge = scene.sand_area.boundary
+        scene.local.native_footpaths = box(-4, -1, 12, 1)
+        vertices = [
+            (x + dx, y + dy, 0)
+            for x, y in ((1, 0), (6, 0), (1, 4))
+            for dx, dy in ((0, 0), (0, 0.5), (1, 0))
+        ]
+        faces = [(0, 1, 2), (3, 4, 5), (6, 7, 8)]
+        batches = list(scene.local_material("unpaved path", vertices, faces))
+        self.assertEqual(
+            [name for name, _, _ in batches],
+            [scene.sand.tread_margin, scene.sand.tread, "unpaved path"],
+        )
+        for (_, points, batch), expected in zip(batches, faces, strict=True):
+            self.assertIs(points, vertices)
+            np.testing.assert_array_equal(batch, [expected])
+
+        samples = [(0, 0, 0), (width / 2, 0, 0), (width, 0, 0)]
+        scene.local.mineral_trail_edges = LineString([(0, 0.9), (10, 0.9)])
+        weights = scene.ground_blend(scene.sand.tread_margin, samples)
+        np.testing.assert_allclose(weights, [[1, 0], [0.5, 0], [0, 0]])
+        verge = [(x, 0.9, z) for x, _, z in samples]
+        np.testing.assert_allclose(
+            scene.ground_blend(scene.sand.tread_margin, verge),
+            [[1, 1], [0.5, 1], [0, 1]],
+        )
+        self.assertIsNone(scene.ground_blend(scene.sand.sand, samples))
+
     def test_block_has_closed_outward_faces_and_never_occupies_the_route(self):
         vertices, faces = cube_surface(5)
         edges = np.sort(
