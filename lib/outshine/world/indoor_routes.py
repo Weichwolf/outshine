@@ -1,10 +1,15 @@
 """Mount source-qualified indoor routes at an existing public walking surface."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
 
+from outshine.buildings.indoor_platforms import (
+    IndoorPlatform,
+    draw_indoor_platform,
+    fit_indoor_platform,
+)
 from outshine.buildings.indoor_route import (
     SLAB_DEPTH_M,
     IndoorRoute,
@@ -38,9 +43,11 @@ class MountedIndoorRoute:
     apron: shapely.Polygon
     outer: np.ndarray
     direction: np.ndarray
+    platform: IndoorPlatform | None = None
 
-    def clearance(self):
-        return indoor_clearance(self.route, self.apron)
+    def clearances(self):
+        route = indoor_clearance(self.route, self.apron)
+        return (route,) if self.platform is None else (route, self.platform.clearance())
 
     def heights(self, xy):
         edge = np.asarray(self.route.exit.ports[-1].coords)
@@ -122,7 +129,7 @@ def _fit_route(record, source, outside):
     route = fit_indoor_route(nodes, itinerary, flight, source.metric)
     if route is None or route.exit.height != height:
         return None
-    return route, direction
+    return route, direction, nodes, by_id
 
 
 def _place_route(route, direction, shells, extent, outside):
@@ -161,8 +168,7 @@ def _place_route(route, direction, shells, extent, outside):
     return MountedIndoorRoute(route, step, np.c_[outer, height], direction)
 
 
-def _clear_of_infrastructure(mounted, meshes):
-    clearance = mounted.clearance()
+def _clear_of_infrastructure(clearance, meshes):
     for name in PROTECTED_MATERIALS:
         if name in meshes:
             vertices, faces = meshes[name]
@@ -184,7 +190,7 @@ def plan_mounted_indoor_routes(meshes, source, extent, forms):
         fit = _fit_route(record, source, outside)
         if fit is None:
             continue
-        route, direction = fit
+        route, direction, nodes, ways = fit
         if (mounted := _place_route(route, direction, shells, extent, outside)) is None:
             continue
         footprint = shapely.union_all(
@@ -197,8 +203,34 @@ def plan_mounted_indoor_routes(meshes, source, extent, forms):
         )
         if footprint.intersection(occupied).area > 1e-5:
             continue
-        if not _clear_of_infrastructure(mounted, meshes):
+        if not _clear_of_infrastructure(mounted.clearances()[0], meshes):
             continue
+        if platform_record := record.get("platform"):
+
+            def position(ids, coordinates=nodes):
+                return source.metric(*np.array([coordinates[node] for node in ids]).T)
+
+            platform = fit_indoor_platform(
+                route,
+                platform_record,
+                ways,
+                position,
+                record["itinerary"][0][1],
+                extent,
+                source.height,
+                buffer_nodes={
+                    n["id"]
+                    for n in record["nodes"]
+                    if n.get("tags", {}).get("railway") == "buffer_stop"
+                },
+            )
+            if (
+                platform is not None
+                and platform.hall.intersection(occupied).area <= 1e-5
+                and _clear_of_infrastructure(platform.clearance(), meshes)
+            ):
+                mounted = replace(mounted, platform=platform)
+                footprint = footprint.union(platform.hall)
         occupied = occupied.union(footprint)
         accepted.append(mounted)
     return tuple(accepted)
@@ -215,3 +247,5 @@ def draw_mounted_indoor_routes(meshes, routes, clearances):
     for mounted in routes:
         draw_indoor_route(meshes, mounted.route)
         slab(meshes, "paving", mounted.apron, mounted.heights, SLAB_DEPTH_M)
+        if mounted.platform is not None:
+            draw_indoor_platform(meshes, mounted.platform)
