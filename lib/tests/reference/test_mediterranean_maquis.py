@@ -1,12 +1,14 @@
 from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import patch
 
 import numpy as np
-from outshine.terrain.land_cover import MAQUIS_SURFACES
+from outshine.terrain.land_cover import MAQUIS_FLOORS, MAQUIS_SURFACES
 from outshine.vegetation.mediterranean_maquis import (
     MAQUIS_LEAVES,
     MAQUIS_WOOD,
     MEDITERRANEAN_WOODLANDS,
+    maquis_floor_patches,
     maquis_habitat,
     maquis_shrub,
 )
@@ -53,6 +55,31 @@ class MediterraneanMaquisTest(TestCase):
                     rtol=0.15,
                 )
 
+    def test_floor_clumps_respect_support_slope_and_wetland_cover(self):
+        xy = np.array([[-20.0, 0], [20, 0], [35, 0]])
+        cover = SimpleNamespace(
+            coordinates=lambda points: points.T,
+            source=SimpleNamespace(
+                height=lambda points: 1.7 * np.maximum(points[:, 0], 0),
+            ),
+            atlas=SimpleNamespace(
+                land_cells=lambda lat, lon: (
+                    np.array([20, 20, 90]),
+                    np.full(3, MEDITERRANEAN_WOODLANDS),
+                )
+            ),
+            overrides=(),
+        )
+        with patch(
+            "outshine.vegetation.mediterranean_maquis.patch_density",
+            side_effect=lambda source, points, seed, **kwargs: np.full(
+                len(points), 0.75
+            ),
+        ):
+            coverage = maquis_floor_patches(cover, xy, 2083)
+        self.assertGreater(coverage[0], 0.6)
+        np.testing.assert_array_equal(coverage[1:], 0)
+
     def test_regional_material_preserves_unselected_terrain(self):
         xy = np.array(
             [[0.0, 0.0], [2.0, 0.0], [0.0, 3.0], [4.0, 0.0], [6.0, 0.0], [4.0, 3.0]]
@@ -76,6 +103,7 @@ class MediterraneanMaquisTest(TestCase):
             source=source,
             canopy_seed=2083,
             substrate_blends={},
+            maquis_floor_weights=lambda xy: np.where(xy[:, 0] < 3, 0.5, 0),
         )
         selected, unchanged = ReferenceScene.maquis_surfaces(
             scene, "regional soil", vertices, faces
@@ -87,3 +115,18 @@ class MediterraneanMaquisTest(TestCase):
         )
         self.assertEqual(unchanged[0], "regional soil")
         np.testing.assert_array_equal(unchanged[2], faces[1:])
+        selected, unchanged = ReferenceScene.maquis_surfaces(
+            scene, "forest floor", vertices, faces, local=True
+        )
+        self.assertEqual(selected[0], MAQUIS_FLOORS["forest floor"])
+        np.testing.assert_array_equal(selected[1][selected[2]], vertices[faces[:1]])
+        np.testing.assert_array_equal(
+            ReferenceScene.ground_blend(scene, selected[0], selected[1]), 0.5
+        )
+        self.assertEqual(unchanged[0], "forest floor")
+        np.testing.assert_array_equal(unchanged[2], faces[1:])
+        [(road, _, road_faces)] = ReferenceScene.maquis_surfaces(
+            scene, "road", vertices, faces, local=True
+        )
+        self.assertEqual(road, "road")
+        np.testing.assert_array_equal(road_faces, faces)

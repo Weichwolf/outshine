@@ -26,7 +26,12 @@ from outshine.terrain.evaporite import (
     EVAPORITE_SURFACES,
     EVAPORITE_TREAD,
 )
-from outshine.terrain.land_cover import MAQUIS_COVER, MAQUIS_SURFACES
+from outshine.terrain.land_cover import (
+    MAQUIS_COVER,
+    MAQUIS_FLOOR,
+    MAQUIS_FLOORS,
+    MAQUIS_SURFACES,
+)
 from outshine.terrain.lava_blocks import LAVA_BLOCK
 from outshine.terrain.limestone_glade import GLADE_SURFACES, LIMESTONE_GLADES
 from outshine.terrain.mapped_scree import SCREE_CLAST, SCREE_DETAIL, SCREE_SURFACES
@@ -213,6 +218,7 @@ SURFACE_DETAIL = {
     DRY_CLAY: DRY_CLAY,
     "regional wood": CANOPY_DETAIL,
     MAQUIS_COVER: CANOPY_DETAIL,
+    MAQUIS_FLOOR: "meadow",
     "needle crown": CROWN_DETAIL,
     f"{REDCEDAR} crown": CROWN_DETAIL,
     "grass": "grass",
@@ -281,7 +287,7 @@ for mixed, base in VOLCANIC_BASES.items():
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
-        for base, mixed in MAQUIS_SURFACES.items()
+        for base, mixed in (MAQUIS_SURFACES | MAQUIS_FLOORS).items()
         if base in SURFACE_DETAIL
     }
 )

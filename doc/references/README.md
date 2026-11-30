@@ -248,8 +248,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   und Kermeseiche auf der Halbinsel. Die Feldaufnahmen zeigen rundliche,
   bodennahe Kronen, Lücken und Fels zwischen den Sträuchern. Sie dienen als
   Vorlage für Wuchsformen und für die Übergänge zwischen niedrigem Gebüsch
-  und höherem Wald.
+  und höherem Wald. Ein Herbarbeleg vom Djebel Korbous dokumentiert das
+  Horstgras *Ampelodesmos mauritanicus* in der Macchie. GrassBase liefert
+  Blattlänge und -breite für das schmalblättrige Horstgrasrezept. Die
+  Erosionskartierung beschreibt offene Felsflächen und Unterschiede der
+  Hangvegetation. Sie stützt die kleinräumige Mischung aus Horsten und
+  offenem Boden. Die Belege lokalisieren keine einzelnen Horste.
   [Vegetation der tunesischen Gebirge](https://forumibnkhaldoun.org/wp-content/uploads/2023/10/Les-Montagnes-de-Tunisie-Pub.pdf) ·
+  [Herbarbeleg MPU025333](https://science.mnhn.fr/institution/um/collection/mpu/item/mpu025333) ·
+  [GrassBase bei Kew](https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:387257-1/general-information) ·
+  [Erosionskarte Nordosttunesiens](https://horizon.documentation.ird.fr/exl-doc/pleins_textes/pleins_textes_7/tunisie/pour_fdi/02945.pdf) ·
   [Korbous am Hang](https://commons.wikimedia.org/wiki/File:Jebel_Korbous.jpg) ·
   [Korbous an der Küste](https://commons.wikimedia.org/wiki/File:Korbous_tunisia.jpg)
 

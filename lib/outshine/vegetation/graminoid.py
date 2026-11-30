@@ -22,22 +22,24 @@ GRAMINOID_BLADE = Blade(
 )
 
 
-def graminoid_tuft_mesh(seed, blades=12, segments=8):
+def graminoid_tuft_mesh(
+    seed, blades=12, segments=8, *, length_m=(0.25, 0.48), width_m=(0.006, 0.012)
+):
     if (
         type(seed) is not int
         or not 0 <= seed < 2**64
         or type(blades) is not int
         or not 1 <= blades <= 64
     ):
-        raise ValueError("uint64 seed and one to64 authored tuft blades required")
+        raise ValueError("uint64 seed and one to 64 authored tuft blades required")
     rng = np.random.Generator(np.random.PCG64(seed))
     vertices, faces, normals, uv, blade_ids = [], [], [], [], []
     offset = 0
     for blade_index in range(blades):
         blade = replace(
             GRAMINOID_BLADE,
-            length=rng.uniform(0.25, 0.48),
-            width=rng.uniform(0.006, 0.012),
+            length=rng.uniform(*length_m),
+            width=rng.uniform(*width_m),
             bend=rng.uniform(0.6, 1.4),
             twist=rng.uniform(-0.2, 0.2),
         )

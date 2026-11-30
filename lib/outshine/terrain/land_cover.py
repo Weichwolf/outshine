@@ -52,6 +52,11 @@ MAQUIS_COVER = "maquis crown cover"
 MAQUIS_SURFACES = {
     name: f"{name} with maquis" for name in ("regional soil", "regional wood", "scrub")
 }
+MAQUIS_FLOOR = "maquis herbaceous litter"
+MAQUIS_FLOORS = {
+    name: f"{name} with maquis herbs"
+    for name in ("ground", "forest floor", "grass", "meadow")
+}
 
 
 def cover_material(layer, tags, feature_id=None):

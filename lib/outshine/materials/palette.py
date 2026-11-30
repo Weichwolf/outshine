@@ -19,7 +19,13 @@ from outshine.terrain.evaporite import (
     EVAPORITE_SURFACES,
     EVAPORITE_TREAD,
 )
-from outshine.terrain.land_cover import MAQUIS_COVER, MAQUIS_SURFACES, PARCEL_SURFACES
+from outshine.terrain.land_cover import (
+    MAQUIS_COVER,
+    MAQUIS_FLOOR,
+    MAQUIS_FLOORS,
+    MAQUIS_SURFACES,
+    PARCEL_SURFACES,
+)
 from outshine.terrain.lava_blocks import LAVA_BLOCK
 from outshine.terrain.limestone_glade import (
     GLADE_BLENDS,
@@ -147,7 +153,10 @@ SURFACES = {
     "marsh straw blades": ((0.220, 0.187, 0.086), 0.89),
     "maquis wood": ((0.134, 0.100, 0.065), 0.91),
     "maquis evergreen leaves": ((0.073, 0.132, 0.041), 0.66),
+    "maquis green grass": ((0.124, 0.166, 0.065), 0.86),
+    "maquis dry grass": ((0.232, 0.199, 0.093), 0.90),
     MAQUIS_COVER: ((0.067, 0.114, 0.037), 0.89),
+    MAQUIS_FLOOR: ((0.101, 0.146, 0.052), 0.94),
     "savanna grass blades": ((0.123, 0.167, 0.045), 0.86),
     "savanna straw blades": ((0.262, 0.176, 0.061), 0.88),
     "tussock green blades": ((0.126, 0.158, 0.056), 0.86),
@@ -300,7 +309,9 @@ SURFACES[BASALT_GROUND] = SURFACES[BASALT_TREAD] = ((0.058, 0.050, 0.046), 0.90)
 SURFACES[PAHOEHOE_GROUND] = ((0.062, 0.059, 0.057), 0.81)
 SURFACES[LAVA_BLOCK] = SURFACES[BASALT_GROUND]
 SURFACES.update({mixed: SURFACES[base] for mixed, base in VOLCANIC_BASES.items()})
-SURFACES.update({mixed: SURFACES[base] for base, mixed in MAQUIS_SURFACES.items()})
+SURFACES.update(
+    {mixed: SURFACES[base] for base, mixed in (MAQUIS_SURFACES | MAQUIS_FLOORS).items()}
+)
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
 METALLIC = {"rail head": 1.0}
@@ -317,6 +328,7 @@ GROUND_BLENDS = {
     **SCREE_BLENDS,
     **VOLCANIC_BLENDS,
     **dict.fromkeys(MAQUIS_SURFACES.values(), MAQUIS_COVER),
+    **dict.fromkeys(MAQUIS_FLOORS.values(), MAQUIS_FLOOR),
     NATIVE_ROAD: NATIVE_TREAD,
     **DRY_TREAD_MATERIALS,
     EVAPORITE_ROAD: EVAPORITE_TREAD,
@@ -390,6 +402,8 @@ DIFFUSE_TRANSMISSION = {
     "marsh grass blades": 0.31,
     "marsh straw blades": 0.18,
     "maquis evergreen leaves": 0.18,
+    "maquis green grass": 0.29,
+    "maquis dry grass": 0.17,
     "savanna grass blades": 0.34,
     "savanna straw blades": 0.19,
     "tussock green blades": 0.32,

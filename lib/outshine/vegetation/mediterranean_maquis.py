@@ -7,8 +7,10 @@ import shapely
 
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
+from outshine.vegetation.graminoid import graminoid_tuft_mesh
+from outshine.vegetation.landscape_cover import smooth_ramp
 from outshine.vegetation.open_cover import rooted_open_sites
-from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_sites
 from outshine.vegetation.woodland_shrubs import shrub_mesh
 from outshine.vegetation.woodland_sites import spaced_sites
 
@@ -16,7 +18,10 @@ MEDITERRANEAN_WOODLANDS = 798
 MAQUIS_PROFILE = "mediterranean-maquis-2"
 MAQUIS_WOOD = "maquis wood"
 MAQUIS_LEAVES = "maquis evergreen leaves"
+MAQUIS_GRASS = "maquis green grass"
+MAQUIS_STRAW = "maquis dry grass"
 REACH_M = 160.0
+FLOOR_REACH_M = 66.0
 SPACING_M = 0.90
 FORMS = 4
 RESERVED = {
@@ -57,6 +62,117 @@ def maquis_habitat(cover, xy):
         elif name in RESERVED:
             excluded |= selected
     return np.where(region & ~excluded, strength, 0)
+
+
+def maquis_floor_patches(cover, xy, seed):
+    """Infer open soil gaps and grass clumps within mapped scrub habitat."""
+    fraction = np.zeros(len(xy))
+    habitat = maquis_habitat(cover, xy)
+    present = habitat > 0
+    if not present.any():
+        return fraction
+    points = xy[present]
+    source = cover.source
+    broad = patch_density(source, points, seed ^ 0x4120, scale=2.6)
+    fine = patch_density(source, points, seed ^ 0x2D57, scale=0.51)
+    patch = smooth_ramp(0.57 * broad + 0.43 * fine, 0.38, 0.73)
+    offsets = np.array([[4, 0], [-4, 0], [0, 4], [0, -4]])
+    east, west, north, south = source.height(
+        (points[None, :, :] + offsets[:, None, :]).reshape(-1, 2)
+    ).reshape(4, -1)
+    slope = np.hypot(east - west, north - south) / 8
+    foothold = np.where(np.isfinite(slope), 1 - smooth_ramp(slope, 0.52, 1.20), 0)
+    openings = 1 - 0.28 * habitat[present]
+    fraction[present] = patch * foothold * openings
+    return fraction
+
+
+def maquis_floor_sites(cover, surfaces, eye, seed):
+    reach = FLOOR_REACH_M
+    sites = list(
+        tile_sites(
+            cover.source, eye[:2], reach, seed ^ 0x9B43, density=5.0, cell_size=4
+        )
+    )
+    if not sites:
+        return None
+    xy, marks = (np.concatenate(values) for values in zip(*sites, strict=True))
+    distance = np.linalg.norm(xy - eye[:2], axis=1)
+    fade = 1 - 0.85 * smooth_ramp(distance, 16, 58)
+    fade *= 1 - smooth_ramp(distance, 49, reach)
+    patch = maquis_floor_patches(cover, xy, seed)
+    selected = marks[:, 2] < patch * fade
+    supported = rooted_open_sites(
+        cover,
+        surfaces,
+        eye[:2],
+        reach,
+        xy[selected],
+        marks[selected],
+        materials=SOIL_MATERIALS,
+    )
+    if supported is None:
+        return None
+    xy, marks, height, clearance = supported
+    tall = marks[:, 1] < 0.23
+    return xy, marks, height, clearance, tall
+
+
+@cache
+def maquis_grass(tall, detailed):
+    seed = 52981 if tall else 0x7A4F
+    full_blades = 46 if tall else 21
+    blades = full_blades if detailed else (17 if tall else 8)
+    mesh = graminoid_tuft_mesh(
+        seed,
+        blades,
+        5 if detailed else 3,
+        length_m=(0.33, 0.88) if tall else (0.15, 0.36),
+        width_m=(0.004, 0.007),
+    )
+    vertices = mesh["vertices"]
+    rng = np.random.default_rng(seed ^ 0x7DC3)
+    index = mesh["blade_index"]
+    along = mesh["uv"][:, 1]
+    heading = index * 2.399963 + rng.uniform(-0.34, 0.34, full_blades)[index]
+    splay = rng.uniform(0.12, 1, full_blades)[index]
+    spread, droop = (0.43, 0.36) if tall else (0.21, 0.15)
+    outward = np.column_stack((np.cos(heading), np.sin(heading)))
+    vertices[:, :2] += outward * (splay * (0.025 + spread * along**1.2))[:, None]
+    vertices[:, 2] = np.maximum(vertices[:, 2] - droop * splay * along**2, -0.014)
+    radius = np.linalg.norm(vertices[:, :2], axis=1).max()
+    return (vertices, mesh["faces"]), radius
+
+
+def maquis_floor_batches(cover, surfaces, eye, seed, *, snow_depth_m=0.0):
+    sites = maquis_floor_sites(cover, surfaces, eye, seed)
+    if sites is None:
+        return
+    xy, marks, height, clearance, tall = sites
+    mark = marks[:, 0]
+    details = np.linalg.norm(xy - eye[:2], axis=1) < 24
+    scales = 0.65 + 0.57 * np.mod(mark * 13, 1)
+    summer = np.cos((cover.month - 8) * (2 * np.pi / 12))
+    dry = np.mod(mark * 11, 1) < 0.31 + 0.16 * summer
+    angles = 2 * np.pi * mark
+    anchors = np.column_stack((xy, height - snow_depth_m - 0.009))
+    for large in (False, True):
+        for detailed in (False, True):
+            geometry, radius = maquis_grass(large, detailed)
+            fitted = np.minimum(scales, (clearance - 0.012) / radius)
+            exposed = fitted * geometry[0][:, 2].max() > snow_depth_m + 0.009
+            present = (
+                (tall == large) & (details == detailed) & exposed & (fitted >= 0.42)
+            )
+            for material, states in ((MAQUIS_GRASS, ~dry), (MAQUIS_STRAW, dry)):
+                draw = present & states
+                if draw.any():
+                    yield (
+                        material,
+                        *scatter_mesh(
+                            geometry, anchors[draw], angles[draw], fitted[draw]
+                        ),
+                    )
 
 
 @cache
@@ -124,9 +240,7 @@ def maquis_shrub(form, detailed):
         fold=0.31,
         petiole=0,
     )
-    plant = PlantPlan(
-        37281 + form * 193, (stem, scaffolds, branches, shoots), (blade,)
-    )
+    plant = PlantPlan(37281 + form * 193, (stem, scaffolds, branches, shoots), (blade,))
     return shrub_mesh(
         plant, MAQUIS_WOOD, MAQUIS_LEAVES, 2, leaf_group=0 if detailed else 38
     )

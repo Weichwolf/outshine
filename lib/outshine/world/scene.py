@@ -47,7 +47,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.horizon import HORIZON_RANGE_M, terrain_horizon
 from outshine.terrain.horizon_cover import distant_cover
-from outshine.terrain.land_cover import MAQUIS_SURFACES
+from outshine.terrain.land_cover import MAQUIS_FLOORS, MAQUIS_SURFACES
 from outshine.terrain.lava_blocks import lava_block_field
 from outshine.terrain.limestone_glade import (
     GLADE_BLENDS,
@@ -120,7 +120,11 @@ from outshine.vegetation.kinabalu import (
     summit_surfaces,
     summit_tufts,
 )
-from outshine.vegetation.landscape_cover import landscape_cover, raster_window
+from outshine.vegetation.landscape_cover import (
+    landscape_cover,
+    raster_window,
+    smooth_ramp,
+)
 from outshine.vegetation.mangroves import (
     BAHAMIAN_ANTILLEAN_MANGROVES,
     MANGROVE_GROUND,
@@ -134,6 +138,8 @@ from outshine.vegetation.meadow import meadow_cover
 from outshine.vegetation.mediterranean_maquis import (
     MEDITERRANEAN_WOODLANDS,
     maquis_batches,
+    maquis_floor_batches,
+    maquis_floor_patches,
     maquis_habitat,
 )
 from outshine.vegetation.mediterranean_marsh import (
@@ -1134,9 +1140,10 @@ class ReferenceScene:
 
     def surfaces(self, *, crown_sites=None):
         for name, (verts, faces) in self.local.items():
-            yield from self.substrate_surfaces(
+            for batch in self.substrate_surfaces(
                 self.local_material(name, verts, faces), local=True
-            )
+            ):
+                yield from self.maquis_surfaces(*batch, local=True)
         if self.submerged is not None:
             for _, (vertices, faces) in self.water_beds:
                 yield self.bed_material(vertices)[0], vertices, faces
@@ -1197,16 +1204,31 @@ class ReferenceScene:
         yield "distant terrain", *beyond_region(self.far, self.faces, bounds)
         yield from skyline_meshes(self.source, self.skyline, self.focal, 250)
 
-    def maquis_surfaces(self, name, vertices, faces):
-        mixed = MAQUIS_SURFACES.get(name)
+    def maquis_floor_weights(self, xy):
+        distance = np.linalg.norm(xy - self.eye[:2], axis=1)
+        near = distance < 122
+        weight = np.zeros(len(xy))
+        if near.any():
+            weight[near] = (
+                0.84 * maquis_floor_patches(self.open_cover, xy[near], self.canopy_seed)
+                * (1 - smooth_ramp(distance[near], 73, 122))
+            )
+        return weight
+
+    def maquis_surfaces(self, name, vertices, faces, *, local=False):
+        mixed = (MAQUIS_FLOORS if local else MAQUIS_SURFACES).get(name)
         if self.maquis and mixed is not None and len(faces):
             points = np.asarray(vertices)
             xy = points[:, :2]
-            weight = maquis_habitat(self.open_cover, xy)
-            selected = weight > 0
-            weight[selected] *= 0.55 + 0.45 * patch_density(
-                self.source, xy[selected], self.canopy_seed ^ 0xE828, scale=2.35
+            weight = (
+                self.maquis_floor_weights(xy) if local
+                else maquis_habitat(self.open_cover, xy)
             )
+            selected = weight > 0
+            if not local:
+                weight[selected] *= 0.55 + 0.45 * patch_density(
+                    self.source, xy[selected], self.canopy_seed ^ 0xE828, scale=2.35
+                )
             triangles = np.asarray(faces)
             occupied = selected[triangles].any(axis=1)
             if occupied.any():
@@ -1683,6 +1705,10 @@ class ReferenceScene:
         if self.open_cover is not None:
             yield from self.open_cover.batches(self.local, self.eye, seed)
             yield from steppe_turf(self.open_cover, self.local, self.eye, seed)
+        if self.maquis:
+            yield from maquis_floor_batches(
+                self.open_cover, self.local, self.eye, seed, snow_depth_m=snow_depth
+            )
         if self.marsh is not None:
             yield from self.marsh.batches(
                 self.open_cover, self.local, self.eye, seed, snow_depth_m=snow_depth
@@ -1696,13 +1722,14 @@ class ReferenceScene:
                 if self.birch_atlas is not None
                 else None
             )
+            maquis = self.maquis_floor_exclusion if self.maquis else None
             yield from woodland_cover(
                 self.local["forest floor"],
                 self.source,
                 self.woodland_floor,
                 self.eye,
                 seed,
-                exclude=redwood or birch or summit,
+                exclude=redwood or birch or summit or maquis,
             )
             if birch is not None:
                 yield from birch_field(
@@ -1740,8 +1767,13 @@ class ReferenceScene:
             exclusion=self.plant_exclusion,
         )
 
+    def maquis_floor_exclusion(self, xy):
+        return maquis_habitat(self.open_cover, xy) > 0
+
     def ground_cover_exclusion(self, xy):
         exclusion = self.open_cover.replaces(xy)
+        if self.maquis:
+            exclusion |= self.maquis_floor_exclusion(xy)
         if self.marsh is not None:
             exclusion |= shapely.intersects_xy(self.marsh.footprint, *xy.T)
         if self.mangrove_atlas is not None:
@@ -1753,7 +1785,7 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
-        if name in MAQUIS_SURFACES.values():
+        if name in MAQUIS_SURFACES.values() or name in MAQUIS_FLOORS.values():
             return self.substrate_blends[id(vertices)]
         if name in SAND_RUT_BASES:
             _, wear = self.local.sandy_tracks.sand_surface(
