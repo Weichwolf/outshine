@@ -108,7 +108,7 @@ from outshine.terrain.volcanic import (
 from outshine.transport.bridge_approach import APPROACH_SEARCH, bridge_approaches
 from outshine.transport.bridges import plan_water_crossings
 from outshine.transport.viaducts import local_viaducts
-from outshine.vegetation import borneo_understory
+from outshine.vegetation import borneo_understory, cerrado
 from outshine.vegetation.afromontane_ferns import afromontane_ferns
 from outshine.vegetation.aquatic_plants import (
     REACH_M,
@@ -667,7 +667,9 @@ class ReferenceScene:
         self.native_road_material = None
         if self.evaporite_atlas is not None:
             self.native_road_material = EVAPORITE_ROAD
-        elif sample and sample.ecoregion_id in STEPPE_ECOREGIONS:
+        elif sample and sample.ecoregion_id in (
+            *STEPPE_ECOREGIONS, *cerrado.OPEN_SAVANNA_REGIONS
+        ):
             self.native_road_material = NATIVE_ROAD
         elif sample and sample.biome_id == DESERT_BIOME:
             self.native_road_material = DRY_ROAD_MATERIALS[

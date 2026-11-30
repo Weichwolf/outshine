@@ -7,6 +7,7 @@ import shapely
 
 from outshine.terrain.ground_surface import ROUTE_MATERIALS, surface_elevations
 from outshine.terrain.land_cover import COVER_PRIORITY, cover_material
+from outshine.vegetation import cerrado
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.eurasian_steppe import (
     KAZAKH_STEPPE,
@@ -47,6 +48,7 @@ TOP_END_GRASS = 9
 MONGOLIAN_GRASS = 10
 KAZAKH_GRASS = 11
 FOREST_STEPPE_GRASS = 12
+CERRADO_GRASS = 13
 STEPPE_GRASSES = (MONGOLIAN_GRASS, KAZAKH_GRASS, FOREST_STEPPE_GRASS)
 ARNHEM_LAND_TROPICAL_SAVANNA = 181
 CHIHUAHUAN_DESERT = 428
@@ -89,6 +91,7 @@ TUFT_FORMS = {
     MONGOLIAN_GRASS: (21, (1.34, 1.34, 0.83), 0.18, 0.10),
     KAZAKH_GRASS: (19, (1.12, 1.12, 1.36), 0.14, 0.09),
     FOREST_STEPPE_GRASS: (16, (1.25, 1.25, 0.48), 0.15, 0.08),
+    CERRADO_GRASS: (12, (1.04, 1.04, 0.93), 0.17, 0.10),
 }
 
 
@@ -102,6 +105,7 @@ class RegionalOpenCover:
         self.source = source
         self.exclusion = exclusion
         self.dry_savanna = dry_savanna_season(time)
+        self.cerrado_straw = cerrado.straw_fraction(time)
         self.dry_top_end = 4 <= time.month <= 10
         self.month = time.month
         covers = {}
@@ -153,6 +157,10 @@ class RegionalOpenCover:
                     ecoregion[selected] == ARNHEM_LAND_TROPICAL_SAVANNA, 10, 0
                 )
                 continue
+            if name == "wetland":
+                wet_grassland = selected & cerrado.open_savanna(cover, ecoregion)
+                cover[wet_grassland] = 90
+                selected &= ~wet_grassland
             inferred = (
                 10
                 if include_wood and name == "wood"
@@ -294,6 +302,7 @@ class RegionalOpenCover:
         self.surveyed_dune_grasses(
             xy, groups, (open_land | (cover == 60)) & (ecoregion == CHIHUAHUAN_DESERT)
         )
+        groups[cerrado.open_savanna(cover, ecoregion)] = CERRADO_GRASS
         return groups
 
     def replaces(self, xy):
@@ -313,6 +322,9 @@ class RegionalOpenCover:
         )
         groups = self.groups(xy, land, ecoregion)
         patch = patch_density(self.source, xy, seed, scale=6)
+        savanna = groups == CERRADO_GRASS
+        if savanna.any():
+            patch[savanna] = cerrado.grass_patch(self.source, xy[savanna], seed)
         distance = np.linalg.norm(xy - eye[:2], axis=1)
         middle = np.clip((distance - 13) / 39, 0, 1)
         outer = np.clip((REACH_M - distance) / 23, 0, 1)
@@ -355,6 +367,7 @@ class RegionalOpenCover:
             ),
         )
         steppe = np.isin(groups, STEPPE_GRASSES)
+        probability[savanna] = cerrado.grass_fraction(land[savanna], patch[savanna])
         if steppe.any():
             probability[steppe] = self.steppe_density(
                 xy[steppe], land[steppe], ecoregion[steppe], seed
@@ -365,6 +378,8 @@ class RegionalOpenCover:
             recovery = tracks.plantable_ground()
             apply_track_regrowth(tracks, self.source, xy, probability, steppe, seed)
         probability *= distance_density * outer
+        savanna_fade = np.clip((62.0 - distance[savanna]) / 35.0, 0, 1)
+        probability[savanna] *= savanna_fade**2 * (3 - 2 * savanna_fade)
         selected = (groups != 0) & (marks[:, 2] < probability)
         if not selected.any():
             return
@@ -376,6 +391,8 @@ class RegionalOpenCover:
             materials += ("wetland", "forest floor", "scrub")
         elif (groups == TOP_END_GRASS).any():
             materials += ("forest floor", "scrub")
+        elif (groups == CERRADO_GRASS).any():
+            materials += ("scrub", "wetland")
         if recovery is not None:
             materials += ("unpaved road",)
         mesh = planting_surface(surfaces, eye[:2], materials)
@@ -407,6 +424,10 @@ class RegionalOpenCover:
         anchors = np.column_stack((xy, heights))
         clearance = shapely.distance(footprint.boundary, shapely.points(xy))
         scale = 0.62 + 0.58 * np.mod(marks[:, 0] * 19, 1) + 0.22 * patch
+        savanna = groups == CERRADO_GRASS
+        scale[savanna] = 0.41 + 1.13 * (
+            np.mod(marks[savanna, 0] * 19, 1) ** 1.6
+        ) + 0.25 * patch[savanna]
         if recovery is not None:
             on_track = shapely.intersects_xy(recovery, *xy.T)
             scale[on_track] = 0.38 + 0.14 * marks[on_track, 1]
@@ -420,6 +441,7 @@ class RegionalOpenCover:
             self.dry_savanna,
             dry_top_end=self.dry_top_end,
             steppe_straw=self.steppe_straw,
+            cerrado_straw=self.cerrado_straw,
         )
 
 
@@ -562,7 +584,10 @@ def tuft_geometry(profile, detailed, variant):
     if not detailed:
         blades = (blades + 2) // 3
     seed = 0x9A43 + 113 * profile + 47 * variant
-    mesh = graminoid_tuft_mesh(seed, blades, 5 if detailed else 3)
+    segments = 5 if detailed else 3
+    if profile == CERRADO_GRASS:
+        segments -= 1
+    mesh = graminoid_tuft_mesh(seed, blades, segments)
     vertices = mesh["vertices"] * shape
     rng = np.random.default_rng(seed ^ 128)
     splay = rng.uniform(0.1, 1.0, blades)[mesh["blade_index"]]
@@ -588,6 +613,7 @@ def draw_tufts(
     *,
     dry_top_end=False,
     steppe_straw=0.58,
+    cerrado_straw=0.12,
 ):
     dry_share = np.choose(
         groups,
@@ -605,12 +631,15 @@ def draw_tufts(
             steppe_straw,
             steppe_straw,
             steppe_straw,
+            cerrado_straw,
         ),
     )
     dry = marks[:, 1] < dry_share
     angles = 2 * np.pi * marks[:, 0]
     variants = np.floor(np.mod(marks[:, 0] * 11, 1) * 3).astype(int)
     near = distance < 21 + 7 * marks[:, 1]
+    savanna = groups == CERRADO_GRASS
+    near[savanna] = distance[savanna] < 13 + 6 * marks[savanna, 1]
     for profile, green, straw in (
         (SAVANNA, "savanna grass blades", "savanna straw blades"),
         (TUSSOCK, "tussock green blades", "tussock straw blades"),
@@ -624,6 +653,7 @@ def draw_tufts(
         (MONGOLIAN_GRASS, "steppe grass blades", "steppe straw blades"),
         (KAZAKH_GRASS, "steppe grass blades", "steppe straw blades"),
         (FOREST_STEPPE_GRASS, "steppe grass blades", "steppe straw blades"),
+        (CERRADO_GRASS, cerrado.GREEN_BLADES, cerrado.DRY_BLADES),
     ):
         for detailed in (False, True):
             for variant in range(3):

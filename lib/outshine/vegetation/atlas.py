@@ -404,6 +404,17 @@ class VegetationAtlas:
         return self.evidence_windows(bounds, "potential_community")
 
     def evidence_windows(self, bounds, field):
+        for _, tile in self._evidence_tiles(bounds, field):
+            yield tile
+
+    def contains_ecoregions(self, bounds, regions):
+        """Check ecoregions in the WorldCover tiles that intersect the window."""
+        return any(
+            np.isin(self._tiles(name)["ecoregion"], regions).any()
+            for name, _ in self._evidence_tiles(bounds, "worldcover")
+        )
+
+    def _evidence_tiles(self, bounds, field):
         west, south, east, north = bounds
         for name, record in self.manifest["tiles"].items():
             if not record.get(field):
@@ -415,7 +426,7 @@ class VegetationAtlas:
                 and tile[1] < north
                 and tile[3] > south
             ):
-                yield tile
+                yield name, tile
 
     def _cells(self, latitude, longitude, fields):
         x, y = grid_indices(latitude, longitude)

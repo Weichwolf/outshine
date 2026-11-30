@@ -7,7 +7,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.terrain.native_tracks import native_tracks
-from outshine.vegetation import borneo_understory
+from outshine.vegetation import borneo_understory, cerrado
 from outshine.vegetation.atlantic_bog import (
     ATLANTIC_BLANKET_BOG,
     MOUNTAIN_BLANKET_BOG,
@@ -21,6 +21,7 @@ from outshine.vegetation.eurasian_steppe import (
     track_turf_blend,
 )
 from outshine.vegetation.open_cover import (
+    CERRADO_GRASS,
     FOREST_STEPPE_GRASS,
     PATAGONIAN,
     RegionalOpenCover,
@@ -38,6 +39,30 @@ def slope(lower, upper):
 
 
 class RegionalOpenCoverTest(unittest.TestCase):
+    def test_cerrado_wetland_keeps_open_grass_and_respects_exclusions(self):
+        source = SimpleNamespace(
+            lon=0,
+            lat=0,
+            metres=np.array([100_000, 100_000]),
+            features=[
+                ("landcover", box(-1, -1, 9, 1), {"class": "wetland"}),
+                ("landcover", box(3.5, -1, 4.5, 1), {"class": "rock"}),
+                ("building", box(4.5, -1, 5.5, 1), {}),
+                ("water", box(5.5, -1, 6.5, 1), {}),
+            ],
+        )
+        atlas = SimpleNamespace(
+            land_cells=lambda lat, lon: (
+                np.array([30, 20, 90, 10, 30, 30, 30, 30, 80]),
+                np.array([cerrado.CERRADO] * 7 + [0, cerrado.CERRADO]),
+            )
+        )
+        cover = RegionalOpenCover(atlas, source, datetime(2026, 12, 27, tzinfo=UTC))
+        sites = np.column_stack((np.arange(9), np.zeros(9)))
+        np.testing.assert_array_equal(
+            cover.classify(sites), [CERRADO_GRASS] * 3 + [0] * 6
+        )
+
     def test_blanket_peat_uses_open_habitat_and_respects_solved_water(self):
         source = SimpleNamespace(
             lon=-9.93,

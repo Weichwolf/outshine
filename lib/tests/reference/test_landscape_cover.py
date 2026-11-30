@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import numpy as np
+from outshine.vegetation import cerrado
 from outshine.vegetation.landscape_cover import landscape_cover
 from outshine.vegetation.open_cover import RegionalOpenCover
 from shapely.geometry import LineString, box
@@ -34,6 +35,7 @@ def fixture_cover(offset=(0, 0)):
     )
     atlas = SimpleNamespace(
         community_indices={"CHL-2017:P70": 1},
+        contains_ecoregions=lambda bounds, regions: False,
         community_windows=lambda bounds: [(-72.807, -50.987, -72.793, -50.973)],
         land_cells=lambda latitude, longitude: (
             np.where(longitude < LONGITUDE, 60, 30),
@@ -56,6 +58,34 @@ def sample_pixel(product, xy):
 
 
 class LandscapeCoverTest(unittest.TestCase):
+    def test_cerrado_ground_keeps_cover_through_seasons(self):
+        source = SimpleNamespace(
+            lat=LATITUDE,
+            lon=LONGITUDE,
+            metres=METRES,
+            features=[("water", box(185, -60, 315, 60), {})],
+        )
+        atlas = SimpleNamespace(
+            contains_ecoregions=lambda bounds, regions: cerrado.CERRADO in regions,
+            evidence_windows=lambda bounds, field: [
+                (-72.807, -50.987, -72.793, -50.973)
+            ],
+            land_cells=lambda lat, lon: (
+                np.where(lon < LONGITUDE, 10, 30),
+                np.where(lon <= LONGITUDE, 0, cerrado.CERRADO),
+            ),
+        )
+        wet = RegionalOpenCover(atlas, source, datetime(2026, 12, 27, tzinfo=UTC))
+        dry = RegionalOpenCover(atlas, source, datetime(2026, 8, 15, tzinfo=UTC))
+        first = landscape_cover(wet, np.zeros(2), 2083)
+        second = landscape_cover(dry, np.zeros(2), 2083)
+        for position in ((-200, 180), (240, 0)):
+            self.assertFalse(sample_pixel(first, position).any())
+        green, straw = (sample_pixel(tile, (180, 180)) for tile in (first, second))
+        self.assertEqual(green[3], straw[3])
+        self.assertGreater(green[3], 0)
+        self.assertLess(green[0], straw[0])
+
     def test_landscape_fill_keeps_near_geometry_and_reserved_surfaces_clear(self):
         tile = landscape_cover(fixture_cover(), np.array([0, 0]), 2083)
         for position in ((0, 0), (80, 225), (90, 280)):

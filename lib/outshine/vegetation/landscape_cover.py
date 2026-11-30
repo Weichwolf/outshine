@@ -18,6 +18,7 @@ from outshine.terrain.ground_surface import at_grade_routes
 from outshine.terrain.mapped_scree import SCREE_BLENDS
 from outshine.terrain.native_tracks import NATIVE_ROAD
 from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
+from outshine.vegetation import cerrado
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.eurasian_steppe import (
     SELENGE_ORKHON_FOREST_STEPPE,
@@ -157,6 +158,13 @@ def landscape_cover(cover, eye, seed):
         geology = geology_landscape(cover, seed)
         if geology is not None:
             return geology
+    source = cover.source
+    origin = np.array([source.lon, source.lat])
+    reach = LANDSCAPE_REACH_M / source.metres
+    if cover.atlas.contains_ecoregions(
+        np.r_[origin - reach, origin + reach], cerrado.OPEN_SAVANNA_REGIONS
+    ) and (savanna := cerrado_landscape(cover, seed)):
+        return savanna
     if not PATAGONIAN_COMMUNITIES.intersection(cover.atlas.community_indices):
         return None
     window = raster_window(cover)
@@ -189,6 +197,50 @@ def landscape_cover(cover, eye, seed):
         colour * (255 * weight.ravel()[picked, None])
     )
     return LandscapeCover(pixels, transform)
+
+
+def cerrado_landscape(cover, seed):
+    coarse = cerrado_raster(cover, seed)
+    if coarse is None:
+        return None
+    fine = cerrado_raster(cover, seed, detail=True)
+    return LandscapeCover(
+        *coarse,
+        LANDSCAPE_MATERIALS | {"wetland", NATIVE_ROAD},
+        CoverDetail(*fine, (65.0, 92.0)) if fine is not None else None,
+    )
+
+
+def cerrado_raster(cover, seed, *, detail=False):
+    window = (
+        raster_window(cover, "worldcover", reach_m=105, cells_per_degree=144_000)
+        if detail
+        else raster_window(cover, "worldcover")
+    )
+    if window is None:
+        return None
+    points, _, transform = window
+    xy = points.reshape(-1, 2)
+    land, regions = cover.land_cells(xy)
+    planted = cerrado.open_savanna(land, regions)
+    if not planted.any():
+        return None
+    patch = cerrado.grass_patch(cover.source, xy[planted], seed)
+    fraction = cerrado.grass_fraction(land[planted], patch)
+    fresh = np.asarray(SURFACES[cerrado.GREEN_BLADES][0])
+    dry = np.asarray(SURFACES[cerrado.DRY_BLADES][0])
+    colour = (fresh + cover.cerrado_straw * (dry - fresh)) * (
+        0.55 + 0.28 * patch[:, None]
+    )
+    weight = 0.96 * fraction**0.54
+    fields = np.zeros((len(xy), 4))
+    fields[planted] = np.column_stack((colour * weight[:, None], weight))
+    filtered = gaussian_filter(
+        fields.reshape(*points.shape[:2], 4), (0.64, 0.64, 0), mode="constant"
+    )
+    filtered[[0, -1], :, :] = 0
+    filtered[:, [0, -1], :] = 0
+    return np.rint(255 * filtered).astype(np.uint8), transform
 
 
 def steppe_landscape(cover, seed):

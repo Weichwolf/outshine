@@ -117,9 +117,12 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
 - **Savannen und Waldinseln in Los Fierros**. Die Feldbeschreibungen
   unterscheiden dichtes Cerradão, lockeres Campo Cerrado und saisonal
   überflutete Grasbestände. Fotos und Geländebeschreibungen dienen der
-  Vegetations- und Bodenabnahme am straßennahen Übergang.
+  Vegetations- und Bodenabnahme am straßennahen Übergang. Die gemessene
+  Phänologie brasilianischer Cerrado-Bestände stützt den saisonalen Wechsel
+  zwischen frischen und trockenen Halmen in Vordergrund und Ferne.
   [Smithsonian, Habitatkapitel](https://repository.si.edu/server/api/core/bitstreams/6559e2f2-04dd-4747-9997-58c4cf4846b6/content) ·
-  [Feldführer zur Savannenvegetation](https://assets.publishing.service.gov.uk/media/57a08cdae5274a27b2001495/R7475_-_VegSabanas-1A.pdf)
+  [Feldführer zur Savannenvegetation](https://assets.publishing.service.gov.uk/media/57a08cdae5274a27b2001495/R7475_-_VegSabanas-1A.pdf) ·
+  [Landsat-Phänologie des Cerrado](https://pmc.ncbi.nlm.nih.gov/articles/PMC5953907/)
 
 - **Wasserpflanzen im Pantanal**. Pott und Kollegen verorten Pflanzeninventare
   im Acurizal-Altarm und in weiteren Auengewässern. Gewässertyp, Anschluss an
