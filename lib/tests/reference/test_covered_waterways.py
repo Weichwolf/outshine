@@ -4,7 +4,13 @@ from types import SimpleNamespace
 import numpy as np
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.transport.covered_waterways import FALL, HEADROOM_M, ROAD_COVER_M
+from outshine.transport.covered_waterways import (
+    FALL,
+    HEADROOM_M,
+    ROAD_COVER_M,
+    CoveredJunction,
+    CoveredWaterway,
+)
 from outshine.transport.road_bridge_networks import face_height, surface_overlay
 from outshine.water.optics import BED_MATERIAL
 from outshine.world.mesh import assemble
@@ -122,4 +128,47 @@ class CoveredWaterwayTest(unittest.TestCase):
         self.assertFalse(len(support_height(world["road"], (5, 0))))
         self.assertTrue(
             all(len(support_height(world["road"], (x, 0))) for x in (0, 10))
+        )
+
+    def test_two_covered_inlets_join_one_open_outlet_without_a_floor_step(self):
+        streams = [
+            stream((-18, -10), (-4, -4)),
+            stream((-18, 10), (-4, 4)),
+            stream((-4, -4), (3, 0), brunnel="tunnel", id=7),
+            stream((-4, 4), (3, 0), brunnel="tunnel", id=8),
+            stream((3, 0), (19, 0)),
+        ]
+        world = crossing(*reversed(streams), grade=0.2)
+        (junction,) = (
+            item
+            for item in world.covered_waterways
+            if isinstance(item, CoveredJunction)
+        )
+        paths = [
+            item
+            for item in world.covered_waterways
+            if isinstance(item, CoveredWaterway)
+        ]
+        stems = [path for path in paths if path.barrels]
+        (outlet,) = (path for path in paths if not path.barrels)
+        self.assertEqual(
+            {barrel.source_id for path in stems for barrel in path.barrels}, {7, 8}
+        )
+        bed = junction.bed.vertices
+        for port in (bed[:2], bed[2:4]):
+            self.assertTrue(any(np.array_equal(path.bed[-1], port) for path in stems))
+        np.testing.assert_array_equal(outlet.bed[0], bed[4:6])
+        for xy in bed[:, :2]:
+            levels = np.unique(support_height(world[BED_MATERIAL], xy).round(6))
+            self.assertEqual(len(levels), 1)
+        self.assertTrue(np.all(bed[:4, 2] > bed[-1, 2]))
+        self.assertGreater(bed[-1, 2], bed[4, 2])
+        road, roof = (
+            Mesh(*map(np.asarray, world[name])) for name in ("road", "bridge deck")
+        )
+        xy, rf, cf = surface_overlay(road, roof, junction.footprint)
+        self.assertGreater(len(xy), 0)
+        self.assertGreaterEqual(
+            float(np.min(face_height(road, rf, xy) - face_height(roof, cf, xy))),
+            ROAD_COVER_M - 1e-6,
         )

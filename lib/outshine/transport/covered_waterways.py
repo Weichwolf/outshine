@@ -16,6 +16,7 @@ from outshine.transport.bridge_passages import route_sections
 from outshine.transport.passage_pavement import profile_triangles, triangle_weights
 from outshine.transport.road_tunnels import wall_panels
 from outshine.transport.surface import close_surface
+from outshine.transport.waterway_confluence import fit_confluence
 from outshine.water.optics import BED_MATERIAL
 
 WIDTH_M = 1.4
@@ -45,6 +46,29 @@ class CoveredWaterway:
     footprint: shapely.Geometry
     wet: bool
     banks: tuple
+
+
+@dataclass(frozen=True)
+class CoveredJunction:
+    bed: Mesh
+    perimeter: tuple[int, ...]
+    footprint: shapely.Geometry
+    wet: bool
+    scale: float
+
+    @property
+    def openings(self):
+        return shapely.Polygon()
+
+
+@dataclass(frozen=True)
+class ChannelProfile:
+    station: np.ndarray
+    sections: np.ndarray
+    covered: tuple
+    heights: np.ndarray
+    scales: tuple
+    outlet: shapely.LineString
 
 
 @dataclass(frozen=True)
@@ -190,7 +214,7 @@ def _alignment(crossings, roads, occupied, extent):
     openings = shapely.union_all(cells[in_open], grid_size=1e-6)
     if openings.intersection(roads).area > 1e-7:
         return None
-    return stations, sections, footprint, openings, covered
+    return stations, sections, covered, mouths[-1][2]
 
 
 def _cover_rows(top, roof, ground, terrain_index, roads):
@@ -269,9 +293,30 @@ def _open_reaches(covered, end):
     return zip(before, after, strict=True)
 
 
+def _fit_open_reaches(z, station, sections, reaches, height, *, adjust=False):
+    sides = height(sections.reshape(-1, 2)).reshape(-1, 2)
+    for first, last in reaches:
+        if first == last:
+            continue
+        run = slice(first + 1, last)
+        stations = station[run]
+        z[run] = np.interp(stations, station[[first, last]], z[[first, last]])
+        cap = sides[run].min(axis=1) - WATER_DEPTH_M - 1e-6
+        if adjust and len(stations):
+            z[run] = (
+                np.minimum.accumulate(np.minimum(z[run], cap) + FALL * stations)
+                - FALL * stations
+            )
+        if np.any(z[run] > cap) or np.any(
+            np.diff(z[first : last + 1])
+            > -FALL * np.diff(station[first : last + 1]) + 1e-6
+        ):
+            return False
+    return True
+
+
 def _invert(station, sections, covered, ground, terrain_index, roads, height):
     soil = height(sections.mean(axis=1))
-    sides = height(sections.reshape(-1, 2)).reshape(-1, 2)
     z = np.empty(len(station))
     scales = []
     for first, last in covered:
@@ -295,28 +340,20 @@ def _invert(station, sections, covered, ground, terrain_index, roads, height):
         soil[-1] - CHANNEL_DEPTH_M,
         z[covered[-1][1]] - FALL * (station[-1] - station[covered[-1][1]]),
     )
-    for first, last in _open_reaches(covered, len(station) - 1):
-        run = slice(first + 1, last)
-        stations = station[run]
-        z[run] = np.interp(stations, station[[first, last]], z[[first, last]])
-        cap = sides[run].min(axis=1) - WATER_DEPTH_M - 1e-6
-        if len(covered) > 1 and len(stations):
-            z[run] = (
-                np.minimum.accumulate(np.minimum(z[run], cap) + FALL * stations)
-                - FALL * stations
-            )
-        if np.any(z[run] > cap) or np.any(
-            np.diff(z[first : last + 1])
-            > -FALL * np.diff(station[first : last + 1]) + 1e-6
-        ):
-            return None
-    return z, scales
+    reaches = _open_reaches(covered, len(station) - 1)
+    if not _fit_open_reaches(
+        z, station, sections, reaches, height, adjust=len(covered) > 1
+    ):
+        return None
+    return z, tuple(scales)
 
 
 def _banks(bed, station, covered, footprint, allowed, ground):
     banks = []
-    mouths = np.asarray(covered).ravel()
+    mouths = np.asarray(covered).ravel() if covered else (0,)
     for start, stop in _open_reaches(covered, len(bed) - 1):
+        if start == stop:
+            continue
         reach = slice(start, stop + 1)
         xy = bed[reach, :, :2]
         depth = ground.heights(xy.reshape(-1, 2)).reshape(-1, 2) - bed[reach, :, 2]
@@ -354,6 +391,154 @@ def _banks(bed, station, covered, footprint, allowed, ground):
     return tuple(banks), footprint
 
 
+def _profile(items, roads, occupied, extent, terrain, ground):
+    alignment = _alignment(items, roads, occupied, extent)
+    if alignment is None:
+        return None
+    station, sections, covered, outlet = alignment
+    fitted = _invert(station, sections, covered, *terrain(), roads, ground.heights)
+    if fitted is None:
+        return None
+    return ChannelProfile(station, sections, covered, *fitted, outlet)
+
+
+def _channel_footprint(sections, covered):
+    cells = shapely.polygons(
+        np.concatenate((sections[:-1], sections[1:, ::-1]), axis=1)
+    )
+    in_open = np.ones(len(cells), dtype=bool)
+    for first, last in covered:
+        in_open[first:last] = False
+    return shapely.union_all(cells, grid_size=1e-6), shapely.union_all(
+        cells[in_open], grid_size=1e-6
+    )
+
+
+def _make_channel(profile, items, allowed, ground):
+    sections, covered = profile.sections, profile.covered
+    footprint, openings = _channel_footprint(sections, covered)
+    bed = np.dstack((sections, np.repeat(profile.heights[:, None], 2, axis=1)))
+    banks, graded = _banks(bed, profile.station, covered, footprint, allowed, ground)
+    openings = openings.union(graded.difference(footprint), grid_size=1e-6)
+    barrels = tuple(
+        Barrel(item.source_id, first, last, scale)
+        for item, (first, last), scale in zip(
+            items, covered, profile.scales, strict=True
+        )
+    )
+    return CoveredWaterway(bed, barrels, openings, graded, items[0].wet, banks)
+
+
+def _shorten(profile, sections, inverts, scale, ground):
+    first, last = profile.covered[-1]
+    xy = np.vstack((profile.sections[:first], sections))
+    station = profile.station[: last + 1].copy()
+    station[-1] = station[first] + np.linalg.norm(
+        sections[1].mean(axis=0) - sections[0].mean(axis=0)
+    )
+    z = np.r_[profile.heights[:first], inverts]
+    reaches = _open_reaches(profile.covered, last)
+    if not _fit_open_reaches(z, station, xy, reaches, ground.heights, adjust=True):
+        return None
+    return ChannelProfile(
+        station, xy, profile.covered, z, (*profile.scales[:-1], scale), profile.outlet
+    )
+
+
+def _join_outlet(profiles, roads, occupied, extent, terrain, ground):
+    first, second = profiles
+    if not first.outlet.equals_exact(second.outlet, 1e-6):
+        return None
+    tail = route_sections(first.outlet, WIDTH_M, spread_miters=True)
+    if tail is None:
+        return None
+    station, sections, _, tail_footprint = tail
+    stems = np.asarray([item.sections[list(item.covered[-1])] for item in profiles])
+    inverts = np.asarray([item.heights[list(item.covered[-1])] for item in profiles])
+    faces, index = terrain()
+    fitted = fit_confluence(
+        stems,
+        sections[0],
+        inverts,
+        WIDTH_M,
+        HEADROOM_M + ROOF_M,
+        MAX_CHUTE_GRADE,
+        FALL,
+        lambda points, triangles: _cover_rows(points, triangles, faces, index, roads),
+    )
+    if fitted is None:
+        return None
+    shortened = [
+        _shorten(item, stem, fitted.inverts[[i, i + 2]], fitted.scale, ground)
+        for i, (item, stem) in enumerate(zip(profiles, fitted.stems, strict=True))
+    ]
+    if any(item is None for item in shortened):
+        return None
+    chamber = shapely.Polygon(fitted.bed.vertices[list(fitted.perimeter), :2])
+    footprints = [
+        _channel_footprint(item.sections, item.covered)[0] for item in shortened
+    ]
+    pieces = [*footprints, chamber, tail_footprint]
+    joined = shapely.union_all(pieces, grid_size=1e-6)
+    if (
+        joined.geom_type != "Polygon"
+        or abs(joined.area - sum(part.area for part in pieces)) > 1e-6
+        or not extent.covers(joined)
+        or joined.intersects(occupied)
+        or tail_footprint.intersection(roads).area > 1e-7
+    ):
+        return None
+    z = np.empty(len(station))
+    z[0] = fitted.inverts[5]
+    z[-1] = min(
+        ground.heights(sections[-1].mean(axis=0)[None])[0] - CHANNEL_DEPTH_M,
+        z[0] - FALL * station[-1],
+    )
+    if not _fit_open_reaches(
+        z, station, sections, [(0, len(z) - 1)], ground.heights, adjust=True
+    ):
+        return None
+    return (
+        shortened,
+        fitted,
+        chamber,
+        ChannelProfile(station, sections, (), z, (), first.outlet),
+        joined,
+    )
+
+
+def _assemble_confluence(runs, crossings, roads, occupied, extent, terrain, ground):
+    branches = [[crossings[i] for i in run] for run in runs]
+    profiles = [
+        _profile(branch, roads, occupied, extent, terrain, ground)
+        for branch in branches
+    ]
+    if any(profile is None for profile in profiles):
+        return None
+    group = _join_outlet(profiles, roads, occupied, extent, terrain, ground)
+    if group is None:
+        return None
+    shortened, fitted, chamber, tail, reserved = group
+    wet = branches[0][-1].wet
+    allowed = extent.difference(roads.union(occupied).union(reserved), grid_size=1e-6)
+    channels = [
+        _make_channel(profile, items, allowed, ground)
+        for profile, items in zip(shortened, branches, strict=True)
+    ]
+    footprint, cut = _channel_footprint(tail.sections, ())
+    bed = np.dstack((tail.sections, np.repeat(tail.heights[:, None], 2, axis=1)))
+    banks, graded = _banks(bed, tail.station, (), footprint, allowed, ground)
+    outlet = CoveredWaterway(
+        bed, (), cut.union(graded.difference(footprint)), graded, wet, banks
+    )
+    junction = CoveredJunction(fitted.bed, fitted.perimeter, chamber, wet, fitted.scale)
+    products = (*channels, junction, outlet)
+    footprint = shapely.union_all([item.footprint for item in products], grid_size=1e-6)
+    if abs(footprint.area - sum(item.footprint.area for item in products)) > 1e-6:
+        return None
+    return products, footprint
+
+
 def plan_covered_waterways(features, extent, roads, occupied, vertices, quads, ground):
     if roads.is_empty:
         return ()
@@ -367,32 +552,37 @@ def plan_covered_waterways(features, extent, roads, occupied, vertices, quads, g
         (item for item in _mapped_crossings(features) if item.axis.crosses(roads)),
         key=lambda item: item.axis.wkb,
     )
+    runs = list(_channel_runs(crossings))
+    grouped = set(chain.from_iterable(runs))
+    by_outlet = defaultdict(list)
+    for run in chain(runs, ((i,) for i in range(len(crossings)) if i not in grouped)):
+        end = crossings[run[-1]]
+        by_outlet[end.downstream, end.wet].append(run)
     planned, used = [], set()
-    for run in chain(_channel_runs(crossings), ((i,) for i in range(len(crossings)))):
+    for branches in by_outlet.values():
+        if len(branches) != 2:
+            continue
+        result = _assemble_confluence(
+            branches, crossings, roads, occupied, extent, terrain, ground
+        )
+        if result is None:
+            continue
+        products, footprint = result
+        planned.extend(products)
+        used.update(chain.from_iterable(branches))
+        occupied = occupied.union(footprint, grid_size=1e-6)
+    for run in chain(runs, ((i,) for i in range(len(crossings)))):
         if used.intersection(run):
             continue
         items = [crossings[i] for i in run]
-        alignment = _alignment(items, roads, occupied, extent)
-        if alignment is None:
-            continue
-        station, sections, footprint, openings, covered = alignment
-        profile = _invert(station, sections, covered, *terrain(), roads, ground.heights)
+        profile = _profile(items, roads, occupied, extent, terrain, ground)
         if profile is None:
             continue
-        heights, scales = profile
-        bed = np.dstack((sections, np.repeat(heights[:, None], 2, axis=1)))
         allowed = extent.difference(roads.union(occupied), grid_size=1e-6)
-        banks, graded = _banks(bed, station, covered, footprint, allowed, ground)
-        openings = openings.union(graded.difference(footprint), grid_size=1e-6)
-        barrels = tuple(
-            Barrel(item.source_id, first, last, scale)
-            for item, (first, last), scale in zip(items, covered, scales, strict=True)
-        )
-        planned.append(
-            CoveredWaterway(bed, barrels, openings, graded, items[0].wet, banks)
-        )
+        channel = _make_channel(profile, items, allowed, ground)
+        planned.append(channel)
         used.update(run)
-        occupied = occupied.union(graded, grid_size=1e-6)
+        occupied = occupied.union(channel.footprint, grid_size=1e-6)
     return tuple(planned)
 
 
@@ -422,33 +612,60 @@ def _open_walls(meshes, profile, ground, *, reverse, rim=None):
             )
 
 
-def _draw_barrel(meshes, interior, scale, ground):
-    ceiling = interior + [0, 0, HEADROOM_M * scale]
+def _draw_roof(meshes, ceiling, roof_faces, scale):
     roof_depth = ROOF_M * scale
-    roof_faces = profile_triangles(len(interior), width=2)
-    roof = close_surface(
-        Mesh(ceiling.reshape(-1, 3) + [0, 0, roof_depth], roof_faces), roof_depth
-    )
+    roof = close_surface(Mesh(ceiling + [0, 0, roof_depth], roof_faces), roof_depth)
     meshes.add("bridge deck", roof.vertices, roof.triangles)
+
+
+def _draw_barrel(meshes, interior, scale, ground, *, tail):
+    ceiling = interior + [0, 0, HEADROOM_M * scale]
+    roof_faces = profile_triangles(len(interior), width=2)
+    _draw_roof(meshes, ceiling.reshape(-1, 3), roof_faces, scale)
     spans = np.arange(len(interior) - 1)[:, None] + [0, 1]
     for side in (0, 1):
         wall_panels(
             meshes, interior[spans, side], ceiling[spans, side], reverse=side == 0
         )
     _open_walls(meshes, ceiling[0], ground, reverse=False)
-    _open_walls(meshes, ceiling[-1], ground, reverse=True)
+    if tail:
+        _open_walls(meshes, ceiling[-1], ground, reverse=True)
+
+
+def _draw_junction(meshes, junction, ground):
+    bed, faces = junction.bed.vertices, junction.bed.triangles
+    _draw_bed(meshes, bed, faces, junction.wet)
+    ceiling = bed + [0, 0, HEADROOM_M * junction.scale]
+    _draw_roof(meshes, ceiling, faces, junction.scale)
+    edges = np.c_[junction.perimeter, np.roll(junction.perimeter, -1)]
+    walls = edges[edges[:, 0] // 2 != edges[:, 1] // 2]
+    wall_panels(meshes, bed[walls], ceiling[walls])
+    _open_walls(meshes, ceiling[4:6], ground, reverse=True)
+
+
+def _draw_bed(meshes, points, faces, wet):
+    meshes.add(BED_MATERIAL, points, faces)
+    if wet:
+        meshes.add("water", points + [0, 0, WATER_DEPTH_M], faces)
 
 
 def draw_covered_waterway(meshes, waterway, ground):
+    if isinstance(waterway, CoveredJunction):
+        _draw_junction(meshes, waterway, ground)
+        return
     bed = waterway.bed
     bottom = bed.reshape(-1, 3)
     faces = profile_triangles(len(bed), width=2)[:, ::-1]
-    meshes.add(BED_MATERIAL, bottom, faces)
-    if waterway.wet:
-        meshes.add("water", bottom + [0, 0, WATER_DEPTH_M], faces)
+    _draw_bed(meshes, bottom, faces, waterway.wet)
     for barrel in waterway.barrels:
         interior = bed[barrel.first : barrel.last + 1]
-        _draw_barrel(meshes, interior, barrel.vertical_scale, ground)
+        _draw_barrel(
+            meshes,
+            interior,
+            barrel.vertical_scale,
+            ground,
+            tail=barrel.last < len(bed) - 1,
+        )
     for start, stop, rim in waterway.banks:
         for side in (0, 1):
             _open_walls(
