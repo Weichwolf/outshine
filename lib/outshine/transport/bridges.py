@@ -1,7 +1,7 @@
 """Assemble closed slabs and edge guards for mapped bank-to-bank bridges."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from itertools import pairwise
 
@@ -12,6 +12,7 @@ from shapely.affinity import affine_transform
 from outshine.geometry.mesh_members import circular_sweep, rectangular_member
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
+    at_grade_routes,
     clip_route_areas,
     path_material,
     polygons,
@@ -23,6 +24,7 @@ from outshine.transport.balanced_cantilever import (
     cantilever_foundations,
     cantilever_surfaces,
     draw_cantilever_steel,
+    fit_mapped_cantilever,
 )
 from outshine.transport.bridge_junctions import (
     bridge_path_materials,
@@ -695,6 +697,13 @@ def plan_water_crossings(
                 water,
             )
         cantilever = None
+        if stairs is None and profile is not None and profile.deck_grade is not None:
+            span = replace(
+                span,
+                grade=profile.deck_grade,
+                elevation=span.elevation
+                + span.length * (span.grade - profile.deck_grade) / 2,
+            )
         if (
             stairs is None
             and profile is not None
@@ -704,7 +713,11 @@ def plan_water_crossings(
                 fit_camber(span, profile.approach_grade, profile.vertical_radius_m)
                 or span
             )
-            if span.crown is not None and profile.cantilever is not None:
+            if (
+                span.crown is not None
+                and profile.cantilever is not None
+                and not profile.cantilever.use_mapped_deck
+            ):
                 buildings = (
                     shape for layer, shape, _ in features if layer == "building"
                 )
@@ -716,6 +729,47 @@ def plan_water_crossings(
                     walks = walks.union(extra_walks)
                     cantilever = profile.cantilever
                     occupied[level][-1] = footprint
+        if (
+            stairs is None
+            and profile is not None
+            and profile.cantilever is not None
+            and profile.cantilever.use_mapped_deck
+        ):
+            ground = at_grade_routes(
+                [
+                    (geom, tags)
+                    for name, geom, tags in features
+                    if name == "transportation"
+                ],
+                footprint,
+            )
+            below = shapely.union_all(
+                [
+                    *ground.values(),
+                    *(
+                        geom
+                        for name, geom, tags in features
+                        if name == "building" and geom.intersects(footprint)
+                    ),
+                    navigation[0] if navigation is not None else None,
+                ]
+            )
+            travel = shapely.union_all(
+                [
+                    paved,
+                    walks,
+                    *(
+                        route_area(line, ROAD_WIDTH["path"])
+                        for line, _ in sidewalks[level]
+                        if line.intersects(footprint)
+                    ),
+                ]
+            ).intersection(footprint)
+            fitted = fit_mapped_cantilever(
+                span, profile.cantilever, footprint, travel, below, height
+            )
+            if fitted is not None:
+                span, cantilever = fitted, profile.cantilever
         yield WaterCrossing(
             footprint,
             span,
@@ -1007,7 +1061,7 @@ def draw_water_crossings(
             and draw_open_truss(meshes, footprint, span)
         )
         guard_outline = footprint
-        if crossing.cantilever is not None:
+        if crossing.cantilever is not None and not crossing.cantilever.use_mapped_deck:
             guard_outline = shapely.orient_polygons(
                 cantilever_deck_outline(span, crossing.cantilever)
             )
@@ -1026,7 +1080,7 @@ def draw_water_crossings(
                 guard_outline,
                 span,
                 access,
-                water=water if crossing.cantilever is None else None,
+                water=water if guard_outline is footprint else None,
                 carriageway=pavement,
                 steps=crossing.steps,
                 all_edges=limits is not None,

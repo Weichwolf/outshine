@@ -45,6 +45,7 @@ class WaterBridgeProfile:
     stair_retrofit: StairRampRetrofit | None = None
     stone_faced_arch: bool = False
     stone_balustrade: bool = False
+    deck_grade: float | None = None
 
 
 def water_bridge_profiles_by_outline(records):
@@ -81,21 +82,39 @@ def water_bridge_profiles_by_outline(records):
             type(stone) is not bool for stone in (stone_faced_arch, stone_balustrade)
         ):
             raise ValueError("bridge arch and balustrade options require booleans")
+        design = BalancedCantilever(**cantilever) if cantilever else None
+        deck_grade = record.get("deck_grade")
+        if deck_grade is not None:
+            deck_grade = float(deck_grade)
+            if (
+                not np.isfinite(deck_grade)
+                or abs(deck_grade) >= 1
+                or gradient is not None
+            ):
+                raise ValueError("provide a finite deck grade or a camber")
         if gradient is None and (
-            not (navigation or retrofit or stone_faced_arch or stone_balustrade)
-            or cantilever
+            not (
+                navigation
+                or retrofit
+                or stone_faced_arch
+                or stone_balustrade
+                or deck_grade is not None
+                or design
+            )
+            or (design is not None and not design.use_mapped_deck)
             or road_access
         ):
             raise ValueError("supply navigation or an evidenced bridge profile")
         profile = WaterBridgeProfile(
             gradient,
             radius,
-            BalancedCantilever(**cantilever) if cantilever else None,
+            design,
             BridgeheadRecipe(**road_access) if road_access else None,
             NavigationProfile(**navigation) if navigation else None,
             StairRampRetrofit(**retrofit) if retrofit else None,
             stone_faced_arch,
             stone_balustrade,
+            deck_grade,
         )
         if profiles.setdefault(identifier, profile) != profile:
             raise ValueError(f"Conflicting water bridge profiles for way {way['id']}")

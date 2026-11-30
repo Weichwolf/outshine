@@ -3,12 +3,30 @@
   "water_bridge_profiles": [
     {
       "osm_way": {"id": 507264554, "tags": {"man_made": "bridge"}},
+      "deck_grade": 0.0,
+      "balanced_cantilever": {
+        "use_mapped_deck": true,
+        "main_span_m": 281.7,
+        "suspended_span_m": 94.0,
+        "tower_height_m": 44.0,
+        "tower_top_spacing_m": 18.0,
+        "carriageway_m": 18.0,
+        "footway_m": 3.0,
+        "headroom_m": 5.5,
+        "foundation_length_m": 2.6,
+        "foundation_width_m": 23.0,
+        "hanger_pairs": 30
+      },
       "navigation": {"waterway_id": 29124796, "width_m": 30.4, "headroom_m": 30.0},
       "references": [
         "https://www.openstreetmap.org/way/507264554",
         "https://www.openstreetmap.org/way/29124796",
         "https://www.msq.qld.gov.au/-/media/TMROnline/msqinternet/MSQFiles/Home/boatingmaps/BrisbaneandBremerRiversbeacon.pdf?la=en",
         "https://www.wrightsons.com.au/brisbane-city-cats-generation-iii/",
+        "https://www.brisbane.qld.gov.au/events-arts-and-culture/art-and-culture/heritage-trails/brisbane-river-heritage-trail",
+        "https://concreteinstitute.com.au/an-iconic-concrete-story/",
+        "https://www.qra.qld.gov.au/sites/default/files/2018-12/r.b20702.003.01.mr3_.detailed_model_development_and_calibration.pdf",
+        "https://www.engineersaustralia.org.au/sites/default/files/resource-files/2021-11/QLD-Story-Bridge-Flyer.pdf",
         "https://www.flickr.com/photos/queenslandstatearchives/27677817674/"
       ]
     }
