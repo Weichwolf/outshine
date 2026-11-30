@@ -18,8 +18,8 @@
       "id": "Nimba-ZieGrassland",
       "latitude": 7.66138889,
       "longitude": -8.37611111,
-      "heading_deg": 172,
-      "pitch_deg": -10,
+      "heading_deg": 75,
+      "pitch_deg": -13,
       "support": "ground",
       "utc": "2006-11-28T13:18:45Z"
     },
@@ -27,8 +27,8 @@
       "id": "Nimba-GouanEdge",
       "latitude": 7.67638889,
       "longitude": -8.37611111,
-      "heading_deg": 199,
-      "pitch_deg": -5,
+      "heading_deg": 39,
+      "pitch_deg": -10,
       "support": "ground"
     },
     {
