@@ -325,10 +325,13 @@ def grassland_material(properties):
 
 def surface_labels(points, base, footprints):
     labels = base.copy()
-    xy = shapely.get_coordinates(points).T
-    for label, footprint in reversed(tuple(footprints.items())):
-        shapely.prepare(footprint)
-        labels[shapely.contains_xy(footprint, *xy)] = label
+    keys = np.asarray(tuple(footprints), dtype=labels.dtype)
+    parts, owners = shapely.get_parts(tuple(footprints.values()), return_index=True)
+    matched, sample = shapely.STRtree(points).query(parts, predicate="contains")
+    priority = np.full(len(points), len(keys), dtype=int)
+    np.minimum.at(priority, sample, owners[matched])
+    selected = priority < len(keys)
+    labels[selected] = keys[priority[selected]]
     return labels
 
 
