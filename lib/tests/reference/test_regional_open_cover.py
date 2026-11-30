@@ -58,7 +58,7 @@ class RegionalOpenCoverTest(unittest.TestCase):
         self.assertTrue(ground.contains(point))
         self.assertEqual(ground.boundary.distance(point), 8)
 
-    def test_steppe_regrows_between_wheel_tracks_on_the_solved_road(self):
+    def test_steppe_regrows_between_and_along_wheel_tracks_on_the_solved_road(self):
         for region in STEPPE_ECOREGIONS:
             with self.subTest(ecoregion=region):
                 self.assert_steppe_regrowth(region)
@@ -91,13 +91,15 @@ class RegionalOpenCoverTest(unittest.TestCase):
             native_tracks = tracks
 
         surfaces = Meshes({"ground": slope(-8, 8), "unpaved road": slope(-1.7, 1.7)})
-        points = np.array([[0, 0], [-0.79, 0], [0.79, 0], [-4, 0], [0, 7.8], [0, 3]])
+        points = np.array([
+            [0, 0], [-0.79, 0], [0.79, 0], [-4, 0], [0, 7.8], [0, 3], [1.55, 0],
+        ])
         groups = cover.groups(
-            points, np.array([30, 40, 50, 80, 90, 60]), np.full(6, region)
+            points, np.array([30, 40, 50, 80, 90, 60, 30]), np.full(len(points), region)
         )
         sparse_eligible = region != SELENGE_ORKHON_FOREST_STEPPE
         np.testing.assert_array_equal(
-            groups > 0, [True, False, False, False, False, sparse_eligible]
+            groups > 0, [True, False, False, False, False, sparse_eligible, True]
         )
         marks = np.zeros((len(points), 3))
         for plant, base in ((cover.batches, 0), (partial(steppe_turf, cover), -0.006)):
@@ -117,10 +119,12 @@ class RegionalOpenCoverTest(unittest.TestCase):
                 batches = list(plant(surfaces, np.array([0, 0, 1.7]), 2083))
             self.assertEqual([name for name, *_ in batches], ["steppe straw blades"])
             np.testing.assert_allclose(
-                scatter.call_args.args[1], [[0, 0, base], [-4, 0, base - 0.48]]
+                scatter.call_args.args[1],
+                [[0, 0, base], [-4, 0, base - 0.48], [1.55, 0, base + 1.55 * 0.12]],
             )
-            median_scale, verge_scale = scatter.call_args.args[3]
+            median_scale, verge_scale, shoulder_scale = scatter.call_args.args[3]
             self.assertLess(median_scale, verge_scale)
+            self.assertLess(shoulder_scale, verge_scale)
             leaves = shapely.points(batches[0][1][:, :2])
             self.assertFalse(shapely.intersects(tracks.tyres.buffer(0.38), leaves).any())
         transect = [[0, 0], [0.47, 0], [0.79, 0], [1.7, 0]]

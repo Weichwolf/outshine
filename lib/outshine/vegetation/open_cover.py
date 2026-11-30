@@ -500,7 +500,7 @@ def steppe_turf(cover, surfaces, eye, seed):
     recovery = None
     materials = OPEN_SURFACES
     if tracks is not None:
-        recovery = tracks.plantable_median()
+        recovery = tracks.plantable_ground()
         apply_track_regrowth(tracks, cover.source, xy, density, steppe, seed)
         materials += ("unpaved road",)
     present = steppe & (marks[:, 2] < density * fade**2 * (3 - 2 * fade))

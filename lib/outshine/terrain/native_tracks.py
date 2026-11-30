@@ -66,11 +66,6 @@ class NativeTracks:
         reserve = reserve.union(shapely.union_all(shapely.buffer(tips, 1.0)))
         return self.footprint.difference(reserve)
 
-    def plantable_median(self):
-        return self.plantable_ground().intersection(
-            self.axis.buffer(TYRE_OFFSET_M, quad_segs=2)
-        )
-
     def breaks(self, widths=(TYRE_CORE_M, TYRE_MARGIN_M)):
         if self.tyres.is_empty:
             return (self.footprint.boundary,)
