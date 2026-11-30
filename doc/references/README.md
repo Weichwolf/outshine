@@ -383,6 +383,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Feldaufnahmen aus dem Reservat](https://enu.kz/en/news/5020) ·
   [Ufer des Sultankeldy-Sees](https://guide.kz/files/SaryarkaGB_RU.pdf#page=45)
 
+- **Fahrspuren, Lava und Dünensand in El Pinacate**. Die Aufnahme am
+  Tecolote zeigt verdichtete Spuren im dunklen vulkanischen Schutt.
+  Die Bilder bei Schuk Toak zeigen dunkle Lavazungen, eingetragenen
+  hellen Sand und lückige Sträucher. Sie dienen der unabhängigen Abnahme
+  von Farbe, Korn und Übergängen zwischen Fahrspur, Lava und Dünensand.
+  [Fahrspur am Tecolote](https://www.flickr.com/photos/bongoinc/53355523595/) ·
+  [Schuk Toak](https://www.flickr.com/photos/bongoinc/53356067245/) ·
+  [Feldaufnahmen vom Dünenweg](https://www.wikiloc.com/hiking-trails/dunas-de-arena-en-el-altar-el-pinacate-12499798) ·
+  [CONANP, Besucherzentrum auf dem Lavastrom](https://conanp.gob.mx/conanp/dominios/pinacate1/centro_de_visitantes.php)
+
 - **Horstgräser in der kasachischen Steppe**. Baumann et al. beschreiben
   *Stipa*, *Festuca* und *Koeleria* als prägende Horstgräser und erfassen
   Grünland und Ackerflächen getrennt. Die Aufnahmen von Arshaly und Astana

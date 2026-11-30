@@ -136,6 +136,7 @@ class VegetationCorpusTest(unittest.TestCase):
             "whc-419": 2,
             "whc-1094": 2,
             "whc-1179": 5,
+            "whc-1410": 6,
         }
         sites = [site for site in load_holdout_anchors() if site["id"] in view_counts]
         self.assertEqual({site["id"] for site in sites}, view_counts.keys())

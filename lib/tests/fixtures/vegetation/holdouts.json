@@ -622,7 +622,94 @@
       ]
     },
     {"id": "whc-1751", "continent": "North America", "partition": "holdout", "stratum": "Freshwater peat swamp and forest", "name": "Okefenokee National Wildlife Refuge", "countries": ["US"], "latitude": 30.7988888889, "longitude": -82.305, "source_id": "1751"},
-    {"id": "whc-1410", "continent": "North America", "partition": "holdout", "stratum": "Warm sandy desert and sparse volcanic cover", "name": "El Pinacate and Gran Desierto de Altar Biosphere Reserve", "countries": ["MX"], "latitude": 32.0, "longitude": -113.9166666667, "source_id": "1410"},
+    {
+      "id": "whc-1410",
+      "continent": "North America",
+      "partition": "holdout",
+      "stratum": "Warm sandy desert and sparse volcanic cover",
+      "name": "El Pinacate and Gran Desierto de Altar Biosphere Reserve",
+      "countries": [
+        "MX"
+      ],
+      "latitude": 32.0,
+      "longitude": -113.9166666667,
+      "source_id": "1410",
+      "capture": "holdout/el-pinacate.json",
+      "views": [
+        "Pinacate-TecoloteTrack",
+        "Pinacate-TecoloteTrackStep",
+        "Pinacate-SandTrack",
+        "Pinacate-SandTrackStep",
+        "Pinacate-IvesLava",
+        "Pinacate-Altardunes"
+      ],
+      "reference_photos": [
+        {
+          "date": "2023-11-25",
+          "url": "https://www.flickr.com/photos/bongoinc/53355523595/",
+          "image_url": "https://live.staticflickr.com/65535/53355523595_9f93b68155_b.jpg",
+          "sha256": "8fe49959750aa692a189ea23c33f30737b088a5a841dc872d7b526b08db77917",
+          "use": "Regional vehicle-height reference for compacted tyre lanes, dark volcanic debris and interrupted scrub beside the Tecolote track."
+        },
+        {
+          "date": "2023-11-25",
+          "url": "https://www.flickr.com/photos/bongoinc/53356067245/",
+          "image_url": "https://live.staticflickr.com/65535/53356067245_e29abfea81_b.jpg",
+          "sha256": "1caa4a7e75098797c0197e3770049a2dc5129489015154e8c03621b287cda9cc",
+          "use": "Ground panorama of dark Ives lava tongues, sand pockets and widely spaced low scrub at Schuk Toak."
+        },
+        {
+          "date": "2016-03-08",
+          "url": "https://www.wikiloc.com/hiking-trails/dunas-de-arena-en-el-altar-el-pinacate-12499798",
+          "image_url": "https://s1.wklcdn.com/image_7/224696/12499800/7677313.700x525.jpg",
+          "sha256": "d6ec28775b410c676a247ed566001917cf382897e33d2ed2ef679819af3c3200",
+          "use": "Foot-worn depressions and soft margins on local sand near the dunes. This is a substrate reference for the sand track rather than a photograph of its wheel ruts."
+        },
+        {
+          "date": "2016-03-08",
+          "url": "https://www.wikiloc.com/hiking-trails/dunas-de-arena-en-el-altar-el-pinacate-12499798",
+          "image_url": "https://s2.wklcdn.com/image_7/224696/12499801/7677314.700x525.jpg",
+          "sha256": "8a98085334379b09e4b175a48168950bc02d1b3db91ce251d7953e0eaedafa06",
+          "use": "Sand and volcanic gravel overlap in irregular patches along the dune approach."
+        },
+        {
+          "date": "2016-03-08",
+          "url": "https://www.wikiloc.com/hiking-trails/dunas-de-arena-en-el-altar-el-pinacate-12499798",
+          "image_url": "https://s1.wklcdn.com/image_7/224696/12499803/7677316.700x525.jpg",
+          "sha256": "17c78dbf9d368e746b6e5f12460db9b3ab5b251b0e269e660450e74e2e799e36",
+          "use": "Loose dune sand, small ripples, sparse clumps and open slopes in the Altar dune field."
+        },
+        {
+          "date": "2017-01-02",
+          "url": "https://commons.wikimedia.org/wiki/File:El_Pinacate_y_Gran_Desierto_de_Altar_(31270790323).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/e4/El_Pinacate_y_Gran_Desierto_de_Altar_%2831270790323%29.jpg",
+          "sha256": "f53940bc9d48a26d5dd18aa4a68e7d25e46951ae550905ab74c3505669c56aee",
+          "use": "Regional shrub shape and volcanic substrate comparison with a published capture date."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1410/",
+        "https://whc.unesco.org/document/205111#page=36",
+        "https://conanp.gob.mx/conanp/dominios/pinacate1/centro_de_visitantes.php",
+        "https://volcano.si.edu/volcano.cfm?vn=341001",
+        "https://portal.opentopography.org/datasetMetadata?otCollectionID=OT.052018.32612.1"
+      ],
+      "checks": [
+        "Compare tyre wear, the road-to-ground contact and sparse shrubs over two stations on the mapped track approaching Tecolote.",
+        "Check whether the unpaved track across mapped sand keeps the local substrate and reads through shallow ruts at two stations.",
+        "Compare dark volcanic rock, pale sand and sparse shrub spacing at the Ives contact and the open dune face."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The track through mapped sand keeps its local sand colour and shows two shallow ruts. The Tecolote track is a uniform dark strip with hard edges. The Ives station misses the dark lava and light sand mosaic, and the dune station shows much less surface relief and sparse scrub variation than the field photos."
+      },
+      "evidence_gaps": [
+        "The Flickr date is the publication date and the March 2016 photos are assigned the route's upload day. Individual camera coordinates, headings and exposure are unavailable. The reference images represent nearby habitat and substrate, with daylight and sky approximated in the captures.",
+        "At the selected Tecolote station the snapshot gives the route class and omits its surface. The Schuk Toak comparison track has an unpaved surface and lies in a mapped sand polygon. The March photo shows use by pedestrians on a separate nearby trail.",
+        "Mapterhorn detail is available at zoom 13 for the captures. The surveyed OpenTopography cone model is a regional geology reference and is not a scene input. Tested zooms 14 through 17 returned no tiles at the captures.",
+        "The capture does not carry a mapped basalt inventory or a plant census. Fine lava block positions, rut depths and actual vegetation density remain unmeasured."
+      ]
+    },
     {"id": "whc-1061", "continent": "North America", "partition": "holdout", "stratum": "Seasonally dry tropical forest", "name": "Ancient Maya City and Protected Tropical Forests of Calakmul, Campeche", "countries": ["MX"], "latitude": 18.0530277778, "longitude": -89.7372833333, "source_id": "1061"},
     {"id": "whc-928", "continent": "North America", "partition": "holdout", "stratum": "Tropical dry forest and open volcanic ground", "name": "Area de Conservación Guanacaste", "countries": ["CR"], "latitude": 10.85, "longitude": -85.61666667, "source_id": "928"},
     {"id": "whc-889", "continent": "North America", "partition": "holdout", "stratum": "Dry tropical coastal karst and terraces", "name": "Desembarco del Granma National Park", "countries": ["CU"], "latitude": 19.88333, "longitude": -77.63333, "source_id": "889"},
