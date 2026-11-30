@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.terrain.ground_surface import grassland_material
 from outshine.terrain.rock_support import rock_field_mesh, rock_support
 from outshine.terrain.sandstone_talus import (
     SOIL_SUPPORT,
@@ -21,7 +22,9 @@ SCREE_SURFACES = {
     name: f"{name} with scree" for name in ("ground", "grass", "meadow", "scrub")
 }
 SCREE_BLENDS = dict.fromkeys(SCREE_SURFACES.values(), "scree")
-SCREE_EDGE_M = 2.7
+SCREE_MARGIN_M = 2.2
+SCREE_INTERIOR_M = 6.6
+SCREE_EDGE_SPACING_M = 1.75
 STONE_REACH_M = 175.0
 FINE_REACH_M = 56.0
 SITE_HALO_M = 3.5
@@ -31,20 +34,60 @@ SITE_HALO_M = 3.5
 class ScreeDeposit:
     footprint: shapely.Geometry
     edge: shapely.Geometry
+    material_extent: shapely.Geometry
+    excluded: shapely.Geometry
+    turf: shapely.Geometry
+    source: object
+    seed: int
 
-    def breaks(self):
-        return self.edge, self.footprint.buffer(-SCREE_EDGE_M, quad_segs=2).boundary
+    def breaks(self, extent):
+        edges = (
+            self.material_extent.boundary,
+            self.edge,
+            self.footprint.buffer(-SCREE_INTERIOR_M / 2, quad_segs=2).boundary,
+            self.footprint.buffer(-SCREE_INTERIOR_M, quad_segs=2).boundary,
+            self.turf.boundary,
+        )
+        return shapely.segmentize(
+            shapely.intersection(edges, extent), SCREE_EDGE_SPACING_M
+        )
 
     def sample(self, xy):
-        inside = shapely.intersects_xy(self.footprint, *xy.T)
+        supported = shapely.intersects_xy(self.material_extent, *xy.T)
         weights = np.zeros(len(xy), dtype="f4")
-        distance = shapely.distance(shapely.points(xy[inside]), self.edge)
-        weights[inside] = np.clip(distance / SCREE_EDGE_M, 0, 1)
+        if not supported.any():
+            return weights
+        samples = xy[supported]
+        points = shapely.points(samples)
+        inside = shapely.intersects_xy(self.footprint, *samples.T)
+        distance = shapely.distance(points, self.edge) * np.where(inside, 1, -1)
+        edge = np.clip(
+            (distance + SCREE_MARGIN_M) / (SCREE_INTERIOR_M + SCREE_MARGIN_M),
+            0, 1,
+        )
+        broad = patch_density(self.source, samples, self.seed ^ 0xDA2C, scale=0.9)
+        fine = patch_density(self.source, samples, self.seed ^ 0xC4E9, scale=0.35)
+        variation = (broad - 0.5) * 1.18 + (fine - 0.5) * 0.34
+        edge = np.clip(edge + 4 * edge * (1 - edge) * variation, 0, 1)
+        cover = edge**2 * (3 - 2 * edge)
+        if not self.excluded.is_empty:
+            clearance = shapely.distance(points, self.excluded)
+            cover *= np.clip(clearance / SCREE_MARGIN_M, 0, 1)
+        weights[supported] = cover
         return weights
 
+    def turf_faces(self, vertices, faces):
+        if not len(faces):
+            return np.empty(0, dtype=bool)
+        centres = np.asarray(vertices)[np.asarray(faces), :2].mean(axis=1)
+        return shapely.intersects_xy(self.turf, *centres.T)
 
-def mapped_scree(features, sand=None, *, crust=None):
-    deposits, excluded = [], []
+    def turf_density(self, xy):
+        return 1 - self.sample(xy)
+
+
+def mapped_scree(features, sand=None, *, source, seed, crust=None):
+    deposits, excluded, grass = [], [], []
     for layer, geometry, tags in features:
         if layer != "landcover":
             continue
@@ -52,17 +95,31 @@ def mapped_scree(features, sand=None, *, crust=None):
             deposits.append(shapely.make_valid(geometry))
         elif tags.get("class") == "ice":
             excluded.append(shapely.make_valid(geometry))
+        elif grassland_material(tags) == "grass":
+            grass.append(geometry)
     if not deposits:
         return None
     if sand is not None:
         excluded.append(sand)
     if crust is not None:
         excluded.append(crust)
-    footprint = shapely.union_all(deposits).difference(shapely.union_all(excluded))
+    excluded = shapely.union_all(excluded)
+    footprint = shapely.union_all(deposits).difference(excluded)
     polygons = shapely.get_parts(footprint)
     footprint = shapely.union_all(polygons[shapely.get_dimensions(polygons) == 2])
-    return (
-        ScreeDeposit(footprint, footprint.boundary) if not footprint.is_empty else None
+    if footprint.is_empty:
+        return None
+    material_extent = footprint.buffer(SCREE_MARGIN_M, quad_segs=3).difference(excluded)
+    turf = shapely.union_all(
+        [shapely.make_valid(area) for area in grass if area.intersects(material_extent)]
+    )
+    # Continue nearby turf underneath the blend until the scree fully covers it.
+    turf = footprint.intersection(turf.buffer(SCREE_INTERIOR_M + SCREE_MARGIN_M))
+    shapely.prepare(footprint)
+    shapely.prepare(material_extent)
+    shapely.prepare(turf)
+    return ScreeDeposit(
+        footprint, footprint.boundary, material_extent, excluded, turf, source, seed
     )
 
 
@@ -79,7 +136,7 @@ def scree_sites(deposit, source, eye, seed, *, fine):
         if not len(xy):
             continue
         patch = patch_density(source, xy, seed ^ 0xCFDA, scale=2.2 if fine else 4.4)
-        exposure = 0.38 + 0.62 * deposit.sample(xy)
+        exposure = 0.15 + 0.85 * deposit.sample(xy)
         keep = marks[:, 2] < exposure * (0.27 + 0.70 * patch)
         yield from zip(xy[keep], marks[keep], strict=True)
 

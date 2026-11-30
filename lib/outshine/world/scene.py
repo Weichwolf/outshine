@@ -148,7 +148,7 @@ from outshine.vegetation.florida_wetlands import (
     surveyed_wetland,
     wetland_graminoids,
 )
-from outshine.vegetation.grass_cover import blades
+from outshine.vegetation.grass_cover import GRASS_REACH_M, blades
 from outshine.vegetation.kelp import kelp_meshes
 from outshine.vegetation.kinabalu import (
     KINABALU_ECOREGION,
@@ -722,10 +722,12 @@ class ReferenceScene:
         self.scree_deposit = mapped_scree(
             self.source.features,
             self.sand_area,
+            source=self.source,
+            seed=self.canopy_seed,
             crust=coherent_lava_footprint(atlas, self.source, 250) if atlas else None,
         )
         if self.scree_deposit is not None:
-            substrate_breaks.extend(self.scree_deposit.breaks())
+            substrate_breaks.extend(self.scree_deposit.breaks(domain))
         self.sand_edge = self.sand_core = self.sand_inner = None
         if self.sand_footprint is not None and self.sand.transition_m:
             self.sand_edge = self.sand_footprint.boundary
@@ -1398,6 +1400,14 @@ class ReferenceScene:
             for surface in surfaces
             for batch in self.sand_parent_surfaces(*surface)
         )
+        if (
+            local
+            and self.scree_deposit is not None
+            and not self.scree_deposit.turf.is_empty
+        ):
+            batches = (
+                part for surface in batches for part in self.scree_turf_surface(*surface)
+            )
         for name, vertices, faces in batches:
             if self.cedar_glade_atlas is not None:
                 mixed = GLADE_SURFACES.get(name)
@@ -1427,6 +1437,16 @@ class ReferenceScene:
                 continue
             yield from self.blended_substrate(name, vertices, faces, candidates)
 
+    def scree_turf_surface(self, name, vertices, faces):
+        if name == "ground" and len(faces):
+            faces = np.asarray(faces)
+            turf = self.scree_deposit.turf_faces(vertices, faces)
+            if turf.any():
+                yield "grass", vertices, faces[turf]
+                faces = faces[~turf]
+        if len(faces):
+            yield name, vertices, faces
+
     def blended_substrate(self, name, vertices, faces, candidates):
         if len(faces):
             points = np.asarray(vertices)
@@ -1442,15 +1462,6 @@ class ReferenceScene:
                 exposed = occupied & (owners == index)
                 if not exposed.any():
                     continue
-                if mixed in SCREE_BLENDS:
-                    selected = weight > 0
-                    cover = patch_density(
-                        self.source,
-                        points[selected, :2],
-                        self.canopy_seed ^ 0xDA2C,
-                        scale=1.05,
-                    )
-                    weight[selected] *= 0.62 + 0.38 * cover
                 rock = triangles[exposed]
                 used, indices = np.unique(rock, return_inverse=True)
                 visible = points[used]
@@ -1940,6 +1951,7 @@ class ReferenceScene:
         snow_depth = (
             self.weather_state.snow_depth_m if self.weather_state is not None else 0.0
         )
+        deposit = self.scree_deposit
         if "grass" in self.local:
             grass = self.local["grass"]
             bank = self.local.grass_bank
@@ -1950,8 +1962,29 @@ class ReferenceScene:
                 seed,
                 exclude=exclude,
                 snow_depth_m=snow_depth,
-                density=bank.density(grass) if bank is not None else None,
+                density=(
+                    bank.density(grass) if bank is not None
+                    else deposit.turf_density if deposit is not None
+                    else None
+                ),
             )
+        if (
+            deposit is not None
+            and "ground" in self.local
+            and shapely.dwithin(deposit.turf, shapely.Point(self.eye[:2]), GRASS_REACH_M)
+        ):
+            vertices, faces = self.local["ground"]
+            turf = deposit.turf_faces(vertices, faces)
+            if turf.any():
+                yield from blades(
+                    (vertices, np.asarray(faces)[turf]),
+                    self.source,
+                    self.eye,
+                    seed,
+                    exclude=exclude,
+                    snow_depth_m=snow_depth,
+                    density=deposit.turf_density,
+                )
         if "meadow" in self.local:
             yield from meadow_cover(
                 self.local["meadow"],

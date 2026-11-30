@@ -447,6 +447,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Tiroler DGM](https://www.data.gv.at/datasets/0454f5f3-1d8c-464e-847d-541901eb021a) ·
   [Tiroler Waldflächenkarte](https://www.datahub.tirol/leistungen/datenkatalog&genericpageid=4340)
 
+- **Vegetationsdeckung auf alpinem Kalkschutt**. Luca Giupponi, Valeria
+  Leoni, Davide Pedrali, Marco Zuccolo und Alessio Cislaghi beschreiben am
+  Monte Cavallo wechselnde Anteile von Bewuchs und Geröll sowie den
+  Zusammenhang mit Korngröße und Bodenstabilität. Die Studie dient als
+  Referenz für gemischte Schutt- und Grasflächen. Die Breite einzelner
+  Übergänge wird durch die örtlichen Bilder und Geländedaten beurteilt.
+  [Originalartikel](https://doi.org/10.1007/s11104-022-05760-3) ·
+  [Unverändertes PDF](terrain/2023-giupponi-alpine-limestone-scree.pdf) ·
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
 - **Pflanzengesellschaften in White Sands**. Muldavin et al. ordnen den
   kartierten Gipsdünen, Dünensenken und alluvialen Strauchflächen ihre
   Pflanzenassoziationen zu. Outshine nutzt die Tabellen zur Auswahl von
