@@ -1,0 +1,140 @@
+"""Place edge protection beside exposed portions of fitted walking passages."""
+
+import numpy as np
+import shapely
+
+from outshine.terrain.ground_surface import (
+    ROUTE_MATERIALS,
+    SOIL_MATERIALS,
+    indexed_surface_elevations,
+)
+
+from .stair_guards import draw_guard_run
+
+DROP_M = 0.55
+PROBE_M = 0.20
+INTERVAL_M = 0.35
+OPENING_CLEARANCE_M = 0.05
+FASCIA_INSET_M = 0.012
+WALL_MATERIALS = ("wall", "street base", "foundation", "retaining wall", "glass")
+
+
+def _local_faces(mesh, bounds):
+    vertices, faces = map(np.asarray, mesh)
+    xy = vertices[faces, :2]
+    lower, upper = bounds
+    inside = (xy.max(axis=1) >= lower).all(axis=1) & (xy.min(axis=1) <= upper).all(
+        axis=1
+    )
+    return vertices, faces[inside]
+
+
+def _surrounding_height(meshes, bounds):
+    soil, routes = (
+        [
+            indexed_surface_elevations(_local_faces(meshes[m], bounds))
+            for m in names
+            if m in meshes and len(meshes[m][1])
+        ]
+        for names in (SOIL_MATERIALS, ROUTE_MATERIALS)
+    )
+
+    def height(xy, floor):
+        candidates = [np.full(len(xy), -np.inf), *(s(xy) for s in soil)]
+        candidates.extend(s(xy, ceiling=floor + 0.13) for s in routes)
+        return np.maximum.reduce(candidates)
+
+    return height
+
+
+def _wall_probes(meshes, bounds):
+    parts = [np.empty((0, 3, 3))]
+    for name, mesh in meshes.items():
+        if name.startswith(WALL_MATERIALS) and len(mesh[1]):
+            vertices, faces = _local_faces(mesh, bounds)
+            parts.append(vertices[faces])
+    walls = np.concatenate(parts)
+    xy = walls[:, :, :2]
+    spans = shapely.box(*np.c_[xy.min(axis=1), xy.max(axis=1)].T)
+    index = shapely.STRtree(spans)
+
+    def blocks(edge, inward, level):
+        start = edge + 0.03 * inward
+        delta = -PROBE_M * inward
+        end = start + delta
+        rays = shapely.box(*np.c_[np.minimum(start, end), np.maximum(start, end)].T)
+        rows, faces = index.query(rays)
+        direction = np.c_[delta[rows], np.zeros(len(rows))]
+        base, middle, corner = walls[faces].transpose(1, 0, 2)
+        u, v = middle - base, corner - base
+        cross = np.cross(direction, v)
+        det = np.einsum("ij,ij->i", u, cross)
+        inv = np.divide(1.0, det, out=np.zeros_like(det), where=abs(det) > 1e-10)
+        wall = np.ones(len(edge), dtype=bool)
+        for height in (0.22, 0.85):
+            up = np.c_[start[rows], level[rows] + height] - base
+            across = np.cross(up, u)
+            a = np.einsum("ij,ij->i", up, cross) * inv
+            b = np.einsum("ij,ij->i", direction, across) * inv
+            t = np.einsum("ij,ij->i", v, across) * inv
+            hit = (inv != 0) & (a >= 0) & (b >= 0) & (a + b <= 1) & (t >= 0) & (t <= 1)
+            solid = np.zeros(len(edge), dtype=bool)
+            solid[rows[hit]] = True
+            wall &= solid
+        return wall
+
+    return blocks
+
+
+def _guard_open_side(meshes, floor, edge, directions, openings, extent, ground, walls):
+    axis = shapely.LineString(edge)
+    reference = np.r_[0, np.linalg.norm(np.diff(edge, axis=0), axis=1).cumsum()]
+    for part in shapely.get_parts(axis.difference(openings)):
+        if part.geom_type != "LineString" or not part.length:
+            continue
+        xy = shapely.get_coordinates(shapely.segmentize(part, INTERVAL_M))
+        along = shapely.line_locate_point(axis, shapely.points(xy))
+        inward = np.stack(
+            [np.interp(along, reference, n) for n in directions.T], axis=1
+        )
+        inward /= np.linalg.norm(inward, axis=1, keepdims=True)
+        inset = xy + FASCIA_INSET_M * inward
+        z = floor.surface.partition_heights(inset)
+        centres = (xy[:-1] + xy[1:]) * 0.5
+        probes = centres - PROBE_M * inward[:-1]
+        planned = np.isfinite(z[:-1]) & np.isfinite(z[1:])
+        level = (z[:-1] + z[1:]) * 0.5
+        drop = level - ground(probes, level)
+        guarded = planned & shapely.intersects_xy(extent, *probes.T) & (drop >= DROP_M)
+        rows = np.flatnonzero(guarded)
+        guarded[rows] &= ~walls(centres[rows], inward[rows], level[rows])
+        starts = np.flatnonzero(guarded & ~np.r_[False, guarded[:-1]])
+        stops = np.flatnonzero(guarded & ~np.r_[guarded[1:], False]) + 1
+        distance = np.r_[0, np.linalg.norm(np.diff(xy, axis=0), axis=1).cumsum()]
+        position = np.c_[inset, z]
+        for a, b in zip(starts, stops, strict=True):
+            span = distance[a : b + 1]
+            tangents = np.diff(position[a : b + 1], axis=0) / np.diff(span)[:, None]
+            corners = (abs(np.diff(tangents, axis=0)) > 1e-6).any(axis=1)
+            knots = span[np.r_[True, corners, True]]
+            draw_guard_run(meshes, knots, position, inward, distance, compact=True)
+
+
+def draw_passage_guards(meshes, passages, extent):
+    for floor in passages:
+        openings = list(floor.side_openings)
+        if floor.joined_edge is not None:
+            openings.append(floor.joined_edge)
+        openings = shapely.union_all(openings).buffer(OPENING_CLEARANCE_M)
+        bounds = np.asarray(floor.footprint.bounds).reshape(2, 2) + [
+            [-PROBE_M],
+            [PROBE_M],
+        ]
+        ground = _surrounding_height(meshes, bounds)
+        walls = _wall_probes(meshes, bounds)
+        for side in (0, 1):
+            edge = floor.route.sections[:, side]
+            direction = floor.route.sections[:, 1 - side] - edge
+            _guard_open_side(
+                meshes, floor, edge, direction, openings, extent, ground, walls
+            )
