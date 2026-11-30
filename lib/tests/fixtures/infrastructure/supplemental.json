@@ -263,6 +263,29 @@
       ],
       "utc": "2026-06-21T17:00:00+00:00",
       "checks": ["retain the paved walking and cycling axis and its at-grade joins", "require independent water geometry for a flooded surface"]
+    },
+    {
+      "id": "as-kyoto-kamo-wet-ford",
+      "split": "development",
+      "family": "ford",
+      "at": [35.01206575, 135.77202559],
+      "radius_m": 110,
+      "tiles": ["12/3592/1622", "14/14371/6488", "14/14371/6489"],
+      "source_receipts": [
+        {"tile": [14, 14371, 6488], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/14371/6488.pbf", "sha256": "16130639ceda1dd91ffd94f0599f367848174ae5318af79afcd0a3ee6630e2f2"}
+      ],
+      "evidence": [
+        ["14/14371/6488", "transportation", 5531168542, {"brunnel": "ford", "class": "path", "subclass": "path", "surface": "paved"}],
+        ["14/14371/6489", "transportation", 5531168542, {"brunnel": "ford", "class": "path", "subclass": "path", "surface": "paved"}],
+        ["14/14371/6488", "transportation", 285592170, {"class": "path", "subclass": "path", "surface": "paved"}],
+        ["14/14371/6489", "transportation", 1614430600, {"class": "path", "subclass": "path", "surface": "paved"}]
+      ],
+      "views_enu": [
+        {"xy_m": [-18, -21], "look_xy": [-0.22, 7.07], "eye_m": 7, "pitch": -13},
+        {"xy_m": [15, 29], "look_xy": [-0.22, 7.07], "eye_m": 7, "pitch": -21}
+      ],
+      "utc": "2026-06-21T03:00:00+00:00",
+      "checks": ["join both paved paths with one crossing axis across the tile border", "preserve the independent river surface and show the pavement through shallow water at eye level", "check the 0.18 m recipe depth along the paved width and match both bank profiles at the joins"]
     }
   ]
 }
