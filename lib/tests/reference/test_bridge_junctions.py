@@ -812,6 +812,11 @@ class BridgeJunctionTest(unittest.TestCase):
                 ("transportation", elevated, bridge),
                 ("transportation", lower, minor),
                 ("transportation", tail, road),
+                (
+                    "building",
+                    box(44, -2, 47, 2),
+                    {"class": "building", "render_height": 7},
+                ),
             ],
         )
         model = assemble(
@@ -825,6 +830,10 @@ class BridgeJunctionTest(unittest.TestCase):
             self.assertLessEqual(abs(np.diff(profile)).max() / 0.1, 0.08501)
             self.assertGreater(at([[56, y]])[0], 5)
         np.testing.assert_allclose(at([[56, -7], [56, 7]]), 0)
+        roof = indexed_surface_elevations(model["roof"])
+        probes = [[44.2, 0], [45.5, -1], [46.8, 1]]
+        self.assertTrue(np.isfinite(roof(probes)).all())
+        self.assertGreaterEqual((at(probes) - roof(probes)).min(), 0.64)
 
     def test_primary_bridge_joins_two_source_fragments_to_both_banks(self):
         water = box(-13, -70, 13, 70)

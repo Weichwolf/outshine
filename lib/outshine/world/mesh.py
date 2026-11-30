@@ -905,6 +905,7 @@ def ground_surfaces(
                     *(deck.footprint for deck in (*crossings, *viaducts)),
                 ]
             ),
+            building_volumes=building_volumes,
         )
     junctions.extend(
         clip_bank_junctions(

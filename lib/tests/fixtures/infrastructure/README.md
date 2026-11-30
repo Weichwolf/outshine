@@ -176,7 +176,8 @@ assumptions. Fit each mapped northern carriageway to its ground mouth. The
 southern carriageways continue on the same elevated layer beyond the
 historic outline. The directed graph traces two incoming branches and one
 outgoing branch to separate ground contacts. Fit the continuation to the
-historic deck and the ground ties, leaving lower corridors open. The
+historic deck and the ground ties, leaving lower corridors open. The fit
+also reserves the generated roof envelopes along the elevated route. The
 development crop includes the entire road continuation. The southern shared
 paths and detailed lane layout remain open.
 
