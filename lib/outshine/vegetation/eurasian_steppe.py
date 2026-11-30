@@ -6,19 +6,25 @@ from .plant_sites import patch_density
 
 KAZAKH_STEPPE = 732
 MONGOLIAN_MANCHURIAN_GRASSLAND = 734
-STEPPE_ECOREGIONS = (KAZAKH_STEPPE, MONGOLIAN_MANCHURIAN_GRASSLAND)
+SELENGE_ORKHON_FOREST_STEPPE = 737
+STEPPE_ECOREGIONS = (
+    KAZAKH_STEPPE,
+    MONGOLIAN_MANCHURIAN_GRASSLAND,
+    SELENGE_ORKHON_FOREST_STEPPE,
+)
 
 
 def grass_fraction(source, xy, land, ecoregion, seed):
     patches = patch_density(source, xy, seed ^ 0x7FC8, scale=5.0)
     clumps = patch_density(source, xy, seed ^ 0x19DE, scale=1.15)
-    grass = np.where(
-        ecoregion == KAZAKH_STEPPE,
-        0.54 + 0.37 * patches + 0.08 * clumps,
+    forest_steppe = ecoregion == SELENGE_ORKHON_FOREST_STEPPE
+    grass = np.select(
+        (ecoregion == KAZAKH_STEPPE, forest_steppe),
+        (0.54 + 0.37 * patches + 0.08 * clumps, 0.32 + 0.27 * patches + 0.07 * clumps),
         0.44 + 0.43 * patches + 0.12 * clumps,
     )
     return np.select(
-        (land == 30, land == 20, land == 60),
+        (land == 30, land == 20, (land == 60) & ~forest_steppe),
         (
             grass,
             0.18 + 0.39 * patches + 0.14 * clumps,

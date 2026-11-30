@@ -11,6 +11,7 @@ from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.eurasian_steppe import (
     KAZAKH_STEPPE,
     MONGOLIAN_MANCHURIAN_GRASSLAND,
+    SELENGE_ORKHON_FOREST_STEPPE,
     STEPPE_ECOREGIONS,
     grass_fraction,
     straw_fraction,
@@ -265,6 +266,7 @@ class RegionalOpenCover:
         groups[
             (open_land | (cover == 60)) & (ecoregion == MONGOLIAN_MANCHURIAN_GRASSLAND)
         ] = MONGOLIAN_GRASS
+        groups[open_land & (ecoregion == SELENGE_ORKHON_FOREST_STEPPE)] = MONGOLIAN_GRASS
         groups[(open_land | (cover == 60)) & (ecoregion == KAZAKH_STEPPE)] = (
             KAZAKH_GRASS
         )

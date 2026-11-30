@@ -7,8 +7,13 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.terrain.native_tracks import native_tracks
-from outshine.vegetation.eurasian_steppe import KAZAKH_STEPPE, STEPPE_ECOREGIONS
+from outshine.vegetation.eurasian_steppe import (
+    KAZAKH_STEPPE,
+    SELENGE_ORKHON_FOREST_STEPPE,
+    STEPPE_ECOREGIONS,
+)
 from outshine.vegetation.open_cover import (
+    MONGOLIAN_GRASS,
     PATAGONIAN,
     RegionalOpenCover,
     mesh_footprint,
@@ -89,8 +94,9 @@ class RegionalOpenCoverTest(unittest.TestCase):
         groups = cover.groups(
             points, np.array([30, 40, 50, 80, 90, 60]), np.full(6, region)
         )
+        sparse_eligible = region != SELENGE_ORKHON_FOREST_STEPPE
         np.testing.assert_array_equal(
-            groups > 0, [True, False, False, False, False, True]
+            groups > 0, [True, False, False, False, False, sparse_eligible]
         )
         marks = np.zeros((len(points), 3))
         for plant, base in ((cover.batches, 0), (partial(steppe_turf, cover), -0.006)):
@@ -149,6 +155,20 @@ class RegionalOpenCoverTest(unittest.TestCase):
         cover = RegionalOpenCover(atlas, source, datetime(2026, 12, 29, tzinfo=UTC))
         xy = np.array([[-14.0, 0.0], [2.0, 0.0], [4.0, 0.0], [6.0, 0.0]])
         np.testing.assert_array_equal(cover.classify(xy), [0, 0, PATAGONIAN, 0])
+
+    def test_forest_steppe_grass_follows_observed_open_cover(self):
+        source = SimpleNamespace(
+            lon=102.714697, lat=48.73495, metres=np.array([73500, 111132]), features=[]
+        )
+        xy = np.zeros((5, 2))
+        land = np.array([30, 20, 10, 60, 50])
+        ecoregion = np.full(len(xy), SELENGE_ORKHON_FOREST_STEPPE)
+        cover = RegionalOpenCover(None, source, datetime(2015, 7, 29, tzinfo=UTC))
+        groups = cover.groups(xy, land, ecoregion)
+        np.testing.assert_array_equal(groups, [MONGOLIAN_GRASS, MONGOLIAN_GRASS, 0, 0, 0])
+        density = cover.steppe_density(xy, land, ecoregion, 2083)
+        self.assertGreater(density[0], density[1])
+        np.testing.assert_array_equal(density[2:], 0)
 
     def test_tufts_root_on_the_grade_and_respect_reserved_and_mapped_areas(self):
         source = SimpleNamespace(

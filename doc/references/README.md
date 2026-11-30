@@ -513,6 +513,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Suzuki et al., Park und Pufferzone](https://doi.org/10.15031/vegsci.30.85) ·
   [Septemberaufnahme](https://commons.wikimedia.org/wiki/File:Mongolie_Reserve_Khustain_Nuruu_National_Park_(7).jpg)
 
+- **Offene Weiden der Selenge-Orkhon-Waldsteppe**. Die mongolische
+  Weideerhebung zeigt niedrige Horstgräser und Kräuter mit je nach Beweidung
+  unterschiedlicher Deckung. Die Vergleichsflächen geben den Rahmen für die
+  offene Weide im regionalen Atlas. WorldCover begrenzt das Gras auf
+  beobachtetes Offenland. Das Foto aus Saikhan dient zur Beurteilung von
+  Weidedecke, freiliegender Erde und Bewuchs zwischen den Fahrspuren.
+  [Mongolische Weideerhebung 2018, Auszug](vegetation/botany/2018-mongolia-rangeland-forest-steppe.pdf) ·
+  [Saikhan, Juli 2015](https://commons.wikimedia.org/wiki/File:Dirt_Road_in_Mongolia.JPG)
+
 - **Evaporithaltiges Sediment im Valle de la Luna**. Die Geologiekarte ordnet
   den regionalen Sedimentkörper zu. Die Beschreibung der Cordillera de la
   Sal und die Feldaufnahme stützen die Mischung aus rötlicher mineralischer
