@@ -93,6 +93,7 @@ SURFACE_DETAIL = {
     "paving": "stone",
     "bridge deck": "concrete",
     "retaining wall": "concrete",
+    "tunnel concrete": "concrete",
     "sidewalk": "sidewalk concrete",
     "rail ballast": "rail ballast",
     "rail sleeper": "concrete",
