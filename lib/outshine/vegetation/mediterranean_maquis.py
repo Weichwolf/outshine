@@ -13,7 +13,7 @@ from outshine.vegetation.woodland_shrubs import shrub_mesh
 from outshine.vegetation.woodland_sites import spaced_sites
 
 MEDITERRANEAN_WOODLANDS = 798
-MAQUIS_PROFILE = "mediterranean-maquis-1"
+MAQUIS_PROFILE = "mediterranean-maquis-2"
 MAQUIS_WOOD = "maquis wood"
 MAQUIS_LEAVES = "maquis evergreen leaves"
 REACH_M = 160.0
@@ -62,48 +62,74 @@ def maquis_habitat(cover, xy):
 @cache
 def maquis_shrub(form, detailed):
     vigor = (0.79, 1.0, 1.20, 1.37)[form]
-    stem = AxisLevel(1, 0.25 * vigor, 0.041, 0.009, bend=0.28)
+    stem = AxisLevel(1, 0.24 * vigor, 0.044, 0.015, bend=0.26)
     scaffolds = AxisLevel(
-        branches=10,
-        length=1.09 * vigor,
-        base_radius=0.019,
-        tip_radius=0.0038,
-        radius_parent_ratio=0.65,
+        branches=11,
+        length=0.93 * vigor,
+        base_radius=0.023,
+        tip_radius=0.0054,
+        radius_parent_ratio=0.71,
         first=0.05,
         last=0.83,
-        angle=(1.36, 1.16, 1.04, 1.27)[form],
+        angle=(1.24, 1.12, 0.91, 1.32)[form],
         angle_tip=0.66,
         angle_variation=0.25,
         azimuth_variation=0.49,
-        upward_bias=0.15,
+        upward_bias=0.18,
         bend=0.44,
         length_shape="rounded",
     )
-    shoots = AxisLevel(
-        branches=11 if detailed else 6,
-        length=0.33 * vigor,
-        base_radius=0.0034,
-        tip_radius=0.0007,
+    branches = AxisLevel(
+        branches=9,
+        length=0.43 * vigor,
+        base_radius=0.005,
+        tip_radius=0.0014,
         radius_parent_ratio=0.60,
-        first=0.18,
-        last=0.96,
-        angle=0.91,
-        bend=0.23,
+        first=0.32,
+        last=0.98,
+        angle=1.08,
+        angle_tip=0.66,
+        azimuth_variation=0.83,
+        bend=0.32,
+        upward_bias=0.19,
         length_shape="rounded",
-        leaf_internode=0.021 if detailed else 0.052,
-        leaf_sky_alignment=0.39,
+        leaf_first=0.40,
+        leaf_internode=0.028,
+        leaf_sky_alignment=0.36,
         arrangement="distichous",
     )
-    blade = Blade(
-        length=0.051 if detailed else 0.100,
-        width=0.020 if detailed else 0.052,
-        widest=0.49,
-        lobes=0,
-        fold=0.28 if detailed else 0.57,
-        petiole=0.004,
+    shoots = AxisLevel(
+        branches=4,
+        length=0.19 * vigor,
+        base_radius=0.0016,
+        tip_radius=0.00048,
+        radius_parent_ratio=0.60,
+        first=0.24,
+        last=0.96,
+        angle=1.04,
+        azimuth_variation=0.62,
+        bend=0.37,
+        tip_scale=0.72,
+        leaf_first=0.16,
+        leaf_internode=0.020,
+        leaf_sky_alignment=0.33,
+        arrangement="opposite",
     )
-    plant = PlantPlan(37281 + form * 193, (stem, scaffolds, shoots), (blade,))
-    return shrub_mesh(plant, MAQUIS_WOOD, MAQUIS_LEAVES, 3 if detailed else 2)
+    blade = Blade(
+        length=(0.060, 0.052, 0.050, 0.055)[form],
+        width=(0.034, 0.029, 0.030, 0.026)[form],
+        widest=0.55,
+        lobes=0,
+        base_fill=0,
+        fold=0.31,
+        petiole=0,
+    )
+    plant = PlantPlan(
+        37281 + form * 193, (stem, scaffolds, branches, shoots), (blade,)
+    )
+    return shrub_mesh(
+        plant, MAQUIS_WOOD, MAQUIS_LEAVES, 2, leaf_group=0 if detailed else 38
+    )
 
 
 def maquis_batches(cover, surfaces, eye, seed):

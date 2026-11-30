@@ -41,10 +41,17 @@ class MediterraneanMaquisTest(TestCase):
                 low, _ = maquis_shrub(form, False)
                 self.assertGreater(radius, 0.65)
                 self.assertGreater(len(high[MAQUIS_WOOD][1]), 0)
+                self.assertLess(len(low[MAQUIS_WOOD][1]), len(high[MAQUIS_WOOD][1]))
                 self.assertGreater(
-                    len(high[MAQUIS_LEAVES][1]), len(low[MAQUIS_LEAVES][1])
+                    len(high[MAQUIS_LEAVES][1]), 8 * len(low[MAQUIS_LEAVES][1])
                 )
-                self.assertLess(high[MAQUIS_LEAVES][0][:, 2].max(), 2.8)
+                vertices = high[MAQUIS_LEAVES][0]
+                self.assertLess(vertices[:, 2].max(), 2.8)
+                np.testing.assert_allclose(
+                    np.ptp(low[MAQUIS_LEAVES][0], axis=0),
+                    np.ptp(vertices, axis=0),
+                    rtol=0.15,
+                )
 
     def test_regional_material_preserves_unselected_terrain(self):
         xy = np.array(
