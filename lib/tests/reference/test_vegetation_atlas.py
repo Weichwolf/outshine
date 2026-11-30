@@ -29,7 +29,10 @@ from outshine.vegetation.atlas import (
     tile_bounds,
     tile_name,
 )
-from outshine.vegetation.species_catalog import species_catalog_digest
+from outshine.vegetation.species_catalog import (
+    load_species_catalog,
+    species_catalog_digest,
+)
 from rasterio.errors import RasterioIOError
 from shapely.geometry import LineString, Point, box
 
@@ -237,6 +240,24 @@ class VegetationAtlasTest(unittest.TestCase):
         self.assertEqual(grid_cell(latitude, east)[0], (key[0] + 1, key[1]))
         self.assertEqual(grid_cell(latitude, east + 1e-9)[0], (key[0] + 1, key[1]))
         self.assertEqual(grid_cell(0, -180), grid_cell(0, 180))
+
+    def test_native_ecoregion_crosswalk_only_fills_missing_botanical_coverage(self):
+        atlas = VegetationAtlas.__new__(VegetationAtlas)
+        atlas.manifest = {"botanical_regions": ["", "NZN", "SWI"]}
+        atlas.species = load_species_catalog()
+        layers = {"botanical": [0, 0, 2, 1], "ecoregion": [171, 172, 171, 172]}
+        atlas._cells = lambda lat, lon, fields: tuple(
+            np.array(layers[layer], dtype=dtype) for layer, dtype in fields.items()
+        )
+        taxon = atlas.species.aliases["Blechnum novae-zelandiae"]
+        lat, lon = np.zeros((2, 4))
+        np.testing.assert_array_equal(
+            atlas.native_mask(lat, lon, taxon), [False, False, False, True]
+        )
+        np.testing.assert_array_equal(
+            atlas.native_mask(lat, lon, taxon, regional_fallback={171: "NZN"}),
+            [True, False, False, True],
+        )
 
     def test_reopened_atlas_joins_regional_and_mapped_evidence(self):
         latitude, longitude = 1.35331, 103.77873

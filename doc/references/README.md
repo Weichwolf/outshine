@@ -639,6 +639,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Cajas-Managementplan](https://www.ambiente.gob.ec/wp-content/uploads/downloads/2018/03/ACUERDO-001-ANEXO-PAQUE-NACIONAL-CAJAS.pdf) ·
   [Zealandia-Pflanzenliste](https://www.visitzealandia.com/learn/nature-and-wildlife/plants/)
 
+- **Kiokio in Neuseeland**. Die Artenliste von Karori belegt Kiokio für
+  das Schutzgebiet. Die NZPCN-Beschreibung dient als Vorlage für
+  sterile und fertile Wedel, Fiederung und feuchte Standorte. Outshine
+  verknüpft den dort verwendeten Namen *Parablechnum novae-zelandiae*
+  mit dem akzeptierten Namen *Blechnum novae-zelandiae* aus WCVP v16.
+  [Artenliste Karori](https://www.nzpcn.org.nz/publications/plant-lists/lists/karori-sanctuary-and-nursery-karn/printer-friendly/) ·
+  [NZPCN-Artbeschreibung](https://www.nzpcn.org.nz/flora/species/parablechnum-novae-zelandiae/)
+
 - **Küstenmammutbäume und Schwertfarne am Prairie Creek**. Die Parkkartierung
   grenzt alten Küstenmammutbaumwald und alte Sitkafichtenbestände räumlich ab.
   Messungen an Waldbeständen stützen die Größenordnung der Stämme, die hoch
