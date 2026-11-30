@@ -16,7 +16,7 @@ from outshine.transport.elevated_rail import (
     BALLAST_WIDTH,
     ElevatedRailDeck,
 )
-from outshine.transport.passage_pavement import GroundSections
+from outshine.transport.passage_pavement import GroundSections, PavementProfile
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_ballast import (
     RailBallastAnchor,
@@ -25,6 +25,7 @@ from outshine.transport.rail_ballast import (
 )
 from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.rail_routes import surface_rail_courses
+from outshine.transport.rail_tunnel_floor import fit_context_floor
 from outshine.transport.rail_tunnels import (
     RAIL_BORE_CLEARANCE_M,
     RAIL_BORE_WIDTH_M,
@@ -45,6 +46,38 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailTunnelTest(unittest.TestCase):
+    def test_long_bore_profile_reaches_both_ties_without_exceeding_facet_grade(self):
+        station = np.linspace(0, 8688, 4975)
+        centre = np.c_[station, 15 * np.tanh((station - 40) / 16)]
+        sections = centre[:, None, :] + [[0, -1.5], [0, 1.5]]
+        points = sections.reshape(-1, 2)
+        index = 2 * np.arange(len(station) - 1)[:, None]
+        faces = (index + [0, 1, 3, 0, 3, 2]).reshape(-1, 3)
+        prior = np.linspace(-444.3, -182.4, len(station))
+        pavement = PavementProfile(
+            points,
+            faces,
+            np.repeat(np.arange(len(station)), 2),
+            np.zeros(len(points)),
+            prior,
+        )
+        section = SimpleNamespace(station=station, sections=sections, pavement=pavement)
+        grades = (0.03, -0.03)
+        self.assertIsNone(
+            fit_context_floor(section, grades, grade=0.03, grade_change=0.002)
+        )
+
+        heights = fit_context_floor(section, grades, grade=1 / 33, grade_change=0.002)
+        np.testing.assert_array_equal(heights[[0, -1]], prior[[0, -1]])
+        steps = np.diff(station)
+        slopes = np.diff(heights) / steps
+        np.testing.assert_allclose(slopes[[0, -1]], grades, atol=1e-9)
+        self.assertLessEqual(abs(np.diff(slopes) / steps[1:]).max(), 0.002 + 1e-9)
+        panels, gains, offsets = pavement.longitudinal_grade_terms(section)
+        self.assertLessEqual(
+            abs(gains * np.diff(heights)[panels] + offsets).max(), 1 / 33 + 1e-9
+        )
+
     def _scene(
         self,
         tracks,
