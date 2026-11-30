@@ -23,6 +23,11 @@ from outshine.transport.bridge_approaches import (
     mapped_bridge_feeders,
     mapped_bridge_ramps,
 )
+from outshine.transport.rail_design import (
+    default_rail_design,
+    index_rail_designs,
+    rail_designs_by_way,
+)
 from outshine.transport.rail_routes import surface_rail_courses, surface_rail_lines
 from outshine.transport.rail_tunnel_context import extend_tunnel_graph, rail_layer
 from outshine.transport.route_graph import route_graph
@@ -66,13 +71,24 @@ def terrain_detail_sources(tiles, cache, pins):
 
 
 class LocalScene:
-    def __init__(self, place, snapshot, cache, radius, *, pins=None, detail_tiles=()):
+    def __init__(
+        self,
+        place,
+        snapshot,
+        cache,
+        radius,
+        *,
+        pins=None,
+        detail_tiles=(),
+        rail_designs=(),
+    ):
         self.lat, self.lon = place["latitude"], place["longitude"]
         self.metres = metres_at(self.lat)
         self.receipts = []
         self.features = []
         self._radius = radius
         self._snapshot, self._cache, self._pins = snapshot, Path(cache), pins
+        self._rail_designs = rail_designs_by_way(rail_designs)
         self._tunnel_receipts = {}
         self.detail_receipts = terrain_detail_sources(detail_tiles, Path(cache), pins)
         self.terrain_detail = (
@@ -293,6 +309,14 @@ class LocalScene:
     @cached_property
     def _rail_tunnel_dem(self):
         return self.elevation(list(self.dem.receipts.values()))
+
+    @cached_property
+    def rail_design_for(self):
+        if not self._rail_designs:
+            return default_rail_design
+        return index_rail_designs(
+            self._rail_designs, self.rail_tunnel_graph, self.metric
+        )
 
     def rail_tunnel_height(self, xy):
         lon, lat = (np.asarray(xy) / self.metres + [self.lon, self.lat]).T

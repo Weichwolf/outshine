@@ -126,6 +126,7 @@ from outshine.transport.pedestrian_tunnels import (
     plan_pedestrian_tunnels,
 )
 from outshine.transport.rail_approaches import plan_rail_approaches
+from outshine.transport.rail_design import default_rail_design
 from outshine.transport.rail_tunnels import (
     draw_rail_tunnel,
     plan_rail_tunnels,
@@ -1212,6 +1213,7 @@ def ground_surfaces(
         *meshes.pedestrian_overpasses,
         *surface_stations.values(),
     )
+    rail_design_for = getattr(source, "rail_design_for", default_rail_design)
     surface_rails = plan_surface_rail(
         rail_features,
         extent,
@@ -1242,6 +1244,7 @@ def ground_surfaces(
         project=source.metric if graph is not None else None,
         bridge_graph=lambda: getattr(source, "rail_context_graph", graph),
         reserved_deck_tracks=rail_approaches.keys(),
+        design_for=rail_design_for,
     )
     tunnel_context = (
         (
@@ -1284,6 +1287,7 @@ def ground_surfaces(
             context_graph=tunnel_context,
             outside_height=getattr(source, "rail_tunnel_height", None)
             or getattr(source, "covered_height", source.height),
+            design_for=rail_design_for,
         )
         for index, bed in revised_beds.items():
             surface_rails[index] = bed

@@ -23,6 +23,7 @@ from outshine.transport.rail_ballast import (
     RailBoreConnection,
     fit_connected_rail_ballast,
 )
+from outshine.transport.rail_design import index_rail_designs, rail_designs_by_way
 from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.rail_routes import surface_rail_courses
 from outshine.transport.rail_tunnel_floor import fit_context_floor
@@ -46,6 +47,34 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailTunnelTest(unittest.TestCase):
+    def test_mapped_profile_keeps_the_same_gauge_through_the_bore_and_open_ends(self):
+        scene = self._scene((64,), 8)
+        profile = {
+            "ways": [1, 2, 3],
+            "gauge_mm": 1067,
+            "maximum_bore_grade": 1 / 33,
+            "references": ["Track design record"],
+        }
+        scene.rail_design_for = index_rail_designs(
+            rail_designs_by_way([profile]), scene.transport_graph, scene.metric
+        )
+        world = assemble(scene, 61)
+        self.assertEqual(len(world.rail_tunnels), 1)
+        heads = indexed_surface_elevations(world["rail head"])
+        for offset in (-1, 1):
+            x = np.linspace(-52, 52, 209)
+            fitted = np.full_like(x, offset * (1.067 + 0.072) / 2)
+            standard = np.full_like(x, offset * (1.435 + 0.072) / 2)
+            self.assertTrue(np.isfinite(heads(np.c_[x, fitted])).all())
+            self.assertTrue(np.isneginf(heads(np.c_[x, standard])).all())
+
+        scene.rail_design_for = index_rail_designs(
+            rail_designs_by_way([profile | {"ways": [2]}]),
+            scene.transport_graph,
+            scene.metric,
+        )
+        self.assertFalse(assemble(scene, 61).rail_tunnels)
+
     def test_long_bore_profile_reaches_both_ties_without_exceeding_facet_grade(self):
         station = np.linspace(0, 8688, 4975)
         centre = np.c_[station, 15 * np.tanh((station - 40) / 16)]
