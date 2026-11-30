@@ -1,5 +1,27 @@
 {
   "cases": ["oc-brisbane-story-bridge-1"],
+  "transport_attributes": [
+    {
+      "vector_id": 5759204512,
+      "osm_way": {"id": 575920451, "version": 11, "tags": {"lanes": "3"}}
+    },
+    {
+      "vector_id": 11541588402,
+      "osm_way": {"id": 1154158840, "version": 6, "tags": {"lanes": "3"}}
+    },
+    {
+      "vector_id": 1574801972,
+      "osm_way": {"id": 157480197, "version": 15, "tags": {"lanes": "3"}}
+    },
+    {
+      "vector_id": 1574805142,
+      "osm_way": {"id": 157480514, "version": 16, "tags": {"lanes": "3"}}
+    },
+    {
+      "vector_id": 7553400012,
+      "osm_way": {"id": 755340001, "version": 7, "tags": {"lanes": "3"}}
+    }
+  ],
   "water_bridge_profiles": [
     {
       "osm_way": {"id": 507264554, "tags": {"man_made": "bridge"}},

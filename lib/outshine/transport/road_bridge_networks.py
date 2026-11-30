@@ -18,7 +18,6 @@ from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import (
     carriageway_material,
     indexed_surface_elevations,
-    project_triangles,
     route_area,
 )
 
@@ -30,6 +29,7 @@ from .elevated_rail import TRACK_HALF_WIDTH
 from .heights import _gradient_matrix, _gradient_weights
 from .parking_decks import PARKING_SERVICE, parking_bay_lines, parking_deck_layouts
 from .passage_pavement import triangle_weights
+from .pavement_paint import draw_projected_paint
 from .road_bridge_components import contextual_bridge_roads
 from .road_bridge_coupling import TERRAIN_BLEND_M, fit_coupled_bridgeheads
 from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL, fit_bridgeheads
@@ -912,22 +912,7 @@ def _draw_pavement_paint(meshes, deck, extent):
     markings = [
         part.intersection(extent) for part in markings if part.intersects(extent)
     ]
-    if not markings:
-        return
-    triangles = deck.top.vertices[deck.top.triangles]
-    index = shapely.STRtree(shapely.polygons(triangles[:, :, :2]))
-    paint, surface = index.query(markings, "intersects")
-    cells, parents = shapely.get_parts(
-        shapely.intersection(index.geometries[surface], np.asarray(markings)[paint]),
-        return_index=True,
-    )
-    polygons = shapely.get_type_id(cells) == shapely.GeometryType.POLYGON
-    if polygons.any():
-        vertices, faces = project_triangles(
-            cells[polygons], triangles[surface[parents[polygons]]]
-        )
-        vertices[:, 2] += 0.008
-        meshes.add("pavement paint", vertices, faces)
+    draw_projected_paint(meshes, markings, deck.top.vertices, deck.top.triangles)
 
 
 def draw_road_bridge_network(meshes, deck, height, regional_height, extent):
