@@ -2770,7 +2770,8 @@
       ],
       "habitat_references": [
         "https://visitaareasnaturales.sernanp.gob.pe/anps/reserva-nacional-de-lachay/",
-        "https://www.gob.pe/institucion/sernanp/noticias/78122-sernanp-empezo-la-temporada-de-lomas-en-la-reserva-nacional-de-lachay"
+        "https://www.gob.pe/institucion/sernanp/noticias/78122-sernanp-empezo-la-temporada-de-lomas-en-la-reserva-nacional-de-lachay",
+        "https://doi.org/10.1371/journal.pone.0190572"
       ],
       "checks": [
         "Compare September herb cover and fog against the photographed hills and retain open substrate at the verge.",

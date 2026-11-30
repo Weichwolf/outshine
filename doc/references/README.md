@@ -657,6 +657,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Feldmessungen in Kakadu](https://doi.org/10.1071/BT99026) ·
   [Blattflächenmessungen im Top End](https://doi.org/10.1071/BT99022)
 
+- **Saisonaler Krautbewuchs in den peruanischen Lomas**. Die Dauerflächen
+  von Tovar et al. in Lachay erfassen Deckung und Zusammensetzung während
+  mehrerer Trocken- und Feuchtperioden. Sie stützen den Vergleich zwischen
+  saisonalem Krautaufwuchs und dauerhaft lückiger trockener Deckung für
+  Vegetationsrezepte. Die Karte von Moat et al. zeigt die regionale
+  Ausdehnung der Nebeloasen und dient der Auswahl weiterer Vergleichsorte.
+  [Tovar et al. (2018), PDF, CC BY](vegetation/botany/2018-tovar-lomas-lachay.pdf) ·
+  [DOI und Aufnahmebögen](https://doi.org/10.1371/journal.pone.0190572) ·
+  [Moat et al. (2021), Karte und Methoden](https://github.com/gistin/fog-oases/blob/fa1d6bac8206096925cf0c6df997651ae7c32081/README.md)
+
 - **Patagonische Gebüsche und Horstgrassteppen**. Die chilenische Karte von
   Luebert und Pliscoff ergänzt den Vegetationsatlas um potenzielle
   Pflanzengesellschaften. WorldCover und OSM liefern die heutige Bedeckung
