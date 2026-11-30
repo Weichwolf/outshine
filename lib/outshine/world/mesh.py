@@ -164,6 +164,7 @@ from outshine.transport.stair_branches import local_stair_branches
 from outshine.transport.stair_guards import draw_stair_guards
 from outshine.transport.stair_landings import local_landings
 from outshine.transport.stairs import local_stairways
+from outshine.transport.stepped_bridge_landings import stepped_bridge_landings
 from outshine.transport.surface_rail import plan_surface_rail
 from outshine.transport.suspension_bridges import draw_suspension
 from outshine.transport.tram_rails import (
@@ -1038,6 +1039,29 @@ def ground_surfaces(
     access_aprons = tuple(
         piece for access in meshes.viaduct_stairs for piece in access.apron
     )
+    ramp_landings = stepped_bridge_landings(
+        crossings,
+        roads,
+        extent,
+        height,
+        itertools.chain(
+            (bodies, track_paving, openings),
+            (roads[name] for name in CARRIAGEWAY_MATERIALS),
+            structures,
+            (
+                work.footprint
+                for work in (
+                    *stairs,
+                    *links,
+                    *landings,
+                    *aprons,
+                    *approaches,
+                    *access_aprons,
+                    *junctions,
+                )
+            ),
+        ),
+    )
     earthworks = (
         [(passage, passage.route.material) for passage in passages]
         + [(walk.floor, walk.floor.route.material) for walk in bridge_walks]
@@ -1046,7 +1070,7 @@ def ground_surfaces(
         + [(link, link.material) for link in links]
         + [
             (landing, landing.material)
-            for landing in [*landings, *aprons, *access_aprons]
+            for landing in [*landings, *aprons, *access_aprons, *ramp_landings]
         ]
         + [(a, "road") for a in approaches if a.footprint.intersects(extent)]
         + [(slope, "ground") for slope in bank_grades]
