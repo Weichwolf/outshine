@@ -140,6 +140,7 @@ from outshine.vegetation.atlantic_bog import BLANKET_PEAT, AtlanticBlanketBog
 from outshine.vegetation.atlas import DESERT_BIOME, VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.camelthorn import camelthorn_batches
+from outshine.vegetation.canopy_survey import CanopySurvey, surveyed_regrowth
 from outshine.vegetation.cerrado_woody import cerrado_woody
 from outshine.vegetation.craters_woodland import craters_woodland
 from outshine.vegetation.eastern_redcedar import redcedar_sites
@@ -533,6 +534,18 @@ class ReferenceScene:
             water_bridge_profiles=config.get("water_bridge_profiles", ()),
             masonry_vaults=config.get("masonry_vaults", ()),
         )
+        self.canopy_survey = None
+        if (canopy := config.get("canopy_surface_raster")) is not None:
+            terrain = config.get("terrain_detail_raster")
+            if terrain is None or (
+                canopy["vertical_datum"] != terrain["elevation"]["vertical_datum"]
+            ):
+                raise ValueError(
+                    "canopy and terrain observations require the same vertical datum"
+                )
+            self.canopy_survey = CanopySurvey(
+                self.source.terrain_detail.elevation, canopy, cache, pins=pins
+            )
         domain = shapely.box(-250, -250, 250, 250)
         self.viaducts = local_viaducts(
             self.source.features,
@@ -612,6 +625,7 @@ class ReferenceScene:
         )
         self._base_receipts = (
             *self.source.detail_receipts,
+            *((self.canopy_survey.receipt,) if self.canopy_survey is not None else ()),
             *receipts,
             *region,
             *self.skyline,
@@ -2054,7 +2068,7 @@ class ReferenceScene:
             self.source,
             self.canopy_seed,
             self.stand_sources,
-            exclude=partial(self.woodland_exclusion, regional=True),
+            exclude=partial(self.tree_exclusion, regional=True),
             redwood=self.redwood_evidence if self.redwood_atlas is not None else None,
             mangrove_atlas=self.mangrove_atlas,
             birch=self.birch_evidence if self.birch_atlas is not None else None,
@@ -2135,6 +2149,15 @@ class ReferenceScene:
         if self.summit_atlas is not None:
             exclude |= self.summit_evidence(xy, regional=regional)
         return exclude
+
+    def tree_exclusion(self, xy, *, regional=False):
+        excluded = self.woodland_exclusion(xy, regional=regional)
+        if self.canopy_survey is not None and self.woodland_floor is not None:
+            confidence, _ = self.canopy_survey.sample(self.source, xy)
+            excluded |= (confidence >= 0.43) & shapely.contains_xy(
+                self.woodland_floor, *xy.T
+            )
+        return excluded
 
     def grass_and_understory(self, seed):
         exclude = self.ground_cover_exclusion if self.open_cover else None
@@ -2444,6 +2467,17 @@ class ReferenceScene:
 
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
         yield from self.recorded_trees
+        if self.canopy_survey is not None:
+            yield from surveyed_regrowth(
+                self.canopy_survey,
+                self.source,
+                self.woodland_floor,
+                self.open_cover,
+                self.local,
+                self.eye[:2],
+                seed,
+                eye_route=eye_route,
+            )
         if self.wax_palm_pasture:
             yield from wax_palm_pasture_batches(
                 self.open_cover, self.local, self.eye[:2], seed
@@ -2543,7 +2577,7 @@ class ReferenceScene:
             eye_route=eye_route,
             mature=self.stands.woodland,
             riverside=self.stands.riverside,
-            exclude=self.woodland_exclusion,
+            exclude=self.tree_exclusion,
             redcedar=self.redcedar,
             borneo=self.borneo_forest,
             skylight=skylight,

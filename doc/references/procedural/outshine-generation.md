@@ -74,6 +74,12 @@ forms where the evidence supports only a habitat and named taxa when supported.
 Blend environmental gradients at their physical scale. Preserve real
 construction, erosion and water boundaries where the source supports them.
 
+Where aligned surface and bare-earth surveys cover woodland, derive the
+height above ground in their shared vertical datum. Aggregate returns at
+stand scale and apply the observed height and cover to the appropriate
+growth forms. Keep the tall-canopy returns and clearings identifiable. Fit
+the generated roots to the final terrain and its use reservations.
+
 ### Surface handoff
 
 - **Identity and contact.** Identify each solved support by its stable

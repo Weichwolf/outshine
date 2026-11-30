@@ -611,6 +611,7 @@
       ],
       "checks": [
         "Compare the restored canopy with the managed dam margin",
+        "Compare low canopy height and cover against co-registered LINZ surface and terrain models",
         "Check arching sterile kiokio fronds and narrower fertile fronds in moist woodland while keeping the mapped route clear",
         "Inspect the surveyed banks and ground folds behind the fern patches, and the separately generated relief of the litter",
         "Check continuous footpath support and the fitted reservoir edge after applying the surveyed terrain"

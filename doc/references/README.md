@@ -669,8 +669,9 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Geländemodell über. Die Höhen des
   Reservoirs kommen aus dem separaten Wasserprofil. Die Auflösung
   reicht für die Geländeform. Blattstreu und feines Relief werden
-  prozedural ergänzt. Auf kartierten Waldflächen dient die Differenz zum
-  zeitgleichen Oberflächenmodell als Referenz für Wuchshöhe und Kronenschluss.
+  prozedural ergänzt. Auf kartierten Waldflächen steuert die Differenz zum
+  zeitgleichen Oberflächenmodell die Höhe und Platzierung niedriger Kronen.
+  Sie beschreibt Kronenfelder als Grundlage für regional plausible Wuchsformen.
   Vermessung durch Aerial Surveys für Wellington
   City Council. Datenbezug über Toitū Te Whenua Land Information New
   Zealand unter CC BY 4.0.

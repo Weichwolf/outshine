@@ -6,6 +6,14 @@
   "vertical_fov_deg": 54,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "zealandia-sources.json",
+  "canopy_surface_raster": {
+    "url": "https://nz-elevation.s3-ap-southeast-2.amazonaws.com/wellington/wellington-city_2025/dsm_1m/2193/BQ31_10000_0304.tiff",
+    "sha256": "c78ee30d67fea2d98ad3a28cb007c50c26473f22bdff030cdd6fd6843001a426",
+    "crs": 2193,
+    "window": [232, 20, 304, 304],
+    "transform": [1.0, 0.0, 1746632.0, 0.0, -1.0, 5427580.0],
+    "vertical_datum": "NZVD2016"
+  },
   "terrain_detail_raster": {
     "zoom": 17,
     "feather_m": 44,

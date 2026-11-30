@@ -1,5 +1,6 @@
 {
   "https://nz-elevation.s3-ap-southeast-2.amazonaws.com/wellington/wellington-city_2025/dem_1m/2193/BQ31_10000_0304.tiff": "026a025c1377445082a7bf4ae8b0ff8c836701bce06df39905efd3225bd12137",
+  "https://nz-elevation.s3-ap-southeast-2.amazonaws.com/wellington/wellington-city_2025/dsm_1m/2193/BQ31_10000_0304.tiff": "c78ee30d67fea2d98ad3a28cb007c50c26473f22bdff030cdd6fd6843001a426",
   "https://tiles.mapterhorn.com/10/1008/640.webp": "ad7e19c1d81206ed3b03be19b424acbe05c2e196b738c95bf7bdd6c4aabd861f",
   "https://tiles.mapterhorn.com/10/1008/641.webp": "dbc5fd3404ae4bc4cd63a4569e2bcacede89ac61a354590a790b61163f1a27e2",
   "https://tiles.mapterhorn.com/10/1009/640.webp": "748e0ce712586c162d327efaf5ede243a891fda52ac979ee312e6502b40c99f6",

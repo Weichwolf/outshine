@@ -1,0 +1,97 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import numpy as np
+from affine import Affine
+from outshine.places.raster_elevation import RasterSamples
+from outshine.vegetation.canopy_survey import CanopySurvey, surveyed_regrowth
+from pyproj import Transformer
+from rasterio.crs import CRS
+from shapely.geometry import LineString, box
+
+
+class CanopySurveyTest(unittest.TestCase):
+    def setUp(self):
+        self.grid = Affine(1, 0, 1746000, 0, -1, 5427500)
+        self.crs = CRS.from_epsg(2193)
+        rows, columns = np.indices((64, 64))
+        self.ground = (90 + 0.15 * rows + 0.08 * columns).astype("f4")
+        self.surface = self.ground.copy()
+        self.surface[10:54, 10:54] += 5.0
+        self.surface[31:35, 28:32] += 8.5
+        self.surface[22:25, 22:25] = np.nan
+        self.recipe = {"url": "https://example.org/canopy.tiff", "sha256": "1" * 64}
+        self.pins = {self.recipe["url"]: self.recipe["sha256"]}
+
+    def test_samples_canopy_above_ground_and_preserves_invalid_and_tall_cells(self):
+        with patch(
+            "outshine.places.raster_elevation.pinned_raster_window",
+            side_effect=[
+                (self.ground, self.grid, self.crs),
+                (self.surface, self.grid, self.crs),
+            ],
+        ):
+            ground = RasterSamples({}, None)
+            survey = CanopySurvey(ground, self.recipe, None, pins=self.pins)
+
+        cols = np.array([34.5, 30.5, 23.5, 2.5, -5.5])
+        rows = np.array([30.5, 33.5, 23.5, 3.5, 23.5])
+        project = Transformer.from_crs(self.crs, 4326, always_xy=True)
+        lon, lat = project.transform(*(self.grid @ (cols, rows)))
+        source = SimpleNamespace(lon=lon[0], lat=lat[0], metres=np.full(2, 100_000))
+        xy = (np.c_[lon, lat] - [source.lon, source.lat]) * source.metres
+        support, height = survey.sample(source, xy)
+        self.assertGreater(support[0], 0.75)
+        np.testing.assert_allclose(height[:2], 5.0, atol=1e-5)
+        np.testing.assert_array_equal(support[[1, 2, 4]], 0)
+        self.assertLess(support[3], 0.01)
+
+    def test_source_requires_its_pin_and_an_aligned_grid(self):
+        with patch(
+            "outshine.places.raster_elevation.pinned_raster_window",
+            side_effect=[
+                (self.ground, self.grid, self.crs),
+                (self.surface, self.grid @ Affine.translation(1, 0), self.crs),
+            ],
+        ):
+            ground = RasterSamples({}, None)
+            with self.assertRaisesRegex(ValueError, "capture source pins"):
+                CanopySurvey(ground, self.recipe, None, pins={})
+            with self.assertRaisesRegex(ValueError, "same grid"):
+                CanopySurvey(ground, self.recipe, None, pins=self.pins)
+
+    def test_regrowth_uses_solved_ground_and_leaves_the_route_clear(self):
+        def plane(west, south, east, north):
+            xy = np.array([[west, south], [east, south], [east, north], [west, north]])
+            return np.column_stack((xy, 2 + 0.2 * xy[:, 0])), [[0, 1, 2], [0, 2, 3]]
+
+        domain = box(-25, -24, 23, 24)
+        source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 100_000))
+        surfaces = {
+            "forest floor": plane(*domain.bounds),
+            "sidewalk": plane(-25, -0.8, 23, 0.8),
+        }
+        survey = SimpleNamespace(
+            corners=np.array([[-25, -24], [23, 24]]) / source.metres,
+            sample=lambda source, xy: (np.ones(len(xy)), np.full(len(xy), 4.8)),
+        )
+        positions = np.array([[0, 0], [4, 10], [4.8, 10]])
+        marks = np.array([[0.0, 0.2, 0.1], [0.2, 0.2, 0.1], [0.7, 0.2, 0.1]])
+        with patch(
+            "outshine.vegetation.canopy_survey.tile_sites",
+            return_value=[(positions, marks)],
+        ):
+            ((_, _, meshes, anchors),) = surveyed_regrowth(
+                survey,
+                source,
+                domain.union(LineString([(0, 28), (4, 28)])),
+                None,
+                surfaces,
+                np.zeros(2),
+                2083,
+            )
+        np.testing.assert_allclose(anchors[:, :3], [[4, 10, 2.774]])
+        height = max(vertices[:, 2].max() for vertices, _ in meshes.values())
+        self.assertGreater(height * anchors[0, 4], 5.4)
+        self.assertLess(height * anchors[0, 4], 6.2)

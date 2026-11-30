@@ -5,7 +5,11 @@ from functools import cache, cached_property
 import numpy as np
 import shapely
 
-from outshine.terrain.ground_surface import ROUTE_MATERIALS, surface_elevations
+from outshine.terrain.ground_surface import (
+    ROUTE_MATERIALS,
+    polygons,
+    surface_elevations,
+)
 from outshine.terrain.land_cover import COVER_PRIORITY, cover_material
 from outshine.vegetation import cerrado
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
@@ -499,13 +503,16 @@ def rooted_open_sites(
         if recovery is not None:
             route_footprint = route_footprint.difference(recovery)
         domain = domain.difference(route_footprint)
-    if cover.exclusion is not None and not overhang:
-        domain = domain.difference(cover.exclusion)
+    exclusion = cover.exclusion if cover is not None else None
+    if exclusion is not None and not overhang:
+        domain = domain.difference(exclusion)
+    if domain.geom_type == "GeometryCollection":
+        domain = shapely.union_all(list(polygons(domain)))
     heights = surface_elevations(ground, xy)
     supported = np.isfinite(heights) & shapely.contains_xy(domain, *xy.T)
-    if cover.exclusion is not None and overhang:
+    if exclusion is not None and overhang:
         # Overhanging plants still need exposed ground for their roots.
-        supported &= ~shapely.intersects_xy(cover.exclusion, *xy.T)
+        supported &= ~shapely.intersects_xy(exclusion, *xy.T)
     if not supported.any():
         return None
     xy, marks, heights = (values[supported] for values in (xy, marks, heights))
