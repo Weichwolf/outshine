@@ -17,6 +17,7 @@ from outshine.vegetation.eurasian_steppe import (
     straw_fraction,
     sward_fraction,
     track_pressure,
+    track_turf_blend,
 )
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.grass_cover import tuft as short_grass_tuft
@@ -440,7 +441,9 @@ def apply_track_regrowth(tracks, source, xy, density, steppe, seed):
     if on_track.any():
         points = xy[on_track]
         pressure = track_pressure(source, points, seed)
-        regrowth = np.maximum(-tracks.vegetation_blend(points, pressure), 0)
+        wear = tracks.vegetation_blend(points, pressure)
+        blend = track_turf_blend(source, points, seed, wear)
+        regrowth = np.maximum(-blend, 0)
         density[on_track] *= 0.75 * regrowth
 
 
@@ -516,7 +519,7 @@ def steppe_turf(cover, surfaces, eye, seed):
     scale = 0.70 + 0.53 * marks[:, 0]
     if recovery is not None:
         on_track = shapely.intersects_xy(recovery, *xy.T)
-        scale[on_track] *= 0.68
+        scale[on_track] *= 0.84
     anchors = np.column_stack((xy, heights - 0.006))
     dry = marks[:, 1] < cover.steppe_straw
     forest_steppe = marks[:, 3] == SELENGE_ORKHON_FOREST_STEPPE

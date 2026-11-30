@@ -53,3 +53,20 @@ def track_pressure(source, xy, seed):
     broad = patch_density(source, xy, seed ^ 0xA61D, scale=1.75)
     local = patch_density(source, xy, seed ^ 0xC619, scale=0.56)
     return 0.78 * broad + 0.22 * local
+
+
+def track_turf_blend(source, xy, seed, wear):
+    """Break recovering turf into rooted patches while preserving bare tread."""
+    turf = wear < 0
+    if not turf.any():
+        return wear
+    candidates = xy[turf]
+    clumps = patch_density(source, candidates, seed ^ 0xFC02, scale=0.073)
+    colonies = patch_density(source, candidates, seed ^ 0x718C, scale=0.19)
+    recovery = -wear[turf]
+    patch = 0.28 * clumps + 0.72 * colonies
+    transition = 4 * recovery * (1 - recovery)
+    fraction = np.clip(recovery + 0.55 * transition * np.tanh(6 * (patch - 0.48)), 0, 1)
+    blend = wear.copy()
+    blend[turf] = -fraction
+    return blend

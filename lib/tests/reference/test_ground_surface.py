@@ -236,6 +236,8 @@ class GroundSurfaceTest(unittest.TestCase):
             canopy_seed=2083,
             sand_area=None,
             soil_surfaces={},
+            eye=np.array([0.0, 0.0, 1.7]),
+            substrate_blends={},
             native_route=lambda name: (NATIVE_ROAD, tracks.footprint),
             birch_atlas=None,
             mangrove_atlas=None,

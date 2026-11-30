@@ -53,6 +53,23 @@ def sand_rut_cross_section(offset, width):
     return tread, shoulder, wear
 
 
+def refine_steppe_draw(vertices, faces, eye):
+    """Resolve low turf patches near the observer on the fitted road surface."""
+    for _ in range(5):
+        start = vertices[faces, :2]
+        end = start[:, [1, 2, 0]]
+        midpoints = (start + end) * 0.5
+        distance = np.linalg.norm(midpoints - eye[:2], axis=2)
+        lengths = np.linalg.norm(end - start, axis=2)
+        # Increase the spacing smoothly outside the near range.
+        spacing = 0.22 + 0.07 * np.maximum(distance - 17.0, 0)
+        active = (lengths > spacing) & (distance < 32.0 + 0.5 * lengths)
+        if not active.any():
+            break
+        vertices, faces = split_edges(vertices, faces, active)
+    return vertices, faces
+
+
 @dataclass(frozen=True, slots=True)
 class NativeTracks:
     footprint: shapely.Geometry

@@ -67,6 +67,7 @@ from outshine.terrain.native_tracks import (
     DRY_TREAD_MATERIALS,
     NATIVE_ROAD,
     NATIVE_SOIL_ROADS,
+    refine_steppe_draw,
 )
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.terrain.sandstone import (
@@ -109,7 +110,11 @@ from outshine.vegetation.eucalypt import (
     eucalypt_batches,
     eucalypt_habitat,
 )
-from outshine.vegetation.eurasian_steppe import STEPPE_ECOREGIONS, track_pressure
+from outshine.vegetation.eurasian_steppe import (
+    STEPPE_ECOREGIONS,
+    track_pressure,
+    track_turf_blend,
+)
 from outshine.vegetation.grass_cover import blades
 from outshine.vegetation.kelp import kelp_meshes
 from outshine.vegetation.kelp_detail import KelpDetail
@@ -1504,12 +1509,20 @@ class ReferenceScene:
             if worn.any():
                 if tread in NATIVE_SOIL_ROADS:
                     visible, indices = track_draw_mesh(vertices, triangles[worn])
-                    pressure = track_pressure(
-                        self.source, visible[:, :2], self.canopy_seed
-                    )
+                    if tread == NATIVE_ROAD:
+                        visible, indices = refine_steppe_draw(
+                            visible, indices, self.eye
+                        )
+                    xy = visible[:, :2]
+                    pressure = track_pressure(self.source, xy, self.canopy_seed)
                     visible[:, 2] += self.local.native_tracks.soil_relief(
                         visible, pressure
                     )
+                    if tread == NATIVE_ROAD:
+                        wear = self.local.native_tracks.vegetation_blend(xy, pressure)
+                        self.substrate_blends[id(visible)] = track_turf_blend(
+                            self.source, xy, self.canopy_seed, wear
+                        )
                     yield tread, visible, indices
                 else:
                     yield tread, vertices, triangles[worn]
@@ -1827,10 +1840,16 @@ class ReferenceScene:
         ):
             return self.substrate_blends[id(vertices)]
         if name in NATIVE_SOIL_ROADS:
+            if (
+                name == NATIVE_ROAD
+                and (blend := self.substrate_blends.get(id(vertices))) is not None
+            ):
+                return blend
             xy = np.asarray(vertices)[:, :2]
             pressure = track_pressure(self.source, xy, self.canopy_seed)
             if name == NATIVE_ROAD:
-                return self.local.native_tracks.vegetation_blend(xy, pressure)
+                wear = self.local.native_tracks.vegetation_blend(xy, pressure)
+                return track_turf_blend(self.source, xy, self.canopy_seed, wear)
             return self.local.native_tracks.wheel_wear(xy, pressure)
         if name == EVAPORITE_ROAD:
             return self.local.native_tracks.wear(vertices)

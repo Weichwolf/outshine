@@ -13,11 +13,13 @@ from outshine.vegetation.eurasian_steppe import (
     SELENGE_ORKHON_FOREST_STEPPE,
     STEPPE_ECOREGIONS,
     sward_fraction,
+    track_turf_blend,
 )
 from outshine.vegetation.open_cover import (
     FOREST_STEPPE_GRASS,
     PATAGONIAN,
     RegionalOpenCover,
+    apply_track_regrowth,
     mesh_footprint,
     steppe_turf,
 )
@@ -89,6 +91,29 @@ class RegionalOpenCoverTest(unittest.TestCase):
         for region in STEPPE_ECOREGIONS:
             with self.subTest(ecoregion=region):
                 self.assert_steppe_regrowth(region)
+
+    def test_steppe_turf_patches_control_both_visible_cover_and_regrowth(self):
+        points = np.column_stack((np.arange(6), np.zeros(6)))
+        wear = np.array([-0.5, -0.5, -1.0, 0.65, 0.0])
+        tracks = SimpleNamespace(
+            footprint=box(-1, -1, 4.5, 1),
+            vegetation_blend=lambda points, pressure: wear,
+        )
+        density = np.ones(len(points))
+        with (
+            patch(
+                "outshine.vegetation.eurasian_steppe.patch_density",
+                return_value=np.array([1.0, 0.0, 1.0]),
+            ),
+            patch(
+                "outshine.vegetation.open_cover.track_pressure",
+                return_value=np.full(len(wear), 0.5),
+            ),
+        ):
+            cover = track_turf_blend(None, points[:5], 2083, wear)
+            apply_track_regrowth(tracks, None, points, density, density > 0, 2083)
+        np.testing.assert_array_equal(cover, [-1, 0, -1, 0.65, 0])
+        np.testing.assert_array_equal(density, [0.75, 0, 0.75, 0, 0, 1])
 
     def assert_steppe_regrowth(self, region):
         source = SimpleNamespace(
