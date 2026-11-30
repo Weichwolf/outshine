@@ -1668,7 +1668,7 @@
       ],
       "assessment": {
         "status": "open",
-        "summary": "The granite stand, post-fire shoreline, outlet and water pair are pinned. Visual comparison is pending."
+        "summary": "All six views have zero woody instances in EEVEE. Both backends show mostly bare slopes where the 2024 photographs show live conifers, standing dead stems and regrowth. The woodland prior requires adjacent mapped woodland and yields no trees at the WorldCover granite stand. Exposed granite is rendered as a largely uniform brown ground surface. The inferred 3.60 m bed at the 12 m offshore camera sits on the shoreward side of the historic 1 m contour. The submerged frame is nearly featureless in both backends."
       }
     },
     {
@@ -2300,7 +2300,7 @@
       ],
       "assessment": {
         "status": "open",
-        "summary": "Dated terrestrial references, the mapped walk and water pair are pinned. Visual comparison is pending."
+        "summary": "The El Guafe footpath remains continuous across three views. The shore shows a broad paving strip and smooth mineral slope where the photo shows rough limestone shelves and patchy scrub. The terrace camera shows a closed stand with the terrace profile obscured. EEVEE used OpenGL for that camera after repeated Vulkan device loss. The reef pair shows repeating waves and a nearly featureless submerged view. The inferred 7 m bed and zero aquatic profiles miss the shallow, patchy lagoon habitat around the mapped sand and nearby seagrass."
       }
     },
     {
