@@ -107,6 +107,21 @@ East Rennell uses the historical mean Secchi depth of Lake Te Nggano for the
 Niupani water pair. Its local bed and water level follow the shared terrain
 and lake model.
 
+The Monte Pascoal and Plaza Sur holdouts share an atlas selection for the
+Atlantic Forest and the dry Galápagos coast. Both have footpath walks. The
+Plaza Sur coastal pair uses the mapped ocean surface, the inferred bed and
+default water optics.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-892 --holdout whc-1 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-south-american-coasts-pins.json \
+  --output build/vegetation-atlas/holdout-south-american-coasts
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-892 --vegetation-holdout whc-1 \
+  --vegetation-atlas build/vegetation-atlas/holdout-south-american-coasts --vegetation-walks --backend glsl
+```
+
 North Turquoise Bay uses a pinned native 10 m bathymetry subset in local mean
 sea level. Its reference photo records include the direct image URL and digest.
 Build the coastal atlas separately from the terrestrial comparisons.

@@ -2265,7 +2265,66 @@
     },
     {"id": "whc-967", "continent": "South America", "partition": "holdout", "stratum": "Seasonal tropical savanna and forest", "name": "Noel Kempff Mercado National Park", "countries": ["BO"], "latitude": -14.26667, "longitude": -60.86667, "source_id": "967"},
     {"id": "whc-999", "continent": "South America", "partition": "holdout", "stratum": "Subtropical floodplain and riparian cover", "name": "Pantanal Conservation Area", "countries": ["BR"], "latitude": -17.656, "longitude": -57.359, "source_id": "999"},
-    {"id": "whc-892", "continent": "South America", "partition": "holdout", "stratum": "Tropical Atlantic forest", "name": "Discovery Coast Atlantic Forest Reserves", "countries": ["BR"], "latitude": -17.043581219225, "longitude": -39.42168815205, "source_id": "892"},
+    {
+      "id": "whc-892",
+      "continent": "South America",
+      "partition": "holdout",
+      "stratum": "Tropical Atlantic forest",
+      "name": "Discovery Coast Atlantic Forest Reserves",
+      "countries": [
+        "BR"
+      ],
+      "latitude": -17.043581219225,
+      "longitude": -39.42168815205,
+      "source_id": "892",
+      "capture": "holdout/monte-pascoal.json",
+      "views": [
+        "MontePascoal-ForestTrail",
+        "MontePascoal-SummitApproach",
+        "MontePascoal-CoastalView"
+      ],
+      "walk": "MontePascoal-ForestWalk",
+      "reference_photos": [
+        {
+          "date": "2023-08",
+          "url": "https://www.wikiloc.com/hiking-trails/monte-pascoal-144370311",
+          "image_url": "https://s0.wklcdn.com/image_22/669002/144370318/91317900.700x525.jpg",
+          "sha256": "538b877de280e9a7dc058217b8fdbfbded57144246c2a80e1e3c71415e876f41",
+          "use": "glauciacrispim, Wikiloc route photo. Compare exposed roots, mineral soil, leaf litter and the dense lower and middle forest layers on the summit trail."
+        },
+        {
+          "date": "2023-08",
+          "url": "https://www.wikiloc.com/hiking-trails/monte-pascoal-144370311",
+          "image_url": "https://s2.wklcdn.com/image_22/669002/144370314/91299857.700x525.jpg",
+          "sha256": "dd790c188768d48e821ec0e7555ee679f8186741e6e796a2d0f71b4a5baf4dae",
+          "use": "glauciacrispim, Wikiloc route photo. Compare the mix of broadleaf undergrowth, varied leaf litter and small stems at the trail entrance."
+        },
+        {
+          "date": "2014-08-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Panorama%2C_Parque_Nacional_e_Hist%C3%B3rico_do_Monte_Pascoal.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/de/Panorama%2C_Parque_Nacional_e_Hist%C3%B3rico_do_Monte_Pascoal.JPG",
+          "sha256": "c055ca1810d679dc7f4d63ed46ff2a7121a3b1e1261687771c6b8a4e192b3dd9",
+          "use": "Daniel Souza Lima, CC BY-SA 3.0. Compare continuous forest crowns over the lowlands, framing vegetation and the coast-facing horizon from the summit."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/892/",
+        "https://www.gov.br/icmbio/pt-br/assuntos/biodiversidade/unidade-de-conservacao/unidades-de-biomas/mata-atlantica/lista-de-ucs/parna-e-historico-do-monte-pascoal/informacoes-sobre-visitacao-parna-e-historico-do-monte-pascoal/trilhas"
+      ],
+      "checks": [
+        "Compare the dense forest layers and the contact between exposed footpath, roots and litter on the summit trail.",
+        "Inspect the stability of vegetation anchors and the solved footpath over 7.2 m.",
+        "Check the upper forest approach and compare canopy continuity towards the coast at the mapped summit."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The walk retains a continuous path and stable foreground trees. The path is wider and smoother than the photographed ascent, with generic verge cover and little root relief. Near crowns obstruct most of the coast-facing view at the mapped summit. The location and outline of the lookout opening remain unresolved."
+      },
+      "evidence_gaps": [
+        "The Wikiloc source gives month precision for the recorded hike and supplies 700 px route photos. The captures use two positions on the mapped summit trail and one at the mapped summit. Camera poses and sky are estimated. The two upper views use the summit photograph's capture time.",
+        "The local Mapterhorn surface and plant atlas do not record individual roots, the worn trail profile or a stem inventory."
+      ]
+    },
     {"id": "whc-1017", "continent": "South America", "partition": "holdout", "stratum": "Humid lowland tropical forest and granite outcrops", "name": "Central Suriname Nature Reserve", "countries": ["SR"], "latitude": 4.0, "longitude": -56.5, "source_id": "1017"},
     {
       "id": "whc-333",
@@ -2413,6 +2472,76 @@
         "A local canopy census and substrate survey are pending. The dates describe different observations of managed turf and forest."
       ]
     },
-    {"id": "whc-1", "continent": "South America", "partition": "holdout", "stratum": "Oceanic lava, dry scrub and coastal vegetation", "name": "Galápagos Islands", "countries": ["EC"], "latitude": -0.68986, "longitude": -90.501319, "source_id": "1"}
+    {
+      "id": "whc-1",
+      "continent": "South America",
+      "partition": "holdout",
+      "stratum": "Oceanic lava, dry scrub and coastal vegetation",
+      "name": "Galápagos Islands",
+      "countries": [
+        "EC"
+      ],
+      "latitude": -0.68986,
+      "longitude": -90.501319,
+      "source_id": "1",
+      "capture": "holdout/plaza-sur.json",
+      "views": [
+        "PlazaSur-OpuntiaPath",
+        "PlazaSur-LavaVerge",
+        "PlazaSur-CoastAbove",
+        "PlazaSur-CoastBelow"
+      ],
+      "walk": "PlazaSur-VisitorWalk",
+      "reference_photos": [
+        {
+          "date": "2010-01-27",
+          "url": "https://commons.wikimedia.org/wiki/File:Opuntia_echios_var._echios_%284832551416%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f5/Opuntia_echios_var._echios_%284832551416%29.jpg",
+          "sha256": "9ef5a72b7e8ae7fbca56727b079d8b2a65a863e39ed8858fce5d9467e2687eb9",
+          "camera": {
+            "latitude": -0.583834,
+            "longitude": -90.162167
+          },
+          "use": "Vince Smith, CC BY 2.0. Compare the tree-form Opuntia crown, woody trunk, low succulents and scattered lava stones."
+        },
+        {
+          "date": "2011-01",
+          "url": "https://commons.wikimedia.org/wiki/File:SouthPlazaPanorama444.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/06/SouthPlazaPanorama444.jpg",
+          "sha256": "d3696d4eabcb4595144c18b93f09114dc95b61abb086f6b3828019da3990bf1e",
+          "use": "Benjamint444, GFDL 1.2. Compare red low succulent carpets, stone exposure, a pale visitor trail and the rocky meeting of island and sea. The source gives month precision."
+        },
+        {
+          "date": "2014-12-08",
+          "url": "https://commons.wikimedia.org/wiki/File:South_Plaza_Island_01.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f2/South_Plaza_Island_01.jpg",
+          "sha256": "6eac376f17b58a5f71aefbe11d75a6a0b3e33cce7dcaeb31a6421cfd3e4cbe0a",
+          "camera": {
+            "latitude": -0.581942,
+            "longitude": -90.167342
+          },
+          "use": "Bernard Gagnon, CC BY-SA 4.0. Compare the rugged nearshore basalt shelf, sparse plants and blue-green water from the northern approach."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1/",
+        "https://www.galapagosverde2050.com/en/islands/south-plaza",
+        "https://www.darwinfoundation.org/en/news/stories/the-cactus-has-returned-and-with-it-hope-on-plaza-sur/"
+      ],
+      "checks": [
+        "Compare the tree-form Opuntia silhouette, low succulent carpets, scattered stones and the lava-to-trail transition.",
+        "Check the 7.2 m mapped visitor walk and the shoreline contact.",
+        "Compare the rocky shoreline and water surface with the view below that same solved ocean level."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "Both renderers show a pale worn trail with a soft edge on largely uniform brown ground. The characteristic Opuntia, red succulent carpets and broken rock shelf are absent or simplified. The water surface is visible from above. Underwater, the default attenuation leaves very little visible bed detail in either renderer."
+      },
+      "evidence_gaps": [
+        "The east camera stands near the cactus photo geotag and looks along the path. The photo clock is inconsistent with daylight, so the scenario uses estimated local daytime. The western trail camera uses a mid-January scenario for the panorama dated only to month.",
+        "The two coastal views use the shoreline photo date and time at a nearby station and share a solved sea surface. The underwater view uses an inferred bed and default optical coefficients. Local soundings, the tide at capture, optical measurements and a dated underwater image are unavailable.",
+        "The cactus surveys document population changes across years. The atlas is a land-cover prior and does not give a plot-level stem or succulent inventory for either photo date."
+      ]
+    }
   ]
 }
