@@ -8,6 +8,7 @@ import numpy as np
 from outshine.materials.detail_coordinates import METRES_PER_DEGREE
 from outshine.terrain.granodiorite import ROCK_MATERIAL
 from outshine.terrain.ground_surface import SOIL_MATERIALS
+from outshine.terrain.mapped_scree import SCREE_BLENDS, SCREE_CLAST
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.weather.visibility import SNOW_DIAMETER_M, SNOW_FALL_SPEED_M_S
 
@@ -23,6 +24,9 @@ _TERRAIN = frozenset(
         "distant terrain",
         "unpaved path",
         OPEN_SOIL_FOOTPATH,
+        "scree",
+        SCREE_CLAST,
+        *SCREE_BLENDS,
         ROCK_MATERIAL,
     )
 )

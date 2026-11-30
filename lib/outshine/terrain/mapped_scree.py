@@ -1,0 +1,150 @@
+"""Loose stones and fine debris on mapped scree deposits."""
+
+from dataclasses import dataclass
+
+import numpy as np
+import shapely
+
+from outshine.terrain.rock_support import rock_field_mesh, rock_support
+from outshine.terrain.sandstone_talus import (
+    SOIL_SUPPORT,
+    TalusBlock,
+    TalusField,
+    fit_block,
+    unobstructed_blocks,
+)
+from outshine.vegetation.plant_sites import patch_density, tile_sites
+
+SCREE_CLAST = "loose scree"
+SCREE_SURFACES = {
+    name: f"{name} with scree" for name in ("ground", "grass", "meadow", "scrub")
+}
+SCREE_BLENDS = dict.fromkeys(SCREE_SURFACES.values(), "scree")
+SCREE_EDGE_M = 2.7
+STONE_REACH_M = 175.0
+FINE_REACH_M = 56.0
+SITE_HALO_M = 3.5
+
+
+@dataclass(frozen=True, slots=True)
+class ScreeDeposit:
+    footprint: shapely.Geometry
+    edge: shapely.Geometry
+
+    def breaks(self):
+        return self.edge, self.footprint.buffer(-SCREE_EDGE_M, quad_segs=2).boundary
+
+    def sample(self, xy):
+        inside = shapely.intersects_xy(self.footprint, *xy.T)
+        weights = np.zeros(len(xy), dtype="f4")
+        distance = shapely.distance(shapely.points(xy[inside]), self.edge)
+        weights[inside] = np.clip(distance / SCREE_EDGE_M, 0, 1)
+        return weights
+
+
+def mapped_scree(features, sand=None):
+    deposits, excluded = [], []
+    for layer, geometry, tags in features:
+        if layer != "landcover":
+            continue
+        if tags.get("class") == "rock" and tags.get("subclass") == "scree":
+            deposits.append(shapely.make_valid(geometry))
+        elif tags.get("class") == "ice":
+            excluded.append(shapely.make_valid(geometry))
+    if not deposits:
+        return None
+    if sand is not None:
+        excluded.append(sand)
+    footprint = shapely.union_all(deposits).difference(shapely.union_all(excluded))
+    polygons = shapely.get_parts(footprint)
+    footprint = shapely.union_all(polygons[shapely.get_dimensions(polygons) == 2])
+    return (
+        ScreeDeposit(footprint, footprint.boundary) if not footprint.is_empty else None
+    )
+
+
+def scree_sites(deposit, source, eye, seed, *, fine):
+    reach = FINE_REACH_M if fine else STONE_REACH_M
+    spacing = 7 if fine else 12
+    density = 0.68 if fine else 0.142
+    sites = tile_sites(
+        source, eye, reach + SITE_HALO_M, seed, density=density, cell_size=spacing
+    )
+    for xy, marks in sites:
+        inside = shapely.intersects_xy(deposit.footprint, *xy.T)
+        xy, marks = xy[inside], marks[inside]
+        if not len(xy):
+            continue
+        patch = patch_density(source, xy, seed ^ 0xCFDA, scale=2.2 if fine else 4.4)
+        exposure = 0.38 + 0.62 * deposit.sample(xy)
+        keep = marks[:, 2] < exposure * (0.27 + 0.70 * patch)
+        yield from zip(xy[keep], marks[keep], strict=True)
+
+
+def scree_field(deposit, source, surfaces, eye, seed, *, exclusion=None):
+    if deposit is None or not shapely.dwithin(
+        deposit.footprint, shapely.Point(eye), STONE_REACH_M
+    ):
+        return None
+    support = rock_support(
+        surfaces,
+        eye,
+        STONE_REACH_M + 2 * SITE_HALO_M,
+        exclusion,
+        materials=SOIL_SUPPORT,
+    )
+    if support is None:
+        return None
+    height_at, clearance = support
+    clearance = clearance.intersection(deposit.footprint)
+    if clearance.is_empty:
+        return None
+    shapely.prepare(clearance)
+    meshes, outlines, blocks, visible = [], [], [], []
+    for fine, reach, salt in (
+        (False, STONE_REACH_M, 0xB2A1),
+        (True, FINE_REACH_M, 0x096F),
+    ):
+        for xy, mark in scree_sites(deposit, source, eye, seed ^ salt, fine=fine):
+            identifier = (int(mark[0] * 2**32) << 32) | int(mark[1] * 2**32)
+            rng = np.random.default_rng(identifier ^ seed ^ salt)
+            length = (
+                0.047 + 0.085 * mark[1] ** 2 if fine else 0.14 + 0.62 * mark[1] ** 2.1
+            )
+            distance = np.linalg.norm(xy - eye)
+            visible_reach = reach if fine else min(reach, 28 + 195 * length)
+            if distance >= visible_reach + SITE_HALO_M:
+                continue
+            radii = (
+                length * np.r_[1.0, rng.uniform(0.49, 0.94), rng.uniform(0.23, 0.56)]
+            )
+            irregular = rng.random() < 0.76
+            rock = fit_block(
+                xy,
+                radii,
+                rng.uniform(0, np.pi),
+                rng,
+                height_at,
+                clearance,
+                fragment=fine or length < 0.43,
+                irregular=irregular,
+            )
+            if rock is None:
+                continue
+            mesh, outline, centre = rock
+            meshes.append(mesh)
+            outlines.append(outline)
+            blocks.append(
+                TalusBlock((identifier << 3) | int(fine), centre, tuple(radii))
+            )
+            visible.append(distance < visible_reach)
+    if not meshes:
+        return None
+    selected = [i for i in unobstructed_blocks(outlines, blocks) if visible[i]]
+    if not selected:
+        return None
+    field = rock_field_mesh(
+        [meshes[i] for i in selected],
+        shapely.union_all([outlines[i] for i in selected]),
+    )
+    return TalusField(field, tuple(blocks[i] for i in selected), SCREE_CLAST)

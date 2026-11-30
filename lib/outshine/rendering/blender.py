@@ -37,7 +37,7 @@ from outshine.materials.palette import (
     DIFFUSE_TRANSMISSION,
     GLASS_IOR,
     GROUND_BLENDS,
-    LANDSCAPE_BLEND_SIGNS,
+    LANDSCAPE_BLEND,
     METALLIC,
     SURFACES,
     WATER_IOR,
@@ -532,12 +532,12 @@ def apply_landscape_cover(cover):
         link = tree.links.new
         base = tree.nodes["Principled BSDF"].inputs["Base Color"]
         colour, alpha = texture["Color"], texture["Alpha"]
-        if sign := LANDSCAPE_BLEND_SIGNS.get(name):
+        if affine := LANDSCAPE_BLEND.get(name):
             masks = tree.nodes.new("ShaderNodeAttribute")
             masks.attribute_name = "ground blend"
             regrowth = tree.nodes.new("ShaderNodeMath")
-            regrowth.operation = "MULTIPLY"
-            regrowth.inputs[1].default_value = sign
+            regrowth.operation = "MULTIPLY_ADD"
+            regrowth.inputs[1].default_value, regrowth.inputs[2].default_value = affine
             regrowth.use_clamp = True
             link(masks.outputs["Fac"], regrowth.inputs[0])
             tint = tree.nodes.new("ShaderNodeVectorMath")

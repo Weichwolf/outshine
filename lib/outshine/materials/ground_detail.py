@@ -25,6 +25,7 @@ from outshine.terrain.evaporite import (
     EVAPORITE_TREAD,
 )
 from outshine.terrain.limestone_glade import GLADE_SURFACES, LIMESTONE_GLADES
+from outshine.terrain.mapped_scree import SCREE_CLAST, SCREE_SURFACES
 from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_TREAD
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.terrain.sandstone import (
@@ -149,6 +150,8 @@ SURFACE_DETAIL = {
     "sonoran gravelly soil": "sonoran gravelly soil",
     "sonoran footpath": "sonoran footpath",
     "granodiorite rock": "granodiorite",
+    "scree": "gravelly soil",
+    SCREE_CLAST: "granodiorite",
     LIMESTONE_GLADES: LIMESTONE_GLADES,
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
     WADI_SANDSTONE_DETAIL: WADI_SANDSTONE_DETAIL,
@@ -243,6 +246,13 @@ SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
         for base, mixed in GLADE_SURFACES.items()
+        if base in SURFACE_DETAIL
+    }
+)
+SURFACE_DETAIL.update(
+    {
+        mixed: SURFACE_DETAIL[base]
+        for base, mixed in SCREE_SURFACES.items()
         if base in SURFACE_DETAIL
     }
 )

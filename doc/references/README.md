@@ -294,6 +294,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Stevns Klint, Treppenzugang](https://commons.wikimedia.org/wiki/File:Stevns_Klint_stairs.jpg) ·
   [Stevns Klint, Kliffrand bei Højerup](https://commons.wikimedia.org/wiki/File:H%C3%B8jerup_Gamle_Kirke_Stevns_1.jpg)
 
+- **Geröll und alpine Vegetation am Rawson Pass**. Die Begehung des
+  Main Range Track zeigt kantige Steine und halb eingebettete Blöcke
+  zwischen Graspolstern und feinem Material. Das Panorama vom
+  Kosciuszko-Gipfel zeigt, wie sich offene Flächen und Bewuchs am Hang
+  verteilen. Die Aufnahmen dienen als Vergleich für Größe, Bodenkontakt
+  und Dichte der prozeduralen Steine in kartierten Geröllfeldern.
+  [Main Range Track, Feldaufnahmen vom November 2020](https://allthegearbutnoidea.blogspot.com/2020/11/mount-kosciuszko-via-main-range-track.html) ·
+  [Panorama Richtung Rawson Pass](https://commons.wikimedia.org/wiki/File:View_from_Mt_Kosciuszko,_looking_towards_Rawson_Pass_-_panoramio.jpg)
+
 - **Peridotit und Schutt in den Tablelands, Neufundland**. Die Fotos zeigen
   rostfarben verwitterte Felsflanken, kantige Blöcke am Bach und einen
   feinkörnigeren Weg mit lückig bewachsenem Rand. Sie dienen der unabhängigen

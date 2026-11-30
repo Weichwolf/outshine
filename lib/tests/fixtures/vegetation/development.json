@@ -849,7 +849,10 @@
       "capture": "development/kosciuszko.json",
       "views": [
         "Kosciuszko-Near",
-        "Kosciuszko-Stand"
+        "Kosciuszko-Stand",
+        "Kosciuszko-ScreeShoulder",
+        "Kosciuszko-ScreeEdge",
+        "Kosciuszko-ScreeStep"
       ],
       "reference_photos": [
         {
@@ -861,6 +864,13 @@
             "latitude": -36.456792,
             "longitude": 148.265425
           }
+        },
+        {
+          "date": "2020-11-08",
+          "url": "https://allthegearbutnoidea.blogspot.com/2020/11/mount-kosciuszko-via-main-range-track.html",
+          "image_url": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhxYOrMQepY-yeZPgKR0WJMHDZFC162Y0p36ME_Zo31LfSNFzuIQkzyJ3KNfcO5DdA60yTiLMV3PKfu9S9qKQt_4o6ZUmsc1bSB9tHFPv_P0krOacmgxb5YlKGA6YFHeVMZS1fjFBClnlTL/s2048/P1190871.JPG",
+          "sha256": "b1aaba7717fd3ca763b1e9d6a4a6dab0f2c8788c3c124410eed04f55238f9318",
+          "use": "Grey angular clasts and larger partly buried blocks alongside alpine cover and gravel on the summit route."
         }
       ],
       "habitat_references": [
@@ -869,11 +879,13 @@
       ],
       "checks": [
         "Keep alpine grass, short herbs and rock separate from woody land cover",
-        "Check grade and continuity at the unpaved route shoulder"
+        "Check grade and continuity at the unpaved route shoulder",
+        "Compare detached clast scale and burial, fine debris and the edge of mapped scree in close and trail-level views."
       ],
       "evidence_gaps": [
         "The reference covers the same saddle from a different station",
-        "Species abundance and snowpatch history near the path are unresolved"
+        "Species abundance and snowpatch history near the path are unresolved",
+        "The close scree views use virtual stations beside the mapped deposit. The 2020 photograph supplies a regional scale and shape comparison without a published camera position."
       ],
       "walk": "Kosciuszko-Footpath"
     },

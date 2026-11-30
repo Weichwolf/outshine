@@ -52,6 +52,12 @@ from outshine.terrain.limestone_glade import (
     mapped_cedar_glades,
     open_glade_mask,
 )
+from outshine.terrain.mapped_scree import (
+    SCREE_BLENDS,
+    SCREE_SURFACES,
+    mapped_scree,
+    scree_field,
+)
 from outshine.terrain.native_tracks import NATIVE_ROAD
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.terrain.sandstone import (
@@ -593,6 +599,9 @@ class ReferenceScene:
             if self.sand_footprint is None:
                 self.sand = None
         substrate_breaks = []
+        self.scree_deposit = mapped_scree(self.source.features, self.sand_area)
+        if self.scree_deposit is not None:
+            substrate_breaks.extend(self.scree_deposit.breaks())
         self.sand_edge = self.sand_core = self.sand_inner = None
         if self.sand_footprint is not None and self.sand.transition_m:
             self.sand_edge = self.sand_footprint.boundary
@@ -702,7 +711,19 @@ class ReferenceScene:
             )
             if footprint is not None
         ]
-        self.plant_exclusion = shapely.union_all(exclusions) if exclusions else None
+        occupied = shapely.union_all(exclusions) if exclusions else None
+        self.scree = scree_field(
+            self.scree_deposit,
+            self.source,
+            self.local,
+            np.asarray(xy),
+            self.canopy_seed,
+            exclusion=occupied,
+        )
+        if self.scree is not None:
+            exclusions.append(self.scree.field.footprints)
+            occupied = shapely.union_all(exclusions)
+        self.plant_exclusion = occupied
         self.open_cover = (
             RegionalOpenCover(atlas, self.source, utc, exclusion=self.plant_exclusion)
             if atlas is not None
@@ -1055,6 +1076,8 @@ class ReferenceScene:
             yield ROCK_MATERIAL, *self.rocks.mesh
         if self.talus is not None:
             yield self.talus.material, *self.talus.field.mesh
+        if self.scree is not None:
+            yield self.scree.material, *self.scree.field.mesh
         yield from control_surfaces(self.source, self.water_plan)
         bounds = []
         for products, tile in regional_meshes(
@@ -1124,9 +1147,25 @@ class ReferenceScene:
                 )
                 mixed = sandstone.get(name)
                 exposure = self.sandstone_exposure if mixed else None
+                if (
+                    self.sandstone_unit is None
+                    and local
+                    and self.scree_deposit is not None
+                ):
+                    mixed = SCREE_SURFACES.get(name)
+                    exposure = self.scree_deposit if mixed else None
             if exposure is not None and len(faces):
                 points = np.asarray(vertices)
                 weights = exposure.sample(points[:, :2])
+                if mixed in SCREE_BLENDS:
+                    selected = weights > 0
+                    cover = patch_density(
+                        self.source,
+                        points[selected, :2],
+                        self.canopy_seed ^ 0xDA2C,
+                        scale=1.05,
+                    )
+                    weights[selected] *= 0.62 + 0.38 * cover
                 triangles = np.asarray(faces)
                 exposed = (weights[triangles] > 0).any(axis=1)
                 if exposed.any():
@@ -1531,6 +1570,7 @@ class ReferenceScene:
             or name in SANDSTONE_BLENDS
             or name in EVAPORITE_BLENDS
             or name in GLADE_BLENDS
+            or name in SCREE_BLENDS
         ):
             return self.substrate_blends[id(vertices)]
         if name == NATIVE_ROAD:

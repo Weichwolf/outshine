@@ -22,6 +22,7 @@ from outshine.terrain.limestone_glade import (
     GLADE_SURFACES,
     LIMESTONE_GLADES,
 )
+from outshine.terrain.mapped_scree import SCREE_BLENDS, SCREE_CLAST, SCREE_SURFACES
 from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_TREAD
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.terrain.sandstone import (
@@ -255,6 +256,8 @@ for sandstone_surfaces in (SANDSTONE_SURFACES, WADI_SANDSTONE_SURFACES):
 SURFACES.update({mixed: SURFACES[base] for mixed, base in SAND_PARENT_BASES.items()})
 SURFACES.update({mixed: SURFACES[base] for base, mixed in EVAPORITE_SURFACES.items()})
 SURFACES.update({mixed: SURFACES[base] for base, mixed in GLADE_SURFACES.items()})
+SURFACES.update({mixed: SURFACES[base] for base, mixed in SCREE_SURFACES.items()})
+SURFACES[SCREE_CLAST] = SURFACES["scree"]
 SURFACES[NATIVE_ROAD] = SURFACES["ground"]
 SURFACES[NATIVE_TREAD] = (SURFACES["ground"][0], 0.88)
 SURFACES[OPEN_SOIL_FOOTPATH] = SURFACES["unpaved path"]
@@ -268,6 +271,7 @@ GROUND_BLENDS = {
     **SANDSTONE_BLENDS,
     **EVAPORITE_BLENDS,
     **GLADE_BLENDS,
+    **SCREE_BLENDS,
     NATIVE_ROAD: NATIVE_TREAD,
     EVAPORITE_ROAD: EVAPORITE_TREAD,
     EVAPORITE_PATH: EVAPORITE_TREAD,
@@ -300,7 +304,11 @@ GROUND_BLENDS = {
         if profile.transition_m
     },
 }
-LANDSCAPE_BLEND_SIGNS = {NATIVE_ROAD: -1, OPEN_SOIL_FOOTPATH: 1}
+LANDSCAPE_BLEND = {
+    NATIVE_ROAD: (-1, 0),
+    OPEN_SOIL_FOOTPATH: (1, 0),
+    **dict.fromkeys(SCREE_BLENDS, (-1, 1)),
+}
 DIFFUSE_TRANSMISSION = {
     "woollybutt leaves": 0.28,
     "stringybark leaves": 0.25,

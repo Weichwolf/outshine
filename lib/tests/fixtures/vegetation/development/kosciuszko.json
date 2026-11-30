@@ -22,6 +22,22 @@
       "heading_deg": 143,
       "pitch_deg": -4,
       "support": "unpaved path"
+    },
+    {
+      "id": "Kosciuszko-ScreeShoulder",
+      "latitude": -36.45794562,
+      "longitude": 148.26891093,
+      "heading_deg": 237.3,
+      "pitch_deg": -6,
+      "support": "sidewalk"
+    },
+    {
+      "id": "Kosciuszko-ScreeEdge",
+      "latitude": -36.45821352,
+      "longitude": 148.26835016,
+      "heading_deg": 232,
+      "pitch_deg": -13,
+      "support": "grass"
     }
   ],
   "walks": {
@@ -33,5 +49,15 @@
       ],
       "step_m": 0.45
     }
-  }
+  },
+  "comparison_views": [
+    {
+      "id": "Kosciuszko-ScreeStep",
+      "origin": "Kosciuszko-ScreeEdge",
+      "offset_east_north_m": [
+        3.6,
+        -6.23538
+      ]
+    }
+  ]
 }
