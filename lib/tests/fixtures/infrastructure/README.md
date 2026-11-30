@@ -167,9 +167,13 @@ The [heritage trail](https://www.brisbane.qld.gov.au/events-arts-and-culture/art
 records a 281.7 m main span. The [Concrete Institute](https://concreteinstitute.com.au/an-iconic-concrete-story/)
 records the 94 m suspended center section. Place those spans on the mapped
 outline and retain both mapped footways and the paved carriageways. Fit the
-towers on paired bearings so the riverbank path stays open below. The level
-deck, visible bearing dimensions and member sizes are recipe assumptions.
-The approach profiles and detailed lane layout remain open.
+towers on paired bearings so the riverbank path stays open below. The
+symmetrical vertical profile uses a 1.5% approach grade and a 1,700 m
+vertical radius to fit the northern shared paths and their stairs. The
+charted shipping clearance fixes the minimum elevation of the center bay.
+The profile, visible bearing dimensions and member sizes are recipe
+assumptions. The southern and roadway approaches and detailed lane layout
+remain open.
 
 [`venice-papadopoli.json`](venice-papadopoli.json) supplies `water_bridge_profiles`
 to `render_png` for the Piazzale Roma stair bridge. The Iuav atlas records 12

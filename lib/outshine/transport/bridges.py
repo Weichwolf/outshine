@@ -175,16 +175,17 @@ def slab(
         return
     shoulder = polygon.difference(recess)
     shallow = polygon.intersection(recess)
-    slab_walls(meshes, material, polygon, height, STAIR_SOFFIT_THICKNESS)
+    slab_walls(meshes, material, polygon, height, STAIR_SOFFIT_THICKNESS, span=span)
     slab_walls(
         meshes,
         material,
         shoulder,
         lambda xy: height(xy) - STAIR_SOFFIT_THICKNESS,
         thickness - STAIR_SOFFIT_THICKNESS,
+        span=span,
     )
     for area, depth in [(shoulder, thickness), (shallow, STAIR_SOFFIT_THICKNESS)]:
-        vertices, triangles = cap_mesh(area, height)
+        vertices, triangles = cap(area)
         meshes.add(material, vertices - [0, 0, depth], triangles[:, ::-1])
 
 
