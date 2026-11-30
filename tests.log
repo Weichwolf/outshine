@@ -1,0 +1,24 @@
+test_angular_cloud_transmission_round_trips_with_the_sky (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_angular_cloud_transmission_round_trips_with_the_sky) ... ok
+test_cloud_layer_uses_the_same_highland_surface_sample_for_neighboring_cameras (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_cloud_layer_uses_the_same_highland_surface_sample_for_neighboring_cameras) ... ok
+test_cloud_sky_keeps_its_advected_field_and_direct_light (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_cloud_sky_keeps_its_advected_field_and_direct_light) ... ok
+test_cloud_sun_map_round_trips_and_checks_transmission (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_cloud_sun_map_round_trips_and_checks_transmission) ... ok
+test_cloud_veil_integrates_only_the_finite_path_to_a_surface (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_cloud_veil_integrates_only_the_finite_path_to_a_surface) ... ok
+test_cloudy_camera_disk_adds_the_transmitted_direct_beam (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_cloudy_camera_disk_adds_the_transmitted_direct_beam) ... ok
+test_diffuse_kernel_preserves_uniform_light_and_orients_the_sky (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_diffuse_kernel_preserves_uniform_light_and_orients_the_sky) ... ok
+test_environment_is_tied_to_the_rendered_altitude_and_sun (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_environment_is_tied_to_the_rendered_altitude_and_sun) ... ok
+test_first_revision_cloud_radiance_replays_at_the_original_field (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_first_revision_cloud_radiance_replays_at_the_original_field) ... ok
+test_glazing_uses_scene_radiance_at_night (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_glazing_uses_scene_radiance_at_night) ... ok
+test_legacy_clear_and_current_hazy_archives_are_distinct (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_legacy_clear_and_current_hazy_archives_are_distinct) ... ok
+test_lunar_cloud_transmission_is_bound_to_the_archived_direction (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_lunar_cloud_transmission_is_bound_to_the_archived_direction) ... ok
+test_lunar_sky_scales_the_same_atmosphere_and_cloud_transport (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_lunar_sky_scales_the_same_atmosphere_and_cloud_transport) ... ok
+test_planet_shadow_blocks_night_radiance_including_downward_rays (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_planet_shadow_blocks_night_radiance_including_downward_rays) ... ok
+test_sky_lookup_wraps_longitude_and_clamps_both_poles (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_sky_lookup_wraps_longitude_and_clamps_both_poles) ... ok
+test_solar_beam_integrates_the_limb_above_the_geometric_horizon (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_solar_beam_integrates_the_limb_above_the_geometric_horizon) ... ok
+test_solar_camera_clips_at_the_observer_horizon (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_solar_camera_clips_at_the_observer_horizon) ... ok
+test_solar_transmission_matches_the_atmosphere_shader (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_solar_transmission_matches_the_atmosphere_shader) ... ok
+test_solar_transmission_matches_vertical_column_and_varies_with_elevation (lib.tests.reference.test_sky_environment.SkyEnvironmentTest.test_solar_transmission_matches_vertical_column_and_varies_with_elevation) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 32.939s
+
+OK

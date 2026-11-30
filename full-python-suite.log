@@ -1,0 +1,45 @@
+...................................................................../home/cosmo/Git/outshine/lib/outshine/buildings/building_foundations.py:55: RuntimeWarning: invalid value encountered in minimum
+  np.minimum.at(low, owners, elevations)
+/home/cosmo/Git/outshine/lib/outshine/buildings/building_foundations.py:56: RuntimeWarning: invalid value encountered in maximum
+  np.maximum.at(high, owners, elevations)
+........................./home/cosmo/Git/outshine/lib/outshine/water/coastal_survey.py:96: PendingDeprecationWarning: Use `@` matmul instead of `*` mul operator for matrix multiplication
+  col, row = grid * project(lon, lat)
+........................................................................................................................................................................................................................................................................................................../home/cosmo/Git/outshine/lib/outshine/water/coastal_survey.py:96: PendingDeprecationWarning: Use `@` matmul instead of `*` mul operator for matrix multiplication
+  col, row = grid * project(lon, lat)
+/home/cosmo/Git/outshine/lib/outshine/water/coastal_survey.py:132: PendingDeprecationWarning: Use `@` matmul instead of `*` mul operator for matrix multiplication
+  east, north = (~self.grid) * (col, row)
+........................................................................................................................................ssssssssss................................................................................................................................................................................................................plane (0, 0, 0) unresolved 0 maximum depth error m 0.0002
+plane (0, 0, 6) unresolved 0 maximum depth error m 3.9428
+plane (0, 0, -12) unresolved 0 maximum depth error m 7.8896
+plane (0, 3, 30) unresolved 0 maximum depth error m 2.1503
+depth discontinuity missing samples 1568
+...................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................E..E
+======================================================================
+ERROR: test_capacity_before_expansion_and_caller_owned_buffers (test_window_bays.WindowBays.test_capacity_before_expansion_and_caller_owned_buffers)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/cosmo/Git/outshine/lib/tests/test_window_bays.py", line 162, in test_capacity_before_expansion_and_caller_owned_buffers
+    a, b = bay_surface(plan, method=method), bay_surface(plan, method=method)
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "/home/cosmo/Git/outshine/lib/outshine/buildings/window_bays.py", line 213, in bay_surface
+    raise ValueError(
+        "Window bay union loses topology or volume on mesh roundtrip"
+    )
+ValueError: Window bay union loses topology or volume on mesh roundtrip
+
+======================================================================
+ERROR: test_union_mesh_roundtrip_rejects_known_chamfered_counterexamples (test_window_bays.WindowBays.test_union_mesh_roundtrip_rejects_known_chamfered_counterexamples)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/cosmo/Git/outshine/lib/tests/test_window_bays.py", line 189, in test_union_mesh_roundtrip_rejects_known_chamfered_counterexamples
+    full = bay_surface(plan, method="union")
+  File "/home/cosmo/Git/outshine/lib/outshine/buildings/window_bays.py", line 213, in bay_surface
+    raise ValueError(
+        "Window bay union loses topology or volume on mesh roundtrip"
+    )
+ValueError: Window bay union loses topology or volume on mesh roundtrip
+
+----------------------------------------------------------------------
+Ran 1233 tests in 182.529s
+
+FAILED (errors=2, skipped=10)
