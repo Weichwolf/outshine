@@ -43,7 +43,7 @@ from outshine.materials.palette import (
     surface_properties,
 )
 from outshine.rendering.aurora import visible_aurora
-from outshine.rendering.blender_air import configure_aerial
+from outshine.rendering.blender_air import configure_aerial, save_linear
 from outshine.rendering.blender_camera import configure_camera
 from outshine.rendering.blender_cloud import CloudLighting, cloud_reflection
 from outshine.rendering.blender_light import (
@@ -1183,7 +1183,12 @@ def render(place, config, args):
         )
     image = Path(args.output)
     image.parent.mkdir(parents=True, exist_ok=True)
-    seconds = render_png(scene, image)
+    if getattr(args, "linear", False):
+        start = perf_counter()
+        save_linear(scene, image, light_scale=light_scale)
+        timing = {"seconds_to_npy": perf_counter() - start}
+    else:
+        timing = {"seconds_to_png": render_png(scene, image)}
     road_gaps = len(world.local.road_crossing_gaps)
     print(
         json.dumps(
@@ -1244,7 +1249,7 @@ def render(place, config, args):
                 "reflection_capture_s": round(capture_s, 3),
                 "transmission_prepare_s": round(refraction_s, 3),
                 "sky_capture_s": round(sky_s, 3),
-                "seconds_to_png": seconds,
+                **timing,
             }
         ),
         flush=True,

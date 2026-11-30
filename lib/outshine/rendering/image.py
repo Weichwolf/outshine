@@ -232,10 +232,12 @@ def render_scene(
     street_bounce=False,
     street_sky=False,
     cycles_samples=None,
+    linear=False,
 ):
     output = Path(output).resolve()
-    if output.suffix.lower() != ".png":
-        raise ValueError("output must be a PNG path")
+    suffix = ".npy" if linear else ".png"
+    if output.suffix.lower() != suffix:
+        raise ValueError(f"output must be a {suffix[1:].upper()} path")
     if backend not in ("blender", "glsl"):
         raise ValueError(f"unknown renderer {backend!r}")
     if sky_dir is None and _needs_sky_archive(place, config, backend):
@@ -255,13 +257,22 @@ def render_scene(
                 street_bounce=street_bounce,
                 street_sky=street_sky,
                 cycles_samples=cycles_samples,
+                linear=linear,
             )
     sky_dir = Path(sky_dir).resolve() if sky_dir is not None else None
     if backend == "glsl":
         from .glsl import render
 
         with gl_context() as ctx:
-            render(ctx, place, config, output, sky_dir=sky_dir, street_sky=street_sky)
+            render(
+                ctx,
+                place,
+                config,
+                output,
+                sky_dir=sky_dir,
+                linear=linear,
+                street_sky=street_sky,
+            )
     else:
         request = [
             place,
@@ -273,6 +284,7 @@ def render_scene(
                 "street_bounce": street_bounce,
                 "street_sky": street_sky,
                 "cycles_samples": cycles_samples,
+                "linear": linear,
             },
         ]
         blender_run(
