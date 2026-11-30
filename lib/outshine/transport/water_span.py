@@ -16,37 +16,67 @@ DECK_PROFILE_ERROR_M = 0.005
 
 
 @dataclass(frozen=True, slots=True)
+class NavigationProfile:
+    waterway_id: int
+    width_m: float
+    headroom_m: float
+
+    def __post_init__(self):
+        if (
+            type(self.waterway_id) is not int
+            or self.waterway_id <= 0
+            or not np.isfinite([self.width_m, self.headroom_m]).all()
+            or min(self.width_m, self.headroom_m) <= 0
+        ):
+            raise ValueError(
+                "navigation requires a mapped waterway and positive dimensions"
+            )
+
+
+@dataclass(frozen=True, slots=True)
 class WaterBridgeProfile:
-    approach_grade: float
-    vertical_radius_m: float
+    approach_grade: float | None = None
+    vertical_radius_m: float | None = None
     cantilever: BalancedCantilever | None = None
     road_access: BridgeheadRecipe | None = None
+    navigation: NavigationProfile | None = None
 
 
 def water_bridge_profiles_by_outline(records):
     profiles = {}
     for record in records:
         way = record["osm_way"]
-        gradient = float(record["approach_grade"])
-        radius = float(record["vertical_radius_m"])
         if (
             type(way["id"]) is not int
             or way["id"] <= 0
             or way["tags"].get("man_made") != "bridge"
             or not record["references"]
-            or not np.isfinite([gradient, radius]).all()
-            or not 0 < gradient < 1
-            or radius <= 0
         ):
-            raise ValueError("bridge camber requires an evidenced outline and profile")
+            raise ValueError("bridge fitting requires an evidenced outline and profile")
+        gradient = record.get("approach_grade")
+        radius = record.get("vertical_radius_m")
+        if gradient is not None or radius is not None:
+            if gradient is None or radius is None:
+                raise ValueError("bridge camber requires both grade and radius")
+            gradient, radius = float(gradient), float(radius)
+            if (
+                not np.isfinite([gradient, radius]).all()
+                or not 0 < gradient < 1
+                or radius <= 0
+            ):
+                raise ValueError("bridge camber requires a valid grade and radius")
         identifier = way["id"] * 10 + 2
         cantilever = record.get("balanced_cantilever")
         road_access = record.get("road_access")
+        navigation = record.get("navigation")
+        if gradient is None and (not navigation or cantilever or road_access):
+            raise ValueError("supply a navigation profile or a complete bridge camber")
         profile = WaterBridgeProfile(
             gradient,
             radius,
             BalancedCantilever(**cantilever) if cantilever else None,
             BridgeheadRecipe(**road_access) if road_access else None,
+            NavigationProfile(**navigation) if navigation else None,
         )
         if profiles.setdefault(identifier, profile) != profile:
             raise ValueError(f"Conflicting water bridge profiles for way {way['id']}")

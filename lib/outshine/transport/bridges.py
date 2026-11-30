@@ -345,6 +345,7 @@ class WaterCrossing:
     walk_surfaces: tuple[tuple[str, shapely.Geometry], ...] = ()
     cantilever: BalancedCantilever | None = None
     road_access: BridgeheadRecipe | None = None
+    navigation: tuple[shapely.Geometry, float] | None = None
 
     @property
     def requires_bank_fit(self):
@@ -519,7 +520,18 @@ def plan_water_crossings(
     sidewalks = defaultdict(list)
     other_modes = defaultdict(list)
     flights = defaultdict(dict)
+    channels = {
+        profile.navigation.waterway_id * 10 + 2: []
+        for profile in profiles.values()
+        if profile.navigation is not None
+    }
     for name, geom, prop in features:
+        if channels and name == "waterway" and (way := prop.get("id")) in channels:
+            channels[way].extend(
+                part
+                for part in shapely.get_parts(geom)
+                if part.geom_type == "LineString"
+            )
         if name != "transportation":
             continue
         kind = route_class(prop)
@@ -574,6 +586,17 @@ def plan_water_crossings(
             continue
         if owns_crossing_outline(footprint, level, owned, outline_id=outline_id):
             continue
+        profile = profiles.get(outline_id)
+        navigation = None
+        if profile is not None and (opening := profile.navigation) is not None:
+            axes = channels[opening.waterway_id * 10 + 2]
+            if axes:
+                route = shapely.line_merge(shapely.union_all(axes))
+                if route.intersects(footprint):
+                    navigation = (
+                        route_area(route, opening.width_m),
+                        opening.headroom_m,
+                    )
         span = solve_water_span(footprint, routes[level], water, height)
         if span is None:
             fitted = _mapped_walk_span(
@@ -595,6 +618,7 @@ def plan_water_crossings(
                     follows_path=True,
                     outline_id=outline_id,
                     axis=axis,
+                    navigation=navigation,
                 )
             continue
         footprint = shapely.orient_polygons(footprint)
@@ -629,7 +653,11 @@ def plan_water_crossings(
                 water,
             )
         cantilever = None
-        if stairs is None and (profile := profiles.get(outline_id)) is not None:
+        if (
+            stairs is None
+            and profile is not None
+            and profile.approach_grade is not None
+        ):
             span = (
                 fit_camber(span, profile.approach_grade, profile.vertical_radius_m)
                 or span
@@ -656,6 +684,7 @@ def plan_water_crossings(
             stair_route=stairs,
             cantilever=cantilever,
             road_access=profile.road_access if cantilever is not None else None,
+            navigation=navigation,
             walk_surfaces=_sidewalk_surfaces(
                 footprint, span, paved, sidewalks[level], endpoints["pedestrian"]
             )

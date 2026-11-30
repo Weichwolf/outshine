@@ -92,8 +92,8 @@ def render_png(
     Buried rails supply original track chains, a fixed bed datum and a bore profile.
     Suspension designs supplement mapped outlines with a shared cable profile.
     Transport attributes supplement identified vector ways from versioned OSM tags.
-    Water bridge profiles supply a measured approach grade and vertical radius
-    for a mapped bridge outline.
+    Water bridge profiles supply camber or an evidenced navigation opening for
+    a mapped bridge outline.
     """
     time = datetime.now(UTC) if time is None else time
     if time.utcoffset() is None:

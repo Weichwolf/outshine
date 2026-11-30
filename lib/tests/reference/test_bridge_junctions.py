@@ -15,7 +15,11 @@ from outshine.transport.bridges import (
 )
 from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.tram_rails import RAIL_HEAD_RISE_M, RAIL_HEAD_WIDTH_M
-from outshine.transport.water_span import WaterBridgeProfile, WaterSpan
+from outshine.transport.water_span import (
+    WaterBridgeProfile,
+    WaterSpan,
+    water_bridge_profiles_by_outline,
+)
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import Meshes, assemble
 from outshine.world.regional import TerrainSeam
@@ -25,6 +29,46 @@ from shapely.geometry import LineString, MultiLineString, Polygon, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_canal_profile_preserves_clearance_at_the_low_edge_of_a_sloping_deck(self):
+        water = box(-14, -72, 14, 72)
+        outline = box(-19, -4, 19, 4)
+        road = {"class": "minor"}
+        bridge = {"brunnel": "bridge", "layer": 1}
+        profiles = water_bridge_profiles_by_outline(
+            [
+                {
+                    "osm_way": {"id": 7, "tags": {"man_made": "bridge"}},
+                    "navigation": {"waterway_id": 8, "width_m": 10, "headroom_m": 2.4},
+                    "references": ["fixture"],
+                }
+            ]
+        )
+        source = SimpleNamespace(
+            height=lambda xy: 3.3 + xy[:, 0] * 0.04,
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            water_bridge_profiles=profiles,
+            features=[
+                ("water", water, {}),
+                ("waterway", LineString([(0, -24), (0, 24)]), {"id": 82}),
+                ("transportation", outline, bridge | {"class": "bridge", "id": 72}),
+                ("transportation", LineString([(-19, 0), (19, 0)]), road | bridge),
+                ("transportation", LineString([(-65, 0), (-19, 0)]), road),
+                ("transportation", LineString([(19, 0), (65, 0)]), road),
+            ],
+        )
+        model = assemble(source, 70, water_plan=[WaterBody(water, 0.3)])
+        floor = indexed_surface_elevations(model["water"])
+        deck = indexed_surface_elevations(model["bridge deck"])
+        xy = np.array([[-5, -3.5], [-5, 3.5], [0, 0], [5, 0]])
+        headroom = deck(xy, ceiling=3.45 + xy[:, 0] * 0.04) - floor(xy)
+        self.assertTrue(np.isfinite(headroom).all())
+        self.assertGreaterEqual(headroom.min(), 2.4 - 1e-7)
+        self.assertLess(headroom.min(), 2.401)
+        self.assertGreater(headroom[2], 2.4)
+
     def test_side_truss_and_guards_keep_the_sloped_deck_clear_to_its_edges(self):
         outline = box(-21, -6, 21, 6)
         span = WaterSpan(np.array([-21, 0]), np.array([1, 0]), 42, 4, 0.04)
