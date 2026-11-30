@@ -9,6 +9,7 @@ import shapely
 from outshine.geometry.mesh_crop import crop_triangles
 
 from .bridge_passages import route_sections
+from .buried_concourse import Concourse, concourse_surfaces, fit_concourse
 from .buried_platform import (
     BuriedPlatform,
     platform_at_stop,
@@ -39,6 +40,7 @@ class BuriedRail:
     footprint: shapely.Geometry
     products: tuple
     platform: BuriedPlatform | None
+    concourse: Concourse | None
 
 
 def _track_source(record, project):
@@ -152,7 +154,7 @@ def _plan(record, project, datum, extent, ground):
     )
     if not np.isfinite([bed, width, side, rise]).all() or min(width, side, rise) <= 0:
         return None
-    if not axis.dwithin(extent, width):
+    if "concourse" not in record and not axis.dwithin(extent, width):
         return None
     crown = bed + side + rise
     sectioned = route_sections(axis, width, spread_miters=True)
@@ -173,10 +175,28 @@ def _plan(record, project, datum, extent, ground):
         panels = platform.panels(station)
         crown = max(crown, platform.top + platform.headroom + rise)
     local = footprint.intersection(extent)
+    if not local.is_empty:
+        minimum = ground.minimum(local)
+        if not np.isfinite(minimum) or minimum - crown < MINIMUM_COVER_M:
+            return None
+    concourse = None
+    if platform is not None and "concourse" in record:
+        rear = lining_sections[
+            (station >= platform.start) & (station <= platform.end),
+            int(platform.side > 0),
+        ]
+        concourse = fit_concourse(
+            record["concourse"], platform, shapely.LineString(rear), footprint, project
+        )
+        if concourse is not None:
+            gallery = concourse.footprint.intersection(extent)
+            if not gallery.is_empty:
+                cover = ground.minimum(gallery) - concourse.floor - concourse.headroom
+                if np.isfinite(cover) and cover >= MINIMUM_COVER_M:
+                    local = local.union(gallery)
+                else:
+                    concourse = None
     if local.is_empty:
-        return None
-    minimum = ground.minimum(local)
-    if not np.isfinite(minimum) or minimum - crown < MINIMUM_COVER_M:
         return None
     recipe = RailRecipe(gauge_m=gauge)
     track, _ = build_rail_hardware(np.asarray(axis.coords), bed, recipe)
@@ -189,9 +209,8 @@ def _plan(record, project, datum, extent, ground):
     floor = np.column_stack(
         (lining_sections.reshape(-1, 2), np.full(lining_sections.size // 2, bed))
     )
-    meshes = (
-        ("rail ballast", floor, profile_triangles(len(sections), 2)[:, ::-1]),
-        *_lining(
+    lining = tuple(
+        _lining(
             lining_sections,
             bed,
             side,
@@ -200,7 +219,19 @@ def _plan(record, project, datum, extent, ground):
             platform=platform,
             blend=blend,
             panels=panels,
-        ),
+        )
+    )
+    if concourse is not None:
+        openings = tuple(concourse.openings())
+        cut_lining = []
+        for material, xyz, faces in lining:
+            for cut in openings:
+                xyz, faces = cut.subtract(xyz, faces)
+            cut_lining.append((material, xyz, faces))
+        lining = (*cut_lining, *concourse_surfaces(concourse, openings))
+    meshes = (
+        ("rail ballast", floor, profile_triangles(len(sections), 2)[:, ::-1]),
+        *lining,
         ("rail head", track.rails.vertices, track.rails.triangles),
         ("rail sleeper", sleepers.vertices, sleepers.triangles),
     )
@@ -225,6 +256,7 @@ def _plan(record, project, datum, extent, ground):
         local,
         products,
         platform,
+        concourse,
     )
 
 
