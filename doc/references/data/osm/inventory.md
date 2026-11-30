@@ -41,6 +41,15 @@ Generische Industrieflächen beweisen keine bestimmte Anlage. Nicht beobachtet h
 bei anderen Klassen nicht weltweit ausgeschlossen. Upstream-Schemata sind Referenzen;
 das tatsächliche Anbieter-TileJSON und Payload entscheiden.
 
+**Innenkorridore in Chicago Union Station.** Eine OpenFreeMap-ID bezeichnet hier
+70 kanonische Fragmente ohne Geschoss. Im Vergleich mit dem Original-OSM
+liegen für 50 Fragmente räumliche Kandidaten vor, verteilt auf 50 Ways. Diese
+enthalten unterschiedliche Geschosse, Treppenkontakte und offene Angaben.
+Der Outshine-Graph behandelt `corridor` als Innenroute und hält Fragmente ohne
+Geschoss vom Routing und der Geländeprojektion fern. Für den Ausbau der
+Stationsgeometrie dient die [fixierte Stichprobe](../../../../lib/tests/fixtures/infrastructure/chicago-union-levels.json)
+mit originalen Knotenverbindungen und Way-Versionen.
+
 ## Rezeptwahl
 
 Gemeinsame Primitive und Parameterrezepte statt eines Generators je Tagwert. Grenzen,
