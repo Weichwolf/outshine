@@ -110,6 +110,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [WCVP](https://powo.science.kew.org/about-wcvp) ·
   [SoilGrids](https://docs.isric.org/globaldata/soilgrids/)
 
+- **Subtropische Inselvegetation auf Lord Howe Island**. Die
+  NSW-Gesellschaftsbeschreibungen verorten Kentia-Palmenwälder auf kalkhaltigem
+  Küstensubstrat und beschreiben Bestände mit *Pandanus forsteri* samt
+  Unterwuchs. Die Vegetationskartierung VIS 4450 lokalisiert Bestände und
+  dient zusammen mit Ortsfotos zum Vergleich von Waldstruktur und
+  Küstenübergängen. Die Klassifikation liefert Bestandsflächen, keine
+  Einzelbaumpositionen.
+  [NSW-Gesellschaftsbeschreibungen](vegetation/ecography/2008-nsw-lord-howe-island-plant-communities.pdf) ([Primärquelle](https://www.environment.nsw.gov.au/sites/default/files/lord-howe-island-biodiversity-management-plan-communities-appendix-070469.pdf)) ·
+  [Vegetationskarte VIS 4450](https://data.nsw.gov.au/data/dataset/lordhoweislandveg2016-vis4450)
+
 - **Taxonomie mariner Algen**. WoRMS führt den akzeptierten Namen und die
   Aphia-ID für marine Algenrezepte. Für den Riesenkelp ist
   *Macrocystis pyrifera* mit Aphia-ID 232231 hinterlegt. Ökologie und

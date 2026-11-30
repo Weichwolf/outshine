@@ -3,8 +3,9 @@
 `pilot.json` and `development.json` record the development sites, cameras,
 photographic references and habitat checks. Use the Python image driver with
 `--vegetation-site` to render a site's camera set. A reference photo's
-`sha256` refers to the original image linked from its source page. Its
-`camera` records the photographer's pose where available.
+`sha256` identifies the downloaded image at `image_url`. The evidence gaps
+record cases where that URL serves a smaller rendition. Its `camera` records
+the photographer's pose where available.
 
 Capture pin files record unavailable horizon DEM tiles as `null`. The
 horizon uses the highest available source at each location and pins any
@@ -42,7 +43,7 @@ CC BY-SA 4.0. The manifest lists the dataset and source record identifiers.
 [UNESCO World Heritage List](https://data.unesco.org/explore/assets/whc001/)
 · [Data license](https://creativecommons.org/licenses/by-sa/4.0/)
 
-Build the atlas for the twenty-seven terrestrial and shore holdouts independently
+Build the atlas for the twenty-nine terrestrial and shore holdouts independently
 of the development atlas. Add `--fetch` when populating the source cache.
 
 ```sh
@@ -54,7 +55,7 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.buil
   --holdout whc-8 --holdout whc-1505 --holdout whc-1013 \
   --holdout whc-145 --holdout whc-333 --holdout whc-1722 --holdout whc-1427 \
   --holdout whc-682 --holdout whc-494 \
-  --holdout whc-1751 --holdout whc-1591 \
+  --holdout whc-1751 --holdout whc-1591 --holdout whc-186 --holdout whc-368 \
   --check-pins lib/tests/fixtures/vegetation/atlas-holdout-terrestrial-pins.json \
   --output build/vegetation-atlas/holdout-terrestrial
 nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
@@ -70,6 +71,7 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-holdout whc-1722 --vegetation-holdout whc-1427 \
   --vegetation-holdout whc-682 --vegetation-holdout whc-494 \
   --vegetation-holdout whc-1751 --vegetation-holdout whc-1591 \
+  --vegetation-holdout whc-186 --vegetation-holdout whc-368 \
   --vegetation-atlas build/vegetation-atlas/holdout-terrestrial --backend glsl
 ```
 

@@ -36,7 +36,9 @@ class VegetationAtlasTest(unittest.TestCase):
         bounds = tile_bounds(tile)
         with tempfile.TemporaryDirectory() as directory:
             window = Path(directory) / "window.u8"
-            with patch("rasterio.open", side_effect=RasterioIOError("missing")) as reader:
+            with patch(
+                "rasterio.open", side_effect=RasterioIOError("missing")
+            ) as reader:
                 for fetch in (False, True):
                     cover, receipt = worldcover_window(
                         bounds, window, fetch, coverage={"S30E153"}
