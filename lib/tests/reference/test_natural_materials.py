@@ -64,7 +64,7 @@ from outshine.world.dry_pan import DryPan
 from outshine.world.mesh import Meshes
 from outshine.world.sand_deposits import regional_sand
 from outshine.world.scene import ReferenceScene
-from scipy.ndimage import map_coordinates
+from scipy.ndimage import gaussian_filter, map_coordinates
 from shapely.geometry import LineString, box
 
 ABISKO_ORIGIN = [2090409.15, 7596623.84, 397.0]
@@ -201,8 +201,16 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertIn(SCREE_DETAIL, VARIED_DETAILS)
         span, _, relief_scale = detail_scale(SCREE_DETAIL)
         detail = ground_detail(SCREE_DETAIL)
-        low, high = np.quantile(detail[..., 2], [0.05, 0.95]) * relief_scale
+        height = (detail[..., 2] - 0.5) * relief_scale
+        low, high = np.quantile(height, [0.05, 0.95])
         self.assertGreater(high - low, 0.012)
+        raised_chips = (height > 0.008).astype(float)
+        neighbourhoods = gaussian_filter(
+            raised_chips, 0.16 * height.shape[0] / span, mode="wrap"
+        )
+        sparse, dense = np.quantile(neighbourhoods, [0.1, 0.9])
+        self.assertLess(sparse, 0.08)
+        self.assertGreater(dense - sparse, 0.20)
         frame = DetailFrame.from_source(
             SimpleNamespace(
                 lon=148.26835,

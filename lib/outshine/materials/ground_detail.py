@@ -556,18 +556,27 @@ def crushed_ballast(rng, grain, patches):
 
 
 def scree_gravel(rng, fine, grain, patches):
-    coarse, coarse_colour, relief, tilt, face, facet = angular_chips(rng, 56)
-    grit, grit_colour, grit_relief, *_ = angular_chips(rng, 121)
-    pockets = np.tanh(0.68 * patches + 0.40 * noise(rng, 39))
-    coarse *= 0.77 + 0.19 * pockets
-    grit *= (0.83 + 0.14 * pockets) * (1.0 - coarse)
-    tint = 0.83 + 0.10 * pockets + 0.055 * grain
-    tint += coarse * (0.20 + 0.38 * coarse_colour)
-    tint += grit * (0.12 + 0.22 * grit_colour)
-    roughness = 0.94 + 0.018 * patches - 0.078 * coarse - 0.052 * grit
-    height = coarse * (0.009 + 0.012 * relief + 0.009 * tilt * face - 0.007 * facet)
-    height += grit * (0.0025 + 0.004 * grit_relief) + 0.00065 * fine
-    macro = 0.50 + 0.18 * noise(rng, 23)
+    coarse, coarse_colour, relief, tilt, face, facet = angular_chips(rng, 49)
+    chips, chip_colour, chip_relief, *_ = angular_chips(rng, 89)
+    grit, grit_colour, grit_relief, *_ = angular_chips(rng, 153)
+    sorting = np.tanh(1.02 * noise(rng, 27) + 0.58 * noise(rng, (10, 33)))
+    # Let angular shards taper along their long axis in the coarsest fraction.
+    shard_edge = np.maximum(0.70 * np.abs(face), 1.47 * facet + 0.24 * face)
+    shard = np.clip((0.36 + 0.16 * tilt - shard_edge) / 0.085, 0, 1)
+    coarse *= shard * shard * (3 - 2 * shard)
+    coarse *= np.clip((relief + 0.58 * sorting - 0.53) * 2.7, 0, 1)
+    chips *= np.clip(0.46 + 0.31 * patches + 0.17 * sorting, 0, 1) * (1 - coarse)
+    grit *= (0.27 + 0.17 * sorting) * (1 - coarse - chips)
+
+    fines = np.tanh(0.64 * grain + 0.37 * fine)
+    tint = 0.89 + 0.09 * sorting + 0.064 * fines
+    tint += coarse * (0.08 + 0.49 * coarse_colour)
+    tint += chips * (0.05 + 0.30 * chip_colour) + grit * (0.03 + 0.20 * grit_colour)
+    roughness = 0.96 + 0.018 * fines - 0.09 * coarse - 0.047 * chips
+    height = coarse * (0.010 + 0.013 * relief + 0.011 * tilt * face - 0.010 * facet)
+    height += chips * (0.003 + 0.006 * chip_relief)
+    height += grit * (0.001 + 0.003 * grit_relief) + 0.00071 * fines
+    macro = 0.50 + 0.14 * sorting + 0.08 * noise(rng, 23)
     return tint, roughness, height, macro
 
 
