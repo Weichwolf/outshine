@@ -178,17 +178,30 @@ def stem_shell(surface, t, centre, tangent):
     return close_rings(surface, normals, centre, tangent)
 
 
-def follow_ground(surface, position, height, blend_height, *, fixed_foot=False):
+def follow_ground(surface, position, height, blend_height):
     relative_z = surface[..., 2] - position[2]
     active = relative_z < blend_height
     fraction = np.clip(relative_z[active] / blend_height, 0, 1)
     collar = 1 - fraction**2 * (3 - 2 * fraction)
     base = height(position[None, :2])[0]
-    if fixed_foot:
-        ground = height(surface[0, :, :2])[np.nonzero(active)[1]]
-    else:
-        ground = height(surface[active, :2])
-    surface[active, 2] += collar * (ground - base)
+    surface[active, 2] += collar * (height(surface[active, :2]) - base)
+
+
+def fixed_foot_collar(surface, position, height, blend_height):
+    base = height(position[None, :2])[0]
+    foot = height(surface[0, :, :2]) - base
+    # A smoothstep falls at up to 1.5 / reach. Allow room for the uphill rings
+    # to rise monotonically and defer their lateral lean on a steep cut.
+    reach = max(blend_height, 2.5 * foot.max())
+    relative_height = (surface[..., 2] - position[2]) / reach
+    fraction = np.clip(relative_height, 0, 1)
+    collar = 1 - fraction**2 * (3 - 2 * fraction)
+    if reach > blend_height:
+        lean = np.clip(2 * (relative_height - 1), 0, 1)
+        stay = 1 - lean**2 * (3 - 2 * lean)
+        xy = surface[..., :2]
+        xy += (xy[0] - xy) * stay[..., None]
+    surface[..., 2] += collar * foot
 
 
 def trim_buttresses(foot, tips, domain):
@@ -257,7 +270,7 @@ def stem_mesh(
 
     # A surface seam can make successive rings sample opposite sides of a step.
     # Carry each point of the grounded foot up its own side of the collar.
-    follow_ground(surface, position, height, blend_height, fixed_foot=True)
+    fixed_foot_collar(surface, position, height, blend_height)
     return stem_shell(surface, t, centre, tangent)
 
 

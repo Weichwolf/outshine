@@ -463,3 +463,26 @@ class WoodlandTest(unittest.TestCase):
         np.testing.assert_allclose(collar[:, 2], height(collar[:, :2]) - 0.08)
         edges = np.sort(faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1)
         np.testing.assert_array_equal(np.unique(edges, axis=0, return_counts=True)[1], 2)
+
+    def test_steep_cut_collar_keeps_its_ground_contact_and_joins_the_upper_stem(self):
+        def height(points):
+            return points @ [0.93, -5.35]
+
+        plan = stand_plan("beech", 1)
+        scale = 1.6367244090229605
+        position = np.array([0.0, 0.0, -0.08])
+        domain = shapely.box(-0.50, -0.50, 0.50, 0.50)
+        rotation = 1.6139950597191932
+        seed = 1103270977
+        rooted = rooted_stem(
+            plan, domain, height, position, rotation, scale, oak=False, seed=seed
+        )
+        level = rooted_stem(
+            plan, domain, lambda points: np.zeros(len(points)),
+            position, rotation, scale, oak=False, seed=seed,
+        )
+        vertices, faces = rooted["vertices"], rooted["faces"]
+        collar = vertices[faces[faces[:, 0] == len(vertices) - 2, 1]]
+        np.testing.assert_allclose(collar[:, 2], height(collar[:, :2]) - 0.08)
+        high = level["vertices"][:, 2] > 7
+        np.testing.assert_allclose(vertices[high], level["vertices"][high])
