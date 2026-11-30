@@ -1644,6 +1644,14 @@ def ground_surfaces(
         footprints[-5] = shapely.union_all(
             [head.lower_pavement for head in meshes.water_bridgeheads]
         ).intersection(extent)
+        names[-6] = "fitted bridge landing"
+        footprints[-6] = shapely.union_all(
+            [
+                walk.ground_apron
+                for head in meshes.water_bridgeheads
+                for walk in head.walks
+            ]
+        ).intersection(extent)
     if meshes.terrain_lattice is not None:
         outside = box(*vertices[0, :2], *vertices[-1, :2]).difference(extent)
         if not outside.is_empty:
@@ -1861,6 +1869,7 @@ def ground_surfaces(
     ):
         if name in {
             "bridge approach cut",
+            "fitted bridge landing",
             "fitted lower pavement",
             "rail crossing cut",
             "tunnel opening",
@@ -2086,7 +2095,7 @@ def assemble(
         [deck.footprint for deck in (*crossings, *stacked)]
     )
     deck_limits = {}
-    road_seats = {}
+    deck_contacts = {}
     bridgehead_claims = {}
     bridgeheads = []
     occupied_heads = shapely.Polygon()
@@ -2102,8 +2111,9 @@ def assemble(
             continue
         occupied_heads = occupied_heads.union(area)
         deck_limits[crossing.outline_id] = bridgehead_deck_limit(crossing)
-        road_seats[crossing.outline_id] = tuple(
-            head.roads[0].anchors[-1] for head in heads
+        deck_contacts[crossing.outline_id] = (
+            *(head.roads[0].anchors[-1] for head in heads),
+            *(walk.deck_edge for head in heads for walk in head.walks),
         )
         bridgehead_claims.setdefault(crossing.layer, []).extend(
             (crossing.footprint, *(head.upper_pavement for head in heads))
@@ -2370,7 +2380,7 @@ def assemble(
         approaches,
         walk_edges=walk_edges,
         deck_limits=deck_limits,
-        road_seats=road_seats,
+        deck_contacts=deck_contacts,
     )
     for head in meshes.water_bridgeheads:
         draw_bridgehead(meshes, head, extent)

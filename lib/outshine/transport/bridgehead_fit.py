@@ -1,6 +1,7 @@
 """Fit and publish source-directed road approaches to a water bridge."""
 
 from dataclasses import dataclass, replace
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -13,6 +14,7 @@ from outshine.terrain.ground_surface import route_area
 from .balanced_cantilever import deck_band
 from .bridge_junctions import BridgeJunction, patch_mesh
 from .bridgehead_roads import lower_bridgehead_roads, mapped_bridgehead_roads
+from .bridgehead_walks import BridgeheadWalk, draw_bridgehead_walk, fit_bridgehead_walks
 from .road_bridge_piers import RoadBridgePier, fit_road_bridge_piers
 from .road_cut import RoadCut, _soil_patch, fit_road_cut
 from .road_grades import GRADE_LIMITS, SHOULDER_GRADE, carriageway_width
@@ -32,6 +34,7 @@ class RoadBridgehead:
     piers: tuple[RoadBridgePier, ...]
     lower_sources: frozenset
     upper_pavement: shapely.Geometry
+    walks: tuple[BridgeheadWalk, ...] = ()
 
     @property
     def terrain(self):
@@ -297,7 +300,9 @@ def fit_bridgehead(source, vertices, quads, crossing, station, inward):
     )
     if piers is None:
         raise ValueError("no clear supports between the road ties and bridge bearing")
-    return RoadBridgehead(surfaces, roads, contacts, cut, piers, lower_sources, deck)
+    result = RoadBridgehead(surfaces, roads, contacts, cut, piers, lower_sources, deck)
+    walks = fit_bridgehead_walks(crossing, result, ground, support_ground, protected)
+    return replace(result, walks=walks)
 
 
 def _deck_seat_station(crossing):
@@ -337,13 +342,22 @@ def bridgehead_deck_limit(crossing):
 
 
 def draw_bridgehead(meshes, approach, extent):
-    if not extent.intersects(approach.upper_pavement) and not extent.intersects(
-        approach.cut.footprint
+    if not any(
+        extent.intersects(footprint)
+        for footprint in (
+            approach.upper_pavement,
+            approach.cut.footprint,
+            *(
+                part.footprint
+                for walk in approach.walks
+                for part in (*walk.stairs, *walk.platforms)
+            ),
+        )
     ):
         return
 
     def add(material, vertices, faces):
-        points, triangles = crop_triangles(vertices, faces, extent.bounds)
+        points, triangles = crop_triangles(vertices, np.asarray(faces), extent.bounds)
         if len(triangles):
             meshes.add(material, points, triangles)
 
@@ -354,6 +368,9 @@ def draw_bridgehead(meshes, approach, extent):
     add("bridge deck", solid.vertices, solid.triangles[rows:])
     for pavement in approach.surfaces[1:]:
         add("road", pavement.vertices, pavement.triangles)
+    cropped = SimpleNamespace(add=add)
+    for walk in approach.walks:
+        draw_bridgehead_walk(cropped, walk)
     for pier in approach.piers:
         for body in (pier.contact.body, pier.foundation):
             add("bridge deck", body.vertices, body.triangles)

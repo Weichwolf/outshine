@@ -813,7 +813,7 @@ def draw_water_crossings(
     *,
     walk_edges=None,
     deck_limits=None,
-    road_seats=None,
+    deck_contacts=None,
 ):
     covered = defaultdict(list)
     for crossing in crossings:
@@ -842,8 +842,8 @@ def draw_water_crossings(
         else:
             draw_stepped_bridge(meshes, crossing, water, height)
         access = () if walk_edges is None else walk_edges.get(id(span), ())
-        if road_seats is not None:
-            access = (*access, *road_seats.get(crossing.outline_id, ()))
+        if deck_contacts is not None:
+            access = (*access, *deck_contacts.get(crossing.outline_id, ()))
         if crossing.bank_contact is not None:
             access = (*access, crossing.bank_contact)
         if (
@@ -870,6 +870,7 @@ def draw_water_crossings(
                 water=water if crossing.cantilever is None else None,
                 carriageway=pavement,
                 steps=crossing.steps,
+                all_edges=limits is not None,
             )
         if crossing.steps is not None:
             covered[crossing.layer].append(footprint)
