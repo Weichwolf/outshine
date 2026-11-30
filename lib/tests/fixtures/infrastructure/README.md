@@ -106,8 +106,8 @@ after the carriage roof failed the check on the mapped bend.
 For the OSM `4th_rail` tracks, TfL G3212 A1 §4.2.1 places the center and
 outer conductor tops 38 mm and 75 mm above the running rails. The outer
 center sits 406 mm from the running edge. Side and insulator placement
-are recipe choices. The southbound conductor uses the side away from the
-passenger platform.
+are recipe choices. Both outer conductors use the side away from their
+passenger platforms.
 [TfL Track Handbook 12](https://foi.tfl.gov.uk/FOI-3494-2526/G3212_Redacted.pdf)
 
 The southbound platform uses stop [5183300152](https://www.openstreetmap.org/node/5183300152)
@@ -134,6 +134,20 @@ new platform and the converted concourse. Surface entrances and other
 platforms still need their own connections.
 [TfL updated station layout, figure 1](https://content.tfl.gov.uk/eqia-bank-blockade-2022.pdf) ·
 [TfL platform plan 9402](https://content.tfl.gov.uk/bscu-twao-planningdirectiondrawings.pdf)
+
+The northbound platform projects the ends of
+[310008920](https://www.openstreetmap.org/way/310008920) onto the track
+that contains stop 5183300153. The 107.75 m longitudinal extent follows
+the mapped edge. A 765 mm offset from the running edge clears the sampled
+static vehicle at the curved end. The trial 705 mm offset interfered
+there. OSM footways [569024788](https://www.openstreetmap.org/way/569024788)
+and [569024792](https://www.openstreetmap.org/way/569024792) join the
+platform to the converted gallery. Their apertures follow the mapped
+alignments with selected dimensions. The two modeled rail beds share
+an estimated datum to match the adjoining floors. TfL shows several
+additional openings and stairs. The survey elevations, other transfers,
+surface access and dynamic boarding clearance remain open.
+[TfL figure 4.1](https://content.tfl.gov.uk/bscu-twao-envstatement-esfiguresvolume.pdf)
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

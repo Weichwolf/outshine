@@ -17,6 +17,8 @@ OVERLAP_TOLERANCE_M2 = 1e-5
 
 @dataclass(frozen=True, slots=True)
 class Concourse:
+    source_way: int
+    rear: shapely.LineString
     footprint: shapely.Polygon
     links: tuple
     floor: float
@@ -24,14 +26,18 @@ class Concourse:
 
     def openings(self):
         for mouth, destination, _ in self.links:
-            advance = destination.mean(axis=0) - mouth.mean(axis=0)
-            inset = advance * (PORT_INSET_M / np.linalg.norm(advance))
-            door = shapely.Polygon(np.r_[mouth - inset, mouth[::-1] + inset])
-            xyz, faces = cap_mesh(door, lambda xy: np.full(len(xy), self.floor))
-            yield ClearanceCut(xyz[faces], self.headroom)
+            yield portal_cut(mouth, destination, self.floor, self.headroom)
 
 
-def _mouth(line, station, width):
+def portal_cut(mouth, destination, floor, headroom):
+    advance = destination.mean(axis=0) - mouth.mean(axis=0)
+    inset = advance * (PORT_INSET_M / np.linalg.norm(advance))
+    door = shapely.Polygon(np.r_[mouth - inset, mouth[::-1] + inset])
+    xyz, faces = cap_mesh(door, lambda xy: np.full(len(xy), floor))
+    return ClearanceCut(xyz[faces], headroom)
+
+
+def passage_mouth(line, station, width):
     start, end = station - width / 2, station + width / 2
     if not 0 < start < end < line.length:
         return None
@@ -60,10 +66,14 @@ def _link(platform, gallery, fraction, width):
     station = platform.length * fraction
     near = platform.interpolate(station)
     far = nearest_points(near, gallery)[1]
-    a = _mouth(platform, station, width)
-    b = _mouth(gallery, gallery.project(far), width)
+    a = passage_mouth(platform, station, width)
+    b = passage_mouth(gallery, gallery.project(far), width)
     if a is None or b is None:
         return None
+    return join_passage_mouths(a, b, width)
+
+
+def join_passage_mouths(a, b, width):
     if (a[1] - a[0]) @ (b[1] - b[0]) < 0:
         b = b[::-1]
     advance = b.mean(axis=0) - a.mean(axis=0)
@@ -124,26 +134,34 @@ def fit_concourse(record, platform, back, rail_space, project):
     floor = joined.difference(rail_space)
     if floor.geom_type != "Polygon" or floor.is_empty:
         return None
-    return Concourse(floor, tuple(links), platform.top, headroom)
+    return Concourse(source["id"], line, floor, tuple(links), platform.top, headroom)
 
 
-def concourse_surfaces(plan, openings):
+def passage_surfaces(footprint, elevation, headroom, openings):
     def plane(xy):
-        return np.full(len(xy), plan.floor)
+        return np.full(len(xy), elevation)
 
-    floor, faces = cap_mesh(plan.footprint, plane)
+    floor, faces = cap_mesh(footprint, plane)
     yield "station terrazzo", floor, faces
-    yield "station passage ceiling", floor + [0, 0, plan.headroom], faces[:, ::-1]
+    yield "station passage ceiling", floor + [0, 0, headroom], faces[:, ::-1]
 
-    area = shapely.orient_polygons(plan.footprint)
+    area = shapely.orient_polygons(footprint)
     for ring in (area.exterior, *area.interiors):
         xy = np.asarray(ring.coords)
         low = np.c_[xy, plane(xy)]
         length = len(low)
         row = np.arange(length - 1)[:, None]
         faces = row + [0, 1, length + 1, 0, length + 1, length]
-        walls = np.vstack((low, low + [0, 0, plan.headroom]))
+        walls = np.vstack((low, low + [0, 0, headroom]))
         faces = faces.reshape(-1, 3)[:, ::-1]
         for opening in openings:
             walls, faces = opening.subtract(walls, faces)
         yield "station wall panel", walls, faces
+
+
+def cut_wall_surfaces(products, openings):
+    for material, points, faces in products:
+        if material == "station wall panel":
+            for cut in openings:
+                points, faces = cut.subtract(points, faces)
+        yield material, points, faces
