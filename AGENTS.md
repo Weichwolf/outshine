@@ -19,6 +19,15 @@ Jahreszeit. Wuchsform, Größe und Bestandsstruktur sind für Art und Alter
 botanisch plausibel. Ich prüfe Einzelpflanzen und Bestände in geöffneten
 Renderings und vergleiche sie mit datierten Aufnahmen passender Lebensräume.
 
+Ich löse zuerst Grundterrain und natürliche Wasserläufe. Darauf passe ich
+Infrastruktur ein und führe ihre Anschlüsse ins Gelände zurück. Erst auf den
+fertigen Stützflächen folgen Felsblöcke, Geröll, Sediment und Bewuchs. Flechten,
+Moose und niedrige Gewächse nutzen dieselbe 3D-Oberflächenabfrage für natürliche
+und gebaute Flächen. Waldschatten und Streu fließen früh in den Unterwuchs ein.
+Die Verfahren gelten weltweit mit klimaabhängigen Grundwerten und belegten
+regionalen Verfeinerungen.
+[Schichten und Schnittstellen](doc/references/procedural/outshine-generation.md#surface-and-vegetation-layers)
+
 Artspezifische Python-Rezepte liegen unter
 `lib/outshine/vegetation/plants/<gattung>/<artepitheton>.py`. Paket und Modul
 folgen dem im versionierten WCVP-Katalog akzeptierten Namen in Kleinbuchstaben.

@@ -32,6 +32,7 @@ Den geprüften Kern anschließend nativ wiederverwenden und optimieren.
 | Terrain #1957 | [Geometry Clipmaps 2004](terrain/siggraph/2004-geometry-clipmaps.pdf); eigene Kontakt-/Höhenrekonstruktion [separat](procedural/outshine-generation.md) |
 | Material / Licht #1962 / #1965 | [Frostbite PBR](lighting/siggraph/2014-frostbite-pbr-course-notes.pdf), [Surface Gradients](materials/jcgt/2020-surface-gradient-bump-mapping.pdf), [Clustered Shading](lighting/hpg/2012-clustered-shading.pdf), [Sonnen- und Kontaktschatten](lighting/established-lighting.md) |
 | Transport / Gebäude / Vegetation #1964 / #1963 / #1961 | [Eigene Python-/native Verfahren und offene Generierungsfragen](procedural/outshine-generation.md), [Transportvorbilder](transport/README.md) |
+| Gelände, Substrat und Bewuchs #2225 / #2227 / #2228 / #2229 | [Outshine-Schichten und Schnittstellen](procedural/outshine-generation.md#surface-and-vegetation-layers), [Oberflächen- und Biomverfahren](#oberflächenabfrage-und-bewuchs) |
 | Wasser / Wetter #1966 / #1967 / #2358 | [Wellen und Wasseroptik](water/game-water-rendering.md), [Atmosphäre](atmosphere/egsr/2020-production-ready-atmosphere.pdf), [Wolken](clouds/siggraph/2015-horizon-volumetric-cloudscapes.pdf) |
 | Küstenbathymetrie #2226 / #2358 | [Lebrec et al.](water/2021-north-west-shelf-bathymetry.pdf) und der [AusSeabed-Datensatz](https://doi.org/10.26186/144600) liefern satellitengestützte Sohlenhöhen im Küstennahbereich. Der native 10-m-Ausschnitt dient der Abnahme in North Turquoise Bay. [Kobryn et al.](water/2013-ningaloo-benthic-habitats.pdf) beschreiben die Verteilung von Sand, Riff und Bewuchs im Ningaloo-Gebiet als Grundlage für den Habitatvergleich. |
 | Karbonatboden #2226 / #2229 | [AusBathyTopo](https://doi.org/10.4225/25/5a207b36022d2) liefert Sohlenhöhen, [GBR10](https://researchdata.edu.au/great-barrier-reef-gbrmp-benthic/2294994) die Verteilung von Sand, Geröll und Festgrund am Heron Reef. [Gemessene Reflexionsspektren](https://doi.org/10.1594/PANGAEA.804589) liefern die Farbwerte für Sand und Algenbewuchs im prozeduralen Riffmaterial. [CIE 1931](https://doi.org/10.25039/CIE.DS.xvudnb9b) und [D65](https://doi.org/10.25039/CIE.DS.hjfjmt59) dienen zur Umrechnung in lineares RGB. [Georeferenzierte Unterwasserfotos](https://doi.org/10.1594/PANGAEA.792619) zeigen die Übergänge im Gelände. |
@@ -1940,6 +1941,29 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
     Zeitantworten; Vergleich für Materialklänge.
   - **Grenzen:** Kleine lineare Schwingungen, Geometrie-/Materialparameter, Modalaufbau; keine
     Vollmesh-Eigenanalyse je Kontakt; Stimmenzahl, hörbarer Gewinn, Spatial-Audio-Kosten separat.
+
+### Oberflächenabfrage und Bewuchs
+
+- **Microsoft Flight Simulator 2024 SDK.** Biome, Ökoregionen und lokale
+  Vorgaben für Vegetation und geologisch passende Felsen sind ein Vorbild für
+  globale Grundwerte und regionale Überschreibungen. Getrennte Parameter für
+  künstliche Flächen zeigen, wie deren Nutzung in Rezeptdaten eingeht.
+  Die dokumentierten Parameter geben keine lokalen Flechten- oder Moosdichten
+  vor. [Biomregeln](https://docs.flightsimulator.com/msfs2024/retail/content-configuration/environment/vegetation/biome-xml-properties/) ·
+  [Gelände- und Felsvorgaben](https://docs.flightsimulator.com/msfs2024/retail/devmode/editors/scenery-editor/objects/polygon-objects/)
+- **O3DE Vegetation und Unreal PCG Biome Core.** O3DE meldet Oberflächentypen
+  von Gelände und Meshes und filtert Bewuchs über Neigung, Höhe und
+  Gewichtungen. Unreal zeigt die Abfrage von Mesh-Oberflächen und die
+  hierarchische Erzeugung von Felsen und Vegetation. Für #2228 sind das
+  Vorbilder für die Abfrage von Fels, Boden und Bauwerken. Habitate, Arten
+  und Nutzungsgrenzen bleiben Eingaben für Outshine.
+  [O3DE Vegetation](https://www.docs.o3de.org/docs/user-guide/visualization/environments/vegetation/) ·
+  [Unreal PCG Biome Core](https://dev.epicgames.com/documentation/unreal-engine/procedural-content-generation-pcg-biome-core-and-sample-plugins-reference-guide-in-unreal-engine)
+- **Cesium, Procedurally Spawning Foliage.** Das Beispiel verankert Instanzen
+  per Strahlabfrage auf georeferenzierten Kacheln. Es dokumentiert schwebende
+  Instanzen beim Wechsel der Stützgeometrie. Für Outshine ist das eine
+  Gegenprobe für stabile Kontaktpunkte bei Kachel- und Detailwechseln.
+  [Cesium-Dokumentation](https://cesium.com/learn/unreal/unreal-procedural-foliage/)
 
 ## Relevanz: Gering
 

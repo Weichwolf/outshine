@@ -22,3 +22,53 @@ Primary methods include [procedural roads and interactive street modelling](../t
 [procedural building modelling](../buildings/siggraph/2006-procedural-modeling-of-buildings.pdf),
 [plant ecosystems](../vegetation/siggraph/1998-plant-ecosystems.pdf), and
 [parameterised trees](../vegetation/siggraph/1995-creation-and-rendering-of-realistic-trees.pdf).
+
+## Surface and vegetation layers
+
+Use the same generation methods worldwide. Each stage adds information or
+visible detail to the supports produced by the previous stages.
+
+| Stage | Inputs and result |
+|---|---|
+| Base terrain and water | Derive continuous ground, banks, beds and natural drainage from elevation and mapped water. Publish a common height and water reference for infrastructure fitting. |
+| Infrastructure and final terrain contacts | Fit roads, bridges, structures, foundations and walkable levels to the base inputs. Apply cut, fill, approaches and bank or foundation contacts back to the local terrain. Resolve walkable and wetted layers and publish their clearances before placing loose rock or vegetation. Add rock shelves, hollows and drainage detail where they preserve those resolved contacts. |
+| Rock and sediment | Place discrete boulders against solved support, then derive smaller stones and sediment from lithology, weathering, slope and transport. Blend gravel, sand and soil across depositional edges. Publish exposed rock faces for later attachment. |
+| Lichens and mosses | Use the same colonization rules on exposed bedrock, boulders, masonry, concrete and other suitable materials. Lichen crust changes colour, roughness and fine relief. Moss forms mats and cushions with geometry where it contributes visible silhouette or shadow. |
+| Low vegetation | Root herbs, grasses and ferns in soil, stable sediment or sufficiently deep and moist crevices. Use the solved bed and wet geometry for aquatic roots, holdfasts and floating cover. |
+| Shrubs and trees | Establish coarse stands and canopy shade before resolving understory and litter. Refine the individual plants and canopy after the shared habitat and support are available. |
+
+The first terrain pass establishes the natural setting. The contact pass uses
+the solved infrastructure to finish local terrain. A bridge retains a separate
+deck and the ground or stream below it. An embankment changes its adjacent
+ground and a culvert preserves the connected watercourse. Later layers attach
+to the resulting supports and respect their protected geometry and usage.
+
+The surface query in [#2228](https://github.com/Weichwolf/outshine/issues/2228)
+returns three-dimensional position and normal, a stable support identity,
+substrate properties and use constraints. Supply the local inputs for moisture
+and drainage, light and exposure, porosity, crevices and rooting material where
+supported. Return distinct eligible supports when a roof, pier, deck and ground
+overlap in plan. Terrain and infrastructure provide solved supports and
+clearances. The atlas provides environmental evidence. Materials compose thin
+cover and placement handles growth that needs geometry. Wet surfaces add water
+level, depth, light, flow and salinity where applicable. Preserve the visibility
+and access rules for active paths, doors and drainage.
+
+Derive conservative default coverage, size and seasonal ranges from climate,
+elevation and water regime. Refine them with regional ecoregions, geology and
+floras, then with local surveys, mapped land use and terrain or structure
+conditions. Record the provenance and scale of each refinement. Use growth
+forms where the evidence supports only a habitat and named taxa when supported.
+Blend environmental gradients at their physical scale. Preserve real
+construction, erosion and water boundaries where the source supports them.
+
+Anchor patches and individuals to stable world or surface coordinates. Reuse
+the same coverage and physical scale when detail changes between material
+response, relief and geometry. Check close views, motion and tile overlap in
+both EEVEE and GLSL. Start with Silfra basalt, a damp retaining wall next to a
+used route and a dry rock control. Pin dated references and leave the final
+holdouts independent.
+
+[Worldwide environment #2225](https://github.com/Weichwolf/outshine/issues/2225)
+· [Shared coordination #2090](https://github.com/Weichwolf/outshine/issues/2090)
+· [Surface generation references](../README.md#oberflächenabfrage-und-bewuchs)

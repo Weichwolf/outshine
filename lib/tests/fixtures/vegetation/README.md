@@ -7,6 +7,14 @@ photographic references and habitat checks. Use the Python image driver with
 record cases where that URL serves a smaller rendition. Its `camera` records
 the photographer's pose where available.
 
+For shared surface layers, choose matched close and oblique views of wet
+natural rock, damp masonry or concrete next to a used route, and a dry or
+bare control. Record which relief, exposed stone, thin cover and rooted
+plants the dated photographs support. Include a short movement or tile-edge
+view where attachment or material transitions matter. Reserve independent
+holdouts for acceptance in [#2225](https://github.com/Weichwolf/outshine/issues/2225).
+[Surface and vegetation layers](../../../../doc/references/procedural/outshine-generation.md#surface-and-vegetation-layers)
+
 Capture pin files record unavailable horizon DEM tiles as `null`. The
 horizon uses the highest available source at each location and pins any
 coarser tiles it needs for gaps. A replay uses the recorded absence and
