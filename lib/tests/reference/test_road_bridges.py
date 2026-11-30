@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import lattice
 from outshine.transport.bridge_approaches import BridgeApproach
@@ -110,6 +111,35 @@ class RoadBridgeTest(unittest.TestCase):
         xy, upper, lower = surface_overlay(deck, ramp, crossing)
         difference = face_height(deck, upper, xy) - face_height(ramp, lower, xy)
         self.assertGreaterEqual(difference.min() - SLAB_DEPTH, 4.95 - 2e-6)
+
+    def test_bridge_opening_includes_ground_grade_breaks_inside_crossing(self):
+        def height(xy):
+            return np.interp(xy[:, 0], [0, 2, 5, 8, 10], [0, 0, 0.5, 0, 0])
+
+        source = SimpleNamespace(height=height)
+        vertices, quads = lattice([0, 2, 5, 8, 10], [0, 10], height)
+        ground = BridgeGround(source, vertices, quads)
+        clearance = 4.8
+        crossing = shapely.box(2, 1, 8, 1.9)
+        xy = np.array([(0, 0), (10, 0), (10, 10), (0, 10)])
+        faces = np.array([(0, 1, 2), (0, 2, 3)])
+        axes = [shapely.LineString([(0, 5), (10, 5)])]
+        anchors = [shapely.LineString([(x, 0), (x, 10)]) for x in (0, 10)]
+
+        def fit(elevation):
+            return fit_bridge_surface(
+                Mesh(np.c_[xy, np.full(len(xy), elevation)], faces),
+                axes,
+                np.array([0.10]),
+                anchors,
+                ((crossing, clearance, crossing),),
+                (),
+                ground,
+                source,
+            )
+
+        self.assertIsNone(fit(clearance + SLAB_DEPTH + 0.4))
+        self.assertIsNotNone(fit(clearance + SLAB_DEPTH + 0.7))
 
     def test_upper_road_spans_the_lower_road_deck_without_cutting_ground_rail(self):
         start, finish = (-120.0, 0.0), (120.0, 0.0)
