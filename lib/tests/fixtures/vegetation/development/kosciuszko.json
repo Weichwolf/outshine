@@ -58,6 +58,24 @@
         3.6,
         -6.23538
       ]
+    },
+    {
+      "id": "Kosciuszko-ScreeDetail",
+      "origin": "Kosciuszko-ScreeEdge",
+      "offset_east_north_m": [
+        -16.02772,
+        -14.80892
+      ],
+      "pitch_deg": -28
+    },
+    {
+      "id": "Kosciuszko-ScreeDetailStep",
+      "origin": "Kosciuszko-ScreeEdge",
+      "offset_east_north_m": [
+        -11.55903,
+        -12.22892
+      ],
+      "pitch_deg": -28
     }
   ]
 }

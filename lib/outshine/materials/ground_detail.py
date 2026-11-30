@@ -25,7 +25,7 @@ from outshine.terrain.evaporite import (
     EVAPORITE_TREAD,
 )
 from outshine.terrain.limestone_glade import GLADE_SURFACES, LIMESTONE_GLADES
-from outshine.terrain.mapped_scree import SCREE_CLAST, SCREE_SURFACES
+from outshine.terrain.mapped_scree import SCREE_CLAST, SCREE_DETAIL, SCREE_SURFACES
 from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_TREAD
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.terrain.sandstone import (
@@ -57,7 +57,11 @@ CROWN_DETAIL = "crown sprays"
 MEADOW_DETAIL = "meadow canopy"
 PLANAR_DETAILS = (CANOPY_DETAIL, MEADOW_DETAIL)
 # Retain the broad stains after fine grain and partings lose screen coverage.
-FINE_DETAIL_FADE_M = {EVAPORITE_GROUND: 24.0, WADI_SANDSTONE_DETAIL: 145.0}
+FINE_DETAIL_FADE_M = {
+    EVAPORITE_GROUND: 24.0,
+    SCREE_DETAIL: 42.0,
+    WADI_SANDSTONE_DETAIL: 145.0,
+}
 DETAIL_SCALES = {
     CANOPY_DETAIL: (512.0, 1523.0, 2.4),
     CROWN_DETAIL: (24.8, 127.9, 0.48),
@@ -66,6 +70,7 @@ DETAIL_SCALES = {
     "soaptree yucca bark": (1.87, 8.6, 0.013),
     BARK: (1.64, 9.7, 0.021),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
+    SCREE_DETAIL: (4.72, 37.9, 0.043),
     "sidewalk concrete": (2.67, 33.2, 0.012),
     BED_MATERIAL: (0.81, 17.9, 0.009),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
@@ -150,7 +155,7 @@ SURFACE_DETAIL = {
     "sonoran gravelly soil": "sonoran gravelly soil",
     "sonoran footpath": "sonoran footpath",
     "granodiorite rock": "granodiorite",
-    "scree": "gravelly soil",
+    "scree": SCREE_DETAIL,
     SCREE_CLAST: "granodiorite",
     LIMESTONE_GLADES: LIMESTONE_GLADES,
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
@@ -386,8 +391,7 @@ def desert_gravel(rng, fine, grain, tread):
     return tint, roughness, height, macro
 
 
-def crushed_ballast(rng, grain, patches):
-    cells = round(DETAIL_SPAN_M / BALLAST_CHIP_SPACING_M)
+def angular_chips(rng, cells):
     xy = (np.indices((SIZE, SIZE), dtype=np.float32) + 0.5) * (cells / SIZE)
     row, col = np.floor(xy).astype(np.intp)
     offsets = rng.uniform(0.10, 0.90, (2, cells, cells)).astype(np.float32)
@@ -416,10 +420,32 @@ def crushed_ballast(rng, grain, patches):
     outline = np.clip((0.33 + 0.31 * size - hull) / 0.18, 0, 1)
     bevel = np.minimum(bevel, outline)
     bevel = bevel * bevel * (3 - 2 * bevel)
+    return bevel, value, relief, tilt, face, facet
+
+
+def crushed_ballast(rng, grain, patches):
+    cells = round(DETAIL_SPAN_M / BALLAST_CHIP_SPACING_M)
+    bevel, value, relief, tilt, face, facet = angular_chips(rng, cells)
     tint = 0.55 + (0.26 + 0.50 * value) * bevel + 0.055 * grain
     roughness = 0.97 - (0.025 + 0.07 * value) * bevel + 0.02 * grain
     height = bevel * (0.006 + 0.008 * relief + 0.004 * tilt * face - 0.004 * facet)
     return tint, roughness, height + 0.00028 * grain, 0.5 + 0.18 * patches
+
+
+def scree_gravel(rng, fine, grain, patches):
+    coarse, coarse_colour, relief, tilt, face, facet = angular_chips(rng, 56)
+    grit, grit_colour, grit_relief, *_ = angular_chips(rng, 121)
+    pockets = np.tanh(0.68 * patches + 0.40 * noise(rng, 39))
+    coarse *= 0.77 + 0.19 * pockets
+    grit *= (0.83 + 0.14 * pockets) * (1.0 - coarse)
+    tint = 0.83 + 0.10 * pockets + 0.055 * grain
+    tint += coarse * (0.20 + 0.38 * coarse_colour)
+    tint += grit * (0.12 + 0.22 * grit_colour)
+    roughness = 0.94 + 0.018 * patches - 0.078 * coarse - 0.052 * grit
+    height = coarse * (0.009 + 0.012 * relief + 0.009 * tilt * face - 0.007 * facet)
+    height += grit * (0.0025 + 0.004 * grit_relief) + 0.00065 * fine
+    macro = 0.50 + 0.18 * noise(rng, 23)
+    return tint, roughness, height, macro
 
 
 def summit_granite(rng, fine, grain):
@@ -553,6 +579,7 @@ def ground_detail(name):
         LIMESTONE_GLADES,
         WADI_SANDSTONE_DETAIL,
         WADI_FRACTURE_DETAIL,
+        SCREE_DETAIL,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -592,6 +619,8 @@ def ground_detail(name):
         macro = 0.48 + 0.18 * np.tanh(0.77 * noise(rng, 27) + 0.23 * patches)
     elif name == "rail ballast":
         tint, roughness, height, macro = crushed_ballast(rng, grain, patches)
+    elif name == SCREE_DETAIL:
+        tint, roughness, height, macro = scree_gravel(rng, fine, grain, patches)
     elif name == "compacted":
         wear = np.tanh(0.8 * patches + 0.55 * noise(rng, (29, 19)))
         exposed = np.clip(0.45 + 0.24 * wear + 0.32 * noise(rng, 6), 0, 1)

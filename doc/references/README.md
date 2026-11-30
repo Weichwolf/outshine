@@ -312,7 +312,9 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   zwischen Graspolstern und feinem Material. Das Panorama vom
   Kosciuszko-Gipfel zeigt, wie sich offene Flächen und Bewuchs am Hang
   verteilen. Die Aufnahmen dienen als Vergleich für Größe, Bodenkontakt
-  und Dichte der prozeduralen Steine in kartierten Geröllfeldern.
+  und Dichte der prozeduralen Steine sowie für die Körnung zwischen den
+  größeren Blöcken. Der befestigte Trittbereich der Wegaufnahme liefert
+  einen Vergleich für den Anschluss der natürlichen Seitenflächen.
   [Main Range Track, Feldaufnahmen vom November 2020](https://allthegearbutnoidea.blogspot.com/2020/11/mount-kosciuszko-via-main-range-track.html) ·
   [Panorama Richtung Rawson Pass](https://commons.wikimedia.org/wiki/File:View_from_Mt_Kosciuszko,_looking_towards_Rawson_Pass_-_panoramio.jpg)
 

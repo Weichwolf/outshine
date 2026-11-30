@@ -14,6 +14,7 @@ from outshine.materials.aeolian_sand import (
 from outshine.materials.deadwood import BARK as CAMELTHORN_BARK
 from outshine.materials.detail_coordinates import (
     METRES_PER_DEGREE,
+    VARIED_DETAILS,
     WARP_METRES,
     WAVE_STRETCH,
     WAVES,
@@ -23,6 +24,7 @@ from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.ground_detail import SURFACE_DETAIL, detail_scale, ground_detail
 from outshine.materials.palette import GROUND_BLENDS
 from outshine.terrain.granodiorite import cube_surface, rock_field
+from outshine.terrain.mapped_scree import SCREE_DETAIL
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
@@ -80,6 +82,29 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_scree_gravel_retains_edge_relief_without_coherent_repetitions(self):
+        self.assertEqual(SURFACE_DETAIL["scree"], SCREE_DETAIL)
+        self.assertIn(SCREE_DETAIL, VARIED_DETAILS)
+        span, _, relief_scale = detail_scale(SCREE_DETAIL)
+        detail = ground_detail(SCREE_DETAIL)
+        low, high = np.quantile(detail[..., 2], [0.05, 0.95]) * relief_scale
+        self.assertGreater(high - low, 0.012)
+        frame = DetailFrame.from_source(
+            SimpleNamespace(
+                lon=148.26835,
+                lat=-36.45821,
+                datum=2115.0,
+                metres=np.array([89545.0, 111132.0]),
+            )
+        )
+        for channel in (0, 2):
+            self.assertLess(
+                detail_correlation(
+                    frame, detail[..., channel], span, WAVE_STRETCH[0], (0.08, -0.11)
+                ),
+                0.10,
+            )
+
     def test_sandstone_exposure_is_supported_by_geology_and_terrain(self):
         atlas = SimpleNamespace(
             geology_indices={SANDSTONE_UNIT: 1},

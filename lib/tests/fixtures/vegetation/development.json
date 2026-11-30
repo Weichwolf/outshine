@@ -852,7 +852,9 @@
         "Kosciuszko-Stand",
         "Kosciuszko-ScreeShoulder",
         "Kosciuszko-ScreeEdge",
-        "Kosciuszko-ScreeStep"
+        "Kosciuszko-ScreeStep",
+        "Kosciuszko-ScreeDetail",
+        "Kosciuszko-ScreeDetailStep"
       ],
       "reference_photos": [
         {
@@ -870,7 +872,14 @@
           "url": "https://allthegearbutnoidea.blogspot.com/2020/11/mount-kosciuszko-via-main-range-track.html",
           "image_url": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhxYOrMQepY-yeZPgKR0WJMHDZFC162Y0p36ME_Zo31LfSNFzuIQkzyJ3KNfcO5DdA60yTiLMV3PKfu9S9qKQt_4o6ZUmsc1bSB9tHFPv_P0krOacmgxb5YlKGA6YFHeVMZS1fjFBClnlTL/s2048/P1190871.JPG",
           "sha256": "b1aaba7717fd3ca763b1e9d6a4a6dab0f2c8788c3c124410eed04f55238f9318",
-          "use": "Grey angular clasts and larger partly buried blocks alongside alpine cover and gravel on the summit route."
+          "use": "Regional slope-scale view of exposed rock and alpine ground cover near a late spring snowpatch."
+        },
+        {
+          "date": "2020-11-08",
+          "url": "https://allthegearbutnoidea.blogspot.com/2020/11/mount-kosciuszko-via-main-range-track.html",
+          "image_url": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEh5H8SjWeqFJEoJVmnM0VwYpZ83s3l-g2xipEJGW0o77dlF0AgTn6d6Ks4_wSKi5s7uwdOlacUVE3Myo0Ktx7hS_goBke29s9yNe4HKNH9CREH_RfrSASjRyzl6AAiNLQ1nAJnanSi00Jpb/s2048/P1190911.JPG",
+          "sha256": "20ad88836324ce75ec76e63b51c194f2ba96c48b34c8652055d99d915f0db613",
+          "use": "Near-ground reference for angular fragments between partly buried slabs and alpine tufts beside the trail. The surfaced tread and its grid indicate built infrastructure."
         }
       ],
       "habitat_references": [
@@ -880,12 +889,13 @@
       "checks": [
         "Keep alpine grass, short herbs and rock separate from woody land cover",
         "Check grade and continuity at the unpaved route shoulder",
-        "Compare detached clast scale and burial, fine debris and the edge of mapped scree in close and trail-level views."
+        "Compare detached clast scale and burial, fine debris and the edge of mapped scree in close and trail-level views.",
+        "Compare small angular debris and its continuity between two eye-level stations within the mapped scree."
       ],
       "evidence_gaps": [
         "The reference covers the same saddle from a different station",
         "Species abundance and snowpatch history near the path are unresolved",
-        "The close scree views use virtual stations beside the mapped deposit. The 2020 photograph supplies a regional scale and shape comparison without a published camera position."
+        "The close scree views use virtual stations at the edge and within the mapped deposit. The 2020 photographs supply regional scale, shape and substrate references without published camera positions."
       ],
       "walk": "Kosciuszko-Footpath"
     },

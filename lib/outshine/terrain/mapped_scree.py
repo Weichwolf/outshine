@@ -16,6 +16,7 @@ from outshine.terrain.sandstone_talus import (
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 
 SCREE_CLAST = "loose scree"
+SCREE_DETAIL = "scree gravel"
 SCREE_SURFACES = {
     name: f"{name} with scree" for name in ("ground", "grass", "meadow", "scrub")
 }
