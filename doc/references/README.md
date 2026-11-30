@@ -115,6 +115,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [WCVP](https://powo.science.kew.org/about-wcvp) ·
   [SoilGrids](https://docs.isric.org/globaldata/soilgrids/)
 
+- **Mikrorelief offener Böden**. Abban et al. unterscheiden Bodenkörner und
+  feine Aggregate von gröberen Schollen und dokumentieren die Höhenstreuung
+  selbst auf einer eingeebneten Versuchsfläche. Die Größenordnungen stützen
+  getrennte Reliefskalen für offenes Erdreich und verdichtete Wegsohlen.
+  Die Messwerte stammen aus einem landwirtschaftlichen Versuch und dienen
+  als Größenordnung für das Materialrezept.
+  [Abban et al., PDF](terrain/2017-abban-soil-microroughness.pdf) ·
+  [DOI](https://doi.org/10.5194/npg-24-569-2017)
+
 - **Savannen und Waldinseln in Los Fierros**. Die Feldbeschreibungen
   unterscheiden dichtes Cerradão, lockeres Campo Cerrado und saisonal
   überflutete Grasbestände. Fotos und Geländebeschreibungen dienen der

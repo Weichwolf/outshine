@@ -128,6 +128,11 @@ distribution of each band from the substrate and process. Litter curls
 and overlaps, shale splits along bedding, and sand shows loose grains and
 wind ripples where local conditions support them.
 
+On exposed soil, use separate scales for individual clods and broader
+deposits. Compaction reduces the relief while an unpaved tread retains the
+local substrate. Assess this scale separately from terrain grades, visible
+ruts and other features that require geometry.
+
 On unpaved paths that cross a substrate boundary, grade the tread along
 the solved route. Across the route, blend the worn surface into the same
 soil, sand and cover that the neighbouring terrain uses.
