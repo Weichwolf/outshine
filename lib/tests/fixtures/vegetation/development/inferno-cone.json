@@ -1,0 +1,84 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "utc": "2023-09-18T19:05:25Z",
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "inferno-cone-sources.json",
+  "places": [
+    {
+      "id": "InfernoCone-Trail",
+      "latitude": 43.4437821905518,
+      "longitude": -113.55306600515596,
+      "heading_deg": 125.9061948446152,
+      "pitch_deg": 0,
+      "support": "unpaved path"
+    },
+    {
+      "id": "InfernoCone-Rim",
+      "latitude": 43.443149,
+      "longitude": -113.55167,
+      "heading_deg": 136,
+      "pitch_deg": -14,
+      "support": "ground"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "InfernoCone-TrailStep",
+      "origin": "InfernoCone-Trail",
+      "offset_east_north_m": [
+        5.83184,
+        -4.22251
+      ]
+    }
+  ],
+  "terrain_detail_tiles": [
+    [
+      16,
+      12095,
+      23969
+    ],
+    [
+      16,
+      12095,
+      23970
+    ],
+    [
+      16,
+      12095,
+      23971
+    ],
+    [
+      16,
+      12096,
+      23969
+    ],
+    [
+      16,
+      12096,
+      23970
+    ],
+    [
+      16,
+      12096,
+      23971
+    ],
+    [
+      16,
+      12097,
+      23969
+    ],
+    [
+      16,
+      12097,
+      23970
+    ],
+    [
+      16,
+      12097,
+      23971
+    ]
+  ]
+}

@@ -76,6 +76,15 @@ from outshine.terrain.sandstone import (
     sandstone_weights,
 )
 from outshine.terrain.sandstone_talus import sandstone_talus
+from outshine.terrain.volcanic import (
+    VOLCANIC_BASE_MATERIALS,
+    VOLCANIC_BASES,
+    VOLCANIC_MATERIALS,
+    VOLCANIC_PATHS,
+    VOLCANIC_SURFACES,
+    volcanic_near,
+    volcanic_weights,
+)
 from outshine.transport.bridge_approach import APPROACH_SEARCH, bridge_approaches
 from outshine.transport.bridges import plan_water_crossings
 from outshine.transport.viaducts import local_viaducts
@@ -620,6 +629,7 @@ class ReferenceScene:
             substrate_breaks.append(self.sand_inner)
         if self.dry_pan is not None:
             substrate_breaks.extend((self.dry_pan.edge, self.dry_pan.inner_edge))
+        volcanic_trails = atlas is not None and volcanic_near(atlas, self.source, 250)
         self.local = assemble(
             self.source,
             250,
@@ -632,6 +642,7 @@ class ReferenceScene:
                 self.soil_surfaces is MOJAVE_SURFACES
                 or self.soil_surfaces is SONORAN_SURFACES
                 or self.evaporite_atlas is not None
+                or volcanic_trails
             ),
             blend_open_trails=not any(
                 (
@@ -646,6 +657,7 @@ class ReferenceScene:
                 )
             ),
             native_dirt=self.native_road_material in (EVAPORITE_ROAD, NATIVE_ROAD),
+            native_trails=volcanic_trails,
             dryland_tracks=self.native_road_material in DRY_TREAD_MATERIALS,
             sand_area=self.sand_area,
             substrate_breaks=substrate_breaks,
@@ -1163,7 +1175,10 @@ class ReferenceScene:
                 ):
                     mixed = SCREE_SURFACES.get(name)
                     exposure = self.scree_deposit if mixed else None
-            if exposure is not None and len(faces):
+            if exposure is None:
+                yield from self.volcanic_surfaces(name, vertices, faces)
+                continue
+            if len(faces):
                 points = np.asarray(vertices)
                 weights = exposure.sample(points[:, :2])
                 if mixed in SCREE_BLENDS:
@@ -1210,6 +1225,53 @@ class ReferenceScene:
             visible = points[used]
             self.substrate_blends[id(visible)] = weights[used]
             yield mixed, visible, indices.reshape(faces.shape)
+
+    @cached_property
+    def volcanic_exposures(self):
+        if self.open_cover is None:
+            return {}
+        atlas = self.open_cover.atlas
+        if not atlas.geology_forms.keys() & VOLCANIC_MATERIALS.keys():
+            return {}
+        window = raster_window(self.open_cover, "geology")
+        if window is None:
+            return {}
+        points, pitch, _ = window
+        return {
+            form: TerrainExposure(weights, points[0, 0], pitch)
+            for form, weights in volcanic_weights(atlas, self.source, points).items()
+        }
+
+    def volcanic_surfaces(self, name, vertices, faces):
+        if not len(faces) or name not in VOLCANIC_BASE_MATERIALS:
+            yield name, vertices, faces
+            return
+        ribbon = self.local.native_footpaths if name in VOLCANIC_PATHS else None
+        if name in VOLCANIC_PATHS and ribbon is None:
+            yield name, vertices, faces
+            return
+        for form, exposure in self.volcanic_exposures.items():
+            points = np.asarray(vertices)
+            triangles = np.asarray(faces)
+            weights = exposure.sample(points[:, :2])
+            exposed = (weights[triangles] > 0).any(axis=1)
+            if ribbon is not None:
+                centres = points[triangles, :2].mean(axis=1)
+                exposed &= shapely.intersects_xy(ribbon, *centres.T)
+            if exposed.any():
+                rock = triangles[exposed]
+                used, indices = np.unique(rock, return_inverse=True)
+                visible = points[used]
+                self.substrate_blends[id(visible)] = weights[used]
+                yield (
+                    VOLCANIC_SURFACES[form][name],
+                    visible,
+                    indices.reshape(rock.shape),
+                )
+                if exposed.all():
+                    return
+                faces = triangles[~exposed]
+        yield name, vertices, faces
 
     @cached_property
     def sandstone_unit(self):
@@ -1580,6 +1642,7 @@ class ReferenceScene:
             or name in EVAPORITE_BLENDS
             or name in GLADE_BLENDS
             or name in SCREE_BLENDS
+            or name in VOLCANIC_BASES
         ):
             return self.substrate_blends[id(vertices)]
         if name in NATIVE_SOIL_ROADS:

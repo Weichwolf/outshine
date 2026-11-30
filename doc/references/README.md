@@ -390,6 +390,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Feldaufnahmen aus dem Reservat](https://enu.kz/en/news/5020) ·
   [Ufer des Sultankeldy-Sees](https://guide.kz/files/SaryarkaGB_RU.pdf#page=45)
 
+- **Schlackenkegel und Basaltflächen**. Die geologische Karte des Inferno
+  Cone unterscheidet Schlackenkegel von Lavaflüssen. In der NPS-Aufnahme
+  liegt der Weg im selben dunklen Material wie seine Umgebung. Das
+  INEGI-Blatt H1201 grenzt älteren und jüngeren Basalt von Schwemmland
+  und Dünensand ab und dient als regionaler Untergrundhinweis für El Pinacate.
+  [NPS, Inferno Cone 1:24.000](https://irma.nps.gov/DataStore/Reference/Profile/2306759) ·
+  [Datierte Aufnahme vom Inferno Cone](https://commons.wikimedia.org/wiki/File:View_from_Inferno_Cone_in_Craters_of_the_Moon_National_Monument_and_Preserve,_Idaho,_US.jpg) ·
+  [INEGI, Blatt H1201 1:250.000](https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/geografia/tematicas/Geologia_hist/1_250_000/702825675424_s.zip)
+
 - **Fahrspuren, Lava und Dünensand in El Pinacate**. Die Aufnahme am
   Tecolote zeigt verdichtete Spuren im dunklen vulkanischen Schutt.
   Die Bilder bei Schuk Toak zeigen dunkle Lavazungen, eingetragenen

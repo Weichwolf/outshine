@@ -10,6 +10,7 @@ import numpy as np
 import shapely
 from outshine.terrain.limestone_glade import glade_exposure_weights, open_glade_mask
 from outshine.terrain.sandstone import WADI_SANDSTONE_UNIT
+from outshine.terrain.volcanic import BASALT_FORM, SCORIA_FORM, volcanic_weights
 from outshine.vegetation.atlas import (
     COMMUNITY_DTYPE,
     NO_SOIL,
@@ -28,6 +29,26 @@ from lib.tests.fixtures.vegetation.build_atlas import wadi_surfaces
 
 
 class VegetationAtlasTest(unittest.TestCase):
+    def test_volcanic_forms_respect_contact_and_open_cover(self):
+        axis = np.arange(72) - 36
+        x, y = np.meshgrid(axis, axis)
+        source = SimpleNamespace(lon=0, lat=0, metres=np.array([1, 1]))
+        atlas = SimpleNamespace(
+            geology_cells=lambda lat, lon: np.select(
+                (lon < -10, lon > 10), (3, 4), default=6
+            ),
+            land_cells=lambda lat, lon: (np.where(lat < 10, 60, 10), None),
+            geology_forms={SCORIA_FORM: (3,), BASALT_FORM: (4,)},
+        )
+        forms = volcanic_weights(atlas, source, np.stack((x, y), axis=-1))
+        scoria, basalt = forms[SCORIA_FORM], forms[BASALT_FORM]
+        self.assertEqual(scoria[30, 12], 1)
+        self.assertEqual(basalt[30, 60], 1)
+        self.assertEqual(scoria[30, 36] + basalt[30, 36], 0)
+        self.assertEqual(scoria[57, 12] + basalt[57, 60], 0)
+        self.assertTrue(0 < scoria[30, 25] < 1)
+        self.assertTrue(0 < basalt[30, 47] < 1)
+
     def test_wadi_interpretation_distinguishes_the_valley_from_nearby_outcrops(self):
         valley = Point(35.413358, 29.55771)
         rock = Point(35.410281, 29.560131)

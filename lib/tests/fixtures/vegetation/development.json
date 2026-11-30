@@ -2386,6 +2386,54 @@
         "The photographs are elevated valley views. Camera poses and exact tyre dimensions are unavailable. The reference renders use separate pedestrian viewpoints on and next to the mapped track.",
         "OpenFreeMap marks the route as unpaved. The snapshot supplies neither tyre spacing nor the exact path and plant cover on the photo date."
       ]
+    },
+    {
+      "id": "us-craters-of-the-moon-inferno-cone",
+      "continent": "North America",
+      "name": "Inferno Cone, Craters of the Moon",
+      "partition": "development",
+      "stratum": "Volcanic cinder cone, loose scoria trail and lava-field contact",
+      "latitude": 43.4437821905518,
+      "longitude": -113.55306600515596,
+      "capture": "development/inferno-cone.json",
+      "views": [
+        "InfernoCone-Trail",
+        "InfernoCone-TrailStep",
+        "InfernoCone-Rim"
+      ],
+      "reference_photos": [
+        {
+          "date": "2013-02-22",
+          "url": "https://commons.wikimedia.org/wiki/File:Inferno_Cone_is_the_most_famous_volcano_in_the_park._Visitors_can_hike_the_0.2_mile_trail_to_the_summit_located_164_feet_above_(2c507883-e284-b04a-0901-b9b8f8a475b6).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/2b/Inferno_Cone_is_the_most_famous_volcano_in_the_park._Visitors_can_hike_the_0.2_mile_trail_to_the_summit_located_164_feet_above_%282c507883-e284-b04a-0901-b9b8f8a475b6%29.jpg",
+          "sha256": "ffaba878f38ab707dcc3e11d89eb427c0cee9a96166de9bdc1f832d9c79f424d",
+          "use": "National Park Service field reference for dark continuous cinders, sparse plants and the unpaved hiking line on the cone. The separate loop road is surfaced."
+        },
+        {
+          "date": "2023-09-18",
+          "url": "https://commons.wikimedia.org/wiki/File:View_from_Inferno_Cone_in_Craters_of_the_Moon_National_Monument_and_Preserve,_Idaho,_US.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/7e/View_from_Inferno_Cone_in_Craters_of_the_Moon_National_Monument_and_Preserve%2C_Idaho%2C_US.jpg",
+          "sha256": "4bd21aa8bdca541874cccfae5b1461af8f924859243f26d1ee2e5acf20c3f761",
+          "camera": {
+            "latitude": 43.443149,
+            "longitude": -113.55167
+          },
+          "use": "Geotagged summit photograph by Clyde Charles Brown. Compare cinder colour, coarse debris, and the sparse cover and near-to-distant transitions across the lava field."
+        }
+      ],
+      "habitat_references": [
+        "https://irma.nps.gov/DataStore/Reference/Profile/2306759",
+        "https://www.nps.gov/places/inferno-cone.htm",
+        "https://www.nps.gov/articles/nps-geodiversity-atlas-craters-of-the-moon-national-monument-preserve-idaho.htm"
+      ],
+      "checks": [
+        "Compare loose dark cinders and the compacted hiking surface at two uphill stations 7.2 m apart.",
+        "Compare the transition from mapped cinder cone to the separate lava flows and paved road from the summit."
+      ],
+      "evidence_gaps": [
+        "The 1:24,000 map distinguishes cone and flow units. The park source estimates horizontal accuracy of 12.2 m. It does not map individual stones or the exact trail edge.",
+        "The uphill cameras use separate points on the modern mapped trail. The summit view uses the published photo coordinates with an estimated heading and pitch. The rendering time uses the summit photo date and time."
+      ]
     }
   ]
 }

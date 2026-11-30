@@ -692,6 +692,7 @@
         "https://whc.unesco.org/document/205111#page=36",
         "https://conanp.gob.mx/conanp/dominios/pinacate1/centro_de_visitantes.php",
         "https://volcano.si.edu/volcano.cfm?vn=341001",
+        "https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/geografia/tematicas/Geologia_hist/1_250_000/702825675424_s.zip",
         "https://portal.opentopography.org/datasetMetadata?otCollectionID=OT.052018.32612.1"
       ],
       "checks": [
@@ -701,13 +702,13 @@
       ],
       "assessment": {
         "status": "open",
-        "summary": "The track through mapped sand keeps its local sand colour and shows two shallow ruts. The Tecolote track is a uniform dark strip with hard edges. The Ives station misses the dark lava and light sand mosaic, and the dune station shows much less surface relief and sparse scrub variation than the field photos."
+        "summary": "The Tecolote wheel lanes share the mapped basalt substrate with their surroundings. The sand track retains two shallow ruts in the local sand. The ground near Ives now darkens where the geology maps basalt. The fractured lava shapes, narrow sand pockets, dune relief and shrub distribution still differ from the field photographs."
       },
       "evidence_gaps": [
         "The Flickr date is the publication date and the March 2016 photos are assigned the route's upload day. Individual camera coordinates, headings and exposure are unavailable. The reference images represent nearby habitat and substrate, with daylight and sky approximated in the captures.",
         "At the selected Tecolote station the snapshot gives the route class and omits its surface. The Schuk Toak comparison track has an unpaved surface and lies in a mapped sand polygon. The March photo shows use by pedestrians on a separate nearby trail.",
         "Mapterhorn detail is available at zoom 13 for the captures. The surveyed OpenTopography cone model is a regional geology reference and is not a scene input. Tested zooms 14 through 17 returned no tiles at the captures.",
-        "The capture does not carry a mapped basalt inventory or a plant census. Fine lava block positions, rut depths and actual vegetation density remain unmeasured."
+        "INEGI sheet H1201 gives the regional basalt, alluvium and aeolian units at 1:250,000. It does not resolve scoria depth, individual lava blocks or small sand pockets. Rut depths and actual vegetation density remain unmeasured."
       ]
     },
     {"id": "whc-1061", "continent": "North America", "partition": "holdout", "stratum": "Seasonally dry tropical forest", "name": "Ancient Maya City and Protected Tropical Forests of Calakmul, Campeche", "countries": ["MX"], "latitude": 18.0530277778, "longitude": -89.7372833333, "source_id": "1061"},

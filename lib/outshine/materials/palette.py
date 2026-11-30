@@ -41,6 +41,14 @@ from outshine.terrain.sandstone import (
     WADI_SANDSTONE_DETAIL,
     WADI_SANDSTONE_SURFACES,
 )
+from outshine.terrain.volcanic import (
+    BASALT_GROUND,
+    BASALT_TREAD,
+    SCORIA_GROUND,
+    SCORIA_TREAD,
+    VOLCANIC_BASES,
+    VOLCANIC_BLENDS,
+)
 from outshine.vegetation.eastern_redcedar import REDCEDAR
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
 from outshine.water.surveyed_reef import (
@@ -271,6 +279,9 @@ SURFACES[NATIVE_TREAD] = (SURFACES["ground"][0], 0.88)
 for soil, road in DRY_ROAD_MATERIALS.items():
     SURFACES[road] = SURFACES[DRY_TREAD_MATERIALS[road]] = SURFACES[soil]
 SURFACES[OPEN_SOIL_FOOTPATH] = SURFACES["unpaved path"]
+SURFACES[SCORIA_GROUND] = SURFACES[SCORIA_TREAD] = ((0.066, 0.052, 0.047), 0.94)
+SURFACES[BASALT_GROUND] = SURFACES[BASALT_TREAD] = ((0.058, 0.050, 0.046), 0.90)
+SURFACES.update({mixed: SURFACES[base] for mixed, base in VOLCANIC_BASES.items()})
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
 METALLIC = {"rail head": 1.0}
@@ -283,6 +294,7 @@ GROUND_BLENDS = {
     **EVAPORITE_BLENDS,
     **GLADE_BLENDS,
     **SCREE_BLENDS,
+    **VOLCANIC_BLENDS,
     NATIVE_ROAD: NATIVE_TREAD,
     **DRY_TREAD_MATERIALS,
     EVAPORITE_ROAD: EVAPORITE_TREAD,

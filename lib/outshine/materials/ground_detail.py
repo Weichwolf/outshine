@@ -44,6 +44,13 @@ from outshine.terrain.sandstone import (
     WADI_SANDSTONE_DETAIL,
     WADI_SANDSTONE_SURFACES,
 )
+from outshine.terrain.volcanic import (
+    BASALT_GROUND,
+    BASALT_TREAD,
+    SCORIA_GROUND,
+    SCORIA_TREAD,
+    VOLCANIC_BASES,
+)
 from outshine.vegetation.eastern_redcedar import REDCEDAR
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import (
@@ -61,11 +68,13 @@ BARK_BOX_BLEND = 0.35
 CANOPY_DETAIL = "regional canopy"
 CROWN_DETAIL = "crown sprays"
 MEADOW_DETAIL = "meadow canopy"
+VOLCANIC_GRAVEL_DETAIL = "volcanic gravel"
 PLANAR_DETAILS = (CANOPY_DETAIL, MEADOW_DETAIL)
 # Retain the broad stains after fine grain and partings lose screen coverage.
 FINE_DETAIL_FADE_M = {
     EVAPORITE_GROUND: 24.0,
     SCREE_DETAIL: 42.0,
+    VOLCANIC_GRAVEL_DETAIL: 35.0,
     WADI_SANDSTONE_DETAIL: 145.0,
 }
 DETAIL_SCALES = {
@@ -77,6 +86,7 @@ DETAIL_SCALES = {
     BARK: (1.64, 9.7, 0.021),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
     SCREE_DETAIL: (4.72, 37.9, 0.043),
+    VOLCANIC_GRAVEL_DETAIL: (3.92, 34.7, 0.028),
     "sidewalk concrete": (2.67, 33.2, 0.012),
     BED_MATERIAL: (0.81, 17.9, 0.009),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
@@ -123,6 +133,10 @@ SURFACE_RELIEF = {
     "mojave unpaved road": 0.64,
     "sonoran gravelly soil": 0.78,
     "sonoran footpath": 0.62,
+    SCORIA_GROUND: 0.78,
+    SCORIA_TREAD: 0.38,
+    BASALT_GROUND: 1.28,
+    BASALT_TREAD: 0.43,
 }
 SIZE = 512
 
@@ -166,6 +180,10 @@ SURFACE_DETAIL = {
     "granodiorite rock": "granodiorite",
     "scree": SCREE_DETAIL,
     SCREE_CLAST: "granodiorite",
+    SCORIA_GROUND: VOLCANIC_GRAVEL_DETAIL,
+    SCORIA_TREAD: VOLCANIC_GRAVEL_DETAIL,
+    BASALT_GROUND: VOLCANIC_GRAVEL_DETAIL,
+    BASALT_TREAD: VOLCANIC_GRAVEL_DETAIL,
     LIMESTONE_GLADES: LIMESTONE_GLADES,
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
     WADI_SANDSTONE_DETAIL: WADI_SANDSTONE_DETAIL,
@@ -240,6 +258,11 @@ for soil, road in DRY_ROAD_MATERIALS.items():
     relief = SURFACE_RELIEF.get(soil, 1.0)
     SURFACE_RELIEF[road] = relief
     SURFACE_RELIEF[tread] = 0.37 * relief
+for mixed, base in VOLCANIC_BASES.items():
+    if base in SURFACE_DETAIL:
+        SURFACE_DETAIL[mixed] = SURFACE_DETAIL[base]
+    if base in SURFACE_RELIEF:
+        SURFACE_RELIEF[mixed] = SURFACE_RELIEF[base]
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
@@ -463,6 +486,22 @@ def scree_gravel(rng, fine, grain, patches):
     return tint, roughness, height, macro
 
 
+def volcanic_gravel(rng, fine, grain, patches):
+    chips, pigment, relief, tilt, face, facet = angular_chips(rng, 61)
+    grit, grit_pigment, grit_relief, *_ = angular_chips(rng, 143)
+    drifts = np.tanh(0.56 * noise(rng, 34) + 0.36 * patches)
+    coarse = np.clip((relief + 0.32 * drifts - 0.29) * 2.1, 0, 1)
+    chips *= coarse
+    grit *= (0.54 + 0.20 * drifts) * (1 - chips)
+    tint = 0.89 + 0.16 * drifts + 0.06 * grain
+    tint += chips * (0.43 * pigment - 0.24) + grit * (0.24 * grit_pigment - 0.11)
+    roughness = 0.93 + 0.025 * drifts - 0.034 * chips - 0.020 * grit
+    height = chips * (0.004 + 0.013 * relief + 0.006 * tilt * face - 0.003 * facet)
+    height += grit * (0.0012 + 0.0037 * grit_relief) + 0.00075 * fine
+    macro = 0.50 + 0.15 * noise(rng, (19, 23))
+    return tint, roughness, height, macro
+
+
 def summit_granite(rng, fine, grain):
     joints = np.zeros_like(fine)
     for direction, age in (((43, 10), 1.0), ((11, 32), 0.62)):
@@ -595,6 +634,7 @@ def ground_detail(name):
         WADI_SANDSTONE_DETAIL,
         WADI_FRACTURE_DETAIL,
         SCREE_DETAIL,
+        VOLCANIC_GRAVEL_DETAIL,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -636,6 +676,8 @@ def ground_detail(name):
         tint, roughness, height, macro = crushed_ballast(rng, grain, patches)
     elif name == SCREE_DETAIL:
         tint, roughness, height, macro = scree_gravel(rng, fine, grain, patches)
+    elif name == VOLCANIC_GRAVEL_DETAIL:
+        tint, roughness, height, macro = volcanic_gravel(rng, fine, grain, patches)
     elif name == "compacted":
         wear = np.tanh(0.8 * patches + 0.55 * noise(rng, (29, 19)))
         exposed = np.clip(0.45 + 0.24 * wear + 0.32 * noise(rng, 6), 0, 1)

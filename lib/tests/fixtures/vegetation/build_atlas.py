@@ -24,6 +24,7 @@ import shapely
 from outshine.places.sources import tile_geography
 from outshine.terrain.evaporite import EVAPORITE_UNIT
 from outshine.terrain.sandstone import SANDSTONE_UNIT, WADI_SANDSTONE_UNIT
+from outshine.terrain.volcanic import BASALT_FORM, SCORIA_FORM
 from outshine.vegetation.atlas import (
     CELLS_PER_DEGREE,
     NO_SOIL,
@@ -131,6 +132,36 @@ JOTR_GEOLOGY = {
     "bounds_wgs84": JOTR_EXTENT.bounds,
     "table": "JOTR_Geologic_Units",
     "crs": "EPSG:26911",
+}
+INFERNO_EXTENT = box(-113.625875, 43.374904, -113.500846, 43.499922)
+INFERNO_GEOLOGY = {
+    "url": "https://irma.nps.gov/DataStore/DownloadFile/711283?Reference=2306759",
+    "metadata_url": "https://irma.nps.gov/DataStore/Reference/Profile/2306759",
+    "release": "NPS Geologic Resources Inventory INCO GeoPackage 2024",
+    "attribution": "National Park Service, after Kuntz, Lefebvre and Champion (USGS GQ-1632)",
+    "license": "Public NPS GeoPackage. See publication metadata for use limitations.",
+    "sha256": "fe5cffbeaf3c29d9b249dd15aee06606da86ca868af83d4d8a196f5b716ff83e",
+    "bounds_wgs84": INFERNO_EXTENT.bounds,
+    "table": "INCO_Geologic_Units",
+    "crs": "EPSG:26912",
+    "map_scale": 24000,
+    "horizontal_accuracy_m": 12.2,
+}
+PINACATE_GEOLOGY_EXTENT = box(-114, 31, -112, 32)
+PINACATE_GEOLOGY = {
+    "url": (
+        "https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/"
+        "bvinegi/productos/geografia/tematicas/Geologia_hist/1_250_000/702825675424_s.zip"
+    ),
+    "metadata_url": "https://www.inegi.org.mx/programas/geol/",
+    "release": "INEGI Geología Serie I, H1201 Puerto Peñasco, 2017 archive",
+    "attribution": "Instituto Nacional de Estadística y Geografía (INEGI), Mexico",
+    "license": "Términos de Libre Uso de la Información del INEGI",
+    "license_url": "https://www.inegi.org.mx/inegi/terminos.html",
+    "sha256": "5b740bfa9945cac31e830fd6990e9abd04183930ec715eb7b1e6d256f513591d",
+    "bounds_wgs84": PINACATE_GEOLOGY_EXTENT.bounds,
+    "map_scale": 250000,
+    "crs": "EPSG:26712",
 }
 KAKADU_GEOLOGY_EXTENT = box(132.90, -12.47, 133.04, -12.35)
 KAKADU_GEOLOGY = {
@@ -695,26 +726,35 @@ def jotr_geology(cache, keys, fetch):
     if region.is_empty or region.area == 0:
         return [], [], {}
     archive = pinned_source(cache, "jotr-geology-gpkg.zip", JOTR_GEOLOGY, fetch)
-    crs = JOTR_GEOLOGY["crs"]
+    units, polygons = gri_geology_polygons(
+        archive, "jotr_geology.gpkg", JOTR_GEOLOGY, "JOTR", region
+    )
+    records, shapes = geology_records(units, polygons, "JOTR-GRI", 0, {})
+    return records, shapes, {"jotr_geology": JOTR_GEOLOGY}
+
+
+def gri_geology_polygons(archive, member, metadata, unit_prefix, region):
+    crs = metadata["crs"]
+    table = metadata["table"]
     west, south, east, north = transform_bounds("EPSG:4326", crs, *region.bounds)
     polygons = []
     with (
         TemporaryDirectory() as directory,
         ZipFile(archive) as package,
     ):
-        path = Path(package.extract("jotr_geology.gpkg", directory))
+        path = Path(package.extract(member, directory))
         with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as database:
             rows = database.execute(
-                """
+                f"""
                 select Unit_Symbol, Unit_Name, Major_Lithology
-                from JOTR_Geologic_Unit_Information_Table_short_version
+                from {unit_prefix}_Geologic_Unit_Information_Table_short_version
                 """
             )
             units = {symbol: (name, lithology) for symbol, name, lithology in rows}
             rows = database.execute(
-                """
-                select Unit_Symbol, Shape from JOTR_Geologic_Units where OBJECTID in (
-                    select id from rtree_JOTR_Geologic_Units_Shape
+                f"""
+                select Unit_Symbol, Shape from {table} where OBJECTID in (
+                    select id from rtree_{table}_Shape
                     where minx < ? and maxx > ? and miny < ? and maxy > ?
                 )
                 """,
@@ -726,19 +766,80 @@ def jotr_geology(cache, keys, fetch):
                 polygon = shapely.make_valid(shape(projected)).intersection(region)
                 if polygon.area > 0:
                     polygons.append((polygon, symbol))
+    return units, polygons
+
+
+def geology_records(units, polygons, namespace, offset, forms):
     symbols = sorted({symbol for _, symbol in polygons})
-    indices = {symbol: index for index, symbol in enumerate(symbols, 1)}
+    indices = {symbol: index for index, symbol in enumerate(symbols, offset + 1)}
     records = []
     for symbol in symbols:
         name, lithology = units[symbol]
-        records.append(
-            {"map_unit": f"JOTR-GRI:{symbol}", "label": name, "lithology": lithology}
-        )
+        record = {
+            "map_unit": f"{namespace}:{symbol}",
+            "label": name,
+            "lithology": lithology,
+        }
+        if symbol in forms:
+            record["surface_form"] = forms[symbol]
+        records.append(record)
     return (
         records,
         [(polygon, indices[symbol]) for polygon, symbol in polygons],
-        {"jotr_geology": JOTR_GEOLOGY},
     )
+
+
+def inferno_geology(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(INFERNO_EXTENT) for key in keys]
+    )
+    if region.area == 0:
+        return [], [], {}
+    archive = pinned_source(cache, "inco-geology-gpkg.zip", INFERNO_GEOLOGY, fetch)
+    units, polygons = gri_geology_polygons(
+        archive, "inco_geology.gpkg", INFERNO_GEOLOGY, "COTM", region
+    )
+    # The survey identifies loose cinders on these cones. Keep flow units and
+    # the separate ash overlay distinct from the cone material.
+    forms = dict.fromkeys(
+        ("Qc1", "Qca1", "Qca3", "Qca4", "Qca5", "Qcc3", "Qcd1"), SCORIA_FORM
+    )
+    records, shapes = geology_records(units, polygons, "INCO-GRI", offset, forms)
+    return records, shapes, {"inferno_geology": INFERNO_GEOLOGY}
+
+
+def pinacate_geology(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(PINACATE_GEOLOGY_EXTENT) for key in keys]
+    )
+    if region.area == 0:
+        return [], [], {}
+    archive = pinned_source(cache, "inegi-h1201-geology.zip", PINACATE_GEOLOGY, fetch)
+    crs = PINACATE_GEOLOGY["crs"]
+    query = transform_bounds("EPSG:4326", crs, *region.bounds)
+    units, polygons = {}, []
+    with ZipFile(archive) as package:
+        data = io.BytesIO(package.read("conjunto_de_datos/cdgv_1_250_000_serie1.zip"))
+    with ZipFile(data) as package:
+        files = {
+            suffix: io.BytesIO(package.read(f"h1201pg.{suffix}"))
+            for suffix in ("shp", "shx", "dbf")
+        }
+    with shapefile.Reader(**files, encoding="latin1") as layer:
+        for row in layer.iterShapeRecords(bbox=query):
+            if row.shape.shapeType == shapefile.NULL:
+                continue
+            projected = transform_geom(crs, "EPSG:4326", row.shape.__geo_interface__)
+            polygon = shapely.make_valid(shape(projected)).intersection(region)
+            if polygon.area <= 0:
+                continue
+            symbol, kind = row.record["CLAVE"], row.record["TIPO"]
+            units[symbol] = kind, kind
+            polygons.append((polygon, symbol))
+    records, shapes = geology_records(
+        units, polygons, "INEGI-H1201", offset, {"Q(B)": BASALT_FORM}
+    )
+    return records, shapes, {"pinacate_geology": PINACATE_GEOLOGY}
 
 
 def kakadu_geology(cache, keys, fetch, offset):
@@ -1017,6 +1118,18 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology_records.extend(wadi_records)
     geology.extend(wadi_shapes)
     geology_sources.update(wadi_sources)
+    inferno_records, inferno_shapes, inferno_sources = inferno_geology(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(inferno_records)
+    geology.extend(inferno_shapes)
+    geology_sources.update(inferno_sources)
+    pinacate_records, pinacate_shapes, pinacate_sources = pinacate_geology(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(pinacate_records)
+    geology.extend(pinacate_shapes)
+    geology_sources.update(pinacate_sources)
     sand_deposits.extend(wadi_deposits)
     with ThreadPoolExecutor(max_workers=6) as pool:
         tiles = dict(

@@ -135,6 +135,7 @@ class GeologyObservation:
     map_unit: str
     label: str
     lithology: str
+    surface_form: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,6 +225,11 @@ class VegetationAtlas:
         self.geology_indices = {
             row.map_unit: index for index, row in enumerate(self.geology[1:], 1)
         }
+        forms = {}
+        for index, row in enumerate(self.geology[1:], 1):
+            if row.surface_form is not None:
+                forms.setdefault(row.surface_form, []).append(index)
+        self.geology_forms = {form: tuple(indices) for form, indices in forms.items()}
         self._density_classes = np.array(
             [0, *(row.density_class for row in self.observations[1:])], dtype=np.uint8
         )

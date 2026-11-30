@@ -744,6 +744,7 @@ def ground_surfaces(
     blend_mineral_trails=False,
     blend_open_trails=False,
     native_dirt=False,
+    native_trails=False,
     dryland_tracks=False,
     sand_area=None,
     substrate_breaks=(),
@@ -1660,7 +1661,7 @@ def ground_surfaces(
         if not edges.is_empty:
             meshes.mineral_trail_edges = edges
             breaks.append(edges.buffer(width, quad_segs=4).boundary.intersection(trail))
-        if native_dirt and not trail.is_empty:
+        if native_dirt or native_trails:
             meshes.native_footpaths = native_footpaths(paved, trail)
             if not meshes.native_footpaths.is_empty:
                 breaks.append(meshes.native_footpaths.boundary)
@@ -1833,6 +1834,7 @@ def assemble(
     blend_mineral_trails=False,
     blend_open_trails=False,
     native_dirt=False,
+    native_trails=False,
     dryland_tracks=False,
     sand_area=None,
     substrate_breaks=(),
@@ -2113,6 +2115,7 @@ def assemble(
         blend_mineral_trails=blend_mineral_trails,
         blend_open_trails=blend_open_trails,
         native_dirt=native_dirt,
+        native_trails=native_trails,
         dryland_tracks=dryland_tracks,
         sand_area=sand_area,
         substrate_breaks=substrate_breaks,

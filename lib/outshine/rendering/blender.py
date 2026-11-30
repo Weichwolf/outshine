@@ -112,6 +112,7 @@ from outshine.terrain.sandstone import (
     WADI_FRACTURE_DETAIL,
     bedding_phase,
 )
+from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
@@ -937,6 +938,7 @@ def render(place, config, args):
             collection=geometry,
             smooth=name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, *REEF_BED_MATERIALS)
             or name in NATIVE_SOIL_ROADS
+            or name in VOLCANIC_TRACK_BLENDS
             or name in SAND_RUT_BASES
             or name in SANDSTONE_BLENDS
             or name.endswith(" rock")

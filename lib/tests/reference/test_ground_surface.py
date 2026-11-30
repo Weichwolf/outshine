@@ -35,6 +35,11 @@ from outshine.terrain.native_tracks import (
     TYRE_OFFSET_M,
 )
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
+from outshine.terrain.volcanic import (
+    BASALT_FORM,
+    BASALT_GROUND,
+    VOLCANIC_SURFACES,
+)
 from outshine.vegetation.woodland import woodland_surface
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
@@ -44,6 +49,29 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_volcanic_footpaths_use_only_native_ribbons(self):
+        scene = SimpleNamespace(
+            local=SimpleNamespace(native_footpaths=box(-1, -1, 2, 2)),
+            volcanic_exposures={
+                BASALT_FORM: SimpleNamespace(sample=lambda points: np.ones(len(points)))
+            },
+            substrate_blends={},
+        )
+        vertices = np.array(
+            [[0, 0, 0], [1, 0, 0], [0, 1, 0], [3, 0, 0], [4, 0, 0], [3, 1, 0]]
+        )
+        faces = np.array([[0, 1, 2], [3, 4, 5]])
+        mixed, original = ReferenceScene.volcanic_surfaces(
+            scene, "unpaved path", vertices, faces
+        )
+        materials = VOLCANIC_SURFACES[BASALT_FORM]
+        self.assertEqual(mixed[0], materials["unpaved path"])
+        self.assertEqual(original[0], "unpaved path")
+        np.testing.assert_array_equal(original[2], faces[1:])
+        road = DRY_ROAD_MATERIALS["ground"]
+        self.assertEqual(GROUND_BLENDS[materials[road]], BASALT_GROUND)
+        self.assertEqual(GROUND_BLENDS[materials["ground"]], BASALT_GROUND)
+
     def test_dryland_native_tracks_share_the_ground_and_preserve_mapped_surfaces(self):
         def route(offset, **tags):
             return "transportation", LineString([(-10, offset), (10, offset)]), tags
