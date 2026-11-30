@@ -14,8 +14,9 @@ from outshine.transport.covered_waterways import (
     CoveredWaterway,
 )
 from outshine.transport.road_bridge_networks import face_height, surface_overlay
+from outshine.transport.waterway_shore import draw_bank
 from outshine.water.optics import BED_MATERIAL
-from outshine.world.mesh import assemble
+from outshine.world.mesh import Meshes, assemble
 from outshine.world.scene import support_height
 from shapely.geometry import LineString
 
@@ -37,6 +38,20 @@ def crossing(*streams, grade=0.02, roads=(0,), route=None, height=None):
 
 
 class CoveredWaterwayTest(unittest.TestCase):
+    def test_tapered_bank_retains_the_vertical_transition_at_a_portal(self):
+        toe = np.array([[0, 0, -1], [4, 0, -1]], dtype=float)
+        crest = np.array([[0, 0, 0], [4, 2, 0]], dtype=float)
+        ground = SimpleNamespace(heights=lambda xy: np.zeros(len(xy)))
+        meshes = Meshes()
+        draw_bank(meshes, [(toe, crest)], reverse=False, ground=ground, depth=0.12)
+        vertices, faces = map(np.asarray, meshes["ground"])
+        triangles = vertices[faces]
+        normals = np.cross(
+            triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]
+        )
+        vertical = normals[abs(normals[:, 2]) < 1e-10]
+        self.assertAlmostEqual(np.linalg.norm(vertical, axis=1).sum(), np.hypot(4, 2))
+
     def test_connected_water_below_an_uncut_road(self):
         before = stream((-18, 0), (-3, 0))
         after = stream((3, 0), (19, 0))
