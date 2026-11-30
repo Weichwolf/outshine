@@ -718,6 +718,46 @@ class BridgeJunctionTest(unittest.TestCase):
         road = indexed_surface_elevations(model["road"])
         np.testing.assert_allclose(road(np.c_[x, np.zeros(len(x))]), 2.0, atol=1e-6)
 
+    def test_sidewalk_grade_limit_follows_the_mapped_turn_at_a_bridgehead(self):
+        water = box(-16, -30, 16, 30)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        footway = {"class": "path", "subclass": "footway"}
+        road = {"class": "primary"}
+        approach = LineString([(21, 5), (27, 19), (39, 24)])
+        source = SimpleNamespace(
+            height=lambda xy: (
+                2.0
+                + 0.20
+                * np.clip(xy[:, 1] - 11, 0, 8)
+                * np.clip((xy[:, 0] - 21) / 4, 0, 1)
+            ),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", water, {}),
+                ("transportation", box(-20, -7, 20, 7), bridge | {"class": "bridge"}),
+                ("transportation", LineString([(-20, 0), (20, 0)]), road | bridge),
+                ("transportation", LineString([(-36, 0), (-20, 0)]), road),
+                ("transportation", LineString([(20, 0), (36, 0)]), road),
+                ("transportation", LineString([(-21, 5), (21, 5)]), footway | bridge),
+                ("transportation", LineString([(-36, 5), (-21, 5)]), footway),
+                ("transportation", approach, footway),
+            ],
+        )
+        model = assemble(source, 45, water_plan=[WaterBody(water, 0.0)])
+        sidewalk = indexed_surface_elevations(model["sidewalk"])
+        distance = np.linspace(3, 14, 111)
+        for offset in (-0.6, 0, 0.6):
+            trace = shapely.offset_curve(approach, offset)
+            xy = shapely.get_coordinates(
+                shapely.line_interpolate_point(trace, distance)
+            )
+            z = sidewalk(xy)
+            self.assertTrue(np.isfinite(z).all())
+            self.assertLessEqual(np.abs(np.diff(z)).max() / 0.10, 0.08001)
+
     def test_pedestrian_polygons_keep_their_deck_without_using_a_lower_plaza(self):
         deck = box(-10, -4, 10, 4)
         path = LineString([(-10, 0), (10, 0)])

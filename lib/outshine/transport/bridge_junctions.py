@@ -400,12 +400,15 @@ def bank_constraints(crossings, endpoints, routes, roads, trams):
                 continue
             openings = tuple(route_bank_edges(crossing, route, width, endpoints[mode]))
             if all(openings):
-                contacts.extend(edge for bank in openings for edge in bank)
+                gates = [edge for bank in openings for edge in bank]
+                contacts.extend(gates)
                 if mode == "road":
                     paving.append(route_area(route, width))
                 else:
+                    course = route_with_banks(route, endpoints[mode])
+                    landing_zone = shapely.union_all(gates).buffer(BANK_SHOULDER_M)
                     sidewalks.append(
-                        route_area(route_with_banks(route, endpoints[mode]), width)
+                        route_area(course, width).intersection(landing_zone)
                     )
         if crossing.inferred_carriageway:
             contacts = [rim.intersection(crossing.pavement.buffer(2e-6))]
@@ -517,11 +520,13 @@ def graded_patch(
     triangles = shapely.polygons(xy[mesh.triangles])
     limits = np.full(len(triangles), 0.55)
     limits[shapely.intersects(triangles, road)] = 0.085
-    limits[shapely.intersects(triangles, walkways)] = 0.08
+    walk_faces = shapely.intersects(triangles, walkways)
+    limits[walk_faces] = 0.08
     limits[shapely.intersects(triangles, track)] = 0.065
     blend = np.clip(
         shapely.distance(shapely.centroid(triangles), core) / shoulder, 0, 1
     )
+    blend[walk_faces] = 0
     limits += (0.9 - limits) * blend
     frames = np.eye(2)[None] / limits[:, None, None]
     result = fit_surface_heights(mesh, frames, fixed=pins, budget=HeightBudget())
@@ -577,16 +582,14 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
         ]
     )
     cores = [(crossing, approach_core(crossing)) for crossing in served]
-    core = shapely.union_all([shape for _, shape in cores])
+    core = shapely.union_all([sidewalks, *(shape for _, shape in cores)])
     pedestrian_core = shapely.union_all(
         [shape for crossing, shape in cores if crossing.pavement.is_empty]
     )
     walkways = shapely.union_all(
         [shape for name, shape in roads.items() if name != "road"]
     )
-    pedestrian = walkways.intersection(pedestrian_core).union(
-        sidewalks.intersection(core)
-    )
+    pedestrian = walkways.intersection(pedestrian_core).union(sidewalks)
     shoulder = BANK_SHOULDER_M
     spacing = (vertices[1, 0] - vertices[0, 0]) / 2
     lattice = vertices[0, :2]
