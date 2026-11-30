@@ -17,15 +17,18 @@ from outshine.places.sources import (
     tile_tuple,
 )
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
+from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.transport.bridge_approaches import (
     mapped_approaches,
     mapped_bridge_feeders,
     mapped_bridge_ramps,
 )
 from outshine.transport.rail_routes import surface_rail_courses, surface_rail_lines
+from outshine.transport.rail_tunnel_context import extend_tunnel_graph, rail_layer
 from outshine.transport.route_graph import route_graph
 from outshine.transport.route_tiles import geography, grid_point
 
+from .rail_tunnel_elevation import load_elevation_samples
 from .road_terrain import (
     ROAD_LAYERS,
     VECTOR_ZOOM,
@@ -69,6 +72,8 @@ class LocalScene:
         self.receipts = []
         self.features = []
         self._radius = radius
+        self._snapshot, self._cache, self._pins = snapshot, Path(cache), pins
+        self._tunnel_receipts = {}
         self.detail_receipts = terrain_detail_sources(detail_tiles, Path(cache), pins)
         self.terrain_detail = (
             ElevationDetail(self.detail_receipts) if self.detail_receipts else None
@@ -234,20 +239,70 @@ class LocalScene:
         )
 
     @cached_property
+    def _rail_context_layers(self):
+        return {tile: rail_layer(layer) for tile, layer in self._road_transport.items()}
+
+    @cached_property
     def rail_context_graph(self):
-        layers = {}
-        for tile, data in self.road_terrain.vectors.items():
-            if (layer := data.get("transportation")) is None:
-                continue
-            layers[tile] = dict(
-                layer,
-                features=[
-                    f
-                    for f in layer["features"]
-                    if f["properties"].get("class") == "rail"
-                ],
+        return route_graph(self._rail_context_layers)
+
+    def _tunnel_source(self, kind, tile):
+        key = kind, tile
+        if key not in self._tunnel_receipts:
+            zxy = "/".join(map(str, tile))
+            url = (
+                f"https://tiles.mapterhorn.com/{zxy}.webp"
+                if kind == "elevation"
+                else f"https://tiles.openfreemap.org/planet/{self._snapshot}/{zxy}.pbf"
             )
-        return route_graph(layers)
+            if self._pins is not None and url not in self._pins:
+                return None
+            receipt = acquire(
+                (kind, tile, url),
+                self._cache,
+                fetch=True,
+                optional=True,
+                pins=self._pins,
+            )
+            if self._pins is not None and receipt.get("sha256") != self._pins[url]:
+                raise ValueError(f"Changed tunnel source: {url}")
+            self.receipts.append(receipt)
+            self._tunnel_receipts[key] = None if receipt.get("missing") else receipt
+        return self._tunnel_receipts[key]
+
+    @cached_property
+    def rail_tunnel_graph(self):
+        def read(tile):
+            receipt = self._tunnel_source("vector", tile)
+            if receipt is None:
+                return None
+            return decode_vector(receipt, layers=("transportation",)).get(
+                "transportation"
+            )
+
+        return extend_tunnel_graph(
+            self.rail_context_graph,
+            self._rail_context_layers,
+            self.transport_graph,
+            read,
+            lambda point: (
+                np.linalg.norm(self.metric(*geography(point))) <= HORIZON_RANGE_M
+            ),
+        )
+
+    @cached_property
+    def _rail_tunnel_dem(self):
+        return self.elevation(list(self.dem.receipts.values()))
+
+    def rail_tunnel_height(self, xy):
+        lon, lat = (np.asarray(xy) / self.metres + [self.lon, self.lat]).T
+        lon = dem_longitude(lon)
+        dem = self._rail_tunnel_dem
+        load_elevation_samples(
+            dem, lat, lon, lambda tile: self._tunnel_source("elevation", tile)
+        )
+        height, _ = dem.sample_with_zoom(lat, lon, allow_missing=True)
+        return height - self.datum
 
     @cached_property
     def ground_tile_joins(self):

@@ -9,6 +9,8 @@ from urllib.request import urlopen
 
 import numpy as np
 
+SOURCE_WINDOW_TILE_LIMIT = 4096
+
 
 def tile_tuple(value):
     if (
@@ -39,7 +41,9 @@ def tile_geography(points, extent, tile):
     return latitude, longitude
 
 
-def covering_tiles(latitude, longitude, radius_m, zoom, *, max_tiles=4096):
+def covering_tiles(
+    latitude, longitude, radius_m, zoom, *, max_tiles=SOURCE_WINDOW_TILE_LIMIT
+):
     if (
         not np.isfinite((latitude, longitude, radius_m)).all()
         or abs(latitude) >= 85.05112878

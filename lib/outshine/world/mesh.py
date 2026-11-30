@@ -1244,7 +1244,10 @@ def ground_surfaces(
         reserved_deck_tracks=rail_approaches.keys(),
     )
     tunnel_context = (
-        getattr(source, "rail_context_graph", None)
+        (
+            getattr(source, "rail_tunnel_graph", None)
+            or getattr(source, "rail_context_graph", None)
+        )
         if graph is not None
         and any(
             path.attributes.domain[0] == "rail"
@@ -1279,7 +1282,8 @@ def ground_surfaces(
             tunnels=covered_tunnels,
             overpasses=rail_overpasses,
             context_graph=tunnel_context,
-            outside_height=getattr(source, "covered_height", source.height),
+            outside_height=getattr(source, "rail_tunnel_height", None)
+            or getattr(source, "covered_height", source.height),
         )
         for index, bed in revised_beds.items():
             surface_rails[index] = bed

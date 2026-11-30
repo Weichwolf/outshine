@@ -3,12 +3,43 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
+from outshine.places.sources import tile_geography
 from outshine.world import regional
+from outshine.world.rail_tunnel_elevation import load_elevation_samples
 from outshine.world.sources import LocalScene
 from shapely.geometry import LineString, box
 
 
 class RegionalSourcesTest(unittest.TestCase):
+    def test_rail_corridor_loads_only_its_dem_tiles_and_used_bilinear_neighbours(self):
+        core = (12, 120, 150)
+        lat, lon = tile_geography([[255.75, 145], [60, 200]], 256, core)
+        elevation = SimpleNamespace(receipts={}, raster=lambda _: np.empty((256, 256)))
+        requested = []
+
+        def read(tile):
+            requested.append(tile)
+            return {"tile": tile}
+
+        load_elevation_samples(elevation, lat, lon, read)
+        load_elevation_samples(elevation, lat, lon, read)
+        self.assertEqual(requested, [core, (12, 121, 150)])
+
+    def test_rail_context_reads_only_declared_source_pins(self):
+        scene = LocalScene.__new__(LocalScene)
+        scene._snapshot, scene._cache = "sample", None
+        scene._tunnel_receipts, scene.receipts = {}, []
+        url = "https://tiles.openfreemap.org/planet/sample/14/21/20.pbf"
+        scene._pins = {url: "known"}
+        with patch(
+            "outshine.world.sources.acquire", return_value={"sha256": "changed"}
+        ) as read:
+            self.assertIsNone(scene._tunnel_source("vector", (14, 22, 20)))
+            read.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "Changed tunnel source"):
+                scene._tunnel_source("vector", (14, 21, 20))
+        self.assertFalse(scene.receipts)
+
     def test_local_sources_use_the_square_terrain_extent(self):
         scene = LocalScene.__new__(LocalScene)
         scene.features = []
