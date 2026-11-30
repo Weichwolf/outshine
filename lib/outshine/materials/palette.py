@@ -9,6 +9,11 @@ from outshine.materials.aeolian_sand import (
     SAND_WEAR_MATERIALS,
     WADI_REGOLITH,
 )
+from outshine.materials.cypress_litter import (
+    CYPRESS_FLOOR_BLENDS,
+    CYPRESS_FLOOR_SURFACES,
+    CYPRESS_LITTER,
+)
 from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.terrain.evaporite import (
@@ -129,6 +134,7 @@ SURFACES = {
     "limber pine needles": ((0.072, 0.136, 0.063), 0.73),
     "bald cypress bark": ((0.157, 0.142, 0.128), 0.92),
     "bald cypress foliage": ((0.118, 0.202, 0.056), 0.72),
+    CYPRESS_LITTER: ((0.052, 0.046, 0.038), 0.88),
     "bitterbrush wood": ((0.156, 0.121, 0.096), 0.92),
     "bitterbrush leaves": ((0.119, 0.163, 0.086), 0.84),
     "muller oak bark": ((0.110, 0.101, 0.085), 0.90),
@@ -327,6 +333,7 @@ for profile in SAND_PROFILES.values():
         SURFACES[SAND_BED_BLENDS[mixed]] = (profile.wet, 0.88)
 SURFACES.update({mixed: SURFACES[base] for base, mixed in EVAPORITE_SURFACES.items()})
 SURFACES.update({mixed: SURFACES[base] for base, mixed in GLADE_SURFACES.items()})
+SURFACES.update({mixed: SURFACES[base] for base, mixed in CYPRESS_FLOOR_SURFACES.items()})
 SURFACES.update({mixed: SURFACES[base] for base, mixed in SCREE_SURFACES.items()})
 SURFACES[SCREE_CLAST] = SURFACES["scree"]
 SURFACES.update({worn: SURFACES[sand] for sand, worn in SAND_WEAR_MATERIALS.items()})
@@ -361,6 +368,7 @@ GROUND_BLENDS = {
     **SANDSTONE_BLENDS,
     **EVAPORITE_BLENDS,
     **GLADE_BLENDS,
+    **CYPRESS_FLOOR_BLENDS,
     **SCREE_BLENDS,
     **VOLCANIC_BLENDS,
     **dict.fromkeys(MAQUIS_SURFACES.values(), MAQUIS_COVER),

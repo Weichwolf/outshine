@@ -11,6 +11,7 @@ from outshine.materials.aeolian_sand import (
     TREAD_DETAIL,
     mapped_sand,
 )
+from outshine.materials.cypress_litter import CYPRESS_LITTER
 from outshine.materials.deadwood import BARK as CAMELTHORN_BARK
 from outshine.materials.detail_coordinates import (
     METRES_PER_DEGREE,
@@ -402,6 +403,7 @@ class NaturalMaterialsTest(unittest.TestCase):
             ("gravelly soil", [-12930050.17, 3776200.53, 1231.31]),
             ("grass", [15380536.2, 4014154.0, 1633.0]),
             ("leaf litter", [15380536.2, 4014154.0, 1633.0]),
+            (CYPRESS_LITTER, np.r_[METRES_PER_DEGREE * [-81.1505, 25.8681], 1.0]),
             ("birch forest floor", ABISKO_ORIGIN),
             ("birch forest footpath", ABISKO_ORIGIN),
             ("sonoran gravelly soil", SAGUARO_ORIGIN),

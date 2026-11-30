@@ -21,6 +21,10 @@ from outshine.materials.aeolian_sand import (
     WADI_VALLEY_SAND,
     mapped_sand,
 )
+from outshine.materials.cypress_litter import (
+    CYPRESS_FLOOR_BLENDS,
+    CYPRESS_FLOOR_SURFACES,
+)
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.rendering.spotlights import Spotlight
@@ -130,6 +134,7 @@ from outshine.vegetation.florida_wetlands import (
     CYPRESS_FOREST,
     GLADES_MARSH,
     cypress_batches,
+    cypress_floor_exposure,
     glades_landscape,
     surveyed_wetland,
     wetland_graminoids,
@@ -1339,6 +1344,8 @@ class ReferenceScene:
                     for unit, exposure in self.sandstone_exposures.items()
                     if name in (surfaces := SANDSTONE_RECIPES[unit][1])
                 }
+            elif local and self.cypress_forest and (mixed := CYPRESS_FLOOR_SURFACES.get(name)):
+                candidates = {mixed: self.cypress_litter_exposure}
             elif local and (mixed := SCREE_SURFACES.get(name)) is not None:
                 candidates = {mixed: self.scree_deposit}
             else:
@@ -1412,6 +1419,10 @@ class ReferenceScene:
             visible = points[used]
             self.substrate_blends[id(visible)] = weights[used]
             yield mixed, visible, indices.reshape(faces.shape)
+
+    @cached_property
+    def cypress_litter_exposure(self):
+        return cypress_floor_exposure(self.open_cover, self.canopy_seed)
 
     @cached_property
     def volcanic_exposures(self):
@@ -1974,6 +1985,7 @@ class ReferenceScene:
             or name in EVAPORITE_BLENDS
             or name in GLADE_BLENDS
             or name in SCREE_BLENDS
+            or name in CYPRESS_FLOOR_BLENDS
             or name in VOLCANIC_BASES
         ):
             return self.substrate_blends[id(vertices)]

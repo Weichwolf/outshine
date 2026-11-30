@@ -7,6 +7,7 @@ import shapely
 from scipy.ndimage import gaussian_filter
 
 from outshine.materials.palette import SURFACES
+from outshine.terrain.exposure import TerrainExposure
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.landscape_cover import (
     LANDSCAPE_MATERIALS,
@@ -68,6 +69,33 @@ def glades_landscape(cover, seed):
         LANDSCAPE_MATERIALS | {"wetland", "forest floor", "regional wood"},
         CoverDetail(*fine, (67.0, 94.0)) if fine is not None else None,
     )
+
+
+def cypress_floor_exposure(cover, seed):
+    window = raster_window(
+        cover, "observed_vegetation", reach_m=250.0, cells_per_degree=56000
+    )
+    if window is None:
+        return None
+    points, pitch, _ = window
+    xy = points.reshape(-1, 2)
+    forest = surveyed_wetland(cover, xy, CYPRESS_FOREST)
+    if not forest.any():
+        return None
+    bounds = (*(points[0, 0] - pitch / 2), *(points[-1, -1] + pitch / 2))
+    routes = reserved_routes(cover.source, xy, pitch, bounds)
+    shape = points.shape[:2]
+    wetland = (forest & ~routes).reshape(shape)
+    edge = gaussian_filter(wetland.astype("f4"), 1.05, mode="constant")
+    weight = smooth_ramp(edge.ravel(), 0.14, 0.91)
+    covered = (weight > 0) & ~routes
+    variation = patch_density(cover.source, xy[covered], seed ^ 0x4251, scale=1.32)
+    distance = np.linalg.norm(xy[covered], axis=1)
+    weight[covered] *= (0.79 + 0.21 * variation) * (
+        1 - smooth_ramp(distance, 180.0, 242.0)
+    )
+    weight[~covered] = 0
+    return TerrainExposure(weight.reshape(shape), points[0, 0], pitch)
 
 
 def glades_colour(cover, seed, *, detailed=False):

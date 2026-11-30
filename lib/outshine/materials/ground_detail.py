@@ -15,6 +15,12 @@ from outshine.materials.aeolian_sand import (
     WADI_REGOLITH,
     WADI_VALLEY_SAND,
 )
+from outshine.materials.cypress_litter import (
+    CYPRESS_FLOOR_SURFACES,
+    CYPRESS_LITTER,
+    CYPRESS_LITTER_SPAN_M,
+    bake_cypress_litter,
+)
 from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
 from outshine.materials.leaf_litter import bake_litter
@@ -84,7 +90,7 @@ BARK_BOX_BLEND = 0.35
 CANOPY_DETAIL = "regional canopy"
 CROWN_DETAIL = "crown sprays"
 MEADOW_DETAIL = "meadow canopy"
-PLANAR_DETAILS = (CANOPY_DETAIL, MEADOW_DETAIL)
+PLANAR_DETAILS = (CANOPY_DETAIL, MEADOW_DETAIL, CYPRESS_LITTER)
 # Retain the broad stains after fine grain and partings lose screen coverage.
 FINE_DETAIL_FADE_M = {
     EVAPORITE_GROUND: 24.0,
@@ -101,6 +107,7 @@ DETAIL_SCALES = {
     MEADOW_DETAIL: (MEADOW_TILE_M, 31.0, HEIGHT_SPAN_M),
     "umbrella thorn bark": (1.30, 8.0, 0.020),
     "soaptree yucca bark": (1.87, 8.6, 0.013),
+    CYPRESS_LITTER: (CYPRESS_LITTER_SPAN_M, 8.2, 0.009),
     BARK: (1.64, 9.7, 0.021),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
     SCREE_DETAIL: (4.72, 37.9, 0.043),
@@ -240,6 +247,7 @@ SURFACE_DETAIL = {
     "periphyton": "periphyton",
     "summit granite": "summit granite",
     "forest floor": "leaf litter",
+    CYPRESS_LITTER: CYPRESS_LITTER,
     FOREST_ROADSIDE: "leaf litter",
     ROADSIDE_AGGREGATE: "gravelly soil",
     "alpine heath leaves": "leaf",
@@ -351,7 +359,7 @@ SURFACE_DETAIL.update(
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
-        for base, mixed in GLADE_SURFACES.items()
+        for base, mixed in (GLADE_SURFACES | CYPRESS_FLOOR_SURFACES).items()
         if base in SURFACE_DETAIL
     }
 )
@@ -792,6 +800,7 @@ def ground_detail(name):
         PARACAS_AMBO_DETAIL,
         PARACAS_YUMAQUE_DETAIL,
         SALT_ROAD,
+        CYPRESS_LITTER,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -1032,6 +1041,10 @@ def ground_detail(name):
     elif name == "leaf litter":
         tint, roughness, height, macro = bake_litter(
             rng, fine, grain, noise(rng, 30), noise(rng, 15), patches, DETAIL_SPAN_M
+        )
+    elif name == CYPRESS_LITTER:
+        tint, roughness, height, macro = bake_cypress_litter(
+            rng, fine, grain, noise(rng, 28), noise(rng, 10)
         )
     elif name == "plaster":
         pits = np.maximum(-fine - 0.9, 0)

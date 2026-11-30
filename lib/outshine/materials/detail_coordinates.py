@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from outshine.materials.aeolian_sand import SAND_DETAIL, TREAD_DETAIL
+from outshine.materials.cypress_litter import CYPRESS_LITTER
 from outshine.materials.deadwood import BARK
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.terrain.evaporite import EVAPORITE_GROUND
@@ -51,6 +52,7 @@ VARIED_DETAILS = frozenset(
         "summit granite",
         "grass",
         "leaf litter",
+        CYPRESS_LITTER,
         "redwood bark",
         "eucalypt fibrous bark",
         "eucalypt pale bark",
