@@ -92,7 +92,7 @@ from outshine.transport.bridge_banks import (
 )
 from outshine.transport.bridge_contacts import bank_cuts
 from outshine.transport.bridge_junctions import clip_bank_junctions, junction_pavement
-from outshine.transport.bridge_passages import bridge_terrain
+from outshine.transport.bridge_passages import CLEARANCE_M, bridge_terrain
 from outshine.transport.bridgehead_fit import (
     bridgehead_deck_limit,
     draw_bridgehead,
@@ -1980,6 +1980,8 @@ def ground_surfaces(
         [stair for stair in stairs if id(stair) not in station_stair_ids],
         [*landings, *aprons, *access_aprons, *meshes.surface_platforms],
         [*passage_ports, *deck_stair_edges],
+        keep_clear=tuple(walk.floor for walk in bridge_walks),
+        headroom=CLEARANCE_M,
     )
     draw_stair_guards(
         meshes,
