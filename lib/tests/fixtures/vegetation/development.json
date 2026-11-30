@@ -2343,6 +2343,49 @@
         "The terrain and mapped substrate do not resolve tyre depth, individual shrubs, steep bedding profiles or vehicle activity on the photo date.",
         "The Cliff heading uses the bearing to the mapped spring from the photo position. The two RockFoot views are nearby pedestrian comparisons. Individual block locations are procedural."
       ]
+    },
+    {
+      "id": "us-joshua-tree-queen-valley-tracks",
+      "continent": "North America",
+      "name": "Queen Valley, Joshua Tree National Park",
+      "partition": "development",
+      "stratum": "Mojave shrubland with native dirt vehicle tracks",
+      "latitude": 34.02100506273032,
+      "longitude": -116.1171107037682,
+      "capture": "development/queen-valley.json",
+      "views": [
+        "QueenValley-Track",
+        "QueenValley-TrackStep",
+        "QueenValley-Verge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-01-27",
+          "url": "https://commons.wikimedia.org/wiki/File:Bighorn_Pass_Road_crosses_Queen_Valley_(16358564426).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/53/Bighorn_Pass_Road_crosses_Queen_Valley_%2816358564426%29.jpg",
+          "sha256": "a7c46f4565d44bf8b1c7928fa61184b8d625227c7e2f097719ad78731b288720",
+          "use": "National Park Service overview of a native dirt route crossing patchy Mojave shrubland. Compare route colour with exposed soil between the plants."
+        },
+        {
+          "date": "2015-01-27",
+          "url": "https://commons.wikimedia.org/wiki/File:Bighorn_Pass_Road_crosses_Queen_Valley_(16383638212).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/0b/Bighorn_Pass_Road_crosses_Queen_Valley_%2816383638212%29.jpg",
+          "sha256": "6c2d7829147f0cd837da7f6f612d31bb3e56e15de6a1a68fc9b647e7005b738b",
+          "use": "National Park Service view along the same valley. Compare breaks in the edge and open patches around sparse shrubs and Joshua trees."
+        }
+      ],
+      "habitat_references": [
+        "https://home.nps.gov/jotr/planyourvisit/backcountry-roads.htm",
+        "https://www.openstreetmap.org/way/7070618"
+      ],
+      "checks": [
+        "Compare exposed road soil with patches of the same substrate among the shrubs.",
+        "Check tyre relief and the shoulder from the track and verge across a 7.2 m advance."
+      ],
+      "evidence_gaps": [
+        "The photographs are elevated valley views. Camera poses and exact tyre dimensions are unavailable. The reference renders use separate pedestrian viewpoints on and next to the mapped track.",
+        "OpenFreeMap marks the route as unpaved. The snapshot supplies neither tyre spacing nor the exact path and plant cover on the photo date."
+      ]
     }
   ]
 }

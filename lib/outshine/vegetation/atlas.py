@@ -52,6 +52,7 @@ GROWTH_FORMS = {
     "moss and lichen": ("mosses and lichens",),
     "sparse": ("sparse herbs", "sparse shrubs"),
 }
+DESERT_BIOME = 13
 WOODED_BIOMES = {
     1: ("evergreen broadleaf trees", "lianas", "ferns", "shade herbs"),
     2: ("drought-deciduous trees", "dry woodland shrubs", "herbs"),

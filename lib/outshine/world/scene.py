@@ -58,7 +58,13 @@ from outshine.terrain.mapped_scree import (
     mapped_scree,
     scree_field,
 )
-from outshine.terrain.native_tracks import NATIVE_ROAD, sand_track_pressure
+from outshine.terrain.native_tracks import (
+    DRY_ROAD_MATERIALS,
+    DRY_TREAD_MATERIALS,
+    NATIVE_ROAD,
+    NATIVE_SOIL_ROADS,
+    sand_track_pressure,
+)
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
@@ -79,7 +85,7 @@ from outshine.vegetation.aquatic_plants import (
     aquatic_profiles,
     underwater_reach,
 )
-from outshine.vegetation.atlas import VegetationAtlas
+from outshine.vegetation.atlas import DESERT_BIOME, VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.camelthorn import camelthorn_batches
 from outshine.vegetation.eastern_redcedar import redcedar_sites
@@ -559,13 +565,15 @@ class ReferenceScene:
             if sample and sample.geology and sample.geology.map_unit == EVAPORITE_UNIT
             else None
         )
-        self.native_road_material = (
-            EVAPORITE_ROAD
-            if self.evaporite_atlas is not None
-            else NATIVE_ROAD
-            if sample and sample.ecoregion_id in STEPPE_ECOREGIONS
-            else None
-        )
+        self.native_road_material = None
+        if self.evaporite_atlas is not None:
+            self.native_road_material = EVAPORITE_ROAD
+        elif sample and sample.ecoregion_id in STEPPE_ECOREGIONS:
+            self.native_road_material = NATIVE_ROAD
+        elif sample and sample.biome_id == DESERT_BIOME:
+            self.native_road_material = DRY_ROAD_MATERIALS[
+                self.soil_surfaces.get("ground", "ground")
+            ]
         self.sand, self.sand_footprint = (
             sand_deposit(
                 atlas,
@@ -637,7 +645,8 @@ class ReferenceScene:
                     sample and sample.geology,
                 )
             ),
-            native_dirt=self.native_road_material is not None,
+            native_dirt=self.native_road_material in (EVAPORITE_ROAD, NATIVE_ROAD),
+            dryland_tracks=self.native_road_material in DRY_TREAD_MATERIALS,
             sand_area=self.sand_area,
             substrate_breaks=substrate_breaks,
         )
@@ -1299,7 +1308,7 @@ class ReferenceScene:
             centres = np.asarray(vertices)[triangles, :2].mean(axis=1)
             worn = shapely.intersects_xy(native, *centres.T)
             if worn.any():
-                if tread == NATIVE_ROAD:
+                if tread in NATIVE_SOIL_ROADS:
                     visible, indices = track_draw_mesh(vertices, triangles[worn])
                     pressure = track_pressure(
                         self.source, visible[:, :2], self.canopy_seed
@@ -1561,7 +1570,7 @@ class ReferenceScene:
         if name == SAND_RUT_MATERIALS["sand"]:
             xy = np.asarray(vertices)[:, :2]
             pressure = sand_track_pressure(self.source, xy, self.canopy_seed)
-            return self.local.sandy_tracks.sand_wear(xy, pressure)
+            return self.local.sandy_tracks.wheel_wear(xy, pressure)
         name = SAND_RUT_BASES.get(name, name)
         if name == OPEN_SOIL_FOOTPATH:
             return self.open_trail_blend
@@ -1573,11 +1582,12 @@ class ReferenceScene:
             or name in SCREE_BLENDS
         ):
             return self.substrate_blends[id(vertices)]
-        if name == NATIVE_ROAD:
-            pressure = track_pressure(
-                self.source, np.asarray(vertices)[:, :2], self.canopy_seed
-            )
-            return self.local.native_tracks.vegetation_blend(vertices, pressure)
+        if name in NATIVE_SOIL_ROADS:
+            xy = np.asarray(vertices)[:, :2]
+            pressure = track_pressure(self.source, xy, self.canopy_seed)
+            if name == NATIVE_ROAD:
+                return self.local.native_tracks.vegetation_blend(xy, pressure)
+            return self.local.native_tracks.wheel_wear(xy, pressure)
         if name == EVAPORITE_ROAD:
             return self.local.native_tracks.wear(vertices)
         if name == EVAPORITE_PATH:

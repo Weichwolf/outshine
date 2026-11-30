@@ -84,7 +84,7 @@ from outshine.rendering.water_transmission import (
     aperture_geometry,
     transmission_axes,
 )
-from outshine.terrain.native_tracks import NATIVE_ROAD
+from outshine.terrain.native_tracks import NATIVE_SOIL_ROADS
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
@@ -547,7 +547,7 @@ def upload(ctx, program, name, vertices, faces, placements, *, ground_blend=None
         buffers.append(blend)
     if (
         name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, *REEF_BED_MATERIALS)
-        or name == NATIVE_ROAD
+        or name in NATIVE_SOIL_ROADS
         or name in SAND_RUT_BASES
         or name in SANDSTONE_BLENDS
         or name.endswith((" bark", " crown", " rock"))

@@ -25,7 +25,12 @@ from outshine.terrain.limestone_glade import (
     LIMESTONE_GLADES,
 )
 from outshine.terrain.mapped_scree import SCREE_BLENDS, SCREE_CLAST, SCREE_SURFACES
-from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_TREAD
+from outshine.terrain.native_tracks import (
+    DRY_ROAD_MATERIALS,
+    DRY_TREAD_MATERIALS,
+    NATIVE_ROAD,
+    NATIVE_TREAD,
+)
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
@@ -263,6 +268,8 @@ SURFACES[SCREE_CLAST] = SURFACES["scree"]
 SURFACES[SAND_WHEEL_WEAR] = SURFACES["sand"]
 SURFACES[NATIVE_ROAD] = SURFACES["ground"]
 SURFACES[NATIVE_TREAD] = (SURFACES["ground"][0], 0.88)
+for soil, road in DRY_ROAD_MATERIALS.items():
+    SURFACES[road] = SURFACES[DRY_TREAD_MATERIALS[road]] = SURFACES[soil]
 SURFACES[OPEN_SOIL_FOOTPATH] = SURFACES["unpaved path"]
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
@@ -277,6 +284,7 @@ GROUND_BLENDS = {
     **GLADE_BLENDS,
     **SCREE_BLENDS,
     NATIVE_ROAD: NATIVE_TREAD,
+    **DRY_TREAD_MATERIALS,
     EVAPORITE_ROAD: EVAPORITE_TREAD,
     EVAPORITE_PATH: EVAPORITE_TREAD,
     "submerged mixed bed": "submerged bedrock",

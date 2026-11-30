@@ -27,7 +27,12 @@ from outshine.terrain.evaporite import (
 )
 from outshine.terrain.limestone_glade import GLADE_SURFACES, LIMESTONE_GLADES
 from outshine.terrain.mapped_scree import SCREE_CLAST, SCREE_DETAIL, SCREE_SURFACES
-from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_TREAD
+from outshine.terrain.native_tracks import (
+    DRY_ROAD_MATERIALS,
+    DRY_TREAD_MATERIALS,
+    NATIVE_ROAD,
+    NATIVE_TREAD,
+)
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.terrain.sandstone import (
     FRACTURED_SANDSTONE_DETAIL,
@@ -229,6 +234,12 @@ SURFACE_DETAIL = {
     "woodland low leaves": "leaf",
     "weir overflow": "weir overflow",
 }
+for soil, road in DRY_ROAD_MATERIALS.items():
+    tread = DRY_TREAD_MATERIALS[road]
+    SURFACE_DETAIL[road] = SURFACE_DETAIL[tread] = SURFACE_DETAIL[soil]
+    relief = SURFACE_RELIEF.get(soil, 1.0)
+    SURFACE_RELIEF[road] = relief
+    SURFACE_RELIEF[tread] = 0.37 * relief
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]

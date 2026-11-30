@@ -1587,6 +1587,96 @@
       "soc"
     ]
   },
+  "3193-2797": {
+    "sha256": "c6d7ad6b74edd8179af654a78cfb737b9c40d9629439e3bb37c7291712abb6ca",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "3193-2798": {
+    "sha256": "a226b9a7fd3aaa6da3b2f0d140a5b27bd317095dee099631fbaa1ff7b45818ff",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "3193-2799": {
+    "sha256": "0196f472d9cf928b366f7392cf7f813724a693afadcd894c2c3bda68b23a93d0",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "3194-2797": {
+    "sha256": "c9887e102a6317708199d687312ea3441b509dff8e7118ff848a7da73b04c7ca",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "3194-2798": {
+    "sha256": "6ca54a30d1de7a0b833ba2c5b83486793f4774a56cfb600f98ff45c61028f691",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "3194-2799": {
+    "sha256": "027c297ec85dfe68c8317863328951303e47f2fbbe8e6dc8cc46d71142306755",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "3195-2797": {
+    "sha256": "1845f6302b045c63a1681f80a0c47219fe36597c3119762395cf547d26642b18",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "3195-2798": {
+    "sha256": "c5b5e4432f52666664dd257268c1226dfe5e85def1e59bea38fe77becd937ec8",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "3195-2799": {
+    "sha256": "3cb9b8bf0cce206b2455e5c262e56a37f7c2d93dcbc21470a61b8f2210cae8c4",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
   "3439-2885": "62ba542d381c5a43f85fd5f47770b34bcc881bad00a6885e3340d406881458da",
   "3439-2886": "7fda79772a7eb9b9ba4d04044908f64554baa3ac633f4c5da9cfd70dd2684cb7",
   "3439-2887": "fa9409d24ba509995d0344a1ef70654797328ff1279a4418dbc27749c5f508cc",

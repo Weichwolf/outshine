@@ -28,7 +28,12 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.lattice import corridor_lattice, lattice, terrain_height
-from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_TREAD, TYRE_OFFSET_M
+from outshine.terrain.native_tracks import (
+    DRY_ROAD_MATERIALS,
+    NATIVE_ROAD,
+    NATIVE_TREAD,
+    TYRE_OFFSET_M,
+)
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.vegetation.woodland import woodland_surface
 from outshine.water.water_surface import WaterBody
@@ -39,6 +44,71 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_dryland_native_tracks_share_the_ground_and_preserve_mapped_surfaces(self):
+        def route(offset, **tags):
+            return "transportation", LineString([(-10, offset), (10, offset)]), tags
+
+        source = SimpleNamespace(
+            lon=-113.35,
+            lat=31.89,
+            metres=np.array([94500, 111132]),
+            height=lambda xy: xy @ (0.02, 0.06),
+            features=[
+                route(0, **{"class": "track"}),
+                route(5, **{"class": "track", "surface": "gravel"}),
+                route(10, **{"class": "track", "tracktype": "grade2"}),
+                route(-7, **{"class": "minor", "surface": "unpaved"}),
+                route(-12, **{"class": "service", "surface": "dirt"}),
+            ],
+        )
+        meshes = assemble(source, 14, dryland_tracks=True)
+        tracks = meshes.native_tracks
+        self.assertTrue(tracks.footprint.covers(Point(0, 0)))
+        self.assertTrue(tracks.footprint.covers(Point(0, -12)))
+        for offset in (-7, 5, 10):
+            self.assertFalse(tracks.footprint.covers(Point(0, offset)))
+        parent = "sonoran gravelly soil"
+        material = DRY_ROAD_MATERIALS[parent]
+        target = GROUND_BLENDS[material]
+        for name in (material, target):
+            _, colour, roughness = surface_properties(name)
+            self.assertEqual((colour, roughness), surface_properties(parent)[1:])
+            self.assertEqual(SURFACE_DETAIL[name], SURFACE_DETAIL[parent])
+        self.assertEqual(
+            surface_detail_scale(SURFACE_DETAIL[material], material),
+            surface_detail_scale(SURFACE_DETAIL[parent], parent),
+        )
+        scene = SimpleNamespace(
+            source=source,
+            local=meshes,
+            canopy_seed=2083,
+            soil_surfaces={"ground": parent},
+            native_road_material=material,
+            sand_area=None,
+            birch_atlas=None,
+            mangrove_atlas=None,
+            summit_atlas=None,
+        )
+        scene.native_route = lambda name: ReferenceScene.native_route(scene, name)
+        support = meshes["unpaved road"]
+        batches = {
+            name: (points, faces)
+            for name, points, faces in ReferenceScene.local_material(
+                scene, "unpaved road", *support
+            )
+        }
+        stations = np.array([(-4, TYRE_OFFSET_M), (-4, 0), (-4, 1.25)])
+        heights = indexed_surface_elevations(support)(stations)
+        np.testing.assert_allclose(heights, source.height(stations))
+        relief = indexed_surface_elevations(batches[material])(stations) - heights
+        self.assertLess(relief[0], -0.008)
+        np.testing.assert_allclose(relief[1:], 0, atol=1e-8)
+        points, _ = batches[material]
+        wear = ReferenceScene.ground_blend(scene, material, points)
+        self.assertGreater(wear.max(), 0.5)
+        self.assertTrue(np.all(wear[np.isclose(points[:, 1], 1.25)] == 0))
+        self.assertIn("unpaved road", batches)
+
     def test_native_wheel_ruts_leave_the_track_centre_and_solved_support_intact(self):
         self.assertEqual(
             surface_properties(NATIVE_ROAD)[1], surface_properties(NATIVE_TREAD)[1]
@@ -125,11 +195,11 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertFalse(tracks.footprint.covers(Point(-5, 4)))
         weak = tracks.sand_relief(points[:1], np.array([0.25]))
         self.assertGreater(weak[0], -0.004)
-        wear = tracks.sand_wear(points, np.full(len(points), 0.8))
+        wear = tracks.wheel_wear(points, np.full(len(points), 0.8))
         self.assertGreater(wear[0], 0.9)
         self.assertGreater(wear[0], wear[1])
         np.testing.assert_array_equal(wear[2:], 0)
-        self.assertLess(tracks.sand_wear(points[:1], np.array([0.25]))[0], wear[0])
+        self.assertLess(tracks.wheel_wear(points[:1], np.array([0.25]))[0], wear[0])
 
         scene = SimpleNamespace(
             source=source,

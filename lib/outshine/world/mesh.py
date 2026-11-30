@@ -744,6 +744,7 @@ def ground_surfaces(
     blend_mineral_trails=False,
     blend_open_trails=False,
     native_dirt=False,
+    dryland_tracks=False,
     sand_area=None,
     substrate_breaks=(),
 ):
@@ -1560,11 +1561,13 @@ def ground_surfaces(
         )
         if meshes.sandy_tracks is not None:
             breaks.extend(meshes.sandy_tracks.breaks(SAND_RUT_WIDTHS))
-        if native_dirt:
+        if native_dirt or dryland_tracks:
             mineral = dirt
             if meshes.sandy_tracks is not None:
                 mineral = dirt.difference(meshes.sandy_tracks.footprint)
-            meshes.native_tracks = native_tracks(paved, mineral)
+            meshes.native_tracks = native_tracks(
+                paved, mineral, allow_generic_roads=native_dirt
+            )
             if meshes.native_tracks is not None:
                 breaks.extend(meshes.native_tracks.breaks())
         occupied = shapely.union_all(
@@ -1830,6 +1833,7 @@ def assemble(
     blend_mineral_trails=False,
     blend_open_trails=False,
     native_dirt=False,
+    dryland_tracks=False,
     sand_area=None,
     substrate_breaks=(),
 ):
@@ -2109,6 +2113,7 @@ def assemble(
         blend_mineral_trails=blend_mineral_trails,
         blend_open_trails=blend_open_trails,
         native_dirt=native_dirt,
+        dryland_tracks=dryland_tracks,
         sand_area=sand_area,
         substrate_breaks=substrate_breaks,
     )

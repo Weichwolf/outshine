@@ -20,6 +20,20 @@ from .ground_surface import (
 NATIVE_SURFACES = {"unpaved", "ground", "dirt", "earth", "sand"}
 NATIVE_ROAD = "native wheel track"
 NATIVE_TREAD = "compacted native soil"
+DRY_ROAD_MATERIALS = {
+    soil: f"{soil} with wheel ruts"
+    for soil in (
+        "ground",
+        "dry savanna soil",
+        "mojave gravelly sand",
+        "patagonian gravel soil",
+        "sonoran gravelly soil",
+    )
+}
+DRY_TREAD_MATERIALS = {
+    road: f"compacted {soil}" for soil, road in DRY_ROAD_MATERIALS.items()
+}
+NATIVE_SOIL_ROADS = frozenset((NATIVE_ROAD, *DRY_TREAD_MATERIALS))
 TYRE_OFFSET_M = 0.79
 TYRE_CORE_M = 0.12
 TYRE_MARGIN_M = 0.38
@@ -120,7 +134,8 @@ class NativeTracks:
             self._boundary_fade(xy, points) * depth * (0.021 * rim - 0.045 * depression)
         )
 
-    def sand_wear(self, xy, pressure):
+    def wheel_wear(self, xy, pressure):
+        """Keep visual compaction inside worn tyre lanes and off the shoulders."""
         contact = self._boundary_fade(xy, shapely.points(xy))
         pressure = np.clip((pressure - 0.18) / 0.63, 0, 1)
         return (self.wear(xy) * contact * pressure).astype("f4")
@@ -131,7 +146,7 @@ class NativeTracks:
         return fade * shapely.intersects_xy(self.footprint, *xy.T)
 
 
-def native_tracks(features, carriageway):
+def native_tracks(features, carriageway, *, allow_generic_roads=True):
     if carriageway.is_empty:
         return None
     native, imported, axes = [], [], []
@@ -144,6 +159,13 @@ def native_tracks(features, carriageway):
         ):
             continue
         surface = carriageway_surface(tags)
+        if (
+            not allow_generic_roads
+            and surface == "unpaved"
+            and tags["class"] != "track"
+        ):
+            imported.append(route_area(geometry, width))
+            continue
         if surface not in NATIVE_SURFACES:
             if surface in {"compacted", "fine_gravel", "gravel", "pebblestone"}:
                 imported.append(route_area(geometry, width))

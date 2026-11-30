@@ -373,6 +373,13 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Geschotterte Zufahrt, Feldaufnahme](https://commons.wikimedia.org/wiki/File:Valle_de_La_Luna_6.jpg) ·
   [Namibia, C24 mit Kiestragschicht 2012](https://commons.wikimedia.org/wiki/File:C24_westlich_von_Rehoboth.JPG)
 
+- **Erdfahrwege im Queen Valley**. Auf den NPS-Aufnahmen hat die offene
+  Fahrbahn einen ähnlichen Farbton wie der sichtbare Boden zwischen den
+  Sträuchern. Die Talansichten helfen, den Farbkontrast und die unterbrochenen
+  Übergänge vom Fahrweg in die Mojave-Strauchlandschaft zu beurteilen.
+  [NPS-Aufnahme vom 27. Januar 2015](https://commons.wikimedia.org/wiki/File:Bighorn_Pass_Road_crosses_Queen_Valley_(16358564426).jpg) ·
+  [NPS, Backcountry Roads](https://home.nps.gov/jotr/planyourvisit/backcountry-roads.htm)
+
 - **Steppengras und Fahrspuren in Korgalzhyn**. Das Feldfoto zeigt zwei
   eingeschnittene Radspuren mit bewachsener Mitte. Die Feldaufnahmen der
   Eurasischen Nationaluniversität zeigen niedriges Gras und fleckige höhere
