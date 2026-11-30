@@ -313,7 +313,8 @@ def _bridge_movements(graph, mode, path_edges=None):
     shared = set(graph.connections("walk")) if mode == "bicycle" else None
     for a, b in graph.connections(mode):
         if a.domain[2] == b.domain[2] == "bridge" and (
-            shared is None or ((a, b) in shared and (a, b) in path_edges)
+            shared is None
+            or ((a, b) in shared and ((a, b) in path_edges or a.point == b.point))
         ):
             outgoing[a].add(b)
             incoming[b].add(a)

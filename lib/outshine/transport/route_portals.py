@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from .route_tiles import opposing_spokes
@@ -160,6 +160,80 @@ def route_bridge_joints(paths, *, mode="motor"):
         if to_upper or to_lower:
             joints.append(RouteBridgeJoint(lower, upper, near, to_upper, to_lower))
     return tuple(joints)
+
+
+def shared_bridge_approaches(paths):
+    """Recover an explicitly layered shared path between a bridge end and ground."""
+    bridge_ends = {
+        node.point
+        for path in paths
+        if path.attributes.kind == "path"
+        and {"walk", "bicycle"} <= path.attributes.public_modes
+        for node in (path.nodes[0], path.nodes[-1])
+        if node.domain[2] == "bridge" and _structure_end(node)
+    }
+    if not bridge_ends:
+        return paths
+    relays = {}
+    for i, path in enumerate(paths):
+        attributes = path.attributes
+        mode, level, role, floor, indoor = attributes.domain
+        if (
+            (mode, role, floor, indoor) != ("land", "", "", False)
+            or not level
+            or level < 0
+            or attributes.kind != "path"
+            or not {"walk", "bicycle"} <= attributes.public_modes
+            or dict(attributes.tags).get("subclass") == "steps"
+        ):
+            continue
+        ends = path.nodes[0], path.nodes[-1]
+        if (
+            any(n.cut is not None for n in ends)
+            or sum(n.point in bridge_ends for n in ends) != 1
+        ):
+            continue
+        domain = ("land", level, "bridge", "", False)
+        relays[i] = replace(
+            path,
+            attributes=replace(attributes, domain=domain),
+            nodes=tuple(replace(node, domain=domain) for node in path.nodes),
+        )
+    if not relays:
+        return paths
+    candidates = [relays.get(i, path) for i, path in enumerate(paths)]
+    ports = {p.structure: p for p in route_portals(candidates)}
+    walking = {
+        (joint.lower, joint.upper): joint
+        for joint in route_bridge_joints(candidates, mode="walk")
+    }
+    relay_nodes = {n for path in relays.values() for n in path.nodes}
+    joints = {
+        joint.lower: (joint, walking[joint.lower, joint.upper])
+        for joint in route_bridge_joints(candidates, mode="bicycle")
+        if joint.upper not in relay_nodes
+        and joint.upper.domain[1] == joint.lower.domain[1] + 1
+        and (joint.lower, joint.upper) in walking
+    }
+    result = list(paths)
+    for i, path in relays.items():
+        a, b = path.nodes[0], path.nodes[-1]
+        near, far = (b, a) if a.point in bridge_ends else (a, b)
+        if near not in ports or far not in joints:
+            continue
+        portal = ports[near]
+        bike, walk = joints[far]
+        modes = {"walk", "bicycle"}
+        if (
+            modes <= portal.enter_modes
+            and bike.to_upper
+            and walk.to_upper
+            or modes <= portal.exit_modes
+            and bike.to_lower
+            and walk.to_lower
+        ):
+            result[i] = path
+    return result
 
 
 def route_rail_tunnel_joints(paths):

@@ -14,6 +14,7 @@ from .route_portals import (
     route_bridge_joints,
     route_portals,
     route_rail_tunnel_joints,
+    shared_bridge_approaches,
 )
 from .route_seams import match_seams
 from .route_tiles import WORLD_CELLS, tile_fragments
@@ -303,6 +304,7 @@ def route_graph(tiles, *, bounds=None):
             {(path, peer) for (path, _), (_, _, peer) in seams.items() if path < peer}
         )
     )
+    paths = shared_bridge_approaches(paths)
     portals = route_portals(paths)
     cells = [fragment.cell for fragment in fragments]
     road_bridge_geometry = recover_road_bridge_joins(
