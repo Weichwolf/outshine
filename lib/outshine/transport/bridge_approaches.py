@@ -44,6 +44,12 @@ class MappedBridgeRamp:
 
 
 @dataclass(frozen=True, slots=True)
+class MappedLaneSection:
+    axis: shapely.LineString
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
 class BridgeFeeder:
     axis: shapely.LineString
     width: float
@@ -51,6 +57,7 @@ class BridgeFeeder:
     grade: float
     owned_axes: tuple[tuple[int, shapely.LineString], ...]
     outbound: bool = False
+    lane_sections: tuple[MappedLaneSection, ...] = ()
 
 
 def _tie_in(approach, width):
@@ -321,6 +328,21 @@ def _bridge_movements(graph, mode, path_edges=None):
     return outgoing, incoming
 
 
+def _mapped_lane_sections(nodes, position, tags):
+    def lane_count(edge):
+        raw = str(tags.get(edge, {}).get("lanes", ""))
+        return int(raw) if raw.isdecimal() else 0
+
+    edges = [(a, b) for a, b in pairwise(nodes) if a.point != b.point]
+    for count, run in groupby(edges, key=lane_count):
+        if not count:
+            continue
+        first, *rest = run
+        points = [position(first[0]), position(first[1])]
+        points.extend(position(b) for _, b in rest)
+        yield MappedLaneSection(shapely.LineString(points), count)
+
+
 def mapped_bridge_feeders(
     graph, project, approaches, layer, outline, *, include_single=False, mode="motor"
 ):
@@ -390,6 +412,9 @@ def mapped_bridge_feeders(
                     else MAXIMUM_GRADE,
                     tuple(owned),
                     outbound=sense < 0,
+                    lane_sections=tuple(_mapped_lane_sections(nodes, position, tags))
+                    if mode == "motor"
+                    else (),
                 )
             )
     return tuple(
