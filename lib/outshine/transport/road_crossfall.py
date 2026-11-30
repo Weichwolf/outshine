@@ -140,7 +140,7 @@ def grade_crossfall(tile, latitude, solved, graph, elevation, reserved=(), absen
     widths, limits = np.array([edges[key] for key in keys]).T
     xy, diagonal = tile.grid(solved.shape)
     scale = np.repeat(np.cos(np.deg2rad(latitude)), solved.shape[1])
-    reach = diagonal + (EARTHWORK_TAPER_M + MAX_ROAD_WIDTH_M / 2) / scale.min()
+    reach = diagonal + (EARTHWORK_TAPER_M + widths.max() / 2) / scale.min()
     vertex, owner = index.query_nearest(shapely.points(xy), max_distance=reach)
     if not len(vertex):
         return solved, None

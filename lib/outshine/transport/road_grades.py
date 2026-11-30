@@ -11,6 +11,7 @@ from scipy.ndimage import binary_dilation, label
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     at_grade_width,
+    marked_ground_carriageway_width,
     route_area,
     terrain_triangles,
 )
@@ -35,6 +36,9 @@ GRADE_BUDGET = HeightBudget()
 
 
 def carriageway_width(tags):
+    marked = marked_ground_carriageway_width(tags)
+    if marked is not None:
+        return marked
     kind = tags["class"]
     width = ROAD_WIDTH[kind]
     if kind in {"primary", "secondary", "tertiary", "minor"} or tags.get("ramp"):
@@ -55,10 +59,7 @@ class RoadGradeFit:
 
 
 def carriageway_axes(paths, project, extent):
-    bounds = {
-        width: extent.buffer(width / 2, quad_segs=1)
-        for width in set(ROAD_WIDTH.values())
-    }
+    bounds = {}
     for path in paths:
         attributes = path.attributes
         limit = GRADE_LIMITS.get(attributes.kind)
@@ -69,6 +70,8 @@ def carriageway_axes(paths, project, extent):
             continue
         coords = project(*np.asarray([geography(node.point) for node in path.nodes]).T)
         axis = shapely.LineString(coords)
+        if width not in bounds:
+            bounds[width] = extent.buffer(width / 2, quad_segs=1)
         clipped = axis.intersection(bounds[width])
         if clipped.geom_type.endswith("LineString") and not clipped.is_empty:
             for part in shapely.get_parts(clipped):
