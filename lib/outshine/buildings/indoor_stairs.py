@@ -35,17 +35,19 @@ def _public(tags):
     )
 
 
+def corridor_level(tags):
+    kind = tags.get("highway")
+    indoor = kind == "corridor" or (
+        kind in {"footway", "pedestrian"} and tags.get("indoor") == "yes"
+    )
+    return _floor(tags.get("level")) if indoor and _public(tags) else None
+
+
 def _corridor_contacts(ways):
     contacts = defaultdict(set)
     for way in ways:
-        tags = way["tags"]
-        level = _floor(tags.get("level"))
-        kind = tags.get("highway")
-        if level is None or not _public(tags):
-            continue
-        if kind != "corridor" and (
-            kind not in {"footway", "pedestrian"} or tags.get("indoor") != "yes"
-        ):
+        level = corridor_level(way["tags"])
+        if level is None:
             continue
         for node in way["nodes"]:
             contacts[node].add(level)

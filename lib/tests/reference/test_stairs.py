@@ -1,12 +1,14 @@
 import json
 import unittest
 from functools import partial
+from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import shapely
 from outshine.buildings.escalators import DEFAULT_ESCALATOR_PROFILE, draw_escalator
+from outshine.buildings.indoor_route import draw_indoor_route, fit_indoor_route
 from outshine.buildings.indoor_stairs import plan_indoor_escalators, plan_indoor_stairs
 from outshine.transport.bridges import WaterCrossing, slab
 from outshine.transport.cycleway_approaches import covered_stairway
@@ -127,6 +129,49 @@ class StairwayTest(unittest.TestCase):
         self.assertTrue(mesh["painted iron"][1])
         self.assertFalse(fit({(lower, -2): 1.648 - rise - 0.01, (upper, 0): 1.648}))
         self.assertFalse(fit({(lower, -2): -4.352, (upper, -1): 1.648}))
+
+    def test_chicago_route_joins_the_corridors_to_the_directed_escalator(self):
+        fixture, nodes = chicago_indoor_fixture()
+        source = fixture["track_to_surface"]
+        ways = {w["id"]: w for w in fixture["ways"]}
+        lower, upper = ways[source["escalator"]]["nodes"]
+        origin = nodes[source["street_door"]["id"]]
+        project = partial(local_metric, origin=origin, metres=metres_at(origin[1]))
+        [transfer] = plan_indoor_escalators(
+            nodes,
+            ways.values(),
+            {(lower, -2): -4.352, (upper, 0): 1.648},
+            project,
+            width=1.0,
+        ).values()
+        joints = [source["track_door"]["id"], *source["nodes"]]
+        itinerary = [
+            (ways[key], a, b)
+            for key, (a, b) in zip(source["ways"][:-1], pairwise(joints), strict=True)
+        ]
+        route = fit_indoor_route(nodes, itinerary, transfer, project)
+        self.assertIsNotNone(route)
+        for corridor, edge, height in (
+            (route.approach, route.shaft[0], -4.352),
+            (route.exit, route.shaft[-1], 1.648),
+        ):
+            mouth = LineString(edge)
+            self.assertTrue(any(mouth.equals(port) for port in corridor.ports))
+            self.assertAlmostEqual(
+                corridor.footprint.boundary.intersection(mouth).length, mouth.length
+            )
+            self.assertEqual(corridor.height, height)
+        world = Meshes()
+        draw_indoor_route(world, route)
+        for corridor in (route.approach, route.exit):
+            path = corridor.path
+            for s in np.linspace(0, path.length, 51):
+                (point,) = path.interpolate(s).coords
+                self.assertAlmostEqual(
+                    support_height(world["paving"], point).max(), corridor.height
+                )
+        reverse = [(way, b, a) for way, a, b in reversed(itinerary)]
+        self.assertIsNone(fit_indoor_route(nodes, reverse, transfer, project))
 
     def test_underdeck_path_levels_both_stair_ports_and_joins_the_banks(self):
         domain = box(-50, -10, 50, 10)
