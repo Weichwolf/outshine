@@ -11,7 +11,7 @@ from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     terrain_triangles,
 )
-from outshine.transport.deck_rail_tunnels import plan_deck_tunnels
+from outshine.transport.deck_rail_tunnels import DeckPortalSite, plan_deck_tunnels
 from outshine.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
@@ -120,19 +120,17 @@ class RailTunnelTest(unittest.TestCase):
             track_recipes=(recipe,),
         )
         vertices, _ = terrain_grid(SimpleNamespace(height=terrain), 260)
-        [product] = tuple(
-            plan_deck_tunnels(
-                graph,
-                project,
-                (deck,),
-                extent,
-                (),
-                (),
-                vertices,
-                terrain,
-                elevated_decks=(receiving,),
-            )
-        )
+        [product] = plan_deck_tunnels(
+            graph,
+            project,
+            (deck,),
+            extent,
+            (),
+            (),
+            vertices,
+            terrain,
+            elevated_decks=(receiving,),
+        ).tunnels
         bore = product.bore
         self.assertFalse(bore.buried_end)
         np.testing.assert_allclose(
@@ -187,11 +185,9 @@ class RailTunnelTest(unittest.TestCase):
         )
         vertices, _ = terrain_grid(SimpleNamespace(height=terrain), 260)
         road = shapely.box(50, -10, 57, 10)
-        [product] = tuple(
-            plan_deck_tunnels(
-                graph, project, (deck,), extent, (road,), (), vertices, terrain
-            )
-        )
+        [product] = plan_deck_tunnels(
+            graph, project, (deck,), extent, (road,), (), vertices, terrain
+        ).tunnels
         bore = product.bore
         self.assertAlmostEqual(bore.points[0, :, 2].min(), BALLAST_DEPTH)
         self.assertAlmostEqual(bore.clearance, RAIL_BORE_CLEARANCE_M)
@@ -205,11 +201,70 @@ class RailTunnelTest(unittest.TestCase):
         )
         sealed = replace(graph, rail_tunnel_joints=())
         self.assertFalse(
-            tuple(
-                plan_deck_tunnels(
-                    sealed, project, (deck,), extent, (road,), (), vertices, terrain
+            plan_deck_tunnels(
+                sealed, project, (deck,), extent, (road,), (), vertices, terrain
+            ).tunnels
+        )
+
+    def test_rail_deck_and_tunnel_lower_together_below_a_protected_path(self):
+        subway = {"class": "transit", "subclass": "subway"}
+        graph = route_graph(
+            {
+                WEST: layer(
+                    way(
+                        1,
+                        [(48, 64), (64, 64)],
+                        subway | {"brunnel": "bridge", "layer": 3},
+                    ),
+                    way(
+                        2,
+                        [(64, 64), (122, 64)],
+                        subway | {"brunnel": "tunnel", "layer": -1},
+                    ),
+                    extent=128,
                 )
-            )
+            }
+        )
+
+        def project(lon, lat):
+            return metric(lon, lat) * 4
+
+        def height(xy):
+            return np.interp(xy[:, 0], [-10, 0, 8, 30], [0, 3, 6, 19])
+
+        empty = shapely.Polygon()
+        extent = shapely.box(-100, -100, 100, 100)
+        footway = shapely.box(9, -8, 10, 8)
+        line = shapely.LineString([(-64, 0), (0, 0)])
+        footprint = line.buffer(2.2, cap_style="flat")
+        deck = ElevatedRailDeck(
+            footprint,
+            (line,),
+            (line,),
+            (),
+            np.array([1.0, 0.0]),
+            5.0,
+            "subway",
+            ((3, footprint),),
+            minimum_elevation=0.5,
+        )
+        vertices, quads = terrain_grid(SimpleNamespace(height=height), 100)
+        site = DeckPortalSite(terrain_triangles(quads), empty, footway)
+        args = (graph, project, (), extent, (footway,), (), vertices, height)
+        plan = plan_deck_tunnels(*args, elevated_decks=(deck,), site=site)
+        [tunnel] = plan.tunnels
+        lowered, cut = plan.revisions[id(deck)]
+        self.assertLess(lowered.elevation, deck.elevation)
+        self.assertGreaterEqual(lowered.elevation, deck.minimum_elevation)
+        self.assertAlmostEqual(
+            tunnel.bore.points[0, 0, 2], lowered.elevation + BALLAST_DEPTH
+        )
+        self.assertGreater(cut.area, 0.0)
+        self.assertTrue(cut.disjoint(footway))
+        self.assertTrue(tunnel.bore.openings.disjoint(footway))
+        blocked = replace(site, protected=footway.union(footprint))
+        self.assertFalse(
+            plan_deck_tunnels(*args, elevated_decks=(deck,), site=blocked).tunnels
         )
 
     def test_mapped_profile_keeps_the_same_gauge_through_the_bore_and_open_ends(self):

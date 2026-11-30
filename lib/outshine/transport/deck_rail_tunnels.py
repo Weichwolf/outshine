@@ -1,5 +1,6 @@
 """Fit a mapped rail bore from an emitted bridge deck to a buried continuation."""
 
+from collections import Counter
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -8,6 +9,7 @@ from shapely.ops import substring
 
 from outshine.terrain.ground_surface import terrain_triangles
 
+from .elevated_rail import ElevatedRailDeck
 from .passage_pavement import GroundSections
 from .rail_approaches import MAXIMUM_GRADE_CHANGE
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M as CONTACT_TOLERANCE_M
@@ -26,6 +28,7 @@ from .rail_tunnels import (
 )
 from .road_tunnels import LINING_DEPTH, fit_floor, prepare_tunnel, tunnel_surface
 from .route_tiles import geography, opposing_spokes
+from .viaduct_excavation import viaduct_excavation
 from .viaduct_tracks import _track_parts
 
 DECK_TUNNEL_REACH_M = RAIL_APPROACH_REACH_M + 8 * RAIL_BORE_WIDTH_M
@@ -38,6 +41,21 @@ class RailDeckPort:
     tangent: np.ndarray
     elevation: float
     grade: float
+    owner: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DeckPortalSite:
+    faces: np.ndarray
+    water: shapely.Geometry
+    protected: shapely.Geometry
+    locked: frozenset[int] = frozenset()
+
+
+@dataclass(frozen=True, slots=True)
+class DeckTunnelPlan:
+    tunnels: tuple[RailTunnel, ...]
+    revisions: dict[int, tuple[ElevatedRailDeck, shapely.Geometry]]
 
 
 def _traced_axis(join, links, continues, terminals):
@@ -153,7 +171,7 @@ def _elevated_ports(join, mapped, observed, decks):
                 np.asarray(track.coords), elevation, recipe
             )
             if hardware is not None:
-                yield RailDeckPort(recipe, point, tangent, elevation, 0.0)
+                yield RailDeckPort(recipe, point, tangent, elevation, 0.0, id(deck))
 
 
 def _direct_deck_port(join, line, decks, elevated, extent, project):
@@ -184,7 +202,17 @@ def _deck_bore_layout(axis, first, last):
     return None if smoothed is None else shapely.reverse(smoothed)
 
 
-def _fit_deck_bore(route, first, last, protected, occupied, vertices, outside_height):
+def _fit_deck_bore(
+    route,
+    first,
+    last,
+    protected,
+    occupied,
+    vertices,
+    outside_height,
+    *,
+    terminal_minima=(None, None),
+):
     width = RAIL_BORE_WIDTH_M
     corridor = route.buffer(width, cap_style="square", join_style="mitre")
     ground, quads, height = _context_terrain(corridor, vertices, outside_height)
@@ -216,15 +244,22 @@ def _fit_deck_bore(route, first, last, protected, occupied, vertices, outside_he
     if last is not None:
         prior[-1] = last.elevation
     section = replace(section, pavement=replace(section.pavement, prior=prior))
-    fit = fit_floor(
-        section,
-        (first.grade, None if last is None else -last.grade),
-        (ground, faces),
-        None,
-        (RAIL_BORE_CLEARANCE_M, RAIL_BORE_CLEARANCE_M),
-        grade=MAXIMUM_RAIL_GRADE,
-        grade_change=MAXIMUM_GRADE_CHANGE,
-    )
+    trials = [(None, None)]
+    if any(minimum is not None for minimum in terminal_minima):
+        trials.append(terminal_minima)
+    for minima in trials:
+        fit = fit_floor(
+            section,
+            (first.grade, None if last is None else -last.grade),
+            (ground, faces),
+            None,
+            (RAIL_BORE_CLEARANCE_M, RAIL_BORE_CLEARANCE_M),
+            grade=MAXIMUM_RAIL_GRADE,
+            grade_change=MAXIMUM_GRADE_CHANGE,
+            terminal_minima=minima,
+        )
+        if fit is not None:
+            break
     bore = tunnel_surface(section, *fit[:2]) if fit is not None else None
     if bore is None or bore.openings.intersection(protected).area > AREA_TOLERANCE_M2:
         return None
@@ -234,6 +269,27 @@ def _fit_deck_bore(route, first, last, protected, occupied, vertices, outside_he
         if hardware is None
         else RailTunnel(replace(bore, buried_end=last is None), hardware, frozenset())
     )
+
+
+def _deck_revisions(ends, tunnel, adjustable, site, vertices, extent):
+    revisions = {}
+    for port, station in zip(ends, (0, -1), strict=True):
+        if port is None or port.owner not in adjustable:
+            continue
+        running_bed = float(tunnel.bore.points[station, 0, 2])
+        if abs(port.elevation - running_bed) <= 1e-7:
+            continue
+        deck = replace(adjustable[port.owner], elevation=running_bed - BALLAST_DEPTH)
+        cut = viaduct_excavation(deck, vertices, site.faces, extent, site.water)
+        cap = shapely.Point(port.point)
+        if cut.intersection(site.protected).area > AREA_TOLERANCE_M2 or any(
+            not piece.dwithin(cap, CONTACT_TOLERANCE_M)
+            for piece in shapely.get_parts(cut)
+            if piece.area > AREA_TOLERANCE_M2
+        ):
+            return None
+        revisions[port.owner] = deck, cut
+    return revisions
 
 
 def plan_deck_tunnels(
@@ -247,16 +303,36 @@ def plan_deck_tunnels(
     height,
     *,
     elevated_decks=(),
+    site=None,
 ):
     protected = shapely.union_all(protected)
     occupied = shapely.union_all(occupied)
+    courses = []
     for join, opposite, axis in _direct_tunnel_axes(graph, project):
         reverse = shapely.reverse(axis)
         first = _direct_deck_port(join, axis, decks, elevated_decks, extent, project)
         last = _direct_deck_port(
             opposite, reverse, decks, elevated_decks, extent, project
         )
-        if opposite is None:
+        courses.append((axis, reverse, first, last, opposite is not None))
+    counts = Counter(
+        port.owner
+        for _, _, first, last, _ in courses
+        for port in (first, last)
+        if port is not None
+    )
+    adjustable = {
+        id(deck): deck
+        for deck in elevated_decks
+        if site is not None
+        and id(deck) not in site.locked
+        and counts[id(deck)] == 1
+        and deck.minimum_elevation is not None
+        and deck.minimum_elevation < deck.elevation
+    }
+    tunnels, revisions = [], {}
+    for axis, reverse, first, last, has_opposite in courses:
+        if not has_opposite:
             attempts = [(axis, first, None)]
         else:
             reach = min((axis.length - RAIL_BORE_WIDTH_M) / 2, DECK_TUNNEL_REACH_M)
@@ -274,20 +350,41 @@ def plan_deck_tunnels(
             ):
                 continue
             tunnel = _fit_deck_bore(
-                route, start, end, protected, occupied, vertices, height
+                route,
+                start,
+                end,
+                protected,
+                occupied,
+                vertices,
+                height,
+                terminal_minima=tuple(
+                    adjustable[port.owner].minimum_elevation + BALLAST_DEPTH
+                    if port is not None and port.owner in adjustable
+                    else None
+                    for port in (start, end)
+                ),
             )
             if tunnel is None:
                 continue
+            changed = _deck_revisions(
+                (start, end), tunnel, adjustable, site, vertices, extent
+            )
+            if changed is None:
+                continue
+            revisions.update(changed)
             occupied = occupied.union(tunnel.bore.footprint)
             bore = tunnel.bore
-            yield replace(
-                tunnel,
-                bore=replace(
-                    bore,
-                    openings=bore.openings.intersection(extent),
-                    footprint=bore.footprint.intersection(extent),
-                ),
-                clip_bounds=extent.bounds,
+            tunnels.append(
+                replace(
+                    tunnel,
+                    bore=replace(
+                        bore,
+                        openings=bore.openings.intersection(extent),
+                        footprint=bore.footprint.intersection(extent),
+                    ),
+                    clip_bounds=extent.bounds,
+                )
             )
             if end is not None:
                 break
+    return DeckTunnelPlan(tuple(tunnels), revisions)

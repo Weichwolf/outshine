@@ -54,6 +54,7 @@ class ElevatedRailDeck:
     arch: RailArch | None = None
     track_recipes: tuple[RailRecipe, ...] = ()
     headers: tuple[shapely.Polygon, ...] = ()
+    minimum_elevation: float | None = None
 
     @cached_property
     def superstructure(self):
@@ -69,7 +70,7 @@ class ElevatedRailDeck:
         return self.elevation + (max(rail, self.arch.height) if self.arch else rail)
 
     def height(self, xy):
-        return np.full(len(xy), self.elevation)
+        return np.full(np.asarray(xy).shape[:-1], self.elevation)
 
     def track_recipe(self, line):
         return (
@@ -580,6 +581,34 @@ def plan_elevated_rail(
             recipes = tuple(_track_recipes(carried, evidence))
             if any(recipe is None for recipe in recipes):
                 continue
+            minimum = None
+            if crossed and len(carried) == 1 and wet.is_empty and not water_contacts:
+                area = shapely.union_all([section, *headers])
+                obstacles = [
+                    *(
+                        deck.clearance_top
+                        for deck in decks
+                        if deck.superstructure.intersection(area).area > 1e-6
+                    ),
+                    *(
+                        item.top
+                        for item in neighbours
+                        if item.bottom < elevation
+                        and item.footprint.intersection(area).area > 1e-6
+                    ),
+                ]
+                for i in lower.query(area, "intersects"):
+                    contact = area.intersection(corridors[i].area)
+                    if contact.area > 1e-6 and not ports.intersection(
+                        corridors[i].endpoints
+                    ):
+                        obstacles.append(
+                            terrain_upper_bound(contact, cells, height)
+                            + corridors[i].clearance
+                        )
+                minimum = (
+                    max([*required, *obstacles]) + SLAB_DEPTH + DECK_CLEARANCE_MARGIN
+                )
             decks.append(
                 ElevatedRailDeck(
                     section,
@@ -596,6 +625,7 @@ def plan_elevated_rail(
                     arch,
                     recipes,
                     headers,
+                    minimum,
                 )
             )
     return decks

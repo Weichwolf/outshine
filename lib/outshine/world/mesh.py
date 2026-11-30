@@ -100,7 +100,7 @@ from outshine.transport.covered_waterways import (
     plan_covered_waterways,
 )
 from outshine.transport.cycleway_approaches import cycleway_approaches
-from outshine.transport.deck_rail_tunnels import plan_deck_tunnels
+from outshine.transport.deck_rail_tunnels import DeckPortalSite, plan_deck_tunnels
 from outshine.transport.deck_walk_links import DeckWalkLink, deck_walk_links
 from outshine.transport.elevated_rail import (
     BALLAST_DEPTH,
@@ -1322,28 +1322,59 @@ def ground_surfaces(
         )
         for index, bed in revised_beds.items():
             surface_rails[index] = bed
+    for tunnel in meshes.rail_tunnels:
+        if tunnel.bore.lift is not None:
+            lift = tunnel.bore.lift
+            vertices[lift.vertices, 2] += lift.displacement
+    deck_excavations = ()
     if graph is not None and graph.rail_tunnel_joints:
-        meshes.rail_tunnels += tuple(
-            plan_deck_tunnels(
-                graph,
-                source.metric,
-                tuple(deck for deck in viaducts if isinstance(deck, Viaduct)),
-                extent,
-                (*rail_cover, *(formation.footprint for formation, _ in surface_rails)),
-                (
-                    *rail_occupied,
-                    *(tunnel.bore.footprint for tunnel in meshes.rail_tunnels),
-                ),
-                vertices,
-                outside_rail_height,
-                elevated_decks=rail_decks,
+        locked = {
+            owner
+            for formation, _ in surface_rails
+            for owner, _ in formation.deck_hardware
+        }
+        locked.update(
+            id(deck)
+            for deck in rail_decks
+            if any(
+                (line, terminal) in rail_approaches
+                for line in deck.tracks
+                for terminal in (0, -1)
+            )
+            or any(
+                tunnel.bore.footprint.dwithin(deck.footprint, BALLAST_WIDTH / 8)
+                for tunnel in meshes.rail_tunnels
             )
         )
+        deck_site = DeckPortalSite(
+            terrain_triangles(quads),
+            bodies,
+            shapely.union_all([bodies, junction_area, *structures, *roads.values()]),
+            frozenset(locked),
+        )
+        deck_tunnels = plan_deck_tunnels(
+            graph,
+            source.metric,
+            tuple(deck for deck in viaducts if isinstance(deck, Viaduct)),
+            extent,
+            (*rail_cover, *(formation.footprint for formation, _ in surface_rails)),
+            (
+                *rail_occupied,
+                *(tunnel.bore.footprint for tunnel in meshes.rail_tunnels),
+            ),
+            vertices,
+            outside_rail_height,
+            elevated_decks=rail_decks,
+            site=deck_site,
+        )
+        meshes.rail_tunnels += deck_tunnels.tunnels
+        if deck_tunnels.revisions:
+            deck_excavations = tuple(deck_tunnels.revisions.values())
+            rail_decks = [
+                deck_tunnels.revisions.get(id(deck), (deck, None))[0]
+                for deck in rail_decks
+            ]
     if meshes.rail_tunnels:
-        for tunnel in meshes.rail_tunnels:
-            if tunnel.bore.lift is not None:
-                lift = tunnel.bore.lift
-                vertices[lift.vertices, 2] += lift.displacement
         claimed = set().union(
             *(tunnel.replaced_formations for tunnel in meshes.rail_tunnels)
         )
@@ -1567,25 +1598,29 @@ def ground_surfaces(
     names.update({i: i for i in stair_tops.keys() | graded.keys()})
     surface, indices = compound_ground(vertices, quads, junctions, junction_area)
     cut_banks = []
-    for deck in viaducts:
-        if (
-            isinstance(deck, Viaduct)
+    for deck, cut in (
+        *deck_excavations,
+        *(
+            (deck, viaduct_excavation(deck, surface, indices, extent, bodies))
+            for deck in viaducts
+            if isinstance(deck, Viaduct)
             and deck.stack_spacing == 0
             and deck.prescribed_profile
-        ):
-            cut = viaduct_excavation(deck, surface, indices, extent, bodies)
-            if not cut.is_empty:
-                cut_banks.append(cut)
-                edges = np.asarray(tuple(excavation_wall_edges(deck, cut, extent)))
-                if len(edges):
-                    floor = deck.height(edges)
-                    natural = height(edges.reshape(-1, 2)).reshape(floor.shape)
-                    vertical_faces(
-                        meshes,
-                        "retaining wall",
-                        np.dstack((edges, floor)),
-                        np.maximum(floor, natural),
-                    )
+        ),
+    ):
+        if cut.is_empty:
+            continue
+        cut_banks.append(cut)
+        edges = np.asarray(tuple(excavation_wall_edges(deck, cut, extent)))
+        if len(edges):
+            floor = deck.height(edges)
+            natural = height(edges.reshape(-1, 2)).reshape(floor.shape)
+            vertical_faces(
+                meshes,
+                "retaining wall",
+                np.dstack((edges, floor)),
+                np.maximum(floor, natural),
+            )
     if cut_banks:
         bridge_cuts = shapely.union_all([bridge_cuts, *cut_banks], grid_size=1e-7)
     footprints = {}
