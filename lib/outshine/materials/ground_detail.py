@@ -156,7 +156,7 @@ DETAIL_SCALES = {
     DRY_CLAY: (2.81, 31.3, 0.022),
 }
 DETAIL_TINTS = {
-    BASALT_BANK: (0.88, 1.15, 0.45),
+    BASALT_BANK: (0.76, 1.025, 0.53),
     SALT_ROAD: (1.12, 1.035, 0.89),
     EVAPORITE_GROUND: (0.97, 1.11, 1.34),
     WADI_FRACTURE_DETAIL: (1.07, 0.92, 0.83),
@@ -621,19 +621,23 @@ def jointed_basalt(rng, fine, grain, patches):
     relief = np.tanh(0.80 * noise(rng, (23, 39)) + 0.42 * noise(rng, 10))
     chips, _, chip_height, *_ = angular_chips(rng, 34)
     chips *= np.clip(0.29 + 0.55 * noise(rng, 14) + 0.34 * joints, 0, 1)
-    lichen = np.clip(
-        0.62 * noise(rng, 9) + 0.38 * noise(rng, 19) + 0.23 * grain - 0.54,
-        0,
-        1,
+    moss_signal = (
+        0.61 * noise(rng, 30) + 0.28 * noise(rng, 8) + 0.19 * joints - 0.11 * relief
     )
-    turf = np.clip(0.63 * noise(rng, 32) + 0.29 * noise(rng, 6) - 0.68, 0, 1)
+    moss = np.clip((moss_signal - 0.61) / 0.78, 0, 1)
+    colony = 0.62 * noise(rng, 10) + 0.32 * noise(rng, 22) + 0.13 * grain
+    lichen = np.clip((colony - 0.49) / 0.24, 0, 1) * (1 - 0.88 * moss)
+    areoles = np.clip(0.61 + 0.22 * noise(rng, 1.6) + 0.12 * fine, 0.13, 1)
+    shoots = np.clip(0.51 + 0.28 * noise(rng, 2.1) + 0.09 * fine, 0, 1)
     pits = np.clip(-fine - 1.04, 0, 1.2)
     tint = 0.83 + 0.21 * relief + 0.09 * patches - 0.42 * joints
-    tint += 1.13 * lichen + 0.28 * turf + 0.22 * chips - 0.09 * pits + 0.052 * grain
-    roughness = 0.88 + 0.062 * lichen + 0.06 * turf + 0.067 * joints
-    height = 0.029 * relief - 0.030 * joints + 0.008 * turf
+    tint += 1.12 * lichen * areoles + 0.32 * moss * shoots
+    tint += 0.22 * chips - 0.09 * pits + 0.052 * grain
+    roughness = 0.88 + 0.072 * lichen + 0.105 * moss + 0.067 * joints
+    height = 0.029 * relief - 0.030 * joints + 0.028 * moss**1.4
+    height += moss * (0.0055 * shoots) + 0.0011 * lichen * areoles
     height += chips * (0.007 + 0.022 * chip_height) - 0.0034 * pits + 0.0014 * grain
-    return tint, roughness, height, 0.16 + 0.79 * turf
+    return tint, roughness, height, 0.04 + 0.93 * moss
 
 
 def folded_lava(rng, fine, grain):

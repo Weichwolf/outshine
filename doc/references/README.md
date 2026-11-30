@@ -190,6 +190,9 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   eingebettete Blöcke sowie helle Flechten und kleine Moospolster. Es
   dient als Vorlage für die Formen und das prozedurale Material. Die
   einzelnen Blöcke sind aus dem Foto nur in ihrer Größenordnung ableitbar.
+  Die isländische Habitatbeschreibung für Flechten-Lavaheiden belegt das
+  Nebeneinander von niedrigen Moosen und Flechten auf Lava.
+  Sie liefert ein regionales Vergleichshabitat ohne Artbestimmung am Ufer.
   Proben von Ólafsdóttir und Kollegen belegen Kieselalgen, Cyanobakterien
   sowie Grünalgen in Silfra. Sie stützen die Darstellung von flächigem
   Gesteinsaufwuchs in kaltem, nährstoffarmem Wasser. Die Stichproben geben
@@ -198,6 +201,7 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Polar Geospatial Center, ArcticDEM](https://www.pgc.umn.edu/data/arcticdem/) ·
   [Landmælingar Íslands, IceGeoid](https://github.com/OSGeo/PROJ-data/tree/master/is_lmi) ·
   [Náttúrufræðistofnun, Grundgebirgskarte 2014](https://www.natt.is/en/resources/geospatial-data/geological-maps) ·
+  [Náttúrufræðistofnun, Fléttuhraunavist](https://www.natt.is/is/grodur/vistgerdir/land/flettuhraunavist) ·
   [Diego Delso, Uferfoto 2014](https://commons.wikimedia.org/wiki/File:Ca%C3%B1%C3%B3n_Silfra%2C_Parque_Nacional_de_%C3%9Eingvellir%2C_Su%C3%B0urland%2C_Islandia%2C_2014-08-16%2C_DD_054.JPG) ·
   [Ólafsdóttir et al., Feldstudie](water/2019-olafsdottir-silfra-groundwater-fissures.pdf) ([DOI](https://doi.org/10.1002/ece3.5213), CC BY 4.0)
 
