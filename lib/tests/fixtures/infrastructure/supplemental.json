@@ -19,6 +19,9 @@
       ],
       "reference": "https://www.kiwirail.co.nz/media/otira-tunnel-reaches-momentous-milestone/",
       "historic_grade_rise_run": [1, 33],
+      "rail_designs": [
+        {"ways": [2142028392, 162368890, 263043272], "gauge_mm": 1067, "maximum_bore_grade": 0.030303030303030304, "references": ["https://www.kiwirail.co.nz/media/otira-tunnel-reaches-momentous-milestone/", "https://www.kiwirail.co.nz/about-us/glossary/"]}
+      ],
       "checks": ["join the six canonical rail tunnel fragments into one axis from mouth to mouth", "check the full fitted route against the known historic gradient and both ground leads"]
     }
   ],
