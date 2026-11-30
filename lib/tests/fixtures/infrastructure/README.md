@@ -185,9 +185,14 @@ from separate lower crossings. The 577.37 m fit has a 1.80 m deck seam,
 8.0% maximum longitudinal grade, 4.5% maximum elevated crossfall, and
 32.48 m maximum spacing between columns or end bearings. The eastern
 shared path follows a 75.82 m mapped intermediate level and reaches the
-ground after 632.09 m. Its maximum longitudinal grade is 8.0%. The elevated
-crossfall is capped at 4.5% outside the ground transition, which reaches
-9.23%. A 52.50 m steel truss clears the building between two bearings and
+ground after 632.09 m. Its maximum longitudinal grade is 8.0%. Fit the
+steep ground connection with a local landing pinned to the ramp and the
+outer terrain. The walking strip across the first 5 m of ground uses a
+2.0% recipe crossfall bound. Where the adjacent stair landing overlaps
+the walking strip, both use the fitted ground height and transition to
+the fixed stair edge. The elevated path uses its 4.5% crossfall
+envelope along the mapped bridge sections. A 52.50 m steel truss clears
+the building between two bearings and
 gives at least 3.84 m headroom over a 1.26 m clear strip. These are recipe
 checks. Pass the fixture's `transport_attributes` to keep the pinned
 three-lane count for each one-way carriageway. The outlined main deck
@@ -201,8 +206,8 @@ the same widths in ground paving, grade fits and clearance checks.
 Carry the edge stripes and dash phase onto the first mapped ground
 section with the same lane count. Project paint onto its actual road
 triangles. Stop where that ground section ends.
-Connections farther into the ground network and
-accessibility of the eastern footway transition remain open.
+Connections farther into the ground network and end-to-end
+accessibility of the eastern walking route remain open.
 [Northbound source way](https://www.openstreetmap.org/way/575920451/history/11)
 · [Southbound source way](https://www.openstreetmap.org/way/1154158840/history/6)
 · [One-lane arm](https://www.openstreetmap.org/way/356917472/history/12)
