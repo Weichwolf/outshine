@@ -9,8 +9,10 @@ from .road_bridge_contacts import RoadBridgeGeometry, recover_road_bridge_joins
 from .route_portals import (
     RouteBridgeJoint,
     RoutePortal,
+    RouteRailTunnelJoint,
     route_bridge_joints,
     route_portals,
+    route_rail_tunnel_joints,
 )
 from .route_seams import match_seams
 from .route_tiles import WORLD_CELLS, tile_fragments
@@ -92,6 +94,7 @@ class RouteGraph:
     deck_rail_geometry: RailGeometry | None = None
     bridge_joints: tuple[RouteBridgeJoint, ...] = ()
     road_bridge_geometry: RoadBridgeGeometry | None = None
+    rail_tunnel_joints: tuple[RouteRailTunnelJoint, ...] = ()
 
     @property
     def rail_paths(self):
@@ -139,6 +142,11 @@ class RouteGraph:
                 yield joint.lower, joint.upper
             if joint.to_lower:
                 yield joint.upper, joint.lower
+        for joint in self.rail_tunnel_joints:
+            if mode in joint.enter_modes:
+                yield joint.bridge, joint.tunnel
+            if mode in joint.exit_modes:
+                yield joint.tunnel, joint.bridge
 
 
 def _mode_defaults(kind, subclass):
@@ -330,6 +338,7 @@ def route_graph(tiles, *, bounds=None):
         deck_geometry,
         route_bridge_joints(paths),
         road_bridge_geometry,
+        route_rail_tunnel_joints(paths),
     )
 
 
