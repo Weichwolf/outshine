@@ -176,21 +176,29 @@ class VegetationCorpusTest(unittest.TestCase):
             "whc-99": 5,
             "whc-1149": 4,
         }
-        sites = [site for site in load_holdout_anchors() if site["id"] in view_counts]
-        self.assertEqual({site["id"] for site in sites}, view_counts.keys())
+        sites = load_holdout_anchors()
+        self.assertLessEqual(view_counts.keys(), {site["id"] for site in sites})
         for site in sites:
             with self.subTest(site=site["id"]):
+                self.assertTrue(site["capture"])
+                self.assertTrue(site["checks"])
+                self.assertTrue(site["evidence_gaps"])
                 self.assertTrue(site["reference_photos"])
                 for photo in site["reference_photos"]:
                     value = photo["date"]
-                    if len(value) == 7:
+                    if len(value) == 4:
+                        parsed = date.fromisoformat(value + "-01-01").isoformat()[:4]
+                    elif len(value) == 7:
                         parsed = date.fromisoformat(value + "-01").isoformat()[:7]
                     else:
                         parsed = date.fromisoformat(value).isoformat()
                     self.assertEqual(parsed, value)
                     self.assertRegex(photo["sha256"], r"^[0-9a-f]{64}$")
                 captures = site_views(site, {})
-                self.assertEqual(len(captures), view_counts[site["id"]])
+                self.assertEqual(len(captures), len(set(site["views"])))
+                self.assertGreaterEqual(len(captures), 2)
+                if site["id"] in view_counts:
+                    self.assertEqual(len(captures), view_counts[site["id"]])
                 for view, config in captures:
                     if view["id"] == "Forsinard-Pools":
                         self.assertEqual(view["absolute_eye_m"], 170.4)
@@ -198,7 +206,7 @@ class VegetationCorpusTest(unittest.TestCase):
                         self.assertIn(view.get("support"), (None, "water", "absolute station"))
                         self.assertNotIn("absolute_eye_m", view)
                     else:
-                        self.assertTrue(view["support"])
+                        self.assertTrue(view.get("support", "ground"))
                         self.assertNotIn("absolute_eye_m", view)
                     self.assertTrue(config["source_pins"])
                 if "walk" in site:

@@ -720,10 +720,38 @@
       "source_id": "289",
       "capture": "holdout/otter-point.json",
       "views": ["OtterPoint-Rocky-Bed-Above", "OtterPoint-Rocky-Bed-Below", "OtterPoint-Rocky-Bed-Transition", "OtterPoint-Rocky-Bed-Transition-Exposed", "OtterPoint-Rock-Sand-Crossing"],
+      "reference_photos": [
+        {
+          "date": "1989",
+          "url": "https://commons.wikimedia.org/wiki/File:Otter_Point,_Cape_Maclear_(Malawi).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/80/Otter_Point%2C_Cape_Maclear_%28Malawi%29.jpg",
+          "sha256": "3cfd2fc6706e1eda674b7f685e4e4b62ae04354a0dae84a48bdff189bf537f0a",
+          "author": "Hans Hillewaert",
+          "license": "CC BY-SA 4.0",
+          "camera": {"latitude": -14.038769, "longitude": 34.824797},
+          "use": "Compare shoreline rock continuity, wooded upper slopes and visible shallows at Otter Point."
+        }
+      ],
       "habitat_references": [
         "https://doi.org/10.1242/jeb.051284",
-        "https://commons.wikimedia.org/wiki/File:Otter_Point,_Cape_Maclear_(Malawi).jpg",
         "https://papaco.org/wp-content/uploads/2015/09/EOH-Lake-Malawi.pdf"
+      ],
+      "checks": [
+        "Replay the shallow pair to compare continuous bedrock, clasts and the fitted surface against the rocky shoreline.",
+        "Compare relative underwater attenuation and the rock-to-sand transition against the published rocky transect."
+      ],
+      "independence": {
+        "status": "exposed",
+        "reason": "The Otter Point comparison was used during work on continuous bedrock and depth-dependent light under #2359.",
+        "initial_assessment_url": "https://github.com/Weichwolf/outshine/pull/2389"
+      },
+      "assessment": {
+        "status": "open",
+        "summary": "The initial shallow replay had less continuous bedrock and lower clarity than the shore reference. This entry preserves the Otter Point comparisons after subsequent recipe work."
+      },
+      "evidence_gaps": [
+        "The photograph has year precision and shows an above-water view from a different station. The underwater profile uses the published optical transect with inferred bathymetry and authored in-scatter amplitude.",
+        "The archived Otter Point replay preserves its verdict. A comparable independent African capture is required for final evaluation."
       ]
     },
     {
@@ -1312,7 +1340,7 @@
       ],
       "assessment": {
         "status": "open",
-        "summary": "The Rajamalai grassland, rock slope and park-road views are pinned. Visual comparison is pending."
+        "summary": "Wooded hollows are visible beyond Rajamalai. The photographed tall grasses, scrub and dark outcrops are largely missing from the smooth foreground. The park footway stays supported over 8 m, with a sharp join to the road and little vegetation along its edge."
       }
     },
     {
@@ -1458,7 +1486,7 @@
       ],
       "assessment": {
         "status": "open",
-        "summary": "The tugay slope, dry approach and near-shore water views are pinned. Visual comparison is pending."
+        "summary": "The untagged approach renders as a uniform dark road with a hard edge against rippled sand. The reference shows a narrow gravel tread with dry grass and shrubs. The floodplain and saline station lack the photographed woody patches and pale salt crust. The water-relative pair shows a bare bank and a mostly featureless submerged view."
       }
     },
     {
@@ -3152,6 +3180,10 @@
       ],
       "evidence_gaps": [
         "The paired render poses are authored. The aerial frames lack precise camera positions. Local underwater imagery, Secchi depth and the tide at the comparison time are unresolved."
+      ],
+      "checks": [
+        "Compare the giant kelp surface canopy against the dense survey polygon and both aerial passes.",
+        "Compare the rocky habitat and adjoining sand through the two submerged stations and the sand control."
       ]
     },
     {

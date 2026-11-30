@@ -36,8 +36,9 @@ remaining weather comparisons are tracked in [#2375](https://github.com/Weichwol
 coordinates are the World Heritage property reference points published by
 UNESCO. Captured entries provide solved camera poses, pinned source digests
 and dated visual evidence. Use the reserved sites for final
-evaluation. If a reserved site informs recipe tuning, keep its verdict and
-qualify a comparable replacement from the same continent. The selected
+evaluation. Exclude captures marked `independence.status: exposed` from the
+independent count and keep them available for replay. Qualify a comparable
+replacement from the same continent. The selected
 coordinates and labels were adapted from the World Heritage List under
 CC BY-SA 4.0. The manifest lists the dataset and source record identifiers.
 The photo date can be a calendar month where the source gives month precision.
