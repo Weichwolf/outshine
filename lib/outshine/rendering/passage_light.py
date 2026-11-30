@@ -1,6 +1,7 @@
 """Bake EEVEE irradiance volumes for covered walks and outdoor sky."""
 
-from math import atan2
+from itertools import pairwise
+from math import atan2, ceil
 from time import perf_counter
 
 import numpy as np
@@ -11,6 +12,7 @@ from outshine.transport.viaducts import SLAB_DEPTH
 PORTAL_MARGIN_M = 3.5
 PROBE_RANGE_M = 48.0
 PROBE_SPACING_M = 0.85
+PROBE_SPAN_M = 20 * PROBE_SPACING_M
 
 
 def near_lower_deck(decks, eye, reach):
@@ -24,11 +26,12 @@ def near_lower_deck(decks, eye, reach):
 
 def passage_probe_regions(passages, eye_xy):
     eye = shapely.Point(eye_xy)
-    nearby = [
-        passage
-        for passage in passages
-        if passage.corridor.distance(eye) <= PROBE_RANGE_M
-    ]
+    nearby = []
+    for passage in passages:
+        if passage.cover is not None:
+            yield from covered_probe_regions(passage, eye)
+        elif passage.corridor.dwithin(eye, PROBE_RANGE_M):
+            nearby.append(passage)
     domains = shapely.union_all(
         [
             passage.corridor.buffer(PORTAL_MARGIN_M, join_style="mitre")
@@ -48,6 +51,46 @@ def passage_probe_regions(passages, eye_xy):
         center = (x, y, (top + bottom) * 0.5)
         angle = atan2(edges[0, 1], edges[0, 0])
         yield center, radii, angle
+
+
+def covered_probe_regions(passage, eye):
+    cover = passage.cover
+    if not cover.footprint.dwithin(eye, PROBE_RANGE_M):
+        return
+    # Include the shaded surfaces and the footprint of the interpolation stencil.
+    radius = 0.5 * cover.width_m + PROBE_SPACING_M
+    vertical_margin = 0.5 * PROBE_SPACING_M
+    top = passage.crown_m + vertical_margin
+    for start, stop in pairwise(passage.route.coords):
+        axis = shapely.LineString((start, stop))
+        angle = atan2(stop[1] - start[1], stop[0] - start[0])
+        for piece in shapely.get_parts(axis.intersection(cover.footprint)):
+            if piece.geom_type != "LineString" or piece.length < 1e-6:
+                continue
+            count = ceil(piece.length / PROBE_SPAN_M)
+            stations = np.linspace(0.0, piece.length, count + 1)
+            points = shapely.get_coordinates(
+                shapely.line_interpolate_point(piece, stations)
+            )
+            elevations = cover.floor.partition_heights(points)
+            elevations = np.where(np.isfinite(elevations), elevations, passage.floor_m)
+            for (a, b), (low, high) in zip(
+                pairwise(points), pairwise(elevations), strict=True
+            ):
+                if not shapely.LineString((a, b)).dwithin(eye, PROBE_RANGE_M):
+                    continue
+                length = np.linalg.norm(b - a)
+                bottom = min(low, high) - vertical_margin
+                x, y = (a + b) * 0.5
+                yield (
+                    (x, y, (top + bottom) * 0.5),
+                    (
+                        length * 0.5 + 0.75 * PROBE_SPACING_M,
+                        radius,
+                        (top - bottom) * 0.5,
+                    ),
+                    angle,
+                )
 
 
 def place_exterior_sky(scene, *, woodland):

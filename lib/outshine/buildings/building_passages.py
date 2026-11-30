@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import at_grade_width, route_area
 
 JOIN_TOLERANCE_M = 0.6
@@ -62,6 +63,13 @@ def vault_panels(passage, cut, crown):
 
 
 @dataclass(frozen=True)
+class WalkCover:
+    footprint: shapely.Geometry
+    floor: SurfaceSampler
+    width_m: float
+
+
+@dataclass(frozen=True)
 class BuildingPassage:
     route: shapely.LineString
     corridor: shapely.Polygon
@@ -69,6 +77,7 @@ class BuildingPassage:
     floor_m: float
     crown_m: float
     vault: bool = True
+    cover: WalkCover | None = None
 
 
 def building_passages(transport, footprints, extent, height):
