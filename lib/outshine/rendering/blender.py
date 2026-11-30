@@ -51,6 +51,7 @@ from outshine.rendering.blender_cloud import CloudLighting, cloud_reflection
 from outshine.rendering.blender_light import (
     add_camera_sky_image,
     add_solar_disk,
+    add_spotlights,
     configure_daylight,
     configure_research_view,
 )
@@ -920,6 +921,7 @@ def render(place, config, args):
     )
     light_scale = 2.0**exposure_before_shading
     scene.view_settings.exposure += world.exposure_ev - exposure_before_shading
+    add_spotlights(scene, world, light_scale)
     sunlight = Vector(world.sun)
     sun = next(o for o in scene.objects if o.type == "LIGHT" and o.data.type == "SUN")
     sun.rotation_euler = (-sunlight).to_track_quat("-Z", "Y").to_euler()

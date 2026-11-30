@@ -11,7 +11,11 @@ from outshine.transport.suspension_bridges import (
     suspension_designs_by_outline,
     suspension_frame,
 )
-from outshine.transport.viaducts import VEHICLE_CLEARANCE_M, local_viaducts
+from outshine.transport.viaducts import (
+    VEHICLE_CLEARANCE_M,
+    draw_viaduct,
+    local_viaducts,
+)
 from outshine.world.mesh import Meshes
 from outshine.world.road_terrain import metres_at
 
@@ -44,24 +48,29 @@ class SuspensionBridgeTest(unittest.TestCase):
             suspension_designs=self.designs,
         )
 
-    def decks(self, source, extent, vessels):
+    def decks(self, source, extent, vessels, *, approach=False):
         frame = suspension_frame(self.design, source)
         stops = frame.stations[[0, -1]]
-        edge_a, edge_b = frame.xy(stops, -16), frame.xy(stops[::-1], 16)
-        outline = shapely.Polygon(np.concatenate((edge_a, edge_b)))
-        features = [
-            (
+
+        def outline(identifier, interval):
+            left, right = frame.xy(interval, -16), frame.xy(interval[::-1], 16)
+            return (
                 "transportation",
-                outline,
+                shapely.Polygon(np.vstack((left, right))),
                 {
                     "class": "bridge",
                     "layer": 2,
                     "brunnel": "bridge",
-                    "id": self.outline_id,
+                    "id": identifier,
                 },
-            ),
-            ("water", extent, {}),
-        ]
+            )
+
+        existing = outline(self.outline_id, stops)
+        features = [("water", existing[1] if approach else extent, {}), existing]
+        if approach:
+            stops[0] -= 300.0
+            concrete = self.design.concrete_approaches[0]
+            features.append(outline(concrete.outline_id, np.array([stops[0], 0.0])))
         for layer in (2, 3):
             for across in (-6, 6):
                 axis = shapely.LineString(frame.xy(stops, across))
@@ -86,7 +95,34 @@ class SuspensionBridgeTest(unittest.TestCase):
             source.covered_height,
             suspension_designs=self.designs,
             datum=source.datum,
+            project=source.metric,
         )
+
+    def test_concrete_approach_reuses_both_deck_levels_in_a_dry_crop(self):
+        origin = np.array(self.design.anchors[0][:2])
+        domain = shapely.box(-80, -80, 80, 80)
+        for offset, datum in ((0, 0), (-170, 17)):
+            source = self.crop_source(
+                origin + self.frame.along * offset / self.scale, datum
+            )
+            lower, upper = self.decks(source, domain, False, approach=True)
+            self.assertEqual((lower.outline_layer, upper.outline_layer), (2, 3))
+            self.assertFalse(lower.concrete_approach.is_empty)
+            self.assertTrue(lower.footprint.covers(shapely.Point(0, 0)))
+            self.assertAlmostEqual(lower.elevation + datum, 63.15)
+            self.assertAlmostEqual(
+                upper.elevation - lower.elevation, upper.stack_spacing
+            )
+            if offset == 0:
+                self.assertGreater(upper.footprint.area, upper.concrete_approach.area)
+                meshes = Meshes()
+                draw_viaduct(
+                    meshes, upper, source.covered_height, extent=domain, lower=lower
+                )
+                vertices = np.asarray(meshes["bridge deck"][0])
+                self.assertTrue(np.any(vertices[:, 2] == lower.elevation))
+            else:
+                self.assertTrue(upper.footprint.equals(upper.concrete_approach))
 
     def test_soffit_is_shared_across_crops_and_only_upper_deck_gets_cables(self):
         mid = np.mean(self.frame.stations[1:3])

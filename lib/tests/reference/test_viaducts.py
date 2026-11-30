@@ -9,7 +9,7 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.transport.bridge_approaches import BridgeApproach, MappedBridgeRamp
 from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
-from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
+from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
 from outshine.transport.rail_parameters import BALLAST_DEPTH
 from outshine.transport.road_bridges import _lower_routes
 from outshine.transport.stacked_bridge_feeders import (
@@ -19,6 +19,7 @@ from outshine.transport.stacked_bridge_feeders import (
 )
 from outshine.transport.surface import close_surface
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
+from outshine.transport.viaduct_tracks import ViaductTrack, draw_viaduct_tracks
 from outshine.transport.viaducts import (
     LOWER_CLEARANCE,
     SLAB_DEPTH,
@@ -33,6 +34,21 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_skewed_deck_edge_seats_the_rail_feet_without_losing_the_track(self):
+        footprint = shapely.Polygon([(0, -5), (100.15, -5), (99.85, 5), (0, 5)])
+        track = ViaductTrack(shapely.LineString([(0, 0), (100, 0)]), RailRecipe())
+        deck = SimpleNamespace(
+            footprint=footprint,
+            tracks=(track,),
+            gradient=np.zeros(2),
+            height=lambda xy: np.zeros(len(xy)),
+        )
+        meshes = Meshes()
+        ballast = draw_viaduct_tracks(meshes, deck, shapely.Polygon(), None)
+        rail_xy = np.asarray(meshes["rail head"][0])[:, :2]
+        self.assertTrue(ballast.buffer(4e-6).covers(shapely.MultiPoint(rail_xy)))
+        self.assertGreater(rail_xy[:, 0].max(), 99.9)
+
     def test_split_ground_approach_does_not_require_clearance_under_itself(self):
         mouth = shapely.Point(0, 0)
         approach = shapely.LineString([(0, 0), (10, 0), (26, 0)])

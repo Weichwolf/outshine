@@ -23,6 +23,7 @@ from outshine.materials.aeolian_sand import (
 )
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.rendering.spotlights import Spotlight
 from outshine.terrain.evaporite import (
     EVAPORITE_BLENDS,
     EVAPORITE_PATH,
@@ -427,6 +428,8 @@ class ReferenceScene:
         self.exposure_ev = float(place.get("exposure_ev", 0.0))
         if not math.isfinite(self.exposure_ev):
             raise ValueError("camera exposure requires finite compensation in stops")
+        lights = (Spotlight(**values) for values in config.get("spotlights", ()))
+        self.spotlights = tuple(light for light in lights if light.intensity_cd > 0)
         pins = config.get("source_pins")
         self.source = LocalScene(
             place,
@@ -439,6 +442,7 @@ class ReferenceScene:
             indoor_routes=config.get("indoor_routes", ()),
             buried_rails=config.get("buried_rails", ()),
             suspension_designs=config.get("suspension_designs", ()),
+            transport_attributes=config.get("transport_attributes", ()),
         )
         domain = shapely.box(-250, -250, 250, 250)
         self.viaducts = local_viaducts(
@@ -448,6 +452,8 @@ class ReferenceScene:
             lower_context=lambda: self.source.road_bridge_context[1],
             suspension_designs=self.source.suspension_designs,
             datum=self.source.datum,
+            project=self.source.metric,
+            rail_courses=lambda: self.source.viaduct_rail_courses,
         )
         water = shapely.union_all(
             [

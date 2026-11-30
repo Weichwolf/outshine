@@ -65,10 +65,12 @@ def render_png(
     vegetation_atlas=None,
     sky_brightness_mag_arcsec2=None,
     geomagnetic_activity=None,
+    spotlights=(),
     rail_designs=(),
     indoor_routes=(),
     buried_rails=(),
     suspension_designs=(),
+    transport_attributes=(),
 ):
     """Render a geographic view. Camera height is above solved ground by default.
 
@@ -79,12 +81,14 @@ def render_png(
     The optional V-band sky brightness sets an above-horizon radiance floor in
     magnitudes per square arcsecond.
     Pass observed kp, dst_nt and ae_nt in geomagnetic_activity for the scenario time.
+    Spotlights supply geodetic positions, beam geometry and intensity for this frame.
     Rail designs declare gauge and maximum bore grade for mapped OSM way IDs.
     Indoor routes supply original node and way records, an ordered itinerary of
     way and endpoint IDs, two levelled landings, an escalator and a surface way.
     The supplied rise estimate is attached to the assembled exterior threshold.
     Buried rails supply original track chains, a fixed bed datum and a bore profile.
     Suspension designs supplement mapped outlines with a shared cable profile.
+    Transport attributes supplement identified vector ways from versioned OSM tags.
     """
     time = datetime.now(UTC) if time is None else time
     if time.utcoffset() is None:
@@ -120,6 +124,8 @@ def render_png(
         config["buried_rails"] = buried_rails
     if suspension_designs:
         config["suspension_designs"] = suspension_designs
+    if transport_attributes:
+        config["transport_attributes"] = transport_attributes
     if vegetation_atlas is not None:
         config["vegetation_atlas"] = str(Path(vegetation_atlas).resolve())
     if sky_brightness_mag_arcsec2 is not None:
@@ -131,6 +137,13 @@ def render_png(
 
         GeomagneticActivity(**geomagnetic_activity)
         config["geomagnetic_activity"] = dict(geomagnetic_activity)
+    if spotlights:
+        from .spotlights import Spotlight
+
+        config["spotlights"] = [
+            asdict(light if isinstance(light, Spotlight) else Spotlight(**light))
+            for light in spotlights
+        ]
     return render_scene(
         place, config, output, backend=backend, engine=engine, blender=blender
     )

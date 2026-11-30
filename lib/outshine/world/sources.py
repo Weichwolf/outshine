@@ -32,7 +32,12 @@ from outshine.transport.rail_routes import surface_rail_courses, surface_rail_li
 from outshine.transport.rail_tunnel_context import extend_tunnel_graph, rail_layer
 from outshine.transport.route_graph import route_graph
 from outshine.transport.route_tiles import geography, grid_point
+from outshine.transport.source_attributes import (
+    enrich_transportation,
+    transport_attributes_by_id,
+)
 from outshine.transport.suspension_bridges import suspension_designs_by_outline
+from outshine.transport.viaduct_tracks import canonical_viaduct_tracks
 
 from .rail_tunnel_elevation import load_elevation_samples
 from .road_terrain import (
@@ -85,6 +90,7 @@ class LocalScene:
         indoor_routes=(),
         buried_rails=(),
         suspension_designs=(),
+        transport_attributes=(),
     ):
         self.lat, self.lon = place["latitude"], place["longitude"]
         self.metres = metres_at(self.lat)
@@ -96,6 +102,7 @@ class LocalScene:
         self.indoor_routes = tuple(indoor_routes)
         self.buried_rails = tuple(buried_rails)
         self.suspension_designs = suspension_designs_by_outline(suspension_designs)
+        self._transport_attributes = transport_attributes_by_id(transport_attributes)
         self._tunnel_receipts = {}
         self.detail_receipts = terrain_detail_sources(detail_tiles, Path(cache), pins)
         self.terrain_detail = (
@@ -135,6 +142,7 @@ class LocalScene:
                     data = decode_vector(
                         receipt, layers=LOCAL_LAYERS if tile in local else ROAD_LAYERS
                     )
+                    data = enrich_transportation(data, self._transport_attributes)
                     vectors[tile] = {
                         name: data[name] for name in ROAD_LAYERS if name in data
                     }
@@ -215,6 +223,10 @@ class LocalScene:
     @property
     def road_bridge_graph(self):
         return self._road_route_graph
+
+    @cached_property
+    def viaduct_rail_courses(self):
+        return canonical_viaduct_tracks(self.road_bridge_graph, self.metric)
 
     @cached_property
     def road_bridge_context(self):
@@ -299,7 +311,8 @@ class LocalScene:
             receipt = self._tunnel_source("vector", tile)
             if receipt is None:
                 return None
-            return decode_vector(receipt, layers=("transportation",)).get(
+            data = decode_vector(receipt, layers=("transportation",))
+            return enrich_transportation(data, self._transport_attributes).get(
                 "transportation"
             )
 

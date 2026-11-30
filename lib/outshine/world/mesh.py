@@ -1230,9 +1230,11 @@ def ground_surfaces(
         walks = shapely.union_all(
             [area for name, area in roads.items() if name not in CARRIAGEWAY_MATERIALS]
         )
-        platforms = platforms.intersection(walks).difference(
-            station_rails, grid_size=1e-6
+        # Touching platform boundaries may survive as lines in the intersection.
+        platform_areas = shapely.union_all(
+            list(polygons(platforms.intersection(walks)))
         )
+        platforms = platform_areas.difference(station_rails, grid_size=1e-6)
         rail_road_reservations = (
             *(roads[name] for name in CARRIAGEWAY_MATERIALS),
             walks.difference(platforms.union(station_rails), grid_size=1e-6),

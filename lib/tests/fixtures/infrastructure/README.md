@@ -155,8 +155,17 @@ the outline ID. The pinned original OSM way supplies the suspension tag. Its
 outline and the published span dimensions place the cable saddles in one
 geographic profile. The profile supplies the same minimum deck underside in
 both crops. The cable elevations and pier sections are procedural estimates.
-The two deck levels share their cable and tower assembly. Use the existing
-road, rail and water contacts for clearance checks under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+The two deck levels share their cable and tower assembly. The abutting Ma Wan
+Viaduct uses both deck elevations, an outer concrete box and five estimated
+intermediate pier positions across its six reported spans. Check the mapped
+road and rail continuity across the shared seam and after a dry crop drops the
+suspension outline. The Ma Wan context in [`supplemental.json`](supplemental.json)
+pins the approach window. [#2219](https://github.com/Weichwolf/outshine/issues/2219)
+
+Pass `transport_attributes` from the same fixture to retain the 1,432 mm
+gauge and the single-lane private service roads. The Tsing Yi context pins
+the eastern rail window and cross-tile approach. The direct bridge-to-tunnel
+connection still needs both bores and their terrain contacts.
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

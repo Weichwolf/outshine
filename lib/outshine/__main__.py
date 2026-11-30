@@ -17,6 +17,9 @@ def main():
     )
     parser.add_argument("--pitch", type=float, default=0)
     parser.add_argument(
+        "--exposure", type=float, default=0, help="camera exposure in stops"
+    )
+    parser.add_argument(
         "--height", type=float, default=1.7, help="metres above the surface"
     )
     parser.add_argument(
@@ -45,6 +48,9 @@ def main():
     parser.add_argument(
         "--weather-series", type=Path, help="time series of numerical weather samples"
     )
+    parser.add_argument(
+        "--spotlights", type=Path, help="JSON array of numerical geodetic spotlights"
+    )
     parser.add_argument("--backend", choices=("blender", "glsl"), default="blender")
     parser.add_argument(
         "--sky-brightness",
@@ -69,6 +75,17 @@ def main():
     args = parser.parse_args()
     try:
         weather_series = None
+        spotlights = ()
+        if args.spotlights is not None:
+            from .rendering.spotlights import Spotlight
+
+            try:
+                spotlights = tuple(
+                    Spotlight(**light)
+                    for light in json.loads(args.spotlights.read_text())
+                )
+            except TypeError as error:
+                parser.error(f"--spotlights: {error}")
         if args.weather_series is not None:
             from .weather.series import WeatherSeries
 
@@ -97,6 +114,7 @@ def main():
             args.height,
             args.fov,
             above_ground=not args.absolute_height,
+            exposure_ev=args.exposure,
         )
         render_png(
             camera,
@@ -106,6 +124,7 @@ def main():
             weather=args.weather,
             surface_weather=surface_weather,
             weather_series=weather_series,
+            spotlights=spotlights,
             sky_brightness_mag_arcsec2=args.sky_brightness,
             geomagnetic_activity=(
                 dict(zip(("kp", "dst_nt", "ae_nt"), args.geomagnetic, strict=True))

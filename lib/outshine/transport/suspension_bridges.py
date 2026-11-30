@@ -11,6 +11,35 @@ from outshine.geometry.mesh_members import circular_sweep, rectangular_member
 
 
 @dataclass(frozen=True)
+class ConcreteApproach:
+    outline_id: int
+    pier_positions: tuple
+    pier_radius: float
+
+
+def _concrete_approach(record):
+    way = record["osm_way"]
+    xy = np.asarray(record["piers_lon_lat"], dtype=float)
+    radius = float(record["pier_radius_m"])
+    if (
+        type(way["id"]) is not int
+        or way["id"] <= 0
+        or way["tags"].get("man_made") != "bridge"
+        or xy.ndim != 2
+        or xy.shape[1] != 2
+        or not len(xy)
+        or not np.isfinite(xy).all()
+        or np.any(abs(xy) > [180, 90])
+        or not np.isfinite(radius)
+        or radius <= 0
+    ):
+        raise ValueError(
+            "Concrete approach requires a mapped outline and pier positions"
+        )
+    return ConcreteApproach(way["id"] * 10 + 2, tuple(map(tuple, xy)), radius)
+
+
+@dataclass(frozen=True)
 class SuspensionDesign:
     anchors: tuple
     sag: tuple
@@ -19,10 +48,12 @@ class SuspensionDesign:
     hanger_pitch: float
     tower_width: float
     underside_elevation: float
+    concrete_approaches: tuple[ConcreteApproach, ...] = ()
 
 
 def suspension_designs_by_outline(records):
     designs = {}
+    claimed = set()
     for record in records:
         source = record["osm_way"]
         anchors = np.asarray(record["anchors_lon_lat_elevation_m"], dtype=float)
@@ -55,15 +86,25 @@ def suspension_designs_by_outline(records):
             raise ValueError(
                 "Suspension design requires a mapped way and a valid span profile"
             )
-        design = SuspensionDesign(
-            tuple(map(tuple, anchors)), tuple(sag), *dimensions, underside
-        )
         # OpenFreeMap uses the OpenMapTiles numeric way ID for bridge outlines.
         outline_id = source["id"] * 10 + 2
+        approaches = tuple(
+            _concrete_approach(x) for x in record.get("concrete_approaches", ())
+        )
+        design = SuspensionDesign(
+            tuple(map(tuple, anchors)), tuple(sag), *dimensions, underside, approaches
+        )
         if designs.setdefault(outline_id, design) != design:
             raise ValueError(
                 f"Conflicting suspension designs for OSM way {source['id']}"
             )
+    for outline_id, design in designs.items():
+        identifiers = [outline_id, *(x.outline_id for x in design.concrete_approaches)]
+        if len(set(identifiers)) != len(identifiers) or claimed.intersection(
+            identifiers
+        ):
+            raise ValueError("Shared deck outlines need exactly one suspension profile")
+        claimed.update(identifiers)
     return designs
 
 

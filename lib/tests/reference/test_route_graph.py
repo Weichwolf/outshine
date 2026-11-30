@@ -11,6 +11,11 @@ from outshine.transport.rail_routes import surface_rail_chains, surface_rail_lin
 from outshine.transport.rail_tunnel_context import extend_tunnel_graph
 from outshine.transport.route_graph import route_graph
 from outshine.transport.route_tiles import WORLD_CELLS, geography
+from outshine.transport.source_attributes import (
+    enrich_transportation,
+    transport_attributes_by_id,
+)
+from outshine.transport.viaduct_tracks import canonical_viaduct_tracks
 
 WEST = (14, 8942, 5683)
 EAST = (14, 8943, 5683)
@@ -31,6 +36,94 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_bridge_rail_directly_continues_into_a_tunnel_on_the_same_mode(self):
+        subway = {
+            "class": "transit",
+            "subclass": "subway",
+            "gauge": "1432",
+            "oneway": 1,
+        }
+        bridge = way(80, [(2, 8), (7, 8)], subway | {"brunnel": "bridge", "layer": 2})
+        bore = way(90, [(7, 8), (13, 8)], subway | {"brunnel": "tunnel", "layer": -1})
+        road = way(100, [(7, 14), (7, 8), (7, 2)], ROAD)
+        graph = route_graph({WEST: layer(bridge, bore, road)})
+        (joint,) = graph.rail_tunnel_joints
+        self.assertEqual(joint.bridge.point, joint.tunnel.point)
+        self.assertEqual(joint.enter_modes, frozenset({"subway"}))
+        self.assertFalse(joint.exit_modes)
+        self.assertIn((joint.bridge, joint.tunnel), tuple(graph.connections("subway")))
+        self.assertNotIn(
+            (joint.tunnel, joint.bridge), tuple(graph.connections("subway"))
+        )
+
+    def test_bore_needs_one_compatible_spoke_at_the_observed_bridge_end(self):
+        deck = RAIL | {"brunnel": "bridge", "layer": 1, "gauge": "1435"}
+        tunnel = RAIL | {"brunnel": "tunnel", "layer": -1, "gauge": "1435"}
+        bridge = way(80, [(2, 8), (7, 8)], deck)
+        bore = way(90, [(7, 8), (12, 8)], tunnel)
+        cases = (
+            (way(90, [(7, 8), (12, 8)], tunnel | {"gauge": "1067"}),),
+            (way(90, [(8, 8), (12, 8)], tunnel),),
+            (way(90, [(7, 8), (7, 14)], tunnel),),
+            (bore, way(100, [(7, 8), (12, 10)], tunnel)),
+            (bore, way(100, [(7, 8), (13, 8)], RAIL)),
+        )
+        for roads in cases:
+            with self.subTest(ways=roads):
+                self.assertFalse(
+                    route_graph({WEST: layer(bridge, *roads)}).rail_tunnel_joints
+                )
+
+    def test_mapped_private_service_lane_keeps_geometry_without_public_edges(self):
+        road = way(102, [(2, 8), (9, 8)], ROAD | {"brunnel": "bridge", "layer": 2})
+        other = way(112, [(2, 9), (9, 9)], ROAD)
+        original = {"transportation": layer(road, other)}
+        source = transport_attributes_by_id(
+            (
+                {
+                    "vector_id": 102,
+                    "osm_way": {
+                        "id": 10,
+                        "version": 4,
+                        "tags": {"lanes": "1", "motor_vehicle": "private"},
+                    },
+                },
+            )
+        )
+        patched = enrich_transportation(original, source)["transportation"]
+        graph = route_graph({WEST: patched})
+        private, public = graph.paths
+        self.assertEqual(dict(private.attributes.tags)["lanes"], "1")
+        self.assertNotIn("motor", private.attributes.public_modes)
+        self.assertIn("walk", private.attributes.public_modes)
+        self.assertIn("motor", public.attributes.public_modes)
+        self.assertNotIn("lanes", road["properties"])
+
+    def test_elevated_subway_course_joins_through_the_tile_edge(self):
+        subway = {
+            "class": "transit",
+            "subclass": "subway",
+            "brunnel": "bridge",
+            "layer": 2,
+            "gauge": "1432",
+        }
+        graph = route_graph(
+            {
+                WEST: layer(way(70, [(2, 8), (9, 8), (20, 8)], subway)),
+                EAST: layer(way(70, [(-4, 8), (4, 8), (12, 8)], subway)),
+            }
+        )
+        self.assertEqual(len(graph.seam_pairs), 1)
+        courses = canonical_viaduct_tracks(graph, lambda x, y: np.column_stack((x, y)))
+        (course,) = courses[2]
+        self.assertEqual(course.recipe.gauge_m, 1.432)
+        self.assertGreaterEqual(len(course.axis.coords), 4)
+        outer = [row for path in graph.paths for row in path.nodes]
+        edge_lons = [geography(node.point)[0] for node in outer]
+        np.testing.assert_allclose(
+            course.axis.bounds[::2], [min(edge_lons), max(edge_lons)]
+        )
+
     def test_tunnel_context_follows_only_connected_tile_frontiers(self):
         beyond = (EAST[0], EAST[1] + 1, EAST[2])
         tunnel = RAIL | {"brunnel": "tunnel", "layer": -1}
