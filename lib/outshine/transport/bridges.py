@@ -369,6 +369,15 @@ def _mapped_walk_span(footprint, routes, other_modes, landings, water, height):
 
 def _axis_spans(features, outlines, extent, water, height, exclude, owned, topology):
     endpoints, routes = topology
+    walk_materials = {
+        (tags.get("layer", 1), line): path_material(tags)
+        for name, geometry, tags in features
+        if name == "transportation"
+        and tags.get("class") == "path"
+        and tags.get("brunnel") == "bridge"
+        and geometry.geom_type.endswith("LineString")
+        for line in shapely.get_parts(geometry)
+    }
     ferry_routes = shapely.STRtree(
         [
             geometry
@@ -432,6 +441,9 @@ def _axis_spans(features, outlines, extent, water, height, exclude, owned, topol
                 level,
                 follows_path=follows_path,
                 inferred_carriageway=road,
+                walk_surfaces=()
+                if road
+                else ((walk_materials[level, line], footprint),),
             )
 
 

@@ -530,11 +530,11 @@ class BridgeJunctionTest(unittest.TestCase):
             ],
         )
         meshes = assemble(source, 50, water_plan=[WaterBody(water, 0.0)])
-        deck = meshes["bridge deck"]
-        self.assertAlmostEqual(support_height(deck, (0, 6)).max(), 1.4)
-        self.assertEqual(support_height(deck, (0, 0)).size, 0)
-        self.assertAlmostEqual(support_height(deck, (15.9, 0)).max(), 1.4)
-        self.assertAlmostEqual(support_height(meshes["sidewalk"], (18, 0)).max(), 1.4)
+        sidewalk = meshes["sidewalk"]
+        self.assertAlmostEqual(support_height(sidewalk, (0, 6)).max(), 1.4)
+        self.assertEqual(support_height(meshes["bridge deck"], (0, 0)).size, 0)
+        self.assertAlmostEqual(support_height(sidewalk, (15.9, 0)).max(), 1.4)
+        self.assertAlmostEqual(support_height(sidewalk, (18, 0)).max(), 1.4)
         if "road" in meshes:
             self.assertEqual(support_height(meshes["road"], (18, 0)).size, 0)
 
@@ -675,7 +675,7 @@ class BridgeJunctionTest(unittest.TestCase):
             self.assertAlmostEqual(unchanged, 1.0)
 
     def test_connected_footbridge_without_outline_has_its_own_deck(self):
-        tags = {"class": "path", "subclass": "footway", "surface": "paved"}
+        tags = {"class": "path", "subclass": "footway", "surface": "cobblestone"}
         route = LineString([(-16, 0), (16, 0)])
         water = box(-14, -50, 14, 50)
         height = lambda xy: 2 - 0.3 * np.maximum(14 - abs(xy[:, 0]), 0)
@@ -698,12 +698,9 @@ class BridgeJunctionTest(unittest.TestCase):
             features=features,
         )
         meshes = assemble(source, 50)
-        for x in (-15.99, 0, 15.99):
-            self.assertAlmostEqual(
-                support_height(meshes["bridge deck"], (x, 0)).max(), 2
-            )
-        for x in (-16.01, 16.01):
-            self.assertAlmostEqual(support_height(meshes["sidewalk"], (x, 0)).max(), 2)
+        for x in (-16.01, -15.99, 0, 15.99, 16.01):
+            self.assertAlmostEqual(support_height(meshes["paving"], (x, 0)).max(), 2)
+        self.assertAlmostEqual(support_height(meshes["bridge deck"], (0, 0)).max(), 1.2)
 
     def test_road_axis_spans_offset_shore_with_paved_contacts_and_clearance(self):
         water = box(-20, -140, 22.25, 140)
