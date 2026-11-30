@@ -1,0 +1,71 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2019-11-19T12:38:42Z",
+  "places": [
+    {
+      "id": "Okavango-ThirdBridgeTrack",
+      "latitude": -19.23903006138,
+      "longitude": 23.35635188438,
+      "heading_deg": 318,
+      "pitch_deg": -10,
+      "support": "unpaved road"
+    },
+    {
+      "id": "Okavango-ThirdBridgeBank",
+      "latitude": -19.239722,
+      "longitude": 23.356667,
+      "heading_deg": 155,
+      "pitch_deg": -7,
+      "support": "ground"
+    },
+    {
+      "id": "Okavango-ThirdBridgeAbove",
+      "latitude": -19.240168,
+      "longitude": 23.35673,
+      "heading_deg": 304,
+      "pitch_deg": -11,
+      "water_eye_offset_m": 0.58
+    },
+    {
+      "id": "Okavango-ThirdBridgeBelow",
+      "latitude": -19.240168,
+      "longitude": 23.35673,
+      "heading_deg": 304,
+      "pitch_deg": -33,
+      "water_eye_offset_m": -0.55
+    },
+    {
+      "id": "Okavango-Xakanaxa",
+      "latitude": -19.182366,
+      "longitude": 23.408818,
+      "heading_deg": 303,
+      "pitch_deg": -3,
+      "support": "ground",
+      "weather": "overcast",
+      "utc": "2009-05-03T15:42:22Z"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Okavango-ThirdBridgeTrackMid",
+      "origin": "Okavango-ThirdBridgeTrack",
+      "offset_east_north_m": [
+        -2.53672619,
+        3.0161766
+      ]
+    },
+    {
+      "id": "Okavango-ThirdBridgeTrackEnd",
+      "origin": "Okavango-ThirdBridgeTrack",
+      "offset_east_north_m": [
+        -5.59936399,
+        5.55902065
+      ]
+    }
+  ],
+  "source_pins": "okavango-sources.json"
+}

@@ -12,7 +12,129 @@
     "adaptation": "Selected labels and property coordinates with continent assignments and habitat strata added by Outshine."
   },
   "sites": [
-    {"id": "whc-155", "continent": "Africa", "partition": "holdout", "stratum": "Coastal West African montane forest and grassland ecotone", "name": "Mount Nimba Strict Nature Reserve", "countries": ["GN", "CI"], "latitude": 7.60318, "longitude": -8.39097, "source_id": "155"},
+    {
+      "id": "whc-155",
+      "continent": "Africa",
+      "partition": "holdout",
+      "stratum": "Coastal West African montane forest and grassland ecotone",
+      "name": "Mount Nimba Strict Nature Reserve",
+      "countries": [
+        "GN",
+        "CI"
+      ],
+      "latitude": 7.60318,
+      "longitude": -8.39097,
+      "source_id": "155",
+      "capture": "holdout/nimba.json",
+      "views": [
+        "Nimba-HighRidge",
+        "Nimba-ZieGrassland",
+        "Nimba-GouanEdge",
+        "Nimba-Seringbara",
+        "Nimba-GouelaPath"
+      ],
+      "walk": "Nimba-GouelaWalk",
+      "reference_photos": [
+        {
+          "date": "2016-11-23",
+          "url": "https://commons.wikimedia.org/wiki/File:Nimba_montanegrassland.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/3e/Nimba_montanegrassland.jpg",
+          "sha256": "109f0a4ce9b077092bff7394d3a872814f25a9c549cd49a157752f24baacc27b",
+          "author": "Yakoo1986",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the density of tall grass on the upper slopes and the sharp change into closed forest."
+        },
+        {
+          "date": "2016-11-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Nimba_mountainridge.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d5/Nimba_mountainridge.jpg",
+          "sha256": "ee2f5257274e8a340b11aba6d9486206098d5a32cfb55230c88ef30461b8c0af",
+          "author": "Yakoo1986",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare exposed reddish footpath, tall grasses, scattered woodland groups and the wooded valley below the ridge."
+        },
+        {
+          "date": "2016-11-23",
+          "url": "https://commons.wikimedia.org/wiki/File:Nimba_proteabush.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4b/Nimba_proteabush.jpg",
+          "sha256": "b31a47e4d70705a822ff1e3a4338e925241cacae2b529f78dd6a3f851e965a02",
+          "author": "Yakoo1986",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the discontinuous low woody cover and open grass between shrubs in the submontane transition."
+        },
+        {
+          "date": "2006-11-28",
+          "url": "https://commons.wikimedia.org/wiki/File:Mount_Nimba_high-altidtude_grasslands_above_forest_zone.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/71/Mount_Nimba_high-altidtude_grasslands_above_forest_zone.jpg",
+          "sha256": "d134e1f0f4b9c8b5ced67bb7d680f591d590d287258d91d42d8fc93eb7244e77",
+          "author": "Manfred Schweda (credited photographer)",
+          "license": "CC BY-SA 4.0 on Commons",
+          "use": "Compare near-camera straw-colored grass panicles above closed slope forest."
+        },
+        {
+          "date": "2006-11-28",
+          "url": "https://commons.wikimedia.org/wiki/File:Mount_Nimba_rainforest.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f9/Mount_Nimba_rainforest.jpg",
+          "sha256": "91e1b56d8c0f8389344407d149334e1fb4843a6cc4b022f49c8be7941baef5a3",
+          "author": "Manfred Schweda (credited photographer)",
+          "license": "CC BY-SA 4.0 on Commons",
+          "use": "Regional forest structure reference for the dense understory, layered canopy and fallen wood."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/155/",
+        "https://doi.org/10.32475/bsef_2200",
+        "https://www.herbierguinee.org/uploads/2/6/3/0/26303479/16._tipas_report_nimba_en_new_final.pdf",
+        "https://doi.org/10.1038/s41597-023-02236-6",
+        "https://www.keybiodiversityareas.org/en/site/factsheet/6376",
+        "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:705934-1",
+        "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:407613-1"
+      ],
+      "habitat_observations": {
+        "source": "Boireau, Lagnel and Pierre (2022), Methods, pages 37–38 and Figure 1",
+        "url": "https://doi.org/10.32475/bsef_2200",
+        "stations": [
+          {
+            "name": "Forage 120",
+            "view": "Nimba-ZieGrassland",
+            "published_height_m": 1600,
+            "cover": "Loudetia grassland above an upper-montane forest drainage"
+          },
+          {
+            "name": "Camp Gouan",
+            "view": "Nimba-GouanEdge",
+            "published_height_m": 1200,
+            "cover": "Montane gallery-forest margin"
+          },
+          {
+            "name": "Séringbara",
+            "view": "Nimba-Seringbara",
+            "published_height_m": 651,
+            "cover": "Regenerating secondary forest"
+          },
+          {
+            "name": "Savane de Gouéla",
+            "view": "Nimba-GouelaPath",
+            "published_height_m": 629,
+            "cover": "Tall grass savanna enclosed by foothill forest"
+          }
+        ]
+      },
+      "checks": [
+        "Compare tall, pale grass panicles and discontinuous Protea shrub cover across the upper slopes.",
+        "Compare the landscape transition into forest at the field station near camp Gouan and the lower secondary woodland near Séringbara.",
+        "Replay the 8 m mapped footpath near the Gouéla field station and check substrate and vegetation continuity."
+      ],
+      "evidence_gaps": [
+        "Dated photos describe grassland, forest structure and trails at the mountain-range scale. Their exact camera positions and directions are unresolved. Render times approximate the local camera clocks.",
+        "The four field stations report vegetation and estimated elevations. Séringbara has a large elevation discrepancy between the published station and Mapterhorn at the cited coordinates. Its view uses ground support at the reported horizontal position.",
+        "The forest and upland field records describe structure. Plot-level photographed cover by plant taxon is unresolved."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The ridge and field-station views and the Gouéla footpath are pinned. Visual comparison is pending."
+      }
+    },
     {
       "id": "whc-8",
       "continent": "Africa",
@@ -254,7 +376,104 @@
         "The map and photographs support habitat and cover comparisons. They do not provide a stem survey, measured understory density or canopy height at the camera stations."
       ]
     },
-    {"id": "whc-1432", "continent": "Africa", "partition": "holdout", "stratum": "Seasonally inundated inland delta and grassland", "name": "Okavango Delta", "countries": ["BW"], "latitude": -19.2833333333, "longitude": 22.9, "source_id": "1432"},
+    {
+      "id": "whc-1432",
+      "continent": "Africa",
+      "partition": "holdout",
+      "stratum": "Seasonally inundated inland delta and grassland",
+      "name": "Okavango Delta",
+      "countries": [
+        "BW"
+      ],
+      "latitude": -19.2833333333,
+      "longitude": 22.9,
+      "source_id": "1432",
+      "capture": "holdout/okavango.json",
+      "views": [
+        "Okavango-ThirdBridgeTrack",
+        "Okavango-ThirdBridgeBank",
+        "Okavango-ThirdBridgeAbove",
+        "Okavango-ThirdBridgeBelow",
+        "Okavango-Xakanaxa",
+        "Okavango-ThirdBridgeTrackMid",
+        "Okavango-ThirdBridgeTrackEnd"
+      ],
+      "reference_photos": [
+        {
+          "date": "2009-05-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Okavangodelta_Xakanaxa.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f0/Okavangodelta_Xakanaxa.jpg",
+          "sha256": "117df7b0c9622c2bc64133a3d8e10526e57065b56fee622e84e27286e83da66a",
+          "author": "Hp.Baumeler",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -19.182366,
+            "longitude": 23.408818
+          },
+          "use": "Compare open floodplain grass and tall, thin branching trees at the geotagged Xakanaxa station during the photographed rainy weather."
+        },
+        {
+          "date": "2019-11-19",
+          "url": "https://commons.wikimedia.org/wiki/File:Moremi_bridge.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/03/Moremi_bridge.jpg",
+          "sha256": "0d51aa0b77274f3bf5241154cd2145cb95286b3c18c88c379a1b7747fa9a483a",
+          "author": "Adrian Michael",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare the timber-deck crossing, abrupt canopy groups and grass along the approach. The file description places the bridge in Moremi."
+        },
+        {
+          "date": "2018-07-31",
+          "url": "https://commons.wikimedia.org/wiki/File:Traves%C3%ADa_del_delta_del_Okavango_en_makoro%2C_Botsuana%2C_2018-07-31%2C_DD_08.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/0b/Traves%C3%ADa_del_delta_del_Okavango_en_makoro%2C_Botsuana%2C_2018-07-31%2C_DD_08.jpg",
+          "sha256": "0fce13510ca844f94f92b15d374594d04b3f3a1a67bcd1087b5abd7911a010ec",
+          "author": "Diego Delso",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the water-level view, emergent sedge patches and open gaps across the low floodplain at delta scale."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1432/",
+        "https://the-eis.com/elibrary/sites/default/files/downloads/literature/Environmental%20Monitoring%20of%20Tsetse%20Fly%20Spraying%20Impacts%20in%20the%20Okavango%20Delta%202_2002.pdf",
+        "https://doi.org/10.1371/journal.pone.0235667"
+      ],
+      "channel_observations": {
+        "source": "Perkins and Ramberg (eds., 2004), Okavango Report Series 2, 2002 field data, section 4.2.3",
+        "latitude": -19.23972222,
+        "longitude": 23.35666667,
+        "channel_width_m": [
+          2,
+          3
+        ],
+        "channel_depth_m": 1.5,
+        "bed": "Kalahari sand with little organic sediment",
+        "marginal_cover": "Cyperus papyrus and shorter sedges",
+        "comparison_view": "Okavango-ThirdBridgeBelow"
+      },
+      "movement": {
+        "support": "unpaved road",
+        "distance_m": 8,
+        "views": [
+          "Okavango-ThirdBridgeTrack",
+          "Okavango-ThirdBridgeTrackMid",
+          "Okavango-ThirdBridgeTrackEnd"
+        ]
+      },
+      "checks": [
+        "Compare the pale sandy tread and its feathering into adjoining dry ground along the three mapped driving viewpoints.",
+        "Compare the channel margin against the historical survey description and the dated delta photographs.",
+        "Compare the water-relative pair at Third Bridge for clearance, light attenuation and open gaps in emergent vegetation.",
+        "Compare the geotagged Xakanaxa skyline and the relative cover of trees, shrubs and grass."
+      ],
+      "evidence_gaps": [
+        "The Moremi bridge photo gives the date and reserve, with an unresolved bridge identity. The Third Bridge track and bank use terrain-supported positions on the current source snapshot.",
+        "The Xakanaxa image gives a geotag and local time. Heading, exposure and sky are approximated; the capture uses the overcast renderer preset.",
+        "The field survey describes the 2002 channel reach. The paired camera is about 50 m from the survey coordinate and the historic depth describes the reach. Same-date water level, camera-specific bed depth and optical coefficients are unresolved."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The sandy track, channel pair and geotagged Xakanaxa station are pinned. Visual comparison is pending."
+      }
+    },
     {
       "id": "whc-494",
       "continent": "Africa",

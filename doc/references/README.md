@@ -243,6 +243,27 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Ontario, Brandflächen](https://data.ontario.ca/dataset/83d09a07-542a-4d52-97b2-2e475c808806) ·
   [Ontario, Tiefenlinien](https://data.ontario.ca/dataset/bathymetry-lines)
 
+- **Berggrasland und Galeriewald am Mount Nimba**. Die Stationen von
+  Boireau et al. verorten Hochgrasland, Galeriewaldränder und
+  regenerierenden Sekundärwald. Das Herbier National de Guinée
+  beschreibt ferralitische Bergböden und die bedrohten Habitate.
+  Herbarbelege und die aktuelle Nomenklatur stützen die Wahl von
+  *Loudetia kagerensis* und *Protea madiensis* subsp. *occidentalis*
+  für den regionalen Vegetationsvergleich.
+  [Boireau et al., Geländestationen](https://doi.org/10.32475/bsef_2200) ·
+  [Herbier National de Guinée, Nimba](https://www.herbierguinee.org/uploads/2/6/3/0/26303479/16._tipas_report_nimba_en_new_final.pdf) ·
+  [Gosline et al., Gefäßpflanzen Guineas](vegetation/botany/2023-gosline-guinea-vascular-plants.pdf)
+  ([Verlagsseite](https://doi.org/10.1038/s41597-023-02236-6), CC BY 4.0) ·
+  [Kew, Protea-Nomenklatur](https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:705934-1)
+
+- **Sandsohle und Uferbewuchs im Okavango-Delta**. Der Bericht
+  von Perkins und Ramberg beschreibt an Third Bridge den schmalen,
+  schnell fließenden Sandkanal mit Papyrus und niedrigeren Seggen.
+  Xakanaxa umfasst flache Lagunen mit Wasserlilien und organischem
+  Sediment sowie trübe Becken mit mächtiger Detritusauflage. Diese
+  Habitate stützen den Vergleich von Bewuchs, Wasser und Sohlenmaterial.
+  [Okavango Report Series 2, Ortsbeschreibungen in Abschnitt 4.2](https://the-eis.com/elibrary/sites/default/files/downloads/literature/Environmental%20Monitoring%20of%20Tsetse%20Fly%20Spraying%20Impacts%20in%20the%20Okavango%20Delta%202_2002.pdf)
+
 - **Zwergstrauchheide in Sermermiut**. GEUS beschreibt für georeferenzierte
   Standorte trockene Zwergstrauchheide auf Fels, niedrige Weiden in
   Erosionsrinnen und nasses Grasland in Senken. Die Standorte dienen zum

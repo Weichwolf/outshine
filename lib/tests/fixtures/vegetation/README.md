@@ -189,6 +189,27 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-artery --backend glsl
 ```
 
+Mount Nimba uses field stations for montane grassland, gallery forest
+and regenerating woodland. The Gouéla walk samples a mapped footpath.
+The Okavango capture follows a mapped sand track and brackets one water
+station at Third Bridge. The geotagged Xakanaxa comparison uses the
+overcast preset.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-155 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-nimba-pins.json \
+  --output build/vegetation-atlas/holdout-nimba
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-155 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-nimba --backend glsl
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1432 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-okavango-pins.json \
+  --output build/vegetation-atlas/holdout-okavango
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1432 \
+  --vegetation-atlas build/vegetation-atlas/holdout-okavango --backend glsl
+```
+
 The Calakmul, Skaftafell and Kinsakubaru holdouts share a separate atlas
 selection for seasonally dry tropical forest, glacial foreland and subtropical
 evergreen forest. Calakmul and Skaftafell include footpath walks. The mapped
