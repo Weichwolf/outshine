@@ -1085,7 +1085,68 @@
         "These shore photographs do not establish a joint water level, bathymetry or submerged flora."
       ]
     },
-    {"id": "whc-99", "continent": "Europe", "partition": "holdout", "stratum": "Freshwater lake and managed upland margins", "name": "Natural and Cultural Heritage of the Ohrid region", "countries": ["MK", "AL"], "latitude": 40.99764665465, "longitude": 20.6990522706, "source_id": "99"},
+    {
+      "id": "whc-99",
+      "continent": "Europe",
+      "partition": "holdout",
+      "stratum": "Freshwater lake and managed upland margins",
+      "name": "Natural and Cultural Heritage of the Ohrid region",
+      "countries": [
+        "MK",
+        "AL"
+      ],
+      "latitude": 40.99764665465,
+      "longitude": 20.6990522706,
+      "source_id": "99",
+      "capture": "holdout/ohrid.json",
+      "views": [
+        "Ohrid-KaneoPath",
+        "Ohrid-KaneoShore",
+        "Ohrid-KaneoAbove",
+        "Ohrid-KaneoBelow"
+      ],
+      "walk": "Ohrid-KaneoWalk",
+      "reference_photos": [
+        {
+          "date": "2015-07-22",
+          "url": "https://commons.wikimedia.org/wiki/File:Ohrid,_Kaneo,_b%C5%99eh_jezera.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/57/Ohrid%2C_Kaneo%2C_b%C5%99eh_jezera.jpg",
+          "sha256": "a05833bceceec22233406d0f8857d1c1307c9aec28c46170e661175c8c7a6d1b",
+          "author": "Aktron",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": 41.111425,
+            "longitude": 20.790211,
+            "heading_deg": 135
+          },
+          "use": "Compare the abrupt vegetated slope at the managed lake margin, reflected skylight and the progression from pale turquoise near shore to darker water."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/99/",
+        "https://whc.unesco.org/document/205618",
+        "https://deims.org/activity/53060e05-356e-49ee-8233-5fec7b883b8b",
+        "https://www.mes.org.mk/PDFs/2nd%20Congress%20Proceedings/Talevska_Pregled.pdf",
+        "https://doi.org/10.5194/bg-7-3531-2010"
+      ],
+      "checks": [
+        "Compare exposed ground, woody cover and the lake color from the paved hillside and at eye height near the water.",
+        "Replay the mapped hillside footpath walk and check continuity along the cliff and vegetation edge.",
+        "Check one paired lake station above and below the same generated water surface, including clearance above the inferred bed and visibility towards the bank.",
+        "Use the two Kaneo vegetation survey sites as historical evidence for submerged vascular plants in the sector."
+      ],
+      "evidence_gaps": [
+        "The camera time interprets the photo clock as CEST. Pitch, exposure and lens were estimated.",
+        "The lower bank camera and the water pair are synthetic stations for inspecting the contact and optics.",
+        "The daily lake-level and Secchi observations covering July 2015 are catalogued with restricted access. The scene uses the terrain-fitted level, inferred bed and default freshwater optics.",
+        "The sonar figures constrain the bathymetry at bay scale. A local bed survey, a datum tie, measured clarity and matched underwater photographs for these stations are missing.",
+        "The 1999–2001 inventory establishes occurrence at Kaneo. Its station descriptions and plant lists do not establish density or cover boundaries at the synthetic dive coordinate or the 2015 photo date."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "Above and below are reproducible against the shared inferred water body. A surveyed bed, date-specific level and underwater photo match remain open."
+      }
+    },
     {
       "id": "whc-1427",
       "continent": "Europe",
@@ -1151,7 +1212,70 @@
       ]
     },
     {"id": "whc-1415", "continent": "North America", "partition": "holdout", "stratum": "Boreal forest and freshwater contacts", "name": "Pimachiowin Aki", "countries": ["CA"], "latitude": 51.8264166667, "longitude": -95.4112777778, "source_id": "1415"},
-    {"id": "whc-1149", "continent": "North America", "partition": "holdout", "stratum": "Arctic tundra and glacial shore", "name": "Ilulissat Icefjord", "countries": ["DK"], "latitude": 69.13333333, "longitude": -49.5, "source_id": "1149"},
+    {
+      "id": "whc-1149",
+      "continent": "North America",
+      "partition": "holdout",
+      "stratum": "Arctic tundra and glacial shore",
+      "name": "Ilulissat Icefjord",
+      "countries": [
+        "DK"
+      ],
+      "latitude": 69.13333333,
+      "longitude": -49.5,
+      "source_id": "1149",
+      "capture": "holdout/ilulissat.json",
+      "views": [
+        "Ilulissat-SermermiutBoardwalk",
+        "Ilulissat-SermermiutFjord",
+        "Ilulissat-SermermiutHeath",
+        "Ilulissat-SermermiutValley"
+      ],
+      "walk": "Ilulissat-SermermiutWalk",
+      "reference_photos": [
+        {
+          "date": "2022-08-22",
+          "url": "https://www.flickr.com/photos/davidstanleytravel/52736699147",
+          "image_url": "https://live.staticflickr.com/65535/52736699147_3abef3df27_b.jpg",
+          "sha256": "b8010a9bc0725e8da260e6d5ec38a0c4089819c6519cc10f947b13d7daaee795",
+          "author": "David Stanley",
+          "license": "CC BY 2.0",
+          "camera": {
+            "latitude": 69.206603,
+            "longitude": -51.111042
+          },
+          "use": "Compare the low continuous tundra, exposed gray rock, wet grassland and the pale raised boardwalk descending towards the fjord."
+        },
+        {
+          "date": "2016-08-31",
+          "url": "https://commons.wikimedia.org/wiki/File:Sermermiut,_Ilulissat_(30393839783).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/c0/Sermermiut%2C_Ilulissat_%2830393839783%29.jpg",
+          "sha256": "3562d9405d678e0c62db49a3023e306a69c6a45916239392a7840062ffde2ceb",
+          "author": "Sebastian We",
+          "license": "CC BY-SA 2.0",
+          "use": "Compare the mosaic of low orange-brown plants and exposed rock, gravel at the water edge and the ice-influenced fjord from the Sermermiut sector."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1149/",
+        "https://data.geus.dk/pure-pdf/26503_GEUS_R_2006_88_opt.pdf",
+        "https://isfjordscentret.gl/en/experiences/hiking/"
+      ],
+      "checks": [
+        "Compare the treeless mosaic of dwarf-shrub heath, wet meadow and rock from the photographed valley station and neighboring heath.",
+        "Check boardwalk continuity and the transition from the raised wood deck to tundra across the mapped profile.",
+        "Compare the natural rock and gravel contact and waterline from the boardwalk by the fjord."
+      ],
+      "evidence_gaps": [
+        "The valley uses the Flickr coordinate and an estimated heading and time. The 2016 photograph constrains the local fjord landscape at sector scale.",
+        "The pinned vector transport layer simplifies the wooden boardwalk to a paved footway. Deck height and planking are absent from the current scene.",
+        "The fjord water surface uses the fixed ocean datum. Dated ice concentration, tide, nearshore bathymetry and underwater reference imagery are missing."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The path has continuous solved pedestrian support. The field-based tundra, boardwalk and ice–water contact remain visual comparison targets."
+      }
+    },
     {
       "id": "whc-304",
       "continent": "North America",

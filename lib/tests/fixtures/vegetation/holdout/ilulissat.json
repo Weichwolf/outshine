@@ -1,0 +1,54 @@
+{
+  "seed": 2083,
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2022-08-22T16:30:00Z",
+  "places": [
+    {
+      "id": "Ilulissat-SermermiutBoardwalk",
+      "latitude": 69.20210931,
+      "longitude": -51.12408313,
+      "heading_deg": 264,
+      "pitch_deg": -5,
+      "support": "sidewalk"
+    },
+    {
+      "id": "Ilulissat-SermermiutFjord",
+      "latitude": 69.20158418,
+      "longitude": -51.12633169,
+      "heading_deg": 222,
+      "pitch_deg": -7,
+      "support": "sidewalk",
+      "utc": "2016-08-31T18:51:00Z"
+    },
+    {
+      "id": "Ilulissat-SermermiutHeath",
+      "latitude": 69.201313,
+      "longitude": -51.12254,
+      "heading_deg": 266,
+      "pitch_deg": -7,
+      "support": "ground"
+    },
+    {
+      "id": "Ilulissat-SermermiutValley",
+      "latitude": 69.206603,
+      "longitude": -51.111042,
+      "heading_deg": 232,
+      "pitch_deg": -7,
+      "support": "ground"
+    }
+  ],
+  "walks": {
+    "Ilulissat-SermermiutWalk": {
+      "origin": "Ilulissat-SermermiutBoardwalk",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  },
+  "source_pins": "ilulissat-sources.json"
+}

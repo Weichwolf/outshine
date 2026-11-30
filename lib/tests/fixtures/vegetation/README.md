@@ -102,6 +102,22 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-donana-santa-rosa --backend glsl
 ```
 
+The Ohrid and Ilulissat holdouts share an atlas selection. At Kaneo the
+photographed hillside anchors a path walk and the bank frames bracket the
+inferred lake surface. At Sermermiut the valley, heath and fjord views
+check the transition from rock and low cover to the glacial shore. The
+second walk follows the footway mapped along the boardwalk.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-99 --holdout whc-1149 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-ohrid-ilulissat-pins.json \
+  --output build/vegetation-atlas/holdout-ohrid-ilulissat
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-99 --vegetation-holdout whc-1149 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-ohrid-ilulissat --backend glsl
+```
+
 The Calakmul, Skaftafell and Kinsakubaru holdouts share a separate atlas
 selection for seasonally dry tropical forest, glacial foreland and subtropical
 evergreen forest. Calakmul and Skaftafell include footpath walks. The mapped

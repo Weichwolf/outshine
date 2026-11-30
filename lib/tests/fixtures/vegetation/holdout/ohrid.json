@@ -1,0 +1,53 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2015-07-22T12:51:51Z",
+  "places": [
+    {
+      "id": "Ohrid-KaneoPath",
+      "latitude": 41.111425,
+      "longitude": 20.790211,
+      "heading_deg": 135,
+      "pitch_deg": -12,
+      "support": "paving"
+    },
+    {
+      "id": "Ohrid-KaneoShore",
+      "latitude": 41.111012,
+      "longitude": 20.789972,
+      "heading_deg": 216,
+      "pitch_deg": -7,
+      "support": "ground"
+    },
+    {
+      "id": "Ohrid-KaneoAbove",
+      "latitude": 41.110854,
+      "longitude": 20.790011,
+      "heading_deg": 28,
+      "pitch_deg": -17,
+      "water_eye_offset_m": 0.75
+    },
+    {
+      "id": "Ohrid-KaneoBelow",
+      "latitude": 41.110854,
+      "longitude": 20.790011,
+      "heading_deg": 28,
+      "pitch_deg": -12,
+      "water_eye_offset_m": -0.65
+    }
+  ],
+  "walks": {
+    "Ohrid-KaneoWalk": {
+      "origin": "Ohrid-KaneoPath",
+      "station_offsets_m": [
+        0,
+        -7.2
+      ],
+      "step_m": 0.45
+    }
+  },
+  "source_pins": "ohrid-sources.json"
+}

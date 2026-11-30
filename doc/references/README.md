@@ -167,6 +167,22 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [EBD-CSIC, Überflutung 2025](https://www.ebd.csic.es/en/outreach/news/donana-enters-summer-exceptional-marshland-flooding) ·
   [Hidromet-Datenschnittstelle](https://datos-automaticos.icts-donana.es/api/v1/docs/)
 
+- **Ufer und Unterwasservegetation im Ohridsee**. Talevska erfasst
+  Gefäßpflanzen an zwei Stationen bei Kaneo. Lindhorsts Mehrstrahl- und
+  Seitensichtsonar dokumentiert Terrassen und Vegetationssignaturen in der
+  Bucht. Das Pflanzeninventar stützt die Auswahl regionaler Wasserpflanzen.
+  Die Maßstäbe der publizierten Karten reichen für den Vergleich der
+  Uferform und der Tiefenzonen.
+  [Talevska, Feldinventar](https://www.mes.org.mk/PDFs/2nd%20Congress%20Poceedings/Talevska_Pregled.pdf) ·
+  [Lindhorst et al., Sonarkartierung](water/2010-lindhorst-ohrid-bathymetry.pdf) ([DOI](https://doi.org/10.5194/bg-7-3531-2010), CC BY 3.0)
+
+- **Zwergstrauchheide in Sermermiut**. GEUS beschreibt für georeferenzierte
+  Standorte trockene Zwergstrauchheide auf Fels, niedrige Weiden in
+  Erosionsrinnen und nasses Grasland in Senken. Die Standorte dienen zum
+  Prüfen der Vegetationshöhe und der Übergänge zwischen Fels, Heide und
+  wasserbeeinflusstem Boden.
+  [GEUS-Bericht 2006/88, Teil 3, S. 18–22](https://data.geus.dk/pure-pdf/26503_GEUS_R_2006_88_opt.pdf)
+
 - **Subtropische Inselvegetation auf Lord Howe Island**. Die
   NSW-Gesellschaftsbeschreibungen verorten Kentia-Palmenwälder auf kalkhaltigem
   Küstensubstrat und beschreiben Bestände mit *Pandanus forsteri* samt

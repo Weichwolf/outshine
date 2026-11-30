@@ -121,7 +121,7 @@ class VegetationCorpusTest(unittest.TestCase):
             self.assertEqual(Path(call.args[2]).name, f"{view_id}.png")
             self.assertTrue(call.args[1]["source_pins"])
 
-    def test_terrestrial_holdout_captures_pin_sources_and_reference_photos(self):
+    def test_holdout_captures_pin_sources_and_reference_photos(self):
         view_counts = {
             "whc-8": 3,
             "whc-682": 4,
@@ -162,6 +162,8 @@ class VegetationCorpusTest(unittest.TestCase):
             "whc-967": 2,
             "whc-685": 4,
             "whc-928": 2,
+            "whc-99": 4,
+            "whc-1149": 4,
         }
         sites = [site for site in load_holdout_anchors() if site["id"] in view_counts]
         self.assertEqual({site["id"] for site in sites}, view_counts.keys())
@@ -181,6 +183,9 @@ class VegetationCorpusTest(unittest.TestCase):
                 for view, config in captures:
                     if view["id"] == "Forsinard-Pools":
                         self.assertEqual(view["absolute_eye_m"], 170.4)
+                    elif "water_eye_offset_m" in view:
+                        self.assertIn(view.get("support"), (None, "water", "absolute station"))
+                        self.assertNotIn("absolute_eye_m", view)
                     else:
                         self.assertTrue(view["support"])
                         self.assertNotIn("absolute_eye_m", view)
@@ -188,6 +193,16 @@ class VegetationCorpusTest(unittest.TestCase):
                 if "walk" in site:
                     walk = captures[0][1]["walks"][site["walk"]]
                     self.assertIn(walk["origin"], site["views"])
+
+    def test_ohrid_water_pair_brackets_the_surface_at_one_station(self):
+        site = next(site for site in load_holdout_anchors() if site["id"] == "whc-99")
+        views = {view["id"]: view for view, _ in site_views(site, {})}
+        above = views["Ohrid-KaneoAbove"]
+        below = views["Ohrid-KaneoBelow"]
+        for key in ("latitude", "longitude", "heading_deg"):
+            self.assertEqual(above[key], below[key])
+        self.assertGreater(above["water_eye_offset_m"], 0)
+        self.assertLess(below["water_eye_offset_m"], 0)
 
     def test_rocky_bed_holdout_replays_the_development_recipe_at_a_reserved_site(self):
         site_id = "whc-289"
