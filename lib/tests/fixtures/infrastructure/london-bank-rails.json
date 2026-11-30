@@ -171,7 +171,22 @@
       "side_m": 2.55,
       "arch_rise_m": 2.7,
       "lining": "concrete",
-      "conductors": {"side":"left","outer_offset_m":0.406,"center_top_m":0.038,"outer_top_m":0.075},
+      "platform": {
+        "stop": {
+          "id": 5183300152,
+          "version": 6,
+          "tags": {"level": "-5", "name": "Bank", "network": "London Underground", "operator": "London Underground", "public_transport": "stop_position", "railway": "stop", "subway": "yes"}
+        },
+        "side": "left",
+        "length_m": 112.0,
+        "width_m": 5.0,
+        "headroom_m": 2.6,
+        "transition_m": 7.5,
+        "edge_from_running_m": 0.705,
+        "above_rail_m": 0.725,
+        "tactile": true
+      },
+      "conductors": {"side":"right","outer_offset_m":0.406,"center_top_m":0.038,"outer_top_m":0.075},
       "reference": "https://tfl.gov.uk/cdn/static/cms/documents/bscu-lbc-mansionhouse-heritagestatement.pdf"
     }
   ]

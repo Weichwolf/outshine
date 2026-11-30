@@ -110,6 +110,13 @@ def profile_triangles(count, width=3):
     return (cells[:, None] + [0, 1, width + 1, 0, width + 1, width]).reshape(-1, 3)
 
 
+def section_strip(sections, lateral, height):
+    delta = sections[:, 1:] - sections[:, :1]
+    xy = sections[:, :1] + delta * np.asarray(lateral)[..., None]
+    z = np.broadcast_to(height, xy.shape[:2])
+    return np.dstack((xy, z)).reshape(-1, 3), profile_triangles(len(xy), xy.shape[1])
+
+
 def triangle_weights(triangles, points):
     a, b, c = triangles.transpose(1, 0, 2)
     u, v, world = b - a, c - a, points - a
