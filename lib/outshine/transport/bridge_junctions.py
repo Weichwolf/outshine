@@ -273,14 +273,28 @@ def connected_bridge_crossings(features, crossings):
     ]
 
 
+def bridge_path_materials(features):
+    return {
+        (tags.get("layer", 1), line): path_material(tags)
+        for name, geometry, tags in features
+        if name == "transportation"
+        and tags.get("class") == "path"
+        and tags.get("brunnel") == "bridge"
+        and geometry.geom_type.endswith("LineString")
+        for line in shapely.get_parts(geometry)
+    }
+
+
 def deck_bank_contacts(features, crossings, water):
     if water.is_empty or not crossings:
         return crossings
     endpoints, routes = bridge_routes(features)
+    path_materials = bridge_path_materials(features)
     planned = []
     for crossing in crossings:
         deck = crossing.footprint
         paving = [crossing.pavement]
+        walks = list(crossing.walk_surfaces)
         extensions = []
         for route, mode, width in crossing_routes(crossing, endpoints, routes):
             if mode == "tram":
@@ -305,11 +319,14 @@ def deck_bank_contacts(features, crossings, water):
                     extensions.append(extension)
                     if mode == "road":
                         paving.append(extension)
+                    else:
+                        walks.append((path_materials[crossing.layer, route], extension))
         if extensions or len(paving) > 1:
             crossing = replace(
                 crossing,
                 footprint=shapely.orient_polygons(deck),
                 pavement=shapely.union_all(paving),
+                walk_surfaces=tuple(walks),
                 bank_contact=(
                     shapely.union_all(extensions)
                     if extensions
