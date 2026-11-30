@@ -8,16 +8,49 @@ import shapely
 from outshine.buildings.rail_station import StationHall
 from outshine.terrain.ground_surface import route_area
 from outshine.transport.bridges import WaterCrossing
-from outshine.transport.elevated_rail import plan_elevated_rail
+from outshine.transport.elevated_rail import draw_elevated_rail, plan_elevated_rail
 from outshine.transport.viaducts import SLAB_DEPTH
 from outshine.transport.water_span import WaterSpan
 from outshine.water.water_surface import WaterBody
-from outshine.world.mesh import assemble, terrain_grid, terrain_height
+from outshine.world.mesh import Meshes, assemble, terrain_grid, terrain_height
 from outshine.world.scene import support_height
 from shapely.affinity import rotate
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_upper_rail_uses_paired_supports_outside_the_lower_train_space(self):
+        subway = {"class": "transit", "subclass": "subway", "brunnel": "bridge"}
+        lower_axis = shapely.LineString([(-55, 0), (55, 0)])
+        upper_axis = shapely.LineString([(-50, 0), (50, 0)])
+        road = shapely.LineString([(0, -20), (0, 20)])
+        features = (
+            ("transportation", lower_axis, subway | {"layer": 2}),
+            ("transportation", upper_axis, subway | {"layer": 3}),
+            ("transportation", road, {"class": "minor"}),
+        )
+        height = lambda xy: np.zeros(len(xy))
+        vertices, quads = terrain_grid(SimpleNamespace(height=height), 65)
+        empty = shapely.Polygon()
+        lower, upper = plan_elevated_rail(
+            features,
+            shapely.box(-65, -65, 65, 65),
+            empty,
+            (),
+            empty,
+            vertices,
+            quads,
+            height,
+        )
+        self.assertGreater(len(upper.headers), 0)
+        self.assertFalse(shapely.intersects(upper.supports, lower.footprint).any())
+        self.assertTrue(shapely.covers(upper.superstructure, upper.supports).all())
+        self.assertGreaterEqual(upper.elevation - SLAB_DEPTH, lower.clearance_top)
+        meshes = Meshes()
+        draw_elevated_rail(meshes, upper, height, {}, {})
+        x, y = upper.headers[0].intersection(upper_axis).centroid.coords[0]
+        elevation = support_height(meshes["bridge deck"], (x, y))
+        self.assertAlmostEqual(elevation.min(), upper.elevation - SLAB_DEPTH)
+
     def test_railway_arch_leaves_waterway_clear_between_dry_bearings(self):
         water = shapely.box(-45, -150, 45, 150)
         bridge = {"brunnel": "bridge", "layer": 1}
