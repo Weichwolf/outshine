@@ -8,8 +8,17 @@ import shapely
 from shapely.geometry import LineString
 from shapely.ops import substring
 
+from .balanced_cantilever import BalancedCantilever
+
 WATERWAY_HEADROOM_M = 6.0
 DECK_PROFILE_ERROR_M = 0.005
+
+
+@dataclass(frozen=True, slots=True)
+class WaterBridgeProfile:
+    approach_grade: float
+    vertical_radius_m: float
+    cantilever: BalancedCantilever | None = None
 
 
 def water_bridge_profiles_by_outline(records):
@@ -29,7 +38,10 @@ def water_bridge_profiles_by_outline(records):
         ):
             raise ValueError("bridge camber requires an evidenced outline and profile")
         identifier = way["id"] * 10 + 2
-        profile = gradient, radius
+        cantilever = record.get("balanced_cantilever")
+        profile = WaterBridgeProfile(
+            gradient, radius, BalancedCantilever(**cantilever) if cantilever else None
+        )
         if profiles.setdefault(identifier, profile) != profile:
             raise ValueError(f"Conflicting water bridge profiles for way {way['id']}")
     return profiles
