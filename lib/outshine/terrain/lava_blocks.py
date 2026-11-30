@@ -11,13 +11,22 @@ from outshine.terrain.sandstone_talus import (
     fit_block,
     unobstructed_blocks,
 )
-from outshine.terrain.volcanic import BASALT_FORM, BLOCK_LAVA_FORM
+from outshine.terrain.volcanic import (
+    BASALT_BANK,
+    BASALT_BANK_FORM,
+    BASALT_FORM,
+    BLOCK_LAVA_FORM,
+)
 from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.water.shore_grade import smoothstep
 
 LAVA_BLOCK = "angular volcanic block"
 BLOCK_REACH_M = 155.0
 CHIP_REACH_M = 41.0
 BLOCK_HALO_M = 4.0
+BANK_BLOCK_REACH_M = 124.0
+BANK_BLOCK_HALO_M = 6.0
+BANK_BLOCK_SHORE_M = 13.0
 
 
 def lava_sites(atlas, source, eye, seed, reach, density):
@@ -117,3 +126,114 @@ def lava_block_field(atlas, source, surfaces, eye, seed, *, exclusion=None, sand
         shapely.union_all([outlines[i] for i in selected]),
     )
     return TalusField(field, tuple(blocks[i] for i in selected), LAVA_BLOCK)
+
+
+def bank_block_sites(atlas, source, eye, seed, coast):
+    reach = BANK_BLOCK_REACH_M + BANK_BLOCK_HALO_M
+    basalt = atlas.geology_forms[BASALT_BANK_FORM]
+    candidates = tile_sites(source, eye, reach, seed, density=1.65, cell_size=6)
+    for xy, marks in candidates:
+        match, distance = coast.query_nearest(
+            shapely.points(xy),
+            max_distance=BANK_BLOCK_SHORE_M,
+            all_matches=False,
+            return_distance=True,
+        )
+        xy, marks = xy[match[0]], marks[match[0]]
+        lon, lat = (xy / source.metres + [source.lon, source.lat]).T
+        mapped = np.isin(atlas.geology_cells(lat, (lon + 180) % 360 - 180), basalt)
+        if mapped.any():
+            yield xy[mapped], marks[mapped], distance[mapped]
+
+
+def fit_bank_blocks(source, xy, marks, distance, seed, height_at, clearance):
+    eligible = shapely.contains_xy(clearance, *xy.T)
+    xy, marks, distance = xy[eligible], marks[eligible], distance[eligible]
+    probes = xy[:, None] + np.array([[-0.42, 0], [0.42, 0], [0, -0.42], [0, 0.42]])
+    heights = height_at(probes.reshape(-1, 2)).reshape(-1, 4)
+    valid = np.isfinite(heights).all(axis=1)
+    gradient = np.zeros_like(xy)
+    gradient[valid] = (heights[valid, 1::2] - heights[valid, ::2]) / 0.84
+    grade = np.linalg.norm(gradient, axis=1)
+    steep = smoothstep(np.clip((grade - 0.19) / 0.66, 0, 1))
+    bank = 1 - smoothstep(np.clip((distance - 3.0) / (BANK_BLOCK_SHORE_M - 3), 0, 1))
+    pockets = patch_density(source, xy, seed ^ 0xD62E, scale=1.9)
+    fissures = patch_density(source, xy, seed ^ 0x5CC6, scale=0.32)
+    clustered = np.clip((0.75 * pockets + 0.25 * fissures - 0.22) * 1.68, 0, 1)
+    selected = valid & (marks[:, 2] < steep * bank * (0.14 + 0.86 * clustered))
+    for point, mark, slope in zip(
+        xy[selected], marks[selected], gradient[selected], strict=True
+    ):
+        identifier = (int(mark[0] * 2**32) << 32) | int(mark[1] * 2**32)
+        rng = np.random.default_rng(identifier ^ seed)
+        span = 0.16 + 1.45 * mark[1] ** 2.45
+        radii = span * rng.uniform((0.96, 0.46, 0.37), (1.05, 0.93, 0.68))
+        bearing = np.arctan2(slope[1], slope[0]) + np.pi / 2 + rng.uniform(-1, 1)
+        resting_slope = 0.51 * slope / max(1.0, np.linalg.norm(slope))
+        fitted = fit_block(
+            point,
+            radii,
+            bearing,
+            rng,
+            height_at,
+            clearance,
+            fragment=span < 0.48,
+            irregular=True,
+            weathered=True,
+            slope=resting_slope,
+            centre_lift=-0.19,
+        )
+        if fitted is not None:
+            mesh, outline, centre = fitted
+            yield mesh, outline, TalusBlock(identifier << 3, centre, tuple(radii))
+
+
+def basalt_bank_field(atlas, source, surfaces, eye, seed, *, exclusion=None):
+    if atlas is None or BASALT_BANK_FORM not in atlas.geology_forms:
+        return None
+    shore = surfaces.shore
+    if not shore.contacts:
+        return None
+    reach = BANK_BLOCK_REACH_M + BANK_BLOCK_HALO_M
+    corners = (eye + np.array([[-reach], [reach]])) / source.metres
+    bounds = tuple((corners + [source.lon, source.lat]).ravel())
+    if not any(atlas.evidence_windows(bounds, "geology")):
+        return None
+    coast, _ = shore.coast_segments
+    batches = list(bank_block_sites(atlas, source, eye, seed ^ 0xC0E7, coast))
+    if not batches:
+        return None
+    wet = shapely.union_all([body.footprint for body in shore.bodies])
+    blocked = shapely.union_all((wet, shore.protection.footprint, exclusion))
+    support = rock_support(
+        surfaces,
+        eye,
+        BANK_BLOCK_REACH_M + 2 * BANK_BLOCK_HALO_M,
+        blocked,
+        materials=SOIL_SUPPORT,
+    )
+    if support is None:
+        return None
+    height_at, clearance = support
+    shapely.prepare(clearance)
+    xy, marks, distance = (
+        np.concatenate(parts) for parts in zip(*batches, strict=True)
+    )
+    fitted = list(
+        fit_bank_blocks(source, xy, marks, distance, seed, height_at, clearance)
+    )
+    if not fitted:
+        return None
+    meshes, outlines, blocks = zip(*fitted, strict=True)
+    selected = [
+        i
+        for i in unobstructed_blocks(outlines, blocks)
+        if np.linalg.norm(np.asarray(blocks[i].centre[:2]) - eye) < BANK_BLOCK_REACH_M
+    ]
+    if not selected:
+        return None
+    field = rock_field_mesh(
+        [meshes[i] for i in selected],
+        shapely.union_all([outlines[i] for i in selected]),
+    )
+    return TalusField(field, tuple(blocks[i] for i in selected), BASALT_BANK)

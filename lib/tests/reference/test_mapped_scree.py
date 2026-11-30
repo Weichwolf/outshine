@@ -4,10 +4,12 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.terrain.lava_blocks import lava_block_field
+from outshine.terrain.lava_blocks import basalt_bank_field, lava_block_field
 from outshine.terrain.mapped_scree import SCREE_MARGIN_M, mapped_scree, scree_field
 from outshine.terrain.rock_support import rock_support
-from outshine.terrain.volcanic import BLOCK_LAVA_FORM
+from outshine.terrain.volcanic import BASALT_BANK_FORM, BLOCK_LAVA_FORM
+from outshine.water.shore_grade import ShoreGrade, ShoreProtection
+from outshine.world.mesh import Meshes
 from shapely.affinity import translate
 
 
@@ -48,6 +50,47 @@ class MappedScreeTests(unittest.TestCase):
         self.assertLess(contact.min(), 0.0)
         self.assertGreater(contact.max(), 0.0)
         self.assertTrue(field.field.footprints.disjoint(sand))
+
+    def test_bank_blocks_fit_steep_mapped_dry_ground_beside_a_route(self):
+        source = self.source
+        atlas = SimpleNamespace(
+            geology_forms={BASALT_BANK_FORM: (1,)},
+            geology_cells=lambda lat, lon: np.where(lon < source.lon + 0.00007, 1, 0),
+            evidence_windows=lambda *_: [(-30, 0, 30, 25)],
+        )
+        wet = shapely.box(-30, -25, 30, 0)
+        protected = shapely.box(-12, 1, -8, 6)
+        ground, faces = plane(-30, 0, 30, 25)
+        ground[:, 2] = 0.91 * ground[:, 1]
+        surfaces = Meshes(
+            {"ground": (ground, faces), "unpaved path": plane(-1, 0, 1, 25)}
+        )
+        surfaces.shore = ShoreGrade(
+            (SimpleNamespace(footprint=wet),),
+            (shapely.LineString([(-30, 0), (30, 0)]),),
+            ShoreProtection(protected),
+        )
+        xy = np.array([[-4, 3.5], [0, 4], [8, 4], [-6, -2], [-7, 17], [-10, 4]])
+        marks = np.column_stack(
+            (np.linspace(0.1, 0.6, len(xy)), np.full(len(xy), 0.8), np.zeros(len(xy)))
+        )
+        with patch(
+            "outshine.terrain.lava_blocks.tile_sites", return_value=[(xy, marks)]
+        ):
+            near = basalt_bank_field(atlas, source, surfaces, np.zeros(2), 77)
+            shifted = basalt_bank_field(
+                atlas, source, surfaces, np.array([2.0, 2.0]), 77
+            )
+            ground[:, 2] = 0
+            flat = basalt_bank_field(atlas, source, surfaces, np.zeros(2), 77)
+        self.assertEqual([block.centre[:2] for block in near.blocks], [(-4, 3.5)])
+        self.assertEqual(near.blocks, shifted.blocks)
+        self.assertIsNone(flat)
+        vertices, _ = near.field.mesh
+        exposed = vertices[:, 2] - 0.91 * vertices[:, 1]
+        self.assertTrue(np.all(exposed[:16] < 0.0))
+        self.assertGreater(exposed.max(), 0.35)
+        self.assertTrue(near.field.footprints.disjoint(wet.union(protected)))
 
     def test_rock_support_closes_rounding_seams_without_relaxing_clearance(self):
         west, west_faces = plane(-4, -4, 0.2e-6, 4)

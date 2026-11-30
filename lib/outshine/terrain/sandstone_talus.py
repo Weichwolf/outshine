@@ -215,10 +215,14 @@ def fit_block(
     fragment=False,
     irregular=False,
     weathered=False,
+    slope=None,
+    centre_lift=0.32,
 ):
     vertices, faces = fracture_slab(
         radii, bearing, rng, fragment=fragment, irregular=irregular, weathered=weathered
     )
+    if slope is not None:
+        vertices[:, 2] += vertices[:, :2] @ slope
     vertices[:, :2] += xy
     outline = shapely.MultiPoint(vertices[:, :2]).convex_hull
     if not clearance.covers(outline):
@@ -230,7 +234,7 @@ def fit_block(
     if not np.isfinite(elevations).all():
         return None
     centre_z = min(
-        elevations[-1] + 0.32 * radii[2],
+        elevations[-1] + centre_lift * radii[2],
         np.min(elevations - underside[:, 2]) - min(0.04, 0.18 * radii[2]),
     )
     if centre_z + vertices[:, 2].max() - elevations[-1] < 0.44 * radii[2]:

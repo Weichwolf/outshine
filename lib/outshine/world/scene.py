@@ -61,7 +61,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.horizon import HORIZON_RANGE_M, terrain_horizon
 from outshine.terrain.horizon_cover import distant_cover
 from outshine.terrain.land_cover import MAQUIS_FLOORS, MAQUIS_SURFACES
-from outshine.terrain.lava_blocks import lava_block_field
+from outshine.terrain.lava_blocks import basalt_bank_field, lava_block_field
 from outshine.terrain.limestone_glade import (
     GLADE_BLENDS,
     GLADE_SURFACES,
@@ -912,6 +912,17 @@ class ReferenceScene:
         if self.lava_blocks is not None:
             exclusions.append(self.lava_blocks.field.footprints)
             occupied = shapely.union_all(exclusions)
+        self.basalt_blocks = basalt_bank_field(
+            atlas,
+            self.source,
+            self.local,
+            np.asarray(xy),
+            self.canopy_seed,
+            exclusion=occupied,
+        )
+        if self.basalt_blocks is not None:
+            exclusions.append(self.basalt_blocks.field.footprints)
+            occupied = shapely.union_all(exclusions)
         self.glacial_rocks = glacial_blocks(
             atlas,
             self.source,
@@ -1330,6 +1341,8 @@ class ReferenceScene:
             yield self.scree.material, *self.scree.field.mesh
         if self.lava_blocks is not None:
             yield self.lava_blocks.material, *self.lava_blocks.field.mesh
+        if self.basalt_blocks is not None:
+            yield self.basalt_blocks.material, *self.basalt_blocks.field.mesh
         if self.glacial_rocks is not None:
             yield GLACIAL_BLOCK, *self.glacial_rocks.mesh
         yield from control_surfaces(self.source, self.water_plan)
