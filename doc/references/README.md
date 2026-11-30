@@ -186,8 +186,10 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Geländebasis liefert die Eingabe für den Wasserstand.
   Die Grundgebirgskarte von Haukur Jóhannesson erfasst basische Lava als
   regionale Gesteinsgrundlage. Steilheit und Ufernähe steuern die
-  Basaltflächen. Das Ortsfoto zeigt die kantigen Brüche, hellen Flechten
-  und kleinen Moospolster für das prozedurale Material.
+  Basaltflächen und Blockgruppen. Das Ortsfoto zeigt kantige, teils
+  eingebettete Blöcke sowie helle Flechten und kleine Moospolster. Es
+  dient als Vorlage für die Formen und das prozedurale Material. Die
+  einzelnen Blöcke sind aus dem Foto nur in ihrer Größenordnung ableitbar.
   Proben von Ólafsdóttir und Kollegen belegen Kieselalgen, Cyanobakterien
   sowie Grünalgen in Silfra. Sie stützen die Darstellung von flächigem
   Gesteinsaufwuchs in kaltem, nährstoffarmem Wasser. Die Stichproben geben
