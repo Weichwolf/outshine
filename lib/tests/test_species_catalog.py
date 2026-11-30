@@ -104,8 +104,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 64)
-        self.assertEqual(len(catalog.aliases), 70)
+        self.assertEqual(len(catalog.records), 65)
+        self.assertEqual(len(catalog.aliases), 71)
         self.assertEqual(
             catalog.aliases["Acacia tortilis"], catalog.aliases["Vachellia tortilis"]
         )
@@ -113,6 +113,8 @@ class SpeciesCatalogTests(unittest.TestCase):
             ("Alsophila manniana", "RWA"),
             ("Alsophila manniana", "UGA"),
             ("Picea abies", "SWI"),
+            ("Ceroxylon quindiuense", "CLM"),
+            ("Ceroxylon quindiuense", "PER"),
             ("Eucalyptus globulus", "TAS"),
             ("Eucalyptus miniata", "NTA"),
             ("Eucalyptus tetrodonta", "NTA"),

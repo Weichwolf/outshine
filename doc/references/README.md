@@ -126,6 +126,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Bestandsdichte folgen den jeweiligen Ortsquellen.
   [WoRMS](https://www.marinespecies.org/aphia.php?p=taxdetails&id=232231)
 
+- **Quindío-Wachspalmen im Cocora-Tal**. Sanín und Galeano beschreiben
+  Stammmaße, Wachsschicht und hängende Fiedern für das Pflanzenrezept.
+  Bernal und Sanín zählen adulte Palmen auf unterschiedlich dichten
+  Weideflächen und belegen die seltene natürliche Verjüngung dort.
+  Der OSM-Umriss grenzt die benannte Weide ein. Die Palmenpositionen und die
+  kleinräumige Dichte innerhalb der Fläche bleiben prozedurale Schätzungen.
+  [Botanische Revision](vegetation/botany/2011-sanin-galeano-andean-wax-palms.pdf) ([Primärquelle](https://www.mapress.com/phytotaxa/content/2011/f/pt00034p064.pdf)) ·
+  [Feldstudie](vegetation/ecography/2013-bernal-sanin-cocora-wax-palms.pdf) ([Primärquelle](https://revistas.udistrital.edu.co/index.php/colfor/article/view/3959)) ·
+  [OSM-Weide](https://www.openstreetmap.org/way/625655033)
+
 - **Nassprärie und Zypressen im Big Cypress National Preserve**. Die
   Florida Cooperative Land Cover Map lokalisiert Glades Marsh,
   Buschfeuchtland und Zypressenwald für die Bestandsplatzierung. Im

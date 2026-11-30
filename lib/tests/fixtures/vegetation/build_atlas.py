@@ -56,6 +56,7 @@ from outshine.vegetation.species_catalog import (
     species_catalog_digest,
 )
 from outshine.vegetation.stand_habitat import polygon_components
+from outshine.vegetation.wax_palm_pasture import PALM_PASTURE, PALM_PASTURE_WAY
 from rasterio.features import rasterize
 from rasterio.features import shapes as raster_shapes
 from rasterio.transform import from_bounds
@@ -67,7 +68,7 @@ from rasterio.warp import (
     transform_geom,
 )
 from rasterio.windows import Window
-from shapely.geometry import box, shape
+from shapely.geometry import Polygon, box, shape
 
 from ..vienna.catalog import ROOT, load_catalog
 from .catalog import load_holdout_anchors, load_sites, site_views
@@ -217,6 +218,17 @@ FLORIDA_NWI = {
     "sha256": "8aac983025b0c3f5b339e81fbb60a18bae5d32754c941363c57c72c102ad20ba",
     "bounds_wgs84": FLORIDA_CLC_EXTENT.bounds,
     "source_schema": {"wetland_code": "ATTRIBUTE"},
+}
+COCORA_EXTENT = box(-75.490, 4.630, -75.468, 4.644)
+COCORA_PASTURE = {
+    "url": f"https://api.openstreetmap.org/api/0.6/way/{PALM_PASTURE_WAY}/full.json",
+    "metadata_url": f"https://www.openstreetmap.org/way/{PALM_PASTURE_WAY}/history",
+    "release": "OpenStreetMap grassland way version 11 and member nodes",
+    "license": "ODbL 1.0",
+    "attribution": "© OpenStreetMap contributors",
+    "sha256": "2763de974a49746606b8e95d9db50b6fc4f27e34480a553b589d8f0e39a8d539",
+    "bounds_wgs84": COCORA_EXTENT.bounds,
+    "habitat_reference": "https://revistas.udistrital.edu.co/index.php/colfor/article/view/3959",
 }
 PINACATE_GEOLOGY_EXTENT = box(-114, 31, -112, 32)
 PINACATE_GEOLOGY = {
@@ -1009,6 +1021,43 @@ def florida_wetland_observations(cache, keys, fetch, offset):
     )
 
 
+def cocora_pasture_observations(keys, offset):
+    windows = [box(*tile_bounds(key)).intersection(COCORA_EXTENT) for key in keys]
+    region = shapely.union_all(windows)
+    if not region.area:
+        return [], [], {}
+    path = pinned_source(
+        Path(__file__).with_name("development"),
+        "cocora-osm-palm-pasture.json",
+        COCORA_PASTURE,
+        fetch=False,
+    )
+    elements = json.loads(path.read_bytes())["elements"]
+    (way,) = (
+        entry
+        for entry in elements
+        if entry["type"] == "way" and entry["id"] == PALM_PASTURE_WAY
+    )
+    points = {
+        entry["id"]: (entry["lon"], entry["lat"])
+        for entry in elements
+        if entry["type"] == "node"
+    }
+    outline = Polygon([points[node] for node in way["nodes"]])
+    if not outline.is_valid or way["tags"]["natural"] != "grassland":
+        raise ValueError("invalid mapped Cocora pasture")
+    geometry = outline.intersection(region)
+    if not geometry.area:
+        return [], [], {}
+    record = {
+        "map_unit": PALM_PASTURE,
+        "label": way["tags"]["name"],
+        "height_class": 0,
+        "density_class": 0,
+    }
+    return [record], [(geometry, offset + 1)], {"cocora_pasture": COCORA_PASTURE}
+
+
 def jotr_geology(cache, keys, fetch):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(JOTR_EXTENT) for key in keys]
@@ -1561,6 +1610,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     observation_records.extend(florida_records)
     observations.extend(florida_shapes)
     observation_sources.update(florida_sources)
+    cocora_records, cocora_shapes, cocora_sources = cocora_pasture_observations(
+        keys, len(observation_records)
+    )
+    observation_records.extend(cocora_records)
+    observations.extend(cocora_shapes)
+    observation_sources.update(cocora_sources)
     geology_records, geology, geology_sources = jotr_geology(cache, keys, fetch)
     kakadu_records, kakadu_shapes, kakadu_sources = kakadu_geology(
         cache, keys, fetch, len(geology_records)

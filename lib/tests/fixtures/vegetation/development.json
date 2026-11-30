@@ -1075,7 +1075,9 @@
       "capture": "development/cocora.json",
       "views": [
         "Cocora-Near",
-        "Cocora-Stand"
+        "Cocora-Stand",
+        "Cocora-WaxPasture",
+        "Cocora-WaxCrown"
       ],
       "reference_photos": [
         {
@@ -1096,7 +1098,8 @@
         }
       ],
       "habitat_references": [
-        "https://minambiente.gov.co/images/BosquesBiodiversidadyServiciosEcosistemicos/pdf/Programas-para-la-gestion-de-fauna-y-flora/Plan_de_conservaci%C3%B3n_manejo_y_uso_sostenible_de_la_palma_de_cera_del_Quind%C3%ADo.pdf"
+        "https://minambiente.gov.co/images/BosquesBiodiversidadyServiciosEcosistemicos/pdf/Programas-para-la-gestion-de-fauna-y-flora/Plan_de_conservaci%C3%B3n_manejo_y_uso_sostenible_de_la_palma_de_cera_del_Quind%C3%ADo.pdf",
+        "https://revistas.udistrital.edu.co/index.php/colfor/article/view/3959"
       ],
       "checks": [
         "Distinguish widely spaced high palms from dense forest and pasture",
@@ -1104,7 +1107,8 @@
       ],
       "evidence_gaps": [
         "The wax-palm close reference has no exact camera location",
-        "Current grazing, planting and individual palm locations are unresolved"
+        "Current grazing, planting and individual palm locations are unresolved",
+        "The pasture station uses the coordinates and bearing of plot 3 in Bernal and Sanín, table 1 and figure 5. The scenario uses the development site's date and estimates pitch and framing."
       ],
       "walk": "Cocora-Footpath"
     },

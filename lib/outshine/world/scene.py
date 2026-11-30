@@ -220,6 +220,11 @@ from outshine.vegetation.sonoran import SONORAN_PATH, SONORAN_SOIL, sonoran_wood
 from outshine.vegetation.understory import redwood_ferns, woodland_cover
 from outshine.vegetation.wadi_shrubs import wadi_shrubs
 from outshine.vegetation.waterline_plants import waterline_meshes
+from outshine.vegetation.wax_palm_pasture import (
+    PALM_PASTURE,
+    WAX_PALM,
+    wax_palm_pasture_batches,
+)
 from outshine.vegetation.white_sands import white_sands_woody
 from outshine.vegetation.woodland import habitat, tree_batches
 from outshine.vegetation.woodland_shrubs import woodland_shrubs
@@ -867,6 +872,11 @@ class ReferenceScene:
             atlas is not None
             and POND_CYPRESS_TAXON_ID in atlas.species.records
             and bool(CYPRESS_SCRUB.intersection(atlas.observation_indices))
+        )
+        self.wax_palm_pasture = (
+            atlas is not None
+            and WAX_PALM.taxon in atlas.species.records
+            and PALM_PASTURE in atlas.observation_indices
         )
         self.blanket_bog = AtlanticBlanketBog.from_scene(self.open_cover, self.water_plan)
         self.lomas = LomasCover.from_scene(self.open_cover)
@@ -2080,6 +2090,10 @@ class ReferenceScene:
         return None
 
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
+        if self.wax_palm_pasture:
+            yield from wax_palm_pasture_batches(
+                self.open_cover, self.local, self.eye[:2], seed
+            )
         if self.cypress_forest:
             yield from cypress_batches(self.open_cover, self.local, self.eye[:2], seed)
         if self.cypress_scrub:

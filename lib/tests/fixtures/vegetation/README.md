@@ -143,6 +143,17 @@ different location. Repeated `--at` values build all selected windows in one
 manifest. Use `--site` to select individual captures by ID. Use
 `--development` to build all captures from `development.json`.
 
+Cocora's palm-pasture atlas uses the retained OpenStreetMap way and the
+usual land-cover and soil windows. The published plot 3 station supplies
+the pasture and canopy comparison views.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site co-cocora-wax-palm-pastures \
+  --check-pins lib/tests/fixtures/vegetation/atlas-cocora-pins.json \
+  --output build/vegetation-atlas/cocora-wax-pasture
+```
+
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
   --development \
