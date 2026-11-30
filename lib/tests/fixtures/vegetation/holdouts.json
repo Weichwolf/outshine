@@ -560,7 +560,68 @@
         "The pinned vectors include a river centreline and the access path. A mapped waterfall footprint, river stage, bed depth and water clarity measurements are unavailable."
       ]
     },
-    {"id": "whc-1591", "continent": "Asia", "partition": "holdout", "stratum": "Temperate intertidal mudflat and salt-tolerant margins", "name": "Getbol, Korean Tidal Flats", "countries": ["KR"], "latitude": 35.557977314800006, "longitude": 126.61449722216666, "source_id": "1591"},
+    {
+      "id": "whc-1591",
+      "continent": "Asia",
+      "partition": "holdout",
+      "stratum": "Temperate intertidal mudflat and salt-tolerant margins",
+      "name": "Getbol, Korean Tidal Flats",
+      "countries": [
+        "KR"
+      ],
+      "latitude": 35.557977314800006,
+      "longitude": 126.61449722216666,
+      "source_id": "1591",
+      "capture": "holdout/suncheon.json",
+      "views": [
+        "Suncheon-Reeds",
+        "Suncheon-Mudflat"
+      ],
+      "walk": "Suncheon-ReedWalk",
+      "reference_photos": [
+        {
+          "date": "2015-08-03",
+          "url": "https://commons.wikimedia.org/wiki/File:20150808최광모RX10DSC01741.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d3/20150808%EC%B5%9C%EA%B4%91%EB%AA%A8RX10DSC01741.JPG",
+          "author": "Kwangmo",
+          "license": "CC0 1.0",
+          "sha256": "2509ca4597eb8353fca1f343bd2bf5839ccdc317ddcf8207e428c519dcebf262",
+          "use": "Summer eye-level reference for continuous green reed cover, low relief and the wooden walk."
+        },
+        {
+          "date": "2008-10-21",
+          "url": "https://commons.wikimedia.org/wiki/File:Suncheon6.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/9c/Suncheon6.jpg",
+          "author": "Byeonggwan",
+          "license": "Public domain",
+          "sha256": "a828586c947ae3ed5c2ec0d32ab9d4f6519a8fe05d1e0cf00d158b01a806799a",
+          "use": "Autumn seasonal contrast showing dense flowering reeds around a curved wooden walk."
+        },
+        {
+          "date": "2016-01-21",
+          "url": "https://commons.wikimedia.org/wiki/File:순천만_2016년_촬영(출처_문화재청_대변인실).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/75/%EC%88%9C%EC%B2%9C%EB%A7%8C_2016%EB%85%84_%EC%B4%AC%EC%98%81%28%EC%B6%9C%EC%B2%98_%EB%AC%B8%ED%99%94%EC%9E%AC%EC%B2%AD_%EB%8C%80%EB%B3%80%EC%9D%B8%EC%8B%A4%29.jpg",
+          "author": "Korea Heritage Service",
+          "license": "KOGL Type 1",
+          "sha256": "20b1f87d1ec07d00ce76b26896944d08cdeade008eef7162052427d62a307ed6",
+          "use": "Winter overview of the curved tide channel and exposed silty flats in Suncheon Bay."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1591/maps/",
+        "https://rsis.ramsar.org/ris/1594",
+        "https://english.visitkorea.or.kr/svc/contents/contentsView.do?vcontsId=96951"
+      ],
+      "checks": [
+        "Compare continuous summer reed mass at eye level with open intertidal mud and the connected water surface in the southward view.",
+        "Follow the reed margin across the 6.3 m approach walk and check for material seams."
+      ],
+      "evidence_gaps": [
+        "The stations lie on mapped paths in the Suncheon Bay marsh sector of the serial property. The reference camera poses are unknown. The summer scenario assumes Korea Standard Time for the EXIF timestamp.",
+        "The terrain and vector snapshot represent the walk as dirt or paved footpaths. Their raised wooden structures are unresolved.",
+        "There is no measured water level at the selected photograph dates and no pinned bed profile, so the capture reviews exposed shore conditions and mapped water shapes from above."
+      ]
+    },
     {
       "id": "whc-33",
       "continent": "Europe",
@@ -1120,7 +1181,67 @@
         "The photographs describe two dates. They do not give a quantitative survey of the local canopy or ground cover."
       ]
     },
-    {"id": "whc-1751", "continent": "North America", "partition": "holdout", "stratum": "Freshwater peat swamp and forest", "name": "Okefenokee National Wildlife Refuge", "countries": ["US"], "latitude": 30.7988888889, "longitude": -82.305, "source_id": "1751"},
+    {
+      "id": "whc-1751",
+      "continent": "North America",
+      "partition": "holdout",
+      "stratum": "Freshwater peat swamp and forest",
+      "name": "Okefenokee National Wildlife Refuge",
+      "countries": [
+        "US"
+      ],
+      "latitude": 30.7988888889,
+      "longitude": -82.305,
+      "source_id": "1751",
+      "capture": "holdout/chesser.json",
+      "views": [
+        "Chesser-Prairie",
+        "Chesser-PrairieStep",
+        "Chesser-Cypress",
+        "Chesser-Seagrove"
+      ],
+      "reference_photos": [
+        {
+          "date": "2025-04-18",
+          "url": "https://www.flickr.com/photos/ericcruzmurphy/54495997301/in/album-72177720325870353",
+          "image_url": "https://live.staticflickr.com/65535/54495997301_cdc974d22e_b.jpg",
+          "author": "EJ Cruz",
+          "sha256": "9b777a657ba0800b378e5b1e8b86ace64eaadb5ecdd51c90f2d79547730693f1",
+          "use": "Eye-level Chesser Island boardwalk with an open sedge and shrub layer, intermittent conifer crowns and snags."
+        },
+        {
+          "date": "2025-04-18",
+          "url": "https://www.flickr.com/photos/ericcruzmurphy/54496260998/in/album-72177720325870353",
+          "image_url": "https://live.staticflickr.com/65535/54496260998_3ac7dd1d43_b.jpg",
+          "author": "EJ Cruz",
+          "sha256": "9a1fd13745ac8c94840e7276813c6d4fe6ee39552d5dc246f682cdb16f57c1d9",
+          "use": "Tower-side boardwalk corridor with Spanish moss and dense low shrubs beneath the cypress canopy."
+        },
+        {
+          "date": "2016-05-20",
+          "url": "https://www.fws.gov/media/chesser-island-boardwalk-okefenokee-national-wildlife-refuge-seen-observation-tower",
+          "image_url": "https://www.fws.gov/sites/default/files/2021-06/Chesser-Island-boardwalk-philip-Bouchard.jpg",
+          "author": "Philip Bouchard",
+          "sha256": "2cc0a6e99029c9b79e34b8a4790a811f30645b66244f9a5b9f878b6994ea23ae",
+          "use": "Earlier tower photograph corroborating the wooded corridor, abundance of Spanish moss and raised wooden walk."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1751/",
+        "https://www.fws.gov/locations/okefenokee-national-wildlife-refuge/hiking",
+        "https://www.fws.gov/locations/okefenokee-national-wildlife-refuge/auto-tour"
+      ],
+      "checks": [
+        "Compare low wet-prairie scrub and intermittent conifer crowns with the denser cypress and epiphytes near Owl's Roost.",
+        "Check the wet edge looking toward Seagrove Lake and check plant and peat-cover continuity across the 6 m prairie step.",
+        "Verify whether the mapped bridge produces the observed raised wooden walk and preserves the wet substrate beneath it."
+      ],
+      "evidence_gaps": [
+        "The paired spring ground and tower views are tied to the documented trail, with approximate camera headings and no attraction-wide stem or cover survey. The scene sun time is a daytime estimate.",
+        "The 2026 vector snapshot renders the mapped boardwalk as a sidewalk. The two prairie stations use its solved support as a fallback.",
+        "The original April album JPEGs were unavailable from the linked pages. The manifest pins the 1,024-pixel public image URLs. Local water levels, bed depths and water optical observations at the camera date are unresolved."
+      ]
+    },
     {
       "id": "whc-1410",
       "continent": "North America",
