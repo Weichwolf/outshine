@@ -186,10 +186,8 @@ def _floor_constraints(
     panels = shapely.polygons(xy[faces])
     index = shapely.STRtree(panels)
     floor, base = ground.index.query(panels, "intersects")
-    points, owner = shapely.get_coordinates(
-        shapely.intersection(panels[floor], ground.index.geometries[base]),
-        return_index=True,
-    )
+    ground_overlay = shapely.intersection(panels[floor], ground.index.geometries[base])
+    points, owner = shapely.get_coordinates(ground_overlay, return_index=True)
     reach = shapely.distance(shapely.points(points), anchors)
     allowance = 0.105 * np.clip(1 - reach / PORTAL_GRADING_REACH_M, 0, 1)
     systems = [_contact_matrix(xy, faces, floor[owner], points)]
@@ -203,10 +201,22 @@ def _floor_constraints(
         distance = shapely.distance(shapely.points(xy), area)
         span = float(np.median(water_z)) + CHANNEL_CLEARANCE_M + slab_depth + 3.1
         prior = np.maximum(prior, span - 0.055 * distance)
+    ground_index = shapely.STRtree(ground_overlay) if lower else None
     for area, clearance, _ in lower:
         probes, equations = _patch_contacts(index, xy, faces, area)
-        systems.append(equations)
-        thresholds.append(ground.height(probes) + clearance + slab_depth + 0.15)
+        contacts = ground_index.query(area, "intersects")
+        breaks, owner = shapely.get_coordinates(
+            shapely.intersection(ground_overlay[contacts], area), return_index=True
+        )
+        systems.extend(
+            (equations, _contact_matrix(xy, faces, floor[contacts[owner]], breaks))
+        )
+        thresholds.append(
+            ground.height(np.concatenate((probes, breaks)))
+            + clearance
+            + slab_depth
+            + 0.15
+        )
     for carried, area, clearance in clearance_floors:
         if not area.intersects(shapely.box(*np.r_[xy.min(axis=0), xy.max(axis=0)])):
             continue
