@@ -841,7 +841,8 @@
         "https://whc.unesco.org/en/list/685/",
         "https://parquesnacionales.cnig.es/donana",
         "https://www.miteco.gob.es/content/dam/miteco/es/parques-nacionales-oapn/red-parques-nacionales/parques-nacionales/Guia%20Donana_tcm30-64499.pdf",
-        "https://www.ebd.csic.es/en/outreach/news/donana-enters-summer-exceptional-marshland-flooding"
+        "https://www.ebd.csic.es/en/outreach/news/donana-enters-summer-exceptional-marshland-flooding",
+        "https://datos-automaticos.icts-donana.es/api/v1/catalog/stations/"
       ],
       "checks": [
         "Compare the low pioneer clumps and the dense cover in the interdune trough against the open pale sand.",
@@ -854,7 +855,7 @@
       },
       "evidence_gaps": [
         "The dune panorama gives its position and date. The perspective framing, light and heading are estimated for the reference view. Track stationing follows the pinned map.",
-        "The spring photograph provides a water extent cue. The capture lacks a measured water level, local bed survey and submerged reference."
+        "The spring photograph provides a water extent cue. Resoliman, the nearest station in the public Hidromet catalogue reviewed in November 2026, lies about 8 km southeast. Local water elevation, bed survey and submerged imagery remain unresolved."
       ],
       "walk": "Donana-DuneWalk"
     },

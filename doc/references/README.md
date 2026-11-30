@@ -158,6 +158,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   und Ufergesellschaften für #2359.
   [Pott et al., 2011](https://doi.org/10.1590/S1519-69842011000200004)
 
+- **Saisonale Überflutung der Marisma von Doñana**. Die Estación
+  Biológica de Doñana dokumentiert den Überflutungsverlauf 2025 mit
+  Satellitenbildern. Der offene Hidromet-Katalog verortet Pegelstationen
+  und führt Zeitreihen mit Messintervallen und Einheiten. Die Quellen
+  dienen zum Abgleich von Überflutungsgrenzen und Pegeln für historische
+  Szenariozeiten.
+  [EBD-CSIC, Überflutung 2025](https://www.ebd.csic.es/en/outreach/news/donana-enters-summer-exceptional-marshland-flooding) ·
+  [Hidromet-Datenschnittstelle](https://datos-automaticos.icts-donana.es/api/v1/docs/)
+
 - **Subtropische Inselvegetation auf Lord Howe Island**. Die
   NSW-Gesellschaftsbeschreibungen verorten Kentia-Palmenwälder auf kalkhaltigem
   Küstensubstrat und beschreiben Bestände mit *Pandanus forsteri* samt
