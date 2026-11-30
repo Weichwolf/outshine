@@ -248,7 +248,86 @@
     {"id": "whc-685", "continent": "Europe", "partition": "holdout", "stratum": "Mediterranean dune and wetland mosaic", "name": "Doñana National Park", "countries": ["ES"], "latitude": 36.9477, "longitude": -6.358861, "source_id": "685"},
     {"id": "whc-1604", "continent": "Europe", "partition": "holdout", "stratum": "Bare volcanic soil and glacial pioneer cover", "name": "Vatnajökull National Park - Dynamic Nature of Fire and Ice", "countries": ["IS"], "latitude": 64.577363, "longitude": -16.8815404444, "source_id": "1604"},
     {"id": "whc-774", "continent": "Europe", "partition": "holdout", "stratum": "Boreal to alpine tundra transition", "name": "Laponian Area", "countries": ["SE"], "latitude": 67.33333, "longitude": 17.58333, "source_id": "774"},
-    {"id": "whc-1179", "continent": "Europe", "partition": "holdout", "stratum": "Alpine grassland and bare rock", "name": "Swiss Tectonic Arena Sardona", "countries": ["CH"], "latitude": 46.9166666667, "longitude": 9.25, "source_id": "1179"},
+    {
+      "id": "whc-1179",
+      "continent": "Europe",
+      "partition": "holdout",
+      "stratum": "Alpine grassland and bare rock",
+      "name": "Swiss Tectonic Arena Sardona",
+      "countries": [
+        "CH"
+      ],
+      "latitude": 46.9166666667,
+      "longitude": 9.25,
+      "source_id": "1179",
+      "capture": "holdout/sardona-segnes.json",
+      "views": [
+        "Sardona-ElmScree",
+        "Sardona-ElmScreeOblique",
+        "Sardona-ElmScreeStep",
+        "Sardona-PassTrail",
+        "Sardona-LowerBasin"
+      ],
+      "walk": "Sardona-PassWalk",
+      "reference_photos": [
+        {
+          "date": "2019-09-30",
+          "url": "https://commons.wikimedia.org/wiki/File:Panorama_towards_Elm_from_below_Martinsloch.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/48/Panorama_towards_Elm_from_below_Martinsloch.jpg",
+          "sha256": "eeb5e0c5419e581e3c60c826474da1028e51d50d12f8fdd9f7e800f8c0e07aad",
+          "use": "Near angular debris, downslope cover and broad landform toward Elm at the published western station.",
+          "camera": {
+            "latitude": 46.8992,
+            "longitude": 9.22027,
+            "heading_deg": 270
+          }
+        },
+        {
+          "date": "2020-07-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Segnespass_in_2020_06.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/43/Segnespass_in_2020_06.jpg",
+          "sha256": "349634f3ddbf40af9166355d52729af97ec188f6b730249484f00d3173fd13f9",
+          "use": "Regional comparison for dense fine angular scree below bedrock and a summer snow patch."
+        },
+        {
+          "date": "2020-07-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Segnespass_in_2020_12.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4c/Segnespass_in_2020_12.jpg",
+          "sha256": "1af761ea310f11ca6971eba32d45f3c35c90a36297063182fa6b41b5f77a2e04",
+          "use": "Regional comparison for scree colour and grading into snow and bedrock. The tall stacks in the foreground are cairns."
+        },
+        {
+          "date": "2022-08-28",
+          "url": "https://commons.wikimedia.org/wiki/File:Flem,_Plaun_Segnas_Sut_and_Tschingelhoerner.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/20/Flem%2C_Plaun_Segnas_Sut_and_Tschingelhoerner.jpg",
+          "sha256": "6e3d4ce0996b5346d4e3d160e057a0fb0139a1247bc7b00b8a69772a2dbdcc3d",
+          "use": "Lower-basin control showing exposed bedrock and blocks alongside alpine turf. The stream is context for the terrestrial comparison.",
+          "camera": {
+            "latitude": 46.86923,
+            "longitude": 9.23942,
+            "heading_deg": 342
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1179/"
+      ],
+      "checks": [
+        "Compare angular clast size, burial and coverage on the mapped western scree with the dated photo evidence.",
+        "Check clast footprint clearance against the mapped pass trail and compare two eye positions on the same deposit.",
+        "At the lower basin, test the mapped-scree activation independently of the visible bedrock and individual blocks in the photo."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "Generated rocks keep clear of the solved pass trail and retain their near-field positions across the lateral step. The western views show isolated rocks on smooth ground where the photographs show a much denser bed of fine angular debris. At the lower basin the mapped-scree recipe stays inactive, while the rendered ground has prominent triangular faces where the photograph shows bedrock and blocks interspersed with alpine turf."
+      },
+      "evidence_gaps": [
+        "The western panorama supplies coordinates and a westward heading. The centered perspective crop, tilt, weather and daylight time are approximations. The listed midday time differs from the unzoned EXIF clock.",
+        "The upper-trail camera and the lateral 7.2 m scree step are virtual. The two July photos document the ascent in the area and have no published geodetic camera pose.",
+        "This terrestrial comparison uses the basin stream as context. Stage, bed geometry and underwater evidence are unavailable at the photo station.",
+        "The map identifies a scree extent. Clast size distribution, burial and lithology within that footprint have no local survey in the scene input."
+      ]
+    },
     {
       "id": "whc-98",
       "continent": "Europe",

@@ -294,6 +294,19 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Stevns Klint, Treppenzugang](https://commons.wikimedia.org/wiki/File:Stevns_Klint_stairs.jpg) ·
   [Stevns Klint, Kliffrand bei Højerup](https://commons.wikimedia.org/wiki/File:H%C3%B8jerup_Gamle_Kirke_Stevns_1.jpg)
 
+- **Alpines Geröll am Segnespass**. Das georeferenzierte Panorama unter
+  dem Martinsloch zeigt kantige Steine im Vordergrund und den Übergang
+  zu spärlichem Bewuchs hangabwärts. Die Sommeraufnahmen vom Aufstieg
+  ergänzen die Nahwirkung von feinem Geröll unter Felswänden und neben
+  Schneefeldern. Die Bilder dienen der unabhängigen Abnahme von
+  Korngröße, Dichte und Bodenkontakt kartierter Geröllflächen.
+  Das Foto vom unteren Segnesboden zeigt einzelne Blöcke und anstehenden
+  Fels als Gegenbeispiel für eine durchgehende Gerölldecke.
+  [Panorama Richtung Elm](https://commons.wikimedia.org/wiki/File:Panorama_towards_Elm_from_below_Martinsloch.jpg) ·
+  [Sommeraufnahme am Segnespass](https://commons.wikimedia.org/wiki/File:Segnespass_in_2020_06.jpg) ·
+  [Unterer Segnesboden](https://commons.wikimedia.org/wiki/File:Flem,_Plaun_Segnas_Sut_and_Tschingelhoerner.jpg) ·
+  [UNESCO, Tektonikarena Sardona](https://whc.unesco.org/en/list/1179/)
+
 - **Geröll und alpine Vegetation am Rawson Pass**. Die Begehung des
   Main Range Track zeigt kantige Steine und halb eingebettete Blöcke
   zwischen Graspolstern und feinem Material. Das Panorama vom
