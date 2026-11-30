@@ -2729,6 +2729,199 @@
         "The scene time uses the reported 17:07 local photo time with a UTC+8 offset and an approximate cloud preset. Individual plants and their positions are procedural.",
         "The sampled herb forms represent local functional groups. The streambank photos include larger Alocasia beyond the scale of the trail recipe."
       ]
+    },
+    {
+      "id": "pe-lachay-fog-oasis",
+      "continent": "South America",
+      "name": "Reserva Nacional de Lachay",
+      "stratum": "Seasonal fog-fed herb cover, sparse woody forms and exposed ground in the Peruvian coastal desert",
+      "latitude": -11.36013171,
+      "longitude": -77.36598512,
+      "partition": "development",
+      "capture": "development/lachay.json",
+      "views": [
+        "Lachay-LomasTrail",
+        "Lachay-ValleyTrack"
+      ],
+      "walk": "Lachay-LomasTrail-Walk",
+      "reference_photos": [
+        {
+          "date": "2021-09-12",
+          "url": "https://commons.wikimedia.org/wiki/File:Lomas_de_Lachay_vista_panoramica.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/28/Lomas_de_Lachay_vista_panoramica.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "afab806215a631e3ebc1db66886f0f9a9136cbc09a258a3ad5260490e443d9f8",
+          "author": "José Manuel Pacuri Sullón",
+          "license": "CC BY-SA 4.0",
+          "use": "Wet-season hillside cover, exposed rocks and low cloud near the walking circuits."
+        },
+        {
+          "date": "2018-04-07",
+          "url": "https://commons.wikimedia.org/wiki/File:Echinopsis_pachanoi_5.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4a/Echinopsis_pachanoi_5.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "93796fe6b07ccb65fa3d949c9757335e20bb272d1933a135f3e18d3c2ff3e067",
+          "author": "Annika Lindqvist",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": -11.360591,
+            "longitude": -77.366656
+          },
+          "use": "Local columnar growth form and dry mineral ground in April."
+        }
+      ],
+      "habitat_references": [
+        "https://visitaareasnaturales.sernanp.gob.pe/anps/reserva-nacional-de-lachay/",
+        "https://www.gob.pe/institucion/sernanp/noticias/78122-sernanp-empezo-la-temporada-de-lomas-en-la-reserva-nacional-de-lachay"
+      ],
+      "checks": [
+        "Compare September herb cover and fog against the photographed hills and retain open substrate at the verge.",
+        "Keep tread, disturbed track margin and living cover distinct during the trail walk."
+      ],
+      "evidence_gaps": [
+        "The panorama has no camera coordinates. The early-season cactus photograph constrains local form and substrate at a different season.",
+        "The scenario represents the wet season with an overcast preset. Fog depth, flower timing and species abundance are unsurveyed at the camera stations."
+      ]
+    },
+    {
+      "id": "pe-paracas-la-mina-headland",
+      "continent": "South America",
+      "name": "Paracas, Playa La Mina",
+      "stratum": "Sparsely vegetated desert headland and dry tracks above stratified coastal rock, sand and Pacific water",
+      "latitude": -13.90739332,
+      "longitude": -76.31802831,
+      "partition": "development",
+      "capture": "development/paracas.json",
+      "views": [
+        "Paracas-LaMinaHeadland",
+        "Paracas-LaMinaTrack"
+      ],
+      "walk": "Paracas-LaMinaHeadland-Walk",
+      "reference_photos": [
+        {
+          "date": "2025-11-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Playa_de_la_Mina,_Paracas,_Per%C3%BA.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/10/Playa_de_la_Mina%2C_Paracas%2C_Per%C3%BA.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "f8b62461e83ced0f59bae562f19b8f525712dbe09f8fe62586dcd2f0583e2816",
+          "author": "Charlesdarling",
+          "license": "CC0",
+          "use": "Light beach sediments, dark outcropping slabs and shallow water visible from shore."
+        },
+        {
+          "date": "2021-07-30",
+          "url": "https://commons.wikimedia.org/wiki/File:Cueva_playa_La_Mina_-_Paracas_(Per%C3%BA).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/71/Cueva_playa_La_Mina_-_Paracas_%28Per%C3%BA%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "498395725eac66c7692af3efc3991f38cf2a2fdccb06f3e517954ccc7f8bc6b9",
+          "author": "GraceAlison",
+          "license": "CC BY-SA 4.0",
+          "use": "Exposed rocky shore, sand pockets and contrasting submerged substrate near the named beach."
+        }
+      ],
+      "habitat_references": [
+        "https://visitaareasnaturales.sernanp.gob.pe/anps/reserva-nacional-de-paracas/",
+        "https://consultasenlinea.mincetur.gob.pe/fichaInventario/index.aspx?cod_Ficha=11262"
+      ],
+      "checks": [
+        "Keep the headland largely bare and compare the loose material and wear in the unsealed track with the surrounding mineral ground.",
+        "Compare the distinction between cliff, beach and submerged color from terrain-supported viewpoints."
+      ],
+      "evidence_gaps": [
+        "The photographs are qualitative references around the beach, below the virtual cameras. The cave requires finer shoreline geometry.",
+        "No surveyed bed, acquisition tide or coincident wave observation is available. The submerged appearance is judged from above water."
+      ]
+    },
+    {
+      "id": "ar-tierra-del-fuego-zaratiegui",
+      "continent": "South America",
+      "name": "Ensenada Zaratiegui, Tierra del Fuego",
+      "stratum": "Subantarctic coastal forest and pebbly, rock-strewn shore on the Beagle Channel",
+      "latitude": -54.84677075,
+      "longitude": -68.48369159,
+      "partition": "development",
+      "capture": "development/zaratiegui.json",
+      "views": [
+        "Zaratiegui-CoastalTrail",
+        "Zaratiegui-ForestEdge"
+      ],
+      "walk": "Zaratiegui-CoastalTrail-Walk",
+      "reference_photos": [
+        {
+          "date": "2015-01-06",
+          "url": "https://commons.wikimedia.org/wiki/File:Ensenada_Zaratiegui_trail_view,_National_Park_Tierra_del_Fuego,_Argentina.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/c1/Ensenada_Zaratiegui_trail_view%2C_National_Park_Tierra_del_Fuego%2C_Argentina.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "50df919878102dc0326280fe92a9f79b7d7a269d781845b4c6eef15f2c29d632",
+          "author": "Anabela Plos",
+          "license": "CC BY-SA 4.0",
+          "use": "Continuous broadleaf forest margin above rock shelves and pebbles."
+        },
+        {
+          "date": "2015-01-06",
+          "url": "https://commons.wikimedia.org/wiki/File:Ensenada_Zaratiegui_trail_beach,_National_Park_Tierra_del_Fuego,_Argentina.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/2b/Ensenada_Zaratiegui_trail_beach%2C_National_Park_Tierra_del_Fuego%2C_Argentina.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "e7c531c3873b7d12add2e45066aba8156203ccb961f5387e0c44105d9a482ce3",
+          "author": "Anabela Plos",
+          "license": "CC BY-SA 4.0",
+          "use": "Irregular trunks, open pockets, coastal soil and the curved pebbly strand."
+        }
+      ],
+      "habitat_references": [
+        "https://www.argentina.gob.ar/parquesnacionales/patagonia-austral/parque-nacional-tierra-del-fuego/ficha-del-area-protegida",
+        "https://www.argentina.gob.ar/parquesnacionales/patagonia-austral/parque-nacional-tierra-del-fuego/actividades"
+      ],
+      "checks": [
+        "Compare low crowns, irregular stem profiles and the transition from forest floor to exposed shore.",
+        "Check foot clearance and uninterrupted terrain support along the sloping coastal trail."
+      ],
+      "evidence_gaps": [
+        "The photos are attributed to the local trail and beach. Their camera poses and times of day are unavailable.",
+        "WorldCover classifies the ForestEdge camera cell as water. The mapped shoreline and solved footpath place the camera on land.",
+        "The protected-area inventory gives regional species. Local species proportions, beach grain-size distribution and tidal wetting are unresolved."
+      ]
+    },
+    {
+      "id": "ar-quetrihue-arrayanes-forest",
+      "continent": "South America",
+      "name": "Bosque de Arrayanes, Quetrihué",
+      "stratum": "Cinnamon-barked Luma apiculata woodland and adjacent forest at the Nahuel Huapi lakeshore",
+      "latitude": -40.85583682,
+      "longitude": -71.61357951,
+      "partition": "development",
+      "capture": "development/arrayanes.json",
+      "views": [
+        "Arrayanes-ForestTrail",
+        "Arrayanes-LakeEdge"
+      ],
+      "walk": "Arrayanes-ForestTrail-Walk",
+      "reference_photos": [
+        {
+          "date": "2011-01-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Pasarela_en_bosque_de_arrayanes.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/82/Pasarela_en_bosque_de_arrayanes.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "881cf54b982d08b65968dddfb7143a70189c9a94f16d28020b6c09e1c543a5a5",
+          "author": "Alexrebolledo",
+          "license": "CC BY-SA 3.0",
+          "use": "Twisted boles and wood boardwalk inside the managed grove."
+        },
+        {
+          "date": "2007-02-04",
+          "url": "https://commons.wikimedia.org/wiki/File:Parque_Nacional_Los_Arrayanes.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/bb/Parque_Nacional_Los_Arrayanes.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "4dea1d83eca06cf63caffdc677104bb1eb07ea916973d8ebc03bb4a921f31e0a",
+          "author": "Alfonso",
+          "license": "CC BY-SA 3.0",
+          "use": "Multi-stem arching forms, smooth peeling cinnamon bark and broadleaf understory."
+        }
+      ],
+      "habitat_references": [
+        "https://www.argentina.gob.ar/jefatura/turismo/viaja-por-argentina/caminar-entre-los-arrayanes",
+        "https://www.argentina.gob.ar/parquesnacionales/regionpatagonia/parque-nacional-nahuel-huapi/actividades"
+      ],
+      "checks": [
+        "Compare curved stem silhouettes, bark and understory at the edge of the grove and along the walking route.",
+        "Keep the walking clearance continuous and compare the forest-to-lake transition."
+      ],
+      "evidence_gaps": [
+        "Photos describe the grove without reliable camera poses. The virtual cameras sit on mapped at-grade access trails.",
+        "No plot inventory fixes exact tree ages or positions. The mapped deck network is outside the walk used for this capture."
+      ]
     }
   ]
 }

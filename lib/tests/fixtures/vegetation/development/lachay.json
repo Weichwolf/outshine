@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "utc": "2026-09-12T18:30:00Z",
+  "weather": "overcast",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "lachay-sources.json",
+  "places": [
+    {
+      "id": "Lachay-LomasTrail",
+      "latitude": -11.36013171,
+      "longitude": -77.36598512,
+      "heading_deg": 131,
+      "pitch_deg": -6,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Lachay-ValleyTrack",
+      "latitude": -11.35945372,
+      "longitude": -77.36688673,
+      "heading_deg": 127,
+      "pitch_deg": -6,
+      "support": "unpaved road"
+    }
+  ],
+  "walks": {
+    "Lachay-LomasTrail-Walk": {
+      "origin": "Lachay-LomasTrail",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}
