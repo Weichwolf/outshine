@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from functools import cache
 from math import isfinite
+from typing import NamedTuple
 
 import numpy as np
 from scipy.ndimage import gaussian_filter
@@ -10,7 +11,7 @@ from scipy.ndimage import gaussian_filter
 from .visibility import VeilLayer
 
 RECIPE_VERSION = 2
-TIMED_RECIPE_VERSION = 3
+TIMED_RECIPE_VERSION = 4
 WIND_KM_S = np.array((0.007, 0.0035))
 KM_PER_DEGREE = (74.55, 111.18)
 # Common repeat period of the 48, 12 and 4.7 km shader octaves.
@@ -19,34 +20,59 @@ SUN_MAP_SIZE = 1024
 SUN_MAP_RADIUS_KM = 32.0
 
 
+class CloudBand(NamedTuple):
+    bottom_km: float
+    top_km: float
+    threshold: float
+    extinction_per_km: float
+    overcast_mix: float
+
+
 @dataclass(frozen=True)
 class CloudProfile:
     kind: int
-    layer: tuple[float, float, float, float]
+    bands: tuple[CloudBand, ...]
     origin_km: tuple[float, float]
     seed: int
-    overcast_mix: float | None = None
-    low_veil_weight: float = 1.0
+
+    @property
+    def layer(self):
+        return self.bands[0][:4]
 
     @property
     def archive_key(self):
-        version = RECIPE_VERSION if self.overcast_mix is None else TIMED_RECIPE_VERSION
-        key = (version, self.kind, self.seed, *self.layer, *self.origin_km)
-        return key if self.overcast_mix is None else (*key, self.overcast_mix)
+        if self.kind != 3:
+            return (RECIPE_VERSION, self.kind, self.seed, *self.layer, *self.origin_km)
+        return (
+            TIMED_RECIPE_VERSION,
+            self.kind,
+            self.seed,
+            *(value for band in self.bands for value in band),
+            *self.origin_km,
+        )
 
     def sun_map_origin(self, eye, datum_m):
         origin = np.array(eye, dtype=float)
         # The corners of the tangent plane also need to start below the layer.
-        origin[2] = min(origin[2], self.layer[0] * 1000 - datum_m - 250)
+        origin[2] = min(origin[2], self.bands[0].bottom_km * 1000 - datum_m - 250)
         return origin
+
+    def shadow_bounds(self, datum_m):
+        return tuple(
+            (band.bottom_km * 1000 - datum_m, band.top_km * 1000 - datum_m)
+            for band in self.bands
+        )
 
     def veil_parameters(self, eye_m):
         return self.veil_layer().parameters(eye_m)
 
     def veil_layer(self):
-        bottom, top, _, extinction = self.layer
+        low = self.bands[0]
+        weight = low.overcast_mix if self.kind == 3 else 1.0
         # Use the lower density of the overcast field for a horizontally uniform veil.
-        return VeilLayer(bottom, top, 0.32 * self.low_veil_weight * extinction)
+        return VeilLayer(
+            low.bottom_km, low.top_km, 0.32 * weight * low.extinction_per_km
+        )
 
 
 def cloud_base_km(elevation_m, temperature_c, dew_point_c):
@@ -77,30 +103,53 @@ def cloud_profile(
         layer = (base, base + (top - bottom), threshold, extinction)
     site = np.asarray((longitude - 16, latitude - 48)) * KM_PER_DEGREE
     origin = site + np.asarray(eye_xy) * 0.001 - WIND_KM_S * elapsed_s
-    return CloudProfile(kind, layer, tuple(origin), seed)
+    return CloudProfile(
+        kind, (CloudBand(*layer, float(kind == 2)),), tuple(origin), seed
+    )
 
 
 def observed_cloud_profile(state, longitude, latitude, eye_xy, seed):
-    """Infer a dominant cloud layer and advect it with integrated ENU wind."""
-    cover = state.cloud_cover
+    """Infer three cloud height bands and advect their fields with integrated ENU wind."""
+    total = state.cloud_cover
     low, mid, high = (
-        state.cloud_cover_low,
-        state.cloud_cover_mid,
-        state.cloud_cover_high,
+        min(total, value)
+        for value in (
+            state.cloud_cover_low,
+            state.cloud_cover_mid,
+            state.cloud_cover_high,
+        )
     )
-    mid *= 1 - low
-    high *= 1 - low - mid
-    low += max(0, cover - low - mid - high)
-    total = low + mid + high
-    weights = np.array((low, mid, high)) / total if total > 0 else np.array((1, 0, 0))
-    base = cloud_base_km(**state.surface_weather)
+    estimated_cover = 1 - (1 - low) * (1 - mid) * (1 - high)
+    # Place only the absolute unresolved fraction in the low band. Near-total
+    # upper cover should not amplify a rounding difference into low overcast.
+    low = min(total, low + max(0.0, total - estimated_cover))
     ground = max(0, state.elevation_m * 0.001)
-    layer_base = float(weights @ (base, max(base, ground + 2), max(base, ground + 6)))
-    mix = float(np.clip((cover - 0.65) / 0.35, 0, 1))
-    near_thickness = 1.50 - 1.04 * mix
-    thickness = float(weights @ (near_thickness, 1.2, 0.7))
-    threshold = 0.20 + 0.61 * (1 - cover)
-    extinction = cover * (5.5 + 12.5 * mix) * float(weights @ (1.0, 0.85, 0.35))
+    low_base = min(cloud_base_km(**state.surface_weather), ground + 2.2)
+    low_mix = min(1.0, max(0.0, (low - 0.65) / 0.35))
+    low_top = min(low_base + 1.50 - 1.04 * low_mix, ground + 2.9)
+    bands = (
+        CloudBand(
+            low_base,
+            low_top,
+            0.20 + 0.61 * (1 - low),
+            low * (5.5 + 12.5 * low_mix),
+            low_mix,
+        ),
+        CloudBand(
+            ground + 3.0,
+            ground + 4.2,
+            0.20 + 0.61 * (1 - mid),
+            5.0 * mid,
+            min(1.0, max(0.0, (mid - 0.65) / 0.35)),
+        ),
+        CloudBand(
+            ground + 6.0,
+            ground + 6.7,
+            0.20 + 0.61 * (1 - high),
+            2.2 * high,
+            min(1.0, max(0.0, (high - 0.65) / 0.35)),
+        ),
+    )
     # Fit a whole number of noise periods around longitude before reducing
     # the long-running displacement to the texture repeat interval.
     site = np.array(
@@ -108,14 +157,7 @@ def observed_cloud_profile(state, longitude, latitude, eye_xy, seed):
     )
     drift = np.array((state.drift_east_km, state.drift_north_km))
     origin = np.remainder(site + np.asarray(eye_xy) * 0.001 - drift, NOISE_PERIOD_KM)
-    return CloudProfile(
-        3,
-        (layer_base, layer_base + thickness, threshold, extinction),
-        tuple(origin),
-        seed,
-        overcast_mix=mix,
-        low_veil_weight=float(weights[0] * mix),
-    )
+    return CloudProfile(3, bands, tuple(origin), seed)
 
 
 @cache

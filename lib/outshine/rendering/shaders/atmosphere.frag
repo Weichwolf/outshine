@@ -50,7 +50,7 @@ uniform vec3 fogLayer;
 uniform vec3 fogAirlight;
 uniform float cloudSunMapRadiusKm;
 uniform float cloudSunMapOriginKm;
-uniform float cloudObserverSun;
+uniform vec3 cloudObserverSun;
 
 vec3 applySkyBrightness(vec3 radiance, float vertical) {
   float luma = dot(radiance, vec3(.2126, .7152, .0722));
@@ -75,14 +75,14 @@ void main() {
     colour=vec4(mediumSkyRay(air,eyeKm,ray,lutLightVertical,transmittance,multiScatter,kSkyViewSteps,
       kMediumLuminanceSegment,kMediumGroundLiftKm),1.);
   } else if (stage == 5) {
-    colour = vec4(cloudSun(air, eyeKm, cloudLightDirection, vec2(0.), 32));
+    colour = vec4(cloudSunBands(air, eyeKm, cloudLightDirection, vec2(0.), 32), 1.);
   } else if (stage == 6) {
     vec2 offset = 2. * uv - 1.;
     vec2 start = offset * cloudSunMapRadiusKm;
     float radius = length(vec3(start, cloudSunMapOriginKm));
-    float transmission = cloudSun(air, radius, sun, start, 32);
+    vec3 transmission = cloudSunBands(air, radius, sun, start, 32);
     float edge = max(abs(offset.x), abs(offset.y));
-    colour = vec4(mix(transmission, cloudObserverSun, smoothstep(.85, 1., edge)));
+    colour = vec4(mix(transmission, cloudObserverSun, smoothstep(.85, 1., edge)), 1.);
   } else {
     if (stage == 3 && submergedBackground) {
       colour = vec4(linearOutput ? waterBackground : pow(filmic(exp2(cameraExposure) * waterBackground), vec3(1./2.2)), 1.);
@@ -111,7 +111,7 @@ void main() {
     if (stage == 4) {
       vec3 sky = rgb * kReferenceSkyScale;
       float cloudOpacity = 0.;
-      if (cloudKind != 0 && !sampleAt.HitsGround) {
+      if (cloudKind != 0 && (!sampleAt.HitsGround || cloudKind == 3)) {
         sky = cloudRadiance(air, eyeKm, dir, sun, sky, transmittance, multiScatter, cloudOpacity);
         if (lunarSkyScale > 0.) {
           float lunarOpacity;

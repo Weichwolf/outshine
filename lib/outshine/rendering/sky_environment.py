@@ -160,9 +160,12 @@ def load_environment(
         if saved_moon_fraction.shape or not 0.0 <= saved_moon_fraction <= 1.0:
             raise ValueError(f"{path}: expected a finite lunar transmission fraction")
         cloud_sun_map = sky.get("cloud_sun_map")
+        map_shape = (SUN_MAP_SIZE, SUN_MAP_SIZE)
+        if clouds and len(clouds.bands) > 1:
+            map_shape += (len(clouds.bands),)
         if cloud_sun_map is not None and (
             clouds is None
-            or cloud_sun_map.shape != (SUN_MAP_SIZE, SUN_MAP_SIZE)
+            or cloud_sun_map.shape != map_shape
             or cloud_sun_map.dtype != np.float32
             or not np.isfinite(cloud_sun_map).all()
             or (cloud_sun_map < 0).any()

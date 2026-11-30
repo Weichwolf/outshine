@@ -308,13 +308,14 @@ def atmosphere(
     shape_texture.use(3)
     prog["cloudNoise"].value = 3
     if clouds and environment:
-        prog["cloudLayer"].value = clouds.layer
+        layers = np.zeros((3, 4), dtype="f4")
+        mixes = [0.0] * 3
+        for index, band in enumerate(clouds.bands):
+            layers[index] = band[:4]
+            mixes[index] = band.overcast_mix
+        prog["cloudLayers"].write(layers.tobytes())
         prog["cloudOriginKm"].value = clouds.origin_km
-        prog["cloudOvercastMix"].value = (
-            float(clouds.kind == 2)
-            if clouds.overcast_mix is None
-            else clouds.overcast_mix
-        )
+        prog["cloudOvercastMix"].value = tuple(mixes)
 
     def render_lut(stage, unit, size):
         tex = ctx.texture(size, 4, dtype="f4")
@@ -353,17 +354,16 @@ def atmosphere(
         prog["stage"].value = 5
         prog["cloudLightDirection"].value = solar.beam_direction
         quad.render(vertices=3)
-        cloud_sun = float(
-            np.frombuffer(probe.read(components=1, dtype="f4"), dtype="f4")[0]
-        )
+        sun_bands = np.frombuffer(probe.read(components=3, dtype="f4"), dtype="f4")
+        channels = len(clouds.bands)
+        cloud_sun = float(np.prod(sun_bands[:channels], dtype=float))
         prog["cloudLightDirection"].value = tuple(world.celestial.moon.direction)
         quad.render(vertices=3)
-        cloud_moon = float(
-            np.frombuffer(probe.read(components=1, dtype="f4"), dtype="f4")[0]
-        )
+        moon_bands = np.frombuffer(probe.read(components=3, dtype="f4"), dtype="f4")
+        cloud_moon = float(np.prod(moon_bands[:channels], dtype=float))
         probe.release()
         sun_map_target = ctx.simple_framebuffer(
-            (SUN_MAP_SIZE, SUN_MAP_SIZE), 1, dtype="f4"
+            (SUN_MAP_SIZE, SUN_MAP_SIZE), channels, dtype="f4"
         )
         sun_map_target.use()
         prog["stage"].value = 6
@@ -374,11 +374,11 @@ def atmosphere(
             clouds.sun_map_origin(world.eye, world.source.datum)[2] + world.source.datum
         )
         prog["cloudSunMapOriginKm"].value = EARTH_RADIUS_KM + origin_m * 0.001
-        prog["cloudObserverSun"].value = cloud_sun
+        prog["cloudObserverSun"].value = tuple(sun_bands)
         quad.render(vertices=3)
         sun_map = np.frombuffer(
-            sun_map_target.read(components=1, dtype="f4"), dtype="f4"
-        ).reshape(SUN_MAP_SIZE, SUN_MAP_SIZE)
+            sun_map_target.read(components=channels, dtype="f4"), dtype="f4"
+        ).reshape((SUN_MAP_SIZE, SUN_MAP_SIZE) + (() if channels == 1 else (channels,)))
         sun_map_target.release()
     shape_texture.release()
     if lunar_texture is not placeholder:
@@ -445,6 +445,9 @@ def export_sky(ctx, place, config, out):
                 "cloud_moon": cloud_moon,
                 "cloud_cover": cloud_cover,
                 "cloud_layer_km": world.clouds.layer[:2] if world.clouds else None,
+                "cloud_bands_km": [band[:2] for band in world.clouds.bands]
+                if world.clouds
+                else [],
                 "cloud_recipe_version": world.clouds.archive_key[0]
                 if world.clouds
                 else None,
@@ -1207,11 +1210,11 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     prog["cloudSunMapScale"].value = (
         0 if cloud_map is None else 1e-3 / (2 * SUN_MAP_RADIUS_KM)
     )
-    prog["cloudSunMapTopM"].value = (
-        world.clouds.layer[1] * 1000 - world.source.datum
-        if cloud_map is not None
-        else 0
+    bounds = (
+        world.clouds.shadow_bounds(world.source.datum) if cloud_map is not None else ()
     )
+    prog["cloudSunMapBounds"].value = bounds + ((0, 0),) * (3 - len(bounds))
+    prog["cloudSunMapBands"].value = len(bounds)
     prog["cloudSunMapOrigin"].value = (
         tuple(world.clouds.sun_map_origin(world.eye, world.source.datum))
         if cloud_map is not None
@@ -1227,7 +1230,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     sun_map_texture = None
     if cloud_map is not None:
         sun_map_texture = ctx.texture(
-            cloud_map.shape[::-1], 1, cloud_map.tobytes(), dtype="f4"
+            cloud_map.shape[1::-1], len(bounds), cloud_map.tobytes(), dtype="f4"
         )
         sun_map_texture.filter = (moderngl.LINEAR, moderngl.LINEAR)
         sun_map_texture.repeat_x = sun_map_texture.repeat_y = False

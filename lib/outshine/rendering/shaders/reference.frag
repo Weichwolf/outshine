@@ -43,7 +43,8 @@ uniform float eyeKm;
 uniform vec3 directSunRadiance;
 uniform sampler2D cloudSunMap;
 uniform float cloudSunMapScale;
-uniform float cloudSunMapTopM;
+uniform vec2 cloudSunMapBounds[3];
+uniform int cloudSunMapBands;
 uniform vec3 cloudSunMapOrigin;
 uniform vec3 visibilityLayers[3];
 uniform vec3 visibilityAirlight;
@@ -481,10 +482,20 @@ void main(){
   }
   vec3 environment = mix(front, diffuseColour * diffuseSky(-n), diffuseTransmission);
   vec3 directSun = directSunRadiance;
-  if (cloudSunMapScale > 0. && point.z < cloudSunMapTopM) {
+  if (cloudSunMapScale > 0. && cloudSunMapBands > 0) {
     vec3 offset = point - cloudSunMapOrigin;
     vec2 projected = offset.xy - offset.z * sun.xy / max(sun.z, .01);
-    directSun *= texture(cloudSunMap, projected * cloudSunMapScale + .5).r;
+    vec3 transmission = texture(cloudSunMap, projected * cloudSunMapScale + .5).rgb;
+    for (int band=0; band<cloudSunMapBands; ++band) {
+      vec2 bounds = cloudSunMapBounds[band];
+      if (point.z >= bounds.y) continue;
+      if (cloudSunMapBands == 1 || point.z <= bounds.x)
+        directSun *= transmission[band];
+      else {
+        float remaining = (bounds.y - point.z) / (bounds.y - bounds.x);
+        directSun *= pow(max(1.e-30, transmission[band]), remaining);
+      }
+    }
   }
   vec3 light = mix(reflected, transmitted, diffuseTransmission) * directSun *
                (shadowMoon ? 1. : visibility) + environment;
