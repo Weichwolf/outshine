@@ -22,7 +22,12 @@ from outshine.materials.detail_coordinates import (
     DetailFrame,
 )
 from outshine.materials.dry_clay import DRY_CLAY
-from outshine.materials.ground_detail import SURFACE_DETAIL, detail_scale, ground_detail
+from outshine.materials.ground_detail import (
+    SURFACE_DETAIL,
+    detail_scale,
+    ground_detail,
+    surface_detail_scale,
+)
 from outshine.materials.palette import GROUND_BLENDS
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granodiorite import cube_surface, rock_field
@@ -113,6 +118,27 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_exposed_soil_has_more_clod_and_deposit_relief_than_a_worn_tread(self):
+        def relief_bands(surface):
+            detail = SURFACE_DETAIL[surface]
+            relief = ground_detail(detail)[..., 2]
+            span, _, height = surface_detail_scale(detail, surface)
+            spacing = span / len(relief)
+            self.assertTrue(np.all((0 < relief) & (relief < 1)))
+            levels = [
+                gaussian_filter((relief - 0.5) * height, scale / spacing, mode="wrap")
+                for scale in (0.01, 0.04, 0.16)
+            ]
+            return np.std(np.diff(levels, axis=0), axis=(1, 2))
+
+        bare = relief_bands("ground")
+        self.assertTrue(np.all(bare > (0.0012, 0.0018)))
+        self.assertTrue(np.all(relief_bands("dry savanna soil") > (0.0012, 0.0018)))
+        np.testing.assert_allclose(
+            relief_bands("compacted native soil"), 0.37 * bare, rtol=1e-5
+        )
+        self.assertTrue(np.all(relief_bands("unpaved path") < 0.50 * bare))
+
     def test_wall_runoff_tracks_its_own_crest_at_overlapping_heights(self):
         lower = np.array([(0, 0, 4), (2, 0, 5), (0, 0, 1), (2, 0, 1)])
         upper = lower + [0, 0, 12]
@@ -480,7 +506,10 @@ class NaturalMaterialsTest(unittest.TestCase):
             )
 
     def test_neighbouring_detail_spans_do_not_copy_the_surface_pattern(self):
+        cipo = np.r_[METRES_PER_DEGREE * [-43.5928008, -19.3787856], 800.5]
         for recipe, origin in (
+            ("soil", cipo),
+            ("sandy clay loam", cipo),
             ("gravelly soil", [-12930050.17, 3776200.53, 1231.31]),
             ("grass", [15380536.2, 4014154.0, 1633.0]),
             ("leaf litter", [15380536.2, 4014154.0, 1633.0]),

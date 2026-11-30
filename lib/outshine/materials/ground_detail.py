@@ -103,6 +103,7 @@ from outshine.water.surveyed_reef import (
 DETAIL_SPAN_M = 2.56
 MACRO_SPAN_M = 23.0
 HEIGHT_SPAN_M = 0.024
+SOIL_HEIGHT_SPAN_M = 0.056
 BALLAST_CHIP_SPACING_M = 0.046
 BARK_BOX_BLEND = 0.35
 CANOPY_DETAIL = "regional canopy"
@@ -127,6 +128,10 @@ DETAIL_SCALES = {
     MEADOW_DETAIL: (MEADOW_TILE_M, 31.0, HEIGHT_SPAN_M),
     "umbrella thorn bark": (1.30, 8.0, 0.020),
     "soaptree yucca bark": (1.87, 8.6, 0.013),
+    **dict.fromkeys(
+        ("soil", "sandy clay loam", "compacted", "compacted road"),
+        (DETAIL_SPAN_M, MACRO_SPAN_M, SOIL_HEIGHT_SPAN_M),
+    ),
     CYPRESS_LITTER: (CYPRESS_LITTER_SPAN_M, 8.2, 0.009),
     BARK: (1.64, 9.7, 0.021),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
@@ -428,6 +433,15 @@ SURFACE_DETAIL.update(
 def noise(rng, scale):
     signal = gaussian_filter(rng.standard_normal((SIZE, SIZE)), scale, mode="wrap")
     return np.clip(signal / signal.std(), -3, 3)
+
+
+def soil_aggregate_relief(rng, grain):
+    """Metre heights from irregular clods within broader deposited patches."""
+    pitch_m = DETAIL_SPAN_M / SIZE
+    clod_field = noise(rng, 0.014 / pitch_m)
+    deposits = np.tanh(0.83 * noise(rng, 0.063 / pitch_m))
+    clods = np.maximum(np.tanh(0.79 * clod_field + 0.24 * grain) + 0.15, 0) ** 2
+    return 0.0080 * (0.78 + 0.22 * deposits) * clods + 0.0050 * deposits
 
 
 def detail_scale(name):
@@ -1046,12 +1060,14 @@ def ground_detail(name):
         tint = 0.90 + 0.14 * wear + 0.17 * aggregate + 0.047 * fine
         roughness = 0.90 - 0.047 * aggregate + 0.023 * wear
         height = 0.0030 * aggregate + 0.00045 * fine + 0.00085 * wear
+        height += 0.32 * soil_aggregate_relief(rng, grain)
     elif name == "soil":
         humus = noise(rng, 30)
         litter = np.maximum(noise(rng, (2.5, 0.95)) - 0.7, 0)
         tint = 0.97 + 0.14 * litter + 0.055 * grain + 0.075 * humus
         roughness = 0.92 - 0.065 * litter + 0.025 * patches
         height = 0.0025 * litter + 0.00070 * fine + 0.0021 * humus
+        height += soil_aggregate_relief(rng, grain)
     elif name == "sandy clay loam":
         crust = np.clip(0.52 + 0.25 * patches + 0.31 * noise(rng, 5), 0, 1)
         stones = np.clip(noise(rng, 2.1) + 0.26 * grain - 1.30, 0, 1.30)
@@ -1059,6 +1075,7 @@ def ground_detail(name):
         tint = 0.86 + 0.19 * dust + 0.18 * crust + 0.24 * stones + 0.055 * fine
         roughness = 0.94 + 0.015 * dust - 0.075 * stones
         height = 0.0018 * crust + 0.0058 * stones + 0.00062 * grain
+        height += soil_aggregate_relief(rng, grain)
         macro = 0.5 + 0.24 * dust
     elif name == EVAPORITE_GROUND:
         chips = np.clip(noise(rng, 2.3) + 0.35 * grain - 0.84, 0, 1.55)
@@ -1075,6 +1092,7 @@ def ground_detail(name):
         tint = 0.94 + 0.12 * dust + 0.23 * gravel + 0.048 * grain
         roughness = 0.88 + 0.045 * dust + 0.029 * gravel
         height = 0.0039 * gravel + 0.00072 * grain + 0.00095 * dust
+        height += 0.42 * soil_aggregate_relief(rng, grain)
         macro = 0.5 + 0.18 * dust
     elif name == "gravelly soil":
         beds = np.tanh(0.71 * noise(rng, 17) + 0.40 * patches)
