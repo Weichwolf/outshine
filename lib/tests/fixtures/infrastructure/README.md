@@ -58,6 +58,12 @@ joins, the submerged paved width and the independent river surface.
 The Otira `contexts` entry supplies pinned sources up to both rail portals for
 the two existing development crops. It adds no new acceptance sites.
 
+The pinned Arthur’s Pass pedestrian underpass uses the mapped approaches
+on either side of the rail formation. The west approach fits a 22.32 m ramp
+whose steepest surface grade is 6.40%. The steeper east approach retains
+20 treads. Both meet the same level bore with a 1.80 m recipe width and
+2.40 m headroom. These are geometric checks for the modeled passage.
+
 [`central-park-glade-arch.json`](central-park-glade-arch.json) supplies
 `masonry_vaults` for the upper path identified in OSM. The documented 29 ft 6 in
 span, 50 ft 7 in covered length and 10 ft crown convert to 8.9916, 15.4178 and
