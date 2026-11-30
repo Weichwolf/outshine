@@ -60,6 +60,8 @@ capped at 2.2 km above the station. The middle and high bases are placed 3
 and 6 km above the station with 1.2 and 0.7 km thickness. These heights and
 the optical densities are model estimates. Cloud bands share the same
 positions across sky radiance, direct transmission and terrain shadows.
+The sky lighting attenuates direct light between bands and approximates
+downward diffuse transmission with a reduced optical depth.
 Above each band its shadow contribution clears. Within each band the
 projected optical depth scales with the remaining fraction of its height.
 

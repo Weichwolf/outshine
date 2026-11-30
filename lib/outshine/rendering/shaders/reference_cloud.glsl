@@ -108,29 +108,35 @@ vec3 cloudBandRadiance(Medium air, float radius, vec3 dir, vec3 sun, vec3 sky,
   vec2 cloudPosition = .5 * (span.x + span.y) * dir.xy;
   float vertical = cloudLightVertical(roofRadius, sun, cloudPosition);
   MediumLook roofLight = MediumLook(roofRadius, vertical);
-  vec3 incident = vec3(0.);
+  vec3 topLight = vec3(0.);
   if (mediumGroundReach(air, roofRadius, vertical) < 0.)
-    incident = textureLod(transmittance,
+    topLight = textureLod(transmittance,
         mediumTransmittanceUv(air, roofLight, textureSize(transmittance, 0)), 0.).rgb;
   // Other bands shade this interval at its midpoint. The current band varies
   // its self-shadow along the interval.
+  float otherTransmission = 1.;
   if (cloudKind == 3) {
     float middle = .5 * (span.x + span.y);
     float middleRadius = air.BottomRadiusKm + cloudAltitude(air.BottomRadiusKm, radius, dir.z, middle);
     float middleVertical = cloudLightVertical(middleRadius, sun, cloudPosition);
     for (int other=0; other<cloudBandCount(); ++other) {
       if (other != band)
-        incident *= cloudBandTransmission(air, middleRadius, sun, cloudPosition, middleVertical, other, 8);
+        otherTransmission *= cloudBandTransmission(air, middleRadius, sun, cloudPosition, middleVertical, other, 8);
     }
   }
+  vec3 incident = topLight * otherTransmission;
   ivec2 size = textureSize(multiScatter, 0);
   MediumUv ambientUv = multiScatterSample(air, roofLight,
       MediumLutSize(float(size.x), float(size.y)), kMediumGroundLiftKm);
   vec3 skyMean = textureLod(multiScatter, vec2(ambientUv.U, ambientUv.V), 0.).rgb;
-  // Approximate diffuse light within the layer by the local mean of the
-  // atmosphere and isotropic redistribution of the beam intercepted by its top.
+  // Convert slant optical depth to vertical transport depth. The forward
+  // scattering factor represents a conservative cloud with asymmetry 0.85.
+  float cosine = max(0., vertical);
+  float transportDepth = -.15 * cosine * log(max(1.e-10, otherTransmission));
+  float redistributed = (1. - otherTransmission) / (1. + .75 * transportDepth);
+  // Use hemispheric redistribution for the diffuse flux from the other bands.
   vec3 ambient = kReferenceSkyScale *
-      (skyMean + incident * (max(0., vertical) / (4. * OUTSHINE_PI)));
+      (skyMean + topLight * (cosine * (otherTransmission + 2.*redistributed) / (4. * OUTSHINE_PI)));
   for (int i=0; i<steps && transmission>.003; ++i) {
     float distance = span.x+(float(i)+.5)*stride;
     float altitude = cloudAltitude(air.BottomRadiusKm, radius, dir.z, distance);
