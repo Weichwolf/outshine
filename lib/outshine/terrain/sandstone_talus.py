@@ -8,18 +8,22 @@ import shapely
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.terrain.rock_support import RockField, rock_field_mesh, rock_support
 from outshine.terrain.sandstone import (
+    KORBOUS_SANDSTONE_BLOCK,
+    KORBOUS_SANDSTONE_UNIT,
     SANDSTONE_BLOCK,
     SANDSTONE_UNIT,
     WADI_SANDSTONE_BLOCK,
     WADI_SANDSTONE_UNIT,
     mapped_sandstone,
 )
-from outshine.vegetation.plant_sites import tile_sites
+from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.woodland_sites import spaced_sites
 
 TALUS_REACH_M = 207.0
 WADI_TALUS_REACH_M = 232.0
+KORBOUS_TALUS_REACH_M = 190.0
 SITE_SPACING_M = 5.0
+KORBOUS_SPACING_M = 3.7
 SOIL_SUPPORT = (*SOIL_MATERIALS, "bare rock", "scree", "scrub")
 BLOCK_RIM_VERTICES = 16
 FRAGMENT_RIM_VERTICES = 8
@@ -39,8 +43,7 @@ class TalusField:
     material: str = SANDSTONE_BLOCK
 
 
-def footslope(source, xy):
-    """Return an uphill unit vector and the grade gain into the source slope."""
+def uphill_grade(source, xy):
     offsets = np.array(((-4, 0), (4, 0), (0, -4), (0, 4)))
     probes = xy[:, None] + offsets
     height = source.covered_height(probes.reshape(-1, 2)).reshape(-1, 4)
@@ -52,6 +55,12 @@ def footslope(source, xy):
         out=np.zeros_like(gradient),
         where=np.isfinite(grade[:, None]) & (grade[:, None] > 1e-9),
     )
+    return uphill, grade
+
+
+def footslope(source, xy):
+    """Return an uphill unit vector and the grade gain into the source slope."""
+    uphill, grade = uphill_grade(source, xy)
     probes = xy[:, None] + uphill[:, None] * np.array((4, 10, 17))[None, :, None]
     above = source.covered_height(probes.reshape(-1, 2)).reshape(-1, 3)
     scarp = np.max(np.diff(above, axis=1) / (6, 7), axis=1)
@@ -78,32 +87,66 @@ def wadi_footslope(atlas, source, xy):
     return directions[best], eligible.any(axis=1)
 
 
+def korbous_footslope(atlas, source, xy):
+    """Find a slope bench or apron supplied by steeper ground uphill."""
+    uphill, grade = uphill_grade(source, xy)
+    distances = np.array((0, 12, 34, 52, 98))
+    probes = xy[:, None] + uphill[:, None] * distances[None, :, None]
+    elevations = source.covered_height(probes.reshape(-1, 2)).reshape(-1, 5)
+    base, near, bench, middle, crest = elevations.T
+    lon, lat = (probes[:, (2, 4)] / source.metres + [source.lon, source.lat]).transpose(
+        2, 0, 1
+    )
+    source_unit = (
+        atlas.geology_cells(lat, lon) == atlas.geology_indices[KORBOUS_SANDSTONE_UNIT]
+    )
+    nearby_grade = (bench - near) / 22
+    far_grade = (crest - middle) / 46
+    ledge = source_unit[:, 0] & (nearby_grade > np.maximum(0.36, grade + 0.06))
+    apron = source_unit[:, 1] & (far_grade > np.maximum(0.39, grade + 0.035))
+    apron &= crest - base > 25
+    return uphill, (grade > 0.09) & (grade < 0.56) & (ledge | apron)
+
+
 def talus_sites(atlas, source, eye, seed, unit=SANDSTONE_UNIT, reach=TALUS_REACH_M):
-    halo = reach + SITE_SPACING_M
-    candidates = list(tile_sites(source, eye, halo, seed, density=0.029, cell_size=12))
+    korbous = unit == KORBOUS_SANDSTONE_UNIT
+    spacing = KORBOUS_SPACING_M if korbous else SITE_SPACING_M
+    halo = reach + spacing
+    candidates = list(
+        tile_sites(
+            source, eye, halo, seed, density=0.046 if korbous else 0.029, cell_size=12
+        )
+    )
     if not candidates:
         return
     xy, marks = (np.concatenate(items) for items in zip(*candidates, strict=True))
     lon, lat = (np.array((source.lon, source.lat)) + xy / source.metres).T
     land, _ = atlas.land_cells(lat, lon)
     selected = np.isin(land, (10, 20, 30, 60))
-    if unit == SANDSTONE_UNIT:
+    if unit != WADI_SANDSTONE_UNIT:
         selected &= atlas.geology_cells(lat, lon) == atlas.geology_indices[unit]
     xy, marks = xy[selected], marks[selected]
-    uphill, selected = (
-        wadi_footslope(atlas, source, xy)
-        if unit == WADI_SANDSTONE_UNIT
-        else footslope(source, xy)
-    )
+    if not len(xy):
+        return
+    if unit == WADI_SANDSTONE_UNIT:
+        uphill, selected = wadi_footslope(atlas, source, xy)
+    elif korbous:
+        uphill, selected = korbous_footslope(atlas, source, xy)
+        patch = patch_density(source, xy, seed ^ 0x8BA7, scale=2.8)
+        selected &= marks[:, 2] < np.clip((patch - 0.22) * 1.6, 0.06, 0.93)
+    else:
+        uphill, selected = footslope(source, xy)
     xy, marks, uphill = xy[selected], marks[selected], uphill[selected]
     if not len(xy):
         return
-    active = spaced_sites(xy, marks[:, 0], SITE_SPACING_M)
+    active = spaced_sites(xy, marks[:, 0], spacing)
     active &= np.linalg.norm(xy - eye, axis=1) < reach
     yield from zip(xy[active], marks[active], uphill[active], strict=True)
 
 
-def fracture_slab(radii, bearing, rng, *, fragment=False, irregular=False):
+def fracture_slab(
+    radii, bearing, rng, *, fragment=False, irregular=False, weathered=False
+):
     # Cut the four corners of an angular joint-bounded slab at different depths.
     a, b, c, d, e, f, g, h = rng.uniform(0.48, 0.90, 8)
     trace = np.array(
@@ -116,6 +159,8 @@ def fracture_slab(radii, bearing, rng, *, fragment=False, irregular=False):
         angles = np.arange(8) * (2 * np.pi / 8) + rng.uniform(-0.24, 0.24, 8)
         trace = rng.uniform(0.72, 1.15, (8, 1)) * np.c_[np.cos(angles), np.sin(angles)]
         bevel = rng.uniform((0.60, 0.81, 1.0, 0.70, 0.40), (0.85, 0.97, 1.0, 1.0, 0.80))
+    if weathered and not fragment:
+        bevel[3:] *= rng.uniform((0.83, 0.60), (1.0, 0.88))
     if fragment:
         bevel, levels = bevel[[0, 2, 4]], levels[[0, 2, 4]]
     else:
@@ -128,6 +173,10 @@ def fracture_slab(radii, bearing, rng, *, fragment=False, irregular=False):
     rings = (
         rings * radii[:2] + rng.uniform(-0.065, 0.065, (len(levels), 1, 2)) * radii[:2]
     )
+    if weathered and not fragment:
+        rings += np.square((levels + 1) / 2)[:, None, None] * (
+            rng.uniform(-0.28, 0.28, 2) * radii[:2]
+        )
     c, s = np.cos(bearing), np.sin(bearing)
     xy = rings @ [[c, s], [-s, c]]
     z = radii[2] * (levels[:, None] + rng.uniform(-0.16, 0.16, xy.shape[:2]))
@@ -141,7 +190,8 @@ def fracture_slab(radii, bearing, rng, *, fragment=False, irregular=False):
     )
     bottom, top = vertices[:rim].mean(axis=0), vertices[-rim:].mean(axis=0)
     # The two caps use interior vertices, so inward chips in the rim remain exposed.
-    top[2] += radii[2] * rng.uniform(-0.13, 0.085)
+    cap = (0.02, 0.17) if weathered and not fragment else (-0.13, 0.085)
+    top[2] += radii[2] * rng.uniform(*cap)
     rim_ids = np.arange(rim)
     clockwise = (rim_ids + 1) % rim
     bottom_cap = np.column_stack((np.full(rim, len(vertices)), clockwise, rim_ids))
@@ -155,10 +205,19 @@ def fracture_slab(radii, bearing, rng, *, fragment=False, irregular=False):
 
 
 def fit_block(
-    xy, radii, bearing, rng, height_at, clearance, *, fragment=False, irregular=False
+    xy,
+    radii,
+    bearing,
+    rng,
+    height_at,
+    clearance,
+    *,
+    fragment=False,
+    irregular=False,
+    weathered=False,
 ):
     vertices, faces = fracture_slab(
-        radii, bearing, rng, fragment=fragment, irregular=irregular
+        radii, bearing, rng, fragment=fragment, irregular=irregular, weathered=weathered
     )
     vertices[:, :2] += xy
     outline = shapely.MultiPoint(vertices[:, :2]).convex_hull
@@ -207,16 +266,17 @@ def unobstructed_blocks(outlines, blocks):
 
 
 def sandstone_talus(atlas, source, surfaces, eye, seed, *, exclusion=None):
-    if mapped_sandstone(atlas, source, SANDSTONE_UNIT):
-        unit, reach, material = SANDSTONE_UNIT, TALUS_REACH_M, SANDSTONE_BLOCK
-    elif mapped_sandstone(atlas, source, WADI_SANDSTONE_UNIT):
-        unit, reach, material = (
-            WADI_SANDSTONE_UNIT,
-            WADI_TALUS_REACH_M,
-            WADI_SANDSTONE_BLOCK,
-        )
-    else:
+    profiles = (
+        (SANDSTONE_UNIT, TALUS_REACH_M, SANDSTONE_BLOCK),
+        (WADI_SANDSTONE_UNIT, WADI_TALUS_REACH_M, WADI_SANDSTONE_BLOCK),
+        (KORBOUS_SANDSTONE_UNIT, KORBOUS_TALUS_REACH_M, KORBOUS_SANDSTONE_BLOCK),
+    )
+    profile = next(
+        (row for row in profiles if mapped_sandstone(atlas, source, row[0])), None
+    )
+    if profile is None:
         return None
+    unit, reach, material = profile
     sites = list(talus_sites(atlas, source, eye, seed ^ 0x5CF4, unit, reach))
     if not sites:
         return None
@@ -224,17 +284,29 @@ def sandstone_talus(atlas, source, surfaces, eye, seed, *, exclusion=None):
     if support is None:
         return None
     height_at, clearance = support
-    irregular = unit == WADI_SANDSTONE_UNIT
+    irregular = unit != SANDSTONE_UNIT
+    weathered = unit == KORBOUS_SANDSTONE_UNIT
     meshes, outlines, blocks = [], [], []
     for xy, mark, uphill in sites:
         identifier = int(mark[0] * 2**32) << 32 | int(mark[1] * 2**32)
         rng = np.random.default_rng(identifier ^ seed)
-        length = 0.28 + 1.89 * mark[1] ** 1.65
-        thickness = (0.27, 0.67) if irregular else (0.22, 0.47)
+        if weathered:
+            length = 0.22 + 1.59 * mark[1] ** 2.15
+            thickness = (0.43, 0.76)
+        else:
+            length = 0.28 + 1.89 * mark[1] ** 1.65
+            thickness = (0.27, 0.67) if irregular else (0.22, 0.47)
         radii = length * np.r_[1.0, rng.uniform(0.46, 0.88), rng.uniform(*thickness)]
         bearing = np.arctan2(uphill[1], uphill[0]) + np.pi / 2 + rng.uniform(-1.2, 1.2)
         parent = fit_block(
-            xy, radii, bearing, rng, height_at, clearance, irregular=irregular
+            xy,
+            radii,
+            bearing,
+            rng,
+            height_at,
+            clearance,
+            irregular=irregular,
+            weathered=weathered,
         )
         if parent is None:
             continue

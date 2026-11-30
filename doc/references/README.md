@@ -527,6 +527,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Arshaly im November](https://commons.wikimedia.org/wiki/File:Arshaly_District,_Kazakhstan_-_panoramio.jpg) ·
   [Astana im August](https://commons.wikimedia.org/wiki/File:Wildflowers_in_the_steppe_of_Akmola_region.jpg)
 
+- **Hangschutt am Djebel Korbous**. El Aroui dokumentiert geklüftete
+  Felsbänke, Hangabsätze und abgelagerte Blöcke. Geländefotos zeigen kantige
+  Blöcke und kleinere Bruchstücke zwischen Gebüsch. Outshine verwendet die
+  oligozäne Einheit der IGME-Karte als grobe räumliche Eingrenzung und das
+  Geländeprofil für die Verteilung. Der Kartenmaßstab von 1:5 Mio. erlaubt
+  keine Zuordnung einzelner Blöcke oder Sandsteinbänke.
+  [El Aroui (2020)](https://www.geoecotrop.be/uploads/publications/pub_444_10.pdf) ·
+  [IGME 5000 bei Macrostrat](https://macrostrat.org/maps/147) ·
+  [Feldfoto am Djebel Korbous](https://commons.wikimedia.org/wiki/File:Jebel_Korbous.jpg)
+
 - **Sandstein und Talfüllung im Wadi Rum**. Migoń und Goudie ordnen
   Schichtstufen, Felsstürze und Verwitterung den jeweiligen Gesteinseinheiten
   zu. Die Schutzgebietskartierung beschreibt die mit Sand gefüllten Täler

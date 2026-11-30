@@ -114,6 +114,7 @@ from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
     BEDDING_ANGULAR,
+    KORBOUS_FRACTURE_DETAIL,
     SANDSTONE_BLENDS,
     WADI_FRACTURE_DETAIL,
     bedding_phase,
@@ -281,6 +282,7 @@ def detail_texels(material, name):
             "granodiorite",
             "summit granite",
             WADI_FRACTURE_DETAIL,
+            KORBOUS_FRACTURE_DETAIL,
         ):
             sampler.projection_blend = BARK_BOX_BLEND
         link(coords.outputs["Vector"], sampler.inputs["Vector"])

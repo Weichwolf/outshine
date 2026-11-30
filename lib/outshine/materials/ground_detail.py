@@ -44,6 +44,8 @@ from outshine.terrain.native_tracks import (
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.terrain.sandstone import (
     FRACTURED_SANDSTONE_DETAIL,
+    KORBOUS_FRACTURE_DETAIL,
+    KORBOUS_SANDSTONE_BLOCK,
     SANDSTONE_BLOCK,
     SANDSTONE_DETAIL,
     SANDSTONE_SURFACES,
@@ -108,6 +110,7 @@ DETAIL_SCALES = {
     WADI_SANDSTONE_DETAIL: (31.3, 367.1, 0.210),
     WADI_FRACTURE_DETAIL: (4.79, 16.13, 0.065),
     FRACTURED_SANDSTONE_DETAIL: (3.19, 15.7, 0.046),
+    KORBOUS_FRACTURE_DETAIL: (4.17, 26.8, 0.024),
     EVAPORITE_GROUND: (4.46, 137.3, 0.042),
     "periphyton": (0.32, 6.19, 0.003),
     REEF_STONE_MATERIAL: (1.67, 13.2, 0.017),
@@ -206,6 +209,7 @@ SURFACE_DETAIL = {
     WADI_SANDSTONE_DETAIL: WADI_SANDSTONE_DETAIL,
     WADI_REGOLITH: "soil",
     SANDSTONE_BLOCK: FRACTURED_SANDSTONE_DETAIL,
+    KORBOUS_SANDSTONE_BLOCK: KORBOUS_FRACTURE_DETAIL,
     WADI_SANDSTONE_BLOCK: WADI_FRACTURE_DETAIL,
     "submerged rock": "granodiorite",
     "periphyton": "periphyton",
@@ -653,6 +657,19 @@ def wadi_fracture(rng, fine, grain):
     return tint, roughness, height, macro
 
 
+def weathered_sandstone(rng, fine, grain):
+    beds, _, parting, _ = bedded_sandstone(rng, fine, grain, fractured=True)
+    crust = np.clip(0.61 * noise(rng, (18, 12)) + 0.35 * noise(rng, 43), 0, 1)
+    runoff = np.clip(0.54 * noise(rng, (44, 10)) + 0.35 * noise(rng, 24) - 0.12, 0, 1)
+    pits = np.clip(-noise(rng, 2.6) - 0.21 * grain - 0.97, 0, 1.4)
+    tint = 0.99 + 0.26 * (beds - 0.80) - 0.31 * crust - 0.22 * runoff
+    tint -= 0.14 * pits - 0.048 * fine
+    roughness = 0.89 + 0.041 * crust + 0.046 * pits + 0.019 * grain
+    height = 0.18 * parting - 0.0023 * pits + 0.0016 * crust + 0.00061 * fine
+    macro = 0.61 - 0.25 * crust - 0.15 * runoff
+    return tint, roughness, height, macro
+
+
 @cache
 def ground_detail(name):
     seed = (
@@ -708,6 +725,7 @@ def ground_detail(name):
         SCREE_DETAIL,
         VOLCANIC_GRAVEL_DETAIL,
         PAHOEHOE_DETAIL,
+        KORBOUS_FRACTURE_DETAIL,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -848,6 +866,8 @@ def ground_detail(name):
         tint, roughness, height, macro = wadi_sandstone(rng, fine, grain)
     elif name == WADI_FRACTURE_DETAIL:
         tint, roughness, height, macro = wadi_fracture(rng, fine, grain)
+    elif name == KORBOUS_FRACTURE_DETAIL:
+        tint, roughness, height, macro = weathered_sandstone(rng, fine, grain)
     elif name == "eucalypt fibrous bark":
         y, x = np.indices((SIZE, SIZE), dtype=np.float32)
         fibres = noise(rng, (34, 2.8))

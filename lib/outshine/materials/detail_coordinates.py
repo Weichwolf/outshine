@@ -10,7 +10,11 @@ from outshine.materials.dry_clay import DRY_CLAY
 from outshine.terrain.evaporite import EVAPORITE_GROUND
 from outshine.terrain.limestone_glade import LIMESTONE_GLADES
 from outshine.terrain.mapped_scree import SCREE_DETAIL
-from outshine.terrain.sandstone import BEDDED_SANDSTONE_DETAILS, WADI_FRACTURE_DETAIL
+from outshine.terrain.sandstone import (
+    BEDDED_SANDSTONE_DETAILS,
+    KORBOUS_FRACTURE_DETAIL,
+    WADI_FRACTURE_DETAIL,
+)
 from outshine.terrain.volcanic import PAHOEHOE_DETAIL, VOLCANIC_GRAVEL_DETAIL
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import REEF_STONE_MATERIAL
@@ -39,6 +43,7 @@ VARIED_DETAILS = frozenset(
         LIMESTONE_GLADES,
         *BEDDED_SANDSTONE_DETAILS,
         WADI_FRACTURE_DETAIL,
+        KORBOUS_FRACTURE_DETAIL,
         "periphyton",
         REEF_STONE_MATERIAL,
         "summit granite",

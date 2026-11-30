@@ -41,6 +41,7 @@ from outshine.terrain.native_tracks import (
 )
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.terrain.sandstone import (
+    KORBOUS_SANDSTONE_BLOCK,
     SANDSTONE_BLENDS,
     SANDSTONE_BLOCK,
     SANDSTONE_DETAIL,
@@ -238,6 +239,7 @@ SURFACES = {
     WADI_SANDSTONE_DETAIL: ((0.215, 0.126, 0.091), 0.89),
     WADI_REGOLITH: ((0.285, 0.174, 0.112), 0.94),
     SANDSTONE_BLOCK: ((0.179, 0.121, 0.091), 0.92),
+    KORBOUS_SANDSTONE_BLOCK: ((0.278, 0.244, 0.195), 0.89),
     WADI_SANDSTONE_BLOCK: ((0.240, 0.142, 0.097), 0.90),
     "dry savanna soil": ((0.177, 0.108, 0.060), 0.94),
     "patagonian gravel soil": PATAGONIAN_GRAVEL,

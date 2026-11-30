@@ -23,7 +23,11 @@ import shapefile
 import shapely
 from outshine.places.sources import tile_geography
 from outshine.terrain.evaporite import EVAPORITE_UNIT
-from outshine.terrain.sandstone import SANDSTONE_UNIT, WADI_SANDSTONE_UNIT
+from outshine.terrain.sandstone import (
+    KORBOUS_SANDSTONE_UNIT,
+    SANDSTONE_UNIT,
+    WADI_SANDSTONE_UNIT,
+)
 from outshine.terrain.volcanic import (
     BASALT_FORM,
     BLOCK_LAVA_FORM,
@@ -195,6 +199,24 @@ KAKADU_GEOLOGY = {
     "license": "CC-BY-4.0",
     "sha256": "d2e72e43ef21fe8a19915ed88cb6cbf8a13f2778c76ecaa0d1dc942c940d94b1",
     "bounds_wgs84": KAKADU_GEOLOGY_EXTENT.bounds,
+}
+KORBOUS_GEOLOGY_EXTENT = box(10.540, 36.793, 10.595, 36.854)
+KORBOUS_GEOLOGY = {
+    "url": (
+        "https://macrostrat.org/api/v2/geologic_units/map?"
+        "lat=36.81308&lng=10.56532&format=geojson"
+    ),
+    "metadata_url": "https://macrostrat.org/maps/147",
+    "release": "IGME 5000 via Macrostrat API v2",
+    "attribution": "Asch, K. (2003), BGR, via Macrostrat",
+    "license": "CC-BY-4.0 (Macrostrat API)",
+    "sha256": "e4c2186ef4c25ce4c42fc8c4daaea7b3e6317857d412ae15175d56af6cf67267",
+    "bounds_wgs84": KORBOUS_GEOLOGY_EXTENT.bounds,
+    "map_scale": 5000000,
+    "map_id": 3151143,
+    "source_id": 147,
+    "reference_url": "https://www.geoecotrop.be/uploads/publications/pub_444_10.pdf",
+    "interpretation": "Regional prior for sandstone-bearing Oligocene terrain on the Korbous ridge.",
 }
 CHILE_EVAPORITE_EXTENT = box(-68.377, -23.061, -68.178, -22.734)
 CHILE_GEOLOGY = {
@@ -939,6 +961,37 @@ def kakadu_geology(cache, keys, fetch, offset):
     )
 
 
+def korbous_geology(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(KORBOUS_GEOLOGY_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+    path = pinned_source(
+        cache, "macrostrat-korbous-point.geojson", KORBOUS_GEOLOGY, fetch
+    )
+    features = json.loads(path.read_text())["success"]["data"]["features"]
+    (feature,) = (
+        item
+        for item in features
+        if item["properties"]["map_id"] == KORBOUS_GEOLOGY["map_id"]
+        and item["properties"]["source_id"] == KORBOUS_GEOLOGY["source_id"]
+    )
+    polygon = shapely.make_valid(shape(feature["geometry"])).intersection(region)
+    if not polygon.area:
+        return [], [], {}
+    record = {
+        "map_unit": KORBOUS_SANDSTONE_UNIT,
+        "label": "Korbous Oligocene sandstone-bearing terrain (regional prior)",
+        "lithology": "sandstone and fine sedimentary interbeds",
+    }
+    return (
+        [record],
+        [(polygon, offset + 1)],
+        {"korbous_sandstone_prior": KORBOUS_GEOLOGY},
+    )
+
+
 def chile_evaporite_geology(cache, keys, fetch, offset):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(CHILE_EVAPORITE_EXTENT) for key in keys]
@@ -1205,6 +1258,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology_records.extend(pinacate_records)
     geology.extend(pinacate_shapes)
     geology_sources.update(pinacate_sources)
+    korbous_records, korbous_shapes, korbous_sources = korbous_geology(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(korbous_records)
+    geology.extend(korbous_shapes)
+    geology_sources.update(korbous_sources)
     sand_deposits.extend(wadi_deposits)
     with ThreadPoolExecutor(max_workers=6) as pool:
         tiles = dict(

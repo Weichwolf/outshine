@@ -92,6 +92,7 @@ from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
     BEDDING_ANGULAR,
+    KORBOUS_FRACTURE_DETAIL,
     SANDSTONE_BLENDS,
     WADI_FRACTURE_DETAIL,
     bedding_phase,
@@ -856,6 +857,7 @@ def draw_surfaces(
             "granodiorite",
             "summit granite",
             WADI_FRACTURE_DETAIL,
+            KORBOUS_FRACTURE_DETAIL,
         )
         prog["planarDetail"].value = detail in PLANAR_DETAILS
         prog["detailTint"].value = surface_detail_tint(detail, base) or (1, 1, 1)

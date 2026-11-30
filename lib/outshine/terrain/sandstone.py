@@ -6,12 +6,15 @@ from outshine.materials.aeolian_sand import WADI_REGOLITH
 
 SANDSTONE_UNIT = "GA-1M:Lshe"
 WADI_SANDSTONE_UNIT = "JO-WR:EXPOSED_SANDSTONE"
+KORBOUS_SANDSTONE_UNIT = "TN-KB:OLIGOCENE_SANDSTONE_PRIOR"
 SANDSTONE_DETAIL = "bedded quartz sandstone"
 WADI_SANDSTONE_DETAIL = "wadi ferruginous sandstone"
 SANDSTONE_BLOCK = "sandstone block"
 WADI_SANDSTONE_BLOCK = "wadi sandstone block"
+KORBOUS_SANDSTONE_BLOCK = "korbous sandstone block"
 FRACTURED_SANDSTONE_DETAIL = "fractured sandstone"
 WADI_FRACTURE_DETAIL = "iron-stained sandstone fractures"
+KORBOUS_FRACTURE_DETAIL = "weathered Korbous sandstone"
 BEDDED_SANDSTONE_DETAILS = (
     SANDSTONE_DETAIL,
     WADI_SANDSTONE_DETAIL,
@@ -40,6 +43,7 @@ SANDSTONE_BLENDS = dict.fromkeys(SANDSTONE_SURFACES.values(), SANDSTONE_DETAIL) 
 SANDSTONE_SOURCES = {
     SANDSTONE_UNIT: "kakadu_geology",
     WADI_SANDSTONE_UNIT: "wadi_surface_interpretation",
+    KORBOUS_SANDSTONE_UNIT: "korbous_sandstone_prior",
 }
 SLOPE_PROBE_M = 4.0
 GEOLOGY_PROBE_M = 12.0
