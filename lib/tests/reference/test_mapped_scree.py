@@ -5,9 +5,10 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.terrain.lava_blocks import lava_block_field
-from outshine.terrain.mapped_scree import SCREE_EDGE_M, mapped_scree, scree_field
+from outshine.terrain.mapped_scree import SCREE_MARGIN_M, mapped_scree, scree_field
 from outshine.terrain.rock_support import rock_support
 from outshine.terrain.volcanic import BLOCK_LAVA_FORM
+from shapely.affinity import translate
 
 
 def plane(west, south, east, north):
@@ -16,6 +17,8 @@ def plane(west, south, east, north):
 
 
 class MappedScreeTests(unittest.TestCase):
+    source = SimpleNamespace(lon=11.387, lat=47.307, metres=np.array([75700, 111132]))
+
     def test_lava_clasts_keep_paving_sand_and_continuous_lava_clear(self):
         atlas = SimpleNamespace(
             geology_forms={BLOCK_LAVA_FORM: (1,)},
@@ -68,23 +71,61 @@ class MappedScreeTests(unittest.TestCase):
 
     def test_material_weight_uses_mapped_scree_and_respects_other_surfaces(self):
         barren = ("landcover", shapely.box(-20, -20, 20, 20), {"class": "rock"})
-        self.assertIsNone(mapped_scree([barren]))
+        self.assertIsNone(mapped_scree([barren], source=self.source, seed=83))
         scree = (
             "landcover",
-            shapely.box(-8, -8, 8, 8),
+            shapely.box(-24, -24, 24, 24),
             {"class": "rock", "subclass": "scree"},
         )
         ice = ("landcover", shapely.box(4, -4, 7, 4), {"class": "ice"})
-        deposit = mapped_scree([barren, scree, ice], shapely.box(-3, -3, -1, 3))
-        samples = np.array(
-            [(-9, 0), (-8, 0), (-8 + SCREE_EDGE_M / 2, 0), (1, 5.1), (5, 0), (-2, 0)]
+        sand = shapely.box(-3, -3, -1, 3)
+        crust = shapely.box(-30, 6, -23, 18)
+        deposit = mapped_scree(
+            [barren, scree, ice], sand, source=self.source, seed=83, crust=crust
         )
-        np.testing.assert_allclose(deposit.sample(samples), [0, 0, 0.5, 1, 0, 0])
+        blocked = np.array([(-24 - SCREE_MARGIN_M - 0.1, 0), (5, 0), (-2, 0), (-25, 12)])
+        np.testing.assert_array_equal(deposit.sample(blocked), 0)
+        self.assertGreater(deposit.sample(np.array([(0, 10)]))[0], 0.8)
+
+        edge = np.column_stack((np.full(32, -23), np.linspace(-20, 20, 32)))
+        self.assertGreater(np.ptp(deposit.sample(edge)), 0.25)
+        apron = edge - [1.4, 0]
+        self.assertGreater(deposit.sample(apron).max(), 0)
+        self.assertFalse(shapely.intersects_xy(deposit.footprint, *apron.T).any())
+
+    def test_scree_material_weights_align_after_scene_recentering(self):
+        footprint = shapely.box(-24, -24, 24, 24)
+        tags = {"class": "rock", "subclass": "scree"}
+        shift = np.array([18.4, 11.7])
+        origin = np.array([self.source.lon, self.source.lat]) + shift / self.source.metres
+        source = SimpleNamespace(lon=origin[0], lat=origin[1], metres=self.source.metres)
+        first = mapped_scree([("landcover", footprint, tags)], source=self.source, seed=83)
+        second = mapped_scree(
+            [("landcover", translate(footprint, *-shift), tags)], source=source, seed=83
+        )
+        samples = np.array([(-24.6, -5.0), (-24.0, 0.0), (-21.3, 7.0), (12.0, 8.0)])
+        np.testing.assert_allclose(first.sample(samples), second.sample(samples - shift))
+
+    def test_turf_extends_into_scree_only_from_adjacent_grass(self):
+        footprint = shapely.box(-24, -24, 24, 24)
+        scree = ("landcover", footprint, {"class": "rock", "subclass": "scree"})
+        grass = ("landcover", shapely.box(-35, -30, -24, 30), {"class": "grass"})
+        crust = shapely.box(-26, -5, -20, 5)
+        deposit = mapped_scree([scree, grass], source=self.source, seed=83, crust=crust)
+        self.assertTrue(deposit.turf.covers(shapely.Point(-23, 8)))
+        self.assertTrue(deposit.turf.disjoint(shapely.Point(15, 0)))
+        self.assertTrue(deposit.turf.disjoint(shapely.box(-25, -4, -21, 4)))
+        self.assertTrue(footprint.covers(deposit.turf))
+        boundary, interior = deposit.turf_density(np.array([(-24, 13), (-17, 13)]))
+        self.assertGreater(boundary, 0.3)
+        self.assertEqual(interior, 0)
 
     def test_fractured_clasts_use_solved_support_and_keep_the_route_clear(self):
         footprint = shapely.box(-20, -20, 20, 20)
         deposit = mapped_scree(
-            [("landcover", footprint, {"class": "rock", "subclass": "scree"})]
+            [("landcover", footprint, {"class": "rock", "subclass": "scree"})],
+            source=self.source,
+            seed=83,
         )
         surfaces = {
             "ground": plane(-20, -20, 20, 20),

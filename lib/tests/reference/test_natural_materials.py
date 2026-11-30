@@ -153,6 +153,8 @@ class NaturalMaterialsTest(unittest.TestCase):
         scree = mapped_scree(
             [("landcover", box(-30, -30, 30, 30), {"class": "rock", "subclass": "scree"})],
             crust=crust,
+            source=source,
+            seed=83,
         )
         self.assertTrue(shapely.contains_xy(scree.footprint, 0, -15))
         self.assertFalse(shapely.intersects_xy(scree.footprint, 0, 15))
