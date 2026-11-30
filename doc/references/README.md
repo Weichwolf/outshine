@@ -647,6 +647,12 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Artenliste Karori](https://www.nzpcn.org.nz/publications/plant-lists/lists/karori-sanctuary-and-nursery-karn/printer-friendly/) ·
   [NZPCN-Artbeschreibung](https://www.nzpcn.org.nz/flora/species/parablechnum-novae-zelandiae/)
 
+- **Waldweg in Zealandia**. Die Aufnahme vom Karori Trail zeigt lose
+  Blattstreu am gepflegten Weg und unregelmäßige, mit Farnen bewachsene
+  Ränder. Sie dient als Vergleich für den Übergang zum Waldboden.
+  Die Höhe kleiner Mulden und Humuspolster bleibt eine Modellannahme.
+  [Karori Trail, 15. Juni 2008](https://commons.wikimedia.org/wiki/File:Karori_Trail_-_Flickr_-_Teacher_Traveler_(1).jpg)
+
 - **Küstenmammutbäume und Schwertfarne am Prairie Creek**. Die Parkkartierung
   grenzt alten Küstenmammutbaumwald und alte Sitkafichtenbestände räumlich ab.
   Messungen an Waldbeständen stützen die Größenordnung der Stämme, die hoch

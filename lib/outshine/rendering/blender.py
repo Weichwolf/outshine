@@ -32,6 +32,7 @@ from outshine.materials.ground_detail import (
     surface_detail_scale,
     surface_detail_tint,
 )
+from outshine.materials.leaf_litter import LEAF_LITTER_DETAIL, WOODLAND_RELIEF
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
     DIFFUSE_TRANSMISSION,
@@ -252,7 +253,7 @@ def material_detail_image(name):
     return image
 
 
-def detail_texels(material, name):
+def detail_texels(material, name, *, bands=("Fine", "Broad")):
     image = material_detail_image(name)
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
@@ -278,7 +279,8 @@ def detail_texels(material, name):
         position = axes.outputs["Vector"]
     fine_span, macro_span, _ = detail_scale(name)
     texels = []
-    for band, span in (("Fine", fine_span), ("Broad", macro_span)):
+    for band in bands:
+        span = fine_span if band == "Fine" else macro_span
         sample_position = position
         if varied:
             phase = nodes.new("ShaderNodeVectorMath")
@@ -302,13 +304,21 @@ def detail_texels(material, name):
             link(along.outputs["Value"], section.inputs["X"])
             link(height.outputs[0], section.inputs["Y"])
             sample_position = section.outputs["Vector"]
+        if name == WOODLAND_RELIEF:
+            axes = nodes.new("ShaderNodeVectorRotate")
+            axes.rotation_type = "Z_AXIS"
+            axes.inputs["Angle"].default_value = np.pi / 2
+            link(sample_position, axes.inputs["Vector"])
+            sample_position = axes.outputs["Vector"]
         coords = nodes.new("ShaderNodeVectorMath")
         coords.operation = "SCALE"
         coords.inputs["Scale"].default_value = 1 / span
         link(sample_position, coords.inputs[0])
         sampler = nodes.new("ShaderNodeTexImage")
         sampler.image = image
-        sampler.projection = "FLAT" if planar or bedded else "BOX"
+        sampler.projection = (
+            "FLAT" if planar or bedded or name == WOODLAND_RELIEF else "BOX"
+        )
         if name.endswith(" bark") or name in (
             "granodiorite",
             "summit granite",
@@ -374,10 +384,20 @@ def detail_nodes(material, name, colour, surface):
     link(channels.outputs["Blue"], relief.inputs[0])
     relief.inputs[1].default_value = height
     relief.inputs[2].default_value = -0.5 * height
+    combined_height = relief.outputs[0]
+    if name == LEAF_LITTER_DETAIL:
+        (woodland,) = detail_texels(material, WOODLAND_RELIEF, bands=("Broad",))
+        elevation = nodes.new("ShaderNodeSeparateColor")
+        link(woodland.outputs["Color"], elevation.inputs["Color"])
+        add = nodes.new("ShaderNodeMath")
+        add.operation = "ADD"
+        link(combined_height, add.inputs[0])
+        link(elevation.outputs["Red"], add.inputs[1])
+        combined_height = add.outputs[0]
     return (
         reflectance,
         channels.outputs["Green"],
-        relief.outputs[0],
+        combined_height,
         accent,
     )
 

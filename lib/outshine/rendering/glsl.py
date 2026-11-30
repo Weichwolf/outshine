@@ -30,6 +30,11 @@ from outshine.materials.ground_detail import (
     surface_detail_scale,
     surface_detail_tint,
 )
+from outshine.materials.leaf_litter import (
+    LEAF_LITTER_DETAIL,
+    WOODLAND_RELIEF,
+    WOODLAND_RELIEF_SPAN_M,
+)
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
     DIFFUSE_TRANSMISSION,
@@ -999,6 +1004,14 @@ def draw_surfaces(
         prog["hasWallRunoff"].value = runoff
         if runoff:
             detail_texture(ctx, textures, WALL_RUNOFF).use(SHORE_TEXTURE_UNIT)
+        woodland_relief = (0.0, 0.0)
+        # Woodland batches can share the auxiliary material slot with shore fields.
+        if not (runoff or shore or secondary) and LEAF_LITTER_DETAIL in (detail, overlay):
+            woodland_relief = (
+                float(detail == LEAF_LITTER_DETAIL), float(overlay == LEAF_LITTER_DETAIL)
+            )
+            detail_texture(ctx, textures, WOODLAND_RELIEF).use(SHORE_TEXTURE_UNIT)
+        prog["woodlandReliefLayers"].value = woodland_relief
         prog["hasDetail"].value = detail is not None
         prog["detailFadeM"].value = FINE_DETAIL_FADE_M.get(detail, 0.0)
         prog["detailVaried"].value = detail in VARIED_DETAILS
@@ -1391,6 +1404,9 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     sky.use(2)
     prog["detailMap"].value = 2
     prog["overlayMap"].value = 12
+    frame = world.detail_frame
+    prog["woodlandReliefSpan"].value = WOODLAND_RELIEF_SPAN_M
+    prog["woodlandReliefOffset"].value = tuple(frame.offset(WOODLAND_RELIEF_SPAN_M))
     prog["wallRunoffSpan"].value = (RUNOFF_WIDTH_M, RUNOFF_DROP_M)
     prog["wallRunoffOffset"].value = tuple(world.detail_frame.offset(RUNOFF_WIDTH_M)[:2])
     prog["wallRunoffWave"].value = (RUNOFF_WAVE_M, RUNOFF_WARP_M)
@@ -1398,7 +1414,6 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         np.remainder(world.detail_frame.origin[:2] / RUNOFF_WAVE_M, 2 * np.pi)
     )
     prog["shoreMap"].value = SHORE_TEXTURE_UNIT
-    frame = world.detail_frame
     prog["detailFrameScale"].value = tuple(frame.scale)
     prog["detailWaves"].write(WAVES.astype("f4").tobytes())
     prog["waveMetres"].value = tuple(WARP_METRES)

@@ -8,6 +8,7 @@ from outshine.materials.aeolian_sand import SAND_DETAIL, TREAD_DETAIL
 from outshine.materials.cypress_litter import CYPRESS_LITTER
 from outshine.materials.deadwood import BARK
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.materials.leaf_litter import LEAF_LITTER_DETAIL, WOODLAND_RELIEF
 from outshine.terrain.evaporite import EVAPORITE_GROUND
 from outshine.terrain.limestone_glade import LIMESTONE_GLADES
 from outshine.terrain.mapped_scree import SCREE_DETAIL
@@ -60,7 +61,8 @@ VARIED_DETAILS = frozenset(
         REEF_STONE_MATERIAL,
         "summit granite",
         "grass",
-        "leaf litter",
+        LEAF_LITTER_DETAIL,
+        WOODLAND_RELIEF,
         CYPRESS_LITTER,
         "redwood bark",
         "eucalypt fibrous bark",

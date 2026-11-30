@@ -5,10 +5,28 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.materials.ground_detail import DETAIL_TINTS, SURFACE_DETAIL, ground_detail
+from outshine.materials.leaf_litter import WOODLAND_RELIEF, WOODLAND_RELIEF_SPAN_M
 from outshine.vegetation.understory import woodland_low_cover
 
 
 class LeafLitterTest(unittest.TestCase):
+    def test_humus_keeps_metre_scale_height_under_filtered_leaf_litter(self):
+        height = ground_detail(WOODLAND_RELIEF)[..., 0]
+        expected_range = np.percentile(height, (10, 90))
+        self.assertGreater(expected_range[1] - expected_range[0], 0.065)
+        self.assertLess(np.max(np.abs(height)), 0.075)
+        self.assertAlmostEqual(float(height.mean()), 0.0, delta=0.012)
+
+        pitch = WOODLAND_RELIEF_SPAN_M / len(height)
+        size = len(height) // 4
+        filtered = height.reshape(size, 4, size, 4).mean(axis=(1, 3))
+        east, north = (
+            (np.roll(filtered, -1, axis=axis) - np.roll(filtered, 1, axis=axis))
+            / (8 * pitch)
+            for axis in (0, 1)
+        )
+        self.assertGreater(np.percentile(np.hypot(east, north), 90), 0.075)
+
     def test_atlas_has_raised_dry_leaves_and_exposed_moss(self):
         detail = SURFACE_DETAIL["forest floor"]
         tint, roughness, relief, moss = ground_detail(detail).transpose(2, 0, 1)
