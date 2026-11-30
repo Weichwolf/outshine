@@ -58,6 +58,7 @@ from outshine.vegetation.plants.sequoia.sempervirens import REDWOOD_PROFILE
 from outshine.vegetation.redwood import redwood_sites
 from outshine.vegetation.regional_canopy import crown_reach, rooted_crowns
 from outshine.vegetation.river_park_trees import riverside_verges, verge_tree_sites
+from outshine.vegetation.wood_pasture import WOOD_PASTURE_PROFILE, pasture_sites
 from outshine.vegetation.woodland import habitat
 from outshine.vegetation.woodland_sites import mature_stand
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
@@ -87,6 +88,7 @@ class RegionalStands:
     birches: tuple[np.ndarray, np.ndarray] | None = None
     camelthorns: tuple[CamelthornStand, ...] = ()
     eucalypts: tuple[np.ndarray, np.ndarray] | None = None
+    wood_pasture: tuple[np.ndarray, np.ndarray] | None = None
 
 
 @dataclass(frozen=True)
@@ -700,6 +702,7 @@ def regional_stands(
     dry_pan=None,
     eucalypt_atlas=None,
     woodland_prior=None,
+    wood_pasture_atlas=None,
 ):
     reach, extent = inputs.reach, inputs.extent
     receipts, features = inputs.receipts, inputs.features
@@ -753,6 +756,11 @@ def regional_stands(
         if eucalypt_atlas is not None
         else None
     )
+    wood_pasture = (
+        pasture_sites(wood_pasture_atlas, source, features, receipts, reach, seed)
+        if wood_pasture_atlas is not None
+        else None
+    )
     return RegionalStands(
         woodland,
         riverside,
@@ -762,6 +770,7 @@ def regional_stands(
         birches,
         camelthorns,
         eucalypts,
+        wood_pasture,
     )
 
 
@@ -825,6 +834,11 @@ def regional_meshes(
                     (stands.riverside, ("grass", "regional soil"), None),
                     (stands.redwoods, ("regional wood",), REDWOOD_PROFILE),
                     (stands.birches, ("regional wood",), BIRCH_PROFILE),
+                    (
+                        stands.wood_pasture,
+                        ("regional soil", "regional wood", "grass", "scrub", "meadow"),
+                        WOOD_PASTURE_PROFILE,
+                    ),
                     (
                         stands.eucalypts,
                         ("regional soil", "regional wood", "grass", "scrub"),

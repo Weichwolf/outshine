@@ -177,9 +177,9 @@ from outshine.vegetation.meadow import meadow_cover
 from outshine.vegetation.mediterranean_maquis import (
     MEDITERRANEAN_WOODLANDS,
     maquis_batches,
-    maquis_floor_batches,
     maquis_floor_patches,
     maquis_habitat,
+    mediterranean_grass_batches,
 )
 from outshine.vegetation.mediterranean_marsh import (
     MEDITERRANEAN_BIOME,
@@ -235,6 +235,12 @@ from outshine.vegetation.wax_palm_pasture import (
     wax_palm_pasture_batches,
 )
 from outshine.vegetation.white_sands import white_sands_woody
+from outshine.vegetation.wood_pasture import (
+    DEHESA_UNIT,
+    pasture_batches,
+    pasture_grass_patches,
+    pasture_mask,
+)
 from outshine.vegetation.woodland import habitat, tree_batches
 from outshine.vegetation.woodland_prior import atlas_woodland, unmapped_woodland
 from outshine.vegetation.woodland_shrubs import woodland_shrubs
@@ -740,6 +746,13 @@ class ReferenceScene:
             substrate_breaks.extend((self.dry_pan.edge, self.dry_pan.inner_edge))
         self.woodland_prior = None
         self.stand_reach = max(250, crown_reach(self.focal)) + MIN_STEM_SPACING_M
+        self.wood_pasture_atlas = None
+        if atlas is not None and DEHESA_UNIT in atlas.observation_indices:
+            delta = self.stand_reach / self.source.metres
+            origin = np.array([self.source.lon, self.source.lat])
+            bounds = (*(origin - delta), *(origin + delta))
+            if atlas.contains_observations(bounds, (DEHESA_UNIT,)):
+                self.wood_pasture_atlas = atlas
         if atlas is not None:
             woodland = atlas_woodland(atlas, self.source, self.stand_reach)
             if not woodland.is_empty:
@@ -1283,7 +1296,7 @@ class ReferenceScene:
             for batch in self.substrate_surfaces(
                 self.local_material(name, verts, faces), local=True
             ):
-                for surface in self.maquis_surfaces(*batch, local=True):
+                for surface in self.mediterranean_surfaces(*batch, local=True):
                     yield from self.roadside_surfaces(*surface)
         if self.submerged is not None:
             for _, (vertices, faces) in self.water_beds:
@@ -1344,29 +1357,34 @@ class ReferenceScene:
                             triangles,
                         )
                     ):
-                        yield from self.maquis_surfaces(*batch)
+                        yield from self.mediterranean_surfaces(*batch)
             bounds.append(tile)
         yield "distant terrain", *beyond_region(self.far, self.faces, bounds)
         yield from skyline_meshes(self.source, self.skyline, self.focal, 250)
 
-    def maquis_floor_weights(self, xy):
+    def mediterranean_floor_weights(self, xy):
         distance = np.linalg.norm(xy - self.eye[:2], axis=1)
         near = distance < 122
         weight = np.zeros(len(xy))
         if near.any():
-            weight[near] = (
-                0.84 * maquis_floor_patches(self.open_cover, xy[near], self.canopy_seed)
-                * (1 - smooth_ramp(distance[near], 73, 122))
-            )
+            points = xy[near]
+            patches = np.zeros(len(points))
+            if self.maquis:
+                patches = maquis_floor_patches(self.open_cover, points, self.canopy_seed)
+            if self.wood_pasture_atlas is not None:
+                pasture = pasture_grass_patches(self.open_cover, points, self.canopy_seed)
+                patches = np.maximum(pasture, patches)
+            weight[near] = 0.84 * patches * (1 - smooth_ramp(distance[near], 73, 122))
         return weight
 
-    def maquis_surfaces(self, name, vertices, faces, *, local=False):
+    def mediterranean_surfaces(self, name, vertices, faces, *, local=False):
         mixed = (MAQUIS_FLOORS if local else MAQUIS_SURFACES).get(name)
-        if self.maquis and mixed is not None and len(faces):
+        active = self.maquis or (local and self.wood_pasture_atlas is not None)
+        if active and mixed is not None and len(faces):
             points = np.asarray(vertices)
             xy = points[:, :2]
             weight = (
-                self.maquis_floor_weights(xy) if local
+                self.mediterranean_floor_weights(xy) if local
                 else maquis_habitat(self.open_cover, xy)
             )
             selected = weight > 0
@@ -1874,6 +1892,7 @@ class ReferenceScene:
             dry_pan=self.dry_pan,
             eucalypt_atlas=self.eucalypt_atlas,
             woodland_prior=self.woodland_prior,
+            wood_pasture_atlas=self.wood_pasture_atlas,
         )
 
     def redwood_evidence(self, xy):
@@ -1942,6 +1961,8 @@ class ReferenceScene:
             exclude |= self.birch_evidence(xy)
         if self.eucalypt_atlas is not None:
             exclude |= eucalypt_habitat(self.eucalypt_atlas, self.source, xy)[1]
+        if self.wood_pasture_atlas is not None:
+            exclude |= pasture_mask(self.wood_pasture_atlas, self.source, xy)
         if self.summit_atlas is not None:
             exclude |= self.summit_evidence(xy, regional=regional)
         return exclude
@@ -2020,8 +2041,13 @@ class ReferenceScene:
                 self.local, self.eye, seed, focal_pixels=self.focal
             )
         if self.maquis:
-            yield from maquis_floor_batches(
+            yield from mediterranean_grass_batches(
                 self.open_cover, self.local, self.eye, seed, snow_depth_m=snow_depth
+            )
+        if self.wood_pasture_atlas is not None:
+            yield from mediterranean_grass_batches(
+                self.open_cover, self.local, self.eye, seed, snow_depth_m=snow_depth,
+                patches=pasture_grass_patches,
             )
         if self.marsh is not None:
             yield from self.marsh.batches(
@@ -2284,6 +2310,16 @@ class ReferenceScene:
                 250,
                 eye_route=eye_route,
                 exclusion=self.plant_exclusion,
+            )
+        if self.stands.wood_pasture is not None:
+            yield from pasture_batches(
+                self.local,
+                self.stands.wood_pasture,
+                self.eye[:2],
+                250,
+                self.focal,
+                exclusion=self.plant_exclusion,
+                eye_route=eye_route,
             )
         yield from tree_batches(
             self.source,

@@ -51,6 +51,12 @@ from outshine.vegetation.plants.vachellia.erioloba import (
     dead_geometry,
 )
 from outshine.vegetation.redwood import redwood_forms
+from outshine.vegetation.wood_pasture import (
+    OAK_HEIGHTS,
+    WOOD_PASTURE_PROFILE,
+    oak_geometry,
+)
+from outshine.vegetation.wood_pasture import ROOT_SINK_M as OAK_ROOT_SINK_M
 from outshine.vegetation.woodland import crown_leaf_frames, stand_plan
 from outshine.vegetation.woodland_leaves import grouped_blades
 from outshine.vegetation.woodland_sites import CANOPY_SCALE
@@ -209,6 +215,9 @@ def rooted_crowns(
         minimum, full = 3.5, 7.1
     elif profile == EUCALYPT_PROFILE:
         canopy_height = np.asarray(EUCALYPT_HEIGHT_M)[marks[:, 0].astype(int)]
+    elif profile == WOOD_PASTURE_PROFILE:
+        canopy_height = np.asarray(OAK_HEIGHTS)[marks[:, 0].astype(int)]
+        minimum, full = 9.0, 13.0
     projected = focal * canopy_height * scale / np.maximum(distance, 1.0)
     visibility = np.clip((projected - minimum) / (full - minimum), 0, 1)
     keep = patch_density(source, xy, seed ^ 0x397C, scale=0.125) < visibility
@@ -229,10 +238,14 @@ def rooted_crowns(
         MANGROVE_PROFILE: 0.035,
         BIRCH_PROFILE: ROOT_SINK_M,
         EUCALYPT_PROFILE: EUCALYPT_ROOT_SINK_M,
+        WOOD_PASTURE_PROFILE: OAK_ROOT_SINK_M,
     }.get(profile, 0.10)
     anchors = np.c_[xy, height - bury]
     placements = np.c_[anchors, 2 * np.pi * marks[:, 1], scale].astype(np.float32)
-    if profile in (REDWOOD_PROFILE, MANGROVE_PROFILE, BIRCH_PROFILE, EUCALYPT_PROFILE):
+    if profile in (
+        REDWOOD_PROFILE, MANGROVE_PROFILE, BIRCH_PROFILE, EUCALYPT_PROFILE,
+        WOOD_PASTURE_PROFILE,
+    ):
         forms = (
             redwood_forms(marks)
             if profile == REDWOOD_PROFILE
@@ -299,6 +312,13 @@ def crown_batches(sites):
             yield (
                 f"Regional {species} {form}",
                 eucalypt_geometry(form, False, regional=True),
+                np.concatenate(placements),
+            )
+            continue
+        if species == WOOD_PASTURE_PROFILE:
+            yield (
+                f"Regional {species} {form}",
+                oak_geometry(form, 512),
                 np.concatenate(placements),
             )
             continue

@@ -3,6 +3,7 @@
 import numpy as np
 import shapely
 
+from outshine.terrain.ground_surface import at_grade_width, route_area
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 
 RECRUIT_CANDIDATES_PER_M2 = 0.08
@@ -10,6 +11,18 @@ CANOPY_CANDIDATES_PER_M2 = 0.012
 MIN_STEM_SPACING_M = 2.9
 EDGE_REGENERATION_M = 8.0
 CANOPY_SCALE = (0.95, 1.90)
+
+
+def stem_reservations(features, bounds, *, margin):
+    footprints = []
+    for layer, geometry, tags in features:
+        if not bounds.intersects(geometry):
+            continue
+        if layer in ("building", "water"):
+            footprints.append(shapely.make_valid(geometry))
+        elif layer == "transportation" and (width := at_grade_width(tags)) is not None:
+            footprints.append(route_area(geometry, width))
+    return shapely.union_all(footprints).buffer(margin)
 
 
 def spaced_sites(xy, rank, spacing):

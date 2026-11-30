@@ -5,9 +5,7 @@ import shapely
 
 from outshine.terrain.ground_surface import (
     SOIL_MATERIALS,
-    at_grade_width,
     indexed_surface_elevations,
-    route_area,
 )
 from outshine.vegetation.open_cover import (
     ARNHEM_LAND_TROPICAL_SAVANNA,
@@ -22,7 +20,7 @@ from outshine.vegetation.plants.eucalyptus._crown import (
 from outshine.vegetation.plants.eucalyptus._crown import (
     eucalypt_geometry as crown_geometry,
 )
-from outshine.vegetation.woodland_sites import spaced_sites
+from outshine.vegetation.woodland_sites import spaced_sites, stem_reservations
 from outshine.world.mesh import Meshes
 
 EUCALYPT_PROFILE = "top end eucalypt"
@@ -41,18 +39,6 @@ def eucalypt_habitat(atlas, source, xy):
     return cover, (region == ARNHEM_LAND_TROPICAL_SAVANNA) & np.isin(
         cover, (10, 20, 30)
     )
-
-
-def stem_reservations(features, bounds):
-    footprints = []
-    for layer, shape, tags in features:
-        if not bounds.intersects(shape):
-            continue
-        if layer in ("building", "water"):
-            footprints.append(shapely.make_valid(shape))
-        elif layer == "transportation" and (width := at_grade_width(tags)) is not None:
-            footprints.append(route_area(shape, width))
-    return shapely.union_all(footprints).buffer(0.95)
 
 
 def eucalypt_sites(atlas, source, features, receipts, reach, seed):
@@ -94,7 +80,9 @@ def eucalypt_sites(atlas, source, features, receipts, reach, seed):
     height = source.covered_height(probes.reshape(-1, 2)).reshape(-1, 4)
     grade = np.hypot(height[:, 1] - height[:, 0], height[:, 3] - height[:, 2]) / 6
     allowed &= np.isfinite(grade) & (grade < 0.52)
-    reservations = stem_reservations(features, shapely.box(-halo, -halo, halo, halo))
+    reservations = stem_reservations(
+        features, shapely.box(-halo, -halo, halo, halo), margin=0.95
+    )
     if not reservations.is_empty:
         allowed &= ~shapely.intersects_xy(reservations, *xy.T)
     xy, marks, species = xy[allowed], marks[allowed], species[allowed]

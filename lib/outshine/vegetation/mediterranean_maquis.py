@@ -87,7 +87,7 @@ def maquis_floor_patches(cover, xy, seed):
     return fraction
 
 
-def maquis_floor_sites(cover, surfaces, eye, seed):
+def mediterranean_grass_sites(cover, surfaces, eye, seed, patches):
     reach = FLOOR_REACH_M
     sites = list(
         tile_sites(
@@ -100,7 +100,7 @@ def maquis_floor_sites(cover, surfaces, eye, seed):
     distance = np.linalg.norm(xy - eye[:2], axis=1)
     fade = 1 - 0.85 * smooth_ramp(distance, 16, 58)
     fade *= 1 - smooth_ramp(distance, 49, reach)
-    patch = maquis_floor_patches(cover, xy, seed)
+    patch = patches(cover, xy, seed)
     selected = marks[:, 2] < patch * fade
     supported = rooted_open_sites(
         cover,
@@ -144,8 +144,10 @@ def maquis_grass(tall, detailed):
     return (vertices, mesh["faces"]), radius
 
 
-def maquis_floor_batches(cover, surfaces, eye, seed, *, snow_depth_m=0.0):
-    sites = maquis_floor_sites(cover, surfaces, eye, seed)
+def mediterranean_grass_batches(
+    cover, surfaces, eye, seed, *, snow_depth_m=0.0, patches=maquis_floor_patches
+):
+    sites = mediterranean_grass_sites(cover, surfaces, eye, seed, patches)
     if sites is None:
         return
     xy, marks, height, clearance, tall = sites

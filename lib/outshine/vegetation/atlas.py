@@ -128,6 +128,11 @@ class VegetationObservation:
     height_class: int
     density_class: int
     map_year: int | None = None
+    canopy_taxa: tuple[tuple[str, int], ...] = ()
+    herb_cover_pct: int | None = None
+
+    def __post_init__(self):
+        object.__setattr__(self, "canopy_taxa", tuple(map(tuple, self.canopy_taxa)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -412,6 +417,12 @@ class VegetationAtlas:
         return any(
             np.isin(self._tiles(name)["ecoregion"], regions).any()
             for name, _ in self._evidence_tiles(bounds, "worldcover")
+        )
+
+    def contains_observations(self, bounds, codes):
+        return any(
+            self.observation_mask(self._tiles(name)["observation"], codes).any()
+            for name, _ in self._evidence_tiles(bounds, "observed_vegetation")
         )
 
     def _evidence_tiles(self, bounds, field):

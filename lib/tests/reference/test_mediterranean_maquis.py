@@ -103,9 +103,9 @@ class MediterraneanMaquisTest(TestCase):
             source=source,
             canopy_seed=2083,
             substrate_blends={},
-            maquis_floor_weights=lambda xy: np.where(xy[:, 0] < 3, 0.5, 0),
+            mediterranean_floor_weights=lambda xy: np.where(xy[:, 0] < 3, 0.5, 0),
         )
-        selected, unchanged = ReferenceScene.maquis_surfaces(
+        selected, unchanged = ReferenceScene.mediterranean_surfaces(
             scene, "regional soil", vertices, faces
         )
         self.assertEqual(selected[0], MAQUIS_SURFACES["regional soil"])
@@ -115,7 +115,7 @@ class MediterraneanMaquisTest(TestCase):
         )
         self.assertEqual(unchanged[0], "regional soil")
         np.testing.assert_array_equal(unchanged[2], faces[1:])
-        selected, unchanged = ReferenceScene.maquis_surfaces(
+        selected, unchanged = ReferenceScene.mediterranean_surfaces(
             scene, "forest floor", vertices, faces, local=True
         )
         self.assertEqual(selected[0], MAQUIS_FLOORS["forest floor"])
@@ -125,7 +125,7 @@ class MediterraneanMaquisTest(TestCase):
         )
         self.assertEqual(unchanged[0], "forest floor")
         np.testing.assert_array_equal(unchanged[2], faces[1:])
-        [(road, _, road_faces)] = ReferenceScene.maquis_surfaces(
+        [(road, _, road_faces)] = ReferenceScene.mediterranean_surfaces(
             scene, "road", vertices, faces, local=True
         )
         self.assertEqual(road, "road")
