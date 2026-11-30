@@ -1,22 +1,86 @@
+import json
 import unittest
+from functools import partial
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.buildings.indoor_stairs import plan_indoor_stairs
 from outshine.transport.bridges import WaterCrossing, slab
 from outshine.transport.cycleway_approaches import covered_stairway
-from outshine.transport.stairs import fit_stairway
+from outshine.transport.stairs import (
+    draw_suspended_stair,
+    fit_counted_stairway,
+    fit_stairway,
+)
 from outshine.transport.underdeck_paths import (
     join_underdeck_stairs,
     plan_underdeck_path,
 )
 from outshine.transport.water_span import WaterSpan
 from outshine.world.mesh import Meshes, ground_surfaces, terrain_grid
+from outshine.world.road_terrain import local_metric, metres_at
 from outshine.world.scene import support_height
 from shapely.geometry import LineString, box
 
 
 class StairwayTest(unittest.TestCase):
+    def test_counted_stair_fits_the_goings_between_risers_at_the_exact_limit(self):
+        length = 6 * 0.28
+        axis = LineString([(0, 0), (length, 0)])
+        flight = fit_counted_stairway(axis, 1.8, (0.0, 1.12), 7, minimum_going=0.28)
+        self.assertIsNotNone(flight)
+        self.assertEqual(tuple(port.elevation for port in flight.ports), (0.0, 1.12))
+        np.testing.assert_allclose(np.diff(flight.sections[:, 0, 0]), 0.28)
+        for reversed_flight in (
+            flight,
+            fit_counted_stairway(
+                shapely.reverse(axis), 1.8, (1.12, 0.0), 7, minimum_going=0.28
+            ),
+        ):
+            mesh = Meshes()
+            draw_suspended_stair(mesh, reversed_flight, 0.25)
+            points, faces = mesh["sidewalk"]
+            visible = np.asarray(points)[faces]
+            risers = visible[np.ptp(visible[:, :, 2], axis=1) > 1e-6]
+            self.assertEqual(len(risers), 14)
+            np.testing.assert_allclose(np.ptp(risers[:, :, 2], axis=1), 0.16)
+        short = LineString([(0, 0), (length - 0.01, 0)])
+        self.assertIsNone(
+            fit_counted_stairway(short, 1.8, (0.0, 1.12), 7, minimum_going=0.28)
+        )
+
+    def test_pinned_indoor_stair_connects_only_levelled_osm_landings(self):
+        path = (
+            Path(__file__).parents[1]
+            / "fixtures/infrastructure/chicago-union-levels.json"
+        )
+        fixture = json.loads(path.read_text())
+        nodes = {row["id"]: (row["lon"], row["lat"]) for row in fixture["nodes"]}
+        source = fixture["observed_stair_joins"][0]
+        upper, lower = source["nodes"]
+        origin = nodes[lower]
+        project = partial(local_metric, origin=origin, metres=metres_at(origin[1]))
+        levels = {(lower, -2): 0.0, (upper, -1): 1.12}
+        fit = partial(
+            plan_indoor_stairs,
+            nodes,
+            fixture["ways"],
+            project=project,
+            width=1.8,
+            minimum_going=0.2794,
+            riser_range=(0.1016, 0.1778),
+        )
+        flights = fit(levels)
+        self.assertEqual(set(flights), {source["ways"][1]})
+        flight = flights[source["ways"][1]]
+        np.testing.assert_allclose(np.diff(flight.heights), 0.16)
+        points = project(*np.asarray([nodes[lower], nodes[upper]]).T)
+        np.testing.assert_allclose([port.point for port in flight.ports], points)
+        self.assertFalse(fit({(lower, -2): 0.0, (upper, 0): 1.12}))
+        self.assertFalse(fit({(lower, -2): 0.0, (upper, -1): 2.4}))
+
     def test_underdeck_path_levels_both_stair_ports_and_joins_the_banks(self):
         domain = box(-50, -10, 50, 10)
         roof = box(-4, -2, 4, 2)
