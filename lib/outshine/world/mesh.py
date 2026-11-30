@@ -100,6 +100,7 @@ from outshine.transport.bridgehead_fit import (
 )
 from outshine.transport.bridges import draw_water_crossings, plan_water_crossings, slab
 from outshine.transport.buried_rail import plan_buried_rails
+from outshine.transport.construction_closures import draw_construction_closures
 from outshine.transport.covered_waterways import (
     draw_covered_waterway,
     plan_covered_waterways,
@@ -2005,6 +2006,8 @@ def ground_surfaces(
         dry_banks=np.concatenate(dry_banks) if dry_banks else None,
     )
     draw_tram_rails(meshes, routes, junctions)
+    if graph is not None:
+        draw_construction_closures(meshes, graph, source.metric, extent, transport)
     walk_edges = {}
     for link in links:
         if link.span_id is not None:

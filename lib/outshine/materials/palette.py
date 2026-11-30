@@ -31,6 +31,8 @@ SURFACES = {
     "bridge deck": ((0.23, 0.22, 0.20), 0.82),
     "retaining wall": ((0.285, 0.247, 0.186), 0.87),
     "bridge metal": ((0.085, 0.13, 0.115), 0.46),
+    "work zone orange": ((0.82, 0.18, 0.024), 0.55),
+    "work zone white": ((0.76, 0.758, 0.72), 0.54),
     "tunnel concrete": ((0.265, 0.243, 0.211), 0.9),
     "tunnel cast iron": ((0.083, 0.072, 0.061), 0.78),
     "conductor rail": ((0.33, 0.31, 0.28), 0.36),
