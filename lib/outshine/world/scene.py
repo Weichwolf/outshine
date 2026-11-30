@@ -492,14 +492,13 @@ class ReferenceScene:
             pins,
         )
         self._base_receipts = (
-            *self.source.receipts,
             *self.source.detail_receipts,
             *receipts,
             *region,
             *self.skyline,
         )
         if pins is not None:
-            for row in self._base_receipts:
+            for row in (*self.source.receipts, *self._base_receipts):
                 url = row["url"]
                 if url not in pins or pins[url] != row.get("sha256"):
                     raise ValueError(f"Unpinned or changed reference source: {url}")
@@ -1577,6 +1576,7 @@ class ReferenceScene:
     def source_receipts(self):
         """Report the terrain and vector inputs used by the reference scene."""
         return (
+            *self.source.receipts,
             *self._base_receipts,
             *self.transport.receipts,
             *self.terrain_cover.receipts,

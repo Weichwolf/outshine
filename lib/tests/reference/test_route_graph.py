@@ -8,6 +8,7 @@ from outshine.transport.bridge_approaches import (
     mapped_bridge_ramps,
 )
 from outshine.transport.rail_routes import surface_rail_chains, surface_rail_lines
+from outshine.transport.rail_tunnel_context import extend_tunnel_graph
 from outshine.transport.route_graph import route_graph
 from outshine.transport.route_tiles import WORLD_CELLS, geography
 
@@ -30,6 +31,39 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_tunnel_context_follows_only_connected_tile_frontiers(self):
+        beyond = (EAST[0], EAST[1] + 1, EAST[2])
+        tunnel = RAIL | {"brunnel": "tunnel", "layer": -1}
+        base = {
+            WEST: layer(
+                way(70, [(1, 8), (5, 8)], RAIL),
+                way(71, [(5, 8), (20, 8)], tunnel),
+            )
+        }
+        sources = {
+            EAST: layer(
+                way(71, [(-4, 8), (8, 8)], tunnel),
+                way(72, [(8, 8), (20, 8)], tunnel),
+                way(90, [(8, 2), (8, -4)], tunnel),
+            ),
+            beyond: layer(
+                way(72, [(-4, 8), (8, 8)], tunnel),
+                way(73, [(8, 8), (14, 8)], RAIL),
+            ),
+        }
+        requested = []
+
+        def read(key):
+            requested.append(key)
+            return sources[key]
+
+        local = route_graph(base)
+        result = extend_tunnel_graph(local, base, local, read, lambda _: True)
+        self.assertEqual(requested, [EAST, beyond])
+        self.assertEqual(len(result.portals), 2)
+        self.assertEqual(len(result.seam_pairs), 2)
+        self.assertEqual({frontier.source[1] for frontier in result.frontiers}, {90})
+
     def test_bridge_ground_approach_retains_the_connected_junction_arms(self):
         primary = {"class": "primary"}
         graph = route_graph(
