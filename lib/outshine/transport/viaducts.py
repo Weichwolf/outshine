@@ -17,6 +17,7 @@ from outshine.terrain.ground_surface import (
     polygons,
     route_area,
 )
+from outshine.transport.bridge_junctions import bridge_routes
 from outshine.transport.bridge_truss import (
     draw_concrete_box_sides,
     draw_double_deck_truss,
@@ -26,6 +27,7 @@ from outshine.transport.bridges import (
     DECK_EDGE_ALIGNMENT,
     edge_girders,
     edge_guards,
+    fit_joined_road_span,
     mapped_bridge_outlines,
     slab,
 )
@@ -659,6 +661,7 @@ def local_viaducts(
             lower.append((geom, tags))
     candidate_decks = []
     covers = None
+    road_axes = None
     tracks = rail_courses() if rail_courses is not None and outlines else None
     for layer, identifier, footprint, design, spans in _shared_bridge_outlines(
         outlines, domain, suspension_designs or {}
@@ -692,6 +695,16 @@ def local_viaducts(
         elif (
             solve_water_span(footprint, by_layer.get(layer, ()), water, height) is None
         ):
+            if footprint.intersects(water):
+                if road_axes is None:
+                    road_axes = bridge_routes(features)[1]
+                if (
+                    fit_joined_road_span(
+                        footprint, road_axes.get(layer, ()), water, height
+                    )
+                    is not None
+                ):
+                    continue
             deck = fit_viaduct(footprint, layer, upper, lower, water, height, tracks)
             if deck is None:
                 if covers is None:

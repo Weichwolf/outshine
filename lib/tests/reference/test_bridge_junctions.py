@@ -18,6 +18,7 @@ from outshine.transport.bridges import (
 )
 from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.tram_rails import RAIL_HEAD_RISE_M, RAIL_HEAD_WIDTH_M
+from outshine.transport.viaducts import local_viaducts
 from outshine.transport.water_span import (
     DECK_PROFILE_ERROR_M,
     WaterBridgeProfile,
@@ -62,6 +63,54 @@ def stepped_bridge_source():
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_fragmented_carriageway_sets_the_water_span_and_joins_its_pavement(self):
+        water = box(-43, -40, 43, 40).union(box(43, 3, 88, 40))
+        outline = box(-50, -8, 50, 8)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        road = {"class": "trunk", "oneway": 1, "surface": "paved"}
+        routes = [
+            LineString([(-50, 0), (-12, 0)]),
+            LineString([(-12, 0), (15, 0)]),
+            LineString([(15, 0), (50, 0)]),
+        ]
+        source = SimpleNamespace(
+            height=lambda xy: 5 + xy[:, 0] * 0.01,
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", water, {}),
+                ("transportation", outline, bridge | {"class": "bridge", "id": 72}),
+                *(("transportation", line, bridge | road) for line in routes),
+                ("transportation", LineString([(-86, 0), (-50, 0)]), road),
+                ("transportation", LineString([(50, 0), (86, 0)]), road),
+                (
+                    "transportation",
+                    LineString([(27, -24), (27, 24)]),
+                    {"class": "minor"},
+                ),
+                (
+                    "transportation",
+                    LineString([(-34, -4), (34, 5)]),
+                    bridge | {"class": "path", "subclass": "footway"},
+                ),
+            ],
+        )
+        extent = box(-90, -90, 90, 90)
+        self.assertEqual(local_viaducts(source.features, extent, source.height), [])
+        (span,) = plan_water_crossings(source.features, extent, water, source.height)
+        world = assemble(
+            source, 90, crossings=(span,), water_plan=(WaterBody(water, 0),)
+        )
+        pavement = indexed_surface_elevations(world["road"])
+        stations = np.linspace(-49.9, 49.9, 1000)
+        for side in (-3.4, 0, 3.4):
+            xy = np.stack((stations, np.full(len(stations), side)), axis=1)
+            heights = pavement(xy)
+            self.assertTrue(np.isfinite(heights).all())
+            np.testing.assert_allclose(heights, source.height(xy), atol=0.001)
+
     def test_elevated_span_keeps_its_mapped_navigation_opening(self):
         river = box(-83, -75, 83, 75)
         outline = box(-96, -4, 96, 4)
