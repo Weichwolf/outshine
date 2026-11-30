@@ -3,7 +3,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from functools import cache
-from itertools import chain, pairwise
+from itertools import chain
 
 import numpy as np
 import shapely
@@ -17,6 +17,7 @@ from outshine.transport.passage_pavement import profile_triangles, triangle_weig
 from outshine.transport.road_tunnels import wall_panels
 from outshine.transport.surface import close_surface
 from outshine.transport.waterway_confluence import fit_confluence
+from outshine.transport.waterway_shore import bank_sections, draw_bank, draw_open_water
 from outshine.water.optics import BED_MATERIAL
 
 WIDTH_M = 1.4
@@ -586,30 +587,9 @@ def plan_covered_waterways(features, extent, roads, occupied, vertices, quads, g
     return tuple(planned)
 
 
-def _open_walls(meshes, profile, ground, *, reverse, rim=None):
-    if rim is None:
-        rim = profile[:, :2]
-    lows, highs = [], []
-    for (a, b), (left, right) in zip(pairwise(profile), pairwise(rim), strict=True):
-        t = np.r_[0.0, ground.end_breaks(left, right), 1.0]
-        lower = a + t[:, None] * (b - a)
-        upper_xy = left + t[:, None] * (right - left)
-        upper = np.c_[upper_xy, ground.heights(upper_xy)]
-        lows.extend(np.stack((lower[:-1], lower[1:]), axis=1))
-        highs.extend(np.stack((upper[:-1], upper[1:]), axis=1))
-    if lows:
-        low, high = np.asarray(lows), np.asarray(highs)
-        bank = (np.linalg.norm(high[:, :, :2] - low[:, :, :2], axis=2) > 1e-6).any(
-            axis=1
-        )
-        wall_panels(meshes, low[~bank], high[~bank], reverse=reverse)
-        if bank.any():
-            points = np.concatenate((low[bank], high[bank, ::-1]), axis=1)
-            faces = np.arange(points.size // 3).reshape(-1, 4)[:, [0, 1, 2, 0, 2, 3]]
-            faces = faces.reshape(-1, 3)
-            meshes.add(
-                "ground", points.reshape(-1, 3), faces[:, ::-1] if reverse else faces
-            )
+def _open_walls(meshes, profile, ground, *, reverse):
+    sections = tuple(bank_sections(profile, ground, profile[:, :2]))
+    draw_bank(meshes, sections, reverse=reverse)
 
 
 def _draw_roof(meshes, ceiling, roof_faces, scale):
@@ -656,7 +636,7 @@ def draw_covered_waterway(meshes, waterway, ground):
     bed = waterway.bed
     bottom = bed.reshape(-1, 3)
     faces = profile_triangles(len(bed), width=2)[:, ::-1]
-    _draw_bed(meshes, bottom, faces, waterway.wet)
+    meshes.add(BED_MATERIAL, bottom, faces)
     for barrel in waterway.barrels:
         interior = bed[barrel.first : barrel.last + 1]
         _draw_barrel(
@@ -666,12 +646,17 @@ def draw_covered_waterway(meshes, waterway, ground):
             ground,
             tail=barrel.last < len(bed) - 1,
         )
-    for start, stop, rim in waterway.banks:
-        for side in (0, 1):
-            _open_walls(
-                meshes,
-                bed[start : stop + 1, side],
-                ground,
-                reverse=side == 0,
-                rim=rim[:, side],
+        if waterway.wet:
+            points = interior.reshape(-1, 3) + [0, 0, WATER_DEPTH_M]
+            meshes.add(
+                "water", points, profile_triangles(len(interior), width=2)[:, ::-1]
             )
+    for start, stop, rim in waterway.banks:
+        edges = tuple(
+            tuple(bank_sections(bed[start : stop + 1, side], ground, rim[:, side]))
+            for side in (0, 1)
+        )
+        for side, sections in enumerate(edges):
+            draw_bank(meshes, sections, reverse=side == 0)
+        if waterway.wet:
+            draw_open_water(meshes, edges, WATER_DEPTH_M)

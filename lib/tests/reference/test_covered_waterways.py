@@ -2,12 +2,14 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
+import shapely
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.transport.covered_waterways import (
     FALL,
     HEADROOM_M,
     ROAD_COVER_M,
+    WIDTH_M,
     CoveredJunction,
     CoveredWaterway,
 )
@@ -172,3 +174,20 @@ class CoveredWaterwayTest(unittest.TestCase):
             float(np.min(face_height(road, rf, xy) - face_height(roof, cf, xy))),
             ROAD_COVER_M - 1e-6,
         )
+
+    def test_open_water_reaches_both_sloping_banks_at_the_surface_height(self):
+        world = crossing(
+            stream((-18, 0), (-3, 0)),
+            stream((-3, 0), (3, 0), brunnel="tunnel", id=7),
+            stream((3, 0), (19, 0)),
+        )
+        vertices, faces = map(np.asarray, world["water"])
+        surface = shapely.union_all(shapely.polygons(vertices[faces, :2]))
+        transverse = surface.intersection(LineString([(-8, -6), (-8, 6)]))
+        self.assertEqual(transverse.geom_type, "LineString")
+        self.assertGreater(transverse.length, WIDTH_M)
+        for xy in (transverse.coords[0], transverse.coords[-1]):
+            water = support_height(world["water"], xy)
+            bank = support_height(world["ground"], xy)
+            self.assertTrue(len(water) and len(bank))
+            self.assertLess(float(np.min(abs(bank - water[0]))), 1e-6)
