@@ -18,7 +18,10 @@ class GlslShadowTest(unittest.TestCase):
         with context as ctx:
             vertex = glsl.shader(glsl.HERE / "reference.vert")
             fragment = glsl.shader(glsl.HERE / "reference.frag")
-            samplers = re.findall(r"\buniform\s+[iu]?sampler\w*\s+(\w+)\s*;", fragment)
+            samplers = re.findall(
+                r"\buniform\s+[iu]?sampler\w*\s+(\w+)(?:\s*\[[^\]]+\])?\s*;",
+                fragment,
+            )
             for defines in (
                 (),
                 ("OUTSHINE_SPOTLIGHTS",),
@@ -34,8 +37,12 @@ class GlslShadowTest(unittest.TestCase):
                             version, version + preamble, 1
                         ),
                     )
-                    active = [name for name in samplers if name in program]
-                    self.assertLessEqual(len(active), 16, active)
+                    active = {
+                        name: program[name].array_length
+                        for name in samplers
+                        if name in program
+                    }
+                    self.assertLessEqual(sum(active.values()), 16, active)
                     program.release()
 
     def test_atlas_comparison_matches_a_separate_depth_texture_at_tile_edges(self):
