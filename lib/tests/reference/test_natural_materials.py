@@ -30,12 +30,17 @@ from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
     BEDDING_ANGULAR,
+    PARACAS_AMBO_DETAIL,
+    PARACAS_AMBO_UNIT,
+    PARACAS_YUMAQUE_DETAIL,
+    PARACAS_YUMAQUE_UNIT,
     SANDSTONE_DETAIL,
     SANDSTONE_UNIT,
     WADI_FRACTURE_DETAIL,
     WADI_SANDSTONE_DETAIL,
     WADI_SANDSTONE_SURFACES,
     bedding_phase,
+    bedding_projection,
     sandstone_weights,
 )
 from outshine.terrain.volcanic import (
@@ -236,6 +241,54 @@ class NaturalMaterialsTest(unittest.TestCase):
         along_beds = np.std(relief - np.roll(relief, 8, axis=1))
         self.assertGreater(cross_beds, 2 * along_beds)
         self.assertGreater(np.ptp(relief) * detail_scale(SANDSTONE_DETAIL)[2], 0.025)
+
+    def test_paracas_bedrock_preserves_flat_sediment_and_resolves_both_units(self):
+        atlas = SimpleNamespace(
+            geology_indices={PARACAS_AMBO_UNIT: 1, PARACAS_YUMAQUE_UNIT: 2},
+            geology_cells=lambda lat, lon: np.where(lon < 0, 1, 2),
+            land_cells=lambda lat, lon: (np.where(lat > 60, 80, 60), None),
+        )
+        dem = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, allow_missing: (
+                np.maximum(lat, 0),
+                None,
+            )
+        )
+        positions = np.array([[-20, -20], [-20, 20], [20, 20], [20, 70]])
+        source = SimpleNamespace(lon=0, lat=0, metres=np.ones(2))
+        for unit, expected in (
+            (PARACAS_AMBO_UNIT, [0, 1, 0, 0]),
+            (PARACAS_YUMAQUE_UNIT, [0, 0, 1, 0]),
+        ):
+            np.testing.assert_array_equal(
+                sandstone_weights(atlas, source, dem, positions, unit), expected
+            )
+
+    def test_tilted_bedding_is_continuous_between_reference_origins(self):
+        world = np.array((-8495400.0, -1545600.0, 24.0))
+        offsets = np.array(((-7.0, 10, 4), (16, -32, 11)))
+        for detail, strike, dip in (
+            (PARACAS_AMBO_DETAIL, 11, 25),
+            (PARACAS_YUMAQUE_DETAIL, 15, 15),
+        ):
+            scale = np.array([1.03, 0.99, 1.0])
+            origins = world + offsets
+            sampled = []
+            for origin in origins:
+                gradient, datum = bedding_projection(detail, origin, scale)
+                strike_rad, dip_rad = np.radians([strike, dip])
+                along_bed = np.array(
+                    [np.cos(strike_rad), -np.sin(strike_rad), -np.tan(dip_rad)]
+                )
+                self.assertAlmostEqual(np.dot(along_bed / scale, gradient), 0.0)
+                depth = np.dot((world - origin) / scale, gradient)
+                warped = depth + np.sin(
+                    depth * BEDDING_ANGULAR + bedding_phase(datum)
+                ) @ BEDDING_AMPLITUDE_M
+                fine, broad, _ = detail_scale(detail)
+                spans = np.array([fine, broad])
+                sampled.append(np.remainder(warped + datum % spans, spans))
+            np.testing.assert_allclose(*sampled, atol=1e-8)
 
     def test_wadi_sandstone_uses_bedded_coordinates_and_its_own_joint_relief(self):
         for name in WADI_SANDSTONE_SURFACES.values():

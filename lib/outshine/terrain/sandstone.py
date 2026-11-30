@@ -1,4 +1,4 @@
-"""Estimate exposed quartz sandstone on the fitted terrain."""
+"""Estimate mapped sedimentary bedrock exposure on the fitted terrain."""
 
 import numpy as np
 
@@ -7,8 +7,12 @@ from outshine.materials.aeolian_sand import WADI_REGOLITH
 SANDSTONE_UNIT = "GA-1M:Lshe"
 WADI_SANDSTONE_UNIT = "JO-WR:EXPOSED_SANDSTONE"
 KORBOUS_SANDSTONE_UNIT = "TN-KB:OLIGOCENE_SANDSTONE_PRIOR"
+PARACAS_AMBO_UNIT = "INGEMMET-50K:Cm-a2"
+PARACAS_YUMAQUE_UNIT = "INGEMMET-50K:Peo-yu3"
 SANDSTONE_DETAIL = "bedded quartz sandstone"
 WADI_SANDSTONE_DETAIL = "wadi ferruginous sandstone"
+PARACAS_AMBO_DETAIL = "Ambo sandstone and shale"
+PARACAS_YUMAQUE_DETAIL = "Yumaque laminated mudstone"
 SANDSTONE_BLOCK = "sandstone block"
 WADI_SANDSTONE_BLOCK = "wadi sandstone block"
 KORBOUS_SANDSTONE_BLOCK = "korbous sandstone block"
@@ -19,6 +23,8 @@ BEDDED_SANDSTONE_DETAILS = (
     SANDSTONE_DETAIL,
     WADI_SANDSTONE_DETAIL,
     FRACTURED_SANDSTONE_DETAIL,
+    PARACAS_AMBO_DETAIL,
+    PARACAS_YUMAQUE_DETAIL,
 )
 SANDSTONE_SURFACES = {
     name: f"{name} with sandstone"
@@ -37,23 +43,55 @@ WADI_SANDSTONE_SURFACES = {
     name: f"{name} with wadi sandstone"
     for name in ("ground", "regional soil", "sand", "bare rock", "scree", WADI_REGOLITH)
 }
-SANDSTONE_BLENDS = dict.fromkeys(SANDSTONE_SURFACES.values(), SANDSTONE_DETAIL) | (
-    dict.fromkeys(WADI_SANDSTONE_SURFACES.values(), WADI_SANDSTONE_DETAIL)
-)
+SANDSTONE_RECIPES = {
+    SANDSTONE_UNIT: (SANDSTONE_DETAIL, SANDSTONE_SURFACES),
+    WADI_SANDSTONE_UNIT: (WADI_SANDSTONE_DETAIL, WADI_SANDSTONE_SURFACES),
+    **{
+        unit: (
+            detail,
+            {
+                name: f"{name} with {detail}"
+                for name in ("ground", "regional soil", "sand", "bare rock", "scree")
+            },
+        )
+        for unit, detail in (
+            (PARACAS_AMBO_UNIT, PARACAS_AMBO_DETAIL),
+            (PARACAS_YUMAQUE_UNIT, PARACAS_YUMAQUE_DETAIL),
+        )
+    },
+}
+SANDSTONE_BLENDS = {
+    mixed: detail
+    for detail, surfaces in SANDSTONE_RECIPES.values()
+    for mixed in surfaces.values()
+}
 SANDSTONE_SOURCES = {
     SANDSTONE_UNIT: "kakadu_geology",
     WADI_SANDSTONE_UNIT: "wadi_surface_interpretation",
     KORBOUS_SANDSTONE_UNIT: "korbous_sandstone_prior",
+    PARACAS_AMBO_UNIT: "paracas_geology",
+    PARACAS_YUMAQUE_UNIT: "paracas_geology",
 }
 SLOPE_PROBE_M = 4.0
 GEOLOGY_PROBE_M = 12.0
 EXPOSURE_REACH_M = 2500.0
 BEDDING_ANGULAR = 2 * np.pi / np.array((17.73, 31.79))
 BEDDING_AMPLITUDE_M = np.array((0.98, 1.17))
+# INGEMMET structural stations 28K31445/28K31446 give local strike and dip.
+BEDDING_STRIKE_DIP = {
+    PARACAS_AMBO_DETAIL: (11, 25),
+    PARACAS_YUMAQUE_DETAIL: (15, 15),
+}
 
 
 def bedding_phase(datum):
     return np.remainder(datum * BEDDING_ANGULAR, 2 * np.pi)
+
+
+def bedding_projection(detail, origin, scale):
+    strike, dip = np.radians(BEDDING_STRIKE_DIP.get(detail, (0, 0)))
+    gradient = np.r_[np.tan(dip) * np.array((np.cos(strike), -np.sin(strike))), 1.0]
+    return gradient * scale, np.dot(gradient, origin)
 
 
 def mapped_sandstone(atlas, source, unit=SANDSTONE_UNIT):
@@ -94,7 +132,12 @@ def sandstone_weights(atlas, source, dem, vertices, unit=SANDSTONE_UNIT):
     heights, _ = dem.sample_with_zoom(lat, lon, allow_missing=True)
     grade = np.hypot(heights[:, 1] - heights[:, 0], heights[:, 3] - heights[:, 2])
     grade = np.nan_to_num(grade) / (2 * SLOPE_PROBE_M)
-    steep = np.clip((grade - 0.18) / 0.46, 0, 1)
-    bare = np.where(cover[exposed] == 60, 0.88, 0.0)
-    weight[exposed] = confidence[confidence > 0] * np.maximum(steep, bare)
+    if unit in (PARACAS_AMBO_UNIT, PARACAS_YUMAQUE_UNIT):
+        # WorldCover's sparse class also includes loose sand at this coast.
+        exposed_fraction = np.clip((grade - 0.23) / 0.24, 0, 1)
+    else:
+        steep = np.clip((grade - 0.18) / 0.46, 0, 1)
+        bare = np.where(cover[exposed] == 60, 0.88, 0.0)
+        exposed_fraction = np.maximum(steep, bare)
+    weight[exposed] = confidence[confidence > 0] * exposed_fraction
     return weight

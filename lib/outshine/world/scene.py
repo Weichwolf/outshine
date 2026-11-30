@@ -74,10 +74,7 @@ from outshine.terrain.native_tracks import (
 from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
-    SANDSTONE_SURFACES,
-    SANDSTONE_UNIT,
-    WADI_SANDSTONE_SURFACES,
-    WADI_SANDSTONE_UNIT,
+    SANDSTONE_RECIPES,
     mapped_sandstone,
     sandstone_weights,
 )
@@ -1301,54 +1298,65 @@ class ReferenceScene:
         for name, vertices, faces in batches:
             if self.cedar_glade_atlas is not None:
                 mixed = GLADE_SURFACES.get(name)
-                exposure = self.cedar_glade_exposure if mixed else None
+                candidates = {mixed: self.cedar_glade_exposure} if mixed else {}
             elif self.evaporite_atlas is not None:
                 mixed = EVAPORITE_SURFACES.get(name)
-                exposure = self.evaporite_exposure if mixed else None
+                candidates = {mixed: self.evaporite_exposure} if mixed else {}
+            elif self.sandstone_exposures:
+                candidates = {
+                    surfaces[name]: exposure
+                    for unit, exposure in self.sandstone_exposures.items()
+                    if name in (surfaces := SANDSTONE_RECIPES[unit][1])
+                }
+            elif local and (mixed := SCREE_SURFACES.get(name)) is not None:
+                candidates = {mixed: self.scree_deposit}
             else:
-                sandstone = (
-                    WADI_SANDSTONE_SURFACES
-                    if self.sandstone_unit == WADI_SANDSTONE_UNIT
-                    else SANDSTONE_SURFACES
-                )
-                mixed = sandstone.get(name)
-                exposure = self.sandstone_exposure if mixed else None
-                if (
-                    self.sandstone_unit is None
-                    and local
-                    and self.scree_deposit is not None
-                ):
-                    mixed = SCREE_SURFACES.get(name)
-                    exposure = self.scree_deposit if mixed else None
-            if exposure is None:
+                candidates = {}
+            candidates = {
+                mixed: exposure
+                for mixed, exposure in candidates.items()
+                if exposure is not None
+            }
+            if not candidates:
                 yield from self.volcanic_surfaces(name, vertices, faces)
                 continue
-            if len(faces):
-                points = np.asarray(vertices)
-                weights = exposure.sample(points[:, :2])
+            yield from self.blended_substrate(name, vertices, faces, candidates)
+
+    def blended_substrate(self, name, vertices, faces, candidates):
+        if len(faces):
+            points = np.asarray(vertices)
+            triangles = np.asarray(faces)
+            weights = {
+                mixed: exposure.sample(points[:, :2])
+                for mixed, exposure in candidates.items()
+            }
+            scores = np.array([weight[triangles].mean(axis=1) for weight in weights.values()])
+            owners = scores.argmax(axis=0)
+            occupied = (scores > 0).any(axis=0)
+            for index, (mixed, weight) in enumerate(weights.items()):
+                exposed = occupied & (owners == index)
+                if not exposed.any():
+                    continue
                 if mixed in SCREE_BLENDS:
-                    selected = weights > 0
+                    selected = weight > 0
                     cover = patch_density(
                         self.source,
                         points[selected, :2],
                         self.canopy_seed ^ 0xDA2C,
                         scale=1.05,
                     )
-                    weights[selected] *= 0.62 + 0.38 * cover
-                triangles = np.asarray(faces)
-                exposed = (weights[triangles] > 0).any(axis=1)
-                if exposed.any():
-                    rock = triangles[exposed]
-                    used, indices = np.unique(rock, return_inverse=True)
-                    visible = points[used]
-                    self.substrate_blends[id(visible)] = weights[used]
-                    yield mixed, visible, indices.reshape(rock.shape)
-                    if exposed.all():
-                        continue
-                    faces = triangles[~exposed]
-            if mixed in SCREE_BLENDS:
-                yield from self.volcanic_surfaces(name, vertices, faces)
-                continue
+                    weight[selected] *= 0.62 + 0.38 * cover
+                rock = triangles[exposed]
+                used, indices = np.unique(rock, return_inverse=True)
+                visible = points[used]
+                self.substrate_blends[id(visible)] = weight[used]
+                yield mixed, visible, indices.reshape(rock.shape)
+            if occupied.all():
+                return
+            faces = triangles[~occupied]
+        if any(mixed in SCREE_BLENDS for mixed in candidates):
+            yield from self.volcanic_surfaces(name, vertices, faces)
+        else:
             yield name, vertices, faces
 
     def sand_parent_surfaces(self, name, vertices, faces):
@@ -1438,36 +1446,27 @@ class ReferenceScene:
             yield name, vertices, triangles[~eligible]
 
     @cached_property
-    def sandstone_unit(self):
+    def sandstone_exposures(self):
         if self.open_cover is None:
-            return None
-        return next(
-            (
-                unit
-                for unit in (SANDSTONE_UNIT, WADI_SANDSTONE_UNIT)
-                if mapped_sandstone(self.open_cover.atlas, self.source, unit)
-            ),
-            None,
+            return {}
+        atlas = self.open_cover.atlas
+        units = tuple(
+            unit for unit in SANDSTONE_RECIPES if mapped_sandstone(atlas, self.source, unit)
         )
-
-    @cached_property
-    def sandstone_exposure(self):
-        if self.sandstone_unit is None:
-            return None
-        window = raster_window(self.open_cover, "geology")
+        window = raster_window(self.open_cover, "geology") if units else None
         if window is None:
-            return None
+            return {}
         points, pitch, _ = window
-        weights = sandstone_weights(
-            self.open_cover.atlas,
-            self.source,
-            self.transport.dem,
-            points.reshape(-1, 2),
-            self.sandstone_unit,
-        )
-        if not weights.any():
-            return None
-        return TerrainExposure(weights.reshape(points.shape[:2]), points[0, 0], pitch)
+        exposures = {}
+        for unit in units:
+            weights = sandstone_weights(
+                atlas, self.source, self.transport.dem, points.reshape(-1, 2), unit
+            )
+            if weights.any():
+                exposures[unit] = TerrainExposure(
+                    weights.reshape(points.shape[:2]), points[0, 0], pitch
+                )
+        return exposures
 
     @cached_property
     def evaporite_exposure(self):

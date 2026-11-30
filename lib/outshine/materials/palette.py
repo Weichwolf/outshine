@@ -42,13 +42,14 @@ from outshine.terrain.native_tracks import (
 from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
 from outshine.terrain.sandstone import (
     KORBOUS_SANDSTONE_BLOCK,
+    PARACAS_AMBO_DETAIL,
+    PARACAS_YUMAQUE_DETAIL,
     SANDSTONE_BLENDS,
     SANDSTONE_BLOCK,
     SANDSTONE_DETAIL,
-    SANDSTONE_SURFACES,
+    SANDSTONE_RECIPES,
     WADI_SANDSTONE_BLOCK,
     WADI_SANDSTONE_DETAIL,
-    WADI_SANDSTONE_SURFACES,
 )
 from outshine.terrain.volcanic import (
     BASALT_GROUND,
@@ -251,6 +252,8 @@ SURFACES = {
     EVAPORITE_TREAD: ((0.204, 0.133, 0.089), 0.90),
     SANDSTONE_DETAIL: ((0.163, 0.102, 0.073), 0.88),
     WADI_SANDSTONE_DETAIL: ((0.215, 0.126, 0.091), 0.89),
+    PARACAS_AMBO_DETAIL: ((0.105, 0.102, 0.085), 0.91),
+    PARACAS_YUMAQUE_DETAIL: ((0.205, 0.158, 0.109), 0.91),
     WADI_REGOLITH: ((0.285, 0.174, 0.112), 0.94),
     SANDSTONE_BLOCK: ((0.179, 0.121, 0.091), 0.92),
     KORBOUS_SANDSTONE_BLOCK: ((0.278, 0.244, 0.195), 0.89),
@@ -304,7 +307,7 @@ SURFACES = {
         for material, properties in profile.surfaces.items()
     },
 }
-for sandstone_surfaces in (SANDSTONE_SURFACES, WADI_SANDSTONE_SURFACES):
+for _, sandstone_surfaces in SANDSTONE_RECIPES.values():
     SURFACES.update(
         {mixed: SURFACES[base] for base, mixed in sandstone_surfaces.items()}
     )

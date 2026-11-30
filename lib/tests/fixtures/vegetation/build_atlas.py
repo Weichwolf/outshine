@@ -207,6 +207,31 @@ KAKADU_GEOLOGY = {
     "sha256": "d2e72e43ef21fe8a19915ed88cb6cbf8a13f2778c76ecaa0d1dc942c940d94b1",
     "bounds_wgs84": KAKADU_GEOLOGY_EXTENT.bounds,
 }
+PARACAS_GEOLOGY_EXTENT = box(-76.340, -13.940, -76.282, -13.883)
+PARACAS_MAP_SERVICE = (
+    "https://geocatminnube.ingemmet.gob.pe/arcgis/rest/services/"
+    "SERV_GEOLOGIA_50K_INTEGRADA/MapServer"
+)
+PARACAS_GEOLOGY = {
+    "url": (
+        f"{PARACAS_MAP_SERVICE}/7/query?f=geojson&where=1%3D1"
+        "&geometry=-76.340,-13.940,-76.282,-13.883&geometryType=esriGeometryEnvelope"
+        "&inSR=4326&outSR=4326&outFields=objectid%2Cetiqueta%2Cunidad%2Clitologia"
+        "&orderByFields=objectid&geometryPrecision=7"
+    ),
+    "metadata_url": f"{PARACAS_MAP_SERVICE}/7",
+    "release": "Carta Geológica Nacional, geología integrada, cuadrante 28k3",
+    "attribution": "Instituto Geológico, Minero y Metalúrgico (INGEMMET), Perú",
+    "license": "Use authorized by INGEMMET with attribution",
+    "license_url": (
+        "https://catalogo.geoidep.gob.pe/metadatos/srv/api/records/"
+        "4ab8c1f8-638d-4a58-9768-3692c4d3119e?language=all"
+    ),
+    "sha256": "76afee21f82c5fcbada4f772d3feb971b6c95eadf7df21f2d22258d67a5231b6",
+    "bounds_wgs84": PARACAS_GEOLOGY_EXTENT.bounds,
+    "map_scale": 50000,
+    "crs": "EPSG:4326",
+}
 KORBOUS_GEOLOGY_EXTENT = box(10.540, 36.793, 10.595, 36.854)
 KORBOUS_GEOLOGY = {
     "url": (
@@ -1027,6 +1052,27 @@ def kakadu_geology(cache, keys, fetch, offset):
     )
 
 
+def paracas_geology(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(PARACAS_GEOLOGY_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+    source = pinned_source(cache, "ingemmet-paracas-geology.geojson", PARACAS_GEOLOGY, fetch)
+    units, polygons = {}, []
+    for feature in json.loads(source.read_text())["features"]:
+        row = feature["properties"]
+        symbol = row.get("etiqueta")
+        if not symbol:
+            continue
+        polygon = shapely.make_valid(shape(feature["geometry"])).intersection(region)
+        if polygon.area:
+            units[symbol] = row["unidad"], row.get("litologia") or row["unidad"]
+            polygons.append((polygon, symbol))
+    records, shapes = geology_records(units, polygons, "INGEMMET-50K", offset, {})
+    return records, shapes, {"paracas_geology": PARACAS_GEOLOGY}
+
+
 def irish_blanket_peat(cache, keys, fetch, offset):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(IRISH_PEAT_EXTENT) for key in keys]
@@ -1431,6 +1477,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology_records.extend(peat_records)
     geology.extend(peat_shapes)
     geology_sources.update(peat_sources)
+    paracas_records, paracas_shapes, paracas_sources = paracas_geology(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(paracas_records)
+    geology.extend(paracas_shapes)
+    geology_sources.update(paracas_sources)
     rock_outcrops, outcrop_sources = letterfrack_outcrops(cache, output, keys, fetch)
     sand_deposits.extend(wadi_deposits)
     with ThreadPoolExecutor(max_workers=6) as pool:

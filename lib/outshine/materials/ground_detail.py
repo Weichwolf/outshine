@@ -46,13 +46,14 @@ from outshine.terrain.sandstone import (
     FRACTURED_SANDSTONE_DETAIL,
     KORBOUS_FRACTURE_DETAIL,
     KORBOUS_SANDSTONE_BLOCK,
+    PARACAS_AMBO_DETAIL,
+    PARACAS_YUMAQUE_DETAIL,
     SANDSTONE_BLOCK,
     SANDSTONE_DETAIL,
-    SANDSTONE_SURFACES,
+    SANDSTONE_RECIPES,
     WADI_FRACTURE_DETAIL,
     WADI_SANDSTONE_BLOCK,
     WADI_SANDSTONE_DETAIL,
-    WADI_SANDSTONE_SURFACES,
 )
 from outshine.terrain.volcanic import (
     BASALT_GROUND,
@@ -89,6 +90,8 @@ FINE_DETAIL_FADE_M = {
     VOLCANIC_GRAVEL_DETAIL: 35.0,
     PAHOEHOE_DETAIL: 56.0,
     WADI_SANDSTONE_DETAIL: 145.0,
+    PARACAS_AMBO_DETAIL: 480.0,
+    PARACAS_YUMAQUE_DETAIL: 365.0,
 }
 DETAIL_SCALES = {
     CANOPY_DETAIL: (512.0, 1523.0, 2.4),
@@ -111,6 +114,8 @@ DETAIL_SCALES = {
     LIMESTONE_GLADES: (2.32, 17.8, 0.022),
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
     WADI_SANDSTONE_DETAIL: (31.3, 367.1, 0.210),
+    PARACAS_AMBO_DETAIL: (22.7, 147.1, 0.17),
+    PARACAS_YUMAQUE_DETAIL: (13.7, 183.3, 0.092),
     WADI_FRACTURE_DETAIL: (4.79, 16.13, 0.065),
     FRACTURED_SANDSTONE_DETAIL: (3.19, 15.7, 0.046),
     KORBOUS_FRACTURE_DETAIL: (4.17, 26.8, 0.024),
@@ -134,6 +139,8 @@ DETAIL_SCALES = {
 DETAIL_TINTS = {
     EVAPORITE_GROUND: (0.97, 1.11, 1.34),
     WADI_FRACTURE_DETAIL: (1.07, 0.92, 0.83),
+    PARACAS_AMBO_DETAIL: (0.86, 0.95, 1.11),
+    PARACAS_YUMAQUE_DETAIL: (1.05, 0.98, 0.91),
     "beech bark": (0.86, 1.0, 0.78),
     "borneo broadleaf bark": (0.68, 0.83, 0.59),
     "leaf litter": (0.53, 1.26, 0.66),
@@ -215,6 +222,8 @@ SURFACE_DETAIL = {
     LIMESTONE_GLADES: LIMESTONE_GLADES,
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
     WADI_SANDSTONE_DETAIL: WADI_SANDSTONE_DETAIL,
+    PARACAS_AMBO_DETAIL: PARACAS_AMBO_DETAIL,
+    PARACAS_YUMAQUE_DETAIL: PARACAS_YUMAQUE_DETAIL,
     WADI_REGOLITH: "soil",
     SANDSTONE_BLOCK: FRACTURED_SANDSTONE_DETAIL,
     KORBOUS_SANDSTONE_BLOCK: KORBOUS_FRACTURE_DETAIL,
@@ -307,7 +316,7 @@ SURFACE_DETAIL.update(
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
-        for surfaces in (SANDSTONE_SURFACES, WADI_SANDSTONE_SURFACES)
+        for _, surfaces in SANDSTONE_RECIPES.values()
         for base, mixed in surfaces.items()
         if base in SURFACE_DETAIL
     }
@@ -666,6 +675,22 @@ def wadi_fracture(rng, fine, grain):
     return tint, roughness, height, macro
 
 
+def paracas_bedrock(rng, fine, grain, *, carbonaceous):
+    tint, roughness, height, macro = bedded_sandstone(rng, fine, grain)
+    laminae = noise(rng, (5.7 if carbonaceous else 3.1, 111))
+    laminae += 0.28 * noise(rng, (13, 54))
+    recess = np.exp(-np.square((laminae + 0.62) / 0.29))
+    dark_beds = np.clip((laminae - 0.38) * 1.6, 0, 1)
+    joints = noise(rng, (48, 7)) + 0.37 * noise(rng, (23, 17))
+    joint = np.exp(-np.square(joints / 0.19))
+    lithology_contrast = 0.69 if carbonaceous else 0.30
+    tint *= 1.07 - lithology_contrast * dark_beds - 0.18 * recess - 0.17 * joint
+    roughness += 0.037 * recess + 0.018 * fine
+    height -= 0.038 * recess + 0.033 * dark_beds + 0.024 * joint
+    macro = 0.39 + 0.61 * macro - 0.45 * lithology_contrast * dark_beds
+    return tint, roughness, height, macro
+
+
 def weathered_sandstone(rng, fine, grain):
     beds, _, parting, _ = bedded_sandstone(rng, fine, grain, fractured=True)
     crust = np.clip(0.61 * noise(rng, (18, 12)) + 0.35 * noise(rng, 43), 0, 1)
@@ -738,6 +763,8 @@ def ground_detail(name):
         "terrazzo",
         "tactile pavers",
         "lichen on granodiorite",
+        PARACAS_AMBO_DETAIL,
+        PARACAS_YUMAQUE_DETAIL,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -898,6 +925,10 @@ def ground_detail(name):
         )
     elif name == WADI_SANDSTONE_DETAIL:
         tint, roughness, height, macro = wadi_sandstone(rng, fine, grain)
+    elif name in (PARACAS_AMBO_DETAIL, PARACAS_YUMAQUE_DETAIL):
+        tint, roughness, height, macro = paracas_bedrock(
+            rng, fine, grain, carbonaceous=name == PARACAS_AMBO_DETAIL
+        )
     elif name == WADI_FRACTURE_DETAIL:
         tint, roughness, height, macro = wadi_fracture(rng, fine, grain)
     elif name == KORBOUS_FRACTURE_DETAIL:

@@ -646,6 +646,20 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Pananont et al., Cordillera de la Sal](https://doi.org/10.1029/2003TC001595) ·
   [Feldaufnahme vom 24. Dezember 2016](https://commons.wikimedia.org/wiki/File:Valle_de_la_Luna-CTJ-IMG_6533.jpg)
 
+- **Küstenfels bei Playa La Mina, Paracas**. Die Geologiekarte von INGEMMET
+  (1:50.000, Quadrant 28k3) trennt den Ambo-Sandstein, die Yumaque-Tonsteine
+  und die lockeren Deckschichten. Die Messpunkte 28K31445 und 28K31446
+  liefern den örtlichen Schichteinfall für die prozeduralen Felsmaterialien.
+  Die Feldprofile von Aleman et al. (2008, S. 33–35) stützen die dunklen
+  Schiefereinlagen und die wechselnde Schichtmächtigkeit des Ambo-Sandsteins.
+  Die datierten Fotos dienen zum Vergleich von Aufschluss, Lockersand und
+  Fels im Brandungsbereich.
+  [INGEMMET, Lithologie](https://geocatminnube.ingemmet.gob.pe/arcgis/rest/services/SERV_GEOLOGIA_50K_INTEGRADA/MapServer/7) ·
+  [INGEMMET, Feldmesspunkte](https://geocatminnube.ingemmet.gob.pe/arcgis/rest/services/SERV_GEOLOGIA_50K_INTEGRADA/MapServer/0) ·
+  [Feldprofile und Aufschlüsse, Abb. 26–27](https://www.gpgservicesec.com/download/pisco/Guia-de-Campo-Excursion-Geologia-Cuenca-Pisco-2008.pdf#page=34) ·
+  [Strand, 15. November 2025](https://commons.wikimedia.org/wiki/File:Playa_de_la_Mina,_Paracas,_Per%C3%BA.jpg) ·
+  [Aufschluss, 30. Juli 2021](https://commons.wikimedia.org/wiki/File:Cueva_playa_La_Mina_-_Paracas_(Per%C3%BA).jpg)
+
 - **Eukalyptuswald im Top End**. Der Kakadu-Managementplan stützt die Auswahl
   von *Eucalyptus miniata* und *Eucalyptus tetrodonta* für offene Tieflandbestände
   mit Grasunterwuchs. EUCLID beschreibt die Blattformen und den artspezifischen

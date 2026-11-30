@@ -119,6 +119,7 @@ from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
     WADI_FRACTURE_DETAIL,
     bedding_phase,
+    bedding_projection,
 )
 from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
 from outshine.vegetation.regional_canopy import crown_batches
@@ -141,6 +142,7 @@ DETAIL_DOMAIN = "Outshine natural material coordinates"
 def configure_detail_domain(frame):
     graph = bpy.data.node_groups.new(DETAIL_DOMAIN, "ShaderNodeTree")
     graph["origin"] = tuple(frame.origin)
+    graph["scale"] = tuple(frame.scale)
     graph.interface.new_socket(
         name="Position", in_out="INPUT", socket_type="NodeSocketVector"
     )
@@ -189,17 +191,19 @@ def configure_detail_domain(frame):
         link(warped.outputs["Vector"], output.inputs[name])
 
 
-def bedding_height(nodes, link, position, datum):
-    vertical = nodes.new("ShaderNodeSeparateXYZ")
-    link(position, vertical.inputs[0])
-    local_z = vertical.outputs["Z"]
-    height = local_z
+def bedding_height(nodes, link, position, gradient, datum):
+    projection = nodes.new("ShaderNodeVectorMath")
+    projection.operation = "DOT_PRODUCT"
+    projection.inputs[1].default_value = tuple(gradient)
+    link(position, projection.inputs[0])
+    stratigraphic_height = projection.outputs["Value"]
+    height = stratigraphic_height
     for angular, phase, amplitude in zip(
         BEDDING_ANGULAR, bedding_phase(datum), BEDDING_AMPLITUDE_M, strict=True
     ):
         angle = nodes.new("ShaderNodeMath")
         angle.operation = "MULTIPLY_ADD"
-        link(local_z, angle.inputs[0])
+        link(stratigraphic_height, angle.inputs[0])
         angle.inputs[1].default_value = float(angular)
         angle.inputs[2].default_value = float(phase)
         sine = nodes.new("ShaderNodeMath")
@@ -238,8 +242,10 @@ def detail_texels(material, name):
     planar = name in PLANAR_DETAILS
     bedded = name in BEDDED_SANDSTONE_DETAILS
     if bedded:
-        datum = coordinate_group["origin"][2] if varied else 0.0
-        bedding = bedding_height(nodes, link, position, datum)
+        origin = coordinate_group["origin"] if varied else (0, 0, 0)
+        scale = coordinate_group["scale"] if varied else (1, 1, 1)
+        gradient, datum = bedding_projection(name, origin, scale)
+        bedding = bedding_height(nodes, link, position, gradient, datum)
     if planar:
         axes = nodes.new("ShaderNodeVectorRotate")
         axes.rotation_type = "Z_AXIS"
@@ -259,7 +265,7 @@ def detail_texels(material, name):
             link(domain.outputs[band], phase.inputs[0])
             sample_position = phase.outputs["Vector"]
         if bedded:
-            # Side projections use absolute height, including on shallow slopes.
+            # Side projections follow the beds, including on shallow slopes.
             along = nodes.new("ShaderNodeVectorMath")
             along.operation = "DOT_PRODUCT"
             along.inputs[1].default_value = (1, 1, 0)

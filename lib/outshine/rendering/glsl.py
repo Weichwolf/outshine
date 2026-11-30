@@ -97,6 +97,7 @@ from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
     WADI_FRACTURE_DETAIL,
     bedding_phase,
+    bedding_projection,
 )
 from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
 from outshine.vegetation.regional_canopy import crown_batches
@@ -932,6 +933,15 @@ def draw_surfaces(
         overlay = SURFACE_DETAIL.get(target)
         prog["beddedDetail"].value = detail in BEDDED_SANDSTONE_DETAILS
         prog["beddedOverlay"].value = overlay in BEDDED_SANDSTONE_DETAILS
+        for layer, material in (("detail", detail), ("overlay", overlay)):
+            if material not in BEDDED_SANDSTONE_DETAILS:
+                continue
+            gradient, datum = bedding_projection(material, frame.origin, frame.scale)
+            fine, broad, _ = detail_scale(material)
+            prog[f"{layer}Bedding"].value = tuple(gradient)
+            prog[f"{layer}BeddingPhase"].value = (
+                datum % fine, datum % broad, *bedding_phase(datum)
+            )
         shore = SHORE_SUBSTRATE in terrain and base in terrain[SHORE_SUBSTRATE][2]
         prog["hasShoreSubstrate"].value = shore
         prog["hasGroundBlend"].value = target is not None
@@ -1316,7 +1326,6 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     prog["barkBoxBlend"].value = BARK_BOX_BLEND
     prog["beddingAngular"].value = tuple(BEDDING_ANGULAR)
     prog["beddingAmplitude"].value = tuple(BEDDING_AMPLITUDE_M)
-    prog["beddingPhase"].value = tuple(bedding_phase(frame.origin[2]))
     bed = world.water_bed
     transmission = bed.transmission if bed is not None else np.zeros((1, 1, 3))
     bed_map = ctx.texture(

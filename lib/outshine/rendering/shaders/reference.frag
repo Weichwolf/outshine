@@ -73,7 +73,9 @@ uniform vec3 reflectionRight, reflectionUp;
 uniform float maxReflectionShift;
 uniform bool shadowPass;
 uniform bool blendDetailAxes, beddedDetail, beddedOverlay;
-uniform vec2 beddingAngular, beddingAmplitude, beddingPhase;
+uniform vec2 beddingAngular, beddingAmplitude;
+uniform vec3 detailBedding, overlayBedding;
+uniform vec4 detailBeddingPhase, overlayBeddingPhase;
 uniform bool detailVaried, overlayVaried;
 uniform vec3 detailFrameScale, fineWavePhase, broadWavePhase, waveMetres;
 uniform mat3 detailWaves;
@@ -416,17 +418,16 @@ void main(){
         dot(vec2(rotation.x,rotation.y),n.xy),
         dot(vec2(-rotation.y,rotation.x),n.xy),n.z);
     float height = 0.;
-    float bedding = point.z;
-    if (beddedDetail || beddedOverlay)
-      bedding += dot(beddingAmplitude,sin(point.z*beddingAngular+beddingPhase));
     if (hasDetail) {
       vec3 finePoint=detailVaried ? variedDetailPosition(1.,fineWavePhase,detailFineOffset) : point;
       vec3 broadPoint=detailVaried ? variedDetailPosition(broadWaveStretch,broadWavePhase,detailBroadOffset) : point;
       vec2 uv=planarDetail ? vec2(-point.y,point.x) : detailCoordinates(objectNormal,finePoint);
       vec2 broadUv=planarDetail ? uv : detailCoordinates(objectNormal,broadPoint);
       if (beddedDetail) {
-        uv = vec2(finePoint.x+finePoint.y,bedding+detailFineOffset.z);
-        broadUv = vec2(broadPoint.x+broadPoint.y,bedding+detailBroadOffset.z);
+        float depth = dot(point,detailBedding);
+        float bedding = depth + dot(beddingAmplitude,sin(depth*beddingAngular+detailBeddingPhase.zw));
+        uv = vec2(finePoint.x+finePoint.y,bedding+detailBeddingPhase.x);
+        broadUv = vec2(broadPoint.x+broadPoint.y,bedding+detailBeddingPhase.y);
       }
       vec4 fine=blendDetailAxes ? boxDetail(objectNormal,finePoint,detailScale.x) : texture(detailMap,uv/detailScale.x);
       fine = filterFineDetail(fine, detailFadeM);
@@ -442,8 +443,10 @@ void main(){
       vec3 overlayBroad=overlayVaried ? variedDetailPosition(broadWaveStretch,broadWavePhase,overlayBroadOffset) : point;
       vec2 overlayUv, overlayBroadUv;
       if (beddedOverlay) {
-        overlayUv = vec2(overlayPoint.x+overlayPoint.y,bedding+overlayFineOffset.z);
-        overlayBroadUv = vec2(overlayBroad.x+overlayBroad.y,bedding+overlayBroadOffset.z);
+        float depth = dot(point,overlayBedding);
+        float bedding = depth + dot(beddingAmplitude,sin(depth*beddingAngular+overlayBeddingPhase.zw));
+        overlayUv = vec2(overlayPoint.x+overlayPoint.y,bedding+overlayBeddingPhase.x);
+        overlayBroadUv = vec2(overlayBroad.x+overlayBroad.y,bedding+overlayBeddingPhase.y);
       } else {
         overlayUv = detailCoordinates(objectNormal,overlayPoint);
         overlayBroadUv = detailCoordinates(objectNormal,overlayBroad);
