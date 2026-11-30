@@ -1,9 +1,13 @@
 """Project shallow underwater geometry through its fitted water interface."""
 
+from collections import defaultdict
+from itertools import chain
+
 import numpy as np
 
 from outshine.materials.palette import GROUND_BLENDS, WATER_IOR, surface_properties
 from outshine.rendering.water_reflection import camera_axes
+from outshine.transport.fords import submerged_ford_surfaces
 from outshine.vegetation.kelp import CANOPY_UNDERSIDE
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.waterline_plants import LILY_UNDERSIDE
@@ -165,6 +169,61 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside):
                 )
 
 
+def _clip_submerged(vertices, faces, levels):
+    depth = levels - vertices[:, 2]
+    inside = depth[faces] >= 0
+    count = inside.sum(axis=1)
+    clipped = [faces[count == 3]]
+    points = [vertices]
+    offset = len(vertices)
+    for submerged_count in (1, 2):
+        mixed = faces[count == submerged_count]
+        if not len(mixed):
+            continue
+        # Start at the lone vertex, preserving the triangle winding.
+        lone = (depth[mixed] >= 0) == (submerged_count == 1)
+        order = (np.argmax(lone, axis=1)[:, None] + np.arange(3)) % 3
+        a, b, c = np.take_along_axis(mixed, order, axis=1).T
+        intersections = []
+        for end in (b, c):
+            fraction = depth[a] / (depth[a] - depth[end])
+            points.append(
+                vertices[a] + fraction[:, None] * (vertices[end] - vertices[a])
+            )
+            intersections.append(np.arange(offset, offset + len(end)))
+            offset += len(end)
+        ab, ac = intersections
+        if submerged_count == 1:
+            clipped.append(np.column_stack((a, ab, ac)))
+        else:
+            clipped.extend((np.column_stack((ab, b, c)), np.column_stack((ab, c, ac))))
+    return np.concatenate(points), np.concatenate(clipped)
+
+
+def _transmission_meshes(world, level, ford):
+    for name, vertices, faces in submerged_ford_surfaces(ford):
+        water = ford.body.heights(world.source, vertices[:, :2])
+        vertices, faces = _clip_submerged(vertices, faces, np.minimum(water, level))
+        if len(faces):
+            yield name, vertices, faces, None, None
+
+
+def _transmission_bodies(world):
+    observed = {
+        id(body): (body, bed)
+        for body, bed in world.water_beds
+        if (body.water_class, body.source_id) in world.water_optics
+        or (body.water_class, body.source_id) in world.rocky_habitats
+    }
+    fords = defaultdict(list)
+    for ford in getattr(getattr(world, "local", None), "fords", ()):
+        identity = id(ford.body)
+        observed.setdefault(identity, (ford.body, None))
+        fords[identity].append(ford)
+    for identity, (body, bed) in observed.items():
+        yield body, bed, fords[identity]
+
+
 def aperture_geometry(world, direct_sun):
     if world.submerged is not None:
         return
@@ -175,18 +234,23 @@ def aperture_geometry(world, direct_sun):
     )
     sun_plane = world.sun[:2] / WATER_IOR
     sun_inside = np.r_[sun_plane, np.sqrt(1 - sun_plane @ sun_plane)]
-    for body, bed in world.water_beds:
-        key = body.water_class, body.source_id
-        if body.profile is not None or (
-            key not in world.water_optics and key not in world.rocky_habitats
-        ):
+    for body, bed, fords in _transmission_bodies(world):
+        if body.profile is not None:
             continue
         level = float(body.heights(world.source, world.eye[None, :2])[0])
         if world.eye[2] <= level + 0.01:
             continue
         optics = body_optics(body, world.water_optics)
-        for name, vertices, faces, cosine, blend in capture_meshes(
-            world, body, bed, level, basis, sun_inside
+        surroundings = (
+            capture_meshes(world, body, bed, level, basis, sun_inside)
+            if bed is not None
+            else ()
+        )
+        for name, vertices, faces, cosine, blend in chain(
+            surroundings,
+            chain.from_iterable(
+                _transmission_meshes(world, level, ford) for ford in fords
+            ),
         ):
             aperture, distance = flat_aperture(world.eye, level, vertices)
             screen_x, screen_y, forward = ((aperture - world.eye) @ basis.T).T

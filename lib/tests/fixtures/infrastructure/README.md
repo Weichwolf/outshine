@@ -43,15 +43,18 @@ The corpus and checked output are tracked under [#2215](https://github.com/Weich
 and [#2208](https://github.com/Weichwolf/outshine/issues/2208).
 
 [`supplemental.json`](supplemental.json) adds cases outside the fixed 300 and
-reuses their source receipts by tile key. The Brisbane case distinguishes two
-bores in one source feature. Miraflores follows one bore into two clipped surface
-approaches. Both require mapped ground contacts and check geometry and
-materials under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+reuses their source receipts by tile key. Add any case-local `source_receipts`
+to the URL-to-SHA256 pins before loading that case. The Brisbane case
+distinguishes two bores in one source feature. Miraflores follows one bore into
+two clipped surface approaches. Both require mapped ground contacts and check
+geometry and materials under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
 Basel, Wellington and Serra do Rio do Rastro pin covered stream reaches with
 both open approaches and the crossing road. They cover a free portal, a portal
 inside the shoulder and a steep outlet.
 The paved Denver ford preserves its at-grade walking and cycling connections.
 Its pinned crossing has no overlap with a mapped water surface.
+The wet Kyoto case uses a crossing split across two tiles and checks both bank
+joins, the submerged paved width and the independent river surface.
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

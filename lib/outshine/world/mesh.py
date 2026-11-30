@@ -106,6 +106,7 @@ from outshine.transport.elevated_rail import (
     draw_elevated_rail,
     plan_elevated_rail,
 )
+from outshine.transport.fords import fit_fords, submerged_ford_surfaces
 from outshine.transport.funicular import (
     draw_funicular,
     funicular_bridge_outline,
@@ -184,6 +185,7 @@ class Meshes(dict):
     covered_waterways = ()
     rail_tunnels = ()
     funiculars = ()
+    fords = ()
     rail_deck_hardware = frozenset()
     trail_litter_edges = None
     sidewalk_terrain_edges = None
@@ -819,6 +821,28 @@ def ground_surfaces(
             (apron for deck in meshes.bridge_networks for apron in deck.aprons), extent
         )
     )
+    meshes.fords = (
+        tuple(
+            fit_fords(
+                source,
+                extent,
+                tuple({id(body): body for body, _ in water}.values()),
+                GroundSections(vertices, quads, height, junctions),
+                shapely.union_all(
+                    [
+                        *structures,
+                        *(
+                            item.footprint
+                            for item in (*junctions, *crossings, *passages)
+                        ),
+                    ]
+                ),
+            )
+        )
+        if water and any(tags.get("brunnel") == "ford" for _, tags in transport)
+        else ()
+    )
+    junctions.extend(ford.ground for ford in meshes.fords)
     meshes.bank_boundary = tuple(
         patch.mesh for patch in junctions if patch.footprint.intersects(extent.boundary)
     )
@@ -1773,6 +1797,9 @@ def ground_surfaces(
         draw_pedestrian_tunnel(meshes, tunnel, height)
     for waterway in meshes.covered_waterways:
         draw_covered_waterway(meshes, waterway, bridge_ground())
+    for ford in meshes.fords:
+        for name, points, faces in submerged_ford_surfaces(ford):
+            meshes.add(name, points, faces)
     for tunnel in meshes.rail_tunnels:
         draw_rail_tunnel(meshes, tunnel, height)
     for route in meshes.funiculars:
