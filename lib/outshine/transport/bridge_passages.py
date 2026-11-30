@@ -623,7 +623,7 @@ def bridge_terrain(
     decks = bank_walk_openings(source.features, decks, junctions, joined)
     decks = [
         replace(deck, steps=fit_stepped_bridge(source, deck, floors))
-        if deck.stair_anchors is not None
+        if deck.stair_route is not None
         else deck
         for deck in decks
     ]
