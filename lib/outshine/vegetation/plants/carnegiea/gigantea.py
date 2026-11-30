@@ -7,6 +7,7 @@ import numpy as np
 from outshine.vegetation.tube_topology import close_rings
 from outshine.world.mesh import Meshes
 
+SAGUARO_TAXON = "outshine:taxon:wcvp:2701125"
 SAGUARO = "saguaro"
 SKIN = "saguaro skin"
 SPINES = "saguaro areoles"
