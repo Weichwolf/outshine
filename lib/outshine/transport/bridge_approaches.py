@@ -11,6 +11,7 @@ from shapely.ops import substring
 
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
+    carriageway_material,
     mapped_lane_count,
     marked_ground_carriageway_width,
 )
@@ -37,6 +38,7 @@ class GroundRoadArm:
     axis: shapely.LineString
     width: float
     grade: float
+    paint_lanes: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,6 +180,8 @@ def _marked_ground_arm(nodes, points, road_tags):
     if width is None:
         return None
     grade = GRADE_LIMITS[tags["class"]]
+    count = mapped_lane_count(tags)
+    marked = _allows_lane_paint(tags)
     stop = 2
     for edge in islice(pairwise(nodes), 1, None):
         tags = road_tags.get(edge, {})
@@ -186,8 +190,19 @@ def _marked_ground_arm(nodes, points, road_tags):
             or GRADE_LIMITS[tags["class"]] != grade
         ):
             break
+        marked &= _allows_lane_paint(tags)
         stop += 1
-    return GroundRoadArm(shapely.LineString(points[:stop]), width, grade)
+    return GroundRoadArm(
+        shapely.LineString(points[:stop]), width, grade, count if marked else 0
+    )
+
+
+def _allows_lane_paint(tags):
+    return carriageway_material(tags) == "road" and tags.get("lane_markings") not in (
+        0,
+        "0",
+        "no",
+    )
 
 
 def _ground_junction(node, explored, spokes, road_tags, project):

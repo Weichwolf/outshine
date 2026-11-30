@@ -1,6 +1,6 @@
 """Pack directed road ribbons between the side paths of a shared approach."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 import numpy as np
@@ -9,6 +9,7 @@ from scipy.optimize import isotonic_regression
 from shapely.affinity import affine_transform
 from shapely.ops import substring
 
+from .bridge_approaches import GroundRoadArm
 from .bridge_lane_layout import (
     DASH_M,
     DASH_PITCH_M,
@@ -20,6 +21,8 @@ MEDIAN_GAP_M = 0.16
 WALK_MARGIN_M = 0.05
 SECTION_STEP_M = 0.50
 LANE_GIRDER_WIDTH_M = 0.12
+EDGE_MARKING_INSET_M = 0.18
+MARKING_ALIGNMENT_REACH_M = 12.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +30,7 @@ class LaneStrip:
     area: shapely.Geometry
     paint: shapely.Geometry
     axes: tuple
+    ground_paint: shapely.Geometry
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +38,7 @@ class _Run:
     group: int
     count: int
     points: np.ndarray
+    ground: GroundRoadArm | None
 
     def sample(self, station):
         distances, lateral = self.points.T
@@ -53,7 +58,7 @@ def _runs(groups, origin, frame):
                 > 1e-5
             ):
                 return ()
-            for segment in route.lane_sections:
+            for index, segment in enumerate(route.lane_sections):
                 key = segment.axis, segment.count
                 if key in seen:
                     continue
@@ -63,7 +68,19 @@ def _runs(groups, origin, frame):
                     return ()
                 if points[0, 0] <= 0.25:
                     points[0, 0] = -0.8
-                runs.append(_Run(side, segment.count, points))
+                ground = (
+                    route.ground.marked_road if index == 0 and route.ground else None
+                )
+                if ground is not None and ground.paint_lanes == segment.count:
+                    ground = replace(
+                        ground,
+                        axis=shapely.LineString(
+                            (np.asarray(ground.axis.coords) - origin) @ frame.T
+                        ),
+                    )
+                else:
+                    ground = None
+                runs.append(_Run(side, segment.count, points, ground))
     return tuple(runs)
 
 
@@ -148,23 +165,63 @@ def _join_edges(active, previous, lane_width, deck_width):
     return np.array([result[i] for i, _ in active])
 
 
-def _paint(stations, edges, count):
-    marks = []
+def _stripe(line, phase):
+    if phase is None:
+        return [line.buffer(PAINT_WIDTH_M / 2, cap_style="flat")]
+    return [
+        substring(line, max(0, start), min(start + DASH_M, line.length)).buffer(
+            PAINT_WIDTH_M / 2, cap_style="flat"
+        )
+        for start in np.arange(-phase, line.length, DASH_PITCH_M)
+        if start + DASH_M > 0
+    ]
+
+
+def _ground_marking_frame(ground):
+    path = ground.axis
+    offsets = np.r_[
+        0.0, np.cumsum(np.linalg.norm(np.diff(path.coords, axis=0), axis=1))
+    ]
+    samples = np.unique(np.r_[np.arange(0, path.length, SECTION_STEP_M), offsets])
+    centre = shapely.get_coordinates(shapely.line_interpolate_point(path, samples))
+    tangent = shapely.get_coordinates(
+        shapely.line_interpolate_point(path, samples + 0.25)
+    ) - shapely.get_coordinates(
+        shapely.line_interpolate_point(path, np.maximum(0.0, samples - 0.25))
+    )
+    length = np.linalg.norm(tangent, axis=1)
+    if np.any(length < 1e-7) or tangent[0, 0] == 0:
+        return None
+    normal = tangent[:, ::-1] * [-1, 1] * np.sign(tangent[0, 0]) / length[:, None]
+    u = np.minimum(1, samples / min(path.length, MARKING_ALIGNMENT_REACH_M))
+    return centre, normal, (1 - u * u * (3 - 2 * u))[:, None]
+
+
+def _paint(stations, edges, count, ground):
+    marks, continuation = [], []
+    frame = _ground_marking_frame(ground) if ground is not None else None
     for index in range(count + 1):
         along = shapely.LineString(
             np.c_[stations, edges[:, 0] + (edges[:, 1] - edges[:, 0]) * index / count]
         )
-        if index in (0, count):
-            offset = along.offset_curve(0.18 if index == 0 else -0.18)
-            marks.append(offset.buffer(PAINT_WIDTH_M / 2, cap_style="flat"))
-        else:
-            for start in np.arange(0, along.length, DASH_PITCH_M):
-                marks.append(
-                    substring(along, start, min(start + DASH_M, along.length)).buffer(
-                        PAINT_WIDTH_M / 2, cap_style="flat"
-                    )
+        inset = EDGE_MARKING_INSET_M * ((index == 0) - (index == count))
+        if inset:
+            along = along.offset_curve(inset)
+        if along.is_empty:
+            continue
+        marks.extend(_stripe(along, None if inset else 0.0))
+        if frame is not None and along.geom_type == "LineString":
+            centre, normal, blend = frame
+            line = centre + normal * (ground.width * (index / count - 0.5) + inset)
+            end = np.asarray(along.coords[-1])
+            extension = shapely.LineString(line + blend * (end - line[0]))
+            phase = None if inset else along.length % DASH_PITCH_M
+            continuation.extend(_stripe(extension, phase))
+            if phase is None or phase < DASH_M:
+                continuation.append(
+                    shapely.Point(end).buffer(PAINT_WIDTH_M / 2, quad_segs=3)
                 )
-    return marks
+    return marks, continuation
 
 
 def _pack(runs, walking, deck_width):
@@ -176,7 +233,8 @@ def _pack(runs, walking, deck_width):
     if lane_width < MINIMUM_LANE_WIDTH_M:
         return None
     centre = np.mean([run.points[0, 1] for run in initial])
-    previous, areas, paint, axes = {}, [[], []], [[], []], [[], []]
+    previous = {}
+    areas, paint, axes, ground_paint = ([[], []] for _ in range(4))
     for first, last in pairwise(breaks):
         active = [
             (i, run)
@@ -220,7 +278,10 @@ def _pack(runs, walking, deck_width):
                 ]
             )
             areas[run.group].append(area)
-            paint[run.group].extend(_paint(stations, bounds, run.count))
+            ground = run.ground if last == run.points[-1, 0] else None
+            ramp_marks, ground_marks = _paint(stations, bounds, run.count, ground)
+            paint[run.group].extend(ramp_marks)
+            ground_paint[run.group].extend(ground_marks)
             fractions = (np.arange(run.count) + 0.5) / run.count
             lanes = bounds[:, :1] + np.diff(bounds, axis=1) * fractions
             axes[run.group].extend(
@@ -234,8 +295,12 @@ def _pack(runs, walking, deck_width):
     ):
         return None
     return tuple(
-        LaneStrip(area, shapely.union_all(marks), tuple(lines))
-        for area, marks, lines in zip(covers, paint, axes, strict=True)
+        LaneStrip(
+            area, shapely.union_all(marks), tuple(lines), shapely.union_all(ground)
+        )
+        for area, marks, lines, ground in zip(
+            covers, paint, axes, ground_paint, strict=True
+        )
     )
 
 
@@ -265,6 +330,7 @@ def pack_ramp_lanes(span, deck_width, groups, walking):
             affine_transform(item.area, world),
             affine_transform(item.paint, world),
             tuple(affine_transform(axis, world) for axis in item.axes),
+            affine_transform(item.ground_paint, world),
         )
         for item in fit
     )

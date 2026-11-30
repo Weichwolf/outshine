@@ -10,7 +10,11 @@ def draw_projected_paint(meshes, regions, vertices, faces):
     if len(regions) == 0 or len(faces) == 0:
         return
     triangles = vertices[faces]
-    index = shapely.STRtree(shapely.polygons(triangles[:, :, :2]))
+    xy = triangles[..., :2]
+    lo, hi = shapely.total_bounds(regions).reshape(2, 2)
+    near = ((xy.min(axis=1) <= hi) & (xy.max(axis=1) >= lo)).all(axis=1)
+    triangles = triangles[near]
+    index = shapely.STRtree(shapely.polygons(xy[near]))
     paint, surface = index.query(regions, "intersects")
     cells, parents = shapely.get_parts(
         shapely.intersection(index.geometries[surface], np.asarray(regions)[paint]),

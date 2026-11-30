@@ -84,6 +84,7 @@ class BridgeFeeder(StackedBridgeApproach):
     lower_routes: tuple
     trusses: tuple[FootbridgeTruss, ...] = ()
     road_paint: shapely.Geometry | None = None
+    ground_paint: shapely.Geometry | None = None
 
 
 def _tie_edge(axis, width):
@@ -531,12 +532,16 @@ def _fit_packed_carriageways(
             *grid,
             building_volumes=buildings,
             layout=layout,
-            road_paint=ribbon.paint.intersection(layout.footprint),
+            road_paint=ribbon.paint.union(ribbon.ground_paint).intersection(
+                layout.footprint
+            ),
             lane_axes=lane_axes,
         )
         if feeder is None:
             return {}
-        fitted[id(group)] = feeder
+        fitted[id(group)] = replace(
+            feeder, ground_paint=ribbon.ground_paint.difference(layout.footprint)
+        )
         reserve = reserve.union(feeder.footprint)
     return fitted
 

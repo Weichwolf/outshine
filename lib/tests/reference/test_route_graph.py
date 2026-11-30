@@ -186,23 +186,34 @@ class RouteGraphTest(unittest.TestCase):
 
     def test_ground_approach_retains_lane_width_up_to_the_mapped_change(self):
         trunk = {"class": "trunk", "oneway": 1}
-        graph = route_graph(
-            {
-                WEST: layer(
-                    way(1, [(2, 8), (5, 8)], trunk | {"brunnel": "bridge", "layer": 1}),
-                    way(2, [(5, 8), (8, 8), (10, 8)], trunk | {"lanes": "3"}),
-                    way(3, [(10, 8), (12, 8), (14, 8)], trunk | {"lanes": "2"}),
+        for tags, paint_count in (({}, 3), ({"lane_markings": "no"}, 0)):
+            with self.subTest(tags=tags):
+                graph = route_graph(
+                    {
+                        WEST: layer(
+                            way(
+                                1,
+                                [(2, 8), (5, 8)],
+                                trunk | {"brunnel": "bridge", "layer": 1},
+                            ),
+                            way(
+                                2,
+                                [(5, 8), (8, 8), (10, 8)],
+                                trunk | {"lanes": "3"} | tags,
+                            ),
+                            way(3, [(10, 8), (12, 8), (14, 8)], trunk | {"lanes": "2"}),
+                        )
+                    }
                 )
-            }
-        )
-        (approach,) = mapped_approaches(
-            graph, lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
-        ).values()
-        self.assertEqual(approach.marked_road.width, 9.0)
-        np.testing.assert_array_equal(
-            np.asarray(approach.marked_road.axis.coords), approach.points[:3]
-        )
-        self.assertEqual(len(approach.points), 5)
+                (approach,) = mapped_approaches(
+                    graph, lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
+                ).values()
+                self.assertEqual(approach.marked_road.width, 9.0)
+                self.assertEqual(approach.marked_road.paint_lanes, paint_count)
+                np.testing.assert_array_equal(
+                    np.asarray(approach.marked_road.axis.coords), approach.points[:3]
+                )
+                self.assertEqual(len(approach.points), 5)
 
     def test_tile_rounding_gap_at_bridge_ramp_joins_a_unique_directed_road(self):
         bridge = {"class": "primary", "brunnel": "bridge", "layer": 1, "oneway": 1}
