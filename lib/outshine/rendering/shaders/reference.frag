@@ -389,7 +389,8 @@ void main(){
   vec3 geometricNormal=n;
   if(dot(smoothNormal,smoothNormal)>.01) {
     n=normalize(smoothNormal);
-    if(dot(n,beddedOverlay ? geometricNormal : view)<0.) n=-n;
+    // Keep blended ground normals in the geometric hemisphere at grazing angles.
+    if(dot(n,hasGroundBlend ? geometricNormal : view)<0.) n=-n;
     if(beddedOverlay) n=normalize(mix(geometricNormal,n,smoothstep(0.,1.,blendWeight)));
   }
   if (waterSurface)

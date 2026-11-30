@@ -475,6 +475,7 @@ class ReferenceScene:
             250,
             pins=pins,
             detail_tiles=config.get("terrain_detail_tiles", ()),
+            detail_provider=config.get("terrain_detail_provider", "mapterhorn"),
             rail_designs=config.get("rail_designs", ()),
             indoor_routes=config.get("indoor_routes", ()),
             buried_rails=config.get("buried_rails", ()),

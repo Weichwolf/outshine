@@ -6,6 +6,7 @@ The C++ realtime application lives in `src/` and its tests live in `test/`.
 
 Install the optional `bathymetry` extra alongside `render` to load surveyed
 GeoTIFFs for coastal references such as Weedon Island.
+Install `elevation` for the pinned Vicmap DEM in the Gariwerd reference.
 
 | Path | Contents |
 |---|---|

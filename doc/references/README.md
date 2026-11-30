@@ -127,10 +127,13 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
 - **Serra-Sandstein in Gariwerd**. Die geologische Karte im Maßstab 1:50.000
   liefert den Gesteinstyp für die prozedurale Oberfläche. Vicmap kartiert den
   anstehenden Fels im Maßstab 1:25.000. Die überlappenden Flächen stützen auch
-  auf schwach geneigtem Gelände den Sandstein am Fußweg. Für Stufenhöhen und
-  Überhänge braucht es Geländemessungen.
+  auf schwach geneigtem Gelände den Sandstein am Fußweg. Das Vicmap-Höhenmodell
+  mit 10 m Rasterweite und australischem Höhenbezug AHD stützt Hangform,
+  Felsflanke und Wegkontakt. Einzelne Stufen und Überhänge brauchen feinere
+  Geländemessungen.
   [Geological Survey of Victoria](https://discover.data.vic.gov.au/dataset/geological-units-represented-as-two-dimensional-polygons-1-50000) ·
-  [Vicmap Ground Type Polygon](https://discover.data.vic.gov.au/dataset/vicmap-elevation-ground-type-polygon)
+  [Vicmap Ground Type Polygon](https://discover.data.vic.gov.au/dataset/vicmap-elevation-ground-type-polygon) ·
+  [Vicmap-Höhenmodell](https://discover.data.vic.gov.au/dataset/vicmap-elevation-dem-10m)
 
 - **Kentia-Palmen in Sydney**. Die NSW Flora beschreibt die schlanken Stämme
   und ausladenden Fiederblätter von *Howea forsteriana*. Fotos kultivierter
