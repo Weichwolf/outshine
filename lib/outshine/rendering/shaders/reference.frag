@@ -35,6 +35,7 @@ uniform vec4 crustMineral;
 uniform vec4 gravelMineral;
 uniform vec2 crustGrain;
 uniform int terrainCoverMode;
+uniform bool nativeTrackRegrowth;
 uniform sampler2D terrainCover;
 uniform vec4 terrainTransform;
 uniform float eyeKm;
@@ -46,6 +47,7 @@ uniform vec3 cloudSunMapOrigin;
 uniform vec3 visibilityLayers[3];
 uniform vec3 visibilityAirlight;
 uniform float snowCover;
+uniform vec3 pavementRain;
 uniform vec4 snowSurface;
 uniform vec2 snowSlope;
 uniform float glassIor;
@@ -444,14 +446,18 @@ void main(){
     }
     n=bumpNormal(n,dx,dy,height);
   }
-  if (terrainCoverMode==kLandscapeCover)
-    material.rgb=material.rgb*(1.-coverage.a)+coverage.rgb;
+  if (terrainCoverMode==kLandscapeCover) {
+    float regrowth = nativeTrackRegrowth ? clamp(-blendWeight,0.,1.) : 1.;
+    material.rgb=material.rgb*(1.-regrowth*coverage.a)+regrowth*coverage.rgb;
+  }
   if (hasShoreSubstrate) {
     vec2 uv=(point.xy-shoreTransform.xy)*shoreTransform.zw;
     vec3 weights=texture(shoreMap,uv).rgb;
     material=mix(material,gravelMineral,weights.b);
     material=mix(mix(material,wetMineral,weights.r),crustMineral,weights.g*mineralGrain);
   }
+  material.rgb *= pavementRain.x;
+  material.a = mix(material.a, pavementRain.z, pavementRain.y);
   if (snowCover > 0.)
     material = mix(material, snowSurface, snowCover * smoothstep(snowSlope.x, snowSlope.y, geometricNormal.z));
   vec3 h=normalize(view+sun);

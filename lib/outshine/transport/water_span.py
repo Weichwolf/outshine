@@ -7,6 +7,8 @@ import shapely
 from shapely.geometry import LineString
 from shapely.ops import substring
 
+WATERWAY_HEADROOM_M = 6.0
+
 
 @dataclass(frozen=True)
 class WaterSpan:

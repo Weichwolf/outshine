@@ -31,6 +31,15 @@ SURFACES = {
     "bridge deck": ((0.23, 0.22, 0.20), 0.82),
     "retaining wall": ((0.285, 0.247, 0.186), 0.87),
     "bridge metal": ((0.085, 0.13, 0.115), 0.46),
+    "tunnel concrete": ((0.265, 0.243, 0.211), 0.9),
+    "tunnel cast iron": ((0.083, 0.072, 0.061), 0.78),
+    "conductor rail": ((0.33, 0.31, 0.28), 0.36),
+    "conductor insulator": ((0.42, 0.37, 0.28), 0.47),
+    "station wall panel": ((0.61, 0.649, 0.649), 0.54),
+    "station passage ceiling": ((0.48, 0.51, 0.53), 0.81),
+    "station terrazzo": ((0.38, 0.387, 0.374), 0.67),
+    "platform nosing": ((0.71, 0.711, 0.666), 0.83),
+    "platform tactile": ((0.63, 0.45, 0.052), 0.78),
     "oak bark": ((0.135, 0.098, 0.070), 0.91),
     "beech bark": ((0.158, 0.150, 0.131), 0.84),
     "eucalypt fibrous bark": ((0.169, 0.112, 0.077), 0.93),
@@ -99,6 +108,8 @@ SURFACES = {
     "tussock straw blades": ((0.277, 0.159, 0.057), 0.88),
     "patagonian grass blades": ((0.143, 0.160, 0.057), 0.87),
     "patagonian straw blades": ((0.276, 0.194, 0.078), 0.89),
+    "steppe grass blades": ((0.106, 0.154, 0.053), 0.86),
+    "steppe straw blades": ((0.238, 0.210, 0.103), 0.88),
     "mojave grass blades": ((0.167, 0.167, 0.079), 0.89),
     "mojave straw blades": ((0.284, 0.222, 0.132), 0.91),
     "bog grass blades": ((0.104, 0.162, 0.050), 0.86),
@@ -185,6 +196,8 @@ SURFACES = {
     "mojave unpaved road": ((0.227, 0.180, 0.130), 0.91),
     "road": ((0.075, 0.08, 0.082), 0.82),
     "pavement paint": ((0.62, 0.61, 0.55), 0.77),
+    "platform warning": ((0.65, 0.47, 0.065), 0.81),
+    "rail buffer": ((0.55, 0.075, 0.05), 0.56),
     "sidewalk": ((0.215, 0.206, 0.188), 0.83),
     "paving": ((0.245, 0.237, 0.226), 0.74),
     "stair limestone": ((0.33, 0.30, 0.25), 0.78),
@@ -217,7 +230,7 @@ SURFACES.update({mixed: SURFACES[base] for base, mixed in EVAPORITE_SURFACES.ite
 SURFACES[NATIVE_ROAD] = SURFACES["ground"]
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
-METALLIC = {"rail head": 1.0}
+METALLIC = {"rail head": 1.0, "conductor rail": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
 BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
 GROUND_BLENDS = {
@@ -288,6 +301,8 @@ DIFFUSE_TRANSMISSION = {
     "tussock straw blades": 0.19,
     "patagonian grass blades": 0.31,
     "patagonian straw blades": 0.20,
+    "steppe grass blades": 0.31,
+    "steppe straw blades": 0.18,
     "mojave grass blades": 0.23,
     "mojave straw blades": 0.17,
     "bog grass blades": 0.30,

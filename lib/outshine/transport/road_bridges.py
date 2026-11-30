@@ -12,6 +12,7 @@ from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
+    at_grade_width,
     indexed_surface_elevations,
     route_area,
     terrain_triangles,
@@ -27,7 +28,7 @@ from .passage_pavement import (
     profile_triangles,
     sample_profile,
 )
-from .road_grades import GRADE_LIMITS
+from .road_grades import GRADE_LIMITS, carriageway_width
 from .surface import close_surface
 from .tram_routes import TRAM_BED_WIDTH_M
 from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
@@ -65,16 +66,11 @@ class RoadBridge:
         return self._elevations(xy.reshape(-1, 2)).reshape(xy.shape[:-1])
 
 
-def _carriageway_width(tags):
-    kind = tags["class"]
-    width = ROAD_WIDTH[kind]
-    if kind in {"primary", "secondary", "tertiary", "minor"} or tags.get("ramp"):
-        lanes = str(tags.get("lanes", ""))
-        if lanes.isdecimal() and int(lanes) > 0:
-            return width * (int(lanes) / 2)
-        if tags.get("oneway") in (1, -1, "yes", "1", "-1"):
-            return width / 2
-    return width
+@dataclass(frozen=True)
+class RoadCrossingGap:
+    layer: int
+    axis: shapely.LineString
+    crossings: shapely.Geometry
 
 
 def _sections(line, width):
@@ -142,11 +138,12 @@ class BridgeGround:
         return rows, floor
 
 
-def _lower_routes(footprint, mouths, approaches, features, *, rise=None):
+def _lower_routes(footprint, mouths, approaches, features, *, rise=None, landings=()):
+    approaches = tuple(zip(mouths, approaches, strict=True))
     for axis, tags in features:
         kind = tags.get("class")
         if kind in ROAD_WIDTH:
-            width = _carriageway_width(tags)
+            width = carriageway_width(tags)
         elif kind in {"rail", "transit"}:
             width = 2 * TRAM_BED_WIDTH_M
         else:
@@ -154,10 +151,32 @@ def _lower_routes(footprint, mouths, approaches, features, *, rise=None):
         if not shapely.dwithin(footprint, axis, width / 2):
             continue
         overlap = route_area(axis, width).intersection(footprint)
-        for mouth, approach in zip(mouths, approaches, strict=True):
-            if kind in ROAD_WIDTH and axis.distance(mouth) < 1e-6:
-                overlap = overlap.difference(approach.buffer(width))
-        if overlap.area > 0:
+        if kind in ROAD_WIDTH:
+            for mouth, approach in approaches:
+                if axis.distance(mouth) < 1e-6:
+                    overlap = overlap.difference(approach.buffer(width))
+                elif kind in GRADE_LIMITS and axis.dwithin(approach, 2e-6):
+                    shared = shapely.line_merge(
+                        axis.intersection(approach.buffer(2e-6, cap_style="flat"))
+                    )
+                    for section in shapely.get_parts(shared):
+                        if section.length >= width / 2:
+                            overlap = overlap.difference(
+                                section.buffer(width / 2 + 2e-6, quad_segs=2)
+                            )
+        for junction, landing in landings:
+            if not overlap.intersects(landing):
+                continue
+            if kind == "path" or (
+                kind in ROAD_WIDTH
+                and np.any(
+                    shapely.dwithin(
+                        shapely.points(shapely.get_coordinates(axis)), junction, 2e-6
+                    )
+                )
+            ):
+                overlap = overlap.difference(landing)
+        if overlap.area > 1e-8:
             support_width = max(width, ROAD_WIDTH.get(kind, width))
             yield (
                 overlap,
@@ -287,7 +306,7 @@ def _solve(guide, pavement, minimum, ground_floor, grade, end_grade):
 
 
 def _fit(line, tags, keys, leads, features, occupied, ground, claimed, decks=()):
-    width = _carriageway_width(tags)
+    width = carriageway_width(tags)
     mouths, leads = np.asarray(keys), np.asarray(leads)
     vectors = leads - mouths
     lengths = np.linalg.norm(vectors, axis=1)
@@ -399,6 +418,41 @@ def plan_road_bridges(source, vertices, quads, occupied, claimed, *, decks=()):
                 bridges.append(bridge)
                 occupied = occupied.union(bridge.footprint)
     return tuple(bridges)
+
+
+def unresolved_road_crossings(transport, carried, extent):
+    upper, lower = [], []
+    for geometry, tags in transport:
+        kind = tags.get("class")
+        if kind not in GRADE_LIMITS or not geometry.geom_type.endswith("LineString"):
+            continue
+        layer = tags.get("layer", 1)
+        if tags.get("brunnel") == "bridge" and layer > 0:
+            upper.append((geometry, layer))
+        elif at_grade_width(tags) is not None:
+            lower.extend(shapely.get_parts(geometry))
+    if not upper or not lower:
+        return {}
+    index = shapely.STRtree(lower)
+    areas = {}
+    unresolved = {}
+    for geometry, layer in upper:
+        if layer not in areas:
+            areas[layer] = shapely.union_all(
+                [area for level, area in carried if level == layer]
+            )
+        for line in shapely.get_parts(geometry):
+            local = line.intersection(extent)
+            crossings = index.geometries[index.query(local, "crosses")]
+            if not len(crossings):
+                continue
+            joints = shapely.union_all(shapely.intersection(local, crossings))
+            missing = joints.difference(areas[layer])
+            if not missing.is_empty:
+                unresolved.setdefault(id(geometry), []).append(
+                    RoadCrossingGap(layer, line, missing)
+                )
+    return unresolved
 
 
 def draw_road_bridge(meshes, bridge, height, extent):

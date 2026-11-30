@@ -1,0 +1,241 @@
+import unittest
+from types import SimpleNamespace
+
+import numpy as np
+import shapely
+from outshine.contracts import Mesh
+from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.transport.covered_waterways import (
+    FALL,
+    HEADROOM_M,
+    ROAD_COVER_M,
+    WIDTH_M,
+    CoveredJunction,
+    CoveredWaterway,
+)
+from outshine.transport.road_bridge_networks import face_height, surface_overlay
+from outshine.transport.waterway_shore import draw_bank
+from outshine.water.optics import BED_MATERIAL
+from outshine.world.mesh import Meshes, assemble
+from outshine.world.scene import support_height
+from shapely.geometry import LineString
+
+
+def stream(start, end, **tags):
+    return "waterway", LineString([start, end]), {"class": "stream", **tags}
+
+
+def crossing(*streams, grade=0.02, roads=(0,), route=None, height=None):
+    tags = route if route is not None else {"class": "service"}
+    routes = [("transportation", LineString([(x, -19), (x, 19)]), tags) for x in roads]
+    return assemble(
+        SimpleNamespace(
+            height=height if height is not None else lambda xy: -grade * xy[:, 0],
+            features=[*routes, *streams],
+        ),
+        20,
+    )
+
+
+class CoveredWaterwayTest(unittest.TestCase):
+    def test_tapered_bank_retains_the_vertical_transition_at_a_portal(self):
+        toe = np.array([[0, 0, -1], [4, 0, -1]], dtype=float)
+        crest = np.array([[0, 0, 0], [4, 2, 0]], dtype=float)
+        ground = SimpleNamespace(heights=lambda xy: np.zeros(len(xy)))
+        meshes = Meshes()
+        draw_bank(meshes, [(toe, crest)], reverse=False, ground=ground, depth=0.12)
+        vertices, faces = map(np.asarray, meshes["ground"])
+        triangles = vertices[faces]
+        normals = np.cross(
+            triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]
+        )
+        vertical = normals[abs(normals[:, 2]) < 1e-10]
+        self.assertAlmostEqual(np.linalg.norm(vertical, axis=1).sum(), np.hypot(4, 2))
+
+    def test_connected_water_below_an_uncut_road(self):
+        before = stream((-18, 0), (-3, 0))
+        after = stream((3, 0), (19, 0))
+        baseline = crossing(before, after)
+        world = crossing(before, stream((-3, 0), (3, 0), brunnel="tunnel", id=7), after)
+
+        (waterway,) = world.covered_waterways
+        self.assertEqual([barrel.source_id for barrel in waterway.barrels], [7])
+        self.assertTrue(waterway.wet)
+        centre = waterway.bed.mean(axis=1)
+        run = np.linalg.norm(np.diff(centre[:, :2], axis=0), axis=1)
+        self.assertTrue(np.all(-np.diff(centre[:, 2]) >= FALL * run - 1e-6))
+
+        road, roof = (
+            Mesh(*map(np.asarray, world[name])) for name in ("road", "bridge deck")
+        )
+        xy, road_face, roof_face = surface_overlay(road, roof, waterway.footprint)
+        self.assertGreater(len(xy), 0)
+        cover = face_height(road, road_face, xy) - face_height(roof, roof_face, xy)
+        self.assertGreaterEqual(float(cover.min()), ROAD_COVER_M - 1e-6)
+        points = [(x, y) for x in (-1.5, 0.0, 1.5) for y in np.linspace(-8, 8, 17)]
+        actual = indexed_surface_elevations(world["road"])(points)
+        original = indexed_surface_elevations(baseline["road"])(points)
+        self.assertTrue(np.isfinite(actual).all())
+        np.testing.assert_allclose(actual, original, atol=1e-6)
+
+    def test_requires_unique_open_reaches_at_both_ports(self):
+        before = stream((-18, 0), (-3, 0))
+        bore = stream((-3, 0), (3, 0), brunnel="tunnel", id=7)
+        ambiguous = stream((-18, 1), (-3, 0))
+        after = stream((3, 0), (19, 0))
+        self.assertEqual(crossing(before, bore).covered_waterways, ())
+        self.assertEqual(crossing(before, ambiguous, bore, after).covered_waterways, ())
+
+    def test_skips_an_open_reach_wholly_inside_the_carriageway(self):
+        before = stream((-1, 0), (0, 0))
+        bore = stream((0, 0), (3, 0), brunnel="tunnel", id=7)
+        after = stream((3, 0), (19, 0))
+        self.assertEqual(crossing(before, bore, after).covered_waterways, ())
+
+    def test_steep_chute_preserves_clearance_inclined_with_the_hillside(self):
+        before = stream((-18, 0), (-3, 0))
+        bore = stream((-3, 0), (3, 0), brunnel="tunnel", id=7)
+        after = stream((3, 0), (19, 0))
+        world = crossing(before, bore, after, grade=0.7)
+
+        (waterway,) = world.covered_waterways
+        (barrel,) = waterway.barrels
+        inlet, outlet = waterway.bed[[barrel.first, barrel.last]].mean(axis=1)
+        np.testing.assert_allclose(inlet[2] - outlet[2], 0.7 * (outlet[0] - inlet[0]))
+        road, roof = (
+            Mesh(*map(np.asarray, world[name])) for name in ("road", "bridge deck")
+        )
+        xy, road_face, roof_face = surface_overlay(road, roof, waterway.footprint)
+        self.assertGreater(len(xy), 0)
+        cover = face_height(road, road_face, xy) - face_height(roof, roof_face, xy)
+        self.assertGreaterEqual(float(cover.min()), ROAD_COVER_M - 1e-6)
+        # Intersect the closed roof with a vertical line on the known centreline.
+        underside = support_height(world["bridge deck"], (0.0, 0.0)).min()
+        floor = support_height(world[BED_MATERIAL], (0.0, 0.0)).max()
+        self.assertGreaterEqual(
+            (underside - floor) / np.hypot(1.0, 0.7), HEADROOM_M - 1e-6
+        )
+
+        self.assertEqual(
+            crossing(before, bore, after, grade=-0.7).covered_waterways, ()
+        )
+
+    def test_neighboring_road_crossings_share_one_downhill_open_reach(self):
+        streams = [
+            stream((-18, 0), (-3, 0)),
+            stream((-3, 0), (3, 0), brunnel="tunnel", id=7),
+            stream((3, 0), (7, 0)),
+            stream((7, 0), (13, 0), brunnel="tunnel", id=8),
+            stream((13, 0), (19, 0)),
+        ]
+        world = crossing(*reversed(streams), roads=(0, 10))
+        (waterway,) = world.covered_waterways
+        upper, lower = waterway.barrels
+        self.assertEqual([upper.source_id, lower.source_id], [7, 8])
+        centre = waterway.bed[upper.last : lower.first + 1].mean(axis=1)
+        grade = -np.diff(centre[:, 2]) / np.linalg.norm(
+            np.diff(centre[:, :2], axis=0), axis=1
+        )
+        self.assertGreaterEqual(float(grade.min()), FALL - 1e-6)
+        for xy in ((3, 0), (5, 0), (7, 0)):
+            self.assertEqual(
+                len(np.unique(support_height(world[BED_MATERIAL], xy).round(6))), 1
+            )
+        self.assertFalse(len(support_height(world["road"], (5, 0))))
+        self.assertTrue(
+            all(len(support_height(world["road"], (x, 0))) for x in (0, 10))
+        )
+
+    def test_two_covered_inlets_join_one_open_outlet_without_a_floor_step(self):
+        streams = [
+            stream((-18, -10), (-4, -4)),
+            stream((-18, 10), (-4, 4)),
+            stream((-4, -4), (3, 0), brunnel="tunnel", id=7),
+            stream((-4, 4), (3, 0), brunnel="tunnel", id=8),
+            stream((3, 0), (19, 0)),
+        ]
+        world = crossing(*reversed(streams), grade=0.2)
+        (junction,) = (
+            item
+            for item in world.covered_waterways
+            if isinstance(item, CoveredJunction)
+        )
+        paths = [
+            item
+            for item in world.covered_waterways
+            if isinstance(item, CoveredWaterway)
+        ]
+        stems = [path for path in paths if path.barrels]
+        (outlet,) = (path for path in paths if not path.barrels)
+        self.assertEqual(
+            {barrel.source_id for path in stems for barrel in path.barrels}, {7, 8}
+        )
+        bed = junction.bed.vertices
+        for port in (bed[:2], bed[2:4]):
+            self.assertTrue(any(np.array_equal(path.bed[-1], port) for path in stems))
+        np.testing.assert_array_equal(outlet.bed[0], bed[4:6])
+        for xy in bed[:, :2]:
+            levels = np.unique(support_height(world[BED_MATERIAL], xy).round(6))
+            self.assertEqual(len(levels), 1)
+        self.assertTrue(np.all(bed[:4, 2] > bed[-1, 2]))
+        self.assertGreater(bed[-1, 2], bed[4, 2])
+        road, roof = (
+            Mesh(*map(np.asarray, world[name])) for name in ("road", "bridge deck")
+        )
+        xy, rf, cf = surface_overlay(road, roof, junction.footprint)
+        self.assertGreater(len(xy), 0)
+        self.assertGreaterEqual(
+            float(np.min(face_height(road, rf, xy) - face_height(roof, cf, xy))),
+            ROAD_COVER_M - 1e-6,
+        )
+
+    def test_open_water_reaches_both_sloping_banks_at_the_surface_height(self):
+        world = crossing(
+            stream((-18, 0), (-3, 0)),
+            stream((-3, 0), (3, 0), brunnel="tunnel", id=7),
+            stream((3, 0), (19, 0)),
+        )
+        vertices, faces = map(np.asarray, world["water"])
+        surface = shapely.union_all(shapely.polygons(vertices[faces, :2]))
+        transverse = surface.intersection(LineString([(-8, -6), (-8, 6)]))
+        self.assertEqual(transverse.geom_type, "LineString")
+        self.assertGreater(transverse.length, WIDTH_M)
+        for xy in (transverse.coords[0], transverse.coords[-1]):
+            water = support_height(world["water"], xy)
+            bank = support_height(world["ground"], xy)
+            self.assertTrue(len(water) and len(bank))
+            self.assertLess(float(np.min(abs(bank - water[0]))), 1e-6)
+
+    def test_flat_trail_retains_its_full_width_over_the_culvert(self):
+        before = stream((-18, 0), (-3, 0))
+        after = stream((3, 0), (19, 0))
+        bore = stream((-3, 0), (3, 0), brunnel="tunnel", id=7)
+        trail = {"class": "path", "subclass": "path", "surface": "ground"}
+
+        def terrain(xy):
+            x = xy[:, 0]
+            return -0.02 * x - 0.90 * np.exp(-0.5 * ((x + 8.0) / 1.5) ** 2)
+
+        baseline = crossing(before, after, route=trail, height=terrain)
+        world = crossing(before, bore, after, route=trail, height=terrain)
+        (waterway,) = world.covered_waterways
+        self.assertEqual([barrel.source_id for barrel in waterway.barrels], [7])
+        old_height = indexed_surface_elevations(baseline["unpaved path"])
+        new_height = indexed_surface_elevations(world["unpaved path"])
+        points = [(x, y) for x in (-0.85, 0.0, 0.85) for y in np.linspace(-5, 5, 21)]
+        self.assertTrue(np.isfinite(new_height(points)).all())
+        np.testing.assert_allclose(old_height(points), new_height(points), atol=1e-6)
+        self.assertLessEqual(
+            support_height(world["water"], (-8, 0)).max(),
+            support_height(baseline["ground"], (-8, 0)).max() + 1e-6,
+        )
+        path, roof = (
+            Mesh(*map(np.asarray, world[name]))
+            for name in ("unpaved path", "bridge deck")
+        )
+        xy, pf, rf = surface_overlay(path, roof, waterway.footprint)
+        self.assertGreater(len(xy), 0)
+        self.assertGreaterEqual(
+            float(np.min(face_height(path, pf, xy) - face_height(roof, rf, xy))),
+            ROAD_COVER_M - 1e-6,
+        )

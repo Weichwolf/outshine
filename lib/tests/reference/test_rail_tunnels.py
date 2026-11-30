@@ -16,15 +16,17 @@ from outshine.transport.elevated_rail import (
     BALLAST_WIDTH,
     ElevatedRailDeck,
 )
-from outshine.transport.passage_pavement import GroundSections
+from outshine.transport.passage_pavement import GroundSections, PavementProfile
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_ballast import (
     RailBallastAnchor,
     RailBoreConnection,
     fit_connected_rail_ballast,
 )
+from outshine.transport.rail_design import index_rail_designs, rail_designs_by_way
 from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.rail_routes import surface_rail_courses
+from outshine.transport.rail_tunnel_floor import fit_context_floor
 from outshine.transport.rail_tunnels import (
     RAIL_BORE_CLEARANCE_M,
     RAIL_BORE_WIDTH_M,
@@ -45,6 +47,66 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailTunnelTest(unittest.TestCase):
+    def test_mapped_profile_keeps_the_same_gauge_through_the_bore_and_open_ends(self):
+        scene = self._scene((64,), 8)
+        profile = {
+            "ways": [1, 2, 3],
+            "gauge_mm": 1067,
+            "maximum_bore_grade": 1 / 33,
+            "references": ["Track design record"],
+        }
+        scene.rail_design_for = index_rail_designs(
+            rail_designs_by_way([profile]), scene.transport_graph, scene.metric
+        )
+        world = assemble(scene, 61)
+        self.assertEqual(len(world.rail_tunnels), 1)
+        heads = indexed_surface_elevations(world["rail head"])
+        for offset in (-1, 1):
+            x = np.linspace(-52, 52, 209)
+            fitted = np.full_like(x, offset * (1.067 + 0.072) / 2)
+            standard = np.full_like(x, offset * (1.435 + 0.072) / 2)
+            self.assertTrue(np.isfinite(heads(np.c_[x, fitted])).all())
+            self.assertTrue(np.isneginf(heads(np.c_[x, standard])).all())
+
+        scene.rail_design_for = index_rail_designs(
+            rail_designs_by_way([profile | {"ways": [2]}]),
+            scene.transport_graph,
+            scene.metric,
+        )
+        self.assertFalse(assemble(scene, 61).rail_tunnels)
+
+    def test_long_bore_profile_reaches_both_ties_without_exceeding_facet_grade(self):
+        station = np.linspace(0, 8688, 4975)
+        centre = np.c_[station, 15 * np.tanh((station - 40) / 16)]
+        sections = centre[:, None, :] + [[0, -1.5], [0, 1.5]]
+        points = sections.reshape(-1, 2)
+        index = 2 * np.arange(len(station) - 1)[:, None]
+        faces = (index + [0, 1, 3, 0, 3, 2]).reshape(-1, 3)
+        prior = np.linspace(-444.3, -182.4, len(station))
+        pavement = PavementProfile(
+            points,
+            faces,
+            np.repeat(np.arange(len(station)), 2),
+            np.zeros(len(points)),
+            prior,
+        )
+        section = SimpleNamespace(station=station, sections=sections, pavement=pavement)
+        grades = (0.03, -0.03)
+        self.assertIsNone(
+            fit_context_floor(section, grades, grade=0.03, grade_change=0.002)
+        )
+
+        heights = fit_context_floor(section, grades, grade=1 / 33, grade_change=0.002)
+        np.testing.assert_array_equal(heights[[0, -1]], prior[[0, -1]])
+        steps = np.diff(station)
+        slopes = np.diff(heights) / steps
+        np.testing.assert_allclose(slopes[[0, -1]], grades, atol=1e-9)
+        self.assertLessEqual(abs(np.diff(slopes) / steps[1:]).max(), 0.002 + 1e-9)
+        panels, gains, offsets = pavement.longitudinal_grade_terms(section)
+        self.assertLessEqual(
+            abs(gains * np.diff(heights)[panels] + offsets).max(), 1 / 33 + 1e-9
+        )
+
     def _scene(
         self,
         tracks,
@@ -237,6 +299,51 @@ class RailTunnelTest(unittest.TestCase):
             points[[0, -1]].mean(axis=1)[:, :2], [[-55, 0], [55, 0]], atol=1e-8
         )
         self.assertEqual(tunnel.bore.clearance, RAIL_BORE_CLEARANCE_M)
+
+    def test_context_portal_uses_a_through_enclosure_with_enough_roof_height(self):
+        scene = self._scene((64,), 8)
+        project = scene.metric
+        scene.metric = lambda lon, lat: project(lon, lat) + [20, 0]
+        scene.surface_rail_courses = tuple(
+            surface_rail_courses(scene.transport_graph, scene.metric)
+        )
+        scene.surface_rail_lines = tuple(line for _, line in scene.surface_rail_courses)
+        scene.rail_context_graph = scene.transport_graph
+        scene.height = lambda xy: np.clip(25 - abs(xy[:, 0] - 20), 0, 8)
+        scene.features = [
+            (layer, shapely.transform(shape, lambda xy: xy + [20, 0]), tags)
+            for layer, shape, tags in scene.features
+        ]
+        enclosure = shapely.box(-14, -5, 4, 5)
+        shell = ("building", enclosure, {"render_height": 7})
+        scene.features.append(shell)
+        world = assemble(scene, 38)
+        [tunnel] = world.rail_tunnels
+        self.assertEqual(tunnel.enclosures, (enclosure,))
+        lining = indexed_surface_elevations(world["bridge deck"])
+        ballast = indexed_surface_elevations(world["rail ballast"])
+        inside = np.c_[np.linspace(-8, 8, 65), np.zeros(65)]
+        np.testing.assert_allclose(
+            lining(inside) - ballast(inside), RAIL_BORE_CLEARANCE_M, atol=1e-8
+        )
+        self.assertTrue(np.isneginf(lining([[-17, 0]])[0]))
+        for offset in (-1, 1):
+            x = np.linspace(-19, 8, 109)
+            rail = indexed_surface_elevations(world["rail head"])
+            self.assertTrue(
+                np.isfinite(rail(np.c_[x, np.full_like(x, offset * 0.7535)])).all()
+            )
+        scene.features[-1] = (
+            "building",
+            shapely.box(-14, -5, -4, 5),
+            {"render_height": 7},
+        )
+        world = assemble(scene, 38)
+        self.assertEqual(len(world.rail_tunnels), 1)
+        lining = indexed_surface_elevations(world["bridge deck"])
+        self.assertTrue(np.isneginf(lining([[-8, 0]])[0]))
+        scene.features[-1] = ("building", enclosure, {"render_height": 3})
+        self.assertFalse(assemble(scene, 38).rail_tunnels)
 
     def test_context_bore_keeps_rails_and_sleepers_on_a_trimmed_open_approach(self):
         scene = self._scene((64,), 8)

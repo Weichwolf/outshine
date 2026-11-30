@@ -43,10 +43,120 @@ The corpus and checked output are tracked under [#2215](https://github.com/Weich
 and [#2208](https://github.com/Weichwolf/outshine/issues/2208).
 
 [`supplemental.json`](supplemental.json) adds cases outside the fixed 300 and
-reuses their source receipts by tile key. The Brisbane case distinguishes two
-bores in one source feature. Miraflores follows one bore into two clipped surface
-approaches. Both require mapped ground contacts and check geometry and
-materials under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+reuses their source receipts by tile key. Add any case-local `source_receipts`
+to the URL-to-SHA256 pins before loading that case. The Brisbane case
+distinguishes two bores in one source feature. Miraflores follows one bore into
+two clipped surface approaches. Both require mapped ground contacts and check
+geometry and materials under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+Basel, Wellington and Serra do Rio do Rastro pin covered stream reaches with
+both open approaches and the crossing road. They cover a free portal, a portal
+inside the shoulder and a steep outlet.
+The paved Denver ford preserves its at-grade walking and cycling connections.
+Its pinned crossing has no overlap with a mapped water surface.
+The wet Kyoto case uses a crossing split across two tiles and checks both bank
+joins, the submerged paved width and the independent river surface.
+The Otira `contexts` entry supplies pinned sources up to both rail portals for
+the two existing development crops. It adds no new acceptance sites.
+
+[`chicago-union-levels.json`](chicago-union-levels.json) supplements
+`na-chicago-union-2` with original OSM way revisions and shared nodes. The
+pinned tile groups 70 corridor fragments under one feature ID, with no floor
+labels on those fragments. The original ways distinguish levels 0, −1 and −2
+and identify stair landings. Use level and node identity for indoor contacts.
+The fixture records an evidenced −1 to −2 stair and a separate intermediate
+landing whose metric elevation is still open.
+Its geometry test fits the seven mapped risers over the measured run with
+an assumed 1.12 m relative rise. The US tread and riser limits used in the test
+come from [ADA §504.2](https://www.access-board.gov/files/ada/ADA-Standards.pdf).
+That test supplies landing heights explicitly. Station floor heights and
+headroom need separate evidence before world integration.
+The same fixture also pins the walk from the Track 9/11 door to a public
+surface threshold through an upward escalator. The selected static escalator
+profile follows the transition and horizontal-step layout in the
+[KONE design guide, sections 5.7 and 5.9](https://distributors.kone.com/ru/Images/planning-guide-kone-escalators-and-autowalks_tcm179-19920.pdf).
+Profile dimensions are a fit assumption. The track-floor elevation still
+needs an independent anchor.
+The indoor-route test fits both corridor sections to the landed escalator
+using the original joints. It checks the modeled floor and the permitted
+travel direction. World composition uses the same itinerary and clips the
+building shell at the matched threshold. The outside apron and indoor floor
+share the assembled sidewalk height. The 6 m trial rise remains a recipe
+assumption until the track-floor elevation can be checked independently.
+The shared door node also pins the original platform and both rail axes.
+The selected low-platform recipe uses 8 in above rail and 61 in from
+track centerline from the [Amtrak vehicle interface specification §12.1](https://www.amtrak.com/content/dam/projects/dotcom/english/public/documents/corporate/foia/exhibit-d-amtrak-single-level-fleet-replacement-technical-specification-1139.pdf).
+The test checks those chosen dimensions, the mapped gauges and the joined doorway.
+The roof recipe keeps 5.20 m above rail. The reference Superliner is
+16 ft 2 in (4.9276 m) tall, leaving 0.2724 m in this static envelope.
+[FRA equipment dimensions](https://railroads.dot.gov/sites/fra.dot.gov/files/fra_net/17735/HQ-2016-1117%20Final_Cimarron%2C%20KS.pdf)
+
+[`london-bank-rails.json`](london-bank-rails.json) pins the original Northern
+Line ways at `eu-london-bank-1`, including the shared northbound node and the
+realigned southbound bore. The vector feature ID represents a merged line
+and omits gauge and electrification. The two rail beds use fixed estimated
+elevations so changing the render crop keeps the same height and track phase.
+TfL reports an approximate 30 m platform depth for the older works and a
+5.4 m diameter in the newer running tunnel section. The recipe cross-sections
+are fit dimensions. The northbound width was increased from 4.4 m to 5.1 m
+after the carriage roof failed the check on the mapped bend.
+[TfL subsurface study §4.2.1](https://content.tfl.gov.uk/bscu-twao-envstatement-appendix14-2-geotechnicaldeskstudy-part1of2.pdf) ·
+[TfL heritage statement, figure 5](https://tfl.gov.uk/cdn/static/cms/documents/bscu-lbc-mansionhouse-heritagestatement.pdf) ·
+[TfL stock dimensions](https://foi.tfl.gov.uk/FOI-0838-2122/1995ts%20%28Northern%29%20Fact%20Sheet%20-%204th%20Edition.pdf)
+
+For the OSM `4th_rail` tracks, TfL G3212 A1 §4.2.1 places the center and
+outer conductor tops 38 mm and 75 mm above the running rails. The outer
+center sits 406 mm from the running edge. Side and insulator placement
+are recipe choices. Both outer conductors use the side away from their
+passenger platforms.
+[TfL Track Handbook 12](https://foi.tfl.gov.uk/FOI-3494-2526/G3212_Redacted.pdf)
+
+The southbound platform uses stop [5183300152](https://www.openstreetmap.org/node/5183300152)
+on the current track. Member [310008919](https://www.openstreetmap.org/way/310008919)
+of the older platform relation is marked outdated and belongs to the
+former alignment. The selected platform is 5 m wide per TfL and 112 m
+long for 109 m of stock plus 3 m from TfL's planning guide. Its 725 mm
+rise uses the TLAF profile. The 705 mm offset from the running edge
+adds 25 mm to the 680 mm TLAF nominal for the mapped curve. The bore
+widens through both ends and keeps the rail datum and phase. Actual
+elevations, dynamic clearance and a boarding accessibility assessment
+remain open.
+[TfL upgrade](https://tfl.gov.uk/info-for/media/press-releases/2022/may/mayor-re-opens-bank-branch-of-northern-line-to-new-spacious-underground-platform-and-concourse) ·
+[Planning Guide §3.11](https://foi.tfl.gov.uk/FOI-0523-2122/SPSG%202012_Redacted.pdf) ·
+[S1156 A11 §§5.3 and 11.3](https://foi.tfl.gov.uk/FOI-0539-2425/S1156_Redacted.pdf)
+
+TfL records conversion of the former southbound tunnel into a concourse
+and four cross-passages to the new platform. The former edge anchors the
+converted gallery. The gallery width, passage locations and cross-sections
+are recipe fits. Mouths of 3.20 m allow for skew at the ends while retaining
+3 m along the measured passage interiors. The model joins both floors at
+the same elevation. The draft plan shows a 79 mm difference between the
+new platform and the converted concourse. Surface entrances and other
+platforms still need their own connections.
+[TfL updated station layout, figure 1](https://content.tfl.gov.uk/eqia-bank-blockade-2022.pdf) ·
+[TfL platform plan 9402](https://content.tfl.gov.uk/bscu-twao-planningdirectiondrawings.pdf)
+
+The northbound platform projects the ends of
+[310008920](https://www.openstreetmap.org/way/310008920) onto the track
+that contains stop 5183300153. The 107.75 m longitudinal extent follows
+the mapped edge. A 765 mm offset from the running edge clears the sampled
+static vehicle at the curved end. The trial 705 mm offset interfered
+there. OSM footways [569024788](https://www.openstreetmap.org/way/569024788)
+and [569024792](https://www.openstreetmap.org/way/569024792) join the
+platform to the converted gallery. Their apertures follow the mapped
+alignments with selected dimensions. The two modeled rail beds share
+an estimated datum to match the adjoining floors. TfL shows several
+additional openings and stairs. The survey elevations, other transfers,
+surface access and dynamic boarding clearance remain open.
+[TfL figure 4.1](https://content.tfl.gov.uk/bscu-twao-envstatement-esfiguresvolume.pdf)
+
+[`tsing-ma-suspension.json`](tsing-ma-suspension.json) supplies `suspension_designs`
+to `render_png` for the two Tsing Ma development cases. OpenFreeMap preserves
+the outline ID. The pinned original OSM way supplies the suspension tag. Its
+outline and the published span dimensions place the cable saddles in one
+geographic profile. The profile supplies the same minimum deck underside in
+both crops. The cable elevations and pier sections are procedural estimates.
+The two deck levels share their cable and tower assembly. Use the existing
+road, rail and water contacts for clearance checks under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

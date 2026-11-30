@@ -4,21 +4,717 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.transport.bridge_approaches import BridgeApproach, MappedBridgeRamp
+from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
+from outshine.transport.rail_parameters import BALLAST_DEPTH
+from outshine.transport.road_bridges import _lower_routes
+from outshine.transport.stacked_bridge_feeders import (
+    BridgeFeeder,
+    _feeders_clear,
+    fit_feeders_over_rails,
+)
+from outshine.transport.surface import close_surface
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.transport.viaducts import (
     LOWER_CLEARANCE,
     SLAB_DEPTH,
+    VEHICLE_CLEARANCE_M,
     draw_viaduct,
     local_viaducts,
     viaduct_columns,
 )
-from outshine.world.mesh import Meshes, assemble
+from outshine.world.mesh import Meshes, assemble, terrain_grid
+from outshine.world.road_terrain import metres_at
+from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_split_ground_approach_does_not_require_clearance_under_itself(self):
+        mouth = shapely.Point(0, 0)
+        approach = shapely.LineString([(0, 0), (10, 0), (26, 0)])
+        split = shapely.LineString([(10, 0), (40, 0)])
+        crossing = shapely.LineString([(20, -12), (20, 12)])
+        available = shapely.box(12, -3.5, 26, 3.5)
+        rules = tuple(
+            _lower_routes(
+                available,
+                (mouth,),
+                (approach,),
+                ((split, {"class": "trunk"}), (crossing, {"class": "minor"})),
+            )
+        )
+        [(floor, clearance, _)] = rules
+        self.assertTrue(floor.covers(shapely.Point(20, 0)))
+        self.assertEqual(clearance, VEHICLE_CLEARANCE_M)
+        self.assertFalse(floor.covers(shapely.Point(14, 0)))
+
+    def test_shared_bridge_landing_retains_clearance_for_unjoined_roads_and_rails(self):
+        junction = shapely.Point(0, 0)
+        landing = shapely.box(-3, -3, 3, 3)
+        connected = shapely.LineString([(-12, 0), (0, 0), (12, 0)])
+        separate = shapely.LineString([(0, -12), (0, 12)])
+        walk = shapely.LineString([(-12, 1), (12, 1)])
+        rail = shapely.LineString([(-12, 2), (12, 2)])
+        features = [
+            (connected, {"class": "primary"}),
+            (separate, {"class": "minor"}),
+            (walk, {"class": "path"}),
+            (rail, {"class": "rail"}),
+        ]
+        rules = tuple(
+            _lower_routes(
+                shapely.box(-8, -8, 8, 8),
+                (),
+                (),
+                features,
+                landings=((junction, landing),),
+            )
+        )
+        road, crossing, path, railway = rules
+        self.assertFalse(road[0].covers(junction))
+        self.assertTrue(crossing[0].covers(junction))
+        self.assertFalse(path[0].covers(shapely.Point(0, 1)))
+        self.assertTrue(path[0].covers(shapely.Point(4, 1)))
+        self.assertTrue(railway[0].covers(shapely.Point(0, 2)))
+        self.assertEqual(railway[1], LOWER_CLEARANCE["rail"])
+
+    def test_crossing_bridge_ramps_need_vehicle_clearance_across_both_lanes(self):
+        def approach(bounds, elevation, grade=0.0):
+            footprint = shapely.box(*bounds)
+            xy = np.asarray(footprint.exterior.coords)[:-1]
+            top = Mesh(
+                np.c_[xy, elevation + grade * xy[:, 1]],
+                np.array([[0, 1, 2], [0, 2, 3]]),
+            )
+            return SimpleNamespace(footprint=footprint, top=top, slab_depth=0.5)
+
+        lower = approach((-15, -3, 15, 3), 0.0)
+        bounds = (-2, -10, 2, 10)
+        upper = approach(bounds, VEHICLE_CLEARANCE_M + 0.6)
+        self.assertTrue(_feeders_clear(lower, upper))
+        self.assertTrue(_feeders_clear(upper, lower))
+        self.assertFalse(
+            _feeders_clear(lower, approach(bounds, VEHICLE_CLEARANCE_M + 0.6, 0.1))
+        )
+
+    def test_ramp_keeps_ground_ties_and_clears_the_generated_rail(self):
+        source, (lower, upper) = self._elevated_ramp()
+        footprint = shapely.box(-210, -3, -60, 3)
+        bed = shapely.box(-142, -15, -138, 15)
+        head = shapely.box(-140.05, -10, -139.95, 10)
+        joins = tuple(shapely.LineString([(end, -3), (end, 3)]) for end in (-210, -60))
+        axis = shapely.LineString([(-210, 0), (-60, 0)])
+        top = patch_mesh(footprint, lambda xy: np.full(len(xy), 6.0), np.zeros(2), 3.0)
+        rail = patch_mesh(head, lambda xy: np.full(len(xy), 1.5), np.zeros(2), 3.0)
+        feeder = BridgeFeeder(
+            footprint,
+            footprint,
+            shapely.Polygon(),
+            joins,
+            top,
+            close_surface(top, 0.5),
+            np.empty((0, 4, 3)),
+            source_layer=3,
+            source_axis=axis,
+            supports=((np.array([-140, 0]), bed),),
+            slab_depth=0.5,
+            seed=top,
+            axes=(axis,),
+            grades=np.array([0.1]),
+            lower_routes=(),
+        )
+        upper = replace(upper, shore_approaches=(feeder,))
+        formations = (
+            (
+                SimpleNamespace(footprint=bed),
+                (("rail head", rail.vertices, rail.triangles),),
+            ),
+        )
+        revisions, unresolved = fit_feeders_over_rails(
+            source, (lower, upper), formations, *terrain_grid(source, 265)
+        )
+        self.assertFalse(unresolved)
+        (revised,) = revisions[id(upper)].shore_approaches
+        self.assertFalse(revised.supports)
+        np.testing.assert_allclose(
+            revised.heights([[-210, 0], [-60, 0]]), 6.0, atol=2e-6
+        )
+        xy = np.c_[np.full(19, -140), np.linspace(-3, 3, 19)]
+        self.assertGreaterEqual(revised.soffit(xy).min() - 1.5, LOWER_CLEARANCE["rail"])
+
+    @staticmethod
+    def _elevated_ramp(crossing=None):
+        mouth = (-50, 0)
+        terminal = (-220, 0)
+        travel = {"class": "primary", "oneway": 1}
+        bridge = {"brunnel": "bridge"}
+        ramp = shapely.LineString([mouth, terminal])
+        ground = shapely.LineString([terminal, (-290, 0)])
+        approach = BridgeApproach(np.asarray(ground.coords), False, True)
+        height = lambda xy: np.zeros(len(xy))
+        source = SimpleNamespace(
+            height=height,
+            lat=0.0,
+            lon=0.0,
+            datum=0.0,
+            metres=metres_at(0.0),
+            road_bridge_ramps={
+                (3, mouth): MappedBridgeRamp(
+                    np.asarray(ramp.coords), 1, approach, False, True
+                )
+            },
+            road_bridge_context=({(1, terminal): approach}, [(ground, travel)]),
+            features=[
+                ("water", shapely.box(-20, -60, 125, 60), {"class": "river"}),
+                (
+                    "transportation",
+                    shapely.box(-50, -12, 120, 12),
+                    bridge | {"class": "bridge", "layer": 2},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(125, 0), mouth]),
+                    bridge | travel | {"layer": 2},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(125, 0), mouth]),
+                    bridge | travel | {"layer": 3},
+                ),
+                ("transportation", ramp, bridge | travel | {"layer": 1}),
+                ("transportation", ground, travel),
+            ],
+        )
+        if crossing is not None:
+            source.features.append(("transportation", crossing, travel))
+            source.road_bridge_context[1].append((crossing, travel))
+        extent = shapely.box(-265, -265, 265, 265)
+        return source, local_viaducts(source.features, extent, height)
+
+    def test_elevated_ramp_owns_the_surface_between_the_upper_deck_and_ground(self):
+        source, (lower, upper) = self._elevated_ramp()
+        world = assemble(source, 265, (lower, upper))
+        for x in (-125, -190):
+            heights = support_height(world["road"], (x, 0))
+            self.assertGreater(heights.min(), 0.05)
+            self.assertLess(heights.max(), upper.elevation)
+        self.assertAlmostEqual(
+            support_height(world["road"], (-225, 0)).max(), 0.0, delta=0.1
+        )
+        at_mouth = support_height(world["road"], (-50.5, 0))
+        self.assertAlmostEqual(at_mouth.max(), upper.elevation, delta=0.051)
+        self.assertAlmostEqual(support_height(world["road"], (-246, 0)).max(), 0.0)
+        rail = indexed_surface_elevations(world["bridge metal"])
+        xy = np.array([[-125.0, -1.67], [-125.0, 1.67]])
+        asphalt = indexed_surface_elevations(world["road"])(xy)
+        np.testing.assert_allclose(rail(xy) - asphalt, 1.05, atol=0.05)
+
+    def test_shallow_bridge_ramp_preserves_the_road_clearance_below(self):
+        crossing = shapely.LineString([(-185, -45), (-185, 45)])
+        source, (lower, upper) = self._elevated_ramp(crossing)
+        source.features.append(
+            (
+                "transportation",
+                shapely.box(-220, -4, -50, 4),
+                {"class": "bridge", "brunnel": "bridge", "layer": 1},
+            )
+        )
+        world = assemble(source, 265, (lower, upper))
+        levels = support_height(world["road"], (-185, 0))
+        soffit = support_height(world["bridge deck"], (-185, 0)).min()
+        self.assertEqual(len(np.unique(levels.round(5))), 2)
+        self.assertAlmostEqual(levels.min(), 0.0, delta=0.05)
+        self.assertAlmostEqual(levels.max() - soffit, 0.5, places=5)
+        self.assertGreaterEqual(soffit - levels.min(), VEHICLE_CLEARANCE_M)
+        xy = np.array([[-185.0, -1.67], [-185.0, 1.67]])
+        girders = indexed_surface_elevations(world["bridge metal"])(xy)
+        asphalt = indexed_surface_elevations(world["road"])(xy)
+        np.testing.assert_allclose(girders - asphalt, 1.05, atol=0.05)
+
+    def test_stacked_road_joins_land_without_blocking_a_lower_cross_street(self):
+        span = shapely.box(-80, -14, 100, 14)
+        mouth = (-80, 0)
+        approach = shapely.LineString([(-200, 0), mouth])
+        transverse = shapely.LineString([(-65, -40), (-65, 40)])
+        road = {"class": "primary", "oneway": 1}
+        lower_way = shapely.LineString([mouth, (110, 0)])
+        bridge = {"brunnel": "bridge"}
+        ground = lambda xy: np.zeros(len(xy))
+        context = [(approach, road), (transverse, road)]
+        source = SimpleNamespace(
+            height=ground,
+            lat=0.0,
+            lon=0.0,
+            datum=0.0,
+            metres=metres_at(0.0),
+            road_bridge_context=(
+                {(2, mouth): BridgeApproach(np.array([mouth, (-200, 0)]), True, False)},
+                context,
+            ),
+            features=[
+                ("water", shapely.box(-20, -70, 110, 70), {"class": "river"}),
+                ("transportation", span, bridge | {"class": "bridge", "layer": 2}),
+                ("transportation", lower_way, bridge | road | {"layer": 2}),
+                ("transportation", lower_way, bridge | road | {"layer": 3}),
+                *(("transportation", shape, tags) for shape, tags in context),
+            ],
+        )
+        decks = local_viaducts(
+            source.features, shapely.box(-190, -190, 190, 190), ground
+        )
+        world = assemble(source, 190, decks)
+        samples = [
+            support_height(world["road"], (x, 0)).min()
+            for x in (-176, -174, -140, -100, -81, -79)
+        ]
+        self.assertAlmostEqual(samples[0], 0.0)
+        self.assertGreater(samples[2], 0.0)
+        self.assertLess(abs(samples[4] - samples[5]), 0.2)
+        crossing = support_height(world["road"], (-65, 0))
+        self.assertAlmostEqual(crossing.min(), 0.0)
+        slab = support_height(world["bridge deck"], (-65, 0))
+        self.assertGreaterEqual(slab[slab > 0].min(), VEHICLE_CLEARANCE_M - 1e-6)
+
+    def test_relayered_shore_road_and_cycleway_reach_their_ground_routes(self):
+        mouth = (52, -2)
+        terminal = (145, -2)
+        lower_road = shapely.LineString([(-100, -2), mouth])
+        relay = shapely.LineString([mouth, terminal])
+        ground_road = shapely.LineString([terminal, (258, -2)])
+        crossing = shapely.LineString([(91, -32), (91, 32)])
+        road = {"class": "primary", "oneway": 1}
+        cycleway = {"class": "path", "subclass": "cycleway", "foot": "no"}
+        bridge = {"brunnel": "bridge"}
+        contact = BridgeApproach(np.asarray(ground_road.coords), False, True)
+        cycle_mouth, cycle_portal = (52, 8), (190, 8)
+        cycle_ramp = shapely.LineString([cycle_mouth, cycle_portal])
+        ground_cycleway = shapely.LineString([cycle_portal, (258, 8)])
+        cycle_contact = BridgeApproach(np.asarray(ground_cycleway.coords), True, True)
+        height = lambda xy: np.zeros(len(xy))
+        source = SimpleNamespace(
+            height=height,
+            lat=0.0,
+            lon=0.0,
+            datum=0.0,
+            metres=metres_at(0.0),
+            road_bridge_context=(
+                {(1, terminal): contact},
+                [(ground_road, road), (crossing, road), (ground_cycleway, cycleway)],
+            ),
+            road_bridge_ramps={
+                (2, mouth): MappedBridgeRamp(
+                    np.asarray(relay.coords), 1, contact, False, True
+                )
+            },
+            active_bridge_ramps={
+                "bicycle": {
+                    (2, cycle_mouth): MappedBridgeRamp(
+                        np.asarray(cycle_ramp.coords), 1, cycle_contact, True, True
+                    )
+                }
+            },
+            features=[
+                ("water", shapely.box(-95, -45, 0, 45), {"class": "river"}),
+                (
+                    "transportation",
+                    shapely.box(-100, -12, 250, 12),
+                    bridge | {"class": "bridge", "layer": 2},
+                ),
+                ("transportation", lower_road, bridge | road | {"layer": 2}),
+                ("transportation", relay, bridge | road | {"layer": 1}),
+                (
+                    "transportation",
+                    shapely.LineString([(-100, -2), (250, -2)]),
+                    bridge | road | {"layer": 3},
+                ),
+                ("transportation", ground_road, road),
+                ("transportation", crossing, road),
+                (
+                    "transportation",
+                    shapely.LineString([(-100, 8), cycle_mouth]),
+                    bridge | cycleway | {"layer": 2},
+                ),
+                ("transportation", cycle_ramp, bridge | cycleway | {"layer": 1}),
+                ("transportation", ground_cycleway, cycleway),
+            ],
+        )
+        lower, upper = local_viaducts(
+            source.features, shapely.box(-265, -265, 265, 265), height
+        )
+        world = assemble(source, 260, (lower, upper))
+        at_crossing = np.unique(support_height(world["road"], (91, -2)).round(5))
+        self.assertEqual(len(at_crossing), 3)
+        self.assertGreaterEqual(
+            at_crossing[1] - at_crossing[0] - SLAB_DEPTH, VEHICLE_CLEARANCE_M
+        )
+        self.assertLess(at_crossing[1], upper.elevation)
+        self.assertAlmostEqual(support_height(world["road"], (215, -2)).min(), 0.0)
+        paving = indexed_surface_elevations(world["paving"])
+        points = np.column_stack((np.arange(141, 249), np.full(108, 8)))
+        profile = paving(points)
+        self.assertTrue(np.isfinite(profile).all())
+        self.assertTrue(np.all(abs(np.diff(profile)) <= 0.08001))
+        self.assertGreater(profile[0], 0.05)
+        for x in np.linspace(cycle_portal[0] - 0.25, cycle_portal[0] + 0.25, 11):
+            guards = support_height(world["bridge metal"], (x, cycle_portal[1]))
+            self.assertFalse(
+                np.any((guards > profile[49]) & (guards < profile[49] + 2.7))
+            )
+        ground_cycle = support_height(world["sidewalk"], (257, 8))
+        self.assertAlmostEqual(ground_cycle.max(), 0.0, delta=0.04)
+
+    def test_transverse_tower_keeps_both_deck_envelopes_open(self):
+        span = shapely.box(-45, -15, 45, 15)
+        tower = shapely.box(-2.5, -14.5, 2.5, 14.5)
+        house = shapely.box(12, 6, 18, 14)
+        bridge = {"brunnel": "bridge", "layer": 2}
+        height = lambda xy: np.zeros(len(xy))
+        source = SimpleNamespace(
+            height=height,
+            lat=0.0,
+            lon=0.0,
+            datum=0.0,
+            metres=metres_at(0.0),
+            features=[
+                ("water", shapely.box(-50, -40, 50, 40), {"class": "river"}),
+                ("transportation", span, bridge | {"class": "bridge"}),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(-52, 0), (52, 0)]),
+                        bridge | {"class": "primary", "layer": level},
+                    )
+                    for level in (2, 3)
+                ),
+                ("building", tower, {"render_height": 40}),
+                ("building", house, {"render_height": 13}),
+            ],
+        )
+        extent = shapely.box(-40, -40, 40, 40)
+        lower, upper = local_viaducts(source.features, extent, height)
+        world = assemble(source, 40, (lower, upper))
+        for x in (-2, 0, 2):
+            np.testing.assert_allclose(
+                np.unique(support_height(world["road"], (x, 0)).round(8)),
+                [lower.elevation, upper.elevation],
+            )
+            soffits = support_height(world["bridge deck"], (x, 0))
+            self.assertAlmostEqual(
+                min(z for z in soffits if z > upper.elevation) - upper.elevation,
+                VEHICLE_CLEARANCE_M,
+            )
+            self.assertEqual(
+                indexed_surface_elevations(world["bridge deck"])(np.array([[x, 13.0]]))[
+                    0
+                ],
+                40.5,
+            )
+        self.assertAlmostEqual(support_height(world["roof"], (15, 10)).max(), 13.5)
+
+    def test_truss_connects_mapped_towers_outside_the_render_crop(self):
+        span = shapely.box(-45, -15, 45, 15)
+        bridge = {"brunnel": "bridge", "layer": 2}
+        height = lambda xy: np.zeros(len(xy))
+        source = SimpleNamespace(
+            height=height,
+            lat=0.0,
+            lon=0.0,
+            datum=0.0,
+            metres=metres_at(0.0),
+            features=[
+                ("water", shapely.box(-55, -40, 55, 40), {"class": "river"}),
+                ("transportation", span, bridge | {"class": "bridge"}),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(-52, 0), (52, 0)]),
+                        bridge | {"class": "primary", "layer": level},
+                    )
+                    for level in (2, 3)
+                ),
+                *(
+                    (
+                        "building",
+                        shapely.box(x - 2.5, -14.5, x + 2.5, 14.5),
+                        {"render_height": 50},
+                    )
+                    for x in (-30, 30)
+                ),
+            ],
+        )
+        decks = local_viaducts(source.features, shapely.box(-40, -40, 40, 40), height)
+        lower, upper = decks
+        world = assemble(source, 22, decks)
+        for x in (-10, 10):
+            road = support_height(world["road"], (x, 0))
+            np.testing.assert_allclose(
+                np.unique(road.round(8)), [lower.elevation, upper.elevation]
+            )
+            steel = support_height(world["bridge metal"], (x, 0))
+            structure = steel[steel > upper.elevation]
+            self.assertGreater(len(structure), 0)
+            self.assertGreaterEqual(
+                structure.min() - upper.elevation, VEHICLE_CLEARANCE_M
+            )
+
+    def test_stacked_crossing_joins_mapped_fragments_at_the_dry_approach(self):
+        span = shapely.box(-40, -10, 80, 10)
+        approach = shapely.box(-115, -20, -35, 20)
+        outline = {"class": "bridge", "brunnel": "bridge", "id": 1, "layer": 2}
+        road = {"class": "minor", "brunnel": "bridge"}
+        routes = [
+            (
+                "transportation",
+                shapely.LineString([(-115, 0), (80, 0)]),
+                road | {"layer": level},
+            )
+            for level in (2, 3)
+        ]
+        features = [
+            ("water", shapely.box(0, -50, 50, 50), {"class": "river"}),
+            ("transportation", span, outline),
+            (
+                "transportation",
+                shapely.LineString([(20, -50), (20, 50)]),
+                {"class": "ferry"},
+            ),
+            *routes,
+            (
+                "transportation",
+                shapely.LineString([(-110, 4), (-45, 4)]),
+                road | {"layer": 1},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(-110, 7), (-45, 7)]),
+                {
+                    "class": "transit",
+                    "subclass": "subway",
+                    "brunnel": "bridge",
+                    "layer": 2,
+                },
+            ),
+        ]
+        extent = shapely.box(-130, -50, 90, 50)
+        height = lambda xy: np.zeros(len(xy))
+        base = local_viaducts(features, extent, height)
+        joined = local_viaducts(
+            [*features, ("transportation", approach, outline)], extent, height
+        )
+        self.assertEqual([deck.outline_layer for deck in joined], [2, 3])
+        self.assertFalse(joined[0].tracks)
+        points = np.array([[-55.0, 0.0], [-39.0, 0.0], [20.0, 0.0]])
+        for original, continuous in zip(base, joined, strict=True):
+            self.assertTrue(continuous.footprint.equals(span.union(approach)))
+            self.assertTrue(continuous.pavement.covers(shapely.LineString(points)))
+            np.testing.assert_allclose(continuous.height(points), original.elevation)
+
+    def test_overlapping_mapped_water_decks_keep_road_rail_and_ferry_envelopes(self):
+        outline = shapely.box(-50, -10, 50, 10)
+        road = {"class": "minor", "brunnel": "bridge", "oneway": 1}
+        tracks = {
+            "class": "transit",
+            "subclass": "subway",
+            "brunnel": "bridge",
+            "layer": 2,
+        }
+        line = lambda y: shapely.LineString([(-55, y), (55, y)])
+        ferry = shapely.LineString([(0, -40), (0, 40)])
+        source = SimpleNamespace(
+            lat=0.0,
+            lon=0.0,
+            datum=0.0,
+            metres=metres_at(0.0),
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("water", shapely.box(-60, -42, 60, 42), {"class": "ocean"}),
+                (
+                    "transportation",
+                    outline,
+                    {"class": "bridge", "brunnel": "bridge", "layer": 2},
+                ),
+                ("transportation", ferry, {"class": "ferry"}),
+                ("transportation", line(0), tracks),
+                *(
+                    ("transportation", line(y), road | {"layer": level})
+                    for y in (-4, 4)
+                    for level in (2, 3)
+                ),
+            ],
+        )
+        extent = shapely.box(-30, -30, 30, 30)
+        lower, upper = local_viaducts(source.features, extent, source.height)
+        self.assertEqual((lower.outline_layer, upper.outline_layer), (2, 3))
+        self.assertEqual(len(lower.tracks), 1)
+        world = assemble(source, 30, (lower, upper))
+        for x in (-20.0, 0.0, 20.0):
+            self.assertGreaterEqual(
+                lower.soffit(np.array([[x, 0.0]]))[0], outline.area / lower.length
+            )
+            np.testing.assert_allclose(
+                np.unique(support_height(world["road"], (x, 4)).round(8)),
+                [lower.elevation, upper.elevation],
+            )
+            rail = support_height(world["rail head"], (x, 0.7535)).max()
+            self.assertGreaterEqual(upper.soffit(np.array([[x, 0.0]]))[0] - rail, 5.4)
+        steel = np.asarray(world["bridge metal"][0])
+        self.assertTrue(
+            np.any(
+                (steel[:, 2] > lower.elevation + 2.0) & (steel[:, 2] < upper.elevation)
+            )
+        )
+
+    def test_mapped_side_stair_opens_the_guard_only_after_a_deck_fit(self):
+        outline = shapely.box(-20, -4, 20, 4)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        steps = {"class": "path", "subclass": "steps", "surface": "paved"}
+        features = [
+            ("transportation", outline, bridge | {"class": "bridge"}),
+            (
+                "transportation",
+                shapely.LineString([(-25, 0), (25, 0)]),
+                bridge | {"class": "minor"},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(-25, -3.1), (25, -3.1)]),
+                bridge | {"class": "path", "subclass": "footway"},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(12, -11), (12, 11)]),
+                {"class": "minor"},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(-5, -24), (-5, -2.8)]),
+                steps,
+            ),
+        ]
+        source = SimpleNamespace(features=features, height=lambda xy: np.zeros(len(xy)))
+        extent = shapely.box(-29, -29, 29, 29)
+        decks = local_viaducts(source.features, extent, source.height)
+        (deck,) = decks
+        mesh = assemble(source, 29, decks)
+        (access,) = mesh.viaduct_stairs
+        heights = access.flight.heights
+        self.assertLessEqual(np.diff(heights).max(), 0.20)
+        self.assertLessEqual(np.count_nonzero(np.diff(heights)), 36)
+        self.assertEqual(access.flight.ports[0].elevation, 0.0)
+        mouth = np.linspace(*np.asarray(access.mouth_edge.coords), num=11)[1:-1]
+        np.testing.assert_allclose(
+            indexed_surface_elevations(mesh[access.flight.material])(mouth),
+            deck.height(mouth),
+        )
+        guard = indexed_surface_elevations(mesh["bridge metal"])
+        self.assertTrue(np.isneginf(guard(np.array([[-5, -3.92]])))[0])
+        self.assertAlmostEqual(guard(np.array([[-7, -3.92]]))[0], heights[-1] + 1.05)
+        features[-1] = (
+            "transportation",
+            shapely.LineString([(-5, -24), (-5, -4.5)]),
+            steps,
+        )
+        detached = assemble(source, 29, decks)
+        self.assertFalse(detached.viaduct_stairs)
+        guard = indexed_surface_elevations(detached["bridge metal"])
+        self.assertAlmostEqual(guard(np.array([[-5, -3.92]]))[0], heights[-1] + 1.05)
+        features[-1] = (
+            "transportation",
+            shapely.LineString([(-5, -24), (-5, -2.8)]),
+            steps,
+        )
+        features.append(
+            (
+                "transportation",
+                shapely.LineString([(-5, -2.8), (-8, 3)]),
+                {"class": "path", "subclass": "footway"},
+            )
+        )
+        self.assertFalse(assemble(source, 29, decks).viaduct_stairs)
+
+    def test_guards_follow_stepped_edges_and_leave_connected_mouths_open(self):
+        outline = shapely.Polygon(
+            [(-15, -5), (0, -5), (0, -7), (7, -7), (7, -5), (15, -5), (15, 5), (-15, 5)]
+        )
+        bridge = {"brunnel": "bridge", "layer": 1}
+        features = [
+            ("transportation", outline, bridge | {"class": "bridge"}),
+            (
+                "transportation",
+                shapely.LineString([(-18, 0), (18, 0)]),
+                bridge | {"class": "secondary"},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(2, -12), (2, 12)]),
+                {"class": "minor"},
+            ),
+        ]
+        ground = lambda xy: np.zeros(len(xy))
+        [deck] = local_viaducts(features, shapely.box(-20, -20, 20, 20), ground)
+        approach = SimpleNamespace(
+            span=deck,
+            mouth_edge=shapely.LineString([(-5, 5), (-3, 5)]),
+            deck_contact=shapely.box(-5, 4, -3, 5),
+        )
+        mesh = Meshes()
+        draw_viaduct(mesh, deck, ground, (approach,))
+        guard = indexed_surface_elevations(mesh["bridge metal"])
+        defended = np.array(
+            [[0.08, -6], [0.08, -4.92], [0.08, -6.92], [6.92, -6], [0, 4.92]]
+        )
+        np.testing.assert_allclose(guard(defended), deck.height(defended) + 1.05)
+        openings = np.array([[-14.92, 0], [14.92, 0], [-4, 4.92]])
+        self.assertTrue(np.isneginf(guard(openings)).all())
+
+    def test_shared_road_deck_carries_rail_without_narrowing_the_lanes(self):
+        outline = shapely.box(-44, -8, 44, 8)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        rail = bridge | {"class": "rail", "subclass": "rail", "gauge": 1000}
+        roads = bridge | {"class": "minor", "oneway": 1}
+        paths = bridge | {"class": "path", "subclass": "footway"}
+        axis = lambda start, stop, y: shapely.LineString([(start, y), (stop, y)])
+        shapes = [
+            (outline, bridge | {"class": "bridge"}),
+            (axis(-48, 48, 0), rail),
+            (axis(-21, 44, 0.03), rail),
+            *((axis(-48, 48, y), roads) for y in (-2.9, 2.9)),
+            *((axis(-48, 48, y), paths) for y in (-5.5, 5.5)),
+            (shapely.LineString([(0, -15), (0, 15)]), {"class": "minor"}),
+        ]
+        source = SimpleNamespace(
+            features=[("transportation", geometry, tags) for geometry, tags in shapes],
+            height=lambda xy: 0.02 * xy[:, 0],
+        )
+        extent = shapely.box(-38, -38, 38, 38)
+        [deck] = local_viaducts(source.features, extent, source.height)
+        self.assertEqual(len(deck.tracks), 1)
+        self.assertEqual(deck.tracks[0].recipe.gauge_m, 1.0)
+        world = assemble(source, 38, [deck])
+        stations = np.linspace(-37, 37, 41)
+        expected = lambda xy: deck.height(xy) + BALLAST_DEPTH
+        bed = indexed_surface_elevations(world["rail ballast"])
+        strip = lambda y: np.c_[stations, np.full(len(stations), y)]
+        np.testing.assert_allclose(bed(strip(0)), expected(strip(0)), atol=3e-6)
+        head = indexed_surface_elevations(world["rail head"])
+        rise = RAIL_TOP_ABOVE_BED * np.sqrt(1 + deck.grade**2)
+        for y in (-0.536, 0.536):
+            np.testing.assert_allclose(
+                head(strip(y)), expected(strip(y)) + rise, atol=3e-6
+            )
+        road = indexed_surface_elevations(world["road"])
+        for y in (-4.26, -1.54, 1.54, 4.26):
+            np.testing.assert_allclose(road(strip(y)), deck.height(strip(y)), atol=3e-6)
+        paving = indexed_surface_elevations(world["paving"])
+        for y in (-5.5, 5.5):
+            np.testing.assert_allclose(
+                paving(strip(y)), deck.height(strip(y)), atol=3e-6
+            )
+
     def test_outline_only_deck_and_unfitted_upper_walk_keep_the_rail_clear(self):
         footprint = shapely.box(-40, -8, 40, 8)
         rail = shapely.LineString([(0, -29), (0, 29)])

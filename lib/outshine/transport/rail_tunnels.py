@@ -12,7 +12,11 @@ from shapely.ops import substring
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_crop import crop_triangles
-from outshine.geometry.sampling import SurfaceSampler
+from outshine.geometry.sampling import (
+    SURFACE_FACE_LIMIT,
+    SURFACE_QUERY_LIMIT,
+    SurfaceSampler,
+)
 from outshine.terrain.ground_surface import clip_route_areas, terrain_triangles
 from outshine.terrain.lattice import axes, corridor_lattice, terrain_height
 
@@ -27,8 +31,10 @@ from .rail_approaches import (
     RAIL_CONTACT_TOLERANCE_M as CONTACT_TOLERANCE_M,
 )
 from .rail_ballast import RailBoreConnection
-from .rail_hardware import RailRecipe, bake_rail_sleepers, build_rail_hardware
+from .rail_design import DEFAULT_RAIL_DESIGN, RailDesign, default_rail_design
+from .rail_hardware import RailRecipe, build_rail_hardware, rail_hardware_sections
 from .rail_routes import ground_rail_extensions, surface_rail_courses
+from .rail_tunnel_floor import fit_context_floor
 from .rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
     MINIMUM_TURN_RADIUS_M,
@@ -66,6 +72,7 @@ class RailTunnel:
     retained_ends: tuple[tuple[int, shapely.LineString], ...] = ()
     clip_bounds: tuple[float, float, float, float] | None = None
     covered_footprint: shapely.Geometry | None = None
+    enclosures: tuple[shapely.Polygon, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +91,7 @@ class RailTie:
 class RailAlignment:
     axis: shapely.LineString
     ties: tuple[RailTie, RailTie]
+    design: RailDesign = DEFAULT_RAIL_DESIGN
 
     @property
     def replaced(self):
@@ -102,7 +110,7 @@ class RailAlignment:
         )
 
 
-def tunnel_alignments(graph, project, courses):
+def tunnel_alignments(graph, project, courses, *, include_ways=False):
     portals = {
         portal.structure: (portal.ground, portal.ground_next)
         for portal in graph.portals
@@ -124,7 +132,7 @@ def tunnel_alignments(graph, project, courses):
                     )
                     leads[key].add(shapely.LineString(project(*positions.T)))
     connections = defaultdict(set)
-    tunnel_parts = defaultdict(set)
+    tunnel_parts = defaultdict(lambda: defaultdict(set))
     for path in graph.paths:
         if (
             path.attributes.domain[0] != "rail"
@@ -139,16 +147,16 @@ def tunnel_alignments(graph, project, courses):
         if line.length <= CONTACT_TOLERANCE_M:
             continue
         domain = path.attributes.domain
-        tunnel_parts[domain].add(shapely.normalize(line))
+        tunnel_parts[domain][shapely.normalize(line)].add(path.source[1])
         for node, point in zip(
             (path.nodes[0], path.nodes[-1]), positions[[0, -1]], strict=True
         ):
             if node in portals:
                 connections[domain, tuple(point)].update(leads[portals[node]])
     for domain, parts in sorted(tunnel_parts.items()):
-        merged = shapely.line_merge(
-            shapely.MultiLineString(sorted(parts, key=lambda x: x.wkb))
-        )
+        lines = sorted(parts, key=lambda x: x.wkb)
+        merged = shapely.line_merge(shapely.MultiLineString(lines))
+        index = shapely.STRtree(lines) if include_ways else None
         for axis in sorted(shapely.get_parts(merged), key=lambda x: x.wkb):
             if axis.is_ring or not axis.is_simple:
                 continue
@@ -157,7 +165,16 @@ def tunnel_alignments(graph, project, courses):
                 for point in (axis.coords[0], axis.coords[-1])
             ]
             if all(len(end) == 1 for end in ends):
-                yield axis, tuple(next(iter(end)) for end in ends)
+                leads = tuple(next(iter(end)) for end in ends)
+                if index is None:
+                    yield axis, leads
+                else:
+                    ways = {
+                        way
+                        for part in index.query(axis, predicate="covers")
+                        for way in parts[lines[part]]
+                    }
+                    yield axis, leads, ways
 
 
 def _replacement_tie(lead, index, formation, *, retained=None):
@@ -255,17 +272,20 @@ def _retained_tie(lead, index, formation, points):
     )
 
 
-def _matching_formation(lead, formations):
+def _matching_formation(lead, formations, gauge_m=DEFAULT_RAIL_DESIGN.track.gauge_m):
     replacements = [
         tie
         for i, formation in enumerate(formations)
-        if not formation.running_axes
+        if formation.gauge_m == gauge_m
+        and not formation.running_axes
         and (tie := _replacement_tie(lead, i, formation)) is not None
     ]
     if replacements:
         return replacements[0] if len(replacements) == 1 else None
     choices = []
     for i, formation in enumerate(formations):
+        if formation.gauge_m != gauge_m:
+            continue
         axes = formation.running_axes or (shapely.LineString(formation.centreline),)
         contacts = {}
         for axis in axes:
@@ -379,11 +399,11 @@ def _deck_ports(graph, project, decks, approaches):
     return ports
 
 
-def _matching_tie(lead, formations, deck_ports):
+def _matching_tie(lead, formations, deck_ports, design=DEFAULT_RAIL_DESIGN):
     choice = deck_ports.get(lead.coords[-1], ())
     if not choice:
-        return _matching_formation(lead, formations)
-    if len(choice) != 1:
+        return _matching_formation(lead, formations, design.track.gauge_m)
+    if len(choice) != 1 or design.track != DEFAULT_RAIL_DESIGN.track:
         return None
     ((elevation, tangent, cap, ground_next, bed),) = choice
     if not lead.dwithin(ground_next, CONTACT_TOLERANCE_M):
@@ -394,46 +414,80 @@ def _matching_tie(lead, formations, deck_ports):
     return RailTie(None, elevation + BALLAST_DEPTH, 0.0, approach, cap, bed)
 
 
-def _track_hardware(bore):
+def _track_hardware(bore, recipe=DEFAULT_RAIL_DESIGN.track):
     count, width = bore.points.shape[:2]
-    ends = bore.points[:, [0, -1]]
-    centres = ends.mean(axis=1)[:, :2]
-    hardware, _ = build_rail_hardware(centres, 0)
-    if hardware is None:
+    centres = bore.points[:, [0, -1], :2].mean(axis=1)
+    stations = np.r_[0, np.cumsum(np.linalg.norm(np.diff(centres, axis=0), axis=1))]
+    reach = np.hypot(recipe.sleeper_length_m, recipe.sleeper_width_m) / 2
+    section_ids = np.arange(count)
+    start = np.maximum(0, np.searchsorted(stations, stations - reach) - 1)
+    stop = np.minimum(count - 1, np.searchsorted(stations, stations + reach))
+    face_panels = bore.faces.min(axis=1) // width
+    faces = bore.faces
+    if np.any(np.diff(face_panels.astype(np.int64)) < 0):
+        order = np.argsort(face_panels, kind="stable")
+        face_panels, faces = face_panels[order], faces[order]
+    offsets = np.searchsorted(face_panels, section_ids)
+    faces_per_panel = np.diff(offsets).max()
+    halo = (section_ids - start).max() + (stop - section_ids).max()
+    station_limit = SURFACE_FACE_LIMIT // faces_per_panel + 1 - halo
+    if station_limit < 2:
         return None
     support = bore.footprint.buffer(CONTACT_TOLERANCE_M)
     shapely.prepare(support)
-    if not shapely.covers(support, hardware.footprints).all():
-        return None
-    surface = SurfaceSampler(
-        Mesh(bore.points.reshape(count * width, 3), bore.faces[:, ::-1]),
-        xy_tolerance_m=3e-6,
-        height_tolerance_m=4e-6,
-    )
     products = []
-    for material, mesh in (
-        ("rail head", hardware.rails),
-        ("rail sleeper", bake_rail_sleepers(hardware.sleeper_transforms)),
+    last = 0
+    for first, last, rails, sleepers in rail_hardware_sections(
+        centres,
+        support,
+        recipe=recipe,
+        vertex_limit=SURFACE_QUERY_LIMIT,
+        station_limit=station_limit,
     ):
-        points = mesh.vertices.copy()
-        heights = surface.partition_heights(points[:, :2])
-        if not np.isfinite(heights).all():
-            return None
-        points[:, 2] += heights
-        products.append((material, points, mesh.triangles))
-    return tuple(products)
+        lo, hi = start[first], stop[last]
+        local_faces = faces[offsets[lo] : offsets[hi], ::-1] - lo * width
+        surface = SurfaceSampler(
+            Mesh(bore.points[lo : hi + 1].reshape(-1, 3), local_faces),
+            xy_tolerance_m=3e-6,
+            height_tolerance_m=4e-6,
+        )
+        for material, mesh in (("rail head", rails), ("rail sleeper", sleepers)):
+            if not len(mesh.triangles):
+                continue
+            points = mesh.vertices.copy()
+            heights = surface.partition_heights(points[:, :2])
+            if not np.isfinite(heights).all():
+                return None
+            points[:, 2] += heights
+            products.append((material, points, mesh.triangles))
+    return tuple(products) if last == count - 1 else None
 
 
-def _matched_alignments(graph, project, courses, formations, *, deck_ports=None):
+def _matched_alignments(
+    graph,
+    project,
+    courses,
+    formations,
+    *,
+    deck_ports=None,
+    design_for=default_rail_design,
+):
     deck_ports = {} if deck_ports is None else deck_ports
-    for axis, leads in tunnel_alignments(graph, project, courses):
-        first, last = (_matching_tie(lead, formations, deck_ports) for lead in leads)
+    for axis, leads, ways in tunnel_alignments(
+        graph, project, courses, include_ways=True
+    ):
+        design = design_for(axis, ways=ways)
+        if design is None:
+            continue
+        first, last = (
+            _matching_tie(lead, formations, deck_ports, design) for lead in leads
+        )
         if (
             first is not None
             and last is not None
             and (first.formation is None or first.formation != last.formation)
         ):
-            yield RailAlignment(axis, (first, last))
+            yield RailAlignment(axis, (first, last), design)
 
 
 def _adjacent_bores(alignments):
@@ -477,7 +531,7 @@ def _prepare_bore(
         if any(tie.section is not None for tie in alignment.ties)
         else (BALLAST_WIDTH, None)
     )
-    track = RailRecipe()
+    track = alignment.design.track
     for approach_width in widths:
         section = prepare_tunnel(
             line,
@@ -519,12 +573,19 @@ def _prepare_bore(
     return None
 
 
-def _fixed_bores(sections, grades, lattice):
+def _fixed_bores(sections, grades, lattice, designs):
     clearance = (RAIL_BORE_CLEARANCE_M, RAIL_BORE_CLEARANCE_M)
-    limits = {"grade": MAXIMUM_RAIL_GRADE, "grade_change": MAXIMUM_GRADE_CHANGE}
     fits = [
-        fit_floor(section, end, lattice, None, clearance, **limits)
-        for section, end in zip(sections, grades, strict=True)
+        fit_floor(
+            section,
+            end,
+            lattice,
+            None,
+            clearance,
+            grade=design.maximum_bore_grade,
+            grade_change=MAXIMUM_GRADE_CHANGE,
+        )
+        for section, end, design in zip(sections, grades, designs, strict=True)
     ]
     if all(fit is not None for fit in fits):
         return tuple(
@@ -534,12 +595,17 @@ def _fixed_bores(sections, grades, lattice):
     return ()
 
 
-def _lift_bores(sections, grades, terrain, lattice, frozen, guides):
+def _lift_bores(sections, grades, terrain, lattice, frozen, guides, designs):
     clearance = (RAIL_BORE_CLEARANCE_M, RAIL_BORE_CLEARANCE_M)
-    limits = {"grade": MAXIMUM_RAIL_GRADE, "grade_change": MAXIMUM_GRADE_CHANGE}
     systems = [
-        floor_constraints(section, end, clearance=clearance, **limits)
-        for section, end in zip(sections, grades, strict=True)
+        floor_constraints(
+            section,
+            end,
+            clearance=clearance,
+            grade=design.maximum_bore_grade,
+            grade_change=MAXIMUM_GRADE_CHANGE,
+        )
+        for section, end, design in zip(sections, grades, designs, strict=True)
     ]
     vertices, faces = lattice
     shared = fit_shared_terrain(
@@ -567,6 +633,8 @@ def _lift_bores(sections, grades, terrain, lattice, frozen, guides):
 def _coupled_bores(
     alignments, sections, grades, formations, retained, height, tunnels, overpasses
 ):
+    if any(alignment.design != DEFAULT_RAIL_DESIGN for alignment in alignments):
+        return None
     shared = set.intersection(*(set(item.retained) for item in alignments)) - retained
     candidates = [i for i in sorted(shared) if formations[i].layout is not None]
     if len(candidates) != 1:
@@ -607,7 +675,7 @@ def _rail_tunnel_products(alignments, bores, covers):
     for alignment, bore in zip(alignments, bores, strict=True):
         if bore is None or bore.openings.intersection(covers).area > AREA_TOLERANCE_M2:
             return ()
-        hardware = _track_hardware(bore)
+        hardware = _track_hardware(bore, alignment.design.track)
         if hardware is None:
             return ()
         retained_ends = tuple(
@@ -653,9 +721,11 @@ def _context_terrain(corridor, vertices, outside_height):
     )
 
 
-def _context_tie(lead, extent, formations, ports, outside_height):
+def _context_tie(
+    lead, extent, formations, ports, outside_height, design=DEFAULT_RAIL_DESIGN
+):
     if extent.covers(shapely.Point(lead.coords[0])):
-        tie = _matching_tie(lead, formations, ports)
+        tie = _matching_tie(lead, formations, ports, design)
         if tie is None or tie.formation is None or tie.section is None:
             return tie
         formation = formations[tie.formation]
@@ -677,9 +747,16 @@ def _context_tie(lead, extent, formations, ports, outside_height):
 
     domain = approach.envelope.buffer(RAIL_BORE_WIDTH_M).envelope
     built = plan_surface_rail(
-        (), domain, outside_height, blocked=(), routes=(approach,)
+        (),
+        domain,
+        outside_height,
+        blocked=(),
+        routes=(approach,),
+        design_for=lambda _: design,
     )
-    tie = _matching_formation(lead, [formation for formation, _ in built])
+    tie = _matching_formation(
+        lead, [formation for formation, _ in built], design.track.gauge_m
+    )
     return replace(tie, formation=None) if tie is not None else None
 
 
@@ -728,8 +805,83 @@ def _portal_adjustments(layout, occupied):
                 yield revised, tuple(np.interp(stations, sampled, along))
 
 
+def _portal_enclosures(layout, candidates):
+    line, mouths = layout
+    enclosures = {}
+    for mouth, inward in zip(mouths, (1, -1), strict=True):
+        entrance = line.interpolate(mouth)
+        interior = line.interpolate(mouth + inward * RAIL_BORE_WIDTH_M)
+        cross_section = interior.buffer(RAIL_BORE_WIDTH_M / 2)
+        matches = {}
+        for footprint, top in candidates.items():
+            if footprint.boundary.distance(
+                entrance
+            ) > RAIL_BORE_WIDTH_M / 2 or not footprint.covers(cross_section):
+                continue
+            crossing = footprint.intersection(line)
+            if not isinstance(crossing, shapely.LineString):
+                continue
+            ends = sorted(
+                line.project(shapely.Point(p)) for p in crossing.boundary.geoms
+            )
+            if len(ends) != 2 or ends[0] <= 0 or ends[1] >= line.length:
+                continue
+            opening = ends[0] if inward > 0 else ends[1]
+            if abs(opening - mouth) <= RAIL_BORE_WIDTH_M / 2:
+                matches[footprint] = top
+        if len(matches) == 1:
+            enclosures.update(matches)
+    return enclosures
+
+
+def _enclosed_openings(bore, enclosures):
+    accepted = []
+    if not enclosures:
+        return ()
+    first, last = bore.covered
+    width = bore.points.shape[1]
+    panels = bore.faces.min(axis=1) // width
+    floor = bore.points.reshape(-1, 3)[bore.faces[(panels < first) | (panels >= last)]]
+    shapes = shapely.polygons(floor[:, :, :2])
+    for footprint, top in enclosures.items():
+        cut = shapely.area(shapely.intersection(footprint, shapes)) > AREA_TOLERANCE_M2
+        if not cut.any():
+            continue
+        if floor[cut, :, 2].max() + bore.clearance + LINING_DEPTH > top:
+            return None
+        accepted.append(footprint)
+    return tuple(accepted)
+
+
+def _lining_at_portals(cells, covered, enclosures):
+    first, last = covered
+    limits = [first, last]
+    for footprint in enclosures:
+        for end, exterior in enumerate((cells[:first][::-1], cells[last:])):
+            if (
+                len(exterior) == 0
+                or footprint.intersection(exterior[0]).area <= AREA_TOLERANCE_M2
+            ):
+                continue
+            contained = shapely.covers(footprint, exterior)
+            stop = np.flatnonzero(~contained[1:])
+            reach = (int(stop[0]) + 1) if len(stop) else len(exterior)
+            if reach >= 2:
+                step = -1 if end == 0 else 1
+                limits[end] = covered[end] + step * reach
+    return tuple(limits)
+
+
 def _fit_context_layout(
-    route, layout, extent, contacts, covers, occupied, vertices, outside_height
+    route,
+    layout,
+    extent,
+    contacts,
+    covers,
+    occupied,
+    vertices,
+    outside_height,
+    enclosures,
 ):
     design_cover, protected_cover = covers
     corridor = layout[0].buffer(
@@ -761,15 +913,32 @@ def _fit_context_layout(
         return None
     first_tie, last_tie = route.ties
     grades = (-first_tie.grade, last_tie.grade)
-    bores = _fixed_bores((section,), (grades,), lattice)
-    products = _rail_tunnel_products((route,), bores, protected_cover)
+    stable = fit_context_floor(
+        section,
+        grades,
+        grade=route.design.maximum_bore_grade,
+        grade_change=MAXIMUM_GRADE_CHANGE,
+    )
+    products = ()
+    if stable is not None:
+        bore = tunnel_surface(section, stable, RAIL_BORE_CLEARANCE_M)
+        products = _rail_tunnel_products((route,), (bore,), protected_cover)
+    if not products:
+        bores = _fixed_bores((section,), (grades,), lattice, (route.design,))
+        products = _rail_tunnel_products((route,), bores, protected_cover)
     if not products:
         return None
     [product] = products
+    hosts = _enclosed_openings(product.bore, enclosures)
+    if hosts is None:
+        return None
     local_bore = replace(
         product.bore,
         openings=clip_route_areas((product.bore.openings,), extent),
         footprint=clip_route_areas((product.bore.footprint,), extent),
+        lining=_lining_at_portals(section.cells, product.bore.covered, hosts)
+        if hosts
+        else None,
     )
     first, last = product.bore.covered
     covered = shapely.union_all(section.cells[first:last], grid_size=1e-6)
@@ -778,24 +947,44 @@ def _fit_context_layout(
         bore=local_bore,
         clip_bounds=extent.bounds,
         covered_footprint=covered,
+        enclosures=hosts,
     )
 
 
 def _fit_context_bore(
-    route, extent, formations, protected, occupied, vertices, outside_height
+    route,
+    extent,
+    formations,
+    protected,
+    occupied,
+    vertices,
+    outside_height,
+    portal_enclosures,
 ):
     peers = {
         j: f.footprint for j, f in enumerate(formations) if j not in route.replaced
     }
     contacts = tuple(peers[j] for j in sorted(route.retained))
-    design_cover = shapely.union_all(
-        [protected, *(shape for j, shape in peers.items() if j not in route.retained)]
-    )
-    covers = design_cover, shapely.union_all([protected, *peers.values()])
     layout = _bore_route(route)
     for trial in chain((layout,), _portal_adjustments(layout, occupied)):
+        enclosures = _portal_enclosures(trial, portal_enclosures)
+        solid = shapely.union_all(
+            [shape for shape in protected if shape not in enclosures]
+        )
+        design_cover = shapely.union_all(
+            [solid, *(shape for j, shape in peers.items() if j not in route.retained)]
+        )
+        covers = design_cover, shapely.union_all([solid, *peers.values()])
         product = _fit_context_layout(
-            route, trial, extent, contacts, covers, occupied, vertices, outside_height
+            route,
+            trial,
+            extent,
+            contacts,
+            covers,
+            occupied,
+            vertices,
+            outside_height,
+            enclosures,
         )
         if product is not None:
             return product
@@ -845,29 +1034,49 @@ def _context_bores(
     outside_height,
     claimed,
     retained,
+    design_for,
+    portal_enclosures,
 ):
     courses = tuple(surface_rail_courses(graph, project))
     extend = ground_rail_extensions(graph, project)
-    for axis, leads in tunnel_alignments(graph, project, courses):
+    for axis, leads, ways in tunnel_alignments(
+        graph, project, courses, include_ways=True
+    ):
         if extent.covers(axis) or not axis.intersects(extent):
+            continue
+        design = design_for(axis, ways=ways)
+        if design is None:
             continue
         if not extent.covers(shapely.Point(leads[0].coords[0])) and extent.covers(
             shapely.Point(leads[1].coords[0])
         ):
             axis, leads = shapely.reverse(axis), leads[::-1]
         for trial in _context_lead_trials(leads, extent, extend):
+            if any(
+                not (lead_design := design_for(lead))
+                or lead_design.track != design.track
+                for lead in trial
+            ):
+                continue
             ties = tuple(
-                _context_tie(lead, extent, formations, ports, outside_height)
+                _context_tie(lead, extent, formations, ports, outside_height, design)
                 for lead in trial
             )
             if any(tie is None for tie in ties):
                 continue
-            route = RailAlignment(axis, ties)
+            route = RailAlignment(axis, ties, design)
             owners, contacts = route.replaced, route.retained
             if owners & (claimed | retained | contacts) or contacts & claimed:
                 break
             product = _fit_context_bore(
-                route, extent, formations, protected, occupied, vertices, outside_height
+                route,
+                extent,
+                formations,
+                protected,
+                occupied,
+                vertices,
+                outside_height,
+                portal_enclosures,
             )
             if product is None:
                 continue
@@ -900,12 +1109,16 @@ def plan_rail_tunnels(
     overpasses=(),
     context_graph=None,
     outside_height=None,
+    design_for=default_rail_design,
+    portal_enclosures=None,
 ):
     if graph is None:
         return (), {}
     ports = _deck_ports(graph, project, decks, deck_approaches) if decks else {}
     routes = tuple(
-        _matched_alignments(graph, project, courses, formations, deck_ports=ports)
+        _matched_alignments(
+            graph, project, courses, formations, deck_ports=ports, design_for=design_for
+        )
     )
     if not routes and context_graph is None:
         return (), {}
@@ -914,7 +1127,8 @@ def plan_rail_tunnels(
     lattice = vertices, faces
     terrain = shapely.STRtree(shapely.polygons(vertices[faces, :2]))
     ground = GroundSections(vertices, quads, height, ())
-    protected = shapely.union_all(protected)
+    protected_surfaces = tuple(protected)
+    protected = shapely.union_all(protected_surfaces)
     occupied = shapely.union_all(occupied)
     upper = [row for row in features if row[2].get("class") != "rail"]
     _, guides, _, _ = upper_routes(upper, extent, set())
@@ -969,10 +1183,15 @@ def plan_rail_tunnels(
             ):
                 continue
             grades = [(-item.ties[0].grade, item.ties[1].grade) for item in group]
+            designs = tuple(item.design for item in group)
             requires_refit = any(
                 tie.requires_refit for item in group for tie in item.ties
             )
-            bores = () if requires_refit else _fixed_bores(sections, grades, lattice)
+            bores = (
+                ()
+                if requires_refit
+                else _fixed_bores(sections, grades, lattice, designs)
+            )
             products = _rail_tunnel_products(group, bores, covers)
             if not bores:
                 coupled = _coupled_bores(
@@ -995,7 +1214,13 @@ def plan_rail_tunnels(
                         [immutable, occupied, *peers.values()]
                     )
                     bores = _lift_bores(
-                        sections, grades, terrain, lattice, protected_ground, guides
+                        sections,
+                        grades,
+                        terrain,
+                        lattice,
+                        protected_ground,
+                        guides,
+                        designs,
                     )
                     products = _rail_tunnel_products(group, bores, covers)
             if products:
@@ -1017,12 +1242,14 @@ def plan_rail_tunnels(
                 formations,
                 ports,
                 extent,
-                protected,
+                protected_surfaces,
                 occupied,
                 vertices,
                 outside_height,
                 claimed,
                 retained,
+                design_for,
+                portal_enclosures or {},
             )
         )
     return tuple(result), refitted

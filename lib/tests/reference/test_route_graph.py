@@ -1,9 +1,16 @@
 import unittest
 
 import numpy as np
+import shapely
+from outshine.transport.bridge_approaches import (
+    mapped_approaches,
+    mapped_bridge_feeders,
+    mapped_bridge_ramps,
+)
 from outshine.transport.rail_routes import surface_rail_chains, surface_rail_lines
+from outshine.transport.rail_tunnel_context import extend_tunnel_graph
 from outshine.transport.route_graph import route_graph
-from outshine.transport.route_tiles import WORLD_CELLS
+from outshine.transport.route_tiles import WORLD_CELLS, geography
 
 WEST = (14, 8942, 5683)
 EAST = (14, 8943, 5683)
@@ -24,6 +31,202 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_tunnel_context_follows_only_connected_tile_frontiers(self):
+        beyond = (EAST[0], EAST[1] + 1, EAST[2])
+        tunnel = RAIL | {"brunnel": "tunnel", "layer": -1}
+        base = {
+            WEST: layer(
+                way(70, [(1, 8), (5, 8)], RAIL),
+                way(71, [(5, 8), (20, 8)], tunnel),
+            )
+        }
+        sources = {
+            EAST: layer(
+                way(71, [(-4, 8), (8, 8)], tunnel),
+                way(72, [(8, 8), (20, 8)], tunnel),
+                way(90, [(8, 2), (8, -4)], tunnel),
+            ),
+            beyond: layer(
+                way(72, [(-4, 8), (8, 8)], tunnel),
+                way(73, [(8, 8), (14, 8)], RAIL),
+            ),
+        }
+        requested = []
+
+        def read(key):
+            requested.append(key)
+            return sources[key]
+
+        local = route_graph(base)
+        result = extend_tunnel_graph(local, base, local, read, lambda _: True)
+        self.assertEqual(requested, [EAST, beyond])
+        self.assertEqual(len(result.portals), 2)
+        self.assertEqual(len(result.seam_pairs), 2)
+        self.assertEqual({frontier.source[1] for frontier in result.frontiers}, {90})
+
+    def test_bridge_ground_approach_retains_the_connected_junction_arms(self):
+        primary = {"class": "primary"}
+        graph = route_graph(
+            {
+                WEST: layer(
+                    way(
+                        1, [(2, 8), (5, 8)], primary | {"brunnel": "bridge", "layer": 1}
+                    ),
+                    way(2, [(5, 8), (8, 8), (14, 8)], primary),
+                    way(3, [(8, 8), (12, 12)], {"class": "minor"}),
+                    way(4, [(8, 8), (12, 4)], {"class": "minor", "access": "private"}),
+                )
+            }
+        )
+        (approach,) = mapped_approaches(
+            graph, lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
+        ).values()
+        self.assertEqual(len(approach.junction), 2)
+        self.assertEqual({arm.width for arm in approach.junction}, {7.0, 5.5})
+        for arm in approach.junction:
+            np.testing.assert_array_equal(arm.axis.coords[0], approach.points[-1])
+
+    def test_tile_rounding_gap_at_bridge_ramp_joins_a_unique_directed_road(self):
+        bridge = {"class": "primary", "brunnel": "bridge", "layer": 1, "oneway": 1}
+        ramp = way(1, [(8, 3), (8, 7)], bridge | {"ramp": 1})
+        road = way(2, [(2, 8), (14, 8)], bridge)
+        street = way(3, [(14, 8), (15, 8)], {"class": "primary", "oneway": 1})
+        graph = route_graph({WEST: layer(ramp, road, street)})
+        (join,) = graph.road_bridge_geometry.joins
+        original_ramp, original_road, _ = graph.paths
+        self.assertEqual(join.original, original_ramp.nodes[-1])
+        self.assertNotIn(join.contact, original_road.nodes)
+        edges = set(graph.connections("motor"))
+        self.assertIn((original_ramp.nodes[0], join.contact), edges)
+        self.assertIn((join.contact, original_road.nodes[-1]), edges)
+        self.assertNotIn((join.contact, original_ramp.nodes[0]), edges)
+        self.assertNotIn((join.contact, original_road.nodes[0]), edges)
+        (observed,) = graph.portals
+        (derived,) = graph.bridge_road_portals
+        self.assertEqual(derived.structure, observed.structure)
+        self.assertEqual(derived.structure_next, join.contact.point)
+        self.assertEqual(observed.structure_next, original_road.nodes[0].point)
+
+    def test_bridge_ramp_join_rejects_ambiguity_and_different_levels(self):
+        bridge = {"class": "primary", "brunnel": "bridge", "layer": 1}
+        ramp = way(1, [(8, 3), (8, 7)], bridge | {"ramp": 1})
+        upper = way(2, [(2, 8), (14, 8)], bridge | {"layer": 2})
+        self.assertIsNone(route_graph({WEST: layer(ramp, upper)}).road_bridge_geometry)
+        lower = way(3, [(2, 8), (14, 8)], bridge)
+        parallel = way(4, [(2, 7), (14, 7)], bridge)
+        self.assertIsNone(
+            route_graph({WEST: layer(ramp, lower, parallel)}).road_bridge_geometry
+        )
+
+    def test_two_mapped_feeders_share_one_directed_bridge_mouth(self):
+        road = ROAD | {"oneway": 1}
+        lower = road | {"brunnel": "bridge", "layer": 1}
+        upper = road | {"brunnel": "bridge", "layer": 3}
+        streets = (
+            way(1, [(1, 3), (4, 3)], road),
+            way(2, [(1, 13), (4, 13)], road),
+        )
+        feeders = (
+            way(3, [(4, 3), (7, 8)], lower),
+            way(4, [(4, 13), (7, 8)], lower),
+        )
+        transition = way(5, [(7, 8), (9, 8)], lower)
+        bridge = way(6, [(9, 8), (14, 8)], upper)
+        graph = route_graph({WEST: layer(*streets, *feeders, transition, bridge)})
+        project = lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
+        path = next(p for p in graph.paths if p.attributes.domain[1] == 3)
+        points = project(*np.asarray([geography(n.point) for n in path.nodes]).T)
+        (x, y), (end, _) = points
+        outline = shapely.box((x + end) / 2, y - 10, end + 10, y + 10)
+        (group,) = mapped_bridge_feeders(
+            graph, project, mapped_approaches(graph, project), 3, outline
+        )
+        self.assertEqual(len(group), 2)
+        self.assertEqual(len({feeder.axis.coords[0] for feeder in group}), 2)
+        self.assertEqual(
+            {feeder.axis.coords[-1] for feeder in group}, {tuple(points[-1])}
+        )
+        one_way_away = way(4, [(7, 8), (4, 13)], lower)
+        graph = route_graph(
+            {WEST: layer(*streets, feeders[0], one_way_away, transition, bridge)}
+        )
+        self.assertFalse(
+            mapped_bridge_feeders(
+                graph, project, mapped_approaches(graph, project), 3, outline
+            )
+        )
+
+    def test_bridge_exit_through_a_fork_needs_one_traced_deck_connection(self):
+        road = ROAD | {"oneway": 1}
+        lower = road | {"brunnel": "bridge", "layer": 1}
+        upper = road | {"brunnel": "bridge", "layer": 3}
+        ways = (
+            way(1, [(3, 8), (7, 8)], upper),
+            way(2, [(7, 8), (10, 8), (13, 8)], lower),
+            way(3, [(10, 3), (10, 8)], lower),
+            way(4, [(13, 8), (15, 8)], road),
+        )
+        project = lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
+        graph = route_graph({WEST: layer(*ways)})
+        deck = next(p for p in graph.paths if p.attributes.domain[1] == 3)
+        start, end = project(*np.asarray([geography(n.point) for n in deck.nodes]).T)
+        side = end[0] - start[0]
+        outline = shapely.box(
+            start[0] - 10, start[1] - 2 * side, (start[0] + end[0]) / 2, start[1] + side
+        )
+        ((exit_lane,),) = mapped_bridge_feeders(
+            graph, project, mapped_approaches(graph, project), 3, outline
+        )
+        self.assertTrue(exit_lane.outbound)
+        self.assertTrue(exit_lane.ground.exit)
+        self.assertFalse(exit_lane.ground.entry)
+        np.testing.assert_array_equal(exit_lane.axis.coords[-1], start)
+
+        branch = (
+            way(5, [(3, 3), (7, 3)], upper),
+            way(6, [(7, 3), (10, 3)], lower),
+        )
+        graph = route_graph({WEST: layer(*ways, *branch)})
+        self.assertFalse(
+            mapped_bridge_feeders(
+                graph,
+                project,
+                mapped_approaches(graph, project),
+                3,
+                outline,
+            )
+        )
+
+    def test_directed_bridge_ramp_joins_observed_endpoints_across_layers(self):
+        road = ROAD | {"oneway": 1}
+        lower = road | {"brunnel": "bridge", "layer": 1}
+        upper = road | {"brunnel": "bridge", "layer": 3}
+        street = way(1, [(2, 8), (4, 8)], road)
+        ramp = way(2, [(4, 8), (7, 8)], lower)
+        approach = way(3, [(7, 8), (9, 8)], lower)
+        deck = way(4, [(9, 8), (14, 8)], upper)
+        overpass = way(
+            5, [(9, 3), (9, 8), (9, 14)], ROAD | {"brunnel": "bridge", "layer": 2}
+        )
+        graph = route_graph({WEST: layer(street, ramp, approach, deck, overpass)})
+        (joint,) = graph.bridge_joints
+        edges = set(graph.connections("motor"))
+        self.assertIn((joint.lower, joint.upper), edges)
+        self.assertNotIn((joint.upper, joint.lower), edges)
+        self.assertNotIn((graph.paths[-1].nodes[1], joint.upper), edges)
+        project = lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
+        (mapped,) = mapped_bridge_ramps(
+            graph, project, mapped_approaches(graph, project)
+        ).values()
+        self.assertEqual(mapped.layer, 1)
+        self.assertEqual(len(mapped.points), 3)
+        self.assertTrue(mapped.entry)
+        self.assertFalse(mapped.exit)
+        fork = way(6, [(8, 5), (9, 8)], lower)
+        self.assertFalse(
+            route_graph({WEST: layer(street, ramp, approach, deck, fork)}).bridge_joints
+        )
+
     def test_outgoing_rail_legs_at_a_deck_end_stay_separate(self):
         stock = way(1, [(32, 32), (96, 32)], RAIL)
         branch = way(2, [(32, 32), (96, 48)], RAIL | {"service": "crossover"})
@@ -75,6 +278,27 @@ class RouteGraphTest(unittest.TestCase):
         self.assertEqual(
             graph, route_graph({EAST: layer(parallel, same_way), WEST: layer(west)})
         )
+
+    def test_same_rail_tunnel_survives_oblique_quantization_at_a_seam(self):
+        tunnel = RAIL | {"brunnel": "tunnel", "layer": -2}
+        west = layer(way(72, [(3867, -64), (4160, 2052)], tunnel), extent=4096)
+        east = way(72, [(-64, 1129), (303, 3780)], tunnel)
+        graph = route_graph({WEST: west, EAST: layer(east, extent=4096)})
+        self.assertEqual(graph.seam_pairs, ((0, 1),))
+        left, right = graph.paths
+        self.assertEqual(left.nodes[-1], right.nodes[0])
+        self.assertIn((left.nodes[-1], right.nodes[-1]), graph.connections("rail"))
+
+        # Nearby segments with a different identity, a different tangent or two
+        # credible continuations are insufficient evidence for the wider window.
+        different = east | {"id": 73}
+        divergent = way(72, [(-64, 1050), (303, 4154)], tunnel)
+        ambiguous = way(72, [(-64, 1130), (303, 3781)], tunnel)
+        for candidates in ((different,), (divergent,), (east, ambiguous)):
+            with self.subTest(candidates=candidates):
+                other = route_graph({WEST: west, EAST: layer(*candidates, extent=4096)})
+                self.assertFalse(other.seam_pairs)
+                self.assertTrue(other.frontiers)
 
     def test_shared_buffer_segment_connects_a_road_with_different_tile_ids(self):
         west = way(72, [(2, 4), (13, 4), (22, 5)], ROAD)
@@ -192,6 +416,33 @@ class RouteGraphTest(unittest.TestCase):
         blocked = a | {"properties": ROAD | {"access": "private"}}
         self.assertEqual(route_graph({WEST: layer(bridge, blocked)}).portals, ())
         self.assertEqual(len(route_graph({WEST: layer(bridge, a)}).portals), 1)
+
+    def test_layered_cycleway_connects_only_in_its_mapped_direction(self):
+        cycleway = {"class": "path", "subclass": "cycleway", "foot": "no", "oneway": 1}
+        bridge = cycleway | {"brunnel": "bridge"}
+        graph = route_graph(
+            {
+                WEST: layer(
+                    way(1, [(1, 7), (5, 7)], cycleway),
+                    way(2, [(5, 7), (9, 7)], bridge | {"layer": 1}),
+                    way(3, [(9, 7), (14, 7)], bridge | {"layer": 2}),
+                )
+            }
+        )
+        (joint,) = graph.bridge_transitions("bicycle")
+        edges = set(graph.connections("bicycle"))
+        self.assertIn((joint.lower, joint.upper), edges)
+        self.assertNotIn((joint.upper, joint.lower), edges)
+        self.assertFalse(graph.bridge_transitions("walk"))
+        project = lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
+        (ramp,) = mapped_bridge_ramps(
+            graph,
+            project,
+            mapped_approaches(graph, project, mode="bicycle"),
+            mode="bicycle",
+        ).values()
+        self.assertTrue(ramp.entry)
+        self.assertFalse(ramp.exit)
 
     def test_access_and_construction_keep_source_evidence(self):
         tags = ROAD | {"access": "private", "foot": "yes", "horse": "no"}

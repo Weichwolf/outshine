@@ -58,7 +58,12 @@ def route_area(geom, width):
 
 
 def at_grade_width(props):
-    if not props.get("brunnel") and props.get("layer", 0) == 0:
+    structure = props.get("brunnel")
+    if (
+        props.get("subclass") != "corridor"
+        and (not structure or structure == "ford")
+        and props.get("layer", 0) == 0
+    ):
         return ROAD_WIDTH.get(props.get("class"))
     return None
 
@@ -75,6 +80,10 @@ def path_material(props):
     if surface in UNPAVED_SURFACES or (surface is None and kind == "path"):
         return "unpaved path"
     return "sidewalk"
+
+
+def carriageway_material(props):
+    return "unpaved road" if props.get("surface") in UNPAVED_SURFACES else "road"
 
 
 def clip_route_areas(areas, domain, *, grid_size=None):
@@ -205,12 +214,9 @@ def at_grade_routes(
             and width * focal < 0.85 * geom.distance(shapely.Point(0, 0))
         ):
             continue
-        if kind == "path":
-            material = path_material(props)
-        elif props.get("surface") in UNPAVED_SURFACES:
-            material = "unpaved road"
-        else:
-            material = "road"
+        material = (
+            path_material(props) if kind == "path" else carriageway_material(props)
+        )
         if geom.geom_type.endswith("LineString"):
             for part in shapely.get_parts(geom):
                 if part.is_empty:

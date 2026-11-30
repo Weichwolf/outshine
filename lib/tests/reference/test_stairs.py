@@ -1,22 +1,248 @@
+import json
 import unittest
+from functools import partial
+from itertools import pairwise
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.buildings.escalators import DEFAULT_ESCALATOR_PROFILE, draw_escalator
+from outshine.buildings.indoor_route import draw_indoor_route, fit_indoor_route
+from outshine.buildings.indoor_stairs import plan_indoor_escalators, plan_indoor_stairs
 from outshine.transport.bridges import WaterCrossing, slab
 from outshine.transport.cycleway_approaches import covered_stairway
-from outshine.transport.stairs import fit_stairway
+from outshine.transport.stairs import (
+    draw_suspended_stair,
+    fit_counted_stairway,
+    fit_stairway,
+)
 from outshine.transport.underdeck_paths import (
     join_underdeck_stairs,
     plan_underdeck_path,
 )
 from outshine.transport.water_span import WaterSpan
-from outshine.world.mesh import Meshes, ground_surfaces, terrain_grid
+from outshine.world.mesh import Meshes, assemble, ground_surfaces, terrain_grid
+from outshine.world.road_terrain import local_metric, metres_at
 from outshine.world.scene import support_height
 from shapely.geometry import LineString, box
 
 
+def chicago_indoor_fixture():
+    path = (
+        Path(__file__).parents[1] / "fixtures/infrastructure/chicago-union-levels.json"
+    )
+    fixture = json.loads(path.read_text())
+    nodes = {row["id"]: (row["lon"], row["lat"]) for row in fixture["nodes"]}
+    return fixture, nodes
+
+
 class StairwayTest(unittest.TestCase):
+    def test_counted_stair_fits_the_goings_between_risers_at_the_exact_limit(self):
+        length = 6 * 0.28
+        axis = LineString([(0, 0), (length, 0)])
+        flight = fit_counted_stairway(axis, 1.8, (0.0, 1.12), 7, minimum_going=0.28)
+        self.assertIsNotNone(flight)
+        self.assertEqual(tuple(port.elevation for port in flight.ports), (0.0, 1.12))
+        np.testing.assert_allclose(np.diff(flight.sections[:, 0, 0]), 0.28)
+        for reversed_flight in (
+            flight,
+            fit_counted_stairway(
+                shapely.reverse(axis), 1.8, (1.12, 0.0), 7, minimum_going=0.28
+            ),
+        ):
+            mesh = Meshes()
+            draw_suspended_stair(mesh, reversed_flight, 0.25)
+            points, faces = mesh["sidewalk"]
+            visible = np.asarray(points)[faces]
+            risers = visible[np.ptp(visible[:, :, 2], axis=1) > 1e-6]
+            self.assertEqual(len(risers), 14)
+            np.testing.assert_allclose(np.ptp(risers[:, :, 2], axis=1), 0.16)
+        short = LineString([(0, 0), (length - 0.01, 0)])
+        self.assertIsNone(
+            fit_counted_stairway(short, 1.8, (0.0, 1.12), 7, minimum_going=0.28)
+        )
+
+    def test_pinned_indoor_stair_connects_only_levelled_osm_landings(self):
+        fixture, nodes = chicago_indoor_fixture()
+        source = fixture["observed_stair_joins"][0]
+        upper, lower = source["nodes"]
+        origin = nodes[lower]
+        project = partial(local_metric, origin=origin, metres=metres_at(origin[1]))
+        levels = {(lower, -2): 0.0, (upper, -1): 1.12}
+        fit = partial(
+            plan_indoor_stairs,
+            nodes,
+            fixture["ways"],
+            project=project,
+            width=1.8,
+            minimum_going=0.2794,
+            riser_range=(0.1016, 0.1778),
+        )
+        flights = fit(levels)
+        self.assertEqual(set(flights), {source["ways"][1]})
+        flight = flights[source["ways"][1]]
+        np.testing.assert_allclose(np.diff(flight.heights), 0.16)
+        points = project(*np.asarray([nodes[lower], nodes[upper]]).T)
+        np.testing.assert_allclose([port.point for port in flight.ports], points)
+        self.assertFalse(fit({(lower, -2): 0.0, (upper, 0): 1.12}))
+        self.assertFalse(fit({(lower, -2): 0.0, (upper, -1): 2.4}))
+
+    def test_pinned_escalator_fits_the_mapped_route_with_fixed_landing_heights(self):
+        fixture, nodes = chicago_indoor_fixture()
+        route = fixture["track_to_surface"]
+        ways = {w["id"]: w for w in fixture["ways"]}
+        chain = route["ways"]
+        for a, b, joint in zip(chain[:-1], chain[1:], route["nodes"], strict=True):
+            self.assertIn(joint, ways[a]["nodes"])
+            self.assertIn(joint, ways[b]["nodes"])
+        escalator = route["escalator"]
+        lower, upper = ways[escalator]["nodes"]
+        origin = nodes[lower]
+        project = partial(local_metric, origin=origin, metres=metres_at(origin[1]))
+        fit = partial(
+            plan_indoor_escalators, nodes, ways.values(), project=project, width=1.0
+        )
+        landings = {(lower, -2): -4.352, (upper, 0): 1.648}
+        flights = fit(landings)
+        self.assertEqual(set(flights), {escalator})
+        product = flights[escalator]
+        self.assertEqual(
+            (product.start, product.end, product.conveying),
+            ((lower, -2), (upper, 0), "forward"),
+        )
+        flight = product.flight
+        np.testing.assert_allclose(
+            [port.elevation for port in flight.ports], [-4.352, 1.648]
+        )
+        profile = DEFAULT_ESCALATOR_PROFILE
+        stations = flight.sections.mean(axis=1)
+        treads = np.linalg.norm(np.diff(stations, axis=0), axis=1)
+        self.assertTrue(np.all(treads[[0, -1]] >= profile.minimum_flat_run - 1e-6))
+        self.assertAlmostEqual(treads.sum(), 15.495, places=3)
+        rise = profile.maximum_rise(treads.sum())
+        self.assertAlmostEqual(rise, 6.30768, places=4)
+        self.assertTrue(np.all(np.diff(flight.heights) > 0))
+        self.assertLess(np.diff(flight.heights).max(), 0.2)
+        mesh = Meshes()
+        draw_escalator(mesh, flight)
+        self.assertTrue(mesh["painted iron"][1])
+        self.assertFalse(fit({(lower, -2): 1.648 - rise - 0.01, (upper, 0): 1.648}))
+        self.assertFalse(fit({(lower, -2): -4.352, (upper, -1): 1.648}))
+
+    def test_chicago_route_joins_the_corridors_to_the_directed_escalator(self):
+        fixture, nodes = chicago_indoor_fixture()
+        source = fixture["track_to_surface"]
+        ways = {w["id"]: w for w in fixture["ways"]}
+        lower, upper = ways[source["escalator"]]["nodes"]
+        origin = nodes[source["street_door"]["id"]]
+        project = partial(local_metric, origin=origin, metres=metres_at(origin[1]))
+        [transfer] = plan_indoor_escalators(
+            nodes,
+            ways.values(),
+            {(lower, -2): -4.352, (upper, 0): 1.648},
+            project,
+            width=1.0,
+        ).values()
+        joints = [source["track_door"]["id"], *source["nodes"]]
+        itinerary = [
+            (ways[key], a, b)
+            for key, (a, b) in zip(source["ways"][:-1], pairwise(joints), strict=True)
+        ]
+        route = fit_indoor_route(nodes, itinerary, transfer, project)
+        self.assertIsNotNone(route)
+        for corridor, edge, height in (
+            (route.approach, route.shaft[0], -4.352),
+            (route.exit, route.shaft[-1], 1.648),
+        ):
+            mouth = LineString(edge)
+            self.assertTrue(any(mouth.equals(port) for port in corridor.ports))
+            self.assertAlmostEqual(
+                corridor.footprint.boundary.intersection(mouth).length, mouth.length
+            )
+            self.assertEqual(corridor.height, height)
+        world = Meshes()
+        draw_indoor_route(world, route)
+        for corridor in (route.approach, route.exit):
+            path = corridor.path
+            for s in np.linspace(0, path.length, 51):
+                (point,) = path.interpolate(s).coords
+                self.assertAlmostEqual(
+                    support_height(world["paving"], point).max(), corridor.height
+                )
+        reverse = [(way, b, a) for way, a, b in reversed(itinerary)]
+        self.assertIsNone(fit_indoor_route(nodes, reverse, transfer, project))
+
+    def test_assemble_reconciles_indoor_floor_and_public_threshold(self):
+        fixture, nodes = chicago_indoor_fixture()
+        route = fixture["track_to_surface"]
+        step = next(w for w in fixture["ways"] if w["id"] == route["escalator"])
+        lower, upper = step["nodes"]
+        door = route["street_door"]["id"]
+        origin = nodes[door]
+        project = partial(local_metric, origin=origin, metres=metres_at(origin[1]))
+        record = {
+            "nodes": fixture["nodes"],
+            "ways": fixture["ways"],
+            "surface_way": route["ways"][-1],
+            "escalator": step["id"],
+            "landings": [(lower, -2), (upper, 0)],
+            "rise_m": 6.0,
+            "platform": fixture["platform"],
+            "itinerary": [
+                (w, a, b)
+                for w, (a, b) in zip(
+                    route["ways"][:-1],
+                    pairwise([route["track_door"]["id"], *route["nodes"]]),
+                    strict=True,
+                )
+            ],
+        }
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            metric=project,
+            features=[("building", box(0, -9, 15, 13), {"render_height": 8})],
+            indoor_routes=(record,),
+        )
+        world = assemble(source, 55)
+        [mounted] = world.indoor_routes
+        self.assertEqual(mounted.route.exit.height, 0.0)
+        self.assertTrue(mounted.apron.covers(shapely.Point(-0.5, 0)))
+        self.assertAlmostEqual(support_height(world["paving"], (-0.5, 0)).max(), 0)
+        self.assertEqual(len(support_height(world["ground"], (-0.5, 0))), 0)
+        np.testing.assert_allclose(support_height(world["ground"], (-0.8, 0)), 0)
+        roof = world.get("roof tile", world.get("roof"))
+        self.assertGreater(support_height(roof, (4.0, -4.0)).max(), 7.0)
+        platform = mounted.platform
+        self.assertIsNotNone(platform)
+        self.assertEqual(platform.height, mounted.route.approach.height)
+        self.assertAlmostEqual(platform.height - platform.rail_head, 0.2032)
+        self.assertAlmostEqual(
+            platform.roof - platform.rail_head, fixture["platform"]["track_headroom_m"]
+        )
+        self.assertAlmostEqual(
+            platform.surface.boundary.intersection(
+                platform.doorway, grid_size=1e-6
+            ).length,
+            platform.doorway.length,
+        )
+        for track in platform.tracks:
+            self.assertGreaterEqual(
+                platform.surface.distance(track.axis), platform.boarding_offset - 1e-6
+            )
+            self.assertAlmostEqual(
+                track.hardware.rails.vertices[:, 2].max(), platform.rail_head
+            )
+            self.assertEqual(len(track.stops), 1)
+            self.assertEqual(len(track.portals), 1)
+        self.assertTrue(world["rail buffer"][1])
+        road = ("transportation", LineString([(-6, 0), (6, 0)]), {"class": "service"})
+        source.features.append(road)
+        self.assertFalse(assemble(source, 55).indoor_routes)
+        source.features.pop()
+        source.features[0] = ("building", box(1, -9, 15, 13), {"render_height": 8})
+        self.assertFalse(assemble(source, 55).indoor_routes)
+
     def test_underdeck_path_levels_both_stair_ports_and_joins_the_banks(self):
         domain = box(-50, -10, 50, 10)
         roof = box(-4, -2, 4, 2)

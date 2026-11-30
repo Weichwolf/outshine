@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from functools import partial
 from itertools import pairwise
 
 import numpy as np
@@ -10,18 +11,22 @@ from shapely.affinity import affine_transform
 
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
+    clip_route_areas,
     path_material,
     polygons,
     route_area,
 )
-from outshine.transport.bridge_junctions import bridge_routes
+from outshine.transport.bridge_junctions import bridge_routes, route_with_banks
 from outshine.transport.bridge_truss import draw_open_truss
 from outshine.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.transport.road_grades import GRADE_LIMITS
+from outshine.transport.route_graph import NON_PUBLIC
 from outshine.transport.stepped_bridge import (
     SOFFIT_DEPTH_M,
+    StairRoute,
     SteppedBridge,
     bridge_frame,
+    ramp_footprints,
     stepped_route,
 )
 from outshine.transport.water_span import (
@@ -34,6 +39,8 @@ from outshine.transport.water_span import (
 STAIR_SOFFIT_THICKNESS = 0.40
 SOFFIT_EDGE_MARGIN = 0.22
 ROAD_GUARD_SHOULDER_M = 0.26
+GUARD_INSET_M = 0.08
+DECK_EDGE_ALIGNMENT = 0.72
 
 
 def cap_mesh(polygon, height):
@@ -70,13 +77,14 @@ def slab(
     *,
     paved=None,
     pedestrian=None,
+    walk_surfaces=(),
     recess=None,
 ):
     polygon = shapely.orient_polygons(polygon)
     top, faces = cap_mesh(polygon, height)
     surfaces = []
     remaining = polygon
-    for surface, area in (("road", paved), ("paving", pedestrian)):
+    for surface, area in (("road", paved), ("paving", pedestrian), *walk_surfaces):
         if area is not None and not area.is_empty:
             assigned = remaining.intersection(area)
             remaining = remaining.difference(assigned)
@@ -122,7 +130,10 @@ def guard_segments(polygon, direction, access, water, *, carriageway=None):
             a, b = np.asarray(rail.coords)[[0, -1]]
             delta = b - a
             length = np.linalg.norm(delta)
-            if direction is None or abs(delta @ direction) >= 0.72 * length:
+            if (
+                direction is None
+                or abs(delta @ direction) >= DECK_EDGE_ALIGNMENT * length
+            ):
                 yield rail
             elif wet is not None:
                 for part in shapely.get_parts(rail.intersection(wet)):
@@ -135,20 +146,20 @@ def guard_segments(polygon, direction, access, water, *, carriageway=None):
 
 def _guard_runs(rails, span, steps):
     for rail in rails:
-        start, end = np.asarray(rail.coords)[[0, -1]]
-        if steps is None:
-            yield start, end
-            continue
-        a, b = (np.stack((start, end)) - span.origin) @ span.direction
-        if abs(b - a) <= 1e-6:
-            yield start, end
-            continue
-        breaks = steps.anchors[1:-1]
-        points = np.sort(
-            (breaks[(breaks > min(a, b)) & (breaks < max(a, b))] - a) / (b - a)
-        )
-        cuts = start + np.r_[0.0, points, 1.0][:, None] * (end - start)
-        yield from pairwise(cuts)
+        for start, end in pairwise(np.asarray(rail.coords)):
+            if steps is None:
+                yield start, end
+                continue
+            a, b = (np.stack((start, end)) - span.origin) @ span.direction
+            if abs(b - a) <= 1e-6:
+                yield start, end
+                continue
+            breaks = steps.anchors[1:-1]
+            points = np.sort(
+                (breaks[(breaks > min(a, b)) & (breaks < max(a, b))] - a) / (b - a)
+            )
+            cuts = start + np.r_[0.0, points, 1.0][:, None] * (end - start)
+            yield from pairwise(cuts)
 
 
 def edge_guards(
@@ -161,6 +172,8 @@ def edge_guards(
     carriageway=None,
     steps=None,
     all_edges=False,
+    join_corners=False,
+    section_length=None,
 ):
     rails = guard_segments(
         polygon,
@@ -169,16 +182,28 @@ def edge_guards(
         water,
         carriageway=carriageway,
     )
+    if join_corners:
+        chains = shapely.line_merge(shapely.MultiLineString(list(rails)), directed=True)
+        rails = shapely.get_parts(
+            shapely.offset_curve(chains, GUARD_INSET_M, join_style="mitre")
+        )
+        rails = (rail for rail in rails if rail.geom_type == "LineString")
+    if section_length is not None:
+        rails = (shapely.segmentize(rail, section_length) for rail in rails)
     height = span.height
     if steps is not None:
         height = lambda xy: steps.elevation((xy - span.origin) @ span.direction)
+    posts = set()
     for a, b in _guard_runs(rails, span, steps):
         delta = b - a
         length = np.linalg.norm(delta)
-        if length < 0.16:
+        if length < (1e-6 if join_corners else 0.16):
             continue
-        # Move the rail just inside the walking edge.
-        inset = np.array([-delta[1], delta[0]]) * (0.08 / length)
+        inset = (
+            0.0
+            if join_corners
+            else np.array([-delta[1], delta[0]]) * (GUARD_INSET_M / length)
+        )
         start, end = a + inset, b + inset
         for rise in (0.55, 1.05):
             bar = shapely.LineString([start, end]).buffer(0.032, cap_style="flat")
@@ -191,9 +216,23 @@ def edge_guards(
             )
         divisions = max(1, int(np.ceil(length / 1.8)))
         for x, y in np.linspace(start, end, divisions + 1):
+            if join_corners:
+                if (x, y) in posts:
+                    continue
+                posts.add((x, y))
             post = shapely.box(x - 0.036, y - 0.036, x + 0.036, y + 0.036)
             depth = 1.15 if steps is not None else 1.05
             slab(meshes, "bridge metal", post, lambda xy: height(xy) + 1.05, depth)
+
+
+def edge_girders(meshes, polygon, span, openings):
+    rails = guard_segments(polygon, None, openings, None)
+    chains = shapely.line_merge(shapely.MultiLineString(list(rails)), directed=True)
+    bands = shapely.buffer(chains, 0.18, cap_style="flat", join_style="mitre")
+    bands = bands.intersection(polygon.buffer(-2e-5, join_style="mitre"))
+    bands = bands.difference(shapely.union_all(openings).buffer(0.20))
+    for band in polygons(shapely.segmentize(bands, 1.8)):
+        slab(meshes, "bridge metal", band, lambda xy: span.height(xy) + 1.05, 1.25)
 
 
 def opens_deck_side(edges, span):
@@ -203,7 +242,10 @@ def opens_deck_side(edges, span):
                 continue
             sides = np.diff(np.asarray(line.coords), axis=0)
             length = np.linalg.norm(sides, axis=1)
-            if np.any((length > 1e-6) & (abs(sides @ span.direction) >= 0.72 * length)):
+            if np.any(
+                (length > 1e-6)
+                & (abs(sides @ span.direction) >= DECK_EDGE_ALIGNMENT * length)
+            ):
                 return True
     return False
 
@@ -221,8 +263,9 @@ class WaterCrossing:
     stair_recess: shapely.Geometry | None = None
     inferred_carriageway: bool = False
     axis: shapely.LineString | None = None
-    stair_anchors: np.ndarray | None = None
+    stair_route: StairRoute | None = None
     steps: SteppedBridge | None = None
+    walk_surfaces: tuple[tuple[str, shapely.Geometry], ...] = ()
 
     @property
     def requires_bank_fit(self):
@@ -278,7 +321,7 @@ def _axis_spans(features, outlines, extent, water, height, exclude, owned, topol
     for level, parts in sorted(routes.items()):
         occupied = shapely.union_all(
             [
-                *(part for group in outlines.get(level, {}).values() for part in group),
+                *outlines[level],
                 *(crossing.footprint for crossing in owned if crossing.layer == level),
             ]
         )
@@ -344,14 +387,45 @@ def owns_crossing_outline(footprint, layer, crossings, *, outline_id=None):
     )
 
 
+def mapped_bridge_outlines(pieces, extent):
+    groups = defaultdict(list)
+    for geometry, tags in pieces:
+        outline = shapely.make_valid(geometry)
+        identifier = tags.get("id")
+        anonymous_key = shapely.normalize(outline) if identifier is None else None
+        groups[tags.get("layer", 1), identifier, anonymous_key].append(outline)
+    for (level, identifier, _), outlines in groups.items():
+        for footprint in polygons(shapely.union_all(outlines)):
+            if footprint.intersects(extent):
+                yield level, identifier, footprint
+
+
+def _sidewalk_surfaces(footprint, span, pavement, walks, landings):
+    groups = defaultdict(list)
+    for line, material in walks:
+        if not all(end in landings for end in (line.coords[0], line.coords[-1])):
+            continue
+        carried = line.intersection(footprint)
+        if carried.length <= span.length / 2 or carried.intersection(pavement).length:
+            continue
+        merged = route_with_banks(line, landings)
+        groups[material].append(route_area(merged, ROAD_WIDTH["path"]))
+    sides = footprint.difference(pavement)
+    return tuple(
+        (material, clip_route_areas(areas, sides))
+        for material, areas in sorted(groups.items())
+    )
+
+
 def plan_water_crossings(features, extent, water, height, *, exclude=None, owned=()):
     if water.is_empty:
         return
-    outlines = defaultdict(lambda: defaultdict(list))
+    outlines = []
     routes, lanes = defaultdict(list), defaultdict(list)
     pedestrian, cycleways = defaultdict(list), defaultdict(list)
+    sidewalks = defaultdict(list)
     other_modes = defaultdict(list)
-    flights = defaultdict(set)
+    flights = defaultdict(dict)
     for name, geom, prop in features:
         if name != "transportation":
             continue
@@ -367,10 +441,7 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
             continue
         level = prop.get("layer", 1)
         if prop["class"] == "bridge" and geom.geom_type.endswith("Polygon"):
-            outline = shapely.make_valid(geom)
-            outline_id = prop.get("id")
-            geometry_key = shapely.normalize(outline) if outline_id is None else None
-            outlines[level][outline_id, geometry_key].append(outline)
+            outlines.append((geom, prop))
         elif geom.geom_type.endswith("LineString"):
             kind = prop.get("class")
             if (
@@ -379,7 +450,9 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
                 and prop.get("foot") not in ("no", "private")
                 and prop.get("access") not in ("no", "private")
             ):
-                flights[level].update(shapely.get_parts(shapely.normalize(geom)))
+                ramp = prop.get("ramp") in (1, "1", "yes", "true")
+                for line in shapely.get_parts(shapely.normalize(geom)):
+                    flights[level][line] = flights[level].get(line, False) or ramp
             if kind != "path":
                 other_modes[level].append(geom)
             if kind in {"rail", "transit"} and prop.get("subclass") != "tram":
@@ -389,87 +462,96 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
                 lanes[level].append((geom, ROAD_WIDTH[kind]))
             elif kind == "path" and prop.get("subclass") == "cycleway":
                 cycleways[level].append(geom)
-    spans = (
-        (level, outline_id, pieces)
-        for level, groups in outlines.items()
-        for (outline_id, _), pieces in groups.items()
-    )
+            elif (
+                kind == "path"
+                and prop.get("subclass") in {"footway", "path", "pedestrian"}
+                and prop.get("access") not in NON_PUBLIC
+                and prop.get("foot") not in NON_PUBLIC
+                and not prop.get("indoor")
+            ):
+                sidewalks[level].extend(
+                    (line, path_material(prop)) for line in shapely.get_parts(geom)
+                )
     topology = bridge_routes(features)
     endpoints, bridge_axes = topology
-    for level, outline_id, pieces in spans:
-        for footprint in shapely.get_parts(shapely.union_all(pieces)):
-            if footprint.geom_type != "Polygon" or not footprint.intersects(extent):
-                continue
-            if exclude is not None and exclude.covers(footprint):
-                continue
-            if owns_crossing_outline(footprint, level, owned, outline_id=outline_id):
-                continue
-            span = solve_water_span(footprint, routes[level], water, height)
-            if span is None:
-                fitted = _mapped_walk_span(
-                    footprint,
-                    bridge_axes.get(level, ()),
-                    other_modes[level],
-                    endpoints["pedestrian"],
-                    water,
-                    height,
+    occupied = defaultdict(list)
+    for level, outline_id, footprint in mapped_bridge_outlines(outlines, extent):
+        occupied[level].append(footprint)
+        if exclude is not None and exclude.covers(footprint):
+            continue
+        if owns_crossing_outline(footprint, level, owned, outline_id=outline_id):
+            continue
+        span = solve_water_span(footprint, routes[level], water, height)
+        if span is None:
+            fitted = _mapped_walk_span(
+                footprint,
+                bridge_axes.get(level, ()),
+                other_modes[level],
+                endpoints["pedestrian"],
+                water,
+                height,
+            )
+            if fitted is not None:
+                axis, profile = fitted
+                yield WaterCrossing(
+                    shapely.orient_polygons(footprint),
+                    profile,
+                    shapely.Polygon(),
+                    level,
+                    pedestrian_paving=footprint,
+                    follows_path=True,
+                    outline_id=outline_id,
+                    axis=axis,
                 )
-                if fitted is not None:
-                    axis, profile = fitted
-                    yield WaterCrossing(
-                        shapely.orient_polygons(footprint),
-                        profile,
-                        shapely.Polygon(),
-                        level,
-                        pedestrian_paving=footprint,
-                        follows_path=True,
-                        outline_id=outline_id,
-                        axis=axis,
-                    )
-                continue
-            footprint = shapely.orient_polygons(footprint)
-            paved = shapely.union_all(
-                [
-                    g.intersection(footprint).buffer(width / 2, cap_style="flat")
-                    for g, width in lanes[level]
-                    if g.intersects(footprint)
-                ]
-            ).intersection(footprint)
-            matching = footprint.buffer(2e-6)
-            walks = shapely.union_all(
-                [
-                    *pedestrian[level],
-                    *(area for area in pedestrian[None] if matching.covers(area)),
-                    *(
-                        route_area(line, ROAD_WIDTH["path"])
-                        for line in cycleways[level]
-                        if line.intersects(footprint)
-                    ),
-                ]
-            ).intersection(footprint)
-            stairs = None
-            if flights[level]:
-                stairs = stepped_route(
-                    footprint,
-                    span,
-                    flights[level],
-                    bridge_axes.get(level, ()),
-                    endpoints["pedestrian"],
-                    other_modes[level],
-                    water,
-                )
-            yield WaterCrossing(
+            continue
+        footprint = shapely.orient_polygons(footprint)
+        paved = shapely.union_all(
+            [
+                g.intersection(footprint).buffer(width / 2, cap_style="flat")
+                for g, width in lanes[level]
+                if g.intersects(footprint)
+            ]
+        ).intersection(footprint)
+        matching = footprint.buffer(2e-6)
+        walks = shapely.union_all(
+            [
+                *pedestrian[level],
+                *(area for area in pedestrian[None] if matching.covers(area)),
+                *(
+                    route_area(line, ROAD_WIDTH["path"])
+                    for line in cycleways[level]
+                    if line.intersects(footprint)
+                ),
+            ]
+        ).intersection(footprint)
+        stairs = None
+        if flights[level]:
+            stairs = stepped_route(
                 footprint,
                 span,
-                paved,
-                level,
-                pedestrian_paving=walks,
-                outline_id=outline_id,
-                stair_anchors=stairs,
+                flights[level],
+                bridge_axes.get(level, ()),
+                endpoints["pedestrian"],
+                other_modes[level],
+                water,
             )
+        yield WaterCrossing(
+            footprint,
+            span,
+            paved,
+            level,
+            pedestrian_paving=walks,
+            outline_id=outline_id,
+            stair_route=stairs,
+            walk_surfaces=_sidewalk_surfaces(
+                footprint, span, paved, sidewalks[level], endpoints["pedestrian"]
+            )
+            if not paved.is_empty
+            else (),
+        )
     yield from _axis_spans(
         features,
-        outlines,
+        occupied,
         extent,
         water,
         height,
@@ -499,16 +581,37 @@ def pier_positions(crossing):
         yield xy, width, lateral
 
 
-def _stair_side(meshes, frame, origin, line, low, high):
-    xy = np.asarray(line.coords)[[0, -1]]
+def _stair_side(meshes, frame, origin, xy, low, high):
     points = origin + xy @ frame
-    vertices = np.column_stack(
-        (
-            np.vstack((points, points)),
-            np.r_[np.broadcast_to(high, 2), np.broadcast_to(low, 2)],
-        )
-    )
-    meshes.add("bridge deck", vertices, [[0, 2, 1], [1, 2, 3]])
+    low, high = np.broadcast_to(low, 2), np.broadcast_to(high, 2)
+    vertices = np.column_stack((np.vstack((points, points)), np.r_[high, low]))
+    faces = np.array([[0, 2, 1], [1, 2, 3]])[high > low]
+    meshes.add("bridge deck", vertices, faces)
+
+
+def _ramp_walls(meshes, frame, origin, ramp, start, end, level, height):
+    x = np.array([start, end])
+    z = height(x)
+    if (z[0] - level) * (z[1] - level) < 0:
+        middle = start + (end - start) * (level - z[0]) / (z[1] - z[0])
+        x = np.array([start, middle, end])
+        z = np.array([z[0], level, z[1]])
+    for xs, zs in zip(pairwise(x), pairwise(z), strict=True):
+        if zs[0] == zs[1] == level:
+            continue
+        for y, lower_side in zip(ramp.bounds[1::2], (True, False), strict=True):
+            points = np.column_stack((xs, [y, y]))
+            heights = np.asarray(zs)
+            if lower_side != (max(zs) > level):
+                points, heights = points[::-1], heights[::-1]
+            _stair_side(
+                meshes,
+                frame,
+                origin,
+                points,
+                np.minimum(heights, level),
+                np.maximum(heights, level),
+            )
 
 
 def draw_stepped_bridge(meshes, crossing, water, height):
@@ -519,7 +622,16 @@ def draw_stepped_bridge(meshes, crossing, water, height):
         affine_transform(crossing.footprint, local_frame), 1e-6
     )
     y0, y1 = local.bounds[1::2]
-    cuts = np.unique(np.round(np.r_[steps.stations, steps.anchors[1:-1]], 6))
+    ramps = ramp_footprints(local, steps)
+    ramp_area = shapely.union_all(ramps)
+    ramp_stations = [ramp.bounds[::2] for ramp in ramps]
+    ramp_levels = [
+        steps.treads[np.searchsorted(steps.stations[1:-1], ends)]
+        for ends in ramp_stations
+    ]
+    cuts = np.unique(
+        np.round(np.r_[steps.stations, steps.anchors[1:-1], *ramp_stations], 6)
+    )
     bounds = np.array(list(pairwise(cuts)))
     elevations = steps.treads[
         np.searchsorted(steps.stations[1:-1], bounds.mean(axis=1))
@@ -537,13 +649,28 @@ def draw_stepped_bridge(meshes, crossing, water, height):
     for i, (section, z) in enumerate(zip(sections, elevations, strict=True)):
         if section.area <= 1e-10:
             continue
-        vertices, faces = cap_mesh(section, lambda p, level=z: np.full(len(p), level))
+        flat_height = lambda p, level=z: np.full(len(p), level)
+        vertices, faces = cap_mesh(section, flat_height)
         bottom = vertices.copy()
         bottom[:, 2] = underside(bottom[:, 0])
-        vertices[:, :2] = span.origin + vertices[:, :2] @ frame
-        bottom[:, :2] = vertices[:, :2]
-        meshes.add("paving", vertices, faces)
+        bottom[:, :2] = span.origin + vertices[:, :2] @ frame
         meshes.add("bridge deck", bottom, faces[:, ::-1])
+        start, end = bounds[i]
+        if ramps:
+            vertices, faces = cap_mesh(section.difference(ramp_area), flat_height)
+        vertices[:, :2] = span.origin + vertices[:, :2] @ frame
+        meshes.add("paving", vertices, faces)
+        for ramp, stations, levels in zip(
+            ramps, ramp_stations, ramp_levels, strict=True
+        ):
+            if start < stations[0] or end > stations[1]:
+                continue
+            ramp_height = partial(np.interp, xp=stations, fp=levels)
+            strip = ramp.intersection(section)
+            top, faces = cap_mesh(strip, lambda p, h=ramp_height: h(p[:, 0]))
+            top[:, :2] = span.origin + top[:, :2] @ frame
+            meshes.add("paving", top, faces)
+            _ramp_walls(meshes, frame, span.origin, ramp, start, end, z, ramp_height)
         skip = shapely.union_all(joins[max(0, i - 1) : i + 1])
         for part in shapely.get_parts(shapely.orient_polygons(section)):
             for ring in (part.exterior, *part.interiors):
@@ -551,12 +678,13 @@ def draw_stepped_bridge(meshes, crossing, water, height):
                     edge = shapely.LineString([start, end])
                     for wall in shapely.get_parts(edge.difference(skip)):
                         if wall.length > 1e-6:
-                            soffit = underside(np.asarray(wall.coords)[[0, -1], 0])
-                            _stair_side(meshes, frame, span.origin, wall, soffit, z)
+                            points = np.asarray(wall.coords)[[0, -1]]
+                            soffit = underside(points[:, 0])
+                            _stair_side(meshes, frame, span.origin, points, soffit, z)
     for seam, (left, right) in zip(joins, pairwise(elevations), strict=True):
         if left == right:
             continue
-        for part in shapely.get_parts(seam):
+        for part in shapely.get_parts(seam.difference(ramp_area)):
             if part.length > 1e-6:
                 points = np.asarray(part.coords)[[0, -1]]
                 if (points[1, 1] > points[0, 1]) == (right > left):
@@ -565,7 +693,7 @@ def draw_stepped_bridge(meshes, crossing, water, height):
                     meshes,
                     frame,
                     span.origin,
-                    shapely.LineString(points),
+                    points,
                     min(left, right),
                     max(left, right),
                 )
@@ -614,6 +742,7 @@ def draw_water_crossings(
                 thickness,
                 paved=pavement,
                 pedestrian=crossing.pedestrian_paving,
+                walk_surfaces=crossing.walk_surfaces,
                 recess=crossing.stair_recess,
             )
         else:

@@ -23,6 +23,49 @@ def metric(longitude, latitude):
 
 
 class PedestrianTunnelTest(unittest.TestCase):
+    def test_unlevelled_indoor_corridors_do_not_make_surface_shortcuts(self):
+        foot = {"class": "path", "subclass": "footway"}
+        corridor = foot | {"subclass": "corridor"}
+        ways = [
+            way(1, [(10, 64), (47, 64)], foot),
+            way(2, [(47, 64), (81, 64)], corridor | {"brunnel": "tunnel"}),
+            way(3, [(81, 64), (118, 64)], foot),
+            way(4, [(64, 42), (64, 86)], corridor),
+            way(5, [(64, 42), (64, 86)], corridor | {"level": 0}),
+            way(6, [(64, 42), (64, 86)], corridor | {"level": -1}),
+        ]
+        graph = route_graph({WEST: layer(*ways, extent=128)})
+        self.assertFalse(graph.portals)
+        paths = {path.source[1]: path for path in graph.paths}
+        self.assertEqual({paths[i].attributes.domain[3:] for i in (2, 4)}, {("", True)})
+        self.assertEqual(paths[2].attributes.public_modes, {"walk"})
+        self.assertEqual(paths[5].attributes.domain[3:], ("0", True))
+        self.assertEqual(paths[6].attributes.domain[3:], ("-1", True))
+        edges = set(graph.connections("walk"))
+        self.assertFalse(any(node in paths[2].nodes for edge in edges for node in edge))
+        for i in (5, 6):
+            self.assertIn(tuple(paths[i].nodes), edges)
+        self.assertFalse(any(a.domain != b.domain for a, b in edges))
+        scene = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            metric=metric,
+            transport_graph=graph,
+            features=[
+                (
+                    "transportation",
+                    shapely.LineString(
+                        (np.asarray(entry["geometry"]["coordinates"]) - 64) * [1, -1]
+                    ),
+                    entry["properties"],
+                )
+                for entry in ways
+            ],
+        )
+        world = assemble(scene, 58)
+        self.assertFalse(world.pedestrian_tunnels)
+        self.assertEqual(len(support_height(world["sidewalk"], (0, 5))), 0)
+        self.assertGreater(len(support_height(world["sidewalk"], (-25, 0))), 0)
+
     def test_layered_path_and_bridge_share_a_crossing_with_separate_floors(self):
         foot = {"class": "path", "subclass": "footway", "surface": "paved"}
         ways = [

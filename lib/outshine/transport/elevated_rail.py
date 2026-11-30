@@ -26,11 +26,11 @@ from outshine.transport.rail_hardware import (
     bake_rail_sleepers,
     build_rail_hardware,
 )
+from outshine.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
+from outshine.transport.water_span import WATERWAY_HEADROOM_M
 
 TRACK_HALF_WIDTH = 2.2
-BALLAST_WIDTH = 3.3
-BALLAST_DEPTH = 0.18
 MAX_TRACK_SPACING = 10.0
 SUPPORT_SPACING = 36.0
 SUPPORT_RADIUS = 0.75
@@ -39,7 +39,6 @@ DECK_SAMPLE_SPACING = 2.0
 STATION_CLEARANCE = 4.5
 DECK_CLEARANCE_MARGIN = 0.15
 PLAZA_EDGE_CLEARANCE_M = 1.5
-WATERWAY_HEADROOM_M = 6.0
 
 
 @dataclass(frozen=True)

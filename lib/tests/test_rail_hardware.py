@@ -10,6 +10,7 @@ from outshine.transport.rail_hardware import (
     RailRecipe,
     bake_rail_sleepers,
     build_rail_hardware,
+    rail_hardware_sections,
 )
 from outshine.transport.rail_switch_hardware import plan_switch_hardware
 from outshine.transport.rail_turnouts import TrackLayout
@@ -84,6 +85,39 @@ class RailHardwareAPI(unittest.TestCase):
         self.assertIsNone(result)
         self.assertFalse(report["valid"])
         self.assertEqual(report["reason"], "rail_sleeper_budget")
+
+    def test_segmented_sweep_preserves_curved_seams_and_the_sleeper_phase(self):
+        x = np.arange(18) * 1.73
+        path = np.c_[x, 0.012 * x**2]
+        support = shapely.LineString(path).buffer(1.8)
+        complete, _ = build_rail_hardware(path, 0.0)
+        sections = list(
+            rail_hardware_sections(path, support, vertex_limit=120, station_limit=5)
+        )
+        self.assertGreater(len(sections), 1)
+        self.assertEqual(sections[0][0], 0)
+        self.assertEqual(sections[-1][1], len(path) - 1)
+        self.assertEqual(
+            sum(len(rails.triangles) for _, _, rails, _ in sections),
+            len(complete.rails.triangles),
+        )
+        previous = 0
+        whole = complete.rails.vertices.reshape(2, len(path), 12, 3)
+        for first, last, rails, sleepers in sections:
+            self.assertEqual(first, previous)
+            np.testing.assert_array_equal(
+                rails.vertices.reshape(2, last - first + 1, 12, 3),
+                whole[:, first : last + 1],
+            )
+            self.assertLessEqual(max(len(rails.vertices), len(sleepers.vertices)), 120)
+            previous = last
+        expected = bake_rail_sleepers(complete.sleeper_transforms)
+        np.testing.assert_allclose(
+            np.concatenate([sleepers.vertices for _, _, _, sleepers in sections]),
+            expected.vertices,
+            atol=1e-12,
+            rtol=0,
+        )
 
     def test_large_view_is_rejected_before_expansion(self):
         view = np.broadcast_to(np.eye(3, 4), (262145, 3, 4))

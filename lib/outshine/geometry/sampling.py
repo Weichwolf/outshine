@@ -11,6 +11,9 @@ import shapely
 
 from ..contracts import Mesh
 
+SURFACE_FACE_LIMIT = 65536
+SURFACE_QUERY_LIMIT = 65536
+
 
 def owned(array, dtype):
     result = np.array(array, dtype=dtype, copy=True)
@@ -50,7 +53,7 @@ class SurfaceSampler:
     mesh: Mesh
     xy_tolerance_m: float = 1e-8
     height_tolerance_m: float = 1e-7
-    max_faces: int = 65536
+    max_faces: int = SURFACE_FACE_LIMIT
     _polygons: object = field(init=False, repr=False)
     _tree: object = field(init=False, repr=False)
     _gradient: np.ndarray = field(init=False, repr=False)
@@ -203,7 +206,11 @@ class SurfaceSampler:
         return heights
 
     def sample(
-        self, xy: np.ndarray, *, max_queries: int = 65536, max_candidates: int = 1000000
+        self,
+        xy: np.ndarray,
+        *,
+        max_queries: int = SURFACE_QUERY_LIMIT,
+        max_candidates: int = 1000000,
     ) -> SurfaceSamples:
         """Bound GEOS candidate emission before allocation; omit only remaining queries.
 

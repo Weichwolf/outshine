@@ -12,6 +12,7 @@ from outshine.terrain.ground_surface import boundary_contact, polygons
 from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.bridge_passages import Passage
 from outshine.transport.heights import HeightBudget, fit_surface_heights
+from outshine.transport.surface import _sorted_boundary
 
 if TYPE_CHECKING:
     from outshine.transport.rail_approaches import RailFormation
@@ -45,7 +46,9 @@ class BankSlope:
     def breaks(self):
         if self.surface is not None:
             mesh = self.surface.mesh
-            return shapely.boundary(shapely.polygons(mesh.vertices[mesh.triangles, :2]))
+            return shapely.linestrings(
+                mesh.vertices[_sorted_boundary(mesh.triangles), :2]
+            )
         bands = shapely.buffer(self.contact, [1.25, 2.5, 5.0], quad_segs=2)
         return shapely.intersection(shapely.boundary(bands), self.footprint)
 
@@ -161,20 +164,24 @@ def approach_bands(path, ground, occupied):
 def fit_approach_bank(path, ground, footprint, contact, *, allow_fill=False):
     exterior = footprint.boundary.difference(contact, grid_size=1e-6)
     breaks = shapely.get_parts(shapely.intersection(path.breaks, footprint))
+    breaks = np.r_[
+        ground.breaks_in(footprint), breaks[shapely.get_type_id(breaks) == 1]
+    ]
+    spacing = 0.5
+    if allow_fill:
+        spacing = np.clip(footprint.area / (4 * contact.length), 0.5, 2.0)
+        breaks = breaks[shapely.dwithin(breaks, footprint.boundary, 2e-6)]
     mesh = patch_mesh(
         footprint,
         ground.heights,
         ground.lattice_origin,
-        0.5,
-        breaks=(
-            *ground.breaks_in(footprint),
-            *breaks[shapely.get_type_id(breaks) == 1],
-        ),
+        spacing,
+        breaks=breaks,
     )
     xy = mesh.vertices[:, :2]
     sites = shapely.points(xy)
     boundary = shapely.dwithin(sites, footprint.boundary, 2e-6)
-    rim = shapely.dwithin(sites, contact, 2e-6)
+    rim = boundary & shapely.dwithin(sites, contact, 2e-6)
     taper = END_TAPER_M
     if allow_fill:
         edge_z = path.surface.partition_heights(xy[rim])
@@ -193,11 +200,24 @@ def fit_approach_bank(path, ground, footprint, contact, *, allow_fill=False):
     heights = seed.heights(mesh.vertices)
     heights[boundary] = mesh.vertices[boundary, 2]
     heights[rim] = approach_rim(seed, mesh.vertices[rim])
+    flexible = rim & allow_fill
+    ranges = {
+        i: (min(ground_z, target_z), max(ground_z, target_z))
+        for i, ground_z, target_z in zip(
+            np.flatnonzero(flexible),
+            mesh.vertices[flexible, 2],
+            heights[flexible],
+            strict=True,
+        )
+    }
+    fixed = boundary & ~flexible
     axes = np.broadcast_to(np.eye(2) / APPROACH_BANK_GRADE, (len(mesh.triangles), 2, 2))
     fitted = fit_surface_heights(
         Mesh(np.c_[xy, heights], mesh.triangles),
         axes,
-        fixed=dict(zip(np.flatnonzero(boundary), heights[boundary], strict=True)),
+        fixed=dict(zip(np.flatnonzero(fixed), heights[fixed], strict=True)),
+        ranges=ranges,
+        area_weighted=allow_fill,
         budget=HeightBudget(time_limit_s=0.5),
     ).mesh
     if fitted is not None:
@@ -244,18 +264,26 @@ def rail_approach_bands(path, ground, occupied):
         outward = np.vstack((normals[0], normals[:-1] + normals[1:], normals[-1]))
         lengths = np.linalg.norm(outward, axis=1)
         outward /= np.maximum(lengths[:, None], 1e-6)
-        toes = xy[:, None] + outward[:, None] * reaches[None, :, None]
-        start = np.broadcast_to((xy + 0.002 * outward)[:, None], toes.shape)
+        rim = path.surface.partition_heights(xy)
+        active = np.flatnonzero(
+            (lengths > 1e-6) & (abs(ground.heights(xy) - rim) >= APPROACH_CUT_MIN_M)
+        )
+        if not len(active):
+            continue
+        origins = xy[active]
+        directions = outward[active]
+        toes = origins[:, None] + directions[:, None] * reaches[None, :, None]
+        start = np.broadcast_to((origins + 0.002 * directions)[:, None], toes.shape)
         rays = shapely.linestrings(np.stack((start, toes), axis=2).reshape(-1, 2, 2))
         free = ~shapely.intersects(occupied, rays).reshape(toes.shape[:2])
         terrain = ground.heights(toes.reshape(-1, 2)).reshape(toes.shape[:2])
-        rim = path.surface.partition_heights(xy)
-        valid = free & (abs(terrain - rim[:, None]) <= RAIL_DAYLIGHT_GRADE * reaches)
-        valid &= (
-            (lengths > 1e-6) & (abs(ground.heights(xy) - rim) >= APPROACH_CUT_MIN_M)
-        )[:, None]
-        toe = toes[np.arange(len(xy)), valid.argmax(axis=1)]
-        usable = valid.any(axis=1)
+        valid = free & (
+            abs(terrain - rim[active, None]) <= RAIL_DAYLIGHT_GRADE * reaches
+        )
+        toe = xy.copy()
+        toe[active] = toes[np.arange(len(active)), valid.argmax(axis=1)]
+        usable = np.zeros(len(xy), dtype=bool)
+        usable[active] = valid.any(axis=1)
         segments = np.flatnonzero(usable[:-1] & usable[1:])
         for run in np.split(segments, np.flatnonzero(np.diff(segments) != 1) + 1):
             if not len(run):

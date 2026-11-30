@@ -14,10 +14,10 @@ from outshine.transport.bridge_passages import route_sections
 from outshine.transport.elevated_rail import deck_rail_mode, track_centreline
 from outshine.transport.endpoint_grades import plan_endpoint_transition
 from outshine.transport.passage_pavement import profile_triangles
-from outshine.transport.rail_hardware import build_rail_hardware
+from outshine.transport.rail_hardware import RailRecipe, build_rail_hardware
+from outshine.transport.rail_parameters import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_turnouts import TrackLayout
 
-MAXIMUM_RAIL_GRADE = 0.03
 MAXIMUM_GRADE_CHANGE = 0.002
 MAXIMUM_BALLAST_CUT = 0.08
 RAIL_CONTACT_TOLERANCE_M = 4e-6
@@ -32,6 +32,7 @@ class RailFormation:
     open_ends: tuple[shapely.LineString, ...] = ()
     layout: TrackLayout | None = None
     deck_hardware: tuple[tuple[int, shapely.LineString], ...] = ()
+    gauge_m: float = RailRecipe().gauge_m
 
     @property
     def retaining_edge(self):

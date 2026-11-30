@@ -10,6 +10,15 @@ from .sources import receipt_bytes, tile_tuple
 DETAIL_FEATHER_FRACTION = 1 / 32
 
 
+def mercator_samples(latitude, longitude):
+    return np.column_stack(
+        (
+            (longitude + 180) / 360,
+            (1 - np.arcsinh(np.tan(np.deg2rad(latitude))) / np.pi) / 2,
+        )
+    )
+
+
 def decode_terrarium(data):
     if not 12 <= len(data) <= 16 * 1024**2:
         raise ValueError("bounded complete Terrarium WebP payload required")
@@ -157,12 +166,7 @@ class Elevation:
             )
         shape = latitude.shape
         latitude, longitude = latitude.ravel(), longitude.ravel()
-        world = np.column_stack(
-            (
-                (longitude + 180) / 360,
-                (1 - np.arcsinh(np.tan(np.deg2rad(latitude))) / np.pi) / 2,
-            )
-        )
+        world = mercator_samples(latitude, longitude)
         result, used_zoom = self._sample_world(world)
         if self.detail is not None:
             self.detail.blend(world, result, used_zoom)

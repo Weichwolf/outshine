@@ -17,6 +17,7 @@ from outshine.transport.rail_approaches import (
     rail_neighbors,
 )
 from outshine.transport.rail_deck_routes import bridge_track_layout
+from outshine.transport.rail_design import DEFAULT_RAIL_DESIGN, default_rail_design
 from outshine.transport.rail_hardware import (
     RailRecipe,
     bake_rail_sleepers,
@@ -80,11 +81,18 @@ def _independent_ballast(layout, height, tunnels, overpasses):
 
 
 def _fit_formation(
-    layout, height, tunnels, platform, overpasses, *, verify_footprint=False
+    layout,
+    height,
+    tunnels,
+    platform,
+    overpasses,
+    *,
+    verify_footprint=False,
+    recipe=DEFAULT_RAIL_DESIGN.track,
 ):
     _, sections, _, footprint = layout
     centre = sections.mean(axis=1)
-    hardware, _ = build_rail_hardware(centre, 0.0)
+    hardware, _ = build_rail_hardware(centre, 0.0, recipe)
     if hardware is None:
         return None
     if (
@@ -101,6 +109,7 @@ def _fit_formation(
         footprint,
         centre,
         SurfaceSampler(mesh, xy_tolerance_m=3e-6, height_tolerance_m=4e-6),
+        gauge_m=recipe.gauge_m,
     )
     products = []
     for material, product in (
@@ -137,9 +146,13 @@ def _fit_independent_tracks(
     *,
     spread_miters=False,
     trim_shoulders=False,
+    design_for=default_rail_design,
 ):
     rejected, fitted = [], {}
     for line in sorted(candidates, key=lambda part: (-part.length, part.wkb)):
+        design = design_for(line)
+        if design is None:
+            continue
         layout = route_sections(line, BALLAST_WIDTH, spread_miters=spread_miters)
         if layout is None:
             continue
@@ -177,6 +190,7 @@ def _fit_independent_tracks(
             contact,
             overhead,
             verify_footprint=overlap,
+            recipe=design.track,
         )
         if product is not None:
             fitted[line] = product
@@ -317,6 +331,7 @@ def plan_surface_rail(
     project=None,
     bridge_graph=None,
     reserved_deck_tracks=(),
+    design_for=default_rail_design,
 ):
     lines = _surface_lines(features, extent, decks, routes)
     deck_junctions = bool(decks and courses and graph is not None)
@@ -412,7 +427,14 @@ def plan_surface_rail(
         )
         occupied = shapely.union_all([formation.footprint for formation, _ in found])
     fitted, rejected, occupied = _fit_independent_tracks(
-        candidates, blocked, occupied, height, tunnels, platforms, overpasses
+        candidates,
+        blocked,
+        occupied,
+        height,
+        tunnels,
+        platforms,
+        overpasses,
+        design_for=design_for,
     )
     if len(candidates) > 1 and overpasses:
         parallels, occupied = _fit_parallel_overpasses(
@@ -437,6 +459,7 @@ def plan_surface_rail(
             platforms,
             overpasses,
             trim_shoulders=True,
+            design_for=design_for,
         )
         found.extend(shoulders.values())
     if rejected:
@@ -451,6 +474,7 @@ def plan_surface_rail(
             platforms,
             overpasses,
             spread_miters=True,
+            design_for=design_for,
         )
         found.extend(recovered.values())
     return found

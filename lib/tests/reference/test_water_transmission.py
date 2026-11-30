@@ -3,6 +3,7 @@ from unittest import TestCase
 import numpy as np
 from outshine.materials.palette import WATER_IOR
 from outshine.rendering.water_transmission import (
+    _clip_submerged,
     aperture_faces,
     flat_aperture,
     subdivide,
@@ -11,6 +12,18 @@ from outshine.rendering.water_transmission import (
 
 
 class WaterTransmissionTest(TestCase):
+    def test_surface_plane_keeps_the_wet_fraction_of_both_shore_faces(self):
+        pavement = np.array([[0, 0, -0.5], [1, 0, 0.5], [1, 1, 0.5], [0, 1, -0.5]])
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        points, faces = _clip_submerged(pavement, faces, np.zeros(4))
+        triangles = points[faces]
+        self.assertTrue((triangles[:, :, 2] <= 0).all())
+        self.assertEqual(triangles[:, :, 0].max(), 0.5)
+        a, b, c = triangles.transpose(1, 0, 2)
+        area = np.cross(b - a, c - a)[:, 2] / 2
+        self.assertTrue((area > 0).all())
+        self.assertAlmostEqual(area.sum(), 0.5)
+
     def test_aperture_keeps_a_crossing_face_and_uses_neighbouring_normals(self):
         triangles = np.array([[0, 1, 2], [1, 3, 4], [3, 4, 5]])
         x = np.array([-2.0, 2.0, 0.0, 2.1, 2.3, 2.5])

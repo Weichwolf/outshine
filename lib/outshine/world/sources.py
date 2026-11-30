@@ -17,11 +17,24 @@ from outshine.places.sources import (
     tile_tuple,
 )
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
-from outshine.transport.bridge_approaches import mapped_approaches
+from outshine.terrain.horizon import HORIZON_RANGE_M
+from outshine.transport.bridge_approaches import (
+    mapped_approaches,
+    mapped_bridge_feeders,
+    mapped_bridge_ramps,
+)
+from outshine.transport.rail_design import (
+    default_rail_design,
+    index_rail_designs,
+    rail_designs_by_way,
+)
 from outshine.transport.rail_routes import surface_rail_courses, surface_rail_lines
+from outshine.transport.rail_tunnel_context import extend_tunnel_graph, rail_layer
 from outshine.transport.route_graph import route_graph
 from outshine.transport.route_tiles import geography, grid_point
+from outshine.transport.suspension_bridges import suspension_designs_by_outline
 
+from .rail_tunnel_elevation import load_elevation_samples
 from .road_terrain import (
     ROAD_LAYERS,
     VECTOR_ZOOM,
@@ -35,7 +48,7 @@ from .road_terrain import (
     terrain_tiles,
 )
 
-LOCAL_LAYERS = (*ROAD_LAYERS, "landcover")
+LOCAL_LAYERS = (*ROAD_LAYERS, "landcover", "waterway")
 
 
 def terrain_detail_sources(tiles, cache, pins):
@@ -59,12 +72,31 @@ def terrain_detail_sources(tiles, cache, pins):
 
 
 class LocalScene:
-    def __init__(self, place, snapshot, cache, radius, *, pins=None, detail_tiles=()):
+    def __init__(
+        self,
+        place,
+        snapshot,
+        cache,
+        radius,
+        *,
+        pins=None,
+        detail_tiles=(),
+        rail_designs=(),
+        indoor_routes=(),
+        buried_rails=(),
+        suspension_designs=(),
+    ):
         self.lat, self.lon = place["latitude"], place["longitude"]
         self.metres = metres_at(self.lat)
         self.receipts = []
         self.features = []
         self._radius = radius
+        self._snapshot, self._cache, self._pins = snapshot, Path(cache), pins
+        self._rail_designs = rail_designs_by_way(rail_designs)
+        self.indoor_routes = tuple(indoor_routes)
+        self.buried_rails = tuple(buried_rails)
+        self.suspension_designs = suspension_designs_by_outline(suspension_designs)
+        self._tunnel_receipts = {}
         self.detail_receipts = terrain_detail_sources(detail_tiles, Path(cache), pins)
         self.terrain_detail = (
             ElevationDetail(self.detail_receipts) if self.detail_receipts else None
@@ -169,16 +201,27 @@ class LocalScene:
         return approaches
 
     @cached_property
-    def road_bridge_context(self):
-        transport = {
+    def _road_transport(self):
+        return {
             tile: layers["transportation"]
             for tile, layers in self.road_terrain.vectors.items()
             if "transportation" in layers
         }
-        approaches = mapped_approaches(route_graph(transport), self.metric)
+
+    @cached_property
+    def _road_route_graph(self):
+        return route_graph(self._road_transport)
+
+    @property
+    def road_bridge_graph(self):
+        return self._road_route_graph
+
+    @cached_property
+    def road_bridge_context(self):
+        approaches = mapped_approaches(self._road_route_graph, self.metric)
         features = [
             (line, tags)
-            for tile, layer in transport.items()
+            for tile, layer in self._road_transport.items()
             for _, line, tags in self.metric_features(
                 {"tile": tile}, ("transportation",), {"transportation": layer}
             )
@@ -191,20 +234,106 @@ class LocalScene:
         return approaches, features
 
     @cached_property
-    def rail_context_graph(self):
-        layers = {}
-        for tile, data in self.road_terrain.vectors.items():
-            if (layer := data.get("transportation")) is None:
-                continue
-            layers[tile] = dict(
-                layer,
-                features=[
-                    f
-                    for f in layer["features"]
-                    if f["properties"].get("class") == "rail"
-                ],
+    def road_bridge_ramps(self):
+        return mapped_bridge_ramps(
+            self._road_route_graph, self.metric, self.road_bridge_context[0]
+        )
+
+    @cached_property
+    def active_bridge_ramps(self):
+        graph = self._road_route_graph
+        return {
+            mode: mapped_bridge_ramps(
+                graph,
+                self.metric,
+                mapped_approaches(graph, self.metric, mode=mode),
+                mode=mode,
             )
-        return route_graph(layers)
+            for mode in ("walk", "bicycle")
+        }
+
+    def road_bridge_feeders(self, layer, outline):
+        return mapped_bridge_feeders(
+            self._road_route_graph,
+            self.metric,
+            self.road_bridge_context[0],
+            layer,
+            outline,
+        )
+
+    @cached_property
+    def _rail_context_layers(self):
+        return {tile: rail_layer(layer) for tile, layer in self._road_transport.items()}
+
+    @cached_property
+    def rail_context_graph(self):
+        return route_graph(self._rail_context_layers)
+
+    def _tunnel_source(self, kind, tile):
+        key = kind, tile
+        if key not in self._tunnel_receipts:
+            zxy = "/".join(map(str, tile))
+            url = (
+                f"https://tiles.mapterhorn.com/{zxy}.webp"
+                if kind == "elevation"
+                else f"https://tiles.openfreemap.org/planet/{self._snapshot}/{zxy}.pbf"
+            )
+            if self._pins is not None and url not in self._pins:
+                return None
+            receipt = acquire(
+                (kind, tile, url),
+                self._cache,
+                fetch=True,
+                optional=True,
+                pins=self._pins,
+            )
+            if self._pins is not None and receipt.get("sha256") != self._pins[url]:
+                raise ValueError(f"Changed tunnel source: {url}")
+            self.receipts.append(receipt)
+            self._tunnel_receipts[key] = None if receipt.get("missing") else receipt
+        return self._tunnel_receipts[key]
+
+    @cached_property
+    def rail_tunnel_graph(self):
+        def read(tile):
+            receipt = self._tunnel_source("vector", tile)
+            if receipt is None:
+                return None
+            return decode_vector(receipt, layers=("transportation",)).get(
+                "transportation"
+            )
+
+        return extend_tunnel_graph(
+            self.rail_context_graph,
+            self._rail_context_layers,
+            self.transport_graph,
+            read,
+            lambda point: (
+                np.linalg.norm(self.metric(*geography(point))) <= HORIZON_RANGE_M
+            ),
+        )
+
+    @cached_property
+    def _rail_tunnel_dem(self):
+        return self.elevation(list(self.dem.receipts.values()))
+
+    @cached_property
+    def rail_design_for(self):
+        if not self._rail_designs:
+            return default_rail_design
+        return index_rail_designs(
+            self._rail_designs, self.rail_tunnel_graph, self.metric
+        )
+
+    def rail_tunnel_height(self, xy):
+        lon, lat = (np.asarray(xy) / self.metres + [self.lon, self.lat]).T
+        lon = dem_longitude(lon)
+        dem = self._rail_tunnel_dem
+        load_elevation_samples(
+            dem, lat, lon, lambda tile: self._tunnel_source("elevation", tile)
+        )
+        height, _ = dem.sample_with_zoom(lat, lon, allow_missing=True)
+        return height - self.datum
 
     @cached_property
     def ground_tile_joins(self):
@@ -276,7 +405,7 @@ class LocalScene:
             for feature in layer["features"]:
                 geom = shapely.transform(shape(feature["geometry"]), local)
                 tags = feature["properties"]
-                preserves_id = name == "water" or (
+                preserves_id = name in {"water", "waterway"} or (
                     name == "transportation" and tags.get("class") == "bridge"
                 )
                 if preserves_id and "id" not in tags and feature.get("id"):

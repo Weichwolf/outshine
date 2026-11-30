@@ -5,8 +5,8 @@ import numpy as np
 import shapely
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
-from outshine.terrain.ground_surface import at_grade_routes
-from outshine.transport.bridge_banks import approach_banks, bank_rim
+from outshine.terrain.ground_surface import at_grade_routes, indexed_surface_elevations
+from outshine.transport.bridge_banks import approach_banks, bank_rim, fit_approach_bank
 from outshine.transport.bridge_passages import (
     CLEARANCE_M,
     FLOOR_ABOVE_WATER_M,
@@ -17,6 +17,7 @@ from outshine.transport.bridge_passages import (
     route_sections,
 )
 from outshine.transport.bridges import WaterCrossing, slab
+from outshine.transport.cycleway_approaches import fit_cycleway
 from outshine.transport.passage_pavement import GroundSections, sample_profile
 from outshine.transport.rail_approaches import RailFormation
 from outshine.transport.water_span import WaterSpan
@@ -26,6 +27,22 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class BridgePassageTest(unittest.TestCase):
+    def test_curved_cycleway_uses_the_generated_profile_length(self):
+        domain = box(-100, -100, 100, 100)
+        terrain = lambda xy: np.zeros(len(xy))
+        vertices, quads = terrain_grid(SimpleNamespace(height=terrain), 100)
+        ground = GroundSections(vertices, quads, terrain, ())
+        line = LineString([(0, 0), (9, 0), (43, 17), (63, 17)])
+        edge = np.array([[0, -1], [0, 1]])
+        outline = box(-10, -2, 0, 2)
+        span = WaterSpan(np.array([-10, 0]), np.array([1, 0]), 10.0, 0.0, 0.0)
+        crossing = WaterCrossing(outline, span, outline, 1)
+
+        approach = fit_cycleway(line, edge, crossing, ground, domain, outline, 2, 26)
+
+        self.assertIsNotNone(approach)
+        self.assertTrue(approach.joined_edge.equals(LineString(edge)))
+
     def test_dry_approach_cuts_open_ground_and_reserves_the_road(self):
         domain = box(-20, -20, 20, 20)
         terrain = lambda xy: np.ones(len(xy))
@@ -83,6 +100,56 @@ class BridgePassageTest(unittest.TestCase):
         )
         toe = np.asarray([[0, bank.footprint.bounds[3], 0]])
         np.testing.assert_allclose(bank.heights(toe), [0], atol=3e-6)
+
+    def test_surface_rail_crossing_a_hollow_terraces_the_open_side(self):
+        source = SimpleNamespace(
+            height=lambda xy: -2.0 * np.exp(-0.5 * (xy[:, 0] / 4.0) ** 2),
+            features=[
+                (
+                    "transportation",
+                    LineString([(-40, 0), (40, 0)]),
+                    {"class": "rail", "subclass": "rail"},
+                ),
+                (
+                    "transportation",
+                    LineString([(-40, -5), (40, -5)]),
+                    {"class": "service"},
+                ),
+            ],
+        )
+        world = assemble(source, 45)
+        bank = indexed_surface_elevations(world["ground"])
+        z = bank([[0, 2], [0, 3], [0, 4], [0, 6], [0, -2]])
+        self.assertTrue((np.diff(z[:4]) < 0).all())
+        self.assertGreater(z[2], -1.5)
+        np.testing.assert_allclose(z[-2:], -2.0)
+        np.testing.assert_allclose(support_height(world["road"], (0, -5)), -2.0)
+        self.assertGreater(support_height(world["rail ballast"], (0, 0)).min(), -0.2)
+
+    def test_rail_bank_preserves_the_toe_when_the_full_rise_is_infeasible(self):
+        terrain = lambda xy: np.zeros(len(xy))
+        vertices, quads = terrain_grid(SimpleNamespace(height=terrain), 20)
+        ground = GroundSections(vertices, quads, terrain, ())
+        formation = box(-10, -1, 10, 1)
+        mesh = Mesh(
+            np.c_[np.asarray(formation.exterior.coords[:4]), np.full(4, 2.0)],
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        rail = RailFormation(
+            formation, np.array([[-10, 0], [10, 0]]), SurfaceSampler(mesh)
+        )
+        bank = fit_approach_bank(
+            rail,
+            ground,
+            box(-10, 1, 10, 2.5),
+            LineString([(-10, 1), (10, 1)]),
+            allow_fill=True,
+        )
+        self.assertIsNotNone(bank)
+        rim, toe = bank.surface.partition_heights([[0, 1], [0, 2.5]])
+        self.assertGreater(rim, 0.9)
+        self.assertLessEqual(rim, 1.5 * 0.75 + 1e-6)
+        self.assertAlmostEqual(toe, 0.0, places=6)
 
     def test_soffit_recess_opens_both_faces_of_an_oblique_deck(self):
         polygon = Polygon(

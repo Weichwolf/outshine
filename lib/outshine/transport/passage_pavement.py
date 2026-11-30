@@ -12,17 +12,17 @@ MAXIMUM_GRADE = 0.08
 MINIMUM_END_CROSSFALL_REACH_M = 6.0
 
 
-def section_grade_bounds(station, panels, gains, biases):
+def section_grade_bounds(station, panels, gains, biases, *, grade=MAXIMUM_GRADE):
     distance = np.diff(station)
     factor = gains * distance[panels]
     varying = abs(factor) > 1e-12
-    if np.any(abs(biases[~varying]) > MAXIMUM_GRADE):
+    if np.any(abs(biases[~varying]) > grade):
         return None
     scale, offset = factor[varying], biases[varying]
-    a = (-MAXIMUM_GRADE - offset) / scale
-    b = (MAXIMUM_GRADE - offset) / scale
-    lower = np.full(len(distance), -MAXIMUM_GRADE)
-    upper = np.full(len(distance), MAXIMUM_GRADE)
+    a = (-grade - offset) / scale
+    b = (grade - offset) / scale
+    lower = np.full(len(distance), -grade)
+    upper = np.full(len(distance), grade)
     np.maximum.at(lower, panels[varying], np.minimum(a, b))
     np.minimum.at(upper, panels[varying], np.maximum(a, b))
     return np.column_stack((lower, upper))
@@ -108,6 +108,13 @@ def profile_vertices(sections, fractions=(0.0, 0.5, 1.0)):
 def profile_triangles(count, width=3):
     cells = (np.arange(count - 1)[:, None] * width + np.arange(width - 1)).ravel()
     return (cells[:, None] + [0, 1, width + 1, 0, width + 1, width]).reshape(-1, 3)
+
+
+def section_strip(sections, lateral, height):
+    delta = sections[:, 1:] - sections[:, :1]
+    xy = sections[:, :1] + delta * np.asarray(lateral)[..., None]
+    z = np.broadcast_to(height, xy.shape[:2])
+    return np.dstack((xy, z)).reshape(-1, 3), profile_triangles(len(xy), xy.shape[1])
 
 
 def triangle_weights(triangles, points):

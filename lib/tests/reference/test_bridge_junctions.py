@@ -35,7 +35,11 @@ class BridgeJunctionTest(unittest.TestCase):
             features=[
                 ("water", water, {}),
                 ("transportation", box(-22, -2, 22, 2), bridge | {"class": "bridge"}),
-                ("transportation", LineString([(-22, 0), (-3, 0)]), steps),
+                (
+                    "transportation",
+                    LineString([(-3, 0), (-22, 0)]),
+                    steps | {"ramp": 1},
+                ),
                 ("transportation", LineString([(-3, 0), (3, 0)]), walking | bridge),
                 ("transportation", LineString([(3, 0), (22, 0)]), steps),
                 ("transportation", LineString([(-40, 0), (-22, 0)]), walking),
@@ -53,12 +57,41 @@ class BridgeJunctionTest(unittest.TestCase):
         self.assertGreater(support_height(model["bridge deck"], (9.9, 0.3)).min(), 0.05)
         self.assertLess(support_height(model["bridge deck"], (13.0, 0.3)).min(), 0.0)
 
+        paving = indexed_surface_elevations(model["paving"])
+        along = np.linspace(-21.0, -4.0, 101)
+        sides = (-1.4, 1.4)
+        heights = [
+            paving(np.column_stack((along, np.full(len(along), side))))
+            for side in sides
+        ]
+        self.assertTrue(np.isfinite(heights).all())
+        variation = np.std(np.diff(heights, axis=1), axis=1)
+        self.assertLess(variation.min(), 1e-5)
+        self.assertGreater(variation.max(), 0.03)
+        other = paving(
+            np.column_stack((-along, np.full(len(along), sides[variation.argmin()])))
+        )
+        self.assertTrue(np.isfinite(other).all())
+        self.assertGreater(np.std(np.diff(other)), 0.03)
+
+        source.features[1] = (
+            "transportation",
+            box(-22, -0.7, 22, 0.7),
+            bridge | {"class": "bridge"},
+        )
+        narrow = assemble(source, 48, water_plan=[WaterBody(water, 0.0)])
+        offsets = np.array([-0.55, 0.0, 0.55])
+        xy = np.stack(np.meshgrid(along, offsets), axis=-1).reshape(-1, 2)
+        profile = indexed_surface_elevations(narrow["paving"])(xy).reshape(3, -1)
+        self.assertTrue(np.isfinite(profile).all())
+        self.assertGreater(np.std(np.diff(profile, axis=1), axis=1).min(), 0.03)
+
         source.features.pop()
         domain = box(-48, -48, 48, 48)
         [unconnected] = plan_water_crossings(
             source.features, domain, water, source.height
         )
-        self.assertIsNone(unconnected.stair_anchors)
+        self.assertIsNone(unconnected.stair_route)
 
     def test_curved_mapped_footbridge_preserves_the_full_walkable_deck(self):
         water = box(-42, -100, 42, 100)
@@ -644,6 +677,87 @@ class BridgeJunctionTest(unittest.TestCase):
         )
         self.assertTrue(road_guards.intersection(lane).is_empty)
 
+    def test_mapped_road_bridge_carries_both_sidewalks_to_their_landings(self):
+        water = box(-16, -30, 16, 30)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        source = SimpleNamespace(
+            height=lambda xy: np.full(len(xy), 2.0),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", water, {}),
+                ("transportation", box(-20, -7, 20, 7), bridge | {"class": "bridge"}),
+            ],
+        )
+        footway = {"class": "path", "subclass": "footway"}
+        routes = [(0, 20, {"class": "primary"}), (-5, 21, footway), (5, 21, footway)]
+        routes.append((6.3, 21, footway | {"foot": "private"}))
+        for offset, mouth, tags in routes:
+            for start, end, extra in (
+                (-mouth, mouth, bridge),
+                (-36, -mouth, {}),
+                (mouth, 36, {}),
+            ):
+                source.features.append(
+                    (
+                        "transportation",
+                        LineString([(start, offset), (end, offset)]),
+                        tags | extra,
+                    )
+                )
+        model = assemble(source, 42, water_plan=[WaterBody(water, 0.0)])
+        x = np.linspace(-22.8, 22.8, 191)
+        sidewalk = indexed_surface_elevations(model["sidewalk"])
+        for side in (-5, 5):
+            xy = np.stack(np.meshgrid(x, [side - 0.7, side, side + 0.7]), axis=-1)
+            heights = sidewalk(xy.reshape(-1, 2)).reshape(3, -1)
+            np.testing.assert_allclose(heights, 2.0, atol=1e-6)
+        self.assertFalse(np.isfinite(sidewalk([[0, 0], [0, 6.3]])).any())
+        road = indexed_surface_elevations(model["road"])
+        np.testing.assert_allclose(road(np.c_[x, np.zeros(len(x))]), 2.0, atol=1e-6)
+
+    def test_sidewalk_grade_limit_follows_the_mapped_turn_at_a_bridgehead(self):
+        water = box(-16, -30, 16, 30)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        footway = {"class": "path", "subclass": "footway"}
+        road = {"class": "primary"}
+        approach = LineString([(21, 5), (27, 19), (39, 24)])
+        source = SimpleNamespace(
+            height=lambda xy: (
+                2.0
+                + 0.20
+                * np.clip(xy[:, 1] - 11, 0, 8)
+                * np.clip((xy[:, 0] - 21) / 4, 0, 1)
+            ),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", water, {}),
+                ("transportation", box(-20, -7, 20, 7), bridge | {"class": "bridge"}),
+                ("transportation", LineString([(-20, 0), (20, 0)]), road | bridge),
+                ("transportation", LineString([(-36, 0), (-20, 0)]), road),
+                ("transportation", LineString([(20, 0), (36, 0)]), road),
+                ("transportation", LineString([(-21, 5), (21, 5)]), footway | bridge),
+                ("transportation", LineString([(-36, 5), (-21, 5)]), footway),
+                ("transportation", approach, footway),
+            ],
+        )
+        model = assemble(source, 45, water_plan=[WaterBody(water, 0.0)])
+        sidewalk = indexed_surface_elevations(model["sidewalk"])
+        distance = np.linspace(3, 14, 111)
+        for offset in (-0.6, 0, 0.6):
+            trace = shapely.offset_curve(approach, offset)
+            xy = shapely.get_coordinates(
+                shapely.line_interpolate_point(trace, distance)
+            )
+            z = sidewalk(xy)
+            self.assertTrue(np.isfinite(z).all())
+            self.assertLessEqual(np.abs(np.diff(z)).max() / 0.10, 0.08001)
+
     def test_pedestrian_polygons_keep_their_deck_without_using_a_lower_plaza(self):
         deck = box(-10, -4, 10, 4)
         path = LineString([(-10, 0), (10, 0)])
@@ -753,6 +867,39 @@ class BridgeJunctionTest(unittest.TestCase):
                 self.assertGreater(far.size, 0)
                 rails, _ = mesh["bridge metal"]
                 self.assertLess(np.asarray(rails)[:, 0].max(), 20.05)
+
+    def test_unfitted_road_bridge_does_not_join_the_road_below(self):
+        crossing = LineString([(0, -24), (0, 24)])
+        separate = LineString([(14, -24), (14, -12)])
+        bridge = {"brunnel": "bridge", "layer": 1}
+        source = SimpleNamespace(
+            height=lambda xy: np.ones(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                (
+                    "transportation",
+                    LineString([(-36, 0), (36, 0)]),
+                    {"class": "primary"},
+                ),
+                (
+                    "transportation",
+                    MultiLineString([crossing, separate]),
+                    bridge | {"class": "secondary"},
+                ),
+                ("transportation", box(-6, -23, 6, 23), bridge | {"class": "bridge"}),
+            ],
+        )
+        model = assemble(source, 42)
+        road = indexed_surface_elevations(model["road"])
+        self.assertTrue(np.isfinite(road([[-12, 0], [0, 0], [12, 0], [14, -18]])).all())
+        self.assertFalse(np.isfinite(road([[0, -12], [0, 12], [5, 12]])).any())
+        [gap] = model.road_crossing_gaps
+        self.assertEqual(gap.layer, 1)
+        self.assertTrue(gap.axis.equals(crossing))
+        self.assertEqual(gap.crossings, shapely.Point(0, 0))
 
     def test_tagged_road_fragment_uses_the_fitted_bank_surface(self):
         deck = box(-20, -5, 20, 5)

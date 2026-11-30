@@ -9,6 +9,7 @@ import numpy as np
 import shapely
 from shapely.geometry import Point, box
 
+from outshine.buildings.bridge_towers import bridge_towers, draw_bridge_tower
 from outshine.buildings.building_colours import facade_colours, wall_material
 from outshine.buildings.building_envelope import (
     BuildingVolume,
@@ -90,9 +91,14 @@ from outshine.transport.bridge_banks import (
     bank_slopes,
 )
 from outshine.transport.bridge_contacts import bank_cuts
-from outshine.transport.bridge_junctions import junction_pavement
+from outshine.transport.bridge_junctions import clip_bank_junctions, junction_pavement
 from outshine.transport.bridge_passages import bridge_terrain
 from outshine.transport.bridges import draw_water_crossings, plan_water_crossings, slab
+from outshine.transport.buried_rail import plan_buried_rails
+from outshine.transport.covered_waterways import (
+    draw_covered_waterway,
+    plan_covered_waterways,
+)
 from outshine.transport.cycleway_approaches import cycleway_approaches
 from outshine.transport.deck_walk_links import DeckWalkLink, deck_walk_links
 from outshine.transport.elevated_rail import (
@@ -101,6 +107,7 @@ from outshine.transport.elevated_rail import (
     draw_elevated_rail,
     plan_elevated_rail,
 )
+from outshine.transport.fords import fit_fords, submerged_ford_surfaces
 from outshine.transport.funicular import (
     draw_funicular,
     funicular_bridge_outline,
@@ -120,6 +127,7 @@ from outshine.transport.pedestrian_tunnels import (
     plan_pedestrian_tunnels,
 )
 from outshine.transport.rail_approaches import plan_rail_approaches
+from outshine.transport.rail_design import default_rail_design
 from outshine.transport.rail_tunnels import (
     draw_rail_tunnel,
     plan_rail_tunnels,
@@ -134,25 +142,37 @@ from outshine.transport.road_bridges import (
     RoadBridge,
     draw_road_bridge,
     plan_road_bridges,
+    unresolved_road_crossings,
 )
 from outshine.transport.road_tunnels import draw_terrain_tunnel, plan_road_tunnels
+from outshine.transport.stacked_bridge_approaches import stacked_approach_clearances
+from outshine.transport.stacked_bridge_feeders import (
+    fit_feeders_over_rails,
+    fit_stacked_bridges,
+)
 from outshine.transport.stair_branches import local_stair_branches
 from outshine.transport.stair_guards import draw_stair_guards
 from outshine.transport.stair_landings import local_landings
 from outshine.transport.stairs import local_stairways
 from outshine.transport.surface_rail import plan_surface_rail
+from outshine.transport.suspension_bridges import draw_suspension
 from outshine.transport.tram_rails import (
     TRAM_SURFACE_OFFSETS,
     draw_tram_rails,
     street_tram_surfaces,
 )
 from outshine.transport.tram_routes import tram_routes
-from outshine.transport.viaducts import Viaduct, draw_viaduct
+from outshine.transport.viaduct_stairs import draw_viaduct_stair, plan_viaduct_stairs
+from outshine.transport.viaducts import Viaduct, carried_clearance, draw_viaduct
 from outshine.water.shore_grade import SHORE_REACH_M, bridge_revetments, shore_grade
 from outshine.water.water_surface import (
     clipped_water,
     maximum_water_height,
     water_bodies,
+)
+from outshine.world.indoor_routes import (
+    draw_mounted_indoor_routes,
+    plan_mounted_indoor_routes,
 )
 
 
@@ -161,13 +181,20 @@ class Meshes(dict):
     terrain_lattice = None
     bank_boundary = ()
     covered_walks = ()
+    indoor_routes = ()
     pedestrian_tunnels = ()
     pedestrian_overpasses = ()
     surface_platforms = ()
     road_bridges = ()
     bridge_networks = ()
+    road_crossing_gaps = ()
+    viaduct_stairs = ()
+    ramp_rail_conflicts = ()
+    covered_waterways = ()
     rail_tunnels = ()
+    buried_rails = ()
     funiculars = ()
+    fords = ()
     rail_deck_hardware = frozenset()
     trail_litter_edges = None
     sidewalk_terrain_edges = None
@@ -262,7 +289,16 @@ def building_form(polygon, floor, roof, source, foundation, passages, wall, grou
 
 
 def building(
-    meshes, form, wall_top, grade, facade_view, neighbours, front=None, wall_ground=None
+    meshes,
+    form,
+    wall_top,
+    grade,
+    facade_view,
+    neighbours,
+    front=None,
+    wall_ground=None,
+    *,
+    rail_enclosure=False,
 ):
     if wall_top == form.top:
         for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):
@@ -311,6 +347,7 @@ def building(
             neighbours,
             form.foundation,
             grounded=form.minimum_height == 0,
+            bays=not rail_enclosure,
             wall=form.wall,
             front=front,
             street=has_street_storey(form) and wall_top - form.bottom > STREET_STOREY_M,
@@ -725,6 +762,7 @@ def ground_surfaces(
     surface_stations=None,
     surface_rail_routes=None,
     canopy_rails=(),
+    rail_enclosures=None,
     viaducts=(),
     blend_mineral_trails=False,
     native_dirt=False,
@@ -746,6 +784,19 @@ def ground_surfaces(
         path for bridge in meshes.pedestrian_overpasses for path in bridge.flights
     }
     roads = at_grade_routes(paved, extent, replaced_paths=carried_stairs)
+    meshes.viaduct_stairs = plan_viaduct_stairs(
+        source.features,
+        [deck for deck in viaducts if isinstance(deck, Viaduct)],
+        extent,
+        shapely.union_all([*structures, *(a.footprint for a in approaches)]),
+        bodies,
+        carriageway_footprint(roads),
+        height,
+    )
+    carried_stairs.update(access.source for access in meshes.viaduct_stairs)
+    if meshes.viaduct_stairs:
+        roads = at_grade_routes(paved, extent, replaced_paths=carried_stairs)
+    elevated_stairs += tuple(access.flight for access in meshes.viaduct_stairs)
     stairs = [
         *elevated_stairs,
         *local_stairways(
@@ -785,6 +836,33 @@ def ground_surfaces(
         if len(supported) == len(original):
             break
         original = supported
+    junctions.extend(
+        clip_bank_junctions(
+            (apron for deck in meshes.bridge_networks for apron in deck.aprons), extent
+        )
+    )
+    meshes.fords = (
+        tuple(
+            fit_fords(
+                source,
+                extent,
+                tuple({id(body): body for body, _ in water}.values()),
+                GroundSections(vertices, quads, height, junctions),
+                shapely.union_all(
+                    [
+                        *structures,
+                        *(
+                            item.footprint
+                            for item in (*junctions, *crossings, *passages)
+                        ),
+                    ]
+                ),
+            )
+        )
+        if water and any(tags.get("brunnel") == "ford" for _, tags in transport)
+        else ()
+    )
+    junctions.extend(ford.ground for ford in meshes.fords)
     meshes.bank_boundary = tuple(
         patch.mesh for patch in junctions if patch.footprint.intersects(extent.boundary)
     )
@@ -913,13 +991,19 @@ def ground_surfaces(
         )
     names = dict(enumerate(("ground", "water", *ROUTE_MATERIALS)))
     first_stair = len(names)
+    access_aprons = tuple(
+        piece for access in meshes.viaduct_stairs for piece in access.apron
+    )
     earthworks = (
         [(passage, passage.route.material) for passage in passages]
         + [(walk.floor, walk.floor.route.material) for walk in bridge_walks]
         + [(landing.path, landing.path.route.material) for landing in cycleways]
         + [(path, path.route.material) for path in lower_cycleways]
         + [(link, link.material) for link in links]
-        + [(landing, landing.material) for landing in [*landings, *aprons]]
+        + [
+            (landing, landing.material)
+            for landing in [*landings, *aprons, *access_aprons]
+        ]
         + [(a, "road") for a in approaches if a.footprint.intersects(extent)]
         + [(slope, "ground") for slope in bank_grades]
         + [
@@ -1150,6 +1234,7 @@ def ground_surfaces(
         *meshes.pedestrian_overpasses,
         *surface_stations.values(),
     )
+    rail_design_for = getattr(source, "rail_design_for", default_rail_design)
     surface_rails = plan_surface_rail(
         rail_features,
         extent,
@@ -1180,9 +1265,13 @@ def ground_surfaces(
         project=source.metric if graph is not None else None,
         bridge_graph=lambda: getattr(source, "rail_context_graph", graph),
         reserved_deck_tracks=rail_approaches.keys(),
+        design_for=rail_design_for,
     )
     tunnel_context = (
-        getattr(source, "rail_context_graph", None)
+        (
+            getattr(source, "rail_tunnel_graph", None)
+            or getattr(source, "rail_context_graph", None)
+        )
         if graph is not None
         and any(
             path.attributes.domain[0] == "rail"
@@ -1217,7 +1306,10 @@ def ground_surfaces(
             tunnels=covered_tunnels,
             overpasses=rail_overpasses,
             context_graph=tunnel_context,
-            outside_height=getattr(source, "covered_height", source.height),
+            outside_height=getattr(source, "rail_tunnel_height", None)
+            or getattr(source, "covered_height", source.height),
+            design_for=rail_design_for,
+            portal_enclosures=rail_enclosures,
         )
         for index, bed in revised_beds.items():
             surface_rails[index] = bed
@@ -1248,6 +1340,11 @@ def ground_surfaces(
         cuts = cuts.union(rail_cuts)
         openings = openings.union(rail_cuts)
         reserved_decks = reserved_decks.union(rail_cuts)
+    revised_viaducts, meshes.ramp_rail_conflicts = fit_feeders_over_rails(
+        source, viaducts, surface_rails, vertices, quads
+    )
+    if revised_viaducts:
+        viaducts = tuple(revised_viaducts.get(id(deck), deck) for deck in viaducts)
     earthworks.extend((formation, "rail ballast") for formation, _ in surface_rails)
     meshes.surface_platforms = plan_surface_platforms(
         mapped_platforms,
@@ -1315,8 +1412,56 @@ def ground_surfaces(
         i: (z, name) for i, (_, z, name) in enumerate(pieces, start=first_stair)
     }
     earthworks.extend((platform, "paving") for platform in meshes.surface_platforms)
+    bridge_approaches = tuple(
+        approach
+        for deck in viaducts
+        if isinstance(deck, Viaduct)
+        for approach in deck.shore_approaches
+    )
+    bridge_cuts = shapely.union_all(
+        [
+            *(bridge.earthworks for bridge in meshes.bridge_networks),
+            *(approach.earthworks for approach in bridge_approaches),
+        ]
+    )
+    if any(
+        layer == "waterway" and tags.get("brunnel") == "tunnel"
+        for layer, _, tags in source.features
+    ):
+        route_surface = shapely.union_all(list(roads.values()))
+        occupied = shapely.union_all(
+            [
+                bodies,
+                reserved_decks,
+                bridge_cuts,
+                junction_area,
+                track_paving,
+                crossing_cuts,
+                *structures,
+                *(work.footprint for work, _ in earthworks),
+                *(stair.footprint for stair in stairs),
+            ],
+            grid_size=1e-6,
+        )
+        meshes.covered_waterways = plan_covered_waterways(
+            source.features,
+            extent,
+            route_surface,
+            occupied,
+            vertices,
+            quads,
+            bridge_ground(),
+        )
+        if meshes.covered_waterways:
+            channels = shapely.union_all(
+                [item.openings for item in meshes.covered_waterways]
+            )
+            cuts = cuts.union(channels)
+            openings = openings.union(channels)
+            reserved_decks = reserved_decks.union(channels)
     rail_paths = [
-        formation for formation, _ in surface_rails if formation.deck_hardware
+        *rail_approaches.values(),
+        *(formation for formation, _ in surface_rails),
     ]
     if cycleways or rail_paths:
         paths = (
@@ -1336,11 +1481,17 @@ def ground_surfaces(
                     reserved_decks,
                     track_paving,
                     crossing_cuts,
+                    bridge_cuts,
                     *structures,
                     *roads.values(),
                     *(item.footprint for item, _ in earthworks),
                     *(stair.footprint for stair in stairs),
                     *(deck.footprint for deck in rail_decks),
+                    *(
+                        column
+                        for approach in bridge_approaches
+                        for _, column in approach.supports
+                    ),
                     *(tunnel.footprint for tunnel in tunnels),
                     *(item.bore.footprint for item in meshes.pedestrian_tunnels),
                     *(item.bore.footprint for item in meshes.rail_tunnels),
@@ -1371,6 +1522,10 @@ def ground_surfaces(
     deck_stair_edges = [
         *(link.stair_edge for link in links),
         *(edge for bridge in meshes.pedestrian_overpasses for edge in bridge.contacts),
+        *(
+            shapely.LineString(access.flight.ports[-1].edge)
+            for access in meshes.viaduct_stairs
+        ),
     ]
     stair_limit = shapely.LineString()
     if stairs:
@@ -1390,9 +1545,6 @@ def ground_surfaces(
         if not outside.is_empty:
             names[-2] = "outside local terrain"
             footprints[-2] = outside
-    bridge_cuts = shapely.union_all(
-        [bridge.earthworks for bridge in meshes.bridge_networks]
-    )
     if not bridge_cuts.is_empty:
         names[-3] = "bridge approach cut"
         footprints[-3] = bridge_cuts.intersection(extent)
@@ -1673,10 +1825,17 @@ def ground_surfaces(
         draw_terrain_tunnel(meshes, tunnel, height)
     for tunnel in meshes.pedestrian_tunnels:
         draw_pedestrian_tunnel(meshes, tunnel, height)
+    for waterway in meshes.covered_waterways:
+        draw_covered_waterway(meshes, waterway, bridge_ground())
+    for ford in meshes.fords:
+        for name, points, faces in submerged_ford_surfaces(ford):
+            meshes.add(name, points, faces)
     for tunnel in meshes.rail_tunnels:
         draw_rail_tunnel(meshes, tunnel, height)
     for route in meshes.funiculars:
         draw_funicular(meshes, route, height)
+    for access in meshes.viaduct_stairs:
+        draw_viaduct_stair(meshes, access, height)
     meshes.rail_deck_hardware = frozenset(
         track for formation, _ in surface_rails for track in formation.deck_hardware
     )
@@ -1703,7 +1862,7 @@ def ground_surfaces(
     draw_stair_guards(
         meshes,
         [stair for stair in stairs if id(stair) not in station_stair_ids],
-        [*landings, *aprons, *meshes.surface_platforms],
+        [*landings, *aprons, *access_aprons, *meshes.surface_platforms],
         [*passage_ports, *deck_stair_edges],
     )
     draw_stair_guards(
@@ -1743,6 +1902,7 @@ def ground_surfaces(
         rail_decks,
         rail_approaches,
         junctions,
+        revised_viaducts,
     )
 
 
@@ -1794,9 +1954,28 @@ def assemble(
         crossings = list(
             plan_water_crossings(source.features, extent, span_water, bridge_height)
         )
-    crossing_space = shapely.union_all([deck.footprint for deck in crossings])
+    stacked = [
+        deck
+        for deck in viaducts
+        if isinstance(deck, Viaduct) and deck.stack_spacing is not None
+    ]
+    if stacked:
+        viaducts = fit_stacked_bridges(source, viaducts, vertices, quads)
+        crossings = [
+            crossing
+            for crossing in crossings
+            if not any(
+                crossing.layer == deck.outline_layer
+                and crossing.footprint.intersection(deck.footprint).area
+                >= 0.8 * crossing.footprint.area
+                for deck in stacked
+            )
+        ]
+    crossing_space = shapely.union_all(
+        [deck.footprint for deck in (*crossings, *stacked)]
+    )
     meshes.bridge_networks = plan_road_bridge_networks(
-        source, vertices, quads, viaducts, water_plan, crossing_space
+        source, vertices, quads, viaducts, water_plan, crossing_space, extent=extent
     )
     replaced = {
         deck.outline for deck in meshes.bridge_networks if deck.outline is not None
@@ -1879,13 +2058,14 @@ def assemble(
         for polygon, properties, _ in buildings
         if polygon in by_footprint and properties.get("render_height", 0) > 3.4
     }
+    towers = bridge_towers(source.features, planar_decks, bridge_height)
+    if towers:
+        foundations = [f for f in foundations if f.footprint not in towers]
+        for footprint in towers:
+            roofs.pop(footprint, None)
     passages = building_passages(
         transport,
-        [
-            polygon
-            for polygon, properties, _ in buildings
-            if polygon in by_footprint and properties.get("render_height", 0) > 3.4
-        ],
+        [polygon for polygon, properties, _ in buildings if polygon in roofs],
         extent,
         grade,
     )
@@ -1913,6 +2093,8 @@ def assemble(
     forms = []
     form_tags = []
     for polygon, properties, wall in buildings:
+        if polygon in towers:
+            continue
         floor = properties.get("render_min_height", 0)
         roof = properties.get("render_height", 0)
         if polygon in roofs:
@@ -1984,6 +2166,7 @@ def assemble(
         rail_decks,
         rail_approaches,
         junctions,
+        revised_viaducts,
     ) = ground_surfaces(
         meshes,
         source,
@@ -2001,17 +2184,28 @@ def assemble(
         track_wall_ground=bool(buildings),
         structures=geometries,
         building_volumes=[
-            volume for form in forms for volume in form.volumes(form.top)
+            *(volume for form in forms for volume in form.volumes(form.top)),
+            *(volume for tower in towers.values() for volume in tower.volumes()),
         ],
         surface_stations=surface_stations,
         surface_rail_routes=surface_rail_routes,
         canopy_rails=tuple(canopy.rail_space for canopy in canopy_plans),
+        rail_enclosures={
+            form.polygon: form.top
+            for form, tags in zip(forms, form_tags, strict=True)
+            if form.foundation is not None
+            and form.station is None
+            and not form.passages
+            and tags.get("roof:shape", tags.get("roof_shape")) in (None, "flat")
+        },
         viaducts=(*viaducts, *meshes.road_bridges, *meshes.bridge_networks),
         blend_mineral_trails=blend_mineral_trails,
         native_dirt=native_dirt,
         sand_area=sand_area,
         substrate_breaks=substrate_breaks,
     )
+    original_viaducts = viaducts
+    viaducts = tuple(revised_viaducts.get(id(deck), deck) for deck in original_viaducts)
     if surface_stations:
         forms = [
             replace(
@@ -2035,8 +2229,35 @@ def assemble(
     bridges = draw_water_crossings(
         meshes, crossings, bodies, bridge_height, approaches, walk_edges=walk_edges
     )
-    for viaduct in viaducts:
-        draw_viaduct(meshes, viaduct, source.height, approaches, extent=extent)
+    lower_decks = {
+        deck.footprint: deck
+        for deck in viaducts
+        if isinstance(deck, Viaduct) and deck.stack_spacing == 0
+    }
+    for original, viaduct in zip(original_viaducts, viaducts, strict=True):
+        draw_viaduct(
+            meshes,
+            viaduct,
+            source.height,
+            approaches,
+            extent=extent,
+            lower=lower_decks.get(viaduct.footprint) if viaduct.stack_spacing else None,
+            foot_access=(
+                a.mouth_edge for a in meshes.viaduct_stairs if a.deck is original
+            ),
+            towers=(
+                tuple(
+                    tower
+                    for footprint, tower in towers.items()
+                    if viaduct.footprint.covers(footprint)
+                )
+                if viaduct.stack_spacing
+                else ()
+            ),
+        )
+        draw_suspension(
+            meshes, viaduct, source, extent, carried_clearance(viaduct.tracks)
+        )
     for deck in meshes.road_bridges:
         draw_road_bridge(meshes, deck, grade, extent)
     for deck in meshes.bridge_networks:
@@ -2083,6 +2304,9 @@ def assemble(
     rail_mesh = meshes.get("rail head")
     draw_platform_canopies(meshes, canopy_plans, extent, grade, rail_mesh)
     footprints = [form.polygon for form in forms]
+    portal_enclosures = {
+        footprint for tunnel in meshes.rail_tunnels for footprint in tunnel.enclosures
+    }
     eaves, roofs = plan_roofs(
         footprints,
         [form.bottom for form in forms],
@@ -2093,13 +2317,19 @@ def assemble(
                 form.foundation is not None
                 and not form.passages
                 and form.station is None
+                and form.polygon not in portal_enclosures
                 for form in forms
             ]
         ),
     )
     building_meshes = meshes
-    if forms and (meshes.rail_tunnels or meshes.funiculars):
-        clearances = []
+    clearances = list(stacked_approach_clearances(viaducts)) if forms else []
+    meshes.indoor_routes = plan_mounted_indoor_routes(meshes, source, extent, forms)
+    indoor_clearances = tuple(
+        cut for route in meshes.indoor_routes for cut in route.clearances()
+    )
+    clearances.extend(indoor_clearances)
+    if forms and (meshes.rail_tunnels or meshes.funiculars or clearances):
         if meshes.rail_tunnels:
             clearances.append(rail_tunnel_clearance(meshes.rail_tunnels))
         if meshes.funiculars:
@@ -2125,8 +2355,12 @@ def assemble(
         [form.volumes(eave) for form, eave in zip(forms, eaves, strict=True)],
     )
     fronts = frontages(forms, neighbours, source.features, bodies, meshes, wall_ground)
+    for index, footprint in enumerate(footprints):
+        if footprint in portal_enclosures:
+            fronts.pop(index, None)
     pave_entrances(meshes, fronts)
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
+        rail_enclosure = form.polygon in portal_enclosures
         building(
             building_meshes,
             form,
@@ -2136,7 +2370,11 @@ def assemble(
             adjacent,
             fronts.get(index),
             wall_ground,
+            rail_enclosure=rail_enclosure,
         )
+    for tower in towers.values():
+        if extent.intersects(tower.outline):
+            draw_bridge_tower(building_meshes, tower)
     deck_levels = (
         *bridges.items(),
         *((deck.layer, deck.footprint) for deck in meshes.pedestrian_overpasses),
@@ -2153,6 +2391,32 @@ def assemble(
         for deck in (*meshes.road_bridges, *meshes.bridge_networks)
         for way in deck.carriageways
     }
+    road_levels = (
+        *((deck.layer, deck.pavement) for deck in crossings),
+        *((deck.outline_layer, deck.pavement) for deck in viaducts),
+        *(
+            (deck.outline_layer, deck.footprint)
+            for deck in (*meshes.road_bridges, *meshes.bridge_networks)
+        ),
+    )
+    road_gaps = unresolved_road_crossings(transport, road_levels, extent)
+    meshes.road_crossing_gaps = tuple(
+        gap for group in road_gaps.values() for gap in group
+    )
+    ramp_links = {}
+    ramp_axes = {}
+    accepted_axes = (
+        contact
+        for deck in viaducts
+        if isinstance(deck, Viaduct)
+        for approach in deck.shore_approaches
+        for contact in approach.owned_axes
+    )
+    for level, axis in itertools.chain(accepted_axes, meshes.ramp_rail_conflicts):
+        ramp_axes.setdefault(level, []).append(axis)
+        ramp_links[level] = ramp_links.get(level, shapely.Polygon()).union(
+            axis.buffer(0.01, cap_style="flat")
+        )
     profiled_walks = {
         shapely.normalize(deck.source) for deck in meshes.pedestrian_overpasses
     }
@@ -2168,6 +2432,7 @@ def assemble(
             name == "transportation"
             and prop.get("brunnel") != "tunnel"
             and prop.get("class") != "ferry"
+            and prop.get("subclass") != "corridor"
         ):
             if at_grade_width(prop) is not None or id(geom) in profiled_roads:
                 continue
@@ -2176,6 +2441,15 @@ def assemble(
             ):
                 continue
             geometry = shapely.make_valid(geom) if not geom.is_valid else geom
+            if gaps := road_gaps.get(id(geom)):
+                geometry = geometry.difference(
+                    shapely.union_all([gap.axis for gap in gaps])
+                )
+            if prop.get("class") == "bridge" and any(
+                gap.layer == prop.get("layer", 1) and geometry.intersects(gap.crossings)
+                for gap in meshes.road_crossing_gaps
+            ):
+                continue
             if (
                 layered_walks
                 and prop.get("class") == "path"
@@ -2207,6 +2481,19 @@ def assemble(
             material = "sidewalk" if prop.get("class") == "path" else "road"
             bridge = prop.get("brunnel") == "bridge"
             level = prop.get("layer", 1 if bridge else 0)
+            if prop.get("class") == "bridge" and any(
+                geometry.intersection(axis).length >= 0.8 * axis.length
+                for axis in ramp_axes.get(level, ())
+            ):
+                continue
+            if (
+                bridge
+                and level in ramp_links
+                and geometry.geom_type.endswith("LineString")
+            ):
+                owned = geometry.intersection(ramp_links[level])
+                if owned.length > 3.0:
+                    geometry = geometry.difference(ramp_links[level])
             clipped = geometry.intersection(extent)
             if (
                 prop.get("class") == "pier"
@@ -2264,4 +2551,34 @@ def assemble(
                         source.height(xy) + rise
                     ),
                 )
+    if meshes.indoor_routes:
+        draw_mounted_indoor_routes(meshes, meshes.indoor_routes, indoor_clearances)
+    if records := getattr(source, "buried_rails", ()):
+        occupied = [
+            (
+                t.bore.footprint,
+                t.bore.points[..., 2].min(),
+                t.bore.points[..., 2].max() + t.bore.clearance,
+            )
+            for t in (*meshes.rail_tunnels, *meshes.pedestrian_tunnels)
+        ]
+        occupied.extend(
+            (shape, low, high)
+            for cut in indoor_clearances
+            for shape, low, high in zip(
+                cut.index.geometries, cut.z_min, cut.z_max, strict=True
+            )
+        )
+        meshes.buried_rails = plan_buried_rails(
+            records,
+            source.metric,
+            source.datum,
+            extent,
+            WallGround.from_triangles(vertices[terrain_triangles(quads)]),
+            occupied=occupied,
+        )
+        for bore in meshes.buried_rails:
+            for material, points, faces in bore.products:
+                if len(faces):
+                    meshes.add(material, points, faces)
     return meshes

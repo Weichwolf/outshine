@@ -76,6 +76,12 @@ from outshine.rendering.passage_light import (
     bake_reference_irradiance,
     near_lower_deck,
 )
+from outshine.rendering.pavement_rain import (
+    PAVEMENT_ALBEDO,
+    PAVEMENT_BASE,
+    WET_ROUGHNESS,
+    rain_surfaces,
+)
 from outshine.rendering.sky_environment import (
     apply_sky_brightness_floor,
     cloud_veil_radiance,
@@ -102,6 +108,7 @@ from outshine.rendering.woody_visibility import (
     reference_visibility_test,
     visible_woody_placements,
 )
+from outshine.terrain.native_tracks import NATIVE_ROAD
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
@@ -523,11 +530,30 @@ def apply_landscape_cover(cover):
             continue
         texture = cover_texture(material, cover.transform, image)
         tree = material.node_tree
+        link = tree.links.new
         base = tree.nodes["Principled BSDF"].inputs["Base Color"]
+        colour, alpha = texture["Color"], texture["Alpha"]
+        if name == NATIVE_ROAD:
+            masks = tree.nodes.new("ShaderNodeAttribute")
+            masks.attribute_name = "ground blend"
+            regrowth = tree.nodes.new("ShaderNodeMath")
+            regrowth.operation = "MULTIPLY"
+            regrowth.inputs[1].default_value = -1
+            regrowth.use_clamp = True
+            link(masks.outputs["Fac"], regrowth.inputs[0])
+            tint = tree.nodes.new("ShaderNodeVectorMath")
+            tint.operation = "SCALE"
+            link(colour, tint.inputs[0])
+            link(regrowth.outputs[0], tint.inputs["Scale"])
+            opacity = tree.nodes.new("ShaderNodeMath")
+            opacity.operation = "MULTIPLY"
+            link(alpha, opacity.inputs[0])
+            link(regrowth.outputs[0], opacity.inputs[1])
+            colour, alpha = tint.outputs["Vector"], opacity.outputs[0]
         weight = tree.nodes.new("ShaderNodeMath")
         weight.operation = "SUBTRACT"
         weight.inputs[0].default_value = 1
-        tree.links.new(texture["Alpha"], weight.inputs[1])
+        link(alpha, weight.inputs[1])
         mix = tree.nodes.new("ShaderNodeVectorMath")
         mix.operation = "MULTIPLY_ADD"
         if base.is_linked:
@@ -535,7 +561,7 @@ def apply_landscape_cover(cover):
         else:
             mix.inputs[0].default_value = base.default_value[:3]
         tree.links.new(weight.outputs[0], mix.inputs[1])
-        tree.links.new(texture["Color"], mix.inputs[2])
+        link(colour, mix.inputs[2])
         tree.links.new(mix.outputs["Vector"], base)
 
 
@@ -606,7 +632,7 @@ def apply_shore_appearance(appearance):
 
 def apply_ground_snow(depth_m):
     for material in bpy.data.materials:
-        base, _, _ = surface_properties(material.name)
+        base, _, _ = surface_properties(material.get(PAVEMENT_BASE, material.name))
         weight = ground_snow(base, depth_m)
         if weight <= 0:
             continue
@@ -623,6 +649,41 @@ def apply_ground_snow(depth_m):
         mix_material_surface(
             material, retention.outputs["Result"], SNOW_COLOUR, SNOW_ROUGHNESS
         )
+
+
+def wet_pavement_material(name, response):
+    albedo, coverage = response
+    if not coverage:
+        return None
+    key = f"{name} in rain"
+    if material := bpy.data.materials.get(key):
+        return material
+    material = surface_material(name).copy()
+    material.name = key
+    material[PAVEMENT_BASE] = name
+    material[PAVEMENT_ALBEDO] = albedo
+    tree = material.node_tree
+    shader = tree.nodes["Principled BSDF"]
+    colour = shader.inputs["Base Color"]
+    multiply = tree.nodes.new("ShaderNodeVectorMath")
+    multiply.operation = "SCALE"
+    multiply.inputs["Scale"].default_value = albedo
+    if colour.is_linked:
+        tree.links.new(colour.links[0].from_socket, multiply.inputs[0])
+    else:
+        multiply.inputs[0].default_value = colour.default_value[:3]
+    tree.links.new(multiply.outputs["Vector"], colour)
+    roughness = shader.inputs["Roughness"]
+    blend = tree.nodes.new("ShaderNodeMix")
+    blend.data_type = "FLOAT"
+    blend.inputs[0].default_value = coverage
+    if roughness.is_linked:
+        tree.links.new(roughness.links[0].from_socket, blend.inputs[2])
+    else:
+        blend.inputs[2].default_value = roughness.default_value
+    blend.inputs[3].default_value = WET_ROUGHNESS
+    tree.links.new(blend.outputs[0], roughness)
+    return material
 
 
 def upload(
@@ -904,7 +965,9 @@ def render(place, config, args):
     scene.collection.children.link(geometry)
     configure_detail_domain(world.detail_frame)
     crown_sites = []
-    for name, verts, faces in world.surfaces(crown_sites=crown_sites):
+    for name, verts, faces, rain in rain_surfaces(
+        world.surfaces(crown_sites=crown_sites), world.local, world.weather_state
+    ):
         upload(
             name,
             verts,
@@ -915,6 +978,7 @@ def render(place, config, args):
             or name.endswith(" rock")
             or name.startswith("giant kelp "),
             ground_blend=world.ground_blend(name, verts),
+            material=wet_pavement_material(name, rain),
         )
     if material := bpy.data.materials.get("distant terrain"):
         apply_distant_cover(material, world.terrain_cover)
@@ -1107,6 +1171,7 @@ def render(place, config, args):
     image = Path(args.output)
     image.parent.mkdir(parents=True, exist_ok=True)
     seconds = render_png(scene, image)
+    road_gaps = len(world.local.road_crossing_gaps)
     print(
         json.dumps(
             {
@@ -1128,6 +1193,9 @@ def render(place, config, args):
                 if args.engine == "cycles"
                 else None,
                 "surface": world.support,
+                **(
+                    {"unresolved_road_bridge_fragments": road_gaps} if road_gaps else {}
+                ),
                 "woody_instances": woody_instances,
                 "regional_crown_instances": sum(len(sites) for _, sites in crown_sites),
                 "eye_m": eye_m,

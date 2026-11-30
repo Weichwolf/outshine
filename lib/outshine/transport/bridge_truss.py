@@ -1,9 +1,11 @@
 """Open steel side trusses for narrow, straight water crossings."""
 
 import math
+from itertools import pairwise
 
 import numpy as np
 import shapely
+from shapely.affinity import affine_transform
 
 from outshine.geometry.mesh_members import rectangular_member
 
@@ -53,3 +55,140 @@ def draw_open_truss(meshes, outline, span):
             if i >= bays // 2 or i == 0:
                 steel_member(meshes, upper[i], lower[i + 1], transverse, 0.15)
     return True
+
+
+def draw_double_deck_truss(meshes, outline, upper, extent, slab_depth, *, lower=None):
+    separation = upper.stack_spacing
+    bays = max(1, math.ceil(upper.length / (1.4 * separation)))
+    pitch = upper.length / bays
+    lateral = upper.direction[::-1] * [-1, 1]
+    transverse = np.r_[lateral, 0]
+    first, last = 0, bays
+    if extent is not None:
+        window = (shapely.get_coordinates(extent) - upper.origin) @ upper.direction
+        first = max(0, math.floor(window.min() / pitch) - 1)
+        last = min(bays, math.ceil(window.max() / pitch) + 1)
+    stations = np.clip(np.arange(first, last + 1) * pitch, 0.10, upper.length - 0.10)
+    centers = upper.origin + stations[:, None] * upper.direction
+    across = outline.area / upper.length * 3
+    if lower is not None:
+        separate = [
+            shore.replaced_surface
+            for shore in lower.shore_approaches
+            if shore.replaced_surface is not None
+        ]
+        if separate:
+            outline = outline.difference(shapely.union_all(separate))
+    cuts = shapely.linestrings(
+        centers[:, None, :] + np.array([-across, across])[None, :, None] * lateral
+    )
+    sections = shapely.intersection(outline, cuts)
+    usable = (shapely.get_type_id(sections) == 1) & ~shapely.is_empty(sections)
+    for index in np.flatnonzero(usable[:-1] & usable[1:]):
+        previous, following = sections[index : index + 2]
+        for side in (-1, 1):
+            a, b = (
+                np.asarray(
+                    max(
+                        section.coords, key=lambda xy: side * (np.asarray(xy) @ lateral)
+                    )
+                )
+                + side * 0.15 * lateral
+                for section in (previous, following)
+            )
+            xy = np.stack((a, b))
+            z = upper.height(xy) - slab_depth / 2
+            top = np.c_[xy, z]
+            bottom = np.c_[
+                xy,
+                z - separation
+                if lower is None
+                else lower.height(xy - side * 0.17 * lateral) - slab_depth / 2,
+            ]
+            steel_member(meshes, top[0], top[1], transverse, 0.32)
+            steel_member(meshes, bottom[0], bottom[1], transverse, 0.32)
+            steel_member(meshes, bottom[0], top[0], transverse, 0.30)
+            diagonal = (first + index) & 1
+            steel_member(meshes, bottom[diagonal], top[1 - diagonal], transverse, 0.25)
+
+
+def _truss_between_towers(meshes, deck, outline, frame, stations, towers, clearance):
+    first, last = stations
+    length = last - first
+    if length <= 0:
+        return
+    _, south, _, north = outline.bounds
+    section = outline.intersection(shapely.box(first, south - 1, last, north + 1))
+    if section.is_empty:
+        return
+    _, left, _, right = section.bounds
+    half_width = (right - left) / 2
+    if length < 2 * half_width:
+        return
+    bays = 2 * math.ceil(length / 22.0)
+    nodes = np.linspace(first, last, bays + 1)
+    chord = min(0.9, 0.07 * length / bays)
+    lateral = np.array([left - chord, right + chord])
+    xy = deck.origin + nodes[:, None, None] * frame[0] + lateral[:, None] * frame[1]
+    pavement = deck.height(xy).max(axis=1)
+    reach = np.linspace(-1, 1, bays + 1)
+    mid_rise = max(clearance + chord / 2 + 0.15, length / 30)
+    peak_rise = max(mid_rise, min(length / 9, 1.2 * half_width))
+    top_z = pavement + mid_rise + (peak_rise - mid_rise) * reach**2
+    if any(
+        z + chord / 2 >= tower.top
+        for z, tower in zip(top_z[[0, -1]], towers, strict=True)
+    ):
+        return
+    top = np.dstack((xy, np.broadcast_to(top_z[:, None], xy.shape[:2])))
+    bottom = np.dstack((xy, deck.height(xy) - 0.45))
+    travel, across = np.column_stack((frame, np.zeros(2)))
+    for i in range(bays + 1):
+        steel_member(meshes, *bottom[i], travel, min(chord, 0.75))
+        if i % 2 == 0:
+            steel_member(meshes, *top[i], travel, chord)
+        for side in range(2):
+            steel_member(meshes, bottom[i, side], top[i, side], across, chord * 0.65)
+            if i < bays:
+                steel_member(meshes, top[i, side], top[i + 1, side], across, chord)
+                steel_member(
+                    meshes, bottom[i, side], bottom[i + 1, side], across, chord
+                )
+                a, b = (i, i + 1) if i < bays // 2 else (i + 1, i)
+                steel_member(
+                    meshes, top[a, side], bottom[b, side], across, chord * 0.66
+                )
+    for i, tower in zip((0, -1), towers, strict=True):
+        legs = sorted(
+            (np.asarray(leg.centroid.coords[0]) for leg in tower.legs),
+            key=lambda point: point @ frame[1],
+        )
+        for node, leg in zip(top[i], legs, strict=True):
+            steel_member(meshes, node, np.r_[leg, node[2]], travel, chord)
+
+
+def draw_tower_truss(meshes, deck, towers, extent, clearance):
+    if len(towers) < 2:
+        return
+    frame = np.stack((deck.direction, deck.direction[::-1] * [-1, 1]))
+    transform = [*frame.ravel(), *(-frame @ deck.origin)]
+    outline = affine_transform(deck.footprint, transform)
+    anchors = [
+        (
+            (np.asarray(tower.outline.centroid.coords[0]) - deck.origin) @ frame[0],
+            tower,
+        )
+        for tower in towers
+    ]
+    anchors.sort(key=lambda anchor: anchor[0])
+    visible = (
+        None
+        if extent is None
+        else (shapely.get_coordinates(extent) - deck.origin) @ frame[0]
+    )
+    for (first, west), (last, east) in pairwise(anchors):
+        if visible is not None and (last < visible.min() or first > visible.max()):
+            continue
+        _truss_between_towers(
+            meshes, deck, outline, frame, (first, last), (west, east), clearance
+        )

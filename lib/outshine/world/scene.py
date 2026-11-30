@@ -95,6 +95,7 @@ from outshine.vegetation.mojave_sites import (
     mojave_woodland,
     mojave_yuccas,
 )
+from outshine.vegetation.mongolian_steppe import track_patches
 from outshine.vegetation.mountain_birch import (
     BIRCH_ECOREGION,
     BIRCH_FLOOR,
@@ -109,6 +110,7 @@ from outshine.vegetation.open_cover import (
     SONORAN_DESERT,
     RegionalOpenCover,
     dry_savanna_season,
+    steppe_turf,
 )
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.redwood import (
@@ -355,6 +357,10 @@ class ReferenceScene:
             250,
             pins=pins,
             detail_tiles=config.get("terrain_detail_tiles", ()),
+            rail_designs=config.get("rail_designs", ()),
+            indoor_routes=config.get("indoor_routes", ()),
+            buried_rails=config.get("buried_rails", ()),
+            suspension_designs=config.get("suspension_designs", ()),
         )
         domain = shapely.box(-250, -250, 250, 250)
         self.viaducts = local_viaducts(
@@ -362,6 +368,8 @@ class ReferenceScene:
             domain,
             self.source.covered_height,
             lower_context=lambda: self.source.road_bridge_context[1],
+            suspension_designs=self.source.suspension_designs,
+            datum=self.source.datum,
         )
         water = shapely.union_all(
             [
@@ -426,14 +434,13 @@ class ReferenceScene:
             pins,
         )
         self._base_receipts = (
-            *self.source.receipts,
             *self.source.detail_receipts,
             *receipts,
             *region,
             *self.skyline,
         )
         if pins is not None:
-            for row in self._base_receipts:
+            for row in (*self.source.receipts, *self._base_receipts):
                 url = row["url"]
                 if url not in pins or pins[url] != row.get("sha256"):
                     raise ValueError(f"Unpinned or changed reference source: {url}")
@@ -1203,6 +1210,7 @@ class ReferenceScene:
     def source_receipts(self):
         """Report the terrain and vector inputs used by the reference scene."""
         return (
+            *self.source.receipts,
             *self._base_receipts,
             *self.transport.receipts,
             *self.terrain_cover.receipts,
@@ -1303,6 +1311,7 @@ class ReferenceScene:
             )
         if self.open_cover is not None:
             yield from self.open_cover.batches(self.local, self.eye, seed)
+            yield from steppe_turf(self.open_cover, self.local, self.eye, seed)
         yield from summit_tufts(self.summit_sites, self.eye)
         if "forest floor" in self.local:
             redwood = self.redwood_evidence if self.redwood_atlas is not None else None
@@ -1369,7 +1378,12 @@ class ReferenceScene:
     def ground_blend(self, name, vertices):
         if name in SANDSTONE_BLENDS or name in EVAPORITE_BLENDS:
             return self.substrate_blends[id(vertices)]
-        if name in (NATIVE_ROAD, EVAPORITE_ROAD):
+        if name == NATIVE_ROAD:
+            patches = track_patches(
+                self.source, np.asarray(vertices)[:, :2], self.canopy_seed
+            )
+            return self.local.native_tracks.vegetation_blend(vertices, patches)
+        if name == EVAPORITE_ROAD:
             return self.local.native_tracks.wear(vertices)
         if name == EVAPORITE_PATH:
             edge = self.local.mineral_trail_edges

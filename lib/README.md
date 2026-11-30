@@ -32,6 +32,11 @@ for Blender light transport. Camera height defaults to 1.7 m above the solved
 surface. `--absolute-height` selects a height above sea level. Coordinates use
 the Web Mercator domain of the elevation and OSM providers. Source cache and
 snapshot can be selected via `--cache` and `--snapshot`.
+
+`render_png(..., rail_designs=...)` accepts operator-backed track designs for
+single-track bores and approaches. Each record names OSM `ways`, `gauge_mm`,
+`maximum_bore_grade` as rise divided by run, and `references`. Include the
+mapped approach ways to preserve the same gauge at both ends.
 Cloudy scenarios can supply the station elevation, air temperature and dew
 point with `--surface-weather` to estimate the cloud base. The Python API
 takes the same values as `elevation_m`, `temperature_c` and `dew_point_c` in

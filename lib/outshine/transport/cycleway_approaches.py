@@ -127,7 +127,7 @@ def fit_cycleway(line, edge, crossing, ground, domain, blocked, width, length):
         return None
     if not np.isfinite(gains).all() or not np.isfinite(biases).all():
         return None
-    profile, _ = plan_endpoint_transition(*elevation, length, *grades)
+    profile, _ = plan_endpoint_transition(*elevation, station[-1], *grades)
     heights = None if profile is None else profile.evaluate(station)
     if (
         heights is None

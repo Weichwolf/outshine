@@ -1,6 +1,30 @@
 {
   "version": 1,
   "source_manifest": "cases.json",
+  "contexts": [
+    {
+      "id": "oc-otira-rail-portal-context",
+      "for_cases": ["oc-otira-viaduct-1", "oc-otira-viaduct-2"],
+      "tiles": ["12/3999/2588", "12/3999/2589", "12/4000/2589", "14/15999/10355", "14/15999/10356", "14/15999/10357", "14/15999/10358", "14/15999/10359", "14/16000/10359"],
+      "source_receipts": [
+        {"tile": [12, 3999, 2588], "url": "https://tiles.mapterhorn.com/12/3999/2588.webp", "sha256": "d73ba40f349fce1b6fc058cce9a3c437733353f9be54ece2d79da86542e0d4b8"},
+        {"tile": [12, 4000, 2589], "url": "https://tiles.mapterhorn.com/12/4000/2589.webp", "sha256": "676dfb0fa77ac6223b3bd77bcc3607bcdf5490897db6d8d0d0987bb16829e902"},
+        {"tile": [14, 15999, 10355], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/15999/10355.pbf", "sha256": "f906df695d486b0d8095750209a3a8dbcc42466481f838ca05a7ad43e0e2c3fc"},
+        {"tile": [14, 15999, 10356], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/15999/10356.pbf", "sha256": "f862974d8ff6b61563e6cb6f9d9430e7fa52e1f7babf8df5c80afbbe91127708"}
+      ],
+      "axis_way": 2142028392,
+      "portals": [
+        {"at": [-42.86261624, 171.54964685], "ground_way": 162368890, "reference": "https://shield.kiwirail.co.nz/content/latest/82252-L6_1_Otira_Tunnel-pdf-en.pdf"},
+        {"at": [-42.93909826, 171.56412542], "ground_way": 263043272}
+      ],
+      "reference": "https://www.kiwirail.co.nz/media/otira-tunnel-reaches-momentous-milestone/",
+      "historic_grade_rise_run": [1, 33],
+      "rail_designs": [
+        {"ways": [2142028392, 162368890, 263043272], "gauge_mm": 1067, "maximum_bore_grade": 0.030303030303030304, "references": ["https://www.kiwirail.co.nz/media/otira-tunnel-reaches-momentous-milestone/", "https://www.kiwirail.co.nz/about-us/glossary/"]}
+      ],
+      "checks": ["join the six canonical rail tunnel fragments into one axis from mouth to mouth", "check the full fitted route against the known historic gradient and both ground leads", "retain the mapped west enclosure and verify a clear static rail passage at its public exposure and lining transition"]
+    }
+  ],
   "cases": [
     {
       "id": "oc-brisbane-roma-street-rail-tunnels",
@@ -67,6 +91,225 @@
         "all covered sections meet the rail corridor clearance",
         "both portal views and the bore show continuous concrete and ballast"
       ]
+    },
+    {
+      "id": "eu-basel-badischer-covered-stream",
+      "split": "development",
+      "family": "covered-waterway",
+      "at": [47.5755305171, 7.6236614585],
+      "radius_m": 48,
+      "tiles": ["12/2134/1431", "14/8538/5724"],
+      "evidence": [
+        ["14/8538/5724", "waterway", 320898852, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/8538/5724", "waterway", 1249731712, {"class": "stream"}],
+        ["14/8538/5724", "waterway", 320898862, {"class": "stream"}],
+        ["14/8538/5724", "transportation", 86630260, {"class": "service", "surface": "paved"}]
+      ],
+      "views_enu": [
+        {"xy_m": [9, 5], "look_xy": [3, 2], "eye_m": 1.7, "pitch": -8},
+        {"xy_m": [-9, -5], "look_xy": [-3, -2], "eye_m": 1.7, "pitch": -8}
+      ],
+      "utc": "2026-06-21T10:00:00+00:00",
+      "checks": [
+        "both open stream approaches meet the covered alignment",
+        "continuous road surface above the bore and a continuous downhill invert",
+        "two open portals with distinct bed, water, lining and dry-bank materials"
+      ]
+    },
+    {
+      "id": "oc-wellington-pipitea-covered-stream",
+      "split": "development",
+      "family": "covered-waterway",
+      "at": [-41.2819668077, 174.765484035],
+      "radius_m": 48,
+      "tiles": ["12/4036/2564", "14/16145/10258"],
+      "evidence": [
+        ["14/16145/10258", "waterway", 12544375362, {"brunnel": "tunnel", "class": "stream", "name": "Pipitea Stream"}],
+        ["14/16145/10258", "waterway", 12544375352, {"class": "stream"}],
+        ["14/16145/10258", "waterway", 12544375342, {"class": "stream"}],
+        ["14/16145/10258", "transportation", 271654930, {"class": "service", "surface": "paved"}]
+      ],
+      "views_enu": [
+        {"xy_m": [-8, 6], "look_xy": [-2, 2], "eye_m": 1.7, "pitch": -8},
+        {"xy_m": [8, -7], "look_xy": [3, -3], "eye_m": 1.7, "pitch": -8}
+      ],
+      "utc": "2026-12-18T23:00:00+00:00",
+      "checks": [
+        "extend the occupied portal along the joined open stream beyond the road shoulder",
+        "preserve road width and surface across the covered reach",
+        "continuous bed and water through both portals with a downhill outlet"
+      ]
+    },
+    {
+      "id": "sa-serra-rio-rastro-covered-stream",
+      "split": "development",
+      "family": "covered-waterway",
+      "at": [-28.3955366613, -49.5411810279],
+      "radius_m": 48,
+      "tiles": ["12/1484/2385", "14/5937/9540"],
+      "evidence": [
+        ["14/5937/9540", "waterway", 9328902242, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/5937/9540", "waterway", 9328902252, {"class": "stream"}],
+        ["14/5937/9540", "waterway", 9328902462, {"class": "stream"}],
+        ["14/5937/9540", "transportation", 7065395470, {"class": "primary", "surface": "paved"}]
+      ],
+      "views_enu": [
+        {"xy_m": [-6, -11], "look_xy": [-1, -6], "eye_m": 1.7, "pitch": -8},
+        {"xy_m": [5, 10], "look_xy": [1, 3], "eye_m": 1.7, "pitch": 5}
+      ],
+      "utc": "2026-11-22T15:00:00+00:00",
+      "checks": [
+        "separate the steep downhill drainage route from the traversable mountain road",
+        "connect the covered reach to both mapped open reaches",
+        "retain a plausible steep outlet and terrain contact without an exposed floating bore"
+      ]
+    },
+    {
+      "id": "sa-serra-rio-rastro-second-covered-stream",
+      "split": "development",
+      "family": "covered-waterway",
+      "at": [-28.39921977785707, -49.55001622438431],
+      "radius_m": 48,
+      "tiles": ["12/1484/2385", "14/5936/9540", "14/5937/9540"],
+      "evidence": [
+        ["14/5936/9540", "waterway", 9328902362, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/5936/9540", "waterway", 9328902722, {"class": "stream"}],
+        ["14/5936/9540", "waterway", 9328902372, {"class": "stream"}],
+        ["14/5936/9540", "waterway", 9328902342, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/5936/9540", "waterway", 9328902352, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/5936/9540", "waterway", 9328902382, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/5936/9540", "transportation", 4183877670, {"class": "primary", "surface": "paved"}]
+      ],
+      "views_enu": [
+        {"xy_m": [1.32224, 30.07108], "look_xy": [-2.89133, 26.14861], "eye_m": 1.7, "pitch": -14.04276},
+        {"xy_m": [-15.22514, 17.45197], "look_xy": [-12.35388, 21.96483], "eye_m": 1.7, "pitch": -47.8685}
+      ],
+      "utc": "2026-11-22T15:00:00+00:00",
+      "checks": [
+        "fit all four mapped chutes without altering road elevations or cutting the carriageway",
+        "retain the normal opening through each inclined bore",
+        "share the intervening open reaches within each upstream pair and join the two branches at their mapped downstream confluence"
+      ]
+    },
+    {
+      "id": "eu-koerbersee-covered-trail",
+      "split": "development",
+      "family": "covered-waterway",
+      "at": [47.25670384428979, 10.097723007202148],
+      "radius_m": 48,
+      "tiles": ["12/2162/1436", "12/2163/1436", "14/8651/5745", "14/8651/5746", "14/8652/5745", "14/8652/5746"],
+      "evidence": [
+        ["14/8651/5745", "waterway", 4720977162, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/8651/5745", "waterway", 3064184802, {"class": "stream"}],
+        ["14/8651/5745", "waterway", 4720977152, {"class": "stream"}],
+        ["14/8651/5745", "transportation", 299754210, {"class": "track", "surface": "paved"}]
+      ],
+      "views_enu": [
+        {"xy_m": [6.90281, -2.48643], "look_xy": [2.43623, -1.61914], "eye_m": 1.7, "pitch": -33.53106},
+        {"xy_m": [-8.2907, 3.28877], "look_xy": [-2.43623, 1.61914], "eye_m": 1.7, "pitch": -5.315}
+      ],
+      "utc": "2026-11-23T11:30:00+00:00",
+      "checks": ["preserve the full paved track profile", "join both alpine stream reaches downhill below the track"]
+    },
+    {
+      "id": "na-denver-foothills-covered-trail",
+      "split": "development",
+      "family": "covered-waterway",
+      "at": [39.751046322257615, -105.23222744464874],
+      "radius_m": 48,
+      "tiles": ["12/850/1554", "14/3402/6217"],
+      "evidence": [
+        ["14/3402/6217", "waterway", 6423540682, {"brunnel": "tunnel", "class": "drain"}],
+        ["14/3402/6217", "waterway", 6423540672, {"class": "drain"}],
+        ["14/3402/6217", "waterway", 6423540602, {"class": "drain"}],
+        ["14/3402/6217", "transportation", 353091240, {"class": "path", "subclass": "cycleway", "surface": "paved"}]
+      ],
+      "views_enu": [
+        {"xy_m": [7.41824, 1.75], "look_xy": [3.21824, 0.0], "eye_m": 1.7, "pitch": -29.59757},
+        {"xy_m": [-9.01824, -1.85], "look_xy": [-3.21824, 0.0], "eye_m": 1.7, "pitch": -23.65782}
+      ],
+      "utc": "2026-11-23T18:30:00+00:00",
+      "checks": ["retain the continuous mapped cycling and walking surface", "keep the drain below the path and within its open banks"]
+    },
+    {
+      "id": "as-hakone-covered-track",
+      "split": "development",
+      "family": "covered-waterway",
+      "at": [35.19479402779747, 139.02745217084885],
+      "radius_m": 48,
+      "tiles": ["12/3629/1619", "14/14518/6478", "14/14518/6479", "14/14519/6478", "14/14519/6479"],
+      "evidence": [
+        ["14/14519/6478", "waterway", 13427069062, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/14519/6478", "waterway", 13427069072, {"class": "stream"}],
+        ["14/14519/6478", "waterway", 3275506612, {"class": "stream"}],
+        ["14/14519/6478", "transportation", 13427069092, {"class": "track"}]
+      ],
+      "views_enu": [
+        {"xy_m": [3.38605, -6.85767], "look_xy": [0.73282, -3.16134], "eye_m": 1.7, "pitch": -41.11579},
+        {"xy_m": [-3.84478, 8.39376], "look_xy": [-0.73282, 3.16134], "eye_m": 1.7, "pitch": -11.85327}
+      ],
+      "utc": "2026-11-23T02:30:00+00:00",
+      "checks": ["retain the track profile above both stream portals", "follow the uneven receiving slope without an uphill invert"]
+    },
+    {
+      "id": "eu-innsbruck-covered-trail",
+      "split": "development",
+      "family": "covered-waterway",
+      "at": [47.27950741294907, 11.388876736164093],
+      "radius_m": 24,
+      "tiles": ["12/2177/1435", "14/8710/5743", "14/8710/5744"],
+      "evidence": [
+        ["14/8710/5743", "waterway", 13416219712, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/8710/5743", "waterway", 13416219702, {"class": "stream"}],
+        ["14/8710/5743", "waterway", 13416219692, {"class": "stream"}],
+        ["14/8710/5743", "transportation", 247898640, {"class": "path", "subclass": "path", "surface": "unpaved"}]
+      ],
+      "views_enu": [
+        {"xy_m": [6.67067, 4.62999], "look_xy": [3.44984, 1.41615], "eye_m": 1.7, "pitch": -39.06775},
+        {"xy_m": [-8.11284, -5.33009], "look_xy": [-3.44984, -1.41614], "eye_m": 1.7, "pitch": -16.20756}
+      ],
+      "utc": "2026-11-23T11:30:00+00:00",
+      "checks": ["retain both edges of the mapped unpaved path", "connect the steep open reaches to the two culvert portals"]
+    },
+    {
+      "id": "na-denver-paved-ford",
+      "split": "development",
+      "family": "ford",
+      "at": [39.74535011, -105.00448376],
+      "radius_m": 110,
+      "tiles": ["12/853/1554", "14/3413/6217"],
+      "evidence": [
+        ["14/3413/6217", "transportation", 5260400512, {"brunnel": "ford", "class": "path", "subclass": "footway", "surface": "paved", "foot": "yes", "bicycle": "yes", "horse": "no"}]
+      ],
+      "views_enu": [
+        {"xy_m": [-39.78211, 23.83873], "look_xy": [0.02749, -0.00036], "eye_m": 10, "pitch": -11.87539},
+        {"xy_m": [42.56049, -9.60308], "look_xy": [0.02749, -0.00036], "eye_m": 10, "pitch": -13.19577}
+      ],
+      "utc": "2026-06-21T17:00:00+00:00",
+      "checks": ["retain the paved walking and cycling axis and its at-grade joins", "require independent water geometry for a flooded surface"]
+    },
+    {
+      "id": "as-kyoto-kamo-wet-ford",
+      "split": "development",
+      "family": "ford",
+      "at": [35.01206575, 135.77202559],
+      "radius_m": 110,
+      "tiles": ["12/3592/1622", "14/14371/6488", "14/14371/6489"],
+      "source_receipts": [
+        {"tile": [14, 14371, 6488], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/14371/6488.pbf", "sha256": "16130639ceda1dd91ffd94f0599f367848174ae5318af79afcd0a3ee6630e2f2"}
+      ],
+      "evidence": [
+        ["14/14371/6488", "transportation", 5531168542, {"brunnel": "ford", "class": "path", "subclass": "path", "surface": "paved"}],
+        ["14/14371/6489", "transportation", 5531168542, {"brunnel": "ford", "class": "path", "subclass": "path", "surface": "paved"}],
+        ["14/14371/6488", "transportation", 285592170, {"class": "path", "subclass": "path", "surface": "paved"}],
+        ["14/14371/6489", "transportation", 1614430600, {"class": "path", "subclass": "path", "surface": "paved"}]
+      ],
+      "views_enu": [
+        {"xy_m": [-18, -21], "look_xy": [-0.22, 7.07], "eye_m": 7, "pitch": -13},
+        {"xy_m": [15, 29], "look_xy": [-0.22, 7.07], "eye_m": 7, "pitch": -21}
+      ],
+      "utc": "2026-06-21T03:00:00+00:00",
+      "checks": ["join both paved paths with one crossing axis across the tile border", "preserve the independent river surface and show the pavement through shallow water at eye level", "check the 0.18 m recipe depth along the paved width and match both bank profiles at the joins"]
     }
   ]
 }
