@@ -31,9 +31,11 @@ from outshine.transport.bridge_junctions import (
     bridge_routes,
     route_with_banks,
 )
+from outshine.transport.bridge_lane_layout import mapped_deck_lanes
 from outshine.transport.bridge_truss import draw_open_truss
 from outshine.transport.bridgehead_recipe import BridgeheadRecipe
 from outshine.transport.passage_pavement import MAXIMUM_GRADE
+from outshine.transport.pavement_paint import draw_projected_paint
 from outshine.transport.road_grades import GRADE_LIMITS
 from outshine.transport.route_class import route_class
 from outshine.transport.route_graph import NON_PUBLIC
@@ -150,6 +152,7 @@ def slab(
     walk_surfaces=(),
     recess=None,
     span=None,
+    paint=None,
 ):
     polygon = shapely.orient_polygons(polygon)
     sections = _slab_sections(polygon, span) if span is not None else None
@@ -168,7 +171,12 @@ def slab(
     else:
         meshes.add(material, *cap(remaining))
         for surface, area in surfaces:
-            meshes.add(surface, *cap(area))
+            vertices, triangles = cap(area)
+            meshes.add(surface, vertices, triangles)
+            if surface == "road" and paint is not None:
+                draw_projected_paint(
+                    meshes, shapely.get_parts(paint), vertices, triangles
+                )
     if recess is None or thickness <= STAIR_SOFFIT_THICKNESS:
         meshes.add(material, top - [0, 0, thickness], faces[:, ::-1])
         slab_walls(meshes, material, polygon, height, thickness, span=span)
@@ -399,6 +407,7 @@ class WaterCrossing:
     stair_retrofit: StairRampRetrofit | None = None
     stone_faced_arch: bool = False
     stone_balustrade: bool = False
+    road_paint: shapely.Geometry | None = None
 
     @property
     def requires_bank_fit(self):
@@ -614,7 +623,7 @@ def plan_water_crossings(
                 continue
             routes[level].append(geom)
             if kind in ROAD_WIDTH and kind != "path":
-                lanes[level].append((geom, ROAD_WIDTH[kind]))
+                lanes[level].append((geom, prop))
             elif kind == "path" and prop.get("subclass") == "cycleway":
                 cycleways[level].append(geom)
             elif (
@@ -669,8 +678,10 @@ def plan_water_crossings(
         footprint = shapely.orient_polygons(footprint)
         paved = shapely.union_all(
             [
-                g.intersection(footprint).buffer(width / 2, cap_style="flat")
-                for g, width in lanes[level]
+                g.intersection(footprint).buffer(
+                    ROAD_WIDTH[route_class(tags)] / 2, cap_style="flat"
+                )
+                for g, tags in lanes[level]
                 if g.intersects(footprint)
             ]
         ).intersection(footprint)
@@ -705,6 +716,7 @@ def plan_water_crossings(
                 elevation=span.elevation
                 + span.length * (span.grade - profile.deck_grade) / 2,
             )
+        paint = None
         if (
             stairs is None
             and profile is not None
@@ -755,9 +767,8 @@ def plan_water_crossings(
                     navigation[0] if navigation is not None else None,
                 ]
             )
-            travel = shapely.union_all(
+            walking = shapely.union_all(
                 [
-                    paved,
                     walks,
                     *(
                         route_area(line, ROAD_WIDTH["path"])
@@ -766,11 +777,30 @@ def plan_water_crossings(
                     ),
                 ]
             ).intersection(footprint)
+            travel = paved.union(walking)
             fitted = fit_mapped_cantilever(
                 span, profile.cantilever, footprint, travel, below, height
             )
             if fitted is not None:
                 span, cantilever = fitted, profile.cantilever
+                lay = mapped_deck_lanes(
+                    span, footprint, cantilever.carriageway_m, lanes[level]
+                )
+                if lay is not None:
+                    lane_space, markings = lay
+                    cleared = fit_mapped_cantilever(
+                        span,
+                        cantilever,
+                        footprint,
+                        travel.union(lane_space),
+                        below,
+                        height,
+                    )
+                    if (
+                        cleared is not None
+                        and lane_space.intersection(walking).area < 1e-6
+                    ):
+                        paved, paint = paved.union(lane_space), markings
         yield WaterCrossing(
             footprint,
             span,
@@ -785,6 +815,7 @@ def plan_water_crossings(
             stair_retrofit=profile.stair_retrofit if profile is not None else None,
             stone_faced_arch=profile.stone_faced_arch if profile is not None else False,
             stone_balustrade=profile.stone_balustrade if profile is not None else False,
+            road_paint=paint,
             walk_surfaces=_sidewalk_surfaces(
                 footprint, span, paved, sidewalks[level], endpoints["pedestrian"]
             )
@@ -1046,6 +1077,7 @@ def draw_water_crossings(
                 walk_surfaces=crossing.walk_surfaces,
                 recess=crossing.stair_recess,
                 span=span if span.crown is not None else None,
+                paint=crossing.road_paint,
             )
         else:
             draw_stepped_bridge(meshes, crossing, water, height)

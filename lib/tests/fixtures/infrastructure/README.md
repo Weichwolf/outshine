@@ -189,8 +189,13 @@ ground after 632.09 m. Its maximum longitudinal grade is 8.0%. The elevated
 crossfall is capped at 4.5% outside the ground transition, which reaches
 9.23%. A 52.50 m steel truss clears the building between two bearings and
 gives at least 3.84 m headroom over a 1.26 m clear strip. These are recipe
-checks. The detailed lane layout and accessibility of the ground transition
-remain open.
+checks. Pass the fixture's `transport_attributes` to keep the pinned
+three-lane count for each one-way carriageway. The outlined main deck
+fits six 3 m lanes within its 18 m carriageway recipe. Paint follows
+the fitted deck triangles within that space. Ramp lane tapers, merges
+and accessibility of the eastern ground transition remain open.
+[Northbound source way](https://www.openstreetmap.org/way/575920451/history/11)
+· [Southbound source way](https://www.openstreetmap.org/way/1154158840/history/6)
 
 [`venice-papadopoli.json`](venice-papadopoli.json) supplies `water_bridge_profiles`
 to `render_png` for the Piazzale Roma stair bridge. The Iuav atlas records 12

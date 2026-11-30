@@ -372,6 +372,52 @@ class BridgeJunctionTest(unittest.TestCase):
         )
         self.assertIsNone(blocked.cantilever)
 
+    def test_evidenced_lane_count_fits_and_marks_the_documented_carriageway(self):
+        deck = box(-150, -14, 150, 14)
+        water = box(-80, -100, 80, 100)
+        domain = box(-170, -108, 170, 108)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        trunk = bridge | {"class": "trunk", "oneway": 1, "lanes": "3"}
+        features = [
+            ("transportation", deck, bridge | {"class": "bridge", "id": 72}),
+            ("transportation", LineString([(-150, -4.5), (150, -4.5)]), trunk),
+            ("transportation", LineString([(150, 4.5), (-150, 4.5)]), trunk),
+        ]
+        base = lambda xy: np.zeros(len(xy))
+        design = BalancedCantilever(210, 80, 44, 16, 18, 3, 5.5, 4, 22, 24, True)
+        profiles = water_bridge_profiles_by_outline(
+            [
+                {
+                    "osm_way": {"id": 7, "tags": {"man_made": "bridge"}},
+                    "balanced_cantilever": asdict(design),
+                    "references": ["fixture"],
+                }
+            ]
+        )
+        (crossing,) = plan_water_crossings(
+            features, domain, water, base, profiles=profiles
+        )
+        self.assertEqual(crossing.cantilever, design)
+        self.assertAlmostEqual(crossing.pavement.area, 18 * 300)
+        meshes = Meshes()
+        draw_water_crossings(meshes, (crossing,), water, base)
+        paint = indexed_surface_elevations(meshes["pavement paint"])
+        road = indexed_surface_elevations(meshes["road"])
+        span = crossing.span
+        across = span.direction[::-1] * [-1, 1]
+        edges = np.array([-8.8, -6, -3, -0.10, 0.10, 3, 6, 8.8])
+        dash = span.origin + 10 * span.direction + edges[:, None] * across
+        gaps = (
+            span.origin
+            + 15 * span.direction
+            + np.array([-6, -3, 3, 6])[:, None] * across
+        )
+        np.testing.assert_allclose(paint(dash) - road(dash), 0.008, atol=1e-8)
+        self.assertFalse(np.isfinite(paint(gaps)).any())
+        self.assertFalse(
+            np.isfinite(road([span.origin + 10 * span.direction + 9.5 * across])).any()
+        )
+
     def test_profiled_bridge_emits_camber_between_unchanged_bank_seats(self):
         outline, axis, river = (
             rotate(geometry, 27, origin=(0, 0))

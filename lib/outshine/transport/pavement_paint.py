@@ -1,0 +1,25 @@
+"""Project paint polygons onto the actual triangulated driving surface."""
+
+import numpy as np
+import shapely
+
+from outshine.terrain.ground_surface import project_triangles
+
+
+def draw_projected_paint(meshes, regions, vertices, faces):
+    if len(regions) == 0 or len(faces) == 0:
+        return
+    triangles = vertices[faces]
+    index = shapely.STRtree(shapely.polygons(triangles[:, :, :2]))
+    paint, surface = index.query(regions, "intersects")
+    cells, parents = shapely.get_parts(
+        shapely.intersection(index.geometries[surface], np.asarray(regions)[paint]),
+        return_index=True,
+    )
+    polygons = shapely.get_type_id(cells) == shapely.GeometryType.POLYGON
+    if polygons.any():
+        vertices, faces = project_triangles(
+            cells[polygons], triangles[surface[parents[polygons]]]
+        )
+        vertices[:, 2] += 0.008
+        meshes.add("pavement paint", vertices, faces)
