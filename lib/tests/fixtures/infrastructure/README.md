@@ -172,8 +172,9 @@ symmetrical vertical profile uses a 1.5% approach grade and a 1,700 m
 vertical radius to fit the northern shared paths and their stairs. The
 charted shipping clearance fixes the minimum elevation of the center bay.
 The profile, visible bearing dimensions and member sizes are recipe
-assumptions. The southern and roadway approaches and detailed lane layout
-remain open.
+assumptions. Fit each mapped northern carriageway to its ground mouth. The
+southern carriageways continue on the same elevated layer beyond the
+historic outline. Their continuation and the detailed lane layout remain open.
 
 [`venice-papadopoli.json`](venice-papadopoli.json) supplies `water_bridge_profiles`
 to `render_png` for the Piazzale Roma stair bridge. The Iuav atlas records 12
