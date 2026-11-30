@@ -308,6 +308,21 @@ East Rennell uses the historical mean Secchi depth of Lake Te Nggano for the
 Niupani water pair. Its local bed and water level follow the shared terrain
 and lake model.
 
+Kerr Bay on Lake Rotoiti is a development comparison for southern beech,
+the public forest path and the glacial lake shore. The surface pair uses the
+same estimated shallow bed, fitted lake level and surveyed open-water Secchi
+mean. The walk follows the solved footpath for 7.2 m.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site nz-lake-rotoiti-kerr-bay \
+  --check-pins lib/tests/fixtures/vegetation/atlas-rotoiti-pins.json \
+  --output build/vegetation-atlas/rotoiti
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site nz-lake-rotoiti-kerr-bay --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/rotoiti --backend glsl
+```
+
 The Monte Pascoal and Plaza Sur holdouts share an atlas selection for the
 Atlantic Forest and the dry Galápagos coast. Both have footpath walks. The
 Plaza Sur coastal pair uses the mapped ocean surface, the inferred bed and

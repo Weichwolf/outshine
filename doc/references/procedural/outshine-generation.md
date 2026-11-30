@@ -156,6 +156,9 @@ shadows show the expected structure. Preserve locally smooth surfaces
 where the process or site evidence supports them. Use a natural surface and
 an engineered finish in the same case where possible. A cast concrete slab
 can remain planar at metre scale and still show pores, joints and wear up close.
+Evaluate the water surface and the bed independently. Calm water can
+preserve a smooth reflection while the submerged bed retains visible
+sediment and rock structure at the distance the water clarity allows.
 
 Use matching EEVEE and GLSL cameras for eye-level, oblique and moving
 views. Include a dry/wet pair and a tile or detail boundary. For water

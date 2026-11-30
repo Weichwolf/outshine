@@ -662,6 +662,18 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Die Höhe kleiner Mulden und Humuspolster bleibt eine Modellannahme.
   [Karori Trail, 15. Juni 2008](https://commons.wikimedia.org/wiki/File:Karori_Trail_-_Flickr_-_Teacher_Traveler_(1).jpg)
 
+- **Rotbuchenwald und Ufer von Kerr Bay am Lake Rotoiti**. Das Department
+  of Conservation beschreibt neuseeländische Rotbuchen am Bellbird Walk und Seggen,
+  Binsen, Farne und Moose in der feuchten Senke. Das Wegfoto dient als
+  Vergleich für die Waldschichten am gepflegten Weg. Die datierte
+  Uferaufnahme zeigt den durchgehenden Waldrand und niedrigen Nebel über
+  ruhigem Wasser. Der mittlere Secchi-Wert von 10,4 m bei Novis und
+  Schallenberg liefert eine Ausgangsgröße für die Seeoptik. Die lokalen
+  Sichtverhältnisse und das Flachwasserprofil bleiben Schätzungen.
+  [DOC, Kerr Bay Walks](https://www.doc.govt.nz/parks-and-recreation/places-to-go/nelson-tasman/places/nelson-lakes-national-park/things-to-do/tracks/lake-rotoiti-kerr-bay-walks/) ·
+  [Kerr Bay, 19. Mai 2010](https://commons.wikimedia.org/wiki/File:View_of_Lake_Rotoiti_from_Kerr_Bay_in_St_Arnaud_(4671533263).jpg) ·
+  [Novis und Schallenberg, Tabelle 1](https://www.envirolink.govt.nz/assets/Envirolink/2101-TSDC170-Risk-assessment-for-the-development-of-mucilage-events-lake-snow-in-Lakes-Rotoiti-and-Rotoroa-Tasman-District.pdf)
+
 - **Geländeform in Zealandia**. Das 1-m-Geländemodell von 2025 ergänzt
   die Form von Böschungen und Mulden in der Python-Referenz. Outshine
   verwendet einen gepinnten Ausschnitt in NZTM2000 und NZVD2016 und

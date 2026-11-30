@@ -1,0 +1,68 @@
+{
+  "seed": 2083,
+  "utc": "2010-05-18T21:20:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "lake-rotoiti-sources.json",
+  "water_optics": [
+    {
+      "water_class": "lake",
+      "source_id": "15390097",
+      "secchi_depth_m": 10.4
+    }
+  ],
+  "places": [
+    {
+      "id": "Rotoiti-Forest",
+      "latitude": -41.806822888,
+      "longitude": 172.847897846,
+      "heading_deg": 26,
+      "pitch_deg": -6,
+      "utc": "2010-05-19T00:15:00Z",
+      "exposure_ev": 1.5,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Rotoiti-KerrBay",
+      "latitude": -41.806989,
+      "longitude": 172.846892,
+      "heading_deg": 218,
+      "pitch_deg": -2,
+      "support": "ground",
+      "water_wind": {"speed_m_s": 0.35}
+    },
+    {
+      "id": "Rotoiti-KerrAbove",
+      "latitude": -41.80714508,
+      "longitude": 172.84672901,
+      "heading_deg": 208,
+      "pitch_deg": -54,
+      "utc": "2010-05-19T00:15:00Z",
+      "exposure_ev": 1.25,
+      "support": "water",
+      "water_eye_offset_m": 0.62,
+      "water_wind": {"speed_m_s": 0.35}
+    },
+    {
+      "id": "Rotoiti-KerrBelow",
+      "latitude": -41.80714508,
+      "longitude": 172.84672901,
+      "heading_deg": 208,
+      "pitch_deg": -54,
+      "utc": "2010-05-19T00:15:00Z",
+      "exposure_ev": 1.25,
+      "support": "water",
+      "water_eye_offset_m": -0.66,
+      "water_wind": {"speed_m_s": 0.35}
+    }
+  ],
+  "walks": {
+    "Rotoiti-BellbirdWalk": {
+      "origin": "Rotoiti-Forest",
+      "station_offsets_m": [0, 7.2],
+      "step_m": 0.45
+    }
+  }
+}
