@@ -120,6 +120,10 @@ detail finer than a pixel while preserving broader, world-anchored
 structure. Keep substrate detail visible between colonies and preserve
 solved walkable and wetted contacts.
 
+On unpaved paths that cross a substrate boundary, grade the tread along
+the solved route. Across the route, blend the worn surface into the same
+soil, sand and cover that the neighbouring terrain uses.
+
 Check bare substrates from walking height in grazing light and from a
 distance that resolves the larger relief. Check that surface normals and
 shadows show the expected structure. Preserve locally smooth surfaces

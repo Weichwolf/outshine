@@ -29,6 +29,7 @@ from outshine.materials.cypress_litter import (
 )
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.materials.palette import SECONDARY_GROUND_BLENDS
 from outshine.rendering.solar import solar_disk_transport
 from outshine.rendering.spotlights import Spotlight
 from outshine.terrain.bank_cover import GRASS_BANK
@@ -90,6 +91,8 @@ from outshine.terrain.native_tracks import (
     refine_steppe_draw,
 )
 from outshine.terrain.open_trails import (
+    DUNE_TRAIL_SHOULDERS,
+    DUNE_TRAIL_SURFACES,
     OPEN_SOIL_FOOTPATH,
     TRAIL_BLEND_TARGETS,
 )
@@ -769,13 +772,24 @@ class ReferenceScene:
         if self.scree_deposit is not None:
             substrate_breaks.extend(self.scree_deposit.breaks(domain))
         self.sand_edge = self.sand_core = self.sand_inner = None
-        if self.sand_footprint is not None and self.sand.transition_m:
+        if self.sand_footprint is not None and (
+            self.sand.transition_m or self.sand.tread_transition_width
+        ):
+            tread_width = self.sand.tread_transition_width
             self.sand_edge = self.sand_footprint.boundary
-            self.sand_core = self.sand_footprint.buffer(
-                -self.sand.transition_m, quad_segs=2
-            )
-            self.sand_inner = self.sand_core.boundary
-            substrate_breaks.append(self.sand_inner)
+            if tread_width:
+                self.sand_core = self.sand_footprint.buffer(-tread_width, quad_segs=2)
+                substrate_breaks.append(self.sand_core.boundary)
+            if self.sand.transition_m:
+                self.sand_inner = (
+                    self.sand_core.boundary
+                    if tread_width == self.sand.transition_m
+                    else self.sand_footprint.buffer(
+                        -self.sand.transition_m, quad_segs=2
+                    ).boundary
+                )
+                if tread_width != self.sand.transition_m:
+                    substrate_breaks.append(self.sand_inner)
         if self.dry_pan is not None:
             substrate_breaks.extend((self.dry_pan.edge, self.dry_pan.inner_edge))
         self.woodland_prior = None
@@ -818,7 +832,7 @@ class ReferenceScene:
             blend_open_trails=not any(
                 (
                     self.soil_surfaces,
-                    self.sand_footprint is not None,
+                    self.sand_footprint is not None and self.sand.transition_m,
                     self.dry_pan is not None,
                     self.birch_atlas is not None,
                     self.mangrove_atlas is not None,
@@ -830,8 +844,16 @@ class ReferenceScene:
                     and not sample.geology.map_unit.startswith(f"{BALDIM_NAMESPACE}:"),
                 )
             ),
+            blend_dune_trails=(
+                self.sand_vegetation_margin is not None
+                and self.sand.tread_transition_m is not None
+            ),
             native_dirt=self.native_road_material in (EVAPORITE_ROAD, NATIVE_ROAD),
-            native_trails=volcanic_trails,
+            native_trails=volcanic_trails or (
+                self.sand_area is not None
+                and self.sand is not None
+                and self.sand.tread_transition_m is not None
+            ),
             dryland_tracks=self.native_road_material in DRY_TREAD_MATERIALS,
             sand_area=self.sand_area,
             substrate_breaks=substrate_breaks,
@@ -873,7 +895,10 @@ class ReferenceScene:
             and self.sand.wet is not None
         ):
             self.sand_edge = self.sand_edge.difference(
-                self.mineral_shore.contact.buffer(self.sand.transition_m, quad_segs=2)
+                self.mineral_shore.contact.buffer(
+                    max(self.sand.transition_m, self.sand.tread_transition_width),
+                    quad_segs=2,
+                )
             )
         self.bare_shore = self.mineral_shore.bare if self.mineral_shore else None
         self.rocks = (
@@ -1741,12 +1766,20 @@ class ReferenceScene:
             if self.wood_pasture_atlas is not None and OPEN_SOIL_FOOTPATH in shoulders
             else None
         )
-        return {
+        weights = {
             material: shoulder.weights(
                 vertices, wear, turf=turf if material == OPEN_SOIL_FOOTPATH else None
             )
             for material, shoulder in shoulders.items()
         }
+        if self.sand_vegetation_margin is None:
+            return weights
+        sand = self.sand_vegetation_margin.sand_fraction(xy)
+        for material in tuple(weights):
+            dune = DUNE_TRAIL_SHOULDERS.get((self.sand.sand, material))
+            if dune is not None:
+                weights[dune] = np.column_stack((weights.pop(material), sand))
+        return weights
 
     def pasture_ground_patches(self, cover, xy, seed, *, material=False):
         shoulder = (self.local.trail_shoulders or {}).get(OPEN_SOIL_FOOTPATH)
@@ -1881,9 +1914,12 @@ class ReferenceScene:
             triangles = np.asarray(faces, dtype=int).reshape(-1, 3)
             centres = np.asarray(vertices)[triangles, :2].mean(axis=1)
             sandy = shapely.intersects_xy(self.sand_area, *centres.T)
+            if name == "unpaved path" and self.sand.tread_transition_m is not None:
+                native = self.local.native_footpaths
+                sandy &= shapely.intersects_xy(native, *centres.T)
             if sandy.any():
                 faces = triangles[~sandy]
-                if name == "unpaved path" and self.sand.transition_m:
+                if name == "unpaved path" and self.sand.tread_transition_width:
                     margin = sandy & ~shapely.intersects_xy(self.sand_core, *centres.T)
                     if margin.any():
                         yield self.sand.tread_margin, vertices, triangles[margin]
@@ -1900,7 +1936,8 @@ class ReferenceScene:
         if name == "unpaved path" and self.local.trail_shoulders and len(faces):
             faces = np.asarray(faces, dtype=int).reshape(-1, 3)
             for material, weights in self.trail_blends.items():
-                shoulder = (weights[faces] > 0).any(axis=1)
+                coverage = weights if weights.ndim == 1 else weights[:, 0]
+                shoulder = (coverage[faces] > 0).any(axis=1)
                 if shoulder.any():
                     yield material, vertices, faces[shoulder]
                     faces = faces[~shoulder]
@@ -2286,7 +2323,7 @@ class ReferenceScene:
                 vertices, self.source, self.canopy_seed
             )
             return wear
-        if name in TRAIL_BLEND_TARGETS:
+        if name in TRAIL_BLEND_TARGETS or name in DUNE_TRAIL_SURFACES:
             return self.trail_blends[name]
         if (
             name in SAND_PARENT_BLENDS
@@ -2332,9 +2369,27 @@ class ReferenceScene:
         if (
             self.sand
             and self.sand.transition_m
-            and name in (self.sand.sand, self.sand.tread_margin)
+            and name == self.sand.sand
         ):
             return sand_margin(self.sand_edge, vertices, self.sand.transition_m)
+        if (
+            self.sand
+            and self.sand.tread_transition_width
+            and name == self.sand.tread_margin
+        ):
+            width = self.sand.tread_transition_width
+            weights = sand_margin(self.sand_edge, vertices, width)
+            if name not in SECONDARY_GROUND_BLENDS:
+                return weights
+            if weights is None:
+                weights = np.zeros(len(vertices), dtype="f4")
+            edge = self.local.mineral_trail_edges
+            shoulders = (
+                margin_weights(edge, vertices, SAND_TRAIL_SHOULDER_M)
+                if edge is not None
+                else np.zeros_like(weights)
+            )
+            return np.column_stack((weights, shoulders))
         if name == MANGROVE_MARGIN:
             return mangrove_margin(
                 self.mangrove_atlas, self.source, np.asarray(vertices)[:, :2]

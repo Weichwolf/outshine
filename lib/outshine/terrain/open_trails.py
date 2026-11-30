@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.materials.aeolian_sand import SAND_PROFILES
+
 from .ground_surface import TRAIL_SHOULDER_M, shared_edges
 from .native_tracks import native_footpaths
 
@@ -14,6 +16,14 @@ TRAIL_BLEND_TARGETS = {
     "footpath adjoining grass": "grass",
     OPEN_SOIL_FOOTPATH: "ground",
 }
+DUNE_TRAIL_SHOULDERS = {
+    (profile.sand, material): f"{material} on {profile.sand}"
+    for profile in SAND_PROFILES.values()
+    if profile.vegetation_margin_m and profile.tread_transition_m
+    for material, target in TRAIL_BLEND_TARGETS.items()
+    if target in profile.vegetation_surfaces
+}
+DUNE_TRAIL_SURFACES = frozenset(DUNE_TRAIL_SHOULDERS.values())
 NATIVE_BREAKS_M = (0.34, 0.74)
 GRAVEL_BREAKS_M = (0.16, 0.35)
 
@@ -43,7 +53,7 @@ class OpenTrailShoulders:
         return np.clip(1 - distance / width, 0, 1).astype("f4")
 
 
-def trail_shoulders(path, features, reserved, vegetation):
+def trail_shoulders(path, features, reserved, vegetation, *, sand=None):
     margin = TRAIL_SHOULDER_M + NATIVE_BREAKS_M[-1]
     protected = reserved.buffer(margin, quad_segs=4)
     soil_reserve = protected.union(
@@ -59,6 +69,8 @@ def trail_shoulders(path, features, reserved, vegetation):
         for ground, area in neighbours.items()
     }
     edges["ground"] = path.boundary.difference(soil_reserve)
+    if sand is not None:
+        edges = {name: edge.difference(sand) for name, edge in edges.items()}
     if all(edge.is_empty for edge in edges.values()):
         return {}
     native = native_footpaths(features, path).buffer(1e-5, quad_segs=2)

@@ -2,6 +2,8 @@
 const float kPi=3.14159265359;
 const int kHorizonCover=1;
 const int kLandscapeCover=2;
+const int kBlendShoulderTarget=1;
+const int kBlendTreadEdge=2;
 #include "metalRoughBrdf.glsl"
 #include "medium.glsl"
 #include "clear_air.glsl"
@@ -23,6 +25,11 @@ uniform float barkBoxBlend;
 uniform bool hasDetail;
 uniform bool planarDetail;
 uniform bool hasGroundBlend;
+uniform int secondaryGroundMode;
+uniform vec3 secondaryGroundScale;
+uniform vec3 secondaryGroundColour;
+uniform vec3 secondaryFineOffset;
+uniform vec3 secondaryBroadOffset;
 uniform bool surfaceColonization;
 uniform sampler2D overlayMap;
 uniform bool hasWallRunoff;
@@ -111,6 +118,7 @@ uniform float nearShadowWidth;
 in vec3 point;
 in vec3 smoothNormal;
 in float blendWeight;
+in float secondaryBlendWeight;
 in float wallDrop;
 flat in vec2 rotation;
 out vec4 colour;
@@ -493,8 +501,29 @@ void main(){
         float weight = pow(smoothstep(0.,1.,blendWeight),1.35 - .70 * overlay.a);
         vec3 albedo = overlayColour * overlay.r * (1.68 + .64 * broad) *
                       mix(vec3(1.),overlayTint,overlay.a);
-        material = mix(material,vec4(albedo,overlay.g),weight);
-        height = mix(height,(overlay.b-.5) * overlayScale.z,weight);
+        vec4 exterior = vec4(albedo,overlay.g);
+        float exteriorHeight = (overlay.b-.5) * overlayScale.z;
+        vec4 secondarySurface = vec4(0.);
+        float secondaryHeight = 0., secondaryWeight = 0.;
+        if (secondaryGroundMode != 0) {
+          vec3 secondaryFine = variedDetailPosition(1.,fineWavePhase,secondaryFineOffset);
+          vec3 secondaryBroad = variedDetailPosition(broadWaveStretch,broadWavePhase,secondaryBroadOffset);
+          vec4 sediment = texture(shoreMap,detailCoordinates(objectNormal,secondaryFine)/secondaryGroundScale.x);
+          float deposit = texture(shoreMap,detailCoordinates(objectNormal,secondaryBroad)/secondaryGroundScale.y).a;
+          secondarySurface = vec4(secondaryGroundColour * sediment.r * (1.68 + .64 * deposit), sediment.g);
+          secondaryHeight = (sediment.b-.5) * secondaryGroundScale.z;
+          secondaryWeight = pow(smoothstep(0.,1.,secondaryBlendWeight),1.35 - .70 * sediment.a);
+        }
+        if (secondaryGroundMode == kBlendShoulderTarget) {
+          exterior = mix(exterior,secondarySurface,secondaryWeight);
+          exteriorHeight = mix(exteriorHeight,secondaryHeight,secondaryWeight);
+        }
+        material = mix(material,exterior,weight);
+        height = mix(height,exteriorHeight,weight);
+        if (secondaryGroundMode == kBlendTreadEdge) {
+          material = mix(material,secondarySurface,secondaryWeight);
+          height = mix(height,secondaryHeight,secondaryWeight);
+        }
       }
     }
     n=bumpNormal(n,dx,dy,height);

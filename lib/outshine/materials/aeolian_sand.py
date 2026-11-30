@@ -24,6 +24,7 @@ class SandProfile:
     margin_ground: str | None = None
     vegetation_margin_m: float = 0.0
     wet_roughness: float = 0.68
+    tread_transition_m: float | None = None
 
     @property
     def parent_surfaces(self):
@@ -36,6 +37,12 @@ class SandProfile:
     @property
     def tread_margin(self):
         return f"{self.tread} margin"
+
+    @property
+    def tread_transition_width(self):
+        if self.tread_transition_m is None:
+            return self.transition_m
+        return self.tread_transition_m
 
     @property
     def vegetation_surfaces(self):
@@ -51,7 +58,7 @@ class SandProfile:
             self.sand: (self.dry, 0.91),
             self.tread: (tuple(channel * 0.93 for channel in self.dry), 0.88),
         }
-        if self.transition_m:
+        if self.tread_transition_width:
             surfaces[self.tread_margin] = surfaces[self.tread]
         return surfaces
 
@@ -83,6 +90,7 @@ SAND_PROFILES = {
         (0.047, 0.044, 0.041),
         vegetation_margin_m=18.0,
         wet_roughness=0.90,
+        tread_transition_m=3.8,
     ),
     "wadi-valley": SandProfile(
         WADI_VALLEY_SAND,
