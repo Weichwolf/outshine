@@ -1,13 +1,23 @@
 """Fit indoor stairways between levelled contacts on original OSM nodes."""
 
 from collections import defaultdict
+from dataclasses import dataclass
 from math import isfinite
 
 import numpy as np
 from shapely.geometry import LineString
 
+from outshine.buildings.escalators import DEFAULT_ESCALATOR_PROFILE, fit_escalator
 from outshine.transport.route_graph import NON_PUBLIC
-from outshine.transport.stairs import fit_counted_stairway
+from outshine.transport.stairs import Stairway, fit_counted_stairway
+
+
+@dataclass(frozen=True, slots=True)
+class IndoorEscalator:
+    flight: Stairway
+    start: tuple[int, float]
+    end: tuple[int, float]
+    conveying: str
 
 
 def _floor(value):
@@ -42,21 +52,9 @@ def _corridor_contacts(ways):
     return contacts
 
 
-def plan_indoor_stairs(
-    nodes,
-    ways,
-    landings,
-    project,
-    *,
-    width,
-    minimum_going,
-    riser_range,
-    material="sidewalk",
-):
-    """Return flights whose tagged levels agree with their supplied landing heights."""
+def _landed_flights(nodes, ways, landings, project):
     ways = tuple(ways)
     contacts = _corridor_contacts(ways)
-    flights = {}
     for way in ways:
         tags = way["tags"]
         if (
@@ -66,12 +64,9 @@ def plan_indoor_stairs(
         ):
             continue
         levels = [_floor(value) for value in str(tags.get("level", "")).split(";")]
-        count = str(tags.get("step_count", ""))
         ends = way["nodes"]
         if (
             len(ends) != 2
-            or not count.isascii()
-            or not count.isdecimal()
             or len(levels) != 2
             or None in levels
             or levels[0] == levels[1]
@@ -95,7 +90,36 @@ def plan_indoor_stairs(
         direction = tags.get("incline")
         if direction in {"up", "down"} and (direction == "up") != (rise > 0):
             continue
-        line = LineString(project(*np.asarray([nodes[node] for node in ends]).T))
+        yield (
+            way,
+            LineString(project(*np.asarray([nodes[node] for node in ends]).T)),
+            keys,
+            elevations,
+        )
+
+
+def plan_indoor_stairs(
+    nodes,
+    ways,
+    landings,
+    project,
+    *,
+    width,
+    minimum_going,
+    riser_range,
+    material="sidewalk",
+):
+    """Return flights whose tagged levels agree with their supplied landing heights."""
+    flights = {}
+    for way, line, _, elevations in _landed_flights(nodes, ways, landings, project):
+        tags = way["tags"]
+        count = str(tags.get("step_count", ""))
+        if (
+            tags.get("conveying") not in {None, "no"}
+            or not count.isascii()
+            or not count.isdecimal()
+        ):
+            continue
         flight = fit_counted_stairway(
             line,
             width,
@@ -107,4 +131,24 @@ def plan_indoor_stairs(
         )
         if flight is not None:
             flights[way["id"]] = flight
+    return flights
+
+
+def plan_indoor_escalators(
+    nodes, ways, landings, project, *, width, profile=DEFAULT_ESCALATOR_PROFILE
+):
+    flights = {}
+    for way, line, (start, end), elevations in _landed_flights(
+        nodes, ways, landings, project
+    ):
+        conveying = way["tags"].get("conveying")
+        if conveying not in {
+            "yes",
+            "forward",
+            "backward",
+            "reversible",
+        }:
+            continue
+        if (flight := fit_escalator(line, width, elevations, profile)) is not None:
+            flights[way["id"]] = IndoorEscalator(flight, start, end, conveying)
     return flights
