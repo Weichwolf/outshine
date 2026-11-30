@@ -152,6 +152,7 @@ DETAIL_TINTS = {
     CARBONATE_REEF_STONE: (0.85, 1.02, 0.87),
 }
 SURFACE_RELIEF = {
+    "bald cypress bark": 0.38,
     **{worn: 0.12 for worn in SAND_WEAR_MATERIALS.values()},
     SAND_ACCESS: 0.44,
     WADI_VALLEY_SAND: 0.47,
@@ -299,6 +300,8 @@ SURFACE_DETAIL = {
     "soaptree yucca bark": "soaptree yucca bark",
     "pinyon bark": "spruce bark",
     "limber pine bark": "spruce bark",
+    "bald cypress bark": "eucalypt fibrous bark",
+    "bald cypress foliage": "leaf",
     "bitterbrush leaves": "leaf",
     "muller oak bark": "oak bark",
     "foliage": "leaf",

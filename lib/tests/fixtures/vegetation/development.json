@@ -168,7 +168,8 @@
       "views": [
         "KirbyStorter-Prairie",
         "KirbyStorter-DwarfCypress",
-        "KirbyStorter-Strand"
+        "KirbyStorter-Strand",
+        "KirbyStorter-Strand-Summer"
       ],
       "reference_photos": [
         {
@@ -197,7 +198,8 @@
       ],
       "checks": [
         "Distinguish open graminoid cover, scattered seasonal dwarf cypress and the mature strand",
-        "Check rooted, fluted mature trunks and avoid a continuous broadleaf canopy over open marsh"
+        "Check rooted, fluted mature trunks and a deciduous February to July canopy",
+        "Avoid a continuous broadleaf canopy over open marsh"
       ],
       "evidence_gaps": [
         "Exact photo poses, site water stage on the scene date and the boardwalk deck height",

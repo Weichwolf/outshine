@@ -127,10 +127,12 @@ from outshine.vegetation.eurasian_steppe import (
     track_turf_blend,
 )
 from outshine.vegetation.florida_wetlands import (
+    CYPRESS_FOREST,
     GLADES_MARSH,
-    glades_batches,
+    cypress_batches,
     glades_landscape,
     surveyed_wetland,
+    wetland_graminoids,
 )
 from outshine.vegetation.grass_cover import blades
 from outshine.vegetation.kelp import kelp_meshes
@@ -197,6 +199,7 @@ from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.macrocystis._detail import KelpDetail
 from outshine.vegetation.plants.sequoia.sempervirens import RADIUS as REDWOOD_RADIUS
 from outshine.vegetation.plants.sequoia.sempervirens import REDWOOD_TAXON
+from outshine.vegetation.plants.taxodium.distichum import TAXON_ID as CYPRESS_TAXON
 from outshine.vegetation.redwood import (
     OLD_GROWTH_REDWOOD,
     redwood_batches,
@@ -845,6 +848,11 @@ class ReferenceScene:
         )
         self.glades_marsh = atlas is not None and bool(
             GLADES_MARSH.intersection(atlas.observation_indices)
+        )
+        self.cypress_forest = (
+            atlas is not None
+            and CYPRESS_TAXON in atlas.species.records
+            and bool(CYPRESS_FOREST.intersection(atlas.observation_indices))
         )
         self.blanket_bog = AtlanticBlanketBog.from_scene(self.open_cover, self.water_plan)
         self.lomas = LomasCover.from_scene(self.open_cover)
@@ -1695,7 +1703,7 @@ class ReferenceScene:
 
     @cached_property
     def landscape_cover(self):
-        if self.glades_marsh:
+        if self.glades_marsh or self.cypress_forest:
             glades = glades_landscape(self.open_cover, self.canopy_seed)
             if glades is not None:
                 return glades
@@ -1796,6 +1804,8 @@ class ReferenceScene:
             exclude |= self.open_cover.japanese_woodland_exclusion(xy)
         if self.glades_marsh:
             exclude |= self.glades_marsh_mask(xy)
+        if self.cypress_forest:
+            exclude |= surveyed_wetland(self.open_cover, xy, CYPRESS_FOREST)
         if self.redwood_atlas is not None:
             exclude |= self.redwood_evidence(xy)
         if self.mangrove_atlas is not None:
@@ -1836,8 +1846,8 @@ class ReferenceScene:
         if self.open_cover is not None:
             yield from self.open_cover.batches(self.local, self.eye, seed)
             yield from steppe_turf(self.open_cover, self.local, self.eye, seed)
-        if self.glades_marsh:
-            yield from glades_batches(self.open_cover, self.local, self.eye, seed)
+        if self.glades_marsh or self.cypress_forest:
+            yield from wetland_graminoids(self.open_cover, self.local, self.eye, seed)
         if self.blanket_bog is not None:
             yield from self.blanket_bog.batches(
                 self.local, self.eye, seed, snow_depth_m=snow_depth
@@ -2038,6 +2048,8 @@ class ReferenceScene:
         return None
 
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
+        if self.cypress_forest:
+            yield from cypress_batches(self.open_cover, self.local, self.eye[:2], seed)
         if self.maquis:
             yield from maquis_batches(self.open_cover, self.local, self.eye[:2], seed)
         if self.dry_pan is not None and self.dry_pan.standing_dead:
