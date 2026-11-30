@@ -12,6 +12,7 @@ from outshine.terrain.ground_surface import boundary_contact, polygons
 from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.bridge_passages import Passage
 from outshine.transport.heights import HeightBudget, fit_surface_heights
+from outshine.transport.surface import _sorted_boundary
 
 if TYPE_CHECKING:
     from outshine.transport.rail_approaches import RailFormation
@@ -45,7 +46,9 @@ class BankSlope:
     def breaks(self):
         if self.surface is not None:
             mesh = self.surface.mesh
-            return shapely.boundary(shapely.polygons(mesh.vertices[mesh.triangles, :2]))
+            return shapely.linestrings(
+                mesh.vertices[_sorted_boundary(mesh.triangles), :2]
+            )
         bands = shapely.buffer(self.contact, [1.25, 2.5, 5.0], quad_segs=2)
         return shapely.intersection(shapely.boundary(bands), self.footprint)
 
