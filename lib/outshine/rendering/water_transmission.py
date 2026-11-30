@@ -6,6 +6,7 @@ from itertools import chain
 import numpy as np
 import shapely
 
+from outshine.geometry.normals import vertex_normals
 from outshine.materials.palette import GROUND_BLENDS, WATER_IOR, surface_properties
 from outshine.rendering.water_reflection import camera_axes
 from outshine.transport.fords import submerged_ford_surfaces
@@ -133,24 +134,6 @@ def subdivide(triangles):
             for corners in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))
         ]
     )
-
-
-def vertex_normals(vertices, triangles, *, used=None):
-    if used is not None:
-        triangles = triangles[used[triangles].any(axis=1)]
-        index = np.cumsum(used, dtype=np.int32) - 1
-        normals = np.zeros((np.count_nonzero(used), 3), dtype=vertices.dtype)
-    else:
-        normals = np.zeros_like(vertices)
-    a, b, c = vertices[triangles].transpose((1, 0, 2))
-    area = np.cross(b - a, c - a)
-    for corner in triangles.T:
-        if used is None:
-            np.add.at(normals, corner, area)
-        else:
-            nearby = used[corner]
-            np.add.at(normals, index[corner[nearby]], area[nearby])
-    return normals / np.maximum(1e-15, np.linalg.norm(normals, axis=1, keepdims=True))
 
 
 def aperture_faces(faces, screen_x, screen_y, forward, visible):

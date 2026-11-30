@@ -5,6 +5,7 @@ import unittest
 
 import numpy as np
 from outshine.rendering.blender_mesh import mesh_object
+from outshine.terrain.sandstone import PARACAS_YUMAQUE_UNIT, SANDSTONE_RECIPES
 
 
 @unittest.skipUnless(
@@ -54,6 +55,26 @@ class BlenderMeshes(unittest.TestCase):
         actual = np.empty(normals.size, dtype=np.float32)
         obj.data.corner_normals.foreach_get("vector", actual)
         np.testing.assert_allclose(actual.reshape(-1, 3), normals, rtol=0, atol=1e-4)
+
+    def test_bedded_terrain_uses_face_area_to_weight_shared_normals(self):
+        import bpy
+        from outshine.rendering.blender import upload
+
+        vertices = np.array(
+            [[0, 0, 0], [8, 0, 0], [0, 6, 0], [0, -0.04, 0.09]], dtype="f4"
+        )
+        faces = np.array([[0, 1, 2], [0, 3, 1]], dtype="i4")
+        name = SANDSTONE_RECIPES[PARACAS_YUMAQUE_UNIT][1]["sand"]
+        obj = upload(
+            name, vertices, faces, smooth=True, material=self.surface,
+            collection=bpy.context.scene.collection,
+        )
+        expected = np.array([0, 0.72, 48.32])
+        expected /= np.linalg.norm(expected)
+        for corner in (0, 1, 3, 5):
+            np.testing.assert_allclose(
+                obj.data.corner_normals[corner].vector, expected, rtol=0, atol=3e-4
+            )
 
     def test_invalid_domains_and_indices_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "point/corner"):

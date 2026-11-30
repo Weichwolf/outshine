@@ -12,6 +12,7 @@ import moderngl
 import numpy as np
 from PIL import Image
 
+from outshine.geometry.normals import vertex_normals
 from outshine.materials.aeolian_sand import SAND_RUT_BASES
 from outshine.materials.detail_coordinates import (
     VARIED_DETAILS,
@@ -88,6 +89,7 @@ from outshine.rendering.water_transmission import (
     aperture_geometry,
     transmission_axes,
 )
+from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.native_tracks import NATIVE_SOIL_ROADS
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
@@ -555,7 +557,7 @@ def upload(
     if not faces.size:
         return
     if faces.shape[1] == 4:
-        faces = faces[:, [0, 1, 2, 0, 2, 3]]
+        faces = terrain_triangles(faces)
     vertices = np.asarray(vertices, dtype="f4")
     placements = np.asarray(placements, dtype="f4")
     points = ctx.buffer(vertices.tobytes())
@@ -579,13 +581,9 @@ def upload(
         or name.endswith((" bark", " crown", " rock"))
         or name.startswith("giant kelp ")
     ):
-        a, b, c = vertices[faces].transpose(1, 0, 2)
-        area_normals = np.cross(b - a, c - a)
-        normals = np.zeros_like(vertices)
-        for corner in faces.T:
-            np.add.at(normals, corner, area_normals)
-        lengths = np.linalg.norm(normals, axis=1, keepdims=True)
-        normals /= np.maximum(lengths, np.finfo(normals.dtype).tiny)
+        normals = vertex_normals(
+            vertices, faces, area_floor=np.finfo(vertices.dtype).tiny
+        )
         shaded = ctx.buffer(normals.tobytes())
         content.append((shaded, "3f", "vertexNormal"))
         buffers.append(shaded)

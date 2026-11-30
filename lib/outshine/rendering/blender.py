@@ -14,6 +14,7 @@ from mathutils import Vector
 from PIL import Image
 from shapely import Point
 
+from outshine.geometry.normals import vertex_normals
 from outshine.materials.aeolian_sand import SAND_RUT_BASES
 from outshine.materials.detail_coordinates import (
     VARIED_DETAILS,
@@ -110,6 +111,7 @@ from outshine.rendering.woody_visibility import (
     reference_visibility_test,
     visible_woody_placements,
 )
+from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.native_tracks import NATIVE_SOIL_ROADS
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
@@ -736,12 +738,15 @@ def upload(
     name, vertices, faces, *, collection, smooth=False, ground_blend=None, material=None
 ):
     mesh = bpy.data.meshes.new(name)
-    if isinstance(vertices, np.ndarray) and isinstance(faces, np.ndarray):
+    array_mesh = isinstance(vertices, np.ndarray) and isinstance(faces, np.ndarray)
+    if array_mesh:
         used, indices = np.unique(faces, return_inverse=True)
+        coordinates = np.asarray(vertices[used], dtype="f4")
+        topology = np.asarray(indices, dtype="i4").reshape(faces.shape)
         mesh.vertices.add(len(used))
-        mesh.vertices.foreach_set("co", np.asarray(vertices[used], np.float32).ravel())
+        mesh.vertices.foreach_set("co", coordinates.ravel())
         mesh.loops.add(faces.size)
-        mesh.loops.foreach_set("vertex_index", np.asarray(indices, np.int32).ravel())
+        mesh.loops.foreach_set("vertex_index", topology.ravel())
         mesh.polygons.add(len(faces))
         mesh.polygons.foreach_set(
             "loop_start", np.arange(0, faces.size, faces.shape[1], dtype=np.int32)
@@ -749,16 +754,20 @@ def upload(
     else:
         mesh.from_pydata(vertices, [], faces)
     if ground_blend is not None:
-        data = (
-            ground_blend[used]
-            if isinstance(vertices, np.ndarray) and isinstance(faces, np.ndarray)
-            else ground_blend
-        )
+        data = ground_blend[used] if array_mesh else ground_blend
         attribute = mesh.attributes.new("ground blend", "FLOAT", "POINT")
         attribute.data.foreach_set("value", data)
     if smooth:
         mesh.polygons.foreach_set("use_smooth", np.ones(len(mesh.polygons), dtype=bool))
     mesh.update()
+    if smooth and name in SANDSTONE_BLENDS and len(faces):
+        if not array_mesh:
+            coordinates, topology = np.asarray(vertices, "f4"), np.asarray(faces, "i4")
+        triangles = terrain_triangles(topology) if topology.shape[1] == 4 else topology
+        normals = vertex_normals(
+            coordinates, triangles, area_floor=np.finfo(coordinates.dtype).tiny
+        )
+        mesh.normals_split_custom_set_from_vertices(normals.tolist())
     mesh.materials.append(material if material is not None else surface_material(name))
     obj = bpy.data.objects.new(name, mesh)
     collection.objects.link(obj)

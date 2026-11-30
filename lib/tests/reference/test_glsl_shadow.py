@@ -3,9 +3,38 @@ from math import pi, tan
 
 import numpy as np
 from outshine.rendering.image import gl_context
+from outshine.terrain.sandstone import PARACAS_YUMAQUE_UNIT, SANDSTONE_RECIPES
 
 
 class GlslShadowTest(unittest.TestCase):
+    def test_smooth_bedrock_quads_use_the_shared_triangle_diagonal(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001 - glcontext can raise a plain Exception.
+            self.skipTest(f"GLSL context unavailable: {error}")
+        with context as ctx:
+            program = ctx.program(
+                vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
+                fragment_shader=(
+                    "#version 410 core\nin vec3 smoothNormal;\nout vec4 color;\n"
+                    "void main() { color = vec4(smoothNormal, 1.); }"
+                ),
+            )
+            name = SANDSTONE_RECIPES[PARACAS_YUMAQUE_UNIT][1]["sand"]
+            batch = glsl.upload(
+                ctx, program, name,
+                [(0, 0, 0), (1, 0, 0), (1, 1, 1), (0, 1, 0)],
+                [(0, 1, 2, 3)], [(0, 0, 0, 0, 1)],
+            )
+            try:
+                np.testing.assert_array_equal(
+                    np.frombuffer(batch.indices.read(), dtype="i4"), [0, 1, 2, 0, 2, 3]
+                )
+            finally:
+                batch.release()
+
     def test_local_skylight_reduces_only_occluded_irradiance_inside_its_reach(self):
         try:
             from outshine.rendering import glsl
