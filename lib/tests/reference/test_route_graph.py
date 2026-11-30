@@ -603,6 +603,8 @@ class RouteGraphTest(unittest.TestCase):
         self.assertEqual(tuple(graph.connections("motor")), ())
         self.assertEqual(len(tuple(graph.connections("walk"))), 2)
         self.assertEqual(dict(graph.paths[0].attributes.tags), tags)
+        self.assertEqual(graph.paths[1].attributes.kind, "secondary_construction")
+        self.assertFalse(graph.paths[1].attributes.public_modes)
 
 
 if __name__ == "__main__":

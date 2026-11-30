@@ -152,6 +152,7 @@ from outshine.transport.road_bridges import (
     unresolved_road_crossings,
 )
 from outshine.transport.road_tunnels import draw_terrain_tunnel, plan_road_tunnels
+from outshine.transport.route_class import route_class
 from outshine.transport.stacked_bridge_approaches import stacked_approach_clearances
 from outshine.transport.stacked_bridge_feeders import (
     fit_feeders_over_rails,
@@ -2611,23 +2612,22 @@ def assemble(
         ):
             if at_grade_width(prop) is not None or id(geom) in profiled_roads:
                 continue
-            if prop.get("class") == "bridge" and any(
-                geom.equals(outline) for outline in replaced
-            ):
+            kind = route_class(prop)
+            if kind == "bridge" and any(geom.equals(outline) for outline in replaced):
                 continue
             geometry = shapely.make_valid(geom) if not geom.is_valid else geom
             if gaps := road_gaps.get(id(geom)):
                 geometry = geometry.difference(
                     shapely.union_all([gap.axis for gap in gaps])
                 )
-            if prop.get("class") == "bridge" and any(
+            if kind == "bridge" and any(
                 gap.layer == prop.get("layer", 1) and geometry.intersects(gap.crossings)
                 for gap in meshes.road_crossing_gaps
             ):
                 continue
             if (
                 layered_walks
-                and prop.get("class") == "path"
+                and kind == "path"
                 and (prop.get("brunnel") == "bridge" or prop.get("layer") == -1)
             ):
                 geometry = shapely.union_all(
@@ -2639,7 +2639,7 @@ def assemble(
                 )
             if (
                 (profiled_walks or stepped_walks)
-                and prop.get("class") == "path"
+                and kind == "path"
                 and prop.get("brunnel") == "bridge"
                 and geometry.geom_type.endswith("LineString")
             ):
@@ -2655,10 +2655,10 @@ def assemble(
                 )
             if owned := carried.get(id(geom)):
                 geometry = geometry.difference(owned)
-            material = "sidewalk" if prop.get("class") == "path" else "road"
+            material = "sidewalk" if kind == "path" else "road"
             bridge = prop.get("brunnel") == "bridge"
             level = prop.get("layer", 1 if bridge else 0)
-            if prop.get("class") == "bridge" and any(
+            if kind == "bridge" and any(
                 geometry.intersection(axis).length >= 0.8 * axis.length
                 for axis in ramp_axes.get(level, ())
             ):
@@ -2673,7 +2673,7 @@ def assemble(
                     geometry = geometry.difference(ramp_links[level])
             clipped = geometry.intersection(extent)
             if (
-                prop.get("class") == "pier"
+                kind == "pier"
                 and not level
                 and not bridge
                 and geometry.geom_type.endswith("Polygon")
@@ -2683,7 +2683,7 @@ def assemble(
                 )
             if "LineString" in clipped.geom_type:
                 width = {"sidewalk": 1.6, "road": 5.5}[material]
-                if prop.get("class") in ("transit", "rail"):
+                if kind in ("transit", "rail"):
                     continue
                 clipped = clipped.buffer(width / 2, cap_style="flat")
             if bridge and level in bridges:
@@ -2693,15 +2693,12 @@ def assemble(
             if level > 0 and prop.get("subclass") == "platform":
                 clipped = clipped.difference(station_platforms)
             if bridge and (
-                prop.get("class") == "bridge"
-                or (prop.get("class") in ROAD_WIDTH and material == "road")
+                kind == "bridge" or (kind in ROAD_WIDTH and material == "road")
             ):
                 clipped = clipped.difference(bodies)
             if bridge:
                 for viaduct in viaducts:
-                    is_outline = (
-                        prop.get("class") == "bridge" and level == viaduct.outline_layer
-                    )
+                    is_outline = kind == "bridge" and level == viaduct.outline_layer
                     if is_outline or id(geom) in viaduct.carriageways:
                         clipped = clipped.difference(viaduct.footprint)
                     if material == "sidewalk":

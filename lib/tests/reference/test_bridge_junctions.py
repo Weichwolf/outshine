@@ -379,6 +379,51 @@ class BridgeJunctionTest(unittest.TestCase):
             self.assertTrue(np.isfinite(z).all())
             self.assertLess(abs(z[1] - z[0]), 0.003)
 
+    def test_construction_road_and_its_open_walkway_join_the_mapped_deck(self):
+        water = box(-12, -65, 12, 65)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        construction = {"class": "minor_construction", "surface": "paved"}
+        footway = {"class": "path", "subclass": "footway", "surface": "paved"}
+        cycleway = footway | {"subclass": "cycleway", "bicycle": "designated"}
+        source = SimpleNamespace(
+            height=lambda xy: 1.8 + 0.018 * xy[:, 0],
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", water, {}),
+                ("transportation", box(-16, -5, 16, 5), bridge | {"class": "bridge"}),
+                *(
+                    ("transportation", LineString([(a, y), (b, y)]), tags | status)
+                    for y, tags in ((0, construction), (3.8, footway), (-3.8, cycleway))
+                    for a, b, status in (
+                        (-31, -16, {}),
+                        (-16, 16, bridge),
+                        (16, 31, {}),
+                    )
+                ),
+            ],
+        )
+        model = assemble(source, 40, water_plan=[WaterBody(water, 0.0)])
+        x = np.linspace(-19, 19, 381)
+        for materials, lateral in (
+            (("road",), [-2.7, 0, 2.7]),
+            (("sidewalk",), [3, 3.8, 4.6]),
+            (("sidewalk", "paving"), [-4.6, -3.8, -3]),
+        ):
+            points = np.stack(np.meshgrid(x, lateral), axis=-1)
+            heights = np.maximum.reduce(
+                [
+                    indexed_surface_elevations(model[material])(points.reshape(-1, 2))
+                    for material in materials
+                ]
+            )
+            self.assertTrue(np.isfinite(heights).all())
+            self.assertLessEqual(
+                abs(np.diff(heights.reshape(points.shape[:2]))).max(), 0.00851
+            )
+
     def test_curved_cycleway_joins_deck_and_ground_across_its_width(self):
         water = box(-40, -95, 40, 95)
         cycleway = {"class": "path", "subclass": "cycleway", "surface": "paved"}

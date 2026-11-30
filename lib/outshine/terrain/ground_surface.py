@@ -6,6 +6,8 @@ import numpy as np
 import shapely
 from shapely.geometry import shape
 
+from outshine.transport.route_class import route_class
+
 ROAD_WIDTH = {
     "motorway": 7.5,
     "trunk": 7.0,
@@ -64,7 +66,7 @@ def at_grade_width(props):
         and (not structure or structure == "ford")
         and props.get("layer", 0) == 0
     ):
-        return ROAD_WIDTH.get(props.get("class"))
+        return ROAD_WIDTH.get(route_class(props))
     return None
 
 
@@ -186,7 +188,7 @@ def at_grade_routes(
     footprints = {name: [] for name in ROUTE_MATERIALS}
     carriageways, paths = [], []
     for geom, props in features:
-        kind = props.get("class")
+        kind = route_class(props)
         width = at_grade_width(props)
         if width is None:
             continue
