@@ -162,7 +162,7 @@ class VegetationCorpusTest(unittest.TestCase):
             "whc-967": 2,
             "whc-685": 4,
             "whc-928": 2,
-            "whc-99": 4,
+            "whc-99": 5,
             "whc-1149": 4,
         }
         sites = [site for site in load_holdout_anchors() if site["id"] in view_counts]
@@ -199,10 +199,13 @@ class VegetationCorpusTest(unittest.TestCase):
         views = {view["id"]: view for view, _ in site_views(site, {})}
         above = views["Ohrid-KaneoAbove"]
         below = views["Ohrid-KaneoBelow"]
+        bed = views["Ohrid-KaneoBed"]
         for key in ("latitude", "longitude", "heading_deg"):
             self.assertEqual(above[key], below[key])
+            self.assertEqual(below[key], bed[key])
         self.assertGreater(above["water_eye_offset_m"], 0)
         self.assertLess(below["water_eye_offset_m"], 0)
+        self.assertLess(bed["water_eye_offset_m"], below["water_eye_offset_m"])
 
     def test_rocky_bed_holdout_replays_the_development_recipe_at_a_reserved_site(self):
         site_id = "whc-289"

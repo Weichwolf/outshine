@@ -1103,7 +1103,8 @@
         "Ohrid-KaneoPath",
         "Ohrid-KaneoShore",
         "Ohrid-KaneoAbove",
-        "Ohrid-KaneoBelow"
+        "Ohrid-KaneoBelow",
+        "Ohrid-KaneoBed"
       ],
       "walk": "Ohrid-KaneoWalk",
       "reference_photos": [
@@ -1126,6 +1127,7 @@
         "https://whc.unesco.org/en/list/99/",
         "https://whc.unesco.org/document/205618",
         "https://deims.org/activity/53060e05-356e-49ee-8233-5fec7b883b8b",
+        "https://www.giz.de/en/downloads/Fish%20and%20Fisheries%20Ohrid%20Lake%20-%20EN.pdf",
         "https://www.mes.org.mk/PDFs/2nd%20Congress%20Proceedings/Talevska_Pregled.pdf",
         "https://doi.org/10.5194/bg-7-3531-2010"
       ],
@@ -1133,18 +1135,20 @@
         "Compare exposed ground, woody cover and the lake color from the paved hillside and at eye height near the water.",
         "Replay the mapped hillside footpath walk and check continuity along the cliff and vegetation edge.",
         "Check one paired lake station above and below the same generated water surface, including clearance above the inferred bed and visibility towards the bank.",
+        "Inspect the sediment at the same location with a closer, downward underwater view.",
         "Use the two Kaneo vegetation survey sites as historical evidence for submerged vascular plants in the sector."
       ],
       "evidence_gaps": [
         "The camera time interprets the photo clock as CEST. Pitch, exposure and lens were estimated.",
         "The lower bank camera and the water pair are synthetic stations for inspecting the contact and optics.",
         "The daily lake-level and Secchi observations covering July 2015 are catalogued with restricted access. The scene uses the terrain-fitted level, inferred bed and default freshwater optics.",
+        "The same-year fisheries survey contains October Secchi readings at other parts of the lake. These constrain the regional clarity range for comparison.",
         "The sonar figures constrain the bathymetry at bay scale. A local bed survey, a datum tie, measured clarity and matched underwater photographs for these stations are missing.",
         "The 1999–2001 inventory establishes occurrence at Kaneo. Its station descriptions and plant lists do not establish density or cover boundaries at the synthetic dive coordinate or the 2015 photo date."
       ],
       "assessment": {
         "status": "open",
-        "summary": "Above and below are reproducible against the shared inferred water body. A surveyed bed, date-specific level and underwater photo match remain open."
+        "summary": "The shore shows the transition from turquoise to deeper blue. It has coarse terrain contact and simplified roofs from the hillside. Both submerged views show very low bed contrast under the default optics. The local aquatic community and survey match are open."
       }
     },
     {
@@ -1274,7 +1278,7 @@
       ],
       "assessment": {
         "status": "open",
-        "summary": "The path has continuous solved pedestrian support. The field-based tundra, boardwalk and ice–water contact remain visual comparison targets."
+        "summary": "The path has continuous pedestrian support and renders as a smooth strip at grade. Tundra renders as broad surfaces of grass and bare soil. Photographs show a raised pale deck, exposed gray rock, mottled low cover and ice in the fjord."
       }
     },
     {

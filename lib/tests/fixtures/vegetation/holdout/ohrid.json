@@ -39,6 +39,14 @@
       "water_eye_offset_m": -0.65
     }
   ],
+  "comparison_views": [
+    {
+      "id": "Ohrid-KaneoBed",
+      "origin": "Ohrid-KaneoBelow",
+      "pitch_deg": -55,
+      "water_eye_offset_m": -1.9
+    }
+  ],
   "walks": {
     "Ohrid-KaneoWalk": {
       "origin": "Ohrid-KaneoPath",
