@@ -1,0 +1,16 @@
+{
+  "cases": ["oc-brisbane-story-bridge-1"],
+  "water_bridge_profiles": [
+    {
+      "osm_way": {"id": 507264554, "tags": {"man_made": "bridge"}},
+      "navigation": {"waterway_id": 29124796, "width_m": 30.4, "headroom_m": 30.0},
+      "references": [
+        "https://www.openstreetmap.org/way/507264554",
+        "https://www.openstreetmap.org/way/29124796",
+        "https://www.msq.qld.gov.au/-/media/TMROnline/msqinternet/MSQFiles/Home/boatingmaps/BrisbaneandBremerRiversbeacon.pdf?la=en",
+        "https://www.wrightsons.com.au/brisbane-city-cats-generation-iii/",
+        "https://www.flickr.com/photos/queenslandstatearchives/27677817674/"
+      ]
+    }
+  ]
+}
