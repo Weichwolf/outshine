@@ -64,7 +64,7 @@ def fade_out(tree, source, start, end):
     return node.outputs[0]
 
 
-def ripple_normal(tree, geometry, world):
+def ripple_normal(tree, geometry, world, *, filter_sky=False):
     position = geometry.outputs["Position"]
     view = geometry.outputs["Incoming"]
     base = geometry.outputs["True Normal"]
@@ -80,6 +80,7 @@ def ripple_normal(tree, geometry, world):
         tree, "DIVIDE", scalar(tree, "MULTIPLY", distance, 1 / world.focal), incidence
     )
     gradient = (0.0, 0.0, 0.0)
+    resolved_variance = total_variance = 0.0
     for east, north, phase, amplitude in world.water_waves:
         wave = (east, north, 0.0)
         projected = vector(tree, "DOT_PRODUCT", position, wave)
@@ -98,10 +99,25 @@ def ripple_normal(tree, geometry, world):
         gradient = vector(
             tree, "ADD", gradient, vector(tree, "SCALE", wave, scale=strength)
         )
+        if filter_sky:
+            variance = float((amplitude * frequency) ** 2)
+            total_variance += variance
+            weight_squared = scalar(tree, "MULTIPLY", weight, weight)
+            resolved_variance = scalar(
+                tree,
+                "ADD",
+                resolved_variance,
+                scalar(tree, "MULTIPLY", variance, weight_squared),
+            )
     z = vector(tree, "DOT_PRODUCT", base, (0.0, 0.0, 1.0))
     side = scalar(tree, "SIGN", z, 0)
     change = vector(tree, "SCALE", gradient, scale=side)
-    return base, vector(tree, "NORMALIZE", vector(tree, "SUBTRACT", base, change))
+    unresolved = 0.0
+    if total_variance > 0:
+        fraction = scalar(tree, "MULTIPLY", resolved_variance, 1 / total_variance)
+        unresolved = scalar(tree, "SUBTRACT", 1, fraction)
+    normal = vector(tree, "NORMALIZE", vector(tree, "SUBTRACT", base, change))
+    return base, normal, unresolved
 
 
 def warped_window(tree, window, delta, plane, axes):
@@ -219,7 +235,9 @@ def capture_images(scene, geometry, planes, *, compositor=None):
     return images, perf_counter() - start
 
 
-def shared_water_shaders(tree, sky_image, normal, ray, world, moonlight):
+def shared_water_shaders(
+    tree, sky_image, normal, ray, world, moonlight, filtered_sky, unresolved
+):
     nodes, link = tree.nodes, tree.links.new
     original = nodes["Principled BSDF"].inputs["Base Color"]
     body = nodes.new("ShaderNodeBsdfDiffuse")
@@ -233,6 +251,16 @@ def shared_water_shaders(tree, sky_image, normal, ray, world, moonlight):
     sky.projection = "EQUIRECTANGULAR"
     link(ray, sky.inputs["Vector"])
     radiance = sky.outputs["Color"]
+    if filtered_sky is not None:
+        filtered = nodes.new("ShaderNodeTexEnvironment")
+        filtered.image = filtered_sky
+        filtered.projection = "EQUIRECTANGULAR"
+        link(ray, filtered.inputs["Vector"])
+        mix = nodes.new("ShaderNodeMixRGB")
+        link(unresolved, mix.inputs[0])
+        link(radiance, mix.inputs[1])
+        link(filtered.outputs["Color"], mix.inputs[2])
+        radiance = mix.outputs[0]
     if moonlight is not None and max(moonlight) > 0:
         moon = world.celestial.moon
         edge, disk_radiance = reflected_moon_parameters(moon, world.focal, moonlight)
@@ -249,7 +277,7 @@ def apply_submerged_interface(material, world, light_scale=1.0):
     tree = material.node_tree
     nodes, link = tree.nodes, tree.links.new
     geometry = nodes.new("ShaderNodeNewGeometry")
-    _, normal = ripple_normal(tree, geometry, world)
+    _, normal, _ = ripple_normal(tree, geometry, world)
     ray = vector(tree, "SCALE", geometry.outputs["Incoming"], scale=-1)
     exit_ray = vector(tree, "REFRACT", ray, normal, scale=WATER_IOR)
     axes = nodes.new("ShaderNodeSeparateXYZ")
@@ -335,13 +363,16 @@ def apply_reflection(
     images,
     *,
     sky_image=None,
+    filtered_sky=None,
     transmission=None,
     moonlight=None,
 ):
     tree = material.node_tree
     nodes, link = tree.nodes, tree.links.new
     geometry = nodes.new("ShaderNodeNewGeometry")
-    base, ripple = ripple_normal(tree, geometry, world)
+    base, ripple, unresolved = ripple_normal(
+        tree, geometry, world, filter_sky=filtered_sky is not None
+    )
     link(ripple, nodes["Principled BSDF"].inputs["Normal"])
     if not planes and sky_image is None and transmission is None:
         return
@@ -371,7 +402,7 @@ def apply_reflection(
     shaded = target.links[0].from_socket
     if sky_image is not None:
         body, shaded = shared_water_shaders(
-            tree, sky_image, ripple, ray, world, moonlight
+            tree, sky_image, ripple, ray, world, moonlight, filtered_sky, unresolved
         )
         strength = fade
     else:

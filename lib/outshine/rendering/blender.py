@@ -125,6 +125,7 @@ from outshine.water.shore_substrate import (
     MINERAL_GRAVEL,
 )
 from outshine.water.surveyed_reef import REEF_BED_MATERIAL
+from outshine.water.waves import filter_water_sky
 from outshine.world.scene import ReferenceScene
 
 SUN_SHADOW_MIN_TEXEL_M = 0.016
@@ -822,6 +823,16 @@ def place_plant_instances(batches, geometry):
         obj.modifiers.new("Plant instances", "NODES").node_group = group
 
 
+def sky_radiance_image(name, radiance):
+    height, width, _ = radiance.shape
+    image = bpy.data.images.new(name, width, height, alpha=False, float_buffer=True)
+    image.colorspace_settings.name = "Non-Color"
+    rgba = np.ones((height, width, 4), dtype="f4")
+    rgba[:, :, :3] = radiance
+    image.pixels.foreach_set(rgba.ravel())
+    return image
+
+
 def configure_world_sky(scene, sunlight, radiance, *, irradiance_scale, haze=False):
     nodes = scene.world.node_tree.nodes
     background = nodes["Background"]
@@ -833,14 +844,7 @@ def configure_world_sky(scene, sunlight, radiance, *, irradiance_scale, haze=Fal
         sky.turbidity = 4.0 if haze else 2.2
         background.inputs["Strength"].default_value = 0.25 * irradiance_scale
     else:
-        height, width, _ = radiance.shape
-        image = bpy.data.images.new(
-            "Outshine sky radiance", width, height, alpha=False, float_buffer=True
-        )
-        image.colorspace_settings.name = "Non-Color"
-        rgba = np.ones((height, width, 4), dtype="f4")
-        rgba[:, :, :3] = radiance
-        image.pixels.foreach_set(rgba.ravel())
+        image = sky_radiance_image("Outshine sky radiance", radiance)
         sky = nodes.new("ShaderNodeTexEnvironment")
         sky.projection = "EQUIRECTANGULAR"
         sky.image = image
@@ -1123,6 +1127,13 @@ def render(place, config, args):
             if material := bpy.data.materials.get(name):
                 apply_submerged_interface(material, world, light_scale)
     else:
+        filtered_sky = None
+        if args.engine == "eevee" and radiance is not None and world.water_plan:
+            softened = filter_water_sky(radiance, world.water_waves)
+            if softened is not radiance:
+                filtered_sky = sky_radiance_image(
+                    "Outshine filtered water sky", softened
+                )
         for name in WATER_MATERIALS:
             if material := bpy.data.materials.get(name):
                 apply_reflection(
@@ -1131,6 +1142,7 @@ def render(place, config, args):
                     planes,
                     images,
                     sky_image=sky_image if args.engine == "eevee" else None,
+                    filtered_sky=filtered_sky,
                     transmission=refraction,
                     moonlight=moonlight,
                 )
