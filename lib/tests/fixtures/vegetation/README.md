@@ -426,6 +426,21 @@ Add `--fetch` when populating the source cache. Use
 `--vegetation-atlas build/vegetation-atlas/development` to render these sites
 with the selected atlas.
 
+The Lácara capture pairs a 12 m walk on the mapped footpath with a nearby
+dehesa view. The dated photograph shows winter ground cover and the tread
+edge. The Extremadura forest map provides stand-scale oak composition and
+canopy cover.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site es-lacara-dehesa-trail \
+  --check-pins lib/tests/fixtures/vegetation/atlas-lacara-pins.json \
+  --output build/vegetation-atlas/lacara
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site es-lacara-dehesa-trail --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/lacara --backend glsl
+```
+
 The Nordkette capture uses dated photo positions above Seegrube and on the
 Goetheweg, a 12 m walk along the mapped trail and the published coordinates
 of a historical dwarf shrub plot. The terrain reference in the site record

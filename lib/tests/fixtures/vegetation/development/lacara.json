@@ -1,0 +1,34 @@
+{
+  "seed": 2083,
+  "utc": "2018-02-16T10:01:52Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 48,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "lacara-sources.json",
+  "places": [
+    {
+      "id": "Lacara-Trail",
+      "latitude": 39.05137196,
+      "longitude": -6.42311000,
+      "heading_deg": 128,
+      "pitch_deg": -6,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Lacara-Dehesa",
+      "latitude": 39.05059369,
+      "longitude": -6.42484454,
+      "heading_deg": 65,
+      "pitch_deg": -5,
+      "support": "unpaved road"
+    }
+  ],
+  "walks": {
+    "Lacara-Trail-Walk": {
+      "origin": "Lacara-Trail",
+      "station_offsets_m": [0, 12],
+      "step_m": 0.4
+    }
+  }
+}

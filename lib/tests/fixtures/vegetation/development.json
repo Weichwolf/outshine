@@ -3053,6 +3053,62 @@
       ]
     },
     {
+      "id": "es-lacara-dehesa-trail",
+      "continent": "Europe",
+      "name": "Lácara dehesa trail, Extremadura",
+      "stratum": "Mediterranean dehesa with open evergreen oak crowns, winter pasture and an unpaved footpath",
+      "latitude": 39.05137196,
+      "longitude": -6.42311,
+      "partition": "development",
+      "capture": "development/lacara.json",
+      "views": [
+        "Lacara-Trail",
+        "Lacara-Dehesa"
+      ],
+      "walk": "Lacara-Trail-Walk",
+      "reference_photos": [
+        {
+          "date": "2018-02-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Camino_por_la_dehesa_que_lleva_al_dolmen_de_L%C3%A1cara_%28Extremadura%2C_Espa%C3%B1a%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/56/Camino_por_la_dehesa_que_lleva_al_dolmen_de_L%C3%A1cara_%28Extremadura%2C_Espa%C3%B1a%29.jpg",
+          "sha256": "1a8f01f5a74463fa9b684f1a6abd3dba873512ea2680b1fbea2a605b5dadfbcf",
+          "author": "Alfonso Mora",
+          "license": "CC BY-SA 4.0",
+          "use": "Low irregular evergreen crowns, woody understory and shaded dry grass beside a tan granular tread with discontinuous green verges.",
+          "camera": {
+            "latitude": 39.05135,
+            "longitude": -6.423132
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://services1.arcgis.com/nCKYwcSONQTkPA4K/ArcGIS/rest/services/Mapa_Forestal_de_Extremadura/FeatureServer",
+        "https://www.touristextremadura.es/texto-diario/mostrar/5954989/gigante-piedra-lleva-cinco-mil-anos-esperando-dehesa-extremena"
+      ],
+      "forest_reference": {
+        "dataset": "https://www.arcgis.com/home/item.html?id=4507919254154a4d8e120e8c09bb2f21",
+        "url": "https://services1.arcgis.com/nCKYwcSONQTkPA4K/arcgis/rest/services/Mapa_Forestal_de_Extremadura/FeatureServer/1/query?f=geojson&where=1%3D1&geometry=-6.428,39.047,-6.417,39.055&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=objectid,tipo_estru,fccarb,form_arb_d,distribuci,especie1,o1,estado1,especie2,o2,fccmat,fccher&geometryPrecision=7&orderByFields=objectid",
+        "sha256": "ef564b50260cf5cc7b687b2495929cca80544924375dcb022dd3f4ac8a4fd2ea",
+        "date": "2018-12-01",
+        "attribution": "© Ministerio para la Transición Ecológica y el Reto Demográfico",
+        "mapping_scale": 25000,
+        "camera_polygons": {
+          "Lacara-Trail": 6911618,
+          "Lacara-Dehesa": 6915655
+        }
+      },
+      "checks": [
+        "Compare evergreen oak silhouettes, short branching trunks and spacing with the photo and the mapped canopy cover.",
+        "Compare the granular tread with the irregular transition into live grass, dead stems and exposed soil under the crowns.",
+        "Walk the solved trail and check that the verge and the surrounding cover remain connected across the keyframes."
+      ],
+      "evidence_gaps": [
+        "The trail camera is about 3.1 m from the photo geotag on the mapped centerline. Framing is estimated from the path and the capture time assumes the EXIF clock used local civil time.",
+        "The clear sky is a comparison recipe. The 2018 photograph describes one winter morning.",
+        "The forest map gives polygon-scale cover and uses Quercus ilex for the principal oak at both stations. It does not locate individual trees or identify those in the photograph."
+      ]
+    },
+    {
       "id": "at-nordkette-seegrube-goetheweg",
       "continent": "Europe",
       "name": "Seegrube and Goetheweg, Nordkette",
