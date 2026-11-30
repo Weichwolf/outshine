@@ -197,6 +197,21 @@ class LocalScene:
             else:
                 self.features.append((name, geometry, properties))
 
+    def buildings_in(self, extent):
+        radius = max(abs(bound) for bound in extent.bounds)
+        tiles = covering_tiles(self.lat, self.lon, radius, VECTOR_ZOOM)
+        shapely.prepare(extent)
+        for tile in tiles:
+            data = self.road_terrain.vectors.get(tile)
+            if not data:
+                continue
+            for _, geometry, _ in self.metric_features(
+                {"tile": tile}, ("building",), data
+            ):
+                if extent.intersects(geometry):
+                    footprints, _ = building_footprints(geometry)
+                    yield from footprints[shapely.intersects(extent, footprints)]
+
     @cached_property
     def road_tunnel_approaches(self):
         approaches = {}

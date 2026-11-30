@@ -2373,7 +2373,7 @@ def assemble(
         road_seats=road_seats,
     )
     for head in meshes.water_bridgeheads:
-        draw_bridgehead(meshes, head)
+        draw_bridgehead(meshes, head, extent)
     lower_decks = {
         deck.footprint: deck
         for deck in viaducts

@@ -18,7 +18,7 @@ from outshine.world.sources import LocalScene
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "infrastructure"
 
 
-def load_case(source_cache):
+def load_case(source_cache, *, radius=None):
     catalog = json.loads((FIXTURES / "cases.json").read_text())
     fixture = json.loads((FIXTURES / "howrah-cantilever.json").read_text())
     (case,) = (case for case in catalog["cases"] if case["id"] in fixture["cases"])
@@ -29,7 +29,7 @@ def load_case(source_cache):
         for rows in catalog["sources"].values()
         for row in rows
     }
-    radius = recipe["radius_m"]
+    radius = recipe["radius_m"] if radius is None else radius
     source = LocalScene(
         {"latitude": lat, "longitude": lon},
         catalog["source_snapshot"],
@@ -87,8 +87,9 @@ def _verify_clearance(world, floor, footprint, clearance):
             raise ValueError(f"{material!r} obstructs the {clearance:g} m opening")
 
 
-def replay(source_cache, *, assembled=False):
-    source, radius, crossing, expected = load_case(source_cache)
+def replay(source_cache, *, assembled=False, radius=None):
+    source, radius, crossing, expected = load_case(source_cache, radius=radius)
+    extent = shapely.box(-radius, -radius, radius, radius)
     if assembled:
         world = assemble(source, radius, crossings=[crossing])
         approaches = world.water_bridgeheads
@@ -113,9 +114,9 @@ def replay(source_cache, *, assembled=False):
                 raise ValueError(f"{bank}: pavement fit lost its clearance reserve")
             print(f"  {gap.min():.3f} m across {len(xy)} overlap vertices")
             if assembled:
-                _verify_clearance(
-                    world, low, opening.footprint, design.road_clearance_m
-                )
+                area = opening.footprint.intersection(extent)
+                if area.area > 0:
+                    _verify_clearance(world, low, area, design.road_clearance_m)
 
 
 if __name__ == "__main__":
@@ -124,5 +125,6 @@ if __name__ == "__main__":
         "--source-cache", type=Path, default=Path("build/reference-sources")
     )
     parser.add_argument("--assembled", action="store_true")
+    parser.add_argument("--radius", type=float)
     options = parser.parse_args()
-    replay(options.source_cache, assembled=options.assembled)
+    replay(options.source_cache, assembled=options.assembled, radius=options.radius)

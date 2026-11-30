@@ -7,17 +7,17 @@ import shapely
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.ground_surface import route_area
 
 from .balanced_cantilever import deck_band
 from .bridge_junctions import BridgeJunction, patch_mesh
 from .bridgehead_roads import lower_bridgehead_roads, mapped_bridgehead_roads
 from .road_bridge_piers import RoadBridgePier, fit_road_bridge_piers
-from .road_bridges import BridgeGround
 from .road_cut import RoadCut, _soil_patch, fit_road_cut
 from .road_grades import GRADE_LIMITS, SHOULDER_GRADE, carriageway_width
 from .route_tiles import geography
-from .stacked_bridge_approaches import _anchor_cuts
+from .stacked_bridge_approaches import _anchor_cuts, shore_ground
 from .stacked_road_profiles import RoadOpening, RoadSurface, fit_stacked_road_profiles
 from .surface import _orient_surface, _sorted_boundary, close_surface
 from .viaducts import SLAB_DEPTH
@@ -79,14 +79,20 @@ def _pavement(area, anchors, ground, recipe):
     )
 
 
-def _upper_road(ground, recipe, head, span):
+def _upper_footprint(head):
+    return shapely.union_all(
+        [
+            route_area(road.axis, road.width)
+            for road in (head.exit, head.entry, head.trunk)
+        ],
+        grid_size=1e-6,
+    )
+
+
+def _upper_road(ground, recipe, head, span, area):
     roads = head.exit, head.entry, head.trunk
     axes = tuple(road.axis for road in roads)
     widths = tuple(road.width for road in roads)
-    area = shapely.union_all(
-        [route_area(axis, width) for axis, width in zip(axes, widths, strict=True)],
-        grid_size=1e-6,
-    )
     from_ties = (*axes[:-1], axes[-1].reverse())
     anchors = tuple(
         _anchor(axis, width) for axis, width in zip(from_ties, widths, strict=True)
@@ -101,30 +107,34 @@ def _upper_road(ground, recipe, head, span):
         anchors,
         np.array([road.grade for road in roads]),
         recipe.ground_relief_m,
-    ), area
+    )
 
 
-def _lower_road(road, upper_area, ground, recipe):
+def _lower_alignment(road, upper_area, reach):
     axis, width = road.axis, road.width
     crossing = route_area(axis, width).intersection(upper_area)
     points = shapely.points(shapely.get_coordinates(axis.intersection(upper_area)))
     stations = shapely.line_locate_point(axis, points)
-    reach = recipe.lower_approach_reach_m
     axis = substring(
         axis, max(0, stations.min() - reach), min(axis.length, stations.max() + reach)
     )
+    return replace(road, axis=axis), crossing
+
+
+def _lower_road(road, area, ground, recipe):
+    axis, width = road.axis, road.width
     anchors = (_anchor(axis, width), _anchor(axis.reverse(), width))
-    surface = _pavement(route_area(axis, width), anchors, ground, recipe)
+    surface = _pavement(area, anchors, ground, recipe)
     return RoadSurface(
         surface,
         (axis,),
         anchors,
         np.array([road.grade]),
         recipe.ground_relief_m,
-    ), crossing
+    )
 
 
-def _cut_reservations(source, replaced, ground_leads):
+def _cut_reservations(source, replaced, ground_leads, extent):
     tolerance = 2e-6
     leads = [
         (
@@ -156,7 +166,10 @@ def _cut_reservations(source, replaced, ground_leads):
             ):
                 protected = protected.difference(shoulder)
         yield protected
-    yield from (shape for layer, shape, _ in source.features if layer == "building")
+    if buildings := getattr(source, "buildings_in", None):
+        yield from buildings(extent)
+    else:
+        yield from (shape for layer, shape, _ in source.features if layer == "building")
 
 
 def _deck_bearing(deck, edge, crossing):
@@ -175,7 +188,7 @@ def _deck_bearing(deck, edge, crossing):
     return edge
 
 
-def fit_bridgehead(source, ground, crossing, station, inward):
+def fit_bridgehead(source, vertices, quads, crossing, station, inward):
     recipe = crossing.road_access
     span, design = crossing.span, crossing.cantilever
     graph, project = source.road_bridge_graph, source.metric
@@ -196,10 +209,26 @@ def fit_bridgehead(source, ground, crossing, station, inward):
     if not crossing_roads:
         raise ValueError("no mapped lower crossing to fit")
     lower_sources = frozenset(key for key, _ in crossing_roads)
-    upper, area = _upper_road(ground, recipe, head, span)
-    lower, openings = zip(
-        *(_lower_road(road, area, ground, recipe) for _, road in crossing_roads),
+    area = _upper_footprint(head)
+    alignments, openings = zip(
+        *(
+            _lower_alignment(road, area, recipe.lower_approach_reach_m)
+            for _, road in crossing_roads
+        ),
         strict=True,
+    )
+    lower_areas = tuple(route_area(road.axis, road.width) for road in alignments)
+    reach = recipe.shoulder_reach_m + recipe.mesh_spacing_m
+    support = shapely.union_all([area, *lower_areas]).envelope.buffer(
+        reach, join_style="mitre"
+    )
+    ground = shore_ground(source, support, vertices, quads)
+    if not ground.extent.covers(support):
+        raise ValueError("bridgehead terrain context lacks source coverage")
+    upper = _upper_road(ground, recipe, head, span, area)
+    lower = tuple(
+        _lower_road(road, area, ground, recipe)
+        for road, area in zip(alignments, lower_areas, strict=True)
     )
     gap = recipe.road_clearance_m + recipe.clearance_reserve_m + SLAB_DEPTH
     contacts = tuple(RoadOpening(0, j, area, gap) for j, area in enumerate(openings, 1))
@@ -212,7 +241,7 @@ def fit_bridgehead(source, ground, crossing, station, inward):
     if result is None:
         raise ValueError("no feasible bridgehead pavement fit")
     protected = shapely.union_all(
-        list(_cut_reservations(source, lower_sources, head.ground_leads))
+        list(_cut_reservations(source, lower_sources, head.ground_leads, support))
     )
     surfaces = result
     upper, *lower = surfaces
@@ -288,11 +317,10 @@ def plan_water_bridgeheads(source, vertices, quads, crossing):
     inner = _deck_seat_station(crossing)
     if not 0 < 2 * inner < span.length:
         return ()
-    ground = BridgeGround(source, vertices, quads)
     try:
         return (
-            fit_bridgehead(source, ground, crossing, inner, 1),
-            fit_bridgehead(source, ground, crossing, span.length - inner, -1),
+            fit_bridgehead(source, vertices, quads, crossing, inner, 1),
+            fit_bridgehead(source, vertices, quads, crossing, span.length - inner, -1),
         )
     except (ValueError, shapely.GEOSException):
         return ()
@@ -308,14 +336,24 @@ def bridgehead_deck_limit(crossing):
     )
 
 
-def draw_bridgehead(meshes, approach):
+def draw_bridgehead(meshes, approach, extent):
+    if not extent.intersects(approach.upper_pavement) and not extent.intersects(
+        approach.cut.footprint
+    ):
+        return
+
+    def add(material, vertices, faces):
+        points, triangles = crop_triangles(vertices, faces, extent.bounds)
+        if len(triangles):
+            meshes.add(material, points, triangles)
+
     top = approach.surfaces[0]
     solid = close_surface(top, SLAB_DEPTH)
     rows = len(top.triangles)
-    meshes.add("road", solid.vertices, solid.triangles[:rows])
-    meshes.add("bridge deck", solid.vertices, solid.triangles[rows:])
+    add("road", solid.vertices, solid.triangles[:rows])
+    add("bridge deck", solid.vertices, solid.triangles[rows:])
     for pavement in approach.surfaces[1:]:
-        meshes.add("road", pavement.vertices, pavement.triangles)
+        add("road", pavement.vertices, pavement.triangles)
     for pier in approach.piers:
         for body in (pier.contact.body, pier.foundation):
-            meshes.add("bridge deck", body.vertices, body.triangles)
+            add("bridge deck", body.vertices, body.triangles)
