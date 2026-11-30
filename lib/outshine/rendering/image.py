@@ -67,6 +67,7 @@ def render_png(
     geomagnetic_activity=None,
     rail_designs=(),
     indoor_routes=(),
+    buried_rails=(),
 ):
     """Render a geographic view. Camera height is above solved ground by default.
 
@@ -81,6 +82,7 @@ def render_png(
     Indoor routes supply original node and way records, an ordered itinerary of
     way and endpoint IDs, two levelled landings, an escalator and a surface way.
     The supplied rise estimate is attached to the assembled exterior threshold.
+    Buried rails supply original track chains, a fixed bed datum and a bore profile.
     """
     time = datetime.now(UTC) if time is None else time
     if time.utcoffset() is None:
@@ -112,6 +114,8 @@ def render_png(
         config["rail_designs"] = rail_designs
     if indoor_routes:
         config["indoor_routes"] = indoor_routes
+    if buried_rails:
+        config["buried_rails"] = buried_rails
     if vegetation_atlas is not None:
         config["vegetation_atlas"] = str(Path(vegetation_atlas).resolve())
     if sky_brightness_mag_arcsec2 is not None:

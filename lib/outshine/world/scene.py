@@ -356,6 +356,7 @@ class ReferenceScene:
             detail_tiles=config.get("terrain_detail_tiles", ()),
             rail_designs=config.get("rail_designs", ()),
             indoor_routes=config.get("indoor_routes", ()),
+            buried_rails=config.get("buried_rails", ()),
         )
         domain = shapely.box(-250, -250, 250, 250)
         self.viaducts = local_viaducts(
