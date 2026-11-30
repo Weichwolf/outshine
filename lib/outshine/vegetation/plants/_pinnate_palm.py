@@ -7,6 +7,9 @@ import numpy as np
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.blade_surface import Blade
 from outshine.vegetation.curve_frame import arc_frame
+from outshine.vegetation.tube_topology import close_rings
+
+STIPE_BURIAL_M = 0.07
 
 
 @cache
@@ -32,8 +35,9 @@ def pinnate_frond(
     detailed,
     rachis,
     foliage,
+    basal_radius=0.041,
 ):
-    axis = axis_mesh(length, bend, 0.041, 0.0013, 19 if detailed else 8, 6)
+    axis = axis_mesh(length, bend, basal_radius, 0.0013, 19 if detailed else 8, 6)
     meshes.add(rachis, rotation.apply(axis["vertices"]) + origin, axis["faces"])
     petiole_fraction = petiole / length
     stations = np.linspace(petiole_fraction + 0.013, 0.986, pinnae)
@@ -76,3 +80,62 @@ def pinnate_frond(
         rotation.apply(mounted.reshape(-1, 3)) + origin,
         (blade["faces"] + offsets[:, None, None]).reshape(-1, 3),
     )
+
+
+def stipe_profile(rings, height, top_taper, shoulder_width):
+    t = rings / height
+    shoulder = shoulder_width * np.sin(np.pi * t) ** 2
+    taper = 1.0 - top_taper * t**1.17 + 0.28 * np.exp(-rings / 0.34)
+    return taper + shoulder
+
+
+def stipe_mesh(
+    meshes,
+    height,
+    radius,
+    lean,
+    wave,
+    detailed,
+    rng,
+    *,
+    bark,
+    leaf_scars,
+    spacing=(0.12, 0.28),
+    top_taper=0.27,
+    shoulder_width=0.22,
+    measured_dbh=False,
+):
+    scars = np.cumsum(rng.uniform(*spacing, int(height / 0.11)))
+    scars = scars[(scars > 0.27) & (scars < height - 0.09)]
+    if not detailed:
+        scars = scars[::4]
+    rings = np.unique(np.r_[0.0, 0.035, 0.10, scars, scars + 0.025, height])
+    t = rings / height
+    profile = stipe_profile(rings, height, top_taper, shoulder_width)
+    if measured_dbh:
+        breast_height = min(1.3 + STIPE_BURIAL_M, height)
+        radius /= stipe_profile(breast_height, height, top_taper, shoulder_width)
+    bark_mark = 0.05 * np.isin(rings, scars)
+    size = radius * (profile + bark_mark)
+    xy = t[:, None] ** 1.35 * lean + np.sin(2 * np.pi * t[:, None]) * wave
+    axis = np.column_stack((xy, rings - STIPE_BURIAL_M))
+    sides = 14 if detailed else 8
+    angle = np.arange(sides) * (2 * np.pi / sides)
+    radial = np.column_stack((np.cos(angle), -np.sin(angle), np.zeros(sides)))
+    rib = 1 + 0.037 * np.cos(3 * angle - 4 * t[:, None])
+    surface = axis[:, None] + (size[:, None] * rib)[..., None] * radial
+    surface[..., 2] += (0.011 * np.sin(angle))[None] * np.sin(np.pi * t**0.14)[:, None]
+    along = np.gradient(surface, rings, axis=0)
+    around = np.roll(surface, -1, axis=1) - np.roll(surface, 1, axis=1)
+    normals = np.cross(along, around)
+    normals /= np.linalg.norm(normals, axis=2, keepdims=True)
+    tube = close_rings(surface, normals, axis, np.broadcast_to((0, 0, 1), axis.shape))
+    faces = tube["faces"]
+    band = np.isin(rings[:-1], scars)
+    mask = np.r_[np.repeat(band, 2 * sides), np.zeros(2 * sides, dtype=bool)]
+    for material, keep in ((bark, ~mask), (leaf_scars, mask)):
+        if not keep.any():
+            continue
+        used, indices = np.unique(faces[keep], return_inverse=True)
+        meshes.add(material, tube["vertices"][used], indices.reshape(-1, 3))
+    return axis[-1]

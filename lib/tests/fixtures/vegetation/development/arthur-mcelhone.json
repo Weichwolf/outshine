@@ -1,0 +1,29 @@
+{
+  "seed": 2226,
+  "utc": "2026-11-29T03:30:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 56,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "arthur-mcelhone-sources.json",
+  "places": [
+    {
+      "id": "ArthurMcElhone-Kentia",
+      "latitude": -33.8701474,
+      "longitude": 151.226875,
+      "heading_deg": 42,
+      "pitch_deg": 38,
+      "vertical_fov_deg": 64,
+      "support": "grass"
+    },
+    {
+      "id": "ArthurMcElhone-PalmGroup",
+      "latitude": -33.86994906,
+      "longitude": 151.226907424,
+      "heading_deg": 164,
+      "pitch_deg": 7,
+      "vertical_fov_deg": 44,
+      "support": "grass"
+    }
+  ]
+}

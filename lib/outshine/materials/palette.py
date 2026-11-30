@@ -140,6 +140,10 @@ SURFACES = {
     "wax palm leaf scars": ((0.285, 0.271, 0.238), 0.81),
     "wax palm rachis": ((0.268, 0.276, 0.149), 0.73),
     "wax palm pinnae": ((0.137, 0.203, 0.064), 0.61),
+    "kentia palm bark": ((0.218, 0.216, 0.175), 0.82),
+    "kentia palm leaf scars": ((0.276, 0.273, 0.221), 0.79),
+    "kentia palm rachis": ((0.241, 0.295, 0.119), 0.69),
+    "kentia palm pinnae": ((0.108, 0.231, 0.054), 0.53),
     CYPRESS_LITTER: ((0.052, 0.046, 0.038), 0.88),
     DAMP_TWIG: ((0.069, 0.051, 0.041), 0.91),
     WEATHERED_TWIG: ((0.177, 0.143, 0.112), 0.91),
@@ -368,6 +372,7 @@ BACKFACE_REFLECTANCE["bitterbrush leaves"] = (0.225, 0.252, 0.196)
 BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
 BACKFACE_REFLECTANCE["tree fern pinnules"] = (0.119, 0.221, 0.056)
 BACKFACE_REFLECTANCE["wax palm pinnae"] = (0.305, 0.347, 0.210)
+BACKFACE_REFLECTANCE["kentia palm pinnae"] = (0.163, 0.277, 0.093)
 GROUND_BLENDS = {
     FOREST_ROADSIDE: ROADSIDE_AGGREGATE,
     **MINERAL_ROAD_BLENDS,
@@ -450,6 +455,7 @@ DIFFUSE_TRANSMISSION = {
     "limber pine needles": 0.16,
     "bald cypress foliage": 0.19,
     "wax palm pinnae": 0.22,
+    "kentia palm pinnae": 0.20,
     "bitterbrush leaves": 0.17,
     "muller oak leaves": 0.13,
     "grass blades": 0.34,

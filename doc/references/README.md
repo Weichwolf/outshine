@@ -120,6 +120,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [NSW-Gesellschaftsbeschreibungen](vegetation/ecography/2008-nsw-lord-howe-island-plant-communities.pdf) ([Primärquelle](https://www.environment.nsw.gov.au/sites/default/files/lord-howe-island-biodiversity-management-plan-communities-appendix-070469.pdf)) ·
   [Vegetationskarte VIS 4450](https://data.nsw.gov.au/data/dataset/lordhoweislandveg2016-vis4450)
 
+- **Kentia-Palmen in Sydney**. Die NSW Flora beschreibt die schlanken Stämme
+  und ausladenden Fiederblätter von *Howea forsteriana*. Fotos kultivierter
+  Exemplare aus dem Botanischen Garten zeigen Blattsilhouette und Ringnarben.
+  Das städtische Baumkataster liefert Einzelstandorte, Gesamthöhe, Nord-Süd-
+  Kronenbreite und Stammdurchmesser für kultivierte Palmen.
+  [NSW Flora](https://plantnet.rbgsyd.nsw.gov.au/cgi-bin/NSWfl.pl?page=nswfl&lvl=sp&name=Howea~forsteriana) ·
+  [Krone](https://commons.wikimedia.org/wiki/File:Gardenology.org-IMG_0949_rbgs10dec.jpg) ·
+  [Stamm](https://commons.wikimedia.org/wiki/File:Gardenology.org-IMG_0955_rbgs10dec.jpg) ·
+  [City of Sydney, Trees, CC BY 4.0](https://data.cityofsydney.nsw.gov.au/datasets/15c4713a688a48fcb604fc343118af05_0/about) ·
+  [Arthur McElhone Reserve](https://www.cityofsydney.nsw.gov.au/parks/arthur-mcelhone-reserve)
+
 - **Taxonomie mariner Algen**. WoRMS führt den akzeptierten Namen und die
   Aphia-ID für marine Algenrezepte. Für den Riesenkelp ist
   *Macrocystis pyrifera* mit Aphia-ID 232231 hinterlegt. Ökologie und

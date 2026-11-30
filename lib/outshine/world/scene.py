@@ -209,6 +209,7 @@ from outshine.vegetation.plants.sequoia.sempervirens import RADIUS as REDWOOD_RA
 from outshine.vegetation.plants.sequoia.sempervirens import REDWOOD_TAXON
 from outshine.vegetation.plants.taxodium.distichum import POND_CYPRESS_TAXON_ID
 from outshine.vegetation.plants.taxodium.distichum import TAXON_ID as CYPRESS_TAXON
+from outshine.vegetation.recorded_trees import recorded_tree_batches
 from outshine.vegetation.redwood import (
     OLD_GROWTH_REDWOOD,
     redwood_batches,
@@ -1824,8 +1825,21 @@ class ReferenceScene:
             return None
         return sheltered_sites(self.open_cover, self.local, self.eye, self.canopy_seed)
 
+    @cached_property
+    def recorded_trees(self):
+        return tuple(recorded_tree_batches(self.open_cover, self.local, self.eye[:2]))
+
+    @cached_property
+    def recorded_tree_spacing(self):
+        points = [group[3][0, :2] for group in self.recorded_trees]
+        if not points:
+            return None
+        return shapely.union_all(shapely.buffer(shapely.points(points), 1.5))
+
     def woodland_exclusion(self, xy, *, regional=False):
         exclude = np.zeros(len(xy), dtype=bool)
+        if self.recorded_tree_spacing is not None:
+            exclude |= shapely.intersects_xy(self.recorded_tree_spacing, *xy.T)
         if self.maquis:
             exclude |= maquis_habitat(self.open_cover, xy) > 0
         if self.cedar_glade_atlas is not None:
@@ -2090,6 +2104,7 @@ class ReferenceScene:
         return None
 
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
+        yield from self.recorded_trees
         if self.wax_palm_pasture:
             yield from wax_palm_pasture_batches(
                 self.open_cover, self.local, self.eye[:2], seed

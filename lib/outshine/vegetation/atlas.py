@@ -139,6 +139,18 @@ class GeologyObservation:
 
 
 @dataclass(frozen=True, slots=True)
+class RecordedTree:
+    source: str
+    asset_id: str
+    taxon: str
+    longitude: float
+    latitude: float
+    height_m: float
+    canopy_ns_m: float
+    dbh_m: float
+
+
+@dataclass(frozen=True, slots=True)
 class HabitatSample:
     cover: str | None
     cover_source: str | None
@@ -255,7 +267,31 @@ class VegetationAtlas:
                 self.mineral_road_tiles.setdefault(tuple(tile), {}).update(
                     dict.fromkeys(row["road_ids"], row["profile"])
                 )
+        self._recorded_trees = {
+            name: tuple(RecordedTree(**record) for record in rows)
+            for name, rows in self.manifest.get("recorded_trees", {}).items()
+        }
         self._tiles = lru_cache(maxsize=12)(self._load_tile)
+
+    def recorded_trees(self, bounds):
+        """Read individual tree records in a possibly wrapped geographic window."""
+        west, south, east, north = bounds
+        if not self._recorded_trees:
+            return
+        first, _ = grid_cell(min(90, north), (west + 180) % 360 - 180)
+        last, _ = grid_cell(max(-90, south), (east + 180) % 360 - 180)
+        columns = 360 * TILES_PER_DEGREE
+        width = east - west
+        count = columns if width >= 360 else (last[0] - first[0]) % columns + 1
+        for offset in range(count):
+            x = (first[0] + offset) % columns
+            for y in range(first[1], last[1] + 1):
+                for tree in self._recorded_trees.get(tile_name((x, y)), ()):
+                    if (
+                        (tree.longitude - west) % 360 <= width
+                        and south <= tree.latitude <= north
+                    ):
+                        yield tree
 
     def sand_deposits(self, extent):
         yield from self._surface_shapes(extent, "sand_deposits", "sand deposit")

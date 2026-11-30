@@ -6,6 +6,7 @@ import io
 import json
 import shutil
 import sqlite3
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from math import ceil, floor
@@ -51,6 +52,7 @@ from outshine.vegetation.atlas import (
     tile_name,
 )
 from outshine.vegetation.florida_wetlands import NWI_CYPRESS_SCRUB
+from outshine.vegetation.plants.howea.forsteriana import TAXON_ID as KENTIA_TAXON
 from outshine.vegetation.species_catalog import (
     load_species_catalog,
     species_catalog_digest,
@@ -104,6 +106,24 @@ SOILGRID = {
     "resolution_m": 250,
 }
 SOIL_VRT_ROOT = "https://files.isric.org/soilgrids/latest/data/"
+SYDNEY_TREE_SOURCE = "city-of-sydney-tree-register"
+SYDNEY_KENTIA = {
+    "url": "https://services1.arcgis.com/cNVyNtjGVZybOQWZ/ArcGIS/rest/services/Trees/FeatureServer/0",
+    "release": "2026-11-29, species query for Howea forsteriana",
+    "attribution": "City of Sydney",
+    "license": "CC-BY-4.0",
+    "sha256": "c8ba482099f1c0d6c9d1cecd6fd205f4da416055e3c82f52d82c1641726998f4",
+    "query": {
+        "where": "SpeciesName = 'Howea forsteriana'",
+        "outFields": (
+            "asset_id,TreeType,SpeciesName,TreeHeight,TreeCanopyNS,Tree_Status,"
+            "Tree_Age,DBH_in_cm"
+        ),
+        "orderByFields": "asset_id",
+        "outSR": 4326,
+        "f": "geojson",
+    },
+}
 CHILE_COMMUNITIES = {
     "url": "https://geoportal.cl/geoportal/catalog/download/d9aca777-8e22-35ee-96a1-c8cfe7d8019a",
     "release": "Pisos vegetacionales de Luebert y Pliscoff 2017",
@@ -1058,6 +1078,39 @@ def cocora_pasture_observations(keys, offset):
     return [record], [(geometry, offset + 1)], {"cocora_pasture": COCORA_PASTURE}
 
 
+def sydney_recorded_trees(keys):
+    path = Path(__file__).parent / "development/sydney-kentia-inventory.geojson"
+    payload = path.read_bytes()
+    if hashlib.sha256(payload).hexdigest() != SYDNEY_KENTIA["sha256"]:
+        raise ValueError("changed City of Sydney tree inventory")
+    tiles = set(keys)
+    records = defaultdict(list)
+    for feature in json.loads(payload)["features"]:
+        info = feature["properties"]
+        if info["SpeciesName"] != "Howea forsteriana" or info["Tree_Status"] != "Tree":
+            continue
+        lon, lat = feature["geometry"]["coordinates"]
+        tile, _ = grid_cell(lat, lon)
+        if tile not in tiles:
+            continue
+        height, canopy, dbh = (info[k] for k in (
+            "TreeHeight", "TreeCanopyNS", "DBH_in_cm",
+        ))
+        if any(not value or value < 0 for value in (height, canopy, dbh)):
+            continue
+        records[tile_name(tile)].append({
+            "source": SYDNEY_TREE_SOURCE,
+            "asset_id": info["asset_id"],
+            "taxon": KENTIA_TAXON,
+            "longitude": lon,
+            "latitude": lat,
+            "height_m": height,
+            "canopy_ns_m": canopy,
+            "dbh_m": dbh / 100,
+        })
+    return dict(records)
+
+
 def jotr_geology(cache, keys, fetch):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(JOTR_EXTENT) for key in keys]
@@ -1721,6 +1774,9 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     }
     if rock_outcrops:
         manifest["rock_outcrops"] = rock_outcrops
+    if trees := sydney_recorded_trees(keys):
+        manifest["recorded_trees"] = trees
+        manifest["sources"][SYDNEY_TREE_SOURCE] = SYDNEY_KENTIA
     if pinned is not None:
         actual = source_pins(manifest)
         changed = sorted(

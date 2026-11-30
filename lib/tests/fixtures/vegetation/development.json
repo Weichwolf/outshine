@@ -1066,6 +1066,46 @@
       "walk": "Karekare-Footpath"
     },
     {
+      "id": "au-sydney-arthur-mcelhone-kentia",
+      "continent": "Oceania",
+      "stratum": "Cultivated feather palms in a terraced urban reserve near Sydney Harbour",
+      "latitude": -33.8701474,
+      "longitude": 151.226875,
+      "partition": "development",
+      "capture": "development/arthur-mcelhone.json",
+      "views": [
+        "ArthurMcElhone-Kentia",
+        "ArthurMcElhone-PalmGroup"
+      ],
+      "reference_photos": [
+        {
+          "date": "2010-12-28",
+          "url": "https://commons.wikimedia.org/wiki/File:Gardenology.org-IMG_0949_rbgs10dec.jpg",
+          "sha256": "937597960328d7bff60aecefdbec4d3a53f2da6e3b58340cbdd8863fba6a10b9",
+          "use": "Raffi Kojian, CC BY-SA 3.0. Crown architecture of a cultivated Royal Botanic Garden specimen."
+        },
+        {
+          "date": "2010-12-28",
+          "url": "https://commons.wikimedia.org/wiki/File:Gardenology.org-IMG_0955_rbgs10dec.jpg",
+          "sha256": "6ec6eb318e4ae51b6c4c255f4ec95753b6c83c494254cc62de60639e2c27b60f",
+          "use": "Raffi Kojian, CC BY-SA 3.0. Leaf scars, stipe colour and the botanical label at the Royal Botanic Garden."
+        }
+      ],
+      "habitat_references": [
+        "https://data.cityofsydney.nsw.gov.au/datasets/15c4713a688a48fcb604fc343118af05_0/about",
+        "https://www.cityofsydney.nsw.gov.au/parks/arthur-mcelhone-reserve",
+        "https://plantnet.rbgsyd.nsw.gov.au/cgi-bin/NSWfl.pl?page=nswfl&lvl=sp&name=Howea~forsteriana"
+      ],
+      "checks": [
+        "Preserve surveyed kentia stem positions, total heights and north–south crown spreads on solved ground.",
+        "Compare the leaf scars and arching feather crowns with labelled specimens and check each rooted placement against local paths."
+      ],
+      "evidence_gaps": [
+        "The tree inventory is a 2026 snapshot and does not identify individual tree survey dates, crown orientation or pruning.",
+        "The two botanical photos come from a separate public garden. The City of Sydney park photographs describe the grounds and water garden. Camera poses and local weather are estimates."
+      ]
+    },
+    {
       "id": "co-cocora-wax-palm-pastures",
       "continent": "South America",
       "stratum": "High Andean managed pasture with emergent wax palms and cloud-forest margins",

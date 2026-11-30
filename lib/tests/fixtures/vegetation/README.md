@@ -154,6 +154,18 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.buil
   --output build/vegetation-atlas/cocora-wax-pasture
 ```
 
+Arthur McElhone Reserve uses the retained City of Sydney tree inventory (CC BY 4.0). The
+atlas carries the individual Kentia palms and their survey dimensions from
+each selected window. The paired cameras show the feather crown and the
+planting on the reserve slope.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site au-sydney-arthur-mcelhone-kentia \
+  --check-pins lib/tests/fixtures/vegetation/atlas-arthur-mcelhone-pins.json \
+  --output build/vegetation-atlas/arthur-mcelhone
+```
+
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
   --development \
