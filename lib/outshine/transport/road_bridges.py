@@ -139,6 +139,7 @@ class BridgeGround:
 
 
 def _lower_routes(footprint, mouths, approaches, features, *, rise=None, landings=()):
+    approaches = tuple(zip(mouths, approaches, strict=True))
     for axis, tags in features:
         kind = tags.get("class")
         if kind in ROAD_WIDTH:
@@ -150,9 +151,19 @@ def _lower_routes(footprint, mouths, approaches, features, *, rise=None, landing
         if not shapely.dwithin(footprint, axis, width / 2):
             continue
         overlap = route_area(axis, width).intersection(footprint)
-        for mouth, approach in zip(mouths, approaches, strict=True):
-            if kind in ROAD_WIDTH and axis.distance(mouth) < 1e-6:
-                overlap = overlap.difference(approach.buffer(width))
+        if kind in ROAD_WIDTH:
+            for mouth, approach in approaches:
+                if axis.distance(mouth) < 1e-6:
+                    overlap = overlap.difference(approach.buffer(width))
+                elif kind in GRADE_LIMITS and axis.dwithin(approach, 2e-6):
+                    shared = shapely.line_merge(
+                        axis.intersection(approach.buffer(2e-6, cap_style="flat"))
+                    )
+                    for section in shapely.get_parts(shared):
+                        if section.length >= width / 2:
+                            overlap = overlap.difference(
+                                section.buffer(width / 2 + 2e-6, quad_segs=2)
+                            )
         for junction, landing in landings:
             if not overlap.intersects(landing):
                 continue
@@ -165,7 +176,7 @@ def _lower_routes(footprint, mouths, approaches, features, *, rise=None, landing
                 )
             ):
                 overlap = overlap.difference(landing)
-        if overlap.area > 0:
+        if overlap.area > 1e-8:
             support_width = max(width, ROAD_WIDTH.get(kind, width))
             yield (
                 overlap,

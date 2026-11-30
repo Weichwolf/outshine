@@ -33,6 +33,25 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_split_ground_approach_does_not_require_clearance_under_itself(self):
+        mouth = shapely.Point(0, 0)
+        approach = shapely.LineString([(0, 0), (10, 0), (26, 0)])
+        split = shapely.LineString([(10, 0), (40, 0)])
+        crossing = shapely.LineString([(20, -12), (20, 12)])
+        available = shapely.box(12, -3.5, 26, 3.5)
+        rules = tuple(
+            _lower_routes(
+                available,
+                (mouth,),
+                (approach,),
+                ((split, {"class": "trunk"}), (crossing, {"class": "minor"})),
+            )
+        )
+        [(floor, clearance, _)] = rules
+        self.assertTrue(floor.covers(shapely.Point(20, 0)))
+        self.assertEqual(clearance, VEHICLE_CLEARANCE_M)
+        self.assertFalse(floor.covers(shapely.Point(14, 0)))
+
     def test_shared_bridge_landing_retains_clearance_for_unjoined_roads_and_rails(self):
         junction = shapely.Point(0, 0)
         landing = shapely.box(-3, -3, 3, 3)
