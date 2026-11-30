@@ -2263,8 +2263,111 @@
         "Zoom 12 elevation and land cover do not resolve individual concretions or erosion rills."
       ]
     },
-    {"id": "whc-967", "continent": "South America", "partition": "holdout", "stratum": "Seasonal tropical savanna and forest", "name": "Noel Kempff Mercado National Park", "countries": ["BO"], "latitude": -14.26667, "longitude": -60.86667, "source_id": "967"},
-    {"id": "whc-999", "continent": "South America", "partition": "holdout", "stratum": "Subtropical floodplain and riparian cover", "name": "Pantanal Conservation Area", "countries": ["BR"], "latitude": -17.656, "longitude": -57.359, "source_id": "999"},
+    {
+      "id": "whc-967",
+      "continent": "South America",
+      "partition": "holdout",
+      "stratum": "Seasonal tropical savanna and forest",
+      "name": "Noel Kempff Mercado National Park",
+      "countries": [
+        "BO"
+      ],
+      "latitude": -14.26667,
+      "longitude": -60.86667,
+      "source_id": "967",
+      "capture": "holdout/los-fierros.json",
+      "views": [
+        "LosFierros-CampTrack",
+        "LosFierros-SavannaTrack"
+      ],
+      "reference_photos": [
+        {
+          "date": "2010-02-21",
+          "url": "https://commons.wikimedia.org/wiki/File:Catarata_Ahlfeld.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d3/Catarata_Ahlfeld.jpg",
+          "sha256": "83dbe74410c4b4700c73647e7a13da73aed1e1b7bf50fde3d4221cd7f3e0efd8",
+          "use": "Crisprado79. Regional aerial reference for the continuity of humid forest in the northern sector. The comparison cameras lie in the southern Los Fierros savanna complex."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/967/",
+        "https://repository.si.edu/server/api/core/bitstreams/6559e2f2-04dd-4747-9997-58c4cf4846b6/content",
+        "https://assets.publishing.service.gov.uk/media/57a08cdae5274a27b2001495/R7475_-_VegSabanas-1A.pdf"
+      ],
+      "checks": [
+        "Compare scattered woody cover, grassy interspaces and the savanna-to-woodland transition with the Los Fierros field photographs in the Smithsonian habitat chapter and the regional flora guide.",
+        "Inspect the unpaved access track and the ground-material transition on the two mapped sections."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The camp track reads as woodland in both renderers. The savanna station exposes the forest edge and the worn route with a faded margin, but the surrounding grass and scrub cells render as nearly uniform bare soil. The field photographs show ground-level grass and scattered woody cover through this transition."
+      },
+      "evidence_gaps": [
+        "The Los Fierros field figures document the habitat and the dry season. Individual capture dates and positions are unresolved. The 2010 Catarata Ahlfeld image is dated regional context from a different sector.",
+        "The cameras use the mapped Los Fierros access track with estimated dry-season day, sky and orientation. The atlas supplies regional land-cover and soil classes. It lacks local plant counts, fire history, termite mounds, wet-season levels and a surveyed track cross-section."
+      ]
+    },
+    {
+      "id": "whc-999",
+      "continent": "South America",
+      "partition": "holdout",
+      "stratum": "Subtropical floodplain and riparian cover",
+      "name": "Pantanal Conservation Area",
+      "countries": [
+        "BR"
+      ],
+      "latitude": -17.656,
+      "longitude": -57.359,
+      "source_id": "999",
+      "capture": "holdout/acurizal.json",
+      "views": [
+        "Acurizal-OxbowBank",
+        "Acurizal-ParaguayBank",
+        "Acurizal-OxbowAbove",
+        "Acurizal-OxbowBelow"
+      ],
+      "reference_photos": [
+        {
+          "date": "2018-10-25",
+          "url": "https://www.shorebirder.com/2018/11/pantanal-2018-to-paraguay-river-and.html",
+          "image_url": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhNFKbroqL1TyN1BPGDvymQOmav9_E__Zz0YWuBegZ5zDKTp-7bwe0mrvnunEAqHcA7SI9HoOKyN36O4ScatIVzYVI4BqqD04PJOTDXuUN3ZZiJpP1yv8_yKtXohTB9_-DMgWhySpKPWM_G/s1600/1J1A4463a.jpg",
+          "sha256": "0fc0f8deb15bad32b6abd8e367038e0af7a40f90d0ccc020ffaa8997c4ad78bb",
+          "use": "Nick Bonomo. Regional boat-height reference for giant water-lily leaves and the adjacent floating cover along the lower Cuiabá and Paraguay approach."
+        },
+        {
+          "date": "2018-08",
+          "url": "https://aventurebox.com/marcelobpontes/serra-do-amolar-um-paraiso-escondido-no-coracao-do-pantanal1/report",
+          "image_url": "https://aventurebox.com/thumbor/KMtB3qT9kdOE9KW1vUBgeENQsqM=/718x0/center/middle/filters:no_upscale()/abcdn.aventurebox.com/production/uf/5875963b440d9/adventure/5b843b42dd38a/report/5b8444230cc9f.jpg",
+          "sha256": "dcdfb143f84fa6b07111ecd0c188b40b99f8ece7eaaba1dcf4351d3dd961e1a8",
+          "use": "Marcelo Pontes, published in August 2018. Compare emergent and floating plants, open-water lanes and wooded margins in the Acurizal sector. The exact day and camera pose are unresolved."
+        },
+        {
+          "date": "2018-08",
+          "url": "https://aventurebox.com/marcelobpontes/serra-do-amolar-um-paraiso-escondido-no-coracao-do-pantanal1/report",
+          "image_url": "https://aventurebox.com/thumbor/w19NmN4AOH1n_guXSwXqDU6K7kA=/718x0/center/middle/filters:no_upscale()/abcdn.aventurebox.com/production/uf/5875963b440d9/adventure/5b843b42dd38a/report/5b8445eb1ed12.jpg",
+          "sha256": "ac1dd302baee007602b9ae51fd54fb634ddbcb7165cabe0093f1a871e271404e",
+          "use": "Marcelo Pontes, published in August 2018. Compare low shoreline layers and flooded branches along a kayak approach in the Acurizal sector."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/999/",
+        "https://www.scielo.br/j/bjb/a/LYj6V7LRVFw3H5RXHKFPHqL/?lang=en",
+        "https://www.gov.br/icmbio/pt-br/assuntos/biodiversidade/unidade-de-conservacao/unidades-de-biomas/pantanal/lista-de-ucs/parna-do-pantanal-mato-grossense/arquivos/parna_matogrossensee.pdf"
+      ],
+      "checks": [
+        "Compare the land-to-water contact and riparian cover at a mapped bank of the surveyed BA-1 oxbow and at the Paraguay River near Praia do Acurizal.",
+        "Inspect the distribution of emergent and floating vegetation and the paired above-water and underwater view at one solved oxbow station."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The two mapped water bodies and their shore contacts read clearly in both renderers. The banks are nearly bare even where the atlas classifies them as wetland. The photographs show floating leaves, emergent mats and densely layered flooded margins. Submerged sediment is faintly visible in the water pair and lacks site-specific bed or plant structure."
+      },
+      "evidence_gaps": [
+        "The aquatic inventory identifies the BA-1 oxbow and survey year 2001. It provides habitat and flora evidence rather than a 2018 plant or bathymetry map.",
+        "The dated images constrain regional and reserve habitat structure. They lack an exact match to the camera pose or stage of the oxbow. The mapped banks have solved ground and no continuous mapped footpath at the selected stations.",
+        "The water pair uses the fitted level, an inferred bed and default water optics. Local depths, contemporary stage and attenuation measurements and a dated submerged photograph are unavailable."
+      ]
+    },
     {
       "id": "whc-892",
       "continent": "South America",
@@ -2325,7 +2428,58 @@
         "The local Mapterhorn surface and plant atlas do not record individual roots, the worn trail profile or a stem inventory."
       ]
     },
-    {"id": "whc-1017", "continent": "South America", "partition": "holdout", "stratum": "Humid lowland tropical forest and granite outcrops", "name": "Central Suriname Nature Reserve", "countries": ["SR"], "latitude": 4.0, "longitude": -56.5, "source_id": "1017"},
+    {
+      "id": "whc-1017",
+      "continent": "South America",
+      "partition": "holdout",
+      "stratum": "Humid lowland tropical forest and granite outcrops",
+      "name": "Central Suriname Nature Reserve",
+      "countries": [
+        "SR"
+      ],
+      "latitude": 4.0,
+      "longitude": -56.5,
+      "source_id": "1017",
+      "capture": "holdout/voltzberg.json",
+      "views": [
+        "Voltzberg-ForestTrail",
+        "Voltzberg-GraniteApproach",
+        "Voltzberg-RockSlope"
+      ],
+      "walk": "Voltzberg-ForestWalk",
+      "reference_photos": [
+        {
+          "date": "2008-07-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Voltzberg_Mountain_top.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/0a/Voltzberg_Mountain_top.jpg",
+          "sha256": "f3c16b59ff8ae38bf72279ff6c10c71234164548ca2f8dbe93471a2edbfb6c81",
+          "use": "Jan Willem Broekema, CC BY-SA 4.0. Compare the black granite dome rising beyond closed forest and the vegetation at its crown and foot."
+        },
+        {
+          "date": "2008-07-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Trek_to_Volzberg_Mountain_%282719248407%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/3c/Trek_to_Volzberg_Mountain_%282719248407%29.jpg",
+          "sha256": "1ad8905787fccf4cfdceca0047e4153eff662048fc93add6ae2edb2aa9a0e94f",
+          "use": "Jan Willem Broekema, CC BY-SA 2.0. Detail of a flowering plant on the granite plateau, useful for checking plants occupy local refugia."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1017/",
+        "https://whc.unesco.org/uploads/nominations/1017.pdf"
+      ],
+      "checks": [
+        "Compare the transition from closed forest to the exposed granite dome and local vegetation on bare rock.",
+        "Inspect the forest-side understory and the trail contact through a 7.2 m walk."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The mapped path and nearby stems keep their positions through the walk. The upper station is classified as wood and remains forested in the render. The steep bare granite surface, fractures and small populated rock pockets in the references are unresolved."
+      },
+      "evidence_gaps": [
+        "The photographs give times and habitat descriptions. Their exact positions, orientation and exposure are unresolved. The two lower cameras are on the mapped trail and the upper station is on solved ground on the slope.",
+        "The Mapterhorn and atlas data describe regional relief and cover. The local granite surface, fractures, wet streaks and the species and positions of plants in rock pockets are unmeasured."
+      ]
+    },
     {
       "id": "whc-333",
       "continent": "South America",

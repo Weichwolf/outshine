@@ -1,0 +1,45 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2018-10-25T12:00:56Z",
+  "places": [
+    {
+      "id": "Acurizal-OxbowBank",
+      "latitude": -17.831676846,
+      "longitude": -57.582078031,
+      "heading_deg": 2,
+      "pitch_deg": -9,
+      "support": "ground"
+    },
+    {
+      "id": "Acurizal-ParaguayBank",
+      "latitude": -17.83002527,
+      "longitude": -57.545839682,
+      "heading_deg": 194,
+      "pitch_deg": -9,
+      "support": "ground"
+    },
+    {
+      "id": "Acurizal-OxbowAbove",
+      "latitude": -17.83150528,
+      "longitude": -57.582071825,
+      "heading_deg": 182,
+      "pitch_deg": -35,
+      "water_eye_offset_m": 0.65,
+      "support": "absolute station"
+    },
+    {
+      "id": "Acurizal-OxbowBelow",
+      "latitude": -17.83150528,
+      "longitude": -57.582071825,
+      "heading_deg": 182,
+      "pitch_deg": -35,
+      "water_eye_offset_m": -0.45,
+      "support": "absolute station"
+    }
+  ],
+  "source_pins": "acurizal-sources.json"
+}

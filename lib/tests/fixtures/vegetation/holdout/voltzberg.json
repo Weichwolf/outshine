@@ -1,0 +1,46 @@
+{
+  "seed": 2083,
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2008-07-15T15:22:42Z",
+  "places": [
+    {
+      "id": "Voltzberg-ForestTrail",
+      "latitude": 4.67919133,
+      "longitude": -56.18593446,
+      "heading_deg": 185,
+      "pitch_deg": -5,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Voltzberg-GraniteApproach",
+      "latitude": 4.67789904,
+      "longitude": -56.18619561,
+      "heading_deg": 108,
+      "pitch_deg": 3,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Voltzberg-RockSlope",
+      "latitude": 4.6775,
+      "longitude": -56.18417,
+      "heading_deg": 275,
+      "pitch_deg": -11,
+      "utc": "2008-07-15T16:06:53Z",
+      "support": "forest floor"
+    }
+  ],
+  "walks": {
+    "Voltzberg-ForestWalk": {
+      "origin": "Voltzberg-ForestTrail",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  },
+  "source_pins": "voltzberg-sources.json"
+}

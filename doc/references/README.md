@@ -114,6 +114,19 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [WCVP](https://powo.science.kew.org/about-wcvp) ·
   [SoilGrids](https://docs.isric.org/globaldata/soilgrids/)
 
+- **Savannen und Waldinseln in Los Fierros**. Die Feldbeschreibungen
+  unterscheiden dichtes Cerradão, lockeres Campo Cerrado und saisonal
+  überflutete Grasbestände. Fotos und Geländebeschreibungen dienen der
+  Vegetations- und Bodenabnahme am straßennahen Übergang.
+  [Smithsonian, Habitatkapitel](https://repository.si.edu/server/api/core/bitstreams/6559e2f2-04dd-4747-9997-58c4cf4846b6/content) ·
+  [Feldführer zur Savannenvegetation](https://assets.publishing.service.gov.uk/media/57a08cdae5274a27b2001495/R7475_-_VegSabanas-1A.pdf)
+
+- **Wasserpflanzen im Pantanal**. Pott und Kollegen verorten Pflanzeninventare
+  im Acurizal-Altarm und in weiteren Auengewässern. Gewässertyp, Anschluss an
+  den Fluss und Überflutung helfen bei der Auswahl von Schwimmblattpflanzen
+  und Ufergesellschaften für #2359.
+  [Pott et al., 2011](https://doi.org/10.1590/S1519-69842011000200004)
+
 - **Subtropische Inselvegetation auf Lord Howe Island**. Die
   NSW-Gesellschaftsbeschreibungen verorten Kentia-Palmenwälder auf kalkhaltigem
   Küstensubstrat und beschreiben Bestände mit *Pandanus forsteri* samt

@@ -122,6 +122,27 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-south-american-coasts --vegetation-walks --backend glsl
 ```
 
+The Voltzberg capture follows the mapped forest trail to the granite dome.
+Acurizal pairs two views at the fitted water level of the surveyed oxbow
+and uses an inferred bed below it. Los Fierros uses two stations on the
+mapped access track.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1017 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-voltzberg-pins.json \
+  --output build/vegetation-atlas/holdout-voltzberg
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1017 --vegetation-atlas build/vegetation-atlas/holdout-voltzberg \
+  --vegetation-walks --backend glsl
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-999 --holdout whc-967 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-floodplains-pins.json \
+  --output build/vegetation-atlas/holdout-floodplains
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-999 --vegetation-holdout whc-967 \
+  --vegetation-atlas build/vegetation-atlas/holdout-floodplains --backend glsl
+```
+
 North Turquoise Bay uses a pinned native 10 m bathymetry subset in local mean
 sea level. Its reference photo records include the direct image URL and digest.
 Build the coastal atlas separately from the terrestrial comparisons.
