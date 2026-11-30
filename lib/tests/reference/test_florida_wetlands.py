@@ -69,9 +69,18 @@ class FloridaWetlandsTest(unittest.TestCase):
         self.assertGreater(np.ptp(radii[0]), 0.30)
         self.assertFalse(foliage_in_season(2))
         self.assertTrue(foliage_in_season(7))
-        winter, _ = bald_cypress(1, True, leaf_on=False)
-        summer, _ = bald_cypress(1, True, leaf_on=True)
+        winter, dormant_reach = bald_cypress(1, True, leaf_on=False)
+        summer, leafy_reach = bald_cypress(1, True, leaf_on=True)
+        self.assertEqual(dormant_reach, leafy_reach)
         self.assertNotIn(FOLIAGE, winter)
         self.assertIn(FOLIAGE, summer)
         for before, after in zip(winter[BARK], summer[BARK], strict=True):
             np.testing.assert_array_equal(before, after)
+
+    def test_all_cypress_crowns_fit_their_season_independent_reservations(self):
+        for variant in range(4):
+            for detailed in (False, True):
+                products, reservation = bald_cypress(variant, detailed, leaf_on=True)
+                for vertices, _ in products.values():
+                    reach = np.linalg.norm(vertices[:, :2], axis=1).max()
+                    self.assertLessEqual(reach, reservation)

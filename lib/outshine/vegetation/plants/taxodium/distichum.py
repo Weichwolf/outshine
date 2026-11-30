@@ -14,6 +14,8 @@ BARK = "bald cypress bark"
 FOLIAGE = "bald cypress foliage"
 HEIGHTS = (10.5, 14.2, 18.5, 23.4)
 STEM_RADII = (0.24, 0.34, 0.46, 0.59)
+# Reserve the upper reach of both detail levels and seasons before fitting roots.
+CROWN_RESERVATION_M = (3.70, 5.00, 6.86, 8.96)
 
 
 def foliage_in_season(month):
@@ -254,7 +256,4 @@ def bald_cypress(variant, detailed, *, leaf_on):
         )
         for name, (vertices, faces) in meshes.items()
     }
-    reach = max(
-        np.linalg.norm(vertices[:, :2], axis=1).max() for vertices, _ in result.values()
-    )
-    return result, float(reach)
+    return result, CROWN_RESERVATION_M[variant]
