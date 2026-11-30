@@ -665,8 +665,8 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
 - **Rotbuchenwald und Ufer von Kerr Bay am Lake Rotoiti**. Das Department
   of Conservation beschreibt neuseeländische Rotbuchen am Bellbird Walk und Seggen,
   Binsen, Farne und Moose in der feuchten Senke. Das Wegfoto dient als
-  Vergleich für die Waldschichten am gepflegten Weg. Die datierte
-  Uferaufnahme zeigt den durchgehenden Waldrand und niedrigen Nebel über
+  Vergleich für die Waldschichten und den hellen Feinkies am gepflegten
+  Weg. Die datierte Uferaufnahme zeigt den durchgehenden Waldrand und niedrigen Nebel über
   ruhigem Wasser. Der mittlere Secchi-Wert von 10,4 m bei Novis und
   Schallenberg liefert eine Ausgangsgröße für die Seeoptik. Die lokalen
   Sichtverhältnisse und das Flachwasserprofil bleiben Schätzungen.

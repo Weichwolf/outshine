@@ -168,6 +168,7 @@ TERRAIN_TEXTURE_UNIT = 13
 SHORE_TEXTURE_UNIT = 16
 TRANSMISSION_TEXTURE_UNIT = 17
 LUNAR_SKY_TEXTURE_UNIT = 18
+WOODLAND_RELIEF_TEXTURE_UNIT = 19
 SPOTLIGHT_TEXTURE_UNIT = 20
 SPOTLIGHT_DEPTH_UNIT = 21
 SPOTLIGHT_SHADOW_SIZE = 512
@@ -969,17 +970,21 @@ def draw_surfaces(
         target = GROUND_BLENDS.get(name, GROUND_BLENDS.get(base))
         overlay = SURFACE_DETAIL.get(target)
         secondary = SECONDARY_GROUND_BLENDS.get(name)
+        secondary_detail = None
         prog["secondaryGroundMode"].value = secondary[1] if secondary else 0
         if secondary:
             material, _ = secondary
-            recipe = SURFACE_DETAIL[material]
-            fine, broad, height = surface_detail_scale(recipe, material)
+            secondary_detail = SURFACE_DETAIL[material]
+            fine, broad, height = surface_detail_scale(secondary_detail, material)
             prog["secondaryGroundScale"].value = fine, broad, height
             prog["secondaryGroundColour"].value = SURFACES[material][0]
+            prog["secondaryGroundTint"].value = (
+                surface_detail_tint(secondary_detail, material) or (1.0, 1.0, 1.0)
+            )
             prog["secondaryFineOffset"].value = tuple(frame.offset(fine))
             prog["secondaryBroadOffset"].value = tuple(frame.offset(broad))
             # A blended trail and a wet shore use separate draws.
-            detail_texture(ctx, textures, recipe).use(SHORE_TEXTURE_UNIT)
+            detail_texture(ctx, textures, secondary_detail).use(SHORE_TEXTURE_UNIT)
         prog["beddedDetail"].value = detail in BEDDED_SANDSTONE_DETAILS
         prog["beddedOverlay"].value = overlay in BEDDED_SANDSTONE_DETAILS
         for layer, material in (("detail", detail), ("overlay", overlay)):
@@ -1004,13 +1009,12 @@ def draw_surfaces(
         prog["hasWallRunoff"].value = runoff
         if runoff:
             detail_texture(ctx, textures, WALL_RUNOFF).use(SHORE_TEXTURE_UNIT)
-        woodland_relief = (0.0, 0.0)
-        # Woodland batches can share the auxiliary material slot with shore fields.
-        if not (runoff or shore or secondary) and LEAF_LITTER_DETAIL in (detail, overlay):
-            woodland_relief = (
-                float(detail == LEAF_LITTER_DETAIL), float(overlay == LEAF_LITTER_DETAIL)
-            )
-            detail_texture(ctx, textures, WOODLAND_RELIEF).use(SHORE_TEXTURE_UNIT)
+        woodland_relief = tuple(
+            float(recipe == LEAF_LITTER_DETAIL)
+            for recipe in (detail, overlay, secondary_detail)
+        )
+        if any(woodland_relief):
+            detail_texture(ctx, textures, WOODLAND_RELIEF).use(WOODLAND_RELIEF_TEXTURE_UNIT)
         prog["woodlandReliefLayers"].value = woodland_relief
         prog["hasDetail"].value = detail is not None
         prog["detailFadeM"].value = FINE_DETAIL_FADE_M.get(detail, 0.0)
@@ -1407,6 +1411,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     frame = world.detail_frame
     prog["woodlandReliefSpan"].value = WOODLAND_RELIEF_SPAN_M
     prog["woodlandReliefOffset"].value = tuple(frame.offset(WOODLAND_RELIEF_SPAN_M))
+    prog["woodlandReliefMap"].value = WOODLAND_RELIEF_TEXTURE_UNIT
     prog["wallRunoffSpan"].value = (RUNOFF_WIDTH_M, RUNOFF_DROP_M)
     prog["wallRunoffOffset"].value = tuple(world.detail_frame.offset(RUNOFF_WIDTH_M)[:2])
     prog["wallRunoffWave"].value = (RUNOFF_WAVE_M, RUNOFF_WARP_M)

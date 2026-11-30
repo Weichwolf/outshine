@@ -57,7 +57,12 @@ from outshine.terrain.native_tracks import (
     NATIVE_ROAD,
     NATIVE_TREAD,
 )
-from outshine.terrain.open_trails import DUNE_TRAIL_SHOULDERS, TRAIL_BLEND_TARGETS
+from outshine.terrain.open_trails import (
+    DUNE_TRAIL_SHOULDERS,
+    FINE_GRAVEL,
+    OBSERVED_GRAVEL_TRAIL,
+    TRAIL_BLEND_TARGETS,
+)
 from outshine.terrain.sandstone import (
     FRACTURED_SANDSTONE_DETAIL,
     KORBOUS_FRACTURE_DETAIL,
@@ -135,6 +140,7 @@ DETAIL_SCALES = {
     CYPRESS_LITTER: (CYPRESS_LITTER_SPAN_M, 8.2, 0.009),
     BARK: (1.64, 9.7, 0.021),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
+    FINE_GRAVEL: (DETAIL_SPAN_M, 18.7, 0.012),
     SCREE_DETAIL: (4.72, 37.9, 0.043),
     SALT_ROAD: (5.83, 49.2, 0.072),
     VOLCANIC_GRAVEL_DETAIL: (3.92, 34.7, 0.028),
@@ -309,6 +315,8 @@ SURFACE_DETAIL = {
     "vineyard": "grass",
     "orchard": "grass",
     "unpaved path": "compacted",
+    OBSERVED_GRAVEL_TRAIL: "compacted",
+    FINE_GRAVEL: FINE_GRAVEL,
     **dict.fromkeys(TRAIL_BLEND_TARGETS, "compacted"),
     **dict.fromkeys(DUNE_TRAIL_SHOULDERS.values(), "compacted"),
     "birch forest footpath": "birch forest footpath",
@@ -610,6 +618,21 @@ def crushed_ballast(rng, grain, patches):
     roughness = 0.97 - (0.025 + 0.07 * value) * bevel + 0.02 * grain
     height = bevel * (0.006 + 0.008 * relief + 0.004 * tilt * face - 0.004 * facet)
     return tint, roughness, height + 0.00028 * grain, 0.5 + 0.18 * patches
+
+
+def compacted_gravel(rng, grain, patches):
+    chips, colour, relief, tilt, face, _ = angular_chips(rng, 153)
+    fines = np.tanh(0.73 * grain + 0.34 * patches)
+    pitch_m = DETAIL_SPAN_M / SIZE
+    packing = np.tanh(
+        0.68 * noise(rng, 0.055 / pitch_m) + 0.39 * noise(rng, 0.18 / pitch_m)
+    )
+    chips *= np.clip(0.69 + 0.25 * packing + 0.08 * patches, 0.25, 1)
+    tint = 0.86 + 0.14 * packing + 0.085 * fines + (0.10 + 0.42 * colour) * chips
+    roughness = 0.91 + 0.022 * fines - 0.085 * chips
+    height = chips * (0.0016 + 0.0028 * relief + 0.001 * tilt * face)
+    height += 0.0017 * packing + 0.00038 * fines
+    return tint, roughness, height, 0.50 + 0.13 * np.tanh(patches)
 
 
 def scree_gravel(rng, fine, grain, patches):
@@ -959,6 +982,7 @@ def ground_detail(name):
         SERRA_SANDSTONE_DETAIL,
         BASALT_BANK,
         STONE_COVER,
+        FINE_GRAVEL,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1102,6 +1126,8 @@ def ground_detail(name):
         roughness = 0.94 - 0.11 * stones + 0.02 * fines
         height = 0.0093 * stones + 0.0014 * beds + 0.00046 * fine
         macro = 0.5 + 0.20 * noise(rng, 24)
+    elif name == FINE_GRAVEL:
+        tint, roughness, height, macro = compacted_gravel(rng, grain, patches)
     elif name == BED_MATERIAL:
         silt = np.tanh(0.64 * noise(rng, 31) + 0.35 * patches)
         grains = np.clip(noise(rng, 2.2) + 0.28 * grain - 1.44, 0, 1.4)

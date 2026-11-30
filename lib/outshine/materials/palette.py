@@ -51,7 +51,12 @@ from outshine.terrain.native_tracks import (
     NATIVE_ROAD,
     NATIVE_TREAD,
 )
-from outshine.terrain.open_trails import DUNE_TRAIL_SHOULDERS, TRAIL_BLEND_TARGETS
+from outshine.terrain.open_trails import (
+    DUNE_TRAIL_SHOULDERS,
+    FINE_GRAVEL,
+    OBSERVED_GRAVEL_TRAIL,
+    TRAIL_BLEND_TARGETS,
+)
 from outshine.terrain.sandstone import (
     KORBOUS_SANDSTONE_BLOCK,
     PARACAS_AMBO_DETAIL,
@@ -330,6 +335,7 @@ SURFACES = {
     "alpine myrtle leaves": ((0.091, 0.114, 0.049), 0.65),
     "mojave footpath": ((0.272, 0.213, 0.151), 0.91),
     "forest floor": ((0.098, 0.073, 0.047), 0.91),
+    FINE_GRAVEL: ((0.254, 0.225, 0.181), 0.91),
     ROADSIDE_AGGREGATE: ((0.161, 0.122, 0.079), 0.92),
     "unpaved path": ((0.17, 0.135, 0.095), 0.89),
     "unpaved road": ((0.187, 0.140, 0.089), 0.91),
@@ -386,6 +392,7 @@ SURFACES[SCREE_CLAST] = SURFACES["scree"]
 SURFACES.update({worn: SURFACES[sand] for sand, worn in SAND_WEAR_MATERIALS.items()})
 SURFACES[SAND_ACCESS] = (tuple(0.97 * c for c in SURFACES["sand"][0]), 0.91)
 SURFACES[FOREST_ROADSIDE] = SURFACES["forest floor"]
+SURFACES[OBSERVED_GRAVEL_TRAIL] = SURFACES["unpaved path"]
 SURFACES[NATIVE_ROAD] = SURFACES["ground"]
 SURFACES[NATIVE_TREAD] = (SURFACES["ground"][0], 0.88)
 for soil, road in DRY_ROAD_MATERIALS.items():
@@ -450,6 +457,7 @@ GROUND_BLENDS = {
     "meadow": "forest floor",
     GRASS_BANK: "ground",
     "unpaved path": "forest floor",
+    OBSERVED_GRAVEL_TRAIL: FINE_GRAVEL,
     **TRAIL_BLEND_TARGETS,
     **{
         name: TRAIL_BLEND_TARGETS[material]
@@ -477,6 +485,7 @@ GROUND_BLENDS = {
 SHOULDER_TARGET_BLEND = 1
 TREAD_EDGE_BLEND = 2
 SECONDARY_GROUND_BLENDS = {
+    OBSERVED_GRAVEL_TRAIL: ("forest floor", TREAD_EDGE_BLEND),
     **{
         name: (sand, SHOULDER_TARGET_BLEND)
         for (sand, _), name in DUNE_TRAIL_SHOULDERS.items()

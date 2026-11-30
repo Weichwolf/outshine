@@ -12,6 +12,7 @@ from .ground_surface import (
     ROAD_WIDTH,
     TRAIL_SHOULDER_M,
     at_grade_width,
+    partition_triangles,
     path_material,
     route_area,
     shared_edges,
@@ -37,6 +38,79 @@ GRAVEL_BREAKS_M = (0.16, 0.35)
 TRAIL_TREAD_OFFSET_M = 0.45
 TRAIL_TREAD_MARGIN_M = 0.24
 TRAIL_WEAR_FADE_M = 9.0
+FINE_GRAVEL = "compacted fine gravel"
+OBSERVED_GRAVEL_TRAIL = "observed fine gravel footpath"
+GRAVEL_OBSERVATION_FADE_M = 6.0
+GRAVEL_AXIS_REACH_M = ROAD_WIDTH["path"] * 0.5 + 0.03
+GRAVEL_AXIS_FADE_M = 0.72
+
+
+@dataclass(frozen=True, slots=True)
+class GravelTrail:
+    axis: shapely.Geometry
+    anchor: shapely.Point
+    reach_m: float
+
+    @property
+    def footprint(self):
+        return self.axis.buffer(GRAVEL_AXIS_REACH_M + GRAVEL_AXIS_FADE_M).intersection(
+            self.anchor.buffer(self.reach_m)
+        )
+
+    def weight(self, vertices):
+        xy = shapely.points(np.asarray(vertices)[:, :2])
+        distance = shapely.distance(xy, self.anchor)
+        along = np.clip((self.reach_m - distance) / GRAVEL_OBSERVATION_FADE_M, 0, 1)
+        lateral = shapely.distance(xy, self.axis) - GRAVEL_AXIS_REACH_M
+        across = np.clip(1 - lateral / GRAVEL_AXIS_FADE_M, 0, 1)
+        return along * across
+
+
+def observed_gravel_trails(source, features, observations):
+    """Match observed surface finish to the closest unpaved at-grade path."""
+    if not observations:
+        return ()
+    paths = [
+        geom
+        for geom, tags in features
+        if (
+            tags.get("class") == "path"
+            and at_grade_width(tags) is not None
+            and path_material(tags) == "unpaved path"
+            and geom.geom_type.endswith("LineString")
+        )
+    ]
+    axes = shapely.get_parts(shapely.line_merge(shapely.union_all(paths)))
+    if not len(axes):
+        return ()
+    result = []
+    for record in observations:
+        anchor = shapely.Point(source.metric(record["longitude"], record["latitude"]))
+        reach = float(record["reach_m"])
+        if not np.isfinite(reach) or reach <= GRAVEL_OBSERVATION_FADE_M:
+            raise ValueError("A gravel observation must include its transition distance")
+        distance = shapely.distance(axes, anchor)
+        index = np.argmin(distance)
+        if distance[index] <= 2.0:
+            result.append(GravelTrail(axes[index], anchor, reach))
+    return tuple(result)
+
+
+def gravel_trail_draws(vertices, faces, trails):
+    footprints = [trail.footprint for trail in trails]
+    breaks = [
+        trail.anchor.buffer(trail.reach_m - GRAVEL_OBSERVATION_FADE_M).boundary
+        .intersection(footprint)
+        for trail, footprint in zip(trails, footprints, strict=True)
+    ]
+    return partition_triangles(
+        np.asarray(vertices),
+        np.asarray(faces, dtype=int),
+        np.zeros(len(faces), dtype=int),
+        ("unpaved path", OBSERVED_GRAVEL_TRAIL),
+        {1: shapely.union_all(footprints)},
+        breaks=breaks,
+    )
 
 
 @dataclass(frozen=True, slots=True)

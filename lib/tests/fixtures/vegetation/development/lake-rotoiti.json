@@ -6,6 +6,14 @@
   "vertical_fov_deg": 54,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "lake-rotoiti-sources.json",
+  "gravel_trail_observations": [
+    {
+      "latitude": -41.80679695,
+      "longitude": 172.847907,
+      "reach_m": 24,
+      "source": "https://www.doc.govt.nz/parks-and-recreation/places-to-go/nelson-tasman/places/nelson-lakes-national-park/things-to-do/tracks/lake-rotoiti-kerr-bay-walks/"
+    }
+  ],
   "water_optics": [
     {
       "water_class": "lake",

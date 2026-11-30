@@ -93,8 +93,11 @@ from outshine.terrain.native_tracks import (
 from outshine.terrain.open_trails import (
     DUNE_TRAIL_SHOULDERS,
     DUNE_TRAIL_SURFACES,
+    OBSERVED_GRAVEL_TRAIL,
     OPEN_SOIL_FOOTPATH,
     TRAIL_BLEND_TARGETS,
+    gravel_trail_draws,
+    observed_gravel_trails,
 )
 from outshine.terrain.quartzite import BALDIM_NAMESPACE
 from outshine.terrain.sandstone import (
@@ -504,6 +507,8 @@ def reference_water(source, transport, domain, radius, controls):
 
 
 class ReferenceScene:
+    gravel_trails = ()
+
     def __init__(self, place, config):
         cache = config["source_cache"]
         self.utc = datetime.fromisoformat(place.get("utc", config["utc"]))
@@ -647,6 +652,15 @@ class ReferenceScene:
             local_crossings=crossings,
             local_approaches=approaches,
             connect_bridgeheads=self.bridgeheads,
+        )
+        self.gravel_trails = observed_gravel_trails(
+            self.source,
+            (
+                (geom, tags)
+                for layer, geom, tags in self.source.features
+                if layer == "transportation"
+            ),
+            config.get("gravel_trail_observations", ()),
         )
         self.water_plan = reference_water(
             self.source, self.transport, domain, 250, config.get("water_controls", ())
@@ -1849,6 +1863,24 @@ class ReferenceScene:
         if len(faces):
             yield name, vertices, faces
 
+    def gravel_surfaces(self, vertices, faces):
+        edge = self.local.trail_litter_edges
+        batches = gravel_trail_draws(vertices, faces, self.gravel_trails)
+        for name, points, triangles in batches:
+            points, triangles = track_draw_mesh(points, triangles)
+            litter = (
+                margin_weights(edge, points, TRAIL_SHOULDER_M)
+                if edge is not None
+                else np.zeros(len(points), dtype="f4")
+            )
+            if name == OBSERVED_GRAVEL_TRAIL:
+                gravel = np.maximum.reduce(
+                    [trail.weight(points) for trail in self.gravel_trails]
+                )
+                litter = np.column_stack((gravel, litter)).astype("f4")
+            self.substrate_blends[id(points)] = litter
+            yield name, points, triangles
+
     def local_material(self, name, vertices, faces):
         if name in SHORE_STONE_SURFACES and len(faces) and self.local.shore.contacts:
             points = np.asarray(vertices)
@@ -1971,6 +2003,9 @@ class ReferenceScene:
                 if shoulder.any():
                     yield material, vertices, faces[shoulder]
                     faces = faces[~shoulder]
+        if base == "unpaved path" and self.gravel_trails and len(faces):
+            yield from self.gravel_surfaces(vertices, faces)
+            return
         if (
             base == "grass"
             and self.summit_atlas is None
@@ -2347,6 +2382,11 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if (
+            (name == OBSERVED_GRAVEL_TRAIL or (name == "unpaved path" and self.gravel_trails))
+            and (weights := self.substrate_blends.get(id(vertices))) is not None
+        ):
+            return weights
         if name in SAND_VEGETATION_BLENDS:
             return self.sand_vegetation_margin.sand_fraction(np.asarray(vertices)[:, :2])
         if name == GRASS_BANK:

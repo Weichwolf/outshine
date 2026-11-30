@@ -26,7 +26,9 @@ uniform bool hasDetail;
 uniform bool planarDetail;
 uniform float woodlandReliefSpan;
 uniform vec3 woodlandReliefOffset;
-uniform vec2 woodlandReliefLayers;
+uniform sampler2D woodlandReliefMap;
+uniform vec3 woodlandReliefLayers;
+uniform vec3 secondaryGroundTint;
 uniform bool hasGroundBlend;
 uniform int secondaryGroundMode;
 uniform vec3 secondaryGroundScale;
@@ -452,11 +454,11 @@ void main(){
         dot(vec2(rotation.x,rotation.y),n.xy),
         dot(vec2(-rotation.y,rotation.x),n.xy),n.z);
     float height = 0.;
-    vec2 woodlandHeight = vec2(0.);
-    if (any(greaterThan(woodlandReliefLayers, vec2(0.)))) {
+    vec3 woodlandHeight = vec3(0.);
+    if (any(greaterThan(woodlandReliefLayers, vec3(0.)))) {
       vec3 domain = variedDetailPosition(broadWaveStretch,broadWavePhase,woodlandReliefOffset);
       woodlandHeight = woodlandReliefLayers *
-        texture(shoreMap,vec2(-domain.y,domain.x)/woodlandReliefSpan).r;
+        texture(woodlandReliefMap,vec2(-domain.y,domain.x)/woodlandReliefSpan).r;
     }
     if (hasDetail) {
       vec3 finePoint=detailVaried ? variedDetailPosition(1.,fineWavePhase,detailFineOffset) : point;
@@ -519,8 +521,10 @@ void main(){
           vec3 secondaryBroad = variedDetailPosition(broadWaveStretch,broadWavePhase,secondaryBroadOffset);
           vec4 sediment = texture(shoreMap,detailCoordinates(objectNormal,secondaryFine)/secondaryGroundScale.x);
           float deposit = texture(shoreMap,detailCoordinates(objectNormal,secondaryBroad)/secondaryGroundScale.y).a;
-          secondarySurface = vec4(secondaryGroundColour * sediment.r * (1.68 + .64 * deposit), sediment.g);
-          secondaryHeight = (sediment.b-.5) * secondaryGroundScale.z;
+          vec3 albedo = secondaryGroundColour * sediment.r * (1.68 + .64 * deposit) *
+                        mix(vec3(1.),secondaryGroundTint,sediment.a);
+          secondarySurface = vec4(albedo, sediment.g);
+          secondaryHeight = (sediment.b-.5) * secondaryGroundScale.z + woodlandHeight.z;
           secondaryWeight = pow(smoothstep(0.,1.,secondaryBlendWeight),1.35 - .70 * sediment.a);
         }
         if (secondaryGroundMode == kBlendShoulderTarget) {
