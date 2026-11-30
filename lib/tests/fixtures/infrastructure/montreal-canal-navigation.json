@@ -1,0 +1,23 @@
+{
+  "cases": ["na-montreal-canal-2"],
+  "water_bridge_profiles": [
+    {
+      "osm_way": {
+        "id": 1241234523,
+        "version": 3,
+        "tags": {"man_made": "bridge", "bridge:structure": "truss"}
+      },
+      "navigation": {
+        "waterway_id": 121548868,
+        "width_m": 11.0,
+        "headroom_m": 2.44
+      },
+      "references": [
+        "https://www.openstreetmap.org/way/1241234523/history/3",
+        "https://www.openstreetmap.org/way/121548868/history/14",
+        "https://parks.canada.ca/lhn-nhs/qc/canallachine/visit/cartes-maps/schema-navigation-diagram.aspx",
+        "https://parks.canada.ca/lhn-nhs/qc/canallachine/visit/cartes-maps/technique-technical"
+      ]
+    }
+  ]
+}
