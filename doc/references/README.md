@@ -183,6 +183,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   wasserbeeinflusstem Boden.
   [GEUS-Bericht 2006/88, Teil 3, S. 18–22](https://data.geus.dk/pure-pdf/26503_GEUS_R_2006_88_opt.pdf)
 
+- **Arktische Bodenbedeckung und Feuchtegradienten**. CALU unterscheidet
+  im 10-m-Raster Feuchtgebiete, Vegetationswuchsformen und teilweise
+  kahle Standorte. Feldaufnahmen stützen die Interpretation der Klassen.
+  Der Datensatz dient als Vergleichsquelle für räumliche Feuchte- und
+  Deckungswechsel bei gleicher WorldCover-Klasse.
+  [Bartsch et al., Methode und Klassenlegende](vegetation/ecography/2024-bartsch-circumarctic-land-cover-excerpt.pdf) ([DOI](https://doi.org/10.5194/hess-28-2421-2024), Auszug S. 2421, 2426 und 2429, CC BY 4.0) ·
+  [CALU v2 und Produktleitfaden](https://doi.org/10.5281/zenodo.14235736) (Datensatz CC BY-NC-ND 4.0)
+
 - **Subtropische Inselvegetation auf Lord Howe Island**. Die
   NSW-Gesellschaftsbeschreibungen verorten Kentia-Palmenwälder auf kalkhaltigem
   Küstensubstrat und beschreiben Bestände mit *Pandanus forsteri* samt

@@ -1259,7 +1259,8 @@
       "habitat_references": [
         "https://whc.unesco.org/en/list/1149/",
         "https://data.geus.dk/pure-pdf/26503_GEUS_R_2006_88_opt.pdf",
-        "https://isfjordscentret.gl/en/experiences/hiking/"
+        "https://isfjordscentret.gl/en/experiences/hiking/",
+        "https://doi.org/10.5281/zenodo.14235736"
       ],
       "checks": [
         "Compare the treeless mosaic of dwarf-shrub heath, wet meadow and rock from the photographed valley station and neighboring heath.",
