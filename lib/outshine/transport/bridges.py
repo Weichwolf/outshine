@@ -25,6 +25,7 @@ from outshine.transport.balanced_cantilever import (
 )
 from outshine.transport.bridge_junctions import bridge_routes, route_with_banks
 from outshine.transport.bridge_truss import draw_open_truss
+from outshine.transport.bridgehead_recipe import BridgeheadRecipe
 from outshine.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.transport.road_grades import GRADE_LIMITS
 from outshine.transport.route_graph import NON_PUBLIC
@@ -322,6 +323,7 @@ class WaterCrossing:
     steps: SteppedBridge | None = None
     walk_surfaces: tuple[tuple[str, shapely.Geometry], ...] = ()
     cantilever: BalancedCantilever | None = None
+    road_access: BridgeheadRecipe | None = None
 
     @property
     def requires_bank_fit(self):
@@ -621,6 +623,7 @@ def plan_water_crossings(
             outline_id=outline_id,
             stair_route=stairs,
             cantilever=cantilever,
+            road_access=profile.road_access if cantilever is not None else None,
             walk_surfaces=_sidewalk_surfaces(
                 footprint, span, paved, sidewalks[level], endpoints["pedestrian"]
             )
@@ -802,7 +805,15 @@ def draw_stair_abutments(meshes, crossing, dry, frame, underside, height):
 
 
 def draw_water_crossings(
-    meshes, crossings, water, height, approaches=(), *, walk_edges=None
+    meshes,
+    crossings,
+    water,
+    height,
+    approaches=(),
+    *,
+    walk_edges=None,
+    deck_limits=None,
+    road_seats=None,
 ):
     covered = defaultdict(list)
     for crossing in crossings:
@@ -810,6 +821,10 @@ def draw_water_crossings(
         pavement = shapely.union_all(
             [crossing.pavement, *(a.deck_contact for a in approaches if a.span is span)]
         )
+        limits = None if deck_limits is None else deck_limits.get(crossing.outline_id)
+        if limits is not None:
+            footprint = footprint.intersection(limits)
+            pavement = pavement.intersection(limits)
         thickness = crossing.thickness
         if crossing.steps is None:
             slab(
@@ -827,6 +842,8 @@ def draw_water_crossings(
         else:
             draw_stepped_bridge(meshes, crossing, water, height)
         access = () if walk_edges is None else walk_edges.get(id(span), ())
+        if road_seats is not None:
+            access = (*access, *road_seats.get(crossing.outline_id, ()))
         if crossing.bank_contact is not None:
             access = (*access, crossing.bank_contact)
         if (
@@ -843,6 +860,8 @@ def draw_water_crossings(
                     cantilever_deck_outline(span, crossing.cantilever)
                 )
             )
+            if limits is not None:
+                guard_outline = guard_outline.intersection(limits)
             edge_guards(
                 meshes,
                 guard_outline,
@@ -856,7 +875,13 @@ def draw_water_crossings(
             covered[crossing.layer].append(footprint)
             continue
         if crossing.cantilever is not None:
-            draw_cantilever_steel(meshes, span, crossing.cantilever, thickness)
+            draw_cantilever_steel(
+                meshes,
+                span,
+                crossing.cantilever,
+                thickness,
+                approaches_owned=limits is not None,
+            )
             for pier in cantilever_foundations(span, crossing.cantilever):
                 xy = np.asarray(pier.centroid.coords)
                 bed = height(xy)[0]

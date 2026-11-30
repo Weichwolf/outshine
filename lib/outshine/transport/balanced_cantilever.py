@@ -103,11 +103,13 @@ def _stations(span, design):
     return towers, tips, np.r_[0, *[bay[1:] for bay in bays]]
 
 
-def draw_cantilever_steel(meshes, span, design, thickness):
+def draw_cantilever_steel(meshes, span, design, thickness, *, approaches_owned=False):
     centre = span.length / 2
     lateral = span.direction[::-1] * [-1, 1]
     transverse = np.r_[lateral, 0.0]
     towers, tips, stations = _stations(span, design)
+    if approaches_owned:
+        stations = stations[(stations >= towers[0]) & (stations <= towers[1])]
     tower_top = design.tower_height_m - thickness
     half_band = design.steel_band / 2
     seat = design.footway_inset - half_band

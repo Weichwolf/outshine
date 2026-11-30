@@ -8,13 +8,12 @@ from outshine.terrain.lattice import lattice
 from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.road_bridge_networks import face_height, surface_overlay
 from outshine.transport.road_bridges import BridgeGround
-from outshine.transport.viaducts import SLAB_DEPTH
-
-from lib.tests.experiments.stacked_road_profiles import (
+from outshine.transport.stacked_road_profiles import (
     RoadOpening,
     RoadSurface,
     fit_stacked_road_profiles,
 )
+from outshine.transport.viaducts import SLAB_DEPTH
 
 
 class StackedRoadProfilesTest(unittest.TestCase):
