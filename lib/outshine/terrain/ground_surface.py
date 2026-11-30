@@ -77,6 +77,10 @@ def path_material(props):
     return "sidewalk"
 
 
+def carriageway_material(props):
+    return "unpaved road" if props.get("surface") in UNPAVED_SURFACES else "road"
+
+
 def clip_route_areas(areas, domain, *, grid_size=None):
     clipped = shapely.union_all(areas, grid_size=grid_size).intersection(
         domain, grid_size=grid_size
@@ -205,12 +209,9 @@ def at_grade_routes(
             and width * focal < 0.85 * geom.distance(shapely.Point(0, 0))
         ):
             continue
-        if kind == "path":
-            material = path_material(props)
-        elif props.get("surface") in UNPAVED_SURFACES:
-            material = "unpaved road"
-        else:
-            material = "road"
+        material = (
+            path_material(props) if kind == "path" else carriageway_material(props)
+        )
         if geom.geom_type.endswith("LineString"):
             for part in shapely.get_parts(geom):
                 if part.is_empty:
