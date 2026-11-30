@@ -20,7 +20,7 @@ from outshine.transport.rail_arch import (
     RailArch,
     draw_rail_arch,
 )
-from outshine.transport.rail_deck_supports import FRAME_REACH_M, support_footprints
+from outshine.transport.rail_deck_supports import FRAME_SPAN_M, support_footprints
 from outshine.transport.rail_hardware import (
     RAIL_TOP_ABOVE_BED,
     RailRecipe,
@@ -546,7 +546,7 @@ def plan_elevated_rail(
         ]
         frame_domain = None
         if crossed:
-            scope = footprint.buffer(FRAME_REACH_M + 2)
+            scope = footprint.buffer(FRAME_SPAN_M + 2)
             neighbours = [buildings[i] for i in structures.query(scope, "intersects")]
             pier_routes = [
                 *(

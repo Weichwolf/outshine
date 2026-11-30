@@ -7,7 +7,7 @@ from .rail_arch import arch_bearings, plan_rail_arch
 
 SUPPORT_SPACING = 36.0
 SUPPORT_RADIUS = 0.75
-FRAME_REACH_M = 10.0
+FRAME_SPAN_M = 20.0
 
 
 def support_rows(stations, candidates):
@@ -31,7 +31,11 @@ def _portal_frames(xy, across, candidates, occupied, domain):
     for row, possible in zip(candidates, valid, strict=True):
         left = np.flatnonzero(possible & (across < -SUPPORT_RADIUS))
         right = np.flatnonzero(possible & (across > SUPPORT_RADIUS))
-        if not len(left) or not len(right):
+        if (
+            not len(left)
+            or not len(right)
+            or across[right[0]] - across[left[-1]] > FRAME_SPAN_M
+        ):
             continue
         feet = xy[row, [left[-1], right[0]]]
         beam = shapely.LineString(feet).buffer(SUPPORT_RADIUS, cap_style="square")
@@ -58,7 +62,7 @@ def support_footprints(footprint, spine, occupied, water, tracks, *, frame_domai
     )
     lateral = (after - before)[:, ::-1] * [-1, 1]
     lateral /= np.linalg.norm(lateral, axis=1)[:, None]
-    across = np.arange(-FRAME_REACH_M, FRAME_REACH_M + 0.5, 0.5)
+    across = np.arange(-FRAME_SPAN_M / 2, FRAME_SPAN_M / 2 + 0.5, 0.5)
     xy = centres[:, None, :] + across[None, :, None] * lateral[:, None, :]
     allowed = footprint.buffer(-SUPPORT_RADIUS).difference(
         occupied.buffer(SUPPORT_RADIUS)
@@ -90,8 +94,16 @@ def support_footprints(footprint, spine, occupied, water, tracks, *, frame_domai
             else []
         )
         if not selected and frame_domain is not None:
+            frame_across = np.arange(-FRAME_SPAN_M, FRAME_SPAN_M + 0.5, 0.5)
+            frame_xy = (
+                centres[:, None, :] + frame_across[None, :, None] * lateral[:, None, :]
+            )
             frames = _portal_frames(
-                xy, across, np.flatnonzero(~clear.any(axis=1)), occupied, frame_domain
+                frame_xy,
+                frame_across,
+                np.flatnonzero(~clear.any(axis=1)),
+                occupied,
+                frame_domain,
             )
             merged = np.union1d(candidates, np.fromiter(frames, dtype=int))
             if _support_endpoints(stations, merged, spine.length):
