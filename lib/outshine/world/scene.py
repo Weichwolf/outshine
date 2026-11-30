@@ -860,6 +860,7 @@ class ReferenceScene:
                 and self.sand.tread_transition_m is not None
             ),
             dryland_tracks=self.native_road_material in DRY_TREAD_MATERIALS,
+            trail_track_observations=config.get("trail_track_observations", ()),
             sand_area=self.sand_area,
             substrate_breaks=substrate_breaks,
             woodland_prior=self.woodland_prior,
@@ -1765,7 +1766,7 @@ class ReferenceScene:
         vertices, _ = self.local["unpaved path"]
         xy = np.asarray(vertices)[:, :2]
         wear = patch_density(self.source, xy, self.canopy_seed ^ 0x246B, scale=0.68)
-        shoulders = self.local.trail_shoulders
+        shoulders = self.local.trail_shoulders or {}
         turf = (
             pasture_trail_turf(self.open_cover, xy, self.canopy_seed)
             if self.wood_pasture_atlas is not None and OPEN_SOIL_FOOTPATH in shoulders
@@ -1777,6 +1778,10 @@ class ReferenceScene:
             )
             for material, shoulder in shoulders.items()
         }
+        for track in self.local.paired_trails:
+            _, turf, confidence = track.fields(self.source, xy)
+            base = weights.setdefault(OPEN_SOIL_FOOTPATH, np.zeros(len(xy), dtype="f4"))
+            base += (turf - base) * confidence
         if self.sand_vegetation_margin is None:
             return weights
         sand = self.sand_vegetation_margin.sand_fraction(xy)
@@ -1938,7 +1943,9 @@ class ReferenceScene:
                             else self.sand.sand
                         )
                     yield material, vertices, triangles[sandy]
-        if name == "unpaved path" and self.local.trail_shoulders and len(faces):
+        if name == "unpaved path" and len(faces) and (
+            self.local.trail_shoulders or self.local.paired_trails
+        ):
             faces = np.asarray(faces, dtype=int).reshape(-1, 3)
             for material, weights in self.trail_blends.items():
                 coverage = weights if weights.ndim == 1 else weights[:, 0]

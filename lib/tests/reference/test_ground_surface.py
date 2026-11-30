@@ -44,7 +44,12 @@ from outshine.terrain.native_tracks import (
     NATIVE_TREAD,
     TYRE_OFFSET_M,
 )
-from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH, TRAIL_BLEND_TARGETS
+from outshine.terrain.open_trails import (
+    OPEN_SOIL_FOOTPATH,
+    TRAIL_BLEND_TARGETS,
+    TRAIL_TREAD_OFFSET_M,
+    paired_trails,
+)
 from outshine.terrain.volcanic import (
     BASALT_FORM,
     BASALT_GROUND,
@@ -62,6 +67,68 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_recorded_wear_relief_preserves_path_width_and_crossing(self):
+        axis = LineString([(-38, 0), (0, 0), (38, 0)])
+        paved = LineString([(11, -30), (11, 30)])
+        origin = np.array([-43.59, -19.38])
+        metres = np.array([105_000.0, 111_000.0])
+        tags = {"class": "path", "subclass": "path", "surface": "unpaved"}
+        source = SimpleNamespace(
+            lon=origin[0],
+            lat=origin[1],
+            metres=metres,
+            height=lambda xy: xy @ (0.03, 0.016),
+            features=[
+                ("transportation", axis, tags),
+                (
+                    "transportation",
+                    paved,
+                    {"class": "path", "subclass": "footway", "surface": "paved"},
+                ),
+            ],
+        )
+        observation = {"longitude": origin[0], "latitude": origin[1], "reach_m": 24}
+        baseline = assemble(source, 33)
+        site = assemble(source, 33, trail_track_observations=[observation])
+        (wear,) = site.paired_trails
+        lateral = TRAIL_TREAD_OFFSET_M
+        samples = np.array(
+            [[0, -lateral], [0, 0], [0, lateral], [0, 0.9], [29, lateral]]
+        )
+        expected = source.height(samples)
+        sampled = indexed_surface_elevations(site["unpaved path"])(samples)
+        np.testing.assert_allclose(
+            sampled - expected, [-0.027, 0, -0.027, 0, 0], atol=1e-6
+        )
+        depth, turf, confidence = wear.fields(source, samples)
+        np.testing.assert_array_equal(turf[[0, 1, 2]], [0, 1, 0])
+        self.assertEqual(confidence[-1], 0)
+        self.assertTrue(wear.regrowth().contains(Point(0, 0)))
+        self.assertFalse(wear.regrowth().intersects(Point(0, lateral)))
+        self.assertFalse(wear.footprint.intersects(Point(11, 0)))
+        footway = np.array([[11, -lateral], [11, 0], [11, lateral]])
+        np.testing.assert_allclose(
+            indexed_surface_elevations(site["sidewalk"])(footway),
+            indexed_surface_elevations(baseline["sidewalk"])(footway),
+            atol=1e-6,
+        )
+        shift = np.array([-3.7, 5.2])
+        lon, lat = origin + shift / metres
+        relocated = SimpleNamespace(lon=lon, lat=lat, metres=metres)
+        (same_wear,) = paired_trails(
+            relocated,
+            [(translate(axis, *(-shift)), tags)],
+            translate(wear.footprint, *(-shift)),
+            [observation],
+            Polygon(),
+        )
+        interior = samples[:3]
+        np.testing.assert_allclose(
+            same_wear.fields(relocated, interior - shift),
+            np.stack((depth, turf, confidence))[:, :3],
+            atol=1e-8,
+        )
+
     def test_paved_forest_margin_reuses_solved_terrain_and_respects_sidewalk(self):
         road = LineString([(-23, 0), (23, 0)])
         sidewalk = LineString([(-23, -4.15), (23, -4.15)])
