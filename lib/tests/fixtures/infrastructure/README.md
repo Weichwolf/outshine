@@ -55,6 +55,8 @@ The paved Denver ford preserves its at-grade walking and cycling connections.
 Its pinned crossing has no overlap with a mapped water surface.
 The wet Kyoto case uses a crossing split across two tiles and checks both bank
 joins, the submerged paved width and the independent river surface.
+The Otira `contexts` entry supplies pinned sources up to both rail portals for
+the two existing development crops. It adds no new acceptance sites.
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
