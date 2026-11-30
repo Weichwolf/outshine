@@ -1,4 +1,4 @@
-"""Blend footpath shoulders into the mapped ground at their edges."""
+"""Blend footpath shoulders and resolve recorded wear within unpaved paths."""
 
 from dataclasses import dataclass
 
@@ -6,9 +6,17 @@ import numpy as np
 import shapely
 
 from outshine.materials.aeolian_sand import SAND_PROFILES
+from outshine.vegetation.plant_sites import patch_density
 
-from .ground_surface import TRAIL_SHOULDER_M, shared_edges
-from .native_tracks import native_footpaths
+from .ground_surface import (
+    ROAD_WIDTH,
+    TRAIL_SHOULDER_M,
+    at_grade_width,
+    path_material,
+    route_area,
+    shared_edges,
+)
+from .native_tracks import NATIVE_SURFACES, native_footpaths
 
 OPEN_SOIL_FOOTPATH = "footpath on mineral soil"
 TRAIL_BLEND_TARGETS = {
@@ -26,6 +34,96 @@ DUNE_TRAIL_SHOULDERS = {
 DUNE_TRAIL_SURFACES = frozenset(DUNE_TRAIL_SHOULDERS.values())
 NATIVE_BREAKS_M = (0.34, 0.74)
 GRAVEL_BREAKS_M = (0.16, 0.35)
+TRAIL_TREAD_OFFSET_M = 0.45
+TRAIL_TREAD_MARGIN_M = 0.24
+TRAIL_WEAR_FADE_M = 9.0
+
+
+@dataclass(frozen=True, slots=True)
+class PairedTrail:
+    footprint: shapely.Geometry
+    treads: shapely.Geometry
+    observation: shapely.Point
+    reach_m: float
+
+    def breaks(self):
+        return (
+            self.footprint.boundary,
+            self.treads.intersection(self.footprint),
+            self.treads.buffer(0.11).boundary.intersection(self.footprint),
+            self.treads.buffer(TRAIL_TREAD_MARGIN_M).boundary.intersection(
+                self.footprint
+            ),
+        )
+
+    def regrowth(self):
+        return self.footprint.difference(
+            self.treads.buffer(TRAIL_TREAD_MARGIN_M + 0.025)
+        )
+
+    def influence(self, points):
+        distance = shapely.distance(points, self.observation)
+        fade = np.clip((self.reach_m - distance) / TRAIL_WEAR_FADE_M, 0, 1)
+        return fade**2 * (3 - 2 * fade)
+
+    def fields(self, source, xy):
+        """Return depression, turf fraction and observation weight at world positions."""
+        depression, turf, weight = np.zeros((3, len(xy)))
+        inside = shapely.intersects_xy(self.footprint, *xy.T)
+        points = shapely.points(xy[inside])
+        distance = shapely.distance(points, self.treads)
+        variation = patch_density(source, xy[inside], 0xCF0, scale=0.64)
+        width = 0.16 + 0.08 * variation
+        tread = np.clip((width - distance) / (width - 0.055), 0, 1)
+        tread = tread**2 * (3 - 2 * tread)
+        weight[inside] = self.influence(points)
+        edge = np.clip(shapely.distance(points, self.footprint.boundary) / 0.11, 0, 1)
+        depression[inside] = -0.027 * tread * edge * weight[inside]
+        turf[inside] = 1 - tread
+        return depression, turf, weight
+
+
+def paired_trails(source, features, path, observations, reserved):
+    """Match photographed paired wear to a nearby native, at-grade path."""
+    axes = [
+        geometry
+        for geometry, tags in features
+        if tags.get("class") == "path"
+        and not tags.get("brunnel")
+        and at_grade_width(tags) is not None
+        and path_material(tags) == "unpaved path"
+        and tags.get("surface") in NATIVE_SURFACES | {None}
+        and geometry.geom_type.endswith("LineString")
+    ]
+    axes = shapely.get_parts(shapely.line_merge(shapely.union_all(axes)))
+    if not len(axes):
+        return ()
+    usable = path.difference(reserved)
+    results = []
+    for observation in observations:
+        lonlat = np.array([observation["longitude"], observation["latitude"]])
+        point = shapely.Point((lonlat - [source.lon, source.lat]) * source.metres)
+        distances = shapely.distance(axes, point)
+        closest = np.argmin(distances)
+        if distances[closest] > 12.0:
+            continue
+        axis = axes[closest]
+        reach = float(observation["reach_m"])
+        window = point.buffer(reach, quad_segs=16)
+        footprint = (
+            route_area(axis, ROAD_WIDTH["path"])
+            .intersection(usable)
+            .intersection(window)
+        )
+        if footprint.area > 0:
+            treads = shapely.union_all(
+                [
+                    shapely.offset_curve(axis, offset)
+                    for offset in (-TRAIL_TREAD_OFFSET_M, TRAIL_TREAD_OFFSET_M)
+                ]
+            )
+            results.append(PairedTrail(footprint, treads, point, reach))
+    return tuple(results)
 
 
 @dataclass(frozen=True, slots=True)

@@ -551,6 +551,19 @@ def cerrado_turf(cover, surfaces, eye, seed):
         recovery = tracks.plantable_ground()
         apply_track_regrowth(tracks, cover.source, xy, density, True, seed)
         materials += ("unpaved road",)
+    paired = getattr(surfaces, "paired_trails", ())
+    if paired:
+        verges = [trail.regrowth() for trail in paired]
+        strength = np.zeros(len(xy))
+        for trail, verge in zip(paired, verges, strict=True):
+            growing = shapely.intersects_xy(verge, *xy.T)
+            influence = trail.influence(shapely.points(xy[growing]))
+            strength[growing] = np.maximum(strength[growing], influence)
+        verge = shapely.union_all(verges)
+        growing = shapely.intersects_xy(verge, *xy.T)
+        density[growing] = np.maximum(0.62, density[growing]) * strength[growing]
+        recovery = verge if recovery is None else recovery.union(verge)
+        materials += ("unpaved path",)
     distance = np.linalg.norm(xy - centre, axis=1)
     fade = np.clip((reach - distance) / 11, 0, 1)
     present = marks[:, 2] < density * fade**2 * (3 - 2 * fade)

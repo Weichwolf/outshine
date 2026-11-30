@@ -6,6 +6,13 @@
   "vertical_fov_deg": 54,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "cipo-sources.json",
+  "trail_track_observations": [
+    {
+      "latitude": -19.3788267,
+      "longitude": -43.5927129,
+      "reach_m": 47
+    }
+  ],
   "places": [
     {
       "id": "Cipo-Near",

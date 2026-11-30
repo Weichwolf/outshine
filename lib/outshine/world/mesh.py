@@ -86,7 +86,7 @@ from outshine.terrain.native_tracks import (
     native_tracks,
     sandy_tracks,
 )
-from outshine.terrain.open_trails import trail_shoulders
+from outshine.terrain.open_trails import paired_trails, trail_shoulders
 from outshine.terrain.wall_ground import WallGround
 from outshine.transport.bridge_approach import earthwork_meshes
 from outshine.transport.bridge_banks import (
@@ -225,6 +225,7 @@ class Meshes(dict):
     rail_deck_hardware = frozenset()
     trail_litter_edges = None
     trail_shoulders = None
+    paired_trails = ()
     forest_road_contacts = None
     sidewalk_terrain_edges = None
     mineral_trail_edges = None
@@ -828,6 +829,7 @@ def ground_surfaces(
     native_dirt=False,
     native_trails=False,
     dryland_tracks=False,
+    trail_track_observations=(),
     sand_area=None,
     substrate_breaks=(),
     woodland_prior=None,
@@ -1997,7 +1999,7 @@ def ground_surfaces(
         if not clipped.is_empty:
             breaks.append(clipped)
     trail = roads["unpaved path"]
-    if blend_open_trails and not trail.is_empty:
+    if (blend_open_trails or trail_track_observations) and not trail.is_empty:
         reserved = shapely.union_all(
             [
                 extent.boundary,
@@ -2010,15 +2012,22 @@ def ground_surfaces(
                 *(() if sand_area is None or blend_dune_trails else (sand_area,)),
             ]
         )
-        meshes.trail_shoulders = trail_shoulders(
-            trail,
-            paved,
-            reserved,
-            vegetation,
-            sand=sand_area if blend_dune_trails else None,
-        )
-        for shoulder in meshes.trail_shoulders.values():
-            breaks.extend(shoulder.breaks(trail))
+        if blend_open_trails:
+            meshes.trail_shoulders = trail_shoulders(
+                trail,
+                paved,
+                reserved,
+                vegetation,
+                sand=sand_area if blend_dune_trails else None,
+            )
+            for shoulder in meshes.trail_shoulders.values():
+                breaks.extend(shoulder.breaks(trail))
+        if trail_track_observations:
+            meshes.paired_trails = paired_trails(
+                source, transport, trail, trail_track_observations, reserved
+            )
+            for tracked in meshes.paired_trails:
+                breaks.extend(tracked.breaks())
     if blend_mineral_trails or sand_area is not None:
         occupied = shapely.union_all(
             [
@@ -2125,6 +2134,13 @@ def ground_surfaces(
                 if building_stamps is not None:
                     terrain[:, 2] = building_stamps.heights(terrain)
                 terrain = shore.deform(source, terrain)
+            if name == "unpaved path" and meshes.paired_trails:
+                terrain[:, 2] += np.minimum.reduce(
+                    [
+                        track.fields(source, terrain[:, :2])[0]
+                        for track in meshes.paired_trails
+                    ]
+                )
             triangles = inverse.reshape(-1, 3)
             meshes.add(name, terrain, triangles)
             if name == "road" and len(ground_paint):
@@ -2232,6 +2248,7 @@ def assemble(
     native_dirt=False,
     native_trails=False,
     dryland_tracks=False,
+    trail_track_observations=(),
     sand_area=None,
     substrate_breaks=(),
     woodland_prior=None,
@@ -2558,6 +2575,7 @@ def assemble(
         native_dirt=native_dirt,
         native_trails=native_trails,
         dryland_tracks=dryland_tracks,
+        trail_track_observations=trail_track_observations,
         sand_area=sand_area,
         substrate_breaks=substrate_breaks,
         woodland_prior=woodland_prior,

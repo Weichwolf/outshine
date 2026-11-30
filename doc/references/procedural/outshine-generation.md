@@ -137,6 +137,13 @@ On unpaved paths that cross a substrate boundary, grade the tread along
 the solved route. Across the route, blend the worn surface into the same
 soil, sand and cover that the neighbouring terrain uses.
 
+When a dated survey or photograph shows paired wear on a route mapped as a
+single unpaved path, derive two shallow treads within the solved width. Use
+the same cross-section for terrain relief, material coverage and the reserve
+for low plants. Let the observation fade out along the route and preserve
+mapped crossings and clearances. Keep the width and depth of inferred
+wear in the recipe provenance.
+
 Check bare substrates from walking height in grazing light and from a
 distance that resolves the larger relief. Check that surface normals and
 shadows show the expected structure. Preserve locally smooth surfaces
