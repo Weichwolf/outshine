@@ -128,7 +128,6 @@ from outshine.vegetation.eurasian_steppe import (
 )
 from outshine.vegetation.grass_cover import blades
 from outshine.vegetation.kelp import kelp_meshes
-from outshine.vegetation.kelp_detail import KelpDetail
 from outshine.vegetation.kinabalu import (
     KINABALU_ECOREGION,
     sheltered_sites,
@@ -189,6 +188,7 @@ from outshine.vegetation.open_cover import (
 )
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.plants.macrocystis._detail import KelpDetail
 from outshine.vegetation.plants.sequoia.sempervirens import RADIUS as REDWOOD_RADIUS
 from outshine.vegetation.plants.sequoia.sempervirens import REDWOOD_TAXON
 from outshine.vegetation.redwood import (

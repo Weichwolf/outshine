@@ -9,9 +9,6 @@ from outshine.vegetation.woodland_shrubs import shrub_mesh
 
 MULLER_OAK_TAXON = "outshine:taxon:wcvp:172316"
 MULLER_OAK_PROFILE = "mojave-muller-oak-1"
-MULLER_OAK_UNITS = frozenset(
-    ("JOTR-2012:10032", "JOTR-2012:10161", "JOTR-2012:21230", "JOTR-2012:21234")
-)
 
 
 @cache

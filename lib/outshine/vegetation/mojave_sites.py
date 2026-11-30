@@ -11,19 +11,16 @@ from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.plants.coleogyne.ramosissima import (
     BLACKBRUSH_PROFILE,
     BLACKBRUSH_TAXON,
-    BLACKBRUSH_UNITS,
     blackbrush,
 )
 from outshine.vegetation.plants.pinus.monophylla import (
     PINYON_PROFILE,
     PINYON_TAXON,
-    PINYON_UNITS,
     pinyon,
 )
 from outshine.vegetation.plants.quercus.cornelius_mulleri import (
     MULLER_OAK_PROFILE,
     MULLER_OAK_TAXON,
-    MULLER_OAK_UNITS,
     muller_oak,
 )
 from outshine.vegetation.plants.yucca.brevifolia import JOSHUA_PROFILE, JOSHUA_TAXON
@@ -33,6 +30,14 @@ from outshine.vegetation.plants.yucca.schidigera import (
 )
 from outshine.vegetation.woodland_sites import spaced_sites
 from outshine.vegetation.yuccas import yucca_geometry
+
+BLACKBRUSH_UNITS = frozenset(
+    ("JOTR-2012:10025", "JOTR-2012:10032", "JOTR-2012:13012", "JOTR-2012:29032")
+)
+PINYON_UNITS = frozenset(("JOTR-2012:10160", "JOTR-2012:10161"))
+MULLER_OAK_UNITS = frozenset(
+    ("JOTR-2012:10032", "JOTR-2012:10161", "JOTR-2012:21230", "JOTR-2012:21234")
+)
 
 YUCCA_POPULATIONS = (
     (JOSHUA_TAXON, JOSHUA_PROFILE, 215.0, 3.7, 0.009, 0x458A),

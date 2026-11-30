@@ -2,8 +2,10 @@
 
 import copy
 import unittest
+from importlib.resources import files
 
 from outshine.vegetation import SpeciesCatalog, load_species_catalog
+from outshine.vegetation.plants.macrocystis import pyrifera
 from outshine.vegetation.species_catalog import species_catalog_digest
 
 
@@ -102,8 +104,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 62)
-        self.assertEqual(len(catalog.aliases), 68)
+        self.assertEqual(len(catalog.records), 64)
+        self.assertEqual(len(catalog.aliases), 70)
         self.assertEqual(
             catalog.aliases["Acacia tortilis"], catalog.aliases["Vachellia tortilis"]
         )
@@ -140,7 +142,9 @@ class SpeciesCatalogTests(unittest.TestCase):
             catalog.aliases["Rhus aromatica var. aromatica"],
         )
         pond_cypress = catalog.aliases["Taxodium ascendens"]
-        self.assertEqual(pond_cypress, catalog.aliases["Taxodium distichum var. imbricarium"])
+        self.assertEqual(
+            pond_cypress, catalog.aliases["Taxodium distichum var. imbricarium"]
+        )
         self.assertEqual(catalog.records[pond_cypress]["rank"], "Variety")
         self.assertIn(pond_cypress, catalog.candidate_ids(("FLA",)))
         self.assertTrue(
@@ -151,6 +155,26 @@ class SpeciesCatalogTests(unittest.TestCase):
         )
         self.assertEqual(catalog.document["source"]["license"], "CC-BY-3.0")
         self.assertEqual(catalog.document["source"]["version"], "16")
+
+    def test_recipe_paths_follow_accepted_binomials(self):
+        taxa = (
+            row["scientific_name"].split()[:2]
+            for row in load_species_catalog().records.values()
+        )
+        accepted = {
+            (genus.lower(), species.lower().replace("-", "_"))
+            for genus, species in taxa
+        }
+        self.assertEqual(pyrifera.TAXON_ID, "outshine:taxon:worms:232231")
+        accepted.add(("macrocystis", "pyrifera"))
+        for genus in files("outshine.vegetation.plants").iterdir():
+            if not genus.is_dir() or genus.name.startswith("_"):
+                continue
+            for module in genus.iterdir():
+                if module.name.endswith(".py") and not module.name.startswith("_"):
+                    recipe = genus.name, module.name.removesuffix(".py")
+                    with self.subTest(recipe=recipe):
+                        self.assertIn(recipe, accepted)
 
 
 if __name__ == "__main__":

@@ -28,6 +28,8 @@ from outshine.vegetation.japanese_open_ground import (
 )
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_sites
+from outshine.vegetation.plants.bouteloua import breviseta
+from outshine.vegetation.plants.sporobolus import airoides
 
 OPEN_COVER = {"grass", "meadow", "scrub"}
 OPEN_SURFACES = ("ground", "grass", "meadow")
@@ -51,12 +53,12 @@ CHIHUAHUAN_DESERT = 428
 WHITE_SANDS_GRASS = (
     (
         GYP_GRAMA,
-        "outshine:taxon:wcvp:399410",
+        breviseta.TAXON_ID,
         frozenset(("WHSA-VMI:1A", "WHSA-VMI:2A", "WHSA-VMI:2B", "WHSA-VMI:2C")),
     ),
     (
         ALKALI_SACATON,
-        "outshine:taxon:wcvp:444008",
+        airoides.TAXON_ID,
         frozenset(
             (
                 "WHSA-VMI:2D",
@@ -81,8 +83,8 @@ TUFT_FORMS = {
     MOJAVE: (22, (1.20, 1.20, 0.58), 0.23, 0.09),
     BOG_GRASS: (30, (1.77, 1.77, 1.08), 0.35, 0.20),
     JAPANESE_SILVERGRASS: (32, (2.15, 2.15, 2.43), 0.52, 0.34),
-    GYP_GRAMA: (20, (1.30, 1.30, 0.83), 0.20, 0.13),
-    ALKALI_SACATON: (33, (1.65, 1.65, 1.66), 0.34, 0.26),
+    GYP_GRAMA: breviseta.TUFT_FORM,
+    ALKALI_SACATON: airoides.TUFT_FORM,
     TOP_END_GRASS: (19, (1.65, 1.65, 1.34), 0.28, 0.19),
     MONGOLIAN_GRASS: (21, (1.34, 1.34, 0.83), 0.18, 0.10),
     KAZAKH_GRASS: (19, (1.12, 1.12, 1.36), 0.14, 0.09),

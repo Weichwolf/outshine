@@ -9,9 +9,6 @@ from outshine.vegetation.woodland_shrubs import shrub_mesh
 
 BLACKBRUSH_TAXON = "outshine:taxon:wcvp:2943856"
 BLACKBRUSH_PROFILE = "mojave-blackbrush-1"
-BLACKBRUSH_UNITS = frozenset(
-    ("JOTR-2012:10025", "JOTR-2012:10032", "JOTR-2012:13012", "JOTR-2012:29032")
-)
 
 
 @cache

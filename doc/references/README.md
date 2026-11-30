@@ -108,6 +108,12 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [WCVP](https://powo.science.kew.org/about-wcvp) ·
   [SoilGrids](https://docs.isric.org/globaldata/soilgrids/)
 
+- **Taxonomie mariner Algen**. WoRMS führt den akzeptierten Namen und die
+  Aphia-ID für marine Algenrezepte. Für den Riesenkelp ist
+  *Macrocystis pyrifera* mit Aphia-ID 232231 hinterlegt. Ökologie und
+  Bestandsdichte folgen den jeweiligen Ortsquellen.
+  [WoRMS](https://www.marinespecies.org/aphia.php?p=taxdetails&id=232231)
+
 - **Nassprärie und Zypressen im Big Cypress National Preserve**. Die
   Florida Cooperative Land Cover Map lokalisiert Glades Marsh,
   Buschfeuchtland und Zypressenwald für die Bestandsplatzierung. Die

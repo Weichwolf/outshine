@@ -1,16 +1,13 @@
 """Polycormic mountain birches and ericaceous ground cover of Scandinavian woodland."""
 
-from functools import cache
 
 import numpy as np
 import shapely
-from scipy.spatial.transform import Rotation
 
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     surface_elevations,
 )
-from outshine.vegetation import Blade
 from outshine.vegetation.open_cover import planting_surface
 from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_sites
 from outshine.vegetation.plants.betula.pubescens import (
@@ -20,6 +17,8 @@ from outshine.vegetation.plants.betula.pubescens import (
     birch_crown,
     birch_geometry,
 )
+from outshine.vegetation.plants.empetrum import nigrum
+from outshine.vegetation.plants.vaccinium import myrtillus, vitis_idaea
 from outshine.vegetation.woodland_sites import spaced_sites
 from outshine.world.mesh import Meshes
 
@@ -31,7 +30,8 @@ ROOT_SINK_M = 0.085
 SPACING_M = 2.7
 STAND_REACH_M = 660
 FIELD_REACH_M = 74
-FIELD_MATERIALS = ("bilberry leaves", "lingonberry leaves", "crowberry leaves")
+FIELD_RECIPES = (myrtillus, vitis_idaea, nigrum)
+FIELD_MATERIALS = tuple(recipe.MATERIAL for recipe in FIELD_RECIPES)
 
 
 def birch_mask(atlas, source, xy, *, field=False):
@@ -135,29 +135,8 @@ def birch_batches(surfaces, stand, eye, radius, *, eye_route=None):
         yield "rooted mountain birch", None, stems, np.array([[0, 0, 0, 0, 1]])
 
 
-@cache
 def field_geometry(species, form, detailed):
-    rng = np.random.default_rng(24493 + 379 * species + 73 * form)
-    count = 48 if detailed else 14
-    length = (0.063, 0.045, 0.031)[species] * (1 if detailed else 1.85)
-    width = (0.037, 0.027, 0.014)[species] * (1 if detailed else 1.85)
-    blade = Blade(length=length, width=width, widest=0.53, fold=0.21).mesh(2)
-    patch = rng.uniform(0.033, 0.31, count)
-    angle = rng.uniform(0, 2 * np.pi, count)
-    heights = (0.26, 0.17, 0.106)[species] * rng.uniform(0.44, 1.17, count)
-    heights *= 1.12 - 1.22 * patch
-    xy = np.column_stack((np.cos(angle), np.sin(angle))) * patch[:, None]
-    rotation = Rotation.from_euler("ZX", np.c_[angle, rng.uniform(-0.27, 0.82, count)])
-    mats = rotation.as_matrix()
-    tips = np.c_[xy, heights]
-    positions = np.einsum("kij,nj->kni", mats, blade["vertices"]) + tips[:, None]
-    side = np.c_[-np.sin(angle), np.cos(angle), np.zeros(count)] * 0.0019
-    twigs = np.stack((side, -side, tips - side * 0.25, tips + side * 0.25), axis=1)
-    twig_faces = np.array(((0, 1, 2), (0, 2, 3))) + positions.shape[1]
-    positions = np.concatenate((positions, twigs), axis=1)
-    topology = np.vstack((blade["faces"], twig_faces))
-    faces = topology[None] + np.arange(count)[:, None, None] * positions.shape[1]
-    return positions.reshape(-1, 3), faces.reshape(-1, 3)
+    return FIELD_RECIPES[species].geometry(form, detailed)
 
 
 def birch_field(mesh, source, domain, eye, seed, evidence):

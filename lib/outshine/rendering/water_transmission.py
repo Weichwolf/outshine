@@ -10,8 +10,8 @@ from outshine.geometry.normals import vertex_normals
 from outshine.materials.palette import GROUND_BLENDS, WATER_IOR, surface_properties
 from outshine.rendering.water_reflection import camera_axes
 from outshine.transport.fords import submerged_ford_surfaces
-from outshine.vegetation.kelp import CANOPY_UNDERSIDE
 from outshine.vegetation.plant_sites import scatter_mesh
+from outshine.vegetation.plants.macrocystis.pyrifera import CANOPY_UNDERSIDE
 from outshine.vegetation.waterline_plants import LILY_UNDERSIDE
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
 from outshine.water.caustics import (

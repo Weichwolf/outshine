@@ -13,7 +13,6 @@ from ._needles import needle_mesh, needle_sprays, shoot_wood
 
 PINYON_TAXON = "outshine:taxon:wcvp:380231"
 PINYON_PROFILE = "mojave-pinyon-1"
-PINYON_UNITS = frozenset(("JOTR-2012:10160", "JOTR-2012:10161"))
 BARK = "pinyon bark"
 FOLIAGE = "pinyon needles"
 NEEDLE_PATTERN = NeedlePattern(
@@ -133,7 +132,11 @@ def pinyon(variant, detailed):
     points, faces = needle_sprays(shoots, seed)
     if detailed:
         organs, triangles = needle_mesh(
-            shoots, seed, pattern=NEEDLE_PATTERN, width=NEEDLE_RADIUS_M, length=NEEDLE_LENGTH_M
+            shoots,
+            seed,
+            pattern=NEEDLE_PATTERN,
+            width=NEEDLE_RADIUS_M,
+            length=NEEDLE_LENGTH_M,
         )
         faces = np.concatenate((faces, triangles + len(points)))
         points = np.concatenate((points, organs))

@@ -4,15 +4,14 @@ import numpy as np
 
 from outshine.vegetation.observed_woody import ObservedPlant, rooted_woody_batches
 from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.plants.atriplex.canescens import TAXON_ID as SALT_BUSH_TAXON
 from outshine.vegetation.plants.atriplex.canescens import fourwing_saltbush
+from outshine.vegetation.plants.poliomintha.incana import TAXON_ID as FROSTED_MINT_TAXON
 from outshine.vegetation.plants.poliomintha.incana import frosted_mint
+from outshine.vegetation.plants.rhus.aromatica import TAXON_ID as SKUNKBUSH_TAXON
 from outshine.vegetation.plants.rhus.aromatica import skunkbush
+from outshine.vegetation.plants.yucca.elata import TAXON_ID as SOAPTREE_TAXON
 from outshine.vegetation.plants.yucca.elata import soaptree_yucca
-
-SOAPTREE_TAXON = "outshine:taxon:wcvp:291773"
-SKUNKBUSH_TAXON = "outshine:taxon:wcvp:3258308"
-FROSTED_MINT_TAXON = "outshine:taxon:wcvp:162266"
-SALT_BUSH_TAXON = "outshine:taxon:wcvp:2665120"
 
 DUNE_SCRUB = frozenset(("WHSA-VMI:1A",))
 INTERDUNE_SCRUB = frozenset(("WHSA-VMI:1B", "WHSA-VMI:1C"))

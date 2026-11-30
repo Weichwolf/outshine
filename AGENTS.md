@@ -22,6 +22,7 @@ Renderings und vergleiche sie mit datierten Aufnahmen passender Lebensräume.
 Artspezifische Python-Rezepte liegen unter
 `lib/outshine/vegetation/plants/<gattung>/<artepitheton>.py`. Paket und Modul
 folgen dem im versionierten WCVP-Katalog akzeptierten Namen in Kleinbuchstaben.
+Für marine Algen gilt der akzeptierte Name aus WoRMS.
 Bindestriche im Epitheton werden zu Unterstrichen. Unterarten und Varietäten
 gehören ins Modul der Art und behalten ihre eigene Taxon-ID. Synonyme stehen
 im Katalog. Standortlogik und allgemeine Wuchsformen ohne Artbeleg liegen
