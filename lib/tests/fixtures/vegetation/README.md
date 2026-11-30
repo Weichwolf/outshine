@@ -428,8 +428,10 @@ with the selected atlas.
 
 The Lácara capture pairs a 12 m walk on the mapped footpath with a nearby
 dehesa view. The dated photograph shows winter ground cover and the tread
-edge. The Extremadura forest map provides stand-scale oak composition and
-canopy cover.
+edge. The pinned Extremadura forest extract supplies stand-scale tree cover,
+oak composition and herb cover. The atlas interprets the regional survey's
+encina as `Quercus rotundifolia` and retains the separate cork oak share.
+Add `--fetch` when the forest extract or existing atlas inputs are missing.
 
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \

@@ -165,6 +165,10 @@ SURFACES = {
     "bitterbrush leaves": ((0.119, 0.163, 0.086), 0.84),
     "muller oak bark": ((0.110, 0.101, 0.085), 0.90),
     "muller oak leaves": ((0.112, 0.154, 0.083), 0.82),
+    "holm oak bark": ((0.097, 0.086, 0.074), 0.91),
+    "holm oak leaves": ((0.094, 0.120, 0.058), 0.76),
+    "cork oak bark": ((0.129, 0.101, 0.077), 0.95),
+    "cork oak leaves": ((0.080, 0.118, 0.059), 0.71),
     "foliage": ((0.095, 0.205, 0.044), 0.52),
     "spruce foliage": ((0.049, 0.121, 0.032), 0.60),
     f"{REDCEDAR} foliage": ((0.063, 0.117, 0.032), 0.64),
@@ -384,6 +388,8 @@ SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
 METALLIC = {"rail head": 1.0, "conductor rail": 1.0, "stainless steel": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
+BACKFACE_REFLECTANCE["holm oak leaves"] = (0.235, 0.251, 0.190)
+BACKFACE_REFLECTANCE["cork oak leaves"] = (0.220, 0.243, 0.189)
 BACKFACE_REFLECTANCE["bitterbrush leaves"] = (0.225, 0.252, 0.196)
 BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
 BACKFACE_REFLECTANCE["tree fern pinnules"] = (0.119, 0.221, 0.056)
@@ -477,6 +483,8 @@ DIFFUSE_TRANSMISSION = {
     "kentia palm pinnae": 0.20,
     "bitterbrush leaves": 0.17,
     "muller oak leaves": 0.13,
+    "holm oak leaves": 0.12,
+    "cork oak leaves": 0.14,
     "grass blades": 0.34,
     "grass pale blades": 0.34,
     "marsh grass blades": 0.31,

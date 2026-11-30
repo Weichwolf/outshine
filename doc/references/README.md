@@ -431,13 +431,22 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [GSI Bedrock Geology](https://data.gov.ie/dataset/bedrock-geology-1100000-ireland-roi-itm) ·
   [Connemara National Park](https://www.nationalparks.ie/connemara/nature-conservation/)
 
-- **Steineichen-Dehesa bei Lácara**. Die Waldkarte für Extremadura
+- **Stein- und Korkeichen-Dehesa bei Lácara**. Die Waldkarte für Extremadura
   beschreibt Kronendeckung, dominante Baumarten und die Strauch- und
   Krautdeckung je Bestand. Sie dient als Referenz für die Dichte offener
   Eichenbestände und ihren Übergang zur Weide. Das datierte Ortsfoto zeigt
   Kronenform, tiefen Astansatz und den fließenden Übergang vom körnigen
-  Wegbelag zu Gras und offenem Boden.
+  Wegbelag zu Gras und offenem Boden. Roig Gómez et al. verwenden
+  Inventurplots zur Beschreibung von Baumdichte und Stammdurchmesser.
+  Andreu et al. messen Baumhöhe, Astansatz und Kronenbreite sowie die
+  jahreszeitliche Änderung der Krautschicht. Die Messungen begrenzen die
+  Größenwahl der prozeduralen Eichen.
   [Waldkarte, MITECO](https://services1.arcgis.com/nCKYwcSONQTkPA4K/ArcGIS/rest/services/Mapa_Forestal_de_Extremadura/FeatureServer) ·
+  [Roig Gómez et al. (2007), PDF, CC BY-NC 3.0](vegetation/botany/2007-roig-gomez-iberian-dehesa.pdf)
+  ([Verlag](https://secforestales.org/publicaciones/index.php/cuadernos_secf/article/view/9597)) ·
+  [Andreu et al. (2018), Feldmessungen](https://doi.org/10.3390/rs10040567) ·
+  [Kew, Quercus rotundifolia](https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:296696-1) ·
+  [JRC, Quercus suber](https://forest.jrc.ec.europa.eu/media/atlas/Quercus_suber.pdf) ·
   [Ortsfoto vom 16. Februar 2018](https://commons.wikimedia.org/wiki/File:Camino_por_la_dehesa_que_lleva_al_dolmen_de_L%C3%A1cara_%28Extremadura%2C_Espa%C3%B1a%29.jpg)
 
 - **Kalkrasen, Zwergsträucher und Schutt an der Nordkette**. Die

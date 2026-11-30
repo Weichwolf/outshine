@@ -252,7 +252,7 @@ def crown_leaf_frames(rows, seed, *, oak):
 
 def scaffold_parts(plan, step, species):
     rings, sides = (9, 10) if step <= 4 else (5, 8)
-    if species in ("spruce", REDCEDAR) and step >= COARSE_LEAF_STEP:
+    if step >= 128 or (species in ("spruce", REDCEDAR) and step >= COARSE_LEAF_STEP):
         rings, sides = 3, 5
     for path in plan.children(()):
         axis = plan.axis(path)
@@ -261,7 +261,7 @@ def scaffold_parts(plan, step, species):
         yield lean_tree(plan, vertices, oak=species == "oak"), part["faces"]
 
 
-def geometry(plant, step, *, has_stem, species):
+def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
     conifer = species in ("spruce", REDCEDAR)
     plan = plant.wood if conifer else plant
     rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
@@ -324,9 +324,11 @@ def geometry(plant, step, *, has_stem, species):
             rows,
             plan.blades,
             frames,
-            areas,
+            areas * leaf_area_ratio,
             step,
-            parent_levels=int(step >= DISTANT_LEAF_STEP),
+            parent_levels=(
+                int(step >= DISTANT_LEAF_STEP) + int(step >= 128) + int(step >= 512)
+            ),
             centres=centres,
         )
         meshes.add("foliage", lean_tree(plan, vertices, oak=oak), faces)
@@ -348,7 +350,7 @@ def geometry(plant, step, *, has_stem, species):
             part = blade.mesh(4 if step == 1 else 2)
         local = part["vertices"]
         placement = origins[where]
-        leaf_scale = size[where]
+        leaf_scale = size[where] * np.sqrt(leaf_area_ratio)
         if step > 1:
             coarse_area, coarse_centre = leaf_area_centre(local, part["faces"])
             leaf_scale = leaf_scale * np.sqrt(areas[variant] / coarse_area)

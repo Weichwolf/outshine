@@ -56,12 +56,14 @@ from outshine.vegetation.atlas import (
 )
 from outshine.vegetation.florida_wetlands import NWI_CYPRESS_SCRUB
 from outshine.vegetation.plants.howea.forsteriana import TAXON_ID as KENTIA_TAXON
+from outshine.vegetation.plants.quercus import rotundifolia, suber
 from outshine.vegetation.species_catalog import (
     load_species_catalog,
     species_catalog_digest,
 )
 from outshine.vegetation.stand_habitat import polygon_components
 from outshine.vegetation.wax_palm_pasture import PALM_PASTURE, PALM_PASTURE_WAY
+from outshine.vegetation.wood_pasture import DEHESA_UNIT
 from rasterio.features import rasterize
 from rasterio.features import shapes as raster_shapes
 from rasterio.transform import from_bounds
@@ -241,6 +243,21 @@ FLORIDA_NWI = {
     "sha256": "8aac983025b0c3f5b339e81fbb60a18bae5d32754c941363c57c72c102ad20ba",
     "bounds_wgs84": FLORIDA_CLC_EXTENT.bounds,
     "source_schema": {"wetland_code": "ATTRIBUTE"},
+}
+EXTREMADURA_DEHESA = {
+    "bounds_wgs84": (-6.445, 39.038, -6.401, 39.065),
+    "url": (
+        "https://services1.arcgis.com/nCKYwcSONQTkPA4K/arcgis/rest/services/"
+        "Mapa_Forestal_de_Extremadura/FeatureServer/1/query?f=geojson&where=1%3D1"
+        "&geometry=-6.445,39.038,-6.401,39.065&geometryType=esriGeometryEnvelope"
+        "&inSR=4326&outSR=4326&outFields=objectid,tipo_estru,fccarb,especie1,"
+        "especie2,o1,o2,fccmat,fccher&geometryPrecision=6&maxAllowableOffset=0.000015"
+        "&orderByFields=objectid"
+    ),
+    "sha256": "b5ef470e339af11189d032f101ecc4fda79aa62f3bee5c559878847719874f39",
+    "attribution": "© Ministerio para la Transición Ecológica y el Reto Demográfico",
+    "mapping_scale": 25000,
+    "map_year": 2018,
 }
 COCORA_EXTENT = box(-75.490, 4.630, -75.468, 4.644)
 COCORA_PASTURE = {
@@ -1132,6 +1149,48 @@ def cocora_pasture_observations(keys, offset):
     return [record], [(geometry, offset + 1)], {"cocora_pasture": COCORA_PASTURE}
 
 
+def extremadura_dehesa_observations(cache, keys, fetch, offset):
+    extent = box(*EXTREMADURA_DEHESA["bounds_wgs84"])
+    if not any(extent.intersects(box(*tile_bounds(key))) for key in keys):
+        return [], [], {}
+    path = pinned_source(cache, "mfe-extremadura-dehesa.geojson", EXTREMADURA_DEHESA, fetch)
+    records, polygons, indices = [], [], {}
+    # The southwest Iberian inventory uses the broad Quercus ilex name for encina.
+    taxa = {"Quercus ilex": rotundifolia.TAXON_ID, "Quercus suber": suber.TAXON_ID}
+    for feature in json.loads(path.read_bytes())["features"]:
+        props = feature["properties"]
+        if props["tipo_estru"] != "Bosque Adehesado":
+            continue
+        shares = tuple(
+            sorted(
+                (taxa[props[f"especie{n}"]], 10 * props[f"o{n}"])
+                for n in (1, 2)
+                if props[f"especie{n}"] in taxa and props[f"o{n}"] > 0
+            )
+        )
+        canopy = props["fccarb"]
+        footprint = shapely.make_valid(shape(feature["geometry"])).intersection(extent)
+        if not shares or not canopy or not footprint.area:
+            continue
+        herb_cover = props["fccher"]
+        key = canopy, shares, herb_cover
+        if key not in indices:
+            indices[key] = offset + len(records) + 1
+            records.append(
+                {
+                    "map_unit": DEHESA_UNIT,
+                    "label": props["tipo_estru"],
+                    "height_class": 0,
+                    "density_class": canopy,
+                    "map_year": EXTREMADURA_DEHESA["map_year"],
+                    "canopy_taxa": shares,
+                    "herb_cover_pct": herb_cover,
+                }
+            )
+        polygons.append((footprint, indices[key]))
+    return records, polygons, {"extremadura_dehesa": EXTREMADURA_DEHESA}
+
+
 def sydney_recorded_trees(keys):
     path = Path(__file__).parent / "development/sydney-kentia-inventory.geojson"
     payload = path.read_bytes()
@@ -1813,6 +1872,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     observation_records.extend(cocora_records)
     observations.extend(cocora_shapes)
     observation_sources.update(cocora_sources)
+    dehesa_records, dehesa_shapes, dehesa_sources = extremadura_dehesa_observations(
+        cache, keys, fetch, len(observation_records)
+    )
+    observation_records.extend(dehesa_records)
+    observations.extend(dehesa_shapes)
+    observation_sources.update(dehesa_sources)
     geology_records, geology, geology_sources = jotr_geology(cache, keys, fetch)
     kakadu_records, kakadu_shapes, kakadu_sources = kakadu_geology(
         cache, keys, fetch, len(geology_records)
