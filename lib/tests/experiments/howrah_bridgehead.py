@@ -1,0 +1,144 @@
+"""Replay the western Howrah road openings from the pinned infrastructure corpus."""
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+import shapely
+from outshine.contracts import Mesh
+from outshine.terrain.ground_surface import route_area
+from outshine.transport.bridge_junctions import patch_mesh
+from outshine.transport.road_bridge_networks import face_height, surface_overlay
+from outshine.transport.road_bridges import BridgeGround
+from outshine.transport.road_grades import GRADE_LIMITS, carriageway_width
+from outshine.transport.route_tiles import geography
+from outshine.transport.stacked_bridge_approaches import _anchor_cuts
+from outshine.transport.viaducts import SLAB_DEPTH
+from outshine.world.sources import LocalScene
+from shapely.ops import substring
+
+from .stacked_road_profiles import RoadOpening, RoadSurface, fit_stacked_road_profiles
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "infrastructure"
+
+
+def _anchor(axis, width):
+    points = shapely.get_coordinates(axis)
+    direction = points[1] - points[0]
+    normal = direction[::-1] * [1, -1] / np.linalg.norm(direction)
+    return shapely.LineString(points[0] + np.outer([-width / 2, width / 2], normal))
+
+
+def _pavement(area, anchors, ground, recipe):
+    return patch_mesh(
+        area,
+        ground.height,
+        np.zeros(2),
+        recipe["mesh_spacing_m"],
+        breaks=_anchor_cuts(anchors, area),
+    )
+
+
+def _upper_road(ground, recipe):
+    axes = tuple(map(shapely.LineString, recipe["upper_axes_local_m"]))
+    widths = recipe["upper_widths_m"]
+    area = shapely.union_all(
+        [route_area(axis, width) for axis, width in zip(axes, widths, strict=True)],
+        grid_size=1e-6,
+    )
+    from_ties = (*axes[:-1], axes[-1].reverse())
+    anchors = tuple(
+        _anchor(axis, width) for axis, width in zip(from_ties, widths, strict=True)
+    )
+    surface = _pavement(area, anchors, ground, recipe)
+    vertices = surface.vertices.copy()
+    seat = shapely.dwithin(shapely.points(vertices[:, :2]), anchors[-1], 2e-6)
+    vertices[seat, 2] = recipe["deck_seat_local_m"]
+    return RoadSurface(
+        Mesh(vertices, surface.triangles),
+        axes,
+        anchors,
+        np.full(len(axes), GRADE_LIMITS[recipe["upper_road_class"]]),
+        recipe["ground_relief_m"],
+    ), area
+
+
+def _lower_road(source, way_id, upper_area, ground, recipe):
+    (path,) = (p for p in source.road_bridge_graph.paths if p.source[1] == way_id)
+    xy = source.metric(*np.asarray([geography(node.point) for node in path.nodes]).T)
+    axis = shapely.LineString(xy)
+    tags = dict(path.attributes.tags) | {"class": path.attributes.kind}
+    width = carriageway_width(tags)
+    crossing = route_area(axis, width).intersection(upper_area)
+    points = shapely.points(shapely.get_coordinates(axis.intersection(upper_area)))
+    stations = shapely.line_locate_point(axis, points)
+    reach = recipe["lower_approach_reach_m"]
+    axis = substring(
+        axis, max(0, stations.min() - reach), min(axis.length, stations.max() + reach)
+    )
+    anchors = (_anchor(axis, width), _anchor(axis.reverse(), width))
+    surface = _pavement(route_area(axis, width), anchors, ground, recipe)
+    return RoadSurface(
+        surface,
+        (axis,),
+        anchors,
+        np.array([GRADE_LIMITS[tags["class"]]]),
+        recipe["ground_relief_m"],
+    ), crossing
+
+
+def fit_west_bridgehead(source_cache):
+    catalog = json.loads((FIXTURES / "cases.json").read_text())
+    fixture = json.loads((FIXTURES / "howrah-cantilever.json").read_text())
+    (case,) = (case for case in catalog["cases"] if case["id"] in fixture["cases"])
+    recipe = fixture["west_crossing_fit"]
+    lat, lon = case["at"]
+    pins = {
+        row["url"]: row["sha256"]
+        for rows in catalog["sources"].values()
+        for row in rows
+    }
+    radius = recipe["radius_m"]
+    source = LocalScene(
+        {"latitude": lat, "longitude": lon},
+        catalog["source_snapshot"],
+        source_cache,
+        radius,
+        pins=pins,
+        water_bridge_profiles=fixture["water_bridge_profiles"],
+    )
+    if any(pins.get(row["url"]) != row["sha256"] for row in source.receipts):
+        raise ValueError("Howrah replay requires pinned source data")
+    ground = BridgeGround(source, *source.road_terrain.grid(radius))
+    upper, area = _upper_road(ground, recipe)
+    lower, openings = zip(
+        *(
+            _lower_road(source, key, area, ground, recipe)
+            for key in recipe["lower_way_ids"]
+        ),
+        strict=True,
+    )
+    gap = recipe["road_clearance_m"] + recipe["clearance_reserve_m"] + SLAB_DEPTH
+    contacts = tuple(RoadOpening(0, j, area, gap) for j, area in enumerate(openings, 1))
+    roads = (upper, *lower)
+    result = fit_stacked_road_profiles(roads, contacts, ground, source)
+    if result is None:
+        raise ValueError("no feasible west bridgehead fit")
+    return result, roads, contacts
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--source-cache", type=Path, default=Path("build/reference-sources")
+    )
+    options = parser.parse_args()
+    surfaces, _, openings = fit_west_bridgehead(options.source_cache)
+    for opening in openings:
+        high, low = surfaces[opening.upper], surfaces[opening.lower]
+        xy, a, b = surface_overlay(high, low, opening.footprint)
+        clearance = face_height(high, a, xy) - face_height(low, b, xy) - SLAB_DEPTH
+        print(
+            f"Opening {opening.lower}: {clearance.min():.3f} m at the tightest of {len(xy)} overlay vertices"
+        )

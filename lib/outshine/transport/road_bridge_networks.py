@@ -180,7 +180,16 @@ def face_height(surface, faces, xy):
 
 
 def _floor_constraints(
-    surface, ground, anchors, lower, water, source, slab_depth, clearance_floors
+    surface,
+    ground,
+    anchors,
+    lower,
+    water,
+    source,
+    slab_depth,
+    clearance_floors,
+    *,
+    terrain_relief_m=0.0,
 ):
     xy, faces = surface.vertices[:, :2], surface.triangles
     panels = shapely.polygons(xy[faces])
@@ -191,7 +200,7 @@ def _floor_constraints(
     reach = shapely.distance(shapely.points(points), anchors)
     allowance = 0.105 * np.clip(1 - reach / PORTAL_GRADING_REACH_M, 0, 1)
     systems = [_contact_matrix(xy, faces, floor[owner], points)]
-    thresholds = [ground.height(points) + 0.025 - allowance]
+    thresholds = [ground.height(points) + 0.025 - allowance - terrain_relief_m]
     prior = surface.vertices[:, 2].copy()
     for body, area in water:
         probes, equations = _patch_contacts(index, xy, faces, area)
@@ -444,6 +453,7 @@ def _bridge_surface_problem(
     slab_depth=SLAB_DEPTH,
     clearance_floors=(),
     bounded_corridors=(),
+    terrain_relief_m=0.0,
 ):
     xy, faces = surface.vertices[:, :2], surface.triangles
     anchor = shapely.union_all(anchor_edges)
@@ -454,7 +464,15 @@ def _bridge_surface_problem(
     ):
         return None
     panels, target, floor, minimum = _floor_constraints(
-        surface, ground, anchor, lower, water, source, slab_depth, clearance_floors
+        surface,
+        ground,
+        anchor,
+        lower,
+        water,
+        source,
+        slab_depth,
+        clearance_floors,
+        terrain_relief_m=terrain_relief_m,
     )
     coefficients = _gradient_weights(xy, faces)
     centres = xy[faces].mean(axis=1)
