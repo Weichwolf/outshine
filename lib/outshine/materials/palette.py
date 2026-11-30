@@ -245,6 +245,9 @@ SURFACES = {
     "tree fern caudex": ((0.055, 0.044, 0.027), 0.91),
     "tree fern rachis": ((0.121, 0.084, 0.035), 0.74),
     "tree fern pinnules": ((0.063, 0.165, 0.025), 0.68),
+    "kiokio rachis": ((0.234, 0.099, 0.081), 0.79),
+    "kiokio sterile pinnae": ((0.082, 0.222, 0.038), 0.59),
+    "kiokio fertile pinnae": ((0.124, 0.189, 0.045), 0.72),
     "woodland grasses": ((0.127, 0.174, 0.043), 0.89),
     "gyp grama blades": ((0.146, 0.208, 0.065), 0.81),
     "gyp grama straw": ((0.301, 0.232, 0.110), 0.91),
@@ -412,6 +415,8 @@ BACKFACE_REFLECTANCE["cork oak leaves"] = (0.220, 0.243, 0.189)
 BACKFACE_REFLECTANCE["bitterbrush leaves"] = (0.225, 0.252, 0.196)
 BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
 BACKFACE_REFLECTANCE["tree fern pinnules"] = (0.119, 0.221, 0.056)
+BACKFACE_REFLECTANCE["kiokio sterile pinnae"] = (0.119, 0.243, 0.065)
+BACKFACE_REFLECTANCE["kiokio fertile pinnae"] = (0.183, 0.099, 0.052)
 BACKFACE_REFLECTANCE["wax palm pinnae"] = (0.305, 0.347, 0.210)
 BACKFACE_REFLECTANCE["kentia palm pinnae"] = (0.163, 0.277, 0.093)
 GROUND_BLENDS = {
@@ -556,6 +561,8 @@ DIFFUSE_TRANSMISSION = {
     "meadow blades": 0.42,
     "woodland ferns": 0.36,
     "tree fern pinnules": 0.37,
+    "kiokio sterile pinnae": 0.30,
+    "kiokio fertile pinnae": 0.17,
     "woodland grasses": 0.34,
     "woodland low leaves": 0.31,
     "borneo aroid": 0.35,

@@ -104,14 +104,16 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 74)
-        self.assertEqual(len(catalog.aliases), 81)
+        self.assertEqual(len(catalog.records), 75)
+        self.assertEqual(len(catalog.aliases), 83)
         self.assertEqual(
             catalog.aliases["Acacia tortilis"], catalog.aliases["Vachellia tortilis"]
         )
         for name, region in (
             ("Alsophila manniana", "RWA"),
             ("Alsophila manniana", "UGA"),
+            ("Blechnum novae-zelandiae", "NZN"),
+            ("Blechnum novae-zelandiae", "NZS"),
             ("Picea abies", "SWI"),
             ("Ceroxylon quindiuense", "CLM"),
             ("Ceroxylon quindiuense", "PER"),
@@ -162,6 +164,10 @@ class SpeciesCatalogTests(unittest.TestCase):
         self.assertNotIn(
             catalog.aliases["Ficinia spiralis"], catalog.candidate_ids(("VIC",))
         )
+        self.assertEqual(
+            catalog.aliases["Blechnum novae-zelandiae"],
+            catalog.aliases["Parablechnum novae-zelandiae"],
+        )
         pond_cypress = catalog.aliases["Taxodium ascendens"]
         self.assertEqual(
             pond_cypress, catalog.aliases["Taxodium distichum var. imbricarium"]
@@ -176,6 +182,7 @@ class SpeciesCatalogTests(unittest.TestCase):
                 if r["recipe_id"]
             },
             {
+                "Blechnum novae-zelandiae": "blechnum-novae-zelandiae-1",
                 "Curatella americana": "curatella-americana-1",
                 "Davilla elliptica": "davilla-elliptica-1",
                 "Ficinia spiralis": "ficinia-spiralis-1",

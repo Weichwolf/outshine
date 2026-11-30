@@ -218,6 +218,7 @@ from outshine.vegetation.mountain_birch import (
     birch_field,
     birch_mask,
 )
+from outshine.vegetation.nz_ferns import kiokio_batches
 from outshine.vegetation.open_cover import (
     ACACIA_COMMIPHORA_BUSHLANDS,
     MOJAVE_DESERT,
@@ -2452,6 +2453,9 @@ class ReferenceScene:
             yield from savanna_woody(self.open_cover, self.local, self.eye[:2], seed)
             yield from cerrado_woody(self.open_cover, self.local, self.eye[:2], seed)
             yield from afromontane_ferns(
+                self.open_cover, self.local, self.water_plan, self.eye[:2], seed
+            )
+            yield from kiokio_batches(
                 self.open_cover, self.local, self.water_plan, self.eye[:2], seed
             )
             yield from steppe_shrubs(self.open_cover, self.local, self.eye[:2], seed)

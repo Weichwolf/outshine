@@ -120,6 +120,14 @@ detail finer than a pixel while preserving broader, world-anchored
 structure. Keep substrate detail visible between colonies and preserve
 solved walkable and wetted contacts.
 
+Define the feature size and relief amplitude in metres for each visible
+band of a natural-surface recipe. Keep those values independent of
+reflectance and roughness. Exposed surfaces should still read as structured
+in grazing light with a neutral base colour. Choose the character and
+distribution of each band from the substrate and process. Litter curls
+and overlaps, shale splits along bedding, and sand shows loose grains and
+wind ripples where local conditions support them.
+
 On unpaved paths that cross a substrate boundary, grade the tread along
 the solved route. Across the route, blend the worn surface into the same
 soil, sand and cover that the neighbouring terrain uses.
@@ -127,8 +135,9 @@ soil, sand and cover that the neighbouring terrain uses.
 Check bare substrates from walking height in grazing light and from a
 distance that resolves the larger relief. Check that surface normals and
 shadows show the expected structure. Preserve locally smooth surfaces
-where the process or site evidence supports them. Suitable engineered
-finishes can stay broadly planar with their own joint, grain and wear scale.
+where the process or site evidence supports them. Use a natural surface and
+an engineered finish in the same case where possible. A cast concrete slab
+can remain planar at metre scale and still show pores, joints and wear up close.
 
 Use matching EEVEE and GLSL cameras for eye-level, oblique and moving
 views. Include a dry/wet pair and a tile or detail boundary. For water

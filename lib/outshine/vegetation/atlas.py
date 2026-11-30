@@ -355,7 +355,8 @@ class VegetationAtlas:
         """Read cover codes and ecoregion IDs for broadcast geographic positions."""
         return self._cells(latitude, longitude, {"cover": "u1", "ecoregion": "<u2"})
 
-    def native_mask(self, latitude, longitude, taxon):
+    def native_mask(self, latitude, longitude, taxon, *, regional_fallback=None):
+        """Use an explicit ecoregion crosswalk only where botanical coverage is missing."""
         regions = self.manifest["botanical_regions"]
         indices = self._cells(latitude, longitude, {"botanical": "<u2"})[0]
         native_indices = [
@@ -363,7 +364,16 @@ class VegetationAtlas:
             for index in np.unique(indices)
             if regions[index] and taxon in self.species.candidate_ids((regions[index],))
         ]
-        return np.isin(indices, native_indices)
+        native = np.isin(indices, native_indices)
+        if regional_fallback and (missing := indices == 0).any():
+            applicable = [
+                ecoregion
+                for ecoregion, region in regional_fallback.items()
+                if taxon in self.species.candidate_ids((region,))
+            ]
+            (ecoregions,) = self._cells(latitude, longitude, {"ecoregion": "<u2"})
+            native |= missing & np.isin(ecoregions, applicable)
+        return native
 
     def community_mask(self, latitude, longitude, codes):
         """Select mapped potential communities. Missing coverage remains unknown."""
