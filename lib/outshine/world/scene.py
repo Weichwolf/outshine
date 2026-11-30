@@ -126,6 +126,12 @@ from outshine.vegetation.eurasian_steppe import (
     track_pressure,
     track_turf_blend,
 )
+from outshine.vegetation.florida_wetlands import (
+    GLADES_MARSH,
+    glades_batches,
+    glades_landscape,
+    surveyed_wetland,
+)
 from outshine.vegetation.grass_cover import blades
 from outshine.vegetation.kelp import kelp_meshes
 from outshine.vegetation.kinabalu import (
@@ -836,6 +842,9 @@ class ReferenceScene:
             RegionalOpenCover(atlas, self.source, utc, exclusion=self.plant_exclusion)
             if atlas is not None
             else None
+        )
+        self.glades_marsh = atlas is not None and bool(
+            GLADES_MARSH.intersection(atlas.observation_indices)
         )
         self.blanket_bog = AtlanticBlanketBog.from_scene(self.open_cover, self.water_plan)
         self.lomas = LomasCover.from_scene(self.open_cover)
@@ -1686,6 +1695,10 @@ class ReferenceScene:
 
     @cached_property
     def landscape_cover(self):
+        if self.glades_marsh:
+            glades = glades_landscape(self.open_cover, self.canopy_seed)
+            if glades is not None:
+                return glades
         if self.lomas is not None:
             lomas = self.lomas.landscape(self.canopy_seed)
             if lomas is not None:
@@ -1781,6 +1794,8 @@ class ReferenceScene:
             exclude |= open_glade_mask(self.cedar_glade_atlas, self.source, xy)
         if self.open_cover is not None and self.open_cover.has_japanese_open_ground:
             exclude |= self.open_cover.japanese_woodland_exclusion(xy)
+        if self.glades_marsh:
+            exclude |= self.glades_marsh_mask(xy)
         if self.redwood_atlas is not None:
             exclude |= self.redwood_evidence(xy)
         if self.mangrove_atlas is not None:
@@ -1821,6 +1836,8 @@ class ReferenceScene:
         if self.open_cover is not None:
             yield from self.open_cover.batches(self.local, self.eye, seed)
             yield from steppe_turf(self.open_cover, self.local, self.eye, seed)
+        if self.glades_marsh:
+            yield from glades_batches(self.open_cover, self.local, self.eye, seed)
         if self.blanket_bog is not None:
             yield from self.blanket_bog.batches(
                 self.local, self.eye, seed, snow_depth_m=snow_depth
@@ -1847,13 +1864,14 @@ class ReferenceScene:
                 else None
             )
             maquis = self.maquis_floor_exclusion if self.maquis else None
+            glades_marsh = self.glades_marsh_mask if self.glades_marsh else None
             yield from woodland_cover(
                 self.local["forest floor"],
                 self.source,
                 self.woodland_floor,
                 self.eye,
                 seed,
-                exclude=redwood or birch or summit or maquis or self.borneo_forest,
+                exclude=redwood or birch or summit or maquis or self.borneo_forest or glades_marsh,
             )
             if self.borneo_forest is not None:
                 yield from borneo_understory.understory_batches(
@@ -1902,6 +1920,9 @@ class ReferenceScene:
     def maquis_floor_exclusion(self, xy):
         return maquis_habitat(self.open_cover, xy) > 0
 
+    def glades_marsh_mask(self, xy):
+        return surveyed_wetland(self.open_cover, xy, GLADES_MARSH)
+
     def ground_cover_exclusion(self, xy):
         exclusion = self.open_cover.replaces(xy)
         if self.blanket_bog is not None:
@@ -1912,6 +1933,8 @@ class ReferenceScene:
             exclusion |= self.maquis_floor_exclusion(xy)
         if self.marsh is not None:
             exclusion |= shapely.intersects_xy(self.marsh.footprint, *xy.T)
+        if self.glades_marsh:
+            exclusion |= self.glades_marsh_mask(xy)
         if self.mangrove_atlas is not None:
             exclusion |= self.mangrove_evidence(xy)
         if self.summit_atlas is not None:
@@ -2096,7 +2119,7 @@ class ReferenceScene:
                 exclude = self.summit_evidence
             elif self.birch_atlas is not None:
                 exclude = self.birch_evidence
-            elif self.cedar_glade_atlas is not None or self.maquis:
+            elif self.cedar_glade_atlas is not None or self.maquis or self.glades_marsh:
                 exclude = self.woodland_exclusion
             yield from woodland_shrubs(
                 self.local["forest floor"],

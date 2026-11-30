@@ -1,0 +1,173 @@
+"""Seasonal graminoid cover on mapped South Florida glades marsh."""
+
+from functools import cache
+
+import numpy as np
+import shapely
+from scipy.ndimage import gaussian_filter
+
+from outshine.materials.palette import SURFACES
+from outshine.vegetation.graminoid import graminoid_tuft_mesh
+from outshine.vegetation.landscape_cover import (
+    LANDSCAPE_MATERIALS,
+    CoverDetail,
+    LandscapeCover,
+    raster_window,
+    reserved_routes,
+    smooth_ramp,
+)
+from outshine.vegetation.open_cover import rooted_open_sites
+from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_sites
+
+GLADES_MARSH = frozenset(("FL-CLC-4:2125",))
+MARSH_GROUND = ("ground", "wetland", "grass", "meadow", "scrub", "forest floor")
+FRESH = "marsh grass blades"
+STRAW = "marsh straw blades"
+REACH_M = 67.0
+DETAIL_REACH_M = 108.0
+DETAIL_CELLS_PER_DEGREE = 128000
+
+
+def surveyed_wetland(cover, xy, classes):
+    lon, lat = cover.coordinates(xy)
+    indices, _ = cover.atlas.observed_cells(lat, lon)
+    matches = cover.atlas.observation_mask(indices, classes)
+    for name, geometry in cover.overrides:
+        if name in (None, "water", "settlement"):
+            matches &= ~shapely.intersects_xy(geometry, *xy.T)
+    return matches
+
+
+def marsh_patch(source, xy, seed):
+    stands = patch_density(source, xy, seed ^ 0xE442, scale=2.1)
+    gaps = patch_density(source, xy, seed ^ 0x35FF, scale=0.38)
+    return smooth_ramp(0.75 * stands + 0.25 * gaps, 0.20, 0.72)
+
+
+def straw_fraction(month):
+    return (0.64, 0.72, 0.70, 0.57, 0.45, 0.36, 0.30, 0.27, 0.30, 0.36, 0.44, 0.55)[
+        month - 1
+    ]
+
+
+def glades_landscape(cover, seed):
+    coarse = glades_colour(cover, seed)
+    if coarse is None:
+        return None
+    fine = glades_colour(cover, seed, detailed=True)
+    return LandscapeCover(
+        *coarse,
+        LANDSCAPE_MATERIALS | {"wetland", "forest floor", "regional wood"},
+        CoverDetail(*fine, (67.0, 94.0)) if fine is not None else None,
+    )
+
+
+def glades_colour(cover, seed, *, detailed=False):
+    if detailed:
+        window = raster_window(
+            cover,
+            "observed_vegetation",
+            reach_m=DETAIL_REACH_M,
+            cells_per_degree=DETAIL_CELLS_PER_DEGREE,
+        )
+    else:
+        window = raster_window(cover, "observed_vegetation")
+    if window is None:
+        return None
+    points, pitch, transform = window
+    xy = points.reshape(-1, 2)
+    allowed = surveyed_wetland(cover, xy, GLADES_MARSH)
+    if not allowed.any():
+        return None
+    bounds = (*(points[0, 0] - pitch / 2), *(points[-1, -1] + pitch / 2))
+    allowed &= ~reserved_routes(cover.source, xy, pitch, bounds)
+    selected = xy[allowed]
+    cover_fraction = 0.43 + 0.51 * marsh_patch(cover.source, selected, seed)
+    fresh, straw = (np.asarray(SURFACES[name][0]) for name in (FRESH, STRAW))
+    dry = straw_fraction(cover.month)
+    mottling = patch_density(cover.source, selected, seed ^ 0xFD18, scale=0.8)
+    dry = np.clip(dry + 0.44 * (mottling - 0.5), 0, 1)
+    graminoids = fresh + dry[:, None] * (0.82 * straw - fresh)
+    substrate = np.array([0.068, 0.054, 0.038])
+    rgb = substrate + cover_fraction[:, None] * (graminoids - substrate)
+    weights = 0.69 + 0.26 * cover_fraction
+    fields = np.zeros((len(xy), 4))
+    fields[allowed, :3] = rgb * weights[:, None]
+    fields[allowed, 3] = weights
+    fields = fields.reshape(*points.shape[:2], 4)
+    if not detailed:
+        fields = gaussian_filter(fields, (0.8, 0.8, 0), mode="constant")
+    fields[[0, -1], :, :] = 0
+    fields[:, [0, -1], :] = 0
+    return np.round(255 * fields).astype(np.uint8), transform
+
+
+@cache
+def wetland_tuft(variant, detail):
+    mesh = graminoid_tuft_mesh(
+        84131 + variant * 73,
+        blades=14 if detail else 7,
+        segments=4 if detail else 2,
+        length_m=(0.39, 0.97),
+        width_m=(0.008, 0.018),
+    )
+    vertices = mesh["vertices"] * [1.44, 1.44, 1.0]
+    radius = np.linalg.norm(vertices[:, :2], axis=1).max()
+    return (vertices, mesh["faces"]), radius
+
+
+def glades_batches(cover, surfaces, eye, seed):
+    lon, lat = cover.coordinates(np.array([eye[:2] - REACH_M, eye[:2] + REACH_M]))
+    if not any(
+        cover.atlas.evidence_windows(
+            (lon[0], lat[0], lon[1], lat[1]), "observed_vegetation"
+        )
+    ):
+        return
+    sites = list(
+        tile_sites(
+            cover.source, eye[:2], REACH_M, seed ^ 0xF061, density=15, cell_size=3
+        )
+    )
+    if not sites:
+        return
+    xy, marks = (np.concatenate(rows) for rows in zip(*sites, strict=True))
+    marsh = surveyed_wetland(cover, xy, GLADES_MARSH)
+    xy, marks = xy[marsh], marks[marsh]
+    patch = marsh_patch(cover.source, xy, seed)
+    distance = np.linalg.norm(xy - eye[:2], axis=1)
+    fade = 1.0 - 0.79 * smooth_ramp(distance, 11, 47)
+    present = marks[:, 2] < (0.27 + 0.62 * patch) * fade
+    rooted = rooted_open_sites(
+        cover,
+        surfaces,
+        eye[:2],
+        REACH_M,
+        xy[present],
+        marks[present],
+        materials=MARSH_GROUND,
+    )
+    if rooted is None:
+        return
+    xy, marks, heights, clearance = rooted
+    distance = np.linalg.norm(xy - eye[:2], axis=1)
+    tallness = 0.58 + 0.70 * np.mod(11 * marks[:, 0], 1)
+    tallness *= 1.0 - smooth_ramp(distance, 45, REACH_M)
+    forms = np.floor(marks[:, 0] * 4).astype(int)
+    angles = 2 * np.pi * marks[:, 1]
+    dry = np.mod(13 * marks[:, 0], 1) < straw_fraction(cover.month)
+    detailed = np.mod(31 * marks[:, 1], 1) >= smooth_ramp(distance, 12, 25)
+    anchors = np.column_stack((xy, heights))
+    for variant in np.unique(forms):
+        _, radius = wetland_tuft(int(variant), True)
+        for detail, region in ((True, detailed), (False, ~detailed)):
+            mesh, _ = wetland_tuft(int(variant), detail)
+            size = np.minimum(tallness, (clearance - 0.012) / radius)
+            eligible = (forms == variant) & region & (size > 0.20)
+            for material, phase in ((FRESH, ~dry), (STRAW, dry)):
+                keep = eligible & phase
+                if keep.any():
+                    yield (
+                        material,
+                        *scatter_mesh(mesh, anchors[keep], angles[keep], size[keep]),
+                    )

@@ -62,10 +62,16 @@ class LandscapeCover:
     detail: CoverDetail | None = None
 
 
-def raster_window(cover, field="potential_community"):
+def raster_window(
+    cover,
+    field="potential_community",
+    *,
+    reach_m=LANDSCAPE_REACH_M,
+    cells_per_degree=CELLS_PER_DEGREE,
+):
     source = cover.source
     origin = np.array([source.lon, source.lat])
-    radius = LANDSCAPE_REACH_M / source.metres
+    radius = reach_m / source.metres
     bounds = np.r_[origin - radius, origin + radius]
     tiles = list(
         cover.atlas.community_windows(bounds)
@@ -77,10 +83,10 @@ def raster_window(cover, field="potential_community"):
     tiles = np.asarray(tiles)
     lower = np.maximum(bounds[:2], tiles[:, :2].min(axis=0))
     upper = np.minimum(bounds[2:], tiles[:, 2:].max(axis=0))
-    first = np.floor(lower * CELLS_PER_DEGREE).astype(int)
-    last = np.ceil(upper * CELLS_PER_DEGREE).astype(int)
-    pitch = source.metres / CELLS_PER_DEGREE
-    corner = (first / CELLS_PER_DEGREE - origin) * source.metres
+    first = np.floor(lower * cells_per_degree).astype(int)
+    last = np.ceil(upper * cells_per_degree).astype(int)
+    pitch = source.metres / cells_per_degree
+    corner = (first / cells_per_degree - origin) * source.metres
     shape = last - first
     gx, gy = np.meshgrid(
         corner[0] + (np.arange(shape[0]) + 0.5) * pitch[0],
