@@ -2,6 +2,7 @@ from outshine.buildings.modelling.material_schema import colour, srgb_to_linear
 from outshine.materials.aeolian_sand import SAND_PROFILES
 from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.evaporite import (
     EVAPORITE_BLENDS,
     EVAPORITE_GROUND,
@@ -232,6 +233,7 @@ SURFACES = {
 SURFACES.update({mixed: SURFACES[base] for base, mixed in SANDSTONE_SURFACES.items()})
 SURFACES.update({mixed: SURFACES[base] for base, mixed in EVAPORITE_SURFACES.items()})
 SURFACES[NATIVE_ROAD] = SURFACES["ground"]
+SURFACES[GRASS_BANK] = SURFACES["grass"]
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
 METALLIC = {"rail head": 1.0, "conductor rail": 1.0}
@@ -250,6 +252,7 @@ GROUND_BLENDS = {
     "sonoran footpath": "sonoran gravelly soil",
     "mangrove margin": "mangrove sediment",
     "meadow": "forest floor",
+    GRASS_BANK: "ground",
     "unpaved path": "forest floor",
     "sidewalk": "ground",
     "unpaved road": "ground",
