@@ -108,13 +108,25 @@ class RoadBridgeTest(unittest.TestCase):
     def test_two_one_way_ramps_merge_on_one_deck_over_an_independent_road(self):
         west, northwest, east = (-90.0, -30.0), (-90.0, 30.0), (110.0, 0.0)
         node = (0.0, 0.0)
+        outward = np.array([-3.0, -1.0]) / np.sqrt(10.0)
+        lateral = outward[::-1] * [-1, 1]
+        merge = west + 67.0 * outward
+        ground_merge = shapely.LineString(
+            [
+                merge - 11 * outward + 7 * lateral,
+                merge - 5.5 * outward + 0.2 * lateral,
+                merge,
+            ]
+        )
         axes = (
             shapely.LineString([west, (-35, -16), node]),
             shapely.LineString([northwest, (-35, 16), node]),
             shapely.LineString([node, east]),
         )
         approaches = {
-            (1, west): BridgeApproach(np.array([west, (-120.0, -40.0)]), True, False),
+            (1, west): BridgeApproach(
+                np.array([west, merge, west + 92.0 * outward]), True, False
+            ),
             (1, northwest): BridgeApproach(
                 np.array([northwest, (-120.0, 40.0)]), True, False
             ),
@@ -137,12 +149,16 @@ class RoadBridgeTest(unittest.TestCase):
             features=[
                 *(("transportation", line, attributes) for line in axes),
                 ("transportation", lower, lower_attributes),
+                ("transportation", ground_merge, lower_attributes),
                 ("transportation", outline, {"class": "bridge", "layer": 1}),
             ],
             height=ground,
-            road_bridge_context=(approaches, [(lower, lower_attributes)]),
+            road_bridge_context=(
+                approaches,
+                [(lower, lower_attributes), (ground_merge, lower_attributes)],
+            ),
         )
-        meshes = assemble(scene, 155.0, viaducts=[candidate])
+        meshes = assemble(scene, 185.0, viaducts=[candidate])
         [deck] = meshes.bridge_networks
         self.assertEqual(len(deck.anchors), 3)
         self.assertEqual(deck.carriageways, candidate.carriageways)
@@ -162,6 +178,8 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertGreaterEqual(
             deck.height(cross)[0] - ground(cross)[0] - SLAB_DEPTH, 4.8
         )
+        seam = np.array([west + 65.0 * outward])
+        np.testing.assert_allclose(deck.height(seam), ground(seam), atol=1e-6)
 
     def test_curved_single_lane_deck_connects_both_ends_above_surface_tram(self):
         start, finish = (-95.0, -8.0), (98.0, 12.0)
