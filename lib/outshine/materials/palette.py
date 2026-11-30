@@ -94,6 +94,7 @@ SURFACES = {
     "arch sandstone": ((0.354, 0.308, 0.232), 0.85),
     "vault brick": ((0.222, 0.099, 0.068), 0.87),
     "bridge metal": ((0.085, 0.13, 0.115), 0.46),
+    "painted bridge steel": ((0.24, 0.265, 0.28), 0.57),
     "non-slip steel plate": ((0.24, 0.23, 0.21), 0.69),
     "stainless steel": ((0.53, 0.54, 0.54), 0.37),
     "work zone orange": ((0.82, 0.18, 0.024), 0.55),

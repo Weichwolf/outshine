@@ -1,6 +1,6 @@
 """Fit the circulation surfaces and steelwork of an evidenced cantilever bridge."""
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from itertools import pairwise
 from math import ceil
 
@@ -8,6 +8,9 @@ import numpy as np
 import shapely
 
 from outshine.geometry.mesh_members import rectangular_member
+
+MAIN_MEMBER_FACTOR = 1.65
+PAINTED_STEEL = "painted bridge steel"
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,9 +25,14 @@ class BalancedCantilever:
     foundation_length_m: float
     foundation_width_m: float
     hanger_pairs: int
+    use_mapped_deck: bool = False
 
     def __post_init__(self):
-        dimensions = [getattr(self, item.name) for item in fields(self)]
+        dimensions = [
+            getattr(self, item.name)
+            for item in fields(self)
+            if item.name != "use_mapped_deck"
+        ]
         if (
             not np.isfinite(dimensions).all()
             or min(dimensions) <= 0
@@ -34,6 +42,11 @@ class BalancedCantilever:
             or self.tower_height_m <= 2 * self.headroom_m
             or type(self.hanger_pairs) is not int
             or self.hanger_pairs > 256
+            or type(self.use_mapped_deck) is not bool
+            or (
+                self.use_mapped_deck
+                and self.foundation_width_m >= 4 * self.truss_seat_m
+            )
         ):
             raise ValueError("invalid balanced cantilever dimensions")
 
@@ -94,6 +107,31 @@ def cantilever_surfaces(span, design, footprint, buildings, height):
     return deck, paved, walks
 
 
+def fit_mapped_cantilever(span, design, footprint, occupied, below, height):
+    along = (span.length - design.main_span_m) / 2
+    if along <= design.foundation_length_m / 2:
+        return None
+    lateral = span.direction[::-1] * [-1, 1]
+    limits = (shapely.get_coordinates(footprint) - span.origin) @ lateral
+    span = replace(
+        span, origin=span.origin + (limits.min() + limits.max()) * 0.5 * lateral
+    )
+    half = design.steel_band * MAIN_MEMBER_FACTOR / 4
+    seats = shapely.union_all(
+        [
+            deck_band(span, 0, span.length, seat - half, seat + half)
+            for seat in (-design.truss_seat_m, design.truss_seat_m)
+        ]
+    )
+    if seats.intersection(occupied).area > 2e-6:
+        return None
+    foundations = tuple(cantilever_foundations(span, design))
+    if any(pier.intersection(below).area > 2e-6 for pier in foundations):
+        return None
+    bearings = shapely.get_coordinates(shapely.centroid(foundations))
+    return span if np.isfinite(height(bearings)).all() else None
+
+
 def _stations(span, design):
     centre = span.length / 2
     towers = centre + design.main_span_m / 2 * np.array([-1, 1])
@@ -131,21 +169,22 @@ def draw_cantilever_steel(meshes, span, design, thickness, *, approaches_owned=F
     distance = abs(stations - centre)
     upper = np.interp(distance, reach, [roof * 1.65, roof * 1.8, tower_top, 3.0])
     lower = np.interp(distance, reach, [1.25, 1.7, tower_top * 0.37, 0.0])
+    material = PAINTED_STEEL if design.use_mapped_deck else "bridge metal"
 
     def point(station, cross, rise):
         xy = span.origin + station * span.direction + cross * lateral
         return np.r_[xy, span.height(xy) + rise]
 
     def steel(a, b, width, axis=transverse):
-        rectangular_member(meshes, a, b, axis, width, width, "bridge metal")
+        rectangular_member(meshes, a, b, axis, width, width, material)
 
     for side in (-1, 1):
         x = seat * side
         for tower in towers:
             shoulder = point(tower, x, roof)
-            steel(point(tower, x, -thickness), shoulder, half_band * 1.65)
+            steel(point(tower, x, -thickness), shoulder, half_band * MAIN_MEMBER_FACTOR)
             cap = point(tower, side * design.tower_top_spacing_m / 2, tower_top)
-            steel(shoulder, cap, half_band * 1.65)
+            steel(shoulder, cap, half_band * MAIN_MEMBER_FACTOR)
         top = [point(s, x, z) for s, z in zip(stations, upper, strict=True)]
         bottom = [point(s, x, z) for s, z in zip(stations, lower, strict=True)]
         _draw_panels(steel, top, bottom, half_band)
@@ -201,7 +240,10 @@ def cantilever_foundations(span, design):
     towers, _, _ = _stations(span, design)
     half_width = design.foundation_width_m / 2
     half_length = design.foundation_length_m / 2
+    bands = ((-half_width, half_width),)
+    if design.use_mapped_deck:
+        inner = 2 * design.truss_seat_m - half_width
+        bands = ((-half_width, -inner), (inner, half_width))
     for tower in towers:
-        yield deck_band(
-            span, tower - half_length, tower + half_length, -half_width, half_width
-        )
+        for left, right in bands:
+            yield deck_band(span, tower - half_length, tower + half_length, left, right)

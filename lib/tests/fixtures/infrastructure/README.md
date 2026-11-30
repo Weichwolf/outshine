@@ -163,6 +163,13 @@ surface access and dynamic boarding clearance remain open.
 30.0 m headroom. The modeled corridor follows the mapped river axis and spans
 30.4 m, four 7.60 m CityCat beams for two vessels and two beam-widths of
 combined separation and side margin. Its width is a simulation assumption.
+The [heritage trail](https://www.brisbane.qld.gov.au/events-arts-and-culture/art-and-culture/heritage-trails/brisbane-river-heritage-trail)
+records a 281.7 m main span. The [Concrete Institute](https://concreteinstitute.com.au/an-iconic-concrete-story/)
+records the 94 m suspended center section. Place those spans on the mapped
+outline and retain both mapped footways and the paved carriageways. Fit the
+towers on paired bearings so the riverbank path stays open below. The level
+deck, visible bearing dimensions and member sizes are recipe assumptions.
+The approach profiles and detailed lane layout remain open.
 
 [`venice-papadopoli.json`](venice-papadopoli.json) supplies `water_bridge_profiles`
 to `render_png` for the Piazzale Roma stair bridge. The Iuav atlas records 12

@@ -5,7 +5,7 @@ import numpy as np
 import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import lattice
-from outshine.transport.balanced_cantilever import BalancedCantilever
+from outshine.transport.balanced_cantilever import PAINTED_STEEL, BalancedCantilever
 from outshine.transport.bridge_junctions import deck_bank_contacts
 from outshine.transport.bridges import (
     WaterCrossing,
@@ -290,6 +290,69 @@ class BridgeJunctionTest(unittest.TestCase):
         )
         self.assertIsNone(blocked.cantilever)
         self.assertTrue(blocked.footprint.equals(deck))
+
+    def test_mapped_cantilever_preserves_roads_and_paths_on_both_levels(self):
+        domain = box(-180, -110, 180, 110)
+        river = box(-80, -100, 80, 100)
+        deck = box(-150, -14, 150, 14)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        walking = {"class": "path", "subclass": "footway", "surface": "paved"}
+        features = [
+            ("transportation", deck, bridge | {"class": "bridge", "id": 72}),
+            ("transportation", LineString([(-125, 0), (-88, 0)]), walking),
+            (
+                "transportation",
+                LineString([(-150, 0), (150, 0)]),
+                bridge | {"class": "primary"},
+            ),
+            *(
+                (
+                    "transportation",
+                    LineString([(-150, y), (150, y)]),
+                    bridge | walking | {"subclass": "cycleway"},
+                )
+                for y in (-11.5, 11.5)
+            ),
+        ]
+        height = lambda xy: 12 + 0.03 * np.asarray(xy)[:, 0]
+        design = BalancedCantilever(210, 80, 44, 16, 16, 3, 5.5, 4, 20, 24, True)
+        profiles = {72: WaterBridgeProfile(cantilever=design, deck_grade=0.0)}
+        [baseline] = plan_water_crossings(features, domain, river, height)
+        [crossing] = plan_water_crossings(
+            features, domain, river, height, profiles=profiles
+        )
+        self.assertEqual(crossing.cantilever, design)
+        self.assertTrue(crossing.footprint.equals(deck))
+        self.assertTrue(crossing.pavement.equals(baseline.pavement))
+        self.assertTrue(crossing.pedestrian_paving.equals(baseline.pedestrian_paving))
+        self.assertEqual(len(shapely.get_parts(crossing.pedestrian_paving)), 2)
+        self.assertEqual(crossing.span.grade, 0)
+        mesh = Meshes()
+        draw_water_crossings(mesh, (crossing,), river, height)
+        vertices, faces = map(np.asarray, mesh[PAINTED_STEEL])
+        relief = vertices[:, 2] - crossing.span.height(vertices[:, :2])
+        obstruction = (relief[faces].min(axis=1) < 5.5) & (
+            relief[faces].max(axis=1) > 0
+        )
+        projected = shapely.polygons(vertices[faces[obstruction], :2])
+        self.assertFalse(shapely.intersects(projected, crossing.pavement).any())
+
+        lower_walk = ("transportation", LineString([(-105, -16), (-105, 16)]), walking)
+        [blocked] = plan_water_crossings(
+            [*features, lower_walk], domain, river, height, profiles=profiles
+        )
+        self.assertIsNone(blocked.cantilever)
+        self.assertTrue(blocked.pedestrian_paving.equals(crossing.pedestrian_paving))
+
+        deck_walk = (
+            "transportation",
+            LineString([(-150, 8.7), (150, 8.7)]),
+            bridge | walking,
+        )
+        [blocked] = plan_water_crossings(
+            [*features, deck_walk], domain, river, height, profiles=profiles
+        )
+        self.assertIsNone(blocked.cantilever)
 
     def test_profiled_bridge_emits_camber_between_unchanged_bank_seats(self):
         outline, axis, river = (
