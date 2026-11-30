@@ -26,14 +26,13 @@ from outshine.vegetation.plants.quercus.cornelius_mulleri import (
     MULLER_OAK_UNITS,
     muller_oak,
 )
-from outshine.vegetation.woodland_sites import spaced_sites
-from outshine.vegetation.yuccas import (
-    JOSHUA_PROFILE,
-    JOSHUA_TAXON,
+from outshine.vegetation.plants.yucca.brevifolia import JOSHUA_PROFILE, JOSHUA_TAXON
+from outshine.vegetation.plants.yucca.schidigera import (
     MOJAVE_YUCCA_PROFILE,
     MOJAVE_YUCCA_TAXON,
-    yucca_geometry,
 )
+from outshine.vegetation.woodland_sites import spaced_sites
+from outshine.vegetation.yuccas import yucca_geometry
 
 YUCCA_POPULATIONS = (
     (JOSHUA_TAXON, JOSHUA_PROFILE, 215.0, 3.7, 0.009, 0x458A),

@@ -52,8 +52,10 @@ from outshine.vegetation.camelthorn import (
 )
 from outshine.vegetation.eucalypt import EUCALYPT_PROFILE, eucalypt_sites
 from outshine.vegetation.mangroves import MANGROVE_PROFILE, mangrove_sites
-from outshine.vegetation.mountain_birch import BIRCH_PROFILE, birch_sites
-from outshine.vegetation.redwood import REDWOOD_PROFILE, redwood_sites
+from outshine.vegetation.mountain_birch import birch_sites
+from outshine.vegetation.plants.betula.pubescens import BIRCH_PROFILE
+from outshine.vegetation.plants.sequoia.sempervirens import REDWOOD_PROFILE
+from outshine.vegetation.redwood import redwood_sites
 from outshine.vegetation.regional_canopy import crown_reach, rooted_crowns
 from outshine.vegetation.river_park_trees import riverside_verges, verge_tree_sites
 from outshine.vegetation.woodland import habitat

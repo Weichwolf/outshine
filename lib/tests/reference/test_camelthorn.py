@@ -6,12 +6,11 @@ from outshine.vegetation.camelthorn import (
     ROOT_BURIAL_M,
     CamelthornStand,
     camelthorn_batches,
-    dead_geometry,
-    dead_plan,
     regional_camelthorn,
     root_geometry,
     rooted_batches,
 )
+from outshine.vegetation.plants.vachellia.erioloba import dead_geometry, dead_plan
 from shapely.geometry import LineString, box
 
 

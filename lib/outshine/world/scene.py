@@ -189,15 +189,13 @@ from outshine.vegetation.open_cover import (
 )
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.plants.sequoia.sempervirens import RADIUS as REDWOOD_RADIUS
+from outshine.vegetation.plants.sequoia.sempervirens import REDWOOD_TAXON
 from outshine.vegetation.redwood import (
     OLD_GROWTH_REDWOOD,
-    REDWOOD_TAXON,
     redwood_batches,
     redwood_forms,
     redwood_mask,
-)
-from outshine.vegetation.redwood import (
-    RADIUS as REDWOOD_RADIUS,
 )
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
 from outshine.vegetation.sonoran import SONORAN_PATH, SONORAN_SOIL, sonoran_woody

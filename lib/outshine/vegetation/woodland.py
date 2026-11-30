@@ -23,7 +23,6 @@ from outshine.vegetation.montane_trees import (
     SPRAY_WIDTH_M,
     conifer_sites,
     needle_sprays,
-    spruce_plan,
 )
 from outshine.vegetation.park_avenue import avenue_sites
 from outshine.vegetation.plants.juniperus.virginiana import (
@@ -32,6 +31,7 @@ from outshine.vegetation.plants.juniperus.virginiana import (
     redcedar_plan,
     redcedar_sprays,
 )
+from outshine.vegetation.plants.picea.abies import spruce_plan
 from outshine.vegetation.woodland_fork import joined_wood
 from outshine.vegetation.woodland_leaves import (
     chestnut_blades,

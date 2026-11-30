@@ -3,17 +3,16 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.vegetation.redwood import (
+from outshine.vegetation.plants.sequoia.sempervirens import (
     HEIGHT,
     MAX_RADIUS_MULTIPLIER,
-    OLD_GROWTH_REDWOOD,
     RADIUS,
     REDWOOD_FOLIAGE,
     REDWOOD_TAXON,
     redwood_geometry,
-    redwood_mask,
     redwood_stem,
 )
+from outshine.vegetation.redwood import OLD_GROWTH_REDWOOD, redwood_mask
 from outshine.vegetation.species_catalog import load_species_catalog
 from outshine.vegetation.understory import sword_fern
 

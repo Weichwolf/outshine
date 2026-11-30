@@ -5,17 +5,19 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.vegetation.mountain_birch import (
-    BIRCH_BARK,
-    BIRCH_LEAVES,
-    LEADERS,
     ROOT_SINK_M,
-    birch_crown,
-    birch_geometry,
-    birch_leaders,
     birch_mask,
     birch_sites,
     field_geometry,
     rooted_birch_stems,
+)
+from outshine.vegetation.plants.betula.pubescens import (
+    BIRCH_BARK,
+    BIRCH_LEAVES,
+    LEADERS,
+    birch_crown,
+    birch_geometry,
+    birch_leaders,
 )
 
 

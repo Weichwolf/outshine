@@ -5,12 +5,8 @@ from unittest.mock import patch
 
 import numpy as np
 from outshine.vegetation.open_cover import RegionalOpenCover
-from outshine.vegetation.wadi_shrubs import (
-    SAXAUL_PROFILE,
-    SAXAUL_TAXON,
-    WADI_SHRUBS,
-    wadi_shrubs,
-)
+from outshine.vegetation.plants.haloxylon.persicum import SAXAUL_PROFILE, SAXAUL_TAXON
+from outshine.vegetation.wadi_shrubs import WADI_SHRUBS, wadi_shrubs
 from shapely import box
 
 

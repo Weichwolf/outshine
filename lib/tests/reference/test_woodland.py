@@ -9,7 +9,8 @@ import shapely
 from outshine.vegetation import PlantPlan
 from outshine.vegetation.borneo_trees import BORNEO_TREE
 from outshine.vegetation.curve_frame import arc_frame
-from outshine.vegetation.montane_trees import conifer_sites, needle_sprays, spruce_plan
+from outshine.vegetation.montane_trees import conifer_sites, needle_sprays
+from outshine.vegetation.plants.picea.abies import spruce_plan
 from outshine.vegetation.woodland import (
     avenue_plan,
     crown_leaf_frames,

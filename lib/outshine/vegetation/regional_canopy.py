@@ -13,7 +13,6 @@ from outshine.vegetation.borneo_trees import (
     BORNEO_TREE,
     borneo_forms,
 )
-from outshine.vegetation.camelthorn import CAMELTHORN_TAXON, dead_geometry
 from outshine.vegetation.eucalypt import (
     EUCALYPT_HEIGHT_M,
     EUCALYPT_PROFILE,
@@ -27,26 +26,31 @@ from outshine.vegetation.mangroves import (
     MANGROVE_PROFILE,
     mangrove_crown,
 )
-from outshine.vegetation.montane_trees import conifer_sites, needle_sprays, spruce_plan
-from outshine.vegetation.mountain_birch import (
+from outshine.vegetation.montane_trees import conifer_sites, needle_sprays
+from outshine.vegetation.mountain_birch import ROOT_SINK_M
+from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.plants.betula.pubescens import (
     BIRCH_HEIGHT,
     BIRCH_PROFILE,
-    ROOT_SINK_M,
     birch_crown,
 )
-from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.juniperus.virginiana import (
     REDCEDAR,
     REDCEDAR_HEIGHTS,
     redcedar_plan,
     redcedar_sprays,
 )
-from outshine.vegetation.redwood import (
+from outshine.vegetation.plants.picea.abies import spruce_plan
+from outshine.vegetation.plants.sequoia.sempervirens import (
     HEIGHT,
     REDWOOD_PROFILE,
-    redwood_forms,
     redwood_geometry,
 )
+from outshine.vegetation.plants.vachellia.erioloba import (
+    CAMELTHORN_TAXON,
+    dead_geometry,
+)
+from outshine.vegetation.redwood import redwood_forms
 from outshine.vegetation.woodland import crown_leaf_frames, stand_plan
 from outshine.vegetation.woodland_leaves import grouped_blades
 from outshine.vegetation.woodland_sites import CANOPY_SCALE

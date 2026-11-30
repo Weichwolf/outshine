@@ -2,14 +2,12 @@
 
 import numpy as np
 
-from outshine.vegetation.gypsum_shrubs import (
-    fourwing_saltbush,
-    frosted_mint,
-    skunkbush,
-)
 from outshine.vegetation.observed_woody import ObservedPlant, rooted_woody_batches
 from outshine.vegetation.plant_sites import patch_density, tile_sites
-from outshine.vegetation.yuccas import soaptree_yucca
+from outshine.vegetation.plants.atriplex.canescens import fourwing_saltbush
+from outshine.vegetation.plants.poliomintha.incana import frosted_mint
+from outshine.vegetation.plants.rhus.aromatica import skunkbush
+from outshine.vegetation.plants.yucca.elata import soaptree_yucca
 
 SOAPTREE_TAXON = "outshine:taxon:wcvp:291773"
 SKUNKBUSH_TAXON = "outshine:taxon:wcvp:3258308"
