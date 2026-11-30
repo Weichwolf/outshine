@@ -76,7 +76,7 @@ def cuboid():
 SLEEPER = cuboid()
 
 
-def sweep_rails(xy, miter, datum, gauge, sleeper_height):
+def sweep_rails(xy, miter, datum, gauge, sleeper_height, *, caps=(True, True)):
     count, section = len(xy), len(SECTION)
     # Gauge is the inner head-face distance, not rail-centre distance.
     offsets = np.array([-1.0, 1.0])[:, None, None] * (gauge + 0.072) / 2
@@ -95,21 +95,27 @@ def sweep_rails(xy, miter, datum, gauge, sleeper_height):
         ),
         axis=2,
     ).reshape(-1, 3)
-    one = np.vstack((sides, CAP[:, ::-1], CAP + (count - 1) * section))
+    parts = [sides]
+    if caps[0]:
+        parts.append(CAP[:, ::-1])
+    if caps[1]:
+        parts.append(CAP + (count - 1) * section)
+    one = np.vstack(parts)
     faces = np.vstack((one, one + count * section))
     return Mesh(vertices.reshape(-1, 3), faces)
 
 
-def sleeper_instances(xy, lengths, spacing, size, datum):
-    stations = np.r_[0.0, np.cumsum(lengths)]
-    total = stations[-1]
-    count = int(np.floor((total - size[1]) / spacing)) + 1
-    wanted = (total - (count - 1) * spacing) / 2 + spacing * np.arange(count)
+def sleeper_stations(total, spacing, width):
+    count = int(np.floor((total - width) / spacing)) + 1
+    return (total - (count - 1) * spacing) / 2 + spacing * np.arange(count)
+
+
+def sleeper_instances(xy, stations, wanted, size, datum):
     segment = np.searchsorted(stations, wanted, side="right") - 1
-    segment = np.minimum(segment, len(lengths) - 1)
-    tangent = np.diff(xy, axis=0)[segment] / lengths[segment, None]
+    segment = np.minimum(segment, len(stations) - 2)
+    tangent = np.diff(xy, axis=0)[segment] / np.diff(stations)[segment, None]
     points = xy[segment] + tangent * (wanted - stations[segment])[:, None]
-    transforms = np.zeros((count, 3, 4))
+    transforms = np.zeros((len(wanted), 3, 4))
     transforms[:, :2, 0] = np.c_[-tangent[:, 1], tangent[:, 0]] * size[0]
     transforms[:, :2, 1] = -tangent * size[1]
     transforms[:, 2, 2] = size[2]
