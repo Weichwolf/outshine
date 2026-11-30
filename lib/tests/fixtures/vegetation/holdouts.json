@@ -62,9 +62,153 @@
       ]
     },
     {"id": "whc-1400", "continent": "Africa", "partition": "holdout", "stratum": "Sahara lakes, salt surfaces and sparse desert margins", "name": "Lakes of Ounianga", "countries": ["TD"], "latitude": 19.055, "longitude": 20.5055555556, "source_id": "1400"},
-    {"id": "whc-682", "continent": "Africa", "partition": "holdout", "stratum": "Tropical montane rainforest", "name": "Bwindi Impenetrable National Park", "countries": ["UG"], "latitude": -1.047, "longitude": 29.692, "source_id": "682"},
+    {
+      "id": "whc-682",
+      "continent": "Africa",
+      "partition": "holdout",
+      "stratum": "Tropical montane rainforest",
+      "name": "Bwindi Impenetrable National Park",
+      "countries": [
+        "UG"
+      ],
+      "latitude": -1.047,
+      "longitude": 29.692,
+      "source_id": "682",
+      "capture": "holdout/bwindi.json",
+      "views": [
+        "Bwindi-RidgeTrack",
+        "Bwindi-ForestInterior",
+        "Bwindi-TreeFerns",
+        "Bwindi-ForestStep"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-09-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Bwindi_Impenetrable_National_Park_07.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d5/Bwindi_Impenetrable_National_Park_07.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "c84367b672c5a698a51311a058c5e2d4ef8345daf3814335678e495c71a3fc2d",
+          "author": "Thomas Fuhrmann",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -1.098728,
+            "longitude": 29.673588
+          },
+          "use": "Ridge-scale forest and cultivated clearings, interrupted by steep wooded slopes."
+        },
+        {
+          "date": "2015-09-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Bwindi_Impenetrable_National_Park_08.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/70/Bwindi_Impenetrable_National_Park_08.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "d0bb682eb2b571c392b40236c3c556e9c626413c7c2c2bfad01e921d592dde33",
+          "author": "Thomas Fuhrmann",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -1.087863,
+            "longitude": 29.680607
+          },
+          "use": "Tree boles, low fronds and overlapping evergreen cover seen from inside the forest."
+        },
+        {
+          "date": "2015-09-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Bwindi_Impenetrable_National_Park_09.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a7/Bwindi_Impenetrable_National_Park_09.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "7f5cc6dc777752c0fed165e0211c346a0b39bfdf8dcf77f7d0d25c6e8796957e",
+          "author": "Thomas Fuhrmann",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -1.087883,
+            "longitude": 29.680658
+          },
+          "use": "Geographic anchor for the adjacent ground station and reference for upper foliage and canopy gaps."
+        },
+        {
+          "date": "2015-09-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Bwindi_Impenetrable_National_Park_10.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d1/Bwindi_Impenetrable_National_Park_10.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "91056cf89214826561bee1dd3c3070a8da06759aee71ea2ae4b1575eb73e39ad",
+          "author": "Thomas Fuhrmann",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -1.090132,
+            "longitude": 29.679182
+          },
+          "use": "Dense tree-fern layer under emergent crowns and narrow light gaps."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/682/",
+        "https://whc.unesco.org/document/107148"
+      ],
+      "checks": [
+        "Compare the continuity of closed forest and the discontinuous cultivated land across the ridge from the mapped unsealed track.",
+        "Compare tree-fern frond scale, shaded understory density and overlapping crowns at ground level.",
+        "Replay the adjacent 6.1 m station in the same scene coordinates and check rooted cover continuity."
+      ],
+      "evidence_gaps": [
+        "The ridge camera is snapped 4 m to the mapped track. The inner forest stations use the photographed coordinates and the adjacent ground station uses the offset between photos 08 and 09. No mapped path is available at those inner stations.",
+        "For the ridge capture the fitted ground obscures the view at the recorded bearing. A downslope heading supports a qualitative landscape comparison. The interior headings approximate recorded magnetic bearings. Pitch and field of view are estimates.",
+        "Scenario date uses the photographs' published capture date and time of day uses GPS UTC. GPS records have a one-day date discrepancy.",
+        "The map and photographs support habitat and cover comparisons. They do not provide a stem survey, measured understory density or canopy height at the camera stations."
+      ]
+    },
     {"id": "whc-1432", "continent": "Africa", "partition": "holdout", "stratum": "Seasonally inundated inland delta and grassland", "name": "Okavango Delta", "countries": ["BW"], "latitude": -19.2833333333, "longitude": 22.9, "source_id": "1432"},
-    {"id": "whc-494", "continent": "Africa", "partition": "holdout", "stratum": "Seasonally dry and spiny forest", "name": "Andrefana Dry Forests", "countries": ["MG"], "latitude": -17.8654599537, "longitude": 46.29159777778333, "source_id": "494"},
+    {
+      "id": "whc-494",
+      "continent": "Africa",
+      "partition": "holdout",
+      "stratum": "Seasonally dry and spiny forest",
+      "name": "Andrefana Dry Forests",
+      "countries": [
+        "MG"
+      ],
+      "latitude": -17.8654599537,
+      "longitude": 46.29159777778333,
+      "source_id": "494",
+      "capture": "holdout/ankarana.json",
+      "views": [
+        "Ankarana-TsingyView",
+        "Ankarana-KarstTrail"
+      ],
+      "walk": "Ankarana-KarstTrail-Walk",
+      "reference_photos": [
+        {
+          "date": "2015-04-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Tsingys_d%27Ankarana.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/8f/Tsingys_d%27Ankarana.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "de8abba05245a34d1d602a3da215c1efc7da40d5c2f3793d4aa2a6ab43b11c17",
+          "author": "Thomas Fuhrmann",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -12.940368,
+            "longitude": 49.117498
+          },
+          "use": "Compare the grey, fissured carbonate pavement and sharp limestone pinnacles with woody cover concentrated in the fissures."
+        },
+        {
+          "date": "2024-07-13",
+          "url": "https://commons.wikimedia.org/wiki/File:Perte_des_rivi%C3%A8res_au_parc_de_l%27Ankarana_01.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b2/Perte_des_rivi%C3%A8res_au_parc_de_l%27Ankarana_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "fdbc6e28864b7b3154987eef54ed2c56fed6fd6f3a3cb2f750a6864f9615ddb5",
+          "author": "Chirocca77",
+          "license": "CC BY 4.0",
+          "use": "Component-scale check for exposed limestone bedding and fractured rock. The sinkhole is outside the capture."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/494/",
+        "https://whc.unesco.org/en/list/0494/maps",
+        "https://whc.unesco.org/document/205796"
+      ],
+      "checks": [
+        "Compare the contrast between open limestone pavement, narrow woody fissures and the dry woody patches across the plateau.",
+        "Keep the mapped unsealed footpath traversable through the karst and check material continuity across the 7.2 m walk."
+      ],
+      "evidence_gaps": [
+        "Ankarana is component 494bis-002 of the serial Andrefana property. Its capture is distinct from the UNESCO property reference coordinate.",
+        "The outcrop camera is snapped 10 m to the mapped footpath. Heading and optical parameters are estimates. The reference constrains the habitat and relief rather than a pixel-aligned reproduction.",
+        "No survey resolves individual limestone pinnacles, cavities or the exact vegetation in each fissure at the capture."
+      ]
+    },
     {
       "id": "whc-985",
       "continent": "Africa",

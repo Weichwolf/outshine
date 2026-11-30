@@ -563,6 +563,23 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Kalut-Rücken im Januar 2020](https://commons.wikimedia.org/wiki/File:2020-01-02_Iran,_Kerman,_Dasht-e_Lut_DSC_9872_DxO_PS.jpg) ·
   [Nordwestblick im Januar 2020](https://commons.wikimedia.org/wiki/File:2020-01-02_Iran,_Kerman,_Dasht-e_Lut_DSC_9873_DxO.jpg)
 
+- **Bergregenwald in Bwindi**. Die Vegetationskarte ordnet den Höhenstufen
+  des Albertinischen Grabens verschiedene Waldgesellschaften zu. Die
+  datierte Fotoserie zeigt geschlossenen Wald, kleinräumige
+  landwirtschaftliche Freiflächen und Baumfarne unter hohen Kronen. Diese
+  Merkmale dienen der unabhängigen Prüfung in Uganda.
+  [UNESCO, Vegetationskarte](https://whc.unesco.org/document/107148) ·
+  [Talblick](https://commons.wikimedia.org/wiki/File:Bwindi_Impenetrable_National_Park_07.jpg) ·
+  [Wald und Baumfarne](https://commons.wikimedia.org/wiki/File:Bwindi_Impenetrable_National_Park_10.jpg)
+
+- **Kalkkarst und Trockenwald in Ankarana**. Die Karten der Andrefana-
+  Welterbestätte grenzen Ankarana als eigenes Teilgebiet ab. Das
+  georeferenzierte Foto zeigt offene Kalknadeln, tiefe Klüfte und
+  Gehölze dazwischen. Es dient dem unabhängigen Vergleich von Relief,
+  Gesteinsoberfläche und Vegetationsverteilung.
+  [UNESCO, Übersicht und Teilgebiete](https://whc.unesco.org/en/list/0494/maps) ·
+  [Kalkkarst und Vegetation, 20. April 2015](https://commons.wikimedia.org/wiki/File:Tsingys_d%27Ankarana.jpg)
+
 - **Regenwald am Paku-Pfad in Gunung Mulu**. Der Feldführer belegt
   die Waldpflanzen entlang der Wege und verbindet die Beobachtungen mit
   kartierten Pfaden. Die Fotos von Bernard Dupont zeigen breitblättrigen
