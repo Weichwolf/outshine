@@ -54,6 +54,18 @@ cover and placement handles growth that needs geometry. Wet surfaces add water
 level, depth, light, flow and salinity where applicable. Preserve the visibility
 and access rules for active paths, doors and drainage.
 
+Evaluate exposed surfaces automatically for colonization. The infrastructure
+handoff needs a susceptibility value for each material or surface region.
+Derive a material default from finish and allow local adjustments for
+weathering, open joints and accumulated soil. Combine it with the site's
+habitat, moisture and attachment constraints. Keep traffic, maintenance and
+protected clearances as independent constraints. This lets a shaded bridge
+abutment carry growth while its maintained deck and drainage remain usable.
+Structural condition remains a separate input. The proposed field is
+`colonization_susceptibility` in the range 0–1. Coordinate its representation
+and granularity with the infrastructure package through the shared PR workflow.
+[Interface proposal in #2090](https://github.com/Weichwolf/outshine/issues/2090#issuecomment-7291438764)
+
 Derive conservative default coverage, size and seasonal ranges from climate,
 elevation and water regime. Refine them with regional ecoregions, geology and
 floras, then with local surveys, mapped land use and terrain or structure
