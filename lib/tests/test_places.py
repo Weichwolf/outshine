@@ -21,6 +21,7 @@ from outshine.places import (
 )
 from outshine.places.esri_elevation import EsriElevation, reconcile_elevation_nodes
 from outshine.places.height import ElevationDetail
+from outshine.places.raster_elevation import RasterElevationDetail
 from outshine.terrain.horizon import horizon_heights
 from PIL import Image
 
@@ -192,6 +193,57 @@ class PlaceHeightTests(unittest.TestCase):
             )
             np.testing.assert_allclose(height, [30, np.nan])
             np.testing.assert_array_equal(zoom, [2, -1])
+
+    @unittest.skipUnless(
+        importlib.util.find_spec("rasterio") and importlib.util.find_spec("pyproj"),
+        "bathymetry extra required",
+    )
+    def test_projected_detail_converts_heights_and_feathers_to_coarse_terrain(self):
+        from pyproj import Transformer
+
+        with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
+            surveys = Path(root) / "surveys"
+            surveys.mkdir()
+
+            def window(values, name):
+                data = values.astype("<f4").tobytes()
+                digest = hashlib.sha256(data).hexdigest()
+                (surveys / digest).write_bytes(data)
+                return {
+                    "url": f"https://example.test/{name}.tif",
+                    "sha256": digest,
+                    "window": [0, 0, 10, 10],
+                    "transform": [2, 0, 0, 0, -2, 20],
+                    "crs": 3857,
+                }
+
+            values = np.tile(40.0 + np.arange(10), (10, 1))
+            values[4:6, 6:8] = np.nan
+            elevation = window(values, "elevation")
+            geoid = window(np.full((10, 10), 20.0), "geoid")
+            recipe = {
+                "zoom": 15,
+                "feather_m": 2,
+                "elevation": elevation,
+                "geoid": geoid,
+            }
+            with self.assertRaisesRegex(ValueError, "must match the capture source pins"):
+                RasterElevationDetail(recipe, root, pins={})
+            detail = RasterElevationDetail(
+                recipe,
+                root,
+                pins={row["url"]: row["sha256"] for row in (elevation, geoid)},
+            )
+            coarse = stored(root, np.full((2, 2), 10), name="coarse")
+            dem = Elevation([coarse], detail=detail)
+            project = Transformer.from_crs(3857, 4326, always_xy=True)
+            east = np.array([-1, 0, 0.5, 1.5, 4, 15, 21])
+            longitude, latitude = project.transform(east, np.full_like(east, 11))
+            height, zoom = dem.sample_with_zoom(latitude, longitude)
+            np.testing.assert_allclose(
+                height, [10, 10, 11.5625, 18.6484375, 21.5, 10, 10], atol=1e-7
+            )
+            np.testing.assert_array_equal(zoom, [0, 0, 0, 15, 15, 0, 0])
 
     def test_horizon_pins_absent_tiles_and_replays_the_available_ancestor(self):
         lat, lon = np.array([40.0, 40.0]), np.array([-126.0, -58.0])

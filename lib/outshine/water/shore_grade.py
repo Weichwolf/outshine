@@ -15,6 +15,14 @@ RETAINING_SETBACK_M = 9.0
 REVETMENT_TRANSITION_M = 3.0
 NATURAL_BANK_GRADE = 0.55
 MINIMUM_RETAINED_RISE_M = 0.45
+STEEP_BANK_CONTACT_M = 2.5
+
+
+def surveyed_influence(distance, broad, rise, confidence):
+    grade = rise / np.maximum(distance, STEEP_BANK_CONTACT_M)
+    steep = smoothstep(np.clip(2 * grade / NATURAL_BANK_GRADE - 1, 0, 1))
+    narrow = 1 - smoothstep(np.clip(distance / STEEP_BANK_CONTACT_M, 0, 1))
+    return broad + confidence * steep * (narrow - broad)
 
 
 @dataclass(frozen=True)
@@ -71,9 +79,8 @@ class ShoreGrade:
         if not self.contacts:
             return []
         shore = shapely.union_all(self.contacts)
-        contours = shapely.boundary(
-            shapely.buffer(shore, (0.8, 2.5, 6.0, SHORE_REACH_M), quad_segs=3)
-        )
+        offsets = (0.8, STEEP_BANK_CONTACT_M, 6.0, SHORE_REACH_M)
+        contours = shapely.boundary(shapely.buffer(shore, offsets, quad_segs=3))
         dry = extent.difference(wet, grid_size=1e-6)
         return shapely.intersection(contours, dry, grid_size=1e-6).tolist()
 
@@ -103,18 +110,30 @@ class ShoreGrade:
             blend = 1 - smoothstep(seam_distance[uses] / SHORE_REACH_M)
             local = protection.weight(bank_points[uses], xy[uses], distance[uses])
             weights[uses] += blend * (local - weights[uses])
-        influence *= weights
+        pullback = weights
+        feet = None
         if self.revetments is not None:
             feet = coast_feet(index.geometries[indices[1, chosen]], bank_points)
             blend = shapely.distance(feet, self.revetments) / REVETMENT_TRANSITION_M
-            influence *= smoothstep(np.clip(blend, 0, 1))
+            pullback = weights * smoothstep(np.clip(blend, 0, 1))
+        confidence = None
+        if coverage := getattr(source, "surveyed_bank_weight", None):
+            if feet is None:
+                feet = coast_feet(index.geometries[indices[1, chosen]], bank_points)
+            confidence = np.minimum(coverage(xy), coverage(shapely.get_coordinates(feet)))
         heights = ground[:, 2].astype(float)
         for i in np.unique(bodies):
             uses = bodies == i
             rows = vertices[uses]
             body = self.bodies[i]
             level = body.heights(source, ground[rows, :2])
-            heights[rows] += influence[uses] * (level - heights[rows])
+            influence_i = influence[uses]
+            rise = heights[rows] - level
+            if confidence is not None:
+                influence_i = surveyed_influence(
+                    distance[uses], influence_i, rise, confidence[uses]
+                )
+            heights[rows] -= pullback[uses] * influence_i * rise
             if body.control is None or body.control.retaining_limits_m is None:
                 continue
             segments = index.geometries[indices[1, chosen[uses]]]

@@ -178,14 +178,19 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
 
 - **Basaltwände und Aufwuchs in Silfra**. Die Karte des Nationalparks
   zeigt den Verlauf der schmalen Grundwasserspalte und die flache Ausstiegsbucht.
-  ArcticDEM liefert einen 2-m-Vergleich für die Uferlage und das Relief
-  über Wasser. Das Mosaik glättet die Wasseroberflächen.
+  ArcticDEM liefert das 2-m-Höhenfenster für den Uferverlauf und das Relief
+  über Wasser. IceGeoid stellt den lokalen Bezug zu ISH2004 her. Der
+  Geländeanschluss nutzt das vermessene Relief bei steilen Ufern und
+  geht am Fensterrand in das gemeinsame gröbere Modell über. Das
+  ArcticDEM-Mosaik glättet die Wasseroberflächen. Die gemeinsame
+  Geländebasis liefert die Eingabe für den Wasserstand.
   Proben von Ólafsdóttir und Kollegen belegen Kieselalgen, Cyanobakterien
   sowie Grünalgen in Silfra. Sie stützen die Darstellung von flächigem
   Gesteinsaufwuchs in kaltem, nährstoffarmem Wasser. Die Stichproben geben
   weder eine flächendeckende Verteilung noch optische Koeffizienten vor.
   [Nationalpark Þingvellir, Karte und Gelände](https://www.thingvellir.is/fraedsla/ornefni/s/silfra/) ·
   [Polar Geospatial Center, ArcticDEM](https://www.pgc.umn.edu/data/arcticdem/) ·
+  [Landmælingar Íslands, IceGeoid](https://github.com/OSGeo/PROJ-data/tree/master/is_lmi) ·
   [Ólafsdóttir et al., Feldstudie](water/2019-olafsdottir-silfra-groundwater-fissures.pdf) ([DOI](https://doi.org/10.1002/ece3.5213), CC BY 4.0)
 
 - **Salzseen und Schilfränder in Ounianga**. Die Echolotprofile von

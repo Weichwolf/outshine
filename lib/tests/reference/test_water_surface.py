@@ -238,6 +238,22 @@ class WaterSurfaceTests(TestCase):
         self.assertAlmostEqual(pz[0], z[0])
         self.assertTrue((pz[east >= 7] == 3.0).all())
 
+    def test_surveyed_steep_shore_keeps_relief_and_meets_water(self):
+        source = SimpleNamespace(
+            lon=16.4, lat=48.2, metres=np.array([74300, 111180]), datum=160
+        )
+        body = WaterBody(box(-40, -20, 0, 20), 0.0)
+        extent = box(-35, -15, 20, 15)
+        grade = shore_grade((body,), extent, Polygon())
+        ground = np.array([[0, 0, 3], [4, -6, 3], [4, 0, 3], [4, 6, 3], [4, -6, 0.5]])
+        broad = grade.heights(source, ground)
+        source.surveyed_bank_weight = lambda xy: np.clip(0.5 - xy[:, 1] / 12, 0, 1)
+        surveyed = grade.heights(source, ground)
+        self.assertAlmostEqual(surveyed[0], body.heights(source, ground[:1, :2])[0])
+        self.assertEqual(surveyed[1], 3)
+        self.assertAlmostEqual(surveyed[2], (3 + broad[2]) / 2)
+        np.testing.assert_allclose(surveyed[3:], broad[3:])
+
     def test_grade_excludes_water_to_water_reach_boundary(self):
         extent = box(-30, -30, 30, 30)
         west = WaterBody(box(-100, -100, 0, 100), 0.0)

@@ -1,0 +1,131 @@
+"""Blend a pinned projected DEM into the shared terrain elevation sampler."""
+
+import numpy as np
+from scipy.ndimage import distance_transform_edt, map_coordinates
+
+from .raster import pinned_raster_window
+
+
+class RasterSamples:
+    def __init__(self, recipe, cache):
+        from pyproj import Transformer
+
+        values, self.affine, self.crs = pinned_raster_window(recipe, cache)
+        self.valid = np.isfinite(values)
+        self.values = np.where(self.valid, values, 0)
+        self.shape = values.shape
+        self.grid = ~self.affine
+        self.project = Transformer.from_crs(4326, self.crs, always_xy=True).transform
+        self.mask = self.valid.astype("f4")
+
+    def pixels(self, longitude, latitude):
+        x, y = self.project(longitude, latitude)
+        inverse = self.grid
+        column = inverse.a * x + inverse.b * y + inverse.c
+        row = inverse.d * x + inverse.e * y + inverse.f
+        return np.array((row, column))
+
+    def covers(self, pixels):
+        return ((pixels >= 0) & (pixels <= np.asarray(self.shape)[:, None])).all(axis=0)
+
+    def sample(self, pixels):
+        coverage = self.interpolate(self.mask, pixels)
+        values = self.interpolate(self.values, pixels)
+        return np.divide(
+            values,
+            coverage,
+            out=np.full(len(values), np.nan),
+            where=self.covers(pixels) & (coverage > 0),
+        )
+
+    @staticmethod
+    def interpolate(values, pixels):
+        return map_coordinates(values, pixels - 0.5, order=1, mode="nearest")
+
+
+class RasterElevationDetail:
+    def __init__(self, recipe, cache, *, pins=None, fallback=None):
+        elevation = recipe["elevation"]
+        geoid = recipe.get("geoid")
+        self.receipts = [
+            {"kind": "terrain raster", "url": row["url"], "sha256": row["sha256"]}
+            for row in (elevation, geoid)
+            if row is not None
+        ]
+        if pins is not None and any(
+            pins.get(row["url"]) != row["sha256"] for row in self.receipts
+        ):
+            raise ValueError(
+                "terrain raster and geoid must match the capture source pins"
+            )
+        self.zoom = recipe["zoom"]
+        self.feather_m = float(recipe["feather_m"])
+        if (
+            type(self.zoom) is not int
+            or not 13 <= self.zoom <= 22
+            or not np.isfinite(self.feather_m)
+            or self.feather_m <= 0
+        ):
+            raise ValueError(
+                "terrain raster requires a detail zoom and a positive feather"
+            )
+        self.fallback = fallback
+        self.elevation = RasterSamples(elevation, cache)
+        self.geoid = RasterSamples(geoid, cache) if geoid is not None else None
+        if self.elevation.crs.linear_units != "metre":
+            raise ValueError(
+                "terrain detail requires a projected raster grid in metres"
+            )
+        affine = self.elevation.affine
+        self.spacing = np.array(
+            (np.hypot(affine.b, affine.e), np.hypot(affine.a, affine.d))
+        )
+        distance = distance_transform_edt(
+            np.pad(self.elevation.valid, 1), sampling=self.spacing
+        )[1:-1, 1:-1]
+        self.valid_distance = np.maximum(0, distance - 0.5 * self.spacing.min())
+
+    def blend(self, world, heights, zooms):
+        if self.fallback is not None:
+            self.fallback.blend(world, heights, zooms)
+        indices = np.flatnonzero(zooms <= self.zoom)
+        if not len(indices):
+            return
+        longitude = 360 * world[indices, 0] - 180
+        latitude = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * world[indices, 1]))))
+        pixels = self.elevation.pixels(longitude, latitude)
+        inside = self.elevation.covers(pixels)
+        if not inside.any():
+            return
+        pixels = pixels[:, inside]
+        detail = self.elevation.sample(pixels)
+        valid = np.isfinite(detail)
+        if self.geoid is not None and valid.any():
+            geoid = self.geoid.pixels(longitude[inside][valid], latitude[inside][valid])
+            correction = self.geoid.sample(geoid)
+            if not np.isfinite(correction).all():
+                raise ValueError(
+                    "vertical datum grid does not cover the terrain raster"
+                )
+            detail[valid] -= correction
+        indices = indices[inside][valid]
+        pixels, detail = pixels[:, valid], detail[valid]
+        weight = self._weight(pixels)
+        base = heights[indices]
+        coarse = np.isfinite(base)
+        heights[indices] = np.where(coarse, base + weight * (detail - base), detail)
+        zooms[indices[~coarse | (weight >= 0.5)]] = self.zoom
+
+    def _weight(self, pixels):
+        edge = np.minimum(pixels, np.asarray(self.elevation.shape)[:, None] - pixels)
+        edge_distance = (edge * self.spacing[:, None]).min(axis=0)
+        valid_distance = self.elevation.interpolate(self.valid_distance, pixels)
+        t = np.clip(np.minimum(edge_distance, valid_distance) / self.feather_m, 0, 1)
+        return t * t * (3 - 2 * t)
+
+    def coverage(self, longitude, latitude):
+        pixels = self.elevation.pixels(longitude, latitude)
+        inside = self.elevation.covers(pixels)
+        confidence = np.zeros(len(longitude))
+        confidence[inside] = self._weight(pixels[:, inside])
+        return confidence

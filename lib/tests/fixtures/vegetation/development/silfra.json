@@ -74,5 +74,50 @@
       14462,
       8685
     ]
-  ]
+  ],
+  "terrain_detail_raster": {
+    "zoom": 15,
+    "feather_m": 24.0,
+    "preserve_surveyed_banks": true,
+    "elevation": {
+      "url": "https://pgc-opendata-dems.s3.us-west-2.amazonaws.com/arcticdem/mosaics/v4.1/2m/15_52/15_52_1_1_2m_v4.1_dem.tif",
+      "sha256": "019e1ca1f65696f317c56b37200dda158b205a43eb65208c5c4e0e77d8b770a5",
+      "crs": 3413,
+      "window": [
+        23838,
+        21033,
+        180,
+        190
+      ],
+      "transform": [
+        2.0,
+        0.0,
+        1147576.0,
+        0.0,
+        -2.0,
+        -2591966.0
+      ],
+      "vertical_datum": "WGS84 ellipsoid"
+    },
+    "geoid": {
+      "url": "https://cdn.proj.org/is_lmi_Icegeoid_ISN2016.tif",
+      "sha256": "c1b7b32d1695491ed97a2fba261a5b2dd15716896f40356b5f92264d8d45580a",
+      "crs": 8085,
+      "window": [
+        192,
+        322,
+        7,
+        7
+      ],
+      "transform": [
+        0.025,
+        0.0,
+        -21.2125,
+        0.0,
+        -0.01,
+        64.285
+      ],
+      "vertical_datum": "ISH2004"
+    }
+  }
 }

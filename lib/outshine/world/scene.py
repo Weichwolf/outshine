@@ -450,11 +450,15 @@ def reference_water(source, transport, domain, radius, controls):
             ):
                 yield name, shapely.make_valid(shape).intersection(bounds), tags
 
-    dem = source.elevation([*source.receipts, *transport.receipts])
+    # A land-surface mosaic can contain flattened water from a different epoch.
+    local_dem = source.elevation(source.receipts, for_water_level=True)
+    regional_dem = source.elevation(
+        [*source.receipts, *transport.receipts], for_water_level=True
+    )
 
-    def regional_height(points):
+    def height(dem, points):
         lon, lat = (points / source.metres + [source.lon, source.lat]).T
-        return dem.sample(lat, lon) - source.datum
+        return dem.sample(lat, dem_longitude(lon)) - source.datum
 
     samples = terrain_grid(source, radius)[0][:, :2]
     return tuple(
@@ -462,8 +466,8 @@ def reference_water(source, transport, domain, radius, controls):
             features(),
             domain,
             samples,
-            source.height,
-            regional_height,
+            lambda points: height(local_dem, points),
+            lambda points: height(regional_dem, points),
             source=source,
             controls=tuple(RiverControl.from_recipe(control) for control in controls),
         )
@@ -492,6 +496,7 @@ class ReferenceScene:
             pins=pins,
             detail_tiles=config.get("terrain_detail_tiles", ()),
             detail_provider=config.get("terrain_detail_provider", "mapterhorn"),
+            detail_raster=config.get("terrain_detail_raster"),
             rail_designs=config.get("rail_designs", ()),
             indoor_routes=config.get("indoor_routes", ()),
             buried_rails=config.get("buried_rails", ()),

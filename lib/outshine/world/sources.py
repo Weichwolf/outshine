@@ -10,6 +10,7 @@ from shapely.geometry import box, shape
 from outshine.buildings.building_footprints import building_footprints
 from outshine.places.esri_elevation import EsriElevation
 from outshine.places.height import Elevation, ElevationDetail
+from outshine.places.raster_elevation import RasterElevationDetail
 from outshine.places.sources import (
     acquire,
     covering_tiles,
@@ -117,6 +118,7 @@ class LocalScene:
         pins=None,
         detail_tiles=(),
         detail_provider="mapterhorn",
+        detail_raster=None,
         rail_designs=(),
         indoor_routes=(),
         buried_rails=(),
@@ -145,6 +147,7 @@ class LocalScene:
             detail_tiles, Path(cache), pins, detail_provider
         )
         self.terrain_detail = None
+        self.surveyed_bank_weight = None
         if self.detail_receipts:
             if detail_provider == "vicmap-10m":
                 self.terrain_detail = ElevationDetail(
@@ -154,6 +157,14 @@ class LocalScene:
                 )
             else:
                 self.terrain_detail = ElevationDetail(self.detail_receipts)
+        self.water_level_detail = self.terrain_detail
+        if detail_raster is not None:
+            self.terrain_detail = RasterElevationDetail(
+                detail_raster, self._cache, pins=pins, fallback=self.terrain_detail
+            )
+            self.detail_receipts.extend(self.terrain_detail.receipts)
+            if detail_raster.get("preserve_surveyed_banks", False):
+                self.surveyed_bank_weight = self._bank_raster_coverage
         transport_tiles = {}
         vectors = {}
         ground_tiles = terrain_halo(terrain_tiles(self.lat, self.lon, radius))
@@ -207,8 +218,13 @@ class LocalScene:
         self.transport_graph = route_graph(transport_tiles, bounds=bounds)
         self.road_terrain = RoadTerrain(self, vectors)
 
-    def elevation(self, receipts):
-        return Elevation(receipts, detail=self.terrain_detail)
+    def elevation(self, receipts, *, for_water_level=False):
+        detail = self.water_level_detail if for_water_level else self.terrain_detail
+        return Elevation(receipts, detail=detail)
+
+    def _bank_raster_coverage(self, xy):
+        lon, lat = (np.asarray(xy) / self.metres + [self.lon, self.lat]).T
+        return self.terrain_detail.coverage(dem_longitude(lon), lat)
 
     def height(self, xy):
         return self._height(xy, allow_missing=False)

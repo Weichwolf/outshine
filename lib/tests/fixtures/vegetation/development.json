@@ -3109,7 +3109,7 @@
         },
         "pixel_sha256": "019e1ca1f65696f317c56b37200dda158b205a43eb65208c5c4e0e77d8b770a5",
         "pixel_encoding": "Band 1, little-endian float32, row-major",
-        "use": "Independent surface-elevation comparison for the rift banks. The mosaic uses water flattening and does not provide the submerged rift profile."
+        "use": "The capture uses this window for local terrain and applies the pinned IceGeoid correction to the ISH2004 vertical reference. The mosaic represents surface elevation, with flattened water and no submerged rift survey."
       },
       "checks": [
         "Compare exposed basalt profiles, patchy low ground cover and the irregular contact between rock, wet margin and water.",
@@ -3120,8 +3120,8 @@
         "The bank viewpoint is estimated from the park orthophoto, the mapped rift and the land photograph. The scenario time interprets the EXIF clock as Icelandic local time and uses a clear-sky comparison recipe.",
         "The underwater image is a habitat comparison. Its published location is distant from the selected rift reach and does not determine a camera pose.",
         "The field survey identifies organisms and substrate at sampling sites. It does not supply spatially resolved cover or calibrated optical coefficients for the camera.",
-        "The three requested Mapterhorn detail tiles are unavailable. The render uses coarser terrain. ArcticDEM is a separate comparison for terrain above water.",
-        "The fitted water level and inferred bed in the capture are approximations. No stage or high-resolution underwater elevation survey is applied. Diver visibility does not establish a Secchi depth."
+        "The three requested Mapterhorn detail tiles are unavailable. Within the pinned ArcticDEM window the render retains surveyed bank relief through a shorter water contact on steep banks. The crop feathers to the shared coarse terrain.",
+        "The shared elevation source supplies the fitted water level. The bed is inferred and the local survey raster supplies land detail. Diver visibility does not establish a Secchi depth."
       ]
     },
     {
