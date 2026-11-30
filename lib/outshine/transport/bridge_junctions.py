@@ -297,7 +297,7 @@ def deck_bank_contacts(features, crossings, water):
         deck = crossing.footprint
         paving = [crossing.pavement]
         walks = list(crossing.walk_surfaces)
-        extensions = []
+        mouths = [crossing.bank_contact]
         for route, mode, width in crossing_routes(crossing, endpoints, routes):
             if mode == "tram":
                 continue
@@ -306,6 +306,9 @@ def deck_bank_contacts(features, crossings, water):
             contact = route_area(connected, width).intersection(nearby)
             if mode == "road" and not crossing.inferred_carriageway:
                 paving.append(contact.intersection(deck))
+            # A side extension can run the full span while its mouths are at the banks.
+            terminals = shapely.MultiPoint((route.coords[0], route.coords[-1]))
+            at_bank = terminals.buffer(width, quad_segs=2)
             for extension in shapely.get_parts(
                 contact.difference(deck, grid_size=1e-6)
             ):
@@ -318,22 +321,18 @@ def deck_bank_contacts(features, crossings, water):
                     and joined.geom_type == "Polygon"
                 ):
                     deck = joined
-                    extensions.append(extension)
+                    mouths.append(extension.intersection(at_bank))
                     if mode == "road":
                         paving.append(extension)
                     else:
                         walks.append((path_materials[crossing.layer, route], extension))
-        if extensions or len(paving) > 1:
+        if deck is not crossing.footprint or len(paving) > 1:
             crossing = replace(
                 crossing,
                 footprint=shapely.orient_polygons(deck),
                 pavement=shapely.union_all(paving),
                 walk_surfaces=tuple(walks),
-                bank_contact=(
-                    shapely.union_all(extensions)
-                    if extensions
-                    else crossing.bank_contact
-                ),
+                bank_contact=shapely.union_all(mouths),
             )
         planned.append(crossing)
     return planned

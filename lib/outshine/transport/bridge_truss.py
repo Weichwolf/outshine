@@ -10,6 +10,10 @@ from shapely.affinity import affine_transform
 from outshine.geometry.mesh_members import rectangular_member
 from outshine.transport.rail_parameters import BALLAST_WIDTH
 
+LOWER_CHORD_M = 0.28
+TRUSS_RIM_MARGIN_M = 0.04
+FLOOR_BEAM_DEPTH_M = 0.28
+
 
 def steel_member(meshes, start, end, transverse, size):
     rectangular_member(meshes, start, end, transverse, size, size, "bridge metal")
@@ -43,28 +47,30 @@ def draw_open_truss(meshes, outline, span):
     lateral = np.array([-direction[1], direction[0]])
     stations = np.linspace(0.65, span.length - 0.65, bays + 1)
     centers = span.origin + stations[:, None] * direction
-    cuts = shapely.linestrings(
-        centers[:, None, :] + np.array([-3, 3])[None, :, None] * width * lateral
-    )
+    border = (shapely.get_coordinates(outline) - span.origin) @ lateral
+    outside = LOWER_CHORD_M / 2 + TRUSS_RIM_MARGIN_M
+    sides = np.array([border.min() - outside, border.max() + outside])
+    supports = centers[:, None, :] + sides[None, :, None] * lateral
+    cuts = shapely.linestrings(supports)
     sections = shapely.intersection(outline, cuts)
+    # Keep the deck over at least half of each cross-beam's span.
     if np.any(shapely.get_type_id(sections) != 1) or np.any(
-        shapely.length(sections) < 4
+        shapely.length(sections) < max(4, np.ptp(sides) / 2)
     ):
         return False
-    left = shapely.get_coordinates(shapely.get_point(sections, 0))
-    right = shapely.get_coordinates(shapely.get_point(sections, -1))
-    endpoint_is_right = ((right - left) @ lateral) > 0
-    sign = np.where(endpoint_is_right, 1, -1)
-    offset = sign[:, None] * lateral * 0.23
+    floor = span.height(supports.reshape(-1, 2)).reshape(supports.shape[:2])
+    beam = np.dstack((supports, floor - FLOOR_BEAM_DEPTH_M))
+    for a, b in beam:
+        steel_member(meshes, a, b, np.r_[direction, 0], FLOOR_BEAM_DEPTH_M)
     transverse = np.r_[lateral, 0]
     height = np.clip((span.length / bays) * 0.82, 2.7, 4.0)
-    for side in (left + offset, right - offset):
-        lower = np.c_[side, span.height(side) + 0.19]
+    for seats, top in zip(beam.transpose(1, 0, 2), floor.T, strict=True):
+        lower = np.c_[seats[:, :2], top + 0.19]
         upper = lower + [0, 0, height]
-        for a, b in zip(lower, upper, strict=True):
-            steel_member(meshes, a - [0, 0, 0.28], b, transverse, 0.20)
+        for a, b in zip(seats, upper, strict=True):
+            steel_member(meshes, a, b, transverse, 0.20)
         for i in range(bays):
-            steel_member(meshes, lower[i], lower[i + 1], transverse, 0.28)
+            steel_member(meshes, lower[i], lower[i + 1], transverse, LOWER_CHORD_M)
             steel_member(meshes, upper[i], upper[i + 1], transverse, 0.26)
             if i < (bays + 1) // 2:
                 steel_member(meshes, lower[i], upper[i + 1], transverse, 0.15)

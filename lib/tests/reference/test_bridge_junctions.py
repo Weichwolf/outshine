@@ -6,6 +6,7 @@ import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import lattice
 from outshine.transport.balanced_cantilever import BalancedCantilever
+from outshine.transport.bridge_junctions import deck_bank_contacts
 from outshine.transport.bridges import (
     WaterCrossing,
     draw_water_crossings,
@@ -24,6 +25,56 @@ from shapely.geometry import LineString, MultiLineString, Polygon, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_side_truss_and_guards_keep_the_sloped_deck_clear_to_its_edges(self):
+        outline = box(-21, -6, 21, 6)
+        span = WaterSpan(np.array([-21, 0]), np.array([1, 0]), 42, 4, 0.04)
+        water = box(-16, -30, 16, 30)
+        deck = WaterCrossing(outline, span, box(-21, -2.75, 21, 2.75), 1)
+        meshes = Meshes()
+        draw_water_crossings(meshes, (deck,), water, lambda xy: np.zeros(len(xy)))
+        points, faces = map(np.asarray, meshes["bridge metal"])
+        steel = points[faces]
+        above = steel[:, :, 2] - span.height(steel[:, :, :2]) > 1e-7
+        exposed = steel[above.any(axis=1)]
+        self.assertGreater(exposed[:, :, 2].max(), 7.0)
+        self.assertTrue(
+            np.all(
+                (exposed[:, :, 1].max(axis=1) <= -6 + 1e-7)
+                | (exposed[:, :, 1].min(axis=1) >= 6 - 1e-7)
+            )
+        )
+        beams = steel[
+            (steel[:, :, 1].min(axis=1) < -6) & (steel[:, :, 1].max(axis=1) > 6)
+        ]
+        self.assertGreater(len(beams), 0)
+        depth = span.height(beams[:, :, :2]) - beams[:, :, 2]
+        self.assertTrue(np.all((depth > 0) & (depth < deck.thickness)))
+        for side in (-6, 6):
+            mounts = exposed[(abs(exposed[:, :, 1] - side) < 1e-7).any(axis=1)]
+            self.assertGreater(len(mounts), 0)
+
+    def test_deck_widening_keeps_its_waterfront_edge_guarded(self):
+        outline = box(-21, -6, 21, 6)
+        span = WaterSpan(np.array([-21, 0]), np.array([1, 0]), 42, 4, 0)
+        water = box(-19, -30, 19, 30)
+        deck = WaterCrossing(outline, span, shapely.Polygon(), 1)
+        walk = {"class": "path", "subclass": "footway"}
+        transport = [
+            ("transportation", LineString([(a, 5.6), (b, 5.6)]), walk | status)
+            for a, b, status in (
+                (-30, -21, {}),
+                (-21, 21, {"brunnel": "bridge", "layer": 1}),
+                (21, 30, {}),
+            )
+        ]
+        [widened] = deck_bank_contacts(transport, [deck], water)
+        self.assertTrue(widened.footprint.covers(shapely.Point(0, 6.5)))
+        meshes = Meshes()
+        draw_water_crossings(meshes, (widened,), water, lambda xy: np.zeros(len(xy)))
+        points, faces = map(np.asarray, meshes["bridge metal"])
+        guard = indexed_surface_elevations((points, faces))
+        self.assertAlmostEqual(guard([[0, 6.515]])[0], 5.05)
+
     def test_cantilever_keeps_circulation_clear_of_the_steel_and_piers(self):
         deck = box(-150, -9, 150, 9)
         river = box(-125, -100, 125, 100)
