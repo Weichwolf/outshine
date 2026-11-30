@@ -3053,6 +3053,85 @@
       ]
     },
     {
+      "id": "at-nordkette-seegrube-goetheweg",
+      "continent": "Europe",
+      "name": "Seegrube and Goetheweg, Nordkette",
+      "stratum": "Northern Limestone Alps treeline mosaic, dwarf shrub hollow, alpine turf and active limestone scree",
+      "latitude": 47.3153703,
+      "longitude": 11.4025262,
+      "partition": "development",
+      "capture": "development/nordkette.json",
+      "views": [
+        "Nordkette-Goetheweg",
+        "Nordkette-InnValley",
+        "Nordkette-Seegrube",
+        "Nordkette-SeegrubeDaylight",
+        "Nordkette-ShrubHollow"
+      ],
+      "walk": "Nordkette-Goetheweg-Walk",
+      "reference_photos": [
+        {
+          "date": "2023-09-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Innsbruck_seen_from_Goetheweg_LSG_Nordkette_2023-09-25_01.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/65/Innsbruck_seen_from_Goetheweg_LSG_Nordkette_2023-09-25_01.jpg",
+          "sha256": "0bcd8f2834131e01b091bcbe46c08c25a6892d709594a78f1690aaa981453d12",
+          "author": "Leonhard Lenz",
+          "license": "CC0 1.0",
+          "use": "Pale fractured limestone and turf on the opposite sides of the gully, loose clasts beside the viewpoint, and the Inn Valley silhouette.",
+          "camera": {
+            "latitude": 47.315376,
+            "longitude": 11.402524,
+            "utc": "2023-09-25T15:50:04Z"
+          }
+        },
+        {
+          "date": "2023-09-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Station_Seegrube_Innsbruck_2023-09-25_01.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/33/Station_Seegrube_Innsbruck_2023-09-25_01.jpg",
+          "sha256": "dab914b67b0b1fc50197a88cb589b5100a542fd134db875e867c1a82717aaf3d",
+          "author": "Leonhard Lenz",
+          "license": "CC0 1.0",
+          "use": "Breakup of late-season alpine turf by shallow exposed limestone, scree and low conifer patches at the treeline.",
+          "camera": {
+            "latitude": 47.309366,
+            "longitude": 11.388595,
+            "utc": "2023-09-25T17:09:45Z"
+          }
+        },
+        {
+          "date": "2012-08-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Goetheweg_Nordkette_2.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Goetheweg_Nordkette_2.jpg",
+          "sha256": "439a242829092f58aa6d1f64d767fe78d0b783d0dbf061874a78560a94ef79fa",
+          "author": "Tirolerbergwelten",
+          "license": "CC BY-SA 4.0",
+          "use": "Angular limestone clasts and the narrow irregular tread of the Goetheweg cut into turf and bedrock."
+        }
+      ],
+      "habitat_references": [
+        "https://www.karwendel.org/wp-content/uploads/2025/02/landschaftsschutzgebiet-nordkette.pdf",
+        "https://www.natura.museum/wp-content/uploads/2020/05/GeoAlp_013_0215-0228.pdf",
+        "https://dafne.at/content/report_release/22edb5ce-3891-43a9-9f84-5be35ae32848_1.pdf"
+      ],
+      "terrain_reference": {
+        "dataset": "https://www.data.gv.at/datasets/0454f5f3-1d8c-464e-847d-541901eb021a",
+        "url": "https://gis.tirol.gv.at/arcgis/services/Service_Public/terrain/MapServer/WCSServer?service=WCS&request=GetCoverage&version=1.0.0&coverage=Gelaendemodell_50cm_M28&CRS=EPSG:31254&BBOX=79200,241000,81150,242650&RESX=0.5&RESY=0.5&FORMAT=GeoTIFF",
+        "sha256": "da920628be231d28d3af19e2f5b212aea8b1f49a1186b12fbc6c1e7d5f7c8c6f",
+        "license": "CC BY 4.0",
+        "attribution": "Land Tirol, Abteilung Geoinformation"
+      },
+      "checks": [
+        "Show an irregular transition between alpine turf, exposed fractured limestone and detached angular clasts.",
+        "Preserve continuous foot support on the Goetheweg with trail fines grading into the adjacent rock and vegetation.",
+        "Compare low Pinus mugo and Rhododendron hirsutum habitat against the surveyed elevation bands and sheltered hollow, keeping steep exposed faces sparse."
+      ],
+      "evidence_gaps": [
+        "The dated geotags and GPS times are recorded. Camera orientations and cropped fields of view are estimated. The 2012 path photo has no agreed pose.",
+        "The 2002–2003 survey describes dwarf shrub cover and a local soil profile. Its published coordinates land at 1805.7 m in the independent DGM, above the reported 1770–1780 m band. The capture uses the stated coordinates and treats the field measurements as a nearby habitat reference.",
+        "The Tirol DGM is sampled independently in Austrian heights (EPSG:5778). The render uses Mapterhorn and follows the solved surfaces."
+      ]
+    },
+    {
       "id": "ar-quetrihue-arrayanes-forest",
       "continent": "South America",
       "name": "Bosque de Arrayanes, Quetrihué",

@@ -1,3 +1,4 @@
+import json
 import unittest
 from collections import Counter
 from datetime import date
@@ -5,8 +6,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from outshine.vegetation.atlas import tile_name
+
+from lib.tests.fixtures.vegetation.build_atlas import development_keys
 from lib.tests.fixtures.vegetation.catalog import (
     CONTINENTS,
+    DEVELOPMENT,
     load_holdout_anchors,
     load_holdout_captures,
     load_sites,
@@ -105,6 +110,13 @@ class VegetationCorpusTest(unittest.TestCase):
                     self.assertIn(
                         walk_config["walks"][site["walk"]]["origin"], site["views"]
                     )
+
+    def test_atlas_pins_cover_every_development_window(self):
+        path = DEVELOPMENT.with_name("atlas-development-pins.json")
+        self.assertEqual(
+            set(json.loads(path.read_text())),
+            {tile_name(key) for key in development_keys()},
+        )
 
     def test_cli_renders_site_views_once_in_manifest_order(self):
         site_id = "at-koerbersee-treeline"

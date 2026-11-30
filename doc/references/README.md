@@ -431,6 +431,19 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [GSI Bedrock Geology](https://data.gov.ie/dataset/bedrock-geology-1100000-ireland-roi-itm) ·
   [Connemara National Park](https://www.nationalparks.ie/connemara/nature-conservation/)
 
+- **Kalkrasen, Zwergsträucher und Schutt an der Nordkette**. Die
+  Innsbrucker Feldaufnahme beschreibt Höhenstufen, Wuchshöhen und
+  kleinräumige Deckung von Latsche und Bewimperter Alpenrose. Krainer und
+  Meyer belegen den Wettersteinkalk am Hafelekar. Die datierten Fotos
+  zeigen Kalkschutt, anstehenden Fels und bewachsene Rinnen am
+  Goetheweg sowie die aufgelockerte Baumgrenze an der Seegrube. Das
+  Tiroler Laserscan-DGM dient als unabhängige Kontrolle der Hangform.
+  [Feldaufnahme, Abschnitt 3.2](https://dafne.at/content/report_release/22edb5ce-3891-43a9-9f84-5be35ae32848_1.pdf) ·
+  [Regionale Geologie](https://www.natura.museum/wp-content/uploads/2020/05/GeoAlp_013_0215-0228.pdf) ·
+  [Goetheweg](https://commons.wikimedia.org/wiki/File:Innsbruck_seen_from_Goetheweg_LSG_Nordkette_2023-09-25_01.jpg) ·
+  [Seegrube](https://commons.wikimedia.org/wiki/File:Station_Seegrube_Innsbruck_2023-09-25_01.jpg) ·
+  [Tiroler DGM](https://www.data.gv.at/datasets/0454f5f3-1d8c-464e-847d-541901eb021a)
+
 - **Pflanzengesellschaften in White Sands**. Muldavin et al. ordnen den
   kartierten Gipsdünen, Dünensenken und alluvialen Strauchflächen ihre
   Pflanzenassoziationen zu. Outshine nutzt die Tabellen zur Auswahl von

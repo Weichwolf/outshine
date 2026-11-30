@@ -426,6 +426,22 @@ Add `--fetch` when populating the source cache. Use
 `--vegetation-atlas build/vegetation-atlas/development` to render these sites
 with the selected atlas.
 
+The Nordkette capture uses dated photo positions above Seegrube and on the
+Goetheweg, a 12 m walk along the mapped trail and the published coordinates
+of a historical dwarf shrub plot. The terrain reference in the site record
+pins a separate 0.5 m Tirol lidar window. The rendering uses the shared
+terrain and pinned Mapterhorn details.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site at-nordkette-seegrube-goetheweg \
+  --check-pins lib/tests/fixtures/vegetation/atlas-nordkette-pins.json \
+  --output build/vegetation-atlas/nordkette
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site at-nordkette-seegrube-goetheweg --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/nordkette --backend glsl
+```
+
 `outshine.vegetation.atlas.VegetationAtlas` opens the output under
 `build/vegetation-atlas/pilot/`. Use `sample(latitude, longitude)` for the
 source layers or `sample_local(scene.source, xy)` to include mapped cover in a
