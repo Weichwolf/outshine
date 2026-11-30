@@ -119,7 +119,8 @@ class RouteGraph:
         emitted = set()
         paths = self.bridge_road_paths if mode == "motor" else self.paths
         for path in paths:
-            if mode not in path.attributes.public_modes:
+            _, _, _, floor, indoor = path.attributes.domain
+            if mode not in path.attributes.public_modes or (indoor and not floor):
                 continue
             directions = [d for d in (1, -1) if mode in path.attributes.modes_in(d)]
             for a, b in zip(path.nodes[:-1], path.nodes[1:], strict=True):
@@ -171,8 +172,14 @@ def _attributes(tags):
         mode = raw_kind
     structure = properties.get("brunnel", "")
     brunnel = structure if structure in {"bridge", "tunnel"} else ""
-    indoor = properties.get("indoor") in (1, "1", "yes", "true")
-    floor = str(properties.get("level", ""))
+    indoor = subclass == "corridor" or properties.get("indoor") in (
+        1,
+        "1",
+        "yes",
+        "true",
+    )
+    raw_floor = properties.get("level")
+    floor = "" if raw_floor is None else str(raw_floor).strip()
     if floor in {"0", "0.0"} and not indoor:
         floor = ""
     raw_layer = str(properties.get("layer", 0))

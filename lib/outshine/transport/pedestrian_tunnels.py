@@ -203,7 +203,7 @@ def _paths(graph, project):
             continue
         tags = dict(info.tags)
         if info.domain[2] == "tunnel":
-            if tags.get("subclass") in {"footway", "path", "corridor"} and tags.get(
+            if tags.get("subclass") in {"footway", "path"} and tags.get(
                 "wheelchair"
             ) not in {1, "yes", "designated"}:
                 bores[info.domain].append(shapely.LineString(position(path.nodes)))
