@@ -16,10 +16,15 @@ def stream(start, end, **tags):
     return "waterway", LineString([start, end]), {"class": "stream", **tags}
 
 
-def crossing(*streams, grade=0.02):
-    road = "transportation", LineString([(0, -19), (0, 19)]), {"class": "service"}
+def crossing(*streams, grade=0.02, roads=(0,)):
+    routes = [
+        ("transportation", LineString([(x, -19), (x, 19)]), {"class": "service"})
+        for x in roads
+    ]
     return assemble(
-        SimpleNamespace(height=lambda xy: -grade * xy[:, 0], features=[road, *streams]),
+        SimpleNamespace(
+            height=lambda xy: -grade * xy[:, 0], features=[*routes, *streams]
+        ),
         20,
     )
 
@@ -32,7 +37,7 @@ class CoveredWaterwayTest(unittest.TestCase):
         world = crossing(before, stream((-3, 0), (3, 0), brunnel="tunnel", id=7), after)
 
         (waterway,) = world.covered_waterways
-        self.assertEqual(waterway.source_id, 7)
+        self.assertEqual([barrel.source_id for barrel in waterway.barrels], [7])
         self.assertTrue(waterway.wet)
         centre = waterway.bed.mean(axis=1)
         run = np.linalg.norm(np.diff(centre[:, :2], axis=0), axis=1)
@@ -72,8 +77,8 @@ class CoveredWaterwayTest(unittest.TestCase):
         world = crossing(before, bore, after, grade=0.7)
 
         (waterway,) = world.covered_waterways
-        first, last = waterway.covered
-        inlet, outlet = waterway.bed[[first, last]].mean(axis=1)
+        (barrel,) = waterway.barrels
+        inlet, outlet = waterway.bed[[barrel.first, barrel.last]].mean(axis=1)
         np.testing.assert_allclose(inlet[2] - outlet[2], 0.7 * (outlet[0] - inlet[0]))
         road, roof = (
             Mesh(*map(np.asarray, world[name])) for name in ("road", "bridge deck")
@@ -91,4 +96,30 @@ class CoveredWaterwayTest(unittest.TestCase):
 
         self.assertEqual(
             crossing(before, bore, after, grade=-0.7).covered_waterways, ()
+        )
+
+    def test_neighboring_road_crossings_share_one_downhill_open_reach(self):
+        streams = [
+            stream((-18, 0), (-3, 0)),
+            stream((-3, 0), (3, 0), brunnel="tunnel", id=7),
+            stream((3, 0), (7, 0)),
+            stream((7, 0), (13, 0), brunnel="tunnel", id=8),
+            stream((13, 0), (19, 0)),
+        ]
+        world = crossing(*reversed(streams), roads=(0, 10))
+        (waterway,) = world.covered_waterways
+        upper, lower = waterway.barrels
+        self.assertEqual([upper.source_id, lower.source_id], [7, 8])
+        centre = waterway.bed[upper.last : lower.first + 1].mean(axis=1)
+        grade = -np.diff(centre[:, 2]) / np.linalg.norm(
+            np.diff(centre[:, :2], axis=0), axis=1
+        )
+        self.assertGreaterEqual(float(grade.min()), FALL - 1e-6)
+        for xy in ((3, 0), (5, 0), (7, 0)):
+            self.assertEqual(
+                len(np.unique(support_height(world[BED_MATERIAL], xy).round(6))), 1
+            )
+        self.assertFalse(len(support_height(world["road"], (5, 0))))
+        self.assertTrue(
+            all(len(support_height(world["road"], (x, 0))) for x in (0, 10))
         )

@@ -152,6 +152,8 @@
         ["14/5936/9540", "waterway", 9328902722, {"class": "stream"}],
         ["14/5936/9540", "waterway", 9328902372, {"class": "stream"}],
         ["14/5936/9540", "waterway", 9328902342, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/5936/9540", "waterway", 9328902352, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/5936/9540", "waterway", 9328902382, {"brunnel": "tunnel", "class": "stream"}],
         ["14/5936/9540", "transportation", 4183877670, {"class": "primary", "surface": "paved"}]
       ],
       "views_enu": [
@@ -160,9 +162,9 @@
       ],
       "utc": "2026-11-22T15:00:00+00:00",
       "checks": [
-        "fit both nearby mapped chutes without altering road elevations or cutting the carriageway",
-        "retain the normal opening through both inclined bores",
-        "share the intervening open reaches with the unresolved downstream crossings 9328902352 and 9328902382"
+        "fit all four mapped chutes without altering road elevations or cutting the carriageway",
+        "retain the normal opening through each inclined bore",
+        "share the intervening open reaches within each upstream pair and join the two branches at their mapped downstream confluence"
       ]
     }
   ]
