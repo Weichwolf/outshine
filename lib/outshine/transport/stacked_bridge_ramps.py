@@ -1,7 +1,7 @@
 """Fit ramp surfaces between mapped elevated and at-grade road ports."""
 
 from dataclasses import replace
-from itertools import product
+from itertools import pairwise, product
 
 import numpy as np
 import shapely
@@ -15,6 +15,7 @@ from outshine.transport.road_bridge_networks import (
     _rail_foundation_exclusions,
     fit_bridge_surface,
 )
+from outshine.transport.road_bridge_piers import _span_piers
 from outshine.transport.road_bridges import _lower_routes
 from outshine.transport.road_grades import GRADE_LIMITS, carriageway_width
 from outshine.transport.stacked_bridge_approaches import (
@@ -28,6 +29,7 @@ from outshine.transport.viaducts import PIER_RADIUS_M, SLAB_DEPTH, carried_clear
 LOCAL_LANE_WIDTH_M = 3.0
 EDGE_GIRDER_SLAB_DEPTH_M = 0.5
 PIER_PITCH_M = 24.0
+WALK_BEAM_SPAN_M = 1.5 * PIER_PITCH_M
 
 
 def _uses_lower_clearance(top, lower, slab_depth):
@@ -69,6 +71,32 @@ def _uses_lower_clearance(top, lower, slab_depth):
     return bool(np.all(z - lower.height(xy) >= reserve - 2e-6))
 
 
+def _fill_pier_gaps(axis, stations, footprint, excluded, radius):
+    supports = []
+    for start, end in pairwise(stations):
+        if end - start <= WALK_BEAM_SPAN_M:
+            continue
+        marks = np.r_[start, np.arange(start + 2 * radius, end - 2 * radius, 0.5), end]
+        points = axis.interpolate(marks)
+        feet = shapely.buffer(points, radius, quad_segs=2)
+        available = np.flatnonzero(
+            shapely.covers(footprint, feet) & ~shapely.intersects(excluded, feet)
+        )
+
+        gap_supports = []
+
+        def place(foot, selected=gap_supports):
+            centre = shapely.get_coordinates(foot.centroid)[0]
+            selected.append((centre, foot))
+            return True
+
+        if _span_piers(
+            marks, feet, available, 0, len(marks) - 1, WALK_BEAM_SPAN_M, place
+        ):
+            supports.extend(gap_supports)
+    return tuple(supports)
+
+
 def _ramp_supports(
     source,
     axis,
@@ -78,7 +106,7 @@ def _ramp_supports(
     lower,
     *,
     pier_radius=PIER_RADIUS_M,
-    shift_piers=False,
+    bearing_start=None,
 ):
     geometry = shapely.union_all(
         [
@@ -98,10 +126,11 @@ def _ramp_supports(
     )
     stations = np.arange(16.0, axis.length - 14.0, PIER_PITCH_M)
     offsets = np.array([0.0])
-    if shift_piers:
+    if bearing_start is not None:
         search = np.arange(0.5, PIER_PITCH_M / 4 + 0.5, 0.5)
         offsets = np.r_[offsets, np.column_stack((-search, search)).ravel()]
-    points = axis.interpolate((stations[:, None] + offsets).ravel())
+    candidates = (stations[:, None] + offsets).ravel()
+    points = axis.interpolate(candidates)
     columns = shapely.buffer(points, pier_radius, quad_segs=2)
     accepted = shapely.covers(footprint, columns) & ~shapely.intersects(
         geometry, columns
@@ -109,9 +138,17 @@ def _ramp_supports(
     accepted = accepted.reshape(len(stations), len(offsets))
     usable = np.flatnonzero(accepted.any(axis=1))
     chosen = len(offsets) * usable + np.argmax(accepted[usable], axis=1)
-    return tuple(
+    supports = tuple(
         zip(shapely.get_coordinates(points[chosen]), columns[chosen], strict=True)
     )
+    if bearing_start is None:
+        return supports
+    bounds = np.r_[
+        bearing_start,
+        candidates[chosen][candidates[chosen] > bearing_start],
+        axis.length,
+    ]
+    return supports + _fill_pier_gaps(axis, bounds, footprint, geometry, pier_radius)
 
 
 def _dry_stack_obstacles(source, lower, region, feeders):

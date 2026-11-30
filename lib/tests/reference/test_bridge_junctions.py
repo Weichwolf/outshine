@@ -838,8 +838,10 @@ class BridgeJunctionTest(unittest.TestCase):
     def test_shared_path_from_water_bridge_leaves_the_crossing_road_open(self):
         water = box(-15, -80, 10, 80)
         deck = box(-20, -7, 20, 7)
-        elevated = LineString([(-22, 0), (122, 0)])
-        lower = LineString([(50, -30), (50, 30)])
+        elevated = LineString([(-22, 0), (84, 0)])
+        intermediate = LineString([(84, 0), (122, 0)])
+        lower = LineString([(44, -30), (44, 30)])
+        roof = box(49.3, -4, 96.8, 4)
         tail = LineString([(122, 0), (157, 0), (181, 0)])
         side_path = LineString([(157, 0), (157, 20)])
         path = {"class": "path", "subclass": "cycleway", "surface": "paving_stones"}
@@ -855,11 +857,11 @@ class BridgeJunctionTest(unittest.TestCase):
             outline_id=72,
         )
         branch = BridgeFeeder(
-            axis=LineString([(122, 0), (19.1, 0)]),
+            axis=LineString([(122, 0), (84, 0), (19.1, 0)]),
             width=1.8,
             grade=0.08,
             ground=BridgeApproach(np.asarray(tail.coords), entry=True, exit=True),
-            owned_axes=((2, elevated),),
+            owned_axes=((1, intermediate), (2, elevated)),
         )
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),
@@ -871,9 +873,11 @@ class BridgeJunctionTest(unittest.TestCase):
             shared_bridge_feeders=lambda layer, outline: ((branch,),),
             features=[
                 ("transportation", elevated, bridge),
+                ("transportation", intermediate, path | {"layer": 1}),
                 ("transportation", lower, minor),
                 ("transportation", tail, path),
                 ("transportation", side_path, path),
+                ("building", roof, {"class": "building", "render_height": 1.4}),
             ],
         )
         model = assemble(
@@ -885,14 +889,21 @@ class BridgeJunctionTest(unittest.TestCase):
             profile = at(locations)
             self.assertTrue(np.isfinite(profile).all())
             self.assertLessEqual(abs(np.diff(profile)).max() / 0.1, 0.08001)
-            self.assertGreaterEqual(at([[50, y]])[0], 5.4)
+            self.assertGreaterEqual(at([[44, y]])[0], 5.4)
         road = indexed_surface_elevations(model["road"])
-        np.testing.assert_allclose(road([[50, 0], [50, 7]]), 0)
+        np.testing.assert_allclose(road([[44, 0], [44, 7]]), 0)
         (feeder,) = model.water_bridge_feeders
         self.assertTrue(feeder.supports)
         nearest_pier = min(pier.distance(lower) for _, pier in feeder.supports)
         self.assertGreaterEqual(nearest_pier, 2.75)
         self.assertLess(nearest_pier, 5)
+        self.assertFalse(any(roof.intersects(column) for _, column in feeder.supports))
+        (truss,) = feeder.trusses
+        self.assertGreater(truss.length, 36)
+        self.assertIn("painted bridge steel", model)
+        if "sidewalk" in model:
+            raw_path = indexed_surface_elevations(model["sidewalk"])
+            self.assertFalse(np.isfinite(raw_path([[100, 0]])[0]))
         side_y = np.linspace(0, 19, 191)
         side_profile = at(np.c_[np.full(len(side_y), 157.0), side_y])
         self.assertTrue(np.isfinite(side_profile).all())

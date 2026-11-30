@@ -183,10 +183,14 @@ shared path from the first crossing of the historic deck edge to its
 mapped ground path. Exact shared ground nodes distinguish side-path joins
 from separate lower crossings. The 577.37 m fit has a 1.80 m deck seam,
 8.0% maximum longitudinal grade, 4.5% maximum elevated crossfall, and
-32.48 m maximum spacing between columns or end bearings. These are
-recipe checks. The eastern shared path includes a mapped layer-1
-continuation between the bridge and ground. Its fit and the detailed lane
-layout remain open.
+32.48 m maximum spacing between columns or end bearings. The eastern
+shared path follows a 75.82 m mapped intermediate level and reaches the
+ground after 632.09 m. Its maximum longitudinal grade is 8.0%. The elevated
+crossfall is capped at 4.5% outside the ground transition, which reaches
+9.23%. A 52.50 m steel truss clears the building between two bearings and
+gives at least 3.84 m headroom over a 1.26 m clear strip. These are recipe
+checks. The detailed lane layout and accessibility of the ground transition
+remain open.
 
 [`venice-papadopoli.json`](venice-papadopoli.json) supplies `water_bridge_profiles`
 to `render_png` for the Piazzale Roma stair bridge. The Iuav atlas records 12
