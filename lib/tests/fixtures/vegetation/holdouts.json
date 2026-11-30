@@ -91,7 +91,66 @@
         "https://papaco.org/wp-content/uploads/2015/09/EOH-Lake-Malawi.pdf"
       ]
     },
-    {"id": "whc-1317", "continent": "Africa", "partition": "holdout", "stratum": "Oceanic volcanic slope and montane vegetation", "name": "Pitons, cirques and remparts of Reunion Island", "countries": ["FR"], "latitude": -21.0994444444, "longitude": 55.48, "source_id": "1317"},
+    {
+      "id": "whc-1317",
+      "continent": "Africa",
+      "partition": "holdout",
+      "stratum": "Oceanic volcanic slope and montane vegetation",
+      "name": "Pitons, cirques and remparts of Reunion Island",
+      "countries": [
+        "FR"
+      ],
+      "latitude": -21.0994444444,
+      "longitude": 55.48,
+      "source_id": "1317",
+      "capture": "holdout/bellecombe.json",
+      "views": [
+        "Bellecombe-Rim",
+        "Bellecombe-Lava",
+        "Bellecombe-LavaStep"
+      ],
+      "walk": "Bellecombe-LavaWalk",
+      "reference_photos": [
+        {
+          "date": "2014-06-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Gate_to_Piton_de_La_Fournaise.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4c/Gate_to_Piton_de_La_Fournaise.jpg",
+          "sha256": "4ca6ed8aa1b8dbbfebbcef0ded196d18b6bb90e39d2e54d8243a7ddba97e7d3a",
+          "camera": {
+            "latitude": -21.222191,
+            "longitude": 55.689219
+          },
+          "use": "Geotagged view at the rim by Sebastian Appelt. Compare the dry cone and caldera floor visible through the gate."
+        },
+        {
+          "date": "2026-03-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Sentier_du_Crat%C3%A8re_Dolomieu_Enclos_Fouqu%C3%A9_@_Rempart_de_Bellecombe.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/12/Sentier_du_Crat%C3%A8re_Dolomieu_Enclos_Fouqu%C3%A9_%40_Rempart_de_Bellecombe.jpg",
+          "sha256": "1ada335118e706e1e658cf06e71479cec3275d296c38bb3dddbd8b9283923a2e",
+          "use": "Rémih’s oblique view from the rim. Compare near-bare, folded basalt slabs, small shrubs in pockets and the volcanic footpath."
+        },
+        {
+          "date": "2026-03-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Sentier_du_Crat%C3%A8re_Dolomieu_@_Pas_de_Bellecombe-Jacob_02.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/00/Sentier_du_Crat%C3%A8re_Dolomieu_%40_Pas_de_Bellecombe-Jacob_02.jpg",
+          "sha256": "53d3d990cd72bf8cfef90389045bc81488ae0c1903d3757ecd617a36b72a3e5b",
+          "use": "Rémih’s view of the steep descent. Compare the patchy scrub on the rim and wall with the exposed lava floor."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1317/",
+        "https://randotectec.reunion-parcnational.fr/itineraire/ascension-du-cratere-dolomieu/"
+      ],
+      "checks": [
+        "Compare sparse rim scrub and the lava floor beyond it at the geotagged rim station.",
+        "Inspect the mapped footpath and rough, nearly bare rock from two lower stations 7.2 m apart."
+      ],
+      "evidence_gaps": [
+        "The two 2026 photos are elevated regional context with unpublished camera coordinates. The lower eye-level stations follow the present mapped footpath.",
+        "The rim reuses the published 2014 camera coordinates with estimated heading and pitch. The capture dates bracket later volcanic activity.",
+        "The atlas has regional soil and satellite cover. A local geologic surface-form layer and a field inventory of pioneer vegetation are pending."
+      ]
+    },
     {"id": "whc-798", "continent": "Asia", "partition": "holdout", "stratum": "Tidal mangrove and intertidal mud", "name": "The Sundarbans", "countries": ["BD"], "latitude": 21.839117666666667, "longitude": 89.47228266666666, "source_id": "798"},
     {"id": "whc-1505", "continent": "Asia", "partition": "holdout", "stratum": "Hyperarid barren desert", "name": "Lut Desert", "countries": ["IR"], "latitude": 30.2161111111, "longitude": 58.8388888889, "source_id": "1505"},
     {
@@ -1022,7 +1081,66 @@
     {"id": "whc-892", "continent": "South America", "partition": "holdout", "stratum": "Tropical Atlantic forest", "name": "Discovery Coast Atlantic Forest Reserves", "countries": ["BR"], "latitude": -17.043581219225, "longitude": -39.42168815205, "source_id": "892"},
     {"id": "whc-1017", "continent": "South America", "partition": "holdout", "stratum": "Humid lowland tropical forest and granite outcrops", "name": "Central Suriname Nature Reserve", "countries": ["SR"], "latitude": 4.0, "longitude": -56.5, "source_id": "1017"},
     {"id": "whc-333", "continent": "South America", "partition": "holdout", "stratum": "Tropical alpine grassland and glacial terrain", "name": "Huascarán National Park", "countries": ["PE"], "latitude": -9.33333, "longitude": -77.4, "source_id": "333"},
-    {"id": "whc-274", "continent": "South America", "partition": "holdout", "stratum": "Andean cloud forest and managed terraces", "name": "Historic Sanctuary of Machu Picchu", "countries": ["PE"], "latitude": -13.184934, "longitude": -72.533443, "source_id": "274"},
+    {
+      "id": "whc-274",
+      "continent": "South America",
+      "partition": "holdout",
+      "stratum": "Andean cloud forest and managed terraces",
+      "name": "Historic Sanctuary of Machu Picchu",
+      "countries": [
+        "PE"
+      ],
+      "latitude": -13.184934,
+      "longitude": -72.533443,
+      "source_id": "274",
+      "capture": "holdout/machu-picchu.json",
+      "views": [
+        "MachuPicchu-Meadow",
+        "MachuPicchu-Terraces",
+        "MachuPicchu-TerracesStep"
+      ],
+      "walk": "MachuPicchu-TerracesWalk",
+      "reference_photos": [
+        {
+          "date": "2018-07-10",
+          "url": "https://commons.wikimedia.org/wiki/File:Machu_Picchu_terraces.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/25/Machu_Picchu_terraces.jpg",
+          "sha256": "827b1e10f87d49307e185f94461233d1613f2c03ed8e1d63a9d2964b6c1ca84c",
+          "camera": {
+            "latitude": -13.162575,
+            "longitude": -72.545814,
+            "heading_deg": 352.78
+          },
+          "use": "Geotagged morning photo by Lindaazucena00. Compare short managed turf, terrace edges and cloud forest at the edge of the clearing."
+        },
+        {
+          "date": "2025-11-14",
+          "url": "https://commons.wikimedia.org/wiki/File:Terraces_at_Machu_Picchu_1.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/1d/Terraces_at_Machu_Picchu_1.jpg",
+          "sha256": "d136402fb75ded1c3b5c27099336a2193752c56bf7ff9a821002d8499816fede",
+          "camera": {
+            "latitude": -13.163544,
+            "longitude": -72.544506,
+            "heading_deg": 116
+          },
+          "use": "Geotagged photo by Gedankenstuecke. Compare thin grass bands, dry stone and the wooded slope behind the terraced fields."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/274/",
+        "https://www.culturacusco.gob.pe/parques-arqueologicos/machupicchu/",
+        "https://www.gob.pe/institucion/sernanp/informes-publicaciones/1793255-santuario-historico-de-machupicchu"
+      ],
+      "checks": [
+        "Compare the short open grass on the terraces with the tall surrounding forest and inspect the vegetation edge.",
+        "Inspect the mapped pedestrian surface and contacts with terraces over a 7.2 m advance."
+      ],
+      "evidence_gaps": [
+        "The meadow camera uses the published coordinates and heading. The November cameras use the mapped walkway about 4.8 m from the photo position. Pitch and cloud cover are approximated.",
+        "The available zoom-12 terrain at these stations and mapped grass outlines leave the heights and faces of individual terrace walls unresolved. Checked higher Mapterhorn tiles returned no payload.",
+        "A local canopy census and substrate survey are pending. The dates describe different observations of managed turf and forest."
+      ]
+    },
     {"id": "whc-1", "continent": "South America", "partition": "holdout", "stratum": "Oceanic lava, dry scrub and coastal vegetation", "name": "Galápagos Islands", "countries": ["EC"], "latitude": -0.68986, "longitude": -90.501319, "source_id": "1"}
   ]
 }

@@ -421,6 +421,22 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Datierte Aufnahme vom Inferno Cone](https://commons.wikimedia.org/wiki/File:View_from_Inferno_Cone_in_Craters_of_the_Moon_National_Monument_and_Preserve,_Idaho,_US.jpg) ·
   [INEGI, Blatt H1201 1:250.000](https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/geografia/tematicas/Geologia_hist/1_250_000/702825675424_s.zip)
 
+- **Basalt und Pionierbewuchs im Enclos Fouqué**. Der Nationalpark
+  beschreibt Basaltplatten auf der Querung und kantige Lava am Aufstieg.
+  Die Fotos zeigen offene, gefaltete Lava mit einzelnen Strauchinseln und
+  dichteren Bewuchs am Kraterrand. Die Aufnahmen eignen sich für den Vergleich
+  von Lavaformen und Bewuchs im Übergang zwischen Kraterwand und Boden.
+  [Parc national de La Réunion](https://randotectec.reunion-parcnational.fr/itineraire/ascension-du-cratere-dolomieu/) ·
+  [Lavafeld, Rémih 2026](https://commons.wikimedia.org/wiki/File:Sentier_du_Crat%C3%A8re_Dolomieu_Enclos_Fouqu%C3%A9_@_Rempart_de_Bellecombe.jpg)
+
+- **Terrassengras und Bergwald in Machu Picchu**. Die georeferenzierten
+  Fotos zeigen kurz gehaltenes Gras auf schmalen Stufen, freiliegendes
+  Mauerwerk und dicht bewaldete Hänge. Sie eignen sich für den Vergleich
+  der Vegetationshöhe und der Kontaktlinien zwischen Weg, Mauer und Gras.
+  [Schutzgebiet, UNESCO](https://whc.unesco.org/en/list/274/) ·
+  [Terrassen 2018](https://commons.wikimedia.org/wiki/File:Machu_Picchu_terraces.jpg) ·
+  [Terrassen 2025](https://commons.wikimedia.org/wiki/File:Terraces_at_Machu_Picchu_1.jpg)
+
 - **Fahrspuren, Lava und Dünensand in El Pinacate**. Die Aufnahme am
   Tecolote zeigt verdichtete Spuren im dunklen vulkanischen Schutt.
   Die Bilder bei Schuk Toak zeigen dunkle Lavazungen, eingetragenen

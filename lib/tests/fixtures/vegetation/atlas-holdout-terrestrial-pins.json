@@ -179,6 +179,96 @@
       "soc"
     ]
   },
+  "11783-5560": {
+    "sha256": "46dccce4185585c3a4d5ecef7672be68fd5b5abbe48cad8cc7c63b4838084bf8",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "11783-5561": {
+    "sha256": "54a7c2914ef27c5976240637562fcf7cd8ade40e7a3690f9a5b0a9fa9f2b752e",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "11783-5562": {
+    "sha256": "74be2422c0ff4c355a5f787df3ee7645024bb4c1ee255cd974b42eae445ac6f0",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "11784-5560": {
+    "sha256": "253b91e81657e61fbbc9c7ee94c843c589cd506398707cfa6d1fbc0615dde6cf",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "11784-5561": {
+    "sha256": "2d1a279f782c5588df1092e7493cff4e73d42947a97ebbdae84a5405767231ff",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "11784-5562": {
+    "sha256": "fb784634f715fa1e017daf70cdcc23f1e214c1f1fdfa3ad0a21e7954f8f84836",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "11785-5560": {
+    "sha256": "77a901ee2d4d50b771f2b802df6dbdd73cf7fca77ba6d2619c9b0966d0433bc5",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "11785-5561": {
+    "sha256": "73ba3ab417f15e51a0f1cb77013e7cd250f7ec3da6474509838df9bfd89cb92f",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "11785-5562": {
+    "sha256": "e4fad37cd94e373fbc6b7638cf891a36ccfff0590c066dc4efdf142b75568409",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
   "12475-1975": {
     "sha256": "e3c2342dd84c2d6167b6f299bbe1068c8f7e3dbd4093bdc9ad58f041a990b8c2",
     "vrt_layers": [
@@ -891,6 +981,96 @@
   },
   "3333-2906": {
     "sha256": "fde0fcf539c84ce268b8027b01f30df92eb603cf66e4721020d3c9f4a451beed",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5371-5157": {
+    "sha256": "605fd1d4f5465284d7f28c957ccc0a5026f410804bd31863165dd32143193804",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5371-5158": {
+    "sha256": "7e4c9d543e8f3c7d254ce8232c2917b19f1e5c9a9aa84f3eae20f667677bfdf3",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5371-5159": {
+    "sha256": "fd40c595158e904a34dfe0f3f86433459a325b088a6e0d874e8981d377985169",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5372-5157": {
+    "sha256": "01ba4498f6508ee5aabe3a6be3d26ab881f296b819429072d37af376a52c0efe",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5372-5158": {
+    "sha256": "697f60d7aec55df779915460d8e5553228d5db009eaa1a65760d915a0fc2ee8a",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5372-5159": {
+    "sha256": "69651ade3508576eba546971d3d78080fa4ff89c4f3b0cf962f04f17c3d8c343",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5373-5157": {
+    "sha256": "93b26c988af12061f6c57e011fae3d2659206eecdf17fbb8d536571c964c7e70",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5373-5158": {
+    "sha256": "578262c22110cc333d879b7374753e46a3e746729a5376d029616e8079db9f38",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "5373-5159": {
+    "sha256": "75e3fffa8d8639b61be8b8a3fbce5b0d507bdc414af5a9568eceb06a94188dcb",
     "vrt_layers": [
       "cfvo",
       "clay",

@@ -1,0 +1,148 @@
+{
+  "seed": 2083,
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2026-03-16T12:36:39Z",
+  "weather": "clear",
+  "terrain_detail_tiles": [
+    [
+      17,
+      85810,
+      73444
+    ],
+    [
+      17,
+      85811,
+      73444
+    ],
+    [
+      17,
+      85812,
+      73444
+    ],
+    [
+      17,
+      85813,
+      73444
+    ],
+    [
+      17,
+      85814,
+      73444
+    ],
+    [
+      17,
+      85810,
+      73445
+    ],
+    [
+      17,
+      85811,
+      73445
+    ],
+    [
+      17,
+      85812,
+      73445
+    ],
+    [
+      17,
+      85813,
+      73445
+    ],
+    [
+      17,
+      85814,
+      73445
+    ],
+    [
+      17,
+      85810,
+      73446
+    ],
+    [
+      17,
+      85811,
+      73446
+    ],
+    [
+      17,
+      85812,
+      73446
+    ],
+    [
+      17,
+      85813,
+      73446
+    ],
+    [
+      17,
+      85814,
+      73446
+    ],
+    [
+      17,
+      85810,
+      73447
+    ],
+    [
+      17,
+      85811,
+      73447
+    ],
+    [
+      17,
+      85812,
+      73447
+    ],
+    [
+      17,
+      85813,
+      73447
+    ],
+    [
+      17,
+      85814,
+      73447
+    ]
+  ],
+  "places": [
+    {
+      "id": "Bellecombe-Rim",
+      "latitude": -21.222191,
+      "longitude": 55.689219,
+      "heading_deg": 131,
+      "pitch_deg": -18,
+      "utc": "2014-06-11T04:45:41Z",
+      "support": "grass"
+    },
+    {
+      "id": "Bellecombe-Lava",
+      "latitude": -21.22480289,
+      "longitude": 55.69291806,
+      "heading_deg": 152,
+      "pitch_deg": -6,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Bellecombe-LavaStep",
+      "latitude": -21.22486025,
+      "longitude": 55.69295015,
+      "heading_deg": 152,
+      "pitch_deg": -6,
+      "support": "unpaved path"
+    }
+  ],
+  "source_pins": "bellecombe-sources.json",
+  "walks": {
+    "Bellecombe-LavaWalk": {
+      "origin": "Bellecombe-Lava",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}
