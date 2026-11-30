@@ -440,3 +440,26 @@ class WoodlandTest(unittest.TestCase):
         np.testing.assert_allclose(collar[:, 2], height(collar[:, :2]) - 0.08)
         flat_reach = np.linalg.norm(flat["vertices"][base, :2], axis=1).max()
         self.assertLess(np.linalg.norm(collar[:, :2], axis=1).max(), flat_reach)
+
+    def test_grounding_stays_watertight_across_a_shallow_surface_step(self):
+        def height(points):
+            x, y = points.T
+            step = (x > 0.07) & (y > -0.404) & (y < -0.31)
+            return 0.20 * x - 0.37 * y + 0.06 * step
+
+        domain = shapely.box(-0.5, -0.5, 0.5, 0.5)
+        stem = rooted_stem(
+            stand_plan("oak", 0),
+            domain,
+            height,
+            np.array([0.0, 0.0, -0.08]),
+            5.562873572283974,
+            1.5566229421025048,
+            oak=True,
+            seed=3802587206,
+        )
+        vertices, faces = stem["vertices"], stem["faces"]
+        collar = vertices[faces[faces[:, 0] == len(vertices) - 2, 1]]
+        np.testing.assert_allclose(collar[:, 2], height(collar[:, :2]) - 0.08)
+        edges = np.sort(faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1)
+        np.testing.assert_array_equal(np.unique(edges, axis=0, return_counts=True)[1], 2)

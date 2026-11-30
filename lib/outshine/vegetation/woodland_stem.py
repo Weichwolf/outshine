@@ -178,13 +178,17 @@ def stem_shell(surface, t, centre, tangent):
     return close_rings(surface, normals, centre, tangent)
 
 
-def follow_ground(surface, position, height, blend_height):
+def follow_ground(surface, position, height, blend_height, *, fixed_foot=False):
     relative_z = surface[..., 2] - position[2]
     active = relative_z < blend_height
     fraction = np.clip(relative_z[active] / blend_height, 0, 1)
     collar = 1 - fraction**2 * (3 - 2 * fraction)
     base = height(position[None, :2])[0]
-    surface[active, 2] += collar * (height(surface[active, :2]) - base)
+    if fixed_foot:
+        ground = height(surface[0, :, :2])[np.nonzero(active)[1]]
+    else:
+        ground = height(surface[active, :2])
+    surface[active, 2] += collar * (ground - base)
 
 
 def trim_buttresses(foot, tips, domain):
@@ -249,8 +253,12 @@ def stem_mesh(
             return stem_shell(following, t, centre, tangent)
         except InvalidTubeSurface:
             # On steep ground, a shorter flare can follow the slope without folding.
-            if not extent:
-                raise
+            continue
+
+    # A surface seam can make successive rings sample opposite sides of a step.
+    # Carry each point of the grounded foot up its own side of the collar.
+    follow_ground(surface, position, height, blend_height, fixed_foot=True)
+    return stem_shell(surface, t, centre, tangent)
 
 
 def rooted_stem(
