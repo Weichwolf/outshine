@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.vegetation.eastern_redcedar import REDCEDAR, redcedar_plan
+from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR, redcedar_plan
 from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
     broadleaf_crown,

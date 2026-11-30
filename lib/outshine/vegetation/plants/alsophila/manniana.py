@@ -10,6 +10,7 @@ from outshine.vegetation.blade_surface import Blade
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.world.mesh import Meshes
 
+TAXON_ID = "outshine:taxon:wcvp:3159534"
 CAUDEX = "tree fern caudex"
 RACHIS = "tree fern rachis"
 PINNULES = "tree fern pinnules"

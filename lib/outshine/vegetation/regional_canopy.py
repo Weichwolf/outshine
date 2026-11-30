@@ -14,12 +14,6 @@ from outshine.vegetation.borneo_trees import (
     borneo_forms,
 )
 from outshine.vegetation.camelthorn import CAMELTHORN_TAXON, dead_geometry
-from outshine.vegetation.eastern_redcedar import (
-    REDCEDAR,
-    REDCEDAR_HEIGHTS,
-    redcedar_plan,
-    redcedar_sprays,
-)
 from outshine.vegetation.eucalypt import (
     EUCALYPT_HEIGHT_M,
     EUCALYPT_PROFILE,
@@ -41,6 +35,12 @@ from outshine.vegetation.mountain_birch import (
     birch_crown,
 )
 from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.plants.juniperus.virginiana import (
+    REDCEDAR,
+    REDCEDAR_HEIGHTS,
+    redcedar_plan,
+    redcedar_sprays,
+)
 from outshine.vegetation.redwood import (
     HEIGHT,
     REDWOOD_PROFILE,

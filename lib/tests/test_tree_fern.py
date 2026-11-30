@@ -1,7 +1,12 @@
 import unittest
 
 import numpy as np
-from outshine.vegetation.tree_fern import CAUDEX, PINNULES, RACHIS, spiny_tree_fern
+from outshine.vegetation.plants.alsophila.manniana import (
+    CAUDEX,
+    PINNULES,
+    RACHIS,
+    spiny_tree_fern,
+)
 
 
 class TreeFernTests(unittest.TestCase):

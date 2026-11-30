@@ -5,8 +5,13 @@ from unittest.mock import patch
 
 import numpy as np
 from outshine.vegetation.open_cover import RegionalOpenCover
+from outshine.vegetation.plants.vachellia.tortilis import (
+    BARK,
+    LEAVES,
+    TAXON_ID,
+    umbrella_thorn,
+)
 from outshine.vegetation.regional_woody import savanna_woody
-from outshine.vegetation.umbrella_thorn import BARK, LEAVES, TAXON_ID, umbrella_thorn
 from shapely.geometry import box
 
 

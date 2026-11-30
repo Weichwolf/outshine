@@ -2,18 +2,18 @@
 
 import numpy as np
 
-from outshine.vegetation.bitterbrush import (
-    BITTERBRUSH_PROFILE,
-    BITTERBRUSH_TAXON,
-    bitterbrush,
-)
-from outshine.vegetation.limber_pine import (
+from outshine.vegetation.observed_woody import ObservedPlant, rooted_woody_batches
+from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.plants.pinus.flexilis import (
     LIMBER_PINE_PROFILE,
     LIMBER_PINE_TAXON,
     limber_pine,
 )
-from outshine.vegetation.observed_woody import ObservedPlant, rooted_woody_batches
-from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.plants.purshia.tridentata import (
+    BITTERBRUSH_PROFILE,
+    BITTERBRUSH_TAXON,
+    bitterbrush,
+)
 
 SPARSE_PINE = frozenset(("CRMO-VMI:2",))
 WOODLAND = frozenset(("CRMO-VMI:3", "CRMO-VMI:4"))

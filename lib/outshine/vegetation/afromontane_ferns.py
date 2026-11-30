@@ -5,11 +5,11 @@ import shapely
 
 from outshine.vegetation.observed_woody import ObservedPlant, rooted_woody_batches
 from outshine.vegetation.plant_sites import patch_density, tile_sites
-from outshine.vegetation.tree_fern import spiny_tree_fern
+from outshine.vegetation.plants.alsophila.manniana import TAXON_ID, spiny_tree_fern
 
 ALBERTINE_RIFT_MONTANE_FORESTS = 1
 SPINY_TREE_FERN = ObservedPlant(
-    "outshine:taxon:wcvp:3159534",
+    TAXON_ID,
     "spiny-tree-fern-1",
     frozenset(),
     spiny_tree_fern,

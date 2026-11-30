@@ -2,30 +2,30 @@
 
 import numpy as np
 
-from outshine.vegetation.blackbrush import (
-    BLACKBRUSH_PROFILE,
-    BLACKBRUSH_TAXON,
-    BLACKBRUSH_UNITS,
-    blackbrush,
-)
-from outshine.vegetation.muller_oak import (
-    MULLER_OAK_PROFILE,
-    MULLER_OAK_TAXON,
-    MULLER_OAK_UNITS,
-    muller_oak,
-)
 from outshine.vegetation.observed_woody import ObservedPlant, rooted_woody_batches
 from outshine.vegetation.open_cover import (
     MOJAVE_DESERT,
     rooted_open_sites,
 )
-from outshine.vegetation.pinyon import (
+from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.plants.coleogyne.ramosissima import (
+    BLACKBRUSH_PROFILE,
+    BLACKBRUSH_TAXON,
+    BLACKBRUSH_UNITS,
+    blackbrush,
+)
+from outshine.vegetation.plants.pinus.monophylla import (
     PINYON_PROFILE,
     PINYON_TAXON,
     PINYON_UNITS,
     pinyon,
 )
-from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.plants.quercus.cornelius_mulleri import (
+    MULLER_OAK_PROFILE,
+    MULLER_OAK_TAXON,
+    MULLER_OAK_UNITS,
+    muller_oak,
+)
 from outshine.vegetation.woodland_sites import spaced_sites
 from outshine.vegetation.yuccas import (
     JOSHUA_PROFILE,

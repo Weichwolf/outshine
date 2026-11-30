@@ -6,13 +6,18 @@ from functools import cache
 import numpy as np
 
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
-from outshine.vegetation.desert_succulent import SAGUARO, SKIN, VARIANTS, saguaro
 from outshine.vegetation.open_cover import (
     OPEN_SURFACES,
     SONORAN_DESERT,
     rooted_open_sites,
 )
 from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.plants.carnegiea.gigantea import (
+    SAGUARO,
+    SKIN,
+    VARIANTS,
+    saguaro,
+)
 from outshine.vegetation.woodland_shrubs import shrub_mesh
 from outshine.vegetation.woodland_sites import spaced_sites
 

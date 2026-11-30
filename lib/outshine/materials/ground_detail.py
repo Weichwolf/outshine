@@ -67,7 +67,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_BASES,
     VOLCANIC_GRAVEL_DETAIL,
 )
-from outshine.vegetation.eastern_redcedar import REDCEDAR
+from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import (
     CARBONATE_REEF_BED,

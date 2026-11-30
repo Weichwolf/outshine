@@ -5,14 +5,17 @@ from unittest.mock import patch
 
 import numpy as np
 from outshine.vegetation.mojave_sites import mojave_woodland
-from outshine.vegetation.muller_oak import MULLER_OAK_PROFILE, MULLER_OAK_TAXON
 from outshine.vegetation.open_cover import MOJAVE_DESERT, RegionalOpenCover
-from outshine.vegetation.pinyon import (
+from outshine.vegetation.plants.pinus.monophylla import (
     BARK,
     FOLIAGE,
     PINYON_PROFILE,
     PINYON_TAXON,
     pinyon,
+)
+from outshine.vegetation.plants.quercus.cornelius_mulleri import (
+    MULLER_OAK_PROFILE,
+    MULLER_OAK_TAXON,
 )
 from shapely.geometry import box
 

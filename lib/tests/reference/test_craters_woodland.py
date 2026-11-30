@@ -4,10 +4,14 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.vegetation.bitterbrush import LEAVES, bitterbrush, bitterbrush_blade
 from outshine.vegetation.craters_woodland import CRATERS_PLANTS, craters_sites
-from outshine.vegetation.limber_pine import FASCICLES, NEEDLES, limber_pine
 from outshine.vegetation.open_cover import rooted_open_sites
+from outshine.vegetation.plants.pinus.flexilis import FASCICLES, NEEDLES, limber_pine
+from outshine.vegetation.plants.purshia.tridentata import (
+    LEAVES,
+    bitterbrush,
+    bitterbrush_blade,
+)
 
 
 class CratersWoodlandTest(unittest.TestCase):

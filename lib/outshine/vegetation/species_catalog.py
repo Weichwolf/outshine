@@ -11,8 +11,10 @@ from ..contracts import immutable
 
 FIELDS = ("region", "introduced", "extinct", "doubtful", "source_ids")
 CATALOG_DATA = files(__package__) / "data"
-PILOT_CATALOG = CATALOG_DATA / "species-pilot-4.json"
-PREVIOUS_CATALOGS = tuple(CATALOG_DATA / f"species-pilot-{revision}.json" for revision in (3, 2, 1))
+PILOT_CATALOG = CATALOG_DATA / "species-pilot-5.json"
+PREVIOUS_CATALOGS = tuple(
+    CATALOG_DATA / f"species-pilot-{revision}.json" for revision in (4, 3, 2, 1)
+)
 
 
 def region_code(code):
@@ -79,7 +81,7 @@ class SpeciesCatalog:
             if key != "outshine:taxon:wcvp:" + record["wcvp_id"] or key in records:
                 raise ValueError("unique namespaced taxon identity required")
             if not record["scientific_name"]:
-                raise ValueError("explicit scientific species name required")
+                raise ValueError("explicit scientific taxon name required")
             records[key] = record
         aliases = {}
         for request in document["requests"]:

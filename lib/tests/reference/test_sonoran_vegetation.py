@@ -6,8 +6,8 @@ from unittest.mock import patch
 import numpy as np
 from outshine.materials.palette import GROUND_BLENDS
 from outshine.terrain.ground_surface import MINERAL_TRAIL_SHOULDER_M
-from outshine.vegetation.desert_succulent import SAGUARO, SKIN, SPINES, saguaro
 from outshine.vegetation.open_cover import SONORAN_DESERT, RegionalOpenCover
+from outshine.vegetation.plants.carnegiea.gigantea import SAGUARO, SKIN, SPINES, saguaro
 from outshine.vegetation.sonoran import (
     SAGUARO_TAXON,
     SONORAN_PATH,

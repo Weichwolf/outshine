@@ -5,10 +5,11 @@ from functools import cache
 import numpy as np
 
 from outshine.vegetation.needle_pattern import NeedlePattern
-from outshine.vegetation.pinyon import needle_mesh, needle_sprays, shoot_wood
 from outshine.vegetation.plant_levels import GOLDEN_ANGLE
 from outshine.vegetation.woody_axis import woody_axis
 from outshine.world.mesh import Meshes
+
+from ._needles import needle_mesh, needle_sprays, shoot_wood
 
 LIMBER_PINE_TAXON = "outshine:taxon:wcvp:379971"
 LIMBER_PINE_PROFILE = "limber-pine-1"

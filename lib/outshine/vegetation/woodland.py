@@ -19,12 +19,6 @@ from outshine.vegetation.borneo_trees import (
     borneo_forms,
     borneo_plan,
 )
-from outshine.vegetation.eastern_redcedar import (
-    REDCEDAR,
-    REDCEDAR_SPRAY_WIDTH_M,
-    redcedar_plan,
-    redcedar_sprays,
-)
 from outshine.vegetation.montane_trees import (
     SPRAY_WIDTH_M,
     conifer_sites,
@@ -32,6 +26,12 @@ from outshine.vegetation.montane_trees import (
     spruce_plan,
 )
 from outshine.vegetation.park_avenue import avenue_sites
+from outshine.vegetation.plants.juniperus.virginiana import (
+    REDCEDAR,
+    REDCEDAR_SPRAY_WIDTH_M,
+    redcedar_plan,
+    redcedar_sprays,
+)
 from outshine.vegetation.woodland_fork import joined_wood
 from outshine.vegetation.woodland_leaves import (
     chestnut_blades,

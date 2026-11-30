@@ -102,8 +102,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 51)
-        self.assertEqual(len(catalog.aliases), 53)
+        self.assertEqual(len(catalog.records), 62)
+        self.assertEqual(len(catalog.aliases), 68)
         self.assertEqual(
             catalog.aliases["Acacia tortilis"], catalog.aliases["Vachellia tortilis"]
         )
@@ -139,6 +139,10 @@ class SpeciesCatalogTests(unittest.TestCase):
             catalog.aliases["Rhus trilobata"],
             catalog.aliases["Rhus aromatica var. aromatica"],
         )
+        pond_cypress = catalog.aliases["Taxodium ascendens"]
+        self.assertEqual(pond_cypress, catalog.aliases["Taxodium distichum var. imbricarium"])
+        self.assertEqual(catalog.records[pond_cypress]["rank"], "Variety")
+        self.assertIn(pond_cypress, catalog.candidate_ids(("FLA",)))
         self.assertTrue(
             all(
                 r["recipe_id"] is None and not r["visually_accepted"]

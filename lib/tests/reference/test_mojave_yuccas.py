@@ -6,9 +6,12 @@ from unittest.mock import patch
 import numpy as np
 from outshine.materials.palette import GROUND_BLENDS
 from outshine.terrain.ground_surface import MINERAL_TRAIL_SHOULDER_M
-from outshine.vegetation.blackbrush import BLACKBRUSH_PROFILE, BLACKBRUSH_TAXON
 from outshine.vegetation.mojave_sites import mojave_blackbrush, mojave_yuccas
 from outshine.vegetation.open_cover import MOJAVE_DESERT, RegionalOpenCover
+from outshine.vegetation.plants.coleogyne.ramosissima import (
+    BLACKBRUSH_PROFILE,
+    BLACKBRUSH_TAXON,
+)
 from outshine.vegetation.yuccas import (
     JOSHUA_BARK,
     JOSHUA_PROFILE,
