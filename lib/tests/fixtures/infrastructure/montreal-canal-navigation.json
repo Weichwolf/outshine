@@ -10,7 +10,8 @@
       "navigation": {
         "waterway_id": 121548868,
         "width_m": 11.0,
-        "headroom_m": 2.44
+        "headroom_m": 2.44,
+        "draft_m": 2.0
       },
       "references": [
         "https://www.openstreetmap.org/way/1241234523/history/3",

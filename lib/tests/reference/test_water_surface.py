@@ -3,9 +3,12 @@ from unittest import TestCase
 
 import numpy as np
 import shapely
+from outshine.contracts import Mesh
+from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.transport.bridge_passages import FLOOR_ABOVE_WATER_M, water_clearance
 from outshine.transport.bridges import WaterCrossing
-from outshine.transport.water_span import WaterSpan
+from outshine.transport.water_span import WaterBridgeProfile, WaterSpan
+from outshine.water.navigation import NavigationProfile
 from outshine.water.optics import (
     DEFAULT_OPTICS,
     body_optics,
@@ -14,7 +17,7 @@ from outshine.water.optics import (
 )
 from outshine.water.river_control import RiverControl, control_surfaces
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
-from outshine.water.water_bed import inferred_bed_surfaces, nearshore_bed
+from outshine.water.water_bed import inferred_bed_surfaces, inferred_beds, nearshore_bed
 from outshine.water.water_surface import WaterBody, clipped_water, water_bodies
 from outshine.world.mesh import Meshes, assemble, shore_walls
 from outshine.world.scene import support_height
@@ -29,6 +32,38 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_charted_draft_fits_the_emitted_water_surface_and_retains_the_banks(self):
+        axis = LineString([(1.1, -26), (1.1, 26)])
+        source = SimpleNamespace(
+            lon=0.0,
+            lat=0.0,
+            metres=np.full(2, 111000.0),
+            datum=0.0,
+            features=[("waterway", axis, {"id": 82})],
+            water_bridge_profiles={
+                72: WaterBridgeProfile(navigation=NavigationProfile(8, 11.0, 2.44, 2.0))
+            },
+        )
+        body = WaterBody(box(-8.7, -40, 8.7, 40), 1.0, water_class="river")
+        extent = box(-10, -16, 10, 16)
+        water, panels = body.mesh(source, extent.intersection(body.footprint))
+        water[:, 2] -= 0.002
+        ((_, mesh),) = inferred_beds(
+            source, (body,), extent, water_surface=(water, panels)
+        )
+        bed = Mesh(*mesh)
+        surface = Mesh(water, panels)
+        xy, below, above = surface_overlay(bed, surface, axis.buffer(5.5))
+        depth = face_height(surface, above, xy) - face_height(bed, below, xy)
+        self.assertGreater(len(depth), 100)
+        self.assertGreaterEqual(depth.min(), 2.0 - 1e-9)
+        self.assertLess(depth.min(), 2.001)
+        banks = np.isclose(abs(bed.vertices[:, 0]), 8.7)
+        self.assertTrue(banks.any())
+        np.testing.assert_allclose(
+            bed.vertices[banks, 2], body.heights(source, bed.vertices[banks, :2])
+        )
+
     def test_narrow_bridge_bank_uses_a_retaining_face_below_the_paved_walk(self):
         water = box(-12, -80, 12, 80)
         outline = box(-14, -2, 14, 2)
