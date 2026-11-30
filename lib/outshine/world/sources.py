@@ -39,7 +39,7 @@ from .road_terrain import (
     terrain_tiles,
 )
 
-LOCAL_LAYERS = (*ROAD_LAYERS, "landcover")
+LOCAL_LAYERS = (*ROAD_LAYERS, "landcover", "waterway")
 
 
 def terrain_detail_sources(tiles, cache, pins):
@@ -315,7 +315,7 @@ class LocalScene:
             for feature in layer["features"]:
                 geom = shapely.transform(shape(feature["geometry"]), local)
                 tags = feature["properties"]
-                preserves_id = name == "water" or (
+                preserves_id = name in {"water", "waterway"} or (
                     name == "transportation" and tags.get("class") == "bridge"
                 )
                 if preserves_id and "id" not in tags and feature.get("id"):

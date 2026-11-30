@@ -94,6 +94,10 @@ from outshine.transport.bridge_contacts import bank_cuts
 from outshine.transport.bridge_junctions import junction_pavement
 from outshine.transport.bridge_passages import bridge_terrain
 from outshine.transport.bridges import draw_water_crossings, plan_water_crossings, slab
+from outshine.transport.covered_waterways import (
+    draw_covered_waterway,
+    plan_covered_waterways,
+)
 from outshine.transport.cycleway_approaches import cycleway_approaches
 from outshine.transport.deck_walk_links import DeckWalkLink, deck_walk_links
 from outshine.transport.elevated_rail import (
@@ -175,6 +179,7 @@ class Meshes(dict):
     bridge_networks = ()
     viaduct_stairs = ()
     ramp_rail_conflicts = ()
+    covered_waterways = ()
     rail_tunnels = ()
     funiculars = ()
     rail_deck_hardware = frozenset()
@@ -1358,6 +1363,40 @@ def ground_surfaces(
             *(approach.earthworks for approach in bridge_approaches),
         ]
     )
+    if any(
+        layer == "waterway" and tags.get("brunnel") == "tunnel"
+        for layer, _, tags in source.features
+    ):
+        street = carriageway_footprint(roads)
+        occupied = shapely.union_all(
+            [
+                bodies,
+                reserved_decks,
+                bridge_cuts,
+                junction_area,
+                track_paving,
+                crossing_cuts,
+                *structures,
+                *(
+                    roads[name]
+                    for name in ROUTE_MATERIALS
+                    if name not in CARRIAGEWAY_MATERIALS
+                ),
+                *(work.footprint for work, _ in earthworks),
+                *(stair.footprint for stair in stairs),
+            ],
+            grid_size=1e-6,
+        )
+        meshes.covered_waterways = plan_covered_waterways(
+            source.features, extent, street, occupied, vertices, quads, bridge_ground()
+        )
+        if meshes.covered_waterways:
+            channels = shapely.union_all(
+                [item.openings for item in meshes.covered_waterways]
+            )
+            cuts = cuts.union(channels)
+            openings = openings.union(channels)
+            reserved_decks = reserved_decks.union(channels)
     rail_paths = [
         *rail_approaches.values(),
         *(formation for formation, _ in surface_rails),
@@ -1724,6 +1763,8 @@ def ground_surfaces(
         draw_terrain_tunnel(meshes, tunnel, height)
     for tunnel in meshes.pedestrian_tunnels:
         draw_pedestrian_tunnel(meshes, tunnel, height)
+    for waterway in meshes.covered_waterways:
+        draw_covered_waterway(meshes, waterway, bridge_ground())
     for tunnel in meshes.rail_tunnels:
         draw_rail_tunnel(meshes, tunnel, height)
     for route in meshes.funiculars:
