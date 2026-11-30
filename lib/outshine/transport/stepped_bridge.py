@@ -12,6 +12,15 @@ from outshine.transport.water_span import WaterSpan, crosses_water
 OUTLINE_TOLERANCE_M = 0.10
 SOFFIT_DEPTH_M = 0.55
 LANDING_CLEARANCE_M = 2.40
+RAMP_STRIP_WIDTH_M = 0.65
+RAMP_EDGE_MARGIN_M = 0.25
+STAIR_CLEAR_WIDTH_M = 1.20
+
+
+@dataclass(frozen=True)
+class StairRoute:
+    anchors: np.ndarray
+    ramp_flights: tuple[bool, bool]
 
 
 @dataclass(frozen=True)
@@ -20,6 +29,7 @@ class SteppedBridge:
     heights: np.ndarray
     stations: np.ndarray
     treads: np.ndarray
+    ramp_flights: tuple[bool, bool]
 
     def elevation(self, station):
         return np.interp(station, self.anchors, self.heights)
@@ -32,14 +42,15 @@ def stepped_route(footprint, span, flights, landings, approaches, other_modes, w
         return None
     evidence = footprint.buffer(OUTLINE_TOLERANCE_M)
     uphill = {}
-    for flight in flights:
+    for flight, ramp in flights.items():
         if not evidence.covers(flight):
             continue
         for line in (flight, shapely.reverse(flight)):
             bank, crown = line.coords[0], line.coords[-1]
             if bank in approaches and not water.covers(shapely.Point(bank)):
-                uphill.setdefault(crown, set()).add(bank)
-    candidates = set()
+                banks = uphill.setdefault(crown, {})
+                banks[bank] = banks.get(bank, False) or ramp
+    candidates = {}
     for landing, mode, _, _ in landings:
         if mode != "pedestrian" or not evidence.covers(landing):
             continue
@@ -48,18 +59,25 @@ def stepped_route(footprint, span, flights, landings, approaches, other_modes, w
             continue
         if len(uphill[start]) != 1 or len(uphill[end]) != 1:
             continue
-        anchors = (next(iter(uphill[start])), start, end, next(iter(uphill[end])))
+        ((first, first_ramp),) = uphill[start].items()
+        ((last, last_ramp),) = uphill[end].items()
+        anchors = (first, start, end, last)
         if crosses_water(shapely.LineString(anchors), water):
-            candidates.add(min(anchors, anchors[::-1]))
+            if anchors < anchors[::-1]:
+                candidates[anchors] = (first_ramp, last_ramp)
+            else:
+                candidates[anchors[::-1]] = (last_ramp, first_ramp)
     if len(candidates) != 1:
         return None
-    points = np.array(candidates.pop())
+    anchors, ramp_flights = candidates.popitem()
+    points = np.array(anchors)
     projected = (points - span.origin) @ span.direction
     if projected[-1] < projected[0]:
         projected = projected[::-1].copy()
+        ramp_flights = ramp_flights[::-1]
     if np.any(np.diff(projected) <= 0):
         return None
-    return projected
+    return StairRoute(projected, ramp_flights)
 
 
 def bridge_frame(span: WaterSpan):
@@ -80,7 +98,8 @@ def _flight(stations, heights):
 
 
 def fit_stepped_bridge(source, crossing, water):
-    anchors = crossing.stair_anchors
+    route = crossing.stair_route
+    anchors = route.anchors
     span = crossing.span
     along = span.direction
     water_top, wet_sections = -np.inf, []
@@ -110,4 +129,39 @@ def fit_stepped_bridge(source, crossing, water):
     cuts = np.r_[projected.min(), first[0], last[0], projected.max()]
     if np.any(np.diff(cuts) <= 0):
         return None
-    return SteppedBridge(anchors, elevations, cuts, np.r_[first[1], last[1][1:]])
+    return SteppedBridge(
+        anchors, elevations, cuts, np.r_[first[1], last[1][1:]], route.ramp_flights
+    )
+
+
+def ramp_footprints(deck, steps):
+    ranges = []
+    for (start, end), marked in zip(
+        steps.anchors.reshape(2, 2), steps.ramp_flights, strict=True
+    ):
+        if marked:
+            risers = steps.stations[(steps.stations > start) & (steps.stations < end)]
+            ranges.append(((start + risers[0]) / 2, (end + risers[-1]) / 2))
+    if not ranges:
+        return ()
+    y0, y1 = deck.bounds[1::2]
+    envelope = shapely.box(ranges[0][0], y0, ranges[-1][1], y1)
+    left, right = y0, y1
+    for gap in shapely.get_parts(envelope.difference(deck)):
+        if gap.area <= 1e-10:
+            continue
+        near, far = gap.bounds[1::2]
+        if near >= 0:
+            right = min(right, near)
+        elif far <= 0:
+            left = max(left, far)
+        else:
+            return ()
+    outer = max(-left, right) - RAMP_EDGE_MARGIN_M
+    inner = outer - RAMP_STRIP_WIDTH_M
+    if min(-left, right, inner) < STAIR_CLEAR_WIDTH_M / 2:
+        return ()
+    low, high = (inner, outer) if right >= -left else (-outer, -inner)
+    return tuple(
+        shapely.box(*np.round((start, low, end, high), 6)) for start, end in ranges
+    )

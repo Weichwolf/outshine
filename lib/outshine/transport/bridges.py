@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from functools import partial
 from itertools import pairwise
 
 import numpy as np
@@ -20,8 +21,10 @@ from outshine.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.transport.road_grades import GRADE_LIMITS
 from outshine.transport.stepped_bridge import (
     SOFFIT_DEPTH_M,
+    StairRoute,
     SteppedBridge,
     bridge_frame,
+    ramp_footprints,
     stepped_route,
 )
 from outshine.transport.water_span import (
@@ -257,7 +260,7 @@ class WaterCrossing:
     stair_recess: shapely.Geometry | None = None
     inferred_carriageway: bool = False
     axis: shapely.LineString | None = None
-    stair_anchors: np.ndarray | None = None
+    stair_route: StairRoute | None = None
     steps: SteppedBridge | None = None
 
     @property
@@ -400,7 +403,7 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
     routes, lanes = defaultdict(list), defaultdict(list)
     pedestrian, cycleways = defaultdict(list), defaultdict(list)
     other_modes = defaultdict(list)
-    flights = defaultdict(set)
+    flights = defaultdict(dict)
     for name, geom, prop in features:
         if name != "transportation":
             continue
@@ -425,7 +428,9 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
                 and prop.get("foot") not in ("no", "private")
                 and prop.get("access") not in ("no", "private")
             ):
-                flights[level].update(shapely.get_parts(shapely.normalize(geom)))
+                ramp = prop.get("ramp") in (1, "1", "yes", "true")
+                for line in shapely.get_parts(shapely.normalize(geom)):
+                    flights[level][line] = flights[level].get(line, False) or ramp
             if kind != "path":
                 other_modes[level].append(geom)
             if kind in {"rail", "transit"} and prop.get("subclass") != "tram":
@@ -505,7 +510,7 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
             level,
             pedestrian_paving=walks,
             outline_id=outline_id,
-            stair_anchors=stairs,
+            stair_route=stairs,
         )
     yield from _axis_spans(
         features,
@@ -539,16 +544,37 @@ def pier_positions(crossing):
         yield xy, width, lateral
 
 
-def _stair_side(meshes, frame, origin, line, low, high):
-    xy = np.asarray(line.coords)[[0, -1]]
+def _stair_side(meshes, frame, origin, xy, low, high):
     points = origin + xy @ frame
-    vertices = np.column_stack(
-        (
-            np.vstack((points, points)),
-            np.r_[np.broadcast_to(high, 2), np.broadcast_to(low, 2)],
-        )
-    )
-    meshes.add("bridge deck", vertices, [[0, 2, 1], [1, 2, 3]])
+    low, high = np.broadcast_to(low, 2), np.broadcast_to(high, 2)
+    vertices = np.column_stack((np.vstack((points, points)), np.r_[high, low]))
+    faces = np.array([[0, 2, 1], [1, 2, 3]])[high > low]
+    meshes.add("bridge deck", vertices, faces)
+
+
+def _ramp_walls(meshes, frame, origin, ramp, start, end, level, height):
+    x = np.array([start, end])
+    z = height(x)
+    if (z[0] - level) * (z[1] - level) < 0:
+        middle = start + (end - start) * (level - z[0]) / (z[1] - z[0])
+        x = np.array([start, middle, end])
+        z = np.array([z[0], level, z[1]])
+    for xs, zs in zip(pairwise(x), pairwise(z), strict=True):
+        if zs[0] == zs[1] == level:
+            continue
+        for y, lower_side in zip(ramp.bounds[1::2], (True, False), strict=True):
+            points = np.column_stack((xs, [y, y]))
+            heights = np.asarray(zs)
+            if lower_side != (max(zs) > level):
+                points, heights = points[::-1], heights[::-1]
+            _stair_side(
+                meshes,
+                frame,
+                origin,
+                points,
+                np.minimum(heights, level),
+                np.maximum(heights, level),
+            )
 
 
 def draw_stepped_bridge(meshes, crossing, water, height):
@@ -559,7 +585,16 @@ def draw_stepped_bridge(meshes, crossing, water, height):
         affine_transform(crossing.footprint, local_frame), 1e-6
     )
     y0, y1 = local.bounds[1::2]
-    cuts = np.unique(np.round(np.r_[steps.stations, steps.anchors[1:-1]], 6))
+    ramps = ramp_footprints(local, steps)
+    ramp_area = shapely.union_all(ramps)
+    ramp_stations = [ramp.bounds[::2] for ramp in ramps]
+    ramp_levels = [
+        steps.treads[np.searchsorted(steps.stations[1:-1], ends)]
+        for ends in ramp_stations
+    ]
+    cuts = np.unique(
+        np.round(np.r_[steps.stations, steps.anchors[1:-1], *ramp_stations], 6)
+    )
     bounds = np.array(list(pairwise(cuts)))
     elevations = steps.treads[
         np.searchsorted(steps.stations[1:-1], bounds.mean(axis=1))
@@ -577,13 +612,28 @@ def draw_stepped_bridge(meshes, crossing, water, height):
     for i, (section, z) in enumerate(zip(sections, elevations, strict=True)):
         if section.area <= 1e-10:
             continue
-        vertices, faces = cap_mesh(section, lambda p, level=z: np.full(len(p), level))
+        flat_height = lambda p, level=z: np.full(len(p), level)
+        vertices, faces = cap_mesh(section, flat_height)
         bottom = vertices.copy()
         bottom[:, 2] = underside(bottom[:, 0])
-        vertices[:, :2] = span.origin + vertices[:, :2] @ frame
-        bottom[:, :2] = vertices[:, :2]
-        meshes.add("paving", vertices, faces)
+        bottom[:, :2] = span.origin + vertices[:, :2] @ frame
         meshes.add("bridge deck", bottom, faces[:, ::-1])
+        start, end = bounds[i]
+        if ramps:
+            vertices, faces = cap_mesh(section.difference(ramp_area), flat_height)
+        vertices[:, :2] = span.origin + vertices[:, :2] @ frame
+        meshes.add("paving", vertices, faces)
+        for ramp, stations, levels in zip(
+            ramps, ramp_stations, ramp_levels, strict=True
+        ):
+            if start < stations[0] or end > stations[1]:
+                continue
+            ramp_height = partial(np.interp, xp=stations, fp=levels)
+            strip = ramp.intersection(section)
+            top, faces = cap_mesh(strip, lambda p, h=ramp_height: h(p[:, 0]))
+            top[:, :2] = span.origin + top[:, :2] @ frame
+            meshes.add("paving", top, faces)
+            _ramp_walls(meshes, frame, span.origin, ramp, start, end, z, ramp_height)
         skip = shapely.union_all(joins[max(0, i - 1) : i + 1])
         for part in shapely.get_parts(shapely.orient_polygons(section)):
             for ring in (part.exterior, *part.interiors):
@@ -591,12 +641,13 @@ def draw_stepped_bridge(meshes, crossing, water, height):
                     edge = shapely.LineString([start, end])
                     for wall in shapely.get_parts(edge.difference(skip)):
                         if wall.length > 1e-6:
-                            soffit = underside(np.asarray(wall.coords)[[0, -1], 0])
-                            _stair_side(meshes, frame, span.origin, wall, soffit, z)
+                            points = np.asarray(wall.coords)[[0, -1]]
+                            soffit = underside(points[:, 0])
+                            _stair_side(meshes, frame, span.origin, points, soffit, z)
     for seam, (left, right) in zip(joins, pairwise(elevations), strict=True):
         if left == right:
             continue
-        for part in shapely.get_parts(seam):
+        for part in shapely.get_parts(seam.difference(ramp_area)):
             if part.length > 1e-6:
                 points = np.asarray(part.coords)[[0, -1]]
                 if (points[1, 1] > points[0, 1]) == (right > left):
@@ -605,7 +656,7 @@ def draw_stepped_bridge(meshes, crossing, water, height):
                     meshes,
                     frame,
                     span.origin,
-                    shapely.LineString(points),
+                    points,
                     min(left, right),
                     max(left, right),
                 )

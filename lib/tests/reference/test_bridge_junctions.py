@@ -35,7 +35,11 @@ class BridgeJunctionTest(unittest.TestCase):
             features=[
                 ("water", water, {}),
                 ("transportation", box(-22, -2, 22, 2), bridge | {"class": "bridge"}),
-                ("transportation", LineString([(-22, 0), (-3, 0)]), steps),
+                (
+                    "transportation",
+                    LineString([(-3, 0), (-22, 0)]),
+                    steps | {"ramp": 1},
+                ),
                 ("transportation", LineString([(-3, 0), (3, 0)]), walking | bridge),
                 ("transportation", LineString([(3, 0), (22, 0)]), steps),
                 ("transportation", LineString([(-40, 0), (-22, 0)]), walking),
@@ -53,12 +57,41 @@ class BridgeJunctionTest(unittest.TestCase):
         self.assertGreater(support_height(model["bridge deck"], (9.9, 0.3)).min(), 0.05)
         self.assertLess(support_height(model["bridge deck"], (13.0, 0.3)).min(), 0.0)
 
+        paving = indexed_surface_elevations(model["paving"])
+        along = np.linspace(-21.0, -4.0, 101)
+        sides = (-1.4, 1.4)
+        heights = [
+            paving(np.column_stack((along, np.full(len(along), side))))
+            for side in sides
+        ]
+        self.assertTrue(np.isfinite(heights).all())
+        variation = np.std(np.diff(heights, axis=1), axis=1)
+        self.assertLess(variation.min(), 1e-5)
+        self.assertGreater(variation.max(), 0.03)
+        other = paving(
+            np.column_stack((-along, np.full(len(along), sides[variation.argmin()])))
+        )
+        self.assertTrue(np.isfinite(other).all())
+        self.assertGreater(np.std(np.diff(other)), 0.03)
+
+        source.features[1] = (
+            "transportation",
+            box(-22, -0.7, 22, 0.7),
+            bridge | {"class": "bridge"},
+        )
+        narrow = assemble(source, 48, water_plan=[WaterBody(water, 0.0)])
+        offsets = np.array([-0.55, 0.0, 0.55])
+        xy = np.stack(np.meshgrid(along, offsets), axis=-1).reshape(-1, 2)
+        profile = indexed_surface_elevations(narrow["paving"])(xy).reshape(3, -1)
+        self.assertTrue(np.isfinite(profile).all())
+        self.assertGreater(np.std(np.diff(profile, axis=1), axis=1).min(), 0.03)
+
         source.features.pop()
         domain = box(-48, -48, 48, 48)
         [unconnected] = plan_water_crossings(
             source.features, domain, water, source.height
         )
-        self.assertIsNone(unconnected.stair_anchors)
+        self.assertIsNone(unconnected.stair_route)
 
     def test_curved_mapped_footbridge_preserves_the_full_walkable_deck(self):
         water = box(-42, -100, 42, 100)

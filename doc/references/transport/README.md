@@ -50,6 +50,13 @@ heads, a 0.20 m riser cap and a 0.27 m minimum tread. Those are recipe limits.
 Network-specific gauges, intermediate landings and structural design require
 their own profiles and checks.
 
+For a mapped bridge stair with a generic ramp flag, the stepped deck can fit
+an inferred 0.65 m rolling strip inside the guard line. The recipe preserves
+a continuous 1.20 m stair aisle, connects the strip to the flat treads at both
+ends and derives its grade from the fitted bridge. The generic flag supplies
+no accessibility classification. Use independently mapped accessible routes
+and their applicable width, grade and landing profiles where available.
+
 ## Local source review
 
 Research checkouts live outside Outshine in `/Users/cosmo/Git/outshine-references/`:
