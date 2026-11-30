@@ -118,6 +118,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Irish Peat Soils Map](https://data.gov.ie/dataset/irish-peat-soil-map) ·
   [Connemara National Park](https://www.nationalparks.ie/connemara/nature-conservation/)
 
+- **Aufschlüsse und Felsblöcke in Connemara**. Geological Survey Ireland
+  liefert die Aufschlussflächen und den Letterfrack-Granodiorit. Ihre
+  Schnittfläche begrenzt die Platzierung verwitterter Blöcke und kleiner
+  Steine. Die Parkbeschreibung belegt eiszeitlich abgelagerte Blöcke in
+  der Region. Für Lage und Größe einzelner Blöcke liefert die Karte keine
+  Vermessung. [GSI Bedrock Outcrops](https://data.gov.ie/dataset/gsi-bedrock-outcrop) ·
+  [GSI Bedrock Geology](https://data.gov.ie/dataset/bedrock-geology-1100000-ireland-roi-itm) ·
+  [Connemara National Park](https://www.nationalparks.ie/connemara/nature-conservation/)
+
 - **Pflanzengesellschaften in White Sands**. Muldavin et al. ordnen den
   kartierten Gipsdünen, Dünensenken und alluvialen Strauchflächen ihre
   Pflanzenassoziationen zu. Outshine nutzt die Tabellen zur Auswahl von

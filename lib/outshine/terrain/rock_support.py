@@ -21,6 +21,7 @@ from outshine.vegetation.open_cover import (
 class RockField:
     mesh: tuple
     footprints: object
+    blocks: tuple = ()
 
 
 def rock_support(surfaces, centre, reach, exclusion, *, materials=SOIL_MATERIALS):

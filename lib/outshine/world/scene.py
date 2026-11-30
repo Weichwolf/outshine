@@ -32,6 +32,7 @@ from outshine.terrain.evaporite import (
     evaporite_weights,
 )
 from outshine.terrain.exposure import TerrainExposure
+from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granodiorite import GRANODIORITE_UNITS, ROCK_MATERIAL, rock_field
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
@@ -802,6 +803,17 @@ class ReferenceScene:
         if self.lava_blocks is not None:
             exclusions.append(self.lava_blocks.field.footprints)
             occupied = shapely.union_all(exclusions)
+        self.glacial_rocks = glacial_blocks(
+            atlas,
+            self.source,
+            self.local,
+            np.asarray(xy),
+            self.canopy_seed,
+            exclusion=occupied,
+        )
+        if self.glacial_rocks is not None:
+            exclusions.append(self.glacial_rocks.footprints)
+            occupied = shapely.union_all(exclusions)
         self.plant_exclusion = occupied
         self.open_cover = (
             RegionalOpenCover(atlas, self.source, utc, exclusion=self.plant_exclusion)
@@ -1182,6 +1194,8 @@ class ReferenceScene:
             yield self.scree.material, *self.scree.field.mesh
         if self.lava_blocks is not None:
             yield self.lava_blocks.material, *self.lava_blocks.field.mesh
+        if self.glacial_rocks is not None:
+            yield GLACIAL_BLOCK, *self.glacial_rocks.mesh
         yield from control_surfaces(self.source, self.water_plan)
         bounds = []
         for products, tile in regional_meshes(

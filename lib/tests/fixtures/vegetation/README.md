@@ -175,6 +175,11 @@ with `--fetch` on the first build. The runtime uses mapped open cover and
 water to constrain the peat and vegetation recipe.
 [Irish Peat Soils Map](https://data.gov.ie/dataset/irish-peat-soil-map)
 
+The Connemara atlas also retains the intersection of the Geological Survey
+Ireland outcrop and Letterfrack granodiorite layers. The atlas manifest
+checksums the original query responses and the derived WKB footprint.
+[Geological Survey Ireland bedrock data](https://www.gsi.ie/data-and-maps/bedrock/)
+
 In Chile the builder also joins the 2017 vegetation belts of Luebert and
 Pliscoff. `potential_community` reports that regional source separately from
 mapped or satellite-observed cover. It is empty outside the supplied layer.

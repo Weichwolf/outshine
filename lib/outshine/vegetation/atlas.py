@@ -252,13 +252,19 @@ class VegetationAtlas:
         self._tiles = lru_cache(maxsize=12)(self._load_tile)
 
     def sand_deposits(self, extent):
-        for row in self.manifest.get("sand_deposits", ()):
+        yield from self._surface_shapes(extent, "sand_deposits", "sand deposit")
+
+    def rock_outcrops(self, extent):
+        yield from self._surface_shapes(extent, "rock_outcrops", "rock outcrop")
+
+    def _surface_shapes(self, extent, field, label):
+        for row in self.manifest.get(field, ()):
             if not extent.intersects(shapely.box(*row["bounds"])):
                 continue
             profile, digest = row["profile"], row["sha256"]
             data = (self.root / f"{profile}-{digest}.wkb").read_bytes()
             if hashlib.sha256(data).hexdigest() != digest:
-                raise ValueError(f"changed vegetation atlas sand deposit {profile}")
+                raise ValueError(f"changed vegetation atlas {label} {profile}")
             yield profile, shapely.from_wkb(data)
 
     def _load_tile(self, name):

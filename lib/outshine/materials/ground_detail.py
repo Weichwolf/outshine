@@ -107,6 +107,7 @@ DETAIL_SCALES = {
     "terrazzo": (1.28, 17.0, 0.004),
     "tactile pavers": (0.64, 23.0, 0.010),
     "granodiorite": (2.31, 38.9, 0.012),
+    "lichen on granodiorite": (1.66, 4.8, 0.009),
     LIMESTONE_GLADES: (2.32, 17.8, 0.022),
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
     WADI_SANDSTONE_DETAIL: (31.3, 367.1, 0.210),
@@ -202,6 +203,7 @@ SURFACE_DETAIL = {
     "sonoran gravelly soil": "sonoran gravelly soil",
     "sonoran footpath": "sonoran footpath",
     "granodiorite rock": "granodiorite",
+    "glacial granodiorite block": "lichen on granodiorite",
     "scree": SCREE_DETAIL,
     SCREE_CLAST: "granodiorite",
     SCORIA_GROUND: VOLCANIC_GRAVEL_DETAIL,
@@ -735,6 +737,7 @@ def ground_detail(name):
         KORBOUS_FRACTURE_DETAIL,
         "terrazzo",
         "tactile pavers",
+        "lichen on granodiorite",
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -861,7 +864,7 @@ def ground_detail(name):
         roughness = 0.86 + 0.054 * crust - 0.038 * chips
         height = 0.0031 * chips + 0.0014 * crust + 0.00063 * fine
         macro = 0.11 + 0.84 * crust
-    elif name == "granodiorite":
+    elif name in ("granodiorite", "lichen on granodiorite"):
         quartz = np.clip(noise(rng, (1.4, 1.9)) - 0.30, 0, 1.8)
         mafic = np.clip(-noise(rng, 1.0) - 1.04, 0, 1.9)
         weathering = np.tanh(0.72 * noise(rng, 21) + 0.31 * patches)
@@ -870,6 +873,14 @@ def ground_detail(name):
         roughness = 0.86 - 0.05 * quartz + 0.047 * weathering + 0.032 * mafic
         height = 0.0012 * quartz + 0.0021 * chips + 0.00028 * fine
         macro = 0.5 + 0.12 * noise(rng, 27)
+        if name == "lichen on granodiorite":
+            colonies = 0.76 * noise(rng, 10.0) + 0.43 * noise(rng, 4.8)
+            crust = np.clip(2.3 * (colonies - 0.28) + 0.24 * grain, 0, 1)
+            exposed = np.clip(0.80 + 0.32 * noise(rng, 24), 0.12, 1)
+            crust = crust**2 * exposed
+            tint = tint * (1 - 0.44 * crust) + 1.02 * crust
+            roughness = np.minimum(1.0, roughness + 0.075 * crust)
+            height += 0.00075 * crust
     elif name == LIMESTONE_GLADES:
         joint_x = np.abs(noise(rng, (28, 3.8)) + 0.35 * patches)
         joint_y = np.abs(noise(rng, (3.5, 25)) - 0.28 * patches)

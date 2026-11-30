@@ -23,6 +23,7 @@ from outshine.materials.detail_coordinates import (
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.ground_detail import SURFACE_DETAIL, detail_scale, ground_detail
 from outshine.materials.palette import GROUND_BLENDS
+from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granodiorite import cube_surface, rock_field
 from outshine.terrain.mapped_scree import SCREE_DETAIL, mapped_scree
 from outshine.terrain.sandstone import (
@@ -89,6 +90,45 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_glacial_blocks_keep_mapped_roads_and_water_clear(self):
+        surfaces = Meshes()
+        surfaces["ground"] = ground(-23, 23)
+        surfaces["unpaved path"] = ground(-1, 1)
+        pool = box(4, 4, 8, 8)
+        surfaces.shore = SimpleNamespace(bodies=(SimpleNamespace(footprint=pool),))
+
+        def candidates(source, eye, outcrop, seed, *, large):
+            if large:
+                for identifier, point in enumerate(([-5, 1], [0, 0], [6, 6]), 10):
+                    yield (
+                        np.array(point),
+                        np.array([1, 0.8, 0.6]),
+                        0.0,
+                        np.random.default_rng(identifier),
+                        identifier,
+                        100.0,
+                    )
+
+        with (
+            patch(
+                "outshine.terrain.glacial_blocks.mapped_outcrop",
+                return_value=box(-20, -20, 20, 20),
+            ),
+            patch(
+                "outshine.terrain.glacial_blocks.candidate_blocks",
+                side_effect=candidates,
+            ),
+        ):
+            field = glacial_blocks(None, None, surfaces, np.zeros(2), 2083)
+        self.assertEqual([block.identifier for block in field.blocks], [10 << 3])
+        self.assertGreater(field.footprints.distance(box(-1, -23, 1, 23)), 0.28)
+        self.assertTrue(field.footprints.disjoint(pool))
+        vertices, _ = field.mesh
+        relief = vertices[:, 2] - vertices[:, :2] @ [0.11, 0.02]
+        self.assertLess(relief.min(), 0.0)
+        self.assertGreater(relief.max(), 0.4)
+        self.assertEqual(SURFACE_DETAIL[GLACIAL_BLOCK], "lichen on granodiorite")
+
     def test_scree_yields_to_mapped_coherent_lava(self):
         source = SimpleNamespace(lon=-113.56, lat=43.46, metres=np.array([80800., 111132.]))
         atlas = SimpleNamespace(

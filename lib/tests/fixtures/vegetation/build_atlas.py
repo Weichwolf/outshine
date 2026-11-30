@@ -23,6 +23,7 @@ import shapefile
 import shapely
 from outshine.places.sources import tile_geography
 from outshine.terrain.evaporite import EVAPORITE_UNIT
+from outshine.terrain.glacial_blocks import LETTERFRACK_GRANODIORITE
 from outshine.terrain.sandstone import (
     KORBOUS_SANDSTONE_UNIT,
     SANDSTONE_UNIT,
@@ -285,6 +286,40 @@ IRISH_PEAT = {
     "license": "CC-BY-4.0",
     "sha256": "052207e4aaa165b58f24ba36a45da414a211074cd94575f5a5744c92eca7076a",
     "native_cell_m": 100,
+}
+LETTERFRACK_EXTENT = box(-9.962, 53.524, -9.901, 53.572)
+GSI_BEDROCK_SERVICE = (
+    "https://gsi.geodata.gov.ie/server/rest/services/Bedrock/"
+    "IE_GSI_Bedrock_Geology_Datasets_100K_IE26_ITM/MapServer/"
+)
+GSI_LETTERFRACK_QUERY = {
+    "where": "1=1",
+    "geometry": ",".join(map(str, LETTERFRACK_EXTENT.bounds)),
+    "geometryType": "esriGeometryEnvelope",
+    "inSR": 4326,
+    "outSR": 4326,
+    "spatialRel": "esriSpatialRelIntersects",
+    "outFields": "*",
+    "returnGeometry": "true",
+    "f": "geojson",
+}
+GSI_LETTERFRACK_OUTCROP = {
+    "url": GSI_BEDROCK_SERVICE
+    + "1/query?"
+    + urlencode(GSI_LETTERFRACK_QUERY | {"orderByFields": "OBJECTID_1"}),
+    "metadata_url": "https://data.gov.ie/dataset/gsi-bedrock-outcrop",
+    "release": "GSI Bedrock Outcrops 1:100,000, Letterfrack subset",
+    "license": "CC-BY-4.0",
+    "sha256": "63f315ee7f4d988563697aa8553ab6c6bf2905490968666299053194ba5cf316",
+}
+GSI_LETTERFRACK_GEOLOGY = {
+    "url": GSI_BEDROCK_SERVICE
+    + "3/query?"
+    + urlencode(GSI_LETTERFRACK_QUERY | {"orderByFields": "OBJECTID_12"}),
+    "metadata_url": "https://data.gov.ie/dataset/bedrock-geology-1100000-ireland-roi-itm",
+    "release": "GSI Bedrock Geology 1:100,000, Letterfrack subset",
+    "license": "CC-BY-4.0",
+    "sha256": "d556bb03f40eed936f44d0492fc19692b983830141d785cdcb24a76838df473b",
 }
 
 
@@ -1017,6 +1052,45 @@ def irish_blanket_peat(cache, keys, fetch, offset):
     return records, polygons, {"irish_peat": IRISH_PEAT}
 
 
+def letterfrack_outcrops(cache, output, keys, fetch):
+    if not any(LETTERFRACK_EXTENT.intersects(box(*tile_bounds(key))) for key in keys):
+        return [], {}
+    geology = pinned_source(
+        cache, "gsi-letterfrack-bedrock.geojson", GSI_LETTERFRACK_GEOLOGY, fetch
+    )
+    survey = pinned_source(
+        cache, "gsi-letterfrack-outcrops.geojson", GSI_LETTERFRACK_OUTCROP, fetch
+    )
+    granite = shapely.union_all(
+        [
+            shapely.make_valid(shape(row["geometry"])).intersection(LETTERFRACK_EXTENT)
+            for row in json.loads(geology.read_text())["features"]
+            if row["properties"]["NEWCODE"] == "IDLEGR" and row["geometry"]
+        ]
+    )
+    mapped = shapely.union_all(
+        [
+            shapely.make_valid(shape(row["geometry"])).intersection(granite)
+            for row in json.loads(survey.read_text())["features"]
+            if row["geometry"]
+        ]
+    )
+    footprint = shapely.normalize(shapely.union_all(polygon_components(mapped)))
+    payload = shapely.to_wkb(footprint, byte_order=1)
+    digest = hashlib.sha256(payload).hexdigest()
+    write_bytes(output / f"{LETTERFRACK_GRANODIORITE}-{digest}.wkb", payload)
+    return [
+        {
+            "profile": LETTERFRACK_GRANODIORITE,
+            "bounds": footprint.bounds,
+            "sha256": digest,
+        }
+    ], {
+        "gsi_letterfrack_geology": GSI_LETTERFRACK_GEOLOGY,
+        "gsi_letterfrack_outcrops": GSI_LETTERFRACK_OUTCROP,
+    }
+
+
 def korbous_geology(cache, keys, fetch, offset):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(KORBOUS_GEOLOGY_EXTENT) for key in keys]
@@ -1326,6 +1400,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology_records.extend(peat_records)
     geology.extend(peat_shapes)
     geology_sources.update(peat_sources)
+    rock_outcrops, outcrop_sources = letterfrack_outcrops(cache, output, keys, fetch)
     sand_deposits.extend(wadi_deposits)
     with ThreadPoolExecutor(max_workers=6) as pool:
         tiles = dict(
@@ -1357,6 +1432,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
             **regional_sources,
             **observation_sources,
             **geology_sources,
+            **outcrop_sources,
         },
         "botanical_regions": codes,
         "potential_communities": community_codes,
@@ -1373,6 +1449,8 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
         "ecoregions": ecoregions,
         "tiles": tiles,
     }
+    if rock_outcrops:
+        manifest["rock_outcrops"] = rock_outcrops
     if pinned is not None:
         actual = source_pins(manifest)
         changed = sorted(

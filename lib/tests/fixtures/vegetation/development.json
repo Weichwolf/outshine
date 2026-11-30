@@ -1270,15 +1270,19 @@
         "https://www.nationalparks.ie/connemara/things-to-do/",
         "https://www.nationalparks.ie/connemara/nature-conservation/",
         "https://www.npws.ie/protected-sites/sac/002031",
-        "https://data.gov.ie/dataset/irish-peat-soil-map"
+        "https://data.gov.ie/dataset/irish-peat-soil-map",
+        "https://data.gov.ie/dataset/gsi-bedrock-outcrop",
+        "https://data.gov.ie/dataset/bedrock-geology-1100000-ireland-roi-itm"
       ],
       "checks": [
         "Separate dark peat, rock and living patches including their wet ground transitions",
-        "Maintain continuous short-walk support beside the open bog"
+        "Maintain continuous short-walk support beside the open bog",
+        "Compare the size and weathering of scattered granodiorite blocks near mapped outcrops"
       ],
       "evidence_gaps": [
         "The close path photo is from higher on the hill and has no exact pose",
-        "The 100 m Irish Peat Soils Map distinguishes the two blanket peat classes. Local water table, individual exposed peat patches and boardwalk sections are unresolved"
+        "The 100 m Irish Peat Soils Map distinguishes the two blanket peat classes. Local water table, individual exposed peat patches and boardwalk sections are unresolved",
+        "GSI maps granodiorite and outcrop extent at 1:100,000. Individual boulder positions and shapes are inferred"
       ],
       "walk": "Connemara-Footpath"
     },
