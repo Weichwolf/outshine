@@ -49,9 +49,12 @@ class WaterTransmissionTest(TestCase):
                 self.assertIs(world.water_beds[0][0], body)
                 capture = list(aperture_geometry(world, (1, 1, 1)))
                 self.assertTrue(capture)
-                _, radiance, faces = capture[0]
+                _, radiance, beam, receiver, faces = capture[0]
                 self.assertTrue(faces.size)
                 self.assertAlmostEqual(radiance[faces, 3].max(), 1)
+                self.assertTrue((beam[faces] <= radiance[faces, :3]).all())
+                self.assertGreater(beam.max(), 0)
+                self.assertGreater(receiver[faces, 2].max(), 0)
 
                 world.eye[0] = 24
                 self.assertFalse(ReferenceScene.water_beds.func(world))

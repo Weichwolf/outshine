@@ -9,6 +9,7 @@ from outshine.vegetation.kelp import CANOPY_UNDERSIDE
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.waterline_plants import LILY_UNDERSIDE
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
+from outshine.water.caustics import ATLAS_SIDE, DEPTH_LAYERS, DEPTH_STEP_M, SIDE_TEXELS
 from outshine.water.optics import body_optics, daylight, water_path_terms
 from outshine.water.rock_bed import ROCK_BED_MATERIAL
 from outshine.water.shore_grade import smoothstep
@@ -28,11 +29,43 @@ CAPTURE_VERTEX = """
 void main() {
   gl_Position = aperture;
   radiance = light;
+  sunlight = beam;
+  receiver = bedPoint;
 }
 """
+CAUSTIC_SAMPLE = """
+float causticLayer(vec2 uv, float layer) {
+  const float halfTexel = .5 / CAUSTIC_SIDE;
+  vec2 within = clamp(uv, halfTexel, 1. - halfTexel);
+  vec2 tile = vec2(mod(layer, CAUSTIC_ATLAS_SIDE), floor(layer / CAUSTIC_ATLAS_SIDE));
+  return texture(causticMap, (tile + within) / CAUSTIC_ATLAS_SIDE).r;
+}
+
+float waterCaustic(vec3 pointDepth) {
+  float depth = max(pointDepth.z, 0.);
+  vec2 position = pointDepth.xy - depth * causticSlope;
+  vec2 uv = (position - causticTransform.xy) * causticTransform.zw;
+  vec2 radial = abs(2. * uv - 1.);
+  float edge = 1. - smoothstep(.72, 1., max(radial.x, radial.y));
+  float weight = edge * (1. - smoothstep(2., 3., depth));
+  float plane = clamp(depth / CAUSTIC_DEPTH_STEP, 0., CAUSTIC_LAYERS - 1.);
+  float lower = floor(plane);
+  float upper = min(lower + 1., CAUSTIC_LAYERS - 1.);
+  float irradiance = mix(causticLayer(uv, lower), causticLayer(uv, upper), fract(plane));
+  return mix(1., irradiance, weight);
+}
+""".replace("CAUSTIC_SIDE", f"{SIDE_TEXELS}.0").replace(
+    "CAUSTIC_LAYERS", f"{DEPTH_LAYERS}.0"
+).replace("CAUSTIC_ATLAS_SIDE", f"{ATLAS_SIDE}.0").replace(
+    "CAUSTIC_DEPTH_STEP", str(DEPTH_STEP_M)
+)
+
 CAPTURE_FRAGMENT = """
 void main() {
-  fragColor = vec4(radiance.rgb * radiance.a, radiance.a);
+  vec3 outgoing = radiance.rgb;
+  if (hasCaustics != 0)
+    outgoing += sunlight * (waterCaustic(receiver) - 1.);
+  fragColor = vec4(outgoing * radiance.a, radiance.a);
 }
 """
 
@@ -241,17 +274,25 @@ def aperture_geometry(world, direct_sun):
             clip = np.column_stack((screen_x, screen_y, z * forward, forward)).astype(
                 "f4"
             )
-            radiance = submerged_light(
+            depth = level - vertices[:, 2]
+            radiance, beam = submerged_light(
                 name,
-                level - vertices[:, 2],
+                depth,
                 distance,
                 cosine,
                 world.sun[2],
                 direct_sun,
                 optics,
                 blend=blend,
+                split_direct=True,
             )
-            yield clip, np.column_stack((radiance, opacity)).astype("f4"), faces
+            yield (
+                clip,
+                np.column_stack((radiance, opacity)).astype("f4"),
+                beam.astype("f4"),
+                np.column_stack((vertices[:, :2], depth)).astype("f4"),
+                faces,
+            )
 
 
 def submerged_light(
@@ -264,6 +305,7 @@ def submerged_light(
     optics,
     *,
     blend=None,
+    split_direct=False,
 ):
     _, reflectance, _ = surface_properties(name)
     if blend is not None:
@@ -271,8 +313,11 @@ def submerged_light(
         reflectance = reflectance + blend[:, None] * (np.asarray(overlay) - reflectance)
     through, incident, veil = water_path_terms(distance, 0, depth, optics)
     ambient = 0.25 * daylight(sun_up)
-    beam = (
-        np.asarray(direct_sun) * cosine[:, None] * (0.96 / np.pi) if sun_up > 0 else 0
-    )
+    beam = np.asarray(direct_sun) * cosine[:, None] * (0.96 / np.pi)
+    if sun_up <= 0:
+        beam.fill(0)
     scatter = np.asarray(optics.scatter) * daylight(sun_up)
-    return reflectance * (beam + ambient) * incident * through + scatter * veil
+    light = reflectance * (beam + ambient) * incident * through + scatter * veil
+    if split_direct:
+        return light, reflectance * beam * incident * through
+    return light

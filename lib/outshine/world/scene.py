@@ -176,6 +176,7 @@ from outshine.water.bed_outcrops import (
     outcrop_regions,
     outcrop_weights,
 )
+from outshine.water.caustics import water_caustics
 from outshine.water.coastal_survey import CoastalSurvey
 from outshine.water.optics import (
     BED_MATERIAL,
@@ -1497,6 +1498,13 @@ class ReferenceScene:
     @cached_property
     def detail_frame(self):
         return DetailFrame.from_source(self.source)
+
+    @cached_property
+    def caustics(self):
+        return water_caustics(
+            self.eye[:2], self.detail_frame, self.water_waves,
+            self.sun, self.celestial.sun.angular_radius_rad,
+        )
 
     @cached_property
     def landscape_cover(self):

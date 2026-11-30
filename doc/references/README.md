@@ -151,7 +151,7 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Schicht aus organischem Material und Sand. Die datierten Aufnahmen
   zeigen den breiten hellen Ufersaum und den durch flaches Wasser
   sichtbaren Sandboden. Sie dienen der Prüfung von Ufermaterial,
-  Untergrundsicht und Übergang zum Küstenwald.
+  Untergrundsicht, Lichtlinien auf flachem Sandgrund und Übergang zum Küstenwald.
   [Queensland Parks](https://parks.qld.gov.au/parks/kgari-fraser/about/culture) ·
   [Strand, Mai 2006](https://commons.wikimedia.org/wiki/File:Fraser_island_Lake_McKenzie_inland_beach_-_panoramio.jpg) ·
   [Sicht auf den Sandboden, Oktober 2020](https://commons.wikimedia.org/wiki/File:Lake_Mackenzie_water.jpg)

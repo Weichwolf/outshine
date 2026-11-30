@@ -62,7 +62,7 @@ uniform bool submergedView;
 uniform vec3 waterExtinction, waterDownwelling, waterScatter, waterHorizon, waterZenith;
 uniform vec2 waterSurfaceSlope;
 uniform float waterEyeDepth;
-uniform vec4 waterWaves[5];
+uniform vec4 waterWaves[10];
 uniform vec4 waterWaveFilter;  // Phase footprint fade start/end, grazing floor, inverse focal length.
 uniform vec3 reflectionRight, reflectionUp;
 uniform float maxReflectionShift;
@@ -336,7 +336,7 @@ vec3 waveNormal(vec3 base, vec3 view) {
   float incidence = max(abs(dot(base, view)), waterWaveFilter.z);
   float footprint = length(point-eye) * waterWaveFilter.w / incidence;
   vec2 gradient = vec2(0.);
-  for (int i=0; i<5; ++i) {
+  for (int i=0; i<waterWaves.length(); ++i) {
     vec4 wave = waterWaves[i];
     float frequency = length(wave.xy);
     float weight = 1. - smoothstep(waterWaveFilter.x, waterWaveFilter.y, frequency * footprint);

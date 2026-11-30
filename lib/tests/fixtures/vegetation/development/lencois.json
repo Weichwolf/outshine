@@ -40,6 +40,14 @@
       "water_eye_offset_m": 0.66
     },
     {
+      "id": "Lencois-ShallowAboveStep",
+      "origin": "Lencois-Stand",
+      "offset_east_north_m": [-31.21, -11.6],
+      "heading_deg": 267,
+      "pitch_deg": -63,
+      "water_eye_offset_m": 0.66
+    },
+    {
       "id": "Lencois-ShallowBelow",
       "origin": "Lencois-Stand",
       "offset_east_north_m": [-28.22, -11.85],

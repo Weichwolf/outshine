@@ -80,6 +80,7 @@ from outshine.rendering.water_transmission import (
     CAPTURE_FRAGMENT,
     CAPTURE_SIZE,
     CAPTURE_VERTEX,
+    CAUSTIC_SAMPLE,
     MAX_WARP_UV,
     aperture_geometry,
     transmission_axes,
@@ -948,28 +949,51 @@ def capture_transmission(ctx, world, direct_sun):
     first = next(geometry, None)
     if first is None:
         return None
+    field = world.caustics if np.any(np.asarray(direct_sun) > 0) else None
     program = ctx.program(
-        vertex_shader="#version 410 core\nin vec4 aperture, light; out vec4 radiance;\n"
-        + CAPTURE_VERTEX,
-        fragment_shader="#version 410 core\nin vec4 radiance; out vec4 fragColor;\n"
-        + CAPTURE_FRAGMENT,
+        vertex_shader="""#version 410 core
+in vec4 aperture, light;
+in vec3 beam, bedPoint;
+out vec4 radiance;
+out vec3 sunlight, receiver;
+""" + CAPTURE_VERTEX,
+        fragment_shader="""#version 410 core
+in vec4 radiance;
+in vec3 sunlight, receiver;
+out vec4 fragColor;
+uniform int hasCaustics;
+uniform sampler2D causticMap;
+uniform vec4 causticTransform;
+uniform vec2 causticSlope;
+""" + CAUSTIC_SAMPLE + CAPTURE_FRAGMENT,
     )
+    pixels = field.pixels if field is not None else np.ones((1, 1), dtype="f2")
+    caustics = ctx.texture(pixels.shape[::-1], 1, pixels.tobytes(), dtype="f2")
+    caustics.repeat_x = caustics.repeat_y = False
+    caustics.filter = (moderngl.LINEAR, moderngl.LINEAR)
+    caustics.use(TRANSMISSION_TEXTURE_UNIT)
+    program["causticMap"].value = TRANSMISSION_TEXTURE_UNIT
+    program["hasCaustics"].value = int(field is not None)
+    if field is not None:
+        program["causticTransform"].value = field.transform
+        program["causticSlope"].value = field.flat_slope
     image = ctx.texture(CAPTURE_SIZE, 4, dtype="f2")
     image.repeat_x = image.repeat_y = False
     depth = ctx.depth_renderbuffer(CAPTURE_SIZE)
     capture = ctx.framebuffer([image], depth)
     capture.use()
     capture.clear(0, 0, 0, 0, depth=1)
-    for clip, light, faces in chain((first,), geometry):
-        vertices = ctx.buffer(np.column_stack((clip, light)).tobytes())
+    for clip, light, beam, receiver, faces in chain((first,), geometry):
+        vertices = ctx.buffer(np.column_stack((clip, light, beam, receiver)).tobytes())
         indices = ctx.buffer(faces.astype("i4").tobytes())
         array = ctx.vertex_array(
-            program, [(vertices, "4f 4f", "aperture", "light")], indices
+            program, [(vertices, "4f 4f 3f 3f", "aperture", "light", "beam", "bedPoint")],
+            indices,
         )
         array.render(moderngl.TRIANGLES)
         for buffer in (array, vertices, indices):
             buffer.release()
-    for resource in (capture, depth, program):
+    for resource in (capture, depth, program, caustics):
         resource.release()
     return image
 
