@@ -153,8 +153,11 @@ surface access and dynamic boarding clearance remain open.
 to `render_png` for the two Tsing Ma development cases. OpenFreeMap preserves
 the outline ID. The pinned original OSM way supplies the suspension tag. Its
 outline and the published span dimensions place the cable saddles in one
-geographic profile. The profile supplies the same minimum deck underside in
-both crops. The cable elevations and pier sections are procedural estimates.
+geographic profile. A lower deck plane is fitted to the navigation opening
+and the inferred eastern rail approach elevation. Both deck levels use this
+grade across wet and dry windows. The cable, rail and pier elevations are
+procedural estimates. At the eastern approach the slab cuts through the bank
+while keeping water out of the excavation.
 The two deck levels share their cable and tower assembly. The abutting Ma Wan
 Viaduct uses both deck elevations, an outer concrete box and five estimated
 intermediate pier positions across its six reported spans. Check the mapped

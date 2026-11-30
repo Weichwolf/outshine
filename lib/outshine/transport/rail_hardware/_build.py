@@ -14,7 +14,8 @@ from ._types import RailBudget, RailHardware, RailRecipe
 
 DEFAULT_RECIPE = RailRecipe()
 DEFAULT_BUDGET = RailBudget()
-RAIL_TOP_ABOVE_BED = DEFAULT_RECIPE.sleeper_height_m + float(SECTION[:, 1].max())
+RAIL_SECTION_HEIGHT = float(SECTION[:, 1].max())
+RAIL_TOP_ABOVE_BED = DEFAULT_RECIPE.sleeper_height_m + RAIL_SECTION_HEIGHT
 
 
 def rail_foot_reach(gauge):

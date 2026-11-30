@@ -8,6 +8,7 @@ import shapely
 
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.mesh_members import circular_sweep, rectangular_member
+from outshine.transport.rail_parameters import MAXIMUM_RAIL_GRADE
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,7 @@ class SuspensionDesign:
     tower_width: float
     underside_elevation: float
     concrete_approaches: tuple[ConcreteApproach, ...] = ()
+    deck_controls: tuple = ()
 
 
 def suspension_designs_by_outline(records):
@@ -68,6 +70,9 @@ def suspension_designs_by_outline(records):
             )
         ]
         underside = record["minimum_deck_underside_elevation_m"]
+        controls = np.asarray(
+            record.get("lower_deck_controls_lon_lat_elevation_m", ()), dtype=float
+        )
         if (
             source["tags"].get("bridge:structure") != "suspension"
             or type(source["id"]) is not int
@@ -82,6 +87,15 @@ def suspension_designs_by_outline(records):
             or min(dimensions) <= 0
             or max(anchors[[0, -1], 2]) >= min(anchors[1:3, 2])
             or dimensions[1] >= dimensions[3]
+            or (
+                controls.shape != (0,)
+                and (
+                    controls.shape != (2, 3)
+                    or not np.isfinite(controls).all()
+                    or np.any(abs(controls[:, :2]) > [180, 90])
+                    or np.array_equal(controls[0, :2], controls[1, :2])
+                )
+            )
         ):
             raise ValueError(
                 "Suspension design requires a mapped way and a valid span profile"
@@ -92,7 +106,12 @@ def suspension_designs_by_outline(records):
             _concrete_approach(x) for x in record.get("concrete_approaches", ())
         )
         design = SuspensionDesign(
-            tuple(map(tuple, anchors)), tuple(sag), *dimensions, underside, approaches
+            tuple(map(tuple, anchors)),
+            tuple(sag),
+            *dimensions,
+            underside,
+            approaches,
+            tuple(map(tuple, controls)),
         )
         if designs.setdefault(outline_id, design) != design:
             raise ValueError(
@@ -106,6 +125,27 @@ def suspension_designs_by_outline(records):
             raise ValueError("Shared deck outlines need exactly one suspension profile")
         claimed.update(identifiers)
     return designs
+
+
+def suspension_deck_plane(design, project, datum):
+    if not design or not design.deck_controls:
+        return None
+    if project is None:
+        raise ValueError("Geographic deck profile requires a metric projection")
+    controls = np.asarray(design.deck_controls)
+    xy = project(*controls[:, :2].T)
+    rise = controls[1, 2] - controls[0, 2]
+    travel = xy[1] - xy[0]
+    length = np.linalg.norm(travel)
+    if (
+        not np.isfinite(length)
+        or length <= 0
+        or abs(rise) > MAXIMUM_RAIL_GRADE * length
+    ):
+        raise ValueError("Geographic deck profile exceeds the shared rail grade")
+    gradient = travel * (rise / length**2)
+    intercept = controls[0, 2] - datum - xy[0] @ gradient
+    return intercept, gradient
 
 
 @dataclass(frozen=True)

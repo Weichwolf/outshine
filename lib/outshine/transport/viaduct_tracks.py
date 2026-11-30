@@ -11,6 +11,7 @@ from outshine.terrain.ground_surface import route_area
 
 from .bridges import slab
 from .rail_hardware import (
+    RAIL_SECTION_HEIGHT,
     RailRecipe,
     bake_rail_sleepers,
     build_planar_rail_hardware,
@@ -95,19 +96,25 @@ def viaduct_tracks(footprint, layer, direction, upper, courses=None):
     return tuple(accepted)
 
 
-def _seated_ends(stations, shape, recipe):
+def _seated_ends(stations, shape, recipe, gradient):
     adjusted = stations.copy()
     reach = rail_foot_reach(recipe.gauge_m)
+    normal = np.r_[-gradient, 1.0]
+    normal /= np.linalg.norm(normal)
+    rail_top = normal[:2] * (recipe.sleeper_height_m + RAIL_SECTION_HEIGHT)
     for end, other in ((0, 1), (-1, -2)):
         vector = stations[other] - stations[end]
         length = np.linalg.norm(vector)
         if length <= 1e-7:
             return None
         travel = vector / length
-        lateral = travel[::-1] * [-1, 1] * reach
+        tangent = np.r_[travel, travel @ gradient]
+        lateral = np.cross(normal, tangent)[:2] * (reach / np.linalg.norm(tangent))
         for trim in np.linspace(0.0, min(recipe.sleeper_width_m / 2, length / 4), 7):
             point = stations[end] + trim * travel
-            if shape.covers(shapely.LineString((point - lateral, point + lateral))):
+            feet = np.array([point - lateral, point + lateral])
+            ring = shapely.MultiPoint(np.vstack((feet, feet + rail_top))).convex_hull
+            if shape.covers(ring):
                 adjusted[end] = point
                 break
         else:
@@ -141,7 +148,7 @@ def _track_parts(track, deck, clip, occupied):
         allowed = bed.buffer(4e-6)
         hardware = _hardware_on_bed(stations, deck, track.recipe, clip, allowed)
         if hardware is None:
-            seated = _seated_ends(stations, allowed, track.recipe)
+            seated = _seated_ends(stations, allowed, track.recipe, deck.gradient)
             if seated is not None and not np.array_equal(seated, stations):
                 hardware = _hardware_on_bed(seated, deck, track.recipe, clip, allowed)
         if hardware is not None:
