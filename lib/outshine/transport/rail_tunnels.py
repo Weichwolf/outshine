@@ -853,6 +853,25 @@ def _enclosed_openings(bore, enclosures):
     return tuple(accepted)
 
 
+def _lining_at_portals(cells, covered, enclosures):
+    first, last = covered
+    limits = [first, last]
+    for footprint in enclosures:
+        for end, exterior in enumerate((cells[:first][::-1], cells[last:])):
+            if (
+                len(exterior) == 0
+                or footprint.intersection(exterior[0]).area <= AREA_TOLERANCE_M2
+            ):
+                continue
+            contained = shapely.covers(footprint, exterior)
+            stop = np.flatnonzero(~contained[1:])
+            reach = (int(stop[0]) + 1) if len(stop) else len(exterior)
+            if reach >= 2:
+                step = -1 if end == 0 else 1
+                limits[end] = covered[end] + step * reach
+    return tuple(limits)
+
+
 def _fit_context_layout(
     route,
     layout,
@@ -917,6 +936,9 @@ def _fit_context_layout(
         product.bore,
         openings=clip_route_areas((product.bore.openings,), extent),
         footprint=clip_route_areas((product.bore.footprint,), extent),
+        lining=_lining_at_portals(section.cells, product.bore.covered, hosts)
+        if hosts
+        else None,
     )
     first, last = product.bore.covered
     covered = shapely.union_all(section.cells[first:last], grid_size=1e-6)

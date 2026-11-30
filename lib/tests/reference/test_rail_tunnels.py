@@ -320,12 +320,28 @@ class RailTunnelTest(unittest.TestCase):
         world = assemble(scene, 38)
         [tunnel] = world.rail_tunnels
         self.assertEqual(tunnel.enclosures, (enclosure,))
+        lining = indexed_surface_elevations(world["bridge deck"])
+        ballast = indexed_surface_elevations(world["rail ballast"])
+        inside = np.c_[np.linspace(-8, 8, 65), np.zeros(65)]
+        np.testing.assert_allclose(
+            lining(inside) - ballast(inside), RAIL_BORE_CLEARANCE_M, atol=1e-8
+        )
+        self.assertTrue(np.isneginf(lining([[-17, 0]])[0]))
         for offset in (-1, 1):
             x = np.linspace(-19, 8, 109)
             rail = indexed_surface_elevations(world["rail head"])
             self.assertTrue(
                 np.isfinite(rail(np.c_[x, np.full_like(x, offset * 0.7535)])).all()
             )
+        scene.features[-1] = (
+            "building",
+            shapely.box(-14, -5, -4, 5),
+            {"render_height": 7},
+        )
+        world = assemble(scene, 38)
+        self.assertEqual(len(world.rail_tunnels), 1)
+        lining = indexed_surface_elevations(world["bridge deck"])
+        self.assertTrue(np.isneginf(lining([[-8, 0]])[0]))
         scene.features[-1] = ("building", enclosure, {"render_height": 3})
         self.assertFalse(assemble(scene, 38).rail_tunnels)
 
