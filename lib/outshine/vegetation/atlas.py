@@ -249,6 +249,12 @@ class VegetationAtlas:
                 self.sand_tiles.setdefault(tuple(tile), {}).update(
                     dict.fromkeys(row["landcover_ids"], row["profile"])
                 )
+        self.mineral_road_tiles = {}
+        for row in self.manifest.get("mineral_road_tiles", ()):
+            for tile in row["tiles"]:
+                self.mineral_road_tiles.setdefault(tuple(tile), {}).update(
+                    dict.fromkeys(row["road_ids"], row["profile"])
+                )
         self._tiles = lru_cache(maxsize=12)(self._load_tile)
 
     def sand_deposits(self, extent):

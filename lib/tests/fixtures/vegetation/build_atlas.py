@@ -1525,6 +1525,9 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
             Path(__file__).with_name("shore-substrates.json").read_text()
         ),
         "dry_pans": json.loads(Path(__file__).with_name("dry-pans.json").read_text()),
+        "mineral_road_tiles": json.loads(
+            Path(__file__).with_name("mineral-road-tiles.json").read_text()
+        ),
         "sand_deposits": sand_deposits,
         "sand_tiles": json.loads(
             Path(__file__).with_name("sand-tiles.json").read_text()

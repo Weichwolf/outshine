@@ -660,6 +660,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Strand, 15. November 2025](https://commons.wikimedia.org/wiki/File:Playa_de_la_Mina,_Paracas,_Per%C3%BA.jpg) ·
   [Aufschluss, 30. Juli 2021](https://commons.wikimedia.org/wiki/File:Cueva_playa_La_Mina_-_Paracas_(Per%C3%BA).jpg)
 
+- **Salzgebundene Fahrbahn im Norden von Paracas**. Die Fotos im
+  SERNANP-Wartungsbericht von 2023 zeigen verklumptes mineralisches
+  Tragschichtmaterial, freigelegte Sandflecken und ein lockeres Bankett.
+  Der geologische Führer beschreibt die Befestigung mit Salz. Das
+  Tourismusinventar belegt den Fahrweg nach La Mina. Zusammen stützen die
+  Quellen das Materialrezept und den Übergang zum Sand am kartierten
+  Zufahrtsabschnitt.
+  [SERNANP-Fotos, S. 6–7](https://tramite.sernanp.gob.pe/upload/2023/013364/00000021_1694036283069.pdf#page=6) ·
+  [Zavala (2009), INGEMMET](https://hdl.handle.net/20.500.12544/374) ·
+  [MINCETUR, Zugang zu La Mina](https://consultasenlinea.mincetur.gob.pe/fichaInventario/index.aspx?cod_Ficha=11262)
+
 - **Eukalyptuswald im Top End**. Der Kakadu-Managementplan stützt die Auswahl
   von *Eucalyptus miniata* und *Eucalyptus tetrodonta* für offene Tieflandbestände
   mit Grasunterwuchs. EUCLID beschreibt die Blattformen und den artspezifischen

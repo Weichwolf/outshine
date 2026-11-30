@@ -26,6 +26,7 @@ from outshine.materials.palette import GROUND_BLENDS
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granodiorite import cube_surface, rock_field
 from outshine.terrain.mapped_scree import SCREE_DETAIL, mapped_scree
+from outshine.terrain.mineral_roads import SALT_ROAD, mineral_road_draws
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
@@ -263,6 +264,27 @@ class NaturalMaterialsTest(unittest.TestCase):
             np.testing.assert_array_equal(
                 sandstone_weights(atlas, source, dem, positions, unit), expected
             )
+
+    def test_mineral_road_keeps_road_heights_and_fades_at_the_sandy_edge(self):
+        road = box(-8, -3, 8, 3)
+        mineral = box(-8, -3, 0, 3)
+        sand = box(-9, -4, 9, -2.7)
+        xy = np.array(((-8, -3), (8, -3), (8, 3), (-8, 3)))
+        vertices = np.c_[xy, xy @ [0.03, -0.01]]
+        faces = np.array(((0, 1, 2), (0, 2, 3)))
+        source = SimpleNamespace(lon=-76.3, lat=-13.9, metres=np.array([108000, 110000]))
+        areas = {"road": 0.0, SALT_ROAD: 0.0}
+        for material, points, indices, weights in mineral_road_draws(
+            source, vertices, faces, road, sand, {SALT_ROAD: mineral}, 123
+        ):
+            areas[material] += shapely.area(shapely.polygons(points[indices, :2])).sum()
+            np.testing.assert_allclose(points[:, 2], points[:, :2] @ [0.03, -0.01])
+            if material == SALT_ROAD:
+                np.testing.assert_allclose(weights[points[:, 1] == -3], 0.97)
+                np.testing.assert_array_equal(weights[points[:, 1] > -1.78], 0)
+            else:
+                self.assertIsNone(weights)
+        np.testing.assert_allclose([areas["road"], areas[SALT_ROAD]], [48, 48])
 
     def test_tilted_bedding_is_continuous_between_reference_origins(self):
         world = np.array((-8495400.0, -1545600.0, 24.0))

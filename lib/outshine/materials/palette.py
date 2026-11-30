@@ -33,6 +33,7 @@ from outshine.terrain.limestone_glade import (
     LIMESTONE_GLADES,
 )
 from outshine.terrain.mapped_scree import SCREE_BLENDS, SCREE_CLAST, SCREE_SURFACES
+from outshine.terrain.mineral_roads import MINERAL_ROAD_BLENDS, SALT_ROAD
 from outshine.terrain.native_tracks import (
     DRY_ROAD_MATERIALS,
     DRY_TREAD_MATERIALS,
@@ -277,6 +278,7 @@ SURFACES = {
     "patagonian unpaved road": ((0.123, 0.105, 0.079), 0.91),
     "mojave unpaved road": ((0.227, 0.180, 0.130), 0.91),
     "road": ((0.075, 0.08, 0.082), 0.82),
+    SALT_ROAD: ((0.24, 0.218, 0.178), 0.91),
     "pavement paint": ((0.62, 0.61, 0.55), 0.77),
     "platform warning": ((0.65, 0.47, 0.065), 0.81),
     "rail buffer": ((0.55, 0.075, 0.05), 0.56),
@@ -341,6 +343,7 @@ BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
 BACKFACE_REFLECTANCE["bitterbrush leaves"] = (0.225, 0.252, 0.196)
 BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
 GROUND_BLENDS = {
+    **MINERAL_ROAD_BLENDS,
     **{rutted: SAND_WEAR_MATERIALS[sand] for rutted, sand in SAND_RUT_BASES.items()},
     **SAND_PARENT_BLENDS,
     **SAND_BED_BLENDS,

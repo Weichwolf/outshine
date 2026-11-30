@@ -64,6 +64,11 @@ from outshine.terrain.mapped_scree import (
     mapped_scree,
     scree_field,
 )
+from outshine.terrain.mineral_roads import (
+    MINERAL_ROAD_BLENDS,
+    mapped_mineral_roads,
+    mineral_road_draws,
+)
 from outshine.terrain.native_tracks import (
     DRY_ROAD_MATERIALS,
     DRY_TREAD_MATERIALS,
@@ -580,6 +585,10 @@ class ReferenceScene:
         utc = self.utc
         atlas_path = config.get("vegetation_atlas")
         atlas = VegetationAtlas(atlas_path) if atlas_path is not None else None
+        self.mineral_roads = (
+            mapped_mineral_roads(self.source, atlas.mineral_road_tiles)
+            if atlas is not None and atlas.mineral_road_tiles else {}
+        )
         sample = atlas.sample(self.source.lat, self.source.lon) if atlas else None
         self.birch_atlas = (
             atlas if sample and sample.ecoregion_id == BIRCH_ECOREGION else None
@@ -1508,6 +1517,15 @@ class ReferenceScene:
         }
 
     def local_material(self, name, vertices, faces):
+        if name == "road" and len(faces) and self.mineral_roads:
+            for material, points, indices, weight in mineral_road_draws(
+                self.source, vertices, faces, self.local.road_footprint,
+                self.sand_area, self.mineral_roads, self.canopy_seed ^ 0x6F24,
+            ):
+                if weight is not None:
+                    self.substrate_blends[id(points)] = weight
+                yield material, points, indices
+            return
         base = self.soil_surfaces.get(name, name)
         if (
             name == "unpaved road"
@@ -1880,6 +1898,7 @@ class ReferenceScene:
             return self.trail_blends[name]
         if (
             name in SAND_PARENT_BLENDS
+            or name in MINERAL_ROAD_BLENDS
             or name in SANDSTONE_BLENDS
             or name in EVAPORITE_BLENDS
             or name in GLADE_BLENDS

@@ -35,6 +35,7 @@ from outshine.terrain.land_cover import (
 from outshine.terrain.lava_blocks import LAVA_BLOCK
 from outshine.terrain.limestone_glade import GLADE_SURFACES, LIMESTONE_GLADES
 from outshine.terrain.mapped_scree import SCREE_CLAST, SCREE_DETAIL, SCREE_SURFACES
+from outshine.terrain.mineral_roads import SALT_ROAD
 from outshine.terrain.native_tracks import (
     DRY_ROAD_MATERIALS,
     DRY_TREAD_MATERIALS,
@@ -102,6 +103,7 @@ DETAIL_SCALES = {
     BARK: (1.64, 9.7, 0.021),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
     SCREE_DETAIL: (4.72, 37.9, 0.043),
+    SALT_ROAD: (5.83, 49.2, 0.072),
     VOLCANIC_GRAVEL_DETAIL: (3.92, 34.7, 0.028),
     PAHOEHOE_DETAIL: (4.20, 42.9, 0.102),
     "sidewalk concrete": (2.67, 33.2, 0.012),
@@ -137,6 +139,7 @@ DETAIL_SCALES = {
     DRY_CLAY: (2.81, 31.3, 0.022),
 }
 DETAIL_TINTS = {
+    SALT_ROAD: (1.12, 1.035, 0.89),
     EVAPORITE_GROUND: (0.97, 1.11, 1.34),
     WADI_FRACTURE_DETAIL: (1.07, 0.92, 0.83),
     PARACAS_AMBO_DETAIL: (0.86, 0.95, 1.11),
@@ -170,6 +173,7 @@ SIZE = 512
 
 SURFACE_DETAIL = {
     "road": "asphalt",
+    SALT_ROAD: SALT_ROAD,
     "paving": "stone",
     "bridge deck": "concrete",
     "retaining wall": "concrete",
@@ -691,6 +695,19 @@ def paracas_bedrock(rng, fine, grain, *, carbonaceous):
     return tint, roughness, height, macro
 
 
+def salt_road(rng, fine, grain, patches):
+    broken = noise(rng, 24) + 0.44 * noise(rng, 9) + 0.33 * patches
+    exposed = np.clip((broken - 0.45) * 2.7, 0, 1)
+    rim = np.exp(-np.square((broken - 0.42) / 0.20))
+    grit = np.clip(grain + 0.31 * fine - 0.62, 0, 1.6)
+    specks = np.clip(-fine - 0.72, 0, 1.3)
+    tint = 0.91 + 0.32 * exposed + 0.12 * grit - 0.19 * rim - 0.25 * specks
+    roughness = 0.89 + 0.064 * exposed + 0.022 * grain
+    height = 0.0034 * grit - 0.015 * exposed - 0.0045 * rim - 0.0012 * specks
+    macro = 0.45 + 0.24 * exposed + 0.14 * np.tanh(patches)
+    return tint, roughness, height, macro
+
+
 def weathered_sandstone(rng, fine, grain):
     beds, _, parting, _ = bedded_sandstone(rng, fine, grain, fractured=True)
     crust = np.clip(0.61 * noise(rng, (18, 12)) + 0.35 * noise(rng, 43), 0, 1)
@@ -765,6 +782,7 @@ def ground_detail(name):
         "lichen on granodiorite",
         PARACAS_AMBO_DETAIL,
         PARACAS_YUMAQUE_DETAIL,
+        SALT_ROAD,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -784,6 +802,8 @@ def ground_detail(name):
         tint = 0.97 + 0.18 * aggregate + 0.045 * grain
         roughness = 0.86 - 0.04 * aggregate + 0.018 * patches
         height = 0.0011 * aggregate + 0.00032 * grain
+    elif name == SALT_ROAD:
+        tint, roughness, height, macro = salt_road(rng, fine, grain, patches)
     elif name == "stone":
         tint, roughness, height = stone_setts(rng, fine)
     elif name == "concrete":

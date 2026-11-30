@@ -207,6 +207,7 @@ class Meshes(dict):
     sidewalk_terrain_edges = None
     mineral_trail_edges = None
     dirt_road_edges = None
+    road_footprint = None
     native_tracks = None
     sandy_tracks = None
     native_footpaths = None
@@ -1671,6 +1672,7 @@ def ground_surfaces(
         )
         building_stamps = BuildingStamps(foundations, reserved)
         breaks.extend(building_stamps.breaks())
+    meshes.road_footprint = roads["road"]
     dirt = roads["unpaved road"]
     if not dirt.is_empty:
         meshes.sandy_tracks = sandy_tracks(

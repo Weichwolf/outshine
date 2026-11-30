@@ -10,6 +10,7 @@ from outshine.materials.dry_clay import DRY_CLAY
 from outshine.terrain.evaporite import EVAPORITE_GROUND
 from outshine.terrain.limestone_glade import LIMESTONE_GLADES
 from outshine.terrain.mapped_scree import SCREE_DETAIL
+from outshine.terrain.mineral_roads import SALT_ROAD
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     KORBOUS_FRACTURE_DETAIL,
@@ -31,6 +32,7 @@ VARIED_DETAILS = frozenset(
         "sandy clay loam",
         "gravelly soil",
         SCREE_DETAIL,
+        SALT_ROAD,
         VOLCANIC_GRAVEL_DETAIL,
         PAHOEHOE_DETAIL,
         BED_MATERIAL,
