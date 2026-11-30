@@ -279,7 +279,9 @@
       "capture": "development/nyungwe-shava.json",
       "views": [
         "Nyungwe-Shava-Lower",
-        "Nyungwe-Shava-Upper"
+        "Nyungwe-Shava-Upper",
+        "Nyungwe-Shava-Roadside",
+        "Nyungwe-Shava-Roadside-Step"
       ],
       "reference_photos": [
         {
@@ -311,12 +313,14 @@
       "checks": [
         "Compare the lower montane riparian cover against the open forest and riverside tree ferns in Nyungwe nomination photo 25 from 2015.",
         "Check that the stands root in mapped forest on the dry banks and leave the road and wetted channel clear.",
-        "Compare the width and colour of mineral shoulders and their transition into the green roadside with the dated Pindura–Bweyeye photographs."
+        "Compare the width and colour of mineral shoulders and their transition into the green roadside with the dated Pindura–Bweyeye photographs.",
+        "Follow the aggregate edge across the two road-level stations about 5 m apart."
       ],
       "evidence_gaps": [
         "The two stations use forest ground near the mapped road to Bweyeye. The exact camera pose and the month and day of the 2015 Shava photograph are unresolved.",
         "The source maps Shava as a named waterway centerline here. River width, individual stem locations and density are unresolved.",
-        "The road photos constrain the corridor at two dates. Their camera coordinates and the drainage works at each render station are unresolved."
+        "The road photos constrain the corridor at two dates. Their camera coordinates and the drainage works at each render station are unresolved.",
+        "The current road geometry follows the steep bank at the road-level stations. The transverse road fit is open under #2217."
       ]
     },
     {

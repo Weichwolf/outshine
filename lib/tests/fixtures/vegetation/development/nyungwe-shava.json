@@ -25,5 +25,23 @@
       "pitch_deg": -8,
       "support": "ground"
     }
+  ],
+  "comparison_views": [
+    {
+      "id": "Nyungwe-Shava-Roadside",
+      "origin": "Nyungwe-Shava-Upper",
+      "offset_east_north_m": [-5.522, -41.203],
+      "heading_deg": 63,
+      "pitch_deg": -3,
+      "support": "road"
+    },
+    {
+      "id": "Nyungwe-Shava-Roadside-Step",
+      "origin": "Nyungwe-Shava-Upper",
+      "offset_east_north_m": [-1.013, -38.96],
+      "heading_deg": 65,
+      "pitch_deg": -3,
+      "support": "road"
+    }
   ]
 }
