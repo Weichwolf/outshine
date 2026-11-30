@@ -7,11 +7,33 @@ from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.lattice import lattice
 from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.heights import _face_gradients
+from outshine.transport.road_bridge_networks import face_height, surface_overlay
 from outshine.transport.road_bridges import BridgeGround
 from outshine.transport.road_cut import fit_road_cut
 
 
 class RoadCutTest(unittest.TestCase):
+    def test_soil_stays_below_the_whole_upper_pavement_between_ground_vertices(self):
+        def height(xy):
+            return np.full(len(xy), 4.0)
+
+        grid = np.arange(-30.0, 31.0, 2.5)
+        ground = BridgeGround(
+            SimpleNamespace(height=height), *lattice(grid, grid, height)
+        )
+        lower = patch_mesh(
+            shapely.box(-13, -2, 13, 2), lambda xy: height(xy) - 5, np.zeros(2), 2.5
+        )
+        upper_area = shapely.box(1.3, -9, 3.7, 9)
+        upper = patch_mesh(upper_area, lambda xy: height(xy) - 1, np.zeros(2), 3.0)
+        cut = fit_road_cut(ground, (lower,), reach_m=15, max_grade=0.55, overhead=upper)
+        self.assertIsNotNone(cut)
+        xy, soil_face, deck_face = surface_overlay(cut.soil, upper, upper_area)
+        self.assertGreater(len(xy), 0)
+        gap = face_height(upper, deck_face, xy) - face_height(cut.soil, soil_face, xy)
+        self.assertGreaterEqual(gap.min(), -1e-7)
+        self.assertTrue(cut.footprint.covers(upper_area))
+
     def test_shared_cut_preserves_road_edges_and_adjacent_route(self):
         def height(xy):
             return np.zeros(len(xy))

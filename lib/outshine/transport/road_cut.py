@@ -10,6 +10,7 @@ from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import partition_triangles, terrain_triangles
 
 from .heights import fit_surface_heights
+from .road_bridge_networks import _contact_matrix, face_height, surface_overlay
 from .road_bridge_terrain import CONTACT_TOLERANCE_M
 
 
@@ -19,10 +20,11 @@ class RoadCut:
     soil: Mesh
 
 
-def _soil_patch(ground, area, protection):
+def _soil_patch(ground, area, protection, *, breaks=()):
     candidates = ground.index.query(area, predicate="intersects")
     faces = terrain_triangles(ground.quads)[candidates]
-    breaks = () if protection.is_empty else (protection.boundary,)
+    if not protection.is_empty:
+        breaks = (*breaks, protection.boundary)
     parts = partition_triangles(
         ground.vertices,
         faces,
@@ -80,7 +82,9 @@ def _seam_heights(soil, footprint, reserves, roads, pavements):
     return dict(zip(known, height[known], strict=True))
 
 
-def fit_road_cut(ground, pavements, *, reach_m, max_grade, protected=None):
+def fit_road_cut(
+    ground, pavements, *, reach_m, max_grade, protected=None, overhead=None
+):
     if (
         not pavements
         or not np.isfinite([reach_m, max_grade]).all()
@@ -94,7 +98,13 @@ def fit_road_cut(ground, pavements, *, reach_m, max_grade, protected=None):
         for mesh in pavements
     )
     merged = shapely.union_all(roads)
-    footprint = merged.buffer(reach_m, quad_segs=2)
+    bounds = merged
+    if overhead is not None:
+        deck = shapely.union_all(
+            shapely.polygons(overhead.vertices[overhead.triangles, :2])
+        )
+        bounds = merged.union(deck)
+    footprint = bounds.buffer(reach_m, quad_segs=2)
     soil_area = footprint.difference(merged)
     if (
         not ground.extent.covers(footprint)
@@ -106,12 +116,23 @@ def fit_road_cut(ground, pavements, *, reach_m, max_grade, protected=None):
     )
     if reserves.intersection(merged).area > merged.length * CONTACT_TOLERANCE_M:
         return None
-    prior = _soil_patch(ground, soil_area, reserves)
+    breaks = () if overhead is None else (deck.boundary,)
+    prior = _soil_patch(ground, soil_area, reserves, breaks=breaks)
     if prior is None:
         return None
     fixed = _seam_heights(prior, footprint, reserves, roads, pavements)
     if fixed is None:
         return None
+    ceiling = None
+    if overhead is not None:
+        xy, below, above = surface_overlay(prior, overhead, deck)
+        if len(xy):
+            ceiling = (
+                _contact_matrix(prior.vertices[:, :2], prior.triangles, below, xy),
+                face_height(overhead, above, xy),
+            )
     frames = np.broadcast_to(np.eye(2) / max_grade, (len(prior.triangles), 2, 2))
-    fit = fit_surface_heights(prior, frames, fixed=fixed, area_weighted=True)
+    fit = fit_surface_heights(
+        prior, frames, fixed=fixed, ceiling=ceiling, area_weighted=True
+    )
     return None if fit.mesh is None else RoadCut(footprint, fit.mesh)

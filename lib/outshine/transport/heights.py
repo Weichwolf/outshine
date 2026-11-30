@@ -86,7 +86,7 @@ def _gradient_matrix(faces, coefficients, count):
 
 
 def _conic_fit(
-    xy, faces, target, frames, seconds, iterations, pins, ranges, area_weighted
+    xy, faces, target, frames, seconds, iterations, pins, ranges, ceiling, area_weighted
 ):
     import clarabel
     from scipy import sparse
@@ -127,6 +127,14 @@ def _conic_fit(
         blocks.append(sparse.vstack((-selectors, selectors)))
         rhs.append(np.r_[-spans[:, 0], spans[:, 1]])
         cones.append(clarabel.NonnegativeConeT(2 * len(indices)))
+    if ceiling is not None:
+        rows, bounds = ceiling
+        if not area_weighted:
+            rows = sparse.hstack((rows, sparse.csc_matrix((len(bounds), 1))))
+        scale = 1 / np.maximum(abs(rows).max(axis=1).toarray().ravel(), 1)
+        blocks.append(rows.multiply(scale[:, None]))
+        rhs.append((bounds - datum * np.asarray(rows.sum(axis=1)).ravel()) * scale)
+        cones.append(clarabel.NonnegativeConeT(len(bounds)))
     if pins:
         nodes, heights = zip(*pins.items())
         fixed = sparse.csc_matrix(
@@ -177,6 +185,7 @@ def fit_surface_heights(
     budget: HeightBudget = HeightBudget(),
     fixed: Mapping[int, float] | None = None,
     ranges: Mapping[int, tuple[float, float]] | None = None,
+    ceiling=None,
     area_weighted: bool = False,
 ) -> HeightFit:
     """Fit a height prior under norm(frame @ triangle_gradient) <= 1.
@@ -184,6 +193,7 @@ def fit_surface_heights(
     Frames map east/north gradients to normalized longitudinal/crossfall limits.
     By default minimize maximum deviation. Area weighting uses squared error.
     Vertex ranges constrain contacts that may move within a given height interval.
+    A ceiling constrains sparse height combinations at off-vertex contacts.
     One shared vertex owns each height. Fixed contacts use the same local Z datum.
     The caller supplies a conforming nonoverlapping XY surface. Failed or expired
     solves return no mesh unless an independent whole-face/contact check passes.
@@ -242,6 +252,23 @@ def fit_surface_heights(
         raise ValueError(
             "height ranges require existing vertices and finite ordered limits"
         )
+    if ceiling is not None:
+        from scipy import sparse
+
+        rows, bounds = ceiling
+        if sparse.issparse(rows):
+            rows = rows.tocsc()
+        bounds = np.asarray(bounds, dtype=float)
+        if (
+            not sparse.issparse(rows)
+            or bounds.ndim != 1
+            or not len(bounds)
+            or rows.shape != (len(bounds), n)
+            or not np.isfinite(rows.data).all()
+            or not np.isfinite(bounds).all()
+        ):
+            raise ValueError("finite sparse ceiling rows must match the height surface")
+        ceiling = rows, bounds
     xy, faces, target = (
         surface.vertices[:, :2],
         surface.triangles,
@@ -257,12 +284,19 @@ def fit_surface_heights(
             default=0.0,
         )
 
+    def ceiling_error(heights):
+        if ceiling is None:
+            return 0.0
+        rows, bounds = ceiling
+        return float(np.max(rows @ heights - bounds, initial=0))
+
     gradients = _face_gradients(xy, faces, target)
     normalized = np.einsum("fki,fi->fk", frames, gradients)
     if (
         np.linalg.norm(normalized, axis=1).max() <= 1.0 + 1e-7
         and all(abs(target[i] - h) <= 1e-7 for i, h in pins.items())
         and range_error(target) <= 1e-7
+        and ceiling_error(target) <= 1e-7
     ):
         return HeightFit(
             surface,
@@ -291,6 +325,7 @@ def fit_surface_heights(
         budget.max_iterations,
         pins,
         ranges,
+        ceiling,
         area_weighted,
     )
     reasons = {
@@ -324,7 +359,12 @@ def fit_surface_heights(
             maximum_height_change_m=float(np.max(abs(heights - target))),
         )
         report["reason"] = "whole_face_or_contact_check_failed"
-        if maximum <= 1.0 + 1e-7 and pin_error <= 1e-7 and range_error(heights) <= 1e-7:
+        if (
+            maximum <= 1.0 + 1e-7
+            and pin_error <= 1e-7
+            and range_error(heights) <= 1e-7
+            and ceiling_error(heights) <= 1e-7
+        ):
             vertices = surface.vertices.copy()
             vertices[:, 2] = heights
             report.update(
