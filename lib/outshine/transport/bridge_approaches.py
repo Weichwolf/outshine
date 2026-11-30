@@ -9,6 +9,9 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.terrain.ground_surface import ROAD_WIDTH
+
+from .passage_pavement import MAXIMUM_GRADE
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_graph import ROADS
 from .route_tiles import geography
@@ -236,6 +239,29 @@ def _enters_bridge_outline(current, following, layer, outline, position):
     return crossing.geom_type == "Point" and not crossing.is_empty
 
 
+def _path_deck_entry(current, following, layer, outline, position):
+    if current.point == following.point or following.domain[1] != layer:
+        return None
+    origin, end = position(current), position(following)
+    start = shapely.Point(origin)
+    if outline.contains(start):
+        return None
+    link = shapely.LineString([origin, end])
+    interior = [
+        part
+        for part in shapely.get_parts(link.intersection(outline))
+        if part.geom_type == "LineString"
+        and part.length > 2e-6
+        and outline.contains(part.interpolate(0.5, normalized=True))
+    ]
+    if not interior:
+        return None
+    first = min(interior, key=lambda part: part.distance(start))
+    stations = shapely.line_locate_point(link, shapely.points(first.coords))
+    station = float(stations.min() + min(first.length, ROAD_WIDTH["path"]) / 2)
+    return np.asarray(link.interpolate(station).coords[0])
+
+
 def _feeder_walk(portal, next_nodes, reaches_deck):
     pending = [((portal.structure,), False)]
     selected = None
@@ -264,14 +290,16 @@ def _feeder_walk(portal, next_nodes, reaches_deck):
     return None
 
 
-def _bridge_motor_edges(graph):
+def _bridge_feeder_edges(graph, mode):
     tags = {}
-    for path in graph.bridge_road_paths:
+    paths = graph.bridge_road_paths if mode == "motor" else graph.paths
+    kinds = GRADE_LIMITS if mode == "motor" else {"path"}
+    for path in paths:
         attributes = path.attributes
         if (
             attributes.domain[2] != "bridge"
-            or "motor" not in attributes.public_modes
-            or attributes.kind not in GRADE_LIMITS
+            or mode not in attributes.public_modes
+            or attributes.kind not in kinds
         ):
             continue
         properties = dict(attributes.tags)
@@ -280,31 +308,39 @@ def _bridge_motor_edges(graph):
     return tags
 
 
-def _bridge_movements(graph):
+def _bridge_movements(graph, mode, path_edges=None):
     outgoing, incoming = defaultdict(set), defaultdict(set)
-    for a, b in graph.connections("motor"):
-        if a.domain[2] == b.domain[2] == "bridge":
+    shared = set(graph.connections("walk")) if mode == "bicycle" else None
+    for a, b in graph.connections(mode):
+        if a.domain[2] == b.domain[2] == "bridge" and (
+            shared is None or ((a, b) in shared and (a, b) in path_edges)
+        ):
             outgoing[a].add(b)
             incoming[b].add(a)
     return outgoing, incoming
 
 
 def mapped_bridge_feeders(
-    graph, project, approaches, layer, outline, *, include_single=False
+    graph, project, approaches, layer, outline, *, include_single=False, mode="motor"
 ):
-    outgoing, incoming = _bridge_movements(graph)
-    tags = _bridge_motor_edges(graph)
+    tags = _bridge_feeder_edges(graph, mode)
+    outgoing, incoming = _bridge_movements(graph, mode, tags)
 
     @cache
     def position(node):
         return project(*geography(node.point))[0]
 
     def reaches_deck(current, following):
-        return _enters_bridge_outline(current, following, layer, outline, position)
+        if mode == "motor":
+            return _enters_bridge_outline(current, following, layer, outline, position)
+        return (
+            _path_deck_entry(current, following, layer, outline, position) is not None
+        )
 
     groups = defaultdict(list)
     exits_from_forks = set()
-    for portal in graph.bridge_road_portals:
+    portals = graph.bridge_road_portals if mode == "motor" else graph.portals
+    for portal in portals:
         node = portal.structure
         if node.domain[2] != "bridge" or node.domain[1] > layer:
             continue
@@ -312,24 +348,28 @@ def mapped_bridge_feeders(
         ground = approaches.get(key)
         if ground is None:
             continue
+        seen = set()
         for sense, modes, edges in (
             (1, portal.enter_modes, outgoing),
             (-1, portal.exit_modes, incoming),
         ):
-            if "motor" not in modes:
+            if mode not in modes or (mode == "bicycle" and "walk" not in modes):
                 continue
             route = _feeder_walk(portal, edges, reaches_deck)
             if route is None:
                 continue
             joint, nodes, branched = route
             properties = tags.get(nodes[:2])
-            if properties is None:
+            if properties is None or (mode != "motor" and nodes in seen):
                 continue
+            seen.add(nodes)
             xy = np.asarray([position(n) for n in nodes])
+            if mode != "motor":
+                xy[-1] = _path_deck_entry(*joint, layer, outline, position)
             xy = xy[np.r_[True, np.any(np.diff(xy, axis=0) != 0, axis=1)]]
             owned = []
             for level, run in groupby(nodes, key=lambda n: n.domain[1]):
-                points = [position(n) for n in run]
+                points = [xy[-1] if n == nodes[-1] else position(n) for n in run]
                 if len(points) > 1:
                     axis = shapely.LineString(points)
                     if axis.length:
@@ -340,9 +380,13 @@ def mapped_bridge_feeders(
             groups[group_key].append(
                 BridgeFeeder(
                     shapely.LineString(xy),
-                    carriageway_width(properties),
+                    carriageway_width(properties)
+                    if mode == "motor"
+                    else ROAD_WIDTH["path"],
                     ground,
-                    GRADE_LIMITS[properties["class"]],
+                    GRADE_LIMITS[properties["class"]]
+                    if mode == "motor"
+                    else MAXIMUM_GRADE,
                     tuple(owned),
                     outbound=sense < 0,
                 )

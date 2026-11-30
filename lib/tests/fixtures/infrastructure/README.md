@@ -178,8 +178,15 @@ historic outline. The directed graph traces two incoming branches and one
 outgoing branch to separate ground contacts. Fit the continuation to the
 historic deck and the ground ties, leaving lower corridors open. The fit
 also reserves the generated roof envelopes along the elevated route. The
-development crop includes the entire road continuation. The southern shared
-paths and detailed lane layout remain open.
+development crop includes the entire road continuation. Trace the western
+shared path from the first crossing of the historic deck edge to its
+mapped ground path. Exact shared ground nodes distinguish side-path joins
+from separate lower crossings. The 577.37 m fit has a 1.80 m deck seam,
+8.0% maximum longitudinal grade, 4.5% maximum elevated crossfall, and
+32.48 m maximum spacing between columns or end bearings. These are
+recipe checks. The eastern shared path includes a mapped layer-1
+continuation between the bridge and ground. Its fit and the detailed lane
+layout remain open.
 
 [`venice-papadopoli.json`](venice-papadopoli.json) supplies `water_bridge_profiles`
 to `render_png` for the Piazzale Roma stair bridge. The Iuav atlas records 12

@@ -254,6 +254,39 @@ class RouteGraphTest(unittest.TestCase):
             )
         )
 
+    def test_shared_path_uses_first_deck_edge_between_two_exterior_nodes(self):
+        path = {
+            "class": "path",
+            "subclass": "cycleway",
+            "foot": "designated",
+            "bicycle": "designated",
+        }
+        elevated = way(2, [(4, 8), (13, 8)], path | {"brunnel": "bridge", "layer": 1})
+        street = way(1, [(1, 8), (4, 8)], path)
+        project = lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
+        graph = route_graph({WEST: layer(street, elevated)})
+        (portal,) = graph.portals
+        start, end = project(
+            *np.asarray(
+                [geography(portal.structure.point), geography(portal.structure_next)]
+            ).T
+        )
+        x, y = (start + end) / 2
+        deck = shapely.box(x - 10, y - 3, x + 10, y + 3)
+        ((feeder,),) = mapped_bridge_feeders(
+            graph,
+            project,
+            mapped_approaches(graph, project, mode="bicycle"),
+            1,
+            deck,
+            mode="bicycle",
+            include_single=True,
+        )
+        self.assertLess(feeder.axis.coords[0][0], x - 10)
+        self.assertGreater(feeder.axis.coords[-1][0], x - 10)
+        self.assertLess(feeder.axis.coords[-1][0], x)
+        self.assertLess(feeder.axis.intersection(deck).length, feeder.width)
+
     def test_opposite_ramps_trace_to_the_same_deck_cross_section(self):
         road = ROAD | {"oneway": 1}
         bridge = road | {"brunnel": "bridge", "layer": 1}

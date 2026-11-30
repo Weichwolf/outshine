@@ -835,6 +835,69 @@ class BridgeJunctionTest(unittest.TestCase):
         self.assertTrue(np.isfinite(roof(probes)).all())
         self.assertGreaterEqual((at(probes) - roof(probes)).min(), 0.64)
 
+    def test_shared_path_from_water_bridge_leaves_the_crossing_road_open(self):
+        water = box(-15, -80, 10, 80)
+        deck = box(-20, -7, 20, 7)
+        elevated = LineString([(-22, 0), (122, 0)])
+        lower = LineString([(50, -30), (50, 30)])
+        tail = LineString([(122, 0), (157, 0), (181, 0)])
+        side_path = LineString([(157, 0), (157, 20)])
+        path = {"class": "path", "subclass": "cycleway", "surface": "paving_stones"}
+        minor = {"class": "minor"}
+        bridge = path | {"brunnel": "bridge", "layer": 2}
+        span = WaterSpan(np.array([-20, 0]), np.array([1, 0]), 40, 7, 0)
+        crossing = WaterCrossing(
+            deck,
+            span,
+            Polygon(),
+            2,
+            pedestrian_paving=box(-20, -0.9, 20, 0.9),
+            outline_id=72,
+        )
+        branch = BridgeFeeder(
+            axis=LineString([(122, 0), (19.1, 0)]),
+            width=1.8,
+            grade=0.08,
+            ground=BridgeApproach(np.asarray(tail.coords), entry=True, exit=True),
+            owned_axes=((2, elevated),),
+        )
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            road_bridge_context=({}, [(lower, minor), (tail, path), (side_path, path)]),
+            shared_bridge_feeders=lambda layer, outline: ((branch,),),
+            features=[
+                ("transportation", elevated, bridge),
+                ("transportation", lower, minor),
+                ("transportation", tail, path),
+                ("transportation", side_path, path),
+            ],
+        )
+        model = assemble(
+            source, 180, crossings=[crossing], water_plan=[WaterBody(water, 0)]
+        )
+        at = indexed_surface_elevations(model["paving"])
+        for y in (-0.75, 0, 0.75):
+            locations = np.c_[np.linspace(18, 180, 1621), np.full(1621, y)]
+            profile = at(locations)
+            self.assertTrue(np.isfinite(profile).all())
+            self.assertLessEqual(abs(np.diff(profile)).max() / 0.1, 0.08001)
+            self.assertGreaterEqual(at([[50, y]])[0], 5.4)
+        road = indexed_surface_elevations(model["road"])
+        np.testing.assert_allclose(road([[50, 0], [50, 7]]), 0)
+        (feeder,) = model.water_bridge_feeders
+        self.assertTrue(feeder.supports)
+        nearest_pier = min(pier.distance(lower) for _, pier in feeder.supports)
+        self.assertGreaterEqual(nearest_pier, 2.75)
+        self.assertLess(nearest_pier, 5)
+        side_y = np.linspace(0, 19, 191)
+        side_profile = at(np.c_[np.full(len(side_y), 157.0), side_y])
+        self.assertTrue(np.isfinite(side_profile).all())
+        self.assertLessEqual(abs(np.diff(side_profile)).max() / 0.1, 0.08001)
+
     def test_primary_bridge_joins_two_source_fragments_to_both_banks(self):
         water = box(-13, -70, 13, 70)
         primary = {"class": "primary"}

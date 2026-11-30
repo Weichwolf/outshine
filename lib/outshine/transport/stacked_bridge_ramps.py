@@ -69,7 +69,17 @@ def _uses_lower_clearance(top, lower, slab_depth):
     return bool(np.all(z - lower.height(xy) >= reserve - 2e-6))
 
 
-def _ramp_supports(source, axis, footprint, earthworks, low_roads, lower):
+def _ramp_supports(
+    source,
+    axis,
+    footprint,
+    earthworks,
+    low_roads,
+    lower,
+    *,
+    pier_radius=PIER_RADIUS_M,
+    shift_piers=False,
+):
     geometry = shapely.union_all(
         [
             earthworks,
@@ -87,13 +97,20 @@ def _ramp_supports(source, axis, footprint, earthworks, low_roads, lower):
         ]
     )
     stations = np.arange(16.0, axis.length - 14.0, PIER_PITCH_M)
-    points = axis.interpolate(stations)
-    columns = shapely.buffer(points, PIER_RADIUS_M, quad_segs=2)
+    offsets = np.array([0.0])
+    if shift_piers:
+        search = np.arange(0.5, PIER_PITCH_M / 4 + 0.5, 0.5)
+        offsets = np.r_[offsets, np.column_stack((-search, search)).ravel()]
+    points = axis.interpolate((stations[:, None] + offsets).ravel())
+    columns = shapely.buffer(points, pier_radius, quad_segs=2)
     accepted = shapely.covers(footprint, columns) & ~shapely.intersects(
         geometry, columns
     )
+    accepted = accepted.reshape(len(stations), len(offsets))
+    usable = np.flatnonzero(accepted.any(axis=1))
+    chosen = len(offsets) * usable + np.argmax(accepted[usable], axis=1)
     return tuple(
-        zip(shapely.get_coordinates(points[accepted]), columns[accepted], strict=True)
+        zip(shapely.get_coordinates(points[chosen]), columns[chosen], strict=True)
     )
 
 
