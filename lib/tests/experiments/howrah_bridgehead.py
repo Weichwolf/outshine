@@ -10,8 +10,9 @@ from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import route_area
 from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.road_bridge_networks import face_height, surface_overlay
+from outshine.transport.road_bridge_piers import fit_road_bridge_piers
 from outshine.transport.road_bridges import BridgeGround
-from outshine.transport.road_cut import fit_road_cut
+from outshine.transport.road_cut import _soil_patch, fit_road_cut
 from outshine.transport.road_grades import (
     GRADE_LIMITS,
     SHOULDER_GRADE,
@@ -151,27 +152,72 @@ def fit_west_bridgehead(source_cache):
     return result, roads, contacts, ground, source, recipe
 
 
+def fit_west_ramps(source_cache):
+    surfaces, roads, openings, ground, source, recipe = fit_west_bridgehead(
+        source_cache
+    )
+    protected = shapely.union_all(list(_cut_reservations(source, recipe)))
+    upper, *lower = surfaces
+    cut = fit_road_cut(
+        ground,
+        lower,
+        reach_m=recipe["shoulder_reach_m"],
+        max_grade=SHOULDER_GRADE,
+        protected=protected,
+    )
+    if cut is None:
+        raise ValueError("no feasible shared road cut")
+    deck = shapely.union_all(shapely.polygons(upper.vertices[upper.triangles, :2]))
+    area = shapely.union_all([deck, cut.footprint]).envelope.buffer(
+        recipe["mesh_spacing_m"]
+    )
+    outside = _soil_patch(ground, area.difference(cut.footprint), shapely.Polygon())
+    if outside is None:
+        raise ValueError("no continuous original ground around the cut")
+    parts = (cut.soil, *lower, outside)
+    offsets = np.r_[0, np.cumsum([len(p.vertices) for p in parts])]
+    contacts = Mesh(
+        np.concatenate([p.vertices for p in parts]),
+        np.concatenate(
+            [
+                p.triangles + offset
+                for p, offset in zip(parts, offsets[:-1], strict=True)
+            ]
+        ),
+    )
+    traffic = shapely.union_all(
+        [
+            protected,
+            *(
+                shapely.union_all(shapely.polygons(p.vertices[p.triangles, :2]))
+                for p in lower
+            ),
+        ]
+    ).buffer(recipe["pier_lateral_reserve_m"])
+    piers = fit_road_bridge_piers(
+        upper,
+        roads[0].axes,
+        contacts,
+        traffic,
+        slab_depth_m=SLAB_DEPTH,
+        **recipe["ramp_pier"],
+    )
+    if piers is None:
+        raise ValueError("no clear supports between grounded ramp sections")
+    return surfaces, roads, openings, cut, outside, piers
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--source-cache", type=Path, default=Path("build/reference-sources")
     )
     options = parser.parse_args()
-    surfaces, _, openings, ground, source, recipe = fit_west_bridgehead(
-        options.source_cache
-    )
-    cut = fit_road_cut(
-        ground,
-        surfaces[1:],
-        reach_m=recipe["shoulder_reach_m"],
-        max_grade=SHOULDER_GRADE,
-        protected=shapely.union_all(list(_cut_reservations(source, recipe))),
-    )
-    if cut is None:
-        raise SystemExit("no feasible shared road cut")
+    surfaces, _, openings, cut, _, piers = fit_west_ramps(options.source_cache)
     print(
         f"Shared cut: {cut.footprint.area:.1f} m², {len(cut.soil.triangles)} soil faces"
     )
+    print(f"Ramp piers: {len(piers)}")
     for opening in openings:
         high, low = surfaces[opening.upper], surfaces[opening.lower]
         xy, a, b = surface_overlay(high, low, opening.footprint)

@@ -42,6 +42,13 @@
     "lower_way_ids": [2041452502, 4742773072],
     "lower_approach_reach_m": 66,
     "shoulder_reach_m": 15,
+    "pier_lateral_reserve_m": 0.25,
+    "ramp_pier": {
+      "radius_m": 0.8,
+      "span_m": 24,
+      "footing_depth_m": 1,
+      "minimum_exposed_m": 0.25
+    },
     "road_clearance_m": 4.8,
     "clearance_reserve_m": 0.15
   },
