@@ -269,6 +269,96 @@
       "soc"
     ]
   },
+  "11888-2959": {
+    "sha256": "8b927f19b6936183ab643406b4e6a14d7bd20f67d5e7e8126d73d1603b2036c4",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "11888-2960": {
+    "sha256": "5b1ba5f7364d9752da81783c538a4a1f23bec751a315daf6fe603e9da722942b",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "11888-2961": {
+    "sha256": "6333dc0c3b90291cc134f975b3c658e8f17f2b2f06958f66b2f4a36173798cb7",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "11889-2959": {
+    "sha256": "8da94675fac0fa8f75f8a97c87e662d9c37baddbdcb48f6d36ac0ebd2efb69d8",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "11889-2960": {
+    "sha256": "821ef10bdee79abc446292a6401b0b2af3b4e7fac673c6e128de0bd7d2663e63",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "11889-2961": {
+    "sha256": "a6558b624382fa5631e087d482002a290866098ce4c9ff96816bb9a7e5af455d",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "11890-2959": {
+    "sha256": "78411198e7de7178d8cde5f8ad34465fe82346596d7840721caae22e6b87d200",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "11890-2960": {
+    "sha256": "e613197557a2694d50a25d3d016d4a0ee099f41c6fb6a8411e05b57600b16084",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "11890-2961": {
+    "sha256": "ed71dc36bf1f319ef0addbc0e04cad47304ea543e6f03fef67e05cb48bdc135f",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
   "12475-1975": {
     "sha256": "e3c2342dd84c2d6167b6f299bbe1068c8f7e3dbd4093bdc9ad58f041a990b8c2",
     "vrt_layers": [
@@ -381,6 +471,96 @@
   },
   "12478-1977": {
     "sha256": "64a5ed8d56641b1c0c7b687ac30234c47ce2e1c6c9cf852c373b45252d40df06",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "14740-4297": {
+    "sha256": "1f5a24a90f10bcbda01c19c87cb343b6425a7b4fb7fd9ec2465bc0d2572a46c0",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "14740-4298": {
+    "sha256": "fb2571e64e4a7e8e7ad5392616dbf012f5e1977b17d8b1aded0a369a3cc4400a",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "14740-4299": {
+    "sha256": "ac26289dd0ddf52173993ed4bbadd8a37520a44a5bc41aae143b2d1ab90988c2",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "14741-4297": {
+    "sha256": "f44c753e950711f67d46879d092dcbf3fda1eb02a8b7aa390ebdbc7c87c16a81",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "14741-4298": {
+    "sha256": "2299134435ced44898d3836370dc28360f13092891fe7a39ecbf47f9a25d8cdf",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "14741-4299": {
+    "sha256": "a6b122ccd3d0228e93e67523b33be4c3f4da091b1d01dbbfc076377fee320622",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "14742-4297": {
+    "sha256": "b0629e7405a65229fd5a0736dbcb216ced1e702971fea445c889170f5619f552",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "14742-4298": {
+    "sha256": "410fc4063e9226809e3e390065456fa1d2de99e50ad6ac2a86f25d259330d084",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "14742-4299": {
+    "sha256": "9c13f3b9f22e33c944d516a28bc74ed5e9946f4d24b2b06458a49dace6e7744c",
     "vrt_layers": [
       "cfvo",
       "clay",

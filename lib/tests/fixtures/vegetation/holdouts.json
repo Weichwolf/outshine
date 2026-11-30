@@ -199,7 +199,66 @@
       ]
     },
     {"id": "whc-798", "continent": "Asia", "partition": "holdout", "stratum": "Tidal mangrove and intertidal mud", "name": "The Sundarbans", "countries": ["BD"], "latitude": 21.839117666666667, "longitude": 89.47228266666666, "source_id": "798"},
-    {"id": "whc-1505", "continent": "Asia", "partition": "holdout", "stratum": "Hyperarid barren desert", "name": "Lut Desert", "countries": ["IR"], "latitude": 30.2161111111, "longitude": 58.8388888889, "source_id": "1505"},
+    {
+      "id": "whc-1505",
+      "continent": "Asia",
+      "partition": "holdout",
+      "stratum": "Hyperarid barren desert",
+      "name": "Lut Desert",
+      "countries": [
+        "IR"
+      ],
+      "latitude": 30.2161111111,
+      "longitude": 58.8388888889,
+      "source_id": "1505",
+      "capture": "holdout/lut.json",
+      "views": [
+        "Lut-KalutRidge",
+        "Lut-KalutRidgeStep",
+        "Lut-KalutNorthwest"
+      ],
+      "reference_photos": [
+        {
+          "date": "2020-01-02",
+          "url": "https://commons.wikimedia.org/wiki/File:2020-01-02_Iran%2C_Kerman%2C_Dasht-e_Lut_DSC_9872_DxO_PS.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/3f/2020-01-02_Iran%2C_Kerman%2C_Dasht-e_Lut_DSC_9872_DxO_PS.jpg",
+          "sha256": "1a186becd08a727ae2cd2b454781b1f89a516ab11cdf0d999216deecbb7fb648",
+          "author": "Lrkrol",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": 30.787005,
+            "longitude": 57.78365
+          },
+          "use": "Compare the southeast-facing eroded ridges, bare corridors and the contrast of indurated and loose material."
+        },
+        {
+          "date": "2020-01-02",
+          "url": "https://commons.wikimedia.org/wiki/File:2020-01-02_Iran%2C_Kerman%2C_Dasht-e_Lut_DSC_9873_DxO.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/6a/2020-01-02_Iran%2C_Kerman%2C_Dasht-e_Lut_DSC_9873_DxO.jpg",
+          "sha256": "b8e40b729dea0f9394844ba9532f384547cd4cca65883d985289f74a53f1b7e5",
+          "author": "Lrkrol",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": 30.787005,
+            "longitude": 57.78365
+          },
+          "use": "Compare the northwest view across the eroded flanks, wheel traces and pale deposits in the bare corridors."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1505/",
+        "https://whc.unesco.org/en/decisions/6787/"
+      ],
+      "checks": [
+        "Compare the exposed yardangs, loose corridor sediment and sparse to absent vegetation against the dated western Lut photographs.",
+        "Compare adjacent solved ground stations for stable contact and continuity along the ridge."
+      ],
+      "evidence_gaps": [
+        "Both field views have the same published geotag and a southeast or northwest direction. The precise angles and standing offset within the geotag error are inferred.",
+        "The source DEM resolves valley-scale relief. The photographs also show metre-scale breaks, fine bedding and pale deposits whose profiles and composition are unmeasured here.",
+        "Photo times are interpreted in Asia/Tehran, with approximate cloud presets. Local wind, substrate grain size and a surveyed surface mesh are unavailable."
+      ]
+    },
     {
       "id": "whc-1193",
       "continent": "Asia",
@@ -291,7 +350,70 @@
     {"id": "whc-1574", "continent": "Asia", "partition": "holdout", "stratum": "Subtropical evergreen island forest", "name": "Amami-Oshima Island, Tokunoshima Island, Northern part of Okinawa Island, and Iriomote Island", "countries": ["JP"], "latitude": 26.991385555580003, "longitude": 127.8607716666, "source_id": "1574"},
     {"id": "whc-1342", "continent": "Asia", "partition": "holdout", "stratum": "Tropical hill forest and open montane patches", "name": "Western Ghats", "countries": ["IN"], "latitude": 11.505961538466668, "longitude": 76.23650997150769, "source_id": "1342"},
     {"id": "whc-1685", "continent": "Asia", "partition": "holdout", "stratum": "Riparian woodland in an arid continental basin", "name": "Tugay forests of the Tigrovaya Balka Nature Reserve", "countries": ["TJ"], "latitude": 37.2047222222, "longitude": 68.3413888889, "source_id": "1685"},
-    {"id": "whc-1013", "continent": "Asia", "partition": "holdout", "stratum": "Lowland tropical forest on limestone", "name": "Gunung Mulu National Park", "countries": ["MY"], "latitude": 4.13333, "longitude": 114.91667, "source_id": "1013"},
+    {
+      "id": "whc-1013",
+      "continent": "Asia",
+      "partition": "holdout",
+      "stratum": "Lowland tropical forest on limestone",
+      "name": "Gunung Mulu National Park",
+      "countries": [
+        "MY"
+      ],
+      "latitude": 4.13333,
+      "longitude": 114.91667,
+      "source_id": "1013",
+      "capture": "holdout/mulu.json",
+      "views": [
+        "Mulu-PakuTrail",
+        "Mulu-PakuTrailStep",
+        "Mulu-PakuBank"
+      ],
+      "walk": "Mulu-PakuWalk",
+      "reference_photos": [
+        {
+          "date": "2015-10-31",
+          "url": "https://commons.wikimedia.org/wiki/File:Trail_to_Paku_Waterfall_%2822907380194%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/87/Trail_to_Paku_Waterfall_%2822907380194%29.jpg",
+          "sha256": "2ecbd89b10c89c0e2c73238146910e902de86d72d923d013b1f09c8d91a2365e",
+          "author": "Bernard DUPONT",
+          "license": "CC BY-SA 2.0",
+          "reported_camera": {
+            "latitude": 4.03861,
+            "longitude": 114.842319
+          },
+          "use": "Regional field comparison for dense broadleaf understory, trunks, wet ground and uneven filtered sunlight along the named trail."
+        },
+        {
+          "date": "2015-10-31",
+          "url": "https://commons.wikimedia.org/wiki/File:Paku_Waterfall_%2823168644089%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Paku_Waterfall_%2823168644089%29.jpg",
+          "sha256": "d82b18b7d83d5e878d67e072ec5f6972eb043bca2b56b470b53b9d774c61d166",
+          "author": "Bernard DUPONT",
+          "license": "CC BY-SA 2.0",
+          "reported_camera": {
+            "latitude": 4.043747,
+            "longitude": 114.845581
+          },
+          "use": "Regional field comparison for wet rock, flowing water and rooted vegetation at the named waterfall."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1013/",
+        "https://www.aseanbiodiversity.org/wp-content/uploads/JAIF/ACBFG3_Deer-Cave-Trail_GMNP-Sarawak.pdf",
+        "https://www.openstreetmap.org/node/10132681362",
+        "https://dragonflyfund.org/wp-content/uploads/2024/06/IDF_Report_141_Steinhoff_et_al_2019.pdf"
+      ],
+      "checks": [
+        "Compare leafy understory density, mixed crown heights, vine and broad-leaf forms and the exposed trail edge along surveyed Paku forest.",
+        "Advance 7.2 m along the solved centreline and check continuous foot support and adjacent vegetation.",
+        "Compare bank vegetation and wet rock at the mapped Paku Waterfall path terminus from above the water."
+      ],
+      "evidence_gaps": [
+        "The waterfall photograph's reported camera position is about 1.8 km from the mapped landmark. The trail photograph's reported position also lies east of the mapped Paku route. Both photographs constrain habitat appearance at the named locations. The replay cameras use the mapped trail and the approach to the waterfall.",
+        "Heading and pitch are estimates. The published photo times lack an offset and are used as UTC to place the captures in local daylight.",
+        "The pinned vectors include a river centreline and the access path. A mapped waterfall footprint, river stage, bed depth and water clarity measurements are unavailable."
+      ]
+    },
     {"id": "whc-1591", "continent": "Asia", "partition": "holdout", "stratum": "Temperate intertidal mudflat and salt-tolerant margins", "name": "Getbol, Korean Tidal Flats", "countries": ["KR"], "latitude": 35.557977314800006, "longitude": 126.61449722216666, "source_id": "1591"},
     {
       "id": "whc-33",

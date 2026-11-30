@@ -527,6 +527,25 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Arshaly im November](https://commons.wikimedia.org/wiki/File:Arshaly_District,_Kazakhstan_-_panoramio.jpg) ·
   [Astana im August](https://commons.wikimedia.org/wiki/File:Wildflowers_in_the_steppe_of_Akmola_region.jpg)
 
+- **Windgeformte Felsrücken in der Lut-Wüste**. Die UNESCO beschreibt
+  die Kaluts als zusammenhängende, vom Wind geformte Rücken. Die datierten
+  Fotos am westlichen Rand belegen steile Flanken, freiliegende Schichten
+  und blanke Korridore. Outshine verwendet die Ansichten als unabhängigen
+  Vergleich für Relief, Materialwechsel und sehr geringe Vegetationsdeckung.
+  [UNESCO-Gebietsbeschreibung](https://whc.unesco.org/en/list/1505/) ·
+  [Kalut-Rücken im Januar 2020](https://commons.wikimedia.org/wiki/File:2020-01-02_Iran,_Kerman,_Dasht-e_Lut_DSC_9872_DxO_PS.jpg) ·
+  [Nordwestblick im Januar 2020](https://commons.wikimedia.org/wiki/File:2020-01-02_Iran,_Kerman,_Dasht-e_Lut_DSC_9873_DxO.jpg)
+
+- **Regenwald am Paku-Pfad in Gunung Mulu**. Der Feldführer belegt
+  die Waldpflanzen entlang der Wege und verbindet die Beobachtungen mit
+  kartierten Pfaden. Die Fotos von Bernard Dupont zeigen breitblättrigen
+  Unterwuchs am Paku-Pfad und bewachsene, feuchte Felsen am Wasserfall.
+  Die Aufnahmen helfen, Wuchsformen und Deckung unabhängig zu prüfen.
+  Ihre Geotags begrenzen die Genauigkeit des Kameravergleichs.
+  [Feldführer des ASEAN Centre for Biodiversity](https://www.aseanbiodiversity.org/wp-content/uploads/JAIF/ACBFG3_Deer-Cave-Trail_GMNP-Sarawak.pdf) ·
+  [Feldfoto am Pfad](https://commons.wikimedia.org/wiki/File:Trail_to_Paku_Waterfall_(22907380194).jpg) ·
+  [Feldfoto am Wasserfall](https://commons.wikimedia.org/wiki/File:Paku_Waterfall_(23168644089).jpg)
+
 - **Hangschutt am Djebel Korbous**. El Aroui dokumentiert geklüftete
   Felsbänke, Hangabsätze und abgelagerte Blöcke. Geländefotos zeigen kantige
   Blöcke und kleinere Bruchstücke zwischen Gebüsch. Outshine verwendet die
