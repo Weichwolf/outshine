@@ -118,11 +118,22 @@ long for 109 m of stock plus 3 m from TfL's planning guide. Its 725 mm
 rise uses the TLAF profile. The 705 mm offset from the running edge
 adds 25 mm to the 680 mm TLAF nominal for the mapped curve. The bore
 widens through both ends and keeps the rail datum and phase. Actual
-elevations, platform access, dynamic clearance and a boarding accessibility
-assessment remain open.
+elevations, dynamic clearance and a boarding accessibility assessment
+remain open.
 [TfL upgrade](https://tfl.gov.uk/info-for/media/press-releases/2022/may/mayor-re-opens-bank-branch-of-northern-line-to-new-spacious-underground-platform-and-concourse) ·
 [Planning Guide §3.11](https://foi.tfl.gov.uk/FOI-0523-2122/SPSG%202012_Redacted.pdf) ·
 [S1156 A11 §§5.3 and 11.3](https://foi.tfl.gov.uk/FOI-0539-2425/S1156_Redacted.pdf)
+
+TfL records conversion of the former southbound tunnel into a concourse
+and four cross-passages to the new platform. The former edge anchors the
+converted gallery. The gallery width, passage locations and cross-sections
+are recipe fits. Mouths of 3.20 m allow for skew at the ends while retaining
+3 m along the measured passage interiors. The model joins both floors at
+the same elevation. The draft plan shows a 79 mm difference between the
+new platform and the converted concourse. Surface entrances and other
+platforms still need their own connections.
+[TfL updated station layout, figure 1](https://content.tfl.gov.uk/eqia-bank-blockade-2022.pdf) ·
+[TfL platform plan 9402](https://content.tfl.gov.uk/bscu-twao-planningdirectiondrawings.pdf)
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
