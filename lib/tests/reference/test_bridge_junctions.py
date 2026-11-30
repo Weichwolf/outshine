@@ -677,7 +677,7 @@ class BridgeJunctionTest(unittest.TestCase):
     def test_connected_footbridge_without_outline_has_its_own_deck(self):
         tags = {"class": "path", "subclass": "footway", "surface": "cobblestone"}
         route = LineString([(-16, 0), (16, 0)])
-        water = box(-14, -50, 14, 50)
+        water = box(-16.4, -50, 16.4, 50)
         height = lambda xy: 2 - 0.3 * np.maximum(14 - abs(xy[:, 0]), 0)
         features = [
             ("water", water, {}),
@@ -698,7 +698,7 @@ class BridgeJunctionTest(unittest.TestCase):
             features=features,
         )
         meshes = assemble(source, 50)
-        for x in (-16.01, -15.99, 0, 15.99, 16.01):
+        for x in (-17.01, -16.55, -15.99, 0, 15.99, 16.55, 17.01):
             self.assertAlmostEqual(support_height(meshes["paving"], (x, 0)).max(), 2)
         self.assertAlmostEqual(support_height(meshes["bridge deck"], (0, 0)).max(), 1.2)
 
@@ -974,9 +974,10 @@ class BridgeJunctionTest(unittest.TestCase):
                 mesh = assemble(source, 150, crossings=[crossing])
                 width = half_width - 0.1
                 for edge, sign in ((-20.0, -1), (20.0 + half_width, 1)):
+                    surface = deck_material if sign < 0 else approach_material
                     for y in np.linspace(-width, width, 9):
                         deck_top = support_height(
-                            mesh[deck_material], (edge - sign * 0.02, y)
+                            mesh[surface], (edge - sign * 0.02, y)
                         ).max()
                         xy = edge + sign * 0.02, y
                         bank = support_height(mesh[approach_material], xy)

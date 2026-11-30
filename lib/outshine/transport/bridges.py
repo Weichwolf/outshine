@@ -23,7 +23,11 @@ from outshine.transport.balanced_cantilever import (
     cantilever_surfaces,
     draw_cantilever_steel,
 )
-from outshine.transport.bridge_junctions import bridge_routes, route_with_banks
+from outshine.transport.bridge_junctions import (
+    bridge_path_materials,
+    bridge_routes,
+    route_with_banks,
+)
 from outshine.transport.bridge_truss import draw_open_truss
 from outshine.transport.bridgehead_recipe import BridgeheadRecipe
 from outshine.transport.passage_pavement import MAXIMUM_GRADE
@@ -369,15 +373,7 @@ def _mapped_walk_span(footprint, routes, other_modes, landings, water, height):
 
 def _axis_spans(features, outlines, extent, water, height, exclude, owned, topology):
     endpoints, routes = topology
-    walk_materials = {
-        (tags.get("layer", 1), line): path_material(tags)
-        for name, geometry, tags in features
-        if name == "transportation"
-        and tags.get("class") == "path"
-        and tags.get("brunnel") == "bridge"
-        and geometry.geom_type.endswith("LineString")
-        for line in shapely.get_parts(geometry)
-    }
+    walk_materials = bridge_path_materials(features)
     ferry_routes = shapely.STRtree(
         [
             geometry
