@@ -1,0 +1,44 @@
+{
+  "seed": 2083,
+  "utc": "2025-09-01T03:58:10Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "mossman-gorge-sources.json",
+  "places": [
+    {
+      "id": "MossmanGorge-RexBridge",
+      "latitude": -16.4695111,
+      "longitude": 145.32874149,
+      "heading_deg": 173,
+      "pitch_deg": -8,
+      "vertical_fov_deg": 59,
+      "support": "sidewalk"
+    },
+    {
+      "id": "MossmanGorge-ForestCircuit",
+      "latitude": -16.468931,
+      "longitude": 145.327554,
+      "heading_deg": 306,
+      "pitch_deg": -6,
+      "support": "unpaved path"
+    },
+    {
+      "id": "MossmanGorge-GraniteChannel",
+      "latitude": -16.469589,
+      "longitude": 145.329558,
+      "heading_deg": 312,
+      "pitch_deg": -10,
+      "utc": "2020-07-25T02:46:56Z",
+      "support": "forest floor"
+    }
+  ],
+  "walks": {
+    "MossmanGorge-CircuitWalk": {
+      "origin": "MossmanGorge-ForestCircuit",
+      "station_offsets_m": [0, 7.2],
+      "step_m": 0.45
+    }
+  }
+}

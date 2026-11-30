@@ -1700,7 +1700,69 @@
       ],
       "walk": "Uluru-BasePath"
     },
-    {"id": "whc-486", "continent": "Oceania", "partition": "holdout", "stratum": "Tropical wet forest", "name": "Wet Tropics of Queensland", "countries": ["AU"], "latitude": -17.614186507914287, "longitude": 145.86541666665715, "source_id": "486"},
+    {
+      "id": "whc-486",
+      "continent": "Oceania",
+      "partition": "holdout",
+      "stratum": "Tropical wet forest and a granite-boulder river gorge",
+      "name": "Wet Tropics of Queensland",
+      "countries": ["AU"],
+      "latitude": -17.614186507914287,
+      "longitude": 145.86541666665715,
+      "source_id": "486",
+      "capture": "holdout/mossman-gorge.json",
+      "views": [
+        "MossmanGorge-RexBridge",
+        "MossmanGorge-ForestCircuit",
+        "MossmanGorge-GraniteChannel"
+      ],
+      "walk": "MossmanGorge-CircuitWalk",
+      "reference_photos": [
+        {
+          "date": "2025-09-01",
+          "url": "https://commons.wikimedia.org/wiki/File:Mossman_Gorge_suspension_bridge.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/Mossman_Gorge_suspension_bridge.jpg/960px-Mossman_Gorge_suspension_bridge.jpg",
+          "sha256": "0977a7d7f5d01e5bdbf035cf77f73b9bc04ffe235952f664b7b04e63c8efc96f",
+          "camera": {"latitude": -16.469510, "longitude": 145.328740},
+          "use": "Steve Fitzgerald, CC BY-SA 4.0. Dense foliage and filtered light frame the Rex Creek crossing."
+        },
+        {
+          "date": "2008-06-22",
+          "url": "https://commons.wikimedia.org/wiki/File:Lascar_Mossman_Gorge_walking_trail_-_Daintree_National_Park_(4560457004).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/72/Lascar_Mossman_Gorge_walking_trail_-_Daintree_National_Park_%284560457004%29.jpg",
+          "sha256": "539c138bc6d9ca13c0f8eec9fc87e62678c58c7ec32419abbcce3a2dbf0f5d03",
+          "use": "Jorge Láscar, CC BY 2.0. Compare vegetation layering and litter along the established forest trail."
+        },
+        {
+          "date": "2020-07-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Mossman_Gorge,_Queensland,_July_2020,_02.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/73/Mossman_Gorge%2C_Queensland%2C_July_2020%2C_02.jpg",
+          "sha256": "66bbdafdffcbb69ae8f542850433f085547ee7abbb3b89b4ba56816687805cc6",
+          "camera": {"latitude": -16.469589, "longitude": 145.329558},
+          "use": "Chris Olszewski, CC BY-SA 4.0. Exposed and partly wetted boulders, broken flow and the wooded banks."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/486/",
+        "https://parks.qld.gov.au/parks/daintree/journeys/rainforest-circuit-track",
+        "https://parks.qld.gov.au/__data/assets/pdf_file/0026/165590/mossman-gorge-map.pdf"
+      ],
+      "checks": [
+        "Compare canopy closure, foliage layering and dappled light at the Rex Creek crossing.",
+        "Compare roots, leaf litter and the path margin through a 7.2 m advance on the rainforest circuit.",
+        "Compare granite boulder size, the banks and the spatially broken channel flow."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The rainforest circuit follows the mapped path, with gaps in the low foliage and little visible leaf litter. The simplified crossing lacks the suspension span. The granite reach has no visible channel flow or rounded boulders."
+      },
+      "evidence_gaps": [
+        "The bridge camera is close to the geotag and uses an estimated heading and pitch. The granite-channel photo records a magnetic heading; the comparison estimates a true bearing.",
+        "The trail photograph has an inconsistent location. It informs trail and canopy appearance on the same named gorge, with the comparison pose fixed independently to a mapped circuit segment.",
+        "The bridge photograph is pinned to the public 960 px rendition after the original returned HTTP 429.",
+        "The map contains a Mossman River centreline near the granite-channel camera. A local wet footprint, bed survey and discharge for the photograph are missing, so the underwater pair remains open."
+      ]
+    },
     {
       "id": "whc-630",
       "continent": "Oceania",
@@ -1770,7 +1832,61 @@
         "The beach heading and local afternoon time are representative estimates. The 2024 photograph is aerial context."
       ]
     },
-    {"id": "whc-551", "continent": "Oceania", "partition": "holdout", "stratum": "Very wet temperate forest and glacial terrain", "name": "Te Wahipounamu – South West New Zealand", "countries": ["NZ"], "latitude": -45.03602778, "longitude": 167.3196111, "source_id": "551"},
+    {
+      "id": "whc-551",
+      "continent": "Oceania",
+      "partition": "holdout",
+      "stratum": "Very wet temperate beech forest, stony shore and a glacial lake",
+      "name": "Te Wahipounamu – South West New Zealand",
+      "countries": ["NZ"],
+      "latitude": -45.03602778,
+      "longitude": 167.3196111,
+      "source_id": "551",
+      "capture": "holdout/lake-gunn.json",
+      "views": [
+        "LakeGunn-TawaiWalk",
+        "LakeGunn-ShoreSpur",
+        "LakeGunn-EarlRange",
+        "LakeGunn-EastAbove",
+        "LakeGunn-EastBelow"
+      ],
+      "walk": "LakeGunn-ForestWalk",
+      "reference_photos": [
+        {
+          "date": "2020-01-30",
+          "url": "https://commons.wikimedia.org/wiki/File:Tree_on_Lake_Gunn_Nature_Walk_in_Fiordland_National_Park_in_Southland_on_South_Island_of_New_Zealand.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/Tree_on_Lake_Gunn_Nature_Walk_in_Fiordland_National_Park_in_Southland_on_South_Island_of_New_Zealand.jpg/960px-Tree_on_Lake_Gunn_Nature_Walk_in_Fiordland_National_Park_in_Southland_on_South_Island_of_New_Zealand.jpg",
+          "sha256": "0b8847fd1c152c142dc32df5ae570d94759149f6ccc832c49004aea6af80c447",
+          "use": "Karel Stipek Austria, CC BY 4.0. Compare the amount and distribution of moss on boles, root flares and litter along the Nature Walk."
+        },
+        {
+          "date": "2018-07-10",
+          "url": "https://commons.wikimedia.org/wiki/File:Disappearing_Peaks_reflecting_in_Lake_Gunn_on_a_calm_winter_morning.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Disappearing_Peaks_reflecting_in_Lake_Gunn_on_a_calm_winter_morning.jpg/960px-Disappearing_Peaks_reflecting_in_Lake_Gunn_on_a_calm_winter_morning.jpg",
+          "sha256": "f325f2dfefe0a9053c37b03124db65823ff5b2afe7d0fbe7c7d918985db08dec",
+          "camera": {"latitude": -44.882917, "longitude": 168.095056},
+          "use": "Pseudopanax, public domain. Compare the continuous forest edge and the winter reflection of the Earl Mountains."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/551/",
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/fiordland/places/fiordland-national-park/things-to-do/tracks/lake-gunn-nature-walk/"
+      ],
+      "checks": [
+        "Compare the beech-forest layers and the moss and gravel contact against the Nature Walk references.",
+        "Check the forest trail and its continuity over 7.2 m and the forest-to-lake transition from the southern shore spur.",
+        "Compare the wooded shoreline and reflections on the winter surface, and inspect the water interface and inferred bed at the paired eastern stations."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "Tree anchors remain stable on the mapped route. Identifiable beech structure, trunk moss and the stony shore are missing or simplified. The winter reflection is partly obscured by foreground crowns, and the frame lacks mountain snow and low cloud. The inferred bed has little visible texture in either submerged render."
+      },
+      "evidence_gaps": [
+        "The moss image has no reported camera pose. The trail and shore-spur cameras follow the mapped route. The winter camera uses the photo geotag with an estimated lens, heading, time of morning and clear weather. Reflections in the photograph indicate calm water; the applied 0.2 m/s wind is an estimate.",
+        "The two photographs are pinned to the public 960 px renditions after the originals returned HTTP 429.",
+        "The paired water cameras use one inferred bed and solved water level. The capture has no local bathymetric survey, measured water level for the photo, measured optical profile or dated underwater photo. Bed material and aquatic cover remain unverified."
+      ]
+    },
     {"id": "whc-854", "continent": "Oceania", "partition": "holdout", "stratum": "Tropical island rainforest and freshwater lake margin", "name": "East Rennell", "countries": ["SB"], "latitude": -11.68333, "longitude": 160.33333, "source_id": "854"},
     {
       "id": "whc-145",

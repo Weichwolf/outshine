@@ -149,6 +149,8 @@ class VegetationCorpusTest(unittest.TestCase):
             "whc-1751": 4,
             "whc-1591": 2,
             "whc-368": 3,
+            "whc-486": 3,
+            "whc-551": 5,
         }
         sites = [site for site in load_holdout_anchors() if site["id"] in view_counts]
         self.assertEqual({site["id"] for site in sites}, view_counts.keys())
@@ -217,6 +219,22 @@ class VegetationCorpusTest(unittest.TestCase):
         self.assertLess(below["water_eye_offset_m"], 0)
         self.assertNotIn("coastal_surveys", config)
         self.assertTrue(config["source_pins"])
+
+    def test_lake_gunn_water_pair_shares_the_shore_and_view_direction(self):
+        site = next(row for row in load_holdout_anchors() if row["id"] == "whc-551")
+        (above, config), (below, _) = site_views(site, {})[-2:]
+        for field in (
+            "latitude",
+            "longitude",
+            "utc",
+            "heading_deg",
+            "pitch_deg",
+            "water_wind",
+        ):
+            self.assertEqual(above[field], below[field])
+        self.assertGreater(above["water_eye_offset_m"], 0)
+        self.assertLess(below["water_eye_offset_m"], 0)
+        self.assertNotIn("water_optics", config)
 
     def test_turquoise_bay_pairs_cameras_on_one_pinned_survey(self):
         site = next(row for row in load_holdout_anchors() if row["id"] == "whc-1369")

@@ -1139,6 +1139,96 @@
       "soc"
     ]
   },
+  "16265-5322": {
+    "sha256": "0083a60216e0e7736dd85a6293b67f6e7b94b23d7d1bfa1fcac892aa517c1e4c",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "16265-5323": {
+    "sha256": "8ec7f21c7bf8d1221ee82f04cebc7d06d42c19ad819d1a6302a765049fc9e552",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "16265-5324": {
+    "sha256": "f5ccd6800abd8a9ae4d435999532c5914a5d3b43fa7eb3acc15eb6743c7cf1e8",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "16266-5322": {
+    "sha256": "2a27ffa122a1cafc4d58d12d6ce3b8ff610ecd8e90b8c4bac22ef30865cd63a1",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "16266-5323": {
+    "sha256": "b0bfa2e15ac45995ede0f640813911d2b6b1e2d767fdaf9ffccaaf8a24c8f31c",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "16266-5324": {
+    "sha256": "8a4b65f4bc6254ab6cb3422dd32a7a3c9547b465c422f667bd371db91943dafb",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "16267-5322": {
+    "sha256": "9935700bcb400c9cda706fe31a4744b9d91109cd01862151b955cbd64e7f443c",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "16267-5323": {
+    "sha256": "221612f8c6edab1003bfb5d7ca5b83cd10646b0e0961e99c5c547c3ebfcacb18",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "16267-5324": {
+    "sha256": "53b0f9500203cc1d06be0362be8304ddc0c50b207b73a5cf8678c8e409b53a6d",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
   "16652-5917": {
     "sha256": "bc5799e04553f0470b2200a88dbc79d0b0831fc5da0a4b63920e8a0a972c43d6",
     "vrt_layers": [
@@ -1471,6 +1561,96 @@
   },
   "16955-6078": {
     "sha256": "4eb91a06254c7d196768a50d9de70e1900f026279f52c1fb8fe20c4e5ecb461f",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17403-6743": {
+    "sha256": "cd5b94d867652456dacdfeb3751dc4cdd1143fbfa7db50370bbb2eb02dbad6cf",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17403-6744": {
+    "sha256": "79dacb7d6975c18d34c5092bcdfca9e2c1f4483e964f05ff9f3158cd1f8f9a6b",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17403-6745": {
+    "sha256": "ecc3d923ce5953292fdcfbc56755b721dfff28ede46367a4367f78bd8e165b5c",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17404-6743": {
+    "sha256": "67dc007aed0a8fdc4c5b4e8f8540584e112780d86f7298af064cec1e53b5c963",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17404-6744": {
+    "sha256": "4a4f895b4fd2a3227aacd806f38efff8d2e94ef4a50546fc6df5eaaa6e5ecd2f",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17404-6745": {
+    "sha256": "4ebbdf50c4a7f1b9a8207069aac22d210a49f2ce019bd97ebd3a9b0b6cd7f7b3",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17405-6743": {
+    "sha256": "ab01743171043940f44999063c534643187d3fc2b453ac18465548184c8adf19",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17405-6744": {
+    "sha256": "41f910ec1f959fa47fbcd7d5754ef2e179185d4a787c87a2f295653c2cc8ec55",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17405-6745": {
+    "sha256": "8278cac431a86166c54422a857f2b5cce8b0f36911527620c06af3c3c464bdfb",
     "vrt_layers": [
       "cfvo",
       "clay",

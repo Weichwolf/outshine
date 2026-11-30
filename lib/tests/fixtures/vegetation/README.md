@@ -43,7 +43,7 @@ CC BY-SA 4.0. The manifest lists the dataset and source record identifiers.
 [UNESCO World Heritage List](https://data.unesco.org/explore/assets/whc001/)
 · [Data license](https://creativecommons.org/licenses/by-sa/4.0/)
 
-Build the atlas for the twenty-nine terrestrial and shore holdouts independently
+Build the atlas for the thirty-one terrestrial and shore holdouts independently
 of the development atlas. Add `--fetch` when populating the source cache.
 
 ```sh
@@ -56,6 +56,7 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.buil
   --holdout whc-145 --holdout whc-333 --holdout whc-1722 --holdout whc-1427 \
   --holdout whc-682 --holdout whc-494 \
   --holdout whc-1751 --holdout whc-1591 --holdout whc-186 --holdout whc-368 \
+  --holdout whc-486 --holdout whc-551 \
   --check-pins lib/tests/fixtures/vegetation/atlas-holdout-terrestrial-pins.json \
   --output build/vegetation-atlas/holdout-terrestrial
 nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
@@ -72,6 +73,7 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-holdout whc-682 --vegetation-holdout whc-494 \
   --vegetation-holdout whc-1751 --vegetation-holdout whc-1591 \
   --vegetation-holdout whc-186 --vegetation-holdout whc-368 \
+  --vegetation-holdout whc-486 --vegetation-holdout whc-551 \
   --vegetation-atlas build/vegetation-atlas/holdout-terrestrial --backend glsl
 ```
 
@@ -80,6 +82,10 @@ Add `--vegetation-walks` to render keyframes at the midpoint and end of each
 available pinned walk. The driver also renders the start if it differs from
 the origin camera. The route follows the solved path mesh and the keyframes
 reuse the same scene coordinates, inputs and camera orientation.
+
+The Lake Gunn east-shore pair uses the lake's solved water level and the
+inferred bed. The surface image and the mapped shoreline anchor the above-water
+comparison. The paired subsurface frame checks the renderer's water interface.
 
 North Turquoise Bay uses a pinned native 10 m bathymetry subset in local mean
 sea level. Its reference photo records include the direct image URL and digest.
