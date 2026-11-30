@@ -210,6 +210,19 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-okavango --backend glsl
 ```
 
+The Sundarbans holdout covers the mapped Katka footpath, exposed sediments and
+a water-relative pair on the East Sanctuary creek. The Camp camera uses ground
+support at the geotag of the boardwalk photograph.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-798 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-sundarbans-pins.json \
+  --output build/vegetation-atlas/holdout-sundarbans
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-798 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-sundarbans --backend glsl
+```
+
 The Calakmul, Skaftafell and Kinsakubaru holdouts share a separate atlas
 selection for seasonally dry tropical forest, glacial foreland and subtropical
 evergreen forest. Calakmul and Skaftafell include footpath walks. The mapped

@@ -786,7 +786,130 @@
         "The atlas has regional soil and satellite cover. A local geologic surface-form layer and a field inventory of pioneer vegetation are pending."
       ]
     },
-    {"id": "whc-798", "continent": "Asia", "partition": "holdout", "stratum": "Tidal mangrove and intertidal mud", "name": "The Sundarbans", "countries": ["BD"], "latitude": 21.839117666666667, "longitude": 89.47228266666666, "source_id": "798"},
+    {
+      "id": "whc-798",
+      "continent": "Asia",
+      "partition": "holdout",
+      "stratum": "Tidal mangrove and intertidal mud",
+      "name": "The Sundarbans",
+      "countries": [
+        "BD"
+      ],
+      "latitude": 21.839117666666667,
+      "longitude": 89.47228266666666,
+      "source_id": "798",
+      "capture": "holdout/sundarbans.json",
+      "views": [
+        "Sundarbans-KatkaCampForest",
+        "Sundarbans-KatkaGhat",
+        "Sundarbans-KatkaPath",
+        "Sundarbans-KatkaMudflat",
+        "Sundarbans-EastCreekAbove",
+        "Sundarbans-EastCreekBelow"
+      ],
+      "walk": "Sundarbans-KatkaWalk",
+      "reference_photos": [
+        {
+          "date": "2016-02-13",
+          "url": "https://commons.wikimedia.org/wiki/File:Kotka_Camp_Boardwalk_%2828063349840%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/6a/Kotka_Camp_Boardwalk_%2828063349840%29.jpg",
+          "sha256": "52bdcb4a802b543e01fd80122e79146b7a275c3edce7205fc13911e3678c0eeb",
+          "author": "David Stanley",
+          "license": "CC BY 2.0",
+          "camera": {
+            "latitude": 21.85811,
+            "longitude": 89.772289
+          },
+          "use": "Compare trunk spacing, canopy shade and dark forest floor beside the Katka Camp boardwalk."
+        },
+        {
+          "date": "2016-02-13",
+          "url": "https://commons.wikimedia.org/wiki/File:Kotka_Ghat_Beach_%2828275102861%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/49/Kotka_Ghat_Beach_%2828275102861%29.jpg",
+          "sha256": "86a19df6fa9cb27df4586124d774f47292a0344784966f250950c49ca19b4d55",
+          "author": "David Stanley",
+          "license": "CC BY 2.0",
+          "camera": {
+            "latitude": 21.853868,
+            "longitude": 89.771023
+          },
+          "use": "Compare the pale exposed sediment, narrow wrack bands, wooded margin and grey-brown tidal water at Katka Ghat."
+        },
+        {
+          "date": "2024-03-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Mangrove_tree_roots.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/70/Mangrove_tree_roots.jpg",
+          "sha256": "a82616b4973a5b1d83dae425da64a580eea8cd4759aa10b8cc0f91806350b554",
+          "author": "Hrihu Raiyan Khan",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 21.946,
+            "longitude": 89.79
+          },
+          "use": "Compare the dense upright aerial roots at a shaded tidal forest margin, the continuous crown above them and the change from forest to open water."
+        },
+        {
+          "date": "2017-10-13",
+          "url": "https://commons.wikimedia.org/wiki/File:Mangrove_palm%2C_Sundarbans_East_Wildlife_Sanctuary_01.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d6/Mangrove_palm%2C_Sundarbans_East_Wildlife_Sanctuary_01.jpg",
+          "sha256": "9f95715e813971699812741cc6d0d6a905e245ebaaf13b90f5426ea561db6e86",
+          "author": "AKM Emdadul Islam Bitu",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the low fans of pinnate Nypa fruticans leaves at the waterline at sanctuary scale."
+        },
+        {
+          "date": "2019-10-26",
+          "url": "https://commons.wikimedia.org/wiki/File:Kotka_sea_beach.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/12/Kotka_sea_beach.jpg",
+          "sha256": "5be1066ec6282a36a2a379db00c8ca04b46904708fd9cdf63ce17117abf74030",
+          "author": "Md. Rifat Hasan Jihan",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 21.858414,
+            "longitude": 89.806128
+          },
+          "use": "Compare low, sediment-colored surf in the same coastal area. The photograph shows Jamtola Beach."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/798/maps/",
+        "https://doi.org/10.1002/rse2.105",
+        "https://doi.org/10.3389/feart.2019.00211",
+        "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:823560-1",
+        "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:554266-1",
+        "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:668507-1"
+      ],
+      "habitat_observations": {
+        "source": "Rahman et al. (2019), Figure 1, Table 1 and classification results, Sundarbans East Wildlife Sanctuary",
+        "regional_species": [
+          "Heritiera fomes",
+          "Excoecaria agallocha",
+          "Sonneratia apetala"
+        ],
+        "mean_heritiera_canopy_height_m": 12.3,
+        "sediment_source": "Hale, Wilson and Bomer (2019), sediment grain size results and Figure 4, north-central Sundarbans",
+        "regional_platform_median_grain_size_um": [
+          15,
+          31
+        ]
+      },
+      "checks": [
+        "Compare the canopy, trunks and leaf litter from eye level near the Katka Camp boardwalk.",
+        "Verify the solved support and the visible soil and plant margins along the 8 m Katka footpath.",
+        "Compare the exposed Ghat and Katka sediments, wrack and the gradient into tidal water.",
+        "Compare the creek pair for continuity of the bank and roots through the waterline, bed detail and visibility in shallow water."
+      ],
+      "evidence_gaps": [
+        "The frozen map has no Katka Camp boardwalk. Camp uses ground support at the published horizontal position. The walk uses a separate mapped path.",
+        "The Ghat photo geotag is inside the frozen water polygon. The render is about 23 m away on its landward side. The Katka mudflat station uses the mapped bank near the historical geotag. Jamtola is coastal context.",
+        "The roots photo geotag is about 163 m landward of the mapped creek edge. The water pair uses a station near that edge and an estimated heading. The historical water levels, local bed and optical coefficients are unresolved.",
+        "The forest inventory supports sanctuary-scale composition. The sediment survey took place in a different catchment in the mangrove delta. The scenario uses the fitted coast surface and inferred bed."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The Katka footpath, intertidal views and East Sanctuary creek pair are pinned. Visual comparison is pending."
+      }
+    },
     {
       "id": "whc-1505",
       "continent": "Asia",

@@ -264,6 +264,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Habitate stützen den Vergleich von Bewuchs, Wasser und Sohlenmaterial.
   [Okavango Report Series 2, Ortsbeschreibungen in Abschnitt 4.2](https://the-eis.com/elibrary/sites/default/files/downloads/literature/Environmental%20Monitoring%20of%20Tsetse%20Fly%20Spraying%20Impacts%20in%20the%20Okavango%20Delta%202_2002.pdf)
 
+- **Mangroven und Gezeitensediment der Sundarbans**. Rahman et al. verbinden
+  Feldinventare mit Kronenhöhen und Vegetationskarten für das östliche
+  Schutzgebiet. Die Daten stützen den Vergleich von Uferzonen und
+  Beständen mit *Heritiera fomes*, *Excoecaria agallocha* und *Sonneratia apetala*.
+  Hale, Wilson und Bomer messen Korngröße und Schwebstofffracht in einem
+  weiter landeinwärts gelegenen Gezeitenarm. Ihre Ergebnisse geben den regionalen
+  Maßstab für Schlick und saisonal wechselnde Trübung.
+  [Rahman et al., Bestände im östlichen Schutzgebiet](https://doi.org/10.1002/rse2.105) ·
+  [Hale, Wilson und Bomer, Gezeitensediment](vegetation/wetlands/2019-hale-sundarbans-tidal-sediment.pdf)
+  ([Verlagsseite](https://doi.org/10.3389/feart.2019.00211), CC BY)
+
 - **Zwergstrauchheide in Sermermiut**. GEUS beschreibt für georeferenzierte
   Standorte trockene Zwergstrauchheide auf Fels, niedrige Weiden in
   Erosionsrinnen und nasses Grasland in Senken. Die Standorte dienen zum
