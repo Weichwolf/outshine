@@ -25,6 +25,7 @@ import shapely
 from outshine.places.sources import tile_geography
 from outshine.terrain.evaporite import EVAPORITE_UNIT
 from outshine.terrain.glacial_blocks import LETTERFRACK_GRANODIORITE
+from outshine.terrain.quartzite import BALDIM_NAMESPACE, BALDIM_SOURCE
 from outshine.terrain.sandstone import (
     KORBOUS_SANDSTONE_UNIT,
     SANDSTONE_UNIT,
@@ -284,6 +285,23 @@ KAKADU_GEOLOGY = {
     "bounds_wgs84": KAKADU_GEOLOGY_EXTENT.bounds,
 }
 GARIWERD_EXTENT = box(142.495, -37.175, 142.535, -37.145)
+BALDIM_EXTENT = box(-43.65, -19.45, -43.52, -19.34)
+BALDIM_GEOLOGY = {
+    "url": (
+        "https://geoportal.sgb.gov.br/server/rest/services/geologia/"
+        "litoestratigrafia_100000/MapServer/0/query?where=1%3D1"
+        "&geometry=-43.65,-19.45,-43.52,-19.34&geometryType=esriGeometryEnvelope"
+        "&spatialRel=esriSpatialRelIntersects&inSR=4326&outSR=4326"
+        "&geometryPrecision=6&maxAllowableOffset=0.000025&returnGeometry=true"
+        "&outFields=OBJECTID,SIGLA,NOME,LITOTIPOS,MAPA&orderByFields=OBJECTID&f=geojson"
+    ),
+    "metadata_url": "https://rigeo.sgb.gov.br/handle/doc/10915",
+    "release": "Carta geológica da folha Baldim SE.23-Z-C-III, 1:100,000",
+    "attribution": "Serviço Geológico do Brasil / CPRM, Tuller et al. (2010)",
+    "sha256": "d15089d03cd056e0ed7181adaa75b0cca51920a86ac21a7b226cb04f5f83b862",
+    "digest_input": "Sorted GeoJSON features without the response envelope",
+    "bounds_wgs84": BALDIM_EXTENT.bounds,
+}
 GARIWERD_GEOLOGY = {
     "url": (
         "https://gsv.vic.gov.au/web-mapping_vsdl/wfs?service=WFS&version=1.0.0"
@@ -1313,6 +1331,33 @@ def normalized_wfs_features(response):
     return json.dumps(features, sort_keys=True, separators=(",", ":")).encode()
 
 
+def baldim_geology(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(BALDIM_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+    path = pinned_source(
+        cache,
+        "sgb-baldim-100k-features.json",
+        BALDIM_GEOLOGY,
+        fetch,
+        normalize=normalized_wfs_features,
+    )
+    units, polygons = {}, []
+    for feature in json.loads(path.read_text()):
+        props = feature["properties"]
+        if props["MAPA"] != "Carta geológica da folha Baldim":
+            continue
+        symbol = props["SIGLA"]
+        polygon = shapely.make_valid(shape(feature["geometry"])).intersection(region)
+        if polygon.area:
+            units[symbol] = (props["NOME"], props["LITOTIPOS"])
+            polygons.append((polygon, symbol))
+    records, shapes = geology_records(units, polygons, BALDIM_NAMESPACE, offset, {})
+    return records, shapes, {BALDIM_SOURCE: BALDIM_GEOLOGY}
+
+
 def gariwerd_geology(cache, output, keys, fetch, offset):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(GARIWERD_EXTENT) for key in keys]
@@ -1658,14 +1703,14 @@ def build_tile(
     return name, {"sha256": digest, "worldcover": worldcover, "soil": soil, **flags}
 
 
-def covering_keys(positions):
+def covering_keys(positions, *, padding=1):
     return sorted(
         {
             ((x + dx) % (360 * TILES_PER_DEGREE), y + dy)
             for latitude, longitude in positions
             for (x, y), _ in (grid_cell(latitude, longitude),)
-            for dx in (-1, 0, 1)
-            for dy in (-1, 0, 1)
+            for dx in range(-padding, padding + 1)
+            for dy in range(-padding, padding + 1)
             if 0 <= y + dy < 180 * TILES_PER_DEGREE
         }
     )
@@ -1673,11 +1718,16 @@ def covering_keys(positions):
 
 def site_keys(sites):
     vienna = load_catalog()
-    return covering_keys(
-        (view["latitude"], view["longitude"])
-        for site in sites
-        for view, _ in site_views(site, vienna)
-    )
+    keys = set()
+    for site in sites:
+        positions = (
+            (view["latitude"], view["longitude"])
+            for view, _ in site_views(site, vienna)
+        )
+        keys.update(
+            covering_keys(positions, padding=site.get("atlas_padding_tiles", 1))
+        )
+    return sorted(keys)
 
 
 def pilot_keys():
@@ -1820,6 +1870,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology.extend(serra_shapes)
     geology_sources.update(serra_sources)
     rock_outcrops.extend(serra_outcrops)
+    baldim_records, baldim_shapes, baldim_sources = baldim_geology(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(baldim_records)
+    geology.extend(baldim_shapes)
+    geology_sources.update(baldim_sources)
     sand_deposits.extend(wadi_deposits)
     worldcover_index = worldcover_coverage(cache, keys, fetch)
     with ThreadPoolExecutor(max_workers=6) as pool:

@@ -38,6 +38,9 @@ uniform int terrainCoverMode;
 uniform vec2 landscapeBlend;
 uniform sampler2D terrainCover;
 uniform vec4 terrainTransform;
+uniform bool hasHorizonLandscape;
+uniform sampler2D horizonLandscape;
+uniform vec4 horizonLandscapeTransform;
 uniform bool hasLandscapeDetail;
 uniform sampler2D landscapeDetail;
 uniform vec4 landscapeDetailTransform;
@@ -465,6 +468,13 @@ void main(){
   if (terrainCoverMode==kLandscapeCover) {
     float regrowth = clamp(landscapeBlend.x*blendWeight+landscapeBlend.y,0.,1.);
     material.rgb=material.rgb*(1.-regrowth*coverage.a)+regrowth*coverage.rgb;
+  }
+  if (terrainCoverMode==kHorizonCover && hasHorizonLandscape) {
+    vec2 uv=(point.xy-horizonLandscapeTransform.xy)*horizonLandscapeTransform.zw;
+    if (all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.)))) {
+      vec4 landscape=texture(horizonLandscape,uv);
+      material.rgb=material.rgb*(1.-landscape.a)+landscape.rgb;
+    }
   }
   if (hasShoreSubstrate) {
     vec2 uv=(point.xy-shoreTransform.xy)*shoreTransform.zw;

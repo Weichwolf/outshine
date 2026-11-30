@@ -18,6 +18,12 @@ from outshine.terrain.ground_surface import at_grade_routes
 from outshine.terrain.mapped_scree import SCREE_BLENDS
 from outshine.terrain.native_tracks import NATIVE_ROAD
 from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
+from outshine.terrain.quartzite import (
+    BALDIM_SOURCE,
+    QUARTZITE_REACH_M,
+    QUARTZITE_UNITS,
+    quartzite_cover,
+)
 from outshine.vegetation import cerrado
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.eurasian_steppe import (
@@ -147,7 +153,7 @@ def reserved_routes(source, xy, pitch, bounds):
     return shapely.intersects_xy(occupied.buffer(padding), xy[:, 0], xy[:, 1])
 
 
-def landscape_cover(cover, eye, seed):
+def landscape_cover(cover, eye, seed, *, dem=None):
     if cover is None:
         return None
     if cover.steppe_ecoregion is not None:
@@ -163,7 +169,7 @@ def landscape_cover(cover, eye, seed):
     reach = LANDSCAPE_REACH_M / source.metres
     if cover.atlas.contains_ecoregions(
         np.r_[origin - reach, origin + reach], cerrado.OPEN_SAVANNA_REGIONS
-    ) and (savanna := cerrado_landscape(cover, seed)):
+    ) and (savanna := cerrado_landscape(cover, seed, dem=dem)):
         return savanna
     if not PATAGONIAN_COMMUNITIES.intersection(cover.atlas.community_indices):
         return None
@@ -199,31 +205,45 @@ def landscape_cover(cover, eye, seed):
     return LandscapeCover(pixels, transform)
 
 
-def cerrado_landscape(cover, seed):
-    coarse = cerrado_raster(cover, seed)
+def cerrado_landscape(cover, seed, *, dem=None):
+    atlas = cover.atlas
+    with_quartzite = (
+        dem is not None
+        and any(unit in atlas.geology_indices for unit in QUARTZITE_UNITS)
+        and BALDIM_SOURCE in atlas.manifest["sources"]
+    )
+    coarse = cerrado_raster(cover, seed, dem=dem if with_quartzite else None)
     if coarse is None:
         return None
     fine = cerrado_raster(cover, seed, detail=True)
+    materials = LANDSCAPE_MATERIALS | {"wetland", NATIVE_ROAD}
+    if with_quartzite:
+        materials |= {"distant terrain", "regional wood", "bare rock"}
     return LandscapeCover(
         *coarse,
-        LANDSCAPE_MATERIALS | {"wetland", NATIVE_ROAD},
+        materials,
         CoverDetail(*fine, (65.0, 92.0)) if fine is not None else None,
     )
 
 
-def cerrado_raster(cover, seed, *, detail=False):
-    window = (
-        raster_window(cover, "worldcover", reach_m=105, cells_per_degree=288_000)
-        if detail
-        else raster_window(cover, "worldcover")
-    )
+def cerrado_raster(cover, seed, *, detail=False, dem=None):
+    if detail:
+        window = raster_window(
+            cover, "worldcover", reach_m=105, cells_per_degree=288_000
+        )
+    elif dem is not None:
+        window = raster_window(
+            cover, "worldcover", reach_m=QUARTZITE_REACH_M, cells_per_degree=8000
+        )
+    else:
+        window = raster_window(cover, "worldcover")
     if window is None:
         return None
     points, _, transform = window
     xy = points.reshape(-1, 2)
-    land, regions = cover.land_cells(xy)
+    land, regions = cover.land_cells(xy, include_wood=dem is not None)
     planted = cerrado.open_savanna(land, regions)
-    if not planted.any():
+    if not planted.any() and dem is None:
         return None
     patch = cerrado.grass_patch(cover.source, xy[planted], seed)
     fraction = cerrado.grass_fraction(land[planted], patch)
@@ -242,6 +262,9 @@ def cerrado_raster(cover, seed, *, detail=False):
     colour = (fresh + straw * (dry - fresh)) * shade[:, None]
     fields = np.zeros((len(xy), 4))
     fields[planted] = np.column_stack((colour * weight[:, None], weight))
+    if dem is not None:
+        rows, rock = quartzite_cover(cover, dem, xy, land, seed)
+        fields[rows] = rock + fields[rows] * (1 - rock[:, 3:4])
     filtered = gaussian_filter(
         fields.reshape(*points.shape[:2], 4), (0.64, 0.64, 0), mode="constant"
     )

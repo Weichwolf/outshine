@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import numpy as np
+from outshine.terrain.quartzite import BALDIM_SOURCE, QUARTZITE_UNITS, quartzite_cover
 from outshine.vegetation import cerrado
 from outshine.vegetation.landscape_cover import landscape_cover
 from outshine.vegetation.open_cover import RegionalOpenCover
@@ -58,6 +59,36 @@ def sample_pixel(product, xy):
 
 
 class LandscapeCoverTest(unittest.TestCase):
+    def test_quartzite_exposure_requires_eligible_habitat_slope_and_mapped_bedrock(
+        self,
+    ):
+        source = SimpleNamespace(
+            lon=0.0, lat=0.0, metres=np.full(2, 111000), features=[]
+        )
+        atlas = SimpleNamespace(
+            geology_indices={QUARTZITE_UNITS[0]: 1},
+            manifest={
+                "sources": {BALDIM_SOURCE: {"bounds_wgs84": [-0.02, -0.02, 0.02, 0.02]}}
+            },
+            geology_cells=lambda lat, lon: np.where(lon * 111000 < 150, 1, 2),
+        )
+        cover = RegionalOpenCover(atlas, source, datetime(2026, 12, 27, tzinfo=UTC))
+        dem = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, **kwargs: (
+                802 + 0.8 * np.maximum(0, lon * 111000),
+                None,
+            )
+        )
+        xy = np.array([[-80, 0], [90, 0], [90, 0], [90, 0], [90, 0], [180, 0]])
+        rows, rgba = quartzite_cover(
+            cover, dem, xy, np.array([60, 30, 10, 80, 50, 30]), 2083
+        )
+        np.testing.assert_array_equal(rows, [0, 1, 2])
+        np.testing.assert_array_equal(rgba[0], np.zeros(4))
+        self.assertGreater(rgba[1, 3], rgba[2, 3])
+        self.assertGreater(rgba[2, 3], 0)
+        self.assertTrue(np.all(rgba[:, :3] <= rgba[:, 3:]))
+
     def test_cerrado_ground_keeps_cover_through_seasons(self):
         source = SimpleNamespace(
             lat=LATITUDE,

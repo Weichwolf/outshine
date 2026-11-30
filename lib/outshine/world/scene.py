@@ -86,6 +86,7 @@ from outshine.terrain.native_tracks import (
     refine_steppe_draw,
 )
 from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
+from outshine.terrain.quartzite import BALDIM_NAMESPACE
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
     SANDSTONE_RECIPES,
@@ -768,7 +769,8 @@ class ReferenceScene:
                     self.summit_atlas is not None,
                     sample
                     and sample.geology
-                    and sample.geology.map_unit not in BLANKET_PEAT,
+                    and sample.geology.map_unit not in BLANKET_PEAT
+                    and not sample.geology.map_unit.startswith(f"{BALDIM_NAMESPACE}:"),
                 )
             ),
             native_dirt=self.native_road_material in (EVAPORITE_ROAD, NATIVE_ROAD),
@@ -1781,7 +1783,9 @@ class ReferenceScene:
             bog = self.blanket_bog.landscape(self.canopy_seed)
             if bog is not None:
                 return bog
-        cover = landscape_cover(self.open_cover, self.eye, self.canopy_seed)
+        cover = landscape_cover(
+            self.open_cover, self.eye, self.canopy_seed, dem=self.transport.dem
+        )
         if cover is None and self.marsh_month is not None:
             features = regional_marsh_features(
                 self.source, self.transport, REGIONAL_MARSH_REACH_M

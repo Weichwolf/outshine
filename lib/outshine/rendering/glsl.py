@@ -147,6 +147,7 @@ LUNAR_SKY_TEXTURE_UNIT = 18
 LANDSCAPE_DETAIL_TEXTURE_UNIT = 19
 SPOTLIGHT_TEXTURE_UNIT = 20
 SPOTLIGHT_DEPTH_UNIT = 21
+HORIZON_LANDSCAPE_TEXTURE_UNIT = 22
 SPOTLIGHT_SHADOW_SIZE = 512
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
@@ -1331,10 +1332,17 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     )
     bed_map.repeat_x = bed_map.repeat_y = False
     terrain_maps = {HORIZON_COVER: cover_texture(ctx, world.terrain_cover)}
+    prog["hasHorizonLandscape"].value = False
+    prog["horizonLandscape"].value = HORIZON_LANDSCAPE_TEXTURE_UNIT
     prog["hasLandscapeDetail"].value = False
     prog["landscapeDetail"].value = LANDSCAPE_DETAIL_TEXTURE_UNIT
     if cover := world.landscape_cover:
         terrain_maps[LANDSCAPE_COVER] = (*cover_texture(ctx, cover), cover.materials)
+        if "distant terrain" in cover.materials:
+            texture, transform, _ = terrain_maps[LANDSCAPE_COVER]
+            texture.use(HORIZON_LANDSCAPE_TEXTURE_UNIT)
+            prog["hasHorizonLandscape"].value = True
+            prog["horizonLandscapeTransform"].value = transform
         if cover.detail is not None:
             landscape_detail, transform = cover_texture(ctx, cover.detail)
             landscape_detail.use(LANDSCAPE_DETAIL_TEXTURE_UNIT)

@@ -142,6 +142,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Bruniera und Groppo, Flora da Serra do Cipó](https://doi.org/10.11606/issn.2316-9052.v28i1p59-67) ·
   [Museo Noel Kempff Mercado, Feldführer Chiquitanía](https://www.cerradosdebolivia.museonoelkempff.org/docs/guia_darwin_plantas_cerrados_chiquitania.pdf)
 
+- **Quarzitrücken der Serra do Cipó**. Das Kartenblatt Baldim im
+  Maßstab 1:100.000 liefert die Grenzen der Galho-do-Miguel-Formation
+  und der quarzitischen Lithofazies der Macaúbas-Gruppe. Die Fotos und
+  Profile am Mirante do Bem und am Farofa-Wasserfall zeigen Felsbänder,
+  Bewuchs und die alluviale Talsohle. Hangneigung und Landbedeckung
+  steuern die prozedural geschätzte Felsexposition auf dem Geländemodell.
+  [Tuller et al., Kartenblatt Baldim](https://rigeo.sgb.gov.br/handle/doc/10915) ·
+  [GeoSGB-Vektordaten](https://geoportal.sgb.gov.br/server/rest/services/geologia/litoestratigrafia_100000/MapServer/0) ·
+  [Ruchkys et al., ICMBio 2025, Auszug](terrain/2025-icmbio-serra-do-cipo-excerpt.pdf) ([Original](https://www.gov.br/icmbio/pt-br/assuntos/centros-de-pesquisa/cavernas/publicacoes/20250127_tcce-ferropuro_cipo_montanhas-de-geodiversidade_web_compressed-1.pdf), Nachdruck mit Quellenangabe gemäß Impressum)
+
 - **Wasserpflanzen im Pantanal**. Pott und Kollegen verorten Pflanzeninventare
   im Acurizal-Altarm und in weiteren Auengewässern. Gewässertyp, Anschluss an
   den Fluss und Überflutung helfen bei der Auswahl von Schwimmblattpflanzen
