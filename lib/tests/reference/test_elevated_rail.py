@@ -9,6 +9,7 @@ from outshine.buildings.rail_station import StationHall
 from outshine.terrain.ground_surface import route_area
 from outshine.transport.bridges import WaterCrossing
 from outshine.transport.elevated_rail import draw_elevated_rail, plan_elevated_rail
+from outshine.transport.rail_deck_supports import FRAME_SPAN_M, support_footprints
 from outshine.transport.viaducts import SLAB_DEPTH
 from outshine.transport.water_span import WaterSpan
 from outshine.water.water_surface import WaterBody
@@ -18,6 +19,25 @@ from shapely.affinity import rotate
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_portal_frames_can_be_offset_without_increasing_their_span(self):
+        line = shapely.LineString([(-50, 0), (50, 0)])
+        floor = line.buffer(2.2, cap_style="flat")
+        blocked = shapely.box(-58, -1.5, 58, 14)
+        site = shapely.box(-60, -24, 60, 24)
+        empty = shapely.Polygon()
+        supports, _, headers = support_footprints(
+            floor, line, blocked, empty, (line,), frame_domain=site
+        )
+        self.assertTrue(headers)
+        self.assertTrue(shapely.disjoint(supports, blocked).all())
+        self.assertLessEqual(
+            max(header.area / 1.5 - 1.5 for header in headers), FRAME_SPAN_M
+        )
+        too_wide = shapely.box(-58, -1.5, 58, 19)
+        self.assertIsNone(
+            support_footprints(floor, line, too_wide, empty, (line,), frame_domain=site)
+        )
+
     def test_upper_rail_uses_paired_supports_outside_the_lower_train_space(self):
         subway = {"class": "transit", "subclass": "subway", "brunnel": "bridge"}
         lower_axis = shapely.LineString([(-55, 0), (55, 0)])
