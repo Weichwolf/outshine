@@ -281,7 +281,16 @@ def building_form(polygon, floor, roof, source, foundation, passages, wall, grou
 
 
 def building(
-    meshes, form, wall_top, grade, facade_view, neighbours, front=None, wall_ground=None
+    meshes,
+    form,
+    wall_top,
+    grade,
+    facade_view,
+    neighbours,
+    front=None,
+    wall_ground=None,
+    *,
+    rail_enclosure=False,
 ):
     if wall_top == form.top:
         for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):
@@ -330,6 +339,7 @@ def building(
             neighbours,
             form.foundation,
             grounded=form.minimum_height == 0,
+            bays=not rail_enclosure,
             wall=form.wall,
             front=front,
             street=has_street_storey(form) and wall_top - form.bottom > STREET_STOREY_M,
@@ -744,6 +754,7 @@ def ground_surfaces(
     surface_stations=None,
     surface_rail_routes=None,
     canopy_rails=(),
+    rail_enclosures=None,
     viaducts=(),
     blend_mineral_trails=False,
     native_dirt=False,
@@ -1288,6 +1299,7 @@ def ground_surfaces(
             outside_height=getattr(source, "rail_tunnel_height", None)
             or getattr(source, "covered_height", source.height),
             design_for=rail_design_for,
+            portal_enclosures=rail_enclosures,
         )
         for index, bed in revised_beds.items():
             surface_rails[index] = bed
@@ -2168,6 +2180,14 @@ def assemble(
         surface_stations=surface_stations,
         surface_rail_routes=surface_rail_routes,
         canopy_rails=tuple(canopy.rail_space for canopy in canopy_plans),
+        rail_enclosures={
+            form.polygon: form.top
+            for form, tags in zip(forms, form_tags, strict=True)
+            if form.foundation is not None
+            and form.station is None
+            and not form.passages
+            and tags.get("roof:shape", tags.get("roof_shape")) in (None, "flat")
+        },
         viaducts=(*viaducts, *meshes.road_bridges, *meshes.bridge_networks),
         blend_mineral_trails=blend_mineral_trails,
         native_dirt=native_dirt,
@@ -2271,6 +2291,9 @@ def assemble(
     rail_mesh = meshes.get("rail head")
     draw_platform_canopies(meshes, canopy_plans, extent, grade, rail_mesh)
     footprints = [form.polygon for form in forms]
+    portal_enclosures = {
+        footprint for tunnel in meshes.rail_tunnels for footprint in tunnel.enclosures
+    }
     eaves, roofs = plan_roofs(
         footprints,
         [form.bottom for form in forms],
@@ -2281,6 +2304,7 @@ def assemble(
                 form.foundation is not None
                 and not form.passages
                 and form.station is None
+                and form.polygon not in portal_enclosures
                 for form in forms
             ]
         ),
@@ -2313,8 +2337,12 @@ def assemble(
         [form.volumes(eave) for form, eave in zip(forms, eaves, strict=True)],
     )
     fronts = frontages(forms, neighbours, source.features, bodies, meshes, wall_ground)
+    for index, footprint in enumerate(footprints):
+        if footprint in portal_enclosures:
+            fronts.pop(index, None)
     pave_entrances(meshes, fronts)
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
+        rail_enclosure = form.polygon in portal_enclosures
         building(
             building_meshes,
             form,
@@ -2324,6 +2352,7 @@ def assemble(
             adjacent,
             fronts.get(index),
             wall_ground,
+            rail_enclosure=rail_enclosure,
         )
     for tower in towers.values():
         if extent.intersects(tower.outline):
