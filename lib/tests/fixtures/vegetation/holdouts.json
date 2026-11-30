@@ -1223,8 +1223,244 @@
         "The same-island canopy photo gives no confirmed Kinsakubaru location. The atlas supplies evergreen growth forms from the regional biome and uses WorldCover for forest extent. Local stem and fern inventories and gravel moisture measurements are unavailable."
       ]
     },
-    {"id": "whc-1342", "continent": "Asia", "partition": "holdout", "stratum": "Tropical hill forest and open montane patches", "name": "Western Ghats", "countries": ["IN"], "latitude": 11.505961538466668, "longitude": 76.23650997150769, "source_id": "1342"},
-    {"id": "whc-1685", "continent": "Asia", "partition": "holdout", "stratum": "Riparian woodland in an arid continental basin", "name": "Tugay forests of the Tigrovaya Balka Nature Reserve", "countries": ["TJ"], "latitude": 37.2047222222, "longitude": 68.3413888889, "source_id": "1685"},
+    {
+      "id": "whc-1342",
+      "continent": "Asia",
+      "partition": "holdout",
+      "stratum": "Tropical hill forest and open montane patches",
+      "name": "Western Ghats",
+      "countries": [
+        "IN"
+      ],
+      "latitude": 11.505961538466668,
+      "longitude": 76.23650997150769,
+      "source_id": "1342",
+      "capture": "holdout/eravikulam.json",
+      "views": [
+        "Eravikulam-RajamalaiRock",
+        "Eravikulam-RajamalaiGrass",
+        "Eravikulam-ParkRoad",
+        "Eravikulam-ParkFootway"
+      ],
+      "walk": "Eravikulam-ParkWalk",
+      "reference_photos": [
+        {
+          "date": "2016-01-05",
+          "url": "https://commons.wikimedia.org/wiki/File:Rajamalai_in_Eravikulam_National_Park.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/c6/Rajamalai_in_Eravikulam_National_Park.jpg",
+          "sha256": "163e934840bab0a0b497b5877775b1def9f60e4d07b9dbf95ecf2a4d42c269cb",
+          "author": "Harikrishnan S",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 10.1151,
+            "longitude": 77.0795
+          },
+          "use": "Compare exposed dark rock among scrub and straw-colored grasses and the wooded valleys below Rajamalai."
+        },
+        {
+          "date": "2016-01-05",
+          "url": "https://commons.wikimedia.org/wiki/File:Shola_grassland_at_Eravikulam_National_Park.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/69/Shola_grassland_at_Eravikulam_National_Park.jpg",
+          "sha256": "80d8eeaf7b48babe129df2c973ade9b31fd0d5c7827ab1639dd5ddf3c705142f",
+          "author": "Harikrishnan S",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 10.1151,
+            "longitude": 77.0795
+          },
+          "use": "Compare the tall grass foreground and the mosaic of forest patches and open slopes across Rajamalai."
+        },
+        {
+          "date": "2020-01-10",
+          "url": "https://commons.wikimedia.org/wiki/File:Eravikulam_National_Park_%2849444006652%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/60/Eravikulam_National_Park_%2849444006652%29.jpg",
+          "sha256": "74a02f00cf187cc451b3b83b314cbeca0488141381ff8b31bbad54a91a66a4a5",
+          "author": "Mike Prince",
+          "license": "CC BY 2.0",
+          "camera": {
+            "latitude": 10.142583,
+            "longitude": 77.036111
+          },
+          "use": "Compare the wooded gullies, scrub, grass and exposed rock near the park road."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1342/maps/",
+        "https://forest.kerala.gov.in/en/national-parks/",
+        "https://digitalrepository.wii.gov.in/items/5d605771-cd04-4f03-95a7-d2dc7505239e",
+        "https://doi.org/10.1016/0378-1127(94)90176-7",
+        "https://jtfs.frim.gov.my/jtfs/article/download/893/745/988"
+      ],
+      "habitat_observations": {
+        "source": "Wildlife Institute of India Eravikulam grassland inventory (1992–1996) and Jose et al. (1994)",
+        "grassland_examples": [
+          "Sehima nervosum",
+          "Heteropogon contortus",
+          "Chrysopogon zeylanicus"
+        ],
+        "structure": "Open montane grassland, exposed rock and woody patches in sheltered, moister depressions."
+      },
+      "checks": [
+        "Compare exposed rock color, slope cover, tussock height and the continuity of wooded hollows from Rajamalai.",
+        "Compare the cliff, shrub fringe and valley vegetation against the park-road photograph.",
+        "Check ground support and continuity of the nearby mapped footway over 8 m."
+      ],
+      "evidence_gaps": [
+        "The two Rajamalai photographs share a published geotag. The distinct headings are estimated from terrain and the images.",
+        "The park-road view uses the photo geotag and the nearby footway uses the frozen mapped geometry. The photographed tread surface and historical road edge dimensions are unresolved.",
+        "Field surveys constrain habitat structure at park scale. The photographs do not identify all plant taxa or exposed rock units at the camera stations."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The Rajamalai grassland, rock slope and park-road views are pinned. Visual comparison is pending."
+      }
+    },
+    {
+      "id": "whc-1685",
+      "continent": "Asia",
+      "partition": "holdout",
+      "stratum": "Riparian woodland in an arid continental basin",
+      "name": "Tugay forests of the Tigrovaya Balka Nature Reserve",
+      "countries": [
+        "TJ"
+      ],
+      "latitude": 37.2047222222,
+      "longitude": 68.3413888889,
+      "source_id": "1685",
+      "capture": "holdout/tigrovaya.json",
+      "views": [
+        "Tigrovaya-ReserveRoad",
+        "Tigrovaya-ReserveRoadMid",
+        "Tigrovaya-ReserveRoadEnd",
+        "Tigrovaya-DaryakulSlope",
+        "Tigrovaya-TugayFloodplain",
+        "Tigrovaya-SaltGround",
+        "Tigrovaya-ReedBank",
+        "Tigrovaya-ReedAbove",
+        "Tigrovaya-ReedBelow"
+      ],
+      "reference_photos": [
+        {
+          "date": "2026-04-12",
+          "url": "https://commons.wikimedia.org/wiki/File:Road_to_Tbalka.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b6/Road_to_Tbalka.jpg",
+          "sha256": "471cc17c31477f4c75be88dc8022cf602d740384b7bcb1e4e76765b22a2f5822",
+          "author": "Zolfeqar Fatihzadeh",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 37.260998,
+            "longitude": 68.428518
+          },
+          "use": "Compare the gravel tread, dry grass shoulders and scattered bushes along the reserve approach."
+        },
+        {
+          "date": "2026-04-12",
+          "url": "https://commons.wikimedia.org/wiki/File:Road_to_Tigrovaya_Balka_lake_view_from_Daryakul.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/12/Road_to_Tigrovaya_Balka_lake_view_from_Daryakul.jpg",
+          "sha256": "65ff4efeb13b137e7ea5136a8568bd47d26c8003b23ea5d5ad07ccde49264499",
+          "author": "Zolfeqar Fatihzadeh",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 37.270033,
+            "longitude": 68.438447
+          },
+          "use": "Compare dry grass tufts and shrubs on the Daryakul slope and wetland cover across the low ground."
+        },
+        {
+          "date": "2026-04-12",
+          "url": "https://commons.wikimedia.org/wiki/File:Riparian_forest.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/49/Riparian_forest.jpg",
+          "sha256": "f0fbf93cc1b05fac2b9e9029b6b7b925bcbbca8de9f4a57cc989667c7fd12676",
+          "author": "Zolfeqar Fatihzadeh",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 37.273117,
+            "longitude": 68.422687
+          },
+          "use": "Compare the separation between dry foreground, patchy tugay shrub cover and the greener riparian band beyond."
+        },
+        {
+          "date": "2026-04-12",
+          "url": "https://commons.wikimedia.org/wiki/File:Riparian_forest_2.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Riparian_forest_2.jpg",
+          "sha256": "1869b786bb5b4efdda6a03a27d89826b32f5cd996579955b3d5ad0f5815cb565",
+          "author": "Zolfeqar Fatihzadeh",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 37.273117,
+            "longitude": 68.422687
+          },
+          "use": "Compare irregular shrub profiles, spaces between stems and the lower grassy ground cover."
+        },
+        {
+          "date": "2026-04-13",
+          "url": "https://commons.wikimedia.org/wiki/File:Salt-affected_land_in_Tigrovaya_Balka_Nature_Reserve.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/57/Salt-affected_land_in_Tigrovaya_Balka_Nature_Reserve.jpg",
+          "sha256": "bf3bb4d2b28171d45825f1f538d9e77d58bf27ebd79261dd24804d189856cf6f",
+          "author": "Zolfeqar Fatihzadeh",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 37.367828,
+            "longitude": 68.482312
+          },
+          "use": "Compare the pale patchy salt crust between low vegetation and higher woody cover."
+        },
+        {
+          "date": "2026-04-12",
+          "url": "https://commons.wikimedia.org/wiki/File:Lake%2C_Canebrake_and_sky.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f8/Lake%2C_Canebrake_and_sky.jpg",
+          "sha256": "ddcadb7a341fa0cbd900d959e3f47fe184a87a7d0ec942316f669cd7141e9073",
+          "author": "Zolfeqar Fatihzadeh",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 37.304208,
+            "longitude": 68.511655
+          },
+          "use": "Compare the reed band, open water and wooded skyline at the geotagged bank."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1685/",
+        "https://whc.unesco.org/document/192674",
+        "https://whc.unesco.org/document/205760",
+        "https://doi.org/10.5586/asbp/191675",
+        "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:776822-1",
+        "https://powo.science.kew.org/taxon/323646-1",
+        "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:828206-1"
+      ],
+      "habitat_observations": {
+        "source": "Tigrovaya Balka nomination dossier, sections 2a and 5h, and Nowak et al. (2024)",
+        "tugay_species": [
+          "Populus pruinosa",
+          "Elaeagnus angustifolia",
+          "Tamarix ramosissima"
+        ],
+        "habitat_gradient": "Riparian forest, shrub and reed associations, with saline openings and dry sandy soils on the drier margins."
+      },
+      "movement": {
+        "support": "road",
+        "distance_m": 8,
+        "views": [
+          "Tigrovaya-ReserveRoad",
+          "Tigrovaya-ReserveRoadMid",
+          "Tigrovaya-ReserveRoadEnd"
+        ]
+      },
+      "checks": [
+        "Compare the mixed gravel and dry grass verge at three driving positions on the mapped reserve approach.",
+        "Compare the cover and spacing of tugay woody and herbaceous plants, and salt crust along the floodplain gradient.",
+        "Compare the reed-bank photograph with the rendered bank and check the water contact and submerged continuation from the paired eye levels."
+      ],
+      "evidence_gaps": [
+        "The photographed reserve approach has a gravel tread. The frozen minor-road centerline has no surface tag, and the scenario uses its solved default road support.",
+        "Photo geotags locate comparison stations. Camera headings are estimated from nearby mapped features and terrain. The salt-flat and reed-bank stations use photographs from the wider reserve landscape.",
+        "The reed pair uses the mapped water body near the photograph. Historical stage, camera-specific bathymetry, water chemistry and submerged vegetation were not measured."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The tugay slope, dry approach and near-shore water views are pinned. Visual comparison is pending."
+      }
+    },
     {
       "id": "whc-1013",
       "continent": "Asia",

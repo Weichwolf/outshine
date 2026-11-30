@@ -237,6 +237,26 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-great-himalaya --backend glsl
 ```
 
+Eravikulam samples the shola–grassland mosaic and exposed rock from the
+Rajamalai photo coordinates, with a walk on a mapped park footway.
+Tigrovaya Balka includes three stations on the reserve approach, floodplain
+and saline ground views, and a water-relative pair at the reed bank.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1342 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-eravikulam-pins.json \
+  --output build/vegetation-atlas/holdout-eravikulam
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1342 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-eravikulam --backend glsl
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1685 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-tigrovaya-pins.json \
+  --output build/vegetation-atlas/holdout-tigrovaya
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1685 \
+  --vegetation-atlas build/vegetation-atlas/holdout-tigrovaya --backend glsl
+```
+
 The Calakmul, Skaftafell and Kinsakubaru holdouts share a separate atlas
 selection for seasonally dry tropical forest, glacial foreland and subtropical
 evergreen forest. Calakmul and Skaftafell include footpath walks. The mapped

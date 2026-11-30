@@ -140,6 +140,8 @@ class VegetationCorpusTest(unittest.TestCase):
             "whc-937": 2,
             "whc-985": 2,
             "whc-1406": 6,
+            "whc-1342": 4,
+            "whc-1685": 9,
             "whc-447": 2,
             "whc-966": 3,
             "whc-1416": 4,

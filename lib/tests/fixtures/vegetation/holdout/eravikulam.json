@@ -1,0 +1,56 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2016-01-05T04:50:53Z",
+  "places": [
+    {
+      "id": "Eravikulam-RajamalaiRock",
+      "latitude": 10.1151,
+      "longitude": 77.0795,
+      "heading_deg": 208,
+      "pitch_deg": -12,
+      "support": "ground"
+    },
+    {
+      "id": "Eravikulam-RajamalaiGrass",
+      "latitude": 10.1151,
+      "longitude": 77.0795,
+      "heading_deg": 152,
+      "pitch_deg": -10,
+      "support": "ground",
+      "utc": "2016-01-05T05:46:54Z"
+    },
+    {
+      "id": "Eravikulam-ParkRoad",
+      "latitude": 10.142583,
+      "longitude": 77.036111,
+      "heading_deg": 125,
+      "pitch_deg": -10,
+      "support": "road",
+      "utc": "2020-01-10T04:42:00Z"
+    },
+    {
+      "id": "Eravikulam-ParkFootway",
+      "latitude": 10.14300892605,
+      "longitude": 77.036443948746,
+      "heading_deg": 310.42,
+      "pitch_deg": -10,
+      "support": "sidewalk",
+      "utc": "2020-01-10T04:42:00Z"
+    }
+  ],
+  "walks": {
+    "Eravikulam-ParkWalk": {
+      "origin": "Eravikulam-ParkFootway",
+      "station_offsets_m": [
+        0,
+        8
+      ],
+      "step_m": 0.5
+    }
+  },
+  "source_pins": "eravikulam-sources.json"
+}

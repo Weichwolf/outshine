@@ -1,0 +1,97 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2026-04-12T11:15:26Z",
+  "places": [
+    {
+      "id": "Tigrovaya-ReserveRoad",
+      "latitude": 37.26091491691,
+      "longitude": 68.428546157062,
+      "heading_deg": 74.84,
+      "pitch_deg": -10,
+      "support": "road"
+    },
+    {
+      "id": "Tigrovaya-ReserveRoadMid",
+      "latitude": 37.26091491691,
+      "longitude": 68.428546157062,
+      "heading_deg": 74.84,
+      "pitch_deg": -10,
+      "support": "road",
+      "offset_east_north_m": [
+        3.86086296,
+        1.04581891
+      ]
+    },
+    {
+      "id": "Tigrovaya-ReserveRoadEnd",
+      "latitude": 37.26091491691,
+      "longitude": 68.428546157062,
+      "heading_deg": 74.84,
+      "pitch_deg": -10,
+      "support": "road",
+      "offset_east_north_m": [
+        7.72172592,
+        2.09163782
+      ]
+    },
+    {
+      "id": "Tigrovaya-DaryakulSlope",
+      "latitude": 37.270033,
+      "longitude": 68.438447,
+      "heading_deg": 66,
+      "pitch_deg": -9,
+      "support": "ground",
+      "utc": "2026-04-12T10:33:03Z"
+    },
+    {
+      "id": "Tigrovaya-TugayFloodplain",
+      "latitude": 37.273117,
+      "longitude": 68.422687,
+      "heading_deg": 330,
+      "pitch_deg": -8,
+      "support": "ground",
+      "utc": "2026-04-12T10:42:41Z"
+    },
+    {
+      "id": "Tigrovaya-SaltGround",
+      "latitude": 37.367828,
+      "longitude": 68.482312,
+      "heading_deg": 245,
+      "pitch_deg": -14,
+      "support": "ground",
+      "utc": "2026-04-13T05:54:46Z"
+    },
+    {
+      "id": "Tigrovaya-ReedBank",
+      "latitude": 37.304208,
+      "longitude": 68.511655,
+      "heading_deg": 295,
+      "pitch_deg": -10,
+      "support": "ground",
+      "utc": "2026-04-12T09:01:25Z"
+    },
+    {
+      "id": "Tigrovaya-ReedAbove",
+      "latitude": 37.304289575,
+      "longitude": 68.511436481,
+      "heading_deg": 115,
+      "pitch_deg": -9,
+      "water_eye_offset_m": 0.55,
+      "utc": "2026-04-12T09:01:25Z"
+    },
+    {
+      "id": "Tigrovaya-ReedBelow",
+      "latitude": 37.304289575,
+      "longitude": 68.511436481,
+      "heading_deg": 115,
+      "pitch_deg": -24,
+      "water_eye_offset_m": -0.45,
+      "utc": "2026-04-12T09:01:25Z"
+    }
+  ],
+  "source_pins": "tigrovaya-sources.json"
+}

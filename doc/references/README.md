@@ -286,6 +286,23 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Parkinventar, Flora](https://greathimalayannationalpark.org/biodiveristy/flora-overview/) ·
   [Das et al., Wuchsformen nach Höhenstufe](https://doi.org/10.6165/tai.2020.65.154)
 
+- **Shola-Wald und Berggrasland in Eravikulam**. Das Feldinventar des
+  Wildlife Institute of India beschreibt die Gräser offener Berghänge und
+  Waldränder. Jose et al. vergleichen Boden, Feuchte und Bestandsstruktur
+  in geschützten Senken und an exponierten Hängen. Beide stützen die Wahl
+  von Wuchsformen und den Vergleich der Übergänge zwischen Gras, Wald und Fels.
+  [WII, Graslandinventar](https://digitalrepository.wii.gov.in/items/5d605771-cd04-4f03-95a7-d2dc7505239e) ·
+  [Jose et al., Vegetation und Böden](https://doi.org/10.1016/0378-1127(94)90176-7)
+
+- **Tugay-Auenwald und Salzböden in Tadschikistan**. Der Nominierungsbericht
+  beschreibt den Übergang von Pappeln, Tamarisken und Röhricht zu offenen
+  Salzböden und trockenen Sandflächen. Die Vegetationsaufnahmen von Nowak
+  et al. stützen die regionalen Pflanzengesellschaften und die Wahl von
+  *Populus pruinosa*, *Elaeagnus angustifolia* und *Tamarix ramosissima*.
+  [Nominierungsbericht, Abschnitte 2a und 5h](https://whc.unesco.org/document/192674) ·
+  [Nowak et al., Vegetationstypen](vegetation/ecography/2024-nowak-tajikistan-vegetation-types.pdf)
+  ([Verlagsseite](https://doi.org/10.5586/asbp/191675), CC BY)
+
 - **Zwergstrauchheide in Sermermiut**. GEUS beschreibt für georeferenzierte
   Standorte trockene Zwergstrauchheide auf Fels, niedrige Weiden in
   Erosionsrinnen und nasses Grasland in Senken. Die Standorte dienen zum
