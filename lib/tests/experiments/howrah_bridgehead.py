@@ -11,7 +11,12 @@ from outshine.terrain.ground_surface import route_area
 from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.road_bridge_networks import face_height, surface_overlay
 from outshine.transport.road_bridges import BridgeGround
-from outshine.transport.road_grades import GRADE_LIMITS, carriageway_width
+from outshine.transport.road_cut import fit_road_cut
+from outshine.transport.road_grades import (
+    GRADE_LIMITS,
+    SHOULDER_GRADE,
+    carriageway_width,
+)
 from outshine.transport.route_tiles import geography
 from outshine.transport.stacked_bridge_approaches import _anchor_cuts
 from outshine.transport.viaducts import SLAB_DEPTH
@@ -88,6 +93,24 @@ def _lower_road(source, way_id, upper_area, ground, recipe):
     ), crossing
 
 
+def _cut_reservations(source, recipe):
+    replaced = set(recipe["lower_way_ids"])
+    for path in source.road_bridge_graph.paths:
+        kind = path.attributes.kind
+        if (
+            path.source[1] in replaced
+            or path.attributes.domain[1] != 0
+            or kind not in GRADE_LIMITS
+        ):
+            continue
+        xy = source.metric(
+            *np.asarray([geography(node.point) for node in path.nodes]).T
+        )
+        tags = dict(path.attributes.tags) | {"class": kind}
+        yield route_area(shapely.LineString(xy), carriageway_width(tags))
+    yield from (shape for layer, shape, _ in source.features if layer == "building")
+
+
 def fit_west_bridgehead(source_cache):
     catalog = json.loads((FIXTURES / "cases.json").read_text())
     fixture = json.loads((FIXTURES / "howrah-cantilever.json").read_text())
@@ -125,7 +148,7 @@ def fit_west_bridgehead(source_cache):
     result = fit_stacked_road_profiles(roads, contacts, ground, source)
     if result is None:
         raise ValueError("no feasible west bridgehead fit")
-    return result, roads, contacts
+    return result, roads, contacts, ground, source, recipe
 
 
 if __name__ == "__main__":
@@ -134,7 +157,21 @@ if __name__ == "__main__":
         "--source-cache", type=Path, default=Path("build/reference-sources")
     )
     options = parser.parse_args()
-    surfaces, _, openings = fit_west_bridgehead(options.source_cache)
+    surfaces, _, openings, ground, source, recipe = fit_west_bridgehead(
+        options.source_cache
+    )
+    cut = fit_road_cut(
+        ground,
+        surfaces[1:],
+        reach_m=recipe["shoulder_reach_m"],
+        max_grade=SHOULDER_GRADE,
+        protected=shapely.union_all(list(_cut_reservations(source, recipe))),
+    )
+    if cut is None:
+        raise SystemExit("no feasible shared road cut")
+    print(
+        f"Shared cut: {cut.footprint.area:.1f} m², {len(cut.soil.triangles)} soil faces"
+    )
     for opening in openings:
         high, low = surfaces[opening.upper], surfaces[opening.lower]
         xy, a, b = surface_overlay(high, low, opening.footprint)
