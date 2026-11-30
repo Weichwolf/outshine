@@ -367,6 +367,7 @@ class ReferenceScene:
             lower_context=lambda: self.source.road_bridge_context[1],
             suspension_designs=self.source.suspension_designs,
             datum=self.source.datum,
+            project=self.source.metric,
         )
         water = shapely.union_all(
             [

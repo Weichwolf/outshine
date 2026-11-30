@@ -3,6 +3,20 @@
   "source_manifest": "cases.json",
   "contexts": [
     {
+      "id": "as-hong-kong-ma-wan-viaduct-context",
+      "for_cases": ["as-hong-kong-tsing-ma-1", "as-hong-kong-tsing-ma-2"],
+      "at": [22.34804107, 114.06296254],
+      "radius_m": 430,
+      "tiles": ["12/3345/1786", "12/3345/1787", "14/13382/7147", "14/13382/7148", "14/13383/7147", "14/13383/7148"],
+      "source_receipts": [
+        {"tile": [14, 13382, 7147], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13382/7147.pbf", "sha256": "ab42b76c803266bbc1ef08c8244b999c4433411fe1985efb4e29b080ef9e1867"},
+        {"tile": [14, 13382, 7148], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13382/7148.pbf", "sha256": "0bffaeca6a27cbf5697ca3ab7e85fc6bd54b0cea9e669f73816c3e8a8898542d"}
+      ],
+      "design_fixture": "tsing-ma-suspension.json",
+      "utc": "2026-10-16T02:45:00+00:00",
+      "checks": ["both road levels and both tracks cross the shared outline boundary at continuous elevation", "all five intermediate piers meet the terrain and clear mapped lower corridors", "retain the shared levels on the dry side without the suspension outline"]
+    },
+    {
       "id": "oc-otira-rail-portal-context",
       "for_cases": ["oc-otira-viaduct-1", "oc-otira-viaduct-2"],
       "tiles": ["12/3999/2588", "12/3999/2589", "12/4000/2589", "14/15999/10355", "14/15999/10356", "14/15999/10357", "14/15999/10358", "14/15999/10359", "14/16000/10359"],

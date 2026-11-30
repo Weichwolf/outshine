@@ -19,15 +19,35 @@
       "hanger_pitch_m": 18,
       "tower_width_m": 6,
       "minimum_deck_underside_elevation_m": 62,
+      "concrete_approaches": [
+        {
+          "osm_way": {
+            "id": 636356919,
+            "version": 7,
+            "tags": {"layer": "2", "man_made": "bridge"}
+          },
+          "piers_lon_lat": [
+            [114.05914683, 22.34648338],
+            [114.05988545, 22.34692786],
+            [114.06065241, 22.34728423],
+            [114.0614649, 22.34759356],
+            [114.06214627, 22.34780651]
+          ],
+          "pier_radius_m": 2.6
+        }
+      ],
       "references": [
         "https://www.openstreetmap.org/way/635348630/history/11",
+        "https://www.openstreetmap.org/way/636356919/history/7",
         "https://www.hyd.gov.hk/en/information_corner/hyd_factsheets/doc/e_Tsing_Ma_Bridge.pdf",
+        "https://www.hyd.gov.hk/en/information_corner/hyd_factsheets/doc/e_Kap_Shui_Mun_Bridge.pdf",
         "https://www.mardep.gov.hk/filemanager/en/share/aboutus/pdf/pac/pac_m101215.pdf"
       ]
     }
   ],
   "dimensions": {
     "documented_m": {"spans": [495, 1377, 288], "tower_base_to_saddle": 206, "cable_diameter": 1.1, "typical_deck_segment": 36, "physical_underbridge_clearance": 62},
-    "inferred": "Align the spans to the center of the full OSM outline. Apply the reported physical clearance at the local reference sea level, without a tidal correction. Saddle and anchorage elevations, sag, cable spacing and tower width approximate the reference elevation within the local terrain datum. Use two hanger stations per typical deck segment."
+    "inferred": "Align the spans to the center of the full OSM outline. Apply the reported physical clearance at the local reference sea level, without a tidal correction. Saddle and anchorage elevations, sag, cable spacing and tower width approximate the reference elevation within the local terrain datum. Use two hanger stations per typical deck segment.",
+    "western_approach": "The Ma Wan Viaduct is 503 m long with six concrete spans. Keep the two traffic levels at the modeled suspension-deck elevations. Approximate five intermediate pier positions from the outline and move their bases clear of lower roads and buildings. Exact pier locations and the profile to the next bridge are unverified."
   }
 }
