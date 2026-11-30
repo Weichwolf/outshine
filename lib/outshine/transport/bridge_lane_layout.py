@@ -1,17 +1,92 @@
-"""Lay out evidenced lanes inside a documented bridge carriageway."""
+"""Lay out lane markings along fitted bridge carriageways."""
 
 from collections import defaultdict
 
 import numpy as np
 import shapely
+from shapely.ops import substring
+
+from outshine.terrain.ground_surface import (
+    MARKED_GROUND_LANE_WIDTH_M,
+    carriageway_material,
+    mapped_lane_count,
+)
 
 from .balanced_cantilever import deck_band
+from .route_class import route_class
 
 MINIMUM_LANE_WIDTH_M = 2.75
 EDGE_PAINT_INSET_M = 0.20
 PAINT_WIDTH_M = 0.12
 DASH_M = 3.0
 DASH_PITCH_M = 9.0
+
+
+def paint_stripes(line, phase=None):
+    if phase is None:
+        return [line.buffer(PAINT_WIDTH_M / 2, cap_style="flat")]
+    return [
+        substring(line, max(0, start), min(start + DASH_M, line.length)).buffer(
+            PAINT_WIDTH_M / 2, cap_style="flat"
+        )
+        for start in np.arange(-phase, line.length, DASH_PITCH_M)
+        if start + DASH_M > 0
+    ]
+
+
+class BridgeRoadPaint:
+    def __init__(self, roads):
+        self.index = shapely.STRtree([axis for axis, _ in roads])
+        self.properties = tuple(tags for _, tags in roads)
+
+    def carriageway(self, axis, kind, width, deck, *, fitted_axis=None):
+        rows = [
+            self.properties[i]
+            for i in self.index.query(axis, predicate="covers")
+            if route_class(self.properties[i]) == kind
+            and self.index.geometries[i].intersection(deck).length > 0
+        ]
+        if not rows or any(
+            tags.get("oneway") not in (1, -1, "yes", "1", "-1")
+            or tags.get("lane_markings") in (0, "0", "no", "false")
+            or carriageway_material(tags) != "road"
+            for tags in rows
+        ):
+            return None
+        counts = {count for tags in rows if (count := mapped_lane_count(tags))}
+        count = 1
+        if len(counts) == 1:
+            (count,) = counts
+        elif not counts:
+            nominal = MARKED_GROUND_LANE_WIDTH_M.get(kind)
+            if nominal is None:
+                return None
+            count = max(1, int(width / nominal))
+        count = count if width / count >= MINIMUM_LANE_WIDTH_M else 1
+        course = axis if fitted_axis is None else fitted_axis
+        edge = width / 2 - EDGE_PAINT_INSET_M
+        paint = []
+        separators = np.linspace(-width / 2, width / 2, count + 1)[1:-1]
+        for offset in (-edge, edge, *separators):
+            for line in shapely.get_parts(course.offset_curve(offset, quad_segs=2)):
+                if line.length == 0:
+                    continue
+                phase = (
+                    None
+                    if abs(offset) == edge
+                    else course.project(shapely.Point(line.coords[0])) % DASH_PITCH_M
+                )
+                paint.extend(paint_stripes(line, phase))
+        return shapely.union_all(paint).intersection(deck)
+
+    def mapped_deck(self, routes, footprint, span_length):
+        paint = [
+            self.carriageway(axis, kind, width, footprint)
+            for axis, mode, width, kind in routes
+            if mode == "road" and axis.intersection(footprint).length > span_length / 2
+        ]
+        result = shapely.union_all(paint)
+        return None if result.is_empty else result
 
 
 def _flow(line, tags, span, footprint):

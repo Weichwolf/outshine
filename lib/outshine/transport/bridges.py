@@ -31,7 +31,7 @@ from outshine.transport.bridge_junctions import (
     bridge_routes,
     route_with_banks,
 )
-from outshine.transport.bridge_lane_layout import mapped_deck_lanes
+from outshine.transport.bridge_lane_layout import BridgeRoadPaint, mapped_deck_lanes
 from outshine.transport.bridge_truss import draw_open_truss
 from outshine.transport.bridgehead_recipe import BridgeheadRecipe
 from outshine.transport.passage_pavement import MAXIMUM_GRADE
@@ -459,7 +459,9 @@ def _mapped_walk_span(footprint, routes, other_modes, landings, water, height):
     return line, fitted[1]
 
 
-def _axis_spans(features, outlines, extent, water, height, exclude, owned, topology):
+def _axis_spans(
+    features, outlines, extent, water, height, exclude, owned, topology, paint_layers
+):
     endpoints, routes = topology
     walk_materials = bridge_path_materials(features)
     ferry_routes = shapely.STRtree(
@@ -507,7 +509,9 @@ def _axis_spans(features, outlines, extent, water, height, exclude, owned, topol
                     pavement = route_area(axis, width)
             if road and span.length < 0.95 * line.length:
                 continue
-            grade_limit = GRADE_LIMITS[kind] if road else MAXIMUM_GRADE
+            grade_limit = (
+                GRADE_LIMITS.get(kind, GRADE_LIMITS["minor"]) if road else MAXIMUM_GRADE
+            )
             if (
                 footprint.geom_type != "Polygon"
                 or not extent.covers(footprint)
@@ -528,6 +532,11 @@ def _axis_spans(features, outlines, extent, water, height, exclude, owned, topol
                 walk_surfaces=()
                 if road
                 else ((walk_materials[level, line], footprint),),
+                road_paint=paint_layers[level].carriageway(
+                    line, kind, width, pavement, fitted_axis=axis
+                )
+                if road and level in paint_layers
+                else None,
             )
 
 
@@ -643,7 +652,7 @@ def plan_water_crossings(
                 continue
             routes[level].append(geom)
             if kind in ROAD_WIDTH and kind != "path":
-                lanes[level].append((geom, prop))
+                lanes[level].extend((line, prop) for line in shapely.get_parts(geom))
             elif kind == "path" and prop.get("subclass") == "cycleway":
                 cycleways[level].append(geom)
             elif (
@@ -656,6 +665,7 @@ def plan_water_crossings(
                 sidewalks[level].extend(
                     (line, path_material(prop)) for line in shapely.get_parts(geom)
                 )
+    paint_layers = {level: BridgeRoadPaint(rows) for level, rows in lanes.items()}
     topology = bridge_routes(features)
     endpoints, bridge_axes = topology
     occupied = defaultdict(list)
@@ -822,6 +832,13 @@ def plan_water_crossings(
                         and lane_space.intersection(walking).area < 1e-6
                     ):
                         paved, paint = paved.union(lane_space), markings
+        if (
+            stairs is None
+            and cantilever is None
+            and not paved.is_empty
+            and (layer_paint := paint_layers.get(level)) is not None
+        ):
+            paint = layer_paint.mapped_deck(axes, paved, span.length)
         yield WaterCrossing(
             footprint,
             span,
@@ -852,6 +869,7 @@ def plan_water_crossings(
         exclude,
         owned,
         topology,
+        paint_layers,
     )
 
 
