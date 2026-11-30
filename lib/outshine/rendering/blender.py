@@ -928,7 +928,9 @@ def upload(
     else:
         mesh.from_pydata(vertices, [], faces)
     if ground_blend is not None:
-        data = ground_blend[used] if array_mesh else ground_blend
+        data = np.asarray(ground_blend)
+        if array_mesh:
+            data = data[used]
         fields = (
             (("ground blend", data),)
             if data.ndim == 1
