@@ -11,8 +11,13 @@ For shared surface layers, choose matched close and oblique views of wet
 natural rock, damp masonry or concrete next to a used route, and a dry or
 bare control. Record which relief, exposed stone, thin cover and rooted
 plants the dated photographs support. Include a short movement or tile-edge
-view where attachment or material transitions matter. Reserve independent
-holdouts for acceptance in [#2225](https://github.com/Weichwolf/outshine/issues/2225).
+view that crosses a change in support or detail. Pin camera, source and recipe
+versions, weather, exposure and seed for matching EEVEE and GLSL views. Check
+that a dry/wet scenario pair changes surface response at the same cover
+locations. For the built case record the support IDs, contact tolerance and
+which path, opening or drainage reservations must stay clear. Record dominant
+silhouette or contact defects before assessing fine material and cover.
+Reserve independent holdouts for acceptance in [#2225](https://github.com/Weichwolf/outshine/issues/2225).
 [Surface and vegetation layers](../../../../doc/references/procedural/outshine-generation.md#surface-and-vegetation-layers)
 
 Capture pin files record unavailable horizon DEM tiles as `null`. The

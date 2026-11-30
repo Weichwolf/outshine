@@ -64,7 +64,7 @@ abutment carry growth while its maintained deck and drainage remain usable.
 Structural condition remains a separate input. The proposed field is
 `colonization_susceptibility` in the range 0–1. Coordinate its representation
 and granularity with the infrastructure package through the shared PR workflow.
-[Interface proposal in #2090](https://github.com/Weichwolf/outshine/issues/2090#issuecomment-7291438764)
+[Interface review #2580](https://github.com/Weichwolf/outshine/pull/2580)
 
 Derive conservative default coverage, size and seasonal ranges from climate,
 elevation and water regime. Refine them with regional ecoregions, geology and
@@ -74,12 +74,56 @@ forms where the evidence supports only a habitat and named taxa when supported.
 Blend environmental gradients at their physical scale. Preserve real
 construction, erosion and water boundaries where the source supports them.
 
-Anchor patches and individuals to stable world or surface coordinates. Reuse
-the same coverage and physical scale when detail changes between material
-response, relief and geometry. Check close views, motion and tile overlap in
-both EEVEE and GLSL. Start with Silfra basalt, a damp retaining wall next to a
-used route and a dry rock control. Pin dated references and leave the final
-holdouts independent.
+### Surface handoff
+
+- **Identity and contact.** Identify each solved support by its stable
+  semantic surface ID and return contact position in metres, outward normal
+  and substrate recipe ID. Preserve the identity and local coordinates across
+  camera origins, overlapping tiles and retessellation. A wall, a bridge
+  underside and the ground below are distinct supports. Attach patches or
+  individuals to the declared support and resolve the contact on its solved
+  geometry. Use the producer's contact tolerance and record it in the case.
+- **Suitability and restrictions.** Resolve a local susceptibility override
+  first, then a versioned material default, then a conservative habitat
+  fallback when the exposed support and its use are known. Zero means
+  explicitly unsuitable. Missing values remain identifiable as inferred.
+  Preserve reserved pedestrian, vehicle, opening and drainage volumes as hard
+  constraints. Ordinary traffic and maintenance can also limit density
+  outside those reserves. Rooted growth requires rooting material or a
+  suitable crevice. The fallback for unknown finish permits sparse thin cover
+  where use and exposure allow it. Where clearance is unknown, retain the
+  clearway for growth that would obstruct it.
+- **Site conditions and weather.** Build persistent coverage from recurring
+  moisture, drainage, shade, season and disturbance. Resolve current surface
+  wetness from the scenario and apply it to reflectance, roughness and water
+  response. Use the same placements and coverage identities when changing
+  weather at a fixed site and season. Both renderers consume the same
+  surface response and scene-linear lighting inputs with declared exposure.
+
+### Composition acceptance
+
+Start with Silfra basalt, a damp retaining wall beside a used route and a
+dry rock control. Pin the reference date, source versions, recipe versions,
+seed, camera or route, weather and exposure. Record observed and inferred
+features at the scale each photo supports. Inspect silhouette, slopes,
+contacts and access first. Then inspect the grain and transitions of bare
+substrate, stone, lichen, moss and vegetation. Keep a case open when the
+dominant visible form or contact still fails the reference.
+
+Use matching EEVEE and GLSL cameras for eye-level, oblique and moving
+views. Include a dry/wet pair and a tile or detail boundary. For water
+cases, add paired above- and below-water views. Look for sliding cover,
+floating plants, repeating motifs and abrupt changes in coverage or
+shadow. Keep the same anchors and physical scale from material detail
+through relief to geometry. Use a targeted Cycles frame when light or
+material response is the disputed cause. Preserve independent holdouts.
+
+The native device check uses accepted scenes at the selected A18 Pro
+profile. Record the visual verdict, frame-time p50 and p99, and peak
+physical memory for the complete scene during walking, driving and tile
+transitions. State the profile and workloads alongside the results.
+[Visual acceptance #2084](https://github.com/Weichwolf/outshine/issues/2084)
+· [Device acceptance #1960](https://github.com/Weichwolf/outshine/issues/1960)
 
 [Worldwide environment #2225](https://github.com/Weichwolf/outshine/issues/2225)
 · [Shared coordination #2090](https://github.com/Weichwolf/outshine/issues/2090)
