@@ -38,6 +38,7 @@ from outshine.transport.source_attributes import (
 )
 from outshine.transport.suspension_bridges import suspension_designs_by_outline
 from outshine.transport.viaduct_tracks import canonical_viaduct_tracks
+from outshine.transport.water_span import water_bridge_profiles_by_outline
 
 from .rail_tunnel_elevation import load_elevation_samples
 from .road_terrain import (
@@ -91,6 +92,7 @@ class LocalScene:
         buried_rails=(),
         suspension_designs=(),
         transport_attributes=(),
+        water_bridge_profiles=(),
     ):
         self.lat, self.lon = place["latitude"], place["longitude"]
         self.metres = metres_at(self.lat)
@@ -102,6 +104,9 @@ class LocalScene:
         self.indoor_routes = tuple(indoor_routes)
         self.buried_rails = tuple(buried_rails)
         self.suspension_designs = suspension_designs_by_outline(suspension_designs)
+        self.water_bridge_profiles = water_bridge_profiles_by_outline(
+            water_bridge_profiles
+        )
         self._transport_attributes = transport_attributes_by_id(transport_attributes)
         self._tunnel_receipts = {}
         self.detail_receipts = terrain_detail_sources(detail_tiles, Path(cache), pins)

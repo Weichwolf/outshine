@@ -2035,7 +2035,13 @@ def assemble(
     if crossings is None:
         span_water = shapely.union_all([body.footprint for body, _ in water])
         crossings = list(
-            plan_water_crossings(source.features, extent, span_water, bridge_height)
+            plan_water_crossings(
+                source.features,
+                extent,
+                span_water,
+                bridge_height,
+                profiles=getattr(source, "water_bridge_profiles", None),
+            )
         )
     stacked = [
         deck

@@ -330,7 +330,7 @@ def align_walkway_profiles(features, decks, water):
                     replace(
                         deck.span,
                         elevation=float(span.height(deck.span.origin)),
-                        grade=float(span.grade * along),
+                        grade=float(span.grade_at(deck.span.origin) * along),
                     )
                 )
         result.append(replace(deck, span=nearby[0]) if len(nearby) == 1 else deck)

@@ -7,6 +7,7 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import lattice
 from outshine.transport.bridges import (
     WaterCrossing,
+    draw_water_crossings,
     guard_segments,
     plan_water_crossings,
 )
@@ -14,13 +15,56 @@ from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.tram_rails import RAIL_HEAD_RISE_M, RAIL_HEAD_WIDTH_M
 from outshine.transport.water_span import WaterSpan
 from outshine.water.water_surface import WaterBody
-from outshine.world.mesh import assemble
+from outshine.world.mesh import Meshes, assemble
 from outshine.world.regional import TerrainSeam
 from outshine.world.scene import support_height
+from shapely.affinity import rotate
 from shapely.geometry import LineString, MultiLineString, Polygon, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_profiled_bridge_emits_camber_between_unchanged_bank_seats(self):
+        outline, axis, river = (
+            rotate(geometry, 27, origin=(0, 0))
+            for geometry in (
+                box(-50, -7, 50, 7),
+                LineString([(-50, 0), (50, 0)]),
+                box(-40, -60, 40, 60),
+            )
+        )
+        direction = np.asarray(axis.coords)[1] / 50
+        tags = {"brunnel": "bridge", "layer": 1}
+        features = [
+            ("transportation", outline, tags | {"class": "bridge", "id": 72}),
+            ("transportation", axis, tags | {"class": "primary"}),
+        ]
+        height = lambda xy: 8.0 + 0.006 * (xy @ direction)
+        domain = box(-80, -80, 80, 80)
+        [crossing] = plan_water_crossings(
+            features, domain, river, height, profiles={72: (0.05, 150)}
+        )
+        span = crossing.span
+        ends = np.asarray(axis.coords)
+        np.testing.assert_allclose(span.height(ends), height(ends))
+        self.assertGreater(span.height(np.zeros(2)), 10.0)
+        self.assertAlmostEqual(span.grade_at(span.origin), 0.05)
+        self.assertAlmostEqual(
+            span.grade_at(span.origin + span.direction * span.length), -0.05
+        )
+
+        mesh = Meshes()
+        draw_water_crossings(mesh, (crossing,), river, height)
+        xy = np.linspace(-49.99, 49.99, 801)[:, None] * direction
+        road = indexed_surface_elevations(mesh["road"])(xy)
+        vertices, faces = map(np.asarray, mesh["bridge deck"])
+        depth = span.height(vertices[:, :2]) - vertices[:, 2]
+        soffit = np.isclose(depth[faces], crossing.thickness, rtol=0, atol=1e-8).all(
+            axis=1
+        )
+        underside = indexed_surface_elevations((vertices, faces[soffit]))(xy)
+        np.testing.assert_allclose(road, span.height(xy), rtol=0, atol=0.00501)
+        np.testing.assert_allclose(road - underside, crossing.thickness)
+
     def test_mapped_stair_flights_raise_the_central_landing_over_water(self):
         water = box(-10, -80, 10, 80)
         walking = {"class": "path", "subclass": "footway", "surface": "paved"}
