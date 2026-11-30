@@ -42,6 +42,33 @@ def inferred_depth(body, distance):
     return np.minimum(0.30 * distance, 7.0)
 
 
+def bed_contact_height(source, bodies, structures, terrain):
+    covered = [
+        body
+        for body in bodies
+        if structures.dwithin(body.footprint, BED_PROFILE_REACH_M)
+    ]
+    if not covered:
+        return terrain
+    footprints = [body.footprint for body in covered]
+    coast = shapely.union_all(footprints).boundary
+    index = shapely.STRtree(footprints)
+
+    def height(xy):
+        ground = np.asarray(terrain(xy), dtype=float).copy()
+        points = shapely.points(xy)
+        samples, owners = index.query(points, predicate="covered_by")
+        for i in np.unique(owners):
+            rows = samples[owners == i]
+            body = covered[i]
+            distance = shapely.distance(points[rows], coast)
+            bed = body.heights(source, xy[rows]) - inferred_depth(body, distance)
+            np.fmin.at(ground, rows, bed)
+        return ground
+
+    return height
+
+
 def shallow_still_water_weight(body, eye):
     """Fade inferred above-water beds as the camera leaves the shore."""
     if (

@@ -190,6 +190,7 @@ from outshine.transport.viaduct_excavation import (
 from outshine.transport.viaduct_stairs import draw_viaduct_stair, plan_viaduct_stairs
 from outshine.transport.viaducts import Viaduct, carried_clearance, draw_viaduct
 from outshine.water.shore_grade import SHORE_REACH_M, bridge_revetments, shore_grade
+from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import (
     clipped_water,
     maximum_water_height,
@@ -2607,16 +2608,27 @@ def assemble(
             )
             for c in crossings
         ]
+    shapely.prepare(crossing_space)
+    crossing_water = shapely.union_all(
+        [
+            body.footprint
+            for body in water_plan
+            if crossing_space.intersects(body.footprint)
+        ]
+    )
     bridges = draw_water_crossings(
         meshes,
         crossings,
-        bodies,
+        crossing_water,
         bridge_height,
         approaches,
         walk_edges=walk_edges,
         deck_limits=deck_limits,
         deck_contacts=deck_contacts,
         cantilever_banks=cantilever_banks,
+        footing_height=bed_contact_height(
+            source, water_plan, crossing_space, bridge_height
+        ),
     )
     for head in meshes.water_bridgeheads:
         draw_bridgehead(meshes, head, extent)
