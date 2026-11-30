@@ -37,6 +37,7 @@ from outshine.materials.palette import (
     GROUND_BLENDS,
     LANDSCAPE_BLEND,
     METALLIC,
+    STONE_MOSS_RGB,
     SURFACES,
     WATER_IOR,
     WATER_MATERIALS,
@@ -103,6 +104,7 @@ from outshine.terrain.sandstone import (
     bedding_phase,
     bedding_projection,
 )
+from outshine.terrain.stone_cover import STONE_COVER
 from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
@@ -960,6 +962,7 @@ def draw_surfaces(
         shore = SHORE_SUBSTRATE in terrain and base in terrain[SHORE_SUBSTRATE][2]
         prog["hasShoreSubstrate"].value = shore
         prog["hasGroundBlend"].value = target is not None
+        prog["surfaceColonization"].value = target == STONE_COVER
         prog["hasDetail"].value = detail is not None
         prog["detailFadeM"].value = FINE_DETAIL_FADE_M.get(detail, 0.0)
         prog["detailVaried"].value = detail in VARIED_DETAILS
@@ -983,11 +986,13 @@ def draw_surfaces(
         if target is not None:
             prog["overlayFadeM"].value = FINE_DETAIL_FADE_M.get(overlay, 0.0)
             prog["overlayScale"].value = surface_detail_scale(overlay, target)
-            prog["overlayColour"].value = SURFACES[target][0]
-            prog["overlayTint"].value = surface_detail_tint(overlay, target) or (
-                1,
-                1,
-                1,
+            overlay_colour, overlay_roughness = SURFACES[target]
+            prog["overlayColour"].value = overlay_colour
+            prog["overlayRoughness"].value = overlay_roughness
+            prog["overlayTint"].value = (
+                STONE_MOSS_RGB
+                if target == STONE_COVER
+                else surface_detail_tint(overlay, target) or (1, 1, 1)
             )
             prog["overlayVaried"].value = overlay in VARIED_DETAILS
             if overlay in VARIED_DETAILS:

@@ -23,9 +23,11 @@ uniform float barkBoxBlend;
 uniform bool hasDetail;
 uniform bool planarDetail;
 uniform bool hasGroundBlend;
+uniform bool surfaceColonization;
 uniform sampler2D overlayMap;
 uniform sampler2D shoreMap;
 uniform vec3 overlayColour;
+uniform float overlayRoughness;
 uniform vec3 overlayScale;
 uniform vec3 overlayTint;
 uniform float overlayFadeM;
@@ -467,12 +469,19 @@ void main(){
         overlayBroadUv = detailCoordinates(objectNormal,overlayBroad);
       }
       vec4 overlay = filterFineDetail(texture(overlayMap,overlayUv/overlayScale.x), overlayFadeM);
-      float broad = texture(overlayMap,overlayBroadUv/overlayScale.y).a;
-      float weight = pow(smoothstep(0.,1.,blendWeight),1.35 - .70 * overlay.a);
-      vec3 albedo = overlayColour * overlay.r * (1.68 + .64 * broad) *
-                    mix(vec3(1.),overlayTint,overlay.a);
-      material = mix(material,vec4(albedo,overlay.g),weight);
-      height = mix(height,(overlay.b-.5) * overlayScale.z,weight);
+      if (surfaceColonization) {
+        float weight = smoothstep(0.,1.,blendWeight) * overlay.a;
+        vec3 albedo = mix(overlayColour, overlayTint, overlay.g) * (2. * overlay.r);
+        material = mix(material, vec4(albedo, overlayRoughness), weight);
+        height += (overlay.b - .5) * overlayScale.z * weight;
+      } else {
+        float broad = texture(overlayMap,overlayBroadUv/overlayScale.y).a;
+        float weight = pow(smoothstep(0.,1.,blendWeight),1.35 - .70 * overlay.a);
+        vec3 albedo = overlayColour * overlay.r * (1.68 + .64 * broad) *
+                      mix(vec3(1.),overlayTint,overlay.a);
+        material = mix(material,vec4(albedo,overlay.g),weight);
+        height = mix(height,(overlay.b-.5) * overlayScale.z,weight);
+      }
     }
     n=bumpNormal(n,dx,dy,height);
   }

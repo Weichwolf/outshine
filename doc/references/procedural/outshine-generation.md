@@ -110,6 +110,13 @@ contacts and access first. Then inspect the grain and transitions of bare
 substrate, stone, lichen, moss and vegetation. Keep a case open when the
 dominant visible form or contact still fails the reference.
 
+Give natural surfaces observable structure at the scale of their formation.
+Use geometry for breaks, silhouettes and relief that casts readable shadows.
+Use material detail for finer grains, crusts and small surface relief.
+Check both at walking height in grazing light. Preserve naturally smooth
+exceptions where evidenced and allow broad planar finishes on suitable
+engineered surfaces. Keep substrate detail visible between colonies.
+
 Use matching EEVEE and GLSL cameras for eye-level, oblique and moving
 views. Include a dry/wet pair and a tile or detail boundary. For water
 cases, add paired above- and below-water views. Look for sliding cover,

@@ -18,6 +18,7 @@ from outshine.terrain.sandstone import (
     SERRA_SANDSTONE_DETAIL,
     WADI_FRACTURE_DETAIL,
 )
+from outshine.terrain.stone_cover import STONE_COVER
 from outshine.terrain.volcanic import (
     BASALT_BANK,
     PAHOEHOE_DETAIL,
@@ -41,6 +42,7 @@ VARIED_DETAILS = frozenset(
         SALT_ROAD,
         VOLCANIC_GRAVEL_DETAIL,
         BASALT_BANK,
+        STONE_COVER,
         PAHOEHOE_DETAIL,
         BED_MATERIAL,
         "rail ballast",

@@ -39,6 +39,7 @@ from outshine.materials.palette import (
     GROUND_BLENDS,
     LANDSCAPE_BLEND,
     METALLIC,
+    STONE_MOSS_RGB,
     SURFACES,
     WATER_IOR,
     WATER_MATERIALS,
@@ -126,6 +127,7 @@ from outshine.terrain.sandstone import (
     bedding_phase,
     bedding_projection,
 )
+from outshine.terrain.stone_cover import STONE_COVER
 from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
@@ -364,17 +366,68 @@ def detail_nodes(material, name, colour, surface):
     )
 
 
+def blend_stone_cover(material, edge, colour, roughness, height):
+    nodes = material.node_tree.nodes
+    link = material.node_tree.links.new
+    detail, _ = detail_texels(material, STONE_COVER)
+    channels = nodes.new("ShaderNodeSeparateColor")
+    link(detail.outputs["Color"], channels.inputs[0])
+    weight = nodes.new("ShaderNodeMath")
+    weight.operation = "MULTIPLY"
+    link(edge, weight.inputs[0])
+    link(detail.outputs["Alpha"], weight.inputs[1])
+    pigment = nodes.new("ShaderNodeMixRGB")
+    pigment.inputs[1].default_value = (*SURFACES[STONE_COVER][0], 1)
+    pigment.inputs[2].default_value = (*STONE_MOSS_RGB, 1)
+    link(channels.outputs["Green"], pigment.inputs[0])
+    brightness = nodes.new("ShaderNodeMath")
+    brightness.operation = "MULTIPLY"
+    brightness.inputs[1].default_value = 2
+    link(channels.outputs["Red"], brightness.inputs[0])
+    albedo = nodes.new("ShaderNodeVectorMath")
+    albedo.operation = "SCALE"
+    link(pigment.outputs[0], albedo.inputs[0])
+    link(brightness.outputs[0], albedo.inputs["Scale"])
+    reflectance = nodes.new("ShaderNodeMixRGB")
+    link(weight.outputs[0], reflectance.inputs[0])
+    link(colour, reflectance.inputs[1])
+    link(albedo.outputs["Vector"], reflectance.inputs[2])
+    surface_roughness = nodes.new("ShaderNodeMix")
+    surface_roughness.data_type = "FLOAT"
+    link(weight.outputs[0], surface_roughness.inputs[0])
+    link(roughness, surface_roughness.inputs[2])
+    surface_roughness.inputs[3].default_value = SURFACES[STONE_COVER][1]
+    relief = nodes.new("ShaderNodeMath")
+    relief.operation = "MULTIPLY_ADD"
+    relief.inputs[1].default_value = detail_scale(STONE_COVER)[2]
+    relief.inputs[2].default_value = -0.5 * relief.inputs[1].default_value
+    link(channels.outputs["Blue"], relief.inputs[0])
+    combined_height = nodes.new("ShaderNodeMath")
+    combined_height.operation = "MULTIPLY_ADD"
+    link(relief.outputs[0], combined_height.inputs[0])
+    link(weight.outputs[0], combined_height.inputs[1])
+    link(height, combined_height.inputs[2])
+    return (
+        reflectance.outputs[0],
+        surface_roughness.outputs[0],
+        combined_height.outputs[0],
+        edge,
+    )
+
+
 def blend_ground(material, target, colour, roughness, height):
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
-    ground, ground_roughness, ground_height, variation = detail_nodes(
-        material, SURFACE_DETAIL[target], SURFACES[target][0], target
-    )
     mask = nodes.new("ShaderNodeAttribute")
     mask.attribute_name = "ground blend"
     edge = nodes.new("ShaderNodeMapRange")
     edge.interpolation_type = "SMOOTHSTEP"
     link(mask.outputs["Fac"], edge.inputs["Value"])
+    if target == STONE_COVER:
+        return blend_stone_cover(material, edge.outputs[0], colour, roughness, height)
+    ground, ground_roughness, ground_height, variation = detail_nodes(
+        material, SURFACE_DETAIL[target], SURFACES[target][0], target
+    )
     exponent = nodes.new("ShaderNodeMath")
     exponent.operation = "MULTIPLY_ADD"
     link(variation, exponent.inputs[0])

@@ -65,6 +65,7 @@ from outshine.terrain.sandstone import (
     WADI_SANDSTONE_BLOCK,
     WADI_SANDSTONE_DETAIL,
 )
+from outshine.terrain.stone_cover import SHORE_STONE_BASES, STONE_COVER
 from outshine.terrain.volcanic import (
     BASALT_BANK,
     BASALT_BANK_BASES,
@@ -119,6 +120,7 @@ DETAIL_SCALES = {
     SALT_ROAD: (5.83, 49.2, 0.072),
     VOLCANIC_GRAVEL_DETAIL: (3.92, 34.7, 0.028),
     BASALT_BANK: (6.37, 29.1, 0.18),
+    STONE_COVER: (6.37, 29.1, 0.085),
     PAHOEHOE_DETAIL: (4.20, 42.9, 0.102),
     "sidewalk concrete": (2.67, 33.2, 0.012),
     "vault brick": (2.56, 23.0, 0.007),
@@ -249,6 +251,7 @@ SURFACE_DETAIL = {
     BASALT_GROUND: VOLCANIC_GRAVEL_DETAIL,
     BASALT_TREAD: VOLCANIC_GRAVEL_DETAIL,
     BASALT_BANK: BASALT_BANK,
+    STONE_COVER: STONE_COVER,
     LAVA_BLOCK: "granodiorite",
     LIMESTONE_GLADES: LIMESTONE_GLADES,
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
@@ -401,7 +404,7 @@ SURFACE_DETAIL.update(
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
-        for mixed, base in BASALT_BANK_BASES.items()
+        for mixed, base in (BASALT_BANK_BASES | SHORE_STONE_BASES).items()
         if base in SURFACE_DETAIL
     }
 )
@@ -616,11 +619,7 @@ def volcanic_gravel(rng, fine, grain, patches):
     return tint, roughness, height, macro
 
 
-def jointed_basalt(rng, fine, grain, patches):
-    joints = weathered_joints(rng, fine, (((48, 11), 1.0), ((14, 37), 0.64)))
-    relief = np.tanh(0.80 * noise(rng, (23, 39)) + 0.42 * noise(rng, 10))
-    chips, _, chip_height, *_ = angular_chips(rng, 34)
-    chips *= np.clip(0.29 + 0.55 * noise(rng, 14) + 0.34 * joints, 0, 1)
+def stone_colonies(rng, fine, grain, joints=0.0, relief=0.0):
     moss_signal = (
         0.61 * noise(rng, 30) + 0.28 * noise(rng, 8) + 0.19 * joints - 0.11 * relief
     )
@@ -629,13 +628,24 @@ def jointed_basalt(rng, fine, grain, patches):
     lichen = np.clip((colony - 0.49) / 0.24, 0, 1) * (1 - 0.88 * moss)
     areoles = np.clip(0.61 + 0.22 * noise(rng, 1.6) + 0.12 * fine, 0.13, 1)
     shoots = np.clip(0.51 + 0.28 * noise(rng, 2.1) + 0.09 * fine, 0, 1)
+    height = 0.028 * moss**1.4 + 0.0055 * moss * shoots + 0.0011 * lichen * areoles
+    return moss, lichen, areoles, shoots, height
+
+
+def jointed_basalt(rng, fine, grain, patches):
+    joints = weathered_joints(rng, fine, (((48, 11), 1.0), ((14, 37), 0.64)))
+    relief = np.tanh(0.80 * noise(rng, (23, 39)) + 0.42 * noise(rng, 10))
+    chips, _, chip_height, *_ = angular_chips(rng, 34)
+    chips *= np.clip(0.29 + 0.55 * noise(rng, 14) + 0.34 * joints, 0, 1)
+    moss, lichen, areoles, shoots, growth_height = stone_colonies(
+        rng, fine, grain, joints, relief
+    )
     pits = np.clip(-fine - 1.04, 0, 1.2)
     tint = 0.83 + 0.21 * relief + 0.09 * patches - 0.42 * joints
     tint += 1.12 * lichen * areoles + 0.32 * moss * shoots
     tint += 0.22 * chips - 0.09 * pits + 0.052 * grain
     roughness = 0.88 + 0.072 * lichen + 0.105 * moss + 0.067 * joints
-    height = 0.029 * relief - 0.030 * joints + 0.028 * moss**1.4
-    height += moss * (0.0055 * shoots) + 0.0011 * lichen * areoles
+    height = 0.029 * relief - 0.030 * joints + growth_height
     height += chips * (0.007 + 0.022 * chip_height) - 0.0034 * pits + 0.0014 * grain
     return tint, roughness, height, 0.04 + 0.93 * moss
 
@@ -888,6 +898,7 @@ def ground_detail(name):
         CYPRESS_LITTER,
         SERRA_SANDSTONE_DETAIL,
         BASALT_BANK,
+        STONE_COVER,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -957,6 +968,12 @@ def ground_detail(name):
         tint, roughness, height, macro = volcanic_gravel(rng, fine, grain, patches)
     elif name == BASALT_BANK:
         tint, roughness, height, macro = jointed_basalt(rng, fine, grain, patches)
+    elif name == STONE_COVER:
+        moss, lichen, areoles, shoots, height = stone_colonies(rng, fine, grain)
+        macro = np.maximum(moss, 0.60 * lichen)
+        # The cover blend reads the green channel as the moss colour fraction.
+        roughness = moss / np.maximum(0.04, moss + lichen)
+        tint = 0.64 + 0.42 * (areoles * (1 - roughness) + roughness * shoots)
     elif name == PAHOEHOE_DETAIL:
         tint, roughness, height, macro = folded_lava(rng, fine, grain)
     elif name == "terrazzo":

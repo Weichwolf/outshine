@@ -52,6 +52,11 @@ from outshine.terrain.sandstone import (
     bedding_projection,
     sandstone_weights,
 )
+from outshine.terrain.stone_cover import (
+    SHORE_STONE_SURFACES,
+    STONE_COVER,
+    shore_stone_weights,
+)
 from outshine.terrain.volcanic import (
     PAHOEHOE_DETAIL,
     PAHOEHOE_FORM,
@@ -60,6 +65,7 @@ from outshine.terrain.volcanic import (
     coherent_lava_footprint,
 )
 from outshine.water.optics import BED_MATERIAL
+from outshine.water.shore_grade import ShoreGrade, ShoreProtection
 from outshine.world.dry_pan import DryPan
 from outshine.world.mesh import Meshes
 from outshine.world.sand_deposits import regional_sand
@@ -104,6 +110,26 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_shore_stone_cover_uses_solved_water_and_preserves_base_detail(self):
+        body = SimpleNamespace(heights=lambda source, xy: np.full(len(xy), 7.0))
+        shore = ShoreGrade(
+            (body,), (LineString([(-20, 1), (20, 1)]),), ShoreProtection(shapely.Polygon())
+        )
+        points = np.array(
+            [(0, 1, 6.8), (0, 1, 7.1), (0, 1, 8.5), (0, 1, 10.5), (0, 12, 7.1)]
+        )
+        weight = shore_stone_weights(shore, None, points, 0.8)
+        np.testing.assert_array_equal(weight[[0, 3, 4]], 0)
+        self.assertAlmostEqual(weight[1], 0.8)
+        self.assertTrue(0 < weight[2] < weight[1])
+        self.assertNotIn("bridge deck", SHORE_STONE_SURFACES)
+        for base, mixed in SHORE_STONE_SURFACES.items():
+            self.assertEqual(SURFACE_DETAIL[mixed], SURFACE_DETAIL[base])
+            self.assertEqual(GROUND_BLENDS[mixed], STONE_COVER)
+        cover = ground_detail(STONE_COVER)
+        self.assertTrue(np.any(cover[:, :, 3] == 0))
+        self.assertTrue(np.any(cover[:, :, 3] > 0.7))
+
     def test_glacial_blocks_keep_mapped_roads_and_water_clear(self):
         surfaces = Meshes()
         surfaces["ground"] = ground(-23, 23)
