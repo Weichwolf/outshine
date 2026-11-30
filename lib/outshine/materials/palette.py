@@ -6,6 +6,8 @@ from outshine.materials.aeolian_sand import (
     SAND_PARENT_BLENDS,
     SAND_PROFILES,
     SAND_RUT_BASES,
+    SAND_VEGETATION_BASES,
+    SAND_VEGETATION_BLENDS,
     SAND_WEAR_MATERIALS,
     WADI_REGOLITH,
 )
@@ -363,6 +365,7 @@ for _, sandstone_surfaces in SANDSTONE_RECIPES.values():
         {mixed: SURFACES[base] for base, mixed in sandstone_surfaces.items()}
     )
 SURFACES.update({mixed: SURFACES[base] for mixed, base in SAND_PARENT_BASES.items()})
+SURFACES.update({mixed: SURFACES[base] for mixed, base in SAND_VEGETATION_BASES.items()})
 for profile in SAND_PROFILES.values():
     if mixed := SAND_BED_MATERIALS.get(profile.sand):
         SURFACES[mixed] = SURFACES[BED_MATERIAL]
@@ -410,6 +413,7 @@ GROUND_BLENDS = {
     **MINERAL_ROAD_BLENDS,
     **{rutted: SAND_WEAR_MATERIALS[sand] for rutted, sand in SAND_RUT_BASES.items()},
     **SAND_PARENT_BLENDS,
+    **SAND_VEGETATION_BLENDS,
     **SAND_BED_BLENDS,
     **SANDSTONE_BLENDS,
     **EVAPORITE_BLENDS,

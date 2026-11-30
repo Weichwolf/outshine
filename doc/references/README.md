@@ -561,13 +561,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Die Nahaufnahme des NPS aus White Sands zeigt wechselnde Rippelabstände,
   Verzweigungen und glattere Bereiche. Sie dient der Kalibrierung der
   Rippelform. Die Auckland-Aufnahme zeigt Ablagerungen und Strandsäume in
-  Karekare aus der Luft und dient der Prüfung großräumiger Unterschiede.
+  Karekare aus der Luft. Der Begleittext belegt schwarzen Eisensand und
+  lückigen Grasbewuchs auf den Vordünen. Die Strandaufnahme von 2010 dient
+  dem Vergleich von Sandfarbe und Feuchtesaum auf Augenhöhe. Die Fotos
+  geben keine Messwerte für Reflektanz oder Gezeitenstand vor.
   [Namib-Sandmeer](https://whc.unesco.org/uploads/nominations/1430.pdf) ·
   [IUCN-Evaluierung Lençóis Maranhenses](https://whc.unesco.org/document/208457) ·
   [Twomey et al.](https://opg.optica.org/ao/abstract.cfm?uri=ao-25-3-431) ·
   [NPS-Kartierung White Sands](https://irma.nps.gov/DataStore/Reference/Profile/2253430) ·
   [NPS-Rippelaufnahme, 2011](https://npgallery.nps.gov/AssetDetail/fea4a9f4-155d-451f-677f-79d82b5e112e) ·
   [Auckland Council, Karekare, 2019](https://www.tiakitamakimakaurau.nz/discover-tamaki-makaurau/learn-about-your-area/bfa-karekare-dunes/) ·
+  [Karekare Beach, 2010](https://commons.wikimedia.org/wiki/File:Karekare_Beach_in_2010.jpg) ·
   [Dickinson, Sigatoka](https://www.sciencedirect.com/science/article/pii/0037073868900316)
 
 - **Quarzsand und klares Wasser auf K’gari**. Queensland Parks

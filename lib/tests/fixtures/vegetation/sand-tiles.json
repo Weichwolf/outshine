@@ -9,5 +9,16 @@
       "https://whc.unesco.org/en/tentativelists/1375/",
       "https://www.sciencedirect.com/science/article/pii/0037073868900316"
     ]
+  },
+  {
+    "profile": "coastal-ironsand",
+    "tiles": [[14, 16132, 10005], [14, 16132, 10006]],
+    "landcover_ids": [6881286982],
+    "provenance": [
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/16132/10005.pbf",
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/16132/10006.pbf",
+      "https://www.tiakitamakimakaurau.nz/discover-tamaki-makaurau/learn-about-your-area/bfa-karekare-dunes/",
+      "https://commons.wikimedia.org/wiki/File:Karekare_Beach_in_2010.jpg"
+    ]
   }
 ]

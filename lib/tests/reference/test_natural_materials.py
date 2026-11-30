@@ -71,7 +71,7 @@ from outshine.water.optics import BED_MATERIAL
 from outshine.water.shore_grade import ShoreGrade, ShoreProtection
 from outshine.world.dry_pan import DryPan
 from outshine.world.mesh import Meshes
-from outshine.world.sand_deposits import regional_sand
+from outshine.world.sand_deposits import SandVegetationMargin, regional_sand
 from outshine.world.scene import ReferenceScene
 from scipy.ndimage import gaussian_filter, map_coordinates
 from shapely.geometry import LineString, box
@@ -697,6 +697,32 @@ class NaturalMaterialsTest(unittest.TestCase):
             )
             area[name] += shapely.area(shapely.polygons(triangles[..., :2])).sum()
         np.testing.assert_allclose(list(area.values()), [460, 460], atol=1e-4)
+
+    def test_sand_vegetation_margin_grades_cover_on_the_existing_support(self):
+        source = SimpleNamespace(
+            lon=174.476, lat=-36.987, metres=np.array([89000, 111132])
+        )
+        profile = SAND_PROFILES["coastal-ironsand"]
+        margin = SandVegetationMargin(profile, box(-50, -40, 0, 40), source, 2083)
+        xy = np.array([[0, 0], [5, 0], [18, 0], [28, 0]])
+        sand = margin.sand_fraction(xy)
+        self.assertEqual(sand[0], 1)
+        self.assertGreater(sand[1], 0)
+        self.assertLess(sand[1], 1)
+        np.testing.assert_array_equal(sand[2:], 0)
+        np.testing.assert_array_equal(margin.grass_density(xy), 1 - sand)
+
+        vertices, faces = ground(0, 32)
+        material = profile.vegetation_surfaces["grass"]
+        areas = {"grass": 0.0, material: 0.0}
+        for name, xyz, indices in margin.surfaces("grass", vertices, faces):
+            triangles = xyz[np.asarray(indices)]
+            np.testing.assert_allclose(
+                triangles[..., 2], triangles[..., :2] @ [0.11, 0.02], atol=1e-12
+            )
+            areas[name] += shapely.area(shapely.polygons(triangles[..., :2])).sum()
+        self.assertEqual(GROUND_BLENDS[material], profile.sand)
+        np.testing.assert_allclose(list(areas.values()), [14 * 46, 18 * 46])
 
     def test_wadi_sand_uses_one_ground_recipe_across_near_and_regional_batches(self):
         scene = object.__new__(ReferenceScene)

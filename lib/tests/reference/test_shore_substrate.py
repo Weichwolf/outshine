@@ -55,6 +55,17 @@ class ShoreSubstrateTest(unittest.TestCase):
         )
         self.assertEqual(tuple(reflectance), profile.wet)
 
+    def test_moist_iron_sand_retains_its_profile_roughness(self):
+        water = WaterBody(box(-35, -30, 15, 0), 0, water_class="pond")
+        grade = shore_grade((water,), box(-90, -90, 90, 90), box(50, 50, 55, 55))
+        profile = SAND_PROFILES["coastal-ironsand"]
+        shore = mineral_shore(grade, {}, sand=profile, sand_area=box(-30, 0, 14, 8))
+        colour, roughness = shore.wet_sand
+        self.assertEqual(shore.sand_material, profile.sand)
+        self.assertTrue(all(wet < dry for wet, dry in zip(colour, profile.dry)))
+        self.assertEqual(roughness, profile.wet_roughness)
+        self.assertGreater(roughness, SAND_PROFILES["restinga-dune"].wet_roughness)
+
     def test_mapped_lake_supplies_material_weights_and_a_local_bare_margin(self):
         minerals = WaterBody(box(-35, -30, 15, 0), 0, water_class="lake", source_id="a")
         fresh = WaterBody(box(30, -20, 45, -5), 0, water_class="lake", source_id="b")
