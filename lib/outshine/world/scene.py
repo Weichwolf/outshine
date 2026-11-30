@@ -10,6 +10,7 @@ import shapely
 
 from outshine.buildings.facade import FacadeView
 from outshine.materials.aeolian_sand import (
+    COASTAL_IRONSAND,
     ECOREGION_SAND,
     SAND_BED_BLENDS,
     SAND_BED_MATERIALS,
@@ -161,6 +162,7 @@ from outshine.vegetation.florida_wetlands import (
     surveyed_wetland,
     wetland_graminoids,
 )
+from outshine.vegetation.foredunes import foredune_batches, foredune_habitat
 from outshine.vegetation.grass_cover import GRASS_REACH_M, blades
 from outshine.vegetation.kelp import kelp_meshes
 from outshine.vegetation.kinabalu import (
@@ -956,6 +958,15 @@ class ReferenceScene:
         self.open_cover = (
             RegionalOpenCover(atlas, self.source, utc, exclusion=self.plant_exclusion)
             if atlas is not None
+            else None
+        )
+        self.foredunes = (
+            foredune_habitat(self.open_cover, self.sand_footprint, self.water_plan)
+            if (
+                self.open_cover is not None
+                and self.sand_vegetation_margin is not None
+                and self.sand.sand == COASTAL_IRONSAND
+            )
             else None
         )
         self.glades_marsh = atlas is not None and bool(
@@ -2239,6 +2250,8 @@ class ReferenceScene:
 
     def ground_cover_exclusion(self, xy):
         exclusion = self.open_cover.replaces(xy)
+        if self.foredunes is not None:
+            exclusion |= shapely.intersects_xy(self.foredunes, *xy.T)
         if self.blanket_bog is not None:
             exclusion |= self.blanket_bog.contains(xy)
         if self.lomas is not None:
@@ -2397,6 +2410,10 @@ class ReferenceScene:
             yield from white_sands_woody(
                 self.open_cover, self.local, self.eye[:2], seed
             )
+            if self.foredunes is not None:
+                yield from foredune_batches(
+                    self.open_cover, self.local, self.foredunes, self.eye[:2], seed
+                )
             if self.sand is not None and self.sand.sand == WADI_VALLEY_SAND:
                 yield from wadi_shrubs(
                     self.open_cover, self.local, self.sand_area, self.eye[:2], seed
