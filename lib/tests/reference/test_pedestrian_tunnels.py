@@ -120,11 +120,21 @@ class PedestrianTunnelTest(unittest.TestCase):
 
         scene.features[1] = (*scene.features[1][:2], ways[1]["properties"] | {"id": 2})
         scene.masonry_vaults = {2: VaultProfile(9.0, 15.0, 3.0)}
+        scene.height = lambda xy: (
+            0.04 * xy[:, 1] * np.clip((abs(xy[:, 0]) - 4.5) / 8.0, 0, 1)
+        )
         stone_world = assemble(scene, 60)
         (stone_crossing,) = stone_world.pedestrian_tunnels
         vault = stone_crossing.vault
         self.assertIsNotNone(vault)
         self.assertFalse(stone_crossing.stairs)
+        plaza = (vault.roof.vertices, vault.roof.triangles)
+        for side in (-1, 1):
+            for y in (-6.2, -2.0, 1.75, 6.2):
+                indoor = support_height(plaza, (side * (14 - 0.0001), y))
+                lawn = support_height(stone_world["ground"], (side * (14 + 0.0001), y))
+                self.assertEqual((len(indoor), len(lawn)), (1, 1))
+                self.assertAlmostEqual(indoor[0], lawn[0], places=5)
         lower = vault.floor.vertices[0, 2]
         self.assertAlmostEqual(
             support_height(stone_world[BRICK], (0, 0)).min() - lower, 3.0

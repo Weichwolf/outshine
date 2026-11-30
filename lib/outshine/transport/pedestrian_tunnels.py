@@ -413,7 +413,7 @@ def _layered_passage(axis, approaches, bridge, step_free, context, profile):
             approaches,
             profile,
             WIDTH,
-            ground.heights,
+            ground,
             domain,
             occupied.union(protected),
         )
