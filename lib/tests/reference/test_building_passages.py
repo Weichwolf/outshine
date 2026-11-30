@@ -153,10 +153,22 @@ class BuildingPassageTest(unittest.TestCase):
         z = route(np.c_[x.ravel(), y.ravel()]).reshape(y.shape)
         self.assertTrue(np.isfinite(z).all())
         self.assertLessEqual(np.max(abs(np.diff(z))) / 0.1, 0.08001)
+        regions = list(passage_probe_regions(world.covered_walks, (0, 0)))
         for y in (-4.9, 0, 4.9, 7.1, 10, 12.9):
             floor = route([[0, y]])[0]
-            ceiling = support_height(world["wall"], (0, y))
-            self.assertGreaterEqual(ceiling.min() - floor, 2.5999)
+            ceiling = support_height(world["wall"], (0, y)).min()
+            self.assertGreaterEqual(ceiling - floor, 2.5999)
+            for x in (-0.9, 0.9):
+                self.assertTrue(
+                    any(
+                        abs(x - cx) < width
+                        and abs(y - cy) < length
+                        and cz - height < floor < ceiling < cz + height
+                        for (cx, cy, cz), (length, width, height), _ in regions
+                    ),
+                    (x, y),
+                )
+        self.assertFalse(any(5.8 < center[1] < 6.2 for center, _, _ in regions))
 
     def test_irradiance_region_covers_linked_sloping_walks(self):
         walks = []

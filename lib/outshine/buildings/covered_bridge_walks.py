@@ -8,7 +8,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from outshine.buildings.building_passages import BuildingPassage
+from outshine.buildings.building_passages import BuildingPassage, WalkCover
 from outshine.terrain.ground_surface import at_grade_width, path_material
 from outshine.transport.bridge_passages import (
     CLEARANCE_M,
@@ -88,7 +88,7 @@ def walkway_chain(axis, tails, reach):
     )
 
 
-def covered_openings(floor, buildings, roofs, tags):
+def covered_openings(floor, buildings, roofs, tags, width):
     panels = floor.surface.mesh.vertices[floor.surface.mesh.triangles]
     areas = shapely.polygons(panels[..., :2])
     index = shapely.STRtree(areas)
@@ -118,6 +118,7 @@ def covered_openings(floor, buildings, roofs, tags):
                     float(heights.min()),
                     float(heights.max()) + CLEARANCE_M,
                     vault=False,
+                    cover=WalkCover(cut, floor.surface, width),
                 ),
             )
         )
@@ -199,7 +200,7 @@ def covered_bridge_walks(transport, roofs, extent, terrain):
             if fit is None:
                 continue
             floor = floor_mesh(route, fit[0][0], prior)
-            openings = covered_openings(floor, buildings, roofs, local_tags)
+            openings = covered_openings(floor, buildings, roofs, local_tags, width)
             if openings:
                 yield CoveredBridgeWalk(
                     floor,
