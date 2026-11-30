@@ -175,6 +175,20 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-cabo-cruz --backend glsl
 ```
 
+The Artery Lake capture of Pimachiowin Aki pairs geotagged views of
+granite, live conifers and post-fire regrowth with the Bloodvein outlet
+and a water-relative pair. The manifest pins the independent Ontario
+fire perimeter and nearby survey contours for comparison.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1415 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-artery-pins.json \
+  --output build/vegetation-atlas/holdout-artery
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1415 \
+  --vegetation-atlas build/vegetation-atlas/holdout-artery --backend glsl
+```
+
 The Calakmul, Skaftafell and Kinsakubaru holdouts share a separate atlas
 selection for seasonally dry tropical forest, glacial foreland and subtropical
 evergreen forest. Calakmul and Skaftafell include footpath walks. The mapped

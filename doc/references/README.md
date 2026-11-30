@@ -230,6 +230,19 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Cala et al. (2013), Rifflagune](https://proceedings.gcfi.org/wp-content/uploads/2018/10/GCFI_65-82.pdf) ·
   [Allen Coral Atlas, Methodik](https://allencoralatlas.org/methods/)
 
+- **Borealer Wald, Feuerflächen und Felsufer in Pimachiowin Aki**.
+  Der Managementplan für den Woodland Caribou Provincial Park
+  beschreibt Kiefern-Fichten-Wälder auf flachgründigen Böden und
+  die Wiederbesiedlung nach Bränden. Ontarios Brandflächen liefern
+  den großräumigen Kontext für georeferenzierte Vergleiche von
+  erhaltenem Wald, Totholz und Neuaustrieb. Historische Tiefenlinien
+  am Artery Lake geben Vergleichswerte für den Ufergradienten.
+  Einzelbaumzustand und tagesaktueller Wasserstand brauchen eigene
+  Beobachtungen.
+  [Ontario Parks, Managementplan](https://files.ontario.ca/environment-and-energy/parks-and-protected-areas/mnr_bpp0407.pdf) ·
+  [Ontario, Brandflächen](https://data.ontario.ca/dataset/83d09a07-542a-4d52-97b2-2e475c808806) ·
+  [Ontario, Tiefenlinien](https://data.ontario.ca/dataset/bathymetry-lines)
+
 - **Zwergstrauchheide in Sermermiut**. GEUS beschreibt für georeferenzierte
   Standorte trockene Zwergstrauchheide auf Fels, niedrige Weiden in
   Erosionsrinnen und nasses Grasland in Senken. Die Standorte dienen zum
