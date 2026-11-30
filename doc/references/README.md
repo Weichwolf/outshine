@@ -233,6 +233,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Kartierung bei Azrou](vegetation/botany/2017-map-atlas-cedar-azrou.pdf) ·
   [DOI](https://doi.org/10.3390/ijgi6090275)
 
+- **Macchie auf Kalkhängen am Ichkeul-See**. Kirk, Hébert und Goldsmith
+  erfassen Kräuter und Gehölze auf 78 Probeflächen entlang der Feuchte- und
+  Beweidungsgradienten am Djebel Ichkeul. Die Erhebung stützt die
+  unabhängige Prüfung der Vegetationsstruktur auf den Hängen.
+  Die UNESCO-Gebietsbeschreibung belegt den saisonalen Wechsel von
+  Wasserstand und Salzgehalt im angrenzenden Feuchtgebiet.
+  [Kirk et al. (2019), PDF](vegetation/botany/2019-kirk-ichkeul-maquis.pdf) ·
+  [Erhebungsdaten](https://catalogue.ceh.ac.uk/documents/4e36cdfa-0281-423f-99a8-e7c331b2e0d1) ·
+  [UNESCO-Gebietsbeschreibung](https://whc.unesco.org/en/list/8/)
+
 - **Saguaros und Strauchschicht im Arizona Upland**. Die Feldstichproben im
   Tucson Mountain District liefern Höhenverteilung und Bestandsdichte. Die
   ältere Erhebung belegt die Unterschiede im Armwuchs zwischen Standorten.

@@ -13,7 +13,54 @@
   },
   "sites": [
     {"id": "whc-155", "continent": "Africa", "partition": "holdout", "stratum": "Coastal West African montane forest and grassland ecotone", "name": "Mount Nimba Strict Nature Reserve", "countries": ["GN", "CI"], "latitude": 7.60318, "longitude": -8.39097, "source_id": "155"},
-    {"id": "whc-8", "continent": "Africa", "partition": "holdout", "stratum": "Mediterranean lake and seasonally flooded marsh", "name": "Ichkeul National Park", "countries": ["TN"], "latitude": 37.16361, "longitude": 9.67472, "source_id": "8"},
+    {
+      "id": "whc-8",
+      "continent": "Africa",
+      "partition": "holdout",
+      "stratum": "Mediterranean lake and seasonally flooded marsh",
+      "name": "Ichkeul National Park",
+      "countries": ["TN"],
+      "latitude": 37.16361,
+      "longitude": 9.67472,
+      "source_id": "8",
+      "capture": "holdout/ichkeul.json",
+      "views": ["Ichkeul-Marsh", "Ichkeul-MarshStep", "Ichkeul-WinterLake"],
+      "reference_photos": [
+        {
+          "date": "2022-05-09",
+          "url": "https://commons.wikimedia.org/wiki/File:Djebel_Ichkeul_..._(52071542697).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f2/Djebel_Ichkeul_..._%2852071542697%29.jpg",
+          "sha256": "ccb766378863e36b605df65f69c1aa8935ce4fdf469e17c81e9bce696919d1e1",
+          "camera": {"latitude": 37.110254, "longitude": 9.682860},
+          "use": "Compare continuous short marsh vegetation, shallow pools and the woody limestone slope beyond the plain."
+        },
+        {
+          "date": "2017-01-29",
+          "url": "https://commons.wikimedia.org/wiki/File:Ichkeul_mountain_(national_park)_01.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/e1/Ichkeul_mountain_%28national_park%29_01.jpg",
+          "sha256": "9856bc81674a2bbaf6776ba1af48954ba7d4ecaff309c033b379ccf37ac24200",
+          "camera": {"latitude": 37.183062, "longitude": 9.714504},
+          "use": "Compare the winter lake silhouette, indented shore and vegetation in backlight."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/8/",
+        "https://whc.unesco.org/archive/advisory_body_evaluation/008.pdf",
+        "https://doi.org/10.7717/peerj.7296",
+        "https://catalogue.ceh.ac.uk/documents/4e36cdfa-0281-423f-99a8-e7c331b2e0d1"
+      ],
+      "checks": [
+        "Compare cover height and continuity on the seasonal marsh against the spring photograph, including the shallow water and the change into woody slopes.",
+        "Replay the adjacent 7.2 m ground station for continuity of rooted cover and terrain contact.",
+        "Compare the winter shoreline and backlit mountain profile independently of the spring camera."
+      ],
+      "evidence_gaps": [
+        "Camera coordinates come from the photographs. Heading, pitch and focal length are estimates, and the broken cloud preset approximates the documented lighting. Photo times are interpreted in local Tunis time.",
+        "At the spring stations OpenFreeMap maps wetland and ESA WorldCover indicates cropland. The pinned hydrography omits the small pools in the photo.",
+        "The winter geotag puts the camera on ground inland of the mapped bank.",
+        "The two photographs show different viewpoints and years. They constrain visible habitats qualitatively. A matched seasonal water-level series and a surveyed lake bed are missing."
+      ]
+    },
     {"id": "whc-1400", "continent": "Africa", "partition": "holdout", "stratum": "Sahara lakes, salt surfaces and sparse desert margins", "name": "Lakes of Ounianga", "countries": ["TD"], "latitude": 19.055, "longitude": 20.5055555556, "source_id": "1400"},
     {"id": "whc-682", "continent": "Africa", "partition": "holdout", "stratum": "Tropical montane rainforest", "name": "Bwindi Impenetrable National Park", "countries": ["UG"], "latitude": -1.047, "longitude": 29.692, "source_id": "682"},
     {"id": "whc-1432", "continent": "Africa", "partition": "holdout", "stratum": "Seasonally inundated inland delta and grassland", "name": "Okavango Delta", "countries": ["BW"], "latitude": -19.2833333333, "longitude": 22.9, "source_id": "1432"},
