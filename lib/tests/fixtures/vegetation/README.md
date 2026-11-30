@@ -161,6 +161,20 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-laponia --backend glsl
 ```
 
+Cabo Cruz covers the dry woodland at El Guafe, the limestone terraces,
+and the shore and reef lagoon. The holdout manifest records the query and
+digest for the independent Allen Coral Atlas benthic polygons around the
+paired reef camera.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-889 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-cabo-cruz-pins.json \
+  --output build/vegetation-atlas/holdout-cabo-cruz
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-889 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-cabo-cruz --backend glsl
+```
+
 The Calakmul, Skaftafell and Kinsakubaru holdouts share a separate atlas
 selection for seasonally dry tropical forest, glacial foreland and subtropical
 evergreen forest. Calakmul and Skaftafell include footpath walks. The mapped

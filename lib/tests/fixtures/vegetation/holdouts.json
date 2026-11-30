@@ -2061,7 +2061,118 @@
       ],
       "walk": "SantaRosa-DryForestWalk"
     },
-    {"id": "whc-889", "continent": "North America", "partition": "holdout", "stratum": "Dry tropical coastal karst and terraces", "name": "Desembarco del Granma National Park", "countries": ["CU"], "latitude": 19.88333, "longitude": -77.63333, "source_id": "889"},
+    {
+      "id": "whc-889",
+      "continent": "North America",
+      "partition": "holdout",
+      "stratum": "Dry tropical coastal karst and terraces",
+      "name": "Desembarco del Granma National Park",
+      "countries": [
+        "CU"
+      ],
+      "latitude": 19.88333,
+      "longitude": -77.63333,
+      "source_id": "889",
+      "capture": "holdout/cabo-cruz.json",
+      "views": [
+        "CaboCruz-Shore",
+        "CaboCruz-ElGuafePath",
+        "CaboCruz-Terrace",
+        "CaboCruz-ReefAbove",
+        "CaboCruz-ReefBelow"
+      ],
+      "walk": "CaboCruz-ElGuafeWalk",
+      "reference_photos": [
+        {
+          "date": "2014-01-27",
+          "url": "https://commons.wikimedia.org/wiki/File:Cabo_Cruz.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/da/Cabo_Cruz.jpg",
+          "author": "Óðinn",
+          "license": "CC BY-SA 2.5 Canada",
+          "camera": {
+            "latitude": 19.841944,
+            "longitude": -77.725278
+          },
+          "use": "Compare exposed limestone, discontinuous coastal scrub, pale shallows and darker benthic patches at Cabo Cruz.",
+          "sha256": "545b5bdb50c66e75f301f0095d63adc60e636061c47b68340b27f0219bf0e8a5"
+        },
+        {
+          "date": "2014-09-24",
+          "url": "https://commons.wikimedia.org/wiki/File:Costa_t%C3%ADpica_del_Parque_Nacional_Desembarco_del_Granma.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f6/Costa_t%C3%ADpica_del_Parque_Nacional_Desembarco_del_Granma.jpg",
+          "author": "Ray Osorio",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare rough, undercut limestone shelves with exposed beds and sparse scrub above the splash zone at park scale.",
+          "sha256": "374e8745ed8995f2287bae91fe47db5f0aeb3abb54b2dd0cd44e16e5bbf1ecf5"
+        },
+        {
+          "date": "2014-09-24",
+          "url": "https://commons.wikimedia.org/wiki/File:Vista_del_Parque_Nacional_Desembarco_del_Granma.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/e1/Vista_del_Parque_Nacional_Desembarco_del_Granma.jpg",
+          "author": "Ray Osorio",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the broad, low woodland and open local rock exposures on the raised coastal terraces at park scale.",
+          "sha256": "1cc73af8ca96054ebfa5ed1ded0c039677a4e695060c80d59de2e94059ed0909"
+        },
+        {
+          "date": "2010-04-21",
+          "url": "https://commons.wikimedia.org/wiki/File:Cabo_Cruz,_near_Niquero_Cuba,_Horse_riding_adventure_tours.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/38/Cabo_Cruz%2C_near_Niquero_Cuba%2C_Horse_riding_adventure_tours.jpg",
+          "author": "MikeSza",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare shallow water through which the bed is visible inside the reef and the ripple and break line at the reef crest.",
+          "sha256": "4c861c90d20601878c0fffd9ba3693f3d27f0fbcdf49ff8ee84dadb560ee1a0c"
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/889/",
+        "https://novitatescaribaea.do/index.php/novitates/article/view/226",
+        "https://doi.org/10.1016/j.tecto.2025.230789",
+        "https://proceedings.gcfi.org/wp-content/uploads/2018/10/GCFI_65-82.pdf",
+        "https://biblat.unam.mx/hevila/Revistadeinvestigacionesmarinas/2014/vol34/no1/7.pdf",
+        "https://allencoralatlas.org/methods/"
+      ],
+      "benthic_observations": {
+        "source": "Allen Coral Atlas WFS benthic habitat, coral-atlas:benthic_data_verbose",
+        "access_date": "2026-11-30",
+        "url": "https://allencoralatlas.org/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=coral-atlas%3Abenthic_data_verbose&bbox=-77.747%2C19.829%2C-77.716%2C19.844%2Curn%3Aogc%3Adef%3Acrs%3AOGC%3A1.3%3ACRS84&outputFormat=application%2Fjson&srsName=EPSG%3A4326&count=2000",
+        "attribution": "© 2018–2026 Allen Coral Atlas Partnership and Arizona State University Center for Global Discovery and Conservation Science",
+        "license": "https://creativecommons.org/licenses/by/4.0/",
+        "query_digest": "4b508dbe73c5592e498441895dd63aeaaf945d7e14722ebbd6c794e3fb5987f2",
+        "digest_encoding": "UTF-8 output and newline from jq -cS '[.features[] | {geometry, properties}] | sort'.",
+        "feature_count": 813,
+        "comparison_view": "CaboCruz-ReefBelow",
+        "projection": "EPSG:32618",
+        "radius_m": 250,
+        "area_method": "Project to UTM, union polygons per class, intersect the Shapely point buffer with 16 segments per quadrant, and round square metres.",
+        "cover_at_camera": "Sand",
+        "nearest_seagrass_m": 16.0,
+        "cover_area_m2": {
+          "Coral/Algae": 21476,
+          "Rock": 11877,
+          "Rubble": 30466,
+          "Sand": 129401,
+          "Seagrass": 2814
+        }
+      },
+      "checks": [
+        "Compare exposed rough limestone, patchy coastal scrub and the shelf-to-water transition near Cabo Cruz.",
+        "Replay the 8 m on-path walk at El Guafe. Check terrain support, footpath edge blending and the continuity of the dry forest edge.",
+        "Compare broad low woodland, stone exposure and terrace profiles in the unmodified regional render.",
+        "Bracket the same water surface at the reef lagoon station. Compare disjoint seagrass patches, sand and harder bottom against the independent habitat map and field observations."
+      ],
+      "evidence_gaps": [
+        "The geotag of the Cabo Cruz overview lies inland in the pinned map. The shoreline view is a nearby estimate with the local photo time interpreted as Cuba standard time.",
+        "The two park photographs and the horseback tour photograph give dates and named regions. Their exact stations and framing are unresolved. The terrace view is a terrain-supported park-scale comparison.",
+        "The El Guafe field study documents habitat at the path. The walk has no matching ground photograph and checks mapped support and scene continuity.",
+        "The reef photographs and survey describe regional clarity and benthic habitat. The survey reports lagoon depths of 0 to 6 m. No camera-specific measured depth, optical coefficient or tide observation is pinned. The water pair uses the default mean ocean surface and inferred bed.",
+        "The Allen Coral Atlas product is a habitat classification. It does not resolve local depth, vegetation density or species composition. Its 250 m comparison footprint stays outside runtime authoring."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "Dated terrestrial references, the mapped walk and water pair are pinned. Visual comparison is pending."
+      }
+    },
     {
       "id": "whc-1094",
       "continent": "Oceania",

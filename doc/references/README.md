@@ -215,6 +215,21 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Waldemarson Jensén (1979), Lagunenvegetation](https://www.diva-portal.org/smash/get/diva2%3A565362/FULLTEXT01.pdf) ·
   [Andrén (1994), Delta und Seesedimente](https://www.diva-portal.org/smash/get/diva2%3A1212285/FULLTEXT01.pdf)
 
+- **Kalkterrassen, Trockenwald und Rifflagune bei Cabo Cruz**. Iturriaga
+  et al. beschreiben den kleinblättrigen halblaubwerfenden Wald und den
+  Übergang zum trockenheitsangepassten Küstengebüsch bei El Guafe.
+  Authemayou et al. kartieren die gestuften Kalkterrassen. Cala et al.
+  belegen *Thalassia testudinum* und *Syringodium filiforme* in der
+  Rifflagune. Der Allen Coral Atlas unterscheidet Sand, Seegras,
+  Kalkfelssubstrat, Geröll sowie Korallen und Algen als gemeinsame
+  Klasse. Der Kartenausschnitt dient dem Vergleich der Bodenbedeckung
+  im Flachwasser. Pegel und Sichttiefe an der Kamera bleiben offen.
+  [Iturriaga et al. (2020), Geländeerhebung](vegetation/botany/2020-iturriaga-cabo-cruz-habitats.pdf)
+  ([Verlagsseite](https://novitatescaribaea.do/index.php/novitates/article/view/226), CC BY-NC 4.0) ·
+  [Authemayou et al. (2025), Terrassenkartierung](https://doi.org/10.1016/j.tecto.2025.230789) ·
+  [Cala et al. (2013), Rifflagune](https://proceedings.gcfi.org/wp-content/uploads/2018/10/GCFI_65-82.pdf) ·
+  [Allen Coral Atlas, Methodik](https://allencoralatlas.org/methods/)
+
 - **Zwergstrauchheide in Sermermiut**. GEUS beschreibt für georeferenzierte
   Standorte trockene Zwergstrauchheide auf Fels, niedrige Weiden in
   Erosionsrinnen und nasses Grasland in Senken. Die Standorte dienen zum
