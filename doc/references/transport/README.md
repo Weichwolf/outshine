@@ -43,6 +43,22 @@ evidenced dimensions and regional or network profiles for local differences.
 | Rail clearance | Choose a structure gauge by network and vehicle profile. The current scalar rail height and width are recipe defaults. | [DIN EN 15273-3](https://www.dinmedia.de/en/standard/din-en-15273-3/395762224), [DIN EN 15273-4](https://www.dinmedia.de/de/norm/din-en-15273-4/395762099) |
 | Road clearance | Apply the local design vehicle and road class. | [FHWA highway design](https://highways.fhwa.dot.gov/sites/fhwa.dot.gov/files/Chapter_09.pdf) |
 | Bridge structure | Select plausible bearing and deck families. Current pier reach and slab depth are procedural geometry parameters. | [JRC Eurocode 1 bridge loads](https://eurocodes.jrc.ec.europa.eu/EN-Eurocodes/eurocode-1-actions-structures) |
+| Historic balanced cantilever | Two towers, anchored outer arms, cantilevered inner arms and a suspended center truss. Fit the deck profile and check road and water clearance separately. | [Howrah Bridge authority, archived construction details](https://web.archive.org/web/20160304002803id_/http://www.howrahbridgekolkata.gov.in/Bridge_details_middle.htm) |
+
+The Howrah development case has a mapped footprint with a verified source
+outline and a published balanced-cantilever layout. Its original OSM outline
+records both `bridge=cantilever` and `bridge:structure=suspension`. The authority
+describes a suspended deck carried by cantilever trusses. Use the documented
+construction to select the recipe. [OSM outline revision 8](https://www.openstreetmap.org/way/325369042/history/8)
+
+The authority specifies a 1,500 ft central bay and a 564 ft suspended section
+(457.20 m and 171.91 m at 0.3048 m/ft). It describes a 71 ft roadway and two
+15 ft footways (21.64 m and 4.57 m each). Fit the published 1:40 grades
+with a 4,000 ft radius vertical curve between the two bank contacts. Check
+the 5.8 m carriageway opening and 8.8 m water opening independently. The
+development crop supplies a scene water level. The published water opening
+still needs its reference water level for comparison with the real bridge.
+[Howrah Bridge authority](https://web.archive.org/web/20160304002803id_/http://www.howrahbridgekolkata.gov.in/Bridge_details_middle.htm)
 
 The freestanding stair overpass recipe joins mapped flights to a common deck.
 Its geometric checks use the default 5.40 m opening above the emitted rail
