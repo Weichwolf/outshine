@@ -571,6 +571,25 @@ def _sidewalk_surfaces(footprint, span, pavement, walks, landings):
     )
 
 
+def fit_joined_road_span(footprint, routes, water, height):
+    candidates = [
+        (line.intersection(footprint).length, line, kind)
+        for line, mode, _, kind in routes
+        if mode == "road" and kind in GRADE_LIMITS and line.intersects(footprint)
+    ]
+    for overlap, line, kind in sorted(
+        candidates, key=lambda item: (-item[0], item[1].wkb)
+    ):
+        span = solve_water_span(footprint, (line,), water, height)
+        if (
+            span is not None
+            and overlap > span.length / 2
+            and abs(span.grade) <= GRADE_LIMITS[kind]
+        ):
+            return span
+    return None
+
+
 def plan_water_crossings(
     features, extent, water, height, *, exclude=None, owned=(), profiles=None
 ):
@@ -652,11 +671,14 @@ def plan_water_crossings(
             axis = channels.get(opening.waterway_id)
             if axis is not None and axis.intersects(footprint):
                 navigation = (route_area(axis, opening.width_m), opening.headroom_m)
+        axes = bridge_axes.get(level, ())
         span = solve_water_span(footprint, routes[level], water, height)
+        if span is None and footprint.intersects(water):
+            span = fit_joined_road_span(footprint, axes, water, height)
         if span is None:
             fitted = _mapped_walk_span(
                 footprint,
-                bridge_axes.get(level, ()),
+                axes,
                 other_modes[level],
                 endpoints["pedestrian"],
                 water,
@@ -679,11 +701,9 @@ def plan_water_crossings(
         footprint = shapely.orient_polygons(footprint)
         paved = shapely.union_all(
             [
-                g.intersection(footprint).buffer(
-                    ROAD_WIDTH[route_class(tags)] / 2, cap_style="flat"
-                )
-                for g, tags in lanes[level]
-                if g.intersects(footprint)
+                route_area(line, width)
+                for line, mode, width, _ in axes
+                if mode == "road" and line.intersects(footprint)
             ]
         ).intersection(footprint)
         matching = footprint.buffer(2e-6)
