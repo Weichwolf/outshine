@@ -11,14 +11,16 @@ from shapely.affinity import affine_transform
 
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
+    clip_route_areas,
     path_material,
     polygons,
     route_area,
 )
-from outshine.transport.bridge_junctions import bridge_routes
+from outshine.transport.bridge_junctions import bridge_routes, route_with_banks
 from outshine.transport.bridge_truss import draw_open_truss
 from outshine.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.transport.road_grades import GRADE_LIMITS
+from outshine.transport.route_graph import NON_PUBLIC
 from outshine.transport.stepped_bridge import (
     SOFFIT_DEPTH_M,
     StairRoute,
@@ -75,13 +77,14 @@ def slab(
     *,
     paved=None,
     pedestrian=None,
+    walk_surfaces=(),
     recess=None,
 ):
     polygon = shapely.orient_polygons(polygon)
     top, faces = cap_mesh(polygon, height)
     surfaces = []
     remaining = polygon
-    for surface, area in (("road", paved), ("paving", pedestrian)):
+    for surface, area in (("road", paved), ("paving", pedestrian), *walk_surfaces):
         if area is not None and not area.is_empty:
             assigned = remaining.intersection(area)
             remaining = remaining.difference(assigned)
@@ -262,6 +265,7 @@ class WaterCrossing:
     axis: shapely.LineString | None = None
     stair_route: StairRoute | None = None
     steps: SteppedBridge | None = None
+    walk_surfaces: tuple[tuple[str, shapely.Geometry], ...] = ()
 
     @property
     def requires_bank_fit(self):
@@ -396,12 +400,30 @@ def mapped_bridge_outlines(pieces, extent):
                 yield level, identifier, footprint
 
 
+def _sidewalk_surfaces(footprint, span, pavement, walks, landings):
+    groups = defaultdict(list)
+    for line, material in walks:
+        if not all(end in landings for end in (line.coords[0], line.coords[-1])):
+            continue
+        carried = line.intersection(footprint)
+        if carried.length <= span.length / 2 or carried.intersection(pavement).length:
+            continue
+        merged = route_with_banks(line, landings)
+        groups[material].append(route_area(merged, ROAD_WIDTH["path"]))
+    sides = footprint.difference(pavement)
+    return tuple(
+        (material, clip_route_areas(areas, sides))
+        for material, areas in sorted(groups.items())
+    )
+
+
 def plan_water_crossings(features, extent, water, height, *, exclude=None, owned=()):
     if water.is_empty:
         return
     outlines = []
     routes, lanes = defaultdict(list), defaultdict(list)
     pedestrian, cycleways = defaultdict(list), defaultdict(list)
+    sidewalks = defaultdict(list)
     other_modes = defaultdict(list)
     flights = defaultdict(dict)
     for name, geom, prop in features:
@@ -440,6 +462,16 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
                 lanes[level].append((geom, ROAD_WIDTH[kind]))
             elif kind == "path" and prop.get("subclass") == "cycleway":
                 cycleways[level].append(geom)
+            elif (
+                kind == "path"
+                and prop.get("subclass") in {"footway", "path", "pedestrian"}
+                and prop.get("access") not in NON_PUBLIC
+                and prop.get("foot") not in NON_PUBLIC
+                and not prop.get("indoor")
+            ):
+                sidewalks[level].extend(
+                    (line, path_material(prop)) for line in shapely.get_parts(geom)
+                )
     topology = bridge_routes(features)
     endpoints, bridge_axes = topology
     occupied = defaultdict(list)
@@ -511,6 +543,11 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
             pedestrian_paving=walks,
             outline_id=outline_id,
             stair_route=stairs,
+            walk_surfaces=_sidewalk_surfaces(
+                footprint, span, paved, sidewalks[level], endpoints["pedestrian"]
+            )
+            if not paved.is_empty
+            else (),
         )
     yield from _axis_spans(
         features,
@@ -705,6 +742,7 @@ def draw_water_crossings(
                 thickness,
                 paved=pavement,
                 pedestrian=crossing.pedestrian_paving,
+                walk_surfaces=crossing.walk_surfaces,
                 recess=crossing.stair_recess,
             )
         else:

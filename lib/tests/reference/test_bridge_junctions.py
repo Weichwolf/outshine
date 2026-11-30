@@ -677,6 +677,47 @@ class BridgeJunctionTest(unittest.TestCase):
         )
         self.assertTrue(road_guards.intersection(lane).is_empty)
 
+    def test_mapped_road_bridge_carries_both_sidewalks_to_their_landings(self):
+        water = box(-16, -30, 16, 30)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        source = SimpleNamespace(
+            height=lambda xy: np.full(len(xy), 2.0),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", water, {}),
+                ("transportation", box(-20, -7, 20, 7), bridge | {"class": "bridge"}),
+            ],
+        )
+        footway = {"class": "path", "subclass": "footway"}
+        routes = [(0, 20, {"class": "primary"}), (-5, 21, footway), (5, 21, footway)]
+        routes.append((6.3, 21, footway | {"foot": "private"}))
+        for offset, mouth, tags in routes:
+            for start, end, extra in (
+                (-mouth, mouth, bridge),
+                (-36, -mouth, {}),
+                (mouth, 36, {}),
+            ):
+                source.features.append(
+                    (
+                        "transportation",
+                        LineString([(start, offset), (end, offset)]),
+                        tags | extra,
+                    )
+                )
+        model = assemble(source, 42, water_plan=[WaterBody(water, 0.0)])
+        x = np.linspace(-22.8, 22.8, 191)
+        sidewalk = indexed_surface_elevations(model["sidewalk"])
+        for side in (-5, 5):
+            xy = np.stack(np.meshgrid(x, [side - 0.7, side, side + 0.7]), axis=-1)
+            heights = sidewalk(xy.reshape(-1, 2)).reshape(3, -1)
+            np.testing.assert_allclose(heights, 2.0, atol=1e-6)
+        self.assertFalse(np.isfinite(sidewalk([[0, 0], [0, 6.3]])).any())
+        road = indexed_surface_elevations(model["road"])
+        np.testing.assert_allclose(road(np.c_[x, np.zeros(len(x))]), 2.0, atol=1e-6)
+
     def test_pedestrian_polygons_keep_their_deck_without_using_a_lower_plaza(self):
         deck = box(-10, -4, 10, 4)
         path = LineString([(-10, 0), (10, 0)])
