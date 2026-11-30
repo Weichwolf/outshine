@@ -245,6 +245,27 @@ class RouteGraphTest(unittest.TestCase):
             graph, route_graph({EAST: layer(parallel, same_way), WEST: layer(west)})
         )
 
+    def test_same_rail_tunnel_survives_oblique_quantization_at_a_seam(self):
+        tunnel = RAIL | {"brunnel": "tunnel", "layer": -2}
+        west = layer(way(72, [(3867, -64), (4160, 2052)], tunnel), extent=4096)
+        east = way(72, [(-64, 1129), (303, 3780)], tunnel)
+        graph = route_graph({WEST: west, EAST: layer(east, extent=4096)})
+        self.assertEqual(graph.seam_pairs, ((0, 1),))
+        left, right = graph.paths
+        self.assertEqual(left.nodes[-1], right.nodes[0])
+        self.assertIn((left.nodes[-1], right.nodes[-1]), graph.connections("rail"))
+
+        # Nearby segments with a different identity, a different tangent or two
+        # credible continuations are insufficient evidence for the wider window.
+        different = east | {"id": 73}
+        divergent = way(72, [(-64, 1050), (303, 4154)], tunnel)
+        ambiguous = way(72, [(-64, 1130), (303, 3781)], tunnel)
+        for candidates in ((different,), (divergent,), (east, ambiguous)):
+            with self.subTest(candidates=candidates):
+                other = route_graph({WEST: west, EAST: layer(*candidates, extent=4096)})
+                self.assertFalse(other.seam_pairs)
+                self.assertTrue(other.frontiers)
+
     def test_shared_buffer_segment_connects_a_road_with_different_tile_ids(self):
         west = way(72, [(2, 4), (13, 4), (22, 5)], ROAD)
         east = way(73, [(-3, 4), (6, 5), (9, 6)], ROAD)

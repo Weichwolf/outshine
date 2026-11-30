@@ -1,6 +1,27 @@
 {
   "version": 1,
   "source_manifest": "cases.json",
+  "contexts": [
+    {
+      "id": "oc-otira-rail-portal-context",
+      "for_cases": ["oc-otira-viaduct-1", "oc-otira-viaduct-2"],
+      "tiles": ["12/3999/2588", "12/3999/2589", "12/4000/2589", "14/15999/10355", "14/15999/10356", "14/15999/10357", "14/15999/10358", "14/15999/10359", "14/16000/10359"],
+      "source_receipts": [
+        {"tile": [12, 3999, 2588], "url": "https://tiles.mapterhorn.com/12/3999/2588.webp", "sha256": "d73ba40f349fce1b6fc058cce9a3c437733353f9be54ece2d79da86542e0d4b8"},
+        {"tile": [12, 4000, 2589], "url": "https://tiles.mapterhorn.com/12/4000/2589.webp", "sha256": "676dfb0fa77ac6223b3bd77bcc3607bcdf5490897db6d8d0d0987bb16829e902"},
+        {"tile": [14, 15999, 10355], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/15999/10355.pbf", "sha256": "f906df695d486b0d8095750209a3a8dbcc42466481f838ca05a7ad43e0e2c3fc"},
+        {"tile": [14, 15999, 10356], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/15999/10356.pbf", "sha256": "f862974d8ff6b61563e6cb6f9d9430e7fa52e1f7babf8df5c80afbbe91127708"}
+      ],
+      "axis_way": 2142028392,
+      "portals": [
+        {"at": [-42.86261624, 171.54964685], "ground_way": 162368890},
+        {"at": [-42.93909826, 171.56412542], "ground_way": 263043272}
+      ],
+      "reference": "https://www.kiwirail.co.nz/media/otira-tunnel-reaches-momentous-milestone/",
+      "historic_grade_rise_run": [1, 33],
+      "checks": ["join the six canonical rail tunnel fragments into one axis from mouth to mouth", "check the full fitted route against the known historic gradient and both ground leads"]
+    }
+  ],
   "cases": [
     {
       "id": "oc-brisbane-roma-street-rail-tunnels",
