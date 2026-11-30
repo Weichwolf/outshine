@@ -132,7 +132,9 @@ from outshine.vegetation.mangroves import (
 from outshine.vegetation.meadow import meadow_cover
 from outshine.vegetation.mediterranean_marsh import (
     MEDITERRANEAN_BIOME,
+    REGIONAL_MARSH_REACH_M,
     MediterraneanMarsh,
+    marsh_landscape,
 )
 from outshine.vegetation.mojave_sites import (
     mojave_blackbrush,
@@ -220,6 +222,7 @@ from outshine.world.mesh import assemble, terrain_grid
 from outshine.world.regional import (
     beyond_region,
     bridgehead_sources,
+    regional_marsh_features,
     regional_meshes,
     regional_sources,
     regional_stands,
@@ -779,10 +782,13 @@ class ReferenceScene:
             if atlas is not None
             else None
         )
-        self.marsh = (
-            MediterraneanMarsh.from_scene(self.source, self.water_plan, utc.month)
-            if sample is not None and sample.biome_id == MEDITERRANEAN_BIOME
+        self.marsh_month = (
+            utc.month if sample is not None and sample.biome_id == MEDITERRANEAN_BIOME
             else None
+        )
+        self.marsh = (
+            MediterraneanMarsh.from_scene(self.source, self.water_plan, self.marsh_month)
+            if self.marsh_month is not None else None
         )
         self.substrate_blends = {}
         self.weather = place.get("weather", config.get("weather", "clear"))
@@ -1520,8 +1526,14 @@ class ReferenceScene:
     @cached_property
     def landscape_cover(self):
         cover = landscape_cover(self.open_cover, self.eye, self.canopy_seed)
-        if cover is None and self.marsh is not None:
-            return self.marsh.landscape(self.canopy_seed)
+        if cover is None and self.marsh_month is not None:
+            features = regional_marsh_features(
+                self.source, self.transport, REGIONAL_MARSH_REACH_M
+            )
+            regional = MediterraneanMarsh.from_scene(
+                self.source, self.water_plan, self.marsh_month, features=features
+            )
+            return marsh_landscape(self.marsh, regional, self.canopy_seed)
         return cover
 
     @cached_property

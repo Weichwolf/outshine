@@ -139,6 +139,7 @@ TERRAIN_TEXTURE_UNIT = 13
 SHORE_TEXTURE_UNIT = 16
 TRANSMISSION_TEXTURE_UNIT = 17
 LUNAR_SKY_TEXTURE_UNIT = 18
+LANDSCAPE_DETAIL_TEXTURE_UNIT = 19
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
 SHORE_SUBSTRATE = 3
@@ -1229,8 +1230,16 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     )
     bed_map.repeat_x = bed_map.repeat_y = False
     terrain_maps = {HORIZON_COVER: cover_texture(ctx, world.terrain_cover)}
+    prog["hasLandscapeDetail"].value = False
+    prog["landscapeDetail"].value = LANDSCAPE_DETAIL_TEXTURE_UNIT
     if cover := world.landscape_cover:
         terrain_maps[LANDSCAPE_COVER] = (*cover_texture(ctx, cover), cover.materials)
+        if cover.detail is not None:
+            landscape_detail, transform = cover_texture(ctx, cover.detail)
+            landscape_detail.use(LANDSCAPE_DETAIL_TEXTURE_UNIT)
+            prog["hasLandscapeDetail"].value = True
+            prog["landscapeDetailTransform"].value = transform
+            prog["landscapeDetailFade"].value = cover.detail.fade_m
     if shore := world.shore_appearance:
         terrain_maps[SHORE_SUBSTRATE] = (*cover_texture(ctx, shore), shore.materials)
     terrain_maps[HORIZON_COVER][0].use(TERRAIN_TEXTURE_UNIT)

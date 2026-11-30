@@ -38,6 +38,10 @@ uniform int terrainCoverMode;
 uniform vec2 landscapeBlend;
 uniform sampler2D terrainCover;
 uniform vec4 terrainTransform;
+uniform bool hasLandscapeDetail;
+uniform sampler2D landscapeDetail;
+uniform vec4 landscapeDetailTransform;
+uniform vec2 landscapeDetailFade;
 uniform float eyeKm;
 uniform vec3 directSunRadiance;
 uniform sampler2D cloudSunMap;
@@ -394,6 +398,14 @@ void main(){
     vec2 uv=(point.xy-terrainTransform.xy)*terrainTransform.zw;
     if (all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.))))
       coverage=texture(terrainCover,uv);
+    if (terrainCoverMode==kLandscapeCover && hasLandscapeDetail) {
+      float distanceM=length(point.xy);
+      if (distanceM < landscapeDetailFade.y) {
+        vec2 fineUv=(point.xy-landscapeDetailTransform.xy)*landscapeDetailTransform.zw;
+        vec4 fine=texture(landscapeDetail,clamp(fineUv,vec2(0.),vec2(1.)));
+        coverage=mix(fine,coverage,smoothstep(landscapeDetailFade.x,landscapeDetailFade.y,distanceM));
+      }
+    }
     if (terrainCoverMode==kHorizonCover && coverage.a>0.) material=coverage;
   }
   if (hasDetail || hasGroundBlend) {

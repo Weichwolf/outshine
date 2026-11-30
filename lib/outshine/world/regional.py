@@ -105,6 +105,35 @@ def tile_rect(source, tile):
     return (np.column_stack((lon, lat)) - [source.lon, source.lat]) * source.metres
 
 
+def regional_marsh_features(source, transport, reach):
+    extent = box(-reach, -reach, reach, reach)
+    receipts = {
+        tuple(row["tile"]): row
+        for row in (*source.receipts, *transport.receipts)
+        if row["kind"] == "vector" and not row.get("missing")
+    }
+    layers = ("landcover", "landuse", "water", "building")
+    for tile, receipt in sorted(receipts.items()):
+        nw, se = tile_rect(source, tile)
+        core = extent.intersection(box(nw[0], se[1], se[0], nw[1]))
+        if core.is_empty:
+            continue
+        shapely.prepare(core)
+        data = transport.nearby.get(receipt["url"])
+        if data is None:
+            data = decode_vector(receipt, layers=layers)
+        if not any(
+            feature["properties"].get("class") == "wetland"
+            for feature in data.get("landcover", {}).get("features", ())
+        ):
+            continue
+        for layer, geometry, tags in source.metric_features(receipt, layers, data):
+            if geometry.geom_type.endswith("Polygon") and core.intersects(geometry):
+                clipped = shapely.make_valid(geometry).intersection(core)
+                if clipped.area > 0:
+                    yield layer, clipped, tags
+
+
 def regional_dem_sources(vector_tiles):
     tiles = {
         (12, (x + i) >> 2, (y + j) >> 2)

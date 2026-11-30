@@ -529,8 +529,35 @@ def apply_distant_cover(material, cover):
     tree.links.new(texture["Alpha"], bsdf.inputs["Roughness"])
 
 
+def blend_landscape_detail(material, coarse, detail, fade):
+    nodes, link = material.node_tree.nodes, material.node_tree.links.new
+    position = nodes.new("ShaderNodeNewGeometry").outputs["Position"]
+    xy = nodes.new("ShaderNodeVectorMath")
+    xy.operation = "MULTIPLY"
+    xy.inputs[1].default_value = (1, 1, 0)
+    link(position, xy.inputs[0])
+    distance = nodes.new("ShaderNodeVectorMath")
+    distance.operation = "LENGTH"
+    link(xy.outputs[0], distance.inputs[0])
+    ramp = nodes.new("ShaderNodeMapRange")
+    ramp.interpolation_type = "SMOOTHSTEP"
+    ramp.inputs["From Min"].default_value, ramp.inputs["From Max"].default_value = fade
+    link(distance.outputs["Value"], ramp.inputs["Value"])
+    colour = nodes.new("ShaderNodeMixRGB")
+    link(ramp.outputs[0], colour.inputs[0])
+    link(detail["Color"], colour.inputs[1])
+    link(coarse["Color"], colour.inputs[2])
+    alpha = nodes.new("ShaderNodeMix")
+    alpha.data_type = "FLOAT"
+    link(ramp.outputs[0], alpha.inputs[0])
+    link(detail["Alpha"], alpha.inputs[2])
+    link(coarse["Alpha"], alpha.inputs[3])
+    return colour.outputs[0], alpha.outputs[0]
+
+
 def apply_landscape_cover(cover):
     image = cover_image("Landscape vegetation", cover)
+    fine = cover_image("Landscape vegetation detail", cover.detail) if cover.detail else None
     for name in sorted(cover.materials):
         material = bpy.data.materials.get(name)
         if material is None:
@@ -540,6 +567,9 @@ def apply_landscape_cover(cover):
         link = tree.links.new
         base = tree.nodes["Principled BSDF"].inputs["Base Color"]
         colour, alpha = texture["Color"], texture["Alpha"]
+        if fine is not None:
+            detail = cover_texture(material, cover.detail.transform, fine)
+            colour, alpha = blend_landscape_detail(material, texture, detail, cover.detail.fade_m)
         if affine := LANDSCAPE_BLEND.get(name):
             masks = tree.nodes.new("ShaderNodeAttribute")
             masks.attribute_name = "ground blend"

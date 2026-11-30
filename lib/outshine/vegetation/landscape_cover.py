@@ -46,12 +46,20 @@ LANDSCAPE_MATERIALS = frozenset(
 
 
 @dataclass(frozen=True)
+class CoverDetail:
+    pixels: np.ndarray
+    transform: tuple[float, float, float, float]
+    fade_m: tuple[float, float]
+
+
+@dataclass(frozen=True)
 class LandscapeCover:
     """Premultiplied linear reflectance and blend weight on a geographic grid."""
 
     pixels: np.ndarray
     transform: tuple[float, float, float, float]
     materials: frozenset[str] = LANDSCAPE_MATERIALS
+    detail: CoverDetail | None = None
 
 
 def raster_window(cover, field="potential_community"):
