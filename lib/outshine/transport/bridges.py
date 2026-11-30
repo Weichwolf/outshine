@@ -72,6 +72,7 @@ SOFFIT_EDGE_MARGIN = 0.22
 ROAD_GUARD_SHOULDER_M = 0.26
 GUARD_INSET_M = 0.08
 DECK_EDGE_ALIGNMENT = 0.72
+FOOTING_EMBED_M = 3.0
 RAMP_PLATE = "non-slip steel plate"
 RAMP_HANDRAIL = "stainless steel"
 
@@ -1053,7 +1054,9 @@ def draw_water_crossings(
     deck_limits=None,
     deck_contacts=None,
     cantilever_banks=None,
+    footing_height=None,
 ):
+    bearing = height if footing_height is None else footing_height
     covered = defaultdict(list)
     for crossing in crossings:
         footprint, span = crossing.footprint, crossing.span
@@ -1135,17 +1138,15 @@ def draw_water_crossings(
                 for bank in cantilever_banks.get(crossing.outline_id, ()):
                     bank.draw(meshes)
             for pier in cantilever_foundations(span, crossing.cantilever):
-                xy = np.asarray(pier.centroid.coords)
-                bed = height(xy)[0]
-                if np.isfinite(bed):
-                    top = float(span.height(xy)[0]) - thickness
-                    slab(
-                        meshes,
-                        "bridge deck",
-                        pier,
-                        lambda points, z=top: np.full(len(points), z),
-                        max(1.0, top - bed + 3.0),
-                    )
+                level = (
+                    float(span.height(np.asarray(pier.centroid.coords))[0]) - thickness
+                )
+                draw_pier(
+                    meshes,
+                    pier,
+                    lambda points, z=level: np.full(len(points), z),
+                    bearing,
+                )
             covered[crossing.layer].append(footprint)
             continue
         for xy, width, lateral in pier_positions(crossing):
@@ -1165,10 +1166,18 @@ def draw_water_crossings(
             top = lambda points, deck=span, offset=thickness - 0.03: (
                 deck.height(points) - offset
             )
-            bed = height(xy[None])[0]
-            if not np.isfinite(bed):
-                continue
-            depth = max(1.0, float(top(xy) - bed) + 3.0)
-            slab(meshes, "bridge deck", pier, top, depth)
+            draw_pier(meshes, pier, top, bearing)
         covered[crossing.layer].append(footprint)
     return {layer: shapely.union_all(parts) for layer, parts in covered.items()}
+
+
+def draw_pier(meshes, footprint, top, bearing):
+    sites = np.vstack((shapely.get_coordinates(footprint), footprint.centroid.coords))
+    bed = bearing(sites)
+    supported = np.isfinite(bed)
+    if supported.any():
+        depth = max(
+            1.0,
+            float(np.max(top(sites[supported]) - bed[supported])) + FOOTING_EMBED_M,
+        )
+        slab(meshes, "bridge deck", footprint, top, depth)
