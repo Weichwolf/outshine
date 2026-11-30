@@ -1,0 +1,137 @@
+"""Fit smooth, vertically separated road surfaces with fixed ground and deck ties."""
+
+from dataclasses import dataclass
+
+import clarabel
+import numpy as np
+import shapely
+from scipy.sparse import block_diag, csc_matrix, hstack, vstack
+
+from outshine.contracts import Mesh
+from outshine.transport.road_bridge_networks import (
+    APPROACH_SLOPE_SAMPLE_M,
+    CONTACT_TOLERANCE_M,
+    _bridge_surface_problem,
+    _contact_matrix,
+    _longitudinal_profile,
+    surface_overlay,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class RoadSurface:
+    pavement: Mesh
+    axes: tuple[shapely.LineString, ...]
+    anchors: tuple[shapely.LineString, ...]
+    grade_limits: np.ndarray
+    ground_relief_m: float
+
+
+@dataclass(frozen=True, slots=True)
+class RoadOpening:
+    upper: int
+    lower: int
+    footprint: shapely.Polygon
+    pavement_separation_m: float
+
+
+def _road_problem(road, ground, source):
+    if not np.isfinite(road.ground_relief_m) or road.ground_relief_m < 0:
+        raise ValueError("nonnegative finite ground relief required")
+    problem = _bridge_surface_problem(
+        road.pavement,
+        road.axes,
+        road.grade_limits,
+        road.anchors,
+        (),
+        (),
+        ground,
+        source,
+        terrain_relief_m=road.ground_relief_m,
+    )
+    if problem is None:
+        return None
+    profiled = _longitudinal_profile(problem, road.axes)
+    if profiled is problem and any(
+        axis.length > 2 * APPROACH_SLOPE_SAMPLE_M for axis in road.axes
+    ):
+        return None
+    return profiled
+
+
+def _opening_constraints(roads, openings):
+    surfaces = [road.pavement for road in roads]
+    outlines = [
+        shapely.union_all(shapely.polygons(mesh.vertices[mesh.triangles, :2]))
+        for mesh in surfaces
+    ]
+    rows, limits = [], []
+    for opening in openings:
+        high, low = opening.upper, opening.lower
+        area, distance = opening.footprint, opening.pavement_separation_m
+        if (
+            high == low
+            or not 0 <= min(high, low) <= max(high, low) < len(roads)
+            or not np.isfinite(distance)
+            or distance <= 0
+        ):
+            raise ValueError("opening requires two distinct roads and a positive gap")
+        tolerance = area.length * CONTACT_TOLERANCE_M
+        if any(
+            area.difference(outlines[index]).area > tolerance for index in (high, low)
+        ):
+            return None
+        points, above, below = surface_overlay(surfaces[high], surfaces[low], area)
+        if not len(points):
+            return None
+        contacts = [csc_matrix((len(points), len(mesh.vertices))) for mesh in surfaces]
+        for index, faces, sign in ((high, above, -1), (low, below, 1)):
+            mesh = surfaces[index]
+            contacts[index] = sign * _contact_matrix(
+                mesh.vertices[:, :2], mesh.triangles, faces, points
+            )
+        rows.append(hstack(contacts, format="csc"))
+        limits.append(np.full(len(points), -distance))
+    return vstack(rows, format="csc"), np.concatenate(limits)
+
+
+def fit_stacked_road_profiles(roads, openings, ground, source):
+    if not openings:
+        raise ValueError("at least one required opening")
+    problems = [_road_problem(road, ground, source) for road in roads]
+    clearances = _opening_constraints(roads, openings)
+    if any(problem is None for problem in problems) or clearances is None:
+        return None
+    openings, maximum = clearances
+    systems, bounds, cones = zip(*(p.constraints(0.0) for p in problems), strict=True)
+    matrix = vstack((block_diag(systems), openings), format="csc")
+    scale = 1 / np.maximum(abs(matrix).max(axis=1).toarray().ravel(), 1)
+    settings = clarabel.DefaultSettings()
+    settings.verbose = False
+    settings.tol_feas = 1e-9
+    settings.max_threads = 1
+    settings.time_limit = 12.0
+    objective = block_diag([problem.objective for problem in problems], format="csc")
+    linear = np.concatenate([problem.linear for problem in problems])
+    objective_scale = 1 / max(1, np.percentile(objective.diagonal(), 95))
+    result = clarabel.DefaultSolver(
+        objective * objective_scale,
+        linear * objective_scale,
+        matrix.multiply(scale[:, None]).tocsc(),
+        np.r_[np.concatenate(bounds), maximum] * scale,
+        [cone for group in cones for cone in group]
+        + [clarabel.NonnegativeConeT(len(maximum))],
+        settings,
+    ).solve()
+    heights = np.asarray(result.x)
+    if heights.shape != linear.shape or not np.isfinite(heights).all():
+        return None
+    parts = np.split(heights, np.cumsum([len(p.linear) for p in problems[:-1]]))
+    if np.max(openings @ heights - maximum) > 2e-6 or any(
+        not p.validate(z, 0.0) for p, z in zip(problems, parts, strict=True)
+    ):
+        return None
+    return tuple(
+        Mesh(np.c_[p.surface.vertices[:, :2], z], p.surface.triangles)
+        for p, z in zip(problems, parts, strict=True)
+    )

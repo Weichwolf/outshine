@@ -8,6 +8,11 @@ import shapely
 from shapely.affinity import affine_transform
 
 from outshine.geometry.mesh_members import rectangular_member
+from outshine.transport.rail_parameters import BALLAST_WIDTH
+
+LOWER_CHORD_M = 0.28
+TRUSS_RIM_MARGIN_M = 0.04
+FLOOR_BEAM_DEPTH_M = 0.28
 
 
 def steel_member(meshes, start, end, transverse, size):
@@ -42,28 +47,30 @@ def draw_open_truss(meshes, outline, span):
     lateral = np.array([-direction[1], direction[0]])
     stations = np.linspace(0.65, span.length - 0.65, bays + 1)
     centers = span.origin + stations[:, None] * direction
-    cuts = shapely.linestrings(
-        centers[:, None, :] + np.array([-3, 3])[None, :, None] * width * lateral
-    )
+    border = (shapely.get_coordinates(outline) - span.origin) @ lateral
+    outside = LOWER_CHORD_M / 2 + TRUSS_RIM_MARGIN_M
+    sides = np.array([border.min() - outside, border.max() + outside])
+    supports = centers[:, None, :] + sides[None, :, None] * lateral
+    cuts = shapely.linestrings(supports)
     sections = shapely.intersection(outline, cuts)
+    # Keep the deck over at least half of each cross-beam's span.
     if np.any(shapely.get_type_id(sections) != 1) or np.any(
-        shapely.length(sections) < 4
+        shapely.length(sections) < max(4, np.ptp(sides) / 2)
     ):
         return False
-    left = shapely.get_coordinates(shapely.get_point(sections, 0))
-    right = shapely.get_coordinates(shapely.get_point(sections, -1))
-    endpoint_is_right = ((right - left) @ lateral) > 0
-    sign = np.where(endpoint_is_right, 1, -1)
-    offset = sign[:, None] * lateral * 0.23
+    floor = span.height(supports.reshape(-1, 2)).reshape(supports.shape[:2])
+    beam = np.dstack((supports, floor - FLOOR_BEAM_DEPTH_M))
+    for a, b in beam:
+        steel_member(meshes, a, b, np.r_[direction, 0], FLOOR_BEAM_DEPTH_M)
     transverse = np.r_[lateral, 0]
     height = np.clip((span.length / bays) * 0.82, 2.7, 4.0)
-    for side in (left + offset, right - offset):
-        lower = np.c_[side, span.height(side) + 0.19]
+    for seats, top in zip(beam.transpose(1, 0, 2), floor.T, strict=True):
+        lower = np.c_[seats[:, :2], top + 0.19]
         upper = lower + [0, 0, height]
-        for a, b in zip(lower, upper, strict=True):
-            steel_member(meshes, a - [0, 0, 0.28], b, transverse, 0.20)
+        for a, b in zip(seats, upper, strict=True):
+            steel_member(meshes, a, b, transverse, 0.20)
         for i in range(bays):
-            steel_member(meshes, lower[i], lower[i + 1], transverse, 0.28)
+            steel_member(meshes, lower[i], lower[i + 1], transverse, LOWER_CHORD_M)
             steel_member(meshes, upper[i], upper[i + 1], transverse, 0.26)
             if i < (bays + 1) // 2:
                 steel_member(meshes, lower[i], upper[i + 1], transverse, 0.15)
@@ -99,6 +106,16 @@ def draw_double_deck_truss(meshes, outline, upper, extent, slab_depth, *, lower=
     )
     sections = shapely.intersection(outline, cuts)
     usable = (shapely.get_type_id(sections) == 1) & ~shapely.is_empty(sections)
+    rail_space = (
+        shapely.union_all(
+            [
+                track.axis.buffer(BALLAST_WIDTH / 2, cap_style="square")
+                for track in lower.tracks
+            ]
+        )
+        if lower is not None
+        else shapely.Polygon()
+    )
     for index in np.flatnonzero(usable[:-1] & usable[1:]):
         previous, following = sections[index : index + 2]
         for side in (-1, 1):
@@ -120,11 +137,39 @@ def draw_double_deck_truss(meshes, outline, upper, extent, slab_depth, *, lower=
                 if lower is None
                 else lower.height(xy - side * 0.17 * lateral) - slab_depth / 2,
             ]
+            if not rail_space.is_empty and rail_space.dwithin(
+                shapely.LineString(xy), 0.25
+            ):
+                _clear_span_bay(meshes, top, bottom, side, transverse, rail_space)
+                continue
             steel_member(meshes, top[0], top[1], transverse, 0.32)
             steel_member(meshes, bottom[0], bottom[1], transverse, 0.32)
             steel_member(meshes, bottom[0], top[0], transverse, 0.30)
             diagonal = (first + index) & 1
             steel_member(meshes, bottom[diagonal], top[1 - diagonal], transverse, 0.25)
+
+
+def _clear_span_bay(meshes, top, bottom, side, transverse, rail_space):
+    lateral = transverse[:2]
+    along = lateral[::-1] * [1, -1]
+    local = affine_transform(rail_space, [*along, *lateral, 0, 0])
+    start, stop = sorted(top[:, :2] @ along)
+    _, left, _, right = local.bounds
+    occupied = local.intersection(shapely.box(start - 0.4, left, stop + 0.4, right))
+    _, left, _, right = occupied.bounds
+    outer = (right if side > 0 else left) + side * 0.4
+    delta = np.maximum(0, (outer - top[:, :2] @ lateral) * side) * side
+    shifts = delta[:, None] * transverse
+    top_chord, bottom_chord = top + shifts, bottom + shifts
+    steel_member(meshes, *top_chord, transverse, 0.52)
+    steel_member(meshes, *bottom_chord, transverse, 0.52)
+    for a, b, upper, lower, shift in zip(
+        top, bottom, top_chord, bottom_chord, delta, strict=True
+    ):
+        steel_member(meshes, lower, upper, transverse, 0.44)
+        if abs(shift) > 1e-3:
+            steel_member(meshes, a, upper, np.r_[along, 0], 0.44)
+            steel_member(meshes, b, lower, np.r_[along, 0], 0.44)
 
 
 def _truss_between_towers(meshes, deck, outline, frame, stations, towers, clearance):

@@ -45,7 +45,11 @@ from outshine.materials.palette import (
     surface_properties,
 )
 from outshine.rendering.aurora import visible_aurora
-from outshine.rendering.blender_air import capture_without_sun, configure_aerial
+from outshine.rendering.blender_air import (
+    capture_without_sun,
+    configure_aerial,
+    save_linear,
+)
 from outshine.rendering.blender_camera import configure_camera
 from outshine.rendering.blender_caustics import add_caustic_pass, mix_caustics
 from outshine.rendering.blender_cloud import CloudLighting, cloud_reflection
@@ -86,11 +90,10 @@ from outshine.rendering.pavement_rain import (
     rain_surfaces,
 )
 from outshine.rendering.sky_environment import (
-    apply_sky_brightness_floor,
     cloud_veil_radiance,
     environment_path,
     load_environment,
-    sky_brightness_radiance,
+    scene_sky_radiance,
 )
 from outshine.rendering.snow import (
     SNOW_COLOUR,
@@ -133,6 +136,7 @@ from outshine.water.shore_substrate import (
     MINERAL_GRAVEL,
 )
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
+from outshine.water.waves import filter_water_sky
 from outshine.world.scene import ReferenceScene
 
 SUN_SHADOW_MIN_TEXEL_M = 0.016
@@ -885,6 +889,16 @@ def place_plant_instances(batches, geometry, *, may_contribute=None):
     return count
 
 
+def sky_radiance_image(name, radiance):
+    height, width, _ = radiance.shape
+    image = bpy.data.images.new(name, width, height, alpha=False, float_buffer=True)
+    image.colorspace_settings.name = "Non-Color"
+    rgba = np.ones((height, width, 4), dtype="f4")
+    rgba[:, :, :3] = radiance
+    image.pixels.foreach_set(rgba.ravel())
+    return image
+
+
 def configure_world_sky(scene, sunlight, radiance, *, irradiance_scale, haze=False):
     nodes = scene.world.node_tree.nodes
     background = nodes["Background"]
@@ -896,14 +910,7 @@ def configure_world_sky(scene, sunlight, radiance, *, irradiance_scale, haze=Fal
         sky.turbidity = 4.0 if haze else 2.2
         background.inputs["Strength"].default_value = 0.25 * irradiance_scale
     else:
-        height, width, _ = radiance.shape
-        image = bpy.data.images.new(
-            "Outshine sky radiance", width, height, alpha=False, float_buffer=True
-        )
-        image.colorspace_settings.name = "Non-Color"
-        rgba = np.ones((height, width, 4), dtype="f4")
-        rgba[:, :, :3] = radiance
-        image.pixels.foreach_set(rgba.ravel())
+        image = sky_radiance_image("Outshine sky radiance", radiance)
         sky = nodes.new("ShaderNodeTexEnvironment")
         sky.projection = "EQUIRECTANGULAR"
         sky.image = image
@@ -939,9 +946,11 @@ def render(place, config, args):
     add_spotlights(scene, world, light_scale)
     sunlight = Vector(world.sun)
     sun = next(o for o in scene.objects if o.type == "LIGHT" and o.data.type == "SUN")
-    sun.rotation_euler = (-sunlight).to_track_quat("-Z", "Y").to_euler()
+    solar = world.solar_disk
+    beam = Vector(solar.beam_direction)
+    sun.rotation_euler = (-beam).to_track_quat("-Z", "Y").to_euler()
     sun.data.angle = 2 * world.celestial.sun.angular_radius_rad
-    transmission = world.direct_sun_transmission
+    transmission = solar.transmission
     peak = max(transmission)
     sun.data.energy *= peak * world.celestial.solar_irradiance_scale * light_scale
     if peak > 0:
@@ -966,12 +975,7 @@ def render(place, config, args):
         if sky_path is not None
         else None
     )
-    sky_floor = sky_brightness_radiance(config.get("sky_brightness_mag_arcsec2"))
-    radiance = (
-        apply_sky_brightness_floor(environment.radiance, sky_floor)
-        if environment is not None
-        else None
-    )
+    radiance = scene_sky_radiance(environment, world, config) if environment else None
     if radiance is not None and light_scale != 1.0:
         radiance = radiance * light_scale
     sun_energy = sun.data.energy
@@ -981,7 +985,7 @@ def render(place, config, args):
         if (
             args.engine == "eevee"
             and environment.cloud_sun_map is not None
-            and world.sun[2] > 0
+            and beam.z > 0
         ):
             cloud_lighting = CloudLighting(world, sun.data, environment.cloud_sun_map)
         sun.data.energy *= environment.cloud_sun
@@ -993,14 +997,25 @@ def render(place, config, args):
         haze=bool(world.aerosol_extinction),
     )
     disk_cloud_transmission = environment.cloud_sun if environment is not None else 1.0
-    if peak > 0 and disk_cloud_transmission > 0:
+    show_solar_disk = peak > 0 and disk_cloud_transmission > 0
+    cloud_moon = environment.cloud_moon if environment else 1.0
+    lunar = visible_lunar_image(world, config["source_cache"], cloud_moon)
+    stars = visible_stars(world, environment)
+    aurora = visible_aurora(world, environment)
+    airlight_world = (
+        scene.world.copy()
+        if world.submerged is None
+        and (show_solar_disk or lunar is not None or stars or aurora)
+        else None
+    )
+    if show_solar_disk:
         add_solar_disk(
             scene.world,
             world.celestial.sun,
+            solar,
             world.celestial.solar_irradiance_scale * light_scale,
-            tuple(channel * disk_cloud_transmission for channel in transmission),
+            disk_cloud_transmission,
         )
-    cloud_moon = environment.cloud_moon if environment else 1.0
     moonlight = direct_moonlight(world, cloud_moon) * light_scale
     if max(moonlight) > 0:
         moon = world.celestial.moon
@@ -1015,12 +1030,11 @@ def render(place, config, args):
             (-Vector(moon.direction)).to_track_quat("-Z", "Y").to_euler()
         )
         scene.collection.objects.link(light)
-    lunar = visible_lunar_image(world, config["source_cache"], cloud_moon)
     if lunar is not None:
         add_camera_sky_image(scene.world, lunar, "Outshine lunar disk", light_scale)
-    if stars := visible_stars(world, environment):
+    if stars:
         add_camera_sky_image(scene.world, stars, "Outshine Hipparcos sky", light_scale)
-    if aurora := visible_aurora(world, environment):
+    if aurora:
         add_camera_sky_image(scene.world, aurora, "Outshine aurora", light_scale)
     scene.cycles.seed = config["seed"]
     geometry = bpy.data.collections.new("World geometry")
@@ -1137,7 +1151,7 @@ def render(place, config, args):
         ray_index = reflection_index(
             graph,
             np.asarray(scene.camera.location),
-            world.sun if bounce else np.zeros(3),
+            beam if bounce else np.zeros(3),
             reflected_sky=below_deck or woodland,
         )
         ray_index_s = perf_counter() - start
@@ -1186,6 +1200,13 @@ def render(place, config, args):
             if material := bpy.data.materials.get(name):
                 apply_submerged_interface(material, world, light_scale)
     else:
+        filtered_sky = None
+        if args.engine == "eevee" and radiance is not None and world.water_plan:
+            softened = filter_water_sky(radiance, world.water_waves)
+            if softened is not radiance:
+                filtered_sky = sky_radiance_image(
+                    "Outshine filtered water sky", softened
+                )
         for name in WATER_MATERIALS:
             if material := bpy.data.materials.get(name):
                 apply_reflection(
@@ -1194,6 +1215,7 @@ def render(place, config, args):
                     planes,
                     images,
                     sky_image=sky_image if args.engine == "eevee" else None,
+                    filtered_sky=filtered_sky,
                     transmission=refraction,
                     moonlight=moonlight,
                 )
@@ -1240,6 +1262,7 @@ def render(place, config, args):
         geometry,
         world,
         eye_m,
+        airlight_world=airlight_world,
         surface_filter=surface_filter,
         cloud_airlight=cloud_airlight,
         light_scale=light_scale,
@@ -1251,7 +1274,12 @@ def render(place, config, args):
         )
     image = Path(args.output)
     image.parent.mkdir(parents=True, exist_ok=True)
-    seconds = render_png(scene, image)
+    if getattr(args, "linear", False):
+        start = perf_counter()
+        save_linear(scene, image, light_scale=light_scale)
+        timing = {"seconds_to_npy": perf_counter() - start}
+    else:
+        timing = {"seconds_to_png": render_png(scene, image)}
     road_gaps = len(world.local.road_crossing_gaps)
     print(
         json.dumps(
@@ -1314,7 +1342,7 @@ def render(place, config, args):
                 "reflection_capture_s": round(capture_s, 3),
                 "transmission_prepare_s": round(refraction_s, 3),
                 "sky_capture_s": round(sky_s, 3),
-                "seconds_to_png": seconds,
+                **timing,
             }
         ),
         flush=True,

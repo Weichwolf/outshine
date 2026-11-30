@@ -11,6 +11,7 @@ from outshine.transport.suspension_bridges import (
     suspension_designs_by_outline,
     suspension_frame,
 )
+from outshine.transport.viaduct_excavation import viaduct_excavation
 from outshine.transport.viaducts import (
     VEHICLE_CLEARANCE_M,
     draw_viaduct,
@@ -27,7 +28,11 @@ class SuspensionBridgeTest(unittest.TestCase):
             / "fixtures/infrastructure/tsing-ma-suspension.json"
         )
         fixture = json.loads(path.read_text())
-        self.designs = suspension_designs_by_outline(fixture["suspension_designs"])
+        self.profiled = suspension_designs_by_outline(fixture["suspension_designs"])
+        self.designs = {
+            key: replace(design, deck_controls=())
+            for key, design in self.profiled.items()
+        }
         ((self.outline_id, self.design),) = self.designs.items()
         lon, lat, _ = self.design.anchors[1]
         self.scale = metres_at(lat)
@@ -48,7 +53,7 @@ class SuspensionBridgeTest(unittest.TestCase):
             suspension_designs=self.designs,
         )
 
-    def decks(self, source, extent, vessels, *, approach=False):
+    def decks(self, source, extent, vessels, *, approach=False, designs=None, wet=True):
         frame = suspension_frame(self.design, source)
         stops = frame.stations[[0, -1]]
 
@@ -66,7 +71,9 @@ class SuspensionBridgeTest(unittest.TestCase):
             )
 
         existing = outline(self.outline_id, stops)
-        features = [("water", existing[1] if approach else extent, {}), existing]
+        features = [existing]
+        if wet:
+            features.append(("water", existing[1] if approach else extent, {}))
         if approach:
             stops[0] -= 300.0
             concrete = self.design.concrete_approaches[0]
@@ -93,10 +100,43 @@ class SuspensionBridgeTest(unittest.TestCase):
             features,
             extent,
             source.covered_height,
-            suspension_designs=self.designs,
+            suspension_designs=designs or self.designs,
             datum=source.datum,
             project=source.metric,
         )
+
+    def test_prescribed_approach_height_does_not_follow_local_relief(self):
+        ferry, inland = np.asarray(self.profiled[self.outline_id].deck_controls)
+        for point, datum, natural in ((ferry, 3.0, 0.0), (inland, 58.0, 63.0)):
+            source = self.crop_source(point[:2], datum)
+            source.covered_height = lambda xy, z=natural - datum: np.full(len(xy), z)
+            domain = shapely.box(-75, -75, 75, 75)
+            # Dry elevated land stays outside the observed ferry opening.
+            lower, upper = self.decks(
+                source,
+                domain,
+                natural == 0,
+                approach=True,
+                designs=self.profiled,
+                wet=natural == 0,
+            )
+            self.assertTrue(lower.prescribed_profile)
+            self.assertAlmostEqual(lower.height([0, 0]) + datum, point[2])
+            self.assertAlmostEqual(
+                upper.height([0, 0]) - lower.height([0, 0]), upper.stack_spacing
+            )
+
+    def test_excavation_follows_the_intersection_with_each_terrain_triangle(self):
+        extent = shapely.box(0, 0, 2, 2)
+        deck = SimpleNamespace(footprint=extent, height=lambda xy: np.zeros(len(xy)))
+        vertices = np.array([[0, 0, -1], [2, 0, 1], [2, 2, 1], [0, 2, -1]], dtype=float)
+        triangles = np.array([[0, 1, 2], [0, 2, 3]])
+        cut = viaduct_excavation(
+            deck, vertices, triangles, extent, shapely.box(1, 1, 2, 2)
+        )
+        self.assertAlmostEqual(cut.area, 1.0)
+        self.assertTrue(cut.covers(shapely.Point(1.5, 0.5)))
+        self.assertFalse(cut.intersects(shapely.Point(0.5, 0.5)))
 
     def test_concrete_approach_reuses_both_deck_levels_in_a_dry_crop(self):
         origin = np.array(self.design.anchors[0][:2])

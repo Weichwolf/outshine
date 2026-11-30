@@ -8,13 +8,16 @@ from outshine.buildings.building_passages import (
     BuildingPassage,
     building_passages,
 )
+from outshine.contracts import Mesh
+from outshine.geometry.sampling import SurfaceSampler
 from outshine.rendering.passage_light import (
     PORTAL_MARGIN_M,
     near_lower_deck,
     passage_probe_regions,
 )
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.world.mesh import assemble
+from outshine.transport.passage_guards import draw_passage_guards
+from outshine.world.mesh import Meshes, assemble
 from outshine.world.scene import support_height
 
 FOOTWAY = {"class": "path", "subclass": "footway", "surface": "paving_stones"}
@@ -42,6 +45,49 @@ class BuildingPassageTest(unittest.TestCase):
             (line((0, -9), (0, -5)), FOOTWAY),
             (line((0, 5), (0, 9)), FOOTWAY),
         ]
+
+    def test_passage_guards_follow_exposed_edges_at_the_walks_elevation(self):
+        def plane(bounds, z):
+            xy = np.asarray(shapely.box(*bounds).exterior.coords)[:4]
+            return Mesh(np.c_[xy, np.full(4, z)], np.array([[0, 1, 2], [0, 2, 3]]))
+
+        footprint = shapely.box(-0.9, 0, 0.9, 12)
+        floor = SimpleNamespace(
+            surface=SurfaceSampler(plane(footprint.bounds, 2)),
+            footprint=footprint,
+            route=SimpleNamespace(
+                sections=np.array([[[-0.9, 0], [0.9, 0]], [[-0.9, 12], [0.9, 12]]])
+            ),
+            side_openings=(),
+            joined_edge=None,
+        )
+        meshes = Meshes()
+        for name, bounds, z in (
+            ("ground", (-6, -1, 6, 13), 0),
+            ("paving", (-6, -1, 6, 13), 5),
+            ("paving", (-6, 7, 0, 13), 2),
+        ):
+            mesh = plane(bounds, z)
+            meshes.add(name, mesh.vertices, mesh.triangles)
+        for start, end, bottom in ((3, 5, 2), (5, 7, 4)):
+            panel = np.array(
+                [
+                    [-0.9, start, bottom],
+                    [-0.9, end, bottom],
+                    [-0.9, end, 5],
+                    [-0.9, start, 5],
+                ]
+            )
+            meshes.add("wall", panel, np.array([[0, 1, 2], [0, 2, 3]]))
+        draw_passage_guards(meshes, (floor,), shapely.box(-6, -1, 6, 13))
+        rail = np.asarray(meshes["painted iron"][0])
+        x, y = rail[:, :2].T
+        left, right = x < -0.83, x > 0.83
+        self.assertTrue(np.all(left | right))
+        self.assertTrue((left & (y > 1) & (y < 2)).any())
+        self.assertTrue((left & (y > 5.5) & (y < 6.5)).any())
+        self.assertFalse((left & ((y > 7.4) | ((y > 3.1) & (y < 4.9)))).any())
+        self.assertGreater(np.ptp(y[right]), 11.7)
 
     def test_lower_crossing_is_selected_below_a_nearby_sloping_deck(self):
         deck = SimpleNamespace(
@@ -107,10 +153,22 @@ class BuildingPassageTest(unittest.TestCase):
         z = route(np.c_[x.ravel(), y.ravel()]).reshape(y.shape)
         self.assertTrue(np.isfinite(z).all())
         self.assertLessEqual(np.max(abs(np.diff(z))) / 0.1, 0.08001)
+        regions = list(passage_probe_regions(world.covered_walks, (0, 0)))
         for y in (-4.9, 0, 4.9, 7.1, 10, 12.9):
             floor = route([[0, y]])[0]
-            ceiling = support_height(world["wall"], (0, y))
-            self.assertGreaterEqual(ceiling.min() - floor, 2.5999)
+            ceiling = support_height(world["wall"], (0, y)).min()
+            self.assertGreaterEqual(ceiling - floor, 2.5999)
+            for x in (-0.9, 0.9):
+                self.assertTrue(
+                    any(
+                        abs(x - cx) < width
+                        and abs(y - cy) < length
+                        and cz - height < floor < ceiling < cz + height
+                        for (cx, cy, cz), (length, width, height), _ in regions
+                    ),
+                    (x, y),
+                )
+        self.assertFalse(any(5.8 < center[1] < 6.2 for center, _, _ in regions))
 
     def test_irradiance_region_covers_linked_sloping_walks(self):
         walks = []

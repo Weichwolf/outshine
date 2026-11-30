@@ -5,52 +5,304 @@ import numpy as np
 import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import lattice
+from outshine.transport.balanced_cantilever import BalancedCantilever
+from outshine.transport.bridge_junctions import deck_bank_contacts
 from outshine.transport.bridges import (
     WaterCrossing,
+    draw_water_crossings,
     guard_segments,
     plan_water_crossings,
 )
 from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.tram_rails import RAIL_HEAD_RISE_M, RAIL_HEAD_WIDTH_M
-from outshine.transport.water_span import WaterSpan
+from outshine.transport.water_span import (
+    WaterBridgeProfile,
+    WaterSpan,
+    water_bridge_profiles_by_outline,
+)
 from outshine.water.water_surface import WaterBody
-from outshine.world.mesh import assemble
+from outshine.world.mesh import Meshes, assemble
 from outshine.world.regional import TerrainSeam
 from outshine.world.scene import support_height
+from shapely.affinity import rotate, scale
 from shapely.geometry import LineString, MultiLineString, Polygon, box
 
 
+def stepped_bridge_source():
+    water = box(-10, -80, 10, 80)
+    walking = {"class": "path", "subclass": "footway", "surface": "paved"}
+    bridge = {"brunnel": "bridge", "layer": 1}
+    steps = walking | bridge | {"subclass": "steps"}
+    outline = Polygon([(-22.06, -2), (21.94, -2), (22.06, 2), (-21.94, 2)])
+    source = SimpleNamespace(
+        height=lambda xy: np.zeros(len(xy)),
+        datum=0,
+        lat=0,
+        lon=0,
+        metres=np.full(2, 111000.0),
+        features=[
+            ("water", water, {}),
+            ("transportation", outline, bridge | {"class": "bridge", "id": 72}),
+            (
+                "transportation",
+                LineString([(-3, 0), (-22, 0)]),
+                steps | {"ramp": 1},
+            ),
+            ("transportation", LineString([(-3, 0), (3, 0)]), walking | bridge),
+            ("transportation", LineString([(3, 0), (22, 0)]), steps),
+            ("transportation", LineString([(-40, 0), (-22, 0)]), walking),
+            ("transportation", LineString([(22, 0), (40, 0)]), walking),
+        ],
+    )
+    return source, water
+
+
 class BridgeJunctionTest(unittest.TestCase):
-    def test_mapped_stair_flights_raise_the_central_landing_over_water(self):
-        water = box(-10, -80, 10, 80)
-        walking = {"class": "path", "subclass": "footway", "surface": "paved"}
+    def test_curved_deck_guards_join_at_corners_and_leave_bank_access_open(self):
+        axis = LineString([(-20, 0), (5, 0), (-5, 14), (20, 14)])
+        outline = shapely.orient_polygons(
+            axis.buffer(2.0, cap_style="flat", join_style="mitre"),
+            exterior_cw=True,
+        )
+        entries = MultiLineString([[(-20, -2), (-20, 2)], [(20, 12), (20, 16)]])
+        span = WaterSpan(np.array([-20, 0]), np.array([1, 0]), 40, 4, 0.02)
+        deck = WaterCrossing(
+            outline, span, Polygon(), 1, bank_contact=entries, axis=axis
+        )
+        meshes = Meshes()
+        draw_water_crossings(
+            meshes, (deck,), box(-19, -20, 19, 30), lambda xy: np.zeros(len(xy))
+        )
+        vertices, faces = map(np.asarray, meshes["bridge metal"])
+        steel = vertices[faces]
+        top = np.isclose(steel[:, :, 2] - span.height(steel[:, :, :2]), 1.05)
+        caps = shapely.polygons(steel[top.all(axis=1), :, :2])
+        guards = shapely.union_all(caps[shapely.area(caps) > 1e-8], grid_size=1e-6)
+        corridor = axis.buffer(1.8 / 2, cap_style="flat", join_style="mitre")
+        self.assertTrue(guards.disjoint(corridor))
+        sides = shapely.get_parts(guards)
+        self.assertEqual(len(sides), 2)
+        for side in sides:
+            self.assertLess(side.bounds[0], -19.9)
+            self.assertGreater(side.bounds[2], 19.9)
+
+    def test_canal_profile_preserves_clearance_at_the_low_edge_of_a_sloping_deck(self):
+        water = box(-14, -72, 14, 72)
+        outline = box(-19, -4, 19, 4)
+        road = {"class": "minor"}
         bridge = {"brunnel": "bridge", "layer": 1}
-        steps = walking | bridge | {"subclass": "steps"}
+        profiles = water_bridge_profiles_by_outline(
+            [
+                {
+                    "osm_way": {"id": 7, "tags": {"man_made": "bridge"}},
+                    "navigation": {"waterway_id": 8, "width_m": 10, "headroom_m": 2.4},
+                    "references": ["fixture"],
+                }
+            ]
+        )
         source = SimpleNamespace(
-            height=lambda xy: np.zeros(len(xy)),
+            height=lambda xy: 3.3 + xy[:, 0] * 0.04,
             datum=0,
             lat=0,
             lon=0,
             metres=np.full(2, 111000.0),
+            water_bridge_profiles=profiles,
             features=[
                 ("water", water, {}),
-                ("transportation", box(-22, -2, 22, 2), bridge | {"class": "bridge"}),
-                (
-                    "transportation",
-                    LineString([(-3, 0), (-22, 0)]),
-                    steps | {"ramp": 1},
-                ),
-                ("transportation", LineString([(-3, 0), (3, 0)]), walking | bridge),
-                ("transportation", LineString([(3, 0), (22, 0)]), steps),
-                ("transportation", LineString([(-40, 0), (-22, 0)]), walking),
-                ("transportation", LineString([(22, 0), (40, 0)]), walking),
+                ("waterway", LineString([(0, -24), (0, 24)]), {"id": 82}),
+                ("transportation", outline, bridge | {"class": "bridge", "id": 72}),
+                ("transportation", LineString([(-19, 0), (19, 0)]), road | bridge),
+                ("transportation", LineString([(-65, 0), (-19, 0)]), road),
+                ("transportation", LineString([(19, 0), (65, 0)]), road),
             ],
         )
+        model = assemble(source, 70, water_plan=[WaterBody(water, 0.3)])
+        floor = indexed_surface_elevations(model["water"])
+        deck = indexed_surface_elevations(model["bridge deck"])
+        xy = np.array([[-5, -3.5], [-5, 3.5], [0, 0], [5, 0]])
+        headroom = deck(xy, ceiling=3.45 + xy[:, 0] * 0.04) - floor(xy)
+        self.assertTrue(np.isfinite(headroom).all())
+        self.assertGreaterEqual(headroom.min(), 2.4 - 1e-7)
+        self.assertLess(headroom.min(), 2.401)
+        self.assertGreater(headroom[2], 2.4)
+
+    def test_side_truss_and_guards_keep_the_sloped_deck_clear_to_its_edges(self):
+        outline = box(-21, -6, 21, 6)
+        span = WaterSpan(np.array([-21, 0]), np.array([1, 0]), 42, 4, 0.04)
+        water = box(-16, -30, 16, 30)
+        deck = WaterCrossing(outline, span, box(-21, -2.75, 21, 2.75), 1)
+        meshes = Meshes()
+        draw_water_crossings(meshes, (deck,), water, lambda xy: np.zeros(len(xy)))
+        points, faces = map(np.asarray, meshes["bridge metal"])
+        steel = points[faces]
+        above = steel[:, :, 2] - span.height(steel[:, :, :2]) > 1e-7
+        exposed = steel[above.any(axis=1)]
+        self.assertGreater(exposed[:, :, 2].max(), 7.0)
+        self.assertTrue(
+            np.all(
+                (exposed[:, :, 1].max(axis=1) <= -6 + 1e-7)
+                | (exposed[:, :, 1].min(axis=1) >= 6 - 1e-7)
+            )
+        )
+        beams = steel[
+            (steel[:, :, 1].min(axis=1) < -6) & (steel[:, :, 1].max(axis=1) > 6)
+        ]
+        self.assertGreater(len(beams), 0)
+        depth = span.height(beams[:, :, :2]) - beams[:, :, 2]
+        self.assertTrue(np.all((depth > 0) & (depth < deck.thickness)))
+        for side in (-6, 6):
+            mounts = exposed[(abs(exposed[:, :, 1] - side) < 1e-7).any(axis=1)]
+            self.assertGreater(len(mounts), 0)
+
+    def test_deck_widening_keeps_its_waterfront_edge_guarded(self):
+        outline = box(-21, -6, 21, 6)
+        span = WaterSpan(np.array([-21, 0]), np.array([1, 0]), 42, 4, 0)
+        water = box(-19, -30, 19, 30)
+        deck = WaterCrossing(outline, span, shapely.Polygon(), 1)
+        walk = {"class": "path", "subclass": "footway"}
+        transport = [
+            ("transportation", LineString([(a, 5.6), (b, 5.6)]), walk | status)
+            for a, b, status in (
+                (-30, -21, {}),
+                (-21, 21, {"brunnel": "bridge", "layer": 1}),
+                (21, 30, {}),
+            )
+        ]
+        [widened] = deck_bank_contacts(transport, [deck], water)
+        self.assertTrue(widened.footprint.covers(shapely.Point(0, 6.5)))
+        meshes = Meshes()
+        draw_water_crossings(meshes, (widened,), water, lambda xy: np.zeros(len(xy)))
+        points, faces = map(np.asarray, meshes["bridge metal"])
+        guard = indexed_surface_elevations((points, faces))
+        self.assertAlmostEqual(guard([[0, 6.515]])[0], 5.05)
+
+    def test_cantilever_keeps_circulation_clear_of_the_steel_and_piers(self):
+        deck = box(-150, -9, 150, 9)
+        river = box(-125, -100, 125, 100)
+        tags = {"brunnel": "bridge", "layer": 1}
+        features = [
+            ("transportation", deck, tags | {"class": "bridge", "id": 72}),
+            (
+                "transportation",
+                LineString([(-150, 0), (150, 0)]),
+                tags | {"class": "primary"},
+            ),
+        ]
+        design = BalancedCantilever(
+            main_span_m=210,
+            suspended_span_m=80,
+            tower_height_m=50,
+            tower_top_spacing_m=13,
+            carriageway_m=12,
+            footway_m=3,
+            headroom_m=5.8,
+            foundation_length_m=16,
+            foundation_width_m=30,
+            hanger_pairs=19,
+        )
+        height = lambda xy: np.full(len(xy), 9.0)
+        domain = box(-180, -110, 180, 110)
+        profiles = {72: WaterBridgeProfile(0.025, 500, design)}
+        [crossing] = plan_water_crossings(
+            features, domain, river, height, profiles=profiles
+        )
+        self.assertEqual(crossing.cantilever, design)
+        for x in (-149, -105, 0, 105, 149):
+            probe = LineString([(x, -20), (x, 20)])
+            self.assertAlmostEqual(probe.intersection(crossing.pavement).length, 12)
+            walks = shapely.get_parts(probe.intersection(crossing.pedestrian_paving))
+            np.testing.assert_allclose(shapely.length(walks), [3, 3])
+
+        mesh = Meshes()
+        draw_water_crossings(mesh, (crossing,), domain, lambda xy: height(xy) - 8)
+        vertices, faces = map(np.asarray, mesh["bridge metal"])
+        relief = vertices[:, 2] - crossing.span.height(vertices[:, :2])
+        low = (relief[faces].min(axis=1) < 5.8) & (relief[faces].max(axis=1) > 0)
+        across = vertices[faces, 1][low]
+        self.assertFalse(((across.min(axis=1) < 6) & (across.max(axis=1) > -6)).any())
+        inner = design.footway_inset
+        for left, right in ((inner, inner + 3), (-inner - 3, -inner)):
+            near = vertices[faces, 1][
+                (relief[faces].min(axis=1) < 2.1) & (relief[faces].max(axis=1) > 0)
+            ]
+            self.assertFalse(
+                ((near.min(axis=1) < right) & (near.max(axis=1) > left)).any()
+            )
+        vertices, faces = map(np.asarray, mesh["bridge deck"])
+        depth = vertices[:, 2] - crossing.span.height(vertices[:, :2])
+        piers = vertices[
+            faces[np.min(depth[faces], axis=1) < -crossing.thickness - 0.05]
+        ]
+        self.assertTrue(len(piers))
+        self.assertGreaterEqual(np.min(abs(piers[:, :, 0])), 97)
+
+        obstruction = ("building", box(-4, 9.2, 4, 12), {})
+        [blocked] = plan_water_crossings(
+            [*features, obstruction], domain, river, height, profiles=profiles
+        )
+        self.assertIsNone(blocked.cantilever)
+        self.assertTrue(blocked.footprint.equals(deck))
+
+    def test_profiled_bridge_emits_camber_between_unchanged_bank_seats(self):
+        outline, axis, river = (
+            rotate(geometry, 27, origin=(0, 0))
+            for geometry in (
+                box(-50, -7, 50, 7),
+                LineString([(-50, 0), (50, 0)]),
+                box(-40, -60, 40, 60),
+            )
+        )
+        direction = np.asarray(axis.coords)[1] / 50
+        tags = {"brunnel": "bridge", "layer": 1}
+        features = [
+            ("transportation", outline, tags | {"class": "bridge", "id": 72}),
+            ("transportation", axis, tags | {"class": "primary"}),
+        ]
+        height = lambda xy: 8.0 + 0.006 * (xy @ direction)
+        domain = box(-80, -80, 80, 80)
+        [crossing] = plan_water_crossings(
+            features,
+            domain,
+            river,
+            height,
+            profiles={72: WaterBridgeProfile(0.05, 150)},
+        )
+        span = crossing.span
+        ends = np.asarray(axis.coords)
+        np.testing.assert_allclose(span.height(ends), height(ends))
+        self.assertGreater(span.height(np.zeros(2)), 10.0)
+        self.assertAlmostEqual(span.grade_at(span.origin), 0.05)
+        self.assertAlmostEqual(
+            span.grade_at(span.origin + span.direction * span.length), -0.05
+        )
+
+        mesh = Meshes()
+        draw_water_crossings(mesh, (crossing,), river, height)
+        xy = np.linspace(-49.99, 49.99, 801)[:, None] * direction
+        road = indexed_surface_elevations(mesh["road"])(xy)
+        vertices, faces = map(np.asarray, mesh["bridge deck"])
+        depth = span.height(vertices[:, :2]) - vertices[:, 2]
+        soffit = np.isclose(depth[faces], crossing.thickness, rtol=0, atol=1e-8).all(
+            axis=1
+        )
+        underside = indexed_surface_elevations((vertices, faces[soffit]))(xy)
+        np.testing.assert_allclose(road, span.height(xy), rtol=0, atol=0.00501)
+        np.testing.assert_allclose(road - underside, crossing.thickness)
+
+    def test_mapped_stair_flights_raise_the_central_landing_over_water(self):
+        source, water = stepped_bridge_source()
         model = assemble(source, 48, water_plan=[WaterBody(water, 0.0)])
         samples = np.column_stack((np.linspace(-21.9, 21.9, 112), np.full(112, 0.3)))
         treads = indexed_surface_elevations(model["paving"])(samples)
         self.assertTrue(np.isfinite(treads).all())
         np.testing.assert_allclose(treads[[0, -1]], 0, atol=1e-5)
+        terminal = np.array([[-21.99, 0.6], [21.99, -0.6]])
+        floors = [
+            indexed_surface_elevations(model[name])(terminal)
+            for name in ("ground", "paving", "sidewalk")
+            if name in model
+        ]
+        np.testing.assert_allclose(np.maximum.reduce(floors), 0, atol=1e-5)
         self.assertGreater(treads[55], 2.8)
         self.assertLessEqual(np.abs(np.diff(treads)).max(), 0.20)
         self.assertGreater(support_height(model["bridge deck"], (0.7, 0.3)).min(), 2.39)
@@ -77,7 +329,7 @@ class BridgeJunctionTest(unittest.TestCase):
         source.features[1] = (
             "transportation",
             box(-22, -0.7, 22, 0.7),
-            bridge | {"class": "bridge"},
+            source.features[1][2],
         )
         narrow = assemble(source, 48, water_plan=[WaterBody(water, 0.0)])
         offsets = np.array([-0.55, 0.0, 0.55])
@@ -92,6 +344,125 @@ class BridgeJunctionTest(unittest.TestCase):
             source.features, domain, water, source.height
         )
         self.assertIsNone(unconnected.stair_route)
+
+    def test_stone_arch_keeps_the_channel_open_across_the_raised_landing(self):
+        source, water = stepped_bridge_source()
+        source.water_bridge_profiles = water_bridge_profiles_by_outline(
+            [
+                {
+                    "osm_way": {"id": 7, "tags": {"man_made": "bridge"}},
+                    "stone_faced_arch": True,
+                    "references": ["fixture"],
+                }
+            ]
+        )
+        world = assemble(source, 48, water_plan=[WaterBody(water, 0.0)])
+        stone, indices = map(np.asarray, world["bridge limestone"])
+        stone[:, 2] *= -1
+        underside = indexed_surface_elevations((stone, indices))
+        water_z = indexed_surface_elevations(world["water"])
+        deck = indexed_surface_elevations(world["paving"])
+        p, q = np.meshgrid(np.linspace(-2.9, 2.9, 31), np.linspace(-1.8, 1.8, 17))
+        opening = np.c_[p.ravel(), q.ravel()]
+        headroom = -underside(opening) - water_z(opening)
+        self.assertTrue(np.isfinite(headroom).all())
+        self.assertGreaterEqual(headroom.min(), 2.40 - 2e-6)
+        self.assertGreater(-underside([[0.0, 0.0]])[0], 2.55)
+        self.assertGreaterEqual((deck(opening) + underside(opening)).min(), 0.25 - 2e-6)
+        self.assertLess(-underside([[9.8, 0]])[0], 0.12)
+
+    def test_retrofit_emits_walkable_plates_and_rails_on_the_mapped_flight(self):
+        source, water = stepped_bridge_source()
+        source.water_bridge_profiles = water_bridge_profiles_by_outline(
+            [
+                {
+                    "osm_way": {"id": 7, "tags": {"man_made": "bridge"}},
+                    "stone_balustrade": True,
+                    "stair_retrofit": {
+                        "width_m": 1.25,
+                        "risers_per_flight": 12,
+                        "tread_grade": 0.07,
+                        "plate_grade": 0.20,
+                    },
+                    "references": ["fixture"],
+                }
+            ]
+        )
+        source.features[1] = (
+            "transportation",
+            scale(source.features[1][1], yfact=1.15),
+            source.features[1][2],
+        )
+        retrofitted = assemble(source, 48, water_plan=[WaterBody(water, 0.0)])
+        vertices, faces = map(np.asarray, retrofitted["non-slip steel plate"])
+        plates = shapely.union_all(
+            shapely.polygons(vertices[faces, :2]), grid_size=1e-6
+        )
+        panels = shapely.get_parts(plates)
+        self.assertEqual(len(panels), 12)
+        self.assertTrue(all(panel.centroid.x < -3 for panel in panels))
+        np.testing.assert_allclose(
+            shapely.bounds(panels)[:, 3] - shapely.bounds(panels)[:, 1],
+            1.25,
+            atol=0.01,
+            rtol=0,
+        )
+        metal = indexed_surface_elevations((vertices, faces))
+        tread = indexed_surface_elevations(retrofitted["paving"])
+        centre = shapely.get_coordinates(shapely.centroid(panels))
+        np.testing.assert_allclose(
+            (metal(centre + [0.01, 0]) - metal(centre - [0.01, 0])) / 0.02,
+            0.20,
+            atol=1e-5,
+            rtol=0,
+        )
+        order = centre[:, 0].argsort()
+        seams = shapely.bounds(panels)[order]
+        rests = np.c_[0.5 * (seams[:-1, 2] + seams[1:, 0]), centre[order[:-1], 1]]
+        np.testing.assert_allclose(
+            (tread(rests + [0.01, 0]) - tread(rests - [0.01, 0])) / 0.02,
+            0.07,
+            atol=1e-5,
+            rtol=0,
+        )
+        rail = indexed_surface_elevations(retrofitted["stainless steel"])
+        self.assertFalse(np.isfinite(rail(centre)).any())
+        self.assertTrue(np.isfinite(rail(centre + [0, -0.645])).all())
+        self.assertTrue(np.isfinite(rail(centre + [0, 0.645])).all())
+
+        guard_points, guard_faces = map(np.asarray, retrofitted["balustrade limestone"])
+        projected = shapely.polygons(guard_points[guard_faces, :2])
+        guards = shapely.union_all(
+            projected[shapely.area(projected) > 1e-9], grid_size=1e-6
+        )
+        sides = shapely.get_parts(guards)
+        self.assertEqual(len(sides), 2)
+        self.assertTrue(guards.disjoint(plates))
+        for side in sides:
+            self.assertLess(side.bounds[0], -21.8)
+            self.assertGreater(side.bounds[2], 21.8)
+
+        lane_y = centre[order[0], 1]
+        self.assertFalse(np.isfinite(tread([[-23, lane_y]])[0]))
+        source.features.append(
+            (
+                "transportation",
+                LineString([(-24, -4), (-24, 0), (-24, 4)]),
+                source.features[5][2],
+            )
+        )
+        connected = assemble(source, 48, water_plan=[WaterBody(water, 0.0)])
+        distances, offsets = np.meshgrid(
+            np.linspace(-24, -22.05, 137), lane_y + np.linspace(-0.55, 0.55, 5)
+        )
+        approach = np.c_[distances.ravel(), offsets.ravel()]
+        walking = np.maximum.reduce(
+            [
+                indexed_surface_elevations(connected[material])(approach)
+                for material in ("paving", "sidewalk")
+            ]
+        )
+        np.testing.assert_allclose(walking, 0.0, atol=1e-6, rtol=0)
 
     def test_curved_mapped_footbridge_preserves_the_full_walkable_deck(self):
         water = box(-42, -100, 42, 100)
@@ -255,6 +626,51 @@ class BridgeJunctionTest(unittest.TestCase):
             self.assertTrue(np.isfinite(z).all())
             self.assertLess(abs(z[1] - z[0]), 0.003)
 
+    def test_construction_road_and_its_open_walkway_join_the_mapped_deck(self):
+        water = box(-12, -65, 12, 65)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        construction = {"class": "minor_construction", "surface": "paved"}
+        footway = {"class": "path", "subclass": "footway", "surface": "paved"}
+        cycleway = footway | {"subclass": "cycleway", "bicycle": "designated"}
+        source = SimpleNamespace(
+            height=lambda xy: 1.8 + 0.018 * xy[:, 0],
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", water, {}),
+                ("transportation", box(-16, -5, 16, 5), bridge | {"class": "bridge"}),
+                *(
+                    ("transportation", LineString([(a, y), (b, y)]), tags | status)
+                    for y, tags in ((0, construction), (3.8, footway), (-3.8, cycleway))
+                    for a, b, status in (
+                        (-31, -16, {}),
+                        (-16, 16, bridge),
+                        (16, 31, {}),
+                    )
+                ),
+            ],
+        )
+        model = assemble(source, 40, water_plan=[WaterBody(water, 0.0)])
+        x = np.linspace(-19, 19, 381)
+        for materials, lateral in (
+            (("road",), [-2.7, 0, 2.7]),
+            (("sidewalk",), [3, 3.8, 4.6]),
+            (("sidewalk", "paving"), [-4.6, -3.8, -3]),
+        ):
+            points = np.stack(np.meshgrid(x, lateral), axis=-1)
+            heights = np.maximum.reduce(
+                [
+                    indexed_surface_elevations(model[material])(points.reshape(-1, 2))
+                    for material in materials
+                ]
+            )
+            self.assertTrue(np.isfinite(heights).all())
+            self.assertLessEqual(
+                abs(np.diff(heights.reshape(points.shape[:2]))).max(), 0.00851
+            )
+
     def test_curved_cycleway_joins_deck_and_ground_across_its_width(self):
         water = box(-40, -95, 40, 95)
         cycleway = {"class": "path", "subclass": "cycleway", "surface": "paved"}
@@ -406,11 +822,11 @@ class BridgeJunctionTest(unittest.TestCase):
             ],
         )
         meshes = assemble(source, 50, water_plan=[WaterBody(water, 0.0)])
-        deck = meshes["bridge deck"]
-        self.assertAlmostEqual(support_height(deck, (0, 6)).max(), 1.4)
-        self.assertEqual(support_height(deck, (0, 0)).size, 0)
-        self.assertAlmostEqual(support_height(deck, (15.9, 0)).max(), 1.4)
-        self.assertAlmostEqual(support_height(meshes["sidewalk"], (18, 0)).max(), 1.4)
+        sidewalk = meshes["sidewalk"]
+        self.assertAlmostEqual(support_height(sidewalk, (0, 6)).max(), 1.4)
+        self.assertEqual(support_height(meshes["bridge deck"], (0, 0)).size, 0)
+        self.assertAlmostEqual(support_height(sidewalk, (15.9, 0)).max(), 1.4)
+        self.assertAlmostEqual(support_height(sidewalk, (18, 0)).max(), 1.4)
         if "road" in meshes:
             self.assertEqual(support_height(meshes["road"], (18, 0)).size, 0)
 
@@ -551,9 +967,9 @@ class BridgeJunctionTest(unittest.TestCase):
             self.assertAlmostEqual(unchanged, 1.0)
 
     def test_connected_footbridge_without_outline_has_its_own_deck(self):
-        tags = {"class": "path", "subclass": "footway", "surface": "paved"}
+        tags = {"class": "path", "subclass": "footway", "surface": "cobblestone"}
         route = LineString([(-16, 0), (16, 0)])
-        water = box(-14, -50, 14, 50)
+        water = box(-16.4, -50, 16.4, 50)
         height = lambda xy: 2 - 0.3 * np.maximum(14 - abs(xy[:, 0]), 0)
         features = [
             ("water", water, {}),
@@ -574,12 +990,9 @@ class BridgeJunctionTest(unittest.TestCase):
             features=features,
         )
         meshes = assemble(source, 50)
-        for x in (-15.99, 0, 15.99):
-            self.assertAlmostEqual(
-                support_height(meshes["bridge deck"], (x, 0)).max(), 2
-            )
-        for x in (-16.01, 16.01):
-            self.assertAlmostEqual(support_height(meshes["sidewalk"], (x, 0)).max(), 2)
+        for x in (-17.01, -16.55, -15.99, 0, 15.99, 16.55, 17.01):
+            self.assertAlmostEqual(support_height(meshes["paving"], (x, 0)).max(), 2)
+        self.assertAlmostEqual(support_height(meshes["bridge deck"], (0, 0)).max(), 1.2)
 
     def test_road_axis_spans_offset_shore_with_paved_contacts_and_clearance(self):
         water = box(-20, -140, 22.25, 140)
@@ -853,9 +1266,10 @@ class BridgeJunctionTest(unittest.TestCase):
                 mesh = assemble(source, 150, crossings=[crossing])
                 width = half_width - 0.1
                 for edge, sign in ((-20.0, -1), (20.0 + half_width, 1)):
+                    surface = deck_material if sign < 0 else approach_material
                     for y in np.linspace(-width, width, 9):
                         deck_top = support_height(
-                            mesh[deck_material], (edge - sign * 0.02, y)
+                            mesh[surface], (edge - sign * 0.02, y)
                         ).max()
                         xy = edge + sign * 0.02, y
                         bank = support_height(mesh[approach_material], xy)

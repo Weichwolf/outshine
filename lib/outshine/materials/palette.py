@@ -18,6 +18,7 @@ from outshine.materials.cypress_litter import (
 )
 from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.evaporite import (
     EVAPORITE_BLENDS,
     EVAPORITE_GROUND,
@@ -87,8 +88,16 @@ PATAGONIAN_GRAVEL = ((0.139, 0.117, 0.083), 0.93)
 # Linear reflectance, perceptual roughness.
 SURFACES = {
     "bridge deck": ((0.23, 0.22, 0.20), 0.82),
+    "bridge limestone": ((0.54, 0.51, 0.44), 0.76),
+    "balustrade limestone": ((0.59, 0.56, 0.50), 0.72),
     "retaining wall": ((0.285, 0.247, 0.186), 0.87),
+    "arch sandstone": ((0.354, 0.308, 0.232), 0.85),
+    "vault brick": ((0.222, 0.099, 0.068), 0.87),
     "bridge metal": ((0.085, 0.13, 0.115), 0.46),
+    "non-slip steel plate": ((0.24, 0.23, 0.21), 0.69),
+    "stainless steel": ((0.53, 0.54, 0.54), 0.37),
+    "work zone orange": ((0.82, 0.18, 0.024), 0.55),
+    "work zone white": ((0.76, 0.758, 0.72), 0.54),
     "tunnel concrete": ((0.265, 0.243, 0.211), 0.9),
     "tunnel cast iron": ((0.083, 0.072, 0.061), 0.78),
     "conductor rail": ((0.33, 0.31, 0.28), 0.36),
@@ -369,9 +378,10 @@ SURFACES.update({mixed: SURFACES[base] for mixed, base in VOLCANIC_BASES.items()
 SURFACES.update(
     {mixed: SURFACES[base] for base, mixed in (MAQUIS_SURFACES | MAQUIS_FLOORS).items()}
 )
+SURFACES[GRASS_BANK] = SURFACES["grass"]
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
-METALLIC = {"rail head": 1.0, "conductor rail": 1.0}
+METALLIC = {"rail head": 1.0, "conductor rail": 1.0, "stainless steel": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
 BACKFACE_REFLECTANCE["bitterbrush leaves"] = (0.225, 0.252, 0.196)
 BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
@@ -404,6 +414,7 @@ GROUND_BLENDS = {
     "sonoran footpath": "sonoran gravelly soil",
     "mangrove margin": "mangrove sediment",
     "meadow": "forest floor",
+    GRASS_BANK: "ground",
     "unpaved path": "forest floor",
     **TRAIL_BLEND_TARGETS,
     "sidewalk": "ground",

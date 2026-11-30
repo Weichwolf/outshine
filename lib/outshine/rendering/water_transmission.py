@@ -48,7 +48,7 @@ void main() {
 """
 CAUSTIC_UNIFORMS = """
 uniform int hasCaustics;
-uniform sampler2D causticMap;
+uniform sampler2D transmissionMap;
 uniform vec4 causticTransform;
 uniform vec2 causticSlope;
 """
@@ -57,7 +57,7 @@ float causticLayer(vec2 uv, float layer) {
   const float halfTexel = .5 / CAUSTIC_SIDE;
   vec2 within = clamp(uv, halfTexel, 1. - halfTexel);
   vec2 tile = vec2(mod(layer, CAUSTIC_ATLAS_SIDE), floor(layer / CAUSTIC_ATLAS_SIDE));
-  return texture(causticMap, (tile + within) / CAUSTIC_ATLAS_SIDE).r;
+  return texture(transmissionMap, (tile + within) / CAUSTIC_ATLAS_SIDE).r;
 }
 
 float waterCaustic(vec3 pointDepth) {

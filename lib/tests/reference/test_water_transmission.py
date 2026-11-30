@@ -81,6 +81,7 @@ void main() {
                     bed_rock_geometry={},
                     bed_outcrops={},
                     waterline_geometry={},
+                    local={},
                     bed_material=lambda _: (BED_MATERIAL, None),
                     bed_plants=lambda *_: (),
                 )

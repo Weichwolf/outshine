@@ -116,7 +116,8 @@ def fit_cycleway(line, edge, crossing, ground, domain, blocked, width, length):
     direction /= np.linalg.norm(direction)
     elevation = surface.prior[[0, -1]]
     grades = (
-        crossing.span.grade * (direction @ crossing.span.direction),
+        crossing.span.grade_at(edge.mean(axis=0))
+        * (direction @ crossing.span.direction),
         ends[1] - ends[0],
     )
     if max(map(abs, grades)) > MAXIMUM_GRADE:

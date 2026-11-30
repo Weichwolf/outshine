@@ -9,6 +9,7 @@ import numpy as np
 import shapely
 from shapely.affinity import affine_transform
 
+from outshine.geometry.mesh_members import circular_sweep, rectangular_member
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     clip_route_areas,
@@ -16,45 +17,112 @@ from outshine.terrain.ground_surface import (
     polygons,
     route_area,
 )
-from outshine.transport.bridge_junctions import bridge_routes, route_with_banks
+from outshine.transport.balanced_cantilever import (
+    BalancedCantilever,
+    cantilever_deck_outline,
+    cantilever_foundations,
+    cantilever_surfaces,
+    draw_cantilever_steel,
+)
+from outshine.transport.bridge_junctions import (
+    bridge_path_materials,
+    bridge_routes,
+    route_with_banks,
+)
 from outshine.transport.bridge_truss import draw_open_truss
+from outshine.transport.bridgehead_recipe import BridgeheadRecipe
 from outshine.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.transport.road_grades import GRADE_LIMITS
+from outshine.transport.route_class import route_class
 from outshine.transport.route_graph import NON_PUBLIC
+from outshine.transport.stair_bridge_arch import ARCH_STONE
 from outshine.transport.stepped_bridge import (
+    RAMP_RAIL_RADIUS_M,
     SOFFIT_DEPTH_M,
     StairRoute,
     SteppedBridge,
     bridge_frame,
+    local_deck,
     ramp_footprints,
     stepped_route,
 )
+from outshine.transport.stone_balustrades import (
+    BALUSTRADE_STONE,
+    CAP_BOTTOM_M,
+    CAP_TOP_M,
+    PLINTH_TOP_M,
+    stone_guard_runs,
+)
 from outshine.transport.water_span import (
+    StairRampRetrofit,
     WaterSpan,
     crosses_water,
+    fit_camber,
     fit_connected_span,
     solve_water_span,
 )
+from outshine.water.navigation import navigation_axes
 
 STAIR_SOFFIT_THICKNESS = 0.40
 SOFFIT_EDGE_MARGIN = 0.22
 ROAD_GUARD_SHOULDER_M = 0.26
 GUARD_INSET_M = 0.08
 DECK_EDGE_ALIGNMENT = 0.72
+RAMP_PLATE = "non-slip steel plate"
+RAMP_HANDRAIL = "stainless steel"
 
 
-def cap_mesh(polygon, height):
-    triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(polygon))
+def cap_mesh(polygon, height, sections=None):
+    pieces = polygon if sections is None else shapely.intersection(polygon, sections)
+    triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(pieces))
     xy = np.array(
         [p.exterior.coords[:3] for p in shapely.orient_polygons(triangles)]
     ).reshape(-1, 2)
     return np.column_stack((xy, height(xy))), np.arange(len(xy)).reshape(-1, 3)
 
 
-def slab_walls(meshes, material, polygon, height, thickness):
+def _slab_sections(polygon, span):
+    bounds = shapely.get_coordinates(polygon) - span.origin
+    stations = bounds @ span.direction
+    cross = span.direction[::-1] * [-1, 1]
+    lateral = bounds @ cross
+    first, last = stations.min() - 1, stations.max() + 1
+    breaks = span.deck_breaks()
+    ends = np.r_[first, breaks[(first < breaks) & (breaks < last)], last]
+    corners = np.stack(
+        [
+            ends[:-1, None] * span.direction + (lateral.min() - 1) * cross,
+            ends[1:, None] * span.direction + (lateral.min() - 1) * cross,
+            ends[1:, None] * span.direction + (lateral.max() + 1) * cross,
+            ends[:-1, None] * span.direction + (lateral.max() + 1) * cross,
+        ],
+        axis=1,
+    )
+    return shapely.polygons(corners + span.origin)
+
+
+def _sectioned_ring(xy, span):
+    if span is None:
+        return xy
+    stations = (xy - span.origin) @ span.direction
+    breaks = span.deck_breaks()
+    points = []
+    for start, end, s0, s1 in zip(
+        xy[:-1], xy[1:], stations[:-1], stations[1:], strict=True
+    ):
+        points.append(start)
+        between = breaks[(breaks > min(s0, s1)) & (breaks < max(s0, s1))]
+        if len(between):
+            if s1 < s0:
+                between = between[::-1]
+            points.extend(start + (between - s0)[:, None] * ((end - start) / (s1 - s0)))
+    return np.asarray([*points, xy[-1]])
+
+
+def slab_walls(meshes, material, polygon, height, thickness, *, span=None):
     for part in shapely.get_parts(shapely.orient_polygons(polygon)):
         for ring in (part.exterior, *part.interiors):
-            xy = np.asarray(ring.coords)
+            xy = _sectioned_ring(np.asarray(ring.coords), span)
             top = np.column_stack((xy, height(xy)))
             count = len(xy)
             a = np.arange(count - 1)
@@ -79,9 +147,12 @@ def slab(
     pedestrian=None,
     walk_surfaces=(),
     recess=None,
+    span=None,
 ):
     polygon = shapely.orient_polygons(polygon)
-    top, faces = cap_mesh(polygon, height)
+    sections = _slab_sections(polygon, span) if span is not None else None
+    cap = partial(cap_mesh, height=height, sections=sections)
+    top, faces = cap(polygon)
     surfaces = []
     remaining = polygon
     for surface, area in (("road", paved), ("paving", pedestrian), *walk_surfaces):
@@ -93,12 +164,12 @@ def slab(
     if not surfaces:
         meshes.add(material, top, faces)
     else:
-        meshes.add(material, *cap_mesh(remaining, height))
+        meshes.add(material, *cap(remaining))
         for surface, area in surfaces:
-            meshes.add(surface, *cap_mesh(area, height))
+            meshes.add(surface, *cap(area))
     if recess is None or thickness <= STAIR_SOFFIT_THICKNESS:
         meshes.add(material, top - [0, 0, thickness], faces[:, ::-1])
-        slab_walls(meshes, material, polygon, height, thickness)
+        slab_walls(meshes, material, polygon, height, thickness, span=span)
         return
     shoulder = polygon.difference(recess)
     shallow = polygon.intersection(recess)
@@ -162,6 +233,38 @@ def _guard_runs(rails, span, steps):
             yield from pairwise(cuts)
 
 
+def _stone_edge_guards(meshes, outline, span, steps, access, water, pavement):
+    outline = shapely.orient_polygons(outline)
+    edges = list(
+        guard_segments(outline, span.direction, access, water, carriageway=pavement)
+    )
+    runs = stone_guard_runs(edges, outline, span, steps)
+    if not runs:
+        return False
+    frame = bridge_frame(span)
+    region = local_deck(outline, span, frame)
+    xmin, ymin, xmax, ymax = region.bounds
+    breaks = steps.anchors[(xmin < steps.anchors) & (steps.anchors < xmax)]
+    to_world = np.r_[frame.T.ravel(), span.origin]
+    sections = [
+        affine_transform(shapely.box(a, ymin - 1, b, ymax + 1), to_world)
+        for a, b in pairwise(np.r_[xmin - 1, breaks, xmax + 1])
+    ]
+    for band, vertices, faces in runs:
+        for section in sections:
+            for part in polygons(band.intersection(section)):
+                for rise, depth in (
+                    (PLINTH_TOP_M, 0.32),
+                    (CAP_TOP_M, CAP_TOP_M - CAP_BOTTOM_M),
+                ):
+                    top = lambda xy, lift=rise: (
+                        steps.elevation((xy - span.origin) @ span.direction) + lift
+                    )
+                    slab(meshes, BALUSTRADE_STONE, part, top, depth)
+        meshes.add(BALUSTRADE_STONE, vertices, faces)
+    return True
+
+
 def edge_guards(
     meshes,
     polygon,
@@ -174,7 +277,10 @@ def edge_guards(
     all_edges=False,
     join_corners=False,
     section_length=None,
+    side_mounted=False,
 ):
+    if side_mounted or join_corners:
+        polygon = shapely.orient_polygons(polygon)
     rails = guard_segments(
         polygon,
         None if all_edges else span.direction,
@@ -190,6 +296,11 @@ def edge_guards(
         rails = (rail for rail in rails if rail.geom_type == "LineString")
     if section_length is not None:
         rails = (shapely.segmentize(rail, section_length) for rail in rails)
+    if isinstance(span, WaterSpan) and span.crown is not None:
+        rails = (
+            shapely.LineString(_sectioned_ring(np.asarray(rail.coords), span))
+            for rail in rails
+        )
     height = span.height
     if steps is not None:
         height = lambda xy: steps.elevation((xy - span.origin) @ span.direction)
@@ -199,30 +310,43 @@ def edge_guards(
         length = np.linalg.norm(delta)
         if length < (1e-6 if join_corners else 0.16):
             continue
-        inset = (
-            0.0
-            if join_corners
-            else np.array([-delta[1], delta[0]]) * (GUARD_INSET_M / length)
-        )
+        along = delta / length
+        outward = np.array([along[1], -along[0]])
+        inset = 0.0 if join_corners or side_mounted else -GUARD_INSET_M * outward
         start, end = a + inset, b + inset
+        bar = shapely.LineString([start, end]).buffer(
+            -0.032 if side_mounted else 0.032,
+            cap_style="flat",
+            single_sided=side_mounted,
+        )
+        if side_mounted:
+            bar = bar.difference(polygon)
         for rise in (0.55, 1.05):
-            bar = shapely.LineString([start, end]).buffer(0.032, cap_style="flat")
-            slab(
-                meshes,
-                "bridge metal",
-                bar,
-                lambda xy, h=rise: height(xy) + h,
-                0.065,
-            )
+            for strip in polygons(bar):
+                slab(
+                    meshes,
+                    "bridge metal",
+                    strip,
+                    lambda xy, h=rise: height(xy) + h,
+                    0.065,
+                )
         divisions = max(1, int(np.ceil(length / 1.8)))
         for x, y in np.linspace(start, end, divisions + 1):
             if join_corners:
                 if (x, y) in posts:
                     continue
                 posts.add((x, y))
-            post = shapely.box(x - 0.036, y - 0.036, x + 0.036, y + 0.036)
-            depth = 1.15 if steps is not None else 1.05
-            slab(meshes, "bridge metal", post, lambda xy: height(xy) + 1.05, depth)
+            if side_mounted:
+                seat = np.array([x, y]) + np.array([[-0.036], [0.036]]) * along
+                outer = seat + 0.036 * outward
+                post = shapely.Polygon(np.vstack((seat, outer[::-1]))).difference(
+                    polygon
+                )
+            else:
+                post = shapely.box(x - 0.036, y - 0.036, x + 0.036, y + 0.036)
+            depth = 1.21 if side_mounted else 1.15 if steps is not None else 1.05
+            for base in polygons(post):
+                slab(meshes, "bridge metal", base, lambda xy: height(xy) + 1.05, depth)
 
 
 def edge_girders(meshes, polygon, span, openings):
@@ -266,10 +390,23 @@ class WaterCrossing:
     stair_route: StairRoute | None = None
     steps: SteppedBridge | None = None
     walk_surfaces: tuple[tuple[str, shapely.Geometry], ...] = ()
+    cantilever: BalancedCantilever | None = None
+    road_access: BridgeheadRecipe | None = None
+    navigation: tuple[shapely.Geometry, float] | None = None
+    stair_retrofit: StairRampRetrofit | None = None
+    stone_faced_arch: bool = False
+    stone_balustrade: bool = False
 
     @property
     def requires_bank_fit(self):
         return self.follows_path or self.inferred_carriageway
+
+    @property
+    def path_areas(self):
+        areas = tuple(area for _, area in self.walk_surfaces if not area.is_empty)
+        if self.pedestrian_paving is not None and not self.pedestrian_paving.is_empty:
+            return (self.pedestrian_paving, *areas)
+        return areas
 
     @property
     def thickness(self):
@@ -311,6 +448,7 @@ def _mapped_walk_span(footprint, routes, other_modes, landings, water, height):
 
 def _axis_spans(features, outlines, extent, water, height, exclude, owned, topology):
     endpoints, routes = topology
+    walk_materials = bridge_path_materials(features)
     ferry_routes = shapely.STRtree(
         [
             geometry
@@ -374,6 +512,9 @@ def _axis_spans(features, outlines, extent, water, height, exclude, owned, topol
                 level,
                 follows_path=follows_path,
                 inferred_carriageway=road,
+                walk_surfaces=()
+                if road
+                else ((walk_materials[level, line], footprint),),
             )
 
 
@@ -417,21 +558,33 @@ def _sidewalk_surfaces(footprint, span, pavement, walks, landings):
     )
 
 
-def plan_water_crossings(features, extent, water, height, *, exclude=None, owned=()):
+def plan_water_crossings(
+    features, extent, water, height, *, exclude=None, owned=(), profiles=None
+):
     if water.is_empty:
         return
+    profiles = profiles or {}
     outlines = []
     routes, lanes = defaultdict(list), defaultdict(list)
     pedestrian, cycleways = defaultdict(list), defaultdict(list)
     sidewalks = defaultdict(list)
     other_modes = defaultdict(list)
     flights = defaultdict(dict)
+    channels = navigation_axes(
+        features,
+        (
+            profile.navigation
+            for profile in profiles.values()
+            if profile.navigation is not None
+        ),
+    )
     for name, geom, prop in features:
         if name != "transportation":
             continue
+        kind = route_class(prop)
         if (
             geom.geom_type.endswith("Polygon")
-            and prop.get("class") == "path"
+            and kind == "path"
             and path_material(prop) == "paving"
         ):
             pedestrian[
@@ -440,10 +593,9 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
         if prop.get("brunnel") != "bridge":
             continue
         level = prop.get("layer", 1)
-        if prop["class"] == "bridge" and geom.geom_type.endswith("Polygon"):
+        if kind == "bridge" and geom.geom_type.endswith("Polygon"):
             outlines.append((geom, prop))
         elif geom.geom_type.endswith("LineString"):
-            kind = prop.get("class")
             if (
                 kind == "path"
                 and prop.get("subclass") == "steps"
@@ -481,6 +633,12 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
             continue
         if owns_crossing_outline(footprint, level, owned, outline_id=outline_id):
             continue
+        profile = profiles.get(outline_id)
+        navigation = None
+        if profile is not None and (opening := profile.navigation) is not None:
+            axis = channels.get(opening.waterway_id)
+            if axis is not None and axis.intersects(footprint):
+                navigation = (route_area(axis, opening.width_m), opening.headroom_m)
         span = solve_water_span(footprint, routes[level], water, height)
         if span is None:
             fitted = _mapped_walk_span(
@@ -502,6 +660,7 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
                     follows_path=True,
                     outline_id=outline_id,
                     axis=axis,
+                    navigation=navigation,
                 )
             continue
         footprint = shapely.orient_polygons(footprint)
@@ -535,6 +694,28 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
                 other_modes[level],
                 water,
             )
+        cantilever = None
+        if (
+            stairs is None
+            and profile is not None
+            and profile.approach_grade is not None
+        ):
+            span = (
+                fit_camber(span, profile.approach_grade, profile.vertical_radius_m)
+                or span
+            )
+            if span.crown is not None and profile.cantilever is not None:
+                buildings = (
+                    shape for layer, shape, _ in features if layer == "building"
+                )
+                surfaces = cantilever_surfaces(
+                    span, profile.cantilever, footprint, buildings, height
+                )
+                if surfaces is not None:
+                    footprint, paved, extra_walks = surfaces
+                    walks = walks.union(extra_walks)
+                    cantilever = profile.cantilever
+                    occupied[level][-1] = footprint
         yield WaterCrossing(
             footprint,
             span,
@@ -543,6 +724,12 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
             pedestrian_paving=walks,
             outline_id=outline_id,
             stair_route=stairs,
+            cantilever=cantilever,
+            road_access=profile.road_access if cantilever is not None else None,
+            navigation=navigation,
+            stair_retrofit=profile.stair_retrofit if profile is not None else None,
+            stone_faced_arch=profile.stone_faced_arch if profile is not None else False,
+            stone_balustrade=profile.stone_balustrade if profile is not None else False,
             walk_surfaces=_sidewalk_surfaces(
                 footprint, span, paved, sidewalks[level], endpoints["pedestrian"]
             )
@@ -581,56 +768,83 @@ def pier_positions(crossing):
         yield xy, width, lateral
 
 
-def _stair_side(meshes, frame, origin, xy, low, high):
+def _stair_side(meshes, frame, origin, xy, low, high, material="bridge deck"):
     points = origin + xy @ frame
     low, high = np.broadcast_to(low, 2), np.broadcast_to(high, 2)
     vertices = np.column_stack((np.vstack((points, points)), np.r_[high, low]))
     faces = np.array([[0, 2, 1], [1, 2, 3]])[high > low]
-    meshes.add("bridge deck", vertices, faces)
+    meshes.add(material, vertices, faces)
 
 
-def _ramp_walls(meshes, frame, origin, ramp, start, end, level, height):
+def _ramp_walls(meshes, frame, origin, ramp, start, end, tread, height):
     x = np.array([start, end])
-    z = height(x)
-    if (z[0] - level) * (z[1] - level) < 0:
-        middle = start + (end - start) * (level - z[0]) / (z[1] - z[0])
-        x = np.array([start, middle, end])
-        z = np.array([z[0], level, z[1]])
-    for xs, zs in zip(pairwise(x), pairwise(z), strict=True):
-        if zs[0] == zs[1] == level:
+    delta = height(x) - tread(x)
+    if delta[0] * delta[1] < 0:
+        x = np.r_[start, start + (end - start) * delta[0] / (delta[0] - delta[1]), end]
+    for xs in pairwise(x):
+        lower, upper = tread(np.array(xs)), height(np.array(xs))
+        if np.allclose(lower, upper, atol=1e-9, rtol=0):
             continue
         for y, lower_side in zip(ramp.bounds[1::2], (True, False), strict=True):
             points = np.column_stack((xs, [y, y]))
-            heights = np.asarray(zs)
-            if lower_side != (max(zs) > level):
-                points, heights = points[::-1], heights[::-1]
+            low, high = np.minimum(lower, upper), np.maximum(lower, upper)
+            if lower_side != np.any(upper > lower):
+                points, low, high = points[::-1], low[::-1], high[::-1]
             _stair_side(
                 meshes,
                 frame,
                 origin,
                 points,
-                np.minimum(heights, level),
-                np.maximum(heights, level),
+                low,
+                high,
             )
+
+
+def _retrofit_handrails(meshes, span, steps, frame, ramp):
+    low, high = ramp.bounds[1::2]
+    lateral = np.r_[frame[1], 0.0]
+    flights = steps.anchors.reshape(2, 2)[np.array(steps.ramp_flights)]
+    for offset in (low - RAMP_RAIL_RADIUS_M, high + RAMP_RAIL_RADIUS_M):
+        bearings = flights.ravel()
+        xy = (
+            span.origin
+            + np.column_stack((bearings, np.full(len(bearings), offset))) @ frame
+        )
+        tops = np.column_stack((xy, steps.elevation(bearings) + 0.95))
+        circular_sweep(meshes, tops, lateral, RAMP_RAIL_RADIUS_M, RAMP_HANDRAIL)
+        start, end = bearings[[0, -1]]
+        stations = np.linspace(start, end, int(np.ceil((end - start) / 1.6)) + 1)
+        xy = (
+            span.origin
+            + np.column_stack((stations, np.full(len(stations), offset))) @ frame
+        )
+        levels = steps.treads[np.searchsorted(steps.stations[1:-1], stations)]
+        tread = steps.tread_height(stations, levels)
+        bases = np.column_stack((xy, tread - 0.02))
+        tops = np.column_stack((xy, steps.elevation(stations) + 0.95))
+        for base, top in zip(bases, tops, strict=True):
+            rectangular_member(meshes, base, top, lateral, 0.03, 0.03, RAMP_HANDRAIL)
 
 
 def draw_stepped_bridge(meshes, crossing, water, height):
     steps, span = crossing.steps, crossing.span
     frame = bridge_frame(span)
     local_frame = np.r_[frame.ravel(), -(frame @ span.origin)]
-    local = shapely.set_precision(
-        affine_transform(crossing.footprint, local_frame), 1e-6
-    )
+    local = local_deck(crossing.footprint, span, frame)
     y0, y1 = local.bounds[1::2]
     ramps = ramp_footprints(local, steps)
     ramp_area = shapely.union_all(ramps)
     ramp_stations = [ramp.bounds[::2] for ramp in ramps]
     ramp_levels = [
-        steps.treads[np.searchsorted(steps.stations[1:-1], ends)]
+        steps.treads[
+            np.searchsorted(steps.stations[1:-1], ends + np.array([-0.51e-6, 0.51e-6]))
+        ]
         for ends in ramp_stations
     ]
+    tread_breaks = steps.anchors if steps.retrofit is not None else steps.anchors[1:-1]
+    arch_breaks = () if steps.arch is None else steps.arch.stations
     cuts = np.unique(
-        np.round(np.r_[steps.stations, steps.anchors[1:-1], *ramp_stations], 6)
+        np.round(np.r_[steps.stations, tread_breaks, *ramp_stations, arch_breaks], 6)
     )
     bounds = np.array(list(pairwise(cuts)))
     elevations = steps.treads[
@@ -646,18 +860,22 @@ def draw_stepped_bridge(meshes, crossing, water, height):
     boundaries = shapely.boundary(sections)
     joins = shapely.intersection(boundaries[:-1], boundaries[1:])
     underside = lambda s: steps.elevation(s) - SOFFIT_DEPTH_M
+    shell = "bridge deck"
+    if steps.arch is not None:
+        underside, shell = steps.arch.height, ARCH_STONE
     for i, (section, z) in enumerate(zip(sections, elevations, strict=True)):
         if section.area <= 1e-10:
             continue
-        flat_height = lambda p, level=z: np.full(len(p), level)
-        vertices, faces = cap_mesh(section, flat_height)
+        tread_height = lambda x, level=z: steps.tread_height(x, level)
+        height_at_xy = lambda p, level=z: steps.tread_height(p[:, 0], level)
+        vertices, faces = cap_mesh(section, height_at_xy)
         bottom = vertices.copy()
         bottom[:, 2] = underside(bottom[:, 0])
         bottom[:, :2] = span.origin + vertices[:, :2] @ frame
-        meshes.add("bridge deck", bottom, faces[:, ::-1])
+        meshes.add(shell, bottom, faces[:, ::-1])
         start, end = bounds[i]
         if ramps:
-            vertices, faces = cap_mesh(section.difference(ramp_area), flat_height)
+            vertices, faces = cap_mesh(section.difference(ramp_area), height_at_xy)
         vertices[:, :2] = span.origin + vertices[:, :2] @ frame
         meshes.add("paving", vertices, faces)
         for ramp, stations, levels in zip(
@@ -665,12 +883,17 @@ def draw_stepped_bridge(meshes, crossing, water, height):
         ):
             if start < stations[0] or end > stations[1]:
                 continue
-            ramp_height = partial(np.interp, xp=stations, fp=levels)
+            ramp_height = lambda x, xp=stations, fp=levels: steps.tread_height(
+                x, np.interp(x, xp, fp)
+            )
             strip = ramp.intersection(section)
             top, faces = cap_mesh(strip, lambda p, h=ramp_height: h(p[:, 0]))
             top[:, :2] = span.origin + top[:, :2] @ frame
-            meshes.add("paving", top, faces)
-            _ramp_walls(meshes, frame, span.origin, ramp, start, end, z, ramp_height)
+            material = RAMP_PLATE if steps.retrofit is not None else "paving"
+            meshes.add(material, top, faces)
+            _ramp_walls(
+                meshes, frame, span.origin, ramp, start, end, tread_height, ramp_height
+            )
         skip = shapely.union_all(joins[max(0, i - 1) : i + 1])
         for part in shapely.get_parts(shapely.orient_polygons(section)):
             for ring in (part.exterior, *part.interiors):
@@ -680,7 +903,15 @@ def draw_stepped_bridge(meshes, crossing, water, height):
                         if wall.length > 1e-6:
                             points = np.asarray(wall.coords)[[0, -1]]
                             soffit = underside(points[:, 0])
-                            _stair_side(meshes, frame, span.origin, points, soffit, z)
+                            _stair_side(
+                                meshes,
+                                frame,
+                                span.origin,
+                                points,
+                                soffit,
+                                tread_height(points[:, 0]),
+                                shell,
+                            )
     for seam, (left, right) in zip(joins, pairwise(elevations), strict=True):
         if left == right:
             continue
@@ -694,14 +925,16 @@ def draw_stepped_bridge(meshes, crossing, water, height):
                     frame,
                     span.origin,
                     points,
-                    min(left, right),
-                    max(left, right),
+                    steps.tread_height(points[:, 0], min(left, right)),
+                    steps.tread_height(points[:, 0], max(left, right)),
                 )
+    if ramps and steps.retrofit is not None:
+        _retrofit_handrails(meshes, span, steps, frame, ramps[0])
     dry = affine_transform(crossing.footprint.difference(water), local_frame)
-    draw_stair_abutments(meshes, crossing, dry, frame, underside, height)
+    draw_stair_abutments(meshes, crossing, dry, frame, underside, height, shell)
 
 
-def draw_stair_abutments(meshes, crossing, dry, frame, underside, height):
+def draw_stair_abutments(meshes, crossing, dry, frame, underside, height, material):
     if dry.is_empty:
         return
     span, anchors = crossing.span, crossing.steps.anchors
@@ -720,11 +953,20 @@ def draw_stair_abutments(meshes, crossing, dry, frame, underside, height):
                 continue
             deck = top(xy)
             foundation = min(ground.min() - SOFFIT_DEPTH_M, deck.min()) - 0.25
-            slab(meshes, "bridge deck", bank, top, float(deck.max() - foundation))
+            slab(meshes, material, bank, top, float(deck.max() - foundation))
 
 
 def draw_water_crossings(
-    meshes, crossings, water, height, approaches=(), *, walk_edges=None
+    meshes,
+    crossings,
+    water,
+    height,
+    approaches=(),
+    *,
+    walk_edges=None,
+    deck_limits=None,
+    deck_contacts=None,
+    cantilever_banks=None,
 ):
     covered = defaultdict(list)
     for crossing in crossings:
@@ -732,6 +974,10 @@ def draw_water_crossings(
         pavement = shapely.union_all(
             [crossing.pavement, *(a.deck_contact for a in approaches if a.span is span)]
         )
+        limits = None if deck_limits is None else deck_limits.get(crossing.outline_id)
+        if limits is not None:
+            footprint = footprint.intersection(limits)
+            pavement = pavement.intersection(limits)
         thickness = crossing.thickness
         if crossing.steps is None:
             slab(
@@ -744,28 +990,75 @@ def draw_water_crossings(
                 pedestrian=crossing.pedestrian_paving,
                 walk_surfaces=crossing.walk_surfaces,
                 recess=crossing.stair_recess,
+                span=span if span.crown is not None else None,
             )
         else:
             draw_stepped_bridge(meshes, crossing, water, height)
         access = () if walk_edges is None else walk_edges.get(id(span), ())
+        if deck_contacts is not None:
+            access = (*access, *deck_contacts.get(crossing.outline_id, ()))
         if crossing.bank_contact is not None:
             access = (*access, crossing.bank_contact)
-        if (
-            crossing.steps is not None
-            or crossing.axis is not None
-            or opens_deck_side(access, span)
-            or not draw_open_truss(meshes, footprint, span)
-        ):
+        side_truss = (
+            crossing.steps is None
+            and crossing.cantilever is None
+            and crossing.axis is None
+            and not opens_deck_side(access, span)
+            and draw_open_truss(meshes, footprint, span)
+        )
+        guard_outline = footprint
+        if crossing.cantilever is not None:
+            guard_outline = shapely.orient_polygons(
+                cantilever_deck_outline(span, crossing.cantilever)
+            )
+            if limits is not None:
+                guard_outline = guard_outline.intersection(limits)
+        stone_guards = (
+            crossing.stone_balustrade
+            and crossing.steps is not None
+            and _stone_edge_guards(
+                meshes, guard_outline, span, crossing.steps, access, water, pavement
+            )
+        )
+        if not stone_guards:
             edge_guards(
                 meshes,
-                footprint,
+                guard_outline,
                 span,
                 access,
-                water=water,
+                water=water if crossing.cantilever is None else None,
                 carriageway=pavement,
                 steps=crossing.steps,
+                all_edges=limits is not None,
+                join_corners=crossing.axis is not None,
+                side_mounted=side_truss,
             )
         if crossing.steps is not None:
+            covered[crossing.layer].append(footprint)
+            continue
+        if crossing.cantilever is not None:
+            draw_cantilever_steel(
+                meshes,
+                span,
+                crossing.cantilever,
+                thickness,
+                approaches_owned=limits is not None,
+            )
+            if cantilever_banks is not None:
+                for bank in cantilever_banks.get(crossing.outline_id, ()):
+                    bank.draw(meshes)
+            for pier in cantilever_foundations(span, crossing.cantilever):
+                xy = np.asarray(pier.centroid.coords)
+                bed = height(xy)[0]
+                if np.isfinite(bed):
+                    top = float(span.height(xy)[0]) - thickness
+                    slab(
+                        meshes,
+                        "bridge deck",
+                        pier,
+                        lambda points, z=top: np.full(len(points), z),
+                        max(1.0, top - bed + 3.0),
+                    )
             covered[crossing.layer].append(footprint)
             continue
         for xy, width, lateral in pier_positions(crossing):

@@ -1,0 +1,55 @@
+import unittest
+from types import SimpleNamespace
+
+import numpy as np
+import shapely
+from outshine.transport.construction_closures import draw_construction_closures
+from outshine.transport.route_graph import RouteAttributes, RouteNode, RoutePath
+from outshine.transport.route_tiles import grid_point
+from outshine.world.mesh import Meshes
+
+
+class ConstructionClosureTest(unittest.TestCase):
+    def test_closed_approach_keeps_the_crossing_clear_and_lands_on_the_road(self):
+        ground = ("land", 0, "", "", False)
+        bridge = ("land", 1, "bridge", "", False)
+
+        def path(start, end, kind, level, modes):
+            a, b = (RouteNode(grid_point(x / 1e5, 0), level) for x in (start, end))
+            attributes = RouteAttributes(
+                kind, level, (1, -1), frozenset(modes), (("class", kind),)
+            )
+            return RoutePath(((0, 0, 0), 0), attributes, (a, b))
+
+        graph = SimpleNamespace(
+            paths=(
+                path(-15, 0, "minor", ground, {"motor"}),
+                path(0, 18, "minor_construction", ground, ()),
+                path(-12, -2, "minor_construction", bridge, ()),
+            )
+        )
+        xy = np.array([[-16, -2.75], [20, -2.75], [20, 2.75], [-16, 2.75]])
+        z = lambda points: 1 + points @ [0.05, 0.02]
+        meshes = Meshes()
+        meshes.add("road", np.c_[xy, z(xy)], [(0, 1, 2), (0, 2, 3)])
+        crossing = shapely.LineString([(2, -6), (2, 6)])
+        draw_construction_closures(
+            meshes,
+            graph,
+            lambda lon, lat: 1e5 * np.c_[lon, lat],
+            shapely.box(-21, -10, 21, 10),
+            [(crossing, {"class": "path", "subclass": "footway"})],
+        )
+        paint = np.concatenate(
+            [
+                np.asarray(meshes[name][0])
+                for name in ("work zone orange", "work zone white")
+            ]
+        )
+        self.assertGreater(paint[:, 0].min(), 3.4)
+        self.assertLess(paint[:, 0].max(), 3.6)
+        self.assertGreater(np.ptp(paint[:, 1]), 5)
+        metal = np.asarray(meshes["painted iron"][0])
+        relative = metal[:, 2] - z(metal[:, :2])
+        self.assertAlmostEqual(relative.min(), 0, delta=0.005)
+        self.assertGreaterEqual(relative.max(), 0.95)

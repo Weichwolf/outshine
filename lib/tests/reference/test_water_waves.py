@@ -12,7 +12,7 @@ from outshine.water.caustics import (
     water_caustics,
 )
 from outshine.water.optics import DEFAULT_OPTICS, SubmergedView
-from outshine.water.waves import WAVELENGTHS_M, water_waves
+from outshine.water.waves import WAVELENGTHS_M, filter_water_sky, water_waves
 
 
 class WaterWaveTest(unittest.TestCase):
@@ -93,3 +93,36 @@ class WaterWaveTest(unittest.TestCase):
         self.assertGreater(float(np.percentile(first, 95)), 1.20)
         self.assertGreater(first.min(), 0)
         np.testing.assert_allclose(first, shifted, atol=0.001)
+
+    def test_observed_wind_changes_amplitudes_at_fixed_phases(self):
+        frame = DetailFrame(np.array([1_700_000, 8_600_000, 0]), np.ones(3))
+        east = water_waves(frame, self.seconds, 2083, "clear", observed_wind=(2.1, 0))
+        north = water_waves(frame, self.seconds, 2083, "clear", observed_wind=(0, 2.1))
+        np.testing.assert_array_equal(east[:, :3], north[:, :3])
+        self.assertFalse(np.allclose(east[:, 3], north[:, 3]))
+        slope = np.linalg.norm(east[:, :2] * east[:, 3, None])
+        self.assertAlmostEqual(slope, np.linalg.norm(north[:, :2] * north[:, 3, None]))
+        calm = water_waves(frame, self.seconds, 2083, "clear", observed_wind=(0, 0))
+        np.testing.assert_array_equal(calm[:, 3], 0)
+        explicit = {"speed_m_s": 1.7, "towards_deg": 15}
+        np.testing.assert_array_equal(
+            water_waves(frame, self.seconds, 2083, "clear", explicit),
+            water_waves(
+                frame, self.seconds, 2083, "clear", explicit, observed_wind=(2.1, 0)
+            ),
+        )
+
+    def test_unresolved_waves_spread_the_grazing_reflection_in_elevation(self):
+        frame = DetailFrame(np.zeros(3), np.ones(3))
+        waves = water_waves(frame, self.seconds, 2083, "clear", observed_wind=(2.1, 0))
+        sky = np.zeros((128, 256, 3), dtype="f4")
+        sky[64, 128] = (1, 2, 4)
+        softened = filter_water_sky(sky, waves)
+        self.assertLess(softened[64, 128, 0], 0.5)
+        self.assertGreater(softened[66, 128, 0], softened[64, 130, 0] * 10)
+        self.assertTrue(np.isfinite(softened).all())
+        self.assertGreaterEqual(softened.min(), 0)
+        uniform = np.full_like(sky, 0.4)
+        np.testing.assert_allclose(filter_water_sky(uniform, waves), uniform, rtol=1e-6)
+        waves[:, 3] = 0
+        self.assertIs(filter_water_sky(sky, waves), sky)

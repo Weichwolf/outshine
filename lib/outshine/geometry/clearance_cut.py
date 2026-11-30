@@ -1,6 +1,7 @@
 """Subtract a vertically swept floor from other triangle surfaces."""
 
 from collections import defaultdict
+from itertools import chain
 
 import numpy as np
 import shapely
@@ -57,11 +58,7 @@ class ClearanceCut:
             )
         )
 
-    def subtract(self, vertices, faces):
-        vertices, faces = np.asarray(vertices), np.asarray(faces)
-        if not len(faces):
-            return vertices, faces
-        triangles = vertices[faces]
+    def _contacts(self, triangles):
         xy = triangles[:, :, :2]
         bounds = shapely.box(*np.c_[xy.min(axis=1), xy.max(axis=1)].T)
         candidates = defaultdict(list)
@@ -72,11 +69,6 @@ class ClearanceCut:
         )
         for face, prism in zip(face_ids[possible], prism_ids[possible], strict=True):
             candidates[face].append(prism)
-        if not candidates:
-            return vertices, faces
-        unit = shapely.Polygon(((0, 0), (1, 0), (0, 1)))
-        keep = np.ones(len(faces), dtype=bool)
-        fragments = []
         for face, prisms in candidates.items():
             origin = triangles[face, 0]
             edges = triangles[face, 1:] - origin
@@ -85,8 +77,31 @@ class ClearanceCut:
                 for prism in prisms
                 if (cut := _opening(self.planes[prism], origin, edges)) is not None
             ]
-            if not openings:
-                continue
+            if openings:
+                yield face, origin, edges, openings
+
+    def intersects_surface(self, vertices, faces):
+        if not len(faces):
+            return False
+        triangles = np.asarray(vertices)[np.asarray(faces)]
+        return any(
+            opening.area > 1e-10
+            for _, _, _, openings in self._contacts(triangles)
+            for opening in openings
+        )
+
+    def subtract(self, vertices, faces):
+        vertices, faces = np.asarray(vertices), np.asarray(faces)
+        if not len(faces):
+            return vertices, faces
+        contacts = self._contacts(vertices[faces])
+        first = next(contacts, None)
+        if first is None:
+            return vertices, faces
+        unit = shapely.Polygon(((0, 0), (1, 0), (0, 1)))
+        keep = np.ones(len(faces), dtype=bool)
+        fragments = []
+        for face, origin, edges, openings in chain((first,), contacts):
             keep[face] = False
             area = unit.difference(
                 shapely.union_all(openings, grid_size=1e-9), grid_size=1e-9

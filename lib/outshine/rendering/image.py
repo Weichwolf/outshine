@@ -64,6 +64,7 @@ def render_png(
     engine="eevee",
     vegetation_atlas=None,
     sky_brightness_mag_arcsec2=None,
+    airglow_scale=1.0,
     geomagnetic_activity=None,
     spotlights=(),
     rail_designs=(),
@@ -71,6 +72,8 @@ def render_png(
     buried_rails=(),
     suspension_designs=(),
     transport_attributes=(),
+    water_bridge_profiles=(),
+    masonry_vaults=(),
 ):
     """Render a geographic view. Camera height is above solved ground by default.
 
@@ -80,6 +83,7 @@ def render_png(
     A WeatherSeries supplies time-interpolated clouds, precipitation, fog and wind.
     The optional V-band sky brightness sets an above-horizon radiance floor in
     magnitudes per square arcsecond.
+    Airglow scale multiplies the reference nocturnal emission, with zero disabling it.
     Pass observed kp, dst_nt and ae_nt in geomagnetic_activity for the scenario time.
     Spotlights supply geodetic positions, beam geometry and intensity for this frame.
     Rail designs declare gauge and maximum bore grade for mapped OSM way IDs.
@@ -89,6 +93,9 @@ def render_png(
     Buried rails supply original track chains, a fixed bed datum and a bore profile.
     Suspension designs supplement mapped outlines with a shared cable profile.
     Transport attributes supplement identified vector ways from versioned OSM tags.
+    Water bridge profiles supply camber or an evidenced navigation opening for
+    a mapped bridge outline.
+    Masonry vaults supply measured span, covered length and crown by upper way ID.
     """
     time = datetime.now(UTC) if time is None else time
     if time.utcoffset() is None:
@@ -116,6 +123,10 @@ def render_png(
         "source_snapshot": snapshot,
         "source_cache": str(Path(cache).resolve()),
     }
+    if not isfinite(airglow_scale) or airglow_scale < 0:
+        raise ValueError("airglow scale must be finite and nonnegative")
+    if airglow_scale != 1.0:
+        config["airglow_scale"] = airglow_scale
     if rail_designs:
         config["rail_designs"] = rail_designs
     if indoor_routes:
@@ -126,6 +137,10 @@ def render_png(
         config["suspension_designs"] = suspension_designs
     if transport_attributes:
         config["transport_attributes"] = transport_attributes
+    if water_bridge_profiles:
+        config["water_bridge_profiles"] = water_bridge_profiles
+    if masonry_vaults:
+        config["masonry_vaults"] = masonry_vaults
     if vegetation_atlas is not None:
         config["vegetation_atlas"] = str(Path(vegetation_atlas).resolve())
     if sky_brightness_mag_arcsec2 is not None:
@@ -205,11 +220,13 @@ def _needs_sky_archive(place, config, backend):
         "overcast",
     ):
         return True
-    if backend != "blender":
-        return False
-    if config.get("sky_brightness_mag_arcsec2") is not None:
+    if backend == "blender" and config.get("sky_brightness_mag_arcsec2") is not None:
         return True
+    if backend != "blender" and config.get("airglow_scale", 1.0) == 0:
+        return False
     from outshine.world.celestial import celestial_bodies
+
+    from .sky_environment import AIRGLOW_TWILIGHT_START
 
     sky = celestial_bodies(
         place["latitude"],
@@ -217,7 +234,8 @@ def _needs_sky_archive(place, config, backend):
         place.get("absolute_eye_m", 0.0),
         datetime.fromisoformat(place.get("utc", config["utc"])),
     )
-    return sky.sun.direction[2] < -sin(radians(4.0))
+    threshold = -sin(radians(4)) if backend == "blender" else AIRGLOW_TWILIGHT_START
+    return sky.sun.direction[2] < threshold
 
 
 def render_scene(
@@ -232,10 +250,12 @@ def render_scene(
     street_bounce=False,
     street_sky=False,
     cycles_samples=None,
+    linear=False,
 ):
     output = Path(output).resolve()
-    if output.suffix.lower() != ".png":
-        raise ValueError("output must be a PNG path")
+    suffix = ".npy" if linear else ".png"
+    if output.suffix.lower() != suffix:
+        raise ValueError(f"output must be a {suffix[1:].upper()} path")
     if backend not in ("blender", "glsl"):
         raise ValueError(f"unknown renderer {backend!r}")
     if sky_dir is None and _needs_sky_archive(place, config, backend):
@@ -255,13 +275,22 @@ def render_scene(
                 street_bounce=street_bounce,
                 street_sky=street_sky,
                 cycles_samples=cycles_samples,
+                linear=linear,
             )
     sky_dir = Path(sky_dir).resolve() if sky_dir is not None else None
     if backend == "glsl":
         from .glsl import render
 
         with gl_context() as ctx:
-            render(ctx, place, config, output, sky_dir=sky_dir, street_sky=street_sky)
+            render(
+                ctx,
+                place,
+                config,
+                output,
+                sky_dir=sky_dir,
+                linear=linear,
+                street_sky=street_sky,
+            )
     else:
         request = [
             place,
@@ -273,6 +302,7 @@ def render_scene(
                 "street_bounce": street_bounce,
                 "street_sky": street_sky,
                 "cycles_samples": cycles_samples,
+                "linear": linear,
             },
         ]
         blender_run(

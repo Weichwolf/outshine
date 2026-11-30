@@ -35,12 +35,12 @@ def capture_linear(scene, name, *, composite=False):
         image_settings.color_mode = "RGBA"
         image_settings.color_depth = "32"
         image_settings.exr_codec = "NONE"
-        with TemporaryDirectory(prefix="outshine-vienna-light-") as tmp:
+        with TemporaryDirectory(prefix="outshine-linear-capture-") as tmp:
             settings.filepath = str(Path(tmp) / f"{name}.exr")
             if "FINISHED" not in bpy.ops.render.render(
                 write_still=True, scene=scene.name
             ):
-                raise RuntimeError(f"EEVEE {name} capture did not finish")
+                raise RuntimeError(f"Blender {name} capture did not finish")
             image = bpy.data.images.load(settings.filepath)
             image.pack()
             return image
@@ -53,6 +53,19 @@ def capture_linear(scene, name, *, composite=False):
             settings.use_compositing,
             image_settings.exr_codec,
         ) = original
+
+
+def save_linear(scene, output, *, light_scale):
+    """Write composited, top-down scene-linear Rec. 709 RGB before exposure."""
+    image = capture_linear(scene, "reference", composite=True)
+    try:
+        width, height = image.size
+        rgba = np.empty((height, width, 4), dtype=np.float32)
+        image.pixels.foreach_get(rgba.ravel())
+        with output.open("wb") as file:
+            np.save(file, rgba[::-1, :, :3] / light_scale)
+    finally:
+        bpy.data.images.remove(image)
 
 
 def capture_sky(scene, ground):
@@ -377,6 +390,7 @@ def configure_aerial(
     eye_altitude_m,
     *,
     cache_sky=False,
+    airlight_world=None,
     surface_filter=None,
     cloud_airlight=None,
     light_scale=1.0,
@@ -386,12 +400,14 @@ def configure_aerial(
         return 0.0
     ground = scene.view_layers[0]
     ground.use_pass_mist = True
-    if cloud_airlight is not None:
+    if airlight_world is not None or cloud_airlight is not None:
         ground.use_pass_z = True
     if surface_filter is not None:
         ground.use_pass_position = True
     sky = scene.view_layers.new("Clear sky")
     sky.layer_collection.children[geometry.name].exclude = True
+    if airlight_world is not None:
+        sky.world_override = airlight_world
     sky_image, sky_seconds = None, 0.0
     if cache_sky:
         start = perf_counter()
@@ -421,9 +437,17 @@ def configure_aerial(
         airlight.image = sky_image
 
     distance = math_node(tree, "MULTIPLY", surface.outputs["Mist"], mist.depth * 0.001)
+    clear_distance = distance
+    if airlight_world is not None or cloud_airlight is not None:
+        has_surface = math_node(
+            tree, "LESS_THAN", surface.outputs["Depth"], scene.camera.data.clip_end
+        )
+    if airlight_world is not None:
+        # Camera-visible sky is already transported to the observer.
+        clear_distance = math_node(tree, "MULTIPLY", has_surface, distance)
     vertical = zenith_rays(tree, scene, world)
     molecular, aerosol_depth, curvature = atmospheric_columns(
-        tree, world, eye_altitude_m, distance, vertical
+        tree, world, eye_altitude_m, clear_distance, vertical
     )
     composed = attenuate_colour(
         tree, colour, airlight.outputs["Image"], molecular, aerosol_depth
@@ -431,9 +455,6 @@ def configure_aerial(
     if cloud_airlight is not None:
         depth = visibility_depth(
             tree, world.visibility_layers, eye_altitude_m, distance, vertical, curvature
-        )
-        has_surface = math_node(
-            tree, "LESS_THAN", surface.outputs["Depth"], scene.camera.data.clip_end
         )
         depth = math_node(tree, "MULTIPLY", has_surface, depth)
         if world.ground_fog is not None:

@@ -3,6 +3,7 @@
 from math import tau
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 
 from outshine.materials.detail_coordinates import METRES_PER_DEGREE
 
@@ -19,18 +20,31 @@ MAX_REFLECTION_SHIFT = 0.05
 REFLECTION_WARP = 0.36
 
 
-def water_waves(frame, seconds, seed, weather, wind=None):
+def water_waves(frame, seconds, seed, weather, wind=None, *, observed_wind=None):
     """Pack each component as a local wave vector, phase, and metre amplitude."""
     wind = wind or {}
     reference_speed = {"overcast": 2.6, "broken-cloud": 2.2}.get(weather, 1.7)
-    speed = float(wind.get("speed_m_s", reference_speed))
+    observed_speed = (
+        reference_speed if observed_wind is None else np.hypot(*observed_wind)
+    )
+    speed = float(wind.get("speed_m_s", observed_speed))
     bearing = float(wind.get("towards_deg", 73.0))
-    if speed < 0 or not np.isfinite((speed, bearing)).all():
+    if speed < 0 or not np.isfinite((speed, bearing, observed_speed)).all():
         raise ValueError("water wind requires a finite nonnegative speed and bearing")
 
-    angles = np.deg2rad(bearing + BEARING_SPREAD_DEG)
     k = tau / WAVELENGTHS_M
-    vectors = np.column_stack((np.sin(angles), np.cos(angles))) * k[:, None]
+    if observed_wind is None or "towards_deg" in wind:
+        angles = np.deg2rad(bearing + BEARING_SPREAD_DEG)
+        directions = np.column_stack((np.sin(angles), np.cos(angles)))
+        heights = HEIGHTS_M
+    else:
+        # Changing fixed geographic wave vectors would reset phase far from the origin.
+        angles = np.radians(73) + tau * np.arange(len(k)) / len(k)
+        directions = np.column_stack((np.sin(angles), np.cos(angles)))
+        alignment = (directions @ observed_wind) / (observed_speed + 0.2)
+        heights = HEIGHTS_M * (1 + 0.65 * alignment)
+        heights *= np.linalg.norm(k * HEIGHTS_M) / np.linalg.norm(k * heights)
+    vectors = directions * k[:, None]
     # The geographic east coordinate closes exactly around the antimeridian.
     circumference = 360 * METRES_PER_DEGREE[0]
     vectors[:, 0] = tau * np.rint(vectors[:, 0] * circumference / tau) / circumference
@@ -40,5 +54,24 @@ def water_waves(frame, seconds, seed, weather, wind=None):
     spatial = np.remainder(vectors @ frame.origin[:2], tau)
     temporal = np.remainder(angular_speed * seconds, tau)
     phase = np.remainder(spatial - temporal + phase_seed, tau)
-    amplitude = HEIGHTS_M * np.clip(speed / 1.7, 0, 2)
+    amplitude = heights * np.clip(speed / 1.7, 0, 2)
     return np.column_stack((vectors * frame.scale[:2], phase, amplitude))
+
+
+def filter_water_sky(radiance, waves):
+    """Prefilter sky radiance for the full unresolved variance of the ripple slopes."""
+    # Averaging cosine squared and taking the mean over two slope axes gives
+    # one quarter of the summed squared slope amplitudes. Reflection doubles it.
+    sigma = np.linalg.norm(waves[:, :2] * waves[:, 3, None])
+    if sigma == 0:
+        return radiance
+    height, width, _ = radiance.shape
+    latitude = np.pi * ((np.arange(height) + 0.5) / height - 0.5)
+    vertical = gaussian_filter1d(radiance, sigma * height / np.pi, axis=0)
+    # At grazing angles the angular spread is primarily vertical. At each row
+    # the azimuth spread grows as tan(elevation) in the equirectangular map.
+    order = np.arange(width // 2 + 1)
+    weights = np.exp(-0.5 * (sigma * np.tan(latitude[:, None]) * order) ** 2)
+    spectrum = np.fft.rfft(vertical, axis=1)
+    spectrum *= weights[:, :, None]
+    return np.maximum(np.fft.irfft(spectrum, n=width, axis=1), 0)

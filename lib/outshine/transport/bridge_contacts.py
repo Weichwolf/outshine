@@ -37,14 +37,27 @@ def above_deck(ground, difference):
     return shapely.union_all(polygons, grid_size=1e-6)
 
 
-def bank_cuts(vertices, quads, crossings, extent, *, joined_ground=None, approaches=()):
+def bank_cuts(
+    vertices,
+    quads,
+    crossings,
+    extent,
+    *,
+    joined_ground=None,
+    approaches=(),
+    deck_limits=None,
+):
     if not crossings:
         return
     cells = vertices[quads]
     xy = cells[:, :, :2]
     minimum, maximum = xy.min(axis=1), xy.max(axis=1)
     for crossing in crossings:
-        region = crossing.footprint.intersection(extent)
+        footprint = crossing.footprint
+        limit = None if deck_limits is None else deck_limits.get(crossing.outline_id)
+        if limit is not None:
+            footprint = footprint.intersection(limit)
+        region = footprint.intersection(extent)
         if region.is_empty:
             continue
         lo, hi = np.asarray(region.bounds).reshape(2, 2)
@@ -56,7 +69,7 @@ def bank_cuts(vertices, quads, crossings, extent, *, joined_ground=None, approac
         high = (difference > 0).any(axis=1)
         floor = above_deck(triangles[high], difference[high]).intersection(region)
         if floor.area > 0:
-            retaining_edge = crossing.footprint.boundary
+            retaining_edge = footprint.boundary
             if joined_ground is not None:
                 retaining_edge = retaining_edge.difference(joined_ground)
             mouths = [a.mouth_edge for a in approaches if a.span is crossing.span]

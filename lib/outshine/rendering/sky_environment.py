@@ -1,9 +1,11 @@
-"""Scene-linear environment radiance for matched Vienna lighting comparisons."""
+"""Shared scene-linear environment radiance and sky archives."""
 
 from dataclasses import dataclass
+from math import radians, sin
 
 import numpy as np
 
+from outshine.weather.air_profile import EARTH_RADIUS_KM, directional_air_transmission
 from outshine.weather.cloud_profile import SUN_MAP_SIZE
 
 SKY_ENVIRONMENT_SIZE = (512, 256)
@@ -13,6 +15,12 @@ VISUAL_SUN_MAGNITUDE = -26.74  # Johnson V at 1 AU.
 V_ZERO_IRRADIANCE = REFERENCE_SOLAR_IRRADIANCE * 10 ** (0.4 * VISUAL_SUN_MAGNITUDE)
 V_LUMA = np.array([0.2126, 0.7152, 0.0722])
 SQUARE_ARCSECOND_SR = np.deg2rad(1 / 3600) ** 2
+AIRGLOW_SHELL_HEIGHT_KM = 87.0
+# GAMBONS V-band zenith at 1 km, with extinction removed. PALACE RGB tint.
+AIRGLOW_ZENITH_Y = 2.72405e-9
+AIRGLOW_RGB_PER_Y = np.array([1.74620, 0.84633, 0.32500])
+AIRGLOW_TWILIGHT_START = -sin(radians(6))
+AIRGLOW_TWILIGHT_END = -sin(radians(18))
 
 
 def sky_brightness_radiance(magnitude):
@@ -32,6 +40,52 @@ def apply_sky_brightness_floor(radiance, floor):
     visible_sky = result[len(result) // 2 :]
     visible_sky += np.maximum(0, floor - visible_sky @ V_LUMA)[..., None]
     return result
+
+
+def airglow_profile(height, eye_m, aerosol, sun_up):
+    """Return a bottom-up, azimuth-independent profile of the attenuated shell."""
+    fraction = np.clip(
+        (sun_up - AIRGLOW_TWILIGHT_START)
+        / (AIRGLOW_TWILIGHT_END - AIRGLOW_TWILIGHT_START),
+        0,
+        1,
+    )
+    altitude_km = max(0.0, eye_m * 0.001)
+    if fraction == 0 or altitude_km >= AIRGLOW_SHELL_HEIGHT_KM:
+        return np.zeros((height, 3), dtype="f4")
+    # The same curved shells and geometric horizon as the reference atmosphere.
+    vertical = np.sin(np.pi * ((np.arange(height) + 0.5) / height - 0.5))
+    radius_ratio = (EARTH_RADIUS_KM + altitude_km) / (
+        EARTH_RADIUS_KM + AIRGLOW_SHELL_HEIGHT_KM
+    )
+    slant = 1 / np.sqrt(1 - radius_ratio**2 * (1 - vertical**2))
+    night = fraction**2 * (3 - 2 * fraction)
+    transmission = directional_air_transmission(eye_m, vertical, aerosol)
+    return (
+        (AIRGLOW_ZENITH_Y * night * slant[:, None]) * AIRGLOW_RGB_PER_Y * transmission
+    ).astype("f4")
+
+
+def scene_sky_radiance(environment, world, config):
+    """Use the same sky radiance for camera, diffuse light and reflections."""
+    radiance = environment.radiance
+    scale = config.get("airglow_scale", 1.0)
+    cloud = environment.cloud_transmission
+    if (
+        scale > 0
+        and world.sun[2] < AIRGLOW_TWILIGHT_START
+        and (not world.clouds or cloud is not None)
+    ):
+        profile = airglow_profile(
+            len(radiance),
+            world.eye[2] + world.source.datum,
+            world.aerosol_extinction,
+            world.sun[2],
+        )
+        glow = scale * profile[:, None, :]
+        radiance = radiance + (glow if cloud is None else glow * cloud)
+    floor = sky_brightness_radiance(config.get("sky_brightness_mag_arcsec2"))
+    return apply_sky_brightness_floor(radiance, floor)
 
 
 @dataclass(frozen=True)
@@ -160,9 +214,12 @@ def load_environment(
         if saved_moon_fraction.shape or not 0.0 <= saved_moon_fraction <= 1.0:
             raise ValueError(f"{path}: expected a finite lunar transmission fraction")
         cloud_sun_map = sky.get("cloud_sun_map")
+        map_shape = (SUN_MAP_SIZE, SUN_MAP_SIZE)
+        if clouds and len(clouds.bands) > 1:
+            map_shape += (len(clouds.bands),)
         if cloud_sun_map is not None and (
             clouds is None
-            or cloud_sun_map.shape != (SUN_MAP_SIZE, SUN_MAP_SIZE)
+            or cloud_sun_map.shape != map_shape
             or cloud_sun_map.dtype != np.float32
             or not np.isfinite(cloud_sun_map).all()
             or (cloud_sun_map < 0).any()

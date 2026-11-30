@@ -1,5 +1,6 @@
 import collections
 import datetime
+import hashlib
 import json
 import unittest
 from unittest.mock import patch
@@ -17,6 +18,8 @@ from lib.tests.fixtures.weather.catalog import (
     load_sites,
     site_views,
 )
+from lib.tests.fixtures.weather.era5 import load_era5_series
+from lib.tests.fixtures.weather.replay_hourly import hourly_times, weather_series
 
 SURVEY_CONTINENTS = {
     "Africa": "AF",
@@ -33,6 +36,26 @@ def coordinates(site):
 
 
 class WeatherCorpusTest(unittest.TestCase):
+    def test_longyear_solstice_photos_cover_local_day_with_weather(self):
+        path = DEVELOPMENT.with_name("longyear-2025-solstices.json")
+        manifest = json.loads(path.read_text())
+        self.assertIn(manifest["site_id"], load_anchors("development"))
+        self.assertNotIn(manifest["site_id"], load_anchors("holdout"))
+        for name, first_hour in (
+            ("summer", "2025-06-20T22:00:00Z"),
+            ("winter", "2025-12-20T23:00:00Z"),
+        ):
+            with self.subTest(sequence=name):
+                sequence = manifest["sequences"][name]
+                clocks = hourly_times(manifest, sequence)
+                self.assertEqual(clocks[0], datetime.datetime.fromisoformat(first_hour))
+                self.assertEqual(len(clocks), 24)
+                series = weather_series(path, sequence)
+                for clock, photo in zip(clocks, sequence["photos"], strict=True):
+                    series.at(clock)
+                    self.assertRegex(photo["sha256"], r"^[a-f0-9]{64}$")
+                    self.assertTrue(photo["asset"].startswith("https://"))
+
     def test_holdout_reservation_has_distinct_sites_and_preserves_shared_splits(self):
         year = json.loads(HOLDOUTS.read_text())["reference_year"]
         self.assertEqual(
@@ -75,6 +98,63 @@ class WeatherCorpusTest(unittest.TestCase):
                 else:
                     self.assertTrue(site["source"].startswith("https://"))
                     self.assertTrue(site["evidence_lead"].startswith("https://"))
+
+    def test_holdout_evidence_leads_belong_to_the_fixed_reservation(self):
+        record = json.loads(
+            HOLDOUTS.with_name("holdout-evidence-leads.json").read_text()
+        )
+        self.assertEqual(record["version"], 1)
+        self.assertEqual(record["sites"].keys(), load_anchors("holdout").keys())
+        self.assertEqual(
+            record["holdout_inventory_sha256"],
+            hashlib.sha256(HOLDOUTS.read_bytes()).hexdigest(),
+        )
+        for site_id, evidence in record["sites"].items():
+            with self.subTest(site=site_id):
+                self.assertRegex(evidence["era5_2025_sha256"], r"^[a-f0-9]{64}$")
+                photos = list(evidence["photo_leads"])
+                for photo in photos:
+                    self.assertRegex(photo["provider_sha1"], r"^[a-f0-9]{40}$")
+                    position = photo["position"]
+                    self.assertLessEqual(abs(position["latitude"]), 90)
+                    self.assertLessEqual(abs(position["longitude"]), 180)
+                for photo in evidence.get("regional_photo_leads", ()):
+                    self.assertRegex(photo["provider_sha1"], r"^[a-f0-9]{40}$")
+                    self.assertTrue(photo["applicability"])
+                    photos.append(photo)
+                if frame := evidence.get("observatory_frame"):
+                    photos.append(frame)
+                self.assertTrue(photos)
+                for photo in photos:
+                    self.assertTrue(photo["source"].startswith("https://"))
+                    self.assertTrue(photo["image"].startswith("https://"))
+                    datetime.datetime.fromisoformat(photo["time"]["value"])
+                    if utc := photo["time"].get("utc"):
+                        self.assertEqual(
+                            datetime.datetime.fromisoformat(utc).tzinfo, datetime.UTC
+                        )
+                    if "retained_asset" in photo:
+                        self.assertRegex(photo["sha256"], r"^[a-f0-9]{64}$")
+                        self.assertTrue(photo["frame_notes"])
+
+    def test_porto_photo_weather_brackets_its_gps_time_across_midnight(self):
+        record = json.loads(
+            HOLDOUTS.with_name("holdout-evidence-leads.json").read_text()
+        )
+        evidence = record["sites"]["porto-ponte-luis"]
+        clock = evidence["photo_leads"][0]["time"]
+        utc = datetime.datetime.fromisoformat(clock["utc"])
+        self.assertEqual(clock["utc_basis"], "exif_gps_clock")
+        weather = evidence["capture_weather"]
+        path = HOLDOUTS.with_name(weather["receipt"])
+        self.assertEqual(
+            hashlib.sha256(path.read_bytes()).hexdigest(), weather["sha256"]
+        )
+        receipt = json.loads(path.read_text())
+        self.assertEqual(
+            receipt["hourly"]["time"][23:25], ["2016-12-18T23:00", "2016-12-19T00:00"]
+        )
+        load_era5_series(path).at(utc)
 
     def test_development_anchors_reuse_shared_development_sites(self):
         inventory = json.loads(DEVELOPMENT.read_text())["station_inventory"]

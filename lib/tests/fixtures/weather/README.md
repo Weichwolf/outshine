@@ -52,14 +52,28 @@ each preceding-hour rain amount at the middle of that hour and interpolates
 the resulting rates. Temperature and dew point differences up to 0.2 °C
 are resolved at saturation when the rounded dew point is higher.
 
-The renderer integrates the interpolated wind and infers one representative
-cloud layer from the reported low, mid and high fractions. The low component
-uses the estimated lifting condensation level. The liquid rain rate sets
+The renderer integrates the interpolated 10 m wind as a common advection
+proxy. The reported low, mid and high fractions drive distinct cloud bands.
+Total cover caps each fraction and contributes any unresolved absolute cover
+to the low band. The low base uses the estimated lifting condensation level
+capped at 2.2 km above the station. The middle and high bases are placed 3
+and 6 km above the station with 1.2 and 0.7 km thickness. These heights and
+the optical densities are model estimates. Cloud bands share the same
+positions across sky radiance, direct transmission and terrain shadows.
+The sky lighting attenuates direct light between bands and approximates
+downward diffuse transmission with a reduced optical depth.
+Above each band its shadow contribution clears. Within each band the
+projected optical depth scales with the remaining fraction of its height.
+
+Timed sky archives from recipe 3 require re-export with recipe 4. The new
+spatial solar map stores one transmission channel per height band. The
+prescribed single-layer cloud recipes retain their existing archive format.
+
+The liquid rain rate sets
 optical depth below the cloud base through a Marshall–Palmer drop distribution
 and geometric-optics extinction. A smooth vertical profile distributes the
 rain around the station elevation. Both renderers apply it to the visible
-surface and to the reflected terrain beyond the water. The 10 m wind is a
-transport proxy, and both the vertical structure and local extinction are
+surface and to the reflected terrain beyond the water. Local extinction is
 modeled from the regional receipt.
 [Open-Meteo historical data](https://open-meteo.com/en/docs/historical-weather-api)
 
@@ -193,9 +207,67 @@ issue.
 Use the completed non-leap year 2025 for the hourly numeric sweep. Dated image
 comparisons retain their own capture years.
 
+`holdout-evidence-leads.json` pins the 2025 ERA5 receipt hashes and dated image
+leads beside the 60 reserved anchors. Wikimedia Commons GeoSearch supplied
+original file URLs, provider SHA-1 digests and the available capture and camera
+metadata. A camera time without an explicit UTC or EXIF GPS value keeps its
+original clock. Commons file geotags can describe the photographed subject.
+Use the recorded position basis and offset from the anchor when choosing a
+camera. The twelve sites with regional leads still need their camera location
+and fit to the reserved anchor established.
+
+The opened Commons originals and three observatory frames carry SHA-256 pins.
+The local copies are under `build/weather-receipts/holdout-evidence/photos`.
+Mt John's live URL rotates and the retained file identifies the dated frame.
+Poker Flat and Tromsø have an on-frame UTC time. Their all-sky projection and
+camera geometry still require calibration.
+
+Porto's night image has a GPS time, camera coordinates and true heading.
+`holdout-porto-2016-12-18-era5.json` brackets the capture across UTC midnight.
+The photo still needs a matched camera pitch, calibrated field of view and
+pinned geometry. Prepare evidence and camera metadata before the freeze and
+reserve the resulting render comparisons for acceptance.
+
 [Weather corpus #2373](https://github.com/Weichwolf/outshine/issues/2373)
 
+## Longyear polar day and night
+
+`longyear-2025-solstices.json` pins 24 hourly panoramas from the same fixed
+camera on 21 June and 21 December 2025. This camera is about 4 km from the
+Longyear development station. The 24-hour clock is local and every frame
+records its UTC timestamp. The inferred pinhole pose faces the fjord from
+59 m elevation, using the provider's coordinates and a fit to the daytime
+panorama's mountain silhouette. The panorama stores ISO 400 and omits the
+shutter time. The winter replay uses a fixed +13 EV for inspection.
+
+Separate ERA5 receipts bracket each date and supply anonymous weather for the
+same camera. The airport METAR samples provide independent regional weather
+checks. ERA5 snowfall enters the view while deposited snow lacks a camera-local
+depth measurement. The camera manifest records the regional ERA5-Land estimate
+and the observed limits on its applicability.
+
+```sh
+nice -n 10 python -m lib.tests.fixtures.weather.replay_hourly \
+  lib/tests/fixtures/weather/longyear-2025-solstices.json \
+  --linear --output build/shots/1965/longyear-solstices
+```
+
+Use `--sequence summer --hour 1` or `--sequence winter --hour 12` for the
+initial matched views. Omit the selectors for both 24-hour sequences and both
+renderers. Each pair uses the same saved sky archive. Choose a fresh output
+directory to compare different rendering revisions. Render the linear arrays
+under one display transform for the matched brightness comparison.
+[Camera archive](https://weathercam.kystnor.no/lns-spitsbergen)
+
 ## Sun and Moon ephemerides
+
+Both renderers mask the visible solar disk at the airless spherical horizon
+for the actual observer elevation. They sample the same RGB extinction
+profile across its height. The direct solar beam integrates the visible disk
+and follows the centroid of the unocculted area while the horizon crosses it.
+The lamp and shadow filter retain the physical disk diameter. The cloud
+receipt uses the same representative direction for its direct solar probe.
+Re-export archived cloudy horizon cases to apply the updated probe.
 
 `celestial-horizons.json` records JPL Horizons values for development observers.
 Use target `10` for the Sun and `301` for the Moon. Pass the timestamp as
@@ -285,9 +357,24 @@ moonlight change the surrounding sky radiance and camera contrast.
 
 The optional V-band sky brightness in magnitudes per square arcsecond raises
 the above-horizon radiance to that level where the modeled sky is darker.
-This is a uniform lower bound for the camera sky and surface illumination.
-Re-export older cloudy skies to add angular transmission. Unresolved Milky Way
-light and airglow need separate models. [NASA solar photometry](https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html?level=1)
+The floor is evaluated after airglow. Re-export older cloudy skies to add
+angular transmission for stars and airglow.
+[NASA solar photometry](https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html?level=1)
+
+The reference airglow is a thin, azimuthally uniform shell at 87 km. Its
+zenith level reproduces the GAMBONS V-band mean for a clear observer at 1 km.
+Linear RGB comes from the PALACE test spectrum for a zenith view at 100 sfu,
+integrated against the CIE 1931 observer after converting photons to power.
+The reference removes its own approximation to the 2,640 m clear-air zenith
+attenuation from the tint. The shell contribution is weighted smoothly from
+zero at solar elevation −6° to full at −18°. Its slant path and directional
+air and cloud extinction affect the visible sky, ambient light and water
+reflections. The default strength gives a representative natural background.
+Airglow bands, variation with solar activity, cloud scattering into the line
+of sight, unresolved Milky Way light and zodiacal light remain open.
+[GAMBONS §6 and Table 4](https://doi.org/10.1093/mnras/staa4005) ·
+[PALACE spectrum](https://doi.org/10.5281/zenodo.14064022) ·
+[CIE 1931 observer](https://cie.co.at/datatable/cie-1931-colour-matching-functions-2-degree-observer)
 
 The [Belfort Orion case](orion-belfort-2013.json) pins the photograph, GPS time,
 clear-sky weather evidence and camera fitted to four stars. The source is a

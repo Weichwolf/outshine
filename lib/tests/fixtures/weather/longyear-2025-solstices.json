@@ -1,0 +1,339 @@
+{
+  "site_id": "ncei-01008099999",
+  "timezone": "Arctic/Longyearbyen",
+  "camera_source": "https://weathercam.kystnor.no/lns-spitsbergen",
+  "photo_provider": "LNS Spitsbergen / Borealis 360º, Skaping archive",
+  "clock_basis": "The provider's path and player clock use local Europe/Paris time, with the same offsets as Arctic/Longyearbyen on both dates. The archive files carry ISO 400 but do not provide exposure duration.",
+  "camera": {
+    "latitude": 78.225143,
+    "longitude": 15.612214,
+    "absolute_eye_m": 59.0,
+    "heading_deg": 7.0,
+    "pitch_deg": 1.0,
+    "vertical_fov_deg": 32.0
+  },
+  "camera_fit": "The provider publishes the camera latitude and longitude. Fit horizontal bearing, vertical scale and camera altitude to 42 terrain silhouette samples on the 21 June 12:00 panorama. The inferred stationary eye is rounded to 59 m from 58.65 m. The reported panorama fit residual is 5.73 px RMS at 1600 px width.",
+  "photo_projection": {
+    "image_size": [
+      5011,
+      720
+    ],
+    "fit_size": [
+      1600,
+      230
+    ],
+    "azimuth_at_x_zero_deg": 253.813216379,
+    "deg_per_horizontal_px": 0.2259018144,
+    "vertical_scale_ratio": 1.10430841206,
+    "horizon_y": 125.744678029
+  },
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "longyear-sources.json",
+  "seed": 2083,
+  "station": {
+    "icao": "ENSB",
+    "latitude": 78.2461,
+    "longitude": 15.4656,
+    "elevation_m": 29.0,
+    "evidence": "Airport METAR observations supply a regional comparison of cloud, precipitation and range. The camera is about 4 km from the station."
+  },
+  "snow_basis": "ERA5 hourly snowfall drives airborne snow. The ERA5 snow depth column was null. The regional ERA5-Land depth was 0.58–0.73 m in June and 0.43–0.47 m in December at (78.2, 15.6). It is retained as context, since the photographs show exposed near-shore ground and patchy mountain snow. Local deposited depth was unavailable.",
+  "sequences": {
+    "summer": {
+      "local_date": "2025-06-21",
+      "exposure_ev": 0.0,
+      "era5_receipt": "longyear-2025-06-era5.json",
+      "era5_sha256": "2f25e903d87be116bf96361cd9843afa8531d51ccf19471d5790c170183c5850",
+      "airport_weather_source": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=ENSB&data=all&year1=2025&month1=06&day1=20&year2=2025&month2=06&day2=22&tz=Etc%2FUTC&format=onlycomma&latlon=yes&elev=yes&missing=M&trace=T&direct=no&report_type=3&report_type=4",
+      "airport_weather_sha256": "33a009203bfbe7e53b90e98064d26e99140e274d7099891fb9be6a6b8ff16e9e",
+      "airport_metar": {
+        "2025-06-21T00:20Z": "ENSB 210020Z 24008KT 200V270 9999 SCT029 05/M01 Q1016 RMK WIND 1400FT 23008KT",
+        "2025-06-21T00:50Z": "ENSB 210050Z 24007KT 9999 SCT029 05/M01 Q1016 RMK WIND 1400FT 22007KT",
+        "2025-06-21T04:20Z": "ENSB 210420Z 27006KT 9999 BKN025 05/00 Q1015 RMK WIND 1400FT 25007KT",
+        "2025-06-21T04:50Z": "ENSB 210450Z 26006KT 9999 BKN024 05/01 Q1015 RMK WIND 1400FT 27008KT",
+        "2025-06-21T08:20Z": "ENSB 210820Z 26010KT 9999 BKN025 05/00 Q1015 RMK WIND 1400FT 24009KT",
+        "2025-06-21T08:50Z": "ENSB 210850Z 26011KT 9999 BKN025 05/01 Q1016 RMK WIND 1400FT 24009KT",
+        "2025-06-21T11:20Z": "ENSB 211120Z 25011KT 9999 FEW025 BKN030 05/00 Q1016 RMK WIND 1400FT 24009KT",
+        "2025-06-21T11:50Z": "ENSB 211150Z 26012KT 9999 FEW025 BKN030 05/00 Q1016 RMK WIND 1400FT 25008KT",
+        "2025-06-21T12:20Z": "ENSB 211220Z 26010KT 9999 BKN025 05/M01 Q1016 RMK WIND 1400FT 23010KT",
+        "2025-06-21T12:50Z": "ENSB 211250Z 26011KT 9999 BKN025 05/00 Q1015 RMK WIND 1400FT 24008KT",
+        "2025-06-21T16:20Z": "ENSB 211620Z 24012KT 9999 SCT025 06/M00 Q1015 RMK WIND 1400FT 24008KT",
+        "2025-06-21T16:50Z": "ENSB 211650Z 24010KT 9999 FEW020 SCT025 05/M00 Q1015 RMK WIND 1400FT 25008KT",
+        "2025-06-21T20:20Z": "ENSB 212020Z 24013KT 9999 FEW020 BKN029 04/M00 Q1015 RMK WIND 1400FT 23006KT",
+        "2025-06-21T20:50Z": "ENSB 212050Z 24012KT 9999 FEW020 BKN029 04/M01 Q1015 RMK WIND 1400FT 25005KT",
+        "2025-06-21T23:20Z": "ENSB 212320Z 24012KT 9999 FEW020 BKN027 04/M01 Q1014 RMK WIND 1400FT 21006KT",
+        "2025-06-21T23:50Z": "ENSB 212350Z 24013KT 9999 FEW020 BKN028 04/M01 Q1015 RMK WIND 1400FT 21007KT"
+      },
+      "photos": [
+        {
+          "utc": "2025-06-20T22:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/00-00.jpg",
+          "sha256": "0dff14932b927c6184237844e0b6cb9005b9f611c913cae1a22c376d9213f8a5"
+        },
+        {
+          "utc": "2025-06-20T23:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/01-00.jpg",
+          "sha256": "1d7567eda7f151d16e87283e91ac4c8388a9af32231ead2eac9604f956c2bd37"
+        },
+        {
+          "utc": "2025-06-21T00:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/02-00.jpg",
+          "sha256": "56b329bae475930dd8713e364ea851167207b374bf1ef0e77d9bc97dee4bb19c"
+        },
+        {
+          "utc": "2025-06-21T01:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/03-00.jpg",
+          "sha256": "1e318ac46e55f7833c388acfa08a83b06179759753b2177b38154132ab4edae8"
+        },
+        {
+          "utc": "2025-06-21T02:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/04-00.jpg",
+          "sha256": "f57f1dd462cebdfd012bd323e444a39185bdd55d03a6ce76adf52d450dd20b89"
+        },
+        {
+          "utc": "2025-06-21T03:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/05-00.jpg",
+          "sha256": "003645aed364e5ac9e05e5092714d7887d2334284fa425a644b47127c1ecdf8b"
+        },
+        {
+          "utc": "2025-06-21T04:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/06-00.jpg",
+          "sha256": "1d4f22b356a685d655fa6bf929eb4b30e399961690b17f93fd2495de7b706705"
+        },
+        {
+          "utc": "2025-06-21T05:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/07-00.jpg",
+          "sha256": "dd8a91ccd753022cce5f714a6ba0ec835e6d8f0a102ef661b2ff4bad6024cd33"
+        },
+        {
+          "utc": "2025-06-21T06:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/08-00.jpg",
+          "sha256": "eb126519de167ff8b1df80cbbf149095461ae4e5fe1eb8c7423af3d706b93e26"
+        },
+        {
+          "utc": "2025-06-21T07:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/09-00.jpg",
+          "sha256": "3b10f9f2b62b10487869608c213924e3147297642b9c42dbb498471ae5d93846"
+        },
+        {
+          "utc": "2025-06-21T08:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/10-00.jpg",
+          "sha256": "a21a031ca0e1b06dba2c00d7011f81bd6f11a727818af6b2fdf4ebda0394ef86"
+        },
+        {
+          "utc": "2025-06-21T09:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/11-00.jpg",
+          "sha256": "71022446dc80c65d3f085cd000fa70843ca80622efadd6c4f38f157070c8d779"
+        },
+        {
+          "utc": "2025-06-21T10:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/12-00.jpg",
+          "sha256": "11f9937aac7bbee6c6e7b804e4741f91d3638ba113c5bfe998eec6d70316ae85"
+        },
+        {
+          "utc": "2025-06-21T11:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/13-00.jpg",
+          "sha256": "5e8bb0c19c046e1e6a1e72ae0125ce1b92efe0b9403062a24ccef238097fe1d4"
+        },
+        {
+          "utc": "2025-06-21T12:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/14-00.jpg",
+          "sha256": "769e30aabba32cd01c90e76030b549284fffab6ccc5e6fa375df9037bafe8092"
+        },
+        {
+          "utc": "2025-06-21T13:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/15-00.jpg",
+          "sha256": "842bf6caa7a965f2f04f773714a6b424d1207639daa0293882c5c8f35bfc711a"
+        },
+        {
+          "utc": "2025-06-21T14:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/16-00.jpg",
+          "sha256": "d06e3299ef034f42537939a98d5f3e4de950c32620ca7997952cfa25055a72cc"
+        },
+        {
+          "utc": "2025-06-21T15:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/17-00.jpg",
+          "sha256": "3ec6884c995743cec3fdf35bf5b0c0d338832182f2ba435071c7c6da3dd2fdfa"
+        },
+        {
+          "utc": "2025-06-21T16:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/18-00.jpg",
+          "sha256": "7032077ad8178a08e0705cb84380ce4b4b20d5fd7d6f4ca5b8f4ceae3cf99628"
+        },
+        {
+          "utc": "2025-06-21T17:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/19-00.jpg",
+          "sha256": "e5097fff9bf176c7fd42ea4cb130bc1ad6c4a87ee9a74d28c9090c8ec81d82f6"
+        },
+        {
+          "utc": "2025-06-21T18:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/20-00.jpg",
+          "sha256": "8adac7bad33450162f395a9c7460347b221beb26336d5f97f7928c8f37d2796c"
+        },
+        {
+          "utc": "2025-06-21T19:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/21-00.jpg",
+          "sha256": "a96ef73b8e1466843d59623aae30eac9c2c7490f574e02a49154ab6b05502cd4"
+        },
+        {
+          "utc": "2025-06-21T20:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/22-00.jpg",
+          "sha256": "395b78ac6af085af9ce1568993b8ca966d9368f3b3d2b35b6f65cac64952f522"
+        },
+        {
+          "utc": "2025-06-21T21:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/06/21/large/23-00.jpg",
+          "sha256": "2eb5cc1001688ec978e630639533cdfa33b2708c80f71edf1c9a88703eecbf54"
+        }
+      ]
+    },
+    "winter": {
+      "local_date": "2025-12-21",
+      "exposure_ev": 13.0,
+      "era5_receipt": "longyear-2025-12-era5.json",
+      "era5_sha256": "1f682582a251b43d957ec6a1faf98c6dda7f282005030f61482e165d95b5b03b",
+      "airport_weather_source": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=ENSB&data=all&year1=2025&month1=12&day1=20&year2=2025&month2=12&day2=22&tz=Etc%2FUTC&format=onlycomma&latlon=yes&elev=yes&missing=M&trace=T&direct=no&report_type=3&report_type=4",
+      "airport_weather_sha256": "68870b7fa2cf6b4387b6cfa45e2ba287a5ecef4e1525478fb0cf63ec3a2721ce",
+      "airport_metar": {
+        "2025-12-21T00:20Z": "ENSB 210020Z 14010KT 9999 SCT047 01/M05 Q1011 RMK WIND 1400FT 13006KT",
+        "2025-12-21T00:50Z": "ENSB 210050Z 14009KT 9999 SCT049 00/M05 Q1011 RMK WIND 1400FT 11008KT",
+        "2025-12-21T04:20Z": "ENSB 210420Z 17006KT 100V220 9999 FEW020 SCT031 00/M05 Q1013 RMK WIND 1400FT 17003KT",
+        "2025-12-21T04:50Z": "ENSB 210450Z 15003KT 030V200 9999 FEW045 00/M04 Q1013 RMK WIND 1400FT VRB01KT",
+        "2025-12-21T08:20Z": "ENSB 210820Z 24003KT 200V290 9999 FEW015 SCT035 00/M03 Q1015 RMK WIND 1400FT 22005KT",
+        "2025-12-21T08:50Z": "ENSB 210850Z VRB02KT 8000 -SN BKN025 M00/M03 Q1015 RMK WIND 1400FT 24009KT",
+        "2025-12-21T11:20Z": "ENSB 211120Z 20010KT 170V230 9999 FEW035 BKN045 01/M04 Q1014 RMK WIND 1400FT 20018KT",
+        "2025-12-21T11:50Z": "ENSB 211150Z 21010KT 180V240 9999 SCT045 00/M03 Q1014 RMK WIND 1400FT 21017KT",
+        "2025-12-21T12:20Z": "ENSB 211220Z 20013KT 9999 SCT050 01/M04 Q1015 RMK WIND 1400FT 21018KT",
+        "2025-12-21T12:50Z": "ENSB 211250Z 20013KT 9999 NSC 01/M04 Q1014 RMK WIND 1400FT 21017KT",
+        "2025-12-21T16:20Z": "ENSB 211620Z 20008KT 160V250 9999 SCT035 01/M04 Q1013 RMK WIND 1400FT 21018KT",
+        "2025-12-21T16:50Z": "ENSB 211650Z 26004KT 9999 SCT035 00/M02 Q1013 RMK WIND 1400FT 21014KT",
+        "2025-12-21T20:20Z": "ENSB 212020Z 24014KT 9999 FEW030 02/M04 Q1011 RMK WIND 1400FT 21021KT",
+        "2025-12-21T20:50Z": "ENSB 212050Z 23013KT 9999 FEW030 02/M05 Q1011 RMK WIND 1400FT 21018KT",
+        "2025-12-21T23:20Z": "ENSB 212320Z 23013G23KT 160V260 CAVOK 01/M06 Q1009 RMK WIND 1400FT 22025G38KT",
+        "2025-12-21T23:50Z": "ENSB 212350Z 21015G27KT 170V230 CAVOK 01/M05 Q1008 RMK WIND 1400FT 21023KT"
+      },
+      "photos": [
+        {
+          "utc": "2025-12-20T23:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/00-00.jpg",
+          "sha256": "beb9cec8607360afcf79af0cce0a2a16d3f26d7a1156a806a471916274c26c6d"
+        },
+        {
+          "utc": "2025-12-21T00:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/01-00.jpg",
+          "sha256": "f9383fb79124fef3e183383b4c3a757264fc427896d0e5ddf381aed557f02abb"
+        },
+        {
+          "utc": "2025-12-21T01:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/02-00.jpg",
+          "sha256": "4825b3bbabd3dc65f5b808e9aa09fb2682a791dd818b77892dbb372dc3beef8b"
+        },
+        {
+          "utc": "2025-12-21T02:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/03-00.jpg",
+          "sha256": "4f13c05629e16310432506092772d008768f3a73a4c55cc572dcc1dd262a9160"
+        },
+        {
+          "utc": "2025-12-21T03:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/04-00.jpg",
+          "sha256": "389670a43eceae335f7cccd11228177c9d58ed607c58b42b767b69b305c72ff8"
+        },
+        {
+          "utc": "2025-12-21T04:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/05-00.jpg",
+          "sha256": "6c3bd6dfc71db90ff8253e00f4dacf796c32b6752b0d528b5f3b82771959ff9c"
+        },
+        {
+          "utc": "2025-12-21T05:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/06-00.jpg",
+          "sha256": "725c6e4afc0d04915715aa76d880f96cbb4418ab96a95ec232b18e42614560cb"
+        },
+        {
+          "utc": "2025-12-21T06:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/07-00.jpg",
+          "sha256": "9686e86969cb57236b7516f009c392f611c4d1b8e032fa735e8b2dc8d6bca3b2"
+        },
+        {
+          "utc": "2025-12-21T07:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/08-00.jpg",
+          "sha256": "2a81f544eb0a613780aeeeb4514c65dea64f2ecc0c382d3286373c11aee79a7f"
+        },
+        {
+          "utc": "2025-12-21T08:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/09-00.jpg",
+          "sha256": "66dacc9b040054aea503b597fd2541ab28323f09f956c7edbc7db9c922db048b"
+        },
+        {
+          "utc": "2025-12-21T09:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/10-00.jpg",
+          "sha256": "c4a3ab9b988aaa38a69f9e79439feef85d35b70cdb7d9f2596ce7bddbeac9c5e"
+        },
+        {
+          "utc": "2025-12-21T10:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/11-00.jpg",
+          "sha256": "b244849d948c428107dd5987c938958a634bec4241e60d17f1e80792601697bd"
+        },
+        {
+          "utc": "2025-12-21T11:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/12-00.jpg",
+          "sha256": "38fdf26c9af83638b16ef3e0a166ec850d3657c1613f043e847654cd15b11fe9"
+        },
+        {
+          "utc": "2025-12-21T12:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/13-00.jpg",
+          "sha256": "5b56a434a6c1d0c09027417a9b00dbf82d33a868820eca2db30274a9b41e0892"
+        },
+        {
+          "utc": "2025-12-21T13:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/14-00.jpg",
+          "sha256": "3c7a3517c261536455608c155be52f9eeab81e236b35f94e62d7a02f37d7959b"
+        },
+        {
+          "utc": "2025-12-21T14:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/15-00.jpg",
+          "sha256": "25eb0ba1b0eab59ef6f636dcb8de6bda807b9fd41367f243e59b24eff466adb0"
+        },
+        {
+          "utc": "2025-12-21T15:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/16-00.jpg",
+          "sha256": "fe0b0bb936214275a1bb7440045d596acebe299c86621113898204c62d626e07"
+        },
+        {
+          "utc": "2025-12-21T16:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/17-00.jpg",
+          "sha256": "e5f4b807fba4016cd9ad8221921dc5753bd2a54ba0727cc83492af16e134f1fe"
+        },
+        {
+          "utc": "2025-12-21T17:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/18-00.jpg",
+          "sha256": "fee51cc787dd22f61ae34e3598d01b713161d772a86807157008db427e86fe33"
+        },
+        {
+          "utc": "2025-12-21T18:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/19-00.jpg",
+          "sha256": "4f98975861ddff11ef8ef7dd52b2167afab1723d9ad4ba02d6b92367d136168b"
+        },
+        {
+          "utc": "2025-12-21T19:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/20-00.jpg",
+          "sha256": "ce6df3d662f6ad7f950afd527c0ec7fe0fa37200b38b73483783942a14dcfd2d"
+        },
+        {
+          "utc": "2025-12-21T20:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/21-00.jpg",
+          "sha256": "56f18a0ba54baae2466719ed38496a7650f0868eb49bb555acec2332dfced913"
+        },
+        {
+          "utc": "2025-12-21T21:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/22-00.jpg",
+          "sha256": "48a23500970e54166c08c8bb3e56b2ec839f1049c068d44a117af744e71fcd54"
+        },
+        {
+          "utc": "2025-12-21T22:00:00Z",
+          "asset": "https://skaping.s3.gra.io.cloud.ovh.net/lns-spitsbergen/2025/12/21/large/23-00.jpg",
+          "sha256": "eccd15ab492b597bb7a9a647caf105617940c440db4ed9cba146e4e6f13f2f58"
+        }
+      ]
+    }
+  }
+}

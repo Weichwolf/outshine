@@ -37,7 +37,7 @@ def capture_transmission(world, direct_sun, light_scale=1.0):
     info.vertex_in(3, "VEC3", "bedPoint")
     info.vertex_out(interface)
     info.fragment_out(0, "VEC4", "fragColor")
-    info.sampler(0, "FLOAT_2D", "causticMap")
+    info.sampler(0, "FLOAT_2D", "transmissionMap")
     info.push_constant("INT", "hasCaustics")
     info.push_constant("VEC4", "causticTransform")
     info.push_constant("VEC2", "causticSlope")
@@ -54,7 +54,7 @@ def capture_transmission(world, direct_sun, light_scale=1.0):
             gpu.state.depth_test_set("LESS_EQUAL")
             gpu.state.depth_mask_set(True)
             shader.bind()
-            shader.uniform_sampler("causticMap", caustics)
+            shader.uniform_sampler("transmissionMap", caustics)
             shader.uniform_int("hasCaustics", int(field is not None))
             if field is not None:
                 shader.uniform_float("causticTransform", field.transform)

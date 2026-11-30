@@ -35,6 +35,7 @@ from outshine.transport.passage_pavement import (
     triangle_weights,
 )
 from outshine.transport.stepped_bridge import fit_stepped_bridge
+from outshine.transport.water_span import DECK_PROFILE_ERROR_M
 
 CLEARANCE_M = 2.60
 FLOOR_ABOVE_WATER_M = 0.25
@@ -254,6 +255,17 @@ def water_clearance(source, floors, points):
     return heights + FLOOR_ABOVE_WATER_M
 
 
+def water_deck_deficit(overlap, source_triangles, span):
+    wet = shapely.area(overlap) > 0
+    xy, owners = shapely.get_coordinates(overlap[wet], return_index=True)
+    if not len(xy):
+        return -np.inf
+    triangles = source_triangles[wet][owners]
+    weights = triangle_weights(triangles[:, :, :2], xy)
+    bottom = (weights * triangles[:, :, 2]).sum(axis=1)
+    return (bottom - span.height(xy)).max()
+
+
 def fit_water_clearance(source, decks, floors):
     eligible = connected_bridge_crossings(source.features, decks) if floors else ()
     lifts = {}
@@ -270,20 +282,22 @@ def fit_water_clearance(source, decks, floors):
         for deck in nearby:
             hits = index.query(deck.footprint, "intersects")
             overlap = shapely.intersection(areas[hits], deck.footprint)
-            wet = shapely.area(overlap) > 0
-            xy, owners = shapely.get_coordinates(overlap[wet], return_index=True)
-            if not len(xy):
-                continue
-            source_triangles = triangles[hits[wet][owners]]
-            weights = triangle_weights(source_triangles[:, :, :2], xy)
-            water_z = (weights * source_triangles[:, :, 2]).sum(axis=1)
-            deficit = (water_z - deck.span.height(xy)).max()
+            water_triangles = triangles[hits]
             freeboard = (
                 INFERRED_ROAD_FREEBOARD_M
                 if deck.inferred_carriageway
                 else UNDERSIDE_ABOVE_WATER_M
             )
-            lift = float(deficit + deck.thickness + freeboard)
+            rise = water_deck_deficit(overlap, water_triangles, deck.span) + freeboard
+            if deck.navigation is not None:
+                channel, headroom = deck.navigation
+                section = shapely.intersection(overlap, channel)
+                deficit = water_deck_deficit(section, water_triangles, deck.span)
+                envelope_error = (
+                    DECK_PROFILE_ERROR_M if deck.span.crown is not None else 0
+                )
+                rise = max(rise, deficit + headroom + envelope_error)
+            lift = float(rise + deck.thickness)
             lifts[id(deck)] = max(lift, lifts.get(id(deck), 0.0))
     return [
         replace(deck, span=replace(deck.span, elevation=deck.span.elevation + lift))
@@ -330,7 +344,7 @@ def align_walkway_profiles(features, decks, water):
                     replace(
                         deck.span,
                         elevation=float(span.height(deck.span.origin)),
-                        grade=float(span.grade * along),
+                        grade=float(span.grade_at(deck.span.origin) * along),
                     )
                 )
         result.append(replace(deck, span=nearby[0]) if len(nearby) == 1 else deck)

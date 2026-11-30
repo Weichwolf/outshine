@@ -631,6 +631,7 @@ def regional_transport(
             terrain,
             exclude=box(-radius, -radius, radius, radius),
             owned=local_crossings,
+            profiles=getattr(source, "water_bridge_profiles", None),
         )
     )
     spans = [(crossing.footprint, crossing.span) for crossing in crossings]

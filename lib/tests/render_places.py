@@ -72,7 +72,9 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--sky-dir", type=Path)
     parser.add_argument("--export-sky", action="store_true")
-    parser.add_argument("--linear", action="store_true")
+    parser.add_argument(
+        "--linear", action="store_true", help="write scene-linear RGB NPY"
+    )
     parser.add_argument("--display-linear", type=Path, nargs="+")
     parser.add_argument("--street-bounce", action="store_true")
     parser.add_argument("--street-sky", action="store_true")
@@ -150,29 +152,19 @@ def main():
             args.blender,
         )
         return
-    if args.export_sky or args.linear:
-        from outshine.rendering.glsl import export_sky, render
+    if args.export_sky:
+        from outshine.rendering.glsl import export_sky
 
         with gl_context() as ctx:
             for view, view_config in views:
-                if args.export_sky:
-                    export_sky(ctx, view, view_config, output)
-                else:
-                    render(
-                        ctx,
-                        view,
-                        view_config,
-                        output / (view["id"] + ".npy"),
-                        sky_dir=args.sky_dir,
-                        linear=True,
-                        street_sky=args.street_sky,
-                    )
+                export_sky(ctx, view, view_config, output)
         return
+    suffix = ".npy" if args.linear else ".png"
     for view, view_config in views:
         render_scene(
             view,
             view_config,
-            output / (view["id"] + ".png"),
+            output / (view["id"] + suffix),
             backend=args.backend,
             engine=args.engine,
             blender=args.blender,
@@ -180,6 +172,7 @@ def main():
             street_bounce=args.street_bounce,
             street_sky=args.street_sky,
             cycles_samples=args.cycles_samples,
+            linear=args.linear,
         )
 
 

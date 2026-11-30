@@ -1,0 +1,71 @@
+import unittest
+
+import numpy as np
+import shapely
+from outshine.contracts import Mesh
+from outshine.terrain.ground_surface import terrain_triangles
+from outshine.terrain.lattice import lattice, terrain_height
+from outshine.transport.bridge_junctions import patch_mesh
+from outshine.transport.road_bridge_piers import fit_road_bridge_piers
+
+
+class RoadBridgePierTest(unittest.TestCase):
+    def test_supports_fit_the_ground_and_leave_the_lower_road_open(self):
+        def relief(xy):
+            return np.interp(xy[:, 0], [0, 2, 6, 34, 38, 40], [5, 5, 0, 0, 5, 5])
+
+        vertices, quads = lattice([0, 2, 6, 34, 38, 40], [-4, 0, 4], relief)
+        ground = Mesh(vertices, terrain_triangles(quads))
+        deck = patch_mesh(
+            shapely.box(0, -2, 40, 2),
+            lambda xy: np.full(len(xy), 6.0),
+            np.zeros(2),
+            4.0,
+        )
+        axis = shapely.LineString([(0, 0), (40, 0)])
+        crossing = shapely.union_all(
+            [shapely.box(17, -4, 23, 4), shapely.box(-1, -4, 1, 4)]
+        )
+        recipe = {
+            "slab_depth_m": 1.0,
+            "radius_m": 0.8,
+            "span_m": 14.0,
+            "footing_depth_m": 1.0,
+            "minimum_exposed_m": 0.25,
+        }
+        piers = fit_road_bridge_piers(deck, (axis,), ground, crossing, **recipe)
+        self.assertIsNotNone(piers)
+        self.assertEqual(len(piers), 2)
+        for pier in piers:
+            self.assertTrue(crossing.disjoint(pier.footprint))
+            bottom = pier.contact.lower_contact.vertices
+            top = pier.contact.upper_contact.vertices
+            np.testing.assert_allclose(
+                bottom[:, 2], terrain_height(vertices, bottom[:, :2]), rtol=0, atol=1e-7
+            )
+            np.testing.assert_allclose(top[:, 2], 5.0, rtol=0, atol=1e-7)
+            self.assertAlmostEqual(
+                pier.foundation.vertices[:, 2].min(), bottom[:, 2].min() - 1
+            )
+        self.assertIsNone(
+            fit_road_bridge_piers(
+                deck, (axis,), ground, shapely.box(3, -4, 37, 4), **recipe
+            )
+        )
+
+        vertices[vertices[:, 0] >= 34, 2] = 0
+        elevated_end = Mesh(vertices, terrain_triangles(quads))
+        bearing = shapely.LineString([(40, -2), (40, 2)])
+        self.assertIsNone(
+            fit_road_bridge_piers(deck, (axis,), elevated_end, crossing, **recipe)
+        )
+        single = fit_road_bridge_piers(
+            deck, (axis,), elevated_end, crossing, bearings=bearing, **recipe
+        )
+        self.assertIsNotNone(single)
+        shared = fit_road_bridge_piers(
+            deck, (axis, axis), elevated_end, crossing, bearings=bearing, **recipe
+        )
+        self.assertEqual(
+            [pier.footprint for pier in single], [pier.footprint for pier in shared]
+        )

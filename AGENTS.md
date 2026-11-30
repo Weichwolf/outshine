@@ -71,6 +71,8 @@ Zusammenspiel, Bewegung und Fernwirkung.
 - Ein aktives Umsetzungspaket und ein Arbeitsbranch je Host nach
   `hostname/issueid_issuename`. Kleine vollständige Fortschritte committen
   und pushen. PRs nach eigener Prüfung selbst nach `master` integrieren.
+  Bei großen Issues regelmäßig geprüfte Zwischenstände per PR integrieren
+  und das Issue für die weitere Arbeit offen halten.
 - Ich halte die Anwendung ortsunabhängig und verifiziere Änderungen auf dem
   üblichen Produktpfad. Ich prüfe relevante Tests und Lint. Python, Blender,
   Builds und Lint laufen mit `nice -n 10`, Messungen ohne konkurrierende Last.

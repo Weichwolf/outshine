@@ -1,0 +1,3370 @@
+{
+  "version": 1,
+  "collected_utc_date": "2026-11-30",
+  "holdout_inventory_sha256": "276b383db40884bf0ee0d2a2189360ce36fc074e815520c0b65d2e1c69e23715",
+  "commons_discovery": {
+    "endpoint": "https://commons.wikimedia.org/w/api.php",
+    "generator": "geosearch",
+    "file_namespace": 6,
+    "radius_m": 10000,
+    "maximum_files_per_query": 72
+  },
+  "sites": {
+    "whc-155": {
+      "era5_2025_sha256": "4c7166813235c8953fb92ce8814a8732c1bd32c9fb6d47e139318a004761d38c",
+      "commons_geosearch_files": 7,
+      "photo_leads": [],
+      "regional_photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Mount_Nimba_-_cloud_forests.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/a/a0/Mount_Nimba_-_cloud_forests.jpg",
+          "provider_sha1": "66e302dff3d04e7356777122c793ad58bb3d1d06",
+          "title": "File:Mount Nimba - cloud forests.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            3872,
+            2581
+          ],
+          "time": {
+            "value": "2016-11-23T09:52:30",
+            "basis": "exif_camera_clock"
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 105
+          },
+          "applicability": "Regional scene lead. Camera location and fit to the reserved anchor are still to be established."
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Atop_Mount_Nimba.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/b/b1/Atop_Mount_Nimba.jpg",
+          "provider_sha1": "5f77ec05636de5e8f3c630adb73da0f29673a292",
+          "title": "File:Atop Mount Nimba.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            2048,
+            1365
+          ],
+          "time": {
+            "value": "2020-03-06",
+            "basis": "commons_description"
+          },
+          "applicability": "Regional scene lead. Camera location and fit to the reserved anchor are still to be established."
+        }
+      ]
+    },
+    "whc-8": {
+      "era5_2025_sha256": "557e0be81dac972e67c90704c2b516bbe8e84af31334a8dec563e050a619bbca",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Ichkeuul_074.JPG",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/1/11/Ichkeuul_074.JPG",
+          "provider_sha1": "273de212b0e0d0142f37ffb549eddd670e2728a0",
+          "title": "File:Ichkeuul 074.JPG",
+          "license": "CC BY-SA 3.0",
+          "pixels": [
+            4608,
+            3456
+          ],
+          "time": {
+            "value": "2015-05-10T16:12:53",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 11667.25,
+            "utc": "2015-05-10T12:58:25.750000+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 37.13623,
+            "longitude": 9.682041666666667,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 3.113
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 90,
+            "exif_altitude_m": 48.2
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Ichkeuul_070.JPG",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/4/41/Ichkeuul_070.JPG",
+          "provider_sha1": "acf4aa32c5d1d6e1b6c69873bdb61c4aaf1c6981",
+          "title": "File:Ichkeuul 070.JPG",
+          "license": "CC BY-SA 3.0",
+          "pixels": [
+            4608,
+            3456
+          ],
+          "time": {
+            "value": "2015-05-10T16:13:07",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 11667.2,
+            "utc": "2015-05-10T12:58:39.800000+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 37.136221666666664,
+            "longitude": 9.681998333333333,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 3.113
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 60,
+            "exif_altitude_m": 48.7
+          }
+        }
+      ]
+    },
+    "whc-1400": {
+      "era5_2025_sha256": "be928248c30b798e39853f898e323e2a8719e429e41e3c6efc5002e2cfbc092e",
+      "commons_geosearch_files": 14,
+      "photo_leads": [],
+      "regional_photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Lake_Yoa_2018_01.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/9/99/Lake_Yoa_2018_01.jpg",
+          "provider_sha1": "4ab33f473cdd071cbfea0323d0214eccca2a8493",
+          "title": "File:Lake Yoa 2018 01.jpg",
+          "license": "CC BY-SA 2.0",
+          "pixels": [
+            4451,
+            3342
+          ],
+          "time": {
+            "value": "2018-01-02T09:10:06",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": 19.053299,
+            "longitude": 20.514118,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 0.92
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 28
+          },
+          "applicability": "Regional scene lead. Camera location and fit to the reserved anchor are still to be established."
+        }
+      ]
+    },
+    "whc-1432": {
+      "era5_2025_sha256": "2cd37285e354fa77da8b0d51713b770f827f6ab6897065ab474549e37fbde74a",
+      "commons_geosearch_files": 8,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:020522053Botswana.JPG",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/4/40/020522053Botswana.JPG",
+          "provider_sha1": "1d4bac47dbae881d02111cc1b27d5aa7c053fa85",
+          "title": "File:020522053Botswana.JPG",
+          "license": "CC BY-SA 3.0",
+          "pixels": [
+            2400,
+            1800
+          ],
+          "time": {
+            "value": "2002-05-23T09:01:55",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 10950.0,
+            "utc": "2002-05-23T05:59:25+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -19.323163,
+            "longitude": 22.94457933000256,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 6.442
+          },
+          "camera_metadata": {
+            "exif_altitude_m": 1724.0
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:020522052Botswana.JPG",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/4/42/020522052Botswana.JPG",
+          "provider_sha1": "55b69b8aacfa453765d2c740b062daf70a69a5db",
+          "title": "File:020522052Botswana.JPG",
+          "license": "CC BY-SA 3.0",
+          "pixels": [
+            2400,
+            1800
+          ],
+          "time": {
+            "value": "2002-05-23T09:01:44",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 10950.0,
+            "utc": "2002-05-23T05:59:14+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -19.329424870001795,
+            "longitude": 22.941429430020108,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 6.721
+          },
+          "camera_metadata": {
+            "exif_altitude_m": 1724.0
+          }
+        }
+      ]
+    },
+    "whc-985": {
+      "era5_2025_sha256": "ac7eaa2981404a65c7b6d6064c9c03b46e2cb20bbeaf28a38685bdf9ab953cca",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:SANI_-_South_African_border_post_on_Sani_Pass_road,_2017.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/8/8b/SANI_-_South_African_border_post_on_Sani_Pass_road%2C_2017.jpg",
+          "provider_sha1": "f8f536f624ee0d4c1b470a8cd05749c4f3572dd2",
+          "title": "File:SANI - South African border post on Sani Pass road, 2017.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4896,
+            3672
+          ],
+          "time": {
+            "value": "2017-08-08T14:00:18",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 7205.0,
+            "utc": "2017-08-08T12:00:13+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -29.603486111111113,
+            "longitude": 29.337552777777777,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 5.125
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 74
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Sanipass_Hiwneisschild_Allradantrieb.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/4/42/Sanipass_Hiwneisschild_Allradantrieb.jpg",
+          "provider_sha1": "3f51706b56f2408ea5f8c12679b3999efe7cfd12",
+          "title": "File:Sanipass Hiwneisschild Allradantrieb.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4160,
+            2336
+          ],
+          "time": {
+            "value": "2015-12-09T09:11:30",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 7207.0,
+            "utc": "2015-12-09T07:11:23+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -29.629298626388888,
+            "longitude": 29.4126061275,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 8.119
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 28,
+            "exif_altitude_m": 1672.32
+          }
+        }
+      ]
+    },
+    "whc-1317": {
+      "era5_2025_sha256": "474133984a8907d49eedba23a2d0fed8340f5327086c161cb2c494fa8ef74ed4",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Cirque_de_Cilaos,_July_2016_(28332433812).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/6/69/Cirque_de_Cilaos%2C_July_2016_%2828332433812%29.jpg",
+          "provider_sha1": "e07023568a3b11a33376f6f6b4433a310ecc31b8",
+          "title": "File:Cirque de Cilaos, July 2016 (28332433812).jpg",
+          "license": "CC BY 2.0",
+          "pixels": [
+            2592,
+            1936
+          ],
+          "time": {
+            "value": "2016-07-18T11:55:19",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 14399.6,
+            "utc": "2016-07-18T07:55:19.400000+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -21.125788888888888,
+            "longitude": 55.479400000000005,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 2.93
+          },
+          "camera_metadata": {
+            "bearing_deg": 215.47150259067357,
+            "bearing_reference": "magnetic",
+            "focal_35mm_equiv_mm": 35,
+            "exif_altitude_m": 1468.181640625
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Cirque_de_Cilaos,_July_2016_(27820670644).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/d/dc/Cirque_de_Cilaos%2C_July_2016_%2827820670644%29.jpg",
+          "provider_sha1": "79b39a0437111e9b382c0569993986751044ae4b",
+          "title": "File:Cirque de Cilaos, July 2016 (27820670644).jpg",
+          "license": "CC BY 2.0",
+          "pixels": [
+            1936,
+            2592
+          ],
+          "time": {
+            "value": "2016-07-18T11:55:38",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 14399.64,
+            "utc": "2016-07-18T07:55:38.360000+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -21.125788888888888,
+            "longitude": 55.47937777777778,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 2.93
+          },
+          "camera_metadata": {
+            "bearing_deg": 213.7487684729064,
+            "bearing_reference": "magnetic",
+            "focal_35mm_equiv_mm": 80,
+            "exif_altitude_m": 1471.0738255033557
+          }
+        }
+      ]
+    },
+    "accra-circle": {
+      "era5_2025_sha256": "94ba0baf1e7b31488880ddf2e6b1cdf115763e3f930998bb1d3cebd311be5a6f",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Accra_Bustle.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Accra_Bustle.jpg",
+          "provider_sha1": "49365d360c43a4adce61ae190049c9b4afbc0284",
+          "title": "File:Accra Bustle.jpg",
+          "license": "CC BY 4.0",
+          "pixels": [
+            4032,
+            3024
+          ],
+          "time": {
+            "value": "2025-07-17T12:36:19",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 2.0,
+            "utc": "2025-07-17T12:36:17+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 5.569133333333333,
+            "longitude": -0.21550833333333336,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.225
+          },
+          "camera_metadata": {
+            "bearing_deg": 222.66900647948165,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 26,
+            "exif_altitude_m": 11.92344218593802,
+            "exif_exposure": {
+              "seconds": 0.0012165450121654502,
+              "f_number": 1.8,
+              "iso": 25
+            },
+            "exif_orientation": 1
+          },
+          "sha256": "e94fa941307a3808dc572d7ec5b5bfc2f32d3a8d2d7c3fc58e62f8fe8223158f",
+          "retained_asset": "accra-circle.jpg",
+          "frame_notes": "Street and clouds are visible. This is a daylight frame."
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Ghana_road_transport.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/e/ea/Ghana_road_transport.jpg",
+          "provider_sha1": "38841b2693b15cccf69eae7d6d3e3895e8c27b53",
+          "title": "File:Ghana road transport.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            2448,
+            3264
+          ],
+          "time": {
+            "value": "2020-02-18T12:19:29",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 1.0,
+            "utc": "2020-02-18T12:19:28+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 5.567713888888889,
+            "longitude": -0.214975,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.394
+          },
+          "camera_metadata": {
+            "bearing_deg": 292.1354372123603,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 29,
+            "exif_altitude_m": 8.884120948759731
+          }
+        }
+      ]
+    },
+    "luanda-port": {
+      "era5_2025_sha256": "b66c9d6698159f8a4e947d6bb89a09e7057ee255e83719ef245bcfb62870f297",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Esta%C3%A7%C3%A3o_do_Bungo.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/1/1e/Esta%C3%A7%C3%A3o_do_Bungo.jpg",
+          "provider_sha1": "0cee07aa3f82d4c75d6b089952602221daab13cb",
+          "title": "File:Estação do Bungo.jpg",
+          "license": "CC BY-SA 2.0",
+          "pixels": [
+            4050,
+            2278
+          ],
+          "time": {
+            "value": "2019-05-25T16:07:48",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 3601.0,
+            "utc": "2019-05-25T15:07:47+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -8.804931640555557,
+            "longitude": 13.244126319722222,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 1.319
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 26,
+            "exif_altitude_m": 30.7
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Porto_de_Luanda_-_Angola_2015.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/9/98/Porto_de_Luanda_-_Angola_2015.jpg",
+          "provider_sha1": "0c1514bae8b2e0e0f4cb79ae644cde3717bb7a3a",
+          "title": "File:Porto de Luanda - Angola 2015.jpg",
+          "license": "CC BY 2.0",
+          "pixels": [
+            1024,
+            768
+          ],
+          "time": {
+            "value": "2015-04-08T07:01:00",
+            "basis": "commons_description"
+          },
+          "position": {
+            "latitude": -8.793478,
+            "longitude": 13.25011,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 0.894
+          }
+        }
+      ]
+    },
+    "entebbe-airport": {
+      "era5_2025_sha256": "2c6c7cb8b17fe917e9f104156b0a965bdc1a872fa0d133fceb16ceb091d92667",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Sunset_Entebbe_-_WMSE.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/7/72/Sunset_Entebbe_-_WMSE.jpg",
+          "provider_sha1": "b28e16eabb412c3cb513539d987884cbcce812a8",
+          "title": "File:Sunset Entebbe - WMSE.jpg",
+          "license": "CC BY 4.0",
+          "pixels": [
+            4032,
+            3024
+          ],
+          "time": {
+            "value": "2017-04-26T15:31:06",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 10810.0,
+            "utc": "2017-04-26T12:30:56+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 0.051666666666666666,
+            "longitude": 32.46527777777778,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 2.742
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 26,
+            "exif_altitude_m": 1178.0,
+            "exif_exposure": {
+              "seconds": 0.0004098360655737705,
+              "f_number": 1.7,
+              "iso": 50
+            },
+            "exif_orientation": 1
+          },
+          "sha256": "b94b48fff5743e2845fc8abefa87cc03cb9875fa68d424602e5a4b06008255bc",
+          "retained_asset": "entebbe-airport.jpg",
+          "frame_notes": "Sky is partly occluded by trees; the photograph shows daylight."
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Itay_Zalait_at_Entebbe_International_Airport.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/d/d9/Itay_Zalait_at_Entebbe_International_Airport.jpg",
+          "provider_sha1": "ce946c39f2835cdba4312bd8d7b580b96d68ab3a",
+          "title": "File:Itay Zalait at Entebbe International Airport.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            3024,
+            4032
+          ],
+          "time": {
+            "value": "2025-11-16T11:40:08",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 10800.0,
+            "utc": "2025-11-16T08:40:08+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 0.045219444444444444,
+            "longitude": 32.45319722222222,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 1.219
+          },
+          "camera_metadata": {
+            "bearing_deg": 48.424362199065754,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 26,
+            "exif_altitude_m": 1147.5415584415584
+          }
+        }
+      ]
+    },
+    "za-saao-sutherland": {
+      "era5_2025_sha256": "a1585068b4cf7d0823d29f499db76fe6e4d7a5e6f6781a5ca81e1df249f5c0c1",
+      "commons_geosearch_files": 12,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Telescope_domes_in_Sutherland.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/2/2e/Telescope_domes_in_Sutherland.jpg",
+          "provider_sha1": "0c29c89588a0c899a58c6ca3702c2fff65f5a1f3",
+          "title": "File:Telescope domes in Sutherland.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            3220,
+            2350
+          ],
+          "time": {
+            "value": "2017-11-06T11:30:02",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 7205.0,
+            "utc": "2017-11-06T09:29:57+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -32.37949722222222,
+            "longitude": 20.806675000000002,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.377
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 26,
+            "exif_altitude_m": 0.0,
+            "exif_exposure": {
+              "seconds": 0.000419,
+              "f_number": 2.0,
+              "iso": 51
+            },
+            "exif_orientation": 1
+          },
+          "sha256": "a9bb398d655ee11a1d40a1e103ca8ed2874e597dc456d198af77fe684561c4a8",
+          "retained_asset": "za-saao-sutherland.jpg",
+          "frame_notes": "Clear daytime sky above the observatory domes. Dark-sky evidence remains open."
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:The_Elizabeth_Telescope.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/d/d6/The_Elizabeth_Telescope.jpg",
+          "provider_sha1": "cccefe3cb6539f25944f33027b2533d607b1ab16",
+          "title": "File:The Elizabeth Telescope.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4048,
+            3036
+          ],
+          "time": {
+            "value": "2017-11-06T11:25:33",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 7204.0,
+            "utc": "2017-11-06T09:25:29+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -32.37963333333333,
+            "longitude": 20.810308333333335,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.042
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 26,
+            "exif_altitude_m": 0.0
+          }
+        }
+      ]
+    },
+    "whc-798": {
+      "era5_2025_sha256": "7b0bec43048dbe0b1b58678e5d8c7928b7ce8413434f036a07e1d6509da4d864",
+      "commons_geosearch_files": 37,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Excoecharia_forest_with_sand_dunes_at_Hiron_Point_in_Sundarbans.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/0/08/Excoecharia_forest_with_sand_dunes_at_Hiron_Point_in_Sundarbans.jpg",
+          "provider_sha1": "282a298bfcc8cc30566aa91abbc7d7c5359300d8",
+          "title": "File:Excoecharia forest with sand dunes at Hiron Point in Sundarbans.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4608,
+            3456
+          ],
+          "time": {
+            "value": "2015-01-12T09:27:21",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 21451.0,
+            "utc": "2015-01-12T03:29:50+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 21.774021666666666,
+            "longitude": 89.46143694444444,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 7.324
+          },
+          "camera_metadata": {
+            "bearing_deg": 2.0,
+            "bearing_reference": "magnetic",
+            "exif_altitude_m": 9.443
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Glossy_Waters_of_NILKOMOL.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/8/8c/Glossy_Waters_of_NILKOMOL.jpg",
+          "provider_sha1": "998eb5345ce71097d947f17365d615ef72588551",
+          "title": "File:Glossy Waters of NILKOMOL.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4160,
+            3120
+          ],
+          "time": {
+            "value": "2019-02-22T15:28:02",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 21521.0,
+            "utc": "2019-02-22T09:29:21+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 21.815398555555557,
+            "longitude": 89.458619,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 2.991
+          },
+          "camera_metadata": {
+            "exif_altitude_m": 43.248
+          }
+        }
+      ]
+    },
+    "whc-1193": {
+      "era5_2025_sha256": "48b08ac84b86b25bdbf95c0464685d52410165a1e425f7a39db453693cef109b",
+      "commons_geosearch_files": 22,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Shiretoko_Grand_Hotel_Kitakobushi02s3.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/e/e4/Shiretoko_Grand_Hotel_Kitakobushi02s3.jpg",
+          "provider_sha1": "fc7195030b4936a6dd133aa62418f3549a0da779",
+          "title": "File:Shiretoko Grand Hotel Kitakobushi02s3.jpg",
+          "license": "CC BY 2.5",
+          "pixels": [
+            4912,
+            3264
+          ],
+          "time": {
+            "value": "2011-09-22T18:47:22",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 34532.0,
+            "utc": "2011-09-22T09:11:50+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 44.03592138888889,
+            "longitude": 144.93277333333333,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 9.973
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 30,
+            "exif_altitude_m": 0.9
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Shiretoko_Grand_Hotel_Kitakobushi03s3.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Shiretoko_Grand_Hotel_Kitakobushi03s3.jpg",
+          "provider_sha1": "9b65852495906f9ad4d05d74a46bece610da977f",
+          "title": "File:Shiretoko Grand Hotel Kitakobushi03s3.jpg",
+          "license": "CC BY 2.5",
+          "pixels": [
+            3264,
+            4912
+          ],
+          "time": {
+            "value": "2011-09-22T18:47:06",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 34516.0,
+            "utc": "2011-09-22T09:11:50+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 44.03592138888889,
+            "longitude": 144.93277333333333,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 9.973
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 82,
+            "exif_altitude_m": 0.9
+          }
+        }
+      ]
+    },
+    "whc-1406": {
+      "era5_2025_sha256": "82c164304e54f793c86b2da9d2e023f27bff125303b375591f3e53f1e8ca8975",
+      "commons_geosearch_files": 5,
+      "photo_leads": [],
+      "regional_photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Great_Himalayan_National_Park_Mountain_View.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/5/5d/Great_Himalayan_National_Park_Mountain_View.jpg",
+          "provider_sha1": "3f44af4b31463ae83210e3835f1769e109c46561",
+          "title": "File:Great Himalayan National Park Mountain View.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4356,
+            3096
+          ],
+          "time": {
+            "value": "2014-01-23T11:57:49",
+            "basis": "exif_camera_clock"
+          },
+          "applicability": "Regional scene lead. Camera location and fit to the reserved anchor are still to be established."
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:The_great_himalayan_national_park.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/c/cd/The_great_himalayan_national_park.jpg",
+          "provider_sha1": "575f95bb1c946a7b3b17740652151bcbbc235b66",
+          "title": "File:The great himalayan national park.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            3264,
+            1840
+          ],
+          "time": {
+            "value": "2016-06-09T19:11:42",
+            "basis": "exif_camera_clock"
+          },
+          "applicability": "Regional scene lead. Camera location and fit to the reserved anchor are still to be established."
+        }
+      ]
+    },
+    "whc-1102": {
+      "era5_2025_sha256": "663270d94beb9dc63b111735104adee9280579d1de7ab63176ce6fbcdf09cc1c",
+      "commons_geosearch_files": 13,
+      "photo_leads": [],
+      "regional_photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:%D0%9D%D0%B0%D1%83%D1%80%D1%8B%D0%B7%D1%8B%D0%BC_%D2%9B%D0%BE%D1%80%D0%B0%D2%93%D1%8B%D0%BD%D1%8B%D2%A3_%D0%B1%D2%B1%D0%BB%D0%B0%D2%93%D1%8B.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/8/8f/%D0%9D%D0%B0%D1%83%D1%80%D1%8B%D0%B7%D1%8B%D0%BC_%D2%9B%D0%BE%D1%80%D0%B0%D2%93%D1%8B%D0%BD%D1%8B%D2%A3_%D0%B1%D2%B1%D0%BB%D0%B0%D2%93%D1%8B.jpg",
+          "provider_sha1": "985ccea221281614cb3f61ab39fa3dea51a862e6",
+          "title": "File:Наурызым қорағының бұлағы.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            3416,
+            2277
+          ],
+          "time": {
+            "value": "2022-06-22T17:34:36",
+            "basis": "exif_camera_clock"
+          },
+          "applicability": "Regional scene lead. Camera location and fit to the reserved anchor are still to be established."
+        }
+      ]
+    },
+    "whc-1342": {
+      "era5_2025_sha256": "f59124ca7aa2322ecc4013f21b5b198a5c538c3595f27c2123956be64dd93083",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Naturalistic_Photo.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/a/aa/Naturalistic_Photo.jpg",
+          "provider_sha1": "1fe4e9c50915508f779084baf367804b72b11643",
+          "title": "File:Naturalistic Photo.jpg",
+          "license": "CC BY 4.0",
+          "pixels": [
+            3024,
+            4032
+          ],
+          "time": {
+            "value": "2025-11-07T09:49:26",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 19800.0,
+            "utc": "2025-11-07T04:19:26+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 11.523666666666665,
+            "longitude": 76.17030277777778,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 7.478
+          },
+          "camera_metadata": {
+            "bearing_deg": 230.6392670157068,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 13,
+            "exif_altitude_m": 876.1728187919463
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Ray_on_Pics.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/4/4d/Ray_on_Pics.jpg",
+          "provider_sha1": "2ab091ebc3d26858184cf645b4cc8d34be40509f",
+          "title": "File:Ray on Pics.jpg",
+          "license": "CC BY 4.0",
+          "pixels": [
+            3024,
+            4032
+          ],
+          "time": {
+            "value": "2024-05-25T17:47:16",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 19800.0,
+            "utc": "2024-05-25T12:17:16+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 11.497174999999999,
+            "longitude": 76.16170555555556,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 8.209
+          },
+          "camera_metadata": {
+            "bearing_deg": 250.80224609375,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 26,
+            "exif_altitude_m": 866.8480662983426
+          }
+        }
+      ]
+    },
+    "whc-1013": {
+      "era5_2025_sha256": "8a4e92280376f524dfc93b44e9d2cd27b63fb2a92d712b6e67c7a0fd3fa19469",
+      "commons_geosearch_files": 14,
+      "photo_leads": [],
+      "regional_photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:View_over_Mulu_National_Park_(21169532945).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/f/fa/View_over_Mulu_National_Park_%2821169532945%29.jpg",
+          "provider_sha1": "14d05d379502e239f08ae7cc90050bc169e5338b",
+          "title": "File:View over Mulu National Park (21169532945).jpg",
+          "license": "CC BY-SA 2.0",
+          "pixels": [
+            4320,
+            3240
+          ],
+          "time": {
+            "value": "2015-07-16T03:16:23",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": 4.031749,
+            "longitude": 114.799013,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 17.259
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 31
+          },
+          "applicability": "Regional scene lead. Camera location and fit to the reserved anchor are still to be established."
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Mount_Mulu_Summit_in_the_evening.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/8/84/Mount_Mulu_Summit_in_the_evening.jpg",
+          "provider_sha1": "6664864ac0c0b6e2c602b220ec61677e522514e8",
+          "title": "File:Mount Mulu Summit in the evening.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            6104,
+            3434
+          ],
+          "time": {
+            "value": "2018-09-10T06:22:17",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": 4.0393609999999995,
+            "longitude": 114.88686580555556,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 10.959
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 26,
+            "exif_altitude_m": 1628.513
+          },
+          "applicability": "Regional scene lead. Camera location and fit to the reserved anchor are still to be established."
+        }
+      ]
+    },
+    "kaohsiung-port": {
+      "era5_2025_sha256": "a9f7aa78967a95062bb50390b1d511a658ca61419f7c17dfbf573f58ec0b3170",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Gigantic_Roar_at_Megaport_2026.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/2/21/Gigantic_Roar_at_Megaport_2026.jpg",
+          "provider_sha1": "470a3eb5d4538624c54f2f86610cc30194a6f7fd",
+          "title": "File:Gigantic Roar at Megaport 2026.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            3788,
+            2764
+          ],
+          "time": {
+            "value": "2026-03-22T18:42:02",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 28801.9,
+            "utc": "2026-03-22T10:42:00.100000+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 22.618286116666667,
+            "longitude": 120.28846111666667,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.264
+          },
+          "camera_metadata": {
+            "bearing_deg": 204.05522143247677,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 100,
+            "exif_altitude_m": 5.6
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Dagang_Bridge_-_Kaohsiung_-_%E5%A4%A7%E6%B8%AF%E6%A9%8B_(2026)_-_img_09.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/2/25/Dagang_Bridge_-_Kaohsiung_-_%E5%A4%A7%E6%B8%AF%E6%A9%8B_%282026%29_-_img_09.jpg",
+          "provider_sha1": "5aec960235641d06b273882c20f5aa21862c8a91",
+          "title": "File:Dagang Bridge - Kaohsiung - 大港橋 (2026) - img 09.jpg",
+          "license": "CC BY 4.0",
+          "pixels": [
+            3024,
+            4032
+          ],
+          "time": {
+            "value": "2026-01-19T09:16:10",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 28801.0,
+            "utc": "2026-01-19T01:16:09+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 22.61812777777778,
+            "longitude": 120.28446944444444,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.315
+          },
+          "camera_metadata": {
+            "bearing_deg": 250.53219592735277,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 22,
+            "exif_altitude_m": 5.98543930285147
+          }
+        }
+      ]
+    },
+    "dubai-airport": {
+      "era5_2025_sha256": "48aef46715095f4e65c466f06f18fa3aad46e1cb9ea12d1d40680047dfc5d8db",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Dubai_Airport_16.08.2009_05-14-17.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/4/40/Dubai_Airport_16.08.2009_05-14-17.jpg",
+          "provider_sha1": "8bab68f4d6a3e0f093e454192802611174675674",
+          "title": "File:Dubai Airport 16.08.2009 05-14-17.jpg",
+          "license": "CC BY-SA 3.0",
+          "pixels": [
+            3977,
+            2641
+          ],
+          "time": {
+            "value": "2009-08-16T05:14:17",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": 25.249387000000002,
+            "longitude": 55.366014,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.127
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 93,
+            "exif_altitude_m": 506.0
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Dubai_Airport_16.08.2009_05-07-16.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/5/53/Dubai_Airport_16.08.2009_05-07-16.jpg",
+          "provider_sha1": "2c4bce1404550bcb10f2d51fa492f38c9f7dcc98",
+          "title": "File:Dubai Airport 16.08.2009 05-07-16.jpg",
+          "license": "CC BY-SA 3.0",
+          "pixels": [
+            2695,
+            1792
+          ],
+          "time": {
+            "value": "2009-08-16T05:07:16",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": 25.248607,
+            "longitude": 55.366434,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.183
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 157,
+            "exif_altitude_m": 558.0
+          }
+        }
+      ]
+    },
+    "delhi-anand-vihar": {
+      "era5_2025_sha256": "030c8b6154e808b7f7e2659f7eafe89a30d1aab46d95cb76e5e4dadcd655a304",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Front_View_WDP-4B.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/e/ef/Front_View_WDP-4B.jpg",
+          "provider_sha1": "75d39ba38920d9e34648db61c3c6e9a24513fbdd",
+          "title": "File:Front View WDP-4B.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            2304,
+            4080
+          ],
+          "time": {
+            "value": "2021-10-15T08:38:31",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 0.0,
+            "utc": "2021-10-15T08:38:31+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 28.64529027777778,
+            "longitude": 77.31974027777777,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.426
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Humsafar_Ald.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/0/0d/Humsafar_Ald.jpg",
+          "provider_sha1": "a2e8d2fd5178406fe1abcbe4f55cd7fe2b7b8492",
+          "title": "File:Humsafar Ald.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            2447,
+            2728
+          ],
+          "time": {
+            "value": "2018-07-08T07:04:49",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 19801.84,
+            "utc": "2018-07-08T01:34:47.160000+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 28.65001388888889,
+            "longitude": 77.31630833333332,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.431
+          },
+          "camera_metadata": {
+            "bearing_deg": 219.86979166666666,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 29,
+            "exif_altitude_m": 200.14832535885168
+          }
+        }
+      ]
+    },
+    "ru-tiksi-bsrn": {
+      "era5_2025_sha256": "a7f874916e2dd365c61a87963ed52d92a5d10cb7a375fc03f6f22dcf839c2a68",
+      "commons_geosearch_files": 9,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:%D0%9A%D1%80%D1%83%D0%B8%D0%B7_%D0%AF%D0%BA%D1%83%D1%82%D1%81%D0%BA_-_%D0%9B%D0%B5%D0%BD%D1%81%D0%BA%D0%B8%D0%B5_%D1%81%D1%82%D0%BE%D0%BB%D0%B1%D1%8B_-_%D0%A2%D0%B8%D0%BA%D1%81%D0%B8_-_%D0%AF%D0%BA%D1%83%D1%82%D1%81%D0%BA,_2017_(267).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/f/fd/%D0%9A%D1%80%D1%83%D0%B8%D0%B7_%D0%AF%D0%BA%D1%83%D1%82%D1%81%D0%BA_-_%D0%9B%D0%B5%D0%BD%D1%81%D0%BA%D0%B8%D0%B5_%D1%81%D1%82%D0%BE%D0%BB%D0%B1%D1%8B_-_%D0%A2%D0%B8%D0%BA%D1%81%D0%B8_-_%D0%AF%D0%BA%D1%83%D1%82%D1%81%D0%BA%2C_2017_%28267%29.jpg",
+          "provider_sha1": "4d35cfe4c5bc8e092896018b6ac0c575329a7548",
+          "title": "File:Круиз Якутск - Ленские столбы - Тикси - Якутск, 2017 (267).jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            1280,
+            847
+          ],
+          "time": {
+            "value": "2017-08-13",
+            "basis": "commons_description"
+          },
+          "position": {
+            "latitude": 71.5978807,
+            "longitude": 128.907609,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 1.362
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:%D0%9A%D1%80%D1%83%D0%B8%D0%B7_%D0%AF%D0%BA%D1%83%D1%82%D1%81%D0%BA_-_%D0%9B%D0%B5%D0%BD%D1%81%D0%BA%D0%B8%D0%B5_%D1%81%D1%82%D0%BE%D0%BB%D0%B1%D1%8B_-_%D0%A2%D0%B8%D0%BA%D1%81%D0%B8_-_%D0%AF%D0%BA%D1%83%D1%82%D1%81%D0%BA,_2017_(281).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/b/b0/%D0%9A%D1%80%D1%83%D0%B8%D0%B7_%D0%AF%D0%BA%D1%83%D1%82%D1%81%D0%BA_-_%D0%9B%D0%B5%D0%BD%D1%81%D0%BA%D0%B8%D0%B5_%D1%81%D1%82%D0%BE%D0%BB%D0%B1%D1%8B_-_%D0%A2%D0%B8%D0%BA%D1%81%D0%B8_-_%D0%AF%D0%BA%D1%83%D1%82%D1%81%D0%BA%2C_2017_%28281%29.jpg",
+          "provider_sha1": "3521e194311ab36faa46abbfd5be24ac04d7fb9d",
+          "title": "File:Круиз Якутск - Ленские столбы - Тикси - Якутск, 2017 (281).jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            1280,
+            847
+          ],
+          "time": {
+            "value": "2017-08-13",
+            "basis": "commons_description"
+          },
+          "position": {
+            "latitude": 71.6354757,
+            "longitude": 128.863728,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 5.814
+          }
+        }
+      ]
+    },
+    "whc-33": {
+      "era5_2025_sha256": "1fcffff65474c500e8a1cc98629c096c73ce8849dad78909bf7751480d2a18c3",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:20210612_170651_June_2021_in_Bia%C5%82owie%C5%BCa.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/f/f6/20210612_170651_June_2021_in_Bia%C5%82owie%C5%BCa.jpg",
+          "provider_sha1": "d25f78beed18ea4d632c17417005dd8ed528ff1e",
+          "title": "File:20210612 170651 June 2021 in Białowieża.jpg",
+          "license": "CC0",
+          "pixels": [
+            4608,
+            2592
+          ],
+          "time": {
+            "value": "2021-06-12T17:06:50",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 7246.0,
+            "utc": "2021-06-12T15:06:04+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 52.7,
+            "longitude": 23.875,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 5.348
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 27,
+            "exif_altitude_m": 192.0
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:20210612_170655_June_2021_in_Bia%C5%82owie%C5%BCa.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/a/a3/20210612_170655_June_2021_in_Bia%C5%82owie%C5%BCa.jpg",
+          "provider_sha1": "0c2df8c7fa5a121768a5cd7e9db4aec214a3e01a",
+          "title": "File:20210612 170655 June 2021 in Białowieża.jpg",
+          "license": "CC0",
+          "pixels": [
+            4608,
+            2592
+          ],
+          "time": {
+            "value": "2021-06-12T17:06:55",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 7200.0,
+            "utc": "2021-06-12T15:06:55+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 52.7,
+            "longitude": 23.875,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 5.348
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 27,
+            "exif_altitude_m": 194.0
+          }
+        }
+      ]
+    },
+    "whc-1722": {
+      "era5_2025_sha256": "df0a7cc4c6dcb43832c1ad4d0024ecfa29cb85312be4720463010371f779820c",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Snow_on_the_A897_Helmsdale_to_Melvich_Road,_Sutherland_-_geograph.org.uk_-_6718712.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/a/ad/Snow_on_the_A897_Helmsdale_to_Melvich_Road%2C_Sutherland_-_geograph.org.uk_-_6718712.jpg",
+          "provider_sha1": "5741cde3296f6a9949336ed362d07e47920f5bab",
+          "title": "File:Snow on the A897 Helmsdale to Melvich Road, Sutherland - geograph.org.uk - 6718712.jpg",
+          "license": "CC BY-SA 2.0",
+          "pixels": [
+            3200,
+            2133
+          ],
+          "time": {
+            "value": "2020-12-30T10:16:20",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 0.0,
+            "utc": "2020-12-30T10:16:20+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 58.314080349901516,
+            "longitude": -3.913152329998147,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.951
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 33,
+            "exif_altitude_m": 159.69333333333333
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Driveway_to_Greamachary,_Sutherland_-_geograph.org.uk_-_6999154.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/6/66/Driveway_to_Greamachary%2C_Sutherland_-_geograph.org.uk_-_6999154.jpg",
+          "provider_sha1": "0ea2a5236876af427091f94fc2af54bd35ec683c",
+          "title": "File:Driveway to Greamachary, Sutherland - geograph.org.uk - 6999154.jpg",
+          "license": "CC BY-SA 2.0",
+          "pixels": [
+            3200,
+            2119
+          ],
+          "time": {
+            "value": "2021-10-02T10:23:28",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 3604.0,
+            "utc": "2021-10-02T09:23:24+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 58.31633929000336,
+            "longitude": -3.9292912001148435,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.695
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 37,
+            "exif_altitude_m": 132.32
+          }
+        }
+      ]
+    },
+    "whc-685": {
+      "era5_2025_sha256": "93449e56b9840a2870f29f079c8d7ee25eff976f8b0e51b70a3b124159afd5ab",
+      "commons_geosearch_files": 71,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Parque_de_Do%C3%B1ana_20210610_59.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/d/db/Parque_de_Do%C3%B1ana_20210610_59.jpg",
+          "provider_sha1": "315ea9d58bec451cf63e5b184def26246e7a5d71",
+          "title": "File:Parque de Doñana 20210610 59.jpg",
+          "license": "CC BY 4.0",
+          "pixels": [
+            4159,
+            3183
+          ],
+          "time": {
+            "value": "2021-06-10T10:24:43",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 7200.0,
+            "utc": "2021-06-10T08:24:43+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 36.917867,
+            "longitude": -6.3930229999999995,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 4.497
+          },
+          "camera_metadata": {
+            "bearing_deg": 163.13,
+            "bearing_reference": "magnetic",
+            "exif_altitude_m": 54.856
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Parque_de_Do%C3%B1ana_20210610_57.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/0/00/Parque_de_Do%C3%B1ana_20210610_57.jpg",
+          "provider_sha1": "8eb7736c7e4f0b0c74e7d55385d7daa26176f925",
+          "title": "File:Parque de Doñana 20210610 57.jpg",
+          "license": "CC BY 4.0",
+          "pixels": [
+            4108,
+            3152
+          ],
+          "time": {
+            "value": "2021-06-10T10:24:40",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 7199.0,
+            "utc": "2021-06-10T08:24:41+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 36.91786297222222,
+            "longitude": -6.393203972222222,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 4.508
+          },
+          "camera_metadata": {
+            "bearing_deg": 171.37,
+            "bearing_reference": "magnetic",
+            "exif_altitude_m": 56.05
+          }
+        }
+      ]
+    },
+    "whc-1604": {
+      "era5_2025_sha256": "197ea330932fe30519d4300132532c60ae67165433a1ef07a20690e9d5f732bf",
+      "commons_geosearch_files": 1,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Vatnaj%C3%B6kull_glacier.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/7/7a/Vatnaj%C3%B6kull_glacier.jpg",
+          "provider_sha1": "ccfdad9a082cba1082737c46434bf4751cb28f92",
+          "title": "File:Vatnajökull glacier.jpg",
+          "license": "CC0",
+          "pixels": [
+            2835,
+            1347
+          ],
+          "time": {
+            "value": "2023-07-15",
+            "basis": "commons_description"
+          },
+          "position": {
+            "latitude": 64.54844,
+            "longitude": -16.787109,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 5.539
+          }
+        }
+      ]
+    },
+    "whc-774": {
+      "era5_2025_sha256": "8cc418581cba4ec25ea84a12aa80f7c27d7029892bcfe05d41fa8b162623f03d",
+      "commons_geosearch_files": 9,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Sarek_National_Park,_Jokkmokk,_Sweden_(Unsplash_8aO4SR7gMWk).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/5/56/Sarek_National_Park%2C_Jokkmokk%2C_Sweden_%28Unsplash_8aO4SR7gMWk%29.jpg",
+          "provider_sha1": "f8ef199562a25dc75065caaff3fae3dec3bccc1f",
+          "title": "File:Sarek National Park, Jokkmokk, Sweden (Unsplash 8aO4SR7gMWk).jpg",
+          "license": "CC0",
+          "pixels": [
+            4240,
+            2832
+          ],
+          "time": {
+            "value": "2015-09-07T13:47:46",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": 67.2833333,
+            "longitude": 17.7,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 7.48
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 54
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Sarek_National_Park,_Jokkmokk,_Sweden_(Unsplash).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/b/bb/Sarek_National_Park%2C_Jokkmokk%2C_Sweden_%28Unsplash%29.jpg",
+          "provider_sha1": "4ba4486cfd4245933baf082ede1840d1acc840ff",
+          "title": "File:Sarek National Park, Jokkmokk, Sweden (Unsplash).jpg",
+          "license": "CC0",
+          "pixels": [
+            2768,
+            1848
+          ],
+          "time": {
+            "value": "2015-09-06T15:31:12",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": 67.2833333,
+            "longitude": 17.7,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 7.48
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 72
+          }
+        }
+      ]
+    },
+    "whc-1179": {
+      "era5_2025_sha256": "82494d1aefb1df0ed72d0eff03c63dcc0dc9cdb26bb69ec9415eefb399b66aab",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Heub%C3%BCtzlipass_LBS_R1-805654.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/9/94/Heub%C3%BCtzlipass_LBS_R1-805654.jpg",
+          "provider_sha1": "8487251ca570dd206957742ff3b18ced252150f2",
+          "title": "File:Heubützlipass LBS R1-805654.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            2954,
+            2532
+          ],
+          "time": {
+            "value": "2013-12-11T11:47:24",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": 46.91983333333334,
+            "longitude": 9.286,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 2.757
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Sardona_LBS_R1-805654.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/f/f9/Sardona_LBS_R1-805654.jpg",
+          "provider_sha1": "0807c853afcab9ac4e01a0ff8acfc056e3a25689",
+          "title": "File:Sardona LBS R1-805654.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            5174,
+            4892
+          ],
+          "time": {
+            "value": "2013-12-11T11:47:24",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": 46.91983333333334,
+            "longitude": 9.286,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 2.757
+          }
+        }
+      ]
+    },
+    "grenoble-bastille": {
+      "era5_2025_sha256": "a46fa216dfc3f34ffe48b8d38340e9f150586ec68022c99e803610b3ecb6304a",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Saint-Andr%C3%A9,_Parliament_du_Dauphin%C3%A9,_et_un_arbre_color%C3%A9.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/3/37/Saint-Andr%C3%A9%2C_Parliament_du_Dauphin%C3%A9%2C_et_un_arbre_color%C3%A9.jpg",
+          "provider_sha1": "453dd83f57ff082dd07abe9dcf1a96ebd0932cad",
+          "title": "File:Saint-André, Parliament du Dauphiné, et un arbre coloré.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            2095,
+            3155
+          ],
+          "time": {
+            "value": "2025-10-18T11:22:44",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 7349.0,
+            "utc": "2025-10-18T09:20:15+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 45.19429444444444,
+            "longitude": 5.7275583333333335,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.228
+          },
+          "camera_metadata": {
+            "bearing_deg": 345.0,
+            "bearing_reference": "magnetic",
+            "focal_35mm_equiv_mm": 110,
+            "exif_altitude_m": 264.7
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Grenoble_-_Rue_Maurice_Gignoux,_entr%C3%A9e_(janv_2026).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/9/94/Grenoble_-_Rue_Maurice_Gignoux%2C_entr%C3%A9e_%28janv_2026%29.jpg",
+          "provider_sha1": "4c3af1efa0baabe91a1ec652d614e1f14dbdb11c",
+          "title": "File:Grenoble - Rue Maurice Gignoux, entrée (janv 2026).jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4000,
+            3000
+          ],
+          "time": {
+            "value": "2026-01-31T11:01:17",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 3600.0,
+            "utc": "2026-01-31T10:01:17+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 45.19394166666666,
+            "longitude": 5.725272222222222,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.173
+          },
+          "camera_metadata": {
+            "bearing_deg": 225.0,
+            "bearing_reference": "magnetic",
+            "focal_35mm_equiv_mm": 24,
+            "exif_altitude_m": 264.5
+          }
+        }
+      ]
+    },
+    "porto-ponte-luis": {
+      "era5_2025_sha256": "be57c8dce1f5d5d112a918749f848caa0c09155beb4ca5a5113b74e26e3ad811",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Porto_(31851272775).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/9/9d/Porto_%2831851272775%29.jpg",
+          "provider_sha1": "19dc303b113b6263096a14289e0d8191875db126",
+          "title": "File:Porto (31851272775).jpg",
+          "license": "CC BY 2.0",
+          "pixels": [
+            3264,
+            2448
+          ],
+          "time": {
+            "value": "2016-12-18T23:59:07",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 0.88,
+            "utc": "2016-12-18T23:59:06.120000+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 41.139919444444445,
+            "longitude": -8.609463888888888,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.004
+          },
+          "camera_metadata": {
+            "bearing_deg": 238.84855769230768,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 29,
+            "exif_altitude_m": 36.17977528089887,
+            "exif_exposure": {
+              "seconds": 0.058823529411764705,
+              "f_number": 2.2,
+              "iso": 400
+            },
+            "exif_orientation": 1,
+            "estimated_uncropped_vertical_fov_deg": 48.23,
+            "exif_altitude_reference": "above sea level"
+          },
+          "sha256": "9576a45e7d7804e3a149b2fa547e13c2dbd499991f7b8a2cf71a91688c2d18a7",
+          "retained_asset": "porto-ponte-luis.jpg",
+          "frame_notes": "Night view of the Douro waterfront, a dark skyline and reflected lights."
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Porto_(39689498303).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/e/e6/Porto_%2839689498303%29.jpg",
+          "provider_sha1": "540888e81fe76cab891615365a0c891042f3667c",
+          "title": "File:Porto (39689498303).jpg",
+          "license": "CC BY 2.0",
+          "pixels": [
+            9446,
+            3804
+          ],
+          "time": {
+            "value": "2019-01-07T07:26:31",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 0.0,
+            "utc": "2019-01-07T07:26:31+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 41.139891666666664,
+            "longitude": -8.609466666666666,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.003
+          },
+          "camera_metadata": {
+            "bearing_deg": 265.2544708296687,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 29,
+            "exif_altitude_m": 50.967800180559735
+          }
+        }
+      ],
+      "capture_weather": {
+        "receipt": "holdout-porto-2016-12-18-era5.json",
+        "sha256": "49b7bff2fe1f3a718bab8f736eb9bc22db8ee1316da875cb844671500ab03dd1",
+        "note": "The hourly ERA5 grid is regional. The camera altitude above the river is separate."
+      }
+    },
+    "tallinn-airport": {
+      "era5_2025_sha256": "25d0cf15e73c570c1f1798d77661bfc795754e83f7e297e87c5f15040f6ec509",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Rail_Baltica_future_tracks_at_%C3%9Clemiste.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/9/9c/Rail_Baltica_future_tracks_at_%C3%9Clemiste.jpg",
+          "provider_sha1": "506601452847e7b12e76407d8f20a2f503c0e1ae",
+          "title": "File:Rail Baltica future tracks at Ülemiste.jpg",
+          "license": "CC BY 4.0",
+          "pixels": [
+            4032,
+            3024
+          ],
+          "time": {
+            "value": "2024-09-30T11:59:05",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 10800.0,
+            "utc": "2024-09-30T08:59:05+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 59.42324166666666,
+            "longitude": 24.818819444444443,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 1.199
+          },
+          "camera_metadata": {
+            "bearing_deg": 278.02687060768915,
+            "bearing_reference": "magnetic",
+            "focal_35mm_equiv_mm": 26,
+            "exif_altitude_m": 52.659622158181236
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:At_Tallinn_2024_473.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/6/62/At_Tallinn_2024_473.jpg",
+          "provider_sha1": "06f415a24a0ca98b8e3d26798076e0b96bc7e9e1",
+          "title": "File:At Tallinn 2024 473.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4032,
+            3024
+          ],
+          "time": {
+            "value": "2024-05-02T17:37:51",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 10802.0,
+            "utc": "2024-05-02T14:37:49+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 59.413380555,
+            "longitude": 24.827897221666667,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.281
+          },
+          "camera_metadata": {
+            "bearing_deg": 93.72553731144039,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 26,
+            "exif_altitude_m": 51.81873990306946
+          }
+        }
+      ]
+    },
+    "no-tromso-airport": {
+      "era5_2025_sha256": "b4aecba2a89046fe3f826e7e53601edd7f1f22c89fc6a9957f6ece234665c67c",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Lundefuglveien_Troms%C3%B8.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/1/10/Lundefuglveien_Troms%C3%B8.jpg",
+          "provider_sha1": "be44f04e5390414de3b6170d53f26c337e277b23",
+          "title": "File:Lundefuglveien Tromsø.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            5712,
+            4284
+          ],
+          "time": {
+            "value": "2026-02-07T12:24:08",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 3600.0,
+            "utc": "2026-02-07T11:24:08+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 69.68084722222223,
+            "longitude": 18.9356,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.701
+          },
+          "camera_metadata": {
+            "bearing_deg": 336.43353293413173,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 26,
+            "exif_altitude_m": 30.639431121026213
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Tenneveien_Troms%C3%B8.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/0/0d/Tenneveien_Troms%C3%B8.jpg",
+          "provider_sha1": "07579694cbac92287ee3a3030e106df04f77d8b2",
+          "title": "File:Tenneveien Tromsø.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            5712,
+            4284
+          ],
+          "time": {
+            "value": "2026-02-07T12:30:05",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 3600.0,
+            "utc": "2026-02-07T11:30:05+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 69.68357777777778,
+            "longitude": 18.937455555555555,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.716
+          },
+          "camera_metadata": {
+            "bearing_deg": 210.88253012048193,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 26,
+            "exif_altitude_m": 44.09025191675794
+          }
+        }
+      ],
+      "observatory_frame": {
+        "source": "https://www.isee.nagoya-u.ac.jp/~eiscat/obs/d5000/html/pre20261129.html",
+        "image": "https://www.isee.nagoya-u.ac.jp/~eiscat/obs/d5000/images/2026/20261129/20261129200002.jpg",
+        "pixels": [
+          722,
+          481
+        ],
+        "time": {
+          "value": "2026-11-29T20:00:02+00:00",
+          "utc": "2026-11-29T20:00:02+00:00",
+          "basis": "camera UT overlay and dated archive index"
+        },
+        "frame_notes": "All-sky image with visibly illuminated low clouds and a few stars. The observatory camera position and lens need calibration before a comparison with the airport anchor.",
+        "geomagnetic_context": {
+          "source": "https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json",
+          "planetary_kp": 1.33,
+          "valid_from_utc": "2026-11-29T18:00:00+00:00",
+          "valid_until_utc": "2026-11-29T21:00:00+00:00"
+        },
+        "retained_asset": "no-tromso-airport-observatory.jpg",
+        "sha256": "23b3a35232871754d4ae5ac1757dfe0c00daa810ef0b0709273168e3c06ae5ad"
+      }
+    },
+    "whc-1149": {
+      "era5_2025_sha256": "8b273de63dad79e3b9821f1b89f02f94a27cfd0b4520daaa09350cbe1c3fffd6",
+      "commons_geosearch_files": 6,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Blue_iceberg_in_the_Ilulissat_icefjord_-_edited.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/c/cb/Blue_iceberg_in_the_Ilulissat_icefjord_-_edited.jpg",
+          "provider_sha1": "c1699b5c0d5972838b37e3438348e45c93975e2d",
+          "title": "File:Blue iceberg in the Ilulissat icefjord - edited.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            1920,
+            1360
+          ],
+          "time": {
+            "value": "2015-06-18",
+            "basis": "commons_description"
+          },
+          "position": {
+            "latitude": 69.16,
+            "longitude": -49.65,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 6.637
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Blue_iceberg_in_the_Ilulissat_icefjord.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/8/88/Blue_iceberg_in_the_Ilulissat_icefjord.jpg",
+          "provider_sha1": "93161e91f06457952a5ef7cf2b96e065371d52a0",
+          "title": "File:Blue iceberg in the Ilulissat icefjord.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            1920,
+            1360
+          ],
+          "time": {
+            "value": "2015-06-18",
+            "basis": "commons_description"
+          },
+          "position": {
+            "latitude": 69.16,
+            "longitude": -49.65,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 6.637
+          }
+        }
+      ]
+    },
+    "whc-304": {
+      "era5_2025_sha256": "44f46e0cd9db6e6a30169be35bcedd0f8ef4a2e7d6832dad7430054b5d21e96b",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Rocky_Mountain,_Alberta10.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/0/05/Rocky_Mountain%2C_Alberta10.jpg",
+          "provider_sha1": "151b1a6b3072d7f3e09c555c7aef697fc38d5217",
+          "title": "File:Rocky Mountain, Alberta10.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            8160,
+            4590
+          ],
+          "time": {
+            "value": "2025-12-07T11:23:37",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -25184.0,
+            "utc": "2025-12-07T18:23:21+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 51.41531388888889,
+            "longitude": -116.45389722222222,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 2.074
+          },
+          "camera_metadata": {
+            "bearing_deg": 324.0,
+            "bearing_reference": "magnetic",
+            "focal_35mm_equiv_mm": 12,
+            "exif_altitude_m": 1250.84
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Rocky_Mountain,_Alberta4.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/d/d8/Rocky_Mountain%2C_Alberta4.jpg",
+          "provider_sha1": "db6d25a4cccff94861e3f50177bde04b880b45de",
+          "title": "File:Rocky Mountain, Alberta4.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4590,
+            8160
+          ],
+          "time": {
+            "value": "2025-12-07T11:23:57",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -25164.0,
+            "utc": "2025-12-07T18:23:21+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 51.41531388888889,
+            "longitude": -116.45389722222222,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 2.074
+          },
+          "camera_metadata": {
+            "bearing_deg": 246.0,
+            "bearing_reference": "magnetic",
+            "focal_35mm_equiv_mm": 12,
+            "exif_altitude_m": 1250.84
+          }
+        }
+      ]
+    },
+    "whc-151": {
+      "era5_2025_sha256": "2c0851307ad1d1fd4b977e0fa8855874c61af4433bac7e757dc6dd89e2b74a27",
+      "commons_geosearch_files": 60,
+      "photo_leads": [],
+      "regional_photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Hoh_sunrise_mist_fog_scenic_j_preston_(17095320637).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/7/74/Hoh_sunrise_mist_fog_scenic_j_preston_%2817095320637%29.jpg",
+          "provider_sha1": "29e80a8dee3419c459b22f9d87a252e936ab965a",
+          "title": "File:Hoh sunrise mist fog scenic j preston (17095320637).jpg",
+          "license": "Public domain",
+          "pixels": [
+            3872,
+            2592
+          ],
+          "time": {
+            "value": "2011-11-01T07:37:33",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": 47.860073,
+            "longitude": -123.934729,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 16.755
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 300
+          },
+          "applicability": "Regional scene lead. Camera location and fit to the reserved anchor are still to be established."
+        }
+      ]
+    },
+    "whc-1410": {
+      "era5_2025_sha256": "dbf714d71714d21f74fc438476351d5549937e8fe2acc3c48e344f88eafb969d",
+      "commons_geosearch_files": 4,
+      "photo_leads": [],
+      "regional_photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Reserva_de_la_Biosfera_El_Pinacate,_Sonora_(22729282699).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/f/fa/Reserva_de_la_Biosfera_El_Pinacate%2C_Sonora_%2822729282699%29.jpg",
+          "provider_sha1": "25f7e43841b8c04cdac1d42943c5b3f901a2062e",
+          "title": "File:Reserva de la Biosfera El Pinacate, Sonora (22729282699).jpg",
+          "license": "CC BY-SA 2.0",
+          "pixels": [
+            4592,
+            3056
+          ],
+          "time": {
+            "value": "2015-06-19T23:18:59",
+            "basis": "exif_camera_clock"
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 27
+          },
+          "applicability": "Regional scene lead. Camera location and fit to the reserved anchor are still to be established."
+        }
+      ]
+    },
+    "whc-928": {
+      "era5_2025_sha256": "932a508dd39d3d33b0c18878a256cd8a9b41733d41beaba825735c44b2ca0561",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Daniel_Janzen_(3214457162)_(cropped).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/2/28/Daniel_Janzen_%283214457162%29_%28cropped%29.jpg",
+          "provider_sha1": "7fe50b87de4fc9432ac5dd53025ba1eeb8f8b8d8",
+          "title": "File:Daniel Janzen (3214457162) (cropped).jpg",
+          "license": "CC BY 2.0",
+          "pixels": [
+            2581,
+            2848
+          ],
+          "time": {
+            "value": "2009-01-11T16:35:49",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": 10.837166666666667,
+            "longitude": -85.61933333333333,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 1.456
+          },
+          "camera_metadata": {
+            "bearing_deg": 144.1,
+            "bearing_reference": "magnetic",
+            "focal_35mm_equiv_mm": 157,
+            "exif_altitude_m": 299.0
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Daniel_Janzen_(3214457162).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/3/38/Daniel_Janzen_%283214457162%29.jpg",
+          "provider_sha1": "9f774191e9315a91ca1bc379a3c87293c2a85c1d",
+          "title": "File:Daniel Janzen (3214457162).jpg",
+          "license": "CC BY 2.0",
+          "pixels": [
+            4288,
+            2848
+          ],
+          "time": {
+            "value": "2009-01-11T16:35:49",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": 10.837166666666667,
+            "longitude": -85.61933333333333,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 1.456
+          },
+          "camera_metadata": {
+            "bearing_deg": 144.1,
+            "bearing_reference": "magnetic",
+            "focal_35mm_equiv_mm": 157,
+            "exif_altitude_m": 299.0
+          }
+        }
+      ]
+    },
+    "whc-1415": {
+      "era5_2025_sha256": "c709f1b2a1992e88b3482f606b79686d6df5286ea43cc3a58a418800095162c8",
+      "commons_geosearch_files": 61,
+      "photo_leads": [],
+      "regional_photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Bloodvein_River_Manitoba.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/d/d0/Bloodvein_River_Manitoba.jpg",
+          "provider_sha1": "714bf685bb689bf30f39d335f54188afaf3449da",
+          "title": "File:Bloodvein River Manitoba.jpg",
+          "license": "CC BY-SA 3.0",
+          "pixels": [
+            2592,
+            1944
+          ],
+          "time": {
+            "value": "2003-09-03T09:47:10",
+            "basis": "exif_camera_clock"
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 156
+          },
+          "applicability": "Regional scene lead. Camera location and fit to the reserved anchor are still to be established."
+        }
+      ]
+    },
+    "quebec-bridge": {
+      "era5_2025_sha256": "b035381114d920b10ae7d27b1c1001d9b5e210caba365046624a344578df9954",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Vue_du_pont_Pierre-Laporte_-_2023-12-23_-_02.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/9/99/Vue_du_pont_Pierre-Laporte_-_2023-12-23_-_02.jpg",
+          "provider_sha1": "11ce86b04ef3613472a16b45a73e6df133b6b28a",
+          "title": "File:Vue du pont Pierre-Laporte - 2023-12-23 - 02.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4000,
+            3000
+          ],
+          "time": {
+            "value": "2023-12-23T09:28:07",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -17998.0,
+            "utc": "2023-12-23T14:28:05+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 46.741317,
+            "longitude": -71.288111,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.163
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 26,
+            "exif_altitude_m": 31.999
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Vue_du_pont_Pierre-Laporte_-_2023-12-23_-_03.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/8/84/Vue_du_pont_Pierre-Laporte_-_2023-12-23_-_03.jpg",
+          "provider_sha1": "d6e1a71eea9ad030bed5506d8e5608b784e76ccf",
+          "title": "File:Vue du pont Pierre-Laporte - 2023-12-23 - 03.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            3264,
+            2448
+          ],
+          "time": {
+            "value": "2023-12-23T09:28:15",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -17999.0,
+            "utc": "2023-12-23T14:28:14+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 46.743585,
+            "longitude": -71.28940097222223,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.181
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 15,
+            "exif_altitude_m": 33.814
+          }
+        }
+      ]
+    },
+    "miami-airport": {
+      "era5_2025_sha256": "3e50045977f4aa075353411594d3cbe4c35c0223e70a0aed960d89abf68ff903",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:American_Airlines_B757-223,_N197AN,_as_AA_1334_MIA-MCO_(21167168409).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/4/4f/American_Airlines_B757-223%2C_N197AN%2C_as_AA_1334_MIA-MCO_%2821167168409%29.jpg",
+          "provider_sha1": "ee496f97dfd855b4232d4c16500d84567adca6b2",
+          "title": "File:American Airlines B757-223, N197AN, as AA 1334 MIA-MCO (21167168409).jpg",
+          "license": "CC BY 2.0",
+          "pixels": [
+            4245,
+            2304
+          ],
+          "time": {
+            "value": "2015-09-01T13:08:18",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -14219.0,
+            "utc": "2015-09-01T17:05:17+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 25.795855000000003,
+            "longitude": -80.28746333333333,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.246
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 51,
+            "exif_altitude_m": -6.0
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:DSCN5289_(50344981716).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/8/83/DSCN5289_%2850344981716%29.jpg",
+          "provider_sha1": "bf222c7d8b0d335430314b04c194bf4765a1bad1",
+          "title": "File:DSCN5289 (50344981716).jpg",
+          "license": "CC BY-SA 2.0",
+          "pixels": [
+            4608,
+            3456
+          ],
+          "time": {
+            "value": "2019-01-26T05:06:26",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": 25.795716666666667,
+            "longitude": -80.29202833333333,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.213
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 23
+          }
+        }
+      ]
+    },
+    "veracruz-port": {
+      "era5_2025_sha256": "a6b05537aad5fd7df8da796977df159f455b3e9c67cb088a14eeeb09f115a28e",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Heroica_Veracruz_-_55485455217.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/e/e1/Heroica_Veracruz_-_55485455217.jpg",
+          "provider_sha1": "61babd1d37af09f3eca35074bceb78397718896a",
+          "title": "File:Heroica Veracruz - 55485455217.jpg",
+          "license": "CC BY 4.0",
+          "pixels": [
+            3000,
+            2000
+          ],
+          "time": {
+            "value": "2026-02-16T12:38:43",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -17883.8,
+            "utc": "2026-02-16T17:36:46.800000+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 19.20371625,
+            "longitude": -96.13932445333333,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.528
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 32
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Heroica_Veracruz_-_55486555608.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/6/65/Heroica_Veracruz_-_55486555608.jpg",
+          "provider_sha1": "5e9b222137329fae17864d07524d166e306bc1d7",
+          "title": "File:Heroica Veracruz - 55486555608.jpg",
+          "license": "CC BY 4.0",
+          "pixels": [
+            3000,
+            2000
+          ],
+          "time": {
+            "value": "2026-02-16T12:01:31",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -20115.8,
+            "utc": "2026-02-16T17:36:46.800000+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 19.20371625,
+            "longitude": -96.13932445333333,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.528
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 33
+          }
+        }
+      ]
+    },
+    "us-poker-flat-all-sky": {
+      "era5_2025_sha256": "e0729e19d7d98648840cc2905eaa42fa5e2ae7f352c660989c781fe4b4a41fd2",
+      "commons_geosearch_files": 17,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Ready_for_launch.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/f/fb/Ready_for_launch.jpg",
+          "provider_sha1": "1ebab15ad0685df4464d9af6d07951e5ca2dcf6b",
+          "title": "File:Ready for launch.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4032,
+            3024
+          ],
+          "time": {
+            "value": "2018-09-06T15:20:21",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -28787.0,
+            "utc": "2018-09-06T23:20:08+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 65.12861666666666,
+            "longitude": -147.48585277777775,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.248
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 27,
+            "exif_altitude_m": 0.0
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:NASA%E2%80%99s_Inspiration_Tour_at_Poker_Flat_Research_Range_(NHQ202610050012).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/e/e9/NASA%E2%80%99s_Inspiration_Tour_at_Poker_Flat_Research_Range_%28NHQ202610050012%29.jpg",
+          "provider_sha1": "b4547a52281384572f96f7f17cb44efa9aed522e",
+          "title": "File:NASA’s Inspiration Tour at Poker Flat Research Range (NHQ202610050012).jpg",
+          "license": "Public domain",
+          "pixels": [
+            7796,
+            4791
+          ],
+          "time": {
+            "value": "2026-10-05T10:29:59",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -28799.0,
+            "utc": "2026-10-05T18:29:58+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": 65.12655,
+            "longitude": -147.4895,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.384
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 24,
+            "exif_altitude_m": 213.0
+          }
+        }
+      ],
+      "observatory_frame": {
+        "source": "https://allsky.gi.alaska.edu/poker-flat",
+        "image": "https://allsky.gi.alaska.edu/PKR/tagged_cam/PKR_261130092920.jpg",
+        "pixels": [
+          514,
+          600
+        ],
+        "time": {
+          "value": "2026-11-30T09:29:20+00:00",
+          "utc": "2026-11-30T09:29:20+00:00",
+          "basis": "camera UT overlay and archive filename",
+          "camera_exif": "2026-11-30T00:35:52"
+        },
+        "frame_notes": "Bright green auroral arcs beneath stars. The original camera clock differs from the published UT overlay. All-sky lens calibration is pending.",
+        "geomagnetic_context": {
+          "source": "https://services.swpc.noaa.gov/json/planetary_k_index_1m.json",
+          "estimated_planetary_kp": 0.0,
+          "sample_utc": "2026-11-30T09:29:00+00:00",
+          "note": "Near-time estimated planetary index. The image is direct evidence of local aurora."
+        },
+        "retained_asset": "us-poker-flat-all-sky-observatory.jpg",
+        "sha256": "1648c1f1d7b5c4cca0f026697916a38136ce3e9c4d71e3bc7a68ad5fbc457eb7"
+      }
+    },
+    "whc-1094": {
+      "era5_2025_sha256": "02bc513c7220651b4fa3977e27760777c2fc9a43c764121781bd2729350f1cb3",
+      "commons_geosearch_files": 2,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Sunset_At_Purnululu_National_Park,_Western_Australia_(7070614097).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/b/ba/Sunset_At_Purnululu_National_Park%2C_Western_Australia_%287070614097%29.jpg",
+          "provider_sha1": "2119d331481fbc6b25a0019a3cd2a91a133de39e",
+          "title": "File:Sunset At Purnululu National Park, Western Australia (7070614097).jpg",
+          "license": "CC BY-SA 2.0",
+          "pixels": [
+            3072,
+            2304
+          ],
+          "time": {
+            "value": "2007-07-26T17:31:36",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": -17.4617,
+            "longitude": 128.565429,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 8.142
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 38
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Purnululu_National_Park,_Western_Australia_(13293282674).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/b/b8/Purnululu_National_Park%2C_Western_Australia_%2813293282674%29.jpg",
+          "provider_sha1": "ca99096dd096ea7aa4eaa5afff26965e7b86eade",
+          "title": "File:Purnululu National Park, Western Australia (13293282674).jpg",
+          "license": "CC BY-SA 2.0",
+          "pixels": [
+            2304,
+            1728
+          ],
+          "time": {
+            "value": "2007-07-25T15:07:46",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": -17.4617,
+            "longitude": 128.565429,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 8.142
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 66
+          }
+        }
+      ]
+    },
+    "whc-1369": {
+      "era5_2025_sha256": "4f81c53c50bfff27c39c4b019f5b280c71833a73d757367dec6cedb504635428",
+      "commons_geosearch_files": 3,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Turquoise_Bay_Bundera.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/f/f5/Turquoise_Bay_Bundera.jpg",
+          "provider_sha1": "7bc3eacc831d6402aa912518d57f6cada82af1c2",
+          "title": "File:Turquoise Bay Bundera.jpg",
+          "license": "CC BY 2.0",
+          "pixels": [
+            3872,
+            2592
+          ],
+          "time": {
+            "value": "2008-03-12T08:27:57",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": -22.372301,
+            "longitude": 113.771667,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 9.597
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 27
+          }
+        }
+      ]
+    },
+    "whc-181": {
+      "era5_2025_sha256": "360fd344284a52c956e3ad880bb7a66fcb4f92766c8dfba0c38e807d4acd0ab3",
+      "commons_geosearch_files": 6,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Western_Arthur_Range,_SW_Tasmania.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/4/44/Western_Arthur_Range%2C_SW_Tasmania.jpg",
+          "provider_sha1": "564b9569adf7e21ae06f78a52cab2e5dd1530a66",
+          "title": "File:Western Arthur Range, SW Tasmania.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4160,
+            2340
+          ],
+          "time": {
+            "value": "2017-03-01T07:54:24",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": -43.1457,
+            "longitude": 146.2727,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 4.568
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Haemodorum_distichophyllum_in_wild.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/8/81/Haemodorum_distichophyllum_in_wild.jpg",
+          "provider_sha1": "04e00fdac962b67647197ac23d16d87de47b90c2",
+          "title": "File:Haemodorum distichophyllum in wild.jpg",
+          "license": "CC BY 4.0",
+          "pixels": [
+            1536,
+            2048
+          ],
+          "time": {
+            "value": "2022-12-03",
+            "basis": "commons_description"
+          },
+          "position": {
+            "latitude": -43.03657783,
+            "longitude": 146.276505,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 9.841
+          }
+        }
+      ]
+    },
+    "whc-186": {
+      "era5_2025_sha256": "555f9241add14e19dea9e4bd6973d9b98815971b5dbf1f568d5099f8d8b8ca14",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:View_from_Goat_House_Cave,_Lord_Howe_Island,_NSW,_Australia.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/6/67/View_from_Goat_House_Cave%2C_Lord_Howe_Island%2C_NSW%2C_Australia.jpg",
+          "provider_sha1": "d6088c4ea5b9607d6e5bf7accfa36a73a244c00d",
+          "title": "File:View from Goat House Cave, Lord Howe Island, NSW, Australia.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            2448,
+            2448
+          ],
+          "time": {
+            "value": "2018-02-05T15:38:40",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 39600.0,
+            "utc": "2018-02-05T04:38:40+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -31.56278888888889,
+            "longitude": 159.08976666666666,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.336
+          },
+          "camera_metadata": {
+            "bearing_deg": 311.9937106918239,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 39,
+            "exif_altitude_m": 438.5804195804196
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Mutton_Bird_Island,_Lord_Howe_Island,_NSW,_Australia.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/9/96/Mutton_Bird_Island%2C_Lord_Howe_Island%2C_NSW%2C_Australia.jpg",
+          "provider_sha1": "9d7e4883cf45ad0c2b859fb4bd20c6586a86d1de",
+          "title": "File:Mutton Bird Island, Lord Howe Island, NSW, Australia.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            2448,
+            2448
+          ],
+          "time": {
+            "value": "2018-02-05T15:39:48",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 39601.01,
+            "utc": "2018-02-05T04:39:46.990000+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -31.562855555555558,
+            "longitude": 159.0897361111111,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.328
+          },
+          "camera_metadata": {
+            "bearing_deg": 37.877291960507755,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 39,
+            "exif_altitude_m": 435.9190031152648
+          }
+        }
+      ]
+    },
+    "whc-551": {
+      "era5_2025_sha256": "85a4e0cd7e6132163344515e1b9e84164acfa0dae50b69d7c2bc902aa07c8a97",
+      "commons_geosearch_files": 4,
+      "photo_leads": [],
+      "regional_photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Milford_Track,_Mackinnon_Pass,_Southern_Alps,_New_Zealand_-_panoramio.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/f/f2/Milford_Track%2C_Mackinnon_Pass%2C_Southern_Alps%2C_New_Zealand_-_panoramio.jpg",
+          "provider_sha1": "1f5351f865f0c1b542203d5dc455af87988def05",
+          "title": "File:Milford Track, Mackinnon Pass, Southern Alps, New Zealand - panoramio.jpg",
+          "license": "CC BY 3.0",
+          "pixels": [
+            1152,
+            864
+          ],
+          "time": {
+            "value": "2000-12-17T17:27:50",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": -44.802514,
+            "longitude": 167.771916,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 44.074
+          },
+          "applicability": "Regional scene lead. Camera location and fit to the reserved anchor are still to be established."
+        }
+      ]
+    },
+    "whc-854": {
+      "era5_2025_sha256": "327d76e40602992a4e76b1129042efe597da8d267f149e8f5adff5aa9f496d52",
+      "commons_geosearch_files": 1,
+      "photo_leads": [],
+      "regional_photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:LakeTeganoRennell.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/c/cf/LakeTeganoRennell.jpg",
+          "provider_sha1": "3a3ec377d963ccad8d617e624e2a668b9501e367",
+          "title": "File:LakeTeganoRennell.jpg",
+          "license": "Public domain",
+          "pixels": [
+            2816,
+            2112
+          ],
+          "time": {
+            "value": "2008-07-29T06:28:14",
+            "basis": "exif_camera_clock"
+          },
+          "applicability": "Regional scene lead. Camera location and fit to the reserved anchor are still to be established."
+        }
+      ]
+    },
+    "darwin-airport": {
+      "era5_2025_sha256": "317eccc8d29b922c69c6db4d06f64f66c078366a56a0671125f5d2e38d6c283a",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Darwin_International_Airport,_September_2025_04.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/d/d3/Darwin_International_Airport%2C_September_2025_04.jpg",
+          "provider_sha1": "b0c8cd2fd0bef7dca0409c399319bf1abb2eff2f",
+          "title": "File:Darwin International Airport, September 2025 04.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            5712,
+            4284
+          ],
+          "time": {
+            "value": "2025-09-28T09:29:28",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 34204.0,
+            "utc": "2025-09-27T23:59:24+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -12.408441666666667,
+            "longitude": 130.87747222222222,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.646
+          },
+          "camera_metadata": {
+            "bearing_deg": 23.59799194134355,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 39,
+            "exif_altitude_m": 28.17690614368621
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Darwin_International_Airport,_September_2025_06.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/f/f8/Darwin_International_Airport%2C_September_2025_06.jpg",
+          "provider_sha1": "55757cbd46f03b676e792ffb069bf22084c563dc",
+          "title": "File:Darwin International Airport, September 2025 06.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            5712,
+            4284
+          ],
+          "time": {
+            "value": "2025-09-28T09:42:57",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 34202.0,
+            "utc": "2025-09-28T00:12:55+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -12.408575,
+            "longitude": 130.87820555555555,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.646
+          },
+          "camera_metadata": {
+            "bearing_deg": 212.9629057187017,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 24,
+            "exif_altitude_m": 28.17690614368621
+          }
+        }
+      ]
+    },
+    "napier-port": {
+      "era5_2025_sha256": "af040b0eeff61a5e420671ab22c0a673978ac77b533633b30db48ddee83cde6e",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:View_of_Hawke_Bay_from_Bluff_Hill_lookout_December_2023.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/a/a4/View_of_Hawke_Bay_from_Bluff_Hill_lookout_December_2023.jpg",
+          "provider_sha1": "250cc41b3e5ce9d5e82fdd56ebd8c13f2d301247",
+          "title": "File:View of Hawke Bay from Bluff Hill lookout December 2023.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4096,
+            3072
+          ],
+          "time": {
+            "value": "2023-12-28T19:37:39",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 46803.0,
+            "utc": "2023-12-28T06:37:36+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -39.47925,
+            "longitude": 176.91886833333334,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.279
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 24,
+            "exif_altitude_m": 105.7
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Napier_Centennial_Gardens_(4881799592).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/6/6d/Napier_Centennial_Gardens_%284881799592%29.jpg",
+          "provider_sha1": "abc3372974506f1957b141132d0e0bc39be9d302",
+          "title": "File:Napier Centennial Gardens (4881799592).jpg",
+          "license": "CC BY-SA 2.0",
+          "pixels": [
+            8000,
+            3400
+          ],
+          "time": {
+            "value": "2009-02-22T07:15:59",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 7204.0,
+            "utc": "2009-02-22T05:15:55+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -39.483186109992396,
+            "longitude": 176.919411,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.592
+          },
+          "camera_metadata": {
+            "bearing_deg": 0.0,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 12,
+            "exif_altitude_m": 17.0
+          }
+        }
+      ]
+    },
+    "apia-vaiala": {
+      "era5_2025_sha256": "91eaf2887b0b63341604bdbfcd2b1ee78a135a97dfbfec60ac23cd96d02ff20c",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:A_View_of_the_Sheraton_(30304296266).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/b/bc/A_View_of_the_Sheraton_%2830304296266%29.jpg",
+          "provider_sha1": "462e08a00265831eed8d581ef7e440a67faabd6a",
+          "title": "File:A View of the Sheraton (30304296266).jpg",
+          "license": "CC BY-SA 2.0",
+          "pixels": [
+            1600,
+            1200
+          ],
+          "time": {
+            "value": "2016-09-18T06:32:00",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 33818.43,
+            "utc": "2016-09-17T21:08:21.570000+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -13.828865,
+            "longitude": -171.75925333333333,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.073
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 139,
+            "exif_altitude_m": 50.2
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Samoan_Ports_Authority_(29717786144).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/c/cb/Samoan_Ports_Authority_%2829717786144%29.jpg",
+          "provider_sha1": "b77b523bb1efd67d3837612d1d3fffeda5774e04",
+          "title": "File:Samoan Ports Authority (29717786144).jpg",
+          "license": "CC BY-SA 2.0",
+          "pixels": [
+            1566,
+            1109
+          ],
+          "time": {
+            "value": "2016-09-18T06:38:48",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 33811.0,
+            "utc": "2016-09-17T21:15:17+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -13.826611666666667,
+            "longitude": -171.758755,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.209
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 117,
+            "exif_altitude_m": 46.2
+          }
+        }
+      ]
+    },
+    "nz-mt-john-observatory": {
+      "era5_2025_sha256": "1d025ba40613ad81a0a9e9b14ea0f6f506c8f2876ff88d1ee46281277289d6de",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Lake_Tekapo_Overlook_-_2013.04_-_panoramio.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/d/da/Lake_Tekapo_Overlook_-_2013.04_-_panoramio.jpg",
+          "provider_sha1": "404949f05c97679ebb813c9a2cb8b5d6f5fbba21",
+          "title": "File:Lake Tekapo Overlook - 2013.04 - panoramio.jpg",
+          "license": "CC BY 3.0",
+          "pixels": [
+            4608,
+            3456
+          ],
+          "time": {
+            "value": "2013-04-10T16:55:56",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 43200.0,
+            "utc": "2013-04-10T04:55:56+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -43.98566642999732,
+            "longitude": 170.4651179400012,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.112
+          },
+          "camera_metadata": {
+            "bearing_deg": 172.22,
+            "bearing_reference": "magnetic",
+            "exif_altitude_m": 1034.8141732283464
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Lake_Tekapo_Lake_Overlook_-_2013.04_-_panoramio.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/e/e8/Lake_Tekapo_Lake_Overlook_-_2013.04_-_panoramio.jpg",
+          "provider_sha1": "c2c193edb0da8dfa9eb8c294515dee10671bcf24",
+          "title": "File:Lake Tekapo Lake Overlook - 2013.04 - panoramio.jpg",
+          "license": "CC BY 3.0",
+          "pixels": [
+            4524,
+            3393
+          ],
+          "time": {
+            "value": "2013-04-10T16:43:03",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": 43200.0,
+            "utc": "2013-04-10T04:43:03+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -43.98462475000515,
+            "longitude": 170.46625138995807,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.248
+          },
+          "camera_metadata": {
+            "bearing_deg": 334.78,
+            "bearing_reference": "magnetic",
+            "exif_altitude_m": 1008.1635687732341
+          }
+        }
+      ],
+      "observatory_frame": {
+        "source": "https://spcs.canterbury.ac.nz/~physweb/",
+        "image": "https://spcs.canterbury.ac.nz/~physweb/LatestImage.jpg",
+        "pixels": [
+          3008,
+          3008
+        ],
+        "time": {
+          "value": "2026-11-30T10:27:24",
+          "basis": "camera overlay with unresolved time zone",
+          "http_last_modified": "2026-11-30T09:28:01+00:00"
+        },
+        "frame_notes": "Stars and horizon clouds with a 45 s exposure and cardinal markers. The live URL changes and the retained file identifies the reviewed frame. The UTC clock and all-sky projection need calibration.",
+        "retained_asset": "nz-mt-john-observatory-observatory.jpg",
+        "sha256": "d5cefaddca9d173b08d86cdc00d429c7cb5564813c6118a9f7d93768766d0fce"
+      }
+    },
+    "whc-145": {
+      "era5_2025_sha256": "846da4f2284d7d37b71e9b797529ab55e96cfa69559ed3eaa96c2fa220682dd2",
+      "commons_geosearch_files": 26,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Iceberg_and_boat_lago_argentino.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/f/f2/Iceberg_and_boat_lago_argentino.jpg",
+          "provider_sha1": "930fc7bd792b31f9362b8629edce3307ac267fdb",
+          "title": "File:Iceberg and boat lago argentino.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4608,
+            3456
+          ],
+          "time": {
+            "value": "2018-01-23T10:40:12",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -10799.0,
+            "utc": "2018-01-23T13:40:11+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -50.05747219444444,
+            "longitude": -73.21673380555556,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 6.804
+          },
+          "camera_metadata": {
+            "exif_altitude_m": 189.0
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Parque_Nacional_Los_Glaciares,_Argentina_-_51921280635.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/a/a7/Parque_Nacional_Los_Glaciares%2C_Argentina_-_51921280635.jpg",
+          "provider_sha1": "8ab5b74686b8c9fe1531ddf0291f224a3c3a14d6",
+          "title": "File:Parque Nacional Los Glaciares, Argentina - 51921280635.jpg",
+          "license": "CC BY 2.0",
+          "pixels": [
+            4032,
+            2268
+          ],
+          "time": {
+            "value": "2022-03-05T13:18:28",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": -50.05896111111111,
+            "longitude": -73.21292777777778,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 7.056
+          },
+          "camera_metadata": {
+            "bearing_deg": 73.18255616386634,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 52,
+            "exif_altitude_m": 177.86298459904407
+          }
+        }
+      ]
+    },
+    "whc-937": {
+      "era5_2025_sha256": "0fe2b1c6dca61d33b02672153a47ce4c9c510ce439da344e56bc253d10831918",
+      "commons_geosearch_files": 7,
+      "photo_leads": [],
+      "regional_photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Pen%C3%ADnsula_Valdes_-_Caleta_Valdes.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/3/3c/Pen%C3%ADnsula_Valdes_-_Caleta_Valdes.jpg",
+          "provider_sha1": "ef2504b2b91c6e439e67af00caf3272bf17ee066",
+          "title": "File:Península Valdes - Caleta Valdes.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            1280,
+            960
+          ],
+          "time": {
+            "value": "2025-04-05",
+            "basis": "commons_description"
+          },
+          "applicability": "Regional scene lead. Camera location and fit to the reserved anchor are still to be established."
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Pen%C3%ADnsula_Vald%C3%A9s_Caleta_Vald%C3%A9s.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/3/3d/Pen%C3%ADnsula_Vald%C3%A9s_Caleta_Vald%C3%A9s.jpg",
+          "provider_sha1": "20f216670634c5383694d32cc504f21aba1b17fb",
+          "title": "File:Península Valdés Caleta Valdés.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            1280,
+            960
+          ],
+          "time": {
+            "value": "2025-04-05",
+            "basis": "commons_description"
+          },
+          "applicability": "Regional scene lead. Camera location and fit to the reserved anchor are still to be established."
+        }
+      ]
+    },
+    "whc-999": {
+      "era5_2025_sha256": "69dd53dbdbed457210f307bd38f4fd4a0cfb29896d8f13772dee2db44b09a47f",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Pantanal,_Brasil_01.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/2/2d/Pantanal%2C_Brasil_01.jpg",
+          "provider_sha1": "47b4bf42996ea589f1e1c242465399383efdd5f9",
+          "title": "File:Pantanal, Brasil 01.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            3072,
+            2304
+          ],
+          "time": {
+            "value": "2010-07-09T11:22:31",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": -17.65,
+            "longitude": -57.433333,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 7.904
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 114
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Pantanal,_Brasil_02.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/0/03/Pantanal%2C_Brasil_02.jpg",
+          "provider_sha1": "16b55819a17131fc4691736c4be168525b3421c1",
+          "title": "File:Pantanal, Brasil 02.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            3072,
+            2304
+          ],
+          "time": {
+            "value": "2010-07-09T11:03:35",
+            "basis": "exif_camera_clock"
+          },
+          "position": {
+            "latitude": -17.65,
+            "longitude": -57.433333,
+            "basis": "commons_file_geotag",
+            "distance_to_anchor_km": 7.904
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 114
+          }
+        }
+      ]
+    },
+    "whc-1017": {
+      "era5_2025_sha256": "539d19f43ad30ed9c09a586ffd0dffe6ff52e18d1766314b72edfca4eb7bd04f",
+      "commons_geosearch_files": 0,
+      "photo_leads": [],
+      "regional_photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Voltzberg_Mountain_top.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/0/0a/Voltzberg_Mountain_top.jpg",
+          "provider_sha1": "8430595e09223c2b442cf5bcf0277249a30f8b1b",
+          "title": "File:Voltzberg Mountain top.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            2468,
+            1115
+          ],
+          "time": {
+            "value": "2008-07-15T12:22:42",
+            "basis": "exif_camera_clock"
+          },
+          "applicability": "Regional scene lead. Camera location and fit to the reserved anchor are still to be established."
+        }
+      ]
+    },
+    "whc-333": {
+      "era5_2025_sha256": "5acb69c4d08874d7a03c0454d431836eec740b9ecf3dd9902b772522c5f5b4ae",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Vistas_varias_de_la_quebrada_Ishinca_09.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/8/8f/Vistas_varias_de_la_quebrada_Ishinca_09.jpg",
+          "provider_sha1": "e84c3f615b7c1088552a27218d9081b170fb419a",
+          "title": "File:Vistas varias de la quebrada Ishinca 09.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4080,
+            2296
+          ],
+          "time": {
+            "value": "2026-09-07T09:12:21",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -18000.0,
+            "utc": "2026-09-07T14:12:21+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -9.367870972222223,
+            "longitude": -77.41765497222222,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 4.302
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 28,
+            "exif_altitude_m": 4614.778
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Vistas_varias_de_la_quebrada_Ishinca_10.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/c/c6/Vistas_varias_de_la_quebrada_Ishinca_10.jpg",
+          "provider_sha1": "852ac2d81297abe612178085ff372e73a0a53327",
+          "title": "File:Vistas varias de la quebrada Ishinca 10.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4080,
+            2296
+          ],
+          "time": {
+            "value": "2026-09-07T09:13:24",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -17999.0,
+            "utc": "2026-09-07T14:13:23+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -9.3679,
+            "longitude": -77.417679,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 4.306
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 28,
+            "exif_altitude_m": 4656.716
+          }
+        }
+      ]
+    },
+    "whc-1": {
+      "era5_2025_sha256": "7f1f007adbf86ea8b358c9d0c403361a042c053d9155d75d3551ac7eaf2e200b",
+      "commons_geosearch_files": 62,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Schildis_trampeln_gern_auf_Trampelpfaden_(23016953649).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/b/b2/Schildis_trampeln_gern_auf_Trampelpfaden_%2823016953649%29.jpg",
+          "provider_sha1": "4a2b9bb27277bcdb9eb0f160391a05d5ecf83a59",
+          "title": "File:Schildis trampeln gern auf Trampelpfaden (23016953649).jpg",
+          "license": "CC BY-SA 2.0",
+          "pixels": [
+            4896,
+            3672
+          ],
+          "time": {
+            "value": "2015-11-23T12:47:59",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -21604.0,
+            "utc": "2015-11-23T18:48:03+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -0.6692030555555555,
+            "longitude": -90.4315163888889,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 8.094
+          },
+          "camera_metadata": {
+            "bearing_deg": 226.75,
+            "bearing_reference": "magnetic",
+            "exif_altitude_m": 504.0
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Lava_tunnel_Santa_Cruz_2021-11-14_10.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/0/05/Lava_tunnel_Santa_Cruz_2021-11-14_10.jpg",
+          "provider_sha1": "7110c9234a9c803d12348939497577aeb4e838b9",
+          "title": "File:Lava tunnel Santa Cruz 2021-11-14 10.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            5120,
+            2448
+          ],
+          "time": {
+            "value": "2021-11-14T14:00:54",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -21598.0,
+            "utc": "2021-11-14T20:00:52+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -0.6683620808333333,
+            "longitude": -90.42440795888889,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 8.879
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 25,
+            "exif_altitude_m": 261.1
+          }
+        }
+      ]
+    },
+    "recife-port": {
+      "era5_2025_sha256": "1cc9879b62ec2981eb0684dab6e2afcf09d843e074cf083aa801c2cfeec248f7",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Porto_do_Recife_221.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/8/8a/Porto_do_Recife_221.jpg",
+          "provider_sha1": "7fa2efc958c5ec85f6169550c5be4a962ed2378c",
+          "title": "File:Porto do Recife 221.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            3072,
+            4080
+          ],
+          "time": {
+            "value": "2022-06-19T15:51:13",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -10800.0,
+            "utc": "2022-06-19T18:51:13+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -8.058081611111112,
+            "longitude": -34.86944577777778,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.069
+          },
+          "camera_metadata": {
+            "exif_altitude_m": 2.0
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Porto_do_Recife1.jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/7/70/Porto_do_Recife1.jpg",
+          "provider_sha1": "d6dbaa8082f9e851b5f6024902e7d293d6145636",
+          "title": "File:Porto do Recife1.jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            3072,
+            4080
+          ],
+          "time": {
+            "value": "2022-06-19T15:51:14",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -10800.0,
+            "utc": "2022-06-19T18:51:14+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -8.058081611111112,
+            "longitude": -34.86944577777778,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.069
+          },
+          "camera_metadata": {
+            "exif_altitude_m": 2.0
+          }
+        }
+      ]
+    },
+    "antofagasta-port": {
+      "era5_2025_sha256": "fb3b9dbc27383ad80fe7551b51418e06ac9319997a9adccbb0aaabc8d5af67e6",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Reloj_Plaza_de_Armas.JPG",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/1/1b/Reloj_Plaza_de_Armas.JPG",
+          "provider_sha1": "1d2ee1da6408f3488fce45fe7f27327e8bce47dc",
+          "title": "File:Reloj Plaza de Armas.JPG",
+          "license": "CC BY-SA 3.0",
+          "pixels": [
+            3648,
+            2736
+          ],
+          "time": {
+            "value": "2013-08-18T16:30:24",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -14401.0,
+            "utc": "2013-08-18T20:30:25+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -23.646314444444442,
+            "longitude": -70.39805555555556,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 1.131
+          },
+          "camera_metadata": {
+            "bearing_deg": 152.25,
+            "bearing_reference": "magnetic",
+            "exif_altitude_m": -6.518
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Estaci%C3%B3n_de_Ferrocarril_Antofagasta_Bolivia.JPG",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/2/27/Estaci%C3%B3n_de_Ferrocarril_Antofagasta_Bolivia.JPG",
+          "provider_sha1": "e7b38cea2e45a94a779f4d287f3dd9166e61d4d9",
+          "title": "File:Estación de Ferrocarril Antofagasta Bolivia.JPG",
+          "license": "CC BY-SA 3.0",
+          "pixels": [
+            3648,
+            2736
+          ],
+          "time": {
+            "value": "2013-08-18T16:06:01",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -14401.802,
+            "utc": "2013-08-18T20:06:02.802000+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -23.644795833333333,
+            "longitude": -70.39753666666667,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 1.249
+          },
+          "camera_metadata": {
+            "bearing_deg": 26.0,
+            "bearing_reference": "magnetic",
+            "exif_altitude_m": -11.567
+          }
+        }
+      ]
+    },
+    "cusco-alejandro-velasco": {
+      "era5_2025_sha256": "2279a93841de711a084c0ceb54982d0e0baa0bdaff6441b3e8c1a2e1c214abc6",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:CUZ_(17).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/0/08/CUZ_%2817%29.jpg",
+          "provider_sha1": "b91f13f98fd534d29833a5541e82c46f31cf9c49",
+          "title": "File:CUZ (17).jpg",
+          "license": "CC BY 4.0",
+          "pixels": [
+            1536,
+            2048
+          ],
+          "time": {
+            "value": "2024-05-11T16:02:03",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -18000.0,
+            "utc": "2024-05-11T21:02:03+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -13.535316666666667,
+            "longitude": -71.94346666666667,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.506
+          },
+          "camera_metadata": {
+            "bearing_deg": 107.25325779036827,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 62,
+            "exif_altitude_m": 3284.013618677043
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:CUZ_(4).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/5/5c/CUZ_%284%29.jpg",
+          "provider_sha1": "eec2766e4cbfbace30d7c2923ce00c8b9982edb0",
+          "title": "File:CUZ (4).jpg",
+          "license": "CC BY 4.0",
+          "pixels": [
+            2048,
+            1536
+          ],
+          "time": {
+            "value": "2024-05-11T14:13:12",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -17999.0,
+            "utc": "2024-05-11T19:13:11+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -13.537619444444445,
+            "longitude": -71.94356666666667,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 0.558
+          },
+          "camera_metadata": {
+            "bearing_deg": 185.87969201154957,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 24,
+            "exif_altitude_m": 3293.59126984127
+          }
+        }
+      ]
+    },
+    "ar-ushuaia-airport": {
+      "era5_2025_sha256": "4cb02d702fa8ce8020bc8a75f83637a17e954dd0f9bee47642ce6a9950f5beb0",
+      "commons_geosearch_files": 72,
+      "photo_leads": [
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Ushuaia_aerial_2015_5.JPG",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/1/16/Ushuaia_aerial_2015_5.JPG",
+          "provider_sha1": "c29dbbcf1aa6271a4396f6b9f4767b8f420c78da",
+          "title": "File:Ushuaia aerial 2015 5.JPG",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            4032,
+            3024
+          ],
+          "time": {
+            "value": "2015-12-23T09:37:11",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -10800.0,
+            "utc": "2015-12-23T12:37:11+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -54.83350277777778,
+            "longitude": -68.25132777777777,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 3.045
+          },
+          "camera_metadata": {
+            "bearing_deg": 280.4401114206128,
+            "bearing_reference": "true",
+            "focal_35mm_equiv_mm": 29,
+            "exif_altitude_m": 262.75012224938877
+          }
+        },
+        {
+          "source": "https://commons.wikimedia.org/wiki/File:Reserva_Bah%C3%ADa_Encerrada_-_2026-02-26_(05).jpg",
+          "image": "https://upload.wikimedia.org/wikipedia/commons/b/b7/Reserva_Bah%C3%ADa_Encerrada_-_2026-02-26_%2805%29.jpg",
+          "provider_sha1": "28ae9e25e94a106ad2fa7739ff54eb946fa7678d",
+          "title": "File:Reserva Bahía Encerrada - 2026-02-26 (05).jpg",
+          "license": "CC BY-SA 4.0",
+          "pixels": [
+            6016,
+            4016
+          ],
+          "time": {
+            "value": "2026-02-25T14:29:34",
+            "basis": "exif_camera_clock",
+            "exif_clock_minus_utc_s": -10610.94,
+            "utc": "2026-02-25T17:26:24.940000+00:00",
+            "utc_basis": "exif_gps_clock"
+          },
+          "position": {
+            "latitude": -54.81907666666667,
+            "longitude": -68.31898166666667,
+            "basis": "exif_gps",
+            "distance_to_anchor_km": 3.075
+          },
+          "camera_metadata": {
+            "focal_35mm_equiv_mm": 110,
+            "exif_altitude_m": 52.0
+          }
+        }
+      ]
+    }
+  }
+}

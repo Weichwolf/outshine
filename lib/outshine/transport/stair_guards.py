@@ -1,11 +1,16 @@
 """Stone coping, square piers and open iron guards on exposed stair sides."""
 
 from itertools import pairwise
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
 
+from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_members import rectangular_member
+
+END_INSET_M = 0.13
+MIN_RUN_M = 0.42
 
 
 def exposed_runs(side, exterior, stations):
@@ -28,10 +33,10 @@ def exposed_runs(side, exterior, stations):
     return runs
 
 
-def draw_guard_run(meshes, knots, position, transverse, stations):
+def draw_guard_run(meshes, knots, position, transverse, stations, *, compact=False):
     start, end = knots[0], knots[-1]
     length = end - start
-    if length < 0.42:
+    if length < MIN_RUN_M:
         return
     normal = lambda at: np.r_[
         [np.interp(at, stations, weights) for weights in transverse.T], 0.0
@@ -39,10 +44,17 @@ def draw_guard_run(meshes, knots, position, transverse, stations):
     at = lambda station: np.array(
         [np.interp(station, stations, coord) for coord in position.T]
     )
+    post_material = "painted iron" if compact else "stair limestone"
+    post_size = 0.08 if compact else 0.20
     for a, b in pairwise(knots):
         transverse_at = normal((a + b) / 2)
         for z, width, depth, material in (
-            (0.045, 0.16, 0.29, "stair limestone"),
+            (
+                0.045,
+                0.05 if compact else 0.16,
+                0.07 if compact else 0.29,
+                post_material,
+            ),
             (0.37, 0.031, 0.028, "painted iron"),
             (0.96, 0.064, 0.039, "painted iron"),
         ):
@@ -56,9 +68,8 @@ def draw_guard_run(meshes, knots, position, transverse, stations):
                 depth,
                 material,
             )
-    end_inset = 0.13
     posts = np.linspace(
-        start + end_inset, end - end_inset, max(2, int(np.ceil(length / 1.7)) + 1)
+        start + END_INSET_M, end - END_INSET_M, max(2, int(np.ceil(length / 1.7)) + 1)
     )
     for station in posts:
         p, transverse_at = at(station), normal(station)
@@ -67,19 +78,20 @@ def draw_guard_run(meshes, knots, position, transverse, stations):
             p - [0, 0, 0.09],
             p + [0, 0, 1.02],
             transverse_at,
-            0.20,
-            0.22,
-            "stair limestone",
+            post_size,
+            0.08 if compact else 0.22,
+            post_material,
         )
-        rectangular_member(
-            meshes,
-            p + [0, 0, 1.01],
-            p + [0, 0, 1.08],
-            transverse_at,
-            0.24,
-            0.25,
-            "stair limestone",
-        )
+        if not compact:
+            rectangular_member(
+                meshes,
+                p + [0, 0, 1.01],
+                p + [0, 0, 1.08],
+                transverse_at,
+                0.24,
+                0.25,
+                post_material,
+            )
     for lo, hi in pairwise(posts):
         balusters = np.linspace(lo, hi, max(2, int(np.ceil((hi - lo) / 0.17)) + 1))[
             1:-1
@@ -97,29 +109,70 @@ def draw_guard_run(meshes, knots, position, transverse, stations):
             )
 
 
-def draw_stair_guards(meshes, stairs, landings, attached=()):
+def _draw_stair_sides(meshes, stair, exterior, *, compact=False):
+    z = np.r_[
+        stair.heights[0],
+        (stair.heights[:-1] + stair.heights[1:]) / 2,
+        stair.heights[-1],
+    ]
+    inset = 0.22 if compact else 0.14
+    for side_index in range(2):
+        side = stair.sections[:, side_index]
+        opposite = stair.sections[:, 1 - side_index]
+        inward = opposite - side
+        inward /= np.linalg.norm(inward, axis=1, keepdims=True)
+        stations = np.r_[0, np.cumsum(np.linalg.norm(np.diff(side, axis=0), axis=1))]
+        position = np.c_[side + inset * inward, z]
+        for knots in exposed_runs(side, exterior, stations):
+            if compact:
+                lo, hi = knots[0], knots[-1]
+                if hi - lo < MIN_RUN_M:
+                    continue
+                if lo < 2e-6:
+                    lo += min(END_INSET_M, stations[1] / 2)
+                if stations[-1] - hi < 2e-6:
+                    hi -= min(END_INSET_M, (stations[-1] - stations[-2]) / 2)
+                if hi - lo < MIN_RUN_M:
+                    return False
+                knots = [lo, *(k for k in knots[1:-1] if lo < k < hi), hi]
+            draw_guard_run(meshes, knots, position, inward, stations, compact=compact)
+    return True
+
+
+def _fit_guard_clearance(meshes, stair, exterior, clearance):
+    def candidate(compact):
+        parts = []
+        sink = SimpleNamespace(add=lambda *part: parts.append(part))
+        return (
+            parts if _draw_stair_sides(sink, stair, exterior, compact=compact) else ()
+        )
+
+    def obstructs(parts):
+        return any(clearance.intersects_surface(v, f) for _, v, f in parts)
+
+    standard = candidate(False)
+    compact = candidate(True) if obstructs(standard) else ()
+    for part in compact if compact and not obstructs(compact) else standard:
+        meshes.add(*part)
+
+
+def draw_stair_guards(
+    meshes, stairs, landings, attached=(), *, keep_clear=(), headroom=2.4
+):
     if not stairs:
         return
     exterior = shapely.union_all([p.footprint for p in [*stairs, *landings]])
     exterior = exterior.boundary.buffer(2e-6, quad_segs=1)
     if attached:
         exterior = exterior.difference(shapely.union_all(attached).buffer(2e-6))
+    clearances = shapely.STRtree([floor.footprint for floor in keep_clear])
     for stair in stairs:
         if abs(stair.heights[-1] - stair.heights[0]) < 0.50:
             continue
-        z = np.r_[
-            stair.heights[0],
-            (stair.heights[:-1] + stair.heights[1:]) / 2,
-            stair.heights[-1],
-        ]
-        for side_index in range(2):
-            side = stair.sections[:, side_index]
-            opposite = stair.sections[:, 1 - side_index]
-            inward = opposite - side
-            inward /= np.linalg.norm(inward, axis=1, keepdims=True)
-            stations = np.r_[
-                0, np.cumsum(np.linalg.norm(np.diff(side, axis=0), axis=1))
-            ]
-            position = np.c_[side + 0.14 * inward, z]
-            for knots in exposed_runs(side, exterior, stations):
-                draw_guard_run(meshes, knots, position, inward, stations)
+        nearby = clearances.query(stair.footprint.buffer(0.1), "intersects")
+        if not len(nearby):
+            _draw_stair_sides(meshes, stair, exterior)
+            continue
+        panels = [keep_clear[i].surface.mesh for i in nearby]
+        floor = np.concatenate([m.vertices[m.triangles] for m in panels])
+        _fit_guard_clearance(meshes, stair, exterior, ClearanceCut(floor, headroom))

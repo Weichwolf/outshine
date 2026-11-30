@@ -6,6 +6,8 @@ import numpy as np
 import shapely
 from shapely.geometry import shape
 
+from outshine.transport.route_class import route_class
+
 ROAD_WIDTH = {
     "motorway": 7.5,
     "trunk": 7.0,
@@ -65,7 +67,7 @@ def at_grade_width(props):
         and (not structure or structure == "ford")
         and props.get("layer", 0) == 0
     ):
-        return ROAD_WIDTH.get(props.get("class"))
+        return ROAD_WIDTH.get(route_class(props))
     return None
 
 
@@ -195,7 +197,7 @@ def at_grade_routes(
     footprints = {name: [] for name in ROUTE_MATERIALS}
     carriageways, paths = [], []
     for geom, props in features:
-        kind = props.get("class")
+        kind = route_class(props)
         width = at_grade_width(props)
         if width is None:
             continue
@@ -255,7 +257,9 @@ def at_grade_routes(
         "sidewalk": paths.difference(paving),
         "paving": paving,
         "unpaved path": unpaved.difference(hard_paths),
-        "unpaved road": unpaved_roads.difference(reserved.union(roads)),
+        "unpaved road": unpaved_roads
+        if unpaved_roads.is_empty
+        else unpaved_roads.difference(reserved.union(roads)),
     }
 
 
@@ -282,7 +286,7 @@ def indexed_surface_elevations(mesh):
     triangles = triangles[valid]
     index = shapely.STRtree(footprints[valid])
 
-    def sample(xy):
+    def sample(xy, *, ceiling=None):
         xy = np.asarray(xy)
         site, triangle = index.query(shapely.points(xy), predicate="covered_by")
         origin, east, north = triangles[triangle].transpose(1, 0, 2)
@@ -292,12 +296,12 @@ def indexed_surface_elevations(mesh):
         det = east[:, 0] * north[:, 1] - east[:, 1] * north[:, 0]
         weight_east = (delta[:, 0] * north[:, 1] - delta[:, 1] * north[:, 0]) / det
         weight_north = (east[:, 0] * delta[:, 1] - east[:, 1] * delta[:, 0]) / det
+        z = origin[:, 2] + east[:, 2] * weight_east + north[:, 2] * weight_north
+        if ceiling is not None:
+            below = z <= np.broadcast_to(ceiling, (len(xy),))[site]
+            site, z = site[below], z[below]
         heights = np.full(len(xy), -np.inf)
-        np.maximum.at(
-            heights,
-            site,
-            origin[:, 2] + east[:, 2] * weight_east + north[:, 2] * weight_north,
-        )
+        np.maximum.at(heights, site, z)
         return heights
 
     return sample
@@ -332,10 +336,13 @@ def grassland_material(properties):
 
 def surface_labels(points, base, footprints):
     labels = base.copy()
-    xy = shapely.get_coordinates(points).T
-    for label, footprint in reversed(tuple(footprints.items())):
-        shapely.prepare(footprint)
-        labels[shapely.contains_xy(footprint, *xy)] = label
+    keys = np.asarray(tuple(footprints), dtype=labels.dtype)
+    parts, owners = shapely.get_parts(tuple(footprints.values()), return_index=True)
+    matched, sample = shapely.STRtree(points).query(parts, predicate="contains")
+    priority = np.full(len(points), len(keys), dtype=int)
+    np.minimum.at(priority, sample, owners[matched])
+    selected = priority < len(keys)
+    labels[selected] = keys[priority[selected]]
     return labels
 
 

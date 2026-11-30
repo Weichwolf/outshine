@@ -3,6 +3,51 @@
   "source_manifest": "cases.json",
   "contexts": [
     {
+      "id": "as-hong-kong-tsing-yi-through-rail",
+      "for_cases": ["as-hong-kong-tsing-ma-1", "as-hong-kong-tsing-ma-2"],
+      "at": [22.3564, 114.0922],
+      "radius_m": 1080,
+      "tiles": ["12/3345/1786", "12/3345/1787", "12/3346/1786", "12/3346/1787", "14/13383/7146", "14/13383/7147", "14/13383/7148", "14/13384/7146", "14/13384/7147", "14/13384/7148", "14/13385/7146", "14/13385/7147", "14/13385/7148"],
+      "source_receipts": [
+        {"tile": [12, 3345, 1786], "url": "https://tiles.mapterhorn.com/12/3345/1786.webp", "sha256": "a191b7eba12d499aeb1d2ec4498ada254196dbc1c50113d1aa8721b36494727b"},
+        {"tile": [12, 3345, 1787], "url": "https://tiles.mapterhorn.com/12/3345/1787.webp", "sha256": "e26f9988308b7e25168328f580686570224453cdd25e11cec136e3862fa0758c"},
+        {"tile": [12, 3346, 1786], "url": "https://tiles.mapterhorn.com/12/3346/1786.webp", "sha256": "533aee0a880e74ed43e84df20b02048b44c4d7a5648a6bc52df774f4319ffacb"},
+        {"tile": [12, 3346, 1787], "url": "https://tiles.mapterhorn.com/12/3346/1787.webp", "sha256": "cbe3a8c00e4b7f2be8456cd418c87068992c723e639d07ed8eb1481d80f26b98"},
+        {"tile": [14, 13383, 7146], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13383/7146.pbf", "sha256": "40a8e6074cbed327c75a7e0c472c548daa55b00108c8a2593d967584106a2f35"},
+        {"tile": [14, 13383, 7147], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13383/7147.pbf", "sha256": "38d9474a189a7e31d49ffd27fc3d693dcbd8d84242712e05372e0a4587857117"},
+        {"tile": [14, 13383, 7148], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13383/7148.pbf", "sha256": "b234b5bba6122d4673348f2163fee1dd407638db103dded67808c3bb10f9b518"},
+        {"tile": [14, 13384, 7146], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13384/7146.pbf", "sha256": "7e8a73f19f25996e4cc3e5efa8e16cc491a2c566320a975fc26553bf0c87279d"},
+        {"tile": [14, 13384, 7147], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13384/7147.pbf", "sha256": "b35dab365627be173661c9be242840e824db85b614e5db7e0f3b6d93ddc0a626"},
+        {"tile": [14, 13384, 7148], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13384/7148.pbf", "sha256": "3b40a8e8ff8a7e2aaa2e1d6e6307fed29e25e2920e117987acc53e165da6c21d"},
+        {"tile": [14, 13385, 7146], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13385/7146.pbf", "sha256": "94c090a318e1eb9caa654039b139efa9ca5c20544a0dedb5699b2b8d00c0e75f"},
+        {"tile": [14, 13385, 7147], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13385/7147.pbf", "sha256": "93dbb78a38d4d79856560b146f000ba665cb2dec20a8116fef02eb1862927478"},
+        {"tile": [14, 13385, 7148], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13385/7148.pbf", "sha256": "3e40e8086e2278782f1f93df61c8c437f79ca1c3434cf06f7e5173dc6c5a40f1"}
+      ],
+      "design_fixture": "tsing-ma-suspension.json",
+      "utc": "2026-10-16T02:45:00+00:00",
+      "checks": ["trace the 1432 mm layer-2 running route between both ends", "inspect both portals in both directions and sample clearance along the whole bore", "check the second main track and its receiving deck across the same source window"]
+    },
+    {
+      "id": "as-hong-kong-tsing-yi-station-rail-approach",
+      "for_cases": ["as-hong-kong-tsing-ma-1", "as-hong-kong-tsing-ma-2"],
+      "at": [22.3591797, 114.1014719],
+      "radius_m": 330,
+      "tiles": ["12/3346/1786", "12/3346/1787", "14/13384/7146", "14/13384/7147", "14/13384/7148", "14/13385/7146", "14/13385/7147", "14/13385/7148"],
+      "source_receipts": [
+        {"tile": [12, 3346, 1786], "url": "https://tiles.mapterhorn.com/12/3346/1786.webp", "sha256": "533aee0a880e74ed43e84df20b02048b44c4d7a5648a6bc52df774f4319ffacb"},
+        {"tile": [12, 3346, 1787], "url": "https://tiles.mapterhorn.com/12/3346/1787.webp", "sha256": "cbe3a8c00e4b7f2be8456cd418c87068992c723e639d07ed8eb1481d80f26b98"},
+        {"tile": [14, 13384, 7146], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13384/7146.pbf", "sha256": "7e8a73f19f25996e4cc3e5efa8e16cc491a2c566320a975fc26553bf0c87279d"},
+        {"tile": [14, 13384, 7147], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13384/7147.pbf", "sha256": "b35dab365627be173661c9be242840e824db85b614e5db7e0f3b6d93ddc0a626"},
+        {"tile": [14, 13384, 7148], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13384/7148.pbf", "sha256": "3b40a8e8ff8a7e2aaa2e1d6e6307fed29e25e2920e117987acc53e165da6c21d"},
+        {"tile": [14, 13385, 7146], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13385/7146.pbf", "sha256": "94c090a318e1eb9caa654039b139efa9ca5c20544a0dedb5699b2b8d00c0e75f"},
+        {"tile": [14, 13385, 7147], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13385/7147.pbf", "sha256": "93dbb78a38d4d79856560b146f000ba665cb2dec20a8116fef02eb1862927478"},
+        {"tile": [14, 13385, 7148], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13385/7148.pbf", "sha256": "3e40e8086e2278782f1f93df61c8c437f79ca1c3434cf06f7e5173dc6c5a40f1"}
+      ],
+      "design_fixture": "tsing-ma-suspension.json",
+      "utc": "2026-10-16T02:45:00+00:00",
+      "checks": ["carry the measured 1432 mm gauge from the two built layer-2 decks into their tunnel openings", "preserve each main running axis through mapped crossover nodes", "fit and verify the receiving layer-3 structure before claiming a continuous second main track"]
+    },
+    {
       "id": "as-hong-kong-tsing-yi-rail-context",
       "for_cases": ["as-hong-kong-tsing-ma-1", "as-hong-kong-tsing-ma-2"],
       "at": [22.35363272, 114.08305242],

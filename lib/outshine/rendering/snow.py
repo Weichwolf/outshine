@@ -6,6 +6,7 @@ from math import expm1
 import numpy as np
 
 from outshine.materials.detail_coordinates import METRES_PER_DEGREE
+from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.forest_roadside import FOREST_ROADSIDE
 from outshine.terrain.granodiorite import ROCK_MATERIAL
 from outshine.terrain.ground_surface import SOIL_MATERIALS
@@ -23,6 +24,7 @@ _TERRAIN = frozenset(
     (
         *SOIL_MATERIALS,
         FOREST_ROADSIDE,
+        GRASS_BANK,
         "regional soil",
         "distant terrain",
         "unpaved path",

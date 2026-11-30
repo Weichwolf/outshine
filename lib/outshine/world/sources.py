@@ -25,6 +25,7 @@ from outshine.transport.bridge_approaches import (
     mapped_bridge_feeders,
     mapped_bridge_ramps,
 )
+from outshine.transport.masonry_vaults import masonry_vaults_by_way
 from outshine.transport.rail_design import (
     default_rail_design,
     index_rail_designs,
@@ -40,6 +41,7 @@ from outshine.transport.source_attributes import (
 )
 from outshine.transport.suspension_bridges import suspension_designs_by_outline
 from outshine.transport.viaduct_tracks import canonical_viaduct_tracks
+from outshine.transport.water_span import water_bridge_profiles_by_outline
 
 from .rail_tunnel_elevation import load_elevation_samples
 from .road_terrain import (
@@ -120,6 +122,8 @@ class LocalScene:
         buried_rails=(),
         suspension_designs=(),
         transport_attributes=(),
+        water_bridge_profiles=(),
+        masonry_vaults=(),
     ):
         self.lat, self.lon = place["latitude"], place["longitude"]
         self.metres = metres_at(self.lat)
@@ -131,6 +135,10 @@ class LocalScene:
         self.indoor_routes = tuple(indoor_routes)
         self.buried_rails = tuple(buried_rails)
         self.suspension_designs = suspension_designs_by_outline(suspension_designs)
+        self.water_bridge_profiles = water_bridge_profiles_by_outline(
+            water_bridge_profiles
+        )
+        self.masonry_vaults = masonry_vaults_by_way(masonry_vaults)
         self._transport_attributes = transport_attributes_by_id(transport_attributes)
         self._tunnel_receipts = {}
         self.detail_receipts = terrain_detail_sources(
@@ -229,6 +237,21 @@ class LocalScene:
                 )
             else:
                 self.features.append((name, geometry, properties))
+
+    def buildings_in(self, extent):
+        radius = max(abs(bound) for bound in extent.bounds)
+        tiles = covering_tiles(self.lat, self.lon, radius, VECTOR_ZOOM)
+        shapely.prepare(extent)
+        for tile in tiles:
+            data = self.road_terrain.vectors.get(tile)
+            if not data:
+                continue
+            for _, geometry, _ in self.metric_features(
+                {"tile": tile}, ("building",), data
+            ):
+                if extent.intersects(geometry):
+                    footprints, _ = building_footprints(geometry)
+                    yield from footprints[shapely.intersects(extent, footprints)]
 
     @cached_property
     def road_tunnel_approaches(self):
@@ -457,7 +480,14 @@ class LocalScene:
                 geom = shapely.transform(shape(feature["geometry"]), local)
                 tags = feature["properties"]
                 preserves_id = name in {"water", "waterway"} or (
-                    name == "transportation" and tags.get("class") == "bridge"
+                    name == "transportation"
+                    and (
+                        tags.get("class") == "bridge"
+                        or (
+                            tags.get("class") == "path"
+                            and tags.get("brunnel") == "bridge"
+                        )
+                    )
                 )
                 if preserves_id and "id" not in tags and feature.get("id"):
                     tags = tags | {"id": feature["id"]}

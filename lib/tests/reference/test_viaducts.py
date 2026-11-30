@@ -8,6 +8,7 @@ from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.transport.bridge_approaches import BridgeApproach, MappedBridgeRamp
 from outshine.transport.bridge_junctions import patch_mesh
+from outshine.transport.bridge_truss import draw_double_deck_truss
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
 from outshine.transport.rail_parameters import BALLAST_DEPTH
@@ -34,6 +35,35 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_tapered_truss_uses_open_bay_at_a_rail_mouth(self):
+        outline = shapely.Polygon([(0, -5), (24, -0.5), (24, 5), (0, 5)])
+        track = ViaductTrack(shapely.LineString([(0, 0), (24, 0)]), RailRecipe())
+        upper = SimpleNamespace(
+            stack_spacing=6.7,
+            length=24,
+            direction=np.array([1.0, 0.0]),
+            origin=np.zeros(2),
+            height=lambda xy: np.full(len(xy), 6.7),
+        )
+        lower = SimpleNamespace(
+            tracks=(track,),
+            shore_approaches=(),
+            height=lambda xy: np.zeros(len(xy)),
+        )
+        meshes = Meshes()
+        draw_double_deck_truss(meshes, outline, upper, None, 1.0, lower=lower)
+        vertices, faces = map(np.asarray, meshes["bridge metal"])
+        triangles = vertices[faces]
+        reach = track.axis.buffer(1.375, cap_style="square")
+        heights = triangles[..., 2]
+        relevant = (heights.min(axis=1) < 4.88) & (heights.max(axis=1) > 0.18)
+        self.assertTrue(relevant.any())
+        self.assertFalse(
+            shapely.intersects(
+                shapely.polygons(triangles[relevant, :, :2]), reach
+            ).any()
+        )
+
     def test_skewed_deck_edge_seats_the_rail_feet_without_losing_the_track(self):
         footprint = shapely.Polygon([(0, -5), (100.15, -5), (99.85, 5), (0, 5)])
         track = ViaductTrack(shapely.LineString([(0, 0), (100, 0)]), RailRecipe())
@@ -42,6 +72,21 @@ class ViaductTest(unittest.TestCase):
             tracks=(track,),
             gradient=np.zeros(2),
             height=lambda xy: np.zeros(len(xy)),
+        )
+        meshes = Meshes()
+        ballast = draw_viaduct_tracks(meshes, deck, shapely.Polygon(), None)
+        rail_xy = np.asarray(meshes["rail head"][0])[:, :2]
+        self.assertTrue(ballast.buffer(4e-6).covers(shapely.MultiPoint(rail_xy)))
+        self.assertGreater(rail_xy[:, 0].max(), 99.9)
+
+    def test_sloped_deck_seats_the_projected_rail_heads_at_the_mouth(self):
+        track = ViaductTrack(shapely.LineString([(0, 0), (100, 0)]), RailRecipe())
+        gradient = np.array([-0.025, 0.0])
+        deck = SimpleNamespace(
+            footprint=shapely.box(0, -5, 100, 5),
+            tracks=(track,),
+            gradient=gradient,
+            height=lambda xy: xy @ gradient,
         )
         meshes = Meshes()
         ballast = draw_viaduct_tracks(meshes, deck, shapely.Polygon(), None)

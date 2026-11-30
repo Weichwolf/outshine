@@ -39,11 +39,9 @@ class SpotlightsTest(unittest.TestCase):
                 fragment_shader=fragment,
             )
             for name, unit in (
-                ("shadowMap", 3),
-                ("localShadowMap", 6),
-                ("nearShadowMap", 9),
                 ("spotlightData", glsl.SPOTLIGHT_TEXTURE_UNIT),
                 ("spotlightDepth", glsl.SPOTLIGHT_DEPTH_UNIT),
+                ("waterSky", 10),
             ):
                 program[name].value = unit
             blocker = glsl.upload(

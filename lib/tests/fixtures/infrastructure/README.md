@@ -58,6 +58,15 @@ joins, the submerged paved width and the independent river surface.
 The Otira `contexts` entry supplies pinned sources up to both rail portals for
 the two existing development crops. It adds no new acceptance sites.
 
+[`central-park-glade-arch.json`](central-park-glade-arch.json) supplies
+`masonry_vaults` for the upper path identified in OSM. The documented 29 ft 6 in
+span, 50 ft 7 in covered length and 10 ft crown convert to 8.9916, 15.4178 and
+3.048 metres. Generate the sandstone portals, balustrades and brick vault from
+those inputs. Fit the two lower grades to the pinned surface paths. Arch curvature,
+stone sections and approach elevations are recipe choices.
+[Central Park Conservancy](https://www.centralparknyc.org/locations/glade-arch) ·
+[Greensward Foundation and Municipal Archives drawings](https://www.echonyc.com/~parks/books/bridges21.html)
+
 [`chicago-union-levels.json`](chicago-union-levels.json) supplements
 `na-chicago-union-2` with original OSM way revisions and shared nodes. The
 pinned tile groups 70 corridor fragments under one feature ID, with no floor
@@ -149,12 +158,24 @@ additional openings and stairs. The survey elevations, other transfers,
 surface access and dynamic boarding clearance remain open.
 [TfL figure 4.1](https://content.tfl.gov.uk/bscu-twao-envstatement-esfiguresvolume.pdf)
 
+[`venice-papadopoli.json`](venice-papadopoli.json) supplies `water_bridge_profiles`
+to `render_png` for the Piazzale Roma stair bridge. The Iuav atlas records 12
+steel inserts per flight, a 1.25 m lane, 7% treads and 20% overall insert grade.
+Fit each insert length to the mapped stair run and estimated landing height.
+The retrofit needs mapped stair flights with a ramp and adjoining walking ways.
+The stone-faced concrete arch uses a circular segment fitted to the mapped
+canal and the landing clearance. The atlas documents a polycentric arch.
+Fit the limestone balustrades outside the documented ramp and its handrails.
+
 [`tsing-ma-suspension.json`](tsing-ma-suspension.json) supplies `suspension_designs`
 to `render_png` for the two Tsing Ma development cases. OpenFreeMap preserves
 the outline ID. The pinned original OSM way supplies the suspension tag. Its
 outline and the published span dimensions place the cable saddles in one
-geographic profile. The profile supplies the same minimum deck underside in
-both crops. The cable elevations and pier sections are procedural estimates.
+geographic profile. A lower deck plane is fitted to the navigation opening
+and the inferred eastern rail approach elevation. Both deck levels use this
+grade across wet and dry windows. The cable, rail and pier elevations are
+procedural estimates. At the eastern approach the slab cuts through the bank
+while keeping water out of the excavation.
 The two deck levels share their cable and tower assembly. The abutting Ma Wan
 Viaduct uses both deck elevations, an outer concrete box and five estimated
 intermediate pier positions across its six reported spans. Check the mapped
@@ -164,8 +185,18 @@ pins the approach window. [#2219](https://github.com/Weichwolf/outshine/issues/2
 
 Pass `transport_attributes` from the same fixture to retain the 1,432 mm
 gauge and the single-lane private service roads. The Tsing Yi context pins
-the eastern rail window and cross-tile approach. The direct bridge-to-tunnel
-connection still needs both bores and their terrain contacts.
+the eastern rail window and cross-tile approach. Both direct bridge-to-tunnel
+entries inherit their grade and gauge from the bridge and stay lined through
+the first buried stretch. The station-side window shows the layer-2 main track
+and siding at 1,432 mm. The second main track approaches the station on layer 3.
+Its transverse frames straddle the lower railway. The tunnel profile can lower
+this deck within its independent clearance limits. A dry cut joins the deck to
+the bore while retaining the footpath over the first covered section. Check
+the soffit over the lower rails and the continuous upper running profile.
+The rail clearance here is a geometric recipe envelope.
+See OSM ways [220096046](https://www.openstreetmap.org/way/220096046/history/21),
+[220096050](https://www.openstreetmap.org/way/220096050/history/14), and
+[220096061](https://www.openstreetmap.org/way/220096061/history/13).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

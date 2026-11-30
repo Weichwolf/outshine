@@ -10,6 +10,7 @@ const int kLandscapeCover=2;
 #include "display.glsl"
 #include "environmentSampling.glsl"
 #include "archived_sky.glsl"
+#include "shadow_atlas.glsl"
 uniform sampler2D skyView;
 uniform sampler2D lunarSkyView;
 uniform float lunarSkyScale;
@@ -39,17 +40,16 @@ uniform vec2 landscapeBlend;
 uniform sampler2D terrainCover;
 uniform vec4 terrainTransform;
 uniform bool hasHorizonLandscape;
-uniform sampler2D horizonLandscape;
 uniform vec4 horizonLandscapeTransform;
 uniform bool hasLandscapeDetail;
-uniform sampler2D landscapeDetail;
 uniform vec4 landscapeDetailTransform;
 uniform vec2 landscapeDetailFade;
 uniform float eyeKm;
 uniform vec3 directSunRadiance;
 uniform sampler2D cloudSunMap;
 uniform float cloudSunMapScale;
-uniform float cloudSunMapTopM;
+uniform vec2 cloudSunMapBounds[3];
+uniform int cloudSunMapBands;
 uniform vec3 cloudSunMapOrigin;
 uniform vec3 visibilityLayers[3];
 uniform vec3 visibilityAirlight;
@@ -63,7 +63,6 @@ uniform float waterIor;
 uniform vec4 waterBedTransform;
 uniform vec3 bedAlbedo;
 uniform bool hasTransmission;
-uniform sampler2D transmissionMap;
 uniform vec3 transmissionRight, transmissionUp;
 uniform float maxTransmissionShift;
 uniform bool submergedView;
@@ -88,7 +87,7 @@ uniform bool reflectionCapture;
 uniform vec4 reflectionClip;
 uniform vec4 reflectionPlane0;
 uniform vec4 reflectionPlane1;
-uniform sampler2D reflectionMap;
+uniform sampler2D surfaceAuxiliaryMap;
 uniform int reflectionCount;
 uniform mat4 viewProjection;
 uniform float reflectionRange;
@@ -96,11 +95,9 @@ uniform float reflectionTolerance;
 uniform mat4 shadowMatrix;
 uniform mat4 localShadowMatrix;
 uniform mat4 nearShadowMatrix;
-uniform sampler2DShadow shadowMap;
-uniform sampler2DShadow localShadowMap;
-uniform sampler2DShadow nearShadowMap;
-uniform sampler2D localDepthMap;
-uniform sampler2D nearDepthMap;
+uniform ivec3 regionalShadowTile;
+uniform ivec3 localShadowTile;
+uniform ivec3 nearShadowTile;
 uniform vec2 regionalShadowSpan;
 uniform vec2 localShadowSpan;
 uniform float nearShadowWidth;
@@ -111,6 +108,7 @@ flat in vec2 rotation;
 out vec4 colour;
 uniform vec3 eye;
 uniform vec3 sun;
+uniform vec3 skySun;
 uniform float sunHalfAngleRad = kSunHalfAngleRad;
 uniform vec3 moonDirection;
 uniform float moonHalfAngleRad;
@@ -124,7 +122,7 @@ uniform float metalness;
 uniform float diffuseTransmission;
 uniform vec3 backfaceReflectance;
 uniform vec3 skyIrradiance[9];
-uniform sampler2D skyRadiance;
+uniform sampler2DArray waterSky;
 uniform sampler2D skySpecularMap;
 uniform sampler2D skyBrdf;
 uniform bool linearOutput;
@@ -215,11 +213,11 @@ const vec2 penumbraSamples[16] = vec2[16](
   vec2(-0.7647459, -0.4431859), vec2(0.8971340, -0.1972324),
   vec2(-0.5475069, 0.7787722), vec2(-0.1264868, -0.9760897));
 
-float localDepthVisibility(sampler2DShadow depthMap, sampler2D rawDepth, vec3 uv,
+float localDepthVisibility(ivec3 tile, vec3 uv,
                            vec2 span, mat4 projection, vec3 normal, float slope) {
-  float texel = span.x / float(textureSize(depthMap, 0).x);
+  float texel = span.x / float(tile.z);
   float bias = texel * (.5 + .8 * slope) / span.y;
-  float base = texture(depthMap, vec3(uv.xy, uv.z - bias));
+  float base = compareShadowDepth(tile, vec3(uv.xy, uv.z - bias));
   float facing = dot(normal, sun);
   if (abs(facing) < .1)
     return base;
@@ -236,7 +234,7 @@ float localDepthVisibility(sampler2DShadow depthMap, sampler2D rawDepth, vec3 uv
   for (int i = -1; i < penumbraSamples.length(); ++i) {
     vec2 offset = i < 0 ? vec2(0.) : penumbraSamples[i] * searchRadius;
     float receiver = uv.z + dot(receiverPlane, offset);
-    float gap = receiver - texture(rawDepth, uv.xy + offset).r;
+    float gap = receiver - shadowDepthAt(tile, uv.xy + offset);
     if (gap > bias) {
       totalGap += min(kLocalBlockerReachM, gap * span.y);
       ++blockers;
@@ -252,7 +250,7 @@ float localDepthVisibility(sampler2DShadow depthMap, sampler2D rawDepth, vec3 uv
   for (int i = 0; i < penumbraSamples.length(); ++i) {
     vec2 offset = penumbraSamples[i] * (radius / span.x);
     float receiver = uv.z + dot(receiverPlane, offset) - bias;
-    visibility += texture(depthMap, vec3(uv.xy + offset, receiver));
+    visibility += compareShadowDepth(tile, vec3(uv.xy + offset, receiver));
   }
   return visibility / float(penumbraSamples.length());
 }
@@ -269,14 +267,15 @@ float sunVisibility(vec3 position, vec3 normal) {
   float outsideVisibility = 1.;
   if (all(greaterThan(regionalUV, vec3(0.))) && all(lessThan(regionalUV, vec3(1.)))) {
     if (localWeight < 1.) {
-      float texel = regionalShadowSpan.x / float(textureSize(shadowMap, 0).x);
+      float texel = regionalShadowSpan.x / float(regionalShadowTile.z);
       float bias = (.30 + 1.45 * texel * slope) / regionalShadowSpan.y;
-      regionalVisibility = texture(shadowMap, vec3(regionalUV.xy, regionalUV.z - bias));
+      regionalVisibility = compareShadowDepth(regionalShadowTile,
+                                             vec3(regionalUV.xy, regionalUV.z - bias));
     }
     if (localWeight > 0.) {
       // Keep regional occluders on the sunward side of the local map's near plane.
       float localNear = regionalUV.z - localUV.z * localShadowSpan.y / regionalShadowSpan.y;
-      outsideVisibility = texture(shadowMap, vec3(regionalUV.xy, localNear));
+      outsideVisibility = compareShadowDepth(regionalShadowTile, vec3(regionalUV.xy, localNear));
     }
   }
   if (localWeight == 0.)
@@ -284,19 +283,21 @@ float sunVisibility(vec3 position, vec3 normal) {
   vec3 nearUV = (nearShadowMatrix * worldPoint).xyz * .5 + .5;
   float nearWeight = shadowWeight(nearUV);
   float localVisibility = nearWeight < 1.
-    ? localDepthVisibility(localShadowMap, localDepthMap, localUV, localShadowSpan,
+    ? localDepthVisibility(localShadowTile, localUV, localShadowSpan,
                            localShadowMatrix, normal, slope) : 1.;
   if (nearWeight > 0.) {
     vec2 nearSpan = vec2(nearShadowWidth, localShadowSpan.y);
-    float nearVisibility = localDepthVisibility(nearShadowMap, nearDepthMap, nearUV,
+    float nearVisibility = localDepthVisibility(nearShadowTile, nearUV,
                                                 nearSpan, nearShadowMatrix, normal, slope);
     localVisibility = mix(localVisibility, nearVisibility, nearWeight);
   }
   return mix(regionalVisibility, localVisibility * outsideVisibility, localWeight);
 }
 
-vec3 reflectedEnvironment(vec3 ray, vec3 flatRay, float lunarVisibility) {
-  vec3 sky = archivedSky(skyRadiance, ray);
+vec3 reflectedEnvironment(vec3 ray, vec3 flatRay, float lunarVisibility, float unresolved) {
+  vec2 skyUV = archivedSkyUV(ray);
+  vec3 sky = mix(textureLod(waterSky, vec3(skyUV, 0.), 0.).rgb,
+                 textureLod(waterSky, vec3(skyUV, 1.), 0.).rgb, unresolved);
   sky += moonReflectionRadiance * lunarVisibility *
          smoothstep(moonReflectionEdge.x, moonReflectionEdge.y, dot(ray, moonDirection));
   float distance = length(point.xy - eye.xy);
@@ -318,18 +319,18 @@ vec3 reflectedEnvironment(vec3 ray, vec3 flatRay, float lunarVisibility) {
               -maxReflectionShift, maxReflectionShift);
   if (any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.))))
     return sky;
-  vec2 extent = vec2(textureSize(reflectionMap,0));
+  vec2 extent = vec2(textureSize(surfaceAuxiliaryMap,0));
   float height = extent.y / float(reflectionCount);
   float first = float(layer) * height;
   vec2 centre = vec2(uv.x*extent.x, uv.y*height+first);
   vec2 lo = vec2(.5, first+.5);
   vec2 hi = vec2(extent.x-.5, first+height-.5);
   float blur = max(1., 14.*surface.a);
-  vec4 scene = .4 * texture(reflectionMap,clamp(centre,lo,hi)/extent);
-  scene += .15 * texture(reflectionMap,clamp(centre+vec2(blur,0.),lo,hi)/extent);
-  scene += .15 * texture(reflectionMap,clamp(centre-vec2(blur,0.),lo,hi)/extent);
-  scene += .15 * texture(reflectionMap,clamp(centre+vec2(0.,blur),lo,hi)/extent);
-  scene += .15 * texture(reflectionMap,clamp(centre-vec2(0.,blur),lo,hi)/extent);
+  vec4 scene = .4 * texture(surfaceAuxiliaryMap,clamp(centre,lo,hi)/extent);
+  scene += .15 * texture(surfaceAuxiliaryMap,clamp(centre+vec2(blur,0.),lo,hi)/extent);
+  scene += .15 * texture(surfaceAuxiliaryMap,clamp(centre-vec2(blur,0.),lo,hi)/extent);
+  scene += .15 * texture(surfaceAuxiliaryMap,clamp(centre+vec2(0.,blur),lo,hi)/extent);
+  scene += .15 * texture(surfaceAuxiliaryMap,clamp(centre-vec2(0.,blur),lo,hi)/extent);
   float weight = (1.-smoothstep(.8*reflectionRange,reflectionRange,distance)) *
                  (1.-smoothstep(.75*reflectionTolerance,reflectionTolerance,error[layer]));
   return weight*scene.rgb + sky * (1.-weight*scene.a);
@@ -345,16 +346,22 @@ float waterFresnel(float cosine, float iorRatio) {
   return .5 * (s * s + p * p);
 }
 
-vec3 waveNormal(vec3 base, vec3 view) {
+vec3 waveNormal(vec3 base, vec3 view, out float unresolved) {
   float incidence = max(abs(dot(base, view)), waterWaveFilter.z);
   float footprint = length(point-eye) * waterWaveFilter.w / incidence;
   vec2 gradient = vec2(0.);
+  float variance = 0.;
+  float lostVariance = 0.;
   for (int i=0; i<waterWaves.length(); ++i) {
     vec4 wave = waterWaves[i];
     float frequency = length(wave.xy);
     float weight = 1. - smoothstep(waterWaveFilter.x, waterWaveFilter.y, frequency * footprint);
     gradient += wave.xy * (wave.w * weight * cos(dot(wave.xy, point.xy) + wave.z));
+    float slope = frequency * wave.w;
+    variance += slope * slope;
+    lostVariance += (1. - weight * weight) * slope * slope;
   }
+  unresolved = variance > 0. ? lostVariance / variance : 0.;
   return normalize(base - sign(base.z) * vec3(gradient, 0.));
 }
 
@@ -396,8 +403,9 @@ void main(){
     if(dot(n,hasGroundBlend ? geometricNormal : view)<0.) n=-n;
     if(beddedOverlay) n=normalize(mix(geometricNormal,n,smoothstep(0.,1.,blendWeight)));
   }
+  float unresolvedWater = 0.;
   if (waterSurface)
-    n = waveNormal(n, view);
+    n = waveNormal(n, view, unresolvedWater);
   vec4 material=surface;
   if (!gl_FrontFacing)
     material.rgb=backfaceReflectance;
@@ -411,7 +419,7 @@ void main(){
       float distanceM=length(point.xy);
       if (distanceM < landscapeDetailFade.y) {
         vec2 fineUv=(point.xy-landscapeDetailTransform.xy)*landscapeDetailTransform.zw;
-        vec4 fine=texture(landscapeDetail,clamp(fineUv,vec2(0.),vec2(1.)));
+        vec4 fine=texture(surfaceAuxiliaryMap,clamp(fineUv,vec2(0.),vec2(1.)));
         coverage=mix(fine,coverage,smoothstep(landscapeDetailFade.x,landscapeDetailFade.y,distanceM));
       }
     }
@@ -472,7 +480,7 @@ void main(){
   if (terrainCoverMode==kHorizonCover && hasHorizonLandscape) {
     vec2 uv=(point.xy-horizonLandscapeTransform.xy)*horizonLandscapeTransform.zw;
     if (all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.)))) {
-      vec4 landscape=texture(horizonLandscape,uv);
+      vec4 landscape=texture(surfaceAuxiliaryMap,uv);
       material.rgb=material.rgb*(1.-landscape.a)+landscape.rgb;
     }
   }
@@ -506,10 +514,20 @@ void main(){
   }
   vec3 environment = mix(front, diffuseColour * diffuseSky(-n), diffuseTransmission);
   vec3 directSun = directSunRadiance;
-  if (cloudSunMapScale > 0. && point.z < cloudSunMapTopM) {
+  if (cloudSunMapScale > 0. && cloudSunMapBands > 0) {
     vec3 offset = point - cloudSunMapOrigin;
     vec2 projected = offset.xy - offset.z * sun.xy / max(sun.z, .01);
-    directSun *= texture(cloudSunMap, projected * cloudSunMapScale + .5).r;
+    vec3 transmission = texture(cloudSunMap, projected * cloudSunMapScale + .5).rgb;
+    for (int band=0; band<cloudSunMapBands; ++band) {
+      vec2 bounds = cloudSunMapBounds[band];
+      if (point.z >= bounds.y) continue;
+      if (cloudSunMapBands == 1 || point.z <= bounds.x)
+        directSun *= transmission[band];
+      else {
+        float remaining = (bounds.y - point.z) / (bounds.y - bounds.x);
+        directSun *= pow(max(1.e-30, transmission[band]), remaining);
+      }
+    }
   }
   vec3 solar = mix(reflected, transmitted, diffuseTransmission) * directSun *
                (shadowMoon ? 1. : visibility);
@@ -580,7 +598,8 @@ void main(){
     if (hasTransmission)
       bodyLight = transmittedScene(bodyLight, view, n, geometricNormal);
     vec3 flatRay = reflect(-view, geometricNormal);
-    light = mix(bodyLight, reflectedEnvironment(ray, flatRay, lunarVisibility), waterFresnel(dot(n, view), waterIor));
+    light = mix(bodyLight, reflectedEnvironment(ray, flatRay, lunarVisibility, unresolvedWater),
+                waterFresnel(dot(n, view), waterIor));
 #ifdef OUTSHINE_SPOTLIGHTS
     light += spotlightRadiance;
 #endif
@@ -592,7 +611,7 @@ void main(){
   vec3 transmission = segmentTransmission(veil, air, eyeKm, ray.z, distanceKm);
   ivec2 skySize = textureSize(skyView, 0);
   MediumUv hazeUv = skyViewAtmosphereSample(air.BottomRadiusKm, eyeKm,
-      SkyViewLook(ray.z, skyLightViewCos(ray, vec3(0., 0., 1.), sun)),
+      SkyViewLook(ray.z, skyLightViewCos(ray, vec3(0., 0., 1.), skySun)),
       MediumLutSize(float(skySize.x), float(skySize.y)));
   vec3 airlight = texture(skyView, vec2(hazeUv.U, hazeUv.V)).rgb *
                   (2.5 / 1.2) * solarIrradianceScale;

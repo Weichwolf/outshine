@@ -1263,6 +1263,23 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Primärquelle](https://doi.org/10.1007/s00585-998-0566-z) ·
   [PDF](atmosphere/space-weather/1998-auroral-belt-dst.pdf)
 
+- **A multiband map of the natural night sky brightness including Gaia and
+  Hipparcos integrated starlight**, Masana et al., 2021. Abschnitt 6 und
+  Tabelle 4 liefern die Geometrie der Emissionsschicht und die mittlere
+  Helligkeit im V-Band für #1965. Die Modellwerte schwanken mit Sonnenaktivität
+  und Messort. Die Referenz nutzt einen repräsentativen Pegel.
+  [Primärquelle](https://doi.org/10.1093/mnras/staa4005) ·
+  [Autorenfassung](https://arxiv.org/abs/2101.01500)
+
+- **PALACE v1.0: Paranal Airglow Line And Continuum Emission model**, Noll et al.,
+  2025. Das veröffentlichte Testspektrum liefert eine repräsentative RGB-Farbe
+  für die Emissionsschicht in #1965. Paranal ist der Messstandort. Die
+  wellenlängen- und höhenabhängigen Veränderungen gehen als mittlere Farbe
+  in die Referenz ein.
+  [Primärquelle](https://doi.org/10.5194/gmd-18-4353-2025) ·
+  [PDF](atmosphere/space-weather/2025-paranal-airglow.pdf) ·
+  [Testspektrum](https://doi.org/10.5281/zenodo.14064022)
+
 - **High temporal- and spatial-resolution photographs of the “Christmas”
   red-green auroras taken over Germany during a main phase of the 10–11 May
   2024 superstorm**, Tsurutani et al., 2026. Die datierten Beobachtungen

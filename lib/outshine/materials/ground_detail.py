@@ -25,6 +25,7 @@ from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
 from outshine.materials.leaf_litter import bake_litter
 from outshine.materials.meadow_material import MEADOW_TILE_M, bake_meadow
+from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.evaporite import (
     EVAPORITE_GROUND,
     EVAPORITE_PATH,
@@ -116,6 +117,8 @@ DETAIL_SCALES = {
     VOLCANIC_GRAVEL_DETAIL: (3.92, 34.7, 0.028),
     PAHOEHOE_DETAIL: (4.20, 42.9, 0.102),
     "sidewalk concrete": (2.67, 33.2, 0.012),
+    "vault brick": (2.56, 23.0, 0.007),
+    "limestone ashlar": (3.60, 23.0, 0.006),
     BED_MATERIAL: (0.81, 17.9, 0.009),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
     "terrazzo": (1.28, 17.0, 0.004),
@@ -188,8 +191,13 @@ SURFACE_DETAIL = {
     SALT_ROAD: SALT_ROAD,
     SAND_ACCESS: TREAD_DETAIL,
     "paving": "stone",
+    "non-slip steel plate": "non-slip steel plate",
     "bridge deck": "concrete",
+    "bridge limestone": "limestone ashlar",
+    "balustrade limestone": "concrete",
     "retaining wall": "concrete",
+    "arch sandstone": SANDSTONE_DETAIL,
+    "vault brick": "vault brick",
     "tunnel concrete": "concrete",
     "station terrazzo": "terrazzo",
     "platform tactile": "tactile pavers",
@@ -264,6 +272,7 @@ SURFACE_DETAIL = {
     "needle crown": CROWN_DETAIL,
     f"{REDCEDAR} crown": CROWN_DETAIL,
     "grass": "grass",
+    GRASS_BANK: "grass",
     "mangrove margin": "grass",
     "meadow": MEADOW_DETAIL,
     "green crop": "grass",
@@ -421,8 +430,7 @@ def regional_canopy(rng):
     return tint, roughness, height, macro
 
 
-def stone_setts(rng, grain):
-    rows_per_tile, columns_per_tile = 20, 12
+def masonry_bond(rng, grain, rows_per_tile, columns_per_tile, *, joint_scale=1.0):
     y, x = np.indices((SIZE, SIZE), dtype=np.float32)
     y *= rows_per_tile / SIZE
     x *= columns_per_tile / SIZE
@@ -432,7 +440,7 @@ def stone_setts(rng, grain):
     x += 0.5 * (rows & 1) + row_shift[rows] + 0.055 * noise(rng, 9)
     ix, iy = np.floor(x).astype(int), np.floor(y).astype(int)
     edge = np.minimum.reduce([x - ix, y - iy, 1 - x + ix, 1 - y + iy])
-    face = np.clip((edge - 0.025) / 0.05, 0, 1)
+    face = np.clip((edge - 0.025 * joint_scale) / (0.05 * joint_scale), 0, 1)
     stones = rng.uniform(-1, 1, (rows_per_tile, columns_per_tile))[
         iy % rows_per_tile, ix % columns_per_tile
     ]
@@ -826,7 +834,14 @@ def ground_detail(name):
         SALT_ROAD,
         CYPRESS_LITTER,
         SERRA_SANDSTONE_DETAIL,
+        "vault brick",
+        "non-slip steel plate",
+        "limestone ashlar",
     ).index(name)
+    # These materials were introduced independently with committed seeds.
+    seed = {"vault brick": 55, "non-slip steel plate": 56, "limestone ashlar": 57}.get(
+        name, seed
+    )
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
     macro = 0.5 + 0.15 * patches
@@ -848,7 +863,18 @@ def ground_detail(name):
     elif name == SALT_ROAD:
         tint, roughness, height, macro = salt_road(rng, fine, grain, patches)
     elif name == "stone":
-        tint, roughness, height = stone_setts(rng, fine)
+        tint, roughness, height = masonry_bond(rng, fine, 20, 12)
+    elif name == "vault brick":
+        tint, roughness, height = masonry_bond(rng, fine, 32, 12)
+    elif name == "limestone ashlar":
+        tint, roughness, height = masonry_bond(rng, fine, 8, 4, joint_scale=0.30)
+        tint = 0.38 + 0.62 * tint
+        height *= 0.70
+    elif name == "non-slip steel plate":
+        grit = np.clip(0.65 * fine + 0.35 * grain - 0.2, 0, 1.4)
+        tint = 0.97 + 0.06 * grit + 0.027 * patches
+        roughness = 0.67 + 0.08 * grit + 0.018 * patches
+        height = 0.00036 * grit
     elif name == "concrete":
         pits = np.maximum(-fine - 1.35, 0)
         tint = 1 - 0.12 * pits + 0.045 * grain

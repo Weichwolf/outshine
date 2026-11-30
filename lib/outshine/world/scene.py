@@ -27,7 +27,9 @@ from outshine.materials.cypress_litter import (
 )
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.rendering.solar import solar_disk_transport
 from outshine.rendering.spotlights import Spotlight
+from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.evaporite import (
     EVAPORITE_BLENDS,
     EVAPORITE_PATH,
@@ -267,7 +269,7 @@ from outshine.water.water_bed import (
 )
 from outshine.water.water_surface import water_bodies
 from outshine.water.waves import water_waves
-from outshine.weather.air_profile import aerosol_extinction, direct_sun_transmission
+from outshine.weather.air_profile import aerosol_extinction
 from outshine.weather.cloud_profile import (
     cloud_base_km,
     cloud_profile,
@@ -484,6 +486,8 @@ class ReferenceScene:
             buried_rails=config.get("buried_rails", ()),
             suspension_designs=config.get("suspension_designs", ()),
             transport_attributes=config.get("transport_attributes", ()),
+            water_bridge_profiles=config.get("water_bridge_profiles", ()),
+            masonry_vaults=config.get("masonry_vaults", ()),
         )
         domain = shapely.box(-250, -250, 250, 250)
         self.viaducts = local_viaducts(
@@ -505,7 +509,11 @@ class ReferenceScene:
         )
         crossings = list(
             plan_water_crossings(
-                self.source.features, domain, water, self.source.covered_height
+                self.source.features,
+                domain,
+                water,
+                self.source.covered_height,
+                profiles=self.source.water_bridge_profiles,
             )
         )
         spans = [
@@ -937,6 +945,9 @@ class ReferenceScene:
             self.canopy_seed,
             self.weather,
             place.get("water_wind", config.get("water_wind")),
+            observed_wind=(weather_state.wind_east_m_s, weather_state.wind_north_m_s)
+            if weather_state is not None
+            else None,
         )
         self.aerosol_extinction = (
             aerosol_extinction(self.weather)
@@ -1023,8 +1034,11 @@ class ReferenceScene:
                         weather_state.snowfall_cm_h,
                     )
                 )
-        self.direct_sun_transmission = direct_sun_transmission(
-            z + self.source.datum, self.sun[2], self.aerosol_extinction
+        self.solar_disk = solar_disk_transport(
+            self.sun,
+            self.celestial.sun.angular_radius_rad,
+            z + self.source.datum,
+            self.aerosol_extinction,
         )
 
     @cached_property
@@ -1040,6 +1054,7 @@ class ReferenceScene:
             "outcrops": self.bed_outcrops,
             "reefs": self.surveyed_reefs,
             "seed": self.canopy_seed,
+            "water_surface": self.local.get("water"),
         }
         if self.submerged is not None:
             return tuple(inferred_beds(self.source, self.water_plan, domain, **options))
@@ -1744,6 +1759,13 @@ class ReferenceScene:
                 if shoulder.any():
                     yield material, vertices, faces[shoulder]
                     faces = faces[~shoulder]
+        if (
+            base == "grass"
+            and self.summit_atlas is None
+            and self.local.grass_bank is not None
+        ):
+            yield from self.local.grass_bank.surfaces(vertices, faces)
+            return
         yield from summit_surfaces(
             self.summit_atlas, self.source, base, vertices, faces
         )
@@ -1919,13 +1941,16 @@ class ReferenceScene:
             self.weather_state.snow_depth_m if self.weather_state is not None else 0.0
         )
         if "grass" in self.local:
+            grass = self.local["grass"]
+            bank = self.local.grass_bank
             yield from blades(
-                self.local["grass"],
+                grass,
                 self.source,
                 self.eye,
                 seed,
                 exclude=exclude,
                 snow_depth_m=snow_depth,
+                density=bank.density(grass) if bank is not None else None,
             )
         if "meadow" in self.local:
             yield from meadow_cover(
@@ -2059,6 +2084,8 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name == GRASS_BANK:
+            return self.local.grass_bank.weights(len(vertices))
         if name == FOREST_ROADSIDE:
             return self.forest_roadside_blend
         if name in MAQUIS_SURFACES.values() or name in MAQUIS_FLOORS.values():

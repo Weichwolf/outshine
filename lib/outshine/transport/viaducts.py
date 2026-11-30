@@ -32,6 +32,7 @@ from outshine.transport.bridges import (
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.transport.road_grades import carriageway_width
+from outshine.transport.suspension_bridges import suspension_deck_plane
 from outshine.transport.viaduct_tracks import (
     ViaductTrack,
     draw_viaduct_tracks,
@@ -78,6 +79,7 @@ class Viaduct:
     shore_approaches: tuple = ()
     outline_id: int | None = None
     concrete_approach: shapely.Geometry = field(default_factory=shapely.Polygon)
+    prescribed_profile: bool = False
 
     @cached_property
     def gradient(self):
@@ -387,6 +389,7 @@ def _fit_stacked_crossing(
     domain,
     minimum_soffit,
     rail_courses,
+    deck_plane=None,
 ):
     local = footprint.intersection(domain)
     wet = local.intersection(water)
@@ -424,29 +427,28 @@ def _fit_stacked_crossing(
         or track.axis.intersection(waterway).length >= 2 * BALLAST_WIDTH
     )
     separation = carried_clearance(tracks) + SLAB_DEPTH + 0.15
-    ground = wet if has_water else local
-    heights = height(shapely.get_coordinates(shapely.segmentize(ground, 8.0)))
-    if not len(heights) or not np.isfinite(heights).all():
-        return ()
     transverse = direction[::-1] * [-1, 1]
-    ferry_widths = (
-        np.ptp(shapely.get_coordinates(part) @ transverse)
+    ferry_parts = tuple(
+        part
         for route in ferries
         for part in shapely.get_parts(route.intersection(waterway))
         if part.geom_type == "LineString" and not part.is_empty
     )
-    air_draft = (
-        max(WATERWAY_HEADROOM_M, max(ferry_widths, default=0.0)) if has_water else 0.0
+    obstacles = clearance_surfaces(local, direction, (first, last), lower, ())
+    base = _stacked_deck_base(
+        origin,
+        wet,
+        local,
+        transverse,
+        ferry_parts,
+        height,
+        minimum_soffit,
+        obstacles,
+        deck_plane,
     )
-    low = max(float(heights.max() + air_draft), minimum_soffit)
-    for _, points, clearance in clearance_surfaces(
-        local, direction, (first, last), lower, ()
-    ):
-        z = height(points)
-        if not np.isfinite(z).all():
-            return ()
-        low = max(low, float(z.max() + clearance))
-    base = low + SLAB_DEPTH + 0.15
+    if base is None:
+        return ()
+    gradient = np.zeros(2) if deck_plane is None else deck_plane[1]
     result = []
     for level, lift in ((layer, 0.0), (above, separation)):
         rows, pavement = levels[level]
@@ -474,15 +476,64 @@ def _fit_stacked_crossing(
                 direction,
                 length,
                 base + lift,
-                0.0,
+                float(gradient @ direction),
                 walks,
                 supports=(),
+                cross_grade=float(gradient @ transverse),
                 tracks=tracks if level == layer else (),
                 lane_space=pavement,
                 stack_spacing=lift,
+                prescribed_profile=deck_plane is not None,
             )
         )
     return tuple(result)
+
+
+def _stacked_deck_base(
+    origin, wet, local, transverse, ferries, height, minimum, obstacles, plane
+):
+    wet_samples = shapely.get_coordinates(shapely.segmentize(wet, 8.0))
+    if plane is not None:
+        intercept, gradient = plane
+        demands = [*obstacles]
+        if len(wet_samples):
+            demands.append((wet, wet_samples, WATERWAY_HEADROOM_M))
+        for _, points, clearance in demands:
+            if not np.all(
+                intercept + points @ gradient - SLAB_DEPTH
+                >= height(points) + clearance - 1e-6
+            ):
+                return None
+        navigation = shapely.get_coordinates(ferries)
+        if (
+            len(navigation)
+            and np.min(intercept + navigation @ gradient - SLAB_DEPTH) < minimum - 1e-6
+        ):
+            return None
+        return intercept + origin @ gradient
+    samples = (
+        wet_samples
+        if len(wet_samples)
+        else shapely.get_coordinates(shapely.segmentize(local, 8.0))
+    )
+    elevations = height(samples)
+    if not len(elevations) or not np.isfinite(elevations).all():
+        return None
+    ferry_widths = (
+        np.ptp(shapely.get_coordinates(part) @ transverse) for part in ferries
+    )
+    air_draft = (
+        max(WATERWAY_HEADROOM_M, max(ferry_widths, default=0.0))
+        if len(wet_samples)
+        else 0.0
+    )
+    low = max(float(elevations.max() + air_draft), minimum)
+    for _, points, clearance in obstacles:
+        z = height(points)
+        if not np.isfinite(z).all():
+            return None
+        low = max(low, float(z.max() + clearance))
+    return low + SLAB_DEPTH + 0.15
 
 
 def _shared_bridge_outlines(outlines, domain, designs):
@@ -624,6 +675,7 @@ def local_viaducts(
             domain,
             minimum_soffit,
             tracks,
+            suspension_deck_plane(design, project, datum),
         )
         if stack:
             supports = _approach_piers(spans, features, water, domain, layer, project)

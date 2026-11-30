@@ -236,7 +236,7 @@ def _enters_bridge_outline(current, following, layer, outline, position):
     return crossing.geom_type == "Point" and not crossing.is_empty
 
 
-def _feeder_walk(portal, next_nodes, layer, outline, position):
+def _feeder_walk(portal, next_nodes, reaches_deck):
     pending = [((portal.structure,), False)]
     selected = None
     for _ in range(128):
@@ -255,7 +255,7 @@ def _feeder_walk(portal, next_nodes, layer, outline, position):
         branched |= len(choices) > 1
         for following in choices:
             route = (*nodes, following)
-            if _enters_bridge_outline(current, following, layer, outline, position):
+            if reaches_deck(current, following):
                 if selected is not None:
                     return None
                 selected = (current, following), route, branched
@@ -280,17 +280,25 @@ def _bridge_motor_edges(graph):
     return tags
 
 
-def mapped_bridge_feeders(graph, project, approaches, layer, outline):
+def _bridge_movements(graph):
     outgoing, incoming = defaultdict(set), defaultdict(set)
     for a, b in graph.connections("motor"):
         if a.domain[2] == b.domain[2] == "bridge":
             outgoing[a].add(b)
             incoming[b].add(a)
+    return outgoing, incoming
+
+
+def mapped_bridge_feeders(graph, project, approaches, layer, outline):
+    outgoing, incoming = _bridge_movements(graph)
     tags = _bridge_motor_edges(graph)
 
     @cache
     def position(node):
         return project(*geography(node.point))[0]
+
+    def reaches_deck(current, following):
+        return _enters_bridge_outline(current, following, layer, outline, position)
 
     groups = defaultdict(list)
     exits_from_forks = set()
@@ -308,7 +316,7 @@ def mapped_bridge_feeders(graph, project, approaches, layer, outline):
         ):
             if "motor" not in modes:
                 continue
-            route = _feeder_walk(portal, edges, layer, outline, position)
+            route = _feeder_walk(portal, edges, reaches_deck)
             if route is None:
                 continue
             joint, nodes, branched = route

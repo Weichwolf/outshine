@@ -14,6 +14,7 @@ from scipy.sparse import csc_matrix, diags, triu, vstack
 from outshine.buildings.structures import suppressed
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import (
     carriageway_material,
     indexed_surface_elevations,
@@ -164,36 +165,28 @@ def _patch_contacts(index, xy, faces, area):
     return points, _contact_matrix(xy, faces, face[owner], points)
 
 
-def surface_overlay(surface, other, area):
-    first = shapely.polygons(surface.vertices[surface.triangles, :2])
-    second = shapely.polygons(other.vertices[other.triangles, :2])
-    i, j = shapely.STRtree(first).query(second, "intersects")
-    shared = shapely.intersection(shapely.intersection(second[i], first[j]), area)
-    valid = shapely.area(shared) > 1e-9
-    xy, owner = shapely.get_coordinates(shared[valid], return_index=True)
-    return xy, j[valid][owner], i[valid][owner]
-
-
-def face_height(surface, faces, xy):
-    triangle = surface.vertices[surface.triangles[faces]]
-    return (triangle_weights(triangle[:, :, :2], xy) * triangle[:, :, 2]).sum(axis=1)
-
-
 def _floor_constraints(
-    surface, ground, anchors, lower, water, source, slab_depth, clearance_floors
+    surface,
+    ground,
+    anchors,
+    lower,
+    water,
+    source,
+    slab_depth,
+    clearance_floors,
+    *,
+    terrain_relief_m=0.0,
 ):
     xy, faces = surface.vertices[:, :2], surface.triangles
     panels = shapely.polygons(xy[faces])
     index = shapely.STRtree(panels)
     floor, base = ground.index.query(panels, "intersects")
-    points, owner = shapely.get_coordinates(
-        shapely.intersection(panels[floor], ground.index.geometries[base]),
-        return_index=True,
-    )
+    ground_overlay = shapely.intersection(panels[floor], ground.index.geometries[base])
+    points, owner = shapely.get_coordinates(ground_overlay, return_index=True)
     reach = shapely.distance(shapely.points(points), anchors)
     allowance = 0.105 * np.clip(1 - reach / PORTAL_GRADING_REACH_M, 0, 1)
     systems = [_contact_matrix(xy, faces, floor[owner], points)]
-    thresholds = [ground.height(points) + 0.025 - allowance]
+    thresholds = [ground.height(points) + 0.025 - allowance - terrain_relief_m]
     prior = surface.vertices[:, 2].copy()
     for body, area in water:
         probes, equations = _patch_contacts(index, xy, faces, area)
@@ -203,10 +196,22 @@ def _floor_constraints(
         distance = shapely.distance(shapely.points(xy), area)
         span = float(np.median(water_z)) + CHANNEL_CLEARANCE_M + slab_depth + 3.1
         prior = np.maximum(prior, span - 0.055 * distance)
+    ground_index = shapely.STRtree(ground_overlay) if lower else None
     for area, clearance, _ in lower:
         probes, equations = _patch_contacts(index, xy, faces, area)
-        systems.append(equations)
-        thresholds.append(ground.height(probes) + clearance + slab_depth + 0.15)
+        contacts = ground_index.query(area, "intersects")
+        breaks, owner = shapely.get_coordinates(
+            shapely.intersection(ground_overlay[contacts], area), return_index=True
+        )
+        systems.extend(
+            (equations, _contact_matrix(xy, faces, floor[contacts[owner]], breaks))
+        )
+        thresholds.append(
+            ground.height(np.concatenate((probes, breaks)))
+            + clearance
+            + slab_depth
+            + 0.15
+        )
     for carried, area, clearance in clearance_floors:
         if not area.intersects(shapely.box(*np.r_[xy.min(axis=0), xy.max(axis=0)])):
             continue
@@ -434,6 +439,7 @@ def _bridge_surface_problem(
     slab_depth=SLAB_DEPTH,
     clearance_floors=(),
     bounded_corridors=(),
+    terrain_relief_m=0.0,
 ):
     xy, faces = surface.vertices[:, :2], surface.triangles
     anchor = shapely.union_all(anchor_edges)
@@ -444,7 +450,15 @@ def _bridge_surface_problem(
     ):
         return None
     panels, target, floor, minimum = _floor_constraints(
-        surface, ground, anchor, lower, water, source, slab_depth, clearance_floors
+        surface,
+        ground,
+        anchor,
+        lower,
+        water,
+        source,
+        slab_depth,
+        clearance_floors,
+        terrain_relief_m=terrain_relief_m,
     )
     coefficients = _gradient_weights(xy, faces)
     centres = xy[faces].mean(axis=1)

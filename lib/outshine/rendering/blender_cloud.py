@@ -19,13 +19,15 @@ class CloudLighting:
     def __init__(self, world, sun, transmission):
         self.world = world
         self.sun = sun
-        height, width = transmission.shape
+        height, width = transmission.shape[:2]
         image = bpy.data.images.new(
             "Cloud transmission", width, height, float_buffer=True
         )
         image.colorspace_settings.name = "Non-Color"
         pixels = np.ones((height, width, 4), dtype="f4")
-        pixels[..., :3] = transmission[..., None]
+        pixels[..., :3] = (
+            transmission[..., None] if transmission.ndim == 2 else transmission
+        )
         image.pixels.foreach_set(pixels.ravel())
         self.image = image
 
@@ -35,7 +37,8 @@ class CloudLighting:
     def mix(self, tree, surface, *, ambient):
         world = self.world
         origin = world.clouds.sun_map_origin(world.eye, world.source.datum)
-        direction = world.sun[:2] / max(world.sun[2], 0.01)
+        beam = np.asarray(world.solar_disk.beam_direction)
+        direction = beam[:2] / max(beam[2], 0.01)
         scale = 1e-3 / (2 * SUN_MAP_RADIUS_KM)
 
         position = tree.nodes.new("ShaderNodeSeparateXYZ")
@@ -59,9 +62,30 @@ class CloudLighting:
         lookup = tree.nodes.new("CompositorNodeMapUV")
         tree.links.new(texture.outputs["Image"], lookup.inputs["Image"])
         tree.links.new(uv.outputs["Vector"], lookup.inputs["UV"])
-        top_m = world.clouds.layer[1] * 1000 - world.source.datum
-        above = math_node(tree, "GREATER_THAN", position.outputs["Z"], top_m)
-        transmission = math_node(tree, "MAXIMUM", lookup.outputs["Image"], above)
+        bounds = world.clouds.shadow_bounds(world.source.datum)
+        if len(bounds) == 1:
+            above = math_node(tree, "GREATER_THAN", position.outputs["Z"], bounds[0][1])
+            transmission = math_node(tree, "MAXIMUM", lookup.outputs["Image"], above)
+        else:
+            channels = tree.nodes.new("CompositorNodeSeparateColor")
+            tree.links.new(lookup.outputs["Image"], channels.inputs["Image"])
+            transmission = 1.0
+            for (bottom, top), channel in zip(
+                bounds, ("Red", "Green", "Blue"), strict=True
+            ):
+                height = position.outputs["Z"]
+                uplift = math_node(tree, "SUBTRACT", top, height)
+                fraction = math_node(tree, "MULTIPLY", uplift, 1 / (top - bottom))
+                fraction = math_node(
+                    tree, "MINIMUM", math_node(tree, "MAXIMUM", fraction, 0), 1
+                )
+                value = math_node(tree, "MAXIMUM", channels.outputs[channel], 1e-30)
+                transmission = math_node(
+                    tree,
+                    "MULTIPLY",
+                    transmission,
+                    math_node(tree, "POWER", value, fraction),
+                )
 
         indirect = tree.nodes.new("CompositorNodeImage")
         indirect.image = ambient

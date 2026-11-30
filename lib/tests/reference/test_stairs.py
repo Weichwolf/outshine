@@ -10,8 +10,11 @@ import shapely
 from outshine.buildings.escalators import DEFAULT_ESCALATOR_PROFILE, draw_escalator
 from outshine.buildings.indoor_route import draw_indoor_route, fit_indoor_route
 from outshine.buildings.indoor_stairs import plan_indoor_escalators, plan_indoor_stairs
+from outshine.contracts import Mesh
+from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.transport.bridges import WaterCrossing, slab
 from outshine.transport.cycleway_approaches import covered_stairway
+from outshine.transport.stair_guards import draw_stair_guards
 from outshine.transport.stairs import (
     draw_suspended_stair,
     fit_counted_stairway,
@@ -38,6 +41,36 @@ def chicago_indoor_fixture():
 
 
 class StairwayTest(unittest.TestCase):
+    def test_stair_guards_keep_an_adjacent_walking_corridor_clear(self):
+        axis = LineString([(0, 0), (8, 0)])
+        stair = fit_counted_stairway(axis, 1.8, (0.0, 1.8), 10)
+        triangles = np.array([[0, 1, 2], [0, 2, 3]])
+
+        def guards(footprint, bed):
+            xy = np.asarray(footprint.exterior.coords)[:4]
+            surface = Mesh(np.c_[xy, np.full(len(xy), bed)], triangles)
+            walk = SimpleNamespace(
+                footprint=footprint, surface=SimpleNamespace(mesh=surface)
+            )
+            mesh = Meshes()
+            draw_stair_guards(mesh, [stair], [], keep_clear=(walk,), headroom=2.6)
+            clearance = ClearanceCut(surface.vertices[triangles], 2.6)
+            self.assertFalse(
+                any(clearance.intersects_surface(*parts) for parts in mesh.values())
+            )
+            return mesh
+
+        side = box(-1, 0.76, 9, 2.56)
+        close, above = guards(side, 0.4), guards(side, 4.0)
+        self.assertIn("stair limestone", above)
+        self.assertNotIn("stair limestone", close)
+        self.assertNotIn("stair limestone", guards(box(-1, 0.59, 0.11, 2.56), 0.4))
+        vertices = np.asarray(close["painted iron"][0])
+        for sign in (-1, 1):
+            rail = vertices[sign * vertices[:, 1] > 0]
+            self.assertGreater(np.ptp(rail[:, 0]), 7.5)
+            self.assertGreater(np.ptp(rail[:, 2]), 1.0)
+
     def test_counted_stair_fits_the_goings_between_risers_at_the_exact_limit(self):
         length = 6 * 0.28
         axis = LineString([(0, 0), (length, 0)])

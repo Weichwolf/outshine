@@ -5,22 +5,79 @@ from types import SimpleNamespace
 
 import numpy as np
 from outshine.rendering.sky_environment import (
+    AIRGLOW_TWILIGHT_END,
+    AIRGLOW_TWILIGHT_START,
     CLOUD_ENVIRONMENT_SIZE,
     SKY_ENVIRONMENT_SIZE,
+    V_LUMA,
+    SkyEnvironment,
+    airglow_profile,
     diffuse_coefficients,
     load_environment,
     sample_radiance,
     save_environment,
+    scene_sky_radiance,
+    sky_brightness_radiance,
 )
+from outshine.rendering.solar import solar_disk_transport
 from outshine.weather.air_profile import (
     AEROSOL_HEIGHT_KM,
     aerosol_extinction,
     direct_sun_transmission,
 )
-from outshine.weather.cloud_profile import SUN_MAP_SIZE, WIND_KM_S, cloud_profile
+from outshine.weather.cloud_profile import (
+    SUN_MAP_SIZE,
+    WIND_KM_S,
+    CloudBand,
+    CloudProfile,
+    cloud_profile,
+)
 
 
 class SkyEnvironmentTest(unittest.TestCase):
+    def test_airglow_zenith_calibration_and_twilight(self):
+        night = airglow_profile(360, 1000, 0, AIRGLOW_TWILIGHT_END)
+        at_zenith = float(night[-1] @ V_LUMA)
+        reference = sky_brightness_radiance(-2.5 * np.log10(165e-9 / 143.1685))
+        self.assertAlmostEqual(at_zenith / reference, 1, places=4)
+        self.assertGreater(night[215] @ V_LUMA, at_zenith)
+        np.testing.assert_equal(night[90], 0)
+        twilight = (AIRGLOW_TWILIGHT_END + AIRGLOW_TWILIGHT_START) * 0.5
+        np.testing.assert_allclose(
+            airglow_profile(360, 1000, 0, twilight), night * 0.5, rtol=1e-6, atol=0
+        )
+        np.testing.assert_equal(airglow_profile(360, 1000, 0, 0), 0)
+        haze = airglow_profile(360, 1000, 0.04, AIRGLOW_TWILIGHT_END)
+        self.assertLess(haze[215] @ V_LUMA, night[215] @ V_LUMA)
+
+    def test_airglow_uses_angular_cloud_transmission_before_brightness_floor(self):
+        radiance = np.zeros((4, 2, 3), dtype="f4")
+        cloud = np.broadcast_to(
+            np.array([0.0, 0.25], dtype="f4")[None, :, None], (4, 2, 1)
+        )
+        environment = SkyEnvironment(radiance, 0.0, cloud_transmission=cloud)
+        world = SimpleNamespace(
+            sun=(0, 0, -1),
+            clouds=True,
+            aerosol_extinction=0,
+            eye=(0, 0, 0),
+            source=SimpleNamespace(datum=1000),
+        )
+        profile = airglow_profile(4, 1000, 0, -1)
+        result = scene_sky_radiance(environment, world, {})
+        np.testing.assert_array_equal(result[:, 0], radiance[:, 0])
+        np.testing.assert_array_equal(result[:, 1], profile * 0.25)
+        np.testing.assert_array_equal(
+            scene_sky_radiance(environment, world, {"airglow_scale": 0}), radiance
+        )
+        legacy = SkyEnvironment(radiance, 0.0)
+        np.testing.assert_array_equal(scene_sky_radiance(legacy, world, {}), radiance)
+        floor = 21.0
+        raised = scene_sky_radiance(
+            environment, world, {"sky_brightness_mag_arcsec2": floor}
+        )
+        np.testing.assert_allclose(raised[2:] @ V_LUMA, sky_brightness_radiance(floor))
+
     def test_glazing_uses_scene_radiance_at_night(self):
         try:
             from outshine.rendering import glsl
@@ -49,12 +106,10 @@ class SkyEnvironmentTest(unittest.TestCase):
                 ("glassIor", 1.5),
                 ("surface", (0.0, 0.0, 0.0, 0.2)),
                 ("linearOutput", True),
-                ("shadowMap", 3),
-                ("localShadowMap", 6),
-                ("nearShadowMap", 9),
                 ("veil", 1),
                 ("skySpecularMap", 7),
                 ("skyBrdf", 8),
+                ("waterSky", 10),
             ):
                 program[name].value = value
             textures = []
@@ -77,7 +132,9 @@ class SkyEnvironmentTest(unittest.TestCase):
                 draw.vao.render(instances=1)
                 image = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
                 expected = np.array(rgb) * ((1.5 - 1) / (1.5 + 1)) ** 2
-                np.testing.assert_allclose(image.reshape(8, 8, 3)[4, 4], expected, rtol=1e-6)
+                np.testing.assert_allclose(
+                    image.reshape(8, 8, 3)[4, 4], expected, rtol=1e-6
+                )
             self.assertEqual(ctx.error, "GL_NO_ERROR")
             for resource in (target, *textures):
                 resource.release()
@@ -329,6 +386,90 @@ void main() {
         self.assertTrue(np.all(transparent > 100))
         np.testing.assert_allclose(partial - opaque, 0.27 * (transparent - opaque))
 
+    def test_solar_beam_integrates_the_limb_above_the_geometric_horizon(self):
+        eye_m, radius = 5.338, np.deg2rad(0.2666)
+        horizon = solar_disk_transport((0, 1, 0), radius, eye_m, 0.0).horizon
+        elevation = np.arcsin(horizon) - np.deg2rad(0.1)
+        sun = (0, np.cos(elevation), np.sin(elevation))
+        transport = solar_disk_transport(sun, radius, eye_m, 0.0)
+        self.assertEqual(direct_sun_transmission(eye_m, sun[2], 0.0), (0, 0, 0))
+        actual = np.dot(transport.transmission, (0.2126, 0.7152, 0.0722))
+        self.assertAlmostEqual(actual, 0.0127612, delta=0.000015)
+        self.assertGreater(transport.beam_direction[2], horizon)
+        self.assertAlmostEqual(np.linalg.norm(transport.beam_direction), 1)
+
+        dark = elevation - radius
+        self.assertIsNone(
+            solar_disk_transport(
+                (0, np.cos(dark), np.sin(dark)), radius, eye_m, 0.0
+            ).profile
+        )
+
+    def test_solar_camera_clips_at_the_observer_horizon(self):
+        try:
+            from outshine.rendering import glsl
+            from outshine.rendering.image import gl_context
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"OpenGL reference unavailable: {error}")
+
+        eye_m, radius = 5.338, np.deg2rad(0.2666)
+        horizon = solar_disk_transport((0, 1, 0), radius, eye_m, 0.0).horizon
+        elevation = np.arcsin(horizon) - np.deg2rad(0.1)
+        sun = np.array((0, np.cos(elevation), np.sin(elevation)))
+        world = SimpleNamespace(
+            exposure_ev=0.0,
+            submerged=None,
+            aerosol_extinction=0.0,
+            source=SimpleNamespace(datum=0.0),
+            eye=(0, 0, eye_m),
+            sun=sun,
+            look=sun,
+            celestial=SimpleNamespace(
+                sun=SimpleNamespace(angular_radius_rad=radius),
+                solar_irradiance_scale=1.0,
+            ),
+            clouds=None,
+        )
+        scale = np.tan(1.2 * radius)
+        with context as ctx:
+            image = ctx.simple_framebuffer((64, 64), components=4, dtype="f4")
+            archive = glsl.sky_radiance_texture(ctx, np.zeros((2, 4, 3), dtype="f4"))
+            air, sky, *_ = glsl.atmosphere(
+                ctx,
+                image,
+                world,
+                (scale, 0, 0),
+                (0, -sun[2] * scale, sun[1] * scale),
+                archive=archive,
+                linear=True,
+            )
+            pixels = np.frombuffer(image.read(components=3, dtype="f4"), dtype="f4")
+            disk = pixels.reshape((64, 64, 3))
+            np.testing.assert_array_equal(disk[:42], 0)
+            self.assertGreater(disk[49, 32, 0], 100)
+            np.testing.assert_array_equal(disk[-1], 0)
+            for resource in (air, sky, archive, image):
+                resource.release()
+
+    def test_glsl_solar_shadow_projection_uses_the_visible_limb(self):
+        try:
+            from outshine.rendering.glsl import shadow_projection
+        except ImportError as error:
+            self.skipTest(f"OpenGL reference unavailable: {error}")
+
+        elevation = -np.deg2rad(0.1)
+        sun = np.array((0, np.cos(elevation), np.sin(elevation)))
+        transport = solar_disk_transport(sun, np.deg2rad(0.2666), 0.0, 0.0)
+        world = SimpleNamespace(sun=sun, eye=np.zeros(3), look=np.array((0, 1, 0)))
+        projection = shadow_projection(
+            world, (100.0, 200.0), 0, direction=transport.beam_direction
+        )
+        np.testing.assert_allclose(
+            projection[:3, :3] @ transport.beam_direction, (0, 0, -0.01), atol=1e-14
+        )
+
     def test_cloud_layer_uses_the_same_highland_surface_sample_for_neighboring_cameras(
         self,
     ):
@@ -523,6 +664,88 @@ void main() {
             )
             with self.assertRaisesRegex(ValueError, "solar transmission map"):
                 load_environment(path, sun, eye, clouds=clouds)
+
+    def test_direct_cloud_probe_keeps_attenuation_above_the_receiver_per_band(self):
+        try:
+            from outshine.rendering import glsl
+            from outshine.rendering.image import gl_context
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"OpenGL reference unavailable: {error}")
+
+        with context as ctx:
+            fragment = (
+                "#version 410 core\n"
+                + glsl.shader(glsl.ROOT / "src/render/shaders/medium.glsl")
+                + glsl.shader(glsl.HERE / "clear_air.glsl")
+                + glsl.shader(glsl.HERE / "reference_cloud.glsl")
+                + """
+out vec4 colour;
+const float heights[4] = float[4](.2, 2., 5., 7.);
+void main() {
+  Medium air = referenceAir(0.);
+  float radius = air.BottomRadiusKm + heights[int(gl_FragCoord.x)];
+  colour = vec4(cloudSunBands(air, radius, vec3(0., 0., 1.), vec2(0.), 32), 1.);
+}
+"""
+            )
+            program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+            program["cloudKind"].value = 3
+            layers = np.array(
+                ((1, 1.5, 0.4, 2), (3, 4, 0.4, 1), (6, 6.8, 0.4, 0.5)), dtype="f4"
+            )
+            program["cloudLayers"].write(layers.tobytes())
+            program["cloudOvercastMix"].value = (1, 1, 1)
+            noise = ctx.texture3d(
+                (1, 1, 1),
+                3,
+                np.array((0.75, 0.5, 0.5), dtype="f4").tobytes(),
+                dtype="f4",
+            )
+            noise.use(0)
+            target = ctx.simple_framebuffer((4, 1), components=4, dtype="f4")
+            target.use()
+            quad = ctx.vertex_array(program, [])
+            quad.render(vertices=3)
+            values = np.frombuffer(
+                target.read(components=3, dtype="f4"), dtype="f4"
+            ).reshape(4, 3)
+            # Smoothstep profiles integrate to 0.70 across each band.
+            below = np.exp(-0.96 * 0.70 * (layers[:, 1] - layers[:, 0]) * layers[:, 3])
+            expected = np.where(np.arange(4)[:, None] <= np.arange(3), below, 1)
+            np.testing.assert_allclose(values, expected, atol=0.0015, rtol=0)
+            for resource in (quad, target, noise, program):
+                resource.release()
+
+    def test_layered_cloud_archive_requires_one_spatial_channel_per_band(self):
+        clouds = CloudProfile(
+            3,
+            tuple(CloudBand(height, height + 0.5, 0.4, 2, 0.5) for height in (1, 3, 6)),
+            (0, 0),
+            2083,
+        )
+        sun = (0, 0, 1)
+        radiance = np.zeros((*CLOUD_ENVIRONMENT_SIZE[::-1], 3), dtype="f4")
+        transmission = np.empty((SUN_MAP_SIZE, SUN_MAP_SIZE, 3), dtype="f4")
+        transmission[:] = (0.5, 0.6, 0.8)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "sky.npz"
+            save_environment(
+                path, radiance, sun, 100, clouds=clouds, cloud_sun_map=transmission
+            )
+            restored = load_environment(path, sun, 100, clouds=clouds)
+            np.testing.assert_array_equal(restored.cloud_sun_map, transmission)
+            save_environment(
+                path,
+                radiance,
+                sun,
+                100,
+                clouds=clouds,
+                cloud_sun_map=transmission[..., 0],
+            )
+            with self.assertRaisesRegex(ValueError, "solar transmission map"):
+                load_environment(path, sun, 100, clouds=clouds)
 
     def test_lunar_cloud_transmission_is_bound_to_the_archived_direction(self):
         clouds = cloud_profile("broken-cloud", 16.22, 48.24, (0, 0), 0, 2083)

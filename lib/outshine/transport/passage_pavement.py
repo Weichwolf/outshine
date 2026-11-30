@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.sampling import SurfaceSampler
+from outshine.geometry.surface_overlay import triangle_weights
 from outshine.terrain.ground_surface import terrain_triangles
 
 MAXIMUM_GRADE = 0.08
@@ -115,15 +116,6 @@ def section_strip(sections, lateral, height):
     xy = sections[:, :1] + delta * np.asarray(lateral)[..., None]
     z = np.broadcast_to(height, xy.shape[:2])
     return np.dstack((xy, z)).reshape(-1, 3), profile_triangles(len(xy), xy.shape[1])
-
-
-def triangle_weights(triangles, points):
-    a, b, c = triangles.transpose(1, 0, 2)
-    u, v, world = b - a, c - a, points - a
-    cross = lambda x, y: x[:, 0] * y[:, 1] - x[:, 1] * y[:, 0]
-    det = cross(u, v)
-    beta, gamma = cross(world, v) / det, cross(u, world) / det
-    return np.c_[1 - beta - gamma, beta, gamma]
 
 
 def pavement_ground_overlay(pavement, terrain):

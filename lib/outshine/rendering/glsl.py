@@ -51,16 +51,17 @@ from outshine.rendering.lunar import (
 )
 from outshine.rendering.pavement_rain import PAVEMENT_DRY, WET_ROUGHNESS, rain_surfaces
 from outshine.rendering.sky_environment import (
+    AIRGLOW_TWILIGHT_START,
     CLOUD_ENVIRONMENT_SIZE,
     REFERENCE_SOLAR_IRRADIANCE,
     SKY_ENVIRONMENT_SIZE,
-    apply_sky_brightness_floor,
     cloud_veil_radiance,
     diffuse_coefficients,
     environment_path,
     load_environment,
     sample_radiance,
     save_environment,
+    scene_sky_radiance,
     sky_brightness_radiance,
 )
 from outshine.rendering.snow import (
@@ -71,6 +72,7 @@ from outshine.rendering.snow import (
     snow_radiance,
     visible_snow,
 )
+from outshine.rendering.solar import solar_disk_transport
 from outshine.rendering.stars import visible_stars
 from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
@@ -123,6 +125,7 @@ from outshine.water.waves import (
     FILTER_START,
     GRAZING_COSINE,
     MAX_REFLECTION_SHIFT,
+    filter_water_sky,
 )
 from outshine.weather.air_profile import EARTH_RADIUS_KM
 from outshine.weather.cloud_profile import SUN_MAP_RADIUS_KM, SUN_MAP_SIZE, cloud_noise
@@ -133,25 +136,27 @@ ROOT = Path(__file__).resolve().parents[3]
 
 REFLECTION_SIZE = (640, 360)
 REGIONAL_SHADOW_SPAN = (4800.0, 18000.0)
+REGIONAL_SHADOW_RESOLUTION = 4096
 LOCAL_SHADOW_SPAN = (96.0, 1024.0)
+LOCAL_SHADOW_RESOLUTION = 2048
 NEAR_SHADOW_WIDTH = 16.0
 NEAR_SHADOW_RESOLUTION = 2048
 SKYLIGHT_SHADOW_SPAN = (96.0, 256.0)
 SKYLIGHT_TILE = 768
 SKYLIGHT_ATLAS_TILES = (4, 2)
-SKYLIGHT_TEXTURE_UNIT = 5
+SHADOW_TEXTURE_UNIT = 3
+AUXILIARY_TEXTURE_UNIT = 4
 TERRAIN_TEXTURE_UNIT = 13
 SHORE_TEXTURE_UNIT = 16
 TRANSMISSION_TEXTURE_UNIT = 17
 LUNAR_SKY_TEXTURE_UNIT = 18
-LANDSCAPE_DETAIL_TEXTURE_UNIT = 19
 SPOTLIGHT_TEXTURE_UNIT = 20
 SPOTLIGHT_DEPTH_UNIT = 21
-HORIZON_LANDSCAPE_TEXTURE_UNIT = 22
 SPOTLIGHT_SHADOW_SIZE = 512
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
 SHORE_SUBSTRATE = 3
+LANDSCAPE_DETAIL = 4
 
 SCREEN = """#version 410 core
 out vec2 ndc;
@@ -284,6 +289,25 @@ def atmosphere(
     clouds = world.clouds
     prog["cloudKind"].value = clouds.kind if clouds else 0
     prog["solarDiskTransmission"].value = solar_cloud_transmission if clouds else 1.0
+    solar = getattr(world, "solar_disk", None)
+    if solar is None:
+        solar = solar_disk_transport(
+            world.sun,
+            world.celestial.sun.angular_radius_rad,
+            world.eye[2] + world.source.datum,
+            world.aerosol_extinction,
+        )
+    solar_texture = placeholder
+    prog["solarProfile"].value = 9
+    prog["solarHorizon"].value = solar.horizon
+    prog["solarProfileCoordinate"].value = solar.texture_coordinate
+    if not environment and solar.profile is not None:
+        solar_texture = ctx.texture(
+            (len(solar.profile), 1), 3, solar.profile.tobytes(), dtype="f4"
+        )
+        solar_texture.repeat_x = solar_texture.repeat_y = False
+        solar_texture.filter = (moderngl.LINEAR, moderngl.LINEAR)
+    solar_texture.use(9)
     prog["skyArchive"].value = 4
     prog["useSkyArchive"].value = archive is not None
     (archive or placeholder).use(4)
@@ -300,13 +324,14 @@ def atmosphere(
     shape_texture.use(3)
     prog["cloudNoise"].value = 3
     if clouds and environment:
-        prog["cloudLayer"].value = clouds.layer
+        layers = np.zeros((3, 4), dtype="f4")
+        mixes = [0.0] * 3
+        for index, band in enumerate(clouds.bands):
+            layers[index] = band[:4]
+            mixes[index] = band.overcast_mix
+        prog["cloudLayers"].write(layers.tobytes())
         prog["cloudOriginKm"].value = clouds.origin_km
-        prog["cloudOvercastMix"].value = (
-            float(clouds.kind == 2)
-            if clouds.overcast_mix is None
-            else clouds.overcast_mix
-        )
+        prog["cloudOvercastMix"].value = tuple(mixes)
 
     def render_lut(stage, unit, size):
         tex = ctx.texture(size, 4, dtype="f4")
@@ -343,33 +368,33 @@ def atmosphere(
         probe = ctx.simple_framebuffer((1, 1), components=4, dtype="f4")
         probe.use()
         prog["stage"].value = 5
-        prog["cloudLightDirection"].value = tuple(world.sun)
+        prog["cloudLightDirection"].value = solar.beam_direction
         quad.render(vertices=3)
-        cloud_sun = float(
-            np.frombuffer(probe.read(components=1, dtype="f4"), dtype="f4")[0]
-        )
+        sun_bands = np.frombuffer(probe.read(components=3, dtype="f4"), dtype="f4")
+        channels = len(clouds.bands)
+        cloud_sun = float(np.prod(sun_bands[:channels], dtype=float))
         prog["cloudLightDirection"].value = tuple(world.celestial.moon.direction)
         quad.render(vertices=3)
-        cloud_moon = float(
-            np.frombuffer(probe.read(components=1, dtype="f4"), dtype="f4")[0]
-        )
+        moon_bands = np.frombuffer(probe.read(components=3, dtype="f4"), dtype="f4")
+        cloud_moon = float(np.prod(moon_bands[:channels], dtype=float))
         probe.release()
         sun_map_target = ctx.simple_framebuffer(
-            (SUN_MAP_SIZE, SUN_MAP_SIZE), 1, dtype="f4"
+            (SUN_MAP_SIZE, SUN_MAP_SIZE), channels, dtype="f4"
         )
         sun_map_target.use()
         prog["stage"].value = 6
+        prog["sun"].value = solar.beam_direction
         prog["extent"].value = sun_map_target.size
         prog["cloudSunMapRadiusKm"].value = SUN_MAP_RADIUS_KM
         origin_m = (
             clouds.sun_map_origin(world.eye, world.source.datum)[2] + world.source.datum
         )
         prog["cloudSunMapOriginKm"].value = EARTH_RADIUS_KM + origin_m * 0.001
-        prog["cloudObserverSun"].value = cloud_sun
+        prog["cloudObserverSun"].value = tuple(sun_bands)
         quad.render(vertices=3)
         sun_map = np.frombuffer(
-            sun_map_target.read(components=1, dtype="f4"), dtype="f4"
-        ).reshape(SUN_MAP_SIZE, SUN_MAP_SIZE)
+            sun_map_target.read(components=channels, dtype="f4"), dtype="f4"
+        ).reshape((SUN_MAP_SIZE, SUN_MAP_SIZE) + (() if channels == 1 else (channels,)))
         sun_map_target.release()
     shape_texture.release()
     if lunar_texture is not placeholder:
@@ -378,6 +403,8 @@ def atmosphere(
         star_texture.release()
     if aurora_texture is not placeholder:
         aurora_texture.release()
+    if solar_texture is not placeholder:
+        solar_texture.release()
     placeholder.release()
     quad.release()
     prog.release()
@@ -434,6 +461,9 @@ def export_sky(ctx, place, config, out):
                 "cloud_moon": cloud_moon,
                 "cloud_cover": cloud_cover,
                 "cloud_layer_km": world.clouds.layer[:2] if world.clouds else None,
+                "cloud_bands_km": [band[:2] for band in world.clouds.bands]
+                if world.clouds
+                else [],
                 "cloud_recipe_version": world.clouds.archive_key[0]
                 if world.clouds
                 else None,
@@ -603,7 +633,7 @@ def upload(
 
 
 def shadow_projection(world, span, forward_offset, *, resolution=None, direction=None):
-    direction = world.sun if direction is None else direction
+    direction = np.asarray(world.sun if direction is None else direction)
     right = np.cross([0.0, 0.0, 1.0], direction)
     if np.linalg.norm(right) < 1e-6:
         right = np.array([1.0, 0.0, 0.0])
@@ -660,18 +690,12 @@ def shadow_casters(ctx, prog, draws, projection, *, perspective=False):
     return casters, filtered
 
 
-def shadow_depth(ctx, prog, casters, light, size):
-    texture = ctx.depth_texture((size, size))
-    texture.repeat_x = texture.repeat_y = False
-    texture.filter = (moderngl.LINEAR, moderngl.LINEAR)
-    target = ctx.framebuffer(depth_attachment=texture)
-    target.use()
-    target.clear(depth=1)
-    prog["viewProjection"].write(light)
+def draw_shadow_depth(ctx, prog, casters, projection, tile):
+    x, y, side = tile
+    ctx.viewport = (x, y, side, side)
+    prog["viewProjection"].write(projection.T.astype("f4").tobytes())
     for count, vao in casters:
         vao.render(instances=count)
-    target.release()
-    return texture
 
 
 def render_shadows(ctx, prog, draws, world, direction=None):
@@ -686,56 +710,39 @@ def render_shadows(ctx, prog, draws, world, direction=None):
     )
     # The two maps share the sunward plane used to test regional casters.
     near[2] = local[2]
+    regional_side = REGIONAL_SHADOW_RESOLUTION
+    local_side = LOCAL_SHADOW_RESOLUTION
     passes = (
-        ("shadowMap", "shadowMatrix", 3, regional, 4096),
-        ("localShadowMap", "localShadowMatrix", 6, local, 2048),
-        ("nearShadowMap", "nearShadowMatrix", 9, near, NEAR_SHADOW_RESOLUTION),
+        ("shadowMatrix", "regionalShadowTile", regional, (0, 0, regional_side)),
+        ("localShadowMatrix", "localShadowTile", local, (0, regional_side, local_side)),
+        (
+            "nearShadowMatrix",
+            "nearShadowTile",
+            near,
+            (local_side, regional_side, NEAR_SHADOW_RESOLUTION),
+        ),
     )
     prog["regionalShadowSpan"].value = REGIONAL_SHADOW_SPAN
     prog["localShadowSpan"].value = LOCAL_SHADOW_SPAN
     prog["nearShadowWidth"].value = NEAR_SHADOW_WIDTH
-    placeholder = ctx.depth_texture((1, 1))
-    if "skylightDepth" in prog:
-        placeholder.use(SKYLIGHT_TEXTURE_UNIT)
-        prog["skylightDepth"].value = SKYLIGHT_TEXTURE_UNIT
-    for sampler, matrix, unit, projection, _ in passes:
-        placeholder.use(unit)
-        prog[sampler].value = unit
+    for matrix, tile_uniform, projection, tile in passes:
         prog[matrix].write(projection.T.astype("f4").tobytes())
-    blocker_units = (("localDepthMap", 14), ("nearDepthMap", 15))
-    for name, unit in blocker_units:
-        placeholder.use(unit)
-        prog[name].value = unit
+        prog[tile_uniform].value = tile
     caster_lists = [
-        shadow_casters(ctx, prog, draws, matrix) for _, _, _, matrix, _ in passes
+        shadow_casters(ctx, prog, draws, matrix) for _, _, matrix, _ in passes
     ]
     prog["shadowPass"].value = True
     query = ctx.query(time=True)
     with query:
-        textures = [
-            shadow_depth(ctx, prog, casters, matrix.T.astype("f4").tobytes(), size)
-            for (_, _, _, matrix, size), (casters, _) in zip(
-                passes, caster_lists, strict=True
-            )
-        ]
+        for (_, _, matrix, tile), (casters, _) in zip(
+            passes, caster_lists, strict=True
+        ):
+            draw_shadow_depth(ctx, prog, casters, matrix, tile)
     prog["shadowPass"].value = False
     for _, resources in caster_lists:
         for resource in resources:
             resource.release()
-    for (_, _, unit, _, _), texture in zip(passes, textures, strict=True):
-        texture.use(unit)
-    depth_samplers = []
-    for (_, unit), texture in zip(blocker_units, textures[1:], strict=True):
-        sampler = ctx.sampler(
-            texture=texture,
-            repeat_x=False,
-            repeat_y=False,
-            filter=(moderngl.NEAREST, moderngl.NEAREST),
-        )
-        sampler.use(unit)
-        depth_samplers.append(sampler)
-    placeholder.release()
-    return (*textures, *depth_samplers), query
+    return query
 
 
 def spotlight_projection(spotlight, position):
@@ -809,7 +816,7 @@ def render_spotlight_shadows(ctx, prog, draws, world):
     return data, atlas
 
 
-def render_skylight(ctx, prog, draws, world, radiance):
+def render_skylight(ctx, prog, draws, world, radiance, origin_y):
     columns, rows = SKYLIGHT_ATLAS_TILES
     count = columns * rows
     strata = np.arange(count) + 0.5
@@ -830,36 +837,23 @@ def render_skylight(ctx, prog, draws, world, radiance):
         for direction in directions
     ]
     casters = [shadow_casters(ctx, prog, draws, matrix) for matrix in projections]
-    atlas = ctx.depth_texture((columns * SKYLIGHT_TILE, rows * SKYLIGHT_TILE))
-    atlas.repeat_x = atlas.repeat_y = False
-    atlas.filter = (moderngl.LINEAR, moderngl.LINEAR)
-    placeholder = ctx.depth_texture((1, 1))
-    placeholder.use(SKYLIGHT_TEXTURE_UNIT)
-    target = ctx.framebuffer(depth_attachment=atlas)
-    target.use()
-    target.clear(depth=1)
     prog["shadowPass"].value = True
     query = ctx.query(time=True)
     with query:
         for i, (matrix, (batch, _)) in enumerate(
             zip(projections, casters, strict=True)
         ):
-            ctx.viewport = (
+            tile = (
                 i % columns * SKYLIGHT_TILE,
-                i // columns * SKYLIGHT_TILE,
-                SKYLIGHT_TILE,
+                origin_y + i // columns * SKYLIGHT_TILE,
                 SKYLIGHT_TILE,
             )
-            prog["viewProjection"].write(matrix.T.astype("f4").tobytes())
-            for instances, vao in batch:
-                vao.render(instances=instances)
+            draw_shadow_depth(ctx, prog, batch, matrix, tile)
     prog["shadowPass"].value = False
     for _, resources in casters:
         for resource in resources:
             resource.release()
-    target.release()
-    placeholder.release()
-    atlas.use(SKYLIGHT_TEXTURE_UNIT)
+    prog["skylightShadowTile"].value = (0, origin_y, SKYLIGHT_TILE)
     matrices = np.asarray(projections).transpose(0, 2, 1).astype("f4")
     prog["skylightProjection"].write(matrices.tobytes())
     prog["skylightDirection"].write(directions.astype("f4").tobytes())
@@ -867,7 +861,7 @@ def render_skylight(ctx, prog, draws, world, radiance):
         sample_radiance(radiance, directions).astype("f4").tobytes()
     )
     prog["skylightEye"].value = tuple(world.eye)
-    return atlas, query
+    return query
 
 
 def detail_texture(ctx, textures, detail):
@@ -896,9 +890,16 @@ def draw_surfaces(
     *,
     capture=False,
     bed_map=None,
+    reflection=None,
     snow_depth_m=0.0,
 ):
     cover_mode = None
+    auxiliary = None
+    landscape = terrain.get(LANDSCAPE_COVER)
+    horizon_landscape = (
+        landscape[0] if landscape is not None and "distant terrain" in landscape[2] else None
+    )
+    detail_cover = terrain.get(LANDSCAPE_DETAIL)
     for batch in draws:
         name = batch.name
         water = name in WATER_MATERIALS
@@ -925,6 +926,17 @@ def draw_surfaces(
                 texture, transform = terrain[mode][:2]
                 texture.use(TERRAIN_TEXTURE_UNIT)
                 prog["terrainTransform"].value = transform
+        # A draw samples the planar reflection or one of the two landscape maps.
+        auxiliary_map = None
+        if water:
+            auxiliary_map = reflection
+        elif mode == HORIZON_COVER:
+            auxiliary_map = horizon_landscape
+        elif mode == LANDSCAPE_COVER and detail_cover is not None:
+            auxiliary_map = detail_cover[0]
+        if auxiliary_map is not None and auxiliary_map is not auxiliary:
+            auxiliary_map.use(AUXILIARY_TEXTURE_UNIT)
+            auxiliary = auxiliary_map
         prog["landscapeBlend"].value = LANDSCAPE_BLEND.get(base, (0, 1))
         prog["glassIor"].value = GLASS_IOR if name == "glass" else 1.0
         detail = SURFACE_DETAIL.get(base)
@@ -995,7 +1007,7 @@ def set_visibility_layers(program, world, eye_m):
 def capture_reflections(
     ctx, prog, draws, textures, terrain, world, projection_matrix, planes
 ):
-    prog["reflectionMap"].value = 4
+    prog["surfaceAuxiliaryMap"].value = AUXILIARY_TEXTURE_UNIT
     prog["reflectionRange"].value = REFLECTION_RANGE_M
     prog["reflectionTolerance"].value = LEVEL_TOLERANCE_M
     for i in range(2):
@@ -1003,7 +1015,7 @@ def capture_reflections(
         prog[f"reflectionPlane{i}"].value = coefficients
     prog["reflectionCount"].value = len(planes)
     placeholder = ctx.texture((1, 1), 4, data=b"\0" * 4)
-    placeholder.use(4)
+    placeholder.use(AUXILIARY_TEXTURE_UNIT)
     if not planes:
         return placeholder, 0.0
     width, height = REFLECTION_SIZE
@@ -1055,12 +1067,11 @@ def capture_reflections(
     capture.release()
     depth.release()
     placeholder.release()
-    atlas.use(4)
     return atlas, query.elapsed * 1e-6
 
 
 def bind_caustics(ctx, program, field):
-    program["causticMap"].value = TRANSMISSION_TEXTURE_UNIT
+    program["transmissionMap"].value = TRANSMISSION_TEXTURE_UNIT
     program["hasCaustics"].value = int(field is not None)
     if field is None:
         return None
@@ -1123,7 +1134,8 @@ def save_view(target, path, *, linear):
         width, height = target.size
         data = target.read(components=3, dtype="f4", alignment=1)
         rgb = np.frombuffer(data, dtype="f4").reshape(height // 2, 2, width // 2, 2, 3)
-        np.save(path.with_suffix(".npy"), rgb.mean(axis=(1, 3))[::-1])
+        with path.open("wb") as file:
+            np.save(file, rgb.mean(axis=(1, 3))[::-1])
         return
     image = Image.frombytes(
         "RGB", target.size, target.read(components=3, alignment=1)
@@ -1176,11 +1188,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     if environment is not None:
         lunar_flux = environment.lunar_irradiance or 0.0
     sky_floor = sky_brightness_radiance(config.get("sky_brightness_mag_arcsec2"))
-    radiance = (
-        apply_sky_brightness_floor(environment.radiance, sky_floor)
-        if environment
-        else None
-    )
+    radiance = scene_sky_radiance(environment, world, config) if environment else None
     source = sky_radiance_texture(ctx, radiance) if radiance is not None else None
     target = ctx.simple_framebuffer(
         (2560, 1440), components=4, dtype="f4" if linear else "f1"
@@ -1208,7 +1216,17 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         linear=linear,
         archive=source
         if world.clouds
-        or (environment and (environment.lunar_irradiance is not None or sky_floor > 0))
+        or (
+            environment
+            and (
+                environment.lunar_irradiance is not None
+                or sky_floor > 0
+                or (
+                    world.sun[2] < AIRGLOW_TWILIGHT_START
+                    and config.get("airglow_scale", 1.0) > 0
+                )
+            )
+        )
         else None,
         lighting_target=lighting_target,
         solar_cloud_transmission=environment.cloud_sun if environment else 1.0,
@@ -1245,15 +1263,17 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         prog["spotlightDepth"].value = SPOTLIGHT_DEPTH_UNIT
     prog["viewProjection"].write(m.T.astype("f4").tobytes())
     prog["eye"].value = tuple(world.eye)
-    prog["sun"].value = tuple(world.sun)
+    beam = world.solar_disk.beam_direction
+    prog["sun"].value = beam
+    prog["skySun"].value = tuple(world.sun)
     prog["sunHalfAngleRad"].value = world.celestial.sun.angular_radius_rad
     prog["solarIrradianceScale"].value = world.celestial.solar_irradiance_scale
     cloud_sun = environment.cloud_sun if environment else 1.0
-    cloud_map = environment.cloud_sun_map if environment and world.sun[2] > 0 else None
+    cloud_map = environment.cloud_sun_map if environment and beam[2] > 0 else None
     direct_sun = (
         REFERENCE_SOLAR_IRRADIANCE
         * world.celestial.solar_irradiance_scale
-        * np.asarray(world.direct_sun_transmission)
+        * np.asarray(world.solar_disk.transmission)
         * (cloud_sun if cloud_map is None else 1.0)
     )
     prog["directSunRadiance"].value = tuple(direct_sun)
@@ -1271,11 +1291,11 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     prog["cloudSunMapScale"].value = (
         0 if cloud_map is None else 1e-3 / (2 * SUN_MAP_RADIUS_KM)
     )
-    prog["cloudSunMapTopM"].value = (
-        world.clouds.layer[1] * 1000 - world.source.datum
-        if cloud_map is not None
-        else 0
+    bounds = (
+        world.clouds.shadow_bounds(world.source.datum) if cloud_map is not None else ()
     )
+    prog["cloudSunMapBounds"].value = bounds + ((0, 0),) * (3 - len(bounds))
+    prog["cloudSunMapBands"].value = len(bounds)
     prog["cloudSunMapOrigin"].value = (
         tuple(world.clouds.sun_map_origin(world.eye, world.source.datum))
         if cloud_map is not None
@@ -1291,7 +1311,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     sun_map_texture = None
     if cloud_map is not None:
         sun_map_texture = ctx.texture(
-            cloud_map.shape[::-1], 1, cloud_map.tobytes(), dtype="f4"
+            cloud_map.shape[1::-1], len(bounds), cloud_map.tobytes(), dtype="f4"
         )
         sun_map_texture.filter = (moderngl.LINEAR, moderngl.LINEAR)
         sun_map_texture.repeat_x = sun_map_texture.repeat_y = False
@@ -1302,10 +1322,22 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     atlas, brdf = sky_specular_atlas(ctx, source)
     atlas.use(7)
     brdf.use(8)
-    source.use(10)
+    sky_for_water = (
+        (radiance, filter_water_sky(radiance, world.water_waves))
+        if world.water_plan and not world.submerged
+        else np.zeros((2, 1, 1, 3), dtype="f4")
+    )
+    water_sky = np.ascontiguousarray(sky_for_water, dtype="f4")
+    depth, height, width, channels = water_sky.shape
+    water_environment = ctx.texture_array(
+        (width, height, depth), channels, water_sky, dtype="f4"
+    )
+    water_environment.repeat_y = False
+    water_environment.filter = (moderngl.LINEAR, moderngl.LINEAR)
+    water_environment.use(10)
     prog["skySpecularMap"].value = 7
     prog["skyBrdf"].value = 8
-    prog["skyRadiance"].value = 10
+    prog["waterSky"].value = 10
     sky.use(0)
     prog["skyView"].value = 0
     (lunar_sky or sky).use(LUNAR_SKY_TEXTURE_UNIT)
@@ -1333,19 +1365,16 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     bed_map.repeat_x = bed_map.repeat_y = False
     terrain_maps = {HORIZON_COVER: cover_texture(ctx, world.terrain_cover)}
     prog["hasHorizonLandscape"].value = False
-    prog["horizonLandscape"].value = HORIZON_LANDSCAPE_TEXTURE_UNIT
     prog["hasLandscapeDetail"].value = False
-    prog["landscapeDetail"].value = LANDSCAPE_DETAIL_TEXTURE_UNIT
     if cover := world.landscape_cover:
         terrain_maps[LANDSCAPE_COVER] = (*cover_texture(ctx, cover), cover.materials)
         if "distant terrain" in cover.materials:
-            texture, transform, _ = terrain_maps[LANDSCAPE_COVER]
-            texture.use(HORIZON_LANDSCAPE_TEXTURE_UNIT)
+            _, transform, _ = terrain_maps[LANDSCAPE_COVER]
             prog["hasHorizonLandscape"].value = True
             prog["horizonLandscapeTransform"].value = transform
         if cover.detail is not None:
-            landscape_detail, transform = cover_texture(ctx, cover.detail)
-            landscape_detail.use(LANDSCAPE_DETAIL_TEXTURE_UNIT)
+            terrain_maps[LANDSCAPE_DETAIL] = cover_texture(ctx, cover.detail)
+            _, transform = terrain_maps[LANDSCAPE_DETAIL]
             prog["hasLandscapeDetail"].value = True
             prog["landscapeDetailTransform"].value = transform
             prog["landscapeDetailFade"].value = cover.detail.fade_m
@@ -1427,20 +1456,37 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     for _, meshes, plants in chain(crown_batches(crown_sites), world.aquatic_plants()):
         draws.extend(upload(ctx, prog, n, v, f, plants) for n, (v, f) in meshes.items())
     draws = [batch for batch in draws if batch is not None]
-    shadow_maps, shadow_time = render_shadows(
-        ctx, prog, draws, world, moon.direction if shadow_moon else None
+    sky_origin_y = REGIONAL_SHADOW_RESOLUTION + LOCAL_SHADOW_RESOLUTION
+    shadow_height = sky_origin_y + (
+        SKYLIGHT_ATLAS_TILES[1] * SKYLIGHT_TILE if street_sky else 0
     )
-    if world.spotlights:
-        shadow_maps += render_spotlight_shadows(ctx, prog, draws, world)
+    shadow_atlas = ctx.depth_texture((REGIONAL_SHADOW_RESOLUTION, shadow_height))
+    shadow_atlas.compare_func = ""
+    shadow_atlas.repeat_x = shadow_atlas.repeat_y = False
+    shadow_target = ctx.framebuffer(depth_attachment=shadow_atlas)
+    placeholder = ctx.depth_texture((1, 1))
+    placeholder.compare_func = ""
+    placeholder.use(SHADOW_TEXTURE_UNIT)
+    prog["shadowDepth"].value = SHADOW_TEXTURE_UNIT
+    shadow_target.use()
+    shadow_target.clear(depth=1)
+    shadow_time = render_shadows(
+        ctx, prog, draws, world, moon.direction if shadow_moon else beam
+    )
     skylight_time = None
     if street_sky:
         sky_draws = [skylight_foliage.get(id(batch), batch) for batch in draws]
-        skylight_depth, skylight_time = render_skylight(
-            ctx, prog, sky_draws, world, radiance
+        skylight_time = render_skylight(
+            ctx, prog, sky_draws, world, radiance, sky_origin_y
         )
-        shadow_maps = (*shadow_maps, skylight_depth)
         for batch in skylight_foliage.values():
             batch.release()
+    shadow_target.release()
+    shadow_atlas.use(SHADOW_TEXTURE_UNIT)
+    placeholder.release()
+    shadow_maps = (shadow_atlas,)
+    if world.spotlights:
+        shadow_maps += render_spotlight_shadows(ctx, prog, draws, world)
     textures = {}
     planes = () if water is not None else reflection_planes(world)
     reflection, reflection_ms = capture_reflections(
@@ -1457,7 +1503,6 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         ctx, prog, world.caustics if water is not None and direct_sun.any() else None
     )
     caustic_s = perf_counter() - caustic_start if caustics is not None else 0.0
-    prog["transmissionMap"].value = TRANSMISSION_TEXTURE_UNIT
     prog["hasTransmission"].value = refraction is not None
     for uniform, axis in zip(
         ("transmissionRight", "transmissionUp"),
@@ -1476,6 +1521,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         terrain_maps,
         frame,
         bed_map=bed_map,
+        reflection=reflection,
         snow_depth_m=world.weather_state.snow_depth_m if world.weather_state else 0.0,
     )
     snowflakes = draw_snow(ctx, world, m, radiance, config["seed"], linear=linear)
@@ -1502,7 +1548,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     sky.release()
     if lunar_sky is not None:
         lunar_sky.release()
-    for texture in (atlas, brdf, source):
+    for texture in (atlas, brdf, source, water_environment):
         texture.release()
     print(
         json.dumps(
