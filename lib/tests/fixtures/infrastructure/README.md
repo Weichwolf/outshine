@@ -191,11 +191,16 @@ crossfall is capped at 4.5% outside the ground transition, which reaches
 gives at least 3.84 m headroom over a 1.26 m clear strip. These are recipe
 checks. Pass the fixture's `transport_attributes` to keep the pinned
 three-lane count for each one-way carriageway. The outlined main deck
-fits six 3 m lanes within its 18 m carriageway recipe. Paint follows
-the fitted deck triangles within that space. Ramp lane tapers, merges
-and accessibility of the eastern ground transition remain open.
+fits six 3 m lanes within its 18 m carriageway recipe. Pack the southern
+carriageways jointly between the shared paths. The northbound arms
+contribute one and two lanes, and the southbound approach has three.
+Fit the roadway heights along the resulting lane axes and project paint
+onto those surfaces. The ground network beyond the approach ties and
+accessibility of the eastern footway transition remain open.
 [Northbound source way](https://www.openstreetmap.org/way/575920451/history/11)
 · [Southbound source way](https://www.openstreetmap.org/way/1154158840/history/6)
+· [One-lane arm](https://www.openstreetmap.org/way/356917472/history/12)
+· [Two-lane arm](https://www.openstreetmap.org/way/356917473/history/12)
 
 [`venice-papadopoli.json`](venice-papadopoli.json) supplies `water_bridge_profiles`
 to `render_png` for the Piazzale Roma stair bridge. The Iuav atlas records 12

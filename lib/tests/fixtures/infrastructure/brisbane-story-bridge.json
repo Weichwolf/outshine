@@ -20,6 +20,26 @@
     {
       "vector_id": 7553400012,
       "osm_way": {"id": 755340001, "version": 7, "tags": {"lanes": "3"}}
+    },
+    {
+      "vector_id": 3569174722,
+      "osm_way": {"id": 356917472, "version": 12, "tags": {"lanes": "1"}}
+    },
+    {
+      "vector_id": 3569174732,
+      "osm_way": {"id": 356917473, "version": 12, "tags": {"lanes": "2"}}
+    },
+    {
+      "vector_id": 40496962,
+      "osm_way": {"id": 4049696, "version": 28, "tags": {"lanes": "2"}}
+    },
+    {
+      "vector_id": 14638738152,
+      "osm_way": {"id": 1463873815, "version": 1, "tags": {"lanes": "1"}}
+    },
+    {
+      "vector_id": 7336871522,
+      "osm_way": {"id": 733687152, "version": 9, "tags": {"lanes": "3"}}
     }
   ],
   "water_bridge_profiles": [

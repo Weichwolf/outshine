@@ -20,8 +20,10 @@ from outshine.transport.bridge_approaches import DESIGN_TIE_IN_M, GroundRoadArm
 from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.bridges import cap_mesh, edge_girders, edge_guards, slab
 from outshine.transport.footbridge_truss import FootbridgeTruss, fit_footbridge_trusses
+from outshine.transport.pavement_paint import draw_projected_paint
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.transport.rail_parameters import BALLAST_DEPTH
+from outshine.transport.ramp_lane_packing import LANE_GIRDER_WIDTH_M, pack_ramp_lanes
 from outshine.transport.road_bridge_networks import (
     face_height,
     fit_bridge_surface,
@@ -81,6 +83,7 @@ class BridgeFeeder(StackedBridgeApproach):
     grades: np.ndarray
     lower_routes: tuple
     trusses: tuple[FootbridgeTruss, ...] = ()
+    road_paint: shapely.Geometry | None = None
 
 
 def _tie_edge(axis, width):
@@ -254,9 +257,20 @@ def _building_floors(top, footprint, volumes, depth):
 
 
 def _draft_feeder(
-    source, upper, lower, group, vertices, quads, *, building_volumes=(), shared=False
+    source,
+    upper,
+    lower,
+    group,
+    vertices,
+    quads,
+    *,
+    building_volumes=(),
+    shared=False,
+    layout=None,
+    road_paint=None,
+    lane_axes=(),
 ):
-    layout = _feeder_layout(upper, group)
+    layout = _feeder_layout(upper, group) if layout is None else layout
     if layout is None:
         return None
     footprint, seam = layout.footprint, layout.seam
@@ -309,9 +323,13 @@ def _draft_feeder(
         pinned[contact, 2] = upper.height(pinned[contact, :2])
         joins = (*layout.ties, *foot_edges, seam)
         seed = Mesh(pinned, mesh.triangles)
-        axes = (*layout.axes, *(arm.axis for arm in layout.arms))
+        axes = (*layout.axes, *(arm.axis for arm in layout.arms), *lane_axes)
         grades = np.array(
-            [*(feeder.grade for feeder in group), *(arm.grade for arm in layout.arms)]
+            [
+                *(feeder.grade for feeder in group),
+                *(arm.grade for arm in layout.arms),
+                *np.full(len(lane_axes), min(feeder.grade for feeder in group)),
+            ]
         )
         corridors = (
             tuple(
@@ -424,7 +442,87 @@ def _draft_feeder(
         grades=grades,
         lower_routes=lower_routes,
         trusses=tuple(trusses),
+        road_paint=road_paint,
     )
+
+
+def _reaches_water_deck(group, crossing, shared):
+    return all(
+        all(
+            level == crossing.layer or (shared and 0 < level < crossing.layer)
+            for level, _ in route.owned_axes
+        )
+        and route.axis.difference(crossing.footprint).length > route.width
+        and route.axis.intersection(crossing.footprint).length < route.width
+        for route in group
+    )
+
+
+def _packed_layout(deck, group, strip):
+    layout = _feeder_layout(deck, group)
+    if layout is None:
+        return None
+    landing = shapely.union_all(
+        [
+            *(
+                route_area(tail, route.width)
+                for tail, route in zip(layout.tails, group, strict=True)
+            ),
+            *(area for _, area in layout.landings),
+        ]
+    )
+    footprint = shapely.union_all([strip, landing], grid_size=1e-6).difference(
+        deck.footprint
+    )
+    seam = shapely.line_merge(strip.intersection(deck.footprint.boundary))
+    if footprint.geom_type != "Polygon" or seam.is_empty:
+        return None
+    return replace(layout, footprint=footprint, seam=seam)
+
+
+def _fit_packed_carriageways(
+    source, crossing, deck, roads, walks, grid, occupied, buildings
+):
+    if crossing.road_paint is None or crossing.cantilever is None or len(roads) != 2:
+        return {}
+    walking = tuple(
+        layout.footprint
+        for group in walks
+        if (layout := _feeder_layout(deck, group)) is not None
+    )
+    packed = pack_ramp_lanes(
+        crossing.span, crossing.cantilever.carriageway_m, roads, walking
+    )
+    if packed is None:
+        return {}
+    fitted = {}
+    reserve = shapely.union_all([occupied, *walking])
+    for group, ribbon in zip(roads, packed, strict=True):
+        layout = _packed_layout(deck, group, ribbon.area)
+        if layout is None or layout.footprint.intersection(reserve).area > 1e-6:
+            return {}
+        lane_axes = tuple(
+            line
+            for axis in ribbon.axes
+            for line in shapely.get_parts(axis.intersection(layout.footprint))
+            if line.geom_type == "LineString" and line.length > 1e-3
+        )
+        feeder = _draft_feeder(
+            source,
+            deck,
+            None,
+            group,
+            *grid,
+            building_volumes=buildings,
+            layout=layout,
+            road_paint=ribbon.paint.intersection(layout.footprint),
+            lane_axes=lane_axes,
+        )
+        if feeder is None:
+            return {}
+        fitted[id(group)] = feeder
+        reserve = reserve.union(feeder.footprint)
+    return fitted
 
 
 def fit_water_bridge_feeders(
@@ -453,27 +551,42 @@ def fit_water_bridge_feeders(
         paths = shapely.union_all(crossing.path_areas)
         pedestrian = crossing.pedestrian_paving
         openings = []
-        for shared, choose, surface, other in (
-            (False, discover, pavement, paths),
-            (True, shared_feeders, paths, pavement),
+        roads = (
+            tuple(
+                group
+                for group in discover(
+                    crossing.layer, crossing.footprint, include_single=True
+                )
+                if _reaches_water_deck(group, crossing, False)
+            )
+            if discover is not None and not pavement.is_empty
+            else ()
+        )
+        walks = (
+            tuple(
+                group
+                for group in shared_feeders(crossing.layer, crossing.footprint)
+                if _reaches_water_deck(group, crossing, True)
+            )
+            if shared_feeders is not None and not paths.is_empty
+            else ()
+        )
+        packed = _fit_packed_carriageways(
+            source,
+            crossing,
+            deck,
+            roads,
+            walks,
+            (vertices, quads),
+            occupied,
+            building_volumes,
+        )
+        for shared, groups, surface, other in (
+            (False, roads, pavement, paths),
+            (True, walks, paths, pavement),
         ):
-            if choose is None or surface.is_empty:
-                continue
-            kwargs = {} if shared else {"include_single": True}
-            groups = choose(crossing.layer, crossing.footprint, **kwargs)
             for group in groups:
-                if any(
-                    any(
-                        layer != crossing.layer
-                        and not (shared and 0 < layer < crossing.layer)
-                        for layer, _ in route.owned_axes
-                    )
-                    or route.axis.difference(crossing.footprint).length <= route.width
-                    or route.axis.intersection(crossing.footprint).length >= route.width
-                    for route in group
-                ):
-                    continue
-                feeder = _draft_feeder(
+                feeder = packed.get(id(group)) or _draft_feeder(
                     source,
                     deck,
                     None,
@@ -528,11 +641,17 @@ def draw_water_bridge_feeder(meshes, feeder, height, extent):
         return
     local = SimpleNamespace(add=add)
     _draw_shore(local, feeder, feeder.pavement, shapely.Polygon())
+    if feeder.road_paint is not None:
+        paint = shapely.get_parts(feeder.road_paint.intersection(extent))
+        draw_projected_paint(local, paint, feeder.top.vertices, feeder.top.triangles)
     outline = shapely.orient_polygons(feeder.footprint)
     top = SimpleNamespace(height=feeder.heights)
     access = (*feeder.joins, feeder.earthworks)
     if feeder.walks.is_empty:
-        edge_girders(local, outline, top, access)
+        if feeder.road_paint is None:
+            edge_girders(local, outline, top, access)
+        else:
+            edge_girders(local, outline, top, access, width=LANE_GIRDER_WIDTH_M)
     else:
         edge_guards(
             local,
