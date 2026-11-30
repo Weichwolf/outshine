@@ -3091,8 +3091,16 @@
       "habitat_references": [
         "https://www.thingvellir.is/fraedsla/ornefni/s/silfra/",
         "https://www.thingvellir.is/media/fhqjtowq/serkort-silfra-202304.jpg?width=920",
+        "https://www.natt.is/en/resources/geospatial-data/geological-maps",
         "https://doi.org/10.1002/ece3.5213"
       ],
+      "geology_reference": {
+        "dataset": "Bedrock Geology of Iceland, 2014 edition",
+        "map_unit": "IS-BEDROCK:2533",
+        "map_scale": 600000,
+        "attribution": "Haukur Jóhannesson, Natural Science Institute of Iceland",
+        "use": "Regional basic lava at the four cameras. Shore distance and solved slope place local exposures, with the dated photograph informing the procedural joints and pale lichen."
+      },
       "terrain_reference": {
         "dataset": "https://stac.pgc.umn.edu/api/v1/collections/arcticdem-mosaics-v4.1-2m/items/15_52_1_1_2m_v4.1",
         "url": "https://pgc-opendata-dems.s3.us-west-2.amazonaws.com/arcticdem/mosaics/v4.1/2m/15_52/15_52_1_1_2m_v4.1_dem.tif",

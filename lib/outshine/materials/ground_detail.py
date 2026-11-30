@@ -66,6 +66,8 @@ from outshine.terrain.sandstone import (
     WADI_SANDSTONE_DETAIL,
 )
 from outshine.terrain.volcanic import (
+    BASALT_BANK,
+    BASALT_BANK_BASES,
     BASALT_GROUND,
     BASALT_TREAD,
     PAHOEHOE_DETAIL,
@@ -95,6 +97,7 @@ MEADOW_DETAIL = "meadow canopy"
 PLANAR_DETAILS = (CANOPY_DETAIL, MEADOW_DETAIL, CYPRESS_LITTER)
 # Retain the broad stains after fine grain and partings lose screen coverage.
 FINE_DETAIL_FADE_M = {
+    BASALT_BANK: 75.0,
     EVAPORITE_GROUND: 24.0,
     SCREE_DETAIL: 42.0,
     VOLCANIC_GRAVEL_DETAIL: 35.0,
@@ -115,6 +118,7 @@ DETAIL_SCALES = {
     SCREE_DETAIL: (4.72, 37.9, 0.043),
     SALT_ROAD: (5.83, 49.2, 0.072),
     VOLCANIC_GRAVEL_DETAIL: (3.92, 34.7, 0.028),
+    BASALT_BANK: (6.37, 29.1, 0.18),
     PAHOEHOE_DETAIL: (4.20, 42.9, 0.102),
     "sidewalk concrete": (2.67, 33.2, 0.012),
     "vault brick": (2.56, 23.0, 0.007),
@@ -152,6 +156,7 @@ DETAIL_SCALES = {
     DRY_CLAY: (2.81, 31.3, 0.022),
 }
 DETAIL_TINTS = {
+    BASALT_BANK: (0.88, 1.15, 0.45),
     SALT_ROAD: (1.12, 1.035, 0.89),
     EVAPORITE_GROUND: (0.97, 1.11, 1.34),
     WADI_FRACTURE_DETAIL: (1.07, 0.92, 0.83),
@@ -243,6 +248,7 @@ SURFACE_DETAIL = {
     PAHOEHOE_GROUND: PAHOEHOE_DETAIL,
     BASALT_GROUND: VOLCANIC_GRAVEL_DETAIL,
     BASALT_TREAD: VOLCANIC_GRAVEL_DETAIL,
+    BASALT_BANK: BASALT_BANK,
     LAVA_BLOCK: "granodiorite",
     LIMESTONE_GLADES: LIMESTONE_GLADES,
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
@@ -387,6 +393,15 @@ SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
         for base, mixed in SCREE_SURFACES.items()
+        if base in SURFACE_DETAIL
+    }
+)
+
+
+SURFACE_DETAIL.update(
+    {
+        mixed: SURFACE_DETAIL[base]
+        for mixed, base in BASALT_BANK_BASES.items()
         if base in SURFACE_DETAIL
     }
 )
@@ -599,6 +614,26 @@ def volcanic_gravel(rng, fine, grain, patches):
     height += grit * (0.0012 + 0.0037 * grit_relief) + 0.00075 * fine
     macro = 0.50 + 0.15 * noise(rng, (19, 23))
     return tint, roughness, height, macro
+
+
+def jointed_basalt(rng, fine, grain, patches):
+    joints = weathered_joints(rng, fine, (((48, 11), 1.0), ((14, 37), 0.64)))
+    relief = np.tanh(0.80 * noise(rng, (23, 39)) + 0.42 * noise(rng, 10))
+    chips, _, chip_height, *_ = angular_chips(rng, 34)
+    chips *= np.clip(0.29 + 0.55 * noise(rng, 14) + 0.34 * joints, 0, 1)
+    lichen = np.clip(
+        0.62 * noise(rng, 9) + 0.38 * noise(rng, 19) + 0.23 * grain - 0.54,
+        0,
+        1,
+    )
+    turf = np.clip(0.63 * noise(rng, 32) + 0.29 * noise(rng, 6) - 0.68, 0, 1)
+    pits = np.clip(-fine - 1.04, 0, 1.2)
+    tint = 0.83 + 0.21 * relief + 0.09 * patches - 0.42 * joints
+    tint += 1.13 * lichen + 0.28 * turf + 0.22 * chips - 0.09 * pits + 0.052 * grain
+    roughness = 0.88 + 0.062 * lichen + 0.06 * turf + 0.067 * joints
+    height = 0.029 * relief - 0.030 * joints + 0.008 * turf
+    height += chips * (0.007 + 0.022 * chip_height) - 0.0034 * pits + 0.0014 * grain
+    return tint, roughness, height, 0.16 + 0.79 * turf
 
 
 def folded_lava(rng, fine, grain):
@@ -848,6 +883,7 @@ def ground_detail(name):
         SALT_ROAD,
         CYPRESS_LITTER,
         SERRA_SANDSTONE_DETAIL,
+        BASALT_BANK,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -915,6 +951,8 @@ def ground_detail(name):
         tint, roughness, height, macro = scree_gravel(rng, fine, grain, patches)
     elif name == VOLCANIC_GRAVEL_DETAIL:
         tint, roughness, height, macro = volcanic_gravel(rng, fine, grain, patches)
+    elif name == BASALT_BANK:
+        tint, roughness, height, macro = jointed_basalt(rng, fine, grain, patches)
     elif name == PAHOEHOE_DETAIL:
         tint, roughness, height, macro = folded_lava(rng, fine, grain)
     elif name == "terrazzo":
