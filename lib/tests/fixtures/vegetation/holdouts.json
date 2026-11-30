@@ -1029,7 +1029,8 @@
         "GreatHimalaya-RollaBank",
         "GreatHimalaya-ShiltForest",
         "GreatHimalaya-RakhundiRidge",
-        "GreatHimalaya-NadaMeadow"
+        "GreatHimalaya-NadaMeadow",
+        "GreatHimalaya-NadaMeadowDaylight"
       ],
       "walk": "GreatHimalaya-RollaWalk",
       "reference_photos": [
@@ -1111,7 +1112,8 @@
       "checks": [
         "Compare river boulders, the channel margin, woods and path continuity through the 8 m Rolla walk.",
         "Compare lower valley canopy cover with the conifer forest belts and breaks at Shilt.",
-        "Compare meadow height and patchiness at Nada Thach and the relative rock exposure and grassy tussocks at Rakhundi."
+        "Compare meadow height and patchiness at Nada Thach and the relative rock exposure and grassy tussocks at Rakhundi.",
+        "Replay the Nada camera earlier on the photo date to separate vegetation structure from late-afternoon illumination."
       ],
       "evidence_gaps": [
         "The Tirthan photographs do not give camera coordinates. The route and ground-supported bank view use local geometry near Rolla.",
@@ -1120,7 +1122,7 @@
       ],
       "assessment": {
         "status": "open",
-        "summary": "The Tirthan valley, Shilt forest, Rakhundi ridge and Nada meadow views are pinned. Visual comparison is pending."
+        "summary": "The Rolla tread blends into the forest floor through the walk. The centerline-only Tirthan has no fitted water surface at the two valley views. Shilt lacks the distinctive conifer silhouettes, and the Rakhundi foreground lacks tussocks and broken rock. Nada is too dark at the photo time. The earlier comparison exposes a closed broadleaf stand at the mapped camp where the atlas indicates grass and the reference shows a meadow edge."
       }
     },
     {

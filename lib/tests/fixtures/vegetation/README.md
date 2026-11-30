@@ -225,6 +225,8 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
 
 The Great Himalayan National Park holdout follows a valley footpath at Rolla
 and samples the elevation transition through Shilt, Nada Thach and Rakhundi.
+The Nada camera repeats the same pose earlier on the photo date to expose the
+forest and meadow structure under a higher sun.
 
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \

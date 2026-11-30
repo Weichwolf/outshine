@@ -50,6 +50,16 @@
       "support": "ground",
       "weather": "broken-cloud",
       "utc": "2017-04-14T13:10:36Z"
+    },
+    {
+      "id": "GreatHimalaya-NadaMeadowDaylight",
+      "latitude": 31.6973379,
+      "longitude": 77.5232951,
+      "heading_deg": 295,
+      "pitch_deg": -5,
+      "support": "ground",
+      "weather": "broken-cloud",
+      "utc": "2017-04-14T06:40:36Z"
     }
   ],
   "walks": {
