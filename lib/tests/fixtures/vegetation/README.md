@@ -42,7 +42,7 @@ CC BY-SA 4.0. The manifest lists the dataset and source record identifiers.
 [UNESCO World Heritage List](https://data.unesco.org/explore/assets/whc001/)
 · [Data license](https://creativecommons.org/licenses/by-sa/4.0/)
 
-Build the atlas for the twenty-one terrestrial and shore holdouts independently
+Build the atlas for the twenty-three terrestrial and shore holdouts independently
 of the development atlas. Add `--fetch` when populating the source cache.
 
 ```sh
@@ -52,7 +52,7 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.buil
   --holdout whc-1102 --holdout whc-33 --holdout whc-419 --holdout whc-1094 \
   --holdout whc-1179 --holdout whc-1410 --holdout whc-1317 --holdout whc-274 \
   --holdout whc-8 --holdout whc-1505 --holdout whc-1013 \
-  --holdout whc-145 --holdout whc-333 \
+  --holdout whc-145 --holdout whc-333 --holdout whc-1722 --holdout whc-1427 \
   --check-pins lib/tests/fixtures/vegetation/atlas-holdout-terrestrial-pins.json \
   --output build/vegetation-atlas/holdout-terrestrial
 nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
@@ -65,6 +65,7 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-holdout whc-1410 --vegetation-holdout whc-1317 --vegetation-holdout whc-274 \
   --vegetation-holdout whc-8 --vegetation-holdout whc-1505 --vegetation-holdout whc-1013 \
   --vegetation-holdout whc-145 --vegetation-holdout whc-333 \
+  --vegetation-holdout whc-1722 --vegetation-holdout whc-1427 \
   --vegetation-atlas build/vegetation-atlas/holdout-terrestrial --backend glsl
 ```
 

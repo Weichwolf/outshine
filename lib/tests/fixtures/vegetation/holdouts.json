@@ -472,7 +472,69 @@
         "The second photograph is a regional deadwood comparison with no camera pose. WorldCover and OpenFreeMap provide mapped forest cover. They do not supply a stand inventory, ages or individual deadwood locations."
       ]
     },
-    {"id": "whc-1722", "continent": "Europe", "partition": "holdout", "stratum": "Atlantic blanket bog", "name": "The Flow Country", "countries": ["GB"], "latitude": 58.32126984125714, "longitude": -3.9219841269571427, "source_id": "1722"},
+    {
+      "id": "whc-1722",
+      "continent": "Europe",
+      "partition": "holdout",
+      "stratum": "Atlantic blanket bog",
+      "name": "The Flow Country",
+      "countries": [
+        "GB"
+      ],
+      "latitude": 58.32126984125714,
+      "longitude": -3.9219841269571427,
+      "source_id": "1722",
+      "capture": "holdout/forsinard.json",
+      "views": [
+        "Forsinard-Flagstone",
+        "Forsinard-FlagstoneStep",
+        "Forsinard-Pools"
+      ],
+      "walk": "Forsinard-FlagstoneWalk",
+      "reference_photos": [
+        {
+          "date": "2023-04-10",
+          "url": "https://commons.wikimedia.org/wiki/File:Flagstone_path,_Forsinard_-_geograph.org.uk_-_7470463.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/31/Flagstone_path,_Forsinard_-_geograph.org.uk_-_7470463.jpg",
+          "sha256": "1f3e466172f13b7027697323fc10b41be02afaf0b7c344effe3a17cc167e9b5c",
+          "author": "Richard Webb",
+          "license": "CC BY-SA 2.0",
+          "use": "Compare discontinuous flat stones between dark shallow pools, wet turf and low straw-coloured bog cover.",
+          "camera": {
+            "latitude": 58.353182,
+            "longitude": -3.905226
+          }
+        },
+        {
+          "date": "2017-12-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Wetland_in_the_Flow_Country,_Scotland,_UK_-_geograph.org.uk_-_5668315.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/7e/Wetland_in_the_Flow_Country,_Scotland,_UK_-_geograph.org.uk_-_5668315.jpg",
+          "sha256": "9d6fe305144c97eb20353d770e8a803f796af10cfd0cee25b187122c27662a5c",
+          "author": "Andrew Tryon",
+          "license": "CC BY-SA 2.0",
+          "use": "Compare the peat and pool planform, water colour and irregular mossy margins from the lookout.",
+          "camera": {
+            "latitude": 58.353182,
+            "longitude": -3.905055
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1722/",
+        "https://www.rspb.org.uk/days-out/reserves/forsinard-flows/facilities",
+        "https://www.highland.gov.uk/download/meetings/id/12322/pln00714_rspb_on_behalf_of_the_peatlands_partnership_dubh_lochan_trail_forsinard"
+      ],
+      "checks": [
+        "Compare closely spaced peat pools, irregular saturated banks and adjacent short bog cover at the flagstone path.",
+        "Check continuous foot support over the 7.2 m mapped route alongside the bog pools.",
+        "Compare the winter look across the pool complex from the reported lookout position."
+      ],
+      "evidence_gaps": [
+        "The trail camera uses the published Geograph grid position and bearing. The winter camera uses the published heading and places the eye 0.30 m beyond the mapped facade facing that direction, 14.34 m from the published grid position. Its height is estimated at 170.4 m in the model datum. The EXIF times are treated as local time.",
+        "The OpenFreeMap snapshot supplies a paved path and pond polygons. Individual slabs, the precise structure height, peat microtopography, observed water levels, shallow bathymetry and underwater imagery are unresolved.",
+        "Pond reflections and peat-water colour are visual comparisons. Near-pool and submerged vegetation have no resolved site inventory at the capture scale. This fixture supplies above-water views."
+      ]
+    },
     {"id": "whc-685", "continent": "Europe", "partition": "holdout", "stratum": "Mediterranean dune and wetland mosaic", "name": "Doñana National Park", "countries": ["ES"], "latitude": 36.9477, "longitude": -6.358861, "source_id": "685"},
     {"id": "whc-1604", "continent": "Europe", "partition": "holdout", "stratum": "Bare volcanic soil and glacial pioneer cover", "name": "Vatnajökull National Park - Dynamic Nature of Fire and Ice", "countries": ["IS"], "latitude": 64.577363, "longitude": -16.8815404444, "source_id": "1604"},
     {"id": "whc-774", "continent": "Europe", "partition": "holdout", "stratum": "Boreal to alpine tundra transition", "name": "Laponian Area", "countries": ["SE"], "latitude": 67.33333, "longitude": 17.58333, "source_id": "774"},
@@ -650,7 +712,70 @@
       ]
     },
     {"id": "whc-99", "continent": "Europe", "partition": "holdout", "stratum": "Freshwater lake and managed upland margins", "name": "Natural and Cultural Heritage of the Ohrid region", "countries": ["MK", "AL"], "latitude": 40.99764665465, "longitude": 20.6990522706, "source_id": "99"},
-    {"id": "whc-1427", "continent": "Europe", "partition": "holdout", "stratum": "Volcanic lava and sparse pioneer plants", "name": "Mount Etna", "countries": ["IT"], "latitude": 37.7561111111, "longitude": 14.9966666667, "source_id": "1427"},
+    {
+      "id": "whc-1427",
+      "continent": "Europe",
+      "partition": "holdout",
+      "stratum": "Volcanic lava and sparse pioneer plants",
+      "name": "Mount Etna",
+      "countries": [
+        "IT"
+      ],
+      "latitude": 37.7561111111,
+      "longitude": 14.9966666667,
+      "source_id": "1427",
+      "capture": "holdout/etna-silvestri.json",
+      "views": [
+        "Etna-SilvestriCrater",
+        "Etna-SilvestriRim",
+        "Etna-SilvestriTrail",
+        "Etna-SilvestriTrailStep"
+      ],
+      "walk": "Etna-SilvestriTrailWalk",
+      "reference_photos": [
+        {
+          "date": "2020-03-05",
+          "url": "https://commons.wikimedia.org/wiki/File:Etna_Monte_Silvestri_009_3178.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/5f/Etna_Monte_Silvestri_009_3178.jpg",
+          "sha256": "1c00ef408cc1dc76dfdafff3827644173f97dd98e105381addd260e8e3964a76",
+          "author": "Ludvig14",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the dark and oxidised red scoria slopes with widely separated pioneer clumps.",
+          "camera": {
+            "latitude": 37.698467,
+            "longitude": 15.005081
+          }
+        },
+        {
+          "date": "2020-03-05",
+          "url": "https://commons.wikimedia.org/wiki/File:Etna_Monte_Silvestri_009_3132.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/e8/Etna_Monte_Silvestri_009_3132.jpg",
+          "sha256": "84128d252cd6eda6edebd7d4b78bc9cd1b8b0384a70306d607dbb9362a97876d",
+          "author": "Ludvig14",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the crater rim, loose scoria texture, red exposures and pale pioneer patches in the bowl.",
+          "camera": {
+            "latitude": 37.697144,
+            "longitude": 15.005297
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1427/",
+        "https://whc.unesco.org/en/list/1427/maps",
+        "https://ingvvulcani.com/2021/01/25/le-eruzioni-di-epoca-storica-delletna-2/"
+      ],
+      "checks": [
+        "Check bare and oxidised scoria, sparse pioneer plants and the shape of the south-flank cone and crater bowl.",
+        "Compare the local unpaved rim path and its edge with the adjoining loose volcanic material.",
+        "Advance 7.2 m along the mapped public footpath beside the crater with continuous solved foot support."
+      ],
+      "evidence_gaps": [
+        "The lower Silvestri cones are the southern visitor-area comparison associated with Mount Etna. The UNESCO reference coordinate locates the property farther north.",
+        "The two photo sites retain their published coordinates and bearings. Camera pitch and height are approximate, EXIF time is interpreted as local time, and the overcast recipe approximates the scene cloud.",
+        "The snapshot maps scree and a neighbouring public path. The atlas lacks a sampled local volcanic deposit map, measured pigment or grain fractions and inventoried individual pioneer patches."
+      ]
+    },
     {"id": "whc-1415", "continent": "North America", "partition": "holdout", "stratum": "Boreal forest and freshwater contacts", "name": "Pimachiowin Aki", "countries": ["CA"], "latitude": 51.8264166667, "longitude": -95.4112777778, "source_id": "1415"},
     {"id": "whc-1149", "continent": "North America", "partition": "holdout", "stratum": "Arctic tundra and glacial shore", "name": "Ilulissat Icefjord", "countries": ["DK"], "latitude": 69.13333333, "longitude": -49.5, "source_id": "1149"},
     {

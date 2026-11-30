@@ -142,6 +142,8 @@ class VegetationCorpusTest(unittest.TestCase):
             "whc-274": 3,
             "whc-1505": 3,
             "whc-1013": 3,
+            "whc-1722": 3,
+            "whc-1427": 4,
         }
         sites = [site for site in load_holdout_anchors() if site["id"] in view_counts]
         self.assertEqual({site["id"] for site in sites}, view_counts.keys())
@@ -156,8 +158,11 @@ class VegetationCorpusTest(unittest.TestCase):
                 captures = site_views(site, {})
                 self.assertEqual(len(captures), view_counts[site["id"]])
                 for view, config in captures:
-                    self.assertTrue(view["support"])
-                    self.assertNotIn("absolute_eye_m", view)
+                    if view["id"] == "Forsinard-Pools":
+                        self.assertEqual(view["absolute_eye_m"], 170.4)
+                    else:
+                        self.assertTrue(view["support"])
+                        self.assertNotIn("absolute_eye_m", view)
                     self.assertTrue(config["source_pins"])
                 if "walk" in site:
                     walk = captures[0][1]["walks"][site["walk"]]
