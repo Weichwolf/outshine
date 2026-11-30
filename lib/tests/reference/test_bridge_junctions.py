@@ -345,6 +345,32 @@ class BridgeJunctionTest(unittest.TestCase):
         )
         self.assertIsNone(unconnected.stair_route)
 
+    def test_stone_arch_keeps_the_channel_open_across_the_raised_landing(self):
+        source, water = stepped_bridge_source()
+        source.water_bridge_profiles = water_bridge_profiles_by_outline(
+            [
+                {
+                    "osm_way": {"id": 7, "tags": {"man_made": "bridge"}},
+                    "stone_faced_arch": True,
+                    "references": ["fixture"],
+                }
+            ]
+        )
+        world = assemble(source, 48, water_plan=[WaterBody(water, 0.0)])
+        stone, indices = map(np.asarray, world["bridge limestone"])
+        stone[:, 2] *= -1
+        underside = indexed_surface_elevations((stone, indices))
+        water_z = indexed_surface_elevations(world["water"])
+        deck = indexed_surface_elevations(world["paving"])
+        p, q = np.meshgrid(np.linspace(-2.9, 2.9, 31), np.linspace(-1.8, 1.8, 17))
+        opening = np.c_[p.ravel(), q.ravel()]
+        headroom = -underside(opening) - water_z(opening)
+        self.assertTrue(np.isfinite(headroom).all())
+        self.assertGreaterEqual(headroom.min(), 2.40 - 2e-6)
+        self.assertGreater(-underside([[0.0, 0.0]])[0], 2.55)
+        self.assertGreaterEqual((deck(opening) + underside(opening)).min(), 0.25 - 2e-6)
+        self.assertLess(-underside([[9.8, 0]])[0], 0.12)
+
     def test_retrofit_emits_walkable_plates_and_rails_on_the_mapped_flight(self):
         source, water = stepped_bridge_source()
         source.water_bridge_profiles = water_bridge_profiles_by_outline(

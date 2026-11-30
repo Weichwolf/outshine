@@ -43,6 +43,7 @@ class WaterBridgeProfile:
     road_access: BridgeheadRecipe | None = None
     navigation: NavigationProfile | None = None
     stair_retrofit: StairRampRetrofit | None = None
+    stone_faced_arch: bool = False
 
 
 def water_bridge_profiles_by_outline(records):
@@ -73,10 +74,15 @@ def water_bridge_profiles_by_outline(records):
         road_access = record.get("road_access")
         navigation = record.get("navigation")
         retrofit = record.get("stair_retrofit")
+        stone_faced_arch = record.get("stone_faced_arch", False)
+        if type(stone_faced_arch) is not bool:
+            raise ValueError("stone_faced_arch requires a boolean")
         if gradient is None and (
-            not (navigation or retrofit) or cantilever or road_access
+            not (navigation or retrofit or stone_faced_arch)
+            or cantilever
+            or road_access
         ):
-            raise ValueError("supply navigation, a stair retrofit or a bridge camber")
+            raise ValueError("supply navigation or an evidenced bridge profile")
         profile = WaterBridgeProfile(
             gradient,
             radius,
@@ -84,6 +90,7 @@ def water_bridge_profiles_by_outline(records):
             BridgeheadRecipe(**road_access) if road_access else None,
             NavigationProfile(**navigation) if navigation else None,
             StairRampRetrofit(**retrofit) if retrofit else None,
+            stone_faced_arch,
         )
         if profiles.setdefault(identifier, profile) != profile:
             raise ValueError(f"Conflicting water bridge profiles for way {way['id']}")

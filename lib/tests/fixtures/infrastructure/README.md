@@ -163,6 +163,8 @@ to `render_png` for the Piazzale Roma stair bridge. The Iuav atlas records 12
 steel inserts per flight, a 1.25 m lane, 7% treads and 20% overall insert grade.
 Fit each insert length to the mapped stair run and estimated landing height.
 The retrofit needs mapped stair flights with a ramp and adjoining walking ways.
+The stone-faced concrete arch uses a circular segment fitted to the mapped
+canal and the landing clearance. The atlas documents a polycentric arch.
 
 [`tsing-ma-suspension.json`](tsing-ma-suspension.json) supplies `suspension_designs`
 to `render_png` for the two Tsing Ma development cases. OpenFreeMap preserves
