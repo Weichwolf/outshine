@@ -251,10 +251,11 @@ EXTREMADURA_DEHESA = {
         "Mapa_Forestal_de_Extremadura/FeatureServer/1/query?f=geojson&where=1%3D1"
         "&geometry=-6.445,39.038,-6.401,39.065&geometryType=esriGeometryEnvelope"
         "&inSR=4326&outSR=4326&outFields=objectid,tipo_estru,fccarb,especie1,"
-        "especie2,o1,o2,fccmat,fccher&geometryPrecision=6&maxAllowableOffset=0.000015"
+        "especie2,o1,o2,fccmat,fccher,formarbust,hmmat"
+        "&geometryPrecision=6&maxAllowableOffset=0.000015"
         "&orderByFields=objectid"
     ),
-    "sha256": "b5ef470e339af11189d032f101ecc4fda79aa62f3bee5c559878847719874f39",
+    "sha256": "ae949e3453e077366bc20e4654a2dc69a85d89110550dcef39bfee2d015cffa8",
     "attribution": "© Ministerio para la Transición Ecológica y el Reto Demográfico",
     "mapping_scale": 25000,
     "map_year": 2018,
@@ -1153,7 +1154,9 @@ def extremadura_dehesa_observations(cache, keys, fetch, offset):
     extent = box(*EXTREMADURA_DEHESA["bounds_wgs84"])
     if not any(extent.intersects(box(*tile_bounds(key))) for key in keys):
         return [], [], {}
-    path = pinned_source(cache, "mfe-extremadura-dehesa.geojson", EXTREMADURA_DEHESA, fetch)
+    path = pinned_source(
+        cache, "mfe-extremadura-wood-pasture.geojson", EXTREMADURA_DEHESA, fetch
+    )
     records, polygons, indices = [], [], {}
     # The southwest Iberian inventory uses the broad Quercus ilex name for encina.
     taxa = {"Quercus ilex": rotundifolia.TAXON_ID, "Quercus suber": suber.TAXON_ID}
@@ -1173,7 +1176,8 @@ def extremadura_dehesa_observations(cache, keys, fetch, offset):
         if not shares or not canopy or not footprint.area:
             continue
         herb_cover = props["fccher"]
-        key = canopy, shares, herb_cover
+        shrubs = props["fccmat"], props["hmmat"], props["formarbust"]
+        key = canopy, shares, herb_cover, shrubs
         if key not in indices:
             indices[key] = offset + len(records) + 1
             records.append(
@@ -1185,6 +1189,9 @@ def extremadura_dehesa_observations(cache, keys, fetch, offset):
                     "map_year": EXTREMADURA_DEHESA["map_year"],
                     "canopy_taxa": shares,
                     "herb_cover_pct": herb_cover,
+                    "shrub_cover_pct": shrubs[0],
+                    "shrub_height_dm": shrubs[1],
+                    "shrub_formation": shrubs[2],
                 }
             )
         polygons.append((footprint, indices[key]))

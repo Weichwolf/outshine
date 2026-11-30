@@ -33,11 +33,13 @@ class OpenTrailShoulders:
             for width in widths
         ]
 
-    def weights(self, vertices, wear):
+    def weights(self, vertices, wear, *, turf=None):
         xy = np.asarray(vertices)[:, :2]
         distance = shapely.distance(shapely.points(xy), self.edges)
         native = shapely.intersects_xy(self.native, *xy.T)
         width = np.where(native, 0.52 + 0.20 * wear, 0.20 + 0.15 * wear)
+        if turf is not None:
+            width += turf * np.where(native, 0.11, 0.23)
         return np.clip(1 - distance / width, 0, 1).astype("f4")
 
 
