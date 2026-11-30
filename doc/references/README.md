@@ -108,6 +108,20 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [WCVP](https://powo.science.kew.org/about-wcvp) ·
   [SoilGrids](https://docs.isric.org/globaldata/soilgrids/)
 
+- **Nassprärie und Zypressen im Big Cypress National Preserve**. Die
+  Florida Cooperative Land Cover Map lokalisiert Glades Marsh,
+  Buschfeuchtland und Zypressenwald für die Bestandsplatzierung. Die
+  NPS-Kartierung beschreibt die dominanten Pflanzengesellschaften auf einem
+  50-m-Raster. Die Februaraufnahmen vom Kirby Storter Boardwalk zeigen
+  winterkahle Zwergzypressen und gerippte Stammfüße im Altbestand.
+  Die räumliche Auflösung gilt für Bestände. Der saisonale Wasserstand
+  braucht eine eigene Quelle.
+  [Florida Cooperative Land Cover](https://myfwc.com/research/gis/wildlife/cooperative-land-cover/) ·
+  [NPS-Kartierung](vegetation/wetlands/2020-prats-western-big-cypress-vegetation-map.pdf) ·
+  [Primärquelle](https://doi.org/10.36967/nrr-2278240) ·
+  [Präriefoto](https://etc.usf.edu/clippix/picture/long-boardwalk-running-through-low-grass-and-dwarf-bald-cypress-trees.html) ·
+  [Stammfoto](https://etc.usf.edu/clippix/picture/trunks-of-swamp-cypress-trees-close-up.html)
+
 - **Afrikanischer Stachelbaumfarn**. Bekele-Tesemma beschreibt den schlanken,
   oft geneigten Stamm, die haftenden Blattbasen und die zwei bis drei Meter
   langen, überhängenden Wedel. Die Aufnahmen aus dem Bunga Forest vom

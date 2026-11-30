@@ -176,6 +176,26 @@ CRMO_OBSERVATIONS = {
     "crs": "EPSG:26912",
     "minimum_unit_ha": 0.5,
 }
+FLORIDA_CLC_EXTENT = box(-81.160, 25.862, -81.144, 25.875)
+FLORIDA_CLC_SERVICE = (
+    "https://gis.myfwc.com/hosting/rest/services/Open_Data/Cooperative_Land_Cover/"
+    "MapServer/1"
+)
+FLORIDA_CLC = {
+    "url": (
+        f"{FLORIDA_CLC_SERVICE}/query?f=geojson&where=1%3D1"
+        "&geometry=-81.160,25.862,-81.144,25.875&geometryType=esriGeometryEnvelope"
+        "&inSR=4326&outSR=4326&outFields=OBJECTID,SITE,NAME_SITE"
+        "&orderByFields=OBJECTID&geometryPrecision=7"
+    ),
+    "metadata_url": "https://myfwc.com/research/gis/wildlife/cooperative-land-cover/",
+    "release": "Florida Cooperative Land Cover v4.0, November 2025",
+    "attribution": "Florida Fish and Wildlife Conservation Commission and Florida Natural Areas Inventory",
+    "license": "Public FWC map service. See source metadata for use limitations.",
+    "sha256": "fbce86f681787e781673cf745ffafea413ecea63cdd97f53f6a35b9fd2d17896",
+    "bounds_wgs84": FLORIDA_CLC_EXTENT.bounds,
+    "source_schema": {"map_unit": "SITE", "label": "NAME_SITE"},
+}
 PINACATE_GEOLOGY_EXTENT = box(-114, 31, -112, 32)
 PINACATE_GEOLOGY = {
     "url": (
@@ -891,6 +911,41 @@ def craters_observations(cache, keys, fetch, offset):
     )
 
 
+def florida_wetland_observations(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(FLORIDA_CLC_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+
+    path = pinned_source(cache, "florida-clc-kirby-storter.geojson", FLORIDA_CLC, fetch)
+    document = json.loads(path.read_bytes())
+    if document.get("type") != "FeatureCollection" or document.get(
+        "exceededTransferLimit"
+    ):
+        raise ValueError("incomplete Florida Cooperative Land Cover window")
+
+    rows = []
+    for feature in document["features"]:
+        properties = feature["properties"]
+        unit = str(properties["SITE"])
+        if not unit.startswith(("21", "22")):
+            continue
+        geometry = shapely.make_valid(shape(feature["geometry"])).intersection(region)
+        if geometry.area:
+            rows.append((geometry, (f"FL-CLC-4:{unit}", properties["NAME_SITE"])))
+    records = sorted({record for _, record in rows})
+    indices = {record: index for index, record in enumerate(records, offset + 1)}
+    return (
+        [
+            {"map_unit": unit, "label": label, "height_class": 0, "density_class": 0}
+            for unit, label in records
+        ],
+        [(geometry, indices[record]) for geometry, record in rows],
+        {"florida_wetland_observations": FLORIDA_CLC},
+    )
+
+
 def jotr_geology(cache, keys, fetch):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(JOTR_EXTENT) for key in keys]
@@ -1434,6 +1489,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     observation_records.extend(crmo_records)
     observations.extend(crmo_shapes)
     observation_sources.update(crmo_sources)
+    florida_records, florida_shapes, florida_sources = florida_wetland_observations(
+        cache, keys, fetch, len(observation_records)
+    )
+    observation_records.extend(florida_records)
+    observations.extend(florida_shapes)
+    observation_sources.update(florida_sources)
     geology_records, geology, geology_sources = jotr_geology(cache, keys, fetch)
     kakadu_records, kakadu_shapes, kakadu_sources = kakadu_geology(
         cache, keys, fetch, len(geology_records)

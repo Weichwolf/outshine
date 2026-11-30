@@ -158,6 +158,53 @@
       "walk": "Anhinga-Footpath"
     },
     {
+      "id": "us-big-cypress-kirby-storter",
+      "continent": "North America",
+      "stratum": "Seasonal graminoid marsh, dwarf cypress and mature cypress strand",
+      "latitude": 25.86796581,
+      "longitude": -81.15387707,
+      "partition": "development",
+      "capture": "development/kirby-storter.json",
+      "views": [
+        "KirbyStorter-Prairie",
+        "KirbyStorter-DwarfCypress",
+        "KirbyStorter-Strand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2012-02-10",
+          "url": "https://etc.usf.edu/clippix/picture/long-boardwalk-running-through-low-grass-and-dwarf-bald-cypress-trees.html",
+          "sha256": "de7891a0ad1880b2fef07e51cdcc580d2970e1450a305b0eed292dfecce508b4",
+          "use": "Dry-season graminoid cover, an open sky and scattered dormant dwarf cypresses"
+        },
+        {
+          "date": "2012-02-10",
+          "url": "https://etc.usf.edu/clippix/picture/trunks-of-swamp-cypress-trees-close-up.html",
+          "sha256": "2f405015fbcfd99f408d33d0e0a164248a07b5207d7487f267f40188629a5c51",
+          "use": "Mature cypress stem spacing, fluted buttresses and sparse ground cover"
+        },
+        {
+          "date": "2015-07-12",
+          "url": "https://www.monumentaltrees.com/fr/photos/42568/",
+          "use": "Geolocated mature cypress at the eastern strand"
+        }
+      ],
+      "habitat_references": [
+        "https://home.nps.gov/bicy/planyourvisit/kirby-storter-roadside-park.htm",
+        "https://home.nps.gov/articles/000/bicy_nrca_2025.htm",
+        "https://irma.nps.gov/DataStore/Reference/Profile/2278240",
+        "https://myfwc.com/research/gis/wildlife/cooperative-land-cover/"
+      ],
+      "checks": [
+        "Distinguish open graminoid cover, scattered seasonal dwarf cypress and the mature strand",
+        "Check rooted, fluted mature trunks and avoid a continuous broadleaf canopy over open marsh"
+      ],
+      "evidence_gaps": [
+        "Exact photo poses, site water stage on the scene date and the boardwalk deck height",
+        "The 2012 collection reports a shared park coordinate across its photos"
+      ]
+    },
+    {
       "id": "au-wilsons-promontory-squeaky-beach",
       "continent": "Oceania",
       "stratum": "Temperate coastal dune scrub above quartz sand and exposed granite",
