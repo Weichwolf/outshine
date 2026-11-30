@@ -482,9 +482,12 @@ def reference_water(source, transport, domain, radius, controls):
         [*source.receipts, *transport.receipts], for_water_level=True
     )
 
-    def height(dem, points):
+    def height(dem, points, *, allow_missing=False):
         lon, lat = (points / source.metres + [source.lon, source.lat]).T
-        return dem.sample(lat, dem_longitude(lon)) - source.datum
+        values, _ = dem.sample_with_zoom(
+            lat, dem_longitude(lon), allow_missing=allow_missing
+        )
+        return values - source.datum
 
     samples = terrain_grid(source, radius)[0][:, :2]
     return tuple(
@@ -493,7 +496,7 @@ def reference_water(source, transport, domain, radius, controls):
             domain,
             samples,
             lambda points: height(local_dem, points),
-            lambda points: height(regional_dem, points),
+            lambda points: height(regional_dem, points, allow_missing=True),
             source=source,
             controls=tuple(RiverControl.from_recipe(control) for control in controls),
         )

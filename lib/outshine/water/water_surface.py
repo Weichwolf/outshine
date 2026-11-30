@@ -9,6 +9,7 @@ import shapely
 from outshine.terrain.ground_surface import polygons
 from outshine.transport.bridges import cap_mesh
 from outshine.water.connected_water import (
+    STILL_WATER,
     InletProfile,
     fit_open_inlets,
     is_open_waterway,
@@ -69,11 +70,24 @@ def water_footprints(features):
             yield key, shape
 
 
-def water_level(body, xy, height):
+def water_level(body, xy, height, *, complete=False):
     samples = xy[shapely.contains_xy(body, *xy.T)]
     if not len(samples):
         samples = np.asarray(body.representative_point().coords)
-    return float(np.median(height(samples)))
+    values = np.asarray(height(samples))
+    finite = np.isfinite(values)
+    if not finite.any() or (complete and not finite.all()):
+        return None
+    return float(np.median(values[finite]))
+
+
+def footprint_water_level(body, height, *, complete):
+    left, bottom, right, top = body.bounds
+    centres = (np.arange(24) + 0.5) / 24
+    x = left + centres * (right - left)
+    y = bottom + centres * (top - bottom)
+    xy = np.stack(np.meshgrid(x, y), axis=-1).reshape(-1, 2)
+    return water_level(body, xy, height, complete=complete)
 
 
 def water_bodies(
@@ -112,17 +126,16 @@ def water_bodies(
                 )
             continue
         local = footprint.intersection(domain)
-        if local.area > 0:
+        in_scene = local.area > 0
+        level = None
+        if regional_height is not None and (key[0] in STILL_WATER or not in_scene):
+            level = footprint_water_level(footprint, regional_height, complete=in_scene)
+        if level is None and in_scene:
             level = water_level(local, samples, local_height)
-        elif regional_height is not None:
-            x0, y0, x1, y1 = footprint.bounds
-            x = x0 + (0.5 + np.arange(24)) * (x1 - x0) / 24
-            y = y0 + (0.5 + np.arange(24)) * (y1 - y0) / 24
-            xy = np.stack(np.meshgrid(x, y), axis=-1).reshape(-1, 2)
-            level = water_level(footprint, xy, regional_height)
-        else:
-            continue
-        bodies.append(WaterBody(footprint, level, water_class=key[0], source_id=key[1]))
+        if level is not None:
+            bodies.append(
+                WaterBody(footprint, level, water_class=key[0], source_id=key[1])
+            )
     yield from fit_open_inlets(bodies, waterways, barriers, source)
 
 

@@ -519,6 +519,24 @@ class WaterSurfaceTests(TestCase):
             there = support_height(b, (250.02, y)).max()
             self.assertLess(abs(here - there), 0.0001)
 
+    def test_still_water_level_uses_the_mapped_footprint_across_crops(self):
+        basin = box(-40, -25, 40, 25)
+        features = [("water", basin, {"class": "lake", "id": 1})]
+        west = box(-60, -30, 0, 30)
+        east = box(0, -30, 60, 30)
+        height = lambda xy: np.where(xy[:, 0] < 0, 3.0, 7.0)
+        missing_east = lambda xy: np.where(xy[:, 0] < 0, 3.0, np.nan)
+        west_samples, east_samples = np.array([[-20, 0]]), np.array([[20, 0]])
+
+        (a,) = water_bodies(features, west, west_samples, height, height)
+        (b,) = water_bodies(features, east, east_samples, height, height)
+        self.assertEqual(a.level, 5.0)
+        self.assertEqual(b.level, a.level)
+        self.assertTrue(a.footprint.equals(basin))
+
+        (local,) = water_bodies(features, east, east_samples, height, missing_east)
+        self.assertEqual(local.level, 7.0)
+
     def test_touching_mapped_reaches_keep_independent_levels(self):
         features = [
             ("water", box(0, 0, 10, 15), {"class": "river", "id": 1}),
