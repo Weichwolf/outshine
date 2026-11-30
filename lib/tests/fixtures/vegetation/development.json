@@ -606,7 +606,8 @@
         "https://teara.govt.nz/en/photograph/13190/zealandia",
         "https://www.nzpcn.org.nz/publications/plant-lists/lists/karori-sanctuary-and-nursery-karn/printer-friendly/",
         "https://www.nzpcn.org.nz/flora/species/parablechnum-novae-zelandiae/",
-        "https://data.linz.govt.nz/layer/123727-wellington-city-lidar-1m-dem-2025/"
+        "https://data.linz.govt.nz/layer/123727-wellington-city-lidar-1m-dem-2025/",
+        "https://data.linz.govt.nz/layer/123728-wellington-city-lidar-1m-dsm-2025/"
       ],
       "checks": [
         "Compare the restored canopy with the managed dam margin",

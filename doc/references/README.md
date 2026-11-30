@@ -660,10 +660,13 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Geländemodell über. Die Höhen des
   Reservoirs kommen aus dem separaten Wasserprofil. Die Auflösung
   reicht für die Geländeform. Blattstreu und feines Relief werden
-  prozedural ergänzt. Vermessung durch Aerial Surveys für Wellington
+  prozedural ergänzt. Auf kartierten Waldflächen dient die Differenz zum
+  zeitgleichen Oberflächenmodell als Referenz für Wuchshöhe und Kronenschluss.
+  Vermessung durch Aerial Surveys für Wellington
   City Council. Datenbezug über Toitū Te Whenua Land Information New
   Zealand unter CC BY 4.0.
-  [LINZ, Wellington City LiDAR 1m DEM](https://data.linz.govt.nz/layer/123727-wellington-city-lidar-1m-dem-2025/)
+  [LINZ, Wellington City LiDAR 1m DEM](https://data.linz.govt.nz/layer/123727-wellington-city-lidar-1m-dem-2025/) ·
+  [LINZ, Wellington City LiDAR 1m DSM](https://data.linz.govt.nz/layer/123728-wellington-city-lidar-1m-dsm-2025/)
 
 - **Küstenmammutbäume und Schwertfarne am Prairie Creek**. Die Parkkartierung
   grenzt alten Küstenmammutbaumwald und alte Sitkafichtenbestände räumlich ab.
