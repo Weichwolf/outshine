@@ -26,5 +26,21 @@
         "https://web.archive.org/web/20160304002803id_/http://www.howrahbridgekolkata.gov.in/Bridge_details_middle.htm"
       ]
     }
-  ]
+  ],
+  "bridgehead_profile_cases": {
+    "east": {
+      "arms": [
+        {"length_m": 83.164902202, "ground_height_m": 7.584960938, "ground_grade": 0.051681356, "grade_limit": 0.1, "alignment": 0.901726295},
+        {"length_m": 72.199135564, "ground_height_m": 9.682617188, "ground_grade": 0.029588392, "grade_limit": 0.1, "alignment": 0.999992009}
+      ],
+      "shared": {"shared_length": 38.434264069, "deck_height": 16.027206893, "deck_grade": 0.025, "shared_limit": 0.1, "merge_ground_height": 11.76953125}
+    },
+    "west": {
+      "arms": [
+        {"length_m": 72.713654500, "ground_height_m": 10.491699219, "ground_grade": 0.088021808, "grade_limit": 0.1, "alignment": 0.992625192},
+        {"length_m": 108.935404486, "ground_height_m": 9.674316406, "ground_grade": 0.056475253, "grade_limit": 0.1, "alignment": 0.991034043}
+      ],
+      "shared": {"shared_length": 1.394768781, "deck_height": 13.450784612, "deck_grade": 0.025, "shared_limit": 0.1, "merge_ground_height": 13.67578125}
+    }
+  }
 }
