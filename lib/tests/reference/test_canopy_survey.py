@@ -93,5 +93,5 @@ class CanopySurveyTest(unittest.TestCase):
             )
         np.testing.assert_allclose(anchors[:, :3], [[4, 10, 2.774]])
         height = max(vertices[:, 2].max() for vertices, _ in meshes.values())
-        self.assertGreater(height * anchors[0, 4], 4.2)
-        self.assertLess(height * anchors[0, 4], 5.3)
+        self.assertGreater(height * anchors[0, 4], 5.4)
+        self.assertLess(height * anchors[0, 4], 6.2)

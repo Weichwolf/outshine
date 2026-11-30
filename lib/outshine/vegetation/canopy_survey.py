@@ -12,11 +12,11 @@ from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.open_cover import rooted_open_sites
 from outshine.vegetation.plant_sites import tile_sites
-from outshine.vegetation.woodland_shrubs import shrub_mesh
+from outshine.vegetation.woodland import geometry
 from outshine.vegetation.woodland_sites import spaced_sites
 
 LOW_CANOPY_M = (2.4, 8.7)
-SITE_SPACING_M = 1.55
+SITE_SPACING_M = 1.45
 STAND_REACH_M = 250.0
 
 
@@ -81,65 +81,78 @@ def regrowth_prototype(form, detailed):
     stem = AxisLevel(
         branches=1,
         length=3.9 + 0.32 * form,
-        base_radius=0.075,
-        tip_radius=0.008,
-        bend=0.15 + 0.075 * form,
+        base_radius=0.063,
+        tip_radius=0.006,
+        bend=0.23 + 0.063 * form,
     )
     limbs = AxisLevel(
         branches=10 + form % 2,
-        length=1.68 + 0.09 * (form % 3),
+        length=2.17 + 0.16 * (form % 3),
         base_radius=0.033,
         tip_radius=0.0037,
         radius_parent_ratio=0.72,
-        first=0.30,
-        last=0.96,
-        tip_scale=0.41,
+        first=(0.45, 0.36, 0.51, 0.43)[form],
+        last=0.98,
+        tip_scale=0.61,
         length_shape="rounded",
         angle=1.11,
         angle_tip=0.61,
         angle_variation=0.20,
-        azimuth_variation=0.36,
+        azimuth_variation=0.59,
+        attachment_jitter=0.38,
         bend=0.32,
         upward_bias=0.21,
-        leaf_internode=0.092,
-        arrangement="distichous",
     )
     shoots = AxisLevel(
-        branches=9,
-        length=0.65 + 0.09 * ((form + 1) % 3),
+        branches=8,
+        length=0.76 + 0.085 * ((form + 1) % 3),
         base_radius=0.007,
         tip_radius=0.0008,
         radius_parent_ratio=0.63,
-        first=0.15,
-        last=0.96,
+        first=0.31,
+        last=0.97,
         length_shape="rounded",
         angle=1.01,
         angle_variation=0.28,
         azimuth_variation=0.49,
         bend=0.22,
         upward_bias=0.19,
-        leaf_internode=0.040,
-        leaf_sky_alignment=0.59,
-        arrangement="distichous",
+        attachment_jitter=0.39,
+    )
+    tips = AxisLevel(
+        branches=6,
+        length=0.34,
+        base_radius=0.0028,
+        tip_radius=0.00038,
+        radius_parent_ratio=0.62,
+        first=0.23,
+        last=0.96,
+        angle=0.97,
+        angle_variation=0.31,
+        azimuth_variation=0.59,
+        bend=0.17,
+        upward_bias=0.21,
+        leaf_internode=0.029,
+        leaf_sky_alignment=0.64,
     )
     blade = Blade(
-        length=(0.14, 0.158, 0.122, 0.137)[form],
-        width=(0.077, 0.092, 0.064, 0.082)[form],
+        length=(0.109, 0.135, 0.102, 0.121)[form],
+        width=(0.065, 0.083, 0.056, 0.074)[form],
         widest=0.43,
         fold=0.21,
         bend=0.065,
         petiole=0.008,
         lobes=0,
     )
-    plan = PlantPlan(8423 + 71 * form, (stem, limbs, shoots), (blade,))
-    meshes, radius = shrub_mesh(
-        plan,
-        "shrub wood",
-        "woodland low leaves",
-        blade_segments=2,
-        leaf_group=0 if detailed else 7,
-    )
-    height = max(vertices[:, 2].max() for vertices, _ in meshes.values())
+    plan = PlantPlan(8423 + 71 * form, (stem, limbs, shoots, tips), (blade,))
+    products = geometry(plan, 8 if detailed else 32, has_stem=True, species="regrowth")
+    meshes = {
+        "shrub wood": tuple(map(np.asarray, products["regrowth bark"])),
+        "woodland low leaves": tuple(map(np.asarray, products["foliage"])),
+    }
+    vertices = np.concatenate([product[0] for product in meshes.values()])
+    radius = np.linalg.norm(vertices[:, :2], axis=1).max()
+    height = vertices[:, 2].max()
     return meshes, radius, height
 
 
@@ -179,15 +192,21 @@ def surveyed_regrowth(
         return
     xy, marks, ground, clearance = rooted
     forms = np.floor(4 * np.mod(17 * marks[:, 1], 1)).astype(int)
-    target = marks[:, 3] * (0.88 + 0.25 * np.mod(13 * marks[:, 1], 1))
+    target = marks[:, 3] * (1.08 + 0.25 * np.mod(13 * marks[:, 1], 1))
     distance = (
         np.linalg.norm(xy - eye, axis=1)
         if eye_route is None
         else shapely.distance(shapely.points(xy), eye_route)
     )
     detailed = distance < 46
-    model = np.array([regrowth_prototype(form, True)[1:] for form in range(4)])
-    radius, height = model[forms].T
+    model = np.array(
+        [
+            [regrowth_prototype(form, fine)[1:] for fine in (False, True)]
+            for form in range(4)
+        ]
+    )
+    radius = model[:, :, 0].max(axis=1)[forms]
+    height = model[:, 1, 1][forms]
     preferred = target / height
     fitted = np.minimum(preferred, (clearance - 0.075) / radius)
     eligible = np.flatnonzero(fitted >= 0.72 * preferred)
