@@ -1149,6 +1149,7 @@ def render(place, config, args):
     image = Path(args.output)
     image.parent.mkdir(parents=True, exist_ok=True)
     seconds = render_png(scene, image)
+    road_gaps = len(world.local.road_crossing_gaps)
     print(
         json.dumps(
             {
@@ -1171,6 +1172,9 @@ def render(place, config, args):
                 if args.engine == "cycles"
                 else None,
                 "surface": world.support,
+                **(
+                    {"unresolved_road_bridge_fragments": road_gaps} if road_gaps else {}
+                ),
                 "woody_instances": woody_instances,
                 "regional_crown_instances": sum(len(sites) for _, sites in crown_sites),
                 "eye_m": eye_m,

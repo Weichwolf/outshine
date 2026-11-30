@@ -5,14 +5,112 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.lattice import lattice
 from outshine.transport.bridge_approaches import BridgeApproach
+from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.passage_pavement import triangle_weights
+from outshine.transport.road_bridge_coupling import fit_coupled_bridgeheads
+from outshine.transport.road_bridge_networks import (
+    _axis_grade_change,
+    _bridge_edge_paint,
+    _bridge_surface_problem,
+    face_height,
+    fit_bridge_surface,
+    surface_overlay,
+)
+from outshine.transport.road_bridges import BridgeGround
+from outshine.transport.route_graph import RouteAttributes, RouteNode, RoutePath
+from outshine.transport.route_tiles import WORLD_CELLS, geography
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH, local_viaducts
 from outshine.world.mesh import assemble
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_bridge_edge_paint_leaves_the_ground_ties_open(self):
+        road = shapely.box(0, -3.5, 32, 3.5)
+        ties = tuple(shapely.LineString([(x, -3.5), (x, 3.5)]) for x in (0, 32))
+        paint = _bridge_edge_paint(road, ties)
+        self.assertEqual(len(shapely.get_parts(paint)), 2)
+        self.assertTrue(road.covers(paint))
+        self.assertFalse(paint.intersects(shapely.union_all(ties)))
+        self.assertFalse(paint.intersects(shapely.LineString([(0, 0), (32, 0)])))
+
+    def test_grade_change_includes_a_crease_between_regular_stations(self):
+        axis = shapely.LineString([(0, 0), (12, 0)])
+        xy = np.array([(0, -1), (5.1, -1), (12, -1), (0, 1), (5.1, 1), (12, 1)])
+        faces = np.array([(0, 1, 4), (0, 4, 3), (1, 2, 5), (1, 5, 4)])
+        lookup = shapely.STRtree(shapely.polygons(xy[faces]))
+        rows, _ = _axis_grade_change(xy, faces, lookup, axis, 2.0)
+        heights = 0.08 * np.maximum(xy[:, 0] - 5.1, 0)
+        self.assertAlmostEqual(float(abs(rows @ heights).max()), 0.08 / 2)
+
+    def test_adjacent_bridgeheads_share_terrain_with_both_deck_profiles(self):
+        height = lambda xy: np.zeros(len(xy))
+        source = SimpleNamespace(height=height)
+        axis = np.arange(-70.0, 16.0, 5.0)
+        vertices, quads = lattice(axis, np.arange(-10.0, 11.0, 5.0), height)
+        ground = BridgeGround(source, vertices, quads)
+        inputs = []
+        for ymin, ymax, shift in ((-4, -0.15, 0.0), (0.15, 4, 0.7)):
+            y = (ymin + ymax) / 2
+            span = shapely.LineString([(-60, y), (0, y)])
+            gates = tuple(shapely.LineString([(x, ymin), (x, ymax)]) for x in (-60, 0))
+            extensions = (
+                shapely.LineString([(-55, y), (-60, y)]),
+                shapely.LineString([(-5, y), (0, y)]),
+            )
+            raw = patch_mesh(
+                shapely.box(-60, ymin, 0, ymax),
+                lambda xy, shift=shift: height(xy) + shift,
+                np.zeros(2),
+                4.0,
+            )
+            profile = _bridge_surface_problem(
+                raw, (span,), np.array([0.085]), gates, (), (), ground, source
+            )
+            inputs.append((profile, gates, extensions, 0.085))
+        decks, banks = fit_coupled_bridgeheads(inputs, ground, shapely.Polygon())
+        self.assertEqual(len(banks), 2)
+        points = np.array([[0, -2], [0, 2]])
+        bank = next(
+            bank for bank in banks if bank.footprint.covers(shapely.Point(0, 0))
+        )
+        land = indexed_surface_elevations((bank.mesh.vertices, bank.mesh.triangles))
+        at_deck = [
+            indexed_surface_elevations((deck.vertices, deck.triangles))(xy[None])[0]
+            for deck, xy in zip(decks, points, strict=True)
+        ]
+        np.testing.assert_allclose(land(points), at_deck, atol=1e-7, rtol=0)
+
+    def test_shared_shore_fit_preserves_clearance_above_a_sloped_ramp(self):
+        height = lambda xy: np.zeros(len(xy))
+        source = SimpleNamespace(height=height)
+        axis = np.arange(-5.0, 126.0, 5.0)
+        vertices, quads = lattice(axis, np.arange(-10.0, 11.0, 5.0), height)
+        ground = BridgeGround(source, vertices, quads)
+        deck_area = shapely.box(0, -3, 120, 3)
+        crossing = shapely.box(48.5, -5.5, 62.5, 4.75)
+        surface = patch_mesh(deck_area, height, np.zeros(2), 6)
+        ramp = patch_mesh(crossing, lambda xy: 0.5 + 0.1 * xy[:, 1], np.zeros(2), 4)
+        axes = [shapely.LineString([(0, 0), (120, 0)])]
+        ports = [shapely.LineString([(x, -3), (x, 3)]) for x in (0, 120)]
+        deck = fit_bridge_surface(
+            surface,
+            axes,
+            np.array([0.16]),
+            ports,
+            (),
+            (),
+            ground,
+            source,
+            clearance_floors=((ramp, crossing, 4.95),),
+        )
+        self.assertIsNotNone(deck)
+        xy, upper, lower = surface_overlay(deck, ramp, crossing)
+        difference = face_height(deck, upper, xy) - face_height(ramp, lower, xy)
+        self.assertGreaterEqual(difference.min() - SLAB_DEPTH, 4.95 - 2e-6)
+
     def test_upper_road_spans_the_lower_road_deck_without_cutting_ground_rail(self):
         start, finish = (-120.0, 0.0), (120.0, 0.0)
         ground_rail = shapely.LineString([(-42, 1), (42, 19)])
@@ -72,13 +170,25 @@ class RoadBridgeTest(unittest.TestCase):
     def test_two_one_way_ramps_merge_on_one_deck_over_an_independent_road(self):
         west, northwest, east = (-90.0, -30.0), (-90.0, 30.0), (110.0, 0.0)
         node = (0.0, 0.0)
+        outward = np.array([-3.0, -1.0]) / np.sqrt(10.0)
+        lateral = outward[::-1] * [-1, 1]
+        merge = west + 67.0 * outward
+        ground_merge = shapely.LineString(
+            [
+                merge - 11 * outward + 7 * lateral,
+                merge - 5.5 * outward + 0.2 * lateral,
+                merge,
+            ]
+        )
         axes = (
             shapely.LineString([west, (-35, -16), node]),
             shapely.LineString([northwest, (-35, 16), node]),
             shapely.LineString([node, east]),
         )
         approaches = {
-            (1, west): BridgeApproach(np.array([west, (-120.0, -40.0)]), True, False),
+            (1, west): BridgeApproach(
+                np.array([west, merge, west + 92.0 * outward]), True, False
+            ),
             (1, northwest): BridgeApproach(
                 np.array([northwest, (-120.0, 40.0)]), True, False
             ),
@@ -101,12 +211,16 @@ class RoadBridgeTest(unittest.TestCase):
             features=[
                 *(("transportation", line, attributes) for line in axes),
                 ("transportation", lower, lower_attributes),
+                ("transportation", ground_merge, lower_attributes),
                 ("transportation", outline, {"class": "bridge", "layer": 1}),
             ],
             height=ground,
-            road_bridge_context=(approaches, [(lower, lower_attributes)]),
+            road_bridge_context=(
+                approaches,
+                [(lower, lower_attributes), (ground_merge, lower_attributes)],
+            ),
         )
-        meshes = assemble(scene, 155.0, viaducts=[candidate])
+        meshes = assemble(scene, 185.0, viaducts=[candidate])
         [deck] = meshes.bridge_networks
         self.assertEqual(len(deck.anchors), 3)
         self.assertEqual(deck.carriageways, candidate.carriageways)
@@ -126,6 +240,64 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertGreaterEqual(
             deck.height(cross)[0] - ground(cross)[0] - SLAB_DEPTH, 4.8
         )
+        seam = np.array([west + 65.0 * outward])
+        np.testing.assert_allclose(deck.height(seam), ground(seam), atol=1e-6)
+
+    def test_bridge_component_keeps_the_mapped_fork_outside_the_render_crop(self):
+        west, junction = (-64.0, 0.0), (92.0, 0.0)
+        east, northeast = (155.0, -22.0), (146.0, 39.0)
+        first = shapely.LineString([west, junction])
+        lower = shapely.LineString([(0, -40), (0, 40)])
+        tags = {"class": "primary", "oneway": 1, "brunnel": "bridge", "layer": 1}
+        road = {"class": "minor"}
+        domain = ("land", 1, "bridge", "", False)
+        xy = {}
+        nodes = {}
+        for i, place in enumerate((west, junction, east, northeast), start=1):
+            node = RouteNode((WORLD_CELLS // 2 + 1000 * i, WORLD_CELLS // 2), domain)
+            xy[geography(node.point)] = place
+            nodes[place] = node
+        attributes = RouteAttributes(
+            "primary", domain, (1,), frozenset({"motor"}), tuple(tags.items())
+        )
+        graph = SimpleNamespace(
+            bridge_road_paths=tuple(
+                RoutePath(((14, 8192, 8192), i), attributes, (nodes[a], nodes[b]))
+                for i, (a, b) in enumerate(
+                    ((west, junction), (junction, east), (junction, northeast))
+                )
+            )
+        )
+        source = SimpleNamespace(
+            features=[("transportation", first, tags), ("transportation", lower, road)],
+            height=lambda p: np.zeros(len(p)),
+            metric=lambda lon, lat: np.array(
+                [xy[point] for point in zip(lon, lat, strict=True)]
+            ),
+            road_bridge_graph=graph,
+            road_bridge_context=(
+                {
+                    (1, west): BridgeApproach(np.array([west, (-105, 0)]), True, False),
+                    (1, east): BridgeApproach(
+                        np.array([east, (192, -33)]), False, True
+                    ),
+                    (1, northeast): BridgeApproach(
+                        np.array([northeast, (177, 61)]), False, True
+                    ),
+                },
+                [(lower, road)],
+            ),
+        )
+        model = assemble(source, 80.0)
+        [deck] = model.bridge_networks
+        self.assertEqual(len(deck.axes), 3)
+        self.assertEqual(len(deck.anchors), 3)
+        self.assertEqual(deck.carriageways, frozenset({id(first)}))
+        self.assertIn("pavement paint", model)
+        self.assertGreaterEqual(deck.height([[0.0, 0.0]])[0] - SLAB_DEPTH, 4.80)
+        self.assertFalse(model.road_crossing_gaps)
+        rendered = np.asarray(model["bridge deck"][0])
+        self.assertLessEqual(np.abs(rendered[:, :2]).max(), 80.0)
 
     def test_curved_single_lane_deck_connects_both_ends_above_surface_tram(self):
         start, finish = (-95.0, -8.0), (98.0, 12.0)

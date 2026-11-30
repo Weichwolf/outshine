@@ -17,9 +17,10 @@ from outshine.terrain.ground_surface import (
     polygons,
     route_area,
 )
-from outshine.transport.bridge_truss import draw_double_deck_truss
+from outshine.transport.bridge_truss import draw_double_deck_truss, draw_tower_truss
 from outshine.transport.bridges import (
     DECK_EDGE_ALIGNMENT,
+    edge_girders,
     edge_guards,
     mapped_bridge_outlines,
     slab,
@@ -77,16 +78,25 @@ class Viaduct:
         transversal = self.direction[::-1] * [-1, 1]
         return self.direction * self.grade + transversal * self.cross_grade
 
-    def height(self, points):
+    def _surface_height(self, points, underside):
         xy = np.asarray(points)
         height = self.elevation + (xy - self.origin) @ self.gradient
+        if underside:
+            height -= SLAB_DEPTH
         for approach in self.shore_approaches:
+            if approach.crosses_deck:
+                continue
             samples = approach.heights(xy.reshape(-1, 2)).reshape(height.shape)
+            if underside:
+                samples -= approach.slab_depth
             height = np.where(np.isfinite(samples), samples, height)
         return height
 
+    def height(self, points):
+        return self._surface_height(points, False)
+
     def soffit(self, points):
-        return self.height(points) - SLAB_DEPTH
+        return self._surface_height(points, True)
 
     @property
     def lower_reservation(self):
@@ -559,12 +569,17 @@ def _guard_openings(outline, deck, approaches):
     return [
         *ends,
         *(a.mouth_edge for a in approaches),
-        *(join for shore in deck.shore_approaches for join in shore.joins),
+        *(
+            join
+            for shore in deck.shore_approaches
+            for join in (shore.joins[-1:] if shore.crosses_deck else shore.joins)
+        ),
     ]
 
 
 def _draw_shore(meshes, approach, pavement, walks):
     vertices, faces = approach.top.vertices, approach.top.triangles
+    walks = walks.union(approach.walks)
     for material, positions, triangles in partition_triangles(
         vertices,
         faces,
@@ -582,7 +597,15 @@ def _draw_shore(meshes, approach, pavement, walks):
 
 
 def draw_viaduct(
-    meshes, deck, height, approaches=(), *, extent=None, foot_access=(), lower=None
+    meshes,
+    deck,
+    height,
+    approaches=(),
+    *,
+    extent=None,
+    foot_access=(),
+    lower=None,
+    towers=(),
 ):
     if deck.supports is not None and extent is not None:
         target = meshes
@@ -600,9 +623,40 @@ def draw_viaduct(
     track_beds = draw_viaduct_tracks(meshes, deck, deck.lane_space.union(walks), extent)
     paved = pavement.difference(walks.union(track_beds))
     flat = outline
+    guarded = outline
     for shore in deck.shore_approaches:
         _draw_shore(meshes, shore, paved, walks)
-        flat = flat.difference(shore.footprint, grid_size=1e-6)
+        if shore.source_layer is not None:
+            shore_outline = shapely.orient_polygons(shore.footprint)
+            openings = shore.joins
+            if shore.at_grade is not None:
+                openings = (*openings, shore.at_grade)
+            if shore.slab_depth < SLAB_DEPTH:
+                span = (
+                    SimpleNamespace(height=shore.heights)
+                    if shore.crosses_deck
+                    else deck
+                )
+                edge_girders(meshes, shore_outline, span, openings)
+            else:
+                edge_guards(
+                    meshes,
+                    shore_outline,
+                    deck,
+                    openings,
+                    all_edges=True,
+                    join_corners=True,
+                    section_length=1.8,
+                )
+        old_surface = shore.replaced_surface
+        flat = flat.difference(
+            shore.footprint if old_surface is None else old_surface, grid_size=1e-6
+        )
+        if old_surface is not None and not shore.crosses_deck:
+            unguarded = shore.earthworks.difference(shore.walks, grid_size=1e-6)
+            guarded = guarded.difference(old_surface, grid_size=1e-6).union(
+                shore.footprint.difference(unguarded), grid_size=1e-6
+            )
     for piece in polygons(flat):
         slab(
             meshes,
@@ -615,27 +669,42 @@ def draw_viaduct(
         )
     if deck.stack_spacing:
         draw_double_deck_truss(meshes, outline, deck, extent, SLAB_DEPTH, lower=lower)
-    edge_guards(
-        meshes,
-        outline,
-        deck,
-        [*_guard_openings(outline, deck, approaches), *foot_access],
-        all_edges=True,
-        join_corners=True,
+        draw_tower_truss(meshes, deck, towers, extent, carried_clearance(deck.tracks))
+    follows_grade = any(
+        shore.replaced_surface is not None and not shore.crosses_deck
+        for shore in deck.shore_approaches
     )
-    for position, column in viaduct_columns(deck):
+    for piece in polygons(shapely.orient_polygons(guarded)):
+        edge_guards(
+            meshes,
+            piece,
+            deck,
+            [*_guard_openings(piece, deck, approaches), *foot_access],
+            all_edges=True,
+            join_corners=True,
+            section_length=1.8 if follows_grade else None,
+        )
+    supports = (
+        *((deck.soffit, *support) for support in viaduct_columns(deck)),
+        *(
+            (shore.soffit, *support)
+            for shore in deck.shore_approaches
+            for support in shore.supports
+        ),
+    )
+    for soffit, position, column in supports:
         if (
             deck.supports is not None
             and extent is not None
             and not extent.intersects(column)
         ):
             continue
-        depth = float((deck.soffit(position[None]) - height(position[None]))[0])
+        depth = float((soffit(position[None]) - height(position[None]))[0])
         if depth > 0:
             slab(
                 meshes,
                 "bridge deck",
                 column,
-                lambda xy: deck.soffit(xy) + 0.03,
+                lambda xy, surface=soffit: surface(xy) + 0.03,
                 depth + 0.23,
             )

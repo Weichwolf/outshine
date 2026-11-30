@@ -17,7 +17,11 @@ from outshine.places.sources import (
     tile_tuple,
 )
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
-from outshine.transport.bridge_approaches import mapped_approaches
+from outshine.transport.bridge_approaches import (
+    mapped_approaches,
+    mapped_bridge_feeders,
+    mapped_bridge_ramps,
+)
 from outshine.transport.rail_routes import surface_rail_courses, surface_rail_lines
 from outshine.transport.route_graph import route_graph
 from outshine.transport.route_tiles import geography, grid_point
@@ -35,7 +39,7 @@ from .road_terrain import (
     terrain_tiles,
 )
 
-LOCAL_LAYERS = (*ROAD_LAYERS, "landcover")
+LOCAL_LAYERS = (*ROAD_LAYERS, "landcover", "waterway")
 
 
 def terrain_detail_sources(tiles, cache, pins):
@@ -169,16 +173,27 @@ class LocalScene:
         return approaches
 
     @cached_property
-    def road_bridge_context(self):
-        transport = {
+    def _road_transport(self):
+        return {
             tile: layers["transportation"]
             for tile, layers in self.road_terrain.vectors.items()
             if "transportation" in layers
         }
-        approaches = mapped_approaches(route_graph(transport), self.metric)
+
+    @cached_property
+    def _road_route_graph(self):
+        return route_graph(self._road_transport)
+
+    @property
+    def road_bridge_graph(self):
+        return self._road_route_graph
+
+    @cached_property
+    def road_bridge_context(self):
+        approaches = mapped_approaches(self._road_route_graph, self.metric)
         features = [
             (line, tags)
-            for tile, layer in transport.items()
+            for tile, layer in self._road_transport.items()
             for _, line, tags in self.metric_features(
                 {"tile": tile}, ("transportation",), {"transportation": layer}
             )
@@ -189,6 +204,34 @@ class LocalScene:
         ]
         features.extend((line, {"class": "transit"}) for line in self.street_tram_lines)
         return approaches, features
+
+    @cached_property
+    def road_bridge_ramps(self):
+        return mapped_bridge_ramps(
+            self._road_route_graph, self.metric, self.road_bridge_context[0]
+        )
+
+    @cached_property
+    def active_bridge_ramps(self):
+        graph = self._road_route_graph
+        return {
+            mode: mapped_bridge_ramps(
+                graph,
+                self.metric,
+                mapped_approaches(graph, self.metric, mode=mode),
+                mode=mode,
+            )
+            for mode in ("walk", "bicycle")
+        }
+
+    def road_bridge_feeders(self, layer, outline):
+        return mapped_bridge_feeders(
+            self._road_route_graph,
+            self.metric,
+            self.road_bridge_context[0],
+            layer,
+            outline,
+        )
 
     @cached_property
     def rail_context_graph(self):
@@ -276,7 +319,7 @@ class LocalScene:
             for feature in layer["features"]:
                 geom = shapely.transform(shape(feature["geometry"]), local)
                 tags = feature["properties"]
-                preserves_id = name == "water" or (
+                preserves_id = name in {"water", "waterway"} or (
                     name == "transportation" and tags.get("class") == "bridge"
                 )
                 if preserves_id and "id" not in tags and feature.get("id"):

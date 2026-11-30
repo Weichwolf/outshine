@@ -47,6 +47,9 @@ reuses their source receipts by tile key. The Brisbane case distinguishes two
 bores in one source feature. Miraflores follows one bore into two clipped surface
 approaches. Both require mapped ground contacts and check geometry and
 materials under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+Basel, Wellington and Serra do Rio do Rastro pin covered stream reaches with
+both open approaches and the crossing road. They cover a free portal, a portal
+inside the shoulder and a steep outlet.
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

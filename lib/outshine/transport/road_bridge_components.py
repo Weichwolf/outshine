@@ -1,0 +1,78 @@
+"""Find the complete directed bridge components that reach the local crop."""
+
+from collections import defaultdict
+
+import numpy as np
+import shapely
+
+from .road_grades import GRADE_LIMITS
+from .route_tiles import geography
+
+
+def _components(graph):
+    incidence = defaultdict(list)
+    paths = {}
+    for index, path in enumerate(graph.bridge_road_paths):
+        access, layer, role, _, indoor = path.attributes.domain
+        if (
+            access != "land"
+            or role != "bridge"
+            or layer is None
+            or layer <= 0
+            or indoor
+            or path.attributes.kind not in GRADE_LIMITS
+            or "motor" not in path.attributes.public_modes
+        ):
+            continue
+        for node in (path.nodes[0], path.nodes[-1]):
+            incidence[node].append(index)
+        paths[index] = path
+    pending = set(paths)
+    for seed in paths:
+        if seed not in pending:
+            continue
+        todo, members = [seed], []
+        pending.remove(seed)
+        while todo:
+            path = paths[todo.pop()]
+            members.append(path)
+            for node in (path.nodes[0], path.nodes[-1]):
+                for neighbor in incidence[node]:
+                    if neighbor in pending:
+                        pending.remove(neighbor)
+                        todo.append(neighbor)
+        if len(members) >= 3:
+            yield members
+
+
+def contextual_bridge_roads(graph, project, local, extent):
+    index = shapely.STRtree([line for line, _ in local])
+    for paths in _components(graph):
+        layer = paths[0].attributes.domain[1]
+        roads = [
+            (
+                shapely.LineString(
+                    project(*np.asarray([geography(n.point) for n in path.nodes]).T)
+                ),
+                dict(path.attributes.tags),
+            )
+            for path in paths
+        ]
+        visible = shapely.union_all(
+            [line.intersection(extent) for line, _ in roads if line.intersects(extent)]
+        )
+        if visible.length <= 0:
+            continue
+        match = visible.buffer(1e-5, cap_style="flat")
+        owned = set()
+        for i in index.query(match, "intersects"):
+            line, tags = local[i]
+            segment = line.intersection(extent)
+            if (
+                tags["layer"] == layer
+                and segment.length > 0
+                and segment.difference(match).length < 1e-4
+            ):
+                owned.add(id(line))
+        if owned:
+            yield layer, roads, frozenset(owned)

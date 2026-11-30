@@ -5,7 +5,13 @@ from dataclasses import dataclass
 from functools import cache
 
 from .rail_crossovers import RailGeometry, recover_rail_crossovers
-from .route_portals import RoutePortal, route_portals
+from .road_bridge_contacts import RoadBridgeGeometry, recover_road_bridge_joins
+from .route_portals import (
+    RouteBridgeJoint,
+    RoutePortal,
+    route_bridge_joints,
+    route_portals,
+)
 from .route_seams import match_seams
 from .route_tiles import WORLD_CELLS, tile_fragments
 
@@ -84,15 +90,35 @@ class RouteGraph:
     portals: tuple[RoutePortal, ...]
     rail_geometry: RailGeometry | None = None
     deck_rail_geometry: RailGeometry | None = None
+    bridge_joints: tuple[RouteBridgeJoint, ...] = ()
+    road_bridge_geometry: RoadBridgeGeometry | None = None
 
     @property
     def rail_paths(self):
         return self.paths if self.rail_geometry is None else self.rail_geometry.paths
 
+    @property
+    def bridge_road_paths(self):
+        geometry = self.road_bridge_geometry
+        return self.paths if geometry is None else geometry.paths
+
+    @property
+    def bridge_road_portals(self):
+        geometry = self.road_bridge_geometry
+        return self.portals if geometry is None else route_portals(geometry.paths)
+
+    def bridge_transitions(self, mode):
+        if mode == "motor":
+            return self.bridge_joints
+        if mode in {"walk", "bicycle"}:
+            return route_bridge_joints(self.paths, mode=mode)
+        return ()
+
     def connections(self, mode):
         """Yield directed source links. Structures still require a feasible height fit."""
         emitted = set()
-        for path in self.paths:
+        paths = self.bridge_road_paths if mode == "motor" else self.paths
+        for path in paths:
             if mode not in path.attributes.public_modes:
                 continue
             directions = [d for d in (1, -1) if mode in path.attributes.modes_in(d)]
@@ -107,6 +133,11 @@ class RouteGraph:
                 yield portal.ground, portal.structure
             if mode in portal.exit_modes:
                 yield portal.structure, portal.ground
+        for joint in self.bridge_transitions(mode):
+            if joint.to_upper:
+                yield joint.lower, joint.upper
+            if joint.to_lower:
+                yield joint.upper, joint.lower
 
 
 def _mode_defaults(kind, subclass):
@@ -256,6 +287,9 @@ def route_graph(tiles, *, bounds=None):
     )
     portals = route_portals(paths)
     cells = [fragment.cell for fragment in fragments]
+    road_bridge_geometry = recover_road_bridge_joins(
+        paths, cells, {portal.structure for portal in portals}
+    )
     rail_geometry = recover_rail_crossovers(paths, cells)
     bridge_joints = _rail_bridge_joints(paths) | {
         portal.ground
@@ -285,6 +319,8 @@ def route_graph(tiles, *, bounds=None):
         portals,
         rail_geometry,
         deck_geometry,
+        route_bridge_joints(paths),
+        road_bridge_geometry,
     )
 
 
