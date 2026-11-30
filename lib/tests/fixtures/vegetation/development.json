@@ -1692,7 +1692,9 @@
       ],
       "habitat_references": [
         "https://www.gov.br/icmbio/pt-br/assuntos/biodiversidade/unidade-de-conservacao/unidades-de-biomas/cerrado/lista-de-ucs/parna-da-serra-do-cipo",
-        "https://www.gov.br/icmbio/pt-br/centrais-de-conteudo/travessias-uma-aventura-pelos-parques-nacionais-do-brasil-pdf"
+        "https://www.gov.br/icmbio/pt-br/centrais-de-conteudo/travessias-uma-aventura-pelos-parques-nacionais-do-brasil-pdf",
+        "https://doi.org/10.11137/2012_1_199_208",
+        "https://www.ipef.br/publicacoes/scientia/nr94/cap03.pdf"
       ],
       "checks": [
         "Keep grass and low scrub interspersed with regionally plausible woody silhouettes",

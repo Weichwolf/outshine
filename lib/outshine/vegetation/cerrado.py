@@ -36,3 +36,15 @@ def grass_patch(source, xy, seed):
 
 def grass_fraction(land, patch):
     return np.where(land == 20, 0.16 + 0.60 * patch**1.5, 0.51 + 0.45 * patch)
+
+
+def sward_fraction(source, xy, land, patch, seed):
+    colonies = patch_density(source, xy, seed ^ 0xC961, scale=0.12)
+    carpet = np.clip((colonies - 0.17) / 0.63, 0, 1)
+    carpet = carpet**2 * (3 - 2 * carpet)
+    habitat_density = np.where(land == 90, 1.0, 0.84)
+    return grass_fraction(land, patch) * habitat_density * (0.30 + 0.70 * carpet)
+
+
+def sward_straw(straw, land):
+    return straw * np.where(land == 90, 0.76, 0.92)

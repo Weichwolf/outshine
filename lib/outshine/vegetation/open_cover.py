@@ -471,8 +471,8 @@ def mesh_footprint(mesh):
     )
 
 
-def apply_track_regrowth(tracks, source, xy, density, steppe, seed):
-    on_track = steppe & shapely.intersects_xy(tracks.footprint, *xy.T)
+def apply_track_regrowth(tracks, source, xy, density, eligible, seed):
+    on_track = eligible & shapely.intersects_xy(tracks.footprint, *xy.T)
     if on_track.any():
         points = xy[on_track]
         pressure = track_pressure(source, points, seed)
@@ -515,6 +515,77 @@ def rooted_open_sites(
         barrier = route_footprint if overhang else domain.boundary
         clearance = shapely.distance(barrier, shapely.points(xy))
     return xy, marks, heights, clearance
+
+
+@cache
+def cerrado_tuft(width, height):
+    vertices, faces = short_grass_tuft(width=width, height_scale=height, segments=2)
+    vertices = vertices * (1.73, 1.73, 1.0)
+    return (vertices, faces), np.linalg.norm(vertices[:, :2], axis=1).max()
+
+
+def cerrado_turf(cover, surfaces, eye, seed):
+    reach = 18.0
+    centre = eye[:2]
+    lon, lat = cover.coordinates(np.array([centre - reach, centre + reach]))
+    bounds = (lon[0], lat[0], lon[1], lat[1])
+    if not cover.atlas.contains_ecoregions(bounds, cerrado.OPEN_SAVANNA_REGIONS):
+        return
+    candidates = list(
+        tile_sites(cover.source, centre, reach, seed ^ 0x8CF3, density=62, cell_size=2)
+    )
+    if not candidates:
+        return
+    xy, marks = (np.concatenate(rows) for rows in zip(*candidates, strict=True))
+    land, regions = cover.land_cells(xy)
+    open_land = cerrado.open_savanna(land, regions)
+    xy, marks, land = (rows[open_land] for rows in (xy, marks, land))
+    if not len(xy):
+        return
+    patch = cerrado.grass_patch(cover.source, xy, seed)
+    density = cerrado.sward_fraction(cover.source, xy, land, patch, seed)
+    tracks = getattr(surfaces, "native_tracks", None)
+    recovery = None
+    materials = OPEN_SURFACES + ("scrub", "wetland")
+    if tracks is not None:
+        recovery = tracks.plantable_ground()
+        apply_track_regrowth(tracks, cover.source, xy, density, True, seed)
+        materials += ("unpaved road",)
+    distance = np.linalg.norm(xy - centre, axis=1)
+    fade = np.clip((reach - distance) / 11, 0, 1)
+    present = marks[:, 2] < density * fade**2 * (3 - 2 * fade)
+    marks = np.column_stack((marks, land))
+    rooted = rooted_open_sites(
+        cover,
+        surfaces,
+        centre,
+        reach,
+        xy[present],
+        marks[present],
+        materials=materials,
+        recovery=recovery,
+    )
+    if rooted is None:
+        return
+    xy, marks, heights, clearance = rooted
+    scale = 0.55 + 0.95 * np.mod(13 * marks[:, 0], 1)
+    if recovery is not None:
+        scale[shapely.intersects_xy(recovery, *xy.T)] *= 0.72
+    anchors = np.column_stack((xy, heights - 0.006))
+    dry = marks[:, 1] < cerrado.sward_straw(cover.cerrado_straw, marks[:, 3])
+    for material, group, (geometry, radius) in (
+        (cerrado.GREEN_BLADES, ~dry, cerrado_tuft(0.024, 0.95)),
+        (cerrado.DRY_BLADES, dry, cerrado_tuft(0.016, 0.83)),
+    ):
+        fitted = np.minimum(scale, (clearance - 0.007) / radius)
+        group &= fitted >= 0.35
+        if group.any():
+            yield (
+                material,
+                *scatter_mesh(
+                    geometry, anchors[group], 2 * np.pi * marks[group, 0], fitted[group]
+                ),
+            )
 
 
 def steppe_turf(cover, surfaces, eye, seed):

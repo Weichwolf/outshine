@@ -85,6 +85,13 @@ class LandscapeCoverTest(unittest.TestCase):
         self.assertEqual(green[3], straw[3])
         self.assertGreater(green[3], 0)
         self.assertLess(green[0], straw[0])
+        self.assertFalse(sample_pixel(first.detail, (-40, 50)).any())
+        green, straw = (sample_pixel(tile.detail, (45, 50)) for tile in (first, second))
+        self.assertEqual(green[3], straw[3])
+        self.assertGreater(green[3], 0)
+        self.assertLess(green[0], straw[0])
+        samples = [sample_pixel(first.detail, (x, 50))[3] for x in np.arange(20, 65, 0.5)]
+        self.assertGreater(np.ptp(samples), 24)
 
     def test_landscape_fill_keeps_near_geometry_and_reserved_surfaces_clear(self):
         tile = landscape_cover(fixture_cover(), np.array([0, 0]), 2083)

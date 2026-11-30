@@ -202,6 +202,7 @@ from outshine.vegetation.open_cover import (
     MOJAVE_DESERT,
     SONORAN_DESERT,
     RegionalOpenCover,
+    cerrado_turf,
     dry_savanna_season,
     steppe_turf,
 )
@@ -1935,6 +1936,7 @@ class ReferenceScene:
             )
         if self.open_cover is not None:
             yield from self.open_cover.batches(self.local, self.eye, seed)
+            yield from cerrado_turf(self.open_cover, self.local, self.eye, seed)
             yield from steppe_turf(self.open_cover, self.local, self.eye, seed)
         if self.glades_marsh or self.cypress_forest or self.cypress_scrub:
             yield from wetland_graminoids(self.open_cover, self.local, self.eye, seed)

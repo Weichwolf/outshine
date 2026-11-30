@@ -26,6 +26,7 @@ from outshine.vegetation.open_cover import (
     PATAGONIAN,
     RegionalOpenCover,
     apply_track_regrowth,
+    cerrado_turf,
     mesh_footprint,
     steppe_turf,
 )
@@ -62,6 +63,64 @@ class RegionalOpenCoverTest(unittest.TestCase):
         np.testing.assert_array_equal(
             cover.classify(sites), [CERRADO_GRASS] * 3 + [0] * 6
         )
+
+    def test_cerrado_sward_roots_between_tyres_and_respects_other_reservations(self):
+        source = SimpleNamespace(
+            lon=0.0,
+            lat=0.0,
+            metres=np.full(2, 111000.0),
+            features=[("water", box(-7.5, -0.5, -6.5, 0.5), {})],
+        )
+        atlas = SimpleNamespace(
+            contains_ecoregions=lambda bounds, regions: cerrado.CERRADO in regions,
+            land_cells=lambda lat, lon: (
+                np.where(lon < 2 / 111000, 90, 10),
+                np.full(len(lat), cerrado.CERRADO),
+            ),
+        )
+        cover = RegionalOpenCover(atlas, source, datetime(2026, 12, 27, tzinfo=UTC))
+        tracks = native_tracks(
+            [
+                (
+                    LineString([(0, -8), (0, 8)]),
+                    {"class": "service", "surface": "unpaved"},
+                )
+            ],
+            box(-1.7, -8, 1.7, 8),
+        )
+
+        class Meshes(dict):
+            native_tracks = tracks
+
+        surfaces = Meshes(
+            {
+                "ground": slope(-8, 8),
+                "unpaved road": slope(-1.7, 1.7),
+                "unpaved path": slope(-6, -5),
+            }
+        )
+        points = np.column_stack(([-4, 0, 0.79, 1.55, 6, -5.5, -7], np.zeros(7)))
+        marks = np.column_stack((np.zeros(7), np.full(7, 0.85), np.zeros(7)))
+        with (
+            patch(
+                "outshine.vegetation.open_cover.tile_sites",
+                return_value=[(points, marks)],
+            ),
+            patch("outshine.vegetation.open_cover.track_pressure", return_value=0),
+            patch(
+                "outshine.vegetation.open_cover.scatter_mesh", wraps=scatter_mesh
+            ) as scatter,
+        ):
+            ((name, vertices, _),) = cerrado_turf(
+                cover, surfaces, np.array([0, 0, 1.7]), 2083
+            )
+        self.assertEqual(name, cerrado.GREEN_BLADES)
+        np.testing.assert_allclose(
+            scatter.call_args.args[1],
+            [[-4, 0, -0.486], [0, 0, -0.006], [1.55, 0, 0.18]],
+        )
+        forbidden = tracks.footprint.difference(tracks.plantable_ground())
+        self.assertFalse(shapely.intersects_xy(forbidden, *vertices[:, :2].T).any())
 
     def test_blanket_peat_uses_open_habitat_and_respects_solved_water(self):
         source = SimpleNamespace(

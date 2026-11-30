@@ -124,6 +124,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Feldführer zur Savannenvegetation](https://assets.publishing.service.gov.uk/media/57a08cdae5274a27b2001495/R7475_-_VegSabanas-1A.pdf) ·
   [Landsat-Phänologie des Cerrado](https://pmc.ncbi.nlm.nih.gov/articles/PMC5953907/)
 
+- **Grasnarbe und Trittbelastung am Farofa-Weg**. Bodenprofile und
+  Penetrometermessungen belegen die Verdichtung der Wegsohle. Die
+  Vegetationsaufnahme erfasst Gräser am Wegrand und in der angrenzenden
+  Fläche. Beide Quellen stützen die Platzierung der niedrigen Grasdecke
+  am Wegrand und zwischen aus der Wegachse abgeleiteten Fahrspuren.
+  [Figueiredo et al., Bodenprofile und Verdichtung](terrain/2012-farofa-trail-soil-quality.pdf) ([DOI](https://doi.org/10.11137/2012_1_199_208), CC BY 4.0) ·
+  [Andrade et al., Vegetationsaufnahme](https://www.ipef.br/publicacoes/scientia/nr94/cap03.pdf)
+
 - **Dilleniaceae am Farofa-Weg und in der Chiquitanía**. Herbarbelege und
   Artbeschreibungen aus der Serra do Cipó stützen die prozeduralen Formen
   von *Curatella americana* und *Davilla elliptica*. Stammkrümmung,

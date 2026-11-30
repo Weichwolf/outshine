@@ -213,7 +213,7 @@ def cerrado_landscape(cover, seed):
 
 def cerrado_raster(cover, seed, *, detail=False):
     window = (
-        raster_window(cover, "worldcover", reach_m=105, cells_per_degree=144_000)
+        raster_window(cover, "worldcover", reach_m=105, cells_per_degree=288_000)
         if detail
         else raster_window(cover, "worldcover")
     )
@@ -229,10 +229,17 @@ def cerrado_raster(cover, seed, *, detail=False):
     fraction = cerrado.grass_fraction(land[planted], patch)
     fresh = np.asarray(SURFACES[cerrado.GREEN_BLADES][0])
     dry = np.asarray(SURFACES[cerrado.DRY_BLADES][0])
-    colour = (fresh + cover.cerrado_straw * (dry - fresh)) * (
-        0.55 + 0.28 * patch[:, None]
-    )
+    straw = cover.cerrado_straw
+    shade = 0.55 + 0.28 * patch
     weight = 0.96 * fraction**0.54
+    if detail:
+        habitat = land[planted]
+        sward = cerrado.sward_fraction(cover.source, xy[planted], habitat, patch, seed)
+        straw = cerrado.sward_straw(straw, habitat)[:, None]
+        fresh = fresh * (0.78, 1.13, 0.87)
+        shade += 0.26 * (sward - 0.40)
+        weight = np.clip(weight + 0.66 * (sward - 0.57 * fraction), 0, 0.99)
+    colour = (fresh + straw * (dry - fresh)) * shade[:, None]
     fields = np.zeros((len(xy), 4))
     fields[planted] = np.column_stack((colour * weight[:, None], weight))
     filtered = gaussian_filter(
