@@ -28,6 +28,35 @@ from shapely.affinity import rotate
 from shapely.geometry import LineString, MultiLineString, Polygon, box
 
 
+def stepped_bridge_source():
+    water = box(-10, -80, 10, 80)
+    walking = {"class": "path", "subclass": "footway", "surface": "paved"}
+    bridge = {"brunnel": "bridge", "layer": 1}
+    steps = walking | bridge | {"subclass": "steps"}
+    outline = Polygon([(-22.06, -2), (21.94, -2), (22.06, 2), (-21.94, 2)])
+    source = SimpleNamespace(
+        height=lambda xy: np.zeros(len(xy)),
+        datum=0,
+        lat=0,
+        lon=0,
+        metres=np.full(2, 111000.0),
+        features=[
+            ("water", water, {}),
+            ("transportation", outline, bridge | {"class": "bridge", "id": 72}),
+            (
+                "transportation",
+                LineString([(-3, 0), (-22, 0)]),
+                steps | {"ramp": 1},
+            ),
+            ("transportation", LineString([(-3, 0), (3, 0)]), walking | bridge),
+            ("transportation", LineString([(3, 0), (22, 0)]), steps),
+            ("transportation", LineString([(-40, 0), (-22, 0)]), walking),
+            ("transportation", LineString([(22, 0), (40, 0)]), walking),
+        ],
+    )
+    return source, water
+
+
 class BridgeJunctionTest(unittest.TestCase):
     def test_curved_deck_guards_join_at_corners_and_leave_bank_access_open(self):
         axis = LineString([(-20, 0), (5, 0), (-5, 14), (20, 14)])
@@ -261,31 +290,7 @@ class BridgeJunctionTest(unittest.TestCase):
         np.testing.assert_allclose(road - underside, crossing.thickness)
 
     def test_mapped_stair_flights_raise_the_central_landing_over_water(self):
-        water = box(-10, -80, 10, 80)
-        walking = {"class": "path", "subclass": "footway", "surface": "paved"}
-        bridge = {"brunnel": "bridge", "layer": 1}
-        steps = walking | bridge | {"subclass": "steps"}
-        outline = Polygon([(-22.06, -2), (21.94, -2), (22.06, 2), (-21.94, 2)])
-        source = SimpleNamespace(
-            height=lambda xy: np.zeros(len(xy)),
-            datum=0,
-            lat=0,
-            lon=0,
-            metres=np.full(2, 111000.0),
-            features=[
-                ("water", water, {}),
-                ("transportation", outline, bridge | {"class": "bridge"}),
-                (
-                    "transportation",
-                    LineString([(-3, 0), (-22, 0)]),
-                    steps | {"ramp": 1},
-                ),
-                ("transportation", LineString([(-3, 0), (3, 0)]), walking | bridge),
-                ("transportation", LineString([(3, 0), (22, 0)]), steps),
-                ("transportation", LineString([(-40, 0), (-22, 0)]), walking),
-                ("transportation", LineString([(22, 0), (40, 0)]), walking),
-            ],
-        )
+        source, water = stepped_bridge_source()
         model = assemble(source, 48, water_plan=[WaterBody(water, 0.0)])
         samples = np.column_stack((np.linspace(-21.9, 21.9, 112), np.full(112, 0.3)))
         treads = indexed_surface_elevations(model["paving"])(samples)
@@ -324,7 +329,7 @@ class BridgeJunctionTest(unittest.TestCase):
         source.features[1] = (
             "transportation",
             box(-22, -0.7, 22, 0.7),
-            bridge | {"class": "bridge"},
+            source.features[1][2],
         )
         narrow = assemble(source, 48, water_plan=[WaterBody(water, 0.0)])
         offsets = np.array([-0.55, 0.0, 0.55])
@@ -339,6 +344,64 @@ class BridgeJunctionTest(unittest.TestCase):
             source.features, domain, water, source.height
         )
         self.assertIsNone(unconnected.stair_route)
+
+    def test_retrofit_emits_walkable_plates_and_rails_on_the_mapped_flight(self):
+        source, water = stepped_bridge_source()
+        source.water_bridge_profiles = water_bridge_profiles_by_outline(
+            [
+                {
+                    "osm_way": {"id": 7, "tags": {"man_made": "bridge"}},
+                    "stair_retrofit": {
+                        "width_m": 1.25,
+                        "risers_per_flight": 12,
+                        "tread_grade": 0.07,
+                        "plate_grade": 0.20,
+                    },
+                    "references": ["fixture"],
+                }
+            ]
+        )
+        source.features[1] = (
+            "transportation",
+            source.features[1][1].buffer(0.3),
+            source.features[1][2],
+        )
+        retrofitted = assemble(source, 48, water_plan=[WaterBody(water, 0.0)])
+        vertices, faces = map(np.asarray, retrofitted["non-slip steel plate"])
+        plates = shapely.union_all(
+            shapely.polygons(vertices[faces, :2]), grid_size=1e-6
+        )
+        panels = shapely.get_parts(plates)
+        self.assertEqual(len(panels), 12)
+        self.assertTrue(all(panel.centroid.x < -3 for panel in panels))
+        np.testing.assert_allclose(
+            shapely.bounds(panels)[:, 3] - shapely.bounds(panels)[:, 1],
+            1.25,
+            atol=0.01,
+            rtol=0,
+        )
+        metal = indexed_surface_elevations((vertices, faces))
+        tread = indexed_surface_elevations(retrofitted["paving"])
+        centre = shapely.get_coordinates(shapely.centroid(panels))
+        np.testing.assert_allclose(
+            (metal(centre + [0.01, 0]) - metal(centre - [0.01, 0])) / 0.02,
+            0.20,
+            atol=1e-5,
+            rtol=0,
+        )
+        order = centre[:, 0].argsort()
+        seams = shapely.bounds(panels)[order]
+        rests = np.c_[0.5 * (seams[:-1, 2] + seams[1:, 0]), centre[order[:-1], 1]]
+        np.testing.assert_allclose(
+            (tread(rests + [0.01, 0]) - tread(rests - [0.01, 0])) / 0.02,
+            0.07,
+            atol=1e-5,
+            rtol=0,
+        )
+        rail = indexed_surface_elevations(retrofitted["stainless steel"])
+        self.assertFalse(np.isfinite(rail(centre)).any())
+        self.assertTrue(np.isfinite(rail(centre + [0, -0.645])).all())
+        self.assertTrue(np.isfinite(rail(centre + [0, 0.645])).all())
 
     def test_curved_mapped_footbridge_preserves_the_full_walkable_deck(self):
         water = box(-42, -100, 42, 100)

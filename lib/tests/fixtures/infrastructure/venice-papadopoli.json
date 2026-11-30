@@ -1,0 +1,19 @@
+{
+  "cases": ["eu-venice-piazzale-roma-2"],
+  "water_bridge_profiles": [
+    {
+      "osm_way": {"id": 556216150, "tags": {"man_made": "bridge"}},
+      "stair_retrofit": {
+        "width_m": 1.25,
+        "risers_per_flight": 12,
+        "tread_grade": 0.07,
+        "plate_grade": 0.20
+      },
+      "references": [
+        "https://www.openstreetmap.org/way/556216150",
+        "https://air.iuav.it/bitstream/11578/274793/2/Tatano_AtlanteAccessibilit%C3%A0Venezia_Low.pdf#page=184",
+        "https://commons.wikimedia.org/wiki/File:Ponte_del_Prefetto_lato_sud_Rio_Novo_sestiere_Santa_Croce_Venezia.jpg"
+      ]
+    }
+  ]
+}

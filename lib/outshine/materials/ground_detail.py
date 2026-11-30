@@ -95,6 +95,7 @@ SIZE = 512
 SURFACE_DETAIL = {
     "road": "asphalt",
     "paving": "stone",
+    "non-slip steel plate": "non-slip steel plate",
     "bridge deck": "concrete",
     "retaining wall": "concrete",
     "arch sandstone": SANDSTONE_DETAIL,
@@ -469,6 +470,7 @@ def ground_detail(name):
         "terrazzo",
         "tactile pavers",
         "vault brick",
+        "non-slip steel plate",
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -492,6 +494,11 @@ def ground_detail(name):
         tint, roughness, height = masonry_bond(rng, fine, 20, 12)
     elif name == "vault brick":
         tint, roughness, height = masonry_bond(rng, fine, 32, 12)
+    elif name == "non-slip steel plate":
+        grit = np.clip(0.65 * fine + 0.35 * grain - 0.2, 0, 1.4)
+        tint = 0.97 + 0.06 * grit + 0.027 * patches
+        roughness = 0.67 + 0.08 * grit + 0.018 * patches
+        height = 0.00036 * grit
     elif name == "concrete":
         pits = np.maximum(-fine - 1.35, 0)
         tint = 1 - 0.12 * pits + 0.045 * grain

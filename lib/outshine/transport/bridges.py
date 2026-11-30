@@ -9,6 +9,7 @@ import numpy as np
 import shapely
 from shapely.affinity import affine_transform
 
+from outshine.geometry.mesh_members import circular_sweep, rectangular_member
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     clip_route_areas,
@@ -35,6 +36,7 @@ from outshine.transport.road_grades import GRADE_LIMITS
 from outshine.transport.route_class import route_class
 from outshine.transport.route_graph import NON_PUBLIC
 from outshine.transport.stepped_bridge import (
+    RAMP_RAIL_RADIUS_M,
     SOFFIT_DEPTH_M,
     StairRoute,
     SteppedBridge,
@@ -43,6 +45,7 @@ from outshine.transport.stepped_bridge import (
     stepped_route,
 )
 from outshine.transport.water_span import (
+    StairRampRetrofit,
     WaterSpan,
     crosses_water,
     fit_camber,
@@ -56,6 +59,8 @@ SOFFIT_EDGE_MARGIN = 0.22
 ROAD_GUARD_SHOULDER_M = 0.26
 GUARD_INSET_M = 0.08
 DECK_EDGE_ALIGNMENT = 0.72
+RAMP_PLATE = "non-slip steel plate"
+RAMP_HANDRAIL = "stainless steel"
 
 
 def cap_mesh(polygon, height, sections=None):
@@ -347,6 +352,7 @@ class WaterCrossing:
     cantilever: BalancedCantilever | None = None
     road_access: BridgeheadRecipe | None = None
     navigation: tuple[shapely.Geometry, float] | None = None
+    stair_retrofit: StairRampRetrofit | None = None
 
     @property
     def requires_bank_fit(self):
@@ -678,6 +684,7 @@ def plan_water_crossings(
             cantilever=cantilever,
             road_access=profile.road_access if cantilever is not None else None,
             navigation=navigation,
+            stair_retrofit=profile.stair_retrofit if profile is not None else None,
             walk_surfaces=_sidewalk_surfaces(
                 footprint, span, paved, sidewalks[level], endpoints["pedestrian"]
             )
@@ -724,29 +731,54 @@ def _stair_side(meshes, frame, origin, xy, low, high):
     meshes.add("bridge deck", vertices, faces)
 
 
-def _ramp_walls(meshes, frame, origin, ramp, start, end, level, height):
+def _ramp_walls(meshes, frame, origin, ramp, start, end, tread, height):
     x = np.array([start, end])
-    z = height(x)
-    if (z[0] - level) * (z[1] - level) < 0:
-        middle = start + (end - start) * (level - z[0]) / (z[1] - z[0])
-        x = np.array([start, middle, end])
-        z = np.array([z[0], level, z[1]])
-    for xs, zs in zip(pairwise(x), pairwise(z), strict=True):
-        if zs[0] == zs[1] == level:
+    delta = height(x) - tread(x)
+    if delta[0] * delta[1] < 0:
+        x = np.r_[start, start + (end - start) * delta[0] / (delta[0] - delta[1]), end]
+    for xs in pairwise(x):
+        lower, upper = tread(np.array(xs)), height(np.array(xs))
+        if np.allclose(lower, upper, atol=1e-9, rtol=0):
             continue
         for y, lower_side in zip(ramp.bounds[1::2], (True, False), strict=True):
             points = np.column_stack((xs, [y, y]))
-            heights = np.asarray(zs)
-            if lower_side != (max(zs) > level):
-                points, heights = points[::-1], heights[::-1]
+            low, high = np.minimum(lower, upper), np.maximum(lower, upper)
+            if lower_side != np.any(upper > lower):
+                points, low, high = points[::-1], low[::-1], high[::-1]
             _stair_side(
                 meshes,
                 frame,
                 origin,
                 points,
-                np.minimum(heights, level),
-                np.maximum(heights, level),
+                low,
+                high,
             )
+
+
+def _retrofit_handrails(meshes, span, steps, frame, ramp):
+    low, high = ramp.bounds[1::2]
+    lateral = np.r_[frame[1], 0.0]
+    flights = steps.anchors.reshape(2, 2)[np.array(steps.ramp_flights)]
+    for offset in (low - RAMP_RAIL_RADIUS_M, high + RAMP_RAIL_RADIUS_M):
+        bearings = flights.ravel()
+        xy = (
+            span.origin
+            + np.column_stack((bearings, np.full(len(bearings), offset))) @ frame
+        )
+        tops = np.column_stack((xy, steps.elevation(bearings) + 0.95))
+        circular_sweep(meshes, tops, lateral, RAMP_RAIL_RADIUS_M, RAMP_HANDRAIL)
+        start, end = bearings[[0, -1]]
+        stations = np.linspace(start, end, int(np.ceil((end - start) / 1.6)) + 1)
+        xy = (
+            span.origin
+            + np.column_stack((stations, np.full(len(stations), offset))) @ frame
+        )
+        levels = steps.treads[np.searchsorted(steps.stations[1:-1], stations)]
+        tread = steps.tread_height(stations, levels)
+        bases = np.column_stack((xy, tread - 0.02))
+        tops = np.column_stack((xy, steps.elevation(stations) + 0.95))
+        for base, top in zip(bases, tops, strict=True):
+            rectangular_member(meshes, base, top, lateral, 0.03, 0.03, RAMP_HANDRAIL)
 
 
 def draw_stepped_bridge(meshes, crossing, water, height):
@@ -761,7 +793,9 @@ def draw_stepped_bridge(meshes, crossing, water, height):
     ramp_area = shapely.union_all(ramps)
     ramp_stations = [ramp.bounds[::2] for ramp in ramps]
     ramp_levels = [
-        steps.treads[np.searchsorted(steps.stations[1:-1], ends)]
+        steps.treads[
+            np.searchsorted(steps.stations[1:-1], ends + np.array([-0.51e-6, 0.51e-6]))
+        ]
         for ends in ramp_stations
     ]
     cuts = np.unique(
@@ -784,15 +818,16 @@ def draw_stepped_bridge(meshes, crossing, water, height):
     for i, (section, z) in enumerate(zip(sections, elevations, strict=True)):
         if section.area <= 1e-10:
             continue
-        flat_height = lambda p, level=z: np.full(len(p), level)
-        vertices, faces = cap_mesh(section, flat_height)
+        tread_height = lambda x, level=z: steps.tread_height(x, level)
+        height_at_xy = lambda p, level=z: steps.tread_height(p[:, 0], level)
+        vertices, faces = cap_mesh(section, height_at_xy)
         bottom = vertices.copy()
         bottom[:, 2] = underside(bottom[:, 0])
         bottom[:, :2] = span.origin + vertices[:, :2] @ frame
         meshes.add("bridge deck", bottom, faces[:, ::-1])
         start, end = bounds[i]
         if ramps:
-            vertices, faces = cap_mesh(section.difference(ramp_area), flat_height)
+            vertices, faces = cap_mesh(section.difference(ramp_area), height_at_xy)
         vertices[:, :2] = span.origin + vertices[:, :2] @ frame
         meshes.add("paving", vertices, faces)
         for ramp, stations, levels in zip(
@@ -800,12 +835,17 @@ def draw_stepped_bridge(meshes, crossing, water, height):
         ):
             if start < stations[0] or end > stations[1]:
                 continue
-            ramp_height = partial(np.interp, xp=stations, fp=levels)
+            ramp_height = lambda x, xp=stations, fp=levels: steps.tread_height(
+                x, np.interp(x, xp, fp)
+            )
             strip = ramp.intersection(section)
             top, faces = cap_mesh(strip, lambda p, h=ramp_height: h(p[:, 0]))
             top[:, :2] = span.origin + top[:, :2] @ frame
-            meshes.add("paving", top, faces)
-            _ramp_walls(meshes, frame, span.origin, ramp, start, end, z, ramp_height)
+            material = RAMP_PLATE if steps.retrofit is not None else "paving"
+            meshes.add(material, top, faces)
+            _ramp_walls(
+                meshes, frame, span.origin, ramp, start, end, tread_height, ramp_height
+            )
         skip = shapely.union_all(joins[max(0, i - 1) : i + 1])
         for part in shapely.get_parts(shapely.orient_polygons(section)):
             for ring in (part.exterior, *part.interiors):
@@ -815,7 +855,14 @@ def draw_stepped_bridge(meshes, crossing, water, height):
                         if wall.length > 1e-6:
                             points = np.asarray(wall.coords)[[0, -1]]
                             soffit = underside(points[:, 0])
-                            _stair_side(meshes, frame, span.origin, points, soffit, z)
+                            _stair_side(
+                                meshes,
+                                frame,
+                                span.origin,
+                                points,
+                                soffit,
+                                tread_height(points[:, 0]),
+                            )
     for seam, (left, right) in zip(joins, pairwise(elevations), strict=True):
         if left == right:
             continue
@@ -829,9 +876,11 @@ def draw_stepped_bridge(meshes, crossing, water, height):
                     frame,
                     span.origin,
                     points,
-                    min(left, right),
-                    max(left, right),
+                    steps.tread_height(points[:, 0], min(left, right)),
+                    steps.tread_height(points[:, 0], max(left, right)),
                 )
+    if ramps and steps.retrofit is not None:
+        _retrofit_handrails(meshes, span, steps, frame, ramps[0])
     dry = affine_transform(crossing.footprint.difference(water), local_frame)
     draw_stair_abutments(meshes, crossing, dry, frame, underside, height)
 
