@@ -78,8 +78,10 @@ Profile dimensions are a fit assumption. The track-floor elevation still
 needs an independent anchor.
 The indoor-route test fits both corridor sections to the landed escalator
 using the original joints. It checks the modeled floor and the permitted
-travel direction. This route can be rendered on its own while integration
-with the surrounding station mesh is validated separately.
+travel direction. World composition uses the same itinerary and clips the
+building shell at the matched threshold. The outside apron and indoor floor
+share the assembled sidewalk height. The 6 m trial rise remains a recipe
+assumption until the track-floor elevation can be checked independently.
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

@@ -168,6 +168,10 @@ from outshine.water.water_surface import (
     maximum_water_height,
     water_bodies,
 )
+from outshine.world.indoor_routes import (
+    draw_mounted_indoor_routes,
+    plan_mounted_indoor_routes,
+)
 
 
 class Meshes(dict):
@@ -175,6 +179,7 @@ class Meshes(dict):
     terrain_lattice = None
     bank_boundary = ()
     covered_walks = ()
+    indoor_routes = ()
     pedestrian_tunnels = ()
     pedestrian_overpasses = ()
     surface_platforms = ()
@@ -2311,6 +2316,9 @@ def assemble(
     )
     building_meshes = meshes
     clearances = list(stacked_approach_clearances(viaducts)) if forms else []
+    meshes.indoor_routes = plan_mounted_indoor_routes(meshes, source, extent, forms)
+    indoor_clearances = tuple(route.clearance() for route in meshes.indoor_routes)
+    clearances.extend(indoor_clearances)
     if forms and (meshes.rail_tunnels or meshes.funiculars or clearances):
         if meshes.rail_tunnels:
             clearances.append(rail_tunnel_clearance(meshes.rail_tunnels))
@@ -2533,4 +2541,6 @@ def assemble(
                         source.height(xy) + rise
                     ),
                 )
+    if meshes.indoor_routes:
+        draw_mounted_indoor_routes(meshes, meshes.indoor_routes, indoor_clearances)
     return meshes
