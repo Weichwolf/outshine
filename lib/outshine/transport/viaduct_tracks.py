@@ -1,7 +1,7 @@
 """Place an aligned rail formation on the fitted plane of a shared deck."""
 
 from collections import defaultdict
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import numpy as np
 import shapely
@@ -16,6 +16,7 @@ from .rail_hardware import (
     bake_rail_sleepers,
     build_planar_rail_hardware,
     rail_foot_reach,
+    rail_recipe_from_tags,
 )
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, MAXIMUM_RAIL_GRADE
 from .rail_routes import project_rail_courses, trace_rail_chains
@@ -30,22 +31,13 @@ class ViaductTrack:
     recipe: RailRecipe
 
 
-def _rail_recipe(tags):
-    standard = RailRecipe()
-    try:
-        gauge = float(tags.get("gauge", standard.gauge_m * 1000)) / 1000
-        return replace(standard, gauge_m=gauge)
-    except (TypeError, ValueError):
-        return None
-
-
 def canonical_viaduct_tracks(graph, project):
     groups = defaultdict(list)
     for path in graph.paths:
         mode, layer, role, storey, indoors = path.attributes.domain
         if mode not in DECK_RAIL_MODES or role != "bridge" or storey or indoors:
             continue
-        if (recipe := _rail_recipe(dict(path.attributes.tags))) is not None:
+        if (recipe := rail_recipe_from_tags(dict(path.attributes.tags))) is not None:
             groups[mode, layer, recipe].append(path.nodes)
     courses = defaultdict(list)
     for (_, layer, recipe), paths in groups.items():
@@ -73,7 +65,7 @@ def _feature_tracks(layer, upper):
             ("transit", "subway"),
         } or tags.get("layer", 1) != layer:
             continue
-        recipe = _rail_recipe(tags)
+        recipe = rail_recipe_from_tags(tags)
         if recipe is None:
             continue
         yield ViaductTrack(geometry, recipe)

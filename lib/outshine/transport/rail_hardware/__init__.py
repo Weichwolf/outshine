@@ -5,6 +5,7 @@ from ._build import (
     RAIL_TOP_ABOVE_BED,
     build_rail_hardware,
     rail_foot_reach,
+    rail_recipe_from_tags,
 )
 from ._geometry import bake_rail_sleepers
 from ._planar import build_planar_rail_hardware, rail_bed_frame
@@ -25,4 +26,5 @@ __all__ = [
     "rail_bed_frame",
     "rail_foot_reach",
     "rail_hardware_sections",
+    "rail_recipe_from_tags",
 ]
