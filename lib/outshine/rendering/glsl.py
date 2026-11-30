@@ -1060,7 +1060,8 @@ def save_view(target, path, *, linear):
         width, height = target.size
         data = target.read(components=3, dtype="f4", alignment=1)
         rgb = np.frombuffer(data, dtype="f4").reshape(height // 2, 2, width // 2, 2, 3)
-        np.save(path.with_suffix(".npy"), rgb.mean(axis=(1, 3))[::-1])
+        with path.open("wb") as file:
+            np.save(file, rgb.mean(axis=(1, 3))[::-1])
         return
     image = Image.frombytes(
         "RGB", target.size, target.read(components=3, alignment=1)

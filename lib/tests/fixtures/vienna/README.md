@@ -185,19 +185,26 @@ build/blender-python/bin/python -m lib.tests.render_places \
 
 ## Matched display
 
-Standalone GLSL can export the view as top-down scene-linear Rec. 709 RGB float32
-in an NPY file. It averages the four supersamples in linear light. Use Blender to
-apply its reference AgX transform at +1.5 EV to those pixels and write a 16-bit PNG.
-This makes the display transform identical to the EEVEE reference. Omit `--sky-dir`
-to use the GLSL renderer's own sky.
+Both renderers can export top-down scene-linear Rec. 709 RGB float32 in an NPY
+file. GLSL averages four supersamples in linear light. Blender includes the
+composited atmosphere and divides out any pre-shading exposure boost. Apply the
+same AgX transform at +1.5 EV to either file to write a 16-bit PNG. This matches
+the EEVEE display preset at zero camera EV. Pass the same sky archive to both
+backends for comparisons of lighting and shading.
 
 ```sh
 build/blender-python/bin/python -m lib.tests.render_places --backend glsl --linear \
   --place Dechantlacke-Path-Near-Afternoon --sky-dir build/shots/1965/sky \
-  --output build/shots/1965/linear
+  --output build/shots/1965/linear/glsl
+build/blender-python/bin/python -m lib.tests.render_places --backend blender --linear \
+  --place Dechantlacke-Path-Near-Afternoon --sky-dir build/shots/1965/sky \
+  --output build/shots/1965/linear/blender
 build/blender-python/bin/python -m lib.tests.render_places \
-  --display-linear build/shots/1965/linear/Dechantlacke-Path-Near-Afternoon.npy \
+  --display-linear build/shots/1965/linear/glsl/Dechantlacke-Path-Near-Afternoon.npy \
   --output build/shots/1965/glsl-agx
+build/blender-python/bin/python -m lib.tests.render_places \
+  --display-linear build/shots/1965/linear/blender/Dechantlacke-Path-Near-Afternoon.npy \
+  --output build/shots/1965/blender-agx
 ```
 
 ## Clear and hazy distance

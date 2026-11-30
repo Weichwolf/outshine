@@ -35,12 +35,12 @@ def capture_linear(scene, name, *, composite=False):
         image_settings.color_mode = "RGBA"
         image_settings.color_depth = "32"
         image_settings.exr_codec = "NONE"
-        with TemporaryDirectory(prefix="outshine-vienna-light-") as tmp:
+        with TemporaryDirectory(prefix="outshine-linear-capture-") as tmp:
             settings.filepath = str(Path(tmp) / f"{name}.exr")
             if "FINISHED" not in bpy.ops.render.render(
                 write_still=True, scene=scene.name
             ):
-                raise RuntimeError(f"EEVEE {name} capture did not finish")
+                raise RuntimeError(f"Blender {name} capture did not finish")
             image = bpy.data.images.load(settings.filepath)
             image.pack()
             return image
@@ -53,6 +53,19 @@ def capture_linear(scene, name, *, composite=False):
             settings.use_compositing,
             image_settings.exr_codec,
         ) = original
+
+
+def save_linear(scene, output, *, light_scale):
+    """Write composited, top-down scene-linear Rec. 709 RGB before exposure."""
+    image = capture_linear(scene, "reference", composite=True)
+    try:
+        width, height = image.size
+        rgba = np.empty((height, width, 4), dtype=np.float32)
+        image.pixels.foreach_get(rgba.ravel())
+        with output.open("wb") as file:
+            np.save(file, rgba[::-1, :, :3] / light_scale)
+    finally:
+        bpy.data.images.remove(image)
 
 
 def capture_sky(scene, ground):

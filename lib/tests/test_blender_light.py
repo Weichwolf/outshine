@@ -1,7 +1,9 @@
 """The agreed Eevee daylight is explicit and does not replace owned local lights."""
 
 import importlib.util
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 from outshine.rendering.blender_light import configure_daylight
@@ -53,6 +55,47 @@ class BlenderDaylight(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Eevee"):
             configure_daylight(self.scene)
         self.assertEqual(len(self.scene.objects), 0)
+
+    def test_linear_export_uses_composited_pixels_before_display_exposure(self):
+        import bpy
+        from outshine.rendering.blender_air import save_linear
+
+        if not hasattr(self.scene, "compositing_node_group"):
+            self.skipTest("Requires Blender's compositor node group API")
+        configure_daylight(self.scene)
+        self.scene.view_settings.exposure = 4.0
+        camera = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
+        self.scene.collection.objects.link(camera)
+        self.scene.camera = camera
+        self.scene.render.resolution_x = self.scene.render.resolution_y = 16
+        self.scene.render.resolution_percentage = 100
+
+        light_scale = 8.0
+        expected = np.empty((16, 16, 3), dtype=np.float32)
+        expected[:8] = (0.5, 0.25, 2.0)
+        expected[8:] = (0.125, 0.0625, 0.0)
+        rgba = np.ones((16, 16, 4), dtype=np.float32)
+        rgba[..., :3] = expected[::-1] * light_scale
+        image = bpy.data.images.new("Control", 16, 16, alpha=True, float_buffer=True)
+        image.colorspace_settings.name = "Linear Rec.709"
+        image.pixels.foreach_set(rgba.ravel())
+        tree = bpy.data.node_groups.new("Control", "CompositorNodeTree")
+        tree.interface.new_socket(
+            name="Image", in_out="OUTPUT", socket_type="NodeSocketColor"
+        )
+        self.scene.compositing_node_group = tree
+        source = tree.nodes.new("CompositorNodeImage")
+        source.image = image
+        tree.links.new(
+            source.outputs["Image"], tree.nodes.new("NodeGroupOutput").inputs["Image"]
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "control.npy"
+            save_linear(self.scene, output, light_scale=light_scale)
+            rgb = np.load(output, allow_pickle=False)
+        self.assertEqual(rgb.dtype, np.float32)
+        np.testing.assert_array_equal(rgb, expected)
 
 
 if __name__ == "__main__":
