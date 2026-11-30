@@ -18,6 +18,7 @@ from outshine.vegetation.woodland_sites import spaced_sites
 LOW_CANOPY_M = (2.4, 8.7)
 SITE_SPACING_M = 1.45
 STAND_REACH_M = 250.0
+LEAF_STEPS = (2, 8, 32)
 
 
 class CanopySurvey:
@@ -77,7 +78,7 @@ class CanopySurvey:
 
 
 @cache
-def regrowth_prototype(form, detailed):
+def regrowth_prototype(form, step):
     stem = AxisLevel(
         branches=1,
         length=3.9 + 0.32 * form,
@@ -145,7 +146,7 @@ def regrowth_prototype(form, detailed):
         lobes=0,
     )
     plan = PlantPlan(8423 + 71 * form, (stem, limbs, shoots, tips), (blade,))
-    products = geometry(plan, 8 if detailed else 32, has_stem=True, species="regrowth")
+    products = geometry(plan, step, has_stem=True, species="regrowth")
     meshes = {
         "shrub wood": tuple(map(np.asarray, products["regrowth bark"])),
         "woodland low leaves": tuple(map(np.asarray, products["foliage"])),
@@ -198,10 +199,10 @@ def surveyed_regrowth(
         if eye_route is None
         else shapely.distance(shapely.points(xy), eye_route)
     )
-    detailed = distance < 46
+    lods = np.searchsorted((13.0, 46.0), distance, side="right")
     model = np.array(
         [
-            [regrowth_prototype(form, fine)[1:] for fine in (False, True)]
+            [regrowth_prototype(form, step)[1:] for step in LEAF_STEPS]
             for form in range(4)
         ]
     )
@@ -212,13 +213,13 @@ def surveyed_regrowth(
     eligible = np.flatnonzero(fitted >= 0.72 * preferred)
     selected = eligible[spaced_sites(xy[eligible], marks[eligible, 0], SITE_SPACING_M)]
     for form in range(4):
-        for fine in (False, True):
-            group = selected[(forms[selected] == form) & (detailed[selected] == fine)]
+        for lod, step in enumerate(LEAF_STEPS):
+            group = selected[(forms[selected] == form) & (lods[selected] == lod)]
             if len(group):
-                meshes, _, _ = regrowth_prototype(form, fine)
+                meshes, _, _ = regrowth_prototype(form, step)
                 yield (
                     "surveyed woodland regrowth",
-                    2 * form + fine,
+                    len(LEAF_STEPS) * form + lod,
                     meshes,
                     np.column_stack(
                         (
