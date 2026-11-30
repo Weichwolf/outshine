@@ -1,6 +1,6 @@
 """Fit stairs from profiled bridge footways to clear, walkable ground."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import ceil
 from types import SimpleNamespace
 
@@ -42,7 +42,7 @@ class BridgeheadWalk:
     ground_apron: shapely.Geometry
     supports: tuple[tuple[SupportVolume, Mesh], ...]
     ramp: SupportVolume | None = None
-    ground_exit: shapely.LineString | None = None
+    ground_exit: shapely.LineString = field(kw_only=True)
 
     @property
     def footprint(self):
@@ -246,7 +246,14 @@ def _stairs_on_side(
             from_station, level = hi, z1
         else:
             return BridgeheadWalk(
-                stairs, tuple(platforms), edge, apron, tuple(supports)
+                stairs,
+                tuple(platforms),
+                edge,
+                apron,
+                tuple(supports),
+                ground_exit=shapely.LineString(
+                    shapely.get_coordinates(landing_edge) + LANDING_DEPTH_M * direction
+                ),
             )
     return None
 
@@ -327,8 +334,8 @@ def _ramp_access(span, centre, direction, across, surface, support, blocked, ban
                 edge,
                 area,
                 (),
-                fill,
-                shapely.LineString(end),
+                ramp=fill,
+                ground_exit=shapely.LineString(end),
             )
             if _clear_structure(walk, bank):
                 return walk

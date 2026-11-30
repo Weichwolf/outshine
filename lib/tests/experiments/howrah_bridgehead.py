@@ -131,6 +131,43 @@ def _ramp_grade(walk, world, extent):
     return grade
 
 
+def _verify_ground_exit(world, extent, walk):
+    edge = walk.ground_exit
+    points = shapely.get_coordinates(
+        shapely.line_interpolate_point(edge, np.linspace(0.1, 0.9, 5), normalized=True)
+    )
+    a, b = shapely.get_coordinates(edge)
+    outward = (b - a)[::-1] * [-1, 1]
+    outward /= np.linalg.norm(outward)
+    outward *= np.sign(
+        outward @ (points.mean(axis=0) - np.array(walk.ground_apron.centroid.coords[0]))
+    )
+    land = points + 1e-3 * outward
+    approach = points - 1e-3 * outward
+    if not shapely.intersects_xy(extent, *np.vstack((land, approach)).T).all():
+        return
+    materials = (
+        "ground",
+        "grass",
+        "meadow",
+        "forest floor",
+        "road",
+        "paving",
+        "sidewalk",
+        "unpaved path",
+    )
+    floors = (
+        indexed_surface_elevations(tuple(np.asarray(a) for a in world[name]))
+        for name in materials
+        if name in world
+    )
+    ground = np.maximum.reduce([height(land) for height in floors])
+    deck = indexed_surface_elevations(tuple(np.asarray(a) for a in world["paving"]))
+    gap = np.max(abs(ground - deck(approach)))
+    if not np.isfinite(gap) or gap > 0.002:
+        raise ValueError(f"the emitted walkway-to-ground seam opens by {gap:.3f} m")
+
+
 def replay(source_cache, *, assembled=False, radius=None):
     source, radius, crossing, expected = load_case(source_cache, radius=radius)
     extent = shapely.box(-radius, -radius, radius, radius)
@@ -156,6 +193,8 @@ def replay(source_cache, *, assembled=False, radius=None):
         if len(plan.walks) != 2:
             raise ValueError(f"{bank}: a pinned footway lost its ground connection")
         for walk in plan.walks:
+            if assembled:
+                _verify_ground_exit(world, extent, walk)
             if walk.ramp is not None:
                 grade = _ramp_grade(walk, world if assembled else None, extent)
                 print(f"  pedestrian ramp: maximum gradient {grade:.3%}")
