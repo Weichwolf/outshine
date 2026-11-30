@@ -21,6 +21,8 @@ class SandProfile:
     wet: tuple[float, float, float] | None = None
     transition_m: float = 0.0
     margin_ground: str | None = None
+    vegetation_margin_m: float = 0.0
+    wet_roughness: float = 0.68
 
     @property
     def parent_surfaces(self):
@@ -33,6 +35,14 @@ class SandProfile:
     @property
     def tread_margin(self):
         return f"{self.tread} margin"
+
+    @property
+    def vegetation_surfaces(self):
+        if not self.vegetation_margin_m:
+            return {}
+        return {
+            name: f"{name} with {self.sand}" for name in ("grass", "meadow", "scrub")
+        }
 
     @property
     def surfaces(self):
@@ -65,6 +75,14 @@ SAND_PROFILES = {
         (0.235, 0.205, 0.165),
         transition_m=3.6,
     ),
+    "coastal-ironsand": SandProfile(
+        "coastal ironsand",
+        "coastal ironsand tread",
+        (0.105, 0.097, 0.083),
+        (0.047, 0.044, 0.041),
+        vegetation_margin_m=18.0,
+        wet_roughness=0.90,
+    ),
     "wadi-valley": SandProfile(
         WADI_VALLEY_SAND,
         "wadi sand tread",
@@ -91,6 +109,16 @@ SAND_PARENT_BLENDS = {
     mixed: profile.margin_ground
     for profile in SAND_PROFILES.values()
     for mixed in profile.parent_surfaces.values()
+}
+SAND_VEGETATION_BASES = {
+    mixed: name
+    for profile in SAND_PROFILES.values()
+    for name, mixed in profile.vegetation_surfaces.items()
+}
+SAND_VEGETATION_BLENDS = {
+    mixed: profile.sand
+    for profile in SAND_PROFILES.values()
+    for mixed in profile.vegetation_surfaces.values()
 }
 SAND_RUT_MATERIALS = {
     sand: f"{sand} with tyre ruts"

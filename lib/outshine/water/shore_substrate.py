@@ -146,4 +146,4 @@ def mineral_shore(grade, substrates, *, sand=None, sand_area=None):
     contact = shapely.union_all(grade.contacts).intersection(sand_area.buffer(0.28))
     if contact.length == 0:
         return None
-    return MineralShore(contact, grade.protection, (sand.wet, 0.68), sand.sand)
+    return MineralShore(contact, grade.protection, (sand.wet, sand.wet_roughness), sand.sand)

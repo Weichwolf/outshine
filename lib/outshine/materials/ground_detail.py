@@ -10,6 +10,7 @@ from outshine.materials.aeolian_sand import (
     SAND_DETAIL,
     SAND_PARENT_BASES,
     SAND_PROFILES,
+    SAND_VEGETATION_BASES,
     SAND_WEAR_MATERIALS,
     TREAD_DETAIL,
     WADI_REGOLITH,
@@ -380,7 +381,7 @@ SURFACE_DETAIL.update(
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
-        for mixed, base in SAND_PARENT_BASES.items()
+        for mixed, base in (SAND_PARENT_BASES | SAND_VEGETATION_BASES).items()
         if base in SURFACE_DETAIL
     }
 )

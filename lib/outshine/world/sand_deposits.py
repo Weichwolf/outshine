@@ -1,18 +1,23 @@
 """Sand profiles selected by surveyed and mapped sediment footprints."""
 
+from dataclasses import dataclass
+from functools import cached_property
+
 import numpy as np
 import shapely
 
-from outshine.materials.aeolian_sand import SAND_PROFILES
+from outshine.materials.aeolian_sand import SAND_PROFILES, SandProfile
 from outshine.places.sources import decode_vector
 from outshine.terrain.ground_surface import (
     margin_weights,
     partition_triangles,
     terrain_triangles,
 )
+from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.stand_habitat import polygon_components
 
 from .regional import tile_rect
+from .sources import LocalScene
 
 
 def sand_deposit(atlas, source, receipts, visible):
@@ -58,7 +63,16 @@ def mapped_deposits(source, receipts, tile_profiles):
 
 
 def regional_sand(name, vertices, faces, footprint, material, inner_edge=None):
-    if footprint is None or name not in ("regional soil", "sand") or not len(faces):
+    if footprint is None or name not in ("regional soil", "sand"):
+        yield name, vertices, faces
+        return
+    yield from partition_substrate(
+        name, vertices, faces, footprint, material, inner_edge
+    )
+
+
+def partition_substrate(name, vertices, faces, footprint, material, inner_edge=None):
+    if not len(faces):
         yield name, vertices, faces
         return
     xyz, indices = np.asarray(vertices), np.asarray(faces)
@@ -95,3 +109,34 @@ def sand_margin(edge, vertices, width):
     window = shapely.box(*np.r_[points.min(axis=0) - width, points.max(axis=0) + width])
     nearby = edge.intersection(window)
     return None if nearby.is_empty else margin_weights(nearby, points, width)
+
+
+@dataclass(frozen=True)
+class SandVegetationMargin:
+    profile: SandProfile
+    footprint: shapely.Geometry
+    source: LocalScene
+    seed: int
+
+    @cached_property
+    def band(self):
+        return self.footprint.buffer(
+            self.profile.vegetation_margin_m, quad_segs=3
+        ).difference(self.footprint)
+
+    def sand_fraction(self, xy):
+        distance = shapely.distance(shapely.points(xy), self.footprint)
+        variation = patch_density(self.source, xy, self.seed, scale=1.6)
+        reach = self.profile.vegetation_margin_m * (0.42 + 0.58 * variation)
+        t = np.clip(distance / reach, 0, 1)
+        return (1 - t * t * (3 - 2 * t)).astype("f4")
+
+    def grass_density(self, xy):
+        return 1 - self.sand_fraction(xy)
+
+    def surfaces(self, name, vertices, faces):
+        material = self.profile.vegetation_surfaces.get(name)
+        if material is None:
+            yield name, vertices, faces
+            return
+        yield from partition_substrate(name, vertices, faces, self.band, material)

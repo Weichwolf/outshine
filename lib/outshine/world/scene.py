@@ -18,6 +18,7 @@ from outshine.materials.aeolian_sand import (
     SAND_RUT_BASES,
     SAND_RUT_MATERIALS,
     SAND_TRAIL_SHOULDER_M,
+    SAND_VEGETATION_BLENDS,
     WADI_VALLEY_SAND,
     mapped_sand,
 )
@@ -316,7 +317,12 @@ from outshine.world.regional import (
     view_sector,
 )
 from outshine.world.road_terrain import dem_longitude
-from outshine.world.sand_deposits import regional_sand, sand_deposit, sand_margin
+from outshine.world.sand_deposits import (
+    SandVegetationMargin,
+    regional_sand,
+    sand_deposit,
+    sand_margin,
+)
 from outshine.world.sources import LocalScene
 
 SUPPORT_MATERIALS = {
@@ -743,6 +749,13 @@ class ReferenceScene:
             self.sand_area = None
             if self.sand_footprint is None:
                 self.sand = None
+        self.sand_vegetation_margin = (
+            SandVegetationMargin(
+                self.sand, self.sand_footprint, self.source, self.canopy_seed ^ 0xEA63
+            )
+            if self.sand_footprint is not None and self.sand.vegetation_margin_m
+            else None
+        )
         substrate_breaks = []
         self.scree_deposit = mapped_scree(
             self.source.features,
@@ -1461,6 +1474,9 @@ class ReferenceScene:
                 part for surface in batches for part in self.scree_turf_surface(*surface)
             )
         for name, vertices, faces in batches:
+            if self.sand_vegetation_margin and name in self.sand.vegetation_surfaces:
+                yield from self.sand_vegetation_margin.surfaces(name, vertices, faces)
+                continue
             if local and name in BASALT_BANK_SURFACES:
                 bank, faces = self.jointed_basalt_surface(name, vertices, faces)
                 if bank is not None:
@@ -2065,6 +2081,20 @@ class ReferenceScene:
         if "grass" in self.local:
             grass = self.local["grass"]
             bank = self.local.grass_bank
+            density = (
+                bank.density(grass)
+                if bank is not None
+                else deposit.turf_density
+                if deposit is not None
+                else None
+            )
+            if self.sand_vegetation_margin:
+                dune_density = self.sand_vegetation_margin.grass_density
+                density = (
+                    dune_density
+                    if density is None
+                    else (lambda xy, base=density: base(xy) * dune_density(xy))
+                )
             yield from blades(
                 grass,
                 self.source,
@@ -2072,11 +2102,7 @@ class ReferenceScene:
                 seed,
                 exclude=exclude,
                 snow_depth_m=snow_depth,
-                density=(
-                    bank.density(grass) if bank is not None
-                    else deposit.turf_density if deposit is not None
-                    else None
-                ),
+                density=density,
             )
         if (
             deposit is not None
@@ -2232,6 +2258,8 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name in SAND_VEGETATION_BLENDS:
+            return self.sand_vegetation_margin.sand_fraction(np.asarray(vertices)[:, :2])
         if name == GRASS_BANK:
             return self.local.grass_bank.weights(len(vertices))
         if name == FOREST_ROADSIDE:
