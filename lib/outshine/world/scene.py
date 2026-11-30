@@ -120,6 +120,7 @@ from outshine.vegetation.atlantic_bog import BLANKET_PEAT, AtlanticBlanketBog
 from outshine.vegetation.atlas import DESERT_BIOME, VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.camelthorn import camelthorn_batches
+from outshine.vegetation.cerrado_woody import cerrado_woody
 from outshine.vegetation.craters_woodland import craters_woodland
 from outshine.vegetation.eastern_redcedar import redcedar_sites
 from outshine.vegetation.eucalypt import (
@@ -2170,6 +2171,7 @@ class ReferenceScene:
             )
         if self.open_cover is not None:
             yield from savanna_woody(self.open_cover, self.local, self.eye[:2], seed)
+            yield from cerrado_woody(self.open_cover, self.local, self.eye[:2], seed)
             yield from afromontane_ferns(
                 self.open_cover, self.local, self.water_plan, self.eye[:2], seed
             )

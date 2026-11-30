@@ -104,8 +104,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 66)
-        self.assertEqual(len(catalog.aliases), 72)
+        self.assertEqual(len(catalog.records), 68)
+        self.assertEqual(len(catalog.aliases), 74)
         self.assertEqual(
             catalog.aliases["Acacia tortilis"], catalog.aliases["Vachellia tortilis"]
         )
@@ -135,6 +135,10 @@ class SpeciesCatalogTests(unittest.TestCase):
             ("Yucca elata", "NWM"),
             ("Pinus flexilis", "IDA"),
             ("Purshia tridentata", "IDA"),
+            ("Curatella americana", "BZE"),
+            ("Curatella americana", "BOL"),
+            ("Davilla elliptica", "BZE"),
+            ("Davilla elliptica", "BOL"),
         ):
             self.assertIn(catalog.aliases[name], catalog.candidate_ids((region,)))
         self.assertNotIn(
@@ -150,11 +154,17 @@ class SpeciesCatalogTests(unittest.TestCase):
         )
         self.assertEqual(catalog.records[pond_cypress]["rank"], "Variety")
         self.assertIn(pond_cypress, catalog.candidate_ids(("FLA",)))
-        self.assertTrue(
-            all(
-                r["recipe_id"] is None and not r["visually_accepted"]
+        self.assertFalse(any(r["visually_accepted"] for r in catalog.records.values()))
+        self.assertEqual(
+            {
+                r["scientific_name"]: r["recipe_id"]
                 for r in catalog.records.values()
-            )
+                if r["recipe_id"]
+            },
+            {
+                "Curatella americana": "curatella-americana-1",
+                "Davilla elliptica": "davilla-elliptica-1",
+            },
         )
         self.assertEqual(catalog.document["source"]["license"], "CC-BY-3.0")
         self.assertEqual(catalog.document["source"]["version"], "16")

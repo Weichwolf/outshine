@@ -124,6 +124,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Feldführer zur Savannenvegetation](https://assets.publishing.service.gov.uk/media/57a08cdae5274a27b2001495/R7475_-_VegSabanas-1A.pdf) ·
   [Landsat-Phänologie des Cerrado](https://pmc.ncbi.nlm.nih.gov/articles/PMC5953907/)
 
+- **Dilleniaceae am Farofa-Weg und in der Chiquitanía**. Herbarbelege und
+  Artbeschreibungen aus der Serra do Cipó stützen die prozeduralen Formen
+  von *Curatella americana* und *Davilla elliptica*. Stammkrümmung,
+  abblätternde Borke und breite Blätter prägen den Baum. Der niedrige
+  Strauch wächst aufrecht und trägt kleinere, fein gezähnte Blätter.
+  Der Feldführer ergänzt Lebensräume und Wuchsgrößen für die Savannen
+  der Chiquitanía.
+  [Bruniera und Groppo, Flora da Serra do Cipó](https://doi.org/10.11606/issn.2316-9052.v28i1p59-67) ·
+  [Museo Noel Kempff Mercado, Feldführer Chiquitanía](https://www.cerradosdebolivia.museonoelkempff.org/docs/guia_darwin_plantas_cerrados_chiquitania.pdf)
+
 - **Wasserpflanzen im Pantanal**. Pott und Kollegen verorten Pflanzeninventare
   im Acurizal-Altarm und in weiteren Auengewässern. Gewässertyp, Anschluss an
   den Fluss und Überflutung helfen bei der Auswahl von Schwimmblattpflanzen
