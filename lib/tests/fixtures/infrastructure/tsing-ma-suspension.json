@@ -6,6 +6,9 @@
     {"vector_id": 6363569160, "osm_way": {"id": 636356916, "version": 9, "tags": {"gauge": "1432"}}},
     {"vector_id": 263218180, "osm_way": {"id": 26321818, "version": 37, "tags": {"gauge": "1432"}}},
     {"vector_id": 263218240, "osm_way": {"id": 26321824, "version": 33, "tags": {"gauge": "1432", "oneway": "reversible"}}},
+    {"vector_id": 2200960462, "osm_way": {"id": 220096046, "version": 21, "tags": {"gauge": "1432"}}},
+    {"vector_id": 2200960500, "osm_way": {"id": 220096050, "version": 14, "tags": {"gauge": "1432"}}},
+    {"vector_id": 2200960612, "osm_way": {"id": 220096061, "version": 13, "tags": {"gauge": "1432"}}},
     {"vector_id": 5177110482, "osm_way": {"id": 517711048, "version": 16, "tags": {"lanes": "1", "oneway": "reversible", "motor_vehicle": "private", "foot": "no", "bicycle": "no"}}},
     {"vector_id": 5177110512, "osm_way": {"id": 517711051, "version": 14, "tags": {"lanes": "1", "oneway": "yes", "motor_vehicle": "private", "foot": "no", "bicycle": "no"}}}
   ],

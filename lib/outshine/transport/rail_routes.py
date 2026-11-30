@@ -37,13 +37,24 @@ def surface_rail_chains(graph, *, kind="rail", mode=None, source_only=False):
     )
 
 
-def ground_rail_extensions(graph, project):
-    paths = tuple(_ground_paths(graph, "rail", "rail", False))
+def rail_course_topology(paths):
     links = defaultdict(set)
     for path in paths:
         for first, second in pairwise(path.nodes):
             links[first].add(second)
             links[second].add(first)
+    continues = defaultdict(set)
+    for path in paths:
+        for before, node, after in zip(path.nodes, path.nodes[1:], path.nodes[2:]):
+            if len(links[node]) > 2:
+                continues[before, node].add(after)
+                continues[after, node].add(before)
+    return links, continues
+
+
+def ground_rail_extensions(graph, project):
+    paths = tuple(_ground_paths(graph, "rail", "rail", False))
+    links, continues = rail_course_topology(paths)
     nodes = tuple(links)
     if not nodes:
         return lambda line, reach: line
@@ -53,13 +64,6 @@ def ground_rail_extensions(graph, project):
     for node, neighbours in links.items():
         for other in neighbours:
             edges[coords[node], coords[other]].add((node, other))
-
-    continues = defaultdict(set)
-    for path in paths:
-        for before, node, after in zip(path.nodes, path.nodes[1:], path.nodes[2:]):
-            if len(links.get(node, ())) > 2:
-                continues[before, node].add(after)
-                continues[after, node].add(before)
 
     def extend(line, reach):
         tail = list(line.coords)

@@ -50,6 +50,98 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailTunnelTest(unittest.TestCase):
+    def test_subway_bore_ties_two_decks_across_a_mapped_crossover(self):
+        subway = {"class": "transit", "subclass": "subway", "gauge": "1432"}
+        graph = route_graph(
+            {
+                WEST: layer(
+                    way(
+                        1,
+                        [(18, 64), (32, 64)],
+                        subway | {"brunnel": "bridge", "layer": 2},
+                    ),
+                    way(
+                        2,
+                        [(32, 64), (64, 64), (96, 64)],
+                        subway | {"brunnel": "tunnel", "layer": -1},
+                    ),
+                    way(
+                        3,
+                        [(96, 64), (113, 64)],
+                        subway | {"brunnel": "bridge", "layer": 3},
+                    ),
+                    way(
+                        4,
+                        [(64, 64), (74, 68)],
+                        subway
+                        | {"brunnel": "tunnel", "layer": -1, "service": "crossover"},
+                    ),
+                    extent=128,
+                )
+            }
+        )
+
+        def project(lon, lat):
+            return metric(lon, lat) * 4
+
+        def terrain(xy):
+            return np.clip(128 - np.abs(xy[:, 0]), 0, 40) * 0.55
+
+        extent = shapely.box(-260, -260, 260, 260)
+        left = shapely.LineString([(-184, 0), (-128, 0)])
+        right = shapely.LineString([(128, 0), (196, 0)])
+        recipe = RailRecipe(gauge_m=1.432)
+        left_area, right_area = (
+            line.buffer(2.2, cap_style="flat") for line in (left, right)
+        )
+        empty = shapely.Polygon()
+        deck = Viaduct(
+            left_area,
+            empty,
+            2,
+            frozenset(),
+            empty,
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            56,
+            1,
+            0,
+            tracks=(ViaductTrack(left, recipe),),
+        )
+        receiving = ElevatedRailDeck(
+            right_area,
+            (right,),
+            (right,),
+            (),
+            np.array([1.0, 0.0]),
+            3.5,
+            "subway",
+            ((3, right_area),),
+            track_recipes=(recipe,),
+        )
+        vertices, _ = terrain_grid(SimpleNamespace(height=terrain), 260)
+        [product] = tuple(
+            plan_deck_tunnels(
+                graph,
+                project,
+                (deck,),
+                extent,
+                (),
+                (),
+                vertices,
+                terrain,
+                elevated_decks=(receiving,),
+            )
+        )
+        bore = product.bore
+        self.assertFalse(bore.buried_end)
+        np.testing.assert_allclose(
+            bore.points[[0, -1], 0, 2], np.array([1, 3.5]) + BALLAST_DEPTH, atol=1e-6
+        )
+        self.assertGreater(bore.covered[0], 0)
+        self.assertLess(bore.covered[-1], len(bore.points) - 1)
+        self.assertGreaterEqual(len(product.hardware), 2)
+
     def test_subway_bore_keeps_the_bridge_gauge_and_ends_under_cover(self):
         subway = {"class": "transit", "subclass": "subway", "gauge": "1432"}
         graph = route_graph(
