@@ -65,6 +65,7 @@ def render_png(
     vegetation_atlas=None,
     sky_brightness_mag_arcsec2=None,
     geomagnetic_activity=None,
+    rail_designs=(),
 ):
     """Render a geographic view. Camera height is above solved ground by default.
 
@@ -75,6 +76,7 @@ def render_png(
     The optional V-band sky brightness sets an above-horizon radiance floor in
     magnitudes per square arcsecond.
     Pass observed kp, dst_nt and ae_nt in geomagnetic_activity for the scenario time.
+    Rail designs declare gauge and maximum bore grade for mapped OSM way IDs.
     """
     time = datetime.now(UTC) if time is None else time
     if time.utcoffset() is None:
@@ -102,6 +104,8 @@ def render_png(
         "source_snapshot": snapshot,
         "source_cache": str(Path(cache).resolve()),
     }
+    if rail_designs:
+        config["rail_designs"] = rail_designs
     if vegetation_atlas is not None:
         config["vegetation_atlas"] = str(Path(vegetation_atlas).resolve())
     if sky_brightness_mag_arcsec2 is not None:

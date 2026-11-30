@@ -421,6 +421,7 @@ class ReferenceScene:
             250,
             pins=pins,
             detail_tiles=config.get("terrain_detail_tiles", ()),
+            rail_designs=config.get("rail_designs", ()),
         )
         domain = shapely.box(-250, -250, 250, 250)
         self.viaducts = local_viaducts(
