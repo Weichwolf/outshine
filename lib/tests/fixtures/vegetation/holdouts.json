@@ -144,6 +144,7 @@
         "Compare tree-fern frond scale, shaded understory density and overlapping crowns at ground level.",
         "Replay the adjacent 6.1 m station in the same scene coordinates and check rooted cover continuity."
       ],
+      "baseline_verdict": "Open. The interior renders show too much exposed ground and lack the elevated tree-fern fronds seen in the photographs. Foreground trees and track geometry obscure much of the photographed valley.",
       "evidence_gaps": [
         "The ridge camera is snapped 4 m to the mapped track. The inner forest stations use the photographed coordinates and the adjacent ground station uses the offset between photos 08 and 09. No mapped path is available at those inner stations.",
         "For the ridge capture the fitted ground obscures the view at the recorded bearing. A downslope heading supports a qualitative landscape comparison. The interior headings approximate recorded magnetic bearings. Pitch and field of view are estimates.",
@@ -203,6 +204,7 @@
         "Compare the contrast between open limestone pavement, narrow woody fissures and the dry woody patches across the plateau.",
         "Keep the mapped unsealed footpath traversable through the karst and check material continuity across the 7.2 m walk."
       ],
+      "baseline_verdict": "Open. The walk follows the fitted path. The plateau still renders as mostly flat soil. Distinctive limestone pinnacles, deep fissures and woody vegetation in the fissures are missing.",
       "evidence_gaps": [
         "Ankarana is component 494bis-002 of the serial Andrefana property. Its capture is distinct from the UNESCO property reference coordinate.",
         "The outcrop camera is snapped 10 m to the mapped footpath. Heading and optical parameters are estimates. The reference constrains the habitat and relief rather than a pixel-aligned reproduction.",
