@@ -23,6 +23,7 @@ HEADROOM_M = 0.72
 ROOF_M = 0.18
 ROAD_COVER_M = 0.30
 FALL = 0.003
+MAX_CHUTE_GRADE = 1.0
 WATER_DEPTH_M = 0.12
 CHANNEL_DEPTH_M = 0.35
 SHOULDER_M = 0.15
@@ -37,6 +38,7 @@ class CoveredWaterway:
     footprint: shapely.Geometry
     wet: bool
     rims: tuple
+    vertical_scale: float = 1.0
 
 
 def _mapped_crossings(features):
@@ -48,7 +50,12 @@ def _mapped_crossings(features):
         if kind not in {"stream", "ditch", "drain"}:
             continue
         for line in shapely.get_parts(shapely.set_precision(geometry, 1e-6)):
-            if line.geom_type != "LineString" or not line.is_simple or line.is_ring:
+            if (
+                line.geom_type != "LineString"
+                or line.is_empty
+                or not line.is_simple
+                or line.is_ring
+            ):
                 continue
             if tags.get("brunnel") == "tunnel":
                 covered[line] = kind, tags
@@ -62,12 +69,12 @@ def _mapped_crossings(features):
 
 
 def _lead(axis, roads, free, extent_m):
-    for point in shapely.get_parts(axis.intersection(free)):
-        if point.geom_type != "LineString":
+    for reach in shapely.get_parts(axis.intersection(free)):
+        if reach.geom_type != "LineString" or reach.length < WIDTH_M:
             continue
         first, last = [
             axis.project(shapely.Point(xy))
-            for xy in (point.coords[0], point.coords[-1])
+            for xy in (reach.coords[0], reach.coords[-1])
         ]
         enter, leave = sorted((first, last))
         if enter > extent_m or leave - enter < WIDTH_M:
@@ -132,7 +139,41 @@ def _cover_rows(top, roof, ground, terrain_index, roads):
     z = (triangle_weights(design_ground[:, :, :2], xy) * design_ground[:, :, 2]).sum(
         axis=1
     )
-    return roof_id[owner], xy, z - HEADROOM_M - ROOF_M - cover
+    return roof_id[owner], xy, z - cover
+
+
+def _level_barrel(t, maximum, ground_at_ports, span):
+    cover = np.c_[1 - t, t, np.zeros((len(t), 2))]
+    depth = HEADROOM_M + ROOF_M
+    target = ground_at_ports - depth - SHOULDER_M
+    # A barrel has two invert levels. The other variables measure their deviation.
+    eye = np.eye(2)
+    rise = np.array([[-1, 1, 0, 0], [1, -1, 0, 0]])
+    result = linprog(
+        [0, 0, 1, 1],
+        A_ub=np.vstack((cover, rise, np.c_[eye, -eye], np.c_[-eye, -eye])),
+        b_ub=np.r_[maximum - depth, -FALL * span, HEADROOM_M, target, -target],
+        bounds=[(z - 2 * HEADROOM_M, z) for z in target] + [(0, None)] * 2,
+        method="highs",
+    )
+    if not result.success or np.max(cover @ result.x + depth - maximum) > 1e-6:
+        return None
+    return result.x[:2], 1.0
+
+
+def _chute_barrel(rim, roof, fraction, t, maximum, ground_at_ports, span):
+    drop = ground_at_ports[0] - ground_at_ports[1]
+    if not HEADROOM_M < drop <= MAX_CHUTE_GRADE * span:
+        return None
+    points = np.c_[rim, -drop * fraction][roof]
+    normal = np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0])
+    scale = (np.linalg.norm(normal, axis=1) / abs(normal[:, 2])).max()
+    depth = scale * (HEADROOM_M + ROOF_M)
+    ends = ground_at_ports - depth - SHOULDER_M
+    lowering = max(0.0, np.max(ends[0] - t * drop + depth - maximum))
+    if lowering > 2 * HEADROOM_M:
+        return None
+    return ends - lowering, float(scale)
 
 
 def _invert(station, sections, covered, ground, terrain_index, roads, height):
@@ -144,24 +185,16 @@ def _invert(station, sections, covered, ground, terrain_index, roads, height):
     face, xy, maximum = _cover_rows(rim, roof, ground, terrain_index, roads)
     if not len(xy):
         return None
-    t = np.repeat((station[first : last + 1] - station[first]) / span, 2)
-    t = (triangle_weights(rim[roof[face]], xy) * t[roof[face]]).sum(axis=1)
-    cover = np.c_[1 - t, t, np.zeros((len(t), 2))]
+    fraction = np.repeat((station[first : last + 1] - station[first]) / span, 2)
+    t = (triangle_weights(rim[roof[face]], xy) * fraction[roof[face]]).sum(axis=1)
     soil = height(centre)
-    target = soil[[first, last]] - HEADROOM_M - ROOF_M - SHOULDER_M
-    # A barrel has two invert levels. The other variables measure their deviation.
-    eye = np.eye(2)
-    rise = np.array([[-1, 1, 0, 0], [1, -1, 0, 0]])
-    result = linprog(
-        [0, 0, 1, 1],
-        A_ub=np.vstack((cover, rise, np.c_[eye, -eye], np.c_[-eye, -eye])),
-        b_ub=np.r_[maximum, -FALL * span, HEADROOM_M, target, -target],
-        bounds=[(z - 2 * HEADROOM_M, z) for z in target] + [(0, None)] * 2,
-        method="highs",
-    )
-    if not result.success or np.max(cover @ result.x - maximum) > 1e-6:
+    ports = soil[[first, last]]
+    barrel = _level_barrel(t, maximum, ports, span)
+    if barrel is None:
+        barrel = _chute_barrel(rim, roof, fraction, t, maximum, ports, span)
+    if barrel is None:
         return None
-    upstream, downstream = result.x[:2]
+    (upstream, downstream), vertical_scale = barrel
     approach = soil[0] - CHANNEL_DEPTH_M
     outlet = min(
         soil[-1] - CHANNEL_DEPTH_M, downstream - FALL * (station[-1] - station[last])
@@ -174,7 +207,7 @@ def _invert(station, sections, covered, ground, terrain_index, roads, height):
     uncovered = np.r_[np.arange(first), np.arange(last + 1, len(station))]
     if np.any(z[uncovered, None] + WATER_DEPTH_M >= sides[uncovered]):
         return None
-    return z
+    return z, vertical_scale
 
 
 def _banks(bed, station, covered, footprint, allowed, ground):
@@ -234,16 +267,26 @@ def plan_covered_waterways(features, extent, roads, occupied, vertices, quads, g
             continue
         station, sections, footprint, openings, first, last = alignment
         covered = (first, last)
-        heights = _invert(station, sections, covered, *terrain(), roads, ground.heights)
-        if heights is None:
+        profile = _invert(station, sections, covered, *terrain(), roads, ground.heights)
+        if profile is None:
             continue
+        heights, vertical_scale = profile
         bed = np.dstack((sections, np.repeat(heights[:, None], 2, axis=1)))
         allowed = extent.difference(roads.union(occupied), grid_size=1e-6)
         rims, graded = _banks(bed, station, covered, footprint, allowed, ground)
         openings = openings.union(graded.difference(footprint), grid_size=1e-6)
         wet = tags.get("intermittent") not in (1, "1", "yes", "true")
         planned.append(
-            CoveredWaterway(tags.get("id"), bed, covered, openings, graded, wet, rims)
+            CoveredWaterway(
+                tags.get("id"),
+                bed,
+                covered,
+                openings,
+                graded,
+                wet,
+                rims,
+                vertical_scale,
+            )
         )
         occupied = occupied.union(graded, grid_size=1e-6)
     return tuple(planned)
@@ -284,10 +327,11 @@ def draw_covered_waterway(meshes, waterway, ground):
     if waterway.wet:
         meshes.add("water", bottom + [0, 0, WATER_DEPTH_M], faces[:, ::-1])
     interior = bed[first : last + 1]
-    ceiling = interior + [0, 0, HEADROOM_M]
+    ceiling = interior + [0, 0, HEADROOM_M * waterway.vertical_scale]
+    roof_depth = ROOF_M * waterway.vertical_scale
     roof_faces = profile_triangles(len(interior), width=2)
     roof = close_surface(
-        Mesh(ceiling.reshape(-1, 3) + [0, 0, ROOF_M], roof_faces), ROOF_M
+        Mesh(ceiling.reshape(-1, 3) + [0, 0, roof_depth], roof_faces), roof_depth
     )
     meshes.add("bridge deck", roof.vertices, roof.triangles)
     for side in (0, 1):
