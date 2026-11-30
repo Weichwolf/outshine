@@ -18,7 +18,15 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 
-from .bridge_passages import GRADE_CHANGE_PER_M, route_sections
+from .bridge_passages import (
+    GRADE_CHANGE_PER_M,
+    Passage,
+    PassageRoute,
+    StairContact,
+    floor_mesh,
+    route_sections,
+    solve_profiles,
+)
 from .bridges import edge_guards
 from .elevated_rail import BALLAST_WIDTH
 from .heights import _face_gradients
@@ -72,6 +80,7 @@ class PedestrianTunnel:
     guard_exclusion: shapely.Geometry
     bridge: WalkBridgeCover | None = None
     vault: MasonryVault | None = None
+    ramps: tuple[Passage, ...] = ()
 
 
 def _walk_layers(features, extent):
@@ -293,6 +302,37 @@ def _flight(line, start, end, floor, ground, descending):
     return flight, landing, footprint
 
 
+def _ramp(line, outer, inner, floor, ground):
+    axis = substring(line, outer, inner)
+    if axis.geom_type != "LineString":
+        return None
+    if abs(float(ground.heights(np.array([axis.coords[0]]))[0]) - floor) > (
+        MAXIMUM_GRADE * axis.length
+    ):
+        return None
+    layout = route_sections(axis, WIDTH, spread_miters=True)
+    if layout is None:
+        return None
+    station, sections, _, footprint = layout
+    if len(station) < 3:
+        return None
+    mouth = shapely.LineString(sections[-1])
+    flat = StairContact(1, np.arange(len(station) - 2, len(station)), floor, mouth)
+    route = PassageRoute(
+        axis,
+        station,
+        sections,
+        footprint,
+        (),
+        np.full(len(station), -np.inf),
+        "sidewalk",
+        (flat,),
+    )
+    profile = sample_profile(route, ground)
+    fit = solve_profiles([route], [profile], (), ())
+    return floor_mesh(route, fit[0][0], profile) if fit is not None else None
+
+
 def _fit(line, domain, protected, occupied, index, ground):
     layout = route_sections(line, WIDTH, spread_miters=True)
     if layout is None:
@@ -313,22 +353,32 @@ def _fit(line, domain, protected, occupied, index, ground):
     if not len(points):
         return None
     floor = float(ground.heights(points).min() - HEADROOM - LINING_DEPTH)
-    sides = [
-        _flight(line, station[0], station[start], floor, ground, True),
-        _flight(line, station[stop], station[-1], floor, ground, False),
-    ]
-    if any(side is None for side in sides):
-        return None
-    stairs, landings, aprons = zip(*sides, strict=True)
-    for i, side in enumerate((start, stop)):
+    stairs, landings, ramps, cuts = [], [], [], []
+    for outer, inner in ((0, start), (-1, stop)):
+        mouth = shapely.LineString(sections[inner])
+        a, b = station[outer], station[inner]
+        ramp = _ramp(line, a, b, floor, ground)
         if (
-            shapely.LineString(sections[side]).hausdorff_distance(
-                shapely.LineString(stairs[i].ports[-1].edge)
-            )
+            ramp is not None
+            and ramp.route.stair_contacts[0].opening.hausdorff_distance(mouth)
+            <= SEAM_TOLERANCE
+        ):
+            ramps.append(ramp)
+            cuts.append(ramp.footprint)
+            continue
+        flight = _flight(line, min(a, b), max(a, b), floor, ground, outer == 0)
+        if flight is None:
+            return None
+        stair, landing, apron = flight
+        if (
+            shapely.LineString(stair.ports[-1].edge).hausdorff_distance(mouth)
             > SEAM_TOLERANCE
         ):
             return None
-    cuts = shapely.union_all([*aprons, *(s.footprint for s in stairs)], grid_size=1e-6)
+        stairs.append(stair)
+        landings.append(landing)
+        cuts.extend((stair.footprint, apron))
+    cuts = shapely.union_all(cuts, grid_size=1e-6)
     if cuts.intersects(occupied) or cuts.intersection(protected).area > 1e-6:
         return None
     if cuts.intersection(roof).area > 1e-6:
@@ -344,7 +394,9 @@ def _fit(line, domain, protected, occupied, index, ground):
         HEADROOM,
     )
     guard_exclusion = protected.buffer(0.24).intersection(cuts.buffer(0.25))
-    return PedestrianTunnel(bore, cuts, stairs, landings, guard_exclusion)
+    return PedestrianTunnel(
+        bore, cuts, tuple(stairs), tuple(landings), guard_exclusion, ramps=tuple(ramps)
+    )
 
 
 def _road_companions(features):
@@ -557,6 +609,23 @@ def draw_pedestrian_tunnel(meshes, tunnel, height, *, bank_height=None):
                 wall_panels(meshes, low, high, reverse=side == 0)
         return
     draw_terrain_tunnel(meshes, tunnel.bore, height, floor_material="sidewalk")
+    for ramp in tunnel.ramps:
+        surface = ramp.surface.mesh
+        meshes.add("sidewalk", surface.vertices, surface.triangles[:, ::-1])
+        grid = surface.vertices.reshape(len(ramp.route.station), -1, 3)
+        for i, edge in enumerate((grid[:, 0], grid[:, -1])):
+            xy = edge[:, :2]
+            ground = np.c_[xy, height(xy)]
+            pairs = np.arange(len(edge) - 1)[:, None] + [0, 1]
+            wall_panels(meshes, edge[pairs], ground[pairs], reverse=i == 0)
+            _edge_guards(
+                meshes,
+                xy,
+                ground[:, 2],
+                edge[:, 2],
+                grid[:, -1 if i == 0 else 0, :2] - xy,
+                tunnel.guard_exclusion,
+            )
     if tunnel.bridge is not None:
         bridge = tunnel.bridge
         edge_guards(
@@ -608,20 +677,24 @@ def _rim_guards(meshes, stair, height, protected):
     ]
     for i in range(2):
         edge = stair.sections[:, i]
-        z = height(edge)
-        drop = z - low
-        segments = shapely.linestrings(np.stack((edge[:-1], edge[1:]), axis=1))
-        guarded = (np.minimum(drop[:-1], drop[1:]) >= 0.55) & ~shapely.intersects(
-            segments, protected
+        _edge_guards(
+            meshes, edge, height(edge), low, stair.sections[:, 1 - i] - edge, protected
         )
-        if not guarded.any():
-            continue
-        inside = stair.sections[:, 1 - i] - edge
-        inside /= np.linalg.norm(inside, axis=1, keepdims=True)
-        station = np.r_[0, shapely.length(segments).cumsum()]
-        starts = np.flatnonzero(guarded & ~np.r_[False, guarded[:-1]])
-        stops = np.flatnonzero(guarded & ~np.r_[guarded[1:], False]) + 1
-        for start, stop in zip(starts, stops, strict=True):
-            draw_guard_run(
-                meshes, station[start : stop + 1], np.c_[edge, z], inside, station
-            )
+
+
+def _edge_guards(meshes, edge, z, low, inside, protected):
+    drop = z - low
+    segments = shapely.linestrings(np.stack((edge[:-1], edge[1:]), axis=1))
+    guarded = (np.minimum(drop[:-1], drop[1:]) >= 0.55) & ~shapely.intersects(
+        segments, protected
+    )
+    if not guarded.any():
+        return
+    inside = inside / np.linalg.norm(inside, axis=1, keepdims=True)
+    station = np.r_[0, shapely.length(segments).cumsum()]
+    starts = np.flatnonzero(guarded & ~np.r_[False, guarded[:-1]])
+    stops = np.flatnonzero(guarded & ~np.r_[guarded[1:], False]) + 1
+    for start, stop in zip(starts, stops, strict=True):
+        draw_guard_run(
+            meshes, station[start : stop + 1], np.c_[edge, z], inside, station
+        )

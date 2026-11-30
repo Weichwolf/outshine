@@ -220,6 +220,26 @@ class PedestrianTunnelTest(unittest.TestCase):
             self.assertAlmostEqual(flight.heights[-1], floor)
             self.assertTrue(np.isclose(landing.vertices[:, 2], 0).all())
 
+        hillside = source()
+        hillside.height = lambda xy: -2.23 * np.clip((-xy[:, 0] - 3) / 10, 0, 1)
+        on_hill = assemble(hillside, 58)
+        [mixed] = on_hill.pedestrian_tunnels
+        [ramp] = mixed.ramps
+        [stair] = mixed.stairs
+        self.assertGreater(stair.ports[0].point[0], 0)
+        self.assertLess(ramp.route.line.coords[0][0], 0)
+        ground = ramp.surface.mesh
+        gradients = _face_gradients(
+            ground.vertices[:, :2], ground.triangles, ground.vertices[:, 2]
+        )
+        self.assertLessEqual(np.abs(gradients[:, 0]).max(), 0.080001)
+        for point in ramp.route.sections[-1]:
+            np.testing.assert_allclose(
+                support_height(on_hill["sidewalk"], tuple(point)),
+                mixed.bore.points[0, 0, 2],
+                atol=2e-6,
+            )
+
         ways[3] = way(4, [(64, 25), (64, 69), (64, 103)], rail)
         ways.append(way(5, [(64, 69), (73, 103)], rail))
         joined = source()
