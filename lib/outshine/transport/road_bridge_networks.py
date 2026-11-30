@@ -31,6 +31,7 @@ from .viaducts import SLAB_DEPTH
 
 PORTAL_GRADING_REACH_M = 16.0
 CHANNEL_CLEARANCE_M = 5.0
+CONTACT_TOLERANCE_M = 2e-6
 
 
 @dataclass(frozen=True)
@@ -426,6 +427,21 @@ def _rail_foundation_exclusions(features, footprint):
     ]
 
 
+def ground_merge_landings(layer, anchors, mouths, extensions, approaches):
+    for anchor, mouth, extension in zip(anchors, mouths, extensions, strict=True):
+        key = layer, tuple(np.round(shapely.get_coordinates(mouth)[0], 6))
+        approach = approaches.get(key)
+        if approach is None:
+            continue
+        width = anchor.length
+        nodes = shapely.points(approach.points)
+        joins = nodes[shapely.dwithin(nodes, anchor, width)]
+        if len(joins):
+            # Snap-sized overlaps at the clipped apron still belong to the same road.
+            landing = route_area(extension, width).buffer(CONTACT_TOLERANCE_M)
+            yield from ((node, landing) for node in joins)
+
+
 def plan_road_bridge_networks(
     source, vertices, quads, outlines, water_bodies, occupied
 ):
@@ -463,7 +479,12 @@ def plan_road_bridge_networks(
             continue
         if ground is None:
             ground = BridgeGround(source, vertices, quads)
-        lower = tuple(_lower_routes(elevated, mouths, extensions, context))
+        landings = tuple(
+            ground_merge_landings(layer, anchors, mouths, extensions, approaches)
+        )
+        lower = tuple(
+            _lower_routes(elevated, mouths, extensions, context, landings=landings)
+        )
         water = [
             (body, body.footprint.intersection(footprint)) for body in water_bodies
         ]
