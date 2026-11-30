@@ -54,6 +54,48 @@
     }
   ],
   "offsite_way": 231045736,
+  "track_to_surface": {
+    "street_door": {
+      "id": 11062555233,
+      "level": 0,
+      "tags": {
+        "door": "yes",
+        "entrance": "yes",
+        "level": "0"
+      }
+    },
+    "track_door": {
+      "id": 4408699507,
+      "level": -2,
+      "tags": {
+        "door": "yes",
+        "level": "-2",
+        "name": "Corridor to Track 9 and 11"
+      }
+    },
+    "ways": [
+      443259312,
+      443259328,
+      443259229,
+      443259263,
+      443259285,
+      443259246,
+      443259330,
+      747162644,
+      1191512250
+    ],
+    "nodes": [
+      4408700005,
+      4408700006,
+      4408699829,
+      4408699827,
+      4408699826,
+      4408699825,
+      4408699787,
+      11062555233
+    ],
+    "escalator": 443259285
+  },
   "ways": [
     {"id": 443259230, "version": 8, "nodes": [4408699545, 4408699547, 6978056651, 4408699543, 7015593968, 8203895320, 4408699637, 4408699739, 4408699791, 4408699935, 4408699961, 8203881323, 4408700000, 4408700001], "tags": {"access": "yes", "highway": "corridor", "indoor": "yes", "level": "-1", "tunnel": "yes"}},
     {"id": 443259253, "version": 5, "nodes": [4408700002, 4408700001], "tags": {"highway": "steps", "indoor": "yes", "level": "-2;-1", "step_count": "7", "tunnel": "building_passage"}},
@@ -62,7 +104,14 @@
     {"id": 443259280, "version": 3, "nodes": [4408699844, 4408699843], "tags": {"access": "yes", "highway": "corridor", "indoor": "yes", "level": "0", "tunnel": "building_passage"}},
     {"id": 443259233, "version": 6, "nodes": [4408699846, 4408699844], "tags": {"highway": "steps", "incline": "up", "indoor": "yes", "level": "-1;0", "step_count": "12", "tunnel": "building_passage"}},
     {"id": 443259252, "version": 4, "nodes": [4408699847, 4408699846], "tags": {"access": "yes", "highway": "corridor", "indoor": "yes", "level": "-1;0", "tunnel": "building_passage"}},
-    {"id": 231045736, "version": 8, "nodes": [2394641713, 9007520462, 2882735525, 9007520495, 2882735600, 9007520464, 2882735518], "tags": {"highway": "corridor", "indoor": "yes", "name": "Pedway", "tunnel": "building_passage"}}
+    {"id": 231045736, "version": 8, "nodes": [2394641713, 9007520462, 2882735525, 9007520495, 2882735600, 9007520464, 2882735518], "tags": {"highway": "corridor", "indoor": "yes", "name": "Pedway", "tunnel": "building_passage"}},
+    {"id": 1191512250, "version": 1, "nodes": [11062555232, 11062555233], "tags": {"highway": "footway"}},
+    {"id": 747162644, "version": 3, "nodes": [11062555233, 4408699785, 4408699787], "tags": {"access": "yes", "highway": "corridor", "indoor": "yes", "level": "0", "tunnel": "building_passage"}},
+    {"id": 443259246, "version": 3, "nodes": [4408699825, 4408699826], "tags": {"access": "yes", "highway": "corridor", "indoor": "yes", "level": "0", "tunnel": "building_passage"}},
+    {"id": 443259285, "version": 5, "nodes": [4408699827, 4408699826], "tags": {"conveying": "forward", "highway": "steps", "incline": "up", "indoor": "yes", "level": "-2;0", "tunnel": "building_passage"}},
+    {"id": 443259263, "version": 3, "nodes": [4408699829, 4408699827], "tags": {"access": "yes", "highway": "corridor", "indoor": "yes", "level": "-2", "tunnel": "building_passage"}},
+    {"id": 443259229, "version": 3, "nodes": [4408700006, 4408699984, 4408699897, 4408699853, 4408699829, 4408699816, 4408699786, 4408699768, 4408699705, 4408699590, 4408699552], "tags": {"access": "yes", "highway": "corridor", "indoor": "yes", "level": "-2", "tunnel": "building_passage"}},
+    {"id": 443259312, "version": 4, "nodes": [4408700005, 4408699507], "tags": {"access": "yes", "highway": "corridor", "indoor": "yes", "level": "-2", "tunnel": "building_passage"}}
   ],
   "nodes": [
     {"id": 4408699545, "lat": 41.8783591, "lon": -87.6394504, "version": 2},
@@ -107,6 +156,22 @@
     {"id": 9007520495, "lat": 41.8821459, "lon": -87.6404957, "version": 2},
     {"id": 2882735600, "lat": 41.8821452, "lon": -87.640606, "version": 2},
     {"id": 9007520464, "lat": 41.8821395, "lon": -87.6409104, "version": 1},
-    {"id": 2882735518, "lat": 41.8821382, "lon": -87.640982, "version": 1}
+    {"id": 2882735518, "lat": 41.8821382, "lon": -87.640982, "version": 1},
+    {"id": 11062555232, "lat": 41.8786807, "lon": -87.6394262, "version": 3},
+    {"id": 11062555233, "lat": 41.8786809, "lon": -87.6393978, "version": 2},
+    {"id": 4408699785, "lat": 41.8786804, "lon": -87.6393789, "version": 2},
+    {"id": 4408699826, "lat": 41.8787098, "lon": -87.6393479, "version": 1},
+    {"id": 4408699827, "lat": 41.8787136, "lon": -87.6391613, "version": 1},
+    {"id": 4408699829, "lat": 41.8787145, "lon": -87.6391171, "version": 1},
+    {"id": 4408699984, "lat": 41.8789845, "lon": -87.6391264, "version": 1},
+    {"id": 4408699897, "lat": 41.8787872, "lon": -87.6391196, "version": 1},
+    {"id": 4408699853, "lat": 41.8787368, "lon": -87.6391179, "version": 1},
+    {"id": 4408699816, "lat": 41.8786977, "lon": -87.6391166, "version": 1},
+    {"id": 4408699786, "lat": 41.8786803, "lon": -87.639116, "version": 1},
+    {"id": 4408699768, "lat": 41.878659, "lon": -87.6391153, "version": 1},
+    {"id": 4408699705, "lat": 41.8786096, "lon": -87.6391136, "version": 1},
+    {"id": 4408699590, "lat": 41.8784126, "lon": -87.6391069, "version": 1},
+    {"id": 4408699552, "lat": 41.8783653, "lon": -87.6391052, "version": 1},
+    {"id": 4408699507, "lat": 41.879055, "lon": -87.6391861, "version": 2}
   ]
 }

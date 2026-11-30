@@ -65,6 +65,17 @@ labels on those fragments. The original ways distinguish levels 0, −1 and −2
 and identify stair landings. Use level and node identity for indoor contacts.
 The fixture records an evidenced −1 to −2 stair and a separate intermediate
 landing whose metric elevation is still open.
+Its geometry test fits the seven mapped risers over the measured run with
+an assumed 1.12 m relative rise. The US tread and riser limits used in the test
+come from [ADA §504.2](https://www.access-board.gov/files/ada/ADA-Standards.pdf).
+That test supplies landing heights explicitly. Station floor heights and
+headroom need separate evidence before world integration.
+The same fixture also pins the walk from the Track 9/11 door to a public
+surface threshold through an upward escalator. The selected static escalator
+profile follows the transition and horizontal-step layout in the
+[KONE design guide, sections 5.7 and 5.9](https://distributors.kone.com/ru/Images/planning-guide-kone-escalators-and-autowalks_tcm179-19920.pdf).
+Profile dimensions are a fit assumption. The track-floor elevation still
+needs an independent anchor.
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

@@ -133,6 +133,48 @@ def fit_stairway(line, width, height, material="sidewalk", *, ceiling=None):
     return stairway_from_treads(points, *result, material)
 
 
+def fit_counted_stairway(
+    line,
+    width,
+    elevations,
+    count,
+    material="sidewalk",
+    *,
+    minimum_going=0.27,
+    riser_range=(0.10, 0.20),
+):
+    points = np.asarray(line.coords)
+    if (
+        len(points) != 2
+        or type(count) is not int
+        or count < 1
+        or not np.isfinite([width, minimum_going, *elevations, *riser_range]).all()
+        or min(width, minimum_going, riser_range[0]) <= 0
+    ):
+        return None
+    start, end = elevations
+    rise = abs(end - start) / count
+    if not riser_range[0] - 1e-9 <= rise <= riser_range[1] + 1e-9:
+        return None
+    direction = points[1] - points[0]
+    length = np.linalg.norm(direction)
+    required = (count - 1) * minimum_going
+    if length <= 1e-6 or required > length + 1e-9:
+        return None
+    direction /= length
+    side = direction[[1, 0]] * [1, -1] * (0.5 * width)
+    margin = max(0, (length - required) / 2)
+    stations = np.r_[0, np.linspace(margin, length - margin, count), length]
+    centres = points[0] + stations[:, None] * direction
+    left, right = centres + side, centres - side
+    panels = np.diff(stations) > 1e-6
+    corners = np.stack((left[:-1], right[:-1], right[1:], left[1:]), axis=1)
+    heights = np.linspace(start, end, count + 1)[panels]
+    return stairway_from_treads(
+        points, corners[panels], heights, material, port_heights=elevations
+    )
+
+
 def fit_stairway_with_rest(
     line, width, bottom, top, material, *, rest_depth, max_risers
 ):
@@ -159,7 +201,7 @@ def fit_stairway_with_rest(
     return None if result is None else stairway_from_treads(points, *result, material)
 
 
-def stairway_from_treads(points, corners, heights, material):
+def stairway_from_treads(points, corners, heights, material, port_heights=None):
     treads = shapely.polygons(corners)
     if not np.all(shapely.is_valid(treads)):
         return None
@@ -176,7 +218,7 @@ def stairway_from_treads(points, corners, heights, material):
         for point, edge, height in zip(
             points[[0, -1]],
             (corners[0, :2], corners[-1, 2:]),
-            heights[[0, -1]],
+            heights[[0, -1]] if port_heights is None else port_heights,
             strict=True,
         )
     )
@@ -222,6 +264,15 @@ def draw_suspended_stair(meshes, stair, depth):
     tread = 4 * np.arange(len(z))[:, None]
     faces = (tread + [0, 2, 3, 0, 3, 1]).reshape(-1, 3)
     meshes.add(stair.material, treads, faces)
+    before = np.r_[stair.ports[0].elevation, z]
+    after = np.r_[z, stair.ports[-1].elevation]
+    rising = before != after
+    cuts = sections[rising]
+    low = np.dstack((cuts, np.repeat(before[rising, None], 2, axis=1)))
+    high = np.dstack((cuts, np.repeat(after[rising, None], 2, axis=1)))
+    walls = np.concatenate((low, high), axis=1).reshape(-1, 3)
+    quads = 4 * np.arange(len(cuts))[:, None] + [0, 2, 1, 1, 2, 3]
+    meshes.add(stair.material, walls, quads.reshape(-1, 3))
     smooth = np.r_[z[0], (z[:-1] + z[1:]) / 2, z[-1]] - depth
     below = np.c_[sections.reshape(-1, 2), np.repeat(smooth, 2)]
     bed = 2 * np.arange(len(z))[:, None] + len(treads)
