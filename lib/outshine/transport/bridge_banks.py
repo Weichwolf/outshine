@@ -300,7 +300,7 @@ def rail_approach_bands(path, ground, occupied):
             yield contact, shapely.union_all(areas, grid_size=1e-6)
 
 
-def approach_banks(paths, ground, protected, extent, *, rail=False):
+def approach_banks(paths, ground, protected, extent, *, rail=False, allow_fill=False):
     occupied = protected
     bands = rail_approach_bands if rail else approach_bands
     for path in paths:
@@ -326,7 +326,9 @@ def approach_banks(paths, ground, protected, extent, *, rail=False):
                 )
                 if contact is None or contact.length < END_TAPER_M:
                     continue
-                slope = fit_approach_bank(path, ground, area, contact, allow_fill=rail)
+                slope = fit_approach_bank(
+                    path, ground, area, contact, allow_fill=rail or allow_fill
+                )
                 if slope is not None:
                     occupied = occupied.union(area, grid_size=1e-6)
                     yield slope

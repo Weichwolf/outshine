@@ -47,6 +47,7 @@ DETAIL_SCALES = {
     BARK: (1.64, 9.7, 0.021),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
     "sidewalk concrete": (2.67, 33.2, 0.012),
+    "vault brick": (2.56, 23.0, 0.007),
     BED_MATERIAL: (0.81, 17.9, 0.009),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
     "terrazzo": (1.28, 17.0, 0.004),
@@ -95,6 +96,8 @@ SURFACE_DETAIL = {
     "paving": "stone",
     "bridge deck": "concrete",
     "retaining wall": "concrete",
+    "arch sandstone": SANDSTONE_DETAIL,
+    "vault brick": "vault brick",
     "tunnel concrete": "concrete",
     "station terrazzo": "terrazzo",
     "platform tactile": "tactile pavers",
@@ -242,8 +245,7 @@ def regional_canopy(rng):
     return tint, roughness, height, macro
 
 
-def stone_setts(rng, grain):
-    rows_per_tile, columns_per_tile = 20, 12
+def masonry_bond(rng, grain, rows_per_tile, columns_per_tile):
     y, x = np.indices((SIZE, SIZE), dtype=np.float32)
     y *= rows_per_tile / SIZE
     x *= columns_per_tile / SIZE
@@ -464,6 +466,7 @@ def ground_detail(name):
         EVAPORITE_GROUND,
         "terrazzo",
         "tactile pavers",
+        "vault brick",
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -484,7 +487,9 @@ def ground_detail(name):
         roughness = 0.86 - 0.04 * aggregate + 0.018 * patches
         height = 0.0011 * aggregate + 0.00032 * grain
     elif name == "stone":
-        tint, roughness, height = stone_setts(rng, fine)
+        tint, roughness, height = masonry_bond(rng, fine, 20, 12)
+    elif name == "vault brick":
+        tint, roughness, height = masonry_bond(rng, fine, 32, 12)
     elif name == "concrete":
         pits = np.maximum(-fine - 1.35, 0)
         tint = 1 - 0.12 * pits + 0.045 * grain

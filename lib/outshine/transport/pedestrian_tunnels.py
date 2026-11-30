@@ -22,6 +22,7 @@ from .bridge_passages import GRADE_CHANGE_PER_M, route_sections
 from .bridges import edge_guards
 from .elevated_rail import BALLAST_WIDTH
 from .heights import _face_gradients
+from .masonry_vaults import MasonryVault, fit_masonry_vault
 from .passage_pavement import (
     MAXIMUM_GRADE,
     GroundSections,
@@ -59,6 +60,7 @@ class WalkBridgeCover:
     footprint: shapely.Polygon
     ends: tuple[shapely.LineString, shapely.LineString]
     material: str
+    way_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +71,7 @@ class PedestrianTunnel:
     landings: tuple
     guard_exclusion: shapely.Geometry
     bridge: WalkBridgeCover | None = None
+    vault: MasonryVault | None = None
 
 
 def _walk_layers(features, extent):
@@ -90,7 +93,7 @@ def _walk_layers(features, extent):
                 continue
             key = shapely.normalize(line)
             if role == "bridge" and level >= 0 and extent.covers(line):
-                upper[key] = path_material(tags)
+                upper[key] = path_material(tags), tags.get("id")
             elif not role and level == -1 and extent.covers(line):
                 lower[key] = any(
                     tags.get(mode) in {1, "yes", "designated"}
@@ -152,7 +155,7 @@ def _layered_paths(features, extent, graph, project):
             axis,
             footprint,
             (shapely.LineString(sections[0]), shapely.LineString(sections[-1])),
-            upper[bridge],
+            *upper[bridge],
         )
         yield axis, approaches, cover, step_free
 
@@ -402,8 +405,31 @@ def _ramped_bore(
     return PedestrianTunnel(tunnel, tunnel.openings, (), (), shapely.Polygon())
 
 
-def _layered_passage(axis, approaches, bridge, step_free, context):
+def _layered_passage(axis, approaches, bridge, step_free, context, profile):
     domain, protected, occupied, terrain, ground, height, lattice = context
+    if profile is not None:
+        vault = fit_masonry_vault(
+            bridge,
+            approaches,
+            profile,
+            WIDTH,
+            ground.heights,
+            domain,
+            occupied.union(protected),
+        )
+        if vault is not None:
+            points = vault.floor.vertices.reshape(2, 2, 3)
+            bore = TerrainTunnel(
+                vault.footprint,
+                shapely.Polygon(),
+                points,
+                vault.floor.triangles[:, ::-1],
+                (0, 1),
+                profile.crown_m,
+            )
+            return PedestrianTunnel(
+                bore, vault.openings, (), (), shapely.Polygon(), bridge, vault
+            )
     (start, a), (end, b) = (
         _outside_bridge(side, bridge.footprint) for side in approaches
     )
@@ -437,7 +463,17 @@ def _layered_passage(axis, approaches, bridge, step_free, context):
 
 
 def plan_pedestrian_tunnels(
-    graph, project, features, domain, buildings, occupied, vertices, quads, height
+    graph,
+    project,
+    features,
+    domain,
+    buildings,
+    occupied,
+    vertices,
+    quads,
+    height,
+    *,
+    vaults=None,
 ):
     paths = tuple(_paths(graph, project))
     layered = tuple(_layered_paths(features, domain, graph, project))
@@ -487,7 +523,14 @@ def plan_pedestrian_tunnels(
             height,
             (vertices, faces),
         )
-        fitted = _layered_passage(axis, approaches, bridge, step_free, context)
+        fitted = _layered_passage(
+            axis,
+            approaches,
+            bridge,
+            step_free,
+            context,
+            (vaults or {}).get(bridge.way_id),
+        )
         if fitted is not None:
             tunnels.append(fitted)
             occupied = shapely.union_all(
@@ -496,7 +539,23 @@ def plan_pedestrian_tunnels(
     return tuple(tunnels)
 
 
-def draw_pedestrian_tunnel(meshes, tunnel, height):
+def draw_pedestrian_tunnel(meshes, tunnel, height, *, bank_height=None):
+    if (vault := tunnel.vault) is not None:
+        paths = (vault.floor, vault.roof, *(a.surface.mesh for a in vault.approaches))
+        for mesh in paths:
+            meshes.add(tunnel.bridge.material, mesh.vertices, mesh.triangles)
+        for material, mesh in vault.shell:
+            meshes.add(material, mesh.vertices, mesh.triangles)
+        bank = height if bank_height is None else bank_height
+        for approach in vault.approaches:
+            points = approach.surface.mesh.vertices.reshape(-1, 3, 3)
+            adjacent = np.arange(len(points) - 1)[:, None] + [0, 1]
+            for side in (0, -1):
+                low = points[adjacent, side]
+                high = low.copy()
+                high[..., 2] = bank(low[..., :2].reshape(-1, 2)).reshape(-1, 2)
+                wall_panels(meshes, low, high, reverse=side == 0)
+        return
     draw_terrain_tunnel(meshes, tunnel.bore, height, floor_material="sidewalk")
     if tunnel.bridge is not None:
         bridge = tunnel.bridge

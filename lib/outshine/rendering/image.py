@@ -73,6 +73,7 @@ def render_png(
     suspension_designs=(),
     transport_attributes=(),
     water_bridge_profiles=(),
+    masonry_vaults=(),
 ):
     """Render a geographic view. Camera height is above solved ground by default.
 
@@ -94,6 +95,7 @@ def render_png(
     Transport attributes supplement identified vector ways from versioned OSM tags.
     Water bridge profiles supply camber or an evidenced navigation opening for
     a mapped bridge outline.
+    Masonry vaults supply measured span, covered length and crown by upper way ID.
     """
     time = datetime.now(UTC) if time is None else time
     if time.utcoffset() is None:
@@ -137,6 +139,8 @@ def render_png(
         config["transport_attributes"] = transport_attributes
     if water_bridge_profiles:
         config["water_bridge_profiles"] = water_bridge_profiles
+    if masonry_vaults:
+        config["masonry_vaults"] = masonry_vaults
     if vegetation_atlas is not None:
         config["vegetation_atlas"] = str(Path(vegetation_atlas).resolve())
     if sky_brightness_mag_arcsec2 is not None:

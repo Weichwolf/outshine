@@ -30,6 +30,8 @@ PATAGONIAN_GRAVEL = ((0.139, 0.117, 0.083), 0.93)
 SURFACES = {
     "bridge deck": ((0.23, 0.22, 0.20), 0.82),
     "retaining wall": ((0.285, 0.247, 0.186), 0.87),
+    "arch sandstone": ((0.354, 0.308, 0.232), 0.85),
+    "vault brick": ((0.222, 0.099, 0.068), 0.87),
     "bridge metal": ((0.085, 0.13, 0.115), 0.46),
     "work zone orange": ((0.82, 0.18, 0.024), 0.55),
     "work zone white": ((0.76, 0.758, 0.72), 0.54),

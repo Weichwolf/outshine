@@ -3,6 +3,9 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.transport.heights import _face_gradients
+from outshine.transport.masonry_vaults import BRICK, STONE, VaultProfile
 from outshine.transport.pedestrian_tunnels import HEADROOM
 from outshine.transport.rail_routes import surface_rail_courses
 from outshine.transport.route_graph import route_graph
@@ -114,6 +117,43 @@ class PedestrianTunnelTest(unittest.TestCase):
         for flight in crossing.stairs:
             self.assertAlmostEqual(flight.heights[0], 0.0)
             self.assertAlmostEqual(flight.heights[-1], -2.4 - 0.3)
+
+        scene.features[1] = (*scene.features[1][:2], ways[1]["properties"] | {"id": 2})
+        scene.masonry_vaults = {2: VaultProfile(9.0, 15.0, 3.0)}
+        stone_world = assemble(scene, 60)
+        (stone_crossing,) = stone_world.pedestrian_tunnels
+        vault = stone_crossing.vault
+        self.assertIsNotNone(vault)
+        self.assertFalse(stone_crossing.stairs)
+        lower = vault.floor.vertices[0, 2]
+        self.assertAlmostEqual(
+            support_height(stone_world[BRICK], (0, 0)).min() - lower, 3.0
+        )
+        points = np.array(
+            [
+                [-0.89, -7.49, lower + 1e-5],
+                [0.89, -7.49, lower + 1e-5],
+                [0.89, 7.49, lower + 1e-5],
+                [-0.89, 7.49, lower + 1e-5],
+            ]
+        )
+        sweep = ClearanceCut(points[[[0, 1, 2], [0, 2, 3]]], 2.4)
+        for name in (STONE, BRICK, "ground", "sidewalk"):
+            self.assertFalse(sweep.intersects_surface(*stone_world[name]), name)
+        side_points = points + [3.45, 0.0, 0.0]
+        side_sweep = ClearanceCut(side_points[[[0, 1, 2], [0, 2, 3]]], 2.4)
+        self.assertTrue(side_sweep.intersects_surface(*stone_world[BRICK]))
+        for approach in vault.approaches:
+            mesh = approach.surface.mesh
+            vertices, triangles = mesh.vertices, mesh.triangles
+            grades = _face_gradients(vertices[:, :2], triangles, vertices[:, 2])
+            self.assertLessEqual(np.linalg.norm(grades, axis=1).max(), 0.080001)
+            np.testing.assert_allclose(
+                vertices.reshape(-1, 3, 3)[[0, -1], :, 2],
+                [[lower] * 3, [0.0] * 3],
+                atol=1e-7,
+            )
+
         ways[4]["properties"]["wheelchair"] = "yes"
         (ramped,) = assemble(source(), 60).pedestrian_tunnels
         self.assertFalse(ramped.stairs)

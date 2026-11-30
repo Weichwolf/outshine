@@ -1,0 +1,19 @@
+{
+  "case": "na-new-york-central-park-2",
+  "osm_way": {
+    "id": 426324897,
+    "version": 6,
+    "url": "https://www.openstreetmap.org/way/426324897/history/6"
+  },
+  "sources": [
+    "https://www.centralparknyc.org/locations/glade-arch",
+    "https://www.echonyc.com/~parks/books/bridges21.html"
+  ],
+  "masonry_vaults": {
+    "4263248972": {
+      "span_m": 8.9916,
+      "length_m": 15.4178,
+      "crown_m": 3.048
+    }
+  }
+}

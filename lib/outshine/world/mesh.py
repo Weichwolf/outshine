@@ -1114,6 +1114,7 @@ def ground_surfaces(
             vertices,
             quads,
             height,
+            vaults=getattr(source, "masonry_vaults", None),
         )
     for passage in meshes.pedestrian_tunnels:
         if (bridge := passage.bridge) is not None:
@@ -1540,14 +1541,20 @@ def ground_surfaces(
         *rail_approaches.values(),
         *(formation for formation, _ in surface_rails),
     ]
-    if cycleways or rail_paths:
+    vault_paths = [
+        approach
+        for tunnel in meshes.pedestrian_tunnels
+        if tunnel.vault is not None
+        for approach in tunnel.vault.approaches
+    ]
+    if cycleways or rail_paths or vault_paths:
         paths = (
             [*(landing.path for landing in cycleways), *lower_cycleways]
             if cycleways
             else []
         )
         nearby = shapely.union_all(
-            [path.footprint for path in (*paths, *rail_paths)]
+            [path.footprint for path in (*paths, *rail_paths, *vault_paths)]
         ).buffer(RAIL_BANK_REACH_M if rail_paths else BANK_REACH_M, quad_segs=2)
         shapely.prepare(nearby)
         protected = shapely.union_all(
@@ -1578,6 +1585,15 @@ def ground_surfaces(
             grid_size=1e-6,
         )
         dry_banks = list(approach_banks(paths, bridge_ground(), protected, extent))
+        if vault_paths:
+            available = shapely.union_all(
+                [protected, *(bank.footprint for bank in dry_banks)], grid_size=1e-6
+            )
+            dry_banks.extend(
+                approach_banks(
+                    vault_paths, bridge_ground(), available, extent, allow_fill=True
+                )
+            )
         if rail_paths:
             occupied = shapely.union_all(
                 [protected, *(bank.footprint for bank in dry_banks)], grid_size=1e-6
@@ -1942,8 +1958,12 @@ def ground_surfaces(
                 dry_banks.append(dry_shore_edges(shore, terrain, triangles))
     for tunnel in tunnels:
         draw_terrain_tunnel(meshes, tunnel, height)
+
+    def vault_bank(xy):
+        return bank_rim(np.c_[xy, height(xy)], bank_grades)
+
     for tunnel in meshes.pedestrian_tunnels:
-        draw_pedestrian_tunnel(meshes, tunnel, height)
+        draw_pedestrian_tunnel(meshes, tunnel, height, bank_height=vault_bank)
     for waterway in meshes.covered_waterways:
         draw_covered_waterway(meshes, waterway, bridge_ground())
     for ford in meshes.fords:
