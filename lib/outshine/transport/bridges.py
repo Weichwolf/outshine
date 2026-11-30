@@ -49,6 +49,7 @@ from outshine.transport.water_span import (
     fit_connected_span,
     solve_water_span,
 )
+from outshine.water.navigation import navigation_axes
 
 STAIR_SOFFIT_THICKNESS = 0.40
 SOFFIT_EDGE_MARGIN = 0.22
@@ -520,18 +521,15 @@ def plan_water_crossings(
     sidewalks = defaultdict(list)
     other_modes = defaultdict(list)
     flights = defaultdict(dict)
-    channels = {
-        profile.navigation.waterway_id * 10 + 2: []
-        for profile in profiles.values()
-        if profile.navigation is not None
-    }
+    channels = navigation_axes(
+        features,
+        (
+            profile.navigation
+            for profile in profiles.values()
+            if profile.navigation is not None
+        ),
+    )
     for name, geom, prop in features:
-        if channels and name == "waterway" and (way := prop.get("id")) in channels:
-            channels[way].extend(
-                part
-                for part in shapely.get_parts(geom)
-                if part.geom_type == "LineString"
-            )
         if name != "transportation":
             continue
         kind = route_class(prop)
@@ -589,14 +587,9 @@ def plan_water_crossings(
         profile = profiles.get(outline_id)
         navigation = None
         if profile is not None and (opening := profile.navigation) is not None:
-            axes = channels[opening.waterway_id * 10 + 2]
-            if axes:
-                route = shapely.line_merge(shapely.union_all(axes))
-                if route.intersects(footprint):
-                    navigation = (
-                        route_area(route, opening.width_m),
-                        opening.headroom_m,
-                    )
+            axis = channels.get(opening.waterway_id)
+            if axis is not None and axis.intersects(footprint):
+                navigation = (route_area(axis, opening.width_m), opening.headroom_m)
         span = solve_water_span(footprint, routes[level], water, height)
         if span is None:
             fitted = _mapped_walk_span(

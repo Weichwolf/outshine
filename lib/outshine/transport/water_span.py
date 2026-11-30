@@ -8,29 +8,13 @@ import shapely
 from shapely.geometry import LineString
 from shapely.ops import substring
 
+from outshine.water.navigation import NavigationProfile
+
 from .balanced_cantilever import BalancedCantilever
 from .bridgehead_recipe import BridgeheadRecipe
 
 WATERWAY_HEADROOM_M = 6.0
 DECK_PROFILE_ERROR_M = 0.005
-
-
-@dataclass(frozen=True, slots=True)
-class NavigationProfile:
-    waterway_id: int
-    width_m: float
-    headroom_m: float
-
-    def __post_init__(self):
-        if (
-            type(self.waterway_id) is not int
-            or self.waterway_id <= 0
-            or not np.isfinite([self.width_m, self.headroom_m]).all()
-            or min(self.width_m, self.headroom_m) <= 0
-        ):
-            raise ValueError(
-                "navigation requires a mapped waterway and positive dimensions"
-            )
 
 
 @dataclass(frozen=True, slots=True)

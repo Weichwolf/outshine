@@ -14,6 +14,7 @@ from scipy.sparse import csc_matrix, diags, triu, vstack
 from outshine.buildings.structures import suppressed
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import (
     carriageway_material,
     indexed_surface_elevations,
@@ -162,21 +163,6 @@ def _patch_contacts(index, xy, faces, area):
         shapely.intersection(index.geometries[face], area), return_index=True
     )
     return points, _contact_matrix(xy, faces, face[owner], points)
-
-
-def surface_overlay(surface, other, area):
-    first = shapely.polygons(surface.vertices[surface.triangles, :2])
-    second = shapely.polygons(other.vertices[other.triangles, :2])
-    i, j = shapely.STRtree(first).query(second, "intersects")
-    shared = shapely.intersection(shapely.intersection(second[i], first[j]), area)
-    valid = shapely.area(shared) > 1e-9
-    xy, owner = shapely.get_coordinates(shared[valid], return_index=True)
-    return xy, j[valid][owner], i[valid][owner]
-
-
-def face_height(surface, faces, xy):
-    triangle = surface.vertices[surface.triangles[faces]]
-    return (triangle_weights(triangle[:, :, :2], xy) * triangle[:, :, 2]).sum(axis=1)
 
 
 def _floor_constraints(

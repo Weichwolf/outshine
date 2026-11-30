@@ -5,7 +5,11 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.contracts import Mesh
+from outshine.geometry.surface_overlay import face_height, surface_overlay
+from outshine.terrain.ground_surface import route_area
 from outshine.water.bed_outcrops import outcrop_depths
+from outshine.water.navigation import navigation_axes
 from outshine.water.optics import BED_MATERIAL, body_optics
 from outshine.water.shore_grade import coast_feet, smoothstep
 from outshine.water.water_surface import clipped_water
@@ -37,8 +41,78 @@ def inferred_depth(body, distance):
     return np.minimum(0.30 * distance, 7.0)
 
 
+def draft_strips(source, domain):
+    profiles = {
+        bridge.navigation
+        for bridge in getattr(source, "water_bridge_profiles", {}).values()
+        if bridge.navigation is not None and bridge.navigation.draft_m is not None
+    }
+    axes = navigation_axes(getattr(source, "features", ()), profiles)
+    for profile in sorted(
+        profiles, key=lambda p: (p.waterway_id, p.width_m, p.draft_m)
+    ):
+        axis = axes.get(profile.waterway_id)
+        reach = profile.width_m / 2 + 2 * profile.draft_m
+        if axis is not None and axis.dwithin(domain, reach):
+            yield axis, route_area(axis, profile.width_m), profile.draft_m
+
+
+def body_draft_strips(body, strips, extent):
+    return [
+        (area, draft)
+        for axis, area, draft in strips
+        if axis.intersects(body.footprint) and area.dwithin(extent, 2 * draft)
+    ]
+
+
+def channel_depth(depth, coast_distance, points, strips):
+    for area, draft in strips:
+        away = shapely.distance(points, area)
+        distance = coast_distance + away
+        shore = np.divide(
+            coast_distance, distance, out=np.zeros_like(away), where=distance > 0
+        )
+        fade = np.clip(1 - away / (2 * draft), 0, 1)
+        depth = np.maximum(depth, draft * smoothstep(np.minimum(shore, fade)))
+    return depth
+
+
+def split_draft_cells(pieces, strips):
+    for area, _ in strips:
+        hits = shapely.intersects(pieces, area)
+        cut = pieces[hits]
+        pieces = np.r_[
+            pieces[~hits],
+            shapely.intersection(cut, area),
+            shapely.difference(cut, area),
+        ]
+        pieces = pieces[shapely.area(pieces) > 0]
+    return pieces
+
+
+def fit_draft_surface(vertices, faces, depth, water, channels):
+    bed = Mesh(vertices, faces)
+    correction = np.zeros(len(vertices))
+    for area, draft in channels:
+        xy, below, above = surface_overlay(bed, water, area)
+        # Preserve the bank taper where the requested channel meets dry ground.
+        admissible = depth[faces[below]].min(axis=1) >= draft - 1e-8
+        xy, below, above = xy[admissible], below[admissible], above[admissible]
+        deficit = face_height(bed, below, xy) + draft - face_height(water, above, xy)
+        np.maximum.at(correction, faces[below].ravel(), np.repeat(deficit, 3))
+    vertices[:, 2] -= correction
+
+
 def inferred_beds(
-    source, bodies, extent, *, surveyed=None, outcrops=None, reefs=None, seed=0
+    source,
+    bodies,
+    extent,
+    *,
+    surveyed=None,
+    outcrops=None,
+    reefs=None,
+    seed=0,
+    water_surface=None,
 ):
     if extent.is_empty:
         return
@@ -49,12 +123,15 @@ def inferred_beds(
     if wet.is_empty:
         return
     coast = wet.boundary
+    strips = tuple(draft_strips(source, neighborhood))
+    water = Mesh(*water_surface) if strips and water_surface is not None else None
     for body in bodies:
         key = body.water_class, body.source_id
         regions = outcrops.get(key) if outcrops else None
         survey = surveyed.get(key) if surveyed else None
         reef = reefs.get(key) if reefs and survey is not None else None
         grid = OUTCROP_GRID_M if regions is not None else BED_GRID_M
+        channels = body_draft_strips(body, strips, neighborhood)
         clip = extent
         if regions is not None or reef is not None:
             # Whole cells keep their triangulation across camera crops.
@@ -64,12 +141,35 @@ def inferred_beds(
             yield (
                 body,
                 bed_surface(
-                    source, body, footprint, coast, grid, regions, reef, survey, seed
+                    source,
+                    body,
+                    footprint,
+                    coast,
+                    grid,
+                    regions,
+                    reef,
+                    survey,
+                    seed,
+                    channels=channels,
+                    water=water,
                 ),
             )
 
 
-def bed_surface(source, body, footprint, coast, grid, regions, reef, survey, seed):
+def bed_surface(
+    source,
+    body,
+    footprint,
+    coast,
+    grid,
+    regions,
+    reef,
+    survey,
+    seed,
+    *,
+    channels=(),
+    water=None,
+):
     lo, hi = np.asarray(footprint.bounds).reshape(2, 2) / grid
     x, y = np.meshgrid(
         *(np.arange(np.floor(a), np.ceil(b)) * grid for a, b in zip(lo, hi))
@@ -77,6 +177,8 @@ def bed_surface(source, body, footprint, coast, grid, regions, reef, survey, see
     cells = shapely.box(x.ravel(), y.ravel(), x.ravel() + grid, y.ravel() + grid)
     pieces = shapely.intersection(footprint, cells)
     pieces = pieces[shapely.area(pieces) > 0]
+    if channels:
+        pieces = split_draft_cells(pieces, channels)
     triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(pieces))
     rings = shapely.get_coordinates(shapely.orient_polygons(triangles)).reshape(
         -1, 4, 2
@@ -89,10 +191,13 @@ def bed_surface(source, body, footprint, coast, grid, regions, reef, survey, see
     faces = faces.reshape(-1, 3)
     if reef is not None:
         xy, faces = reef.refine(source, xy, faces)
-    distance = shapely.distance(shapely.points(xy), coast)
+    points = shapely.points(xy)
+    distance = shapely.distance(points, coast)
     depth = inferred_depth(body, distance)
     if regions:
         depth = outcrop_depths(source, xy, distance, depth, regions, seed)
+    if channels:
+        depth = channel_depth(depth, distance, points, channels)
     if survey is not None:
         measured, weight = survey.sample(source, xy)
         weight *= smoothstep(np.clip(distance / 2.0, 0, 1))
@@ -100,6 +205,9 @@ def bed_surface(source, body, footprint, coast, grid, regions, reef, survey, see
         if reef is not None:
             depth = np.maximum(0, depth - reef.relief(source, xy, survey, weight, seed))
     vertices = np.column_stack((xy, body.heights(source, xy) - depth))
+    if channels and survey is None:
+        surface = water if water is not None else Mesh(*body.mesh(source, footprint))
+        fit_draft_surface(vertices, faces, depth, surface, channels)
     return vertices, faces
 
 
@@ -141,9 +249,13 @@ def nearshore_bed(shore, extent, *, source=None, optics=None):
                 natural[uses] *= 1 - wall
     # Approximate the two-way path for the shallow above-water proxy.
     transmission = np.zeros((len(rows), 3))
+    channels = tuple(draft_strips(source, extent)) if source is not None else ()
     for i, body in enumerate(shore.bodies):
         uses = body_ids == i
         depth = inferred_depth(body, distance[uses])
+        if channels:
+            strips = body_draft_strips(body, channels, extent)
+            depth = channel_depth(depth, distance[uses], points[rows[uses]], strips)
         extinction = np.asarray(body_optics(body, optics or {}).extinction)
         transmission[uses] = np.exp(-2.5 * depth[:, None] * extinction)
     off_bank = 1 - smoothstep(np.clip((distance - 7.0) / 3.0, 0, 1))

@@ -801,6 +801,7 @@ class ReferenceScene:
             "outcrops": self.bed_outcrops,
             "reefs": self.surveyed_reefs,
             "seed": self.canopy_seed,
+            "water_surface": self.local.get("water"),
         }
         if self.submerged is not None:
             return tuple(inferred_beds(self.source, self.water_plan, domain, **options))
