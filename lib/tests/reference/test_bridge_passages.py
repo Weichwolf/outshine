@@ -13,6 +13,7 @@ from outshine.transport.bridge_passages import (
     MAXIMUM_GRADE,
     Passage,
     PassageRoute,
+    fit_water_clearance,
     floor_mesh,
     route_sections,
 )
@@ -21,12 +22,38 @@ from outshine.transport.cycleway_approaches import fit_cycleway
 from outshine.transport.passage_pavement import GroundSections, sample_profile
 from outshine.transport.rail_approaches import RailFormation
 from outshine.transport.water_span import WaterSpan
+from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import Meshes, assemble, bank_protection, terrain_grid
 from outshine.world.scene import support_height
 from shapely.geometry import LineString, Point, Polygon, box
 
 
 class BridgePassageTest(unittest.TestCase):
+    def test_navigation_fit_uses_the_full_opening_across_water_crops(self):
+        river = box(-65, -75, 65, 75)
+        body = WaterBody(river, 0.5)
+        channel = box(-10, -75, 10, 75)
+        hull = box(-81, -4, 81, 4)
+        span = WaterSpan(
+            np.array([-81.0, 0.0]), np.array([1.0, 0.0]), 162.0, 10.0, 0.03
+        )
+        deck = WaterCrossing(hull, span, hull, 2, navigation=(channel, 12.0))
+        source = SimpleNamespace(
+            features=[], lat=0, lon=0, datum=0, metres=np.full(2, 111000.0)
+        )
+        [full] = fit_water_clearance(source, (deck,), [(river, body)])
+        [crop] = fit_water_clearance(
+            source, (deck,), [(river.intersection(box(2, -60, 15, 60)), body)]
+        )
+        points = np.array([[-10.0, 0.0], [10.0, 0.0]])
+        np.testing.assert_allclose(
+            crop.span.height(points), full.span.height(points), rtol=0, atol=1e-8
+        )
+        soffit = full.span.height(points) - full.thickness
+        self.assertGreaterEqual(
+            (soffit - body.heights(source, points)).min(), 12 - 2e-6
+        )
+
     def test_curved_cycleway_uses_the_generated_profile_length(self):
         domain = box(-100, -100, 100, 100)
         terrain = lambda xy: np.zeros(len(xy))

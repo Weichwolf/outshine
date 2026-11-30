@@ -158,6 +158,12 @@ additional openings and stairs. The survey elevations, other transfers,
 surface access and dynamic boarding clearance remain open.
 [TfL figure 4.1](https://content.tfl.gov.uk/bscu-twao-envstatement-esfiguresvolume.pdf)
 
+[`brisbane-story-bridge.json`](brisbane-story-bridge.json) supplies
+`water_bridge_profiles` to `render_png` for the Story Bridge. Chart BR-4 gives
+30.0 m headroom. The modeled corridor follows the mapped river axis and spans
+30.4 m, four 7.60 m CityCat beams for two vessels and two beam-widths of
+combined separation and side margin. Its width is a simulation assumption.
+
 [`venice-papadopoli.json`](venice-papadopoli.json) supplies `water_bridge_profiles`
 to `render_png` for the Piazzale Roma stair bridge. The Iuav atlas records 12
 steel inserts per flight, a 1.25 m lane, 7% treads and 20% overall insert grade.
