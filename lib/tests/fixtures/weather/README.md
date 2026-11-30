@@ -230,6 +230,35 @@ reserve the resulting render comparisons for acceptance.
 
 [Weather corpus #2373](https://github.com/Weichwolf/outshine/issues/2373)
 
+## Longyear polar day and night
+
+`longyear-2025-solstices.json` pins 24 hourly panoramas from the same fixed
+camera on 21 June and 21 December 2025. This camera is about 4 km from the
+Longyear development station. The 24-hour clock is local and every frame
+records its UTC timestamp. The inferred pinhole pose faces the fjord from
+59 m elevation, using the provider's coordinates and a fit to the daytime
+panorama's mountain silhouette. The panorama stores ISO 400 and omits the
+shutter time. The winter replay uses a fixed +13 EV for inspection.
+
+Separate ERA5 receipts bracket each date and supply anonymous weather for the
+same camera. The airport METAR samples provide independent regional weather
+checks. ERA5 snowfall enters the view while deposited snow lacks a camera-local
+depth measurement. The camera manifest records the regional ERA5-Land estimate
+and the observed limits on its applicability.
+
+```sh
+nice -n 10 python -m lib.tests.fixtures.weather.replay_hourly \
+  lib/tests/fixtures/weather/longyear-2025-solstices.json \
+  --linear --output build/shots/1965/longyear-solstices
+```
+
+Use `--sequence summer --hour 1` or `--sequence winter --hour 12` for the
+initial matched views. Omit the selectors for both 24-hour sequences and both
+renderers. Each pair uses the same saved sky archive. Choose a fresh output
+directory to compare different rendering revisions. Render the linear arrays
+under one display transform for the matched brightness comparison.
+[Camera archive](https://weathercam.kystnor.no/lns-spitsbergen)
+
 ## Sun and Moon ephemerides
 
 Both renderers mask the visible solar disk at the airless spherical horizon

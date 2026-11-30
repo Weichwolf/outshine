@@ -19,6 +19,7 @@ from lib.tests.fixtures.weather.catalog import (
     site_views,
 )
 from lib.tests.fixtures.weather.era5 import load_era5_series
+from lib.tests.fixtures.weather.replay_hourly import hourly_times, weather_series
 
 SURVEY_CONTINENTS = {
     "Africa": "AF",
@@ -35,6 +36,26 @@ def coordinates(site):
 
 
 class WeatherCorpusTest(unittest.TestCase):
+    def test_longyear_solstice_photos_cover_local_day_with_weather(self):
+        path = DEVELOPMENT.with_name("longyear-2025-solstices.json")
+        manifest = json.loads(path.read_text())
+        self.assertIn(manifest["site_id"], load_anchors("development"))
+        self.assertNotIn(manifest["site_id"], load_anchors("holdout"))
+        for name, first_hour in (
+            ("summer", "2025-06-20T22:00:00Z"),
+            ("winter", "2025-12-20T23:00:00Z"),
+        ):
+            with self.subTest(sequence=name):
+                sequence = manifest["sequences"][name]
+                clocks = hourly_times(manifest, sequence)
+                self.assertEqual(clocks[0], datetime.datetime.fromisoformat(first_hour))
+                self.assertEqual(len(clocks), 24)
+                series = weather_series(path, sequence)
+                for clock, photo in zip(clocks, sequence["photos"], strict=True):
+                    series.at(clock)
+                    self.assertRegex(photo["sha256"], r"^[a-f0-9]{64}$")
+                    self.assertTrue(photo["asset"].startswith("https://"))
+
     def test_holdout_reservation_has_distinct_sites_and_preserves_shared_splits(self):
         year = json.loads(HOLDOUTS.read_text())["reference_year"]
         self.assertEqual(
