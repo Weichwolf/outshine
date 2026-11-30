@@ -13,7 +13,7 @@ from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.ground_surface import ROAD_WIDTH, polygons, route_area
 from outshine.transport.bridge_approaches import DESIGN_TIE_IN_M, GroundRoadArm
 from outshine.transport.bridge_junctions import patch_mesh
-from outshine.transport.bridges import edge_girders, slab
+from outshine.transport.bridges import cap_mesh, edge_girders, slab
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.transport.rail_parameters import BALLAST_DEPTH
 from outshine.transport.road_bridge_networks import (
@@ -200,7 +200,25 @@ def _clears_upper_deck(top, deck, join):
     return bool(np.all(above >= VEHICLE_CLEARANCE_M - 2e-6))
 
 
-def _draft_feeder(source, upper, lower, group, vertices, quads):
+def _building_floors(top, footprint, volumes, depth):
+    for volume in volumes:
+        if not footprint.intersects(volume.footprint):
+            continue
+        area = footprint.intersection(volume.footprint)
+        if area.area <= 1e-8:
+            continue
+        roof = Mesh(*cap_mesh(area, lambda xy, z=volume.top: np.full(len(xy), z)))
+        points, above, _ = surface_overlay(top, roof, area)
+        if not len(points):
+            continue
+        road = face_height(top, above, points)
+        if (road <= volume.bottom - VEHICLE_CLEARANCE_M).all():
+            continue
+        if (road - depth < volume.top + FIT_CLEARANCE_MARGIN_M - 2e-6).any():
+            yield roof, area, FIT_CLEARANCE_MARGIN_M
+
+
+def _draft_feeder(source, upper, lower, group, vertices, quads, *, building_volumes=()):
     layout = _feeder_layout(upper, group)
     if layout is None:
         return None
@@ -247,17 +265,30 @@ def _draft_feeder(source, upper, lower, group, vertices, quads):
         grades = np.array(
             [*(feeder.grade for feeder in group), *(arm.grade for arm in layout.arms)]
         )
-        top = fit_bridge_surface(
-            seed,
-            axes,
-            grades,
-            joins,
-            lower_routes,
-            (),
-            ground,
-            source,
-            slab_depth=depth,
-        )
+
+        def solve(floors=()):
+            return fit_bridge_surface(
+                seed,
+                axes,
+                grades,
+                joins,
+                lower_routes,
+                (),
+                ground,
+                source,
+                slab_depth=depth,
+                clearance_floors=floors,
+            )
+
+        top = solve()
+        if top is not None and building_volumes:
+            floors = tuple(_building_floors(top, footprint, building_volumes, depth))
+            if floors:
+                top = solve(floors)
+                if top is not None and any(
+                    _building_floors(top, footprint, building_volumes, depth)
+                ):
+                    return None
         if top is None or not _clears_upper_deck(top, upper, seam):
             return None
         solid = close_surface(top, depth)
@@ -304,7 +335,9 @@ def _draft_feeder(source, upper, lower, group, vertices, quads):
     )
 
 
-def fit_water_bridge_feeders(source, crossings, vertices, quads, occupied):
+def fit_water_bridge_feeders(
+    source, crossings, vertices, quads, occupied, *, building_volumes=()
+):
     discover = getattr(source, "road_bridge_feeders", None)
     if discover is None:
         return crossings, ()
@@ -336,7 +369,15 @@ def fit_water_bridge_feeders(source, crossings, vertices, quads, occupied):
                 for road in group
             ):
                 continue
-            feeder = _draft_feeder(source, deck, None, group, vertices, quads)
+            feeder = _draft_feeder(
+                source,
+                deck,
+                None,
+                group,
+                vertices,
+                quads,
+                building_volumes=building_volumes,
+            )
             if feeder is None or feeder.footprint.intersection(occupied).area > 1e-6:
                 continue
             mouth = feeder.joins[-1]
