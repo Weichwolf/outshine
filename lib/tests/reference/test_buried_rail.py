@@ -39,6 +39,43 @@ def metric(lon, lat):
     return np.column_stack((lon, lat))
 
 
+def _platform(side):
+    return {
+        "stop": {
+            "id": 1,
+            "tags": {
+                "public_transport": "stop_position",
+                "railway": "stop",
+                "level": "-2",
+            },
+        },
+        "side": side,
+        "length_m": 20,
+        "width_m": 5,
+        "edge_from_running_m": 0.705,
+        "above_rail_m": 0.725,
+        "headroom_m": 2.6,
+        "transition_m": 4,
+        "tactile": True,
+    }
+
+
+def _concourse():
+    return {
+        "former_edge": {
+            "id": 45,
+            "nodes": [71, 72],
+            "tags": {"railway": "platform_edge", "layer": "-2"},
+        },
+        "nodes": {"71": [-21, -18], "72": [-21, 18]},
+        "level": "-2",
+        "width_m": 4.0,
+        "mouth_width_m": 3.0,
+        "headroom_m": 2.55,
+        "mouth_fractions": [0.25, 0.75],
+    }
+
+
 class BuriedRailTest(unittest.TestCase):
     def test_join_and_gauge_survive_world_crop_beneath_intact_terrain(self):
         record = track([(-32, 0), (0, 0), (32, 0)], 9, split=True)
@@ -110,37 +147,7 @@ class BuriedRailTest(unittest.TestCase):
 
     def test_side_platform_joins_its_enlargement_without_changing_the_tracks(self):
         record = track([(-45, 0), (0, 0), (45, 0)], -10)
-        profile = {
-            "stop": {
-                "id": 1,
-                "tags": {
-                    "public_transport": "stop_position",
-                    "railway": "stop",
-                    "level": "-2",
-                },
-            },
-            "side": "right",
-            "length_m": 20,
-            "width_m": 5,
-            "edge_from_running_m": 0.705,
-            "above_rail_m": 0.725,
-            "headroom_m": 2.6,
-            "transition_m": 4,
-            "tactile": True,
-        }
-        concourse = {
-            "former_edge": {
-                "id": 45,
-                "nodes": [71, 72],
-                "tags": {"railway": "platform_edge", "layer": "-2"},
-            },
-            "nodes": {"71": [-21, -18], "72": [-21, 18]},
-            "level": "-2",
-            "width_m": 4.0,
-            "mouth_width_m": 3.0,
-            "headroom_m": 2.55,
-            "mouth_fractions": [0.25, 0.75],
-        }
+        profile, concourse = _platform("right"), _concourse()
         source = SimpleNamespace(
             features=(),
             height=lambda xy: np.zeros(len(xy)),
@@ -211,3 +218,59 @@ class BuriedRailTest(unittest.TestCase):
         [unmarked] = assemble(source, 25).buried_rails
         self.assertIsNone(unmarked.platform)
         self.assertEqual(unmarked.axis, bore.axis)
+
+    def test_mapped_transfer_joins_two_rail_spaces_and_respects_a_conflict(self):
+        south = track([(-45, 0), (0, 0), (45, 0)], -10)
+        south.update(platform=_platform("right"), concourse=_concourse())
+        north = track([(-45, -33), (0, -33), (45, -33)], -10, way=21)
+        north["nodes"].update({"61": [-31.25, -11], "62": [-31.25, 11]})
+        north["platform"] = _platform("left") | {
+            "width_m": 2.8,
+            "edge": {
+                "nodes": [61, 62],
+                "tags": {"railway": "platform_edge", "layer": "-2"},
+            },
+        }
+        north["transfer"] = {
+            "concourse_edge": 45,
+            "level": "-2",
+            "mouth_width_m": 2.6,
+            "headroom_m": 2.5,
+            "nodes": {"81": [-30, 0], "82": [-21, 0]},
+            "ways": [
+                {
+                    "id": 48,
+                    "nodes": [81, 82],
+                    "tags": {"highway": "footway", "level": "-2", "indoor": "yes"},
+                }
+            ],
+        }
+        source = SimpleNamespace(
+            features=(),
+            height=lambda xy: np.zeros(len(xy)),
+            metric=metric,
+            datum=0,
+            buried_rails=(north, south),
+        )
+        world = assemble(source, 40)
+        a, b = world.buried_rails
+        self.assertEqual(a.platform.end - a.platform.start, 22)
+        self.assertEqual(a.platform.top, b.concourse.floor)
+        [passage] = a.passages
+        self.assertEqual(passage.way, 48)
+        floor = indexed_surface_elevations(world["station terrazzo"])
+        y = np.linspace(-29.1, -20.1, 161)
+        np.testing.assert_allclose(floor(np.c_[0 * y, y]), a.platform.top)
+        flat = SimpleNamespace(minimum=lambda _area: 0)
+        conflict = [(shapely.box(-0.4, -26, 0.4, -25), -9.0, -5.0)]
+        fitted = plan_buried_rails(
+            source.buried_rails,
+            metric,
+            0,
+            shapely.box(-40, -40, 40, 40),
+            flat,
+            occupied=conflict,
+        )
+        self.assertEqual(len(fitted), 2)
+        self.assertFalse(fitted[0].passages)
+        self.assertIsNotNone(fitted[1].concourse)

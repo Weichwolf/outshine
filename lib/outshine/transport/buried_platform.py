@@ -34,6 +34,31 @@ class BuriedPlatform:
         return (station[:-1] >= self.start) & (station[1:] <= self.end)
 
 
+def _mapped_span(edge, axis, positions, level, side):
+    tags = edge["tags"]
+    if (
+        tags.get("railway") != "platform_edge"
+        or tags.get("level", tags.get("layer")) != level
+        or len(edge["nodes"]) < 2
+    ):
+        return None
+    points = positions(edge["nodes"])
+    station = shapely.line_locate_point(axis, shapely.points(points))
+    if not (np.all(np.diff(station) > 0) or np.all(np.diff(station) < 0)):
+        return None
+    centre = shapely.get_coordinates(shapely.line_interpolate_point(axis, station))
+    fore = shapely.get_coordinates(
+        shapely.line_interpolate_point(axis, np.minimum(station + 0.01, axis.length))
+    )
+    aft = shapely.get_coordinates(
+        shapely.line_interpolate_point(axis, np.maximum(station - 0.01, 0))
+    )
+    normal = (fore - aft)[:, ::-1] * [-1, 1]
+    if np.any(np.einsum("ij,ij->i", points - centre, normal) * side <= 0):
+        return None
+    return float(station.min()), float(station.max())
+
+
 def platform_at_stop(record, axis, project, bed, gauge):
     profile = record["platform"]
     stop = profile["stop"]
@@ -50,23 +75,35 @@ def platform_at_stop(record, axis, project, bed, gauge):
     ):
         return None
     gauge_offset = profile["edge_from_running_m"]
-    length = profile["length_m"]
     rise = profile["above_rail_m"]
     width = profile["width_m"]
     headroom = profile["headroom_m"]
     transition = profile["transition_m"]
     if (
-        not np.isfinite([gauge_offset, length, rise, width, headroom, transition]).all()
-        or min(gauge_offset, length, rise, width, headroom, transition) <= 0
+        not np.isfinite([gauge_offset, rise, width, headroom, transition]).all()
+        or min(gauge_offset, rise, width, headroom, transition) <= 0
         or width <= REFUGE_DEPTH_M
         or RAIL_TOP_ABOVE_BED + rise <= NOSING_DEPTH_M
     ):
         return None
-    lat, lon = record["nodes"][str(stop["id"])]
-    x, y = project(np.array([lon]), np.array([lat]))[0]
-    station = axis.project(shapely.Point(x, y))
-    start, end = station - length / 2, station + length / 2
-    if start <= transition or end + transition >= axis.length:
+
+    def positions(ids):
+        lat, lon = np.asarray([record["nodes"][str(node)] for node in ids]).T
+        return project(lon, lat)
+
+    station = axis.project(shapely.Point(positions([stop["id"]])[0]))
+    side = {"left": 1, "right": -1}[profile["side"]]
+    if edge := profile.get("edge"):
+        span = _mapped_span(edge, axis, positions, tags["level"], side)
+        if span is None:
+            return None
+        start, end = span
+    else:
+        length = profile["length_m"]
+        if not np.isfinite(length) or length <= 0:
+            return None
+        start, end = station - length / 2, station + length / 2
+    if not transition < start < station < end < axis.length - transition:
         return None
     return BuriedPlatform(
         stop["id"],
@@ -74,7 +111,7 @@ def platform_at_stop(record, axis, project, bed, gauge):
         start,
         end,
         transition,
-        {"left": 1, "right": -1}[profile["side"]],
+        side,
         gauge / 2 + gauge_offset,
         width,
         bed + RAIL_TOP_ABOVE_BED + rise,

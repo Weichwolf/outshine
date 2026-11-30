@@ -108,14 +108,49 @@
         "13410837713": [51.49961, -0.0961786],
         "13410861560": [51.5078819, -0.0866516],
         "13410861561": [51.5074273, -0.0867181],
-        "13411781738": [51.5059043, -0.0883075]
+        "13411781738": [51.5059043, -0.0883075],
+        "3158794151": [51.5119566, -0.0876247],
+        "5473273068": [51.5117339, -0.0874468],
+        "5473273071": [51.5124847, -0.0880466],
+        "5473273074": [51.5116806, -0.0874042],
+        "5473273079": [51.5125337, -0.0880857],
+        "5473273080": [51.5116679, -0.0873941]
       },
-      "bed_elevation_m": -16.2,
+      "bed_elevation_m": -17.8,
       "width_m": 5.1,
       "side_m": 2.55,
       "arch_rise_m": 1.8,
       "lining": "cast iron",
-      "conductors": {"side":"left","outer_offset_m":0.406,"center_top_m":0.038,"outer_top_m":0.075},
+      "platform": {
+        "stop": {"id": 5183300153, "version": 4, "tags": {"level": "-5", "name": "Bank", "network": "London Underground", "operator": "London Underground", "public_transport": "stop_position", "railway": "stop", "subway": "yes"}},
+        "edge": {"id": 310008920, "version": 11, "nodes": [5473273080, 5473273074, 5473273068, 3158794151, 5473273071, 5473273079], "tags": {"layer": "-5", "name": "Bank/Monument - Northern Line - Northbound - Platform 4", "naptan:AtcoCode": "9400ZZLUBNK4", "railway": "platform_edge", "ref": "4"}},
+        "side": "left",
+        "width_m": 2.8,
+        "headroom_m": 2.6,
+        "transition_m": 6.0,
+        "edge_from_running_m": 0.765,
+        "above_rail_m": 0.725,
+        "tactile": true
+      },
+      "transfer": {
+        "concourse_edge": 310008919,
+        "level": "-5",
+        "mouth_width_m": 2.6,
+        "headroom_m": 2.50,
+        "ways": [
+          {"id": 569024788, "version": 1, "nodes": [5473273068, 5473272983, 5473273067], "tags": {"highway": "footway", "indoor": "yes", "layer": "-5", "level": "-5", "tunnel": "yes"}},
+          {"id": 569024792, "version": 1, "nodes": [5473273072, 5473273069, 5473273070], "tags": {"highway": "footway", "indoor": "yes", "layer": "-5", "level": "-5", "tunnel": "yes"}}
+        ],
+        "nodes": {
+          "5473272983": [51.5117177, -0.0874992],
+          "5473273067": [51.5117019, -0.0875503],
+          "5473273068": [51.5117339, -0.0874468],
+          "5473273069": [51.512461, -0.0881237],
+          "5473273070": [51.5124529, -0.0881501],
+          "5473273072": [51.512477, -0.0880721]
+        }
+      },
+      "conductors": {"side":"right","outer_offset_m":0.406,"center_top_m":0.038,"outer_top_m":0.075},
       "reference": "https://content.tfl.gov.uk/bscu-twao-envstatement-appendix14-2-geotechnicaldeskstudy-part1of2.pdf"
     },
     {
