@@ -180,6 +180,26 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertTrue(np.all(wear[np.isclose(points[:, 1], 1.25)] == 0))
         self.assertIn("unpaved road", batches)
 
+    def test_dry_ford_remains_connected_to_both_mapped_approaches(self):
+        props = {"class": "path", "subclass": "footway", "surface": "paved"}
+        axes = [
+            LineString([(start, 0), (stop, 0)])
+            for start, stop in ((-16, -4), (-4, 4), (4, 16))
+        ]
+        source = SimpleNamespace(
+            height=lambda xy: 0.03 * xy[:, 0],
+            features=[
+                ("transportation", axes[0], props),
+                ("transportation", axes[1], props | {"brunnel": "ford"}),
+                ("transportation", axes[2], props),
+            ],
+        )
+        meshes = assemble(source, 16)
+        checks = np.column_stack((np.linspace(-15, 15, 61), np.zeros(61)))
+        measured = indexed_surface_elevations(meshes["sidewalk"])(checks)
+        np.testing.assert_allclose(measured, source.height(checks), atol=1e-6)
+        self.assertNotIn("bridge deck", meshes)
+
     def test_native_wheel_ruts_leave_the_track_centre_and_solved_support_intact(self):
         self.assertEqual(
             surface_properties(NATIVE_ROAD)[1], surface_properties(NATIVE_TREAD)[1]

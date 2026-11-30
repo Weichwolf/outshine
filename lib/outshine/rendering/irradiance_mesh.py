@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from outshine.rendering.pavement_rain import PAVEMENT_BASE
+
 GROUND_RECEIVERS = {"paving", "sidewalk", "road", "ground", "grass"}
 # Triangle corners are 0–2, with midpoints on AB, BC, and CA at 3–5.
 SPLIT_TRIANGLES = (
@@ -95,7 +97,8 @@ def refine_receiver_mesh(obj, eye, reach, spacing):
 def refine_receivers(scene, batches, reach, spacing, materials):
     candidates = set()
     for batch in batches:
-        material = batch.mesh.materials[0].name.partition(" #")[0]
+        surface = batch.mesh.materials[0]
+        material = surface.get(PAVEMENT_BASE, surface.name).partition(" #")[0]
         if material in materials:
             corners = batch.positions.reshape(-1, 3, 3)
             edges = corners - np.roll(corners, -1, axis=1)

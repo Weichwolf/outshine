@@ -20,6 +20,7 @@ from outshine.rendering.irradiance_mesh import (
     mesh_triangles,
     refine_receivers,
 )
+from outshine.rendering.pavement_rain import PAVEMENT_ALBEDO, PAVEMENT_BASE
 from outshine.rendering.ray_instances import InstancedRays, RayInstance
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 
@@ -75,7 +76,8 @@ def collect_receivers(scene, extra):
         if obj.type != "MESH" or len(obj.data.materials) != 1:
             continue
         mesh = obj.data
-        material = mesh.materials[0].name.partition(" #")[0]
+        surface = mesh.materials[0]
+        material = surface.get(PAVEMENT_BASE, surface.name).partition(" #")[0]
         if material not in materials:
             continue
         mesh.calc_loop_triangles()
@@ -135,14 +137,14 @@ def street_receivers(scene, *, below_deck=False, woodland=False):
     return batches
 
 
-def surface_scattering(name):
+def surface_scattering(name, albedo=1.0):
     if name is None:
         return np.zeros((2, 3))
     base = name.partition(" #")[0]
     if base not in SURFACES or base in {"glass", "water", "regional water"}:
         return np.zeros((2, 3))
     _, colour, _ = surface_properties(name)
-    colour = np.asarray(colour)
+    colour = np.asarray(colour) * albedo
     transmission = DIFFUSE_TRANSMISSION.get(base, 0)
     reflection = (1 - METALLIC.get(base, 0)) * (1 - transmission)
     return np.array([colour * reflection, colour * transmission])
@@ -217,9 +219,15 @@ def reflection_index(graph, eye, sunlight, *, reflected_sky=False):
             objects.append((obj.data, transform))
     names = (None, *bpy.data.materials.keys())
     slots = {name: i for i, name in enumerate(names)}
-    reflection, transmission = np.asarray(
-        [surface_scattering(name) for name in names]
-    ).transpose(1, 0, 2)
+    scattering = [surface_scattering(None)]
+    for name in names[1:]:
+        material = bpy.data.materials[name]
+        scattering.append(
+            surface_scattering(
+                material.get(PAVEMENT_BASE, name), material.get(PAVEMENT_ALBEDO, 1.0)
+            )
+        )
+    reflection, transmission = np.asarray(scattering).transpose(1, 0, 2)
     static, materials = static_ray_mesh(objects, lower, upper, slots)
     if not placements:
         return LightingRays(static, materials, reflection, transmission)

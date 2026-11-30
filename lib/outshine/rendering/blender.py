@@ -77,6 +77,12 @@ from outshine.rendering.passage_light import (
     bake_reference_irradiance,
     near_lower_deck,
 )
+from outshine.rendering.pavement_rain import (
+    PAVEMENT_ALBEDO,
+    PAVEMENT_BASE,
+    WET_ROUGHNESS,
+    rain_surfaces,
+)
 from outshine.rendering.sky_environment import (
     apply_sky_brightness_floor,
     cloud_veil_radiance,
@@ -633,7 +639,7 @@ def apply_shore_appearance(appearance):
 
 def apply_ground_snow(depth_m):
     for material in bpy.data.materials:
-        base, _, _ = surface_properties(material.name)
+        base, _, _ = surface_properties(material.get(PAVEMENT_BASE, material.name))
         weight = ground_snow(base, depth_m)
         if weight <= 0:
             continue
@@ -650,6 +656,41 @@ def apply_ground_snow(depth_m):
         mix_material_surface(
             material, retention.outputs["Result"], SNOW_COLOUR, SNOW_ROUGHNESS
         )
+
+
+def wet_pavement_material(name, response):
+    albedo, coverage = response
+    if not coverage:
+        return None
+    key = f"{name} in rain"
+    if material := bpy.data.materials.get(key):
+        return material
+    material = surface_material(name).copy()
+    material.name = key
+    material[PAVEMENT_BASE] = name
+    material[PAVEMENT_ALBEDO] = albedo
+    tree = material.node_tree
+    shader = tree.nodes["Principled BSDF"]
+    colour = shader.inputs["Base Color"]
+    multiply = tree.nodes.new("ShaderNodeVectorMath")
+    multiply.operation = "SCALE"
+    multiply.inputs["Scale"].default_value = albedo
+    if colour.is_linked:
+        tree.links.new(colour.links[0].from_socket, multiply.inputs[0])
+    else:
+        multiply.inputs[0].default_value = colour.default_value[:3]
+    tree.links.new(multiply.outputs["Vector"], colour)
+    roughness = shader.inputs["Roughness"]
+    blend = tree.nodes.new("ShaderNodeMix")
+    blend.data_type = "FLOAT"
+    blend.inputs[0].default_value = coverage
+    if roughness.is_linked:
+        tree.links.new(roughness.links[0].from_socket, blend.inputs[2])
+    else:
+        blend.inputs[2].default_value = roughness.default_value
+    blend.inputs[3].default_value = WET_ROUGHNESS
+    tree.links.new(blend.outputs[0], roughness)
+    return material
 
 
 def upload(
@@ -937,7 +978,9 @@ def render(place, config, args):
     scene.collection.children.link(geometry)
     configure_detail_domain(world.detail_frame)
     crown_sites = []
-    for name, verts, faces in world.surfaces(crown_sites=crown_sites):
+    for name, verts, faces, rain in rain_surfaces(
+        world.surfaces(crown_sites=crown_sites), world.local, world.weather_state
+    ):
         upload(
             name,
             verts,
@@ -951,6 +994,7 @@ def render(place, config, args):
             or name.endswith(" rock")
             or name.startswith("giant kelp "),
             ground_blend=world.ground_blend(name, verts),
+            material=wet_pavement_material(name, rain),
         )
     if material := bpy.data.materials.get("distant terrain"):
         apply_distant_cover(material, world.terrain_cover)

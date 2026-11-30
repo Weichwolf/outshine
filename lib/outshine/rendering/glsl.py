@@ -47,6 +47,7 @@ from outshine.rendering.lunar import (
     reflected_moon_parameters,
     visible_lunar_image,
 )
+from outshine.rendering.pavement_rain import PAVEMENT_DRY, WET_ROUGHNESS, rain_surfaces
 from outshine.rendering.sky_environment import (
     CLOUD_ENVIRONMENT_SIZE,
     REFERENCE_SOLAR_IRRADIANCE,
@@ -497,6 +498,7 @@ class DrawBatch:
     placements: np.ndarray
     bounds: tuple[np.ndarray, np.ndarray] | None
     instance_and_vertex_buffers: tuple[moderngl.Buffer, ...]
+    pavement_response: tuple[float, float] = PAVEMENT_DRY
 
     def release(self):
         self.vao.release()
@@ -531,7 +533,17 @@ def shadow_caster_mask(projection, centres, half_axes):
     return (np.abs(centre) <= 1.0001 + half_size).all(axis=1)
 
 
-def upload(ctx, program, name, vertices, faces, placements, *, ground_blend=None):
+def upload(
+    ctx,
+    program,
+    name,
+    vertices,
+    faces,
+    placements,
+    *,
+    ground_blend=None,
+    pavement_response=PAVEMENT_DRY,
+):
     faces = np.asarray(faces, dtype="i4")
     if not faces.size:
         return
@@ -580,6 +592,7 @@ def upload(ctx, program, name, vertices, faces, placements, *, ground_blend=None
         placements,
         bounds,
         tuple(buffers),
+        pavement_response,
     )
 
 
@@ -806,6 +819,7 @@ def draw_surfaces(
             continue
         base, rgb, rough = surface_properties(name)
         prog["surface"].value = (*rgb, rough)
+        prog["pavementRain"].value = (*batch.pavement_response, WET_ROUGHNESS)
         prog["backfaceReflectance"].value = BACKFACE_REFLECTANCE.get(base, rgb)
         prog["metalness"].value = METALLIC.get(name, 0.0)
         prog["diffuseTransmission"].value = DIFFUSE_TRANSMISSION.get(name, 0.0)
@@ -1271,10 +1285,15 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
             f,
             [(0, 0, 0, 0, 1)],
             ground_blend=world.ground_blend(n, v),
+            pavement_response=rain,
         )
-        for n, v, f in chain(
-            world.surfaces(crown_sites=crown_sites),
-            world.grass_and_understory(config["seed"]),
+        for n, v, f, rain in rain_surfaces(
+            chain(
+                world.surfaces(crown_sites=crown_sites),
+                world.grass_and_understory(config["seed"]),
+            ),
+            world.local,
+            world.weather_state,
         )
     ]
     skylight_foliage = {}
