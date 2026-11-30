@@ -81,6 +81,7 @@ from outshine.rendering.water_transmission import (
     CAPTURE_SIZE,
     CAPTURE_VERTEX,
     CAUSTIC_SAMPLE,
+    CAUSTIC_UNIFORMS,
     MAX_WARP_UV,
     aperture_geometry,
     transmission_axes,
@@ -149,6 +150,9 @@ void main(){ndc=vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.;gl_Position=vec4(nd
 
 def shader(path):
     src = path.read_text()
+    if path.name == "reference.frag":
+        version = "#version 410 core\n"
+        src = src.replace(version, version + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE, 1)
     if path.name == "display.glsl":
         src = src.replace(
             "layout(std140, set = 3, binding = DISPLAY_BINDING)", "layout(std140)"
@@ -944,6 +948,21 @@ def capture_reflections(
     return atlas, query.elapsed * 1e-6
 
 
+def bind_caustics(ctx, program, field):
+    program["causticMap"].value = TRANSMISSION_TEXTURE_UNIT
+    program["hasCaustics"].value = int(field is not None)
+    if field is None:
+        return None
+    pixels = field.pixels
+    image = ctx.texture(pixels.shape[::-1], 1, pixels.tobytes(), dtype="f2")
+    image.repeat_x = image.repeat_y = False
+    image.filter = (moderngl.LINEAR, moderngl.LINEAR)
+    image.use(TRANSMISSION_TEXTURE_UNIT)
+    program["causticTransform"].value = field.transform
+    program["causticSlope"].value = field.flat_slope
+    return image
+
+
 def capture_transmission(ctx, world, direct_sun):
     geometry = aperture_geometry(world, direct_sun)
     first = next(geometry, None)
@@ -961,22 +980,9 @@ out vec3 sunlight, receiver;
 in vec4 radiance;
 in vec3 sunlight, receiver;
 out vec4 fragColor;
-uniform int hasCaustics;
-uniform sampler2D causticMap;
-uniform vec4 causticTransform;
-uniform vec2 causticSlope;
-""" + CAUSTIC_SAMPLE + CAPTURE_FRAGMENT,
+""" + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE + CAPTURE_FRAGMENT,
     )
-    pixels = field.pixels if field is not None else np.ones((1, 1), dtype="f2")
-    caustics = ctx.texture(pixels.shape[::-1], 1, pixels.tobytes(), dtype="f2")
-    caustics.repeat_x = caustics.repeat_y = False
-    caustics.filter = (moderngl.LINEAR, moderngl.LINEAR)
-    caustics.use(TRANSMISSION_TEXTURE_UNIT)
-    program["causticMap"].value = TRANSMISSION_TEXTURE_UNIT
-    program["hasCaustics"].value = int(field is not None)
-    if field is not None:
-        program["causticTransform"].value = field.transform
-        program["causticSlope"].value = field.flat_slope
+    caustics = bind_caustics(ctx, program, field)
     image = ctx.texture(CAPTURE_SIZE, 4, dtype="f2")
     image.repeat_x = image.repeat_y = False
     depth = ctx.depth_renderbuffer(CAPTURE_SIZE)
@@ -993,8 +999,10 @@ uniform vec2 causticSlope;
         array.render(moderngl.TRIANGLES)
         for buffer in (array, vertices, indices):
             buffer.release()
-    for resource in (capture, depth, program, caustics):
+    for resource in (capture, depth, program):
         resource.release()
+    if caustics is not None:
+        caustics.release()
     return image
 
 
@@ -1305,6 +1313,11 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     )
     refraction_s = perf_counter() - refraction_start
     (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
+    caustic_start = perf_counter()
+    caustics = bind_caustics(
+        ctx, prog, world.caustics if water is not None and direct_sun.any() else None
+    )
+    caustic_s = perf_counter() - caustic_start if caustics is not None else 0.0
     prog["transmissionMap"].value = TRANSMISSION_TEXTURE_UNIT
     prog["hasTransmission"].value = refraction is not None
     for uniform, axis in zip(
@@ -1336,6 +1349,8 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     reflection.release()
     if refraction is not None:
         refraction.release()
+    if caustics is not None:
+        caustics.release()
     bed_map.release()
     for texture, *_ in terrain_maps.values():
         texture.release()
@@ -1373,6 +1388,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
                 "reflection_levels_m": [round(plane.height, 3) for plane in planes],
                 "reflection_gpu_ms": round(reflection_ms, 2),
                 "transmission_prepare_s": round(refraction_s, 3),
+                "submerged_caustic_s": round(caustic_s, 3),
                 "build_and_npy_s" if linear else "build_and_png_s": round(
                     perf_counter() - start, 2
                 ),

@@ -479,8 +479,9 @@ void main(){
     vec2 projected = offset.xy - offset.z * sun.xy / max(sun.z, .01);
     directSun *= texture(cloudSunMap, projected * cloudSunMapScale + .5).r;
   }
-  vec3 light = mix(reflected, transmitted, diffuseTransmission) * directSun *
-               (shadowMoon ? 1. : visibility) + environment;
+  vec3 solar = mix(reflected, transmitted, diffuseTransmission) * directSun *
+               (shadowMoon ? 1. : visibility);
+  vec3 light = solar + environment;
   vec3 moonIrradiance = vec3(0.);
   float lunarVisibility = shadowMoon ? visibility : 1.;
   if (any(greaterThan(directMoonRadiance, vec3(0.)))) {
@@ -517,7 +518,8 @@ void main(){
       vec3 sky = mix(waterHorizon, waterZenith, clamp(exitRay.z / .7, 0., 1.));
       light = mix(sky, waterScatter, reflection);
       hitDepth = 0.;
-    }
+    } else
+      light += solar * (waterCaustic(vec3(point.xy, hitDepth)) - 1.);
     vec3 tau = waterExtinction * length(offset);
     vec3 incident = exp(-waterDownwelling * hitDepth);
     vec3 start = exp(-waterDownwelling * waterEyeDepth);

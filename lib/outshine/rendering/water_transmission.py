@@ -9,7 +9,15 @@ from outshine.vegetation.kelp import CANOPY_UNDERSIDE
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.waterline_plants import LILY_UNDERSIDE
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
-from outshine.water.caustics import ATLAS_SIDE, DEPTH_LAYERS, DEPTH_STEP_M, SIDE_TEXELS
+from outshine.water.caustics import (
+    ATLAS_SIDE,
+    DEPTH_FADE_START_M,
+    DEPTH_LAYERS,
+    DEPTH_LIMIT_M,
+    DEPTH_STEP_M,
+    EDGE_FADE_START,
+    SIDE_TEXELS,
+)
 from outshine.water.optics import body_optics, daylight, water_path_terms
 from outshine.water.rock_bed import ROCK_BED_MATERIAL
 from outshine.water.shore_grade import smoothstep
@@ -33,6 +41,12 @@ void main() {
   receiver = bedPoint;
 }
 """
+CAUSTIC_UNIFORMS = """
+uniform int hasCaustics;
+uniform sampler2D causticMap;
+uniform vec4 causticTransform;
+uniform vec2 causticSlope;
+"""
 CAUSTIC_SAMPLE = """
 float causticLayer(vec2 uv, float layer) {
   const float halfTexel = .5 / CAUSTIC_SIDE;
@@ -42,12 +56,14 @@ float causticLayer(vec2 uv, float layer) {
 }
 
 float waterCaustic(vec3 pointDepth) {
+  if (hasCaustics == 0)
+    return 1.;
   float depth = max(pointDepth.z, 0.);
   vec2 position = pointDepth.xy - depth * causticSlope;
   vec2 uv = (position - causticTransform.xy) * causticTransform.zw;
   vec2 radial = abs(2. * uv - 1.);
-  float edge = 1. - smoothstep(.72, 1., max(radial.x, radial.y));
-  float weight = edge * (1. - smoothstep(2., 3., depth));
+  float edge = 1. - smoothstep(CAUSTIC_EDGE_START, 1., max(radial.x, radial.y));
+  float weight = edge * (1. - smoothstep(CAUSTIC_DEPTH_FADE, CAUSTIC_DEPTH_LIMIT, depth));
   float plane = clamp(depth / CAUSTIC_DEPTH_STEP, 0., CAUSTIC_LAYERS - 1.);
   float lower = floor(plane);
   float upper = min(lower + 1., CAUSTIC_LAYERS - 1.);
@@ -58,13 +74,15 @@ float waterCaustic(vec3 pointDepth) {
     "CAUSTIC_LAYERS", f"{DEPTH_LAYERS}.0"
 ).replace("CAUSTIC_ATLAS_SIDE", f"{ATLAS_SIDE}.0").replace(
     "CAUSTIC_DEPTH_STEP", str(DEPTH_STEP_M)
+).replace("CAUSTIC_EDGE_START", str(EDGE_FADE_START)).replace(
+    "CAUSTIC_DEPTH_FADE", str(DEPTH_FADE_START_M)
+).replace(
+    "CAUSTIC_DEPTH_LIMIT", str(DEPTH_LIMIT_M)
 )
 
 CAPTURE_FRAGMENT = """
 void main() {
-  vec3 outgoing = radiance.rgb;
-  if (hasCaustics != 0)
-    outgoing += sunlight * (waterCaustic(receiver) - 1.);
+  vec3 outgoing = radiance.rgb + sunlight * (waterCaustic(receiver) - 1.);
   fragColor = vec4(outgoing * radiance.a, radiance.a);
 }
 """

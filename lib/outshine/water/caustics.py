@@ -13,6 +13,9 @@ RAY_PADDING_TEXELS = 40
 DEPTH_STEP_M = 0.2
 ATLAS_SIDE = 4
 DEPTH_LAYERS = ATLAS_SIDE**2
+EDGE_FADE_START = 0.72
+DEPTH_FADE_START_M = 2.0
+DEPTH_LIMIT_M = (DEPTH_LAYERS - 1) * DEPTH_STEP_M
 
 
 @dataclass(frozen=True)
@@ -20,6 +23,22 @@ class WaterCaustics:
     pixels: np.ndarray
     transform: tuple[float, float, float, float]
     flat_slope: tuple[float, float]
+
+    def layers(self):
+        return self.pixels.reshape(
+            ATLAS_SIDE, SIDE_TEXELS, ATLAS_SIDE, SIDE_TEXELS
+        ).transpose(0, 2, 1, 3).reshape(DEPTH_LAYERS, SIDE_TEXELS, SIDE_TEXELS)
+
+
+def sees_caustic_depth(view, look, focal):
+    """Reject camera frusta that lie entirely below the supported depth band."""
+    if view is None or view.depth < DEPTH_LIMIT_M:
+        return True
+    # This cone encloses the 1280×720 reference frustum, including its corners.
+    pixel_radius = np.hypot(640, 360)
+    edge_tilt = pixel_radius / np.hypot(pixel_radius, focal)
+    deeper = np.array((*view.surface_slope, -1.0))
+    return bool(deeper @ look < edge_tilt * np.linalg.norm(deeper))
 
 
 def refracted_rays(sun, gradient):

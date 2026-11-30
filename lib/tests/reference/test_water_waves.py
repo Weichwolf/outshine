@@ -5,12 +5,20 @@ from math import tau
 
 import numpy as np
 from outshine.materials.detail_coordinates import METRES_PER_DEGREE, DetailFrame
-from outshine.water.caustics import SIDE_TEXELS, water_caustics
+from outshine.water.caustics import SIDE_TEXELS, sees_caustic_depth, water_caustics
+from outshine.water.optics import DEFAULT_OPTICS, SubmergedView
 from outshine.water.waves import WAVELENGTHS_M, water_waves
 
 
 class WaterWaveTest(unittest.TestCase):
     seconds = 1687773600.0
+
+    def test_deep_camera_bakes_caustics_when_it_can_see_shallower_surface_points(self):
+        deep = SubmergedView(13.4, DEFAULT_OPTICS)
+        self.assertFalse(sees_caustic_depth(deep, (0, 0, -1), 700))
+        self.assertTrue(sees_caustic_depth(deep, (1, 0, 0), 700))
+        self.assertTrue(sees_caustic_depth(deep, (0, 0, 1), 700))
+        self.assertTrue(sees_caustic_depth(SubmergedView(1.0, DEFAULT_OPTICS), (0, 0, -1), 700))
 
     def test_recentered_tiles_read_the_same_phase(self):
         world_xy = np.array([1837425.0, 5356837.6])
@@ -67,10 +75,11 @@ class WaterWaveTest(unittest.TestCase):
             centre, moved, water_waves(moved, self.seconds, 2083, "clear"), sun, 0.00465
         )
         size = SIDE_TEXELS
-        self.assertTrue((a.pixels[:size, :size] == 1).all())
-        at_one_metre = (slice(size + 40, 2 * size - 40), slice(size + 100, 2 * size - 40))
-        first = a.pixels[at_one_metre].astype(float)
-        shifted = b.pixels[at_one_metre[0], size + 50 : 2 * size - 90].astype(float)
+        depths = a.layers()
+        self.assertTrue((depths[0] == 1).all())
+        np.testing.assert_array_equal(depths[5], a.pixels[size : 2 * size, size : 2 * size])
+        first = depths[5, 40:-40, 100:-40].astype(float)
+        shifted = b.layers()[5, 40:-40, 50:-90].astype(float)
         self.assertAlmostEqual(first.mean(), 1, delta=0.015)
         self.assertGreater(float(np.percentile(first, 95)), 1.20)
         self.assertGreater(first.min(), 0)

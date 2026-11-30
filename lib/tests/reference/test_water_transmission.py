@@ -4,13 +4,17 @@ from unittest import TestCase
 
 import numpy as np
 from outshine.materials.palette import WATER_IOR
+from outshine.rendering.image import gl_context
 from outshine.rendering.water_transmission import (
+    CAUSTIC_SAMPLE,
+    CAUSTIC_UNIFORMS,
     aperture_faces,
     aperture_geometry,
     flat_aperture,
     subdivide,
     vertex_normals,
 )
+from outshine.water.caustics import ATLAS_SIDE, SIDE_TEXELS, WaterCaustics
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.water_bed import shallow_still_water_weight
 from outshine.water.water_surface import WaterBody
@@ -19,6 +23,41 @@ from shapely import Point, box
 
 
 class WaterTransmissionTest(TestCase):
+    def test_caustic_texture_interpolates_depth_and_returns_neutral_outside(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001 - glcontext can raise a plain Exception.
+            self.skipTest(f"GLSL context unavailable: {error}")
+        with context as ctx:
+            fragment = "#version 410 core\n" + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE + """
+out vec4 colour;
+void main() {
+  vec3 points[6] = vec3[](vec3(.5,.5,0.), vec3(.5,.5,.1), vec3(.5,.5,.2),
+                         vec3(.5,.5,.7), vec3(.5,.5,3.), vec3(1.1,.5,.3));
+  colour = vec4(waterCaustic(points[int(gl_FragCoord.x)]), 0., 0., 1.);
+}
+"""
+            program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+            quad = ctx.vertex_array(program, [])
+            view = ctx.simple_framebuffer((6, 1), components=4, dtype="f4")
+            codes = 1 + np.arange(ATLAS_SIDE**2, dtype="f2").reshape(ATLAS_SIDE, ATLAS_SIDE)
+            pixels = codes.repeat(SIDE_TEXELS, axis=0).repeat(SIDE_TEXELS, axis=1)
+            field = WaterCaustics(pixels, (0, 0, 1, 1), (0, 0))
+            texture = glsl.bind_caustics(ctx, program, field)
+            view.use()
+            quad.render(vertices=3)
+            samples = np.frombuffer(view.read(components=4, dtype="f4"), dtype="f4")[::4]
+            np.testing.assert_allclose(samples, (1, 1.5, 2, 4.5, 1, 1), atol=1e-6)
+
+            glsl.bind_caustics(ctx, program, None)
+            quad.render(vertices=3)
+            samples = np.frombuffer(view.read(components=4, dtype="f4"), dtype="f4")[::4]
+            np.testing.assert_array_equal(samples, np.ones(6))
+            for resource in (texture, view, quad, program):
+                resource.release()
+
     def test_shallow_still_water_refracts_the_inferred_bed_without_a_survey(self):
         for water_class in ("lake", "pond"):
             with self.subTest(water_class=water_class):

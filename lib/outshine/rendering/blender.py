@@ -45,8 +45,9 @@ from outshine.materials.palette import (
     surface_properties,
 )
 from outshine.rendering.aurora import visible_aurora
-from outshine.rendering.blender_air import configure_aerial
+from outshine.rendering.blender_air import capture_without_sun, configure_aerial
 from outshine.rendering.blender_camera import configure_camera
+from outshine.rendering.blender_caustics import add_caustic_pass, mix_caustics
 from outshine.rendering.blender_cloud import CloudLighting, cloud_reflection
 from outshine.rendering.blender_light import (
     add_camera_sky_image,
@@ -1095,12 +1096,24 @@ def render(place, config, args):
                 )
     snowflakes = add_falling_snow(world, radiance, config["seed"], geometry)
     surface_filter = None
+    ambient = None
     cloud_ambient_s = 0.0
     if cloud_lighting is not None:
         start = perf_counter()
         ambient = cloud_lighting.capture_ambient(scene)
         cloud_ambient_s = perf_counter() - start
         surface_filter = partial(cloud_lighting.mix, ambient=ambient)
+    caustic_s = 0.0
+    if world.submerged is not None and args.engine == "eevee" and sun.data.energy > 0:
+        start = perf_counter()
+        if field := world.caustics:
+            if ambient is None:
+                ambient = capture_without_sun(scene, sun.data, "underwater-ambient")
+            add_caustic_pass(scene.view_layers[0], world, field)
+            surface_filter = partial(
+                mix_caustics, ambient=ambient, previous_filter=surface_filter,
+            )
+            caustic_s = perf_counter() - start
     diffuse_capture_s = 0.0
     if trace_count:
         start = perf_counter()
@@ -1146,6 +1159,7 @@ def render(place, config, args):
                 "cloud_sun": environment.cloud_sun if environment else 1.0,
                 "spatial_cloud_sun": cloud_lighting is not None,
                 "cloud_ambient_capture_s": round(cloud_ambient_s, 3),
+                "submerged_caustic_s": round(caustic_s, 3),
                 "sun_angle_rad": sun.data.angle,
                 "eevee_sun_jitter": sun.data.use_shadow_jitter
                 if args.engine == "eevee"
