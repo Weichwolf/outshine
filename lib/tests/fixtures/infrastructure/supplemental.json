@@ -3,6 +3,21 @@
   "source_manifest": "cases.json",
   "contexts": [
     {
+      "id": "as-hong-kong-tsing-yi-rail-context",
+      "for_cases": ["as-hong-kong-tsing-ma-1", "as-hong-kong-tsing-ma-2"],
+      "at": [22.35363272, 114.08305242],
+      "radius_m": 270,
+      "tiles": ["12/3345/1786", "12/3345/1787", "12/3346/1786", "12/3346/1787", "14/13383/7147", "14/13383/7148", "14/13384/7147", "14/13384/7148"],
+      "source_receipts": [
+        {"tile": [12, 3346, 1786], "url": "https://tiles.mapterhorn.com/12/3346/1786.webp", "sha256": "533aee0a880e74ed43e84df20b02048b44c4d7a5648a6bc52df774f4319ffacb"},
+        {"tile": [14, 13384, 7147], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13384/7147.pbf", "sha256": "b35dab365627be173661c9be242840e824db85b614e5db7e0f3b6d93ddc0a626"},
+        {"tile": [14, 13384, 7148], "url": "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/13384/7148.pbf", "sha256": "3b40a8e8ff8a7e2aaa2e1d6e6307fed29e25e2920e117987acc53e165da6c21d"}
+      ],
+      "design_fixture": "tsing-ma-suspension.json",
+      "utc": "2026-10-16T02:45:00+00:00",
+      "checks": ["retain both 1432 mm tracks through the tile join to the edge of the bridge", "keep each one-lane maintenance road free of rail hardware and out of the public motor graph", "fit the direct tunnel contacts without an invented at-grade rail route"]
+    },
+    {
       "id": "as-hong-kong-ma-wan-viaduct-context",
       "for_cases": ["as-hong-kong-tsing-ma-1", "as-hong-kong-tsing-ma-2"],
       "at": [22.34804107, 114.06296254],

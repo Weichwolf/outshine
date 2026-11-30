@@ -1,5 +1,14 @@
 {
   "cases": ["as-hong-kong-tsing-ma-1", "as-hong-kong-tsing-ma-2"],
+  "transport_attributes": [
+    {"vector_id": 2200960370, "osm_way": {"id": 220096037, "version": 20, "tags": {"gauge": "1432"}}},
+    {"vector_id": 5177110490, "osm_way": {"id": 517711049, "version": 10, "tags": {"gauge": "1432"}}},
+    {"vector_id": 6363569160, "osm_way": {"id": 636356916, "version": 9, "tags": {"gauge": "1432"}}},
+    {"vector_id": 263218180, "osm_way": {"id": 26321818, "version": 37, "tags": {"gauge": "1432"}}},
+    {"vector_id": 263218240, "osm_way": {"id": 26321824, "version": 33, "tags": {"gauge": "1432", "oneway": "reversible"}}},
+    {"vector_id": 5177110482, "osm_way": {"id": 517711048, "version": 16, "tags": {"lanes": "1", "oneway": "reversible", "motor_vehicle": "private", "foot": "no", "bicycle": "no"}}},
+    {"vector_id": 5177110512, "osm_way": {"id": 517711051, "version": 14, "tags": {"lanes": "1", "oneway": "yes", "motor_vehicle": "private", "foot": "no", "bicycle": "no"}}}
+  ],
   "suspension_designs": [
     {
       "osm_way": {

@@ -152,7 +152,7 @@ def clearance_surfaces(footprint, along, ends, lower, road_classes):
         yield overlap, points, LOWER_CLEARANCE.get(kind, 4.8)
 
 
-def fit_viaduct(footprint, layer, upper, lower, water, height):
+def fit_viaduct(footprint, layer, upper, lower, water, height, rail_courses=None):
     along, start, stop = footprint_axis(footprint)
     length = stop - start
     carried = list(
@@ -211,7 +211,7 @@ def fit_viaduct(footprint, layer, upper, lower, water, height):
         (key, route_area(line, width).intersection(footprint))
         for line, key, _, width in carried_routes(footprint, along, footways)
     )
-    tracks = viaduct_tracks(footprint, layer, along, upper)
+    tracks = viaduct_tracks(footprint, layer, along, upper, rail_courses)
     lane_space = (
         shapely.union_all(
             [route_area(line, carriageway_width(tags)) for line, _, tags, _ in carried]
@@ -386,6 +386,7 @@ def _fit_stacked_crossing(
     height,
     domain,
     minimum_soffit,
+    rail_courses,
 ):
     local = footprint.intersection(domain)
     wet = local.intersection(water)
@@ -418,7 +419,7 @@ def _fit_stacked_crossing(
     waterway = footprint.intersection(water)
     tracks = tuple(
         track
-        for track in viaduct_tracks(footprint, layer, direction, upper)
+        for track in viaduct_tracks(footprint, layer, direction, upper, rail_courses)
         if evidenced_stack
         or track.axis.intersection(waterway).length >= 2 * BALLAST_WIDTH
     )
@@ -572,6 +573,7 @@ def local_viaducts(
     suspension_designs=None,
     datum=0.0,
     project=None,
+    rail_courses=None,
 ):
     outlines, upper, lower, by_layer = [], [], [], {}
     ferries = []
@@ -606,6 +608,7 @@ def local_viaducts(
             lower.append((geom, tags))
     candidate_decks = []
     covers = None
+    tracks = rail_courses() if rail_courses is not None and outlines else None
     for layer, identifier, footprint, design, spans in _shared_bridge_outlines(
         outlines, domain, suspension_designs or {}
     ):
@@ -620,6 +623,7 @@ def local_viaducts(
             height,
             domain,
             minimum_soffit,
+            tracks,
         )
         if stack:
             supports = _approach_piers(spans, features, water, domain, layer, project)
@@ -636,7 +640,7 @@ def local_viaducts(
         elif (
             solve_water_span(footprint, by_layer.get(layer, ()), water, height) is None
         ):
-            deck = fit_viaduct(footprint, layer, upper, lower, water, height)
+            deck = fit_viaduct(footprint, layer, upper, lower, water, height, tracks)
             if deck is None:
                 if covers is None:
                     context = lower if lower_context is None else lower_context()

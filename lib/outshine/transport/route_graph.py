@@ -198,6 +198,8 @@ def _attributes(tags):
     modes = _mode_defaults(kind, subclass)
     if properties.get("access") in NON_PUBLIC:
         modes.clear()
+    if mode == "land" and properties.get("motor_vehicle") in NON_PUBLIC:
+        modes.difference_update(("motor", "bus"))
     for tag, mode in (("foot", "walk"), ("bicycle", "bicycle"), ("horse", "horse")):
         access = properties.get(tag)
         if access in NON_PUBLIC:

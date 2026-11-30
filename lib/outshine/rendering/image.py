@@ -70,6 +70,7 @@ def render_png(
     indoor_routes=(),
     buried_rails=(),
     suspension_designs=(),
+    transport_attributes=(),
 ):
     """Render a geographic view. Camera height is above solved ground by default.
 
@@ -87,6 +88,7 @@ def render_png(
     The supplied rise estimate is attached to the assembled exterior threshold.
     Buried rails supply original track chains, a fixed bed datum and a bore profile.
     Suspension designs supplement mapped outlines with a shared cable profile.
+    Transport attributes supplement identified vector ways from versioned OSM tags.
     """
     time = datetime.now(UTC) if time is None else time
     if time.utcoffset() is None:
@@ -122,6 +124,8 @@ def render_png(
         config["buried_rails"] = buried_rails
     if suspension_designs:
         config["suspension_designs"] = suspension_designs
+    if transport_attributes:
+        config["transport_attributes"] = transport_attributes
     if vegetation_atlas is not None:
         config["vegetation_atlas"] = str(Path(vegetation_atlas).resolve())
     if sky_brightness_mag_arcsec2 is not None:
