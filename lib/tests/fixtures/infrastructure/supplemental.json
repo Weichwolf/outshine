@@ -246,6 +246,23 @@
       ],
       "utc": "2026-11-23T11:30:00+00:00",
       "checks": ["retain both edges of the mapped unpaved path", "connect the steep open reaches to the two culvert portals"]
+    },
+    {
+      "id": "na-denver-paved-ford",
+      "split": "development",
+      "family": "ford",
+      "at": [39.74535011, -105.00448376],
+      "radius_m": 110,
+      "tiles": ["12/853/1554", "14/3413/6217"],
+      "evidence": [
+        ["14/3413/6217", "transportation", 5260400512, {"brunnel": "ford", "class": "path", "subclass": "footway", "surface": "paved", "foot": "yes", "bicycle": "yes", "horse": "no"}]
+      ],
+      "views_enu": [
+        {"xy_m": [-39.78211, 23.83873], "look_xy": [0.02749, -0.00036], "eye_m": 10, "pitch": -11.87539},
+        {"xy_m": [42.56049, -9.60308], "look_xy": [0.02749, -0.00036], "eye_m": 10, "pitch": -13.19577}
+      ],
+      "utc": "2026-06-21T17:00:00+00:00",
+      "checks": ["retain the paved walking and cycling axis and its at-grade joins", "require independent water geometry for a flooded surface"]
     }
   ]
 }

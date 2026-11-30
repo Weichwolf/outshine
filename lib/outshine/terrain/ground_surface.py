@@ -58,7 +58,8 @@ def route_area(geom, width):
 
 
 def at_grade_width(props):
-    if not props.get("brunnel") and props.get("layer", 0) == 0:
+    structure = props.get("brunnel")
+    if (not structure or structure == "ford") and props.get("layer", 0) == 0:
         return ROAD_WIDTH.get(props.get("class"))
     return None
 
