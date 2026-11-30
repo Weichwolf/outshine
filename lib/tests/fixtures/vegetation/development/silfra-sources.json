@@ -1,4 +1,6 @@
 {
+  "https://cdn.proj.org/is_lmi_Icegeoid_ISN2016.tif": "c1b7b32d1695491ed97a2fba261a5b2dd15716896f40356b5f92264d8d45580a",
+  "https://pgc-opendata-dems.s3.us-west-2.amazonaws.com/arcticdem/mosaics/v4.1/2m/15_52/15_52_1_1_2m_v4.1_dem.tif": "019e1ca1f65696f317c56b37200dda158b205a43eb65208c5c4e0e77d8b770a5",
   "https://tiles.mapterhorn.com/10/451/270.webp": "e07e795c0f0defffb3c33d5743b3d0b607be3ca5e798f967d53dbc26b5a5dd11",
   "https://tiles.mapterhorn.com/10/451/271.webp": "0492c19033fbaf92998a9ab8f4bc73febe27dd85b907656d97979f5fab7ed6c4",
   "https://tiles.mapterhorn.com/10/451/272.webp": "a680c0f7787b302161ecd51cfa575fa60030cb0cc9c51bf2c2b2c6e1ccb6b5bc",
