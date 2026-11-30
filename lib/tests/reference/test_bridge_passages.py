@@ -70,6 +70,35 @@ class BridgePassageTest(unittest.TestCase):
             np.linalg.norm(normals[:, :2] / normals[:, 2, None], axis=1).max(), 0.750001
         )
 
+    def test_excavated_bank_continues_to_a_masonry_abutment(self):
+        domain = box(-20, -20, 20, 20)
+        terrain = lambda xy: np.ones(len(xy))
+        vertices, quads = terrain_grid(SimpleNamespace(height=terrain), 20)
+        ground = GroundSections(vertices, quads, terrain, ())
+        line = LineString([(-8, 0), (8, 0)])
+        station, sections, _, footprint = route_sections(line, 2)
+        route = PassageRoute(
+            line, station, sections, footprint, (), np.empty(0), "paving", ()
+        )
+        path = floor_mesh(route, np.zeros(len(station)), sample_profile(route, ground))
+        masonry = box(-15, -6, -8, 6)
+        road = box(-20, -20, 20, -1)
+        occupied = shapely.union_all([masonry, road, footprint])
+        (bank,) = approach_banks(
+            [path],
+            ground,
+            occupied,
+            domain,
+            allow_fill=True,
+            abutments=LineString([(-8, -6), (-8, 6)]),
+        )
+        self.assertLessEqual(bank.footprint.intersection(occupied).area, 1e-6)
+        points = np.array([[-8, 1, 1], [-8, 2, 1], [-8, 3, 1], [8, 1, 1]])
+        z = bank.heights(points)
+        np.testing.assert_allclose(z[[0, 2, 3]], [0, 1, 1], atol=3e-6)
+        self.assertGreater(z[1], 0.05)
+        self.assertLess(z[1], 0.95)
+
     def test_raised_rail_bank_fills_open_ground_and_leaves_roadside_retained(self):
         domain = box(-20, -20, 20, 20)
         terrain = lambda xy: np.zeros(len(xy))

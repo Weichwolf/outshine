@@ -1541,12 +1541,10 @@ def ground_surfaces(
         *rail_approaches.values(),
         *(formation for formation, _ in surface_rails),
     ]
-    vault_paths = [
-        approach
-        for tunnel in meshes.pedestrian_tunnels
-        if tunnel.vault is not None
-        for approach in tunnel.vault.approaches
-    ]
+    vaults = tuple(
+        tunnel.vault for tunnel in meshes.pedestrian_tunnels if tunnel.vault is not None
+    )
+    vault_paths = [approach for vault in vaults for approach in vault.approaches]
     if cycleways or rail_paths or vault_paths:
         paths = (
             [*(landing.path for landing in cycleways), *lower_cycleways]
@@ -1591,7 +1589,14 @@ def ground_surfaces(
             )
             dry_banks.extend(
                 approach_banks(
-                    vault_paths, bridge_ground(), available, extent, allow_fill=True
+                    vault_paths,
+                    bridge_ground(),
+                    available,
+                    extent,
+                    allow_fill=True,
+                    abutments=shapely.union_all(
+                        [edge for vault in vaults for edge in vault.abutments]
+                    ),
                 )
             )
         if rail_paths:
