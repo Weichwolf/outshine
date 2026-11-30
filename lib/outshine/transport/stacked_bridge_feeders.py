@@ -17,7 +17,7 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 from outshine.transport.bridge_approaches import DESIGN_TIE_IN_M, GroundRoadArm
-from outshine.transport.bridge_junctions import BridgeJunction, patch_mesh
+from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.bridges import cap_mesh, edge_girders, edge_guards, slab
 from outshine.transport.footbridge_truss import FootbridgeTruss, fit_footbridge_trusses
 from outshine.transport.pavement_paint import draw_projected_paint
@@ -54,7 +54,11 @@ from outshine.transport.viaducts import (
     _draw_shore,
     carried_clearance,
 )
-from outshine.transport.walk_landings import fit_walk_landing, ground_with_landing
+from outshine.transport.walk_landings import (
+    WalkLanding,
+    fit_walk_landing,
+    ground_with_landing,
+)
 
 FEEDER_TIE_REACH_M = 40.0
 DECK_ATTACHMENT_REACH_M = 15.0
@@ -86,7 +90,7 @@ class BridgeFeeder(StackedBridgeApproach):
     trusses: tuple[FootbridgeTruss, ...] = ()
     road_paint: shapely.Geometry | None = None
     ground_paint: shapely.Geometry | None = None
-    walk_landing: BridgeJunction | None = None
+    walk_landing: WalkLanding | None = None
 
 
 def _tie_edge(axis, width):

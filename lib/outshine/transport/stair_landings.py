@@ -17,12 +17,19 @@ class LandingPiece:
     height_weights: np.ndarray
     corner_values: np.ndarray
     material: str
+    shared_walk: shapely.Geometry | None = None
+    transition_m: float = 0.0
 
     def heights(self, ground):
         barycentric = (ground[:, :2] - self.origin) @ self.height_weights
         weights = np.c_[1 - barycentric.sum(axis=1), barycentric]
         height, blend = (weights @ self.corner_values).T
-        return height + np.square(np.clip(blend, 0, 1)) * (ground[:, 2] - height)
+        z = height + np.square(np.clip(blend, 0, 1)) * (ground[:, 2] - height)
+        if self.shared_walk is None:
+            return z
+        run = shapely.distance(shapely.points(ground[:, :2]), self.shared_walk)
+        fraction = np.clip(run / self.transition_m, 0, 1)
+        return ground[:, 2] + fraction**2 * (3 - 2 * fraction) * (z - ground[:, 2])
 
 
 def cross_section(point, port, side, height):
@@ -35,8 +42,15 @@ def cross_section(point, port, side, height):
     return edge, np.array([[port.elevation, 0], [port.elevation, 0]])
 
 
-def landing_pieces(footprint, sections, values, ports, material):
+def landing_pieces(
+    footprint, sections, values, ports, material, *, shared_walk=None, width=0.0
+):
     edge = shapely.union_all([shapely.LineString(port.edge) for port in ports])
+    transition = 0.0
+    if shared_walk is not None and shared_walk.intersection(footprint).area > 1e-7:
+        transition = min(width / 2, shared_walk.distance(edge))
+    if transition <= 2e-6:
+        shared_walk = None
     retaining = footprint.boundary.difference(edge, grid_size=1e-6)
     triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(footprint))
     coords = shapely.get_coordinates(triangles).reshape(-1, 4, 2)[:, :3]
@@ -55,7 +69,14 @@ def landing_pieces(footprint, sections, values, ports, material):
         interpolated[touches] = [port.elevation, 0]
     return [
         LandingPiece(
-            triangle, retaining, xy[0], np.linalg.inv(xy[1:] - xy[0]), z, material
+            triangle,
+            retaining,
+            xy[0],
+            np.linalg.inv(xy[1:] - xy[0]),
+            z,
+            material,
+            shared_walk,
+            transition,
         )
         for triangle, xy, z in zip(
             triangles, coords, interpolated.reshape(-1, 3, 2), strict=True
@@ -64,7 +85,17 @@ def landing_pieces(footprint, sections, values, ports, material):
 
 
 def fit_landing(
-    points, ports, width, height, domain, water, stairs, material, neighbors
+    points,
+    ports,
+    width,
+    height,
+    domain,
+    water,
+    stairs,
+    material,
+    neighbors,
+    *,
+    shared_walk=None,
 ):
     delta = points[1] - points[0]
     run = np.linalg.norm(delta)
@@ -101,12 +132,20 @@ def fit_landing(
             and port_boundary.covers(shapely.LineString(port.edge))
         )
     pieces, port_edges = landing_pieces(
-        footprint, shapely.linestrings([a, b]), np.stack([za, zb]), contacts, material
+        footprint,
+        shapely.linestrings([a, b]),
+        np.stack([za, zb]),
+        contacts,
+        material,
+        shared_walk=shared_walk,
+        width=width,
     )
     return pieces, footprint, port_edges
 
 
-def local_landings(features, stairs, domain, water, height, *, reserved=None):
+def local_landings(
+    features, stairs, domain, water, height, *, reserved=None, shared_walk=None
+):
     if not stairs:
         return [], shapely.GeometryCollection()
     ports = defaultdict(list)
@@ -140,6 +179,7 @@ def local_landings(features, stairs, domain, water, height, *, reserved=None):
                 stair_area,
                 path_material(tags),
                 neighbors,
+                shared_walk=shared_walk,
             )
             if candidate is None:
                 continue

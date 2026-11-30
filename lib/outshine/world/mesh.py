@@ -919,6 +919,7 @@ def ground_surfaces(
                         for apron in deck.aprons
                     ),
                     *(head.terrain.footprint for head in meshes.water_bridgeheads),
+                    *(stair.footprint for stair in stairs),
                 ]
             ),
         )
@@ -1026,6 +1027,13 @@ def ground_surfaces(
         reserved=shapely.union_all([link.footprint for link in links])
         if links
         else None,
+        shared_walk=shapely.union_all(
+            [
+                f.walk_landing.walkway
+                for f in meshes.water_bridge_feeders
+                if f.walk_landing is not None
+            ]
+        ),
     )
 
     @cache

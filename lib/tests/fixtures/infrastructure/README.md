@@ -188,7 +188,9 @@ shared path follows a 75.82 m mapped intermediate level and reaches the
 ground after 632.09 m. Its maximum longitudinal grade is 8.0%. Fit the
 steep ground connection with a local landing pinned to the ramp and the
 outer terrain. The walking strip across the first 5 m of ground uses a
-2.0% recipe crossfall bound. The elevated path uses its 4.5% crossfall
+2.0% recipe crossfall bound. Where the adjacent stair landing overlaps
+the walking strip, both use the fitted ground height and transition to
+the fixed stair edge. The elevated path uses its 4.5% crossfall
 envelope along the mapped bridge sections. A 52.50 m steel truss clears
 the building between two bearings and
 gives at least 3.84 m headroom over a 1.26 m clear strip. These are recipe

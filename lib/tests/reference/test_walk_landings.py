@@ -5,11 +5,37 @@ import numpy as np
 import shapely
 from outshine.terrain.lattice import lattice
 from outshine.transport.road_bridges import BridgeGround
+from outshine.transport.stair_landings import fit_landing
+from outshine.transport.stairs import StairPort
 from outshine.transport.walk_landings import fit_walk_landing, ground_with_landing
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString, Point, Polygon, box
 
 
 class WalkLandingTest(unittest.TestCase):
+    def test_stair_landing_meets_shared_walkway_at_its_existing_height(self):
+        port = StairPort((0, 0), np.array([[0, 1], [0, -1]]), 0.5)
+        pieces, _, _ = fit_landing(
+            np.array([[0.0, 0.0], [6.0, 0.0]]),
+            (port, None),
+            2.0,
+            lambda points: np.zeros(len(points)),
+            box(-2, -2, 8, 2),
+            Polygon(),
+            Polygon(),
+            "sidewalk",
+            (),
+            shared_walk=box(4.5, -0.8, 7, 0.8),
+        )
+
+        def height(x):
+            point = Point(x, 0.0)
+            piece = next(p for p in pieces if p.footprint.covers(point))
+            return piece.heights(np.array([[x, 0.0, 0.0]]))[0]
+
+        self.assertAlmostEqual(height(0), port.elevation)
+        self.assertGreater(height(2), 0)
+        self.assertAlmostEqual(height(4.75), 0)
+
     def test_levels_shared_path_and_stitches_back_to_original_slope(self):
         def elevation(xy):
             return xy[:, 0] * 0.04 + xy[:, 1] * 0.13

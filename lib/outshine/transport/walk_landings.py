@@ -1,18 +1,20 @@
 """Fit a local walking landing and stitch its outer border to the ground."""
 
+from dataclasses import dataclass
 from types import SimpleNamespace
 
 import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import (
     at_grade_width,
     indexed_surface_elevations,
     route_area,
 )
 
-from .bridge_junctions import BridgeJunction, patch_mesh
+from .bridge_junctions import patch_mesh
 from .heights import HeightBudget, fit_surface_heights
 from .rail_parameters import BALLAST_WIDTH
 from .road_bridge_terrain import BRIDGEHEAD_SOIL_GRADE, CONTACT_TOLERANCE_M
@@ -22,6 +24,13 @@ from .tram_routes import TRAM_BED_WIDTH_M
 LANDING_CROSSFALL = 0.02
 MAX_LOCAL_REACH_M = 5.0
 RAIL_WIDTHS = {"rail": BALLAST_WIDTH, "transit": 2 * TRAM_BED_WIDTH_M}
+
+
+@dataclass(frozen=True, slots=True)
+class WalkLanding:
+    footprint: shapely.Polygon
+    mesh: Mesh
+    walkway: shapely.Polygon
 
 
 def _vehicle_overlap(area, routes):
@@ -111,7 +120,7 @@ def fit_walk_landing(ground, axis, tie, grade, protected, buildings, routes):
         budget=HeightBudget(time_limit_s=3.5),
         area_weighted=True,
     ).mesh
-    return BridgeJunction(area, fit) if fit is not None else None
+    return WalkLanding(area, fit, core) if fit is not None else None
 
 
 def ground_with_landing(ground, landing, footprint):
