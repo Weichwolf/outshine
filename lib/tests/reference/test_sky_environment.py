@@ -5,12 +5,19 @@ from types import SimpleNamespace
 
 import numpy as np
 from outshine.rendering.sky_environment import (
+    AIRGLOW_TWILIGHT_END,
+    AIRGLOW_TWILIGHT_START,
     CLOUD_ENVIRONMENT_SIZE,
     SKY_ENVIRONMENT_SIZE,
+    V_LUMA,
+    SkyEnvironment,
+    airglow_profile,
     diffuse_coefficients,
     load_environment,
     sample_radiance,
     save_environment,
+    scene_sky_radiance,
+    sky_brightness_radiance,
 )
 from outshine.rendering.solar import solar_disk_transport
 from outshine.weather.air_profile import (
@@ -28,6 +35,49 @@ from outshine.weather.cloud_profile import (
 
 
 class SkyEnvironmentTest(unittest.TestCase):
+    def test_airglow_zenith_calibration_and_twilight(self):
+        night = airglow_profile(360, 1000, 0, AIRGLOW_TWILIGHT_END)
+        at_zenith = float(night[-1] @ V_LUMA)
+        reference = sky_brightness_radiance(-2.5 * np.log10(165e-9 / 143.1685))
+        self.assertAlmostEqual(at_zenith / reference, 1, places=4)
+        self.assertGreater(night[215] @ V_LUMA, at_zenith)
+        np.testing.assert_equal(night[90], 0)
+        twilight = (AIRGLOW_TWILIGHT_END + AIRGLOW_TWILIGHT_START) * 0.5
+        np.testing.assert_allclose(
+            airglow_profile(360, 1000, 0, twilight), night * 0.5, rtol=1e-6, atol=0
+        )
+        np.testing.assert_equal(airglow_profile(360, 1000, 0, 0), 0)
+        haze = airglow_profile(360, 1000, 0.04, AIRGLOW_TWILIGHT_END)
+        self.assertLess(haze[215] @ V_LUMA, night[215] @ V_LUMA)
+
+    def test_airglow_uses_angular_cloud_transmission_before_brightness_floor(self):
+        radiance = np.zeros((4, 2, 3), dtype="f4")
+        cloud = np.broadcast_to(
+            np.array([0.0, 0.25], dtype="f4")[None, :, None], (4, 2, 1)
+        )
+        environment = SkyEnvironment(radiance, 0.0, cloud_transmission=cloud)
+        world = SimpleNamespace(
+            sun=(0, 0, -1),
+            clouds=True,
+            aerosol_extinction=0,
+            eye=(0, 0, 0),
+            source=SimpleNamespace(datum=1000),
+        )
+        profile = airglow_profile(4, 1000, 0, -1)
+        result = scene_sky_radiance(environment, world, {})
+        np.testing.assert_array_equal(result[:, 0], radiance[:, 0])
+        np.testing.assert_array_equal(result[:, 1], profile * 0.25)
+        np.testing.assert_array_equal(
+            scene_sky_radiance(environment, world, {"airglow_scale": 0}), radiance
+        )
+        legacy = SkyEnvironment(radiance, 0.0)
+        np.testing.assert_array_equal(scene_sky_radiance(legacy, world, {}), radiance)
+        floor = 21.0
+        raised = scene_sky_radiance(
+            environment, world, {"sky_brightness_mag_arcsec2": floor}
+        )
+        np.testing.assert_allclose(raised[2:] @ V_LUMA, sky_brightness_radiance(floor))
+
     def test_glazing_uses_scene_radiance_at_night(self):
         try:
             from outshine.rendering import glsl

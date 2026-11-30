@@ -33,6 +33,10 @@ surface. `--absolute-height` selects a height above sea level. Coordinates use
 the Web Mercator domain of the elevation and OSM providers. Source cache and
 snapshot can be selected via `--cache` and `--snapshot`.
 
+The night sky includes a reference airglow layer seen through the clear-air
+and cloud columns. `--airglow-scale` (Python `airglow_scale`) scales its
+emission from the default of 1. Use 0 for a comparison without airglow.
+
 `render_png(..., rail_designs=...)` accepts operator-backed track designs for
 single-track bores and approaches. Each record names OSM `ways`, `gauge_mm`,
 `maximum_bore_grade` as rise divided by run, and `references`. Include the

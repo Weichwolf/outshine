@@ -48,16 +48,17 @@ from outshine.rendering.lunar import (
 )
 from outshine.rendering.pavement_rain import PAVEMENT_DRY, WET_ROUGHNESS, rain_surfaces
 from outshine.rendering.sky_environment import (
+    AIRGLOW_TWILIGHT_START,
     CLOUD_ENVIRONMENT_SIZE,
     REFERENCE_SOLAR_IRRADIANCE,
     SKY_ENVIRONMENT_SIZE,
-    apply_sky_brightness_floor,
     cloud_veil_radiance,
     diffuse_coefficients,
     environment_path,
     load_environment,
     sample_radiance,
     save_environment,
+    scene_sky_radiance,
     sky_brightness_radiance,
 )
 from outshine.rendering.snow import (
@@ -1114,11 +1115,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     if environment is not None:
         lunar_flux = environment.lunar_irradiance or 0.0
     sky_floor = sky_brightness_radiance(config.get("sky_brightness_mag_arcsec2"))
-    radiance = (
-        apply_sky_brightness_floor(environment.radiance, sky_floor)
-        if environment
-        else None
-    )
+    radiance = scene_sky_radiance(environment, world, config) if environment else None
     source = sky_radiance_texture(ctx, radiance) if radiance is not None else None
     target = ctx.simple_framebuffer(
         (2560, 1440), components=4, dtype="f4" if linear else "f1"
@@ -1146,7 +1143,17 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         linear=linear,
         archive=source
         if world.clouds
-        or (environment and (environment.lunar_irradiance is not None or sky_floor > 0))
+        or (
+            environment
+            and (
+                environment.lunar_irradiance is not None
+                or sky_floor > 0
+                or (
+                    world.sun[2] < AIRGLOW_TWILIGHT_START
+                    and config.get("airglow_scale", 1.0) > 0
+                )
+            )
+        )
         else None,
         lighting_target=lighting_target,
         solar_cloud_transmission=environment.cloud_sun if environment else 1.0,

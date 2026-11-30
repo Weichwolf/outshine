@@ -64,6 +64,7 @@ def render_png(
     engine="eevee",
     vegetation_atlas=None,
     sky_brightness_mag_arcsec2=None,
+    airglow_scale=1.0,
     geomagnetic_activity=None,
     spotlights=(),
     rail_designs=(),
@@ -80,6 +81,7 @@ def render_png(
     A WeatherSeries supplies time-interpolated clouds, precipitation, fog and wind.
     The optional V-band sky brightness sets an above-horizon radiance floor in
     magnitudes per square arcsecond.
+    Airglow scale multiplies the reference nocturnal emission, with zero disabling it.
     Pass observed kp, dst_nt and ae_nt in geomagnetic_activity for the scenario time.
     Spotlights supply geodetic positions, beam geometry and intensity for this frame.
     Rail designs declare gauge and maximum bore grade for mapped OSM way IDs.
@@ -116,6 +118,10 @@ def render_png(
         "source_snapshot": snapshot,
         "source_cache": str(Path(cache).resolve()),
     }
+    if not isfinite(airglow_scale) or airglow_scale < 0:
+        raise ValueError("airglow scale must be finite and nonnegative")
+    if airglow_scale != 1.0:
+        config["airglow_scale"] = airglow_scale
     if rail_designs:
         config["rail_designs"] = rail_designs
     if indoor_routes:
@@ -205,11 +211,13 @@ def _needs_sky_archive(place, config, backend):
         "overcast",
     ):
         return True
-    if backend != "blender":
-        return False
-    if config.get("sky_brightness_mag_arcsec2") is not None:
+    if backend == "blender" and config.get("sky_brightness_mag_arcsec2") is not None:
         return True
+    if backend != "blender" and config.get("airglow_scale", 1.0) == 0:
+        return False
     from outshine.world.celestial import celestial_bodies
+
+    from .sky_environment import AIRGLOW_TWILIGHT_START
 
     sky = celestial_bodies(
         place["latitude"],
@@ -217,7 +225,8 @@ def _needs_sky_archive(place, config, backend):
         place.get("absolute_eye_m", 0.0),
         datetime.fromisoformat(place.get("utc", config["utc"])),
     )
-    return sky.sun.direction[2] < -sin(radians(4.0))
+    threshold = -sin(radians(4)) if backend == "blender" else AIRGLOW_TWILIGHT_START
+    return sky.sun.direction[2] < threshold
 
 
 def render_scene(

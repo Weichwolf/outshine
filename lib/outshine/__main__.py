@@ -60,6 +60,9 @@ def main():
     )
     parser.add_argument("--engine", choices=("eevee", "cycles"), default="eevee")
     parser.add_argument(
+        "--airglow-scale", type=float, default=1.0, help="scale natural nightglow"
+    )
+    parser.add_argument(
         "--geomagnetic",
         nargs=3,
         type=float,
@@ -126,6 +129,7 @@ def main():
             weather_series=weather_series,
             spotlights=spotlights,
             sky_brightness_mag_arcsec2=args.sky_brightness,
+            airglow_scale=args.airglow_scale,
             geomagnetic_activity=(
                 dict(zip(("kp", "dst_nt", "ae_nt"), args.geomagnetic, strict=True))
                 if args.geomagnetic is not None
