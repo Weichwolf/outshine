@@ -123,7 +123,7 @@ class NativeTracks:
         """Return tyre relief and ripple wear from the same wind and traffic pattern."""
         relief = np.zeros(len(vertices))
         wear = np.zeros(len(vertices), dtype="f4")
-        if self.tyres.is_empty:
+        if self.tyres.is_empty or self.axis.is_empty:
             return relief, wear
         xy = np.asarray(vertices)[:, :2]
         points = shapely.points(xy)
@@ -134,25 +134,35 @@ class NativeTracks:
         points, distance = points[close], distance[close]
         nearest = shapely.get_point(shapely.shortest_line(points, self.tyres), 1)
         feet = shapely.get_coordinates(nearest)
-        outward = shapely.distance(points, self.axis) >= shapely.distance(nearest, self.axis)
+        axis_feet = shapely.get_coordinates(
+            shapely.get_point(shapely.shortest_line(nearest, self.axis), 1)
+        )
+        normal = feet - axis_feet
+        offset = np.linalg.norm(normal, axis=1)
+        outward = shapely.distance(points, self.axis) >= offset
         signed = np.where(outward, distance, -distance)
 
-        # Sample at the tyre line so the width and depth agree across each section.
+        # Project a world-space displacement onto both sides of the same route.
+        east = patch_density(source, axis_feet, seed ^ 0xB90F, scale=1.69)
+        north = patch_density(source, axis_feet, seed ^ 0x93E5, scale=1.83)
+        wander = np.column_stack((east - 0.5, north - 0.5))
+        separation = np.einsum("ij,ij->i", wander, normal)
+        separation /= np.maximum(offset, 1e-6)
+        separation = 0.31 * np.tanh(6 * separation)
+
         broad = patch_density(source, feet, seed ^ 0xBA37, scale=1.21)
         drift = patch_density(source, feet, seed ^ 0x5D91, scale=0.42)
         pressure = 0.64 * broad + 0.36 * drift
         use = np.clip((pressure - 0.38) / 0.36, 0, 1)
         use = use**2 * (3 - 2 * use)
-        centre = 0.20 * (drift - 0.5)
         width = 0.085 + 0.155 * pressure
-        recent = sand_rut_cross_section(abs(signed - centre), width)
+        recent = sand_rut_cross_section(abs(signed + 0.15 * separation), width)
 
         abandoned = patch_density(source, feet, seed ^ 0xDE41, scale=1.54)
         old_use = np.clip((abandoned - 0.43) / 0.40, 0, 1)
         old_use = 0.62 * old_use**2 * (3 - 2 * old_use)
-        separation = -0.28 * np.clip((abandoned - 0.38) / 0.56, 0, 1)
         older_width = 0.065 + 0.035 * broad
-        older = sand_rut_cross_section(abs(signed - centre - separation), older_width)
+        older = sand_rut_cross_section(abs(signed - separation), older_width)
 
         trough, rim, compacted = np.maximum(np.asarray(recent) * use, np.asarray(older) * old_use)
         edge = np.clip((TYRE_MARGIN_M - distance) / 0.052, 0, 1)

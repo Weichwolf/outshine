@@ -278,7 +278,7 @@ class GroundSurfaceTest(unittest.TestCase):
         rim = (-5, TYRE_OFFSET_M + 0.25)
         shoulder = (-5, ROAD_WIDTH["track"] / 2)
         points = np.array([tyre, rim, shoulder, (-5, 0), (7, TYRE_OFFSET_M), (-5, 4)])
-        strengths = {0xBA37: 0.97, 0x5D91: 0.50, 0xDE41: 0.20}
+        strengths = {0xB90F: 0.50, 0x93E5: 0.50, 0xBA37: 0.97, 0x5D91: 0.50, 0xDE41: 0.20}
 
         def strong_traffic(source, xy, seed, scale):
             return np.full(len(xy), strengths[seed ^ 2083])
@@ -369,12 +369,19 @@ class GroundSurfaceTest(unittest.TestCase):
             ],
         )
         tracks = assemble(source, 12).sandy_tracks
-        sites = np.array([[-4, 0.79], [4, 0.79], [4, 0.79 - 0.32]])
+        sites = np.array([
+            [-4, TYRE_OFFSET_M],
+            [4, TYRE_OFFSET_M],
+            [4, TYRE_OFFSET_M - 0.30],
+            [4, -TYRE_OFFSET_M - 0.30],
+            [4, -TYRE_OFFSET_M + 0.30],
+        ])
 
         def field(source, feet, seed, scale):
             if seed == 2083 ^ 0xDE41:
                 return np.where(feet[:, 0] > 0.0, 1.0, 0.0)
-            return np.full(len(feet), 0.3)
+            strengths = {0xB90F: 0.5, 0x93E5: 0.0625}
+            return np.full(len(feet), strengths.get(seed ^ 2083, 0.3))
 
         with patch("outshine.terrain.native_tracks.patch_density", side_effect=field):
             relief, wear = tracks.sand_surface(sites, source, 2083)
@@ -382,6 +389,10 @@ class GroundSurfaceTest(unittest.TestCase):
         np.testing.assert_array_equal(wear[:2], 0.0)
         self.assertLess(relief[2], -0.015)
         self.assertGreater(wear[2], 0.3)
+        np.testing.assert_allclose(relief[2:4], relief[2])
+        np.testing.assert_allclose(wear[2:4], wear[2])
+        self.assertEqual(relief[4], 0.0)
+        self.assertEqual(wear[4], 0.0)
 
     def test_sidewalk_dust_follows_terrain_edges_and_stops_at_the_road(self):
         width = ROAD_WIDTH["path"] / 2
