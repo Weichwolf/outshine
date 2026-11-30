@@ -22,6 +22,14 @@
       "heading_deg": 174,
       "pitch_deg": -9,
       "support": "unpaved road"
+    },
+    {
+      "id": "Paracas-LaMinaOutcrop",
+      "latitude": -13.91055634,
+      "longitude": -76.31774241,
+      "heading_deg": 202,
+      "pitch_deg": -1,
+      "support": "road"
     }
   ],
   "walks": {

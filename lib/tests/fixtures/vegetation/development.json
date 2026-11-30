@@ -2806,7 +2806,8 @@
       "capture": "development/paracas.json",
       "views": [
         "Paracas-LaMinaHeadland",
-        "Paracas-LaMinaTrack"
+        "Paracas-LaMinaTrack",
+        "Paracas-LaMinaOutcrop"
       ],
       "walk": "Paracas-LaMinaHeadland-Walk",
       "reference_photos": [
@@ -2835,7 +2836,8 @@
       ],
       "checks": [
         "Keep the headland largely bare and compare the loose material and wear in the unsealed track with the surrounding mineral ground.",
-        "Compare the distinction between cliff, beach and submerged color from terrain-supported viewpoints."
+        "Compare the distinction between cliff, beach and submerged color from terrain-supported viewpoints.",
+        "Check the inclined bedding and exposed rock to loose sand transition from the road above the bay."
       ],
       "evidence_gaps": [
         "The photographs are qualitative references around the beach, below the virtual cameras. The cave requires finer shoreline geometry.",
