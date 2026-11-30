@@ -32,6 +32,7 @@ from outshine.transport.bridge_truss import draw_open_truss
 from outshine.transport.bridgehead_recipe import BridgeheadRecipe
 from outshine.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.transport.road_grades import GRADE_LIMITS
+from outshine.transport.route_class import route_class
 from outshine.transport.route_graph import NON_PUBLIC
 from outshine.transport.stepped_bridge import (
     SOFFIT_DEPTH_M,
@@ -334,6 +335,13 @@ class WaterCrossing:
         return self.follows_path or self.inferred_carriageway
 
     @property
+    def path_areas(self):
+        areas = tuple(area for _, area in self.walk_surfaces if not area.is_empty)
+        if self.pedestrian_paving is not None and not self.pedestrian_paving.is_empty:
+            return (self.pedestrian_paving, *areas)
+        return areas
+
+    @property
     def thickness(self):
         if self.steps is not None:
             return SOFFIT_DEPTH_M
@@ -498,9 +506,10 @@ def plan_water_crossings(
     for name, geom, prop in features:
         if name != "transportation":
             continue
+        kind = route_class(prop)
         if (
             geom.geom_type.endswith("Polygon")
-            and prop.get("class") == "path"
+            and kind == "path"
             and path_material(prop) == "paving"
         ):
             pedestrian[
@@ -509,10 +518,9 @@ def plan_water_crossings(
         if prop.get("brunnel") != "bridge":
             continue
         level = prop.get("layer", 1)
-        if prop["class"] == "bridge" and geom.geom_type.endswith("Polygon"):
+        if kind == "bridge" and geom.geom_type.endswith("Polygon"):
             outlines.append((geom, prop))
         elif geom.geom_type.endswith("LineString"):
-            kind = prop.get("class")
             if (
                 kind == "path"
                 and prop.get("subclass") == "steps"

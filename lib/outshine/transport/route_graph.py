@@ -6,6 +6,7 @@ from functools import cache
 
 from .rail_crossovers import RailGeometry, recover_rail_crossovers
 from .road_bridge_contacts import RoadBridgeGeometry, recover_road_bridge_joins
+from .route_class import route_class
 from .route_portals import (
     RouteBridgeJoint,
     RoutePortal,
@@ -170,7 +171,7 @@ def _mode_defaults(kind, subclass):
 def _attributes(tags):
     properties = dict(tags)
     raw_kind = str(properties.get("class", ""))
-    kind = raw_kind.removesuffix("_construction")
+    kind = route_class(properties)
     subclass = str(properties.get("subclass", ""))
     if kind in ROADS or kind == "path":
         mode = "land"
@@ -217,7 +218,7 @@ def _attributes(tags):
             and domain[0] == "land"
         ):
             modes.add(mode)
-    if level is None or raw_kind.endswith("_construction"):
+    if level is None or raw_kind != kind:
         modes.clear()
     return RouteAttributes(raw_kind, domain, directions, frozenset(modes), tags)
 

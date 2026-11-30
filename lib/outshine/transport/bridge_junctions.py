@@ -24,6 +24,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.lattice import terrain_height
 from outshine.transport.bridge_approach import APPROACH_REACH
 from outshine.transport.heights import HeightBudget, fit_surface_heights
+from outshine.transport.route_class import route_class
 from outshine.transport.tram_routes import TRAM_BED_WIDTH_M, tram_routes
 
 BANK_SHOULDER_M = 20.0
@@ -117,7 +118,7 @@ def junction_pavement(features, crossings, junctions, joined_spans, roads):
     endpoints, _ = bridge_routes(("transportation", g, tags) for g, tags in features)
     carried = {}
     for geom, tags in features:
-        kind = tags.get("class")
+        kind = route_class(tags)
         width = ROAD_WIDTH.get(kind)
         if (
             width is None
@@ -195,9 +196,10 @@ def bridge_routes(features):
     for name, geom, tags in features:
         if name != "transportation":
             continue
+        kind = route_class(tags)
         if geom.geom_type.endswith("Polygon"):
             if (
-                tags.get("class") == "path"
+                kind == "path"
                 and tags.get("subclass") == "pedestrian"
                 and at_grade_width(tags) is not None
                 and tags.get("access") not in ("no", "private")
@@ -209,7 +211,6 @@ def bridge_routes(features):
             continue
         if not geom.geom_type.endswith("LineString"):
             continue
-        kind = tags.get("class")
         if tags.get("subclass") == "tram":
             mode = "tram"
         elif kind == "path" and tags.get("subclass") != "steps":
@@ -245,6 +246,7 @@ def bridge_routes(features):
 
 
 def crossing_routes(crossing, endpoints, routes):
+    path_areas = crossing.path_areas
     for route, mode, width, _ in routes.get(crossing.layer, ()):
         minimum = crossing.span.length / 2
         if route.intersection(crossing.footprint).length <= minimum:
@@ -255,7 +257,7 @@ def crossing_routes(crossing, endpoints, routes):
                 or crossing.pavement.is_empty
                 or any(
                     route.intersection(surface).length > minimum
-                    for _, surface in crossing.walk_surfaces
+                    for surface in path_areas
                 )
             )
             and route.coords[0] in endpoints[mode]
@@ -278,7 +280,7 @@ def bridge_path_materials(features):
         (tags.get("layer", 1), line): path_material(tags)
         for name, geometry, tags in features
         if name == "transportation"
-        and tags.get("class") == "path"
+        and route_class(tags) == "path"
         and tags.get("brunnel") == "bridge"
         and geometry.geom_type.endswith("LineString")
         for line in shapely.get_parts(geometry)
@@ -412,8 +414,9 @@ def bank_constraints(crossings, endpoints, routes, roads, trams):
     for crossing in crossings:
         rim = crossing.footprint.boundary
         contacts = [rim.intersection(area) for area in tram_beds[id(crossing)]]
+        path_areas = crossing.path_areas
         for route, mode, width in crossing_routes(crossing, endpoints, routes):
-            if mode != "road" and (mode != "pedestrian" or not crossing.walk_surfaces):
+            if mode != "road" and (mode != "pedestrian" or not path_areas):
                 continue
             openings = tuple(route_bank_edges(crossing, route, width, endpoints[mode]))
             if all(openings):
@@ -444,10 +447,11 @@ def bank_walk_openings(features, decks, junctions, joined):
         openings = []
         if id(deck.span) in joined:
             rim = deck.footprint.boundary.intersection(dry)
+            path_areas = deck.path_areas
             for way, mode, width in crossing_routes(deck, endpoints, routes):
                 if mode != "pedestrian":
                     continue
-                if deck.walk_surfaces:
+                if path_areas:
                     openings.extend(
                         edge.intersection(rim)
                         for bank in route_bank_edges(deck, way, width, endpoints[mode])
