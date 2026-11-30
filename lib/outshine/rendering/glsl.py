@@ -125,6 +125,7 @@ from outshine.water.waves import (
     FILTER_START,
     GRAZING_COSINE,
     MAX_REFLECTION_SHIFT,
+    WAVELENGTHS_M,
     filter_water_sky,
 )
 from outshine.weather.air_profile import EARTH_RADIUS_KM
@@ -168,7 +169,10 @@ def shader(path):
     src = path.read_text()
     if path.name == "reference.frag":
         version = "#version 410 core\n"
-        src = src.replace(version, version + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE, 1)
+        waves = f"#define WATER_WAVE_COUNT {len(WAVELENGTHS_M)}\n"
+        src = src.replace(
+            version, version + waves + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE, 1
+        )
     if path.name == "display.glsl":
         src = src.replace(
             "layout(std140, set = 3, binding = DISPLAY_BINDING)", "layout(std140)"

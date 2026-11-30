@@ -69,7 +69,7 @@ uniform bool submergedView;
 uniform vec3 waterExtinction, waterDownwelling, waterScatter, waterHorizon, waterZenith;
 uniform vec2 waterSurfaceSlope;
 uniform float waterEyeDepth;
-uniform vec4 waterWaves[10];
+uniform vec4 waterWaves[WATER_WAVE_COUNT];
 uniform vec4 waterWaveFilter;  // Phase footprint fade start/end, grazing floor, inverse focal length.
 uniform vec3 reflectionRight, reflectionUp;
 uniform float maxReflectionShift;
@@ -348,18 +348,21 @@ float waterFresnel(float cosine, float iorRatio) {
 
 vec3 waveNormal(vec3 base, vec3 view, out float unresolved) {
   float incidence = max(abs(dot(base, view)), waterWaveFilter.z);
-  float footprint = length(point-eye) * waterWaveFilter.w / incidence;
+  vec3 normalOverIncidence = base / incidence;
+  float pixelWidth = length(point-eye) * waterWaveFilter.w;
   vec2 gradient = vec2(0.);
   float variance = 0.;
   float lostVariance = 0.;
   for (int i=0; i<waterWaves.length(); ++i) {
     vec4 wave = waterWaves[i];
-    float frequency = length(wave.xy);
-    float weight = 1. - smoothstep(waterWaveFilter.x, waterWaveFilter.y, frequency * footprint);
+    // Project the phase gradient onto the viewing plane along the water contact.
+    vec3 projected = vec3(wave.xy, 0.) - normalOverIncidence * dot(wave.xy, view.xy);
+    float pixelPhase = length(projected) * pixelWidth;
+    float weight = 1. - smoothstep(waterWaveFilter.x, waterWaveFilter.y, pixelPhase);
     gradient += wave.xy * (wave.w * weight * cos(dot(wave.xy, point.xy) + wave.z));
-    float slope = frequency * wave.w;
-    variance += slope * slope;
-    lostVariance += (1. - weight * weight) * slope * slope;
+    float slopeVariance = dot(wave.xy, wave.xy) * wave.w * wave.w;
+    variance += slopeVariance;
+    lostVariance += (1. - weight * weight) * slopeVariance;
   }
   unresolved = variance > 0. ? lostVariance / variance : 0.;
   return normalize(base - sign(base.z) * vec3(gradient, 0.));
