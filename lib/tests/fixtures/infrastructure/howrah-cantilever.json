@@ -9,6 +9,18 @@
       },
       "approach_grade": 0.025,
       "vertical_radius_m": 1219.2,
+      "balanced_cantilever": {
+        "main_span_m": 457.2,
+        "suspended_span_m": 171.9072,
+        "tower_height_m": 85.344,
+        "tower_top_spacing_m": 23.1648,
+        "carriageway_m": 21.6408,
+        "footway_m": 4.572,
+        "headroom_m": 5.8,
+        "foundation_length_m": 24.8,
+        "foundation_width_m": 55.31,
+        "hanger_pairs": 39
+      },
       "references": [
         "https://www.openstreetmap.org/way/325369042/history/8",
         "https://web.archive.org/web/20160304002803id_/http://www.howrahbridgekolkata.gov.in/Bridge_details_middle.htm"

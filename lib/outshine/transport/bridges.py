@@ -16,6 +16,13 @@ from outshine.terrain.ground_surface import (
     polygons,
     route_area,
 )
+from outshine.transport.balanced_cantilever import (
+    BalancedCantilever,
+    cantilever_deck_outline,
+    cantilever_foundations,
+    cantilever_surfaces,
+    draw_cantilever_steel,
+)
 from outshine.transport.bridge_junctions import bridge_routes, route_with_banks
 from outshine.transport.bridge_truss import draw_open_truss
 from outshine.transport.passage_pavement import MAXIMUM_GRADE
@@ -314,6 +321,7 @@ class WaterCrossing:
     stair_route: StairRoute | None = None
     steps: SteppedBridge | None = None
     walk_surfaces: tuple[tuple[str, shapely.Geometry], ...] = ()
+    cantilever: BalancedCantilever | None = None
 
     @property
     def requires_bank_fit(self):
@@ -586,8 +594,24 @@ def plan_water_crossings(
                 other_modes[level],
                 water,
             )
-        if stairs is None and outline_id in profiles:
-            span = fit_camber(span, *profiles[outline_id]) or span
+        cantilever = None
+        if stairs is None and (profile := profiles.get(outline_id)) is not None:
+            span = (
+                fit_camber(span, profile.approach_grade, profile.vertical_radius_m)
+                or span
+            )
+            if span.crown is not None and profile.cantilever is not None:
+                buildings = (
+                    shape for layer, shape, _ in features if layer == "building"
+                )
+                surfaces = cantilever_surfaces(
+                    span, profile.cantilever, footprint, buildings, height
+                )
+                if surfaces is not None:
+                    footprint, paved, extra_walks = surfaces
+                    walks = walks.union(extra_walks)
+                    cantilever = profile.cantilever
+                    occupied[level][-1] = footprint
         yield WaterCrossing(
             footprint,
             span,
@@ -596,6 +620,7 @@ def plan_water_crossings(
             pedestrian_paving=walks,
             outline_id=outline_id,
             stair_route=stairs,
+            cantilever=cantilever,
             walk_surfaces=_sidewalk_surfaces(
                 footprint, span, paved, sidewalks[level], endpoints["pedestrian"]
             )
@@ -806,20 +831,44 @@ def draw_water_crossings(
             access = (*access, crossing.bank_contact)
         if (
             crossing.steps is not None
+            or crossing.cantilever is not None
             or crossing.axis is not None
             or opens_deck_side(access, span)
             or not draw_open_truss(meshes, footprint, span)
         ):
+            guard_outline = (
+                footprint
+                if crossing.cantilever is None
+                else shapely.orient_polygons(
+                    cantilever_deck_outline(span, crossing.cantilever)
+                )
+            )
             edge_guards(
                 meshes,
-                footprint,
+                guard_outline,
                 span,
                 access,
-                water=water,
+                water=water if crossing.cantilever is None else None,
                 carriageway=pavement,
                 steps=crossing.steps,
             )
         if crossing.steps is not None:
+            covered[crossing.layer].append(footprint)
+            continue
+        if crossing.cantilever is not None:
+            draw_cantilever_steel(meshes, span, crossing.cantilever, thickness)
+            for pier in cantilever_foundations(span, crossing.cantilever):
+                xy = np.asarray(pier.centroid.coords)
+                bed = height(xy)[0]
+                if np.isfinite(bed):
+                    top = float(span.height(xy)[0]) - thickness
+                    slab(
+                        meshes,
+                        "bridge deck",
+                        pier,
+                        lambda points, z=top: np.full(len(points), z),
+                        max(1.0, top - bed + 3.0),
+                    )
             covered[crossing.layer].append(footprint)
             continue
         for xy, width, lateral in pier_positions(crossing):

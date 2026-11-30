@@ -5,6 +5,7 @@ import numpy as np
 import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import lattice
+from outshine.transport.balanced_cantilever import BalancedCantilever
 from outshine.transport.bridges import (
     WaterCrossing,
     draw_water_crossings,
@@ -13,7 +14,7 @@ from outshine.transport.bridges import (
 )
 from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.tram_rails import RAIL_HEAD_RISE_M, RAIL_HEAD_WIDTH_M
-from outshine.transport.water_span import WaterSpan
+from outshine.transport.water_span import WaterBridgeProfile, WaterSpan
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import Meshes, assemble
 from outshine.world.regional import TerrainSeam
@@ -23,6 +24,73 @@ from shapely.geometry import LineString, MultiLineString, Polygon, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_cantilever_keeps_circulation_clear_of_the_steel_and_piers(self):
+        deck = box(-150, -9, 150, 9)
+        river = box(-125, -100, 125, 100)
+        tags = {"brunnel": "bridge", "layer": 1}
+        features = [
+            ("transportation", deck, tags | {"class": "bridge", "id": 72}),
+            (
+                "transportation",
+                LineString([(-150, 0), (150, 0)]),
+                tags | {"class": "primary"},
+            ),
+        ]
+        design = BalancedCantilever(
+            main_span_m=210,
+            suspended_span_m=80,
+            tower_height_m=50,
+            tower_top_spacing_m=13,
+            carriageway_m=12,
+            footway_m=3,
+            headroom_m=5.8,
+            foundation_length_m=16,
+            foundation_width_m=30,
+            hanger_pairs=19,
+        )
+        height = lambda xy: np.full(len(xy), 9.0)
+        domain = box(-180, -110, 180, 110)
+        profiles = {72: WaterBridgeProfile(0.025, 500, design)}
+        [crossing] = plan_water_crossings(
+            features, domain, river, height, profiles=profiles
+        )
+        self.assertEqual(crossing.cantilever, design)
+        for x in (-149, -105, 0, 105, 149):
+            probe = LineString([(x, -20), (x, 20)])
+            self.assertAlmostEqual(probe.intersection(crossing.pavement).length, 12)
+            walks = shapely.get_parts(probe.intersection(crossing.pedestrian_paving))
+            np.testing.assert_allclose(shapely.length(walks), [3, 3])
+
+        mesh = Meshes()
+        draw_water_crossings(mesh, (crossing,), domain, lambda xy: height(xy) - 8)
+        vertices, faces = map(np.asarray, mesh["bridge metal"])
+        relief = vertices[:, 2] - crossing.span.height(vertices[:, :2])
+        low = (relief[faces].min(axis=1) < 5.8) & (relief[faces].max(axis=1) > 0)
+        across = vertices[faces, 1][low]
+        self.assertFalse(((across.min(axis=1) < 6) & (across.max(axis=1) > -6)).any())
+        inner = design.footway_inset
+        for left, right in ((inner, inner + 3), (-inner - 3, -inner)):
+            near = vertices[faces, 1][
+                (relief[faces].min(axis=1) < 2.1) & (relief[faces].max(axis=1) > 0)
+            ]
+            self.assertFalse(
+                ((near.min(axis=1) < right) & (near.max(axis=1) > left)).any()
+            )
+        vertices, faces = map(np.asarray, mesh["bridge deck"])
+        depth = vertices[:, 2] - crossing.span.height(vertices[:, :2])
+        piers = vertices[
+            faces[np.min(depth[faces], axis=1) < -crossing.thickness - 0.05]
+        ]
+        self.assertTrue(len(piers))
+        self.assertGreaterEqual(np.min(abs(piers[:, :, 0])), 97)
+
+        obstruction = ("building", box(-4, 9.2, 4, 12), {})
+        [blocked] = plan_water_crossings(
+            [*features, obstruction], domain, river, height, profiles=profiles
+        )
+        self.assertIsNone(blocked.cantilever)
+        self.assertTrue(blocked.footprint.equals(deck))
+
     def test_profiled_bridge_emits_camber_between_unchanged_bank_seats(self):
         outline, axis, river = (
             rotate(geometry, 27, origin=(0, 0))
@@ -41,7 +109,11 @@ class BridgeJunctionTest(unittest.TestCase):
         height = lambda xy: 8.0 + 0.006 * (xy @ direction)
         domain = box(-80, -80, 80, 80)
         [crossing] = plan_water_crossings(
-            features, domain, river, height, profiles={72: (0.05, 150)}
+            features,
+            domain,
+            river,
+            height,
+            profiles={72: WaterBridgeProfile(0.05, 150)},
         )
         span = crossing.span
         ends = np.asarray(axis.coords)
