@@ -18,12 +18,31 @@ DECK_PROFILE_ERROR_M = 0.005
 
 
 @dataclass(frozen=True, slots=True)
+class StairRampRetrofit:
+    width_m: float
+    risers_per_flight: int
+    tread_grade: float
+    plate_grade: float
+
+    def __post_init__(self):
+        if (
+            not np.isfinite([self.width_m, self.tread_grade, self.plate_grade]).all()
+            or self.width_m <= 0
+            or type(self.risers_per_flight) is not int
+            or self.risers_per_flight < 1
+            or not 0 <= self.tread_grade < self.plate_grade < 1
+        ):
+            raise ValueError("invalid stair ramp retrofit dimensions")
+
+
+@dataclass(frozen=True, slots=True)
 class WaterBridgeProfile:
     approach_grade: float | None = None
     vertical_radius_m: float | None = None
     cantilever: BalancedCantilever | None = None
     road_access: BridgeheadRecipe | None = None
     navigation: NavigationProfile | None = None
+    stair_retrofit: StairRampRetrofit | None = None
 
 
 def water_bridge_profiles_by_outline(records):
@@ -53,14 +72,18 @@ def water_bridge_profiles_by_outline(records):
         cantilever = record.get("balanced_cantilever")
         road_access = record.get("road_access")
         navigation = record.get("navigation")
-        if gradient is None and (not navigation or cantilever or road_access):
-            raise ValueError("supply a navigation profile or a complete bridge camber")
+        retrofit = record.get("stair_retrofit")
+        if gradient is None and (
+            not (navigation or retrofit) or cantilever or road_access
+        ):
+            raise ValueError("supply navigation, a stair retrofit or a bridge camber")
         profile = WaterBridgeProfile(
             gradient,
             radius,
             BalancedCantilever(**cantilever) if cantilever else None,
             BridgeheadRecipe(**road_access) if road_access else None,
             NavigationProfile(**navigation) if navigation else None,
+            StairRampRetrofit(**retrofit) if retrofit else None,
         )
         if profiles.setdefault(identifier, profile) != profile:
             raise ValueError(f"Conflicting water bridge profiles for way {way['id']}")

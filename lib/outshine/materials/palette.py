@@ -34,6 +34,8 @@ SURFACES = {
     "arch sandstone": ((0.354, 0.308, 0.232), 0.85),
     "vault brick": ((0.222, 0.099, 0.068), 0.87),
     "bridge metal": ((0.085, 0.13, 0.115), 0.46),
+    "non-slip steel plate": ((0.24, 0.23, 0.21), 0.69),
+    "stainless steel": ((0.53, 0.54, 0.54), 0.37),
     "work zone orange": ((0.82, 0.18, 0.024), 0.55),
     "work zone white": ((0.76, 0.758, 0.72), 0.54),
     "tunnel concrete": ((0.265, 0.243, 0.211), 0.9),
@@ -236,7 +238,7 @@ SURFACES[NATIVE_ROAD] = SURFACES["ground"]
 SURFACES[GRASS_BANK] = SURFACES["grass"]
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
-METALLIC = {"rail head": 1.0, "conductor rail": 1.0}
+METALLIC = {"rail head": 1.0, "conductor rail": 1.0, "stainless steel": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
 BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
 GROUND_BLENDS = {

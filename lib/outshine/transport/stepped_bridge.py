@@ -7,13 +7,14 @@ import shapely
 
 from outshine.terrain.ground_surface import ROAD_WIDTH
 from outshine.transport.stairs import riser_layout
-from outshine.transport.water_span import WaterSpan, crosses_water
+from outshine.transport.water_span import StairRampRetrofit, WaterSpan, crosses_water
 
 OUTLINE_TOLERANCE_M = 0.10
 SOFFIT_DEPTH_M = 0.55
 LANDING_CLEARANCE_M = 2.40
 RAMP_STRIP_WIDTH_M = 0.65
 RAMP_EDGE_MARGIN_M = 0.25
+RAMP_RAIL_RADIUS_M = 0.02
 STAIR_CLEAR_WIDTH_M = 1.20
 
 
@@ -31,9 +32,15 @@ class SteppedBridge:
     stations: np.ndarray
     treads: np.ndarray
     ramp_flights: tuple[bool, bool]
+    retrofit: StairRampRetrofit | None = None
 
     def elevation(self, station):
         return np.interp(station, self.anchors, self.heights)
+
+    def tread_height(self, station, levels):
+        if self.retrofit is None:
+            return np.broadcast_to(levels, np.shape(station))
+        return levels + tread_slope(station, self.anchors, self.retrofit.tread_grade)
 
 
 def stepped_route(footprint, span, flights, landings, approaches, other_modes, water):
@@ -102,6 +109,23 @@ def _flight(stations, heights):
     return cuts, treads
 
 
+def tread_slope(station, anchors, grade):
+    first = (anchors[1] - anchors[0]) * grade
+    last = first - (anchors[3] - anchors[2]) * grade
+    return np.interp(station, anchors, [0.0, first, first, last])
+
+
+def _retrofitted_flight(stations, heights, retrofit):
+    count = retrofit.risers_per_flight
+    rise = (heights[1] - heights[0]) / count
+    spacing = (stations[1] - stations[0]) / count
+    insert = abs(rise) / (retrofit.plate_grade - retrofit.tread_grade)
+    if not 0.0 < abs(rise) <= 0.20 or insert >= spacing - 1e-6:
+        return None
+    cuts = stations[0] + spacing * (np.arange(count) + 0.5) + np.sign(rise) * insert / 2
+    return cuts, np.linspace(*heights, count + 1)
+
+
 def fit_stepped_bridge(source, crossing, water):
     route = crossing.stair_route
     anchors = route.anchors
@@ -126,8 +150,16 @@ def fit_stepped_bridge(source, crossing, water):
         water_top + SOFFIT_DEPTH_M + 0.05
     ):
         return None
-    first = _flight(anchors[:2], elevations[:2])
-    last = _flight(anchors[2:], elevations[2:])
+    retrofit = crossing.stair_retrofit if any(route.ramp_flights) else None
+    first = last = None
+    if retrofit is not None:
+        levels = elevations - tread_slope(anchors, anchors, retrofit.tread_grade)
+        first = _retrofitted_flight(anchors[:2], levels[:2], retrofit)
+        last = _retrofitted_flight(anchors[2:], levels[2:], retrofit)
+    if first is None or last is None:
+        retrofit = None
+        first = _flight(anchors[:2], elevations[:2])
+        last = _flight(anchors[2:], elevations[2:])
     if first is None or last is None:
         return None
     projected = (shapely.get_coordinates(crossing.footprint) - span.origin) @ along
@@ -135,7 +167,12 @@ def fit_stepped_bridge(source, crossing, water):
     if np.any(np.diff(cuts) <= 0):
         return None
     return SteppedBridge(
-        anchors, elevations, cuts, np.r_[first[1], last[1][1:]], route.ramp_flights
+        anchors,
+        elevations,
+        cuts,
+        np.r_[first[1], last[1][1:]],
+        route.ramp_flights,
+        retrofit,
     )
 
 
@@ -145,8 +182,20 @@ def ramp_footprints(deck, steps):
         steps.anchors.reshape(2, 2), steps.ramp_flights, strict=True
     ):
         if marked:
-            risers = steps.stations[(steps.stations > start) & (steps.stations < end)]
-            ranges.append(((start + risers[0]) / 2, (end + risers[-1]) / 2))
+            inside = (steps.stations[1:-1] > start) & (steps.stations[1:-1] < end)
+            risers = steps.stations[1:-1][inside]
+            if steps.retrofit is None:
+                ranges.append(((start + risers[0]) / 2, (end + risers[-1]) / 2))
+            else:
+                rise = np.diff(steps.treads)[inside]
+                run = rise / (steps.retrofit.plate_grade - steps.retrofit.tread_grade)
+                ranges.extend(
+                    zip(
+                        risers - np.maximum(run, 0),
+                        risers - np.minimum(run, 0),
+                        strict=True,
+                    )
+                )
     if not ranges:
         return ()
     y0, y1 = deck.bounds[1::2]
@@ -163,8 +212,10 @@ def ramp_footprints(deck, steps):
         else:
             return ()
     outer = max(-left, right) - RAMP_EDGE_MARGIN_M
-    inner = outer - RAMP_STRIP_WIDTH_M
-    if min(-left, right, inner) < STAIR_CLEAR_WIDTH_M / 2:
+    width = RAMP_STRIP_WIDTH_M if steps.retrofit is None else steps.retrofit.width_m
+    inner = outer - width
+    handrail = 0.0 if steps.retrofit is None else 2 * RAMP_RAIL_RADIUS_M
+    if min(-left, right, inner - handrail) < STAIR_CLEAR_WIDTH_M / 2:
         return ()
     low, high = (inner, outer) if right >= -left else (-outer, -inner)
     return tuple(

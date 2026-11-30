@@ -158,6 +158,12 @@ additional openings and stairs. The survey elevations, other transfers,
 surface access and dynamic boarding clearance remain open.
 [TfL figure 4.1](https://content.tfl.gov.uk/bscu-twao-envstatement-esfiguresvolume.pdf)
 
+[`venice-papadopoli.json`](venice-papadopoli.json) supplies `water_bridge_profiles`
+to `render_png` for the Piazzale Roma stair bridge. The Iuav atlas records 12
+steel inserts per flight, a 1.25 m lane, 7% treads and 20% overall insert grade.
+Fit each insert length to the mapped stair run and estimated landing height.
+The retrofit needs mapped stair flights with a ramp and adjoining walking ways.
+
 [`tsing-ma-suspension.json`](tsing-ma-suspension.json) supplies `suspension_designs`
 to `render_png` for the two Tsing Ma development cases. OpenFreeMap preserves
 the outline ID. The pinned original OSM way supplies the suspension tag. Its
