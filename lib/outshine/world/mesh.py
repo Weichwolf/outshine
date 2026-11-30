@@ -162,6 +162,10 @@ from outshine.transport.tram_rails import (
     street_tram_surfaces,
 )
 from outshine.transport.tram_routes import tram_routes
+from outshine.transport.viaduct_excavation import (
+    excavation_wall_edges,
+    viaduct_excavation,
+)
 from outshine.transport.viaduct_stairs import draw_viaduct_stair, plan_viaduct_stairs
 from outshine.transport.viaducts import Viaduct, carried_clearance, draw_viaduct
 from outshine.water.shore_grade import SHORE_REACH_M, bridge_revetments, shore_grade
@@ -1539,6 +1543,29 @@ def ground_surfaces(
                 shapely.union_all(passage_ports), grid_size=1e-6
             )
     names.update({i: i for i in stair_tops.keys() | graded.keys()})
+    surface, indices = compound_ground(vertices, quads, junctions, junction_area)
+    cut_banks = []
+    for deck in viaducts:
+        if (
+            isinstance(deck, Viaduct)
+            and deck.stack_spacing == 0
+            and deck.prescribed_profile
+        ):
+            cut = viaduct_excavation(deck, surface, indices, extent, bodies)
+            if not cut.is_empty:
+                cut_banks.append(cut)
+                edges = np.asarray(tuple(excavation_wall_edges(deck, cut, extent)))
+                if len(edges):
+                    floor = deck.height(edges)
+                    natural = height(edges.reshape(-1, 2)).reshape(floor.shape)
+                    vertical_faces(
+                        meshes,
+                        "retaining wall",
+                        np.dstack((edges, floor)),
+                        np.maximum(floor, natural),
+                    )
+    if cut_banks:
+        bridge_cuts = shapely.union_all([bridge_cuts, *cut_banks], grid_size=1e-7)
     footprints = {}
     if meshes.terrain_lattice is not None:
         outside = box(*vertices[0, :2], *vertices[-1, :2]).difference(extent)
@@ -1562,7 +1589,6 @@ def ground_surfaces(
         {i: work.footprint.intersection(extent) for i, (work, _) in graded.items()}
     )
     footprints.update({i: roads[name] for i, name in enumerate(ROUTE_MATERIALS, 2)})
-    surface, indices = compound_ground(vertices, quads, junctions, junction_area)
     tram = street_tram_surfaces(
         getattr(source, "street_tram_formation", None)
         or getattr(source, "street_tram_lines", ()),
