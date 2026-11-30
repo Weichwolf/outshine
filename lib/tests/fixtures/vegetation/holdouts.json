@@ -795,7 +795,69 @@
         "Pond reflections and peat-water colour are visual comparisons. Near-pool and submerged vegetation have no resolved site inventory at the capture scale. This fixture supplies above-water views."
       ]
     },
-    {"id": "whc-685", "continent": "Europe", "partition": "holdout", "stratum": "Mediterranean dune and wetland mosaic", "name": "Doñana National Park", "countries": ["ES"], "latitude": 36.9477, "longitude": -6.358861, "source_id": "685"},
+    {
+      "id": "whc-685",
+      "continent": "Europe",
+      "partition": "holdout",
+      "stratum": "Mediterranean dune and wetland mosaic",
+      "name": "Doñana National Park",
+      "countries": ["ES"],
+      "latitude": 36.9477,
+      "longitude": -6.358861,
+      "source_id": "685",
+      "capture": "holdout/donana.json",
+      "views": [
+        "Donana-Corral",
+        "Donana-DuneTrack",
+        "Donana-DunePath",
+        "Donana-RocioMarsh"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-05-12",
+          "url": "https://commons.wikimedia.org/wiki/File:Parque_Nacional_de_Do%C3%B1ana,_panor%C3%A1mica_sobre_las_dunas.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/33/Parque_Nacional_de_Do%C3%B1ana%2C_panor%C3%A1mica_sobre_las_dunas.jpg",
+          "sha256": "623a0860252468e33309e0b76c607112e41af02f6a532e96a41babe1c1f2bbec",
+          "use": "Ángel M. Felicísimo, CC BY-SA 4.0. Geotagged interdune panorama with pale exposed sand, tufted pioneers and dense green cover in the trough.",
+          "camera": {
+            "latitude": 36.915423,
+            "longitude": -6.443481
+          }
+        },
+        {
+          "date": "2025-04-18",
+          "url": "https://commons.wikimedia.org/wiki/File:Aldea_de_El_Roc%C3%ADo_25.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/ec/Aldea_de_El_Roc%C3%ADo_25.jpg",
+          "sha256": "578a3f5dccba8cae2c8956122b112962b949b7cecc017d4a70ef207cc41facf8",
+          "use": "AngPz91, CC BY-SA 4.0. Geotagged spring inundation, sparse emergent stems and a calm reflecting surface south of El Rocío.",
+          "camera": {
+            "latitude": 37.130158,
+            "longitude": -6.489994,
+            "heading_deg": 85.4934
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/685/",
+        "https://parquesnacionales.cnig.es/donana",
+        "https://www.miteco.gob.es/content/dam/miteco/es/parques-nacionales-oapn/red-parques-nacionales/parques-nacionales/Guia%20Donana_tcm30-64499.pdf",
+        "https://www.ebd.csic.es/en/outreach/news/donana-enters-summer-exceptional-marshland-flooding"
+      ],
+      "checks": [
+        "Compare the low pioneer clumps and the dense cover in the interdune trough against the open pale sand.",
+        "Inspect sand and vegetation contacts on the fitted track and the nearby pedestrian path by Sendero Dunar.",
+        "At El Rocío compare spring inundation, emergent stems, and the continuity of the shallow reflective surface with the dated photograph."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The wheel ruts share the surrounding sand. The nearby footpath reads as a sharply edged dark strip, and the interdune hollow renders a tall closed stand where the photograph shows low cover. The mapped wetland at El Rocío renders as dry ground because the current water plan has no local water body."
+      },
+      "evidence_gaps": [
+        "The dune panorama gives its position and date. The perspective framing, light and heading are estimated for the reference view. Track stationing follows the pinned map.",
+        "The spring photograph provides a water extent cue. The capture lacks a measured water level, local bed survey and submerged reference."
+      ],
+      "walk": "Donana-DuneWalk"
+    },
     {
       "id": "whc-1604",
       "continent": "Europe",
@@ -1501,7 +1563,49 @@
         "The source snapshot supplies path classes. The atlas uses tropical moist forest growth forms at both stations. The route surface, limestone exposure, seasonal litter and individual stems lack local measurements."
       ]
     },
-    {"id": "whc-928", "continent": "North America", "partition": "holdout", "stratum": "Tropical dry forest and open volcanic ground", "name": "Area de Conservación Guanacaste", "countries": ["CR"], "latitude": 10.85, "longitude": -85.61666667, "source_id": "928"},
+    {
+      "id": "whc-928",
+      "continent": "North America",
+      "partition": "holdout",
+      "stratum": "Tropical dry forest and open volcanic ground",
+      "name": "Area de Conservación Guanacaste",
+      "countries": ["CR"],
+      "latitude": 10.85,
+      "longitude": -85.61666667,
+      "source_id": "928",
+      "capture": "holdout/santa-rosa.json",
+      "views": [
+        "SantaRosa-DryForestTrail",
+        "SantaRosa-CasonaForest"
+      ],
+      "reference_photos": [
+        {
+          "date": "2008-03-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Flickr_-_ggallice_-_Bosque_seco.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b9/Flickr_-_ggallice_-_Bosque_seco.jpg",
+          "sha256": "f8159eb20645a285ee5c8f1a4ec1153c3c393b2124532cf816aed100aa381b0f",
+          "use": "Geoff Gallice, CC BY 2.0. Santa Rosa dry-season woodland with open leafless branches, pale ground cover and exposed rocks."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/928/",
+        "https://www.acguanacaste.ac.cr/en/biodevelopment/sectors-program/santa-rosa-sector",
+        "https://www.acguanacaste.ac.cr/turismo/sector-santa-rosa/sendero-indio-desnudo"
+      ],
+      "checks": [
+        "Compare late dry-season crown openness, dead ground cover and rock exposure with the Santa Rosa photograph.",
+        "Inspect soil and vegetation contacts along the mapped forest path and the adjoining stand near La Casona."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The mapped path is walkable through the stand. The March render has a closed green canopy and shaded green understory. The field photograph shows open, leafless crowns and a pale, dry low layer over rock."
+      },
+      "evidence_gaps": [
+        "The photograph is located to the Santa Rosa sector. Its exact camera, canopy composition and dry-season weather are unresolved. The walk follows the pinned footway.",
+        "This capture samples deciduous forest at Santa Rosa. Volcanic openings elsewhere in the World Heritage property require separate views."
+      ],
+      "walk": "SantaRosa-DryForestWalk"
+    },
     {"id": "whc-889", "continent": "North America", "partition": "holdout", "stratum": "Dry tropical coastal karst and terraces", "name": "Desembarco del Granma National Park", "countries": ["CU"], "latitude": 19.88333, "longitude": -77.63333, "source_id": "889"},
     {
       "id": "whc-1094",

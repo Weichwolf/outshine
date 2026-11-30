@@ -85,6 +85,23 @@ available pinned walk. The driver also renders the start if it differs from
 the origin camera. The route follows the solved path mesh and the keyframes
 reuse the same scene coordinates, inputs and camera orientation.
 
+Doñana covers an interdune hollow, a sandy track and footpath, and spring
+inundation at El Rocío. Santa Rosa contrasts two forest views on an unpaved
+path in the dry season. Both walking profiles follow mapped footpaths at
+eye height. The atlas selection keeps these independent sites together.
+[Doñana park guide](https://parquesnacionales.cnig.es/donana) ·
+[Santa Rosa sector](https://www.acguanacaste.ac.cr/en/biodevelopment/sectors-program/santa-rosa-sector)
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-685 --holdout whc-928 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-donana-santa-rosa-pins.json \
+  --output build/vegetation-atlas/holdout-donana-santa-rosa
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-685 --vegetation-holdout whc-928 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-donana-santa-rosa --backend glsl
+```
+
 The Calakmul, Skaftafell and Kinsakubaru holdouts share a separate atlas
 selection for seasonally dry tropical forest, glacial foreland and subtropical
 evergreen forest. Calakmul and Skaftafell include footpath walks. The mapped
