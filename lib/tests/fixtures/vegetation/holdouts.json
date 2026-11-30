@@ -1134,7 +1134,92 @@
         "WorldCover supplies moss and lichen cover at the foreland station and grass at the older surface. The local terrain uses zoom 12 Mapterhorn. Glacier outlines, seasonal snow and trail-scale relief for the photo dates are unresolved."
       ]
     },
-    {"id": "whc-774", "continent": "Europe", "partition": "holdout", "stratum": "Boreal to alpine tundra transition", "name": "Laponian Area", "countries": ["SE"], "latitude": 67.33333, "longitude": 17.58333, "source_id": "774"},
+    {
+      "id": "whc-774",
+      "continent": "Europe",
+      "partition": "holdout",
+      "stratum": "Boreal to alpine tundra transition",
+      "name": "Laponian Area",
+      "countries": [
+        "SE"
+      ],
+      "latitude": 67.33333,
+      "longitude": 17.58333,
+      "source_id": "774",
+      "capture": "holdout/laponia.json",
+      "views": [
+        "Laponia-AktseMeadow",
+        "Laponia-AktseTrail",
+        "Laponia-SkierffeApproach",
+        "Laponia-SkierffeRim",
+        "Laponia-LajtaavrreBank",
+        "Laponia-LajtaavrreAbove",
+        "Laponia-LajtaavrreBelow"
+      ],
+      "walk": "Laponia-AktseWalk",
+      "reference_photos": [
+        {
+          "date": "2008-08-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Aktse_and_Skierfe.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/20/Aktse_and_Skierfe.jpg",
+          "author": "Ojan",
+          "license": "Public domain",
+          "use": "Compare the camera-tagged mountain meadow, clumps of tall herbs and the woodland edge below Skierffe.",
+          "sha256": "a0fba375c154db856dd0fd7cb0b5f4dab0d0a5ba443ebf820811ec70d1f3ea21"
+        },
+        {
+          "date": "2009-08-19",
+          "url": "https://commons.wikimedia.org/wiki/File:Skierffe_and_Nammasj.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Skierffe_and_Nammasj.jpg",
+          "author": "Kitty Terwolbeck",
+          "license": "CC BY 2.0",
+          "use": "Compare broadleaf cover on the lower slope, exposed scree patches and the rock face on the upper slope. The geotag fixes the station and the view direction is estimated.",
+          "sha256": "44b99256ccbcd3ac9bc692384277e0cb9dd95d88986b8ff7011e4deaf061d574"
+        },
+        {
+          "date": "2017-07-24",
+          "url": "https://commons.wikimedia.org/wiki/File:Sarek_Rapa_valley.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4d/Sarek_Rapa_valley.jpg",
+          "author": "Nikse468",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the dark cliff foreground and the shape, cover and color of the delta from the Skierffe rim. The render uses a nearby ground-supported point.",
+          "sha256": "3e79f2293f994dab46b620611d3d67dce5d06ae2b507e62678e7490a551fecde"
+        },
+        {
+          "date": "2009-06-30",
+          "url": "https://commons.wikimedia.org/wiki/File:Sarek_Rapadalen_(24878991964).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b7/Sarek_Rapadalen_%2824878991964%29.jpg",
+          "author": "Tero Laakso",
+          "license": "CC BY 2.0",
+          "use": "Compare delta-wide channels, sandy bars and vegetated islands. This stitched panorama was photographed from Tjahkelij on the opposite side of the delta. The caption gives the exposure date and the file date records later processing.",
+          "sha256": "8146ad98c08780efc455be28f168597d468886b12a90a863c0cfee1d272f1a02"
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/774/",
+        "https://laponia.nu/en/biotopes-and-species/",
+        "https://www.diva-portal.org/smash/get/diva2%3A1615422/FULLTEXT01.pdf",
+        "https://www.diva-portal.org/smash/get/diva2%3A565362/FULLTEXT01.pdf",
+        "https://www.diva-portal.org/smash/get/diva2%3A1212285/FULLTEXT01.pdf",
+        "https://rsis.ramsar.org/RISapp/files/RISrep/SE31RIS_1703_en.pdf"
+      ],
+      "checks": [
+        "Compare the Aktse meadow against the ground photograph. Check tall herb patches and distinct lower-slope broadleaf cover.",
+        "Replay the short Aktse approach walk and check ground contact, footpath edge blending and continuity of herb clumps.",
+        "Compare the transition from broadleaf cover to rock and scree at Skierffe. Compare the channel, bar, willow and birch mosaic visible from the rim.",
+        "Render the Lájtávrre bank and one matching pair bracketing the fitted lake level. Check shoreline contact, attenuation and clearance above the inferred bed."
+      ],
+      "evidence_gaps": [
+        "The geotagged meadow and approach photographs provide local camera times. The render interprets them as summer time in Sweden and estimates framing.",
+        "The rim photo geotag falls downslope in the pinned terrain. The fixed camera is about 37 m away on the nearby modelled rim. The photo heading is retained and the tilt and framing are estimates.",
+        "Delta photographs compare broad patterns. Channels, sandy bars and the shoreline move over time, and their exact 2009 and 2017 geometry is unresolved.",
+        "Historical gauge, vegetation transects and sediment cores support the delta habitat comparison. The paired lake view uses a terrain-fitted level and inferred bed. Same-date local level, bed depth, optical clarity and plant cover remain unmeasured."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The meadow, mapped walk, upper-slope and water-relative cameras are reproducible. Visual comparison is pending."
+      }
+    },
     {
       "id": "whc-1179",
       "continent": "Europe",

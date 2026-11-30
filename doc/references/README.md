@@ -200,6 +200,21 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Parkmanagementplan](https://whc.unesco.org/document/219214) ·
   [Sentinel-2 Level-2A](https://sentinels.copernicus.eu/sentinel-data-access/sentinel-products/sentinel-2-data-products/collection-1-level-2a)
 
+- **Fjällbirkenwald, Geröll und Lagunen in Laponia**. Die
+  Schutzgebietsverwaltung beschreibt den Fjällbirkenwald zwischen
+  Nadelwald und offenem Fjäll. Karlsson kartiert Gefäßpflanzen an
+  Felswänden und auf Schutthalden nach Exposition, Feuchte und Substrat.
+  Waldemarson Jensén dokumentiert die Abfolge aus Birkenwald,
+  Weidengebüsch, Seggen und Wasserpflanzen anhand von Transekten und
+  Pegeln. Andréns Sedimentkerne beschreiben die Körnung im See.
+  Die Arbeiten stützen den Vergleich von Vegetationsgrenzen,
+  Geröllbewuchs und Sediment im Ráhpaädno-Delta. Historische Pegel und
+  Sedimentkerne geben regionalen Kontext für datierte Ansichten.
+  [Laponiatjuottjudus, Biotope](https://laponia.nu/en/biotopes-and-species/) ·
+  [Karlsson (1973), Fels- und Geröllflora](https://www.diva-portal.org/smash/get/diva2%3A1615422/FULLTEXT01.pdf) ·
+  [Waldemarson Jensén (1979), Lagunenvegetation](https://www.diva-portal.org/smash/get/diva2%3A565362/FULLTEXT01.pdf) ·
+  [Andrén (1994), Delta und Seesedimente](https://www.diva-portal.org/smash/get/diva2%3A1212285/FULLTEXT01.pdf)
+
 - **Zwergstrauchheide in Sermermiut**. GEUS beschreibt für georeferenzierte
   Standorte trockene Zwergstrauchheide auf Fels, niedrige Weiden in
   Erosionsrinnen und nasses Grasland in Senken. Die Standorte dienen zum

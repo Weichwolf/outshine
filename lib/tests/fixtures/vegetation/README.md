@@ -148,6 +148,19 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-djoudj --backend glsl
 ```
 
+Laponia covers the Aktse mountain meadow and footpath, the approach and
+rim at Skierffe, and a pair bracketing the fitted Lájtávrre water level.
+The manifest pins dated photos of the meadow, slope and delta.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-774 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-laponia-pins.json \
+  --output build/vegetation-atlas/holdout-laponia
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-774 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-laponia --backend glsl
+```
+
 The Calakmul, Skaftafell and Kinsakubaru holdouts share a separate atlas
 selection for seasonally dry tropical forest, glacial foreland and subtropical
 evergreen forest. Calakmul and Skaftafell include footpath walks. The mapped
