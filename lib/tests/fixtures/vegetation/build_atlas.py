@@ -1196,12 +1196,32 @@ def wadi_surfaces(output, keys, offset):
     )
 
 
+def ecoregion_windows(source, keys):
+    regions = {key: [] for key in keys}
+    if not regions:
+        return regions
+    windows = [box(*tile_bounds(key)) for key in keys]
+    index = shapely.STRtree(windows)
+    for entry in source.iterShapeRecords(bbox=shapely.total_bounds(windows)):
+        code = int(entry.record["ECO_ID"])
+        if code <= 0:
+            continue
+        overlapping = index.query(box(*entry.shape.bbox))
+        if not overlapping.size:
+            continue
+        polygon = shapely.make_valid(shape(entry.shape.__geo_interface__))
+        for window_id in overlapping:
+            footprint = polygon.intersection(windows[window_id])
+            regions[keys[window_id]].append((footprint, code))
+    return regions
+
+
 def build_tile(
     key,
     cache,
     output,
     fetch,
-    resolve_path,
+    region_polygons,
     botanical,
     communities,
     observations,
@@ -1212,13 +1232,6 @@ def build_tile(
     bounds = tile_bounds(key)
     extent = box(*bounds)
     cover, worldcover = worldcover_window(bounds, cache / f"{name}-cover.u8", fetch)
-    with shapefile.Reader(resolve_path, encoding="latin-1") as reader:
-        region_polygons = []
-        for entry in reader.iterShapeRecords(bbox=bounds):
-            code = int(entry.record["ECO_ID"])
-            if code > 0:
-                polygon = shapely.make_valid(shape(entry.shape.__geo_interface__))
-                region_polygons.append((polygon.intersection(extent), code))
     botanical_polygons = [
         (polygon.intersection(extent), index)
         for index, polygon in botanical
@@ -1311,6 +1324,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
             str(row["ECO_ID"]): [row["ECO_NAME"], row["BIOME_NUM"], row["REALM"]]
             for row in source.iterRecords()
         }
+        regions = ecoregion_windows(source, keys)
     features = json.loads(countries.read_text(encoding="utf-8"))["features"]
     codes = ["", *sorted({row["properties"]["LEVEL3_COD"] for row in features})]
     indices = {code: index for index, code in enumerate(codes)}
@@ -1410,7 +1424,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
                     cache,
                     output,
                     fetch,
-                    resolve_path,
+                    regions[key],
                     botanical,
                     communities,
                     observations,
