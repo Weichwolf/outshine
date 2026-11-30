@@ -37,6 +37,7 @@ NATIVE_SOIL_ROADS = frozenset((NATIVE_ROAD, *DRY_TREAD_MATERIALS))
 TYRE_OFFSET_M = 0.79
 TYRE_CORE_M = 0.12
 TYRE_MARGIN_M = 0.38
+STEPPE_MEDIAN_CORE_M = 0.18
 SAND_RIM_M = 0.26
 SAND_RUT_WIDTHS = (TYRE_CORE_M, 0.19, SAND_RIM_M, 0.32, TYRE_MARGIN_M)
 
@@ -56,7 +57,7 @@ class NativeTracks:
     axis: shapely.Geometry
 
     def plantable_ground(self):
-        """Keep regrowth away from both wheel corridors and the open junctions."""
+        """Keep regrowth away from wheel corridors and unpaired line ends."""
         if self.tyres.is_empty:
             return self.tyres
         reserve = self.tyres.buffer(TYRE_MARGIN_M + 0.08, quad_segs=4)
@@ -64,6 +65,11 @@ class NativeTracks:
         tips = shapely.get_parts(shapely.boundary(shapely.get_parts(self.axis)))
         reserve = reserve.union(shapely.union_all(shapely.buffer(tips, 1.0)))
         return self.footprint.difference(reserve)
+
+    def plantable_median(self):
+        return self.plantable_ground().intersection(
+            self.axis.buffer(TYRE_OFFSET_M, quad_segs=2)
+        )
 
     def breaks(self, widths=(TYRE_CORE_M, TYRE_MARGIN_M)):
         if self.tyres.is_empty:
@@ -95,7 +101,11 @@ class NativeTracks:
         points = shapely.points(np.asarray(vertices)[:, :2])
         offset = shapely.distance(points, self.axis)
         outer = np.clip((offset - TYRE_OFFSET_M - margin) / 0.75, 0, 1)
-        centre = np.clip(1 - offset / (TYRE_OFFSET_M - margin), 0, 1)
+        inner_tread = TYRE_OFFSET_M - margin
+        centre = np.clip(
+            (inner_tread - offset) / (inner_tread - STEPPE_MEDIAN_CORE_M), 0, 1
+        )
+        centre = centre**2 * (3 - 2 * centre)
         regrowth = np.clip((0.70 - pressure) / 0.22, 0, 1)
         regrowth = regrowth**2 * (3 - 2 * regrowth)
         grass = np.maximum(outer, centre * regrowth)

@@ -1,5 +1,6 @@
 import unittest
 from datetime import UTC, datetime
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -7,7 +8,12 @@ import numpy as np
 import shapely
 from outshine.terrain.native_tracks import native_tracks
 from outshine.vegetation.eurasian_steppe import KAZAKH_STEPPE, STEPPE_ECOREGIONS
-from outshine.vegetation.open_cover import PATAGONIAN, RegionalOpenCover, mesh_footprint
+from outshine.vegetation.open_cover import (
+    PATAGONIAN,
+    RegionalOpenCover,
+    mesh_footprint,
+    steppe_turf,
+)
 from outshine.vegetation.plant_sites import scatter_mesh
 from shapely.geometry import LineString, box
 
@@ -87,26 +93,29 @@ class RegionalOpenCoverTest(unittest.TestCase):
             groups > 0, [True, False, False, False, False, True]
         )
         marks = np.zeros((len(points), 3))
-        with (
-            patch(
-                "outshine.vegetation.open_cover.tile_sites",
-                return_value=iter([(points, marks)]),
-            ),
-            patch(
-                "outshine.vegetation.open_cover.track_pressure",
-                side_effect=lambda source, xy, seed: np.where(xy[:, 1] == 3, 1, 0),
-            ),
-            patch(
-                "outshine.vegetation.open_cover.scatter_mesh", wraps=scatter_mesh
-            ) as scatter,
-        ):
-            batches = list(cover.batches(surfaces, np.array([0, 0, 1.7]), 2083))
-        self.assertEqual([name for name, *_ in batches], ["steppe straw blades"])
-        np.testing.assert_allclose(
-            scatter.call_args.args[1], [[0, 0, 0], [-4, 0, -0.48]]
-        )
-        leaves = shapely.points(batches[0][1][:, :2])
-        self.assertFalse(shapely.intersects(tracks.tyres.buffer(0.38), leaves).any())
+        for plant, base in ((cover.batches, 0), (partial(steppe_turf, cover), -0.006)):
+            with (
+                patch(
+                    "outshine.vegetation.open_cover.tile_sites",
+                    return_value=iter([(points, marks)]),
+                ),
+                patch(
+                    "outshine.vegetation.open_cover.track_pressure",
+                    side_effect=lambda source, xy, seed: np.where(xy[:, 1] == 3, 1, 0),
+                ),
+                patch(
+                    "outshine.vegetation.open_cover.scatter_mesh", wraps=scatter_mesh
+                ) as scatter,
+            ):
+                batches = list(plant(surfaces, np.array([0, 0, 1.7]), 2083))
+            self.assertEqual([name for name, *_ in batches], ["steppe straw blades"])
+            np.testing.assert_allclose(
+                scatter.call_args.args[1], [[0, 0, base], [-4, 0, base - 0.48]]
+            )
+            median_scale, verge_scale = scatter.call_args.args[3]
+            self.assertLess(median_scale, verge_scale)
+            leaves = shapely.points(batches[0][1][:, :2])
+            self.assertFalse(shapely.intersects(tracks.tyres.buffer(0.38), leaves).any())
         transect = [[0, 0], [0.47, 0], [0.79, 0], [1.7, 0]]
         light = tracks.vegetation_blend(transect, np.zeros(4))
         heavy = tracks.vegetation_blend(transect, np.ones(4))
@@ -117,6 +126,10 @@ class RegionalOpenCoverTest(unittest.TestCase):
         np.testing.assert_allclose((light[2], heavy[2]), (1, 1))
         self.assertEqual(light[3], -1)
         self.assertEqual(heavy[3], -1)
+        np.testing.assert_array_equal(
+            tracks.vegetation_blend([[0, 0], [0.17, 0]], np.zeros(2)),
+            [-1, -1],
+        )
 
     def test_steppe_requires_mapped_potential_community_and_open_observed_cover(self):
         source = SimpleNamespace(

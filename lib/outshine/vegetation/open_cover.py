@@ -344,11 +344,7 @@ class RegionalOpenCover:
         recovery = None
         if steppe.any() and tracks is not None:
             recovery = tracks.plantable_ground()
-            on_track = steppe & shapely.intersects_xy(tracks.footprint, *xy.T)
-            track_sites = xy[on_track]
-            pressure = track_pressure(self.source, track_sites, seed)
-            regrowth = np.maximum(-tracks.vegetation_blend(track_sites, pressure), 0)
-            probability[on_track] *= 0.75 * regrowth
+            apply_track_regrowth(tracks, self.source, xy, probability, steppe, seed)
         probability *= distance_density * outer
         selected = (groups != 0) & (marks[:, 2] < probability)
         if not selected.any():
@@ -434,9 +430,18 @@ def mesh_footprint(mesh):
     )
 
 
+def apply_track_regrowth(tracks, source, xy, density, steppe, seed):
+    on_track = steppe & shapely.intersects_xy(tracks.footprint, *xy.T)
+    if on_track.any():
+        points = xy[on_track]
+        pressure = track_pressure(source, points, seed)
+        regrowth = np.maximum(-tracks.vegetation_blend(points, pressure), 0)
+        density[on_track] *= 0.75 * regrowth
+
+
 def rooted_open_sites(
     cover, surfaces, eye_xy, halo, xy, marks, *, materials=OPEN_SURFACES, habitat=None,
-    overhang=False,
+    overhang=False, recovery=None,
 ):
     """Fit roots to exposed ground and measure the space available for crowns."""
     if not len(xy):
@@ -448,6 +453,8 @@ def rooted_open_sites(
     routes = planting_surface(surfaces, eye_xy, ROUTE_MATERIALS, reach=halo + 4)
     route_footprint = mesh_footprint(routes) if routes is not None else None
     if route_footprint is not None:
+        if recovery is not None:
+            route_footprint = route_footprint.difference(recovery)
         domain = domain.difference(route_footprint)
     if cover.exclusion is not None and not overhang:
         domain = domain.difference(cover.exclusion)
@@ -481,18 +488,29 @@ def steppe_turf(cover, surfaces, eye, seed):
     distance = np.linalg.norm(xy - eye[:2], axis=1)
     fade = np.clip((reach - distance) / (reach - 5), 0, 1)
     density = cover.steppe_density(xy, land, ecoregion, seed)
-    present = np.isin(ecoregion, STEPPE_ECOREGIONS) & (
-        marks[:, 2] < density * fade**2 * (3 - 2 * fade)
-    )
+    steppe = np.isin(ecoregion, STEPPE_ECOREGIONS)
+    tracks = getattr(surfaces, "native_tracks", None)
+    recovery = None
+    materials = OPEN_SURFACES
+    if tracks is not None:
+        recovery = tracks.plantable_median()
+        apply_track_regrowth(tracks, cover.source, xy, density, steppe, seed)
+        materials += ("unpaved road",)
+    present = steppe & (marks[:, 2] < density * fade**2 * (3 - 2 * fade))
     rooted = rooted_open_sites(
-        cover, surfaces, eye[:2], reach, xy[present], marks[present]
+        cover, surfaces, eye[:2], reach, xy[present], marks[present],
+        materials=materials, recovery=recovery,
     )
     if rooted is None:
         return
     xy, marks, heights, clearance = rooted
     vertices, faces = short_grass_tuft()
     radius = np.linalg.norm(vertices[:, :2], axis=1).max()
-    scale = np.minimum(0.70 + 0.53 * marks[:, 0], (clearance - 0.01) / radius)
+    scale = 0.70 + 0.53 * marks[:, 0]
+    if recovery is not None:
+        on_track = shapely.intersects_xy(recovery, *xy.T)
+        scale[on_track] *= 0.68
+    scale = np.minimum(scale, (clearance - 0.01) / radius)
     anchors = np.column_stack((xy, heights - 0.006))
     dry = marks[:, 1] < cover.steppe_straw
     for name, mask in (("steppe grass blades", ~dry), ("steppe straw blades", dry)):
