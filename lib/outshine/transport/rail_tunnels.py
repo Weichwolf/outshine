@@ -29,6 +29,7 @@ from .rail_approaches import (
 from .rail_ballast import RailBoreConnection
 from .rail_hardware import RailRecipe, bake_rail_sleepers, build_rail_hardware
 from .rail_routes import ground_rail_extensions, surface_rail_courses
+from .rail_tunnel_floor import fit_context_floor
 from .rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
     MINIMUM_TURN_RADIUS_M,
@@ -761,8 +762,16 @@ def _fit_context_layout(
         return None
     first_tie, last_tie = route.ties
     grades = (-first_tie.grade, last_tie.grade)
-    bores = _fixed_bores((section,), (grades,), lattice)
-    products = _rail_tunnel_products((route,), bores, protected_cover)
+    stable = fit_context_floor(
+        section, grades, grade=MAXIMUM_RAIL_GRADE, grade_change=MAXIMUM_GRADE_CHANGE
+    )
+    products = ()
+    if stable is not None:
+        bore = tunnel_surface(section, stable, RAIL_BORE_CLEARANCE_M)
+        products = _rail_tunnel_products((route,), (bore,), protected_cover)
+    if not products:
+        bores = _fixed_bores((section,), (grades,), lattice)
+        products = _rail_tunnel_products((route,), bores, protected_cover)
     if not products:
         return None
     [product] = products
