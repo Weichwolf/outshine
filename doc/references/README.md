@@ -275,6 +275,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Hale, Wilson und Bomer, Gezeitensediment](vegetation/wetlands/2019-hale-sundarbans-tidal-sediment.pdf)
   ([Verlagsseite](https://doi.org/10.3389/feart.2019.00211), CC BY)
 
+- **Höhenstufen im Great Himalayan National Park**. Der Managementplan
+  verortet Geländestationen im Tirthan-Tal. Das Parkinventar gibt die
+  Obergrenze geschlossener Wälder je nach Hangexposition mit 3.300 bis
+  3.600 m an. Die Studie von Das et al. vergleicht Wuchsformen entlang
+  des Höhengradienten. Diese Quellen
+  stützen den Vergleich von Talwald, subalpinen Gehölzen und offenen
+  Wiesen am Übergang zu Fels und Schutt.
+  [Managementplan, Transekt T1](https://whc.unesco.org/uploads/nominations/1406rev.pdf) ·
+  [Parkinventar, Flora](https://greathimalayannationalpark.org/biodiveristy/flora-overview/) ·
+  [Das et al., Wuchsformen nach Höhenstufe](https://doi.org/10.6165/tai.2020.65.154)
+
 - **Zwergstrauchheide in Sermermiut**. GEUS beschreibt für georeferenzierte
   Standorte trockene Zwergstrauchheide auf Fels, niedrige Weiden in
   Erosionsrinnen und nasses Grasland in Senken. Die Standorte dienen zum

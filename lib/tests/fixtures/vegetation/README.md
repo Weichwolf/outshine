@@ -223,6 +223,18 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-sundarbans --backend glsl
 ```
 
+The Great Himalayan National Park holdout follows a valley footpath at Rolla
+and samples the elevation transition through Shilt, Nada Thach and Rakhundi.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1406 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-great-himalaya-pins.json \
+  --output build/vegetation-atlas/holdout-great-himalaya
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1406 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-great-himalaya --backend glsl
+```
+
 The Calakmul, Skaftafell and Kinsakubaru holdouts share a separate atlas
 selection for seasonally dry tropical forest, glacial foreland and subtropical
 evergreen forest. Calakmul and Skaftafell include footpath walks. The mapped

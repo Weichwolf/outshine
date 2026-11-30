@@ -1011,7 +1011,118 @@
         "The photo and park description support the above-water habitat and deck comparison. They do not establish bathymetry or underwater vegetation."
       ]
     },
-    {"id": "whc-1406", "continent": "Asia", "partition": "holdout", "stratum": "Western Himalayan montane to alpine transition", "name": "Great Himalayan National Park Conservation Area", "countries": ["IN"], "latitude": 31.8333333333, "longitude": 77.5833333333, "source_id": "1406"},
+    {
+      "id": "whc-1406",
+      "continent": "Asia",
+      "partition": "holdout",
+      "stratum": "Western Himalayan montane to alpine transition",
+      "name": "Great Himalayan National Park Conservation Area",
+      "countries": [
+        "IN"
+      ],
+      "latitude": 31.8333333333,
+      "longitude": 77.5833333333,
+      "source_id": "1406",
+      "capture": "holdout/great-himalaya.json",
+      "views": [
+        "GreatHimalaya-RollaPath",
+        "GreatHimalaya-RollaBank",
+        "GreatHimalaya-ShiltForest",
+        "GreatHimalaya-RakhundiRidge",
+        "GreatHimalaya-NadaMeadow"
+      ],
+      "walk": "GreatHimalaya-RollaWalk",
+      "reference_photos": [
+        {
+          "date": "2016-06-28",
+          "url": "https://commons.wikimedia.org/wiki/File:Tirthan_River_Rapids.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/e7/Tirthan_River_Rapids.jpg",
+          "sha256": "7102043beccd62046c2608b26a942daccfc703b8ab821a6a6b81e87bc897b30e",
+          "author": "Ankitwadhwa10",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the wet boulders, steep wooded walls and visibly aerated Tirthan channel."
+        },
+        {
+          "date": "2016-06-29",
+          "url": "https://commons.wikimedia.org/wiki/File:TirthanRiver.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b7/TirthanRiver.jpg",
+          "sha256": "5d8bcaaf44dfff036602a34e1f9464119463e227dddd8a5d1ddd085583649688",
+          "author": "Ankitwadhwa10",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare rocky margins, dense mixed valley woodland and gaps above the river."
+        },
+        {
+          "date": "2016-06-07",
+          "url": "https://commons.wikimedia.org/wiki/File:Rakhundi_Top.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/96/Rakhundi_Top.jpg",
+          "sha256": "0de435acc44490d0f7a084ef10a13f4a4d42e7dde47b8427624c029534b80077",
+          "author": "Rah.sin89",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare tussocks, broken exposed rocks and taller slopes around the summit of Rakhundi."
+        },
+        {
+          "date": "2017-04-14",
+          "url": "https://commons.wikimedia.org/wiki/File:Nada_thach.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Nada_thach.jpg",
+          "sha256": "c0fff962ce0fbd31021c8de979bb4e98dc46cd44f0dee4ab4ec58f2ca5b0ed98",
+          "author": "Er.ashu.88",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare sloping meadow, open foreground and the transition into conifers and deciduous crowns at Nada Thach."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1406/",
+        "https://whc.unesco.org/uploads/nominations/1406rev.pdf",
+        "https://greathimalayannationalpark.org/gushaini-to-rakhundi-top-trek/",
+        "https://greathimalayannationalpark.org/biodiveristy/flora-overview/",
+        "https://doi.org/10.6165/tai.2020.65.154",
+        "https://www.openstreetmap.org/node/6549730458",
+        "https://www.openstreetmap.org/node/4252286709"
+      ],
+      "habitat_observations": {
+        "source": "GHNP Management Plan, Tirthan ecological monitoring transect T1 and field GPS table; park flora overview",
+        "closed_canopy_upper_range_m": [
+          3300,
+          3600
+        ],
+        "reference_stations": [
+          {
+            "name": "Rolla",
+            "view": "GreatHimalaya-RollaPath",
+            "published_transect_height_m": 2080
+          },
+          {
+            "name": "Shilt",
+            "view": "GreatHimalaya-ShiltForest",
+            "published_gps_table_height_m": 3059
+          },
+          {
+            "name": "Rakhundi",
+            "view": "GreatHimalaya-RakhundiRidge",
+            "published_transect_height_m": 3750
+          },
+          {
+            "name": "Nada Thach",
+            "view": "GreatHimalaya-NadaMeadow",
+            "published_gps_table_height_m": 3225
+          }
+        ]
+      },
+      "checks": [
+        "Compare river boulders, the channel margin, woods and path continuity through the 8 m Rolla walk.",
+        "Compare lower valley canopy cover with the conifer forest belts and breaks at Shilt.",
+        "Compare meadow height and patchiness at Nada Thach and the relative rock exposure and grassy tussocks at Rakhundi."
+      ],
+      "evidence_gaps": [
+        "The Tirthan photographs do not give camera coordinates. The route and ground-supported bank view use local geometry near Rolla.",
+        "The Shilt station interprets the management-plan GPS table as degrees and decimal minutes. Rakhundi and Nada use the named mapped summit and camp. Photo headings and weather are estimated.",
+        "Published heights differ by station and source. Captures use solved terrain and the field literature supports elevation bands and nearby vegetation, with plot-level cover unresolved."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The Tirthan valley, Shilt forest, Rakhundi ridge and Nada meadow views are pinned. Visual comparison is pending."
+      }
+    },
     {
       "id": "whc-1102",
       "continent": "Asia",
