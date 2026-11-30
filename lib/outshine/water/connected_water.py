@@ -1,0 +1,129 @@
+"""Map-evidenced open inlets into still water."""
+
+from collections import defaultdict
+from dataclasses import dataclass, replace
+
+import numpy as np
+import shapely
+
+WATER_CONTROL_LAYERS = ("landuse", "poi")
+WATER_CONTROLS = frozenset(
+    ("dam", "weir", "lock", "lock_gate", "sluice_gate", "waterfall")
+)
+STILL_WATER = frozenset(("lake", "pond", "reservoir"))
+OPEN_CHANNEL = frozenset(("river", "canal", "stream"))
+CONTACT_GRID_M = 1e-6
+# The inferred inlet can gain at most 0.10 m of head per 100 m from its mouth.
+BACKWATER_GRADE = 0.001
+
+
+def is_water_control(tags):
+    return tags.get("lock") in (True, 1, "1", "yes") or any(
+        tags.get(key) in WATER_CONTROLS
+        for key in ("class", "subclass", "waterway", "man_made", "barrier")
+    )
+
+
+def is_water_feature(name, tags):
+    return name in ("water", "waterway") or is_water_control(tags)
+
+
+def is_open_waterway(tags):
+    no = (None, "", 0, "0", "no")
+    return (
+        tags.get("class") in OPEN_CHANNEL
+        and tags.get("layer") in (None, 0, "0")
+        and all(
+            tags.get(key) in no
+            for key in ("brunnel", "covered", "intermittent", "tunnel")
+        )
+    )
+
+
+@dataclass(frozen=True)
+class InletProfile:
+    origin: np.ndarray
+    metres: np.ndarray
+    mouth: shapely.Geometry
+    rise: float
+
+    def offset(self, lonlat):
+        xy = (lonlat - self.origin) * self.metres
+        distance = shapely.distance(shapely.points(xy), self.mouth)
+        return np.minimum(self.rise, BACKWATER_GRADE * distance)
+
+
+def open_axes(features):
+    groups = defaultdict(list)
+    axes = []
+    for geometry, tags in features:
+        for line in shapely.get_parts(geometry):
+            if line.geom_type != "LineString" or line.length <= CONTACT_GRID_M:
+                continue
+            if "id" in tags:
+                groups[tags["id"]].append(line)
+            else:
+                axes.append(line)
+    for lines in groups.values():
+        if len(lines) == 1:
+            axes.extend(lines)
+        else:
+            parts = shapely.set_precision(lines, CONTACT_GRID_M, mode="pointwise")
+            merged = shapely.line_merge(shapely.multilinestrings(parts), directed=True)
+            axes.extend(shapely.get_parts(merged))
+    return shapely.STRtree(axes)
+
+
+def enters_lake(axis, channel, lake):
+    return channel.covers(shapely.get_point(axis, 0)) and lake.covers(
+        shapely.get_point(axis, -1)
+    )
+
+
+def fit_open_inlets(bodies, waterways, controls, source):
+    if source is None or not waterways:
+        return bodies
+    axes = open_axes(waterways)
+    obstructions = shapely.STRtree(controls)
+    inlets = [
+        i
+        for i, body in enumerate(bodies)
+        if body.water_class in OPEN_CHANNEL and body.control is None
+    ]
+    channels = shapely.STRtree([bodies[i].footprint for i in inlets])
+    mouths = defaultdict(list)
+    for lake in bodies:
+        if lake.water_class not in STILL_WATER or lake.control is not None:
+            continue
+        for row in channels.query(lake.footprint, predicate="intersects"):
+            i = inlets[row]
+            channel = bodies[i]
+            seam = shapely.intersection(
+                lake.footprint.boundary,
+                channel.footprint.boundary,
+                grid_size=CONTACT_GRID_M,
+            )
+            if seam.length <= CONTACT_GRID_M:
+                continue
+            crossings = axes.geometries[axes.query(seam, predicate="crosses")]
+            if not any(
+                enters_lake(axis, channel.footprint, lake.footprint)
+                for axis in crossings
+            ):
+                continue
+            if not len(obstructions.query(channel.footprint, predicate="intersects")):
+                mouths[i].append((lake.level, seam))
+    for i, connections in mouths.items():
+        level = connections[0][0]
+        if any(height != level for height, _ in connections):
+            continue
+        body = bodies[i]
+        mouth = shapely.union_all([seam for _, seam in connections])
+        profile = InletProfile(
+            np.array([source.lon, source.lat]),
+            np.asarray(source.metres),
+            mouth,
+            max(0.0, body.level - level),
+        )
+        bodies[i] = replace(body, level=level, profile=profile)
+    return bodies
