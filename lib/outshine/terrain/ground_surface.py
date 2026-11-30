@@ -17,6 +17,7 @@ ROAD_WIDTH = {
     "minor": 5.5,
     "service": 3.4,
     "busway": 3.4,
+    "raceway": 5.5,
     "track": 2.5,
     "path": 1.8,
 }
