@@ -27,6 +27,7 @@ class BridgeheadRoads:
     trunk: GroundRoadArm
     elevated: shapely.Geometry
     portals: frozenset
+    ground_leads: tuple[GroundRoadArm, ...]
 
 
 def mapped_bridgehead_roads(
@@ -94,7 +95,7 @@ def mapped_bridgehead_roads(
         )
         if set(branch_inputs[0][2][:-1]).intersection(branch_inputs[1][2][:-1]):
             continue
-        arms, elevated = [], []
+        arms, elevated, ground_leads = [], [], []
         for _, ground, nodes in branch_inputs:
             if len(nodes) < 2:
                 break
@@ -104,8 +105,10 @@ def mapped_bridgehead_roads(
             arm_width = carriageway_width(properties)
             xyz = np.asarray([position(node) for node in nodes])
             branch = shapely.LineString(np.vstack((ground.points[::-1], xyz[1:])))
-            arms.append(
-                GroundRoadArm(branch, arm_width, GRADE_LIMITS[properties["class"]])
+            grade = GRADE_LIMITS[properties["class"]]
+            arms.append(GroundRoadArm(branch, arm_width, grade))
+            ground_leads.append(
+                GroundRoadArm(shapely.LineString(ground.points), arm_width, grade)
             )
             elevated.append(route_area(shapely.LineString(xyz), arm_width))
         if len(arms) != 2:
@@ -129,6 +132,7 @@ def mapped_bridgehead_roads(
                 main,
                 shapely.union_all(elevated),
                 frozenset(portal.ground.point for portal, _, _ in branch_inputs),
+                tuple(ground_leads),
             )
         )
     return tuple(heads)

@@ -98,7 +98,17 @@ def _lower_road(road, upper_area, ground, recipe):
     ), crossing
 
 
-def _cut_reservations(source, replaced):
+def _cut_reservations(source, replaced, ground_leads):
+    tolerance = 2e-6
+    leads = [
+        (
+            lead.axis.buffer(tolerance, cap_style="flat"),
+            shapely.Point(lead.axis.coords[-1]),
+            lead.axis.buffer(lead.width),
+            min(lead.width, lead.axis.length) / 2,
+        )
+        for lead in ground_leads
+    ]
     for path in source.road_bridge_graph.paths:
         kind = path.attributes.kind
         if (
@@ -111,7 +121,15 @@ def _cut_reservations(source, replaced):
             *np.asarray([geography(node.point) for node in path.nodes]).T
         )
         tags = dict(path.attributes.tags) | {"class": kind}
-        yield route_area(shapely.LineString(xy), carriageway_width(tags))
+        axis = shapely.LineString(xy)
+        protected = route_area(axis, carriageway_width(tags))
+        for matched, junction, shoulder, minimum in leads:
+            if (
+                axis.dwithin(junction, tolerance)
+                or axis.intersection(matched).length > minimum
+            ):
+                protected = protected.difference(shoulder)
+        yield protected
     yield from (shape for layer, shape, _ in source.features if layer == "building")
 
 
@@ -186,7 +204,10 @@ def fit_bridgehead(source_cache, bank):
         result = fit_stacked_road_profiles(roads, contacts, ground, source)
     if result is None:
         raise ValueError(f"no feasible {bank} bridgehead fit")
-    return result, roads, contacts, ground, source, recipe, lower_sources, crossing
+    protected = shapely.union_all(
+        list(_cut_reservations(source, lower_sources, head.ground_leads))
+    )
+    return result, roads, contacts, ground, recipe, protected, crossing
 
 
 def _deck_bearing(deck, edge, crossing):
@@ -206,17 +227,21 @@ def _deck_bearing(deck, edge, crossing):
 
 
 def fit_ramps(source_cache, bank):
-    surfaces, roads, openings, ground, source, recipe, lower_sources, crossing = (
-        fit_bridgehead(source_cache, bank)
+    surfaces, roads, openings, ground, recipe, protected, crossing = fit_bridgehead(
+        source_cache, bank
     )
-    protected = shapely.union_all(list(_cut_reservations(source, lower_sources)))
     upper, *lower = surfaces
+    ties = shapely.union_all(roads[0].anchors[:-1])
+    at_ground_tie = shapely.dwithin(shapely.points(upper.vertices[:, :2]), ties, 2e-6)
+    ceiling = upper.vertices.copy()
+    ceiling[~at_ground_tie, 2] -= 0.01
     cut = fit_road_cut(
         ground,
         lower,
         reach_m=recipe["shoulder_reach_m"],
         max_grade=SHOULDER_GRADE,
         protected=protected,
+        overhead=Mesh(ceiling, upper.triangles),
     )
     if cut is None:
         raise ValueError("no feasible shared road cut")
