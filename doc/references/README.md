@@ -101,9 +101,11 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   regionalen Rahmen. ESA WorldCover liefert die lokale Landbedeckung. WGSRPD
   verbindet einen Ort mit regionalen Vorkommenskandidaten aus dem WCVP.
   SoilGrids liefert grobe Hinweise auf das mineralische Substrat und organischen
-  Kohlenstoff. Artenmischung, Deckung und Bodenoberfläche brauchen zusätzliche
+  Kohlenstoff. Der ESA-Kachelindex kennzeichnet Gebiete ohne WorldCover-Evidenz,
+  darunter Lord Howe Island. Artenmischung, Deckung und Bodenoberfläche brauchen zusätzliche
   Ortsbelege. [RESOLVE](https://doi.org/10.1093/biosci/bix014) ·
   [ESA WorldCover](https://esa-worldcover.org/en/data-access) ·
+  [ESA-Kachelindex 2021](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/esa_worldcover_grid.geojson) ·
   [WGSRPD](https://github.com/tdwg/wgsrpd) ·
   [WCVP](https://powo.science.kew.org/about-wcvp) ·
   [SoilGrids](https://docs.isric.org/globaldata/soilgrids/)

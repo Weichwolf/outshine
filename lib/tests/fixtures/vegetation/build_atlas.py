@@ -92,6 +92,10 @@ WORLDCOVER = {
     "attribution": "© ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",
     "grid_degrees": 1 / CELLS_PER_DEGREE,
 }
+WORLDCOVER_INDEX = {
+    "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/esa_worldcover_grid.geojson",
+    "sha256": "eeb5074bf182c411b3872b2494f6514401ecd9ba8ba0c353fe282f1e2b822f5b",
+}
 SOILGRID = {
     "url": "https://maps.isric.org/",
     "release": "SoilGrids 2.0, 0–5 cm, mean",
@@ -442,13 +446,20 @@ def extract_shapes(archive, cache):
                     temporary.unlink(missing_ok=True)
 
 
-def worldcover_window(bounds, path, fetch):
+def worldcover_window(bounds, path, fetch, coverage=None):
     west, south, east, north = bounds
     latitude = 3 * floor((south + north) / 6)
     longitude = 3 * floor((west + east) / 6)
     name = f"{'N' if latitude >= 0 else 'S'}{abs(latitude):02d}"
     name += f"{'E' if longitude >= 0 else 'W'}{abs(longitude):03d}"
     uri = f"{WORLDCOVER['url']}ESA_WorldCover_10m_2021_v200_{name}_Map.tif"
+    if coverage is not None and name not in coverage:
+        return np.zeros((TILE_CELLS, TILE_CELLS), dtype="u1"), {
+            "url": uri,
+            "window": bounds,
+            "missing": True,
+            "coverage_index": WORLDCOVER_INDEX,
+        }
     if fetch and not path.is_file():
         with (
             rasterio.Env(
@@ -477,6 +488,18 @@ def worldcover_window(bounds, path, fetch):
         "window": bounds,
         "pixel_sha256": hashlib.sha256(payload).hexdigest(),
     }
+
+
+def worldcover_coverage(cache, keys, fetch):
+    if all((cache / f"{tile_name(key)}-cover.u8").is_file() for key in keys):
+        return None
+    path = pinned_source(
+        cache, "esa-worldcover-2021-grid.geojson", WORLDCOVER_INDEX, fetch
+    )
+    return frozenset(
+        feature["properties"]["ll_tile"]
+        for feature in json.loads(path.read_bytes())["features"]
+    )
 
 
 def soil_window(bounds, layer, path, fetch, *, webdav=True):
@@ -1384,11 +1407,14 @@ def build_tile(
     observations,
     geology,
     vrt_layers=SOIL_LAYERS,
+    worldcover_index=None,
 ):
     name = tile_name(key)
     bounds = tile_bounds(key)
     extent = box(*bounds)
-    cover, worldcover = worldcover_window(bounds, cache / f"{name}-cover.u8", fetch)
+    cover, worldcover = worldcover_window(
+        bounds, cache / f"{name}-cover.u8", fetch, worldcover_index
+    )
     botanical_polygons = [
         (polygon.intersection(extent), index)
         for index, polygon in botanical
@@ -1586,6 +1612,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology_sources.update(paracas_sources)
     rock_outcrops, outcrop_sources = letterfrack_outcrops(cache, output, keys, fetch)
     sand_deposits.extend(wadi_deposits)
+    worldcover_index = worldcover_coverage(cache, keys, fetch)
     with ThreadPoolExecutor(max_workers=6) as pool:
         tiles = dict(
             pool.map(
@@ -1600,6 +1627,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
                     observations,
                     geology,
                     pinned_vrt_layers(pinned, key),
+                    worldcover_index,
                 ),
                 keys,
             )

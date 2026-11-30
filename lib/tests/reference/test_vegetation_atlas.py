@@ -5,6 +5,7 @@ import unittest
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -23,12 +24,32 @@ from outshine.vegetation.atlas import (
     tile_name,
 )
 from outshine.vegetation.species_catalog import species_catalog_digest
+from rasterio.errors import RasterioIOError
 from shapely.geometry import Point, box
 
-from lib.tests.fixtures.vegetation.build_atlas import wadi_surfaces
+from lib.tests.fixtures.vegetation.build_atlas import wadi_surfaces, worldcover_window
 
 
 class VegetationAtlasTest(unittest.TestCase):
+    def test_worldcover_absence_uses_the_release_index(self):
+        tile, _ = grid_cell(-31.519024, 159.065629)
+        bounds = tile_bounds(tile)
+        with tempfile.TemporaryDirectory() as directory:
+            window = Path(directory) / "window.u8"
+            with patch("rasterio.open", side_effect=RasterioIOError("missing")) as reader:
+                for fetch in (False, True):
+                    cover, receipt = worldcover_window(
+                        bounds, window, fetch, coverage={"S30E153"}
+                    )
+                    self.assertEqual(cover.shape, (TILE_CELLS, TILE_CELLS))
+                    self.assertFalse(cover.any())
+                    self.assertTrue(receipt["missing"])
+                    self.assertTrue(receipt["coverage_index"]["sha256"])
+                    self.assertFalse(window.exists())
+                reader.assert_not_called()
+                with self.assertRaises(RasterioIOError):
+                    worldcover_window(bounds, window, True, coverage={"S33E159"})
+
     def test_volcanic_forms_respect_contact_and_open_cover(self):
         axis = np.arange(72) - 36
         x, y = np.meshgrid(axis, axis)
