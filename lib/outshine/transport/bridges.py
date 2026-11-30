@@ -230,7 +230,10 @@ def edge_guards(
     all_edges=False,
     join_corners=False,
     section_length=None,
+    side_mounted=False,
 ):
+    if side_mounted:
+        polygon = shapely.orient_polygons(polygon)
     rails = guard_segments(
         polygon,
         None if all_edges else span.direction,
@@ -260,30 +263,43 @@ def edge_guards(
         length = np.linalg.norm(delta)
         if length < (1e-6 if join_corners else 0.16):
             continue
-        inset = (
-            0.0
-            if join_corners
-            else np.array([-delta[1], delta[0]]) * (GUARD_INSET_M / length)
-        )
+        along = delta / length
+        outward = np.array([along[1], -along[0]])
+        inset = 0.0 if join_corners or side_mounted else -GUARD_INSET_M * outward
         start, end = a + inset, b + inset
+        bar = shapely.LineString([start, end]).buffer(
+            -0.032 if side_mounted else 0.032,
+            cap_style="flat",
+            single_sided=side_mounted,
+        )
+        if side_mounted:
+            bar = bar.difference(polygon)
         for rise in (0.55, 1.05):
-            bar = shapely.LineString([start, end]).buffer(0.032, cap_style="flat")
-            slab(
-                meshes,
-                "bridge metal",
-                bar,
-                lambda xy, h=rise: height(xy) + h,
-                0.065,
-            )
+            for strip in polygons(bar):
+                slab(
+                    meshes,
+                    "bridge metal",
+                    strip,
+                    lambda xy, h=rise: height(xy) + h,
+                    0.065,
+                )
         divisions = max(1, int(np.ceil(length / 1.8)))
         for x, y in np.linspace(start, end, divisions + 1):
             if join_corners:
                 if (x, y) in posts:
                     continue
                 posts.add((x, y))
-            post = shapely.box(x - 0.036, y - 0.036, x + 0.036, y + 0.036)
-            depth = 1.15 if steps is not None else 1.05
-            slab(meshes, "bridge metal", post, lambda xy: height(xy) + 1.05, depth)
+            if side_mounted:
+                seat = np.array([x, y]) + np.array([[-0.036], [0.036]]) * along
+                outer = seat + 0.036 * outward
+                post = shapely.Polygon(np.vstack((seat, outer[::-1]))).difference(
+                    polygon
+                )
+            else:
+                post = shapely.box(x - 0.036, y - 0.036, x + 0.036, y + 0.036)
+            depth = 1.21 if side_mounted else 1.15 if steps is not None else 1.05
+            for base in polygons(post):
+                slab(meshes, "bridge metal", base, lambda xy: height(xy) + 1.05, depth)
 
 
 def edge_girders(meshes, polygon, span, openings):
@@ -863,32 +879,31 @@ def draw_water_crossings(
             access = (*access, *deck_contacts.get(crossing.outline_id, ()))
         if crossing.bank_contact is not None:
             access = (*access, crossing.bank_contact)
-        if (
-            crossing.steps is not None
-            or crossing.cantilever is not None
-            or crossing.axis is not None
-            or opens_deck_side(access, span)
-            or not draw_open_truss(meshes, footprint, span)
-        ):
-            guard_outline = (
-                footprint
-                if crossing.cantilever is None
-                else shapely.orient_polygons(
-                    cantilever_deck_outline(span, crossing.cantilever)
-                )
+        side_truss = (
+            crossing.steps is None
+            and crossing.cantilever is None
+            and crossing.axis is None
+            and not opens_deck_side(access, span)
+            and draw_open_truss(meshes, footprint, span)
+        )
+        guard_outline = footprint
+        if crossing.cantilever is not None:
+            guard_outline = shapely.orient_polygons(
+                cantilever_deck_outline(span, crossing.cantilever)
             )
             if limits is not None:
                 guard_outline = guard_outline.intersection(limits)
-            edge_guards(
-                meshes,
-                guard_outline,
-                span,
-                access,
-                water=water if crossing.cantilever is None else None,
-                carriageway=pavement,
-                steps=crossing.steps,
-                all_edges=limits is not None,
-            )
+        edge_guards(
+            meshes,
+            guard_outline,
+            span,
+            access,
+            water=water if crossing.cantilever is None else None,
+            carriageway=pavement,
+            steps=crossing.steps,
+            all_edges=limits is not None,
+            side_mounted=side_truss,
+        )
         if crossing.steps is not None:
             covered[crossing.layer].append(footprint)
             continue
