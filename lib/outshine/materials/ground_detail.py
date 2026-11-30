@@ -65,7 +65,13 @@ from outshine.terrain.sandstone import (
     WADI_SANDSTONE_BLOCK,
     WADI_SANDSTONE_DETAIL,
 )
-from outshine.terrain.stone_cover import SHORE_STONE_BASES, STONE_COVER
+from outshine.terrain.stone_cover import (
+    RUNOFF_DROP_M,
+    RUNOFF_WIDTH_M,
+    SHORE_STONE_BASES,
+    STONE_COVER,
+    WALL_RUNOFF,
+)
 from outshine.terrain.volcanic import (
     BASALT_BANK,
     BASALT_BANK_BASES,
@@ -632,6 +638,28 @@ def stone_colonies(rng, fine, grain, joints=0.0, relief=0.0):
     return moss, lichen, areoles, shoots, height
 
 
+def wall_runoff():
+    """Bake irregular, gravity-aligned mineral streaks fading below the crest."""
+    rng = np.random.default_rng(0x5CB721)
+    x = (np.arange(SIZE)[None, :] + 0.5) * RUNOFF_WIDTH_M / SIZE
+    drop = (np.arange(SIZE)[:, None] + 0.5) * RUNOFF_DROP_M / SIZE
+    stain = np.zeros((SIZE, SIZE))
+    for _ in range(38):
+        centre = rng.uniform(0, RUNOFF_WIDTH_M)
+        width = rng.uniform(0.034, 0.34)
+        length = rng.uniform(0.25, 4.4)
+        darkness = rng.uniform(0.15, 0.88)
+        wander = rng.uniform(0.008, 0.075) * np.sin(drop * 1.8 + rng.uniform(0, 6.28))
+        offset = (x - centre + wander + RUNOFF_WIDTH_M / 2) % RUNOFF_WIDTH_M
+        offset -= RUNOFF_WIDTH_M / 2
+        taper = width * np.clip(1.1 - 0.67 * drop / length, 0.30, 1)
+        reach = np.clip((length - drop) / (0.16 + 0.26 * length), 0, 1)
+        stroke = np.exp(-((offset / taper) ** 2))
+        stain = np.maximum(stain, darkness * reach * stroke)
+    grain = np.clip(0.88 + 0.15 * noise(rng, (15, 2.2)), 0.45, 1)
+    return np.repeat((stain * grain).astype("f4")[..., None], 4, axis=-1)
+
+
 def jointed_basalt(rng, fine, grain, patches):
     joints = weathered_joints(rng, fine, (((48, 11), 1.0), ((14, 37), 0.64)))
     relief = np.tanh(0.80 * noise(rng, (23, 39)) + 0.42 * noise(rng, 10))
@@ -835,6 +863,8 @@ def weathered_sandstone(rng, fine, grain):
 
 @cache
 def ground_detail(name):
+    if name == WALL_RUNOFF:
+        return wall_runoff()
     materials = (
         "asphalt",
         "stone",

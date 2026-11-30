@@ -15,6 +15,28 @@ SHORE_STONE_SURFACES = {
     name: f"{name} with shore colonization" for name in SHORE_STONE_SUSCEPTIBILITY
 }
 SHORE_STONE_BASES = {mixed: base for base, mixed in SHORE_STONE_SURFACES.items()}
+RETAINING_RUNOFF_SURFACE = SHORE_STONE_SURFACES["retaining wall"]
+WALL_RUNOFF = "wall runoff"
+RUNOFF_WIDTH_M = 18.4
+RUNOFF_DROP_M = 4.8
+RUNOFF_WAVE_M = 7.3
+RUNOFF_WARP_M = 0.92
+
+
+def wall_runoff_drop(vertices, faces):
+    """Recover the exposed fall below the upper end of each vertical mesh edge."""
+    points = np.asarray(vertices)
+    faces = np.asarray(faces)
+    edges = np.stack((faces, np.roll(faces, -1, axis=1)), axis=-1).reshape(-1, 2)
+    a, b = points[edges].transpose(1, 0, 2)
+    upright = (np.linalg.norm(a[:, :2] - b[:, :2], axis=1) < 1e-5) & (
+        np.abs(a[:, 2] - b[:, 2]) > 1e-3
+    )
+    crest = np.full(len(points), -np.inf)
+    np.maximum.at(
+        crest, edges[upright].ravel(), np.repeat(np.maximum(a[upright, 2], b[upright, 2]), 2)
+    )
+    return np.where(np.isfinite(crest), crest - points[:, 2], RUNOFF_DROP_M).astype("f4")
 
 
 def shore_stone_weights(shore, source, vertices, susceptibility):

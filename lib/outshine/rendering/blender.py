@@ -127,7 +127,16 @@ from outshine.terrain.sandstone import (
     bedding_phase,
     bedding_projection,
 )
-from outshine.terrain.stone_cover import STONE_COVER
+from outshine.terrain.stone_cover import (
+    RETAINING_RUNOFF_SURFACE,
+    RUNOFF_DROP_M,
+    RUNOFF_WARP_M,
+    RUNOFF_WAVE_M,
+    RUNOFF_WIDTH_M,
+    STONE_COVER,
+    WALL_RUNOFF,
+    wall_runoff_drop,
+)
 from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
@@ -226,7 +235,7 @@ def bedding_height(nodes, link, position, gradient, datum):
     return height
 
 
-def detail_texels(material, name):
+def material_detail_image(name):
     image_name = f"Outshine detail {name}"
     image = bpy.data.images.get(image_name)
     if image is None:
@@ -238,6 +247,11 @@ def detail_texels(material, name):
         image.colorspace_settings.name = "Non-Color"
         image.alpha_mode = "CHANNEL_PACKED"
         image.pixels.foreach_set(pixels.ravel())
+    return image
+
+
+def detail_texels(material, name):
+    image = material_detail_image(name)
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
     position = nodes.new("ShaderNodeNewGeometry").outputs["Position"]
@@ -452,6 +466,76 @@ def blend_ground(material, target, colour, roughness, height):
     return (*properties, edge.outputs[0])
 
 
+def wall_runoff_tint(material, reflectance):
+    nodes = material.node_tree.nodes
+    link = material.node_tree.links.new
+    geometry = nodes.new("ShaderNodeNewGeometry")
+    domain = bpy.data.node_groups.get(DETAIL_DOMAIN)
+    scale = domain["scale"] if domain else (1, 1, 1)
+    origin = domain["origin"] if domain else (0, 0, 0)
+    position = geometry.outputs["Position"]
+    horizontal = nodes.new("ShaderNodeVectorMath")
+    horizontal.operation = "MULTIPLY_ADD"
+    horizontal.inputs[1].default_value = tuple(np.asarray(scale) / RUNOFF_WIDTH_M)
+    horizontal.inputs[2].default_value = tuple(np.remainder(origin, RUNOFF_WIDTH_M) / RUNOFF_WIDTH_M)
+    link(position, horizontal.inputs[0])
+    wave = nodes.new("ShaderNodeVectorMath")
+    wave.operation = "MULTIPLY_ADD"
+    wave.inputs[1].default_value = tuple(np.asarray(scale) / RUNOFF_WAVE_M)
+    wave.inputs[2].default_value = tuple(
+        np.remainder(np.asarray(origin) / RUNOFF_WAVE_M, 2 * np.pi)
+    )
+    link(position, wave.inputs[0])
+    phase = nodes.new("ShaderNodeVectorMath")
+    phase.operation = "SINE"
+    link(wave.outputs[0], phase.inputs[0])
+    anchor = nodes.new("ShaderNodeVectorMath")
+    anchor.operation = "MULTIPLY_ADD"
+    anchor.inputs[1].default_value = (RUNOFF_WARP_M / RUNOFF_WIDTH_M,) * 3
+    link(phase.outputs[0], anchor.inputs[0])
+    link(horizontal.outputs[0], anchor.inputs[2])
+    xy = nodes.new("ShaderNodeSeparateXYZ")
+    link(anchor.outputs[0], xy.inputs[0])
+    attr = nodes.new("ShaderNodeAttribute")
+    attr.attribute_name = "wall runoff drop"
+    drop = nodes.new("ShaderNodeMapRange")
+    drop.inputs["From Max"].default_value = RUNOFF_DROP_M
+    drop.inputs["To Min"].default_value = 0.001
+    drop.inputs["To Max"].default_value = 0.999
+    link(attr.outputs["Fac"], drop.inputs["Value"])
+    section = nodes.new("ShaderNodeCombineXYZ")
+    link(xy.outputs["X"], section.inputs["X"])
+    link(xy.outputs["Y"], section.inputs["Y"])
+    link(drop.outputs[0], section.inputs["Z"])
+    sampler = nodes.new("ShaderNodeTexImage")
+    sampler.image = material_detail_image(WALL_RUNOFF)
+    sampler.projection = "BOX"
+    link(section.outputs[0], sampler.inputs["Vector"])
+    axis = nodes.new("ShaderNodeSeparateXYZ")
+    link(geometry.outputs["True Normal"], axis.inputs[0])
+    up = nodes.new("ShaderNodeMath")
+    up.operation = "ABSOLUTE"
+    link(axis.outputs["Z"], up.inputs[0])
+    vertical = nodes.new("ShaderNodeMath")
+    vertical.operation = "LESS_THAN"
+    vertical.inputs[1].default_value = 0.25
+    link(up.outputs[0], vertical.inputs[0])
+    stain = nodes.new("ShaderNodeMath")
+    stain.operation = "MULTIPLY"
+    link(vertical.outputs[0], stain.inputs[0])
+    link(sampler.outputs["Color"], stain.inputs[1])
+    response = nodes.new("ShaderNodeMath")
+    response.operation = "MULTIPLY_ADD"
+    response.inputs[1].default_value = -0.70
+    response.inputs[2].default_value = 1.0
+    link(stain.outputs[0], response.inputs[0])
+    colour = nodes.new("ShaderNodeVectorMath")
+    colour.operation = "SCALE"
+    link(reflectance, colour.inputs[0])
+    link(response.outputs[0], colour.inputs["Scale"])
+    return colour.outputs[0]
+
+
 def apply_detail(material, bsdf, name, colour, base_roughness, ground_target, surface):
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
@@ -465,6 +549,8 @@ def apply_detail(material, bsdf, name, colour, base_roughness, ground_target, su
         reflectance, roughness, height, _ = detail_nodes(
             material, name, colour, surface
         )
+    if surface == RETAINING_RUNOFF_SURFACE:
+        reflectance = wall_runoff_tint(material, reflectance)
     if ground_target is not None:
         reflectance, roughness, height, coverage = blend_ground(
             material, ground_target, reflectance, roughness, height
@@ -814,6 +900,10 @@ def upload(
         data = ground_blend[used] if array_mesh else ground_blend
         attribute = mesh.attributes.new("ground blend", "FLOAT", "POINT")
         attribute.data.foreach_set("value", data)
+    if name == RETAINING_RUNOFF_SURFACE and len(faces):
+        fall = wall_runoff_drop(vertices, faces)
+        attribute = mesh.attributes.new("wall runoff drop", "FLOAT", "POINT")
+        attribute.data.foreach_set("value", fall[used] if array_mesh else fall)
     if smooth:
         mesh.polygons.foreach_set("use_smooth", np.ones(len(mesh.polygons), dtype=bool))
     mesh.update()

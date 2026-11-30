@@ -25,6 +25,11 @@ uniform bool planarDetail;
 uniform bool hasGroundBlend;
 uniform bool surfaceColonization;
 uniform sampler2D overlayMap;
+uniform bool hasWallRunoff;
+uniform vec2 wallRunoffSpan;
+uniform vec2 wallRunoffOffset;
+uniform vec2 wallRunoffWave;
+uniform vec2 wallRunoffPhase;
 uniform sampler2D shoreMap;
 uniform vec3 overlayColour;
 uniform float overlayRoughness;
@@ -106,6 +111,7 @@ uniform float nearShadowWidth;
 in vec3 point;
 in vec3 smoothNormal;
 in float blendWeight;
+in float wallDrop;
 flat in vec2 rotation;
 out vec4 colour;
 uniform vec3 eye;
@@ -454,6 +460,14 @@ void main(){
       material.rgb*=fine.r*(1.68+.64*macro)*mix(vec3(1.),detailTint,fine.a);
       material.a=fine.g;
       height = (fine.b-.5) * detailScale.z;
+    }
+    if (hasWallRunoff && abs(geometricNormal.z) < .25 && wallDrop < wallRunoffSpan.y) {
+      vec2 metric = point.xy * detailFrameScale.xy;
+      vec2 warp = wallRunoffWave.y * sin(metric / wallRunoffWave.x + wallRunoffPhase);
+      vec2 anchor = (metric + wallRunoffOffset + warp) / wallRunoffSpan.x;
+      vec3 section = vec3(anchor, clamp(wallDrop / wallRunoffSpan.y, .001, .999));
+      float stain = texture(shoreMap, detailCoordinates(geometricNormal, section)).r;
+      material.rgb *= 1. - .70 * stain;
     }
     if (hasGroundBlend) {
       vec3 overlayPoint=overlayVaried ? variedDetailPosition(1.,fineWavePhase,overlayFineOffset) : point;
