@@ -1224,7 +1224,69 @@
     },
     {"id": "whc-551", "continent": "Oceania", "partition": "holdout", "stratum": "Very wet temperate forest and glacial terrain", "name": "Te Wahipounamu – South West New Zealand", "countries": ["NZ"], "latitude": -45.03602778, "longitude": 167.3196111, "source_id": "551"},
     {"id": "whc-854", "continent": "Oceania", "partition": "holdout", "stratum": "Tropical island rainforest and freshwater lake margin", "name": "East Rennell", "countries": ["SB"], "latitude": -11.68333, "longitude": 160.33333, "source_id": "854"},
-    {"id": "whc-145", "continent": "South America", "partition": "holdout", "stratum": "Glacial foreland and southern beech forest", "name": "Los Glaciares National Park", "countries": ["AR"], "latitude": -50.0, "longitude": -73.24944, "source_id": "145"},
+    {
+      "id": "whc-145",
+      "continent": "South America",
+      "partition": "holdout",
+      "stratum": "Glacial foreland and southern beech forest",
+      "name": "Los Glaciares National Park",
+      "countries": [
+        "AR"
+      ],
+      "latitude": -50.0,
+      "longitude": -73.24944,
+      "source_id": "145",
+      "capture": "holdout/capri.json",
+      "views": [
+        "Capri-Shore",
+        "Capri-Trail",
+        "Capri-TrailStep"
+      ],
+      "walk": "Capri-TrailWalk",
+      "reference_photos": [
+        {
+          "date": "2016-02-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Laguna_Capri_-_panoramio.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/8a/Laguna_Capri_-_panoramio.jpg",
+          "sha256": "7237d469590a808c4d258473c4ff151997ae8b7b11ad698b01d23dd4ffc76e1f",
+          "author": "Martin Cígler",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare the cobble foreshore, low woody margin, water surface and abrupt forest edge.",
+          "camera": {
+            "latitude": -49.303617,
+            "longitude": -72.928517
+          }
+        },
+        {
+          "date": "2010-02-23",
+          "url": "https://commons.wikimedia.org/wiki/File:Fitz_Roy_group_-_Laguna_Capri_-_01.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/Fitz_Roy_group_-_Laguna_Capri_-_01.JPG",
+          "sha256": "401f7a8275bf76db87f4ec698f1f57bd62bf1c0e45cff98575a07c2c2ad75855",
+          "author": "Gagea",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare the wooded lower hillslopes and abrupt upper vegetation limit across the lake.",
+          "reported_camera": {
+            "latitude": -49.304269,
+            "longitude": -72.927544
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/145/",
+        "https://www.argentina.gob.ar/parquesnacionales/patagonia-austral/parque-nacional-los-glaciares/ficha-del-area-protegida",
+        "https://doi.org/10.21425/fob.17.140606.figure1"
+      ],
+      "checks": [
+        "Look for the rocky foreshore, low shore foliage and patchy southern beech woodland at the mapped lake and trail.",
+        "Advance 7.2 m along the mapped public trail above the shore and check continuous solved foot support.",
+        "Compare the rendered lake surface and terrain transition at the geotagged shoreline."
+      ],
+      "evidence_gaps": [
+        "The main shore view uses the published position and GPS UTC stamp with estimated camera angles and cloud cover.",
+        "The second photograph provides a regional view across the same lake. Its reported camera is about 72 m from the mapped water boundary in the pinned source.",
+        "The trail uses the centreline tagged foot=yes near the shore photo. The model uses an inferred lake level. Shore grain, waves and vegetation placement are qualitative comparisons."
+      ]
+    },
     {
       "id": "whc-937",
       "continent": "South America",
@@ -1317,7 +1379,92 @@
     {"id": "whc-999", "continent": "South America", "partition": "holdout", "stratum": "Subtropical floodplain and riparian cover", "name": "Pantanal Conservation Area", "countries": ["BR"], "latitude": -17.656, "longitude": -57.359, "source_id": "999"},
     {"id": "whc-892", "continent": "South America", "partition": "holdout", "stratum": "Tropical Atlantic forest", "name": "Discovery Coast Atlantic Forest Reserves", "countries": ["BR"], "latitude": -17.043581219225, "longitude": -39.42168815205, "source_id": "892"},
     {"id": "whc-1017", "continent": "South America", "partition": "holdout", "stratum": "Humid lowland tropical forest and granite outcrops", "name": "Central Suriname Nature Reserve", "countries": ["SR"], "latitude": 4.0, "longitude": -56.5, "source_id": "1017"},
-    {"id": "whc-333", "continent": "South America", "partition": "holdout", "stratum": "Tropical alpine grassland and glacial terrain", "name": "Huascarán National Park", "countries": ["PE"], "latitude": -9.33333, "longitude": -77.4, "source_id": "333"},
+    {
+      "id": "whc-333",
+      "continent": "South America",
+      "partition": "holdout",
+      "stratum": "Tropical alpine grassland and glacial terrain",
+      "name": "Huascarán National Park",
+      "countries": [
+        "PE"
+      ],
+      "latitude": -9.33333,
+      "longitude": -77.4,
+      "source_id": "333",
+      "capture": "holdout/llanganuco.json",
+      "views": [
+        "Llanganuco-Shore",
+        "Llanganuco-Road",
+        "Llanganuco-RoadStep",
+        "Llanganuco-Above",
+        "Llanganuco-Below"
+      ],
+      "reference_photos": [
+        {
+          "date": "2019-03-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Lagunas_Llanganuco-nX-1.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/5a/Lagunas_Llanganuco-nX-1.jpg",
+          "sha256": "3e722da609aeba0217a778cda0f2dc102894b5a718e9d584e3633cd610abb780",
+          "author": "PsamatheM",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare glacial lake colour, shoreline graminoids, woody cover and the steep rock around the lake.",
+          "camera": {
+            "latitude": -9.071877,
+            "longitude": -77.643763
+          }
+        },
+        {
+          "date": "2019-03-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Lagunas_Llanganuco-nX-4.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d0/Lagunas_Llanganuco-nX-4.jpg",
+          "sha256": "147b0e4dc052af26862d3ec2daa5ec127b3f0d432a528dd49f946802a4a9485a",
+          "author": "PsamatheM",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare low shoreline vegetation, leaning branches and continuity along the narrow shore.",
+          "reported_camera": {
+            "latitude": -9.071732,
+            "longitude": -77.643928
+          }
+        },
+        {
+          "date": "2017-07-23",
+          "url": "https://commons.wikimedia.org/wiki/File:Que%C3%B1ual_en_la_laguna_de_Llanganuco.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/dd/Que%C3%B1ual_en_la_laguna_de_Llanganuco.jpg",
+          "sha256": "8613d3a59a5231a337b52e0aed426c9db308eba11cf9a1d82431b3f276928b7e",
+          "author": "Chasquido breve",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the peeling orange-brown bark and branching form of native queñual.",
+          "reported_camera": {
+            "latitude": -9.071711,
+            "longitude": -77.644088
+          }
+        },
+        {
+          "date": "2024-07-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Laguna_Chinancocha_Llanganuco_Huascaran.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/8c/Laguna_Chinancocha_Llanganuco_Huascaran.jpg",
+          "sha256": "d11e480227a3ef732ecc7274725dd71c148ba257adbb301b16c694c695827c84",
+          "author": "Dardanadardana",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the broad low foliage and rock transition of the shore near the reported tarwi plants."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/333/",
+        "https://visitaareasnaturales.sernanp.gob.pe/anps/parque-nacional-huascaran/",
+        "https://consultasenlinea.mincetur.gob.pe/fichaInventario/index.aspx?cod_Ficha=566"
+      ],
+      "checks": [
+        "Compare lake hue, shore herbs, queñual form and rocky slopes at Chinancocha against the dated shore photographs.",
+        "Check the solved unpaved road support and the material contact during a 7.2 m camera advance above the shore.",
+        "Check the interface from opposite vertical sides at the same lake station. Treat the below-water view as a renderer diagnostic."
+      ],
+      "evidence_gaps": [
+        "The shoreline camera uses the published position and GPS UTC stamp. Heading, pitch, eye offset and cloud cover are approximations.",
+        "The nearby road cameras and the water pair use separate comparison positions. The two water cameras are 0.75 m above and below the inferred surface at the same location.",
+        "The official inventory describes turquoise glacial water and queñual shore forest. Site-specific nearshore bathymetry, a geodetic gauge, Secchi depth and dated underwater imagery are unavailable. The bed and optical inputs in the render are inferred."
+      ]
+    },
     {
       "id": "whc-274",
       "continent": "South America",

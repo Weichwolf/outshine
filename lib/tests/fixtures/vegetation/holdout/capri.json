@@ -1,0 +1,45 @@
+{
+  "seed": 2083,
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "capri-sources.json",
+  "utc": "2016-02-15T14:07:15Z",
+  "places": [
+    {
+      "id": "Capri-Shore",
+      "latitude": -49.303617,
+      "longitude": -72.928517,
+      "heading_deg": 252,
+      "pitch_deg": -6,
+      "support": "ground"
+    },
+    {
+      "id": "Capri-Trail",
+      "latitude": -49.303598526,
+      "longitude": -72.928495089,
+      "heading_deg": 306,
+      "pitch_deg": -7,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Capri-TrailStep",
+      "latitude": -49.303552499,
+      "longitude": -72.928562809,
+      "heading_deg": 306,
+      "pitch_deg": -7,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Capri-TrailWalk": {
+      "origin": "Capri-Trail",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

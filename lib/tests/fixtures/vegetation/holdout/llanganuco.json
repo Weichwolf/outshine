@@ -1,0 +1,51 @@
+{
+  "seed": 2083,
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "llanganuco-sources.json",
+  "utc": "2019-03-03T14:26:59Z",
+  "places": [
+    {
+      "id": "Llanganuco-Shore",
+      "latitude": -9.071877,
+      "longitude": -77.643763,
+      "heading_deg": 215,
+      "pitch_deg": -3,
+      "support": "ground"
+    },
+    {
+      "id": "Llanganuco-Road",
+      "latitude": -9.071743253,
+      "longitude": -77.644090015,
+      "heading_deg": 238,
+      "pitch_deg": -7,
+      "support": "road"
+    },
+    {
+      "id": "Llanganuco-RoadStep",
+      "latitude": -9.071739219,
+      "longitude": -77.644155381,
+      "heading_deg": 238,
+      "pitch_deg": -7,
+      "support": "road"
+    },
+    {
+      "id": "Llanganuco-Above",
+      "latitude": -9.072043493512165,
+      "longitude": -77.64383399238773,
+      "heading_deg": 215,
+      "pitch_deg": -14,
+      "water_eye_offset_m": 0.75
+    },
+    {
+      "id": "Llanganuco-Below",
+      "latitude": -9.072043493512165,
+      "longitude": -77.64383399238773,
+      "heading_deg": 215,
+      "pitch_deg": -14,
+      "water_eye_offset_m": -0.75
+    }
+  ]
+}
