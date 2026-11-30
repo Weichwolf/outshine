@@ -169,6 +169,12 @@ supports larger angular fragments than general basalt.
 [Inferno Cone GRI](https://irma.nps.gov/DataStore/Reference/Profile/2306759) ·
 [INEGI H1201](https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/geografia/tematicas/Geologia_hist/1_250_000/702825675424_s.zip)
 
+The two Idaho captures also use `CRMO-VMI` plant communities from the 2009
+NPS release based on 2007 aerial imagery. These units distinguish limber pine
+and antelope bitterbrush stands from barren cinders. Individual plants are
+placed procedurally on solved ground between mapped routes and loose blocks.
+[NPS vegetation inventory](https://irma.nps.gov/DataStore/Reference/Profile/2233271)
+
 `shore-substrates.json` associates a mapped water body with documented
 mineral shore material. The reference uses the solved shoreline contact for
 moisture, deposits and the adjacent plant exclusion.

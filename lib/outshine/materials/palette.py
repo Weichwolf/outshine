@@ -103,6 +103,10 @@ SURFACES = {
     "blackbrush leaves": ((0.103, 0.123, 0.074), 0.86),
     "pinyon bark": ((0.126, 0.101, 0.076), 0.93),
     "pinyon needles": ((0.098, 0.144, 0.060), 0.76),
+    "limber pine bark": ((0.150, 0.135, 0.116), 0.91),
+    "limber pine needles": ((0.072, 0.136, 0.063), 0.73),
+    "bitterbrush wood": ((0.156, 0.121, 0.096), 0.92),
+    "bitterbrush leaves": ((0.119, 0.163, 0.086), 0.84),
     "muller oak bark": ((0.110, 0.101, 0.085), 0.90),
     "muller oak leaves": ((0.112, 0.154, 0.083), 0.82),
     "foliage": ((0.095, 0.205, 0.044), 0.52),
@@ -288,6 +292,7 @@ SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
 METALLIC = {"rail head": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
+BACKFACE_REFLECTANCE["bitterbrush leaves"] = (0.225, 0.252, 0.196)
 BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
 GROUND_BLENDS = {
     SAND_RUT_MATERIALS["sand"]: SAND_WHEEL_WEAR,
@@ -362,6 +367,8 @@ DIFFUSE_TRANSMISSION = {
     "saltbush leaves": 0.16,
     "blackbrush leaves": 0.19,
     "pinyon needles": 0.16,
+    "limber pine needles": 0.16,
+    "bitterbrush leaves": 0.17,
     "muller oak leaves": 0.13,
     "grass blades": 0.34,
     "grass pale blades": 0.34,

@@ -49,6 +49,10 @@ class SpeciesCatalogTests(unittest.TestCase):
         old = load_species_catalog(prior)
         current = load_species_catalog(species_catalog_digest())
         self.assertNotIn("Haloxylon persicum", old.aliases)
+        old_woodland = load_species_catalog(
+            "97076c82c1605bcb19a4023de8120cebbbe9b083a0d4691f9bd7a734078cd705"
+        )
+        self.assertNotIn("Pinus flexilis", old_woodland.aliases)
         self.assertEqual(old.candidate_ids(("NTA",)), current.candidate_ids(("NTA",)))
         with self.assertRaisesRegex(ValueError, "matching species catalogue"):
             load_species_catalog("0" * 64)
@@ -98,8 +102,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 48)
-        self.assertEqual(len(catalog.aliases), 50)
+        self.assertEqual(len(catalog.records), 50)
+        self.assertEqual(len(catalog.aliases), 52)
         self.assertEqual(
             catalog.aliases["Acacia tortilis"], catalog.aliases["Vachellia tortilis"]
         )
@@ -122,6 +126,8 @@ class SpeciesCatalogTests(unittest.TestCase):
             ("Rhus trilobata", "NWM"),
             ("Sporobolus airoides", "NWM"),
             ("Yucca elata", "NWM"),
+            ("Pinus flexilis", "IDA"),
+            ("Purshia tridentata", "IDA"),
         ):
             self.assertIn(catalog.aliases[name], catalog.candidate_ids((region,)))
         self.assertNotIn(

@@ -2423,11 +2423,13 @@
       ],
       "habitat_references": [
         "https://irma.nps.gov/DataStore/Reference/Profile/2306759",
+        "https://irma.nps.gov/DataStore/Reference/Profile/2233271",
         "https://www.nps.gov/places/inferno-cone.htm",
         "https://www.nps.gov/articles/nps-geodiversity-atlas-craters-of-the-moon-national-monument-preserve-idaho.htm"
       ],
       "checks": [
         "Compare loose dark cinders and the compacted hiking surface at two uphill stations 7.2 m apart.",
+        "Keep the approach in mapped barren cinders open and check the sparse woodland visible beyond its boundary.",
         "Compare the transition from mapped cinder cone to the separate lava flows and paved road from the summit."
       ],
       "evidence_gaps": [
@@ -2475,15 +2477,18 @@
       "habitat_references": [
         "https://www.nps.gov/thingstodo/hike-devils-orchard.htm",
         "https://irma.nps.gov/DataStore/Reference/Profile/2306759",
+        "https://irma.nps.gov/DataStore/Reference/Profile/2233271",
         "https://pubs.usgs.gov/publication/sim2969"
       ],
       "checks": [
         "Check partly buried angular blocks and small fragments on the mapped block-lava flow from two paved-trail viewpoints 7.2 m apart.",
+        "Compare the open limber pine and antelope bitterbrush stand, including bare gaps around blocks and unobstructed pavement.",
         "Check the clear paved tread and the lower density of angular blocks across the contact with mapped pahoehoe."
       ],
       "evidence_gaps": [
         "The field photographs show the trail area with unknown camera poses. The viewpoints follow the pinned OpenFreeMap trail and use local daylight approximated from the NPS photograph time.",
-        "The 1:24,000 map identifies flow forms. Individual loose blocks and their sizes are procedural. Mapped rafted monolith units are separate."
+        "The 1:24,000 map identifies flow forms. Individual loose blocks and their sizes are procedural. Mapped rafted monolith units are separate.",
+        "The park vegetation map uses aerial imagery from 2007. It describes associations across areas. Individual plant locations and dimensions are procedural."
       ]
     }
   ]

@@ -11,8 +11,8 @@ from ..contracts import immutable
 
 FIELDS = ("region", "introduced", "extinct", "doubtful", "source_ids")
 CATALOG_DATA = files(__package__) / "data"
-PILOT_CATALOG = CATALOG_DATA / "species-pilot-2.json"
-PREVIOUS_CATALOG = CATALOG_DATA / "species-pilot-1.json"
+PILOT_CATALOG = CATALOG_DATA / "species-pilot-3.json"
+PREVIOUS_CATALOGS = tuple(CATALOG_DATA / f"species-pilot-{revision}.json" for revision in (2, 1))
 
 
 def region_code(code):
@@ -124,7 +124,7 @@ class SpeciesCatalog:
 
 def load_species_catalog(digest=None) -> SpeciesCatalog:
     """Read the current pilot or the exact snapshot used to build an atlas."""
-    for catalog in (PILOT_CATALOG, PREVIOUS_CATALOG):
+    for catalog in (PILOT_CATALOG, *PREVIOUS_CATALOGS):
         data = catalog.read_bytes()
         if digest is None or hashlib.sha256(data).hexdigest() == digest:
             return SpeciesCatalog(json.loads(data))

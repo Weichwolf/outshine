@@ -250,6 +250,8 @@ SURFACE_DETAIL = {
     "mojave yucca bark": "umbrella thorn bark",
     "soaptree yucca bark": "soaptree yucca bark",
     "pinyon bark": "spruce bark",
+    "limber pine bark": "spruce bark",
+    "bitterbrush leaves": "leaf",
     "muller oak bark": "oak bark",
     "foliage": "leaf",
     "woodland low leaves": "leaf",

@@ -390,6 +390,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Feldaufnahmen aus dem Reservat](https://enu.kz/en/news/5020) ·
   [Ufer des Sultankeldy-Sees](https://guide.kz/files/SaryarkaGB_RU.pdf#page=45)
 
+- **Pflanzengesellschaften auf Lava und Schlacke in Idaho**. Die NPS-Karte
+  trennt lichten Kiefern-Bitterstrauch-Bestand von schütter bewachsenen
+  und kahlen Schlackenflächen. Die Kartiereinheit gibt die Artenwahl und
+  den Rahmen für die Deckung vor. Die Quellen zur Pflanzenform belegen
+  fünf Nadeln pro Bündel der Biegsamen Kiefer und die kleinen dreizipfligen
+  Blätter des Antilopen-Bitterstrauchs.
+  [NPS-Vegetationskartierung](https://irma.nps.gov/DataStore/Reference/Profile/2233271) ·
+  [Rust et al., Pflanzengesellschaften (2008)](vegetation/botany/2008-craters-of-the-moon-plant-communities.pdf) ·
+  [Biegsame Kiefer, NPS](https://home.nps.gov/crmo/learn/nature/limber-pine.htm) ·
+  [Antilopen-Bitterstrauch, USDA](https://research.fs.usda.gov/feis/species-reviews/purtri)
+
 - **Blocklava am Devils Orchard Trail**. Kuntz et al. beschreiben
   dunkelgraue, raue Blocklava neben glatteren Strömen. Der National Park
   Service zeigt kantige Fragmente und feine Schlacke entlang eines

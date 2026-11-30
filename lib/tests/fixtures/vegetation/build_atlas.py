@@ -147,6 +147,19 @@ INFERNO_GEOLOGY = {
     "map_scale": 24000,
     "horizontal_accuracy_m": 12.2,
 }
+CRMO_EXTENT = box(-114.041, 42.669, -113.053, 43.604)
+CRMO_OBSERVATIONS = {
+    "url": "https://irma.nps.gov/DataStore/DownloadFile/610643?Reference=2233271",
+    "metadata_url": "https://irma.nps.gov/DataStore/Reference/Profile/2233271",
+    "release": "NPS Vegetation Mapping Inventory for Craters of the Moon",
+    "attribution": "National Park Service Vegetation Mapping Inventory",
+    "license": "Public NPS survey archive. See source metadata.",
+    "sha256": "2b153574cc140c7a8fcf959b840fb1cd4957e186de890f293f9b9184f5846dcf",
+    "bounds_wgs84": CRMO_EXTENT.bounds,
+    "layer": "CRMO_VegPolys",
+    "crs": "EPSG:26912",
+    "minimum_unit_ha": 0.5,
+}
 PINACATE_GEOLOGY_EXTENT = box(-114, 31, -112, 32)
 PINACATE_GEOLOGY = {
     "url": (
@@ -719,6 +732,47 @@ def geopackage_shape(blob):
     return shapely.from_wkb(blob[header:])
 
 
+def craters_observations(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(CRMO_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+
+    from pyogrio.raw import read
+
+    archive = pinned_source(cache, "nps-crmo-vegetation.zip", CRMO_OBSERVATIONS, fetch)
+    crs = CRMO_OBSERVATIONS["crs"]
+    metadata, _, wkb, fields = read(
+        f"/vsizip/{archive.resolve()}/crmogeodata/crmogeodata.gdb",
+        layer=CRMO_OBSERVATIONS["layer"],
+        bbox=transform_bounds("EPSG:4326", crs, *region.bounds),
+        columns=["MapUnit_ID", "MapUnit_Name"],
+    )
+    if metadata["crs"] != crs:
+        raise ValueError("unexpected CRS in the Craters of the Moon vegetation map")
+    attributes = dict(zip(metadata["fields"], fields, strict=True))
+    rows = []
+    for raw, unit, label in zip(
+        wkb, attributes["MapUnit_ID"], attributes["MapUnit_Name"], strict=True
+    ):
+        polygon = shapely.make_valid(shapely.from_wkb(raw))
+        geometry = transform_geom(crs, "EPSG:4326", polygon.__geo_interface__)
+        clipped = shapely.make_valid(shape(geometry)).intersection(region)
+        if clipped.area:
+            rows.append((clipped, (f"CRMO-VMI:{unit}", label)))
+    records = sorted({record for _, record in rows})
+    indices = {record: index for index, record in enumerate(records, offset + 1)}
+    return (
+        [
+            {"map_unit": unit, "label": label, "height_class": 0, "density_class": 0}
+            for unit, label in records
+        ],
+        [(polygon, indices[row]) for polygon, row in rows],
+        {"craters_observed_vegetation": CRMO_OBSERVATIONS},
+    )
+
+
 def jotr_geology(cache, keys, fetch):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(JOTR_EXTENT) for key in keys]
@@ -1104,6 +1158,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     observation_records.extend(stri_records)
     observations.extend(stri_shapes)
     observation_sources.update(stri_sources)
+    crmo_records, crmo_shapes, crmo_sources = craters_observations(
+        cache, keys, fetch, len(observation_records)
+    )
+    observation_records.extend(crmo_records)
+    observations.extend(crmo_shapes)
+    observation_sources.update(crmo_sources)
     geology_records, geology, geology_sources = jotr_geology(cache, keys, fetch)
     kakadu_records, kakadu_shapes, kakadu_sources = kakadu_geology(
         cache, keys, fetch, len(geology_records)

@@ -124,11 +124,16 @@ def pinyon_scaffold(meshes, variant, rng):
     return shoots
 
 
-def needle_mesh(shoots, seed):
+def needle_mesh(
+    shoots,
+    seed,
+    *,
+    pattern=NEEDLE_PATTERN,
+    width=NEEDLE_RADIUS_M,
+    length=NEEDLE_LENGTH_M,
+    stride=3,
+):
     """Sample physical needles to preserve the close silhouette of the sprays."""
-    stride = 3
-    width = NEEDLE_RADIUS_M
-    length = NEEDLE_LENGTH_M
     corners = np.array(
         [
             [-0.2 * width, 0, 0],
@@ -151,8 +156,8 @@ def needle_mesh(shoots, seed):
             0.0,
             0.0,
         )
-        rows = NEEDLE_PATTERN.detail(axis, (0.0017, 0.0005), seed, 384)
-        select = slice(index % stride, None, stride)
+        rows = pattern.detail(axis, (0.0017, 0.0005), seed, 384)
+        select = rows["group_ids"] % stride == index % stride
         frames = rows["frames"][select]
         origins = rows["origins"][select]
         sizes = rows["scales"][select]

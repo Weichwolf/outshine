@@ -126,10 +126,12 @@ class RegionalOpenCover:
             np.array([self.source.lon, self.source.lat]) + xy / self.source.metres
         ).T
 
-    def land_cells(self, xy, *, include_wood=False, include_sand=False):
+    def land_cells(self, xy, *, include_wood=False, include_sand=False, include_rock=False):
         lon, lat = self.coordinates(xy)
         cover, ecoregion = self.atlas.land_cells(lat, lon)
         for name, geometry in self.overrides:
+            if include_rock and name == "bare rock":
+                continue
             selected = shapely.intersects_xy(geometry, xy[:, 0], xy[:, 1])
             if name == "wood" and not include_wood:
                 cover[selected] = np.where(
@@ -433,8 +435,10 @@ def mesh_footprint(mesh):
 
 
 def rooted_open_sites(
-    cover, surfaces, eye_xy, halo, xy, marks, *, materials=OPEN_SURFACES, habitat=None
+    cover, surfaces, eye_xy, halo, xy, marks, *, materials=OPEN_SURFACES, habitat=None,
+    overhang=False,
 ):
+    """Fit roots to exposed ground and measure the space available for crowns."""
     if not len(xy):
         return None
     ground = planting_surface(surfaces, eye_xy, materials, reach=halo + 4)
@@ -442,16 +446,24 @@ def rooted_open_sites(
         return None
     domain = mesh_footprint(ground) if habitat is None else habitat
     routes = planting_surface(surfaces, eye_xy, ROUTE_MATERIALS, reach=halo + 4)
-    if routes is not None:
-        domain = domain.difference(mesh_footprint(routes))
-    if cover.exclusion is not None:
+    route_footprint = mesh_footprint(routes) if routes is not None else None
+    if route_footprint is not None:
+        domain = domain.difference(route_footprint)
+    if cover.exclusion is not None and not overhang:
         domain = domain.difference(cover.exclusion)
     heights = surface_elevations(ground, xy)
     supported = np.isfinite(heights) & shapely.contains_xy(domain, *xy.T)
+    if cover.exclusion is not None and overhang:
+        # Overhanging plants still need exposed ground for their roots.
+        supported &= ~shapely.intersects_xy(cover.exclusion, *xy.T)
     if not supported.any():
         return None
     xy, marks, heights = (values[supported] for values in (xy, marks, heights))
-    clearance = shapely.distance(domain.boundary, shapely.points(xy))
+    if overhang and (route_footprint is None or route_footprint.is_empty):
+        clearance = np.full(len(xy), np.inf)
+    else:
+        barrier = route_footprint if overhang else domain.boundary
+        clearance = shapely.distance(barrier, shapely.points(xy))
     return xy, marks, heights, clearance
 
 

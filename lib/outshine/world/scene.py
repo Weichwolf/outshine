@@ -98,6 +98,7 @@ from outshine.vegetation.aquatic_plants import (
 from outshine.vegetation.atlas import DESERT_BIOME, VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.camelthorn import camelthorn_batches
+from outshine.vegetation.craters_woodland import craters_woodland
 from outshine.vegetation.eastern_redcedar import redcedar_sites
 from outshine.vegetation.eucalypt import (
     EUCALYPT_TAXA,
@@ -1748,6 +1749,7 @@ class ReferenceScene:
         if self.open_cover is not None:
             yield from savanna_woody(self.open_cover, self.local, self.eye[:2], seed)
             yield from steppe_shrubs(self.open_cover, self.local, self.eye[:2], seed)
+            yield from craters_woodland(self.open_cover, self.local, self.eye[:2], seed)
             yield from mojave_yuccas(self.open_cover, self.local, self.eye[:2], seed)
             yield from mojave_blackbrush(
                 self.open_cover, self.local, self.eye[:2], seed
