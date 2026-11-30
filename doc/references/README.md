@@ -666,10 +666,12 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Der geologische Führer beschreibt die Befestigung mit Salz. Das
   Tourismusinventar belegt den Fahrweg nach La Mina. Zusammen stützen die
   Quellen das Materialrezept und den Übergang zum Sand am kartierten
-  Zufahrtsabschnitt.
+  Zufahrtsabschnitt. Die Aufnahme am Parkplatz zeigt verdichteten Sand
+  als Referenz für die kurze Parkplatzgasse.
   [SERNANP-Fotos, S. 6–7](https://tramite.sernanp.gob.pe/upload/2023/013364/00000021_1694036283069.pdf#page=6) ·
   [Zavala (2009), INGEMMET](https://hdl.handle.net/20.500.12544/374) ·
-  [MINCETUR, Zugang zu La Mina](https://consultasenlinea.mincetur.gob.pe/fichaInventario/index.aspx?cod_Ficha=11262)
+  [MINCETUR, Zugang zu La Mina](https://consultasenlinea.mincetur.gob.pe/fichaInventario/index.aspx?cod_Ficha=11262) ·
+  [Parkplatz bei La Mina, Foto 05](https://reservanacionalparacas.wordpress.com/2017/12/29/primera-entrada-del-blog/)
 
 - **Eukalyptuswald im Top End**. Der Kakadu-Managementplan stützt die Auswahl
   von *Eucalyptus miniata* und *Eucalyptus tetrodonta* für offene Tieflandbestände

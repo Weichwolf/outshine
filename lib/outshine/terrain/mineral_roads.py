@@ -1,4 +1,4 @@
-"""Apply surveyed mineral surfacing to the solved carriageway mesh."""
+"""Apply documented mineral surfacing to the solved carriageway mesh."""
 
 from collections import defaultdict
 
@@ -11,7 +11,8 @@ from outshine.vegetation.plant_sites import patch_density
 from .ground_surface import at_grade_width, partition_triangles, route_area
 
 SALT_ROAD = "salt-bound aggregate road"
-MINERAL_ROAD_BLENDS = {SALT_ROAD: "sand"}
+SAND_ACCESS = "compacted sand access"
+MINERAL_ROAD_BLENDS = {SALT_ROAD: "sand", SAND_ACCESS: "sand"}
 SHOULDER_BREAKS_M = (0.24, 0.63, 1.22)
 
 
@@ -28,7 +29,7 @@ def mapped_mineral_roads(source, tile_profiles):
             feature
             for feature in layer["features"]
             if feature.get("id") in matches
-            and feature["properties"].get("surface") == "paved"
+            and feature["properties"].get("surface") in (None, "paved")
             and feature["properties"].get("class") not in {"path", "track"}
         ]
         selected = {"transportation": layer | {"features": features}}
@@ -76,6 +77,12 @@ def mineral_road_draws(source, vertices, faces, road, sand, profiles, seed):
         names[label]: sand_edge.intersection(area.buffer(0.01))
         for label, area in footprints.items()
     }
+    if SALT_ROAD in borders and SAND_ACCESS in profiles:
+        salt = footprints[names.index(SALT_ROAD)]
+        sand_access = profiles[SAND_ACCESS].buffer(0.01)
+        borders[SALT_ROAD] = borders[SALT_ROAD].union(
+            salt.boundary.intersection(sand_access)
+        )
     breaks = [
         edge.buffer(distance, quad_segs=3).boundary.intersection(road)
         for edge in borders.values()

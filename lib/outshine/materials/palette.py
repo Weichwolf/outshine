@@ -33,7 +33,7 @@ from outshine.terrain.limestone_glade import (
     LIMESTONE_GLADES,
 )
 from outshine.terrain.mapped_scree import SCREE_BLENDS, SCREE_CLAST, SCREE_SURFACES
-from outshine.terrain.mineral_roads import MINERAL_ROAD_BLENDS, SALT_ROAD
+from outshine.terrain.mineral_roads import MINERAL_ROAD_BLENDS, SALT_ROAD, SAND_ACCESS
 from outshine.terrain.native_tracks import (
     DRY_ROAD_MATERIALS,
     DRY_TREAD_MATERIALS,
@@ -323,6 +323,7 @@ SURFACES.update({mixed: SURFACES[base] for base, mixed in GLADE_SURFACES.items()
 SURFACES.update({mixed: SURFACES[base] for base, mixed in SCREE_SURFACES.items()})
 SURFACES[SCREE_CLAST] = SURFACES["scree"]
 SURFACES.update({worn: SURFACES[sand] for sand, worn in SAND_WEAR_MATERIALS.items()})
+SURFACES[SAND_ACCESS] = (tuple(0.97 * c for c in SURFACES["sand"][0]), 0.91)
 SURFACES[NATIVE_ROAD] = SURFACES["ground"]
 SURFACES[NATIVE_TREAD] = (SURFACES["ground"][0], 0.88)
 for soil, road in DRY_ROAD_MATERIALS.items():

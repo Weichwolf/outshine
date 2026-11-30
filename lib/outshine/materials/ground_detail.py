@@ -35,7 +35,7 @@ from outshine.terrain.land_cover import (
 from outshine.terrain.lava_blocks import LAVA_BLOCK
 from outshine.terrain.limestone_glade import GLADE_SURFACES, LIMESTONE_GLADES
 from outshine.terrain.mapped_scree import SCREE_CLAST, SCREE_DETAIL, SCREE_SURFACES
-from outshine.terrain.mineral_roads import SALT_ROAD
+from outshine.terrain.mineral_roads import SALT_ROAD, SAND_ACCESS
 from outshine.terrain.native_tracks import (
     DRY_ROAD_MATERIALS,
     DRY_TREAD_MATERIALS,
@@ -152,6 +152,7 @@ DETAIL_TINTS = {
 }
 SURFACE_RELIEF = {
     **{worn: 0.12 for worn in SAND_WEAR_MATERIALS.values()},
+    SAND_ACCESS: 0.44,
     WADI_VALLEY_SAND: 0.47,
     f"{REDCEDAR} bark": 0.32,
     NATIVE_TREAD: 0.37,
@@ -174,6 +175,7 @@ SIZE = 512
 SURFACE_DETAIL = {
     "road": "asphalt",
     SALT_ROAD: SALT_ROAD,
+    SAND_ACCESS: TREAD_DETAIL,
     "paving": "stone",
     "bridge deck": "concrete",
     "retaining wall": "concrete",

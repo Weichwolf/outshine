@@ -26,7 +26,12 @@ from outshine.materials.palette import GROUND_BLENDS
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granodiorite import cube_surface, rock_field
 from outshine.terrain.mapped_scree import SCREE_DETAIL, mapped_scree
-from outshine.terrain.mineral_roads import SALT_ROAD, mineral_road_draws
+from outshine.terrain.mineral_roads import (
+    SALT_ROAD,
+    SAND_ACCESS,
+    mapped_mineral_roads,
+    mineral_road_draws,
+)
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
@@ -285,6 +290,32 @@ class NaturalMaterialsTest(unittest.TestCase):
             else:
                 self.assertIsNone(weights)
         np.testing.assert_allclose([areas["road"], areas[SALT_ROAD]], [48, 48])
+
+    def test_mineral_road_evidence_replaces_only_unspecified_at_grade_surfacing(self):
+        tile = (14, 4718, 8831)
+        geometry = LineString([(0, 0), (0, 6)])
+        features = [
+            {"id": 10, "properties": {"class": "tertiary", "surface": "paved"}},
+            {"id": 20, "properties": {"class": "service", "service": "parking_aisle"}},
+            {"id": 30, "properties": {"class": "service", "surface": "asphalt"}},
+            {"id": 40, "properties": {"class": "service", "brunnel": "bridge"}},
+            {"id": 50, "properties": {"class": "service", "surface": "paved"}},
+        ]
+        source = SimpleNamespace(
+            receipts=[{"kind": "vector", "tile": tile}],
+            metric_features=lambda receipt, names, data: (
+                ("transportation", geometry, row["properties"])
+                for row in data["transportation"]["features"]
+            ),
+        )
+        profiles = {tile: {10: SALT_ROAD, 20: SAND_ACCESS, 30: SALT_ROAD, 40: SALT_ROAD}}
+        with patch("outshine.terrain.mineral_roads.decode_vector", return_value={
+            "transportation": {"features": features}
+        }):
+            mapped = mapped_mineral_roads(source, profiles)
+        np.testing.assert_allclose(
+            [mapped[name].area for name in (SALT_ROAD, SAND_ACCESS)], [36, 20.4]
+        )
 
     def test_tilted_bedding_is_continuous_between_reference_origins(self):
         world = np.array((-8495400.0, -1545600.0, 24.0))
