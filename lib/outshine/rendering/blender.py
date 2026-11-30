@@ -3,7 +3,6 @@
 import json
 import sys
 from functools import partial
-from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -15,6 +14,8 @@ from mathutils import Vector
 from PIL import Image
 from shapely import Point
 
+from outshine.geometry.normals import vertex_normals
+from outshine.materials.aeolian_sand import SAND_RUT_BASES
 from outshine.materials.detail_coordinates import (
     VARIED_DETAILS,
     WARP_METRES,
@@ -23,19 +24,20 @@ from outshine.materials.detail_coordinates import (
 )
 from outshine.materials.ground_detail import (
     BARK_BOX_BLEND,
-    DETAIL_TINTS,
     FINE_DETAIL_FADE_M,
     PLANAR_DETAILS,
     SURFACE_DETAIL,
     detail_scale,
     ground_detail,
     surface_detail_scale,
+    surface_detail_tint,
 )
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
     DIFFUSE_TRANSMISSION,
     GLASS_IOR,
     GROUND_BLENDS,
+    LANDSCAPE_BLEND,
     METALLIC,
     SURFACES,
     WATER_IOR,
@@ -43,8 +45,13 @@ from outshine.materials.palette import (
     surface_properties,
 )
 from outshine.rendering.aurora import visible_aurora
-from outshine.rendering.blender_air import configure_aerial, save_linear
+from outshine.rendering.blender_air import (
+    capture_without_sun,
+    configure_aerial,
+    save_linear,
+)
 from outshine.rendering.blender_camera import configure_camera
+from outshine.rendering.blender_caustics import add_caustic_pass, mix_caustics
 from outshine.rendering.blender_cloud import CloudLighting, cloud_reflection
 from outshine.rendering.blender_light import (
     add_camera_sky_image,
@@ -107,15 +114,19 @@ from outshine.rendering.woody_visibility import (
     reference_visibility_test,
     visible_woody_placements,
 )
-from outshine.terrain.native_tracks import NATIVE_ROAD
+from outshine.terrain.ground_surface import terrain_triangles
+from outshine.terrain.native_tracks import NATIVE_SOIL_ROADS
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
     BEDDING_ANGULAR,
+    KORBOUS_FRACTURE_DETAIL,
     SANDSTONE_BLENDS,
-    SANDSTONE_DETAIL,
+    WADI_FRACTURE_DETAIL,
     bedding_phase,
+    bedding_projection,
 )
+from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
@@ -124,7 +135,7 @@ from outshine.water.shore_substrate import (
     MINERAL_CRUST,
     MINERAL_GRAVEL,
 )
-from outshine.water.surveyed_reef import REEF_BED_MATERIAL
+from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 from outshine.water.waves import filter_water_sky
 from outshine.world.scene import ReferenceScene
 
@@ -137,6 +148,7 @@ DETAIL_DOMAIN = "Outshine natural material coordinates"
 def configure_detail_domain(frame):
     graph = bpy.data.node_groups.new(DETAIL_DOMAIN, "ShaderNodeTree")
     graph["origin"] = tuple(frame.origin)
+    graph["scale"] = tuple(frame.scale)
     graph.interface.new_socket(
         name="Position", in_out="INPUT", socket_type="NodeSocketVector"
     )
@@ -185,17 +197,19 @@ def configure_detail_domain(frame):
         link(warped.outputs["Vector"], output.inputs[name])
 
 
-def bedding_height(nodes, link, position, datum):
-    vertical = nodes.new("ShaderNodeSeparateXYZ")
-    link(position, vertical.inputs[0])
-    local_z = vertical.outputs["Z"]
-    height = local_z
+def bedding_height(nodes, link, position, gradient, datum):
+    projection = nodes.new("ShaderNodeVectorMath")
+    projection.operation = "DOT_PRODUCT"
+    projection.inputs[1].default_value = tuple(gradient)
+    link(position, projection.inputs[0])
+    stratigraphic_height = projection.outputs["Value"]
+    height = stratigraphic_height
     for angular, phase, amplitude in zip(
         BEDDING_ANGULAR, bedding_phase(datum), BEDDING_AMPLITUDE_M, strict=True
     ):
         angle = nodes.new("ShaderNodeMath")
         angle.operation = "MULTIPLY_ADD"
-        link(local_z, angle.inputs[0])
+        link(stratigraphic_height, angle.inputs[0])
         angle.inputs[1].default_value = float(angular)
         angle.inputs[2].default_value = float(phase)
         sine = nodes.new("ShaderNodeMath")
@@ -234,8 +248,10 @@ def detail_texels(material, name):
     planar = name in PLANAR_DETAILS
     bedded = name in BEDDED_SANDSTONE_DETAILS
     if bedded:
-        datum = coordinate_group["origin"][2] if varied else 0.0
-        bedding = bedding_height(nodes, link, position, datum)
+        origin = coordinate_group["origin"] if varied else (0, 0, 0)
+        scale = coordinate_group["scale"] if varied else (1, 1, 1)
+        gradient, datum = bedding_projection(name, origin, scale)
+        bedding = bedding_height(nodes, link, position, gradient, datum)
     if planar:
         axes = nodes.new("ShaderNodeVectorRotate")
         axes.rotation_type = "Z_AXIS"
@@ -255,7 +271,7 @@ def detail_texels(material, name):
             link(domain.outputs[band], phase.inputs[0])
             sample_position = phase.outputs["Vector"]
         if bedded:
-            # Side projections use absolute height, including on shallow slopes.
+            # Side projections follow the beds, including on shallow slopes.
             along = nodes.new("ShaderNodeVectorMath")
             along.operation = "DOT_PRODUCT"
             along.inputs[1].default_value = (1, 1, 0)
@@ -275,7 +291,12 @@ def detail_texels(material, name):
         sampler = nodes.new("ShaderNodeTexImage")
         sampler.image = image
         sampler.projection = "FLAT" if planar or bedded else "BOX"
-        if name.endswith(" bark") or name in ("granodiorite", "summit granite"):
+        if name.endswith(" bark") or name in (
+            "granodiorite",
+            "summit granite",
+            WADI_FRACTURE_DETAIL,
+            KORBOUS_FRACTURE_DETAIL,
+        ):
             sampler.projection_blend = BARK_BOX_BLEND
         link(coords.outputs["Vector"], sampler.inputs["Vector"])
         texels.append(sampler)
@@ -322,7 +343,7 @@ def detail_nodes(material, name, colour, surface):
     base.inputs[0].default_value = colour
     link(tint.outputs[0], base.inputs["Scale"])
     reflectance = base.outputs["Vector"]
-    if pigment_tint := DETAIL_TINTS.get(name):
+    if pigment_tint := surface_detail_tint(name, surface):
         pigment = nodes.new("ShaderNodeMixRGB")
         pigment.blend_type = "MULTIPLY"
         pigment.inputs[2].default_value = (*pigment_tint, 1)
@@ -400,7 +421,7 @@ def apply_detail(material, bsdf, name, colour, base_roughness, ground_target, su
     bump = nodes.new("ShaderNodeBump")
     bump.inputs["Distance"].default_value = 1.0
     link(height, bump.inputs["Height"])
-    if ground_target == SANDSTONE_DETAIL:
+    if SURFACE_DETAIL.get(ground_target) in BEDDED_SANDSTONE_DETAILS:
         geometry = nodes.new("ShaderNodeNewGeometry")
         normal = nodes.new("ShaderNodeMix")
         normal.data_type = "VECTOR"
@@ -426,7 +447,8 @@ def surface_material(name):
         bsdf.inputs["IOR"].default_value = GLASS_IOR
     if name in WATER_MATERIALS:
         bsdf.inputs["IOR"].default_value = WATER_IOR
-    detail, target = SURFACE_DETAIL.get(base), GROUND_BLENDS.get(base)
+    detail = SURFACE_DETAIL.get(base)
+    target = GROUND_BLENDS.get(name, GROUND_BLENDS.get(base))
     if detail is not None or target is not None:
         apply_detail(material, bsdf, detail, colour, roughness, target, base)
     if pale_side := BACKFACE_REFLECTANCE.get(base):
@@ -522,8 +544,35 @@ def apply_distant_cover(material, cover):
     tree.links.new(texture["Alpha"], bsdf.inputs["Roughness"])
 
 
+def blend_landscape_detail(material, coarse, detail, fade):
+    nodes, link = material.node_tree.nodes, material.node_tree.links.new
+    position = nodes.new("ShaderNodeNewGeometry").outputs["Position"]
+    xy = nodes.new("ShaderNodeVectorMath")
+    xy.operation = "MULTIPLY"
+    xy.inputs[1].default_value = (1, 1, 0)
+    link(position, xy.inputs[0])
+    distance = nodes.new("ShaderNodeVectorMath")
+    distance.operation = "LENGTH"
+    link(xy.outputs[0], distance.inputs[0])
+    ramp = nodes.new("ShaderNodeMapRange")
+    ramp.interpolation_type = "SMOOTHSTEP"
+    ramp.inputs["From Min"].default_value, ramp.inputs["From Max"].default_value = fade
+    link(distance.outputs["Value"], ramp.inputs["Value"])
+    colour = nodes.new("ShaderNodeMixRGB")
+    link(ramp.outputs[0], colour.inputs[0])
+    link(detail["Color"], colour.inputs[1])
+    link(coarse["Color"], colour.inputs[2])
+    alpha = nodes.new("ShaderNodeMix")
+    alpha.data_type = "FLOAT"
+    link(ramp.outputs[0], alpha.inputs[0])
+    link(detail["Alpha"], alpha.inputs[2])
+    link(coarse["Alpha"], alpha.inputs[3])
+    return colour.outputs[0], alpha.outputs[0]
+
+
 def apply_landscape_cover(cover):
     image = cover_image("Landscape vegetation", cover)
+    fine = cover_image("Landscape vegetation detail", cover.detail) if cover.detail else None
     for name in sorted(cover.materials):
         material = bpy.data.materials.get(name)
         if material is None:
@@ -533,12 +582,15 @@ def apply_landscape_cover(cover):
         link = tree.links.new
         base = tree.nodes["Principled BSDF"].inputs["Base Color"]
         colour, alpha = texture["Color"], texture["Alpha"]
-        if name == NATIVE_ROAD:
+        if fine is not None:
+            detail = cover_texture(material, cover.detail.transform, fine)
+            colour, alpha = blend_landscape_detail(material, texture, detail, cover.detail.fade_m)
+        if affine := LANDSCAPE_BLEND.get(name):
             masks = tree.nodes.new("ShaderNodeAttribute")
             masks.attribute_name = "ground blend"
             regrowth = tree.nodes.new("ShaderNodeMath")
-            regrowth.operation = "MULTIPLY"
-            regrowth.inputs[1].default_value = -1
+            regrowth.operation = "MULTIPLY_ADD"
+            regrowth.inputs[1].default_value, regrowth.inputs[2].default_value = affine
             regrowth.use_clamp = True
             link(masks.outputs["Fac"], regrowth.inputs[0])
             tint = tree.nodes.new("ShaderNodeVectorMath")
@@ -690,12 +742,15 @@ def upload(
     name, vertices, faces, *, collection, smooth=False, ground_blend=None, material=None
 ):
     mesh = bpy.data.meshes.new(name)
-    if isinstance(vertices, np.ndarray) and isinstance(faces, np.ndarray):
+    array_mesh = isinstance(vertices, np.ndarray) and isinstance(faces, np.ndarray)
+    if array_mesh:
         used, indices = np.unique(faces, return_inverse=True)
+        coordinates = np.asarray(vertices[used], dtype="f4")
+        topology = np.asarray(indices, dtype="i4").reshape(faces.shape)
         mesh.vertices.add(len(used))
-        mesh.vertices.foreach_set("co", np.asarray(vertices[used], np.float32).ravel())
+        mesh.vertices.foreach_set("co", coordinates.ravel())
         mesh.loops.add(faces.size)
-        mesh.loops.foreach_set("vertex_index", np.asarray(indices, np.int32).ravel())
+        mesh.loops.foreach_set("vertex_index", topology.ravel())
         mesh.polygons.add(len(faces))
         mesh.polygons.foreach_set(
             "loop_start", np.arange(0, faces.size, faces.shape[1], dtype=np.int32)
@@ -703,16 +758,20 @@ def upload(
     else:
         mesh.from_pydata(vertices, [], faces)
     if ground_blend is not None:
-        data = (
-            ground_blend[used]
-            if isinstance(vertices, np.ndarray) and isinstance(faces, np.ndarray)
-            else ground_blend
-        )
+        data = ground_blend[used] if array_mesh else ground_blend
         attribute = mesh.attributes.new("ground blend", "FLOAT", "POINT")
         attribute.data.foreach_set("value", data)
     if smooth:
         mesh.polygons.foreach_set("use_smooth", np.ones(len(mesh.polygons), dtype=bool))
     mesh.update()
+    if smooth and name in SANDSTONE_BLENDS and len(faces):
+        if not array_mesh:
+            coordinates, topology = np.asarray(vertices, "f4"), np.asarray(faces, "i4")
+        triangles = terrain_triangles(topology) if topology.shape[1] == 4 else topology
+        normals = vertex_normals(
+            coordinates, triangles, area_floor=np.finfo(coordinates.dtype).tiny
+        )
+        mesh.normals_split_custom_set_from_vertices(normals.tolist())
     mesh.materials.append(material if material is not None else surface_material(name))
     obj = bpy.data.objects.new(name, mesh)
     collection.objects.link(obj)
@@ -771,8 +830,14 @@ def place_woody_plants(world, seed, geometry, *, eye_route=None, may_contribute=
     return count
 
 
-def place_plant_instances(batches, geometry):
+def place_plant_instances(batches, geometry, *, may_contribute=None):
+    count = 0
     for species, meshes, placements in batches:
+        if may_contribute is not None:
+            placements = visible_woody_placements(meshes, placements, may_contribute)
+        if not len(placements):
+            continue
+        count += len(placements)
         template = bpy.data.collections.new(species)
         for name, (vertices, faces) in meshes.items():
             upload(
@@ -821,6 +886,7 @@ def place_plant_instances(batches, geometry):
             nodes.new("NodeGroupOutput").inputs["Geometry"],
         )
         obj.modifiers.new("Plant instances", "NODES").node_group = group
+    return count
 
 
 def sky_radiance_image(name, radiance):
@@ -983,7 +1049,10 @@ def render(place, config, args):
             verts,
             faces,
             collection=geometry,
-            smooth=name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, REEF_BED_MATERIAL)
+            smooth=name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, *REEF_BED_MATERIALS)
+            or name in NATIVE_SOIL_ROADS
+            or name in VOLCANIC_TRACK_BLENDS
+            or name in SAND_RUT_BASES
             or name in SANDSTONE_BLENDS
             or name.endswith(" rock")
             or name.startswith("giant kelp "),
@@ -1034,13 +1103,17 @@ def render(place, config, args):
             scene.render.resolution_x,
             scene.render.resolution_y,
             sun.data.angle,
+            moon=world.celestial.moon
+            if world.submerged is not None and max(moonlight) > 0 else None,
         )
     woody_instances = place_woody_plants(
         world, config["seed"], geometry, may_contribute=may_contribute
     )
-    place_plant_instances(
-        chain(crown_batches(crown_sites), world.aquatic_plants()), geometry
+    visible_crowns = place_plant_instances(
+        crown_batches(crown_sites), geometry,
+        may_contribute=may_contribute if world.submerged is not None else None,
     )
+    place_plant_instances(world.aquatic_plants(), geometry)
     if world.water_bed is not None and world.submerged is None:
         apply_water_bed(world.water_bed)
     scene.eevee.taa_render_samples = 6
@@ -1148,12 +1221,24 @@ def render(place, config, args):
                 )
     snowflakes = add_falling_snow(world, radiance, config["seed"], geometry)
     surface_filter = None
+    ambient = None
     cloud_ambient_s = 0.0
     if cloud_lighting is not None:
         start = perf_counter()
         ambient = cloud_lighting.capture_ambient(scene)
         cloud_ambient_s = perf_counter() - start
         surface_filter = partial(cloud_lighting.mix, ambient=ambient)
+    caustic_s = 0.0
+    if world.submerged is not None and args.engine == "eevee" and sun.data.energy > 0:
+        start = perf_counter()
+        if field := world.caustics:
+            if ambient is None:
+                ambient = capture_without_sun(scene, sun.data, "underwater-ambient", samples=2)
+            add_caustic_pass(scene.view_layers[0], world, field)
+            surface_filter = partial(
+                mix_caustics, ambient=ambient, previous_filter=surface_filter,
+            )
+            caustic_s = perf_counter() - start
     diffuse_capture_s = 0.0
     if trace_count:
         start = perf_counter()
@@ -1206,6 +1291,7 @@ def render(place, config, args):
                 "cloud_sun": environment.cloud_sun if environment else 1.0,
                 "spatial_cloud_sun": cloud_lighting is not None,
                 "cloud_ambient_capture_s": round(cloud_ambient_s, 3),
+                "submerged_caustic_s": round(caustic_s, 3),
                 "sun_angle_rad": sun.data.angle,
                 "eevee_sun_jitter": sun.data.use_shadow_jitter
                 if args.engine == "eevee"
@@ -1222,6 +1308,7 @@ def render(place, config, args):
                 ),
                 "woody_instances": woody_instances,
                 "regional_crown_instances": sum(len(sites) for _, sites in crown_sites),
+                "visible_regional_crown_instances": visible_crowns,
                 "eye_m": eye_m,
                 "submerged_depth_m": round(world.submerged.depth, 3)
                 if world.submerged is not None

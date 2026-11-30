@@ -1,0 +1,76 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2015-11-03T06:00:00Z",
+  "places": [
+    {
+      "id": "Ounianga-YoaRidge",
+      "latitude": 19.053299,
+      "longitude": 20.514118,
+      "heading_deg": 75,
+      "pitch_deg": -12,
+      "support": "ground",
+      "utc": "2018-01-02T08:10:06Z"
+    },
+    {
+      "id": "Ounianga-YoaPath",
+      "latitude": 19.05376695,
+      "longitude": 20.49237728,
+      "heading_deg": 160,
+      "pitch_deg": -7,
+      "support": "unpaved path",
+      "utc": "2018-01-02T08:10:06Z"
+    },
+    {
+      "id": "Ounianga-TeliShore",
+      "latitude": 18.919315,
+      "longitude": 20.859838,
+      "heading_deg": 355,
+      "pitch_deg": -9,
+      "support": "ground"
+    },
+    {
+      "id": "Ounianga-TeliAbove",
+      "latitude": 18.919540,
+      "longitude": 20.859805,
+      "heading_deg": 172,
+      "pitch_deg": -18,
+      "water_eye_offset_m": 0.72
+    },
+    {
+      "id": "Ounianga-TeliBelow",
+      "latitude": 18.919540,
+      "longitude": 20.859805,
+      "heading_deg": 172,
+      "pitch_deg": -49,
+      "water_eye_offset_m": -1.8
+    },
+    {
+      "id": "Ounianga-BoukouDunes",
+      "latitude": 18.911351,
+      "longitude": 20.903302,
+      "heading_deg": 69,
+      "pitch_deg": -7,
+      "support": "ground",
+      "utc": "2015-11-03T05:11:00Z"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Ounianga-BoukouDaylight",
+      "origin": "Ounianga-BoukouDunes",
+      "utc": "2015-11-03T07:05:00Z"
+    }
+  ],
+  "walks": {
+    "Ounianga-YoaWalk": {
+      "origin": "Ounianga-YoaPath",
+      "station_offsets_m": [0, -7.2],
+      "step_m": 0.45
+    }
+  },
+  "source_pins": "ounianga-sources.json"
+}

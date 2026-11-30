@@ -1,0 +1,66 @@
+{
+  "seed": 2083,
+  "utc": "2020-01-29T23:47:46Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "lake-gunn-sources.json",
+  "places": [
+    {
+      "id": "LakeGunn-TawaiWalk",
+      "latitude": -44.89303816,
+      "longitude": 168.08096854,
+      "heading_deg": 329,
+      "pitch_deg": -6,
+      "support": "unpaved path"
+    },
+    {
+      "id": "LakeGunn-ShoreSpur",
+      "latitude": -44.89104863,
+      "longitude": 168.082311,
+      "heading_deg": 351,
+      "pitch_deg": -7,
+      "support": "unpaved path"
+    },
+    {
+      "id": "LakeGunn-EarlRange",
+      "latitude": -44.882917,
+      "longitude": 168.095056,
+      "heading_deg": 284,
+      "pitch_deg": 2,
+      "utc": "2018-07-09T22:25:00Z",
+      "water_wind": {"speed_m_s": 0.2},
+      "support": "forest floor"
+    },
+    {
+      "id": "LakeGunn-EastAbove",
+      "latitude": -44.882836014,
+      "longitude": 168.094866144,
+      "heading_deg": 292,
+      "pitch_deg": -55,
+      "utc": "2018-07-09T22:25:00Z",
+      "water_wind": {"speed_m_s": 0.2},
+      "support": "water",
+      "water_eye_offset_m": 0.56
+    },
+    {
+      "id": "LakeGunn-EastBelow",
+      "latitude": -44.882836014,
+      "longitude": 168.094866144,
+      "heading_deg": 292,
+      "pitch_deg": -55,
+      "utc": "2018-07-09T22:25:00Z",
+      "water_wind": {"speed_m_s": 0.2},
+      "support": "water",
+      "water_eye_offset_m": -0.45
+    }
+  ],
+  "walks": {
+    "LakeGunn-ForestWalk": {
+      "origin": "LakeGunn-TawaiWalk",
+      "station_offsets_m": [0, 7.2],
+      "step_m": 0.45
+    }
+  }
+}

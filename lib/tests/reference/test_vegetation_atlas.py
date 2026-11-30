@@ -2,10 +2,16 @@ import hashlib
 import json
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
+import shapely
+from outshine.terrain.limestone_glade import glade_exposure_weights, open_glade_mask
+from outshine.terrain.sandstone import WADI_SANDSTONE_UNIT
+from outshine.terrain.volcanic import BASALT_FORM, SCORIA_FORM, volcanic_weights
 from outshine.vegetation.atlas import (
     COMMUNITY_DTYPE,
     NO_SOIL,
@@ -18,10 +24,102 @@ from outshine.vegetation.atlas import (
     tile_name,
 )
 from outshine.vegetation.species_catalog import species_catalog_digest
-from shapely.geometry import box
+from rasterio.errors import RasterioIOError
+from shapely.geometry import Point, box
+
+from lib.tests.fixtures.vegetation.build_atlas import wadi_surfaces, worldcover_window
 
 
 class VegetationAtlasTest(unittest.TestCase):
+    def test_worldcover_absence_uses_the_release_index(self):
+        tile, _ = grid_cell(-31.519024, 159.065629)
+        bounds = tile_bounds(tile)
+        with tempfile.TemporaryDirectory() as directory:
+            window = Path(directory) / "window.u8"
+            with patch(
+                "rasterio.open", side_effect=RasterioIOError("missing")
+            ) as reader:
+                for fetch in (False, True):
+                    cover, receipt = worldcover_window(
+                        bounds, window, fetch, coverage={"S30E153"}
+                    )
+                    self.assertEqual(cover.shape, (TILE_CELLS, TILE_CELLS))
+                    self.assertFalse(cover.any())
+                    self.assertTrue(receipt["missing"])
+                    self.assertTrue(receipt["coverage_index"]["sha256"])
+                    self.assertFalse(window.exists())
+                reader.assert_not_called()
+                with self.assertRaises(RasterioIOError):
+                    worldcover_window(bounds, window, True, coverage={"S33E159"})
+
+    def test_volcanic_forms_respect_contact_and_open_cover(self):
+        axis = np.arange(72) - 36
+        x, y = np.meshgrid(axis, axis)
+        source = SimpleNamespace(lon=0, lat=0, metres=np.array([1, 1]))
+        atlas = SimpleNamespace(
+            geology_cells=lambda lat, lon: np.select(
+                (lon < -10, lon > 10), (3, 4), default=6
+            ),
+            land_cells=lambda lat, lon: (np.where(lat < 10, 60, 10), None),
+            geology_forms={SCORIA_FORM: (3,), BASALT_FORM: (4,)},
+        )
+        forms = volcanic_weights(atlas, source, np.stack((x, y), axis=-1))
+        scoria, basalt = forms[SCORIA_FORM], forms[BASALT_FORM]
+        self.assertEqual(scoria[30, 12], 1)
+        self.assertEqual(basalt[30, 60], 1)
+        self.assertEqual(scoria[30, 36] + basalt[30, 36], 0)
+        self.assertEqual(scoria[57, 12] + basalt[57, 60], 0)
+        self.assertTrue(0 < scoria[30, 25] < 1)
+        self.assertTrue(0 < basalt[30, 47] < 1)
+
+    def test_wadi_interpretation_distinguishes_the_valley_from_nearby_outcrops(self):
+        valley = Point(35.413358, 29.55771)
+        rock = Point(35.410281, 29.560131)
+        key, _ = grid_cell(valley.y, valley.x)
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            records, shapes, sources, deposits = wadi_surfaces(output, [key], 4)
+            self.assertEqual(wadi_surfaces(output, [(0, 0)], 0), ([], [], {}, []))
+            (deposit,) = deposits
+            payload = (
+                output / f"{deposit['profile']}-{deposit['sha256']}.wkb"
+            ).read_bytes()
+        self.assertEqual(hashlib.sha256(payload).hexdigest(), deposit["sha256"])
+        self.assertEqual(records[0]["map_unit"], WADI_SANDSTONE_UNIT)
+        ((outcrops, index),) = shapes
+        self.assertEqual(index, 5)
+        self.assertEqual(
+            sources["wadi_surface_interpretation"]["reference_window"]["pixel_m"], 10
+        )
+        sand = shapely.from_wkb(payload)
+        self.assertTrue(sand.covers(valley))
+        self.assertTrue(outcrops.covers(rock))
+        self.assertFalse(sand.intersection(outcrops).area)
+
+    def test_limestone_glade_weights_respect_mapped_open_ground_after_recentering(self):
+        source = SimpleNamespace(
+            lon=-86.437, lat=35.872, metres=np.array([90000, 111000])
+        )
+        atlas = SimpleNamespace(
+            observed_cells=lambda lat, lon: (np.where(lon < -86.437, 1, 2), None),
+            observation_indices={"STRI-VMI:4340": (1,), "STRI-VMI:7124x": (2,)},
+        )
+        atlas.observation_mask = partial(VegetationAtlas.observation_mask, atlas)
+        xy = np.array([[-20.0, 5.0], [20.0, -5.0]])
+        np.testing.assert_array_equal(open_glade_mask(atlas, source, xy), [True, False])
+        weights = glade_exposure_weights(atlas, source, xy, 2083)
+        self.assertGreater(weights[0], 0.16)
+        self.assertEqual(weights[1], 0)
+        shift = 18.0
+        moved = SimpleNamespace(
+            lon=source.lon + shift / source.metres[0],
+            lat=source.lat,
+            metres=source.metres,
+        )
+        np.testing.assert_array_equal(
+            weights, glade_exposure_weights(atlas, moved, xy - [shift, 0], 2083)
+        )
+
     def build_fixture(self, root, key, *, community=False, observed=False):
         values = {
             "cover": 10,

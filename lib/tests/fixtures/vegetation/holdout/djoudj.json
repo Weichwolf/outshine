@@ -1,0 +1,67 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2022-11-13T11:46:54Z",
+  "places": [
+    {
+      "id": "Djoudj-PierBank",
+      "latitude": 16.409993,
+      "longitude": -16.303029,
+      "heading_deg": 46,
+      "pitch_deg": -7,
+      "support": "ground",
+      "utc": "2012-01-13T17:01:00Z"
+    },
+    {
+      "id": "Djoudj-PierPath",
+      "latitude": 16.41007050,
+      "longitude": -16.30306277,
+      "heading_deg": 34,
+      "pitch_deg": -7,
+      "support": "unpaved path",
+      "utc": "2012-01-13T17:01:00Z"
+    },
+    {
+      "id": "Djoudj-MarigotAbove",
+      "latitude": 16.410121,
+      "longitude": -16.302905,
+      "heading_deg": 223,
+      "pitch_deg": -12,
+      "water_eye_offset_m": 0.62
+    },
+    {
+      "id": "Djoudj-MarigotBelow",
+      "latitude": 16.410121,
+      "longitude": -16.302905,
+      "heading_deg": 223,
+      "pitch_deg": -42,
+      "water_eye_offset_m": -0.8
+    },
+    {
+      "id": "Djoudj-FloodplainNovember",
+      "latitude": 16.414602,
+      "longitude": -16.237906,
+      "heading_deg": 195,
+      "pitch_deg": -6,
+      "support": "ground"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Djoudj-FloodplainMarch",
+      "origin": "Djoudj-FloodplainNovember",
+      "utc": "2022-03-08T11:46:52Z"
+    }
+  ],
+  "walks": {
+    "Djoudj-PierWalk": {
+      "origin": "Djoudj-PierPath",
+      "station_offsets_m": [0, 7.2],
+      "step_m": 0.45
+    }
+  },
+  "source_pins": "djoudj-sources.json"
+}

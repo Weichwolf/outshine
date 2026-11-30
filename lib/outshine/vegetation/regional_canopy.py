@@ -8,7 +8,11 @@ from scipy.spatial import ConvexHull
 
 from outshine.terrain.ground_surface import ground_heights
 from outshine.vegetation.axis_surface import axis_mesh
-from outshine.vegetation.camelthorn import CAMELTHORN_TAXON, dead_geometry
+from outshine.vegetation.borneo_trees import (
+    BORNEO_CROWN_WIDTHS,
+    BORNEO_TREE,
+    borneo_forms,
+)
 from outshine.vegetation.eucalypt import (
     EUCALYPT_HEIGHT_M,
     EUCALYPT_PROFILE,
@@ -22,20 +26,31 @@ from outshine.vegetation.mangroves import (
     MANGROVE_PROFILE,
     mangrove_crown,
 )
-from outshine.vegetation.montane_trees import conifer_sites, needle_sprays, spruce_plan
-from outshine.vegetation.mountain_birch import (
+from outshine.vegetation.montane_trees import conifer_sites, needle_sprays
+from outshine.vegetation.mountain_birch import ROOT_SINK_M
+from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.plants.betula.pubescens import (
     BIRCH_HEIGHT,
     BIRCH_PROFILE,
-    ROOT_SINK_M,
     birch_crown,
 )
-from outshine.vegetation.plant_sites import patch_density
-from outshine.vegetation.redwood import (
+from outshine.vegetation.plants.juniperus.virginiana import (
+    REDCEDAR,
+    REDCEDAR_HEIGHTS,
+    redcedar_plan,
+    redcedar_sprays,
+)
+from outshine.vegetation.plants.picea.abies import spruce_plan
+from outshine.vegetation.plants.sequoia.sempervirens import (
     HEIGHT,
     REDWOOD_PROFILE,
-    redwood_forms,
     redwood_geometry,
 )
+from outshine.vegetation.plants.vachellia.erioloba import (
+    CAMELTHORN_TAXON,
+    dead_geometry,
+)
+from outshine.vegetation.redwood import redwood_forms
 from outshine.vegetation.woodland import crown_leaf_frames, stand_plan
 from outshine.vegetation.woodland_leaves import grouped_blades
 from outshine.vegetation.woodland_sites import CANOPY_SCALE
@@ -90,7 +105,8 @@ def broadleaf_crown(species, form):
         rows, clusters, frames, areas, REGIONAL_LEAF_GROUP, parent_levels=2
     )
     vertices = lean_tree(plan, vertices, oak=oak)
-    vertices[:, 2] *= min(1, CROWN_HEIGHT_M / vertices[:, 2].max())
+    if species != BORNEO_TREE:
+        vertices[:, 2] *= min(1, CROWN_HEIGHT_M / vertices[:, 2].max())
     return vertices, faces
 
 
@@ -114,24 +130,74 @@ def needle_crown():
     )
 
 
+def redcedar_crown(form):
+    plant = redcedar_plan(form)
+    sprays, _ = redcedar_sprays(plant, 32)
+    base, top = sprays[:, 2].min(), sprays[:, 2].max()
+    height = top - base
+    fraction = (sprays[:, 2] - base) / height
+    # The low-poly hull fills gaps between sprays. Match their projected coverage.
+    radius = (0.91, 0.85)[form] * np.linalg.norm(sprays[:, :2], axis=1)
+    skirt = np.quantile(radius[fraction < 0.37], 0.91)
+    shoulder = np.quantile(radius[(fraction >= 0.37) & (fraction < 0.68)], 0.92)
+    profile = ((0, 0), (0.18 * height, skirt), (0.52 * height, shoulder), (height, 0))
+    return needle_lobe((0, 0, base), profile)
+
+
 @cache
 def crown_template(species, form):
-    crown = needle_crown() if species == "spruce" else broadleaf_crown(species, form)
-    stem = axis_mesh(7.0, 0.04, 0.28, 0.09, 2, 3)
+    if species == BORNEO_TREE:
+        plan = stand_plan(species, form)
+        axis = plan.axis(())
+        stem = axis_mesh(axis.length, axis.bend, *plan.radii(()), 4, 4)
+        rooted = lean_tree(plan, stem["vertices"] @ axis.frame.T + axis.origin, oak=False)
+        return broadleaf_crown(species, form), (rooted, stem["faces"])
+    if species == REDCEDAR:
+        crown = redcedar_crown(form)
+        level = redcedar_plan(form).wood.levels[0]
+        stem = axis_mesh(level.length, 0.025, level.base_radius, level.tip_radius, 2, 3)
+    else:
+        crown = (
+            needle_crown() if species == "spruce" else broadleaf_crown(species, form)
+        )
+        stem = axis_mesh(7.0, 0.04, 0.28, 0.09, 2, 3)
     upright = stem["vertices"][:, (0, 2, 1)] * (1, -1, 1)
     return crown, (upright, stem["faces"])
 
 
 def rooted_crowns(
-    source, receipt, data, forest, focal, seed, stand, bounds, *, profile=None
+    source,
+    receipt,
+    data,
+    forest,
+    focal,
+    seed,
+    stand,
+    bounds,
+    *,
+    profile=None,
+    redcedar=None,
+    borneo=None,
 ):
     xy, marks = stand
     lo, hi = np.asarray(bounds).reshape(2, 2)
     owned = np.all((xy >= lo) & (xy < hi), axis=1)
     xy, marks = xy[owned], marks[owned]
+    cedars = (
+        redcedar(xy, marks[:, 0])
+        if redcedar is not None and profile is None
+        else np.zeros(len(xy), dtype=bool)
+    )
     scale = marks[:, 2]
     distance = np.linalg.norm(xy, axis=1)
-    canopy_height = CROWN_HEIGHT_M
+    canopy_height = np.where(cedars, REDCEDAR_HEIGHTS[1], CROWN_HEIGHT_M)
+    tropical = (
+        borneo(xy)
+        if borneo is not None and profile is None
+        else np.zeros(len(xy), dtype=bool)
+    )
+    tropical_forms = borneo_forms(marks[:, 0], canopy=True)
+    canopy_height[tropical] = np.asarray(BORNEO_CROWN_WIDTHS)[tropical_forms[tropical]]
     minimum, full = MIN_CROWN_PIXELS, FULL_CROWN_PIXELS
     if profile == REDWOOD_PROFILE:
         canopy_height = HEIGHT[redwood_forms(marks)]
@@ -148,11 +214,15 @@ def rooted_crowns(
     keep = patch_density(source, xy, seed ^ 0x397C, scale=0.125) < visibility
     if not keep.any():
         return
+    cedars = cedars[keep]
+    tropical, tropical_forms = tropical[keep], tropical_forms[keep]
     xy, marks, scale = xy[keep], marks[keep], scale[keep]
     height = ground_heights(forest, xy)
     keep = np.isfinite(height)
     if not keep.any():
         return
+    cedars = cedars[keep]
+    tropical, tropical_forms = tropical[keep], tropical_forms[keep]
     xy, marks, scale, height = xy[keep], marks[keep], scale[keep], height[keep]
     bury = {
         REDWOOD_PROFILE: 0.12,
@@ -173,16 +243,20 @@ def rooted_crowns(
         return
     features = source.metric_features(receipt, ("landcover",), data)
     conifers = conifer_sites(source, xy, height, marks[:, 0], features=features)
+    conifers &= ~cedars
+    for form in np.unique(tropical_forms[tropical]):
+        yield (BORNEO_TREE, int(form)), placements[tropical & (tropical_forms == form)]
     oak = marks[:, 0] < 0.5
     forms = (marks[:, 0] * 4).astype(int) % 2
-    forms[conifers] = 1
+    forms[conifers | cedars] = 1
     for species, selected in (
-        ("oak", ~conifers & oak),
-        ("beech", ~conifers & ~oak),
+        ("oak", ~(conifers | cedars) & oak),
+        ("beech", ~(conifers | cedars) & ~oak),
         ("spruce", conifers),
+        (REDCEDAR, cedars),
     ):
         for form in (0, 1):
-            retained = selected & (forms == form)
+            retained = selected & ~tropical & (forms == form)
             if retained.any():
                 yield (species, form), placements[retained]
 
@@ -229,9 +303,16 @@ def crown_batches(sites):
             )
             continue
         crown, stem = crown_template(species, form)
-        canopy = "needle crown" if species == "spruce" else "foliage"
+        canopy = (
+            f"{REDCEDAR} crown"
+            if species == REDCEDAR
+            else "needle crown"
+            if species == "spruce"
+            else "foliage"
+        )
+        bark = f"{BORNEO_TREE} bark" if species == BORNEO_TREE else "shrub wood"
         yield (
             f"Regional {species} {form}",
-            {canopy: crown, "shrub wood": stem},
+            {canopy: crown, bark: stem},
             np.concatenate(placements),
         )

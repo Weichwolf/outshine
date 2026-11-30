@@ -1,0 +1,76 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2016-06-28T05:58:38Z",
+  "places": [
+    {
+      "id": "GreatHimalaya-RollaPath",
+      "latitude": 31.670953187121,
+      "longitude": 77.48018562866,
+      "heading_deg": 68.4,
+      "pitch_deg": -11,
+      "support": "unpaved path"
+    },
+    {
+      "id": "GreatHimalaya-RollaBank",
+      "latitude": 31.67085855,
+      "longitude": 77.48018818,
+      "heading_deg": 72,
+      "pitch_deg": -18,
+      "support": "ground"
+    },
+    {
+      "id": "GreatHimalaya-ShiltForest",
+      "latitude": 31.6857166667,
+      "longitude": 77.4826166667,
+      "heading_deg": 172,
+      "pitch_deg": -9,
+      "support": "ground",
+      "utc": "2016-06-29T04:40:33Z"
+    },
+    {
+      "id": "GreatHimalaya-RakhundiRidge",
+      "latitude": 31.7007779,
+      "longitude": 77.4919395,
+      "heading_deg": 6,
+      "pitch_deg": -12,
+      "support": "ground",
+      "weather": "broken-cloud",
+      "utc": "2016-06-07T08:39:32Z"
+    },
+    {
+      "id": "GreatHimalaya-NadaMeadow",
+      "latitude": 31.6973379,
+      "longitude": 77.5232951,
+      "heading_deg": 295,
+      "pitch_deg": -5,
+      "support": "ground",
+      "weather": "broken-cloud",
+      "utc": "2017-04-14T13:10:36Z"
+    },
+    {
+      "id": "GreatHimalaya-NadaMeadowDaylight",
+      "latitude": 31.6973379,
+      "longitude": 77.5232951,
+      "heading_deg": 295,
+      "pitch_deg": -5,
+      "support": "ground",
+      "weather": "broken-cloud",
+      "utc": "2017-04-14T06:40:36Z"
+    }
+  ],
+  "walks": {
+    "GreatHimalaya-RollaWalk": {
+      "origin": "GreatHimalaya-RollaPath",
+      "station_offsets_m": [
+        0,
+        -8
+      ],
+      "step_m": 0.5
+    }
+  },
+  "source_pins": "great-himalaya-sources.json"
+}

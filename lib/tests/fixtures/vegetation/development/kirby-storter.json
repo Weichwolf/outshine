@@ -1,0 +1,52 @@
+{
+  "seed": 2083,
+  "utc": "2026-02-10T15:30:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "kirby-storter-sources.json",
+  "places": [
+    {
+      "id": "KirbyStorter-Prairie",
+      "latitude": 25.86796581,
+      "longitude": -81.15387707,
+      "heading_deg": 71,
+      "pitch_deg": -4,
+      "support": "sidewalk"
+    },
+    {
+      "id": "KirbyStorter-DwarfCypress",
+      "latitude": 25.86749428,
+      "longitude": -81.15275283,
+      "heading_deg": 76,
+      "pitch_deg": -3,
+      "support": "sidewalk"
+    },
+    {
+      "id": "KirbyStorter-Strand",
+      "latitude": 25.868113,
+      "longitude": -81.150519,
+      "heading_deg": 145,
+      "pitch_deg": -1,
+      "support": "ground"
+    },
+    {
+      "id": "KirbyStorter-Strand-Floor",
+      "latitude": 25.868113,
+      "longitude": -81.150519,
+      "heading_deg": 145,
+      "pitch_deg": -19,
+      "support": "ground"
+    },
+    {
+      "id": "KirbyStorter-Strand-Summer",
+      "latitude": 25.868113,
+      "longitude": -81.150519,
+      "heading_deg": 145,
+      "pitch_deg": -1,
+      "support": "ground",
+      "utc": "2015-07-12T15:30:00Z"
+    }
+  ]
+}

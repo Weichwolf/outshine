@@ -2,37 +2,41 @@
 
 import numpy as np
 
-from outshine.vegetation.blackbrush import (
-    BLACKBRUSH_PROFILE,
-    BLACKBRUSH_TAXON,
-    BLACKBRUSH_UNITS,
-    blackbrush,
-)
-from outshine.vegetation.muller_oak import (
-    MULLER_OAK_PROFILE,
-    MULLER_OAK_TAXON,
-    MULLER_OAK_UNITS,
-    muller_oak,
-)
 from outshine.vegetation.observed_woody import ObservedPlant, rooted_woody_batches
 from outshine.vegetation.open_cover import (
     MOJAVE_DESERT,
     rooted_open_sites,
 )
-from outshine.vegetation.pinyon import (
+from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.plants.coleogyne.ramosissima import (
+    BLACKBRUSH_PROFILE,
+    BLACKBRUSH_TAXON,
+    blackbrush,
+)
+from outshine.vegetation.plants.pinus.monophylla import (
     PINYON_PROFILE,
     PINYON_TAXON,
-    PINYON_UNITS,
     pinyon,
 )
-from outshine.vegetation.plant_sites import patch_density, tile_sites
-from outshine.vegetation.woodland_sites import spaced_sites
-from outshine.vegetation.yuccas import (
-    JOSHUA_PROFILE,
-    JOSHUA_TAXON,
+from outshine.vegetation.plants.quercus.cornelius_mulleri import (
+    MULLER_OAK_PROFILE,
+    MULLER_OAK_TAXON,
+    muller_oak,
+)
+from outshine.vegetation.plants.yucca.brevifolia import JOSHUA_PROFILE, JOSHUA_TAXON
+from outshine.vegetation.plants.yucca.schidigera import (
     MOJAVE_YUCCA_PROFILE,
     MOJAVE_YUCCA_TAXON,
-    yucca_geometry,
+)
+from outshine.vegetation.woodland_sites import spaced_sites
+from outshine.vegetation.yuccas import yucca_geometry
+
+BLACKBRUSH_UNITS = frozenset(
+    ("JOTR-2012:10025", "JOTR-2012:10032", "JOTR-2012:13012", "JOTR-2012:29032")
+)
+PINYON_UNITS = frozenset(("JOTR-2012:10160", "JOTR-2012:10161"))
+MULLER_OAK_UNITS = frozenset(
+    ("JOTR-2012:10032", "JOTR-2012:10161", "JOTR-2012:21230", "JOTR-2012:21234")
 )
 
 YUCCA_POPULATIONS = (

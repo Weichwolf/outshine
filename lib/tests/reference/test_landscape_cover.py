@@ -3,6 +3,8 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import numpy as np
+from outshine.terrain.quartzite import BALDIM_SOURCE, QUARTZITE_UNITS, quartzite_cover
+from outshine.vegetation import cerrado
 from outshine.vegetation.landscape_cover import landscape_cover
 from outshine.vegetation.open_cover import RegionalOpenCover
 from shapely.geometry import LineString, box
@@ -34,6 +36,7 @@ def fixture_cover(offset=(0, 0)):
     )
     atlas = SimpleNamespace(
         community_indices={"CHL-2017:P70": 1},
+        contains_ecoregions=lambda bounds, regions: False,
         community_windows=lambda bounds: [(-72.807, -50.987, -72.793, -50.973)],
         land_cells=lambda latitude, longitude: (
             np.where(longitude < LONGITUDE, 60, 30),
@@ -56,6 +59,71 @@ def sample_pixel(product, xy):
 
 
 class LandscapeCoverTest(unittest.TestCase):
+    def test_quartzite_exposure_requires_eligible_habitat_slope_and_mapped_bedrock(
+        self,
+    ):
+        source = SimpleNamespace(
+            lon=0.0, lat=0.0, metres=np.full(2, 111000), features=[]
+        )
+        atlas = SimpleNamespace(
+            geology_indices={QUARTZITE_UNITS[0]: 1},
+            manifest={
+                "sources": {BALDIM_SOURCE: {"bounds_wgs84": [-0.02, -0.02, 0.02, 0.02]}}
+            },
+            geology_cells=lambda lat, lon: np.where(lon * 111000 < 150, 1, 2),
+        )
+        cover = RegionalOpenCover(atlas, source, datetime(2026, 12, 27, tzinfo=UTC))
+        dem = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, **kwargs: (
+                802 + 0.8 * np.maximum(0, lon * 111000),
+                None,
+            )
+        )
+        xy = np.array([[-80, 0], [90, 0], [90, 0], [90, 0], [90, 0], [180, 0]])
+        rows, rgba = quartzite_cover(
+            cover, dem, xy, np.array([60, 30, 10, 80, 50, 30]), 2083
+        )
+        np.testing.assert_array_equal(rows, [0, 1, 2])
+        np.testing.assert_array_equal(rgba[0], np.zeros(4))
+        self.assertGreater(rgba[1, 3], rgba[2, 3])
+        self.assertGreater(rgba[2, 3], 0)
+        self.assertTrue(np.all(rgba[:, :3] <= rgba[:, 3:]))
+
+    def test_cerrado_ground_keeps_cover_through_seasons(self):
+        source = SimpleNamespace(
+            lat=LATITUDE,
+            lon=LONGITUDE,
+            metres=METRES,
+            features=[("water", box(185, -60, 315, 60), {})],
+        )
+        atlas = SimpleNamespace(
+            contains_ecoregions=lambda bounds, regions: cerrado.CERRADO in regions,
+            evidence_windows=lambda bounds, field: [
+                (-72.807, -50.987, -72.793, -50.973)
+            ],
+            land_cells=lambda lat, lon: (
+                np.where(lon < LONGITUDE, 10, 30),
+                np.where(lon <= LONGITUDE, 0, cerrado.CERRADO),
+            ),
+        )
+        wet = RegionalOpenCover(atlas, source, datetime(2026, 12, 27, tzinfo=UTC))
+        dry = RegionalOpenCover(atlas, source, datetime(2026, 8, 15, tzinfo=UTC))
+        first = landscape_cover(wet, np.zeros(2), 2083)
+        second = landscape_cover(dry, np.zeros(2), 2083)
+        for position in ((-200, 180), (240, 0)):
+            self.assertFalse(sample_pixel(first, position).any())
+        green, straw = (sample_pixel(tile, (180, 180)) for tile in (first, second))
+        self.assertEqual(green[3], straw[3])
+        self.assertGreater(green[3], 0)
+        self.assertLess(green[0], straw[0])
+        self.assertFalse(sample_pixel(first.detail, (-40, 50)).any())
+        green, straw = (sample_pixel(tile.detail, (45, 50)) for tile in (first, second))
+        self.assertEqual(green[3], straw[3])
+        self.assertGreater(green[3], 0)
+        self.assertLess(green[0], straw[0])
+        samples = [sample_pixel(first.detail, (x, 50))[3] for x in np.arange(20, 65, 0.5)]
+        self.assertGreater(np.ptp(samples), 24)
+
     def test_landscape_fill_keeps_near_geometry_and_reserved_surfaces_clear(self):
         tile = landscape_cover(fixture_cover(), np.array([0, 0]), 2083)
         for position in ((0, 0), (80, 225), (90, 280)):

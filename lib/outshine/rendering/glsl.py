@@ -12,6 +12,8 @@ import moderngl
 import numpy as np
 from PIL import Image
 
+from outshine.geometry.normals import vertex_normals
+from outshine.materials.aeolian_sand import SAND_RUT_BASES
 from outshine.materials.detail_coordinates import (
     VARIED_DETAILS,
     WARP_METRES,
@@ -20,19 +22,20 @@ from outshine.materials.detail_coordinates import (
 )
 from outshine.materials.ground_detail import (
     BARK_BOX_BLEND,
-    DETAIL_TINTS,
     FINE_DETAIL_FADE_M,
     PLANAR_DETAILS,
     SURFACE_DETAIL,
     detail_scale,
     ground_detail,
     surface_detail_scale,
+    surface_detail_tint,
 )
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
     DIFFUSE_TRANSMISSION,
     GLASS_IOR,
     GROUND_BLENDS,
+    LANDSCAPE_BLEND,
     METALLIC,
     SURFACES,
     WATER_IOR,
@@ -82,19 +85,25 @@ from outshine.rendering.water_transmission import (
     CAPTURE_FRAGMENT,
     CAPTURE_SIZE,
     CAPTURE_VERTEX,
+    CAUSTIC_SAMPLE,
+    CAUSTIC_UNIFORMS,
     MAX_WARP_UV,
     aperture_geometry,
     transmission_axes,
 )
-from outshine.terrain.native_tracks import NATIVE_ROAD
+from outshine.terrain.ground_surface import terrain_triangles
+from outshine.terrain.native_tracks import NATIVE_SOIL_ROADS
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
     BEDDING_ANGULAR,
+    KORBOUS_FRACTURE_DETAIL,
     SANDSTONE_BLENDS,
-    SANDSTONE_DETAIL,
+    WADI_FRACTURE_DETAIL,
     bedding_phase,
+    bedding_projection,
 )
+from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
 from outshine.water.optics import (
@@ -110,7 +119,7 @@ from outshine.water.shore_substrate import (
     MINERAL_GRAVEL,
     MINERAL_WET,
 )
-from outshine.water.surveyed_reef import REEF_BED_MATERIAL
+from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 from outshine.water.waves import (
     FILTER_END,
     FILTER_START,
@@ -136,16 +145,18 @@ SKYLIGHT_SHADOW_SPAN = (96.0, 256.0)
 SKYLIGHT_TILE = 768
 SKYLIGHT_ATLAS_TILES = (4, 2)
 SHADOW_TEXTURE_UNIT = 3
+AUXILIARY_TEXTURE_UNIT = 4
 TERRAIN_TEXTURE_UNIT = 13
 SHORE_TEXTURE_UNIT = 16
 TRANSMISSION_TEXTURE_UNIT = 17
 LUNAR_SKY_TEXTURE_UNIT = 18
-SPOTLIGHT_TEXTURE_UNIT = 19
-SPOTLIGHT_DEPTH_UNIT = 20
+SPOTLIGHT_TEXTURE_UNIT = 20
+SPOTLIGHT_DEPTH_UNIT = 21
 SPOTLIGHT_SHADOW_SIZE = 512
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
 SHORE_SUBSTRATE = 3
+LANDSCAPE_DETAIL = 4
 
 SCREEN = """#version 410 core
 out vec2 ndc;
@@ -155,6 +166,9 @@ void main(){ndc=vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.;gl_Position=vec4(nd
 
 def shader(path):
     src = path.read_text()
+    if path.name == "reference.frag":
+        version = "#version 410 core\n"
+        src = src.replace(version, version + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE, 1)
     if path.name == "display.glsl":
         src = src.replace(
             "layout(std140, set = 3, binding = DISPLAY_BINDING)", "layout(std140)"
@@ -574,7 +588,7 @@ def upload(
     if not faces.size:
         return
     if faces.shape[1] == 4:
-        faces = faces[:, [0, 1, 2, 0, 2, 3]]
+        faces = terrain_triangles(faces)
     vertices = np.asarray(vertices, dtype="f4")
     placements = np.asarray(placements, dtype="f4")
     points = ctx.buffer(vertices.tobytes())
@@ -590,18 +604,17 @@ def upload(
         content.append((blend, "1f", "groundBlend"))
         buffers.append(blend)
     if (
-        name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, REEF_BED_MATERIAL)
+        name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, *REEF_BED_MATERIALS)
+        or name in NATIVE_SOIL_ROADS
+        or name in VOLCANIC_TRACK_BLENDS
+        or name in SAND_RUT_BASES
         or name in SANDSTONE_BLENDS
         or name.endswith((" bark", " crown", " rock"))
         or name.startswith("giant kelp ")
     ):
-        a, b, c = vertices[faces].transpose(1, 0, 2)
-        area_normals = np.cross(b - a, c - a)
-        normals = np.zeros_like(vertices)
-        for corner in faces.T:
-            np.add.at(normals, corner, area_normals)
-        lengths = np.linalg.norm(normals, axis=1, keepdims=True)
-        normals /= np.maximum(lengths, np.finfo(normals.dtype).tiny)
+        normals = vertex_normals(
+            vertices, faces, area_floor=np.finfo(vertices.dtype).tiny
+        )
         shaded = ctx.buffer(normals.tobytes())
         content.append((shaded, "3f", "vertexNormal"))
         buffers.append(shaded)
@@ -877,9 +890,16 @@ def draw_surfaces(
     *,
     capture=False,
     bed_map=None,
+    reflection=None,
     snow_depth_m=0.0,
 ):
     cover_mode = None
+    auxiliary = None
+    landscape = terrain.get(LANDSCAPE_COVER)
+    horizon_landscape = (
+        landscape[0] if landscape is not None and "distant terrain" in landscape[2] else None
+    )
+    detail_cover = terrain.get(LANDSCAPE_DETAIL)
     for batch in draws:
         name = batch.name
         water = name in WATER_MATERIALS
@@ -906,12 +926,33 @@ def draw_surfaces(
                 texture, transform = terrain[mode][:2]
                 texture.use(TERRAIN_TEXTURE_UNIT)
                 prog["terrainTransform"].value = transform
-        prog["nativeTrackRegrowth"].value = base == NATIVE_ROAD
+        # A draw samples the planar reflection or one of the two landscape maps.
+        auxiliary_map = None
+        if water:
+            auxiliary_map = reflection
+        elif mode == HORIZON_COVER:
+            auxiliary_map = horizon_landscape
+        elif mode == LANDSCAPE_COVER and detail_cover is not None:
+            auxiliary_map = detail_cover[0]
+        if auxiliary_map is not None and auxiliary_map is not auxiliary:
+            auxiliary_map.use(AUXILIARY_TEXTURE_UNIT)
+            auxiliary = auxiliary_map
+        prog["landscapeBlend"].value = LANDSCAPE_BLEND.get(base, (0, 1))
         prog["glassIor"].value = GLASS_IOR if name == "glass" else 1.0
         detail = SURFACE_DETAIL.get(base)
-        target = GROUND_BLENDS.get(base)
+        target = GROUND_BLENDS.get(name, GROUND_BLENDS.get(base))
+        overlay = SURFACE_DETAIL.get(target)
         prog["beddedDetail"].value = detail in BEDDED_SANDSTONE_DETAILS
-        prog["beddedOverlay"].value = target == SANDSTONE_DETAIL
+        prog["beddedOverlay"].value = overlay in BEDDED_SANDSTONE_DETAILS
+        for layer, material in (("detail", detail), ("overlay", overlay)):
+            if material not in BEDDED_SANDSTONE_DETAILS:
+                continue
+            gradient, datum = bedding_projection(material, frame.origin, frame.scale)
+            fine, broad, _ = detail_scale(material)
+            prog[f"{layer}Bedding"].value = tuple(gradient)
+            prog[f"{layer}BeddingPhase"].value = (
+                datum % fine, datum % broad, *bedding_phase(datum)
+            )
         shore = SHORE_SUBSTRATE in terrain and base in terrain[SHORE_SUBSTRATE][2]
         prog["hasShoreSubstrate"].value = shore
         prog["hasGroundBlend"].value = target is not None
@@ -921,9 +962,11 @@ def draw_surfaces(
         prog["blendDetailAxes"].value = base.endswith(" bark") or detail in (
             "granodiorite",
             "summit granite",
+            WADI_FRACTURE_DETAIL,
+            KORBOUS_FRACTURE_DETAIL,
         )
         prog["planarDetail"].value = detail in PLANAR_DETAILS
-        prog["detailTint"].value = DETAIL_TINTS.get(detail, (1, 1, 1))
+        prog["detailTint"].value = surface_detail_tint(detail, base) or (1, 1, 1)
         if water:
             bed_map.use(2)
         elif detail is not None:
@@ -934,11 +977,14 @@ def draw_surfaces(
                 prog["detailFineOffset"].value = tuple(frame.offset(fine))
                 prog["detailBroadOffset"].value = tuple(frame.offset(broad))
         if target is not None:
-            overlay = SURFACE_DETAIL[target]
             prog["overlayFadeM"].value = FINE_DETAIL_FADE_M.get(overlay, 0.0)
             prog["overlayScale"].value = surface_detail_scale(overlay, target)
             prog["overlayColour"].value = SURFACES[target][0]
-            prog["overlayTint"].value = DETAIL_TINTS.get(overlay, (1, 1, 1))
+            prog["overlayTint"].value = surface_detail_tint(overlay, target) or (
+                1,
+                1,
+                1,
+            )
             prog["overlayVaried"].value = overlay in VARIED_DETAILS
             if overlay in VARIED_DETAILS:
                 fine, broad, _ = detail_scale(overlay)
@@ -961,7 +1007,7 @@ def set_visibility_layers(program, world, eye_m):
 def capture_reflections(
     ctx, prog, draws, textures, terrain, world, projection_matrix, planes
 ):
-    prog["reflectionMap"].value = 4
+    prog["surfaceAuxiliaryMap"].value = AUXILIARY_TEXTURE_UNIT
     prog["reflectionRange"].value = REFLECTION_RANGE_M
     prog["reflectionTolerance"].value = LEVEL_TOLERANCE_M
     for i in range(2):
@@ -969,7 +1015,7 @@ def capture_reflections(
         prog[f"reflectionPlane{i}"].value = coefficients
     prog["reflectionCount"].value = len(planes)
     placeholder = ctx.texture((1, 1), 4, data=b"\0" * 4)
-    placeholder.use(4)
+    placeholder.use(AUXILIARY_TEXTURE_UNIT)
     if not planes:
         return placeholder, 0.0
     width, height = REFLECTION_SIZE
@@ -1021,8 +1067,22 @@ def capture_reflections(
     capture.release()
     depth.release()
     placeholder.release()
-    atlas.use(4)
     return atlas, query.elapsed * 1e-6
+
+
+def bind_caustics(ctx, program, field):
+    program["transmissionMap"].value = TRANSMISSION_TEXTURE_UNIT
+    program["hasCaustics"].value = int(field is not None)
+    if field is None:
+        return None
+    pixels = field.pixels
+    image = ctx.texture(pixels.shape[::-1], 1, pixels.tobytes(), dtype="f2")
+    image.repeat_x = image.repeat_y = False
+    image.filter = (moderngl.LINEAR, moderngl.LINEAR)
+    image.use(TRANSMISSION_TEXTURE_UNIT)
+    program["causticTransform"].value = field.transform
+    program["causticSlope"].value = field.flat_slope
+    return image
 
 
 def capture_transmission(ctx, world, direct_sun):
@@ -1030,29 +1090,41 @@ def capture_transmission(ctx, world, direct_sun):
     first = next(geometry, None)
     if first is None:
         return None
+    field = world.caustics if np.any(np.asarray(direct_sun) > 0) else None
     program = ctx.program(
-        vertex_shader="#version 410 core\nin vec4 aperture, light; out vec4 radiance;\n"
-        + CAPTURE_VERTEX,
-        fragment_shader="#version 410 core\nin vec4 radiance; out vec4 fragColor;\n"
-        + CAPTURE_FRAGMENT,
+        vertex_shader="""#version 410 core
+in vec4 aperture, light;
+in vec3 beam, bedPoint;
+out vec4 radiance;
+out vec3 sunlight, receiver;
+""" + CAPTURE_VERTEX,
+        fragment_shader="""#version 410 core
+in vec4 radiance;
+in vec3 sunlight, receiver;
+out vec4 fragColor;
+""" + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE + CAPTURE_FRAGMENT,
     )
+    caustics = bind_caustics(ctx, program, field)
     image = ctx.texture(CAPTURE_SIZE, 4, dtype="f2")
     image.repeat_x = image.repeat_y = False
     depth = ctx.depth_renderbuffer(CAPTURE_SIZE)
     capture = ctx.framebuffer([image], depth)
     capture.use()
     capture.clear(0, 0, 0, 0, depth=1)
-    for clip, light, faces in chain((first,), geometry):
-        vertices = ctx.buffer(np.column_stack((clip, light)).tobytes())
+    for clip, light, beam, receiver, faces in chain((first,), geometry):
+        vertices = ctx.buffer(np.column_stack((clip, light, beam, receiver)).tobytes())
         indices = ctx.buffer(faces.astype("i4").tobytes())
         array = ctx.vertex_array(
-            program, [(vertices, "4f 4f", "aperture", "light")], indices
+            program, [(vertices, "4f 4f 3f 3f", "aperture", "light", "beam", "bedPoint")],
+            indices,
         )
         array.render(moderngl.TRIANGLES)
         for buffer in (array, vertices, indices):
             buffer.release()
     for resource in (capture, depth, program):
         resource.release()
+    if caustics is not None:
+        caustics.release()
     return image
 
 
@@ -1285,7 +1357,6 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     prog["barkBoxBlend"].value = BARK_BOX_BLEND
     prog["beddingAngular"].value = tuple(BEDDING_ANGULAR)
     prog["beddingAmplitude"].value = tuple(BEDDING_AMPLITUDE_M)
-    prog["beddingPhase"].value = tuple(bedding_phase(frame.origin[2]))
     bed = world.water_bed
     transmission = bed.transmission if bed is not None else np.zeros((1, 1, 3))
     bed_map = ctx.texture(
@@ -1293,8 +1364,20 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     )
     bed_map.repeat_x = bed_map.repeat_y = False
     terrain_maps = {HORIZON_COVER: cover_texture(ctx, world.terrain_cover)}
+    prog["hasHorizonLandscape"].value = False
+    prog["hasLandscapeDetail"].value = False
     if cover := world.landscape_cover:
         terrain_maps[LANDSCAPE_COVER] = (*cover_texture(ctx, cover), cover.materials)
+        if "distant terrain" in cover.materials:
+            _, transform, _ = terrain_maps[LANDSCAPE_COVER]
+            prog["hasHorizonLandscape"].value = True
+            prog["horizonLandscapeTransform"].value = transform
+        if cover.detail is not None:
+            terrain_maps[LANDSCAPE_DETAIL] = cover_texture(ctx, cover.detail)
+            _, transform = terrain_maps[LANDSCAPE_DETAIL]
+            prog["hasLandscapeDetail"].value = True
+            prog["landscapeDetailTransform"].value = transform
+            prog["landscapeDetailFade"].value = cover.detail.fade_m
     if shore := world.shore_appearance:
         terrain_maps[SHORE_SUBSTRATE] = (*cover_texture(ctx, shore), shore.materials)
     terrain_maps[HORIZON_COVER][0].use(TERRAIN_TEXTURE_UNIT)
@@ -1415,7 +1498,11 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     )
     refraction_s = perf_counter() - refraction_start
     (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
-    prog["transmissionMap"].value = TRANSMISSION_TEXTURE_UNIT
+    caustic_start = perf_counter()
+    caustics = bind_caustics(
+        ctx, prog, world.caustics if water is not None and direct_sun.any() else None
+    )
+    caustic_s = perf_counter() - caustic_start if caustics is not None else 0.0
     prog["hasTransmission"].value = refraction is not None
     for uniform, axis in zip(
         ("transmissionRight", "transmissionUp"),
@@ -1434,6 +1521,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         terrain_maps,
         frame,
         bed_map=bed_map,
+        reflection=reflection,
         snow_depth_m=world.weather_state.snow_depth_m if world.weather_state else 0.0,
     )
     snowflakes = draw_snow(ctx, world, m, radiance, config["seed"], linear=linear)
@@ -1446,6 +1534,8 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     reflection.release()
     if refraction is not None:
         refraction.release()
+    if caustics is not None:
+        caustics.release()
     bed_map.release()
     for texture, *_ in terrain_maps.values():
         texture.release()
@@ -1483,6 +1573,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
                 "reflection_levels_m": [round(plane.height, 3) for plane in planes],
                 "reflection_gpu_ms": round(reflection_ms, 2),
                 "transmission_prepare_s": round(refraction_s, 3),
+                "submerged_caustic_s": round(caustic_s, 3),
                 "build_and_npy_s" if linear else "build_and_png_s": round(
                     perf_counter() - start, 2
                 ),

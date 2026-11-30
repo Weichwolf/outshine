@@ -1,0 +1,46 @@
+{
+  "seed": 2083,
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "forsinard-sources.json",
+  "utc": "2023-04-10T15:09:56Z",
+  "places": [
+    {
+      "id": "Forsinard-Flagstone",
+      "latitude": 58.353182,
+      "longitude": -3.905226,
+      "heading_deg": 337,
+      "pitch_deg": -12,
+      "support": "sidewalk"
+    },
+    {
+      "id": "Forsinard-FlagstoneStep",
+      "latitude": 58.353220488,
+      "longitude": -3.905150945,
+      "heading_deg": 337,
+      "pitch_deg": -12,
+      "support": "sidewalk"
+    },
+    {
+      "id": "Forsinard-Pools",
+      "latitude": 58.35307290326807,
+      "longitude": -3.905184987009809,
+      "heading_deg": 247,
+      "pitch_deg": -14,
+      "absolute_eye_m": 170.4,
+      "utc": "2017-12-20T13:11:53Z"
+    }
+  ],
+  "walks": {
+    "Forsinard-FlagstoneWalk": {
+      "origin": "Forsinard-Flagstone",
+      "station_offsets_m": [
+        0,
+        -7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

@@ -6,6 +6,13 @@
   "vertical_fov_deg": 54,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "gariwerd-sources.json",
+  "terrain_detail_provider": "vicmap-10m",
+  "terrain_detail_tiles": [
+    [15, 29355, 20031],
+    [15, 29355, 20032],
+    [15, 29356, 20031],
+    [15, 29356, 20032]
+  ],
   "places": [
     {
       "id": "Gariwerd-Near",

@@ -5,7 +5,22 @@ from functools import cache
 import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates
 
-from outshine.materials.aeolian_sand import SAND_DETAIL, SAND_PROFILES, TREAD_DETAIL
+from outshine.materials.aeolian_sand import (
+    SAND_BED_BLENDS,
+    SAND_DETAIL,
+    SAND_PARENT_BASES,
+    SAND_PROFILES,
+    SAND_WEAR_MATERIALS,
+    TREAD_DETAIL,
+    WADI_REGOLITH,
+    WADI_VALLEY_SAND,
+)
+from outshine.materials.cypress_litter import (
+    CYPRESS_FLOOR_SURFACES,
+    CYPRESS_LITTER,
+    CYPRESS_LITTER_SPAN_M,
+    bake_cypress_litter,
+)
 from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
 from outshine.materials.leaf_litter import bake_litter
@@ -18,15 +33,56 @@ from outshine.terrain.evaporite import (
     EVAPORITE_SURFACES,
     EVAPORITE_TREAD,
 )
-from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_TREAD
+from outshine.terrain.forest_roadside import FOREST_ROADSIDE, ROADSIDE_AGGREGATE
+from outshine.terrain.land_cover import (
+    MAQUIS_COVER,
+    MAQUIS_FLOOR,
+    MAQUIS_FLOORS,
+    MAQUIS_SURFACES,
+)
+from outshine.terrain.lava_blocks import LAVA_BLOCK
+from outshine.terrain.limestone_glade import GLADE_SURFACES, LIMESTONE_GLADES
+from outshine.terrain.mapped_scree import SCREE_CLAST, SCREE_DETAIL, SCREE_SURFACES
+from outshine.terrain.mineral_roads import SALT_ROAD, SAND_ACCESS
+from outshine.terrain.native_tracks import (
+    DRY_ROAD_MATERIALS,
+    DRY_TREAD_MATERIALS,
+    NATIVE_ROAD,
+    NATIVE_TREAD,
+)
+from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
 from outshine.terrain.sandstone import (
     FRACTURED_SANDSTONE_DETAIL,
+    KORBOUS_FRACTURE_DETAIL,
+    KORBOUS_SANDSTONE_BLOCK,
+    PARACAS_AMBO_DETAIL,
+    PARACAS_YUMAQUE_DETAIL,
     SANDSTONE_BLOCK,
     SANDSTONE_DETAIL,
-    SANDSTONE_SURFACES,
+    SANDSTONE_RECIPES,
+    SERRA_SANDSTONE_DETAIL,
+    WADI_FRACTURE_DETAIL,
+    WADI_SANDSTONE_BLOCK,
+    WADI_SANDSTONE_DETAIL,
 )
+from outshine.terrain.volcanic import (
+    BASALT_GROUND,
+    BASALT_TREAD,
+    PAHOEHOE_DETAIL,
+    PAHOEHOE_GROUND,
+    SCORIA_GROUND,
+    SCORIA_TREAD,
+    VOLCANIC_BASES,
+    VOLCANIC_GRAVEL_DETAIL,
+)
+from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
 from outshine.water.optics import BED_MATERIAL
-from outshine.water.surveyed_reef import REEF_BED_MATERIAL, REEF_STONE_MATERIAL
+from outshine.water.surveyed_reef import (
+    CARBONATE_REEF_BED,
+    CARBONATE_REEF_STONE,
+    REEF_BED_MATERIAL,
+    REEF_STONE_MATERIAL,
+)
 
 DETAIL_SPAN_M = 2.56
 MACRO_SPAN_M = 23.0
@@ -36,17 +92,30 @@ BARK_BOX_BLEND = 0.35
 CANOPY_DETAIL = "regional canopy"
 CROWN_DETAIL = "crown sprays"
 MEADOW_DETAIL = "meadow canopy"
-PLANAR_DETAILS = (CANOPY_DETAIL, MEADOW_DETAIL)
-# Reduce resolved grain on distant evaporitic slopes while retaining broad stains.
-FINE_DETAIL_FADE_M = {EVAPORITE_GROUND: 24.0}
+PLANAR_DETAILS = (CANOPY_DETAIL, MEADOW_DETAIL, CYPRESS_LITTER)
+# Retain the broad stains after fine grain and partings lose screen coverage.
+FINE_DETAIL_FADE_M = {
+    EVAPORITE_GROUND: 24.0,
+    SCREE_DETAIL: 42.0,
+    VOLCANIC_GRAVEL_DETAIL: 35.0,
+    PAHOEHOE_DETAIL: 56.0,
+    WADI_SANDSTONE_DETAIL: 145.0,
+    PARACAS_AMBO_DETAIL: 480.0,
+    PARACAS_YUMAQUE_DETAIL: 365.0,
+}
 DETAIL_SCALES = {
     CANOPY_DETAIL: (512.0, 1523.0, 2.4),
     CROWN_DETAIL: (24.8, 127.9, 0.48),
     MEADOW_DETAIL: (MEADOW_TILE_M, 31.0, HEIGHT_SPAN_M),
     "umbrella thorn bark": (1.30, 8.0, 0.020),
     "soaptree yucca bark": (1.87, 8.6, 0.013),
+    CYPRESS_LITTER: (CYPRESS_LITTER_SPAN_M, 8.2, 0.009),
     BARK: (1.64, 9.7, 0.021),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
+    SCREE_DETAIL: (4.72, 37.9, 0.043),
+    SALT_ROAD: (5.83, 49.2, 0.072),
+    VOLCANIC_GRAVEL_DETAIL: (3.92, 34.7, 0.028),
+    PAHOEHOE_DETAIL: (4.20, 42.9, 0.102),
     "sidewalk concrete": (2.67, 33.2, 0.012),
     "vault brick": (2.56, 23.0, 0.007),
     "limestone ashlar": (3.60, 23.0, 0.006),
@@ -55,8 +124,16 @@ DETAIL_SCALES = {
     "terrazzo": (1.28, 17.0, 0.004),
     "tactile pavers": (0.64, 23.0, 0.010),
     "granodiorite": (2.31, 38.9, 0.012),
+    "lichen on granodiorite": (1.66, 4.8, 0.009),
+    LIMESTONE_GLADES: (2.32, 17.8, 0.022),
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
+    SERRA_SANDSTONE_DETAIL: (4.73, 47.2, 0.058),
+    WADI_SANDSTONE_DETAIL: (31.3, 367.1, 0.210),
+    PARACAS_AMBO_DETAIL: (22.7, 147.1, 0.17),
+    PARACAS_YUMAQUE_DETAIL: (13.7, 183.3, 0.092),
+    WADI_FRACTURE_DETAIL: (4.79, 16.13, 0.065),
     FRACTURED_SANDSTONE_DETAIL: (3.19, 15.7, 0.046),
+    KORBOUS_FRACTURE_DETAIL: (4.17, 26.8, 0.024),
     EVAPORITE_GROUND: (4.46, 137.3, 0.042),
     "periphyton": (0.32, 6.19, 0.003),
     REEF_STONE_MATERIAL: (1.67, 13.2, 0.017),
@@ -75,12 +152,23 @@ DETAIL_SCALES = {
     DRY_CLAY: (2.81, 31.3, 0.022),
 }
 DETAIL_TINTS = {
+    SALT_ROAD: (1.12, 1.035, 0.89),
     EVAPORITE_GROUND: (0.97, 1.11, 1.34),
+    WADI_FRACTURE_DETAIL: (1.07, 0.92, 0.83),
+    PARACAS_AMBO_DETAIL: (0.86, 0.95, 1.11),
+    PARACAS_YUMAQUE_DETAIL: (1.05, 0.98, 0.91),
     "beech bark": (0.86, 1.0, 0.78),
+    "borneo broadleaf bark": (0.68, 0.83, 0.59),
     "leaf litter": (0.53, 1.26, 0.66),
     REEF_STONE_MATERIAL: (1.02, 0.45, 0.72),
+    CARBONATE_REEF_STONE: (0.85, 1.02, 0.87),
 }
 SURFACE_RELIEF = {
+    "bald cypress bark": 0.38,
+    **{worn: 0.12 for worn in SAND_WEAR_MATERIALS.values()},
+    SAND_ACCESS: 0.44,
+    WADI_VALLEY_SAND: 0.47,
+    f"{REDCEDAR} bark": 0.32,
     NATIVE_TREAD: 0.37,
     EVAPORITE_TREAD: 0.33,
     "mangrove sediment": 0.72,
@@ -89,12 +177,19 @@ SURFACE_RELIEF = {
     "mojave unpaved road": 0.64,
     "sonoran gravelly soil": 0.78,
     "sonoran footpath": 0.62,
+    SCORIA_GROUND: 0.78,
+    SCORIA_TREAD: 0.38,
+    BASALT_GROUND: 1.28,
+    BASALT_TREAD: 0.43,
+    LAVA_BLOCK: 0.62,
 }
 SIZE = 512
 
 
 SURFACE_DETAIL = {
     "road": "asphalt",
+    SALT_ROAD: SALT_ROAD,
+    SAND_ACCESS: TREAD_DETAIL,
     "paving": "stone",
     "non-slip steel plate": "non-slip steel plate",
     "bridge deck": "concrete",
@@ -114,6 +209,8 @@ SURFACE_DETAIL = {
     "portal stone": "concrete",
     "window sill": "concrete",
     "ground": "soil",
+    "sand": SAND_DETAIL,
+    **{worn: SAND_DETAIL for worn in SAND_WEAR_MATERIALS.values()},
     NATIVE_ROAD: "soil",
     NATIVE_TREAD: "soil",
     EVAPORITE_GROUND: EVAPORITE_GROUND,
@@ -125,28 +222,55 @@ SURFACE_DETAIL = {
     "patagonian gravel soil": "gravelly soil",
     "patagonian footpath": "gravelly soil",
     BED_MATERIAL: BED_MATERIAL,
+    **dict.fromkeys(SAND_BED_BLENDS, BED_MATERIAL),
+    **dict.fromkeys(SAND_BED_BLENDS.values(), SAND_DETAIL),
     "submerged mixed bed": BED_MATERIAL,
     "submerged bedrock": "granodiorite",
     REEF_BED_MATERIAL: BED_MATERIAL,
     REEF_STONE_MATERIAL: REEF_STONE_MATERIAL,
+    CARBONATE_REEF_BED: BED_MATERIAL,
+    CARBONATE_REEF_STONE: REEF_STONE_MATERIAL,
     "mojave gravelly sand": "gravelly soil",
     "mojave footpath": "compacted",
     "sonoran gravelly soil": "sonoran gravelly soil",
     "sonoran footpath": "sonoran footpath",
     "granodiorite rock": "granodiorite",
+    "glacial granodiorite block": "lichen on granodiorite",
+    "scree": SCREE_DETAIL,
+    SCREE_CLAST: "granodiorite",
+    SCORIA_GROUND: VOLCANIC_GRAVEL_DETAIL,
+    SCORIA_TREAD: VOLCANIC_GRAVEL_DETAIL,
+    PAHOEHOE_GROUND: PAHOEHOE_DETAIL,
+    BASALT_GROUND: VOLCANIC_GRAVEL_DETAIL,
+    BASALT_TREAD: VOLCANIC_GRAVEL_DETAIL,
+    LAVA_BLOCK: "granodiorite",
+    LIMESTONE_GLADES: LIMESTONE_GLADES,
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
+    SERRA_SANDSTONE_DETAIL: SERRA_SANDSTONE_DETAIL,
+    WADI_SANDSTONE_DETAIL: WADI_SANDSTONE_DETAIL,
+    PARACAS_AMBO_DETAIL: PARACAS_AMBO_DETAIL,
+    PARACAS_YUMAQUE_DETAIL: PARACAS_YUMAQUE_DETAIL,
+    WADI_REGOLITH: "soil",
     SANDSTONE_BLOCK: FRACTURED_SANDSTONE_DETAIL,
+    KORBOUS_SANDSTONE_BLOCK: KORBOUS_FRACTURE_DETAIL,
+    WADI_SANDSTONE_BLOCK: WADI_FRACTURE_DETAIL,
     "submerged rock": "granodiorite",
     "periphyton": "periphyton",
     "summit granite": "summit granite",
     "forest floor": "leaf litter",
+    CYPRESS_LITTER: CYPRESS_LITTER,
+    FOREST_ROADSIDE: "leaf litter",
+    ROADSIDE_AGGREGATE: "gravelly soil",
     "alpine heath leaves": "leaf",
     "alpine myrtle leaves": "leaf",
     "birch forest floor": "birch forest floor",
     "wetland": "soil",
     DRY_CLAY: DRY_CLAY,
     "regional wood": CANOPY_DETAIL,
+    MAQUIS_COVER: CANOPY_DETAIL,
+    MAQUIS_FLOOR: "meadow",
     "needle crown": CROWN_DETAIL,
+    f"{REDCEDAR} crown": CROWN_DETAIL,
     "grass": "grass",
     GRASS_BANK: "grass",
     "mangrove margin": "grass",
@@ -157,6 +281,7 @@ SURFACE_DETAIL = {
     "vineyard": "grass",
     "orchard": "grass",
     "unpaved path": "compacted",
+    **dict.fromkeys(TRAIL_BLEND_TARGETS, "compacted"),
     "birch forest footpath": "birch forest footpath",
     "unpaved road": "compacted road",
     "savanna unpaved road": "compacted road",
@@ -174,11 +299,17 @@ SURFACE_DETAIL = {
     "street trim": "concrete",
     "oak bark": "oak bark",
     "beech bark": "beech bark",
+    "borneo broadleaf bark": "beech bark",
     "chestnut bark": "chestnut bark",
     "spruce bark": "spruce bark",
+    f"{REDCEDAR} bark": "redwood bark",
     "redwood bark": "redwood bark",
     "eucalypt fibrous bark": "eucalypt fibrous bark",
+    "tree fern caudex": "eucalypt fibrous bark",
     "eucalypt pale bark": "eucalypt pale bark",
+    "curatella bark": "eucalypt pale bark",
+    "curatella leaves": "leaf",
+    "davilla leaves": "leaf",
     "woollybutt leaves": "leaf",
     "stringybark leaves": "leaf",
     "red mangrove bark": "mangrove bark",
@@ -191,15 +322,45 @@ SURFACE_DETAIL = {
     "mojave yucca bark": "umbrella thorn bark",
     "soaptree yucca bark": "soaptree yucca bark",
     "pinyon bark": "spruce bark",
+    "limber pine bark": "spruce bark",
+    "bald cypress bark": "eucalypt fibrous bark",
+    "bald cypress foliage": "leaf",
+    "bitterbrush leaves": "leaf",
     "muller oak bark": "oak bark",
     "foliage": "leaf",
     "woodland low leaves": "leaf",
     "weir overflow": "weir overflow",
 }
+for soil, road in DRY_ROAD_MATERIALS.items():
+    tread = DRY_TREAD_MATERIALS[road]
+    SURFACE_DETAIL[road] = SURFACE_DETAIL[tread] = SURFACE_DETAIL[soil]
+    relief = SURFACE_RELIEF.get(soil, 1.0)
+    SURFACE_RELIEF[road] = relief
+    SURFACE_RELIEF[tread] = 0.37 * relief
+for mixed, base in VOLCANIC_BASES.items():
+    if base in SURFACE_DETAIL:
+        SURFACE_DETAIL[mixed] = SURFACE_DETAIL[base]
+    if base in SURFACE_RELIEF:
+        SURFACE_RELIEF[mixed] = SURFACE_RELIEF[base]
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
-        for base, mixed in SANDSTONE_SURFACES.items()
+        for base, mixed in (MAQUIS_SURFACES | MAQUIS_FLOORS).items()
+        if base in SURFACE_DETAIL
+    }
+)
+SURFACE_DETAIL.update(
+    {
+        mixed: SURFACE_DETAIL[base]
+        for _, surfaces in SANDSTONE_RECIPES.values()
+        for base, mixed in surfaces.items()
+        if base in SURFACE_DETAIL
+    }
+)
+SURFACE_DETAIL.update(
+    {
+        mixed: SURFACE_DETAIL[base]
+        for mixed, base in SAND_PARENT_BASES.items()
         if base in SURFACE_DETAIL
     }
 )
@@ -207,6 +368,20 @@ SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
         for base, mixed in EVAPORITE_SURFACES.items()
+        if base in SURFACE_DETAIL
+    }
+)
+SURFACE_DETAIL.update(
+    {
+        mixed: SURFACE_DETAIL[base]
+        for base, mixed in (GLADE_SURFACES | CYPRESS_FLOOR_SURFACES).items()
+        if base in SURFACE_DETAIL
+    }
+)
+SURFACE_DETAIL.update(
+    {
+        mixed: SURFACE_DETAIL[base]
+        for base, mixed in SCREE_SURFACES.items()
         if base in SURFACE_DETAIL
     }
 )
@@ -224,6 +399,10 @@ def detail_scale(name):
 def surface_detail_scale(detail, material):
     fine, broad, height = detail_scale(detail)
     return fine, broad, height * SURFACE_RELIEF.get(material, 1.0)
+
+
+def surface_detail_tint(detail, material):
+    return DETAIL_TINTS.get(material, DETAIL_TINTS.get(detail))
 
 
 def regional_canopy(rng):
@@ -335,8 +514,7 @@ def desert_gravel(rng, fine, grain, tread):
     return tint, roughness, height, macro
 
 
-def crushed_ballast(rng, grain, patches):
-    cells = round(DETAIL_SPAN_M / BALLAST_CHIP_SPACING_M)
+def angular_chips(rng, cells):
     xy = (np.indices((SIZE, SIZE), dtype=np.float32) + 0.5) * (cells / SIZE)
     row, col = np.floor(xy).astype(np.intp)
     offsets = rng.uniform(0.10, 0.90, (2, cells, cells)).astype(np.float32)
@@ -365,19 +543,119 @@ def crushed_ballast(rng, grain, patches):
     outline = np.clip((0.33 + 0.31 * size - hull) / 0.18, 0, 1)
     bevel = np.minimum(bevel, outline)
     bevel = bevel * bevel * (3 - 2 * bevel)
+    return bevel, value, relief, tilt, face, facet
+
+
+def crushed_ballast(rng, grain, patches):
+    cells = round(DETAIL_SPAN_M / BALLAST_CHIP_SPACING_M)
+    bevel, value, relief, tilt, face, facet = angular_chips(rng, cells)
     tint = 0.55 + (0.26 + 0.50 * value) * bevel + 0.055 * grain
     roughness = 0.97 - (0.025 + 0.07 * value) * bevel + 0.02 * grain
     height = bevel * (0.006 + 0.008 * relief + 0.004 * tilt * face - 0.004 * facet)
     return tint, roughness, height + 0.00028 * grain, 0.5 + 0.18 * patches
 
 
-def summit_granite(rng, fine, grain):
-    joints = np.zeros_like(fine)
-    for direction, age in (((43, 10), 1.0), ((11, 32), 0.62)):
+def scree_gravel(rng, fine, grain, patches):
+    coarse, coarse_colour, relief, tilt, face, facet = angular_chips(rng, 56)
+    grit, grit_colour, grit_relief, *_ = angular_chips(rng, 121)
+    pockets = np.tanh(0.68 * patches + 0.40 * noise(rng, 39))
+    coarse *= 0.77 + 0.19 * pockets
+    grit *= (0.83 + 0.14 * pockets) * (1.0 - coarse)
+    tint = 0.83 + 0.10 * pockets + 0.055 * grain
+    tint += coarse * (0.20 + 0.38 * coarse_colour)
+    tint += grit * (0.12 + 0.22 * grit_colour)
+    roughness = 0.94 + 0.018 * patches - 0.078 * coarse - 0.052 * grit
+    height = coarse * (0.009 + 0.012 * relief + 0.009 * tilt * face - 0.007 * facet)
+    height += grit * (0.0025 + 0.004 * grit_relief) + 0.00065 * fine
+    macro = 0.50 + 0.18 * noise(rng, 23)
+    return tint, roughness, height, macro
+
+
+def volcanic_gravel(rng, fine, grain, patches):
+    chips, pigment, relief, tilt, face, facet = angular_chips(rng, 61)
+    grit, grit_pigment, grit_relief, *_ = angular_chips(rng, 143)
+    drifts = np.tanh(0.56 * noise(rng, 34) + 0.36 * patches)
+    coarse = np.clip((relief + 0.32 * drifts - 0.29) * 2.1, 0, 1)
+    chips *= coarse
+    grit *= (0.54 + 0.20 * drifts) * (1 - chips)
+    tint = 0.89 + 0.16 * drifts + 0.06 * grain
+    tint += chips * (0.43 * pigment - 0.24) + grit * (0.24 * grit_pigment - 0.11)
+    roughness = 0.93 + 0.025 * drifts - 0.034 * chips - 0.020 * grit
+    height = chips * (0.004 + 0.013 * relief + 0.006 * tilt * face - 0.003 * facet)
+    height += grit * (0.0012 + 0.0037 * grit_relief) + 0.00075 * fine
+    macro = 0.50 + 0.15 * noise(rng, (19, 23))
+    return tint, roughness, height, macro
+
+
+def folded_lava(rng, fine, grain):
+    """Cooled lobe skin with local arcs, small folds and recessed joints."""
+    cells = 5
+    lobe_span = DETAIL_SCALES[PAHOEHOE_DETAIL][0] / cells
+    xy = (np.indices((SIZE, SIZE), dtype=np.float32) + 0.5) * (cells / SIZE)
+    xy += 0.145 * np.array([noise(rng, 33), noise(rng, 40)])
+    row, col = np.floor(xy).astype(np.intp)
+    positions = rng.uniform(0.15, 0.85, (2, cells, cells))
+    lobes = rng.random((5, cells, cells))
+    nearest = np.full_like(fine, np.inf)
+    second = nearest.copy()
+    owner = np.zeros_like(row)
+    across, along = np.zeros_like(fine), np.zeros_like(fine)
+    for dy, dx in np.ndindex(3, 3):
+        j, i = row + dy - 1, col + dx - 1
+        key = j % cells, i % cells
+        v = xy[0] - (j + positions[0][key])
+        u = xy[1] - (i + positions[1][key])
+        distance = u**2 + v**2
+        closer = distance < nearest
+        second = np.minimum(second, np.where(closer, nearest, distance))
+        nearest = np.minimum(nearest, distance)
+        owner[closer] = (key[0] * cells + key[1])[closer]
+        across[closer], along[closer] = u[closer], v[closer]
+    direction, wavelength, height, bending, weather = lobes.reshape(5, -1)[:, owner]
+    sine, cosine = np.sin(2 * np.pi * direction), np.cos(2 * np.pi * direction)
+    u, v = cosine * across + sine * along, -sine * across + cosine * along
+    arc = lobe_span * (u + (0.34 + 1.10 * bending) * v**2 + 0.028 * noise(rng, 9))
+    major = 2 * np.pi * arc / (0.052 + 0.049 * wavelength)
+    minor = 2 * np.pi * arc / (0.026 + 0.012 * wavelength) + 0.5 * np.sin(major)
+    edge = np.clip((second - nearest) / 0.18, 0, 1)
+    fold_mask = edge * np.clip(0.42 + 0.49 * height + 0.30 * noise(rng, 28), 0, 1)
+    rolls = (0.5 + 0.5 * np.cos(major)) ** 1.38
+    cracks = np.exp(-((second - nearest) / 0.031) ** 2)
+    joints = cracks * (0.4 + 0.6 * weather)
+    slab = np.exp(-2.1 * nearest)
+    relief = 0.031 * slab + fold_mask * (0.020 * rolls + 0.0021 * np.sin(minor))
+    relief -= 0.012 * joints
+    tint = 0.87 + 0.23 * weather + 0.14 * fold_mask * rolls - 0.31 * joints + 0.023 * grain
+    roughness = 0.79 + 0.12 * weather - 0.12 * fold_mask * rolls + 0.07 * joints
+    macro = 0.50 + 0.17 * np.tanh(0.65 * noise(rng, 29))
+    return tint, roughness, relief + 0.00048 * fine, macro
+
+
+def weathered_joints(rng, template, directions):
+    joints = np.zeros_like(template)
+    for direction, age in directions:
         trace = noise(rng, direction) + 0.14 * noise(rng, (6, 8))
         width = 0.16 + 0.11 * np.tanh(noise(rng, (19, 22)))
         erosion = np.clip(0.52 + 0.44 * noise(rng, (46, 29)), 0.0, 1.0)
         joints = np.maximum(joints, age * erosion * np.exp(-((trace / width) ** 2)))
+    return joints
+
+
+def serra_sandstone(rng, fine, grain):
+    joints = weathered_joints(rng, fine, (((65, 8), 1.0), ((10, 42), 0.75)))
+    mineral = np.clip(grain + 0.18 * fine - 0.46, 0, 1.7)
+    pits = np.clip(-noise(rng, 2.1) - 0.70, 0, 1.6)
+    crust = np.clip(0.58 * noise(rng, 18) + 0.43 * noise(rng, 38) - 0.16, 0, 1)
+    surface = np.tanh(0.54 * noise(rng, 19) + 0.36 * noise(rng, 51))
+    tint = 0.94 + 0.26 * surface - 0.42 * joints - 0.24 * crust + 0.13 * mineral
+    roughness = 0.87 + 0.06 * crust + 0.066 * joints + 0.022 * pits
+    height = 0.012 * surface - 0.021 * joints + 0.0020 * mineral - 0.0026 * pits
+    macro = 0.51 + 0.27 * surface - 0.18 * crust
+    return tint, roughness, height, macro
+
+
+def summit_granite(rng, fine, grain):
+    joints = weathered_joints(rng, fine, (((43, 10), 1.0), ((11, 32), 0.62)))
     feldspar = np.clip(grain - 0.2, 0, 1.6)
     mica = np.clip(-fine - 0.8, 0, 1.7)
     patina = np.tanh(0.58 * noise(rng, (97, 61)) + 0.25 * noise(rng, (25, 31)))
@@ -421,9 +699,80 @@ def bedded_sandstone(rng, fine, grain, *, fractured=False):
     return tint, roughness, height, macro
 
 
+def wadi_sandstone(rng, fine, grain):
+    tint, roughness, height, _ = bedded_sandstone(rng, fine, grain)
+    trace = noise(rng, (92, 15)) + 0.19 * noise(rng, (32, 12))
+    continuity = np.clip(0.48 + 0.36 * noise(rng, (42, 21)), 0, 1)
+    joint = continuity * np.exp(-np.square(trace / 0.12))
+    shoulder = continuity * np.exp(-np.square(trace / 0.46))
+    runoff = np.tanh(0.73 * noise(rng, (87, 13)) + 0.29 * noise(rng, (29, 21)))
+    iron = np.tanh(0.78 * noise(rng, (6.8, 88)) + 0.24 * noise(rng, (31, 26)))
+    varnish = np.clip(0.61 * runoff + 0.29 * iron, 0, 1)
+    tint *= 1.05 + 0.17 * iron - 0.35 * varnish - 0.39 * joint
+    roughness += 0.053 * joint - 0.073 * varnish
+    height -= 0.054 * shoulder + 0.036 * joint
+    macro = 0.52 + 0.24 * iron - 0.20 * runoff
+    return tint, roughness, height, macro
+
+
+def wadi_fracture(rng, fine, grain):
+    patches = noise(rng, (17, 48)) + 0.47 * noise(rng, (31, 23))
+    varnish = np.clip(0.55 * patches - 0.08, 0, 1)
+    edges = noise(rng, (28, 6)) + 0.22 * noise(rng, (12, 8))
+    cracks = np.exp(-np.square(edges / 0.18)) * np.clip(0.42 + 0.47 * patches, 0, 1)
+    chips = np.maximum(noise(rng, (2.8, 3.9)) + 0.15 * grain - 0.65, 0)
+    tint = 1.05 - 0.45 * varnish - 0.29 * cracks + 0.16 * chips + 0.047 * fine
+    roughness = 0.88 - 0.11 * varnish + 0.04 * cracks + 0.022 * grain
+    height = -0.018 * cracks + 0.0051 * chips + 0.0014 * fine
+    macro = 0.60 - 0.34 * varnish + 0.10 * np.tanh(patches)
+    return tint, roughness, height, macro
+
+
+def paracas_bedrock(rng, fine, grain, *, carbonaceous):
+    tint, roughness, height, macro = bedded_sandstone(rng, fine, grain)
+    laminae = noise(rng, (5.7 if carbonaceous else 3.1, 111))
+    laminae += 0.28 * noise(rng, (13, 54))
+    recess = np.exp(-np.square((laminae + 0.62) / 0.29))
+    dark_beds = np.clip((laminae - 0.38) * 1.6, 0, 1)
+    joints = noise(rng, (48, 7)) + 0.37 * noise(rng, (23, 17))
+    joint = np.exp(-np.square(joints / 0.19))
+    lithology_contrast = 0.69 if carbonaceous else 0.30
+    tint *= 1.07 - lithology_contrast * dark_beds - 0.18 * recess - 0.17 * joint
+    roughness += 0.037 * recess + 0.018 * fine
+    height -= 0.038 * recess + 0.033 * dark_beds + 0.024 * joint
+    macro = 0.39 + 0.61 * macro - 0.45 * lithology_contrast * dark_beds
+    return tint, roughness, height, macro
+
+
+def salt_road(rng, fine, grain, patches):
+    broken = noise(rng, 24) + 0.44 * noise(rng, 9) + 0.33 * patches
+    exposed = np.clip((broken - 0.45) * 2.7, 0, 1)
+    rim = np.exp(-np.square((broken - 0.42) / 0.20))
+    grit = np.clip(grain + 0.31 * fine - 0.62, 0, 1.6)
+    specks = np.clip(-fine - 0.72, 0, 1.3)
+    tint = 0.91 + 0.32 * exposed + 0.12 * grit - 0.19 * rim - 0.25 * specks
+    roughness = 0.89 + 0.064 * exposed + 0.022 * grain
+    height = 0.0034 * grit - 0.015 * exposed - 0.0045 * rim - 0.0012 * specks
+    macro = 0.45 + 0.24 * exposed + 0.14 * np.tanh(patches)
+    return tint, roughness, height, macro
+
+
+def weathered_sandstone(rng, fine, grain):
+    beds, _, parting, _ = bedded_sandstone(rng, fine, grain, fractured=True)
+    crust = np.clip(0.61 * noise(rng, (18, 12)) + 0.35 * noise(rng, 43), 0, 1)
+    runoff = np.clip(0.54 * noise(rng, (44, 10)) + 0.35 * noise(rng, 24) - 0.12, 0, 1)
+    pits = np.clip(-noise(rng, 2.6) - 0.21 * grain - 0.97, 0, 1.4)
+    tint = 0.99 + 0.26 * (beds - 0.80) - 0.31 * crust - 0.22 * runoff
+    tint -= 0.14 * pits - 0.048 * fine
+    roughness = 0.89 + 0.041 * crust + 0.046 * pits + 0.019 * grain
+    height = 0.18 * parting - 0.0023 * pits + 0.0016 * crust + 0.00061 * fine
+    macro = 0.61 - 0.25 * crust - 0.15 * runoff
+    return tint, roughness, height, macro
+
+
 @cache
 def ground_detail(name):
-    seed = (
+    materials = (
         "asphalt",
         "stone",
         "concrete",
@@ -470,12 +819,33 @@ def ground_detail(name):
         "eucalypt pale bark",
         FRACTURED_SANDSTONE_DETAIL,
         EVAPORITE_GROUND,
+        LIMESTONE_GLADES,
+        WADI_SANDSTONE_DETAIL,
+        WADI_FRACTURE_DETAIL,
+        SCREE_DETAIL,
+        VOLCANIC_GRAVEL_DETAIL,
+        PAHOEHOE_DETAIL,
+        KORBOUS_FRACTURE_DETAIL,
         "terrazzo",
         "tactile pavers",
-        "vault brick",
-        "non-slip steel plate",
-        "limestone ashlar",
-    ).index(name)
+        "lichen on granodiorite",
+        PARACAS_AMBO_DETAIL,
+        PARACAS_YUMAQUE_DETAIL,
+        SALT_ROAD,
+        CYPRESS_LITTER,
+        SERRA_SANDSTONE_DETAIL,
+    )
+    # Retain the established infrastructure seeds alongside the natural materials.
+    infrastructure_seeds = {
+        "terrazzo": 46,
+        "tactile pavers": 47,
+        "vault brick": 48,
+        "non-slip steel plate": 49,
+        "limestone ashlar": 50,
+    }
+    seed = (
+        infrastructure_seeds[name] if name in infrastructure_seeds else materials.index(name)
+    )
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
     macro = 0.5 + 0.15 * patches
@@ -494,6 +864,8 @@ def ground_detail(name):
         tint = 0.97 + 0.18 * aggregate + 0.045 * grain
         roughness = 0.86 - 0.04 * aggregate + 0.018 * patches
         height = 0.0011 * aggregate + 0.00032 * grain
+    elif name == SALT_ROAD:
+        tint, roughness, height, macro = salt_road(rng, fine, grain, patches)
     elif name == "stone":
         tint, roughness, height = masonry_bond(rng, fine, 20, 12)
     elif name == "vault brick":
@@ -525,6 +897,12 @@ def ground_detail(name):
         macro = 0.48 + 0.18 * np.tanh(0.77 * noise(rng, 27) + 0.23 * patches)
     elif name == "rail ballast":
         tint, roughness, height, macro = crushed_ballast(rng, grain, patches)
+    elif name == SCREE_DETAIL:
+        tint, roughness, height, macro = scree_gravel(rng, fine, grain, patches)
+    elif name == VOLCANIC_GRAVEL_DETAIL:
+        tint, roughness, height, macro = volcanic_gravel(rng, fine, grain, patches)
+    elif name == PAHOEHOE_DETAIL:
+        tint, roughness, height, macro = folded_lava(rng, fine, grain)
     elif name == "terrazzo":
         chips = np.clip(0.65 * fine + 0.50 * grain - 0.48, 0, 1.1)
         dark = np.clip(-fine - 0.92, 0, 1)
@@ -606,7 +984,7 @@ def ground_detail(name):
         roughness = 0.86 + 0.054 * crust - 0.038 * chips
         height = 0.0031 * chips + 0.0014 * crust + 0.00063 * fine
         macro = 0.11 + 0.84 * crust
-    elif name == "granodiorite":
+    elif name in ("granodiorite", "lichen on granodiorite"):
         quartz = np.clip(noise(rng, (1.4, 1.9)) - 0.30, 0, 1.8)
         mafic = np.clip(-noise(rng, 1.0) - 1.04, 0, 1.9)
         weathering = np.tanh(0.72 * noise(rng, 21) + 0.31 * patches)
@@ -615,12 +993,41 @@ def ground_detail(name):
         roughness = 0.86 - 0.05 * quartz + 0.047 * weathering + 0.032 * mafic
         height = 0.0012 * quartz + 0.0021 * chips + 0.00028 * fine
         macro = 0.5 + 0.12 * noise(rng, 27)
+        if name == "lichen on granodiorite":
+            colonies = 0.76 * noise(rng, 10.0) + 0.43 * noise(rng, 4.8)
+            crust = np.clip(2.3 * (colonies - 0.28) + 0.24 * grain, 0, 1)
+            exposed = np.clip(0.80 + 0.32 * noise(rng, 24), 0.12, 1)
+            crust = crust**2 * exposed
+            tint = tint * (1 - 0.44 * crust) + 1.02 * crust
+            roughness = np.minimum(1.0, roughness + 0.075 * crust)
+            height += 0.00075 * crust
+    elif name == LIMESTONE_GLADES:
+        joint_x = np.abs(noise(rng, (28, 3.8)) + 0.35 * patches)
+        joint_y = np.abs(noise(rng, (3.5, 25)) - 0.28 * patches)
+        seams = np.exp(-((np.minimum(joint_x, joint_y) / 0.125) ** 2))
+        gravel = np.clip(noise(rng, 2.3) + 0.22 * grain - 0.91, 0, 1.6)
+        tint = 0.92 - 0.32 * seams + 0.19 * gravel + 0.07 * fine
+        roughness = 0.9 + 0.05 * seams - 0.028 * gravel
+        height = 0.0038 * gravel - 0.0062 * seams + 0.00044 * fine
+        macro = 0.5 + 0.14 * patches
     elif name == "summit granite":
         tint, roughness, height, macro = summit_granite(rng, fine, grain)
     elif name in (SANDSTONE_DETAIL, FRACTURED_SANDSTONE_DETAIL):
         tint, roughness, height, macro = bedded_sandstone(
             rng, fine, grain, fractured=name == FRACTURED_SANDSTONE_DETAIL
         )
+    elif name == SERRA_SANDSTONE_DETAIL:
+        tint, roughness, height, macro = serra_sandstone(rng, fine, grain)
+    elif name == WADI_SANDSTONE_DETAIL:
+        tint, roughness, height, macro = wadi_sandstone(rng, fine, grain)
+    elif name in (PARACAS_AMBO_DETAIL, PARACAS_YUMAQUE_DETAIL):
+        tint, roughness, height, macro = paracas_bedrock(
+            rng, fine, grain, carbonaceous=name == PARACAS_AMBO_DETAIL
+        )
+    elif name == WADI_FRACTURE_DETAIL:
+        tint, roughness, height, macro = wadi_fracture(rng, fine, grain)
+    elif name == KORBOUS_FRACTURE_DETAIL:
+        tint, roughness, height, macro = weathered_sandstone(rng, fine, grain)
     elif name == "eucalypt fibrous bark":
         y, x = np.indices((SIZE, SIZE), dtype=np.float32)
         fibres = noise(rng, (34, 2.8))
@@ -691,6 +1098,10 @@ def ground_detail(name):
     elif name == "leaf litter":
         tint, roughness, height, macro = bake_litter(
             rng, fine, grain, noise(rng, 30), noise(rng, 15), patches, DETAIL_SPAN_M
+        )
+    elif name == CYPRESS_LITTER:
+        tint, roughness, height, macro = bake_cypress_litter(
+            rng, fine, grain, noise(rng, 28), noise(rng, 10)
         )
     elif name == "plaster":
         pits = np.maximum(-fine - 0.9, 0)

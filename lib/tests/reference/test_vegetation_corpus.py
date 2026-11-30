@@ -1,3 +1,4 @@
+import json
 import unittest
 from collections import Counter
 from datetime import date
@@ -5,9 +6,14 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from outshine.vegetation.atlas import tile_name
+
+from lib.tests.fixtures.vegetation.build_atlas import development_keys
 from lib.tests.fixtures.vegetation.catalog import (
     CONTINENTS,
+    DEVELOPMENT,
     load_holdout_anchors,
+    load_holdout_captures,
     load_sites,
     site_views,
 )
@@ -105,6 +111,13 @@ class VegetationCorpusTest(unittest.TestCase):
                         walk_config["walks"][site["walk"]]["origin"], site["views"]
                     )
 
+    def test_atlas_pins_cover_every_development_window(self):
+        path = DEVELOPMENT.with_name("atlas-development-pins.json")
+        self.assertEqual(
+            set(json.loads(path.read_text())),
+            {tile_name(key) for key in development_keys()},
+        )
+
     def test_cli_renders_site_views_once_in_manifest_order(self):
         site_id = "at-koerbersee-treeline"
         args = ["render_places", "--vegetation-site", site_id]
@@ -121,13 +134,121 @@ class VegetationCorpusTest(unittest.TestCase):
             self.assertEqual(Path(call.args[2]).name, f"{view_id}.png")
             self.assertTrue(call.args[1]["source_pins"])
 
-    def test_rocky_bed_holdout_replays_the_development_recipe_at_a_reserved_site(self):
-        site_id = "whc-289"
+    def test_holdout_captures_pin_sources_and_reference_photos(self):
+        view_counts = {
+            "whc-8": 3,
+            "whc-1400": 7,
+            "whc-25": 6,
+            "whc-774": 7,
+            "whc-889": 5,
+            "whc-1415": 6,
+            "whc-155": 5,
+            "whc-1432": 7,
+            "whc-289": 5,
+            "whc-682": 4,
+            "whc-798": 6,
+            "whc-494": 2,
+            "whc-98": 2,
+            "whc-1193": 2,
+            "whc-151": 2,
+            "whc-937": 2,
+            "whc-985": 2,
+            "whc-1406": 6,
+            "whc-1342": 4,
+            "whc-1685": 9,
+            "whc-447": 2,
+            "whc-966": 3,
+            "whc-1416": 4,
+            "whc-1102": 5,
+            "whc-33": 2,
+            "whc-419": 2,
+            "whc-1094": 2,
+            "whc-1179": 5,
+            "whc-1410": 6,
+            "whc-1317": 3,
+            "whc-274": 3,
+            "whc-1505": 3,
+            "whc-1013": 3,
+            "whc-1722": 3,
+            "whc-1427": 4,
+            "whc-1751": 4,
+            "whc-1591": 2,
+            "whc-368": 3,
+            "whc-486": 3,
+            "whc-551": 5,
+            "whc-854": 4,
+            "whc-1061": 2,
+            "whc-1604": 2,
+            "whc-1574": 2,
+            "whc-892": 3,
+            "whc-1": 4,
+            "whc-1017": 3,
+            "whc-999": 4,
+            "whc-967": 2,
+            "whc-685": 4,
+            "whc-928": 2,
+            "whc-99": 5,
+            "whc-1149": 4,
+        }
+        sites = load_holdout_anchors()
+        self.assertLessEqual(view_counts.keys(), {site["id"] for site in sites})
+        for site in sites:
+            with self.subTest(site=site["id"]):
+                self.assertTrue(site["capture"])
+                self.assertTrue(site["checks"])
+                self.assertTrue(site["evidence_gaps"])
+                self.assertTrue(site["reference_photos"])
+                for photo in site["reference_photos"]:
+                    value = photo["date"]
+                    if len(value) == 4:
+                        parsed = date.fromisoformat(value + "-01-01").isoformat()[:4]
+                    elif len(value) == 7:
+                        parsed = date.fromisoformat(value + "-01").isoformat()[:7]
+                    else:
+                        parsed = date.fromisoformat(value).isoformat()
+                    self.assertEqual(parsed, value)
+                    self.assertRegex(photo["sha256"], r"^[0-9a-f]{64}$")
+                captures = site_views(site, {})
+                self.assertEqual(len(captures), len(set(site["views"])))
+                self.assertGreaterEqual(len(captures), 2)
+                if site["id"] in view_counts:
+                    self.assertEqual(len(captures), view_counts[site["id"]])
+                for view, config in captures:
+                    if view["id"] == "Forsinard-Pools":
+                        self.assertEqual(view["absolute_eye_m"], 170.4)
+                    elif "water_eye_offset_m" in view:
+                        self.assertIn(view.get("support"), (None, "water", "absolute station"))
+                        self.assertNotIn("absolute_eye_m", view)
+                    else:
+                        self.assertTrue(view.get("support", "ground"))
+                        self.assertNotIn("absolute_eye_m", view)
+                    self.assertTrue(config["source_pins"])
+                if "walk" in site:
+                    walk = captures[0][1]["walks"][site["walk"]]
+                    self.assertIn(walk["origin"], site["views"])
+
+    def test_ohrid_water_pair_brackets_the_surface_at_one_station(self):
+        site = next(site for site in load_holdout_anchors() if site["id"] == "whc-99")
+        views = {view["id"]: view for view, _ in site_views(site, {})}
+        above = views["Ohrid-KaneoAbove"]
+        below = views["Ohrid-KaneoBelow"]
+        bed = views["Ohrid-KaneoBed"]
+        for key in ("latitude", "longitude", "heading_deg"):
+            self.assertEqual(above[key], below[key])
+            self.assertEqual(below[key], bed[key])
+        self.assertGreater(above["water_eye_offset_m"], 0)
+        self.assertLess(below["water_eye_offset_m"], 0)
+        self.assertLess(bed["water_eye_offset_m"], below["water_eye_offset_m"])
+
+    def test_otter_point_replay_preserves_the_development_recipe(self):
+        site_id = "mw-otter-point-replay"
         development = load_sites()
         self.assertNotIn(site_id, development)
-        expected = next(
-            site for site in load_holdout_anchors() if site["id"] == site_id
-        )
+        self.assertNotIn(site_id, {site["id"] for site in load_holdout_anchors()})
+        captures = load_holdout_captures()
+        expected = captures[site_id]
+        self.assertEqual(expected["independence"]["status"], "exposed")
+        self.assertEqual(captures["whc-289"]["independence"]["replaces"], site_id)
         with (
             patch("sys.argv", ["render_places", "--vegetation-holdout", site_id]),
             patch("lib.tests.render_places.render_scene") as render,
@@ -147,3 +268,85 @@ class VegetationCorpusTest(unittest.TestCase):
             holdout["rocky_beds"][0]["outcrop"]["relief_m"],
             reference["rocky_beds"][0]["outcrop"]["relief_m"],
         )
+
+    def test_lord_howe_pairs_default_ocean_views_at_the_reef_photo(self):
+        site = next(row for row in load_holdout_anchors() if row["id"] == "whc-186")
+        captures = site_views(site, {})
+        self.assertEqual(len(captures), 5)
+        for view, config in captures[:3]:
+            self.assertTrue(view["support"])
+            self.assertTrue(config["source_pins"])
+        (above, config), (below, _) = captures[-2:]
+        photo = site["reference_photos"][-1]
+        for field in ("latitude", "longitude"):
+            self.assertEqual(above[field], photo["camera"][field])
+            self.assertEqual(below[field], above[field])
+        self.assertEqual(below["utc"], above["utc"])
+        self.assertGreater(above["water_eye_offset_m"], 0)
+        self.assertLess(below["water_eye_offset_m"], 0)
+        self.assertNotIn("coastal_surveys", config)
+        self.assertTrue(config["source_pins"])
+
+    def test_lake_gunn_water_pair_shares_the_shore_and_view_direction(self):
+        site = next(row for row in load_holdout_anchors() if row["id"] == "whc-551")
+        (above, config), (below, _) = site_views(site, {})[-2:]
+        for field in (
+            "latitude",
+            "longitude",
+            "utc",
+            "heading_deg",
+            "pitch_deg",
+            "water_wind",
+        ):
+            self.assertEqual(above[field], below[field])
+        self.assertGreater(above["water_eye_offset_m"], 0)
+        self.assertLess(below["water_eye_offset_m"], 0)
+        self.assertNotIn("water_optics", config)
+
+    def test_east_rennell_water_pair_uses_the_reported_secchi_depth(self):
+        site = next(row for row in load_holdout_anchors() if row["id"] == "whc-854")
+        (above, config), (below, _) = site_views(site, {})[-2:]
+        for field in ("latitude", "longitude", "heading_deg", "pitch_deg"):
+            self.assertEqual(above[field], below[field])
+        self.assertGreater(above["water_eye_offset_m"], 0)
+        self.assertLess(below["water_eye_offset_m"], 0)
+        (profile,) = config["water_optics"]
+        self.assertEqual(
+            (profile["water_class"], profile["source_id"], profile["secchi_depth_m"]),
+            ("lake", "6376570", 6.9),
+        )
+
+    def test_turquoise_bay_pairs_cameras_on_one_pinned_survey(self):
+        site = next(row for row in load_holdout_anchors() if row["id"] == "whc-1369")
+        (above, config), (below, _), (step, _), (control, _) = site_views(site, {})
+        survey_name = above["coastal_survey"]
+        for view in (below, step, control):
+            self.assertEqual(view["coastal_survey"], survey_name)
+            self.assertLess(view["water_eye_offset_m"], 0)
+        self.assertGreater(above["water_eye_offset_m"], 0)
+        for coordinate in ("latitude", "longitude"):
+            self.assertEqual(above[coordinate], below[coordinate])
+            self.assertEqual(below[coordinate], step[coordinate])
+        self.assertTrue(step["offset_east_north_m"])
+        self.assertNotIn("offset_east_north_m", below)
+        survey = config["coastal_surveys"][survey_name]
+        self.assertEqual(survey["vertical_datum"], survey["bed"]["vertical_datum"])
+        self.assertRegex(survey["bed"]["sha256"], r"^[0-9a-f]{64}$")
+        self.assertTrue(config["source_pins"])
+
+    def test_boorangoora_pairs_cameras_within_the_default_water_recipe(self):
+        site = next(row for row in load_holdout_anchors() if row["id"] == "whc-630")
+        (beach, config), (above, _), (below, _), (step, _) = site_views(site, {})
+        self.assertNotIn("water_eye_offset_m", beach)
+        for coordinate in ("latitude", "longitude", "offset_east_north_m"):
+            self.assertEqual(above[coordinate], below[coordinate])
+        self.assertGreater(above["water_eye_offset_m"], 0)
+        self.assertLess(below["water_eye_offset_m"], 0)
+        self.assertEqual(below["water_eye_offset_m"], step["water_eye_offset_m"])
+        self.assertNotEqual(below["offset_east_north_m"], step["offset_east_north_m"])
+        for key in ("coastal_surveys", "water_optics", "water_vegetation"):
+            self.assertNotIn(key, config)
+        self.assertTrue(config["source_pins"])
+        for photo in site["reference_photos"]:
+            self.assertRegex(photo["sha256"], r"^[0-9a-f]{64}$")
+            self.assertEqual(date.fromisoformat(photo["date"]).isoformat(), photo["date"])

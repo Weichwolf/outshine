@@ -77,6 +77,19 @@ def capture_sky(scene, ground):
         ground.use = enabled
 
 
+def capture_without_sun(scene, sun, name, *, samples=None):
+    energy, original_samples = sun.energy, scene.eevee.taa_render_samples
+    try:
+        sun.energy = 0
+        if samples is not None:
+            scene.eevee.taa_render_samples = min(samples, original_samples)
+        return capture_linear(scene, name)
+    finally:
+        sun.energy = energy
+        if samples is not None:
+            scene.eevee.taa_render_samples = original_samples
+
+
 def math_node(tree, op, *inputs):
     node = tree.nodes.new("ShaderNodeMath")
     node.operation = op
@@ -301,10 +314,7 @@ def configure_submerged(scene, world, surface_filter, light_scale):
     )
     distance = math_node(tree, "MULTIPLY_ADD", background, 1000, distance)
     view = world.submerged
-    depth = math_node(tree, "SUBTRACT", view.depth, offsets[2])
-    for offset, slope in zip(offsets[:2], view.surface_slope, strict=True):
-        depth = math_node(tree, "MULTIPLY_ADD", offset, slope, depth)
-    depth = math_node(tree, "MAXIMUM", depth, 0)
+    depth = submerged_depth(tree, view, offsets)
     depth = math_node(
         tree,
         "MULTIPLY_ADD",
@@ -316,6 +326,13 @@ def configure_submerged(scene, world, surface_filter, light_scale):
         tree, colour, distance, depth, view, world.sun[2], light_scale
     )
     tree.links.new(water, tree.nodes.new("NodeGroupOutput").inputs["Image"])
+
+
+def submerged_depth(tree, view, offsets):
+    depth = math_node(tree, "SUBTRACT", view.depth, offsets[2])
+    for offset, slope in zip(offsets[:2], view.surface_slope, strict=True):
+        depth = math_node(tree, "MULTIPLY_ADD", offset, slope, depth)
+    return math_node(tree, "MAXIMUM", depth, 0)
 
 
 def underwater_transport(tree, colour, distance, depth, view, sun_up, light_scale):

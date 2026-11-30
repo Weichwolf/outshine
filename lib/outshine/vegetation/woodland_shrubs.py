@@ -9,6 +9,7 @@ from outshine.terrain.ground_surface import surface_elevations
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.plant_sites import tile_sites
+from outshine.vegetation.woodland_leaves import grouped_blades
 from outshine.world.mesh import Meshes
 
 SHRUB_REACH_M = 42.0
@@ -74,26 +75,32 @@ def prototype(sapling, form):
     return shrub_mesh(plan, "shrub wood", leaves)
 
 
-def shrub_mesh(plan, bark, foliage, blade_segments=3, *, leaf_mesh=None):
+def shrub_mesh(plan, bark, foliage, blade_segments=3, *, leaf_mesh=None, leaf_group=0):
     rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
     meshes = Meshes()
     for index, origin in enumerate(rows["axis_origins"]):
+        if leaf_group and rows["axis_parent_ids"][index] > 0:
+            continue
         length, bend = rows["axis_lengths"][index], rows["axis_bends"][index]
         segments = 6 if index == 0 else 3
         part = axis_mesh(length, bend, *rows["axis_radii"][index], segments, 5)
         vertices = part["vertices"] @ rows["axis_frames"][index].T + origin
         meshes.add(bark, vertices, part["faces"])
-    leaf = plan.blades[0].mesh(blade_segments) if leaf_mesh is None else leaf_mesh
-    vertices = (
-        np.einsum("mj,nij->nmi", leaf["vertices"], rows["leaf_frames"])
-        + rows["leaf_origins"][:, None, :]
-    )
-    offsets = np.arange(len(vertices)) * len(leaf["vertices"])
-    meshes.add(
-        foliage,
-        vertices.reshape(-1, 3),
-        (leaf["faces"] + offsets[:, None, None]).reshape(-1, 3),
-    )
+    if leaf_group:
+        areas = np.array([blade.area() for blade in plan.blades])
+        vertices, faces = grouped_blades(
+            rows, plan.blades, rows["leaf_frames"], areas, leaf_group, parent_levels=1
+        )
+    else:
+        leaf = plan.blades[0].mesh(blade_segments) if leaf_mesh is None else leaf_mesh
+        leaves = (
+            np.einsum("mj,nij->nmi", leaf["vertices"], rows["leaf_frames"])
+            + rows["leaf_origins"][:, None, :]
+        )
+        offsets = np.arange(len(leaves)) * len(leaf["vertices"])
+        vertices = leaves.reshape(-1, 3)
+        faces = (leaf["faces"] + offsets[:, None, None]).reshape(-1, 3)
+    meshes.add(foliage, vertices, faces)
     products = {name: tuple(map(np.asarray, mesh)) for name, mesh in meshes.items()}
     reach = max(np.linalg.norm(v[:, :2], axis=1).max() for v, _ in products.values())
     return products, reach

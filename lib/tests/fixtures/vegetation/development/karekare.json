@@ -24,6 +24,15 @@
       "support": "unpaved path"
     }
   ],
+  "comparison_views": [
+    {
+      "id": "Karekare-OpenSand",
+      "origin": "Karekare-Stand",
+      "offset_east_north_m": [-8.50499, 29.42063],
+      "pitch_deg": -15,
+      "support": "ground"
+    }
+  ],
   "walks": {
     "Karekare-Footpath": {
       "origin": "Karekare-Near",

@@ -1,17 +1,117 @@
+from dataclasses import replace
+from types import SimpleNamespace
 from unittest import TestCase
 
 import numpy as np
 from outshine.materials.palette import WATER_IOR
+from outshine.rendering.image import gl_context
 from outshine.rendering.water_transmission import (
+    CAUSTIC_SAMPLE,
+    CAUSTIC_UNIFORMS,
     _clip_submerged,
     aperture_faces,
+    aperture_geometry,
     flat_aperture,
     subdivide,
     vertex_normals,
 )
+from outshine.water.caustics import ATLAS_SIDE, SIDE_TEXELS, WaterCaustics
+from outshine.water.optics import BED_MATERIAL
+from outshine.water.water_bed import shallow_still_water_weight
+from outshine.water.water_surface import WaterBody
+from outshine.world.scene import ReferenceScene, direction
+from shapely import Point, box
 
 
 class WaterTransmissionTest(TestCase):
+    def test_caustic_texture_interpolates_depth_and_returns_neutral_outside(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001 - glcontext can raise a plain Exception.
+            self.skipTest(f"GLSL context unavailable: {error}")
+        with context as ctx:
+            fragment = "#version 410 core\n" + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE + """
+out vec4 colour;
+void main() {
+  vec3 points[6] = vec3[](vec3(.5,.5,0.), vec3(.5,.5,.1), vec3(.5,.5,.2),
+                         vec3(.5,.5,.7), vec3(.5,.5,3.), vec3(1.1,.5,.3));
+  colour = vec4(waterCaustic(points[int(gl_FragCoord.x)]), 0., 0., 1.);
+}
+"""
+            program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+            quad = ctx.vertex_array(program, [])
+            view = ctx.simple_framebuffer((6, 1), components=4, dtype="f4")
+            codes = 1 + np.arange(ATLAS_SIDE**2, dtype="f2").reshape(ATLAS_SIDE, ATLAS_SIDE)
+            pixels = codes.repeat(SIDE_TEXELS, axis=0).repeat(SIDE_TEXELS, axis=1)
+            field = WaterCaustics(pixels, (0, 0, 1, 1), (0, 0))
+            texture = glsl.bind_caustics(ctx, program, field)
+            view.use()
+            quad.render(vertices=3)
+            samples = np.frombuffer(view.read(components=4, dtype="f4"), dtype="f4")[::4]
+            np.testing.assert_allclose(samples, (1, 1.5, 2, 4.5, 1, 1), atol=1e-6)
+
+            glsl.bind_caustics(ctx, program, None)
+            quad.render(vertices=3)
+            samples = np.frombuffer(view.read(components=4, dtype="f4"), dtype="f4")[::4]
+            np.testing.assert_array_equal(samples, np.ones(6))
+            for resource in (texture, view, quad, program):
+                resource.release()
+
+    def test_shallow_still_water_refracts_the_inferred_bed_without_a_survey(self):
+        for water_class in ("lake", "pond"):
+            with self.subTest(water_class=water_class):
+                body = WaterBody(box(0, -40, 48, 40), 0, water_class=water_class)
+                source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0)
+                world = SimpleNamespace(
+                    eye=np.array([4.0, 0.0, 0.65]),
+                    source=source,
+                    look=direction(90, -65),
+                    sun=np.array([0.0, 0.0, 1.0]),
+                    focal=700,
+                    submerged=None,
+                    coastal_survey=None,
+                    surveyed_reefs={},
+                    canopy_seed=0,
+                    aquatic_profiles={},
+                    water_optics={},
+                    rocky_habitats={},
+                    water_plan=(body,),
+                    bed_rock_geometry={},
+                    bed_outcrops={},
+                    waterline_geometry={},
+                    local={},
+                    bed_material=lambda _: (BED_MATERIAL, None),
+                    bed_plants=lambda *_: (),
+                )
+                world.water_beds = ReferenceScene.water_beds.func(world)
+                self.assertEqual(len(world.water_beds), 1)
+                self.assertIs(world.water_beds[0][0], body)
+                capture = list(aperture_geometry(world, (1, 1, 1)))
+                self.assertTrue(capture)
+                _, radiance, beam, receiver, faces = capture[0]
+                self.assertTrue(faces.size)
+                self.assertAlmostEqual(radiance[faces, 3].max(), 1)
+                self.assertTrue((beam[faces] <= radiance[faces, :3]).all())
+                self.assertGreater(beam.max(), 0)
+                self.assertGreater(receiver[faces, 2].max(), 0)
+
+                world.eye[0] = 24
+                self.assertFalse(ReferenceScene.water_beds.func(world))
+                self.assertFalse(list(aperture_geometry(world, (1, 1, 1))))
+
+    def test_shallow_bed_fades_with_distance_and_respects_controlled_water(self):
+        body = WaterBody(box(0, -40, 48, 40), 0, water_class="lake")
+        weight = [shallow_still_water_weight(body, Point(x, 0)) for x in (10, 15, 20)]
+        np.testing.assert_allclose(weight, (1, 0.5, 0))
+        for variant in (
+            replace(body, water_class="river"),
+            replace(body, control=object()),
+            replace(body, profile=object()),
+        ):
+            self.assertEqual(shallow_still_water_weight(variant, Point(2, 0)), 0)
+
     def test_surface_plane_keeps_the_wet_fraction_of_both_shore_faces(self):
         pavement = np.array([[0, 0, -0.5], [1, 0, 0.5], [1, 1, 0.5], [0, 1, -0.5]])
         faces = np.array([[0, 1, 2], [0, 2, 3]])

@@ -5,7 +5,7 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 import numpy as np
 
@@ -128,7 +128,10 @@ def pinned_snapshot(recipe, root, *, max_bytes=16 * 1024**2, extract=None):
     elif extract is not None:
         data = extract(url)
     else:
-        with urlopen(url, timeout=45) as stream:
+        request = Request(
+            url, headers={"User-Agent": "Outshine reference renderer/1.0"}
+        )
+        with urlopen(request, timeout=45) as stream:
             data = stream.read(max_bytes + 1)
     if not 0 < len(data) <= max_bytes or hashlib.sha256(data).hexdigest() != digest:
         raise ValueError(f"invalid pinned survey payload: {url}")

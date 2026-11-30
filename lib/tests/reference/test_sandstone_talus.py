@@ -3,17 +3,56 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.terrain.sandstone import KORBOUS_SANDSTONE_UNIT, WADI_SANDSTONE_UNIT
 from outshine.terrain.sandstone_talus import (
     BLOCK_RIM_VERTICES,
     TalusBlock,
     fit_block,
     footslope,
     fracture_slab,
+    korbous_footslope,
     unobstructed_blocks,
+    wadi_footslope,
 )
 
 
 class SandstoneTalusTests(unittest.TestCase):
+    def test_korbous_apron_checks_the_geology_of_the_upslope_source(self):
+        def elevation(points):
+            east, north = points.T
+            slope = 0.29 * east + 0.33 * np.maximum(east - 55, 0)
+            return np.where(north < 100, slope, 0)
+
+        atlas = SimpleNamespace(
+            geology_indices={KORBOUS_SANDSTONE_UNIT: 1},
+            geology_cells=lambda lat, lon: (lon > 95) & (lat < 20),
+        )
+        source = SimpleNamespace(
+            lat=0.0, lon=0.0, metres=np.ones(2), covered_height=elevation
+        )
+        points = np.array(((0, 0), (0, 55), (0, 125), (65, 0), (-70, 0)))
+        uphill, selected = korbous_footslope(atlas, source, points)
+        np.testing.assert_array_equal(selected, (True, False, False, False, False))
+        np.testing.assert_allclose(uphill[0], (1, 0))
+
+    def test_wadi_apron_requires_a_higher_and_steeper_mapped_rock_source(self):
+        def elevation(points):
+            east, north = points.T
+            uphill = 0.18 * east + 0.36 * np.maximum(east - 21, 0)
+            return np.where(north > -20, uphill, 0)
+
+        atlas = SimpleNamespace(
+            geology_indices={WADI_SANDSTONE_UNIT: 1},
+            geology_cells=lambda lat, lon: (lon > 41) & (lat > -20) & (lat < 50),
+        )
+        source = SimpleNamespace(
+            lat=0.0, lon=0.0, metres=np.ones(2), covered_height=elevation
+        )
+        points = np.array(((0, 0), (65, 0), (-65, 0), (0, -85), (0, 115)))
+        uphill, eligible = wadi_footslope(atlas, source, points)
+        np.testing.assert_array_equal(eligible, (True, False, False, False, False))
+        np.testing.assert_allclose(uphill[0], (1, 0), atol=1e-12)
+
     def test_foot_below_steep_source_is_distinct_from_flat_ground_and_scarp(self):
         def elevation(points):
             x, y = points.T
@@ -38,6 +77,35 @@ class SandstoneTalusTests(unittest.TestCase):
         a, b, c = vertices[faces].transpose(1, 0, 2)
         self.assertGreater(np.einsum("ij,ij->", np.cross(a, b), c) / 6, 0)
         self.assertLess(np.ptp(vertices[:, 2]), 0.45 * np.ptp(vertices[:, 1]))
+
+    def test_wadi_fractures_make_an_asymmetric_closed_block(self):
+        vertices, faces = fracture_slab(
+            np.array((1.6, 1.04, 0.7)),
+            1.2,
+            np.random.default_rng(26),
+            irregular=True,
+        )
+        rings = vertices[:-2].reshape(-1, BLOCK_RIM_VERTICES, 3)
+        crown = np.linalg.norm(rings[-1, :, :2], axis=1)
+        shoulder = np.linalg.norm(rings[2, :, :2], axis=1)
+        self.assertLess(crown.mean(), 0.85 * shoulder.mean())
+        sides = faces[:, ((0, 1), (1, 2), (2, 0))].reshape(-1, 2)
+        _, counts = np.unique(np.sort(sides, axis=1), axis=0, return_counts=True)
+        np.testing.assert_array_equal(counts, 2)
+        a, b, c = vertices[faces].transpose(1, 0, 2)
+        self.assertGreater(np.einsum("ij,ij->", np.cross(a, b), c), 0)
+
+    def test_weathered_blocks_have_a_narrower_raised_crown(self):
+        radius = np.array((1.5, 1.08, 0.7))
+        vertices, faces = fracture_slab(
+            radius, 0.8, np.random.default_rng(22), irregular=True, weathered=True
+        )
+        rims = vertices[:-2].reshape(5, BLOCK_RIM_VERTICES, 3)
+        spans = np.ptp(rims[:, :, :2], axis=1)
+        self.assertTrue((spans[-1] < 0.8 * spans[2]).all())
+        self.assertGreater(vertices[-1, 2], rims[-1, :, 2].mean())
+        a, b, c = vertices[faces].transpose(1, 0, 2)
+        self.assertGreater(np.einsum("ij,ij->", np.cross(a, b), c), 0)
 
     def test_block_buries_to_lowest_support_and_respects_full_route_clearance(self):
         def height(points):

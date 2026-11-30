@@ -33,7 +33,11 @@ Den geprüften Kern anschließend nativ wiederverwenden und optimieren.
 | Material / Licht #1962 / #1965 | [Frostbite PBR](lighting/siggraph/2014-frostbite-pbr-course-notes.pdf), [Surface Gradients](materials/jcgt/2020-surface-gradient-bump-mapping.pdf), [Clustered Shading](lighting/hpg/2012-clustered-shading.pdf), [Sonnen- und Kontaktschatten](lighting/established-lighting.md) |
 | Transport / Gebäude / Vegetation #1964 / #1963 / #1961 | [Eigene Python-/native Verfahren und offene Generierungsfragen](procedural/outshine-generation.md), [Transportvorbilder](transport/README.md) |
 | Wasser / Wetter #1966 / #1967 / #2358 | [Wellen und Wasseroptik](water/game-water-rendering.md), [Atmosphäre](atmosphere/egsr/2020-production-ready-atmosphere.pdf), [Wolken](clouds/siggraph/2015-horizon-volumetric-cloudscapes.pdf) |
-| Wasservegetation #2359 | [Asperner See, Tampa Bay und Malawisee](water/game-water-rendering.md#water-clarity-and-the-interface) für Tiefenzonierung, Schwimmblatt- und Röhrichtbestände, Seegras und Periphyton. [Kalifornien, Actaeon Island und Rocky Bay](water/game-water-rendering.md#giant-kelp-on-mapped-reefs) für Wedelzahlen, Riffhabitat, schwimmende Riesentangdecken und den unabhängigen Vergleich mit kartierter Tangbedeckung. [Hoppe](https://hhoppe.com/proj/svdlod/) für weiche Detailübergänge anhand der projizierten Abweichung. |
+| Küstenbathymetrie #2226 / #2358 | [Lebrec et al.](water/2021-north-west-shelf-bathymetry.pdf) und der [AusSeabed-Datensatz](https://doi.org/10.26186/144600) liefern satellitengestützte Sohlenhöhen im Küstennahbereich. Der native 10-m-Ausschnitt dient der Abnahme in North Turquoise Bay. [Kobryn et al.](water/2013-ningaloo-benthic-habitats.pdf) beschreiben die Verteilung von Sand, Riff und Bewuchs im Ningaloo-Gebiet als Grundlage für den Habitatvergleich. |
+| Karbonatboden #2226 / #2229 | [AusBathyTopo](https://doi.org/10.4225/25/5a207b36022d2) liefert Sohlenhöhen, [GBR10](https://researchdata.edu.au/great-barrier-reef-gbrmp-benthic/2294994) die Verteilung von Sand, Geröll und Festgrund am Heron Reef. [Gemessene Reflexionsspektren](https://doi.org/10.1594/PANGAEA.804589) liefern die Farbwerte für Sand und Algenbewuchs im prozeduralen Riffmaterial. [CIE 1931](https://doi.org/10.25039/CIE.DS.xvudnb9b) und [D65](https://doi.org/10.25039/CIE.DS.hjfjmt59) dienen zur Umrechnung in lineares RGB. [Georeferenzierte Unterwasserfotos](https://doi.org/10.1594/PANGAEA.792619) zeigen die Übergänge im Gelände. |
+| Seebathymetrie #2226 / #2358 | Das [Sohlenraster des Alberta Geological Survey](https://ags.aer.ca/publications/all-publications/dig-2008-0470) und die [kanadischen Pegelreihen](https://wateroffice.ec.gc.ca/report/data_availability_e.html?parameter_type=Level&station=05BD003&type=historical) liefern die Grundlage für Ansichten über und unter Wasser im Lake Minnewanka. Das Raster stammt aus digitalisierten Tiefenlinien. [Hinweise zum Höhenbezug der Pegel](https://wateroffice.ec.gc.ca/report/datum_faq_e.html) |
+| Brackwasseroptik #2226 / #2358 | Die [Messungen von Oreihaka](water/2001-oreihaka-lake-tegano.md) liefern die historische mittlere Sichttiefe für den Lake Te Nggano. Die Welterbenominierung beschreibt Kalkstein am Ufer und Schlamm im tiefen Becken für den Materialvergleich. |
+| Wasservegetation #2359 | [Asperner See, Tampa Bay und Malawisee](water/game-water-rendering.md#water-clarity-and-the-interface) für Tiefenzonierung, Schwimmblatt- und Röhrichtbestände, Seegras und Periphyton. Der Mitande-Transekt ergänzt die Referenz für Fels, Sand und lückige Makrophyten im Flachwasser. [Kalifornien, Actaeon Island und Rocky Bay](water/game-water-rendering.md#giant-kelp-on-mapped-reefs) für Wedelzahlen, Riffhabitat, schwimmende Riesentangdecken und den unabhängigen Vergleich mit kartierter Tangbedeckung. [Hoppe](https://hhoppe.com/proj/svdlod/) für weiche Detailübergänge anhand der projizierten Abweichung. |
 | Messung / Geräte #1956 / #1960 | [GPU-Zeitstempel und Python/GLSL-Vergleiche](engine/profiling.md) |
 | Sandbox / NPC #1969 / #1978 | [Navigation/Steering/Physik](animation/autonomous-actors.md), [Spatial Audio](audio/bounded-spatial-audio.md) |
 | Koordination #1971 | [Gemeinsame Methoden-/Referenzregeln](../../AGENTS.md); Aufgabenbesitz und Abhängigkeitsgraph, keine neue Algorithmusforschung |
@@ -98,12 +102,350 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   regionalen Rahmen. ESA WorldCover liefert die lokale Landbedeckung. WGSRPD
   verbindet einen Ort mit regionalen Vorkommenskandidaten aus dem WCVP.
   SoilGrids liefert grobe Hinweise auf das mineralische Substrat und organischen
-  Kohlenstoff. Artenmischung, Deckung und Bodenoberfläche brauchen zusätzliche
-  Ortsbelege. [RESOLVE](https://doi.org/10.1093/biosci/bix014) ·
+  Kohlenstoff. Der ESA-Kachelindex kennzeichnet Gebiete ohne WorldCover-Evidenz,
+  darunter Lord Howe Island. Zusammenhängende Baumdeckungszellen der Klasse 10
+  ergänzen lückenhaft kartierte Waldränder. Artenmischung,
+  Stammdichte und Bodenoberfläche brauchen zusätzliche Ortsbelege.
+  [RESOLVE](https://doi.org/10.1093/biosci/bix014) ·
   [ESA WorldCover](https://esa-worldcover.org/en/data-access) ·
+  [WorldCover-Produkthandbuch, S. 15](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=15) ·
+  [ESA-Kachelindex 2021](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/esa_worldcover_grid.geojson) ·
   [WGSRPD](https://github.com/tdwg/wgsrpd) ·
   [WCVP](https://powo.science.kew.org/about-wcvp) ·
   [SoilGrids](https://docs.isric.org/globaldata/soilgrids/)
+
+- **Savannen und Waldinseln in Los Fierros**. Die Feldbeschreibungen
+  unterscheiden dichtes Cerradão, lockeres Campo Cerrado und saisonal
+  überflutete Grasbestände. Fotos und Geländebeschreibungen dienen der
+  Vegetations- und Bodenabnahme am straßennahen Übergang. Die gemessene
+  Phänologie brasilianischer Cerrado-Bestände stützt den saisonalen Wechsel
+  zwischen frischen und trockenen Halmen in Vordergrund und Ferne.
+  [Smithsonian, Habitatkapitel](https://repository.si.edu/server/api/core/bitstreams/6559e2f2-04dd-4747-9997-58c4cf4846b6/content) ·
+  [Feldführer zur Savannenvegetation](https://assets.publishing.service.gov.uk/media/57a08cdae5274a27b2001495/R7475_-_VegSabanas-1A.pdf) ·
+  [Landsat-Phänologie des Cerrado](https://pmc.ncbi.nlm.nih.gov/articles/PMC5953907/)
+
+- **Grasnarbe und Trittbelastung am Farofa-Weg**. Bodenprofile und
+  Penetrometermessungen belegen die Verdichtung der Wegsohle. Die
+  Vegetationsaufnahme erfasst Gräser am Wegrand und in der angrenzenden
+  Fläche. Beide Quellen stützen die Platzierung der niedrigen Grasdecke
+  am Wegrand und zwischen aus der Wegachse abgeleiteten Fahrspuren.
+  [Figueiredo et al., Bodenprofile und Verdichtung](terrain/2012-farofa-trail-soil-quality.pdf) ([DOI](https://doi.org/10.11137/2012_1_199_208), CC BY 4.0) ·
+  [Andrade et al., Vegetationsaufnahme](https://www.ipef.br/publicacoes/scientia/nr94/cap03.pdf)
+
+- **Dilleniaceae am Farofa-Weg und in der Chiquitanía**. Herbarbelege und
+  Artbeschreibungen aus der Serra do Cipó stützen die prozeduralen Formen
+  von *Curatella americana* und *Davilla elliptica*. Stammkrümmung,
+  abblätternde Borke und breite Blätter prägen den Baum. Der niedrige
+  Strauch wächst aufrecht und trägt kleinere, fein gezähnte Blätter.
+  Der Feldführer ergänzt Lebensräume und Wuchsgrößen für die Savannen
+  der Chiquitanía.
+  [Bruniera und Groppo, Flora da Serra do Cipó](https://doi.org/10.11606/issn.2316-9052.v28i1p59-67) ·
+  [Museo Noel Kempff Mercado, Feldführer Chiquitanía](https://www.cerradosdebolivia.museonoelkempff.org/docs/guia_darwin_plantas_cerrados_chiquitania.pdf)
+
+- **Quarzitrücken der Serra do Cipó**. Das Kartenblatt Baldim im
+  Maßstab 1:100.000 liefert die Grenzen der Galho-do-Miguel-Formation
+  und der quarzitischen Lithofazies der Macaúbas-Gruppe. Die Fotos und
+  Profile am Mirante do Bem und am Farofa-Wasserfall zeigen Felsbänder,
+  Bewuchs und die alluviale Talsohle. Hangneigung und Landbedeckung
+  steuern die prozedural geschätzte Felsexposition auf dem Geländemodell.
+  [Tuller et al., Kartenblatt Baldim](https://rigeo.sgb.gov.br/handle/doc/10915) ·
+  [GeoSGB-Vektordaten](https://geoportal.sgb.gov.br/server/rest/services/geologia/litoestratigrafia_100000/MapServer/0) ·
+  [Ruchkys et al., ICMBio 2025, Auszug](terrain/2025-icmbio-serra-do-cipo-excerpt.pdf) ([Original](https://www.gov.br/icmbio/pt-br/assuntos/centros-de-pesquisa/cavernas/publicacoes/20250127_tcce-ferropuro_cipo_montanhas-de-geodiversidade_web_compressed-1.pdf), Nachdruck mit Quellenangabe gemäß Impressum)
+
+- **Wasserpflanzen im Pantanal**. Pott und Kollegen verorten Pflanzeninventare
+  im Acurizal-Altarm und in weiteren Auengewässern. Gewässertyp, Anschluss an
+  den Fluss und Überflutung helfen bei der Auswahl von Schwimmblattpflanzen
+  und Ufergesellschaften für #2359.
+  [Pott et al., 2011](https://doi.org/10.1590/S1519-69842011000200004)
+
+- **Saisonale Überflutung der Marisma von Doñana**. Die Estación
+  Biológica de Doñana dokumentiert den Überflutungsverlauf 2025 mit
+  Satellitenbildern. Der offene Hidromet-Katalog verortet Pegelstationen
+  und führt Zeitreihen mit Messintervallen und Einheiten. Die Quellen
+  dienen zum Abgleich von Überflutungsgrenzen und Pegeln für historische
+  Szenariozeiten.
+  [EBD-CSIC, Überflutung 2025](https://www.ebd.csic.es/en/outreach/news/donana-enters-summer-exceptional-marshland-flooding) ·
+  [Hidromet-Datenschnittstelle](https://datos-automaticos.icts-donana.es/api/v1/docs/)
+
+- **Ufer und Unterwasservegetation im Ohridsee**. Talevska erfasst
+  Gefäßpflanzen an zwei Stationen bei Kaneo. Lindhorsts Mehrstrahl- und
+  Seitensichtsonar dokumentiert Terrassen und Vegetationssignaturen in der
+  Bucht. Das Pflanzeninventar stützt die Auswahl regionaler Wasserpflanzen.
+  Die Maßstäbe der publizierten Karten reichen für den Vergleich der
+  Uferform und der Tiefenzonen.
+  [Talevska, Feldinventar](https://www.mes.org.mk/PDFs/2nd%20Congress%20Poceedings/Talevska_Pregled.pdf) ·
+  [Lindhorst et al., Sonarkartierung](water/2010-lindhorst-ohrid-bathymetry.pdf) ([DOI](https://doi.org/10.5194/bg-7-3531-2010), CC BY 3.0)
+
+- **Salzseen und Schilfränder in Ounianga**. Die Echolotprofile von
+  Yoa und Téli belegen unterschiedliche Beckenformen. Leitfähigkeit,
+  Wasserproben und Feldaufnahmen unterscheiden das stark salzhaltige
+  Téli vom Süßwassersee Boukou mit seinen Schilfrändern. Diese Beobachtungen
+  begrenzen die Auswahl von Unterwasserhabitaten und stützen den Vergleich
+  von Salzkrusten, Wasserflächen und Ufervegetation. Die Leitfähigkeit
+  beschreibt die Hydrochemie und ersetzt keine Messung der Sichttiefe.
+  [Bourma et al., Echolot und Hydrochemie](https://doi.org/10.5897/IJWREE2017.0735) ·
+  [Van der Meeren et al., Feldmessungen und Gewässerkarten](https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers21-03/010076335.pdf) ·
+  [Kröpelin, Hydrologie und Schilfmatten](https://www.uni-koeln.de/sfb389/sonstiges/kroepelin/239%202007%20Atlas%20Kroepelin%20Ounianga%20Serir.pdf)
+
+- **Wasserpflanzen und Überschwemmungsflächen in Djoudj**. Die
+  Bestandsaufnahmen unterscheiden die Flora von Marigot, Kanälen und
+  Seen. Im Marigot sind unter anderem *Nymphaea lotus* und
+  *Ceratophyllum demersum* belegt. Die Aufnahmen stützen die Wahl von
+  Schwimmblatt- und Unterwasserpflanzen. Der Parkmanagementplan
+  beschreibt die Überflutungssteuerung und Vegetationszonen. Datierte
+  Sentinel-2-Aufnahmen ergänzen den Vergleich der saisonalen
+  Bodenbedeckung. Die Szenenklassifikation liefert grobe Deckungsklassen.
+  [Ndour et al., Flora](vegetation/wetlands/2021-ndour-djoudj-aquatic-flora.pdf)
+  ([Verlagsseite](https://www.agrimaroc.org/index.php/Actes_IAVH2/article/view/918), CC BY-NC-SA 4.0) ·
+  [Parkmanagementplan](https://whc.unesco.org/document/219214) ·
+  [Sentinel-2 Level-2A](https://sentinels.copernicus.eu/sentinel-data-access/sentinel-products/sentinel-2-data-products/collection-1-level-2a)
+
+- **Fjällbirkenwald, Geröll und Lagunen in Laponia**. Die
+  Schutzgebietsverwaltung beschreibt den Fjällbirkenwald zwischen
+  Nadelwald und offenem Fjäll. Karlsson kartiert Gefäßpflanzen an
+  Felswänden und auf Schutthalden nach Exposition, Feuchte und Substrat.
+  Waldemarson Jensén dokumentiert die Abfolge aus Birkenwald,
+  Weidengebüsch, Seggen und Wasserpflanzen anhand von Transekten und
+  Pegeln. Andréns Sedimentkerne beschreiben die Körnung im See.
+  Die Arbeiten stützen den Vergleich von Vegetationsgrenzen,
+  Geröllbewuchs und Sediment im Ráhpaädno-Delta. Historische Pegel und
+  Sedimentkerne geben regionalen Kontext für datierte Ansichten.
+  [Laponiatjuottjudus, Biotope](https://laponia.nu/en/biotopes-and-species/) ·
+  [Karlsson (1973), Fels- und Geröllflora](https://www.diva-portal.org/smash/get/diva2%3A1615422/FULLTEXT01.pdf) ·
+  [Waldemarson Jensén (1979), Lagunenvegetation](https://www.diva-portal.org/smash/get/diva2%3A565362/FULLTEXT01.pdf) ·
+  [Andrén (1994), Delta und Seesedimente](https://www.diva-portal.org/smash/get/diva2%3A1212285/FULLTEXT01.pdf)
+
+- **Kalkterrassen, Trockenwald und Rifflagune bei Cabo Cruz**. Iturriaga
+  et al. beschreiben den kleinblättrigen halblaubwerfenden Wald und den
+  Übergang zum trockenheitsangepassten Küstengebüsch bei El Guafe.
+  Authemayou et al. kartieren die gestuften Kalkterrassen. Cala et al.
+  belegen *Thalassia testudinum* und *Syringodium filiforme* in der
+  Rifflagune. Der Allen Coral Atlas unterscheidet Sand, Seegras,
+  Kalkfelssubstrat, Geröll sowie Korallen und Algen als gemeinsame
+  Klasse. Der Kartenausschnitt dient dem Vergleich der Bodenbedeckung
+  im Flachwasser. Pegel und Sichttiefe an der Kamera bleiben offen.
+  [Iturriaga et al. (2020), Geländeerhebung](vegetation/botany/2020-iturriaga-cabo-cruz-habitats.pdf)
+  ([Verlagsseite](https://novitatescaribaea.do/index.php/novitates/article/view/226), CC BY-NC 4.0) ·
+  [Authemayou et al. (2025), Terrassenkartierung](https://doi.org/10.1016/j.tecto.2025.230789) ·
+  [Cala et al. (2013), Rifflagune](https://proceedings.gcfi.org/wp-content/uploads/2018/10/GCFI_65-82.pdf) ·
+  [Allen Coral Atlas, Methodik](https://allencoralatlas.org/methods/)
+
+- **Borealer Wald, Feuerflächen und Felsufer in Pimachiowin Aki**.
+  Der Managementplan für den Woodland Caribou Provincial Park
+  beschreibt Kiefern-Fichten-Wälder auf flachgründigen Böden und
+  die Wiederbesiedlung nach Bränden. Ontarios Brandflächen liefern
+  den großräumigen Kontext für georeferenzierte Vergleiche von
+  erhaltenem Wald, Totholz und Neuaustrieb. Historische Tiefenlinien
+  am Artery Lake geben Vergleichswerte für den Ufergradienten.
+  Einzelbaumzustand und tagesaktueller Wasserstand brauchen eigene
+  Beobachtungen.
+  [Ontario Parks, Managementplan](https://files.ontario.ca/environment-and-energy/parks-and-protected-areas/mnr_bpp0407.pdf) ·
+  [Ontario, Brandflächen](https://data.ontario.ca/dataset/83d09a07-542a-4d52-97b2-2e475c808806) ·
+  [Ontario, Tiefenlinien](https://data.ontario.ca/dataset/bathymetry-lines)
+
+- **Berggrasland und Galeriewald am Mount Nimba**. Die Stationen von
+  Boireau et al. verorten Hochgrasland, Galeriewaldränder und
+  regenerierenden Sekundärwald. Das Herbier National de Guinée
+  beschreibt ferralitische Bergböden und die bedrohten Habitate.
+  Herbarbelege und die aktuelle Nomenklatur stützen die Wahl von
+  *Loudetia kagerensis* und *Protea madiensis* subsp. *occidentalis*
+  für den regionalen Vegetationsvergleich.
+  [Boireau et al., Geländestationen](https://doi.org/10.32475/bsef_2200) ·
+  [Herbier National de Guinée, Nimba](https://www.herbierguinee.org/uploads/2/6/3/0/26303479/16._tipas_report_nimba_en_new_final.pdf) ·
+  [Gosline et al., Gefäßpflanzen Guineas](vegetation/botany/2023-gosline-guinea-vascular-plants.pdf)
+  ([Verlagsseite](https://doi.org/10.1038/s41597-023-02236-6), CC BY 4.0) ·
+  [Kew, Protea-Nomenklatur](https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:705934-1)
+
+- **Sandsohle und Uferbewuchs im Okavango-Delta**. Der Bericht
+  von Perkins und Ramberg beschreibt an Third Bridge den schmalen,
+  schnell fließenden Sandkanal mit Papyrus und niedrigeren Seggen.
+  Xakanaxa umfasst flache Lagunen mit Wasserlilien und organischem
+  Sediment sowie trübe Becken mit mächtiger Detritusauflage. Diese
+  Habitate stützen den Vergleich von Bewuchs, Wasser und Sohlenmaterial.
+  [Okavango Report Series 2, Ortsbeschreibungen in Abschnitt 4.2](https://the-eis.com/elibrary/sites/default/files/downloads/literature/Environmental%20Monitoring%20of%20Tsetse%20Fly%20Spraying%20Impacts%20in%20the%20Okavango%20Delta%202_2002.pdf)
+
+- **Mangroven und Gezeitensediment der Sundarbans**. Rahman et al. verbinden
+  Feldinventare mit Kronenhöhen und Vegetationskarten für das östliche
+  Schutzgebiet. Die Daten stützen den Vergleich von Uferzonen und
+  Beständen mit *Heritiera fomes*, *Excoecaria agallocha* und *Sonneratia apetala*.
+  Hale, Wilson und Bomer messen Korngröße und Schwebstofffracht in einem
+  weiter landeinwärts gelegenen Gezeitenarm. Ihre Ergebnisse geben den regionalen
+  Maßstab für Schlick und saisonal wechselnde Trübung.
+  [Rahman et al., Bestände im östlichen Schutzgebiet](https://doi.org/10.1002/rse2.105) ·
+  [Hale, Wilson und Bomer, Gezeitensediment](vegetation/wetlands/2019-hale-sundarbans-tidal-sediment.pdf)
+  ([Verlagsseite](https://doi.org/10.3389/feart.2019.00211), CC BY)
+
+- **Höhenstufen im Great Himalayan National Park**. Der Managementplan
+  verortet Geländestationen im Tirthan-Tal. Das Parkinventar gibt die
+  Obergrenze geschlossener Wälder je nach Hangexposition mit 3.300 bis
+  3.600 m an. Die Studie von Das et al. vergleicht Wuchsformen entlang
+  des Höhengradienten. Diese Quellen
+  stützen den Vergleich von Talwald, subalpinen Gehölzen und offenen
+  Wiesen am Übergang zu Fels und Schutt.
+  [Managementplan, Transekt T1](https://whc.unesco.org/uploads/nominations/1406rev.pdf) ·
+  [Parkinventar, Flora](https://greathimalayannationalpark.org/biodiveristy/flora-overview/) ·
+  [Das et al., Wuchsformen nach Höhenstufe](https://doi.org/10.6165/tai.2020.65.154)
+
+- **Shola-Wald und Berggrasland in Eravikulam**. Das Feldinventar des
+  Wildlife Institute of India beschreibt die Gräser offener Berghänge und
+  Waldränder. Jose et al. vergleichen Boden, Feuchte und Bestandsstruktur
+  in geschützten Senken und an exponierten Hängen. Beide stützen die Wahl
+  von Wuchsformen und den Vergleich der Übergänge zwischen Gras, Wald und Fels.
+  [WII, Graslandinventar](https://digitalrepository.wii.gov.in/items/5d605771-cd04-4f03-95a7-d2dc7505239e) ·
+  [Jose et al., Vegetation und Böden](https://doi.org/10.1016/0378-1127(94)90176-7)
+
+- **Tugay-Auenwald und Salzböden in Tadschikistan**. Der Nominierungsbericht
+  beschreibt den Übergang von Pappeln, Tamarisken und Röhricht zu offenen
+  Salzböden und trockenen Sandflächen. Die Vegetationsaufnahmen von Nowak
+  et al. stützen die regionalen Pflanzengesellschaften und die Wahl von
+  *Populus pruinosa*, *Elaeagnus angustifolia* und *Tamarix ramosissima*.
+  [Nominierungsbericht, Abschnitte 2a und 5h](https://whc.unesco.org/document/192674) ·
+  [Nowak et al., Vegetationstypen](vegetation/ecography/2024-nowak-tajikistan-vegetation-types.pdf)
+  ([Verlagsseite](https://doi.org/10.5586/asbp/191675), CC BY)
+
+- **Zwergstrauchheide in Sermermiut**. GEUS beschreibt für georeferenzierte
+  Standorte trockene Zwergstrauchheide auf Fels, niedrige Weiden in
+  Erosionsrinnen und nasses Grasland in Senken. Die Standorte dienen zum
+  Prüfen der Vegetationshöhe und der Übergänge zwischen Fels, Heide und
+  wasserbeeinflusstem Boden.
+  [GEUS-Bericht 2006/88, Teil 3, S. 18–22](https://data.geus.dk/pure-pdf/26503_GEUS_R_2006_88_opt.pdf)
+
+- **Arktische Bodenbedeckung und Feuchtegradienten**. CALU unterscheidet
+  im 10-m-Raster Feuchtgebiete, Vegetationswuchsformen und teilweise
+  kahle Standorte. Feldaufnahmen stützen die Interpretation der Klassen.
+  Der Datensatz dient als Vergleichsquelle für räumliche Feuchte- und
+  Deckungswechsel bei gleicher WorldCover-Klasse.
+  [Bartsch et al., Methode und Klassenlegende](vegetation/ecography/2024-bartsch-circumarctic-land-cover-excerpt.pdf) ([DOI](https://doi.org/10.5194/hess-28-2421-2024), Auszug S. 2421, 2426 und 2429, CC BY 4.0) ·
+  [CALU v2 und Produktleitfaden](https://doi.org/10.5281/zenodo.14235736) (Datensatz CC BY-NC-ND 4.0)
+
+- **Subtropische Inselvegetation auf Lord Howe Island**. Die
+  NSW-Gesellschaftsbeschreibungen verorten Kentia-Palmenwälder auf kalkhaltigem
+  Küstensubstrat und beschreiben Bestände mit *Pandanus forsteri* samt
+  Unterwuchs. Die Vegetationskartierung VIS 4450 lokalisiert Bestände und
+  dient zusammen mit Ortsfotos zum Vergleich von Waldstruktur und
+  Küstenübergängen. Die Klassifikation liefert Bestandsflächen, keine
+  Einzelbaumpositionen.
+  [NSW-Gesellschaftsbeschreibungen](vegetation/ecography/2008-nsw-lord-howe-island-plant-communities.pdf) ([Primärquelle](https://www.environment.nsw.gov.au/sites/default/files/lord-howe-island-biodiversity-management-plan-communities-appendix-070469.pdf)) ·
+  [Vegetationskarte VIS 4450](https://data.nsw.gov.au/data/dataset/lordhoweislandveg2016-vis4450)
+
+- **Serra-Sandstein in Gariwerd**. Die geologische Karte im Maßstab 1:50.000
+  liefert den Gesteinstyp für die prozedurale Oberfläche. Vicmap kartiert den
+  anstehenden Fels im Maßstab 1:25.000. Die überlappenden Flächen stützen auch
+  auf schwach geneigtem Gelände den Sandstein am Fußweg. Das Vicmap-Höhenmodell
+  mit 10 m Rasterweite und australischem Höhenbezug AHD stützt Hangform,
+  Felsflanke und Wegkontakt. Einzelne Stufen und Überhänge brauchen feinere
+  Geländemessungen.
+  [Geological Survey of Victoria](https://discover.data.vic.gov.au/dataset/geological-units-represented-as-two-dimensional-polygons-1-50000) ·
+  [Vicmap Ground Type Polygon](https://discover.data.vic.gov.au/dataset/vicmap-elevation-ground-type-polygon) ·
+  [Vicmap-Höhenmodell](https://discover.data.vic.gov.au/dataset/vicmap-elevation-dem-10m)
+
+- **Kentia-Palmen in Sydney**. Die NSW Flora beschreibt die schlanken Stämme
+  und ausladenden Fiederblätter von *Howea forsteriana*. Fotos kultivierter
+  Exemplare aus dem Botanischen Garten zeigen Blattsilhouette und Ringnarben.
+  Das städtische Baumkataster liefert Einzelstandorte, Gesamthöhe, Nord-Süd-
+  Kronenbreite und Stammdurchmesser für kultivierte Palmen.
+  [NSW Flora](https://plantnet.rbgsyd.nsw.gov.au/cgi-bin/NSWfl.pl?page=nswfl&lvl=sp&name=Howea~forsteriana) ·
+  [Krone](https://commons.wikimedia.org/wiki/File:Gardenology.org-IMG_0949_rbgs10dec.jpg) ·
+  [Stamm](https://commons.wikimedia.org/wiki/File:Gardenology.org-IMG_0955_rbgs10dec.jpg) ·
+  [City of Sydney, Trees, CC BY 4.0](https://data.cityofsydney.nsw.gov.au/datasets/15c4713a688a48fcb604fc343118af05_0/about) ·
+  [Arthur McElhone Reserve](https://www.cityofsydney.nsw.gov.au/parks/arthur-mcelhone-reserve)
+
+- **Taxonomie mariner Algen**. WoRMS führt den akzeptierten Namen und die
+  Aphia-ID für marine Algenrezepte. Für den Riesenkelp ist
+  *Macrocystis pyrifera* mit Aphia-ID 232231 hinterlegt. Ökologie und
+  Bestandsdichte folgen den jeweiligen Ortsquellen.
+  [WoRMS](https://www.marinespecies.org/aphia.php?p=taxdetails&id=232231)
+
+- **Quindío-Wachspalmen im Cocora-Tal**. Sanín und Galeano beschreiben
+  Stammmaße, Wachsschicht und hängende Fiedern für das Pflanzenrezept.
+  Bernal und Sanín zählen adulte Palmen auf unterschiedlich dichten
+  Weideflächen und belegen die seltene natürliche Verjüngung dort.
+  Der OSM-Umriss grenzt die benannte Weide ein. Die Palmenpositionen und die
+  kleinräumige Dichte innerhalb der Fläche bleiben prozedurale Schätzungen.
+  [Botanische Revision](vegetation/botany/2011-sanin-galeano-andean-wax-palms.pdf) ([Primärquelle](https://www.mapress.com/phytotaxa/content/2011/f/pt00034p064.pdf)) ·
+  [Feldstudie](vegetation/ecography/2013-bernal-sanin-cocora-wax-palms.pdf) ([Primärquelle](https://revistas.udistrital.edu.co/index.php/colfor/article/view/3959)) ·
+  [OSM-Weide](https://www.openstreetmap.org/way/625655033)
+
+- **Nassprärie und Zypressen im Big Cypress National Preserve**. Die
+  Florida Cooperative Land Cover Map lokalisiert Glades Marsh,
+  Buschfeuchtland und Zypressenwald für die Bestandsplatzierung. Im
+  Kirby-Storter-Ausschnitt ergänzt das National Wetlands Inventory zwei
+  Mischklassen mit laubabwerfenden niedrigen Nadelgehölzen. Die Schnittflächen
+  grenzen die möglichen Standorte der Zwergzypressen ein. Die Kartencodes
+  enthalten keine Einzelbaumpositionen, Artanteile oder Kronendichten. Die
+  FNAI-Beschreibung der Mergelprärie beschreibt niedrige, knorrige Teichzypressen
+  mit schmalen Stämmen und ausgeprägten Stammfüßen. Die
+  NPS-Kartierung beschreibt die dominanten Pflanzengesellschaften auf einem
+  50-m-Raster. Die Februaraufnahmen vom Kirby Storter Boardwalk zeigen
+  winterkahle Zwergzypressen und gerippte Stammfüße im Altbestand.
+  Zwischen den Stammfüßen liegen dunkle organische Streu und einzelne Äste.
+  Die Artbeschreibung des US Forest Service belegt die laubabwerfenden
+  Nadeltriebe und die Wuchsform für das Taxodium-Rezept.
+  Die räumliche Auflösung gilt für Bestände. Der saisonale Wasserstand
+  braucht eine eigene Quelle.
+  [Florida Cooperative Land Cover](https://myfwc.com/research/gis/wildlife/cooperative-land-cover/) ·
+  [NWI-Daten](https://www.fws.gov/program/national-wetlands-inventory/wetlands-data) ·
+  [FGDC-Klassifikation](vegetation/wetlands/2013-fgdc-wetlands-classification.pdf) ([Primärquelle](https://www.fgdc.gov/standards/projects/wetlands/nwcs-2013)) ·
+  [FNAI-Mergelprärie](vegetation/wetlands/2010-fnai-marl-prairie.pdf) ([Primärquelle](https://www.fnai.org/PDFs/NC/Marl_Prairie_Final_2010.pdf)) ·
+  [NPS-Kartierung](vegetation/wetlands/2020-prats-western-big-cypress-vegetation-map.pdf) ·
+  [Primärquelle](https://doi.org/10.36967/nrr-2278240) ·
+  [US Forest Service](https://research.fs.usda.gov/silvics/baldcypress) ·
+  [Präriefoto](https://etc.usf.edu/clippix/picture/long-boardwalk-running-through-low-grass-and-dwarf-bald-cypress-trees.html) ·
+  [Stammfoto](https://etc.usf.edu/clippix/picture/trunks-of-swamp-cypress-trees-close-up.html)
+
+- **Afrikanischer Stachelbaumfarn**. Bekele-Tesemma beschreibt den schlanken,
+  oft geneigten Stamm, die haftenden Blattbasen und die zwei bis drei Meter
+  langen, überhängenden Wedel. Die Aufnahmen aus dem Bunga Forest vom
+  31. Oktober 2003 zeigen die Fiederung, die Kronenform und die Oberflächen
+  des Stamms. Die Aberdare-Flora liefert einen lokalen Höhenbereich für
+  feuchten Bergwald und Bachufer. Das Nyungwe-Dossier beschreibt
+  Fernbestände an Flüssen im westlichen Nationalpark.
+  [Artprofil](vegetation/botany/2007-bekele-tesemma-spiny-tree-fern.pdf) ·
+  [Bunga Forest](https://www.zimbabweflora.co.zw/speciesdata/species-record.php?record_id=7601) ·
+  [Aberdare-Flora](https://doi.org/10.3897/phytokeys.149.48042) ·
+  [Nyungwe](https://whc.unesco.org/document/192665)
+
+- **Befestigte Straßenränder im Nyungwe-Wald**. Die Fotos der RTDA von der
+  Pindura–Bweyeye-Straße zeigen schmale mineralische Randstreifen, den
+  Übergang zum bewachsenen Waldboden und gefasste Entwässerungsrinnen.
+  Sie dienen als Materialreferenz für Asphalt, Gesteinskörnung und Erde am
+  Straßenrand. [Fertigstellung](https://www.rtda.gov.rw/updates/news-details/rtda-completes-the-upgrade-of-pindura-bweyeye-road-project) ·
+  [Bauphase](https://www.rtda.gov.rw/updates/news-details/default-89ba21778e)
+
+- **Irische Torfböden und Deckenmoore**. Die Irish Peat Soils Map liefert
+  die Ausdehnung von atlantischem und montanem Deckenmoor für den
+  Vegetationsatlas. Offenland und kartierte Wasserflächen begrenzen
+  daraus abgeleitete Torf-, Moos- und Grasflächen. Die 100-Meter-Klassen
+  geben keinen Aufschluss über kleine Wasserstände oder einzelne Pflanzen.
+  Die Habitatbeschreibung für Connemara belegt die Bedeutung von
+  Pfeifengras und den Wechsel von feuchten Niederungen zu Bergdeckenmooren.
+  [Irish Peat Soils Map](https://data.gov.ie/dataset/irish-peat-soil-map) ·
+  [Connemara National Park](https://www.nationalparks.ie/connemara/nature-conservation/)
+
+- **Aufschlüsse und Felsblöcke in Connemara**. Geological Survey Ireland
+  liefert die Aufschlussflächen und den Letterfrack-Granodiorit. Ihre
+  Schnittfläche begrenzt die Platzierung verwitterter Blöcke und kleiner
+  Steine. Die Parkbeschreibung belegt eiszeitlich abgelagerte Blöcke in
+  der Region. Für Lage und Größe einzelner Blöcke liefert die Karte keine
+  Vermessung. [GSI Bedrock Outcrops](https://data.gov.ie/dataset/gsi-bedrock-outcrop) ·
+  [GSI Bedrock Geology](https://data.gov.ie/dataset/bedrock-geology-1100000-ireland-roi-itm) ·
+  [Connemara National Park](https://www.nationalparks.ie/connemara/nature-conservation/)
+
+- **Kalkrasen, Zwergsträucher und Schutt an der Nordkette**. Die
+  Innsbrucker Feldaufnahme beschreibt Höhenstufen, Wuchshöhen und
+  kleinräumige Deckung von Latsche und Bewimperter Alpenrose. Krainer und
+  Meyer belegen den Wettersteinkalk am Hafelekar. Die datierten Fotos
+  zeigen Kalkschutt, anstehenden Fels und bewachsene Rinnen am
+  Goetheweg sowie die aufgelockerte Baumgrenze an der Seegrube. Das
+  Tiroler Laserscan-DGM dient als unabhängige Kontrolle der Hangform.
+  Die Tiroler Waldflächenkarte grenzt Hochwald von forstlichen
+  Strauchflächen ab. Latschen und Grünerlen teilen sich dort eine Klasse.
+  [Feldaufnahme, Abschnitt 3.2](https://dafne.at/content/report_release/22edb5ce-3891-43a9-9f84-5be35ae32848_1.pdf) ·
+  [Regionale Geologie](https://www.natura.museum/wp-content/uploads/2020/05/GeoAlp_013_0215-0228.pdf) ·
+  [Goetheweg](https://commons.wikimedia.org/wiki/File:Innsbruck_seen_from_Goetheweg_LSG_Nordkette_2023-09-25_01.jpg) ·
+  [Seegrube](https://commons.wikimedia.org/wiki/File:Station_Seegrube_Innsbruck_2023-09-25_01.jpg) ·
+  [Tiroler DGM](https://www.data.gv.at/datasets/0454f5f3-1d8c-464e-847d-541901eb021a) ·
+  [Tiroler Waldflächenkarte](https://www.datahub.tirol/leistungen/datenkatalog&genericpageid=4340)
 
 - **Pflanzengesellschaften in White Sands**. Muldavin et al. ordnen den
   kartierten Gipsdünen, Dünensenken und alluvialen Strauchflächen ihre
@@ -113,6 +455,20 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Tabellenauszug](vegetation/botany/2019-white-sands-vegetation-map-tables.pdf) ·
   [Vollständiger Bericht](https://irma.nps.gov/DataStore/Reference/Profile/2260027) ·
   [NPS-Wuchsformen der Soaptree-Yucca](https://www.nps.gov/whsa/learn/nature/plant-survival-strategies.htm)
+
+- **Kalklichtungen in Tennessee**. Die NPS-Kartierung trennt offene
+  annuelle Grasfluren von Gebüsch und Mischbeständen aus Rotwacholder.
+  Outshine nutzt die offenen Kartiereinheiten für die Kronenplatzierung
+  und den Übergang von verwittertem Kalkstein zu bewachsenem Boden.
+  Cartwright und Hui belegen, wie Bodentiefe, Feuchte und Vegetationsdeckung
+  innerhalb der Lichtungen variieren. Der US Forest Service beschreibt die
+  dichten Jugendkronen, breiteren Altkronen und anliegenden Schuppenblätter
+  des Virginischen Wacholders. Die USNVC-Assoziation ordnet ihn den
+  kartierten Wacholderbeständen zu.
+  [NPS-Vegetationskartierung](https://irma.nps.gov/DataStore/Reference/Profile/2233396) ·
+  [Cartwright und Hui](vegetation/botany/2015-cartwright-hui-cedar-glades.pdf) ·
+  [US Forest Service](https://research.fs.usda.gov/feis/species-reviews/junvir) ·
+  [USNVC CEGL007124](https://data.usgs.gov/usnvc-explorer/unitDetails/683735)
 
 - **Äolische Sande und feuchte Ufersäume**. Die Namib-Dokumentation
   beschreibt eisenoxidgefärbte Quarzkörner und die stärkere Rotfärbung
@@ -128,6 +484,24 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Twomey et al.](https://opg.optica.org/ao/abstract.cfm?uri=ao-25-3-431) ·
   [NPS-Kartierung White Sands](https://irma.nps.gov/DataStore/Reference/Profile/2253430) ·
   [Dickinson, Sigatoka](https://www.sciencedirect.com/science/article/pii/0037073868900316)
+
+- **Quarzsand und klares Wasser auf K’gari**. Queensland Parks
+  beschreibt Boorangoora als hochliegenden Dünensee mit einer stauenden
+  Schicht aus organischem Material und Sand. Die datierten Aufnahmen
+  zeigen den breiten hellen Ufersaum und den durch flaches Wasser
+  sichtbaren Sandboden. Sie dienen der Prüfung von Ufermaterial,
+  Untergrundsicht, Lichtlinien auf flachem Sandgrund und Übergang zum Küstenwald.
+  [Queensland Parks](https://parks.qld.gov.au/parks/kgari-fraser/about/culture) ·
+  [Strand, Mai 2006](https://commons.wikimedia.org/wiki/File:Fraser_island_Lake_McKenzie_inland_beach_-_panoramio.jpg) ·
+  [Sicht auf den Sandboden, Oktober 2020](https://commons.wikimedia.org/wiki/File:Lake_Mackenzie_water.jpg)
+
+- **Grundsicht in saisonalen Dünenlagunen**. Die Aufnahme der Lagoa Azul
+  zeigt hellen Sand durch flaches Wasser bis in den Übergang zum tieferen
+  Becken. Die Aufnahme vom November zeigt freigelegten Boden bei niedrigem
+  Wasserstand. Die beiden Ansichten dienen als Referenz für Grundsicht und
+  saisonal wechselnde Übergänge in den Lençóis Maranhenses.
+  [Lagoa Azul, Juni 2014](https://commons.wikimedia.org/wiki/File:Lagoa_Azul_de_Barreirinhas.jpg) ·
+  [Dünenlagune, November 2024](https://commons.wikimedia.org/wiki/File:Sand_to_lagoon_in_sanddunes,_Len%C3%A7%C3%B3is_Maranhenses.jpg)
 
 - **Tonpfannen im Namib-Sandmeer**. Feder et al. unterscheiden anhand von
   Feldbeobachtungen und Fernerkundung feinkörnige Ablagerungen in den
@@ -165,6 +539,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   ([DOI](https://doi.org/10.1016/j.foreco.2016.05.018), [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/)) ·
   [USFS Silvics](https://research.fs.usda.gov/silvics/redwood)
 
+- **Kronenschichtung im Tieflandregenwald Borneos**. Milodowski et al. verbinden
+  Waldinventuren mit LiDAR. Die beiden Danum-Parzellen liefern Größenordnungen
+  für das obere Kronendach und die Blattdichte der unteren Schichten.
+  Outshine nutzt sie für Stammhöhen und Kronenschichten der prozeduralen
+  Tieflandformen. Die Studie beschreibt Bestände auf Parzellenebene.
+  [PDF](vegetation/botany/2021-milodowski-borneo-canopy-structure.pdf) ·
+  [Publikation](https://doi.org/10.1111/1365-2664.13895)
+
 - **Atlantische Mangroven am Gezeitenrand**. Die Habitatbeschreibung für
   Tampa Bay belegt den Gradient vom wasserwärts gelegenen Rotmangrovensaum
   zur höher stehenden Schwarzmangrove. Die Quellen unterscheiden seitliche
@@ -197,6 +579,42 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Mischbeständen im Entwicklungskorpus um Ifrane.
   [Kartierung bei Azrou](vegetation/botany/2017-map-atlas-cedar-azrou.pdf) ·
   [DOI](https://doi.org/10.3390/ijgi6090275)
+
+- **Macchie auf Kalkhängen am Ichkeul-See**. Kirk, Hébert und Goldsmith
+  erfassen Kräuter und Gehölze auf 78 Probeflächen entlang der Feuchte- und
+  Beweidungsgradienten am Djebel Ichkeul. Die Erhebung stützt die
+  unabhängige Prüfung der Vegetationsstruktur auf den Hängen.
+  Die UNESCO-Gebietsbeschreibung belegt den saisonalen Wechsel von
+  Wasserstand und Salzgehalt im angrenzenden Feuchtgebiet.
+  [Kirk et al. (2019), PDF](vegetation/botany/2019-kirk-ichkeul-maquis.pdf) ·
+  [Erhebungsdaten](https://catalogue.ceh.ac.uk/documents/4e36cdfa-0281-423f-99a8-e7c331b2e0d1) ·
+  [UNESCO-Gebietsbeschreibung](https://whc.unesco.org/en/list/8/)
+
+- **Immergrünes Gebüsch an den Hängen des Cap Bon**. Die tunesische
+  Vegetationsbeschreibung unterscheidet Bestände mit Berberthuja, Wacholder
+  und Kermeseiche auf der Halbinsel. Die Feldaufnahmen zeigen rundliche,
+  bodennahe Kronen, Lücken und Fels zwischen den Sträuchern. Sie dienen als
+  Vorlage für Wuchsformen und für die Übergänge zwischen niedrigem Gebüsch
+  und höherem Wald. Ein Herbarbeleg vom Djebel Korbous dokumentiert das
+  Horstgras *Ampelodesmos mauritanicus* in der Macchie. GrassBase liefert
+  Blattlänge und -breite für das schmalblättrige Horstgrasrezept. Die
+  Erosionskartierung beschreibt offene Felsflächen und Unterschiede der
+  Hangvegetation. Sie stützt die kleinräumige Mischung aus Horsten und
+  offenem Boden. Die Belege lokalisieren keine einzelnen Horste.
+  [Vegetation der tunesischen Gebirge](https://forumibnkhaldoun.org/wp-content/uploads/2023/10/Les-Montagnes-de-Tunisie-Pub.pdf) ·
+  [Herbarbeleg MPU025333](https://science.mnhn.fr/institution/um/collection/mpu/item/mpu025333) ·
+  [GrassBase bei Kew](https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:387257-1/general-information) ·
+  [Erosionskarte Nordosttunesiens](https://horizon.documentation.ird.fr/exl-doc/pleins_textes/pleins_textes_7/tunisie/pour_fdi/02945.pdf) ·
+  [Korbous am Hang](https://commons.wikimedia.org/wiki/File:Jebel_Korbous.jpg) ·
+  [Korbous an der Küste](https://commons.wikimedia.org/wiki/File:Korbous_tunisia.jpg)
+
+- **Niedriger Bewuchs auf zeitweise überfluteten Flächen in der Camargue**.
+  Die Beobachtungen von Tour du Valat im Marais du Verdier belegen
+  niedrige Gräser auf zeitweise überfluteten, beweideten Salzflächen.
+  Die Feldaufnahme bei Pont de Gau dient als Vergleich für Wuchshöhe,
+  Lücken und den Übergang von offenem Mineralboden zur Vegetationsdecke.
+  [Tour du Valat, Marais du Verdier](https://tourduvalat.org/en/actions/the-verdier-marshes-concerted-management-of-a-marsh-in-the-camargue/) ·
+  [Feldaufnahme bei Pont de Gau](https://commons.wikimedia.org/wiki/File:20170425_036_037_038_Camargue_(34303623202).jpg)
 
 - **Saguaros und Strauchschicht im Arizona Upland**. Die Feldstichproben im
   Tucson Mountain District liefern Höhenverteilung und Bestandsdichte. Die
@@ -267,15 +685,272 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Alligator Rivers Region, Geländeformen](https://www.agriculture.gov.au/sites/default/files/documents/alligator-rivers-region.pdf) ·
   [Ubirr-Feldaufnahme vom August 2019](https://ris.cdu.edu.au/ws/portalfiles/portal/68621707/Thesis_CDU_Tarbett_Buckley_C.pdf#page=189)
 
+- **Gesteinsformen und Bewuchs in unabhängigen Feldaufnahmen**. Cancha de
+  Bochas zeigt runde Konkretionen in offenem Sediment mit lückigem Bewuchs.
+  Am Stevns Klint zeigen die Aufnahmen den Kontakt zwischen Kreide, losem
+  Strandmaterial und Vegetation an der Kliffkante. Die Fotos dienen der
+  Abnahme von Gesteinsform, sichtbarer Schichtung und Standortübergängen.
+  [Cancha de Bochas](https://commons.wikimedia.org/wiki/File:Cancha_de_bochas_-_Ischigualasto_-_panoramio.jpg) ·
+  [Stevns Klint, Strand](https://commons.wikimedia.org/wiki/File:Stevns_klint_strand.jpg) ·
+  [Stevns Klint, Treppenzugang](https://commons.wikimedia.org/wiki/File:Stevns_Klint_stairs.jpg) ·
+  [Stevns Klint, Kliffrand bei Højerup](https://commons.wikimedia.org/wiki/File:H%C3%B8jerup_Gamle_Kirke_Stevns_1.jpg)
+
+- **Alpines Geröll am Segnespass**. Das georeferenzierte Panorama unter
+  dem Martinsloch zeigt kantige Steine im Vordergrund und den Übergang
+  zu spärlichem Bewuchs hangabwärts. Die Sommeraufnahmen vom Aufstieg
+  ergänzen die Nahwirkung von feinem Geröll unter Felswänden und neben
+  Schneefeldern. Die Bilder dienen der unabhängigen Abnahme von
+  Korngröße, Dichte und Bodenkontakt kartierter Geröllflächen.
+  Das Foto vom unteren Segnesboden zeigt einzelne Blöcke und anstehenden
+  Fels als Gegenbeispiel für eine durchgehende Gerölldecke.
+  [Panorama Richtung Elm](https://commons.wikimedia.org/wiki/File:Panorama_towards_Elm_from_below_Martinsloch.jpg) ·
+  [Sommeraufnahme am Segnespass](https://commons.wikimedia.org/wiki/File:Segnespass_in_2020_06.jpg) ·
+  [Unterer Segnesboden](https://commons.wikimedia.org/wiki/File:Flem,_Plaun_Segnas_Sut_and_Tschingelhoerner.jpg) ·
+  [UNESCO, Tektonikarena Sardona](https://whc.unesco.org/en/list/1179/)
+
+- **Geröll und alpine Vegetation am Rawson Pass**. Die Begehung des
+  Main Range Track zeigt kantige Steine und halb eingebettete Blöcke
+  zwischen Graspolstern und feinem Material. Das Panorama vom
+  Kosciuszko-Gipfel zeigt, wie sich offene Flächen und Bewuchs am Hang
+  verteilen. Die Aufnahmen dienen als Vergleich für Größe, Bodenkontakt
+  und Dichte der prozeduralen Steine sowie für die Körnung zwischen den
+  größeren Blöcken. Der befestigte Trittbereich der Wegaufnahme liefert
+  einen Vergleich für den Anschluss der natürlichen Seitenflächen.
+  [Main Range Track, Feldaufnahmen vom November 2020](https://allthegearbutnoidea.blogspot.com/2020/11/mount-kosciuszko-via-main-range-track.html) ·
+  [Panorama Richtung Rawson Pass](https://commons.wikimedia.org/wiki/File:View_from_Mt_Kosciuszko,_looking_towards_Rawson_Pass_-_panoramio.jpg)
+
+- **Peridotit und Schutt in den Tablelands, Neufundland**. Die Fotos zeigen
+  rostfarben verwitterte Felsflanken, kantige Blöcke am Bach und einen
+  feinkörnigeren Weg mit lückig bewachsenem Rand. Sie dienen der unabhängigen
+  Abnahme der Übergänge zwischen Fels, Schutt, Kies und niedriger Vegetation.
+  [Parks Canada, Geologie](https://parks.canada.ca/pn-np/nl/grosmorne/nature/enviro/geo) ·
+  [Feldaufnahme am Bach](https://commons.wikimedia.org/wiki/File:Tablelands_at_Gros_Morne_National_Park,_NL.jpg) ·
+  [Feldaufnahme vom Weg](https://commons.wikimedia.org/wiki/File:Tablelands_Trail_-_Gros_Morne_National_Park,_Newfoundland_2019-08-17_(01).jpg)
+
+- **Sandsteindome und trockenes Offenland in Purnululu**. Die Feldaufnahme
+  verbindet die horizontale Bänderung der steilen Sandsteinflanken mit
+  trockenen Gräsern und lückigen Sträuchern am Hangfuß. Sie dient der
+  unabhängigen Abnahme von Silhouette, Gesteinsoberfläche und Bewuchs.
+  [UNESCO, Geologie und Entstehung der Bänder](https://whc.unesco.org/en/list/1094/) ·
+  [Feldaufnahme vom Domes Walk](https://commons.wikimedia.org/wiki/File:The_Domes_Walk,_Purnululu_National_Park.jpg)
+
+- **Totholz und Unterwuchs im Tiefland-Mischwald von Białowieża**. Die
+  Frühlingsaufnahmen zeigen stehendes und liegendes Totholz, unterschiedlich
+  starke Stämme und dichten, laubigen Unterwuchs. Sie dienen der unabhängigen
+  Abnahme von Waldstruktur und Bodenbedeckung.
+  [UNESCO, Waldstruktur](https://whc.unesco.org/en/list/33/) ·
+  [Standortaufnahme](https://commons.wikimedia.org/wiki/File:Bia%C5%82owie%C5%BCa_National_Park,_Poland_(4663865391).jpg) ·
+  [Totholz im Bestand](https://commons.wikimedia.org/wiki/File:Bia%C5%82owie%C5%BCa_National_Park,_Poland_(4664010761).jpg)
+
+- **Unbefestigte Fußwege in Isalo und Los Escullos**. In Isalo zeigen
+  freiliegender Sandstein, Boden und lückiger Bewuchs den natürlichen
+  Materialwechsel am Weg. Auf der Küstenroute bei Los Escullos geht der
+  helle Kies stellenweise in lose Steine und Pflanzen am Wegrand über.
+  Die Fotos dienen als Referenz für Übergänge vom Trittbereich zur
+  benachbarten Oberfläche.
+  [Feldaufnahme aus Isalo](https://commons.wikimedia.org/wiki/File:Isalo_National_Park,_Madagascar_(4042685496).jpg) ·
+  [Küstenroute Los Escullos](https://commons.wikimedia.org/wiki/File:Ruta_Los_Escullos_-_San_Jose_-_panoramio.jpg)
+
 - **Unbefestigte Fahrspuren in trockenen Offenlandschaften**. Die
-  Aufnahme aus Hustai zeigt freiliegenden Boden in den beiden Radspuren und
-  Gras im weniger befahrenen Mittelstreifen. Die Fotos aus dem Valle de la
-  Luna zeigen Spuren im örtlichen Sediment und einen gesondert geschotterten
-  Zufahrtsabschnitt. Outshine nutzt diese Unterscheidung für Verdichtung,
-  Fahrspuren und die Wahl eines eigenen Belags.
+  Aufnahmen aus Hustai zeigen freiliegenden Boden in den Radspuren und
+  stellenweise Gras in der Mitte. In Bulgan fächern sich die Spuren in mehrere
+  Fahrkorridore mit unterschiedlich stark abgetragenem Bewuchs auf. Bei Saikhan
+  zeigt die Dorfzufahrt breitere offene Bodenstreifen mit bewachsenem
+  Mittelstreifen. Im Wadi Rum zeichnen sich flache Rinnen und aufgeworfener
+  Sand im selben Material wie das Gelände ab. Nahe Lawrence Spring
+  überlagern sich Spuren unterschiedlicher Breite. Der Talblick zeigt, wie
+  einzelne Rinnen in der Sandfläche auslaufen. Die NPS-Aufnahmen aus Death Valley
+  zeigen helles Feinmaterial in den Radspuren und dunkle Steine dazwischen.
+  Im Twenty Mule Team Canyon zeigt das NPS-Foto eine durchgehende
+  Erdfahrbahn mit erkennbarem Rand. Auf der geschotterten Zufahrt im Valle de
+  la Luna und auf der namibischen C24 sind Körnung und Straßenkante sichtbar.
+  Die Fotos dienen als Referenz für Spurtiefe,
+  Bewuchs, Randübergänge und die Wahl eines eigenen Belags.
   [Hustai-Feldaufnahme](https://commons.wikimedia.org/wiki/File:Hustai_National_Park_20.JPG) ·
-  [Valle de la Luna, Chile Travel](https://www.chile.travel/en/blog-en-2/visiting-moon-valley/) ·
-  [Geschotterte Zufahrt, Feldaufnahme](https://commons.wikimedia.org/wiki/File:Valle_de_La_Luna_6.jpg)
+  [Hustai, sandiger Abschnitt](https://commons.wikimedia.org/wiki/File:Hustai_National_Park_14.JPG) ·
+  [Bulgan, Fahrkorridore](https://www.flickr.com/photos/151887236@N05/25711728318/) ·
+  [Saikhan, Dorfzufahrt 2015](https://commons.wikimedia.org/wiki/File:Dirt_Road_in_Mongolia.JPG) ·
+  [Wadi Rum, Spuren bei Lawrence Spring](https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_15.JPG) ·
+  [Wadi Rum, Nahaufnahme](https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_10.JPG) ·
+  [Wadi Rum, Talblick](https://commons.wikimedia.org/wiki/File:View_down_Rum_Valley_with_tire_tracks.jpg) ·
+  [Wadi Rum, unterschiedlich stark befahrene Sandspuren](https://commons.wikimedia.org/wiki/File:Tire_tracks_in_the_Wadi_Rum_valley.jpg) ·
+  [Death Valley, NPS-Fotopaar zur Wiederherstellung der Steinwüste](https://www.nps.gov/deva/learn/no-driving-off-designated-roads.htm#Management) ·
+  [Death Valley, Erdfahrbahn im Twenty Mule Team Canyon](https://www.nps.gov/places/twenty-mule-team-canyon.htm) ·
+  [Valle de la Luna, Chile Travel](https://chile.travel/en/blog/visiting-moon-valley/) ·
+  [Geschotterte Zufahrt, Feldaufnahme](https://commons.wikimedia.org/wiki/File:Valle_de_La_Luna_6.jpg) ·
+  [Namibia, C24 mit Kiestragschicht 2012](https://commons.wikimedia.org/wiki/File:C24_westlich_von_Rehoboth.JPG)
+
+- **Erdfahrwege im Queen Valley**. Auf den NPS-Aufnahmen hat die offene
+  Fahrbahn einen ähnlichen Farbton wie der sichtbare Boden zwischen den
+  Sträuchern. Die Talansichten helfen, den Farbkontrast und die unterbrochenen
+  Übergänge vom Fahrweg in die Mojave-Strauchlandschaft zu beurteilen.
+  [NPS-Aufnahme vom 27. Januar 2015](https://commons.wikimedia.org/wiki/File:Bighorn_Pass_Road_crosses_Queen_Valley_(16358564426).jpg) ·
+  [NPS, Backcountry Roads](https://home.nps.gov/jotr/planyourvisit/backcountry-roads.htm)
+
+- **Steppengras und Fahrspuren in Korgalzhyn**. Das Feldfoto zeigt zwei
+  eingeschnittene Radspuren mit bewachsener Mitte. Die Feldaufnahmen der
+  Eurasischen Nationaluniversität zeigen niedriges Gras und fleckige höhere
+  Bestände. Die Aufnahme vom Sultankeldy-See zeigt den Röhrichtsaum. Für die
+  unabhängige Abnahme liefern die Bilder Maßstäbe für Spurform, Wuchshöhe
+  und Übergänge zwischen offenem Boden, Bewuchs und Wasser.
+  [Feldweg in Korgalzhyn](https://commons.wikimedia.org/wiki/File:%D0%94%D0%BE%D1%80%D0%BE%D0%B3%D0%B8_%D0%9A%D0%BE%D1%80%D0%B3%D0%B0%D0%BB%D0%B6%D1%8B%D0%BD%D0%B0.jpg) ·
+  [Feldaufnahmen aus dem Reservat](https://enu.kz/en/news/5020) ·
+  [Ufer des Sultankeldy-Sees](https://guide.kz/files/SaryarkaGB_RU.pdf#page=45)
+
+- **Pflanzengesellschaften auf Lava und Schlacke in Idaho**. Die NPS-Karte
+  trennt lichten Kiefern-Bitterstrauch-Bestand von schütter bewachsenen
+  und kahlen Schlackenflächen. Die Kartiereinheit gibt die Artenwahl und
+  den Rahmen für die Deckung vor. Die Quellen zur Pflanzenform belegen
+  fünf Nadeln pro Bündel der Biegsamen Kiefer und die kleinen dreizipfligen
+  Blätter des Antilopen-Bitterstrauchs.
+  [NPS-Vegetationskartierung](https://irma.nps.gov/DataStore/Reference/Profile/2233271) ·
+  [Rust et al., Pflanzengesellschaften (2008)](vegetation/botany/2008-craters-of-the-moon-plant-communities.pdf) ·
+  [Biegsame Kiefer, NPS](https://home.nps.gov/crmo/learn/nature/limber-pine.htm) ·
+  [Antilopen-Bitterstrauch, USDA](https://research.fs.usda.gov/feis/species-reviews/purtri)
+
+- **Blocklava am Devils Orchard Trail**. Kuntz et al. beschreiben
+  dunkelgraue, raue Blocklava neben glatteren Strömen. Der National Park
+  Service zeigt kantige Fragmente und feine Schlacke entlang eines
+  gepflasterten Pfads. Das Kartenblatt eignet sich für die Materialgrenze
+  und die Fotos für Form, Größenstreuung und Bodenkontakt der Einzelblöcke.
+  [USGS, Begleitheft zur Karte von Kuntz et al. (2007)](terrain/2007-usgs-craters-of-the-moon-geology.pdf) ·
+  [USGS, Originalpublikation](https://pubs.usgs.gov/publication/sim2969) ·
+  [NPS, Devils Orchard Trail](https://www.nps.gov/thingstodo/hike-devils-orchard.htm) ·
+  [NPS-Foto vom 22. März 2013](https://commons.wikimedia.org/wiki/File:Devil%27s_Orchard_%288580797150%29.jpg)
+
+- **Schlackenkegel und Basaltflächen**. Die geologische Karte des Inferno
+  Cone unterscheidet Schlackenkegel von Lavaflüssen. In der NPS-Aufnahme
+  liegt der Weg im selben dunklen Material wie seine Umgebung. Das
+  INEGI-Blatt H1201 grenzt älteren und jüngeren Basalt von Schwemmland
+  und Dünensand ab und dient als regionaler Untergrundhinweis für El Pinacate.
+  [NPS, Inferno Cone 1:24.000](https://irma.nps.gov/DataStore/Reference/Profile/2306759) ·
+  [Datierte Aufnahme vom Inferno Cone](https://commons.wikimedia.org/wiki/File:View_from_Inferno_Cone_in_Craters_of_the_Moon_National_Monument_and_Preserve,_Idaho,_US.jpg) ·
+  [INEGI, Blatt H1201 1:250.000](https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/geografia/tematicas/Geologia_hist/1_250_000/702825675424_s.zip)
+
+- **Basalt und Pionierbewuchs im Enclos Fouqué**. Der Nationalpark
+  beschreibt Basaltplatten auf der Querung und kantige Lava am Aufstieg.
+  Die Fotos zeigen offene, gefaltete Lava mit einzelnen Strauchinseln und
+  dichteren Bewuchs am Kraterrand. Die Aufnahmen eignen sich für den Vergleich
+  von Lavaformen und Bewuchs im Übergang zwischen Kraterwand und Boden.
+  [Parc national de La Réunion](https://randotectec.reunion-parcnational.fr/itineraire/ascension-du-cratere-dolomieu/) ·
+  [Lavafeld, Rémih 2026](https://commons.wikimedia.org/wiki/File:Sentier_du_Crat%C3%A8re_Dolomieu_Enclos_Fouqu%C3%A9_@_Rempart_de_Bellecombe.jpg)
+
+- **Pāhoehoe und Blocklava in Idaho**. Die GRI-Karte hält die
+  zusammenhängende Lavakruste und blockreiche Ströme getrennt. Die
+  Feldaufnahmen zeigen gebogene Falten, Bruchfugen und dunkle Kruste am
+  North Crater Flow Trail. Die gemessenen Wellenlängen in hawaiischer
+  Pāhoehoe geben den Maßstab der kleinen und großen Falten vor.
+  [NPS, Geologiebericht, Auszug](terrain/2018-nps-craters-of-the-moon-lava-excerpt.pdf) ·
+  [Vollständiger NPS-Bericht](https://www.npshistory.com/publications/crmo/nrr-2018-1783.pdf) ·
+  [Cashman et al., LiDAR-Messungen](https://doi.org/10.1130/GES00706.1) ·
+  [North Crater Flow Trail, 2015](https://commons.wikimedia.org/wiki/File:Craters_of_the_Moon_NM.jpg)
+
+- **Terrassengras und Bergwald in Machu Picchu**. Die georeferenzierten
+  Fotos zeigen kurz gehaltenes Gras auf schmalen Stufen, freiliegendes
+  Mauerwerk und dicht bewaldete Hänge. Sie eignen sich für den Vergleich
+  der Vegetationshöhe und der Kontaktlinien zwischen Weg, Mauer und Gras.
+  [Schutzgebiet, UNESCO](https://whc.unesco.org/en/list/274/) ·
+  [Terrassen 2018](https://commons.wikimedia.org/wiki/File:Machu_Picchu_terraces.jpg) ·
+  [Terrassen 2025](https://commons.wikimedia.org/wiki/File:Terraces_at_Machu_Picchu_1.jpg)
+
+- **Fahrspuren, Lava und Dünensand in El Pinacate**. Die Aufnahme am
+  Tecolote zeigt verdichtete Spuren im dunklen vulkanischen Schutt.
+  Die Bilder bei Schuk Toak zeigen dunkle Lavazungen, eingetragenen
+  hellen Sand und lückige Sträucher. Sie dienen der unabhängigen Abnahme
+  von Farbe, Korn und Übergängen zwischen Fahrspur, Lava und Dünensand.
+  [Fahrspur am Tecolote](https://www.flickr.com/photos/bongoinc/53355523595/) ·
+  [Schuk Toak](https://www.flickr.com/photos/bongoinc/53356067245/) ·
+  [Feldaufnahmen vom Dünenweg](https://www.wikiloc.com/hiking-trails/dunas-de-arena-en-el-altar-el-pinacate-12499798) ·
+  [CONANP, Besucherzentrum auf dem Lavastrom](https://conanp.gob.mx/conanp/dominios/pinacate1/centro_de_visitantes.php)
+
+- **Horstgräser in der kasachischen Steppe**. Baumann et al. beschreiben
+  *Stipa*, *Festuca* und *Koeleria* als prägende Horstgräser und erfassen
+  Grünland und Ackerflächen getrennt. Die Aufnahmen von Arshaly und Astana
+  ergänzen die Studie um Wuchshöhe, Lücken und die sichtbare Strohfärbung.
+  Outshine verwendet diese Merkmale für die Grasdecke und das Nachwachsen
+  zwischen den Fahrspuren auf kartiertem Offenland.
+  [Baumann et al. (2020), PDF](vegetation/botany/2020-baumann-eurasian-steppe.pdf) ·
+  [DOI](https://doi.org/10.1111/ddi.13110) ·
+  [Arshaly im November](https://commons.wikimedia.org/wiki/File:Arshaly_District,_Kazakhstan_-_panoramio.jpg) ·
+  [Astana im August](https://commons.wikimedia.org/wiki/File:Wildflowers_in_the_steppe_of_Akmola_region.jpg)
+
+- **Windgeformte Felsrücken in der Lut-Wüste**. Die UNESCO beschreibt
+  die Kaluts als zusammenhängende, vom Wind geformte Rücken. Die datierten
+  Fotos am westlichen Rand belegen steile Flanken, freiliegende Schichten
+  und blanke Korridore. Outshine verwendet die Ansichten als unabhängigen
+  Vergleich für Relief, Materialwechsel und sehr geringe Vegetationsdeckung.
+  [UNESCO-Gebietsbeschreibung](https://whc.unesco.org/en/list/1505/) ·
+  [Kalut-Rücken im Januar 2020](https://commons.wikimedia.org/wiki/File:2020-01-02_Iran,_Kerman,_Dasht-e_Lut_DSC_9872_DxO_PS.jpg) ·
+  [Nordwestblick im Januar 2020](https://commons.wikimedia.org/wiki/File:2020-01-02_Iran,_Kerman,_Dasht-e_Lut_DSC_9873_DxO.jpg)
+
+- **Bergregenwald in Bwindi**. Die Vegetationskarte ordnet den Höhenstufen
+  des Albertinischen Grabens verschiedene Waldgesellschaften zu. Die
+  datierte Fotoserie zeigt geschlossenen Wald, kleinräumige
+  landwirtschaftliche Freiflächen und Baumfarne unter hohen Kronen. Diese
+  Merkmale dienen der unabhängigen Prüfung in Uganda.
+  [UNESCO, Vegetationskarte](https://whc.unesco.org/document/107148) ·
+  [Talblick](https://commons.wikimedia.org/wiki/File:Bwindi_Impenetrable_National_Park_07.jpg) ·
+  [Wald und Baumfarne](https://commons.wikimedia.org/wiki/File:Bwindi_Impenetrable_National_Park_10.jpg)
+
+- **Kalkkarst und Trockenwald in Ankarana**. Die Karten der Andrefana-
+  Welterbestätte grenzen Ankarana als eigenes Teilgebiet ab. Das
+  georeferenzierte Foto zeigt offene Kalknadeln, tiefe Klüfte und
+  Gehölze dazwischen. Es dient dem unabhängigen Vergleich von Relief,
+  Gesteinsoberfläche und Vegetationsverteilung.
+  [UNESCO, Übersicht und Teilgebiete](https://whc.unesco.org/en/list/0494/maps) ·
+  [Kalkkarst und Vegetation, 20. April 2015](https://commons.wikimedia.org/wiki/File:Tsingys_d%27Ankarana.jpg)
+
+- **Regenwald am Paku-Pfad in Gunung Mulu**. Der Feldführer belegt
+  die Waldpflanzen entlang der Wege und verbindet die Beobachtungen mit
+  kartierten Pfaden. Die Fotos von Bernard Dupont zeigen breitblättrigen
+  Unterwuchs am Paku-Pfad und bewachsene, feuchte Felsen am Wasserfall.
+  Die Aufnahmen helfen, Wuchsformen und Deckung unabhängig zu prüfen.
+  Ihre Geotags begrenzen die Genauigkeit des Kameravergleichs.
+  [Feldführer des ASEAN Centre for Biodiversity](https://www.aseanbiodiversity.org/wp-content/uploads/JAIF/ACBFG3_Deer-Cave-Trail_GMNP-Sarawak.pdf) ·
+  [Feldfoto am Pfad](https://commons.wikimedia.org/wiki/File:Trail_to_Paku_Waterfall_(22907380194).jpg) ·
+  [Feldfoto am Wasserfall](https://commons.wikimedia.org/wiki/File:Paku_Waterfall_(23168644089).jpg)
+
+- **Hangschutt am Djebel Korbous**. El Aroui dokumentiert geklüftete
+  Felsbänke, Hangabsätze und abgelagerte Blöcke. Geländefotos zeigen kantige
+  Blöcke und kleinere Bruchstücke zwischen Gebüsch. Outshine verwendet die
+  oligozäne Einheit der IGME-Karte als grobe räumliche Eingrenzung und das
+  Geländeprofil für die Verteilung. Der Kartenmaßstab von 1:5 Mio. erlaubt
+  keine Zuordnung einzelner Blöcke oder Sandsteinbänke.
+  [El Aroui (2020)](https://www.geoecotrop.be/uploads/publications/pub_444_10.pdf) ·
+  [IGME 5000 bei Macrostrat](https://macrostrat.org/maps/147) ·
+  [Feldfoto am Djebel Korbous](https://commons.wikimedia.org/wiki/File:Jebel_Korbous.jpg)
+
+- **Sandstein und Talfüllung im Wadi Rum**. Migoń und Goudie ordnen
+  Schichtstufen, Felsstürze und Verwitterung den jeweiligen Gesteinseinheiten
+  zu. Die Schutzgebietskartierung beschreibt die mit Sand gefüllten Täler
+  und deren lückige Vegetation. Georeferenzierte Sentinel-2-Aufnahmen stützen
+  die Abgrenzung von Talfüllung und Felsrücken im Atlas. Die Abgrenzung gilt
+  für Geländeformen. Schichtung, Hangschutt und Farbton der Materialien
+  lassen sich anhand der Feldfotos prüfen. Vertikale Klüfte und
+  Verwitterungsspuren geben das Materialbild vor. Das Gefälle zum
+  Hangfuß und der kartierte Fels hangaufwärts begrenzen die Verteilung
+  modellierter Blöcke.
+  [Paper von Migoń und Goudie](terrain/2014-south-west-jordan-sandstone-geomorphology.pdf) ·
+  [Primärquelle](https://doi.org/10.2478/quageo-2014-0035) ·
+  [Lizenz CC BY-NC-ND 3.0](https://creativecommons.org/licenses/by-nc-nd/3.0/) ·
+  [Schutzgebietskartierung](https://whc.unesco.org/document/167434) ·
+  [Felswand und Hangschutt, 11. November 2009](https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_15.JPG) ·
+  [Block und Bruchstücke am Felsfuß, 11. April 2009](https://commons.wikimedia.org/wiki/File:Large_rock_at_Lawrence_Spring,_Wadi_Rum,_Jordan.jpg) ·
+  [Sentinel-2 vom 10. November 2024](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_36RYT_20241110_0_L2A) ·
+  [Sentinel-2 vom 30. November 2024](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_36RYT_20241130_0_L2A)
+
+- **Sträucher auf den Sandflächen im Wadi Rum**. Taifour et al. und der
+  Schutzgebietsplan stützen die Auswahl von Weißsaxaul (*Haloxylon persicum*)
+  und Wüstenginster (*Retama raetam*). Die Feldfotos liefern Vorbilder für
+  den Aufbau der holzigen Achsen, die feinen grünen Triebe und die
+  lückige Deckung im Tal. Die Artenliste von Kew begrenzt den
+  Einsatz der prozeduralen Rezepte auf belegte Herkunftsgebiete.
+  [Paper von Taifour et al.](vegetation/botany/2022-jordan-vegetation-map.pdf) ·
+  [Primärquelle](https://doi.org/10.3390/conservation2010012) ·
+  [Lizenz CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ·
+  [Schutzgebietsplan, Abschnitt 3.5.2](https://whc.unesco.org/document/167433) ·
+  [Feldaufnahme Weißsaxaul](https://commons.wikimedia.org/wiki/File:Haloxylon_persicum_kz05.jpg) ·
+  [Feldaufnahme Wüstenginster](https://commons.wikimedia.org/wiki/File:Retama_raetam_kz21.jpg)
 
 - **Grasdeckung der mongolischen Waldsteppe**. Wallis de Vries, Manibazar
   und Dugerlham beschreiben Federgrasbestände und kurzrasige Bergsteppe.
@@ -287,6 +962,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Suzuki et al., Park und Pufferzone](https://doi.org/10.15031/vegsci.30.85) ·
   [Septemberaufnahme](https://commons.wikimedia.org/wiki/File:Mongolie_Reserve_Khustain_Nuruu_National_Park_(7).jpg)
 
+- **Offene Weiden der Selenge-Orkhon-Waldsteppe**. Die mongolische
+  Weideerhebung zeigt die niedrige Grasnarbe in Zuunturuu. Kakinuma und
+  Takatsuki beschreiben den Übergang von höheren Gräsern und Kräutern zu
+  kurzen, schmalblättrigen Beständen unter Beweidung. Die Quellen begründen
+  eine geschlossene niedrige Schicht mit einzelnen höheren Horsten auf
+  kartiertem Grasland. Das Foto aus Saikhan zeigt freiliegende Erde und
+  stellenweisen Bewuchs zwischen den Fahrspuren.
+  [Mongolische Weideerhebung 2018, Auszug](vegetation/botany/2018-mongolia-rangeland-forest-steppe.pdf) ·
+  [Kakinuma und Takatsuki 2012, PDF](vegetation/botany/2012-kakinuma-takatsuki-bulgan-grazing.pdf) ·
+  [Saikhan, Juli 2015](https://commons.wikimedia.org/wiki/File:Dirt_Road_in_Mongolia.JPG)
+
 - **Evaporithaltiges Sediment im Valle de la Luna**. Die Geologiekarte ordnet
   den regionalen Sedimentkörper zu. Die Beschreibung der Cordillera de la
   Sal und die Feldaufnahme stützen die Mischung aus rötlicher mineralischer
@@ -296,6 +982,33 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [SERNAGEOMIN, Geología Base](https://lineasdebasepublicas.mma.gob.cl/datos_abiertos/dataset/geologia-base) ·
   [Pananont et al., Cordillera de la Sal](https://doi.org/10.1029/2003TC001595) ·
   [Feldaufnahme vom 24. Dezember 2016](https://commons.wikimedia.org/wiki/File:Valle_de_la_Luna-CTJ-IMG_6533.jpg)
+
+- **Küstenfels bei Playa La Mina, Paracas**. Die Geologiekarte von INGEMMET
+  (1:50.000, Quadrant 28k3) trennt den Ambo-Sandstein, die Yumaque-Tonsteine
+  und die lockeren Deckschichten. Die Messpunkte 28K31445 und 28K31446
+  liefern den örtlichen Schichteinfall für die prozeduralen Felsmaterialien.
+  Die Feldprofile von Aleman et al. (2008, S. 33–35) stützen die dunklen
+  Schiefereinlagen und die wechselnde Schichtmächtigkeit des Ambo-Sandsteins.
+  Die datierten Fotos dienen zum Vergleich von Aufschluss, Lockersand und
+  Fels im Brandungsbereich.
+  [INGEMMET, Lithologie](https://geocatminnube.ingemmet.gob.pe/arcgis/rest/services/SERV_GEOLOGIA_50K_INTEGRADA/MapServer/7) ·
+  [INGEMMET, Feldmesspunkte](https://geocatminnube.ingemmet.gob.pe/arcgis/rest/services/SERV_GEOLOGIA_50K_INTEGRADA/MapServer/0) ·
+  [Feldprofile und Aufschlüsse, Abb. 26–27](https://www.gpgservicesec.com/download/pisco/Guia-de-Campo-Excursion-Geologia-Cuenca-Pisco-2008.pdf#page=34) ·
+  [Strand, 15. November 2025](https://commons.wikimedia.org/wiki/File:Playa_de_la_Mina,_Paracas,_Per%C3%BA.jpg) ·
+  [Aufschluss, 30. Juli 2021](https://commons.wikimedia.org/wiki/File:Cueva_playa_La_Mina_-_Paracas_(Per%C3%BA).jpg)
+
+- **Salzgebundene Fahrbahn im Norden von Paracas**. Die Fotos im
+  SERNANP-Wartungsbericht von 2023 zeigen verklumptes mineralisches
+  Tragschichtmaterial, freigelegte Sandflecken und ein lockeres Bankett.
+  Der geologische Führer beschreibt die Befestigung mit Salz. Das
+  Tourismusinventar belegt den Fahrweg nach La Mina. Zusammen stützen die
+  Quellen das Materialrezept und den Übergang zum Sand am kartierten
+  Zufahrtsabschnitt. Die Aufnahme am Parkplatz zeigt verdichteten Sand
+  als Referenz für die kurze Parkplatzgasse.
+  [SERNANP-Fotos, S. 6–7](https://tramite.sernanp.gob.pe/upload/2023/013364/00000021_1694036283069.pdf#page=6) ·
+  [Zavala (2009), INGEMMET](https://hdl.handle.net/20.500.12544/374) ·
+  [MINCETUR, Zugang zu La Mina](https://consultasenlinea.mincetur.gob.pe/fichaInventario/index.aspx?cod_Ficha=11262) ·
+  [Parkplatz bei La Mina, Foto 05](https://reservanacionalparacas.wordpress.com/2017/12/29/primera-entrada-del-blog/)
 
 - **Eukalyptuswald im Top End**. Der Kakadu-Managementplan stützt die Auswahl
   von *Eucalyptus miniata* und *Eucalyptus tetrodonta* für offene Tieflandbestände
@@ -307,6 +1020,18 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [EUCLID, E. tetrodonta](https://apps.lucidcentral.org/euclid/text/entities/eucalyptus_tetrodonta.htm) ·
   [Feldmessungen in Kakadu](https://doi.org/10.1071/BT99026) ·
   [Blattflächenmessungen im Top End](https://doi.org/10.1071/BT99022)
+
+- **Saisonaler Krautbewuchs in den peruanischen Lomas**. Die Dauerflächen
+  von Tovar et al. in Lachay begrenzen die lokale Interpolation im Atlas
+  und stützen den Wechsel zwischen dichter Krautschicht und weitgehend
+  offenem Boden. Der SERFOR-Florenführer beschreibt die Blätter und die
+  Wuchsform der kletternden *Sicyos baderoa* und der aufrechten Kräuter
+  der Lomas. Die Karte von Moat et al. dient der Auswahl weiterer
+  Vergleichsorte an der Pazifikküste.
+  [Tovar et al. (2018), PDF, CC BY](vegetation/botany/2018-tovar-lomas-lachay.pdf) ·
+  [DOI und Aufnahmebögen](https://doi.org/10.1371/journal.pone.0190572) ·
+  [SERFOR-Florenführer (2015)](https://repositorio.serfor.gob.pe/handle/SERFOR/484) ·
+  [Moat et al. (2021), Karte und Methoden](https://github.com/gistin/fog-oases/blob/fa1d6bac8206096925cf0c6df997651ae7c32081/README.md)
 
 - **Patagonische Gebüsche und Horstgrassteppen**. Die chilenische Karte von
   Luebert und Pliscoff ergänzt den Vegetationsatlas um potenzielle

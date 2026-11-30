@@ -5,7 +5,7 @@ import shapely
 
 from outshine.vegetation.axis_surface import tube_mesh
 from outshine.vegetation.curve_frame import arc_frame
-from outshine.vegetation.tube_topology import close_rings
+from outshine.vegetation.tube_topology import InvalidTubeSurface, close_rings
 
 ROOT_COLLAR_RADII = 3.2
 GROUND_BLEND_RADII = 6.0
@@ -43,20 +43,27 @@ def lean_tree(plan, vertices, *, oak, scale=1):
     return vertices + length * drift
 
 
-def root_flare(azimuth, phase, radius, height, oak, rng):
+def root_flare(azimuth, phase, radius, height, oak, rng, *, buttresses=False):
     count = rng.integers(3, 6)
     bearings = phase + np.linspace(0, 2 * np.pi, count, endpoint=False)
     bearings += rng.uniform(-0.48, 0.48, count)
-    reaches = rng.permutation(np.geomspace(rng.uniform(1.6, 2.6), 0.32, count))
-    reaches *= 1.0 if oak else 0.78
+    reach = rng.uniform(4.1, 6.2) if buttresses else rng.uniform(1.6, 2.6)
+    reaches = rng.permutation(np.geomspace(reach, 0.54 if buttresses else 0.32, count))
+    reaches *= 1.0 if oak or buttresses else 0.78
     # Filter the narrow tips to the angular resolution of the stem mesh.
-    widths = np.minimum(rng.uniform(20.0, 33.0, count), (len(azimuth) / np.pi) ** 2)
-    shoulders = radius * rng.uniform(0.80, ROOT_COLLAR_RADII, count)
+    width_range = (63.0, 125.0) if buttresses else (20.0, 33.0)
+    widths = np.minimum(rng.uniform(*width_range, count), (len(azimuth) / np.pi) ** 2)
+    shoulder_range = (1.8, 6.0) if buttresses else (0.80, ROOT_COLLAR_RADII)
+    shoulders = radius * rng.uniform(*shoulder_range, count)
     fraction = np.minimum(height[:, None] / shoulders, 1)
     bend = fraction**2 * rng.uniform(-0.50, 0.50, count)
     angle = azimuth[None, :, None] - (bearings + bend)[:, None, :]
     lobes = np.exp((np.cos(angle) - 1) * widths * (1 - 0.65 * fraction[:, None, :]))
-    decay = (1 - fraction) ** 2 * np.exp(-2.7 * fraction)
+    decay = (
+        (1 - fraction) ** 1.7
+        if buttresses
+        else (1 - fraction) ** 2 * np.exp(-2.7 * fraction)
+    )
     return radius * np.sum(decay[:, None, :] * reaches * lobes, axis=2)
 
 
@@ -88,7 +95,7 @@ def bole_sections(t, azimuth, body, phase, oak, rng):
     return (body * girth)[:, None] * (1 + cross_section)
 
 
-def stem_profile(plan, scale, *, oak, grounded, seed):
+def stem_profile(plan, scale, *, oak, grounded, seed, buttresses=False):
     axis = plan.axis(())
     radius, tip = np.asarray(plan.radii(())) * scale
     length = axis.length * scale
@@ -96,13 +103,14 @@ def stem_profile(plan, scale, *, oak, grounded, seed):
     branches = [plan.axis(path) for path in plan.children(())]
     joints = np.array([branch.parent_parameter for branch in branches])
     limb_radii = np.array([plan.radii(branch.path)[0] for branch in branches]) * scale
+    collar_radii = 6.0 if buttresses else ROOT_COLLAR_RADII
     root_sections = (
-        np.r_[0.08, 0.18, 0.32, 0.50, np.arange(0.75, ROOT_COLLAR_RADII, 0.35)]
+        np.r_[0.08, 0.18, 0.32, 0.50, np.arange(0.75, collar_radii, 0.35)]
         if grounded
         else np.array([0.35, 0.9, 1.7, 3.2])
     )
     height = root_sections * radius / length
-    collar_end = min(ROOT_COLLAR_RADII * radius / length, 1)
+    collar_end = min(collar_radii * radius / length, 1)
     knots = np.array([0.11, 0.22, 0.34]) + rng.uniform(-0.037, 0.037, 3)
     bearings = axis.phase + np.array([0, 2.40, 4.80]) + rng.uniform(-0.8, 0.8, 3)
     widths = (radius / length) * rng.uniform(0.75, 1.25, 3)
@@ -123,7 +131,8 @@ def stem_profile(plan, scale, *, oak, grounded, seed):
             10,
         )
     )
-    azimuth = np.linspace(0, 2 * np.pi, 48 if grounded else 12, endpoint=False)
+    sides = (96 if buttresses else 48) if grounded else 12
+    azimuth = np.linspace(0, 2 * np.pi, sides, endpoint=False)
     centre, tangent, lateral, normal = arc_frame(length, axis.bend, 0, t)
     centre, tangent = centre @ axis.frame.T, tangent @ axis.frame.T
     lateral, normal = lateral @ axis.frame.T, normal @ axis.frame.T
@@ -155,12 +164,70 @@ def stem_profile(plan, scale, *, oak, grounded, seed):
         joint = np.searchsorted(t, np.round(at, 10))
         support = np.maximum(1.04 * limb_radius - sections[joint], 0)
         sections += np.exp(-((rise / 2.8) ** 2))[:, None] * support
-    flare = root_flare(azimuth, axis.phase, radius, t * length, oak, rng)
+    flare = root_flare(
+        azimuth, axis.phase, radius, t * length, oak, rng, buttresses=buttresses
+    )
     return t, centre, tangent, radial, sections, flare
 
 
+def stem_shell(surface, t, centre, tangent):
+    along = np.gradient(surface, t, axis=0)
+    around = np.roll(surface, -1, axis=1) - np.roll(surface, 1, axis=1)
+    normals = np.cross(along, around)
+    normals /= np.linalg.norm(normals, axis=2, keepdims=True)
+    return close_rings(surface, normals, centre, tangent)
+
+
+def follow_ground(surface, position, height, blend_height):
+    relative_z = surface[..., 2] - position[2]
+    active = relative_z < blend_height
+    fraction = np.clip(relative_z[active] / blend_height, 0, 1)
+    collar = 1 - fraction**2 * (3 - 2 * fraction)
+    base = height(position[None, :2])[0]
+    surface[active, 2] += collar * (height(surface[active, :2]) - base)
+
+
+def fixed_foot_collar(surface, position, height, blend_height):
+    base = height(position[None, :2])[0]
+    foot = height(surface[0, :, :2]) - base
+    # A smoothstep falls at up to 1.5 / reach. Allow room for the uphill rings
+    # to rise monotonically and defer their lateral lean on a steep cut.
+    reach = max(blend_height, 2.5 * foot.max())
+    relative_height = (surface[..., 2] - position[2]) / reach
+    fraction = np.clip(relative_height, 0, 1)
+    collar = 1 - fraction**2 * (3 - 2 * fraction)
+    if reach > blend_height:
+        lean = np.clip(2 * (relative_height - 1), 0, 1)
+        stay = 1 - lean**2 * (3 - 2 * lean)
+        xy = surface[..., :2]
+        xy += (xy[0] - xy) * stay[..., None]
+    surface[..., 2] += collar * foot
+
+
+def trim_buttresses(foot, tips, domain):
+    """Stop each radial plate at the first reserved surface along its reach."""
+    if domain.covers(shapely.Polygon(tips)):
+        return np.ones(len(foot))
+    spokes = shapely.linestrings(np.stack((foot, tips), axis=1))
+    crossings = shapely.intersection(spokes, domain.boundary)
+    origins = shapely.points(foot)
+    available = np.nan_to_num(shapely.distance(origins, crossings), nan=np.inf)
+    length = np.linalg.norm(tips - foot, axis=1)
+    fraction = np.clip((available - 0.04) / np.maximum(length, 1e-9), 0, 1)
+    return np.where(shapely.covers(domain, origins), fraction, 0.0)
+
+
 def stem_mesh(
-    plan, scale, *, oak, position=None, rotation=0, domain=None, height=None, seed=None
+    plan,
+    scale,
+    *,
+    oak,
+    position=None,
+    rotation=0,
+    domain=None,
+    height=None,
+    seed=None,
+    buttresses=False,
 ):
     grounded = height is not None
     t, centre, tangent, radial, sections, flare = stem_profile(
@@ -169,40 +236,47 @@ def stem_mesh(
         oak=oak,
         grounded=grounded,
         seed=plan.seed if seed is None else seed,
+        buttresses=buttresses,
     )
     surface = centre[:, None, :] + radial * sections[..., None]
     surface = lean_tree(plan, surface, oak=oak, scale=scale)
     centre = lean_tree(plan, centre, oak=oak, scale=scale)
-    if grounded:
-        c, s = np.cos(rotation), np.sin(rotation)
-        frame = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
-        centre = centre @ frame.T + position
-        tangent = tangent @ frame.T
-        radial = radial @ frame.T
-        surface = surface @ frame.T + position
-        for extent in (1.0, 0.75, 0.5, 0.25, 0.0):
-            foot = surface[0] + radial[0] * (extent * flare[0])[:, None]
-            if domain.covers(shapely.Polygon(foot[:, :2])):
-                break
-        flare *= extent
-    surface += radial * flare[..., None]
-    if grounded:
-        blend_height = GROUND_BLEND_RADII * plan.radii(())[0] * scale
-        relative_z = surface[..., 2] - position[2]
-        active = relative_z < blend_height
-        fraction = np.clip(relative_z[active] / blend_height, 0, 1)
-        collar = 1 - fraction**2 * (3 - 2 * fraction)
-        heights = height(surface[active, :2])
-        base = height(position[None, :2])[0]
-        surface[active, 2] += collar * (heights - base)
-    along = np.gradient(surface, t, axis=0)
-    around = np.roll(surface, -1, axis=1) - np.roll(surface, 1, axis=1)
-    normals = np.cross(along, around)
-    normals /= np.linalg.norm(normals, axis=2, keepdims=True)
-    return close_rings(surface, normals, centre, tangent)
+    if not grounded:
+        surface += radial * flare[..., None]
+        return stem_shell(surface, t, centre, tangent)
+
+    c, s = np.cos(rotation), np.sin(rotation)
+    frame = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+    centre = centre @ frame.T + position
+    tangent = tangent @ frame.T
+    radial = radial @ frame.T
+    surface = surface @ frame.T + position
+    blend_height = GROUND_BLEND_RADII * plan.radii(())[0] * scale
+    if buttresses:
+        foot = surface[0, :, :2]
+        tips = foot + radial[0, :, :2] * flare[0, :, None]
+        flare *= trim_buttresses(foot, tips, domain)[None, :]
+    for extent in (1.0, 0.75, 0.5, 0.25, 0.0):
+        foot = surface[0] + radial[0] * (extent * flare[0])[:, None]
+        if extent and not domain.covers(shapely.Polygon(foot[:, :2])):
+            continue
+        following = surface + radial * (extent * flare)[..., None]
+        follow_ground(following, position, height, blend_height)
+        try:
+            return stem_shell(following, t, centre, tangent)
+        except InvalidTubeSurface:
+            # On steep ground, a shorter flare can follow the slope without folding.
+            continue
+
+    # A surface seam can make successive rings sample opposite sides of a step.
+    # Carry each point of the grounded foot up its own side of the collar.
+    fixed_foot_collar(surface, position, height, blend_height)
+    return stem_shell(surface, t, centre, tangent)
 
 
-def rooted_stem(plan, domain, height, position, rotation, scale, *, oak, seed=None):
+def rooted_stem(
+    plan, domain, height, position, rotation, scale, *, oak, seed=None, buttresses=False
+):
     return stem_mesh(
         plan,
         scale,
@@ -212,8 +286,9 @@ def rooted_stem(plan, domain, height, position, rotation, scale, *, oak, seed=No
         domain=domain,
         height=height,
         seed=seed,
+        buttresses=buttresses,
     )
 
 
-def template_stem(plan, *, oak):
-    return stem_mesh(plan, 1, oak=oak)
+def template_stem(plan, *, oak, buttresses=False):
+    return stem_mesh(plan, 1, oak=oak, buttresses=buttresses)

@@ -7,7 +7,7 @@ import numpy as np
 
 from outshine.rendering.blender_air import (
     attenuate_colour,
-    capture_linear,
+    capture_without_sun,
     math_node,
     visibility_depth,
 )
@@ -32,12 +32,7 @@ class CloudLighting:
         self.image = image
 
     def capture_ambient(self, scene):
-        energy = self.sun.energy
-        try:
-            self.sun.energy = 0
-            return capture_linear(scene, "cloud-ambient")
-        finally:
-            self.sun.energy = energy
+        return capture_without_sun(scene, self.sun, "cloud-ambient")
 
     def mix(self, tree, surface, *, ambient):
         world = self.world

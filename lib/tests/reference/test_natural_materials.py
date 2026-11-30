@@ -11,24 +11,53 @@ from outshine.materials.aeolian_sand import (
     TREAD_DETAIL,
     mapped_sand,
 )
+from outshine.materials.cypress_litter import CYPRESS_LITTER
 from outshine.materials.deadwood import BARK as CAMELTHORN_BARK
 from outshine.materials.detail_coordinates import (
     METRES_PER_DEGREE,
+    VARIED_DETAILS,
     WARP_METRES,
     WAVE_STRETCH,
     WAVES,
     DetailFrame,
 )
 from outshine.materials.dry_clay import DRY_CLAY
-from outshine.materials.ground_detail import detail_scale, ground_detail
+from outshine.materials.ground_detail import SURFACE_DETAIL, detail_scale, ground_detail
+from outshine.materials.palette import GROUND_BLENDS
+from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granodiorite import cube_surface, rock_field
+from outshine.terrain.mapped_scree import SCREE_DETAIL, mapped_scree
+from outshine.terrain.mineral_roads import (
+    SALT_ROAD,
+    SAND_ACCESS,
+    mapped_mineral_roads,
+    mineral_road_draws,
+)
 from outshine.terrain.sandstone import (
+    BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
     BEDDING_ANGULAR,
+    PARACAS_AMBO_DETAIL,
+    PARACAS_AMBO_UNIT,
+    PARACAS_YUMAQUE_DETAIL,
+    PARACAS_YUMAQUE_UNIT,
     SANDSTONE_DETAIL,
+    SANDSTONE_RECIPES,
     SANDSTONE_UNIT,
+    SERRA_SANDSTONE_UNIT,
+    WADI_FRACTURE_DETAIL,
+    WADI_SANDSTONE_DETAIL,
+    WADI_SANDSTONE_SURFACES,
     bedding_phase,
+    bedding_projection,
     sandstone_weights,
+)
+from outshine.terrain.volcanic import (
+    PAHOEHOE_DETAIL,
+    PAHOEHOE_FORM,
+    PAHOEHOE_GROUND,
+    VOLCANIC_GRAVEL_DETAIL,
+    coherent_lava_footprint,
 )
 from outshine.water.optics import BED_MATERIAL
 from outshine.world.dry_pan import DryPan
@@ -75,6 +104,119 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_glacial_blocks_keep_mapped_roads_and_water_clear(self):
+        surfaces = Meshes()
+        surfaces["ground"] = ground(-23, 23)
+        surfaces["unpaved path"] = ground(-1, 1)
+        pool = box(4, 4, 8, 8)
+        surfaces.shore = SimpleNamespace(bodies=(SimpleNamespace(footprint=pool),))
+
+        def candidates(source, eye, outcrop, seed, *, large):
+            if large:
+                for identifier, point in enumerate(([-5, 1], [0, 0], [6, 6]), 10):
+                    yield (
+                        np.array(point),
+                        np.array([1, 0.8, 0.6]),
+                        0.0,
+                        np.random.default_rng(identifier),
+                        identifier,
+                        100.0,
+                    )
+
+        with (
+            patch(
+                "outshine.terrain.glacial_blocks.mapped_outcrop",
+                return_value=box(-20, -20, 20, 20),
+            ),
+            patch(
+                "outshine.terrain.glacial_blocks.candidate_blocks",
+                side_effect=candidates,
+            ),
+        ):
+            field = glacial_blocks(None, None, surfaces, np.zeros(2), 2083)
+        self.assertEqual([block.identifier for block in field.blocks], [10 << 3])
+        self.assertGreater(field.footprints.distance(box(-1, -23, 1, 23)), 0.28)
+        self.assertTrue(field.footprints.disjoint(pool))
+        vertices, _ = field.mesh
+        relief = vertices[:, 2] - vertices[:, :2] @ [0.11, 0.02]
+        self.assertLess(relief.min(), 0.0)
+        self.assertGreater(relief.max(), 0.4)
+        self.assertEqual(SURFACE_DETAIL[GLACIAL_BLOCK], "lichen on granodiorite")
+
+    def test_scree_yields_to_mapped_coherent_lava(self):
+        source = SimpleNamespace(lon=-113.56, lat=43.46, metres=np.array([80800., 111132.]))
+        atlas = SimpleNamespace(
+            geology_forms={PAHOEHOE_FORM: (1,)},
+            geology_cells=lambda lat, lon: (lat > source.lat).astype(int),
+        )
+        crust = coherent_lava_footprint(atlas, source, 50)
+        scree = mapped_scree(
+            [("landcover", box(-30, -30, 30, 30), {"class": "rock", "subclass": "scree"})],
+            crust=crust,
+        )
+        self.assertTrue(shapely.contains_xy(scree.footprint, 0, -15))
+        self.assertFalse(shapely.intersects_xy(scree.footprint, 0, 15))
+
+    def test_folded_lava_retains_relief_without_the_baked_tile_repeat(self):
+        self.assertEqual(SURFACE_DETAIL[PAHOEHOE_GROUND], PAHOEHOE_DETAIL)
+        self.assertIn(PAHOEHOE_DETAIL, VARIED_DETAILS)
+        span, _, height_m = detail_scale(PAHOEHOE_DETAIL)
+        detail = ground_detail(PAHOEHOE_DETAIL)
+        low, high = np.quantile(detail[..., 2], [0.05, 0.95])
+        self.assertGreater((high - low) * height_m, 0.025)
+        frame = DetailFrame.from_source(
+            SimpleNamespace(
+                lon=-113.560958, lat=43.457663, datum=1787.0,
+                metres=np.array([80814.0, 111132.0]),
+            )
+        )
+        for channel in (0, 2):
+            self.assertLess(
+                detail_correlation(frame, detail[..., channel], span, WAVE_STRETCH[0]),
+                0.14,
+            )
+
+    def test_volcanic_gravel_uses_nonperiodic_world_coordinates(self):
+        self.assertIn(VOLCANIC_GRAVEL_DETAIL, VARIED_DETAILS)
+        span, _, _ = detail_scale(VOLCANIC_GRAVEL_DETAIL)
+        detail = ground_detail(VOLCANIC_GRAVEL_DETAIL)
+        frame = DetailFrame.from_source(
+            SimpleNamespace(
+                lon=-113.538,
+                lat=43.452,
+                datum=1809.0,
+                metres=np.array([80687.0, 111132.0]),
+            )
+        )
+        for channel in (0, 2):
+            self.assertLess(
+                detail_correlation(frame, detail[..., channel], span, WAVE_STRETCH[0]),
+                0.13,
+            )
+
+    def test_scree_gravel_retains_edge_relief_without_coherent_repetitions(self):
+        self.assertEqual(SURFACE_DETAIL["scree"], SCREE_DETAIL)
+        self.assertIn(SCREE_DETAIL, VARIED_DETAILS)
+        span, _, relief_scale = detail_scale(SCREE_DETAIL)
+        detail = ground_detail(SCREE_DETAIL)
+        low, high = np.quantile(detail[..., 2], [0.05, 0.95]) * relief_scale
+        self.assertGreater(high - low, 0.012)
+        frame = DetailFrame.from_source(
+            SimpleNamespace(
+                lon=148.26835,
+                lat=-36.45821,
+                datum=2115.0,
+                metres=np.array([89545.0, 111132.0]),
+            )
+        )
+        for channel in (0, 2):
+            self.assertLess(
+                detail_correlation(
+                    frame, detail[..., channel], span, WAVE_STRETCH[0], (0.08, -0.11)
+                ),
+                0.10,
+            )
+
     def test_sandstone_exposure_is_supported_by_geology_and_terrain(self):
         atlas = SimpleNamespace(
             geology_indices={SANDSTONE_UNIT: 1},
@@ -108,6 +250,141 @@ class NaturalMaterialsTest(unittest.TestCase):
         along_beds = np.std(relief - np.roll(relief, 8, axis=1))
         self.assertGreater(cross_beds, 2 * along_beds)
         self.assertGreater(np.ptp(relief) * detail_scale(SANDSTONE_DETAIL)[2], 0.025)
+
+    def test_surveyed_serra_outcrop_exposes_flat_rock_and_preserves_water(self):
+        atlas = SimpleNamespace(
+            geology_indices={SERRA_SANDSTONE_UNIT: 1},
+            geology_cells=lambda lat, lon: lon >= 0,
+            land_cells=lambda lat, lon: (np.where(lat > 15, 80, 10), None),
+        )
+        dem = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, allow_missing: (np.zeros_like(lon), None)
+        )
+        source = SimpleNamespace(lon=0, lat=0, metres=np.ones(2))
+        points = np.array([[30, 5], [30, -5], [30, 20], [-30, 5]])
+        survey = box(-50, 0, 50, 30)
+        np.testing.assert_array_equal(
+            sandstone_weights(
+                atlas, source, dem, points, SERRA_SANDSTONE_UNIT, outcrop=survey
+            ),
+            [1, 0, 0, 0],
+        )
+        detail, surfaces = SANDSTONE_RECIPES[SERRA_SANDSTONE_UNIT]
+        self.assertIn("unpaved path", surfaces)
+        self.assertIn(detail, VARIED_DETAILS)
+        relief = ground_detail(detail)[..., 2]
+        across = np.std(relief - np.roll(relief, 6, axis=0))
+        along = np.std(relief - np.roll(relief, 6, axis=1))
+        self.assertGreater(min(across, along) / max(across, along), 0.4)
+
+    def test_paracas_bedrock_preserves_flat_sediment_and_resolves_both_units(self):
+        atlas = SimpleNamespace(
+            geology_indices={PARACAS_AMBO_UNIT: 1, PARACAS_YUMAQUE_UNIT: 2},
+            geology_cells=lambda lat, lon: np.where(lon < 0, 1, 2),
+            land_cells=lambda lat, lon: (np.where(lat > 60, 80, 60), None),
+        )
+        dem = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, allow_missing: (
+                np.maximum(lat, 0),
+                None,
+            )
+        )
+        positions = np.array([[-20, -20], [-20, 20], [20, 20], [20, 70]])
+        source = SimpleNamespace(lon=0, lat=0, metres=np.ones(2))
+        for unit, expected in (
+            (PARACAS_AMBO_UNIT, [0, 1, 0, 0]),
+            (PARACAS_YUMAQUE_UNIT, [0, 0, 1, 0]),
+        ):
+            np.testing.assert_array_equal(
+                sandstone_weights(atlas, source, dem, positions, unit), expected
+            )
+
+    def test_mineral_road_keeps_road_heights_and_fades_at_the_sandy_edge(self):
+        road = box(-8, -3, 8, 3)
+        mineral = box(-8, -3, 0, 3)
+        sand = box(-9, -4, 9, -2.7)
+        xy = np.array(((-8, -3), (8, -3), (8, 3), (-8, 3)))
+        vertices = np.c_[xy, xy @ [0.03, -0.01]]
+        faces = np.array(((0, 1, 2), (0, 2, 3)))
+        source = SimpleNamespace(lon=-76.3, lat=-13.9, metres=np.array([108000, 110000]))
+        areas = {"road": 0.0, SALT_ROAD: 0.0}
+        for material, points, indices, weights in mineral_road_draws(
+            source, vertices, faces, road, sand, {SALT_ROAD: mineral}, 123
+        ):
+            areas[material] += shapely.area(shapely.polygons(points[indices, :2])).sum()
+            np.testing.assert_allclose(points[:, 2], points[:, :2] @ [0.03, -0.01])
+            if material == SALT_ROAD:
+                np.testing.assert_allclose(weights[points[:, 1] == -3], 0.97)
+                np.testing.assert_array_equal(weights[points[:, 1] > -1.78], 0)
+            else:
+                self.assertIsNone(weights)
+        np.testing.assert_allclose([areas["road"], areas[SALT_ROAD]], [48, 48])
+
+    def test_mineral_road_evidence_replaces_only_unspecified_at_grade_surfacing(self):
+        tile = (14, 4718, 8831)
+        geometry = LineString([(0, 0), (0, 6)])
+        features = [
+            {"id": 10, "properties": {"class": "tertiary", "surface": "paved"}},
+            {"id": 20, "properties": {"class": "service", "service": "parking_aisle"}},
+            {"id": 30, "properties": {"class": "service", "surface": "asphalt"}},
+            {"id": 40, "properties": {"class": "service", "brunnel": "bridge"}},
+            {"id": 50, "properties": {"class": "service", "surface": "paved"}},
+        ]
+        source = SimpleNamespace(
+            receipts=[{"kind": "vector", "tile": tile}],
+            metric_features=lambda receipt, names, data: (
+                ("transportation", geometry, row["properties"])
+                for row in data["transportation"]["features"]
+            ),
+        )
+        profiles = {tile: {10: SALT_ROAD, 20: SAND_ACCESS, 30: SALT_ROAD, 40: SALT_ROAD}}
+        with patch("outshine.terrain.mineral_roads.decode_vector", return_value={
+            "transportation": {"features": features}
+        }):
+            mapped = mapped_mineral_roads(source, profiles)
+        np.testing.assert_allclose(
+            [mapped[name].area for name in (SALT_ROAD, SAND_ACCESS)], [36, 20.4]
+        )
+
+    def test_tilted_bedding_is_continuous_between_reference_origins(self):
+        world = np.array((-8495400.0, -1545600.0, 24.0))
+        offsets = np.array(((-7.0, 10, 4), (16, -32, 11)))
+        for detail, strike, dip in (
+            (PARACAS_AMBO_DETAIL, 11, 25),
+            (PARACAS_YUMAQUE_DETAIL, 15, 15),
+        ):
+            scale = np.array([1.03, 0.99, 1.0])
+            origins = world + offsets
+            sampled = []
+            for origin in origins:
+                gradient, datum = bedding_projection(detail, origin, scale)
+                strike_rad, dip_rad = np.radians([strike, dip])
+                along_bed = np.array(
+                    [np.cos(strike_rad), -np.sin(strike_rad), -np.tan(dip_rad)]
+                )
+                self.assertAlmostEqual(np.dot(along_bed / scale, gradient), 0.0)
+                depth = np.dot((world - origin) / scale, gradient)
+                warped = depth + np.sin(
+                    depth * BEDDING_ANGULAR + bedding_phase(datum)
+                ) @ BEDDING_AMPLITUDE_M
+                fine, broad, _ = detail_scale(detail)
+                spans = np.array([fine, broad])
+                sampled.append(np.remainder(warped + datum % spans, spans))
+            np.testing.assert_allclose(*sampled, atol=1e-8)
+
+    def test_wadi_sandstone_uses_bedded_coordinates_and_its_own_joint_relief(self):
+        for name in WADI_SANDSTONE_SURFACES.values():
+            detail = SURFACE_DETAIL[GROUND_BLENDS[name]]
+            self.assertEqual(detail, WADI_SANDSTONE_DETAIL)
+            self.assertIn(detail, BEDDED_SANDSTONE_DETAILS)
+        relief = ground_detail(WADI_SANDSTONE_DETAIL)[..., 2]
+        along_beds = np.std(relief - np.roll(relief, 8, axis=1))
+        cross_beds = np.std(relief - np.roll(relief, 8, axis=0))
+        self.assertGreater(along_beds, 0.04)
+        self.assertGreater(cross_beds, 0.04)
+        self.assertGreater(
+            np.ptp(relief) * detail_scale(WADI_SANDSTONE_DETAIL)[2], 0.08
+        )
 
     def test_sandstone_beds_hold_their_world_height_and_vary_across_spans(self):
         span = detail_scale(SANDSTONE_DETAIL)[0]
@@ -154,12 +431,14 @@ class NaturalMaterialsTest(unittest.TestCase):
             ("gravelly soil", [-12930050.17, 3776200.53, 1231.31]),
             ("grass", [15380536.2, 4014154.0, 1633.0]),
             ("leaf litter", [15380536.2, 4014154.0, 1633.0]),
+            (CYPRESS_LITTER, np.r_[METRES_PER_DEGREE * [-81.1505, 25.8681], 1.0]),
             ("birch forest floor", ABISKO_ORIGIN),
             ("birch forest footpath", ABISKO_ORIGIN),
             ("sonoran gravelly soil", SAGUARO_ORIGIN),
             ("sonoran footpath", SAGUARO_ORIGIN),
             (SAND_DETAIL, [1722241, -2747831, 612]),
             (TREAD_DETAIL, [-4772473, -289249, 37]),
+            (WADI_FRACTURE_DETAIL, np.r_[METRES_PER_DEGREE * [35.41, 29.558], 993.0]),
             (BED_MATERIAL, np.r_[METRES_PER_DEGREE * [16.5056821, 48.22656259], 152.0]),
         ):
             frame = DetailFrame(np.array(origin), np.ones(3))
@@ -350,8 +629,27 @@ class NaturalMaterialsTest(unittest.TestCase):
             area[name] += shapely.area(shapely.polygons(triangles[..., :2])).sum()
         np.testing.assert_allclose(list(area.values()), [460, 460], atol=1e-4)
 
+    def test_wadi_sand_uses_one_ground_recipe_across_near_and_regional_batches(self):
+        scene = object.__new__(ReferenceScene)
+        scene.sand = SAND_PROFILES["wadi-valley"]
+        scene.sand_footprint = box(-1, -10, 0, 10)
+        scene.substrate_blends = {}
+        self.assertEqual(GROUND_BLENDS[scene.sand.sand], scene.sand.margin_ground)
+        positions = (0, 2000, 2300, 2575, 2800, 3000, 3100)
+        vertices = [(x, y, 0) for x in positions for y in (-1, 1)]
+        faces = [(0, 1, 2), (4, 7, 8), (10, 11, 12)]
+        for name in ("ground", "sand", "regional soil", "bare rock", "scree"):
+            batches = list(scene.sand_parent_surfaces(name, vertices, faces))
+            self.assertEqual(
+                [batch[0] for batch in batches[:2]], [scene.sand.margin_ground, name]
+            )
+            mixed, points, _ = batches[2]
+            self.assertEqual(GROUND_BLENDS[mixed], scene.sand.margin_ground)
+            np.testing.assert_allclose(scene.ground_blend(mixed, points), [1, 0.5, 0])
+
     def test_sand_tread_fades_into_the_same_unpaved_path(self):
         scene = object.__new__(ReferenceScene)
+        scene.local = Meshes()
         scene.source = None
         scene.summit_atlas = scene.birch_atlas = scene.mangrove_atlas = None
         scene.evaporite_atlas = None

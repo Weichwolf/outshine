@@ -109,6 +109,7 @@ class SkyEnvironmentTest(unittest.TestCase):
                 ("veil", 1),
                 ("skySpecularMap", 7),
                 ("skyBrdf", 8),
+                ("waterSky", 10),
             ):
                 program[name].value = value
             textures = []

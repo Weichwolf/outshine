@@ -158,6 +158,57 @@
       "walk": "Anhinga-Footpath"
     },
     {
+      "id": "us-big-cypress-kirby-storter",
+      "continent": "North America",
+      "stratum": "Seasonal graminoid marsh, dwarf cypress and mature cypress strand",
+      "latitude": 25.86796581,
+      "longitude": -81.15387707,
+      "partition": "development",
+      "capture": "development/kirby-storter.json",
+      "views": [
+        "KirbyStorter-Prairie",
+        "KirbyStorter-DwarfCypress",
+        "KirbyStorter-Strand",
+        "KirbyStorter-Strand-Floor",
+        "KirbyStorter-Strand-Summer"
+      ],
+      "reference_photos": [
+        {
+          "date": "2012-02-10",
+          "url": "https://etc.usf.edu/clippix/picture/long-boardwalk-running-through-low-grass-and-dwarf-bald-cypress-trees.html",
+          "sha256": "de7891a0ad1880b2fef07e51cdcc580d2970e1450a305b0eed292dfecce508b4",
+          "use": "Dry-season graminoid cover, an open sky and scattered dormant dwarf cypresses"
+        },
+        {
+          "date": "2012-02-10",
+          "url": "https://etc.usf.edu/clippix/picture/trunks-of-swamp-cypress-trees-close-up.html",
+          "sha256": "2f405015fbcfd99f408d33d0e0a164248a07b5207d7487f267f40188629a5c51",
+          "use": "Mature cypress stem spacing, fluted buttresses and sparse ground cover"
+        },
+        {
+          "date": "2015-07-12",
+          "url": "https://www.monumentaltrees.com/fr/photos/42568/",
+          "use": "Geolocated mature cypress at the eastern strand"
+        }
+      ],
+      "habitat_references": [
+        "https://home.nps.gov/bicy/planyourvisit/kirby-storter-roadside-park.htm",
+        "https://home.nps.gov/articles/000/bicy_nrca_2025.htm",
+        "https://irma.nps.gov/DataStore/Reference/Profile/2278240",
+        "https://myfwc.com/research/gis/wildlife/cooperative-land-cover/"
+      ],
+      "checks": [
+        "Distinguish open graminoid cover, scattered seasonal dwarf cypress and the mature strand",
+        "Check rooted, fluted mature trunks and a deciduous February to July canopy",
+        "Check cypress needle litter and fallen wood between the buttresses",
+        "Avoid a continuous broadleaf canopy over open marsh"
+      ],
+      "evidence_gaps": [
+        "Exact photo poses, site water stage on the scene date and the boardwalk deck height",
+        "The 2012 collection reports a shared park coordinate across its photos"
+      ]
+    },
+    {
       "id": "au-wilsons-promontory-squeaky-beach",
       "continent": "Oceania",
       "stratum": "Temperate coastal dune scrub above quartz sand and exposed granite",
@@ -200,13 +251,26 @@
       "views": [
         "Lencois-Near",
         "Lencois-Stand",
-        "Lencois-Waterline"
+        "Lencois-Waterline",
+        "Lencois-ShallowAbove",
+        "Lencois-ShallowAboveStep",
+        "Lencois-ShallowBelow",
+        "Lencois-ShallowBelowStep"
       ],
       "reference_photos": [
         {
           "date": "2014-06-14",
           "url": "https://commons.wikimedia.org/wiki/File:Lagoa_Azul_de_Barreirinhas.jpg",
-          "use": "Seasonal lagoon, exposed sand and low cover in the Barreirinhas dune field"
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/9a/Lagoa_Azul_de_Barreirinhas.jpg",
+          "sha256": "84bf5a7b87e40efdf565acff519c8e9329d7e5b2757bc40cfcad68b16c209180",
+          "use": "Seasonal lagoon, exposed sand and low cover in the Barreirinhas dune field. Pale sand remains visible through the nearshore water."
+        },
+        {
+          "date": "2024-11-22",
+          "url": "https://commons.wikimedia.org/wiki/File:Sand_to_lagoon_in_sanddunes,_Len%C3%A7%C3%B3is_Maranhenses.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Sand_to_lagoon_in_sanddunes%2C_Len%C3%A7%C3%B3is_Maranhenses.jpg",
+          "sha256": "1033de9294e6ec64701d8e3d00b6d68074469c8b40198fb32f5b1cb717bd7488",
+          "use": "Gerda Arendt shows exposed nearshore sediment and discontinuous shallows during low water in the same dune field."
         }
       ],
       "habitat_references": [
@@ -214,10 +278,12 @@
       ],
       "checks": [
         "Keep active sand bodies sparse",
-        "Check relief and the extent of mapped water independently of the vegetation recipe"
+        "Check relief and the extent of mapped water independently of the vegetation recipe",
+        "Compare above-water visibility of the shallow bed with the inferred profile below during a 3 m advance"
       ],
       "evidence_gaps": [
-        "Exact photo pose and changing seasonal lagoon outlines and water levels"
+        "The photo poses, seasonal lagoon outlines and historical water levels are unresolved.",
+        "The paired stations use the 2026 mapped pond and an inferred bed; no local bathymetric or optical measurements and no matched underwater photograph are available."
       ],
       "walk": "Lencois-Footpath"
     },
@@ -253,6 +319,60 @@
         "Local tree composition and gorge-scale canopy heights need field evidence"
       ],
       "walk": "Karuru-Footpath"
+    },
+    {
+      "id": "rw-nyungwe-shava",
+      "continent": "Africa",
+      "stratum": "Lower montane riparian forest with spiny tree fern thickets",
+      "latitude": -2.57253538,
+      "longitude": 29.20183418,
+      "partition": "development",
+      "capture": "development/nyungwe-shava.json",
+      "views": [
+        "Nyungwe-Shava-Lower",
+        "Nyungwe-Shava-Upper",
+        "Nyungwe-Shava-Roadside",
+        "Nyungwe-Shava-Roadside-Step"
+      ],
+      "reference_photos": [
+        {
+          "date": "2003-10-31",
+          "url": "https://www.zimbabweflora.co.zw/speciesdata/images/10/101250-1.jpg",
+          "sha256": "2649cd6b777031562400aaad6fcf1dde5766e437995d4a0564e75c22d44d3b57",
+          "use": "Species morphology in Bunga Forest, Zimbabwe: curved crowns on narrow caudices and layered pinnules"
+        },
+        {
+          "date": "2024-04-17",
+          "url": "https://www.rtda.gov.rw/fileadmin/user_upload/RTDA/News_Images/DSC_0374.JPG",
+          "sha256": "cebad2d6b636d1bfb49d08e493ab45c99b3dc8eccb2eaa96e256898ed0eb6d19",
+          "use": "Pindura–Bweyeye during construction: asphalt aggregate, light mineral shoulder and the hard edge at lined drainage"
+        },
+        {
+          "date": "2025-06-17",
+          "url": "https://www.rtda.gov.rw/fileadmin/user_upload/RTDA/News_Images/DSC_1905.JPG",
+          "sha256": "630daf9c13c16d2c2c63bbe328a5f8fc2e8b279905fd466a699e56f6ed486423",
+          "use": "Completed Pindura–Bweyeye through forest: narrow aggregate and soil margins merging into green verge beyond the asphalt"
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/document/192665",
+        "https://whc.unesco.org/en/list/1697/gallery/",
+        "https://www.zimbabweflora.co.zw/speciesdata/species-record.php?record_id=7601",
+        "https://doi.org/10.1111/jfb.70185",
+        "https://www.rtda.gov.rw/updates/news-details/rtda-completes-the-upgrade-of-pindura-bweyeye-road-project"
+      ],
+      "checks": [
+        "Compare the lower montane riparian cover against the open forest and riverside tree ferns in Nyungwe nomination photo 25 from 2015.",
+        "Check that the stands root in mapped forest on the dry banks and leave the road and wetted channel clear.",
+        "Compare the width and colour of mineral shoulders and their transition into the green roadside with the dated Pindura–Bweyeye photographs.",
+        "Follow the aggregate edge across the two road-level stations about 5 m apart."
+      ],
+      "evidence_gaps": [
+        "The two stations use forest ground near the mapped road to Bweyeye. The exact camera pose and the month and day of the 2015 Shava photograph are unresolved.",
+        "The source maps Shava as a named waterway centerline here. River width, individual stem locations and density are unresolved.",
+        "The road photos constrain the corridor at two dates. Their camera coordinates and the drainage works at each render station are unresolved.",
+        "The current road geometry follows the steep bank at the road-level stations. The transverse road fit is open under #2217."
+      ]
     },
     {
       "id": "np-chitwan-sauraha-rapti",
@@ -726,7 +846,9 @@
       "capture": "development/camargue.json",
       "views": [
         "Camargue-Near",
-        "Camargue-Stand"
+        "Camargue-Stand",
+        "Camargue-Marsh",
+        "Camargue-MarshStep"
       ],
       "reference_photos": [
         {
@@ -738,15 +860,18 @@
       ],
       "habitat_references": [
         "https://www.parcornithologique.com/fr/infos-pratiques/conseils-de-visite.html",
-        "https://pnr-camargue.n2000.fr/les-sites-du-parc/le-site-camargue/les-especes"
+        "https://pnr-camargue.n2000.fr/les-sites-du-parc/le-site-camargue/les-especes",
+        "https://tourduvalat.org/en/actions/the-verdier-marshes-concerted-management-of-a-marsh-in-the-camargue/"
       ],
       "checks": [
         "Separate open wet ground, low salt-tolerant cover and woody margins",
-        "Preserve the raised walking route and plausible clearances"
+        "Preserve the raised walking route and plausible clearances",
+        "Check low vegetation on the mapped marsh beyond the roadside at two solved stations 7.2 m apart"
       ],
       "evidence_gaps": [
         "The reference is from the same photo sequence as geotagged park images and lacks a surveyed pose",
-        "The scene-time controlled water levels and local salinity are unknown"
+        "The scene-time controlled water levels and local salinity are unknown",
+        "The marsh camera pair uses a mapped lane west of the park entrance. The photo is habitat evidence for the area and supplies no matching camera position."
       ],
       "walk": "Camargue-Footpath"
     },
@@ -849,7 +974,12 @@
       "capture": "development/kosciuszko.json",
       "views": [
         "Kosciuszko-Near",
-        "Kosciuszko-Stand"
+        "Kosciuszko-Stand",
+        "Kosciuszko-ScreeShoulder",
+        "Kosciuszko-ScreeEdge",
+        "Kosciuszko-ScreeStep",
+        "Kosciuszko-ScreeDetail",
+        "Kosciuszko-ScreeDetailStep"
       ],
       "reference_photos": [
         {
@@ -861,6 +991,20 @@
             "latitude": -36.456792,
             "longitude": 148.265425
           }
+        },
+        {
+          "date": "2020-11-08",
+          "url": "https://allthegearbutnoidea.blogspot.com/2020/11/mount-kosciuszko-via-main-range-track.html",
+          "image_url": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhxYOrMQepY-yeZPgKR0WJMHDZFC162Y0p36ME_Zo31LfSNFzuIQkzyJ3KNfcO5DdA60yTiLMV3PKfu9S9qKQt_4o6ZUmsc1bSB9tHFPv_P0krOacmgxb5YlKGA6YFHeVMZS1fjFBClnlTL/s2048/P1190871.JPG",
+          "sha256": "b1aaba7717fd3ca763b1e9d6a4a6dab0f2c8788c3c124410eed04f55238f9318",
+          "use": "Regional slope-scale view of exposed rock and alpine ground cover near a late spring snowpatch."
+        },
+        {
+          "date": "2020-11-08",
+          "url": "https://allthegearbutnoidea.blogspot.com/2020/11/mount-kosciuszko-via-main-range-track.html",
+          "image_url": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEh5H8SjWeqFJEoJVmnM0VwYpZ83s3l-g2xipEJGW0o77dlF0AgTn6d6Ks4_wSKi5s7uwdOlacUVE3Myo0Ktx7hS_goBke29s9yNe4HKNH9CREH_RfrSASjRyzl6AAiNLQ1nAJnanSi00Jpb/s2048/P1190911.JPG",
+          "sha256": "20ad88836324ce75ec76e63b51c194f2ba96c48b34c8652055d99d915f0db613",
+          "use": "Near-ground reference for angular fragments between partly buried slabs and alpine tufts beside the trail. The surfaced tread and its grid indicate built infrastructure."
         }
       ],
       "habitat_references": [
@@ -869,11 +1013,14 @@
       ],
       "checks": [
         "Keep alpine grass, short herbs and rock separate from woody land cover",
-        "Check grade and continuity at the unpaved route shoulder"
+        "Check grade and continuity at the unpaved route shoulder",
+        "Compare detached clast scale and burial, fine debris and the edge of mapped scree in close and trail-level views.",
+        "Compare small angular debris and its continuity between two eye-level stations within the mapped scree."
       ],
       "evidence_gaps": [
         "The reference covers the same saddle from a different station",
-        "Species abundance and snowpatch history near the path are unresolved"
+        "Species abundance and snowpatch history near the path are unresolved",
+        "The close scree views use virtual stations at the edge and within the mapped deposit. The 2020 photographs supply regional scale, shape and substrate references without published camera positions."
       ],
       "walk": "Kosciuszko-Footpath"
     },
@@ -887,7 +1034,8 @@
       "capture": "development/karekare.json",
       "views": [
         "Karekare-Near",
-        "Karekare-Stand"
+        "Karekare-Stand",
+        "Karekare-OpenSand"
       ],
       "reference_photos": [
         {
@@ -907,14 +1055,55 @@
       ],
       "checks": [
         "Distinguish dark dry sand, wet sand and patchy dune grass",
-        "Keep bare shore, scrub and the mapped route visually distinct"
+        "Keep bare shore, scrub and the mapped route visually distinct",
+        "Check close wind ripples on mapped sand at the virtual beach station"
       ],
       "evidence_gaps": [
         "The 2010 photograph is from the same beach with unresolved tide and channel geometry",
         "Dune boundaries and sparse seedling cover may have moved since the photograph",
-        "Neither coastal station has a local RESOLVE ecoregion cell"
+        "The close sand view is a virtual station in mapped bare sand. The capture anchors have no local RESOLVE ecoregion cell."
       ],
       "walk": "Karekare-Footpath"
+    },
+    {
+      "id": "au-sydney-arthur-mcelhone-kentia",
+      "continent": "Oceania",
+      "stratum": "Cultivated feather palms in a terraced urban reserve near Sydney Harbour",
+      "latitude": -33.8701474,
+      "longitude": 151.226875,
+      "partition": "development",
+      "capture": "development/arthur-mcelhone.json",
+      "views": [
+        "ArthurMcElhone-Kentia",
+        "ArthurMcElhone-PalmGroup"
+      ],
+      "reference_photos": [
+        {
+          "date": "2010-12-28",
+          "url": "https://commons.wikimedia.org/wiki/File:Gardenology.org-IMG_0949_rbgs10dec.jpg",
+          "sha256": "937597960328d7bff60aecefdbec4d3a53f2da6e3b58340cbdd8863fba6a10b9",
+          "use": "Raffi Kojian, CC BY-SA 3.0. Crown architecture of a cultivated Royal Botanic Garden specimen."
+        },
+        {
+          "date": "2010-12-28",
+          "url": "https://commons.wikimedia.org/wiki/File:Gardenology.org-IMG_0955_rbgs10dec.jpg",
+          "sha256": "6ec6eb318e4ae51b6c4c255f4ec95753b6c83c494254cc62de60639e2c27b60f",
+          "use": "Raffi Kojian, CC BY-SA 3.0. Leaf scars, stipe colour and the botanical label at the Royal Botanic Garden."
+        }
+      ],
+      "habitat_references": [
+        "https://data.cityofsydney.nsw.gov.au/datasets/15c4713a688a48fcb604fc343118af05_0/about",
+        "https://www.cityofsydney.nsw.gov.au/parks/arthur-mcelhone-reserve",
+        "https://plantnet.rbgsyd.nsw.gov.au/cgi-bin/NSWfl.pl?page=nswfl&lvl=sp&name=Howea~forsteriana"
+      ],
+      "checks": [
+        "Preserve surveyed kentia stem positions, total heights and north–south crown spreads on solved ground.",
+        "Compare the leaf scars and arching feather crowns with labelled specimens and check each rooted placement against local paths."
+      ],
+      "evidence_gaps": [
+        "The tree inventory is a 2026 snapshot and does not identify individual tree survey dates, crown orientation or pruning.",
+        "The two botanical photos come from a separate public garden. The City of Sydney park photographs describe the grounds and water garden. Camera poses and local weather are estimates."
+      ]
     },
     {
       "id": "co-cocora-wax-palm-pastures",
@@ -926,7 +1115,9 @@
       "capture": "development/cocora.json",
       "views": [
         "Cocora-Near",
-        "Cocora-Stand"
+        "Cocora-Stand",
+        "Cocora-WaxPasture",
+        "Cocora-WaxCrown"
       ],
       "reference_photos": [
         {
@@ -947,7 +1138,8 @@
         }
       ],
       "habitat_references": [
-        "https://minambiente.gov.co/images/BosquesBiodiversidadyServiciosEcosistemicos/pdf/Programas-para-la-gestion-de-fauna-y-flora/Plan_de_conservaci%C3%B3n_manejo_y_uso_sostenible_de_la_palma_de_cera_del_Quind%C3%ADo.pdf"
+        "https://minambiente.gov.co/images/BosquesBiodiversidadyServiciosEcosistemicos/pdf/Programas-para-la-gestion-de-fauna-y-flora/Plan_de_conservaci%C3%B3n_manejo_y_uso_sostenible_de_la_palma_de_cera_del_Quind%C3%ADo.pdf",
+        "https://revistas.udistrital.edu.co/index.php/colfor/article/view/3959"
       ],
       "checks": [
         "Distinguish widely spaced high palms from dense forest and pasture",
@@ -955,7 +1147,8 @@
       ],
       "evidence_gaps": [
         "The wax-palm close reference has no exact camera location",
-        "Current grazing, planting and individual palm locations are unresolved"
+        "Current grazing, planting and individual palm locations are unresolved",
+        "The pasture station uses the coordinates and bearing of plot 3 in Bernal and Sanín, table 1 and figure 5. The scenario uses the development site's date and estimates pitch and framing."
       ],
       "walk": "Cocora-Footpath"
     },
@@ -1001,7 +1194,7 @@
       ],
       "checks": [
         "Retain vegetative absence where evidence supports barren ground",
-        "Check colour, mineral grain and natural transition between access route and exposed terrain"
+        "Check that native tyre wear retains the surrounding mineral colour and fades into loose ground, using the gravelled access road as a separate reference"
       ],
       "evidence_gaps": [
         "Exact small-scale salt distribution and road maintenance history are unknown",
@@ -1205,6 +1398,9 @@
         {
           "date": "2018-06-02",
           "url": "https://commons.wikimedia.org/wiki/File:Bogland_of_the_Owengarve_valley_-_geograph.org.uk_-_5803451.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f6/Bogland_of_the_Owengarve_valley_-_geograph.org.uk_-_5803451.jpg",
+          "author": "Mick Garratt",
+          "license": "CC BY-SA 2.0",
           "use": "Open blanket bog, grass or sedge clumps and surface rock beside the lower path",
           "sha256": "ac3c2371e5ff0a172a6c9343076da14c9680982cbc85001b211ca51467a191bb",
           "camera": {
@@ -1221,15 +1417,21 @@
       ],
       "habitat_references": [
         "https://www.nationalparks.ie/connemara/things-to-do/",
-        "https://www.nationalparks.ie/connemara/"
+        "https://www.nationalparks.ie/connemara/nature-conservation/",
+        "https://www.npws.ie/protected-sites/sac/002031",
+        "https://data.gov.ie/dataset/irish-peat-soil-map",
+        "https://data.gov.ie/dataset/gsi-bedrock-outcrop",
+        "https://data.gov.ie/dataset/bedrock-geology-1100000-ireland-roi-itm"
       ],
       "checks": [
         "Separate dark peat, rock and living patches including their wet ground transitions",
-        "Maintain continuous short-walk support beside the open bog"
+        "Maintain continuous short-walk support beside the open bog",
+        "Compare the size and weathering of scattered granodiorite blocks near mapped outcrops"
       ],
       "evidence_gaps": [
         "The close path photo is from higher on the hill and has no exact pose",
-        "Local water table, exposed peat areas and individual boardwalk sections are unresolved"
+        "The 100 m Irish Peat Soils Map distinguishes the two blanket peat classes. Local water table, individual exposed peat patches and boardwalk sections are unresolved",
+        "GSI maps granodiorite and outcrop extent at 1:100,000. Individual boulder positions and shapes are inferred"
       ],
       "walk": "Connemara-Footpath"
     },
@@ -1401,14 +1603,17 @@
         }
       ],
       "habitat_references": [
-        "https://www.parks.vic.gov.au/places-to-see/parks/grampians-national-park/attractions/central-grampians/things-to-do/the-pinnacle-walks"
+        "https://www.parks.vic.gov.au/places-to-see/parks/grampians-national-park/attractions/central-grampians/things-to-do/the-pinnacle-walks",
+        "https://discover.data.vic.gov.au/dataset/geological-units-represented-as-two-dimensional-polygons-1-50000",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-ground-type-polygon",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-dem-10m"
       ],
       "checks": [
         "Keep cliffs and slabs sparse and separate small shrubs from taller valley trees",
-        "Check exposed sandstone near the narrow footpath"
+        "Check exposed Serra sandstone at the mapped outcrop and across its footpath"
       ],
       "evidence_gaps": [
-        "Rock ledges, lookout railings and fire history since the photographs are unresolved",
+        "Vicmap locates exposed rock and the broad scarp. Individual ledges, overhangs, lookout railings and recent fire history are unresolved",
         "The camera is on the mapped approach to the lookout"
       ],
       "walk": "Gariwerd-Footpath"
@@ -1463,6 +1668,7 @@
     },
     {
       "id": "br-serra-do-cipo-farofa-trail",
+      "atlas_padding_tiles": 3,
       "continent": "South America",
       "stratum": "Cerrado open grass and scrub with scattered crooked woody forms beside a mixed-use dirt track",
       "latitude": -19.3787856,
@@ -1487,7 +1693,11 @@
       ],
       "habitat_references": [
         "https://www.gov.br/icmbio/pt-br/assuntos/biodiversidade/unidade-de-conservacao/unidades-de-biomas/cerrado/lista-de-ucs/parna-da-serra-do-cipo",
-        "https://www.gov.br/icmbio/pt-br/centrais-de-conteudo/travessias-uma-aventura-pelos-parques-nacionais-do-brasil-pdf"
+        "https://www.gov.br/icmbio/pt-br/centrais-de-conteudo/travessias-uma-aventura-pelos-parques-nacionais-do-brasil-pdf",
+        "https://doi.org/10.11137/2012_1_199_208",
+        "https://www.ipef.br/publicacoes/scientia/nr94/cap03.pdf",
+        "https://rigeo.sgb.gov.br/handle/doc/10915",
+        "https://www.gov.br/icmbio/pt-br/assuntos/centros-de-pesquisa/cavernas/publicacoes/20250127_tcce-ferropuro_cipo_montanhas-de-geodiversidade_web_compressed-1.pdf"
       ],
       "checks": [
         "Keep grass and low scrub interspersed with regionally plausible woody silhouettes",
@@ -1636,6 +1846,62 @@
       ]
     },
     {
+      "id": "kz-arshaly-autumn-steppe",
+      "continent": "Asia",
+      "stratum": "Dry late-autumn steppe near a road and a nearby field track",
+      "latitude": 51.065697,
+      "longitude": 71.790966,
+      "partition": "development",
+      "capture": "development/arshaly.json",
+      "views": ["Arshaly-Steppe", "Arshaly-Track", "Arshaly-TrackStep"],
+      "reference_photos": [
+        {
+          "date": "2013-11-01",
+          "url": "https://commons.wikimedia.org/wiki/File:Arshaly_District,_Kazakhstan_-_panoramio.jpg",
+          "sha256": "042528d9d0a4666d9b51a316546ebf9ba23448feadfc02795f317dd929fdc61b",
+          "camera": {"latitude": 51.065697, "longitude": 71.790966},
+          "use": "Late-season straw tones and the edge between short steppe grass and exposed wheel wear."
+        }
+      ],
+      "habitat_references": ["https://doi.org/10.1111/ddi.13110"],
+      "checks": [
+        "Compare the straw-coloured and green portions of the grass, its height and exposed soil beside the road.",
+        "Compare the two wheel lines, the broken median and the outside grass over a 7.2 m route advance."
+      ],
+      "evidence_gaps": [
+        "The photo viewpoint is geotagged. Heading and weather are estimated, and the vector snapshot is newer than the photograph.",
+        "The two track stations are about 1 km from the photo on a mapped route without a surface tag. The photo informs the regional grass and wear, not the location of those wheel lines."
+      ]
+    },
+    {
+      "id": "kz-astana-summer-steppe",
+      "continent": "Asia",
+      "stratum": "Green late-summer steppe grass with forbs near the edge of Astana",
+      "latitude": 51.212755,
+      "longitude": 71.273383,
+      "partition": "development",
+      "capture": "development/astana-steppe.json",
+      "views": ["Astana-Steppe", "Astana-SteppeStep"],
+      "reference_photos": [
+        {
+          "date": "2013-08-10",
+          "url": "https://commons.wikimedia.org/wiki/File:Wildflowers_in_the_steppe_of_Akmola_region.jpg",
+          "sha256": "a83e95149df20265f066b0b8002682f75d525d271ef7b9ccc92f61b6d0ac7961",
+          "camera": {"latitude": 51.212755, "longitude": 71.273383},
+          "use": "Close green grasses with flowering forbs and uneven height."
+        }
+      ],
+      "habitat_references": ["https://doi.org/10.1111/ddi.13110"],
+      "checks": [
+        "Compare the green blades, variable height and density against the close-range photograph.",
+        "Compare two nearby positions to verify that the grass stays rooted on solved ground."
+      ],
+      "evidence_gaps": [
+        "The photographer supplied a location without camera direction, time of day or eye height. Both captures use estimated lighting and framing.",
+        "The photograph shows flowering forbs. The grass recipe represents the graminoid cover and leaves flowering cover for a separate comparison."
+      ]
+    },
+    {
       "id": "mn-hustai-mountain-steppe",
       "continent": "Asia",
       "stratum": "Dry continental Mongolian mountain steppe and a worn unpaved road",
@@ -1661,8 +1927,14 @@
         {
           "date": "2010-07-02",
           "url": "https://commons.wikimedia.org/wiki/File:Hustai_National_Park_20.JPG",
-          "use": "Open steppe slopes, bare wheel lines and grass beyond a road in the buffer area",
+          "use": "Established route with pale exposed soil, a discontinuous grassy median and a lighter pair of wheel lines on the adjacent steppe",
           "sha256": "2c23fc183a32b96eebfa55293b2b2747572ed9431a2a76d8461b2e68cb72c207"
+        },
+        {
+          "date": "2010-07-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Hustai_National_Park_14.JPG",
+          "use": "Sandy route with irregular encroachment from grass and a patchy, partly vegetated median",
+          "sha256": "baec4dcbfaecbe29a275ae4387f7682c4725c85d25a88a4445a1545a30101611"
         }
       ],
       "habitat_references": [
@@ -1672,7 +1944,7 @@
         "https://doi.org/10.15031/vegsci.30.85"
       ],
       "checks": [
-        "Distinguish low steppe grass, taller clumps, intermittent central regrowth and bare wheel tracks",
+        "Read the road as paired bare wheel tracks with steppe grass visible between them and irregular regrowth at the shoulders",
         "Preserve the open slope silhouette and continuous surfaces at both road stations"
       ],
       "evidence_gaps": [
@@ -2061,6 +2333,863 @@
       "evidence_gaps": [
         "The geotagged photograph was taken about 2.5 km from the road stations",
         "Fine canopy distribution and local volcanic soil subdivisions are unresolved"
+      ]
+    },
+    {
+      "id": "au-heron-island-reef-flat",
+      "continent": "Oceania",
+      "stratum": "Tropical carbonate sand, rubble and patchy hard bottom on the western Great Barrier Reef flat",
+      "latitude": -23.4445467,
+      "longitude": 151.911268,
+      "partition": "development",
+      "capture": "development/heron-reef.json",
+      "views": [
+        "HeronReef-Above",
+        "HeronReef-Below",
+        "HeronReef-Below-Step"
+      ],
+      "reference_photos": [
+        {
+          "date": "2009-11-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Heron_Island_-_Southern_Great_Barrier_Reef_Queensland.jpg",
+          "sha256": "a4a99a450a69978b271a8cc6c0f25e834b7759c856feace3396d0d37c3513dd4",
+          "use": "Heron Island coastal context for pale carbonate sand and water colour. The camera is on shore."
+        },
+        {
+          "date": "2007-09-23",
+          "url": "https://doi.org/10.1594/PANGAEA.792619",
+          "archive_url": "https://hdl.handle.net/10013/epic.40080.d002",
+          "archive_member": "2007-09-23/20070923_HRRF01_058_small.jpg",
+          "sha256": "a4e7cde1a8536624c2dd7ea265f6e173c32b1007a889f2ffd50db3e17177ab4d",
+          "camera": {
+            "latitude": -23.444492,
+            "longitude": 151.91112
+          },
+          "use": "Downward underwater photoquadrat about 16 m away. Compare the pale carbonate sand pocket and the rough, algae- and coral-covered consolidated ground at its edge."
+        }
+      ],
+      "habitat_references": [
+        "https://doi.org/10.4225/25/5a207b36022d2",
+        "https://researchdata.edu.au/great-barrier-reef-gbrmp-benthic/2294994",
+        "https://doi.org/10.1594/PANGAEA.804589",
+        "https://assets.nationbuilder.com/rca/pages/105/attachments/original/1720490206/Heron_Report_2023_Final.pdf?1720490206=#page=25"
+      ],
+      "checks": [
+        "Compare mapped pale sand patches and consolidated reef ground across a paired waterline view.",
+        "Check surveyed bed depth and continuity of the sand and reef edge at the neighboring underwater camera."
+      ],
+      "evidence_gaps": [
+        "The regional 30 m bathymetric grid does not resolve coral colonies. Survey acquisition date within the compilation and actual tidal height at the photographed stations are unresolved.",
+        "The 10 m habitat classes combine coral and algae on consolidated ground. Individual coral colonies and their health are unresolved.",
+        "The dated field photos and the Jetty Flat monitoring transect represent nearby settings and different viewpoints and capture times. The simulated scene uses local mean sea level and daylight during the 2023 field survey month."
+      ]
+    },
+    {
+      "id": "us-stones-river-cedar-glade",
+      "continent": "North America",
+      "stratum": "Temperate limestone glades with shallow regolith, open annual grass and an eastern redcedar margin",
+      "latitude": 35.8726022,
+      "longitude": -86.43782068,
+      "partition": "development",
+      "capture": "development/stones-river-glade.json",
+      "views": [
+        "StonesRiverGlade-Near",
+        "StonesRiverGlade-Stand",
+        "StonesRiverGlade-Step"
+      ],
+      "walk": "StonesRiverGlade-Trail",
+      "reference_photos": [
+        {
+          "date": "2019-04-10",
+          "url": "https://www.flickr.com/photos/dbrianhendrixphotos/33708898718/",
+          "image_url": "https://live.staticflickr.com/7853/33708898718_1069acbe87_b.jpg",
+          "sha256": "84fe8adc56c4eb8e1241e01eb7c48facd674f28dc68687be60c4b5281f335447",
+          "camera": {
+            "latitude": 35.872247,
+            "longitude": -86.438134
+          },
+          "use": "Spring grass and low cover bounded by eastern redcedar at an opening close to the Near camera."
+        }
+      ],
+      "habitat_references": [
+        "https://irma.nps.gov/DataStore/Reference/Profile/2233396",
+        "https://irma.nps.gov/DataStore/DownloadFile/454639#page=27",
+        "https://doi.org/10.1007/s11104-014-2348-6",
+        "https://doi.org/10.5066/F7NV9G9C",
+        "https://research.fs.usda.gov/feis/species-reviews/junvir",
+        "https://data.usgs.gov/usnvc-explorer/unitDetails/683735"
+      ],
+      "checks": [
+        "Preserve the mapped extent of annual grass glades amid the denser woody margin.",
+        "Check low compact eastern redcedar crowns in mapped redcedar stands and continuity into the coarser regional crown representation.",
+        "Compare exposed flat limestone, gravel and sparse cover at the Near and Stand stations.",
+        "Check contact at the edge of the mapped route through the 12 m walk."
+      ],
+      "evidence_gaps": [
+        "The 2019 photograph is approximately 48 m from the Near camera and the heading is unknown.",
+        "The vegetation inventory classes delimit mapped communities at survey scale. Individual stems, ages, open limestone and herbs within each glade and the 2019 moisture are unresolved.",
+        "Use the local photo hour and representative clear weather. The rock and grass observations do not reconstruct the full survey-date view."
+      ]
+    },
+    {
+      "id": "jo-wadi-rum-lawrence-spring",
+      "continent": "Asia",
+      "stratum": "Exposed sand in an arid sandstone valley with sparse scrub and unpaved vehicle tracks",
+      "latitude": 29.55770958,
+      "longitude": 35.413358,
+      "partition": "development",
+      "capture": "development/wadi-rum.json",
+      "views": [
+        "WadiRum-Near",
+        "WadiRum-Photo",
+        "WadiRum-Step",
+        "WadiRum-Cliff",
+        "WadiRum-RockFoot",
+        "WadiRum-RockFootStep",
+        "WadiRum-Track",
+        "WadiRum-TrackStep"
+      ],
+      "reference_photos": [
+        {
+          "date": "2009-11-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_10.JPG",
+          "sha256": "e087f8eab6adfa87ada49ac27d217fa45fee6abd7fcf0b087a060b5128c4f54a",
+          "camera": {
+            "latitude": 29.557850,
+            "longitude": 35.413358
+          },
+          "use": "Compare overlapping shallow tyre grooves in loose sand, isolated low vegetation and the stratified rock behind the valley floor."
+        },
+        {
+          "date": "2009-04-11",
+          "url": "https://commons.wikimedia.org/wiki/File:View_down_Rum_Valley_with_tire_tracks.jpg",
+          "sha256": "a8b3733ad07befcd8608d8d387d01e3724b6075ab714b7da7bccceb81696bf63",
+          "use": "Regional elevated view of tyre traces fading into same-coloured sand."
+        },
+        {
+          "date": "2009-04-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Tire_tracks_in_the_Wadi_Rum_valley.jpg",
+          "sha256": "34b9acf5bb50a275bdc6ea14a4317df90ff109880abdb6dc8cb4588c4da5f0d5",
+          "use": "Compare faint and heavily travelled tyre lines across the same sand sheet."
+        },
+        {
+          "date": "2023-05-05",
+          "url": "https://commons.wikimedia.org/wiki/File:Haloxylon_persicum_kz05.jpg",
+          "sha256": "1322e4993b6cf59310d23b16aab63b2db9719c15b22b49ae270e3e70a89e0faf",
+          "camera": {
+            "latitude": 29.57597222,
+            "longitude": 35.50217222
+          },
+          "use": "Regional white saxaul habit reference with thick woody scaffolds and a loose crown of drooping shoot clusters."
+        },
+        {
+          "date": "2023-05-05",
+          "url": "https://commons.wikimedia.org/wiki/File:Retama_raetam_kz21.jpg",
+          "sha256": "6925c3a4706c93e35bea362b2723b2fa9770c74b66fc74f0ac4aacaa891f166c",
+          "camera": {
+            "latitude": 29.51992778,
+            "longitude": 35.44287222
+          },
+          "use": "Regional white broom habit reference with several basal stems and long, fine, arching sprays."
+        },
+        {
+          "date": "2009-11-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_15.JPG",
+          "sha256": "29a14c09a3b05f33422a697da141820b4c782a9888e2dee02048ac668250e5d1",
+          "camera": {
+            "latitude": 29.552833,
+            "longitude": 35.415172
+          },
+          "use": "Valley view towards Lawrence Spring showing vertical clefts, ledges and a loose apron of debris."
+        },
+        {
+          "date": "2009-04-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Large_rock_at_Lawrence_Spring,_Wadi_Rum,_Jordan.jpg",
+          "sha256": "30b86807df24c693269cb33bdbe6405856b06e0c5b3f511a4fd92e0f93e45be0",
+          "use": "Nearby sandstone block and debris reference for the range of angular fragments and weathering."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1377/",
+        "https://whc.unesco.org/document/167435",
+        "https://whc.unesco.org/document/167433",
+        "https://doi.org/10.3390/conservation2010012",
+        "https://doi.org/10.2478/quageo-2014-0035"
+      ],
+      "checks": [
+        "Check whether the wheel grooves read through relief and intermittent wear within the same sand as the surrounding ground.",
+        "Check that varying widths, partial gaps and overlapping grooves stay anchored to the native sand over a 7.2 m advance on the mapped track with no surface tag.",
+        "Inspect the bounds of loose valley sand where it meets exposed bedrock and rubble, and compare sparse shrub islands.",
+        "Compare open stem silhouettes and shrub gaps, and verify that the same shrubs stay rooted during the eight metre camera advance.",
+        "Compare bedding height, partly varnished joints and detached blocks between the cliff and the two footslope views."
+      ],
+      "evidence_gaps": [
+        "The Near camera is on the nearest unpaved line about 16 m from the geotagged photograph. Camera heading and pitch at the photo coordinates are estimates.",
+        "The snapshot maps one route line at the Near view. The dated photographs show overlapping lines that cannot be associated individually with that route.",
+        "The terrain and mapped substrate do not resolve tyre depth, individual shrubs, steep bedding profiles or vehicle activity on the photo date.",
+        "The Cliff heading uses the bearing to the mapped spring from the photo position. The two RockFoot views are nearby pedestrian comparisons. Individual block locations are procedural."
+      ]
+    },
+    {
+      "id": "us-joshua-tree-queen-valley-tracks",
+      "continent": "North America",
+      "name": "Queen Valley, Joshua Tree National Park",
+      "partition": "development",
+      "stratum": "Mojave shrubland with native dirt vehicle tracks",
+      "latitude": 34.02100506273032,
+      "longitude": -116.1171107037682,
+      "capture": "development/queen-valley.json",
+      "views": [
+        "QueenValley-Track",
+        "QueenValley-TrackStep",
+        "QueenValley-Verge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-01-27",
+          "url": "https://commons.wikimedia.org/wiki/File:Bighorn_Pass_Road_crosses_Queen_Valley_(16358564426).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/53/Bighorn_Pass_Road_crosses_Queen_Valley_%2816358564426%29.jpg",
+          "sha256": "a7c46f4565d44bf8b1c7928fa61184b8d625227c7e2f097719ad78731b288720",
+          "use": "National Park Service overview of a native dirt route crossing patchy Mojave shrubland. Compare route colour with exposed soil between the plants."
+        },
+        {
+          "date": "2015-01-27",
+          "url": "https://commons.wikimedia.org/wiki/File:Bighorn_Pass_Road_crosses_Queen_Valley_(16383638212).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/0b/Bighorn_Pass_Road_crosses_Queen_Valley_%2816383638212%29.jpg",
+          "sha256": "6c2d7829147f0cd837da7f6f612d31bb3e56e15de6a1a68fc9b647e7005b738b",
+          "use": "National Park Service view along the same valley. Compare breaks in the edge and open patches around sparse shrubs and Joshua trees."
+        }
+      ],
+      "habitat_references": [
+        "https://home.nps.gov/jotr/planyourvisit/backcountry-roads.htm",
+        "https://www.openstreetmap.org/way/7070618"
+      ],
+      "checks": [
+        "Compare exposed road soil with patches of the same substrate among the shrubs.",
+        "Check tyre relief and the shoulder from the track and verge across a 7.2 m advance."
+      ],
+      "evidence_gaps": [
+        "The photographs are elevated valley views. Camera poses and exact tyre dimensions are unavailable. The reference renders use separate pedestrian viewpoints on and next to the mapped track.",
+        "OpenFreeMap marks the route as unpaved. The snapshot supplies neither tyre spacing nor the exact path and plant cover on the photo date."
+      ]
+    },
+    {
+      "id": "us-craters-of-the-moon-inferno-cone",
+      "continent": "North America",
+      "name": "Inferno Cone, Craters of the Moon",
+      "partition": "development",
+      "stratum": "Volcanic cinder cone, loose scoria trail and lava-field contact",
+      "latitude": 43.4437821905518,
+      "longitude": -113.55306600515596,
+      "capture": "development/inferno-cone.json",
+      "views": [
+        "InfernoCone-Trail",
+        "InfernoCone-TrailStep",
+        "InfernoCone-Rim"
+      ],
+      "reference_photos": [
+        {
+          "date": "2013-02-22",
+          "url": "https://commons.wikimedia.org/wiki/File:Inferno_Cone_is_the_most_famous_volcano_in_the_park._Visitors_can_hike_the_0.2_mile_trail_to_the_summit_located_164_feet_above_(2c507883-e284-b04a-0901-b9b8f8a475b6).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/2b/Inferno_Cone_is_the_most_famous_volcano_in_the_park._Visitors_can_hike_the_0.2_mile_trail_to_the_summit_located_164_feet_above_%282c507883-e284-b04a-0901-b9b8f8a475b6%29.jpg",
+          "sha256": "ffaba878f38ab707dcc3e11d89eb427c0cee9a96166de9bdc1f832d9c79f424d",
+          "use": "National Park Service field reference for dark continuous cinders, sparse plants and the unpaved hiking line on the cone. The separate loop road is surfaced."
+        },
+        {
+          "date": "2023-09-18",
+          "url": "https://commons.wikimedia.org/wiki/File:View_from_Inferno_Cone_in_Craters_of_the_Moon_National_Monument_and_Preserve,_Idaho,_US.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/7e/View_from_Inferno_Cone_in_Craters_of_the_Moon_National_Monument_and_Preserve%2C_Idaho%2C_US.jpg",
+          "sha256": "4bd21aa8bdca541874cccfae5b1461af8f924859243f26d1ee2e5acf20c3f761",
+          "camera": {
+            "latitude": 43.443149,
+            "longitude": -113.55167
+          },
+          "use": "Geotagged summit photograph by Clyde Charles Brown. Compare cinder colour, coarse debris, and the sparse cover and near-to-distant transitions across the lava field."
+        }
+      ],
+      "habitat_references": [
+        "https://irma.nps.gov/DataStore/Reference/Profile/2306759",
+        "https://irma.nps.gov/DataStore/Reference/Profile/2233271",
+        "https://www.nps.gov/places/inferno-cone.htm",
+        "https://www.nps.gov/articles/nps-geodiversity-atlas-craters-of-the-moon-national-monument-preserve-idaho.htm"
+      ],
+      "checks": [
+        "Compare loose dark cinders and the compacted hiking surface at two uphill stations 7.2 m apart.",
+        "Keep the approach in mapped barren cinders open and check the sparse woodland visible beyond its boundary.",
+        "Compare the transition from mapped cinder cone to the separate lava flows and paved road from the summit."
+      ],
+      "evidence_gaps": [
+        "The 1:24,000 map distinguishes cone and flow units. The park source estimates horizontal accuracy of 12.2 m. It does not map individual stones or the exact trail edge.",
+        "The uphill cameras use separate points on the modern mapped trail. The summit view uses the published photo coordinates with an estimated heading and pitch. The rendering time uses the summit photo date and time."
+      ]
+    },
+    {
+      "id": "us-craters-of-the-moon-devils-orchard",
+      "continent": "North America",
+      "name": "Devils Orchard, Craters of the Moon",
+      "partition": "development",
+      "stratum": "Block lava, a smooth lava-flow contact and paved pedestrian access",
+      "latitude": 43.45179514333907,
+      "longitude": -113.53751597664738,
+      "capture": "development/devils-orchard.json",
+      "views": [
+        "DevilsOrchard-Blocks",
+        "DevilsOrchard-BlocksStep",
+        "DevilsOrchard-Contact"
+      ],
+      "reference_photos": [
+        {
+          "date": "2013-03-22",
+          "url": "https://commons.wikimedia.org/wiki/File:Devil%27s_Orchard_%288580797150%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/54/Devil%27s_Orchard_%288580797150%29.jpg",
+          "sha256": "d8d129f2c53dd43c8e3df14d1446306821c24edd7e9298d2fcfe365d5278e857",
+          "use": "NPS photograph of rough lava and cinder beds. Compare block shape, placement in clusters, and finer cinders around dwarf plants."
+        },
+        {
+          "date": "2013-03-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Devil%27s_Orchard_%288576238212%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/28/Devil%27s_Orchard_%288576238212%29.jpg",
+          "sha256": "ccd2ba385b0baf13185a8fdec60efed82622b65b08aeb2eaf6c90934af59fd0d",
+          "use": "NPS photograph of exposed rock and open woodland. Compare the silhouettes and spacing of rocks, fine cinders and vegetation patches."
+        },
+        {
+          "date": "2019-06-30",
+          "url": "https://www.flickr.com/photos/39908901@N06/51031997113",
+          "image_url": "https://live.staticflickr.com/65535/51031997113_776b1e44ba.jpg",
+          "sha256": "fa46bf595e0cb8b7c3e8b61524d4f89c45312dee89c9b084742b31e18b1af8c8",
+          "use": "Trail-area photograph by m01229. Compare low fractured surfaces alongside open gaps and plants below shin height."
+        }
+      ],
+      "habitat_references": [
+        "https://www.nps.gov/thingstodo/hike-devils-orchard.htm",
+        "https://irma.nps.gov/DataStore/Reference/Profile/2306759",
+        "https://irma.nps.gov/DataStore/Reference/Profile/2233271",
+        "https://pubs.usgs.gov/publication/sim2969"
+      ],
+      "checks": [
+        "Check partly buried angular blocks and small fragments on the mapped block-lava flow from two paved-trail viewpoints 7.2 m apart.",
+        "Compare the open limber pine and antelope bitterbrush stand, including bare gaps around blocks and unobstructed pavement.",
+        "Check the clear paved tread and the lower density of angular blocks across the contact with mapped pahoehoe."
+      ],
+      "evidence_gaps": [
+        "The field photographs show the trail area with unknown camera poses. The viewpoints follow the pinned OpenFreeMap trail and use local daylight approximated from the NPS photograph time.",
+        "The 1:24,000 map identifies flow forms. Individual loose blocks and their sizes are procedural. Mapped rafted monolith units are separate.",
+        "The park vegetation map uses aerial imagery from 2007. It describes associations across areas. Individual plant locations and dimensions are procedural."
+      ]
+    },
+    {
+      "id": "us-craters-of-the-moon-north-crater-flow",
+      "continent": "North America",
+      "name": "North Crater Flow Trail, Craters of the Moon",
+      "partition": "development",
+      "stratum": "Coherent basalt-hawaiite lava crust, fractures, sparse pioneer vegetation and paved path",
+      "latitude": 43.457663,
+      "longitude": -113.560958,
+      "capture": "development/north-crater-flow.json",
+      "views": [
+        "NorthCrater-Folds",
+        "NorthCrater-FoldsStep",
+        "NorthCrater-Landscape"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-08-04",
+          "url": "https://commons.wikimedia.org/wiki/File:Craters_of_the_Moon_NM.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/25/Craters_of_the_Moon_NM.jpg",
+          "sha256": "8dc55edc30313ec6661bd59d5a26cab39120f0bd375fb7295b222f9aa82efa8c",
+          "camera": {
+            "latitude": 43.457663,
+            "longitude": -113.560958
+          },
+          "use": "South-facing photograph by Tristan Surtel. Compare dark folded skin, broken plates, and the rougher hummocks behind the foreground."
+        },
+        {
+          "date": "2015-08-04",
+          "url": "https://commons.wikimedia.org/wiki/File:North_Crater_Flow_Trail%2C_Craters_of_the_Moon.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/ed/North_Crater_Flow_Trail%2C_Craters_of_the_Moon.jpg",
+          "sha256": "a1910510954fc6b8f1fc5980383affdc26435b02784e114d9ec2f293ee493949",
+          "camera": {
+            "latitude": 43.45822,
+            "longitude": -113.560388
+          },
+          "use": "Second trail photograph by Tristan Surtel. Compare large fractured forms, high contrast at joints and the sparsely vegetated lava surface."
+        }
+      ],
+      "habitat_references": [
+        "https://home.nps.gov/places/northcraterflowtrail.htm",
+        "https://irma.nps.gov/DataStore/Reference/Profile/2306759",
+        "https://www.nps.gov/articles/000/lava-flow-forms.htm",
+        "https://www.nps.gov/media/photo/gallery-item.htm?gid=F2FD4A53-155D-4519-3E3C06434EE2AC18&id=005b9ae6-8ffa-4a3d-9d94-321708f950c7"
+      ],
+      "checks": [
+        "Compare small curved folds and fractures in the mapped pāhoehoe near the two paved-trail viewpoints.",
+        "Keep the material fixed during a 7.2 m advance. Compare coherent lava, fractured areas, and nearby cinder deposits at stand distance."
+      ],
+      "evidence_gaps": [
+        "The first pose follows the mapped trail about two metres from the photo point. The paired views use an oblique pitch to expose the near field. The landscape camera uses the second geotag with estimated orientation.",
+        "The geology polygons resolve flow types at 1:24,000. Folds and surface joints are procedural. Their dimensions use published centimetre-scale ranges. Meter-scale fractures and rafted monoliths are separate features."
+      ]
+    },
+    {
+      "id": "mn-saikhan-bulgan-forest-steppe-road",
+      "continent": "Asia",
+      "name": "Saikhan approach road, Bulgan",
+      "stratum": "Grazed open forest-steppe slopes in Bulgan with parallel unpaved road alignments",
+      "latitude": 48.73495,
+      "longitude": 102.714697,
+      "partition": "development",
+      "capture": "development/saikhan.json",
+      "views": [
+        "Saikhan-PhotoStation",
+        "Saikhan-Track",
+        "Saikhan-TrackStep"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-07-29",
+          "url": "https://commons.wikimedia.org/wiki/File:Dirt_Road_in_Mongolia.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Dirt_Road_in_Mongolia.JPG",
+          "sha256": "ab7864beef721c1beae36aac3d3621da125bcc32bdc004f17f2ce307095c39d7",
+          "camera": {
+            "latitude": 48.73495,
+            "longitude": 102.714697
+          },
+          "use": "Römert’s south-west-facing photograph shows the open rolling grass slopes, extensive exposed earth, irregular grass between and alongside wheel lanes, and parallel routes."
+        }
+      ],
+      "habitat_references": [
+        "https://www.fao.org/4/y8344e/y8344e0e.htm",
+        "https://doi.org/10.1186/2041-7136-2-23",
+        "https://jornada.nmsu.edu/files/National%20Report%20of%20Rangeland%20Health%20of%20Mongolia_2018.pdf"
+      ],
+      "checks": [
+        "Compare the broad open grassland and relative height of the slopes from the photo metadata station.",
+        "Follow the mapped unpaved road forward by 7.2 m to check grass persistence and the transition from native exposed soil to pasture.",
+        "Distinguish the condition of the current mapped alignment from the parallel wheel paths visible in the 2015 photograph."
+      ],
+      "evidence_gaps": [
+        "The photo geotag is 27.5 m from the nearest mapped centreline in the pinned 2026 snapshot. The two road cameras use the nearest line and its tangent. Pitch and eye height are estimates. The original time is interpreted as local summer time.",
+        "The snapshot supplies two parallel road lines and the photo shows additional close wheel paths. Zooms 14–16 returned missing terrain for the checked tiles, so these scenes use the base DEM. Neither the small ruts nor the individual grass patches are present in the terrain source."
+      ]
+    },
+    {
+      "id": "tn-korbous-cap-bon-maquis",
+      "continent": "Africa",
+      "name": "Jebel Korbous, Cap Bon",
+      "stratum": "North African Mediterranean coastal slope with evergreen maquis and rock outcrops",
+      "latitude": 36.813098,
+      "longitude": 10.565295,
+      "partition": "development",
+      "capture": "development/korbous.json",
+      "views": [
+        "Korbous-Coast",
+        "Korbous-Slope",
+        "Korbous-SlopeStep"
+      ],
+      "reference_photos": [
+        {
+          "date": "2022-10-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Korbous_tunisia.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/61/Korbous_tunisia.jpg",
+          "sha256": "747d4a172513b7ebc3f4b86f9da6cdf0f627d85d297f6c22108b085aca35d52f",
+          "camera": {
+            "latitude": 36.813098,
+            "longitude": 10.565295
+          },
+          "use": "Compare scattered evergreen bushes and taller coastal trees on the rocky verge."
+        },
+        {
+          "date": "2009-05-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Jebel_Korbous.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/53/Jebel_Korbous.jpg",
+          "sha256": "69345a02cf1233a5c3c3e71e3a7e949f72d5c7847098ce4c9106c3ad68c9ffcf",
+          "use": "Compare irregular rounded evergreen crowns, exposed boulders and cover across opposing slopes."
+        }
+      ],
+      "habitat_references": [
+        "https://www.cbd.int/doc/nr/nr-06/tn-nr-06-fr.pdf",
+        "https://forumibnkhaldoun.org/wp-content/uploads/2023/10/Les-Montagnes-de-Tunisie-Pub.pdf",
+        "https://comptes-rendus.academie-sciences.fr/biologies/articles/fr/10.1016/j.crvi.2009.12.014/"
+      ],
+      "checks": [
+        "Compare small broad evergreen leaves and irregular low woody crowns against the dated hillside photograph.",
+        "Check the country road margin and vegetation placement across a 7.2 m advance.",
+        "Distinguish mapped open shrubland, mixed low woody cover, taller woodland and exposed substrate."
+      ],
+      "evidence_gaps": [
+        "The coastal camera is 3.05 m from the photograph's geotag on the solved road. Heading and eye orientation are estimates. The photo's reported altitude differs from the fitted road and the horizontal crop is a comparison view.",
+        "The hillside photo shows the local plant community and has no geodetic camera position. The uphill cameras are an independent view of the same coastal massif.",
+        "Regional flora references describe possible assemblages and give no count or position for individual shrubs in the capture."
+      ]
+    },
+    {
+      "id": "my-danum-valley-lowland-rainforest",
+      "continent": "Asia",
+      "name": "Danum Valley Conservation Area",
+      "stratum": "Bornean lowland dipterocarp forest with patchy broad-leaved understory",
+      "latitude": 4.965441232284821,
+      "longitude": 117.79739046943172,
+      "partition": "development",
+      "capture": "development/danum.json",
+      "views": [
+        "Danum-ForestTrail",
+        "Danum-ForestTrailStep",
+        "Danum-Understory",
+        "Danum-Crown"
+      ],
+      "walk": "Danum-ForestWalk",
+      "reference_photos": [
+        {
+          "date": "2014-03-21",
+          "url": "https://commons.wikimedia.org/wiki/File:Dipterocarp_Forest_at_Danum_Valley_%2813997742647%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/35/Dipterocarp_Forest_at_Danum_Valley_%2813997742647%29.jpg",
+          "sha256": "a24eeacb4622ae6a12272c021ca9eb0963d47cb01169b215864b026b97147a41",
+          "author": "Mike Prince",
+          "license": "CC BY 2.0",
+          "use": "Compare the overlapping crown layers, climbers and emergent trees of the valley forest."
+        },
+        {
+          "date": "2014-03-21",
+          "url": "https://commons.wikimedia.org/wiki/File:Dipterocarp_Forest_at_Danum_Valley_%2814181741692%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4d/Dipterocarp_Forest_at_Danum_Valley_%2814181741692%29.jpg",
+          "sha256": "05897da8f35d713221b9152ca837d40c7e5833ab8574e392729a4e3d71696dfc",
+          "author": "Mike Prince",
+          "license": "CC BY 2.0",
+          "use": "Compare the irregular heights and separation of emergent crowns above the forest layer near the field centre."
+        },
+        {
+          "date": "2014-03-21",
+          "url": "https://commons.wikimedia.org/wiki/File:Dipterocarp_Forest_at_Danum_Valley_(13997697638).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Dipterocarp_Forest_at_Danum_Valley_%2813997697638%29.jpg",
+          "sha256": "debef44de089241095a845e6b7fd9da75b2f90a58a0394368dcfc71fe5c1e934",
+          "author": "Mike Prince",
+          "license": "CC BY 2.0",
+          "use": "Compare tall pale boles, uneven trunk ages, climbing plants and the light openings above the forest floor."
+        }
+      ],
+      "habitat_references": [
+        "https://www.searrp.org/location/",
+        "https://pubmed.ncbi.nlm.nih.gov/11605620/",
+        "https://www.nature.com/articles/s43247-022-00564-w",
+        "https://www.verticalgardenpatrickblanc.com/patrick-blanc/portraits?page=23",
+        "https://www.verticalgardenpatrickblanc.com/node/25482?page=6",
+        "https://doi.org/10.1111/1365-2664.13895"
+      ],
+      "checks": [
+        "Compare low herb patches, broad sedge fans, and raised drooping leaves against the July 2022 Danum field photographs.",
+        "Check full crown clearance on the fitted unpaved forest path and secure footing across the 7.2 m walk.",
+        "Compare the spread of broad-leaved forms and the low vegetation gaps from the trail and an oblique look into the forest floor.",
+        "Compare bole clearance, plate-like roots and tall upper crown layers against the interior forest photo and the regional forest inventory."
+      ],
+      "evidence_gaps": [
+        "The photographs constrain forest structure and understory growth forms in the same named conservation area. The exact camera coordinates are unavailable. The fitted trail cameras use a mapped section of the field centre trail grid.",
+        "The scene time uses the reported 17:07 local photo time with a UTC+8 offset and an approximate cloud preset. Individual plants and their positions are procedural.",
+        "The sampled herb forms represent local functional groups. The streambank photos include larger Alocasia beyond the scale of the trail recipe."
+      ]
+    },
+    {
+      "id": "pe-lachay-fog-oasis",
+      "continent": "South America",
+      "name": "Reserva Nacional de Lachay",
+      "stratum": "Seasonal fog-fed herb cover, sparse woody forms and exposed ground in the Peruvian coastal desert",
+      "latitude": -11.36013171,
+      "longitude": -77.36598512,
+      "partition": "development",
+      "capture": "development/lachay.json",
+      "views": [
+        "Lachay-LomasTrail",
+        "Lachay-ValleyTrack",
+        "Lachay-LomasDry"
+      ],
+      "walk": "Lachay-LomasTrail-Walk",
+      "reference_photos": [
+        {
+          "date": "2021-09-12",
+          "url": "https://commons.wikimedia.org/wiki/File:Lomas_de_Lachay_vista_panoramica.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/28/Lomas_de_Lachay_vista_panoramica.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "afab806215a631e3ebc1db66886f0f9a9136cbc09a258a3ad5260490e443d9f8",
+          "author": "José Manuel Pacuri Sullón",
+          "license": "CC BY-SA 4.0",
+          "use": "Wet-season hillside cover, exposed rocks and low cloud near the walking circuits."
+        },
+      {
+        "date": "2021-09-12",
+        "url": "https://commons.wikimedia.org/wiki/File:Camino_Lomas_de_Lachay.jpg",
+        "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/62/Camino_Lomas_de_Lachay.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+        "sha256": "77fd51b91741ddc8e060c703f11a0bba99b8aa645bf62b5af6fd238a16c8b152",
+        "author": "José Manuel Pacuri Sullón",
+        "license": "CC BY-SA 4.0",
+        "use": "Compacted foot tread and irregular live plant cover at the wet-season trail edge."
+      },
+        {
+          "date": "2018-04-07",
+          "url": "https://commons.wikimedia.org/wiki/File:Echinopsis_pachanoi_5.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4a/Echinopsis_pachanoi_5.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "93796fe6b07ccb65fa3d949c9757335e20bb272d1933a135f3e18d3c2ff3e067",
+          "author": "Annika Lindqvist",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": -11.360591,
+            "longitude": -77.366656
+          },
+          "use": "Local columnar growth form and dry mineral ground in April."
+        }
+      ],
+      "habitat_references": [
+        "https://visitaareasnaturales.sernanp.gob.pe/anps/reserva-nacional-de-lachay/",
+        "https://www.gob.pe/institucion/sernanp/noticias/78122-sernanp-empezo-la-temporada-de-lomas-en-la-reserva-nacional-de-lachay",
+        "https://doi.org/10.1371/journal.pone.0190572",
+        "https://repositorio.serfor.gob.pe/handle/SERFOR/484"
+      ],
+      "checks": [
+        "Compare September herb cover and fog against the photographed hills and retain open substrate at the verge.",
+        "Keep tread, disturbed track margin and living cover distinct during the trail walk.",
+        "Compare the February control from the same footpath against the humid-season herb layer and the February plots."
+      ],
+      "evidence_gaps": [
+        "The panorama and the trail photograph have no camera coordinates. The early-season cactus photograph constrains local form and substrate at a different season.",
+        "The September scenario uses an overcast preset and the February control uses a clear preset. Fog depth, flower timing and species abundance are unsurveyed at the camera stations.",
+        "The plot envelope supports a local interpolation of community structure. The retained woody cover and the exact extent of individual plants are inferred."
+      ]
+    },
+    {
+      "id": "pe-paracas-la-mina-headland",
+      "continent": "South America",
+      "name": "Paracas, Playa La Mina",
+      "stratum": "Sparsely vegetated desert headland and dry tracks above stratified coastal rock, sand and Pacific water",
+      "latitude": -13.90739332,
+      "longitude": -76.31802831,
+      "partition": "development",
+      "capture": "development/paracas.json",
+      "views": [
+        "Paracas-LaMinaHeadland",
+        "Paracas-LaMinaTrack",
+        "Paracas-LaMinaOutcrop"
+      ],
+      "walk": "Paracas-LaMinaHeadland-Walk",
+      "reference_photos": [
+        {
+          "date": "2025-11-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Playa_de_la_Mina,_Paracas,_Per%C3%BA.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/10/Playa_de_la_Mina%2C_Paracas%2C_Per%C3%BA.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "f8b62461e83ced0f59bae562f19b8f525712dbe09f8fe62586dcd2f0583e2816",
+          "author": "Charlesdarling",
+          "license": "CC0",
+          "use": "Light beach sediments, dark outcropping slabs and shallow water visible from shore."
+        },
+        {
+          "date": "2021-07-30",
+          "url": "https://commons.wikimedia.org/wiki/File:Cueva_playa_La_Mina_-_Paracas_(Per%C3%BA).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/71/Cueva_playa_La_Mina_-_Paracas_%28Per%C3%BA%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "498395725eac66c7692af3efc3991f38cf2a2fdccb06f3e517954ccc7f8bc6b9",
+          "author": "GraceAlison",
+          "license": "CC BY-SA 4.0",
+          "use": "Exposed rocky shore, sand pockets and contrasting submerged substrate near the named beach."
+        }
+      ],
+      "habitat_references": [
+        "https://visitaareasnaturales.sernanp.gob.pe/anps/reserva-nacional-de-paracas/",
+        "https://consultasenlinea.mincetur.gob.pe/fichaInventario/index.aspx?cod_Ficha=11262",
+        "https://tramite.sernanp.gob.pe/upload/2023/013364/00000021_1694036283069.pdf#page=6",
+        "https://reservanacionalparacas.wordpress.com/2017/12/29/primera-entrada-del-blog/"
+      ],
+      "checks": [
+        "Keep the headland largely bare and compare the loose material and wear in the unsealed track with the surrounding mineral ground.",
+        "Compare the salt-bound access, sandy shoulder and compacted sand parking aisle to the field photos.",
+        "Compare the distinction between cliff, beach and submerged color from terrain-supported viewpoints.",
+        "Check the inclined bedding and exposed rock to loose sand transition from the road above the bay."
+      ],
+      "evidence_gaps": [
+        "The photographs are qualitative references around the beach, below the virtual cameras. The cave requires finer shoreline geometry.",
+        "No surveyed bed, acquisition tide or coincident wave observation is available. The submerged appearance is judged from above water."
+      ]
+    },
+    {
+      "id": "ar-tierra-del-fuego-zaratiegui",
+      "continent": "South America",
+      "name": "Ensenada Zaratiegui, Tierra del Fuego",
+      "stratum": "Subantarctic coastal forest and pebbly, rock-strewn shore on the Beagle Channel",
+      "latitude": -54.84677075,
+      "longitude": -68.48369159,
+      "partition": "development",
+      "capture": "development/zaratiegui.json",
+      "views": [
+        "Zaratiegui-CoastalTrail",
+        "Zaratiegui-ForestEdge"
+      ],
+      "walk": "Zaratiegui-CoastalTrail-Walk",
+      "reference_photos": [
+        {
+          "date": "2015-01-06",
+          "url": "https://commons.wikimedia.org/wiki/File:Ensenada_Zaratiegui_trail_view,_National_Park_Tierra_del_Fuego,_Argentina.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/c1/Ensenada_Zaratiegui_trail_view%2C_National_Park_Tierra_del_Fuego%2C_Argentina.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "50df919878102dc0326280fe92a9f79b7d7a269d781845b4c6eef15f2c29d632",
+          "author": "Anabela Plos",
+          "license": "CC BY-SA 4.0",
+          "use": "Continuous broadleaf forest margin above rock shelves and pebbles."
+        },
+        {
+          "date": "2015-01-06",
+          "url": "https://commons.wikimedia.org/wiki/File:Ensenada_Zaratiegui_trail_beach,_National_Park_Tierra_del_Fuego,_Argentina.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/2b/Ensenada_Zaratiegui_trail_beach%2C_National_Park_Tierra_del_Fuego%2C_Argentina.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "e7c531c3873b7d12add2e45066aba8156203ccb961f5387e0c44105d9a482ce3",
+          "author": "Anabela Plos",
+          "license": "CC BY-SA 4.0",
+          "use": "Irregular trunks, open pockets, coastal soil and the curved pebbly strand."
+        }
+      ],
+      "habitat_references": [
+        "https://www.argentina.gob.ar/parquesnacionales/patagonia-austral/parque-nacional-tierra-del-fuego/ficha-del-area-protegida",
+        "https://www.argentina.gob.ar/parquesnacionales/patagonia-austral/parque-nacional-tierra-del-fuego/actividades"
+      ],
+      "checks": [
+        "Compare low crowns, irregular stem profiles and the transition from forest floor to exposed shore.",
+        "Check foot clearance and uninterrupted terrain support along the sloping coastal trail."
+      ],
+      "evidence_gaps": [
+        "The photos are attributed to the local trail and beach. Their camera poses and times of day are unavailable.",
+        "WorldCover classifies the ForestEdge camera cell as water. The mapped shoreline and solved footpath place the camera on land.",
+        "The protected-area inventory gives regional species. Local species proportions, beach grain-size distribution and tidal wetting are unresolved."
+      ]
+    },
+    {
+      "id": "at-nordkette-seegrube-goetheweg",
+      "continent": "Europe",
+      "name": "Seegrube and Goetheweg, Nordkette",
+      "stratum": "Northern Limestone Alps treeline mosaic, dwarf shrub hollow, alpine turf and active limestone scree",
+      "latitude": 47.3153703,
+      "longitude": 11.4025262,
+      "partition": "development",
+      "capture": "development/nordkette.json",
+      "views": [
+        "Nordkette-Goetheweg",
+        "Nordkette-InnValley",
+        "Nordkette-Seegrube",
+        "Nordkette-SeegrubeDaylight",
+        "Nordkette-ShrubHollow"
+      ],
+      "walk": "Nordkette-Goetheweg-Walk",
+      "reference_photos": [
+        {
+          "date": "2023-09-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Innsbruck_seen_from_Goetheweg_LSG_Nordkette_2023-09-25_01.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/65/Innsbruck_seen_from_Goetheweg_LSG_Nordkette_2023-09-25_01.jpg",
+          "sha256": "0bcd8f2834131e01b091bcbe46c08c25a6892d709594a78f1690aaa981453d12",
+          "author": "Leonhard Lenz",
+          "license": "CC0 1.0",
+          "use": "Pale fractured limestone and turf on the opposite sides of the gully, loose clasts beside the viewpoint, and the Inn Valley silhouette.",
+          "camera": {
+            "latitude": 47.315376,
+            "longitude": 11.402524,
+            "utc": "2023-09-25T15:50:04Z"
+          }
+        },
+        {
+          "date": "2023-09-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Station_Seegrube_Innsbruck_2023-09-25_01.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/33/Station_Seegrube_Innsbruck_2023-09-25_01.jpg",
+          "sha256": "dab914b67b0b1fc50197a88cb589b5100a542fd134db875e867c1a82717aaf3d",
+          "author": "Leonhard Lenz",
+          "license": "CC0 1.0",
+          "use": "Breakup of late-season alpine turf by shallow exposed limestone, scree and low conifer patches at the treeline.",
+          "camera": {
+            "latitude": 47.309366,
+            "longitude": 11.388595,
+            "utc": "2023-09-25T17:09:45Z"
+          }
+        },
+        {
+          "date": "2012-08-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Goetheweg_Nordkette_2.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Goetheweg_Nordkette_2.jpg",
+          "sha256": "439a242829092f58aa6d1f64d767fe78d0b783d0dbf061874a78560a94ef79fa",
+          "author": "Tirolerbergwelten",
+          "license": "CC BY-SA 4.0",
+          "use": "Angular limestone clasts and the narrow irregular tread of the Goetheweg cut into turf and bedrock."
+        }
+      ],
+      "habitat_references": [
+        "https://www.karwendel.org/wp-content/uploads/2025/02/landschaftsschutzgebiet-nordkette.pdf",
+        "https://www.natura.museum/wp-content/uploads/2020/05/GeoAlp_013_0215-0228.pdf",
+        "https://dafne.at/content/report_release/22edb5ce-3891-43a9-9f84-5be35ae32848_1.pdf"
+      ],
+      "terrain_reference": {
+        "dataset": "https://www.data.gv.at/datasets/0454f5f3-1d8c-464e-847d-541901eb021a",
+        "url": "https://gis.tirol.gv.at/arcgis/services/Service_Public/terrain/MapServer/WCSServer?service=WCS&request=GetCoverage&version=1.0.0&coverage=Gelaendemodell_50cm_M28&CRS=EPSG:31254&BBOX=79200,241000,81150,242650&RESX=0.5&RESY=0.5&FORMAT=GeoTIFF",
+        "sha256": "da920628be231d28d3af19e2f5b212aea8b1f49a1186b12fbc6c1e7d5f7c8c6f",
+        "license": "CC BY 4.0",
+        "attribution": "Land Tirol, Abteilung Geoinformation"
+      },
+      "forest_reference": {
+        "dataset": "https://www.datahub.tirol/leistungen/datenkatalog&genericpageid=4340",
+        "url": "https://services3.arcgis.com/hG7UfxX49PQ8XkXh/arcgis/rest/services/Waldflaeche/FeatureServer/0/query?f=geojson&where=1%3D1&geometry=11.377,47.299,11.407,47.321&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=OBJECTID,OBJEKT,OBJEKTBEZEICHNUNG,STAND,ERFASSUNGSMASSSTAB&geometryPrecision=7&orderByFields=OBJECTID",
+        "sha256": "7dfe41406bbeb489b55a26b9e3877382d3568d2de7d69ddd41058debb7d0744c",
+        "date": "2026-02-19",
+        "license": "CC BY 4.0",
+        "attribution": "Land Tirol, Abteilung Forstorganisation",
+        "mapping_scale": 1000,
+        "features": {
+          "Hochwald": 15,
+          "Forstliche Strauchflächen - rechtlich Wald": 44
+        }
+      },
+      "checks": [
+        "Show an irregular transition between alpine turf, exposed fractured limestone and detached angular clasts.",
+        "Preserve continuous foot support on the Goetheweg with trail fines grading into the adjacent rock and vegetation.",
+        "Compare low Pinus mugo and Rhododendron hirsutum habitat against the surveyed elevation bands and sheltered hollow, keeping steep exposed faces sparse."
+      ],
+      "evidence_gaps": [
+        "The dated geotags and GPS times are recorded. Camera orientations and cropped fields of view are estimated. The 2012 path photo has no agreed pose.",
+        "The 2002–2003 survey describes dwarf shrub cover and a local soil profile. Its published coordinates land at 1805.7 m in the independent DGM, above the reported 1770–1780 m band. The capture uses the stated coordinates and treats the field measurements as a nearby habitat reference.",
+        "The Tirol forest register groups mountain pine and green alder as forestry shrubland. It does not give the species per polygon or survey dwarf shrubs.",
+        "The Tirol DGM is sampled independently in Austrian heights (EPSG:5778). The render uses Mapterhorn and follows the solved surfaces."
+      ]
+    },
+    {
+      "id": "ar-quetrihue-arrayanes-forest",
+      "continent": "South America",
+      "name": "Bosque de Arrayanes, Quetrihué",
+      "stratum": "Cinnamon-barked Luma apiculata woodland and adjacent forest at the Nahuel Huapi lakeshore",
+      "latitude": -40.85583682,
+      "longitude": -71.61357951,
+      "partition": "development",
+      "capture": "development/arrayanes.json",
+      "views": [
+        "Arrayanes-ForestTrail",
+        "Arrayanes-LakeEdge"
+      ],
+      "walk": "Arrayanes-ForestTrail-Walk",
+      "reference_photos": [
+        {
+          "date": "2011-01-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Pasarela_en_bosque_de_arrayanes.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/82/Pasarela_en_bosque_de_arrayanes.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "881cf54b982d08b65968dddfb7143a70189c9a94f16d28020b6c09e1c543a5a5",
+          "author": "Alexrebolledo",
+          "license": "CC BY-SA 3.0",
+          "use": "Twisted boles and wood boardwalk inside the managed grove."
+        },
+        {
+          "date": "2007-02-04",
+          "url": "https://commons.wikimedia.org/wiki/File:Parque_Nacional_Los_Arrayanes.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/bb/Parque_Nacional_Los_Arrayanes.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "sha256": "4dea1d83eca06cf63caffdc677104bb1eb07ea916973d8ebc03bb4a921f31e0a",
+          "author": "Alfonso",
+          "license": "CC BY-SA 3.0",
+          "use": "Multi-stem arching forms, smooth peeling cinnamon bark and broadleaf understory."
+        }
+      ],
+      "habitat_references": [
+        "https://www.argentina.gob.ar/jefatura/turismo/viaja-por-argentina/caminar-entre-los-arrayanes",
+        "https://www.argentina.gob.ar/parquesnacionales/regionpatagonia/parque-nacional-nahuel-huapi/actividades"
+      ],
+      "checks": [
+        "Compare curved stem silhouettes, bark and understory at the edge of the grove and along the walking route.",
+        "Keep the walking clearance continuous and compare the forest-to-lake transition."
+      ],
+      "evidence_gaps": [
+        "Photos describe the grove without reliable camera poses. The virtual cameras sit on mapped at-grade access trails.",
+        "No plot inventory fixes exact tree ages or positions. The mapped deck network is outside the walk used for this capture."
       ]
     }
   ]

@@ -1,0 +1,139 @@
+{
+  "seed": 2083,
+  "source_snapshot": "20260927_080001_pt",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "utc": "2017-06-15T12:22:13Z",
+  "weather": "broken-cloud",
+  "source_pins": "gros-morne-tablelands-sources.json",
+  "terrain_detail_tiles": [
+    [
+      17,
+      44432,
+      44751
+    ],
+    [
+      17,
+      44432,
+      44752
+    ],
+    [
+      17,
+      44432,
+      44753
+    ],
+    [
+      17,
+      44432,
+      44754
+    ],
+    [
+      17,
+      44433,
+      44751
+    ],
+    [
+      17,
+      44433,
+      44752
+    ],
+    [
+      17,
+      44433,
+      44753
+    ],
+    [
+      17,
+      44433,
+      44754
+    ],
+    [
+      17,
+      44434,
+      44751
+    ],
+    [
+      17,
+      44434,
+      44752
+    ],
+    [
+      17,
+      44434,
+      44753
+    ],
+    [
+      17,
+      44434,
+      44754
+    ],
+    [
+      17,
+      44435,
+      44751
+    ],
+    [
+      17,
+      44435,
+      44752
+    ],
+    [
+      17,
+      44435,
+      44753
+    ],
+    [
+      17,
+      44435,
+      44754
+    ],
+    [
+      17,
+      44436,
+      44751
+    ],
+    [
+      17,
+      44436,
+      44752
+    ],
+    [
+      17,
+      44436,
+      44753
+    ],
+    [
+      17,
+      44436,
+      44754
+    ]
+  ],
+  "places": [
+    {
+      "id": "Tablelands-BoulderField",
+      "latitude": 49.465919,
+      "longitude": -57.957017,
+      "heading_deg": 339.55,
+      "pitch_deg": -10.0,
+      "support": "ground"
+    },
+    {
+      "id": "Tablelands-Trail",
+      "latitude": 49.46589537,
+      "longitude": -57.95735589,
+      "heading_deg": 220.8,
+      "pitch_deg": -7.0,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Tablelands-TrailWalk": {
+      "origin": "Tablelands-Trail",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

@@ -5,6 +5,39 @@ from itertools import pairwise
 import numpy as np
 import shapely
 
+# Each pattern splits the selected AB, BC and CA edges of an ordered triangle.
+EDGE_SPLITS = (
+    ((0, 1, 2),),
+    ((0, 3, 2), (3, 1, 2)),
+    ((0, 1, 4), (0, 4, 2)),
+    ((3, 1, 4), (0, 3, 2), (3, 4, 2)),
+    ((0, 1, 5), (5, 1, 2)),
+    ((0, 3, 5), (3, 1, 2), (3, 2, 5)),
+    ((5, 4, 2), (0, 1, 4), (0, 4, 5)),
+    ((0, 3, 5), (3, 1, 4), (5, 4, 2), (3, 4, 5)),
+)
+
+
+def split_edges(vertices, faces, active):
+    """Bisect marked edges, sharing each new midpoint with adjacent faces."""
+    edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]], axis=-1)
+    length = len(vertices)
+    ids = edges[..., 0].astype(np.int64) * length + edges[..., 1]
+    split = np.unique(ids[active])
+    if not len(split):
+        return vertices, faces
+    lookup = np.searchsorted(split, ids)
+    present = split[np.minimum(lookup, len(split) - 1)] == ids
+    nodes = np.column_stack((faces, length + lookup))
+    state = present @ [1, 2, 4]
+    panels = [
+        nodes[state == mask][:, pattern].reshape(-1, 3)
+        for mask, pattern in enumerate(EDGE_SPLITS)
+    ]
+    edge_vertices = np.column_stack(divmod(split, length))
+    midpoints = vertices[edge_vertices].mean(axis=1)
+    return np.vstack((vertices, midpoints)), np.concatenate(panels)
+
 
 def _interface_candidates(tree, vertices, tolerance, maximum):
     if maximum is None:

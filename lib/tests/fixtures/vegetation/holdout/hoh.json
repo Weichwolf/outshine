@@ -1,0 +1,38 @@
+{
+  "seed": 2083,
+  "weather": "overcast",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2024-09-22T22:44:38Z",
+  "places": [
+    {
+      "id": "Hoh-Trail",
+      "latitude": 47.86066628,
+      "longitude": -123.93380697,
+      "heading_deg": 98,
+      "pitch_deg": -5,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Hoh-Stand",
+      "latitude": 47.86262192,
+      "longitude": -123.93416969,
+      "heading_deg": 29,
+      "pitch_deg": -7,
+      "support": "unpaved path",
+      "utc": "2018-06-10T17:20:02Z"
+    }
+  ],
+  "source_pins": "hoh-sources.json",
+  "walks": {
+    "Hoh-Walk": {
+      "origin": "Hoh-Trail",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

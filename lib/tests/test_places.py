@@ -19,6 +19,7 @@ from outshine.places import (
     receipt_bytes,
     tile_geography,
 )
+from outshine.places.esri_elevation import EsriElevation, reconcile_elevation_nodes
 from outshine.places.height import ElevationDetail
 from outshine.terrain.horizon import horizon_heights
 from PIL import Image
@@ -117,6 +118,45 @@ class PlaceCameraTests(unittest.TestCase):
 
 
 class PlaceHeightTests(unittest.TestCase):
+    def test_esri_detail_interpolates_shared_nodes_and_preserves_coarse_holes(self):
+        with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
+            coarse = stored(root, np.full((2, 2), 10), name="coarse")
+            west = stored(root, np.full((2, 2), 26), (2, 1, 1), "west")
+            east = stored(root, np.full((2, 2), 30), (2, 2, 1), "east")
+            left = np.full((257, 257), 26.0)
+            left[:, 127:130] = np.nan
+            right = np.full((257, 257), 30.0)
+            with patch(
+                "outshine.places.esri_elevation.decode_elevation_nodes",
+                side_effect=(left, right),
+            ):
+                detail = EsriElevation([west, east])
+            elevations = Elevation(
+                [coarse], detail=ElevationDetail([west, east], dem=detail)
+            )
+            longitudes = [-90, -60, -45, -1e-8, 0, 1e-8, 45, 90]
+            heights, zooms = elevations.sample_with_zoom(40, longitudes)
+            np.testing.assert_allclose(heights, [10, 26, 10, 28, 28, 28, 30, 10])
+            np.testing.assert_array_equal(zooms, [0, 2, 0, 2, 2, 2, 2, 0])
+
+    def test_esri_nodes_use_all_valid_inputs_on_a_four_tile_corner(self):
+        tiles = {
+            (2, 1, 1): np.full((2, 2), 100.0),
+            (2, 2, 1): np.full((2, 2), np.nan),
+            (2, 1, 2): np.full((2, 2), 104.0),
+            (2, 2, 2): np.full((2, 2), 108.0),
+        }
+        stitched = reconcile_elevation_nodes(tiles)
+        np.testing.assert_array_equal(
+            [
+                stitched[2, 1, 1][-1, -1],
+                stitched[2, 1, 2][0, -1],
+                stitched[2, 2, 1][-1, 0],
+                stitched[2, 2, 2][0, 0],
+            ],
+            [104, 104, 104, 104],
+        )
+
     def test_detail_blends_only_at_the_edge_of_retained_tiles(self):
         with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
             coarse = stored(root, np.full((2, 2), 10), name="coarse")

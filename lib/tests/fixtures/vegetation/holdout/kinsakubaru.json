@@ -1,0 +1,27 @@
+{
+  "seed": 2083,
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2007-09-15T05:00:00Z",
+  "places": [
+    {
+      "id": "Kinsakubaru-FernVerge",
+      "latitude": 28.3480088,
+      "longitude": 129.45243661,
+      "heading_deg": 250,
+      "pitch_deg": -6,
+      "support": "unpaved road"
+    },
+    {
+      "id": "Kinsakubaru-Canopy",
+      "latitude": 28.34803923,
+      "longitude": 129.45253267,
+      "heading_deg": 61,
+      "pitch_deg": 4,
+      "support": "unpaved road"
+    }
+  ],
+  "source_pins": "kinsakubaru-sources.json"
+}

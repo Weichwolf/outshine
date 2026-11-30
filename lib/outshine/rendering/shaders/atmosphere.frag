@@ -124,8 +124,12 @@ void main() {
     }
     vec3 light = useSkyArchive ? archivedSky(skyArchive, dir) :
         applySkyBrightness(rgb * kReferenceSkyScale * solarIrradianceScale + lunarRgb * lunarSkyScale, dir.z);
-    if (solarDiskTransmission > 0. && dir.z > solarHorizon && dot(dir,sun) > cos(sunHalfAngleRad)) {
-      float solidAngle = 4. * OUTSHINE_PI * pow(sin(.5 * sunHalfAngleRad), 2.);
+    vec3 separation = dir - sun;
+    float halfChord = sin(.5 * sunHalfAngleRad);
+    float chordSquared = 4. * halfChord * halfChord;
+    if (solarDiskTransmission > 0. && dir.z > solarHorizon &&
+        dot(separation, separation) < chordSquared) {
+      float solidAngle = OUTSHINE_PI * chordSquared;
       float coordinate = (dir.z - solarProfileCoordinate.x) * solarProfileCoordinate.y +
                          solarProfileCoordinate.z;
       vec3 diskAir = texture(solarProfile, vec2(coordinate, .5)).rgb;

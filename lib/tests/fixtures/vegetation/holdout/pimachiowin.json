@@ -1,0 +1,62 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2024-07-12T18:00:00Z",
+  "places": [
+    {
+      "id": "ArteryLake-GraniteStand",
+      "latitude": 51.33733,
+      "longitude": -95.12581,
+      "heading_deg": 0,
+      "pitch_deg": -10,
+      "support": "ground"
+    },
+    {
+      "id": "ArteryLake-BurnRecovery",
+      "latitude": 51.33680136,
+      "longitude": -95.11690514,
+      "heading_deg": 80,
+      "pitch_deg": -9,
+      "support": "ground"
+    },
+    {
+      "id": "Bloodvein-ArteryOutlet",
+      "latitude": 51.3382,
+      "longitude": -95.1385,
+      "heading_deg": 90,
+      "pitch_deg": -9,
+      "support": "ground"
+    },
+    {
+      "id": "ArteryLake-WestShore",
+      "latitude": 51.33155139,
+      "longitude": -95.12350525,
+      "heading_deg": 270,
+      "pitch_deg": -13,
+      "support": "ground",
+      "utc": "2024-07-13T18:00:00Z"
+    },
+    {
+      "id": "ArteryLake-WestAbove",
+      "latitude": 51.33157333,
+      "longitude": -95.12374664,
+      "heading_deg": 98,
+      "pitch_deg": -12,
+      "water_eye_offset_m": 0.65,
+      "utc": "2024-07-13T18:00:00Z"
+    },
+    {
+      "id": "ArteryLake-WestBelow",
+      "latitude": 51.33157333,
+      "longitude": -95.12374664,
+      "heading_deg": 98,
+      "pitch_deg": -32,
+      "water_eye_offset_m": -0.6,
+      "utc": "2024-07-13T18:00:00Z"
+    }
+  ],
+  "source_pins": "pimachiowin-sources.json"
+}

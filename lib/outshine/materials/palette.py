@@ -1,5 +1,21 @@
 from outshine.buildings.modelling.material_schema import colour, srgb_to_linear
-from outshine.materials.aeolian_sand import SAND_PROFILES
+from outshine.materials.aeolian_sand import (
+    SAND_BED_BLENDS,
+    SAND_BED_MATERIALS,
+    SAND_PARENT_BASES,
+    SAND_PARENT_BLENDS,
+    SAND_PROFILES,
+    SAND_RUT_BASES,
+    SAND_WEAR_MATERIALS,
+    WADI_REGOLITH,
+)
+from outshine.materials.cypress_litter import (
+    CYPRESS_FLOOR_BLENDS,
+    CYPRESS_FLOOR_SURFACES,
+    CYPRESS_LITTER,
+    DAMP_TWIG,
+    WEATHERED_TWIG,
+)
 from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.terrain.bank_cover import GRASS_BANK
@@ -11,16 +27,58 @@ from outshine.terrain.evaporite import (
     EVAPORITE_SURFACES,
     EVAPORITE_TREAD,
 )
-from outshine.terrain.land_cover import PARCEL_SURFACES
-from outshine.terrain.native_tracks import NATIVE_ROAD, NATIVE_TREAD
+from outshine.terrain.forest_roadside import FOREST_ROADSIDE, ROADSIDE_AGGREGATE
+from outshine.terrain.land_cover import (
+    MAQUIS_COVER,
+    MAQUIS_FLOOR,
+    MAQUIS_FLOORS,
+    MAQUIS_SURFACES,
+    PARCEL_SURFACES,
+)
+from outshine.terrain.lava_blocks import LAVA_BLOCK
+from outshine.terrain.limestone_glade import (
+    GLADE_BLENDS,
+    GLADE_SURFACES,
+    LIMESTONE_GLADES,
+)
+from outshine.terrain.mapped_scree import SCREE_BLENDS, SCREE_CLAST, SCREE_SURFACES
+from outshine.terrain.mineral_roads import MINERAL_ROAD_BLENDS, SALT_ROAD, SAND_ACCESS
+from outshine.terrain.native_tracks import (
+    DRY_ROAD_MATERIALS,
+    DRY_TREAD_MATERIALS,
+    NATIVE_ROAD,
+    NATIVE_TREAD,
+)
+from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
 from outshine.terrain.sandstone import (
+    KORBOUS_SANDSTONE_BLOCK,
+    PARACAS_AMBO_DETAIL,
+    PARACAS_YUMAQUE_DETAIL,
     SANDSTONE_BLENDS,
     SANDSTONE_BLOCK,
     SANDSTONE_DETAIL,
-    SANDSTONE_SURFACES,
+    SANDSTONE_RECIPES,
+    SERRA_SANDSTONE_DETAIL,
+    WADI_SANDSTONE_BLOCK,
+    WADI_SANDSTONE_DETAIL,
 )
+from outshine.terrain.volcanic import (
+    BASALT_GROUND,
+    BASALT_TREAD,
+    PAHOEHOE_GROUND,
+    SCORIA_GROUND,
+    SCORIA_TREAD,
+    VOLCANIC_BASES,
+    VOLCANIC_BLENDS,
+)
+from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
-from outshine.water.surveyed_reef import REEF_BED_MATERIAL, REEF_STONE_MATERIAL
+from outshine.water.surveyed_reef import (
+    CARBONATE_REEF_BED,
+    CARBONATE_REEF_STONE,
+    REEF_BED_MATERIAL,
+    REEF_STONE_MATERIAL,
+)
 
 GLASS_IOR = 1.52
 WATER_IOR = 1.333
@@ -51,12 +109,14 @@ SURFACES = {
     "platform tactile": ((0.63, 0.45, 0.052), 0.78),
     "oak bark": ((0.135, 0.098, 0.070), 0.91),
     "beech bark": ((0.158, 0.150, 0.131), 0.84),
+    "borneo broadleaf bark": ((0.246, 0.233, 0.203), 0.81),
     "eucalypt fibrous bark": ((0.169, 0.112, 0.077), 0.93),
     "eucalypt pale bark": ((0.435, 0.419, 0.377), 0.83),
     "woollybutt leaves": ((0.102, 0.198, 0.058), 0.72),
     "stringybark leaves": ((0.124, 0.192, 0.071), 0.79),
     "chestnut bark": ((0.078, 0.071, 0.063), 0.92),
     "spruce bark": ((0.078, 0.054, 0.038), 0.91),
+    f"{REDCEDAR} bark": ((0.132, 0.085, 0.064), 0.91),
     "umbrella thorn bark": ((0.118, 0.102, 0.082), 0.89),
     "umbrella thorn foliage": ((0.105, 0.165, 0.045), 0.74),
     "umbrella thorn shaded foliage": ((0.067, 0.110, 0.034), 0.76),
@@ -71,17 +131,42 @@ SURFACES = {
     "soaptree yucca leaves": ((0.191, 0.256, 0.094), 0.76),
     "soaptree yucca stalk": ((0.164, 0.110, 0.052), 0.89),
     "dune shrub wood": ((0.163, 0.132, 0.094), 0.91),
+    "saxaul bark": ((0.147, 0.112, 0.071), 0.87),
+    "saxaul shoots": ((0.123, 0.150, 0.070), 0.76),
+    "retama bark": ((0.127, 0.094, 0.062), 0.90),
+    "retama shoots": ((0.175, 0.186, 0.092), 0.78),
     "skunkbush leaves": ((0.122, 0.195, 0.073), 0.76),
+    "curatella bark": ((0.254, 0.220, 0.179), 0.92),
+    "curatella leaves": ((0.102, 0.188, 0.048), 0.77),
+    "davilla leaves": ((0.137, 0.213, 0.068), 0.84),
     "frosted mint leaves": ((0.180, 0.225, 0.151), 0.87),
     "saltbush leaves": ((0.221, 0.260, 0.191), 0.89),
     "blackbrush wood": ((0.091, 0.084, 0.075), 0.93),
     "blackbrush leaves": ((0.103, 0.123, 0.074), 0.86),
     "pinyon bark": ((0.126, 0.101, 0.076), 0.93),
     "pinyon needles": ((0.098, 0.144, 0.060), 0.76),
+    "limber pine bark": ((0.150, 0.135, 0.116), 0.91),
+    "limber pine needles": ((0.072, 0.136, 0.063), 0.73),
+    "bald cypress bark": ((0.157, 0.142, 0.128), 0.92),
+    "bald cypress foliage": ((0.118, 0.202, 0.056), 0.72),
+    "wax palm stipe": ((0.515, 0.499, 0.456), 0.75),
+    "wax palm leaf scars": ((0.285, 0.271, 0.238), 0.81),
+    "wax palm rachis": ((0.268, 0.276, 0.149), 0.73),
+    "wax palm pinnae": ((0.137, 0.203, 0.064), 0.61),
+    "kentia palm bark": ((0.218, 0.216, 0.175), 0.82),
+    "kentia palm leaf scars": ((0.276, 0.273, 0.221), 0.79),
+    "kentia palm rachis": ((0.241, 0.295, 0.119), 0.69),
+    "kentia palm pinnae": ((0.108, 0.231, 0.054), 0.53),
+    CYPRESS_LITTER: ((0.052, 0.046, 0.038), 0.88),
+    DAMP_TWIG: ((0.069, 0.051, 0.041), 0.91),
+    WEATHERED_TWIG: ((0.177, 0.143, 0.112), 0.91),
+    "bitterbrush wood": ((0.156, 0.121, 0.096), 0.92),
+    "bitterbrush leaves": ((0.119, 0.163, 0.086), 0.84),
     "muller oak bark": ((0.110, 0.101, 0.085), 0.90),
     "muller oak leaves": ((0.112, 0.154, 0.083), 0.82),
     "foliage": ((0.095, 0.205, 0.044), 0.52),
     "spruce foliage": ((0.049, 0.121, 0.032), 0.60),
+    f"{REDCEDAR} foliage": ((0.063, 0.117, 0.032), 0.64),
     "redwood bark": ((0.172, 0.084, 0.046), 0.88),
     "redwood foliage": ((0.046, 0.112, 0.039), 0.77),
     "redwood fern": ((0.061, 0.163, 0.033), 0.78),
@@ -111,6 +196,14 @@ SURFACES = {
     "grass": ((0.097, 0.145, 0.043), 0.9),
     "grass blades": ((0.083, 0.165, 0.037), 0.86),
     "grass pale blades": ((0.147, 0.201, 0.058), 0.87),
+    "marsh grass blades": ((0.111, 0.164, 0.051), 0.86),
+    "marsh straw blades": ((0.220, 0.187, 0.086), 0.89),
+    "maquis wood": ((0.134, 0.100, 0.065), 0.91),
+    "maquis evergreen leaves": ((0.073, 0.132, 0.041), 0.66),
+    "maquis green grass": ((0.124, 0.166, 0.065), 0.86),
+    "maquis dry grass": ((0.232, 0.199, 0.093), 0.90),
+    MAQUIS_COVER: ((0.067, 0.114, 0.037), 0.89),
+    MAQUIS_FLOOR: ((0.101, 0.146, 0.052), 0.94),
     "savanna grass blades": ((0.123, 0.167, 0.045), 0.86),
     "savanna straw blades": ((0.262, 0.176, 0.061), 0.88),
     "tussock green blades": ((0.126, 0.158, 0.056), 0.86),
@@ -132,12 +225,19 @@ SURFACES = {
     "meadow cream flowers": ((0.68, 0.63, 0.40), 0.70),
     "meadow purple flowers": ((0.34, 0.084, 0.31), 0.69),
     "woodland ferns": ((0.085, 0.195, 0.035), 0.84),
+    "tree fern caudex": ((0.055, 0.044, 0.027), 0.91),
+    "tree fern rachis": ((0.121, 0.084, 0.035), 0.74),
+    "tree fern pinnules": ((0.063, 0.165, 0.025), 0.68),
     "woodland grasses": ((0.127, 0.174, 0.043), 0.89),
     "gyp grama blades": ((0.146, 0.208, 0.065), 0.81),
     "gyp grama straw": ((0.301, 0.232, 0.110), 0.91),
     "alkali sacaton blades": ((0.159, 0.219, 0.079), 0.83),
     "alkali sacaton straw": ((0.344, 0.280, 0.149), 0.90),
     "woodland low leaves": ((0.073, 0.146, 0.030), 0.73),
+    "borneo aroid": ((0.044, 0.141, 0.026), 0.55),
+    "lomas herb leaves": ((0.079, 0.187, 0.032), 0.71),
+    "lomas vine leaves": ((0.050, 0.145, 0.021), 0.62),
+    "borneo forest sedge": ((0.069, 0.169, 0.034), 0.62),
     "bank sedge": ((0.094, 0.195, 0.045), 0.84),
     "reed culms": ((0.164, 0.211, 0.068), 0.85),
     "reed leaves": ((0.097, 0.205, 0.046), 0.78),
@@ -168,12 +268,17 @@ SURFACES = {
     "sapling leaves": ((0.102, 0.199, 0.043), 0.58),
     "regional wood": ((0.044, 0.093, 0.036), 0.89),
     "needle crown": ((0.035, 0.064, 0.025), 0.86),
+    f"{REDCEDAR} crown": ((0.055, 0.088, 0.027), 0.84),
     "regional water": ((0.028, 0.084, 0.095), 0.09),
     BED_MATERIAL: (BED_ALBEDO, 0.92),
     "submerged mixed bed": (BED_ALBEDO, 0.92),
     "submerged bedrock": ((0.233, 0.163, 0.083), 0.87),
+    LIMESTONE_GLADES: ((0.38, 0.364, 0.332), 0.91),
     REEF_BED_MATERIAL: (BED_ALBEDO, 0.92),
     REEF_STONE_MATERIAL: ((0.247, 0.222, 0.217), 0.86),
+    # Heron Reef field spectra 79 (sand) and mean of 76 and 84 (algal cover).
+    CARBONATE_REEF_BED: ((0.823, 0.779, 0.575), 0.92),
+    CARBONATE_REEF_STONE: ((0.268, 0.163, 0.068), 0.86),
     "regional deck": ((0.21, 0.20, 0.18), 0.82),
     "regional roofs": ((0.27, 0.137, 0.09), 0.79),
     "regional walls": ((0.47, 0.39, 0.31), 0.86),
@@ -181,16 +286,23 @@ SURFACES = {
     "weir overflow": ((0.18, 0.225, 0.195), 0.37),
     "distant terrain": ((0.11, 0.16, 0.10), 0.95),
     "ground": ((0.105, 0.073, 0.046), 0.92),
-    NATIVE_TREAD: ((0.125, 0.086, 0.055), 0.88),
     EVAPORITE_GROUND: ((0.174, 0.108, 0.073), 0.94),
     EVAPORITE_TREAD: ((0.204, 0.133, 0.089), 0.90),
     SANDSTONE_DETAIL: ((0.163, 0.102, 0.073), 0.88),
+    SERRA_SANDSTONE_DETAIL: ((0.240, 0.193, 0.156), 0.89),
+    WADI_SANDSTONE_DETAIL: ((0.215, 0.126, 0.091), 0.89),
+    PARACAS_AMBO_DETAIL: ((0.105, 0.102, 0.085), 0.91),
+    PARACAS_YUMAQUE_DETAIL: ((0.205, 0.158, 0.109), 0.91),
+    WADI_REGOLITH: ((0.285, 0.174, 0.112), 0.94),
     SANDSTONE_BLOCK: ((0.179, 0.121, 0.091), 0.92),
+    KORBOUS_SANDSTONE_BLOCK: ((0.278, 0.244, 0.195), 0.89),
+    WADI_SANDSTONE_BLOCK: ((0.240, 0.142, 0.097), 0.90),
     "dry savanna soil": ((0.177, 0.108, 0.060), 0.94),
     "patagonian gravel soil": PATAGONIAN_GRAVEL,
     "patagonian footpath": PATAGONIAN_GRAVEL,
     "mojave gravelly sand": ((0.248, 0.193, 0.133), 0.94),
     "granodiorite rock": ((0.291, 0.252, 0.203), 0.88),
+    "glacial granodiorite block": ((0.183, 0.191, 0.193), 0.90),
     "submerged rock": ((0.267, 0.237, 0.187), 0.86),
     "periphyton": ((0.112, 0.119, 0.048), 0.88),
     "summit granite": ((0.238, 0.234, 0.225), 0.83),
@@ -198,12 +310,14 @@ SURFACES = {
     "alpine myrtle leaves": ((0.091, 0.114, 0.049), 0.65),
     "mojave footpath": ((0.272, 0.213, 0.151), 0.91),
     "forest floor": ((0.098, 0.073, 0.047), 0.91),
+    ROADSIDE_AGGREGATE: ((0.161, 0.122, 0.079), 0.92),
     "unpaved path": ((0.17, 0.135, 0.095), 0.89),
     "unpaved road": ((0.187, 0.140, 0.089), 0.91),
     "savanna unpaved road": ((0.120, 0.058, 0.030), 0.91),
     "patagonian unpaved road": ((0.123, 0.105, 0.079), 0.91),
     "mojave unpaved road": ((0.227, 0.180, 0.130), 0.91),
     "road": ((0.075, 0.08, 0.082), 0.82),
+    SALT_ROAD: ((0.24, 0.218, 0.178), 0.91),
     "pavement paint": ((0.62, 0.61, 0.55), 0.77),
     "platform warning": ((0.65, 0.47, 0.065), 0.81),
     "rail buffer": ((0.55, 0.075, 0.05), 0.56),
@@ -234,23 +348,67 @@ SURFACES = {
         for material, properties in profile.surfaces.items()
     },
 }
-SURFACES.update({mixed: SURFACES[base] for base, mixed in SANDSTONE_SURFACES.items()})
+for _, sandstone_surfaces in SANDSTONE_RECIPES.values():
+    SURFACES.update(
+        {mixed: SURFACES[base] for base, mixed in sandstone_surfaces.items()}
+    )
+SURFACES.update({mixed: SURFACES[base] for mixed, base in SAND_PARENT_BASES.items()})
+for profile in SAND_PROFILES.values():
+    if mixed := SAND_BED_MATERIALS.get(profile.sand):
+        SURFACES[mixed] = SURFACES[BED_MATERIAL]
+        SURFACES[SAND_BED_BLENDS[mixed]] = (profile.wet, 0.88)
 SURFACES.update({mixed: SURFACES[base] for base, mixed in EVAPORITE_SURFACES.items()})
+SURFACES.update({mixed: SURFACES[base] for base, mixed in GLADE_SURFACES.items()})
+SURFACES.update({mixed: SURFACES[base] for base, mixed in CYPRESS_FLOOR_SURFACES.items()})
+SURFACES.update({mixed: SURFACES[base] for base, mixed in SCREE_SURFACES.items()})
+SURFACES[SCREE_CLAST] = SURFACES["scree"]
+SURFACES.update({worn: SURFACES[sand] for sand, worn in SAND_WEAR_MATERIALS.items()})
+SURFACES[SAND_ACCESS] = (tuple(0.97 * c for c in SURFACES["sand"][0]), 0.91)
+SURFACES[FOREST_ROADSIDE] = SURFACES["forest floor"]
 SURFACES[NATIVE_ROAD] = SURFACES["ground"]
+SURFACES[NATIVE_TREAD] = (SURFACES["ground"][0], 0.88)
+for soil, road in DRY_ROAD_MATERIALS.items():
+    SURFACES[road] = SURFACES[DRY_TREAD_MATERIALS[road]] = SURFACES[soil]
+SURFACES.update(dict.fromkeys(TRAIL_BLEND_TARGETS, SURFACES["unpaved path"]))
+SURFACES[SCORIA_GROUND] = SURFACES[SCORIA_TREAD] = ((0.066, 0.052, 0.047), 0.94)
+SURFACES[BASALT_GROUND] = SURFACES[BASALT_TREAD] = ((0.058, 0.050, 0.046), 0.90)
+SURFACES[PAHOEHOE_GROUND] = ((0.062, 0.059, 0.057), 0.81)
+SURFACES[LAVA_BLOCK] = SURFACES[BASALT_GROUND]
+SURFACES.update({mixed: SURFACES[base] for mixed, base in VOLCANIC_BASES.items()})
+SURFACES.update(
+    {mixed: SURFACES[base] for base, mixed in (MAQUIS_SURFACES | MAQUIS_FLOORS).items()}
+)
 SURFACES[GRASS_BANK] = SURFACES["grass"]
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
 METALLIC = {"rail head": 1.0, "conductor rail": 1.0, "stainless steel": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
+BACKFACE_REFLECTANCE["bitterbrush leaves"] = (0.225, 0.252, 0.196)
 BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
+BACKFACE_REFLECTANCE["tree fern pinnules"] = (0.119, 0.221, 0.056)
+BACKFACE_REFLECTANCE["wax palm pinnae"] = (0.305, 0.347, 0.210)
+BACKFACE_REFLECTANCE["kentia palm pinnae"] = (0.163, 0.277, 0.093)
 GROUND_BLENDS = {
+    FOREST_ROADSIDE: ROADSIDE_AGGREGATE,
+    **MINERAL_ROAD_BLENDS,
+    **{rutted: SAND_WEAR_MATERIALS[sand] for rutted, sand in SAND_RUT_BASES.items()},
+    **SAND_PARENT_BLENDS,
+    **SAND_BED_BLENDS,
     **SANDSTONE_BLENDS,
     **EVAPORITE_BLENDS,
+    **GLADE_BLENDS,
+    **CYPRESS_FLOOR_BLENDS,
+    **SCREE_BLENDS,
+    **VOLCANIC_BLENDS,
+    **dict.fromkeys(MAQUIS_SURFACES.values(), MAQUIS_COVER),
+    **dict.fromkeys(MAQUIS_FLOORS.values(), MAQUIS_FLOOR),
     NATIVE_ROAD: NATIVE_TREAD,
+    **DRY_TREAD_MATERIALS,
     EVAPORITE_ROAD: EVAPORITE_TREAD,
     EVAPORITE_PATH: EVAPORITE_TREAD,
     "submerged mixed bed": "submerged bedrock",
     REEF_BED_MATERIAL: REEF_STONE_MATERIAL,
+    CARBONATE_REEF_BED: CARBONATE_REEF_STONE,
     "submerged rock": "periphyton",
     "birch forest footpath": "birch forest floor",
     "sonoran footpath": "sonoran gravelly soil",
@@ -258,6 +416,7 @@ GROUND_BLENDS = {
     "meadow": "forest floor",
     GRASS_BANK: "ground",
     "unpaved path": "forest floor",
+    **TRAIL_BLEND_TARGETS,
     "sidewalk": "ground",
     "unpaved road": "ground",
     "savanna unpaved road": "dry savanna soil",
@@ -267,7 +426,7 @@ GROUND_BLENDS = {
     DRY_CLAY: SAND_PROFILES["namib-dune"].sand,
     **{profile.tread: profile.sand for profile in SAND_PROFILES.values()},
     **{
-        profile.sand: "ground"
+        profile.sand: profile.margin_ground or "ground"
         for profile in SAND_PROFILES.values()
         if profile.transition_m
     },
@@ -276,6 +435,11 @@ GROUND_BLENDS = {
         for profile in SAND_PROFILES.values()
         if profile.transition_m
     },
+}
+LANDSCAPE_BLEND = {
+    NATIVE_ROAD: (-1, 0),
+    **dict.fromkeys(TRAIL_BLEND_TARGETS, (1, 0)),
+    **dict.fromkeys(SCREE_BLENDS, (-1, 1)),
 }
 DIFFUSE_TRANSMISSION = {
     "woollybutt leaves": 0.28,
@@ -292,6 +456,7 @@ DIFFUSE_TRANSMISSION = {
     "redwood fern": 0.31,
     "foliage": 0.32,
     "spruce foliage": 0.17,
+    f"{REDCEDAR} foliage": 0.15,
     "umbrella thorn foliage": 0.30,
     "umbrella thorn shaded foliage": 0.30,
     "joshua tree leaves": 0.16,
@@ -299,13 +464,25 @@ DIFFUSE_TRANSMISSION = {
     "yucca dead leaves": 0.13,
     "soaptree yucca leaves": 0.19,
     "skunkbush leaves": 0.23,
+    "curatella leaves": 0.16,
+    "davilla leaves": 0.19,
     "frosted mint leaves": 0.17,
     "saltbush leaves": 0.16,
     "blackbrush leaves": 0.19,
     "pinyon needles": 0.16,
+    "limber pine needles": 0.16,
+    "bald cypress foliage": 0.19,
+    "wax palm pinnae": 0.22,
+    "kentia palm pinnae": 0.20,
+    "bitterbrush leaves": 0.17,
     "muller oak leaves": 0.13,
     "grass blades": 0.34,
     "grass pale blades": 0.34,
+    "marsh grass blades": 0.31,
+    "marsh straw blades": 0.18,
+    "maquis evergreen leaves": 0.18,
+    "maquis green grass": 0.29,
+    "maquis dry grass": 0.17,
     "savanna grass blades": 0.34,
     "savanna straw blades": 0.19,
     "tussock green blades": 0.32,
@@ -326,8 +503,13 @@ DIFFUSE_TRANSMISSION = {
     "alkali sacaton straw": 0.19,
     "meadow blades": 0.42,
     "woodland ferns": 0.36,
+    "tree fern pinnules": 0.37,
     "woodland grasses": 0.34,
     "woodland low leaves": 0.31,
+    "borneo aroid": 0.35,
+    "lomas herb leaves": 0.28,
+    "lomas vine leaves": 0.34,
+    "borneo forest sedge": 0.34,
     "bank sedge": 0.39,
     "reed leaves": 0.42,
     "milfoil": 0.37,
@@ -347,6 +529,7 @@ DIFFUSE_TRANSMISSION = {
 
 def surface_properties(name):
     base, separator, encoded = name.partition(" #")
+    base = SAND_RUT_BASES.get(base, base)
     rgb, roughness = SURFACES[base]
     if separator:
         rgb = tuple(srgb_to_linear(colour(("#" + encoded,))))

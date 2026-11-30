@@ -4,10 +4,96 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.vegetation.woodland import habitat
+from outshine.vegetation.woodland_prior import atlas_woodland, unmapped_woodland
 from outshine.vegetation.woodland_sites import spaced_sites, woodland_sites
+from shapely.affinity import translate
 
 
 class WoodlandSitesTest(unittest.TestCase):
+    def test_atlas_woodland_preserves_gaps_across_overlapping_windows(self):
+        metres = np.full(2, 120_000.0)
+
+        def land_cells(lat, lon):
+            east, north = lon * metres[0], lat * metres[1]
+            stand = (abs(east) < 50) & (abs(north) < 50)
+            isolated = (abs(east - 75) < 2) & (abs(north - 5) < 2)
+            gap = (abs(east - 15) < 2) & (abs(north - 15) < 2)
+            return np.where((stand | isolated) & ~gap, 10, 0), None
+
+        tiles = ((-0.02, -0.02, 0, 0.02), (0, -0.02, 0.02, 0.02))
+
+        def evidence_windows(bounds, field):
+            self.assertEqual(field, "worldcover")
+            return (
+                tile
+                for tile in tiles
+                if shapely.box(*bounds).intersects(shapely.box(*tile))
+            )
+
+        atlas = SimpleNamespace(
+            land_cells=land_cells, evidence_windows=evidence_windows
+        )
+        source = SimpleNamespace(lon=0, lat=0, metres=metres)
+        first = atlas_woodland(atlas, source, 80)
+        self.assertTrue(first.contains(shapely.Point(-15, 5)))
+        self.assertFalse(first.covers(shapely.Point(15, 15)))
+        self.assertFalse(first.covers(shapely.Point(75, 5)))
+        shifted = SimpleNamespace(lon=17.5 / metres[0], lat=0, metres=metres)
+        second = translate(atlas_woodland(atlas, shifted, 42), xoff=17.5)
+        common = shapely.box(-20, -35, 50, 35)
+        self.assertLess(
+            first.symmetric_difference(second).intersection(common).area, 1e-8
+        )
+
+    def test_atlas_woodland_respects_mapped_cover_water_and_full_road_width(self):
+        grass, rock, settlement, water, building = [
+            shapely.box(east - 2, 8, east + 2, 12) for east in range(-20, 21, 10)
+        ]
+        features = [
+            ("landcover", shapely.box(-35, -35, -29, -29), {"class": "wood"}),
+            ("landcover", grass, {"class": "grass"}),
+            ("landcover", rock, {"class": "rock"}),
+            ("landuse", settlement, {"class": "residential"}),
+            ("building", building, {}),
+            (
+                "transportation",
+                shapely.LineString([(-30, 0), (30, 0)]),
+                {"class": "trunk"},
+            ),
+        ]
+        prior = unmapped_woodland(shapely.box(-30, -30, 30, 30), features, (water,))
+        source = SimpleNamespace(features=features)
+        stems = habitat(source, woodland_prior=prior)
+        self.assertTrue(stems.contains(shapely.Point(0, -7)))
+        self.assertFalse(stems.covers(shapely.Point(0, -3.9)))
+        for reserved in (grass, rock, settlement, water, building):
+            self.assertEqual(stems.intersection(reserved).area, 0)
+
+    def test_tree_cells_without_nearby_mapped_woodland_do_not_create_a_stand(self):
+        candidates = shapely.box(-30, -30, 30, 30)
+        isolated = ("landcover", shapely.box(95, 0, 105, 10), {"class": "wood"})
+        self.assertTrue(unmapped_woodland(candidates, (isolated,)).is_empty)
+
+    def test_atlas_tree_cells_join_across_the_dateline(self):
+        def land_cells(lat, lon):
+            self.assertTrue((abs(lon) <= 180).all())
+            return np.full(np.broadcast(lat, lon).shape, 10), None
+
+        def evidence_windows(bounds, _):
+            extent = shapely.box(*bounds)
+            for west in (179.98, -180):
+                tile = (west, 0, west + 0.02, 0.02)
+                if extent.intersection(shapely.box(*tile)).area > 0:
+                    yield tile
+
+        atlas = SimpleNamespace(
+            land_cells=land_cells, evidence_windows=evidence_windows
+        )
+        source = SimpleNamespace(lon=179.9999, lat=0.01, metres=np.full(2, 120_000.0))
+        woodland = atlas_woodland(atlas, source, 35)
+        self.assertTrue(woodland.covers(shapely.box(-30, -30, 30, 30)))
+
     def test_spacing_is_independent_of_candidate_order(self):
         xy = np.array([[0, 0], [0, 1], [6, 1], [6, 2], [9, 8]], dtype=float)
         ranks = np.array([0.2, 0.8, 0.3, 0.3, 0.1])

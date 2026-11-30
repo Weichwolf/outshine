@@ -3,13 +3,13 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
-from outshine.vegetation.white_sands import GYPSUM_WOODY, survey_candidates
-from outshine.vegetation.yuccas import (
+from outshine.vegetation.plants.yucca.elata import (
     SOAP_BARK,
     SOAP_LEAVES,
     SOAP_STALK,
     soaptree_yucca,
 )
+from outshine.vegetation.white_sands import GYPSUM_WOODY, survey_candidates
 
 
 class WhiteSandsVegetationTests(unittest.TestCase):

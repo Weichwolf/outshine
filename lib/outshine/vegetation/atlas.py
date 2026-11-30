@@ -12,7 +12,7 @@ import shapely
 from shapely.geometry import Point
 
 from ..terrain.land_cover import COVER_PRIORITY, cover_material
-from .species_catalog import load_species_catalog, species_catalog_digest
+from .species_catalog import load_species_catalog
 
 TILE_CELLS = 240
 CELLS_PER_DEGREE = 12_000
@@ -52,6 +52,7 @@ GROWTH_FORMS = {
     "moss and lichen": ("mosses and lichens",),
     "sparse": ("sparse herbs", "sparse shrubs"),
 }
+DESERT_BIOME = 13
 WOODED_BIOMES = {
     1: ("evergreen broadleaf trees", "lianas", "ferns", "shade herbs"),
     2: ("drought-deciduous trees", "dry woodland shrubs", "herbs"),
@@ -134,6 +135,19 @@ class GeologyObservation:
     map_unit: str
     label: str
     lithology: str
+    surface_form: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RecordedTree:
+    source: str
+    asset_id: str
+    taxon: str
+    longitude: float
+    latitude: float
+    height_m: float
+    canopy_ns_m: float
+    dbh_m: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,12 +212,10 @@ class VegetationAtlas:
         )
         if self.manifest["format"] != "outshine-vegetation-atlas-1":
             raise ValueError("unsupported vegetation atlas format")
-        if (
-            self.manifest["sources"]["species"]["catalog_sha256"]
-            != species_catalog_digest()
-        ):
+        species_digest = self.manifest["sources"]["species"]["catalog_sha256"]
+        if species_digest is None:
             raise ValueError("atlas requires a matching species catalogue")
-        self.species = load_species_catalog()
+        self.species = load_species_catalog(species_digest)
         self.communities = tuple(self.manifest.get("potential_communities", ("",)))
         self.community_indices = {
             code: index for index, code in enumerate(self.communities) if code
@@ -225,6 +237,11 @@ class VegetationAtlas:
         self.geology_indices = {
             row.map_unit: index for index, row in enumerate(self.geology[1:], 1)
         }
+        forms = {}
+        for index, row in enumerate(self.geology[1:], 1):
+            if row.surface_form is not None:
+                forms.setdefault(row.surface_form, []).append(index)
+        self.geology_forms = {form: tuple(indices) for form, indices in forms.items()}
         self._density_classes = np.array(
             [0, *(row.density_class for row in self.observations[1:])], dtype=np.uint8
         )
@@ -244,16 +261,52 @@ class VegetationAtlas:
                 self.sand_tiles.setdefault(tuple(tile), {}).update(
                     dict.fromkeys(row["landcover_ids"], row["profile"])
                 )
+        self.mineral_road_tiles = {}
+        for row in self.manifest.get("mineral_road_tiles", ()):
+            for tile in row["tiles"]:
+                self.mineral_road_tiles.setdefault(tuple(tile), {}).update(
+                    dict.fromkeys(row["road_ids"], row["profile"])
+                )
+        self._recorded_trees = {
+            name: tuple(RecordedTree(**record) for record in rows)
+            for name, rows in self.manifest.get("recorded_trees", {}).items()
+        }
         self._tiles = lru_cache(maxsize=12)(self._load_tile)
 
+    def recorded_trees(self, bounds):
+        """Read individual tree records in a possibly wrapped geographic window."""
+        west, south, east, north = bounds
+        if not self._recorded_trees:
+            return
+        first, _ = grid_cell(min(90, north), (west + 180) % 360 - 180)
+        last, _ = grid_cell(max(-90, south), (east + 180) % 360 - 180)
+        columns = 360 * TILES_PER_DEGREE
+        width = east - west
+        count = columns if width >= 360 else (last[0] - first[0]) % columns + 1
+        for offset in range(count):
+            x = (first[0] + offset) % columns
+            for y in range(first[1], last[1] + 1):
+                for tree in self._recorded_trees.get(tile_name((x, y)), ()):
+                    if (
+                        (tree.longitude - west) % 360 <= width
+                        and south <= tree.latitude <= north
+                    ):
+                        yield tree
+
     def sand_deposits(self, extent):
-        for row in self.manifest.get("sand_deposits", ()):
+        yield from self._surface_shapes(extent, "sand_deposits", "sand deposit")
+
+    def rock_outcrops(self, extent):
+        yield from self._surface_shapes(extent, "rock_outcrops", "rock outcrop")
+
+    def _surface_shapes(self, extent, field, label):
+        for row in self.manifest.get(field, ()):
             if not extent.intersects(shapely.box(*row["bounds"])):
                 continue
             profile, digest = row["profile"], row["sha256"]
             data = (self.root / f"{profile}-{digest}.wkb").read_bytes()
             if hashlib.sha256(data).hexdigest() != digest:
-                raise ValueError(f"changed vegetation atlas sand deposit {profile}")
+                raise ValueError(f"changed vegetation atlas {label} {profile}")
             yield profile, shapely.from_wkb(data)
 
     def _load_tile(self, name):
@@ -351,6 +404,17 @@ class VegetationAtlas:
         return self.evidence_windows(bounds, "potential_community")
 
     def evidence_windows(self, bounds, field):
+        for _, tile in self._evidence_tiles(bounds, field):
+            yield tile
+
+    def contains_ecoregions(self, bounds, regions):
+        """Check ecoregions in the WorldCover tiles that intersect the window."""
+        return any(
+            np.isin(self._tiles(name)["ecoregion"], regions).any()
+            for name, _ in self._evidence_tiles(bounds, "worldcover")
+        )
+
+    def _evidence_tiles(self, bounds, field):
         west, south, east, north = bounds
         for name, record in self.manifest["tiles"].items():
             if not record.get(field):
@@ -362,7 +426,7 @@ class VegetationAtlas:
                 and tile[1] < north
                 and tile[3] > south
             ):
-                yield tile
+                yield name, tile
 
     def _cells(self, latitude, longitude, fields):
         x, y = grid_indices(latitude, longitude)

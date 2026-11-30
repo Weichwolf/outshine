@@ -1,0 +1,49 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2023-08-19T15:30:00Z",
+  "places": [
+    {
+      "id": "MontePascoal-ForestTrail",
+      "latitude": -16.89091207,
+      "longitude": -39.41174658,
+      "heading_deg": 142,
+      "pitch_deg": -2,
+      "support": "unpaved path"
+    },
+    {
+      "id": "MontePascoal-SummitApproach",
+      "latitude": -16.89628848,
+      "longitude": -39.40815093,
+      "heading_deg": 95,
+      "pitch_deg": -4,
+      "utc": "2014-08-16T17:25:41Z",
+      "weather": "broken-cloud",
+      "support": "unpaved path"
+    },
+    {
+      "id": "MontePascoal-CoastalView",
+      "latitude": -16.89631815,
+      "longitude": -39.40756202,
+      "heading_deg": 85,
+      "pitch_deg": -8,
+      "utc": "2014-08-16T17:25:41Z",
+      "weather": "broken-cloud",
+      "support": "forest floor"
+    }
+  ],
+  "walks": {
+    "MontePascoal-ForestWalk": {
+      "origin": "MontePascoal-ForestTrail",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  },
+  "source_pins": "monte-pascoal-sources.json"
+}

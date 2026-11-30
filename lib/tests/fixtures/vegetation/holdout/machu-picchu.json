@@ -1,0 +1,46 @@
+{
+  "seed": 2083,
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2025-11-14T15:00:06Z",
+  "weather": "broken-cloud",
+  "places": [
+    {
+      "id": "MachuPicchu-Meadow",
+      "latitude": -13.162575,
+      "longitude": -72.545814,
+      "heading_deg": 352.78,
+      "pitch_deg": -10,
+      "utc": "2018-07-10T14:58:16Z",
+      "support": "grass"
+    },
+    {
+      "id": "MachuPicchu-Terraces",
+      "latitude": -13.16350057,
+      "longitude": -72.54450128,
+      "heading_deg": 116,
+      "pitch_deg": -17,
+      "support": "sidewalk"
+    },
+    {
+      "id": "MachuPicchu-TerracesStep",
+      "latitude": -13.16351154,
+      "longitude": -72.5444376,
+      "heading_deg": 116,
+      "pitch_deg": -17,
+      "support": "sidewalk"
+    }
+  ],
+  "source_pins": "machu-picchu-sources.json",
+  "walks": {
+    "MachuPicchu-TerracesWalk": {
+      "origin": "MachuPicchu-Terraces",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

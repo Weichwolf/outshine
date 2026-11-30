@@ -2,11 +2,12 @@
 
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 from shapely.geometry import LineString
 
-from lib.tests.fixtures.vienna.walk_reference import plan_walk
+from lib.tests.fixtures.vienna.walk_reference import plan_walk, walk_keyframes
 
 
 def fixture(mesh):
@@ -32,6 +33,30 @@ class WalkReferenceTest(unittest.TestCase):
         np.testing.assert_allclose(walk.eyes[:, 0], np.linspace(4, 1, 6))
         np.testing.assert_allclose(walk.eyes[:, 2], 1.7 + 0.25 * walk.eyes[:, 0])
         self.assertEqual(len(walk.foot_heights), 31)
+
+    def test_keyframes_keep_absolute_offsets_in_the_capture_frame(self):
+        world = fixture((strip(0, 7), [[0, 1, 2], [0, 2, 3]]))
+        view = {"id": "View", "offset_east_north_m": [1, 0], "heading_deg": 90}
+        config = {"eye_height_m": 1.7}
+        profile = {"station_offsets_m": [0, 3], "step_m": 0.6}
+        with patch(
+            "lib.tests.fixtures.vienna.walk_reference.ReferenceScene",
+            return_value=world,
+        ):
+            frames = list(walk_keyframes(view, config, profile))
+            profile["station_offsets_m"].reverse()
+            reversed_frames = list(walk_keyframes(view, config, profile))
+        self.assertEqual(
+            [row["id"] for row in frames], ["View-WalkMiddle", "View-WalkEnd"]
+        )
+        self.assertEqual(
+            [row["offset_east_north_m"] for row in frames], [[2.5, 0], [4, 0]]
+        )
+        self.assertEqual(reversed_frames[0]["id"], "View-WalkStart")
+        self.assertEqual(reversed_frames[0]["offset_east_north_m"], [4, 0])
+        self.assertEqual(reversed_frames[-1]["offset_east_north_m"], [1, 0])
+        self.assertEqual(view["offset_east_north_m"], [1, 0])
+        self.assertTrue(all(row["heading_deg"] == 90 for row in reversed_frames))
 
     def test_detects_a_support_gap_between_frame_and_height_samples(self):
         vertices = strip(0, 2.019) + strip(2.031, 7)

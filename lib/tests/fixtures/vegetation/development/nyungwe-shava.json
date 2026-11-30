@@ -1,0 +1,47 @@
+{
+  "seed": 2083,
+  "utc": "2026-08-11T10:00:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 53,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "nyungwe-shava-sources.json",
+  "places": [
+    {
+      "id": "Nyungwe-Shava-Lower",
+      "latitude": -2.57253538,
+      "longitude": 29.20183418,
+      "offset_east_north_m": [-3.0, -5.5],
+      "heading_deg": 211,
+      "pitch_deg": -7,
+      "support": "ground"
+    },
+    {
+      "id": "Nyungwe-Shava-Upper",
+      "latitude": -2.57244066,
+      "longitude": 29.20452374,
+      "offset_east_north_m": [2.0, -6.0],
+      "heading_deg": 162,
+      "pitch_deg": -8,
+      "support": "ground"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Nyungwe-Shava-Roadside",
+      "origin": "Nyungwe-Shava-Upper",
+      "offset_east_north_m": [-5.522, -41.203],
+      "heading_deg": 63,
+      "pitch_deg": -3,
+      "support": "road"
+    },
+    {
+      "id": "Nyungwe-Shava-Roadside-Step",
+      "origin": "Nyungwe-Shava-Upper",
+      "offset_east_north_m": [-1.013, -38.96],
+      "heading_deg": 65,
+      "pitch_deg": -3,
+      "support": "road"
+    }
+  ]
+}

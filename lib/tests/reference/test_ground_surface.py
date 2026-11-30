@@ -1,10 +1,25 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
 from outshine.contracts import Mesh
+from outshine.materials.aeolian_sand import (
+    SAND_DETAIL,
+    SAND_PROFILES,
+    SAND_RUT_MATERIALS,
+    SAND_WEAR_MATERIALS,
+    SAND_WHEEL_WEAR,
+)
+from outshine.materials.ground_detail import SURFACE_DETAIL, surface_detail_scale
+from outshine.materials.palette import GROUND_BLENDS, surface_properties
 from outshine.terrain.bank_cover import GRASS_BANK
+from outshine.terrain.forest_roadside import (
+    FOREST_ROADSIDE,
+    ROADSIDE_AGGREGATE,
+    SHOULDER_WIDTH_M,
+)
 from outshine.terrain.ground_surface import (
     DIRT_ROAD_SHOULDER_M,
     MEADOW_MARGIN_M,
@@ -23,16 +38,207 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.lattice import corridor_lattice, lattice, terrain_height
-from outshine.terrain.native_tracks import TYRE_OFFSET_M
+from outshine.terrain.native_tracks import (
+    DRY_ROAD_MATERIALS,
+    NATIVE_ROAD,
+    NATIVE_TREAD,
+    TYRE_OFFSET_M,
+)
+from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH, TRAIL_BLEND_TARGETS
+from outshine.terrain.volcanic import (
+    BASALT_FORM,
+    BASALT_GROUND,
+    PAHOEHOE_FORM,
+    PAHOEHOE_GROUND,
+    VOLCANIC_SURFACES,
+)
 from outshine.vegetation.woodland import woodland_surface
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import Meshes, assemble, draw_bank_cover
 from outshine.world.regional import REGIONAL_LAND, class_fields
 from outshine.world.scene import ReferenceScene, support_height
+from shapely.affinity import translate
 from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_paved_forest_margin_reuses_solved_terrain_and_respects_sidewalk(self):
+        road = LineString([(-23, 0), (23, 0)])
+        sidewalk = LineString([(-23, -4.15), (23, -4.15)])
+        source = SimpleNamespace(
+            lon=29.2,
+            lat=-2.57,
+            metres=np.array([111207.0, 111132.0]),
+            height=lambda xy: xy @ (0.025, 0.08),
+            features=[
+                ("transportation", road, {"class": "secondary", "surface": "paved"}),
+                (
+                    "transportation", sidewalk,
+                    {"class": "path", "subclass": "footway", "surface": "paved"},
+                ),
+                ("landcover", box(-22, -16, 22, 16), {"class": "wood"}),
+            ],
+        )
+        meshes = assemble(source, 20)
+        contacts = meshes.forest_road_contacts
+        self.assertLess(contacts.distance(Point(0, 3.25)), 1e-5)
+        self.assertGreater(contacts.distance(Point(0, -3.25)), SHOULDER_WIDTH_M)
+
+        scene = object.__new__(ReferenceScene)
+        scene.local, scene.source, scene.canopy_seed = meshes, source, 2083
+        points, faces = meshes["forest floor"]
+        batches = list(scene.roadside_surfaces("forest floor", points, faces))
+        self.assertEqual([row[0] for row in batches], [FOREST_ROADSIDE, "forest floor"])
+        self.assertEqual(GROUND_BLENDS[FOREST_ROADSIDE], ROADSIDE_AGGREGATE)
+        self.assertTrue(all(row[1] is points for row in batches))
+        np.testing.assert_array_equal(
+            np.unique(np.concatenate([row[2] for row in batches]), axis=0),
+            np.unique(faces, axis=0),
+        )
+        weights = scene.ground_blend(FOREST_ROADSIDE, points)
+        xy = np.asarray(points)[:, :2]
+        distance = shapely.distance(shapely.points(xy), contacts)
+        self.assertGreater(weights[distance < 1e-5].min(), 0.70)
+        np.testing.assert_array_equal(weights[distance >= SHOULDER_WIDTH_M], 0)
+        self.assertTrue(np.any((distance > 0.20) & (distance < 0.65) & (weights > 0)))
+
+        shift = np.array([12.0, -6.0])
+        recentered = object.__new__(ReferenceScene)
+        recentered.local = type(meshes)()
+        recentered.local["forest floor"] = (np.asarray(points) - [*shift, 0.0], faces)
+        recentered.local.forest_road_contacts = translate(contacts, *(-shift))
+        lon, lat = shift / source.metres + [source.lon, source.lat]
+        recentered.source = SimpleNamespace(lon=lon, lat=lat, metres=source.metres)
+        recentered.canopy_seed = scene.canopy_seed
+        np.testing.assert_allclose(recentered.forest_roadside_blend, weights, atol=2e-6)
+
+    def test_volcanic_footpaths_use_only_native_ribbons(self):
+        scene = SimpleNamespace(
+            local=SimpleNamespace(native_footpaths=box(-1, -1, 2, 2)),
+            volcanic_exposures={
+                BASALT_FORM: SimpleNamespace(sample=lambda points: np.ones(len(points)))
+            },
+            substrate_blends={},
+        )
+        vertices = np.array(
+            [[0, 0, 0], [1, 0, 0], [0, 1, 0], [3, 0, 0], [4, 0, 0], [3, 1, 0]]
+        )
+        faces = np.array([[0, 1, 2], [3, 4, 5]])
+        mixed, original = ReferenceScene.volcanic_surfaces(
+            scene, "unpaved path", vertices, faces
+        )
+        materials = VOLCANIC_SURFACES[BASALT_FORM]
+        self.assertEqual(mixed[0], materials["unpaved path"])
+        self.assertEqual(original[0], "unpaved path")
+        np.testing.assert_array_equal(original[2], faces[1:])
+        road = DRY_ROAD_MATERIALS["ground"]
+        self.assertEqual(GROUND_BLENDS[materials[road]], BASALT_GROUND)
+        self.assertEqual(GROUND_BLENDS[materials["ground"]], BASALT_GROUND)
+        folded = VOLCANIC_SURFACES[PAHOEHOE_FORM]
+        self.assertEqual(GROUND_BLENDS[folded["ground"]], PAHOEHOE_GROUND)
+        self.assertEqual(GROUND_BLENDS[folded["unpaved path"]], PAHOEHOE_GROUND)
+
+    def test_volcanic_paved_margin_uses_only_existing_shoulder_weights(self):
+        scene = SimpleNamespace(
+            volcanic_exposures={
+                BASALT_FORM: SimpleNamespace(sample=lambda points: np.ones(len(points)))
+            },
+            ground_blend=lambda name, points: np.array([0.6, 0.2, 0, 0, 0, 0]),
+            substrate_blends={},
+        )
+        points = np.array(
+            [[0, 0, 0], [1, 0, 0], [0, 1, 0], [3, 0, 0], [4, 0, 0], [3, 1, 0]]
+        )
+        faces = np.array([[0, 1, 2], [3, 4, 5]])
+        mixed, paved = ReferenceScene.volcanic_surfaces(
+            scene, "sidewalk", points, faces
+        )
+        self.assertEqual(GROUND_BLENDS[mixed[0]], BASALT_GROUND)
+        np.testing.assert_array_equal(
+            scene.substrate_blends[id(mixed[1])], [0.6, 0.2, 0]
+        )
+        np.testing.assert_array_equal(paved[2], faces[1:])
+
+    def test_volcanic_contacts_select_dominant_crust_with_combined_coverage(self):
+        scene = SimpleNamespace(
+            volcanic_exposures={
+                BASALT_FORM: SimpleNamespace(sample=lambda points: np.full(len(points), 0.2)),
+                PAHOEHOE_FORM: SimpleNamespace(sample=lambda points: np.full(len(points), 0.8)),
+            },
+            substrate_blends={},
+        )
+        points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
+        (material, vertices, _), = ReferenceScene.volcanic_surfaces(
+            scene, "ground", points, np.array([[0, 1, 2]])
+        )
+        self.assertEqual(GROUND_BLENDS[material], PAHOEHOE_GROUND)
+        np.testing.assert_allclose(scene.substrate_blends[id(vertices)], 1)
+
+    def test_dryland_native_tracks_share_the_ground_and_preserve_mapped_surfaces(self):
+        def route(offset, **tags):
+            return "transportation", LineString([(-10, offset), (10, offset)]), tags
+
+        source = SimpleNamespace(
+            lon=-113.35,
+            lat=31.89,
+            metres=np.array([94500, 111132]),
+            height=lambda xy: xy @ (0.02, 0.06),
+            features=[
+                route(0, **{"class": "track"}),
+                route(5, **{"class": "track", "surface": "gravel"}),
+                route(10, **{"class": "track", "tracktype": "grade2"}),
+                route(-7, **{"class": "minor", "surface": "unpaved"}),
+                route(-12, **{"class": "service", "surface": "dirt"}),
+            ],
+        )
+        meshes = assemble(source, 14, dryland_tracks=True)
+        tracks = meshes.native_tracks
+        self.assertTrue(tracks.footprint.covers(Point(0, 0)))
+        self.assertTrue(tracks.footprint.covers(Point(0, -12)))
+        for offset in (-7, 5, 10):
+            self.assertFalse(tracks.footprint.covers(Point(0, offset)))
+        parent = "sonoran gravelly soil"
+        material = DRY_ROAD_MATERIALS[parent]
+        target = GROUND_BLENDS[material]
+        for name in (material, target):
+            _, colour, roughness = surface_properties(name)
+            self.assertEqual((colour, roughness), surface_properties(parent)[1:])
+            self.assertEqual(SURFACE_DETAIL[name], SURFACE_DETAIL[parent])
+        self.assertEqual(
+            surface_detail_scale(SURFACE_DETAIL[material], material),
+            surface_detail_scale(SURFACE_DETAIL[parent], parent),
+        )
+        scene = SimpleNamespace(
+            source=source,
+            local=meshes,
+            canopy_seed=2083,
+            soil_surfaces={"ground": parent},
+            native_road_material=material,
+            sand_area=None,
+            birch_atlas=None,
+            mangrove_atlas=None,
+            summit_atlas=None,
+        )
+        scene.native_route = lambda name: ReferenceScene.native_route(scene, name)
+        support = meshes["unpaved road"]
+        batches = {
+            name: (points, faces)
+            for name, points, faces in ReferenceScene.local_material(
+                scene, "unpaved road", *support
+            )
+        }
+        stations = np.array([(-4, TYRE_OFFSET_M), (-4, 0), (-4, 1.25)])
+        heights = indexed_surface_elevations(support)(stations)
+        np.testing.assert_allclose(heights, source.height(stations))
+        relief = indexed_surface_elevations(batches[material])(stations) - heights
+        self.assertLess(relief[0], -0.008)
+        np.testing.assert_allclose(relief[1:], 0, atol=1e-8)
+        points, _ = batches[material]
+        wear = ReferenceScene.ground_blend(scene, material, points)
+        self.assertGreater(wear.max(), 0.5)
+        self.assertTrue(np.all(wear[np.isclose(points[:, 1], 1.25)] == 0))
+        self.assertIn("unpaved road", batches)
+
     def test_fitted_bank_preserves_cover_boundaries_and_fades_to_native_grass(self):
         xy = np.array([[0.0, 0], [4, 0], [4, 3], [0, 3]])
         slope = Mesh(np.c_[xy, 0.6 * xy[:, 0]], np.array([[0, 1, 2], [0, 2, 3]]))
@@ -100,10 +306,16 @@ class GroundSurfaceTest(unittest.TestCase):
         np.testing.assert_allclose(measured, source.height(checks), atol=1e-6)
         self.assertNotIn("bridge deck", meshes)
 
-    def test_native_wheel_wear_keeps_the_track_centre_and_gravel_untreated(self):
+    def test_native_wheel_ruts_leave_the_track_centre_and_solved_support_intact(self):
+        self.assertEqual(
+            surface_properties(NATIVE_ROAD)[1], surface_properties(NATIVE_TREAD)[1]
+        )
         native = LineString([(-12, 0), (0, 0), (10, 0)])
         gravel = LineString([(10, 0), (14, 0)])
         source = SimpleNamespace(
+            lon=105.9,
+            lat=47.7,
+            metres=np.array([75000, 111132]),
             height=lambda xy: 0.12 * xy[:, 0] + 0.15 * xy[:, 1],
             features=[
                 ("transportation", native, {"class": "minor", "surface": "unpaved"}),
@@ -117,11 +329,218 @@ class GroundSurfaceTest(unittest.TestCase):
         )
         np.testing.assert_allclose(tracks.wear(points), (1, 0, 1, 0, 0))
         self.assertFalse(tracks.footprint.covers(Point(12, 0)))
-        for point in points:
-            self.assertAlmostEqual(
-                support_height(meshes["unpaved road"], point).max(),
-                np.dot(point, (0.12, 0.15)),
+        weak = tracks.soil_relief(points, np.full(len(points), 0.25))
+        strong = tracks.soil_relief(points, np.full(len(points), 0.8))
+        self.assertLess(strong[0], -0.060)
+        self.assertGreater(weak[0], -0.010)
+        np.testing.assert_array_equal(strong[[1, 3, 4]], 0)
+        np.testing.assert_array_equal(strong[[0, 2]], strong[0])
+
+        scene = SimpleNamespace(
+            source=source,
+            local=meshes,
+            canopy_seed=2083,
+            sand_area=None,
+            soil_surfaces={},
+            eye=np.array([0.0, 0.0, 1.7]),
+            substrate_blends={},
+            native_route=lambda name: (NATIVE_ROAD, tracks.footprint),
+            birch_atlas=None,
+            mangrove_atlas=None,
+            summit_atlas=None,
+        )
+        road = meshes["unpaved road"]
+        batches = {
+            name: (vertices, faces)
+            for name, vertices, faces in ReferenceScene.local_material(
+                scene, "unpaved road", *road
             )
+        }
+        height = source.height(points)
+        rendered = indexed_surface_elevations(batches[NATIVE_ROAD])(points[:4])
+        self.assertTrue((rendered[[0, 2]] < height[[0, 2]] - 0.007).all())
+        np.testing.assert_allclose(rendered[[1, 3]], height[[1, 3]])
+        self.assertAlmostEqual(
+            support_height(batches["unpaved road"], points[4]).max(), height[4]
+        )
+        np.testing.assert_allclose(indexed_surface_elevations(road)(points), height)
+
+    def test_sand_ruts_reuse_the_ground_material_and_keep_the_solved_support(self):
+        route = LineString([(-10, 0), (10, 0)])
+        gravel = LineString([(-10, 4), (10, 4)])
+        source = SimpleNamespace(
+            lon=35.4,
+            lat=29.5,
+            metres=np.array([97000, 111132]),
+            height=lambda xy: xy @ (0.12, 0.15),
+            features=[
+                ("landcover", box(-12, -5, 12, 8), {"class": "sand"}),
+                ("landcover", box(5, -2, 12, 2), {"class": "rock"}),
+                ("transportation", route, {"class": "track"}),
+                ("transportation", gravel, {"class": "track", "surface": "gravel"}),
+            ],
+        )
+        meshes = assemble(source, 12)
+        tracks = meshes.sandy_tracks
+        tyre = (-5, TYRE_OFFSET_M)
+        rim = (-5, TYRE_OFFSET_M + 0.25)
+        shoulder = (-5, ROAD_WIDTH["track"] / 2)
+        points = np.array([tyre, rim, shoulder, (-5, 0), (7, TYRE_OFFSET_M), (-5, 4)])
+        strengths = {0xB90F: 0.50, 0x93E5: 0.50, 0xBA37: 0.97, 0x5D91: 0.50, 0xDE41: 0.20}
+
+        def strong_traffic(source, xy, seed, scale):
+            return np.full(len(xy), strengths[seed ^ 2083])
+
+        with patch("outshine.terrain.native_tracks.patch_density", side_effect=strong_traffic):
+            displacements, wear = tracks.sand_surface(points, source, 2083)
+        self.assertLess(displacements[0], -0.03)
+        self.assertGreater(displacements[1], 0.01)
+        np.testing.assert_array_equal(displacements[2:], 0)
+        self.assertFalse(tracks.footprint.covers(Point(7, 0)))
+        self.assertFalse(tracks.footprint.covers(Point(-5, 4)))
+        self.assertGreater(wear[0], 0.9)
+        self.assertGreater(wear[0], wear[1])
+        np.testing.assert_array_equal(wear[2:], 0)
+
+        scene = SimpleNamespace(
+            source=source,
+            local=meshes,
+            canopy_seed=2083,
+            sand_area=source.features[0][1],
+            sand=None,
+            eye=np.array([0.0, 0.0, 1.7]),
+            soil_surfaces={},
+            substrate_blends={},
+            native_route=lambda name: (None, None),
+            birch_atlas=None,
+            mangrove_atlas=None,
+            summit_atlas=None,
+        )
+        road = meshes["unpaved road"]
+        with patch("outshine.terrain.native_tracks.patch_density", side_effect=strong_traffic):
+            batches = {
+                name: (vertices, faces)
+                for name, vertices, faces in ReferenceScene.local_material(
+                    scene, "unpaved road", *road
+                )
+            }
+        np.testing.assert_allclose(
+            indexed_surface_elevations(road)(points), source.height(points), atol=1e-10
+        )
+        rutted_sand = SAND_RUT_MATERIALS["sand"]
+        surface = surface_properties(rutted_sand)
+        self.assertEqual(surface, surface_properties("sand"))
+        self.assertEqual(SURFACE_DETAIL[surface[0]], SAND_DETAIL)
+        self.assertEqual(GROUND_BLENDS[rutted_sand], SAND_WHEEL_WEAR)
+        self.assertEqual(surface_properties(SAND_WHEEL_WEAR)[1:], surface[1:])
+        self.assertEqual(SURFACE_DETAIL[SAND_WHEEL_WEAR], SAND_DETAIL)
+        self.assertLess(
+            surface_detail_scale(SAND_DETAIL, SAND_WHEEL_WEAR)[2],
+            surface_detail_scale(SAND_DETAIL, surface[0])[2],
+        )
+        rendered = indexed_surface_elevations(batches[rutted_sand])([tyre, shoulder])
+        self.assertLess(rendered[0], source.height(np.array([tyre]))[0])
+        self.assertAlmostEqual(rendered[1], source.height(np.array([shoulder]))[0])
+        self.assertAlmostEqual(
+            support_height(batches["unpaved road"], (-5, 4)).max(), 0.0
+        )
+        ground = list(ReferenceScene.local_material(scene, "ground", *meshes["ground"]))
+        self.assertIn("sand", [name for name, *_ in ground])
+        scene.sand = SAND_PROFILES["wadi-valley"]
+        profile_ruts = SAND_RUT_MATERIALS[scene.sand.sand]
+        profile_wear = SAND_WEAR_MATERIALS[scene.sand.sand]
+        self.assertEqual(GROUND_BLENDS[profile_ruts], profile_wear)
+        self.assertEqual(surface_properties(profile_wear)[1:], surface_properties(profile_ruts)[1:])
+        with patch("outshine.terrain.native_tracks.patch_density", side_effect=strong_traffic):
+            np.testing.assert_array_equal(
+                ReferenceScene.ground_blend(scene, profile_ruts, points), wear
+            )
+        batches = {
+            name: (vertices, faces)
+            for name, vertices, faces in ReferenceScene.local_material(
+                scene, "unpaved road", *road
+            )
+        }
+        self.assertIn(profile_ruts, batches)
+        self.assertAlmostEqual(
+            support_height(batches["unpaved road"], (-5, 4)).max(), 0.0
+        )
+
+    def test_wind_erases_a_sandy_trace_and_leaves_an_older_offset_trace(self):
+        route = LineString([(-20, 0), (20, 0)])
+        source = SimpleNamespace(
+            lon=35.4,
+            lat=29.5,
+            metres=np.array([97000, 111132]),
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("landcover", box(-20, -5, 20, 5), {"class": "sand"}),
+                ("transportation", route, {"class": "track"}),
+            ],
+        )
+        tracks = assemble(source, 12).sandy_tracks
+        sites = np.array([
+            [-4, TYRE_OFFSET_M],
+            [4, TYRE_OFFSET_M],
+            [4, TYRE_OFFSET_M - 0.30],
+            [4, -TYRE_OFFSET_M - 0.30],
+            [4, -TYRE_OFFSET_M + 0.30],
+        ])
+
+        def field(source, feet, seed, scale):
+            if seed == 2083 ^ 0xDE41:
+                return np.where(feet[:, 0] > 0.0, 1.0, 0.0)
+            strengths = {0xB90F: 0.5, 0x93E5: 0.0625}
+            return np.full(len(feet), strengths.get(seed ^ 2083, 0.3))
+
+        with patch("outshine.terrain.native_tracks.patch_density", side_effect=field):
+            relief, wear = tracks.sand_surface(sites, source, 2083)
+        self.assertEqual(relief[0], 0.0)
+        np.testing.assert_array_equal(wear[:2], 0.0)
+        self.assertLess(relief[2], -0.015)
+        self.assertGreater(wear[2], 0.3)
+        np.testing.assert_allclose(relief[2:4], relief[2])
+        np.testing.assert_allclose(wear[2:4], wear[2])
+        self.assertEqual(relief[4], 0.0)
+        self.assertEqual(wear[4], 0.0)
+
+    def test_sand_draw_refinement_resolves_a_gap_between_worn_sections(self):
+        route = LineString([(-6, 0), (6, 0)])
+        source = SimpleNamespace(
+            lon=35.4,
+            lat=29.5,
+            metres=np.array([97000, 111132]),
+            height=lambda xy: xy[:, 0] * 0.05,
+            features=[
+                ("landcover", box(-6, -3, 6, 3), {"class": "sand"}),
+                ("transportation", route, {"class": "track"}),
+            ],
+        )
+        tracks = assemble(source, 6).sandy_tracks
+        xy = np.array(
+            [(x, TYRE_OFFSET_M + y) for x in (-4, 4) for y in (-0.34, 0, 0.34)]
+        )
+        vertices = np.column_stack((xy, source.height(xy)))
+        faces = np.array([[0, 3, 1], [1, 3, 4], [1, 4, 2], [2, 4, 5]])
+        refined, indices = tracks.refine_sand_draw(vertices, faces, [0, 0, 1.7])
+        stations = np.array([[-2, TYRE_OFFSET_M], [0, TYRE_OFFSET_M]])
+        np.testing.assert_allclose(
+            indexed_surface_elevations((refined, indices))(stations),
+            source.height(stations),
+            atol=1e-11,
+        )
+
+        def traffic(source, feet, seed, scale):
+            if seed == 2083 ^ 0xBA37:
+                return np.where(abs(feet[:, 0]) >= 1, 0.98, 0.2)
+            return np.full(len(feet), 0.2)
+
+        with patch("outshine.terrain.native_tracks.patch_density", side_effect=traffic):
+            relief, _ = tracks.sand_surface(refined, source, 2083)
+        refined[:, 2] += relief
+        visible = indexed_surface_elevations((refined, indices))(stations)
+        self.assertLess(visible[0] - source.height(stations)[0], -0.02)
+        self.assertAlmostEqual(visible[1], 0.0)
 
     def test_sidewalk_dust_follows_terrain_edges_and_stops_at_the_road(self):
         width = ROAD_WIDTH["path"] / 2
@@ -376,6 +795,125 @@ class GroundSurfaceTest(unittest.TestCase):
             margin_weights(edge, positions, TRAIL_SHOULDER_M), [1, 0.5, 0, 0, 0]
         )
 
+    def test_open_footpath_blend_respects_tread_and_adjoining_surfaces(self):
+        source = SimpleNamespace(
+            height=lambda xy: xy @ (0.12, 0.15),
+            features=[
+                (
+                    "transportation",
+                    LineString([(-12, 0), (12, 0)]),
+                    {
+                        "class": "path",
+                        "subclass": "path",
+                    },
+                ),
+                (
+                    "transportation",
+                    LineString([(-12, 4), (12, 4)]),
+                    {
+                        "class": "path",
+                        "surface": "gravel",
+                    },
+                ),
+                (
+                    "transportation",
+                    LineString([(9, -12), (9, 12)]),
+                    {
+                        "class": "minor",
+                        "surface": "asphalt",
+                    },
+                ),
+                ("landcover", box(0, -2, 4, 2), {"class": "wood"}),
+            ],
+        )
+        before = assemble(source, 12)
+        after = assemble(source, 12, blend_open_trails=True)
+        shoulders = after.trail_shoulders[OPEN_SOIL_FOOTPATH]
+        points = np.array(
+            [(-5, 0.9), (-5, 0.5), (-5, 4.9), (-5, 4.5), (2, 0.9), (5.9, 4.9)]
+        )
+        low = shoulders.weights(points, np.zeros(len(points)))
+        high = shoulders.weights(points, np.ones(len(points)))
+        np.testing.assert_allclose(low, [1, 1 - 0.4 / 0.52, 1, 0, 0, 0])
+        self.assertGreater(high[1], low[1])
+        self.assertEqual(GROUND_BLENDS[OPEN_SOIL_FOOTPATH], "ground")
+        vertices, faces = after["unpaved path"]
+        weights = shoulders.weights(vertices, np.zeros(len(vertices)))
+        scene = SimpleNamespace(
+            source=source,
+            local=after,
+            trail_blends={OPEN_SOIL_FOOTPATH: weights},
+            soil_surfaces={},
+            native_route=lambda name: (None, None),
+            birch_atlas=None,
+            mangrove_atlas=None,
+            sand_area=None,
+            summit_atlas=None,
+        )
+        batches = list(
+            ReferenceScene.local_material(scene, "unpaved path", vertices, faces)
+        )
+        self.assertEqual(
+            [name for name, *_ in batches], [OPEN_SOIL_FOOTPATH, "unpaved path"]
+        )
+        self.assertEqual(sum(len(triangles) for _, _, triangles in batches), len(faces))
+        self.assertIs(
+            ReferenceScene.ground_blend(scene, OPEN_SOIL_FOOTPATH, vertices), weights
+        )
+        np.testing.assert_allclose(
+            indexed_surface_elevations(after["unpaved path"])(points),
+            indexed_surface_elevations(before["unpaved path"])(points),
+        )
+        self.assertTrue(
+            np.isfinite(indexed_surface_elevations(after["road"])([(9, 4)])).all()
+        )
+
+    def test_footpath_blends_into_the_cover_touching_each_side(self):
+        source = SimpleNamespace(
+            height=lambda xy: xy @ (0.12, 0.15),
+            features=[
+                (
+                    "transportation",
+                    LineString([(-12, 0), (12, 0)]),
+                    {"class": "path", "subclass": "path"},
+                ),
+                (
+                    "transportation",
+                    LineString([(9, -12), (9, 12)]),
+                    {"class": "minor", "surface": "asphalt"},
+                ),
+                ("landcover", box(-12, 0, 12, 5), {"class": "grass"}),
+                (
+                    "landcover",
+                    box(-12, -5, 12, 0),
+                    {"class": "grass", "subclass": "meadow"},
+                ),
+            ],
+        )
+        before = assemble(source, 12)
+        after = assemble(source, 12, blend_open_trails=True)
+        shoulders = after.trail_shoulders
+        self.assertEqual(
+            {TRAIL_BLEND_TARGETS[name] for name in shoulders}, {"grass", "meadow"}
+        )
+        points = np.array(
+            [(-5, 0.9), (-5, 0.5), (-5, 0), (-5, -0.5), (-5, -0.9), (5.9, 0.9)]
+        )
+        for material, shoulder in shoulders.items():
+            middle = 1 - 0.4 / 0.52
+            expected = (
+                [1, middle, 0, 0, 0, 0]
+                if GROUND_BLENDS[material] == "grass"
+                else [0, 0, 0, middle, 1, 0]
+            )
+            np.testing.assert_allclose(
+                shoulder.weights(points, np.zeros(len(points))), expected
+            )
+        np.testing.assert_allclose(
+            indexed_surface_elevations(after["unpaved path"])(points),
+            indexed_surface_elevations(before["unpaved path"])(points),
+        )
+
     def test_diagonal_trail_retains_both_edges_across_the_woodland_cut(self):
         centreline = LineString([(-5, -1), (4, 3)])
         path = centreline.buffer(0.9, cap_style="flat")
@@ -534,6 +1072,25 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertTrue(products["paving"].covers(Point(10, 0)))
         self.assertFalse(products["paving"].covers(Point(10, 3)))
         self.assertTrue(products["unpaved path"].covers(Point(10, 3)))
+
+    def test_track_surface_defaults_preserve_explicit_surfaces_and_firmness(self):
+        routes = [
+            {"class": "track"},
+            {"class": "track", "surface": "concrete"},
+            {"class": "track", "tracktype": "grade1"},
+            {"class": "track", "tracktype": "grade2"},
+            {"class": "track", "tracktype": "grade1", "surface": "earth"},
+            {"class": "minor"},
+        ]
+        features = [
+            (LineString([(0, dy), (20, dy)]), tags)
+            for dy, tags in zip(range(0, 36, 6), routes, strict=True)
+        ]
+        products = at_grade_routes(features, box(0, -5, 20, 35))
+        for dy in (0, 18, 24):
+            self.assertTrue(products["unpaved road"].covers(Point(10, dy)))
+        for dy in (6, 12, 30):
+            self.assertTrue(products["road"].covers(Point(10, dy)))
 
     def test_crossing_and_terminating_footways_keep_the_carriageway(self):
         road = LineString([(-8, 0), (8, 0)])

@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR, redcedar_plan
 from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
     broadleaf_crown,
@@ -37,6 +38,35 @@ def projected_pixels(mesh, heading, elevation):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_redcedar_regional_crown_keeps_age_form_and_low_foliage(self):
+        proportions = []
+        for form in (0, 1):
+            plant = redcedar_plan(form)
+            local_mesh = geometry(
+                plant, DISTANT_LEAF_STEP, has_stem=True, species=REDCEDAR
+            )[f"{REDCEDAR} foliage"]
+            local = np.asarray(local_mesh[0])
+            [(name, meshes, _)] = crown_batches(
+                [((REDCEDAR, form), np.array([[0, 0, 0, 0, 1]]))]
+            )
+            crown, faces = meshes[f"{REDCEDAR} crown"]
+            self.assertIn(REDCEDAR, name)
+            np.testing.assert_allclose(
+                (crown[:, 2].min(), crown[:, 2].max()),
+                (local[:, 2].min(), local[:, 2].max()),
+                atol=1e-8,
+            )
+            self.assertLess(crown[:, 2].min(), 0.18 * crown[:, 2].max())
+            self.assertLessEqual(len(faces), 24)
+            for heading in (0, 45, 90, 135):
+                for pitch in (0, 15, 90):
+                    coverage = projected_pixels((crown, faces), heading, pitch)
+                    reference = projected_pixels(local_mesh, heading, pitch)
+                    self.assertGreater(coverage, 0.82 * reference)
+                    self.assertLess(coverage, 1.18 * reference)
+            proportions.append(np.ptp(local[:, 0]) / np.ptp(local[:, 2]))
+        self.assertLess(*proportions)
+
     def test_regional_broadleaves_keep_projected_cover_at_a_shallow_angle(self):
         for species in ("oak", "beech"):
             for form in (0, 1):
@@ -134,3 +164,41 @@ class RegionalCanopyTest(unittest.TestCase):
             self.assertGreater(canopy[:, 2].max(), vertices[:, 2].max())
             self.assertLessEqual(canopy[:, 2].max(), CROWN_HEIGHT_M)
             self.assertLessEqual(len(faces), 24 if conifer else 160)
+        mixed = list(
+            rooted_crowns(
+                source,
+                receipt,
+                {},
+                forest,
+                700,
+                12,
+                stand,
+                (0, 0, 18, 20),
+                redcedar=lambda xy, rank: xy[:, 0] < 10,
+            )
+        )
+        self.assertEqual([kind for kind, _ in mixed], [("beech", 0), (REDCEDAR, 1)])
+        np.testing.assert_array_equal(mixed[-1][1], products[0][1])
+        tropical = list(
+            rooted_crowns(
+                source,
+                receipt,
+                {},
+                forest,
+                700,
+                12,
+                stand,
+                (0, 0, 18, 20),
+                borneo=lambda xy: xy[:, 0] < 10,
+            )
+        )
+        self.assertEqual(
+            [kind for kind, _ in tropical], [("borneo broadleaf", 2), ("beech", 0)]
+        )
+        np.testing.assert_allclose(tropical[0][1], products[0][1])
+        _, meshes, _ = next(crown_batches(tropical))
+        trunk = meshes["borneo broadleaf bark"][0]
+        crown = meshes["foliage"][0]
+        self.assertGreater(trunk[:, 2].max(), 21)
+        self.assertLess(crown[:, 2].min(), trunk[:, 2].max())
+        self.assertGreater(crown[:, 2].max(), trunk[:, 2].max())

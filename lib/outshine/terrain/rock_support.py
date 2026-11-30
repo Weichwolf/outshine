@@ -10,20 +10,26 @@ from outshine.terrain.ground_surface import (
     SOIL_MATERIALS,
     indexed_surface_elevations,
 )
-from outshine.vegetation.open_cover import mesh_footprint, planting_surface
+from outshine.vegetation.open_cover import (
+    MESH_FOOTPRINT_GRID_M,
+    mesh_footprint,
+    planting_surface,
+)
 
 
 @dataclass(frozen=True)
 class RockField:
     mesh: tuple
     footprints: object
+    blocks: tuple = ()
 
 
 def rock_support(surfaces, centre, reach, exclusion, *, materials=SOIL_MATERIALS):
     ground = planting_surface(surfaces, centre, materials, reach=reach)
     if ground is None:
         return None
-    clearance = mesh_footprint(ground)
+    # Allow for rounding on both sides of a projected triangle seam.
+    clearance = mesh_footprint(ground).buffer(2 * MESH_FOOTPRINT_GRID_M, quad_segs=2)
     routes = planting_surface(surfaces, centre, ROUTE_MATERIALS, reach=reach)
     if routes is not None:
         clearance = clearance.difference(mesh_footprint(routes).buffer(0.28))

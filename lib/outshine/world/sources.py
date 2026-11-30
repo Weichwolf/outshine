@@ -8,11 +8,13 @@ import shapely
 from shapely.geometry import box, shape
 
 from outshine.buildings.building_footprints import building_footprints
+from outshine.places.esri_elevation import EsriElevation
 from outshine.places.height import Elevation, ElevationDetail
 from outshine.places.sources import (
     acquire,
     covering_tiles,
     decode_vector,
+    pinned_snapshot,
     tile_geography,
     tile_tuple,
 )
@@ -56,16 +58,24 @@ from .road_terrain import (
 )
 
 LOCAL_LAYERS = (*ROAD_LAYERS, "landcover", "waterway")
+VICMAP_TILE_URL = (
+    "https://tiles-ap1.arcgis.com/P744lA0wf4LlBZ84/arcgis/rest/services/"
+    "Vicmap_10m_DEM/ImageServer/tile/{z}/{y}/{x}"
+)
 
 
-def terrain_detail_sources(tiles, cache, pins):
+def terrain_detail_sources(tiles, cache, pins, provider="mapterhorn"):
     if not isinstance(tiles, (list, tuple)) or len(tiles) > 64:
         raise ValueError("expected up to 64 explicitly selected terrain detail tiles")
+    if provider not in ("mapterhorn", "vicmap-10m"):
+        raise ValueError("unknown terrain detail provider")
     if not tiles:
         return []
     tiles = sorted({tile_tuple(tile) for tile in tiles})
     if tiles[0][0] <= 12 or tiles[0][0] != tiles[-1][0]:
         raise ValueError("terrain detail requires one zoom above local terrain zoom 12")
+    if provider == "vicmap-10m":
+        return [vicmap_elevation_receipt(tile, cache, pins) for tile in tiles]
     receipts = []
     for tile in tiles:
         url = "https://tiles.mapterhorn.com/" + "/".join(map(str, tile)) + ".webp"
@@ -78,6 +88,24 @@ def terrain_detail_sources(tiles, cache, pins):
     return receipts
 
 
+def vicmap_elevation_receipt(tile, cache, pins):
+    z, x, y = tile
+    url = VICMAP_TILE_URL.format(z=z, x=x, y=y)
+    digest = pins.get(url) if pins is not None else None
+    if digest is None:
+        raise ValueError(f"Unpinned terrain detail source: {url}")
+    data = pinned_snapshot({"url": url, "sha256": digest}, cache, max_bytes=1024**2)
+    return {
+        "kind": "elevation",
+        "tile": list(tile),
+        "url": url,
+        "path": str(cache / "surveys" / digest),
+        "bytes": len(data),
+        "sha256": digest,
+        "vertical_datum": "AHD",
+    }
+
+
 class LocalScene:
     def __init__(
         self,
@@ -88,6 +116,7 @@ class LocalScene:
         *,
         pins=None,
         detail_tiles=(),
+        detail_provider="mapterhorn",
         rail_designs=(),
         indoor_routes=(),
         buried_rails=(),
@@ -112,10 +141,19 @@ class LocalScene:
         self.masonry_vaults = masonry_vaults_by_way(masonry_vaults)
         self._transport_attributes = transport_attributes_by_id(transport_attributes)
         self._tunnel_receipts = {}
-        self.detail_receipts = terrain_detail_sources(detail_tiles, Path(cache), pins)
-        self.terrain_detail = (
-            ElevationDetail(self.detail_receipts) if self.detail_receipts else None
+        self.detail_receipts = terrain_detail_sources(
+            detail_tiles, Path(cache), pins, detail_provider
         )
+        self.terrain_detail = None
+        if self.detail_receipts:
+            if detail_provider == "vicmap-10m":
+                self.terrain_detail = ElevationDetail(
+                    self.detail_receipts,
+                    dem=EsriElevation(self.detail_receipts),
+                    feather_fraction=1 / 8,
+                )
+            else:
+                self.terrain_detail = ElevationDetail(self.detail_receipts)
         transport_tiles = {}
         vectors = {}
         ground_tiles = terrain_halo(terrain_tiles(self.lat, self.lon, radius))

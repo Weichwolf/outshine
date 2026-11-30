@@ -6,15 +6,15 @@ from unittest.mock import patch
 import numpy as np
 from outshine.materials.palette import GROUND_BLENDS
 from outshine.terrain.ground_surface import MINERAL_TRAIL_SHOULDER_M
-from outshine.vegetation.blackbrush import BLACKBRUSH_PROFILE, BLACKBRUSH_TAXON
 from outshine.vegetation.mojave_sites import mojave_blackbrush, mojave_yuccas
 from outshine.vegetation.open_cover import MOJAVE_DESERT, RegionalOpenCover
-from outshine.vegetation.yuccas import (
-    JOSHUA_BARK,
-    JOSHUA_PROFILE,
-    JOSHUA_TAXON,
-    yucca_geometry,
+from outshine.vegetation.plants.coleogyne.ramosissima import (
+    BLACKBRUSH_PROFILE,
+    BLACKBRUSH_TAXON,
 )
+from outshine.vegetation.plants.yucca._rosettes import JOSHUA_BARK
+from outshine.vegetation.plants.yucca.brevifolia import JOSHUA_PROFILE, JOSHUA_TAXON
+from outshine.vegetation.yuccas import yucca_geometry
 from outshine.world.mesh import Meshes
 from outshine.world.scene import ReferenceScene
 from shapely.geometry import LineString, box

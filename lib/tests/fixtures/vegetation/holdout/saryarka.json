@@ -1,0 +1,54 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2024-05-01T07:00:00Z",
+  "places": [
+    {
+      "id": "Saryarka-Track",
+      "latitude": 50.4758769,
+      "longitude": 69.54320197,
+      "heading_deg": 184.04,
+      "pitch_deg": -10,
+      "support": "road"
+    },
+    {
+      "id": "Saryarka-TrackStep",
+      "latitude": 50.47581251,
+      "longitude": 69.54319484,
+      "heading_deg": 184.04,
+      "pitch_deg": -10,
+      "support": "road"
+    },
+    {
+      "id": "Saryarka-Steppe",
+      "latitude": 50.47589488,
+      "longitude": 69.54287796,
+      "heading_deg": 108,
+      "pitch_deg": -8,
+      "support": "ground",
+      "utc": "2025-05-31T04:32:31Z"
+    },
+    {
+      "id": "Saryarka-Shore",
+      "latitude": 50.47544915,
+      "longitude": 69.53973637,
+      "heading_deg": 310,
+      "pitch_deg": -8,
+      "support": "ground",
+      "utc": "2025-05-31T04:32:31Z"
+    },
+    {
+      "id": "Saryarka-ShoreStep",
+      "latitude": 50.47552004,
+      "longitude": 69.53975588,
+      "heading_deg": 310,
+      "pitch_deg": -8,
+      "support": "ground",
+      "utc": "2025-05-31T04:32:31Z"
+    }
+  ],
+  "source_pins": "saryarka-sources.json"
+}

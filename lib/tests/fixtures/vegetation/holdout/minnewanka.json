@@ -1,0 +1,88 @@
+{
+  "seed": 2083,
+  "utc": "2002-10-15T19:00:00Z",
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "minnewanka-sources.json",
+  "coastal_surveys": {
+    "october-dive": {
+      "water_class": "lake",
+      "source_id": "2048785",
+      "vertical_datum": "local_msl",
+      "bed": {
+        "url": "https://static.ags.aer.ca/files/document/DIG/DIG_2008_0470.zip",
+        "sha256": "84a5c2eed628e2cce9cd1ef94d58b64a475292cf6d5f5de585f4f78236f8f1af",
+        "member": "mini_dem_tm.asc",
+        "crs": 3400,
+        "vertical_datum": "local_msl",
+        "reference": "Alberta Environment and Alberta Geological Survey, DIG 2008-0470. Native 50 m NAD83 Alberta 10-TM Forest cells give bed elevations above mean sea level. The publication does not name the vertical datum realization."
+      },
+      "secchi_depth_m": 6.5,
+      "clarity_reference": "Existing clear-water proxy. The historic dive photographs used an internal flash and do not establish local attenuation.",
+      "water_level_m": 1474.197,
+      "gauge": "Water Survey of Canada 05BD003 October 2002 daily level mean, adopted as a representative level because the dive date is month-only. CGVD28 is used as an approximate realization of the legacy bed elevations."
+    },
+    "november-dam": {
+      "water_class": "lake",
+      "source_id": "2048785",
+      "vertical_datum": "local_msl",
+      "bed": {
+        "url": "https://static.ags.aer.ca/files/document/DIG/DIG_2008_0470.zip",
+        "sha256": "84a5c2eed628e2cce9cd1ef94d58b64a475292cf6d5f5de585f4f78236f8f1af",
+        "member": "mini_dem_tm.asc",
+        "crs": 3400,
+        "vertical_datum": "local_msl",
+        "reference": "Alberta Environment and Alberta Geological Survey, DIG 2008-0470. Native 50 m NAD83 Alberta 10-TM Forest cells give bed elevations above mean sea level. The publication does not name the vertical datum realization."
+      },
+      "secchi_depth_m": 6.5,
+      "clarity_reference": "Existing clear-water proxy. The historic dive photographs used an internal flash and do not establish local attenuation.",
+      "water_level_m": 1474.33,
+      "gauge": "Water Survey of Canada 05BD003 daily mean for the date of the dam photograph, 9 November 2008. CGVD28 is used as an approximate realization of the legacy bed elevations."
+    }
+  },
+  "places": [
+    {
+      "id": "Minnewanka-Dam",
+      "latitude": 51.2468461,
+      "longitude": -115.49867404,
+      "heading_deg": 95,
+      "pitch_deg": -3,
+      "support": "road",
+      "coastal_survey": "november-dam",
+      "utc": "2008-11-09T16:48:49Z"
+    },
+    {
+      "latitude": 51.24645,
+      "longitude": -115.4978,
+      "heading_deg": 95,
+      "coastal_survey": "october-dive",
+      "id": "Minnewanka-Above",
+      "pitch_deg": -13,
+      "water_eye_offset_m": 0.75
+    },
+    {
+      "latitude": 51.24645,
+      "longitude": -115.4978,
+      "heading_deg": 95,
+      "coastal_survey": "october-dive",
+      "pitch_deg": -24,
+      "water_eye_offset_m": -10.8,
+      "id": "Minnewanka-Below"
+    },
+    {
+      "latitude": 51.24645,
+      "longitude": -115.4978,
+      "heading_deg": 95,
+      "coastal_survey": "october-dive",
+      "pitch_deg": -24,
+      "water_eye_offset_m": -10.8,
+      "id": "Minnewanka-Below-Step",
+      "offset_east_north_m": [
+        2.5,
+        1.1
+      ]
+    }
+  ]
+}

@@ -6,7 +6,11 @@ import shapely
 
 SAND_DETAIL = "aeolian sand"
 TREAD_DETAIL = "aeolian sand tread"
+SAND_WHEEL_WEAR = "sand with flattened ripples"
 SAND_TRAIL_SHOULDER_M = 0.70
+WADI_VALLEY_SAND = "wadi valley sand"
+WADI_REGOLITH = "wadi sandstone regolith"
+SAND_PARENT_MATERIALS = ("ground", "regional soil", "sand", "bare rock", "scree")
 
 
 @dataclass(frozen=True)
@@ -16,6 +20,15 @@ class SandProfile:
     dry: tuple[float, float, float]
     wet: tuple[float, float, float] | None = None
     transition_m: float = 0.0
+    margin_ground: str | None = None
+
+    @property
+    def parent_surfaces(self):
+        if self.margin_ground is None:
+            return {}
+        return {
+            name: f"{name} with {self.margin_ground}" for name in SAND_PARENT_MATERIALS
+        }
 
     @property
     def tread_margin(self):
@@ -52,8 +65,42 @@ SAND_PROFILES = {
         (0.235, 0.205, 0.165),
         transition_m=3.6,
     ),
+    "wadi-valley": SandProfile(
+        WADI_VALLEY_SAND,
+        "wadi sand tread",
+        (0.42, 0.232, 0.133),
+        transition_m=54.0,
+        margin_ground=WADI_REGOLITH,
+    ),
 }
 ECOREGION_SAND = {103: "namib-dune", 485: "restinga-dune"}
+SAND_BED_MATERIALS = {
+    profile.sand: f"sediment with {profile.sand}"
+    for profile in SAND_PROFILES.values()
+    if profile.wet is not None
+}
+SAND_BED_BLENDS = {
+    mixed: f"submerged {sand}" for sand, mixed in SAND_BED_MATERIALS.items()
+}
+SAND_PARENT_BASES = {
+    mixed: name
+    for profile in SAND_PROFILES.values()
+    for name, mixed in profile.parent_surfaces.items()
+}
+SAND_PARENT_BLENDS = {
+    mixed: profile.margin_ground
+    for profile in SAND_PROFILES.values()
+    for mixed in profile.parent_surfaces.values()
+}
+SAND_RUT_MATERIALS = {
+    sand: f"{sand} with tyre ruts"
+    for sand in ("sand", *(profile.sand for profile in SAND_PROFILES.values()))
+}
+SAND_RUT_BASES = {rutted: sand for sand, rutted in SAND_RUT_MATERIALS.items()}
+SAND_WEAR_MATERIALS = {
+    "sand": SAND_WHEEL_WEAR,
+    **{profile.sand: f"{profile.sand} with flattened ripples" for profile in SAND_PROFILES.values()},
+}
 
 
 def mapped_sand(features):

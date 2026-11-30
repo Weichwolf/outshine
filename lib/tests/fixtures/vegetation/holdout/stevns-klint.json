@@ -1,0 +1,126 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2015-07-11T10:08:02Z",
+  "terrain_detail_tiles": [
+    [
+      17,
+      70066,
+      41277
+    ],
+    [
+      17,
+      70066,
+      41278
+    ],
+    [
+      17,
+      70066,
+      41279
+    ],
+    [
+      17,
+      70066,
+      41280
+    ],
+    [
+      17,
+      70066,
+      41281
+    ],
+    [
+      17,
+      70067,
+      41277
+    ],
+    [
+      17,
+      70067,
+      41278
+    ],
+    [
+      17,
+      70067,
+      41279
+    ],
+    [
+      17,
+      70067,
+      41280
+    ],
+    [
+      17,
+      70067,
+      41281
+    ],
+    [
+      17,
+      70068,
+      41277
+    ],
+    [
+      17,
+      70068,
+      41278
+    ],
+    [
+      17,
+      70068,
+      41279
+    ],
+    [
+      17,
+      70068,
+      41280
+    ],
+    [
+      17,
+      70068,
+      41281
+    ]
+  ],
+  "places": [
+    {
+      "id": "Stevns-Beach",
+      "latitude": 55.28090795,
+      "longitude": 12.4471298,
+      "heading_deg": 210,
+      "pitch_deg": 6,
+      "support": "ground",
+      "vertical_fov_deg": 48
+    },
+    {
+      "id": "Stevns-BeachStep",
+      "latitude": 55.28085406,
+      "longitude": 12.4471062,
+      "heading_deg": 210,
+      "pitch_deg": 6,
+      "support": "ground",
+      "vertical_fov_deg": 48
+    },
+    {
+      "id": "Stevns-Clifftop",
+      "latitude": 55.27901,
+      "longitude": 12.44546,
+      "heading_deg": 63,
+      "pitch_deg": -3,
+      "support": "grass",
+      "vertical_fov_deg": 50,
+      "utc": "2026-08-17T10:13:11Z"
+    },
+    {
+      "id": "Stevns-Stairs",
+      "latitude": 55.27868,
+      "longitude": 12.44625,
+      "heading_deg": 344,
+      "pitch_deg": 9,
+      "support": "ground",
+      "vertical_fov_deg": 53,
+      "utc": "2026-08-17T09:40:15Z"
+    }
+  ],
+  "source_pins": "stevns-klint-sources.json"
+}

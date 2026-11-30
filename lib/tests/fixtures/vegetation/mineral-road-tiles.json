@@ -1,0 +1,23 @@
+[
+  {
+    "profile": "salt-bound aggregate road",
+    "road_ids": [498872652],
+    "tiles": [[14, 4718, 8831]],
+    "provenance": [
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/4718/8831.pbf",
+      "https://consultasenlinea.mincetur.gob.pe/fichaInventario/index.aspx?cod_Ficha=11262",
+      "https://tramite.sernanp.gob.pe/upload/2023/013364/00000021_1694036283069.pdf#page=7",
+      "https://hdl.handle.net/20.500.12544/374"
+    ]
+  },
+  {
+    "profile": "compacted sand access",
+    "road_ids": [10286746852],
+    "tiles": [[14, 4718, 8831]],
+    "provenance": [
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/4718/8831.pbf",
+      "https://reservanacionalparacas.wordpress.com/2017/12/29/primera-entrada-del-blog/",
+      "https://reservanacionalparacas.wordpress.com/wp-content/uploads/2017/12/carrros-viejos.jpg?w=676"
+    ]
+  }
+]

@@ -4,18 +4,33 @@ from collections import defaultdict
 from itertools import chain
 
 import numpy as np
+import shapely
 
+from outshine.geometry.normals import vertex_normals
 from outshine.materials.palette import GROUND_BLENDS, WATER_IOR, surface_properties
 from outshine.rendering.water_reflection import camera_axes
 from outshine.transport.fords import submerged_ford_surfaces
-from outshine.vegetation.kelp import CANOPY_UNDERSIDE
 from outshine.vegetation.plant_sites import scatter_mesh
+from outshine.vegetation.plants.macrocystis.pyrifera import CANOPY_UNDERSIDE
 from outshine.vegetation.waterline_plants import LILY_UNDERSIDE
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
+from outshine.water.caustics import (
+    ATLAS_SIDE,
+    DEPTH_FADE_START_M,
+    DEPTH_LAYERS,
+    DEPTH_LIMIT_M,
+    DEPTH_STEP_M,
+    EDGE_FADE_START,
+    SIDE_TEXELS,
+)
 from outshine.water.optics import body_optics, daylight, water_path_terms
 from outshine.water.rock_bed import ROCK_BED_MATERIAL
 from outshine.water.shore_grade import smoothstep
-from outshine.water.surveyed_reef import REEF_BED_MATERIAL
+from outshine.water.surveyed_reef import REEF_BED_MATERIALS
+from outshine.water.water_bed import (
+    SHALLOW_STILL_WATER_DEPTH_M,
+    shallow_still_water_weight,
+)
 
 CAPTURE_SIZE = (1280, 720)
 CAPTURE_RANGE_M = 26.0
@@ -27,11 +42,53 @@ CAPTURE_VERTEX = """
 void main() {
   gl_Position = aperture;
   radiance = light;
+  sunlight = beam;
+  receiver = bedPoint;
 }
 """
+CAUSTIC_UNIFORMS = """
+uniform int hasCaustics;
+uniform sampler2D transmissionMap;
+uniform vec4 causticTransform;
+uniform vec2 causticSlope;
+"""
+CAUSTIC_SAMPLE = """
+float causticLayer(vec2 uv, float layer) {
+  const float halfTexel = .5 / CAUSTIC_SIDE;
+  vec2 within = clamp(uv, halfTexel, 1. - halfTexel);
+  vec2 tile = vec2(mod(layer, CAUSTIC_ATLAS_SIDE), floor(layer / CAUSTIC_ATLAS_SIDE));
+  return texture(transmissionMap, (tile + within) / CAUSTIC_ATLAS_SIDE).r;
+}
+
+float waterCaustic(vec3 pointDepth) {
+  if (hasCaustics == 0)
+    return 1.;
+  float depth = max(pointDepth.z, 0.);
+  vec2 position = pointDepth.xy - depth * causticSlope;
+  vec2 uv = (position - causticTransform.xy) * causticTransform.zw;
+  vec2 radial = abs(2. * uv - 1.);
+  float edge = 1. - smoothstep(CAUSTIC_EDGE_START, 1., max(radial.x, radial.y));
+  float weight = edge * (1. - smoothstep(CAUSTIC_DEPTH_FADE, CAUSTIC_DEPTH_LIMIT, depth));
+  float plane = clamp(depth / CAUSTIC_DEPTH_STEP, 0., CAUSTIC_LAYERS - 1.);
+  float lower = floor(plane);
+  float upper = min(lower + 1., CAUSTIC_LAYERS - 1.);
+  float irradiance = mix(causticLayer(uv, lower), causticLayer(uv, upper), fract(plane));
+  return mix(1., irradiance, weight);
+}
+""".replace("CAUSTIC_SIDE", f"{SIDE_TEXELS}.0").replace(
+    "CAUSTIC_LAYERS", f"{DEPTH_LAYERS}.0"
+).replace("CAUSTIC_ATLAS_SIDE", f"{ATLAS_SIDE}.0").replace(
+    "CAUSTIC_DEPTH_STEP", str(DEPTH_STEP_M)
+).replace("CAUSTIC_EDGE_START", str(EDGE_FADE_START)).replace(
+    "CAUSTIC_DEPTH_FADE", str(DEPTH_FADE_START_M)
+).replace(
+    "CAUSTIC_DEPTH_LIMIT", str(DEPTH_LIMIT_M)
+)
+
 CAPTURE_FRAGMENT = """
 void main() {
-  fragColor = vec4(radiance.rgb * radiance.a, radiance.a);
+  vec3 outgoing = radiance.rgb + sunlight * (waterCaustic(receiver) - 1.);
+  fragColor = vec4(outgoing * radiance.a, radiance.a);
 }
 """
 
@@ -79,24 +136,6 @@ def subdivide(triangles):
     )
 
 
-def vertex_normals(vertices, triangles, *, used=None):
-    if used is not None:
-        triangles = triangles[used[triangles].any(axis=1)]
-        index = np.cumsum(used, dtype=np.int32) - 1
-        normals = np.zeros((np.count_nonzero(used), 3), dtype=vertices.dtype)
-    else:
-        normals = np.zeros_like(vertices)
-    a, b, c = vertices[triangles].transpose((1, 0, 2))
-    area = np.cross(b - a, c - a)
-    for corner in triangles.T:
-        if used is None:
-            np.add.at(normals, corner, area)
-        else:
-            nearby = used[corner]
-            np.add.at(normals, index[corner[nearby]], area[nearby])
-    return normals / np.maximum(1e-15, np.linalg.norm(normals, axis=1, keepdims=True))
-
-
 def aperture_faces(faces, screen_x, screen_y, forward, visible):
     faces = faces[visible[faces].any(axis=1)]
     margin = forward + 1e-4 * np.maximum(1, np.abs(forward))
@@ -117,9 +156,9 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside):
         payload = vertices if blend is None else np.column_stack((vertices, blend))
         triangles = payload[close]
         triangles = subdivide(triangles)
-        if material != REEF_BED_MATERIAL:
+        if material not in REEF_BED_MATERIALS:
             triangles = subdivide(triangles)
-        if material not in (OUTCROP_BED_MATERIAL, REEF_BED_MATERIAL):
+        if material not in (OUTCROP_BED_MATERIAL, *REEF_BED_MATERIALS):
             triangles = subdivide(triangles)
         points = triangles.reshape(-1, payload.shape[1])
         vertices, rows, faces = np.unique(
@@ -205,23 +244,18 @@ def _transmission_meshes(world, level, ford):
         water = ford.body.heights(world.source, vertices[:, :2])
         vertices, faces = _clip_submerged(vertices, faces, np.minimum(water, level))
         if len(faces):
-            yield name, vertices, faces, None, None
+            yield name, vertices, faces, None, None, None
 
 
 def _transmission_bodies(world):
-    observed = {
-        id(body): (body, bed)
-        for body, bed in world.water_beds
-        if (body.water_class, body.source_id) in world.water_optics
-        or (body.water_class, body.source_id) in world.rocky_habitats
-    }
+    beds = {id(body): (body, bed) for body, bed in world.water_beds}
     fords = defaultdict(list)
     for ford in getattr(getattr(world, "local", None), "fords", ()):
         identity = id(ford.body)
-        observed.setdefault(identity, (ford.body, None))
+        beds.setdefault(identity, (ford.body, None))
         fords[identity].append(ford)
-    for identity, (body, bed) in observed.items():
-        yield body, bed, fords[identity]
+    for identity, (body, bed) in beds.items():
+        yield body, bed, fords.get(identity, ())
 
 
 def aperture_geometry(world, direct_sun):
@@ -234,19 +268,27 @@ def aperture_geometry(world, direct_sun):
     )
     sun_plane = world.sun[:2] / WATER_IOR
     sun_inside = np.r_[sun_plane, np.sqrt(1 - sun_plane @ sun_plane)]
+    eye = shapely.Point(world.eye[:2])
     for body, bed, fords in _transmission_bodies(world):
         if body.profile is not None:
+            continue
+        key = body.water_class, body.source_id
+        configured = key in world.water_optics or key in world.rocky_habitats
+        weight = 1.0 if configured else shallow_still_water_weight(body, eye)
+        if weight <= 0 and not fords:
             continue
         level = float(body.heights(world.source, world.eye[None, :2])[0])
         if world.eye[2] <= level + 0.01:
             continue
         optics = body_optics(body, world.water_optics)
-        surroundings = (
-            capture_meshes(world, body, bed, level, basis, sun_inside)
-            if bed is not None
-            else ()
-        )
-        for name, vertices, faces, cosine, blend in chain(
+        surroundings = ()
+        if bed is not None and weight > 0:
+            bed_weight = None if configured else weight
+            surroundings = (
+                (*mesh, bed_weight)
+                for mesh in capture_meshes(world, body, bed, level, basis, sun_inside)
+            )
+        for name, vertices, faces, cosine, blend, shallow_weight in chain(
             surroundings,
             chain.from_iterable(
                 _transmission_meshes(world, level, ford) for ford in fords
@@ -262,6 +304,12 @@ def aperture_geometry(world, direct_sun):
                     1,
                 )
             )
+            if shallow_weight is not None:
+                start, stop = SHALLOW_STILL_WATER_DEPTH_M
+                depth = level - vertices[:, 2]
+                opacity *= shallow_weight * (
+                    1 - smoothstep(np.clip((depth - start) / (stop - start), 0, 1))
+                )
             visible = (forward > 0.05) & (opacity > 0)
             if not visible.any():
                 continue
@@ -291,17 +339,25 @@ def aperture_geometry(world, direct_sun):
             clip = np.column_stack((screen_x, screen_y, z * forward, forward)).astype(
                 "f4"
             )
-            radiance = submerged_light(
+            depth = level - vertices[:, 2]
+            radiance, beam = submerged_light(
                 name,
-                level - vertices[:, 2],
+                depth,
                 distance,
                 cosine,
                 world.sun[2],
                 direct_sun,
                 optics,
                 blend=blend,
+                split_direct=True,
             )
-            yield clip, np.column_stack((radiance, opacity)).astype("f4"), faces
+            yield (
+                clip,
+                np.column_stack((radiance, opacity)).astype("f4"),
+                beam.astype("f4"),
+                np.column_stack((vertices[:, :2], depth)).astype("f4"),
+                faces,
+            )
 
 
 def submerged_light(
@@ -314,6 +370,7 @@ def submerged_light(
     optics,
     *,
     blend=None,
+    split_direct=False,
 ):
     _, reflectance, _ = surface_properties(name)
     if blend is not None:
@@ -321,8 +378,11 @@ def submerged_light(
         reflectance = reflectance + blend[:, None] * (np.asarray(overlay) - reflectance)
     through, incident, veil = water_path_terms(distance, 0, depth, optics)
     ambient = 0.25 * daylight(sun_up)
-    beam = (
-        np.asarray(direct_sun) * cosine[:, None] * (0.96 / np.pi) if sun_up > 0 else 0
-    )
+    beam = np.asarray(direct_sun) * cosine[:, None] * (0.96 / np.pi)
+    if sun_up <= 0:
+        beam.fill(0)
     scatter = np.asarray(optics.scatter) * daylight(sun_up)
-    return reflectance * (beam + ambient) * incident * through + scatter * veil
+    light = reflectance * (beam + ambient) * incident * through + scatter * veil
+    if split_direct:
+        return light, reflectance * beam * incident * through
+    return light

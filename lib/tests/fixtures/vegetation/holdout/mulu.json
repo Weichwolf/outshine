@@ -1,0 +1,46 @@
+{
+  "seed": 2083,
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2015-10-31T03:41:00Z",
+  "places": [
+    {
+      "id": "Mulu-PakuTrail",
+      "latitude": 4.03982117,
+      "longitude": 114.8282218,
+      "heading_deg": 155,
+      "pitch_deg": 0,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Mulu-PakuTrailStep",
+      "latitude": 4.03976342,
+      "longitude": 114.82825174,
+      "heading_deg": 155,
+      "pitch_deg": 0,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Mulu-PakuBank",
+      "latitude": 4.03712957,
+      "longitude": 114.82912838,
+      "heading_deg": 132,
+      "pitch_deg": 3,
+      "utc": "2015-10-31T04:36:18Z",
+      "support": "unpaved path"
+    }
+  ],
+  "source_pins": "mulu-sources.json",
+  "walks": {
+    "Mulu-PakuWalk": {
+      "origin": "Mulu-PakuTrail",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

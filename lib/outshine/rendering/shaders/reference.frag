@@ -36,9 +36,14 @@ uniform vec4 crustMineral;
 uniform vec4 gravelMineral;
 uniform vec2 crustGrain;
 uniform int terrainCoverMode;
-uniform bool nativeTrackRegrowth;
+uniform vec2 landscapeBlend;
 uniform sampler2D terrainCover;
 uniform vec4 terrainTransform;
+uniform bool hasHorizonLandscape;
+uniform vec4 horizonLandscapeTransform;
+uniform bool hasLandscapeDetail;
+uniform vec4 landscapeDetailTransform;
+uniform vec2 landscapeDetailFade;
 uniform float eyeKm;
 uniform vec3 directSunRadiance;
 uniform sampler2D cloudSunMap;
@@ -58,20 +63,21 @@ uniform float waterIor;
 uniform vec4 waterBedTransform;
 uniform vec3 bedAlbedo;
 uniform bool hasTransmission;
-uniform sampler2D transmissionMap;
 uniform vec3 transmissionRight, transmissionUp;
 uniform float maxTransmissionShift;
 uniform bool submergedView;
 uniform vec3 waterExtinction, waterDownwelling, waterScatter, waterHorizon, waterZenith;
 uniform vec2 waterSurfaceSlope;
 uniform float waterEyeDepth;
-uniform vec4 waterWaves[5];
+uniform vec4 waterWaves[10];
 uniform vec4 waterWaveFilter;  // Phase footprint fade start/end, grazing floor, inverse focal length.
 uniform vec3 reflectionRight, reflectionUp;
 uniform float maxReflectionShift;
 uniform bool shadowPass;
 uniform bool blendDetailAxes, beddedDetail, beddedOverlay;
-uniform vec2 beddingAngular, beddingAmplitude, beddingPhase;
+uniform vec2 beddingAngular, beddingAmplitude;
+uniform vec3 detailBedding, overlayBedding;
+uniform vec4 detailBeddingPhase, overlayBeddingPhase;
 uniform bool detailVaried, overlayVaried;
 uniform vec3 detailFrameScale, fineWavePhase, broadWavePhase, waveMetres;
 uniform mat3 detailWaves;
@@ -81,7 +87,7 @@ uniform bool reflectionCapture;
 uniform vec4 reflectionClip;
 uniform vec4 reflectionPlane0;
 uniform vec4 reflectionPlane1;
-uniform sampler2D reflectionMap;
+uniform sampler2D surfaceAuxiliaryMap;
 uniform int reflectionCount;
 uniform mat4 viewProjection;
 uniform float reflectionRange;
@@ -313,18 +319,18 @@ vec3 reflectedEnvironment(vec3 ray, vec3 flatRay, float lunarVisibility, float u
               -maxReflectionShift, maxReflectionShift);
   if (any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.))))
     return sky;
-  vec2 extent = vec2(textureSize(reflectionMap,0));
+  vec2 extent = vec2(textureSize(surfaceAuxiliaryMap,0));
   float height = extent.y / float(reflectionCount);
   float first = float(layer) * height;
   vec2 centre = vec2(uv.x*extent.x, uv.y*height+first);
   vec2 lo = vec2(.5, first+.5);
   vec2 hi = vec2(extent.x-.5, first+height-.5);
   float blur = max(1., 14.*surface.a);
-  vec4 scene = .4 * texture(reflectionMap,clamp(centre,lo,hi)/extent);
-  scene += .15 * texture(reflectionMap,clamp(centre+vec2(blur,0.),lo,hi)/extent);
-  scene += .15 * texture(reflectionMap,clamp(centre-vec2(blur,0.),lo,hi)/extent);
-  scene += .15 * texture(reflectionMap,clamp(centre+vec2(0.,blur),lo,hi)/extent);
-  scene += .15 * texture(reflectionMap,clamp(centre-vec2(0.,blur),lo,hi)/extent);
+  vec4 scene = .4 * texture(surfaceAuxiliaryMap,clamp(centre,lo,hi)/extent);
+  scene += .15 * texture(surfaceAuxiliaryMap,clamp(centre+vec2(blur,0.),lo,hi)/extent);
+  scene += .15 * texture(surfaceAuxiliaryMap,clamp(centre-vec2(blur,0.),lo,hi)/extent);
+  scene += .15 * texture(surfaceAuxiliaryMap,clamp(centre+vec2(0.,blur),lo,hi)/extent);
+  scene += .15 * texture(surfaceAuxiliaryMap,clamp(centre-vec2(0.,blur),lo,hi)/extent);
   float weight = (1.-smoothstep(.8*reflectionRange,reflectionRange,distance)) *
                  (1.-smoothstep(.75*reflectionTolerance,reflectionTolerance,error[layer]));
   return weight*scene.rgb + sky * (1.-weight*scene.a);
@@ -346,7 +352,7 @@ vec3 waveNormal(vec3 base, vec3 view, out float unresolved) {
   vec2 gradient = vec2(0.);
   float variance = 0.;
   float lostVariance = 0.;
-  for (int i=0; i<5; ++i) {
+  for (int i=0; i<waterWaves.length(); ++i) {
     vec4 wave = waterWaves[i];
     float frequency = length(wave.xy);
     float weight = 1. - smoothstep(waterWaveFilter.x, waterWaveFilter.y, frequency * footprint);
@@ -393,7 +399,8 @@ void main(){
   vec3 geometricNormal=n;
   if(dot(smoothNormal,smoothNormal)>.01) {
     n=normalize(smoothNormal);
-    if(dot(n,beddedOverlay ? geometricNormal : view)<0.) n=-n;
+    // Keep blended ground normals in the geometric hemisphere at grazing angles.
+    if(dot(n,hasGroundBlend ? geometricNormal : view)<0.) n=-n;
     if(beddedOverlay) n=normalize(mix(geometricNormal,n,smoothstep(0.,1.,blendWeight)));
   }
   float unresolvedWater = 0.;
@@ -408,6 +415,14 @@ void main(){
     vec2 uv=(point.xy-terrainTransform.xy)*terrainTransform.zw;
     if (all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.))))
       coverage=texture(terrainCover,uv);
+    if (terrainCoverMode==kLandscapeCover && hasLandscapeDetail) {
+      float distanceM=length(point.xy);
+      if (distanceM < landscapeDetailFade.y) {
+        vec2 fineUv=(point.xy-landscapeDetailTransform.xy)*landscapeDetailTransform.zw;
+        vec4 fine=texture(surfaceAuxiliaryMap,clamp(fineUv,vec2(0.),vec2(1.)));
+        coverage=mix(fine,coverage,smoothstep(landscapeDetailFade.x,landscapeDetailFade.y,distanceM));
+      }
+    }
     if (terrainCoverMode==kHorizonCover && coverage.a>0.) material=coverage;
   }
   if (hasDetail || hasGroundBlend) {
@@ -415,17 +430,16 @@ void main(){
         dot(vec2(rotation.x,rotation.y),n.xy),
         dot(vec2(-rotation.y,rotation.x),n.xy),n.z);
     float height = 0.;
-    float bedding = point.z;
-    if (beddedDetail || beddedOverlay)
-      bedding += dot(beddingAmplitude,sin(point.z*beddingAngular+beddingPhase));
     if (hasDetail) {
       vec3 finePoint=detailVaried ? variedDetailPosition(1.,fineWavePhase,detailFineOffset) : point;
       vec3 broadPoint=detailVaried ? variedDetailPosition(broadWaveStretch,broadWavePhase,detailBroadOffset) : point;
       vec2 uv=planarDetail ? vec2(-point.y,point.x) : detailCoordinates(objectNormal,finePoint);
       vec2 broadUv=planarDetail ? uv : detailCoordinates(objectNormal,broadPoint);
       if (beddedDetail) {
-        uv = vec2(finePoint.x+finePoint.y,bedding+detailFineOffset.z);
-        broadUv = vec2(broadPoint.x+broadPoint.y,bedding+detailBroadOffset.z);
+        float depth = dot(point,detailBedding);
+        float bedding = depth + dot(beddingAmplitude,sin(depth*beddingAngular+detailBeddingPhase.zw));
+        uv = vec2(finePoint.x+finePoint.y,bedding+detailBeddingPhase.x);
+        broadUv = vec2(broadPoint.x+broadPoint.y,bedding+detailBeddingPhase.y);
       }
       vec4 fine=blendDetailAxes ? boxDetail(objectNormal,finePoint,detailScale.x) : texture(detailMap,uv/detailScale.x);
       fine = filterFineDetail(fine, detailFadeM);
@@ -441,8 +455,10 @@ void main(){
       vec3 overlayBroad=overlayVaried ? variedDetailPosition(broadWaveStretch,broadWavePhase,overlayBroadOffset) : point;
       vec2 overlayUv, overlayBroadUv;
       if (beddedOverlay) {
-        overlayUv = vec2(overlayPoint.x+overlayPoint.y,bedding+overlayFineOffset.z);
-        overlayBroadUv = vec2(overlayBroad.x+overlayBroad.y,bedding+overlayBroadOffset.z);
+        float depth = dot(point,overlayBedding);
+        float bedding = depth + dot(beddingAmplitude,sin(depth*beddingAngular+overlayBeddingPhase.zw));
+        overlayUv = vec2(overlayPoint.x+overlayPoint.y,bedding+overlayBeddingPhase.x);
+        overlayBroadUv = vec2(overlayBroad.x+overlayBroad.y,bedding+overlayBeddingPhase.y);
       } else {
         overlayUv = detailCoordinates(objectNormal,overlayPoint);
         overlayBroadUv = detailCoordinates(objectNormal,overlayBroad);
@@ -458,8 +474,15 @@ void main(){
     n=bumpNormal(n,dx,dy,height);
   }
   if (terrainCoverMode==kLandscapeCover) {
-    float regrowth = nativeTrackRegrowth ? clamp(-blendWeight,0.,1.) : 1.;
+    float regrowth = clamp(landscapeBlend.x*blendWeight+landscapeBlend.y,0.,1.);
     material.rgb=material.rgb*(1.-regrowth*coverage.a)+regrowth*coverage.rgb;
+  }
+  if (terrainCoverMode==kHorizonCover && hasHorizonLandscape) {
+    vec2 uv=(point.xy-horizonLandscapeTransform.xy)*horizonLandscapeTransform.zw;
+    if (all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.)))) {
+      vec4 landscape=texture(surfaceAuxiliaryMap,uv);
+      material.rgb=material.rgb*(1.-landscape.a)+landscape.rgb;
+    }
   }
   if (hasShoreSubstrate) {
     vec2 uv=(point.xy-shoreTransform.xy)*shoreTransform.zw;
@@ -506,8 +529,9 @@ void main(){
       }
     }
   }
-  vec3 light = mix(reflected, transmitted, diffuseTransmission) * directSun *
-               (shadowMoon ? 1. : visibility) + environment;
+  vec3 solar = mix(reflected, transmitted, diffuseTransmission) * directSun *
+               (shadowMoon ? 1. : visibility);
+  vec3 light = solar + environment;
   vec3 moonIrradiance = vec3(0.);
   float lunarVisibility = shadowMoon ? visibility : 1.;
   if (any(greaterThan(directMoonRadiance, vec3(0.)))) {
@@ -551,7 +575,8 @@ void main(){
       vec3 sky = mix(waterHorizon, waterZenith, clamp(exitRay.z / .7, 0., 1.));
       light = mix(sky, waterScatter, reflection);
       hitDepth = 0.;
-    }
+    } else
+      light += solar * (waterCaustic(vec3(point.xy, hitDepth)) - 1.);
     vec3 tau = waterExtinction * length(offset);
     vec3 incident = exp(-waterDownwelling * hitDepth);
     vec3 start = exp(-waterDownwelling * waterEyeDepth);

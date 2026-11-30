@@ -10,7 +10,12 @@ from types import MappingProxyType
 from ..contracts import immutable
 
 FIELDS = ("region", "introduced", "extinct", "doubtful", "source_ids")
-PILOT_CATALOG = files(__package__) / "data" / "species-pilot-1.json"
+CATALOG_DATA = files(__package__) / "data"
+PILOT_CATALOG = CATALOG_DATA / "species-pilot-9.json"
+PREVIOUS_CATALOGS = tuple(
+    CATALOG_DATA / f"species-pilot-{revision}.json"
+    for revision in (8, 7, 6, 5, 4, 3, 2, 1)
+)
 
 
 def region_code(code):
@@ -77,7 +82,7 @@ class SpeciesCatalog:
             if key != "outshine:taxon:wcvp:" + record["wcvp_id"] or key in records:
                 raise ValueError("unique namespaced taxon identity required")
             if not record["scientific_name"]:
-                raise ValueError("explicit scientific species name required")
+                raise ValueError("explicit scientific taxon name required")
             records[key] = record
         aliases = {}
         for request in document["requests"]:
@@ -120,9 +125,13 @@ class SpeciesCatalog:
         return tuple(sorted(result))
 
 
-def load_species_catalog() -> SpeciesCatalog:
-    """Read the pinned packaged pilot once; caller owns/reuses the result."""
-    return SpeciesCatalog(json.loads(PILOT_CATALOG.read_text(encoding="utf-8")))
+def load_species_catalog(digest=None) -> SpeciesCatalog:
+    """Read the current pilot or the exact snapshot used to build an atlas."""
+    for catalog in (PILOT_CATALOG, *PREVIOUS_CATALOGS):
+        data = catalog.read_bytes()
+        if digest is None or hashlib.sha256(data).hexdigest() == digest:
+            return SpeciesCatalog(json.loads(data))
+    raise ValueError("atlas requires a matching species catalogue")
 
 
 def species_catalog_digest() -> str:

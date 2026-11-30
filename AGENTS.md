@@ -19,6 +19,16 @@ Jahreszeit. Wuchsform, Größe und Bestandsstruktur sind für Art und Alter
 botanisch plausibel. Ich prüfe Einzelpflanzen und Bestände in geöffneten
 Renderings und vergleiche sie mit datierten Aufnahmen passender Lebensräume.
 
+Artspezifische Python-Rezepte liegen unter
+`lib/outshine/vegetation/plants/<gattung>/<artepitheton>.py`. Paket und Modul
+folgen dem im versionierten WCVP-Katalog akzeptierten Namen in Kleinbuchstaben.
+Für marine Algen gilt der akzeptierte Name aus WoRMS.
+Bindestriche im Epitheton werden zu Unterstrichen. Unterarten und Varietäten
+gehören ins Modul der Art und behalten ihre eigene Taxon-ID. Synonyme stehen
+im Katalog. Standortlogik und allgemeine Wuchsformen ohne Artbeleg liegen
+außerhalb der Artmodule. Standortcode importiert die Taxon-ID aus dem Artmodul.
+`lib/tests/test_species_catalog.py` prüft Rezeptpfad und Taxon-ID.
+
 Ich rendere physikalisch basiert. Der A18 Pro mit 8 GB gemeinsamem Speicher
 ist das Entwicklungs- und Abnahmegerät. Ich nutze das verfügbare Budget für
 Bildqualität, flüssige Bewegung und vollständige Szenen. Ich messe am selben
@@ -61,9 +71,11 @@ Zusammenspiel, Bewegung und Fernwirkung.
 - Ein aktives Umsetzungspaket und ein Arbeitsbranch je Host nach
   `hostname/issueid_issuename`. Kleine vollständige Fortschritte committen
   und pushen. PRs nach eigener Prüfung selbst nach `master` integrieren.
+  Bei großen Issues regelmäßig geprüfte Zwischenstände per PR integrieren
+  und das Issue für die weitere Arbeit offen halten.
 - Ich halte die Anwendung ortsunabhängig und verifiziere Änderungen auf dem
-  üblichen Produktpfad. Ich prüfe relevante Tests und Lint. Build und Lint
-  laufen mit `nice -n 10`, Messungen ohne konkurrierende Last.
+  üblichen Produktpfad. Ich prüfe relevante Tests und Lint. Python, Blender,
+  Builds und Lint laufen mit `nice -n 10`, Messungen ohne konkurrierende Last.
 - Ich halte Dokumentation und Code kompakt. Builds und Bilder liegen unter
   `build/`, Logs und temporäre Versuche im System-Tempverzeichnis. Ich halte
   rund 30 % der SSD frei.

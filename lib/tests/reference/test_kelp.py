@@ -7,12 +7,11 @@ from outshine.places.sources import covering_tiles
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.vegetation.kelp import (
     REACH_M,
-    KelpMeshes,
-    WaterColumn,
     kelp_contacts,
     kelp_meshes,
 )
-from outshine.vegetation.kelp_detail import KelpDetail, detail_stipe
+from outshine.vegetation.plants.macrocystis._detail import KelpDetail, detail_stipe
+from outshine.vegetation.plants.macrocystis.pyrifera import KelpMeshes, WaterColumn
 from outshine.vegetation.waterline_plants import tube
 from outshine.water.water_surface import WaterBody
 

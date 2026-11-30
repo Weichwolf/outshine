@@ -5,23 +5,16 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.geometry.triangulation import split_edges
 from outshine.vegetation.plant_sites import patch_density
 from outshine.water.shore_grade import smoothstep
 
 REEF_BED_MATERIAL = "submerged coastal reef"
 REEF_STONE_MATERIAL = "coralline reef stone"
-
-# Each pattern splits the selected AB, BC and CA edges of an ordered triangle.
-EDGE_SPLITS = (
-    ((0, 1, 2),),
-    ((0, 3, 2), (3, 1, 2)),
-    ((0, 1, 4), (0, 4, 2)),
-    ((3, 1, 4), (0, 3, 2), (3, 4, 2)),
-    ((0, 1, 5), (5, 1, 2)),
-    ((0, 3, 5), (3, 1, 2), (3, 2, 5)),
-    ((5, 4, 2), (0, 1, 4), (0, 4, 5)),
-    ((0, 3, 5), (3, 1, 4), (5, 4, 2), (3, 4, 5)),
-)
+CARBONATE_REEF_BED = "submerged carbonate reef"
+CARBONATE_REEF_STONE = "algae-covered carbonate reef stone"
+REEF_BED_MATERIALS = (REEF_BED_MATERIAL, CARBONATE_REEF_BED)
+REEF_PALETTES = {"coralline": REEF_BED_MATERIAL, "carbonate": CARBONATE_REEF_BED}
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,6 +22,7 @@ class SurveyedReef:
     footprint: shapely.Geometry
     substrate: object
     relief_m: float
+    bed_material: str = REEF_BED_MATERIAL
 
     @classmethod
     def from_recipe(cls, source, substrate, row, exclusion):
@@ -41,7 +35,12 @@ class SurveyedReef:
         local = shapely.transform(
             polygon, lambda xy: (xy - [source.lon, source.lat]) * source.metres
         )
-        return cls(local.difference(exclusion), substrate, relief)
+        palette = row.get("palette", "coralline")
+        if palette not in REEF_PALETTES:
+            raise ValueError(f"unknown surveyed reef palette: {palette}")
+        return cls(
+            local.difference(exclusion), substrate, relief, REEF_PALETTES[palette]
+        )
 
     def refine(self, source, xy, faces):
         for _ in range(2):
@@ -75,24 +74,6 @@ class SurveyedReef:
             self.relief_m * rock * edge * support[rows] * np.clip(residual, -1, 1)
         )
         return height
-
-
-def split_edges(xy, faces, active):
-    edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]], axis=-1)
-    length = len(xy)
-    ids = edges[..., 0] * length + edges[..., 1]
-    split = np.unique(ids[active])
-    lookup = np.searchsorted(split, ids)
-    present = split[np.minimum(lookup, len(split) - 1)] == ids
-    nodes = np.column_stack((faces, length + lookup))
-    state = present @ [1, 2, 4]
-    panels = [
-        nodes[state == mask][:, pattern].reshape(-1, 3)
-        for mask, pattern in enumerate(EDGE_SPLITS)
-    ]
-    edge_vertices = np.column_stack(divmod(split, length))
-    midpoints = xy[edge_vertices].mean(axis=1)
-    return np.vstack((xy, midpoints)), np.concatenate(panels)
 
 
 def fractured_rock(source, xy, seed):

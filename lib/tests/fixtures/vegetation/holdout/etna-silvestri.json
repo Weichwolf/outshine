@@ -1,0 +1,54 @@
+{
+  "seed": 2083,
+  "weather": "overcast",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "etna-silvestri-sources.json",
+  "utc": "2020-03-05T10:30:16Z",
+  "places": [
+    {
+      "id": "Etna-SilvestriCrater",
+      "latitude": 37.698467,
+      "longitude": 15.005081,
+      "heading_deg": 30,
+      "pitch_deg": -5,
+      "support": "ground"
+    },
+    {
+      "id": "Etna-SilvestriRim",
+      "latitude": 37.697144,
+      "longitude": 15.005297,
+      "heading_deg": 0,
+      "pitch_deg": -13,
+      "support": "ground",
+      "utc": "2020-03-05T10:25:15Z"
+    },
+    {
+      "id": "Etna-SilvestriTrail",
+      "latitude": 37.698457783,
+      "longitude": 15.005062339,
+      "heading_deg": 115,
+      "pitch_deg": -8,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Etna-SilvestriTrailStep",
+      "latitude": 37.698402691,
+      "longitude": 15.005105442,
+      "heading_deg": 115,
+      "pitch_deg": -8,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Etna-SilvestriTrailWalk": {
+      "origin": "Etna-SilvestriTrail",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

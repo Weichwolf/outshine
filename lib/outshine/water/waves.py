@@ -7,9 +7,12 @@ from scipy.ndimage import gaussian_filter1d
 
 from outshine.materials.detail_coordinates import METRES_PER_DEGREE
 
-WAVELENGTHS_M = np.array((0.24, 0.41, 0.69, 1.21, 2.17))
-HEIGHTS_M = np.array((0.0012, 0.0028, 0.0045, 0.0082, 0.0130))
-BEARING_SPREAD_DEG = np.array((-53.0, 28.0, -23.0, 7.0, 51.0))
+WAVELENGTHS_M = np.array((0.24, 0.41, 0.69, 1.21, 2.17, 0.086, 0.132, 0.178, 0.101, 0.151))
+HEIGHTS_M = np.array(
+    (0.0012, 0.0028, 0.0045, 0.0082, 0.0130, 0.0010, 0.00125, 0.0015, 0.00095, 0.0016)
+)
+BEARING_SPREAD_DEG = np.array((-53.0, 28.0, -23.0, 7.0, 51.0, -67.0, 39.0, -11.0, -37.0, 73.0))
+SURFACE_TENSION_PER_DENSITY = 7.28e-5
 FILTER_START = 0.70
 FILTER_END = 2.10
 GRAZING_COSINE = 0.01
@@ -45,7 +48,8 @@ def water_waves(frame, seconds, seed, weather, wind=None, *, observed_wind=None)
     # The geographic east coordinate closes exactly around the antimeridian.
     circumference = 360 * METRES_PER_DEGREE[0]
     vectors[:, 0] = tau * np.rint(vectors[:, 0] * circumference / tau) / circumference
-    angular_speed = np.sqrt(9.81 * k)
+    tension = np.where(WAVELENGTHS_M < 0.2, SURFACE_TENSION_PER_DENSITY, 0)
+    angular_speed = np.sqrt(9.81 * k + tension * k**3)
     phase_seed = np.random.default_rng(seed).uniform(0, tau, len(k))
     spatial = np.remainder(vectors @ frame.origin[:2], tau)
     temporal = np.remainder(angular_speed * seconds, tau)

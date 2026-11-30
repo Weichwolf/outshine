@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "source_snapshot": "20260927_080001_pt",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "utc": "2010-05-28T04:11:12Z",
+  "weather": "clear",
+  "source_pins": "bialowieza-forest-sources.json",
+  "places": [
+    {
+      "id": "Bialowieza-ForestFloor",
+      "latitude": 52.71893,
+      "longitude": 23.845653,
+      "heading_deg": 90.0,
+      "pitch_deg": -7.0,
+      "support": "forest floor"
+    },
+    {
+      "id": "Bialowieza-Stand",
+      "latitude": 52.71915146,
+      "longitude": 23.84517074,
+      "heading_deg": 45.4,
+      "pitch_deg": -5.0,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Bialowieza-StandWalk": {
+      "origin": "Bialowieza-Stand",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

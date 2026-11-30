@@ -6,6 +6,7 @@ import io
 import json
 import shutil
 import sqlite3
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from math import ceil, floor
@@ -23,7 +24,26 @@ import shapefile
 import shapely
 from outshine.places.sources import tile_geography
 from outshine.terrain.evaporite import EVAPORITE_UNIT
-from outshine.terrain.sandstone import SANDSTONE_UNIT
+from outshine.terrain.glacial_blocks import LETTERFRACK_GRANODIORITE
+from outshine.terrain.quartzite import BALDIM_NAMESPACE, BALDIM_SOURCE
+from outshine.terrain.sandstone import (
+    KORBOUS_SANDSTONE_UNIT,
+    SANDSTONE_UNIT,
+    SERRA_OUTCROP,
+    SERRA_SANDSTONE_UNIT,
+    WADI_SANDSTONE_UNIT,
+)
+from outshine.terrain.volcanic import (
+    BASALT_FORM,
+    BLOCK_LAVA_FORM,
+    PAHOEHOE_FORM,
+    SCORIA_FORM,
+)
+from outshine.vegetation.atlantic_bog import (
+    ATLANTIC_BLANKET_BOG,
+    IRISH_PEAT_BOUNDS,
+    MOUNTAIN_BLANKET_BOG,
+)
 from outshine.vegetation.atlas import (
     CELLS_PER_DEGREE,
     NO_SOIL,
@@ -34,12 +54,16 @@ from outshine.vegetation.atlas import (
     tile_bounds,
     tile_name,
 )
+from outshine.vegetation.florida_wetlands import NWI_CYPRESS_SCRUB
+from outshine.vegetation.plants.howea.forsteriana import TAXON_ID as KENTIA_TAXON
 from outshine.vegetation.species_catalog import (
     load_species_catalog,
     species_catalog_digest,
 )
 from outshine.vegetation.stand_habitat import polygon_components
+from outshine.vegetation.wax_palm_pasture import PALM_PASTURE, PALM_PASTURE_WAY
 from rasterio.features import rasterize
+from rasterio.features import shapes as raster_shapes
 from rasterio.transform import from_bounds
 from rasterio.warp import (
     Resampling,
@@ -49,10 +73,10 @@ from rasterio.warp import (
     transform_geom,
 )
 from rasterio.windows import Window
-from shapely.geometry import box, shape
+from shapely.geometry import Polygon, box, shape
 
 from ..vienna.catalog import ROOT, load_catalog
-from .catalog import load_sites, site_views
+from .catalog import load_holdout_captures, load_sites, site_views
 
 RESOLVE = {
     "url": "https://storage.googleapis.com/teow2016/Ecoregions2017.zip",
@@ -74,6 +98,10 @@ WORLDCOVER = {
     "attribution": "© ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",
     "grid_degrees": 1 / CELLS_PER_DEGREE,
 }
+WORLDCOVER_INDEX = {
+    "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/esa_worldcover_grid.geojson",
+    "sha256": "eeb5074bf182c411b3872b2494f6514401ecd9ba8ba0c353fe282f1e2b822f5b",
+}
 SOILGRID = {
     "url": "https://maps.isric.org/",
     "release": "SoilGrids 2.0, 0–5 cm, mean",
@@ -81,6 +109,24 @@ SOILGRID = {
     "resolution_m": 250,
 }
 SOIL_VRT_ROOT = "https://files.isric.org/soilgrids/latest/data/"
+SYDNEY_TREE_SOURCE = "city-of-sydney-tree-register"
+SYDNEY_KENTIA = {
+    "url": "https://services1.arcgis.com/cNVyNtjGVZybOQWZ/ArcGIS/rest/services/Trees/FeatureServer/0",
+    "release": "2026-11-29, species query for Howea forsteriana",
+    "attribution": "City of Sydney",
+    "license": "CC-BY-4.0",
+    "sha256": "c8ba482099f1c0d6c9d1cecd6fd205f4da416055e3c82f52d82c1641726998f4",
+    "query": {
+        "where": "SpeciesName = 'Howea forsteriana'",
+        "outFields": (
+            "asset_id,TreeType,SpeciesName,TreeHeight,TreeCanopyNS,Tree_Status,"
+            "Tree_Age,DBH_in_cm"
+        ),
+        "orderByFields": "asset_id",
+        "outSR": 4326,
+        "f": "geojson",
+    },
+}
 CHILE_COMMUNITIES = {
     "url": "https://geoportal.cl/geoportal/catalog/download/d9aca777-8e22-35ee-96a1-c8cfe7d8019a",
     "release": "Pisos vegetacionales de Luebert y Pliscoff 2017",
@@ -90,6 +136,16 @@ CHILE_COMMUNITIES = {
 }
 CHILE_EXTENT = box(-75.70, -55.99, -66.41, -17.49)
 CHILE_CRS = "EPSG:5360"
+STRI_EXTENT = box(-86.4437, 35.8495, -86.4078, 35.8927)
+STRI_OBSERVATIONS = {
+    "url": "https://irma.nps.gov/DataStore/DownloadFile/569307?Reference=2233396",
+    "metadata_url": "https://irma.nps.gov/DataStore/Reference/Profile/2233396",
+    "title": "Stones River National Battlefield Vegetation Mapping Inventory Project",
+    "sha256": "02533e7ce9e60985f5e36825fef4dfa59aa6aaaee3ae82e6044ab16dcc612daa",
+    "layer": "STRI_VegPolys",
+    "attribution": "National Park Service",
+    "bounds_wgs84": STRI_EXTENT.bounds,
+}
 JOTR_EXTENT = box(-116.20, 33.98, -116.14, 34.04)
 JOTR_OBSERVATIONS = {
     "url": (
@@ -122,6 +178,97 @@ JOTR_GEOLOGY = {
     "table": "JOTR_Geologic_Units",
     "crs": "EPSG:26911",
 }
+INFERNO_EXTENT = box(-113.625875, 43.374904, -113.500846, 43.499922)
+INFERNO_GEOLOGY = {
+    "url": "https://irma.nps.gov/DataStore/DownloadFile/711283?Reference=2306759",
+    "metadata_url": "https://irma.nps.gov/DataStore/Reference/Profile/2306759",
+    "release": "NPS Geologic Resources Inventory INCO GeoPackage 2024",
+    "attribution": "National Park Service, after Kuntz, Lefebvre and Champion (USGS GQ-1632)",
+    "license": "Public NPS GeoPackage. See publication metadata for use limitations.",
+    "sha256": "fe5cffbeaf3c29d9b249dd15aee06606da86ca868af83d4d8a196f5b716ff83e",
+    "bounds_wgs84": INFERNO_EXTENT.bounds,
+    "table": "INCO_Geologic_Units",
+    "crs": "EPSG:26912",
+    "map_scale": 24000,
+    "horizontal_accuracy_m": 12.2,
+}
+CRMO_EXTENT = box(-114.041, 42.669, -113.053, 43.604)
+CRMO_OBSERVATIONS = {
+    "url": "https://irma.nps.gov/DataStore/DownloadFile/610643?Reference=2233271",
+    "metadata_url": "https://irma.nps.gov/DataStore/Reference/Profile/2233271",
+    "release": "NPS Vegetation Mapping Inventory for Craters of the Moon",
+    "attribution": "National Park Service Vegetation Mapping Inventory",
+    "license": "Public NPS survey archive. See source metadata.",
+    "sha256": "2b153574cc140c7a8fcf959b840fb1cd4957e186de890f293f9b9184f5846dcf",
+    "bounds_wgs84": CRMO_EXTENT.bounds,
+    "layer": "CRMO_VegPolys",
+    "crs": "EPSG:26912",
+    "minimum_unit_ha": 0.5,
+}
+FLORIDA_CLC_EXTENT = box(-81.160, 25.862, -81.144, 25.875)
+FLORIDA_CLC_SERVICE = (
+    "https://gis.myfwc.com/hosting/rest/services/Open_Data/Cooperative_Land_Cover/"
+    "MapServer/1"
+)
+FLORIDA_CLC = {
+    "url": (
+        f"{FLORIDA_CLC_SERVICE}/query?f=geojson&where=1%3D1"
+        "&geometry=-81.160,25.862,-81.144,25.875&geometryType=esriGeometryEnvelope"
+        "&inSR=4326&outSR=4326&outFields=OBJECTID,SITE,NAME_SITE"
+        "&orderByFields=OBJECTID&geometryPrecision=7"
+    ),
+    "metadata_url": "https://myfwc.com/research/gis/wildlife/cooperative-land-cover/",
+    "release": "Florida Cooperative Land Cover v4.0, November 2025",
+    "attribution": "Florida Fish and Wildlife Conservation Commission and Florida Natural Areas Inventory",
+    "license": "Public FWC map service. See source metadata for use limitations.",
+    "sha256": "fbce86f681787e781673cf745ffafea413ecea63cdd97f53f6a35b9fd2d17896",
+    "bounds_wgs84": FLORIDA_CLC_EXTENT.bounds,
+    "source_schema": {"map_unit": "SITE", "label": "NAME_SITE"},
+}
+FLORIDA_NWI = {
+    "url": (
+        "https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/"
+        "Wetlands/MapServer/0/query?where=1%3D1"
+        "&geometry=-81.160%2C25.862%2C-81.144%2C25.875"
+        "&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326"
+        "&outFields=OBJECTID%2CATTRIBUTE%2CWETLAND_TYPE&orderByFields=OBJECTID"
+        "&geometryPrecision=7&f=geojson"
+    ),
+    "metadata_url": "https://www.fws.gov/program/national-wetlands-inventory/wetlands-data",
+    "release": "USFWS NWI wetland polygons, Kirby Storter window",
+    "attribution": "U.S. Fish and Wildlife Service, National Wetlands Inventory",
+    "license": "Public federal map service. See source metadata for use limitations.",
+    "sha256": "8aac983025b0c3f5b339e81fbb60a18bae5d32754c941363c57c72c102ad20ba",
+    "bounds_wgs84": FLORIDA_CLC_EXTENT.bounds,
+    "source_schema": {"wetland_code": "ATTRIBUTE"},
+}
+COCORA_EXTENT = box(-75.490, 4.630, -75.468, 4.644)
+COCORA_PASTURE = {
+    "url": f"https://api.openstreetmap.org/api/0.6/way/{PALM_PASTURE_WAY}/full.json",
+    "metadata_url": f"https://www.openstreetmap.org/way/{PALM_PASTURE_WAY}/history",
+    "release": "OpenStreetMap grassland way version 11 and member nodes",
+    "license": "ODbL 1.0",
+    "attribution": "© OpenStreetMap contributors",
+    "sha256": "2763de974a49746606b8e95d9db50b6fc4f27e34480a553b589d8f0e39a8d539",
+    "bounds_wgs84": COCORA_EXTENT.bounds,
+    "habitat_reference": "https://revistas.udistrital.edu.co/index.php/colfor/article/view/3959",
+}
+PINACATE_GEOLOGY_EXTENT = box(-114, 31, -112, 32)
+PINACATE_GEOLOGY = {
+    "url": (
+        "https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/"
+        "bvinegi/productos/geografia/tematicas/Geologia_hist/1_250_000/702825675424_s.zip"
+    ),
+    "metadata_url": "https://www.inegi.org.mx/programas/geol/",
+    "release": "INEGI Geología Serie I, H1201 Puerto Peñasco, 2017 archive",
+    "attribution": "Instituto Nacional de Estadística y Geografía (INEGI), Mexico",
+    "license": "Términos de Libre Uso de la Información del INEGI",
+    "license_url": "https://www.inegi.org.mx/inegi/terminos.html",
+    "sha256": "5b740bfa9945cac31e830fd6990e9abd04183930ec715eb7b1e6d256f513591d",
+    "bounds_wgs84": PINACATE_GEOLOGY_EXTENT.bounds,
+    "map_scale": 250000,
+    "crs": "EPSG:26712",
+}
 KAKADU_GEOLOGY_EXTENT = box(132.90, -12.47, 133.04, -12.35)
 KAKADU_GEOLOGY = {
     "url": (
@@ -136,6 +283,97 @@ KAKADU_GEOLOGY = {
     "license": "CC-BY-4.0",
     "sha256": "d2e72e43ef21fe8a19915ed88cb6cbf8a13f2778c76ecaa0d1dc942c940d94b1",
     "bounds_wgs84": KAKADU_GEOLOGY_EXTENT.bounds,
+}
+GARIWERD_EXTENT = box(142.495, -37.175, 142.535, -37.145)
+BALDIM_EXTENT = box(-43.65, -19.45, -43.52, -19.34)
+BALDIM_GEOLOGY = {
+    "url": (
+        "https://geoportal.sgb.gov.br/server/rest/services/geologia/"
+        "litoestratigrafia_100000/MapServer/0/query?where=1%3D1"
+        "&geometry=-43.65,-19.45,-43.52,-19.34&geometryType=esriGeometryEnvelope"
+        "&spatialRel=esriSpatialRelIntersects&inSR=4326&outSR=4326"
+        "&geometryPrecision=6&maxAllowableOffset=0.000025&returnGeometry=true"
+        "&outFields=OBJECTID,SIGLA,NOME,LITOTIPOS,MAPA&orderByFields=OBJECTID&f=geojson"
+    ),
+    "metadata_url": "https://rigeo.sgb.gov.br/handle/doc/10915",
+    "release": "Carta geológica da folha Baldim SE.23-Z-C-III, 1:100,000",
+    "attribution": "Serviço Geológico do Brasil / CPRM, Tuller et al. (2010)",
+    "sha256": "d15089d03cd056e0ed7181adaa75b0cca51920a86ac21a7b226cb04f5f83b862",
+    "digest_input": "Sorted GeoJSON features without the response envelope",
+    "bounds_wgs84": BALDIM_EXTENT.bounds,
+}
+GARIWERD_GEOLOGY = {
+    "url": (
+        "https://gsv.vic.gov.au/web-mapping_vsdl/wfs?service=WFS&version=1.0.0"
+        "&request=GetFeature&typeName=gsv:GSV_SG_50K_GEOLUNIT"
+        "&outputFormat=application%2Fjson&srsName=EPSG%3A4326"
+        "&bbox=142.49,-37.185,142.54,-37.135,EPSG%3A4326"
+    ),
+    "metadata_url": "https://discover.data.vic.gov.au/dataset/geological-units-represented-as-two-dimensional-polygons-1-50000",
+    "release": "Geological Survey of Victoria Seamless Geology 1:50,000",
+    "attribution": "Geological Survey of Victoria, State of Victoria",
+    "license": "CC-BY-4.0",
+    "sha256": "7f4845d9a830e795cc37d608bb0946d6cddcbec84bc907b890cc6ec79e8c7550",
+    "digest_input": "Sorted WFS features without the response envelope",
+    "bounds_wgs84": GARIWERD_EXTENT.bounds,
+}
+GARIWERD_OUTCROPS = {
+    "url": (
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/"
+        "Vicmap_Elevation_STATEWIDE_10_to_20_metre/FeatureServer/3/query"
+        "?f=geojson&where=1%3D1&geometry=142.495%2C-37.175%2C142.535%2C-37.145"
+        "&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=*"
+        "&orderByFields=OBJECTID&geometryPrecision=7"
+    ),
+    "metadata_url": "https://discover.data.vic.gov.au/dataset/vicmap-elevation-ground-type-polygon",
+    "release": "Vicmap Elevation 10–20 m Contours & Relief, Ground Type Area 1:25,000",
+    "attribution": "Department of Transport and Planning, State of Victoria",
+    "license": "CC-BY-4.0",
+    "sha256": "500ca3b25c6a5baf8091d81db1a36ce67e3e6e0054221a810f2fa4785077b884",
+    "bounds_wgs84": GARIWERD_EXTENT.bounds,
+}
+PARACAS_GEOLOGY_EXTENT = box(-76.340, -13.940, -76.282, -13.883)
+PARACAS_MAP_SERVICE = (
+    "https://geocatminnube.ingemmet.gob.pe/arcgis/rest/services/"
+    "SERV_GEOLOGIA_50K_INTEGRADA/MapServer"
+)
+PARACAS_GEOLOGY = {
+    "url": (
+        f"{PARACAS_MAP_SERVICE}/7/query?f=geojson&where=1%3D1"
+        "&geometry=-76.340,-13.940,-76.282,-13.883&geometryType=esriGeometryEnvelope"
+        "&inSR=4326&outSR=4326&outFields=objectid%2Cetiqueta%2Cunidad%2Clitologia"
+        "&orderByFields=objectid&geometryPrecision=7"
+    ),
+    "metadata_url": f"{PARACAS_MAP_SERVICE}/7",
+    "release": "Carta Geológica Nacional, geología integrada, cuadrante 28k3",
+    "attribution": "Instituto Geológico, Minero y Metalúrgico (INGEMMET), Perú",
+    "license": "Use authorized by INGEMMET with attribution",
+    "license_url": (
+        "https://catalogo.geoidep.gob.pe/metadatos/srv/api/records/"
+        "4ab8c1f8-638d-4a58-9768-3692c4d3119e?language=all"
+    ),
+    "sha256": "76afee21f82c5fcbada4f772d3feb971b6c95eadf7df21f2d22258d67a5231b6",
+    "bounds_wgs84": PARACAS_GEOLOGY_EXTENT.bounds,
+    "map_scale": 50000,
+    "crs": "EPSG:4326",
+}
+KORBOUS_GEOLOGY_EXTENT = box(10.540, 36.793, 10.595, 36.854)
+KORBOUS_GEOLOGY = {
+    "url": (
+        "https://macrostrat.org/api/v2/geologic_units/map?"
+        "lat=36.81308&lng=10.56532&format=geojson"
+    ),
+    "metadata_url": "https://macrostrat.org/maps/147",
+    "release": "IGME 5000 via Macrostrat API v2",
+    "attribution": "Asch, K. (2003), BGR, via Macrostrat",
+    "license": "CC-BY-4.0 (Macrostrat API)",
+    "sha256": "e4c2186ef4c25ce4c42fc8c4daaea7b3e6317857d412ae15175d56af6cf67267",
+    "bounds_wgs84": KORBOUS_GEOLOGY_EXTENT.bounds,
+    "map_scale": 5000000,
+    "map_id": 3151143,
+    "source_id": 147,
+    "reference_url": "https://www.geoecotrop.be/uploads/publications/pub_444_10.pdf",
+    "interpretation": "Regional prior for sandstone-bearing Oligocene terrain on the Korbous ridge.",
 }
 CHILE_EVAPORITE_EXTENT = box(-68.377, -23.061, -68.178, -22.734)
 CHILE_GEOLOGY = {
@@ -190,6 +428,49 @@ WHSA_GDB = "whsa_geodatabase_rev3/whsa_geodatabase_rev3/WHSA_Final_Deliverables2
 WHSA_GYPSUM_UNITS = ("1A", "1B", "1C", "2A", "2B", "2C", "2D", "2E", "2F", "8B", "9A")
 HOMOLOSINE = "+proj=igh +ellps=WGS84 +units=m"
 SOIL_CRS = "http://www.opengis.net/def/crs/EPSG/0/152160"
+IRISH_PEAT_EXTENT = box(*IRISH_PEAT_BOUNDS)
+IRISH_PEAT = {
+    "url": "https://osf.io/download/jwg6f/",
+    "metadata_url": "https://data.gov.ie/dataset/irish-peat-soil-map",
+    "release": "Irish Peat Soils Map 2024, IPSM_soiltype, Gilet et al.",
+    "license": "CC-BY-4.0",
+    "sha256": "052207e4aaa165b58f24ba36a45da414a211074cd94575f5a5744c92eca7076a",
+    "native_cell_m": 100,
+}
+LETTERFRACK_EXTENT = box(-9.962, 53.524, -9.901, 53.572)
+GSI_BEDROCK_SERVICE = (
+    "https://gsi.geodata.gov.ie/server/rest/services/Bedrock/"
+    "IE_GSI_Bedrock_Geology_Datasets_100K_IE26_ITM/MapServer/"
+)
+GSI_LETTERFRACK_QUERY = {
+    "where": "1=1",
+    "geometry": ",".join(map(str, LETTERFRACK_EXTENT.bounds)),
+    "geometryType": "esriGeometryEnvelope",
+    "inSR": 4326,
+    "outSR": 4326,
+    "spatialRel": "esriSpatialRelIntersects",
+    "outFields": "*",
+    "returnGeometry": "true",
+    "f": "geojson",
+}
+GSI_LETTERFRACK_OUTCROP = {
+    "url": GSI_BEDROCK_SERVICE
+    + "1/query?"
+    + urlencode(GSI_LETTERFRACK_QUERY | {"orderByFields": "OBJECTID_1"}),
+    "metadata_url": "https://data.gov.ie/dataset/gsi-bedrock-outcrop",
+    "release": "GSI Bedrock Outcrops 1:100,000, Letterfrack subset",
+    "license": "CC-BY-4.0",
+    "sha256": "63f315ee7f4d988563697aa8553ab6c6bf2905490968666299053194ba5cf316",
+}
+GSI_LETTERFRACK_GEOLOGY = {
+    "url": GSI_BEDROCK_SERVICE
+    + "3/query?"
+    + urlencode(GSI_LETTERFRACK_QUERY | {"orderByFields": "OBJECTID_12"}),
+    "metadata_url": "https://data.gov.ie/dataset/bedrock-geology-1100000-ireland-roi-itm",
+    "release": "GSI Bedrock Geology 1:100,000, Letterfrack subset",
+    "license": "CC-BY-4.0",
+    "sha256": "d556bb03f40eed936f44d0492fc19692b983830141d785cdcb24a76838df473b",
+}
 
 
 def write_bytes(path, payload):
@@ -202,7 +483,7 @@ def write_bytes(path, payload):
         temporary.unlink(missing_ok=True)
 
 
-def pinned_source(root, name, source, fetch):
+def pinned_source(root, name, source, fetch, *, normalize=None):
     path = root / name
     if not path.is_file() and fetch:
         with (
@@ -211,7 +492,10 @@ def pinned_source(root, name, source, fetch):
         ):
             temporary = Path(stream.name)
             try:
-                shutil.copyfileobj(response, stream)
+                if normalize is None:
+                    shutil.copyfileobj(response, stream)
+                else:
+                    stream.write(normalize(response))
                 stream.flush()
                 temporary.replace(path)
             finally:
@@ -248,13 +532,20 @@ def extract_shapes(archive, cache):
                     temporary.unlink(missing_ok=True)
 
 
-def worldcover_window(bounds, path, fetch):
+def worldcover_window(bounds, path, fetch, coverage=None):
     west, south, east, north = bounds
     latitude = 3 * floor((south + north) / 6)
     longitude = 3 * floor((west + east) / 6)
     name = f"{'N' if latitude >= 0 else 'S'}{abs(latitude):02d}"
     name += f"{'E' if longitude >= 0 else 'W'}{abs(longitude):03d}"
     uri = f"{WORLDCOVER['url']}ESA_WorldCover_10m_2021_v200_{name}_Map.tif"
+    if coverage is not None and name not in coverage:
+        return np.zeros((TILE_CELLS, TILE_CELLS), dtype="u1"), {
+            "url": uri,
+            "window": bounds,
+            "missing": True,
+            "coverage_index": WORLDCOVER_INDEX,
+        }
     if fetch and not path.is_file():
         with (
             rasterio.Env(
@@ -283,6 +574,18 @@ def worldcover_window(bounds, path, fetch):
         "window": bounds,
         "pixel_sha256": hashlib.sha256(payload).hexdigest(),
     }
+
+
+def worldcover_coverage(cache, keys, fetch):
+    if all((cache / f"{tile_name(key)}-cover.u8").is_file() for key in keys):
+        return None
+    path = pinned_source(
+        cache, "esa-worldcover-2021-grid.geojson", WORLDCOVER_INDEX, fetch
+    )
+    return frozenset(
+        feature["properties"]["ll_tile"]
+        for feature in json.loads(path.read_bytes())["features"]
+    )
 
 
 def soil_window(bounds, layer, path, fetch, *, webdav=True):
@@ -420,6 +723,22 @@ def chile_communities(cache, keys, fetch):
         [(polygon, indices[code]) for polygon, code in polygons],
         {"chile_potential_vegetation": CHILE_COMMUNITIES},
     )
+
+
+def lachay_study_community(keys, codes, polygons, sources):
+    path = Path(__file__).with_name("lachay-study-area.geojson")
+    payload = path.read_bytes()
+    feature = json.loads(payload)
+    footprint = shape(feature["geometry"])
+    if not any(footprint.intersects(box(*tile_bounds(key))) for key in keys):
+        return
+    reference = feature["properties"]
+    polygons.append((footprint, len(codes)))
+    codes.append(reference["community"])
+    sources["lachay_plot_envelope"] = reference | {
+        "sha256": hashlib.sha256(payload).hexdigest(),
+        "scale": "Plot envelope from published figure",
+    }
 
 
 def jotr_observations(cache, keys, fetch):
@@ -627,6 +946,47 @@ def white_sands_observations(cache, output, keys, fetch, offset):
     )
 
 
+def stones_river_observations(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(STRI_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+
+    from pyogrio.raw import read
+
+    archive = pinned_source(cache, "stri-vegetation.zip", STRI_OBSERVATIONS, fetch)
+    metadata, _, wkb, fields = read(
+        f"/vsizip/{archive.resolve()}/strigeodata/strigeodata.gdb",
+        layer=STRI_OBSERVATIONS["layer"],
+        columns=["MapUnit_ID", "MapUnit_Name"],
+    )
+    attributes = dict(zip(metadata["fields"], fields, strict=True))
+    units, labels = attributes["MapUnit_ID"], attributes["MapUnit_Name"]
+    glade_units = ("3938", "4340", "4346", "5131", "7124", "7124x")
+    rows = []
+    for raw, unit, label in zip(wkb, units, labels, strict=True):
+        if unit not in glade_units:
+            continue
+        polygon = shapely.make_valid(shapely.from_wkb(raw))
+        geometry = transform_geom(
+            metadata["crs"], "EPSG:4326", polygon.__geo_interface__
+        )
+        clipped = shapely.make_valid(shape(geometry)).intersection(region)
+        if clipped.area:
+            rows.append((clipped, (f"STRI-VMI:{unit}", label)))
+    records = sorted({record for _, record in rows})
+    indices = {row: index for index, row in enumerate(records, offset + 1)}
+    return (
+        [
+            {"map_unit": unit, "label": label, "height_class": 0, "density_class": 0}
+            for unit, label in records
+        ],
+        [(polygon, indices[row]) for polygon, row in rows],
+        {"stones_river_observed_vegetation": STRI_OBSERVATIONS},
+    )
+
+
 def geopackage_shape(blob):
     if blob[:2] != b"GP":
         raise ValueError("expected a GeoPackage geometry")
@@ -637,6 +997,174 @@ def geopackage_shape(blob):
     return shapely.from_wkb(blob[header:])
 
 
+def craters_observations(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(CRMO_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+
+    from pyogrio.raw import read
+
+    archive = pinned_source(cache, "nps-crmo-vegetation.zip", CRMO_OBSERVATIONS, fetch)
+    crs = CRMO_OBSERVATIONS["crs"]
+    metadata, _, wkb, fields = read(
+        f"/vsizip/{archive.resolve()}/crmogeodata/crmogeodata.gdb",
+        layer=CRMO_OBSERVATIONS["layer"],
+        bbox=transform_bounds("EPSG:4326", crs, *region.bounds),
+        columns=["MapUnit_ID", "MapUnit_Name"],
+    )
+    if metadata["crs"] != crs:
+        raise ValueError("unexpected CRS in the Craters of the Moon vegetation map")
+    attributes = dict(zip(metadata["fields"], fields, strict=True))
+    rows = []
+    for raw, unit, label in zip(
+        wkb, attributes["MapUnit_ID"], attributes["MapUnit_Name"], strict=True
+    ):
+        polygon = shapely.make_valid(shapely.from_wkb(raw))
+        geometry = transform_geom(crs, "EPSG:4326", polygon.__geo_interface__)
+        clipped = shapely.make_valid(shape(geometry)).intersection(region)
+        if clipped.area:
+            rows.append((clipped, (f"CRMO-VMI:{unit}", label)))
+    records = sorted({record for _, record in rows})
+    indices = {record: index for index, record in enumerate(records, offset + 1)}
+    return (
+        [
+            {"map_unit": unit, "label": label, "height_class": 0, "density_class": 0}
+            for unit, label in records
+        ],
+        [(polygon, indices[row]) for polygon, row in rows],
+        {"craters_observed_vegetation": CRMO_OBSERVATIONS},
+    )
+
+
+def wetland_features(path, inventory, region):
+    document = json.loads(path.read_bytes())
+    if document.get("type") != "FeatureCollection" or document.get(
+        "exceededTransferLimit"
+    ):
+        raise ValueError(f"incomplete {inventory} window")
+    for feature in document["features"]:
+        geometry = shapely.make_valid(shape(feature["geometry"])).intersection(region)
+        if geometry.area:
+            yield geometry, feature["properties"]
+
+
+def florida_wetland_observations(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(FLORIDA_CLC_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+
+    path = pinned_source(cache, "florida-clc-kirby-storter.geojson", FLORIDA_CLC, fetch)
+    nwi_path = pinned_source(
+        cache, "florida-nwi-kirby-storter.geojson", FLORIDA_NWI, fetch
+    )
+    scrub = [
+        (geometry, properties["ATTRIBUTE"])
+        for geometry, properties in wetland_features(nwi_path, "USFWS NWI", region)
+        if properties["ATTRIBUTE"] in NWI_CYPRESS_SCRUB
+    ]
+    rows = []
+    for geometry, properties in wetland_features(
+        path, "Florida Cooperative Land Cover", region
+    ):
+        unit = str(properties["SITE"])
+        if not unit.startswith(("21", "22")):
+            continue
+        label = properties["NAME_SITE"]
+        if unit in ("2112", "2125"):
+            for wetland, code in scrub:
+                overlap = geometry.intersection(wetland)
+                if overlap.area:
+                    joint_unit = f"FL-CLC-4:{unit}|USFWS-NWI:{code}"
+                    rows.append((overlap, (joint_unit, f"{label} / {code}")))
+                    geometry = geometry.difference(wetland)
+        if geometry.area:
+            rows.append((geometry, (f"FL-CLC-4:{unit}", label)))
+    records = sorted({record for _, record in rows})
+    indices = {record: index for index, record in enumerate(records, offset + 1)}
+    return (
+        [
+            {"map_unit": unit, "label": label, "height_class": 0, "density_class": 0}
+            for unit, label in records
+        ],
+        [(geometry, indices[record]) for geometry, record in rows],
+        {"florida_wetland_observations": FLORIDA_CLC, "florida_nwi": FLORIDA_NWI},
+    )
+
+
+def cocora_pasture_observations(keys, offset):
+    windows = [box(*tile_bounds(key)).intersection(COCORA_EXTENT) for key in keys]
+    region = shapely.union_all(windows)
+    if not region.area:
+        return [], [], {}
+    path = pinned_source(
+        Path(__file__).with_name("development"),
+        "cocora-osm-palm-pasture.json",
+        COCORA_PASTURE,
+        fetch=False,
+    )
+    elements = json.loads(path.read_bytes())["elements"]
+    (way,) = (
+        entry
+        for entry in elements
+        if entry["type"] == "way" and entry["id"] == PALM_PASTURE_WAY
+    )
+    points = {
+        entry["id"]: (entry["lon"], entry["lat"])
+        for entry in elements
+        if entry["type"] == "node"
+    }
+    outline = Polygon([points[node] for node in way["nodes"]])
+    if not outline.is_valid or way["tags"]["natural"] != "grassland":
+        raise ValueError("invalid mapped Cocora pasture")
+    geometry = outline.intersection(region)
+    if not geometry.area:
+        return [], [], {}
+    record = {
+        "map_unit": PALM_PASTURE,
+        "label": way["tags"]["name"],
+        "height_class": 0,
+        "density_class": 0,
+    }
+    return [record], [(geometry, offset + 1)], {"cocora_pasture": COCORA_PASTURE}
+
+
+def sydney_recorded_trees(keys):
+    path = Path(__file__).parent / "development/sydney-kentia-inventory.geojson"
+    payload = path.read_bytes()
+    if hashlib.sha256(payload).hexdigest() != SYDNEY_KENTIA["sha256"]:
+        raise ValueError("changed City of Sydney tree inventory")
+    tiles = set(keys)
+    records = defaultdict(list)
+    for feature in json.loads(payload)["features"]:
+        info = feature["properties"]
+        if info["SpeciesName"] != "Howea forsteriana" or info["Tree_Status"] != "Tree":
+            continue
+        lon, lat = feature["geometry"]["coordinates"]
+        tile, _ = grid_cell(lat, lon)
+        if tile not in tiles:
+            continue
+        height, canopy, dbh = (info[k] for k in (
+            "TreeHeight", "TreeCanopyNS", "DBH_in_cm",
+        ))
+        if any(not value or value < 0 for value in (height, canopy, dbh)):
+            continue
+        records[tile_name(tile)].append({
+            "source": SYDNEY_TREE_SOURCE,
+            "asset_id": info["asset_id"],
+            "taxon": KENTIA_TAXON,
+            "longitude": lon,
+            "latitude": lat,
+            "height_m": height,
+            "canopy_ns_m": canopy,
+            "dbh_m": dbh / 100,
+        })
+    return dict(records)
+
+
 def jotr_geology(cache, keys, fetch):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(JOTR_EXTENT) for key in keys]
@@ -644,26 +1172,35 @@ def jotr_geology(cache, keys, fetch):
     if region.is_empty or region.area == 0:
         return [], [], {}
     archive = pinned_source(cache, "jotr-geology-gpkg.zip", JOTR_GEOLOGY, fetch)
-    crs = JOTR_GEOLOGY["crs"]
+    units, polygons = gri_geology_polygons(
+        archive, "jotr_geology.gpkg", JOTR_GEOLOGY, "JOTR", region
+    )
+    records, shapes = geology_records(units, polygons, "JOTR-GRI", 0, {})
+    return records, shapes, {"jotr_geology": JOTR_GEOLOGY}
+
+
+def gri_geology_polygons(archive, member, metadata, unit_prefix, region):
+    crs = metadata["crs"]
+    table = metadata["table"]
     west, south, east, north = transform_bounds("EPSG:4326", crs, *region.bounds)
     polygons = []
     with (
         TemporaryDirectory() as directory,
         ZipFile(archive) as package,
     ):
-        path = Path(package.extract("jotr_geology.gpkg", directory))
+        path = Path(package.extract(member, directory))
         with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as database:
             rows = database.execute(
-                """
+                f"""
                 select Unit_Symbol, Unit_Name, Major_Lithology
-                from JOTR_Geologic_Unit_Information_Table_short_version
+                from {unit_prefix}_Geologic_Unit_Information_Table_short_version
                 """
             )
             units = {symbol: (name, lithology) for symbol, name, lithology in rows}
             rows = database.execute(
-                """
-                select Unit_Symbol, Shape from JOTR_Geologic_Units where OBJECTID in (
-                    select id from rtree_JOTR_Geologic_Units_Shape
+                f"""
+                select Unit_Symbol, Shape from {table} where OBJECTID in (
+                    select id from rtree_{table}_Shape
                     where minx < ? and maxx > ? and miny < ? and maxy > ?
                 )
                 """,
@@ -675,19 +1212,90 @@ def jotr_geology(cache, keys, fetch):
                 polygon = shapely.make_valid(shape(projected)).intersection(region)
                 if polygon.area > 0:
                     polygons.append((polygon, symbol))
+    return units, polygons
+
+
+def geology_records(units, polygons, namespace, offset, forms):
     symbols = sorted({symbol for _, symbol in polygons})
-    indices = {symbol: index for index, symbol in enumerate(symbols, 1)}
+    indices = {symbol: index for index, symbol in enumerate(symbols, offset + 1)}
     records = []
     for symbol in symbols:
         name, lithology = units[symbol]
-        records.append(
-            {"map_unit": f"JOTR-GRI:{symbol}", "label": name, "lithology": lithology}
-        )
+        record = {
+            "map_unit": f"{namespace}:{symbol}",
+            "label": name,
+            "lithology": lithology,
+        }
+        if symbol in forms:
+            record["surface_form"] = forms[symbol]
+        records.append(record)
     return (
         records,
         [(polygon, indices[symbol]) for polygon, symbol in polygons],
-        {"jotr_geology": JOTR_GEOLOGY},
     )
+
+
+def inferno_geology(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(INFERNO_EXTENT) for key in keys]
+    )
+    if region.area == 0:
+        return [], [], {}
+    archive = pinned_source(cache, "inco-geology-gpkg.zip", INFERNO_GEOLOGY, fetch)
+    units, polygons = gri_geology_polygons(
+        archive, "inco_geology.gpkg", INFERNO_GEOLOGY, "COTM", region
+    )
+    # The survey identifies loose cinders on these cones. Keep flow units and
+    # the separate ash overlay distinct from the cone material.
+    forms = dict.fromkeys(
+        ("Qc1", "Qca1", "Qca3", "Qca4", "Qca5", "Qcc3", "Qcd1"), SCORIA_FORM
+    )
+    forms.update(
+        (symbol, BLOCK_LAVA_FORM)
+        for symbol, (label, _) in units.items()
+        if "block-a'a" in label.casefold()
+    )
+    forms.update(
+        (symbol, PAHOEHOE_FORM)
+        for symbol, (label, _) in units.items()
+        if ", pahoehoe " in label.casefold() and "a'a" not in label.casefold()
+    )
+    records, shapes = geology_records(units, polygons, "INCO-GRI", offset, forms)
+    return records, shapes, {"inferno_geology": INFERNO_GEOLOGY}
+
+
+def pinacate_geology(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(PINACATE_GEOLOGY_EXTENT) for key in keys]
+    )
+    if region.area == 0:
+        return [], [], {}
+    archive = pinned_source(cache, "inegi-h1201-geology.zip", PINACATE_GEOLOGY, fetch)
+    crs = PINACATE_GEOLOGY["crs"]
+    query = transform_bounds("EPSG:4326", crs, *region.bounds)
+    units, polygons = {}, []
+    with ZipFile(archive) as package:
+        data = io.BytesIO(package.read("conjunto_de_datos/cdgv_1_250_000_serie1.zip"))
+    with ZipFile(data) as package:
+        files = {
+            suffix: io.BytesIO(package.read(f"h1201pg.{suffix}"))
+            for suffix in ("shp", "shx", "dbf")
+        }
+    with shapefile.Reader(**files, encoding="latin1") as layer:
+        for row in layer.iterShapeRecords(bbox=query):
+            if row.shape.shapeType == shapefile.NULL:
+                continue
+            projected = transform_geom(crs, "EPSG:4326", row.shape.__geo_interface__)
+            polygon = shapely.make_valid(shape(projected)).intersection(region)
+            if polygon.area <= 0:
+                continue
+            symbol, kind = row.record["CLAVE"], row.record["TIPO"]
+            units[symbol] = kind, kind
+            polygons.append((polygon, symbol))
+    records, shapes = geology_records(
+        units, polygons, "INEGI-H1201", offset, {"Q(B)": BASALT_FORM}
+    )
+    return records, shapes, {"pinacate_geology": PINACATE_GEOLOGY}
 
 
 def kakadu_geology(cache, keys, fetch, offset):
@@ -715,6 +1323,223 @@ def kakadu_geology(cache, keys, fetch, offset):
         [] if record is None else [record],
         polygons,
         {"kakadu_geology": KAKADU_GEOLOGY},
+    )
+
+
+def normalized_wfs_features(response):
+    features = sorted(json.load(response)["features"], key=lambda row: row["id"])
+    return json.dumps(features, sort_keys=True, separators=(",", ":")).encode()
+
+
+def baldim_geology(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(BALDIM_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+    path = pinned_source(
+        cache,
+        "sgb-baldim-100k-features.json",
+        BALDIM_GEOLOGY,
+        fetch,
+        normalize=normalized_wfs_features,
+    )
+    units, polygons = {}, []
+    for feature in json.loads(path.read_text()):
+        props = feature["properties"]
+        if props["MAPA"] != "Carta geológica da folha Baldim":
+            continue
+        symbol = props["SIGLA"]
+        polygon = shapely.make_valid(shape(feature["geometry"])).intersection(region)
+        if polygon.area:
+            units[symbol] = (props["NOME"], props["LITOTIPOS"])
+            polygons.append((polygon, symbol))
+    records, shapes = geology_records(units, polygons, BALDIM_NAMESPACE, offset, {})
+    return records, shapes, {BALDIM_SOURCE: BALDIM_GEOLOGY}
+
+
+def gariwerd_geology(cache, output, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(GARIWERD_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}, []
+    geology = pinned_source(
+        cache,
+        "gariwerd-gsv-features.json",
+        GARIWERD_GEOLOGY,
+        fetch,
+        normalize=normalized_wfs_features,
+    )
+    survey = pinned_source(
+        cache, "gariwerd-vicmap-outcrops.geojson", GARIWERD_OUTCROPS, fetch
+    )
+    member = SERRA_SANDSTONE_UNIT.split(":")[1]
+    features = [
+        row
+        for row in json.loads(geology.read_text())
+        if row["properties"]["genericsymbolizer"] == member
+    ]
+    bed = shapely.union_all(
+        [shapely.make_valid(shape(row["geometry"])) for row in features]
+    ).intersection(region)
+    if not bed.area:
+        return [], [], {}, []
+    row = features[0]["properties"]
+    record = {
+        "map_unit": SERRA_SANDSTONE_UNIT,
+        "label": row["name"],
+        "lithology": row["lithology"].strip(),
+    }
+    mapped = shapely.union_all(
+        [
+            shapely.make_valid(shape(row["geometry"]))
+            for row in json.loads(survey.read_text())["features"]
+            if row["properties"]["feature_type_code"] == "rock_outcrop"
+        ]
+    ).intersection(bed)
+    footprint = shapely.normalize(shapely.union_all(polygon_components(mapped)))
+    outcrops = []
+    if footprint.area:
+        payload = shapely.to_wkb(footprint, byte_order=1)
+        digest = hashlib.sha256(payload).hexdigest()
+        write_bytes(output / f"{SERRA_OUTCROP}-{digest}.wkb", payload)
+        outcrops.append(
+            {"profile": SERRA_OUTCROP, "bounds": footprint.bounds, "sha256": digest}
+        )
+    sources = {"gariwerd_geology": GARIWERD_GEOLOGY, "gariwerd_outcrops": GARIWERD_OUTCROPS}
+    return [record], [(bed, offset + 1)], sources, outcrops
+
+
+def paracas_geology(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(PARACAS_GEOLOGY_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+    source = pinned_source(cache, "ingemmet-paracas-geology.geojson", PARACAS_GEOLOGY, fetch)
+    units, polygons = {}, []
+    for feature in json.loads(source.read_text())["features"]:
+        row = feature["properties"]
+        symbol = row.get("etiqueta")
+        if not symbol:
+            continue
+        polygon = shapely.make_valid(shape(feature["geometry"])).intersection(region)
+        if polygon.area:
+            units[symbol] = row["unidad"], row.get("litologia") or row["unidad"]
+            polygons.append((polygon, symbol))
+    records, shapes = geology_records(units, polygons, "INGEMMET-50K", offset, {})
+    return records, shapes, {"paracas_geology": PARACAS_GEOLOGY}
+
+
+def irish_blanket_peat(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(IRISH_PEAT_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+    archive = pinned_source(cache, "irish-peat-soils-2024.zip", IRISH_PEAT, fetch)
+    with ZipFile(archive) as source:
+        raster = source.read("IPSM_shared_june24/raster_dataset/IPSM_soiltype.tif")
+    units = {
+        2: (ATLANTIC_BLANKET_BOG, "Lowland Atlantic blanket bog"),
+        3: (MOUNTAIN_BLANKET_BOG, "Mountain blanket bog"),
+    }
+    polygons = []
+    with rasterio.io.MemoryFile(raster) as memory, memory.open() as dataset:
+        extent = transform_bounds("EPSG:4326", dataset.crs, *region.bounds)
+        extent = tuple(
+            value + padding
+            for value, padding in zip(extent, (-100, -100, 100, 100), strict=True)
+        )
+        window = dataset.window(*extent).round_offsets().round_lengths()
+        full = Window(0, 0, dataset.width, dataset.height)
+        if rasterio.windows.intersect(window, full):
+            window = window.intersection(full)
+            values = dataset.read(1, window=window)
+            for form, code in raster_shapes(
+                values,
+                mask=np.isin(values, tuple(units)),
+                transform=dataset.window_transform(window),
+            ):
+                polygon = shape(transform_geom(dataset.crs, "EPSG:4326", form))
+                polygon = shapely.make_valid(polygon).intersection(region)
+                if polygon.area:
+                    polygons.append((polygon, offset + int(code) - 1))
+    records = [
+        {"map_unit": unit, "label": label, "lithology": "peat"}
+        for unit, label in units.values()
+    ]
+    return records, polygons, {"irish_peat": IRISH_PEAT}
+
+
+def letterfrack_outcrops(cache, output, keys, fetch):
+    if not any(LETTERFRACK_EXTENT.intersects(box(*tile_bounds(key))) for key in keys):
+        return [], {}
+    geology = pinned_source(
+        cache, "gsi-letterfrack-bedrock.geojson", GSI_LETTERFRACK_GEOLOGY, fetch
+    )
+    survey = pinned_source(
+        cache, "gsi-letterfrack-outcrops.geojson", GSI_LETTERFRACK_OUTCROP, fetch
+    )
+    granite = shapely.union_all(
+        [
+            shapely.make_valid(shape(row["geometry"])).intersection(LETTERFRACK_EXTENT)
+            for row in json.loads(geology.read_text())["features"]
+            if row["properties"]["NEWCODE"] == "IDLEGR" and row["geometry"]
+        ]
+    )
+    mapped = shapely.union_all(
+        [
+            shapely.make_valid(shape(row["geometry"])).intersection(granite)
+            for row in json.loads(survey.read_text())["features"]
+            if row["geometry"]
+        ]
+    )
+    footprint = shapely.normalize(shapely.union_all(polygon_components(mapped)))
+    payload = shapely.to_wkb(footprint, byte_order=1)
+    digest = hashlib.sha256(payload).hexdigest()
+    write_bytes(output / f"{LETTERFRACK_GRANODIORITE}-{digest}.wkb", payload)
+    return [
+        {
+            "profile": LETTERFRACK_GRANODIORITE,
+            "bounds": footprint.bounds,
+            "sha256": digest,
+        }
+    ], {
+        "gsi_letterfrack_geology": GSI_LETTERFRACK_GEOLOGY,
+        "gsi_letterfrack_outcrops": GSI_LETTERFRACK_OUTCROP,
+    }
+
+
+def korbous_geology(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(KORBOUS_GEOLOGY_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+    path = pinned_source(
+        cache, "macrostrat-korbous-point.geojson", KORBOUS_GEOLOGY, fetch
+    )
+    features = json.loads(path.read_text())["success"]["data"]["features"]
+    (feature,) = (
+        item
+        for item in features
+        if item["properties"]["map_id"] == KORBOUS_GEOLOGY["map_id"]
+        and item["properties"]["source_id"] == KORBOUS_GEOLOGY["source_id"]
+    )
+    polygon = shapely.make_valid(shape(feature["geometry"])).intersection(region)
+    if not polygon.area:
+        return [], [], {}
+    record = {
+        "map_unit": KORBOUS_SANDSTONE_UNIT,
+        "label": "Korbous Oligocene sandstone-bearing terrain (regional prior)",
+        "lithology": "sandstone and fine sedimentary interbeds",
+    }
+    return (
+        [record],
+        [(polygon, offset + 1)],
+        {"korbous_sandstone_prior": KORBOUS_GEOLOGY},
     )
 
 
@@ -754,29 +1579,83 @@ def chile_evaporite_geology(cache, keys, fetch, offset):
     return [record], [(polygon, offset + 1)], {"chile_geology": CHILE_GEOLOGY}
 
 
+def wadi_surfaces(output, keys, offset):
+    path = Path(__file__).with_name("wadi-rum-surface.geojson")
+    payload = path.read_bytes()
+    document = json.loads(payload)
+    geometry = {
+        row["properties"]["unit"]: shape(row["geometry"])
+        for row in document["features"]
+    }
+    deposit = geometry["JO-WR:VALLEY_SAND"]
+    outcrops = geometry[WADI_SANDSTONE_UNIT]
+    observed = deposit.union(outcrops)
+    if not any(observed.intersects(box(*tile_bounds(key))) for key in keys):
+        return [], [], {}, []
+    sand = shapely.to_wkb(shapely.normalize(deposit), byte_order=1)
+    digest = hashlib.sha256(sand).hexdigest()
+    write_bytes(output / f"wadi-valley-{digest}.wkb", sand)
+    reference = {
+        "release": document["name"],
+        "sha256": hashlib.sha256(payload).hexdigest(),
+        "bounds_wgs84": observed.bounds,
+        "references": document["sources"],
+        "reference_window": document["reference_window"],
+        "method": "Outshine interpretation of two Sentinel-2 views and local geology references at landform scale",
+    }
+    return (
+        [
+            {
+                "map_unit": WADI_SANDSTONE_UNIT,
+                "label": "Interpreted sandstone exposures",
+                "lithology": "sandstone",
+            }
+        ],
+        [(outcrops, offset + 1)],
+        {"wadi_surface_interpretation": reference},
+        [{"profile": "wadi-valley", "bounds": deposit.bounds, "sha256": digest}],
+    )
+
+
+def ecoregion_windows(source, keys):
+    regions = {key: [] for key in keys}
+    if not regions:
+        return regions
+    windows = [box(*tile_bounds(key)) for key in keys]
+    index = shapely.STRtree(windows)
+    for entry in source.iterShapeRecords(bbox=shapely.total_bounds(windows)):
+        code = int(entry.record["ECO_ID"])
+        if code <= 0:
+            continue
+        overlapping = index.query(box(*entry.shape.bbox))
+        if not overlapping.size:
+            continue
+        polygon = shapely.make_valid(shape(entry.shape.__geo_interface__))
+        for window_id in overlapping:
+            footprint = polygon.intersection(windows[window_id])
+            regions[keys[window_id]].append((footprint, code))
+    return regions
+
+
 def build_tile(
     key,
     cache,
     output,
     fetch,
-    resolve_path,
+    region_polygons,
     botanical,
     communities,
     observations,
     geology,
     vrt_layers=SOIL_LAYERS,
+    worldcover_index=None,
 ):
     name = tile_name(key)
     bounds = tile_bounds(key)
     extent = box(*bounds)
-    cover, worldcover = worldcover_window(bounds, cache / f"{name}-cover.u8", fetch)
-    with shapefile.Reader(resolve_path, encoding="latin-1") as reader:
-        region_polygons = []
-        for entry in reader.iterShapeRecords(bbox=bounds):
-            code = int(entry.record["ECO_ID"])
-            if code > 0:
-                polygon = shapely.make_valid(shape(entry.shape.__geo_interface__))
-                region_polygons.append((polygon.intersection(extent), code))
+    cover, worldcover = worldcover_window(
+        bounds, cache / f"{name}-cover.u8", fetch, worldcover_index
+    )
     botanical_polygons = [
         (polygon.intersection(extent), index)
         for index, polygon in botanical
@@ -824,14 +1703,14 @@ def build_tile(
     return name, {"sha256": digest, "worldcover": worldcover, "soil": soil, **flags}
 
 
-def covering_keys(positions):
+def covering_keys(positions, *, padding=1):
     return sorted(
         {
             ((x + dx) % (360 * TILES_PER_DEGREE), y + dy)
             for latitude, longitude in positions
             for (x, y), _ in (grid_cell(latitude, longitude),)
-            for dx in (-1, 0, 1)
-            for dy in (-1, 0, 1)
+            for dx in range(-padding, padding + 1)
+            for dy in range(-padding, padding + 1)
             if 0 <= y + dy < 180 * TILES_PER_DEGREE
         }
     )
@@ -839,11 +1718,16 @@ def covering_keys(positions):
 
 def site_keys(sites):
     vienna = load_catalog()
-    return covering_keys(
-        (view["latitude"], view["longitude"])
-        for site in sites
-        for view, _ in site_views(site, vienna)
-    )
+    keys = set()
+    for site in sites:
+        positions = (
+            (view["latitude"], view["longitude"])
+            for view, _ in site_views(site, vienna)
+        )
+        keys.update(
+            covering_keys(positions, padding=site.get("atlas_padding_tiles", 1))
+        )
+    return sorted(keys)
 
 
 def pilot_keys():
@@ -869,6 +1753,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
             str(row["ECO_ID"]): [row["ECO_NAME"], row["BIOME_NUM"], row["REALM"]]
             for row in source.iterRecords()
         }
+        regions = ecoregion_windows(source, keys)
     features = json.loads(countries.read_text(encoding="utf-8"))["features"]
     codes = ["", *sorted({row["properties"]["LEVEL3_COD"] for row in features})]
     indices = {code: index for index, code in enumerate(codes)}
@@ -882,6 +1767,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     community_codes, communities, regional_sources = chile_communities(
         cache, keys, fetch
     )
+    lachay_study_community(keys, community_codes, communities, regional_sources)
     observation_records, observations, observation_sources = jotr_observations(
         cache, keys, fetch
     )
@@ -903,6 +1789,30 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     observation_records.extend(whsa_records)
     observations.extend(whsa_shapes)
     observation_sources.update(whsa_sources)
+    stri_records, stri_shapes, stri_sources = stones_river_observations(
+        cache, keys, fetch, len(observation_records)
+    )
+    observation_records.extend(stri_records)
+    observations.extend(stri_shapes)
+    observation_sources.update(stri_sources)
+    crmo_records, crmo_shapes, crmo_sources = craters_observations(
+        cache, keys, fetch, len(observation_records)
+    )
+    observation_records.extend(crmo_records)
+    observations.extend(crmo_shapes)
+    observation_sources.update(crmo_sources)
+    florida_records, florida_shapes, florida_sources = florida_wetland_observations(
+        cache, keys, fetch, len(observation_records)
+    )
+    observation_records.extend(florida_records)
+    observations.extend(florida_shapes)
+    observation_sources.update(florida_sources)
+    cocora_records, cocora_shapes, cocora_sources = cocora_pasture_observations(
+        keys, len(observation_records)
+    )
+    observation_records.extend(cocora_records)
+    observations.extend(cocora_shapes)
+    observation_sources.update(cocora_sources)
     geology_records, geology, geology_sources = jotr_geology(cache, keys, fetch)
     kakadu_records, kakadu_shapes, kakadu_sources = kakadu_geology(
         cache, keys, fetch, len(geology_records)
@@ -916,6 +1826,58 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology_records.extend(chile_records)
     geology.extend(chile_shapes)
     geology_sources.update(chile_sources)
+    wadi_records, wadi_shapes, wadi_sources, wadi_deposits = wadi_surfaces(
+        output, keys, len(geology_records)
+    )
+    geology_records.extend(wadi_records)
+    geology.extend(wadi_shapes)
+    geology_sources.update(wadi_sources)
+    inferno_records, inferno_shapes, inferno_sources = inferno_geology(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(inferno_records)
+    geology.extend(inferno_shapes)
+    geology_sources.update(inferno_sources)
+    pinacate_records, pinacate_shapes, pinacate_sources = pinacate_geology(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(pinacate_records)
+    geology.extend(pinacate_shapes)
+    geology_sources.update(pinacate_sources)
+    korbous_records, korbous_shapes, korbous_sources = korbous_geology(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(korbous_records)
+    geology.extend(korbous_shapes)
+    geology_sources.update(korbous_sources)
+    peat_records, peat_shapes, peat_sources = irish_blanket_peat(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(peat_records)
+    geology.extend(peat_shapes)
+    geology_sources.update(peat_sources)
+    paracas_records, paracas_shapes, paracas_sources = paracas_geology(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(paracas_records)
+    geology.extend(paracas_shapes)
+    geology_sources.update(paracas_sources)
+    rock_outcrops, outcrop_sources = letterfrack_outcrops(cache, output, keys, fetch)
+    serra_records, serra_shapes, serra_sources, serra_outcrops = gariwerd_geology(
+        cache, output, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(serra_records)
+    geology.extend(serra_shapes)
+    geology_sources.update(serra_sources)
+    rock_outcrops.extend(serra_outcrops)
+    baldim_records, baldim_shapes, baldim_sources = baldim_geology(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(baldim_records)
+    geology.extend(baldim_shapes)
+    geology_sources.update(baldim_sources)
+    sand_deposits.extend(wadi_deposits)
+    worldcover_index = worldcover_coverage(cache, keys, fetch)
     with ThreadPoolExecutor(max_workers=6) as pool:
         tiles = dict(
             pool.map(
@@ -924,12 +1886,13 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
                     cache,
                     output,
                     fetch,
-                    resolve_path,
+                    regions[key],
                     botanical,
                     communities,
                     observations,
                     geology,
                     pinned_vrt_layers(pinned, key),
+                    worldcover_index,
                 ),
                 keys,
             )
@@ -946,6 +1909,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
             **regional_sources,
             **observation_sources,
             **geology_sources,
+            **outcrop_sources,
         },
         "botanical_regions": codes,
         "potential_communities": community_codes,
@@ -955,6 +1919,9 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
             Path(__file__).with_name("shore-substrates.json").read_text()
         ),
         "dry_pans": json.loads(Path(__file__).with_name("dry-pans.json").read_text()),
+        "mineral_road_tiles": json.loads(
+            Path(__file__).with_name("mineral-road-tiles.json").read_text()
+        ),
         "sand_deposits": sand_deposits,
         "sand_tiles": json.loads(
             Path(__file__).with_name("sand-tiles.json").read_text()
@@ -962,6 +1929,11 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
         "ecoregions": ecoregions,
         "tiles": tiles,
     }
+    if rock_outcrops:
+        manifest["rock_outcrops"] = rock_outcrops
+    if trees := sydney_recorded_trees(keys):
+        manifest["recorded_trees"] = trees
+        manifest["sources"][SYDNEY_TREE_SOURCE] = SYDNEY_KENTIA
     if pinned is not None:
         actual = source_pins(manifest)
         changed = sorted(
@@ -1026,12 +1998,22 @@ def main():
         help="build every capture outside the pilot",
     )
     sites = load_sites()
+    holdouts = load_holdout_captures()
     selection.add_argument("--site", action="append", choices=sites)
+    selection.add_argument(
+        "--holdout",
+        action="append",
+        choices=holdouts,
+        help="build atlas windows for holdouts and archived replays",
+    )
     args = parser.parse_args()
     pinned = json.loads(args.check_pins.read_text()) if args.check_pins else None
     default_output = "selection"
     if args.site:
         keys = site_keys(sites[site_id] for site_id in dict.fromkeys(args.site))
+    elif args.holdout:
+        keys = site_keys(holdouts[site_id] for site_id in dict.fromkeys(args.holdout))
+        default_output = "holdout"
     elif args.at:
         keys = covering_keys(args.at)
     elif args.development:

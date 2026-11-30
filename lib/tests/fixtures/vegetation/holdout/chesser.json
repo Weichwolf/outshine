@@ -1,0 +1,40 @@
+{
+  "seed": 2083,
+  "utc": "2025-04-18T17:30:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 55,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "chesser-sources.json",
+  "places": [
+    {
+      "id": "Chesser-Prairie",
+      "latitude": 30.71302033,
+      "longitude": -82.16810192,
+      "heading_deg": 263,
+      "pitch_deg": -4,
+      "support": "sidewalk"
+    },
+    {
+      "id": "Chesser-Cypress",
+      "latitude": 30.71084023,
+      "longitude": -82.17154263,
+      "heading_deg": 34,
+      "pitch_deg": -4,
+      "support": "sidewalk"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Chesser-PrairieStep",
+      "origin": "Chesser-Prairie",
+      "offset_east_north_m": [-5.92, 0.92]
+    },
+    {
+      "id": "Chesser-Seagrove",
+      "origin": "Chesser-Cypress",
+      "heading_deg": 166,
+      "pitch_deg": -3
+    }
+  ]
+}

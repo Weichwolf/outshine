@@ -2,8 +2,11 @@
 
 import copy
 import unittest
+from ast import Constant, parse, walk
+from pathlib import Path
 
 from outshine.vegetation import SpeciesCatalog, load_species_catalog
+from outshine.vegetation.species_catalog import species_catalog_digest
 
 
 def document():
@@ -43,6 +46,19 @@ def document():
 
 
 class SpeciesCatalogTests(unittest.TestCase):
+    def test_compiled_atlas_can_keep_its_previous_taxonomy_snapshot(self):
+        prior = "17cae7b3a1e68e82c5365bb530f67d7923a0eca652ca6f983aa48a9cc0bcd13e"
+        old = load_species_catalog(prior)
+        current = load_species_catalog(species_catalog_digest())
+        self.assertNotIn("Haloxylon persicum", old.aliases)
+        old_woodland = load_species_catalog(
+            "97076c82c1605bcb19a4023de8120cebbbe9b083a0d4691f9bd7a734078cd705"
+        )
+        self.assertNotIn("Pinus flexilis", old_woodland.aliases)
+        self.assertEqual(old.candidate_ids(("NTA",)), current.candidate_ids(("NTA",)))
+        with self.assertRaisesRegex(ValueError, "matching species catalogue"):
+            load_species_catalog("0" * 64)
+
     def test_extant_certain_native_and_introduced_pools_remain_separate(self):
         catalog = SpeciesCatalog(document())
         one, two = "outshine:taxon:wcvp:1", "outshine:taxon:wcvp:2"
@@ -88,16 +104,23 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 46)
-        self.assertEqual(len(catalog.aliases), 48)
+        self.assertEqual(len(catalog.records), 68)
+        self.assertEqual(len(catalog.aliases), 74)
         self.assertEqual(
             catalog.aliases["Acacia tortilis"], catalog.aliases["Vachellia tortilis"]
         )
         for name, region in (
+            ("Alsophila manniana", "RWA"),
+            ("Alsophila manniana", "UGA"),
             ("Picea abies", "SWI"),
+            ("Ceroxylon quindiuense", "CLM"),
+            ("Ceroxylon quindiuense", "PER"),
             ("Eucalyptus globulus", "TAS"),
             ("Eucalyptus miniata", "NTA"),
             ("Eucalyptus tetrodonta", "NTA"),
+            ("Haloxylon persicum", "PAL"),
+            ("Howea forsteriana", "NFK"),
+            ("Retama raetam", "PAL"),
             ("Sequoia sempervirens", "CAL"),
             ("Sequoiadendron giganteum", "CAL"),
             ("Vachellia tortilis", "KEN"),
@@ -110,6 +133,12 @@ class SpeciesCatalogTests(unittest.TestCase):
             ("Rhus trilobata", "NWM"),
             ("Sporobolus airoides", "NWM"),
             ("Yucca elata", "NWM"),
+            ("Pinus flexilis", "IDA"),
+            ("Purshia tridentata", "IDA"),
+            ("Curatella americana", "BZE"),
+            ("Curatella americana", "BOL"),
+            ("Davilla elliptica", "BZE"),
+            ("Davilla elliptica", "BOL"),
         ):
             self.assertIn(catalog.aliases[name], catalog.candidate_ids((region,)))
         self.assertNotIn(
@@ -119,14 +148,57 @@ class SpeciesCatalogTests(unittest.TestCase):
             catalog.aliases["Rhus trilobata"],
             catalog.aliases["Rhus aromatica var. aromatica"],
         )
-        self.assertTrue(
-            all(
-                r["recipe_id"] is None and not r["visually_accepted"]
+        pond_cypress = catalog.aliases["Taxodium ascendens"]
+        self.assertEqual(
+            pond_cypress, catalog.aliases["Taxodium distichum var. imbricarium"]
+        )
+        self.assertEqual(catalog.records[pond_cypress]["rank"], "Variety")
+        self.assertIn(pond_cypress, catalog.candidate_ids(("FLA",)))
+        self.assertFalse(any(r["visually_accepted"] for r in catalog.records.values()))
+        self.assertEqual(
+            {
+                r["scientific_name"]: r["recipe_id"]
                 for r in catalog.records.values()
-            )
+                if r["recipe_id"]
+            },
+            {
+                "Curatella americana": "curatella-americana-1",
+                "Davilla elliptica": "davilla-elliptica-1",
+            },
         )
         self.assertEqual(catalog.document["source"]["license"], "CC-BY-3.0")
         self.assertEqual(catalog.document["source"]["version"], "16")
+
+    def test_recipe_paths_match_their_accepted_taxon_ids(self):
+        accepted = {"outshine:taxon:worms:232231": "Macrocystis pyrifera"}
+        accepted.update(
+            (taxon_id, row["scientific_name"])
+            for taxon_id, row in load_species_catalog().records.items()
+        )
+        vegetation = Path(__file__).resolve().parents[1] / "outshine" / "vegetation"
+        plants = vegetation / "plants"
+        self.assertTrue(plants.is_dir())
+        for module in sorted(vegetation.rglob("*.py")):
+            source = parse(module.read_text(encoding="utf-8"), filename=str(module))
+            taxon_ids = {
+                node.value
+                for node in walk(source)
+                if isinstance(node, Constant)
+                and isinstance(node.value, str)
+                and node.value.startswith("outshine:taxon:")
+                and node.value.rsplit(":", 1)[-1].isdigit()
+            }
+            private = module.name.startswith("_")
+            if not taxon_ids and (private or not module.is_relative_to(plants)):
+                continue
+            with self.subTest(recipe=module.relative_to(vegetation)):
+                self.assertTrue(taxon_ids, "recipe needs a taxon ID")
+                for taxon_id in sorted(taxon_ids):
+                    self.assertIn(taxon_id, accepted)
+                    genus, epithet = accepted[taxon_id].split()[:2]
+                    species = epithet.lower().replace("-", "_")
+                    self.assertEqual(module, plants / genus.lower() / f"{species}.py")
+                    self.assertTrue((module.parent / "__init__.py").is_file())
 
 
 if __name__ == "__main__":

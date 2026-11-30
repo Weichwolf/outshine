@@ -218,13 +218,16 @@ class Elevation:
 class ElevationDetail:
     """Pinned finer tiles with a smooth transition to coarser coverage."""
 
-    def __init__(self, receipts):
+    def __init__(self, receipts, *, dem=None, feather_fraction=DETAIL_FEATHER_FRACTION):
+        if not 0 < feather_fraction <= 1:
+            raise ValueError("terrain feather must be a positive fraction of a tile")
         zooms = {tile_tuple(row["tile"])[0] for row in receipts}
         if len(zooms) != 1:
             raise ValueError("terrain detail tiles must have one common zoom")
         self.zoom = zooms.pop()
         self.side = 1 << self.zoom
-        self.dem = Elevation(receipts)
+        self.dem = Elevation(receipts) if dem is None else dem
+        self.feather_fraction = feather_fraction
         self.edges = {}
         for tile in self.dem.receipts:
             _, x, y = tile
@@ -252,13 +255,15 @@ class ElevationDetail:
                 # Distances to missing neighbour squares, including diagonal gaps.
                 offset = local[indices, None, :] - exposed
                 distance = np.hypot(*np.maximum(-offset, offset - 1).clip(0).T)
-                t = np.clip(distance.min(axis=0) / DETAIL_FEATHER_FRACTION, 0, 1)
+                t = np.clip(distance.min(axis=0) / self.feather_fraction, 0, 1)
                 weight = t * t * (3 - 2 * t)
             else:
                 weight = 1.0
             base = heights[indices]
-            heights[indices] = np.where(
+            sampled = np.isfinite(detail)
+            blended = np.where(
                 np.isfinite(base), base + weight * (detail - base), detail
             )
-            finer = ~np.isfinite(base) | (weight >= 0.5)
+            heights[indices[sampled]] = blended[sampled]
+            finer = sampled & (~np.isfinite(base) | (weight >= 0.5))
             zooms[indices[finer]] = self.zoom

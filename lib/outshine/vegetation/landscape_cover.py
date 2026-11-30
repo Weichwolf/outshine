@@ -15,10 +15,24 @@ from outshine.terrain.granodiorite import (
     ROCK_MATERIAL,
 )
 from outshine.terrain.ground_surface import at_grade_routes
-from outshine.terrain.native_tracks import MONGOLIAN_MANCHURIAN_GRASSLAND, NATIVE_ROAD
+from outshine.terrain.mapped_scree import SCREE_BLENDS
+from outshine.terrain.native_tracks import NATIVE_ROAD
+from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
+from outshine.terrain.quartzite import (
+    BALDIM_SOURCE,
+    QUARTZITE_REACH_M,
+    QUARTZITE_UNITS,
+    quartzite_cover,
+)
+from outshine.vegetation import cerrado
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
+from outshine.vegetation.eurasian_steppe import (
+    SELENGE_ORKHON_FOREST_STEPPE,
+    STEPPE_ECOREGIONS,
+    grass_fraction,
+    sward_fraction,
+)
 from outshine.vegetation.japanese_open_ground import open_ground_colour
-from outshine.vegetation.mongolian_steppe import grass_fraction
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
 
@@ -32,8 +46,17 @@ LANDSCAPE_MATERIALS = frozenset(
         "grass",
         "meadow",
         "scrub",
+        *TRAIL_BLEND_TARGETS,
+        *SCREE_BLENDS,
     )
 )
+
+
+@dataclass(frozen=True)
+class CoverDetail:
+    pixels: np.ndarray
+    transform: tuple[float, float, float, float]
+    fade_m: tuple[float, float]
 
 
 @dataclass(frozen=True)
@@ -43,12 +66,19 @@ class LandscapeCover:
     pixels: np.ndarray
     transform: tuple[float, float, float, float]
     materials: frozenset[str] = LANDSCAPE_MATERIALS
+    detail: CoverDetail | None = None
 
 
-def raster_window(cover, field="potential_community"):
+def raster_window(
+    cover,
+    field="potential_community",
+    *,
+    reach_m=LANDSCAPE_REACH_M,
+    cells_per_degree=CELLS_PER_DEGREE,
+):
     source = cover.source
     origin = np.array([source.lon, source.lat])
-    radius = LANDSCAPE_REACH_M / source.metres
+    radius = reach_m / source.metres
     bounds = np.r_[origin - radius, origin + radius]
     tiles = list(
         cover.atlas.community_windows(bounds)
@@ -60,10 +90,10 @@ def raster_window(cover, field="potential_community"):
     tiles = np.asarray(tiles)
     lower = np.maximum(bounds[:2], tiles[:, :2].min(axis=0))
     upper = np.minimum(bounds[2:], tiles[:, 2:].max(axis=0))
-    first = np.floor(lower * CELLS_PER_DEGREE).astype(int)
-    last = np.ceil(upper * CELLS_PER_DEGREE).astype(int)
-    pitch = source.metres / CELLS_PER_DEGREE
-    corner = (first / CELLS_PER_DEGREE - origin) * source.metres
+    first = np.floor(lower * cells_per_degree).astype(int)
+    last = np.ceil(upper * cells_per_degree).astype(int)
+    pitch = source.metres / cells_per_degree
+    corner = (first / cells_per_degree - origin) * source.metres
     shape = last - first
     gx, gy = np.meshgrid(
         corner[0] + (np.arange(shape[0]) + 0.5) * pitch[0],
@@ -123,17 +153,24 @@ def reserved_routes(source, xy, pitch, bounds):
     return shapely.intersects_xy(occupied.buffer(padding), xy[:, 0], xy[:, 1])
 
 
-def landscape_cover(cover, eye, seed):
+def landscape_cover(cover, eye, seed, *, dem=None):
     if cover is None:
         return None
-    if cover.mongolian_steppe:
-        return mongolian_landscape(cover, seed)
+    if cover.steppe_ecoregion is not None:
+        return steppe_landscape(cover, seed)
     if cover.has_japanese_open_ground:
         return japanese_landscape(cover, seed)
     if GRANODIORITE_UNITS.intersection(getattr(cover.atlas, "geology_indices", ())):
         geology = geology_landscape(cover, seed)
         if geology is not None:
             return geology
+    source = cover.source
+    origin = np.array([source.lon, source.lat])
+    reach = LANDSCAPE_REACH_M / source.metres
+    if cover.atlas.contains_ecoregions(
+        np.r_[origin - reach, origin + reach], cerrado.OPEN_SAVANNA_REGIONS
+    ) and (savanna := cerrado_landscape(cover, seed, dem=dem)):
+        return savanna
     if not PATAGONIAN_COMMUNITIES.intersection(cover.atlas.community_indices):
         return None
     window = raster_window(cover)
@@ -168,25 +205,101 @@ def landscape_cover(cover, eye, seed):
     return LandscapeCover(pixels, transform)
 
 
-def mongolian_landscape(cover, seed):
+def cerrado_landscape(cover, seed, *, dem=None):
+    atlas = cover.atlas
+    with_quartzite = (
+        dem is not None
+        and any(unit in atlas.geology_indices for unit in QUARTZITE_UNITS)
+        and BALDIM_SOURCE in atlas.manifest["sources"]
+    )
+    coarse = cerrado_raster(cover, seed, dem=dem if with_quartzite else None)
+    if coarse is None:
+        return None
+    fine = cerrado_raster(cover, seed, detail=True)
+    materials = LANDSCAPE_MATERIALS | {"wetland", NATIVE_ROAD}
+    if with_quartzite:
+        materials |= {"distant terrain", "regional wood", "bare rock"}
+    return LandscapeCover(
+        *coarse,
+        materials,
+        CoverDetail(*fine, (65.0, 92.0)) if fine is not None else None,
+    )
+
+
+def cerrado_raster(cover, seed, *, detail=False, dem=None):
+    if detail:
+        window = raster_window(
+            cover, "worldcover", reach_m=105, cells_per_degree=288_000
+        )
+    elif dem is not None:
+        window = raster_window(
+            cover, "worldcover", reach_m=QUARTZITE_REACH_M, cells_per_degree=8000
+        )
+    else:
+        window = raster_window(cover, "worldcover")
+    if window is None:
+        return None
+    points, _, transform = window
+    xy = points.reshape(-1, 2)
+    land, regions = cover.land_cells(xy, include_wood=dem is not None)
+    planted = cerrado.open_savanna(land, regions)
+    if not planted.any() and dem is None:
+        return None
+    patch = cerrado.grass_patch(cover.source, xy[planted], seed)
+    fraction = cerrado.grass_fraction(land[planted], patch)
+    fresh = np.asarray(SURFACES[cerrado.GREEN_BLADES][0])
+    dry = np.asarray(SURFACES[cerrado.DRY_BLADES][0])
+    straw = cover.cerrado_straw
+    shade = 0.55 + 0.28 * patch
+    weight = 0.96 * fraction**0.54
+    if detail:
+        habitat = land[planted]
+        sward = cerrado.sward_fraction(cover.source, xy[planted], habitat, patch, seed)
+        straw = cerrado.sward_straw(straw, habitat)[:, None]
+        fresh = fresh * (0.78, 1.13, 0.87)
+        shade += 0.26 * (sward - 0.40)
+        weight = np.clip(weight + 0.66 * (sward - 0.57 * fraction), 0, 0.99)
+    colour = (fresh + straw * (dry - fresh)) * shade[:, None]
+    fields = np.zeros((len(xy), 4))
+    fields[planted] = np.column_stack((colour * weight[:, None], weight))
+    if dem is not None:
+        rows, rock = quartzite_cover(cover, dem, xy, land, seed)
+        fields[rows] = rock + fields[rows] * (1 - rock[:, 3:4])
+    filtered = gaussian_filter(
+        fields.reshape(*points.shape[:2], 4), (0.64, 0.64, 0), mode="constant"
+    )
+    filtered[[0, -1], :, :] = 0
+    filtered[:, [0, -1], :] = 0
+    return np.rint(255 * filtered).astype(np.uint8), transform
+
+
+def steppe_landscape(cover, seed):
     window = raster_window(cover, "worldcover")
     if window is None:
         return None
     points, pitch, transform = window
     xy = points.reshape(-1, 2)
     land, ecoregion = cover.land_cells(xy)
-    fraction = grass_fraction(cover.source, xy, land, seed)
-    allowed = (fraction > 0) & (ecoregion == MONGOLIAN_MANCHURIAN_GRASSLAND)
+    fraction = sward_fraction(
+        grass_fraction(cover.source, xy, land, ecoregion, seed), land, ecoregion
+    )
+    allowed = (fraction > 0) & np.isin(ecoregion, STEPPE_ECOREGIONS)
     border = distance_transform_edt(
         np.pad(allowed.reshape(points.shape[:2]), 1), sampling=pitch[::-1]
     )[1:-1, 1:-1]
     weight = 0.91 * smooth_ramp(border.ravel(), 0, 22)
     soil = np.asarray(SURFACES["ground"][0])
-    green = np.asarray((0.069, 0.131, 0.040))
-    straw = np.asarray((0.159, 0.139, 0.063))
-    colour = soil + fraction[:, None] * (
-        green + cover.steppe_straw * (straw - green) - soil
-    )
+    dry = cover.steppe_straw
+    green = np.array((0.069, 0.131, 0.040))
+    straw = np.array((0.159, 0.139, 0.063))
+    colour = soil + fraction[:, None] * (green + dry * (straw - green) - soil)
+    pasture = (land == 30) & (ecoregion == SELENGE_ORKHON_FOREST_STEPPE)
+    if pasture.any():
+        green = np.array((0.043, 0.099, 0.022))
+        straw = np.array((0.143, 0.130, 0.056))
+        colour[pasture] = soil + fraction[pasture, None] * (
+            green + dry * (straw - green) - soil
+        )
     rgba = np.column_stack((colour * weight[:, None], weight))
     return LandscapeCover(
         np.rint(255 * rgba.reshape(*points.shape[:2], 4)).astype(np.uint8),

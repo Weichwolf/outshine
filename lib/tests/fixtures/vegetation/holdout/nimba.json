@@ -1,0 +1,64 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2016-11-23T10:27:44Z",
+  "places": [
+    {
+      "id": "Nimba-HighRidge",
+      "latitude": 7.6225,
+      "longitude": -8.40556,
+      "heading_deg": 44,
+      "pitch_deg": -10,
+      "support": "ground"
+    },
+    {
+      "id": "Nimba-ZieGrassland",
+      "latitude": 7.66138889,
+      "longitude": -8.37611111,
+      "heading_deg": 75,
+      "pitch_deg": -13,
+      "support": "ground",
+      "utc": "2006-11-28T13:18:45Z"
+    },
+    {
+      "id": "Nimba-GouanEdge",
+      "latitude": 7.67638889,
+      "longitude": -8.37611111,
+      "heading_deg": 39,
+      "pitch_deg": -10,
+      "support": "ground"
+    },
+    {
+      "id": "Nimba-Seringbara",
+      "latitude": 7.65027778,
+      "longitude": -8.45055556,
+      "heading_deg": 101,
+      "pitch_deg": -8,
+      "support": "ground",
+      "utc": "2006-11-28T09:44:53Z"
+    },
+    {
+      "id": "Nimba-GouelaPath",
+      "latitude": 7.63846206356,
+      "longitude": -8.34410402315,
+      "heading_deg": 70,
+      "pitch_deg": -8,
+      "support": "unpaved path",
+      "utc": "2016-11-20T16:09:43Z"
+    }
+  ],
+  "walks": {
+    "Nimba-GouelaWalk": {
+      "origin": "Nimba-GouelaPath",
+      "station_offsets_m": [
+        0,
+        8
+      ],
+      "step_m": 0.5
+    }
+  },
+  "source_pins": "nimba-sources.json"
+}

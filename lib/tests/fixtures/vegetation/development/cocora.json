@@ -22,6 +22,23 @@
       "heading_deg": 346,
       "pitch_deg": -3,
       "support": "unpaved path"
+    },
+    {
+      "id": "Cocora-WaxPasture",
+      "latitude": 4.64265,
+      "longitude": -75.48131667,
+      "heading_deg": 170,
+      "pitch_deg": 7,
+      "vertical_fov_deg": 62,
+      "support": "grass"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Cocora-WaxCrown",
+      "origin": "Cocora-WaxPasture",
+      "pitch_deg": 26,
+      "vertical_fov_deg": 46
     }
   ],
   "walks": {

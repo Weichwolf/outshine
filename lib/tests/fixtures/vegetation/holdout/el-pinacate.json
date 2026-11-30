@@ -1,0 +1,84 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2023-11-25T18:30:00Z",
+  "source_pins": "el-pinacate-sources.json",
+  "places": [
+    {
+      "id": "Pinacate-TecoloteTrack",
+      "latitude": 31.89349999047266,
+      "longitude": -113.3594226821084,
+      "heading_deg": 208.093428734673,
+      "pitch_deg": -8,
+      "support": "road",
+      "utc": "2023-11-25T18:30:00Z"
+    },
+    {
+      "id": "Pinacate-SandTrack",
+      "latitude": 31.551517399583062,
+      "longitude": -113.45993822230147,
+      "heading_deg": 350.80048762528247,
+      "pitch_deg": -11,
+      "support": "road",
+      "utc": "2016-03-08T18:00:00Z",
+      "weather": "broken-cloud"
+    },
+    {
+      "id": "Pinacate-IvesLava",
+      "latitude": 31.55548,
+      "longitude": -113.4741,
+      "heading_deg": 266,
+      "pitch_deg": -9,
+      "support": "ground",
+      "utc": "2023-11-25T18:30:00Z"
+    },
+    {
+      "id": "Pinacate-Altardunes",
+      "latitude": 31.549,
+      "longitude": -113.5,
+      "heading_deg": 270,
+      "pitch_deg": -7,
+      "support": "ground",
+      "utc": "2016-03-08T18:00:00Z",
+      "weather": "broken-cloud"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Pinacate-TecoloteTrackStep",
+      "origin": "Pinacate-TecoloteTrack",
+      "offset_east_north_m": [
+        -3.3905494504838214,
+        -6.3516880312674635
+      ]
+    },
+    {
+      "id": "Pinacate-SandTrackStep",
+      "origin": "Pinacate-SandTrack",
+      "offset_east_north_m": [
+        -1.142032292719786,
+        7.051500575161611
+      ]
+    }
+  ],
+  "terrain_detail_tiles": [
+    [
+      13,
+      1516,
+      3329
+    ],
+    [
+      13,
+      1514,
+      3338
+    ],
+    [
+      13,
+      1513,
+      3338
+    ]
+  ]
+}

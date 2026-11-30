@@ -41,6 +41,7 @@ UNPAVED_SURFACES = {
     "sand",
     "pebblestone",
 }
+_TRACK_SURFACE_PRIORS = {"grade1": None, "grade2": "compacted"}
 
 
 def polygons(geometry):
@@ -70,6 +71,14 @@ def at_grade_width(props):
     return None
 
 
+def carriageway_surface(props):
+    """Resolve a render surface with explicit mapping taking precedence."""
+    surface = props.get("surface")
+    if surface is None and props.get("class") == "track":
+        return _TRACK_SURFACE_PRIORS.get(props.get("tracktype"), "unpaved")
+    return surface
+
+
 def path_material(props):
     surface = props.get("surface")
     kind = props.get("subclass")
@@ -85,7 +94,7 @@ def path_material(props):
 
 
 def carriageway_material(props):
-    return "unpaved road" if props.get("surface") in UNPAVED_SURFACES else "road"
+    return "unpaved road" if carriageway_surface(props) in UNPAVED_SURFACES else "road"
 
 
 def clip_route_areas(areas, domain, *, grid_size=None):

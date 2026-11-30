@@ -41,6 +41,7 @@ class SpotlightsTest(unittest.TestCase):
             for name, unit in (
                 ("spotlightData", glsl.SPOTLIGHT_TEXTURE_UNIT),
                 ("spotlightDepth", glsl.SPOTLIGHT_DEPTH_UNIT),
+                ("waterSky", 10),
             ):
                 program[name].value = unit
             blocker = glsl.upload(

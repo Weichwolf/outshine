@@ -13,13 +13,25 @@ from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import SOIL_MATERIALS, at_grade_width, route_area
 from outshine.vegetation import PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
+from outshine.vegetation.borneo_trees import (
+    BORNEO_HEIGHTS,
+    BORNEO_TREE,
+    borneo_forms,
+    borneo_plan,
+)
 from outshine.vegetation.montane_trees import (
     SPRAY_WIDTH_M,
     conifer_sites,
     needle_sprays,
-    spruce_plan,
 )
 from outshine.vegetation.park_avenue import avenue_sites
+from outshine.vegetation.plants.juniperus.virginiana import (
+    REDCEDAR,
+    REDCEDAR_SPRAY_WIDTH_M,
+    redcedar_plan,
+    redcedar_sprays,
+)
+from outshine.vegetation.plants.picea.abies import spruce_plan
 from outshine.vegetation.woodland_fork import joined_wood
 from outshine.vegetation.woodland_leaves import (
     chestnut_blades,
@@ -28,6 +40,7 @@ from outshine.vegetation.woodland_leaves import (
     leaf_area_centre,
     leaf_group_ranges,
 )
+from outshine.vegetation.woodland_prior import woodland_clearance
 from outshine.vegetation.woodland_sites import woodland_sites
 from outshine.vegetation.woodland_stem import (
     lean_tree,
@@ -54,6 +67,8 @@ def foliage_step(width_px, *, compound):
 
 
 def stand_plan(species, form):
+    if species == BORNEO_TREE:
+        return borneo_plan(form)
     data = files("outshine.vegetation").joinpath("data", f"stand-{species}.json")
     base = PlantPlan.from_recipe(json.loads(data.read_text()))
     stem, limbs, twigs = base.levels
@@ -153,9 +168,14 @@ def stand_plan(species, form):
     return PlantPlan(base.seed + 19 * form, (stem, limbs, twigs, shoots), base.blades)
 
 
-def habitat(source, *, stems=True, features=None):
+def habitat(source, *, stems=True, features=None, woodland_prior=None):
+    features = source.features if features is None else features
     woods, excluded = [], []
-    for layer, geom, props in source.features if features is None else features:
+    if woodland_prior is not None and not woodland_prior.is_empty:
+        woods.append(
+            woodland_clearance(woodland_prior, features) if stems else woodland_prior
+        )
+    for layer, geom, props in features:
         if layer == "landcover" and props.get("class") == "wood":
             woods.append(shapely.make_valid(geom))
         elif layer in ("building", "water"):
@@ -232,7 +252,7 @@ def crown_leaf_frames(rows, seed, *, oak):
 
 def scaffold_parts(plan, step, species):
     rings, sides = (9, 10) if step <= 4 else (5, 8)
-    if species == "spruce" and step >= COARSE_LEAF_STEP:
+    if species in ("spruce", REDCEDAR) and step >= COARSE_LEAF_STEP:
         rings, sides = 3, 5
     for path in plan.children(()):
         axis = plan.axis(path)
@@ -242,16 +262,20 @@ def scaffold_parts(plan, step, species):
 
 
 def geometry(plant, step, *, has_stem, species):
-    spruce = species == "spruce"
-    plan = plant.wood if spruce else plant
+    conifer = species in ("spruce", REDCEDAR)
+    plan = plant.wood if conifer else plant
     rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
     meshes = Meshes()
     bark = f"{species} bark"
     oak = species == "oak"
     if has_stem:
-        part = template_stem(plan, oak=oak)
+        part = template_stem(
+            plan,
+            oak=oak,
+            buttresses=species == BORNEO_TREE and plan.levels[0].length >= BORNEO_HEIGHTS[2],
+        )
         meshes.add(bark, part["vertices"], part["faces"])
-    if has_stem or spruce:
+    if has_stem or conifer:
         for vertices, faces in scaffold_parts(plan, step, species):
             meshes.add(bark, vertices, faces)
     for i in range(1, len(rows["axis_ids"])):
@@ -277,9 +301,10 @@ def geometry(plant, step, *, has_stem, species):
         )
         vertices = part["vertices"] @ rows["axis_frames"][i].T + rows["axis_origins"][i]
         meshes.add(bark, lean_tree(plan, vertices, oak=oak), part["faces"])
-    if spruce:
-        vertices, faces = needle_sprays(plant, step)
-        meshes.add("spruce foliage", lean_tree(plan, vertices, oak=False), faces)
+    if conifer:
+        sprays = redcedar_sprays if species == REDCEDAR else needle_sprays
+        vertices, faces = sprays(plant, step)
+        meshes.add(f"{species} foliage", lean_tree(plan, vertices, oak=False), faces)
         return meshes
     variants = rows["leaf_variants"]
     chestnut = species == "chestnut"
@@ -384,9 +409,12 @@ def tree_batches(
     mature=None,
     riverside=None,
     exclude=None,
+    redcedar=None,
+    borneo=None,
     skylight=False,
+    woodland_prior=None,
 ):
-    domain = habitat(source)
+    domain = habitat(source, woodland_prior=woodland_prior)
     lawn, avenue, avenue_marks = avenue_sites(source, radius, seed)
     if domain is None or domain.is_empty:
         positions, marks = np.empty((0, 2)), np.empty((0, 3))
@@ -435,6 +463,17 @@ def tree_batches(
     conifers = conifer_sites(
         source, positions[:stand_count], heights[:stand_count], marks[:stand_count, 0]
     )
+    cedars = (
+        redcedar(positions[:stand_count], marks[:stand_count, 0])
+        if redcedar is not None
+        else np.zeros(stand_count, dtype=bool)
+    )
+    tropical = (
+        borneo(positions[:stand_count])
+        if borneo is not None
+        else np.zeros(stand_count, dtype=bool)
+    )
+    tropical_forms = borneo_forms(marks[:stand_count, 0], canopy)
     distances = (
         shapely.distance(shapely.points(positions), eye_route)
         if eye_route is not None
@@ -446,23 +485,36 @@ def tree_batches(
         managed = index >= stand_count
         if managed:
             species = "chestnut"
+        elif tropical[index]:
+            species = BORNEO_TREE
+        elif cedars[index]:
+            species = REDCEDAR
         elif conifers[index]:
             species = "spruce"
         else:
             species = "oak" if family < 0.5 else "beech"
-        form = int(canopy[index]) if species == "spruce" else int(family * 4) % 2
+        conifer = species in ("spruce", REDCEDAR)
+        if species == BORNEO_TREE:
+            form = int(tropical_forms[index])
+        else:
+            form = int(canopy[index]) if conifer else int(family * 4) % 2
         key = species, form
         if key not in plans:
             if managed:
                 plans[key] = avenue_plan(form)
             elif species == "spruce":
                 plans[key] = spruce_plan(form)
+            elif species == REDCEDAR:
+                plans[key] = redcedar_plan(form)
             else:
                 plans[key] = stand_plan(species, form)
         plant = plans[key]
-        spruce = species == "spruce"
-        plan = plant.wood if spruce else plant
-        width = 0.30 * SPRAY_WIDTH_M if spruce else plan.blades[0].width
+        plan = plant.wood if conifer else plant
+        width = (
+            0.30 * (REDCEDAR_SPRAY_WIDTH_M if species == REDCEDAR else SPRAY_WIDTH_M)
+            if conifer
+            else plan.blades[0].width
+        )
         width_px = width * scale * focal_pixels / max(1, distance)
         group = foliage_step(width_px, compound=species == "chestnut")
         angle = rotation * 2 * np.pi
@@ -479,8 +531,9 @@ def tree_batches(
                 scale,
                 oak=species == "oak",
                 seed=int(rotation * 2**32),
+                buttresses=species == BORNEO_TREE and form >= 2,
             )
-            if spruce:
+            if conifer:
                 wood = stem["vertices"], stem["faces"]
             else:
                 scaffold = species, form, group
@@ -501,7 +554,9 @@ def tree_batches(
             species=species,
         )
         if skylight and group < COARSE_LEAF_STEP:
-            name = "spruce foliage" if species == "spruce" else "foliage"
+            name = (
+                f"{species} foliage" if species in ("spruce", REDCEDAR) else "foliage"
+            )
             key = species, form
             if key not in grouped_foliage:
                 grouped = geometry(

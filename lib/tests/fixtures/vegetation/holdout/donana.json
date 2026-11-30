@@ -1,0 +1,55 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2017-05-12T16:30:00Z",
+  "places": [
+    {
+      "id": "Donana-Corral",
+      "latitude": 36.915423,
+      "longitude": -6.443481,
+      "heading_deg": 325,
+      "pitch_deg": -7,
+      "support": "forest floor"
+    },
+    {
+      "id": "Donana-DuneTrack",
+      "latitude": 36.98075219,
+      "longitude": -6.52680159,
+      "heading_deg": 139,
+      "pitch_deg": -6,
+      "support": "unpaved road"
+    },
+    {
+      "id": "Donana-DunePath",
+      "latitude": 36.98167336,
+      "longitude": -6.52768158,
+      "heading_deg": 124,
+      "pitch_deg": -6,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Donana-RocioMarsh",
+      "latitude": 37.130158,
+      "longitude": -6.489994,
+      "heading_deg": 85.4934,
+      "pitch_deg": -3,
+      "utc": "2025-04-18T09:58:15Z",
+      "weather": "broken-cloud",
+      "support": "ground"
+    }
+  ],
+  "walks": {
+    "Donana-DuneWalk": {
+      "origin": "Donana-DunePath",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  },
+  "source_pins": "donana-sources.json"
+}

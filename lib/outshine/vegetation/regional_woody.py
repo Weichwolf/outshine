@@ -11,7 +11,11 @@ from outshine.vegetation.open_cover import (
 )
 from outshine.vegetation.patagonian_shrub import SHRUB_PROFILE, patagonian_shrub
 from outshine.vegetation.plant_sites import patch_density, tile_sites
-from outshine.vegetation.umbrella_thorn import PROFILE_ID, TAXON_ID, umbrella_thorn
+from outshine.vegetation.plants.vachellia.tortilis import (
+    PROFILE_ID,
+    TAXON_ID,
+    umbrella_thorn,
+)
 from outshine.vegetation.woodland_sites import spaced_sites
 
 SAVANNA_REACH_M = 225.0

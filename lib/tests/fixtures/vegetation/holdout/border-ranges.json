@@ -1,0 +1,43 @@
+{
+  "seed": 2083,
+  "utc": "2017-02-03T02:40:27Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "border-ranges-sources.json",
+  "places": [
+    {
+      "id": "BorderRanges-BrindleTrail",
+      "latitude": -28.37857223,
+      "longitude": 153.06991599,
+      "heading_deg": 103,
+      "pitch_deg": -6,
+      "support": "unpaved path"
+    },
+    {
+      "id": "BorderRanges-BrindleForest",
+      "latitude": -28.378818,
+      "longitude": 153.069835,
+      "heading_deg": 217,
+      "pitch_deg": -13,
+      "support": "forest floor"
+    },
+    {
+      "id": "BorderRanges-Pinnacle",
+      "latitude": -28.405624,
+      "longitude": 153.129901,
+      "heading_deg": 126.1785736112,
+      "pitch_deg": -8,
+      "utc": "2020-03-20T02:40:00Z",
+      "support": "sidewalk"
+    }
+  ],
+  "walks": {
+    "BorderRanges-Brindle-Walk": {
+      "origin": "BorderRanges-BrindleTrail",
+      "station_offsets_m": [0, 7.2],
+      "step_m": 0.45
+    }
+  }
+}

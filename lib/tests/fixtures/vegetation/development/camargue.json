@@ -22,6 +22,22 @@
       "heading_deg": 162,
       "pitch_deg": -3,
       "support": "sidewalk"
+    },
+    {
+      "id": "Camargue-Marsh",
+      "latitude": 43.48981253,
+      "longitude": 4.40172105,
+      "heading_deg": 22,
+      "pitch_deg": -11,
+      "support": "road"
+    },
+    {
+      "id": "Camargue-MarshStep",
+      "latitude": 43.48983665,
+      "longitude": 4.40163843,
+      "heading_deg": 22,
+      "pitch_deg": -11,
+      "support": "road"
     }
   ],
   "walks": {

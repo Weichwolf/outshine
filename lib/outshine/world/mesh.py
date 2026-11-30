@@ -55,6 +55,7 @@ from outshine.buildings.structures import suppressed
 from outshine.buildings.surface_platforms import plan_surface_platforms
 from outshine.materials.aeolian_sand import SAND_TRAIL_SHOULDER_M
 from outshine.terrain.bank_cover import GrassBank, bank_soil, cover_bank
+from outshine.terrain.forest_roadside import forest_road_contacts, shoulder_breaks
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     DIRT_ROAD_CENTRE_M,
@@ -79,7 +80,13 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 from outshine.terrain.lattice import lattice, terrain_height
-from outshine.terrain.native_tracks import native_footpaths, native_tracks
+from outshine.terrain.native_tracks import (
+    SAND_RUT_WIDTHS,
+    native_footpaths,
+    native_tracks,
+    sandy_tracks,
+)
+from outshine.terrain.open_trails import trail_shoulders
 from outshine.terrain.wall_ground import WallGround
 from outshine.transport.bridge_approach import earthwork_meshes
 from outshine.transport.bridge_banks import (
@@ -213,10 +220,14 @@ class Meshes(dict):
     fords = ()
     rail_deck_hardware = frozenset()
     trail_litter_edges = None
+    trail_shoulders = None
+    forest_road_contacts = None
     sidewalk_terrain_edges = None
     mineral_trail_edges = None
     dirt_road_edges = None
+    road_footprint = None
     native_tracks = None
+    sandy_tracks = None
     native_footpaths = None
     meadow_woodland_edges = None
     skylight_foliage = None
@@ -705,8 +716,11 @@ def bank_protection(source, extent, bodies, openings, roads, crossings, fixtures
     return occupied.buffer(TRANSPORT_MARGIN_M).union(bodies)
 
 
-def ground_cover(meshes, features, extent, footprints, names, path, breaks):
-    cover = {"meadow": [], "grass": [], "forest floor": []}
+def ground_cover(
+    meshes, features, extent, footprints, names, path, breaks, *, woodland_prior=None
+):
+    woodland = [] if woodland_prior is None else [woodland_prior]
+    cover = {"meadow": [], "grass": [], "forest floor": woodland}
     for layer, geometry, properties in features:
         if layer != "landcover":
             continue
@@ -801,9 +815,13 @@ def ground_surfaces(
     rail_enclosures=None,
     viaducts=(),
     blend_mineral_trails=False,
+    blend_open_trails=False,
     native_dirt=False,
+    native_trails=False,
+    dryland_tracks=False,
     sand_area=None,
     substrate_breaks=(),
+    woodland_prior=None,
 ):
     surface_stations = surface_stations or {}
     transport = [(g, p) for layer, g, p in source.features if layer == "transportation"]
@@ -1842,10 +1860,21 @@ def ground_surfaces(
         )
         building_stamps = BuildingStamps(foundations, reserved)
         breaks.extend(building_stamps.breaks())
+    meshes.road_footprint = roads["road"]
     dirt = roads["unpaved road"]
     if not dirt.is_empty:
-        if native_dirt:
-            meshes.native_tracks = native_tracks(paved, dirt)
+        meshes.sandy_tracks = sandy_tracks(
+            paved, dirt, source.features, sand_area=sand_area
+        )
+        if meshes.sandy_tracks is not None:
+            breaks.extend(meshes.sandy_tracks.breaks(SAND_RUT_WIDTHS))
+        if native_dirt or dryland_tracks:
+            mineral = dirt
+            if meshes.sandy_tracks is not None:
+                mineral = dirt.difference(meshes.sandy_tracks.footprint)
+            meshes.native_tracks = native_tracks(
+                paved, mineral, allow_generic_roads=native_dirt
+            )
             if meshes.native_tracks is not None:
                 breaks.extend(meshes.native_tracks.breaks())
         occupied = shapely.union_all(
@@ -1889,7 +1918,25 @@ def ground_surfaces(
         names,
         roads["unpaved path"],
         breaks,
+        woodland_prior=woodland_prior,
     )
+    forest = vegetation["forest floor"]
+    road = roads["road"]
+    if not road.is_empty and not forest.is_empty:
+        reserved = shapely.union_all(
+            [
+                extent.boundary,
+                track_paving,
+                bodies,
+                vegetation["grass"],
+                vegetation["meadow"],
+                *(area for label, area in footprints.items() if names[label] != "road"),
+            ]
+        )
+        contacts = forest_road_contacts(road, forest, reserved)
+        if not contacts.is_empty:
+            meshes.forest_road_contacts = contacts
+            breaks.extend(shoulder_breaks(contacts, forest.difference(reserved), road))
     if sand_area is not None:
         boundary = sand_area.boundary.intersection(extent)
         if not boundary.is_empty:
@@ -1898,8 +1945,24 @@ def ground_surfaces(
         clipped = edge.intersection(extent)
         if not clipped.is_empty:
             breaks.append(clipped)
+    trail = roads["unpaved path"]
+    if blend_open_trails and not trail.is_empty:
+        reserved = shapely.union_all(
+            [
+                extent.boundary,
+                *(
+                    area
+                    for label, area in footprints.items()
+                    if names[label] != "unpaved path"
+                ),
+                bodies,
+                *(() if sand_area is None else (sand_area,)),
+            ]
+        )
+        meshes.trail_shoulders = trail_shoulders(trail, paved, reserved, vegetation)
+        for shoulder in meshes.trail_shoulders.values():
+            breaks.extend(shoulder.breaks(trail))
     if blend_mineral_trails or sand_area is not None:
-        trail = roads["unpaved path"]
         occupied = shapely.union_all(
             [
                 extent.boundary,
@@ -1921,7 +1984,7 @@ def ground_surfaces(
         if not edges.is_empty:
             meshes.mineral_trail_edges = edges
             breaks.append(edges.buffer(width, quad_segs=4).boundary.intersection(trail))
-        if native_dirt and not trail.is_empty:
+        if native_dirt or native_trails:
             meshes.native_footpaths = native_footpaths(paved, trail)
             if not meshes.native_footpaths.is_empty:
                 breaks.append(meshes.native_footpaths.boundary)
@@ -2105,9 +2168,13 @@ def assemble(
     water_plan=None,
     facade_view=None,
     blend_mineral_trails=False,
+    blend_open_trails=False,
     native_dirt=False,
+    native_trails=False,
+    dryland_tracks=False,
     sand_area=None,
     substrate_breaks=(),
+    woodland_prior=None,
 ):
     facade_view = facade_view or FacadeView()
     meshes = Meshes()
@@ -2426,9 +2493,13 @@ def assemble(
         },
         viaducts=(*viaducts, *meshes.road_bridges, *meshes.bridge_networks),
         blend_mineral_trails=blend_mineral_trails,
+        blend_open_trails=blend_open_trails,
         native_dirt=native_dirt,
+        native_trails=native_trails,
+        dryland_tracks=dryland_tracks,
         sand_area=sand_area,
         substrate_breaks=substrate_breaks,
+        woodland_prior=woodland_prior,
     )
     original_viaducts = viaducts
     viaducts = tuple(revised_viaducts.get(id(deck), deck) for deck in original_viaducts)

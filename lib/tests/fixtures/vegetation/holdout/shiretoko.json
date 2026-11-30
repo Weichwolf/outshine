@@ -1,0 +1,27 @@
+{
+  "seed": 2083,
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2011-09-23T05:37:00Z",
+  "places": [
+    {
+      "id": "Shiretoko-Boardwalk",
+      "latitude": 44.12307377,
+      "longitude": 145.07590296,
+      "heading_deg": 100,
+      "pitch_deg": -7,
+      "support": "sidewalk"
+    },
+    {
+      "id": "Shiretoko-Lake",
+      "latitude": 44.1231486,
+      "longitude": 145.07601106,
+      "heading_deg": 55,
+      "pitch_deg": -6,
+      "support": "sidewalk"
+    }
+  ],
+  "source_pins": "shiretoko-sources.json"
+}

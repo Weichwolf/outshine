@@ -1,0 +1,100 @@
+{
+  "seed": 2083,
+  "source_snapshot": "20260927_080001_pt",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "utc": "2013-08-28T08:25:45Z",
+  "weather": "clear",
+  "source_pins": "purnululu-domes-sources.json",
+  "terrain_detail_tiles": [
+    [
+      17,
+      112274,
+      72003
+    ],
+    [
+      17,
+      112274,
+      72004
+    ],
+    [
+      17,
+      112274,
+      72005
+    ],
+    [
+      17,
+      112275,
+      72003
+    ],
+    [
+      17,
+      112275,
+      72004
+    ],
+    [
+      17,
+      112275,
+      72005
+    ],
+    [
+      17,
+      112276,
+      72003
+    ],
+    [
+      17,
+      112276,
+      72004
+    ],
+    [
+      17,
+      112276,
+      72005
+    ],
+    [
+      17,
+      112277,
+      72003
+    ],
+    [
+      17,
+      112277,
+      72004
+    ],
+    [
+      17,
+      112277,
+      72005
+    ]
+  ],
+  "places": [
+    {
+      "id": "Purnululu-Domes",
+      "latitude": -17.488984,
+      "longitude": 128.374883,
+      "heading_deg": 15,
+      "pitch_deg": 3,
+      "support": "ground",
+      "vertical_fov_deg": 24
+    },
+    {
+      "id": "Purnululu-DomesTrail",
+      "latitude": -17.4889915,
+      "longitude": 128.37519114,
+      "heading_deg": 2,
+      "pitch_deg": -12,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Purnululu-DomesTrailWalk": {
+      "origin": "Purnululu-DomesTrail",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 37.3,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2020-01-02T11:24:21Z",
+  "places": [
+    {
+      "id": "Lut-KalutRidge",
+      "latitude": 30.787005,
+      "longitude": 57.78365,
+      "heading_deg": 135,
+      "pitch_deg": -7,
+      "support": "ground"
+    },
+    {
+      "id": "Lut-KalutRidgeStep",
+      "latitude": 30.78694006,
+      "longitude": 57.78365,
+      "heading_deg": 135,
+      "pitch_deg": -7,
+      "support": "ground"
+    },
+    {
+      "id": "Lut-KalutNorthwest",
+      "latitude": 30.787005,
+      "longitude": 57.78365,
+      "heading_deg": 315,
+      "pitch_deg": -11,
+      "vertical_fov_deg": 45.75,
+      "utc": "2020-01-02T11:25:27Z",
+      "support": "ground"
+    }
+  ],
+  "source_pins": "lut-sources.json"
+}

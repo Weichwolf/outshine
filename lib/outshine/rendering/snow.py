@@ -7,8 +7,12 @@ import numpy as np
 
 from outshine.materials.detail_coordinates import METRES_PER_DEGREE
 from outshine.terrain.bank_cover import GRASS_BANK
+from outshine.terrain.forest_roadside import FOREST_ROADSIDE
 from outshine.terrain.granodiorite import ROCK_MATERIAL
 from outshine.terrain.ground_surface import SOIL_MATERIALS
+from outshine.terrain.mapped_scree import SCREE_BLENDS, SCREE_CLAST
+from outshine.terrain.native_tracks import DRY_ROAD_MATERIALS
+from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
 from outshine.weather.visibility import SNOW_DIAMETER_M, SNOW_FALL_SPEED_M_S
 
 from .water_reflection import camera_axes
@@ -19,10 +23,16 @@ SNOW_SLOPE = (0.48, 0.82)
 _TERRAIN = frozenset(
     (
         *SOIL_MATERIALS,
+        FOREST_ROADSIDE,
         GRASS_BANK,
         "regional soil",
         "distant terrain",
         "unpaved path",
+        *TRAIL_BLEND_TARGETS,
+        "scree",
+        SCREE_CLAST,
+        *SCREE_BLENDS,
+        *DRY_ROAD_MATERIALS.values(),
         ROCK_MATERIAL,
     )
 )

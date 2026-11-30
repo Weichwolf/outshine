@@ -1,0 +1,46 @@
+{
+  "seed": 2083,
+  "utc": "2020-10-30T00:34:55Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "boorangoora-sources.json",
+  "places": [
+    {
+      "id": "Boorangoora-Beach",
+      "latitude": -25.445832,
+      "longitude": 153.051524,
+      "heading_deg": 36,
+      "pitch_deg": -8,
+      "utc": "2006-05-08T04:00:00Z"
+    },
+    {
+      "id": "Boorangoora-WaterAbove",
+      "latitude": -25.446461,
+      "longitude": 153.051351,
+      "heading_deg": 100,
+      "pitch_deg": -73,
+      "water_eye_offset_m": 0.56,
+      "offset_east_north_m": [21.0, 0.0]
+    },
+    {
+      "id": "Boorangoora-WaterBelow",
+      "latitude": -25.446461,
+      "longitude": 153.051351,
+      "heading_deg": 100,
+      "pitch_deg": -24,
+      "water_eye_offset_m": -0.45,
+      "offset_east_north_m": [21.0, 0.0]
+    },
+    {
+      "id": "Boorangoora-WaterBelowStep",
+      "latitude": -25.446461,
+      "longitude": 153.051351,
+      "heading_deg": 100,
+      "pitch_deg": -24,
+      "water_eye_offset_m": -0.45,
+      "offset_east_north_m": [25.0, 1.5]
+    }
+  ]
+}

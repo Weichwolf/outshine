@@ -1,0 +1,38 @@
+{
+  "seed": 2083,
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 42,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2022-05-09T11:41:13Z",
+  "places": [
+    {
+      "id": "Ichkeul-Marsh",
+      "latitude": 37.110254,
+      "longitude": 9.682860,
+      "heading_deg": 329,
+      "pitch_deg": 5,
+      "vertical_fov_deg": 48,
+      "support": "ground"
+    },
+    {
+      "id": "Ichkeul-MarshStep",
+      "latitude": 37.110310,
+      "longitude": 9.682901,
+      "heading_deg": 329,
+      "pitch_deg": 5,
+      "vertical_fov_deg": 48,
+      "support": "ground"
+    },
+    {
+      "id": "Ichkeul-WinterLake",
+      "latitude": 37.183062,
+      "longitude": 9.714504,
+      "heading_deg": 220,
+      "pitch_deg": 2,
+      "support": "ground",
+      "utc": "2017-01-29T15:27:14Z"
+    }
+  ],
+  "source_pins": "ichkeul-sources.json"
+}

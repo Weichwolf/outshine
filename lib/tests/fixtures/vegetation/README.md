@@ -3,8 +3,9 @@
 `pilot.json` and `development.json` record the development sites, cameras,
 photographic references and habitat checks. Use the Python image driver with
 `--vegetation-site` to render a site's camera set. A reference photo's
-`sha256` refers to the original image linked from its source page. Its
-`camera` records the photographer's pose where available.
+`sha256` identifies the downloaded image at `image_url`. The evidence gaps
+record cases where that URL serves a smaller rendition. Its `camera` records
+the photographer's pose where available.
 
 Capture pin files record unavailable horizon DEM tiles as `null`. The
 horizon uses the highest available source at each location and pins any
@@ -33,14 +34,346 @@ remaining weather comparisons are tracked in [#2375](https://github.com/Weichwol
 
 `holdouts.json` reserves ten independent site anchors per continent. The
 coordinates are the World Heritage property reference points published by
-UNESCO. Each anchor still needs walkable poses, input digests and dated
-visual evidence before it can be evaluated. Use the reserved sites for final
-evaluation. If a reserved site informs recipe tuning, keep its verdict and
-qualify a comparable replacement from the same continent. The selected
+UNESCO. Captured entries provide solved camera poses, pinned source digests
+and dated visual evidence. Use the reserved sites for final
+evaluation. If a capture informs recipe tuning, retain its verdict under the
+anchor's `replays` and qualify a comparable independent capture on the same
+continent. The selected
 coordinates and labels were adapted from the World Heritage List under
 CC BY-SA 4.0. The manifest lists the dataset and source record identifiers.
+The photo date can be a calendar month or year where the source gives only that
+precision.
 [UNESCO World Heritage List](https://data.unesco.org/explore/assets/whc001/)
 · [Data license](https://creativecommons.org/licenses/by-sa/4.0/)
+
+Build the atlas for this group of 32 terrestrial and shore holdouts
+independently of the development atlas. Add `--fetch` when populating the
+source cache.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-98 --holdout whc-1193 --holdout whc-151 --holdout whc-937 \
+  --holdout whc-985 --holdout whc-447 --holdout whc-966 --holdout whc-1416 \
+  --holdout whc-1102 --holdout whc-33 --holdout whc-419 --holdout whc-1094 \
+  --holdout whc-1179 --holdout whc-1410 --holdout whc-1317 --holdout whc-274 \
+  --holdout whc-8 --holdout whc-1505 --holdout whc-1013 \
+  --holdout whc-145 --holdout whc-333 --holdout whc-1722 --holdout whc-1427 \
+  --holdout whc-682 --holdout whc-494 \
+  --holdout whc-1751 --holdout whc-1591 --holdout whc-186 --holdout whc-368 \
+  --holdout whc-486 --holdout whc-551 --holdout whc-854 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-terrestrial-pins.json \
+  --output build/vegetation-atlas/holdout-terrestrial
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-98 --vegetation-holdout whc-1193 \
+  --vegetation-holdout whc-151 --vegetation-holdout whc-937 \
+  --vegetation-holdout whc-985 --vegetation-holdout whc-447 \
+  --vegetation-holdout whc-966 --vegetation-holdout whc-1416 \
+  --vegetation-holdout whc-1102 --vegetation-holdout whc-33 \
+  --vegetation-holdout whc-419 --vegetation-holdout whc-1094 --vegetation-holdout whc-1179 \
+  --vegetation-holdout whc-1410 --vegetation-holdout whc-1317 --vegetation-holdout whc-274 \
+  --vegetation-holdout whc-8 --vegetation-holdout whc-1505 --vegetation-holdout whc-1013 \
+  --vegetation-holdout whc-145 --vegetation-holdout whc-333 \
+  --vegetation-holdout whc-1722 --vegetation-holdout whc-1427 \
+  --vegetation-holdout whc-682 --vegetation-holdout whc-494 \
+  --vegetation-holdout whc-1751 --vegetation-holdout whc-1591 \
+  --vegetation-holdout whc-186 --vegetation-holdout whc-368 \
+  --vegetation-holdout whc-486 --vegetation-holdout whc-551 --vegetation-holdout whc-854 \
+  --vegetation-atlas build/vegetation-atlas/holdout-terrestrial --backend glsl
+```
+
+Use `--backend blender --engine eevee` for the matching Blender references.
+Add `--vegetation-walks` to render keyframes at the midpoint and end of each
+available pinned walk. The driver also renders the start if it differs from
+the origin camera. The route follows the solved path mesh and the keyframes
+reuse the same scene coordinates, inputs and camera orientation.
+
+Doñana covers an interdune hollow, a sandy track and footpath, and spring
+inundation at El Rocío. Santa Rosa contrasts two forest views on an unpaved
+path in the dry season. Both walking profiles follow mapped footpaths at
+eye height. The atlas selection keeps these independent sites together.
+[Doñana park guide](https://parquesnacionales.cnig.es/donana) ·
+[Santa Rosa sector](https://www.acguanacaste.ac.cr/en/biodevelopment/sectors-program/santa-rosa-sector)
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-685 --holdout whc-928 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-donana-santa-rosa-pins.json \
+  --output build/vegetation-atlas/holdout-donana-santa-rosa
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-685 --vegetation-holdout whc-928 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-donana-santa-rosa --backend glsl
+```
+
+The Ohrid and Ilulissat holdouts share an atlas selection. At Kaneo the
+photographed hillside anchors a path walk and the bank frames bracket the
+inferred lake surface. At Sermermiut the valley, heath and fjord views
+check the transition from rock and low cover to the glacial shore. The
+second walk follows the footway mapped along the boardwalk.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-99 --holdout whc-1149 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-ohrid-ilulissat-pins.json \
+  --output build/vegetation-atlas/holdout-ohrid-ilulissat
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-99 --vegetation-holdout whc-1149 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-ohrid-ilulissat --backend glsl
+```
+
+The Ounianga holdout spans the Yoa lake rim and mapped footpath, the
+mineral shore of hypersaline Teli and a view across dunes to freshwater
+Boukou. The Teli cameras use the same fitted surface. The inferred bed
+and default attenuation provide a reproducible optical baseline.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1400 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-ounianga-pins.json \
+  --output build/vegetation-atlas/holdout-ounianga
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1400 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-ounianga --backend glsl
+```
+
+Djoudj covers the landing and a nearby water-relative pair on the
+marigot. The floodplain camera repeats the same pose on two Sentinel-2
+acquisition dates. The manifest pins the native SCL and true-color
+windows by raster offsets and array digest. These observations support
+visual comparison of seasonal cover.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-25 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-djoudj-pins.json \
+  --output build/vegetation-atlas/holdout-djoudj
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-25 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-djoudj --backend glsl
+```
+
+Laponia covers the Aktse mountain meadow and footpath, the approach and
+rim at Skierffe, and a pair bracketing the fitted Lájtávrre water level.
+The manifest pins dated photos of the meadow, slope and delta.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-774 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-laponia-pins.json \
+  --output build/vegetation-atlas/holdout-laponia
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-774 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-laponia --backend glsl
+```
+
+Cabo Cruz covers the dry woodland at El Guafe, the limestone terraces,
+and the shore and reef lagoon. The holdout manifest records the query and
+digest for the independent Allen Coral Atlas benthic polygons around the
+paired reef camera.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-889 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-cabo-cruz-pins.json \
+  --output build/vegetation-atlas/holdout-cabo-cruz
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-889 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-cabo-cruz --backend glsl
+```
+
+The Artery Lake capture of Pimachiowin Aki pairs geotagged views of
+granite, live conifers and post-fire regrowth with the Bloodvein outlet
+and a water-relative pair. The manifest pins the independent Ontario
+fire perimeter and nearby survey contours for comparison.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1415 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-artery-pins.json \
+  --output build/vegetation-atlas/holdout-artery
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1415 \
+  --vegetation-atlas build/vegetation-atlas/holdout-artery --backend glsl
+```
+
+Mount Nimba uses field stations for montane grassland, gallery forest
+and regenerating woodland. The Gouéla walk samples a mapped footpath.
+The Okavango capture follows a mapped sand track and brackets one water
+station at Third Bridge. The geotagged Xakanaxa comparison uses the
+overcast preset.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-155 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-nimba-pins.json \
+  --output build/vegetation-atlas/holdout-nimba
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-155 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-nimba --backend glsl
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1432 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-okavango-pins.json \
+  --output build/vegetation-atlas/holdout-okavango
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1432 \
+  --vegetation-atlas build/vegetation-atlas/holdout-okavango --backend glsl
+```
+
+The Sundarbans holdout covers the mapped Katka footpath, exposed sediments and
+a water-relative pair on the East Sanctuary creek. The Camp camera uses ground
+support at the geotag of the boardwalk photograph.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-798 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-sundarbans-pins.json \
+  --output build/vegetation-atlas/holdout-sundarbans
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-798 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-sundarbans --backend glsl
+```
+
+The Great Himalayan National Park holdout follows a valley footpath at Rolla
+and samples the elevation transition through Shilt, Nada Thach and Rakhundi.
+The Nada camera repeats the same pose earlier on the photo date to expose the
+forest and meadow structure under a higher sun.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1406 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-great-himalaya-pins.json \
+  --output build/vegetation-atlas/holdout-great-himalaya
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1406 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-great-himalaya --backend glsl
+```
+
+Eravikulam samples the shola–grassland mosaic and exposed rock from the
+Rajamalai photo coordinates, with a walk on a mapped park footway.
+Tigrovaya Balka includes three stations on the reserve approach, floodplain
+and saline ground views, and a water-relative pair at the reed bank.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1342 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-eravikulam-pins.json \
+  --output build/vegetation-atlas/holdout-eravikulam
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1342 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-eravikulam --backend glsl
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1685 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-tigrovaya-pins.json \
+  --output build/vegetation-atlas/holdout-tigrovaya
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1685 \
+  --vegetation-atlas build/vegetation-atlas/holdout-tigrovaya --backend glsl
+```
+
+The Lake Malawi anchor uses Thumbi West at the surveyed Mitande strip. Otter
+Point remains available by its replay ID with the original inputs and verdict.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-289 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-thumbi-west-pins.json \
+  --output build/vegetation-atlas/holdout-thumbi-west
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-289 --vegetation-atlas build/vegetation-atlas/holdout-thumbi-west \
+  --backend glsl
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout mw-otter-point-replay --backend glsl
+```
+
+The Calakmul, Skaftafell and Kinsakubaru holdouts share a separate atlas
+selection for seasonally dry tropical forest, glacial foreland and subtropical
+evergreen forest. Calakmul and Skaftafell include footpath walks. The mapped
+Kinsakubaru track provides two stationary pedestrian views.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1061 --holdout whc-1604 --holdout whc-1574 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-seasonality-pins.json \
+  --output build/vegetation-atlas/holdout-seasonality
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1061 --vegetation-holdout whc-1604 --vegetation-holdout whc-1574 \
+  --vegetation-atlas build/vegetation-atlas/holdout-seasonality --vegetation-walks --backend glsl
+```
+
+The Lake Gunn east-shore pair uses the lake's solved water level and the
+inferred bed. The surface image and the mapped shoreline anchor the above-water
+comparison. The paired subsurface frame checks the renderer's water interface.
+East Rennell uses the historical mean Secchi depth of Lake Te Nggano for the
+Niupani water pair. Its local bed and water level follow the shared terrain
+and lake model.
+
+The Monte Pascoal and Plaza Sur holdouts share an atlas selection for the
+Atlantic Forest and the dry Galápagos coast. Both have footpath walks. The
+Plaza Sur coastal pair uses the mapped ocean surface, the inferred bed and
+default water optics.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-892 --holdout whc-1 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-south-american-coasts-pins.json \
+  --output build/vegetation-atlas/holdout-south-american-coasts
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-892 --vegetation-holdout whc-1 \
+  --vegetation-atlas build/vegetation-atlas/holdout-south-american-coasts --vegetation-walks --backend glsl
+```
+
+The Voltzberg capture follows the mapped forest trail to the granite dome.
+Acurizal pairs two views at the fitted water level of the surveyed oxbow
+and uses an inferred bed below it. Los Fierros uses two stations on the
+mapped access track.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1017 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-voltzberg-pins.json \
+  --output build/vegetation-atlas/holdout-voltzberg
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1017 --vegetation-atlas build/vegetation-atlas/holdout-voltzberg \
+  --vegetation-walks --backend glsl
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-999 --holdout whc-967 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-floodplains-pins.json \
+  --output build/vegetation-atlas/holdout-floodplains
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-999 --vegetation-holdout whc-967 \
+  --vegetation-atlas build/vegetation-atlas/holdout-floodplains --backend glsl
+```
+
+North Turquoise Bay uses a pinned native 10 m bathymetry subset in local mean
+sea level. Its reference photo records include the direct image URL and digest.
+Build the coastal atlas separately from the terrestrial comparisons.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1369 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-turquoise-bay-pins.json \
+  --output build/vegetation-atlas/holdout-turquoise-bay
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1369 \
+  --vegetation-atlas build/vegetation-atlas/holdout-turquoise-bay --backend glsl
+```
+
+Lake Minnewanka uses the native Alberta Geological Survey ASCII bed grid. Its
+archive metadata supplies the horizontal CRS. The manifest pins the Water
+Survey of Canada daily records used for both scenario water levels and gives
+the limit of the vertical datum alignment.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-304 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-minnewanka-pins.json \
+  --output build/vegetation-atlas/holdout-minnewanka
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-304 \
+  --vegetation-atlas build/vegetation-atlas/holdout-minnewanka --backend glsl
+```
+
+Boorangoora exercises the default water and substrate recipes on a perched
+silica lake. Its wading photograph constrains the visible bed from above.
+The submerged cameras use the same pinned wet footprint and test the
+inferred bed during an underwater advance.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-630 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-boorangoora-pins.json \
+  --output build/vegetation-atlas/holdout-boorangoora
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-630 \
+  --vegetation-atlas build/vegetation-atlas/holdout-boorangoora --backend glsl
+```
 
 ## Build the atlas
 
@@ -60,6 +393,29 @@ different location. Repeated `--at` values build all selected windows in one
 manifest. Use `--site` to select individual captures by ID. Use
 `--development` to build all captures from `development.json`.
 
+Cocora's palm-pasture atlas uses the retained OpenStreetMap way and the
+usual land-cover and soil windows. The published plot 3 station supplies
+the pasture and canopy comparison views.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site co-cocora-wax-palm-pastures \
+  --check-pins lib/tests/fixtures/vegetation/atlas-cocora-pins.json \
+  --output build/vegetation-atlas/cocora-wax-pasture
+```
+
+Arthur McElhone Reserve uses the retained City of Sydney tree inventory (CC BY 4.0). The
+atlas carries the individual Kentia palms and their survey dimensions from
+each selected window. The paired cameras show the feather crown and the
+planting on the reserve slope.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site au-sydney-arthur-mcelhone-kentia \
+  --check-pins lib/tests/fixtures/vegetation/atlas-arthur-mcelhone-pins.json \
+  --output build/vegetation-atlas/arthur-mcelhone
+```
+
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
   --development \
@@ -69,6 +425,22 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.buil
 Add `--fetch` when populating the source cache. Use
 `--vegetation-atlas build/vegetation-atlas/development` to render these sites
 with the selected atlas.
+
+The Nordkette capture uses dated photo positions above Seegrube and on the
+Goetheweg, a 12 m walk along the mapped trail and the published coordinates
+of a historical dwarf shrub plot. The terrain reference in the site record
+pins a separate 0.5 m Tirol lidar window. The rendering uses the shared
+terrain and pinned Mapterhorn details.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site at-nordkette-seegrube-goetheweg \
+  --check-pins lib/tests/fixtures/vegetation/atlas-nordkette-pins.json \
+  --output build/vegetation-atlas/nordkette
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site at-nordkette-seegrube-goetheweg --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/nordkette --backend glsl
+```
 
 `outshine.vegetation.atlas.VegetationAtlas` opens the output under
 `build/vegetation-atlas/pilot/`. Use `sample(latitude, longitude)` for the
@@ -91,6 +463,18 @@ the packaged WCVP catalogue. Plant abundance and actual presence require
 site-level evidence.
 [ISRIC WebDAV](https://docs.isric.org/globaldata/soilgrids/WebDav.html)
 
+The Irish Peat Soils Map contributes lowland Atlantic and mountain blanket
+peat to the geology evidence layer. The builder retains the original 100 m
+classes when sampling atlas windows. Use `--site ie-connemara-owengarve-blanket-bog`
+with `--fetch` on the first build. The runtime uses mapped open cover and
+water to constrain the peat and vegetation recipe.
+[Irish Peat Soils Map](https://data.gov.ie/dataset/irish-peat-soil-map)
+
+The Connemara atlas also retains the intersection of the Geological Survey
+Ireland outcrop and Letterfrack granodiorite layers. The atlas manifest
+checksums the original query responses and the derived WKB footprint.
+[Geological Survey Ireland bedrock data](https://www.gsi.ie/data-and-maps/bedrock/)
+
 In Chile the builder also joins the 2017 vegetation belts of Luebert and
 Pliscoff. `potential_community` reports that regional source separately from
 mapped or satellite-observed cover. It is empty outside the supplied layer.
@@ -103,6 +487,21 @@ Both sources describe areas and leave individual plant and boulder positions
 to the procedural recipes.
 [NPS geology](https://irma.nps.gov/DataStore/Reference/Profile/2209598) ·
 [Park vegetation inventory](https://www.nps.gov/im/vmi-jotr.htm)
+
+The Inferno Cone, Devils Orchard, North Crater Flow and El Pinacate windows
+include mapped volcanic units. `geology.surface_form` separates cinders,
+general basalt, block lava and mapped pāhoehoe. The atlas retains the original
+unit and scale. WorldCover limits the recipes to exposed or lightly vegetated
+ground. The pāhoehoe recipe supplies folded crust, while block lava supports
+larger angular fragments than general basalt.
+[Inferno Cone GRI](https://irma.nps.gov/DataStore/Reference/Profile/2306759) ·
+[INEGI H1201](https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/geografia/tematicas/Geologia_hist/1_250_000/702825675424_s.zip)
+
+The two Idaho captures also use `CRMO-VMI` plant communities from the 2009
+NPS release based on 2007 aerial imagery. These units distinguish limber pine
+and antelope bitterbrush stands from barren cinders. Individual plants are
+placed procedurally on solved ground between mapped routes and loose blocks.
+[NPS vegetation inventory](https://irma.nps.gov/DataStore/Reference/Profile/2233271)
 
 `shore-substrates.json` associates a mapped water body with documented
 mineral shore material. The reference uses the solved shoreline contact for
