@@ -31,6 +31,16 @@ class RouteBridgeJoint:
     to_lower: bool
 
 
+@dataclass(frozen=True, slots=True)
+class RouteRailTunnelJoint:
+    bridge: RouteNode
+    tunnel: RouteNode
+    bridge_next: tuple[int, int]
+    tunnel_next: tuple[int, int]
+    enter_modes: frozenset[str]
+    exit_modes: frozenset[str]
+
+
 def _structure_end(node):
     _, level, role, floor, indoor = node.domain
     if node.cut is not None or level is None or floor or indoor:
@@ -150,3 +160,68 @@ def route_bridge_joints(paths, *, mode="motor"):
         if to_upper or to_lower:
             joints.append(RouteBridgeJoint(lower, upper, near, to_upper, to_lower))
     return tuple(joints)
+
+
+def route_rail_tunnel_joints(paths):
+    gauges = defaultdict(set)
+    for path in paths:
+        mode = path.attributes.domain[0]
+        if mode not in path.attributes.public_modes or not (
+            path.attributes.kind == "rail" or mode in {"subway", "light_rail", "tram"}
+        ):
+            continue
+        gauge = str(dict(path.attributes.tags).get("gauge", ""))
+        known = {
+            value.strip() for value in gauge.split(";") if value.strip().isdecimal()
+        }
+        for node in (path.nodes[0], path.nodes[-1]):
+            if _structure_end(node):
+                gauges[node].update(known)
+    sites = defaultdict(list)
+    for node in gauges:
+        sites[node.domain[0], node.point].append(node)
+    pairs = [
+        sorted(nodes, key=lambda node: node.domain[2])
+        for _, nodes in sorted(sites.items())
+        if len(nodes) == 2
+        and {node.domain[2] for node in nodes} == {"bridge", "tunnel"}
+    ]
+    if not pairs:
+        return ()
+    spokes = _spokes(paths, {node for pair in pairs for node in pair})
+    ground = {
+        (node.domain[0], node.point)
+        for node in spokes
+        if node.domain[1:] == (0, "", "", False)
+    }
+    result = []
+    for bridge, tunnel in pairs:
+        point = bridge.point
+        if (bridge.domain[0], point) in ground:
+            continue
+        if len(spokes[bridge]) != 1 or len(spokes[tunnel]) != 1:
+            continue
+        if (
+            gauges[bridge]
+            and gauges[tunnel]
+            and gauges[bridge].isdisjoint(gauges[tunnel])
+        ):
+            continue
+        ((bridge_next, (bridge_arrive, bridge_leave)),) = spokes[bridge].items()
+        ((tunnel_next, (tunnel_arrive, tunnel_leave)),) = spokes[tunnel].items()
+        if not opposing_spokes(point, bridge_next, tunnel_next):
+            continue
+        enter = bridge_arrive & tunnel_leave
+        leave = tunnel_arrive & bridge_leave
+        if enter or leave:
+            result.append(
+                RouteRailTunnelJoint(
+                    bridge,
+                    tunnel,
+                    bridge_next,
+                    tunnel_next,
+                    frozenset(enter),
+                    frozenset(leave),
+                )
+            )
+    return tuple(result)

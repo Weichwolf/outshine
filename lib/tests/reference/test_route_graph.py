@@ -36,6 +36,44 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_bridge_rail_directly_continues_into_a_tunnel_on_the_same_mode(self):
+        subway = {
+            "class": "transit",
+            "subclass": "subway",
+            "gauge": "1432",
+            "oneway": 1,
+        }
+        bridge = way(80, [(2, 8), (7, 8)], subway | {"brunnel": "bridge", "layer": 2})
+        bore = way(90, [(7, 8), (13, 8)], subway | {"brunnel": "tunnel", "layer": -1})
+        road = way(100, [(7, 14), (7, 8), (7, 2)], ROAD)
+        graph = route_graph({WEST: layer(bridge, bore, road)})
+        (joint,) = graph.rail_tunnel_joints
+        self.assertEqual(joint.bridge.point, joint.tunnel.point)
+        self.assertEqual(joint.enter_modes, frozenset({"subway"}))
+        self.assertFalse(joint.exit_modes)
+        self.assertIn((joint.bridge, joint.tunnel), tuple(graph.connections("subway")))
+        self.assertNotIn(
+            (joint.tunnel, joint.bridge), tuple(graph.connections("subway"))
+        )
+
+    def test_bore_needs_one_compatible_spoke_at_the_observed_bridge_end(self):
+        deck = RAIL | {"brunnel": "bridge", "layer": 1, "gauge": "1435"}
+        tunnel = RAIL | {"brunnel": "tunnel", "layer": -1, "gauge": "1435"}
+        bridge = way(80, [(2, 8), (7, 8)], deck)
+        bore = way(90, [(7, 8), (12, 8)], tunnel)
+        cases = (
+            (way(90, [(7, 8), (12, 8)], tunnel | {"gauge": "1067"}),),
+            (way(90, [(8, 8), (12, 8)], tunnel),),
+            (way(90, [(7, 8), (7, 14)], tunnel),),
+            (bore, way(100, [(7, 8), (12, 10)], tunnel)),
+            (bore, way(100, [(7, 8), (13, 8)], RAIL)),
+        )
+        for roads in cases:
+            with self.subTest(ways=roads):
+                self.assertFalse(
+                    route_graph({WEST: layer(bridge, *roads)}).rail_tunnel_joints
+                )
+
     def test_mapped_private_service_lane_keeps_geometry_without_public_edges(self):
         road = way(102, [(2, 8), (9, 8)], ROAD | {"brunnel": "bridge", "layer": 2})
         other = way(112, [(2, 9), (9, 9)], ROAD)
