@@ -1,6 +1,31 @@
 """Bake a repeating layer of decaying broadleaves over humus and moss."""
 
 import numpy as np
+from scipy.ndimage import gaussian_filter
+
+LEAF_LITTER_DETAIL = "leaf litter"
+WOODLAND_RELIEF = "woodland soil relief"
+WOODLAND_RELIEF_SPAN_M = 37.1
+
+
+def woodland_relief_texels():
+    """Pack metre heights of humus banks and intervening hollows in red."""
+    size = 512
+    pitch = WOODLAND_RELIEF_SPAN_M / size
+    rng = np.random.default_rng(0x22A9)
+    deposits = gaussian_filter(
+        rng.standard_normal((size, size)), 0.32 / pitch, mode="wrap"
+    )
+    hollows = gaussian_filter(
+        rng.standard_normal((size, size)), 0.79 / pitch, mode="wrap"
+    )
+    berms = np.tanh(deposits / deposits.std())
+    hollows = np.maximum(np.tanh(hollows / hollows.std()) - 0.18, 0.0)
+    height = 0.048 * berms - 0.030 * hollows
+    texels = np.zeros((size, size, 4), dtype="f4")
+    texels[..., 0] = height
+    texels[..., 3] = 1.0
+    return texels
 
 
 def bake_litter(rng, fine, grain, humus, moss_field, deposition, span_m):

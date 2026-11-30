@@ -24,6 +24,10 @@ uniform float detailFadeM;
 uniform float barkBoxBlend;
 uniform bool hasDetail;
 uniform bool planarDetail;
+uniform sampler2D woodlandReliefMap;
+uniform float woodlandReliefSpan;
+uniform vec3 woodlandReliefOffset;
+uniform vec3 woodlandReliefLayers;
 uniform bool hasGroundBlend;
 uniform int secondaryGroundMode;
 uniform vec3 secondaryGroundScale;
@@ -449,6 +453,12 @@ void main(){
         dot(vec2(rotation.x,rotation.y),n.xy),
         dot(vec2(-rotation.y,rotation.x),n.xy),n.z);
     float height = 0.;
+    vec3 woodlandHeight = vec3(0.);
+    if (any(greaterThan(woodlandReliefLayers, vec3(0.)))) {
+      vec3 domain = variedDetailPosition(broadWaveStretch,broadWavePhase,woodlandReliefOffset);
+      woodlandHeight = woodlandReliefLayers *
+        texture(woodlandReliefMap,vec2(-domain.y,domain.x)/woodlandReliefSpan).r;
+    }
     if (hasDetail) {
       vec3 finePoint=detailVaried ? variedDetailPosition(1.,fineWavePhase,detailFineOffset) : point;
       vec3 broadPoint=detailVaried ? variedDetailPosition(broadWaveStretch,broadWavePhase,detailBroadOffset) : point;
@@ -467,7 +477,7 @@ void main(){
       float macro=blendDetailAxes ? boxDetail(objectNormal,broadPoint,detailScale.y).a : texture(detailMap,broadUv/detailScale.y).a;
       material.rgb*=fine.r*(1.68+.64*macro)*mix(vec3(1.),detailTint,fine.a);
       material.a=fine.g;
-      height = (fine.b-.5) * detailScale.z;
+      height = (fine.b-.5) * detailScale.z + woodlandHeight.x;
     }
     if (hasWallRunoff && abs(geometricNormal.z) < .25 && wallDrop < wallRunoffSpan.y) {
       vec2 metric = point.xy * detailFrameScale.xy;
@@ -502,7 +512,7 @@ void main(){
         vec3 albedo = overlayColour * overlay.r * (1.68 + .64 * broad) *
                       mix(vec3(1.),overlayTint,overlay.a);
         vec4 exterior = vec4(albedo,overlay.g);
-        float exteriorHeight = (overlay.b-.5) * overlayScale.z;
+        float exteriorHeight = (overlay.b-.5) * overlayScale.z + woodlandHeight.y;
         vec4 secondarySurface = vec4(0.);
         float secondaryHeight = 0., secondaryWeight = 0.;
         if (secondaryGroundMode != 0) {
@@ -511,7 +521,7 @@ void main(){
           vec4 sediment = texture(shoreMap,detailCoordinates(objectNormal,secondaryFine)/secondaryGroundScale.x);
           float deposit = texture(shoreMap,detailCoordinates(objectNormal,secondaryBroad)/secondaryGroundScale.y).a;
           secondarySurface = vec4(secondaryGroundColour * sediment.r * (1.68 + .64 * deposit), sediment.g);
-          secondaryHeight = (sediment.b-.5) * secondaryGroundScale.z;
+          secondaryHeight = (sediment.b-.5) * secondaryGroundScale.z + woodlandHeight.z;
           secondaryWeight = pow(smoothstep(0.,1.,secondaryBlendWeight),1.35 - .70 * sediment.a);
         }
         if (secondaryGroundMode == kBlendShoulderTarget) {

@@ -588,6 +588,17 @@
             "heading_deg": 220.64
           },
           "sha256": "22425ce9595a78850bd3f2eb6269fca844c3b660c6e079263a14336bf9f5965a"
+        },
+        {
+          "date": "2008-06-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Karori_Trail_-_Flickr_-_Teacher_Traveler_(1).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/41/Karori_Trail_-_Flickr_-_Teacher_Traveler_%281%29.jpg",
+          "use": "Woodland edge with loose leaf litter, ferns and a maintained trail by a short bridge",
+          "camera": {
+            "latitude": -41.290834,
+            "longitude": 174.752740
+          },
+          "sha256": "007c7b786da2775d14c841eedca8494becc91762305788b5d06981f2a764894e"
         }
       ],
       "habitat_references": [
@@ -603,7 +614,7 @@
       ],
       "evidence_gaps": [
         "The 1996 Karori inventory documents kiokio in the reserve. Individual locations, stand density and planting dates within the visible stand are inferred",
-        "The photo is a nearby dam view and the fixed cameras remain on solved at-grade footpaths"
+        "The dam and trail photographs show nearby viewpoints. The trail photograph supports edge character. Forest-floor heights and the current tread were inferred for the pinned cameras"
       ],
       "walk": "Zealandia-Footpath"
     },

@@ -30,6 +30,11 @@ from outshine.materials.ground_detail import (
     surface_detail_scale,
     surface_detail_tint,
 )
+from outshine.materials.leaf_litter import (
+    LEAF_LITTER_DETAIL,
+    WOODLAND_RELIEF,
+    WOODLAND_RELIEF_SPAN_M,
+)
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
     DIFFUSE_TRANSMISSION,
@@ -165,6 +170,7 @@ TRANSMISSION_TEXTURE_UNIT = 17
 LUNAR_SKY_TEXTURE_UNIT = 18
 SPOTLIGHT_TEXTURE_UNIT = 20
 SPOTLIGHT_DEPTH_UNIT = 21
+WOODLAND_RELIEF_UNIT = 22
 SPOTLIGHT_SHADOW_SIZE = 512
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
@@ -964,10 +970,18 @@ def draw_surfaces(
         target = GROUND_BLENDS.get(name, GROUND_BLENDS.get(base))
         overlay = SURFACE_DETAIL.get(target)
         secondary = SECONDARY_GROUND_BLENDS.get(name)
+        secondary_detail = SURFACE_DETAIL[secondary[0]] if secondary else None
+        woodland_relief = tuple(
+            float(layer == LEAF_LITTER_DETAIL)
+            for layer in (detail, overlay, secondary_detail)
+        )
+        prog["woodlandReliefLayers"].value = woodland_relief
+        if any(woodland_relief):
+            detail_texture(ctx, textures, WOODLAND_RELIEF).use(WOODLAND_RELIEF_UNIT)
         prog["secondaryGroundMode"].value = secondary[1] if secondary else 0
         if secondary:
             material, _ = secondary
-            recipe = SURFACE_DETAIL[material]
+            recipe = secondary_detail
             fine, broad, height = surface_detail_scale(recipe, material)
             prog["secondaryGroundScale"].value = fine, broad, height
             prog["secondaryGroundColour"].value = SURFACES[material][0]
@@ -1391,6 +1405,10 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     sky.use(2)
     prog["detailMap"].value = 2
     prog["overlayMap"].value = 12
+    frame = world.detail_frame
+    prog["woodlandReliefMap"].value = WOODLAND_RELIEF_UNIT
+    prog["woodlandReliefSpan"].value = WOODLAND_RELIEF_SPAN_M
+    prog["woodlandReliefOffset"].value = tuple(frame.offset(WOODLAND_RELIEF_SPAN_M))
     prog["wallRunoffSpan"].value = (RUNOFF_WIDTH_M, RUNOFF_DROP_M)
     prog["wallRunoffOffset"].value = tuple(world.detail_frame.offset(RUNOFF_WIDTH_M)[:2])
     prog["wallRunoffWave"].value = (RUNOFF_WAVE_M, RUNOFF_WARP_M)
@@ -1398,7 +1416,6 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         np.remainder(world.detail_frame.origin[:2] / RUNOFF_WAVE_M, 2 * np.pi)
     )
     prog["shoreMap"].value = SHORE_TEXTURE_UNIT
-    frame = world.detail_frame
     prog["detailFrameScale"].value = tuple(frame.scale)
     prog["detailWaves"].write(WAVES.astype("f4").tobytes())
     prog["waveMetres"].value = tuple(WARP_METRES)

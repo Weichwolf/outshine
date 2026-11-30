@@ -24,7 +24,13 @@ from outshine.materials.cypress_litter import (
 )
 from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
-from outshine.materials.leaf_litter import bake_litter
+from outshine.materials.leaf_litter import (
+    LEAF_LITTER_DETAIL,
+    WOODLAND_RELIEF,
+    WOODLAND_RELIEF_SPAN_M,
+    bake_litter,
+    woodland_relief_texels,
+)
 from outshine.materials.meadow_material import MEADOW_TILE_M, bake_meadow
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.evaporite import (
@@ -115,6 +121,7 @@ FINE_DETAIL_FADE_M = {
     PARACAS_YUMAQUE_DETAIL: 365.0,
 }
 DETAIL_SCALES = {
+    WOODLAND_RELIEF: (WOODLAND_RELIEF_SPAN_M, WOODLAND_RELIEF_SPAN_M, 1.0),
     CANOPY_DETAIL: (512.0, 1523.0, 2.4),
     CROWN_DETAIL: (24.8, 127.9, 0.48),
     MEADOW_DETAIL: (MEADOW_TILE_M, 31.0, HEIGHT_SPAN_M),
@@ -173,7 +180,7 @@ DETAIL_TINTS = {
     PARACAS_YUMAQUE_DETAIL: (1.05, 0.98, 0.91),
     "beech bark": (0.86, 1.0, 0.78),
     "borneo broadleaf bark": (0.68, 0.83, 0.59),
-    "leaf litter": (0.53, 1.26, 0.66),
+    LEAF_LITTER_DETAIL: (0.53, 1.26, 0.66),
     REEF_STONE_MATERIAL: (1.02, 0.45, 0.72),
     CARBONATE_REEF_STONE: (0.85, 1.02, 0.87),
 }
@@ -273,9 +280,9 @@ SURFACE_DETAIL = {
     "submerged rock": "granodiorite",
     "periphyton": "periphyton",
     "summit granite": "summit granite",
-    "forest floor": "leaf litter",
+    "forest floor": LEAF_LITTER_DETAIL,
     CYPRESS_LITTER: CYPRESS_LITTER,
-    FOREST_ROADSIDE: "leaf litter",
+    FOREST_ROADSIDE: LEAF_LITTER_DETAIL,
     ROADSIDE_AGGREGATE: "gravelly soil",
     "alpine heath leaves": "leaf",
     "alpine myrtle leaves": "leaf",
@@ -872,6 +879,8 @@ def weathered_sandstone(rng, fine, grain):
 def ground_detail(name):
     if name == WALL_RUNOFF:
         return wall_runoff()
+    if name == WOODLAND_RELIEF:
+        return woodland_relief_texels()
     materials = (
         "asphalt",
         "stone",
@@ -885,7 +894,7 @@ def ground_detail(name):
         "beech bark",
         "weir overflow",
         "meadow",
-        "leaf litter",
+        LEAF_LITTER_DETAIL,
         "chestnut bark",
         CANOPY_DETAIL,
         "spruce bark",
@@ -1208,7 +1217,7 @@ def ground_detail(name):
             noise(rng, 21),
             noise(rng, 17),
         )
-    elif name == "leaf litter":
+    elif name == LEAF_LITTER_DETAIL:
         tint, roughness, height, macro = bake_litter(
             rng, fine, grain, noise(rng, 30), noise(rng, 15), patches, DETAIL_SPAN_M
         )
