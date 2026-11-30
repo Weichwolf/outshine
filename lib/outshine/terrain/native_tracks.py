@@ -41,10 +41,12 @@ SAND_RIM_M = 0.26
 SAND_RUT_WIDTHS = (TYRE_CORE_M, 0.19, SAND_RIM_M, 0.32, TYRE_MARGIN_M)
 
 
-def sand_track_pressure(source, xy, seed):
-    drift = patch_density(source, xy, seed ^ 0xBA37, scale=1.3)
-    local = patch_density(source, xy, seed ^ 0x5D91, scale=0.32)
-    return 0.68 * drift + 0.32 * local
+def sand_rut_cross_section(offset, width):
+    tread = np.clip(1 - offset / width, 0, 1)
+    tread = tread**2 * (3 - 2 * tread)
+    shoulder = np.clip(1 - abs(offset - width - 0.038) / 0.065, 0, 1)
+    wear = np.clip((width + 0.05 - offset) / (0.66 * width), 0, 1)
+    return tread, shoulder, wear
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,24 +117,47 @@ class NativeTracks:
         depth = 0.008 + 0.066 * wear**2 * (3 - 2 * wear)
         return -self._boundary_fade(xy, points) * depth * depression
 
-    def sand_relief(self, vertices, pressure):
-        """Cut shallow ruts and deposit sand along their edges."""
+    def sand_surface(self, vertices, source, seed):
+        """Return tyre relief and ripple wear from the same wind and traffic pattern."""
+        relief = np.zeros(len(vertices))
+        wear = np.zeros(len(vertices), dtype="f4")
         if self.tyres.is_empty:
-            return np.zeros(len(vertices))
+            return relief, wear
         xy = np.asarray(vertices)[:, :2]
         points = shapely.points(xy)
         distance = shapely.distance(points, self.tyres)
-        width = 0.10 + 0.15 * pressure
-        depression = np.clip(1 - distance / width, 0, 1)
-        depression = depression**2 * (3 - 2 * depression)
-        rim_centre = np.minimum(width + 0.07, SAND_RIM_M + 0.045)
-        rim = np.clip(1 - np.abs(distance - rim_centre) / 0.075, 0, 1)
-        rim *= np.clip((TYRE_MARGIN_M - distance) / 0.025, 0, 1)
-        depth = np.clip((pressure - 0.28) / 0.55, 0, 1)
-        depth = 0.055 + 0.945 * depth**2 * (3 - 2 * depth)
-        return (
-            self._boundary_fade(xy, points) * depth * (0.021 * rim - 0.045 * depression)
-        )
+        close = distance < TYRE_MARGIN_M
+        if not close.any():
+            return relief, wear
+        points, distance = points[close], distance[close]
+        nearest = shapely.get_point(shapely.shortest_line(points, self.tyres), 1)
+        feet = shapely.get_coordinates(nearest)
+        outward = shapely.distance(points, self.axis) >= shapely.distance(nearest, self.axis)
+        signed = np.where(outward, distance, -distance)
+
+        # Sample at the tyre line so the width and depth agree across each section.
+        broad = patch_density(source, feet, seed ^ 0xBA37, scale=1.21)
+        drift = patch_density(source, feet, seed ^ 0x5D91, scale=0.42)
+        pressure = 0.64 * broad + 0.36 * drift
+        use = np.clip((pressure - 0.38) / 0.36, 0, 1)
+        use = use**2 * (3 - 2 * use)
+        centre = 0.20 * (drift - 0.5)
+        width = 0.085 + 0.155 * pressure
+        recent = sand_rut_cross_section(abs(signed - centre), width)
+
+        abandoned = patch_density(source, feet, seed ^ 0xDE41, scale=1.54)
+        old_use = np.clip((abandoned - 0.43) / 0.40, 0, 1)
+        old_use = 0.62 * old_use**2 * (3 - 2 * old_use)
+        separation = -0.28 * np.clip((abandoned - 0.38) / 0.56, 0, 1)
+        older_width = 0.065 + 0.035 * broad
+        older = sand_rut_cross_section(abs(signed - centre - separation), older_width)
+
+        trough, rim, compacted = np.maximum(np.asarray(recent) * use, np.asarray(older) * old_use)
+        edge = np.clip((TYRE_MARGIN_M - distance) / 0.052, 0, 1)
+        edge *= self._boundary_fade(xy[close], points)
+        relief[close] = edge * (0.021 * rim * (1 - trough) - 0.052 * trough)
+        wear[close] = edge * compacted
+        return relief, wear
 
     def wheel_wear(self, xy, pressure):
         """Keep visual compaction inside worn tyre lanes and off the shoulders."""

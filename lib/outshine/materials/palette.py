@@ -4,8 +4,7 @@ from outshine.materials.aeolian_sand import (
     SAND_PARENT_BLENDS,
     SAND_PROFILES,
     SAND_RUT_BASES,
-    SAND_RUT_MATERIALS,
-    SAND_WHEEL_WEAR,
+    SAND_WEAR_MATERIALS,
     WADI_REGOLITH,
 )
 from outshine.materials.deadwood import BARK, HEARTWOOD
@@ -278,7 +277,7 @@ SURFACES.update({mixed: SURFACES[base] for base, mixed in EVAPORITE_SURFACES.ite
 SURFACES.update({mixed: SURFACES[base] for base, mixed in GLADE_SURFACES.items()})
 SURFACES.update({mixed: SURFACES[base] for base, mixed in SCREE_SURFACES.items()})
 SURFACES[SCREE_CLAST] = SURFACES["scree"]
-SURFACES[SAND_WHEEL_WEAR] = SURFACES["sand"]
+SURFACES.update({worn: SURFACES[sand] for sand, worn in SAND_WEAR_MATERIALS.items()})
 SURFACES[NATIVE_ROAD] = SURFACES["ground"]
 SURFACES[NATIVE_TREAD] = (SURFACES["ground"][0], 0.88)
 for soil, road in DRY_ROAD_MATERIALS.items():
@@ -295,7 +294,7 @@ BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
 BACKFACE_REFLECTANCE["bitterbrush leaves"] = (0.225, 0.252, 0.196)
 BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
 GROUND_BLENDS = {
-    SAND_RUT_MATERIALS["sand"]: SAND_WHEEL_WEAR,
+    **{rutted: SAND_WEAR_MATERIALS[sand] for rutted, sand in SAND_RUT_BASES.items()},
     **SAND_PARENT_BLENDS,
     **SANDSTONE_BLENDS,
     **EVAPORITE_BLENDS,

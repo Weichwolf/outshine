@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -7,6 +8,7 @@ from outshine.materials.aeolian_sand import (
     SAND_DETAIL,
     SAND_PROFILES,
     SAND_RUT_MATERIALS,
+    SAND_WEAR_MATERIALS,
     SAND_WHEEL_WEAR,
 )
 from outshine.materials.ground_detail import SURFACE_DETAIL, surface_detail_scale
@@ -233,22 +235,24 @@ class GroundSurfaceTest(unittest.TestCase):
         meshes = assemble(source, 12)
         tracks = meshes.sandy_tracks
         tyre = (-5, TYRE_OFFSET_M)
-        rim = (-5, TYRE_OFFSET_M + 0.29)
+        rim = (-5, TYRE_OFFSET_M + 0.25)
         shoulder = (-5, ROAD_WIDTH["track"] / 2)
         points = np.array([tyre, rim, shoulder, (-5, 0), (7, TYRE_OFFSET_M), (-5, 4)])
-        displacements = tracks.sand_relief(points, np.full(len(points), 0.8))
+        strengths = {0xBA37: 0.97, 0x5D91: 0.50, 0xDE41: 0.20}
+
+        def strong_traffic(source, xy, seed, scale):
+            return np.full(len(xy), strengths[seed ^ 2083])
+
+        with patch("outshine.terrain.native_tracks.patch_density", side_effect=strong_traffic):
+            displacements, wear = tracks.sand_surface(points, source, 2083)
         self.assertLess(displacements[0], -0.03)
         self.assertGreater(displacements[1], 0.01)
         np.testing.assert_array_equal(displacements[2:], 0)
         self.assertFalse(tracks.footprint.covers(Point(7, 0)))
         self.assertFalse(tracks.footprint.covers(Point(-5, 4)))
-        weak = tracks.sand_relief(points[:1], np.array([0.25]))
-        self.assertGreater(weak[0], -0.004)
-        wear = tracks.wheel_wear(points, np.full(len(points), 0.8))
         self.assertGreater(wear[0], 0.9)
         self.assertGreater(wear[0], wear[1])
         np.testing.assert_array_equal(wear[2:], 0)
-        self.assertLess(tracks.wheel_wear(points[:1], np.array([0.25]))[0], wear[0])
 
         scene = SimpleNamespace(
             source=source,
@@ -263,12 +267,13 @@ class GroundSurfaceTest(unittest.TestCase):
             summit_atlas=None,
         )
         road = meshes["unpaved road"]
-        batches = {
-            name: (vertices, faces)
-            for name, vertices, faces in ReferenceScene.local_material(
-                scene, "unpaved road", *road
-            )
-        }
+        with patch("outshine.terrain.native_tracks.patch_density", side_effect=strong_traffic):
+            batches = {
+                name: (vertices, faces)
+                for name, vertices, faces in ReferenceScene.local_material(
+                    scene, "unpaved road", *road
+                )
+            }
         np.testing.assert_allclose(
             indexed_surface_elevations(road)(points), source.height(points), atol=1e-10
         )
@@ -293,6 +298,13 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertIn("sand", [name for name, *_ in ground])
         scene.sand = SAND_PROFILES["wadi-valley"]
         profile_ruts = SAND_RUT_MATERIALS[scene.sand.sand]
+        profile_wear = SAND_WEAR_MATERIALS[scene.sand.sand]
+        self.assertEqual(GROUND_BLENDS[profile_ruts], profile_wear)
+        self.assertEqual(surface_properties(profile_wear)[1:], surface_properties(profile_ruts)[1:])
+        with patch("outshine.terrain.native_tracks.patch_density", side_effect=strong_traffic):
+            np.testing.assert_array_equal(
+                ReferenceScene.ground_blend(scene, profile_ruts, points), wear
+            )
         batches = {
             name: (vertices, faces)
             for name, vertices, faces in ReferenceScene.local_material(
@@ -303,6 +315,33 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertAlmostEqual(
             support_height(batches["unpaved road"], (-5, 4)).max(), 0.0
         )
+
+    def test_wind_erases_a_sandy_trace_and_leaves_an_older_offset_trace(self):
+        route = LineString([(-20, 0), (20, 0)])
+        source = SimpleNamespace(
+            lon=35.4,
+            lat=29.5,
+            metres=np.array([97000, 111132]),
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("landcover", box(-20, -5, 20, 5), {"class": "sand"}),
+                ("transportation", route, {"class": "track"}),
+            ],
+        )
+        tracks = assemble(source, 12).sandy_tracks
+        sites = np.array([[-4, 0.79], [4, 0.79], [4, 0.79 - 0.32]])
+
+        def field(source, feet, seed, scale):
+            if seed == 2083 ^ 0xDE41:
+                return np.where(feet[:, 0] > 0.0, 1.0, 0.0)
+            return np.full(len(feet), 0.3)
+
+        with patch("outshine.terrain.native_tracks.patch_density", side_effect=field):
+            relief, wear = tracks.sand_surface(sites, source, 2083)
+        self.assertEqual(relief[0], 0.0)
+        np.testing.assert_array_equal(wear[:2], 0.0)
+        self.assertLess(relief[2], -0.015)
+        self.assertGreater(wear[2], 0.3)
 
     def test_sidewalk_dust_follows_terrain_edges_and_stops_at_the_road(self):
         width = ROAD_WIDTH["path"] / 2

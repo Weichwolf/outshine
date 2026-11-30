@@ -89,6 +89,10 @@ SAND_RUT_MATERIALS = {
     for sand in ("sand", *(profile.sand for profile in SAND_PROFILES.values()))
 }
 SAND_RUT_BASES = {rutted: sand for sand, rutted in SAND_RUT_MATERIALS.items()}
+SAND_WEAR_MATERIALS = {
+    "sand": SAND_WHEEL_WEAR,
+    **{profile.sand: f"{profile.sand} with flattened ripples" for profile in SAND_PROFILES.values()},
+}
 
 
 def mapped_sand(features):

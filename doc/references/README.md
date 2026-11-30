@@ -357,7 +357,8 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   zeigt die Dorfzufahrt breitere offene Bodenstreifen mit bewachsenem
   Mittelstreifen. Im Wadi Rum zeichnen sich flache Rinnen und aufgeworfener
   Sand im selben Material wie das Gelände ab. Nahe Lawrence Spring
-  überlagern sich mehrere Spuren. Auf einem geschotterten Zufahrtsabschnitt
+  überlagern sich Spuren unterschiedlicher Breite. Der Talblick zeigt, wie
+  einzelne Rinnen in der Sandfläche auslaufen. Auf einem geschotterten Zufahrtsabschnitt
   im Valle de la Luna und auf der namibischen C24 sind Körnung und
   Straßenkante sichtbar. Die Fotos dienen als Referenz für Spurtiefe,
   Bewuchs, Randübergänge und die Wahl eines eigenen Belags.
