@@ -2,10 +2,10 @@
 
 import copy
 import unittest
+from importlib import import_module
 from importlib.resources import files
 
 from outshine.vegetation import SpeciesCatalog, load_species_catalog
-from outshine.vegetation.plants.macrocystis import pyrifera
 from outshine.vegetation.species_catalog import species_catalog_digest
 
 
@@ -156,25 +156,38 @@ class SpeciesCatalogTests(unittest.TestCase):
         self.assertEqual(catalog.document["source"]["license"], "CC-BY-3.0")
         self.assertEqual(catalog.document["source"]["version"], "16")
 
-    def test_recipe_paths_follow_accepted_binomials(self):
-        taxa = (
-            row["scientific_name"].split()[:2]
-            for row in load_species_catalog().records.values()
+    def test_recipe_paths_match_their_accepted_taxon_ids(self):
+        accepted = {"outshine:taxon:worms:232231": "Macrocystis pyrifera"}
+        accepted.update(
+            (taxon_id, row["scientific_name"])
+            for taxon_id, row in load_species_catalog().records.items()
         )
-        accepted = {
-            (genus.lower(), species.lower().replace("-", "_"))
-            for genus, species in taxa
-        }
-        self.assertEqual(pyrifera.TAXON_ID, "outshine:taxon:worms:232231")
-        accepted.add(("macrocystis", "pyrifera"))
-        for genus in files("outshine.vegetation.plants").iterdir():
-            if not genus.is_dir() or genus.name.startswith("_"):
+        package = "outshine.vegetation.plants"
+        for genus in files(package).iterdir():
+            if genus.name.startswith("_"):
                 continue
+            self.assertTrue(genus.is_dir(), genus.name)
             for module in genus.iterdir():
                 if module.name.endswith(".py") and not module.name.startswith("_"):
-                    recipe = genus.name, module.name.removesuffix(".py")
+                    species = module.name.removesuffix(".py")
+                    recipe = f"{genus.name}.{species}"
                     with self.subTest(recipe=recipe):
-                        self.assertIn(recipe, accepted)
+                        recipe_module = import_module(f"{package}.{recipe}")
+                        taxon_ids = {
+                            value
+                            for value in vars(recipe_module).values()
+                            if isinstance(value, str)
+                            and value.startswith("outshine:taxon:")
+                        }
+                        self.assertTrue(taxon_ids, "recipe needs a taxon ID")
+                        for taxon_id in sorted(taxon_ids):
+                            self.assertIn(taxon_id, accepted)
+                            genus_name, epithet = accepted[taxon_id].split()[:2]
+                            self.assertEqual(
+                                (genus.name, species),
+                                (genus_name.lower(), epithet.lower().replace("-", "_")),
+                                taxon_id,
+                            )
 
 
 if __name__ == "__main__":
