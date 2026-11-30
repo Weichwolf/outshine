@@ -204,3 +204,20 @@ class VegetationCorpusTest(unittest.TestCase):
         self.assertEqual(survey["vertical_datum"], survey["bed"]["vertical_datum"])
         self.assertRegex(survey["bed"]["sha256"], r"^[0-9a-f]{64}$")
         self.assertTrue(config["source_pins"])
+
+    def test_boorangoora_pairs_cameras_within_the_default_water_recipe(self):
+        site = next(row for row in load_holdout_anchors() if row["id"] == "whc-630")
+        (beach, config), (above, _), (below, _), (step, _) = site_views(site, {})
+        self.assertNotIn("water_eye_offset_m", beach)
+        for coordinate in ("latitude", "longitude", "offset_east_north_m"):
+            self.assertEqual(above[coordinate], below[coordinate])
+        self.assertGreater(above["water_eye_offset_m"], 0)
+        self.assertLess(below["water_eye_offset_m"], 0)
+        self.assertEqual(below["water_eye_offset_m"], step["water_eye_offset_m"])
+        self.assertNotEqual(below["offset_east_north_m"], step["offset_east_north_m"])
+        for key in ("coastal_surveys", "water_optics", "water_vegetation"):
+            self.assertNotIn(key, config)
+        self.assertTrue(config["source_pins"])
+        for photo in site["reference_photos"]:
+            self.assertRegex(photo["sha256"], r"^[0-9a-f]{64}$")
+            self.assertEqual(date.fromisoformat(photo["date"]).isoformat(), photo["date"])

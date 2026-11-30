@@ -984,7 +984,75 @@
       "walk": "Uluru-BasePath"
     },
     {"id": "whc-486", "continent": "Oceania", "partition": "holdout", "stratum": "Tropical wet forest", "name": "Wet Tropics of Queensland", "countries": ["AU"], "latitude": -17.614186507914287, "longitude": 145.86541666665715, "source_id": "486"},
-    {"id": "whc-630", "continent": "Oceania", "partition": "holdout", "stratum": "Coastal sand forest and dunes", "name": "K’gari", "countries": ["AU"], "latitude": -25.21666667, "longitude": 153.1333333, "source_id": "630"},
+    {
+      "id": "whc-630",
+      "continent": "Oceania",
+      "partition": "holdout",
+      "stratum": "Coastal sand forest and dunes, clear perched lake and white silica shore",
+      "name": "K’gari",
+      "countries": [
+        "AU"
+      ],
+      "latitude": -25.21666667,
+      "longitude": 153.1333333,
+      "source_id": "630",
+      "capture": "holdout/boorangoora.json",
+      "views": [
+        "Boorangoora-Beach",
+        "Boorangoora-WaterAbove",
+        "Boorangoora-WaterBelow",
+        "Boorangoora-WaterBelowStep"
+      ],
+      "reference_photos": [
+        {
+          "date": "2020-10-30",
+          "url": "https://commons.wikimedia.org/wiki/File:Lake_Mackenzie_water.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/16/Lake_Mackenzie_water.jpg",
+          "sha256": "c24b6d1843e49041a820fb074f2756f0c76ee7a654261a2b6bca544e58e38508",
+          "camera": {
+            "latitude": -25.446461,
+            "longitude": 153.051351
+          },
+          "use": "UrbanDruid photographed sunlight patterns and pale sand through approximately one metre of water from a standing position."
+        },
+        {
+          "date": "2006-05-08",
+          "url": "https://commons.wikimedia.org/wiki/File:Fraser_island_Lake_McKenzie_inland_beach_-_panoramio.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/ca/Fraser_island_Lake_McKenzie_inland_beach_-_panoramio.jpg",
+          "sha256": "cee4e55723f2091240a21cccd03bf908d3992c47f8003e686e23c592ffda8026",
+          "camera": {
+            "latitude": -25.445832,
+            "longitude": 153.051524
+          },
+          "use": "Gary4now photographed the wide inland sand beach and the wooded shore across the water."
+        },
+        {
+          "date": "2024-11-11",
+          "url": "https://commons.wikimedia.org/wiki/File:LakeMcKenzieNov112024.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b5/LakeMcKenzieNov112024.jpg",
+          "sha256": "a0041f1dd5f31e6175791a36703a8c71c024fc8f56d619440479ac2a0a31c5e0",
+          "camera": {
+            "latitude": -25.442832,
+            "longitude": 153.052163
+          },
+          "use": "Hagai Agmon-Snir photographed the lake from above. Use this view for relative width and colour of the pale sand and shallow water, and for the surrounding woodland."
+        }
+      ],
+      "habitat_references": [
+        "https://parks.qld.gov.au/parks/kgari-fraser/attractions/lake-mckenzie-day-use-area",
+        "https://parks.qld.gov.au/parks/kgari-fraser/about/culture",
+        "https://wetlandinfo.detsi.qld.gov.au/resources/static/pdf/resources/fact-sheets/profiles/new-profiles/29113-06-sand-lakes-web.pdf"
+      ],
+      "checks": [
+        "Compare white sand, water transmission to the pale submerged bed, and the transition into woodland.",
+        "Inspect the same mapped water body from matched near-overhead and submerged positions, then advance under water without changing the recipe."
+      ],
+      "evidence_gaps": [
+        "The 2020 photo position is approximately 16.4 m outside the pinned wet outline. The shallow camera pair is offset 21 m east of the geotag, along the locally mapped shore normal.",
+        "The submerged views are diagnostic. There is no co-located underwater photograph, dated water level, bathymetric survey or measured spectral attenuation in this capture.",
+        "The beach heading and local afternoon time are representative estimates. The 2024 photograph is aerial context."
+      ]
+    },
     {"id": "whc-551", "continent": "Oceania", "partition": "holdout", "stratum": "Very wet temperate forest and glacial terrain", "name": "Te Wahipounamu – South West New Zealand", "countries": ["NZ"], "latitude": -45.03602778, "longitude": 167.3196111, "source_id": "551"},
     {"id": "whc-854", "continent": "Oceania", "partition": "holdout", "stratum": "Tropical island rainforest and freshwater lake margin", "name": "East Rennell", "countries": ["SB"], "latitude": -11.68333, "longitude": 160.33333, "source_id": "854"},
     {"id": "whc-145", "continent": "South America", "partition": "holdout", "stratum": "Glacial foreland and southern beech forest", "name": "Los Glaciares National Park", "countries": ["AR"], "latitude": -50.0, "longitude": -73.24944, "source_id": "145"},

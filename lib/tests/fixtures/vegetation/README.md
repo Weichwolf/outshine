@@ -99,6 +99,21 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-minnewanka --backend glsl
 ```
 
+Boorangoora exercises the default water and substrate recipes on a perched
+silica lake. Its wading photograph constrains the visible bed from above.
+The submerged cameras use the same pinned wet footprint and test the
+inferred bed during an underwater advance.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-630 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-boorangoora-pins.json \
+  --output build/vegetation-atlas/holdout-boorangoora
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-630 \
+  --vegetation-atlas build/vegetation-atlas/holdout-boorangoora --backend glsl
+```
+
 ## Build the atlas
 
 Install the optional atlas tools into the Python environment used for the

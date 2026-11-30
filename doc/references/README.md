@@ -146,6 +146,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [NPS-Kartierung White Sands](https://irma.nps.gov/DataStore/Reference/Profile/2253430) ·
   [Dickinson, Sigatoka](https://www.sciencedirect.com/science/article/pii/0037073868900316)
 
+- **Quarzsand und klares Wasser auf K’gari**. Queensland Parks
+  beschreibt Boorangoora als hochliegenden Dünensee mit einer stauenden
+  Schicht aus organischem Material und Sand. Die datierten Aufnahmen
+  zeigen den breiten hellen Ufersaum und den durch flaches Wasser
+  sichtbaren Sandboden. Sie dienen der Prüfung von Ufermaterial,
+  Untergrundsicht und Übergang zum Küstenwald.
+  [Queensland Parks](https://parks.qld.gov.au/parks/kgari-fraser/about/culture) ·
+  [Strand, Mai 2006](https://commons.wikimedia.org/wiki/File:Fraser_island_Lake_McKenzie_inland_beach_-_panoramio.jpg) ·
+  [Sicht auf den Sandboden, Oktober 2020](https://commons.wikimedia.org/wiki/File:Lake_Mackenzie_water.jpg)
+
 - **Tonpfannen im Namib-Sandmeer**. Feder et al. unterscheiden anhand von
   Feldbeobachtungen und Fernerkundung feinkörnige Ablagerungen in den
   Senken, fluvial umgelagerte Sedimente und aktiven Dünensand. Die
