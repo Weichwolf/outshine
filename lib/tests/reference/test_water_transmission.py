@@ -1,16 +1,73 @@
+from dataclasses import replace
+from types import SimpleNamespace
 from unittest import TestCase
 
 import numpy as np
 from outshine.materials.palette import WATER_IOR
 from outshine.rendering.water_transmission import (
     aperture_faces,
+    aperture_geometry,
     flat_aperture,
     subdivide,
     vertex_normals,
 )
+from outshine.water.optics import BED_MATERIAL
+from outshine.water.water_bed import shallow_still_water_weight
+from outshine.water.water_surface import WaterBody
+from outshine.world.scene import ReferenceScene, direction
+from shapely import Point, box
 
 
 class WaterTransmissionTest(TestCase):
+    def test_shallow_still_water_refracts_the_inferred_bed_without_a_survey(self):
+        for water_class in ("lake", "pond"):
+            with self.subTest(water_class=water_class):
+                body = WaterBody(box(0, -40, 48, 40), 0, water_class=water_class)
+                source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0)
+                world = SimpleNamespace(
+                    eye=np.array([4.0, 0.0, 0.65]),
+                    source=source,
+                    look=direction(90, -65),
+                    sun=np.array([0.0, 0.0, 1.0]),
+                    focal=700,
+                    submerged=None,
+                    coastal_survey=None,
+                    surveyed_reefs={},
+                    canopy_seed=0,
+                    aquatic_profiles={},
+                    water_optics={},
+                    rocky_habitats={},
+                    water_plan=(body,),
+                    bed_rock_geometry={},
+                    bed_outcrops={},
+                    waterline_geometry={},
+                    bed_material=lambda _: (BED_MATERIAL, None),
+                    bed_plants=lambda *_: (),
+                )
+                world.water_beds = ReferenceScene.water_beds.func(world)
+                self.assertEqual(len(world.water_beds), 1)
+                self.assertIs(world.water_beds[0][0], body)
+                capture = list(aperture_geometry(world, (1, 1, 1)))
+                self.assertTrue(capture)
+                _, radiance, faces = capture[0]
+                self.assertTrue(faces.size)
+                self.assertAlmostEqual(radiance[faces, 3].max(), 1)
+
+                world.eye[0] = 24
+                self.assertFalse(ReferenceScene.water_beds.func(world))
+                self.assertFalse(list(aperture_geometry(world, (1, 1, 1))))
+
+    def test_shallow_bed_fades_with_distance_and_respects_controlled_water(self):
+        body = WaterBody(box(0, -40, 48, 40), 0, water_class="lake")
+        weight = [shallow_still_water_weight(body, Point(x, 0)) for x in (10, 15, 20)]
+        np.testing.assert_allclose(weight, (1, 0.5, 0))
+        for variant in (
+            replace(body, water_class="river"),
+            replace(body, control=object()),
+            replace(body, profile=object()),
+        ):
+            self.assertEqual(shallow_still_water_weight(variant, Point(2, 0)), 0)
+
     def test_aperture_keeps_a_crossing_face_and_uses_neighbouring_normals(self):
         triangles = np.array([[0, 1, 2], [1, 3, 4], [3, 4, 5]])
         x = np.array([-2.0, 2.0, 0.0, 2.1, 2.3, 2.5])

@@ -1,6 +1,7 @@
 """Project shallow underwater geometry through its fitted water interface."""
 
 import numpy as np
+import shapely
 
 from outshine.materials.palette import GROUND_BLENDS, WATER_IOR, surface_properties
 from outshine.rendering.water_reflection import camera_axes
@@ -12,6 +13,10 @@ from outshine.water.optics import body_optics, daylight, water_path_terms
 from outshine.water.rock_bed import ROCK_BED_MATERIAL
 from outshine.water.shore_grade import smoothstep
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
+from outshine.water.water_bed import (
+    SHALLOW_STILL_WATER_DEPTH_M,
+    shallow_still_water_weight,
+)
 
 CAPTURE_SIZE = (1280, 720)
 CAPTURE_RANGE_M = 26.0
@@ -175,11 +180,14 @@ def aperture_geometry(world, direct_sun):
     )
     sun_plane = world.sun[:2] / WATER_IOR
     sun_inside = np.r_[sun_plane, np.sqrt(1 - sun_plane @ sun_plane)]
+    eye = shapely.Point(world.eye[:2])
     for body, bed in world.water_beds:
+        if body.profile is not None:
+            continue
         key = body.water_class, body.source_id
-        if body.profile is not None or (
-            key not in world.water_optics and key not in world.rocky_habitats
-        ):
+        configured = key in world.water_optics or key in world.rocky_habitats
+        weight = 1.0 if configured else shallow_still_water_weight(body, eye)
+        if weight <= 0:
             continue
         level = float(body.heights(world.source, world.eye[None, :2])[0])
         if world.eye[2] <= level + 0.01:
@@ -198,6 +206,12 @@ def aperture_geometry(world, direct_sun):
                     1,
                 )
             )
+            if not configured:
+                start, stop = SHALLOW_STILL_WATER_DEPTH_M
+                depth = level - vertices[:, 2]
+                opacity *= weight * (
+                    1 - smoothstep(np.clip((depth - start) / (stop - start), 0, 1))
+                )
             visible = (forward > 0.05) & (opacity > 0)
             if not visible.any():
                 continue

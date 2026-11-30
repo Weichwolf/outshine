@@ -15,6 +15,7 @@ BED_TEXEL_M = 0.75
 BED_GRID_M = 4.0
 OUTCROP_GRID_M = 2.0
 BED_PROFILE_REACH_M = 24.0
+SHALLOW_STILL_WATER_DEPTH_M = (2.1, 3.0)
 REFINED_FACES = np.array(((0, 3, 5), (3, 1, 4), (5, 4, 2), (3, 4, 5)))
 
 
@@ -37,8 +38,23 @@ def inferred_depth(body, distance):
     return np.minimum(0.30 * distance, 7.0)
 
 
+def shallow_still_water_weight(body, eye):
+    """Fade inferred above-water beds as the camera leaves the shore."""
+    if (
+        body.water_class not in ("lake", "pond")
+        or body.profile is not None
+        or body.control is not None
+    ):
+        return 0.0
+    if not body.footprint.dwithin(eye, 2 * BED_REACH_M):
+        return 0.0
+    distance = body.footprint.boundary.distance(eye)
+    return 1 - smoothstep(np.clip(distance / BED_REACH_M - 1, 0, 1))
+
+
 def inferred_beds(
-    source, bodies, extent, *, surveyed=None, outcrops=None, reefs=None, seed=0
+    source, bodies, extent, *, selected=None, surveyed=None, outcrops=None, reefs=None,
+    seed=0,
 ):
     if extent.is_empty:
         return
@@ -49,7 +65,7 @@ def inferred_beds(
     if wet.is_empty:
         return
     coast = wet.boundary
-    for body in bodies:
+    for body in bodies if selected is None else selected:
         key = body.water_class, body.source_id
         regions = outcrops.get(key) if outcrops else None
         survey = surveyed.get(key) if surveyed else None

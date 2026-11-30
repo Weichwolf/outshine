@@ -74,6 +74,14 @@ SAND_PROFILES = {
     ),
 }
 ECOREGION_SAND = {103: "namib-dune", 485: "restinga-dune"}
+SAND_BED_MATERIALS = {
+    profile.sand: f"sediment with {profile.sand}"
+    for profile in SAND_PROFILES.values()
+    if profile.wet is not None
+}
+SAND_BED_BLENDS = {
+    mixed: f"submerged {sand}" for sand, mixed in SAND_BED_MATERIALS.items()
+}
 SAND_PARENT_BASES = {
     mixed: name
     for profile in SAND_PROFILES.values()

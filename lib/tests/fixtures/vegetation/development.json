@@ -200,13 +200,25 @@
       "views": [
         "Lencois-Near",
         "Lencois-Stand",
-        "Lencois-Waterline"
+        "Lencois-Waterline",
+        "Lencois-ShallowAbove",
+        "Lencois-ShallowBelow",
+        "Lencois-ShallowBelowStep"
       ],
       "reference_photos": [
         {
           "date": "2014-06-14",
           "url": "https://commons.wikimedia.org/wiki/File:Lagoa_Azul_de_Barreirinhas.jpg",
-          "use": "Seasonal lagoon, exposed sand and low cover in the Barreirinhas dune field"
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/9a/Lagoa_Azul_de_Barreirinhas.jpg",
+          "sha256": "84bf5a7b87e40efdf565acff519c8e9329d7e5b2757bc40cfcad68b16c209180",
+          "use": "Seasonal lagoon, exposed sand and low cover in the Barreirinhas dune field. Pale sand remains visible through the nearshore water."
+        },
+        {
+          "date": "2024-11-22",
+          "url": "https://commons.wikimedia.org/wiki/File:Sand_to_lagoon_in_sanddunes,_Len%C3%A7%C3%B3is_Maranhenses.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Sand_to_lagoon_in_sanddunes%2C_Len%C3%A7%C3%B3is_Maranhenses.jpg",
+          "sha256": "1033de9294e6ec64701d8e3d00b6d68074469c8b40198fb32f5b1cb717bd7488",
+          "use": "Gerda Arendt shows exposed nearshore sediment and discontinuous shallows during low water in the same dune field."
         }
       ],
       "habitat_references": [
@@ -214,10 +226,12 @@
       ],
       "checks": [
         "Keep active sand bodies sparse",
-        "Check relief and the extent of mapped water independently of the vegetation recipe"
+        "Check relief and the extent of mapped water independently of the vegetation recipe",
+        "Compare above-water visibility of the shallow bed with the inferred profile below during a 3 m advance"
       ],
       "evidence_gaps": [
-        "Exact photo pose and changing seasonal lagoon outlines and water levels"
+        "The photo poses, seasonal lagoon outlines and historical water levels are unresolved.",
+        "The paired stations use the 2026 mapped pond and an inferred bed; no local bathymetric or optical measurements and no matched underwater photograph are available."
       ],
       "walk": "Lencois-Footpath"
     },

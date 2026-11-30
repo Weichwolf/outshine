@@ -3,8 +3,8 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import numpy as np
-from outshine.materials.aeolian_sand import SAND_PROFILES
-from outshine.materials.palette import GROUND_BLENDS
+from outshine.materials.aeolian_sand import SAND_BED_MATERIALS, SAND_PROFILES
+from outshine.materials.palette import GROUND_BLENDS, surface_properties
 from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.water.shore_grade import shore_grade
 from outshine.water.shore_substrate import BARE_WIDTH_M, mineral_shore
@@ -41,6 +41,19 @@ class ShoreSubstrateTest(unittest.TestCase):
         self.assertEqual(weights_at(product, (-15, 3.8))[0], 0)
         np.testing.assert_array_equal(weights_at(product, (8, 1)), [0, 0, 0])
         self.assertFalse(product.pixels[..., 1:3].any())
+
+        vertices = np.array([[-15, -1, 0], [-15, -6, 0], [-15, -12, 0], [8, -1, 0]])
+        submerged = shore.submerged_sand(water, vertices)
+        self.assertEqual(submerged[0], 1)
+        self.assertGreater(submerged[1], 0)
+        self.assertLess(submerged[1], submerged[0])
+        np.testing.assert_array_equal(submerged[2:], 0)
+        unrelated = WaterBody(box(35, -30, 75, 0), 0, water_class="pond")
+        self.assertIsNone(shore.submerged_sand(unrelated, vertices))
+        _, reflectance, _ = surface_properties(
+            GROUND_BLENDS[SAND_BED_MATERIALS[profile.sand]]
+        )
+        self.assertEqual(tuple(reflectance), profile.wet)
 
     def test_mapped_lake_supplies_material_weights_and_a_local_bare_margin(self):
         minerals = WaterBody(box(-35, -30, 15, 0), 0, water_class="lake", source_id="a")

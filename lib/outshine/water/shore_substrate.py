@@ -45,6 +45,24 @@ class MineralShore:
             return shapely.Polygon()
         return self.contact.buffer(BARE_WIDTH_M, quad_segs=4)
 
+    def submerged_sand(self, body, vertices):
+        if (
+            self.wet_sand is None
+            or body.water_class not in ("lake", "pond")
+            or body.profile is not None
+            or body.control is not None
+        ):
+            return None
+        contact = self.contact.intersection(body.footprint.boundary.buffer(0.02))
+        if contact.is_empty:
+            return None
+        xy = np.asarray(vertices)[:, :2]
+        points = shapely.points(xy)
+        distance = shapely.distance(points, contact)
+        weight = 1 - smoothstep(np.clip((distance - 3.0) / 7.0, 0, 1))
+        weight *= self.protection.weight(points, xy, distance)
+        return weight.astype("f4")
+
     def appearance(self, source, eye, seed):
         view = shapely.box(*(eye[:2] - SHORE_VIEW_M), *(eye[:2] + SHORE_VIEW_M))
         contact = self.contact.intersection(view.buffer(MARGIN_REACH_M, quad_segs=2))

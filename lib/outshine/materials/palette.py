@@ -1,5 +1,7 @@
 from outshine.buildings.modelling.material_schema import colour, srgb_to_linear
 from outshine.materials.aeolian_sand import (
+    SAND_BED_BLENDS,
+    SAND_BED_MATERIALS,
     SAND_PARENT_BASES,
     SAND_PARENT_BLENDS,
     SAND_PROFILES,
@@ -274,6 +276,10 @@ for sandstone_surfaces in (SANDSTONE_SURFACES, WADI_SANDSTONE_SURFACES):
         {mixed: SURFACES[base] for base, mixed in sandstone_surfaces.items()}
     )
 SURFACES.update({mixed: SURFACES[base] for mixed, base in SAND_PARENT_BASES.items()})
+for profile in SAND_PROFILES.values():
+    if mixed := SAND_BED_MATERIALS.get(profile.sand):
+        SURFACES[mixed] = SURFACES[BED_MATERIAL]
+        SURFACES[SAND_BED_BLENDS[mixed]] = (profile.wet, 0.88)
 SURFACES.update({mixed: SURFACES[base] for base, mixed in EVAPORITE_SURFACES.items()})
 SURFACES.update({mixed: SURFACES[base] for base, mixed in GLADE_SURFACES.items()})
 SURFACES.update({mixed: SURFACES[base] for base, mixed in SCREE_SURFACES.items()})
@@ -298,6 +304,7 @@ BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
 GROUND_BLENDS = {
     **{rutted: SAND_WEAR_MATERIALS[sand] for rutted, sand in SAND_RUT_BASES.items()},
     **SAND_PARENT_BLENDS,
+    **SAND_BED_BLENDS,
     **SANDSTONE_BLENDS,
     **EVAPORITE_BLENDS,
     **GLADE_BLENDS,

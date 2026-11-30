@@ -6,6 +6,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates
 
 from outshine.materials.aeolian_sand import (
+    SAND_BED_BLENDS,
     SAND_DETAIL,
     SAND_PARENT_BASES,
     SAND_PROFILES,
@@ -173,6 +174,8 @@ SURFACE_DETAIL = {
     "patagonian gravel soil": "gravelly soil",
     "patagonian footpath": "gravelly soil",
     BED_MATERIAL: BED_MATERIAL,
+    **dict.fromkeys(SAND_BED_BLENDS, BED_MATERIAL),
+    **dict.fromkeys(SAND_BED_BLENDS.values(), SAND_DETAIL),
     "submerged mixed bed": BED_MATERIAL,
     "submerged bedrock": "granodiorite",
     REEF_BED_MATERIAL: BED_MATERIAL,

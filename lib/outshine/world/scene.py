@@ -11,6 +11,8 @@ import shapely
 from outshine.buildings.facade import FacadeView
 from outshine.materials.aeolian_sand import (
     ECOREGION_SAND,
+    SAND_BED_BLENDS,
+    SAND_BED_MATERIALS,
     SAND_PARENT_BLENDS,
     SAND_PROFILES,
     SAND_RUT_BASES,
@@ -191,7 +193,11 @@ from outshine.water.rock_bed import (
 )
 from outshine.water.shore_substrate import mineral_shore
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS, SurveyedReef
-from outshine.water.water_bed import inferred_beds, nearshore_bed
+from outshine.water.water_bed import (
+    inferred_beds,
+    nearshore_bed,
+    shallow_still_water_weight,
+)
 from outshine.water.water_surface import water_bodies
 from outshine.water.waves import water_waves
 from outshine.weather.air_profile import aerosol_extinction, direct_sun_transmission
@@ -890,8 +896,6 @@ class ReferenceScene:
             for key, profile in self.aquatic_profiles.items()
             if profile.waterline_stands
         }
-        if not (self.water_optics or waterline or self.rocky_habitats):
-            return ()
         nearby = shapely.Point(self.eye[:2])
         # Refraction samples the local aperture and its neighbours, not the far floor.
         reach = max(REACH_M + 13, ROCK_REACH_M + 5)
@@ -914,15 +918,14 @@ class ReferenceScene:
                     )
                 )
             )
+            or shallow_still_water_weight(body, nearby) > 0
         )
         if not bodies:
             return ()
         return tuple(
-            (body, mesh)
-            for body, mesh in inferred_beds(
-                self.source, self.water_plan, domain, **options
+            inferred_beds(
+                self.source, self.water_plan, domain, selected=bodies, **options
             )
-            if any(body is selected for selected in bodies)
         )
 
     @cached_property
@@ -957,7 +960,13 @@ class ReferenceScene:
     @cached_property
     def bed_material_blends(self):
         survey = self.coastal_survey
-        if not self.bed_outcrops and (survey is None or survey.substrate is None):
+        shore = self.mineral_shore
+        sand = SAND_BED_MATERIALS.get(shore.sand_material) if shore else None
+        if (
+            sand is None
+            and not self.bed_outcrops
+            and (survey is None or survey.substrate is None)
+        ):
             return {}
         result = {}
         for body, (vertices, _) in self.water_beds:
@@ -978,6 +987,10 @@ class ReferenceScene:
                 reef = self.surveyed_reefs.get(key)
                 material = reef.bed_material if reef else OUTCROP_BED_MATERIAL
                 result[id(vertices)] = material, blend
+            elif sand is not None:
+                blend = shore.submerged_sand(body, vertices)
+                if blend is not None and blend.any():
+                    result[id(vertices)] = sand, blend
         return result
 
     def bed_material(self, vertices):
@@ -1695,7 +1708,7 @@ class ReferenceScene:
             if edge is None:
                 return None
             return 0.82 * (1 - margin_weights(edge, vertices, MINERAL_TRAIL_SHOULDER_M))
-        if name in (OUTCROP_BED_MATERIAL, *REEF_BED_MATERIALS):
+        if name in (OUTCROP_BED_MATERIAL, *REEF_BED_MATERIALS) or name in SAND_BED_BLENDS:
             return self.bed_material_blends[id(vertices)][1]
         if name == ROCK_BED_MATERIAL:
             for group in self.bed_rock_geometry.values():

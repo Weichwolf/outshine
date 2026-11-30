@@ -30,6 +30,30 @@
       "origin": "Lencois-Stand",
       "offset_east_north_m": [-21.7, -10.4],
       "pitch_deg": -20
+    },
+    {
+      "id": "Lencois-ShallowAbove",
+      "origin": "Lencois-Stand",
+      "offset_east_north_m": [-28.22, -11.85],
+      "heading_deg": 267,
+      "pitch_deg": -63,
+      "water_eye_offset_m": 0.66
+    },
+    {
+      "id": "Lencois-ShallowBelow",
+      "origin": "Lencois-Stand",
+      "offset_east_north_m": [-28.22, -11.85],
+      "heading_deg": 267,
+      "pitch_deg": -31,
+      "water_eye_offset_m": -0.4
+    },
+    {
+      "id": "Lencois-ShallowBelowStep",
+      "origin": "Lencois-Stand",
+      "offset_east_north_m": [-31.21, -11.6],
+      "heading_deg": 267,
+      "pitch_deg": -31,
+      "water_eye_offset_m": -0.4
     }
   ],
   "walks": {

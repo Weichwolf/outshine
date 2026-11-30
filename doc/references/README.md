@@ -156,6 +156,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Strand, Mai 2006](https://commons.wikimedia.org/wiki/File:Fraser_island_Lake_McKenzie_inland_beach_-_panoramio.jpg) ·
   [Sicht auf den Sandboden, Oktober 2020](https://commons.wikimedia.org/wiki/File:Lake_Mackenzie_water.jpg)
 
+- **Grundsicht in saisonalen Dünenlagunen**. Die Aufnahme der Lagoa Azul
+  zeigt hellen Sand durch flaches Wasser bis in den Übergang zum tieferen
+  Becken. Die Aufnahme vom November zeigt freigelegten Boden bei niedrigem
+  Wasserstand. Die beiden Ansichten dienen als Referenz für Grundsicht und
+  saisonal wechselnde Übergänge in den Lençóis Maranhenses.
+  [Lagoa Azul, Juni 2014](https://commons.wikimedia.org/wiki/File:Lagoa_Azul_de_Barreirinhas.jpg) ·
+  [Dünenlagune, November 2024](https://commons.wikimedia.org/wiki/File:Sand_to_lagoon_in_sanddunes,_Len%C3%A7%C3%B3is_Maranhenses.jpg)
+
 - **Tonpfannen im Namib-Sandmeer**. Feder et al. unterscheiden anhand von
   Feldbeobachtungen und Fernerkundung feinkörnige Ablagerungen in den
   Senken, fluvial umgelagerte Sedimente und aktiven Dünensand. Die
