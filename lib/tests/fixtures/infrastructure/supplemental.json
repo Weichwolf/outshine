@@ -162,7 +162,7 @@
       "checks": [
         "fit both nearby mapped chutes without altering road elevations or cutting the carriageway",
         "retain the normal opening through both inclined bores",
-        "skip a clipped open reach with no space outside the road"
+        "share the intervening open reaches with the unresolved downstream crossings 9328902352 and 9328902382"
       ]
     }
   ]
