@@ -139,6 +139,7 @@ from outshine.transport.road_bridges import (
     RoadBridge,
     draw_road_bridge,
     plan_road_bridges,
+    unresolved_road_crossings,
 )
 from outshine.transport.road_tunnels import draw_terrain_tunnel, plan_road_tunnels
 from outshine.transport.stacked_bridge_approaches import stacked_approach_clearances
@@ -177,6 +178,7 @@ class Meshes(dict):
     surface_platforms = ()
     road_bridges = ()
     bridge_networks = ()
+    road_crossing_gaps = ()
     viaduct_stairs = ()
     ramp_rail_conflicts = ()
     covered_waterways = ()
@@ -2302,6 +2304,18 @@ def assemble(
         for deck in (*meshes.road_bridges, *meshes.bridge_networks)
         for way in deck.carriageways
     }
+    road_levels = (
+        *((deck.layer, deck.pavement) for deck in crossings),
+        *((deck.outline_layer, deck.pavement) for deck in viaducts),
+        *(
+            (deck.outline_layer, deck.footprint)
+            for deck in (*meshes.road_bridges, *meshes.bridge_networks)
+        ),
+    )
+    road_gaps = unresolved_road_crossings(transport, road_levels, extent)
+    meshes.road_crossing_gaps = tuple(
+        gap for group in road_gaps.values() for gap in group
+    )
     ramp_links = {}
     ramp_axes = {}
     accepted_axes = (
@@ -2339,6 +2353,15 @@ def assemble(
             ):
                 continue
             geometry = shapely.make_valid(geom) if not geom.is_valid else geom
+            if gaps := road_gaps.get(id(geom)):
+                geometry = geometry.difference(
+                    shapely.union_all([gap.axis for gap in gaps])
+                )
+            if prop.get("class") == "bridge" and any(
+                gap.layer == prop.get("layer", 1) and geometry.intersects(gap.crossings)
+                for gap in meshes.road_crossing_gaps
+            ):
+                continue
             if (
                 layered_walks
                 and prop.get("class") == "path"

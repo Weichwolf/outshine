@@ -868,6 +868,39 @@ class BridgeJunctionTest(unittest.TestCase):
                 rails, _ = mesh["bridge metal"]
                 self.assertLess(np.asarray(rails)[:, 0].max(), 20.05)
 
+    def test_unfitted_road_bridge_does_not_join_the_road_below(self):
+        crossing = LineString([(0, -24), (0, 24)])
+        separate = LineString([(14, -24), (14, -12)])
+        bridge = {"brunnel": "bridge", "layer": 1}
+        source = SimpleNamespace(
+            height=lambda xy: np.ones(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                (
+                    "transportation",
+                    LineString([(-36, 0), (36, 0)]),
+                    {"class": "primary"},
+                ),
+                (
+                    "transportation",
+                    MultiLineString([crossing, separate]),
+                    bridge | {"class": "secondary"},
+                ),
+                ("transportation", box(-6, -23, 6, 23), bridge | {"class": "bridge"}),
+            ],
+        )
+        model = assemble(source, 42)
+        road = indexed_surface_elevations(model["road"])
+        self.assertTrue(np.isfinite(road([[-12, 0], [0, 0], [12, 0], [14, -18]])).all())
+        self.assertFalse(np.isfinite(road([[0, -12], [0, 12], [5, 12]])).any())
+        [gap] = model.road_crossing_gaps
+        self.assertEqual(gap.layer, 1)
+        self.assertTrue(gap.axis.equals(crossing))
+        self.assertEqual(gap.crossings, shapely.Point(0, 0))
+
     def test_tagged_road_fragment_uses_the_fitted_bank_surface(self):
         deck = box(-20, -5, 20, 5)
         carriageway = LineString([(-20.4, 0), (20.3, 0)])

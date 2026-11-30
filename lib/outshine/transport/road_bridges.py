@@ -12,6 +12,7 @@ from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
+    at_grade_width,
     indexed_surface_elevations,
     route_area,
     terrain_triangles,
@@ -63,6 +64,13 @@ class RoadBridge:
     def height(self, xy):
         xy = np.asarray(xy)
         return self._elevations(xy.reshape(-1, 2)).reshape(xy.shape[:-1])
+
+
+@dataclass(frozen=True)
+class RoadCrossingGap:
+    layer: int
+    axis: shapely.LineString
+    crossings: shapely.Geometry
 
 
 def _sections(line, width):
@@ -399,6 +407,41 @@ def plan_road_bridges(source, vertices, quads, occupied, claimed, *, decks=()):
                 bridges.append(bridge)
                 occupied = occupied.union(bridge.footprint)
     return tuple(bridges)
+
+
+def unresolved_road_crossings(transport, carried, extent):
+    upper, lower = [], []
+    for geometry, tags in transport:
+        kind = tags.get("class")
+        if kind not in GRADE_LIMITS or not geometry.geom_type.endswith("LineString"):
+            continue
+        layer = tags.get("layer", 1)
+        if tags.get("brunnel") == "bridge" and layer > 0:
+            upper.append((geometry, layer))
+        elif at_grade_width(tags) is not None:
+            lower.extend(shapely.get_parts(geometry))
+    if not upper or not lower:
+        return {}
+    index = shapely.STRtree(lower)
+    areas = {}
+    unresolved = {}
+    for geometry, layer in upper:
+        if layer not in areas:
+            areas[layer] = shapely.union_all(
+                [area for level, area in carried if level == layer]
+            )
+        for line in shapely.get_parts(geometry):
+            local = line.intersection(extent)
+            crossings = index.geometries[index.query(local, "crosses")]
+            if not len(crossings):
+                continue
+            joints = shapely.union_all(shapely.intersection(local, crossings))
+            missing = joints.difference(areas[layer])
+            if not missing.is_empty:
+                unresolved.setdefault(id(geometry), []).append(
+                    RoadCrossingGap(layer, line, missing)
+                )
+    return unresolved
 
 
 def draw_road_bridge(meshes, bridge, height, extent):
