@@ -19,6 +19,7 @@ from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.rendering.solar import solar_disk_transport
 from outshine.rendering.spotlights import Spotlight
+from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.evaporite import (
     EVAPORITE_BLENDS,
     EVAPORITE_PATH,
@@ -1197,6 +1198,13 @@ class ReferenceScene:
                 if sandy.any():
                     material = self.sand.sand if name == "ground" else self.sand.tread
                     yield material, vertices, triangles[sandy]
+        if (
+            base == "grass"
+            and self.summit_atlas is None
+            and self.local.grass_bank is not None
+        ):
+            yield from self.local.grass_bank.surfaces(vertices, faces)
+            return
         yield from summit_surfaces(
             self.summit_atlas, self.source, base, vertices, faces
         )
@@ -1307,13 +1315,16 @@ class ReferenceScene:
             self.weather_state.snow_depth_m if self.weather_state is not None else 0.0
         )
         if "grass" in self.local:
+            grass = self.local["grass"]
+            bank = self.local.grass_bank
             yield from blades(
-                self.local["grass"],
+                grass,
                 self.source,
                 self.eye,
                 seed,
                 exclude=exclude,
                 snow_depth_m=snow_depth,
+                density=bank.density(grass) if bank is not None else None,
             )
         if "meadow" in self.local:
             yield from meadow_cover(
@@ -1393,6 +1404,8 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name == GRASS_BANK:
+            return self.local.grass_bank.weights(len(vertices))
         if name in SANDSTONE_BLENDS or name in EVAPORITE_BLENDS:
             return self.substrate_blends[id(vertices)]
         if name == NATIVE_ROAD:

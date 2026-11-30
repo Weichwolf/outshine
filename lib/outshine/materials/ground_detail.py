@@ -10,6 +10,7 @@ from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
 from outshine.materials.leaf_litter import bake_litter
 from outshine.materials.meadow_material import MEADOW_TILE_M, bake_meadow
+from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.evaporite import (
     EVAPORITE_GROUND,
     EVAPORITE_PATH,
@@ -143,6 +144,7 @@ SURFACE_DETAIL = {
     "regional wood": CANOPY_DETAIL,
     "needle crown": CROWN_DETAIL,
     "grass": "grass",
+    GRASS_BANK: "grass",
     "mangrove margin": "grass",
     "meadow": MEADOW_DETAIL,
     "green crop": "grass",

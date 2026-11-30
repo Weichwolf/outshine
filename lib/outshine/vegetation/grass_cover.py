@@ -41,7 +41,7 @@ def tuft():
     return np.concatenate(vertices), np.concatenate(faces)
 
 
-def blades(mesh, source, eye, seed, *, exclude=None, snow_depth_m=0.0):
+def blades(mesh, source, eye, seed, *, exclude=None, snow_depth_m=0.0, density=None):
     batches = list(
         tile_sites(source, eye[:2], GRASS_REACH_M, seed ^ 3103, density=78, cell_size=2)
     )
@@ -57,7 +57,10 @@ def blades(mesh, source, eye, seed, *, exclude=None, snow_depth_m=0.0):
     marks = marks[present]
     distance = np.linalg.norm(anchor - eye, axis=1)
     weight = np.clip((GRASS_REACH_M - distance) / (GRASS_REACH_M - FULL_COVER_M), 0, 1)
-    nearby = marks[:, 2] < weight**2 * (3 - 2 * weight)
+    occupancy = weight**2 * (3 - 2 * weight)
+    if density is not None:
+        occupancy *= density(anchor[:, :2])
+    nearby = marks[:, 2] < occupancy
     if not nearby.any():
         return
     anchor, marks = anchor[nearby], marks[nearby]

@@ -54,6 +54,7 @@ from outshine.buildings.street_facade import draw_low_front, draw_street_storey
 from outshine.buildings.structures import suppressed
 from outshine.buildings.surface_platforms import plan_surface_platforms
 from outshine.materials.aeolian_sand import SAND_TRAIL_SHOULDER_M
+from outshine.terrain.bank_cover import GrassBank, bank_soil, cover_bank
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     DIRT_ROAD_CENTRE_M,
@@ -218,6 +219,7 @@ class Meshes(dict):
     native_footpaths = None
     meadow_woodland_edges = None
     skylight_foliage = None
+    grass_bank = None
 
     def add(self, name, vertices, faces):
         points, triangles = self.setdefault(name, ([], []))
@@ -753,6 +755,24 @@ def ground_cover(meshes, features, extent, footprints, names, path, breaks):
                     )
                 )
     return cover
+
+
+def draw_bank_cover(meshes, banks, cover):
+    grass, triangles = meshes.get("grass", ((), ()))
+    first = len(grass)
+    start = len(triangles)
+    exposure = []
+    for bank in banks:
+        if bank.surface is None:
+            continue
+        for material, vertices, faces in cover_bank(bank, cover):
+            if material == "grass":
+                exposure.append(bank_soil(bank, vertices, faces))
+            meshes.add(material, vertices, faces)
+    if exposure:
+        meshes.grass_bank = GrassBank(
+            slice(start, len(meshes["grass"][1])), first, np.concatenate(exposure)
+        )
 
 
 def ground_surfaces(
@@ -1989,10 +2009,7 @@ def ground_surfaces(
     for crossing in level_crossings:
         for name, points, triangles in crossing.products:
             meshes.add(name, points, triangles)
-    for bank in bank_grades:
-        if bank.surface is not None:
-            slope = bank.surface.mesh
-            meshes.add("ground", slope.vertices, slope.triangles)
+    draw_bank_cover(meshes, bank_grades, vegetation)
     wall_ground = WallGround(meshes) if track_wall_ground else None
     for link in links:
         meshes.add(link.material, link.mesh.vertices, link.mesh.triangles)

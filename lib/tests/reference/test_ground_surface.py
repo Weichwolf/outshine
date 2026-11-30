@@ -3,6 +3,8 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.contracts import Mesh
+from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.ground_surface import (
     DIRT_ROAD_SHOULDER_M,
     MEADOW_MARGIN_M,
@@ -24,13 +26,53 @@ from outshine.terrain.lattice import corridor_lattice, lattice, terrain_height
 from outshine.terrain.native_tracks import TYRE_OFFSET_M
 from outshine.vegetation.woodland import woodland_surface
 from outshine.water.water_surface import WaterBody
-from outshine.world.mesh import assemble
+from outshine.world.mesh import Meshes, assemble, draw_bank_cover
 from outshine.world.regional import REGIONAL_LAND, class_fields
 from outshine.world.scene import ReferenceScene, support_height
 from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_fitted_bank_preserves_cover_boundaries_and_fades_to_native_grass(self):
+        xy = np.array([[0.0, 0], [4, 0], [4, 3], [0, 3]])
+        slope = Mesh(np.c_[xy, 0.6 * xy[:, 0]], np.array([[0, 1, 2], [0, 2, 3]]))
+        bank = SimpleNamespace(
+            footprint=box(0, 0, 4, 3),
+            exterior=LineString([(0, 0), (0, 3)]),
+            surface=SimpleNamespace(mesh=slope),
+        )
+        scene = Meshes()
+        scene.add("grass", slope.vertices + [10, 0, 6], slope.triangles)
+        draw_bank_cover(
+            scene, [bank], {"grass": box(0, 0, 2.5, 3), "meadow": box(3, 0, 4, 3)}
+        )
+        for name, expected in (("grass", 7.5), ("ground", 1.5), ("meadow", 3)):
+            vertices, faces = map(np.asarray, scene[name])
+            if name == "grass":
+                faces = faces[scene.grass_bank.faces]
+            self.assertAlmostEqual(
+                shapely.area(shapely.polygons(vertices[faces, :2])).sum(), expected
+            )
+            np.testing.assert_allclose(vertices[:, 2], 0.6 * vertices[:, 0], atol=1e-7)
+        vertices, faces = map(np.asarray, scene["grass"])
+        reference = ReferenceScene.__new__(ReferenceScene)
+        reference.local = scene
+        reference.soil_surfaces = {}
+        reference.birch_atlas = reference.mangrove_atlas = reference.sand_area = (
+            reference.summit_atlas
+        ) = None
+        labelled = list(reference.local_material("grass", vertices, faces))
+        self.assertEqual([name for name, _, _ in labelled], [GRASS_BANK, "grass"])
+        np.testing.assert_array_equal(labelled[1][2], slope.triangles)
+        weights = reference.ground_blend(GRASS_BANK, vertices)
+        np.testing.assert_array_equal(weights[: len(slope.vertices)], 0)
+        np.testing.assert_array_equal(weights[vertices[:, 0] == 0], 0)
+        self.assertGreater(weights.max(), 0.5)
+        density = scene.grass_bank.density((vertices, faces))
+        values = density(np.array([[1.5, 1.5], [0, 1.5], [11, 1.5]]))
+        self.assertLess(values[0], 0.8)
+        np.testing.assert_allclose(values[1:], 1)
+
     def test_terrain_material_priority_keeps_polygon_boundaries_outside(self):
         paving = shapely.MultiPolygon((box(0, 0, 4, 4), box(8, 0, 10, 2)))
         road = box(2, -1, 6, 5)
