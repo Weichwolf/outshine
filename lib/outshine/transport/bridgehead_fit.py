@@ -303,13 +303,15 @@ def fit_bridgehead(source, vertices, quads, crossing, station, inward):
     if piers is None:
         raise ValueError("no clear supports between the road ties and bridge bearing")
     result = RoadBridgehead(surfaces, roads, contacts, cut, piers, lower_sources, deck)
-    walks = fit_bridgehead_walks(crossing, result, ground, support_ground, protected)
-    result = replace(result, walks=walks)
     try:
         bank = fit_cantilever_bank(crossing, result, ground, protected, inward)
     except (ValueError, shapely.GEOSException):
         bank = None
-    return replace(result, cantilever_bank=bank)
+    result = replace(result, cantilever_bank=bank)
+    return replace(
+        result,
+        walks=fit_bridgehead_walks(crossing, result, ground, support_ground, protected),
+    )
 
 
 def _deck_seat_station(crossing):

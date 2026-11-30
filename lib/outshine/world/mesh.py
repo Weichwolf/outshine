@@ -764,6 +764,7 @@ def ground_surfaces(
     *,
     water=(),
     water_plan=(),
+    deck_limits=None,
     foundations=(),
     covered_walks=(),
     bridge_walks=(),
@@ -1035,6 +1036,7 @@ def ground_surfaces(
                 extent,
                 joined_ground=junction_area.buffer(2e-6) if junctions else None,
                 approaches=approaches,
+                deck_limits=deck_limits,
             )
         ]
     )
@@ -2328,6 +2330,7 @@ def assemble(
         crossings,
         water=water,
         water_plan=water_plan,
+        deck_limits=deck_limits,
         foundations=foundations,
         covered_walks=meshes.covered_walks,
         bridge_walks=bridge_walks,

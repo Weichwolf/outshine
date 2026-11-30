@@ -13,6 +13,8 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.transport.bridgehead_fit import plan_water_bridgeheads
 from outshine.transport.bridges import plan_water_crossings
+from outshine.transport.heights import _face_gradients
+from outshine.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.transport.road_bridge_networks import face_height, surface_overlay
 from outshine.transport.viaducts import SLAB_DEPTH
 from outshine.world.mesh import assemble
@@ -108,11 +110,71 @@ def _verify_treads(world, extent, walk):
             raise ValueError("the assembled world has a missing or obstructed tread")
 
 
+def _ramp_grade(walk, world, extent):
+    mesh = walk.ramp.upper_contact
+    gradient = _face_gradients(
+        mesh.vertices[:, :2], mesh.triangles, mesh.vertices[:, 2]
+    )
+    grade = np.linalg.norm(gradient, axis=1).max()
+    if grade > MAXIMUM_GRADE + 1e-8:
+        raise ValueError("ground connection exceeds the walkway grade")
+    if world is not None:
+        centres = mesh.vertices[mesh.triangles].mean(axis=1)
+        visible = shapely.intersects_xy(extent, *centres[:, :2].T)
+        if visible.any():
+            targets = centres[visible]
+            floor = indexed_surface_elevations(
+                tuple(np.asarray(a) for a in world["paving"])
+            )
+            if not np.allclose(floor(targets[:, :2]), targets[:, 2], atol=2e-6, rtol=0):
+                raise ValueError("the assembled world has a missing or obstructed ramp")
+    return grade
+
+
+def _verify_ground_exit(world, extent, walk):
+    edge = walk.ground_exit
+    points = shapely.get_coordinates(
+        shapely.line_interpolate_point(edge, np.linspace(0.1, 0.9, 5), normalized=True)
+    )
+    a, b = shapely.get_coordinates(edge)
+    outward = (b - a)[::-1] * [-1, 1]
+    outward /= np.linalg.norm(outward)
+    outward *= np.sign(
+        outward @ (points.mean(axis=0) - np.array(walk.ground_apron.centroid.coords[0]))
+    )
+    land = points + 1e-3 * outward
+    approach = points - 1e-3 * outward
+    if not shapely.intersects_xy(extent, *np.vstack((land, approach)).T).all():
+        return
+    materials = (
+        "ground",
+        "grass",
+        "meadow",
+        "forest floor",
+        "road",
+        "paving",
+        "sidewalk",
+        "unpaved path",
+    )
+    floors = (
+        indexed_surface_elevations(tuple(np.asarray(a) for a in world[name]))
+        for name in materials
+        if name in world
+    )
+    ground = np.maximum.reduce([height(land) for height in floors])
+    deck = indexed_surface_elevations(tuple(np.asarray(a) for a in world["paving"]))
+    gap = np.max(abs(ground - deck(approach)))
+    if not np.isfinite(gap) or gap > 0.002:
+        raise ValueError(f"the emitted walkway-to-ground seam opens by {gap:.3f} m")
+
+
 def replay(source_cache, *, assembled=False, radius=None):
     source, radius, crossing, expected = load_case(source_cache, radius=radius)
     extent = shapely.box(-radius, -radius, radius, radius)
     if assembled:
         world = assemble(source, radius, crossings=[crossing])
+        if not all(np.isfinite(points).all() for points, _ in world.values()):
+            raise ValueError("the assembled world contains nonfinite geometry")
         approaches = world.water_bridgeheads
     else:
         vertices, quads = source.road_terrain.grid(radius)
@@ -128,9 +190,15 @@ def replay(source_cache, *, assembled=False, radius=None):
         if plan.cantilever_bank is None or len(plan.cantilever_bank.bearings) != 2:
             raise ValueError(f"{bank}: the outer steel arm lost its ground bearings")
         print("  outer arm on two ground bearings")
-        if bank == "east" and not plan.walks:
-            raise ValueError("the pinned eastern footway lost its stair connection")
+        if len(plan.walks) != 2:
+            raise ValueError(f"{bank}: a pinned footway lost its ground connection")
         for walk in plan.walks:
+            if assembled:
+                _verify_ground_exit(world, extent, walk)
+            if walk.ramp is not None:
+                grade = _ramp_grade(walk, world if assembled else None, extent)
+                print(f"  pedestrian ramp: maximum gradient {grade:.3%}")
+                continue
             if assembled:
                 _verify_treads(world, extent, walk)
             rises = np.concatenate(

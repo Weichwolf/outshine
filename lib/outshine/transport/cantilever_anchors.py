@@ -10,7 +10,6 @@ from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.terrain.ground_surface import project_triangles
 
 from .balanced_cantilever import deck_band, draw_cantilever_arm
-from .bridgehead_walks import _panel
 from .road_bridge_networks import face_height, surface_overlay
 from .road_cut import _soil_patch
 from .stacked_bridge_approaches import shore_ground
@@ -18,7 +17,6 @@ from .supports import SupportVolumeBuilder
 from .surface import close_surface
 
 BEARING_EXPOSURE_M = 0.25
-WALK_HEADROOM_M = 2.0
 CONTACT_TOLERANCE_M = 2e-6
 
 
@@ -83,12 +81,6 @@ def _bearing(span, footprint, ground, depth):
 def _cuts(head, ground, reserved, recipe):
     for road in head.surfaces:
         yield road.vertices[road.triangles], recipe.road_clearance_m
-    for walk in head.walks:
-        for floor in (
-            *(_panel(stair) for stair in walk.stairs),
-            *(p.mesh for p in walk.platforms),
-        ):
-            yield floor.vertices[floor.triangles], WALK_HEADROOM_M
     faces = ground.vertices[ground.triangles]
     overlap = shapely.intersection(shapely.polygons(faces[:, :, :2]), reserved)
     parts, owners = shapely.get_parts(overlap, return_index=True)
@@ -127,11 +119,6 @@ def fit_cantilever_bank(crossing, head, ground, protected, inward):
             buildings,
             head.upper_pavement,
             head.lower_pavement,
-            *(
-                p.footprint
-                for walk in head.walks
-                for p in (*walk.stairs, *walk.platforms)
-            ),
         ]
     )
     if any(obstructed.intersection(pad).area > 1e-8 for pad in pads):
