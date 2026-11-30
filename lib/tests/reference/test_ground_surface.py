@@ -17,6 +17,7 @@ from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     margin_weights,
     partition_ground,
+    surface_labels,
 )
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.lattice import corridor_lattice, lattice, terrain_height
@@ -30,6 +31,13 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_terrain_material_priority_keeps_polygon_boundaries_outside(self):
+        paving = shapely.MultiPolygon((box(0, 0, 4, 4), box(8, 0, 10, 2)))
+        road = box(2, -1, 6, 5)
+        points = shapely.points([(3, 2), (4, 2), (9, 1), (8, 1), (5, 3)])
+        labels = surface_labels(points, np.full(5, 7), {3: paving, 1: road})
+        np.testing.assert_array_equal(labels, [3, 1, 3, 7, 1])
+
     def test_dry_ford_remains_connected_to_both_mapped_approaches(self):
         props = {"class": "path", "subclass": "footway", "surface": "paved"}
         axes = [
