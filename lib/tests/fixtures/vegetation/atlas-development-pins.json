@@ -1677,6 +1677,36 @@
       "soc"
     ]
   },
+  "3320-2326": {
+    "sha256": "ea1a0daeddab1c8979b95e7482a123da6826e7d966fbc580dc3487b11d816ee4",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "3320-2327": {
+    "sha256": "607628edddb710395ffc8b915bc2b366e484e93d0da5fdfb562ab6a24062a86f",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "3320-2328": {
+    "sha256": "f07a3f482da9401af92db764b7e1bef835b4b60c852ce654afc92c7833de7213",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
   "3321-2326": {
     "sha256": "ed8873a545b0d6f0fbf1448078c18f31cce33bd0862c63a9f488b0e02cf71ffe",
     "vrt_layers": [

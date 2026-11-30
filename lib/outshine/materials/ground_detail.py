@@ -48,6 +48,8 @@ from outshine.terrain.sandstone import (
 from outshine.terrain.volcanic import (
     BASALT_GROUND,
     BASALT_TREAD,
+    PAHOEHOE_DETAIL,
+    PAHOEHOE_GROUND,
     SCORIA_GROUND,
     SCORIA_TREAD,
     VOLCANIC_BASES,
@@ -76,6 +78,7 @@ FINE_DETAIL_FADE_M = {
     EVAPORITE_GROUND: 24.0,
     SCREE_DETAIL: 42.0,
     VOLCANIC_GRAVEL_DETAIL: 35.0,
+    PAHOEHOE_DETAIL: 56.0,
     WADI_SANDSTONE_DETAIL: 145.0,
 }
 DETAIL_SCALES = {
@@ -88,6 +91,7 @@ DETAIL_SCALES = {
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
     SCREE_DETAIL: (4.72, 37.9, 0.043),
     VOLCANIC_GRAVEL_DETAIL: (3.92, 34.7, 0.028),
+    PAHOEHOE_DETAIL: (4.20, 42.9, 0.102),
     "sidewalk concrete": (2.67, 33.2, 0.012),
     BED_MATERIAL: (0.81, 17.9, 0.009),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
@@ -184,6 +188,7 @@ SURFACE_DETAIL = {
     SCREE_CLAST: "granodiorite",
     SCORIA_GROUND: VOLCANIC_GRAVEL_DETAIL,
     SCORIA_TREAD: VOLCANIC_GRAVEL_DETAIL,
+    PAHOEHOE_GROUND: PAHOEHOE_DETAIL,
     BASALT_GROUND: VOLCANIC_GRAVEL_DETAIL,
     BASALT_TREAD: VOLCANIC_GRAVEL_DETAIL,
     LAVA_BLOCK: "granodiorite",
@@ -507,6 +512,50 @@ def volcanic_gravel(rng, fine, grain, patches):
     return tint, roughness, height, macro
 
 
+def folded_lava(rng, fine, grain):
+    """Cooled lobe skin with local arcs, small folds and recessed joints."""
+    cells = 5
+    lobe_span = DETAIL_SCALES[PAHOEHOE_DETAIL][0] / cells
+    xy = (np.indices((SIZE, SIZE), dtype=np.float32) + 0.5) * (cells / SIZE)
+    xy += 0.145 * np.array([noise(rng, 33), noise(rng, 40)])
+    row, col = np.floor(xy).astype(np.intp)
+    positions = rng.uniform(0.15, 0.85, (2, cells, cells))
+    lobes = rng.random((5, cells, cells))
+    nearest = np.full_like(fine, np.inf)
+    second = nearest.copy()
+    owner = np.zeros_like(row)
+    across, along = np.zeros_like(fine), np.zeros_like(fine)
+    for dy, dx in np.ndindex(3, 3):
+        j, i = row + dy - 1, col + dx - 1
+        key = j % cells, i % cells
+        v = xy[0] - (j + positions[0][key])
+        u = xy[1] - (i + positions[1][key])
+        distance = u**2 + v**2
+        closer = distance < nearest
+        second = np.minimum(second, np.where(closer, nearest, distance))
+        nearest = np.minimum(nearest, distance)
+        owner[closer] = (key[0] * cells + key[1])[closer]
+        across[closer], along[closer] = u[closer], v[closer]
+    direction, wavelength, height, bending, weather = lobes.reshape(5, -1)[:, owner]
+    sine, cosine = np.sin(2 * np.pi * direction), np.cos(2 * np.pi * direction)
+    u, v = cosine * across + sine * along, -sine * across + cosine * along
+    arc = lobe_span * (u + (0.34 + 1.10 * bending) * v**2 + 0.028 * noise(rng, 9))
+    major = 2 * np.pi * arc / (0.052 + 0.049 * wavelength)
+    minor = 2 * np.pi * arc / (0.026 + 0.012 * wavelength) + 0.5 * np.sin(major)
+    edge = np.clip((second - nearest) / 0.18, 0, 1)
+    fold_mask = edge * np.clip(0.42 + 0.49 * height + 0.30 * noise(rng, 28), 0, 1)
+    rolls = (0.5 + 0.5 * np.cos(major)) ** 1.38
+    cracks = np.exp(-((second - nearest) / 0.031) ** 2)
+    joints = cracks * (0.4 + 0.6 * weather)
+    slab = np.exp(-2.1 * nearest)
+    relief = 0.031 * slab + fold_mask * (0.020 * rolls + 0.0021 * np.sin(minor))
+    relief -= 0.012 * joints
+    tint = 0.87 + 0.23 * weather + 0.14 * fold_mask * rolls - 0.31 * joints + 0.023 * grain
+    roughness = 0.79 + 0.12 * weather - 0.12 * fold_mask * rolls + 0.07 * joints
+    macro = 0.50 + 0.17 * np.tanh(0.65 * noise(rng, 29))
+    return tint, roughness, relief + 0.00048 * fine, macro
+
+
 def summit_granite(rng, fine, grain):
     joints = np.zeros_like(fine)
     for direction, age in (((43, 10), 1.0), ((11, 32), 0.62)):
@@ -640,6 +689,7 @@ def ground_detail(name):
         WADI_FRACTURE_DETAIL,
         SCREE_DETAIL,
         VOLCANIC_GRAVEL_DETAIL,
+        PAHOEHOE_DETAIL,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -683,6 +733,8 @@ def ground_detail(name):
         tint, roughness, height, macro = scree_gravel(rng, fine, grain, patches)
     elif name == VOLCANIC_GRAVEL_DETAIL:
         tint, roughness, height, macro = volcanic_gravel(rng, fine, grain, patches)
+    elif name == PAHOEHOE_DETAIL:
+        tint, roughness, height, macro = folded_lava(rng, fine, grain)
     elif name == "compacted":
         wear = np.tanh(0.8 * patches + 0.55 * noise(rng, (29, 19)))
         exposed = np.clip(0.45 + 0.24 * wear + 0.32 * noise(rng, 6), 0, 1)

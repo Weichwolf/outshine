@@ -429,6 +429,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Parc national de La Réunion](https://randotectec.reunion-parcnational.fr/itineraire/ascension-du-cratere-dolomieu/) ·
   [Lavafeld, Rémih 2026](https://commons.wikimedia.org/wiki/File:Sentier_du_Crat%C3%A8re_Dolomieu_Enclos_Fouqu%C3%A9_@_Rempart_de_Bellecombe.jpg)
 
+- **Pāhoehoe und Blocklava in Idaho**. Die GRI-Karte hält die
+  zusammenhängende Lavakruste und blockreiche Ströme getrennt. Die
+  Feldaufnahmen zeigen gebogene Falten, Bruchfugen und dunkle Kruste am
+  North Crater Flow Trail. Die gemessenen Wellenlängen in hawaiischer
+  Pāhoehoe geben den Maßstab der kleinen und großen Falten vor.
+  [NPS, Geologiebericht, Auszug](terrain/2018-nps-craters-of-the-moon-lava-excerpt.pdf) ·
+  [Vollständiger NPS-Bericht](https://www.npshistory.com/publications/crmo/nrr-2018-1783.pdf) ·
+  [Cashman et al., LiDAR-Messungen](https://doi.org/10.1130/GES00706.1) ·
+  [North Crater Flow Trail, 2015](https://commons.wikimedia.org/wiki/File:Craters_of_the_Moon_NM.jpg)
+
 - **Terrassengras und Bergwald in Machu Picchu**. Die georeferenzierten
   Fotos zeigen kurz gehaltenes Gras auf schmalen Stufen, freiliegendes
   Mauerwerk und dicht bewaldete Hänge. Sie eignen sich für den Vergleich

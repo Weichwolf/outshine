@@ -2490,6 +2490,59 @@
         "The 1:24,000 map identifies flow forms. Individual loose blocks and their sizes are procedural. Mapped rafted monolith units are separate.",
         "The park vegetation map uses aerial imagery from 2007. It describes associations across areas. Individual plant locations and dimensions are procedural."
       ]
+    },
+    {
+      "id": "us-craters-of-the-moon-north-crater-flow",
+      "continent": "North America",
+      "name": "North Crater Flow Trail, Craters of the Moon",
+      "partition": "development",
+      "stratum": "Coherent basalt-hawaiite lava crust, fractures, sparse pioneer vegetation and paved path",
+      "latitude": 43.457663,
+      "longitude": -113.560958,
+      "capture": "development/north-crater-flow.json",
+      "views": [
+        "NorthCrater-Folds",
+        "NorthCrater-FoldsStep",
+        "NorthCrater-Landscape"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-08-04",
+          "url": "https://commons.wikimedia.org/wiki/File:Craters_of_the_Moon_NM.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/25/Craters_of_the_Moon_NM.jpg",
+          "sha256": "8dc55edc30313ec6661bd59d5a26cab39120f0bd375fb7295b222f9aa82efa8c",
+          "camera": {
+            "latitude": 43.457663,
+            "longitude": -113.560958
+          },
+          "use": "South-facing photograph by Tristan Surtel. Compare dark folded skin, broken plates, and the rougher hummocks behind the foreground."
+        },
+        {
+          "date": "2015-08-04",
+          "url": "https://commons.wikimedia.org/wiki/File:North_Crater_Flow_Trail%2C_Craters_of_the_Moon.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/ed/North_Crater_Flow_Trail%2C_Craters_of_the_Moon.jpg",
+          "sha256": "a1910510954fc6b8f1fc5980383affdc26435b02784e114d9ec2f293ee493949",
+          "camera": {
+            "latitude": 43.45822,
+            "longitude": -113.560388
+          },
+          "use": "Second trail photograph by Tristan Surtel. Compare large fractured forms, high contrast at joints and the sparsely vegetated lava surface."
+        }
+      ],
+      "habitat_references": [
+        "https://home.nps.gov/places/northcraterflowtrail.htm",
+        "https://irma.nps.gov/DataStore/Reference/Profile/2306759",
+        "https://www.nps.gov/articles/000/lava-flow-forms.htm",
+        "https://www.nps.gov/media/photo/gallery-item.htm?gid=F2FD4A53-155D-4519-3E3C06434EE2AC18&id=005b9ae6-8ffa-4a3d-9d94-321708f950c7"
+      ],
+      "checks": [
+        "Compare small curved folds and fractures in the mapped pāhoehoe near the two paved-trail viewpoints.",
+        "Keep the material fixed during a 7.2 m advance. Compare coherent lava, fractured areas, and nearby cinder deposits at stand distance."
+      ],
+      "evidence_gaps": [
+        "The first pose follows the mapped trail about two metres from the photo point. The paired views use an oblique pitch to expose the near field. The landscape camera uses the second geotag with estimated orientation.",
+        "The geology polygons resolve flow types at 1:24,000. Folds and surface joints are procedural. Their dimensions use published centimetre-scale ranges. Meter-scale fractures and rafted monoliths are separate features."
+      ]
     }
   ]
 }

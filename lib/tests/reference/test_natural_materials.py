@@ -24,7 +24,7 @@ from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.ground_detail import SURFACE_DETAIL, detail_scale, ground_detail
 from outshine.materials.palette import GROUND_BLENDS
 from outshine.terrain.granodiorite import cube_surface, rock_field
-from outshine.terrain.mapped_scree import SCREE_DETAIL
+from outshine.terrain.mapped_scree import SCREE_DETAIL, mapped_scree
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
@@ -37,7 +37,13 @@ from outshine.terrain.sandstone import (
     bedding_phase,
     sandstone_weights,
 )
-from outshine.terrain.volcanic import VOLCANIC_GRAVEL_DETAIL
+from outshine.terrain.volcanic import (
+    PAHOEHOE_DETAIL,
+    PAHOEHOE_FORM,
+    PAHOEHOE_GROUND,
+    VOLCANIC_GRAVEL_DETAIL,
+    coherent_lava_footprint,
+)
 from outshine.water.optics import BED_MATERIAL
 from outshine.world.dry_pan import DryPan
 from outshine.world.mesh import Meshes
@@ -83,6 +89,39 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_scree_yields_to_mapped_coherent_lava(self):
+        source = SimpleNamespace(lon=-113.56, lat=43.46, metres=np.array([80800., 111132.]))
+        atlas = SimpleNamespace(
+            geology_forms={PAHOEHOE_FORM: (1,)},
+            geology_cells=lambda lat, lon: (lat > source.lat).astype(int),
+        )
+        crust = coherent_lava_footprint(atlas, source, 50)
+        scree = mapped_scree(
+            [("landcover", box(-30, -30, 30, 30), {"class": "rock", "subclass": "scree"})],
+            crust=crust,
+        )
+        self.assertTrue(shapely.contains_xy(scree.footprint, 0, -15))
+        self.assertFalse(shapely.intersects_xy(scree.footprint, 0, 15))
+
+    def test_folded_lava_retains_relief_without_the_baked_tile_repeat(self):
+        self.assertEqual(SURFACE_DETAIL[PAHOEHOE_GROUND], PAHOEHOE_DETAIL)
+        self.assertIn(PAHOEHOE_DETAIL, VARIED_DETAILS)
+        span, _, height_m = detail_scale(PAHOEHOE_DETAIL)
+        detail = ground_detail(PAHOEHOE_DETAIL)
+        low, high = np.quantile(detail[..., 2], [0.05, 0.95])
+        self.assertGreater((high - low) * height_m, 0.025)
+        frame = DetailFrame.from_source(
+            SimpleNamespace(
+                lon=-113.560958, lat=43.457663, datum=1787.0,
+                metres=np.array([80814.0, 111132.0]),
+            )
+        )
+        for channel in (0, 2):
+            self.assertLess(
+                detail_correlation(frame, detail[..., channel], span, WAVE_STRETCH[0]),
+                0.14,
+            )
+
     def test_volcanic_gravel_uses_nonperiodic_world_coordinates(self):
         self.assertIn(VOLCANIC_GRAVEL_DETAIL, VARIED_DETAILS)
         span, _, _ = detail_scale(VOLCANIC_GRAVEL_DETAIL)

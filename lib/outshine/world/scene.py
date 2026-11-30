@@ -82,6 +82,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_FORMS,
     VOLCANIC_PATHS,
     VOLCANIC_SURFACES,
+    coherent_lava_footprint,
     volcanic_near,
     volcanic_weights,
 )
@@ -617,7 +618,11 @@ class ReferenceScene:
             if self.sand_footprint is None:
                 self.sand = None
         substrate_breaks = []
-        self.scree_deposit = mapped_scree(self.source.features, self.sand_area)
+        self.scree_deposit = mapped_scree(
+            self.source.features,
+            self.sand_area,
+            crust=coherent_lava_footprint(atlas, self.source, 250) if atlas else None,
+        )
         if self.scree_deposit is not None:
             substrate_breaks.extend(self.scree_deposit.breaks())
         self.sand_edge = self.sand_core = self.sand_inner = None
@@ -1216,6 +1221,9 @@ class ReferenceScene:
                     if exposed.all():
                         continue
                     faces = triangles[~exposed]
+            if mixed in SCREE_BLENDS:
+                yield from self.volcanic_surfaces(name, vertices, faces)
+                continue
             yield name, vertices, faces
 
     def sand_parent_surfaces(self, name, vertices, faces):
@@ -1275,30 +1283,34 @@ class ReferenceScene:
         if name in VOLCANIC_PATHS and ribbon is None:
             yield name, vertices, faces
             return
-        for form, exposure in self.volcanic_exposures.items():
-            points = np.asarray(vertices)
-            triangles = np.asarray(faces)
-            weights = exposure.sample(points[:, :2])
-            if margin is not None:
-                weights *= margin
-            exposed = (weights[triangles] > 0).any(axis=1)
-            if ribbon is not None:
-                centres = points[triangles, :2].mean(axis=1)
-                exposed &= shapely.intersects_xy(ribbon, *centres.T)
+        points, triangles = np.asarray(vertices), np.asarray(faces)
+        forms = tuple(self.volcanic_exposures)
+        weights = np.stack(
+            [self.volcanic_exposures[form].sample(points[:, :2]) for form in forms]
+        )
+        if margin is not None:
+            weights *= margin
+        coverage = np.clip(weights.sum(axis=0), 0, 1)
+        scores = weights[:, triangles].mean(axis=2)
+        owners = scores.argmax(axis=0)
+        eligible = (scores > 0).any(axis=0)
+        if ribbon is not None:
+            centres = points[triangles, :2].mean(axis=1)
+            eligible &= shapely.intersects_xy(ribbon, *centres.T)
+        for index, form in enumerate(forms):
+            exposed = eligible & (owners == index)
             if exposed.any():
                 rock = triangles[exposed]
                 used, indices = np.unique(rock, return_inverse=True)
                 visible = points[used]
-                self.substrate_blends[id(visible)] = weights[used]
+                self.substrate_blends[id(visible)] = coverage[used]
                 yield (
                     VOLCANIC_SURFACES[form][name],
                     visible,
                     indices.reshape(rock.shape),
                 )
-                if exposed.all():
-                    return
-                faces = triangles[~exposed]
-        yield name, vertices, faces
+        if not eligible.all():
+            yield name, vertices, triangles[~eligible]
 
     @cached_property
     def sandstone_unit(self):

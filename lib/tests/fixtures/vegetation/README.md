@@ -161,11 +161,12 @@ to the procedural recipes.
 [NPS geology](https://irma.nps.gov/DataStore/Reference/Profile/2209598) ·
 [Park vegetation inventory](https://www.nps.gov/im/vmi-jotr.htm)
 
-The Inferno Cone, Devils Orchard and El Pinacate windows also include mapped
-volcanic units. `geology.surface_form` separates cinders, basalt and explicitly
-mapped block lava and retains the original source unit and scale. WorldCover
-limits the recipes to exposed or lightly vegetated ground. Block lava
-supports larger angular fragments than general basalt.
+The Inferno Cone, Devils Orchard, North Crater Flow and El Pinacate windows
+include mapped volcanic units. `geology.surface_form` separates cinders,
+general basalt, block lava and mapped pāhoehoe. The atlas retains the original
+unit and scale. WorldCover limits the recipes to exposed or lightly vegetated
+ground. The pāhoehoe recipe supplies folded crust, while block lava supports
+larger angular fragments than general basalt.
 [Inferno Cone GRI](https://irma.nps.gov/DataStore/Reference/Profile/2306759) ·
 [INEGI H1201](https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/geografia/tematicas/Geologia_hist/1_250_000/702825675424_s.zip)
 

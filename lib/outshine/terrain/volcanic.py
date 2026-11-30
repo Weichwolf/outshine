@@ -1,7 +1,10 @@
 """Exposed ground on mapped volcanic deposits."""
 
 import numpy as np
+import shapely
 from scipy.ndimage import gaussian_filter
+
+from outshine.vegetation.atlas import CELLS_PER_DEGREE
 
 from .native_tracks import DRY_ROAD_MATERIALS
 from .open_trails import OPEN_SOIL_FOOTPATH
@@ -9,11 +12,14 @@ from .open_trails import OPEN_SOIL_FOOTPATH
 SCORIA_FORM = "scoria"
 BASALT_FORM = "basalt"
 BLOCK_LAVA_FORM = "block lava"
+PAHOEHOE_FORM = "pahoehoe"
 SCORIA_GROUND = "volcanic cinders"
 SCORIA_TREAD = "compacted volcanic cinders"
 BASALT_GROUND = "basaltic ground"
 BASALT_TREAD = "compacted basaltic ground"
+PAHOEHOE_GROUND = "pahoehoe lava crust"
 VOLCANIC_GRAVEL_DETAIL = "volcanic gravel"
+PAHOEHOE_DETAIL = "folded lava crust"
 VOLCANIC_PATHS = (
     "unpaved path",
     OPEN_SOIL_FOOTPATH,
@@ -24,6 +30,7 @@ VOLCANIC_TRACKS = tuple(DRY_ROAD_MATERIALS.values())
 VOLCANIC_MATERIALS = {
     SCORIA_FORM: (SCORIA_GROUND, SCORIA_TREAD),
     BASALT_FORM: (BASALT_GROUND, BASALT_TREAD),
+    PAHOEHOE_FORM: (PAHOEHOE_GROUND, PAHOEHOE_GROUND),
 }
 VOLCANIC_FORMS = frozenset((*VOLCANIC_MATERIALS, BLOCK_LAVA_FORM))
 VOLCANIC_SURFACES = {
@@ -89,3 +96,22 @@ def volcanic_weights(atlas, source, points):
         if exposed.any():
             weights[form] = gaussian_filter(exposed.astype("f4"), 1.2, mode="constant")
     return weights
+
+
+def coherent_lava_footprint(atlas, source, radius):
+    """Return the observed crust cells in the local metric frame."""
+    forms = atlas.geology_forms.get(PAHOEHOE_FORM, ())
+    if not forms:
+        return shapely.GeometryCollection()
+    origin = np.array([source.lon, source.lat])
+    lower, upper = origin + np.array([[-radius], [radius]]) / source.metres
+    west, east = np.floor((np.array([lower[0], upper[0]]) + 180) * CELLS_PER_DEGREE).astype(int)
+    north, south = np.floor((90 - np.array([upper[1], lower[1]])) * CELLS_PER_DEGREE).astype(int)
+    x, y = np.meshgrid(np.arange(west, east + 1), np.arange(north, south + 1))
+    lon = (x + 0.5) / CELLS_PER_DEGREE - 180
+    lat = 90 - (y + 0.5) / CELLS_PER_DEGREE
+    selected = np.isin(atlas.geology_cells(lat, (lon + 180) % 360 - 180), forms)
+    lonlat = np.stack((lon, lat), axis=-1)
+    lo = (lonlat[selected] - (0.5 / CELLS_PER_DEGREE) - origin) * source.metres
+    hi = lo + source.metres / CELLS_PER_DEGREE
+    return shapely.union_all(shapely.box(*lo.T, *hi.T), grid_size=1e-5)

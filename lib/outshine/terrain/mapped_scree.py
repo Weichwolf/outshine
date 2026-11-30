@@ -43,7 +43,7 @@ class ScreeDeposit:
         return weights
 
 
-def mapped_scree(features, sand=None):
+def mapped_scree(features, sand=None, *, crust=None):
     deposits, excluded = [], []
     for layer, geometry, tags in features:
         if layer != "landcover":
@@ -56,6 +56,8 @@ def mapped_scree(features, sand=None):
         return None
     if sand is not None:
         excluded.append(sand)
+    if crust is not None:
+        excluded.append(crust)
     footprint = shapely.union_all(deposits).difference(shapely.union_all(excluded))
     polygons = shapely.get_parts(footprint)
     footprint = shapely.union_all(polygons[shapely.get_dimensions(polygons) == 2])

@@ -40,6 +40,8 @@ from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.terrain.volcanic import (
     BASALT_FORM,
     BASALT_GROUND,
+    PAHOEHOE_FORM,
+    PAHOEHOE_GROUND,
     VOLCANIC_SURFACES,
 )
 from outshine.vegetation.woodland import woodland_surface
@@ -73,6 +75,9 @@ class GroundSurfaceTest(unittest.TestCase):
         road = DRY_ROAD_MATERIALS["ground"]
         self.assertEqual(GROUND_BLENDS[materials[road]], BASALT_GROUND)
         self.assertEqual(GROUND_BLENDS[materials["ground"]], BASALT_GROUND)
+        folded = VOLCANIC_SURFACES[PAHOEHOE_FORM]
+        self.assertEqual(GROUND_BLENDS[folded["ground"]], PAHOEHOE_GROUND)
+        self.assertEqual(GROUND_BLENDS[folded["unpaved path"]], PAHOEHOE_GROUND)
 
     def test_volcanic_paved_margin_uses_only_existing_shoulder_weights(self):
         scene = SimpleNamespace(
@@ -94,6 +99,21 @@ class GroundSurfaceTest(unittest.TestCase):
             scene.substrate_blends[id(mixed[1])], [0.6, 0.2, 0]
         )
         np.testing.assert_array_equal(paved[2], faces[1:])
+
+    def test_volcanic_contacts_select_dominant_crust_with_combined_coverage(self):
+        scene = SimpleNamespace(
+            volcanic_exposures={
+                BASALT_FORM: SimpleNamespace(sample=lambda points: np.full(len(points), 0.2)),
+                PAHOEHOE_FORM: SimpleNamespace(sample=lambda points: np.full(len(points), 0.8)),
+            },
+            substrate_blends={},
+        )
+        points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
+        (material, vertices, _), = ReferenceScene.volcanic_surfaces(
+            scene, "ground", points, np.array([[0, 1, 2]])
+        )
+        self.assertEqual(GROUND_BLENDS[material], PAHOEHOE_GROUND)
+        np.testing.assert_allclose(scene.substrate_blends[id(vertices)], 1)
 
     def test_dryland_native_tracks_share_the_ground_and_preserve_mapped_surfaces(self):
         def route(offset, **tags):

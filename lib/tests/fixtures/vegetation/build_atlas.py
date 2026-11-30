@@ -24,7 +24,12 @@ import shapely
 from outshine.places.sources import tile_geography
 from outshine.terrain.evaporite import EVAPORITE_UNIT
 from outshine.terrain.sandstone import SANDSTONE_UNIT, WADI_SANDSTONE_UNIT
-from outshine.terrain.volcanic import BASALT_FORM, BLOCK_LAVA_FORM, SCORIA_FORM
+from outshine.terrain.volcanic import (
+    BASALT_FORM,
+    BLOCK_LAVA_FORM,
+    PAHOEHOE_FORM,
+    SCORIA_FORM,
+)
 from outshine.vegetation.atlas import (
     CELLS_PER_DEGREE,
     NO_SOIL,
@@ -862,6 +867,11 @@ def inferno_geology(cache, keys, fetch, offset):
         (symbol, BLOCK_LAVA_FORM)
         for symbol, (label, _) in units.items()
         if "block-a'a" in label.casefold()
+    )
+    forms.update(
+        (symbol, PAHOEHOE_FORM)
+        for symbol, (label, _) in units.items()
+        if ", pahoehoe " in label.casefold() and "a'a" not in label.casefold()
     )
     records, shapes = geology_records(units, polygons, "INCO-GRI", offset, forms)
     return records, shapes, {"inferno_geology": INFERNO_GEOLOGY}

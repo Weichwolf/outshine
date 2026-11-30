@@ -1,0 +1,68 @@
+{
+  "seed": 2083,
+  "utc": "2015-08-04T20:12:05Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "north-crater-flow-sources.json",
+  "terrain_detail_tiles": [
+    [
+      16,
+      12094,
+      23965
+    ],
+    [
+      16,
+      12095,
+      23965
+    ],
+    [
+      16,
+      12094,
+      23966
+    ],
+    [
+      16,
+      12095,
+      23966
+    ],
+    [
+      16,
+      12094,
+      23967
+    ],
+    [
+      16,
+      12095,
+      23967
+    ]
+  ],
+  "places": [
+    {
+      "id": "NorthCrater-Folds",
+      "latitude": 43.45766451259309,
+      "longitude": -113.56098295152559,
+      "heading_deg": 177,
+      "pitch_deg": -36,
+      "support": "sidewalk"
+    },
+    {
+      "id": "NorthCrater-FoldsStep",
+      "latitude": 43.457726475562005,
+      "longitude": -113.56097241374505,
+      "heading_deg": 177,
+      "pitch_deg": -36,
+      "support": "sidewalk"
+    },
+    {
+      "id": "NorthCrater-Landscape",
+      "latitude": 43.45822,
+      "longitude": -113.560388,
+      "heading_deg": 300,
+      "pitch_deg": -8,
+      "utc": "2015-08-04T20:15:39Z",
+      "support": "sidewalk"
+    }
+  ]
+}
