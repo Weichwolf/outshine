@@ -176,6 +176,18 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Talevska, Feldinventar](https://www.mes.org.mk/PDFs/2nd%20Congress%20Poceedings/Talevska_Pregled.pdf) ·
   [Lindhorst et al., Sonarkartierung](water/2010-lindhorst-ohrid-bathymetry.pdf) ([DOI](https://doi.org/10.5194/bg-7-3531-2010), CC BY 3.0)
 
+- **Basaltwände und Aufwuchs in Silfra**. Die Karte des Nationalparks
+  zeigt den Verlauf der schmalen Grundwasserspalte und die flache Ausstiegsbucht.
+  ArcticDEM liefert einen 2-m-Vergleich für die Uferlage und das Relief
+  über Wasser. Das Mosaik glättet die Wasseroberflächen.
+  Proben von Ólafsdóttir und Kollegen belegen Kieselalgen, Cyanobakterien
+  sowie Grünalgen in Silfra. Sie stützen die Darstellung von flächigem
+  Gesteinsaufwuchs in kaltem, nährstoffarmem Wasser. Die Stichproben geben
+  weder eine flächendeckende Verteilung noch optische Koeffizienten vor.
+  [Nationalpark Þingvellir, Karte und Gelände](https://www.thingvellir.is/fraedsla/ornefni/s/silfra/) ·
+  [Polar Geospatial Center, ArcticDEM](https://www.pgc.umn.edu/data/arcticdem/) ·
+  [Ólafsdóttir et al., Feldstudie](water/2019-olafsdottir-silfra-groundwater-fissures.pdf) ([DOI](https://doi.org/10.1002/ece3.5213), CC BY 4.0)
+
 - **Salzseen und Schilfränder in Ounianga**. Die Echolotprofile von
   Yoa und Téli belegen unterschiedliche Beckenformen. Leitfähigkeit,
   Wasserproben und Feldaufnahmen unterscheiden das stark salzhaltige

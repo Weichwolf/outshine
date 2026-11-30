@@ -3053,6 +3053,78 @@
       ]
     },
     {
+      "id": "is-silfra-thingvellir",
+      "continent": "Europe",
+      "name": "Silfra fissure, Þingvellir",
+      "stratum": "Cold oligotrophic groundwater fissure with exposed basalt, patchy low ground cover and epilithic biofilm",
+      "latitude": 64.25526181,
+      "longitude": -21.11682313,
+      "partition": "development",
+      "capture": "development/silfra.json",
+      "views": [
+        "Silfra-Trail",
+        "Silfra-RiftBank",
+        "Silfra-RiftAbove",
+        "Silfra-RiftBelow"
+      ],
+      "walk": "Silfra-Trail-Walk",
+      "reference_photos": [
+        {
+          "date": "2014-08-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Ca%C3%B1%C3%B3n_Silfra%2C_Parque_Nacional_de_%C3%9Eingvellir%2C_Su%C3%B0urland%2C_Islandia%2C_2014-08-16%2C_DD_054.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/7f/Ca%C3%B1%C3%B3n_Silfra%2C_Parque_Nacional_de_%C3%9Eingvellir%2C_Su%C3%B0urland%2C_Islandia%2C_2014-08-16%2C_DD_054.JPG",
+          "sha256": "608906c287c4ad2d7646bc5e089e69711dc00a97167cc3484325537be20b7004",
+          "author": "Diego Delso",
+          "license": "CC BY-SA 4.0",
+          "use": "Angled basalt blocks, patches of pale lichen and green ground cover, an irregular wet edge and dark reflective water in the narrow rift."
+        },
+        {
+          "date": "2008-05-29",
+          "url": "https://commons.wikimedia.org/wiki/File:Iceland_2008-05-29_(2742404418).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/8d/Iceland_2008-05-29_%282742404418%29.jpg",
+          "sha256": "ab7f8ed2ddde86767dc8480304aa2a6dc27b41b0db2535814acc59d90e21aac6",
+          "author": "Guillaume Baviere",
+          "license": "CC BY 2.0",
+          "use": "Underwater comparison for angular rock, dark gaps between blocks and a blue-green water column."
+        }
+      ],
+      "habitat_references": [
+        "https://www.thingvellir.is/fraedsla/ornefni/s/silfra/",
+        "https://www.thingvellir.is/media/fhqjtowq/serkort-silfra-202304.jpg?width=920",
+        "https://doi.org/10.1002/ece3.5213"
+      ],
+      "terrain_reference": {
+        "dataset": "https://stac.pgc.umn.edu/api/v1/collections/arcticdem-mosaics-v4.1-2m/items/15_52_1_1_2m_v4.1",
+        "url": "https://pgc-opendata-dems.s3.us-west-2.amazonaws.com/arcticdem/mosaics/v4.1/2m/15_52/15_52_1_1_2m_v4.1_dem.tif",
+        "license": "CC BY 4.0",
+        "attribution": "Polar Geospatial Center, ArcticDEM Mosaic v4.1",
+        "crs": "EPSG:3413",
+        "vertical_datum": "WGS84 ellipsoid",
+        "resolution_m": 2,
+        "window": {
+          "column_offset": 23838,
+          "row_offset": 21033,
+          "width": 180,
+          "height": 190
+        },
+        "pixel_sha256": "019e1ca1f65696f317c56b37200dda158b205a43eb65208c5c4e0e77d8b770a5",
+        "pixel_encoding": "Band 1, little-endian float32, row-major",
+        "use": "Independent surface-elevation comparison for the rift banks. The mosaic uses water flattening and does not provide the submerged rift profile."
+      },
+      "checks": [
+        "Compare exposed basalt profiles, patchy low ground cover and the irregular contact between rock, wet margin and water.",
+        "Check that the land route stays on the solved footpath and that the paired water cameras cross the same water surface at the same horizontal position.",
+        "Compare underwater rock profiles, visibility and sparse attachment of benthic growth against the dive photograph and the field survey."
+      ],
+      "evidence_gaps": [
+        "The bank viewpoint is estimated from the park orthophoto, the mapped rift and the land photograph. The scenario time interprets the EXIF clock as Icelandic local time and uses a clear-sky comparison recipe.",
+        "The underwater image is a habitat comparison. Its published location is distant from the selected rift reach and does not determine a camera pose.",
+        "The field survey identifies organisms and substrate at sampling sites. It does not supply spatially resolved cover or calibrated optical coefficients for the camera.",
+        "The three requested Mapterhorn detail tiles are unavailable. The render uses coarser terrain. ArcticDEM is a separate comparison for terrain above water.",
+        "The fitted water level and inferred bed in the capture are approximations. No stage or high-resolution underwater elevation survey is applied. Diver visibility does not establish a Secchi depth."
+      ]
+    },
+    {
       "id": "es-lacara-dehesa-trail",
       "continent": "Europe",
       "name": "Lácara dehesa trail, Extremadura",
