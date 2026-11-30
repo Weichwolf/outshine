@@ -238,6 +238,43 @@ class WaterSurfaceTests(TestCase):
         self.assertAlmostEqual(pz[0], z[0])
         self.assertTrue((pz[east >= 7] == 3.0).all())
 
+    def test_shore_wall_meets_the_emitted_quay_even_with_different_water_vertices(self):
+        source = SimpleNamespace(
+            lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0
+        )
+        body = WaterBody(box(-40, -25, 0, 25), 0.0)
+        shore = shore_grade((body,), box(-30, -20, 30, 20), Polygon())
+        wet = np.array([[[0.0, -6.0, 0.0], [0.0, 6.0, 0.0]]])
+        quay = np.array(
+            [[[0.0, 6.0, 3.0], [0.0, 1.0, 2.5]], [[0.0, 1.0, 2.5], [0.0, -6.0, 2.0]]]
+        )
+        meshes = Meshes()
+        shore_walls(meshes, "ground", source, shore, wet, dry_banks=quay)
+        vertices, faces = meshes["ground"]
+        walls = np.asarray(vertices).reshape(-1, 4, 3)
+        np.testing.assert_array_equal(walls[:, :2], quay)
+        lower = walls[:, 2:].reshape(-1, 3)
+        np.testing.assert_allclose(
+            lower[:, 2], body.heights(source, lower[:, :2]) - 0.005
+        )
+        a, b, c = np.asarray(vertices)[faces].transpose(1, 0, 2)
+        self.assertTrue(np.all(np.cross(b - a, c - a)[:, 0] < 0))
+
+    def test_sloping_bank_wall_ends_where_the_bank_passes_underwater(self):
+        source = SimpleNamespace(
+            lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0
+        )
+        body = WaterBody(box(-10, -10, 0, 10), 0.0)
+        shore = shore_grade((body,), box(-6, -6, 6, 6), Polygon())
+        bank = np.array([[[0.0, 2.0, 1.0], [0.0, -2.0, -1.0]]])
+        meshes = Meshes()
+        shore_walls(meshes, "ground", source, shore, dry_banks=bank)
+        vertices, faces = meshes["ground"]
+        points = np.asarray(vertices)[faces]
+        self.assertEqual(len(points), 1)
+        self.assertAlmostEqual(points[..., 1].min(), -0.01, places=5)
+        self.assertAlmostEqual(points[..., 2].max(), 1.0)
+
     def test_surveyed_steep_shore_keeps_relief_and_meets_water(self):
         source = SimpleNamespace(
             lon=16.4, lat=48.2, metres=np.array([74300, 111180]), datum=160

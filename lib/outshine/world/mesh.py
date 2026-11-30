@@ -601,9 +601,12 @@ def vertical_faces(meshes, name, edges, heights):
     if len(edges):
         other = edges.copy()
         other[:, :, 2] = heights
+        open_ends = other[:, :, 2] != edges[:, :, 2]
+        if not open_ends.any():
+            return
         walls = np.concatenate((edges, other), axis=1).reshape(-1, 3)
         faces = np.arange(len(edges))[:, None] * 4 + [0, 2, 1, 1, 2, 3]
-        meshes.add(name, walls, faces.reshape(-1, 3))
+        meshes.add(name, walls, faces.reshape(-1, 3)[open_ends.ravel()])
 
 
 def staircase_risers(meshes, stairs):
@@ -633,32 +636,33 @@ def dry_shore_edges(shore, vertices, faces):
     return shore.shoreline_edges(sides)
 
 
-def shore_walls(meshes, material, source, shore, banks, *, dry_banks=None):
-    banks = shore.shoreline_edges(banks)
+def shore_walls(meshes, material, source, shore, banks=None, *, dry_banks=None):
+    banks = shore.shoreline_edges(banks) if dry_banks is None else dry_banks
     if not len(banks):
         return
     for body, contact in zip(shore.bodies, shore.contacts, strict=True):
-        edge = boundary_edges(banks, contact)
-        if not len(edge):
+        top = boundary_edges(banks, contact)
+        if not len(top):
             continue
-        points = shore.deform(source, edge.reshape(-1, 3))
-        level = body.heights(source, points[:, :2]).reshape(-1, 2)
-        top = points.reshape(-1, 2, 3)
-        wall = (abs(top[:, :, 2] - level) > 0.005).any(axis=1)
-        retained = retained_wall_edges(body, source, top) | shore.revetment_edges(top)
-        natural = wall & ~retained
-        vertical_faces(meshes, material, top[natural], level[natural] - 0.005)
         if dry_banks is None:
-            wet_side = wall & retained
-            vertical_faces(
-                meshes, "retaining wall", top[wet_side], level[wet_side] - 0.005
-            )
-            continue
-        dry = boundary_edges(dry_banks, contact)
-        dry = dry[retained_wall_edges(body, source, dry) | shore.revetment_edges(dry)]
-        water = body.heights(source, dry.reshape(-1, 3)[:, :2]).reshape(-1, 2)
-        exposed = (dry[:, :, 2] > water + 0.005).any(axis=1)
-        vertical_faces(meshes, "retaining wall", dry[exposed], water[exposed] - 0.005)
+            top = shore.deform(source, top[:, ::-1].reshape(-1, 3)).reshape(-1, 2, 3)
+        level = body.heights(source, top[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
+        exposed = (top[:, :, 2] > level + 0.005).any(axis=1)
+        top, level = top[exposed], level[exposed] - 0.005
+        retained = retained_wall_edges(body, source, top) | shore.revetment_edges(top)
+        top, level = clip_wall_to_water(top, level)
+        vertical_faces(meshes, material, top[~retained], level[~retained])
+        vertical_faces(meshes, "retaining wall", top[retained], level[retained])
+
+
+def clip_wall_to_water(top, level):
+    rise = top[:, :, 2] - level
+    rows, bank = np.nonzero(rise < 0)
+    other = 1 - bank
+    fraction = -rise[rows, bank] / (rise[rows, other] - rise[rows, bank])
+    top[rows, bank] += fraction[:, None] * (top[rows, other] - top[rows, bank])
+    level[rows, bank] = top[rows, bank, 2]
+    return top, level
 
 
 def compound_ground(vertices, quads, junctions, footprint):
@@ -1878,12 +1882,7 @@ def ground_surfaces(
         )
         shore = replace(shore, revetments=revetments)
     meshes.shore = shore
-    banks = np.empty((0, 2, 3))
     dry_banks = []
-    retain = shore.revetments is not None or any(
-        body.control is not None and body.control.retaining_limits_m is not None
-        for body in shore.bodies
-    )
     building_stamps = None
     breaks = [
         *shore.breaks(bodies, extent),
@@ -2106,14 +2105,13 @@ def ground_surfaces(
                 if id(earthwork) in bridge_floors and material == ground_material:
                     continue
                 meshes.add(material, graded_vertices, indices)
-                if retain:
+                if shore.contacts:
                     dry_banks.append(dry_shore_edges(shore, graded_vertices, indices))
             continue
-        if name == "water" or name in stair_tops:
+        if name == "water":
+            continue
+        if name in stair_tops:
             edges = points[faces][:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2, 3)
-            if name == "water":
-                banks = np.concatenate((banks, edges))
-                continue
             step_height, name = stair_tops[name]
             vertical_faces(
                 meshes, "sidewalk", boundary_edges(edges, stair_limit), step_height
@@ -2131,7 +2129,7 @@ def ground_surfaces(
             meshes.add(name, terrain, triangles)
             if name == "road" and len(ground_paint):
                 draw_projected_paint(meshes, ground_paint, terrain, triangles)
-            if retain:
+            if shore.contacts:
                 dry_banks.append(dry_shore_edges(shore, terrain, triangles))
     for tunnel in tunnels:
         draw_terrain_tunnel(meshes, tunnel, height)
@@ -2191,14 +2189,10 @@ def ground_surfaces(
     )
     for body, footprint in water:
         meshes.add("water", *body.mesh(source, footprint))
-    shore_walls(
-        meshes,
-        "ground",
-        source,
-        shore,
-        banks,
-        dry_banks=np.concatenate(dry_banks) if dry_banks else None,
-    )
+    if dry_banks:
+        shore_walls(
+            meshes, "ground", source, shore, dry_banks=np.concatenate(dry_banks)
+        )
     draw_tram_rails(meshes, routes, junctions)
     if graph is not None:
         draw_construction_closures(meshes, graph, source.metric, extent, transport)
