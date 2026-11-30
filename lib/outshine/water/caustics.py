@@ -55,17 +55,21 @@ def refracted_rays(sun, gradient):
 
 
 def splat_rays(positions, side):
-    cell = np.floor(positions).astype(np.int32)
-    frac = positions - cell
+    coordinates = np.ascontiguousarray(positions.T)
+    cells = np.floor(coordinates).astype(np.int32)
+    x, y = cells
+    fx, fy = coordinates - cells
+    columns = (x, x + 1)
+    valid_columns = tuple((column >= 0) & (column < side) for column in columns)
+    column_weights = (1 - fx, fx)
     hits = np.zeros(side * side)
-    for y in (0, 1):
-        for x in (0, 1):
-            i, j = (cell + (x, y)).T
-            valid = (i >= 0) & (j >= 0) & (i < side) & (j < side)
-            wx = frac[:, 0] if x else 1 - frac[:, 0]
-            wy = frac[:, 1] if y else 1 - frac[:, 1]
+    for row, wy in ((y, 1 - fy), (y + 1, fy)):
+        valid_row = (row >= 0) & (row < side)
+        row_offset = side * row
+        for column, valid_column, wx in zip(columns, valid_columns, column_weights, strict=True):
+            valid = valid_row & valid_column
             hits += np.bincount(
-                i[valid] + side * j[valid], weights=(wx * wy)[valid],
+                column[valid] + row_offset[valid], weights=(wx * wy)[valid],
                 minlength=side * side,
             )
     return hits.reshape(side, side)

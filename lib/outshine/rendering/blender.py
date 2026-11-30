@@ -3,7 +3,6 @@
 import json
 import sys
 from functools import partial
-from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -738,8 +737,14 @@ def place_woody_plants(world, seed, geometry, *, eye_route=None, may_contribute=
     return count
 
 
-def place_plant_instances(batches, geometry):
+def place_plant_instances(batches, geometry, *, may_contribute=None):
+    count = 0
     for species, meshes, placements in batches:
+        if may_contribute is not None:
+            placements = visible_woody_placements(meshes, placements, may_contribute)
+        if not len(placements):
+            continue
+        count += len(placements)
         template = bpy.data.collections.new(species)
         for name, (vertices, faces) in meshes.items():
             upload(
@@ -788,6 +793,7 @@ def place_plant_instances(batches, geometry):
             nodes.new("NodeGroupOutput").inputs["Geometry"],
         )
         obj.modifiers.new("Plant instances", "NODES").node_group = group
+    return count
 
 
 def configure_world_sky(scene, sunlight, radiance, *, irradiance_scale, haze=False):
@@ -990,13 +996,17 @@ def render(place, config, args):
             scene.render.resolution_x,
             scene.render.resolution_y,
             sun.data.angle,
+            moon=world.celestial.moon
+            if world.submerged is not None and max(moonlight) > 0 else None,
         )
     woody_instances = place_woody_plants(
         world, config["seed"], geometry, may_contribute=may_contribute
     )
-    place_plant_instances(
-        chain(crown_batches(crown_sites), world.aquatic_plants()), geometry
+    visible_crowns = place_plant_instances(
+        crown_batches(crown_sites), geometry,
+        may_contribute=may_contribute if world.submerged is not None else None,
     )
+    place_plant_instances(world.aquatic_plants(), geometry)
     if world.water_bed is not None and world.submerged is None:
         apply_water_bed(world.water_bed)
     scene.eevee.taa_render_samples = 6
@@ -1108,7 +1118,7 @@ def render(place, config, args):
         start = perf_counter()
         if field := world.caustics:
             if ambient is None:
-                ambient = capture_without_sun(scene, sun.data, "underwater-ambient")
+                ambient = capture_without_sun(scene, sun.data, "underwater-ambient", samples=2)
             add_caustic_pass(scene.view_layers[0], world, field)
             surface_filter = partial(
                 mix_caustics, ambient=ambient, previous_filter=surface_filter,
@@ -1177,6 +1187,7 @@ def render(place, config, args):
                 ),
                 "woody_instances": woody_instances,
                 "regional_crown_instances": sum(len(sites) for _, sites in crown_sites),
+                "visible_regional_crown_instances": visible_crowns,
                 "eye_m": eye_m,
                 "submerged_depth_m": round(world.submerged.depth, 3)
                 if world.submerged is not None

@@ -35,6 +35,17 @@ class WoodyVisibilityTest(unittest.TestCase):
         self.assertFalse(primary(*crown))
         self.assertTrue(with_reflection(*crown))
 
+    def test_regional_crown_is_kept_when_the_moon_casts_a_visible_shadow(self):
+        direction = np.array([1.0, 0.0, 0.2])
+        moon = SimpleNamespace(
+            direction=direction / np.linalg.norm(direction), angular_radius_rad=0.0045
+        )
+        primary = reference_visibility_test(self.world, (), 1280, 720, 0.0093)
+        both = reference_visibility_test(self.world, (), 1280, 720, 0.0093, moon=moon)
+        crown = np.zeros(3), np.full(3, 0.25), np.array([18, 1, 5.6]), 0, 1
+        self.assertFalse(primary(*crown))
+        self.assertTrue(both(*crown))
+
     def test_placement_filter_uses_mesh_bounds_and_keeps_original_transforms(self):
         retain = reference_visibility_test(self.world, (), 1280, 720, 0.0093)
         meshes = {"foliage": ([[-0.25] * 3, [0.25] * 3], [])}

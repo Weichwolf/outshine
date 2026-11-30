@@ -5,13 +5,22 @@ from math import tau
 
 import numpy as np
 from outshine.materials.detail_coordinates import METRES_PER_DEGREE, DetailFrame
-from outshine.water.caustics import SIDE_TEXELS, sees_caustic_depth, water_caustics
+from outshine.water.caustics import (
+    SIDE_TEXELS,
+    sees_caustic_depth,
+    splat_rays,
+    water_caustics,
+)
 from outshine.water.optics import DEFAULT_OPTICS, SubmergedView
 from outshine.water.waves import WAVELENGTHS_M, water_waves
 
 
 class WaterWaveTest(unittest.TestCase):
     seconds = 1687773600.0
+
+    def test_caustic_ray_footprint_keeps_only_weights_inside_the_grid(self):
+        positions = np.array([[-0.25, 0.5], [1.25, 0], [0.5, 1.25]])
+        np.testing.assert_array_equal(splat_rays(positions, 2), [[0.375, 0.75], [0.75, 0.375]])
 
     def test_deep_camera_bakes_caustics_when_it_can_see_shallower_surface_points(self):
         deep = SubmergedView(13.4, DEFAULT_OPTICS)

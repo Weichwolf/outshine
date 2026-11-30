@@ -22,7 +22,7 @@ def _sweep_reaches_view(distances, rates):
     return entry <= exit
 
 
-def reference_visibility_test(world, reflectors, width, height, sun_angle):
+def reference_visibility_test(world, reflectors, width, height, sun_angle, *, moon=None):
     right, up = camera_axes(world.look)
     horizontal = world.look * ((width / 2 + FRUSTUM_MARGIN_PX) / world.focal)
     vertical = world.look * ((height / 2 + FRUSTUM_MARGIN_PX) / world.focal)
@@ -35,11 +35,14 @@ def reference_visibility_test(world, reflectors, width, height, sun_angle):
         linear, translation = mirror[:3, :3], mirror[:3, 3]
         views.append((linear @ world.eye + translation, planes @ linear.T))
 
-    # Expand each plane by the solar cone. The full diameter also leaves margin for jitter.
-    spread = 2 * sin(sun_angle / 2)
+    # The full angular diameter also leaves margin for shadow jitter.
+    lights = [(world.sun, 2 * sin(sun_angle / 2))]
+    if moon is not None:
+        lights.append((moon.direction, 2 * sin(moon.angular_radius_rad)))
     sweeps = [
-        (eye, normals, normals @ -world.sun + np.linalg.norm(normals, axis=1) * spread)
+        (eye, normals, normals @ -direction + np.linalg.norm(normals, axis=1) * spread)
         for eye, normals in views
+        for direction, spread in lights
     ]
 
     def may_contribute(centre, extent, position, angle, scale):

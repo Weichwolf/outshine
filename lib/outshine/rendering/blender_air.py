@@ -64,13 +64,17 @@ def capture_sky(scene, ground):
         ground.use = enabled
 
 
-def capture_without_sun(scene, sun, name):
-    energy = sun.energy
+def capture_without_sun(scene, sun, name, *, samples=None):
+    energy, original_samples = sun.energy, scene.eevee.taa_render_samples
     try:
         sun.energy = 0
+        if samples is not None:
+            scene.eevee.taa_render_samples = min(samples, original_samples)
         return capture_linear(scene, name)
     finally:
         sun.energy = energy
+        if samples is not None:
+            scene.eevee.taa_render_samples = original_samples
 
 
 def math_node(tree, op, *inputs):
