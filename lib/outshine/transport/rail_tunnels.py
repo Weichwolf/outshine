@@ -12,7 +12,11 @@ from shapely.ops import substring
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_crop import crop_triangles
-from outshine.geometry.sampling import SurfaceSampler
+from outshine.geometry.sampling import (
+    SURFACE_FACE_LIMIT,
+    SURFACE_QUERY_LIMIT,
+    SurfaceSampler,
+)
 from outshine.terrain.ground_surface import clip_route_areas, terrain_triangles
 from outshine.terrain.lattice import axes, corridor_lattice, terrain_height
 
@@ -27,7 +31,7 @@ from .rail_approaches import (
     RAIL_CONTACT_TOLERANCE_M as CONTACT_TOLERANCE_M,
 )
 from .rail_ballast import RailBoreConnection
-from .rail_hardware import RailRecipe, bake_rail_sleepers, build_rail_hardware
+from .rail_hardware import RailRecipe, build_rail_hardware, rail_hardware_sections
 from .rail_routes import ground_rail_extensions, surface_rail_courses
 from .rail_tunnel_floor import fit_context_floor
 from .rail_turnouts import (
@@ -397,32 +401,52 @@ def _matching_tie(lead, formations, deck_ports):
 
 def _track_hardware(bore):
     count, width = bore.points.shape[:2]
-    ends = bore.points[:, [0, -1]]
-    centres = ends.mean(axis=1)[:, :2]
-    hardware, _ = build_rail_hardware(centres, 0)
-    if hardware is None:
+    centres = bore.points[:, [0, -1], :2].mean(axis=1)
+    stations = np.r_[0, np.cumsum(np.linalg.norm(np.diff(centres, axis=0), axis=1))]
+    recipe = RailRecipe()
+    reach = np.hypot(recipe.sleeper_length_m, recipe.sleeper_width_m) / 2
+    section_ids = np.arange(count)
+    start = np.maximum(0, np.searchsorted(stations, stations - reach) - 1)
+    stop = np.minimum(count - 1, np.searchsorted(stations, stations + reach))
+    face_panels = bore.faces.min(axis=1) // width
+    faces = bore.faces
+    if np.any(np.diff(face_panels.astype(np.int64)) < 0):
+        order = np.argsort(face_panels, kind="stable")
+        face_panels, faces = face_panels[order], faces[order]
+    offsets = np.searchsorted(face_panels, section_ids)
+    faces_per_panel = np.diff(offsets).max()
+    halo = (section_ids - start).max() + (stop - section_ids).max()
+    station_limit = SURFACE_FACE_LIMIT // faces_per_panel + 1 - halo
+    if station_limit < 2:
         return None
     support = bore.footprint.buffer(CONTACT_TOLERANCE_M)
     shapely.prepare(support)
-    if not shapely.covers(support, hardware.footprints).all():
-        return None
-    surface = SurfaceSampler(
-        Mesh(bore.points.reshape(count * width, 3), bore.faces[:, ::-1]),
-        xy_tolerance_m=3e-6,
-        height_tolerance_m=4e-6,
-    )
     products = []
-    for material, mesh in (
-        ("rail head", hardware.rails),
-        ("rail sleeper", bake_rail_sleepers(hardware.sleeper_transforms)),
+    last = 0
+    for first, last, rails, sleepers in rail_hardware_sections(
+        centres,
+        support,
+        recipe=recipe,
+        vertex_limit=SURFACE_QUERY_LIMIT,
+        station_limit=station_limit,
     ):
-        points = mesh.vertices.copy()
-        heights = surface.partition_heights(points[:, :2])
-        if not np.isfinite(heights).all():
-            return None
-        points[:, 2] += heights
-        products.append((material, points, mesh.triangles))
-    return tuple(products)
+        lo, hi = start[first], stop[last]
+        local_faces = faces[offsets[lo] : offsets[hi], ::-1] - lo * width
+        surface = SurfaceSampler(
+            Mesh(bore.points[lo : hi + 1].reshape(-1, 3), local_faces),
+            xy_tolerance_m=3e-6,
+            height_tolerance_m=4e-6,
+        )
+        for material, mesh in (("rail head", rails), ("rail sleeper", sleepers)):
+            if not len(mesh.triangles):
+                continue
+            points = mesh.vertices.copy()
+            heights = surface.partition_heights(points[:, :2])
+            if not np.isfinite(heights).all():
+                return None
+            points[:, 2] += heights
+            products.append((material, points, mesh.triangles))
+    return tuple(products) if last == count - 1 else None
 
 
 def _matched_alignments(graph, project, courses, formations, *, deck_ports=None):

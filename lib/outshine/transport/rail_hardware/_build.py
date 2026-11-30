@@ -2,12 +2,43 @@
 
 import numpy as np
 
-from ._geometry import SECTION, SLEEPER, footprints, sleeper_instances, sweep_rails
+from ._geometry import (
+    SECTION,
+    SLEEPER,
+    footprints,
+    sleeper_instances,
+    sleeper_stations,
+    sweep_rails,
+)
 from ._types import RailBudget, RailHardware, RailRecipe
 
 DEFAULT_RECIPE = RailRecipe()
 DEFAULT_BUDGET = RailBudget()
 RAIL_TOP_ABOVE_BED = DEFAULT_RECIPE.sleeper_height_m + float(SECTION[:, 1].max())
+
+
+def rail_frame(xy, recipe):
+    delta = np.diff(xy, axis=0)
+    lengths = np.linalg.norm(delta, axis=1)
+    if np.any(lengths <= 1e-7):
+        return None, "rail_zero_length_segment"
+    if np.linalg.norm(xy[-1] - xy[0]) <= 1e-7:
+        return None, "rail_periodic_join_not_planned"
+    tangent = delta / lengths[:, None]
+    if len(tangent) > 1:
+        cosine = np.einsum("ij,ij->i", tangent[:-1], tangent[1:])
+        if np.any(cosine < np.cos(np.deg2rad(recipe.maximum_turn_deg))):
+            return None, "rail_horizontal_corner"
+    normal = np.c_[-tangent[:, 1], tangent[:, 0]]
+    miter = np.vstack((normal[0], (normal[:-1] + normal[1:]) / 2, normal[-1]))
+    miter[1:-1] /= np.einsum("ij,ij->i", miter[1:-1], normal[:-1])[:, None]
+    outer = (recipe.gauge_m + 0.072) / 2 + 0.075
+    advance = lengths - outer * abs(
+        np.einsum("ij,ij->i", np.diff(miter, axis=0), tangent)
+    )
+    if np.any(advance <= 1e-7):
+        return None, "rail_offset_fold"
+    return (lengths, miter, advance), ""
 
 
 def build_rail_hardware(xy, datum_m, recipe=DEFAULT_RECIPE, budget=DEFAULT_BUDGET):
@@ -20,26 +51,10 @@ def build_rail_hardware(xy, datum_m, recipe=DEFAULT_RECIPE, budget=DEFAULT_BUDGE
         raise ValueError("explicit finite horizontal bed datum required")
     if len(xy) > budget.maximum_stations or 24 * len(xy) > budget.maximum_rail_vertices:
         return None, {"valid": False, "reason": "rail_station_budget"}
-    delta = np.diff(xy, axis=0)
-    lengths = np.linalg.norm(delta, axis=1)
-    if np.any(lengths <= 1e-7):
-        return None, {"valid": False, "reason": "rail_zero_length_segment"}
-    if np.linalg.norm(xy[-1] - xy[0]) <= 1e-7:
-        return None, {"valid": False, "reason": "rail_periodic_join_not_planned"}
-    tangent = delta / lengths[:, None]
-    if len(tangent) > 1:
-        cosine = np.einsum("ij,ij->i", tangent[:-1], tangent[1:])
-        if np.any(cosine < np.cos(np.deg2rad(recipe.maximum_turn_deg))):
-            return None, {"valid": False, "reason": "rail_horizontal_corner"}
-    normal = np.c_[-tangent[:, 1], tangent[:, 0]]
-    miter = np.vstack((normal[0], (normal[:-1] + normal[1:]) / 2, normal[-1]))
-    miter[1:-1] /= np.einsum("ij,ij->i", miter[1:-1], normal[:-1])[:, None]
-    outer = (recipe.gauge_m + 0.072) / 2 + 0.075
-    advance = lengths - outer * abs(
-        np.einsum("ij,ij->i", np.diff(miter, axis=0), tangent)
-    )
-    if np.any(advance <= 1e-7):
-        return None, {"valid": False, "reason": "rail_offset_fold"}
+    frame, reason = rail_frame(xy, recipe)
+    if frame is None:
+        return None, {"valid": False, "reason": reason}
+    lengths, miter, advance = frame
     total = float(lengths.sum())
     if total < recipe.sleeper_width_m:
         return None, {"valid": False, "reason": "rail_span_too_short"}
@@ -51,8 +66,8 @@ def build_rail_hardware(xy, datum_m, recipe=DEFAULT_RECIPE, budget=DEFAULT_BUDGE
     rails = sweep_rails(xy, miter, datum_m, recipe.gauge_m, recipe.sleeper_height_m)
     transforms = sleeper_instances(
         xy,
-        lengths,
-        recipe.sleeper_spacing_m,
+        np.r_[0.0, np.cumsum(lengths)],
+        sleeper_stations(total, recipe.sleeper_spacing_m, recipe.sleeper_width_m),
         (recipe.sleeper_length_m, recipe.sleeper_width_m, recipe.sleeper_height_m),
         datum_m,
     )

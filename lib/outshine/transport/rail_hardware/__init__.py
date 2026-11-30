@@ -4,6 +4,7 @@ from ._build import RAIL_TOP_ABOVE_BED, build_rail_hardware
 from ._geometry import bake_rail_sleepers
 from ._planar import build_planar_rail_hardware, rail_bed_frame
 from ._planar_types import PlanarRailHardware
+from ._sections import rail_hardware_sections
 from ._types import RailBudget, RailHardware, RailRecipe
 
 __all__ = [
@@ -16,4 +17,5 @@ __all__ = [
     "build_planar_rail_hardware",
     "build_rail_hardware",
     "rail_bed_frame",
+    "rail_hardware_sections",
 ]
