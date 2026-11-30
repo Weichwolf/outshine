@@ -92,6 +92,7 @@ from outshine.terrain.volcanic import (
 from outshine.transport.bridge_approach import APPROACH_SEARCH, bridge_approaches
 from outshine.transport.bridges import plan_water_crossings
 from outshine.transport.viaducts import local_viaducts
+from outshine.vegetation import borneo_understory
 from outshine.vegetation.aquatic_plants import (
     REACH_M,
     aquatic_batches,
@@ -796,6 +797,7 @@ class ReferenceScene:
             else None
         )
         self.maquis = sample is not None and sample.ecoregion_id == MEDITERRANEAN_WOODLANDS
+        self.borneo_forest = sample is not None and sample.botanical_region == "BOR"
         self.marsh_month = (
             utc.month if sample is not None and sample.biome_id == MEDITERRANEAN_BIOME
             else None
@@ -1724,14 +1726,27 @@ class ReferenceScene:
                 else None
             )
             maquis = self.maquis_floor_exclusion if self.maquis else None
+            borneo = (
+                partial(borneo_understory.forest_evidence, self.open_cover)
+                if self.borneo_forest
+                else None
+            )
             yield from woodland_cover(
                 self.local["forest floor"],
                 self.source,
                 self.woodland_floor,
                 self.eye,
                 seed,
-                exclude=redwood or birch or summit or maquis,
+                exclude=redwood or birch or summit or maquis or borneo,
             )
+            if borneo is not None:
+                yield from borneo_understory.understory_batches(
+                    self.open_cover,
+                    self.local["forest floor"],
+                    self.woodland_floor,
+                    self.eye,
+                    seed,
+                )
             if birch is not None:
                 yield from birch_field(
                     self.local["forest floor"],

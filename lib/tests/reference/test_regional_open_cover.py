@@ -7,6 +7,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.terrain.native_tracks import native_tracks
+from outshine.vegetation import borneo_understory
 from outshine.vegetation.eurasian_steppe import (
     KAZAKH_STEPPE,
     SELENGE_ORKHON_FOREST_STEPPE,
@@ -30,6 +31,32 @@ def slope(lower, upper):
 
 
 class RegionalOpenCoverTest(unittest.TestCase):
+    def test_borneo_herbs_require_lowland_forest_and_clear_the_path(self):
+        source = SimpleNamespace(
+            lon=0, lat=0, metres=np.array([111319.49, 111132.0]), features=[]
+        )
+        atlas = SimpleNamespace(
+            land_cells=lambda lat, lon: (
+                np.where(lon > 4 / source.metres[0], 30, 10),
+                np.where(lon < 0, 220, 219),
+            )
+        )
+        cover = RegionalOpenCover(atlas, source, datetime(2014, 3, 21, tzinfo=UTC))
+        path = box(-0.9, -8, 0.9, 8)
+        forest = box(-8, -8, 8, 8).difference(path)
+        xy = np.array([[-3, 0], [0, 0], [0.93, 0], [2, 0], [5, 0]])
+        marks = np.zeros((len(xy), 3))
+        with (
+            patch.object(borneo_understory, "tile_sites", return_value=iter(((xy, marks),))),
+            patch.object(borneo_understory, "patch_density", return_value=np.full(2, 0.75)),
+        ):
+            (name, vertices, faces), = borneo_understory.understory_batches(
+                cover, slope(-8, 8), forest, np.array([0, 0, 1.7]), 2083
+            )
+        self.assertEqual(name, "borneo aroid")
+        self.assertEqual(len(faces), len(borneo_understory.aroid()[1]))
+        self.assertTrue(shapely.contains_xy(forest, *vertices[:, :2].T).all())
+
     def test_kazakh_grass_feathers_inside_the_mapped_cover_edge(self):
         source = SimpleNamespace(
             lon=0, lat=0, metres=np.array([120000, 120000]), features=[]
