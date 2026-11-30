@@ -57,12 +57,14 @@ def check_site(task):
     if len(times) != hours:
         raise ValueError(f"{path}: expected {hours} UTC records")
     values = np.empty((hours, 9))
+    bands = np.empty((hours, 3, 4))
     drift_residual = 0.0
     for index in range(hours):
         instant = first + timedelta(hours=index)
         state = series.at(instant)
         cloud = observed_cloud_profile(state, longitude, latitude, (0, 0), 2083)
         bottom, top, threshold, extinction = cloud.layer
+        bands[index] = [band[:4] for band in cloud.bands]
         precipitation = precipitation_veil(
             state.elevation_m,
             cloud_base_km(**state.surface_weather),
@@ -87,6 +89,10 @@ def check_site(task):
 
     if (
         not np.isfinite(values).all()
+        or not np.isfinite(bands).all()
+        or np.any(bands[:, :, 0] >= bands[:, :, 1])
+        or np.any(bands[:, :-1, 1] >= bands[:, 1:, 0])
+        or np.any(bands[:, :, 3] < 0)
         or np.any(values[:, 1] <= 0)
         or np.any(values[:, 3:] < 0)
     ):
@@ -100,6 +106,15 @@ def check_site(task):
         "hourly_samples": hours,
         "max_advection_residual_m": 1000 * drift_residual,
         "cloud_base_km": [float(values[:, 0].min()), float(values[:, 0].max())],
+        "cloud_bands": [
+            {
+                "base_km_range": [float(layer[:, 0].min()), float(layer[:, 0].max())],
+                "top_km_range": [float(layer[:, 1].min()), float(layer[:, 1].max())],
+                "peak_extinction_per_km": float(layer[:, 3].max()),
+                "hours_with_cloud": int(np.count_nonzero(layer[:, 3])),
+            }
+            for layer in bands.transpose(1, 0, 2)
+        ],
         "peak_precipitation_extinction_per_km": float(values[:, 4].max()),
         "peak_rain_mm_h": float(values[:, 5].max()),
         "rain_hours": int(np.count_nonzero(values[:, 5])),

@@ -10,7 +10,12 @@ from outshine.materials.detail_coordinates import METRES_PER_DEGREE, DetailFrame
 from outshine.rendering.image import _needs_sky_archive
 from outshine.rendering.snow import _particle_offsets, ground_snow, visible_snow
 from outshine.weather.air_profile import aerosol_extinction, direct_sun_transmission
-from outshine.weather.cloud_profile import NOISE_PERIOD_KM, observed_cloud_profile
+from outshine.weather.cloud_profile import (
+    NOISE_PERIOD_KM,
+    TIMED_RECIPE_VERSION,
+    cloud_base_km,
+    observed_cloud_profile,
+)
 from outshine.weather.visibility import (
     RAIN_EXTINCTION,
     SNOW_EXTINCTION,
@@ -96,9 +101,56 @@ class WeatherSeriesTest(unittest.TestCase):
             np.remainder(np.array(first.origin_km) - later.origin_km, NOISE_PERIOD_KM),
             drift,
         )
-        self.assertEqual(first.archive_key[0], 3)
+        self.assertEqual(first.archive_key[0], TIMED_RECIPE_VERSION)
         self.assertNotEqual(first.archive_key, later.archive_key)
         self.assertLess(first.layer[0], first.layer[1])
+
+    def test_cajas_cloud_bands_follow_thermodynamic_base_and_vary_independently(self):
+        weather = load_era5_series(TOREADORA)
+        previous, following = (
+            weather.at(datetime.fromisoformat(value))
+            for value in ("2023-08-21T22:00Z", "2023-08-21T23:00Z")
+        )
+        first, last = (
+            observed_cloud_profile(state, -79.22, -2.78, (0, 0), 2083)
+            for state in (previous, following)
+        )
+        self.assertAlmostEqual(
+            first.bands[0].bottom_km, cloud_base_km(**previous.surface_weather)
+        )
+        self.assertAlmostEqual(
+            last.bands[0].bottom_km, cloud_base_km(**following.surface_weather)
+        )
+        self.assertLess(first.bands[0].top_km, first.bands[1].bottom_km)
+        self.assertLess(first.bands[1].top_km, first.bands[2].bottom_km)
+        self.assertEqual(
+            [band[:2] for band in first.bands[1:]],
+            [band[:2] for band in last.bands[1:]],
+        )
+        self.assertGreater(
+            first.bands[0].extinction_per_km, last.bands[0].extinction_per_km
+        )
+        self.assertEqual(first.veil_layer().bottom_km, first.bands[0].bottom_km)
+
+        dry = series(
+            cloud_cover=[0] * 3,
+            cloud_cover_low=[0] * 3,
+            cloud_cover_mid=[0] * 3,
+            cloud_cover_high=[0] * 3,
+        ).at(datetime.fromisoformat("2025-12-31T23:00Z"))
+        profile = observed_cloud_profile(dry, 0, 0, (0, 0), 2083)
+        self.assertEqual([band.extinction_per_km for band in profile.bands], [0] * 3)
+
+    def test_near_total_upper_cloud_creates_only_a_small_unresolved_low_fraction(self):
+        state = series(
+            cloud_cover=[1] * 3,
+            cloud_cover_low=[0] * 3,
+            cloud_cover_mid=[0] * 3,
+            cloud_cover_high=[0.999] * 3,
+        ).at(datetime.fromisoformat("2025-12-31T23:00Z"))
+        profile = observed_cloud_profile(state, 0, 0, (0, 0), 2083)
+        self.assertAlmostEqual(profile.bands[0].extinction_per_km, 0.0055)
+        self.assertEqual(profile.bands[1].extinction_per_km, 0)
 
     def test_public_camera_resolves_timed_weather_before_rendering(self):
         camera = Camera(52, -1, 90)

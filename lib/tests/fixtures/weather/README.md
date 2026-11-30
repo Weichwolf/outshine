@@ -52,14 +52,26 @@ each preceding-hour rain amount at the middle of that hour and interpolates
 the resulting rates. Temperature and dew point differences up to 0.2 °C
 are resolved at saturation when the rounded dew point is higher.
 
-The renderer integrates the interpolated wind and infers one representative
-cloud layer from the reported low, mid and high fractions. The low component
-uses the estimated lifting condensation level. The liquid rain rate sets
+The renderer integrates the interpolated 10 m wind as a common advection
+proxy. The reported low, mid and high fractions drive distinct cloud bands.
+Total cover caps each fraction and contributes any unresolved absolute cover
+to the low band. The low base uses the estimated lifting condensation level
+capped at 2.2 km above the station. The middle and high bases are placed 3
+and 6 km above the station with 1.2 and 0.7 km thickness. These heights and
+the optical densities are model estimates. Cloud bands share the same
+positions across sky radiance, direct transmission and terrain shadows.
+Above each band its shadow contribution clears. Within each band the
+projected optical depth scales with the remaining fraction of its height.
+
+Timed sky archives from recipe 3 require re-export with recipe 4. The new
+spatial solar map stores one transmission channel per height band. The
+prescribed single-layer cloud recipes retain their existing archive format.
+
+The liquid rain rate sets
 optical depth below the cloud base through a Marshall–Palmer drop distribution
 and geometric-optics extinction. A smooth vertical profile distributes the
 rain around the station elevation. Both renderers apply it to the visible
-surface and to the reflected terrain beyond the water. The 10 m wind is a
-transport proxy, and both the vertical structure and local extinction are
+surface and to the reflected terrain beyond the water. Local extinction is
 modeled from the regional receipt.
 [Open-Meteo historical data](https://open-meteo.com/en/docs/historical-weather-api)
 
