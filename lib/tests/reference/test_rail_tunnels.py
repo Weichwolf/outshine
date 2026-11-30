@@ -11,6 +11,7 @@ from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     terrain_triangles,
 )
+from outshine.transport.deck_rail_tunnels import plan_deck_tunnels
 from outshine.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
@@ -39,6 +40,8 @@ from outshine.transport.route_graph import route_graph
 from outshine.transport.shared_rail import fit_rail_bed
 from outshine.transport.surface_rail import plan_surface_rail
 from outshine.transport.tram_rails import RAIL_HEAD_WIDTH_M
+from outshine.transport.viaduct_tracks import ViaductTrack
+from outshine.transport.viaducts import Viaduct
 from outshine.world.mesh import assemble, terrain_grid
 from outshine.world.scene import support_height
 
@@ -47,6 +50,76 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailTunnelTest(unittest.TestCase):
+    def test_subway_bore_keeps_the_bridge_gauge_and_ends_under_cover(self):
+        subway = {"class": "transit", "subclass": "subway", "gauge": "1432"}
+        graph = route_graph(
+            {
+                WEST: layer(
+                    way(
+                        1,
+                        [(44, 64), (64, 64)],
+                        subway | {"brunnel": "bridge", "layer": 2},
+                    ),
+                    way(
+                        2,
+                        [(64, 64), (126, 64)],
+                        subway | {"brunnel": "tunnel", "layer": -1},
+                    ),
+                    extent=128,
+                )
+            }
+        )
+
+        def project(lon, lat):
+            return metric(lon, lat) * 4
+
+        def terrain(xy):
+            return np.clip(xy[:, 0], 0, 40) * 0.5
+
+        extent = shapely.box(-260, -260, 260, 260)
+        footprint = shapely.box(-80, -3, 0, 3)
+        route = shapely.LineString([(-80, 0), (0, 0)])
+        empty = shapely.Polygon()
+        deck = Viaduct(
+            footprint,
+            empty,
+            2,
+            frozenset(),
+            empty,
+            np.zeros(2),
+            np.array([1, 0]),
+            80,
+            0,
+            -0.002,
+            tracks=(ViaductTrack(route, RailRecipe(gauge_m=1.432)),),
+        )
+        vertices, _ = terrain_grid(SimpleNamespace(height=terrain), 260)
+        road = shapely.box(50, -10, 57, 10)
+        [product] = tuple(
+            plan_deck_tunnels(
+                graph, project, (deck,), extent, (road,), (), vertices, terrain
+            )
+        )
+        bore = product.bore
+        self.assertAlmostEqual(bore.points[0, :, 2].min(), BALLAST_DEPTH)
+        self.assertAlmostEqual(bore.clearance, RAIL_BORE_CLEARANCE_M)
+        self.assertTrue(bore.buried_end)
+        self.assertEqual(bore.covered[-1], len(bore.points) - 1)
+        self.assertTrue(bore.openings.disjoint(road))
+        _, xyz, triangles = product.hardware[0]
+        sample = indexed_surface_elevations((xyz, triangles))
+        self.assertTrue(
+            np.isfinite(sample(np.array([[25, (1.432 + 0.072) / 2]]))).all()
+        )
+        sealed = replace(graph, rail_tunnel_joints=())
+        self.assertFalse(
+            tuple(
+                plan_deck_tunnels(
+                    sealed, project, (deck,), extent, (road,), (), vertices, terrain
+                )
+            )
+        )
+
     def test_mapped_profile_keeps_the_same_gauge_through_the_bore_and_open_ends(self):
         scene = self._scene((64,), 8)
         profile = {

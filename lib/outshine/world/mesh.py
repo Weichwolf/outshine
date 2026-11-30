@@ -100,6 +100,7 @@ from outshine.transport.covered_waterways import (
     plan_covered_waterways,
 )
 from outshine.transport.cycleway_approaches import cycleway_approaches
+from outshine.transport.deck_rail_tunnels import plan_deck_tunnels
 from outshine.transport.deck_walk_links import DeckWalkLink, deck_walk_links
 from outshine.transport.elevated_rail import (
     BALLAST_DEPTH,
@@ -1284,6 +1285,16 @@ def ground_surfaces(
         )
         else None
     )
+    rail_cover = (*rail_reservations, *rail_road_reservations, crossing_cuts)
+    rail_occupied = (
+        bodies,
+        crossing_cuts,
+        *(tunnel.footprint for tunnel in tunnels),
+        *(tunnel.bore.footprint for tunnel in meshes.pedestrian_tunnels),
+    )
+    outside_rail_height = getattr(source, "rail_tunnel_height", None) or getattr(
+        source, "covered_height", source.height
+    )
     if (
         rail_courses and graph is not None and graph.portals
     ) or tunnel_context is not None:
@@ -1293,13 +1304,8 @@ def ground_surfaces(
             rail_courses,
             [formation for formation, _ in surface_rails],
             extent,
-            (*rail_reservations, *rail_road_reservations, crossing_cuts),
-            (
-                bodies,
-                crossing_cuts,
-                *(tunnel.footprint for tunnel in tunnels),
-                *(tunnel.bore.footprint for tunnel in meshes.pedestrian_tunnels),
-            ),
+            rail_cover,
+            rail_occupied,
             vertices,
             quads,
             height,
@@ -1310,13 +1316,28 @@ def ground_surfaces(
             tunnels=covered_tunnels,
             overpasses=rail_overpasses,
             context_graph=tunnel_context,
-            outside_height=getattr(source, "rail_tunnel_height", None)
-            or getattr(source, "covered_height", source.height),
+            outside_height=outside_rail_height,
             design_for=rail_design_for,
             portal_enclosures=rail_enclosures,
         )
         for index, bed in revised_beds.items():
             surface_rails[index] = bed
+    if graph is not None and graph.rail_tunnel_joints:
+        meshes.rail_tunnels += tuple(
+            plan_deck_tunnels(
+                graph,
+                source.metric,
+                tuple(deck for deck in viaducts if isinstance(deck, Viaduct)),
+                extent,
+                (*rail_cover, *(formation.footprint for formation, _ in surface_rails)),
+                (
+                    *rail_occupied,
+                    *(tunnel.bore.footprint for tunnel in meshes.rail_tunnels),
+                ),
+                vertices,
+                outside_rail_height,
+            )
+        )
     if meshes.rail_tunnels:
         for tunnel in meshes.rail_tunnels:
             if tunnel.bore.lift is not None:

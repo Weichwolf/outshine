@@ -167,8 +167,10 @@ pins the approach window. [#2219](https://github.com/Weichwolf/outshine/issues/2
 
 Pass `transport_attributes` from the same fixture to retain the 1,432 mm
 gauge and the single-lane private service roads. The Tsing Yi context pins
-the eastern rail window and cross-tile approach. The direct bridge-to-tunnel
-connection still needs both bores and their terrain contacts.
+the eastern rail window and cross-tile approach. Both direct bridge-to-tunnel
+entries inherit their grade and gauge from the bridge and stay lined through
+the first buried stretch. The downstream continuation and station joins are
+unverified. The rail clearance here is a geometric recipe envelope.
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

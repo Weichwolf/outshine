@@ -61,6 +61,7 @@ class TerrainTunnel:
     lift: CoverLift | None = None
     road_widths: tuple = ()
     lining: tuple[int, int] | None = None
+    buried_end: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -392,6 +393,7 @@ def prepare_tunnel(
     rail_floor=False,
     approach_width=None,
     approach_width_limits=None,
+    buried_end=False,
 ):
     bore_start, bore_end = bore_stations
     width_profile = None
@@ -399,6 +401,7 @@ def prepare_tunnel(
         if not 0 < approach_width <= width:
             raise ValueError("Invalid tunnel approach width")
         flare = width / 2
+        end_width = width if buried_end else approach_width
         width_profile = (
             [
                 0,
@@ -413,8 +416,8 @@ def prepare_tunnel(
                 approach_width,
                 width,
                 width,
-                approach_width,
-                approach_width,
+                end_width,
+                end_width,
             ],
         )
     sectioned = route_sections(
@@ -452,8 +455,10 @@ def prepare_tunnel(
     cover_start = max(bore_start, middle - width)
     cover_end = min(bore_end, middle + width)
     must_cover |= (station[1:] > cover_start) & (station[:-1] < cover_end)
+    if buried_end:
+        must_cover |= station[1:] > line.length - 2 * width
     indices = np.flatnonzero(must_cover)
-    if indices[0] == 0 or indices[-1] == len(cells) - 1:
+    if indices[0] == 0 or (not buried_end and indices[-1] == len(cells) - 1):
         return None
     required = np.zeros(len(cells), dtype=bool)
     required[indices[0] : indices[-1] + 1] = True
@@ -932,7 +937,7 @@ def draw_terrain_tunnel(
         wall_panels(meshes, low[~lined_panels], open_wall, reverse=side == 0)
         roof_wall = low[lined_panels] + ceiling
         wall_panels(covered_meshes, low[lined_panels], roof_wall, reverse=side == 0)
-    for station in (first, last):
+    for station in (first,) if tunnel.buried_end else (first, last):
         rim = points[station, np.arange(width - 1)[:, None] + [0, 1]] + ceiling
         bank = rim.copy()
         bank[:, :, 2] = height(rim[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
