@@ -19,6 +19,7 @@ EDGE_STRIPE_M = 0.10
 @dataclass(frozen=True, slots=True)
 class BuriedPlatform:
     stop: int
+    level: str
     start: float
     end: float
     transition: float
@@ -69,6 +70,7 @@ def platform_at_stop(record, axis, project, bed, gauge):
         return None
     return BuriedPlatform(
         stop["id"],
+        tags["level"],
         start,
         end,
         transition,

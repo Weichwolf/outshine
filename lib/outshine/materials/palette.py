@@ -36,6 +36,7 @@ SURFACES = {
     "conductor rail": ((0.33, 0.31, 0.28), 0.36),
     "conductor insulator": ((0.42, 0.37, 0.28), 0.47),
     "station wall panel": ((0.61, 0.649, 0.649), 0.54),
+    "station passage ceiling": ((0.48, 0.51, 0.53), 0.81),
     "station terrazzo": ((0.38, 0.387, 0.374), 0.67),
     "platform nosing": ((0.71, 0.711, 0.666), 0.83),
     "platform tactile": ((0.63, 0.45, 0.052), 0.78),

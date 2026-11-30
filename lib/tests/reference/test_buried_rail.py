@@ -128,12 +128,25 @@ class BuriedRailTest(unittest.TestCase):
             "transition_m": 4,
             "tactile": True,
         }
+        concourse = {
+            "former_edge": {
+                "id": 45,
+                "nodes": [71, 72],
+                "tags": {"railway": "platform_edge", "layer": "-2"},
+            },
+            "nodes": {"71": [-21, -18], "72": [-21, 18]},
+            "level": "-2",
+            "width_m": 4.0,
+            "mouth_width_m": 3.0,
+            "headroom_m": 2.55,
+            "mouth_fractions": [0.25, 0.75],
+        }
         source = SimpleNamespace(
             features=(),
             height=lambda xy: np.zeros(len(xy)),
             metric=metric,
             datum=0,
-            buried_rails=(record | {"platform": profile},),
+            buried_rails=(record | {"platform": profile, "concourse": concourse},),
         )
         world = assemble(source, 25)
         [bore] = world.buried_rails
@@ -160,6 +173,40 @@ class BuriedRailTest(unittest.TestCase):
             rail_height(np.c_[x, np.full_like(x, bore.gauge_m / 2 + 0.036)]),
             bore.bed + RAIL_TOP_ABOVE_BED,
         )
+        self.assertEqual(len(bore.concourse.links), 2)
+        for start, end, _ in bore.concourse.links:
+            a, b = start.mean(axis=0), end.mean(axis=0)
+            route = np.linspace(a + [0, 0.5], b - [0, 0.5], 101)
+            np.testing.assert_allclose(walkway(route), platform.top)
+            ceiling = indexed_surface_elevations(world["station passage ceiling"])
+            np.testing.assert_allclose(ceiling(route[15:]), platform.top + 2.55)
+        vertices, faces = [
+            (xyz, indices)
+            for name, xyz, indices in bore.products
+            if name == "station wall panel"
+        ][-1]
+        walls = vertices[faces]
+        normals = np.cross(walls[:, 1] - walls[:, 0], walls[:, 2] - walls[:, 0])
+        size = np.linalg.norm(normals, axis=1)
+        self.assertGreater(np.count_nonzero(size > 1e-8), 10)
+        step = normals[size > 1e-8, :2] / size[size > 1e-8, None]
+        inside = walls[size > 1e-8, :, :2].mean(axis=1) + step * 1e-5
+        self.assertTrue(shapely.contains_xy(bore.concourse.footprint, *inside.T).all())
+        wall_plan = shapely.convex_hull(shapely.multipoints(walls[:, :, :2]))
+        for start, end, _ in bore.concourse.links:
+            a, b = start.mean(axis=0), end.mean(axis=0)
+            mid = (a + b) / 2
+            cross = np.array([3.0, 0.0])
+            section = shapely.LineString([mid - cross, mid + cross])
+            hits = shapely.get_coordinates(
+                shapely.intersection(section, shapely.union_all(wall_plan))
+            )
+            np.testing.assert_allclose(np.sort(hits[:, 0]), mid[0] + [-1.5, 1.5])
+        self.assertTrue(np.isneginf(walkway([[0, -11]])).all())
+        concourse["level"] = "-3"
+        [no_gallery] = assemble(source, 25).buried_rails
+        self.assertIsNone(no_gallery.concourse)
+        self.assertEqual(no_gallery.platform, platform)
         profile["stop"]["id"] = 8
         [unmarked] = assemble(source, 25).buried_rails
         self.assertIsNone(unmarked.platform)

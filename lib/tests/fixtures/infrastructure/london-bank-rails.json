@@ -186,6 +186,22 @@
         "above_rail_m": 0.725,
         "tactile": true
       },
+      "concourse": {
+        "former_edge": {"id": 310008919, "version": 11, "nodes": [5473273098, 5473273070, 3158794148, 5473273067, 5473273075, 5473273097], "tags": {"fixme": "outdated - need update after Northern line platform improvement", "layer": "-5", "name": "Bank/Monument - Northern Line - Southbound - Platform 3", "naptan:AtcoCode": "9400ZZLUBNK5", "railway": "platform_edge", "ref": "3"}},
+        "nodes": {
+          "5473273098": [51.5125022, -0.0881895],
+          "5473273070": [51.5124529, -0.0881501],
+          "3158794148": [51.5119271, -0.0877302],
+          "5473273067": [51.5117019, -0.0875503],
+          "5473273075": [51.5116486, -0.0875077],
+          "5473273097": [51.5116359, -0.0874975]
+        },
+        "level": "-5",
+        "width_m": 4.0,
+        "mouth_width_m": 3.2,
+        "headroom_m": 2.55,
+        "mouth_fractions": [0.17, 0.31, 0.45, 0.59]
+      },
       "conductors": {"side":"right","outer_offset_m":0.406,"center_top_m":0.038,"outer_top_m":0.075},
       "reference": "https://tfl.gov.uk/cdn/static/cms/documents/bscu-lbc-mansionhouse-heritagestatement.pdf"
     }
