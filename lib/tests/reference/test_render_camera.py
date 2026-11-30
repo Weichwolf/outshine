@@ -5,10 +5,21 @@ from pathlib import Path
 from unittest.mock import patch
 
 from outshine import Camera, render_png
-from outshine.rendering.image import blender_run
+from outshine.rendering.image import _needs_sky_archive, blender_run
 
 
 class RenderCameraTest(unittest.TestCase):
+    def test_clear_glsl_night_gets_the_shared_sky_archive(self):
+        place = {"latitude": 0, "longitude": 0, "weather": "clear"}
+        config = {"utc": "2025-03-20T00:00:00Z"}
+        self.assertTrue(_needs_sky_archive(place, config, "glsl"))
+        self.assertFalse(
+            _needs_sky_archive(place, config | {"airglow_scale": 0.0}, "glsl")
+        )
+        self.assertFalse(
+            _needs_sky_archive(place, {"utc": "2025-03-20T12:00:00Z"}, "glsl")
+        )
+
     def test_geographic_camera_does_not_require_catalog_pins(self):
         camera = Camera(
             -34.6037, -58.3816, 72, height_m=75, above_ground=False, exposure_ev=2.63

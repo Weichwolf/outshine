@@ -328,9 +328,24 @@ moonlight change the surrounding sky radiance and camera contrast.
 
 The optional V-band sky brightness in magnitudes per square arcsecond raises
 the above-horizon radiance to that level where the modeled sky is darker.
-This is a uniform lower bound for the camera sky and surface illumination.
-Re-export older cloudy skies to add angular transmission. Unresolved Milky Way
-light and airglow need separate models. [NASA solar photometry](https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html?level=1)
+The floor is evaluated after airglow. Re-export older cloudy skies to add
+angular transmission for stars and airglow.
+[NASA solar photometry](https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html?level=1)
+
+The reference airglow is a thin, azimuthally uniform shell at 87 km. Its
+zenith level reproduces the GAMBONS V-band mean for a clear observer at 1 km.
+Linear RGB comes from the PALACE test spectrum for a zenith view at 100 sfu,
+integrated against the CIE 1931 observer after converting photons to power.
+The reference removes its own approximation to the 2,640 m clear-air zenith
+attenuation from the tint. The shell contribution is weighted smoothly from
+zero at solar elevation −6° to full at −18°. Its slant path and directional
+air and cloud extinction affect the visible sky, ambient light and water
+reflections. The default strength gives a representative natural background.
+Airglow bands, variation with solar activity, cloud scattering into the line
+of sight, unresolved Milky Way light and zodiacal light remain open.
+[GAMBONS §6 and Table 4](https://doi.org/10.1093/mnras/staa4005) ·
+[PALACE spectrum](https://doi.org/10.5281/zenodo.14064022) ·
+[CIE 1931 observer](https://cie.co.at/datatable/cie-1931-colour-matching-functions-2-degree-observer)
 
 The [Belfort Orion case](orion-belfort-2013.json) pins the photograph, GPS time,
 clear-sky weather evidence and camera fitted to four stars. The source is a

@@ -83,11 +83,10 @@ from outshine.rendering.pavement_rain import (
     rain_surfaces,
 )
 from outshine.rendering.sky_environment import (
-    apply_sky_brightness_floor,
     cloud_veil_radiance,
     environment_path,
     load_environment,
-    sky_brightness_radiance,
+    scene_sky_radiance,
 )
 from outshine.rendering.snow import (
     SNOW_COLOUR,
@@ -906,12 +905,7 @@ def render(place, config, args):
         if sky_path is not None
         else None
     )
-    sky_floor = sky_brightness_radiance(config.get("sky_brightness_mag_arcsec2"))
-    radiance = (
-        apply_sky_brightness_floor(environment.radiance, sky_floor)
-        if environment is not None
-        else None
-    )
+    radiance = scene_sky_radiance(environment, world, config) if environment else None
     if radiance is not None and light_scale != 1.0:
         radiance = radiance * light_scale
     sun_energy = sun.data.energy
