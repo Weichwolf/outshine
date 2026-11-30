@@ -6,7 +6,7 @@ import shapely
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import at_grade_routes, indexed_surface_elevations
-from outshine.transport.bridge_banks import approach_banks, bank_rim
+from outshine.transport.bridge_banks import approach_banks, bank_rim, fit_approach_bank
 from outshine.transport.bridge_passages import (
     CLEARANCE_M,
     FLOOR_ABOVE_WATER_M,
@@ -125,6 +125,31 @@ class BridgePassageTest(unittest.TestCase):
         np.testing.assert_allclose(z[-2:], -2.0)
         np.testing.assert_allclose(support_height(world["road"], (0, -5)), -2.0)
         self.assertGreater(support_height(world["rail ballast"], (0, 0)).min(), -0.2)
+
+    def test_rail_bank_preserves_the_toe_when_the_full_rise_is_infeasible(self):
+        terrain = lambda xy: np.zeros(len(xy))
+        vertices, quads = terrain_grid(SimpleNamespace(height=terrain), 20)
+        ground = GroundSections(vertices, quads, terrain, ())
+        formation = box(-10, -1, 10, 1)
+        mesh = Mesh(
+            np.c_[np.asarray(formation.exterior.coords[:4]), np.full(4, 2.0)],
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        rail = RailFormation(
+            formation, np.array([[-10, 0], [10, 0]]), SurfaceSampler(mesh)
+        )
+        bank = fit_approach_bank(
+            rail,
+            ground,
+            box(-10, 1, 10, 2.5),
+            LineString([(-10, 1), (10, 1)]),
+            allow_fill=True,
+        )
+        self.assertIsNotNone(bank)
+        rim, toe = bank.surface.partition_heights([[0, 1], [0, 2.5]])
+        self.assertGreater(rim, 0.9)
+        self.assertLessEqual(rim, 1.5 * 0.75 + 1e-6)
+        self.assertAlmostEqual(toe, 0.0, places=6)
 
     def test_soffit_recess_opens_both_faces_of_an_oblique_deck(self):
         polygon = Polygon(

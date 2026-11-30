@@ -161,20 +161,24 @@ def approach_bands(path, ground, occupied):
 def fit_approach_bank(path, ground, footprint, contact, *, allow_fill=False):
     exterior = footprint.boundary.difference(contact, grid_size=1e-6)
     breaks = shapely.get_parts(shapely.intersection(path.breaks, footprint))
+    breaks = np.r_[
+        ground.breaks_in(footprint), breaks[shapely.get_type_id(breaks) == 1]
+    ]
+    spacing = 0.5
+    if allow_fill:
+        spacing = np.clip(footprint.area / (4 * contact.length), 0.5, 2.0)
+        breaks = breaks[shapely.dwithin(breaks, footprint.boundary, 2e-6)]
     mesh = patch_mesh(
         footprint,
         ground.heights,
         ground.lattice_origin,
-        0.5,
-        breaks=(
-            *ground.breaks_in(footprint),
-            *breaks[shapely.get_type_id(breaks) == 1],
-        ),
+        spacing,
+        breaks=breaks,
     )
     xy = mesh.vertices[:, :2]
     sites = shapely.points(xy)
     boundary = shapely.dwithin(sites, footprint.boundary, 2e-6)
-    rim = shapely.dwithin(sites, contact, 2e-6)
+    rim = boundary & shapely.dwithin(sites, contact, 2e-6)
     taper = END_TAPER_M
     if allow_fill:
         edge_z = path.surface.partition_heights(xy[rim])
@@ -193,11 +197,24 @@ def fit_approach_bank(path, ground, footprint, contact, *, allow_fill=False):
     heights = seed.heights(mesh.vertices)
     heights[boundary] = mesh.vertices[boundary, 2]
     heights[rim] = approach_rim(seed, mesh.vertices[rim])
+    flexible = rim & allow_fill
+    ranges = {
+        i: (min(ground_z, target_z), max(ground_z, target_z))
+        for i, ground_z, target_z in zip(
+            np.flatnonzero(flexible),
+            mesh.vertices[flexible, 2],
+            heights[flexible],
+            strict=True,
+        )
+    }
+    fixed = boundary & ~flexible
     axes = np.broadcast_to(np.eye(2) / APPROACH_BANK_GRADE, (len(mesh.triangles), 2, 2))
     fitted = fit_surface_heights(
         Mesh(np.c_[xy, heights], mesh.triangles),
         axes,
-        fixed=dict(zip(np.flatnonzero(boundary), heights[boundary], strict=True)),
+        fixed=dict(zip(np.flatnonzero(fixed), heights[fixed], strict=True)),
+        ranges=ranges,
+        area_weighted=allow_fill,
         budget=HeightBudget(time_limit_s=0.5),
     ).mesh
     if fitted is not None:
