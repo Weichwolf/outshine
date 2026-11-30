@@ -1,0 +1,148 @@
+"""Partition rain-exposed pavement and compute its material response."""
+
+from itertools import groupby
+from math import expm1
+from operator import itemgetter
+
+import numpy as np
+import shapely
+
+from outshine.terrain.ground_surface import project_triangles, terrain_triangles
+from outshine.transport.passage_pavement import triangle_weights
+
+PAVEMENT_DRY = (1.0, 0.0)
+PAVEMENT_BASE = "outshine pavement base"
+PAVEMENT_ALBEDO = "outshine pavement albedo factor"
+WET_ROUGHNESS = 0.24
+RAIN_SCALE_MM_H = 2.0
+SHELTER_SEPARATION_M = 0.04
+_PAVEMENT_DARKENING = {"road": 0.48, "pavement paint": 0.22}
+_SHELTER_MATERIALS = frozenset({"road", "bridge deck", "roof", "roof tile"})
+
+
+def _faces(vertices, faces):
+    points = np.asarray(vertices)
+    indices = np.asarray(faces)
+    if indices.ndim != 2 or not indices.size:
+        return np.empty((0, 3, 3))
+    return points[terrain_triangles(indices) if indices.shape[1] == 4 else indices]
+
+
+def _height(triangles, points):
+    return np.einsum(
+        "ij,ij->i", triangle_weights(triangles[:, :, :2], points), triangles[:, :, 2]
+    )
+
+
+def _roofs(local):
+    xyz = np.concatenate(
+        [_faces(*value) for name, value in local.items() if name in _SHELTER_MATERIALS],
+        axis=0,
+    )
+    triangles = shapely.polygons(xyz[:, :, :2])
+    supported = shapely.area(triangles) > 1e-9
+    return shapely.STRtree(triangles[supported]), xyz[supported]
+
+
+def _above(cell, signs):
+    coordinates = shapely.get_coordinates(cell)[:-1]
+    kept = []
+    for i, point in enumerate(coordinates):
+        before, after = signs[i - 1], signs[i]
+        if before * after < 0:
+            previous = coordinates[i - 1]
+            kept.append(previous + (point - previous) * before / (before - after))
+        if after >= 0:
+            kept.append(point)
+    return shapely.Polygon(kept) if len(kept) >= 3 else shapely.Polygon()
+
+
+def _covers(faces, triangles, index, overhead):
+    road, roof = index.query(faces, predicate="intersects")
+    if not len(road):
+        return {}
+    candidates = shapely.intersection(faces[road], index.geometries[roof])
+    valid = shapely.area(candidates) > 1e-9
+    road, roof, candidates = road[valid], roof[valid], candidates[valid]
+    if not len(road):
+        return {}
+    points, owner = shapely.get_coordinates(candidates, return_index=True)
+    signs = (
+        _height(overhead[roof[owner]], points)
+        - _height(triangles[road[owner]], points)
+        - SHELTER_SEPARATION_M
+    )
+    low = np.full(len(road), np.inf)
+    high = np.full(len(road), -np.inf)
+    np.minimum.at(low, owner, signs)
+    np.maximum.at(high, owner, signs)
+    edges = np.r_[0, np.cumsum(np.bincount(owner, minlength=len(road)))]
+    for cell in np.flatnonzero((low < 0) & (high > 0)):
+        candidates[cell] = _above(
+            candidates[cell], signs[edges[cell] : edges[cell + 1] - 1]
+        )
+    sheltered = high > 0
+    return {
+        face: shapely.union_all([cell for _, cell in cover])
+        for face, cover in groupby(
+            sorted(
+                zip(road[sheltered], candidates[sheltered], strict=True),
+                key=itemgetter(0),
+            ),
+            key=itemgetter(0),
+        )
+    }
+
+
+def _pieces(geometries, triangles):
+    values, parents = shapely.get_parts(geometries, return_index=True)
+    areas = shapely.get_type_id(values) == shapely.GeometryType.POLYGON
+    return project_triangles(values[areas], triangles[parents[areas]])
+
+
+def _partition(vertices, indices, index, overhead):
+    indices = np.asarray(indices)
+    if indices.shape[1] == 4:
+        indices = terrain_triangles(indices)
+    triangles = _faces(vertices, indices)
+    faces = shapely.polygons(triangles[:, :, :2])
+    covered = _covers(faces, triangles, index, overhead)
+    if not covered:
+        yield vertices, indices, True
+        return
+    affected = np.fromiter(covered, dtype=int)
+    preserved = np.ones(len(faces), dtype=bool)
+    preserved[affected] = False
+    if preserved.any():
+        yield vertices, indices[preserved], True
+    under = np.asarray(list(covered.values()))
+    for cells, exposed in (
+        (under, False),
+        (shapely.difference(faces[affected], under), True),
+    ):
+        new_vertices, new_faces = _pieces(cells, triangles[affected])
+        if len(new_faces):
+            yield new_vertices, new_faces, exposed
+
+
+def rain_surfaces(surfaces, local, weather):
+    rain = max(0.0, weather.rain_mm_h) if weather is not None else 0.0
+    wetness = -expm1(-rain / RAIN_SCALE_MM_H)
+    shelter = None
+    for name, vertices, faces in surfaces:
+        if not wetness or name not in _PAVEMENT_DARKENING or not len(faces):
+            yield name, vertices, faces, PAVEMENT_DRY
+            continue
+        material = (1 - _PAVEMENT_DARKENING[name] * wetness, wetness)
+        if shelter is None:
+            shelter = (
+                _roofs(local)
+                if _SHELTER_MATERIALS.intersection(local)
+                else (None, None)
+            )
+        index, overhead = shelter
+        if index is None:
+            yield name, vertices, faces, material
+            continue
+        for points, indices, exposed in _partition(vertices, faces, index, overhead):
+            yield name, points, indices, material if exposed else PAVEMENT_DRY
