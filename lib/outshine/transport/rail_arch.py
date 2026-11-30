@@ -22,6 +22,14 @@ class RailArch:
     length: float
     lateral: np.ndarray
 
+    @property
+    def rib_depth(self):
+        return float(np.clip(self.length / 100, 0.45, 1.4))
+
+    @property
+    def height(self):
+        return float(self.ribs[..., 2].max()) + self.rib_depth / 2
+
 
 def arch_bearings(spine, water, stations):
     contact = spine.intersection(water)
@@ -83,11 +91,10 @@ def draw_rail_arch(meshes, arch, elevation, overhead):
     ribs = arch.ribs + [0, 0, elevation]
     lateral = np.r_[arch.lateral, 0.0]
     vertical = np.array([0.0, 0.0, 1.0])
-    rib_depth = np.clip(arch.length / 100, 0.45, 1.4)
     for rib in ribs:
         for a, b in pairwise(rib):
             rectangular_member(
-                meshes, a, b, lateral, RIB_WIDTH_M, rib_depth, "bridge metal"
+                meshes, a, b, lateral, RIB_WIDTH_M, arch.rib_depth, "bridge metal"
             )
         for anchor in rib[1:-1]:
             foot = np.r_[anchor[:2], elevation]

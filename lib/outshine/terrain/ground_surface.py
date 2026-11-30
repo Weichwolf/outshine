@@ -246,7 +246,9 @@ def at_grade_routes(
         "sidewalk": paths.difference(paving),
         "paving": paving,
         "unpaved path": unpaved.difference(hard_paths),
-        "unpaved road": unpaved_roads.difference(reserved.union(roads)),
+        "unpaved road": unpaved_roads
+        if unpaved_roads.is_empty
+        else unpaved_roads.difference(reserved.union(roads)),
     }
 
 
