@@ -195,7 +195,10 @@ fits six 3 m lanes within its 18 m carriageway recipe. Pack the southern
 carriageways jointly between the shared paths. The northbound arms
 contribute one and two lanes, and the southbound approach has three.
 Fit the roadway heights along the resulting lane axes and project paint
-onto those surfaces. The ground network beyond the approach ties and
+onto those surfaces. Match the three ground ties to the mapped lane
+counts with the trunk-road recipe of 3 m per lane: 3, 6 and 9 m. Use
+the same widths in ground paving, grade fits and clearance checks.
+The ground network beyond the approach ties and
 accessibility of the eastern footway transition remain open.
 [Northbound source way](https://www.openstreetmap.org/way/575920451/history/11)
 · [Southbound source way](https://www.openstreetmap.org/way/1154158840/history/6)

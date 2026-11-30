@@ -20,6 +20,7 @@ ROAD_WIDTH = {
     "track": 2.5,
     "path": 1.8,
 }
+MARKED_GROUND_LANE_WIDTH_M = {"motorway": 3.75, "trunk": 3.0}
 CARRIAGEWAY_MATERIALS = ("road", "unpaved road")
 ROUTE_MATERIALS = ("road", "sidewalk", "paving", "unpaved path", "unpaved road")
 SOIL_MATERIALS = ("ground", "forest floor", "grass", "meadow")
@@ -60,6 +61,24 @@ def route_area(geom, width):
     return shapely.make_valid(geom)
 
 
+def mapped_lane_count(props):
+    value = str(props.get("lanes", ""))
+    return int(value) if value.isdecimal() else 0
+
+
+def marked_ground_carriageway_width(props):
+    lane_width = MARKED_GROUND_LANE_WIDTH_M.get(route_class(props))
+    if (
+        lane_width is None
+        or props.get("layer", 0) != 0
+        or props.get("brunnel") not in (None, "", "ford")
+        or props.get("oneway") not in (1, -1, "yes", "1", "-1")
+    ):
+        return None
+    count = mapped_lane_count(props)
+    return lane_width * count if count else None
+
+
 def at_grade_width(props):
     structure = props.get("brunnel")
     if (
@@ -67,7 +86,9 @@ def at_grade_width(props):
         and (not structure or structure == "ford")
         and props.get("layer", 0) == 0
     ):
-        return ROAD_WIDTH.get(route_class(props))
+        return marked_ground_carriageway_width(props) or ROAD_WIDTH.get(
+            route_class(props)
+        )
     return None
 
 

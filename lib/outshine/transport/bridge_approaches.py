@@ -3,13 +3,17 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from functools import cache
-from itertools import groupby, pairwise
+from itertools import groupby, islice, pairwise
 
 import numpy as np
 import shapely
 from shapely.ops import substring
 
-from outshine.terrain.ground_surface import ROAD_WIDTH
+from outshine.terrain.ground_surface import (
+    ROAD_WIDTH,
+    mapped_lane_count,
+    marked_ground_carriageway_width,
+)
 
 from .passage_pavement import MAXIMUM_GRADE
 from .road_grades import GRADE_LIMITS, carriageway_width
@@ -25,6 +29,7 @@ class BridgeApproach:
     entry: bool
     exit: bool
     junction: tuple["GroundRoadArm", ...] = ()
+    marked_road: "GroundRoadArm | None" = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,9 +165,29 @@ def mapped_approaches(graph, project, *, mode="motor"):
                 else ()
             )
             result[layer, tuple(np.round(xy[0], 6))] = BridgeApproach(
-                xy, enter, exit, arms
+                xy, enter, exit, arms, _marked_ground_arm(points, xy, road_tags)
             )
     return result
+
+
+def _marked_ground_arm(nodes, points, road_tags):
+    if road_tags is None:
+        return None
+    tags = road_tags.get(tuple(nodes[:2]), {})
+    width = marked_ground_carriageway_width(tags)
+    if width is None:
+        return None
+    grade = GRADE_LIMITS[tags["class"]]
+    stop = 2
+    for edge in islice(pairwise(nodes), 1, None):
+        tags = road_tags.get(edge, {})
+        if (
+            marked_ground_carriageway_width(tags) != width
+            or GRADE_LIMITS[tags["class"]] != grade
+        ):
+            break
+        stop += 1
+    return GroundRoadArm(shapely.LineString(points[:stop]), width, grade)
 
 
 def _ground_junction(node, explored, spokes, road_tags, project):
@@ -330,8 +355,7 @@ def _bridge_movements(graph, mode, path_edges=None):
 
 def _mapped_lane_sections(nodes, position, tags):
     def lane_count(edge):
-        raw = str(tags.get(edge, {}).get("lanes", ""))
-        return int(raw) if raw.isdecimal() else 0
+        return mapped_lane_count(tags.get(edge, {}))
 
     edges = [(a, b) for a, b in pairwise(nodes) if a.point != b.point]
     for count, run in groupby(edges, key=lane_count):

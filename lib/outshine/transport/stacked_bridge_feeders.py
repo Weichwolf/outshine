@@ -480,6 +480,21 @@ def _packed_layout(deck, group, strip):
     return replace(layout, footprint=footprint, seam=seam)
 
 
+def _match_ground_carriageway(feeder):
+    ground = feeder.ground
+    marked = ground.marked_road
+    if marked is None:
+        return feeder
+    points = np.asarray(marked.axis.coords)
+    junction = ground.junction if len(points) == len(ground.points) else ()
+    return replace(
+        feeder,
+        ground=replace(ground, points=points, junction=junction),
+        width=marked.width,
+        grade=min(feeder.grade, marked.grade),
+    )
+
+
 def _fit_packed_carriageways(
     source, crossing, deck, roads, walks, grid, occupied, buildings
 ):
@@ -498,7 +513,8 @@ def _fit_packed_carriageways(
     fitted = {}
     reserve = shapely.union_all([occupied, *walking])
     for group, ribbon in zip(roads, packed, strict=True):
-        layout = _packed_layout(deck, group, ribbon.area)
+        grounded = tuple(_match_ground_carriageway(feeder) for feeder in group)
+        layout = _packed_layout(deck, grounded, ribbon.area)
         if layout is None or layout.footprint.intersection(reserve).area > 1e-6:
             return {}
         lane_axes = tuple(
@@ -511,7 +527,7 @@ def _fit_packed_carriageways(
             source,
             deck,
             None,
-            group,
+            grounded,
             *grid,
             building_volumes=buildings,
             layout=layout,
