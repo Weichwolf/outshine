@@ -7,7 +7,10 @@ from pathlib import Path
 import numpy as np
 import shapely
 from outshine.geometry.clearance_cut import ClearanceCut
-from outshine.terrain.ground_surface import project_triangles
+from outshine.terrain.ground_surface import (
+    indexed_surface_elevations,
+    project_triangles,
+)
 from outshine.transport.bridgehead_fit import plan_water_bridgeheads
 from outshine.transport.bridges import plan_water_crossings
 from outshine.transport.road_bridge_networks import face_height, surface_overlay
@@ -87,6 +90,24 @@ def _verify_clearance(world, floor, footprint, clearance):
             raise ValueError(f"{material!r} obstructs the {clearance:g} m opening")
 
 
+def _verify_treads(world, extent, walk):
+    treads = tuple(
+        (stair.sections[:-1].mean(axis=1) + stair.sections[1:].mean(axis=1)) / 2
+        for stair in walk.stairs
+    )
+    for xy, stair in zip(treads, walk.stairs, strict=True):
+        visible = shapely.intersects_xy(extent, *xy.T)
+        if not visible.any():
+            continue
+        floor = indexed_surface_elevations(
+            tuple(np.asarray(a) for a in world[stair.material])
+        )
+        if not np.allclose(
+            floor(xy[visible]), stair.heights[visible], atol=2e-6, rtol=0
+        ):
+            raise ValueError("the assembled world has a missing or obstructed tread")
+
+
 def replay(source_cache, *, assembled=False, radius=None):
     source, radius, crossing, expected = load_case(source_cache, radius=radius)
     extent = shapely.box(-radius, -radius, radius, radius)
@@ -104,6 +125,18 @@ def replay(source_cache, *, assembled=False, radius=None):
         print(
             f"{bank}: {len(plan.piers)} piers, {len(plan.cut.soil.triangles)} soil faces"
         )
+        if bank == "east" and not plan.walks:
+            raise ValueError("the pinned eastern footway lost its stair connection")
+        for walk in plan.walks:
+            if assembled:
+                _verify_treads(world, extent, walk)
+            rises = np.concatenate(
+                [abs(np.diff(stair.heights)) for stair in walk.stairs]
+            )
+            print(
+                f"  pedestrian access: {len(walk.stairs)} flights, "
+                f"maximum riser {rises.max():.3f} m"
+            )
         for opening in plan.openings:
             high, low = plan.surfaces[opening.upper], plan.surfaces[opening.lower]
             xy, a, b = surface_overlay(high, low, opening.footprint)
