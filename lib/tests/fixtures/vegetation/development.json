@@ -566,6 +566,44 @@
       "walk": "Weedon-Footpath"
     },
     {
+      "id": "nz-lake-rotoiti-kerr-bay",
+      "continent": "Oceania",
+      "stratum": "Southern red beech, wet forest floor and managed glacial lake shore",
+      "latitude": -41.806822888,
+      "longitude": 172.847897846,
+      "partition": "development",
+      "capture": "development/lake-rotoiti.json",
+      "views": ["Rotoiti-Forest", "Rotoiti-KerrBay", "Rotoiti-KerrAbove", "Rotoiti-KerrBelow"],
+      "walk": "Rotoiti-BellbirdWalk",
+      "reference_photos": [
+        {
+          "date": "2010-05-19",
+          "url": "https://commons.wikimedia.org/wiki/File:View_of_Lake_Rotoiti_from_Kerr_Bay_in_St_Arnaud_(4671533263).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/51/View_of_Lake_Rotoiti_from_Kerr_Bay_in_St_Arnaud_%284671533263%29.jpg",
+          "sha256": "e76142c03d0f3099e58d5fd259ce7a6ecd1ee65d5570c62c345ea3d595357907",
+          "author": "edwin.11",
+          "license": "CC BY 2.0",
+          "use": "Compare the uninterrupted forest below the ridge and the calm late-autumn water with low mist at Kerr Bay.",
+          "camera": {"latitude": -41.806989, "longitude": 172.846892}
+        }
+      ],
+      "habitat_references": [
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/nelson-tasman/places/nelson-lakes-national-park/things-to-do/tracks/lake-rotoiti-kerr-bay-walks/",
+        "https://www.envirolink.govt.nz/assets/Envirolink/2101-TSDC170-Risk-assessment-for-the-development-of-mucilage-events-lake-snow-in-Lakes-Rotoiti-and-Rotoroa-Tasman-District.pdf"
+      ],
+      "checks": [
+        "Compare southern beech stems, fine foliage and the moist understory against the DOC trail photograph. Check the 7.2 m walk on the solved path.",
+        "Inspect exposed litter, root relief and compacted tread from walking height. Track their structure across the path shoulder and through the walk.",
+        "Compare the forested shore and ridge silhouette at Kerr Bay against the dated photograph.",
+        "Inspect the shared shallow bed and the water-air interface at the paired Kerr Bay station. Record visible bed relief as an inference until local observations are available. Use the measured open-water Secchi mean as a clarity prior."
+      ],
+      "evidence_gaps": [
+        "The DOC trail photograph has no capture date or geotag. The camera follows the mapped footpath near Bellbird Walk. The trail and shallow bed views use local midday and explicit exposure compensation for material inspection.",
+        "The bay camera uses the solved ground at the photo geotag. The photographed jetty deck lacks a resolved support at this station. Heading, morning capture time and wind are inferred. Mist in the reference is a separate weather comparison.",
+        "The 2020–2021 basin mean represents open water. The paired cameras use an inferred bed and fitted water level. Littoral vegetation and the local bed need underwater observations."
+      ]
+    },
+    {
       "id": "nz-wellington-zealandia-karori",
       "continent": "Oceania",
       "stratum": "Restored temperate valley forest at an urban reservoir and maintained paths",
