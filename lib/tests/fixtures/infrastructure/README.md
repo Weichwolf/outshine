@@ -58,6 +58,15 @@ joins, the submerged paved width and the independent river surface.
 The Otira `contexts` entry supplies pinned sources up to both rail portals for
 the two existing development crops. It adds no new acceptance sites.
 
+[`central-park-glade-arch.json`](central-park-glade-arch.json) supplies
+`masonry_vaults` for the upper path identified in OSM. The documented 29 ft 6 in
+span, 50 ft 7 in covered length and 10 ft crown convert to 8.9916, 15.4178 and
+3.048 metres. Generate the sandstone portals, balustrades and brick vault from
+those inputs. Fit the two lower grades to the pinned surface paths. Arch curvature,
+stone sections and approach elevations are recipe choices.
+[Central Park Conservancy](https://www.centralparknyc.org/locations/glade-arch) ·
+[Greensward Foundation and Municipal Archives drawings](https://www.echonyc.com/~parks/books/bridges21.html)
+
 [`chicago-union-levels.json`](chicago-union-levels.json) supplements
 `na-chicago-union-2` with original OSM way revisions and shared nodes. The
 pinned tile groups 70 corridor fragments under one feature ID, with no floor

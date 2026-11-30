@@ -364,6 +364,7 @@ class ReferenceScene:
             suspension_designs=config.get("suspension_designs", ()),
             transport_attributes=config.get("transport_attributes", ()),
             water_bridge_profiles=config.get("water_bridge_profiles", ()),
+            masonry_vaults=config.get("masonry_vaults", ()),
         )
         domain = shapely.box(-250, -250, 250, 250)
         self.viaducts = local_viaducts(

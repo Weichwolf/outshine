@@ -23,6 +23,7 @@ from outshine.transport.bridge_approaches import (
     mapped_bridge_feeders,
     mapped_bridge_ramps,
 )
+from outshine.transport.masonry_vaults import masonry_vaults_by_way
 from outshine.transport.rail_design import (
     default_rail_design,
     index_rail_designs,
@@ -93,6 +94,7 @@ class LocalScene:
         suspension_designs=(),
         transport_attributes=(),
         water_bridge_profiles=(),
+        masonry_vaults=(),
     ):
         self.lat, self.lon = place["latitude"], place["longitude"]
         self.metres = metres_at(self.lat)
@@ -107,6 +109,7 @@ class LocalScene:
         self.water_bridge_profiles = water_bridge_profiles_by_outline(
             water_bridge_profiles
         )
+        self.masonry_vaults = masonry_vaults_by_way(masonry_vaults)
         self._transport_attributes = transport_attributes_by_id(transport_attributes)
         self._tunnel_receipts = {}
         self.detail_receipts = terrain_detail_sources(detail_tiles, Path(cache), pins)
@@ -439,7 +442,14 @@ class LocalScene:
                 geom = shapely.transform(shape(feature["geometry"]), local)
                 tags = feature["properties"]
                 preserves_id = name in {"water", "waterway"} or (
-                    name == "transportation" and tags.get("class") == "bridge"
+                    name == "transportation"
+                    and (
+                        tags.get("class") == "bridge"
+                        or (
+                            tags.get("class") == "path"
+                            and tags.get("brunnel") == "bridge"
+                        )
+                    )
                 )
                 if preserves_id and "id" not in tags and feature.get("id"):
                     tags = tags | {"id": feature["id"]}
