@@ -59,7 +59,7 @@ from outshine.vegetation.redwood import redwood_sites
 from outshine.vegetation.regional_canopy import crown_reach, rooted_crowns
 from outshine.vegetation.river_park_trees import riverside_verges, verge_tree_sites
 from outshine.vegetation.woodland import habitat
-from outshine.vegetation.woodland_sites import MIN_STEM_SPACING_M, mature_stand
+from outshine.vegetation.woodland_sites import mature_stand
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
 from outshine.water.water_surface import clipped_water
 from outshine.world.mesh import Meshes, shore_walls, terrain_grid, terrain_height
@@ -87,6 +87,14 @@ class RegionalStands:
     birches: tuple[np.ndarray, np.ndarray] | None = None
     camelthorns: tuple[CamelthornStand, ...] = ()
     eucalypts: tuple[np.ndarray, np.ndarray] | None = None
+
+
+@dataclass(frozen=True)
+class StandSources:
+    reach: float
+    extent: shapely.Geometry
+    receipts: list
+    features: list
 
 
 REGIONAL_LAND = (
@@ -371,6 +379,7 @@ def tile_surface(
     *,
     water_plan,
     local_shore=None,
+    woodland_prior=None,
 ):
     nw, se = tile_rect(source, receipt["tile"])
     tile = box(nw[0], se[1], se[0], nw[1])
@@ -393,6 +402,10 @@ def tile_surface(
     iy = np.clip(np.searchsorted(-y, -yc) - 1, 0, size - 1)
     land = land[np.ix_(iy, ix)]
     height = height[np.ix_(iy, ix)]
+    if woodland_prior is not None and woodland_prior.intersects(tile):
+        available = land == REGIONAL_CODES["regional soil"]
+        selected = shapely.contains_xy(woodland_prior, xc[None, :], yc[:, None])
+        land[available & selected] = REGIONAL_CODES["regional wood"]
     gx, gy = np.meshgrid(xx, yy)
     xy = np.stack((gx, gy), axis=-1)
     lon, lat = (xy / source.metres + [source.lon, source.lat]).T
@@ -646,21 +659,7 @@ def regional_transport(
     )
 
 
-def regional_stands(
-    source,
-    transport,
-    focal,
-    radius,
-    seed,
-    *,
-    exclude=None,
-    redwood=None,
-    mangrove_atlas=None,
-    birch=None,
-    dry_pan=None,
-    eucalypt_atlas=None,
-):
-    reach = max(radius, crown_reach(focal)) + MIN_STEM_SPACING_M
+def stand_sources(source, transport, reach, dry_pan=None):
     extent = box(-reach, -reach, reach, reach)
     if dry_pan is not None and dry_pan.standing_dead:
         extent = extent.union(dry_pan.footprint)
@@ -670,7 +669,7 @@ def regional_stands(
         for row in (*source.receipts, *transport.receipts)
         if row["kind"] == "vector" and not row.get("missing")
     }
-    layers = ("landcover", "building", "water", "transportation")
+    layers = (*COVER_LAYERS, "building", "water", "transportation")
     receipts, features = [], []
     for tile, receipt in sources.items():
         nw, se = tile_rect(source, tile)
@@ -685,7 +684,25 @@ def regional_stands(
             for layer, geometry, tags in source.metric_features(receipt, layers, data)
             if extent.intersects(geometry)
         )
-    domain = habitat(source, features=features)
+    return StandSources(reach, extent, receipts, features)
+
+
+def regional_stands(
+    source,
+    seed,
+    inputs,
+    *,
+    exclude=None,
+    redwood=None,
+    mangrove_atlas=None,
+    birch=None,
+    dry_pan=None,
+    eucalypt_atlas=None,
+    woodland_prior=None,
+):
+    reach, extent = inputs.reach, inputs.extent
+    receipts, features = inputs.receipts, inputs.features
+    domain = habitat(source, features=features, woodland_prior=woodland_prior)
     woodland = mature_stand(source, domain, reach, seed, receipts)
     redwoods = None
     if redwood is not None:
@@ -762,6 +779,7 @@ def regional_meshes(
     stands=None,
     redcedar=None,
     borneo=None,
+    woodland_prior=None,
 ):
     boundary = box(-radius, -radius, radius, radius).boundary
     align_seam = any(
@@ -794,6 +812,7 @@ def regional_meshes(
                 transport.crossings,
                 water_plan=water_plan,
                 local_shore=local_shore,
+                woodland_prior=woodland_prior,
             )
             if crown_sites is not None and stands.camelthorns:
                 crown_sites.extend(

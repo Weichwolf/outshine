@@ -40,6 +40,7 @@ from outshine.vegetation.woodland_leaves import (
     leaf_area_centre,
     leaf_group_ranges,
 )
+from outshine.vegetation.woodland_prior import woodland_clearance
 from outshine.vegetation.woodland_sites import woodland_sites
 from outshine.vegetation.woodland_stem import (
     lean_tree,
@@ -167,9 +168,14 @@ def stand_plan(species, form):
     return PlantPlan(base.seed + 19 * form, (stem, limbs, twigs, shoots), base.blades)
 
 
-def habitat(source, *, stems=True, features=None):
+def habitat(source, *, stems=True, features=None, woodland_prior=None):
+    features = source.features if features is None else features
     woods, excluded = [], []
-    for layer, geom, props in source.features if features is None else features:
+    if woodland_prior is not None and not woodland_prior.is_empty:
+        woods.append(
+            woodland_clearance(woodland_prior, features) if stems else woodland_prior
+        )
+    for layer, geom, props in features:
         if layer == "landcover" and props.get("class") == "wood":
             woods.append(shapely.make_valid(geom))
         elif layer in ("building", "water"):
@@ -406,8 +412,9 @@ def tree_batches(
     redcedar=None,
     borneo=None,
     skylight=False,
+    woodland_prior=None,
 ):
-    domain = habitat(source)
+    domain = habitat(source, woodland_prior=woodland_prior)
     lawn, avenue, avenue_marks = avenue_sites(source, radius, seed)
     if domain is None or domain.is_empty:
         positions, marks = np.empty((0, 2)), np.empty((0, 3))

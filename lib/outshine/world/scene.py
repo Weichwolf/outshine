@@ -216,6 +216,7 @@ from outshine.vegetation.redwood import (
     redwood_forms,
     redwood_mask,
 )
+from outshine.vegetation.regional_canopy import crown_reach
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
 from outshine.vegetation.sonoran import SONORAN_PATH, SONORAN_SOIL, sonoran_woody
 from outshine.vegetation.understory import redwood_ferns, woodland_cover
@@ -228,7 +229,9 @@ from outshine.vegetation.wax_palm_pasture import (
 )
 from outshine.vegetation.white_sands import white_sands_woody
 from outshine.vegetation.woodland import habitat, tree_batches
+from outshine.vegetation.woodland_prior import atlas_woodland, unmapped_woodland
 from outshine.vegetation.woodland_shrubs import woodland_shrubs
+from outshine.vegetation.woodland_sites import MIN_STEM_SPACING_M
 from outshine.water.bed_outcrops import (
     OUTCROP_BED_MATERIAL,
     outcrop_regions,
@@ -281,6 +284,7 @@ from outshine.world.regional import (
     regional_transport,
     skyline_meshes,
     skyline_sources,
+    stand_sources,
     tile_rect,
     view_sector,
 )
@@ -715,6 +719,19 @@ class ReferenceScene:
             substrate_breaks.append(self.sand_inner)
         if self.dry_pan is not None:
             substrate_breaks.extend((self.dry_pan.edge, self.dry_pan.inner_edge))
+        self.woodland_prior = None
+        self.stand_reach = max(250, crown_reach(self.focal)) + MIN_STEM_SPACING_M
+        if atlas is not None:
+            woodland = atlas_woodland(atlas, self.source, self.stand_reach)
+            if not woodland.is_empty:
+                reserves = [body.footprint for body in self.water_plan]
+                if self.sand_footprint is not None:
+                    reserves.append(self.sand_footprint)
+                if self.dry_pan is not None:
+                    reserves.append(self.dry_pan.footprint)
+                self.woodland_prior = unmapped_woodland(
+                    woodland, self.stand_sources.features, reserves
+                )
         volcanic_trails = atlas is not None and volcanic_near(atlas, self.source, 250)
         self.local = assemble(
             self.source,
@@ -749,6 +766,7 @@ class ReferenceScene:
             dryland_tracks=self.native_road_material in DRY_TREAD_MATERIALS,
             sand_area=self.sand_area,
             substrate_breaks=substrate_breaks,
+            woodland_prior=self.woodland_prior,
         )
         replaced = {
             network.outline
@@ -1273,6 +1291,7 @@ class ReferenceScene:
             local_terrain=self.local.terrain_lattice,
             local_banks=self.local.bank_boundary,
             stands=self.stands if crown_sites is not None else None,
+            woodland_prior=self.woodland_prior,
         ):
             for name, verts, faces in products:
                 if name == "sand" and self.sand and self.sand_footprint is None:
@@ -1775,7 +1794,7 @@ class ReferenceScene:
 
     @cached_property
     def woodland_floor(self):
-        ground = habitat(self.source, stems=False)
+        ground = habitat(self.source, stems=False, woodland_prior=self.woodland_prior)
         if ground is not None:
             if self.plant_exclusion is not None:
                 ground = ground.difference(self.plant_exclusion)
@@ -1784,19 +1803,24 @@ class ReferenceScene:
         return ground
 
     @cached_property
+    def stand_sources(self):
+        return stand_sources(
+            self.source, self.transport, self.stand_reach, self.dry_pan
+        )
+
+    @cached_property
     def stands(self):
         return regional_stands(
             self.source,
-            self.transport,
-            self.focal,
-            250,
             self.canopy_seed,
+            self.stand_sources,
             exclude=partial(self.woodland_exclusion, regional=True),
             redwood=self.redwood_evidence if self.redwood_atlas is not None else None,
             mangrove_atlas=self.mangrove_atlas,
             birch=self.birch_evidence if self.birch_atlas is not None else None,
             dry_pan=self.dry_pan,
             eucalypt_atlas=self.eucalypt_atlas,
+            woodland_prior=self.woodland_prior,
         )
 
     def redwood_evidence(self, xy):
@@ -1838,6 +1862,9 @@ class ReferenceScene:
 
     def woodland_exclusion(self, xy, *, regional=False):
         exclude = np.zeros(len(xy), dtype=bool)
+        if self.woodland_prior is not None and self.plant_exclusion is not None:
+            inferred = shapely.intersects_xy(self.woodland_prior, *xy.T)
+            exclude |= inferred & shapely.intersects_xy(self.plant_exclusion, *xy.T)
         if self.recorded_tree_spacing is not None:
             exclude |= shapely.intersects_xy(self.recorded_tree_spacing, *xy.T)
         if self.maquis:
@@ -2189,6 +2216,7 @@ class ReferenceScene:
             redcedar=self.redcedar,
             borneo=self.borneo_forest,
             skylight=skylight,
+            woodland_prior=self.woodland_prior,
         )
         if "forest floor" in self.local:
             exclude = None

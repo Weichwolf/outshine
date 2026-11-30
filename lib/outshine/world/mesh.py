@@ -699,8 +699,11 @@ def bank_protection(source, extent, bodies, openings, roads, crossings, fixtures
     return occupied.buffer(TRANSPORT_MARGIN_M).union(bodies)
 
 
-def ground_cover(meshes, features, extent, footprints, names, path, breaks):
-    cover = {"meadow": [], "grass": [], "forest floor": []}
+def ground_cover(
+    meshes, features, extent, footprints, names, path, breaks, *, woodland_prior=None
+):
+    woodland = [] if woodland_prior is None else [woodland_prior]
+    cover = {"meadow": [], "grass": [], "forest floor": woodland}
     for layer, geometry, properties in features:
         if layer != "landcover":
             continue
@@ -782,6 +785,7 @@ def ground_surfaces(
     dryland_tracks=False,
     sand_area=None,
     substrate_breaks=(),
+    woodland_prior=None,
 ):
     surface_stations = surface_stations or {}
     transport = [(g, p) for layer, g, p in source.features if layer == "transportation"]
@@ -1732,6 +1736,7 @@ def ground_surfaces(
         names,
         roads["unpaved path"],
         breaks,
+        woodland_prior=woodland_prior,
     )
     forest = vegetation["forest floor"]
     road = roads["road"]
@@ -1980,6 +1985,7 @@ def assemble(
     dryland_tracks=False,
     sand_area=None,
     substrate_breaks=(),
+    woodland_prior=None,
 ):
     facade_view = facade_view or FacadeView()
     meshes = Meshes()
@@ -2267,6 +2273,7 @@ def assemble(
         dryland_tracks=dryland_tracks,
         sand_area=sand_area,
         substrate_breaks=substrate_breaks,
+        woodland_prior=woodland_prior,
     )
     original_viaducts = viaducts
     viaducts = tuple(revised_viaducts.get(id(deck), deck) for deck in original_viaducts)
