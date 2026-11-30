@@ -29,6 +29,34 @@ from shapely.geometry import LineString, MultiLineString, Polygon, box
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_curved_deck_guards_join_at_corners_and_leave_bank_access_open(self):
+        axis = LineString([(-20, 0), (5, 0), (-5, 14), (20, 14)])
+        outline = shapely.orient_polygons(
+            axis.buffer(2.0, cap_style="flat", join_style="mitre"),
+            exterior_cw=True,
+        )
+        entries = MultiLineString([[(-20, -2), (-20, 2)], [(20, 12), (20, 16)]])
+        span = WaterSpan(np.array([-20, 0]), np.array([1, 0]), 40, 4, 0.02)
+        deck = WaterCrossing(
+            outline, span, Polygon(), 1, bank_contact=entries, axis=axis
+        )
+        meshes = Meshes()
+        draw_water_crossings(
+            meshes, (deck,), box(-19, -20, 19, 30), lambda xy: np.zeros(len(xy))
+        )
+        vertices, faces = map(np.asarray, meshes["bridge metal"])
+        steel = vertices[faces]
+        top = np.isclose(steel[:, :, 2] - span.height(steel[:, :, :2]), 1.05)
+        caps = shapely.polygons(steel[top.all(axis=1), :, :2])
+        guards = shapely.union_all(caps[shapely.area(caps) > 1e-8], grid_size=1e-6)
+        corridor = axis.buffer(1.8 / 2, cap_style="flat", join_style="mitre")
+        self.assertTrue(guards.disjoint(corridor))
+        sides = shapely.get_parts(guards)
+        self.assertEqual(len(sides), 2)
+        for side in sides:
+            self.assertLess(side.bounds[0], -19.9)
+            self.assertGreater(side.bounds[2], 19.9)
+
     def test_canal_profile_preserves_clearance_at_the_low_edge_of_a_sloping_deck(self):
         water = box(-14, -72, 14, 72)
         outline = box(-19, -4, 19, 4)
