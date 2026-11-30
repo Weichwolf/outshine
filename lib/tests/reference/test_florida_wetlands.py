@@ -10,6 +10,7 @@ from outshine.vegetation.plants.taxodium.distichum import (
     BARK,
     FOLIAGE,
     bald_cypress,
+    dwarf_pond_cypress,
     fluted_bole,
     foliage_in_season,
 )
@@ -118,7 +119,27 @@ class FloridaWetlandsTest(unittest.TestCase):
     def test_all_cypress_crowns_fit_their_season_independent_reservations(self):
         for variant in range(4):
             for detailed in (False, True):
-                products, reservation = bald_cypress(variant, detailed, leaf_on=True)
-                for vertices, _ in products.values():
-                    reach = np.linalg.norm(vertices[:, :2], axis=1).max()
-                    self.assertLessEqual(reach, reservation)
+                for recipe in (bald_cypress, dwarf_pond_cypress):
+                    winter, dormant_reach = recipe(variant, detailed, leaf_on=False)
+                    summer, leafy_reach = recipe(variant, detailed, leaf_on=True)
+                    self.assertEqual(dormant_reach, leafy_reach)
+                    self.assertNotIn(FOLIAGE, winter)
+                    self.assertIn(FOLIAGE, summer)
+                    for before, after in zip(winter[BARK], summer[BARK], strict=True):
+                        np.testing.assert_array_equal(before, after)
+                    for vertices, _ in summer.values():
+                        reach = np.linalg.norm(vertices[:, :2], axis=1).max()
+                        self.assertLessEqual(reach, leafy_reach)
+
+    def test_dwarf_pond_cypress_keeps_a_buttress_on_a_narrow_stem(self):
+        for variant in range(4):
+            bole, t, axis = fluted_bole(
+                variant, True, np.random.default_rng(0x2633 + 163 * variant), dwarf=True
+            )
+            rings = bole["vertices"][:-2].reshape(len(t), -1, 3)
+            radii = np.linalg.norm(rings[:, :, :2] - axis[:, None, :2], axis=2)
+            breast_height = np.argmin(abs(axis[:, 2] - 1.3))
+            self.assertLess(2 * radii[breast_height].max(), 0.102)
+            self.assertGreater(radii[0].max(), 3 * radii[breast_height].max())
+            winter, _ = dwarf_pond_cypress(variant, True, leaf_on=False)
+            self.assertLess(winter[BARK][0][:, 2].max(), 3.66)

@@ -116,7 +116,13 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
 
 - **Nassprärie und Zypressen im Big Cypress National Preserve**. Die
   Florida Cooperative Land Cover Map lokalisiert Glades Marsh,
-  Buschfeuchtland und Zypressenwald für die Bestandsplatzierung. Die
+  Buschfeuchtland und Zypressenwald für die Bestandsplatzierung. Im
+  Kirby-Storter-Ausschnitt ergänzt das National Wetlands Inventory zwei
+  Mischklassen mit laubabwerfenden niedrigen Nadelgehölzen. Die Schnittflächen
+  grenzen die möglichen Standorte der Zwergzypressen ein. Die Kartencodes
+  enthalten keine Einzelbaumpositionen, Artanteile oder Kronendichten. Die
+  FNAI-Beschreibung der Mergelprärie beschreibt niedrige, knorrige Teichzypressen
+  mit schmalen Stämmen und ausgeprägten Stammfüßen. Die
   NPS-Kartierung beschreibt die dominanten Pflanzengesellschaften auf einem
   50-m-Raster. Die Februaraufnahmen vom Kirby Storter Boardwalk zeigen
   winterkahle Zwergzypressen und gerippte Stammfüße im Altbestand.
@@ -126,6 +132,9 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Die räumliche Auflösung gilt für Bestände. Der saisonale Wasserstand
   braucht eine eigene Quelle.
   [Florida Cooperative Land Cover](https://myfwc.com/research/gis/wildlife/cooperative-land-cover/) ·
+  [NWI-Daten](https://www.fws.gov/program/national-wetlands-inventory/wetlands-data) ·
+  [FGDC-Klassifikation](vegetation/wetlands/2013-fgdc-wetlands-classification.pdf) ([Primärquelle](https://www.fgdc.gov/standards/projects/wetlands/nwcs-2013)) ·
+  [FNAI-Mergelprärie](vegetation/wetlands/2010-fnai-marl-prairie.pdf) ([Primärquelle](https://www.fnai.org/PDFs/NC/Marl_Prairie_Final_2010.pdf)) ·
   [NPS-Kartierung](vegetation/wetlands/2020-prats-western-big-cypress-vegetation-map.pdf) ·
   [Primärquelle](https://doi.org/10.36967/nrr-2278240) ·
   [US Forest Service](https://research.fs.usda.gov/silvics/baldcypress) ·

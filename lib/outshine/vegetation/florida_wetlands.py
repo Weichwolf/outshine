@@ -21,13 +21,27 @@ from outshine.vegetation.observed_woody import ObservedPlant, rooted_woody_batch
 from outshine.vegetation.open_cover import rooted_open_sites
 from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_sites
 from outshine.vegetation.plants.taxodium.distichum import (
+    DWARF_PROFILE,
+    POND_CYPRESS_TAXON_ID,
     PROFILE,
     TAXON_ID,
     bald_cypress,
+    dwarf_pond_cypress,
     foliage_in_season,
 )
 
-GLADES_MARSH = frozenset(("FL-CLC-4:2125",))
+NWI_CYPRESS_SCRUB = ("PFO2/SS2C", "PSS2/EM5C")
+GLADES_MARSH = frozenset(
+    (
+        "FL-CLC-4:2125",
+        *(f"FL-CLC-4:2125|USFWS-NWI:{code}" for code in NWI_CYPRESS_SCRUB),
+    )
+)
+CYPRESS_SCRUB = frozenset(
+    f"FL-CLC-4:{unit}|USFWS-NWI:{code}"
+    for unit in ("2112", "2125")
+    for code in NWI_CYPRESS_SCRUB
+)
 CYPRESS_FOREST = frozenset(("FL-CLC-4:2211",))
 MARSH_GROUND = ("ground", "wetland", "grass", "meadow", "scrub", "forest floor")
 FRESH = "marsh grass blades"
@@ -114,7 +128,8 @@ def glades_colour(cover, seed, *, detailed=False):
     xy = points.reshape(-1, 2)
     marsh = surveyed_wetland(cover, xy, GLADES_MARSH)
     cypress = surveyed_wetland(cover, xy, CYPRESS_FOREST)
-    allowed = marsh | cypress
+    scrub = surveyed_wetland(cover, xy, CYPRESS_SCRUB) & ~marsh
+    allowed = marsh | cypress | scrub
     if not allowed.any():
         return None
     bounds = (*(points[0, 0] - pitch / 2), *(points[-1, -1] + pitch / 2))
@@ -134,6 +149,11 @@ def glades_colour(cover, seed, *, detailed=False):
     mud = np.array([0.036, 0.031, 0.027])
     rgb[forest] = mud + mottling[forest, None] * (litter - mud)
     weights[forest] = 0.74
+    low_woods = scrub[allowed]
+    marl = np.array([0.111, 0.102, 0.084])
+    exposed = substrate + mottling[low_woods, None] * (marl - substrate)
+    grass_fraction = 0.13 + 0.53 * cover_fraction[low_woods, None]
+    rgb[low_woods] = exposed + grass_fraction * (graminoids[low_woods] - exposed)
     fields = np.zeros((len(xy), 4))
     fields[allowed, :3] = rgb * weights[:, None]
     fields[allowed, 3] = weights
@@ -177,14 +197,19 @@ def wetland_graminoids(cover, surfaces, eye, seed):
     xy, marks = (np.concatenate(rows) for rows in zip(*sites, strict=True))
     marsh = surveyed_wetland(cover, xy, GLADES_MARSH)
     cypress = surveyed_wetland(cover, xy, CYPRESS_FOREST)
-    selected = marsh | cypress
+    scrub = surveyed_wetland(cover, xy, CYPRESS_SCRUB) & ~marsh
+    selected = marsh | cypress | scrub
+    scrub = scrub[selected]
     xy, marks, cypress = xy[selected], marks[selected], cypress[selected]
     patch = marsh_patch(cover.source, xy, seed)
     distance = np.linalg.norm(xy - eye[:2], axis=1)
     fade = 1.0 - 0.79 * smooth_ramp(distance, 11, 47)
     frequency = np.where(cypress, 0.008 + 0.19 * patch**2.8, 0.27 + 0.62 * patch)
+    frequency[scrub] = 0.12 + 0.58 * patch[scrub]
     present = marks[:, 2] < frequency * fade
-    marks = np.column_stack((marks, cypress))
+    marks = np.column_stack(
+        (marks, np.where(cypress, 0.49, np.where(scrub, 0.74, 1.0)))
+    )
     rooted = rooted_open_sites(
         cover,
         surfaces,
@@ -199,7 +224,7 @@ def wetland_graminoids(cover, surfaces, eye, seed):
     xy, marks, heights, clearance = rooted
     distance = np.linalg.norm(xy - eye[:2], axis=1)
     tallness = 0.58 + 0.70 * np.mod(11 * marks[:, 0], 1)
-    tallness *= np.where(marks[:, 3], 0.49, 1.0)
+    tallness *= marks[:, 3]
     tallness *= 1.0 - smooth_ramp(distance, 45, REACH_M)
     forms = np.floor(marks[:, 0] * 4).astype(int)
     angles = 2 * np.pi * marks[:, 1]
@@ -222,7 +247,22 @@ def wetland_graminoids(cover, surfaces, eye, seed):
 
 
 @cache
-def cypress_stand(leaf_on):
+def cypress_stand(leaf_on, dwarf):
+    if dwarf:
+        return ObservedPlant(
+            POND_CYPRESS_TAXON_ID,
+            DWARF_PROFILE,
+            CYPRESS_SCRUB,
+            partial(dwarf_pond_cypress, leaf_on=leaf_on),
+            reach=175.0,
+            spacing=1.9,
+            candidates_m2=0.15,
+            patch_m=5.0,
+            fine_reach=19.0,
+            salt=0x4C81,
+            scale=(0.74, 1.14),
+            burial_m=0.012,
+        )
     return ObservedPlant(
         TAXON_ID,
         PROFILE,
@@ -239,8 +279,8 @@ def cypress_stand(leaf_on):
     )
 
 
-def cypress_batches(cover, surfaces, eye_xy, seed):
-    plant = cypress_stand(foliage_in_season(cover.month))
+def cypress_batches(cover, surfaces, eye_xy, seed, *, dwarf=False):
+    plant = cypress_stand(foliage_in_season(cover.month), dwarf)
     halo = plant.reach + plant.spacing
     lon, lat = cover.coordinates(np.array([eye_xy - halo, eye_xy + halo]))
     if not any(
@@ -267,7 +307,11 @@ def cypress_batches(cover, surfaces, eye_xy, seed):
     lon, lat = cover.coordinates(xy)
     patch = patch_density(cover.source, xy, seed ^ plant.salt, scale=plant.patch_m)
     active = cover.atlas.native_mask(lat, lon, plant.taxon)
-    active &= marks[:, 2] < 0.32 + 0.59 * patch
+    frequency = 0.32 + 0.59 * patch
+    if dwarf:
+        prairie = surveyed_wetland(cover, xy, GLADES_MARSH)
+        frequency = np.where(prairie, 0.033 + 0.23 * patch**2, 0.11 + 0.64 * patch**2)
+    active &= marks[:, 2] < frequency
     yield from rooted_woody_batches(
         cover,
         plant,

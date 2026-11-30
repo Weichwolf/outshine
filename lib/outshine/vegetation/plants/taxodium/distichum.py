@@ -10,28 +10,38 @@ from outshine.world.mesh import Meshes
 
 TAXON_ID = "outshine:taxon:wcvp:378596"
 PROFILE = "bald-cypress-1"
+POND_CYPRESS_TAXON_ID = "outshine:taxon:wcvp:385841"
+DWARF_PROFILE = "dwarf-pond-cypress-1"
 BARK = "bald cypress bark"
 FOLIAGE = "bald cypress foliage"
 HEIGHTS = (10.5, 14.2, 18.5, 23.4)
 STEM_RADII = (0.24, 0.34, 0.46, 0.59)
 # Reserve the upper reach of both detail levels and seasons before fitting roots.
 CROWN_RESERVATION_M = (3.70, 5.00, 6.86, 8.96)
+DWARF_HEIGHTS = (1.65, 2.33, 2.89, 3.53)
+DWARF_STEM_RADII = (0.024, 0.029, 0.038, 0.044)
+DWARF_RESERVATION_M = (1.08, 1.22, 1.85, 2.23)
 
 
 def foliage_in_season(month):
     return 3 <= month <= 11
 
 
-def fluted_bole(variant, detailed, rng):
+def fluted_bole(variant, detailed, rng, *, dwarf=False):
     height, diameter_radius = HEIGHTS[variant], STEM_RADII[variant]
+    if dwarf:
+        height, diameter_radius = DWARF_HEIGHTS[variant], DWARF_STEM_RADII[variant]
     foot = diameter_radius * 5.2
     rings = 44 if detailed else 21
     sides = 48 if detailed else 20
     t = np.unique(np.r_[np.linspace(0, 1, rings), [0.007, 0.018, 0.033, 0.061, 0.091]])
-    z = height * t - 0.17
+    z = height * t - (0.045 if dwarf else 0.17)
     bend = rng.uniform(-0.065, 0.065, 2) * height
     wave = rng.uniform(-0.031, 0.031, 2) * height
     xy = t[:, None] ** 1.6 * bend + np.sin(2 * np.pi * t[:, None]) * wave
+    if dwarf:
+        xy *= 2.1
+        xy += np.sin(11 * t[:, None]) * t[:, None] * (1.8 * wave)
     axis = np.column_stack((xy, z))
     theta = np.arange(sides) * (2 * np.pi / sides)
     count = 7 + variant % 3
@@ -41,13 +51,14 @@ def fluted_bole(variant, detailed, rng):
     shoulders = foot * rng.uniform(0.47, 1.57, count)
     twist = rng.uniform(-0.25, 0.25, count) * np.minimum(t[:, None] * 4, 1)
     phase = theta[None, :, None] - angles - twist[:, None, :]
-    width = rng.uniform(19, 37, count)
+    width = rng.uniform(7, 16, count) if dwarf else rng.uniform(19, 37, count)
     if not detailed:
         width = np.minimum(width, 18)
     lobes = np.exp((np.cos(phase) - 1) * width)
     decay = np.exp(-2.1 * (np.maximum(z + 0.05, 0)[:, None] / shoulders) ** 1.30)
     buttresses = (lobes * (decay * reach)[:, None, :]).sum(axis=2)
-    bole = (0.009 + diameter_radius * (1 - t) ** 1.12)[:, None]
+    tip_radius = 0.0024 if dwarf else 0.009
+    bole = (tip_radius + diameter_radius * (1 - t) ** 1.12)[:, None]
     bole = bole * (1 + 0.09 * np.cos(3 * theta - 12 * t[:, None]))
     swell = 0.30 * diameter_radius * np.exp(-np.maximum(z, 0) / (foot * 0.41))
     radius = bole + buttresses + swell[:, None]
@@ -126,6 +137,85 @@ def branchlets(meshes, limb, length, heading, detailed, shoots, rng):
                 [np.cos(bearing), np.sin(bearing), rng.uniform(-0.33, 0.61)]
             )
             shoots.append((start, vector))
+
+
+def dwarf_limbs(meshes, t, axis, variant, detailed, rng):
+    height = DWARF_HEIGHTS[variant]
+    direction = rng.uniform(0, 2 * np.pi)
+    stations = np.linspace((0.31, 0.45, 0.39, 0.52)[variant], 0.96, 7 + variant)
+    shoots = []
+    for index, station in enumerate(
+        stations + rng.uniform(-0.052, 0.029, len(stations))
+    ):
+        origin = np.array([np.interp(station, t, component) for component in axis.T])
+        heading = direction + 2.39996 * index + rng.uniform(-0.9, 0.9)
+        reach = height * (0.51 - 0.29 * station) * rng.uniform(0.55, 1.38)
+        if index == 1 and variant % 2:
+            heading = direction + 0.55
+            reach *= 1.23
+        outward = reach * np.array((np.cos(heading), np.sin(heading), 0))
+        sideways = reach * np.array((-np.sin(heading), np.cos(heading), 0))
+        rise = rng.uniform(0.20, 0.62) * reach
+        curve = woody_axis(
+            meshes,
+            (
+                origin,
+                origin + 0.24 * outward - 0.18 * sideways + [0, 0, 0.12 * reach],
+                origin + 0.68 * outward + 0.20 * sideways + [0, 0, 0.14 * rise],
+                origin + outward + [0, 0, rise],
+            ),
+            (0.016 - 0.009 * station) * height / 2,
+            0.0012,
+            rng,
+            stations=10 if detailed else 6,
+            sides=8 if detailed else 5,
+            wander=0.045 * reach,
+            material=BARK,
+        )
+        branchlets(meshes, curve, reach, heading, detailed, shoots, rng)
+    return [
+        (start, vector * (0.55, 0.55, 0.2) + (0, 0, 0.105)) for start, vector in shoots
+    ]
+
+
+def pond_cypress_leaves(meshes, shoots, detailed):
+    starts, shoots = np.asarray(shoots).transpose(1, 0, 2)
+    length = np.linalg.norm(shoots, axis=1)
+    axis = shoots / length[:, None]
+    side = np.column_stack((-axis[:, 1], axis[:, 0], np.zeros(len(axis))))
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    normal = np.cross(axis, side)
+    taper = np.array((0.07, 0.65, 0.34, 1.0, 0.42, 0.76, 0.32, 0.55, 0.03))
+    stations = np.linspace(0.035, 1, len(taper))
+    centres = starts[:, None] + stations[None, :, None] * shoots[:, None]
+    breadth = np.clip(0.16 * length, 0.011, 0.024)
+    radius = breadth[:, None] * taper
+    spans = 2 * np.arange(len(taper) - 1)
+    quads = np.array(((0, 1, 2), (1, 3, 2)))
+    faces = (quads[None] + spans[:, None, None]).reshape(-1, 3)
+    faces = faces[None] + (2 * len(taper) * np.arange(len(starts)))[:, None, None]
+    for cross in (side, normal):
+        edge = radius[..., None] * cross[:, None]
+        panels = np.stack((centres - edge, centres + edge), axis=2)
+        meshes.add(FOLIAGE, panels.reshape(-1, 3), faces.reshape(-1, 3))
+    if not detailed:
+        return
+    count = 18
+    t = np.linspace(0.07, 0.95, count)
+    roll = np.arange(count) * 2.39996
+    radial = np.cos(roll)[None, :, None] * side[:, None]
+    radial += np.sin(roll)[None, :, None] * normal[:, None]
+    base = starts[:, None] + t[None, :, None] * shoots[:, None]
+    taper = 0.35 + 0.65 * np.sin(np.pi * t)
+    lift = 0.0036 * taper
+    span = 0.012 * taper
+    tip = base + span[None, :, None] * axis[:, None] + lift[None, :, None] * radial
+    middle = base + 0.46 * (tip - base)
+    width = 0.0016 * np.cross(axis[:, None], radial)
+    panels = np.stack((base, middle - width, middle + width, tip), axis=2)
+    faces = 4 * np.arange(len(base) * count, dtype=np.int32)[:, None, None]
+    faces = faces + np.array(((0, 1, 2), (1, 3, 2)))
+    meshes.add(FOLIAGE, panels.reshape(-1, 3), faces.reshape(-1, 3))
 
 
 def feather_sprays(meshes, shoots, detailed):
@@ -257,3 +347,25 @@ def bald_cypress(variant, detailed, *, leaf_on):
         for name, (vertices, faces) in meshes.items()
     }
     return result, CROWN_RESERVATION_M[variant]
+
+
+@cache
+def dwarf_pond_cypress(variant, detailed, *, leaf_on):
+    seed = 0x2633 + 163 * variant
+    meshes = Meshes()
+    bole, t, axis = fluted_bole(
+        variant, detailed, np.random.default_rng(seed), dwarf=True
+    )
+    meshes.add(BARK, bole["vertices"], bole["faces"])
+    shoots = dwarf_limbs(
+        meshes, t, axis, variant, detailed, np.random.default_rng(seed ^ 0x672B)
+    )
+    if leaf_on:
+        pond_cypress_leaves(meshes, shoots, detailed)
+    return {
+        name: (
+            np.asarray(vertices, dtype=np.float32),
+            np.asarray(faces, dtype=np.int32),
+        )
+        for name, (vertices, faces) in meshes.items()
+    }, DWARF_RESERVATION_M[variant]

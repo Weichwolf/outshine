@@ -50,6 +50,7 @@ from outshine.vegetation.atlas import (
     tile_bounds,
     tile_name,
 )
+from outshine.vegetation.florida_wetlands import NWI_CYPRESS_SCRUB
 from outshine.vegetation.species_catalog import (
     load_species_catalog,
     species_catalog_digest,
@@ -195,6 +196,23 @@ FLORIDA_CLC = {
     "sha256": "fbce86f681787e781673cf745ffafea413ecea63cdd97f53f6a35b9fd2d17896",
     "bounds_wgs84": FLORIDA_CLC_EXTENT.bounds,
     "source_schema": {"map_unit": "SITE", "label": "NAME_SITE"},
+}
+FLORIDA_NWI = {
+    "url": (
+        "https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/"
+        "Wetlands/MapServer/0/query?where=1%3D1"
+        "&geometry=-81.160%2C25.862%2C-81.144%2C25.875"
+        "&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326"
+        "&outFields=OBJECTID%2CATTRIBUTE%2CWETLAND_TYPE&orderByFields=OBJECTID"
+        "&geometryPrecision=7&f=geojson"
+    ),
+    "metadata_url": "https://www.fws.gov/program/national-wetlands-inventory/wetlands-data",
+    "release": "USFWS NWI wetland polygons, Kirby Storter window",
+    "attribution": "U.S. Fish and Wildlife Service, National Wetlands Inventory",
+    "license": "Public federal map service. See source metadata for use limitations.",
+    "sha256": "8aac983025b0c3f5b339e81fbb60a18bae5d32754c941363c57c72c102ad20ba",
+    "bounds_wgs84": FLORIDA_CLC_EXTENT.bounds,
+    "source_schema": {"wetland_code": "ATTRIBUTE"},
 }
 PINACATE_GEOLOGY_EXTENT = box(-114, 31, -112, 32)
 PINACATE_GEOLOGY = {
@@ -911,6 +929,18 @@ def craters_observations(cache, keys, fetch, offset):
     )
 
 
+def wetland_features(path, inventory, region):
+    document = json.loads(path.read_bytes())
+    if document.get("type") != "FeatureCollection" or document.get(
+        "exceededTransferLimit"
+    ):
+        raise ValueError(f"incomplete {inventory} window")
+    for feature in document["features"]:
+        geometry = shapely.make_valid(shape(feature["geometry"])).intersection(region)
+        if geometry.area:
+            yield geometry, feature["properties"]
+
+
 def florida_wetland_observations(cache, keys, fetch, offset):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(FLORIDA_CLC_EXTENT) for key in keys]
@@ -919,21 +949,31 @@ def florida_wetland_observations(cache, keys, fetch, offset):
         return [], [], {}
 
     path = pinned_source(cache, "florida-clc-kirby-storter.geojson", FLORIDA_CLC, fetch)
-    document = json.loads(path.read_bytes())
-    if document.get("type") != "FeatureCollection" or document.get(
-        "exceededTransferLimit"
-    ):
-        raise ValueError("incomplete Florida Cooperative Land Cover window")
-
+    nwi_path = pinned_source(
+        cache, "florida-nwi-kirby-storter.geojson", FLORIDA_NWI, fetch
+    )
+    scrub = [
+        (geometry, properties["ATTRIBUTE"])
+        for geometry, properties in wetland_features(nwi_path, "USFWS NWI", region)
+        if properties["ATTRIBUTE"] in NWI_CYPRESS_SCRUB
+    ]
     rows = []
-    for feature in document["features"]:
-        properties = feature["properties"]
+    for geometry, properties in wetland_features(
+        path, "Florida Cooperative Land Cover", region
+    ):
         unit = str(properties["SITE"])
         if not unit.startswith(("21", "22")):
             continue
-        geometry = shapely.make_valid(shape(feature["geometry"])).intersection(region)
+        label = properties["NAME_SITE"]
+        if unit in ("2112", "2125"):
+            for wetland, code in scrub:
+                overlap = geometry.intersection(wetland)
+                if overlap.area:
+                    joint_unit = f"FL-CLC-4:{unit}|USFWS-NWI:{code}"
+                    rows.append((overlap, (joint_unit, f"{label} / {code}")))
+                    geometry = geometry.difference(wetland)
         if geometry.area:
-            rows.append((geometry, (f"FL-CLC-4:{unit}", properties["NAME_SITE"])))
+            rows.append((geometry, (f"FL-CLC-4:{unit}", label)))
     records = sorted({record for _, record in rows})
     indices = {record: index for index, record in enumerate(records, offset + 1)}
     return (
@@ -942,7 +982,7 @@ def florida_wetland_observations(cache, keys, fetch, offset):
             for unit, label in records
         ],
         [(geometry, indices[record]) for geometry, record in rows],
-        {"florida_wetland_observations": FLORIDA_CLC},
+        {"florida_wetland_observations": FLORIDA_CLC, "florida_nwi": FLORIDA_NWI},
     )
 
 
