@@ -10,7 +10,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 
 from .bridge_passages import Passage, PassageRoute, route_sections
-from .heights import HeightBudget, fit_surface_heights
+from .heights import HeightBudget, _face_gradients, fit_surface_heights
 from .passage_pavement import MAXIMUM_GRADE, profile_triangles, profile_vertices
 
 STONE = "arch sandstone"
@@ -48,8 +48,8 @@ class MasonryVault:
 
     @property
     def abutments(self):
-        rows = self.roof.vertices.reshape(2, -1, 3)
-        return shapely.linestrings(rows[:, [0, -1], :2])
+        corners = np.asarray(self.footprint.exterior.coords)
+        return shapely.linestrings(corners[[[0, 1], [3, 2]]])
 
     @property
     def openings(self):
@@ -194,7 +194,7 @@ def _parapet(row, xs, cap, portal, outward):
     )
 
 
-def _shell(position, frame, xs, longitudinal, floor_z, cap, profile):
+def _shell(position, frame, xs, longitudinal, floor_z, plaza, profile):
     def row(x, y, z):
         xy = position + np.c_[x, np.broadcast_to(y, len(x))] @ frame
         return np.c_[xy, np.broadcast_to(z, len(x))]
@@ -205,24 +205,60 @@ def _shell(position, frame, xs, longitudinal, floor_z, cap, profile):
     a, b = longitudinal
     near, far = row(xs[vault], a, intrados[vault]), row(xs[vault], b, intrados[vault])
     yield BRICK, _panels(near, far, reverse=True)
-    for y, reverse in ((a, False), (b, True)):
-        yield STONE, _panels(row(xs, y, intrados), row(xs, y, cap), reverse=reverse)
+    for y, top, reverse in ((a, plaza[0], False), (b, plaza[-1], True)):
+        yield STONE, _panels(row(xs, y, intrados), top, reverse=reverse)
         yield STONE, _arch_ring(row, profile, floor_z, y, np.sign(y))
         yield from (
-            (STONE, barrier) for barrier in _parapet(row, xs, cap, y, np.sign(y))
+            (STONE, barrier) for barrier in _parapet(row, xs, top[:, 2], y, np.sign(y))
         )
-    for x, z, reverse in ((xs[0], cap[0], True), (xs[-1], cap[-1], False)):
+    for top, reverse in ((plaza[:, 0], True), (plaza[:, -1], False)):
         yield (
             STONE,
             _panels(
-                row([x, x], longitudinal, floor_z),
-                row([x, x], longitudinal, z),
-                reverse=reverse,
+                np.c_[top[:, :2], np.full(len(top), floor_z)], top, reverse=reverse
             ),
         )
 
 
-def fit_masonry_vault(bridge, approaches, profile, width, height, extent, blocked):
+def _plaza_sections(position, frame, xs, longitudinal, cap, span, ground):
+    outer = [
+        np.linspace(a, b, 1 + int(np.ceil(abs(a - b))))
+        for a, b in ((xs[0], -span), (span, xs[-1]))
+    ]
+    stations = np.unique(np.r_[xs, *outer])
+    borders = (
+        position
+        + np.stack(np.meshgrid(xs[[0, -1]], longitudinal, indexing="ij"), axis=-1)
+        @ frame
+    )
+    uniform = np.linspace(0, 1, 1 + int(np.ceil(np.ptp(longitudinal))))
+    fractions = np.sort(np.r_[uniform, *(ground.end_breaks(a, b) for a, b in borders)])
+    fractions = fractions[np.diff(fractions, prepend=-np.inf) > 1e-7]
+    ys = longitudinal[0] + fractions * np.ptp(longitudinal)
+    points = position + np.stack(np.meshgrid(stations, ys), axis=-1) @ frame
+    height = np.broadcast_to(np.interp(stations, xs, cap), points.shape[:2]).copy()
+    for index, edge, inside in ((0, xs[0], -span), (-1, xs[-1], span)):
+        native = ground.heights(points[:, index])
+        blend = np.clip(1 - abs(stations - edge) / abs(inside - edge), 0, 1)
+        height += (native - cap[index])[:, None] * (blend**2 * (3 - 2 * blend))
+    return stations, np.dstack((points, height))
+
+
+def _walking_grade(plaza, faces, upper, width):
+    xyz = plaza.reshape(-1, 3)
+    route = np.asarray(upper.coords)
+    directions = np.diff(route, axis=0)
+    lengths = np.linalg.norm(directions, axis=1)
+    samples = np.stack((route[:-1], route[1:]), axis=1)[lengths > 1e-6]
+    strips = shapely.buffer(shapely.linestrings(samples), width / 2, cap_style="square")
+    area = shapely.polygons(xyz[faces, :2])
+    segment, panel = shapely.STRtree(area).query(strips, "intersects")
+    direction = directions[lengths > 1e-6] / lengths[lengths > 1e-6, None]
+    grades = _face_gradients(xyz[:, :2], faces[panel], xyz[:, 2])
+    return abs((grades * direction[segment]).sum(axis=1)).max(initial=0.0)
+
+
+def fit_masonry_vault(bridge, approaches, profile, width, ground, extent, blocked):
     crossing = bridge.upper.intersection(bridge.lower)
     if crossing.geom_type != "Point" or crossing.is_empty:
         return None
@@ -272,7 +308,7 @@ def fit_masonry_vault(bridge, approaches, profile, width, height, extent, blocke
     route_xy = upper[0] + ((xs - x_end[0]) / np.ptp(x_end))[:, None] * (
         upper[1] - upper[0]
     )
-    cap = height(route_xy)
+    cap = ground.heights(route_xy)
     if (
         not np.isfinite(cap).all()
         or np.max(abs(np.diff(cap) / np.diff(xs))) > MAXIMUM_GRADE
@@ -280,6 +316,15 @@ def fit_masonry_vault(bridge, approaches, profile, width, height, extent, blocke
         return None
     aperture = np.abs(xs) <= span
     floor_z = float(cap[aperture].min() - THICKNESS_M - profile.crown_m)
+    stations, plaza = _plaza_sections(
+        position, frame, xs, longitudinal, cap, span, ground
+    )
+    roof_faces = profile_triangles(*plaza.shape[:2])
+    if (
+        not np.isfinite(plaza).all()
+        or _walking_grade(plaza, roof_faces, bridge.upper, width) > MAXIMUM_GRADE
+    ):
+        return None
     mouths = position + longitudinal[:, None] * along
     ties = tuple(
         _fit_approach(
@@ -289,7 +334,7 @@ def fit_masonry_vault(bridge, approaches, profile, width, height, extent, blocke
             width,
             profile.span_m,
             floor_z,
-            height,
+            ground.heights,
             extent,
             blocked,
             bridge.material,
@@ -304,11 +349,10 @@ def fit_masonry_vault(bridge, approaches, profile, width, height, extent, blocke
         np.c_[mouth + np.outer([-span, span], across), [floor_z, floor_z]]
         for mouth in mouths
     )
-    cap_ends = tuple(np.c_[mouth + np.outer(xs, across), cap] for mouth in mouths)
     return MasonryVault(
         footprint,
         ties,
         _panels(*floor_ends),
-        _panels(*cap_ends),
-        tuple(_shell(position, frame, xs, longitudinal, floor_z, cap, profile)),
+        Mesh(plaza.reshape(-1, 3), roof_faces),
+        tuple(_shell(position, frame, stations, longitudinal, floor_z, plaza, profile)),
     )
