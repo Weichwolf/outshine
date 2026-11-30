@@ -438,11 +438,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   zeigen Kalkschutt, anstehenden Fels und bewachsene Rinnen am
   Goetheweg sowie die aufgelockerte Baumgrenze an der Seegrube. Das
   Tiroler Laserscan-DGM dient als unabhängige Kontrolle der Hangform.
+  Die Tiroler Waldflächenkarte grenzt Hochwald von forstlichen
+  Strauchflächen ab. Latschen und Grünerlen teilen sich dort eine Klasse.
   [Feldaufnahme, Abschnitt 3.2](https://dafne.at/content/report_release/22edb5ce-3891-43a9-9f84-5be35ae32848_1.pdf) ·
   [Regionale Geologie](https://www.natura.museum/wp-content/uploads/2020/05/GeoAlp_013_0215-0228.pdf) ·
   [Goetheweg](https://commons.wikimedia.org/wiki/File:Innsbruck_seen_from_Goetheweg_LSG_Nordkette_2023-09-25_01.jpg) ·
   [Seegrube](https://commons.wikimedia.org/wiki/File:Station_Seegrube_Innsbruck_2023-09-25_01.jpg) ·
-  [Tiroler DGM](https://www.data.gv.at/datasets/0454f5f3-1d8c-464e-847d-541901eb021a)
+  [Tiroler DGM](https://www.data.gv.at/datasets/0454f5f3-1d8c-464e-847d-541901eb021a) ·
+  [Tiroler Waldflächenkarte](https://www.datahub.tirol/leistungen/datenkatalog&genericpageid=4340)
 
 - **Pflanzengesellschaften in White Sands**. Muldavin et al. ordnen den
   kartierten Gipsdünen, Dünensenken und alluvialen Strauchflächen ihre

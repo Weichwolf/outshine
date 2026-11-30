@@ -3120,6 +3120,19 @@
         "license": "CC BY 4.0",
         "attribution": "Land Tirol, Abteilung Geoinformation"
       },
+      "forest_reference": {
+        "dataset": "https://www.datahub.tirol/leistungen/datenkatalog&genericpageid=4340",
+        "url": "https://services3.arcgis.com/hG7UfxX49PQ8XkXh/arcgis/rest/services/Waldflaeche/FeatureServer/0/query?f=geojson&where=1%3D1&geometry=11.377,47.299,11.407,47.321&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=OBJECTID,OBJEKT,OBJEKTBEZEICHNUNG,STAND,ERFASSUNGSMASSSTAB&geometryPrecision=7&orderByFields=OBJECTID",
+        "sha256": "7dfe41406bbeb489b55a26b9e3877382d3568d2de7d69ddd41058debb7d0744c",
+        "date": "2026-02-19",
+        "license": "CC BY 4.0",
+        "attribution": "Land Tirol, Abteilung Forstorganisation",
+        "mapping_scale": 1000,
+        "features": {
+          "Hochwald": 15,
+          "Forstliche Strauchflächen - rechtlich Wald": 44
+        }
+      },
       "checks": [
         "Show an irregular transition between alpine turf, exposed fractured limestone and detached angular clasts.",
         "Preserve continuous foot support on the Goetheweg with trail fines grading into the adjacent rock and vegetation.",
@@ -3128,6 +3141,7 @@
       "evidence_gaps": [
         "The dated geotags and GPS times are recorded. Camera orientations and cropped fields of view are estimated. The 2012 path photo has no agreed pose.",
         "The 2002–2003 survey describes dwarf shrub cover and a local soil profile. Its published coordinates land at 1805.7 m in the independent DGM, above the reported 1770–1780 m band. The capture uses the stated coordinates and treats the field measurements as a nearby habitat reference.",
+        "The Tirol forest register groups mountain pine and green alder as forestry shrubland. It does not give the species per polygon or survey dwarf shrubs.",
         "The Tirol DGM is sampled independently in Austrian heights (EPSG:5778). The render uses Mapterhorn and follows the solved surfaces."
       ]
     },
