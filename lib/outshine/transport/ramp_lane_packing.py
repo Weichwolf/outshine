@@ -7,7 +7,6 @@ import numpy as np
 import shapely
 from scipy.optimize import isotonic_regression
 from shapely.affinity import affine_transform
-from shapely.ops import substring
 
 from .bridge_approaches import GroundRoadArm
 from .bridge_lane_layout import (
@@ -15,6 +14,7 @@ from .bridge_lane_layout import (
     DASH_PITCH_M,
     MINIMUM_LANE_WIDTH_M,
     PAINT_WIDTH_M,
+    paint_stripes,
 )
 
 MEDIAN_GAP_M = 0.16
@@ -165,18 +165,6 @@ def _join_edges(active, previous, lane_width, deck_width):
     return np.array([result[i] for i, _ in active])
 
 
-def _stripe(line, phase):
-    if phase is None:
-        return [line.buffer(PAINT_WIDTH_M / 2, cap_style="flat")]
-    return [
-        substring(line, max(0, start), min(start + DASH_M, line.length)).buffer(
-            PAINT_WIDTH_M / 2, cap_style="flat"
-        )
-        for start in np.arange(-phase, line.length, DASH_PITCH_M)
-        if start + DASH_M > 0
-    ]
-
-
 def _ground_marking_frame(ground):
     path = ground.axis
     offsets = np.r_[
@@ -209,14 +197,14 @@ def _paint(stations, edges, count, ground):
             along = along.offset_curve(inset)
         if along.is_empty:
             continue
-        marks.extend(_stripe(along, None if inset else 0.0))
+        marks.extend(paint_stripes(along, None if inset else 0.0))
         if frame is not None and along.geom_type == "LineString":
             centre, normal, blend = frame
             line = centre + normal * (ground.width * (index / count - 0.5) + inset)
             end = np.asarray(along.coords[-1])
             extension = shapely.LineString(line + blend * (end - line[0]))
             phase = None if inset else along.length % DASH_PITCH_M
-            continuation.extend(_stripe(extension, phase))
+            continuation.extend(paint_stripes(extension, phase))
             if phase is None or phase < DASH_M:
                 continuation.append(
                     shapely.Point(end).buffer(PAINT_WIDTH_M / 2, quad_segs=3)

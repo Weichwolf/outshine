@@ -467,6 +467,40 @@ class BridgeJunctionTest(unittest.TestCase):
             np.isfinite(road([span.origin + 10 * span.direction + 9.5 * across])).any()
         )
 
+    def test_fragmented_one_way_deck_marks_its_fitted_carriageway(self):
+        water = box(-43, -45, 43, 45)
+        outline = box(-60, -7, 60, 13)
+        domain = box(-85, -50, 85, 50)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        trunk = bridge | {"class": "trunk", "oneway": 1, "surface": "paved"}
+        start = [(-60, 0), (0, 0)]
+        end = [(0, 0), (60, 6)]
+        base = lambda xy: 1.4 + 0.007 * xy[:, 0]
+        deck = ("transportation", outline, bridge | {"class": "bridge"})
+        for properties in ({}, {"lanes": "1"}, {"lane_markings": "no"}):
+            with self.subTest(properties=properties):
+                source = [
+                    deck,
+                    ("transportation", LineString(start), trunk | properties),
+                    ("transportation", LineString(end), trunk | properties),
+                ]
+                (crossing,) = plan_water_crossings(source, domain, water, base)
+                meshes = Meshes()
+                draw_water_crossings(meshes, (crossing,), water, base)
+                if properties.get("lane_markings") == "no":
+                    self.assertNotIn("pavement paint", meshes)
+                    continue
+                paint = indexed_surface_elevations(meshes["pavement paint"])
+                road = indexed_surface_elevations(meshes["road"])
+                edges = np.array([[-50, -3.3], [-50, 3.3], [-45, 3.3]])
+                np.testing.assert_allclose(paint(edges) - road(edges), 0.008)
+                self.assertFalse(np.isfinite(paint([[-45, 0], [-50, 5]])).any())
+                if properties.get("lanes") == "1":
+                    self.assertFalse(np.isfinite(paint([[-50, 0]])).any())
+                else:
+                    probes = [[-50, 0], [30.35, 3.035]]
+                    np.testing.assert_allclose(paint(probes) - road(probes), 0.008)
+
     def test_profiled_bridge_emits_camber_between_unchanged_bank_seats(self):
         outline, axis, river = (
             rotate(geometry, 27, origin=(0, 0))
@@ -1498,6 +1532,27 @@ class BridgeJunctionTest(unittest.TestCase):
         disconnected = assemble(source, 140, water_plan=[lake])
         self.assertNotIn("bridge deck", disconnected)
         self.assertEqual(support_height(disconnected["road"], mid).size, 0)
+
+    def test_axis_only_raceway_can_carry_explicit_lane_markings(self):
+        water = box(-13, -55, 13, 55)
+        road = {"class": "raceway", "oneway": 1, "lanes": "2", "surface": "paved"}
+        features = [
+            ("transportation", LineString([(a, 0), (b, 0)]), tags)
+            for a, b, tags in (
+                (-85, -18, road),
+                (-18, 18, road | {"brunnel": "bridge"}),
+                (18, 85, road),
+            )
+        ]
+        base = lambda xy: np.full(len(xy), 2.0)
+        (span,) = plan_water_crossings(features, box(-90, -90, 90, 90), water, base)
+        meshes = Meshes()
+        draw_water_crossings(meshes, (span,), water, base)
+        paint = indexed_surface_elevations(meshes["pavement paint"])
+        asphalt = indexed_surface_elevations(meshes["road"])
+        probes = [[-8, 0], [-5, -2.55], [-5, 2.55]]
+        np.testing.assert_allclose(paint(probes) - asphalt(probes), 0.008)
+        self.assertFalse(np.isfinite(paint([[-5, 0]])).any())
 
     def test_axis_bridge_keeps_both_lane_edges_level_at_an_oblique_approach(self):
         water = Polygon([(-35, -100), (34, -100), (30, 100), (-32, 100)])

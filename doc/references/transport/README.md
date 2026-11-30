@@ -34,6 +34,12 @@ unmeasured modern construction, additions, retrofits and replacements. Apply it
 to the new component and verify its interface with the existing fabric. Prefer
 evidenced dimensions and regional or network profiles for local differences.
 
+For single one-way bridge carriageways, project paint onto the fitted asphalt
+triangles. Keep supplied lane counts when they fit. With only a trunk or
+motorway classification, infer the count from the fitted width and the
+existing 3.0 m or 3.75 m lane recipe. Markings signify the generated layout.
+Curve offsets, stripe width and dash spacing are recipe parameters.
+
 | Scope | Recipe use | Source |
 |---|---|---|
 | Historic fabric | Preserve evidence from each construction phase and distinguish modern additions | [ICOMOS Venice Charter, Articles 9–13](https://www.icomos.org/images/DOCUMENTS/Charters/venice_e.pdf) |
