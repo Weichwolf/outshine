@@ -933,7 +933,18 @@ def render(place, config, args):
         haze=bool(world.aerosol_extinction),
     )
     disk_cloud_transmission = environment.cloud_sun if environment is not None else 1.0
-    if peak > 0 and disk_cloud_transmission > 0:
+    show_solar_disk = peak > 0 and disk_cloud_transmission > 0
+    cloud_moon = environment.cloud_moon if environment else 1.0
+    lunar = visible_lunar_image(world, config["source_cache"], cloud_moon)
+    stars = visible_stars(world, environment)
+    aurora = visible_aurora(world, environment)
+    airlight_world = (
+        scene.world.copy()
+        if world.submerged is None
+        and (show_solar_disk or lunar is not None or stars or aurora)
+        else None
+    )
+    if show_solar_disk:
         add_solar_disk(
             scene.world,
             world.celestial.sun,
@@ -941,7 +952,6 @@ def render(place, config, args):
             world.celestial.solar_irradiance_scale * light_scale,
             disk_cloud_transmission,
         )
-    cloud_moon = environment.cloud_moon if environment else 1.0
     moonlight = direct_moonlight(world, cloud_moon) * light_scale
     if max(moonlight) > 0:
         moon = world.celestial.moon
@@ -956,12 +966,11 @@ def render(place, config, args):
             (-Vector(moon.direction)).to_track_quat("-Z", "Y").to_euler()
         )
         scene.collection.objects.link(light)
-    lunar = visible_lunar_image(world, config["source_cache"], cloud_moon)
     if lunar is not None:
         add_camera_sky_image(scene.world, lunar, "Outshine lunar disk", light_scale)
-    if stars := visible_stars(world, environment):
+    if stars:
         add_camera_sky_image(scene.world, stars, "Outshine Hipparcos sky", light_scale)
-    if aurora := visible_aurora(world, environment):
+    if aurora:
         add_camera_sky_image(scene.world, aurora, "Outshine aurora", light_scale)
     scene.cycles.seed = config["seed"]
     geometry = bpy.data.collections.new("World geometry")
@@ -1162,6 +1171,7 @@ def render(place, config, args):
         geometry,
         world,
         eye_m,
+        airlight_world=airlight_world,
         surface_filter=surface_filter,
         cloud_airlight=cloud_airlight,
         light_scale=light_scale,
