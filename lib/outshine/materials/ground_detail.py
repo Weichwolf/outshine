@@ -331,6 +331,7 @@ SURFACE_DETAIL = {
     "cork oak bark": "oak bark",
     "holm oak leaves": "leaf",
     "cork oak leaves": "leaf",
+    "lavender winter leaves": "leaf",
     "foliage": "leaf",
     "woodland low leaves": "leaf",
     "weir overflow": "weir overflow",

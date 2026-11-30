@@ -130,6 +130,9 @@ class VegetationObservation:
     map_year: int | None = None
     canopy_taxa: tuple[tuple[str, int], ...] = ()
     herb_cover_pct: int | None = None
+    shrub_cover_pct: int | None = None
+    shrub_height_dm: int | None = None
+    shrub_formation: str | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "canopy_taxa", tuple(map(tuple, self.canopy_taxa)))

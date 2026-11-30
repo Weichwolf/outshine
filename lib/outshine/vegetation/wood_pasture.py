@@ -54,7 +54,7 @@ def oak_cover(atlas, source, xy):
     return shares * (density * meadow * 0.0001)[:, None]
 
 
-def pasture_grass_patches(cover, xy, seed):
+def pasture_grass_patches(cover, xy, seed, *, verge=None):
     lon, lat = cover.coordinates(xy)
     indices, _ = cover.atlas.observed_cells(lat, lon)
     present = cover.atlas.observation_mask(indices, (DEHESA_UNIT,))
@@ -64,8 +64,21 @@ def pasture_grass_patches(cover, xy, seed):
     broad = patch_density(cover.source, xy[present], seed ^ 0x64D8, scale=2.4)
     fine = patch_density(cover.source, xy[present], seed ^ 0xA226, scale=0.54)
     clumps = smooth_ramp(0.55 * broad + 0.45 * fine, 0.34, 0.71)
-    density[present] *= 0.007 + 0.024 * clumps
+    intensity = 0.007 + 0.024 * clumps
+    if verge is not None:
+        points = shapely.points(xy[present])
+        distance = shapely.distance(points, verge)
+        sheltered = 1 - smooth_ramp(distance, 0.30, 2.2)
+        intensity += 0.028 * sheltered * smooth_ramp(0.39 * fine + 0.61 * broad, 0.27, 0.67)
+    density[present] *= intensity
     return np.minimum(density, 1)
+
+
+def pasture_trail_turf(cover, xy, seed):
+    pasture = pasture_grass_patches(cover, xy, seed)
+    fragments = patch_density(cover.source, xy, seed ^ 0x8132, scale=0.32)
+    mix = 0.74 * pasture + 0.26 * fragments
+    return smooth_ramp(mix, 0.29, 0.66) * (pasture > 0)
 
 
 def pasture_sites(atlas, source, features, receipts, reach, seed):

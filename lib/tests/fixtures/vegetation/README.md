@@ -429,8 +429,10 @@ with the selected atlas.
 The Lácara capture pairs a 12 m walk on the mapped footpath with a nearby
 dehesa view. The dated photograph shows winter ground cover and the tread
 edge. The pinned Extremadura forest extract supplies stand-scale tree cover,
-oak composition and herb cover. The atlas interprets the regional survey's
-encina as `Quercus rotundifolia` and retains the separate cork oak share.
+oak composition, herb cover and shrub formations with cover and height.
+The lavender and broom classes guide the shrub layer. The atlas interprets
+the regional survey's encina as `Quercus rotundifolia` and retains the separate
+cork oak share.
 Add `--fetch` when the forest extract or existing atlas inputs are missing.
 
 ```sh

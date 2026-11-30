@@ -75,7 +75,10 @@ def prototype(sapling, form):
     return shrub_mesh(plan, "shrub wood", leaves)
 
 
-def shrub_mesh(plan, bark, foliage, blade_segments=3, *, leaf_mesh=None, leaf_group=0):
+def shrub_mesh(
+    plan, bark, foliage, blade_segments=3, *,
+    leaf_mesh=None, leaf_group=0, leaf_area_ratio=1.0,
+):
     rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
     meshes = Meshes()
     for index, origin in enumerate(rows["axis_origins"]):
@@ -87,7 +90,7 @@ def shrub_mesh(plan, bark, foliage, blade_segments=3, *, leaf_mesh=None, leaf_gr
         vertices = part["vertices"] @ rows["axis_frames"][index].T + origin
         meshes.add(bark, vertices, part["faces"])
     if leaf_group:
-        areas = np.array([blade.area() for blade in plan.blades])
+        areas = leaf_area_ratio * np.array([blade.area() for blade in plan.blades])
         vertices, faces = grouped_blades(
             rows, plan.blades, rows["leaf_frames"], areas, leaf_group, parent_levels=1
         )

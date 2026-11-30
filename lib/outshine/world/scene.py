@@ -87,7 +87,10 @@ from outshine.terrain.native_tracks import (
     NATIVE_SOIL_ROADS,
     refine_steppe_draw,
 )
-from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
+from outshine.terrain.open_trails import (
+    OPEN_SOIL_FOOTPATH,
+    TRAIL_BLEND_TARGETS,
+)
 from outshine.terrain.quartzite import BALDIM_NAMESPACE
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
@@ -240,7 +243,9 @@ from outshine.vegetation.wood_pasture import (
     pasture_batches,
     pasture_grass_patches,
     pasture_mask,
+    pasture_trail_turf,
 )
+from outshine.vegetation.wood_pasture_shrubs import pasture_shrub_batches
 from outshine.vegetation.woodland import habitat, tree_batches
 from outshine.vegetation.woodland_prior import atlas_woodland, unmapped_woodland
 from outshine.vegetation.woodland_shrubs import woodland_shrubs
@@ -1372,7 +1377,9 @@ class ReferenceScene:
             if self.maquis:
                 patches = maquis_floor_patches(self.open_cover, points, self.canopy_seed)
             if self.wood_pasture_atlas is not None:
-                pasture = pasture_grass_patches(self.open_cover, points, self.canopy_seed)
+                pasture = self.pasture_ground_patches(
+                    self.open_cover, points, self.canopy_seed, material=True
+                )
                 patches = np.maximum(pasture, patches)
             weight[near] = 0.84 * patches * (1 - smooth_ramp(distance[near], 73, 122))
         return weight
@@ -1645,10 +1652,27 @@ class ReferenceScene:
         vertices, _ = self.local["unpaved path"]
         xy = np.asarray(vertices)[:, :2]
         wear = patch_density(self.source, xy, self.canopy_seed ^ 0x246B, scale=0.68)
+        shoulders = self.local.trail_shoulders
+        turf = (
+            pasture_trail_turf(self.open_cover, xy, self.canopy_seed)
+            if self.wood_pasture_atlas is not None and OPEN_SOIL_FOOTPATH in shoulders
+            else None
+        )
         return {
-            material: shoulder.weights(vertices, wear)
-            for material, shoulder in self.local.trail_shoulders.items()
+            material: shoulder.weights(
+                vertices, wear, turf=turf if material == OPEN_SOIL_FOOTPATH else None
+            )
+            for material, shoulder in shoulders.items()
         }
+
+    def pasture_ground_patches(self, cover, xy, seed, *, material=False):
+        shoulder = (self.local.trail_shoulders or {}).get(OPEN_SOIL_FOOTPATH)
+        verge = shoulder.edges if shoulder is not None else None
+        patches = pasture_grass_patches(cover, xy, seed, verge=verge)
+        if material and verge is not None:
+            distance = shapely.distance(shapely.points(xy), verge)
+            patches *= smooth_ramp(distance, 0.02, 0.44)
+        return patches
 
     @cached_property
     def forest_roadside_blend(self):
@@ -2047,7 +2071,7 @@ class ReferenceScene:
         if self.wood_pasture_atlas is not None:
             yield from mediterranean_grass_batches(
                 self.open_cover, self.local, self.eye, seed, snow_depth_m=snow_depth,
-                patches=pasture_grass_patches,
+                patches=self.pasture_ground_patches,
             )
         if self.marsh is not None:
             yield from self.marsh.batches(
@@ -2321,6 +2345,7 @@ class ReferenceScene:
                 exclusion=self.plant_exclusion,
                 eye_route=eye_route,
             )
+            yield from pasture_shrub_batches(self.open_cover, self.local, self.eye, seed)
         yield from tree_batches(
             self.source,
             250,
@@ -2344,7 +2369,10 @@ class ReferenceScene:
                 exclude = self.summit_evidence
             elif self.birch_atlas is not None:
                 exclude = self.birch_evidence
-            elif self.cedar_glade_atlas is not None or self.maquis or self.glades_marsh:
+            elif (
+                self.cedar_glade_atlas is not None or self.maquis or self.glades_marsh
+                or self.wood_pasture_atlas is not None
+            ):
                 exclude = self.woodland_exclusion
             yield from woodland_shrubs(
                 self.local["forest floor"],

@@ -449,6 +449,19 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [JRC, Quercus suber](https://forest.jrc.ec.europa.eu/media/atlas/Quercus_suber.pdf) ·
   [Ortsfoto vom 16. Februar 2018](https://commons.wikimedia.org/wiki/File:Camino_por_la_dehesa_que_lleva_al_dolmen_de_L%C3%A1cara_%28Extremadura%2C_Espa%C3%B1a%29.jpg)
 
+- **Strauchschicht iberischer Dehesas**. Die Waldkarte für Extremadura
+  erfasst Strauchformation, Deckungsgrad und mittlere Höhe. In Lácara
+  dienen diese Felder der Platzierung niedriger Lavendel- und
+  Ginsterbestände. Flora Iberica beschreibt die kleinen, blass behaarten
+  Winterblätter von *Lavandula pedunculata* und die dünnen grünen
+  Triebe von *Retama sphaerocarpa*. Die Feldaufnahme in Aprisco ergänzt
+  einen regionalen Vergleich für die Höhe der Strauchschicht und
+  die Verteilung des Ginsters.
+  [Flora Iberica, Lavandula](https://www.floraiberica.es/floraiberica/texto/pdfs/12_140_37_Lavandula.pdf) ·
+  [Flora Iberica, Retama](https://www.floraiberica.es/floraiberica/texto/pdfs/07_11%20Retama.pdf) ·
+  [O’Brien et al. (2022), PDF, CC BY 4.0](vegetation/botany/2022-obrien-aprisco-dehesa.pdf)
+  ([DOI](https://doi.org/10.1093/jpe/rtac061)).
+
 - **Kalkrasen, Zwergsträucher und Schutt an der Nordkette**. Die
   Innsbrucker Feldaufnahme beschreibt Höhenstufen, Wuchshöhen und
   kleinräumige Deckung von Latsche und Bewimperter Alpenrose. Krainer und

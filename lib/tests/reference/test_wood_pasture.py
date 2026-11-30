@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.places.sources import covering_tiles
+from outshine.terrain.open_trails import OpenTrailShoulders
 from outshine.vegetation.atlas import VegetationAtlas, VegetationObservation
 from outshine.vegetation.plants.quercus import rotundifolia, suber
 from outshine.vegetation.wood_pasture import (
@@ -15,6 +16,7 @@ from outshine.vegetation.wood_pasture import (
     oak_geometry,
     pasture_sites,
 )
+from outshine.vegetation.wood_pasture_shrubs import shrub_layer
 from scipy.spatial.distance import pdist
 from shapely.geometry import LineString, box
 
@@ -41,6 +43,50 @@ def dehesa_atlas():
 
 
 class WoodPastureTest(unittest.TestCase):
+    def test_shrub_layer_uses_mapped_formation_coverage_and_height(self):
+        def stand(formation, cover, height):
+            return VegetationObservation(
+                DEHESA_UNIT,
+                "Bosque Adehesado",
+                0,
+                40,
+                shrub_formation=formation,
+                shrub_cover_pct=cover,
+                shrub_height_dm=height,
+            )
+
+        atlas = dehesa_atlas()
+        atlas.observations = (
+            None,
+            stand("Cantuesares (Lavandula spp.)", 20, 6),
+            stand("Retamares", 10, 5),
+            stand("Jarales", 50, 8),
+            stand("Cantuesares (Lavandula spp.)", 15, 7),
+        )
+        atlas.observation_indices = {DEHESA_UNIT: (1, 2, 3, 4)}
+        atlas.observed_cells = lambda lat, lon: (
+            np.minimum(lon.astype(int) + 1, 4),
+            np.full(len(lon), 40),
+        )
+        atlas.land_cells = lambda lat, lon: (np.where(lon == 3, 40, 30), None)
+        atlas.native_mask = lambda lat, lon, taxon: lon != 4
+        cover = SimpleNamespace(atlas=atlas, coordinates=lambda xy: xy.T)
+        species, fraction, height = shrub_layer(cover, np.c_[np.arange(5), np.zeros(5)])
+        np.testing.assert_array_equal(species, (0, 1, -1, -1, 0))
+        np.testing.assert_allclose(fraction, (0.20, 0.10, 0, 0, 0))
+        np.testing.assert_allclose(height, (0.6, 0.5, 0, 0, 0.7))
+
+    def test_turf_varies_existing_trail_feather_and_preserves_tread(self):
+        edge = LineString([(-8, 0), (8, 0)])
+        shoulder = OpenTrailShoulders(edge, shapely.GeometryCollection())
+        vertices = np.array([[0, 0, 0], [0, 0.40, 0], [4, 0.40, 0], [4, 0.75, 0]])
+        wear = np.full(4, 0.5)
+        pure = shoulder.weights(vertices, wear)
+        patchy = shoulder.weights(vertices, wear, turf=np.array([1, 1, 0, 1]))
+        np.testing.assert_array_equal(pure, [1, 0, 0, 0])
+        self.assertGreater(patchy[1], 0.15)
+        np.testing.assert_array_equal(patchy[[0, 2, 3]], [1, 0, 0])
+
     def test_cover_keeps_unrepresented_species_and_crop_cells_open(self):
         source = SimpleNamespace(
             lat=39.05, lon=-6.423, metres=np.array([86000, 111000])
