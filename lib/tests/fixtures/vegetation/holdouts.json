@@ -610,14 +610,15 @@
       "habitat_references": [
         "https://whc.unesco.org/en/list/1591/maps/",
         "https://rsis.ramsar.org/ris/1594",
-        "https://english.visitkorea.or.kr/svc/contents/contentsView.do?vcontsId=96951"
+        "https://english.visitkorea.or.kr/svc/contents/contentsView.do?vcontsId=96951",
+        "https://access.visitkorea.or.kr/cos/detail.do?cotId=a0ab530d-4235-472e-b4eb-542983f55219"
       ],
       "checks": [
         "Compare continuous summer reed mass at eye level with open intertidal mud and the connected water surface in the southward view.",
         "Follow the reed margin across the 6.3 m approach walk and check for material seams."
       ],
       "evidence_gaps": [
-        "The stations lie on mapped paths in the Suncheon Bay marsh sector of the serial property. The reference camera poses are unknown. The summer scenario assumes Korea Standard Time for the EXIF timestamp.",
+        "The stations lie on mapped paths east of the Daedae Estuary in the Suncheon Bay marsh sector. The reed camera uses the inner circuit visible in aerial imagery. The reference camera poses are unknown. The summer scenario assumes Korea Standard Time for the EXIF timestamp.",
         "The terrain and vector snapshot represent the walk as dirt or paved footpaths. Their raised wooden structures are unresolved.",
         "There is no measured water level at the selected photograph dates and no pinned bed profile, so the capture reviews exposed shore conditions and mapped water shapes from above."
       ]
