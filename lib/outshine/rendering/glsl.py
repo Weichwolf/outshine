@@ -613,7 +613,7 @@ def upload(
 
 
 def shadow_projection(world, span, forward_offset, *, resolution=None, direction=None):
-    direction = world.sun if direction is None else direction
+    direction = np.asarray(world.sun if direction is None else direction)
     right = np.cross([0.0, 0.0, 1.0], direction)
     if np.linalg.norm(right) < 1e-6:
         right = np.array([1.0, 0.0, 0.0])

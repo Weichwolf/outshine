@@ -399,6 +399,23 @@ void main() {
             for resource in (air, sky, archive, image):
                 resource.release()
 
+    def test_glsl_solar_shadow_projection_uses_the_visible_limb(self):
+        try:
+            from outshine.rendering.glsl import shadow_projection
+        except ImportError as error:
+            self.skipTest(f"OpenGL reference unavailable: {error}")
+
+        elevation = -np.deg2rad(0.1)
+        sun = np.array((0, np.cos(elevation), np.sin(elevation)))
+        transport = solar_disk_transport(sun, np.deg2rad(0.2666), 0.0, 0.0)
+        world = SimpleNamespace(sun=sun, eye=np.zeros(3), look=np.array((0, 1, 0)))
+        projection = shadow_projection(
+            world, (100.0, 200.0), 0, direction=transport.beam_direction
+        )
+        np.testing.assert_allclose(
+            projection[:3, :3] @ transport.beam_direction, (0, 0, -0.01), atol=1e-14
+        )
+
     def test_cloud_layer_uses_the_same_highland_surface_sample_for_neighboring_cameras(
         self,
     ):
