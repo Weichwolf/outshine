@@ -37,7 +37,7 @@ evidenced dimensions and regional or network profiles for local differences.
 | Scope | Recipe use | Source |
 |---|---|---|
 | Historic fabric | Preserve evidence from each construction phase and distinguish modern additions | [ICOMOS Venice Charter, Articles 9–13](https://www.icomos.org/images/DOCUMENTS/Charters/venice_e.pdf) |
-| Building access | Clear openings, thresholds, ramps and paths serving buildings | [DIN 18040-1](https://www.dinmedia.de/en/standard/din-en-18040-1/133692028), [ISO 21542:2021](https://www.iso.org/standard/71860.html) |
+| Building access | Clear openings, thresholds, ramps and paths serving buildings | [DIN 18040-1:2010-10](https://www.dinmedia.de/en/standard/din-18040-1/133692028), [ISO 21542:2021](https://www.iso.org/standard/71860.html) |
 | Building stairs | Treads, risers and clear space by stair and occupancy category | [DIN 18065:2020-08](https://www.dinmedia.de/en/standard/din-18065/322316050) |
 | Public walking surfaces | Public routes and open spaces. The shared, walkable cover deck uses a 2% gradient cap in every direction, rounded conservatively from the US pedestrian cross-slope reference of 1:48 (2.083%). Approach ramps have separate criteria. | [DIN 18040-3](https://www.dinmedia.de/de/norm/din-18040-3/223713891), [US Access Board R302 and R407](https://www.access-board.gov/prowag/technical.html) |
 | Rail clearance | Choose a structure gauge by network and vehicle profile. The current scalar rail height and width are recipe defaults. | [DIN EN 15273-3](https://www.dinmedia.de/en/standard/din-en-15273-3/395762224), [DIN EN 15273-4](https://www.dinmedia.de/de/norm/din-en-15273-4/395762099) |
