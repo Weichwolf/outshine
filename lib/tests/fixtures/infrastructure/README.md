@@ -106,9 +106,23 @@ after the carriage roof failed the check on the mapped bend.
 For the OSM `4th_rail` tracks, TfL G3212 A1 §4.2.1 places the center and
 outer conductor tops 38 mm and 75 mm above the running rails. The outer
 center sits 406 mm from the running edge. Side and insulator placement
-are recipe choices. Platform enlargement, actual elevations, dynamic
-structure gauge and connections to station interiors remain open.
+are recipe choices. The southbound conductor uses the side away from the
+passenger platform.
 [TfL Track Handbook 12](https://foi.tfl.gov.uk/FOI-3494-2526/G3212_Redacted.pdf)
+
+The southbound platform uses stop [5183300152](https://www.openstreetmap.org/node/5183300152)
+on the current track. Member [310008919](https://www.openstreetmap.org/way/310008919)
+of the older platform relation is marked outdated and belongs to the
+former alignment. The selected platform is 5 m wide per TfL and 112 m
+long for 109 m of stock plus 3 m from TfL's planning guide. Its 725 mm
+rise uses the TLAF profile. The 705 mm offset from the running edge
+adds 25 mm to the 680 mm TLAF nominal for the mapped curve. The bore
+widens through both ends and keeps the rail datum and phase. Actual
+elevations, platform access, dynamic clearance and a boarding accessibility
+assessment remain open.
+[TfL upgrade](https://tfl.gov.uk/info-for/media/press-releases/2022/may/mayor-re-opens-bank-branch-of-northern-line-to-new-spacious-underground-platform-and-concourse) ·
+[Planning Guide §3.11](https://foi.tfl.gov.uk/FOI-0523-2122/SPSG%202012_Redacted.pdf) ·
+[S1156 A11 §§5.3 and 11.3](https://foi.tfl.gov.uk/FOI-0539-2425/S1156_Redacted.pdf)
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
