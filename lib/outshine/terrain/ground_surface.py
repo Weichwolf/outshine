@@ -275,7 +275,7 @@ def indexed_surface_elevations(mesh):
     triangles = triangles[valid]
     index = shapely.STRtree(footprints[valid])
 
-    def sample(xy):
+    def sample(xy, *, ceiling=None):
         xy = np.asarray(xy)
         site, triangle = index.query(shapely.points(xy), predicate="covered_by")
         origin, east, north = triangles[triangle].transpose(1, 0, 2)
@@ -285,12 +285,12 @@ def indexed_surface_elevations(mesh):
         det = east[:, 0] * north[:, 1] - east[:, 1] * north[:, 0]
         weight_east = (delta[:, 0] * north[:, 1] - delta[:, 1] * north[:, 0]) / det
         weight_north = (east[:, 0] * delta[:, 1] - east[:, 1] * delta[:, 0]) / det
+        z = origin[:, 2] + east[:, 2] * weight_east + north[:, 2] * weight_north
+        if ceiling is not None:
+            below = z <= np.broadcast_to(ceiling, (len(xy),))[site]
+            site, z = site[below], z[below]
         heights = np.full(len(xy), -np.inf)
-        np.maximum.at(
-            heights,
-            site,
-            origin[:, 2] + east[:, 2] * weight_east + north[:, 2] * weight_north,
-        )
+        np.maximum.at(heights, site, z)
         return heights
 
     return sample

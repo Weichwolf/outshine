@@ -122,6 +122,7 @@ from outshine.transport.funicular import (
     plan_funiculars,
 )
 from outshine.transport.level_crossings import plan_level_crossings
+from outshine.transport.passage_guards import draw_passage_guards
 from outshine.transport.passage_pavement import GroundSections
 from outshine.transport.passage_trim import draw_passage_trim
 from outshine.transport.pedestrian_overpasses import (
@@ -2759,4 +2760,5 @@ def assemble(
             for material, points, faces in bore.products:
                 if len(faces):
                     meshes.add(material, points, faces)
+    draw_passage_guards(meshes, (walk.floor for walk in bridge_walks), extent)
     return meshes
