@@ -22,7 +22,7 @@ from outshine.transport.underdeck_paths import (
     plan_underdeck_path,
 )
 from outshine.transport.water_span import WaterSpan
-from outshine.world.mesh import Meshes, ground_surfaces, terrain_grid
+from outshine.world.mesh import Meshes, assemble, ground_surfaces, terrain_grid
 from outshine.world.road_terrain import local_metric, metres_at
 from outshine.world.scene import support_height
 from shapely.geometry import LineString, box
@@ -172,6 +172,52 @@ class StairwayTest(unittest.TestCase):
                 )
         reverse = [(way, b, a) for way, a, b in reversed(itinerary)]
         self.assertIsNone(fit_indoor_route(nodes, reverse, transfer, project))
+
+    def test_assemble_reconciles_indoor_floor_and_public_threshold(self):
+        fixture, nodes = chicago_indoor_fixture()
+        route = fixture["track_to_surface"]
+        step = next(w for w in fixture["ways"] if w["id"] == route["escalator"])
+        lower, upper = step["nodes"]
+        door = route["street_door"]["id"]
+        origin = nodes[door]
+        project = partial(local_metric, origin=origin, metres=metres_at(origin[1]))
+        record = {
+            "nodes": fixture["nodes"],
+            "ways": fixture["ways"],
+            "surface_way": route["ways"][-1],
+            "escalator": step["id"],
+            "landings": [(lower, -2), (upper, 0)],
+            "rise_m": 6.0,
+            "itinerary": [
+                (w, a, b)
+                for w, (a, b) in zip(
+                    route["ways"][:-1],
+                    pairwise([route["track_door"]["id"], *route["nodes"]]),
+                    strict=True,
+                )
+            ],
+        }
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            metric=project,
+            features=[("building", box(0, -9, 15, 13), {"render_height": 8})],
+            indoor_routes=(record,),
+        )
+        world = assemble(source, 55)
+        [mounted] = world.indoor_routes
+        self.assertEqual(mounted.route.exit.height, 0.0)
+        self.assertTrue(mounted.apron.covers(shapely.Point(-0.5, 0)))
+        self.assertAlmostEqual(support_height(world["paving"], (-0.5, 0)).max(), 0)
+        self.assertEqual(len(support_height(world["ground"], (-0.5, 0))), 0)
+        np.testing.assert_allclose(support_height(world["ground"], (-0.8, 0)), 0)
+        roof = world.get("roof tile", world.get("roof"))
+        self.assertGreater(support_height(roof, (4.0, -4.0)).max(), 7.0)
+        road = ("transportation", LineString([(-6, 0), (6, 0)]), {"class": "service"})
+        source.features.append(road)
+        self.assertFalse(assemble(source, 55).indoor_routes)
+        source.features.pop()
+        source.features[0] = ("building", box(1, -9, 15, 13), {"render_height": 8})
+        self.assertFalse(assemble(source, 55).indoor_routes)
 
     def test_underdeck_path_levels_both_stair_ports_and_joins_the_banks(self):
         domain = box(-50, -10, 50, 10)

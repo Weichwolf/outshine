@@ -8,8 +8,9 @@ import shapely
 
 from outshine.buildings.escalators import draw_escalator
 from outshine.buildings.indoor_stairs import IndoorEscalator, corridor_level
+from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.transport.bridge_passages import route_sections
-from outshine.transport.bridges import slab
+from outshine.transport.bridges import cap_mesh, slab
 from outshine.transport.road_tunnels import wall_panels
 
 SHAFT_SIDE_M = 0.22
@@ -226,3 +227,24 @@ def draw_indoor_route(meshes, route):
     _draw_corridor(meshes, route.approach, route.headroom)
     _draw_shaft(meshes, route)
     _draw_corridor(meshes, route.exit, route.headroom)
+
+
+def indoor_clearance(route, entrance):
+    corridors = [route.approach, route.exit]
+    floors = [
+        vertices[faces]
+        for area, elevation in [
+            *((c.footprint, c.height) for c in corridors),
+            (entrance, route.exit.height),
+        ]
+        for vertices, faces in (
+            cap_mesh(area, lambda xy, z=elevation: np.full(len(xy), z)),
+        )
+    ]
+    z = route.transfer.flight.heights
+    xy = np.concatenate((route.shaft[:-1], route.shaft[1:, ::-1]), axis=1)
+    shaft = np.dstack((xy, np.broadcast_to(z[:, None], xy.shape[:2])))
+    floors.append(shaft[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3, 3))
+    lower = np.concatenate(floors)
+    lower[:, :, 2] -= SLAB_DEPTH_M
+    return ClearanceCut(lower, route.headroom + 2 * SLAB_DEPTH_M)

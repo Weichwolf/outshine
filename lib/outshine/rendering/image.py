@@ -66,6 +66,7 @@ def render_png(
     sky_brightness_mag_arcsec2=None,
     geomagnetic_activity=None,
     rail_designs=(),
+    indoor_routes=(),
 ):
     """Render a geographic view. Camera height is above solved ground by default.
 
@@ -77,6 +78,9 @@ def render_png(
     magnitudes per square arcsecond.
     Pass observed kp, dst_nt and ae_nt in geomagnetic_activity for the scenario time.
     Rail designs declare gauge and maximum bore grade for mapped OSM way IDs.
+    Indoor routes supply original node and way records, an ordered itinerary of
+    way and endpoint IDs, two levelled landings, an escalator and a surface way.
+    The supplied rise estimate is attached to the assembled exterior threshold.
     """
     time = datetime.now(UTC) if time is None else time
     if time.utcoffset() is None:
@@ -106,6 +110,8 @@ def render_png(
     }
     if rail_designs:
         config["rail_designs"] = rail_designs
+    if indoor_routes:
+        config["indoor_routes"] = indoor_routes
     if vegetation_atlas is not None:
         config["vegetation_atlas"] = str(Path(vegetation_atlas).resolve())
     if sky_brightness_mag_arcsec2 is not None:

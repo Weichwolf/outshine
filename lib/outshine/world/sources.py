@@ -81,6 +81,7 @@ class LocalScene:
         pins=None,
         detail_tiles=(),
         rail_designs=(),
+        indoor_routes=(),
     ):
         self.lat, self.lon = place["latitude"], place["longitude"]
         self.metres = metres_at(self.lat)
@@ -89,6 +90,7 @@ class LocalScene:
         self._radius = radius
         self._snapshot, self._cache, self._pins = snapshot, Path(cache), pins
         self._rail_designs = rail_designs_by_way(rail_designs)
+        self.indoor_routes = tuple(indoor_routes)
         self._tunnel_receipts = {}
         self.detail_receipts = terrain_detail_sources(detail_tiles, Path(cache), pins)
         self.terrain_detail = (
