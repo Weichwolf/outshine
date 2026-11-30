@@ -86,12 +86,8 @@ def water_bridge_profiles_by_outline(records):
         deck_grade = record.get("deck_grade")
         if deck_grade is not None:
             deck_grade = float(deck_grade)
-            if (
-                not np.isfinite(deck_grade)
-                or abs(deck_grade) >= 1
-                or gradient is not None
-            ):
-                raise ValueError("provide a finite deck grade or a camber")
+            if not np.isfinite(deck_grade) or abs(deck_grade) >= 1:
+                raise ValueError("provide a finite deck chord grade")
         if gradient is None and (
             not (
                 navigation

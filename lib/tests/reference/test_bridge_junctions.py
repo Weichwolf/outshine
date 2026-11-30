@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import asdict, replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -8,6 +9,7 @@ from outshine.terrain.lattice import lattice
 from outshine.transport.balanced_cantilever import PAINTED_STEEL, BalancedCantilever
 from outshine.transport.bridge_junctions import deck_bank_contacts
 from outshine.transport.bridges import (
+    STAIR_SOFFIT_THICKNESS,
     WaterCrossing,
     draw_water_crossings,
     guard_segments,
@@ -316,7 +318,18 @@ class BridgeJunctionTest(unittest.TestCase):
         ]
         height = lambda xy: 12 + 0.03 * np.asarray(xy)[:, 0]
         design = BalancedCantilever(210, 80, 44, 16, 16, 3, 5.5, 4, 20, 24, True)
-        profiles = {72: WaterBridgeProfile(cantilever=design, deck_grade=0.0)}
+        profiles = water_bridge_profiles_by_outline(
+            [
+                {
+                    "osm_way": {"id": 7, "tags": {"man_made": "bridge"}},
+                    "deck_grade": 0.0,
+                    "approach_grade": 0.04,
+                    "vertical_radius_m": 600.0,
+                    "balanced_cantilever": asdict(design),
+                    "references": ["fixture"],
+                }
+            ]
+        )
         [baseline] = plan_water_crossings(features, domain, river, height)
         [crossing] = plan_water_crossings(
             features, domain, river, height, profiles=profiles
@@ -326,7 +339,11 @@ class BridgeJunctionTest(unittest.TestCase):
         self.assertTrue(crossing.pavement.equals(baseline.pavement))
         self.assertTrue(crossing.pedestrian_paving.equals(baseline.pedestrian_paving))
         self.assertEqual(len(shapely.get_parts(crossing.pedestrian_paving)), 2)
-        self.assertEqual(crossing.span.grade, 0)
+        probes = crossing.span.origin + np.outer([0, 150, 300], crossing.span.direction)
+        levels = crossing.span.height(probes)
+        self.assertAlmostEqual(levels[0], levels[-1])
+        self.assertGreater(levels[1], levels[0])
+        np.testing.assert_allclose(crossing.span.grade_at(probes), [0.04, 0, -0.04])
         mesh = Meshes()
         draw_water_crossings(mesh, (crossing,), river, height)
         vertices, faces = map(np.asarray, mesh[PAINTED_STEEL])
@@ -399,6 +416,25 @@ class BridgeJunctionTest(unittest.TestCase):
         underside = indexed_surface_elevations((vertices, faces[soffit]))(xy)
         np.testing.assert_allclose(road, span.height(xy), rtol=0, atol=0.00501)
         np.testing.assert_allclose(road - underside, crossing.thickness)
+
+        recess = rotate(box(-46, -3, -42, 3), 27, origin=(0, 0))
+        mesh = Meshes()
+        draw_water_crossings(
+            mesh, (replace(crossing, stair_recess=recess),), river, height
+        )
+        vertices, faces = map(np.asarray, mesh["bridge deck"])
+        gap = span.height(vertices[:, :2]) - vertices[:, 2]
+        depth = np.where(
+            shapely.covers(recess, shapely.points(xy)),
+            STAIR_SOFFIT_THICKNESS,
+            crossing.thickness,
+        )
+        soffit = np.isclose(gap[faces], crossing.thickness, atol=1e-8).all(
+            axis=1
+        ) | np.isclose(gap[faces], STAIR_SOFFIT_THICKNESS, atol=1e-8).all(axis=1)
+        vertices[:, 2] *= -1
+        underside = -indexed_surface_elevations((vertices, faces[soffit]))(xy)
+        np.testing.assert_allclose(road - underside, depth, rtol=0, atol=0.00501)
 
     def test_mapped_stair_flights_raise_the_central_landing_over_water(self):
         source, water = stepped_bridge_source()

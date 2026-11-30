@@ -4,6 +4,8 @@
     {
       "osm_way": {"id": 507264554, "tags": {"man_made": "bridge"}},
       "deck_grade": 0.0,
+      "approach_grade": 0.015,
+      "vertical_radius_m": 1700.0,
       "balanced_cantilever": {
         "use_mapped_deck": true,
         "main_span_m": 281.7,
