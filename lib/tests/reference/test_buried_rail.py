@@ -107,3 +107,60 @@ class BuriedRailTest(unittest.TestCase):
         )
         shallow = SimpleNamespace(minimum=lambda _area: -7)
         self.assertFalse(plan_buried_rails((east_west,), metric, 0, extent, shallow))
+
+    def test_side_platform_joins_its_enlargement_without_changing_the_tracks(self):
+        record = track([(-45, 0), (0, 0), (45, 0)], -10)
+        profile = {
+            "stop": {
+                "id": 1,
+                "tags": {
+                    "public_transport": "stop_position",
+                    "railway": "stop",
+                    "level": "-2",
+                },
+            },
+            "side": "right",
+            "length_m": 20,
+            "width_m": 5,
+            "edge_from_running_m": 0.705,
+            "above_rail_m": 0.725,
+            "headroom_m": 2.6,
+            "transition_m": 4,
+            "tactile": True,
+        }
+        source = SimpleNamespace(
+            features=(),
+            height=lambda xy: np.zeros(len(xy)),
+            metric=metric,
+            datum=0,
+            buried_rails=(record | {"platform": profile},),
+        )
+        world = assemble(source, 25)
+        [bore] = world.buried_rails
+        platform = bore.platform
+        self.assertEqual((platform.start, platform.end), (35.0, 55.0))
+        self.assertAlmostEqual(platform.edge - bore.gauge_m / 2, 0.705)
+        edge_y = -platform.edge
+        x = np.linspace(-9.99, 9.99, 117)
+        nosing = indexed_surface_elevations(world["platform nosing"])
+        np.testing.assert_allclose(
+            nosing(np.c_[x, np.full_like(x, edge_y - 0.05)]), platform.top
+        )
+        self.assertTrue(np.isneginf(nosing([[10.01, edge_y - 0.05]])).all())
+        walkway = indexed_surface_elevations(world["station terrazzo"])
+        sidewall = np.c_[x, np.full_like(x, edge_y - 4.99)]
+        np.testing.assert_allclose(walkway(sidewall), platform.top)
+        lining = indexed_surface_elevations(world["station wall panel"])
+        self.assertGreaterEqual(
+            lining(sidewall).min() - platform.top, platform.headroom - 1e-6
+        )
+        rail_height = indexed_surface_elevations(world["rail head"])
+        x = np.linspace(-24.9, 24.9, 125)
+        np.testing.assert_allclose(
+            rail_height(np.c_[x, np.full_like(x, bore.gauge_m / 2 + 0.036)]),
+            bore.bed + RAIL_TOP_ABOVE_BED,
+        )
+        profile["stop"]["id"] = 8
+        [unmarked] = assemble(source, 25).buried_rails
+        self.assertIsNone(unmarked.platform)
+        self.assertEqual(unmarked.axis, bore.axis)

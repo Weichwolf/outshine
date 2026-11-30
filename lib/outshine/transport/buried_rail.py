@@ -9,7 +9,13 @@ import shapely
 from outshine.geometry.mesh_crop import crop_triangles
 
 from .bridge_passages import route_sections
-from .passage_pavement import profile_triangles
+from .buried_platform import (
+    BuriedPlatform,
+    platform_at_stop,
+    platform_surfaces,
+    widen_platform,
+)
+from .passage_pavement import profile_triangles, section_strip
 from .rail_hardware import (
     RAIL_TOP_ABOVE_BED,
     RailRecipe,
@@ -32,6 +38,7 @@ class BuriedRail:
     crown: float
     footprint: shapely.Geometry
     products: tuple
+    platform: BuriedPlatform | None
 
 
 def _track_source(record, project):
@@ -76,18 +83,27 @@ def _track_source(record, project):
     return axis, int(gauge) / 1000, directions.pop()
 
 
-def _strip(sections, lateral, height):
-    xy = sections[:, :1] + (sections[:, 1:] - sections[:, :1]) * lateral[None, :, None]
-    z = np.broadcast_to(height, xy.shape[:2])
-    points = np.dstack((xy, z)).reshape(-1, 3)
-    return points, profile_triangles(len(sections), len(lateral))
-
-
-def _lining(sections, bed, side, rise):
+def _lining(
+    sections, bed, side, rise, material, *, platform=None, blend=None, panels=None
+):
     theta = np.linspace(0, np.pi, 33)
-    lateral = np.r_[0, 0.5 * (1 - np.cos(theta)), 1]
-    vertical = np.r_[0, side + rise * np.sin(theta), 0]
-    return _strip(sections, lateral, bed + vertical)
+    arc = 0.5 * (1 - np.cos(theta))
+    vertical = np.broadcast_to(side + rise * np.sin(theta), (len(sections), len(arc)))
+    if platform is not None:
+        fraction = arc if platform.side > 0 else 1 - arc
+        lift = max(0.0, platform.top + platform.headroom - bed - side)
+        vertical = vertical + (lift * blend[:, None]) * fraction[None, :]
+    z = np.pad(vertical, ((0, 0), (1, 1)))
+    lateral = np.r_[0, arc, 1]
+    points, faces = section_strip(sections, lateral, bed + z)
+    if platform is not None:
+        index = faces[:, 0] // len(lateral)
+        across = faces[:, 0] % len(lateral)
+        paved = across >= len(lateral) // 2
+        panel_faces = panels[index] & (paved if platform.side > 0 else ~paved)
+        yield "station wall panel", points, faces[panel_faces]
+        faces = faces[~panel_faces]
+    yield material, points, faces
 
 
 def _conductors(profile, sections, width, track, bed, recipe):
@@ -111,7 +127,7 @@ def _conductors(profile, sections, width, track, bed, recipe):
                 "Conductor rails require free width and supported insulators"
             )
         z = bed + underside + np.array([0, head, head, 0, 0])
-        vertices, faces = _strip(sections, lateral, z)
+        vertices, faces = section_strip(sections, lateral, z)
         yield "conductor rail", vertices, faces[:, ::-1]
 
         supports = track.sleeper_transforms[::4].copy()
@@ -142,7 +158,20 @@ def _plan(record, project, datum, extent, ground):
     sectioned = route_sections(axis, width, spread_miters=True)
     if sectioned is None:
         return None
-    _, sections, _, footprint = sectioned
+    station, sections, _, footprint = sectioned
+    lining_sections = sections
+    platform = None
+    blend = panels = None
+    if "platform" in record:
+        platform = platform_at_stop(record, axis, project, bed, gauge)
+        if platform is None:
+            return None
+        expanded = widen_platform(platform, station, sections, width)
+        if expanded is None:
+            return None
+        station, sections, lining_sections, blend, footprint = expanded
+        panels = platform.panels(station)
+        crown = max(crown, platform.top + platform.headroom + rise)
     local = footprint.intersection(extent)
     if local.is_empty:
         return None
@@ -157,13 +186,26 @@ def _plan(record, project, datum, extent, ground):
     ):
         return None
     sleepers = bake_rail_sleepers(track.sleeper_transforms)
-    floor = np.column_stack((sections.reshape(-1, 2), np.full(sections.size // 2, bed)))
+    floor = np.column_stack(
+        (lining_sections.reshape(-1, 2), np.full(lining_sections.size // 2, bed))
+    )
     meshes = (
         ("rail ballast", floor, profile_triangles(len(sections), 2)[:, ::-1]),
-        (LINING[record["lining"]], *_lining(sections, bed, side, rise)),
+        *_lining(
+            lining_sections,
+            bed,
+            side,
+            rise,
+            LINING[record["lining"]],
+            platform=platform,
+            blend=blend,
+            panels=panels,
+        ),
         ("rail head", track.rails.vertices, track.rails.triangles),
         ("rail sleeper", sleepers.vertices, sleepers.triangles),
     )
+    if platform is not None:
+        meshes += tuple(platform_surfaces(platform, station, sections, width, bed))
     profile = record.get("conductors")
     if profile and all(
         way["tags"].get("electrified") == "4th_rail" for way in record["ways"]
@@ -182,15 +224,20 @@ def _plan(record, project, datum, extent, ground):
         crown,
         local,
         products,
+        platform,
     )
 
 
 def plan_buried_rails(records, project, datum, extent, ground, *, occupied=()):
-    planned = tuple(
-        result
-        for record in records
-        if (result := _plan(record, project, datum, extent, ground)) is not None
-    )
+    planned = []
+    for record in records:
+        result = _plan(record, project, datum, extent, ground)
+        if result is None and "platform" in record:
+            track = dict(record)
+            del track["platform"]
+            result = _plan(track, project, datum, extent, ground)
+        if result is not None:
+            planned.append(result)
     volumes = tuple((item.footprint, item.bed, item.crown) for item in planned) + tuple(
         occupied
     )

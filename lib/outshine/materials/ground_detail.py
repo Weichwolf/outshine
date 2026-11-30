@@ -49,6 +49,8 @@ DETAIL_SCALES = {
     "sidewalk concrete": (2.67, 33.2, 0.012),
     BED_MATERIAL: (0.81, 17.9, 0.009),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
+    "terrazzo": (1.28, 17.0, 0.004),
+    "tactile pavers": (0.64, 23.0, 0.010),
     "granodiorite": (2.31, 38.9, 0.012),
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
     FRACTURED_SANDSTONE_DETAIL: (3.19, 15.7, 0.046),
@@ -94,6 +96,8 @@ SURFACE_DETAIL = {
     "bridge deck": "concrete",
     "retaining wall": "concrete",
     "tunnel concrete": "concrete",
+    "station terrazzo": "terrazzo",
+    "platform tactile": "tactile pavers",
     "sidewalk": "sidewalk concrete",
     "rail ballast": "rail ballast",
     "rail sleeper": "concrete",
@@ -458,6 +462,8 @@ def ground_detail(name):
         "eucalypt pale bark",
         FRACTURED_SANDSTONE_DETAIL,
         EVAPORITE_GROUND,
+        "terrazzo",
+        "tactile pavers",
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -497,6 +503,20 @@ def ground_detail(name):
         macro = 0.48 + 0.18 * np.tanh(0.77 * noise(rng, 27) + 0.23 * patches)
     elif name == "rail ballast":
         tint, roughness, height, macro = crushed_ballast(rng, grain, patches)
+    elif name == "terrazzo":
+        chips = np.clip(0.65 * fine + 0.50 * grain - 0.48, 0, 1.1)
+        dark = np.clip(-fine - 0.92, 0, 1)
+        tint = 0.95 + 0.27 * chips - 0.35 * dark + 0.022 * patches
+        roughness = 0.63 + 0.035 * dark - 0.13 * chips
+        height = 0.00012 * (chips - dark)
+    elif name == "tactile pavers":
+        pitch = 10 * np.arange(SIZE) / SIZE
+        relative = pitch - np.floor(pitch) - 0.5
+        radius2 = relative[:, None] ** 2 + relative[None, :] ** 2
+        dome = np.clip(1 - radius2 / 0.205**2, 0, 1)
+        height = 0.0048 * dome + 0.00008 * grain
+        tint = 0.96 + 0.035 * grain + 0.072 * dome
+        roughness = 0.78 - 0.065 * dome + 0.023 * patches
     elif name == "compacted":
         wear = np.tanh(0.8 * patches + 0.55 * noise(rng, (29, 19)))
         exposed = np.clip(0.45 + 0.24 * wear + 0.32 * noise(rng, 6), 0, 1)
