@@ -246,10 +246,18 @@ def bridge_routes(features):
 
 def crossing_routes(crossing, endpoints, routes):
     for route, mode, width, _ in routes.get(crossing.layer, ()):
-        if route.intersection(crossing.footprint).length <= crossing.span.length / 2:
+        minimum = crossing.span.length / 2
+        if route.intersection(crossing.footprint).length <= minimum:
             continue
         if mode == "tram" or (
-            (mode == "road" or crossing.pavement.is_empty)
+            (
+                mode == "road"
+                or crossing.pavement.is_empty
+                or any(
+                    route.intersection(surface).length > minimum
+                    for _, surface in crossing.walk_surfaces
+                )
+            )
             and route.coords[0] in endpoints[mode]
             and route.coords[-1] in endpoints[mode]
         ):
@@ -337,7 +345,7 @@ def _bank_openings(leg, footprint, rim, width):
     ]
 
 
-def road_bank_edges(crossing, route, width, banks):
+def route_bank_edges(crossing, route, width, banks):
     footprint = crossing.footprint
     rim = footprint.boundary
     for approach in (shapely.reverse(route), route):
@@ -380,6 +388,7 @@ def road_bank_edges(crossing, route, width, banks):
 def bank_constraints(crossings, endpoints, routes, roads, trams):
     edges = []
     paving = [carriageway_footprint(roads)]
+    sidewalks = []
     tram_beds = defaultdict(list)
     for crossing, route in trams:
         tram_beds[id(crossing)].append(route_area(route, TRAM_BED_WIDTH_M))
@@ -387,17 +396,22 @@ def bank_constraints(crossings, endpoints, routes, roads, trams):
         rim = crossing.footprint.boundary
         contacts = [rim.intersection(area) for area in tram_beds[id(crossing)]]
         for route, mode, width in crossing_routes(crossing, endpoints, routes):
-            if mode != "road":
+            if mode != "road" and (mode != "pedestrian" or not crossing.walk_surfaces):
                 continue
-            openings = tuple(road_bank_edges(crossing, route, width, endpoints[mode]))
+            openings = tuple(route_bank_edges(crossing, route, width, endpoints[mode]))
             if all(openings):
                 contacts.extend(edge for bank in openings for edge in bank)
-                paving.append(route_area(route, width))
+                if mode == "road":
+                    paving.append(route_area(route, width))
+                else:
+                    sidewalks.append(
+                        route_area(route_with_banks(route, endpoints[mode]), width)
+                    )
         if crossing.inferred_carriageway:
             contacts = [rim.intersection(crossing.pavement.buffer(2e-6))]
         contacts = shapely.union_all(contacts)
         edges.append((rim if contacts.is_empty else contacts, crossing.span))
-    return edges, shapely.union_all(paving)
+    return edges, shapely.union_all(paving), shapely.union_all(sidewalks)
 
 
 def bank_walk_openings(features, decks, junctions, joined):
@@ -412,6 +426,13 @@ def bank_walk_openings(features, decks, junctions, joined):
             rim = deck.footprint.boundary.intersection(dry)
             for way, mode, width in crossing_routes(deck, endpoints, routes):
                 if mode != "pedestrian":
+                    continue
+                if deck.walk_surfaces:
+                    openings.extend(
+                        edge.intersection(rim)
+                        for bank in route_bank_edges(deck, way, width, endpoints[mode])
+                        for edge in bank
+                    )
                     continue
                 for end in (way.coords[0], way.coords[-1]):
                     for leg in endpoints[mode][end]:
@@ -523,7 +544,7 @@ def _road_bank_contacts(crossing, dry, endpoints, routes):
     for route, mode, width in crossing_routes(crossing, endpoints, routes):
         if mode == "road" and all(
             any(dry.intersects(edge) for edge in bank)
-            for bank in road_bank_edges(crossing, route, width, endpoints[mode])
+            for bank in route_bank_edges(crossing, route, width, endpoints[mode])
         ):
             return True
     return False
@@ -539,7 +560,9 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
     if not served:
         return [], []
     trams = tram_routes(features, served)
-    bank_edges, carriageway = bank_constraints(served, endpoints, routes, roads, trams)
+    bank_edges, carriageway, sidewalks = bank_constraints(
+        served, endpoints, routes, roads, trams
+    )
     track = shapely.union_all(
         [
             route_area(geom, TRAM_BED_WIDTH_M).intersection(domain)
@@ -561,7 +584,9 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
     walkways = shapely.union_all(
         [shape for name, shape in roads.items() if name != "road"]
     )
-    pedestrian = walkways.intersection(pedestrian_core)
+    pedestrian = walkways.intersection(pedestrian_core).union(
+        sidewalks.intersection(core)
+    )
     shoulder = BANK_SHOULDER_M
     spacing = (vertices[1, 0] - vertices[0, 0]) / 2
     lattice = vertices[0, :2]
@@ -580,7 +605,10 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
         if group not in groups or group in failed:
             continue
         breaks = [edge for edge, _ in bank_edges if piece.intersects(edge.buffer(2e-6))]
-        mesh = patch_mesh(piece, terrain, lattice, spacing, breaks=breaks)
+        # Clip rounding can leave a contact endpoint just off its bank edge.
+        nodes = shapely.MultiPoint(shapely.get_coordinates(breaks))
+        bank = shapely.snap(piece, nodes, 2e-6)
+        mesh = patch_mesh(bank, terrain, lattice, spacing, breaks=breaks)
         solved = graded_patch(
             mesh,
             piece,
