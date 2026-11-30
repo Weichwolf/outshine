@@ -21,6 +21,7 @@ STAIR_CLEAR_WIDTH_M = 1.20
 class StairRoute:
     anchors: np.ndarray
     ramp_flights: tuple[bool, bool]
+    axes: frozenset[shapely.LineString]
 
 
 @dataclass(frozen=True)
@@ -48,8 +49,8 @@ def stepped_route(footprint, span, flights, landings, approaches, other_modes, w
         for line in (flight, shapely.reverse(flight)):
             bank, crown = line.coords[0], line.coords[-1]
             if bank in approaches and not water.covers(shapely.Point(bank)):
-                banks = uphill.setdefault(crown, {})
-                banks[bank] = banks.get(bank, False) or ramp
+                variants = uphill.setdefault(crown, {}).setdefault(bank, {})
+                variants[shapely.normalize(flight)] = ramp
     candidates = {}
     for landing, mode, _, _ in landings:
         if mode != "pedestrian" or not evidence.covers(landing):
@@ -59,17 +60,21 @@ def stepped_route(footprint, span, flights, landings, approaches, other_modes, w
             continue
         if len(uphill[start]) != 1 or len(uphill[end]) != 1:
             continue
-        ((first, first_ramp),) = uphill[start].items()
-        ((last, last_ramp),) = uphill[end].items()
+        ((first, first_flights),) = uphill[start].items()
+        ((last, last_flights),) = uphill[end].items()
         anchors = (first, start, end, last)
-        if crosses_water(shapely.LineString(anchors), water):
-            if anchors < anchors[::-1]:
-                candidates[anchors] = (first_ramp, last_ramp)
-            else:
-                candidates[anchors[::-1]] = (last_ramp, first_ramp)
+        if not crosses_water(shapely.LineString(anchors), water):
+            continue
+        ramps = (any(first_flights.values()), any(last_flights.values()))
+        if anchors[::-1] < anchors:
+            anchors, ramps = anchors[::-1], ramps[::-1]
+        axes = frozenset({*first_flights, shapely.normalize(landing), *last_flights})
+        if previous := candidates.get(anchors):
+            axes = axes | previous[1]
+        candidates[anchors] = ramps, axes
     if len(candidates) != 1:
         return None
-    anchors, ramp_flights = candidates.popitem()
+    anchors, (ramp_flights, axes) = candidates.popitem()
     points = np.array(anchors)
     projected = (points - span.origin) @ span.direction
     if projected[-1] < projected[0]:
@@ -77,7 +82,7 @@ def stepped_route(footprint, span, flights, landings, approaches, other_modes, w
         ramp_flights = ramp_flights[::-1]
     if np.any(np.diff(projected) <= 0):
         return None
-    return StairRoute(projected, ramp_flights)
+    return StairRoute(projected, ramp_flights, axes)
 
 
 def bridge_frame(span: WaterSpan):

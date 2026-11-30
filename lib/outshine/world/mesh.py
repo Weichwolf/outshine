@@ -2583,6 +2583,12 @@ def assemble(
     profiled_walks = {
         shapely.normalize(deck.source) for deck in meshes.pedestrian_overpasses
     }
+    stepped_walks = {
+        (deck.layer, axis)
+        for deck in crossings
+        if deck.steps is not None and deck.stair_route is not None
+        for axis in deck.stair_route.axes
+    }
     layered_walks = {
         axis
         for passage in meshes.pedestrian_tunnels
@@ -2629,7 +2635,7 @@ def assemble(
                     ]
                 )
             if (
-                profiled_walks
+                (profiled_walks or stepped_walks)
                 and prop.get("class") == "path"
                 and prop.get("brunnel") == "bridge"
                 and geometry.geom_type.endswith("LineString")
@@ -2638,6 +2644,8 @@ def assemble(
                     [
                         path
                         for path in shapely.get_parts(geometry)
+                        if (prop.get("layer", 1), shapely.normalize(path))
+                        not in stepped_walks
                         if shapely.normalize(shapely.set_precision(path, 1e-6))
                         not in profiled_walks
                     ]
