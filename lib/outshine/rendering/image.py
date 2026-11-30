@@ -65,6 +65,7 @@ def render_png(
     vegetation_atlas=None,
     sky_brightness_mag_arcsec2=None,
     geomagnetic_activity=None,
+    spotlights=(),
     rail_designs=(),
     indoor_routes=(),
     buried_rails=(),
@@ -79,6 +80,7 @@ def render_png(
     The optional V-band sky brightness sets an above-horizon radiance floor in
     magnitudes per square arcsecond.
     Pass observed kp, dst_nt and ae_nt in geomagnetic_activity for the scenario time.
+    Spotlights supply geodetic positions, beam geometry and intensity for this frame.
     Rail designs declare gauge and maximum bore grade for mapped OSM way IDs.
     Indoor routes supply original node and way records, an ordered itinerary of
     way and endpoint IDs, two levelled landings, an escalator and a surface way.
@@ -131,6 +133,13 @@ def render_png(
 
         GeomagneticActivity(**geomagnetic_activity)
         config["geomagnetic_activity"] = dict(geomagnetic_activity)
+    if spotlights:
+        from .spotlights import Spotlight
+
+        config["spotlights"] = [
+            asdict(light if isinstance(light, Spotlight) else Spotlight(**light))
+            for light in spotlights
+        ]
     return render_scene(
         place, config, output, backend=backend, engine=engine, blender=blender
     )

@@ -77,6 +77,17 @@ Pass the observed Kp, Dst and AE for the scene's time through
 with the same atmosphere and clouds as the stars.
 [Aurora events and model](tests/fixtures/weather/README.md#auroral-events)
 
+For artificial direct light, pass a sequence of `Spotlight` values to
+`render_png` or a JSON array through `--spotlights`. Each entry has
+`latitude`, `longitude`, `elevation_m` above sea level, `heading_deg`
+clockwise from north, `pitch_deg` above the horizontal, the full `beam_deg`,
+on-axis `intensity_cd` and `reach_m`. Optional `linear_rgb` specifies the
+relative colour, `blend` sets the fraction of the beam's cosine range used
+for its soft edge, and `radius_m` sets the emitter radius. EEVEE and GLSL
+apply a soft cutoff at `reach_m`. Cycles retains its inverse-square tail.
+A caller supplies the lights for its scenario time. An intensity of zero
+switches a light off. Use `--exposure` for camera compensation in stops.
+
 ```python
 from outshine import Camera, render_png
 

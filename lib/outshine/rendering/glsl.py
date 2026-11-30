@@ -4,6 +4,7 @@ import json
 import re
 from dataclasses import dataclass
 from itertools import chain
+from math import ceil, radians, sqrt, tan
 from pathlib import Path
 from time import perf_counter
 
@@ -134,6 +135,9 @@ TERRAIN_TEXTURE_UNIT = 13
 SHORE_TEXTURE_UNIT = 16
 TRANSMISSION_TEXTURE_UNIT = 17
 LUNAR_SKY_TEXTURE_UNIT = 18
+SPOTLIGHT_TEXTURE_UNIT = 19
+SPOTLIGHT_DEPTH_UNIT = 20
+SPOTLIGHT_SHADOW_SIZE = 512
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
 SHORE_SUBSTRATE = 3
@@ -605,7 +609,7 @@ def shadow_projection(world, span, forward_offset, *, resolution=None, direction
     return light
 
 
-def shadow_casters(ctx, prog, draws, projection):
+def shadow_casters(ctx, prog, draws, projection, *, perspective=False):
     casters, filtered = [], []
     for batch in draws:
         if batch.name in WATER_MATERIALS:
@@ -613,7 +617,17 @@ def shadow_casters(ctx, prog, draws, projection):
         if batch.bounds is None:
             casters.append((len(batch.placements), batch.vao))
             continue
-        keep = shadow_caster_mask(projection, *batch.bounds)
+        if perspective:
+            centres, half_axes = batch.bounds
+            # Project the bounds onto the six homogeneous clip planes.
+            planes = np.concatenate(
+                (projection[3] + projection[:3], projection[3] - projection[:3])
+            )
+            normals = planes[:, :3].T
+            radius = np.abs(half_axes @ normals).sum(axis=1)
+            keep = (centres @ normals + planes[:, 3] + radius >= -1e-4).all(axis=1)
+        else:
+            keep = shadow_caster_mask(projection, *batch.bounds)
         count = np.count_nonzero(keep)
         if not count:
             continue
@@ -709,6 +723,77 @@ def render_shadows(ctx, prog, draws, world, direction=None):
         depth_samplers.append(sampler)
     placeholder.release()
     return (*textures, *depth_samplers), query
+
+
+def spotlight_projection(spotlight, position):
+    forward = np.asarray(spotlight.direction)
+    right, up = camera_axes(forward)
+    view = np.eye(4)
+    view[:3, :3] = (right, up, -forward)
+    view[:3, 3] = -view[:3, :3] @ position
+    far = spotlight.reach_m
+    near = min(0.05, spotlight.radius_m * 0.5)
+    focal = 1.0 / tan(radians(spotlight.beam_deg / 2))
+    clip = np.array(
+        [
+            [focal, 0, 0, 0],
+            [0, focal, 0, 0],
+            [0, 0, -(far + near) / (far - near), -2 * far * near / (far - near)],
+            [0, 0, -1, 0],
+        ]
+    )
+    return clip @ view
+
+
+def render_spotlight_shadows(ctx, prog, draws, world):
+    count = len(world.spotlights)
+    columns = ceil(sqrt(count))
+    rows = (count + columns - 1) // columns
+    size = SPOTLIGHT_SHADOW_SIZE
+    atlas_size = (columns * size, rows * size)
+    if max(*atlas_size, count) > ctx.info["GL_MAX_TEXTURE_SIZE"]:
+        raise ValueError("spotlights exceed the GLSL shadow atlas capacity")
+    table = np.zeros((count, 8, 4), dtype="f4")
+    projections = []
+    for i, light in enumerate(world.spotlights):
+        position = light.position(world.source)
+        projection = spotlight_projection(light, position)
+        projections.append(projection)
+        outer_cos, inner_cos = light.beam_cosines
+        table[i, 0] = (*position, light.radius_m)
+        table[i, 1] = (*light.direction, outer_cos)
+        table[i, 2] = (*light.reference_intensity, inner_cos)
+        table[i, 3, 0] = light.reach_m
+        table[i, 4:] = projection.T
+    data = ctx.texture((table.shape[1], count), 4, table.tobytes(), dtype="f4")
+    data.use(SPOTLIGHT_TEXTURE_UNIT)
+    prog["spotlightCount"].value = count
+    prog["spotlightShadowColumns"].value = columns
+    placeholder = ctx.depth_texture((1, 1))
+    placeholder.use(SPOTLIGHT_DEPTH_UNIT)
+
+    atlas = ctx.depth_texture(atlas_size)
+    atlas.repeat_x = atlas.repeat_y = False
+    atlas.filter = (moderngl.LINEAR, moderngl.LINEAR)
+    target = ctx.framebuffer(depth_attachment=atlas)
+    target.use()
+    target.clear(depth=1)
+    prog["shadowPass"].value = True
+    for i, projection in enumerate(projections):
+        ctx.viewport = (i % columns * size, i // columns * size, size, size)
+        prog["viewProjection"].write(table[i, 4:].tobytes())
+        casters, filtered = shadow_casters(
+            ctx, prog, draws, projection, perspective=True
+        )
+        for instances, vao in casters:
+            vao.render(instances=instances)
+        for resource in filtered:
+            resource.release()
+    prog["shadowPass"].value = False
+    target.release()
+    placeholder.release()
+    atlas.use(SPOTLIGHT_DEPTH_UNIT)
+    return data, atlas
 
 
 def render_skylight(ctx, prog, draws, world, radiance):
@@ -1092,10 +1177,17 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         fragment = fragment.replace(
             "#version 410 core", "#version 410 core\n#define OUTSHINE_LOCAL_SKYLIGHT", 1
         )
+    if world.spotlights:
+        fragment = fragment.replace(
+            "#version 410 core", "#version 410 core\n#define OUTSHINE_SPOTLIGHTS", 1
+        )
     prog = ctx.program(
         vertex_shader=shader(HERE / "reference.vert"),
         fragment_shader=fragment,
     )
+    if world.spotlights:
+        prog["spotlightData"].value = SPOTLIGHT_TEXTURE_UNIT
+        prog["spotlightDepth"].value = SPOTLIGHT_DEPTH_UNIT
     prog["viewProjection"].write(m.T.astype("f4").tobytes())
     prog["eye"].value = tuple(world.eye)
     prog["sun"].value = tuple(world.sun)
@@ -1269,6 +1361,8 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     shadow_maps, shadow_time = render_shadows(
         ctx, prog, draws, world, moon.direction if shadow_moon else None
     )
+    if world.spotlights:
+        shadow_maps += render_spotlight_shadows(ctx, prog, draws, world)
     skylight_time = None
     if street_sky:
         sky_draws = [skylight_foliage.get(id(batch), batch) for batch in draws]

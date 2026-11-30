@@ -17,6 +17,7 @@ from outshine.materials.aeolian_sand import (
 )
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.rendering.spotlights import Spotlight
 from outshine.terrain.evaporite import (
     EVAPORITE_BLENDS,
     EVAPORITE_PATH,
@@ -346,6 +347,8 @@ class ReferenceScene:
         self.exposure_ev = float(place.get("exposure_ev", 0.0))
         if not math.isfinite(self.exposure_ev):
             raise ValueError("camera exposure requires finite compensation in stops")
+        lights = (Spotlight(**values) for values in config.get("spotlights", ()))
+        self.spotlights = tuple(light for light in lights if light.intensity_cd > 0)
         pins = config.get("source_pins")
         self.source = LocalScene(
             place,

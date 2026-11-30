@@ -21,6 +21,69 @@ from outshine.weather.cloud_profile import SUN_MAP_SIZE, WIND_KM_S, cloud_profil
 
 
 class SkyEnvironmentTest(unittest.TestCase):
+    def test_glazing_uses_scene_radiance_at_night(self):
+        try:
+            from outshine.rendering import glsl
+            from outshine.rendering.image import gl_context
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"OpenGL reference unavailable: {error}")
+
+        with context as ctx:
+            program = ctx.program(
+                vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
+                fragment_shader=glsl.shader(glsl.HERE / "reference.frag"),
+            )
+            vertices = [(-1, 0, -1), (1, 0, -1), (1, 0, 1), (-1, 0, 1)]
+            draw = glsl.upload(
+                ctx, program, "glass", vertices, [(0, 1, 2, 3)], [(0, 0, 0, 0, 1)]
+            )
+            projection = np.eye(4, dtype="f4")[[0, 2, 1, 3]]
+            program["viewProjection"].write(projection.T.tobytes())
+            # A vertical window reflects a camera ray below the horizon here.
+            for name, value in (
+                ("eye", (0, -3, 1.5)),
+                ("eyeKm", 6360.01),
+                ("sun", (0, 0, 1)),
+                ("glassIor", 1.5),
+                ("surface", (0.0, 0.0, 0.0, 0.2)),
+                ("linearOutput", True),
+                ("shadowMap", 3),
+                ("localShadowMap", 6),
+                ("nearShadowMap", 9),
+                ("veil", 1),
+                ("skySpecularMap", 7),
+                ("skyBrdf", 8),
+            ):
+                program[name].value = value
+            textures = []
+            for unit, rgb in (
+                (0, (0, 0, 0)),
+                (1, (1, 1, 1)),
+                (7, (0, 0, 0)),
+                (8, (1, 0)),
+            ):
+                texture = ctx.texture(
+                    (1, 1), len(rgb), np.array(rgb, dtype="f4").tobytes(), dtype="f4"
+                )
+                texture.repeat_x = texture.repeat_y = False
+                texture.use(unit)
+                textures.append(texture)
+            target = ctx.simple_framebuffer((8, 8), components=4, dtype="f4")
+            target.use()
+            for rgb in ((0, 0, 0), (0.1, 0.4, 0.2)):
+                textures[2].write(np.array(rgb, dtype="f4").tobytes())
+                draw.vao.render(instances=1)
+                image = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
+                expected = np.array(rgb) * ((1.5 - 1) / (1.5 + 1)) ** 2
+                np.testing.assert_allclose(image.reshape(8, 8, 3)[4, 4], expected, rtol=1e-6)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+            for resource in (target, *textures):
+                resource.release()
+            draw.release()
+            program.release()
+
     def test_cloud_veil_integrates_only_the_finite_path_to_a_surface(self):
         try:
             from outshine.rendering import glsl
