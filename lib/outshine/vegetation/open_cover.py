@@ -28,6 +28,7 @@ from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_si
 
 OPEN_COVER = {"grass", "meadow", "scrub"}
 OPEN_SURFACES = ("ground", "grass", "meadow")
+MESH_FOOTPRINT_GRID_M = 1e-6
 REACH_M = 95.0
 SAVANNA = 1
 TUSSOCK = 2
@@ -426,7 +427,9 @@ def mesh_footprint(mesh):
     vertices, faces = mesh
     polygons = shapely.polygons(vertices[faces][..., :2])
     # Remove round-off gaps between adjacent triangles before measuring clearance.
-    return shapely.union_all(polygons[shapely.area(polygons) > 1e-10], grid_size=1e-6)
+    return shapely.union_all(
+        polygons[shapely.area(polygons) > 1e-10], grid_size=MESH_FOOTPRINT_GRID_M
+    )
 
 
 def rooted_open_sites(

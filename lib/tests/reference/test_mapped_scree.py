@@ -5,6 +5,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.terrain.mapped_scree import SCREE_EDGE_M, mapped_scree, scree_field
+from outshine.terrain.rock_support import rock_support
 
 
 def plane(west, south, east, north):
@@ -13,6 +14,26 @@ def plane(west, south, east, north):
 
 
 class MappedScreeTests(unittest.TestCase):
+    def test_rock_support_closes_rounding_seams_without_relaxing_clearance(self):
+        west, west_faces = plane(-4, -4, 0.2e-6, 4)
+        east, east_faces = plane(0.8e-6, -4, 4, 4)
+        island, island_faces = plane(4.05, -4, 8, 4)
+        vertices = np.concatenate((west, east, island))
+        faces = np.concatenate(
+            (west_faces, np.asarray(east_faces) + 4, np.asarray(island_faces) + 8)
+        )
+        surfaces = {
+            "ground": (vertices, faces),
+            "unpaved path": plane(-4, 1.5, 4, 2),
+        }
+        exclusion = shapely.box(1, 0, 2, 1)
+        _, clearance = rock_support(surfaces, np.zeros(2), 8, exclusion)
+
+        self.assertTrue(clearance.covers(shapely.box(-0.2, -0.2, 0.2, 0.2)))
+        self.assertFalse(clearance.covers(shapely.box(3.9, -0.2, 4.15, 0.2)))
+        self.assertFalse(clearance.covers(shapely.Point(0, 1.22 + 1e-6)))
+        self.assertFalse(clearance.covers(shapely.Point(1 + 1e-6, 0.5)))
+
     def test_material_weight_uses_mapped_scree_and_respects_other_surfaces(self):
         barren = ("landcover", shapely.box(-20, -20, 20, 20), {"class": "rock"})
         self.assertIsNone(mapped_scree([barren]))
