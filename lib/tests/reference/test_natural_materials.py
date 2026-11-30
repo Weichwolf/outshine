@@ -42,7 +42,9 @@ from outshine.terrain.sandstone import (
     PARACAS_YUMAQUE_DETAIL,
     PARACAS_YUMAQUE_UNIT,
     SANDSTONE_DETAIL,
+    SANDSTONE_RECIPES,
     SANDSTONE_UNIT,
+    SERRA_SANDSTONE_UNIT,
     WADI_FRACTURE_DETAIL,
     WADI_SANDSTONE_DETAIL,
     WADI_SANDSTONE_SURFACES,
@@ -248,6 +250,32 @@ class NaturalMaterialsTest(unittest.TestCase):
         along_beds = np.std(relief - np.roll(relief, 8, axis=1))
         self.assertGreater(cross_beds, 2 * along_beds)
         self.assertGreater(np.ptp(relief) * detail_scale(SANDSTONE_DETAIL)[2], 0.025)
+
+    def test_surveyed_serra_outcrop_exposes_flat_rock_and_preserves_water(self):
+        atlas = SimpleNamespace(
+            geology_indices={SERRA_SANDSTONE_UNIT: 1},
+            geology_cells=lambda lat, lon: lon >= 0,
+            land_cells=lambda lat, lon: (np.where(lat > 15, 80, 10), None),
+        )
+        dem = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, allow_missing: (np.zeros_like(lon), None)
+        )
+        source = SimpleNamespace(lon=0, lat=0, metres=np.ones(2))
+        points = np.array([[30, 5], [30, -5], [30, 20], [-30, 5]])
+        survey = box(-50, 0, 50, 30)
+        np.testing.assert_array_equal(
+            sandstone_weights(
+                atlas, source, dem, points, SERRA_SANDSTONE_UNIT, outcrop=survey
+            ),
+            [1, 0, 0, 0],
+        )
+        detail, surfaces = SANDSTONE_RECIPES[SERRA_SANDSTONE_UNIT]
+        self.assertIn("unpaved path", surfaces)
+        self.assertIn(detail, VARIED_DETAILS)
+        relief = ground_detail(detail)[..., 2]
+        across = np.std(relief - np.roll(relief, 6, axis=0))
+        along = np.std(relief - np.roll(relief, 6, axis=1))
+        self.assertGreater(min(across, along) / max(across, along), 0.4)
 
     def test_paracas_bedrock_preserves_flat_sediment_and_resolves_both_units(self):
         atlas = SimpleNamespace(

@@ -89,7 +89,9 @@ from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
     SANDSTONE_RECIPES,
+    SERRA_SANDSTONE_UNIT,
     mapped_sandstone,
+    mapped_serra_outcrop,
     sandstone_weights,
 )
 from outshine.terrain.sandstone_talus import sandstone_talus
@@ -617,6 +619,7 @@ class ReferenceScene:
         utc = self.utc
         atlas_path = config.get("vegetation_atlas")
         atlas = VegetationAtlas(atlas_path) if atlas_path is not None else None
+        self.serra_outcrop = mapped_serra_outcrop(atlas, self.source)
         self.mineral_roads = (
             mapped_mineral_roads(self.source, atlas.mineral_road_tiles)
             if atlas is not None and atlas.mineral_road_tiles else {}
@@ -729,6 +732,8 @@ class ReferenceScene:
                     reserves.append(self.sand_footprint)
                 if self.dry_pan is not None:
                     reserves.append(self.dry_pan.footprint)
+                if self.serra_outcrop is not None:
+                    reserves.append(self.serra_outcrop)
                 self.woodland_prior = unmapped_woodland(
                     woodland, self.stand_sources.features, reserves
                 )
@@ -835,6 +840,7 @@ class ReferenceScene:
                 self.rocks.footprints if self.rocks is not None else None,
                 self.talus.field.footprints if self.talus is not None else None,
                 self.dry_pan.footprint if self.dry_pan is not None else None,
+                self.serra_outcrop,
             )
             if footprint is not None
         ]
@@ -1541,7 +1547,12 @@ class ReferenceScene:
         exposures = {}
         for unit in units:
             weights = sandstone_weights(
-                atlas, self.source, self.transport.dem, points.reshape(-1, 2), unit
+                atlas,
+                self.source,
+                self.transport.dem,
+                points.reshape(-1, 2),
+                unit,
+                outcrop=self.serra_outcrop if unit == SERRA_SANDSTONE_UNIT else None,
             )
             if weights.any():
                 exposures[unit] = TerrainExposure(
@@ -1862,6 +1873,8 @@ class ReferenceScene:
 
     def woodland_exclusion(self, xy, *, regional=False):
         exclude = np.zeros(len(xy), dtype=bool)
+        if self.serra_outcrop is not None:
+            exclude |= shapely.intersects_xy(self.serra_outcrop, *xy.T)
         if self.woodland_prior is not None and self.plant_exclusion is not None:
             inferred = shapely.intersects_xy(self.woodland_prior, *xy.T)
             exclude |= inferred & shapely.intersects_xy(self.plant_exclusion, *xy.T)

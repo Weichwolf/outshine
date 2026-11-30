@@ -28,6 +28,8 @@ from outshine.terrain.glacial_blocks import LETTERFRACK_GRANODIORITE
 from outshine.terrain.sandstone import (
     KORBOUS_SANDSTONE_UNIT,
     SANDSTONE_UNIT,
+    SERRA_OUTCROP,
+    SERRA_SANDSTONE_UNIT,
     WADI_SANDSTONE_UNIT,
 )
 from outshine.terrain.volcanic import (
@@ -281,6 +283,37 @@ KAKADU_GEOLOGY = {
     "sha256": "d2e72e43ef21fe8a19915ed88cb6cbf8a13f2778c76ecaa0d1dc942c940d94b1",
     "bounds_wgs84": KAKADU_GEOLOGY_EXTENT.bounds,
 }
+GARIWERD_EXTENT = box(142.495, -37.175, 142.535, -37.145)
+GARIWERD_GEOLOGY = {
+    "url": (
+        "https://gsv.vic.gov.au/web-mapping_vsdl/wfs?service=WFS&version=1.0.0"
+        "&request=GetFeature&typeName=gsv:GSV_SG_50K_GEOLUNIT"
+        "&outputFormat=application%2Fjson&srsName=EPSG%3A4326"
+        "&bbox=142.49,-37.185,142.54,-37.135,EPSG%3A4326"
+    ),
+    "metadata_url": "https://discover.data.vic.gov.au/dataset/geological-units-represented-as-two-dimensional-polygons-1-50000",
+    "release": "Geological Survey of Victoria Seamless Geology 1:50,000",
+    "attribution": "Geological Survey of Victoria, State of Victoria",
+    "license": "CC-BY-4.0",
+    "sha256": "7f4845d9a830e795cc37d608bb0946d6cddcbec84bc907b890cc6ec79e8c7550",
+    "digest_input": "Sorted WFS features without the response envelope",
+    "bounds_wgs84": GARIWERD_EXTENT.bounds,
+}
+GARIWERD_OUTCROPS = {
+    "url": (
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/"
+        "Vicmap_Elevation_STATEWIDE_10_to_20_metre/FeatureServer/3/query"
+        "?f=geojson&where=1%3D1&geometry=142.495%2C-37.175%2C142.535%2C-37.145"
+        "&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=*"
+        "&orderByFields=OBJECTID&geometryPrecision=7"
+    ),
+    "metadata_url": "https://discover.data.vic.gov.au/dataset/vicmap-elevation-ground-type-polygon",
+    "release": "Vicmap Elevation 10–20 m Contours & Relief, Ground Type Area 1:25,000",
+    "attribution": "Department of Transport and Planning, State of Victoria",
+    "license": "CC-BY-4.0",
+    "sha256": "500ca3b25c6a5baf8091d81db1a36ce67e3e6e0054221a810f2fa4785077b884",
+    "bounds_wgs84": GARIWERD_EXTENT.bounds,
+}
 PARACAS_GEOLOGY_EXTENT = box(-76.340, -13.940, -76.282, -13.883)
 PARACAS_MAP_SERVICE = (
     "https://geocatminnube.ingemmet.gob.pe/arcgis/rest/services/"
@@ -432,7 +465,7 @@ def write_bytes(path, payload):
         temporary.unlink(missing_ok=True)
 
 
-def pinned_source(root, name, source, fetch):
+def pinned_source(root, name, source, fetch, *, normalize=None):
     path = root / name
     if not path.is_file() and fetch:
         with (
@@ -441,7 +474,10 @@ def pinned_source(root, name, source, fetch):
         ):
             temporary = Path(stream.name)
             try:
-                shutil.copyfileobj(response, stream)
+                if normalize is None:
+                    shutil.copyfileobj(response, stream)
+                else:
+                    stream.write(normalize(response))
                 stream.flush()
                 temporary.replace(path)
             finally:
@@ -1272,6 +1308,64 @@ def kakadu_geology(cache, keys, fetch, offset):
     )
 
 
+def normalized_wfs_features(response):
+    features = sorted(json.load(response)["features"], key=lambda row: row["id"])
+    return json.dumps(features, sort_keys=True, separators=(",", ":")).encode()
+
+
+def gariwerd_geology(cache, output, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(GARIWERD_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}, []
+    geology = pinned_source(
+        cache,
+        "gariwerd-gsv-features.json",
+        GARIWERD_GEOLOGY,
+        fetch,
+        normalize=normalized_wfs_features,
+    )
+    survey = pinned_source(
+        cache, "gariwerd-vicmap-outcrops.geojson", GARIWERD_OUTCROPS, fetch
+    )
+    member = SERRA_SANDSTONE_UNIT.split(":")[1]
+    features = [
+        row
+        for row in json.loads(geology.read_text())
+        if row["properties"]["genericsymbolizer"] == member
+    ]
+    bed = shapely.union_all(
+        [shapely.make_valid(shape(row["geometry"])) for row in features]
+    ).intersection(region)
+    if not bed.area:
+        return [], [], {}, []
+    row = features[0]["properties"]
+    record = {
+        "map_unit": SERRA_SANDSTONE_UNIT,
+        "label": row["name"],
+        "lithology": row["lithology"].strip(),
+    }
+    mapped = shapely.union_all(
+        [
+            shapely.make_valid(shape(row["geometry"]))
+            for row in json.loads(survey.read_text())["features"]
+            if row["properties"]["feature_type_code"] == "rock_outcrop"
+        ]
+    ).intersection(bed)
+    footprint = shapely.normalize(shapely.union_all(polygon_components(mapped)))
+    outcrops = []
+    if footprint.area:
+        payload = shapely.to_wkb(footprint, byte_order=1)
+        digest = hashlib.sha256(payload).hexdigest()
+        write_bytes(output / f"{SERRA_OUTCROP}-{digest}.wkb", payload)
+        outcrops.append(
+            {"profile": SERRA_OUTCROP, "bounds": footprint.bounds, "sha256": digest}
+        )
+    sources = {"gariwerd_geology": GARIWERD_GEOLOGY, "gariwerd_outcrops": GARIWERD_OUTCROPS}
+    return [record], [(bed, offset + 1)], sources, outcrops
+
+
 def paracas_geology(cache, keys, fetch, offset):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(PARACAS_GEOLOGY_EXTENT) for key in keys]
@@ -1719,6 +1813,13 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology.extend(paracas_shapes)
     geology_sources.update(paracas_sources)
     rock_outcrops, outcrop_sources = letterfrack_outcrops(cache, output, keys, fetch)
+    serra_records, serra_shapes, serra_sources, serra_outcrops = gariwerd_geology(
+        cache, output, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(serra_records)
+    geology.extend(serra_shapes)
+    geology_sources.update(serra_sources)
+    rock_outcrops.extend(serra_outcrops)
     sand_deposits.extend(wadi_deposits)
     worldcover_index = worldcover_coverage(cache, keys, fetch)
     with ThreadPoolExecutor(max_workers=6) as pool:

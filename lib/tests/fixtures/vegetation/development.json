@@ -1603,14 +1603,16 @@
         }
       ],
       "habitat_references": [
-        "https://www.parks.vic.gov.au/places-to-see/parks/grampians-national-park/attractions/central-grampians/things-to-do/the-pinnacle-walks"
+        "https://www.parks.vic.gov.au/places-to-see/parks/grampians-national-park/attractions/central-grampians/things-to-do/the-pinnacle-walks",
+        "https://discover.data.vic.gov.au/dataset/geological-units-represented-as-two-dimensional-polygons-1-50000",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-ground-type-polygon"
       ],
       "checks": [
         "Keep cliffs and slabs sparse and separate small shrubs from taller valley trees",
-        "Check exposed sandstone near the narrow footpath"
+        "Check exposed Serra sandstone at the mapped outcrop and across its footpath"
       ],
       "evidence_gaps": [
-        "Rock ledges, lookout railings and fire history since the photographs are unresolved",
+        "Vicmap polygons locate exposed rock. Cliff geometry, lookout railings and fire history since the photographs are unresolved",
         "The camera is on the mapped approach to the lookout"
       ],
       "walk": "Gariwerd-Footpath"

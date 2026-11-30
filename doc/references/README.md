@@ -124,6 +124,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [NSW-Gesellschaftsbeschreibungen](vegetation/ecography/2008-nsw-lord-howe-island-plant-communities.pdf) ([Primärquelle](https://www.environment.nsw.gov.au/sites/default/files/lord-howe-island-biodiversity-management-plan-communities-appendix-070469.pdf)) ·
   [Vegetationskarte VIS 4450](https://data.nsw.gov.au/data/dataset/lordhoweislandveg2016-vis4450)
 
+- **Serra-Sandstein in Gariwerd**. Die geologische Karte im Maßstab 1:50.000
+  liefert den Gesteinstyp für die prozedurale Oberfläche. Vicmap kartiert den
+  anstehenden Fels im Maßstab 1:25.000. Die überlappenden Flächen stützen auch
+  auf schwach geneigtem Gelände den Sandstein am Fußweg. Für Stufenhöhen und
+  Überhänge braucht es Geländemessungen.
+  [Geological Survey of Victoria](https://discover.data.vic.gov.au/dataset/geological-units-represented-as-two-dimensional-polygons-1-50000) ·
+  [Vicmap Ground Type Polygon](https://discover.data.vic.gov.au/dataset/vicmap-elevation-ground-type-polygon)
+
 - **Kentia-Palmen in Sydney**. Die NSW Flora beschreibt die schlanken Stämme
   und ausladenden Fiederblätter von *Howea forsteriana*. Fotos kultivierter
   Exemplare aus dem Botanischen Garten zeigen Blattsilhouette und Ringnarben.

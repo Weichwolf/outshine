@@ -15,6 +15,7 @@ from outshine.terrain.mineral_roads import SALT_ROAD
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     KORBOUS_FRACTURE_DETAIL,
+    SERRA_SANDSTONE_DETAIL,
     WADI_FRACTURE_DETAIL,
 )
 from outshine.terrain.volcanic import PAHOEHOE_DETAIL, VOLCANIC_GRAVEL_DETAIL
@@ -45,6 +46,7 @@ VARIED_DETAILS = frozenset(
         "granodiorite",
         LIMESTONE_GLADES,
         *BEDDED_SANDSTONE_DETAILS,
+        SERRA_SANDSTONE_DETAIL,
         WADI_FRACTURE_DETAIL,
         KORBOUS_FRACTURE_DETAIL,
         "periphyton",

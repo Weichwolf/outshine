@@ -1,10 +1,14 @@
 """Estimate mapped sedimentary bedrock exposure on the fitted terrain."""
 
 import numpy as np
+import shapely
 
 from outshine.materials.aeolian_sand import WADI_REGOLITH
 
 SANDSTONE_UNIT = "GA-1M:Lshe"
+SERRA_SANDSTONE_UNIT = "GSV-50K:Skms1"
+SERRA_OUTCROP = "serra-sandstone-outcrop"
+SERRA_SANDSTONE_DETAIL = "Serra quartz sandstone"
 WADI_SANDSTONE_UNIT = "JO-WR:EXPOSED_SANDSTONE"
 KORBOUS_SANDSTONE_UNIT = "TN-KB:OLIGOCENE_SANDSTONE_PRIOR"
 PARACAS_AMBO_UNIT = "INGEMMET-50K:Cm-a2"
@@ -45,6 +49,13 @@ WADI_SANDSTONE_SURFACES = {
 }
 SANDSTONE_RECIPES = {
     SANDSTONE_UNIT: (SANDSTONE_DETAIL, SANDSTONE_SURFACES),
+    SERRA_SANDSTONE_UNIT: (
+        SERRA_SANDSTONE_DETAIL,
+        {
+            name: f"{name} with Serra sandstone"
+            for name in (*SANDSTONE_SURFACES, "unpaved path")
+        },
+    ),
     WADI_SANDSTONE_UNIT: (WADI_SANDSTONE_DETAIL, WADI_SANDSTONE_SURFACES),
     **{
         unit: (
@@ -67,6 +78,7 @@ SANDSTONE_BLENDS = {
 }
 SANDSTONE_SOURCES = {
     SANDSTONE_UNIT: "kakadu_geology",
+    SERRA_SANDSTONE_UNIT: "gariwerd_geology",
     WADI_SANDSTONE_UNIT: "wadi_surface_interpretation",
     KORBOUS_SANDSTONE_UNIT: "korbous_sandstone_prior",
     PARACAS_AMBO_UNIT: "paracas_geology",
@@ -108,12 +120,31 @@ def mapped_sandstone(atlas, source, unit=SANDSTONE_UNIT):
     )
 
 
-def sandstone_weights(atlas, source, dem, vertices, unit=SANDSTONE_UNIT):
-    coordinates = np.asarray(vertices)[:, :2] / source.metres + [source.lon, source.lat]
+def mapped_serra_outcrop(atlas, source):
+    if not mapped_sandstone(atlas, source, SERRA_SANDSTONE_UNIT):
+        return None
+    origin = np.array([source.lon, source.lat])
+    offset = EXPOSURE_REACH_M / source.metres
+    domain = shapely.box(*(origin - offset), *(origin + offset))
+    areas = [
+        shapely.transform(area.intersection(domain), lambda xy: source.metric(*xy.T))
+        for profile, area in atlas.rock_outcrops(domain)
+        if profile == SERRA_OUTCROP
+    ]
+    return shapely.union_all(areas) if areas else None
+
+
+def sandstone_weights(
+    atlas, source, dem, vertices, unit=SANDSTONE_UNIT, *, outcrop=None
+):
+    xy = np.asarray(vertices)[:, :2]
+    coordinates = xy / source.metres + [source.lon, source.lat]
     lon, lat = coordinates.T
     cover, _ = atlas.land_cells(lat, lon)
     # Leave water, wetlands, settlements and snow to their mapped surface materials.
     support = np.isin(cover, (10, 20, 30, 60))
+    survey = shapely.contains_xy(outcrop, *xy.T)
+    support |= survey & (cover == 0)
     weight = np.zeros(len(vertices), dtype="f4")
     if not support.any():
         return weight
@@ -139,5 +170,6 @@ def sandstone_weights(atlas, source, dem, vertices, unit=SANDSTONE_UNIT):
         steep = np.clip((grade - 0.18) / 0.46, 0, 1)
         bare = np.where(cover[exposed] == 60, 0.88, 0.0)
         exposed_fraction = np.maximum(steep, bare)
+    exposed_fraction[survey[exposed]] = 1.0
     weight[exposed] = confidence[confidence > 0] * exposed_fraction
     return weight

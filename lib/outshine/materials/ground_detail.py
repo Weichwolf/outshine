@@ -59,6 +59,7 @@ from outshine.terrain.sandstone import (
     SANDSTONE_BLOCK,
     SANDSTONE_DETAIL,
     SANDSTONE_RECIPES,
+    SERRA_SANDSTONE_DETAIL,
     WADI_FRACTURE_DETAIL,
     WADI_SANDSTONE_BLOCK,
     WADI_SANDSTONE_DETAIL,
@@ -123,6 +124,7 @@ DETAIL_SCALES = {
     "lichen on granodiorite": (1.66, 4.8, 0.009),
     LIMESTONE_GLADES: (2.32, 17.8, 0.022),
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
+    SERRA_SANDSTONE_DETAIL: (4.73, 47.2, 0.058),
     WADI_SANDSTONE_DETAIL: (31.3, 367.1, 0.210),
     PARACAS_AMBO_DETAIL: (22.7, 147.1, 0.17),
     PARACAS_YUMAQUE_DETAIL: (13.7, 183.3, 0.092),
@@ -236,6 +238,7 @@ SURFACE_DETAIL = {
     LAVA_BLOCK: "granodiorite",
     LIMESTONE_GLADES: LIMESTONE_GLADES,
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
+    SERRA_SANDSTONE_DETAIL: SERRA_SANDSTONE_DETAIL,
     WADI_SANDSTONE_DETAIL: WADI_SANDSTONE_DETAIL,
     PARACAS_AMBO_DETAIL: PARACAS_AMBO_DETAIL,
     PARACAS_YUMAQUE_DETAIL: PARACAS_YUMAQUE_DETAIL,
@@ -617,13 +620,31 @@ def folded_lava(rng, fine, grain):
     return tint, roughness, relief + 0.00048 * fine, macro
 
 
-def summit_granite(rng, fine, grain):
-    joints = np.zeros_like(fine)
-    for direction, age in (((43, 10), 1.0), ((11, 32), 0.62)):
+def weathered_joints(rng, template, directions):
+    joints = np.zeros_like(template)
+    for direction, age in directions:
         trace = noise(rng, direction) + 0.14 * noise(rng, (6, 8))
         width = 0.16 + 0.11 * np.tanh(noise(rng, (19, 22)))
         erosion = np.clip(0.52 + 0.44 * noise(rng, (46, 29)), 0.0, 1.0)
         joints = np.maximum(joints, age * erosion * np.exp(-((trace / width) ** 2)))
+    return joints
+
+
+def serra_sandstone(rng, fine, grain):
+    joints = weathered_joints(rng, fine, (((65, 8), 1.0), ((10, 42), 0.75)))
+    mineral = np.clip(grain + 0.18 * fine - 0.46, 0, 1.7)
+    pits = np.clip(-noise(rng, 2.1) - 0.70, 0, 1.6)
+    crust = np.clip(0.58 * noise(rng, 18) + 0.43 * noise(rng, 38) - 0.16, 0, 1)
+    surface = np.tanh(0.54 * noise(rng, 19) + 0.36 * noise(rng, 51))
+    tint = 0.94 + 0.26 * surface - 0.42 * joints - 0.24 * crust + 0.13 * mineral
+    roughness = 0.87 + 0.06 * crust + 0.066 * joints + 0.022 * pits
+    height = 0.012 * surface - 0.021 * joints + 0.0020 * mineral - 0.0026 * pits
+    macro = 0.51 + 0.27 * surface - 0.18 * crust
+    return tint, roughness, height, macro
+
+
+def summit_granite(rng, fine, grain):
+    joints = weathered_joints(rng, fine, (((43, 10), 1.0), ((11, 32), 0.62)))
     feldspar = np.clip(grain - 0.2, 0, 1.6)
     mica = np.clip(-fine - 0.8, 0, 1.7)
     patina = np.tanh(0.58 * noise(rng, (97, 61)) + 0.25 * noise(rng, (25, 31)))
@@ -801,6 +822,7 @@ def ground_detail(name):
         PARACAS_YUMAQUE_DETAIL,
         SALT_ROAD,
         CYPRESS_LITTER,
+        SERRA_SANDSTONE_DETAIL,
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -961,6 +983,8 @@ def ground_detail(name):
         tint, roughness, height, macro = bedded_sandstone(
             rng, fine, grain, fractured=name == FRACTURED_SANDSTONE_DETAIL
         )
+    elif name == SERRA_SANDSTONE_DETAIL:
+        tint, roughness, height, macro = serra_sandstone(rng, fine, grain)
     elif name == WADI_SANDSTONE_DETAIL:
         tint, roughness, height, macro = wadi_sandstone(rng, fine, grain)
     elif name in (PARACAS_AMBO_DETAIL, PARACAS_YUMAQUE_DETAIL):
