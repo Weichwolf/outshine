@@ -15,6 +15,7 @@ from outshine.buildings.structures import suppressed
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.ground_surface import (
+    carriageway_material,
     indexed_surface_elevations,
     project_triangles,
     route_area,
@@ -41,6 +42,9 @@ CHANNEL_CLEARANCE_M = 5.0
 CONTACT_TOLERANCE_M = 2e-6
 BRIDGEHEAD_TIE_ADJUSTMENT_M = 0.65
 SMOOTHING_LENGTH_M = 12.0
+EDGE_PAINT_WIDTH_M = 0.12
+EDGE_PAINT_INSET_M = 3 * EDGE_PAINT_WIDTH_M
+MARKED_ROAD_CLASSES = frozenset({"motorway", "trunk", "primary"})
 
 
 @dataclass(frozen=True)
@@ -58,6 +62,8 @@ class RoadBridgeNetwork:
     parking_cells: tuple = ()
     inferred_connections: tuple = ()
     aprons: tuple = ()
+    road_material: str = "road"
+    edge_markings: bool = False
 
     @cached_property
     def _elevations(self):
@@ -715,6 +721,22 @@ def _couple_networks(candidate, previous, decks, ground, source, protected):
     return tops[0], solids[0], aprons
 
 
+def _carriageway_appearance(owned, properties, parking):
+    tags = tuple(properties[key] for key in owned)
+    materials = {carriageway_material(row) for row in tags}
+    material = next(iter(materials)) if len(materials) == 1 else "road"
+    mark_edges = (
+        materials == {"road"}
+        and not parking
+        and all(
+            row.get("class") in MARKED_ROAD_CLASSES
+            and row.get("lane_markings") not in (0, "no", "0", False)
+            for row in tags
+        )
+    )
+    return material, mark_edges
+
+
 def plan_road_bridge_networks(
     source, vertices, quads, outlines, water_bodies, occupied, *, extent=None
 ):
@@ -747,6 +769,7 @@ def plan_road_bridge_networks(
     )
     ground, decks, claimed, contextual_inputs = None, [], set(), {}
     fixed = occupied
+    road_properties = {id(line): tags for line, tags in roads}
     regular = (
         (False, item)
         for item in _network_inputs(roads, outlines, approaches, buildings)
@@ -819,6 +842,7 @@ def plan_road_bridge_networks(
         rail_reservations = (
             _rail_foundation_exclusions(source.features, footprint) if bays else ()
         )
+        material, mark_edges = _carriageway_appearance(owned, road_properties, bays)
         decks.append(
             RoadBridgeNetwork(
                 footprint,
@@ -836,14 +860,30 @@ def plan_road_bridge_networks(
                 bays,
                 inferred,
                 aprons,
+                road_material=material,
+                edge_markings=mark_edges,
             )
         )
         claimed.update(owned)
     return tuple(decks)
 
 
-def _draw_parking_bays(meshes, deck):
-    markings = tuple(parking_bay_lines(deck.parking_cells))
+def _bridge_edge_paint(footprint, anchors):
+    inset = footprint.buffer(-EDGE_PAINT_INSET_M, join_style="round")
+    barrier_openings = shapely.union_all(anchors).buffer(2 * EDGE_PAINT_INSET_M)
+    sides = inset.boundary.difference(barrier_openings)
+    return sides.buffer(EDGE_PAINT_WIDTH_M / 2, cap_style="flat", quad_segs=2)
+
+
+def _draw_pavement_paint(meshes, deck, extent):
+    markings = list(parking_bay_lines(deck.parking_cells))
+    if deck.edge_markings:
+        markings.extend(
+            shapely.get_parts(_bridge_edge_paint(deck.footprint, deck.anchors))
+        )
+    markings = [
+        part.intersection(extent) for part in markings if part.intersects(extent)
+    ]
     if not markings:
         return
     triangles = deck.top.vertices[deck.top.triangles]
@@ -874,9 +914,9 @@ def draw_road_bridge_network(meshes, deck, height, regional_height, extent):
     meshes = SimpleNamespace(add=add)
     solid = deck.solid
     size = len(deck.top.triangles)
-    meshes.add("road", solid.vertices, solid.triangles[:size])
+    meshes.add(deck.road_material, solid.vertices, solid.triangles[:size])
     meshes.add("bridge deck", solid.vertices, solid.triangles[size:])
-    _draw_parking_bays(meshes, deck)
+    _draw_pavement_paint(meshes, deck, extent)
     edges = _sorted_boundary(solid.triangles[:size])
     ab = solid.vertices[edges]
     xy = ab[:, :, :2]

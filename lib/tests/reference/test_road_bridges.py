@@ -12,6 +12,7 @@ from outshine.transport.passage_pavement import triangle_weights
 from outshine.transport.road_bridge_coupling import fit_coupled_bridgeheads
 from outshine.transport.road_bridge_networks import (
     _axis_grade_change,
+    _bridge_edge_paint,
     _bridge_surface_problem,
     face_height,
     fit_bridge_surface,
@@ -26,6 +27,15 @@ from outshine.world.mesh import assemble
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_bridge_edge_paint_leaves_the_ground_ties_open(self):
+        road = shapely.box(0, -3.5, 32, 3.5)
+        ties = tuple(shapely.LineString([(x, -3.5), (x, 3.5)]) for x in (0, 32))
+        paint = _bridge_edge_paint(road, ties)
+        self.assertEqual(len(shapely.get_parts(paint)), 2)
+        self.assertTrue(road.covers(paint))
+        self.assertFalse(paint.intersects(shapely.union_all(ties)))
+        self.assertFalse(paint.intersects(shapely.LineString([(0, 0), (32, 0)])))
+
     def test_grade_change_includes_a_crease_between_regular_stations(self):
         axis = shapely.LineString([(0, 0), (12, 0)])
         xy = np.array([(0, -1), (5.1, -1), (12, -1), (0, 1), (5.1, 1), (12, 1)])
@@ -283,6 +293,7 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertEqual(len(deck.axes), 3)
         self.assertEqual(len(deck.anchors), 3)
         self.assertEqual(deck.carriageways, frozenset({id(first)}))
+        self.assertIn("pavement paint", model)
         self.assertGreaterEqual(deck.height([[0.0, 0.0]])[0] - SLAB_DEPTH, 4.80)
         self.assertFalse(model.road_crossing_gaps)
         rendered = np.asarray(model["bridge deck"][0])
