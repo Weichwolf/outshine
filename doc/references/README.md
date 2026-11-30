@@ -120,6 +120,13 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Aberdare-Flora](https://doi.org/10.3897/phytokeys.149.48042) ·
   [Nyungwe](https://whc.unesco.org/document/192665)
 
+- **Befestigte Straßenränder im Nyungwe-Wald**. Die Fotos der RTDA von der
+  Pindura–Bweyeye-Straße zeigen schmale mineralische Randstreifen, den
+  Übergang zum bewachsenen Waldboden und gefasste Entwässerungsrinnen.
+  Sie dienen als Materialreferenz für Asphalt, Gesteinskörnung und Erde am
+  Straßenrand. [Fertigstellung](https://www.rtda.gov.rw/updates/news-details/rtda-completes-the-upgrade-of-pindura-bweyeye-road-project) ·
+  [Bauphase](https://www.rtda.gov.rw/updates/news-details/default-89ba21778e)
+
 - **Irische Torfböden und Deckenmoore**. Die Irish Peat Soils Map liefert
   die Ausdehnung von atlantischem und montanem Deckenmoor für den
   Vegetationsatlas. Offenland und kartierte Wasserflächen begrenzen

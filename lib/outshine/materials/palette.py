@@ -19,6 +19,7 @@ from outshine.terrain.evaporite import (
     EVAPORITE_SURFACES,
     EVAPORITE_TREAD,
 )
+from outshine.terrain.forest_roadside import FOREST_ROADSIDE, ROADSIDE_AGGREGATE
 from outshine.terrain.land_cover import (
     MAQUIS_COVER,
     MAQUIS_FLOOR,
@@ -275,6 +276,7 @@ SURFACES = {
     "alpine myrtle leaves": ((0.091, 0.114, 0.049), 0.65),
     "mojave footpath": ((0.272, 0.213, 0.151), 0.91),
     "forest floor": ((0.098, 0.073, 0.047), 0.91),
+    ROADSIDE_AGGREGATE: ((0.161, 0.122, 0.079), 0.92),
     "unpaved path": ((0.17, 0.135, 0.095), 0.89),
     "unpaved road": ((0.187, 0.140, 0.089), 0.91),
     "savanna unpaved road": ((0.120, 0.058, 0.030), 0.91),
@@ -327,6 +329,7 @@ SURFACES.update({mixed: SURFACES[base] for base, mixed in SCREE_SURFACES.items()
 SURFACES[SCREE_CLAST] = SURFACES["scree"]
 SURFACES.update({worn: SURFACES[sand] for sand, worn in SAND_WEAR_MATERIALS.items()})
 SURFACES[SAND_ACCESS] = (tuple(0.97 * c for c in SURFACES["sand"][0]), 0.91)
+SURFACES[FOREST_ROADSIDE] = SURFACES["forest floor"]
 SURFACES[NATIVE_ROAD] = SURFACES["ground"]
 SURFACES[NATIVE_TREAD] = (SURFACES["ground"][0], 0.88)
 for soil, road in DRY_ROAD_MATERIALS.items():
@@ -348,6 +351,7 @@ BACKFACE_REFLECTANCE["bitterbrush leaves"] = (0.225, 0.252, 0.196)
 BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
 BACKFACE_REFLECTANCE["tree fern pinnules"] = (0.119, 0.221, 0.056)
 GROUND_BLENDS = {
+    FOREST_ROADSIDE: ROADSIDE_AGGREGATE,
     **MINERAL_ROAD_BLENDS,
     **{rutted: SAND_WEAR_MATERIALS[sand] for rutted, sand in SAND_RUT_BASES.items()},
     **SAND_PARENT_BLENDS,

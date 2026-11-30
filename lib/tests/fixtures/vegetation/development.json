@@ -287,21 +287,36 @@
           "url": "https://www.zimbabweflora.co.zw/speciesdata/images/10/101250-1.jpg",
           "sha256": "2649cd6b777031562400aaad6fcf1dde5766e437995d4a0564e75c22d44d3b57",
           "use": "Species morphology in Bunga Forest, Zimbabwe: curved crowns on narrow caudices and layered pinnules"
+        },
+        {
+          "date": "2024-04-17",
+          "url": "https://www.rtda.gov.rw/fileadmin/user_upload/RTDA/News_Images/DSC_0374.JPG",
+          "sha256": "cebad2d6b636d1bfb49d08e493ab45c99b3dc8eccb2eaa96e256898ed0eb6d19",
+          "use": "Pindura–Bweyeye during construction: asphalt aggregate, light mineral shoulder and the hard edge at lined drainage"
+        },
+        {
+          "date": "2025-06-17",
+          "url": "https://www.rtda.gov.rw/fileadmin/user_upload/RTDA/News_Images/DSC_1905.JPG",
+          "sha256": "630daf9c13c16d2c2c63bbe328a5f8fc2e8b279905fd466a699e56f6ed486423",
+          "use": "Completed Pindura–Bweyeye through forest: narrow aggregate and soil margins merging into green verge beyond the asphalt"
         }
       ],
       "habitat_references": [
         "https://whc.unesco.org/document/192665",
         "https://whc.unesco.org/en/list/1697/gallery/",
         "https://www.zimbabweflora.co.zw/speciesdata/species-record.php?record_id=7601",
-        "https://doi.org/10.1111/jfb.70185"
+        "https://doi.org/10.1111/jfb.70185",
+        "https://www.rtda.gov.rw/updates/news-details/rtda-completes-the-upgrade-of-pindura-bweyeye-road-project"
       ],
       "checks": [
         "Compare the lower montane riparian cover against the open forest and riverside tree ferns in Nyungwe nomination photo 25 from 2015.",
-        "Check that the stands root in mapped forest on the dry banks and leave the road and wetted channel clear."
+        "Check that the stands root in mapped forest on the dry banks and leave the road and wetted channel clear.",
+        "Compare the width and colour of mineral shoulders and their transition into the green roadside with the dated Pindura–Bweyeye photographs."
       ],
       "evidence_gaps": [
         "The two stations use forest ground near the mapped road to Bweyeye. The exact camera pose and the month and day of the 2015 Shava photograph are unresolved.",
-        "The source maps Shava as a named waterway centerline here. River width, individual stem locations and density are unresolved."
+        "The source maps Shava as a named waterway centerline here. River width, individual stem locations and density are unresolved.",
+        "The road photos constrain the corridor at two dates. Their camera coordinates and the drainage works at each render station are unresolved."
       ]
     },
     {

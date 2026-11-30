@@ -26,6 +26,7 @@ from outshine.terrain.evaporite import (
     EVAPORITE_SURFACES,
     EVAPORITE_TREAD,
 )
+from outshine.terrain.forest_roadside import FOREST_ROADSIDE, ROADSIDE_AGGREGATE
 from outshine.terrain.land_cover import (
     MAQUIS_COVER,
     MAQUIS_FLOOR,
@@ -238,6 +239,8 @@ SURFACE_DETAIL = {
     "periphyton": "periphyton",
     "summit granite": "summit granite",
     "forest floor": "leaf litter",
+    FOREST_ROADSIDE: "leaf litter",
+    ROADSIDE_AGGREGATE: "gravelly soil",
     "alpine heath leaves": "leaf",
     "alpine myrtle leaves": "leaf",
     "birch forest floor": "birch forest floor",

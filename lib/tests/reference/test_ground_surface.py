@@ -13,6 +13,11 @@ from outshine.materials.aeolian_sand import (
 )
 from outshine.materials.ground_detail import SURFACE_DETAIL, surface_detail_scale
 from outshine.materials.palette import GROUND_BLENDS, surface_properties
+from outshine.terrain.forest_roadside import (
+    FOREST_ROADSIDE,
+    ROADSIDE_AGGREGATE,
+    SHOULDER_WIDTH_M,
+)
 from outshine.terrain.ground_surface import (
     DIRT_ROAD_SHOULDER_M,
     MEADOW_MARGIN_M,
@@ -49,10 +54,61 @@ from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
 from outshine.world.regional import REGIONAL_LAND, class_fields
 from outshine.world.scene import ReferenceScene, support_height
+from shapely.affinity import translate
 from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_paved_forest_margin_reuses_solved_terrain_and_respects_sidewalk(self):
+        road = LineString([(-23, 0), (23, 0)])
+        sidewalk = LineString([(-23, -4.15), (23, -4.15)])
+        source = SimpleNamespace(
+            lon=29.2,
+            lat=-2.57,
+            metres=np.array([111207.0, 111132.0]),
+            height=lambda xy: xy @ (0.025, 0.08),
+            features=[
+                ("transportation", road, {"class": "secondary", "surface": "paved"}),
+                (
+                    "transportation", sidewalk,
+                    {"class": "path", "subclass": "footway", "surface": "paved"},
+                ),
+                ("landcover", box(-22, -16, 22, 16), {"class": "wood"}),
+            ],
+        )
+        meshes = assemble(source, 20)
+        contacts = meshes.forest_road_contacts
+        self.assertLess(contacts.distance(Point(0, 3.25)), 1e-5)
+        self.assertGreater(contacts.distance(Point(0, -3.25)), SHOULDER_WIDTH_M)
+
+        scene = object.__new__(ReferenceScene)
+        scene.local, scene.source, scene.canopy_seed = meshes, source, 2083
+        points, faces = meshes["forest floor"]
+        batches = list(scene.roadside_surfaces("forest floor", points, faces))
+        self.assertEqual([row[0] for row in batches], [FOREST_ROADSIDE, "forest floor"])
+        self.assertEqual(GROUND_BLENDS[FOREST_ROADSIDE], ROADSIDE_AGGREGATE)
+        self.assertTrue(all(row[1] is points for row in batches))
+        np.testing.assert_array_equal(
+            np.unique(np.concatenate([row[2] for row in batches]), axis=0),
+            np.unique(faces, axis=0),
+        )
+        weights = scene.ground_blend(FOREST_ROADSIDE, points)
+        xy = np.asarray(points)[:, :2]
+        distance = shapely.distance(shapely.points(xy), contacts)
+        self.assertGreater(weights[distance < 1e-5].min(), 0.70)
+        np.testing.assert_array_equal(weights[distance >= SHOULDER_WIDTH_M], 0)
+        self.assertTrue(np.any((distance > 0.20) & (distance < 0.65) & (weights > 0)))
+
+        shift = np.array([12.0, -6.0])
+        recentered = object.__new__(ReferenceScene)
+        recentered.local = type(meshes)()
+        recentered.local["forest floor"] = (np.asarray(points) - [*shift, 0.0], faces)
+        recentered.local.forest_road_contacts = translate(contacts, *(-shift))
+        lon, lat = shift / source.metres + [source.lon, source.lat]
+        recentered.source = SimpleNamespace(lon=lon, lat=lat, metres=source.metres)
+        recentered.canopy_seed = scene.canopy_seed
+        np.testing.assert_allclose(recentered.forest_roadside_blend, weights, atol=2e-6)
+
     def test_volcanic_footpaths_use_only_native_ribbons(self):
         scene = SimpleNamespace(
             local=SimpleNamespace(native_footpaths=box(-1, -1, 2, 2)),

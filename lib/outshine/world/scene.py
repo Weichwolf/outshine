@@ -33,6 +33,11 @@ from outshine.terrain.evaporite import (
     evaporite_weights,
 )
 from outshine.terrain.exposure import TerrainExposure
+from outshine.terrain.forest_roadside import (
+    FOREST_ROADSIDE,
+    SHOULDER_WIDTH_M,
+    shoulder_weights,
+)
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granodiorite import GRANODIORITE_UNITS, ROCK_MATERIAL, rock_field
 from outshine.terrain.ground_surface import (
@@ -1190,7 +1195,8 @@ class ReferenceScene:
             for batch in self.substrate_surfaces(
                 self.local_material(name, verts, faces), local=True
             ):
-                yield from self.maquis_surfaces(*batch, local=True)
+                for surface in self.maquis_surfaces(*batch, local=True):
+                    yield from self.roadside_surfaces(*surface)
         if self.submerged is not None:
             for _, (vertices, faces) in self.water_beds:
                 yield self.bed_material(vertices)[0], vertices, faces
@@ -1516,6 +1522,37 @@ class ReferenceScene:
             material: shoulder.weights(vertices, wear)
             for material, shoulder in self.local.trail_shoulders.items()
         }
+
+    @cached_property
+    def forest_roadside_blend(self):
+        vertices, _ = self.local["forest floor"]
+        xy = np.asarray(vertices)[:, :2]
+        points = shapely.points(xy)
+        contacts = self.local.forest_road_contacts
+        nearby = shapely.dwithin(points, contacts, SHOULDER_WIDTH_M)
+        weights = np.zeros(len(xy), dtype="f4")
+        if nearby.any():
+            distance = shapely.distance(points[nearby], contacts)
+            exposure = patch_density(
+                self.source, xy[nearby], self.canopy_seed ^ 0x53C7, scale=0.42
+            )
+            weights[nearby] = shoulder_weights(distance, exposure)
+        return weights
+
+    def roadside_surfaces(self, name, vertices, faces):
+        if (
+            name == "forest floor"
+            and len(faces)
+            and self.local.forest_road_contacts is not None
+            and vertices is self.local["forest floor"][0]
+        ):
+            faces = np.asarray(faces, dtype=int).reshape(-1, 3)
+            shoulder = (self.forest_roadside_blend[faces] > 0).any(axis=1)
+            if shoulder.any():
+                yield FOREST_ROADSIDE, vertices, faces[shoulder]
+                faces = faces[~shoulder]
+        if len(faces):
+            yield name, vertices, faces
 
     def local_material(self, name, vertices, faces):
         if name == "road" and len(faces) and self.mineral_roads:
@@ -1886,6 +1923,8 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name == FOREST_ROADSIDE:
+            return self.forest_roadside_blend
         if name in MAQUIS_SURFACES.values() or name in MAQUIS_FLOORS.values():
             return self.substrate_blends[id(vertices)]
         if name in SAND_RUT_BASES:

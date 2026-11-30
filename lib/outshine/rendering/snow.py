@@ -6,6 +6,7 @@ from math import expm1
 import numpy as np
 
 from outshine.materials.detail_coordinates import METRES_PER_DEGREE
+from outshine.terrain.forest_roadside import FOREST_ROADSIDE
 from outshine.terrain.granodiorite import ROCK_MATERIAL
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.terrain.mapped_scree import SCREE_BLENDS, SCREE_CLAST
@@ -21,6 +22,7 @@ SNOW_SLOPE = (0.48, 0.82)
 _TERRAIN = frozenset(
     (
         *SOIL_MATERIALS,
+        FOREST_ROADSIDE,
         "regional soil",
         "distant terrain",
         "unpaved path",

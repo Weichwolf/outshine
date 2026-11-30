@@ -54,6 +54,7 @@ from outshine.buildings.street_facade import draw_low_front, draw_street_storey
 from outshine.buildings.structures import suppressed
 from outshine.buildings.surface_platforms import plan_surface_platforms
 from outshine.materials.aeolian_sand import SAND_TRAIL_SHOULDER_M
+from outshine.terrain.forest_roadside import forest_road_contacts, shoulder_breaks
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     DIRT_ROAD_CENTRE_M,
@@ -204,6 +205,7 @@ class Meshes(dict):
     rail_deck_hardware = frozenset()
     trail_litter_edges = None
     trail_shoulders = None
+    forest_road_contacts = None
     sidewalk_terrain_edges = None
     mineral_trail_edges = None
     dirt_road_edges = None
@@ -1731,6 +1733,23 @@ def ground_surfaces(
         roads["unpaved path"],
         breaks,
     )
+    forest = vegetation["forest floor"]
+    road = roads["road"]
+    if not road.is_empty and not forest.is_empty:
+        reserved = shapely.union_all(
+            [
+                extent.boundary,
+                track_paving,
+                bodies,
+                vegetation["grass"],
+                vegetation["meadow"],
+                *(area for label, area in footprints.items() if names[label] != "road"),
+            ]
+        )
+        contacts = forest_road_contacts(road, forest, reserved)
+        if not contacts.is_empty:
+            meshes.forest_road_contacts = contacts
+            breaks.extend(shoulder_breaks(contacts, forest.difference(reserved), road))
     if sand_area is not None:
         boundary = sand_area.boundary.intersection(extent)
         if not boundary.is_empty:
