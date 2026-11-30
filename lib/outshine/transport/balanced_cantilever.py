@@ -45,6 +45,10 @@ class BalancedCantilever:
     def footway_inset(self):
         return self.carriageway_m / 2 + self.steel_band
 
+    @property
+    def truss_seat_m(self):
+        return self.footway_inset - self.steel_band / 2
+
 
 def deck_band(span, start, stop, left, right):
     across = span.direction[::-1] * [-1, 1]
@@ -103,6 +107,15 @@ def _stations(span, design):
     return towers, tips, np.r_[0, *[bay[1:] for bay in bays]]
 
 
+def _draw_panels(steel, top, bottom, half_band):
+    for i, (a, b) in enumerate(pairwise(top)):
+        c, d = bottom[i : i + 2]
+        steel(a, b, half_band * 1.35)
+        steel(c, d, half_band * 1.25)
+        steel(a, c, half_band * 0.65)
+        steel(a if i % 2 == 0 else b, d if i % 2 == 0 else c, half_band)
+
+
 def draw_cantilever_steel(meshes, span, design, thickness, *, approaches_owned=False):
     centre = span.length / 2
     lateral = span.direction[::-1] * [-1, 1]
@@ -112,7 +125,7 @@ def draw_cantilever_steel(meshes, span, design, thickness, *, approaches_owned=F
         stations = stations[(stations >= towers[0]) & (stations <= towers[1])]
     tower_top = design.tower_height_m - thickness
     half_band = design.steel_band / 2
-    seat = design.footway_inset - half_band
+    seat = design.truss_seat_m
     roof = design.headroom_m + 1.5
     reach = [0, centre - tips[0], centre - towers[0], centre]
     distance = abs(stations - centre)
@@ -135,12 +148,7 @@ def draw_cantilever_steel(meshes, span, design, thickness, *, approaches_owned=F
             steel(shoulder, cap, half_band * 1.65)
         top = [point(s, x, z) for s, z in zip(stations, upper, strict=True)]
         bottom = [point(s, x, z) for s, z in zip(stations, lower, strict=True)]
-        for i, (a, b) in enumerate(pairwise(top)):
-            c, d = bottom[i : i + 2]
-            steel(a, b, half_band * 1.35)
-            steel(c, d, half_band * 1.25)
-            steel(a, c, half_band * 0.65)
-            steel(a if i % 2 == 0 else b, d if i % 2 == 0 else c, half_band)
+        _draw_panels(steel, top, bottom, half_band)
         for s in np.linspace(*towers, design.hanger_pairs + 2)[1:-1]:
             height = np.interp(abs(s - centre), reach, [1.25, 1.7, tower_top * 0.37, 0])
             steel(point(s, x, -thickness / 2), point(s, x, height), half_band * 0.4)
@@ -152,6 +160,41 @@ def draw_cantilever_steel(meshes, span, design, thickness, *, approaches_owned=F
                 half_band * 1.2,
                 np.r_[span.direction, 0.0],
             )
+
+
+def draw_cantilever_arm(meshes, span, design, thickness, bank, bearing_heights):
+    towers, _, stations = _stations(span, design)
+    tower = towers[bank]
+    stations = (
+        stations[stations <= tower] if bank == 0 else stations[stations >= tower][::-1]
+    )
+    lateral = span.direction[::-1] * [-1, 1]
+    transverse = np.r_[lateral, 0.0]
+    tower_top = design.tower_height_m - thickness
+    half_band = design.steel_band / 2
+    from_tower = (stations - tower) / (stations[0] - tower)
+    upper = tower_top * (1 - from_tower) + 3.0 * from_tower
+    lower = tower_top * 0.37 * (1 - from_tower)
+    sections = []
+
+    def steel(a, b, width, axis=transverse):
+        rectangular_member(meshes, a, b, axis, width, width, "bridge metal")
+
+    for side, bearing in zip((-1, 1), bearing_heights, strict=True):
+        xy = (
+            span.origin
+            + stations[:, None] * span.direction
+            + side * design.truss_seat_m * lateral
+        )
+        datum = span.height(xy)
+        datum += (bearing - datum[0]) * from_tower
+        top = np.c_[xy, datum + upper]
+        bottom = np.c_[xy, datum + lower]
+        _draw_panels(steel, top, bottom, half_band)
+        sections.append(top)
+    for a, b, rise in zip(sections[0][:-1], sections[1][:-1], upper[:-1], strict=True):
+        if rise >= design.headroom_m + 1.5:
+            steel(a, b, half_band * 1.2, np.r_[span.direction, 0.0])
 
 
 def cantilever_foundations(span, design):

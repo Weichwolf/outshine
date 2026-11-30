@@ -125,6 +125,9 @@ def replay(source_cache, *, assembled=False, radius=None):
         print(
             f"{bank}: {len(plan.piers)} piers, {len(plan.cut.soil.triangles)} soil faces"
         )
+        if plan.cantilever_bank is None or len(plan.cantilever_bank.bearings) != 2:
+            raise ValueError(f"{bank}: the outer steel arm lost its ground bearings")
+        print("  outer arm on two ground bearings")
         if bank == "east" and not plan.walks:
             raise ValueError("the pinned eastern footway lost its stair connection")
         for walk in plan.walks:

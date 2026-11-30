@@ -60,6 +60,10 @@ development crop supplies a scene water level. The published water opening
 still needs its reference water level for comparison with the real bridge.
 [Howrah Bridge authority](https://web.archive.org/web/20160304002803id_/http://www.howrahbridgekolkata.gov.in/Bridge_details_middle.htm)
 
+The mapped span ends locate the outer arms. Fit the bank bearings to the entire
+ground contact footprint. Keep the arm independent of the new approach deck and
+check both road and footway clearances. The fitted bearing dimensions are inferred.
+
 The freestanding stair overpass recipe joins mapped flights to a common deck.
 Its geometric checks use the default 5.40 m opening above the emitted rail
 heads, a 0.20 m riser cap and a 0.27 m minimum tread. Those are recipe limits.

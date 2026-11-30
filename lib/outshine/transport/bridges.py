@@ -814,6 +814,7 @@ def draw_water_crossings(
     walk_edges=None,
     deck_limits=None,
     deck_contacts=None,
+    cantilever_banks=None,
 ):
     covered = defaultdict(list)
     for crossing in crossings:
@@ -883,6 +884,9 @@ def draw_water_crossings(
                 thickness,
                 approaches_owned=limits is not None,
             )
+            if cantilever_banks is not None:
+                for bank in cantilever_banks.get(crossing.outline_id, ()):
+                    bank.draw(meshes)
             for pier in cantilever_foundations(span, crossing.cantilever):
                 xy = np.asarray(pier.centroid.coords)
                 bed = height(xy)[0]
