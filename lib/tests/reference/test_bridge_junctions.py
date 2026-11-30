@@ -142,6 +142,7 @@ class BridgeJunctionTest(unittest.TestCase):
         walking = {"class": "path", "subclass": "footway", "surface": "paved"}
         bridge = {"brunnel": "bridge", "layer": 1}
         steps = walking | bridge | {"subclass": "steps"}
+        outline = Polygon([(-22.06, -2), (21.94, -2), (22.06, 2), (-21.94, 2)])
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),
             datum=0,
@@ -150,7 +151,7 @@ class BridgeJunctionTest(unittest.TestCase):
             metres=np.full(2, 111000.0),
             features=[
                 ("water", water, {}),
-                ("transportation", box(-22, -2, 22, 2), bridge | {"class": "bridge"}),
+                ("transportation", outline, bridge | {"class": "bridge"}),
                 (
                     "transportation",
                     LineString([(-3, 0), (-22, 0)]),
@@ -167,6 +168,13 @@ class BridgeJunctionTest(unittest.TestCase):
         treads = indexed_surface_elevations(model["paving"])(samples)
         self.assertTrue(np.isfinite(treads).all())
         np.testing.assert_allclose(treads[[0, -1]], 0, atol=1e-5)
+        terminal = np.array([[-21.99, 0.6], [21.99, -0.6]])
+        floors = [
+            indexed_surface_elevations(model[name])(terminal)
+            for name in ("ground", "paving", "sidewalk")
+            if name in model
+        ]
+        np.testing.assert_allclose(np.maximum.reduce(floors), 0, atol=1e-5)
         self.assertGreater(treads[55], 2.8)
         self.assertLessEqual(np.abs(np.diff(treads)).max(), 0.20)
         self.assertGreater(support_height(model["bridge deck"], (0.7, 0.3)).min(), 2.39)
