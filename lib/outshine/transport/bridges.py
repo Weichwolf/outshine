@@ -35,6 +35,7 @@ from outshine.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.transport.road_grades import GRADE_LIMITS
 from outshine.transport.route_class import route_class
 from outshine.transport.route_graph import NON_PUBLIC
+from outshine.transport.stair_bridge_arch import ARCH_STONE
 from outshine.transport.stepped_bridge import (
     RAMP_RAIL_RADIUS_M,
     SOFFIT_DEPTH_M,
@@ -354,6 +355,7 @@ class WaterCrossing:
     road_access: BridgeheadRecipe | None = None
     navigation: tuple[shapely.Geometry, float] | None = None
     stair_retrofit: StairRampRetrofit | None = None
+    stone_faced_arch: bool = False
 
     @property
     def requires_bank_fit(self):
@@ -686,6 +688,7 @@ def plan_water_crossings(
             road_access=profile.road_access if cantilever is not None else None,
             navigation=navigation,
             stair_retrofit=profile.stair_retrofit if profile is not None else None,
+            stone_faced_arch=profile.stone_faced_arch if profile is not None else False,
             walk_surfaces=_sidewalk_surfaces(
                 footprint, span, paved, sidewalks[level], endpoints["pedestrian"]
             )
@@ -724,12 +727,12 @@ def pier_positions(crossing):
         yield xy, width, lateral
 
 
-def _stair_side(meshes, frame, origin, xy, low, high):
+def _stair_side(meshes, frame, origin, xy, low, high, material="bridge deck"):
     points = origin + xy @ frame
     low, high = np.broadcast_to(low, 2), np.broadcast_to(high, 2)
     vertices = np.column_stack((np.vstack((points, points)), np.r_[high, low]))
     faces = np.array([[0, 2, 1], [1, 2, 3]])[high > low]
-    meshes.add("bridge deck", vertices, faces)
+    meshes.add(material, vertices, faces)
 
 
 def _ramp_walls(meshes, frame, origin, ramp, start, end, tread, height):
@@ -798,7 +801,10 @@ def draw_stepped_bridge(meshes, crossing, water, height):
         for ends in ramp_stations
     ]
     tread_breaks = steps.anchors if steps.retrofit is not None else steps.anchors[1:-1]
-    cuts = np.unique(np.round(np.r_[steps.stations, tread_breaks, *ramp_stations], 6))
+    arch_breaks = () if steps.arch is None else steps.arch.stations
+    cuts = np.unique(
+        np.round(np.r_[steps.stations, tread_breaks, *ramp_stations, arch_breaks], 6)
+    )
     bounds = np.array(list(pairwise(cuts)))
     elevations = steps.treads[
         np.searchsorted(steps.stations[1:-1], bounds.mean(axis=1))
@@ -813,6 +819,9 @@ def draw_stepped_bridge(meshes, crossing, water, height):
     boundaries = shapely.boundary(sections)
     joins = shapely.intersection(boundaries[:-1], boundaries[1:])
     underside = lambda s: steps.elevation(s) - SOFFIT_DEPTH_M
+    shell = "bridge deck"
+    if steps.arch is not None:
+        underside, shell = steps.arch.height, ARCH_STONE
     for i, (section, z) in enumerate(zip(sections, elevations, strict=True)):
         if section.area <= 1e-10:
             continue
@@ -822,7 +831,7 @@ def draw_stepped_bridge(meshes, crossing, water, height):
         bottom = vertices.copy()
         bottom[:, 2] = underside(bottom[:, 0])
         bottom[:, :2] = span.origin + vertices[:, :2] @ frame
-        meshes.add("bridge deck", bottom, faces[:, ::-1])
+        meshes.add(shell, bottom, faces[:, ::-1])
         start, end = bounds[i]
         if ramps:
             vertices, faces = cap_mesh(section.difference(ramp_area), height_at_xy)
@@ -860,6 +869,7 @@ def draw_stepped_bridge(meshes, crossing, water, height):
                                 points,
                                 soffit,
                                 tread_height(points[:, 0]),
+                                shell,
                             )
     for seam, (left, right) in zip(joins, pairwise(elevations), strict=True):
         if left == right:
@@ -880,10 +890,10 @@ def draw_stepped_bridge(meshes, crossing, water, height):
     if ramps and steps.retrofit is not None:
         _retrofit_handrails(meshes, span, steps, frame, ramps[0])
     dry = affine_transform(crossing.footprint.difference(water), local_frame)
-    draw_stair_abutments(meshes, crossing, dry, frame, underside, height)
+    draw_stair_abutments(meshes, crossing, dry, frame, underside, height, shell)
 
 
-def draw_stair_abutments(meshes, crossing, dry, frame, underside, height):
+def draw_stair_abutments(meshes, crossing, dry, frame, underside, height, material):
     if dry.is_empty:
         return
     span, anchors = crossing.span, crossing.steps.anchors
@@ -902,7 +912,7 @@ def draw_stair_abutments(meshes, crossing, dry, frame, underside, height):
                 continue
             deck = top(xy)
             foundation = min(ground.min() - SOFFIT_DEPTH_M, deck.min()) - 0.25
-            slab(meshes, "bridge deck", bank, top, float(deck.max() - foundation))
+            slab(meshes, material, bank, top, float(deck.max() - foundation))
 
 
 def draw_water_crossings(

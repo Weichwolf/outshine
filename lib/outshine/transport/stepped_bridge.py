@@ -1,12 +1,13 @@
 """Fit a raised landing and two flights inside a mapped footbridge outline."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
 from shapely.affinity import affine_transform
 
 from outshine.terrain.ground_surface import ROAD_WIDTH
+from outshine.transport.stair_bridge_arch import StairBridgeArch, fit_stair_bridge_arch
 from outshine.transport.stairs import riser_layout
 from outshine.transport.water_span import StairRampRetrofit, WaterSpan, crosses_water
 
@@ -35,6 +36,7 @@ class SteppedBridge:
     treads: np.ndarray
     ramp_flights: tuple[bool, bool]
     retrofit: StairRampRetrofit | None = None
+    arch: StairBridgeArch | None = None
 
     def elevation(self, station):
         return np.interp(station, self.anchors, self.heights)
@@ -176,13 +178,28 @@ def fit_stepped_bridge(source, crossing, water):
     cuts = np.r_[projected.min(), first[0], last[0], projected.max()]
     if np.any(np.diff(cuts) <= 0):
         return None
-    return SteppedBridge(
+    steps = SteppedBridge(
         anchors,
         elevations,
         cuts,
         np.r_[first[1], last[1][1:]],
         route.ramp_flights,
         retrofit,
+    )
+    if not crossing.stone_faced_arch:
+        return steps
+    navigation = None
+    if crossing.navigation is not None:
+        area, headroom = crossing.navigation
+        overlap = area.intersection(crossing.footprint)
+        if overlap.area > 1e-6:
+            stations = (shapely.get_coordinates(overlap) - span.origin) @ span.direction
+            navigation = (np.array([stations.min(), stations.max()]), headroom)
+    return replace(
+        steps,
+        arch=fit_stair_bridge_arch(
+            steps, wet_sections, water_top, SOFFIT_DEPTH_M, navigation
+        ),
     )
 
 

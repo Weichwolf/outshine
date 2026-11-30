@@ -30,6 +30,7 @@ PATAGONIAN_GRAVEL = ((0.139, 0.117, 0.083), 0.93)
 # Linear reflectance, perceptual roughness.
 SURFACES = {
     "bridge deck": ((0.23, 0.22, 0.20), 0.82),
+    "bridge limestone": ((0.54, 0.51, 0.44), 0.76),
     "retaining wall": ((0.285, 0.247, 0.186), 0.87),
     "arch sandstone": ((0.354, 0.308, 0.232), 0.85),
     "vault brick": ((0.222, 0.099, 0.068), 0.87),
