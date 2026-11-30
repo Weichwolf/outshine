@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+import shapely
 from outshine.places import (
     Elevation,
     PlaceCamera,
@@ -244,6 +245,18 @@ class PlaceHeightTests(unittest.TestCase):
                 height, [10, 10, 11.5625, 18.6484375, 21.5, 10, 10], atol=1e-7
             )
             np.testing.assert_array_equal(zoom, [0, 0, 0, 15, 15, 0, 0])
+
+            corridor = shapely.transform(
+                shapely.box(4, 10, 6, 12), project.transform, interleaved=False
+            )
+            longitude, latitude = project.transform([4, 9, 18], [11, 11, 11])
+            unprotected = dem.sample(latitude, longitude)
+            detail.protect_routes(corridor, margin_m=1.0, feather_m=2.0)
+            protected, shoulder, outside = dem.sample(latitude, longitude)
+            self.assertAlmostEqual(protected, 10.0)
+            self.assertGreater(shoulder, protected)
+            self.assertLess(shoulder, unprotected[1])
+            self.assertAlmostEqual(outside, unprotected[2])
 
     def test_horizon_pins_absent_tiles_and_replays_the_available_ancestor(self):
         lat, lon = np.array([40.0, 40.0]), np.array([-126.0, -58.0])

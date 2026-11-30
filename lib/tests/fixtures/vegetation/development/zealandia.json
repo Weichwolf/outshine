@@ -6,6 +6,22 @@
   "vertical_fov_deg": 54,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "zealandia-sources.json",
+  "terrain_detail_raster": {
+    "zoom": 17,
+    "feather_m": 44,
+    "route_protection": {
+      "margin_m": 8,
+      "feather_m": 11
+    },
+    "elevation": {
+      "url": "https://nz-elevation.s3-ap-southeast-2.amazonaws.com/wellington/wellington-city_2025/dem_1m/2193/BQ31_10000_0304.tiff",
+      "sha256": "026a025c1377445082a7bf4ae8b0ff8c836701bce06df39905efd3225bd12137",
+      "crs": 2193,
+      "window": [232, 20, 304, 304],
+      "transform": [1.0, 0.0, 1746632.0, 0.0, -1.0, 5427580.0],
+      "vertical_datum": "NZVD2016"
+    }
+  },
   "places": [
     {
       "id": "Zealandia-Near",
