@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import shapely
+from shapely.affinity import affine_transform
 
 from outshine.terrain.ground_surface import ROAD_WIDTH
 from outshine.transport.stairs import riser_layout
@@ -23,6 +24,7 @@ class StairRoute:
     anchors: np.ndarray
     ramp_flights: tuple[bool, bool]
     axes: frozenset[shapely.LineString]
+    banks: np.ndarray
 
 
 @dataclass(frozen=True)
@@ -87,14 +89,22 @@ def stepped_route(footprint, span, flights, landings, approaches, other_modes, w
     if projected[-1] < projected[0]:
         projected = projected[::-1].copy()
         ramp_flights = ramp_flights[::-1]
+        points = points[::-1]
     if np.any(np.diff(projected) <= 0):
         return None
-    return StairRoute(projected, ramp_flights, axes)
+    return StairRoute(projected, ramp_flights, axes, points[[0, -1]])
 
 
 def bridge_frame(span: WaterSpan):
     x, y = span.direction
     return np.array([[x, y], [-y, x]])
+
+
+def local_deck(footprint, span, frame):
+    return shapely.set_precision(
+        affine_transform(footprint, np.r_[frame.ravel(), -(frame @ span.origin)]),
+        1e-6,
+    )
 
 
 def _flight(stations, heights):

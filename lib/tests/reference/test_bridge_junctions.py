@@ -24,7 +24,7 @@ from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import Meshes, assemble
 from outshine.world.regional import TerrainSeam
 from outshine.world.scene import support_height
-from shapely.affinity import rotate
+from shapely.affinity import rotate, scale
 from shapely.geometry import LineString, MultiLineString, Polygon, box
 
 
@@ -363,7 +363,7 @@ class BridgeJunctionTest(unittest.TestCase):
         )
         source.features[1] = (
             "transportation",
-            source.features[1][1].buffer(0.3),
+            scale(source.features[1][1], yfact=1.15),
             source.features[1][2],
         )
         retrofitted = assemble(source, 48, water_plan=[WaterBody(water, 0.0)])
@@ -402,6 +402,28 @@ class BridgeJunctionTest(unittest.TestCase):
         self.assertFalse(np.isfinite(rail(centre)).any())
         self.assertTrue(np.isfinite(rail(centre + [0, -0.645])).all())
         self.assertTrue(np.isfinite(rail(centre + [0, 0.645])).all())
+
+        lane_y = centre[order[0], 1]
+        self.assertFalse(np.isfinite(tread([[-23, lane_y]])[0]))
+        source.features.append(
+            (
+                "transportation",
+                LineString([(-24, -4), (-24, 0), (-24, 4)]),
+                source.features[5][2],
+            )
+        )
+        connected = assemble(source, 48, water_plan=[WaterBody(water, 0.0)])
+        distances, offsets = np.meshgrid(
+            np.linspace(-24, -22.05, 137), lane_y + np.linspace(-0.55, 0.55, 5)
+        )
+        approach = np.c_[distances.ravel(), offsets.ravel()]
+        walking = np.maximum.reduce(
+            [
+                indexed_surface_elevations(connected[material])(approach)
+                for material in ("paving", "sidewalk")
+            ]
+        )
+        np.testing.assert_allclose(walking, 0.0, atol=1e-6, rtol=0)
 
     def test_curved_mapped_footbridge_preserves_the_full_walkable_deck(self):
         water = box(-42, -100, 42, 100)

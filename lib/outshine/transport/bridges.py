@@ -41,6 +41,7 @@ from outshine.transport.stepped_bridge import (
     StairRoute,
     SteppedBridge,
     bridge_frame,
+    local_deck,
     ramp_footprints,
     stepped_route,
 )
@@ -785,9 +786,7 @@ def draw_stepped_bridge(meshes, crossing, water, height):
     steps, span = crossing.steps, crossing.span
     frame = bridge_frame(span)
     local_frame = np.r_[frame.ravel(), -(frame @ span.origin)]
-    local = shapely.set_precision(
-        affine_transform(crossing.footprint, local_frame), 1e-6
-    )
+    local = local_deck(crossing.footprint, span, frame)
     y0, y1 = local.bounds[1::2]
     ramps = ramp_footprints(local, steps)
     ramp_area = shapely.union_all(ramps)
@@ -798,9 +797,8 @@ def draw_stepped_bridge(meshes, crossing, water, height):
         ]
         for ends in ramp_stations
     ]
-    cuts = np.unique(
-        np.round(np.r_[steps.stations, steps.anchors[1:-1], *ramp_stations], 6)
-    )
+    tread_breaks = steps.anchors if steps.retrofit is not None else steps.anchors[1:-1]
+    cuts = np.unique(np.round(np.r_[steps.stations, tread_breaks, *ramp_stations], 6))
     bounds = np.array(list(pairwise(cuts)))
     elevations = steps.treads[
         np.searchsorted(steps.stations[1:-1], bounds.mean(axis=1))
