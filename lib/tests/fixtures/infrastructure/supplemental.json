@@ -166,6 +166,86 @@
         "retain the normal opening through each inclined bore",
         "share the intervening open reaches within each upstream pair and join the two branches at their mapped downstream confluence"
       ]
+    },
+    {
+      "id": "eu-koerbersee-covered-trail",
+      "split": "development",
+      "family": "covered-waterway",
+      "at": [47.25670384428979, 10.097723007202148],
+      "radius_m": 48,
+      "tiles": ["12/2162/1436", "12/2163/1436", "14/8651/5745", "14/8651/5746", "14/8652/5745", "14/8652/5746"],
+      "evidence": [
+        ["14/8651/5745", "waterway", 4720977162, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/8651/5745", "waterway", 3064184802, {"class": "stream"}],
+        ["14/8651/5745", "waterway", 4720977152, {"class": "stream"}],
+        ["14/8651/5745", "transportation", 299754210, {"class": "track", "surface": "paved"}]
+      ],
+      "views_enu": [
+        {"xy_m": [6.90281, -2.48643], "look_xy": [2.43623, -1.61914], "eye_m": 1.7, "pitch": -33.53106},
+        {"xy_m": [-8.2907, 3.28877], "look_xy": [-2.43623, 1.61914], "eye_m": 1.7, "pitch": -5.315}
+      ],
+      "utc": "2026-11-23T11:30:00+00:00",
+      "checks": ["preserve the full paved track profile", "join both alpine stream reaches downhill below the track"]
+    },
+    {
+      "id": "na-denver-foothills-covered-trail",
+      "split": "development",
+      "family": "covered-waterway",
+      "at": [39.751046322257615, -105.23222744464874],
+      "radius_m": 48,
+      "tiles": ["12/850/1554", "14/3402/6217"],
+      "evidence": [
+        ["14/3402/6217", "waterway", 6423540682, {"brunnel": "tunnel", "class": "drain"}],
+        ["14/3402/6217", "waterway", 6423540672, {"class": "drain"}],
+        ["14/3402/6217", "waterway", 6423540602, {"class": "drain"}],
+        ["14/3402/6217", "transportation", 353091240, {"class": "path", "subclass": "cycleway", "surface": "paved"}]
+      ],
+      "views_enu": [
+        {"xy_m": [7.41824, 1.75], "look_xy": [3.21824, 0.0], "eye_m": 1.7, "pitch": -29.59757},
+        {"xy_m": [-9.01824, -1.85], "look_xy": [-3.21824, 0.0], "eye_m": 1.7, "pitch": -23.65782}
+      ],
+      "utc": "2026-11-23T18:30:00+00:00",
+      "checks": ["retain the continuous mapped cycling and walking surface", "keep the drain below the path and within its open banks"]
+    },
+    {
+      "id": "as-hakone-covered-track",
+      "split": "development",
+      "family": "covered-waterway",
+      "at": [35.19479402779747, 139.02745217084885],
+      "radius_m": 48,
+      "tiles": ["12/3629/1619", "14/14518/6478", "14/14518/6479", "14/14519/6478", "14/14519/6479"],
+      "evidence": [
+        ["14/14519/6478", "waterway", 13427069062, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/14519/6478", "waterway", 13427069072, {"class": "stream"}],
+        ["14/14519/6478", "waterway", 3275506612, {"class": "stream"}],
+        ["14/14519/6478", "transportation", 13427069092, {"class": "track"}]
+      ],
+      "views_enu": [
+        {"xy_m": [3.38605, -6.85767], "look_xy": [0.73282, -3.16134], "eye_m": 1.7, "pitch": -41.11579},
+        {"xy_m": [-3.84478, 8.39376], "look_xy": [-0.73282, 3.16134], "eye_m": 1.7, "pitch": -11.85327}
+      ],
+      "utc": "2026-11-23T02:30:00+00:00",
+      "checks": ["retain the track profile above both stream portals", "follow the uneven receiving slope without an uphill invert"]
+    },
+    {
+      "id": "eu-innsbruck-covered-trail",
+      "split": "development",
+      "family": "covered-waterway",
+      "at": [47.27950741294907, 11.388876736164093],
+      "radius_m": 24,
+      "tiles": ["12/2177/1435", "14/8710/5743", "14/8710/5744"],
+      "evidence": [
+        ["14/8710/5743", "waterway", 13416219712, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/8710/5743", "waterway", 13416219702, {"class": "stream"}],
+        ["14/8710/5743", "waterway", 13416219692, {"class": "stream"}],
+        ["14/8710/5743", "transportation", 247898640, {"class": "path", "subclass": "path", "surface": "unpaved"}]
+      ],
+      "views_enu": [
+        {"xy_m": [6.67067, 4.62999], "look_xy": [3.44984, 1.41615], "eye_m": 1.7, "pitch": -39.06775},
+        {"xy_m": [-8.11284, -5.33009], "look_xy": [-3.44984, -1.41614], "eye_m": 1.7, "pitch": -16.20756}
+      ],
+      "utc": "2026-11-23T11:30:00+00:00",
+      "checks": ["retain both edges of the mapped unpaved path", "connect the steep open reaches to the two culvert portals"]
     }
   ]
 }

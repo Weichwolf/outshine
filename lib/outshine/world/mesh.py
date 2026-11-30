@@ -1367,7 +1367,7 @@ def ground_surfaces(
         layer == "waterway" and tags.get("brunnel") == "tunnel"
         for layer, _, tags in source.features
     ):
-        street = carriageway_footprint(roads)
+        route_surface = shapely.union_all(list(roads.values()))
         occupied = shapely.union_all(
             [
                 bodies,
@@ -1377,18 +1377,19 @@ def ground_surfaces(
                 track_paving,
                 crossing_cuts,
                 *structures,
-                *(
-                    roads[name]
-                    for name in ROUTE_MATERIALS
-                    if name not in CARRIAGEWAY_MATERIALS
-                ),
                 *(work.footprint for work, _ in earthworks),
                 *(stair.footprint for stair in stairs),
             ],
             grid_size=1e-6,
         )
         meshes.covered_waterways = plan_covered_waterways(
-            source.features, extent, street, occupied, vertices, quads, bridge_ground()
+            source.features,
+            extent,
+            route_surface,
+            occupied,
+            vertices,
+            quads,
+            bridge_ground(),
         )
         if meshes.covered_waterways:
             channels = shapely.union_all(
