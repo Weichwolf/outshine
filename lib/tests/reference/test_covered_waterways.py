@@ -24,14 +24,13 @@ def stream(start, end, **tags):
     return "waterway", LineString([start, end]), {"class": "stream", **tags}
 
 
-def crossing(*streams, grade=0.02, roads=(0,)):
-    routes = [
-        ("transportation", LineString([(x, -19), (x, 19)]), {"class": "service"})
-        for x in roads
-    ]
+def crossing(*streams, grade=0.02, roads=(0,), route=None, height=None):
+    tags = route if route is not None else {"class": "service"}
+    routes = [("transportation", LineString([(x, -19), (x, 19)]), tags) for x in roads]
     return assemble(
         SimpleNamespace(
-            height=lambda xy: -grade * xy[:, 0], features=[*routes, *streams]
+            height=height if height is not None else lambda xy: -grade * xy[:, 0],
+            features=[*routes, *streams],
         ),
         20,
     )
@@ -191,3 +190,37 @@ class CoveredWaterwayTest(unittest.TestCase):
             bank = support_height(world["ground"], xy)
             self.assertTrue(len(water) and len(bank))
             self.assertLess(float(np.min(abs(bank - water[0]))), 1e-6)
+
+    def test_flat_trail_retains_its_full_width_over_the_culvert(self):
+        before = stream((-18, 0), (-3, 0))
+        after = stream((3, 0), (19, 0))
+        bore = stream((-3, 0), (3, 0), brunnel="tunnel", id=7)
+        trail = {"class": "path", "subclass": "path", "surface": "ground"}
+
+        def terrain(xy):
+            x = xy[:, 0]
+            return -0.02 * x - 0.90 * np.exp(-0.5 * ((x + 8.0) / 1.5) ** 2)
+
+        baseline = crossing(before, after, route=trail, height=terrain)
+        world = crossing(before, bore, after, route=trail, height=terrain)
+        (waterway,) = world.covered_waterways
+        self.assertEqual([barrel.source_id for barrel in waterway.barrels], [7])
+        old_height = indexed_surface_elevations(baseline["unpaved path"])
+        new_height = indexed_surface_elevations(world["unpaved path"])
+        points = [(x, y) for x in (-0.85, 0.0, 0.85) for y in np.linspace(-5, 5, 21)]
+        self.assertTrue(np.isfinite(new_height(points)).all())
+        np.testing.assert_allclose(old_height(points), new_height(points), atol=1e-6)
+        self.assertLessEqual(
+            support_height(world["water"], (-8, 0)).max(),
+            support_height(baseline["ground"], (-8, 0)).max() + 1e-6,
+        )
+        path, roof = (
+            Mesh(*map(np.asarray, world[name]))
+            for name in ("unpaved path", "bridge deck")
+        )
+        xy, pf, rf = surface_overlay(path, roof, waterway.footprint)
+        self.assertGreater(len(xy), 0)
+        self.assertGreaterEqual(
+            float(np.min(face_height(path, pf, xy) - face_height(roof, rf, xy))),
+            ROAD_COVER_M - 1e-6,
+        )

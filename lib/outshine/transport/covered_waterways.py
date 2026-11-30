@@ -3,7 +3,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from functools import cache
-from itertools import chain
+from itertools import chain, pairwise
 
 import numpy as np
 import shapely
@@ -294,8 +294,34 @@ def _open_reaches(covered, end):
     return zip(before, after, strict=True)
 
 
-def _fit_open_reaches(z, station, sections, reaches, height, *, adjust=False):
-    sides = height(sections.reshape(-1, 2)).reshape(-1, 2)
+def _lower_open_bed(z, sections, ground):
+    for i, (start, stop) in enumerate(pairwise(sections)):
+        free = np.array([i > 0, i + 2 < len(z)])
+        pair = z[i : i + 2]
+        lowering = 0.0
+        for left, right in zip(start, stop, strict=True):
+            t = ground.end_breaks(left, right)
+            if not len(t):
+                continue
+            xy = left + t[:, None] * (right - left)
+            cap = ground.heights(xy) - WATER_DEPTH_M - 1e-6
+            weight = np.c_[1 - t, t]
+            excess = weight @ pair - cap
+            above = excess > 0
+            if not above.any():
+                continue
+            if not free.any():
+                return False
+            # A fixed portal cannot absorb any of the required lowering.
+            lowering = max(
+                lowering, float(np.max(excess[above] / (weight[above] @ free)))
+            )
+        pair[free] -= lowering
+    return True
+
+
+def _fit_open_reaches(z, station, sections, reaches, ground):
+    sides = ground.heights(sections.reshape(-1, 2)).reshape(-1, 2)
     for first, last in reaches:
         if first == last:
             continue
@@ -303,21 +329,19 @@ def _fit_open_reaches(z, station, sections, reaches, height, *, adjust=False):
         stations = station[run]
         z[run] = np.interp(stations, station[[first, last]], z[[first, last]])
         cap = sides[run].min(axis=1) - WATER_DEPTH_M - 1e-6
-        if adjust and len(stations):
-            z[run] = (
-                np.minimum.accumulate(np.minimum(z[run], cap) + FALL * stations)
-                - FALL * stations
-            )
-        if np.any(z[run] > cap) or np.any(
-            np.diff(z[first : last + 1])
-            > -FALL * np.diff(station[first : last + 1]) + 1e-6
-        ):
+        z[run] = np.minimum(z[run], cap)
+        reach = slice(first, last + 1)
+        if not _lower_open_bed(z[reach], sections[reach], ground):
+            return False
+        adjusted = np.minimum.accumulate(z[run] + FALL * stations) - FALL * stations
+        z[run] = np.minimum(z[run], adjusted)
+        if np.any(np.diff(z[reach]) > -FALL * np.diff(station[reach]) + 1e-6):
             return False
     return True
 
 
-def _invert(station, sections, covered, ground, terrain_index, roads, height):
-    soil = height(sections.mean(axis=1))
+def _invert(station, sections, covered, faces, terrain_index, roads, ground):
+    soil = ground.heights(sections.mean(axis=1))
     z = np.empty(len(station))
     scales = []
     for first, last in covered:
@@ -325,7 +349,7 @@ def _invert(station, sections, covered, ground, terrain_index, roads, height):
             station[first : last + 1],
             sections[first : last + 1],
             soil[[first, last]],
-            ground,
+            faces,
             terrain_index,
             roads,
         )
@@ -342,9 +366,7 @@ def _invert(station, sections, covered, ground, terrain_index, roads, height):
         z[covered[-1][1]] - FALL * (station[-1] - station[covered[-1][1]]),
     )
     reaches = _open_reaches(covered, len(station) - 1)
-    if not _fit_open_reaches(
-        z, station, sections, reaches, height, adjust=len(covered) > 1
-    ):
+    if not _fit_open_reaches(z, station, sections, reaches, ground):
         return None
     return z, tuple(scales)
 
@@ -397,7 +419,7 @@ def _profile(items, roads, occupied, extent, terrain, ground):
     if alignment is None:
         return None
     station, sections, covered, outlet = alignment
-    fitted = _invert(station, sections, covered, *terrain(), roads, ground.heights)
+    fitted = _invert(station, sections, covered, *terrain(), roads, ground)
     if fitted is None:
         return None
     return ChannelProfile(station, sections, covered, *fitted, outlet)
@@ -439,7 +461,7 @@ def _shorten(profile, sections, inverts, scale, ground):
     )
     z = np.r_[profile.heights[:first], inverts]
     reaches = _open_reaches(profile.covered, last)
-    if not _fit_open_reaches(z, station, xy, reaches, ground.heights, adjust=True):
+    if not _fit_open_reaches(z, station, xy, reaches, ground):
         return None
     return ChannelProfile(
         station, xy, profile.covered, z, (*profile.scales[:-1], scale), profile.outlet
@@ -495,9 +517,7 @@ def _join_outlet(profiles, roads, occupied, extent, terrain, ground):
         ground.heights(sections[-1].mean(axis=0)[None])[0] - CHANNEL_DEPTH_M,
         z[0] - FALL * station[-1],
     )
-    if not _fit_open_reaches(
-        z, station, sections, [(0, len(z) - 1)], ground.heights, adjust=True
-    ):
+    if not _fit_open_reaches(z, station, sections, [(0, len(z) - 1)], ground):
         return None
     return (
         shortened,
