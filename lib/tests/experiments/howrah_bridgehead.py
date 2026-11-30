@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +26,7 @@ from outshine.transport.road_grades import (
 )
 from outshine.transport.route_tiles import geography
 from outshine.transport.stacked_bridge_approaches import _anchor_cuts
+from outshine.transport.surface import _orient_surface, _sorted_boundary
 from outshine.transport.viaducts import SLAB_DEPTH
 from outshine.world.sources import LocalScene
 from shapely.ops import substring
@@ -176,16 +178,36 @@ def fit_bridgehead(source_cache, bank):
     )
     gap = recipe["road_clearance_m"] + recipe["clearance_reserve_m"] + SLAB_DEPTH
     contacts = tuple(RoadOpening(0, j, area, gap) for j, area in enumerate(openings, 1))
-    roads = (upper, *lower)
+    # Keep the original ground under the upper road where the network permits it.
+    roads = (replace(upper, ground_relief_m=0.0), *lower)
     result = fit_stacked_road_profiles(roads, contacts, ground, source)
     if result is None:
+        roads = (upper, *lower)
+        result = fit_stacked_road_profiles(roads, contacts, ground, source)
+    if result is None:
         raise ValueError(f"no feasible {bank} bridgehead fit")
-    return result, roads, contacts, ground, source, recipe, lower_sources
+    return result, roads, contacts, ground, source, recipe, lower_sources, crossing
+
+
+def _deck_bearing(deck, edge, crossing):
+    tolerance = 2e-6
+    if edge.difference(crossing.pavement).length > tolerance:
+        raise ValueError("ramp bearing is outside the receiving pavement")
+    boundary = _sorted_boundary(_orient_surface(deck.vertices, deck.triangles))
+    blocks = deck.vertices[boundary]
+    near = shapely.dwithin(shapely.points(blocks[..., :2]), edge, tolerance).all(axis=1)
+    receiving = shapely.union_all(shapely.linestrings(blocks[near, :, :2]))
+    if edge.difference(receiving.buffer(tolerance)).length > tolerance:
+        raise ValueError("ramp mesh does not cover the deck bearing")
+    points = np.concatenate((blocks[near].reshape(-1, 3), blocks[near].mean(axis=1)))
+    if np.max(abs(crossing.span.height(points[:, :2]) - points[:, 2])) > tolerance:
+        raise ValueError("ramp and deck bearing have different heights")
+    return edge
 
 
 def fit_ramps(source_cache, bank):
-    surfaces, roads, openings, ground, source, recipe, lower_sources = fit_bridgehead(
-        source_cache, bank
+    surfaces, roads, openings, ground, source, recipe, lower_sources, crossing = (
+        fit_bridgehead(source_cache, bank)
     )
     protected = shapely.union_all(list(_cut_reservations(source, lower_sources)))
     upper, *lower = surfaces
@@ -225,16 +247,23 @@ def fit_ramps(source_cache, bank):
             ),
         ]
     ).buffer(recipe["pier_lateral_reserve_m"])
+    *arms, trunk = roads[0].axes
+    axes = tuple(
+        shapely.LineString(np.vstack((arm.coords, np.asarray(trunk.coords)[1:])))
+        for arm in arms
+    )
+    seat = _deck_bearing(upper, roads[0].anchors[-1], crossing)
     piers = fit_road_bridge_piers(
         upper,
-        roads[0].axes,
+        axes,
         contacts,
         traffic,
         slab_depth_m=SLAB_DEPTH,
+        bearings=seat,
         **recipe["ramp_pier"],
     )
     if piers is None:
-        raise ValueError("no clear supports between grounded ramp sections")
+        raise ValueError("no clear supports between the road ties and bridge bearing")
     return surfaces, roads, openings, cut, outside, piers
 
 

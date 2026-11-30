@@ -52,3 +52,20 @@ class RoadBridgePierTest(unittest.TestCase):
                 deck, (axis,), ground, shapely.box(3, -4, 37, 4), **recipe
             )
         )
+
+        vertices[vertices[:, 0] >= 34, 2] = 0
+        elevated_end = Mesh(vertices, terrain_triangles(quads))
+        bearing = shapely.LineString([(40, -2), (40, 2)])
+        self.assertIsNone(
+            fit_road_bridge_piers(deck, (axis,), elevated_end, crossing, **recipe)
+        )
+        single = fit_road_bridge_piers(
+            deck, (axis,), elevated_end, crossing, bearings=bearing, **recipe
+        )
+        self.assertIsNotNone(single)
+        shared = fit_road_bridge_piers(
+            deck, (axis, axis), elevated_end, crossing, bearings=bearing, **recipe
+        )
+        self.assertEqual(
+            [pier.footprint for pier in single], [pier.footprint for pier in shared]
+        )
