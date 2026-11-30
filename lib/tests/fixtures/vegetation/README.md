@@ -118,6 +118,21 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-ohrid-ilulissat --backend glsl
 ```
 
+The Ounianga holdout spans the Yoa lake rim and mapped footpath, the
+mineral shore of hypersaline Teli and a view across dunes to freshwater
+Boukou. The Teli cameras use the same fitted surface. The inferred bed
+and default attenuation provide a reproducible optical baseline.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1400 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-ounianga-pins.json \
+  --output build/vegetation-atlas/holdout-ounianga
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1400 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-ounianga --backend glsl
+```
+
 The Calakmul, Skaftafell and Kinsakubaru holdouts share a separate atlas
 selection for seasonally dry tropical forest, glacial foreland and subtropical
 evergreen forest. Calakmul and Skaftafell include footpath walks. The mapped

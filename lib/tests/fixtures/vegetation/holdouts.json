@@ -61,7 +61,108 @@
         "The two photographs show different viewpoints and years. They constrain visible habitats qualitatively. A matched seasonal water-level series and a surveyed lake bed are missing."
       ]
     },
-    {"id": "whc-1400", "continent": "Africa", "partition": "holdout", "stratum": "Sahara lakes, salt surfaces and sparse desert margins", "name": "Lakes of Ounianga", "countries": ["TD"], "latitude": 19.055, "longitude": 20.5055555556, "source_id": "1400"},
+    {
+      "id": "whc-1400",
+      "continent": "Africa",
+      "partition": "holdout",
+      "stratum": "Sahara lakes, salt surfaces and sparse desert margins",
+      "name": "Lakes of Ounianga",
+      "countries": [
+        "TD"
+      ],
+      "latitude": 19.055,
+      "longitude": 20.5055555556,
+      "source_id": "1400",
+      "capture": "holdout/ounianga.json",
+      "views": [
+        "Ounianga-YoaRidge",
+        "Ounianga-YoaPath",
+        "Ounianga-TeliShore",
+        "Ounianga-TeliAbove",
+        "Ounianga-TeliBelow",
+        "Ounianga-BoukouDunes"
+      ],
+      "walk": "Ounianga-YoaWalk",
+      "reference_photos": [
+        {
+          "date": "2018-01-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Lake_Yoa_2018_01.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/99/Lake_Yoa_2018_01.jpg",
+          "sha256": "436b3ae97c753aa21d67ec3a5891a85e866636335de573b9cef8befe02a029d0",
+          "author": "anmede",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": 19.053299,
+            "longitude": 20.514118
+          },
+          "use": "Compare the pale sediment bar, reddish and greenish water, layered rock and patchy palms at the foot of the slope."
+        },
+        {
+          "date": "1998-11",
+          "date_precision": "month",
+          "url": "https://commons.wikimedia.org/wiki/File:Lac_Yoa2.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/8d/Lac_Yoa2.jpg",
+          "sha256": "7ef500ec633212f1e8a57881172ecf2af56fb566f2aeaa7cad595581a6cc49e9",
+          "author": "Jacques Taberlet",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": 19.055711,
+            "longitude": 20.500794
+          },
+          "use": "Compare the basin-scale contrast of golden sand, sparse date palm stands and darker lake water. The published position lies in the pinned water footprint."
+        },
+        {
+          "date": "2015-11-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Saline_Waters_of_Lake_Teli_(24448631546).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/9e/Saline_Waters_of_Lake_Teli_%2824448631546%29.jpg",
+          "sha256": "cb4b6f96c103332b2e2a708a2a095c95143d53879a987038245cc800bd243008",
+          "author": "David Stanley",
+          "license": "CC BY 2.0",
+          "camera": {
+            "latitude": 18.919315,
+            "longitude": 20.859838
+          },
+          "use": "Compare pale crust on the exposed wet shoreline, small waves and the localized palm fringe."
+        },
+        {
+          "date": "2015-11-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Lake_Boukou_at_Ounianga_Serir_(24422355826).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f4/Lake_Boukou_at_Ounianga_Serir_%2824422355826%29.jpg",
+          "sha256": "a4d82726b820f554c457f3311cf674a1dc3e916f250cf7635cdac3c8968bfff9",
+          "author": "David Stanley",
+          "license": "CC BY 2.0",
+          "camera": {
+            "latitude": 18.911351,
+            "longitude": 20.903302
+          },
+          "use": "Compare rippled orange sand, exposed rock faces, the scattered dry-land plants and the dense green fringe against the open water."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1400/",
+        "https://doi.org/10.5897/IJWREE2017.0735",
+        "https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers21-03/010076335.pdf",
+        "https://doi.org/10.1016/j.crvi.2016.08.003",
+        "https://www.uni-koeln.de/sfb389/sonstiges/kroepelin/239%202007%20Atlas%20Kroepelin%20Ounianga%20Serir.pdf"
+      ],
+      "checks": [
+        "Compare the discontinuous vegetation, scarp and mineral shoreline at Lake Yoa.",
+        "Replay the 7.2 m walk on the mapped dry footpath and inspect whether the exposed soil and margins change continuously.",
+        "Compare the nearshore color, salt crust and water contact at hypersaline Lake Teli. Bracket the fitted waterline at one point and verify that the underwater camera clears the inferred bed.",
+        "Compare Lake Boukou's reed fringe and sparse palm and shrub cover against the adjoining rippled sand and rock.",
+        "Check that sparsely vegetated hypersaline shore and freshwater reed habitat remain distinct."
+      ],
+      "evidence_gaps": [
+        "The 2015 and 2018 view times interpret the photo clocks as West Africa Time. Camera headings and pitch are estimates. The November 1998 camera geotag is used for context.",
+        "The mapped lake surfaces and shore heights use a September 2026 snapshot and the terrain fit. No site-specific gauge level or datum tie is pinned for the photo dates.",
+        "Teli's paired positions use a procedural bed and default attenuation. Published soundings constrain maximum basin depth and hydrochemistry. A nearshore bathymetry grid, underwater images and a dated clarity measurement at the camera are missing.",
+        "The Boukou photograph and field surveys establish sparse outer cover and a dense lake fringe. Individual plants and historical reed mat boundaries are missing from the pinned geometry."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The shared path, dry ground and water-level-relative cameras are reproducible. The dune, salt shore and freshwater reed observations serve as independent visual comparison targets."
+      }
+    },
     {
       "id": "whc-682",
       "continent": "Africa",

@@ -176,6 +176,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Talevska, Feldinventar](https://www.mes.org.mk/PDFs/2nd%20Congress%20Poceedings/Talevska_Pregled.pdf) ·
   [Lindhorst et al., Sonarkartierung](water/2010-lindhorst-ohrid-bathymetry.pdf) ([DOI](https://doi.org/10.5194/bg-7-3531-2010), CC BY 3.0)
 
+- **Salzseen und Schilfränder in Ounianga**. Die Echolotprofile von
+  Yoa und Téli belegen unterschiedliche Beckenformen. Leitfähigkeit,
+  Wasserproben und Feldaufnahmen unterscheiden das stark salzhaltige
+  Téli vom Süßwassersee Boukou mit seinen Schilfrändern. Diese Beobachtungen
+  begrenzen die Auswahl von Unterwasserhabitaten und stützen den Vergleich
+  von Salzkrusten, Wasserflächen und Ufervegetation. Die Leitfähigkeit
+  beschreibt die Hydrochemie und ersetzt keine Messung der Sichttiefe.
+  [Bourma et al., Echolot und Hydrochemie](https://doi.org/10.5897/IJWREE2017.0735) ·
+  [Van der Meeren et al., Feldmessungen und Gewässerkarten](https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers21-03/010076335.pdf) ·
+  [Kröpelin, Hydrologie und Schilfmatten](https://www.uni-koeln.de/sfb389/sonstiges/kroepelin/239%202007%20Atlas%20Kroepelin%20Ounianga%20Serir.pdf)
+
 - **Zwergstrauchheide in Sermermiut**. GEUS beschreibt für georeferenzierte
   Standorte trockene Zwergstrauchheide auf Fels, niedrige Weiden in
   Erosionsrinnen und nasses Grasland in Senken. Die Standorte dienen zum
