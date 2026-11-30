@@ -79,8 +79,12 @@ def conform_triangles(
             if key not in splits:
                 continue
             points = splits[key] if a < b else splits[key][::-1]
-            owner = next(i for i, f in enumerate(faces) if a in f and b in f)
-            opposite = next(p for p in faces[owner] if p not in (a, b))
+            owner = next((i for i, f in enumerate(faces) if a in f and b in f), None)
+            if owner is None:
+                raise ValueError("interface split lost its incident triangle")
+            opposite = next((p for p in faces[owner] if p not in (a, b)), None)
+            if opposite is None or opposite in points:
+                raise ValueError("interface split meets the opposite triangle corner")
             chain = [int(a), *points, int(b)]
             faces[owner : owner + 1] = [(u, v, opposite) for u, v in pairwise(chain)]
         if max_faces is not None and len(output) + len(faces) > max_faces:

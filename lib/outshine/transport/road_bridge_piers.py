@@ -9,6 +9,7 @@ import shapely
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import indexed_surface_elevations
 
+from .road_bridge_terrain import CONTACT_TOLERANCE_M
 from .supports import SupportVolume, SupportVolumeBuilder
 from .surface import close_surface
 
@@ -51,6 +52,7 @@ def fit_road_bridge_piers(
     span_m,
     footing_depth_m,
     minimum_exposed_m,
+    bearings=None,
 ):
     """Use centreline terrain contacts for layout and whole footprints for pier fits."""
     dimensions = [slab_depth_m, radius_m, span_m, footing_depth_m, minimum_exposed_m]
@@ -84,7 +86,15 @@ def fit_road_bridge_piers(
 
     for axis in axes:
         stations = np.linspace(0, axis.length, ceil(axis.length / radius_m) + 1)
-        sample = np.clip(stations, 2e-6, axis.length - 2e-6)
+        footprints = [pier.footprint for pier in result]
+        projected = shapely.line_locate_point(axis, shapely.centroid(footprints))
+        supports = projected[
+            shapely.covers(footprints, shapely.line_interpolate_point(axis, projected))
+        ]
+        stations = np.unique(np.r_[stations, supports])
+        sample = np.clip(
+            stations, CONTACT_TOLERANCE_M, axis.length - CONTACT_TOLERANCE_M
+        )
         xy = shapely.get_coordinates(shapely.line_interpolate_point(axis, sample))
         deck_z, ground_z = bottom(xy), height(xy)
         if not np.isfinite(deck_z).all() or not np.isfinite(ground_z).all():
@@ -92,6 +102,10 @@ def fit_road_bridge_piers(
         relief = deck_z - ground_z
         centres = shapely.points(xy)
         airborne = relief > 0
+        airborne[np.searchsorted(stations, supports)] = False
+        if bearings is not None:
+            ends = shapely.points(np.asarray(axis.coords)[[0, -1]])
+            airborne[[0, -1]] &= ~shapely.dwithin(ends, bearings, CONTACT_TOLERANCE_M)
         ranges = np.flatnonzero(np.diff(np.r_[False, airborne, False])).reshape(-1, 2)
         if airborne[0] or airborne[-1]:
             return None
