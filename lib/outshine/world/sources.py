@@ -184,6 +184,10 @@ class LocalScene:
     def _road_route_graph(self):
         return route_graph(self._road_transport)
 
+    @property
+    def road_bridge_graph(self):
+        return self._road_route_graph
+
     @cached_property
     def road_bridge_context(self):
         approaches = mapped_approaches(self._road_route_graph, self.metric)

@@ -3,6 +3,8 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from functools import cached_property
+from itertools import chain
+from types import SimpleNamespace
 
 import clarabel
 import numpy as np
@@ -11,6 +13,7 @@ from scipy.sparse import csc_matrix, diags, triu, vstack
 
 from outshine.buildings.structures import suppressed
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     project_triangles,
@@ -24,6 +27,8 @@ from .elevated_rail import TRACK_HALF_WIDTH
 from .heights import _gradient_matrix, _gradient_weights
 from .parking_decks import PARKING_SERVICE, parking_bay_lines, parking_deck_layouts
 from .passage_pavement import triangle_weights
+from .road_bridge_components import contextual_bridge_roads
+from .road_bridge_terrain import fit_bridgeheads
 from .road_bridges import BridgeGround, _lower_routes
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .surface import _sorted_boundary, close_surface
@@ -32,6 +37,7 @@ from .viaducts import SLAB_DEPTH
 PORTAL_GRADING_REACH_M = 16.0
 CHANNEL_CLEARANCE_M = 5.0
 CONTACT_TOLERANCE_M = 2e-6
+BRIDGEHEAD_TIE_ADJUSTMENT_M = 0.65
 
 
 @dataclass(frozen=True)
@@ -48,6 +54,7 @@ class RoadBridgeNetwork:
     axes: tuple
     parking_cells: tuple = ()
     inferred_connections: tuple = ()
+    aprons: tuple = ()
 
     @cached_property
     def _elevations(self):
@@ -298,6 +305,7 @@ def fit_bridge_surface(
     slab_depth=SLAB_DEPTH,
     clearance_floors=(),
     bounded_corridors=(),
+    tie_adjustment_m=0.0,
 ):
     xy, faces = surface.vertices[:, :2], surface.triangles
     anchor = shapely.union_all(anchor_edges)
@@ -338,12 +346,27 @@ def fit_bridge_surface(
     options.verbose = False
     options.time_limit = 5.0
     options.max_threads = 1
+    if tie_adjustment_m:
+        scale = 1 / np.maximum(
+            np.asarray(abs(inequalities).max(axis=1).toarray()).ravel(), 1
+        )
+        rows = vstack(
+            (inequalities.multiply(scale[:, None]), pins, -pins), format="csc"
+        )
+        bound = np.r_[
+            rhs * scale, heights + tie_adjustment_m, -heights + tie_adjustment_m
+        ]
+        cones = [clarabel.NonnegativeConeT(len(bound))]
+    else:
+        rows = vstack((inequalities, pins), format="csc")
+        bound = np.r_[rhs, heights]
+        cones = [clarabel.NonnegativeConeT(len(rhs)), clarabel.ZeroConeT(len(fixed))]
     solution = clarabel.DefaultSolver(
         triu(cost, format="csc"),
         -weight * target,
-        vstack((inequalities, pins), format="csc"),
-        np.r_[rhs, heights],
-        [clarabel.NonnegativeConeT(len(rhs)), clarabel.ZeroConeT(len(fixed))],
+        rows,
+        bound,
+        cones,
         options,
     ).solve()
     result = np.asarray(solution.x)
@@ -351,19 +374,19 @@ def fit_bridge_surface(
         result.shape != (len(xy),)
         or not np.isfinite(result).all()
         or np.max(inequalities @ result - rhs) > 2e-6
-        or np.max(abs(result[fixed] - heights)) > 2e-6
+        or np.max(abs(result[fixed] - heights)) > tie_adjustment_m + 2e-6
     ):
         return None
     return Mesh(np.c_[xy, result], faces)
 
 
-def _network_top(footprint, axes, limits, anchors, lower, water, ground, source):
+def _network_top(footprint, axes, limits, anchors, lower, water, ground, source, **fit):
     if footprint.is_empty or footprint.area < 1e-7:
         return None
     try:
         surface = patch_mesh(footprint, ground.height, np.zeros(2), 4.0)
         top = fit_bridge_surface(
-            surface, axes, limits, anchors, lower, water, ground, source
+            surface, axes, limits, anchors, lower, water, ground, source, **fit
         )
         if top is not None:
             return top, close_surface(top, SLAB_DEPTH)
@@ -442,8 +465,48 @@ def ground_merge_landings(layer, anchors, mouths, extensions, approaches):
             yield from ((node, landing) for node in joins)
 
 
+def _context_network_inputs(source, roads, extent, approaches):
+    graph = getattr(source, "road_bridge_graph", None)
+    if graph is None or not roads:
+        return
+    for layer, rows, owned in contextual_bridge_roads(
+        graph, source.metric, roads, extent
+    ):
+        layout = _layout(rows, layer, approaches)
+        if layout is not None:
+            yield layer, owned, None, layout, layout[0], (), ()
+
+
+def _fit_network(layout, lower, water, ground, source, protected, *, contextual):
+    footprint, axes, limits, anchors, _, extensions = layout
+    fits = (0.0, BRIDGEHEAD_TIE_ADJUSTMENT_M) if contextual else (0.0,)
+    for adjustment in fits:
+        fitted = _network_top(
+            footprint,
+            axes,
+            limits,
+            anchors,
+            lower,
+            water,
+            ground,
+            source,
+            tie_adjustment_m=adjustment,
+        )
+        if fitted is None:
+            continue
+        top, solid = fitted
+        if not adjustment:
+            return top, solid, ()
+        aprons = fit_bridgeheads(
+            top, anchors, extensions, ground, protected, float(min(limits))
+        )
+        if aprons is not None:
+            return top, solid, aprons
+    return None
+
+
 def plan_road_bridge_networks(
-    source, vertices, quads, outlines, water_bodies, occupied
+    source, vertices, quads, outlines, water_bodies, occupied, *, extent=None
 ):
     roads = [
         (line, tags)
@@ -454,8 +517,10 @@ def plan_road_bridge_networks(
         and tags.get("class") in GRADE_LIMITS
         and line.geom_type == "LineString"
     ]
-    if not outlines and not any(
-        tags.get("service") in PARKING_SERVICE for _, tags in roads
+    if not roads or (
+        extent is None
+        and not outlines
+        and not any(tags.get("service") in PARKING_SERVICE for _, tags in roads)
     ):
         return ()
     approaches, context = getattr(source, "road_bridge_context", ({}, ()))
@@ -471,10 +536,21 @@ def plan_road_bridge_networks(
         ]
     )
     ground, decks, claimed = None, [], set()
-    for layer, owned, outline, layout, elevated, bays, inferred in _network_inputs(
-        roads, outlines, approaches, buildings
-    ):
-        footprint, axes, limits, anchors, mouths, extensions = layout
+    regular = (
+        (False, item)
+        for item in _network_inputs(roads, outlines, approaches, buildings)
+    )
+    contextual = (
+        (
+            (True, item)
+            for item in _context_network_inputs(source, roads, extent, approaches)
+        )
+        if extent is not None
+        else ()
+    )
+    for from_context, candidate in chain(regular, contextual):
+        layer, owned, outline, layout, elevated, bays, inferred = candidate
+        footprint, axes, _, anchors, mouths, extensions = layout
         if claimed.intersection(owned) or footprint.intersection(occupied).area > 1e-6:
             continue
         if ground is None:
@@ -491,19 +567,32 @@ def plan_road_bridge_networks(
         water = [(body, area) for body, area in water if area.area > 1e-7]
         if not lower and not water and not bays:
             continue
-        result = _network_top(
-            footprint, axes, limits, anchors, lower, water, ground, source
+        lower_areas = shapely.union_all([area for area, _, _ in lower])
+        protected = (
+            shapely.union_all(
+                [
+                    occupied,
+                    lower_areas,
+                    *buildings.geometries,
+                    *(body.footprint for body in water_bodies),
+                ]
+            )
+            if from_context
+            else shapely.Polygon()
+        )
+        result = _fit_network(
+            layout, lower, water, ground, source, protected, contextual=from_context
         )
         if result is None:
             continue
-        top, solid = result
+        top, solid, aprons = result
         rail_reservations = (
             _rail_foundation_exclusions(source.features, footprint) if bays else ()
         )
         decks.append(
             RoadBridgeNetwork(
                 footprint,
-                shapely.union_all([area for area, _, _ in lower]),
+                lower_areas,
                 shapely.union_all(
                     [*(area for _, _, area in lower), *rail_reservations]
                 ),
@@ -516,10 +605,13 @@ def plan_road_bridge_networks(
                 axes,
                 bays,
                 inferred,
+                aprons,
             )
         )
         claimed.update(owned)
-        occupied = occupied.union(footprint)
+        occupied = shapely.union_all(
+            [occupied, footprint, *(p.footprint for p in aprons)]
+        )
     return tuple(decks)
 
 
@@ -544,6 +636,15 @@ def _draw_parking_bays(meshes, deck):
 
 
 def draw_road_bridge_network(meshes, deck, height, regional_height, extent):
+    target = meshes
+    bounds = extent.bounds
+
+    def add(material, vertices, faces):
+        local, triangles = crop_triangles(vertices, np.asarray(faces), bounds)
+        if len(triangles):
+            target.add(material, local, triangles)
+
+    meshes = SimpleNamespace(add=add)
     solid = deck.solid
     size = len(deck.top.triangles)
     meshes.add("road", solid.vertices, solid.triangles[:size])
@@ -553,7 +654,10 @@ def draw_road_bridge_network(meshes, deck, height, regional_height, extent):
     ab = solid.vertices[edges]
     xy = ab[:, :, :2]
     openings = shapely.union_all(deck.anchors).buffer(0.25)
-    useful = ~shapely.intersects(shapely.linestrings(xy), openings)
+    segments = shapely.linestrings(xy)
+    useful = shapely.dwithin(segments, extent, 0.15) & ~shapely.intersects(
+        segments, openings
+    )
     for ends in ab[useful]:
         line = shapely.LineString(ends[:, :2])
         if line.length < 0.05:
@@ -580,7 +684,11 @@ def draw_road_bridge_network(meshes, deck, height, regional_height, extent):
         )
         for point in points:
             pier = shapely.Point(point).buffer(0.8, quad_segs=3)
-            if deck.pier_exclusions.intersects(pier) or not deck.footprint.covers(pier):
+            if (
+                not extent.intersects(pier)
+                or deck.pier_exclusions.intersects(pier)
+                or not deck.footprint.covers(pier)
+            ):
                 continue
             underside = deck.height(point[None, :])[0] - SLAB_DEPTH
             sample = height if extent.covers(pier) else regional_height

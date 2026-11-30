@@ -15,6 +15,8 @@ from outshine.transport.road_bridge_networks import (
     surface_overlay,
 )
 from outshine.transport.road_bridges import BridgeGround
+from outshine.transport.route_graph import RouteAttributes, RouteNode, RoutePath
+from outshine.transport.route_tiles import WORLD_CELLS, geography
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH, local_viaducts
 from outshine.world.mesh import assemble
@@ -180,6 +182,61 @@ class RoadBridgeTest(unittest.TestCase):
         )
         seam = np.array([west + 65.0 * outward])
         np.testing.assert_allclose(deck.height(seam), ground(seam), atol=1e-6)
+
+    def test_bridge_component_keeps_the_mapped_fork_outside_the_render_crop(self):
+        west, junction = (-64.0, 0.0), (92.0, 0.0)
+        east, northeast = (155.0, -22.0), (146.0, 39.0)
+        first = shapely.LineString([west, junction])
+        lower = shapely.LineString([(0, -40), (0, 40)])
+        tags = {"class": "primary", "oneway": 1, "brunnel": "bridge", "layer": 1}
+        road = {"class": "minor"}
+        domain = ("land", 1, "bridge", "", False)
+        xy = {}
+        nodes = {}
+        for i, place in enumerate((west, junction, east, northeast), start=1):
+            node = RouteNode((WORLD_CELLS // 2 + 1000 * i, WORLD_CELLS // 2), domain)
+            xy[geography(node.point)] = place
+            nodes[place] = node
+        attributes = RouteAttributes(
+            "primary", domain, (1,), frozenset({"motor"}), tuple(tags.items())
+        )
+        graph = SimpleNamespace(
+            bridge_road_paths=tuple(
+                RoutePath(((14, 8192, 8192), i), attributes, (nodes[a], nodes[b]))
+                for i, (a, b) in enumerate(
+                    ((west, junction), (junction, east), (junction, northeast))
+                )
+            )
+        )
+        source = SimpleNamespace(
+            features=[("transportation", first, tags), ("transportation", lower, road)],
+            height=lambda p: np.zeros(len(p)),
+            metric=lambda lon, lat: np.array(
+                [xy[point] for point in zip(lon, lat, strict=True)]
+            ),
+            road_bridge_graph=graph,
+            road_bridge_context=(
+                {
+                    (1, west): BridgeApproach(np.array([west, (-105, 0)]), True, False),
+                    (1, east): BridgeApproach(
+                        np.array([east, (192, -33)]), False, True
+                    ),
+                    (1, northeast): BridgeApproach(
+                        np.array([northeast, (177, 61)]), False, True
+                    ),
+                },
+                [(lower, road)],
+            ),
+        )
+        model = assemble(source, 80.0)
+        [deck] = model.bridge_networks
+        self.assertEqual(len(deck.axes), 3)
+        self.assertEqual(len(deck.anchors), 3)
+        self.assertEqual(deck.carriageways, frozenset({id(first)}))
+        self.assertGreaterEqual(deck.height([[0.0, 0.0]])[0] - SLAB_DEPTH, 4.80)
+        self.assertFalse(model.road_crossing_gaps)
+        rendered = np.asarray(model["bridge deck"][0])
+        self.assertLessEqual(np.abs(rendered[:, :2]).max(), 80.0)
 
     def test_curved_single_lane_deck_connects_both_ends_above_surface_tram(self):
         start, finish = (-95.0, -8.0), (98.0, 12.0)
