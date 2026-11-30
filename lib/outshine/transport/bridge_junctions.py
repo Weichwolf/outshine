@@ -150,8 +150,7 @@ def junction_pavement(features, crossings, junctions, joined_spans, roads):
             if not matched:
                 continue
             parts.extend((*matched, route.intersection(approach_area)))
-            surface = route_area(route_with_banks(route, neighbors), width)
-            surface = surface.intersection(route.buffer(width / 2))
+            surface = approach_pavement(route, neighbors, width)
             fitted = shapely.get_parts(surface.intersection(approach_area))
             paved = fitted[shapely.get_dimensions(fitted) == 2]
             roads[material] = shapely.union_all(
@@ -166,6 +165,21 @@ def route_with_banks(route, endpoints):
     first = endpoints.get(route.coords[0], ())
     last = endpoints.get(route.coords[-1], ())
     return shapely.line_merge(shapely.union_all([route, *first, *last]))
+
+
+def approach_pavement(route, banks, width):
+    course = route_with_banks(route, banks)
+    parts = [route_area(course, width)]
+    if course.geom_type == "MultiLineString":
+        for end, inside in (
+            (route.coords[0], route.coords[1]),
+            (route.coords[-1], route.coords[-2]),
+        ):
+            for leg in banks.get(end, ()):
+                outside = leg.coords[1] if leg.coords[0] == end else leg.coords[-2]
+                turn = shapely.LineString((inside, end, outside))
+                parts.append(route_area(turn, width))
+    return shapely.union_all(parts).intersection(route.buffer(width / 2))
 
 
 def pedestrian_area_ports(routes, ends, areas):
@@ -465,7 +479,7 @@ def bank_constraints(crossings, endpoints, routes, roads, trams):
                 gates = [edge for bank in openings for edge in bank]
                 contacts.extend(gates)
                 if mode == "road":
-                    paving.append(route_area(route, width))
+                    paving.append(approach_pavement(route, endpoints[mode], width))
                 else:
                     course = route_with_banks(route, endpoints[mode])
                     landing_zone = shapely.union_all(gates).buffer(BANK_SHOULDER_M)

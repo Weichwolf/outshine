@@ -1038,6 +1038,47 @@ class BridgeJunctionTest(unittest.TestCase):
             self.assertTrue(np.isfinite(z).all())
             self.assertLess(abs(z[1] - z[0]), 0.003)
 
+    def test_raceway_branch_uses_the_same_ground_as_the_bridge_approach(self):
+        water = box(-12, -55, 12, 55)
+        deck = box(-16, -5, 16, 5)
+        span = WaterSpan(np.array([-16, 0]), np.array([1, 0]), 32, 1.6, 0)
+        crossing = WaterCrossing(deck, span, box(-16, -3.5, 16, 3.5), 1)
+        trunk = {"class": "trunk", "surface": "paved"}
+        bridge = {"brunnel": "bridge", "layer": 1}
+        source = SimpleNamespace(
+            height=lambda xy: 0.6 + xy[:, 0] * 0.008,
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", water, {}),
+                *(
+                    ("transportation", LineString(points), tags)
+                    for points, tags in (
+                        ([(-80, 0), (-16, 0)], trunk),
+                        ([(-16, 0), (19, 0)], trunk | bridge),
+                        ([(19, 0), (85, 2)], trunk),
+                        ([(19, 0), (85, 26)], {"class": "raceway", "surface": "paved"}),
+                    )
+                ),
+            ],
+        )
+        world = assemble(
+            source, 90, crossings=[crossing], water_plan=[WaterBody(water, -1)]
+        )
+        road = indexed_surface_elevations(world["road"])
+        for lateral in (-2.0, 0.2, 2.0):
+            xy = np.array([[18.99, lateral], [19.01, lateral]])
+            z = road(xy)
+            self.assertTrue(np.isfinite(z).all())
+            self.assertLess(abs(z[1] - z[0]), 0.003)
+            self.assertLess(np.ptp(support_height(world["road"], xy[1])), 1e-6)
+        remote_branch = np.array([[81, 26 * (81 - 19) / (85 - 19)]])
+        np.testing.assert_allclose(
+            road(remote_branch), source.height(remote_branch), atol=0.001
+        )
+
     def test_construction_road_and_its_open_walkway_join_the_mapped_deck(self):
         water = box(-12, -65, 12, 65)
         bridge = {"brunnel": "bridge", "layer": 1}
