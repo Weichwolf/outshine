@@ -130,6 +130,10 @@ from outshine.vegetation.mangroves import (
     mangrove_mask,
 )
 from outshine.vegetation.meadow import meadow_cover
+from outshine.vegetation.mediterranean_marsh import (
+    MEDITERRANEAN_BIOME,
+    MediterraneanMarsh,
+)
 from outshine.vegetation.mojave_sites import (
     mojave_blackbrush,
     mojave_woodland,
@@ -773,6 +777,11 @@ class ReferenceScene:
         self.open_cover = (
             RegionalOpenCover(atlas, self.source, utc, exclusion=self.plant_exclusion)
             if atlas is not None
+            else None
+        )
+        self.marsh = (
+            MediterraneanMarsh.from_scene(self.source, self.water_plan, utc.month)
+            if sample is not None and sample.biome_id == MEDITERRANEAN_BIOME
             else None
         )
         self.substrate_blends = {}
@@ -1510,7 +1519,10 @@ class ReferenceScene:
 
     @cached_property
     def landscape_cover(self):
-        return landscape_cover(self.open_cover, self.eye, self.canopy_seed)
+        cover = landscape_cover(self.open_cover, self.eye, self.canopy_seed)
+        if cover is None and self.marsh is not None:
+            return self.marsh.landscape(self.canopy_seed)
+        return cover
 
     @cached_property
     def shore_appearance(self):
@@ -1625,6 +1637,10 @@ class ReferenceScene:
         if self.open_cover is not None:
             yield from self.open_cover.batches(self.local, self.eye, seed)
             yield from steppe_turf(self.open_cover, self.local, self.eye, seed)
+        if self.marsh is not None:
+            yield from self.marsh.batches(
+                self.open_cover, self.local, self.eye, seed, snow_depth_m=snow_depth
+            )
         yield from summit_tufts(self.summit_sites, self.eye)
         if "forest floor" in self.local:
             redwood = self.redwood_evidence if self.redwood_atlas is not None else None
@@ -1680,6 +1696,8 @@ class ReferenceScene:
 
     def ground_cover_exclusion(self, xy):
         exclusion = self.open_cover.replaces(xy)
+        if self.marsh is not None:
+            exclusion |= shapely.intersects_xy(self.marsh.footprint, *xy.T)
         if self.mangrove_atlas is not None:
             exclusion |= self.mangrove_evidence(xy)
         if self.summit_atlas is not None:

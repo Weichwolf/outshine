@@ -741,7 +741,9 @@
       "capture": "development/camargue.json",
       "views": [
         "Camargue-Near",
-        "Camargue-Stand"
+        "Camargue-Stand",
+        "Camargue-Marsh",
+        "Camargue-MarshStep"
       ],
       "reference_photos": [
         {
@@ -753,15 +755,18 @@
       ],
       "habitat_references": [
         "https://www.parcornithologique.com/fr/infos-pratiques/conseils-de-visite.html",
-        "https://pnr-camargue.n2000.fr/les-sites-du-parc/le-site-camargue/les-especes"
+        "https://pnr-camargue.n2000.fr/les-sites-du-parc/le-site-camargue/les-especes",
+        "https://tourduvalat.org/en/actions/the-verdier-marshes-concerted-management-of-a-marsh-in-the-camargue/"
       ],
       "checks": [
         "Separate open wet ground, low salt-tolerant cover and woody margins",
-        "Preserve the raised walking route and plausible clearances"
+        "Preserve the raised walking route and plausible clearances",
+        "Check low vegetation on the mapped marsh beyond the roadside at two solved stations 7.2 m apart"
       ],
       "evidence_gaps": [
         "The reference is from the same photo sequence as geotagged park images and lacks a surveyed pose",
-        "The scene-time controlled water levels and local salinity are unknown"
+        "The scene-time controlled water levels and local salinity are unknown",
+        "The marsh camera pair uses a mapped lane west of the park entrance. The photo is habitat evidence for the area and supplies no matching camera position."
       ],
       "walk": "Camargue-Footpath"
     },

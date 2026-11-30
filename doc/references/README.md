@@ -243,6 +243,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Erhebungsdaten](https://catalogue.ceh.ac.uk/documents/4e36cdfa-0281-423f-99a8-e7c331b2e0d1) ·
   [UNESCO-Gebietsbeschreibung](https://whc.unesco.org/en/list/8/)
 
+- **Niedriger Bewuchs auf zeitweise überfluteten Flächen in der Camargue**.
+  Die Beobachtungen von Tour du Valat im Marais du Verdier belegen
+  niedrige Gräser auf zeitweise überfluteten, beweideten Salzflächen.
+  Die Feldaufnahme bei Pont de Gau dient als Vergleich für Wuchshöhe,
+  Lücken und den Übergang von offenem Mineralboden zur Vegetationsdecke.
+  [Tour du Valat, Marais du Verdier](https://tourduvalat.org/en/actions/the-verdier-marshes-concerted-management-of-a-marsh-in-the-camargue/) ·
+  [Feldaufnahme bei Pont de Gau](https://commons.wikimedia.org/wiki/File:20170425_036_037_038_Camargue_(34303623202).jpg)
+
 - **Saguaros und Strauchschicht im Arizona Upland**. Die Feldstichproben im
   Tucson Mountain District liefern Höhenverteilung und Bestandsdichte. Die
   ältere Erhebung belegt die Unterschiede im Armwuchs zwischen Standorten.
