@@ -49,6 +49,21 @@ class ViaductTest(unittest.TestCase):
         self.assertTrue(ballast.buffer(4e-6).covers(shapely.MultiPoint(rail_xy)))
         self.assertGreater(rail_xy[:, 0].max(), 99.9)
 
+    def test_sloped_deck_seats_the_projected_rail_heads_at_the_mouth(self):
+        track = ViaductTrack(shapely.LineString([(0, 0), (100, 0)]), RailRecipe())
+        gradient = np.array([-0.025, 0.0])
+        deck = SimpleNamespace(
+            footprint=shapely.box(0, -5, 100, 5),
+            tracks=(track,),
+            gradient=gradient,
+            height=lambda xy: xy @ gradient,
+        )
+        meshes = Meshes()
+        ballast = draw_viaduct_tracks(meshes, deck, shapely.Polygon(), None)
+        rail_xy = np.asarray(meshes["rail head"][0])[:, :2]
+        self.assertTrue(ballast.buffer(4e-6).covers(shapely.MultiPoint(rail_xy)))
+        self.assertGreater(rail_xy[:, 0].max(), 99.9)
+
     def test_split_ground_approach_does_not_require_clearance_under_itself(self):
         mouth = shapely.Point(0, 0)
         approach = shapely.LineString([(0, 0), (10, 0), (26, 0)])
