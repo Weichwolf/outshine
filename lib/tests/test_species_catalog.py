@@ -2,8 +2,8 @@
 
 import copy
 import unittest
-from importlib import import_module
-from importlib.resources import files
+from ast import Constant, parse, walk
+from pathlib import Path
 
 from outshine.vegetation import SpeciesCatalog, load_species_catalog
 from outshine.vegetation.species_catalog import species_catalog_digest
@@ -104,8 +104,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 65)
-        self.assertEqual(len(catalog.aliases), 71)
+        self.assertEqual(len(catalog.records), 66)
+        self.assertEqual(len(catalog.aliases), 72)
         self.assertEqual(
             catalog.aliases["Acacia tortilis"], catalog.aliases["Vachellia tortilis"]
         )
@@ -119,6 +119,7 @@ class SpeciesCatalogTests(unittest.TestCase):
             ("Eucalyptus miniata", "NTA"),
             ("Eucalyptus tetrodonta", "NTA"),
             ("Haloxylon persicum", "PAL"),
+            ("Howea forsteriana", "NFK"),
             ("Retama raetam", "PAL"),
             ("Sequoia sempervirens", "CAL"),
             ("Sequoiadendron giganteum", "CAL"),
@@ -164,32 +165,30 @@ class SpeciesCatalogTests(unittest.TestCase):
             (taxon_id, row["scientific_name"])
             for taxon_id, row in load_species_catalog().records.items()
         )
-        package = "outshine.vegetation.plants"
-        for genus in files(package).iterdir():
-            if genus.name.startswith("_"):
+        vegetation = Path(__file__).resolve().parents[1] / "outshine" / "vegetation"
+        plants = vegetation / "plants"
+        self.assertTrue(plants.is_dir())
+        for module in sorted(vegetation.rglob("*.py")):
+            source = parse(module.read_text(encoding="utf-8"), filename=str(module))
+            taxon_ids = {
+                node.value
+                for node in walk(source)
+                if isinstance(node, Constant)
+                and isinstance(node.value, str)
+                and node.value.startswith("outshine:taxon:")
+                and node.value.rsplit(":", 1)[-1].isdigit()
+            }
+            private = module.name.startswith("_")
+            if not taxon_ids and (private or not module.is_relative_to(plants)):
                 continue
-            self.assertTrue(genus.is_dir(), genus.name)
-            for module in genus.iterdir():
-                if module.name.endswith(".py") and not module.name.startswith("_"):
-                    species = module.name.removesuffix(".py")
-                    recipe = f"{genus.name}.{species}"
-                    with self.subTest(recipe=recipe):
-                        recipe_module = import_module(f"{package}.{recipe}")
-                        taxon_ids = {
-                            value
-                            for value in vars(recipe_module).values()
-                            if isinstance(value, str)
-                            and value.startswith("outshine:taxon:")
-                        }
-                        self.assertTrue(taxon_ids, "recipe needs a taxon ID")
-                        for taxon_id in sorted(taxon_ids):
-                            self.assertIn(taxon_id, accepted)
-                            genus_name, epithet = accepted[taxon_id].split()[:2]
-                            self.assertEqual(
-                                (genus.name, species),
-                                (genus_name.lower(), epithet.lower().replace("-", "_")),
-                                taxon_id,
-                            )
+            with self.subTest(recipe=module.relative_to(vegetation)):
+                self.assertTrue(taxon_ids, "recipe needs a taxon ID")
+                for taxon_id in sorted(taxon_ids):
+                    self.assertIn(taxon_id, accepted)
+                    genus, epithet = accepted[taxon_id].split()[:2]
+                    species = epithet.lower().replace("-", "_")
+                    self.assertEqual(module, plants / genus.lower() / f"{species}.py")
+                    self.assertTrue((module.parent / "__init__.py").is_file())
 
 
 if __name__ == "__main__":

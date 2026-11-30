@@ -26,7 +26,8 @@ Für marine Algen gilt der akzeptierte Name aus WoRMS.
 Bindestriche im Epitheton werden zu Unterstrichen. Unterarten und Varietäten
 gehören ins Modul der Art und behalten ihre eigene Taxon-ID. Synonyme stehen
 im Katalog. Standortlogik und allgemeine Wuchsformen ohne Artbeleg liegen
-außerhalb der Artmodule.
+außerhalb der Artmodule. Standortcode importiert die Taxon-ID aus dem Artmodul.
+`lib/tests/test_species_catalog.py` prüft Rezeptpfad und Taxon-ID.
 
 Ich rendere physikalisch basiert. Der A18 Pro mit 8 GB gemeinsamem Speicher
 ist das Entwicklungs- und Abnahmegerät. Ich nutze das verfügbare Budget für
