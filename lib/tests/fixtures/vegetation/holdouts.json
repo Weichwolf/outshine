@@ -1164,6 +1164,10 @@
           "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/20/Aktse_and_Skierfe.jpg",
           "author": "Ojan",
           "license": "Public domain",
+          "camera": {
+            "latitude": 67.14735,
+            "longitude": 18.30225
+          },
           "use": "Compare the camera-tagged mountain meadow, clumps of tall herbs and the woodland edge below Skierffe.",
           "sha256": "a0fba375c154db856dd0fd7cb0b5f4dab0d0a5ba443ebf820811ec70d1f3ea21"
         },
@@ -1173,6 +1177,10 @@
           "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Skierffe_and_Nammasj.jpg",
           "author": "Kitty Terwolbeck",
           "license": "CC BY 2.0",
+          "camera": {
+            "latitude": 67.159429,
+            "longitude": 18.27507
+          },
           "use": "Compare broadleaf cover on the lower slope, exposed scree patches and the rock face on the upper slope. The geotag fixes the station and the view direction is estimated.",
           "sha256": "44b99256ccbcd3ac9bc692384277e0cb9dd95d88986b8ff7011e4deaf061d574"
         },
@@ -1182,6 +1190,11 @@
           "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4d/Sarek_Rapa_valley.jpg",
           "author": "Nikse468",
           "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 67.165519,
+            "longitude": 18.208886,
+            "heading_deg": 134.17
+          },
           "use": "Compare the dark cliff foreground and the shape, cover and color of the delta from the Skierffe rim. The render uses a nearby ground-supported point.",
           "sha256": "3e79f2293f994dab46b620611d3d67dce5d06ae2b507e62678e7490a551fecde"
         },
@@ -1191,6 +1204,10 @@
           "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b7/Sarek_Rapadalen_%2824878991964%29.jpg",
           "author": "Tero Laakso",
           "license": "CC BY 2.0",
+          "camera": {
+            "latitude": 67.122219,
+            "longitude": 18.227348
+          },
           "use": "Compare delta-wide channels, sandy bars and vegetated islands. This stitched panorama was photographed from Tjahkelij on the opposite side of the delta. The caption gives the exposure date and the file date records later processing.",
           "sha256": "8146ad98c08780efc455be28f168597d468886b12a90a863c0cfee1d272f1a02"
         }
@@ -1217,7 +1234,7 @@
       ],
       "assessment": {
         "status": "open",
-        "summary": "The meadow, mapped walk, upper-slope and water-relative cameras are reproducible. Visual comparison is pending."
+        "summary": "Both backends show a continuous walk with partly feathered edges at Aktse. The meadow is darker and more uniform than the dated photograph, with fewer visible tall-herb patches. The main delta channels are recognizable from the rim, with muted sandbars and vegetated levees and more foreground occlusion than in the photograph. The low Lájtávrre view shows repeating wave bands and a sharp pale patch along the shoreline. The submerged view is nearly featureless in both backends."
       }
     },
     {
