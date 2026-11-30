@@ -23,6 +23,9 @@ uniform float solarIrradianceScale;
 uniform float lunarSkyScale;
 uniform float lutLightVertical;
 uniform float solarDiskTransmission;
+uniform float solarHorizon;
+uniform vec3 solarProfileCoordinate;
+uniform sampler2D solarProfile;
 uniform float skyBrightnessFloor;
 uniform vec3 rightRay;
 uniform vec3 upRay;
@@ -121,9 +124,11 @@ void main() {
     }
     vec3 light = useSkyArchive ? archivedSky(skyArchive, dir) :
         applySkyBrightness(rgb * kReferenceSkyScale * solarIrradianceScale + lunarRgb * lunarSkyScale, dir.z);
-    if (solarDiskTransmission > 0. && !sampleAt.HitsGround && dot(dir,sun) > cos(sunHalfAngleRad)) {
+    if (solarDiskTransmission > 0. && dir.z > solarHorizon && dot(dir,sun) > cos(sunHalfAngleRad)) {
       float solidAngle = 4. * OUTSHINE_PI * pow(sin(.5 * sunHalfAngleRad), 2.);
-      vec3 diskAir = mediumTransmittanceToTop(air, MediumLook(eyeKm, dir.z), kTransmittanceSteps);
+      float coordinate = (dir.z - solarProfileCoordinate.x) * solarProfileCoordinate.y +
+                         solarProfileCoordinate.z;
+      vec3 diskAir = texture(solarProfile, vec2(coordinate, .5)).rgb;
       light += diskAir * (kReferenceSkyScale * solarIrradianceScale * solarDiskTransmission / solidAngle);
     }
     float moonForward = dot(dir, moon);

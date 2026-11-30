@@ -68,6 +68,7 @@ from outshine.rendering.snow import (
     snow_radiance,
     visible_snow,
 )
+from outshine.rendering.solar import solar_disk_transport
 from outshine.rendering.stars import visible_stars
 from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
@@ -270,6 +271,25 @@ def atmosphere(
     clouds = world.clouds
     prog["cloudKind"].value = clouds.kind if clouds else 0
     prog["solarDiskTransmission"].value = solar_cloud_transmission if clouds else 1.0
+    solar = getattr(world, "solar_disk", None)
+    if solar is None:
+        solar = solar_disk_transport(
+            world.sun,
+            world.celestial.sun.angular_radius_rad,
+            world.eye[2] + world.source.datum,
+            world.aerosol_extinction,
+        )
+    solar_texture = placeholder
+    prog["solarProfile"].value = 9
+    prog["solarHorizon"].value = solar.horizon
+    prog["solarProfileCoordinate"].value = solar.texture_coordinate
+    if not environment and solar.profile is not None:
+        solar_texture = ctx.texture(
+            (len(solar.profile), 1), 3, solar.profile.tobytes(), dtype="f4"
+        )
+        solar_texture.repeat_x = solar_texture.repeat_y = False
+        solar_texture.filter = (moderngl.LINEAR, moderngl.LINEAR)
+    solar_texture.use(9)
     prog["skyArchive"].value = 4
     prog["useSkyArchive"].value = archive is not None
     (archive or placeholder).use(4)
@@ -329,7 +349,7 @@ def atmosphere(
         probe = ctx.simple_framebuffer((1, 1), components=4, dtype="f4")
         probe.use()
         prog["stage"].value = 5
-        prog["cloudLightDirection"].value = tuple(world.sun)
+        prog["cloudLightDirection"].value = solar.beam_direction
         quad.render(vertices=3)
         cloud_sun = float(
             np.frombuffer(probe.read(components=1, dtype="f4"), dtype="f4")[0]
@@ -345,6 +365,7 @@ def atmosphere(
         )
         sun_map_target.use()
         prog["stage"].value = 6
+        prog["sun"].value = solar.beam_direction
         prog["extent"].value = sun_map_target.size
         prog["cloudSunMapRadiusKm"].value = SUN_MAP_RADIUS_KM
         origin_m = (
@@ -364,6 +385,8 @@ def atmosphere(
         star_texture.release()
     if aurora_texture is not placeholder:
         aurora_texture.release()
+    if solar_texture is not placeholder:
+        solar_texture.release()
     placeholder.release()
     quad.release()
     prog.release()
@@ -590,7 +613,7 @@ def upload(
 
 
 def shadow_projection(world, span, forward_offset, *, resolution=None, direction=None):
-    direction = world.sun if direction is None else direction
+    direction = np.asarray(world.sun if direction is None else direction)
     right = np.cross([0.0, 0.0, 1.0], direction)
     if np.linalg.norm(right) < 1e-6:
         right = np.array([1.0, 0.0, 0.0])
@@ -1190,15 +1213,17 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         prog["spotlightDepth"].value = SPOTLIGHT_DEPTH_UNIT
     prog["viewProjection"].write(m.T.astype("f4").tobytes())
     prog["eye"].value = tuple(world.eye)
-    prog["sun"].value = tuple(world.sun)
+    beam = world.solar_disk.beam_direction
+    prog["sun"].value = beam
+    prog["skySun"].value = tuple(world.sun)
     prog["sunHalfAngleRad"].value = world.celestial.sun.angular_radius_rad
     prog["solarIrradianceScale"].value = world.celestial.solar_irradiance_scale
     cloud_sun = environment.cloud_sun if environment else 1.0
-    cloud_map = environment.cloud_sun_map if environment and world.sun[2] > 0 else None
+    cloud_map = environment.cloud_sun_map if environment and beam[2] > 0 else None
     direct_sun = (
         REFERENCE_SOLAR_IRRADIANCE
         * world.celestial.solar_irradiance_scale
-        * np.asarray(world.direct_sun_transmission)
+        * np.asarray(world.solar_disk.transmission)
         * (cloud_sun if cloud_map is None else 1.0)
     )
     prog["directSunRadiance"].value = tuple(direct_sun)
@@ -1359,7 +1384,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         draws.extend(upload(ctx, prog, n, v, f, plants) for n, (v, f) in meshes.items())
     draws = [batch for batch in draws if batch is not None]
     shadow_maps, shadow_time = render_shadows(
-        ctx, prog, draws, world, moon.direction if shadow_moon else None
+        ctx, prog, draws, world, moon.direction if shadow_moon else beam
     )
     if world.spotlights:
         shadow_maps += render_spotlight_shadows(ctx, prog, draws, world)

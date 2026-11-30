@@ -12,6 +12,7 @@ from outshine.rendering.sky_environment import (
     sample_radiance,
     save_environment,
 )
+from outshine.rendering.solar import solar_disk_transport
 from outshine.weather.air_profile import (
     AEROSOL_HEIGHT_KM,
     aerosol_extinction,
@@ -77,7 +78,9 @@ class SkyEnvironmentTest(unittest.TestCase):
                 draw.vao.render(instances=1)
                 image = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
                 expected = np.array(rgb) * ((1.5 - 1) / (1.5 + 1)) ** 2
-                np.testing.assert_allclose(image.reshape(8, 8, 3)[4, 4], expected, rtol=1e-6)
+                np.testing.assert_allclose(
+                    image.reshape(8, 8, 3)[4, 4], expected, rtol=1e-6
+                )
             self.assertEqual(ctx.error, "GL_NO_ERROR")
             for resource in (target, *textures):
                 resource.release()
@@ -328,6 +331,90 @@ void main() {
         np.testing.assert_array_equal(opaque, 0.125)
         self.assertTrue(np.all(transparent > 100))
         np.testing.assert_allclose(partial - opaque, 0.27 * (transparent - opaque))
+
+    def test_solar_beam_integrates_the_limb_above_the_geometric_horizon(self):
+        eye_m, radius = 5.338, np.deg2rad(0.2666)
+        horizon = solar_disk_transport((0, 1, 0), radius, eye_m, 0.0).horizon
+        elevation = np.arcsin(horizon) - np.deg2rad(0.1)
+        sun = (0, np.cos(elevation), np.sin(elevation))
+        transport = solar_disk_transport(sun, radius, eye_m, 0.0)
+        self.assertEqual(direct_sun_transmission(eye_m, sun[2], 0.0), (0, 0, 0))
+        actual = np.dot(transport.transmission, (0.2126, 0.7152, 0.0722))
+        self.assertAlmostEqual(actual, 0.0127612, delta=0.000015)
+        self.assertGreater(transport.beam_direction[2], horizon)
+        self.assertAlmostEqual(np.linalg.norm(transport.beam_direction), 1)
+
+        dark = elevation - radius
+        self.assertIsNone(
+            solar_disk_transport(
+                (0, np.cos(dark), np.sin(dark)), radius, eye_m, 0.0
+            ).profile
+        )
+
+    def test_solar_camera_clips_at_the_observer_horizon(self):
+        try:
+            from outshine.rendering import glsl
+            from outshine.rendering.image import gl_context
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"OpenGL reference unavailable: {error}")
+
+        eye_m, radius = 5.338, np.deg2rad(0.2666)
+        horizon = solar_disk_transport((0, 1, 0), radius, eye_m, 0.0).horizon
+        elevation = np.arcsin(horizon) - np.deg2rad(0.1)
+        sun = np.array((0, np.cos(elevation), np.sin(elevation)))
+        world = SimpleNamespace(
+            exposure_ev=0.0,
+            submerged=None,
+            aerosol_extinction=0.0,
+            source=SimpleNamespace(datum=0.0),
+            eye=(0, 0, eye_m),
+            sun=sun,
+            look=sun,
+            celestial=SimpleNamespace(
+                sun=SimpleNamespace(angular_radius_rad=radius),
+                solar_irradiance_scale=1.0,
+            ),
+            clouds=None,
+        )
+        scale = np.tan(1.2 * radius)
+        with context as ctx:
+            image = ctx.simple_framebuffer((64, 64), components=4, dtype="f4")
+            archive = glsl.sky_radiance_texture(ctx, np.zeros((2, 4, 3), dtype="f4"))
+            air, sky, *_ = glsl.atmosphere(
+                ctx,
+                image,
+                world,
+                (scale, 0, 0),
+                (0, -sun[2] * scale, sun[1] * scale),
+                archive=archive,
+                linear=True,
+            )
+            pixels = np.frombuffer(image.read(components=3, dtype="f4"), dtype="f4")
+            disk = pixels.reshape((64, 64, 3))
+            np.testing.assert_array_equal(disk[:42], 0)
+            self.assertGreater(disk[49, 32, 0], 100)
+            np.testing.assert_array_equal(disk[-1], 0)
+            for resource in (air, sky, archive, image):
+                resource.release()
+
+    def test_glsl_solar_shadow_projection_uses_the_visible_limb(self):
+        try:
+            from outshine.rendering.glsl import shadow_projection
+        except ImportError as error:
+            self.skipTest(f"OpenGL reference unavailable: {error}")
+
+        elevation = -np.deg2rad(0.1)
+        sun = np.array((0, np.cos(elevation), np.sin(elevation)))
+        transport = solar_disk_transport(sun, np.deg2rad(0.2666), 0.0, 0.0)
+        world = SimpleNamespace(sun=sun, eye=np.zeros(3), look=np.array((0, 1, 0)))
+        projection = shadow_projection(
+            world, (100.0, 200.0), 0, direction=transport.beam_direction
+        )
+        np.testing.assert_allclose(
+            projection[:3, :3] @ transport.beam_direction, (0, 0, -0.01), atol=1e-14
+        )
 
     def test_cloud_layer_uses_the_same_highland_surface_sample_for_neighboring_cameras(
         self,

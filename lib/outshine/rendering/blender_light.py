@@ -71,22 +71,23 @@ def _world_dot(tree, incoming, axis):
     dot = tree.nodes.new("ShaderNodeVectorMath")
     dot.operation = "DOT_PRODUCT"
     tree.links.new(incoming, dot.inputs[0])
-    dot.inputs[1].default_value = tuple(-axis)
+    dot.inputs[1].default_value = tuple(-component for component in axis)
     return dot.outputs["Value"]
 
 
-def _camera_sky_layer(tree, forward, cutoff):
+def _camera_sky_layer(tree, forward, cutoff, clip=None):
+    from outshine.rendering.blender_air import math_node
+
     mask = tree.nodes.new("ShaderNodeMath")
     mask.operation = "GREATER_THAN"
     tree.links.new(forward, mask.inputs[0])
     mask.inputs[1].default_value = cutoff
     camera = tree.nodes.new("ShaderNodeLightPath").outputs["Is Camera Ray"]
-    visible = tree.nodes.new("ShaderNodeMath")
-    visible.operation = "MULTIPLY"
-    tree.links.new(mask.outputs[0], visible.inputs[0])
-    tree.links.new(camera, visible.inputs[1])
+    visible = math_node(tree, "MULTIPLY", mask.outputs[0], camera)
+    if clip is not None:
+        visible = math_node(tree, "MULTIPLY", visible, clip)
     disk = tree.nodes.new("ShaderNodeBackground")
-    tree.links.new(visible.outputs[0], disk.inputs["Strength"])
+    tree.links.new(visible, disk.inputs["Strength"])
     surface = tree.nodes["World Output"].inputs["Surface"]
     previous = surface.links[0].from_socket
     sky = tree.nodes.new("ShaderNodeAddShader")
@@ -96,18 +97,42 @@ def _camera_sky_layer(tree, forward, cutoff):
     return disk.inputs["Color"]
 
 
-def add_solar_disk(world, sun, irradiance_scale, transmission):
+def add_solar_disk(world, sun, transport, irradiance_scale, cloud_transmission):
     """Add the camera-visible disk while the sun lamp supplies direct light."""
+    import bpy
+
+    from outshine.rendering.blender_air import math_node
+
     tree = world.node_tree
     direction = tree.nodes.new("ShaderNodeNewGeometry").outputs["Incoming"]
     forward = _world_dot(tree, direction, sun.direction)
-    color = _camera_sky_layer(tree, forward, cos(sun.angular_radius_rad))
+    vertical = _world_dot(tree, direction, (0, 0, 1))
+    skyline = math_node(tree, "GREATER_THAN", vertical, transport.horizon)
+    color = _camera_sky_layer(tree, forward, cos(sun.angular_radius_rad), skyline)
     solid_angle = 4 * pi * sin(sun.angular_radius_rad * 0.5) ** 2
-    radiance = (REFERENCE_SOLAR_IRRADIANCE / 1.2) * irradiance_scale / solid_angle
-    color.default_value = (
-        *(radiance * channel for channel in transmission),
-        1.0,
+    radiance = (
+        REFERENCE_SOLAR_IRRADIANCE
+        * irradiance_scale
+        * cloud_transmission
+        / (1.2 * solid_angle)
     )
+    width = len(transport.profile)
+    image = bpy.data.images.new("Solar disk extinction", width, 1, float_buffer=True)
+    image.colorspace_settings.name = "Non-Color"
+    pixels = np.ones((width, 4), dtype="f4")
+    pixels[:, :3] = transport.profile * radiance
+    image.pixels.foreach_set(pixels.ravel())
+    lower, scale, bias = transport.texture_coordinate
+    offset = math_node(tree, "SUBTRACT", vertical, lower)
+    coordinate = math_node(tree, "MULTIPLY_ADD", offset, scale, bias)
+    uv = tree.nodes.new("ShaderNodeCombineXYZ")
+    uv.inputs["Y"].default_value = 0.5
+    tree.links.new(coordinate, uv.inputs["X"])
+    texture = tree.nodes.new("ShaderNodeTexImage")
+    texture.image = image
+    texture.extension = "EXTEND"
+    tree.links.new(uv.outputs[0], texture.inputs["Vector"])
+    tree.links.new(texture.outputs["Color"], color)
 
 
 def add_camera_sky_image(world, projection, name, light_scale=1.0):

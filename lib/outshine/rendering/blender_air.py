@@ -360,6 +360,7 @@ def configure_aerial(
     eye_altitude_m,
     *,
     cache_sky=False,
+    airlight_world=None,
     surface_filter=None,
     cloud_airlight=None,
     light_scale=1.0,
@@ -369,12 +370,14 @@ def configure_aerial(
         return 0.0
     ground = scene.view_layers[0]
     ground.use_pass_mist = True
-    if cloud_airlight is not None:
+    if airlight_world is not None or cloud_airlight is not None:
         ground.use_pass_z = True
     if surface_filter is not None:
         ground.use_pass_position = True
     sky = scene.view_layers.new("Clear sky")
     sky.layer_collection.children[geometry.name].exclude = True
+    if airlight_world is not None:
+        sky.world_override = airlight_world
     sky_image, sky_seconds = None, 0.0
     if cache_sky:
         start = perf_counter()
@@ -404,9 +407,17 @@ def configure_aerial(
         airlight.image = sky_image
 
     distance = math_node(tree, "MULTIPLY", surface.outputs["Mist"], mist.depth * 0.001)
+    clear_distance = distance
+    if airlight_world is not None or cloud_airlight is not None:
+        has_surface = math_node(
+            tree, "LESS_THAN", surface.outputs["Depth"], scene.camera.data.clip_end
+        )
+    if airlight_world is not None:
+        # Camera-visible sky is already transported to the observer.
+        clear_distance = math_node(tree, "MULTIPLY", has_surface, distance)
     vertical = zenith_rays(tree, scene, world)
     molecular, aerosol_depth, curvature = atmospheric_columns(
-        tree, world, eye_altitude_m, distance, vertical
+        tree, world, eye_altitude_m, clear_distance, vertical
     )
     composed = attenuate_colour(
         tree, colour, airlight.outputs["Image"], molecular, aerosol_depth
@@ -414,9 +425,6 @@ def configure_aerial(
     if cloud_airlight is not None:
         depth = visibility_depth(
             tree, world.visibility_layers, eye_altitude_m, distance, vertical, curvature
-        )
-        has_surface = math_node(
-            tree, "LESS_THAN", surface.outputs["Depth"], scene.camera.data.clip_end
         )
         depth = math_node(tree, "MULTIPLY", has_surface, depth)
         if world.ground_fog is not None:
