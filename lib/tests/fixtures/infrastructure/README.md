@@ -90,5 +90,25 @@ The roof recipe keeps 5.20 m above rail. The reference Superliner is
 16 ft 2 in (4.9276 m) tall, leaving 0.2724 m in this static envelope.
 [FRA equipment dimensions](https://railroads.dot.gov/sites/fra.dot.gov/files/fra_net/17735/HQ-2016-1117%20Final_Cimarron%2C%20KS.pdf)
 
+[`london-bank-rails.json`](london-bank-rails.json) pins the original Northern
+Line ways at `eu-london-bank-1`, including the shared northbound node and the
+realigned southbound bore. The vector feature ID represents a merged line
+and omits gauge and electrification. The two rail beds use fixed estimated
+elevations so changing the render crop keeps the same height and track phase.
+TfL reports an approximate 30 m platform depth for the older works and a
+5.4 m diameter in the newer running tunnel section. The recipe cross-sections
+are fit dimensions. The northbound width was increased from 4.4 m to 5.1 m
+after the carriage roof failed the check on the mapped bend.
+[TfL subsurface study §4.2.1](https://content.tfl.gov.uk/bscu-twao-envstatement-appendix14-2-geotechnicaldeskstudy-part1of2.pdf) ·
+[TfL heritage statement, figure 5](https://tfl.gov.uk/cdn/static/cms/documents/bscu-lbc-mansionhouse-heritagestatement.pdf) ·
+[TfL stock dimensions](https://foi.tfl.gov.uk/FOI-0838-2122/1995ts%20%28Northern%29%20Fact%20Sheet%20-%204th%20Edition.pdf)
+
+For the OSM `4th_rail` tracks, TfL G3212 A1 §4.2.1 places the center and
+outer conductor tops 38 mm and 75 mm above the running rails. The outer
+center sits 406 mm from the running edge. Side and insulator placement
+are recipe choices. Platform enlargement, actual elevations, dynamic
+structure gauge and connections to station interiors remain open.
+[TfL Track Handbook 12](https://foi.tfl.gov.uk/FOI-3494-2526/G3212_Redacted.pdf)
+
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

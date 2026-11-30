@@ -78,6 +78,10 @@ SURFACES = {
     "bridge deck": ((0.23, 0.22, 0.20), 0.82),
     "retaining wall": ((0.285, 0.247, 0.186), 0.87),
     "bridge metal": ((0.085, 0.13, 0.115), 0.46),
+    "tunnel concrete": ((0.265, 0.243, 0.211), 0.9),
+    "tunnel cast iron": ((0.083, 0.072, 0.061), 0.78),
+    "conductor rail": ((0.33, 0.31, 0.28), 0.36),
+    "conductor insulator": ((0.42, 0.37, 0.28), 0.47),
     "oak bark": ((0.135, 0.098, 0.070), 0.91),
     "beech bark": ((0.158, 0.150, 0.131), 0.84),
     "borneo broadleaf bark": ((0.246, 0.233, 0.203), 0.81),
@@ -321,7 +325,7 @@ SURFACES.update(
 )
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
-METALLIC = {"rail head": 1.0}
+METALLIC = {"rail head": 1.0, "conductor rail": 1.0}
 BACKFACE_REFLECTANCE = {"muller oak leaves": (0.289, 0.322, 0.261)}
 BACKFACE_REFLECTANCE["bitterbrush leaves"] = (0.225, 0.252, 0.196)
 BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)

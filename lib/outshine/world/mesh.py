@@ -100,6 +100,7 @@ from outshine.transport.bridge_contacts import bank_cuts
 from outshine.transport.bridge_junctions import clip_bank_junctions, junction_pavement
 from outshine.transport.bridge_passages import bridge_terrain
 from outshine.transport.bridges import draw_water_crossings, plan_water_crossings, slab
+from outshine.transport.buried_rail import plan_buried_rails
 from outshine.transport.covered_waterways import (
     draw_covered_waterway,
     plan_covered_waterways,
@@ -196,6 +197,7 @@ class Meshes(dict):
     ramp_rail_conflicts = ()
     covered_waterways = ()
     rail_tunnels = ()
+    buried_rails = ()
     funiculars = ()
     fords = ()
     rail_deck_hardware = frozenset()
@@ -2589,4 +2591,32 @@ def assemble(
                 )
     if meshes.indoor_routes:
         draw_mounted_indoor_routes(meshes, meshes.indoor_routes, indoor_clearances)
+    if records := getattr(source, "buried_rails", ()):
+        occupied = [
+            (
+                t.bore.footprint,
+                t.bore.points[..., 2].min(),
+                t.bore.points[..., 2].max() + t.bore.clearance,
+            )
+            for t in (*meshes.rail_tunnels, *meshes.pedestrian_tunnels)
+        ]
+        occupied.extend(
+            (shape, low, high)
+            for cut in indoor_clearances
+            for shape, low, high in zip(
+                cut.index.geometries, cut.z_min, cut.z_max, strict=True
+            )
+        )
+        meshes.buried_rails = plan_buried_rails(
+            records,
+            source.metric,
+            source.datum,
+            extent,
+            WallGround.from_triangles(vertices[terrain_triangles(quads)]),
+            occupied=occupied,
+        )
+        for bore in meshes.buried_rails:
+            for material, points, faces in bore.products:
+                if len(faces):
+                    meshes.add(material, points, faces)
     return meshes
