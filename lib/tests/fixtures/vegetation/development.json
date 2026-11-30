@@ -909,7 +909,8 @@
       "capture": "development/karekare.json",
       "views": [
         "Karekare-Near",
-        "Karekare-Stand"
+        "Karekare-Stand",
+        "Karekare-OpenSand"
       ],
       "reference_photos": [
         {
@@ -929,12 +930,13 @@
       ],
       "checks": [
         "Distinguish dark dry sand, wet sand and patchy dune grass",
-        "Keep bare shore, scrub and the mapped route visually distinct"
+        "Keep bare shore, scrub and the mapped route visually distinct",
+        "Check close wind ripples on mapped sand at the virtual beach station"
       ],
       "evidence_gaps": [
         "The 2010 photograph is from the same beach with unresolved tide and channel geometry",
         "Dune boundaries and sparse seedling cover may have moved since the photograph",
-        "Neither coastal station has a local RESOLVE ecoregion cell"
+        "The close sand view is a virtual station in mapped bare sand. The capture anchors have no local RESOLVE ecoregion cell."
       ],
       "walk": "Karekare-Footpath"
     },

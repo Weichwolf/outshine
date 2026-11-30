@@ -3,7 +3,13 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.materials.aeolian_sand import SAND_PROFILES, SAND_RUT_MATERIALS
+from outshine.materials.aeolian_sand import (
+    SAND_DETAIL,
+    SAND_PROFILES,
+    SAND_RUT_MATERIALS,
+    SAND_WHEEL_WEAR,
+)
+from outshine.materials.ground_detail import SURFACE_DETAIL, surface_detail_scale
 from outshine.materials.palette import GROUND_BLENDS, surface_properties
 from outshine.terrain.ground_surface import (
     DIRT_ROAD_SHOULDER_M,
@@ -119,6 +125,11 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertFalse(tracks.footprint.covers(Point(-5, 4)))
         weak = tracks.sand_relief(points[:1], np.array([0.25]))
         self.assertGreater(weak[0], -0.004)
+        wear = tracks.sand_wear(points, np.full(len(points), 0.8))
+        self.assertGreater(wear[0], 0.9)
+        self.assertGreater(wear[0], wear[1])
+        np.testing.assert_array_equal(wear[2:], 0)
+        self.assertLess(tracks.sand_wear(points[:1], np.array([0.25]))[0], wear[0])
 
         scene = SimpleNamespace(
             source=source,
@@ -143,7 +154,16 @@ class GroundSurfaceTest(unittest.TestCase):
             indexed_surface_elevations(road)(points), source.height(points), atol=1e-10
         )
         rutted_sand = SAND_RUT_MATERIALS["sand"]
-        self.assertEqual(surface_properties(rutted_sand), surface_properties("sand"))
+        surface = surface_properties(rutted_sand)
+        self.assertEqual(surface, surface_properties("sand"))
+        self.assertEqual(SURFACE_DETAIL[surface[0]], SAND_DETAIL)
+        self.assertEqual(GROUND_BLENDS[rutted_sand], SAND_WHEEL_WEAR)
+        self.assertEqual(surface_properties(SAND_WHEEL_WEAR)[1:], surface[1:])
+        self.assertEqual(SURFACE_DETAIL[SAND_WHEEL_WEAR], SAND_DETAIL)
+        self.assertLess(
+            surface_detail_scale(SAND_DETAIL, SAND_WHEEL_WEAR)[2],
+            surface_detail_scale(SAND_DETAIL, surface[0])[2],
+        )
         rendered = indexed_surface_elevations(batches[rutted_sand])([tyre, shoulder])
         self.assertLess(rendered[0], source.height(np.array([tyre]))[0])
         self.assertAlmostEqual(rendered[1], source.height(np.array([shoulder]))[0])

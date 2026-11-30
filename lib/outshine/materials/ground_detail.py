@@ -9,6 +9,7 @@ from outshine.materials.aeolian_sand import (
     SAND_DETAIL,
     SAND_PARENT_BASES,
     SAND_PROFILES,
+    SAND_WHEEL_WEAR,
     TREAD_DETAIL,
     WADI_REGOLITH,
     WADI_VALLEY_SAND,
@@ -106,6 +107,7 @@ DETAIL_TINTS = {
     CARBONATE_REEF_STONE: (0.85, 1.02, 0.87),
 }
 SURFACE_RELIEF = {
+    SAND_WHEEL_WEAR: 0.12,
     WADI_VALLEY_SAND: 0.47,
     f"{REDCEDAR} bark": 0.32,
     NATIVE_TREAD: 0.37,
@@ -133,6 +135,8 @@ SURFACE_DETAIL = {
     "portal stone": "concrete",
     "window sill": "concrete",
     "ground": "soil",
+    "sand": SAND_DETAIL,
+    SAND_WHEEL_WEAR: SAND_DETAIL,
     NATIVE_ROAD: "soil",
     NATIVE_TREAD: "soil",
     EVAPORITE_GROUND: EVAPORITE_GROUND,

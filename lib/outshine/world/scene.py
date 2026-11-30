@@ -58,7 +58,7 @@ from outshine.terrain.mapped_scree import (
     mapped_scree,
     scree_field,
 )
-from outshine.terrain.native_tracks import NATIVE_ROAD
+from outshine.terrain.native_tracks import NATIVE_ROAD, sand_track_pressure
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
@@ -1284,13 +1284,9 @@ class ReferenceScene:
             loose = shapely.intersects_xy(tracks.footprint, *centres.T)
             if loose.any():
                 visible, indices = track_draw_mesh(points, triangles[loose])
-                drift = patch_density(
-                    self.source, visible[:, :2], self.canopy_seed ^ 0xBA37, scale=1.3
+                pressure = sand_track_pressure(
+                    self.source, visible[:, :2], self.canopy_seed
                 )
-                local = patch_density(
-                    self.source, visible[:, :2], self.canopy_seed ^ 0x5D91, scale=0.32
-                )
-                pressure = 0.68 * drift + 0.32 * local
                 visible[:, 2] += tracks.sand_relief(visible, pressure)
                 sand = self.sand.sand if self.sand else "sand"
                 yield SAND_RUT_MATERIALS[sand], visible, indices
@@ -1562,6 +1558,10 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name == SAND_RUT_MATERIALS["sand"]:
+            xy = np.asarray(vertices)[:, :2]
+            pressure = sand_track_pressure(self.source, xy, self.canopy_seed)
+            return self.local.sandy_tracks.sand_wear(xy, pressure)
         name = SAND_RUT_BASES.get(name, name)
         if name == OPEN_SOIL_FOOTPATH:
             return self.open_trail_blend

@@ -425,7 +425,8 @@ def surface_material(name):
         bsdf.inputs["IOR"].default_value = GLASS_IOR
     if name in WATER_MATERIALS:
         bsdf.inputs["IOR"].default_value = WATER_IOR
-    detail, target = SURFACE_DETAIL.get(base), GROUND_BLENDS.get(base)
+    detail = SURFACE_DETAIL.get(base)
+    target = GROUND_BLENDS.get(name, GROUND_BLENDS.get(base))
     if detail is not None or target is not None:
         apply_detail(material, bsdf, detail, colour, roughness, target, base)
     if pale_side := BACKFACE_REFLECTANCE.get(base):

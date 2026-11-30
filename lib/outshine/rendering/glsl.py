@@ -820,7 +820,7 @@ def draw_surfaces(
         prog["landscapeBlend"].value = LANDSCAPE_BLEND.get(base, (0, 1))
         prog["glassIor"].value = GLASS_IOR if name == "glass" else 1.0
         detail = SURFACE_DETAIL.get(base)
-        target = GROUND_BLENDS.get(base)
+        target = GROUND_BLENDS.get(name, GROUND_BLENDS.get(base))
         overlay = SURFACE_DETAIL.get(target)
         prog["beddedDetail"].value = detail in BEDDED_SANDSTONE_DETAILS
         prog["beddedOverlay"].value = overlay in BEDDED_SANDSTONE_DETAILS

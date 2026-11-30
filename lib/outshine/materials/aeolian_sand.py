@@ -6,6 +6,7 @@ import shapely
 
 SAND_DETAIL = "aeolian sand"
 TREAD_DETAIL = "aeolian sand tread"
+SAND_WHEEL_WEAR = "sand with flattened ripples"
 SAND_TRAIL_SHOULDER_M = 0.70
 WADI_VALLEY_SAND = "wadi valley sand"
 WADI_REGOLITH = "wadi sandstone regolith"

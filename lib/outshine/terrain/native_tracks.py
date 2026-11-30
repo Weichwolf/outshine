@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 
 from outshine.materials.aeolian_sand import mapped_sand
+from outshine.vegetation.plant_sites import patch_density
 
 from .ground_surface import (
     at_grade_width,
@@ -24,6 +25,12 @@ TYRE_CORE_M = 0.12
 TYRE_MARGIN_M = 0.38
 SAND_RIM_M = 0.26
 SAND_RUT_WIDTHS = (TYRE_CORE_M, 0.19, SAND_RIM_M, 0.32, TYRE_MARGIN_M)
+
+
+def sand_track_pressure(source, xy, seed):
+    drift = patch_density(source, xy, seed ^ 0xBA37, scale=1.3)
+    local = patch_density(source, xy, seed ^ 0x5D91, scale=0.32)
+    return 0.68 * drift + 0.32 * local
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,6 +119,11 @@ class NativeTracks:
         return (
             self._boundary_fade(xy, points) * depth * (0.021 * rim - 0.045 * depression)
         )
+
+    def sand_wear(self, xy, pressure):
+        contact = self._boundary_fade(xy, shapely.points(xy))
+        pressure = np.clip((pressure - 0.18) / 0.63, 0, 1)
+        return (self.wear(xy) * contact * pressure).astype("f4")
 
     def _boundary_fade(self, xy, points):
         margin = shapely.distance(points, self.footprint.boundary)
