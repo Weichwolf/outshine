@@ -7,7 +7,7 @@ from scipy.ndimage import gaussian_filter
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 
 from .native_tracks import DRY_ROAD_MATERIALS
-from .open_trails import OPEN_SOIL_FOOTPATH
+from .open_trails import TRAIL_BLEND_TARGETS
 
 SCORIA_FORM = "scoria"
 BASALT_FORM = "basalt"
@@ -22,7 +22,7 @@ VOLCANIC_GRAVEL_DETAIL = "volcanic gravel"
 PAHOEHOE_DETAIL = "folded lava crust"
 VOLCANIC_PATHS = (
     "unpaved path",
-    OPEN_SOIL_FOOTPATH,
+    *TRAIL_BLEND_TARGETS,
     "sonoran footpath",
     "mojave footpath",
 )

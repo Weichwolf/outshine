@@ -22,7 +22,7 @@ from outshine.rendering.irradiance_mesh import (
 )
 from outshine.rendering.pavement_rain import PAVEMENT_ALBEDO, PAVEMENT_BASE
 from outshine.rendering.ray_instances import InstancedRays, RayInstance
-from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
+from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
 
 RECEIVER_REACH_M = 38.0
 BARK_RECEIVER_REACH_M = 9.0
@@ -40,7 +40,7 @@ RECEIVERS = (
         "frame",
     }
 )
-WOODLAND_RECEIVERS = {"forest floor", "unpaved path", OPEN_SOIL_FOOTPATH, "meadow"}
+WOODLAND_RECEIVERS = {"forest floor", "unpaved path", *TRAIL_BLEND_TARGETS, "meadow"}
 DECK_RECEIVERS = WOODLAND_RECEIVERS | {"bridge deck", "retaining wall"}
 WOODLAND_BARK = {
     "oak bark", "beech bark", "chestnut bark", "spruce bark", "borneo broadleaf bark",

@@ -39,7 +39,7 @@ from outshine.terrain.native_tracks import (
     NATIVE_ROAD,
     NATIVE_TREAD,
 )
-from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
+from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
 from outshine.terrain.sandstone import (
     KORBOUS_SANDSTONE_BLOCK,
     SANDSTONE_BLENDS,
@@ -320,7 +320,7 @@ SURFACES[NATIVE_ROAD] = SURFACES["ground"]
 SURFACES[NATIVE_TREAD] = (SURFACES["ground"][0], 0.88)
 for soil, road in DRY_ROAD_MATERIALS.items():
     SURFACES[road] = SURFACES[DRY_TREAD_MATERIALS[road]] = SURFACES[soil]
-SURFACES[OPEN_SOIL_FOOTPATH] = SURFACES["unpaved path"]
+SURFACES.update(dict.fromkeys(TRAIL_BLEND_TARGETS, SURFACES["unpaved path"]))
 SURFACES[SCORIA_GROUND] = SURFACES[SCORIA_TREAD] = ((0.066, 0.052, 0.047), 0.94)
 SURFACES[BASALT_GROUND] = SURFACES[BASALT_TREAD] = ((0.058, 0.050, 0.046), 0.90)
 SURFACES[PAHOEHOE_GROUND] = ((0.062, 0.059, 0.057), 0.81)
@@ -359,7 +359,7 @@ GROUND_BLENDS = {
     "mangrove margin": "mangrove sediment",
     "meadow": "forest floor",
     "unpaved path": "forest floor",
-    OPEN_SOIL_FOOTPATH: "ground",
+    **TRAIL_BLEND_TARGETS,
     "sidewalk": "ground",
     "unpaved road": "ground",
     "savanna unpaved road": "dry savanna soil",
@@ -381,7 +381,7 @@ GROUND_BLENDS = {
 }
 LANDSCAPE_BLEND = {
     NATIVE_ROAD: (-1, 0),
-    OPEN_SOIL_FOOTPATH: (1, 0),
+    **dict.fromkeys(TRAIL_BLEND_TARGETS, (1, 0)),
     **dict.fromkeys(SCREE_BLENDS, (-1, 1)),
 }
 DIFFUSE_TRANSMISSION = {

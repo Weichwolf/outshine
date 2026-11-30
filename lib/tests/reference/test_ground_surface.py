@@ -36,7 +36,7 @@ from outshine.terrain.native_tracks import (
     NATIVE_TREAD,
     TYRE_OFFSET_M,
 )
-from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
+from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH, TRAIL_BLEND_TARGETS
 from outshine.terrain.volcanic import (
     BASALT_FORM,
     BASALT_GROUND,
@@ -722,7 +722,7 @@ class GroundSurfaceTest(unittest.TestCase):
         )
         before = assemble(source, 12)
         after = assemble(source, 12, blend_open_trails=True)
-        shoulders = after.open_trail_shoulders
+        shoulders = after.trail_shoulders[OPEN_SOIL_FOOTPATH]
         points = np.array(
             [(-5, 0.9), (-5, 0.5), (-5, 4.9), (-5, 4.5), (2, 0.9), (5.9, 4.9)]
         )
@@ -736,7 +736,7 @@ class GroundSurfaceTest(unittest.TestCase):
         scene = SimpleNamespace(
             source=source,
             local=after,
-            open_trail_blend=weights,
+            trail_blends={OPEN_SOIL_FOOTPATH: weights},
             soil_surfaces={},
             native_route=lambda name: (None, None),
             birch_atlas=None,
@@ -760,6 +760,52 @@ class GroundSurfaceTest(unittest.TestCase):
         )
         self.assertTrue(
             np.isfinite(indexed_surface_elevations(after["road"])([(9, 4)])).all()
+        )
+
+    def test_footpath_blends_into_the_cover_touching_each_side(self):
+        source = SimpleNamespace(
+            height=lambda xy: xy @ (0.12, 0.15),
+            features=[
+                (
+                    "transportation",
+                    LineString([(-12, 0), (12, 0)]),
+                    {"class": "path", "subclass": "path"},
+                ),
+                (
+                    "transportation",
+                    LineString([(9, -12), (9, 12)]),
+                    {"class": "minor", "surface": "asphalt"},
+                ),
+                ("landcover", box(-12, 0, 12, 5), {"class": "grass"}),
+                (
+                    "landcover",
+                    box(-12, -5, 12, 0),
+                    {"class": "grass", "subclass": "meadow"},
+                ),
+            ],
+        )
+        before = assemble(source, 12)
+        after = assemble(source, 12, blend_open_trails=True)
+        shoulders = after.trail_shoulders
+        self.assertEqual(
+            {TRAIL_BLEND_TARGETS[name] for name in shoulders}, {"grass", "meadow"}
+        )
+        points = np.array(
+            [(-5, 0.9), (-5, 0.5), (-5, 0), (-5, -0.5), (-5, -0.9), (5.9, 0.9)]
+        )
+        for material, shoulder in shoulders.items():
+            middle = 1 - 0.4 / 0.52
+            expected = (
+                [1, middle, 0, 0, 0, 0]
+                if GROUND_BLENDS[material] == "grass"
+                else [0, 0, 0, middle, 1, 0]
+            )
+            np.testing.assert_allclose(
+                shoulder.weights(points, np.zeros(len(points))), expected
+            )
+        np.testing.assert_allclose(
+            indexed_surface_elevations(after["unpaved path"])(points),
+            indexed_surface_elevations(before["unpaved path"])(points),
         )
 
     def test_diagonal_trail_retains_both_edges_across_the_woodland_cut(self):

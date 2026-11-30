@@ -1,14 +1,19 @@
-"""Blend exposed footpath shoulders into the adjoining mineral soil."""
+"""Blend footpath shoulders into the mapped ground at their edges."""
 
 from dataclasses import dataclass
 
 import numpy as np
 import shapely
 
-from .ground_surface import TRAIL_SHOULDER_M
+from .ground_surface import TRAIL_SHOULDER_M, shared_edges
 from .native_tracks import native_footpaths
 
 OPEN_SOIL_FOOTPATH = "footpath on mineral soil"
+TRAIL_BLEND_TARGETS = {
+    "footpath adjoining meadow": "meadow",
+    "footpath adjoining grass": "grass",
+    OPEN_SOIL_FOOTPATH: "ground",
+}
 NATIVE_BREAKS_M = (0.34, 0.74)
 GRAVEL_BREAKS_M = (0.16, 0.35)
 
@@ -36,13 +41,27 @@ class OpenTrailShoulders:
         return np.clip(1 - distance / width, 0, 1).astype("f4")
 
 
-def open_trail_shoulders(path, features, reserved):
-    if path.is_empty:
-        return None
-    # Keep both materials' transition widths clear of the adjoining contact.
+def trail_shoulders(path, features, reserved, vegetation):
     margin = TRAIL_SHOULDER_M + NATIVE_BREAKS_M[-1]
-    edges = path.boundary.difference(reserved.buffer(margin, quad_segs=4))
-    if edges.is_empty:
-        return None
-    native = native_footpaths(features, path)
-    return OpenTrailShoulders(edges, native.buffer(1e-5, quad_segs=2))
+    protected = reserved.buffer(margin, quad_segs=4)
+    soil_reserve = protected.union(
+        shapely.union_all(list(vegetation.values())).buffer(margin, quad_segs=4)
+    )
+    meadow = vegetation["meadow"]
+    neighbours = {
+        "meadow": meadow,
+        "grass": vegetation["grass"].difference(meadow),
+    }
+    edges = {
+        ground: shared_edges(path, area.difference(path), protected)
+        for ground, area in neighbours.items()
+    }
+    edges["ground"] = path.boundary.difference(soil_reserve)
+    if all(edge.is_empty for edge in edges.values()):
+        return {}
+    native = native_footpaths(features, path).buffer(1e-5, quad_segs=2)
+    return {
+        material: OpenTrailShoulders(edges[target], native)
+        for material, target in TRAIL_BLEND_TARGETS.items()
+        if not edges[target].is_empty
+    }

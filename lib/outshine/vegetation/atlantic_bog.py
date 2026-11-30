@@ -7,7 +7,7 @@ import numpy as np
 import shapely
 from scipy.ndimage import gaussian_filter
 
-from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
+from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
 
 from .graminoid import graminoid_tuft_mesh
 from .landscape_cover import CoverDetail, LandscapeCover, raster_window, smooth_ramp
@@ -141,7 +141,7 @@ class AtlanticBlanketBog:
         scale = tuple(1 / (np.array((width, height)) * pitch))
         detail = CoverDetail(samples, (*corner, *scale), (78, 120))
         return LandscapeCover(
-            pixels, transform, frozenset((*PEAT_SURFACES, OPEN_SOIL_FOOTPATH)), detail
+            pixels, transform, frozenset((*PEAT_SURFACES, *TRAIL_BLEND_TARGETS)), detail
         )
 
     def batches(self, surfaces, eye, seed, *, snow_depth_m=0.0):

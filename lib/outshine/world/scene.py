@@ -71,7 +71,7 @@ from outshine.terrain.native_tracks import (
     NATIVE_SOIL_ROADS,
     refine_steppe_draw,
 )
-from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
+from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
     SANDSTONE_SURFACES,
@@ -1497,11 +1497,14 @@ class ReferenceScene:
         return None, None
 
     @cached_property
-    def open_trail_blend(self):
+    def trail_blends(self):
         vertices, _ = self.local["unpaved path"]
         xy = np.asarray(vertices)[:, :2]
         wear = patch_density(self.source, xy, self.canopy_seed ^ 0x246B, scale=0.68)
-        return self.local.open_trail_shoulders.weights(vertices, wear)
+        return {
+            material: shoulder.weights(vertices, wear)
+            for material, shoulder in self.local.trail_shoulders.items()
+        }
 
     def local_material(self, name, vertices, faces):
         base = self.soil_surfaces.get(name, name)
@@ -1594,16 +1597,13 @@ class ReferenceScene:
                             else self.sand.sand
                         )
                     yield material, vertices, triangles[sandy]
-        if (
-            name == "unpaved path"
-            and self.local.open_trail_shoulders is not None
-            and len(faces)
-        ):
-            triangles = np.asarray(faces, dtype=int).reshape(-1, 3)
-            shoulder = (self.open_trail_blend[triangles] > 0).any(axis=1)
-            if shoulder.any():
-                yield OPEN_SOIL_FOOTPATH, vertices, triangles[shoulder]
-                faces = triangles[~shoulder]
+        if name == "unpaved path" and self.local.trail_shoulders and len(faces):
+            faces = np.asarray(faces, dtype=int).reshape(-1, 3)
+            for material, weights in self.trail_blends.items():
+                shoulder = (weights[faces] > 0).any(axis=1)
+                if shoulder.any():
+                    yield material, vertices, faces[shoulder]
+                    faces = faces[~shoulder]
         yield from summit_surfaces(
             self.summit_atlas, self.source, base, vertices, faces
         )
@@ -1865,8 +1865,8 @@ class ReferenceScene:
                 vertices, self.source, self.canopy_seed
             )
             return wear
-        if name == OPEN_SOIL_FOOTPATH:
-            return self.open_trail_blend
+        if name in TRAIL_BLEND_TARGETS:
+            return self.trail_blends[name]
         if (
             name in SAND_PARENT_BLENDS
             or name in SANDSTONE_BLENDS

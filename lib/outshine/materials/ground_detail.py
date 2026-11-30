@@ -41,7 +41,7 @@ from outshine.terrain.native_tracks import (
     NATIVE_ROAD,
     NATIVE_TREAD,
 )
-from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
+from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
 from outshine.terrain.sandstone import (
     FRACTURED_SANDSTONE_DETAIL,
     KORBOUS_FRACTURE_DETAIL,
@@ -242,7 +242,7 @@ SURFACE_DETAIL = {
     "vineyard": "grass",
     "orchard": "grass",
     "unpaved path": "compacted",
-    OPEN_SOIL_FOOTPATH: "compacted",
+    **dict.fromkeys(TRAIL_BLEND_TARGETS, "compacted"),
     "birch forest footpath": "birch forest footpath",
     "unpaved road": "compacted road",
     "savanna unpaved road": "compacted road",

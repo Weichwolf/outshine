@@ -84,7 +84,7 @@ from outshine.terrain.native_tracks import (
     native_tracks,
     sandy_tracks,
 )
-from outshine.terrain.open_trails import open_trail_shoulders
+from outshine.terrain.open_trails import trail_shoulders
 from outshine.terrain.wall_ground import WallGround
 from outshine.transport.bridge_approach import earthwork_meshes
 from outshine.transport.bridge_banks import (
@@ -203,7 +203,7 @@ class Meshes(dict):
     fords = ()
     rail_deck_hardware = frozenset()
     trail_litter_edges = None
-    open_trail_shoulders = None
+    trail_shoulders = None
     sidewalk_terrain_edges = None
     mineral_trail_edges = None
     dirt_road_edges = None
@@ -1747,14 +1747,13 @@ def ground_surfaces(
                     for label, area in footprints.items()
                     if names[label] != "unpaved path"
                 ),
-                *vegetation.values(),
                 bodies,
                 *(() if sand_area is None else (sand_area,)),
             ]
         )
-        meshes.open_trail_shoulders = open_trail_shoulders(trail, paved, reserved)
-        if meshes.open_trail_shoulders is not None:
-            breaks.extend(meshes.open_trail_shoulders.breaks(trail))
+        meshes.trail_shoulders = trail_shoulders(trail, paved, reserved, vegetation)
+        for shoulder in meshes.trail_shoulders.values():
+            breaks.extend(shoulder.breaks(trail))
     if blend_mineral_trails or sand_area is not None:
         occupied = shapely.union_all(
             [
