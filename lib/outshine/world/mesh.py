@@ -893,7 +893,10 @@ def ground_surfaces(
         if len(supported) == len(original):
             break
         original = supported
-    if getattr(source, "road_bridge_feeders", None) is not None and crossings:
+    if crossings and (
+        getattr(source, "road_bridge_feeders", None) is not None
+        or getattr(source, "shared_bridge_feeders", None) is not None
+    ):
         crossings, meshes.water_bridge_feeders = fit_water_bridge_feeders(
             source,
             crossings,

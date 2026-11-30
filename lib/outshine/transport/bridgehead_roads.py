@@ -12,7 +12,7 @@ from outshine.terrain.ground_surface import route_area
 
 from .bridge_approaches import (
     GroundRoadArm,
-    _bridge_motor_edges,
+    _bridge_feeder_edges,
     _bridge_movements,
     _feeder_walk,
 )
@@ -36,8 +36,8 @@ def mapped_bridgehead_roads(
     origin, axis = span.origin, span.direction
     seat = origin + station * axis
     across = axis[::-1] * [-1, 1]
-    movements = _bridge_movements(graph)
-    tags = _bridge_motor_edges(graph)
+    movements = _bridge_movements(graph, "motor")
+    tags = _bridge_feeder_edges(graph, "motor")
 
     @cache
     def position(node):

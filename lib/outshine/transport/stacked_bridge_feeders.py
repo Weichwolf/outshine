@@ -13,7 +13,7 @@ from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.ground_surface import ROAD_WIDTH, polygons, route_area
 from outshine.transport.bridge_approaches import DESIGN_TIE_IN_M, GroundRoadArm
 from outshine.transport.bridge_junctions import patch_mesh
-from outshine.transport.bridges import cap_mesh, edge_girders, slab
+from outshine.transport.bridges import cap_mesh, edge_girders, edge_guards, slab
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.transport.rail_parameters import BALLAST_DEPTH
 from outshine.transport.road_bridge_networks import (
@@ -23,6 +23,7 @@ from outshine.transport.road_bridge_networks import (
 )
 from outshine.transport.road_bridges import _lower_routes
 from outshine.transport.stacked_bridge_approaches import (
+    SHORE_PATH_CROSSFALL,
     StackedBridgeApproach,
     _anchor_cuts,
     _retaining_wall,
@@ -37,6 +38,7 @@ from outshine.transport.stacked_bridge_ramps import (
 from outshine.transport.surface import close_surface
 from outshine.transport.viaducts import (
     LOWER_CLEARANCE,
+    PIER_RADIUS_M,
     SLAB_DEPTH,
     VEHICLE_CLEARANCE_M,
     Viaduct,
@@ -51,6 +53,7 @@ TRACK_RISE = BALLAST_DEPTH + RAIL_TOP_ABOVE_BED
 LANDING_ARM_WIDTHS = 4.0
 LANDING_SNAP_MARGIN_M = 5e-6
 RAIL_CLEARANCE_MARGIN_M = 0.02
+SHARED_PIER_RADIUS_M = 0.6
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,6 +181,11 @@ def _landing_walk_edges(footprint, landing, features):
         for axis, tags in features
         if tags.get("class") == "path" and shapely.dwithin(axis, landing, width / 2)
     ]
+    return _walk_contact_edges(footprint, landing, paths)
+
+
+def _walk_contact_edges(footprint, landing, paths):
+    width = ROAD_WIDTH["path"]
     contact = footprint.boundary.intersection(
         landing.buffer(LANDING_SNAP_MARGIN_M)
     ).intersection(shapely.union_all(paths))
@@ -186,6 +194,25 @@ def _landing_walk_edges(footprint, landing, features):
         for edge in shapely.get_parts(shapely.line_merge(contact))
         if edge.geom_type == "LineString" and edge.length >= width / 4
     )
+
+
+def _shared_ground_paths(group, tails, features):
+    joins = {}
+    width = ROAD_WIDTH["path"]
+    for feeder, tail in zip(group, tails, strict=True):
+        strip = route_area(tail, width)
+        nodes = shapely.points(feeder.ground.points)
+        aligned = shapely.LineString(feeder.ground.points).buffer(2e-6)
+        for axis, tags in features:
+            if tags.get("class") != "path" or not axis.intersects(strip):
+                continue
+            vertices = shapely.points(shapely.get_coordinates(axis))
+            if not np.any(shapely.dwithin(nodes[:, None], vertices, 2e-6)):
+                continue
+            if axis.intersection(aligned).length > 1e-3:
+                continue
+            joins[axis] = joins.get(axis, shapely.Polygon()).union(strip)
+    return joins
 
 
 def _clears_upper_deck(top, deck, join):
@@ -218,13 +245,16 @@ def _building_floors(top, footprint, volumes, depth):
             yield roof, area, FIT_CLEARANCE_MARGIN_M
 
 
-def _draft_feeder(source, upper, lower, group, vertices, quads, *, building_volumes=()):
+def _draft_feeder(
+    source, upper, lower, group, vertices, quads, *, building_volumes=(), shared=False
+):
     layout = _feeder_layout(upper, group)
     if layout is None:
         return None
     footprint, seam = layout.footprint, layout.seam
     context = source.road_bridge_context[1]
     landing = shapely.union_all([area for _, area in layout.landings])
+    path_joins = _shared_ground_paths(group, layout.tails, context) if shared else {}
     lower_routes = tuple(
         _lower_routes(
             footprint,
@@ -236,11 +266,21 @@ def _draft_feeder(source, upper, lower, group, vertices, quads, *, building_volu
                 (node, pad.buffer(LANDING_SNAP_MARGIN_M))
                 for node, pad in layout.landings
             ),
+            path_joins=path_joins,
         )
     )
     ground = shore_ground(source, footprint, vertices, quads)
     depth = EDGE_GIRDER_SLAB_DEPTH_M
-    foot_edges = _landing_walk_edges(footprint, landing, context)
+    foot_edges = (
+        *_landing_walk_edges(footprint, landing, context),
+        *(
+            edge
+            for axis, strip in path_joins.items()
+            for edge in _walk_contact_edges(
+                footprint, strip, [route_area(axis, ROAD_WIDTH["path"])]
+            )
+        ),
+    )
     foot_segments = [
         shapely.LineString([a, b])
         for edge in foot_edges
@@ -265,6 +305,14 @@ def _draft_feeder(source, upper, lower, group, vertices, quads, *, building_volu
         grades = np.array(
             [*(feeder.grade for feeder in group), *(arm.grade for arm in layout.arms)]
         )
+        corridors = (
+            tuple(
+                (feeder.axis, feeder.width, feeder.grade, SHORE_PATH_CROSSFALL)
+                for feeder in group
+            )
+            if shared
+            else ()
+        )
 
         def solve(floors=()):
             return fit_bridge_surface(
@@ -278,6 +326,7 @@ def _draft_feeder(source, upper, lower, group, vertices, quads, *, building_volu
                 source,
                 slab_depth=depth,
                 clearance_floors=floors,
+                bounded_corridors=corridors,
             )
 
         top = solve()
@@ -306,21 +355,30 @@ def _draft_feeder(source, upper, lower, group, vertices, quads, *, building_volu
         .difference(shapely.union_all([area for area, _, _ in lower_routes]))
     )
     supports = []
+    pier_radius = SHARED_PIER_RADIUS_M if shared else PIER_RADIUS_M
     for axis in layout.axes:
         for point, column in _ramp_supports(
-            source, axis, footprint, earthworks, lower_routes, lower
+            source,
+            axis,
+            footprint,
+            earthworks,
+            lower_routes,
+            lower,
+            pier_radius=pier_radius,
+            shift_piers=shared,
         ):
             if all(not column.intersects(existing) for _, existing in supports):
                 supports.append((point, column))
     return BridgeFeeder(
         footprint,
-        footprint,
+        shapely.Polygon() if shared else footprint,
         earthworks,
         joins,
         top,
         solid,
         _retaining_wall(top, earthworks, ground, depth),
         source_layer=upper.outline_layer,
+        walks=footprint if shared else shapely.Polygon(),
         supports=tuple(supports),
         slab_depth=depth,
         relayered_axes=tuple(
@@ -339,17 +397,14 @@ def fit_water_bridge_feeders(
     source, crossings, vertices, quads, occupied, *, building_volumes=()
 ):
     discover = getattr(source, "road_bridge_feeders", None)
-    if discover is None:
+    shared_feeders = getattr(source, "shared_bridge_feeders", None)
+    if discover is None and shared_feeders is None:
         return crossings, ()
     revised = []
     feeders = []
     for crossing in crossings:
         pavement = crossing.pavement
-        if (
-            crossing.outline_id is None
-            or crossing.steps is not None
-            or pavement.is_empty
-        ):
+        if crossing.outline_id is None or crossing.steps is not None:
             revised.append(crossing)
             continue
         span = crossing.span
@@ -361,40 +416,67 @@ def fit_water_bridge_feeders(
                 span.height(xy) - depth
             ),
         )
-        for group in discover(crossing.layer, crossing.footprint, include_single=True):
-            if any(
-                any(layer != crossing.layer for layer, _ in road.owned_axes)
-                or road.axis.difference(crossing.footprint).length <= road.width
-                or road.axis.intersection(crossing.footprint).length >= road.width
-                for road in group
-            ):
+        paths = shapely.union_all(crossing.path_areas)
+        pedestrian = crossing.pedestrian_paving
+        openings = []
+        for shared, choose, surface, other in (
+            (False, discover, pavement, paths),
+            (True, shared_feeders, paths, pavement),
+        ):
+            if choose is None or surface.is_empty:
                 continue
-            feeder = _draft_feeder(
-                source,
-                deck,
-                None,
-                group,
-                vertices,
-                quads,
-                building_volumes=building_volumes,
+            kwargs = {} if shared else {"include_single": True}
+            groups = choose(crossing.layer, crossing.footprint, **kwargs)
+            for group in groups:
+                if any(
+                    any(layer != crossing.layer for layer, _ in route.owned_axes)
+                    or route.axis.difference(crossing.footprint).length <= route.width
+                    or route.axis.intersection(crossing.footprint).length >= route.width
+                    for route in group
+                ):
+                    continue
+                feeder = _draft_feeder(
+                    source,
+                    deck,
+                    None,
+                    group,
+                    vertices,
+                    quads,
+                    building_volumes=building_volumes,
+                    shared=shared,
+                )
+                if (
+                    feeder is None
+                    or feeder.footprint.intersection(occupied).area > 1e-6
+                ):
+                    continue
+                mouth = feeder.joins[-1]
+                if mouth.intersection(surface.buffer(2e-6)).length < 0.8 * mouth.length:
+                    continue
+                contact = (
+                    mouth.buffer(
+                        max(route.width for route in group) / 2, cap_style="flat"
+                    )
+                    .intersection(crossing.footprint)
+                    .difference(other)
+                )
+                if shared:
+                    pedestrian = shapely.union_all([pedestrian, contact])
+                    openings.append(mouth)
+                else:
+                    pavement = pavement.union(contact)
+                occupied = occupied.union(feeder.footprint)
+                feeders.append(feeder)
+        if openings or pavement is not crossing.pavement:
+            crossing = replace(
+                crossing,
+                pavement=pavement,
+                pedestrian_paving=pedestrian,
+                bank_contact=shapely.union_all([crossing.bank_contact, *openings])
+                if openings
+                else crossing.bank_contact,
             )
-            if feeder is None or feeder.footprint.intersection(occupied).area > 1e-6:
-                continue
-            mouth = feeder.joins[-1]
-            if mouth.intersection(pavement.buffer(2e-6)).length < 0.8 * mouth.length:
-                continue
-            pavement = pavement.union(
-                mouth.buffer(max(road.width for road in group) / 2, cap_style="flat")
-                .intersection(crossing.footprint)
-                .difference(shapely.union_all(crossing.path_areas))
-            )
-            occupied = occupied.union(feeder.footprint)
-            feeders.append(feeder)
-        revised.append(
-            replace(crossing, pavement=pavement)
-            if pavement is not crossing.pavement
-            else crossing
-        )
+        revised.append(crossing)
     return revised, _separate_feeder_supports(feeders)
 
 
@@ -408,12 +490,21 @@ def draw_water_bridge_feeder(meshes, feeder, height, extent):
         return
     local = SimpleNamespace(add=add)
     _draw_shore(local, feeder, feeder.pavement, shapely.Polygon())
-    edge_girders(
-        local,
-        shapely.orient_polygons(feeder.footprint),
-        SimpleNamespace(height=feeder.heights),
-        (*feeder.joins, feeder.earthworks),
-    )
+    outline = shapely.orient_polygons(feeder.footprint)
+    top = SimpleNamespace(height=feeder.heights)
+    access = (*feeder.joins, feeder.earthworks)
+    if feeder.walks.is_empty:
+        edge_girders(local, outline, top, access)
+    else:
+        edge_guards(
+            local,
+            outline,
+            top,
+            access,
+            all_edges=True,
+            join_corners=True,
+            section_length=1.8,
+        )
     for point, column in feeder.supports:
         if extent.intersects(column):
             depth = float((feeder.soffit(point[None]) - height(point[None]))[0])

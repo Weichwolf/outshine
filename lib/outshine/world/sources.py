@@ -336,6 +336,21 @@ class LocalScene:
         )
 
     @cached_property
+    def _shared_bridge_contacts(self):
+        return mapped_approaches(self._road_route_graph, self.metric, mode="bicycle")
+
+    def shared_bridge_feeders(self, layer, outline):
+        return mapped_bridge_feeders(
+            self._road_route_graph,
+            self.metric,
+            self._shared_bridge_contacts,
+            layer,
+            outline,
+            include_single=True,
+            mode="bicycle",
+        )
+
+    @cached_property
     def _rail_context_layers(self):
         return {tile: rail_layer(layer) for tile, layer in self._road_transport.items()}
 
