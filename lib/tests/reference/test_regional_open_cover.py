@@ -8,6 +8,11 @@ import numpy as np
 import shapely
 from outshine.terrain.native_tracks import native_tracks
 from outshine.vegetation import borneo_understory
+from outshine.vegetation.atlantic_bog import (
+    ATLANTIC_BLANKET_BOG,
+    MOUNTAIN_BLANKET_BOG,
+    AtlanticBlanketBog,
+)
 from outshine.vegetation.eurasian_steppe import (
     KAZAKH_STEPPE,
     SELENGE_ORKHON_FOREST_STEPPE,
@@ -33,6 +38,40 @@ def slope(lower, upper):
 
 
 class RegionalOpenCoverTest(unittest.TestCase):
+    def test_blanket_peat_uses_open_habitat_and_respects_solved_water(self):
+        source = SimpleNamespace(
+            lon=-9.93,
+            lat=53.55,
+            metres=np.array([66_000, 111_000]),
+            features=[
+                ("landcover", box(-1, -1, 11, 1), {"class": "wetland"}),
+                ("landcover", box(3.5, -1, 4.5, 1), {"class": "wood"}),
+                ("building", box(5.5, -1, 6.5, 1), {}),
+            ],
+        )
+        atlas = SimpleNamespace(
+            geology_indices={ATLANTIC_BLANKET_BOG: 1, MOUNTAIN_BLANKET_BOG: 2},
+            geology_cells=lambda lat, lon: np.where(
+                lon < source.lon + 7 / 66_000, 1, 0
+            ),
+            geology_mask=lambda cells, units: cells > 0,
+            land_cells=lambda lat, lon: (np.full(len(lat), 30), np.zeros(len(lat))),
+        )
+        cover = RegionalOpenCover(atlas, source, datetime(2026, 6, 2, tzinfo=UTC))
+        pond = SimpleNamespace(footprint=box(1.5, -1, 2.1, 1))
+        bog = AtlanticBlanketBog.from_scene(cover, (pond,))
+        sites = np.column_stack((np.array([0, 2, 4, 6, 8]), np.zeros(5)))
+        np.testing.assert_array_equal(
+            bog.contains(sites), [True, False, False, False, False]
+        )
+        with patch(
+            "outshine.vegetation.atlantic_bog.patch_density",
+            return_value=np.full(2, 0.80),
+        ):
+            damp, grass, _ = bog.fields(np.array([[1.45, 0], [-6, 0]]), 2083)
+        self.assertGreater(damp[0], damp[1])
+        self.assertLess(grass[0], grass[1])
+
     def test_borneo_herbs_require_lowland_forest_and_clear_the_path(self):
         source = SimpleNamespace(
             lon=0, lat=0, metres=np.array([111319.49, 111132.0]), features=[]

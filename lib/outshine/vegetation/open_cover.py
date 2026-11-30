@@ -131,7 +131,15 @@ class RegionalOpenCover:
             np.array([self.source.lon, self.source.lat]) + xy / self.source.metres
         ).T
 
-    def land_cells(self, xy, *, include_wood=False, include_sand=False, include_rock=False):
+    def land_cells(
+        self,
+        xy,
+        *,
+        include_wood=False,
+        include_sand=False,
+        include_rock=False,
+        include_wetland=False,
+    ):
         lon, lat = self.coordinates(xy)
         cover, ecoregion = self.atlas.land_cells(lat, lon)
         for name, geometry in self.overrides:
@@ -147,7 +155,10 @@ class RegionalOpenCover:
                 10
                 if include_wood and name == "wood"
                 else 90
-                if include_wood and name == "wetland" and self.has_japanese_open_ground
+                if name == "wetland"
+                and (
+                    include_wetland or (include_wood and self.has_japanese_open_ground)
+                )
                 else 60
                 if include_sand and name == "sand"
                 else 30

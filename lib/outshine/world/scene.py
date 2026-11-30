@@ -100,6 +100,7 @@ from outshine.vegetation.aquatic_plants import (
     aquatic_profiles,
     underwater_reach,
 )
+from outshine.vegetation.atlantic_bog import BLANKET_PEAT, AtlanticBlanketBog
 from outshine.vegetation.atlas import DESERT_BIOME, VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.camelthorn import camelthorn_batches
@@ -693,7 +694,9 @@ class ReferenceScene:
                     self.mangrove_atlas is not None,
                     self.cedar_glade_atlas is not None,
                     self.summit_atlas is not None,
-                    sample and sample.geology,
+                    sample
+                    and sample.geology
+                    and sample.geology.map_unit not in BLANKET_PEAT,
                 )
             ),
             native_dirt=self.native_road_material in (EVAPORITE_ROAD, NATIVE_ROAD),
@@ -802,6 +805,7 @@ class ReferenceScene:
             if atlas is not None
             else None
         )
+        self.blanket_bog = AtlanticBlanketBog.from_scene(self.open_cover, self.water_plan)
         self.maquis = sample is not None and sample.ecoregion_id == MEDITERRANEAN_WOODLANDS
         self.borneo_forest = (
             partial(borneo_understory.forest_evidence, self.open_cover)
@@ -1604,6 +1608,10 @@ class ReferenceScene:
 
     @cached_property
     def landscape_cover(self):
+        if self.blanket_bog is not None:
+            bog = self.blanket_bog.landscape(self.canopy_seed)
+            if bog is not None:
+                return bog
         cover = landscape_cover(self.open_cover, self.eye, self.canopy_seed)
         if cover is None and self.marsh_month is not None:
             features = regional_marsh_features(
@@ -1731,6 +1739,10 @@ class ReferenceScene:
         if self.open_cover is not None:
             yield from self.open_cover.batches(self.local, self.eye, seed)
             yield from steppe_turf(self.open_cover, self.local, self.eye, seed)
+        if self.blanket_bog is not None:
+            yield from self.blanket_bog.batches(
+                self.local, self.eye, seed, snow_depth_m=snow_depth
+            )
         if self.maquis:
             yield from maquis_floor_batches(
                 self.open_cover, self.local, self.eye, seed, snow_depth_m=snow_depth
@@ -1806,6 +1818,8 @@ class ReferenceScene:
 
     def ground_cover_exclusion(self, xy):
         exclusion = self.open_cover.replaces(xy)
+        if self.blanket_bog is not None:
+            exclusion |= self.blanket_bog.contains(xy)
         if self.maquis:
             exclusion |= self.maquis_floor_exclusion(xy)
         if self.marsh is not None:

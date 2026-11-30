@@ -168,6 +168,13 @@ the packaged WCVP catalogue. Plant abundance and actual presence require
 site-level evidence.
 [ISRIC WebDAV](https://docs.isric.org/globaldata/soilgrids/WebDav.html)
 
+The Irish Peat Soils Map contributes lowland Atlantic and mountain blanket
+peat to the geology evidence layer. The builder retains the original 100 m
+classes when sampling atlas windows. Use `--site ie-connemara-owengarve-blanket-bog`
+with `--fetch` on the first build. The runtime uses mapped open cover and
+water to constrain the peat and vegetation recipe.
+[Irish Peat Soils Map](https://data.gov.ie/dataset/irish-peat-soil-map)
+
 In Chile the builder also joins the 2017 vegetation belts of Luebert and
 Pliscoff. `potential_community` reports that regional source separately from
 mapped or satellite-observed cover. It is empty outside the supplied layer.

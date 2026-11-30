@@ -34,6 +34,11 @@ from outshine.terrain.volcanic import (
     PAHOEHOE_FORM,
     SCORIA_FORM,
 )
+from outshine.vegetation.atlantic_bog import (
+    ATLANTIC_BLANKET_BOG,
+    IRISH_PEAT_BOUNDS,
+    MOUNTAIN_BLANKET_BOG,
+)
 from outshine.vegetation.atlas import (
     CELLS_PER_DEGREE,
     NO_SOIL,
@@ -50,6 +55,7 @@ from outshine.vegetation.species_catalog import (
 )
 from outshine.vegetation.stand_habitat import polygon_components
 from rasterio.features import rasterize
+from rasterio.features import shapes as raster_shapes
 from rasterio.transform import from_bounds
 from rasterio.warp import (
     Resampling,
@@ -271,6 +277,15 @@ WHSA_GDB = "whsa_geodatabase_rev3/whsa_geodatabase_rev3/WHSA_Final_Deliverables2
 WHSA_GYPSUM_UNITS = ("1A", "1B", "1C", "2A", "2B", "2C", "2D", "2E", "2F", "8B", "9A")
 HOMOLOSINE = "+proj=igh +ellps=WGS84 +units=m"
 SOIL_CRS = "http://www.opengis.net/def/crs/EPSG/0/152160"
+IRISH_PEAT_EXTENT = box(*IRISH_PEAT_BOUNDS)
+IRISH_PEAT = {
+    "url": "https://osf.io/download/jwg6f/",
+    "metadata_url": "https://data.gov.ie/dataset/irish-peat-soil-map",
+    "release": "Irish Peat Soils Map 2024, IPSM_soiltype, Gilet et al.",
+    "license": "CC-BY-4.0",
+    "sha256": "052207e4aaa165b58f24ba36a45da414a211074cd94575f5a5744c92eca7076a",
+    "native_cell_m": 100,
+}
 
 
 def write_bytes(path, payload):
@@ -961,6 +976,47 @@ def kakadu_geology(cache, keys, fetch, offset):
     )
 
 
+def irish_blanket_peat(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(IRISH_PEAT_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+    archive = pinned_source(cache, "irish-peat-soils-2024.zip", IRISH_PEAT, fetch)
+    with ZipFile(archive) as source:
+        raster = source.read("IPSM_shared_june24/raster_dataset/IPSM_soiltype.tif")
+    units = {
+        2: (ATLANTIC_BLANKET_BOG, "Lowland Atlantic blanket bog"),
+        3: (MOUNTAIN_BLANKET_BOG, "Mountain blanket bog"),
+    }
+    polygons = []
+    with rasterio.io.MemoryFile(raster) as memory, memory.open() as dataset:
+        extent = transform_bounds("EPSG:4326", dataset.crs, *region.bounds)
+        extent = tuple(
+            value + padding
+            for value, padding in zip(extent, (-100, -100, 100, 100), strict=True)
+        )
+        window = dataset.window(*extent).round_offsets().round_lengths()
+        full = Window(0, 0, dataset.width, dataset.height)
+        if rasterio.windows.intersect(window, full):
+            window = window.intersection(full)
+            values = dataset.read(1, window=window)
+            for form, code in raster_shapes(
+                values,
+                mask=np.isin(values, tuple(units)),
+                transform=dataset.window_transform(window),
+            ):
+                polygon = shape(transform_geom(dataset.crs, "EPSG:4326", form))
+                polygon = shapely.make_valid(polygon).intersection(region)
+                if polygon.area:
+                    polygons.append((polygon, offset + int(code) - 1))
+    records = [
+        {"map_unit": unit, "label": label, "lithology": "peat"}
+        for unit, label in units.values()
+    ]
+    return records, polygons, {"irish_peat": IRISH_PEAT}
+
+
 def korbous_geology(cache, keys, fetch, offset):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(KORBOUS_GEOLOGY_EXTENT) for key in keys]
@@ -1264,6 +1320,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology_records.extend(korbous_records)
     geology.extend(korbous_shapes)
     geology_sources.update(korbous_sources)
+    peat_records, peat_shapes, peat_sources = irish_blanket_peat(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(peat_records)
+    geology.extend(peat_shapes)
+    geology_sources.update(peat_sources)
     sand_deposits.extend(wadi_deposits)
     with ThreadPoolExecutor(max_workers=6) as pool:
         tiles = dict(

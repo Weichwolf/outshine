@@ -108,6 +108,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [WCVP](https://powo.science.kew.org/about-wcvp) ·
   [SoilGrids](https://docs.isric.org/globaldata/soilgrids/)
 
+- **Irische Torfböden und Deckenmoore**. Die Irish Peat Soils Map liefert
+  die Ausdehnung von atlantischem und montanem Deckenmoor für den
+  Vegetationsatlas. Offenland und kartierte Wasserflächen begrenzen
+  daraus abgeleitete Torf-, Moos- und Grasflächen. Die 100-Meter-Klassen
+  geben keinen Aufschluss über kleine Wasserstände oder einzelne Pflanzen.
+  Die Habitatbeschreibung für Connemara belegt die Bedeutung von
+  Pfeifengras und den Wechsel von feuchten Niederungen zu Bergdeckenmooren.
+  [Irish Peat Soils Map](https://data.gov.ie/dataset/irish-peat-soil-map) ·
+  [Connemara National Park](https://www.nationalparks.ie/connemara/nature-conservation/)
+
 - **Pflanzengesellschaften in White Sands**. Muldavin et al. ordnen den
   kartierten Gipsdünen, Dünensenken und alluvialen Strauchflächen ihre
   Pflanzenassoziationen zu. Outshine nutzt die Tabellen zur Auswahl von

@@ -1249,6 +1249,9 @@
         {
           "date": "2018-06-02",
           "url": "https://commons.wikimedia.org/wiki/File:Bogland_of_the_Owengarve_valley_-_geograph.org.uk_-_5803451.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f6/Bogland_of_the_Owengarve_valley_-_geograph.org.uk_-_5803451.jpg",
+          "author": "Mick Garratt",
+          "license": "CC BY-SA 2.0",
           "use": "Open blanket bog, grass or sedge clumps and surface rock beside the lower path",
           "sha256": "ac3c2371e5ff0a172a6c9343076da14c9680982cbc85001b211ca51467a191bb",
           "camera": {
@@ -1265,7 +1268,9 @@
       ],
       "habitat_references": [
         "https://www.nationalparks.ie/connemara/things-to-do/",
-        "https://www.nationalparks.ie/connemara/"
+        "https://www.nationalparks.ie/connemara/nature-conservation/",
+        "https://www.npws.ie/protected-sites/sac/002031",
+        "https://data.gov.ie/dataset/irish-peat-soil-map"
       ],
       "checks": [
         "Separate dark peat, rock and living patches including their wet ground transitions",
@@ -1273,7 +1278,7 @@
       ],
       "evidence_gaps": [
         "The close path photo is from higher on the hill and has no exact pose",
-        "Local water table, exposed peat areas and individual boardwalk sections are unresolved"
+        "The 100 m Irish Peat Soils Map distinguishes the two blanket peat classes. Local water table, individual exposed peat patches and boardwalk sections are unresolved"
       ],
       "walk": "Connemara-Footpath"
     },
