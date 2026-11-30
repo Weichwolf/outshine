@@ -49,6 +49,7 @@ DETAIL_SCALES = {
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
     "sidewalk concrete": (2.67, 33.2, 0.012),
     "vault brick": (2.56, 23.0, 0.007),
+    "limestone ashlar": (3.60, 23.0, 0.006),
     BED_MATERIAL: (0.81, 17.9, 0.009),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
     "terrazzo": (1.28, 17.0, 0.004),
@@ -97,7 +98,8 @@ SURFACE_DETAIL = {
     "paving": "stone",
     "non-slip steel plate": "non-slip steel plate",
     "bridge deck": "concrete",
-    "bridge limestone": "concrete",
+    "bridge limestone": "limestone ashlar",
+    "balustrade limestone": "concrete",
     "retaining wall": "concrete",
     "arch sandstone": SANDSTONE_DETAIL,
     "vault brick": "vault brick",
@@ -249,7 +251,7 @@ def regional_canopy(rng):
     return tint, roughness, height, macro
 
 
-def masonry_bond(rng, grain, rows_per_tile, columns_per_tile):
+def masonry_bond(rng, grain, rows_per_tile, columns_per_tile, *, joint_scale=1.0):
     y, x = np.indices((SIZE, SIZE), dtype=np.float32)
     y *= rows_per_tile / SIZE
     x *= columns_per_tile / SIZE
@@ -259,7 +261,7 @@ def masonry_bond(rng, grain, rows_per_tile, columns_per_tile):
     x += 0.5 * (rows & 1) + row_shift[rows] + 0.055 * noise(rng, 9)
     ix, iy = np.floor(x).astype(int), np.floor(y).astype(int)
     edge = np.minimum.reduce([x - ix, y - iy, 1 - x + ix, 1 - y + iy])
-    face = np.clip((edge - 0.025) / 0.05, 0, 1)
+    face = np.clip((edge - 0.025 * joint_scale) / (0.05 * joint_scale), 0, 1)
     stones = rng.uniform(-1, 1, (rows_per_tile, columns_per_tile))[
         iy % rows_per_tile, ix % columns_per_tile
     ]
@@ -472,6 +474,7 @@ def ground_detail(name):
         "tactile pavers",
         "vault brick",
         "non-slip steel plate",
+        "limestone ashlar",
     ).index(name)
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
@@ -495,6 +498,10 @@ def ground_detail(name):
         tint, roughness, height = masonry_bond(rng, fine, 20, 12)
     elif name == "vault brick":
         tint, roughness, height = masonry_bond(rng, fine, 32, 12)
+    elif name == "limestone ashlar":
+        tint, roughness, height = masonry_bond(rng, fine, 8, 4, joint_scale=0.30)
+        tint = 0.38 + 0.62 * tint
+        height *= 0.70
     elif name == "non-slip steel plate":
         grit = np.clip(0.65 * fine + 0.35 * grain - 0.2, 0, 1.4)
         tint = 0.97 + 0.06 * grit + 0.027 * patches

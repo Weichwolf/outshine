@@ -377,6 +377,7 @@ class BridgeJunctionTest(unittest.TestCase):
             [
                 {
                     "osm_way": {"id": 7, "tags": {"man_made": "bridge"}},
+                    "stone_balustrade": True,
                     "stair_retrofit": {
                         "width_m": 1.25,
                         "risers_per_flight": 12,
@@ -428,6 +429,18 @@ class BridgeJunctionTest(unittest.TestCase):
         self.assertFalse(np.isfinite(rail(centre)).any())
         self.assertTrue(np.isfinite(rail(centre + [0, -0.645])).all())
         self.assertTrue(np.isfinite(rail(centre + [0, 0.645])).all())
+
+        guard_points, guard_faces = map(np.asarray, retrofitted["balustrade limestone"])
+        projected = shapely.polygons(guard_points[guard_faces, :2])
+        guards = shapely.union_all(
+            projected[shapely.area(projected) > 1e-9], grid_size=1e-6
+        )
+        sides = shapely.get_parts(guards)
+        self.assertEqual(len(sides), 2)
+        self.assertTrue(guards.disjoint(plates))
+        for side in sides:
+            self.assertLess(side.bounds[0], -21.8)
+            self.assertGreater(side.bounds[2], 21.8)
 
         lane_y = centre[order[0], 1]
         self.assertFalse(np.isfinite(tread([[-23, lane_y]])[0]))

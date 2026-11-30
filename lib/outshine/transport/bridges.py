@@ -46,6 +46,13 @@ from outshine.transport.stepped_bridge import (
     ramp_footprints,
     stepped_route,
 )
+from outshine.transport.stone_balustrades import (
+    BALUSTRADE_STONE,
+    CAP_BOTTOM_M,
+    CAP_TOP_M,
+    PLINTH_TOP_M,
+    stone_guard_runs,
+)
 from outshine.transport.water_span import (
     StairRampRetrofit,
     WaterSpan,
@@ -226,6 +233,38 @@ def _guard_runs(rails, span, steps):
             yield from pairwise(cuts)
 
 
+def _stone_edge_guards(meshes, outline, span, steps, access, water, pavement):
+    outline = shapely.orient_polygons(outline)
+    edges = list(
+        guard_segments(outline, span.direction, access, water, carriageway=pavement)
+    )
+    runs = stone_guard_runs(edges, outline, span, steps)
+    if not runs:
+        return False
+    frame = bridge_frame(span)
+    region = local_deck(outline, span, frame)
+    xmin, ymin, xmax, ymax = region.bounds
+    breaks = steps.anchors[(xmin < steps.anchors) & (steps.anchors < xmax)]
+    to_world = np.r_[frame.T.ravel(), span.origin]
+    sections = [
+        affine_transform(shapely.box(a, ymin - 1, b, ymax + 1), to_world)
+        for a, b in pairwise(np.r_[xmin - 1, breaks, xmax + 1])
+    ]
+    for band, vertices, faces in runs:
+        for section in sections:
+            for part in polygons(band.intersection(section)):
+                for rise, depth in (
+                    (PLINTH_TOP_M, 0.32),
+                    (CAP_TOP_M, CAP_TOP_M - CAP_BOTTOM_M),
+                ):
+                    top = lambda xy, lift=rise: (
+                        steps.elevation((xy - span.origin) @ span.direction) + lift
+                    )
+                    slab(meshes, BALUSTRADE_STONE, part, top, depth)
+        meshes.add(BALUSTRADE_STONE, vertices, faces)
+    return True
+
+
 def edge_guards(
     meshes,
     polygon,
@@ -356,6 +395,7 @@ class WaterCrossing:
     navigation: tuple[shapely.Geometry, float] | None = None
     stair_retrofit: StairRampRetrofit | None = None
     stone_faced_arch: bool = False
+    stone_balustrade: bool = False
 
     @property
     def requires_bank_fit(self):
@@ -689,6 +729,7 @@ def plan_water_crossings(
             navigation=navigation,
             stair_retrofit=profile.stair_retrofit if profile is not None else None,
             stone_faced_arch=profile.stone_faced_arch if profile is not None else False,
+            stone_balustrade=profile.stone_balustrade if profile is not None else False,
             walk_surfaces=_sidewalk_surfaces(
                 footprint, span, paved, sidewalks[level], endpoints["pedestrian"]
             )
@@ -972,18 +1013,26 @@ def draw_water_crossings(
             )
             if limits is not None:
                 guard_outline = guard_outline.intersection(limits)
-        edge_guards(
-            meshes,
-            guard_outline,
-            span,
-            access,
-            water=water if crossing.cantilever is None else None,
-            carriageway=pavement,
-            steps=crossing.steps,
-            all_edges=limits is not None,
-            join_corners=crossing.axis is not None,
-            side_mounted=side_truss,
+        stone_guards = (
+            crossing.stone_balustrade
+            and crossing.steps is not None
+            and _stone_edge_guards(
+                meshes, guard_outline, span, crossing.steps, access, water, pavement
+            )
         )
+        if not stone_guards:
+            edge_guards(
+                meshes,
+                guard_outline,
+                span,
+                access,
+                water=water if crossing.cantilever is None else None,
+                carriageway=pavement,
+                steps=crossing.steps,
+                all_edges=limits is not None,
+                join_corners=crossing.axis is not None,
+                side_mounted=side_truss,
+            )
         if crossing.steps is not None:
             covered[crossing.layer].append(footprint)
             continue
