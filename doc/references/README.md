@@ -431,6 +431,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [GSI Bedrock Geology](https://data.gov.ie/dataset/bedrock-geology-1100000-ireland-roi-itm) ·
   [Connemara National Park](https://www.nationalparks.ie/connemara/nature-conservation/)
 
+- **Steineichen-Dehesa bei Lácara**. Die Waldkarte für Extremadura
+  beschreibt Kronendeckung, dominante Baumarten und die Strauch- und
+  Krautdeckung je Bestand. Sie dient als Referenz für die Dichte offener
+  Eichenbestände und ihren Übergang zur Weide. Das datierte Ortsfoto zeigt
+  Kronenform, tiefen Astansatz und den fließenden Übergang vom körnigen
+  Wegbelag zu Gras und offenem Boden.
+  [Waldkarte, MITECO](https://services1.arcgis.com/nCKYwcSONQTkPA4K/ArcGIS/rest/services/Mapa_Forestal_de_Extremadura/FeatureServer) ·
+  [Ortsfoto vom 16. Februar 2018](https://commons.wikimedia.org/wiki/File:Camino_por_la_dehesa_que_lleva_al_dolmen_de_L%C3%A1cara_%28Extremadura%2C_Espa%C3%B1a%29.jpg)
+
 - **Kalkrasen, Zwergsträucher und Schutt an der Nordkette**. Die
   Innsbrucker Feldaufnahme beschreibt Höhenstufen, Wuchshöhen und
   kleinräumige Deckung von Latsche und Bewimperter Alpenrose. Krainer und
