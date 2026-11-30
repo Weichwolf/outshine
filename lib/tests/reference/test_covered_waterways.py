@@ -59,6 +59,12 @@ class CoveredWaterwayTest(unittest.TestCase):
         self.assertEqual(crossing(before, bore).covered_waterways, ())
         self.assertEqual(crossing(before, ambiguous, bore, after).covered_waterways, ())
 
+    def test_skips_an_open_reach_wholly_inside_the_carriageway(self):
+        before = stream((-1, 0), (0, 0))
+        bore = stream((0, 0), (3, 0), brunnel="tunnel", id=7)
+        after = stream((3, 0), (19, 0))
+        self.assertEqual(crossing(before, bore, after).covered_waterways, ())
+
     def test_steep_chute_preserves_clearance_inclined_with_the_hillside(self):
         before = stream((-18, 0), (-3, 0))
         bore = stream((-3, 0), (3, 0), brunnel="tunnel", id=7)

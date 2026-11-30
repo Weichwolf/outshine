@@ -50,7 +50,12 @@ def _mapped_crossings(features):
         if kind not in {"stream", "ditch", "drain"}:
             continue
         for line in shapely.get_parts(shapely.set_precision(geometry, 1e-6)):
-            if line.geom_type != "LineString" or not line.is_simple or line.is_ring:
+            if (
+                line.geom_type != "LineString"
+                or line.is_empty
+                or not line.is_simple
+                or line.is_ring
+            ):
                 continue
             if tags.get("brunnel") == "tunnel":
                 covered[line] = kind, tags
@@ -64,12 +69,12 @@ def _mapped_crossings(features):
 
 
 def _lead(axis, roads, free, extent_m):
-    for point in shapely.get_parts(axis.intersection(free)):
-        if point.geom_type != "LineString":
+    for reach in shapely.get_parts(axis.intersection(free)):
+        if reach.geom_type != "LineString" or reach.length < WIDTH_M:
             continue
         first, last = [
             axis.project(shapely.Point(xy))
-            for xy in (point.coords[0], point.coords[-1])
+            for xy in (reach.coords[0], reach.coords[-1])
         ]
         enter, leave = sorted((first, last))
         if enter > extent_m or leave - enter < WIDTH_M:

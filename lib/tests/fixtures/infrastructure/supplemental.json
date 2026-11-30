@@ -139,6 +139,31 @@
         "connect the covered reach to both mapped open reaches",
         "retain a plausible steep outlet and terrain contact without an exposed floating bore"
       ]
+    },
+    {
+      "id": "sa-serra-rio-rastro-second-covered-stream",
+      "split": "development",
+      "family": "covered-waterway",
+      "at": [-28.39921977785707, -49.55001622438431],
+      "radius_m": 48,
+      "tiles": ["12/1484/2385", "14/5936/9540", "14/5937/9540"],
+      "evidence": [
+        ["14/5936/9540", "waterway", 9328902362, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/5936/9540", "waterway", 9328902722, {"class": "stream"}],
+        ["14/5936/9540", "waterway", 9328902372, {"class": "stream"}],
+        ["14/5936/9540", "waterway", 9328902342, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/5936/9540", "transportation", 4183877670, {"class": "primary", "surface": "paved"}]
+      ],
+      "views_enu": [
+        {"xy_m": [2.3641, -9.9178], "look_xy": [0.3481, -5.8388], "eye_m": 1.7, "pitch": -54.193},
+        {"xy_m": [-2.4813, 9.3301], "look_xy": [-0.2628, 3.6608], "eye_m": 1.7, "pitch": 7.183}
+      ],
+      "utc": "2026-11-22T15:00:00+00:00",
+      "checks": [
+        "fit both nearby mapped chutes without altering road elevations or cutting the carriageway",
+        "retain the normal opening through both inclined bores",
+        "skip a clipped open reach with no space outside the road"
+      ]
     }
   ]
 }
