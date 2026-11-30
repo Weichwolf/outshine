@@ -47,6 +47,11 @@ class MasonryVault:
     shell: tuple[tuple[str, Mesh], ...]
 
     @property
+    def abutments(self):
+        rows = self.roof.vertices.reshape(2, -1, 3)
+        return shapely.linestrings(rows[:, [0, -1], :2])
+
+    @property
     def openings(self):
         return shapely.union_all(
             [self.footprint, *(a.footprint for a in self.approaches)]
