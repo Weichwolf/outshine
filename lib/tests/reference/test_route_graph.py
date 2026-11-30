@@ -7,6 +7,10 @@ from outshine.transport.bridge_approaches import (
     mapped_bridge_feeders,
     mapped_bridge_ramps,
 )
+from outshine.transport.bridgehead_roads import (
+    lower_bridgehead_roads,
+    mapped_bridgehead_roads,
+)
 from outshine.transport.rail_routes import surface_rail_chains, surface_rail_lines
 from outshine.transport.rail_tunnel_context import extend_tunnel_graph
 from outshine.transport.route_graph import route_graph
@@ -16,6 +20,7 @@ from outshine.transport.source_attributes import (
     transport_attributes_by_id,
 )
 from outshine.transport.viaduct_tracks import canonical_viaduct_tracks
+from outshine.transport.water_span import WaterSpan
 
 WEST = (14, 8942, 5683)
 EAST = (14, 8943, 5683)
@@ -248,6 +253,59 @@ class RouteGraphTest(unittest.TestCase):
                 graph, project, mapped_approaches(graph, project), 3, outline
             )
         )
+
+    def test_opposite_ramps_trace_to_the_same_deck_cross_section(self):
+        road = ROAD | {"oneway": 1}
+        bridge = road | {"brunnel": "bridge", "layer": 1}
+        trunk = way(
+            5, [(7, 8), (9, 8), (15, 8)], ROAD | {"brunnel": "bridge", "layer": 1}
+        )
+        existing = (
+            way(1, [(1, 3), (4, 3)], road),
+            way(2, [(4, 13), (1, 13)], road),
+            way(3, [(4, 3), (7, 8)], bridge),
+            trunk,
+            way(6, [(6, 3), (6, 13)], ROAD),
+            way(7, [(6, 3), (6, 13)], bridge | {"layer": 2}),
+        )
+        project = lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
+
+        def head_for(exit_way):
+            graph = route_graph({WEST: layer(*existing, exit_way)})
+            main = next(path for path in graph.paths if path.source[1] == 5)
+            start, end = project(
+                *np.asarray(
+                    [geography(n.point) for n in (main.nodes[0], main.nodes[-1])]
+                ).T
+            )
+            length = np.linalg.norm(end - start)
+            span = WaterSpan(start, (end - start) / length, length, 0, 0)
+            return (
+                graph,
+                mapped_bridgehead_roads(
+                    graph,
+                    project,
+                    mapped_approaches(graph, project),
+                    span,
+                    1,
+                    length / 2,
+                    1,
+                    10,
+                ),
+                (start + end) / 2,
+            )
+
+        graph, (head,), seat = head_for(way(4, [(7, 8), (4, 13)], bridge))
+        self.assertEqual(head.entry.axis.coords[-1], head.trunk.axis.coords[0])
+        self.assertEqual(head.exit.axis.coords[-1], head.trunk.axis.coords[0])
+        self.assertEqual(len(head.trunk.axis.coords), 3)
+        np.testing.assert_allclose(head.trunk.axis.coords[-1], seat)
+        self.assertEqual(
+            [source[1] for source, _ in lower_bridgehead_roads(graph, project, head)],
+            [6],
+        )
+        _, heads, _ = head_for(way(4, [(4, 13), (7, 8)], bridge))
+        self.assertEqual(heads, ())
 
     def test_bridge_exit_through_a_fork_needs_one_traced_deck_connection(self):
         road = ROAD | {"oneway": 1}

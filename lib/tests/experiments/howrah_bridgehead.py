@@ -1,4 +1,4 @@
-"""Replay the western Howrah road openings from the pinned infrastructure corpus."""
+"""Replay the Howrah road openings from the pinned infrastructure corpus."""
 
 import argparse
 import json
@@ -9,6 +9,11 @@ import shapely
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import route_area
 from outshine.transport.bridge_junctions import patch_mesh
+from outshine.transport.bridgehead_roads import (
+    lower_bridgehead_roads,
+    mapped_bridgehead_roads,
+)
+from outshine.transport.bridges import plan_water_crossings
 from outshine.transport.road_bridge_networks import face_height, surface_overlay
 from outshine.transport.road_bridge_piers import fit_road_bridge_piers
 from outshine.transport.road_bridges import BridgeGround
@@ -46,9 +51,10 @@ def _pavement(area, anchors, ground, recipe):
     )
 
 
-def _upper_road(ground, recipe):
-    axes = tuple(map(shapely.LineString, recipe["upper_axes_local_m"]))
-    widths = recipe["upper_widths_m"]
+def _upper_road(ground, recipe, head, span):
+    roads = head.exit, head.entry, head.trunk
+    axes = tuple(road.axis for road in roads)
+    widths = tuple(road.width for road in roads)
     area = shapely.union_all(
         [route_area(axis, width) for axis, width in zip(axes, widths, strict=True)],
         grid_size=1e-6,
@@ -60,22 +66,18 @@ def _upper_road(ground, recipe):
     surface = _pavement(area, anchors, ground, recipe)
     vertices = surface.vertices.copy()
     seat = shapely.dwithin(shapely.points(vertices[:, :2]), anchors[-1], 2e-6)
-    vertices[seat, 2] = recipe["deck_seat_local_m"]
+    vertices[seat, 2] = span.height(vertices[seat, :2])
     return RoadSurface(
         Mesh(vertices, surface.triangles),
         axes,
         anchors,
-        np.full(len(axes), GRADE_LIMITS[recipe["upper_road_class"]]),
+        np.array([road.grade for road in roads]),
         recipe["ground_relief_m"],
     ), area
 
 
-def _lower_road(source, way_id, upper_area, ground, recipe):
-    (path,) = (p for p in source.road_bridge_graph.paths if p.source[1] == way_id)
-    xy = source.metric(*np.asarray([geography(node.point) for node in path.nodes]).T)
-    axis = shapely.LineString(xy)
-    tags = dict(path.attributes.tags) | {"class": path.attributes.kind}
-    width = carriageway_width(tags)
+def _lower_road(road, upper_area, ground, recipe):
+    axis, width = road.axis, road.width
     crossing = route_area(axis, width).intersection(upper_area)
     points = shapely.points(shapely.get_coordinates(axis.intersection(upper_area)))
     stations = shapely.line_locate_point(axis, points)
@@ -89,17 +91,16 @@ def _lower_road(source, way_id, upper_area, ground, recipe):
         surface,
         (axis,),
         anchors,
-        np.array([GRADE_LIMITS[tags["class"]]]),
+        np.array([road.grade]),
         recipe["ground_relief_m"],
     ), crossing
 
 
-def _cut_reservations(source, recipe):
-    replaced = set(recipe["lower_way_ids"])
+def _cut_reservations(source, replaced):
     for path in source.road_bridge_graph.paths:
         kind = path.attributes.kind
         if (
-            path.source[1] in replaced
+            path.source in replaced
             or path.attributes.domain[1] != 0
             or kind not in GRADE_LIMITS
         ):
@@ -112,11 +113,11 @@ def _cut_reservations(source, recipe):
     yield from (shape for layer, shape, _ in source.features if layer == "building")
 
 
-def fit_west_bridgehead(source_cache):
+def fit_bridgehead(source_cache, bank):
     catalog = json.loads((FIXTURES / "cases.json").read_text())
     fixture = json.loads((FIXTURES / "howrah-cantilever.json").read_text())
     (case,) = (case for case in catalog["cases"] if case["id"] in fixture["cases"])
-    recipe = fixture["west_crossing_fit"]
+    recipe = fixture["bridgehead_fit"]
     lat, lon = case["at"]
     pins = {
         row["url"]: row["sha256"]
@@ -135,12 +136,42 @@ def fit_west_bridgehead(source_cache):
     if any(pins.get(row["url"]) != row["sha256"] for row in source.receipts):
         raise ValueError("Howrah replay requires pinned source data")
     ground = BridgeGround(source, *source.road_terrain.grid(radius))
-    upper, area = _upper_road(ground, recipe)
+    extent = shapely.box(-radius, -radius, radius, radius)
+    water = shapely.union_all(
+        [shape for layer, shape, _ in source.features if layer == "water"]
+    )
+    (crossing,) = (
+        item
+        for item in plan_water_crossings(
+            source.features,
+            extent,
+            water,
+            source.covered_height,
+            profiles=source.water_bridge_profiles,
+        )
+        if item.cantilever is not None
+    )
+    span, design = crossing.span, crossing.cantilever
+    inner = (span.length - design.main_span_m) / 2 + recipe["deck_seat_inset_m"]
+    station, inward = (inner, 1) if bank == "east" else (span.length - inner, -1)
+    graph, project = source.road_bridge_graph, source.metric
+    (head,) = mapped_bridgehead_roads(
+        graph,
+        project,
+        source.road_bridge_context[0],
+        span,
+        crossing.layer,
+        station,
+        inward,
+        design.carriageway_m,
+    )
+    crossing_roads = tuple(lower_bridgehead_roads(graph, project, head))
+    lower_sources = {key for key, _ in crossing_roads}
+    if {key[1] for key in lower_sources} != set(recipe["expected_lower_way_ids"][bank]):
+        raise ValueError("pinned lower crossing inventory changed")
+    upper, area = _upper_road(ground, recipe, head, span)
     lower, openings = zip(
-        *(
-            _lower_road(source, key, area, ground, recipe)
-            for key in recipe["lower_way_ids"]
-        ),
+        *(_lower_road(road, area, ground, recipe) for _, road in crossing_roads),
         strict=True,
     )
     gap = recipe["road_clearance_m"] + recipe["clearance_reserve_m"] + SLAB_DEPTH
@@ -148,15 +179,15 @@ def fit_west_bridgehead(source_cache):
     roads = (upper, *lower)
     result = fit_stacked_road_profiles(roads, contacts, ground, source)
     if result is None:
-        raise ValueError("no feasible west bridgehead fit")
-    return result, roads, contacts, ground, source, recipe
+        raise ValueError(f"no feasible {bank} bridgehead fit")
+    return result, roads, contacts, ground, source, recipe, lower_sources
 
 
-def fit_west_ramps(source_cache):
-    surfaces, roads, openings, ground, source, recipe = fit_west_bridgehead(
-        source_cache
+def fit_ramps(source_cache, bank):
+    surfaces, roads, openings, ground, source, recipe, lower_sources = fit_bridgehead(
+        source_cache, bank
     )
-    protected = shapely.union_all(list(_cut_reservations(source, recipe)))
+    protected = shapely.union_all(list(_cut_reservations(source, lower_sources)))
     upper, *lower = surfaces
     cut = fit_road_cut(
         ground,
@@ -212,8 +243,9 @@ if __name__ == "__main__":
     parser.add_argument(
         "--source-cache", type=Path, default=Path("build/reference-sources")
     )
+    parser.add_argument("--bank", choices=("west", "east"), default="west")
     options = parser.parse_args()
-    surfaces, _, openings, cut, _, piers = fit_west_ramps(options.source_cache)
+    surfaces, _, openings, cut, _, piers = fit_ramps(options.source_cache, options.bank)
     print(
         f"Shared cut: {cut.footprint.area:.1f} m², {len(cut.soil.triangles)} soil faces"
     )
