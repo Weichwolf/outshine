@@ -8,6 +8,7 @@ from unittest.mock import patch
 from lib.tests.fixtures.vegetation.catalog import (
     CONTINENTS,
     load_holdout_anchors,
+    load_holdout_captures,
     load_sites,
     site_views,
 )
@@ -131,6 +132,7 @@ class VegetationCorpusTest(unittest.TestCase):
             "whc-1415": 6,
             "whc-155": 5,
             "whc-1432": 7,
+            "whc-289": 5,
             "whc-682": 4,
             "whc-798": 6,
             "whc-494": 2,
@@ -226,13 +228,15 @@ class VegetationCorpusTest(unittest.TestCase):
         self.assertLess(below["water_eye_offset_m"], 0)
         self.assertLess(bed["water_eye_offset_m"], below["water_eye_offset_m"])
 
-    def test_rocky_bed_holdout_replays_the_development_recipe_at_a_reserved_site(self):
-        site_id = "whc-289"
+    def test_otter_point_replay_preserves_the_development_recipe(self):
+        site_id = "mw-otter-point-replay"
         development = load_sites()
         self.assertNotIn(site_id, development)
-        expected = next(
-            site for site in load_holdout_anchors() if site["id"] == site_id
-        )
+        self.assertNotIn(site_id, {site["id"] for site in load_holdout_anchors()})
+        captures = load_holdout_captures()
+        expected = captures[site_id]
+        self.assertEqual(expected["independence"]["status"], "exposed")
+        self.assertEqual(captures["whc-289"]["independence"]["replaces"], site_id)
         with (
             patch("sys.argv", ["render_places", "--vegetation-holdout", site_id]),
             patch("lib.tests.render_places.render_scene") as render,

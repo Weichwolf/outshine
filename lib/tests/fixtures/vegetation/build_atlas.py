@@ -76,7 +76,7 @@ from rasterio.windows import Window
 from shapely.geometry import Polygon, box, shape
 
 from ..vienna.catalog import ROOT, load_catalog
-from .catalog import load_holdout_anchors, load_sites, site_views
+from .catalog import load_holdout_captures, load_sites, site_views
 
 RESOLVE = {
     "url": "https://storage.googleapis.com/teow2016/Ecoregions2017.zip",
@@ -1998,15 +1998,13 @@ def main():
         help="build every capture outside the pilot",
     )
     sites = load_sites()
-    holdouts = {
-        site["id"]: site for site in load_holdout_anchors() if "capture" in site
-    }
+    holdouts = load_holdout_captures()
     selection.add_argument("--site", action="append", choices=sites)
     selection.add_argument(
         "--holdout",
         action="append",
         choices=holdouts,
-        help="build atlas windows for independent captures",
+        help="build atlas windows for holdouts and archived replays",
     )
     args = parser.parse_args()
     pinned = json.loads(args.check_pins.read_text()) if args.check_pins else None

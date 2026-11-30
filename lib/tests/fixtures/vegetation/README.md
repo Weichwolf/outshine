@@ -36,12 +36,13 @@ remaining weather comparisons are tracked in [#2375](https://github.com/Weichwol
 coordinates are the World Heritage property reference points published by
 UNESCO. Captured entries provide solved camera poses, pinned source digests
 and dated visual evidence. Use the reserved sites for final
-evaluation. Exclude captures marked `independence.status: exposed` from the
-independent count and keep them available for replay. Qualify a comparable
-replacement from the same continent. The selected
+evaluation. If a capture informs recipe tuning, retain its verdict under the
+anchor's `replays` and qualify a comparable independent capture on the same
+continent. The selected
 coordinates and labels were adapted from the World Heritage List under
 CC BY-SA 4.0. The manifest lists the dataset and source record identifiers.
-The photo date can be a calendar month where the source gives month precision.
+The photo date can be a calendar month or year where the source gives only that
+precision.
 [UNESCO World Heritage List](https://data.unesco.org/explore/assets/whc001/)
 · [Data license](https://creativecommons.org/licenses/by-sa/4.0/)
 
@@ -256,6 +257,20 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.buil
 nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-holdout whc-1685 \
   --vegetation-atlas build/vegetation-atlas/holdout-tigrovaya --backend glsl
+```
+
+The Lake Malawi anchor uses Thumbi West at the surveyed Mitande strip. Otter
+Point remains available by its replay ID with the original inputs and verdict.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-289 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-thumbi-west-pins.json \
+  --output build/vegetation-atlas/holdout-thumbi-west
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-289 --vegetation-atlas build/vegetation-atlas/holdout-thumbi-west \
+  --backend glsl
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout mw-otter-point-replay --backend glsl
 ```
 
 The Calakmul, Skaftafell and Kinsakubaru holdouts share a separate atlas

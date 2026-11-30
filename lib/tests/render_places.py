@@ -7,7 +7,7 @@ from pathlib import Path
 
 from outshine.rendering.image import blender_run, gl_context, render_scene
 
-from .fixtures.vegetation.catalog import load_holdout_anchors, load_sites, site_views
+from .fixtures.vegetation.catalog import load_holdout_captures, load_sites, site_views
 from .fixtures.vienna.catalog import ROOT, available_views, load_catalog, selected_views
 from .fixtures.vienna.walk_reference import walk_keyframes
 from .fixtures.weather.catalog import load_sites as load_weather_sites
@@ -33,9 +33,7 @@ def vegetation_views(records, site_ids, catalog, atlas, *, walks):
 def main():
     config = load_catalog()
     sites = load_sites()
-    holdouts = {
-        site["id"]: site for site in load_holdout_anchors() if "capture" in site
-    }
+    holdouts = load_holdout_captures()
     weather_sites = load_weather_sites()
     parser = argparse.ArgumentParser(description=__doc__)
     selection = parser.add_mutually_exclusive_group()
@@ -52,7 +50,7 @@ def main():
         "--vegetation-holdout",
         action="append",
         choices=holdouts,
-        help="render the pinned views for an independent vegetation holdout",
+        help="render pinned views for a vegetation holdout or its archived replay",
     )
     selection.add_argument(
         "--weather-site",

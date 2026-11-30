@@ -714,44 +714,130 @@
       "partition": "holdout",
       "stratum": "Freshwater rocky shoreline and seasonally dry woodland",
       "name": "Lake Malawi National Park",
-      "countries": ["MW"],
+      "countries": [
+        "MW"
+      ],
       "latitude": -14.03333,
       "longitude": 34.88333,
       "source_id": "289",
-      "capture": "holdout/otter-point.json",
-      "views": ["OtterPoint-Rocky-Bed-Above", "OtterPoint-Rocky-Bed-Below", "OtterPoint-Rocky-Bed-Transition", "OtterPoint-Rocky-Bed-Transition-Exposed", "OtterPoint-Rock-Sand-Crossing"],
+      "capture": "holdout/thumbi-west.json",
+      "views": [
+        "ThumbiWest-MitandeShore",
+        "ThumbiWest-MitandeAbove",
+        "ThumbiWest-MitandeBelow",
+        "ThumbiWest-MappedFringe",
+        "ThumbiWest-MitandeBelowStep"
+      ],
       "reference_photos": [
         {
-          "date": "1989",
-          "url": "https://commons.wikimedia.org/wiki/File:Otter_Point,_Cape_Maclear_(Malawi).jpg",
-          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/80/Otter_Point%2C_Cape_Maclear_%28Malawi%29.jpg",
-          "sha256": "3cfd2fc6706e1eda674b7f685e4e4b62ae04354a0dae84a48bdff189bf537f0a",
-          "author": "Hans Hillewaert",
-          "license": "CC BY-SA 4.0",
-          "camera": {"latitude": -14.038769, "longitude": 34.824797},
-          "use": "Compare shoreline rock continuity, wooded upper slopes and visible shallows at Otter Point."
+          "date": "2010-07-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Mitande_Rocks_mbuna.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/61/Mitande_Rocks_mbuna.jpg",
+          "sha256": "af97bcb4e044e7ab544d688a1bcce53d5f2124ca552e904e7c277a03d2bad3ad",
+          "author": "Alexandra Tyers",
+          "license": "CC BY-SA 2.0",
+          "use": "Compare rounded and angular submerged blocks, the slope of the visible rocky bed, sunlit caustic bands and the loss of contrast through the water column. Fish are outside this capture."
         }
       ],
       "habitat_references": [
-        "https://doi.org/10.1242/jeb.051284",
-        "https://papaco.org/wp-content/uploads/2015/09/EOH-Lake-Malawi.pdf"
+        "https://whc.unesco.org/en/list/289/",
+        "https://ecosystems.psu.edu/research/labs/stauffer/publications/2010-present/territoriality.pdf/@@download/file/territoriality.pdf",
+        "https://malawicichlids.com/oliver_1984_dissertation.pdf",
+        "https://doi.org/10.1242/jeb.037671",
+        "https://www.youtube.com/watch?v=MFdz0CqpfZM&t=120s"
       ],
+      "habitat_observations": {
+        "source": "Makocho and Stauffer (2018), sections 3.1 and 3.5 and the Mitande substrate drawings",
+        "quadrat_center": {
+          "latitude": -14.0240666667,
+          "longitude": 34.823
+        },
+        "surveyed_strip_m": [
+          25,
+          5
+        ],
+        "surveyed_depth_m": [
+          0.5,
+          2.0
+        ],
+        "substrate": "A mixture of boulder sizes on a gentle slope, with sand and isolated macrophytes between rocky patches."
+      },
       "checks": [
-        "Replay the shallow pair to compare continuous bedrock, clasts and the fitted surface against the rocky shoreline.",
-        "Compare relative underwater attenuation and the rock-to-sand transition against the published rocky transect."
+        "Compare the mapped shore at land-eye height and the visibility of the shallow bed through the fitted water surface.",
+        "Replay the water-relative pair at the published survey coordinate, then move the submerged camera 3.5 m to check bed continuity and visible repeating caustics or material.",
+        "Compare the shallow mapped fringe with the dated Mitande boulder image and confirm the field-reported depth range against the inferred bed."
+      ],
+      "evidence_gaps": [
+        "The photographed rock field is identified as Mitande. The image gives no precise position, viewing direction, depth or lake stage. The scenario uses the photo clock as local time.",
+        "The published coordinates identify the survey site and give a depth range across the strip. The shallow shore control uses the nearby mapped shoreline rather than a known photo pose. The 2024 video provides regional context because its snorkel coordinate falls on the mapped land side.",
+        "The nominal underwater camera displacement is authored. The scenario uses the default bed, plant and optical settings. Model stage and bathymetry are inferred and have no surveyed datum match."
       ],
       "independence": {
-        "status": "exposed",
-        "reason": "The Otter Point comparison was used during work on continuous bedrock and depth-dependent light under #2359.",
-        "initial_assessment_url": "https://github.com/Weichwolf/outshine/pull/2389"
+        "status": "replacement",
+        "replaces": "mw-otter-point-replay"
       },
       "assessment": {
         "status": "open",
-        "summary": "The initial shallow replay had less continuous bedrock and lower clarity than the shore reference. This entry preserves the Otter Point comparisons after subsequent recipe work."
+        "summary": "The surveyed Mitande strip and mapped shore controls are pinned. Visual comparison is pending."
       },
-      "evidence_gaps": [
-        "The photograph has year precision and shows an above-water view from a different station. The underwater profile uses the published optical transect with inferred bathymetry and authored in-scatter amplitude.",
-        "The archived Otter Point replay preserves its verdict. A comparable independent African capture is required for final evaluation."
+      "replays": [
+        {
+          "id": "mw-otter-point-replay",
+          "continent": "Africa",
+          "partition": "replay",
+          "stratum": "Freshwater rocky shoreline and seasonally dry woodland",
+          "name": "Otter Point · Lake Malawi National Park",
+          "countries": [
+            "MW"
+          ],
+          "latitude": -14.03333,
+          "longitude": 34.88333,
+          "source_id": "289",
+          "capture": "holdout/otter-point.json",
+          "views": [
+            "OtterPoint-Rocky-Bed-Above",
+            "OtterPoint-Rocky-Bed-Below",
+            "OtterPoint-Rocky-Bed-Transition",
+            "OtterPoint-Rocky-Bed-Transition-Exposed",
+            "OtterPoint-Rock-Sand-Crossing"
+          ],
+          "reference_photos": [
+            {
+              "date": "1989",
+              "url": "https://commons.wikimedia.org/wiki/File:Otter_Point,_Cape_Maclear_(Malawi).jpg",
+              "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/80/Otter_Point%2C_Cape_Maclear_%28Malawi%29.jpg",
+              "sha256": "3cfd2fc6706e1eda674b7f685e4e4b62ae04354a0dae84a48bdff189bf537f0a",
+              "author": "Hans Hillewaert",
+              "license": "CC BY-SA 4.0",
+              "camera": {
+                "latitude": -14.038769,
+                "longitude": 34.824797
+              },
+              "use": "Compare shoreline rock continuity, wooded upper slopes and visible shallows at Otter Point."
+            }
+          ],
+          "habitat_references": [
+            "https://doi.org/10.1242/jeb.051284",
+            "https://papaco.org/wp-content/uploads/2015/09/EOH-Lake-Malawi.pdf"
+          ],
+          "checks": [
+            "Replay the shallow pair to compare continuous bedrock, clasts and the fitted surface against the rocky shoreline.",
+            "Compare relative underwater attenuation and the rock-to-sand transition against the published rocky transect."
+          ],
+          "independence": {
+            "status": "exposed",
+            "reason": "The Otter Point comparison was used during work on continuous bedrock and depth-dependent light under #2359.",
+            "initial_assessment_url": "https://github.com/Weichwolf/outshine/pull/2389"
+          },
+          "assessment": {
+            "status": "open",
+            "summary": "The initial shallow replay had less continuous bedrock and lower clarity than the shore reference. This entry preserves the Otter Point comparisons after subsequent recipe work."
+          },
+          "evidence_gaps": [
+            "The photograph has year precision and shows an above-water view from a different station. The underwater profile uses the published optical transect with inferred bathymetry and authored in-scatter amplitude.",
+            "This archived replay preserves the Otter Point verdict. The independent Lake Malawi capture uses a separate shoreline."
+          ]
+        }
       ]
     },
     {

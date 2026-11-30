@@ -1,0 +1,50 @@
+{
+  "seed": 2083,
+  "utc": "2010-07-20T09:26:34Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "thumbi-west-sources.json",
+  "places": [
+    {
+      "id": "ThumbiWest-MitandeShore",
+      "latitude": -14.023793809,
+      "longitude": 34.823182499,
+      "heading_deg": 210,
+      "pitch_deg": -15,
+      "support": "ground"
+    },
+    {
+      "id": "ThumbiWest-MitandeAbove",
+      "latitude": -14.0240666667,
+      "longitude": 34.823,
+      "heading_deg": 33,
+      "pitch_deg": -15,
+      "water_eye_offset_m": 0.62
+    },
+    {
+      "id": "ThumbiWest-MitandeBelow",
+      "latitude": -14.0240666667,
+      "longitude": 34.823,
+      "heading_deg": 33,
+      "pitch_deg": -33,
+      "water_eye_offset_m": -1.05
+    },
+    {
+      "id": "ThumbiWest-MappedFringe",
+      "latitude": -14.023869486,
+      "longitude": 34.823131883,
+      "heading_deg": 44,
+      "pitch_deg": -27,
+      "water_eye_offset_m": -0.45
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "ThumbiWest-MitandeBelowStep",
+      "origin": "ThumbiWest-MitandeBelow",
+      "offset_east_north_m": [2.94, -1.91]
+    }
+  ]
+}

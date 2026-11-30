@@ -41,6 +41,19 @@ def load_holdout_anchors():
     return read_site_records(HOLDOUTS)
 
 
+def load_holdout_captures():
+    records = [
+        capture
+        for site in load_holdout_anchors()
+        for capture in (site, *site.get("replays", ()))
+        if "capture" in capture
+    ]
+    captures = {site["id"]: site for site in records}
+    if len(captures) != len(records):
+        raise ValueError("duplicate vegetation holdout or replay ID")
+    return captures
+
+
 def site_views(site, vienna):
     config = vienna
     if "capture" in site:
