@@ -2,15 +2,18 @@
 
 from dataclasses import dataclass, replace
 from itertools import pairwise
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.ground_surface import ROAD_WIDTH, polygons, route_area
 from outshine.transport.bridge_approaches import DESIGN_TIE_IN_M, GroundRoadArm
 from outshine.transport.bridge_junctions import patch_mesh
+from outshine.transport.bridges import edge_girders, slab
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.transport.rail_parameters import BALLAST_DEPTH
 from outshine.transport.road_bridge_networks import (
@@ -37,6 +40,7 @@ from outshine.transport.viaducts import (
     SLAB_DEPTH,
     VEHICLE_CLEARANCE_M,
     Viaduct,
+    _draw_shore,
     carried_clearance,
 )
 
@@ -298,6 +302,82 @@ def _draft_feeder(source, upper, lower, group, vertices, quads):
         grades=grades,
         lower_routes=lower_routes,
     )
+
+
+def fit_water_bridge_feeders(source, crossings, vertices, quads, occupied):
+    discover = getattr(source, "road_bridge_feeders", None)
+    if discover is None:
+        return crossings, ()
+    revised = []
+    feeders = []
+    for crossing in crossings:
+        pavement = crossing.pavement
+        if (
+            crossing.outline_id is None
+            or crossing.steps is not None
+            or pavement.is_empty
+        ):
+            revised.append(crossing)
+            continue
+        span = crossing.span
+        deck = SimpleNamespace(
+            footprint=crossing.footprint,
+            outline_layer=crossing.layer,
+            height=span.height,
+            soffit=lambda xy, span=span, depth=crossing.thickness: (
+                span.height(xy) - depth
+            ),
+        )
+        for group in discover(crossing.layer, crossing.footprint, include_single=True):
+            if any(
+                any(layer != crossing.layer for layer, _ in road.owned_axes)
+                or road.axis.difference(crossing.footprint).length <= road.width
+                or road.axis.intersection(crossing.footprint).length >= road.width
+                for road in group
+            ):
+                continue
+            feeder = _draft_feeder(source, deck, None, group, vertices, quads)
+            if feeder is None or feeder.footprint.intersection(occupied).area > 1e-6:
+                continue
+            mouth = feeder.joins[-1]
+            if mouth.intersection(pavement.buffer(2e-6)).length < 0.8 * mouth.length:
+                continue
+            pavement = pavement.union(
+                mouth.buffer(max(road.width for road in group) / 2, cap_style="flat")
+                .intersection(crossing.footprint)
+                .difference(shapely.union_all(crossing.path_areas))
+            )
+            occupied = occupied.union(feeder.footprint)
+            feeders.append(feeder)
+        revised.append(
+            replace(crossing, pavement=pavement)
+            if pavement is not crossing.pavement
+            else crossing
+        )
+    return revised, _separate_feeder_supports(feeders)
+
+
+def draw_water_bridge_feeder(meshes, feeder, height, extent):
+    def add(material, vertices, faces):
+        xyz, triangles = crop_triangles(vertices, np.asarray(faces), extent.bounds)
+        if len(triangles):
+            meshes.add(material, xyz, triangles)
+
+    if not extent.intersects(feeder.footprint):
+        return
+    local = SimpleNamespace(add=add)
+    _draw_shore(local, feeder, feeder.pavement, shapely.Polygon())
+    edge_girders(
+        local,
+        shapely.orient_polygons(feeder.footprint),
+        SimpleNamespace(height=feeder.heights),
+        (*feeder.joins, feeder.earthworks),
+    )
+    for point, column in feeder.supports:
+        if extent.intersects(column):
+            depth = float((feeder.soffit(point[None]) - height(point[None]))[0])
+            if depth > 0:
+                slab(local, "bridge deck", column, feeder.soffit, depth + 0.23)
 
 
 def _rail_heads(feeder, formations):

@@ -164,8 +164,10 @@ from outshine.transport.road_tunnels import draw_terrain_tunnel, plan_road_tunne
 from outshine.transport.route_class import route_class
 from outshine.transport.stacked_bridge_approaches import stacked_approach_clearances
 from outshine.transport.stacked_bridge_feeders import (
+    draw_water_bridge_feeder,
     fit_feeders_over_rails,
     fit_stacked_bridges,
+    fit_water_bridge_feeders,
 )
 from outshine.transport.stair_branches import local_stair_branches
 from outshine.transport.stair_guards import draw_stair_guards
@@ -210,6 +212,7 @@ class Meshes(dict):
     road_bridges = ()
     bridge_networks = ()
     water_bridgeheads = ()
+    water_bridge_feeders = ()
     road_crossing_gaps = ()
     viaduct_stairs = ()
     ramp_rail_conflicts = ()
@@ -890,6 +893,19 @@ def ground_surfaces(
         if len(supported) == len(original):
             break
         original = supported
+    if getattr(source, "road_bridge_feeders", None) is not None and crossings:
+        crossings, meshes.water_bridge_feeders = fit_water_bridge_feeders(
+            source,
+            crossings,
+            vertices,
+            quads,
+            shapely.union_all(
+                [
+                    *(body.footprint for body in water_plan),
+                    *(deck.footprint for deck in (*crossings, *viaducts)),
+                ]
+            ),
+        )
     junctions.extend(
         clip_bank_junctions(
             (apron for deck in meshes.bridge_networks for apron in deck.aprons), extent
@@ -1562,6 +1578,7 @@ def ground_surfaces(
         [
             *(bridge.earthworks for bridge in meshes.bridge_networks),
             *(approach.earthworks for approach in bridge_approaches),
+            *(feeder.earthworks for feeder in meshes.water_bridge_feeders),
         ]
     )
     if any(
@@ -2536,6 +2553,10 @@ def assemble(
     )
     for head in meshes.water_bridgeheads:
         draw_bridgehead(meshes, head, extent)
+    for feeder in meshes.water_bridge_feeders:
+        draw_water_bridge_feeder(meshes, feeder, grade, extent)
+        previous = bridges.get(feeder.source_layer, shapely.Polygon())
+        bridges[feeder.source_layer] = previous.union(feeder.footprint)
     lower_decks = {
         deck.footprint: deck
         for deck in viaducts
@@ -2701,6 +2722,10 @@ def assemble(
     road_levels = (
         *((deck.layer, deck.pavement) for deck in crossings),
         *((deck.outline_layer, deck.pavement) for deck in viaducts),
+        *(
+            (feeder.source_layer, feeder.pavement)
+            for feeder in meshes.water_bridge_feeders
+        ),
         *(
             (deck.outline_layer, deck.footprint)
             for deck in (*meshes.road_bridges, *meshes.bridge_networks)

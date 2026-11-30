@@ -7,6 +7,7 @@ import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import lattice
 from outshine.transport.balanced_cantilever import PAINTED_STEEL, BalancedCantilever
+from outshine.transport.bridge_approaches import BridgeApproach, BridgeFeeder
 from outshine.transport.bridge_junctions import deck_bank_contacts
 from outshine.transport.bridges import (
     STAIR_SOFFIT_THICKNESS,
@@ -779,6 +780,51 @@ class BridgeJunctionTest(unittest.TestCase):
         self.assertTrue(np.isfinite(result).all())
         self.assertLessEqual(np.max(abs(np.diff(result))) / 0.1, 0.08501)
         self.assertAlmostEqual(elevation([[26, 5]])[0], 1.8)
+
+    def test_carriageway_continues_from_water_bridge_to_its_mapped_ground_exit(self):
+        water = box(-15, -80, 10, 80)
+        deck = box(-20, -7, 20, 7)
+        elevated = LineString([(-20, 0), (18, 0), (122, 0)])
+        lower = LineString([(56, -30), (56, 30)])
+        tail = LineString([(122, 0), (181, 0)])
+        road = {"class": "trunk", "oneway": 1}
+        minor = {"class": "minor"}
+        bridge = road | {"brunnel": "bridge", "layer": 2}
+        span = WaterSpan(np.array([-20, 0]), np.array([1, 0]), 40, 7, 0)
+        crossing = WaterCrossing(deck, span, box(-20, -3.5, 20, 3.5), 2, outline_id=72)
+        branch = BridgeFeeder(
+            axis=LineString([(122, 0), (18, 0)]),
+            width=7,
+            grade=0.085,
+            ground=BridgeApproach(np.asarray(tail.coords), entry=False, exit=True),
+            owned_axes=((2, elevated),),
+            outbound=True,
+        )
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            road_bridge_context=({}, [(lower, minor), (tail, road)]),
+            road_bridge_feeders=lambda layer, outline, *, include_single: ((branch,),),
+            features=[
+                ("transportation", elevated, bridge),
+                ("transportation", lower, minor),
+                ("transportation", tail, road),
+            ],
+        )
+        model = assemble(
+            source, 180, crossings=[crossing], water_plan=[WaterBody(water, 0)]
+        )
+        at = indexed_surface_elevations(model["road"])
+        for y in (-3.3, 0, 3.3):
+            locations = np.c_[np.linspace(18, 180, 1621), np.full(1621, y)]
+            profile = at(locations)
+            self.assertTrue(np.isfinite(profile).all())
+            self.assertLessEqual(abs(np.diff(profile)).max() / 0.1, 0.08501)
+            self.assertGreater(at([[56, y]])[0], 5)
+        np.testing.assert_allclose(at([[56, -7], [56, 7]]), 0)
 
     def test_primary_bridge_joins_two_source_fragments_to_both_banks(self):
         water = box(-13, -70, 13, 70)

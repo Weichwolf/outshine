@@ -174,7 +174,11 @@ charted shipping clearance fixes the minimum elevation of the center bay.
 The profile, visible bearing dimensions and member sizes are recipe
 assumptions. Fit each mapped northern carriageway to its ground mouth. The
 southern carriageways continue on the same elevated layer beyond the
-historic outline. Their continuation and the detailed lane layout remain open.
+historic outline. The directed graph traces two incoming branches and one
+outgoing branch to separate ground contacts. Fit the continuation to the
+historic deck and the ground ties, leaving lower corridors open. The
+development crop includes the entire road continuation. The southern shared
+paths and detailed lane layout remain open.
 
 [`venice-papadopoli.json`](venice-papadopoli.json) supplies `water_bridge_profiles`
 to `render_png` for the Piazzale Roma stair bridge. The Iuav atlas records 12
