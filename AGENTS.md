@@ -72,8 +72,8 @@ Zusammenspiel, Bewegung und Fernwirkung.
   `hostname/issueid_issuename`. Kleine vollständige Fortschritte committen
   und pushen. PRs nach eigener Prüfung selbst nach `master` integrieren.
 - Ich halte die Anwendung ortsunabhängig und verifiziere Änderungen auf dem
-  üblichen Produktpfad. Ich prüfe relevante Tests und Lint. Build und Lint
-  laufen mit `nice -n 10`, Messungen ohne konkurrierende Last.
+  üblichen Produktpfad. Ich prüfe relevante Tests und Lint. Python, Blender,
+  Builds und Lint laufen mit `nice -n 10`, Messungen ohne konkurrierende Last.
 - Ich halte Dokumentation und Code kompakt. Builds und Bilder liegen unter
   `build/`, Logs und temporäre Versuche im System-Tempverzeichnis. Ich halte
   rund 30 % der SSD frei.
