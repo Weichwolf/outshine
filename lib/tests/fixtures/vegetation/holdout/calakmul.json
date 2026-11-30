@@ -1,0 +1,37 @@
+{
+  "seed": 2083,
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2026-02-12T16:02:20Z",
+  "places": [
+    {
+      "id": "Calakmul-LimestonePath",
+      "latitude": 18.10547355,
+      "longitude": -89.81016367,
+      "heading_deg": 286,
+      "pitch_deg": -8,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Calakmul-ForestEdge",
+      "latitude": 18.10543656,
+      "longitude": -89.81008041,
+      "heading_deg": 105,
+      "pitch_deg": 0,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Calakmul-ForestWalk": {
+      "origin": "Calakmul-LimestonePath",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  },
+  "source_pins": "calakmul-sources.json"
+}

@@ -493,7 +493,58 @@
         "The lake comparison uses shore references and has no synchronized gauge level, bathymetry or submerged vegetation observations."
       ]
     },
-    {"id": "whc-1574", "continent": "Asia", "partition": "holdout", "stratum": "Subtropical evergreen island forest", "name": "Amami-Oshima Island, Tokunoshima Island, Northern part of Okinawa Island, and Iriomote Island", "countries": ["JP"], "latitude": 26.991385555580003, "longitude": 127.8607716666, "source_id": "1574"},
+    {
+      "id": "whc-1574",
+      "continent": "Asia",
+      "partition": "holdout",
+      "stratum": "Subtropical evergreen island forest",
+      "name": "Amami-Oshima Island, Tokunoshima Island, Northern part of Okinawa Island, and Iriomote Island",
+      "countries": [
+        "JP"
+      ],
+      "latitude": 26.991385555580003,
+      "longitude": 127.8607716666,
+      "source_id": "1574",
+      "capture": "holdout/kinsakubaru.json",
+      "views": [
+        "Kinsakubaru-FernVerge",
+        "Kinsakubaru-Canopy"
+      ],
+      "reference_photos": [
+        {
+          "date": "2007-09-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Kinsakubaru_wildwood.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/0b/Kinsakubaru_wildwood.jpg",
+          "sha256": "379bdfa51b2d40d77ae889c07b2a81922f9a109bddc6c420d8016ff8e4600f6a",
+          "use": "Navian, public domain. Compare tree fern crowns, wet gravel and the layered verge of a track in Kinsakubaru."
+        },
+        {
+          "date": "2021-06-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Primeval_forest_in_Amami_Oshima.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4b/Primeval_forest_in_Amami_Oshima.jpg",
+          "sha256": "2f0873fd9a9e0be30731b7799361cd572a690dd8e5765988c6621b8f75b9b5f9",
+          "use": "Indiana jo, CC BY-SA 4.0. Same-island reference for evergreen crown continuity on hillslopes."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1574/",
+        "https://www.mlit.go.jp/tagengo-db/en/R4-00424.html",
+        "https://www.kagoshima-kankou.com/for/attractions/10199"
+      ],
+      "checks": [
+        "Compare overhanging evergreen crowns, the tree fern layer and a gravel track with intermittently encroaching vegetation.",
+        "Inspect the shared forest structure from two directions on one mapped track."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The two backends reproduce the same sloping track. The solved road mesh has 38% and 50% crossfall across a 1.6 m section at the two cameras. The canopy is open over the track, the ground lacks the photo's coarse wet gravel, and the characteristic overhanging tree fern crowns are absent."
+      },
+      "evidence_gaps": [
+        "The dated track photograph gives no camera pose. The two pedestrian cameras use the mapped track nearest the official trail anchor, with estimated orientation, time and weather.",
+        "The snapshot represents the approach as a track without a surface tag. Its two cameras have solved road support. The footpath walk driver requires a mapped path.",
+        "The same-island canopy photo gives no confirmed Kinsakubaru location. The atlas supplies evergreen growth forms from the regional biome and uses WorldCover for forest extent. Local stem and fern inventories and gravel moisture measurements are unavailable."
+      ]
+    },
     {"id": "whc-1342", "continent": "Asia", "partition": "holdout", "stratum": "Tropical hill forest and open montane patches", "name": "Western Ghats", "countries": ["IN"], "latitude": 11.505961538466668, "longitude": 76.23650997150769, "source_id": "1342"},
     {"id": "whc-1685", "continent": "Asia", "partition": "holdout", "stratum": "Riparian woodland in an arid continental basin", "name": "Tugay forests of the Tigrovaya Balka Nature Reserve", "countries": ["TJ"], "latitude": 37.2047222222, "longitude": 68.3413888889, "source_id": "1685"},
     {
@@ -745,7 +796,58 @@
       ]
     },
     {"id": "whc-685", "continent": "Europe", "partition": "holdout", "stratum": "Mediterranean dune and wetland mosaic", "name": "Doñana National Park", "countries": ["ES"], "latitude": 36.9477, "longitude": -6.358861, "source_id": "685"},
-    {"id": "whc-1604", "continent": "Europe", "partition": "holdout", "stratum": "Bare volcanic soil and glacial pioneer cover", "name": "Vatnajökull National Park - Dynamic Nature of Fire and Ice", "countries": ["IS"], "latitude": 64.577363, "longitude": -16.8815404444, "source_id": "1604"},
+    {
+      "id": "whc-1604",
+      "continent": "Europe",
+      "partition": "holdout",
+      "stratum": "Bare volcanic soil and glacial pioneer cover",
+      "name": "Vatnajökull National Park - Dynamic Nature of Fire and Ice",
+      "countries": [
+        "IS"
+      ],
+      "latitude": 64.577363,
+      "longitude": -16.8815404444,
+      "source_id": "1604",
+      "capture": "holdout/skaftafell.json",
+      "views": [
+        "Skaftafell-GlacialForeland",
+        "Skaftafell-OlderMoraine"
+      ],
+      "walk": "Skaftafell-ForelandWalk",
+      "reference_photos": [
+        {
+          "date": "2008-08-31",
+          "url": "https://commons.wikimedia.org/wiki/File:Skaftafellsj%C3%B6kull.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a6/Skaftafellsj%C3%B6kull.JPG",
+          "sha256": "12efb424621388583f3a35ab00a8d4f0b8270d2c9ac2aad37e4b85ba342a1836",
+          "use": "Bromr, CC BY-SA 3.0. Ground-level comparison of gravel lanes, dark glacial sediment and patchy pioneers in the foreland."
+        },
+        {
+          "date": "2015-05-10",
+          "url": "https://commons.wikimedia.org/wiki/File:Skaftafell,_Iceland_-_20767361396.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a7/Skaftafell%2C_Iceland_-_20767361396.jpg",
+          "sha256": "cc3d86fb9b943d266ed44a8f7408ea3e24c0f02682d5e8f6caf841d44a2066bb",
+          "use": "Domenico Convertini, CC BY-SA 2.0. Telephoto comparison for mostly bare moraine, thin layers of debris and small meltwater pools."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1604/",
+        "https://www.vatnajokulsthjodgardur.is/en/areas/skaftafell/skaftafellsjokull-s1",
+        "https://www.vatnajokulsthjodgardur.is/en/areas/skaftafell"
+      ],
+      "checks": [
+        "Compare sparse low pioneers and grey gravel at two stages of the foreland along the S1 approach.",
+        "Inspect the contact between worn gravel and surrounding glacial sediment over a 7.2 m walk."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "Both renderers show a dark, sharply edged path across the bare foreland and continuous grass around the older moraine path. The references show a finer mosaic of gravel, exposed dark sediment and low plants. Reflected clouds are visible in the meltwater, while the imagery leaves the rendered water colour and ice extent unresolved."
+      },
+      "evidence_gaps": [
+        "The 2008 image has no precise camera pose. The 2015 geotag falls at the visitor centre away from the pictured moraine. The views follow the pinned S1 path near the foreland with estimated framing and sky.",
+        "WorldCover supplies moss and lichen cover at the foreland station and grass at the older surface. The local terrain uses zoom 12 Mapterhorn. Glacier outlines, seasonal snow and trail-scale relief for the photo dates are unresolved."
+      ]
+    },
     {"id": "whc-774", "continent": "Europe", "partition": "holdout", "stratum": "Boreal to alpine tundra transition", "name": "Laponian Area", "countries": ["SE"], "latitude": 67.33333, "longitude": 17.58333, "source_id": "774"},
     {
       "id": "whc-1179",
@@ -1334,7 +1436,71 @@
         "INEGI sheet H1201 gives the regional basalt, alluvium and aeolian units at 1:250,000. It does not resolve scoria depth, individual lava blocks or small sand pockets. Rut depths and actual vegetation density remain unmeasured."
       ]
     },
-    {"id": "whc-1061", "continent": "North America", "partition": "holdout", "stratum": "Seasonally dry tropical forest", "name": "Ancient Maya City and Protected Tropical Forests of Calakmul, Campeche", "countries": ["MX"], "latitude": 18.0530277778, "longitude": -89.7372833333, "source_id": "1061"},
+    {
+      "id": "whc-1061",
+      "continent": "North America",
+      "partition": "holdout",
+      "stratum": "Seasonally dry tropical forest",
+      "name": "Ancient Maya City and Protected Tropical Forests of Calakmul, Campeche",
+      "countries": [
+        "MX"
+      ],
+      "latitude": 18.0530277778,
+      "longitude": -89.7372833333,
+      "source_id": "1061",
+      "capture": "holdout/calakmul.json",
+      "views": [
+        "Calakmul-LimestonePath",
+        "Calakmul-ForestEdge"
+      ],
+      "walk": "Calakmul-ForestWalk",
+      "reference_photos": [
+        {
+          "date": "2006-11-09",
+          "url": "https://commons.wikimedia.org/wiki/File:Steps_in_the_jungle,_Calakmul.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/fd/Steps_in_the_jungle%2C_Calakmul.jpg",
+          "sha256": "607d1e4ae41480d836dbaa59d40cf926a51e09b83f8d1e156c0fc9ae9cfa7cf5",
+          "use": "CHeitz, CC BY 2.0. Compare slim pale trunks, leaf litter and intermittent low cover beside shaded stone steps."
+        },
+        {
+          "date": "2026-02-12",
+          "url": "https://commons.wikimedia.org/wiki/File:Calakmul_-_55462657809.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/24/Calakmul_-_55462657809.jpg",
+          "sha256": "1fda9ad9e7be44933daed930a48bf312a9a5ddbf49b09e55554d22cf48dcfef2",
+          "camera": {
+            "latitude": 18.104973,
+            "longitude": -89.810532
+          },
+          "use": "xiquinhosilva, CC BY 4.0. Compare live crowns around exposed weathered limestone in the winter dry season."
+        },
+        {
+          "date": "2026-02-12",
+          "url": "https://commons.wikimedia.org/wiki/File:Calakmul_-_55462603848.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/41/Calakmul_-_55462603848.jpg",
+          "sha256": "bb56f42817eb1ec614a7891c3b0abf2fcf20c1b5552cfb5566c42fb9db89bafd",
+          "camera": {
+            "latitude": 18.105362,
+            "longitude": -89.810195
+          },
+          "use": "xiquinhosilva, CC BY 4.0. Elevated canopy reference for mixed crown sizes and scattered dry-season color."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1061/"
+      ],
+      "checks": [
+        "Compare canopy layering, pale boles, dry leaf litter and exposed limestone around the mapped visitor path.",
+        "Inspect persistence of plant anchors and the worn path margin over a 7.2 m walk."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "Foreground stem positions read continuously across the walk in both renderers. The stems are thicker and darker than the pale, slender boles in the forest-floor reference. The margins carry leaves and understory, but the path surface is even and the exposed walls lack the weathered limestone blocks seen in the site photographs. GLSL gives deeper ground shadows than EEVEE."
+      },
+      "evidence_gaps": [
+        "The 2006 photo geotag falls several kilometres from the mapped visitor route. The 2026 photographs show an elevated platform and a ruin. The captures use pedestrian positions on the mapped path nearby, with estimated heading, field of view and clouds.",
+        "The source snapshot supplies path classes. The atlas uses tropical moist forest growth forms at both stations. The route surface, limestone exposure, seasonal litter and individual stems lack local measurements."
+      ]
+    },
     {"id": "whc-928", "continent": "North America", "partition": "holdout", "stratum": "Tropical dry forest and open volcanic ground", "name": "Area de Conservación Guanacaste", "countries": ["CR"], "latitude": 10.85, "longitude": -85.61666667, "source_id": "928"},
     {"id": "whc-889", "continent": "North America", "partition": "holdout", "stratum": "Dry tropical coastal karst and terraces", "name": "Desembarco del Granma National Park", "countries": ["CU"], "latitude": 19.88333, "longitude": -77.63333, "source_id": "889"},
     {

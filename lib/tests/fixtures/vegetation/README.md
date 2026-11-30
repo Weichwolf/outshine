@@ -44,8 +44,9 @@ The photo date can be a calendar month where the source gives month precision.
 [UNESCO World Heritage List](https://data.unesco.org/explore/assets/whc001/)
 · [Data license](https://creativecommons.org/licenses/by-sa/4.0/)
 
-Build the atlas for the thirty-two terrestrial and shore holdouts independently
-of the development atlas. Add `--fetch` when populating the source cache.
+Build the atlas for this group of 32 terrestrial and shore holdouts
+independently of the development atlas. Add `--fetch` when populating the
+source cache.
 
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
@@ -83,6 +84,21 @@ Add `--vegetation-walks` to render keyframes at the midpoint and end of each
 available pinned walk. The driver also renders the start if it differs from
 the origin camera. The route follows the solved path mesh and the keyframes
 reuse the same scene coordinates, inputs and camera orientation.
+
+The Calakmul, Skaftafell and Kinsakubaru holdouts share a separate atlas
+selection for seasonally dry tropical forest, glacial foreland and subtropical
+evergreen forest. Calakmul and Skaftafell include footpath walks. The mapped
+Kinsakubaru track provides two stationary pedestrian views.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-1061 --holdout whc-1604 --holdout whc-1574 \
+  --check-pins lib/tests/fixtures/vegetation/atlas-holdout-seasonality-pins.json \
+  --output build/vegetation-atlas/holdout-seasonality
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-1061 --vegetation-holdout whc-1604 --vegetation-holdout whc-1574 \
+  --vegetation-atlas build/vegetation-atlas/holdout-seasonality --vegetation-walks --backend glsl
+```
 
 The Lake Gunn east-shore pair uses the lake's solved water level and the
 inferred bed. The surface image and the mapped shoreline anchor the above-water
