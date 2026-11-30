@@ -200,6 +200,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   ([DOI](https://doi.org/10.1016/j.foreco.2016.05.018), [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/)) ·
   [USFS Silvics](https://research.fs.usda.gov/silvics/redwood)
 
+- **Kronenschichtung im Tieflandregenwald Borneos**. Milodowski et al. verbinden
+  Waldinventuren mit LiDAR. Die beiden Danum-Parzellen liefern Größenordnungen
+  für das obere Kronendach und die Blattdichte der unteren Schichten.
+  Outshine nutzt sie für Stammhöhen und Kronenschichten der prozeduralen
+  Tieflandformen. Die Studie beschreibt Bestände auf Parzellenebene.
+  [PDF](vegetation/botany/2021-milodowski-borneo-canopy-structure.pdf) ·
+  [Publikation](https://doi.org/10.1111/1365-2664.13895)
+
 - **Atlantische Mangroven am Gezeitenrand**. Die Habitatbeschreibung für
   Tampa Bay belegt den Gradient vom wasserwärts gelegenen Rotmangrovensaum
   zur höher stehenden Schwarzmangrove. Die Quellen unterscheiden seitliche

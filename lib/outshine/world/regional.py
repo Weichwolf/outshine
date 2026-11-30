@@ -759,6 +759,7 @@ def regional_meshes(
     crown_sites=None,
     stands=None,
     redcedar=None,
+    borneo=None,
 ):
     boundary = box(-radius, -radius, radius, radius).boundary
     align_seam = any(
@@ -840,6 +841,7 @@ def regional_meshes(
                                 tile.bounds,
                                 profile=profile,
                                 redcedar=redcedar,
+                                borneo=borneo,
                             )
                         )
             tile_products = []

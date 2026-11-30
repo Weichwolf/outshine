@@ -13,6 +13,12 @@ from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import SOIL_MATERIALS, at_grade_width, route_area
 from outshine.vegetation import PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
+from outshine.vegetation.borneo_trees import (
+    BORNEO_HEIGHTS,
+    BORNEO_TREE,
+    borneo_forms,
+    borneo_plan,
+)
 from outshine.vegetation.eastern_redcedar import (
     REDCEDAR,
     REDCEDAR_SPRAY_WIDTH_M,
@@ -60,6 +66,8 @@ def foliage_step(width_px, *, compound):
 
 
 def stand_plan(species, form):
+    if species == BORNEO_TREE:
+        return borneo_plan(form)
     data = files("outshine.vegetation").joinpath("data", f"stand-{species}.json")
     base = PlantPlan.from_recipe(json.loads(data.read_text()))
     stem, limbs, twigs = base.levels
@@ -255,7 +263,11 @@ def geometry(plant, step, *, has_stem, species):
     bark = f"{species} bark"
     oak = species == "oak"
     if has_stem:
-        part = template_stem(plan, oak=oak)
+        part = template_stem(
+            plan,
+            oak=oak,
+            buttresses=species == BORNEO_TREE and plan.levels[0].length >= BORNEO_HEIGHTS[2],
+        )
         meshes.add(bark, part["vertices"], part["faces"])
     if has_stem or conifer:
         for vertices, faces in scaffold_parts(plan, step, species):
@@ -392,6 +404,7 @@ def tree_batches(
     riverside=None,
     exclude=None,
     redcedar=None,
+    borneo=None,
     skylight=False,
 ):
     domain = habitat(source)
@@ -448,6 +461,12 @@ def tree_batches(
         if redcedar is not None
         else np.zeros(stand_count, dtype=bool)
     )
+    tropical = (
+        borneo(positions[:stand_count])
+        if borneo is not None
+        else np.zeros(stand_count, dtype=bool)
+    )
+    tropical_forms = borneo_forms(marks[:stand_count, 0], canopy)
     distances = (
         shapely.distance(shapely.points(positions), eye_route)
         if eye_route is not None
@@ -459,6 +478,8 @@ def tree_batches(
         managed = index >= stand_count
         if managed:
             species = "chestnut"
+        elif tropical[index]:
+            species = BORNEO_TREE
         elif cedars[index]:
             species = REDCEDAR
         elif conifers[index]:
@@ -466,7 +487,10 @@ def tree_batches(
         else:
             species = "oak" if family < 0.5 else "beech"
         conifer = species in ("spruce", REDCEDAR)
-        form = int(canopy[index]) if conifer else int(family * 4) % 2
+        if species == BORNEO_TREE:
+            form = int(tropical_forms[index])
+        else:
+            form = int(canopy[index]) if conifer else int(family * 4) % 2
         key = species, form
         if key not in plans:
             if managed:
@@ -500,6 +524,7 @@ def tree_batches(
                 scale,
                 oak=species == "oak",
                 seed=int(rotation * 2**32),
+                buttresses=species == BORNEO_TREE and form >= 2,
             )
             if conifer:
                 wood = stem["vertices"], stem["faces"]

@@ -797,7 +797,11 @@ class ReferenceScene:
             else None
         )
         self.maquis = sample is not None and sample.ecoregion_id == MEDITERRANEAN_WOODLANDS
-        self.borneo_forest = sample is not None and sample.botanical_region == "BOR"
+        self.borneo_forest = (
+            partial(borneo_understory.forest_evidence, self.open_cover)
+            if sample is not None and sample.botanical_region == "BOR"
+            else None
+        )
         self.marsh_month = (
             utc.month if sample is not None and sample.biome_id == MEDITERRANEAN_BIOME
             else None
@@ -1175,6 +1179,7 @@ class ReferenceScene:
             self.water_plan,
             crown_sites=crown_sites,
             redcedar=self.redcedar,
+            borneo=self.borneo_forest,
             seed=self.canopy_seed,
             local_shore=self.local.shore.protection,
             local_terrain=self.local.terrain_lattice,
@@ -1726,20 +1731,15 @@ class ReferenceScene:
                 else None
             )
             maquis = self.maquis_floor_exclusion if self.maquis else None
-            borneo = (
-                partial(borneo_understory.forest_evidence, self.open_cover)
-                if self.borneo_forest
-                else None
-            )
             yield from woodland_cover(
                 self.local["forest floor"],
                 self.source,
                 self.woodland_floor,
                 self.eye,
                 seed,
-                exclude=redwood or birch or summit or maquis or borneo,
+                exclude=redwood or birch or summit or maquis or self.borneo_forest,
             )
-            if borneo is not None:
+            if self.borneo_forest is not None:
                 yield from borneo_understory.understory_batches(
                     self.open_cover,
                     self.local["forest floor"],
@@ -1953,6 +1953,7 @@ class ReferenceScene:
             riverside=self.stands.riverside,
             exclude=self.woodland_exclusion,
             redcedar=self.redcedar,
+            borneo=self.borneo_forest,
             skylight=skylight,
         )
         if "forest floor" in self.local:

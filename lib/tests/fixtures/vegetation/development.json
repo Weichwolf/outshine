@@ -2668,7 +2668,8 @@
       "views": [
         "Danum-ForestTrail",
         "Danum-ForestTrailStep",
-        "Danum-Understory"
+        "Danum-Understory",
+        "Danum-Crown"
       ],
       "walk": "Danum-ForestWalk",
       "reference_photos": [
@@ -2689,6 +2690,15 @@
           "author": "Mike Prince",
           "license": "CC BY 2.0",
           "use": "Compare the irregular heights and separation of emergent crowns above the forest layer near the field centre."
+        },
+        {
+          "date": "2014-03-21",
+          "url": "https://commons.wikimedia.org/wiki/File:Dipterocarp_Forest_at_Danum_Valley_(13997697638).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Dipterocarp_Forest_at_Danum_Valley_%2813997697638%29.jpg",
+          "sha256": "debef44de089241095a845e6b7fd9da75b2f90a58a0394368dcfc71fe5c1e934",
+          "author": "Mike Prince",
+          "license": "CC BY 2.0",
+          "use": "Compare tall pale boles, uneven trunk ages, climbing plants and the light openings above the forest floor."
         }
       ],
       "habitat_references": [
@@ -2696,12 +2706,14 @@
         "https://pubmed.ncbi.nlm.nih.gov/11605620/",
         "https://www.nature.com/articles/s43247-022-00564-w",
         "https://www.verticalgardenpatrickblanc.com/patrick-blanc/portraits?page=23",
-        "https://www.verticalgardenpatrickblanc.com/node/25482?page=6"
+        "https://www.verticalgardenpatrickblanc.com/node/25482?page=6",
+        "https://doi.org/10.1111/1365-2664.13895"
       ],
       "checks": [
         "Compare low herb patches, broad sedge fans, and raised drooping leaves against the July 2022 Danum field photographs.",
         "Check full crown clearance on the fitted unpaved forest path and secure footing across the 7.2 m walk.",
-        "Compare the spread of broad-leaved forms and the low vegetation gaps from the trail and an oblique look into the forest floor."
+        "Compare the spread of broad-leaved forms and the low vegetation gaps from the trail and an oblique look into the forest floor.",
+        "Compare bole clearance, plate-like roots and tall upper crown layers against the interior forest photo and the regional forest inventory."
       ],
       "evidence_gaps": [
         "The photographs constrain forest structure and understory growth forms in the same named conservation area. The exact camera coordinates are unavailable. The fitted trail cameras use a mapped section of the field centre trail grid.",

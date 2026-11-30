@@ -179,3 +179,26 @@ class RegionalCanopyTest(unittest.TestCase):
         )
         self.assertEqual([kind for kind, _ in mixed], [("beech", 0), (REDCEDAR, 1)])
         np.testing.assert_array_equal(mixed[-1][1], products[0][1])
+        tropical = list(
+            rooted_crowns(
+                source,
+                receipt,
+                {},
+                forest,
+                700,
+                12,
+                stand,
+                (0, 0, 18, 20),
+                borneo=lambda xy: xy[:, 0] < 10,
+            )
+        )
+        self.assertEqual(
+            [kind for kind, _ in tropical], [("borneo broadleaf", 2), ("beech", 0)]
+        )
+        np.testing.assert_allclose(tropical[0][1], products[0][1])
+        _, meshes, _ = next(crown_batches(tropical))
+        trunk = meshes["borneo broadleaf bark"][0]
+        crown = meshes["foliage"][0]
+        self.assertGreater(trunk[:, 2].max(), 21)
+        self.assertLess(crown[:, 2].min(), trunk[:, 2].max())
+        self.assertGreater(crown[:, 2].max(), trunk[:, 2].max())

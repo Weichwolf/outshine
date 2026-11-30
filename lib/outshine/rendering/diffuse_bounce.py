@@ -42,7 +42,9 @@ RECEIVERS = (
 )
 WOODLAND_RECEIVERS = {"forest floor", "unpaved path", OPEN_SOIL_FOOTPATH, "meadow"}
 DECK_RECEIVERS = WOODLAND_RECEIVERS | {"bridge deck", "retaining wall"}
-WOODLAND_BARK = {"oak bark", "beech bark", "chestnut bark", "spruce bark"}
+WOODLAND_BARK = {
+    "oak bark", "beech bark", "chestnut bark", "spruce bark", "borneo broadleaf bark",
+}
 
 
 @dataclass(frozen=True)

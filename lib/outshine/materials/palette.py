@@ -80,6 +80,7 @@ SURFACES = {
     "bridge metal": ((0.085, 0.13, 0.115), 0.46),
     "oak bark": ((0.135, 0.098, 0.070), 0.91),
     "beech bark": ((0.158, 0.150, 0.131), 0.84),
+    "borneo broadleaf bark": ((0.246, 0.233, 0.203), 0.81),
     "eucalypt fibrous bark": ((0.169, 0.112, 0.077), 0.93),
     "eucalypt pale bark": ((0.435, 0.419, 0.377), 0.83),
     "woollybutt leaves": ((0.102, 0.198, 0.058), 0.72),

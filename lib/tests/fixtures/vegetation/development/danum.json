@@ -30,6 +30,14 @@
       "heading_deg": 235,
       "pitch_deg": -11,
       "support": "unpaved path"
+    },
+    {
+      "id": "Danum-Crown",
+      "latitude": 4.965441232284821,
+      "longitude": 117.79739046943172,
+      "heading_deg": 274,
+      "pitch_deg": 37,
+      "support": "unpaved path"
     }
   ],
   "walks": {

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.vegetation import PlantPlan
+from outshine.vegetation.borneo_trees import BORNEO_TREE
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.montane_trees import conifer_sites, needle_sprays, spruce_plan
 from outshine.vegetation.woodland import (
@@ -256,6 +257,30 @@ class WoodlandTest(unittest.TestCase):
         edges = np.sort(faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1)
         _, counts = np.unique(edges, axis=0, return_counts=True)
         np.testing.assert_array_equal(counts, 2)
+
+    def test_borneo_buttresses_reach_higher_and_follow_the_solved_ground(self):
+        plan = stand_plan(BORNEO_TREE, 3)
+        height = lambda xy: 0.14 * xy[:, 0] - 0.18 * xy[:, 1]
+        domain = shapely.box(-4, -4, 1.0, 4)
+        position = np.array([0, 0, -0.08])
+        stem = rooted_stem(
+            plan, domain, height, position, 0.41, 1.55, oak=False, buttresses=True,
+        )
+        vertices, faces = stem["vertices"], stem["faces"]
+        collar = vertices[faces[faces[:, 0] == len(vertices) - 2, 1]]
+        self.assertTrue(domain.covers(shapely.Polygon(collar[:, :2])))
+        np.testing.assert_allclose(collar[:, 2] - height(collar[:, :2]), -0.08, atol=1e-12)
+        self.assertGreater(np.linalg.norm(collar[:, :2], axis=1).max(), 1.0)
+        for buttresses in (True, False):
+            t, _, _, _, _, flare = stem_profile(
+                plan, 1.55, oak=False, grounded=True, seed=plan.seed,
+                buttresses=buttresses,
+            )
+            above = (t * plan.axis(()).length * 1.55) >= 1.0
+            if buttresses:
+                self.assertGreater(flare[above].max(), 0.25)
+            else:
+                self.assertLess(flare[above].max(), 0.05)
 
     def test_broadleaf_forks_share_one_closed_shell_and_retain_root_shape(self):
         from manifold3d import Error, Manifold, Mesh64
