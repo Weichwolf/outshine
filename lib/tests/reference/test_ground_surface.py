@@ -45,9 +45,12 @@ from outshine.terrain.native_tracks import (
     TYRE_OFFSET_M,
 )
 from outshine.terrain.open_trails import (
+    OBSERVED_GRAVEL_TRAIL,
     OPEN_SOIL_FOOTPATH,
     TRAIL_BLEND_TARGETS,
     TRAIL_TREAD_OFFSET_M,
+    gravel_trail_draws,
+    observed_gravel_trails,
     paired_trails,
 )
 from outshine.terrain.volcanic import (
@@ -67,6 +70,40 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_observed_gravel_fades_without_moving_the_solved_path(self):
+        source = SimpleNamespace(metric=lambda lon, lat: (lon, lat))
+        path_tags = {"class": "path", "surface": "unpaved"}
+        main = LineString([(-28, 0), (28, 0)])
+        neighbour = LineString([(-28, 4), (28, 4)])
+        trails = observed_gravel_trails(
+            source,
+            [(neighbour, path_tags), (main, path_tags)],
+            [{"latitude": 0.0, "longitude": 0.0, "reach_m": 20.0}],
+        )
+        self.assertEqual(len(trails), 1)
+        np.testing.assert_allclose(
+            trails[0].weight([(0, 0), (17, 0), (20, 0), (0, 4)]),
+            (1, 0.5, 0, 0),
+        )
+        points = np.array([[-25, -0.9], [25, -0.9], [25, 0.9], [-25, 0.9]])
+        points = np.column_stack((points, points[:, 0] * 0.05))
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        batches = list(gravel_trail_draws(points, faces, trails))
+        self.assertEqual(
+            {name for name, _, _ in batches}, {"unpaved path", OBSERVED_GRAVEL_TRAIL}
+        )
+        walk = np.column_stack((np.linspace(-24, 24, 49), np.zeros(49)))
+        np.testing.assert_allclose(
+            np.maximum.reduce(
+                [
+                    indexed_surface_elevations((vertices, triangles))(walk)
+                    for _, vertices, triangles in batches
+                ]
+            ),
+            indexed_surface_elevations((points, faces))(walk),
+            atol=1e-6,
+        )
+
     def test_recorded_wear_relief_preserves_path_width_and_crossing(self):
         axis = LineString([(-38, 0), (0, 0), (38, 0)])
         paved = LineString([(11, -30), (11, 30)])
@@ -910,6 +947,7 @@ class GroundSurfaceTest(unittest.TestCase):
             source=source,
             local=after,
             trail_blends={OPEN_SOIL_FOOTPATH: weights},
+            gravel_trails=(),
             soil_surfaces={},
             native_route=lambda name: (None, None),
             birch_atlas=None,
