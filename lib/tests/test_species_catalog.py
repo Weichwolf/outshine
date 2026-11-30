@@ -104,8 +104,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 72)
-        self.assertEqual(len(catalog.aliases), 78)
+        self.assertEqual(len(catalog.records), 74)
+        self.assertEqual(len(catalog.aliases), 81)
         self.assertEqual(
             catalog.aliases["Acacia tortilis"], catalog.aliases["Vachellia tortilis"]
         )
@@ -143,6 +143,9 @@ class SpeciesCatalogTests(unittest.TestCase):
             ("Quercus suber", "SPA"),
             ("Lavandula pedunculata", "SPA"),
             ("Retama sphaerocarpa", "SPA"),
+            ("Ficinia spiralis", "NZN"),
+            ("Spinifex sericeus", "NZN"),
+            ("Spinifex sericeus", "VIC"),
         ):
             self.assertIn(catalog.aliases[name], catalog.candidate_ids((region,)))
         self.assertNotIn(
@@ -151,6 +154,13 @@ class SpeciesCatalogTests(unittest.TestCase):
         self.assertEqual(
             catalog.aliases["Rhus trilobata"],
             catalog.aliases["Rhus aromatica var. aromatica"],
+        )
+        self.assertEqual(
+            catalog.aliases["Desmoschoenus spiralis"],
+            catalog.aliases["Ficinia spiralis"],
+        )
+        self.assertNotIn(
+            catalog.aliases["Ficinia spiralis"], catalog.candidate_ids(("VIC",))
         )
         pond_cypress = catalog.aliases["Taxodium ascendens"]
         self.assertEqual(
@@ -168,6 +178,8 @@ class SpeciesCatalogTests(unittest.TestCase):
             {
                 "Curatella americana": "curatella-americana-1",
                 "Davilla elliptica": "davilla-elliptica-1",
+                "Ficinia spiralis": "ficinia-spiralis-1",
+                "Spinifex sericeus": "spinifex-sericeus-1",
             },
         )
         self.assertEqual(catalog.document["source"]["license"], "CC-BY-3.0")

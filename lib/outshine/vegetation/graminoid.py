@@ -23,7 +23,14 @@ GRAMINOID_BLADE = Blade(
 
 
 def graminoid_tuft_mesh(
-    seed, blades=12, segments=8, *, length_m=(0.25, 0.48), width_m=(0.006, 0.012)
+    seed,
+    blades=12,
+    segments=8,
+    *,
+    length_m=(0.25, 0.48),
+    width_m=(0.006, 0.012),
+    lean_rad=(0.08, 0.4),
+    bend_rad=(0.6, 1.4),
 ):
     if (
         type(seed) is not int
@@ -40,13 +47,13 @@ def graminoid_tuft_mesh(
             GRAMINOID_BLADE,
             length=rng.uniform(*length_m),
             width=rng.uniform(*width_m),
-            bend=rng.uniform(0.6, 1.4),
+            bend=rng.uniform(*bend_rad),
             twist=rng.uniform(-0.2, 0.2),
         )
         mesh = blade.mesh(segments, across=1)
         # Uppercase intrinsic axes give world-Z azimuth after upright lean.
         frame = Rotation.from_euler(
-            "ZX", (rng.uniform(0, 2 * np.pi), np.pi / 2 - rng.uniform(0.08, 0.4))
+            "ZX", (rng.uniform(0, 2 * np.pi), np.pi / 2 - rng.uniform(*lean_rad))
         ).as_matrix()
         angle, radius = rng.uniform(0, 2 * np.pi), 0.06 * np.sqrt(rng.random())
         origin = np.array((radius * np.cos(angle), radius * np.sin(angle), -0.008))

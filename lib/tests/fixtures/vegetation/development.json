@@ -1035,7 +1035,9 @@
       "views": [
         "Karekare-Near",
         "Karekare-Stand",
-        "Karekare-OpenSand"
+        "Karekare-OpenSand",
+        "Karekare-DunePlants",
+        "Karekare-DunePlantsStep"
       ],
       "reference_photos": [
         {
@@ -1056,12 +1058,14 @@
       "checks": [
         "Distinguish dark dry sand, wet sand and patchy dune grass",
         "Keep bare shore, scrub and the mapped route visually distinct",
-        "Check close wind ripples on mapped sand at the virtual beach station"
+        "Check close wind ripples on mapped sand at the virtual beach station",
+        "Compare the silvery running Spinifex and upright golden pīngao, their dune contact and the bare and wet controls"
       ],
       "evidence_gaps": [
         "The 2010 photograph is from the same beach with unresolved tide and channel geometry",
         "Dune boundaries and sparse seedling cover may have moved since the photograph",
-        "The close sand view is a virtual station in mapped bare sand. The capture anchors have no local RESOLVE ecoregion cell."
+        "The close sand view is a virtual station in mapped bare sand. The capture anchors have no local RESOLVE ecoregion cell.",
+        "Auckland Council documents both species in the active dunes. Individual positions and relative cover in the render are inferred."
       ],
       "walk": "Karekare-Footpath"
     },

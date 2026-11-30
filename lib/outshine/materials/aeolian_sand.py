@@ -10,6 +10,7 @@ SAND_WHEEL_WEAR = "sand with flattened ripples"
 SAND_TRAIL_SHOULDER_M = 0.70
 WADI_VALLEY_SAND = "wadi valley sand"
 WADI_REGOLITH = "wadi sandstone regolith"
+COASTAL_IRONSAND = "coastal ironsand"
 SAND_PARENT_MATERIALS = ("ground", "regional soil", "sand", "bare rock", "scree")
 
 
@@ -76,7 +77,7 @@ SAND_PROFILES = {
         transition_m=3.6,
     ),
     "coastal-ironsand": SandProfile(
-        "coastal ironsand",
+        COASTAL_IRONSAND,
         "coastal ironsand tread",
         (0.105, 0.097, 0.083),
         (0.047, 0.044, 0.041),

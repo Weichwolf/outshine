@@ -574,6 +574,19 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Karekare Beach, 2010](https://commons.wikimedia.org/wiki/File:Karekare_Beach_in_2010.jpg) ·
   [Dickinson, Sigatoka](https://www.sciencedirect.com/science/article/pii/0037073868900316)
 
+- **Dünenpflanzen in Karekare**. Auckland Council belegt Kōwhangatara
+  und Pīngao für die aktiven Vordünen. Flora of New Zealand beschreibt
+  die kriechenden Ausläufer, schmalen Blätter und kugeligen weiblichen
+  Fruchtstände von Kōwhangatara. Die NZPCN-Beschreibung stützt die
+  aufrechten, im trockenen Zustand goldenen Blätter von Pīngao und
+  dessen Vorkommen auf bewegtem Sand. Outshine verwendet diese Angaben
+  für Wuchsformen und Standortwahl. Einzelpositionen und Dichte bleiben
+  aus Sand, Bewuchs und Uferverlauf abgeleitet.
+  [Auckland Council](https://www.tiakitamakimakaurau.nz/discover-tamaki-makaurau/learn-about-your-area/bfa-karekare-dunes/) ·
+  [Flora of New Zealand](https://www.nzflora.info/factsheet/taxon/Spinifex-sericeus.html) ·
+  [Spinifex-Fruchtzeit](https://www.nzpcn.org.nz/flora/species/spinifex-sericeus/) ·
+  [Pīngao, NZPCN](https://www.nzpcn.org.nz/flora/species/ficinia-spiralis/)
+
 - **Quarzsand und klares Wasser auf K’gari**. Queensland Parks
   beschreibt Boorangoora als hochliegenden Dünensee mit einer stauenden
   Schicht aus organischem Material und Sand. Die datierten Aufnahmen

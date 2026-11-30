@@ -31,6 +31,24 @@
       "offset_east_north_m": [-8.50499, 29.42063],
       "pitch_deg": -15,
       "support": "ground"
+    },
+    {
+      "id": "Karekare-DunePlants",
+      "origin": "Karekare-Stand",
+      "offset_east_north_m": [-10.0, 27.60],
+      "heading_deg": 211,
+      "pitch_deg": -23,
+      "vertical_fov_deg": 43,
+      "support": "ground"
+    },
+    {
+      "id": "Karekare-DunePlantsStep",
+      "origin": "Karekare-Stand",
+      "offset_east_north_m": [-9.315, 26.63],
+      "heading_deg": 211,
+      "pitch_deg": -23,
+      "vertical_fov_deg": 43,
+      "support": "ground"
     }
   ],
   "walks": {
