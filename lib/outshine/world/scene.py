@@ -1485,9 +1485,13 @@ class ReferenceScene:
             loose = shapely.intersects_xy(tracks.footprint, *centres.T)
             if loose.any():
                 visible, indices = track_draw_mesh(points, triangles[loose])
-                relief, _ = tracks.sand_surface(visible, self.source, self.canopy_seed)
+                visible, indices = tracks.refine_sand_draw(visible, indices, self.eye)
+                relief, wear = tracks.sand_surface(
+                    visible, self.source, self.canopy_seed
+                )
                 visible[:, 2] += relief
                 sand = self.sand.sand if self.sand else "sand"
+                self.substrate_blends[id(visible)] = wear
                 yield SAND_RUT_MATERIALS[sand], visible, indices
                 if loose.all():
                     return
@@ -1805,6 +1809,8 @@ class ReferenceScene:
         if name in MAQUIS_SURFACES.values() or name in MAQUIS_FLOORS.values():
             return self.substrate_blends[id(vertices)]
         if name in SAND_RUT_BASES:
+            if (wear := self.substrate_blends.get(id(vertices))) is not None:
+                return wear
             _, wear = self.local.sandy_tracks.sand_surface(
                 vertices, self.source, self.canopy_seed
             )

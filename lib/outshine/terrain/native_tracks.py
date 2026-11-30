@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.geometry.triangulation import split_edges
 from outshine.materials.aeolian_sand import mapped_sand
 from outshine.vegetation.plant_sites import patch_density
 
@@ -39,6 +40,9 @@ TYRE_CORE_M = 0.12
 TYRE_MARGIN_M = 0.38
 SAND_RIM_M = 0.26
 SAND_RUT_WIDTHS = (TYRE_CORE_M, 0.19, SAND_RIM_M, 0.32, TYRE_MARGIN_M)
+SAND_RUT_DRAW_REACH_M = 42.0
+SAND_RUT_DRAW_ACROSS_M = 0.09
+SAND_RUT_DRAW_ALONG_M = 0.48
 
 
 def sand_rut_cross_section(offset, width):
@@ -170,6 +174,42 @@ class NativeTracks:
         relief[close] = edge * (0.021 * rim * (1 - trough) - 0.052 * trough)
         wear[close] = edge * compacted
         return relief, wear
+
+    def refine_sand_draw(self, vertices, faces, eye):
+        """Resolve narrow rut features on the draw mesh close to the observer."""
+        reach = SAND_RUT_DRAW_REACH_M
+        east, north = eye[:2]
+        area = shapely.box(east - reach, north - reach, east + reach, north + reach)
+        tyres = self.tyres.intersection(area.buffer(TYRE_MARGIN_M))
+        if tyres.is_empty:
+            return vertices, faces
+        shapely.prepare(tyres)
+        for _ in range(5):
+            corners = vertices[faces, :2]
+            following = corners[:, [1, 2, 0]]
+            midpoints = (corners + following) * 0.5
+            radii = np.linalg.norm(following - corners, axis=2) * 0.5
+            active = (radii > SAND_RUT_DRAW_ACROSS_M * 0.5) & (
+                np.linalg.norm(midpoints - eye[:2], axis=2) < reach + radii
+            )
+            middle_distance = shapely.distance(tyres, shapely.points(midpoints[active]))
+            within_ruts = middle_distance < TYRE_MARGIN_M + radii[active]
+            active[active] = within_ruts
+            if not active.any():
+                break
+
+            # Sample more densely across a groove than along it. The midpoint
+            # detects edges crossing a rut with equidistant endpoints.
+            start = shapely.distance(tyres, shapely.points(corners[active]))
+            end = shapely.distance(tyres, shapely.points(following[active]))
+            distances = np.stack((start, middle_distance[within_ruts], end))
+            active[active] = (2 * radii[active] > SAND_RUT_DRAW_ALONG_M) | (
+                np.ptp(distances, axis=0) > SAND_RUT_DRAW_ACROSS_M
+            )
+            if not active.any():
+                break
+            vertices, faces = split_edges(vertices, faces, active)
+        return vertices, faces
 
     def wheel_wear(self, xy, pressure):
         """Keep visual compaction inside worn tyre lanes and off the shoulders."""

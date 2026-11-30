@@ -300,7 +300,9 @@ class GroundSurfaceTest(unittest.TestCase):
             canopy_seed=2083,
             sand_area=source.features[0][1],
             sand=None,
+            eye=np.array([0.0, 0.0, 1.7]),
             soil_surfaces={},
+            substrate_blends={},
             native_route=lambda name: (None, None),
             birch_atlas=None,
             mangrove_atlas=None,
@@ -393,6 +395,44 @@ class GroundSurfaceTest(unittest.TestCase):
         np.testing.assert_allclose(wear[2:4], wear[2])
         self.assertEqual(relief[4], 0.0)
         self.assertEqual(wear[4], 0.0)
+
+    def test_sand_draw_refinement_resolves_a_gap_between_worn_sections(self):
+        route = LineString([(-6, 0), (6, 0)])
+        source = SimpleNamespace(
+            lon=35.4,
+            lat=29.5,
+            metres=np.array([97000, 111132]),
+            height=lambda xy: xy[:, 0] * 0.05,
+            features=[
+                ("landcover", box(-6, -3, 6, 3), {"class": "sand"}),
+                ("transportation", route, {"class": "track"}),
+            ],
+        )
+        tracks = assemble(source, 6).sandy_tracks
+        xy = np.array(
+            [(x, TYRE_OFFSET_M + y) for x in (-4, 4) for y in (-0.34, 0, 0.34)]
+        )
+        vertices = np.column_stack((xy, source.height(xy)))
+        faces = np.array([[0, 3, 1], [1, 3, 4], [1, 4, 2], [2, 4, 5]])
+        refined, indices = tracks.refine_sand_draw(vertices, faces, [0, 0, 1.7])
+        stations = np.array([[-2, TYRE_OFFSET_M], [0, TYRE_OFFSET_M]])
+        np.testing.assert_allclose(
+            indexed_surface_elevations((refined, indices))(stations),
+            source.height(stations),
+            atol=1e-11,
+        )
+
+        def traffic(source, feet, seed, scale):
+            if seed == 2083 ^ 0xBA37:
+                return np.where(abs(feet[:, 0]) >= 1, 0.98, 0.2)
+            return np.full(len(feet), 0.2)
+
+        with patch("outshine.terrain.native_tracks.patch_density", side_effect=traffic):
+            relief, _ = tracks.sand_surface(refined, source, 2083)
+        refined[:, 2] += relief
+        visible = indexed_surface_elevations((refined, indices))(stations)
+        self.assertLess(visible[0] - source.height(stations)[0], -0.02)
+        self.assertAlmostEqual(visible[1], 0.0)
 
     def test_sidewalk_dust_follows_terrain_edges_and_stops_at_the_road(self):
         width = ROAD_WIDTH["path"] / 2
