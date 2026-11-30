@@ -165,6 +165,7 @@ Fit each insert length to the mapped stair run and estimated landing height.
 The retrofit needs mapped stair flights with a ramp and adjoining walking ways.
 The stone-faced concrete arch uses a circular segment fitted to the mapped
 canal and the landing clearance. The atlas documents a polycentric arch.
+Fit the limestone balustrades outside the documented ramp and its handrails.
 
 [`tsing-ma-suspension.json`](tsing-ma-suspension.json) supplies `suspension_designs`
 to `render_png` for the two Tsing Ma development cases. OpenFreeMap preserves

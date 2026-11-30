@@ -4,6 +4,7 @@
     {
       "osm_way": {"id": 556216150, "tags": {"man_made": "bridge"}},
       "stone_faced_arch": true,
+      "stone_balustrade": true,
       "stair_retrofit": {
         "width_m": 1.25,
         "risers_per_flight": 12,
