@@ -32,6 +32,7 @@ from outshine.transport.stepped_bridge import (
 from outshine.transport.water_span import (
     WaterSpan,
     crosses_water,
+    fit_camber,
     fit_connected_span,
     solve_water_span,
 )
@@ -43,18 +44,57 @@ GUARD_INSET_M = 0.08
 DECK_EDGE_ALIGNMENT = 0.72
 
 
-def cap_mesh(polygon, height):
-    triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(polygon))
+def cap_mesh(polygon, height, sections=None):
+    pieces = polygon if sections is None else shapely.intersection(polygon, sections)
+    triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(pieces))
     xy = np.array(
         [p.exterior.coords[:3] for p in shapely.orient_polygons(triangles)]
     ).reshape(-1, 2)
     return np.column_stack((xy, height(xy))), np.arange(len(xy)).reshape(-1, 3)
 
 
-def slab_walls(meshes, material, polygon, height, thickness):
+def _slab_sections(polygon, span):
+    bounds = shapely.get_coordinates(polygon) - span.origin
+    stations = bounds @ span.direction
+    cross = span.direction[::-1] * [-1, 1]
+    lateral = bounds @ cross
+    first, last = stations.min() - 1, stations.max() + 1
+    breaks = span.deck_breaks()
+    ends = np.r_[first, breaks[(first < breaks) & (breaks < last)], last]
+    corners = np.stack(
+        [
+            ends[:-1, None] * span.direction + (lateral.min() - 1) * cross,
+            ends[1:, None] * span.direction + (lateral.min() - 1) * cross,
+            ends[1:, None] * span.direction + (lateral.max() + 1) * cross,
+            ends[:-1, None] * span.direction + (lateral.max() + 1) * cross,
+        ],
+        axis=1,
+    )
+    return shapely.polygons(corners + span.origin)
+
+
+def _sectioned_ring(xy, span):
+    if span is None:
+        return xy
+    stations = (xy - span.origin) @ span.direction
+    breaks = span.deck_breaks()
+    points = []
+    for start, end, s0, s1 in zip(
+        xy[:-1], xy[1:], stations[:-1], stations[1:], strict=True
+    ):
+        points.append(start)
+        between = breaks[(breaks > min(s0, s1)) & (breaks < max(s0, s1))]
+        if len(between):
+            if s1 < s0:
+                between = between[::-1]
+            points.extend(start + (between - s0)[:, None] * ((end - start) / (s1 - s0)))
+    return np.asarray([*points, xy[-1]])
+
+
+def slab_walls(meshes, material, polygon, height, thickness, *, span=None):
     for part in shapely.get_parts(shapely.orient_polygons(polygon)):
         for ring in (part.exterior, *part.interiors):
-            xy = np.asarray(ring.coords)
+            xy = _sectioned_ring(np.asarray(ring.coords), span)
             top = np.column_stack((xy, height(xy)))
             count = len(xy)
             a = np.arange(count - 1)
@@ -79,9 +119,12 @@ def slab(
     pedestrian=None,
     walk_surfaces=(),
     recess=None,
+    span=None,
 ):
     polygon = shapely.orient_polygons(polygon)
-    top, faces = cap_mesh(polygon, height)
+    sections = _slab_sections(polygon, span) if span is not None else None
+    cap = partial(cap_mesh, height=height, sections=sections)
+    top, faces = cap(polygon)
     surfaces = []
     remaining = polygon
     for surface, area in (("road", paved), ("paving", pedestrian), *walk_surfaces):
@@ -93,12 +136,12 @@ def slab(
     if not surfaces:
         meshes.add(material, top, faces)
     else:
-        meshes.add(material, *cap_mesh(remaining, height))
+        meshes.add(material, *cap(remaining))
         for surface, area in surfaces:
-            meshes.add(surface, *cap_mesh(area, height))
+            meshes.add(surface, *cap(area))
     if recess is None or thickness <= STAIR_SOFFIT_THICKNESS:
         meshes.add(material, top - [0, 0, thickness], faces[:, ::-1])
-        slab_walls(meshes, material, polygon, height, thickness)
+        slab_walls(meshes, material, polygon, height, thickness, span=span)
         return
     shoulder = polygon.difference(recess)
     shallow = polygon.intersection(recess)
@@ -190,6 +233,11 @@ def edge_guards(
         rails = (rail for rail in rails if rail.geom_type == "LineString")
     if section_length is not None:
         rails = (shapely.segmentize(rail, section_length) for rail in rails)
+    if isinstance(span, WaterSpan) and span.crown is not None:
+        rails = (
+            shapely.LineString(_sectioned_ring(np.asarray(rail.coords), span))
+            for rail in rails
+        )
     height = span.height
     if steps is not None:
         height = lambda xy: steps.elevation((xy - span.origin) @ span.direction)
@@ -417,9 +465,12 @@ def _sidewalk_surfaces(footprint, span, pavement, walks, landings):
     )
 
 
-def plan_water_crossings(features, extent, water, height, *, exclude=None, owned=()):
+def plan_water_crossings(
+    features, extent, water, height, *, exclude=None, owned=(), profiles=None
+):
     if water.is_empty:
         return
+    profiles = profiles or {}
     outlines = []
     routes, lanes = defaultdict(list), defaultdict(list)
     pedestrian, cycleways = defaultdict(list), defaultdict(list)
@@ -535,6 +586,8 @@ def plan_water_crossings(features, extent, water, height, *, exclude=None, owned
                 other_modes[level],
                 water,
             )
+        if stairs is None and outline_id in profiles:
+            span = fit_camber(span, *profiles[outline_id]) or span
         yield WaterCrossing(
             footprint,
             span,
@@ -744,6 +797,7 @@ def draw_water_crossings(
                 pedestrian=crossing.pedestrian_paving,
                 walk_surfaces=crossing.walk_surfaces,
                 recess=crossing.stair_recess,
+                span=span if span.crown is not None else None,
             )
         else:
             draw_stepped_bridge(meshes, crossing, water, height)

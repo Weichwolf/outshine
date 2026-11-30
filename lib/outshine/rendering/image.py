@@ -72,6 +72,7 @@ def render_png(
     buried_rails=(),
     suspension_designs=(),
     transport_attributes=(),
+    water_bridge_profiles=(),
 ):
     """Render a geographic view. Camera height is above solved ground by default.
 
@@ -91,6 +92,8 @@ def render_png(
     Buried rails supply original track chains, a fixed bed datum and a bore profile.
     Suspension designs supplement mapped outlines with a shared cable profile.
     Transport attributes supplement identified vector ways from versioned OSM tags.
+    Water bridge profiles supply a measured approach grade and vertical radius
+    for a mapped bridge outline.
     """
     time = datetime.now(UTC) if time is None else time
     if time.utcoffset() is None:
@@ -132,6 +135,8 @@ def render_png(
         config["suspension_designs"] = suspension_designs
     if transport_attributes:
         config["transport_attributes"] = transport_attributes
+    if water_bridge_profiles:
+        config["water_bridge_profiles"] = water_bridge_profiles
     if vegetation_atlas is not None:
         config["vegetation_atlas"] = str(Path(vegetation_atlas).resolve())
     if sky_brightness_mag_arcsec2 is not None:

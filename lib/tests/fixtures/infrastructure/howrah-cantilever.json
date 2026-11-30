@@ -1,0 +1,18 @@
+{
+  "cases": ["as-kolkata-howrah-1"],
+  "water_bridge_profiles": [
+    {
+      "osm_way": {
+        "id": 325369042,
+        "version": 8,
+        "tags": {"bridge": "cantilever", "bridge:structure": "suspension", "man_made": "bridge"}
+      },
+      "approach_grade": 0.025,
+      "vertical_radius_m": 1219.2,
+      "references": [
+        "https://www.openstreetmap.org/way/325369042/history/8",
+        "https://web.archive.org/web/20160304002803id_/http://www.howrahbridgekolkata.gov.in/Bridge_details_middle.htm"
+      ]
+    }
+  ]
+}

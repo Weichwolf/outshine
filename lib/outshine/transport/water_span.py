@@ -1,6 +1,7 @@
 """A straight bridge's bearing line and deck grade from its mapped shore contacts."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from math import ceil, sqrt
 
 import numpy as np
 import shapely
@@ -8,6 +9,30 @@ from shapely.geometry import LineString
 from shapely.ops import substring
 
 WATERWAY_HEADROOM_M = 6.0
+DECK_PROFILE_ERROR_M = 0.005
+
+
+def water_bridge_profiles_by_outline(records):
+    profiles = {}
+    for record in records:
+        way = record["osm_way"]
+        gradient = float(record["approach_grade"])
+        radius = float(record["vertical_radius_m"])
+        if (
+            type(way["id"]) is not int
+            or way["id"] <= 0
+            or way["tags"].get("man_made") != "bridge"
+            or not record["references"]
+            or not np.isfinite([gradient, radius]).all()
+            or not 0 < gradient < 1
+            or radius <= 0
+        ):
+            raise ValueError("bridge camber requires an evidenced outline and profile")
+        identifier = way["id"] * 10 + 2
+        profile = gradient, radius
+        if profiles.setdefault(identifier, profile) != profile:
+            raise ValueError(f"Conflicting water bridge profiles for way {way['id']}")
+    return profiles
 
 
 @dataclass(frozen=True)
@@ -17,9 +42,49 @@ class WaterSpan:
     length: float
     elevation: float
     grade: float
+    crown: tuple[float, float, float] | None = None
 
     def height(self, xy):
-        return self.elevation + ((xy - self.origin) @ self.direction) * self.grade
+        station = (xy - self.origin) @ self.direction
+        if self.crown is None:
+            return self.elevation + station * self.grade
+        centre, gradient, radius = self.crown
+        delta = station - centre
+        half = gradient * radius
+        return (
+            self.elevation
+            + gradient * centre
+            - np.where(
+                np.abs(delta) <= half,
+                gradient * half / 2 + delta**2 / (2 * radius),
+                gradient * np.abs(delta),
+            )
+        )
+
+    def grade_at(self, xy):
+        if self.crown is None:
+            return self.grade
+        centre, gradient, radius = self.crown
+        station = (xy - self.origin) @ self.direction
+        return np.clip((centre - station) / radius, -gradient, gradient)
+
+    def deck_breaks(self):
+        if self.crown is None:
+            return np.empty(0)
+        centre, gradient, radius = self.crown
+        half = gradient * radius
+        pitch = sqrt(8 * radius * DECK_PROFILE_ERROR_M)
+        return np.linspace(centre - half, centre + half, ceil(2 * half / pitch) + 1)
+
+
+def fit_camber(span, gradient, radius):
+    if not np.isfinite([gradient, radius]).all() or gradient <= 0 or radius <= 0:
+        raise ValueError("bridge camber requires a positive grade and vertical radius")
+    centre = span.length * (1 + span.grade / gradient) / 2
+    half = gradient * radius
+    if centre <= half or span.length - centre <= half:
+        return None
+    return replace(span, crown=(centre, gradient, radius))
 
 
 def crosses_water(line, water):

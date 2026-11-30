@@ -363,6 +363,7 @@ class ReferenceScene:
             buried_rails=config.get("buried_rails", ()),
             suspension_designs=config.get("suspension_designs", ()),
             transport_attributes=config.get("transport_attributes", ()),
+            water_bridge_profiles=config.get("water_bridge_profiles", ()),
         )
         domain = shapely.box(-250, -250, 250, 250)
         self.viaducts = local_viaducts(
@@ -384,7 +385,11 @@ class ReferenceScene:
         )
         crossings = list(
             plan_water_crossings(
-                self.source.features, domain, water, self.source.covered_height
+                self.source.features,
+                domain,
+                water,
+                self.source.covered_height,
+                profiles=self.source.water_bridge_profiles,
             )
         )
         spans = [
