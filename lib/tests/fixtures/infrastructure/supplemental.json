@@ -14,7 +14,7 @@
       ],
       "axis_way": 2142028392,
       "portals": [
-        {"at": [-42.86261624, 171.54964685], "ground_way": 162368890},
+        {"at": [-42.86261624, 171.54964685], "ground_way": 162368890, "reference": "https://shield.kiwirail.co.nz/content/latest/82252-L6_1_Otira_Tunnel-pdf-en.pdf"},
         {"at": [-42.93909826, 171.56412542], "ground_way": 263043272}
       ],
       "reference": "https://www.kiwirail.co.nz/media/otira-tunnel-reaches-momentous-milestone/",
@@ -22,7 +22,7 @@
       "rail_designs": [
         {"ways": [2142028392, 162368890, 263043272], "gauge_mm": 1067, "maximum_bore_grade": 0.030303030303030304, "references": ["https://www.kiwirail.co.nz/media/otira-tunnel-reaches-momentous-milestone/", "https://www.kiwirail.co.nz/about-us/glossary/"]}
       ],
-      "checks": ["join the six canonical rail tunnel fragments into one axis from mouth to mouth", "check the full fitted route against the known historic gradient and both ground leads"]
+      "checks": ["join the six canonical rail tunnel fragments into one axis from mouth to mouth", "check the full fitted route against the known historic gradient and both ground leads", "retain the mapped west enclosure and verify a clear static rail passage at its public exposure and lining transition"]
     }
   ],
   "cases": [

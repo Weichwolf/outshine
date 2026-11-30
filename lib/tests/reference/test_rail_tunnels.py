@@ -300,6 +300,35 @@ class RailTunnelTest(unittest.TestCase):
         )
         self.assertEqual(tunnel.bore.clearance, RAIL_BORE_CLEARANCE_M)
 
+    def test_context_portal_uses_a_through_enclosure_with_enough_roof_height(self):
+        scene = self._scene((64,), 8)
+        project = scene.metric
+        scene.metric = lambda lon, lat: project(lon, lat) + [20, 0]
+        scene.surface_rail_courses = tuple(
+            surface_rail_courses(scene.transport_graph, scene.metric)
+        )
+        scene.surface_rail_lines = tuple(line for _, line in scene.surface_rail_courses)
+        scene.rail_context_graph = scene.transport_graph
+        scene.height = lambda xy: np.clip(25 - abs(xy[:, 0] - 20), 0, 8)
+        scene.features = [
+            (layer, shapely.transform(shape, lambda xy: xy + [20, 0]), tags)
+            for layer, shape, tags in scene.features
+        ]
+        enclosure = shapely.box(-14, -5, 4, 5)
+        shell = ("building", enclosure, {"render_height": 7})
+        scene.features.append(shell)
+        world = assemble(scene, 38)
+        [tunnel] = world.rail_tunnels
+        self.assertEqual(tunnel.enclosures, (enclosure,))
+        for offset in (-1, 1):
+            x = np.linspace(-19, 8, 109)
+            rail = indexed_surface_elevations(world["rail head"])
+            self.assertTrue(
+                np.isfinite(rail(np.c_[x, np.full_like(x, offset * 0.7535)])).all()
+            )
+        scene.features[-1] = ("building", enclosure, {"render_height": 3})
+        self.assertFalse(assemble(scene, 38).rail_tunnels)
+
     def test_context_bore_keeps_rails_and_sleepers_on_a_trimmed_open_approach(self):
         scene = self._scene((64,), 8)
         self._crop_rail_graph(scene)
