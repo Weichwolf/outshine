@@ -739,6 +739,47 @@ class BridgeJunctionTest(unittest.TestCase):
         ground = indexed_surface_elevations(model["ground"])
         self.assertLess(ground([[20.1, 13]])[0], 2.75)
 
+    def test_one_ground_mouth_can_join_when_the_road_continues_elevated(self):
+        water = box(-16, -90, 7, 90)
+        deck = box(-24, -12, 16, 12)
+        bridge = {"class": "trunk", "brunnel": "bridge", "layer": 2, "oneway": 1}
+        ground_road = {"class": "trunk", "oneway": 1}
+        axes = tuple(LineString([(-23.8, y), (90, y)]) for y in (-5, 5))
+        footprint = shapely.union_all(shapely.buffer(axes, 3.5)).intersection(deck)
+        span = WaterSpan(np.array([-24, 0]), np.array([1, 0]), 40, 3, 0)
+        crossing = WaterCrossing(deck, span, footprint, 2)
+        independent = LineString([(26, -20), (26, 20)])
+        source = SimpleNamespace(
+            height=lambda xy: np.full(len(xy), 1.8),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("transportation", independent, {"class": "minor"}),
+                *(
+                    ("transportation", geometry, tags)
+                    for axis in axes
+                    for geometry, tags in (
+                        (axis, bridge),
+                        (
+                            LineString([(-132, axis.coords[0][1]), axis.coords[0]]),
+                            ground_road,
+                        ),
+                    )
+                ),
+            ],
+        )
+        world = assemble(
+            source, 130, crossings=[crossing], water_plan=[WaterBody(water, 0)]
+        )
+        elevation = indexed_surface_elevations(world["road"])
+        x, y = np.meshgrid(np.linspace(-36, -23, 131), [-7.9, -5, -2.1, 2.1, 5, 7.9])
+        result = elevation(np.c_[x.ravel(), y.ravel()]).reshape(x.shape)
+        self.assertTrue(np.isfinite(result).all())
+        self.assertLessEqual(np.max(abs(np.diff(result))) / 0.1, 0.08501)
+        self.assertAlmostEqual(elevation([[26, 5]])[0], 1.8)
+
     def test_primary_bridge_joins_two_source_fragments_to_both_banks(self):
         water = box(-13, -70, 13, 70)
         primary = {"class": "primary"}
