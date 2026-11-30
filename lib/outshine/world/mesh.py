@@ -2458,6 +2458,7 @@ def assemble(
             name == "transportation"
             and prop.get("brunnel") != "tunnel"
             and prop.get("class") != "ferry"
+            and prop.get("subclass") != "corridor"
         ):
             if at_grade_width(prop) is not None or id(geom) in profiled_roads:
                 continue

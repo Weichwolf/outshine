@@ -58,5 +58,13 @@ joins, the submerged paved width and the independent river surface.
 The Otira `contexts` entry supplies pinned sources up to both rail portals for
 the two existing development crops. It adds no new acceptance sites.
 
+[`chicago-union-levels.json`](chicago-union-levels.json) supplements
+`na-chicago-union-2` with original OSM way revisions and shared nodes. The
+pinned tile groups 70 corridor fragments under one feature ID, with no floor
+labels on those fragments. The original ways distinguish levels 0, −1 and −2
+and identify stair landings. Use level and node identity for indoor contacts.
+The fixture records an evidenced −1 to −2 stair and a separate intermediate
+landing whose metric elevation is still open.
+
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
