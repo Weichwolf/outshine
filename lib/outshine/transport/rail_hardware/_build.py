@@ -17,6 +17,10 @@ DEFAULT_BUDGET = RailBudget()
 RAIL_TOP_ABOVE_BED = DEFAULT_RECIPE.sleeper_height_m + float(SECTION[:, 1].max())
 
 
+def rail_foot_reach(gauge):
+    return (gauge + 0.072) / 2 + float(abs(SECTION[:, 0]).max())
+
+
 def rail_frame(xy, recipe):
     delta = np.diff(xy, axis=0)
     lengths = np.linalg.norm(delta, axis=1)
@@ -32,7 +36,7 @@ def rail_frame(xy, recipe):
     normal = np.c_[-tangent[:, 1], tangent[:, 0]]
     miter = np.vstack((normal[0], (normal[:-1] + normal[1:]) / 2, normal[-1]))
     miter[1:-1] /= np.einsum("ij,ij->i", miter[1:-1], normal[:-1])[:, None]
-    outer = (recipe.gauge_m + 0.072) / 2 + 0.075
+    outer = rail_foot_reach(recipe.gauge_m)
     advance = lengths - outer * abs(
         np.einsum("ij,ij->i", np.diff(miter, axis=0), tangent)
     )

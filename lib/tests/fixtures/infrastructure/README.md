@@ -162,5 +162,10 @@ road and rail continuity across the shared seam and after a dry crop drops the
 suspension outline. The Ma Wan context in [`supplemental.json`](supplemental.json)
 pins the approach window. [#2219](https://github.com/Weichwolf/outshine/issues/2219)
 
+Pass `transport_attributes` from the same fixture to retain the 1,432 mm
+gauge and the single-lane private service roads. The Tsing Yi context pins
+the eastern rail window and cross-tile approach. The direct bridge-to-tunnel
+connection still needs both bores and their terrain contacts.
+
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
