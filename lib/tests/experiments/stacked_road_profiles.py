@@ -103,10 +103,8 @@ def fit_stacked_road_profiles(roads, openings, ground, source):
         return None
     openings, maximum = clearances
     systems, bounds, cones = zip(*(p.constraints(0.0) for p in problems), strict=True)
-    scale = 1 / np.maximum(abs(openings).max(axis=1).toarray().ravel(), 1)
-    matrix = vstack(
-        (block_diag(systems), openings.multiply(scale[:, None])), format="csc"
-    )
+    matrix = vstack((block_diag(systems), openings), format="csc")
+    scale = 1 / np.maximum(abs(matrix).max(axis=1).toarray().ravel(), 1)
     settings = clarabel.DefaultSettings()
     settings.verbose = False
     settings.tol_feas = 1e-9
@@ -114,11 +112,12 @@ def fit_stacked_road_profiles(roads, openings, ground, source):
     settings.time_limit = 12.0
     objective = block_diag([problem.objective for problem in problems], format="csc")
     linear = np.concatenate([problem.linear for problem in problems])
+    objective_scale = 1 / max(1, np.percentile(objective.diagonal(), 95))
     result = clarabel.DefaultSolver(
-        objective,
-        linear,
-        matrix,
-        np.r_[np.concatenate(bounds), maximum * scale],
+        objective * objective_scale,
+        linear * objective_scale,
+        matrix.multiply(scale[:, None]).tocsc(),
+        np.r_[np.concatenate(bounds), maximum] * scale,
         [cone for group in cones for cone in group]
         + [clarabel.NonnegativeConeT(len(maximum))],
         settings,
