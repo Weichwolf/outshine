@@ -184,6 +184,10 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   geht am Fensterrand in das gemeinsame gröbere Modell über. Das
   ArcticDEM-Mosaik glättet die Wasseroberflächen. Die gemeinsame
   Geländebasis liefert die Eingabe für den Wasserstand.
+  Die Grundgebirgskarte von Haukur Jóhannesson erfasst basische Lava als
+  regionale Gesteinsgrundlage. Steilheit und Ufernähe steuern die
+  Basaltflächen. Das Ortsfoto zeigt die kantigen Brüche, hellen Flechten
+  und kleinen Moospolster für das prozedurale Material.
   Proben von Ólafsdóttir und Kollegen belegen Kieselalgen, Cyanobakterien
   sowie Grünalgen in Silfra. Sie stützen die Darstellung von flächigem
   Gesteinsaufwuchs in kaltem, nährstoffarmem Wasser. Die Stichproben geben
@@ -191,6 +195,8 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Nationalpark Þingvellir, Karte und Gelände](https://www.thingvellir.is/fraedsla/ornefni/s/silfra/) ·
   [Polar Geospatial Center, ArcticDEM](https://www.pgc.umn.edu/data/arcticdem/) ·
   [Landmælingar Íslands, IceGeoid](https://github.com/OSGeo/PROJ-data/tree/master/is_lmi) ·
+  [Náttúrufræðistofnun, Grundgebirgskarte 2014](https://www.natt.is/en/resources/geospatial-data/geological-maps) ·
+  [Diego Delso, Uferfoto 2014](https://commons.wikimedia.org/wiki/File:Ca%C3%B1%C3%B3n_Silfra%2C_Parque_Nacional_de_%C3%9Eingvellir%2C_Su%C3%B0urland%2C_Islandia%2C_2014-08-16%2C_DD_054.JPG) ·
   [Ólafsdóttir et al., Feldstudie](water/2019-olafsdottir-silfra-groundwater-fissures.pdf) ([DOI](https://doi.org/10.1002/ece3.5213), CC BY 4.0)
 
 - **Salzseen und Schilfränder in Ounianga**. Die Echolotprofile von

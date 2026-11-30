@@ -4,13 +4,17 @@ import numpy as np
 import shapely
 from scipy.ndimage import gaussian_filter
 
+from outshine.geometry.normals import vertex_normals
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
+from outshine.water.shore_grade import smoothstep
 
 from .native_tracks import DRY_ROAD_MATERIALS
 from .open_trails import TRAIL_BLEND_TARGETS
 
 SCORIA_FORM = "scoria"
 BASALT_FORM = "basalt"
+BASALT_BANK_FORM = "basalt bank"
+BASALT_BANK = "jointed basalt"
 BLOCK_LAVA_FORM = "block lava"
 PAHOEHOE_FORM = "pahoehoe"
 SCORIA_GROUND = "volcanic cinders"
@@ -68,6 +72,11 @@ VOLCANIC_TRACK_BLENDS = frozenset(
     for surfaces in VOLCANIC_SURFACES.values()
     for name in VOLCANIC_TRACKS
 )
+BASALT_BANK_SURFACES = {
+    name: f"{name} with jointed basalt"
+    for name in ("ground", "grass", "meadow", "scrub", "bare rock")
+}
+BASALT_BANK_BASES = {mixed: name for name, mixed in BASALT_BANK_SURFACES.items()}
 
 
 def volcanic_near(atlas, source, radius):
@@ -95,6 +104,31 @@ def volcanic_weights(atlas, source, points):
         exposed = mineral & np.isin(units, indices)
         if exposed.any():
             weights[form] = gaussian_filter(exposed.astype("f4"), 1.2, mode="constant")
+    return weights
+
+
+def basalt_bank_weights(atlas, source, vertices, faces, coast):
+    """Expose mapped lava on steep, solved shore faces."""
+    weights = np.zeros(len(vertices), dtype="f4")
+    up = np.abs(vertex_normals(vertices, faces)[:, 2])
+    slope = smoothstep(np.clip((0.95 - up) / 0.25, 0, 1))
+    near = np.flatnonzero(slope > 0)
+    if not len(near):
+        return weights
+    xy = vertices[near, :2]
+    lon, lat = (xy / source.metres + [source.lon, source.lat]).T
+    basalt = np.isin(
+        atlas.geology_cells(lat, (lon + 180) % 360 - 180),
+        atlas.geology_forms[BASALT_BANK_FORM],
+    )
+    near = near[basalt]
+    sites = shapely.points(vertices[near, :2])
+    matches, distance = coast.query_nearest(
+        sites, max_distance=17.0, return_distance=True, all_matches=False
+    )
+    selected = near[matches[0]]
+    bank = 1 - smoothstep(np.clip((distance - 4.0) / 13.0, 0, 1))
+    weights[selected] = slope[selected] * bank
     return weights
 
 

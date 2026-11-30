@@ -11,7 +11,13 @@ import numpy as np
 import shapely
 from outshine.terrain.limestone_glade import glade_exposure_weights, open_glade_mask
 from outshine.terrain.sandstone import WADI_SANDSTONE_UNIT
-from outshine.terrain.volcanic import BASALT_FORM, SCORIA_FORM, volcanic_weights
+from outshine.terrain.volcanic import (
+    BASALT_BANK_FORM,
+    BASALT_FORM,
+    SCORIA_FORM,
+    basalt_bank_weights,
+    volcanic_weights,
+)
 from outshine.vegetation.atlas import (
     COMMUNITY_DTYPE,
     NO_SOIL,
@@ -25,7 +31,7 @@ from outshine.vegetation.atlas import (
 )
 from outshine.vegetation.species_catalog import species_catalog_digest
 from rasterio.errors import RasterioIOError
-from shapely.geometry import Point, box
+from shapely.geometry import LineString, Point, box
 
 from lib.tests.fixtures.vegetation.build_atlas import wadi_surfaces, worldcover_window
 
@@ -71,6 +77,20 @@ class VegetationAtlasTest(unittest.TestCase):
         self.assertEqual(scoria[57, 12] + basalt[57, 60], 0)
         self.assertTrue(0 < scoria[30, 25] < 1)
         self.assertTrue(0 < basalt[30, 47] < 1)
+
+    def test_basalt_bank_requires_mapped_lava_and_steep_water_contact(self):
+        source = SimpleNamespace(lon=0, lat=0, metres=np.ones(2))
+        atlas = SimpleNamespace(
+            geology_cells=lambda lat, lon: np.where(lon < 5, 3, 0),
+            geology_forms={BASALT_BANK_FORM: (3,)},
+        )
+        slope = np.array([[0.0, 1, 0], [2, 1, 0], [0, 3, 3]])
+        flat = slope * [1, 1, 0]
+        vertices = np.vstack((slope, slope + [6, 0, 0], flat, slope + [0, 30, 0]))
+        faces = np.arange(len(vertices)).reshape(-1, 3)
+        coast = shapely.STRtree([LineString([(-20, 0), (20, 0)])])
+        weights = basalt_bank_weights(atlas, source, vertices, faces, coast)
+        np.testing.assert_array_equal(weights, [1, 1, 1, *([0] * 9)])
 
     def test_wadi_interpretation_distinguishes_the_valley_from_nearby_outcrops(self):
         valley = Point(35.413358, 29.55771)

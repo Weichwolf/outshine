@@ -102,11 +102,15 @@ from outshine.terrain.sandstone import (
 )
 from outshine.terrain.sandstone_talus import sandstone_talus
 from outshine.terrain.volcanic import (
+    BASALT_BANK_BASES,
+    BASALT_BANK_FORM,
+    BASALT_BANK_SURFACES,
     VOLCANIC_BASE_MATERIALS,
     VOLCANIC_BASES,
     VOLCANIC_FORMS,
     VOLCANIC_PATHS,
     VOLCANIC_SURFACES,
+    basalt_bank_weights,
     coherent_lava_footprint,
     volcanic_near,
     volcanic_weights,
@@ -1439,6 +1443,12 @@ class ReferenceScene:
                 part for surface in batches for part in self.scree_turf_surface(*surface)
             )
         for name, vertices, faces in batches:
+            if local and name in BASALT_BANK_SURFACES:
+                bank, faces = self.jointed_basalt_surface(name, vertices, faces)
+                if bank is not None:
+                    yield bank
+                if not len(faces):
+                    continue
             if self.cedar_glade_atlas is not None:
                 mixed = GLADE_SURFACES.get(name)
                 candidates = {mixed: self.cedar_glade_exposure} if mixed else {}
@@ -1466,6 +1476,29 @@ class ReferenceScene:
                 yield from self.volcanic_surfaces(name, vertices, faces)
                 continue
             yield from self.blended_substrate(name, vertices, faces, candidates)
+
+    def jointed_basalt_surface(self, name, vertices, faces):
+        atlas = self.open_cover.atlas if self.open_cover is not None else None
+        if (
+            not len(faces)
+            or atlas is None
+            or BASALT_BANK_FORM not in atlas.geology_forms
+            or not self.local.shore.contacts
+        ):
+            return None, faces
+        points, triangles = np.asarray(vertices), np.asarray(faces)
+        index, _ = self.local.shore.coast_segments
+        weights = basalt_bank_weights(atlas, self.source, points, triangles, index)
+        rock = (weights[triangles] > 0).any(axis=1)
+        if not rock.any():
+            return None, faces
+        used, indices = np.unique(triangles[rock], return_inverse=True)
+        visible = points[used]
+        self.substrate_blends[id(visible)] = weights[used]
+        return (
+            (BASALT_BANK_SURFACES[name], visible, indices.reshape(-1, 3)),
+            triangles[~rock],
+        )
 
     def scree_turf_surface(self, name, vertices, faces):
         if name == "ground" and len(faces):
@@ -2196,6 +2229,7 @@ class ReferenceScene:
             or name in SCREE_BLENDS
             or name in CYPRESS_FLOOR_BLENDS
             or name in VOLCANIC_BASES
+            or name in BASALT_BANK_BASES
         ):
             return self.substrate_blends[id(vertices)]
         if name in NATIVE_SOIL_ROADS:

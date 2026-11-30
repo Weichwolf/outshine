@@ -34,6 +34,7 @@ from outshine.terrain.sandstone import (
     WADI_SANDSTONE_UNIT,
 )
 from outshine.terrain.volcanic import (
+    BASALT_BANK_FORM,
     BASALT_FORM,
     BLOCK_LAVA_FORM,
     PAHOEHOE_FORM,
@@ -351,6 +352,29 @@ GARIWERD_OUTCROPS = {
     "bounds_wgs84": GARIWERD_EXTENT.bounds,
 }
 PARACAS_GEOLOGY_EXTENT = box(-76.340, -13.940, -76.282, -13.883)
+ICELAND_BEDROCK_EXTENT = box(-21.16, 64.22, -21.08, 64.30)
+ICELAND_BEDROCK_SERVICE = (
+    "https://services3.arcgis.com/HRuPlEcokYlz4mdz/arcgis/rest/services/"
+    "Iceland_Bedrock_Geology/FeatureServer/0"
+)
+ICELAND_BEDROCK = {
+    "url": (
+        f"{ICELAND_BEDROCK_SERVICE}/query?f=geojson&where=1%3D1"
+        "&geometry=-21.16,64.22,-21.08,64.30&geometryType=esriGeometryEnvelope"
+        "&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects"
+        "&outFields=OBJECTID%2CJARDLOG_%2CJARDLOG_ID%2CFLOKKUR%2CFLOKKUR_1"
+        "%2CmagnKisilo%2CjardmLandm%2CjardmLan_1"
+        "&geometryPrecision=7&orderByFields=OBJECTID"
+    ),
+    "metadata_url": "https://www.natt.is/en/resources/geospatial-data/geological-maps",
+    "release": "Bedrock Geology of Iceland, 2014 edition",
+    "attribution": "Haukur Jóhannesson, Natural Science Institute of Iceland",
+    "license": "CC-BY-4.0",
+    "license_url": "https://www.natt.is/en/resources/open-data",
+    "sha256": "4b3f1573efe77f2d848e7e6c4fd716d29db7df42c77cba949136f57dd6f958a0",
+    "bounds_wgs84": ICELAND_BEDROCK_EXTENT.bounds,
+    "map_scale": 600000,
+}
 PARACAS_MAP_SERVICE = (
     "https://geocatminnube.ingemmet.gob.pe/arcgis/rest/services/"
     "SERV_GEOLOGIA_50K_INTEGRADA/MapServer"
@@ -1498,6 +1522,31 @@ def paracas_geology(cache, keys, fetch, offset):
     return records, shapes, {"paracas_geology": PARACAS_GEOLOGY}
 
 
+def iceland_bedrock(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(ICELAND_BEDROCK_EXTENT) for key in keys]
+    )
+    if not region.area:
+        return [], [], {}
+    source = pinned_source(cache, "is-bedrock-thingvellir.geojson", ICELAND_BEDROCK, fetch)
+    units, polygons = {}, []
+    labels = {"bold": "Prehistoric lava", "hraun": "Holocene lava"}
+    for feature in json.loads(source.read_text())["features"]:
+        row = feature["properties"]
+        group = row["FLOKKUR"]
+        if group not in labels or row["magnKisilo"] != "basisur":
+            continue
+        polygon = shapely.make_valid(shape(feature["geometry"])).intersection(region)
+        if polygon.area:
+            symbol = str(row["OBJECTID"])
+            units[symbol] = labels[group], "basic lava"
+            polygons.append((polygon, symbol))
+    records, shapes = geology_records(
+        units, polygons, "IS-BEDROCK", offset, dict.fromkeys(units, BASALT_BANK_FORM)
+    )
+    return records, shapes, {"iceland_bedrock": ICELAND_BEDROCK}
+
+
 def irish_blanket_peat(cache, keys, fetch, offset):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(IRISH_PEAT_EXTENT) for key in keys]
@@ -1934,6 +1983,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology_records.extend(paracas_records)
     geology.extend(paracas_shapes)
     geology_sources.update(paracas_sources)
+    iceland_records, iceland_shapes, iceland_sources = iceland_bedrock(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(iceland_records)
+    geology.extend(iceland_shapes)
+    geology_sources.update(iceland_sources)
     rock_outcrops, outcrop_sources = letterfrack_outcrops(cache, output, keys, fetch)
     serra_records, serra_shapes, serra_sources, serra_outcrops = gariwerd_geology(
         cache, output, keys, fetch, len(geology_records)
