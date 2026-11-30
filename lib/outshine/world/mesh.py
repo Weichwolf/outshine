@@ -2748,7 +2748,15 @@ def assemble(
         for approach in deck.shore_approaches
         for contact in approach.owned_axes
     )
-    for level, axis in itertools.chain(accepted_axes, meshes.ramp_rail_conflicts):
+    packed_axes = (
+        contact
+        for feeder in meshes.water_bridge_feeders
+        if feeder.road_paint is not None
+        for contact in feeder.owned_axes
+    )
+    for level, axis in itertools.chain(
+        accepted_axes, packed_axes, meshes.ramp_rail_conflicts
+    ):
         ramp_axes.setdefault(level, []).append(axis)
         ramp_links[level] = ramp_links.get(level, shapely.Polygon()).union(
             axis.buffer(0.01, cap_style="flat")
