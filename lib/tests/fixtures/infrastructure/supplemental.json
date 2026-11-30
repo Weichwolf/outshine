@@ -67,6 +67,78 @@
         "all covered sections meet the rail corridor clearance",
         "both portal views and the bore show continuous concrete and ballast"
       ]
+    },
+    {
+      "id": "eu-basel-badischer-covered-stream",
+      "split": "development",
+      "family": "covered-waterway",
+      "at": [47.5755305171, 7.6236614585],
+      "radius_m": 48,
+      "tiles": ["12/2134/1431", "14/8538/5724"],
+      "evidence": [
+        ["14/8538/5724", "waterway", 320898852, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/8538/5724", "waterway", 1249731712, {"class": "stream"}],
+        ["14/8538/5724", "waterway", 320898862, {"class": "stream"}],
+        ["14/8538/5724", "transportation", 86630260, {"class": "service", "surface": "paved"}]
+      ],
+      "views_enu": [
+        {"xy_m": [9, 5], "look_xy": [3, 2], "eye_m": 1.7, "pitch": -8},
+        {"xy_m": [-9, -5], "look_xy": [-3, -2], "eye_m": 1.7, "pitch": -8}
+      ],
+      "utc": "2026-06-21T10:00:00+00:00",
+      "checks": [
+        "both open stream approaches meet the covered alignment",
+        "continuous road surface above the bore and a continuous downhill invert",
+        "two open portals with distinct bed, water, lining and dry-bank materials"
+      ]
+    },
+    {
+      "id": "oc-wellington-pipitea-covered-stream",
+      "split": "development",
+      "family": "covered-waterway",
+      "at": [-41.2819668077, 174.765484035],
+      "radius_m": 48,
+      "tiles": ["12/4036/2564", "14/16145/10258"],
+      "evidence": [
+        ["14/16145/10258", "waterway", 12544375362, {"brunnel": "tunnel", "class": "stream", "name": "Pipitea Stream"}],
+        ["14/16145/10258", "waterway", 12544375352, {"class": "stream"}],
+        ["14/16145/10258", "waterway", 12544375342, {"class": "stream"}],
+        ["14/16145/10258", "transportation", 271654930, {"class": "service", "surface": "paved"}]
+      ],
+      "views_enu": [
+        {"xy_m": [-8, 6], "look_xy": [-2, 2], "eye_m": 1.7, "pitch": -8},
+        {"xy_m": [8, -7], "look_xy": [3, -3], "eye_m": 1.7, "pitch": -8}
+      ],
+      "utc": "2026-12-18T23:00:00+00:00",
+      "checks": [
+        "extend the occupied portal along the joined open stream beyond the road shoulder",
+        "preserve road width and surface across the covered reach",
+        "continuous bed and water through both portals with a downhill outlet"
+      ]
+    },
+    {
+      "id": "sa-serra-rio-rastro-covered-stream",
+      "split": "development",
+      "family": "covered-waterway",
+      "at": [-28.3955366613, -49.5411810279],
+      "radius_m": 48,
+      "tiles": ["12/1484/2385", "14/5937/9540"],
+      "evidence": [
+        ["14/5937/9540", "waterway", 9328902242, {"brunnel": "tunnel", "class": "stream"}],
+        ["14/5937/9540", "waterway", 9328902252, {"class": "stream"}],
+        ["14/5937/9540", "waterway", 9328902462, {"class": "stream"}],
+        ["14/5937/9540", "transportation", 7065395470, {"class": "primary", "surface": "paved"}]
+      ],
+      "views_enu": [
+        {"xy_m": [-6, -11], "look_xy": [-1, -6], "eye_m": 1.7, "pitch": -8},
+        {"xy_m": [5, 10], "look_xy": [1, 3], "eye_m": 1.7, "pitch": 5}
+      ],
+      "utc": "2026-11-22T15:00:00+00:00",
+      "checks": [
+        "separate the steep downhill drainage route from the traversable mountain road",
+        "connect the covered reach to both mapped open reaches",
+        "retain a plausible steep outlet and terrain contact without an exposed floating bore"
+      ]
     }
   ]
 }
