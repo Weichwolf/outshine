@@ -2361,7 +2361,9 @@ def assemble(
     building_meshes = meshes
     clearances = list(stacked_approach_clearances(viaducts)) if forms else []
     meshes.indoor_routes = plan_mounted_indoor_routes(meshes, source, extent, forms)
-    indoor_clearances = tuple(route.clearance() for route in meshes.indoor_routes)
+    indoor_clearances = tuple(
+        cut for route in meshes.indoor_routes for cut in route.clearances()
+    )
     clearances.extend(indoor_clearances)
     if forms and (meshes.rail_tunnels or meshes.funiculars or clearances):
         if meshes.rail_tunnels:

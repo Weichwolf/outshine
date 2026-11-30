@@ -82,6 +82,13 @@ travel direction. World composition uses the same itinerary and clips the
 building shell at the matched threshold. The outside apron and indoor floor
 share the assembled sidewalk height. The 6 m trial rise remains a recipe
 assumption until the track-floor elevation can be checked independently.
+The shared door node also pins the original platform and both rail axes.
+The selected low-platform recipe uses 8 in above rail and 61 in from
+track centerline from the [Amtrak vehicle interface specification §12.1](https://www.amtrak.com/content/dam/projects/dotcom/english/public/documents/corporate/foia/exhibit-d-amtrak-single-level-fleet-replacement-technical-specification-1139.pdf).
+The test checks those chosen dimensions, the mapped gauges and the joined doorway.
+The roof recipe keeps 5.20 m above rail. The reference Superliner is
+16 ft 2 in (4.9276 m) tall, leaving 0.2724 m in this static envelope.
+[FRA equipment dimensions](https://railroads.dot.gov/sites/fra.dot.gov/files/fra_net/17735/HQ-2016-1117%20Final_Cimarron%2C%20KS.pdf)
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
