@@ -1,7 +1,7 @@
 """Fit connected carriageways and road junctions on a shared bridge surface."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from itertools import chain
 from types import SimpleNamespace
@@ -28,6 +28,7 @@ from .heights import _gradient_matrix, _gradient_weights
 from .parking_decks import PARKING_SERVICE, parking_bay_lines, parking_deck_layouts
 from .passage_pavement import triangle_weights
 from .road_bridge_components import contextual_bridge_roads
+from .road_bridge_coupling import TERRAIN_BLEND_M, fit_coupled_bridgeheads
 from .road_bridge_terrain import fit_bridgeheads
 from .road_bridges import BridgeGround, _lower_routes
 from .road_grades import GRADE_LIMITS, carriageway_width
@@ -292,7 +293,57 @@ def _corridor_grades(panels, xy, faces, coefficients, corridors):
     return vstack(rows, format="csc"), np.concatenate(bounds)
 
 
-def fit_bridge_surface(
+@dataclass(frozen=True, slots=True)
+class _BridgeSurfaceProblem:
+    surface: Mesh
+    objective: csc_matrix
+    linear: np.ndarray
+    grades_and_clearance: csc_matrix
+    limits: np.ndarray
+    fixed: np.ndarray
+
+    def validate(self, heights, tie_adjustment_m):
+        expected = self.surface.vertices[:, 2]
+        return (
+            heights.shape == expected.shape
+            and np.isfinite(heights).all()
+            and np.max(self.grades_and_clearance @ heights - self.limits) <= 2e-6
+            and np.max(abs(heights[self.fixed] - expected[self.fixed]))
+            <= tie_adjustment_m + 2e-6
+        )
+
+    def constraints(self, tie_adjustment_m):
+        heights = self.surface.vertices[self.fixed, 2]
+        pins = csc_matrix(
+            (np.ones(len(self.fixed)), (np.arange(len(self.fixed)), self.fixed)),
+            shape=(len(self.fixed), len(self.surface.vertices)),
+        )
+        if not tie_adjustment_m:
+            rows = vstack((self.grades_and_clearance, pins), format="csc")
+            bounds = np.r_[self.limits, heights]
+            return (
+                rows,
+                bounds,
+                [
+                    clarabel.NonnegativeConeT(len(self.limits)),
+                    clarabel.ZeroConeT(len(self.fixed)),
+                ],
+            )
+        scale = 1 / np.maximum(
+            np.asarray(abs(self.grades_and_clearance).max(axis=1).toarray()).ravel(),
+            1,
+        )
+        rows = vstack(
+            (self.grades_and_clearance.multiply(scale[:, None]), pins, -pins),
+            format="csc",
+        )
+        bounds = np.r_[
+            self.limits * scale, heights + tie_adjustment_m, -heights + tie_adjustment_m
+        ]
+        return rows, bounds, [clarabel.NonnegativeConeT(len(bounds))]
+
+
+def _bridge_surface_problem(
     surface,
     axes,
     road_limits,
@@ -305,13 +356,11 @@ def fit_bridge_surface(
     slab_depth=SLAB_DEPTH,
     clearance_floors=(),
     bounded_corridors=(),
-    tie_adjustment_m=0.0,
 ):
     xy, faces = surface.vertices[:, :2], surface.triangles
     anchor = shapely.union_all(anchor_edges)
     fixed = np.flatnonzero(shapely.dwithin(shapely.points(xy), anchor, 3e-6))
-    heights = surface.vertices[fixed, 2]
-    if any(
+    if not len(fixed) or any(
         shapely.dwithin(shapely.points(xy[fixed]), line, 3e-6).sum() < 2
         for line in anchor_edges
     ):
@@ -336,48 +385,63 @@ def fit_bridge_surface(
     cost = diags(weight, format="csc") + _curvature_cost(
         xy, faces, centres, coefficients
     )
-    pins = csc_matrix(
-        (np.ones(len(fixed)), (np.arange(len(fixed)), fixed)),
-        shape=(len(fixed), len(xy)),
+    return _BridgeSurfaceProblem(
+        surface,
+        triu(cost, format="csc"),
+        -weight * target,
+        vstack((grades, -grades, -floor), format="csc"),
+        np.r_[limits, limits, -minimum],
+        fixed,
     )
-    inequalities = vstack((grades, -grades, -floor), format="csc")
-    rhs = np.r_[limits, limits, -minimum]
+
+
+def fit_bridge_surface(
+    surface,
+    axes,
+    road_limits,
+    anchor_edges,
+    lower,
+    water,
+    ground,
+    source,
+    *,
+    slab_depth=SLAB_DEPTH,
+    clearance_floors=(),
+    bounded_corridors=(),
+    tie_adjustment_m=0.0,
+):
+    problem = _bridge_surface_problem(
+        surface,
+        axes,
+        road_limits,
+        anchor_edges,
+        lower,
+        water,
+        ground,
+        source,
+        slab_depth=slab_depth,
+        clearance_floors=clearance_floors,
+        bounded_corridors=bounded_corridors,
+    )
+    if problem is None:
+        return None
+    rows, bound, cones = problem.constraints(tie_adjustment_m)
     options = clarabel.DefaultSettings()
     options.verbose = False
     options.time_limit = 5.0
     options.max_threads = 1
-    if tie_adjustment_m:
-        scale = 1 / np.maximum(
-            np.asarray(abs(inequalities).max(axis=1).toarray()).ravel(), 1
-        )
-        rows = vstack(
-            (inequalities.multiply(scale[:, None]), pins, -pins), format="csc"
-        )
-        bound = np.r_[
-            rhs * scale, heights + tie_adjustment_m, -heights + tie_adjustment_m
-        ]
-        cones = [clarabel.NonnegativeConeT(len(bound))]
-    else:
-        rows = vstack((inequalities, pins), format="csc")
-        bound = np.r_[rhs, heights]
-        cones = [clarabel.NonnegativeConeT(len(rhs)), clarabel.ZeroConeT(len(fixed))]
     solution = clarabel.DefaultSolver(
-        triu(cost, format="csc"),
-        -weight * target,
+        problem.objective,
+        problem.linear,
         rows,
         bound,
         cones,
         options,
     ).solve()
     result = np.asarray(solution.x)
-    if (
-        result.shape != (len(xy),)
-        or not np.isfinite(result).all()
-        or np.max(inequalities @ result - rhs) > 2e-6
-        or np.max(abs(result[fixed] - heights)) > tie_adjustment_m + 2e-6
-    ):
+    if not problem.validate(result, tie_adjustment_m):
         return None
-    return Mesh(np.c_[xy, result], faces)
+    return Mesh(np.c_[surface.vertices[:, :2], result], surface.triangles)
 
 
 def _network_top(footprint, axes, limits, anchors, lower, water, ground, source, **fit):
@@ -505,6 +569,69 @@ def _fit_network(layout, lower, water, ground, source, protected, *, contextual)
     return None
 
 
+@dataclass(frozen=True, slots=True)
+class _BridgeApproaches:
+    layout: tuple
+    lower: tuple
+    water: tuple
+
+    @property
+    def gates(self):
+        return shapely.union_all(self.layout[3])
+
+    def height_input(self, ground, source):
+        footprint, axes, grades, gates, _, extensions = self.layout
+        surface = patch_mesh(footprint, ground.height, np.zeros(2), 4.0)
+        problem = _bridge_surface_problem(
+            surface, axes, grades, gates, self.lower, self.water, ground, source
+        )
+        return problem, gates, extensions, float(min(grades))
+
+
+def _couple_networks(candidate, previous, decks, ground, source, protected):
+    group = {len(decks): candidate}
+    pending = [candidate]
+    while pending:
+        current = pending.pop()
+        for index, other in previous.items():
+            if index not in group and shapely.dwithin(
+                current.gates, other.gates, 2 * TERRAIN_BLEND_M
+            ):
+                group[index] = other
+                pending.append(other)
+    if len(group) == 1:
+        return None
+    protected = shapely.union_all(
+        [
+            protected,
+            *(area for item in group.values() for area, _, _ in item.lower),
+            *(
+                geometry
+                for index, deck in enumerate(decks)
+                if index not in group
+                for geometry in [
+                    deck.footprint,
+                    *(apr.footprint for apr in deck.aprons),
+                ]
+            ),
+        ]
+    )
+    try:
+        inputs = [item.height_input(ground, source) for item in group.values()]
+        if any(item[0] is None for item in inputs):
+            return None
+        fitted = fit_coupled_bridgeheads(inputs, ground, protected)
+        if fitted is None:
+            return None
+        tops, aprons = fitted
+        solids = tuple(close_surface(top, SLAB_DEPTH) for top in tops)
+    except (ValueError, shapely.GEOSException):
+        return None
+    for index, top, solid in zip(tuple(group)[1:], tops[1:], solids[1:], strict=True):
+        decks[index] = replace(decks[index], top=top, solid=solid, aprons=())
+    return tops[0], solids[0], aprons
+
+
 def plan_road_bridge_networks(
     source, vertices, quads, outlines, water_bodies, occupied, *, extent=None
 ):
@@ -535,7 +662,8 @@ def plan_road_bridge_networks(
             and not suppressed(tags)
         ]
     )
-    ground, decks, claimed = None, [], set()
+    ground, decks, claimed, contextual_inputs = None, [], set(), {}
+    fixed = occupied
     regular = (
         (False, item)
         for item in _network_inputs(roads, outlines, approaches, buildings)
@@ -551,7 +679,11 @@ def plan_road_bridge_networks(
     for from_context, candidate in chain(regular, contextual):
         layer, owned, outline, layout, elevated, bays, inferred = candidate
         footprint, axes, _, anchors, mouths, extensions = layout
-        if claimed.intersection(owned) or footprint.intersection(occupied).area > 1e-6:
+        structures = shapely.union_all([fixed, *(deck.footprint for deck in decks)])
+        if (
+            claimed.intersection(owned)
+            or footprint.intersection(structures).area > 1e-6
+        ):
             continue
         if ground is None:
             ground = BridgeGround(source, vertices, quads)
@@ -568,11 +700,10 @@ def plan_road_bridge_networks(
         if not lower and not water and not bays:
             continue
         lower_areas = shapely.union_all([area for area, _, _ in lower])
-        protected = (
+        fixed_terrain = (
             shapely.union_all(
                 [
-                    occupied,
-                    lower_areas,
+                    fixed,
                     *buildings.geometries,
                     *(body.footprint for body in water_bodies),
                 ]
@@ -580,9 +711,25 @@ def plan_road_bridge_networks(
             if from_context
             else shapely.Polygon()
         )
-        result = _fit_network(
-            layout, lower, water, ground, source, protected, contextual=from_context
+        existing_aprons = shapely.union_all(
+            [apron.footprint for deck in decks for apron in deck.aprons]
         )
+        protected = shapely.union_all(
+            [fixed_terrain, structures, lower_areas, existing_aprons]
+        )
+        result = None
+        if footprint.intersection(existing_aprons).area <= 1e-6:
+            result = _fit_network(
+                layout, lower, water, ground, source, protected, contextual=from_context
+            )
+        if from_context:
+            data = _BridgeApproaches(layout, lower, tuple(water))
+            if result is None:
+                result = _couple_networks(
+                    data, contextual_inputs, decks, ground, source, fixed_terrain
+                )
+            if result is not None:
+                contextual_inputs[len(decks)] = data
         if result is None:
             continue
         top, solid, aprons = result
@@ -609,9 +756,6 @@ def plan_road_bridge_networks(
             )
         )
         claimed.update(owned)
-        occupied = shapely.union_all(
-            [occupied, footprint, *(p.footprint for p in aprons)]
-        )
     return tuple(decks)
 
 

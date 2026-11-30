@@ -9,7 +9,9 @@ from outshine.terrain.lattice import lattice
 from outshine.transport.bridge_approaches import BridgeApproach
 from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.passage_pavement import triangle_weights
+from outshine.transport.road_bridge_coupling import fit_coupled_bridgeheads
 from outshine.transport.road_bridge_networks import (
+    _bridge_surface_problem,
     face_height,
     fit_bridge_surface,
     surface_overlay,
@@ -23,6 +25,44 @@ from outshine.world.mesh import assemble
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_adjacent_bridgeheads_share_terrain_with_both_deck_profiles(self):
+        height = lambda xy: np.zeros(len(xy))
+        source = SimpleNamespace(height=height)
+        axis = np.arange(-70.0, 16.0, 5.0)
+        vertices, quads = lattice(axis, np.arange(-10.0, 11.0, 5.0), height)
+        ground = BridgeGround(source, vertices, quads)
+        inputs = []
+        for ymin, ymax, shift in ((-4, -0.15, 0.0), (0.15, 4, 0.7)):
+            y = (ymin + ymax) / 2
+            span = shapely.LineString([(-60, y), (0, y)])
+            gates = tuple(shapely.LineString([(x, ymin), (x, ymax)]) for x in (-60, 0))
+            extensions = (
+                shapely.LineString([(-55, y), (-60, y)]),
+                shapely.LineString([(-5, y), (0, y)]),
+            )
+            raw = patch_mesh(
+                shapely.box(-60, ymin, 0, ymax),
+                lambda xy, shift=shift: height(xy) + shift,
+                np.zeros(2),
+                4.0,
+            )
+            profile = _bridge_surface_problem(
+                raw, (span,), np.array([0.085]), gates, (), (), ground, source
+            )
+            inputs.append((profile, gates, extensions, 0.085))
+        decks, banks = fit_coupled_bridgeheads(inputs, ground, shapely.Polygon())
+        self.assertEqual(len(banks), 2)
+        points = np.array([[0, -2], [0, 2]])
+        bank = next(
+            bank for bank in banks if bank.footprint.covers(shapely.Point(0, 0))
+        )
+        land = indexed_surface_elevations((bank.mesh.vertices, bank.mesh.triangles))
+        at_deck = [
+            indexed_surface_elevations((deck.vertices, deck.triangles))(xy[None])[0]
+            for deck, xy in zip(decks, points, strict=True)
+        ]
+        np.testing.assert_allclose(land(points), at_deck, atol=1e-7, rtol=0)
+
     def test_shared_shore_fit_preserves_clearance_above_a_sloped_ramp(self):
         height = lambda xy: np.zeros(len(xy))
         source = SimpleNamespace(height=height)
