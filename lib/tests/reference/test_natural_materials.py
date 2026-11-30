@@ -507,6 +507,22 @@ class NaturalMaterialsTest(unittest.TestCase):
                             0.35,
                         )
 
+    def test_sand_tread_flattens_ripples_within_the_same_deposit(self):
+        open_sand = ground_detail(SAND_DETAIL)
+        tread = ground_detail(TREAD_DETAIL)
+        np.testing.assert_array_equal(open_sand[..., 3], tread[..., 3])
+
+        def ripple_slope(texture, recipe):
+            span, _, height = detail_scale(recipe)
+            filtered = gaussian_filter(texture[..., 2], 3, mode="wrap")
+            slope = (np.roll(filtered, 1, axis=0) - filtered) * height
+            return slope.std() * texture.shape[0] / span
+
+        self.assertLess(
+            ripple_slope(tread, TREAD_DETAIL),
+            0.7 * ripple_slope(open_sand, SAND_DETAIL),
+        )
+
     def test_clay_cracks_and_patina_vary_at_both_deadvlei_views(self):
         texture = ground_detail(DRY_CLAY)
         fine, broad, _ = detail_scale(DRY_CLAY)
