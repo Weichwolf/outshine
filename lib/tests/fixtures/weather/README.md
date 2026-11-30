@@ -197,6 +197,14 @@ comparisons retain their own capture years.
 
 ## Sun and Moon ephemerides
 
+Both renderers mask the visible solar disk at the airless spherical horizon
+for the actual observer elevation. They sample the same RGB extinction
+profile across its height. The direct solar beam integrates the visible disk
+and follows the centroid of the unocculted area while the horizon crosses it.
+The lamp and shadow filter retain the physical disk diameter. The cloud
+receipt uses the same representative direction for its direct solar probe.
+Re-export archived cloudy horizon cases to apply the updated probe.
+
 `celestial-horizons.json` records JPL Horizons values for development observers.
 Use target `10` for the Sun and `301` for the Moon. Pass the timestamp as
 `TLIST` in UTC and the observer as `SITE_COORD` in longitude, latitude and

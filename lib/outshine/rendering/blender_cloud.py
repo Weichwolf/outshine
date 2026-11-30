@@ -40,7 +40,8 @@ class CloudLighting:
     def mix(self, tree, surface, *, ambient):
         world = self.world
         origin = world.clouds.sun_map_origin(world.eye, world.source.datum)
-        direction = world.sun[:2] / max(world.sun[2], 0.01)
+        beam = np.asarray(world.solar_disk.beam_direction)
+        direction = beam[:2] / max(beam[2], 0.01)
         scale = 1e-3 / (2 * SUN_MAP_RADIUS_KM)
 
         position = tree.nodes.new("ShaderNodeSeparateXYZ")

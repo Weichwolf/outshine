@@ -877,9 +877,11 @@ def render(place, config, args):
     add_spotlights(scene, world, light_scale)
     sunlight = Vector(world.sun)
     sun = next(o for o in scene.objects if o.type == "LIGHT" and o.data.type == "SUN")
-    sun.rotation_euler = (-sunlight).to_track_quat("-Z", "Y").to_euler()
+    solar = world.solar_disk
+    beam = Vector(solar.beam_direction)
+    sun.rotation_euler = (-beam).to_track_quat("-Z", "Y").to_euler()
     sun.data.angle = 2 * world.celestial.sun.angular_radius_rad
-    transmission = world.direct_sun_transmission
+    transmission = solar.transmission
     peak = max(transmission)
     sun.data.energy *= peak * world.celestial.solar_irradiance_scale * light_scale
     if peak > 0:
@@ -919,7 +921,7 @@ def render(place, config, args):
         if (
             args.engine == "eevee"
             and environment.cloud_sun_map is not None
-            and world.sun[2] > 0
+            and beam.z > 0
         ):
             cloud_lighting = CloudLighting(world, sun.data, environment.cloud_sun_map)
         sun.data.energy *= environment.cloud_sun
@@ -935,8 +937,9 @@ def render(place, config, args):
         add_solar_disk(
             scene.world,
             world.celestial.sun,
+            solar,
             world.celestial.solar_irradiance_scale * light_scale,
-            tuple(channel * disk_cloud_transmission for channel in transmission),
+            disk_cloud_transmission,
         )
     cloud_moon = environment.cloud_moon if environment else 1.0
     moonlight = direct_moonlight(world, cloud_moon) * light_scale
@@ -1068,7 +1071,7 @@ def render(place, config, args):
         ray_index = reflection_index(
             graph,
             np.asarray(scene.camera.location),
-            world.sun if bounce else np.zeros(3),
+            beam if bounce else np.zeros(3),
             reflected_sky=below_deck or woodland,
         )
         ray_index_s = perf_counter() - start

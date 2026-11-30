@@ -17,6 +17,7 @@ from outshine.materials.aeolian_sand import (
 )
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.rendering.solar import solar_disk_transport
 from outshine.rendering.spotlights import Spotlight
 from outshine.terrain.evaporite import (
     EVAPORITE_BLENDS,
@@ -155,7 +156,7 @@ from outshine.water.surveyed_reef import REEF_BED_MATERIAL, SurveyedReef
 from outshine.water.water_bed import inferred_beds, nearshore_bed
 from outshine.water.water_surface import water_bodies
 from outshine.water.waves import water_waves
-from outshine.weather.air_profile import aerosol_extinction, direct_sun_transmission
+from outshine.weather.air_profile import aerosol_extinction
 from outshine.weather.cloud_profile import (
     cloud_base_km,
     cloud_profile,
@@ -770,8 +771,11 @@ class ReferenceScene:
                         weather_state.snowfall_cm_h,
                     )
                 )
-        self.direct_sun_transmission = direct_sun_transmission(
-            z + self.source.datum, self.sun[2], self.aerosol_extinction
+        self.solar_disk = solar_disk_transport(
+            self.sun,
+            self.celestial.sun.angular_radius_rad,
+            z + self.source.datum,
+            self.aerosol_extinction,
         )
 
     @cached_property

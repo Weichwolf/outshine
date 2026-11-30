@@ -102,6 +102,7 @@ flat in vec2 rotation;
 out vec4 colour;
 uniform vec3 eye;
 uniform vec3 sun;
+uniform vec3 skySun;
 uniform float sunHalfAngleRad = kSunHalfAngleRad;
 uniform vec3 moonDirection;
 uniform float moonHalfAngleRad;
@@ -564,7 +565,7 @@ void main(){
   vec3 transmission = segmentTransmission(veil, air, eyeKm, ray.z, distanceKm);
   ivec2 skySize = textureSize(skyView, 0);
   MediumUv hazeUv = skyViewAtmosphereSample(air.BottomRadiusKm, eyeKm,
-      SkyViewLook(ray.z, skyLightViewCos(ray, vec3(0., 0., 1.), sun)),
+      SkyViewLook(ray.z, skyLightViewCos(ray, vec3(0., 0., 1.), skySun)),
       MediumLutSize(float(skySize.x), float(skySize.y)));
   vec3 airlight = texture(skyView, vec2(hazeUv.U, hazeUv.V)).rgb *
                   (2.5 / 1.2) * solarIrradianceScale;
