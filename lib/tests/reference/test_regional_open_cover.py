@@ -141,6 +141,12 @@ class RegionalOpenCoverTest(unittest.TestCase):
             tracks.vegetation_blend([[0, 0], [0.17, 0]], np.zeros(2)),
             [-1, -1],
         )
+        moderate = tracks.vegetation_blend(
+            [[0, 0], [0.79, 0], [1.38, 0]], np.full(3, 0.67)
+        )
+        self.assertLess(moderate[0], -0.45)
+        self.assertEqual(moderate[1], 1)
+        self.assertLess(moderate[2], -0.55)
 
     def test_steppe_requires_mapped_potential_community_and_open_observed_cover(self):
         source = SimpleNamespace(

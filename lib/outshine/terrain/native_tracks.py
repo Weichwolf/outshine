@@ -89,19 +89,20 @@ class NativeTracks:
 
     def vegetation_blend(self, vertices, pressure):
         """Pack tyre wear as positive weights and grass cover as negative weights."""
-        margin = TYRE_MARGIN_M + 0.34 * (pressure - 0.5)
+        margin = 0.20 + 0.34 * pressure
         wear = self.wear(vertices, margin)
         if self.axis.is_empty:
             return wear
         points = shapely.points(np.asarray(vertices)[:, :2])
         offset = shapely.distance(points, self.axis)
-        outer = np.clip((offset - TYRE_OFFSET_M - margin) / 0.75, 0, 1)
+        outer = np.clip((offset - TYRE_OFFSET_M - margin) / 0.34, 0, 1)
+        outer = outer**2 * (3 - 2 * outer)
         inner_tread = TYRE_OFFSET_M - margin
         centre = np.clip(
             (inner_tread - offset) / (inner_tread - STEPPE_MEDIAN_CORE_M), 0, 1
         )
         centre = centre**2 * (3 - 2 * centre)
-        regrowth = np.clip((0.70 - pressure) / 0.22, 0, 1)
+        regrowth = np.clip((0.86 - pressure) / 0.36, 0, 1)
         regrowth = regrowth**2 * (3 - 2 * regrowth)
         grass = np.maximum(outer, centre * regrowth)
         exposure = np.where(wear > 0, wear, -grass)
