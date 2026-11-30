@@ -20,6 +20,7 @@ from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
 from outshine.water.water_bed import inferred_bed_surfaces, inferred_beds, nearshore_bed
 from outshine.water.water_surface import WaterBody, clipped_water, water_bodies
 from outshine.world.mesh import Meshes, assemble, shore_walls
+from outshine.world.regional import RegionalTransport
 from outshine.world.scene import support_height
 from shapely.geometry import (
     GeometryCollection,
@@ -147,6 +148,46 @@ class WaterSurfaceTests(TestCase):
         mesh = assemble(source, 30)["water"]
         self.assertAlmostEqual(support_height(mesh, (0, 0)).max(), 0.0, places=4)
         self.assertEqual(support_height(mesh, (50, 0)).size, 0)
+
+    def test_owned_bridge_keeps_its_pier_across_the_terrain_crop_boundary(self):
+        source = SimpleNamespace(
+            lon=0.0,
+            lat=0.0,
+            metres=np.full(2, 111000.0),
+            datum=0.0,
+            features=[],
+            height=lambda xy: np.full(len(xy), 6.0),
+        )
+        span = WaterSpan(np.array([-120, 0]), np.array([1, 0]), 240, 4, 0)
+        deck = WaterCrossing(box(-120, -6, 120, 6), span, Polygon(), 1)
+        water = [
+            WaterBody(box(-28, -16, 28, 16), 0),
+            WaterBody(box(66, -16, 112, 16), 0),
+        ]
+        pier = (np.linspace(-120, 120, 8)[6], 0)
+        ((_, bed),) = inferred_beds(source, water, water[1].footprint)
+        bed_height = support_height(bed, pier).max()
+        footing_levels = []
+        for radius in (50, 120):
+            scene = assemble(source, radius, crossings=[deck], water_plan=water)
+            footing_levels.append(support_height(scene["bridge deck"], pier).min())
+
+        dem = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, **_: (np.full(len(lat), 6.0), None)
+        )
+        region = RegionalTransport(
+            [],
+            dem,
+            {},
+            [],
+            [deck],
+            set(),
+            shapely.union_all([b.footprint for b in water]),
+        )
+        region.build_bridges(source, water)
+        footing_levels.append(support_height(region.bridges["bridge deck"], pier).min())
+        np.testing.assert_allclose(footing_levels, footing_levels[0], atol=1e-9, rtol=0)
+        self.assertLessEqual(footing_levels[0], bed_height - 2.99)
 
     def test_gate_splits_one_id_and_keeps_grade_across_tile_edges(self):
         source = SimpleNamespace(

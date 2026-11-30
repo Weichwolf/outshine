@@ -1,7 +1,8 @@
 """Georeferenced medium-distance relief built from pinned vector tiles and DEM."""
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import partial
 
 import numpy as np
 import shapely
@@ -62,6 +63,7 @@ from outshine.vegetation.wood_pasture import WOOD_PASTURE_PROFILE, pasture_sites
 from outshine.vegetation.woodland import habitat
 from outshine.vegetation.woodland_sites import mature_stand
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
+from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import clipped_water
 from outshine.world.mesh import Meshes, shore_walls, terrain_grid, terrain_height
 from outshine.world.regional_detail import building_shells, metric_polygons
@@ -75,7 +77,23 @@ class RegionalTransport:
     approaches: list
     crossings: list
     elevated: set
-    bridges: Meshes
+    water: shapely.Geometry
+    bridges: Meshes = field(default_factory=Meshes)
+
+    def build_bridges(self, source, water_plan):
+        if not self.crossings:
+            return
+        area = shapely.union_all([crossing.footprint for crossing in self.crossings])
+        terrain = partial(bridge_ground_height, source, self.dem)
+        self.bridges = Meshes()
+        draw_water_crossings(
+            self.bridges,
+            self.crossings,
+            self.water,
+            terrain,
+            self.approaches,
+            footing_height=bed_contact_height(source, water_plan, area, terrain),
+        )
 
 
 @dataclass(frozen=True)
@@ -551,6 +569,12 @@ def tile_surface(
     return products, tile
 
 
+def bridge_ground_height(source, dem, xy):
+    lon, lat = (xy / source.metres + [source.lon, source.lat]).T
+    z, _ = dem.sample_with_zoom(lat, lon, allow_missing=True)
+    return z - source.datum - np.sum(xy * xy, axis=1) / (2 * 6371000.0)
+
+
 def regional_transport(
     source,
     receipts,
@@ -617,12 +641,9 @@ def regional_transport(
             <= reach
         ):
             collect(row)
-    bridges = Meshes()
 
     def terrain(xy):
-        lon, lat = (xy / source.metres + [source.lon, source.lat]).T
-        z, _ = dem.sample_with_zoom(lat, lon, allow_missing=True)
-        return z - source.datum - np.sum(xy * xy, axis=1) / (2 * 6371000.0)
+        return bridge_ground_height(source, dem, xy)
 
     water = shapely.union_all(water_shapes)
     crossings = list(
@@ -649,7 +670,10 @@ def regional_transport(
         *local_approaches,
         *bridge_approaches(spans, features, terrain, water),
     ]
-    solved = draw_water_crossings(bridges, crossings, water, terrain, approaches)
+    solved = {
+        layer: shapely.union_all([c.footprint for c in crossings if c.layer == layer])
+        for layer in {c.layer for c in crossings}
+    }
     elevated = {
         k
         for k, g, l, outline_id in originals
@@ -658,7 +682,7 @@ def regional_transport(
         or elevated_outline(g, l, viaducts)
     }
     return RegionalTransport(
-        receipts, dem, nearby, approaches, crossings, elevated, bridges
+        receipts, dem, nearby, approaches, crossings, elevated, water
     )
 
 

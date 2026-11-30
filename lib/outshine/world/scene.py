@@ -655,6 +655,7 @@ class ReferenceScene:
                 else body
                 for body in self.water_plan
             )
+        self.transport.build_bridges(self.source, self.water_plan)
         xy = place.get("offset_east_north_m", (0.0, 0.0))
         contact = water_contact(self.source, self.water_plan, xy)
         water_offset = place.get("water_eye_offset_m")
