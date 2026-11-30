@@ -10,10 +10,16 @@ from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
-from outshine.terrain.ground_surface import ROAD_WIDTH, polygons, route_area
+from outshine.terrain.ground_surface import (
+    ROAD_WIDTH,
+    indexed_surface_elevations,
+    polygons,
+    route_area,
+)
 from outshine.transport.bridge_approaches import DESIGN_TIE_IN_M, GroundRoadArm
 from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.bridges import cap_mesh, edge_girders, edge_guards, slab
+from outshine.transport.footbridge_truss import FootbridgeTruss, fit_footbridge_trusses
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.transport.rail_parameters import BALLAST_DEPTH
 from outshine.transport.road_bridge_networks import (
@@ -32,6 +38,7 @@ from outshine.transport.stacked_bridge_approaches import (
 )
 from outshine.transport.stacked_bridge_ramps import (
     EDGE_GIRDER_SLAB_DEPTH_M,
+    WALK_BEAM_SPAN_M,
     _ramp_supports,
     fit_stacked_bridge_ramps,
 )
@@ -73,6 +80,7 @@ class BridgeFeeder(StackedBridgeApproach):
     axes: tuple
     grades: np.ndarray
     lower_routes: tuple
+    trusses: tuple[FootbridgeTruss, ...] = ()
 
 
 def _tie_edge(axis, width):
@@ -314,7 +322,7 @@ def _draft_feeder(
             else ()
         )
 
-        def solve(floors=()):
+        def solve(floors=(), *, blend=False):
             return fit_bridge_surface(
                 seed,
                 axes,
@@ -327,13 +335,17 @@ def _draft_feeder(
                 slab_depth=depth,
                 clearance_floors=floors,
                 bounded_corridors=corridors,
+                crossfall_contacts=layout.ties if blend else (),
             )
 
         top = solve()
+        blend = shared and top is None
+        if blend:
+            top = solve(blend=True)
         if top is not None and building_volumes:
             floors = tuple(_building_floors(top, footprint, building_volumes, depth))
             if floors:
-                top = solve(floors)
+                top = solve(floors, blend=blend)
                 if top is not None and any(
                     _building_floors(top, footprint, building_volumes, depth)
                 ):
@@ -355,9 +367,16 @@ def _draft_feeder(
         .difference(shapely.union_all([area for area, _, _ in lower_routes]))
     )
     supports = []
+    trusses = []
     pier_radius = SHARED_PIER_RADIUS_M if shared else PIER_RADIUS_M
-    for axis in layout.axes:
-        for point, column in _ramp_supports(
+    height = (
+        indexed_surface_elevations((top.vertices, top.triangles)) if shared else None
+    )
+    for axis, route in zip(layout.axes, group, strict=True):
+        ground_bearing = (
+            axis.project(shapely.Point(route.axis.coords[0])) if shared else None
+        )
+        bearings = _ramp_supports(
             source,
             axis,
             footprint,
@@ -365,8 +384,22 @@ def _draft_feeder(
             lower_routes,
             lower,
             pier_radius=pier_radius,
-            shift_piers=shared,
-        ):
+            bearing_start=ground_bearing,
+        )
+        if shared:
+            fit = fit_footbridge_trusses(
+                axis,
+                bearings,
+                ground_bearing,
+                footprint,
+                route.width,
+                height,
+                WALK_BEAM_SPAN_M,
+            )
+            if fit is None:
+                return None
+            trusses.extend(fit)
+        for point, column in bearings:
             if all(not column.intersects(existing) for _, existing in supports):
                 supports.append((point, column))
     return BridgeFeeder(
@@ -390,6 +423,7 @@ def _draft_feeder(
         axes=axes,
         grades=grades,
         lower_routes=lower_routes,
+        trusses=tuple(trusses),
     )
 
 
@@ -429,7 +463,11 @@ def fit_water_bridge_feeders(
             groups = choose(crossing.layer, crossing.footprint, **kwargs)
             for group in groups:
                 if any(
-                    any(layer != crossing.layer for layer, _ in route.owned_axes)
+                    any(
+                        layer != crossing.layer
+                        and not (shared and 0 < layer < crossing.layer)
+                        for layer, _ in route.owned_axes
+                    )
                     or route.axis.difference(crossing.footprint).length <= route.width
                     or route.axis.intersection(crossing.footprint).length >= route.width
                     for route in group
@@ -510,6 +548,8 @@ def draw_water_bridge_feeder(meshes, feeder, height, extent):
             depth = float((feeder.soffit(point[None]) - height(point[None]))[0])
             if depth > 0:
                 slab(local, "bridge deck", column, feeder.soffit, depth + 0.23)
+    for truss in feeder.trusses:
+        truss.draw(local)
 
 
 def _rail_heads(feeder, formations):

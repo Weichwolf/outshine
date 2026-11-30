@@ -32,13 +32,14 @@ from .parking_decks import PARKING_SERVICE, parking_bay_lines, parking_deck_layo
 from .passage_pavement import triangle_weights
 from .road_bridge_components import contextual_bridge_roads
 from .road_bridge_coupling import TERRAIN_BLEND_M, fit_coupled_bridgeheads
-from .road_bridge_terrain import fit_bridgeheads
+from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL, fit_bridgeheads
 from .road_bridges import APPROACH_SLOPE_SAMPLE_M, BridgeGround, _lower_routes
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .surface import _sorted_boundary, close_surface
 from .viaducts import SLAB_DEPTH
 
 PORTAL_GRADING_REACH_M = 16.0
+CROSSFALL_TRANSITION_M = 18.0
 CHANNEL_CLEARANCE_M = 5.0
 CONTACT_TOLERANCE_M = 2e-6
 BRIDGEHEAD_TIE_ADJUSTMENT_M = 0.65
@@ -224,6 +225,12 @@ def _floor_constraints(
     return panels, prior, vstack(systems, format="csc"), np.concatenate(thresholds)
 
 
+def _contact_crossfall(standard, points, contacts):
+    reach = shapely.distance(points, contacts)
+    blend = np.clip(1 - reach / CROSSFALL_TRANSITION_M, 0, 1)
+    return standard + (BRIDGEHEAD_CROSSFALL - standard) * blend
+
+
 def _grade_limits(xy, faces, centres, axes, road_limits, anchors, coefficients):
     routes = np.asarray(axes, dtype=object)
     index = shapely.STRtree(routes)
@@ -240,8 +247,7 @@ def _grade_limits(xy, faces, centres, axes, road_limits, anchors, coefficients):
     frame = np.stack((forward, forward[:, ::-1] * [1, -1]), axis=1)
     directed = np.einsum("fij,fjk->fik", frame, coefficients)
     grades = _gradient_matrix(faces, directed, len(xy))[:, : len(xy)]
-    reach = shapely.distance(points, anchors)
-    crossfall = 0.045 + 0.095 * np.clip(1 - reach / 18, 0, 1)
+    crossfall = _contact_crossfall(0.045, points, anchors)
     limits = np.c_[road_limits[best], crossfall].ravel()
 
     # Junction faces carry every crossing lane's grade, including turning lanes.
@@ -353,7 +359,7 @@ def _longitudinal_profile(problem, axes):
     )
 
 
-def _corridor_grades(panels, xy, faces, coefficients, corridors):
+def _corridor_grades(panels, xy, faces, coefficients, corridors, crossfall_contacts):
     index = shapely.STRtree(panels)
     rows, bounds = [], []
     for axis, width, along, cross in corridors:
@@ -372,7 +378,12 @@ def _corridor_grades(panels, xy, faces, coefficients, corridors):
         frame = np.stack((forward, forward[:, ::-1] * [1, -1]), axis=1)
         weights = np.einsum("fij,fjk->fik", frame, coefficients[face])
         rows.append(_gradient_matrix(faces[face], weights, len(xy))[:, : len(xy)])
-        bounds.append(np.tile([along, cross], len(face)))
+        crossfall = np.full(len(face), cross)
+        if crossfall_contacts:
+            corners = shapely.points(xy[faces[face]])[:, :, None]
+            crossfall = _contact_crossfall(cross, corners, crossfall_contacts)
+            crossfall = crossfall.min(axis=1).max(axis=1)
+        bounds.append(np.c_[np.full(len(face), along), crossfall].ravel())
     return vstack(rows, format="csc"), np.concatenate(bounds)
 
 
@@ -439,6 +450,7 @@ def _bridge_surface_problem(
     slab_depth=SLAB_DEPTH,
     clearance_floors=(),
     bounded_corridors=(),
+    crossfall_contacts=(),
     terrain_relief_m=0.0,
 ):
     xy, faces = surface.vertices[:, :2], surface.triangles
@@ -467,7 +479,7 @@ def _bridge_surface_problem(
     )
     if bounded_corridors:
         rows, bounds = _corridor_grades(
-            panels, xy, faces, coefficients, bounded_corridors
+            panels, xy, faces, coefficients, bounded_corridors, crossfall_contacts
         )
         grades = vstack((grades, rows), format="csc")
         limits = np.r_[limits, bounds]
@@ -500,6 +512,7 @@ def fit_bridge_surface(
     slab_depth=SLAB_DEPTH,
     clearance_floors=(),
     bounded_corridors=(),
+    crossfall_contacts=(),
     tie_adjustment_m=0.0,
 ):
     problem = _bridge_surface_problem(
@@ -514,6 +527,7 @@ def fit_bridge_surface(
         slab_depth=slab_depth,
         clearance_floors=clearance_floors,
         bounded_corridors=bounded_corridors,
+        crossfall_contacts=crossfall_contacts,
     )
     if problem is None:
         return None

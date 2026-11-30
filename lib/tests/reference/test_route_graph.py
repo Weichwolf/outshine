@@ -287,6 +287,55 @@ class RouteGraphTest(unittest.TestCase):
         self.assertLess(feeder.axis.coords[-1][0], x)
         self.assertLess(feeder.axis.intersection(deck).length, feeder.width)
 
+    def test_shared_path_uses_a_mapped_intermediate_level_with_two_clear_ends(self):
+        path = {
+            "class": "path",
+            "subclass": "cycleway",
+            "foot": "designated",
+            "bicycle": "designated",
+        }
+        tagged = way(3, [(7, 8), (14, 8)], path | {"brunnel": "bridge", "layer": 2})
+        relay = way(2, [(4, 8), (6, 8), (7, 8)], path | {"layer": 1})
+        ground = way(1, [(1, 8), (4, 8)], path)
+        project = lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
+        graph = route_graph({WEST: layer(ground, relay, tagged)})
+        (portal,) = graph.portals
+        (joint,) = graph.bridge_transitions("bicycle")
+        self.assertIn((portal.ground, portal.structure), graph.connections("bicycle"))
+        self.assertIn((joint.lower, joint.upper), graph.connections("walk"))
+        (upper,) = [part for part in graph.paths if part.attributes.domain[1] == 2]
+        (start, y), (end, _) = project(
+            *np.asarray([geography(n.point) for n in upper.nodes]).T
+        )
+        outline = shapely.box((start + end) / 2, y - 8, end - 2, y + 8)
+        ((feeder,),) = mapped_bridge_feeders(
+            graph,
+            project,
+            mapped_approaches(graph, project, mode="bicycle"),
+            2,
+            outline,
+            mode="bicycle",
+            include_single=True,
+        )
+        self.assertEqual([level for level, _ in feeder.owned_axes], [1, 2])
+        for ways in (
+            (relay, tagged),
+            (
+                ground,
+                relay,
+                tagged,
+                way(4, [(7, 8), (12, 9)], path | {"brunnel": "bridge", "layer": 3}),
+            ),
+            (
+                ground,
+                tagged,
+                way(2, [(4, 8), (7, 8)], path | {"layer": 1, "bicycle": "no"}),
+            ),
+        ):
+            with self.subTest(ways=ways):
+                rejected = route_graph({WEST: layer(*ways)})
+                self.assertFalse(rejected.bridge_transitions("bicycle"))
+
     def test_opposite_ramps_trace_to_the_same_deck_cross_section(self):
         road = ROAD | {"oneway": 1}
         bridge = road | {"brunnel": "bridge", "layer": 1}

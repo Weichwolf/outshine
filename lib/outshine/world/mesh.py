@@ -2753,6 +2753,18 @@ def assemble(
         ramp_links[level] = ramp_links.get(level, shapely.Polygon()).union(
             axis.buffer(0.01, cap_style="flat")
         )
+    shared_links = {}
+    for feeder in meshes.water_bridge_feeders:
+        if feeder.walks.is_empty:
+            continue
+        for level, axis in feeder.owned_axes:
+            if level != feeder.source_layer:
+                shared_links.setdefault(level, []).append(
+                    axis.buffer(0.01, cap_style="flat")
+                )
+    shared_links = {
+        level: shapely.union_all(axes) for level, axes in shared_links.items()
+    }
     profiled_walks = {
         shapely.normalize(deck.source) for deck in meshes.pedestrian_overpasses
     }
@@ -2827,6 +2839,14 @@ def assemble(
             material = "sidewalk" if kind == "path" else "road"
             bridge = prop.get("brunnel") == "bridge"
             level = prop.get("layer", 1 if bridge else 0)
+            if (
+                kind == "path"
+                and level in shared_links
+                and "LineString" in geometry.geom_type
+            ):
+                claimed = geometry.intersection(shared_links[level])
+                if claimed.length >= min(3.0, 0.8 * geometry.length):
+                    geometry = geometry.difference(shared_links[level])
             if kind == "bridge" and any(
                 geometry.intersection(axis).length >= 0.8 * axis.length
                 for axis in ramp_axes.get(level, ())
