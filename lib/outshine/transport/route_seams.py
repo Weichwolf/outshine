@@ -57,32 +57,48 @@ def _along_at(distance, first, last):
     )
 
 
-def _overlapping_support(end, peer, axis, tolerance):
+def _overlapping_support(end, peer, axis, tolerance, *, along_tolerance=None):
     """Resolve the tangent over a longer baseline without a shared source vertex."""
     left, right = _support_in_frame(end, end.point, axis)
     near, far = _support_in_frame(peer, end.point, axis)
     low, high = max(left[0], near[0]), min(right[0], far[0])
     anchored = any(point in peer.support for point in end.support)
     reach = tolerance if anchored else UNANCHORED_BASELINE_CELLS * tolerance
+    limit = tolerance if along_tolerance is None else along_tolerance
     return (
         low <= -reach
         and high >= reach
         and all(
             abs(_along_at(distance, left, right) - _along_at(distance, near, far))
-            <= tolerance
+            <= limit
             for distance in (low, high)
         )
     )
 
 
-def _candidates(side, other, axis, one_way, buffered):
+def _quantization_reach(end, axis):
+    if end.support is None:
+        return end.cell
+    first, last = _support_in_frame(end, end.point, axis)
+    run = last[0] - first[0]
+    if not run:
+        return end.cell
+    slope = (last[1] - first[1]) / run
+    # Rounding in the normal coordinate shifts an oblique intersection along the edge.
+    return end.cell * (1 + abs(slope))
+
+
+def _candidates(side, other, axis, one_way, buffered, *, same_source):
     along = 1 - axis
     other.sort(key=lambda end: end.point[along])
     positions = [peer.point[along] for peer in other]
-    widest = max(peer.cell for peer in other)
+    widest = max(
+        _quantization_reach(peer, axis) if same_source else peer.cell for peer in other
+    )
     for end in side:
         position = end.point[along]
-        window = ceil(max(end.cell, widest))
+        reach = _quantization_reach(end, axis) if same_source else end.cell
+        window = ceil(max(reach, widest))
         start = bisect_left(positions, position - window)
         stop = bisect_right(positions, position + window)
         for j in range(start, stop):
@@ -97,10 +113,17 @@ def _candidates(side, other, axis, one_way, buffered):
                 if end.observed and peer.observed
                 else ceil(tolerance)
             )
-            if abs(position - positions[j]) <= maximum and (
+            gap = abs(position - positions[j])
+            if gap <= maximum and (
                 not buffered or _overlapping_support(end, peer, axis, tolerance)
             ):
                 yield end, peer
+            elif same_source and end.support is not None and peer.support is not None:
+                limit = (reach + _quantization_reach(peer, axis)) / 2
+                if gap <= limit and _overlapping_support(
+                    end, peer, axis, tolerance, along_tolerance=limit
+                ):
+                    yield end, peer
 
 
 def match_seams(fragments):
@@ -136,7 +159,7 @@ def match_seams(fragments):
 
     matches = {}
     reserved = _resolve(common_segments, matches)
-    reserved.update(_resolve(source_ids, matches))
+    reserved.update(_resolve(source_ids, matches, same_source=True))
     _resolve(buffered_segments, matches, buffered=True, excluded=reserved)
     open_ends = {
         end.key: tuple(sorted(peers))
@@ -146,7 +169,7 @@ def match_seams(fragments):
     return matches, open_ends
 
 
-def _resolve(groups, matches, *, buffered=False, excluded=()):
+def _resolve(groups, matches, *, buffered=False, same_source=False, excluded=()):
     proposals = defaultdict(set)
     for ((axis, _position, _line), _evidence, tags), (
         negative,
@@ -174,7 +197,9 @@ def _resolve(groups, matches, *, buffered=False, excluded=()):
             "true",
             "reverse",
         )
-        for end, peer in _candidates(negative, positive, axis, oneway, buffered):
+        for end, peer in _candidates(
+            negative, positive, axis, oneway, buffered, same_source=same_source
+        ):
             proposals[end].add(peer)
             proposals[peer].add(end)
 
