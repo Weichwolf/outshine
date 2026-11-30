@@ -169,8 +169,12 @@ Pass `transport_attributes` from the same fixture to retain the 1,432 mm
 gauge and the single-lane private service roads. The Tsing Yi context pins
 the eastern rail window and cross-tile approach. Both direct bridge-to-tunnel
 entries inherit their grade and gauge from the bridge and stay lined through
-the first buried stretch. The downstream continuation and station joins are
-unverified. The rail clearance here is a geometric recipe envelope.
+the first buried stretch. The station-side window shows the layer-2 main track
+and siding at 1,432 mm. The second main track approaches the station on layer 3
+and still needs a fitted receiving deck. The rail clearance here is a geometric
+recipe envelope. See OSM ways [220096046](https://www.openstreetmap.org/way/220096046/history/21),
+[220096050](https://www.openstreetmap.org/way/220096050/history/14), and
+[220096061](https://www.openstreetmap.org/way/220096061/history/13).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

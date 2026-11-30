@@ -1336,6 +1336,7 @@ def ground_surfaces(
                 ),
                 vertices,
                 outside_rail_height,
+                elevated_decks=rail_decks,
             )
         )
     if meshes.rail_tunnels:

@@ -23,8 +23,10 @@ from outshine.transport.rail_arch import (
 )
 from outshine.transport.rail_hardware import (
     RAIL_TOP_ABOVE_BED,
+    RailRecipe,
     bake_rail_sleepers,
     build_rail_hardware,
+    rail_recipe_from_tags,
 )
 from outshine.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
@@ -52,9 +54,17 @@ class ElevatedRailDeck:
     mode: str
     layer_footprints: tuple
     arch: RailArch | None = None
+    track_recipes: tuple[RailRecipe, ...] = ()
 
     def height(self, xy):
         return np.full(len(xy), self.elevation)
+
+    def track_recipe(self, line):
+        return (
+            self.track_recipes[self.tracks.index(line)]
+            if self.track_recipes
+            else RailRecipe()
+        )
 
 
 @dataclass(frozen=True)
@@ -402,19 +412,27 @@ def supported_sections(footprint, tracks, buildings, lower_routes, elevation, wa
 
 def deck_groups(features, extent, water, *, allow_wet):
     tracks = defaultdict(set)
+    measured = defaultdict(set)
     for name, geometry, tags in features:
         if name != "transportation" or tags.get("brunnel") != "bridge":
             continue
         mode = deck_rail_mode(tags)
         level = tags.get("layer", 1)
         if mode is not None and level > 0:
-            tracks[mode].update(
+            recipe = rail_recipe_from_tags(tags)
+            if recipe is None:
+                continue
+            parts = tuple(
                 (shapely.normalize(part), level)
                 for part in shapely.get_parts(geometry.intersection(extent))
                 if part.geom_type == "LineString"
                 and part.length >= 8
                 and not part.is_ring
             )
+            tracks[mode].update(parts)
+            if "gauge" in tags:
+                for part in parts:
+                    measured[mode, part].add(recipe)
     result = []
     for mode, lines in sorted(tracks.items()):
         routes = sorted(
@@ -433,9 +451,37 @@ def deck_groups(features, extent, water, *, allow_wet):
             by_level[levels][course] = parts
         for levels, courses in by_level.items():
             for group in parallel_groups(tuple(courses)):
-                result.append((levels[0], mode, group, courses))
+                evidence = {
+                    part: measured[mode, part]
+                    for course in group
+                    for part in courses[course]
+                    if measured.get((mode, part))
+                }
+                result.append((levels[0], mode, group, courses, evidence))
     result.sort(key=lambda row: (row[0], row[1], -sum(line.length for line in row[2])))
     return result
+
+
+def _track_recipes(tracks, evidence):
+    evidence = [
+        (part.buffer(4e-6, cap_style="flat"), recipes)
+        for (part, _), recipes in evidence.items()
+    ]
+    for track in tracks:
+        measured = set().union(
+            *(
+                known
+                for region, known in evidence
+                if track.intersection(region).length > 0.01
+            )
+        )
+        yield (
+            next(iter(measured))
+            if len(measured) == 1
+            else RailRecipe()
+            if not measured
+            else None
+        )
 
 
 def plan_elevated_rail(
@@ -461,7 +507,7 @@ def plan_elevated_rail(
     corridors = tuple(lower_corridors(features, extent, ground_routes))
     lower = shapely.STRtree([corridor.area for corridor in corridors])
     decks = []
-    for _, mode, group, courses in groups:
+    for _, mode, group, courses, evidence in groups:
         footprint = deck_footprint(group).intersection(extent)
         if footprint.geom_type != "Polygon" or footprint.is_empty:
             continue
@@ -537,6 +583,9 @@ def plan_elevated_rail(
             elevation,
             wet,
         ):
+            recipes = tuple(_track_recipes(carried, evidence))
+            if any(recipe is None for recipe in recipes):
+                continue
             decks.append(
                 ElevatedRailDeck(
                     section,
@@ -551,6 +600,7 @@ def plan_elevated_rail(
                         for level, area in layer_footprints
                     ),
                     arch,
+                    recipes,
                 )
             )
             reserved = reserved.union(section)
@@ -569,9 +619,9 @@ def track_centreline(line, start, end, station=(None, None)):
     )
 
 
-def draw_track_hardware(meshes, line, elevation, approaches, station):
+def draw_track_hardware(meshes, line, elevation, approaches, station, recipe):
     hardware, _ = build_rail_hardware(
-        track_centreline(line, *approaches, station), elevation
+        track_centreline(line, *approaches, station), elevation, recipe
     )
     if hardware is None:
         return
@@ -627,4 +677,5 @@ def draw_elevated_rail(
                 top,
                 (approaches.get((line, 0)), approaches.get((line, -1))),
                 (station_tracks.get((line, 0)), station_tracks.get((line, -1))),
+                deck.track_recipe(line),
             )

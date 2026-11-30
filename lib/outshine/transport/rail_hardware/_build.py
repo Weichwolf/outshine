@@ -1,5 +1,7 @@
 """Bounded hardware for an explicitly chosen horizontal rail bed."""
 
+from dataclasses import replace
+
 import numpy as np
 
 from ._geometry import (
@@ -16,6 +18,16 @@ DEFAULT_RECIPE = RailRecipe()
 DEFAULT_BUDGET = RailBudget()
 RAIL_SECTION_HEIGHT = float(SECTION[:, 1].max())
 RAIL_TOP_ABOVE_BED = DEFAULT_RECIPE.sleeper_height_m + RAIL_SECTION_HEIGHT
+
+
+def rail_recipe_from_tags(tags):
+    value = tags.get("gauge")
+    if value is None:
+        return DEFAULT_RECIPE
+    try:
+        return replace(DEFAULT_RECIPE, gauge_m=float(value) / 1000)
+    except (TypeError, ValueError):
+        return None
 
 
 def rail_foot_reach(gauge):
