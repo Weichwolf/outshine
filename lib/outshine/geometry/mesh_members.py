@@ -29,3 +29,20 @@ def rectangular_member(meshes, start, end, transverse, width, thickness, materia
         (3, 4, 7),
     ]
     meshes.add(material, np.vstack((start + corners, end + corners)), faces)
+
+
+def circular_sweep(meshes, centers, lateral, radius, material, sides=8):
+    tangent = np.gradient(centers, axis=0)
+    tangent /= np.linalg.norm(tangent, axis=1)[:, None]
+    vertical = np.cross(tangent, lateral)
+    angle = np.arange(sides) * (2 * np.pi / sides)
+    radial = (
+        np.cos(angle)[:, None] * lateral
+        + np.sin(angle)[None, :, None] * vertical[:, None, :]
+    )
+    vertices = centers[:, None, :] + radial * radius
+    ring = np.arange(sides)
+    lower = np.arange(len(centers) - 1)[:, None] * sides
+    a, b = lower + ring, lower + (ring + 1) % sides
+    faces = np.stack((a, b, a + sides, b, b + sides, a + sides), axis=-1)
+    meshes.add(material, vertices.reshape(-1, 3), faces.reshape(-1, 3))

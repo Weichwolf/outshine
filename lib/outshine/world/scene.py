@@ -357,6 +357,7 @@ class ReferenceScene:
             rail_designs=config.get("rail_designs", ()),
             indoor_routes=config.get("indoor_routes", ()),
             buried_rails=config.get("buried_rails", ()),
+            suspension_designs=config.get("suspension_designs", ()),
         )
         domain = shapely.box(-250, -250, 250, 250)
         self.viaducts = local_viaducts(
@@ -364,6 +365,8 @@ class ReferenceScene:
             domain,
             self.source.covered_height,
             lower_context=lambda: self.source.road_bridge_context[1],
+            suspension_designs=self.source.suspension_designs,
+            datum=self.source.datum,
         )
         water = shapely.union_all(
             [

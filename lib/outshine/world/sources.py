@@ -32,6 +32,7 @@ from outshine.transport.rail_routes import surface_rail_courses, surface_rail_li
 from outshine.transport.rail_tunnel_context import extend_tunnel_graph, rail_layer
 from outshine.transport.route_graph import route_graph
 from outshine.transport.route_tiles import geography, grid_point
+from outshine.transport.suspension_bridges import suspension_designs_by_outline
 
 from .rail_tunnel_elevation import load_elevation_samples
 from .road_terrain import (
@@ -83,6 +84,7 @@ class LocalScene:
         rail_designs=(),
         indoor_routes=(),
         buried_rails=(),
+        suspension_designs=(),
     ):
         self.lat, self.lon = place["latitude"], place["longitude"]
         self.metres = metres_at(self.lat)
@@ -93,6 +95,7 @@ class LocalScene:
         self._rail_designs = rail_designs_by_way(rail_designs)
         self.indoor_routes = tuple(indoor_routes)
         self.buried_rails = tuple(buried_rails)
+        self.suspension_designs = suspension_designs_by_outline(suspension_designs)
         self._tunnel_receipts = {}
         self.detail_receipts = terrain_detail_sources(detail_tiles, Path(cache), pins)
         self.terrain_detail = (

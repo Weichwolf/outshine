@@ -1,7 +1,7 @@
 """Associate bridge outlines with carried roads and fit clearance above lower routes."""
 
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from types import SimpleNamespace
 
@@ -72,6 +72,7 @@ class Viaduct:
     lane_space: shapely.Geometry = field(default_factory=shapely.Polygon)
     stack_spacing: float | None = None
     shore_approaches: tuple = ()
+    outline_id: int | None = None
 
     @cached_property
     def gradient(self):
@@ -371,7 +372,7 @@ def _stacked_surfaces(footprint, direction, upper):
 
 
 def _fit_stacked_crossing(
-    footprint, layer, upper, lower, water, ferries, height, domain
+    footprint, layer, upper, lower, water, ferries, height, domain, minimum_soffit
 ):
     local = footprint.intersection(domain)
     wet = local.intersection(water)
@@ -413,7 +414,7 @@ def _fit_stacked_crossing(
         if part.geom_type == "LineString" and not part.is_empty
     )
     air_draft = max(WATERWAY_HEADROOM_M, max(ferry_widths, default=0.0))
-    low = float(heights.max() + air_draft)
+    low = max(float(heights.max() + air_draft), minimum_soffit)
     for _, points, clearance in clearance_surfaces(
         local, direction, (first, last), lower, ()
     ):
@@ -460,7 +461,9 @@ def _fit_stacked_crossing(
     return tuple(result)
 
 
-def local_viaducts(features, domain, height, *, lower_context=None):
+def local_viaducts(
+    features, domain, height, *, lower_context=None, suspension_designs=None, datum=0.0
+):
     outlines, upper, lower, by_layer = [], [], [], {}
     ferries = []
     water = shapely.union_all(
@@ -494,12 +497,24 @@ def local_viaducts(features, domain, height, *, lower_context=None):
             lower.append((geom, tags))
     candidate_decks = []
     covers = None
-    for layer, _, footprint in mapped_bridge_outlines(outlines, domain):
+    for layer, identifier, footprint in mapped_bridge_outlines(outlines, domain):
+        design = suspension_designs.get(identifier) if suspension_designs else None
+        minimum_soffit = design.underside_elevation - datum if design else -np.inf
         stack = _fit_stacked_crossing(
-            footprint, layer, upper, lower, water, ferries, height, domain
+            footprint,
+            layer,
+            upper,
+            lower,
+            water,
+            ferries,
+            height,
+            domain,
+            minimum_soffit,
         )
         if stack:
-            candidate_decks.extend(stack)
+            candidate_decks.extend(
+                replace(deck, outline_id=identifier) for deck in stack
+            )
         elif (
             solve_water_span(footprint, by_layer.get(layer, ()), water, height) is None
         ):
@@ -520,7 +535,7 @@ def local_viaducts(features, domain, height, *, lower_context=None):
                 )
                 deck = _fit_rail_cover(footprint, layer, upper, covers, blocked, height)
             if deck is not None:
-                candidate_decks.append(deck)
+                candidate_decks.append(replace(deck, outline_id=identifier))
     return candidate_decks
 
 

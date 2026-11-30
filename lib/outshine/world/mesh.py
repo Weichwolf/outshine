@@ -155,6 +155,7 @@ from outshine.transport.stair_guards import draw_stair_guards
 from outshine.transport.stair_landings import local_landings
 from outshine.transport.stairs import local_stairways
 from outshine.transport.surface_rail import plan_surface_rail
+from outshine.transport.suspension_bridges import draw_suspension
 from outshine.transport.tram_rails import (
     TRAM_SURFACE_OFFSETS,
     draw_tram_rails,
@@ -162,7 +163,7 @@ from outshine.transport.tram_rails import (
 )
 from outshine.transport.tram_routes import tram_routes
 from outshine.transport.viaduct_stairs import draw_viaduct_stair, plan_viaduct_stairs
-from outshine.transport.viaducts import Viaduct, draw_viaduct
+from outshine.transport.viaducts import Viaduct, carried_clearance, draw_viaduct
 from outshine.water.shore_grade import SHORE_REACH_M, bridge_revetments, shore_grade
 from outshine.water.water_surface import (
     clipped_water,
@@ -2251,6 +2252,9 @@ def assemble(
                 if viaduct.stack_spacing
                 else ()
             ),
+        )
+        draw_suspension(
+            meshes, viaduct, source, extent, carried_clearance(viaduct.tracks)
         )
     for deck in meshes.road_bridges:
         draw_road_bridge(meshes, deck, grade, extent)
