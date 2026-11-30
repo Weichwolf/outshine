@@ -24,7 +24,7 @@ def route(parts, *, outbound=False):
     for part in parts[1:]:
         points.extend(part.axis.coords[1:])
     return SimpleNamespace(
-        axis=LineString(points), lane_sections=parts, outbound=outbound
+        axis=LineString(points), lane_sections=parts, outbound=outbound, ground=None
     )
 
 
@@ -32,7 +32,9 @@ def feeder(parts, *, outbound=False):
     traced = route(parts, outbound=outbound).axis
     x, y = traced.coords[0]
     points = np.array([[x, y], [x + 80, y]])
-    marked = GroundRoadArm(LineString(points), 3.0 * parts[0].count, 0.085)
+    marked = GroundRoadArm(
+        LineString(points), 3.0 * parts[0].count, 0.085, parts[0].count
+    )
     return BridgeFeeder(
         traced,
         7.0,
@@ -142,3 +144,6 @@ class RampLanePackingTest(unittest.TestCase):
                 ]
                 self.assertTrue(np.isfinite(pavement(sample)).all())
         self.assertFalse(np.isfinite(pavement([[220, -13.2]])[0]))
+        paint = indexed_surface_elevations(world["pavement paint"])
+        for x, y in ((220, -12.32), (222, -4.82), (260, 3.18)):
+            np.testing.assert_allclose(paint([[x, y]]) - pavement([[x, y]]), 0.008)

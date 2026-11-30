@@ -198,7 +198,10 @@ Fit the roadway heights along the resulting lane axes and project paint
 onto those surfaces. Match the three ground ties to the mapped lane
 counts with the trunk-road recipe of 3 m per lane: 3, 6 and 9 m. Use
 the same widths in ground paving, grade fits and clearance checks.
-The ground network beyond the approach ties and
+Carry the edge stripes and dash phase onto the first mapped ground
+section with the same lane count. Project paint onto its actual road
+triangles. Stop where that ground section ends.
+Connections farther into the ground network and
 accessibility of the eastern footway transition remain open.
 [Northbound source way](https://www.openstreetmap.org/way/575920451/history/11)
 · [Southbound source way](https://www.openstreetmap.org/way/1154158840/history/6)

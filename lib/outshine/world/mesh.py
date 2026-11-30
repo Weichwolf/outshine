@@ -134,6 +134,7 @@ from outshine.transport.level_crossings import plan_level_crossings
 from outshine.transport.passage_guards import draw_passage_guards
 from outshine.transport.passage_pavement import GroundSections
 from outshine.transport.passage_trim import draw_passage_trim
+from outshine.transport.pavement_paint import draw_projected_paint
 from outshine.transport.pedestrian_overpasses import (
     draw_pedestrian_overpass,
     plan_pedestrian_overpasses,
@@ -2013,6 +2014,11 @@ def ground_surfaces(
         if not cover.is_empty:
             names[label] = material
             footprints[label] = cover
+    ground_paint = shapely.get_parts(
+        shapely.union_all(
+            [feeder.ground_paint for feeder in meshes.water_bridge_feeders]
+        ).intersection(extent)
+    )
     for name, points, faces in partition_triangles(
         surface,
         indices,
@@ -2087,6 +2093,8 @@ def ground_surfaces(
                 terrain = shore.deform(source, terrain)
             triangles = inverse.reshape(-1, 3)
             meshes.add(name, terrain, triangles)
+            if name == "road" and len(ground_paint):
+                draw_projected_paint(meshes, ground_paint, terrain, triangles)
             if retain:
                 dry_banks.append(dry_shore_edges(shore, terrain, triangles))
     for tunnel in tunnels:
