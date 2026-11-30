@@ -2434,6 +2434,57 @@
         "The 1:24,000 map distinguishes cone and flow units. The park source estimates horizontal accuracy of 12.2 m. It does not map individual stones or the exact trail edge.",
         "The uphill cameras use separate points on the modern mapped trail. The summit view uses the published photo coordinates with an estimated heading and pitch. The rendering time uses the summit photo date and time."
       ]
+    },
+    {
+      "id": "us-craters-of-the-moon-devils-orchard",
+      "continent": "North America",
+      "name": "Devils Orchard, Craters of the Moon",
+      "partition": "development",
+      "stratum": "Block lava, a smooth lava-flow contact and paved pedestrian access",
+      "latitude": 43.45179514333907,
+      "longitude": -113.53751597664738,
+      "capture": "development/devils-orchard.json",
+      "views": [
+        "DevilsOrchard-Blocks",
+        "DevilsOrchard-BlocksStep",
+        "DevilsOrchard-Contact"
+      ],
+      "reference_photos": [
+        {
+          "date": "2013-03-22",
+          "url": "https://commons.wikimedia.org/wiki/File:Devil%27s_Orchard_%288580797150%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/54/Devil%27s_Orchard_%288580797150%29.jpg",
+          "sha256": "d8d129f2c53dd43c8e3df14d1446306821c24edd7e9298d2fcfe365d5278e857",
+          "use": "NPS photograph of rough lava and cinder beds. Compare block shape, placement in clusters, and finer cinders around dwarf plants."
+        },
+        {
+          "date": "2013-03-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Devil%27s_Orchard_%288576238212%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/28/Devil%27s_Orchard_%288576238212%29.jpg",
+          "sha256": "ccd2ba385b0baf13185a8fdec60efed82622b65b08aeb2eaf6c90934af59fd0d",
+          "use": "NPS photograph of exposed rock and open woodland. Compare the silhouettes and spacing of rocks, fine cinders and vegetation patches."
+        },
+        {
+          "date": "2019-06-30",
+          "url": "https://www.flickr.com/photos/39908901@N06/51031997113",
+          "image_url": "https://live.staticflickr.com/65535/51031997113_776b1e44ba.jpg",
+          "sha256": "fa46bf595e0cb8b7c3e8b61524d4f89c45312dee89c9b084742b31e18b1af8c8",
+          "use": "Trail-area photograph by m01229. Compare low fractured surfaces alongside open gaps and plants below shin height."
+        }
+      ],
+      "habitat_references": [
+        "https://www.nps.gov/thingstodo/hike-devils-orchard.htm",
+        "https://irma.nps.gov/DataStore/Reference/Profile/2306759",
+        "https://pubs.usgs.gov/publication/sim2969"
+      ],
+      "checks": [
+        "Check partly buried angular blocks and small fragments on the mapped block-lava flow from two paved-trail viewpoints 7.2 m apart.",
+        "Check the clear paved tread and the lower density of angular blocks across the contact with mapped pahoehoe."
+      ],
+      "evidence_gaps": [
+        "The field photographs show the trail area with unknown camera poses. The viewpoints follow the pinned OpenFreeMap trail and use local daylight approximated from the NPS photograph time.",
+        "The 1:24,000 map identifies flow forms. Individual loose blocks and their sizes are procedural. Mapped rafted monolith units are separate."
+      ]
     }
   ]
 }

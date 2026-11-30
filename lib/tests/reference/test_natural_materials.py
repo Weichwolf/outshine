@@ -37,6 +37,7 @@ from outshine.terrain.sandstone import (
     bedding_phase,
     sandstone_weights,
 )
+from outshine.terrain.volcanic import VOLCANIC_GRAVEL_DETAIL
 from outshine.water.optics import BED_MATERIAL
 from outshine.world.dry_pan import DryPan
 from outshine.world.mesh import Meshes
@@ -82,6 +83,24 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_volcanic_gravel_uses_nonperiodic_world_coordinates(self):
+        self.assertIn(VOLCANIC_GRAVEL_DETAIL, VARIED_DETAILS)
+        span, _, _ = detail_scale(VOLCANIC_GRAVEL_DETAIL)
+        detail = ground_detail(VOLCANIC_GRAVEL_DETAIL)
+        frame = DetailFrame.from_source(
+            SimpleNamespace(
+                lon=-113.538,
+                lat=43.452,
+                datum=1809.0,
+                metres=np.array([80687.0, 111132.0]),
+            )
+        )
+        for channel in (0, 2):
+            self.assertLess(
+                detail_correlation(frame, detail[..., channel], span, WAVE_STRETCH[0]),
+                0.13,
+            )
+
     def test_scree_gravel_retains_edge_relief_without_coherent_repetitions(self):
         self.assertEqual(SURFACE_DETAIL["scree"], SCREE_DETAIL)
         self.assertIn(SCREE_DETAIL, VARIED_DETAILS)

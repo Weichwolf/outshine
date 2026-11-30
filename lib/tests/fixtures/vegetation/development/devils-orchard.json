@@ -1,0 +1,79 @@
+{
+  "seed": 2083,
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "utc": "2013-03-22T17:04:00Z",
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "devils-orchard-sources.json",
+  "places": [
+    {
+      "id": "DevilsOrchard-Blocks",
+      "latitude": 43.45179514333907,
+      "longitude": -113.53751597664738,
+      "heading_deg": 48.01236356314256,
+      "pitch_deg": -9,
+      "support": "sidewalk"
+    },
+    {
+      "id": "DevilsOrchard-Contact",
+      "latitude": 43.45242947857132,
+      "longitude": -113.53697922670436,
+      "heading_deg": 110.56908163072978,
+      "pitch_deg": -11,
+      "support": "sidewalk"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "DevilsOrchard-BlocksStep",
+      "origin": "DevilsOrchard-Blocks",
+      "offset_east_north_m": [
+        3.49199,
+        6.29651
+      ]
+    }
+  ],
+  "terrain_detail_tiles": [
+    [
+      16,
+      12098,
+      23967
+    ],
+    [
+      16,
+      12098,
+      23968
+    ],
+    [
+      16,
+      12098,
+      23969
+    ],
+    [
+      16,
+      12099,
+      23967
+    ],
+    [
+      16,
+      12099,
+      23968
+    ],
+    [
+      16,
+      12099,
+      23969
+    ],
+    [
+      16,
+      12100,
+      23967
+    ],
+    [
+      16,
+      12100,
+      23968
+    ]
+  ]
+}

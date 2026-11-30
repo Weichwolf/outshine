@@ -72,6 +72,27 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertEqual(GROUND_BLENDS[materials[road]], BASALT_GROUND)
         self.assertEqual(GROUND_BLENDS[materials["ground"]], BASALT_GROUND)
 
+    def test_volcanic_paved_margin_uses_only_existing_shoulder_weights(self):
+        scene = SimpleNamespace(
+            volcanic_exposures={
+                BASALT_FORM: SimpleNamespace(sample=lambda points: np.ones(len(points)))
+            },
+            ground_blend=lambda name, points: np.array([0.6, 0.2, 0, 0, 0, 0]),
+            substrate_blends={},
+        )
+        points = np.array(
+            [[0, 0, 0], [1, 0, 0], [0, 1, 0], [3, 0, 0], [4, 0, 0], [3, 1, 0]]
+        )
+        faces = np.array([[0, 1, 2], [3, 4, 5]])
+        mixed, paved = ReferenceScene.volcanic_surfaces(
+            scene, "sidewalk", points, faces
+        )
+        self.assertEqual(GROUND_BLENDS[mixed[0]], BASALT_GROUND)
+        np.testing.assert_array_equal(
+            scene.substrate_blends[id(mixed[1])], [0.6, 0.2, 0]
+        )
+        np.testing.assert_array_equal(paved[2], faces[1:])
+
     def test_dryland_native_tracks_share_the_ground_and_preserve_mapped_surfaces(self):
         def route(offset, **tags):
             return "transportation", LineString([(-10, offset), (10, offset)]), tags

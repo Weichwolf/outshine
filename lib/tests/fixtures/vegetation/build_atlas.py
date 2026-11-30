@@ -24,7 +24,7 @@ import shapely
 from outshine.places.sources import tile_geography
 from outshine.terrain.evaporite import EVAPORITE_UNIT
 from outshine.terrain.sandstone import SANDSTONE_UNIT, WADI_SANDSTONE_UNIT
-from outshine.terrain.volcanic import BASALT_FORM, SCORIA_FORM
+from outshine.terrain.volcanic import BASALT_FORM, BLOCK_LAVA_FORM, SCORIA_FORM
 from outshine.vegetation.atlas import (
     CELLS_PER_DEGREE,
     NO_SOIL,
@@ -803,6 +803,11 @@ def inferno_geology(cache, keys, fetch, offset):
     # the separate ash overlay distinct from the cone material.
     forms = dict.fromkeys(
         ("Qc1", "Qca1", "Qca3", "Qca4", "Qca5", "Qcc3", "Qcd1"), SCORIA_FORM
+    )
+    forms.update(
+        (symbol, BLOCK_LAVA_FORM)
+        for symbol, (label, _) in units.items()
+        if "block-a'a" in label.casefold()
     )
     records, shapes = geology_records(units, polygons, "INCO-GRI", offset, forms)
     return records, shapes, {"inferno_geology": INFERNO_GEOLOGY}

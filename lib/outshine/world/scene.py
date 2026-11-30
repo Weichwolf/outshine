@@ -45,6 +45,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.horizon import HORIZON_RANGE_M, terrain_horizon
 from outshine.terrain.horizon_cover import distant_cover
+from outshine.terrain.lava_blocks import lava_block_field
 from outshine.terrain.limestone_glade import (
     GLADE_BLENDS,
     GLADE_SURFACES,
@@ -79,7 +80,7 @@ from outshine.terrain.sandstone_talus import sandstone_talus
 from outshine.terrain.volcanic import (
     VOLCANIC_BASE_MATERIALS,
     VOLCANIC_BASES,
-    VOLCANIC_MATERIALS,
+    VOLCANIC_FORMS,
     VOLCANIC_PATHS,
     VOLCANIC_SURFACES,
     volcanic_near,
@@ -744,6 +745,18 @@ class ReferenceScene:
         if self.scree is not None:
             exclusions.append(self.scree.field.footprints)
             occupied = shapely.union_all(exclusions)
+        self.lava_blocks = lava_block_field(
+            atlas,
+            self.source,
+            self.local,
+            np.asarray(xy),
+            self.canopy_seed,
+            exclusion=occupied,
+            sand=self.sand_area,
+        )
+        if self.lava_blocks is not None:
+            exclusions.append(self.lava_blocks.field.footprints)
+            occupied = shapely.union_all(exclusions)
         self.plant_exclusion = occupied
         self.open_cover = (
             RegionalOpenCover(atlas, self.source, utc, exclusion=self.plant_exclusion)
@@ -1099,6 +1112,8 @@ class ReferenceScene:
             yield self.talus.material, *self.talus.field.mesh
         if self.scree is not None:
             yield self.scree.material, *self.scree.field.mesh
+        if self.lava_blocks is not None:
+            yield self.lava_blocks.material, *self.lava_blocks.field.mesh
         yield from control_surfaces(self.source, self.water_plan)
         bounds = []
         for products, tile in regional_meshes(
@@ -1231,7 +1246,7 @@ class ReferenceScene:
         if self.open_cover is None:
             return {}
         atlas = self.open_cover.atlas
-        if not atlas.geology_forms.keys() & VOLCANIC_MATERIALS.keys():
+        if not atlas.geology_forms.keys() & VOLCANIC_FORMS:
             return {}
         window = raster_window(self.open_cover, "geology")
         if window is None:
@@ -1243,9 +1258,19 @@ class ReferenceScene:
         }
 
     def volcanic_surfaces(self, name, vertices, faces):
-        if not len(faces) or name not in VOLCANIC_BASE_MATERIALS:
+        if (
+            not len(faces)
+            or name not in VOLCANIC_BASE_MATERIALS
+            or not self.volcanic_exposures
+        ):
             yield name, vertices, faces
             return
+        margin = None
+        if name == "sidewalk":
+            margin = self.ground_blend(name, vertices)
+            if margin is None:
+                yield name, vertices, faces
+                return
         ribbon = self.local.native_footpaths if name in VOLCANIC_PATHS else None
         if name in VOLCANIC_PATHS and ribbon is None:
             yield name, vertices, faces
@@ -1254,6 +1279,8 @@ class ReferenceScene:
             points = np.asarray(vertices)
             triangles = np.asarray(faces)
             weights = exposure.sample(points[:, :2])
+            if margin is not None:
+                weights *= margin
             exposed = (weights[triangles] > 0).any(axis=1)
             if ribbon is not None:
                 centres = points[triangles, :2].mean(axis=1)

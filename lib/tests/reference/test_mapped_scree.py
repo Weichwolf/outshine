@@ -4,8 +4,10 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.terrain.lava_blocks import lava_block_field
 from outshine.terrain.mapped_scree import SCREE_EDGE_M, mapped_scree, scree_field
 from outshine.terrain.rock_support import rock_support
+from outshine.terrain.volcanic import BLOCK_LAVA_FORM
 
 
 def plane(west, south, east, north):
@@ -14,6 +16,36 @@ def plane(west, south, east, north):
 
 
 class MappedScreeTests(unittest.TestCase):
+    def test_lava_clasts_keep_paving_sand_and_continuous_lava_clear(self):
+        atlas = SimpleNamespace(
+            geology_forms={BLOCK_LAVA_FORM: (1,)},
+            geology_cells=lambda lat, lon: np.where((lon > 9) & (lon < 13), 2, 1),
+            land_cells=lambda lat, lon: (np.full_like(lon, 60), None),
+            evidence_windows=lambda *_: [(-30, -20, 30, 20)],
+        )
+        source = SimpleNamespace(lon=0.0, lat=0.0, metres=np.ones(2))
+        sand = shapely.box(14, -12, 30, 12)
+        surfaces = {
+            "ground": plane(-30, -20, 30, 20),
+            "sidewalk": plane(-1.0, -20, 1.0, 20),
+        }
+        xy = np.array([(-10, 0), (0, 0), (11, 0), (19, 0)])
+        marks = np.array(
+            [[0.12, 0.4, 0], [0.24, 0.4, 0], [0.35, 0.4, 0], [0.48, 0.4, 0]]
+        )
+        with patch(
+            "outshine.terrain.lava_blocks.tile_sites", return_value=[(xy, marks)]
+        ):
+            field = lava_block_field(
+                atlas, source, surfaces, np.zeros(2), 64, sand=sand
+            )
+        self.assertEqual([block.centre[:2] for block in field.blocks], [(-10, 0)])
+        vertices, _ = field.field.mesh
+        contact = vertices[:, 2] - vertices[:, :2] @ (0.08, -0.04)
+        self.assertLess(contact.min(), 0.0)
+        self.assertGreater(contact.max(), 0.0)
+        self.assertTrue(field.field.footprints.disjoint(sand))
+
     def test_rock_support_closes_rounding_seams_without_relaxing_clearance(self):
         west, west_faces = plane(-4, -4, 0.2e-6, 4)
         east, east_faces = plane(0.8e-6, -4, 4, 4)

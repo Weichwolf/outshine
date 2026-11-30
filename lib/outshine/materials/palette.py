@@ -19,6 +19,7 @@ from outshine.terrain.evaporite import (
     EVAPORITE_TREAD,
 )
 from outshine.terrain.land_cover import PARCEL_SURFACES
+from outshine.terrain.lava_blocks import LAVA_BLOCK
 from outshine.terrain.limestone_glade import (
     GLADE_BLENDS,
     GLADE_SURFACES,
@@ -281,6 +282,7 @@ for soil, road in DRY_ROAD_MATERIALS.items():
 SURFACES[OPEN_SOIL_FOOTPATH] = SURFACES["unpaved path"]
 SURFACES[SCORIA_GROUND] = SURFACES[SCORIA_TREAD] = ((0.066, 0.052, 0.047), 0.94)
 SURFACES[BASALT_GROUND] = SURFACES[BASALT_TREAD] = ((0.058, 0.050, 0.046), 0.90)
+SURFACES[LAVA_BLOCK] = SURFACES[BASALT_GROUND]
 SURFACES.update({mixed: SURFACES[base] for mixed, base in VOLCANIC_BASES.items()})
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 

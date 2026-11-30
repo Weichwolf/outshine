@@ -25,6 +25,7 @@ from outshine.terrain.evaporite import (
     EVAPORITE_SURFACES,
     EVAPORITE_TREAD,
 )
+from outshine.terrain.lava_blocks import LAVA_BLOCK
 from outshine.terrain.limestone_glade import GLADE_SURFACES, LIMESTONE_GLADES
 from outshine.terrain.mapped_scree import SCREE_CLAST, SCREE_DETAIL, SCREE_SURFACES
 from outshine.terrain.native_tracks import (
@@ -50,6 +51,7 @@ from outshine.terrain.volcanic import (
     SCORIA_GROUND,
     SCORIA_TREAD,
     VOLCANIC_BASES,
+    VOLCANIC_GRAVEL_DETAIL,
 )
 from outshine.vegetation.eastern_redcedar import REDCEDAR
 from outshine.water.optics import BED_MATERIAL
@@ -68,7 +70,6 @@ BARK_BOX_BLEND = 0.35
 CANOPY_DETAIL = "regional canopy"
 CROWN_DETAIL = "crown sprays"
 MEADOW_DETAIL = "meadow canopy"
-VOLCANIC_GRAVEL_DETAIL = "volcanic gravel"
 PLANAR_DETAILS = (CANOPY_DETAIL, MEADOW_DETAIL)
 # Retain the broad stains after fine grain and partings lose screen coverage.
 FINE_DETAIL_FADE_M = {
@@ -137,6 +138,7 @@ SURFACE_RELIEF = {
     SCORIA_TREAD: 0.38,
     BASALT_GROUND: 1.28,
     BASALT_TREAD: 0.43,
+    LAVA_BLOCK: 0.62,
 }
 SIZE = 512
 
@@ -184,6 +186,7 @@ SURFACE_DETAIL = {
     SCORIA_TREAD: VOLCANIC_GRAVEL_DETAIL,
     BASALT_GROUND: VOLCANIC_GRAVEL_DETAIL,
     BASALT_TREAD: VOLCANIC_GRAVEL_DETAIL,
+    LAVA_BLOCK: "granodiorite",
     LIMESTONE_GLADES: LIMESTONE_GLADES,
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
     WADI_SANDSTONE_DETAIL: WADI_SANDSTONE_DETAIL,

@@ -390,6 +390,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Feldaufnahmen aus dem Reservat](https://enu.kz/en/news/5020) ·
   [Ufer des Sultankeldy-Sees](https://guide.kz/files/SaryarkaGB_RU.pdf#page=45)
 
+- **Blocklava am Devils Orchard Trail**. Kuntz et al. beschreiben
+  dunkelgraue, raue Blocklava neben glatteren Strömen. Der National Park
+  Service zeigt kantige Fragmente und feine Schlacke entlang eines
+  gepflasterten Pfads. Das Kartenblatt eignet sich für die Materialgrenze
+  und die Fotos für Form, Größenstreuung und Bodenkontakt der Einzelblöcke.
+  [USGS, Begleitheft zur Karte von Kuntz et al. (2007)](terrain/2007-usgs-craters-of-the-moon-geology.pdf) ·
+  [USGS, Originalpublikation](https://pubs.usgs.gov/publication/sim2969) ·
+  [NPS, Devils Orchard Trail](https://www.nps.gov/thingstodo/hike-devils-orchard.htm) ·
+  [NPS-Foto vom 22. März 2013](https://commons.wikimedia.org/wiki/File:Devil%27s_Orchard_%288580797150%29.jpg)
+
 - **Schlackenkegel und Basaltflächen**. Die geologische Karte des Inferno
   Cone unterscheidet Schlackenkegel von Lavaflüssen. In der NPS-Aufnahme
   liegt der Weg im selben dunklen Material wie seine Umgebung. Das
