@@ -367,7 +367,128 @@
         "WorldCover provides grassland and SoilGrids provides soil texture. The atlas has no local survey of vegetation or mapped bedrock at the two camera points."
       ]
     },
-    {"id": "whc-25", "continent": "Africa", "partition": "holdout", "stratum": "Sahel floodplain and wetland margins", "name": "Djoudj National Bird Sanctuary", "countries": ["SN"], "latitude": 16.414602, "longitude": -16.237906, "source_id": "25"},
+    {
+      "id": "whc-25",
+      "continent": "Africa",
+      "partition": "holdout",
+      "stratum": "Sahel floodplain and wetland margins",
+      "name": "Djoudj National Bird Sanctuary",
+      "countries": [
+        "SN"
+      ],
+      "latitude": 16.414602,
+      "longitude": -16.237906,
+      "source_id": "25",
+      "capture": "holdout/djoudj.json",
+      "views": [
+        "Djoudj-PierBank",
+        "Djoudj-PierPath",
+        "Djoudj-MarigotAbove",
+        "Djoudj-MarigotBelow",
+        "Djoudj-FloodplainNovember",
+        "Djoudj-FloodplainMarch"
+      ],
+      "walk": "Djoudj-PierWalk",
+      "reference_photos": [
+        {
+          "date": "2012-01-13",
+          "url": "https://commons.wikimedia.org/wiki/File:Embarcadere_du_Djoudj.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b1/Embarcadere_du_Djoudj.jpg",
+          "sha256": "9d0531ae56ac23a6fcf97f1b929418836667ccf470cc87d50d19d1e4b7ff85c6",
+          "author": "Appiani",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare the sandy landing, low waterline, bare footpath and narrow vegetated banks at the mapped embarcadère."
+        },
+        {
+          "date": "2014-11-30",
+          "url": "https://commons.wikimedia.org/wiki/File:Djoudj_Nov_2014_05.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4b/Djoudj_Nov_2014_05.jpg",
+          "sha256": "a5a1bdf0bbe3a5719d1b3f0f551b53a64a3bf9fa7229c5f7c116c445217bfb4a",
+          "author": "Deedoo696",
+          "license": "CC0 1.0",
+          "use": "Compare discontinuous floating-leaf cover, open rippled water and a low bank canopy at park scale. The file description gives Ndiongo and has no camera coordinates."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/25/",
+        "https://whc.unesco.org/document/219214",
+        "https://www.agrimaroc.org/index.php/Actes_IAVH2/article/view/918",
+        "https://horizon.documentation.ird.fr/exl-doc/pleins_textes/2021-08/010015806.pdf",
+        "https://sentinels.copernicus.eu/sentinel-data-access/sentinel-products/sentinel-2-data-products/collection-1-level-2a"
+      ],
+      "cover_observations": {
+        "attribution": "Contains modified Copernicus Sentinel-2 data 2022, ESA Level-2A processing, AWS Earth Search COG distribution.",
+        "crs": "EPSG:32628",
+        "window_order": [
+          "column",
+          "row",
+          "width",
+          "height"
+        ],
+        "scl_window": [
+          2982,
+          4147,
+          504,
+          396
+        ],
+        "tci_window": [
+          5965,
+          8295,
+          1009,
+          792
+        ],
+        "digest_encoding": "Native uint8 samples in C order, SCL one band and TCI in red, green, blue band order.",
+        "comparison_window": [
+          3379,
+          4228,
+          25,
+          25
+        ],
+        "comparison_view": "Djoudj-FloodplainNovember",
+        "class_legend": {
+          "4": "vegetation",
+          "5": "not vegetated",
+          "7": "unclassified"
+        },
+        "dates": [
+          {
+            "utc": "2022-03-08T11:46:51.905000Z",
+            "item": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2B_28QCD_20220308_0_L2A",
+            "scl_sha256": "838dd1c58c33701a03503d3304e3e0d24f033afc9b53c8a5815afa73c1c10891",
+            "tci_sha256": "be0f3b84724847fa73fd07f3cbda690d4871c2818959bcd3502719dd57e4ac05",
+            "comparison_counts": {
+              "5": 615,
+              "7": 10
+            }
+          },
+          {
+            "utc": "2022-11-13T11:46:53.751000Z",
+            "item": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2B_28QCD_20221113_0_L2A",
+            "scl_sha256": "027127c6f362eb9381b6330459f7b2f6cfcd66752ec89faff8d3f62173ce7ccf",
+            "tci_sha256": "cd8cb08e00d1cd47ec52911da880655a0a1b4ef648249ea23d099e5821c45ae2",
+            "comparison_counts": {
+              "4": 625
+            }
+          }
+        ]
+      },
+      "checks": [
+        "Compare the pale dry landing and vegetated marigot margin against the dated photographs.",
+        "Replay the 7.2 m footpath walk beside the landing and check continuity of ground contact and the bank margin.",
+        "Bracket the same fitted water surface near the landing and check clearance above the inferred bed and visible attenuation.",
+        "Replay the floodplain camera at both acquisition times. Compare vegetation and open-water extent against Sentinel-2 and check that floating-leaf habitat can remain patchy."
+      ],
+      "evidence_gaps": [
+        "The landing photograph gives the named site and a local camera clock. Its position, aim and exposure are estimated.",
+        "The floating-leaf photograph is habitat evidence at park scale. The exact location, plant taxa in frame and patch boundaries are unresolved.",
+        "The Marigot pair uses the terrain-fitted level and inferred substrate. No dated gauge, nearshore sounding or optical measurement is pinned.",
+        "Sentinel-2 SCL is an atmospheric-correction scene classification. Its 20 m labels give a vegetation contrast. Green emergent or flooded vegetation can occupy the same class as dry-land vegetation."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "EEVEE and GLSL show mostly bare ground at the floodplain station on both dates, despite the November vegetation cover in Sentinel-2. The landing walk shows sparse clumps of upright plants beside an exposed approach. Floating leaves visible in the park reference are absent from the water-relative views. Underwater the bed has a sharp diagonal boundary and no aquatic vegetation. Water depth, clarity and bed form at the paired camera remain unmeasured."
+      }
+    },
     {
       "id": "whc-289",
       "continent": "Africa",

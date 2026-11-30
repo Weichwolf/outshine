@@ -187,6 +187,19 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Van der Meeren et al., Feldmessungen und Gewässerkarten](https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers21-03/010076335.pdf) ·
   [Kröpelin, Hydrologie und Schilfmatten](https://www.uni-koeln.de/sfb389/sonstiges/kroepelin/239%202007%20Atlas%20Kroepelin%20Ounianga%20Serir.pdf)
 
+- **Wasserpflanzen und Überschwemmungsflächen in Djoudj**. Die
+  Bestandsaufnahmen unterscheiden die Flora von Marigot, Kanälen und
+  Seen. Im Marigot sind unter anderem *Nymphaea lotus* und
+  *Ceratophyllum demersum* belegt. Die Aufnahmen stützen die Wahl von
+  Schwimmblatt- und Unterwasserpflanzen. Der Parkmanagementplan
+  beschreibt die Überflutungssteuerung und Vegetationszonen. Datierte
+  Sentinel-2-Aufnahmen ergänzen den Vergleich der saisonalen
+  Bodenbedeckung. Die Szenenklassifikation liefert grobe Deckungsklassen.
+  [Ndour et al., Flora](vegetation/wetlands/2021-ndour-djoudj-aquatic-flora.pdf)
+  ([Verlagsseite](https://www.agrimaroc.org/index.php/Actes_IAVH2/article/view/918), CC BY-NC-SA 4.0) ·
+  [Parkmanagementplan](https://whc.unesco.org/document/219214) ·
+  [Sentinel-2 Level-2A](https://sentinels.copernicus.eu/sentinel-data-access/sentinel-products/sentinel-2-data-products/collection-1-level-2a)
+
 - **Zwergstrauchheide in Sermermiut**. GEUS beschreibt für georeferenzierte
   Standorte trockene Zwergstrauchheide auf Fels, niedrige Weiden in
   Erosionsrinnen und nasses Grasland in Senken. Die Standorte dienen zum

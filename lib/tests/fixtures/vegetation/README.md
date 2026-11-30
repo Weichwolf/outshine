@@ -133,6 +133,21 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-ounianga --backend glsl
 ```
 
+Djoudj covers the landing and a nearby water-relative pair on the
+marigot. The floodplain camera repeats the same pose on two Sentinel-2
+acquisition dates. The manifest pins the native SCL and true-color
+windows by raster offsets and array digest. These observations support
+visual comparison of seasonal cover.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout whc-25 --check-pins lib/tests/fixtures/vegetation/atlas-holdout-djoudj-pins.json \
+  --output build/vegetation-atlas/holdout-djoudj
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout whc-25 --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/holdout-djoudj --backend glsl
+```
+
 The Calakmul, Skaftafell and Kinsakubaru holdouts share a separate atlas
 selection for seasonally dry tropical forest, glacial foreland and subtropical
 evergreen forest. Calakmul and Skaftafell include footpath walks. The mapped
