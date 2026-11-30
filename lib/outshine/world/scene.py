@@ -134,6 +134,7 @@ from outshine.vegetation.landscape_cover import (
     raster_window,
     smooth_ramp,
 )
+from outshine.vegetation.lomas import LomasCover
 from outshine.vegetation.mangroves import (
     BAHAMIAN_ANTILLEAN_MANGROVES,
     MANGROVE_GROUND,
@@ -827,6 +828,7 @@ class ReferenceScene:
             else None
         )
         self.blanket_bog = AtlanticBlanketBog.from_scene(self.open_cover, self.water_plan)
+        self.lomas = LomasCover.from_scene(self.open_cover)
         self.maquis = sample is not None and sample.ecoregion_id == MEDITERRANEAN_WOODLANDS
         self.borneo_forest = (
             partial(borneo_understory.forest_evidence, self.open_cover)
@@ -1631,6 +1633,10 @@ class ReferenceScene:
 
     @cached_property
     def landscape_cover(self):
+        if self.lomas is not None:
+            lomas = self.lomas.landscape(self.canopy_seed)
+            if lomas is not None:
+                return lomas
         if self.blanket_bog is not None:
             bog = self.blanket_bog.landscape(self.canopy_seed)
             if bog is not None:
@@ -1766,6 +1772,10 @@ class ReferenceScene:
             yield from self.blanket_bog.batches(
                 self.local, self.eye, seed, snow_depth_m=snow_depth
             )
+        if self.lomas is not None:
+            yield from self.lomas.batches(
+                self.local, self.eye, seed, focal_pixels=self.focal
+            )
         if self.maquis:
             yield from maquis_floor_batches(
                 self.open_cover, self.local, self.eye, seed, snow_depth_m=snow_depth
@@ -1843,6 +1853,8 @@ class ReferenceScene:
         exclusion = self.open_cover.replaces(xy)
         if self.blanket_bog is not None:
             exclusion |= self.blanket_bog.contains(xy)
+        if self.lomas is not None:
+            exclusion |= self.lomas.contains(xy)
         if self.maquis:
             exclusion |= self.maquis_floor_exclusion(xy)
         if self.marsh is not None:

@@ -1,0 +1,62 @@
+{
+  "type": "Feature",
+  "properties": {
+    "community": "PE:central-lomas-herbs",
+    "source": "https://doi.org/10.1371/journal.pone.0190572.g001",
+    "authors": "Tovar C, Sánchez Infantas E, Teixeira Roth V",
+    "license": "CC-BY-4.0",
+    "method": "Convex hull of distinct yellow sampling markers digitized from the graticule in Figure 1. This envelope supports inference between plots.",
+    "distinct_markers": 31
+  },
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          -77.373455,
+          -11.369222
+        ],
+        [
+          -77.376132,
+          -11.364952
+        ],
+        [
+          -77.377505,
+          -11.362016
+        ],
+        [
+          -77.376312,
+          -11.359151
+        ],
+        [
+          -77.375278,
+          -11.358501
+        ],
+        [
+          -77.364986,
+          -11.354789
+        ],
+        [
+          -77.363172,
+          -11.354271
+        ],
+        [
+          -77.356263,
+          -11.354519
+        ],
+        [
+          -77.354734,
+          -11.357668
+        ],
+        [
+          -77.366484,
+          -11.365141
+        ],
+        [
+          -77.373455,
+          -11.369222
+        ]
+      ]
+    ]
+  }
+}

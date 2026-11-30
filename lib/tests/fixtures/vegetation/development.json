@@ -2741,7 +2741,8 @@
       "capture": "development/lachay.json",
       "views": [
         "Lachay-LomasTrail",
-        "Lachay-ValleyTrack"
+        "Lachay-ValleyTrack",
+        "Lachay-LomasDry"
       ],
       "walk": "Lachay-LomasTrail-Walk",
       "reference_photos": [
@@ -2780,15 +2781,18 @@
       "habitat_references": [
         "https://visitaareasnaturales.sernanp.gob.pe/anps/reserva-nacional-de-lachay/",
         "https://www.gob.pe/institucion/sernanp/noticias/78122-sernanp-empezo-la-temporada-de-lomas-en-la-reserva-nacional-de-lachay",
-        "https://doi.org/10.1371/journal.pone.0190572"
+        "https://doi.org/10.1371/journal.pone.0190572",
+        "https://repositorio.serfor.gob.pe/handle/SERFOR/484"
       ],
       "checks": [
         "Compare September herb cover and fog against the photographed hills and retain open substrate at the verge.",
-        "Keep tread, disturbed track margin and living cover distinct during the trail walk."
+        "Keep tread, disturbed track margin and living cover distinct during the trail walk.",
+        "Compare the February control from the same footpath against the humid-season herb layer and the February plots."
       ],
       "evidence_gaps": [
         "The panorama and the trail photograph have no camera coordinates. The early-season cactus photograph constrains local form and substrate at a different season.",
-        "The scenario represents the wet season with an overcast preset. Fog depth, flower timing and species abundance are unsurveyed at the camera stations."
+        "The September scenario uses an overcast preset and the February control uses a clear preset. Fog depth, flower timing and species abundance are unsurveyed at the camera stations.",
+        "The plot envelope supports a local interpolation of community structure. The retained woody cover and the exact extent of individual plants are inferred."
       ]
     },
     {

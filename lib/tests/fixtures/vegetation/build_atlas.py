@@ -553,6 +553,22 @@ def chile_communities(cache, keys, fetch):
     )
 
 
+def lachay_study_community(keys, codes, polygons, sources):
+    path = Path(__file__).with_name("lachay-study-area.geojson")
+    payload = path.read_bytes()
+    feature = json.loads(payload)
+    footprint = shape(feature["geometry"])
+    if not any(footprint.intersects(box(*tile_bounds(key))) for key in keys):
+        return
+    reference = feature["properties"]
+    polygons.append((footprint, len(codes)))
+    codes.append(reference["community"])
+    sources["lachay_plot_envelope"] = reference | {
+        "sha256": hashlib.sha256(payload).hexdigest(),
+        "scale": "Plot envelope from published figure",
+    }
+
+
 def jotr_observations(cache, keys, fetch):
     window = shapely.union_all(
         [
@@ -1338,6 +1354,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     community_codes, communities, regional_sources = chile_communities(
         cache, keys, fetch
     )
+    lachay_study_community(keys, community_codes, communities, regional_sources)
     observation_records, observations, observation_sources = jotr_observations(
         cache, keys, fetch
     )

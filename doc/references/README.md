@@ -658,13 +658,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Blattflächenmessungen im Top End](https://doi.org/10.1071/BT99022)
 
 - **Saisonaler Krautbewuchs in den peruanischen Lomas**. Die Dauerflächen
-  von Tovar et al. in Lachay erfassen Deckung und Zusammensetzung während
-  mehrerer Trocken- und Feuchtperioden. Sie stützen den Vergleich zwischen
-  saisonalem Krautaufwuchs und dauerhaft lückiger trockener Deckung für
-  Vegetationsrezepte. Die Karte von Moat et al. zeigt die regionale
-  Ausdehnung der Nebeloasen und dient der Auswahl weiterer Vergleichsorte.
+  von Tovar et al. in Lachay begrenzen die lokale Interpolation im Atlas
+  und stützen den Wechsel zwischen dichter Krautschicht und weitgehend
+  offenem Boden. Der SERFOR-Florenführer beschreibt die Blätter und die
+  Wuchsform der kletternden *Sicyos baderoa* und der aufrechten Kräuter
+  der Lomas. Die Karte von Moat et al. dient der Auswahl weiterer
+  Vergleichsorte an der Pazifikküste.
   [Tovar et al. (2018), PDF, CC BY](vegetation/botany/2018-tovar-lomas-lachay.pdf) ·
   [DOI und Aufnahmebögen](https://doi.org/10.1371/journal.pone.0190572) ·
+  [SERFOR-Florenführer (2015)](https://repositorio.serfor.gob.pe/handle/SERFOR/484) ·
   [Moat et al. (2021), Karte und Methoden](https://github.com/gistin/fog-oases/blob/fa1d6bac8206096925cf0c6df997651ae7c32081/README.md)
 
 - **Patagonische Gebüsche und Horstgrassteppen**. Die chilenische Karte von

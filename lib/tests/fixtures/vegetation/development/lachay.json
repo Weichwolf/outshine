@@ -24,6 +24,14 @@
       "support": "unpaved road"
     }
   ],
+  "comparison_views": [
+    {
+      "id": "Lachay-LomasDry",
+      "origin": "Lachay-LomasTrail",
+      "utc": "2026-02-20T18:30:00Z",
+      "weather": "clear"
+    }
+  ],
   "walks": {
     "Lachay-LomasTrail-Walk": {
       "origin": "Lachay-LomasTrail",
