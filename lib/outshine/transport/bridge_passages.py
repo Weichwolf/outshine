@@ -117,7 +117,13 @@ def transverse_contacts(line, crossings, water):
 
 
 def route_sections(
-    line, width, *, keep_knots=True, spread_miters=False, width_profile=None
+    line,
+    width,
+    *,
+    keep_knots=True,
+    spread_miters=False,
+    width_profile=None,
+    linear_edges=(),
 ):
     source_edges = np.diff(np.asarray(line.coords), axis=0)
     source_lengths = np.linalg.norm(source_edges, axis=1)
@@ -129,6 +135,8 @@ def route_sections(
         slot = np.searchsorted(knots, regular)
         nearest = np.minimum(abs(regular - knots[slot]), abs(regular - knots[slot - 1]))
         keep = nearest > 0.025
+        if linear_edges:
+            keep &= ~np.isin(slot - 1, linear_edges)
         if spread_miters and (source_lengths > 0).all():
             direction = source_edges / source_lengths[:, None]
             turn = np.clip((direction[:-1] * direction[1:]).sum(axis=1), -0.999, 1)
