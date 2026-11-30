@@ -125,13 +125,15 @@ ROOT = Path(__file__).resolve().parents[3]
 
 REFLECTION_SIZE = (640, 360)
 REGIONAL_SHADOW_SPAN = (4800.0, 18000.0)
+REGIONAL_SHADOW_RESOLUTION = 4096
 LOCAL_SHADOW_SPAN = (96.0, 1024.0)
+LOCAL_SHADOW_RESOLUTION = 2048
 NEAR_SHADOW_WIDTH = 16.0
 NEAR_SHADOW_RESOLUTION = 2048
 SKYLIGHT_SHADOW_SPAN = (96.0, 256.0)
 SKYLIGHT_TILE = 768
 SKYLIGHT_ATLAS_TILES = (4, 2)
-SKYLIGHT_TEXTURE_UNIT = 5
+SHADOW_TEXTURE_UNIT = 3
 TERRAIN_TEXTURE_UNIT = 13
 SHORE_TEXTURE_UNIT = 16
 TRANSMISSION_TEXTURE_UNIT = 17
@@ -670,18 +672,12 @@ def shadow_casters(ctx, prog, draws, projection, *, perspective=False):
     return casters, filtered
 
 
-def shadow_depth(ctx, prog, casters, light, size):
-    texture = ctx.depth_texture((size, size))
-    texture.repeat_x = texture.repeat_y = False
-    texture.filter = (moderngl.LINEAR, moderngl.LINEAR)
-    target = ctx.framebuffer(depth_attachment=texture)
-    target.use()
-    target.clear(depth=1)
-    prog["viewProjection"].write(light)
+def draw_shadow_depth(ctx, prog, casters, projection, tile):
+    x, y, side = tile
+    ctx.viewport = (x, y, side, side)
+    prog["viewProjection"].write(projection.T.astype("f4").tobytes())
     for count, vao in casters:
         vao.render(instances=count)
-    target.release()
-    return texture
 
 
 def render_shadows(ctx, prog, draws, world, direction=None):
@@ -696,56 +692,39 @@ def render_shadows(ctx, prog, draws, world, direction=None):
     )
     # The two maps share the sunward plane used to test regional casters.
     near[2] = local[2]
+    regional_side = REGIONAL_SHADOW_RESOLUTION
+    local_side = LOCAL_SHADOW_RESOLUTION
     passes = (
-        ("shadowMap", "shadowMatrix", 3, regional, 4096),
-        ("localShadowMap", "localShadowMatrix", 6, local, 2048),
-        ("nearShadowMap", "nearShadowMatrix", 9, near, NEAR_SHADOW_RESOLUTION),
+        ("shadowMatrix", "regionalShadowTile", regional, (0, 0, regional_side)),
+        ("localShadowMatrix", "localShadowTile", local, (0, regional_side, local_side)),
+        (
+            "nearShadowMatrix",
+            "nearShadowTile",
+            near,
+            (local_side, regional_side, NEAR_SHADOW_RESOLUTION),
+        ),
     )
     prog["regionalShadowSpan"].value = REGIONAL_SHADOW_SPAN
     prog["localShadowSpan"].value = LOCAL_SHADOW_SPAN
     prog["nearShadowWidth"].value = NEAR_SHADOW_WIDTH
-    placeholder = ctx.depth_texture((1, 1))
-    if "skylightDepth" in prog:
-        placeholder.use(SKYLIGHT_TEXTURE_UNIT)
-        prog["skylightDepth"].value = SKYLIGHT_TEXTURE_UNIT
-    for sampler, matrix, unit, projection, _ in passes:
-        placeholder.use(unit)
-        prog[sampler].value = unit
+    for matrix, tile_uniform, projection, tile in passes:
         prog[matrix].write(projection.T.astype("f4").tobytes())
-    blocker_units = (("localDepthMap", 14), ("nearDepthMap", 15))
-    for name, unit in blocker_units:
-        placeholder.use(unit)
-        prog[name].value = unit
+        prog[tile_uniform].value = tile
     caster_lists = [
-        shadow_casters(ctx, prog, draws, matrix) for _, _, _, matrix, _ in passes
+        shadow_casters(ctx, prog, draws, matrix) for _, _, matrix, _ in passes
     ]
     prog["shadowPass"].value = True
     query = ctx.query(time=True)
     with query:
-        textures = [
-            shadow_depth(ctx, prog, casters, matrix.T.astype("f4").tobytes(), size)
-            for (_, _, _, matrix, size), (casters, _) in zip(
-                passes, caster_lists, strict=True
-            )
-        ]
+        for (_, _, matrix, tile), (casters, _) in zip(
+            passes, caster_lists, strict=True
+        ):
+            draw_shadow_depth(ctx, prog, casters, matrix, tile)
     prog["shadowPass"].value = False
     for _, resources in caster_lists:
         for resource in resources:
             resource.release()
-    for (_, _, unit, _, _), texture in zip(passes, textures, strict=True):
-        texture.use(unit)
-    depth_samplers = []
-    for (_, unit), texture in zip(blocker_units, textures[1:], strict=True):
-        sampler = ctx.sampler(
-            texture=texture,
-            repeat_x=False,
-            repeat_y=False,
-            filter=(moderngl.NEAREST, moderngl.NEAREST),
-        )
-        sampler.use(unit)
-        depth_samplers.append(sampler)
-    placeholder.release()
-    return (*textures, *depth_samplers), query
+    return query
 
 
 def spotlight_projection(spotlight, position):
@@ -819,7 +798,7 @@ def render_spotlight_shadows(ctx, prog, draws, world):
     return data, atlas
 
 
-def render_skylight(ctx, prog, draws, world, radiance):
+def render_skylight(ctx, prog, draws, world, radiance, origin_y):
     columns, rows = SKYLIGHT_ATLAS_TILES
     count = columns * rows
     strata = np.arange(count) + 0.5
@@ -840,36 +819,23 @@ def render_skylight(ctx, prog, draws, world, radiance):
         for direction in directions
     ]
     casters = [shadow_casters(ctx, prog, draws, matrix) for matrix in projections]
-    atlas = ctx.depth_texture((columns * SKYLIGHT_TILE, rows * SKYLIGHT_TILE))
-    atlas.repeat_x = atlas.repeat_y = False
-    atlas.filter = (moderngl.LINEAR, moderngl.LINEAR)
-    placeholder = ctx.depth_texture((1, 1))
-    placeholder.use(SKYLIGHT_TEXTURE_UNIT)
-    target = ctx.framebuffer(depth_attachment=atlas)
-    target.use()
-    target.clear(depth=1)
     prog["shadowPass"].value = True
     query = ctx.query(time=True)
     with query:
         for i, (matrix, (batch, _)) in enumerate(
             zip(projections, casters, strict=True)
         ):
-            ctx.viewport = (
+            tile = (
                 i % columns * SKYLIGHT_TILE,
-                i // columns * SKYLIGHT_TILE,
-                SKYLIGHT_TILE,
+                origin_y + i // columns * SKYLIGHT_TILE,
                 SKYLIGHT_TILE,
             )
-            prog["viewProjection"].write(matrix.T.astype("f4").tobytes())
-            for instances, vao in batch:
-                vao.render(instances=instances)
+            draw_shadow_depth(ctx, prog, batch, matrix, tile)
     prog["shadowPass"].value = False
     for _, resources in casters:
         for resource in resources:
             resource.release()
-    target.release()
-    placeholder.release()
-    atlas.use(SKYLIGHT_TEXTURE_UNIT)
+    prog["skylightShadowTile"].value = (0, origin_y, SKYLIGHT_TILE)
     matrices = np.asarray(projections).transpose(0, 2, 1).astype("f4")
     prog["skylightProjection"].write(matrices.tobytes())
     prog["skylightDirection"].write(directions.astype("f4").tobytes())
@@ -877,7 +843,7 @@ def render_skylight(ctx, prog, draws, world, radiance):
         sample_radiance(radiance, directions).astype("f4").tobytes()
     )
     prog["skylightEye"].value = tuple(world.eye)
-    return atlas, query
+    return query
 
 
 def detail_texture(ctx, textures, detail):
@@ -1383,20 +1349,37 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     for _, meshes, plants in chain(crown_batches(crown_sites), world.aquatic_plants()):
         draws.extend(upload(ctx, prog, n, v, f, plants) for n, (v, f) in meshes.items())
     draws = [batch for batch in draws if batch is not None]
-    shadow_maps, shadow_time = render_shadows(
+    sky_origin_y = REGIONAL_SHADOW_RESOLUTION + LOCAL_SHADOW_RESOLUTION
+    shadow_height = sky_origin_y + (
+        SKYLIGHT_ATLAS_TILES[1] * SKYLIGHT_TILE if street_sky else 0
+    )
+    shadow_atlas = ctx.depth_texture((REGIONAL_SHADOW_RESOLUTION, shadow_height))
+    shadow_atlas.compare_func = ""
+    shadow_atlas.repeat_x = shadow_atlas.repeat_y = False
+    shadow_target = ctx.framebuffer(depth_attachment=shadow_atlas)
+    placeholder = ctx.depth_texture((1, 1))
+    placeholder.compare_func = ""
+    placeholder.use(SHADOW_TEXTURE_UNIT)
+    prog["shadowDepth"].value = SHADOW_TEXTURE_UNIT
+    shadow_target.use()
+    shadow_target.clear(depth=1)
+    shadow_time = render_shadows(
         ctx, prog, draws, world, moon.direction if shadow_moon else beam
     )
-    if world.spotlights:
-        shadow_maps += render_spotlight_shadows(ctx, prog, draws, world)
     skylight_time = None
     if street_sky:
         sky_draws = [skylight_foliage.get(id(batch), batch) for batch in draws]
-        skylight_depth, skylight_time = render_skylight(
-            ctx, prog, sky_draws, world, radiance
+        skylight_time = render_skylight(
+            ctx, prog, sky_draws, world, radiance, sky_origin_y
         )
-        shadow_maps = (*shadow_maps, skylight_depth)
         for batch in skylight_foliage.values():
             batch.release()
+    shadow_target.release()
+    shadow_atlas.use(SHADOW_TEXTURE_UNIT)
+    placeholder.release()
+    shadow_maps = (shadow_atlas,)
+    if world.spotlights:
+        shadow_maps += render_spotlight_shadows(ctx, prog, draws, world)
     textures = {}
     planes = () if water is not None else reflection_planes(world)
     reflection, reflection_ms = capture_reflections(

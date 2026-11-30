@@ -1,3 +1,4 @@
+import re
 import unittest
 from math import pi, tan
 
@@ -6,6 +7,93 @@ from outshine.rendering.image import gl_context
 
 
 class GlslShadowTest(unittest.TestCase):
+    def test_reference_variants_fit_the_opengl_41_fragment_sampler_limit(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx:
+            vertex = glsl.shader(glsl.HERE / "reference.vert")
+            fragment = glsl.shader(glsl.HERE / "reference.frag")
+            samplers = re.findall(
+                r"\buniform\s+[iu]?sampler\w*\s+(\w+)(?:\s*\[[^\]]+\])?\s*;",
+                fragment,
+            )
+            for defines in (
+                (),
+                ("OUTSHINE_SPOTLIGHTS",),
+                ("OUTSHINE_LOCAL_SKYLIGHT",),
+                ("OUTSHINE_SPOTLIGHTS", "OUTSHINE_LOCAL_SKYLIGHT"),
+            ):
+                with self.subTest(defines=defines):
+                    version = "#version 410 core"
+                    preamble = "".join(f"\n#define {name}" for name in defines)
+                    program = ctx.program(
+                        vertex_shader=vertex,
+                        fragment_shader=fragment.replace(
+                            version, version + preamble, 1
+                        ),
+                    )
+                    active = {
+                        name: program[name].array_length
+                        for name in samplers
+                        if name in program
+                    }
+                    self.assertLessEqual(sum(active.values()), 16, active)
+                    program.release()
+
+    def test_atlas_comparison_matches_a_separate_depth_texture_at_tile_edges(self):
+        try:
+            import moderngl
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx:
+            fragment = (
+                "#version 410 core\nout vec4 colour;\n"
+                + glsl.shader(glsl.HERE / "shadow_atlas.glsl")
+                + """
+uniform sampler2DShadow separateDepth;
+void main() {
+    vec2 uv = (gl_FragCoord.xy - 2.5) / 8.;
+    vec3 ray = vec3(uv, .5);
+    colour = vec4(compareShadowDepth(ivec3(2, 1, 2), ray),
+                  texture(separateDepth, ray), 0., 1.);
+}
+"""
+            )
+            program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+            quad = ctx.vertex_array(program, [])
+            atlas = ctx.depth_texture((6, 5))
+            atlas.compare_func = ""
+            separate = ctx.depth_texture((2, 2))
+            separate.filter = (moderngl.LINEAR, moderngl.LINEAR)
+            separate.repeat_x = separate.repeat_y = False
+            for unit, (texture, name, (x, y)) in enumerate(
+                ((atlas, "shadowDepth", (2, 1)), (separate, "separateDepth", (0, 0)))
+            ):
+                depth = ctx.framebuffer(depth_attachment=texture)
+                depth.use()
+                depth.clear(depth=0)
+                depth.clear(depth=0.75, viewport=(x, y, 2, 2))
+                depth.clear(depth=0.25, viewport=(x + 1, y, 1, 1))
+                texture.use(unit)
+                program[name].value = unit
+                depth.release()
+            target = ctx.simple_framebuffer((12, 12), components=4, dtype="f4")
+            target.use()
+            quad.render(vertices=3)
+            result = np.frombuffer(target.read(components=2, dtype="f4"), dtype="f4")
+            atlas_values, separate_values = result.reshape(-1, 2).T
+            self.assertTrue(np.any((separate_values > 0) & (separate_values < 1)))
+            np.testing.assert_array_equal(atlas_values, separate_values)
+
     def test_local_skylight_reduces_only_occluded_irradiance_inside_its_reach(self):
         try:
             from outshine.rendering import glsl
@@ -17,6 +105,7 @@ class GlslShadowTest(unittest.TestCase):
         with context as ctx:
             fragment = (
                 "#version 410 core\nvec3 point;\nout vec4 colour;\n"
+                + glsl.shader(glsl.HERE / "shadow_atlas.glsl")
                 + glsl.shader(glsl.HERE / "local_skylight.glsl")
                 + """
 void main() {
@@ -27,11 +116,13 @@ void main() {
             )
             program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
             quad = ctx.vertex_array(program, [])
-            atlas = ctx.depth_texture((16, 8))
+            atlas = ctx.depth_texture((20, 10))
+            atlas.compare_func = ""
             depth = ctx.framebuffer(depth_attachment=atlas)
             target = ctx.simple_framebuffer((2, 1), components=4, dtype="f4")
             atlas.use(0)
-            program["skylightDepth"].value = 0
+            program["shadowDepth"].value = 0
+            program["skylightShadowTile"].value = (3, 1, 4)
             program["skylightEye"].value = (0, 0, 0)
             program["skylightProjection"].write(np.eye(4, dtype="f4").tobytes() * 8)
             program["skylightDirection"].write(
@@ -43,7 +134,8 @@ void main() {
             for height, near in ((1.0, (1, 0.9, 0.75)), (0.25, (0.5, 0.65, 0.625))):
                 with self.subTest(depth=height):
                     depth.use()
-                    depth.clear(depth=height)
+                    depth.clear(depth=1)
+                    depth.clear(depth=height, viewport=(3, 1, 16, 8))
                     target.use()
                     quad.render(vertices=3)
                     colour = np.frombuffer(
@@ -82,17 +174,21 @@ void main() {
                 placements,
             )
             projection = np.eye(4, dtype="f4")
-            light = projection.T.tobytes()
             casters, resources = glsl.shadow_casters(ctx, program, [batch], projection)
             self.assertEqual([count for count, _ in casters], [3])
-            full = glsl.shadow_depth(
-                ctx, program, [(len(placements), batch.vao)], light, 64
+            texture = ctx.depth_texture((64, 64))
+            target = ctx.framebuffer(depth_attachment=texture)
+            target.use()
+            target.clear(depth=1)
+            glsl.draw_shadow_depth(
+                ctx, program, [(len(placements), batch.vao)], projection, (0, 0, 64)
             )
-            culled = glsl.shadow_depth(ctx, program, casters, light, 64)
-            before = full.read()
+            before = texture.read()
             self.assertLess(np.frombuffer(before, dtype="f4").min(), 1)
-            self.assertEqual(culled.read(), before)
-            for resource in (full, culled, *resources):
+            target.clear(depth=1)
+            glsl.draw_shadow_depth(ctx, program, casters, projection, (0, 0, 64))
+            self.assertEqual(texture.read(), before)
+            for resource in (target, texture, *resources):
                 resource.release()
             batch.release()
 
@@ -136,36 +232,17 @@ void main() {
             program["nearShadowWidth"].value = glsl.NEAR_SHADOW_WIDTH
 
             size = glsl.NEAR_SHADOW_RESOLUTION
-            distant = ctx.depth_texture((1, 1))
-            distant_fb = ctx.framebuffer(depth_attachment=distant)
-            distant_fb.use()
-            distant_fb.clear(depth=1)
-            near = ctx.depth_texture((size, size))
-            near.filter = (moderngl.LINEAR, moderngl.LINEAR)
-            near_fb = ctx.framebuffer(depth_attachment=near)
-            for unit, (name, texture) in enumerate(
-                (
-                    ("shadowMap", distant),
-                    ("localShadowMap", distant),
-                    ("nearShadowMap", near),
-                )
-            ):
-                texture.use(unit)
-                program[name].value = unit
-            raw_depth = [
-                ctx.sampler(
-                    texture=texture,
-                    repeat_x=False,
-                    repeat_y=False,
-                    filter=(moderngl.NEAREST, moderngl.NEAREST),
-                )
-                for texture in (distant, near)
-            ]
-            for unit, (name, sampler) in enumerate(
-                zip(("localDepthMap", "nearDepthMap"), raw_depth, strict=True), 3
-            ):
-                sampler.use(unit)
-                program[name].value = unit
+            atlas = ctx.depth_texture((size + 2, size))
+            atlas.compare_func = ""
+            atlas.repeat_x = atlas.repeat_y = False
+            atlas.use(0)
+            near_fb = ctx.framebuffer(depth_attachment=atlas)
+            near_fb.use()
+            near_fb.clear(depth=1)
+            program["shadowDepth"].value = 0
+            program["regionalShadowTile"].value = (size, 0, 1)
+            program["localShadowTile"].value = (size + 1, 0, 1)
+            program["nearShadowTile"].value = (0, 0, size)
 
             view = ctx.simple_framebuffer((2, 1), components=4, dtype="f4")
             quad = ctx.vertex_array(program, [])
@@ -173,7 +250,10 @@ void main() {
             for gap, expected in ((0.0, 1.0), (0.04, 0.0)):
                 with self.subTest(gap=gap):
                     near_fb.use()
-                    near_fb.clear(depth=0.5 - gap / glsl.LOCAL_SHADOW_SPAN[1])
+                    near_fb.clear(
+                        depth=0.5 - gap / glsl.LOCAL_SHADOW_SPAN[1],
+                        viewport=(0, 0, size, size),
+                    )
                     view.use()
                     quad.render(vertices=3)
                     visibility = np.frombuffer(

@@ -10,6 +10,7 @@ const int kLandscapeCover=2;
 #include "display.glsl"
 #include "environmentSampling.glsl"
 #include "archived_sky.glsl"
+#include "shadow_atlas.glsl"
 uniform sampler2D skyView;
 uniform sampler2D lunarSkyView;
 uniform float lunarSkyScale;
@@ -87,11 +88,9 @@ uniform float reflectionTolerance;
 uniform mat4 shadowMatrix;
 uniform mat4 localShadowMatrix;
 uniform mat4 nearShadowMatrix;
-uniform sampler2DShadow shadowMap;
-uniform sampler2DShadow localShadowMap;
-uniform sampler2DShadow nearShadowMap;
-uniform sampler2D localDepthMap;
-uniform sampler2D nearDepthMap;
+uniform ivec3 regionalShadowTile;
+uniform ivec3 localShadowTile;
+uniform ivec3 nearShadowTile;
 uniform vec2 regionalShadowSpan;
 uniform vec2 localShadowSpan;
 uniform float nearShadowWidth;
@@ -207,11 +206,11 @@ const vec2 penumbraSamples[16] = vec2[16](
   vec2(-0.7647459, -0.4431859), vec2(0.8971340, -0.1972324),
   vec2(-0.5475069, 0.7787722), vec2(-0.1264868, -0.9760897));
 
-float localDepthVisibility(sampler2DShadow depthMap, sampler2D rawDepth, vec3 uv,
+float localDepthVisibility(ivec3 tile, vec3 uv,
                            vec2 span, mat4 projection, vec3 normal, float slope) {
-  float texel = span.x / float(textureSize(depthMap, 0).x);
+  float texel = span.x / float(tile.z);
   float bias = texel * (.5 + .8 * slope) / span.y;
-  float base = texture(depthMap, vec3(uv.xy, uv.z - bias));
+  float base = compareShadowDepth(tile, vec3(uv.xy, uv.z - bias));
   float facing = dot(normal, sun);
   if (abs(facing) < .1)
     return base;
@@ -228,7 +227,7 @@ float localDepthVisibility(sampler2DShadow depthMap, sampler2D rawDepth, vec3 uv
   for (int i = -1; i < penumbraSamples.length(); ++i) {
     vec2 offset = i < 0 ? vec2(0.) : penumbraSamples[i] * searchRadius;
     float receiver = uv.z + dot(receiverPlane, offset);
-    float gap = receiver - texture(rawDepth, uv.xy + offset).r;
+    float gap = receiver - shadowDepthAt(tile, uv.xy + offset);
     if (gap > bias) {
       totalGap += min(kLocalBlockerReachM, gap * span.y);
       ++blockers;
@@ -244,7 +243,7 @@ float localDepthVisibility(sampler2DShadow depthMap, sampler2D rawDepth, vec3 uv
   for (int i = 0; i < penumbraSamples.length(); ++i) {
     vec2 offset = penumbraSamples[i] * (radius / span.x);
     float receiver = uv.z + dot(receiverPlane, offset) - bias;
-    visibility += texture(depthMap, vec3(uv.xy + offset, receiver));
+    visibility += compareShadowDepth(tile, vec3(uv.xy + offset, receiver));
   }
   return visibility / float(penumbraSamples.length());
 }
@@ -261,14 +260,15 @@ float sunVisibility(vec3 position, vec3 normal) {
   float outsideVisibility = 1.;
   if (all(greaterThan(regionalUV, vec3(0.))) && all(lessThan(regionalUV, vec3(1.)))) {
     if (localWeight < 1.) {
-      float texel = regionalShadowSpan.x / float(textureSize(shadowMap, 0).x);
+      float texel = regionalShadowSpan.x / float(regionalShadowTile.z);
       float bias = (.30 + 1.45 * texel * slope) / regionalShadowSpan.y;
-      regionalVisibility = texture(shadowMap, vec3(regionalUV.xy, regionalUV.z - bias));
+      regionalVisibility = compareShadowDepth(regionalShadowTile,
+                                             vec3(regionalUV.xy, regionalUV.z - bias));
     }
     if (localWeight > 0.) {
       // Keep regional occluders on the sunward side of the local map's near plane.
       float localNear = regionalUV.z - localUV.z * localShadowSpan.y / regionalShadowSpan.y;
-      outsideVisibility = texture(shadowMap, vec3(regionalUV.xy, localNear));
+      outsideVisibility = compareShadowDepth(regionalShadowTile, vec3(regionalUV.xy, localNear));
     }
   }
   if (localWeight == 0.)
@@ -276,11 +276,11 @@ float sunVisibility(vec3 position, vec3 normal) {
   vec3 nearUV = (nearShadowMatrix * worldPoint).xyz * .5 + .5;
   float nearWeight = shadowWeight(nearUV);
   float localVisibility = nearWeight < 1.
-    ? localDepthVisibility(localShadowMap, localDepthMap, localUV, localShadowSpan,
+    ? localDepthVisibility(localShadowTile, localUV, localShadowSpan,
                            localShadowMatrix, normal, slope) : 1.;
   if (nearWeight > 0.) {
     vec2 nearSpan = vec2(nearShadowWidth, localShadowSpan.y);
-    float nearVisibility = localDepthVisibility(nearShadowMap, nearDepthMap, nearUV,
+    float nearVisibility = localDepthVisibility(nearShadowTile, nearUV,
                                                 nearSpan, nearShadowMatrix, normal, slope);
     localVisibility = mix(localVisibility, nearVisibility, nearWeight);
   }
