@@ -687,6 +687,9 @@ class ReferenceScene:
             self.canopy_seed,
             self.weather,
             place.get("water_wind", config.get("water_wind")),
+            observed_wind=(weather_state.wind_east_m_s, weather_state.wind_north_m_s)
+            if weather_state is not None
+            else None,
         )
         self.aerosol_extinction = (
             aerosol_extinction(self.weather)

@@ -116,7 +116,7 @@ uniform float metalness;
 uniform float diffuseTransmission;
 uniform vec3 backfaceReflectance;
 uniform vec3 skyIrradiance[9];
-uniform sampler2D skyRadiance;
+uniform sampler2DArray waterSky;
 uniform sampler2D skySpecularMap;
 uniform sampler2D skyBrdf;
 uniform bool linearOutput;
@@ -288,8 +288,10 @@ float sunVisibility(vec3 position, vec3 normal) {
   return mix(regionalVisibility, localVisibility * outsideVisibility, localWeight);
 }
 
-vec3 reflectedEnvironment(vec3 ray, vec3 flatRay, float lunarVisibility) {
-  vec3 sky = archivedSky(skyRadiance, ray);
+vec3 reflectedEnvironment(vec3 ray, vec3 flatRay, float lunarVisibility, float unresolved) {
+  vec2 skyUV = archivedSkyUV(ray);
+  vec3 sky = mix(textureLod(waterSky, vec3(skyUV, 0.), 0.).rgb,
+                 textureLod(waterSky, vec3(skyUV, 1.), 0.).rgb, unresolved);
   sky += moonReflectionRadiance * lunarVisibility *
          smoothstep(moonReflectionEdge.x, moonReflectionEdge.y, dot(ray, moonDirection));
   float distance = length(point.xy - eye.xy);
@@ -338,16 +340,22 @@ float waterFresnel(float cosine, float iorRatio) {
   return .5 * (s * s + p * p);
 }
 
-vec3 waveNormal(vec3 base, vec3 view) {
+vec3 waveNormal(vec3 base, vec3 view, out float unresolved) {
   float incidence = max(abs(dot(base, view)), waterWaveFilter.z);
   float footprint = length(point-eye) * waterWaveFilter.w / incidence;
   vec2 gradient = vec2(0.);
+  float variance = 0.;
+  float lostVariance = 0.;
   for (int i=0; i<5; ++i) {
     vec4 wave = waterWaves[i];
     float frequency = length(wave.xy);
     float weight = 1. - smoothstep(waterWaveFilter.x, waterWaveFilter.y, frequency * footprint);
     gradient += wave.xy * (wave.w * weight * cos(dot(wave.xy, point.xy) + wave.z));
+    float slope = frequency * wave.w;
+    variance += slope * slope;
+    lostVariance += (1. - weight * weight) * slope * slope;
   }
+  unresolved = variance > 0. ? lostVariance / variance : 0.;
   return normalize(base - sign(base.z) * vec3(gradient, 0.));
 }
 
@@ -388,8 +396,9 @@ void main(){
     if(dot(n,beddedOverlay ? geometricNormal : view)<0.) n=-n;
     if(beddedOverlay) n=normalize(mix(geometricNormal,n,smoothstep(0.,1.,blendWeight)));
   }
+  float unresolvedWater = 0.;
   if (waterSurface)
-    n = waveNormal(n, view);
+    n = waveNormal(n, view, unresolvedWater);
   vec4 material=surface;
   if (!gl_FrontFacing)
     material.rgb=backfaceReflectance;
@@ -564,7 +573,8 @@ void main(){
     if (hasTransmission)
       bodyLight = transmittedScene(bodyLight, view, n, geometricNormal);
     vec3 flatRay = reflect(-view, geometricNormal);
-    light = mix(bodyLight, reflectedEnvironment(ray, flatRay, lunarVisibility), waterFresnel(dot(n, view), waterIor));
+    light = mix(bodyLight, reflectedEnvironment(ray, flatRay, lunarVisibility, unresolvedWater),
+                waterFresnel(dot(n, view), waterIor));
 #ifdef OUTSHINE_SPOTLIGHTS
     light += spotlightRadiance;
 #endif

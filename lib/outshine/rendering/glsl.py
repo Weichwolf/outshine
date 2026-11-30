@@ -116,6 +116,7 @@ from outshine.water.waves import (
     FILTER_START,
     GRAZING_COSINE,
     MAX_REFLECTION_SHIFT,
+    filter_water_sky,
 )
 from outshine.weather.air_profile import EARTH_RADIUS_KM
 from outshine.weather.cloud_profile import SUN_MAP_RADIUS_KM, SUN_MAP_SIZE, cloud_noise
@@ -1249,10 +1250,22 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     atlas, brdf = sky_specular_atlas(ctx, source)
     atlas.use(7)
     brdf.use(8)
-    source.use(10)
+    sky_for_water = (
+        (radiance, filter_water_sky(radiance, world.water_waves))
+        if world.water_plan and not world.submerged
+        else np.zeros((2, 1, 1, 3), dtype="f4")
+    )
+    water_sky = np.ascontiguousarray(sky_for_water, dtype="f4")
+    depth, height, width, channels = water_sky.shape
+    water_environment = ctx.texture_array(
+        (width, height, depth), channels, water_sky, dtype="f4"
+    )
+    water_environment.repeat_y = False
+    water_environment.filter = (moderngl.LINEAR, moderngl.LINEAR)
+    water_environment.use(10)
     prog["skySpecularMap"].value = 7
     prog["skyBrdf"].value = 8
-    prog["skyRadiance"].value = 10
+    prog["waterSky"].value = 10
     sky.use(0)
     prog["skyView"].value = 0
     (lunar_sky or sky).use(LUNAR_SKY_TEXTURE_UNIT)
@@ -1445,7 +1458,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     sky.release()
     if lunar_sky is not None:
         lunar_sky.release()
-    for texture in (atlas, brdf, source):
+    for texture in (atlas, brdf, source, water_environment):
         texture.release()
     print(
         json.dumps(
