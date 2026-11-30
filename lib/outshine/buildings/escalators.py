@@ -95,9 +95,9 @@ def fit_escalator(line, width, elevations, profile=DEFAULT_ESCALATOR_PROFILE):
     centers = points[0] + stations[:, None] * direction
     left, right = centers + side, centers - side
     corners = np.stack((left[:-1], right[:-1], right[1:], left[1:]), axis=1)
-    return stairway_from_treads(
-        points, corners, heights + min(elevations), "bridge metal"
-    )
+    heights += min(elevations)
+    heights[[0, -1]] = elevations
+    return stairway_from_treads(points, corners, heights, "bridge metal")
 
 
 def draw_escalator(meshes, flight):

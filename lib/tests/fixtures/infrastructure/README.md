@@ -76,6 +76,10 @@ profile follows the transition and horizontal-step layout in the
 [KONE design guide, sections 5.7 and 5.9](https://distributors.kone.com/ru/Images/planning-guide-kone-escalators-and-autowalks_tcm179-19920.pdf).
 Profile dimensions are a fit assumption. The track-floor elevation still
 needs an independent anchor.
+The indoor-route test fits both corridor sections to the landed escalator
+using the original joints. It checks the modeled floor and the permitted
+travel direction. This route can be rendered on its own while integration
+with the surrounding station mesh is validated separately.
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
