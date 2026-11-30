@@ -233,7 +233,7 @@ def edge_guards(
     section_length=None,
     side_mounted=False,
 ):
-    if side_mounted:
+    if side_mounted or join_corners:
         polygon = shapely.orient_polygons(polygon)
     rails = guard_segments(
         polygon,
@@ -924,6 +924,7 @@ def draw_water_crossings(
             carriageway=pavement,
             steps=crossing.steps,
             all_edges=limits is not None,
+            join_corners=crossing.axis is not None,
             side_mounted=side_truss,
         )
         if crossing.steps is not None:
