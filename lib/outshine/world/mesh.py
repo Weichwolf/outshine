@@ -910,6 +910,27 @@ def ground_surfaces(
                 ]
             ),
             building_volumes=building_volumes,
+            ground_reservations=shapely.union_all(
+                [
+                    *(patch.footprint for patch in junctions),
+                    *(
+                        apron.footprint
+                        for deck in meshes.bridge_networks
+                        for apron in deck.aprons
+                    ),
+                    *(head.terrain.footprint for head in meshes.water_bridgeheads),
+                ]
+            ),
+        )
+        junctions.extend(
+            clip_bank_junctions(
+                (
+                    feeder.walk_landing
+                    for feeder in meshes.water_bridge_feeders
+                    if feeder.walk_landing is not None
+                ),
+                extent,
+            )
         )
     junctions.extend(
         clip_bank_junctions(

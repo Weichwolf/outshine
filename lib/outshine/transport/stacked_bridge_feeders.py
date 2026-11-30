@@ -17,7 +17,7 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 from outshine.transport.bridge_approaches import DESIGN_TIE_IN_M, GroundRoadArm
-from outshine.transport.bridge_junctions import patch_mesh
+from outshine.transport.bridge_junctions import BridgeJunction, patch_mesh
 from outshine.transport.bridges import cap_mesh, edge_girders, edge_guards, slab
 from outshine.transport.footbridge_truss import FootbridgeTruss, fit_footbridge_trusses
 from outshine.transport.pavement_paint import draw_projected_paint
@@ -54,6 +54,7 @@ from outshine.transport.viaducts import (
     _draw_shore,
     carried_clearance,
 )
+from outshine.transport.walk_landings import fit_walk_landing, ground_with_landing
 
 FEEDER_TIE_REACH_M = 40.0
 DECK_ATTACHMENT_REACH_M = 15.0
@@ -85,6 +86,7 @@ class BridgeFeeder(StackedBridgeApproach):
     trusses: tuple[FootbridgeTruss, ...] = ()
     road_paint: shapely.Geometry | None = None
     ground_paint: shapely.Geometry | None = None
+    walk_landing: BridgeJunction | None = None
 
 
 def _tie_edge(axis, width):
@@ -270,6 +272,7 @@ def _draft_feeder(
     layout=None,
     road_paint=None,
     lane_axes=(),
+    landing_exclusions=None,
 ):
     layout = _feeder_layout(upper, group) if layout is None else layout
     if layout is None:
@@ -310,6 +313,7 @@ def _draft_feeder(
         for a, b in pairwise(edge.coords)
         if a != b
     ]
+    walk_landing = None
     try:
         breaks = _anchor_cuts(foot_segments, footprint) if foot_segments else ()
         mesh = patch_mesh(
@@ -341,35 +345,71 @@ def _draft_feeder(
             else ()
         )
 
-        def solve(floors=(), *, blend=False):
-            return fit_bridge_surface(
-                seed,
-                axes,
-                grades,
-                joins,
-                lower_routes,
-                (),
-                ground,
-                source,
-                slab_depth=depth,
-                clearance_floors=floors,
-                bounded_corridors=corridors,
-                crossfall_contacts=layout.ties if blend else (),
+        def solve(seed, support, blend=False):
+            def fit(floors=()):
+                return fit_bridge_surface(
+                    seed,
+                    axes,
+                    grades,
+                    joins,
+                    lower_routes,
+                    (),
+                    support,
+                    source,
+                    slab_depth=depth,
+                    clearance_floors=floors,
+                    bounded_corridors=corridors,
+                    crossfall_contacts=layout.ties if blend else (),
+                )
+
+            top = fit()
+            if top is not None and building_volumes:
+                floors = tuple(
+                    _building_floors(top, footprint, building_volumes, depth)
+                )
+                if floors:
+                    top = fit(floors)
+                    if top is not None and any(
+                        _building_floors(top, footprint, building_volumes, depth)
+                    ):
+                        return None
+            return (
+                top
+                if top is not None and _clears_upper_deck(top, upper, seam)
+                else None
             )
 
-        top = solve()
-        blend = shared and top is None
-        if blend:
-            top = solve(blend=True)
-        if top is not None and building_volumes:
-            floors = tuple(_building_floors(top, footprint, building_volumes, depth))
-            if floors:
-                top = solve(floors, blend=blend)
-                if top is not None and any(
-                    _building_floors(top, footprint, building_volumes, depth)
-                ):
-                    return None
-        if top is None or not _clears_upper_deck(top, upper, seam):
+        top = solve(seed, ground)
+        if (
+            top is None
+            and shared
+            and landing_exclusions is not None
+            and len(group) == len(layout.ties) == 1
+            and not layout.landings
+            and not foot_edges
+        ):
+            apron = fit_walk_landing(
+                ground,
+                shapely.LineString(group[0].ground.points),
+                layout.ties[0],
+                group[0].grade,
+                landing_exclusions,
+                building_volumes,
+                context,
+            )
+            if apron is not None:
+                support = ground_with_landing(ground, apron, footprint)
+                softened = pinned.copy()
+                softened[~contact, 2] = support.height(softened[~contact, :2])
+                apron_seed = Mesh(softened, mesh.triangles)
+                top = solve(apron_seed, support)
+                if top is not None:
+                    walk_landing = apron
+                    ground = support
+                    seed = apron_seed
+        if shared and top is None:
+            top = solve(seed, ground, blend=True)
+        if top is None:
             return None
         solid = close_surface(top, depth)
     except ValueError:
@@ -444,6 +484,7 @@ def _draft_feeder(
         lower_routes=lower_routes,
         trusses=tuple(trusses),
         road_paint=road_paint,
+        walk_landing=walk_landing,
     )
 
 
@@ -547,7 +588,14 @@ def _fit_packed_carriageways(
 
 
 def fit_water_bridge_feeders(
-    source, crossings, vertices, quads, occupied, *, building_volumes=()
+    source,
+    crossings,
+    vertices,
+    quads,
+    occupied,
+    *,
+    building_volumes=(),
+    ground_reservations=None,
 ):
     discover = getattr(source, "road_bridge_feeders", None)
     shared_feeders = getattr(source, "shared_bridge_feeders", None)
@@ -616,6 +664,11 @@ def fit_water_bridge_feeders(
                     quads,
                     building_volumes=building_volumes,
                     shared=shared,
+                    landing_exclusions=(
+                        occupied.union(ground_reservations)
+                        if shared and ground_reservations is not None
+                        else None
+                    ),
                 )
                 if (
                     feeder is None
@@ -638,6 +691,8 @@ def fit_water_bridge_feeders(
                 else:
                     pavement = pavement.union(contact)
                 occupied = occupied.union(feeder.footprint)
+                if feeder.walk_landing is not None:
+                    occupied = occupied.union(feeder.walk_landing.footprint)
                 feeders.append(feeder)
         if openings or pavement is not crossing.pavement:
             crossing = replace(
