@@ -8,7 +8,7 @@ import shapely
 from scipy.ndimage import distance_transform_edt, map_coordinates
 from shapely.geometry import shape
 
-from outshine.places.raster import pinned_raster_window
+from outshine.places.raster import pinned_raster_window as survey_window
 from outshine.places.sources import pinned_snapshot
 from outshine.terrain.ground_surface import polygons
 from outshine.water.shore_grade import smoothstep
@@ -24,7 +24,7 @@ def survey_raster(source, recipe, cache):
     from rasterio.warp import transform_bounds
 
     if "window" in recipe:
-        return pinned_raster_window(recipe, cache)
+        return survey_window(recipe, cache)
     member = recipe.get("member")
     limit = (256 if member else 16) * 1024**2
     payload = pinned_snapshot(recipe, cache, max_bytes=limit)
