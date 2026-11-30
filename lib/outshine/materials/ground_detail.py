@@ -159,7 +159,7 @@ DETAIL_SCALES = {
     "birch forest footpath": (3.10, 28.3, 0.018),
     "sonoran gravelly soil": (3.06, 32.7, 0.024),
     "sonoran footpath": (2.71, 26.3, 0.016),
-    SAND_DETAIL: (1.41, 34.7, 0.010),
+    SAND_DETAIL: (1.41, 34.7, 0.012),
     TREAD_DETAIL: (1.41, 34.7, 0.016),
     DRY_CLAY: (2.81, 31.3, 0.022),
 }
@@ -496,19 +496,24 @@ def beech_scars(rng):
 
 def aeolian_sand(rng, fine, grain, tread):
     y, x = np.indices((SIZE, SIZE), dtype=np.float32)
-    offsets = noise(rng, (44, 31))
-    drift = noise(rng, 21)
-    phase = 2 * np.pi * (11 * y + 3 * x) / SIZE + 1.5 * offsets + 0.56 * drift
-    crests = np.sin(phase) + 0.20 * np.sin(2 * phase + 0.8)
-    rippled = np.clip(0.61 + 0.33 * noise(rng, (17, 27)), 0, 1)
-    relief = crests * rippled
+    warp = 1.7 * noise(rng, (49, 27)) + 0.62 * noise(rng, 11)
+    phase = 2 * np.pi * (11 * y + 3 * x) / SIZE + warp
+    offset = 2 * np.pi * (2 * y - x) / SIZE + 0.75 * noise(rng, 17)
+    mixing = np.clip(0.52 + 0.33 * noise(rng, (27, 43)), 0, 1)
+    # Similar wavelengths meet to form joined and interrupted crests.
+    wave = (1 - mixing) * np.sin(phase) + mixing * np.sin(phase + offset)
+    crests = wave + 0.32 * (wave**2 - 0.5)
+    deposited = np.tanh(0.76 * noise(rng, (22, 33)) + 0.45 * noise(rng, 7))
+    relief = crests * (0.72 + 0.27 * deposited)
+    drift = np.tanh(0.78 * noise(rng, (12, 21)) + 0.45 * noise(rng, 5))
+    macro = 0.5 + 0.15 * drift
     if tread:
         depressions = np.clip(-noise(rng, (12, 6)) - 0.23, 0, 1.8)
-        relief = 0.27 * relief - 1.20 * depressions
-    tint = 0.98 + 0.028 * grain + 0.030 * relief + 0.026 * drift
+        relief = 0.24 * relief - 0.88 * depressions
+    tint = 0.98 + 0.028 * grain + 0.046 * relief + 0.035 * drift
     roughness = (0.88 if tread else 0.91) + 0.019 * grain + 0.014 * drift
-    height = 0.0034 * relief + 0.00031 * fine + 0.00022 * grain
-    return tint, roughness, height, 0.5 + 0.075 * noise(rng, 24)
+    height = 0.0041 * relief + 0.00031 * fine + 0.00022 * grain
+    return tint, roughness, height, macro
 
 
 def birch_ground(rng, fine, grain, tread):
@@ -938,8 +943,11 @@ def ground_detail(name):
         "non-slip steel plate": 49,
         "limestone ashlar": 50,
     }
+    pattern = SAND_DETAIL if name == TREAD_DETAIL else name
     seed = (
-        infrastructure_seeds[name] if name in infrastructure_seeds else materials.index(name)
+        infrastructure_seeds[pattern]
+        if pattern in infrastructure_seeds
+        else materials.index(pattern)
     )
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))

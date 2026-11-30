@@ -110,12 +110,21 @@ contacts and access first. Then inspect the grain and transitions of bare
 substrate, stone, lichen, moss and vegetation. Keep a case open when the
 dominant visible form or contact still fails the reference.
 
-Give natural surfaces observable structure at the scale of their formation.
-Use geometry for breaks, silhouettes and relief that casts readable shadows.
-Use material detail for finer grains, crusts and small surface relief.
-Check both at walking height in grazing light. Preserve naturally smooth
-exceptions where evidenced and allow broad planar finishes on suitable
-engineered surfaces. Keep substrate detail visible between colonies.
+Give natural surfaces structure at every scale visible in reference views.
+Continuous terrain provides landform and drainage relief. Rock shelves,
+stones and other features that affect silhouette, contact or cast shadows
+use geometry. Use metric height or normals for finer grain, pores, fibres
+and crusts. Tie the direction and strength of the detail to the process
+that formed it, such as bedding, growth, deposition or wear. Filter out
+detail finer than a pixel while preserving broader, world-anchored
+structure. Keep substrate detail visible between colonies and preserve
+solved walkable and wetted contacts.
+
+Check bare substrates from walking height in grazing light and from a
+distance that resolves the larger relief. Check that surface normals and
+shadows show the expected structure. Preserve locally smooth surfaces
+where the process or site evidence supports them. Suitable engineered
+finishes can stay broadly planar with their own joint, grain and wear scale.
 
 Use matching EEVEE and GLSL cameras for eye-level, oblique and moving
 views. Include a dry/wet pair and a tile or detail boundary. For water
