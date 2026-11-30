@@ -80,7 +80,8 @@
         "Ounianga-TeliShore",
         "Ounianga-TeliAbove",
         "Ounianga-TeliBelow",
-        "Ounianga-BoukouDunes"
+        "Ounianga-BoukouDunes",
+        "Ounianga-BoukouDaylight"
       ],
       "walk": "Ounianga-YoaWalk",
       "reference_photos": [
@@ -149,7 +150,7 @@
         "Compare the discontinuous vegetation, scarp and mineral shoreline at Lake Yoa.",
         "Replay the 7.2 m walk on the mapped dry footpath and inspect whether the exposed soil and margins change continuously.",
         "Compare the nearshore color, salt crust and water contact at hypersaline Lake Teli. Bracket the fitted waterline at one point and verify that the underwater camera clears the inferred bed.",
-        "Compare Lake Boukou's reed fringe and sparse palm and shrub cover against the adjoining rippled sand and rock.",
+        "Compare Lake Boukou's reed fringe and sparse palm and shrub cover against the adjoining rippled sand and rock. Inspect the same camera at a higher solar elevation to control for the uncertain photo clock.",
         "Check that sparsely vegetated hypersaline shore and freshwater reed habitat remain distinct."
       ],
       "evidence_gaps": [
@@ -160,7 +161,7 @@
       ],
       "assessment": {
         "status": "open",
-        "summary": "The shared path, dry ground and water-level-relative cameras are reproducible. The dune, salt shore and freshwater reed observations serve as independent visual comparison targets."
+        "summary": "The path stays continuous across the walk and uses the surrounding soil color. Yoa renders as a largely uniform water surface from the ridge. Teli has a smooth bare waterline and very low submerged bed contrast. At Boukou the sand and open water are visible in both light states. The photographed palm and reed fringe, orange ripple patterns and exposed rocky relief remain unresolved."
       }
     },
     {

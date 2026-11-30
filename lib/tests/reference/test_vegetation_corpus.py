@@ -124,7 +124,7 @@ class VegetationCorpusTest(unittest.TestCase):
     def test_holdout_captures_pin_sources_and_reference_photos(self):
         view_counts = {
             "whc-8": 3,
-            "whc-1400": 6,
+            "whc-1400": 7,
             "whc-682": 4,
             "whc-494": 2,
             "whc-98": 2,

@@ -58,6 +58,13 @@
       "utc": "2015-11-03T05:11:00Z"
     }
   ],
+  "comparison_views": [
+    {
+      "id": "Ounianga-BoukouDaylight",
+      "origin": "Ounianga-BoukouDunes",
+      "utc": "2015-11-03T07:05:00Z"
+    }
+  ],
   "walks": {
     "Ounianga-YoaWalk": {
       "origin": "Ounianga-YoaPath",
