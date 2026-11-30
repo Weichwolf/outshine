@@ -37,7 +37,6 @@ NATIVE_SOIL_ROADS = frozenset((NATIVE_ROAD, *DRY_TREAD_MATERIALS))
 TYRE_OFFSET_M = 0.79
 TYRE_CORE_M = 0.12
 TYRE_MARGIN_M = 0.38
-STEPPE_MEDIAN_CORE_M = 0.18
 SAND_RIM_M = 0.26
 SAND_RUT_WIDTHS = (TYRE_CORE_M, 0.19, SAND_RIM_M, 0.32, TYRE_MARGIN_M)
 
@@ -89,24 +88,21 @@ class NativeTracks:
 
     def vegetation_blend(self, vertices, pressure):
         """Pack tyre wear as positive weights and grass cover as negative weights."""
-        margin = 0.20 + 0.34 * pressure
-        wear = self.wear(vertices, margin)
-        if self.axis.is_empty:
-            return wear
+        if self.tyres.is_empty:
+            return np.zeros(len(vertices), dtype="f4")
+        use = np.clip((pressure - 0.18) / 0.52, 0, 1)
+        use = use**2 * (3 - 2 * use)
+        margin = 0.18 + 0.36 * use
         points = shapely.points(np.asarray(vertices)[:, :2])
-        offset = shapely.distance(points, self.axis)
-        outer = np.clip((offset - TYRE_OFFSET_M - margin) / 0.34, 0, 1)
-        outer = outer**2 * (3 - 2 * outer)
-        inner_tread = TYRE_OFFSET_M - margin
-        centre = np.clip(
-            (inner_tread - offset) / (inner_tread - STEPPE_MEDIAN_CORE_M), 0, 1
+        offset = shapely.distance(points, self.tyres)
+        tread = np.clip((margin - offset) / (margin - 0.07), 0, 1)
+        tread = tread**2 * (3 - 2 * tread)
+        bare_ground = np.clip((pressure - 0.64) / 0.26, 0, 1)
+        bare_ground = bare_ground**2 * (3 - 2 * bare_ground)
+        exposure = (2 * use - 1) * tread - (1 - bare_ground) * (1 - tread)
+        shoulder = np.clip(
+            1 - shapely.distance(points, self.footprint.boundary) / 0.42, 0, 1
         )
-        centre = centre**2 * (3 - 2 * centre)
-        regrowth = np.clip((0.86 - pressure) / 0.36, 0, 1)
-        regrowth = regrowth**2 * (3 - 2 * regrowth)
-        grass = np.maximum(outer, centre * regrowth)
-        exposure = np.where(wear > 0, wear, -grass)
-        shoulder = margin_weights(self.footprint.boundary, vertices, 0.42)
         return (exposure * (1 - shoulder) - shoulder).astype("f4")
 
     def soil_relief(self, vertices, pressure):

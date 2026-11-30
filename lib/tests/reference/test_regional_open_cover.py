@@ -128,25 +128,24 @@ class RegionalOpenCoverTest(unittest.TestCase):
             leaves = shapely.points(batches[0][1][:, :2])
             self.assertFalse(shapely.intersects(tracks.tyres.buffer(0.38), leaves).any())
         transect = [[0, 0], [0.47, 0], [0.79, 0], [1.7, 0]]
-        light = tracks.vegetation_blend(transect, np.zeros(4))
+        faded = tracks.vegetation_blend(transect, np.zeros(4))
+        np.testing.assert_array_equal(faded, [-1, -1, -1, -1])
+        light = tracks.vegetation_blend(transect, np.full(4, 0.44))
         heavy = tracks.vegetation_blend(transect, np.ones(4))
         self.assertEqual(light[0], -1)
         self.assertEqual(heavy[0], 0)
-        self.assertLess(light[1], 0)
-        self.assertGreater(heavy[1], 0.5)
-        np.testing.assert_allclose((light[2], heavy[2]), (1, 1))
+        self.assertLess(light[1], -0.9)
+        self.assertGreater(heavy[1], 0.4)
+        self.assertAlmostEqual(light[2], 0)
+        self.assertEqual(heavy[2], 1)
         self.assertEqual(light[3], -1)
         self.assertEqual(heavy[3], -1)
-        np.testing.assert_array_equal(
-            tracks.vegetation_blend([[0, 0], [0.17, 0]], np.zeros(2)),
-            [-1, -1],
-        )
         moderate = tracks.vegetation_blend(
             [[0, 0], [0.79, 0], [1.38, 0]], np.full(3, 0.67)
         )
-        self.assertLess(moderate[0], -0.45)
-        self.assertEqual(moderate[1], 1)
-        self.assertLess(moderate[2], -0.55)
+        self.assertLess(moderate[0], -0.9)
+        self.assertGreater(moderate[1], 0.9)
+        self.assertLess(moderate[2], -0.9)
 
     def test_steppe_requires_mapped_potential_community_and_open_observed_cover(self):
         source = SimpleNamespace(
