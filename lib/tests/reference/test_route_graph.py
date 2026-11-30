@@ -225,11 +225,11 @@ class RouteGraphTest(unittest.TestCase):
             way(2, [(1, 13), (4, 13)], road),
         )
         feeders = (
-            way(3, [(4, 3), (7, 8)], lower),
-            way(4, [(4, 13), (7, 8)], lower),
+            way(3, [(4, 3), (7, 8)], lower | {"lanes": "1"}),
+            way(4, [(4, 13), (7, 8)], lower | {"lanes": "2"}),
         )
-        transition = way(5, [(7, 8), (9, 8)], lower)
-        bridge = way(6, [(9, 8), (14, 8)], upper)
+        transition = way(5, [(7, 8), (9, 8)], lower | {"lanes": "3"})
+        bridge = way(6, [(9, 8), (14, 8)], upper | {"lanes": "3"})
         graph = route_graph({WEST: layer(*streets, *feeders, transition, bridge)})
         project = lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
         path = next(p for p in graph.paths if p.attributes.domain[1] == 3)
@@ -240,6 +240,13 @@ class RouteGraphTest(unittest.TestCase):
             graph, project, mapped_approaches(graph, project), 3, outline
         )
         self.assertEqual(len(group), 2)
+        self.assertEqual(
+            {
+                tuple(section.count for section in feeder.lane_sections)
+                for feeder in group
+            },
+            {(1, 3), (2, 3)},
+        )
         self.assertEqual(len({feeder.axis.coords[0] for feeder in group}), 2)
         self.assertEqual(
             {feeder.axis.coords[-1] for feeder in group}, {tuple(points[-1])}
