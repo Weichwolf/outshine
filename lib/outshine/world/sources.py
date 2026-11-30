@@ -19,7 +19,7 @@ from outshine.places.sources import (
     tile_geography,
     tile_tuple,
 )
-from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
+from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width, route_area
 from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.transport.bridge_approaches import (
     mapped_approaches,
@@ -209,6 +209,21 @@ class LocalScene:
                         self.add_features(receipt, extent, data)
             if kind == "elevation":
                 self.dem = self.elevation(self.receipts)
+        if detail_raster is not None and "route_protection" in detail_raster:
+            corridors = shapely.union_all(
+                [
+                    route_area(geometry, width)
+                    for layer, geometry, tags in self.features
+                    if layer == "transportation" and (width := at_grade_width(tags))
+                ]
+            )
+            origin = np.array([self.lon, self.lat])
+            footprint = shapely.transform(
+                corridors, lambda xy: xy / self.metres + origin
+            )
+            self.terrain_detail.protect_routes(
+                footprint, **detail_raster["route_protection"]
+            )
         self.datum = float(self.dem.sample(self.lat, self.lon))
         east, north = (radius + max(ROAD_WIDTH.values()) / 2) / self.metres
         bounds = (

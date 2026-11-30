@@ -653,6 +653,21 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Die Höhe kleiner Mulden und Humuspolster bleibt eine Modellannahme.
   [Karori Trail, 15. Juni 2008](https://commons.wikimedia.org/wiki/File:Karori_Trail_-_Flickr_-_Teacher_Traveler_(1).jpg)
 
+- **Geländeform in Zealandia**. Das 1-m-Geländemodell von 2025 ergänzt
+  die Form von Böschungen und Mulden in der Python-Referenz. Outshine
+  verwendet einen gepinnten Ausschnitt in NZTM2000 und NZVD2016 und
+  blendet am Rand und an kartierten Wegkorridoren zum gröberen
+  Geländemodell über. Die Höhen des
+  Reservoirs kommen aus dem separaten Wasserprofil. Die Auflösung
+  reicht für die Geländeform. Blattstreu und feines Relief werden
+  prozedural ergänzt. Auf kartierten Waldflächen dient die Differenz zum
+  zeitgleichen Oberflächenmodell als Referenz für Wuchshöhe und Kronenschluss.
+  Vermessung durch Aerial Surveys für Wellington
+  City Council. Datenbezug über Toitū Te Whenua Land Information New
+  Zealand unter CC BY 4.0.
+  [LINZ, Wellington City LiDAR 1m DEM](https://data.linz.govt.nz/layer/123727-wellington-city-lidar-1m-dem-2025/) ·
+  [LINZ, Wellington City LiDAR 1m DSM](https://data.linz.govt.nz/layer/123728-wellington-city-lidar-1m-dsm-2025/)
+
 - **Küstenmammutbäume und Schwertfarne am Prairie Creek**. Die Parkkartierung
   grenzt alten Küstenmammutbaumwald und alte Sitkafichtenbestände räumlich ab.
   Messungen an Waldbeständen stützen die Größenordnung der Stämme, die hoch

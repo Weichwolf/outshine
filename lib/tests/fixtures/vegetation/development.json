@@ -605,16 +605,19 @@
         "https://www.visitzealandia.com/learn/nature-and-wildlife/plants/",
         "https://teara.govt.nz/en/photograph/13190/zealandia",
         "https://www.nzpcn.org.nz/publications/plant-lists/lists/karori-sanctuary-and-nursery-karn/printer-friendly/",
-        "https://www.nzpcn.org.nz/flora/species/parablechnum-novae-zelandiae/"
+        "https://www.nzpcn.org.nz/flora/species/parablechnum-novae-zelandiae/",
+        "https://data.linz.govt.nz/layer/123727-wellington-city-lidar-1m-dem-2025/",
+        "https://data.linz.govt.nz/layer/123728-wellington-city-lidar-1m-dsm-2025/"
       ],
       "checks": [
         "Compare the restored canopy with the managed dam margin",
         "Check arching sterile kiokio fronds and narrower fertile fronds in moist woodland while keeping the mapped route clear",
-        "Inspect exposed forest floor between fern patches for litter-scale relief and larger ground structure"
+        "Inspect the surveyed banks and ground folds behind the fern patches, and the separately generated relief of the litter",
+        "Check continuous footpath support and the fitted reservoir edge after applying the surveyed terrain"
       ],
       "evidence_gaps": [
         "The 1996 Karori inventory documents kiokio in the reserve. Individual locations, stand density and planting dates within the visible stand are inferred",
-        "The dam and trail photographs show nearby viewpoints. The trail photograph supports edge character. Forest-floor heights and the current tread were inferred for the pinned cameras"
+        "The dam and trail photographs show nearby viewpoints. The survey resolves landform. Litter relief and the current tread material are inferred"
       ],
       "walk": "Zealandia-Footpath"
     },

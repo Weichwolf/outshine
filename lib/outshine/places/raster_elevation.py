@@ -1,6 +1,7 @@
 """Blend a pinned projected DEM into the shared terrain elevation sampler."""
 
 import numpy as np
+import shapely
 from scipy.ndimage import distance_transform_edt, map_coordinates
 
 from .raster import pinned_raster_window
@@ -84,6 +85,39 @@ class RasterElevationDetail:
             np.pad(self.elevation.valid, 1), sampling=self.spacing
         )[1:-1, 1:-1]
         self.valid_distance = np.maximum(0, distance - 0.5 * self.spacing.min())
+        self.route_weight = None
+
+    def protect_routes(self, footprint, *, margin_m, feather_m):
+        """Preserve the coarse support under mapped corridors and their shoulders."""
+        from rasterio.features import rasterize
+
+        if (
+            not np.isfinite((margin_m, feather_m)).all()
+            or margin_m < 0
+            or feather_m <= 0
+        ):
+            raise ValueError(
+                "terrain route protection requires a valid margin and feather"
+            )
+        self.route_weight = None
+        if footprint.is_empty:
+            return
+        projected = shapely.transform(
+            footprint, self.elevation.project, interleaved=False
+        )
+        if margin_m:
+            projected = projected.buffer(margin_m)
+        reserved = rasterize(
+            [(projected, 1)],
+            out_shape=self.elevation.shape,
+            transform=self.elevation.affine,
+            all_touched=True,
+            dtype="uint8",
+        )
+        if reserved.any():
+            distance = distance_transform_edt(reserved == 0, sampling=self.spacing)
+            t = np.clip((distance - 0.5 * self.spacing.min()) / feather_m, 0, 1)
+            self.route_weight = t * t * (3 - 2 * t)
 
     def blend(self, world, heights, zooms):
         if self.fallback is not None:
@@ -121,7 +155,10 @@ class RasterElevationDetail:
         edge_distance = (edge * self.spacing[:, None]).min(axis=0)
         valid_distance = self.elevation.interpolate(self.valid_distance, pixels)
         t = np.clip(np.minimum(edge_distance, valid_distance) / self.feather_m, 0, 1)
-        return t * t * (3 - 2 * t)
+        weight = t * t * (3 - 2 * t)
+        if self.route_weight is not None:
+            weight *= self.elevation.interpolate(self.route_weight, pixels)
+        return weight
 
     def coverage(self, longitude, latitude):
         pixels = self.elevation.pixels(longitude, latitude)
