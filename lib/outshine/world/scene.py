@@ -130,9 +130,11 @@ from outshine.vegetation.eurasian_steppe import (
     track_pressure,
     track_turf_blend,
 )
+from outshine.vegetation.fallen_branches import fallen_branches
 from outshine.vegetation.florida_wetlands import (
     CYPRESS_FOREST,
     GLADES_MARSH,
+    MARSH_GROUND,
     cypress_batches,
     cypress_floor_exposure,
     glades_landscape,
@@ -1859,6 +1861,15 @@ class ReferenceScene:
             yield from steppe_turf(self.open_cover, self.local, self.eye, seed)
         if self.glades_marsh or self.cypress_forest:
             yield from wetland_graminoids(self.open_cover, self.local, self.eye, seed)
+        if self.cypress_forest:
+            yield from fallen_branches(
+                self.open_cover,
+                self.local,
+                self.eye,
+                seed,
+                eligible=partial(surveyed_wetland, self.open_cover, classes=CYPRESS_FOREST),
+                materials=MARSH_GROUND,
+            )
         if self.blanket_bog is not None:
             yield from self.blanket_bog.batches(
                 self.local, self.eye, seed, snow_depth_m=snow_depth

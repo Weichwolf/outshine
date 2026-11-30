@@ -3,6 +3,8 @@
 import numpy as np
 
 CYPRESS_LITTER = "cypress needle litter"
+DAMP_TWIG = "damp twig wood"
+WEATHERED_TWIG = "weathered twig wood"
 CYPRESS_LITTER_SPAN_M = 1.24
 CYPRESS_FLOOR_SURFACES = {
     name: f"{name} with cypress litter"

@@ -169,6 +169,7 @@
         "KirbyStorter-Prairie",
         "KirbyStorter-DwarfCypress",
         "KirbyStorter-Strand",
+        "KirbyStorter-Strand-Floor",
         "KirbyStorter-Strand-Summer"
       ],
       "reference_photos": [
@@ -199,6 +200,7 @@
       "checks": [
         "Distinguish open graminoid cover, scattered seasonal dwarf cypress and the mature strand",
         "Check rooted, fluted mature trunks and a deciduous February to July canopy",
+        "Check cypress needle litter and fallen wood between the buttresses",
         "Avoid a continuous broadleaf canopy over open marsh"
       ],
       "evidence_gaps": [

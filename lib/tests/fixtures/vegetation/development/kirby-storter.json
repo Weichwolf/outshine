@@ -32,6 +32,14 @@
       "support": "ground"
     },
     {
+      "id": "KirbyStorter-Strand-Floor",
+      "latitude": 25.868113,
+      "longitude": -81.150519,
+      "heading_deg": 145,
+      "pitch_deg": -19,
+      "support": "ground"
+    },
+    {
       "id": "KirbyStorter-Strand-Summer",
       "latitude": 25.868113,
       "longitude": -81.150519,

@@ -120,6 +120,7 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   NPS-Kartierung beschreibt die dominanten Pflanzengesellschaften auf einem
   50-m-Raster. Die Februaraufnahmen vom Kirby Storter Boardwalk zeigen
   winterkahle Zwergzypressen und gerippte Stammfüße im Altbestand.
+  Zwischen den Stammfüßen liegen dunkle organische Streu und einzelne Äste.
   Die Artbeschreibung des US Forest Service belegt die laubabwerfenden
   Nadeltriebe und die Wuchsform für das Taxodium-Rezept.
   Die räumliche Auflösung gilt für Bestände. Der saisonale Wasserstand

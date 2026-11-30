@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.vegetation.fallen_branches import fallen_branches
 from outshine.vegetation.florida_wetlands import GLADES_MARSH, wetland_graminoids
 from outshine.vegetation.plants.taxodium.distichum import (
     BARK,
@@ -15,6 +16,43 @@ from outshine.vegetation.plants.taxodium.distichum import (
 
 
 class FloridaWetlandsTest(unittest.TestCase):
+    def test_fallen_branches_follow_the_ground_and_clear_the_whole_route_margin(self):
+        cover = SimpleNamespace(
+            source=SimpleNamespace(lon=0, lat=0, metres=np.array([100_000, 111_000])),
+            exclusion=None,
+        )
+        slope = np.array([0.09, 0.03])
+        ground_xy = np.array(((-8, -3), (8, -3), (8, 3), (-8, 3)))
+        road_xy = np.array(((-1, -1), (1, -1), (1, 1), (-1, 1)))
+        triangles = np.array(((0, 1, 2), (0, 2, 3)))
+        surfaces = {
+            "ground": (np.column_stack((ground_xy, ground_xy @ slope)), triangles),
+            "sidewalk": (np.column_stack((road_xy, road_xy @ slope)), triangles),
+        }
+        sites = np.array(((-4.0, 0), (-1.2, 0), (0.0, 0), (4.0, 0)))
+        marks = np.tile((0.8, 0.04, 0.0), (len(sites), 1))
+        with patch(
+            "outshine.vegetation.fallen_branches.tile_sites",
+            return_value=[(sites, marks)],
+        ):
+            products = list(
+                fallen_branches(
+                    cover,
+                    surfaces,
+                    np.array([0, 0, 1.7]),
+                    2083,
+                    eligible=lambda xy: xy[:, 0] < 2,
+                    materials=("ground",),
+                )
+            )
+        self.assertEqual(len(products), 1)
+        _, vertices, _ = products[0]
+        self.assertTrue(((vertices[:, 0] < -3.5) & (vertices[:, 0] > -4.5)).all())
+        relative = vertices[:, 2] - vertices[:, :2] @ slope
+        self.assertLess(relative.min(), 0.003)
+        self.assertGreater(relative.min(), -0.020)
+        self.assertTrue((relative < 0.075).all())
+
     def test_mapped_tufts_follow_ground_and_leave_routes_and_open_water_clear(self):
         atlas = SimpleNamespace(
             evidence_windows=lambda *args: [(-1, -1, 1, 1)],
