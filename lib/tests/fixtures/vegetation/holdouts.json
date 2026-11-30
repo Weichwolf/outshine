@@ -1887,7 +1887,65 @@
         "The paired water cameras use one inferred bed and solved water level. The capture has no local bathymetric survey, measured water level for the photo, measured optical profile or dated underwater photo. Bed material and aquatic cover remain unverified."
       ]
     },
-    {"id": "whc-854", "continent": "Oceania", "partition": "holdout", "stratum": "Tropical island rainforest and freshwater lake margin", "name": "East Rennell", "countries": ["SB"], "latitude": -11.68333, "longitude": 160.33333, "source_id": "854"},
+    {
+      "id": "whc-854",
+      "continent": "Oceania",
+      "partition": "holdout",
+      "stratum": "Raised tropical carbonate atoll, palm-fringed forest and a brackish lake",
+      "name": "East Rennell",
+      "countries": ["SB"],
+      "latitude": -11.68333,
+      "longitude": 160.33333,
+      "source_id": "854",
+      "capture": "holdout/east-rennell.json",
+      "views": [
+        "EastRennell-NiupaniShore",
+        "EastRennell-NiupaniForest",
+        "EastRennell-NiupaniAbove",
+        "EastRennell-NiupaniBelow"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-11-23",
+          "url": "https://whc.unesco.org/en/documents/139296",
+          "image_url": "https://whc.unesco.org/uploads/thumbs/news_1389-500--20161020122108.webp",
+          "sha256": "56f6b16bfe6ef3256ce6473e24f94c997e1a0053e104cf70a5f3bc554380db59",
+          "use": "Robbert Casier, UNESCO. Use the official 500 px rendition to compare palms, overhanging banks and reflections at a narrow lake margin."
+        },
+        {
+          "date": "2008-09",
+          "url": "https://commons.wikimedia.org/wiki/File:LakeTeganopano.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/85/LakeTeganopano.JPG",
+          "sha256": "3e02859edf4a5b421b41d2ef31c589a99c21d3043107ca0f8bcf94e6542d0050",
+          "use": "Phenss credited, public domain. Compare tall feather palms and the contrast between short grass and denser shoreline crowns around a settlement. The file gives month precision."
+        },
+        {
+          "date": "2023-01-08",
+          "url": "https://eol.jsc.nasa.gov/Collections/EarthObservatory/articles/SilhouetteofaSolomonIsland.htm",
+          "image_url": "https://eol.jsc.nasa.gov/DatabaseImages/EO/highres/ISS068/ISS068-E-39300.JPG",
+          "sha256": "8430712c0e998d71df6934c1c98a7f3f8c014289946dd4eeffc04bbeb3989c6f",
+          "use": "NASA astronaut image ISS068-E-39300. Check the regional enclosure of the lake and its separation from the sea."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/854/",
+        "https://whc.unesco.org/uploads/nominations/854.pdf",
+        "https://www.aciar.gov.au/publication/technical-publications/reservoir-and-culture-based-fisheries-biology-and-management"
+      ],
+      "checks": [
+        "Compare low forest and tall palms at shore and toward the settled margin. Check continuity of cover at the lake boundary and the visibility of carbonate ground.",
+        "Compare reflections and the shore-facing lake bed above and below one shared water surface.",
+        "Check the brackish lake remains enclosed and the narrow forested shore in the ground frames is consistent with mapped land and water."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "The lake and the far forest edge are visible. The immediate shore and settlement margin have broad exposed soil with few plants. The characteristic palms, overhanging shore cover and carbonate rock are missing. Both water views show the inferred bed, with conspicuously regular caustics over generic sediment."
+      },
+      "evidence_gaps": [
+        "The photo poses are unresolved. The two land cameras use the mapped lake near Niupani, with estimated scenario time, weather and framing. The map has no continuous footpath at the captured shoreline.",
+        "The paired cameras use the solved water level and an inferred bed. The historical 6.9 m mean Secchi depth supplies the optical input. The capture has no measured local bed, contemporaneous gauge or optical profile, or dated underwater photograph."
+      ]
+    },
     {
       "id": "whc-145",
       "continent": "South America",

@@ -151,6 +151,7 @@ class VegetationCorpusTest(unittest.TestCase):
             "whc-368": 3,
             "whc-486": 3,
             "whc-551": 5,
+            "whc-854": 4,
         }
         sites = [site for site in load_holdout_anchors() if site["id"] in view_counts]
         self.assertEqual({site["id"] for site in sites}, view_counts.keys())
@@ -158,9 +159,12 @@ class VegetationCorpusTest(unittest.TestCase):
             with self.subTest(site=site["id"]):
                 self.assertTrue(site["reference_photos"])
                 for photo in site["reference_photos"]:
-                    self.assertEqual(
-                        date.fromisoformat(photo["date"]).isoformat(), photo["date"]
-                    )
+                    value = photo["date"]
+                    if len(value) == 7:
+                        parsed = date.fromisoformat(value + "-01").isoformat()[:7]
+                    else:
+                        parsed = date.fromisoformat(value).isoformat()
+                    self.assertEqual(parsed, value)
                     self.assertRegex(photo["sha256"], r"^[0-9a-f]{64}$")
                 captures = site_views(site, {})
                 self.assertEqual(len(captures), view_counts[site["id"]])
@@ -235,6 +239,19 @@ class VegetationCorpusTest(unittest.TestCase):
         self.assertGreater(above["water_eye_offset_m"], 0)
         self.assertLess(below["water_eye_offset_m"], 0)
         self.assertNotIn("water_optics", config)
+
+    def test_east_rennell_water_pair_uses_the_reported_secchi_depth(self):
+        site = next(row for row in load_holdout_anchors() if row["id"] == "whc-854")
+        (above, config), (below, _) = site_views(site, {})[-2:]
+        for field in ("latitude", "longitude", "heading_deg", "pitch_deg"):
+            self.assertEqual(above[field], below[field])
+        self.assertGreater(above["water_eye_offset_m"], 0)
+        self.assertLess(below["water_eye_offset_m"], 0)
+        (profile,) = config["water_optics"]
+        self.assertEqual(
+            (profile["water_class"], profile["source_id"], profile["secchi_depth_m"]),
+            ("lake", "6376570", 6.9),
+        )
 
     def test_turquoise_bay_pairs_cameras_on_one_pinned_survey(self):
         site = next(row for row in load_holdout_anchors() if row["id"] == "whc-1369")

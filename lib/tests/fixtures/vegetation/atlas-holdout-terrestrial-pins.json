@@ -1569,6 +1569,96 @@
       "soc"
     ]
   },
+  "17020-5085": {
+    "sha256": "11e673866b1864f237327379a2b1568c1ea27c181bdc4ab81543d4ca50960097",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17020-5086": {
+    "sha256": "ffa28de0c4842d0898d1404479f85b2d378d30ad739eba2c437df7ae1c10923f",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17020-5087": {
+    "sha256": "1fd86e40ddf1218641c9ed078df083de41ff9365c30a18cb3b8f3daa64961300",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17021-5085": {
+    "sha256": "01de07abce8388b6430d737beec49935fa8dd8dd277bce1143563297ed88efc6",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17021-5086": {
+    "sha256": "90a015efc2910d3b726aa474dbd107c30a1c2a275fb8833c03eac2d66347eebb",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17021-5087": {
+    "sha256": "b2e8a0a067a19eab13cd795c7bd0dcba97c925e8f6d75b619272755be474c5b3",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17022-5085": {
+    "sha256": "6ccc49b814f1efb1eda988b271f51e65ee82d794cdd88a1677770dc463163c52",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17022-5086": {
+    "sha256": "a7698f660095bffb2195157aa1adca464eecb4230639651031edd6a8e6bcdd13",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
+  "17022-5087": {
+    "sha256": "f9b11ea7aef1de72dfc1046acaf422dc597a49e8a713f680a8db2af53c4aa410",
+    "vrt_layers": [
+      "cfvo",
+      "clay",
+      "sand",
+      "silt",
+      "soc"
+    ]
+  },
   "17403-6743": {
     "sha256": "cd5b94d867652456dacdfeb3751dc4cdd1143fbfa7db50370bbb2eb02dbad6cf",
     "vrt_layers": [

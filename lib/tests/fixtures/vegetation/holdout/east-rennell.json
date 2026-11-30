@@ -1,0 +1,54 @@
+{
+  "seed": 2083,
+  "utc": "2015-11-23T00:00:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "east-rennell-sources.json",
+  "water_optics": [
+    {
+      "water_class": "lake",
+      "source_id": "6376570",
+      "secchi_depth_m": 6.9,
+      "clarity_reference": "Oreihaka 2001, p. 69. Mean lake Secchi visibility from historical surveys 2 and 3."
+    }
+  ],
+  "places": [
+    {
+      "id": "EastRennell-NiupaniShore",
+      "latitude": -11.7284732,
+      "longitude": 160.4246981,
+      "heading_deg": 22,
+      "pitch_deg": -10,
+      "vertical_fov_deg": 62,
+      "support": "ground"
+    },
+    {
+      "id": "EastRennell-NiupaniForest",
+      "latitude": -11.7285154,
+      "longitude": 160.4249165,
+      "heading_deg": 174,
+      "pitch_deg": -6,
+      "support": "ground"
+    },
+    {
+      "id": "EastRennell-NiupaniAbove",
+      "latitude": -11.728346306,
+      "longitude": 160.424712189,
+      "heading_deg": 189,
+      "pitch_deg": -42,
+      "support": "water",
+      "water_eye_offset_m": 0.56
+    },
+    {
+      "id": "EastRennell-NiupaniBelow",
+      "latitude": -11.728346306,
+      "longitude": 160.424712189,
+      "heading_deg": 189,
+      "pitch_deg": -42,
+      "support": "water",
+      "water_eye_offset_m": -0.45
+    }
+  ]
+}
