@@ -207,6 +207,27 @@ issue.
 Use the completed non-leap year 2025 for the hourly numeric sweep. Dated image
 comparisons retain their own capture years.
 
+`holdout-evidence-leads.json` pins the 2025 ERA5 receipt hashes and dated image
+leads beside the 60 reserved anchors. Wikimedia Commons GeoSearch supplied
+original file URLs, provider SHA-1 digests and the available capture and camera
+metadata. A camera time without an explicit UTC or EXIF GPS value keeps its
+original clock. Commons file geotags can describe the photographed subject.
+Use the recorded position basis and offset from the anchor when choosing a
+camera. The twelve sites with regional leads still need their camera location
+and fit to the reserved anchor established.
+
+The opened Commons originals and three observatory frames carry SHA-256 pins.
+The local copies are under `build/weather-receipts/holdout-evidence/photos`.
+Mt John's live URL rotates and the retained file identifies the dated frame.
+Poker Flat and Tromsø have an on-frame UTC time. Their all-sky projection and
+camera geometry still require calibration.
+
+Porto's night image has a GPS time, camera coordinates and true heading.
+`holdout-porto-2016-12-18-era5.json` brackets the capture across UTC midnight.
+The photo still needs a matched camera pitch, calibrated field of view and
+pinned geometry. Prepare evidence and camera metadata before the freeze and
+reserve the resulting render comparisons for acceptance.
+
 [Weather corpus #2373](https://github.com/Weichwolf/outshine/issues/2373)
 
 ## Sun and Moon ephemerides
