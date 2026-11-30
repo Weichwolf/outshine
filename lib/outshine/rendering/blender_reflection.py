@@ -76,8 +76,9 @@ def ripple_normal(tree, geometry, world, *, filter_sky=False):
     incidence = scalar(
         tree, "MAXIMUM", scalar(tree, "ABSOLUTE", cosine, 0), GRAZING_COSINE
     )
-    footprint = scalar(
-        tree, "DIVIDE", scalar(tree, "MULTIPLY", distance, 1 / world.focal), incidence
+    pixel_width = scalar(tree, "MULTIPLY", distance, 1 / world.focal)
+    normal_over_incidence = vector(
+        tree, "SCALE", base, scale=scalar(tree, "DIVIDE", 1, incidence)
     )
     gradient = (0.0, 0.0, 0.0)
     resolved_variance = total_variance = 0.0
@@ -87,9 +88,18 @@ def ripple_normal(tree, geometry, world, *, filter_sky=False):
         argument = scalar(tree, "ADD", projected, phase)
         oscillation = scalar(tree, "COSINE", argument, 0)
         frequency = float((east * east + north * north) ** 0.5)
+        along_view = vector(tree, "DOT_PRODUCT", view, wave)
+        correction = vector(tree, "SCALE", normal_over_incidence, scale=along_view)
+        projected_gradient = vector(tree, "SUBTRACT", wave, correction)
+        pixel_phase = scalar(
+            tree,
+            "MULTIPLY",
+            vector(tree, "DISTANCE", projected_gradient, (0.0, 0.0, 0.0)),
+            pixel_width,
+        )
         weight = fade_out(
             tree,
-            scalar(tree, "MULTIPLY", frequency, footprint),
+            pixel_phase,
             FILTER_START,
             FILTER_END,
         )

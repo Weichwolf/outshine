@@ -12,7 +12,13 @@ from outshine.water.caustics import (
     water_caustics,
 )
 from outshine.water.optics import DEFAULT_OPTICS, SubmergedView
-from outshine.water.waves import WAVELENGTHS_M, filter_water_sky, water_waves
+from outshine.water.waves import (
+    FILTER_END,
+    FILTER_START,
+    WAVELENGTHS_M,
+    filter_water_sky,
+    water_waves,
+)
 
 
 class WaterWaveTest(unittest.TestCase):
@@ -111,6 +117,26 @@ class WaterWaveTest(unittest.TestCase):
                 frame, self.seconds, 2083, "clear", explicit, observed_wind=(2.1, 0)
             ),
         )
+
+    def test_pixel_filter_keeps_multiple_ripple_modes_at_grazing_angles(self):
+        frame = DetailFrame(np.zeros(3), np.ones(3))
+        footprints = np.array((0.15, 0.22, 0.26))[:, None]
+        for bearing in range(0, 360, 30):
+            with self.subTest(bearing=bearing):
+                waves = water_waves(
+                    frame, self.seconds, 2083, "clear", {"towards_deg": bearing}
+                )
+                frequency = np.linalg.norm(waves[:, :2], axis=1)
+                pixel_phase = frequency * footprints
+                fade = np.clip(
+                    (pixel_phase - FILTER_START) / (FILTER_END - FILTER_START),
+                    0,
+                    1,
+                )
+                strength = 1 - fade**2 * (3 - 2 * fade)
+                variance = (frequency * waves[:, 3] * strength) ** 2
+                dominant_share = variance.max(axis=1) / variance.sum(axis=1)
+                self.assertLess(dominant_share.max(), 0.55)
 
     def test_unresolved_waves_spread_the_grazing_reflection_in_elevation(self):
         frame = DetailFrame(np.zeros(3), np.ones(3))

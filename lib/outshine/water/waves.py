@@ -7,17 +7,34 @@ from scipy.ndimage import gaussian_filter1d
 
 from outshine.materials.detail_coordinates import METRES_PER_DEGREE
 
-WAVELENGTHS_M = np.array((0.24, 0.41, 0.69, 1.21, 2.17, 0.086, 0.132, 0.178, 0.101, 0.151))
-HEIGHTS_M = np.array(
-    (0.0012, 0.0028, 0.0045, 0.0082, 0.0130, 0.0010, 0.00125, 0.0015, 0.00095, 0.0016)
-)
-BEARING_SPREAD_DEG = np.array((-53.0, 28.0, -23.0, 7.0, 51.0, -67.0, 39.0, -11.0, -37.0, 73.0))
+WAVELENGTH_BANDS_M = np.array((0.075, 0.135, 0.26, 0.53, 1.10, 2.65))
+BAND_RMS_SLOPE = np.array((0.079, 0.064, 0.030, 0.029, 0.040))
+WAVES_PER_BAND = 6
+DEFAULT_BEARING_DEG = 73.0
+GOLDEN_ANGLE = tau * (3 - np.sqrt(5)) / 2
 SURFACE_TENSION_PER_DENSITY = 7.28e-5
 FILTER_START = 0.70
 FILTER_END = 2.10
 GRAZING_COSINE = 0.01
 MAX_REFLECTION_SHIFT = 0.05
 REFLECTION_WARP = 0.36
+
+
+def _ripple_modes():
+    log_edges = np.log(WAVELENGTH_BANDS_M)
+    fractions = (np.arange(WAVES_PER_BAND) + 0.5) / WAVES_PER_BAND
+    wavelengths = np.exp(log_edges[:-1, None] + np.diff(log_edges)[:, None] * fractions)
+    angles = (
+        np.radians(DEFAULT_BEARING_DEG)
+        + GOLDEN_ANGLE * np.arange(len(BAND_RMS_SLOPE))[:, None]
+        + tau * fractions
+    )
+    return wavelengths.ravel(), np.column_stack(
+        (np.sin(angles.ravel()), np.cos(angles.ravel()))
+    )
+
+
+WAVELENGTHS_M, DIRECTIONS = _ripple_modes()
 
 
 def water_waves(frame, seconds, seed, weather, wind=None, *, observed_wind=None):
@@ -28,23 +45,21 @@ def water_waves(frame, seconds, seed, weather, wind=None, *, observed_wind=None)
         reference_speed if observed_wind is None else np.hypot(*observed_wind)
     )
     speed = float(wind.get("speed_m_s", observed_speed))
-    bearing = float(wind.get("towards_deg", 73.0))
+    bearing = float(wind.get("towards_deg", DEFAULT_BEARING_DEG))
     if speed < 0 or not np.isfinite((speed, bearing, observed_speed)).all():
         raise ValueError("water wind requires a finite nonnegative speed and bearing")
 
     k = tau / WAVELENGTHS_M
     if observed_wind is None or "towards_deg" in wind:
-        angles = np.deg2rad(bearing + BEARING_SPREAD_DEG)
-        directions = np.column_stack((np.sin(angles), np.cos(angles)))
-        heights = HEIGHTS_M
+        angle = np.deg2rad(bearing)
+        alignment = DIRECTIONS @ np.array((np.sin(angle), np.cos(angle)))
     else:
-        # Changing fixed geographic wave vectors would reset phase far from the origin.
-        angles = np.radians(73) + tau * np.arange(len(k)) / len(k)
-        directions = np.column_stack((np.sin(angles), np.cos(angles)))
-        alignment = (directions @ observed_wind) / (observed_speed + 0.2)
-        heights = HEIGHTS_M * (1 + 0.65 * alignment)
-        heights *= np.linalg.norm(k * HEIGHTS_M) / np.linalg.norm(k * heights)
-    vectors = directions * k[:, None]
+        alignment = (DIRECTIONS @ observed_wind) / (observed_speed + 0.2)
+    # Wind redistributes the variance within each band at fixed geographic phases.
+    distribution = (1 + 0.65 * alignment).reshape(-1, WAVES_PER_BAND)
+    distribution /= np.linalg.norm(distribution, axis=1, keepdims=True)
+    slopes = np.sqrt(2) * BAND_RMS_SLOPE[:, None] * distribution
+    vectors = DIRECTIONS * k[:, None]
     # The geographic east coordinate closes exactly around the antimeridian.
     circumference = 360 * METRES_PER_DEGREE[0]
     vectors[:, 0] = tau * np.rint(vectors[:, 0] * circumference / tau) / circumference
@@ -54,7 +69,7 @@ def water_waves(frame, seconds, seed, weather, wind=None, *, observed_wind=None)
     spatial = np.remainder(vectors @ frame.origin[:2], tau)
     temporal = np.remainder(angular_speed * seconds, tau)
     phase = np.remainder(spatial - temporal + phase_seed, tau)
-    amplitude = heights * np.clip(speed / 1.7, 0, 2)
+    amplitude = slopes.ravel() / k * np.clip(speed / 1.7, 0, 2)
     return np.column_stack((vectors * frame.scale[:2], phase, amplitude))
 
 
