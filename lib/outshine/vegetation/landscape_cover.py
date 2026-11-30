@@ -19,7 +19,12 @@ from outshine.terrain.mapped_scree import SCREE_BLENDS
 from outshine.terrain.native_tracks import NATIVE_ROAD
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
-from outshine.vegetation.eurasian_steppe import STEPPE_ECOREGIONS, grass_fraction
+from outshine.vegetation.eurasian_steppe import (
+    SELENGE_ORKHON_FOREST_STEPPE,
+    STEPPE_ECOREGIONS,
+    grass_fraction,
+    sward_fraction,
+)
 from outshine.vegetation.japanese_open_ground import open_ground_colour
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
@@ -179,18 +184,26 @@ def steppe_landscape(cover, seed):
     points, pitch, transform = window
     xy = points.reshape(-1, 2)
     land, ecoregion = cover.land_cells(xy)
-    fraction = grass_fraction(cover.source, xy, land, ecoregion, seed)
+    fraction = sward_fraction(
+        grass_fraction(cover.source, xy, land, ecoregion, seed), land, ecoregion
+    )
     allowed = (fraction > 0) & np.isin(ecoregion, STEPPE_ECOREGIONS)
     border = distance_transform_edt(
         np.pad(allowed.reshape(points.shape[:2]), 1), sampling=pitch[::-1]
     )[1:-1, 1:-1]
     weight = 0.91 * smooth_ramp(border.ravel(), 0, 22)
     soil = np.asarray(SURFACES["ground"][0])
-    green = np.asarray((0.069, 0.131, 0.040))
-    straw = np.asarray((0.159, 0.139, 0.063))
-    colour = soil + fraction[:, None] * (
-        green + cover.steppe_straw * (straw - green) - soil
-    )
+    dry = cover.steppe_straw
+    green = np.array((0.069, 0.131, 0.040))
+    straw = np.array((0.159, 0.139, 0.063))
+    colour = soil + fraction[:, None] * (green + dry * (straw - green) - soil)
+    pasture = (land == 30) & (ecoregion == SELENGE_ORKHON_FOREST_STEPPE)
+    if pasture.any():
+        green = np.array((0.043, 0.099, 0.022))
+        straw = np.array((0.143, 0.130, 0.056))
+        colour[pasture] = soil + fraction[pasture, None] * (
+            green + dry * (straw - green) - soil
+        )
     rgba = np.column_stack((colour * weight[:, None], weight))
     return LandscapeCover(
         np.rint(255 * rgba.reshape(*points.shape[:2], 4)).astype(np.uint8),

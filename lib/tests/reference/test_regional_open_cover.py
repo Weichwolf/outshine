@@ -11,9 +11,10 @@ from outshine.vegetation.eurasian_steppe import (
     KAZAKH_STEPPE,
     SELENGE_ORKHON_FOREST_STEPPE,
     STEPPE_ECOREGIONS,
+    sward_fraction,
 )
 from outshine.vegetation.open_cover import (
-    MONGOLIAN_GRASS,
+    FOREST_STEPPE_GRASS,
     PATAGONIAN,
     RegionalOpenCover,
     mesh_footprint,
@@ -165,10 +166,18 @@ class RegionalOpenCoverTest(unittest.TestCase):
         ecoregion = np.full(len(xy), SELENGE_ORKHON_FOREST_STEPPE)
         cover = RegionalOpenCover(None, source, datetime(2015, 7, 29, tzinfo=UTC))
         groups = cover.groups(xy, land, ecoregion)
-        np.testing.assert_array_equal(groups, [MONGOLIAN_GRASS, MONGOLIAN_GRASS, 0, 0, 0])
+        np.testing.assert_array_equal(
+            groups, [FOREST_STEPPE_GRASS, FOREST_STEPPE_GRASS, 0, 0, 0]
+        )
         density = cover.steppe_density(xy, land, ecoregion, 2083)
         self.assertGreater(density[0], density[1])
         np.testing.assert_array_equal(density[2:], 0)
+        sward = sward_fraction(density, land, ecoregion)
+        self.assertGreater(sward[0], 0.72)
+        np.testing.assert_array_equal(sward[1:], density[1:])
+        np.testing.assert_array_equal(
+            sward_fraction(density, land, np.full(5, KAZAKH_STEPPE)), density
+        )
 
     def test_tufts_root_on_the_grade_and_respect_reserved_and_mapped_areas(self):
         source = SimpleNamespace(

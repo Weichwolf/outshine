@@ -15,6 +15,7 @@ from outshine.vegetation.eurasian_steppe import (
     STEPPE_ECOREGIONS,
     grass_fraction,
     straw_fraction,
+    sward_fraction,
     track_pressure,
 )
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
@@ -42,7 +43,8 @@ ALKALI_SACATON = 8
 TOP_END_GRASS = 9
 MONGOLIAN_GRASS = 10
 KAZAKH_GRASS = 11
-STEPPE_GRASSES = (MONGOLIAN_GRASS, KAZAKH_GRASS)
+FOREST_STEPPE_GRASS = 12
+STEPPE_GRASSES = (MONGOLIAN_GRASS, KAZAKH_GRASS, FOREST_STEPPE_GRASS)
 ARNHEM_LAND_TROPICAL_SAVANNA = 181
 CHIHUAHUAN_DESERT = 428
 WHITE_SANDS_GRASS = (
@@ -83,6 +85,7 @@ TUFT_FORMS = {
     TOP_END_GRASS: (19, (1.65, 1.65, 1.34), 0.28, 0.19),
     MONGOLIAN_GRASS: (21, (1.34, 1.34, 0.83), 0.18, 0.10),
     KAZAKH_GRASS: (19, (1.12, 1.12, 1.36), 0.14, 0.09),
+    FOREST_STEPPE_GRASS: (16, (1.25, 1.25, 0.48), 0.15, 0.08),
 }
 
 
@@ -266,7 +269,7 @@ class RegionalOpenCover:
         groups[
             (open_land | (cover == 60)) & (ecoregion == MONGOLIAN_MANCHURIAN_GRASSLAND)
         ] = MONGOLIAN_GRASS
-        groups[open_land & (ecoregion == SELENGE_ORKHON_FOREST_STEPPE)] = MONGOLIAN_GRASS
+        groups[open_land & (ecoregion == SELENGE_ORKHON_FOREST_STEPPE)] = FOREST_STEPPE_GRASS
         groups[(open_land | (cover == 60)) & (ecoregion == KAZAKH_STEPPE)] = (
             KAZAKH_GRASS
         )
@@ -489,7 +492,9 @@ def steppe_turf(cover, surfaces, eye, seed):
     land, ecoregion = cover.land_cells(xy)
     distance = np.linalg.norm(xy - eye[:2], axis=1)
     fade = np.clip((reach - distance) / (reach - 5), 0, 1)
-    density = cover.steppe_density(xy, land, ecoregion, seed)
+    density = sward_fraction(
+        cover.steppe_density(xy, land, ecoregion, seed), land, ecoregion
+    )
     steppe = np.isin(ecoregion, STEPPE_ECOREGIONS)
     tracks = getattr(surfaces, "native_tracks", None)
     recovery = None
@@ -499,6 +504,8 @@ def steppe_turf(cover, surfaces, eye, seed):
         apply_track_regrowth(tracks, cover.source, xy, density, steppe, seed)
         materials += ("unpaved road",)
     present = steppe & (marks[:, 2] < density * fade**2 * (3 - 2 * fade))
+    # Keep the atlas region with each seed while fitting roots to the surface.
+    marks = np.column_stack((marks, ecoregion))
     rooted = rooted_open_sites(
         cover, surfaces, eye[:2], reach, xy[present], marks[present],
         materials=materials, recovery=recovery,
@@ -506,27 +513,31 @@ def steppe_turf(cover, surfaces, eye, seed):
     if rooted is None:
         return
     xy, marks, heights, clearance = rooted
-    vertices, faces = short_grass_tuft()
-    radius = np.linalg.norm(vertices[:, :2], axis=1).max()
     scale = 0.70 + 0.53 * marks[:, 0]
     if recovery is not None:
         on_track = shapely.intersects_xy(recovery, *xy.T)
         scale[on_track] *= 0.68
-    scale = np.minimum(scale, (clearance - 0.01) / radius)
     anchors = np.column_stack((xy, heights - 0.006))
     dry = marks[:, 1] < cover.steppe_straw
-    for name, mask in (("steppe grass blades", ~dry), ("steppe straw blades", dry)):
-        show = mask & (scale >= 0.35)
-        if show.any():
-            yield (
-                name,
-                *scatter_mesh(
-                    (vertices, faces),
-                    anchors[show],
-                    2 * np.pi * marks[show, 0],
-                    scale[show],
-                ),
-            )
+    forest_steppe = marks[:, 3] == SELENGE_ORKHON_FOREST_STEPPE
+    for group, geometry in (
+        (~forest_steppe, short_grass_tuft()),
+        (forest_steppe, short_grass_tuft(width=0.005, height_scale=0.48, segments=2)),
+    ):
+        if not group.any():
+            continue
+        radius = np.linalg.norm(geometry[0][:, :2], axis=1).max()
+        fitted = np.minimum(scale, (clearance - 0.01) / radius)
+        for material, mask in (("steppe grass blades", ~dry), ("steppe straw blades", dry)):
+            show = group & mask & (fitted >= 0.35)
+            if show.any():
+                yield (
+                    material,
+                    *scatter_mesh(
+                        geometry, anchors[show],
+                        2 * np.pi * marks[show, 0], fitted[show],
+                    ),
+                )
 
 
 @cache
@@ -577,6 +588,7 @@ def draw_tufts(
             0.64 if dry_top_end else 0.19,
             steppe_straw,
             steppe_straw,
+            steppe_straw,
         ),
     )
     dry = marks[:, 1] < dry_share
@@ -595,6 +607,7 @@ def draw_tufts(
         (TOP_END_GRASS, "savanna grass blades", "savanna straw blades"),
         (MONGOLIAN_GRASS, "steppe grass blades", "steppe straw blades"),
         (KAZAKH_GRASS, "steppe grass blades", "steppe straw blades"),
+        (FOREST_STEPPE_GRASS, "steppe grass blades", "steppe straw blades"),
     ):
         for detailed in (False, True):
             for variant in range(3):

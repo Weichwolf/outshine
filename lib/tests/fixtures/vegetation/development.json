@@ -2572,7 +2572,9 @@
         }
       ],
       "habitat_references": [
-        "https://www.fao.org/4/y8344e/y8344e0e.htm"
+        "https://www.fao.org/4/y8344e/y8344e0e.htm",
+        "https://doi.org/10.1186/2041-7136-2-23",
+        "https://jornada.nmsu.edu/files/National%20Report%20of%20Rangeland%20Health%20of%20Mongolia_2018.pdf"
       ],
       "checks": [
         "Compare the broad open grassland and relative height of the slopes from the photo metadata station.",

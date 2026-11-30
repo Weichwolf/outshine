@@ -13,7 +13,7 @@ FULL_COVER_M = 6.0
 
 
 @cache
-def tuft():
+def tuft(*, width=0.014, height_scale=0.67, segments=3):
     vertices, faces = [], []
     for angle, bend, length in (
         (0.0, 0.8, 0.15),
@@ -23,7 +23,7 @@ def tuft():
     ):
         mesh = Blade(
             length=length,
-            width=0.014,
+            width=width,
             widest=0.28,
             lobes=0,
             base_fill=0.23,
@@ -32,12 +32,12 @@ def tuft():
             fold_power=1,
             petiole=0,
             twist=0.45,
-        ).mesh(3)
+        ).mesh(segments)
         x, y, z = mesh["vertices"].T
         east = x * np.cos(angle) + z * np.sin(angle)
         north = x * np.sin(angle) - z * np.cos(angle)
         faces.append(mesh["faces"] + sum(map(len, vertices)))
-        vertices.append(np.column_stack((east, north, y * 0.67)))
+        vertices.append(np.column_stack((east, north, y * height_scale)))
     return np.concatenate(vertices), np.concatenate(faces)
 
 

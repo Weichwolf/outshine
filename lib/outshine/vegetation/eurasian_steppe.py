@@ -33,6 +33,12 @@ def grass_fraction(source, xy, land, ecoregion, seed):
     )
 
 
+def sward_fraction(grass, land, ecoregion):
+    """Include the low graminoids and forbs underneath the taller grass clumps."""
+    pasture = (land == 30) & (ecoregion == SELENGE_ORKHON_FOREST_STEPPE)
+    return np.where(pasture, 0.54 + 0.58 * grass, grass)
+
+
 def straw_fraction(month, ecoregion):
     if ecoregion == KAZAKH_STEPPE:
         return (0.96, 0.96, 0.92, 0.70, 0.36, 0.19, 0.26, 0.31, 0.62, 0.86, 0.94, 0.96)[

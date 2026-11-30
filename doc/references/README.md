@@ -514,12 +514,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Septemberaufnahme](https://commons.wikimedia.org/wiki/File:Mongolie_Reserve_Khustain_Nuruu_National_Park_(7).jpg)
 
 - **Offene Weiden der Selenge-Orkhon-Waldsteppe**. Die mongolische
-  Weideerhebung zeigt niedrige Horstgräser und Kräuter mit je nach Beweidung
-  unterschiedlicher Deckung. Die Vergleichsflächen geben den Rahmen für die
-  offene Weide im regionalen Atlas. WorldCover begrenzt das Gras auf
-  beobachtetes Offenland. Das Foto aus Saikhan dient zur Beurteilung von
-  Weidedecke, freiliegender Erde und Bewuchs zwischen den Fahrspuren.
+  Weideerhebung zeigt die niedrige Grasnarbe in Zuunturuu. Kakinuma und
+  Takatsuki beschreiben den Übergang von höheren Gräsern und Kräutern zu
+  kurzen, schmalblättrigen Beständen unter Beweidung. Die Quellen begründen
+  eine geschlossene niedrige Schicht mit einzelnen höheren Horsten auf
+  kartiertem Grasland. Das Foto aus Saikhan zeigt freiliegende Erde und
+  stellenweisen Bewuchs zwischen den Fahrspuren.
   [Mongolische Weideerhebung 2018, Auszug](vegetation/botany/2018-mongolia-rangeland-forest-steppe.pdf) ·
+  [Kakinuma und Takatsuki 2012, PDF](vegetation/botany/2012-kakinuma-takatsuki-bulgan-grazing.pdf) ·
   [Saikhan, Juli 2015](https://commons.wikimedia.org/wiki/File:Dirt_Road_in_Mongolia.JPG)
 
 - **Evaporithaltiges Sediment im Valle de la Luna**. Die Geologiekarte ordnet
