@@ -177,6 +177,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Talevska, Feldinventar](https://www.mes.org.mk/PDFs/2nd%20Congress%20Poceedings/Talevska_Pregled.pdf) ·
   [Lindhorst et al., Sonarkartierung](water/2010-lindhorst-ohrid-bathymetry.pdf) ([DOI](https://doi.org/10.5194/bg-7-3531-2010), CC BY 3.0)
 
+- **Ablaufspuren am Nußdorfer Wehr.** Das datierte Ortsfoto zeigt
+  ungleich breite, senkrechte Flecken an der Ufermauer. Es liefert ein
+  Vergleichsbild für Länge, Kontrast und Abstand der Spuren von der
+  Mauerkrone. Das Verfahren nutzt die gelöste Mauergeometrie und ergänzt
+  den Bewuchs an der Wasserlinie. Ursache und Aufteilung in Ablagerungen,
+  Feuchte und Aufwuchs bleiben aus dem Foto offen.
+  [C.Stadler/Bwag, 29. Mai 2018](https://commons.wikimedia.org/wiki/File:Wien_-_Nu%C3%9Fdorfer_Wehr_(1).JPG)
+
 - **Basaltwände und Aufwuchs in Silfra**. Die Karte des Nationalparks
   zeigt den Verlauf der schmalen Grundwasserspalte und die flache Ausstiegsbucht.
   ArcticDEM liefert das 2-m-Höhenfenster für den Uferverlauf und das Relief

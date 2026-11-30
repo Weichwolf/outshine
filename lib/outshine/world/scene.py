@@ -101,6 +101,11 @@ from outshine.terrain.sandstone import (
     sandstone_weights,
 )
 from outshine.terrain.sandstone_talus import sandstone_talus
+from outshine.terrain.stone_cover import (
+    SHORE_STONE_SURFACES,
+    SHORE_STONE_SUSCEPTIBILITY,
+    shore_stone_weights,
+)
 from outshine.terrain.volcanic import (
     BASALT_BANK_BASES,
     BASALT_BANK_FORM,
@@ -1757,6 +1762,15 @@ class ReferenceScene:
             yield name, vertices, faces
 
     def local_material(self, name, vertices, faces):
+        if name in SHORE_STONE_SURFACES and len(faces) and self.local.shore.contacts:
+            points = np.asarray(vertices)
+            weights = shore_stone_weights(
+                self.local.shore, self.source, points, SHORE_STONE_SUSCEPTIBILITY[name]
+            )
+            if weights.any():
+                self.substrate_blends[id(points)] = weights
+                yield SHORE_STONE_SURFACES[name], points, faces
+                return
         if name == "road" and len(faces) and self.mineral_roads:
             for material, points, indices, weight in mineral_road_draws(
                 self.source, vertices, faces, self.local.road_footprint,
@@ -2243,6 +2257,7 @@ class ReferenceScene:
             or name in CYPRESS_FLOOR_BLENDS
             or name in VOLCANIC_BASES
             or name in BASALT_BANK_BASES
+            or name in SHORE_STONE_SURFACES.values()
         ):
             return self.substrate_blends[id(vertices)]
         if name in NATIVE_SOIL_ROADS:

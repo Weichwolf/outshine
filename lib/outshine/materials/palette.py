@@ -62,6 +62,7 @@ from outshine.terrain.sandstone import (
     WADI_SANDSTONE_BLOCK,
     WADI_SANDSTONE_DETAIL,
 )
+from outshine.terrain.stone_cover import SHORE_STONE_BASES, STONE_COVER
 from outshine.terrain.volcanic import (
     BASALT_BANK,
     BASALT_BANK_BASES,
@@ -386,6 +387,9 @@ SURFACES[PAHOEHOE_GROUND] = ((0.062, 0.059, 0.057), 0.81)
 SURFACES[LAVA_BLOCK] = SURFACES[BASALT_GROUND]
 SURFACES.update({mixed: SURFACES[base] for mixed, base in VOLCANIC_BASES.items()})
 SURFACES.update({mixed: SURFACES[base] for mixed, base in BASALT_BANK_BASES.items()})
+STONE_MOSS_RGB = (0.047, 0.077, 0.021)
+SURFACES[STONE_COVER] = ((0.230, 0.240, 0.196), 0.96)
+SURFACES.update({mixed: SURFACES[base] for mixed, base in SHORE_STONE_BASES.items()})
 SURFACES.update(
     {mixed: SURFACES[base] for base, mixed in (MAQUIS_SURFACES | MAQUIS_FLOORS).items()}
 )
@@ -414,6 +418,7 @@ GROUND_BLENDS = {
     **SCREE_BLENDS,
     **VOLCANIC_BLENDS,
     **dict.fromkeys(BASALT_BANK_BASES, BASALT_BANK),
+    **dict.fromkeys(SHORE_STONE_BASES, STONE_COVER),
     **dict.fromkeys(MAQUIS_SURFACES.values(), MAQUIS_COVER),
     **dict.fromkeys(MAQUIS_FLOORS.values(), MAQUIS_FLOOR),
     NATIVE_ROAD: NATIVE_TREAD,

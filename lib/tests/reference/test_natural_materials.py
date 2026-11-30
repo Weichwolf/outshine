@@ -52,6 +52,14 @@ from outshine.terrain.sandstone import (
     bedding_projection,
     sandstone_weights,
 )
+from outshine.terrain.stone_cover import (
+    RUNOFF_DROP_M,
+    SHORE_STONE_SURFACES,
+    STONE_COVER,
+    WALL_RUNOFF,
+    shore_stone_weights,
+    wall_runoff_drop,
+)
 from outshine.terrain.volcanic import (
     PAHOEHOE_DETAIL,
     PAHOEHOE_FORM,
@@ -60,6 +68,7 @@ from outshine.terrain.volcanic import (
     coherent_lava_footprint,
 )
 from outshine.water.optics import BED_MATERIAL
+from outshine.water.shore_grade import ShoreGrade, ShoreProtection
 from outshine.world.dry_pan import DryPan
 from outshine.world.mesh import Meshes
 from outshine.world.sand_deposits import regional_sand
@@ -104,6 +113,40 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_wall_runoff_tracks_its_own_crest_at_overlapping_heights(self):
+        lower = np.array([(0, 0, 4), (2, 0, 5), (0, 0, 1), (2, 0, 1)])
+        upper = lower + [0, 0, 12]
+        floor = np.array([(0, 0, 2), (2, 0, 2), (0, 2, 2)])
+        faces = np.array([(0, 2, 1), (1, 2, 3), (4, 6, 5), (5, 6, 7), (8, 9, 10)])
+        vertices = np.concatenate((lower, upper, floor))
+        fall = wall_runoff_drop(vertices, faces)
+        np.testing.assert_allclose(fall, [0, 0, 3, 4] * 2 + [RUNOFF_DROP_M] * 3)
+        np.testing.assert_array_equal(fall, wall_runoff_drop(vertices + [9, -12, -7], faces))
+        texture = ground_detail(WALL_RUNOFF)[..., 0]
+        self.assertGreater(texture[0].max(), 0.50)
+        self.assertGreater(np.ptp(texture[0]), 0.40)
+        np.testing.assert_array_equal(texture[-10:], 0)
+
+    def test_shore_stone_cover_uses_solved_water_and_preserves_base_detail(self):
+        body = SimpleNamespace(heights=lambda source, xy: np.full(len(xy), 7.0))
+        shore = ShoreGrade(
+            (body,), (LineString([(-20, 1), (20, 1)]),), ShoreProtection(shapely.Polygon())
+        )
+        points = np.array(
+            [(0, 1, 6.8), (0, 1, 7.1), (0, 1, 8.5), (0, 1, 10.5), (0, 12, 7.1)]
+        )
+        weight = shore_stone_weights(shore, None, points, 0.8)
+        np.testing.assert_array_equal(weight[[0, 3, 4]], 0)
+        self.assertAlmostEqual(weight[1], 0.8)
+        self.assertTrue(0 < weight[2] < weight[1])
+        self.assertNotIn("bridge deck", SHORE_STONE_SURFACES)
+        for base, mixed in SHORE_STONE_SURFACES.items():
+            self.assertEqual(SURFACE_DETAIL[mixed], SURFACE_DETAIL[base])
+            self.assertEqual(GROUND_BLENDS[mixed], STONE_COVER)
+        cover = ground_detail(STONE_COVER)
+        self.assertTrue(np.any(cover[:, :, 3] == 0))
+        self.assertTrue(np.any(cover[:, :, 3] > 0.7))
+
     def test_glacial_blocks_keep_mapped_roads_and_water_clear(self):
         surfaces = Meshes()
         surfaces["ground"] = ground(-23, 23)

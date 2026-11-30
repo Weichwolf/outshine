@@ -82,6 +82,8 @@ Zusammenspiel, Bewegung und Fernwirkung.
   und pushen. PRs nach eigener Prüfung selbst nach `master` integrieren.
   Bei großen Issues regelmäßig geprüfte Zwischenstände per PR integrieren
   und das Issue für die weitere Arbeit offen halten.
+- Ich lese die PRs des anderen Hosts nach `master` und stimme Änderungen an
+  gemeinsamen Schnittstellen im PR und in [#2090](https://github.com/Weichwolf/outshine/issues/2090) ab.
 - Ich halte die Anwendung ortsunabhängig und verifiziere Änderungen auf dem
   üblichen Produktpfad. Ich prüfe relevante Tests und Lint. Python, Blender,
   Builds und Lint laufen mit `nice -n 10`, Messungen ohne konkurrierende Last.

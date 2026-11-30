@@ -37,6 +37,7 @@ from outshine.materials.palette import (
     GROUND_BLENDS,
     LANDSCAPE_BLEND,
     METALLIC,
+    STONE_MOSS_RGB,
     SURFACES,
     WATER_IOR,
     WATER_MATERIALS,
@@ -102,6 +103,16 @@ from outshine.terrain.sandstone import (
     WADI_FRACTURE_DETAIL,
     bedding_phase,
     bedding_projection,
+)
+from outshine.terrain.stone_cover import (
+    RETAINING_RUNOFF_SURFACE,
+    RUNOFF_DROP_M,
+    RUNOFF_WARP_M,
+    RUNOFF_WAVE_M,
+    RUNOFF_WIDTH_M,
+    STONE_COVER,
+    WALL_RUNOFF,
+    wall_runoff_drop,
 )
 from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
 from outshine.vegetation.regional_canopy import crown_batches
@@ -607,6 +618,10 @@ def upload(
         blend = ctx.buffer(ground_blend.tobytes())
         content.append((blend, "1f", "groundBlend"))
         buffers.append(blend)
+    if name == RETAINING_RUNOFF_SURFACE:
+        fall = ctx.buffer(wall_runoff_drop(vertices, faces).tobytes())
+        content.append((fall, "1f", "runoffDrop"))
+        buffers.append(fall)
     if (
         name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, *REEF_BED_MATERIALS)
         or name in NATIVE_SOIL_ROADS
@@ -957,9 +972,18 @@ def draw_surfaces(
             prog[f"{layer}BeddingPhase"].value = (
                 datum % fine, datum % broad, *bedding_phase(datum)
             )
-        shore = SHORE_SUBSTRATE in terrain and base in terrain[SHORE_SUBSTRATE][2]
+        runoff = name == RETAINING_RUNOFF_SURFACE
+        shore = (
+            not runoff
+            and SHORE_SUBSTRATE in terrain
+            and base in terrain[SHORE_SUBSTRATE][2]
+        )
         prog["hasShoreSubstrate"].value = shore
         prog["hasGroundBlend"].value = target is not None
+        prog["surfaceColonization"].value = target == STONE_COVER
+        prog["hasWallRunoff"].value = runoff
+        if runoff:
+            detail_texture(ctx, textures, WALL_RUNOFF).use(SHORE_TEXTURE_UNIT)
         prog["hasDetail"].value = detail is not None
         prog["detailFadeM"].value = FINE_DETAIL_FADE_M.get(detail, 0.0)
         prog["detailVaried"].value = detail in VARIED_DETAILS
@@ -983,11 +1007,13 @@ def draw_surfaces(
         if target is not None:
             prog["overlayFadeM"].value = FINE_DETAIL_FADE_M.get(overlay, 0.0)
             prog["overlayScale"].value = surface_detail_scale(overlay, target)
-            prog["overlayColour"].value = SURFACES[target][0]
-            prog["overlayTint"].value = surface_detail_tint(overlay, target) or (
-                1,
-                1,
-                1,
+            overlay_colour, overlay_roughness = SURFACES[target]
+            prog["overlayColour"].value = overlay_colour
+            prog["overlayRoughness"].value = overlay_roughness
+            prog["overlayTint"].value = (
+                STONE_MOSS_RGB
+                if target == STONE_COVER
+                else surface_detail_tint(overlay, target) or (1, 1, 1)
             )
             prog["overlayVaried"].value = overlay in VARIED_DETAILS
             if overlay in VARIED_DETAILS:
@@ -1350,6 +1376,12 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     sky.use(2)
     prog["detailMap"].value = 2
     prog["overlayMap"].value = 12
+    prog["wallRunoffSpan"].value = (RUNOFF_WIDTH_M, RUNOFF_DROP_M)
+    prog["wallRunoffOffset"].value = tuple(world.detail_frame.offset(RUNOFF_WIDTH_M)[:2])
+    prog["wallRunoffWave"].value = (RUNOFF_WAVE_M, RUNOFF_WARP_M)
+    prog["wallRunoffPhase"].value = tuple(
+        np.remainder(world.detail_frame.origin[:2] / RUNOFF_WAVE_M, 2 * np.pi)
+    )
     prog["shoreMap"].value = SHORE_TEXTURE_UNIT
     frame = world.detail_frame
     prog["detailFrameScale"].value = tuple(frame.scale)
