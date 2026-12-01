@@ -31,6 +31,7 @@
       "hanger_pitch_m": 18,
       "tower_width_m": 6,
       "minimum_deck_underside_elevation_m": 62,
+      "paint_origin_lon_lat": [114.06065241, 22.34728423],
       "lower_deck_controls_lon_lat_elevation_m": [
         [114.073178746, 22.350884564, 63.15],
         [114.083156558, 22.353661705, 60.82]

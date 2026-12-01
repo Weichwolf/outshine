@@ -19,6 +19,7 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 from outshine.transport.bridge_junctions import bridge_routes
+from outshine.transport.bridge_lane_layout import network_lane_paint
 from outshine.transport.bridge_truss import (
     draw_concrete_box_sides,
     draw_double_deck_truss,
@@ -37,6 +38,7 @@ from outshine.transport.bridges import (
     retaining_edge_guards,
     slab,
 )
+from outshine.transport.pavement_paint import draw_projected_paint
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.transport.road_grades import carriageway_width
@@ -89,6 +91,7 @@ class Viaduct:
     concrete_approach: shapely.Geometry = field(default_factory=shapely.Polygon)
     prescribed_profile: bool = False
     steel_truss: bool = False
+    road_paint: shapely.Geometry | None = None
 
     @cached_property
     def gradient(self):
@@ -255,6 +258,25 @@ def fit_viaduct(
         walks,
         tracks=tracks,
         lane_space=lane_space,
+        road_paint=_viaduct_road_paint(carried, upper, pavement, lane_space),
+    )
+
+
+def _viaduct_road_paint(rows, routes, pavement, lanes, *, origin=None):
+    uses_lane_space = not lanes.is_empty
+    widths = {
+        key: carriageway_width(tags) if uses_lane_space else width
+        for _, key, tags, width in rows
+    }
+    return network_lane_paint(
+        (
+            (axis, tags, widths[key])
+            for axis, tags in routes
+            if (key := id(axis)) in widths
+        ),
+        lanes if uses_lane_space else pavement,
+        edge_lines=True,
+        origin=origin,
     )
 
 
@@ -404,6 +426,7 @@ def _fit_stacked_crossing(
     minimum_soffit,
     rail_courses,
     deck_plane=None,
+    paint_origin=None,
 ):
     local = footprint.intersection(domain)
     wet = local.intersection(water)
@@ -496,6 +519,9 @@ def _fit_stacked_crossing(
                 cross_grade=float(gradient @ transverse),
                 tracks=tracks if level == layer else (),
                 lane_space=pavement,
+                road_paint=_viaduct_road_paint(
+                    rows, upper, pavement, pavement, origin=paint_origin
+                ),
                 stack_spacing=lift,
                 prescribed_profile=deck_plane is not None,
             )
@@ -714,6 +740,11 @@ def local_viaducts(
             routes = _viaduct_routes(fit_features, fit_domain)
         upper, lower, by_layer, ferries, water = routes
         minimum_soffit = design.underside_elevation - datum if design else -np.inf
+        paint_origin = (
+            shapely.Point(project(*design.paint_origin))
+            if design and design.paint_origin and project is not None
+            else None
+        )
         stack = _fit_stacked_crossing(
             footprint,
             layer,
@@ -726,6 +757,7 @@ def local_viaducts(
             minimum_soffit,
             tracks,
             suspension_deck_plane(design, project, datum),
+            paint_origin,
         )
         if stack:
             supports = _approach_piers(spans, features, water, domain, layer, project)
@@ -878,7 +910,7 @@ def _guard_openings(outline, deck, approaches, track_beds):
     ]
 
 
-def _draw_shore(meshes, approach, pavement, walks):
+def _draw_shore(meshes, approach, pavement, walks, paint=None):
     vertices, faces = approach.top.vertices, approach.top.triangles
     walks = walks.union(approach.walks)
     for material, positions, triangles in partition_triangles(
@@ -889,6 +921,8 @@ def _draw_shore(meshes, approach, pavement, walks):
         {1: walks, 2: pavement.union(approach.pavement)},
     ):
         meshes.add(material, positions, triangles)
+        if material == "road" and paint is not None:
+            draw_projected_paint(meshes, shapely.get_parts(paint), positions, triangles)
     solid = approach.solid
     meshes.add("bridge deck", solid.vertices, solid.triangles[len(faces) :])
     walls = approach.retaining.reshape(-1, 3)
@@ -931,10 +965,19 @@ def draw_viaduct(
         meshes, deck, deck.lane_space.union(walks), extent, rail_landings
     )
     paved = pavement.difference(walks.union(track_beds))
+    paint = deck.road_paint
+    if paint is not None and extent is not None:
+        paint = paint.intersection(extent)
     flat = outline
     guarded = outline
     for shore in deck.shore_approaches:
-        _draw_shore(meshes, shore, paved, walks)
+        replaced = shore.replaced_surface
+        shore_paint = (
+            paint.intersection(shore.footprint if replaced is None else replaced)
+            if paint is not None and not shore.crosses_deck
+            else None
+        )
+        _draw_shore(meshes, shore, paved, walks, shore_paint)
         if shore.source_layer is not None:
             shore_outline = shapely.orient_polygons(shore.footprint)
             openings = shore.joins
@@ -975,6 +1018,7 @@ def draw_viaduct(
             SLAB_DEPTH,
             paved=paved,
             pedestrian=walks,
+            paint=paint,
         )
     if deck.stack_spacing:
         open_sides = outline.difference(deck.concrete_approach)
