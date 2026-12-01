@@ -7,18 +7,19 @@ import gpu
 import numpy as np
 from gpu_extras.batch import batch_for_shader
 
+from outshine.rendering.refracted_bed import (
+    BED_BUFFER_BYTES,
+    BED_SAMPLE,
+    BED_TYPE,
+    bed_parameters,
+)
 from outshine.rendering.water_transmission import (
     CAPTURE_FRAGMENT,
     CAPTURE_SIZE,
     CAPTURE_VERTEX,
     CAUSTIC_SAMPLE,
-    SEDIMENT_BUFFER_BYTES,
-    SEDIMENT_SAMPLE,
-    SEDIMENT_TYPE,
     aperture_geometry,
-    sediment_parameters,
 )
-from outshine.water.optics import BED_MATERIAL
 
 
 def capture_transmission(world, direct_sun, light_scale, detail_image):
@@ -35,25 +36,26 @@ def capture_transmission(world, direct_sun, light_scale, detail_image):
     interface = gpu.types.GPUStageInterfaceInfo("waterAperture")
     interface.smooth("VEC4", "radiance")
     interface.smooth("VEC4", "sunlight")
-    interface.smooth("VEC3", "scattered")
+    interface.smooth("VEC4", "scattered")
     interface.smooth("VEC3", "receiver")
     info.vertex_in(0, "VEC4", "aperture")
     info.vertex_in(1, "VEC4", "light")
     info.vertex_in(2, "VEC4", "beam")
-    info.vertex_in(3, "VEC3", "veil")
+    info.vertex_in(3, "VEC4", "veil")
     info.vertex_in(4, "VEC3", "bedPoint")
     info.vertex_out(interface)
     info.fragment_out(0, "VEC4", "fragColor")
     info.sampler(0, "FLOAT_2D", "transmissionMap")
-    info.sampler(1, "FLOAT_2D", "sedimentMap")
+    info.sampler(1, "FLOAT_2D", "bedBaseMap")
+    info.sampler(2, "FLOAT_2D", "bedCoverMap")
     info.push_constant("INT", "hasCaustics")
     info.push_constant("VEC4", "causticTransform")
     info.push_constant("VEC2", "causticSlope")
-    info.push_constant("INT", "hasSediment")
-    info.typedef_source(SEDIMENT_TYPE)
-    info.uniform_buf(0, "SedimentDetail", "sediment")
+    info.push_constant("INT", "bedMode")
+    info.typedef_source(BED_TYPE)
+    info.uniform_buf(0, "RefractedBed", "bed")
     info.vertex_source(CAPTURE_VERTEX)
-    info.fragment_source(CAUSTIC_SAMPLE + SEDIMENT_SAMPLE + CAPTURE_FRAGMENT)
+    info.fragment_source(CAUSTIC_SAMPLE + BED_SAMPLE + CAPTURE_FRAGMENT)
     shader = gpu.shader.create_from_info(info)
     width, height = CAPTURE_SIZE
     offscreen = gpu.types.GPUOffScreen(width, height, format="RGBA16F")
@@ -66,31 +68,35 @@ def capture_transmission(world, direct_sun, light_scale, detail_image):
             gpu.state.depth_mask_set(True)
             shader.bind()
             shader.uniform_sampler("transmissionMap", caustics)
-            shader.uniform_sampler("sedimentMap", caustics)
-            sediment_buffer = gpu.types.GPUUniformBuf(
-                gpu.types.Buffer("UBYTE", SEDIMENT_BUFFER_BYTES)
+            shader.uniform_sampler("bedBaseMap", caustics)
+            shader.uniform_sampler("bedCoverMap", caustics)
+            bed_buffer = gpu.types.GPUUniformBuf(
+                gpu.types.Buffer("UBYTE", BED_BUFFER_BYTES)
             )
-            shader.uniform_block("sediment", sediment_buffer)
+            shader.uniform_block("bed", bed_buffer)
             shader.uniform_int("hasCaustics", int(field is not None))
             if field is not None:
                 shader.uniform_float("causticTransform", field.transform)
                 shader.uniform_float("causticSlope", field.flat_slope)
-            sediment = None
+            textures = {}
             for batch in chain((first,), geometry):
-                level = batch.sediment_level
-                shader.uniform_int("hasSediment", int(level is not None))
-                if level is not None:
-                    if sediment is None:
-                        sediment = gpu.texture.from_image(detail_image(BED_MATERIAL))
-                        sediment.extend_mode("REPEAT")
-                        shader.uniform_sampler("sedimentMap", sediment)
-                    parameters = sediment_parameters(world.detail_frame, level, world.sun)
-                    sediment_buffer.update(
-                        gpu.types.Buffer("FLOAT", parameters.size, parameters.ravel())
-                    )
+                mode = 0
+                if bed := batch.bed:
+                    mode = 1 if bed.cover is None else 2
+                    for name, layer in (("bedBaseMap", bed.base), ("bedCoverMap", bed.cover)):
+                        if layer is not None:
+                            texture = textures.get(layer.recipe)
+                            if texture is None:
+                                texture = gpu.texture.from_image(detail_image(layer.recipe))
+                                texture.extend_mode("REPEAT")
+                                textures[layer.recipe] = texture
+                            shader.uniform_sampler(name, texture)
+                    parameters = bed_parameters(world.detail_frame, bed, world.sun)
+                    bed_buffer.update(gpu.types.Buffer("FLOAT", parameters.size, parameters.ravel()))
+                shader.uniform_int("bedMode", mode)
                 batch.light[:, :3] *= light_scale
                 batch.beam[:, :3] *= light_scale
-                batch.scatter[:] *= light_scale
+                batch.scatter_and_cover[:, :3] *= light_scale
                 batch_for_shader(
                     shader,
                     "TRIS",
@@ -98,7 +104,7 @@ def capture_transmission(world, direct_sun, light_scale, detail_image):
                         "aperture": batch.clip,
                         "light": batch.light,
                         "beam": batch.beam,
-                        "veil": batch.scatter,
+                        "veil": batch.scatter_and_cover,
                         "bedPoint": batch.receiver,
                     },
                     indices=batch.faces.astype("i4", copy=False),

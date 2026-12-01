@@ -96,6 +96,19 @@
       "longitude": 151.911268,
       "coastal_survey": "heron-reef",
       "heading_deg": 105,
+      "id": "HeronReef-Above-Step",
+      "pitch_deg": -16,
+      "water_eye_offset_m": 0.95,
+      "offset_east_north_m": [
+        4.0,
+        -1.0
+      ]
+    },
+    {
+      "latitude": -23.4445467,
+      "longitude": 151.911268,
+      "coastal_survey": "heron-reef",
+      "heading_deg": 105,
       "id": "HeronReef-Below-Step",
       "pitch_deg": -16,
       "water_eye_offset_m": -0.42,

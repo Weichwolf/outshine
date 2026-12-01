@@ -167,10 +167,11 @@ Evaluate the water surface and the bed independently. Calm water can
 preserve a smooth reflection while the submerged bed retains visible
 sediment and rock structure at the distance the water clarity allows.
 For a visible shallow bed, carry the substrate's world-anchored grain
-and relief into the refracted view from above. Use the same substrate
-recipe in the direct underwater view. Apply attenuation and water-column
-scattering independently of the substrate detail. Compare the same patch
-from both sides of the surface, with a grazing-light view where feasible.
+and relief into the refracted view from above. Share the substrate
+recipes and mapped blend weights with the direct underwater view. Apply
+attenuation and water-column scattering independently of the substrate
+detail. Compare the same patch from both sides of the surface, with a
+grazing-light view where feasible.
 
 Use matching EEVEE and GLSL cameras for eye-level, oblique and moving
 views. Include a dry/wet pair and a tile or detail boundary. For water

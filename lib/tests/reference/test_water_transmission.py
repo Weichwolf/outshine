@@ -7,6 +7,7 @@ import numpy as np
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.palette import WATER_IOR
 from outshine.rendering.image import gl_context
+from outshine.rendering.refracted_bed import bed_appearance
 from outshine.rendering.water_transmission import (
     CAUSTIC_SAMPLE,
     CAUSTIC_UNIFORMS,
@@ -20,6 +21,7 @@ from outshine.rendering.water_transmission import (
 )
 from outshine.water.caustics import ATLAS_SIDE, SIDE_TEXELS, WaterCaustics
 from outshine.water.optics import BED_MATERIAL
+from outshine.water.surveyed_reef import CARBONATE_REEF_BED, REEF_STONE_MATERIAL
 from outshine.water.water_bed import shallow_still_water_weight
 from outshine.water.water_surface import WaterBody
 from outshine.world.scene import ReferenceScene, direction
@@ -99,13 +101,14 @@ void main() {
                 self.assertAlmostEqual(batch.light[faces, 3].max(), 1)
                 self.assertGreater(batch.beam[faces, :3].max(), 0)
                 self.assertGreater(batch.receiver[faces, 2].max(), 0)
-                self.assertAlmostEqual(batch.sediment_level, 0, places=5)
+                self.assertAlmostEqual(batch.bed.level, 0, places=5)
+                self.assertIsNone(batch.bed.cover)
 
                 world.eye[0] = 24
                 self.assertFalse(ReferenceScene.water_beds.func(world))
                 self.assertFalse(list(aperture_geometry(world, (1, 1, 1))))
 
-    def test_aperture_sediment_varies_the_bed_reflection_and_preserves_the_water_veil(self):
+    def test_aperture_preserves_bed_relief_mapped_cover_and_the_water_veil(self):
         try:
             from outshine.rendering import glsl
 
@@ -118,14 +121,18 @@ void main() {
             sun=np.array([0.8, 0.0, 0.6]),
         )
         sides = np.array([[-1, -1], [1, -1], [-1, 1], [1, 1]], dtype="f4")
+        bed = bed_appearance(BED_MATERIAL, 0.0, False)
+        neutral_bed = replace(bed, base=replace(bed.base, colour=(1, 1, 1)))
+        scatter_and_cover = np.zeros((4, 4), "f4")
+        scatter_and_cover[:, :3] = 0.125
         batch = ApertureBatch(
             clip=np.column_stack((sides, np.zeros(4, "f4"), np.ones(4, "f4"))),
             light=np.tile(np.array([0.05, 0.05, 0.05, 1], "f4"), (4, 1)),
             beam=np.tile(np.array([0.20, 0.20, 0.20, 0.8], "f4"), (4, 1)),
-            scatter=np.full((4, 3), 0.125, "f4"),
+            scatter_and_cover=scatter_and_cover,
             receiver=np.column_stack((sides * 0.5, np.ones(4, "f4"))),
             faces=np.array([[0, 1, 2], [2, 1, 3]]),
-            sediment_level=0.0,
+            bed=neutral_bed,
         )
         with context as ctx:
             textures = {}
@@ -139,7 +146,7 @@ void main() {
 
             plain_beam = batch.beam.copy()
             plain_beam[:, :3] *= plain_beam[:, 3:]
-            plain = capture(replace(batch, beam=plain_beam, sediment_level=None))
+            plain = capture(replace(batch, beam=plain_beam, bed=None))
             np.testing.assert_allclose(plain[..., :3], 0.335, atol=0.0003)
             structured = capture(batch)
             self.assertGreater(float(structured[..., 0].std()), 0.009)
@@ -152,7 +159,7 @@ void main() {
                 replace(
                     batch,
                     receiver=batch.receiver - horizontal_shift,
-                    sediment_level=-float(shift[2]),
+                    bed=replace(neutral_bed, level=-float(shift[2])),
                 )
             )
             world.detail_frame = frame
@@ -168,6 +175,33 @@ void main() {
                 relief = capture(batch)
             self.assertGreater(float(relief[..., 0].std()), 0.002)
             textures.pop(BED_MATERIAL).release()
+
+            reef = bed_appearance(CARBONATE_REEF_BED, 0.0, True)
+            self.assertEqual(reef.base.recipe, BED_MATERIAL)
+            self.assertEqual(reef.cover.recipe, REEF_STONE_MATERIAL)
+            cover_texels = np.full((8, 8, 4), 0.5, "f4")
+            cover_texels[..., 3] = 0.75
+            neutral_texels = np.full_like(cover_texels, 0.5)
+
+            def detail(recipe):
+                return neutral_texels if recipe == BED_MATERIAL else cover_texels
+
+            base = np.asarray(reef.base.colour) * (0.5 + 0.5 * np.asarray(reef.base.tint))
+            cover = np.asarray(reef.cover.colour) * 1.08 * (
+                0.25 + 0.75 * np.asarray(reef.cover.tint)
+            )
+            weights = (0.0, 0.5, 1.0)
+            with patch.object(glsl, "ground_detail", side_effect=detail):
+                for weight in weights:
+                    scatter_and_cover[:, 3] = weight
+                    result = capture(replace(batch, bed=reef))
+                    albedo = base + (cover - base) * weight**0.825
+                    np.testing.assert_allclose(
+                        result[120, 160, :3], 0.21 * albedo + 0.125, atol=0.0003
+                    )
+                    np.testing.assert_array_equal(result[..., 3], 1)
+            for texture in textures.values():
+                texture.release()
 
     def test_shallow_bed_fades_with_distance_and_respects_controlled_water(self):
         body = WaterBody(box(0, -40, 48, 40), 0, water_class="lake")

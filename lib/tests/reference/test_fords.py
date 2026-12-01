@@ -102,6 +102,6 @@ class FordTest(unittest.TestCase):
             self.assertTrue(np.isfinite(batch.clip).all())
             self.assertGreater(batch.light[:, 3].max(), 0)
             self.assertTrue((batch.beam[faces, :3] >= 0).all())
-            self.assertIsNone(batch.sediment_level)
+            self.assertIsNone(batch.bed)
             self.assertGreater(receiver[faces, 2].max(), 0)
             self.assertLessEqual(receiver[faces, 2].max(), FORD_DEPTH_M + 1e-5)
