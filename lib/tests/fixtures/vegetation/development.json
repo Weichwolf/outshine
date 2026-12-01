@@ -4277,6 +4277,7 @@
       "partition": "development",
       "capture": "development/bohinj.json",
       "views": [
+        "Bohinj-LakeAndSlopes",
         "Bohinj-ShallowAbove",
         "Bohinj-ShallowBelow",
         "Bohinj-LakesidePath"
@@ -4298,7 +4299,8 @@
       ],
       "habitat_references": [
         "https://www.tnp.si/en/visiting-park/landmaks/lake-bohinj/",
-        "https://www.tnp.si/en/park/nature-and-culture/ecosystems/"
+        "https://www.tnp.si/en/park/nature-and-culture/ecosystems/",
+        "https://doi.org/10.3390/d15111115"
       ],
       "checks": [
         "Open the shared above- and below-water station and examine bed continuity and nearshore clarity.",
@@ -4307,7 +4309,7 @@
       ],
       "evidence_gaps": [
         "The geotag falls about 8 m inside the mapped lake. Heading and pitch are estimated.",
-        "The photo supports appearance above water and through the visible surface. The lower station uses inferred bathymetry and water optics.",
+        "The photo supports appearance above water and through the visible surface. Both water cameras target the inferred nearshore bed. The 9.2 m Secchi depth measured in 2022 sets the optical profile, with no measurement for the photo date.",
         "The photo's GPS altitude is approximately 560 m. Its datum and accuracy are unknown and it does not set the model water level."
       ],
       "walk": "Bohinj-LakesideWalk"
@@ -4343,7 +4345,8 @@
       ],
       "habitat_references": [
         "https://www.icnf.pt/api/file/doc/f61c223d0d89e467#page=11",
-        "https://riaformosa.pt/sobre-a-ria-formosa/"
+        "https://riaformosa.pt/sobre-a-ria-formosa/",
+        "https://doi.org/10.3390/w15162966"
       ],
       "checks": [
         "Open the elevated marsh view and compare the connected channels and exposed flats with the reference.",
@@ -4353,7 +4356,7 @@
       "evidence_gaps": [
         "The marsh view uses the mapped sidewalk 7.4 m from the photo geotag. The heading, pitch and photographed tidal level are inferred.",
         "The map duplicates the lagoon as ocean and lake over the comparison area. The current solver selects the lake body.",
-        "The channel comparison uses inferred depth and optical properties. The source identifies local seagrass habitat at lagoon scale; there is no dated station-level underwater record."
+        "The channel comparison uses an inferred bed. Its optical prior comes from a published lagoon example of 0.4 inverse metres diffuse attenuation and is independent of the photographed tide and station. The seagrass evidence applies at lagoon scale."
       ]
     },
     {

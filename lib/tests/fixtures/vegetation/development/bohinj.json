@@ -6,9 +6,16 @@
   "vertical_fov_deg": 46,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "bohinj-sources.json",
+  "water_optics": [
+    {
+      "water_class": "lake",
+      "source_id": "11315147",
+      "secchi_depth_m": 9.2
+    }
+  ],
   "places": [
     {
-      "id": "Bohinj-ShallowAbove",
+      "id": "Bohinj-LakeAndSlopes",
       "latitude": 46.279561,
       "longitude": 13.837631,
       "heading_deg": 12,
@@ -16,11 +23,19 @@
       "water_eye_offset_m": 0.9
     },
     {
+      "id": "Bohinj-ShallowAbove",
+      "latitude": 46.279561,
+      "longitude": 13.837631,
+      "heading_deg": 116.565,
+      "pitch_deg": -15.2,
+      "water_eye_offset_m": 0.9
+    },
+    {
       "id": "Bohinj-ShallowBelow",
       "latitude": 46.279561,
       "longitude": 13.837631,
-      "heading_deg": 12,
-      "pitch_deg": -24,
+      "heading_deg": 116.565,
+      "pitch_deg": -9.9,
       "water_eye_offset_m": -0.32
     },
     {

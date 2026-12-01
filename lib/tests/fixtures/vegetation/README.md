@@ -8,11 +8,13 @@ record cases where that URL serves a smaller rendition. Its `camera` records
 the photographer's pose where available.
 
 Lake Bohinj and Ria Formosa include paired views above and below the
-fitted water surface at one position. The photographs constrain the
-visible shallows and lagoon flats. The bed at each submerged station is
-inferred. Ria Formosa exposes the duplicate lake and ocean tags in the
-vector snapshot, with the comparison currently using the fitted lake
-body. Cabo Polonio compares exposed Atlantic dune sand and sparse cover.
+fitted water surface at one position. Each pair aims at the same inferred
+bed. Bohinj has a separate lake and mountain view for the dated
+photograph. The 2022 Secchi measurement supplies the lake optics.
+Ria Formosa uses a published lagoon attenuation example and exposes
+duplicate lake and ocean tags in the vector snapshot. The comparison
+currently uses the fitted lake body. Cabo Polonio compares exposed
+Atlantic dune sand and sparse cover.
 Jalapão compares orange inland dune sand, the valley vegetation and the
 sandstone escarpment. The Lakeside and Jalapão trail stations include
 short walks on mapped footpaths.
