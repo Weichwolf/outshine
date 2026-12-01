@@ -90,8 +90,11 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
 Platteklip Gorge compares sandstone bedding, low fynbos and the steep
 mapped footpath. It includes a seven-metre ascent from the upstream-facing
 station. The atlas uses the three pinned SANBI potential habitat units for
-Cape Peninsula fynbos. Use the atlas builder's `--fetch` option if these
-source downloads are missing. Anse Source d’Argent compares a boulder-backed
+Cape Peninsula fynbos and the Council for Geoscience Peninsula Formation
+polygon. The captured terrain blends its base DEM with an interpolation of
+the city's pinned 5 m elevation contours. Photographs constrain the shape
+and size of inferred tread stones. Use the atlas builder's `--fetch` option
+if the atlas source downloads are missing. Anse Source d’Argent compares a boulder-backed
 beach and a shallow coast. The above- and below-water views share a
 horizontal position and the lower camera looks at the inferred bed. A
 separate offshore station frames the shore. The photographs provide

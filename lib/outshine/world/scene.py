@@ -129,6 +129,7 @@ from outshine.terrain.stone_cover import (
     crust_weights,
     shore_stone_weights,
 )
+from outshine.terrain.stone_treads import QUARTZ_TREAD, trail_treads
 from outshine.terrain.trail_stones import VERGE_STONE, VOLCANIC_VERGE, trail_stones
 from outshine.terrain.volcanic import (
     BASALT_BANK_BASES,
@@ -542,6 +543,7 @@ def reference_water(source, transport, domain, radius, controls):
 class ReferenceScene:
     gravel_trails = ()
     rocky_trails = ()
+    stone_treads = None
 
     def __init__(self, place, config):
         cache = config["source_cache"]
@@ -953,6 +955,9 @@ class ReferenceScene:
         )
         if self.sand_area is not None and self.sand is not None and self.sand.erosion:
             self.refine_sand_scarp(domain)
+        self.stone_treads = trail_treads(
+            self.local, np.asarray(xy), self.rocky_trails, self.canopy_seed,
+        )
         has_verge_rock = any(
             trail.verge_rock == VOLCANIC_VERGE for trail in self.rocky_trails
         )
@@ -1228,12 +1233,11 @@ class ReferenceScene:
             config.get("exposed_root_observations", ())
         )
         self.trail_roots = self.observed_trail_roots(self.root_trails)
-        if self.support == "unpaved path" and self.trail_roots:
-            for root in self.trail_roots:
-                hits = support_height(root, xy)
-                if len(hits):
-                    z = max(z, hits.max() + config["eye_height_m"])
-            self.eye[2] = z
+        for overlay in self.walkable_overlays(self.support):
+            hits = support_height(overlay, xy)
+            if len(hits):
+                z = max(z, hits.max() + config["eye_height_m"])
+        self.eye[2] = z
         self.celestial = celestial_bodies(
             place["latitude"], place["longitude"], z + self.source.datum, utc
         )
@@ -1573,6 +1577,14 @@ class ReferenceScene:
             reserve=reserve, prior=prior, exclusion=exclusion,
         )
 
+    def walkable_overlays(self, name):
+        if name != "unpaved path":
+            return ()
+        return (
+            *self.trail_roots,
+            *((self.stone_treads.mesh,) if self.stone_treads is not None else ()),
+        )
+
     def surfaces(self, *, crown_sites=None):
         gravel = self.mineral_roads.get(PALE_GRAVEL)
         for name, (verts, faces) in self.local.items():
@@ -1587,6 +1599,8 @@ class ReferenceScene:
                     yield from self.roadside_surfaces(*surface)
         for root in self.trail_roots:
             yield nitida.ROOT, *root
+        if self.stone_treads is not None:
+            yield QUARTZ_TREAD, *self.stone_treads.mesh
         if (mats := self.forest_floor_moss) is not None:
             yield MOSS_MAT, mats.vertices, mats.faces
         if self.submerged is not None:

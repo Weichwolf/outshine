@@ -1,4 +1,5 @@
 {
+  "https://gis.westerncape.gov.za/server2/rest/services/SpatialDataWarehouse/Elevation/MapServer/0/query?where=1%3D1&geometry=18.405%2C-33.969%2C18.426%2C-33.949&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=OBJECTID_1%2CELVT&orderByFields=OBJECTID_1+ASC&geometryPrecision=6&maxAllowableOffset=0.000018&f=geojson": "4b67e31cdef25eb6c9e83f42e2f017678526756179e4037a76e06d2970239930",
   "https://tiles.mapterhorn.com/10/563/614.webp": "6d12a7ea9fb4449425139e8c426059bcca5bd48e53964b55b16302d07f2a7bde",
   "https://tiles.mapterhorn.com/10/563/615.webp": "6d12a7ea9fb4449425139e8c426059bcca5bd48e53964b55b16302d07f2a7bde",
   "https://tiles.mapterhorn.com/10/564/614.webp": "b245f1897699845658417e47b124fdcbb7507243e19cb592f95a5ea418309d44",

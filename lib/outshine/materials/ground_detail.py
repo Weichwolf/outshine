@@ -84,6 +84,7 @@ from outshine.terrain.sandstone import (
     KORBOUS_SANDSTONE_BLOCK,
     PARACAS_AMBO_DETAIL,
     PARACAS_YUMAQUE_DETAIL,
+    PENINSULA_SANDSTONE_DETAIL,
     SANDSTONE_BLOCK,
     SANDSTONE_DETAIL,
     SANDSTONE_RECIPES,
@@ -103,6 +104,7 @@ from outshine.terrain.stone_cover import (
     STONE_COVER,
     WALL_RUNOFF,
 )
+from outshine.terrain.stone_treads import QUARTZ_TREAD
 from outshine.terrain.trail_stones import VERGE_STONE
 from outshine.terrain.volcanic import (
     BASALT_BANK,
@@ -189,6 +191,7 @@ DETAIL_SCALES = {
     "lichen on granodiorite": (1.66, 4.8, 0.009),
     LIMESTONE_GLADES: (2.32, 17.8, 0.022),
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
+    PENINSULA_SANDSTONE_DETAIL: (7.43, 42.9, 0.102),
     SERRA_SANDSTONE_DETAIL: (4.73, 47.2, 0.058),
     WADI_SANDSTONE_DETAIL: (31.3, 367.1, 0.210),
     PARACAS_AMBO_DETAIL: (22.7, 147.1, 0.17),
@@ -334,6 +337,8 @@ SURFACE_DETAIL = {
     PARACAS_YUMAQUE_DETAIL: PARACAS_YUMAQUE_DETAIL,
     WADI_REGOLITH: "soil",
     SANDSTONE_BLOCK: FRACTURED_SANDSTONE_DETAIL,
+    QUARTZ_TREAD: PENINSULA_SANDSTONE_DETAIL,
+    PENINSULA_SANDSTONE_DETAIL: PENINSULA_SANDSTONE_DETAIL,
     KORBOUS_SANDSTONE_BLOCK: KORBOUS_FRACTURE_DETAIL,
     WADI_SANDSTONE_BLOCK: WADI_FRACTURE_DETAIL,
     "submerged rock": "granodiorite",
@@ -1063,6 +1068,7 @@ def ground_detail(name):
         nitida.BARK,
         cupressoides.BARK,
         CRUST_COVER,
+        PENINSULA_SANDSTONE_DETAIL,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1292,6 +1298,11 @@ def ground_detail(name):
         tint, roughness, height, macro = bedded_sandstone(
             rng, fine, grain, fractured=name == FRACTURED_SANDSTONE_DETAIL
         )
+    elif name == PENINSULA_SANDSTONE_DETAIL:
+        tint, roughness, height, macro = bedded_sandstone(rng, fine, grain)
+        stain = np.clip(0.72 * patches + 0.30 * noise(rng, (26, 55)) - 0.38, 0, 1)
+        tint = 1.05 * tint - 0.17 * stain
+        height += 0.006 * noise(rng, (4.5, 24))
     elif name == SERRA_SANDSTONE_DETAIL:
         tint, roughness, height, macro = serra_sandstone(rng, fine, grain)
     elif name == WADI_SANDSTONE_DETAIL:

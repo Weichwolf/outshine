@@ -5,6 +5,36 @@
   "eye_height_m": 1.65,
   "vertical_fov_deg": 50,
   "source_snapshot": "20260927_080001_pt",
+  "rocky_trail_observations": [
+    {
+      "latitude": -33.957006,
+      "longitude": 18.416636,
+      "reach_m": 61,
+      "tread_rock": "quartz sandstone tread",
+      "source": "https://commons.wikimedia.org/wiki/File:Rock_path_on_Platteklip_Gorge_trail,_Table_Mountain_in_Cape_Town,_South_Africa_04.jpg"
+    }
+  ],
+  "terrain_detail_raster": {
+    "zoom": 16,
+    "feather_m": 62,
+    "elevation": {
+      "url": "https://gis.westerncape.gov.za/server2/rest/services/SpatialDataWarehouse/Elevation/MapServer/0/query?where=1%3D1&geometry=18.405%2C-33.969%2C18.426%2C-33.949&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=OBJECTID_1%2CELVT&orderByFields=OBJECTID_1+ASC&geometryPrecision=6&maxAllowableOffset=0.000018&f=geojson",
+      "sha256": "4b67e31cdef25eb6c9e83f42e2f017678526756179e4037a76e06d2970239930",
+      "format": "contour_geojson",
+      "crs": 32734,
+      "bounds": [
+        260180,
+        6238244,
+        262184,
+        6240516
+      ],
+      "spacing_m": 3.0,
+      "max_gap_m": 52.0,
+      "elevation_field": "ELVT",
+      "vertical_datum": "orthometric",
+      "source": "City of Cape Town 5 m elevation contours from 2011–2015 LiDAR via Western Cape GIS"
+    }
+  },
   "places": [
     {
       "id": "Platteklip-Gorge-Descent",
@@ -31,7 +61,10 @@
   "walks": {
     "Platteklip-Ascent-Walk": {
       "origin": "Platteklip-Gorge-Ascent",
-      "station_offsets_m": [0, 7],
+      "station_offsets_m": [
+        0,
+        7
+      ],
       "step_m": 0.4
     }
   },
