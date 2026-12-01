@@ -102,6 +102,14 @@ water surface for the wave-washed material band and allow documented blocks
 to cross that surface. Retain the photograph registration uncertainty and
 the reconstruction status of hidden faces, the bed and the water level.
 
+Use photo-constrained coastal growth bands to refine the coarse woodland
+edge when beach vegetation occupies narrow pockets between rock and sand.
+Trace shrub and palm rooting areas separately. Fit roots to dry solved
+ground after removing the water, active path and rock footprints. Short
+crowns must clear the path. An elevated palm crown can extend beyond its
+rooting patch where its stipe and low fronds clear travel. Retain the
+regional woodland outside the observed fringe.
+
 The surface query in [#2228](https://github.com/Weichwolf/outshine/issues/2228)
 returns three-dimensional position and normal, a stable support identity,
 substrate properties and use constraints. Supply the local inputs for moisture

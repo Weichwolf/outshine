@@ -103,6 +103,17 @@
       "vertical_fov_deg": 35,
       "utc": "2016-12-24T07:02:00Z",
       "water_eye_offset_m": 0.7
+    },
+    {
+      "id": "AnseSource-StrandPath",
+      "latitude": -4.371436,
+      "longitude": 55.827246,
+      "offset_east_north_m": [20.75449, -11.86068],
+      "heading_deg": 162,
+      "pitch_deg": 4,
+      "vertical_fov_deg": 56,
+      "utc": "2017-10-24T13:10:00Z",
+      "support": "unpaved path"
     }
   ],
   "source_pins": "anse-source-sources.json"

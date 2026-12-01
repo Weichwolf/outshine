@@ -190,6 +190,7 @@ from outshine.vegetation.camelthorn import camelthorn_batches
 from outshine.vegetation.canopy_survey import CanopySurvey, surveyed_regrowth
 from outshine.vegetation.cerrado_woody import cerrado_woody
 from outshine.vegetation.chenopod_shrubland import chenopod_shrubs
+from outshine.vegetation.coastal_strand import coastal_strand
 from outshine.vegetation.craters_woodland import craters_woodland
 from outshine.vegetation.default_cover import GroundVegetationPrior, grass_batches
 from outshine.vegetation.eastern_redcedar import redcedar_sites
@@ -2478,6 +2479,14 @@ class ReferenceScene:
             for _, _, meshes, placement in self.recorded_trees
         ])
 
+    @cached_property
+    def shoreline_strand(self):
+        return coastal_strand(
+            self.open_cover.atlas if self.open_cover is not None else None,
+            self.source, self.local, self.eye[:2], self.canopy_seed,
+            self.water_plan, self.plant_exclusion,
+        )
+
     def woodland_exclusion(self, xy, *, regional=False):
         exclude = np.zeros(len(xy), dtype=bool)
         if self.serra_outcrop is not None:
@@ -2517,6 +2526,8 @@ class ReferenceScene:
 
     def tree_exclusion(self, xy, *, regional=False):
         excluded = self.woodland_exclusion(xy, regional=regional)
+        if self.shoreline_strand is not None:
+            excluded |= shapely.intersects_xy(self.shoreline_strand.replaced_woodland, *xy.T)
         if self.canopy_survey is not None and self.woodland_floor is not None:
             confidence, _ = self.canopy_survey.sample(self.source, xy)
             excluded |= (confidence >= 0.43) & shapely.contains_xy(
@@ -2989,6 +3000,8 @@ class ReferenceScene:
 
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
         yield from self.recorded_trees
+        if self.shoreline_strand is not None:
+            yield from self.shoreline_strand.batches
         if self.canopy_survey is not None:
             yield from surveyed_regrowth(
                 self.canopy_survey,

@@ -356,6 +356,9 @@ class VegetationAtlas:
     def rock_outcrops(self, extent):
         yield from self._surface_shapes(extent, "rock_outcrops", "rock outcrop")
 
+    def coastal_strands(self, extent):
+        yield from self._surface_shapes(extent, "coastal_strands", "coastal strand")
+
     def _surface_shapes(self, extent, field, label):
         for row in self.manifest.get(field, ()):
             if not extent.intersects(shapely.box(*row["bounds"])):
