@@ -14,6 +14,7 @@ SPECIES = "coastal Douglas-fir"
 HEIGHTS_M = (10.3, 41.0)
 DBH_M = 0.82
 SPRAY_WIDTH_M = 0.23
+CROWN_SPRAY_FILL = 0.72
 
 
 def bark_detail(noise, fine, grain, patches):

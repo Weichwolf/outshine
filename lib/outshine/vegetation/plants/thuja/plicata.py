@@ -12,6 +12,7 @@ SPECIES = "western redcedar"
 HEIGHTS_M = (8.7, 34.0)
 DBH_M = 0.90
 SPRAY_WIDTH_M = 0.23
+CROWN_SPRAY_FILL = 0.69
 
 MATERIALS = {
     f"{SPECIES} bark": PlantMaterial(

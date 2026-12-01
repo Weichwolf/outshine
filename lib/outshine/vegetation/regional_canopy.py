@@ -215,6 +215,33 @@ def open_pine_crown(sprays):
     return np.concatenate(vertices), np.concatenate(faces)
 
 
+def coastal_crown_sprays(sprays, fill):
+    # Fit crossed planes to nearby sprays. Whole crown hulls fill the open
+    # space between branch tiers, especially when seen from above.
+    sprays = sprays.reshape(-1, 8, 3)
+    centres = sprays.mean(axis=1)
+    azimuth = np.arctan2(centres[:, 1], centres[:, 0])
+    sectors, bands = 6, 10
+    column = (sectors * (azimuth + np.pi) / (2 * np.pi)).astype(int) % sectors
+    height = centres[:, 2]
+    row = np.minimum(bands - 1, (bands * (height - height.min()) / np.ptp(height)).astype(int))
+    labels = column + sectors * row
+    directions = np.concatenate((np.eye(3), -np.eye(3)))
+    triangles = np.array([[2, 1, 5], [2, 5, 4], [2, 0, 5], [2, 5, 3]])
+    vertices, faces = [], []
+    for label in np.unique(labels):
+        points = sprays[labels == label].reshape(-1, 3)
+        if len(points) < 16:
+            continue
+        origin = points.mean(axis=0)
+        _, axes = np.linalg.eigh(np.cov(points.T))
+        lo, hi = np.quantile((points - origin) @ axes, [0.03, 0.97], axis=0)
+        planes = ((lo + hi) / 2 + fill * directions * (hi - lo) / 2) @ axes.T
+        faces.append(triangles + 6 * len(vertices))
+        vertices.append(planes + origin)
+    return np.concatenate(vertices), np.concatenate(faces)
+
+
 @cache
 def crown_template(species, form):
     if (coastal := COASTAL_CONIFERS.get(species)) is not None:
@@ -223,7 +250,9 @@ def crown_template(species, form):
         axis = plant.wood.axis(())
         stem = axis_mesh(axis.length, axis.bend, *plant.wood.radii(()), 4, 5)
         rooted = lean_tree(plant.wood, stem["vertices"] @ axis.frame.T + axis.origin, oak=False)
-        return open_pine_crown(lean_tree(plant.wood, sprays, oak=False)), (rooted, stem["faces"])
+        sprays = lean_tree(plant.wood, sprays, oak=False)
+        crown = coastal_crown_sprays(sprays, coastal.CROWN_SPRAY_FILL)
+        return crown, (rooted, stem["faces"])
     if species in (BORNEO_TREE, GUINEAN_TREE, reticulata.SPECIES, nitida.SPECIES):
         plan = stand_plan(species, form)
         axis = plan.axis(())

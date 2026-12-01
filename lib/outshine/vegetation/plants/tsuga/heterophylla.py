@@ -12,6 +12,7 @@ SPECIES = "western hemlock"
 HEIGHTS_M = (8.4, 35.0)
 DBH_M = 0.57
 SPRAY_WIDTH_M = 0.18
+CROWN_SPRAY_FILL = 0.78
 
 MATERIALS = {
     f"{SPECIES} bark": PlantMaterial(
