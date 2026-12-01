@@ -68,6 +68,10 @@ sections. Panel and member dimensions are inferred. River piers use the
 inferred bed wherever the bounds of a navigation opening are unspecified and
 there is no mapped ferry route through the outline. Check the road and rail
 envelopes and both stair landings for interference from steel members.
+Its bridge and east approach use the recorded 1,000 mm gauge. The vector
+snapshot uses two feature IDs for fragments of the bridge track.
+[Bridge track revision 25](https://www.openstreetmap.org/way/28366870/history/25)
+· [East approach revision 17](https://www.openstreetmap.org/way/28378132/history/17)
 
 The pinned Arthur’s Pass pedestrian underpass uses the mapped approaches
 on either side of the rail formation. The west approach fits a 22.32 m ramp

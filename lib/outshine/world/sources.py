@@ -28,7 +28,6 @@ from outshine.transport.bridge_approaches import (
 )
 from outshine.transport.masonry_vaults import masonry_vaults_by_way
 from outshine.transport.rail_design import (
-    default_rail_design,
     index_rail_designs,
     rail_designs_by_way,
 )
@@ -461,11 +460,8 @@ class LocalScene:
 
     @cached_property
     def rail_design_for(self):
-        if not self._rail_designs:
-            return default_rail_design
-        return index_rail_designs(
-            self._rail_designs, self.rail_tunnel_graph, self.metric
-        )
+        graph = self.rail_tunnel_graph if self._rail_designs else self.transport_graph
+        return index_rail_designs(self._rail_designs, graph, self.metric)
 
     def rail_tunnel_height(self, xy):
         lon, lat = (np.asarray(xy) / self.metres + [self.lon, self.lat]).T

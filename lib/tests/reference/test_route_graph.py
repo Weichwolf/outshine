@@ -11,6 +11,7 @@ from outshine.transport.bridgehead_roads import (
     lower_bridgehead_roads,
     mapped_bridgehead_roads,
 )
+from outshine.transport.rail_design import index_rail_designs
 from outshine.transport.rail_routes import surface_rail_chains, surface_rail_lines
 from outshine.transport.rail_tunnel_context import extend_tunnel_graph
 from outshine.transport.route_graph import route_graph
@@ -41,6 +42,24 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_surface_gauge_follows_connected_source_rail_with_unmarked_fragments(self):
+        observed = way(70, [(2, 8), (7, 8)], RAIL | {"gauge": "1000"})
+        separate = way(90, [(2, 9), (12, 9)], RAIL)
+
+        def project(lon, lat):
+            return 10_000 * np.column_stack((lon, lat))
+
+        for tags, expected in ((RAIL, 1.0), (RAIL | {"gauge": "1435"}, None)):
+            linked = way(80, [(7, 8), (12, 8)], tags)
+            graph = route_graph({WEST: layer(observed, linked, separate)})
+            resolve = index_rail_designs({}, graph, project)
+            parallel, joined = sorted(
+                surface_rail_lines(graph, project), key=lambda line: line.centroid.y
+            )
+            self.assertEqual(resolve(parallel).track.gauge_m, 1.435)
+            design = resolve(joined)
+            self.assertEqual(None if design is None else design.track.gauge_m, expected)
+
     def test_bridge_rail_directly_continues_into_a_tunnel_on_the_same_mode(self):
         subway = {
             "class": "transit",
