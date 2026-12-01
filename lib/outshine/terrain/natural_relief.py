@@ -7,12 +7,16 @@ import shapely
 
 from outshine.geometry.mesh_buffers import index_triangles
 from outshine.materials.detail_coordinates import DetailFrame
+from outshine.terrain.exposure import TerrainExposure, land_cell_window
 from outshine.terrain.surface_relief import refine_surface_relief
+from outshine.vegetation.atlas import DESERT_BIOME
+from outshine.vegetation.eurasian_steppe import STEPPE_ECOREGIONS
 from outshine.vegetation.plant_sites import patch_density
 from outshine.water.shore_grade import smoothstep
 
 TARGET_ERROR_PIXELS = 0.75
 CONTACT_CLEARANCE_M = 0.22
+OPEN_GRASSLAND_BIOMES = (7, 8)
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,10 +27,33 @@ class TerrainRelief:
     broad_m: float
     narrow_m: float
     contact_fade_m: float
+    contact_variation_m: float = 0.0
 
 
 BEACH_RELIEF = TerrainRelief(42.0, 0.92, (0.012,), 0.15, 0.038, 1.6)
 FOREST_RELIEF = TerrainRelief(35.0, 0.84, (0.016, 0.0064), 0.19, 0.055, 1.2)
+DRY_RELIEF = TerrainRelief(44.0, 1.22, (0.017, 0.0045), 0.27, 0.105, 1.05, 0.58)
+
+
+def dry_relief_prior(atlas, source, centre):
+    _, regions, anchor, pitch = land_cell_window(atlas, source, centre, DRY_RELIEF.reach_m)
+    found = np.unique(regions)
+    biomes = atlas.manifest["ecoregions"]
+    desert = []
+    grassland = list(STEPPE_ECOREGIONS)
+    for key in found:
+        metadata = biomes.get(str(key))
+        if metadata is None:
+            continue
+        biome = int(metadata[1])
+        if biome == DESERT_BIOME:
+            desert.append(key)
+        elif biome in OPEN_GRASSLAND_BIOMES:
+            grassland.append(key)
+    weights = np.select(
+        (np.isin(regions, desert), np.isin(regions, grassland)), (1.0, 2.0 / 3.0),
+    )
+    return TerrainExposure(weights, anchor, pitch) if weights.any() else None
 
 
 def relief_reaches(recipe, focal, height_above_ground):
@@ -40,17 +67,41 @@ def relief_reaches(recipe, focal, height_above_ground):
     return tuple(reaches)
 
 
+def grade_difference(xyz, sample):
+    xy = xyz[:, :2]
+    offsets = np.array([[-0.8, 0], [0.8, 0], [0, -0.8], [0, 0.8]])
+    adjacent = sample((xy[:, None] + offsets).reshape(-1, 2)).reshape(-1, 2, 2)
+    safe = np.where(np.isfinite(adjacent), adjacent, xyz[:, 2, None, None])
+    return safe[..., 1] - safe[..., 0]
+
+
 def relief_field(source, xyz, sample, recipe, seed):
     xy = xyz[:, :2]
     broad = 2 * patch_density(source, xy, seed ^ 0x5426, scale=0.57) - 1
     fine = 2 * patch_density(source, xy, seed ^ 0xA54B, scale=0.24) - 1
-    offsets = np.array([[-0.8, 0], [0.8, 0], [0, -0.8], [0, 0.8]])
-    adjacent = sample((xy[:, None] + offsets).reshape(-1, 2)).reshape(-1, 2, 2)
-    safe = np.where(np.isfinite(adjacent), adjacent, xyz[:, 2, None, None])
-    slope = np.linalg.norm(np.diff(safe, axis=2)[..., 0], axis=1) / 1.6
+    slope = np.linalg.norm(grade_difference(xyz, sample), axis=1) / 1.6
     runoff = smoothstep(np.clip((slope - 0.10) / 0.55, 0, 1))
     troughs = -(np.maximum(-fine, 0) ** 1.4)
     return recipe.broad_m * broad + recipe.narrow_m * (fine + runoff * (troughs - fine))
+
+
+def dry_relief_field(source, xyz, sample, recipe, seed):
+    xy = xyz[:, :2]
+    grade = grade_difference(xyz, sample)
+    magnitude = np.linalg.norm(grade, axis=1)
+    fall_line = grade / np.maximum(magnitude[:, None], 0.10)
+    broad = 2 * patch_density(source, xy, seed ^ 0x928E, scale=0.89) - 1
+    fine = 2 * patch_density(source, xy, seed ^ 0x373D, scale=0.30) - 1
+    # Stretch the drainage pattern along the local fall line. Both sides
+    # of the sample are used so the direction has no discontinuous sign.
+    stations = xy[:, None] + fall_line[:, None] * np.array([-1.8, 0, 1.8])[None, :, None]
+    noise = patch_density(source, stations.reshape(-1, 2), seed ^ 0xA35F, scale=0.28)
+    channels = smoothstep(np.clip((0.62 - noise.reshape(-1, 3).mean(axis=1)) / 0.35, 0, 1))
+    slope = magnitude / 1.6
+    runoff = smoothstep(np.clip((slope - 0.035) / 0.25, 0, 1))
+    steep = 1 - smoothstep(np.clip((slope - 0.73) / 0.47, 0, 1))
+    small = (1 - runoff) * fine - runoff * channels
+    return steep * (recipe.broad_m * broad + recipe.narrow_m * small)
 
 
 def natural_surface_relief(
@@ -67,6 +118,8 @@ def natural_surface_relief(
     habitat=None,
     prior=None,
     organic=None,
+    field=relief_field,
+    reference_ground=None,
 ):
     habitat_edge = habitat.boundary if habitat is not None else None
 
@@ -80,10 +133,12 @@ def natural_surface_relief(
         view = smoothstep(
             np.clip((recipe.reach_m - distance) / (recipe.reach_m - full), 0, 1)
         )
-        contact = smoothstep(
-            np.clip((edge - CONTACT_CLEARANCE_M) / recipe.contact_fade_m, 0, 1)
-        )
-        result = contact * view * relief_field(source, points, sample, recipe, seed)
+        fade = recipe.contact_fade_m
+        if recipe.contact_variation_m:
+            width = patch_density(source, xy, seed ^ 0x606D, scale=0.78) - 0.5
+            fade += recipe.contact_variation_m * width
+        contact = smoothstep(np.clip((edge - CONTACT_CLEARANCE_M) / fade, 0, 1))
+        result = contact * view * field(source, points, sample, recipe, seed)
         if organic is not None:
             result += organic(points, boundary, sample)
         if prior is not None:
@@ -102,5 +157,6 @@ def natural_surface_relief(
         habitat=habitat,
         frame=DetailFrame.from_source(source),
         refinement_reaches_m=relief_reaches(recipe, focal, altitude_m),
+        reference_ground=reference_ground,
     )
     return mesh if refined is mesh else index_triangles(*refined)

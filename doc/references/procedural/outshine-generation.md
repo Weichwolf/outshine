@@ -137,6 +137,18 @@ crowns must clear the path. An elevated palm crown can extend beyond its
 rooting patch where its stipe and low fronds clear travel. Retain the
 regional woodland outside the observed fringe.
 
+For open dry ground, interpolate relief strength over geographic atlas
+cells. Desert and xeric shrubland retain the full strength. Dry open
+grasslands and the Eurasian steppe use two thirds. Use the same height
+field and tessellation lattice across adjoining ground, sand and grass
+roles. Add metre-scale sediment hummocks and align shallow runoff hollows
+with the local fall line. Fade the displacement into steep faces and
+fitted route, water and foundation contacts. The shoulder fade width
+varies with a world-anchored field. Existing erosion scarps, dry pans and
+specialized coastal relief retain their own geometry. Dated views of the
+Wadi Rum tracks and the Saikhan approach constrain the shape and scale of
+the shoulders qualitatively. [Wadi Rum field photograph](https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_10.JPG) · [Saikhan field photograph](https://commons.wikimedia.org/wiki/File:Dirt_Road_in_Mongolia.JPG)
+
 Refine shallow soft beds before evaluating their optical depth and rock or
 plant attachment. Use mapped sand on reef flats and a smaller sediment
 prior for inferred beds of still lakes and ponds. Infer low rolls from a

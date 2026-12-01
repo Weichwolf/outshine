@@ -3,11 +3,10 @@
 import numpy as np
 import shapely
 
-from outshine.terrain.exposure import TerrainExposure
+from outshine.terrain.exposure import TerrainExposure, land_cell_window
 from outshine.terrain.ground_surface import TRAIL_LITTER_REACH_M, margin_weights
 from outshine.terrain.natural_relief import FOREST_RELIEF, natural_surface_relief
 from outshine.terrain.surface_relief import refine_surface_relief
-from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.woodland_prior import TREE_COVER
 
@@ -24,18 +23,7 @@ GRID_STEP_M = 0.43
 
 def woodland_relief_prior(atlas, source, eye_xy, *, reach_m=RELIEF_REACH_M):
     """Use a regional prior with canopy evidence in tropical and montane mosaics."""
-    origin = np.array([source.lon, source.lat])
-    extent = (
-        origin
-        + (eye_xy + np.array([-reach_m, reach_m])[:, None])
-        / source.metres
-    )
-    first, last = np.floor(extent * CELLS_PER_DEGREE).astype(int) + [[-1], [2]]
-    longitude = (np.arange(first[0], last[0]) + 0.5) / CELLS_PER_DEGREE
-    latitude = (np.arange(first[1], last[1]) + 0.5) / CELLS_PER_DEGREE
-    cover, regions = atlas.land_cells(
-        np.clip(latitude, -90, 90)[:, None], ((longitude + 180) % 360 - 180)[None, :]
-    )
+    cover, regions, anchor, pitch = land_cell_window(atlas, source, eye_xy, reach_m)
     biome_groups = {}
     for key, value in atlas.manifest["ecoregions"].items():
         biome_groups.setdefault(int(value[1]), []).append(int(key))
@@ -51,8 +39,7 @@ def woodland_relief_prior(atlas, source, eye_xy, *, reach_m=RELIEF_REACH_M):
         ] = strength
     if not weight.any():
         return None
-    centre = (np.array([longitude[0], latitude[0]]) - origin) * source.metres
-    return TerrainExposure(weight, centre, source.metres / CELLS_PER_DEGREE)
+    return TerrainExposure(weight, anchor, pitch)
 
 
 def trail_litter_weights(edge, vertices, source, seed):

@@ -6,6 +6,9 @@ import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.natural_relief import (
     BEACH_RELIEF,
+    DRY_RELIEF,
+    dry_relief_field,
+    dry_relief_prior,
     natural_surface_relief,
     relief_reaches,
 )
@@ -57,6 +60,46 @@ class NaturalReliefTest(TestCase):
         )
         repeat = indexed_surface_elevations(shifted)
         np.testing.assert_allclose(after(xy), repeat(xy - shift), atol=1e-5)
+
+    def test_dry_relief_shares_a_material_edge_and_keeps_a_protected_route(self):
+        left = plane(-13, -14, 0, 14)
+        right = plane(0, -14, 13, 14)
+        across = (np.vstack((left[0], right[0])), np.vstack((left[1], right[1] + 4)))
+        route = plane(4.4, -14, 5.6, 14)
+        settings = (self.source, np.zeros(2), 844, 1.65, 2699, DRY_RELIEF)
+        west, east = (
+            indexed_surface_elevations(natural_surface_relief(
+                mesh, *settings, reference_ground=across, reserve=route, field=dry_relief_field,
+            ))
+            for mesh in (left, right)
+        )
+        stations = np.linspace(-12, 12, 57)
+        seam = np.column_stack((np.zeros_like(stations), stations))
+        np.testing.assert_allclose(west(seam), east(seam), atol=1e-7)
+        self.assertGreater(np.ptp(west(seam)), 0.09)
+        centreline = np.column_stack((np.full_like(stations, 5.0), stations))
+        np.testing.assert_allclose(east(centreline), 0.70, atol=1e-7)
+
+    def test_dry_relief_prior_interpolates_regional_weights_in_world_space(self):
+        source = self.source
+
+        def land_cells(latitude, longitude):
+            _, longitude = np.broadcast_arrays(latitude, longitude)
+            regions = np.where(longitude < source.lon - 0.0002, 1,
+                               np.where(longitude < source.lon, 732, 2))
+            return np.zeros_like(regions), regions
+
+        atlas = SimpleNamespace(land_cells=land_cells, manifest={
+            "ecoregions": {"1": ["desert", 13], "732": ["steppe", 8], "2": ["forest", 1]}
+        })
+        prior = dry_relief_prior(atlas, source, np.zeros(2))
+        xy = np.array([[-37.0, 0.0], [-11.0, 0.0], [0.0, 0.0], [11.0, 0.0]])
+        np.testing.assert_allclose(prior.sample(xy), [1, 2 / 3, 1 / 3, 0], atol=1e-7)
+        shift = np.array([7.2, -6.3])
+        moved = SimpleNamespace(**vars(source))
+        moved.lon, moved.lat = np.array([source.lon, source.lat]) + shift / source.metres
+        other = dry_relief_prior(atlas, moved, -shift)
+        np.testing.assert_allclose(prior.sample(xy), other.sample(xy - shift), atol=1e-7)
 
     def test_keeps_the_habitat_edge_and_uses_fewer_triangles_from_the_air(self):
         water_bank = shapely.box(-13, -14, 11, 14)
