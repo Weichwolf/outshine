@@ -1,0 +1,39 @@
+{
+  "seed": 2226,
+  "utc": "2018-07-20T09:06:21Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "places": [
+    {
+      "id": "Platteklip-Gorge-Descent",
+      "latitude": -33.957006,
+      "longitude": 18.416636,
+      "heading_deg": 342.864662,
+      "pitch_deg": -19,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Platteklip-Gorge-Ascent",
+      "latitude": -33.957047,
+      "longitude": 18.416597,
+      "offset_east_north_m": [
+        2.620142,
+        -0.150416
+      ],
+      "heading_deg": 209.513636,
+      "pitch_deg": 8,
+      "utc": "2018-07-20T09:06:08Z",
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Platteklip-Ascent-Walk": {
+      "origin": "Platteklip-Gorge-Ascent",
+      "station_offsets_m": [0, 7],
+      "step_m": 0.4
+    }
+  },
+  "source_pins": "platteklip-sources.json"
+}

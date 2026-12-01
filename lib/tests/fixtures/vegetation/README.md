@@ -87,6 +87,26 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --backend blender --blender build/blender-5.3.1/blender
 ```
 
+Platteklip Gorge compares sandstone bedding, low fynbos and the steep
+mapped footpath. It includes a seven-metre ascent from the upstream-facing
+station. Anse Source d’Argent compares a boulder-backed beach and a shallow
+coast. The above- and below-water views at the shallow station share a
+horizontal position and the lower camera looks at the inferred bed. A
+separate offshore station frames the shore. The photographs provide
+daytime appearance evidence at unresolved tides.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site za-platteklip-sandstone-fynbos --site sc-la-digue-anse-source-dargent \
+  --check-pins lib/tests/fixtures/vegetation/atlas-platteklip-anse-source-pins.json \
+  --output build/vegetation-atlas/africa-new-shore-and-gorge
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site za-platteklip-sandstone-fynbos \
+  --vegetation-site sc-la-digue-anse-source-dargent --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/africa-new-shore-and-gorge \
+  --backend blender --blender build/blender-5.3.1/blender
+```
+
 Toreadora's overcast capture uses the 21 August 2023 22:00 UTC ERA5 surface
 sample evaluated at 3,940 m. The reference photo's EXIF capture time is
 16:58:44, or approximately 22:00 UTC using local Ecuador time. Air temperature
