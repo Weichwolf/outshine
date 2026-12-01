@@ -8,6 +8,7 @@ from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.guinean_forest import GUINEAN_TREE
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR, redcedar_plan
 from outshine.vegetation.plants.nothofagus import nitida
+from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
@@ -131,6 +132,19 @@ class RegionalCanopyTest(unittest.TestCase):
         self.assertEqual(sylvestris.foliage_step(1, 1, 4, 0, 700), 4)
         self.assertEqual(sylvestris.foliage_step(1, 1, 4, 41, 700), 16)
         self.assertEqual(sylvestris.foliage_step(1, 1, 80, 12, 700), 32)
+
+    def test_norway_spruce_keeps_projected_cover_between_local_levels(self):
+        for form in range(len(abies.HEIGHTS_M)):
+            plant = abies.spruce_plan(form)
+            meshes = [abies.foliage_mesh(plant, step) for step in (1, 4, 16, 32)]
+            for heading, pitch in ((0, 0), (45, 15), (0, 90)):
+                with self.subTest(form=form, heading=heading, pitch=pitch):
+                    areas = np.array([
+                        projected_pixels(mesh, heading, pitch, samples_per_m=192)
+                        for mesh in meshes
+                    ])
+                    change = areas[1:] / areas[:-1]
+                    self.assertTrue(np.all((change > 0.82) & (change < 1.15)), change)
 
     def test_scots_pine_bark_transition_is_relative_to_each_bole(self):
         for form, length in enumerate(sylvestris.HEIGHTS_M):

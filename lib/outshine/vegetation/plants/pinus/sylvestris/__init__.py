@@ -10,9 +10,9 @@ from outshine.vegetation import (
     PlantPlan,
 )
 from outshine.vegetation.montane_trees import needle_sprays
+from outshine.vegetation.needle_sprays import twig_sprays
 
 from .._needles import plan_needles
-from ._sprays import twig_sprays
 from .materials import BARK as BARK
 from .materials import MATERIALS as MATERIALS
 from .materials import SPECIES as SPECIES

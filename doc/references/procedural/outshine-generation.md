@@ -289,6 +289,14 @@ and carry it through rooted, instanced and regional meshes for both renderers.
 · [Scots pine needle dimensions](https://doi.org/10.3390/f12040396)
 · [Oulanka forest types](https://julkaisut.metsa.fi/wp-content/uploads/sites/2/2021/06/land-of-nps-by-photos.pdf)
 
+Norway spruce uses short, four-sided needles inserted singly around the shoot.
+Share the tapered shoot representation with Scots pine and keep spruce's own
+needle dimensions, branch habit, and coverage across view distances.
+Young spruce carries foliage low around the stem. Mature templates keep an open
+lower bole, drooping lower limbs, and ascending upper limbs.
+[Norway spruce morphology](https://forest.jrc.ec.europa.eu/media/atlas/Picea_abies.pdf)
+· [Norway spruce shoot](https://commons.wikimedia.org/wiki/File:Picea_abies_shoot_with_buds,_Sogndal,_Norway.jpg)
+
 Within supported boreal forest, estimate shelter from nearby canopy anchors.
 Combine it with stable metre-scale patches to retain drier openings among
 larger moss colonies and dwarf shrubs. Atlas native ranges constrain bilberry
