@@ -536,6 +536,20 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Bucht, 2021](https://commons.wikimedia.org/wiki/File:Deliverance_Cove_and_Castlepoint_lighthouse.jpg) ·
   [Strand, 2007](https://commons.wikimedia.org/wiki/File:Deliverance_Cove_beach,_Castlepoint.jpg)
 
+- **Sandstone fynbos at Platteklip Gorge**. SANParks documents the
+  growth forms of the Cape fynbos and the University of Cape Town describes
+  the exposed sandstone cliffs. The two dated trail photographs constrain
+  the visible proportions of shrub cover, bare bedding and stone treads.
+  [SANParks vegetation](https://www.sanparks.org/parks/table-mountain/explore/fauna-flora/vegetation) ·
+  [University of Cape Town geology](https://science.uct.ac.za/department-geological-sciences/geology-cape-town-0)
+
+- **Granite and sand at Anse Source d’Argent**. The La Digue outcrops
+  in the sea-level proxy survey and the dated shore photographs constrain
+  the placement and shape of granite at the sand and vegetation edge.
+  The photographs show the visible water colour at their capture times.
+  [Regional field synthesis](https://essd.copernicus.org/articles/13/1633/2021/index.html) ·
+  [University of Hamburg, La Digue](https://www.unesco.uni-hamburg.de/en/research-focus/seychelles/snapshot-seychelles-no-2.html)
+
 - **Serra-Sandstein in Gariwerd**. Die geologische Karte im Maßstab 1:50.000
   liefert den Gesteinstyp für die prozedurale Oberfläche. Vicmap kartiert den
   anstehenden Fels im Maßstab 1:25.000. Die überlappenden Flächen stützen auch

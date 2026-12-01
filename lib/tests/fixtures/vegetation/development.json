@@ -3872,6 +3872,100 @@
         "The walking camera is snapped about 1 m to the mapped track. The dry backshore camera is moved about 19 m north of the 2007 geotag to clear the pinned mean coastline. Both headings are inferred.",
         "The photos provide exposed shore and land-cover evidence. Their tide stages, local bathymetry and underwater vegetation are unresolved, so this is a terrestrial and intertidal comparison."
       ]
+    },
+    {
+      "id": "za-platteklip-sandstone-fynbos",
+      "name": "Platteklip Gorge, Table Mountain",
+      "continent": "Africa",
+      "stratum": "Steep Cape Peninsula sandstone gorge with low fynbos in ledges and drainage pockets beside a rocky footpath",
+      "latitude": -33.957006,
+      "longitude": 18.416636,
+      "partition": "development",
+      "capture": "development/platteklip.json",
+      "views": ["Platteklip-Gorge-Descent", "Platteklip-Gorge-Ascent"],
+      "walk": "Platteklip-Ascent-Walk",
+      "reference_photos": [
+        {
+          "date": "2018-07-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Rock_path_on_Platteklip_Gorge_trail,_Table_Mountain_in_Cape_Town,_South_Africa_04.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/32/Rock_path_on_Platteklip_Gorge_trail%2C_Table_Mountain_in_Cape_Town%2C_South_Africa_04.jpg",
+          "sha256": "ea9d3287113e79154be4d36f311f574aff5b305b18f528a03542f790f7d589f2",
+          "author": "Lovemedead",
+          "license": "CC BY-SA 4.0",
+          "camera": {"latitude": -33.957006, "longitude": 18.416636, "heading_deg": 342.864662},
+          "use": "Compare angular rock treads, low woody and tufted cover on either side, and changes in cover down the gorge."
+        },
+        {
+          "date": "2018-07-20",
+          "url": "https://commons.wikimedia.org/wiki/File:View_of_Platteklip_Gorge_trail,_Table_Mountain_in_Cape_Town,_South_Africa_01.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/1e/View_of_Platteklip_Gorge_trail%2C_Table_Mountain_in_Cape_Town%2C_South_Africa_01.jpg",
+          "sha256": "2948658b5e582c612bc00d6ca61972e7dceb47ee6851db59dcd162915f65a2b8",
+          "author": "Lovemedead",
+          "license": "CC BY-SA 4.0",
+          "camera": {"latitude": -33.957047, "longitude": 18.416597, "heading_deg": 209.513636},
+          "use": "Check the change from interlocking fynbos on the slope to exposed horizontal bedding and rock faces."
+        }
+      ],
+      "habitat_references": [
+        "https://www.sanparks.org/parks/table-mountain/explore/fauna-flora/vegetation",
+        "https://www.sanparks.org/parks/table-mountain/explore/geology",
+        "https://science.uct.ac.za/department-geological-sciences/geology-cape-town-0"
+      ],
+      "checks": [
+        "Compare low shrub and restio structure against the dated views. Preserve open ledges, dense pockets and the walkable approach.",
+        "Compare angular sandstone blocks, visible bedding and their transitions to soil and plants on the trail.",
+        "Follow the seven-metre ascent on the solved footpath and inspect continuity of vegetation and the rock edge."
+      ],
+      "evidence_gaps": [
+        "The two photos have GPS headings. Camera pitches and the landscape crop are approximate. The ascent camera is shifted 2.6 m to mapped walking support.",
+        "Clouds, thin bedrock ledges, individual blocks and a species-level survey are unresolved. Broad satellite cover alone gives no local crown height."
+      ]
+    },
+    {
+      "id": "sc-la-digue-anse-source-dargent",
+      "name": "Anse Source d’Argent, La Digue",
+      "continent": "Africa",
+      "stratum": "Tropical granitic headland and boulder-backed sand pockets with coastal woody cover and a shallow reef-fronted shore",
+      "latitude": -4.372924,
+      "longitude": 55.828869,
+      "partition": "development",
+      "capture": "development/anse-source.json",
+      "views": ["AnseSource-Headland", "AnseSource-RockPocket", "AnseSource-ShallowAbove", "AnseSource-RockPocketBelow"],
+      "reference_photos": [
+        {
+          "date": "2025-12-13",
+          "url": "https://commons.wikimedia.org/wiki/File:Anse_Source_d%27Argent_-_La_Digue_-_Seychelles_-_05.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a9/Anse_Source_d%27Argent_-_La_Digue_-_Seychelles_-_05.jpg/1280px-Anse_Source_d%27Argent_-_La_Digue_-_Seychelles_-_05.jpg",
+          "sha256": "a47fb0990f986dad92f75c365de42a9dfe47e3d6ae8e04cdaa846c193be10443",
+          "author": "Norbert Nagel",
+          "license": "CC BY-SA 4.0",
+          "camera": {"latitude": -4.371436, "longitude": 55.827246},
+          "use": "Compare large weathered granite silhouettes, woody cover at their bases, the dry sand strip and the pale shallow water."
+        },
+        {
+          "date": "2016-12-24",
+          "url": "https://commons.wikimedia.org/wiki/File:Anse_Source_d%27Argent_(33109527545).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/83/Anse_Source_d%27Argent_%2833109527545%29.jpg",
+          "sha256": "0407c188f5edd8f6b4531d1393198a425f1cf21960b253004faf6da8235e876b",
+          "author": "David Stanley",
+          "license": "CC BY 2.0",
+          "camera": {"latitude": -4.372924, "longitude": 55.828869},
+          "use": "Compare rounded rock groups, palms and scrub behind unvegetated sand and the patchy shallow-water colour."
+        }
+      ],
+      "habitat_references": [
+        "https://essd.copernicus.org/articles/13/1633/2021/index.html",
+        "https://www.unesco.uni-hamburg.de/en/research-focus/seychelles/snapshot-seychelles-no-2.html",
+        "https://environment.gov.sc/seychelles-clearing-house-mechanism/ecosystems/"
+      ],
+      "checks": [
+        "Compare exposed granite masses and their irregular gaps with the sand and coastal woody cover in the shore photographs.",
+        "Compare the shoreline and bed appearance from the paired water-relative views. Check the minimum bed clearance below the lower camera."
+      ],
+      "evidence_gaps": [
+        "The 2025 image is pinned at 1280 px. Its geotag falls inside the mapped beach, so the headland camera is moved about 27 m seaward. The above-water shore comparison is moved about 28 m offshore from the 2016 geotag. The shallow pair shares the 2016 geotag. All bearings and tilts are inferred.",
+        "The two dates have unresolved tides, optical water properties and bathymetry. The lower view is a provisional geometry and rendering check with no matched underwater photograph or evidence of individual aquatic plants."
+      ]
     }
   ]
 }
