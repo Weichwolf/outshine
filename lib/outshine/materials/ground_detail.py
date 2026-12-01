@@ -80,6 +80,8 @@ from outshine.terrain.sandstone import (
     WADI_SANDSTONE_DETAIL,
 )
 from outshine.terrain.stone_cover import (
+    CLAST_COVER,
+    COLONIZATION_MATERIALS,
     RUNOFF_DROP_M,
     RUNOFF_WIDTH_M,
     SHORE_STONE_BASES,
@@ -150,6 +152,7 @@ DETAIL_SCALES = {
     VOLCANIC_GRAVEL_DETAIL: (3.92, 34.7, 0.028),
     BASALT_BANK: (6.37, 29.1, 0.18),
     STONE_COVER: (6.37, 29.1, 0.085),
+    CLAST_COVER: (0.92, 3.12, 0.024),
     PAHOEHOE_DETAIL: (4.20, 42.9, 0.102),
     "sidewalk concrete": (2.67, 33.2, 0.012),
     "vault brick": (2.56, 23.0, 0.007),
@@ -159,7 +162,7 @@ DETAIL_SCALES = {
     "terrazzo": (1.28, 17.0, 0.004),
     "tactile pavers": (0.64, 23.0, 0.010),
     "granodiorite": (2.31, 38.9, 0.012),
-    VERGE_STONE: (0.82, 3.09, 0.007),
+    VERGE_STONE: (0.82, 3.09, 0.014),
     "lichen on granodiorite": (1.66, 4.8, 0.009),
     LIMESTONE_GLADES: (2.32, 17.8, 0.022),
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
@@ -283,6 +286,7 @@ SURFACE_DETAIL = {
     BASALT_TREAD: VOLCANIC_GRAVEL_DETAIL,
     BASALT_BANK: BASALT_BANK,
     STONE_COVER: STONE_COVER,
+    CLAST_COVER: CLAST_COVER,
     LAVA_BLOCK: "granodiorite",
     LIMESTONE_GLADES: LIMESTONE_GLADES,
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
@@ -1007,6 +1011,7 @@ def ground_detail(name):
         FINE_GRAVEL,
         ROCKY_FOOTPATH,
         VERGE_STONE,
+        CLAST_COVER,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1079,8 +1084,10 @@ def ground_detail(name):
         tint, roughness, height, macro = volcanic_gravel(rng, fine, grain, patches)
     elif name == BASALT_BANK:
         tint, roughness, height, macro = jointed_basalt(rng, fine, grain, patches)
-    elif name == STONE_COVER:
+    elif name in COLONIZATION_MATERIALS:
         moss, lichen, areoles, shoots, height = stone_colonies(rng, fine, grain)
+        if name == CLAST_COVER:
+            height *= 0.30
         macro = np.maximum(moss, 0.60 * lichen)
         # The cover blend reads the green channel as the moss colour fraction.
         roughness = moss / np.maximum(0.04, moss + lichen)
@@ -1180,9 +1187,14 @@ def ground_detail(name):
         rind = np.tanh(0.85 * noise(rng, (27, 15)) + 0.46 * patches)
         crystals = np.clip(0.75 * grain + 0.38 * fine - 0.48, 0, 1.35)
         pores = np.clip(-noise(rng, 2.8) - 0.26 * fine - 0.91, 0, 1.3)
+        partings = weathered_joints(rng, fine, (((23, 5), 1.0), ((9, 19), 0.64)))
+        chips = np.tanh(0.74 * noise(rng, (11, 7)) + 0.37 * noise(rng, 4.2))
         tint = 0.91 + 0.20 * rind + 0.18 * crystals - 0.24 * pores + 0.052 * fine
+        tint += 0.13 * chips - 0.22 * partings
         roughness = 0.89 + 0.048 * rind - 0.035 * crystals + 0.054 * pores
-        height = 0.0011 * rind + 0.0012 * crystals - 0.0015 * pores + 0.0002 * fine
+        roughness += 0.038 * partings
+        height = 0.0031 * chips - 0.0040 * partings + 0.0015 * rind
+        height += 0.0012 * crystals - 0.0015 * pores + 0.0002 * fine
         macro = 0.50 + 0.21 * patches
     elif name in ("granodiorite", "lichen on granodiorite"):
         quartz = np.clip(noise(rng, (1.4, 1.9)) - 0.30, 0, 1.8)

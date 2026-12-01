@@ -59,6 +59,7 @@ from outshine.terrain.sandstone import (
     sandstone_weights,
 )
 from outshine.terrain.stone_cover import (
+    CLAST_COVER,
     RUNOFF_DROP_M,
     SHORE_STONE_SURFACES,
     STONE_COVER,
@@ -227,14 +228,19 @@ class NaturalMaterialsTest(unittest.TestCase):
             (np.array([x, 1.0]), np.array([0.08 * index, 0.86, 0.0]))
             for index, x in enumerate((-3.0, 0.0, 1.12, 8.0, 12.0), 1)
         ]
+        source = SimpleNamespace(
+            lon=-79.22, lat=-2.78, metres=np.array([111190.0, 111132.0])
+        )
         with patch("outshine.terrain.trail_stones.verge_sites", return_value=sites):
             self.assertIsNone(
-                trail_stones(None, surfaces, np.zeros(2), (unspecified,), 2083)
+                trail_stones(source, surfaces, np.zeros(2), (unspecified,), 2083)
             )
-            field = trail_stones(None, surfaces, np.zeros(2), (observed,), 2083)
+            field = trail_stones(source, surfaces, np.zeros(2), (observed,), 2083)
             shifted = trail_stones(
-                None, surfaces, np.array([1.0, 2.0]), (observed,), 2083
+                source, surfaces, np.array([1.0, 2.0]), (observed,), 2083
             )
+            surfaces["forest floor"] = ground(-23, -1)
+            sheltered = trail_stones(source, surfaces, np.zeros(2), (observed,), 2083)
         self.assertEqual(len(field.blocks), 1)
         self.assertEqual(field.blocks, shifted.blocks)
         self.assertGreater(field.footprints.distance(box(-1, -23, 1, 23)), 0.28)
@@ -244,7 +250,25 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertGreater(relief.max(), 0.02)
         np.testing.assert_array_equal(vertices, shifted.mesh[0])
         np.testing.assert_array_equal(faces, shifted.mesh[1])
+        np.testing.assert_array_equal(field.colonization, shifted.colonization)
+        np.testing.assert_array_equal(field.colonization[relief < 0], 0)
+        self.assertGreater(field.colonization.max(), 0)
+        self.assertGreater(sheltered.colonization.max(), 4 * field.colonization.max())
         self.assertEqual(SURFACE_DETAIL[VERGE_STONE], VERGE_STONE)
+        self.assertEqual(GROUND_BLENDS[VERGE_STONE], CLAST_COVER)
+
+    def test_bare_volcanic_clasts_retain_relief_at_two_scales(self):
+        span, _, height_m = detail_scale(VERGE_STONE)
+        height = ground_detail(VERGE_STONE)[..., 2] * height_m
+        pitch = span / len(height)
+        broad = gaussian_filter(height, 0.009 / pitch, mode="wrap")
+        self.assertGreater(np.quantile(broad, 0.95) - np.quantile(broad, 0.05), 0.003)
+        self.assertGreater(np.std(height - broad), 0.0005)
+        self.assertIn(CLAST_COVER, VARIED_DETAILS)
+        self.assertLess(detail_scale(CLAST_COVER)[0], detail_scale(STONE_COVER)[0] / 5)
+        cover = ground_detail(CLAST_COVER)
+        self.assertGreater(cover[..., 3].max(), 0.7)
+        self.assertGreater(np.ptp(cover[..., 2]) * detail_scale(CLAST_COVER)[2], 0.005)
 
     def test_scree_yields_to_mapped_coherent_lava(self):
         source = SimpleNamespace(lon=-113.56, lat=43.46, metres=np.array([80800., 111132.]))

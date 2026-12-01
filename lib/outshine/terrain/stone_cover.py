@@ -1,11 +1,16 @@
-"""Suitability for thin colonization on exposed stone beside solved water."""
+"""Suitability for thin colonization on exposed stone."""
 
 import numpy as np
 import shapely
 
+from outshine.geometry.normals import vertex_normals
+from outshine.vegetation.plant_sites import patch_density
 from outshine.water.shore_grade import smoothstep
 
 STONE_COVER = "stone moss and lichen"
+CLAST_COVER = "clast moss and lichen"
+COLONIZATION_MATERIALS = frozenset((STONE_COVER, CLAST_COVER))
+CLAST_SHELTER_M = 3.0
 SHORE_STONE_SUSCEPTIBILITY = {
     "retaining wall": 1.0,
     "bridge limestone": 0.75,
@@ -58,4 +63,22 @@ def shore_stone_weights(shore, source, vertices, susceptibility):
         low = 1 - smoothstep(np.clip((rise - 0.40) / 2.6, 0, 1))
         near = 1 - smoothstep(np.clip((distance[use] - 0.75) / 7.25, 0, 1))
         np.maximum.at(weights, rows, susceptibility * dry * low * near)
+    return weights
+
+
+def clast_stone_weights(source, vertices, faces, height_at, woodland, seed):
+    """Anchor cover to exposed, sheltered facets and their soil contact."""
+    xy = vertices[:, :2]
+    support = height_at(xy)
+    rise = vertices[:, 2] - support
+    exposed = np.isfinite(support) & (rise > 0)
+    weights = np.zeros(len(vertices), dtype="f4")
+    facing = np.clip(vertex_normals(vertices, faces)[exposed, 2], 0, 1)
+    near_soil = 1 - smoothstep(np.clip((rise[exposed] - 0.022) / 0.14, 0, 1))
+    distance = shapely.distance(shapely.points(xy[exposed]), woodland)
+    distance = np.nan_to_num(distance, nan=CLAST_SHELTER_M)
+    shelter = 1 - smoothstep(np.clip(distance / CLAST_SHELTER_M, 0, 1))
+    patches = patch_density(source, xy[exposed], seed ^ 0x63B1, scale=0.19)
+    habitat = (0.10 + 0.90 * shelter) * (0.26 + 0.74 * near_soil)
+    weights[exposed] = habitat * (0.66 + 0.34 * facing) * (0.52 + 0.48 * patches)
     return weights
