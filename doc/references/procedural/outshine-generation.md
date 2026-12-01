@@ -156,16 +156,19 @@ reaches zero smoothly while the remaining supported side supplies the
 grade. This keeps the runoff pattern continuous at the fitted shoulder.
 
 Start dry relief with a 2.44 m geographic lattice. Compare the displacement
-at each edge midpoint and cell centre with linear interpolation of the
-corners. Estimate the screen size of the largest residual `e` as
+at the edge midpoints, cell centre and four quadrant centres with the
+linear surface from the cell corners. Evaluate both diagonal orientations
+for interior probes. The quadrant centres detect narrow hollows between
+the edge midpoints and cell centre. Estimate the screen size of the
+largest residual `e` as
 `f * e / max(0.7, hypot(d, 0.5 * h))`, where `f` is the focal length in
 pixels, `d` is the horizontal distance to the cell's enclosing disk and
 `h` is the camera height above the ground. Split the cell in both axes
-when this estimate exceeds 0.75 px. Reuse shared height probes and limit
-subdivision to four halvings. Node the cuts against the fitted surfaces
-and their material boundaries. The radial estimate is independent of
-heading. Measure the resulting error in the actual camera frustum and
-in moving views.
+when this estimate exceeds 0.75 px. Reuse height probes on the finest
+lattice and limit subdivision to four halvings. Node the cuts against
+the fitted surfaces and their material boundaries. The radial estimate is
+independent of heading. Measure the resulting error in the camera frustum
+and in moving views.
 
 Refine shallow soft beds before evaluating their optical depth and rock or
 plant attachment. Use mapped sand on reef flats and a smaller sediment

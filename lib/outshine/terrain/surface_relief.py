@@ -10,9 +10,27 @@ from outshine.terrain.ground_surface import (
 from outshine.vegetation.open_cover import mesh_footprint
 
 FOOTPRINT_CLOSE_M = 0.002
-CELL_PROBES = np.array([(x, y) for y in range(3) for x in range(3)])
+CELL_CHILDREN = np.array([(0, 0), (1, 0), (0, 1), (1, 1)])
+CELL_PROBES = np.array([
+    *((x, y) for y in range(0, 5, 2) for x in range(0, 5, 2)),
+    (1, 1), (3, 1), (1, 3), (3, 3),
+])
 PROBE_PAIRS = np.array(((0, 2), (0, 6), (2, 8), (6, 8), (0, 8), (2, 6)))
 PROBE_MIDPOINTS = np.array((1, 3, 5, 7, 4, 4))
+CELL_CORNERS = np.array((0, 2, 6, 8))
+
+
+def cell_interpolation_error(heights):
+    expected = heights[:, PROBE_PAIRS].mean(axis=2)
+    midpoint_error = np.abs(heights[:, PROBE_MIDPOINTS] - expected).max(axis=1)
+    corners = heights[:, CELL_CORNERS]
+    # Each quadrant centre is on one candidate diagonal and inside a face
+    # of the other. Measure its residual against both triangulations.
+    diagonal = 0.75 * corners + 0.25 * corners[:, ::-1]
+    face = 0.5 * corners + 0.25 * (corners[:, [1, 0, 3, 2]] + corners[:, [2, 3, 0, 1]])
+    interior = heights[:, 9:]
+    interior_error = np.maximum(np.abs(interior - diagonal), np.abs(interior - face)).max(axis=1)
+    return np.maximum(midpoint_error, interior_error)
 
 
 def grid_cuts(area, bounds, step, phase):
@@ -50,16 +68,16 @@ def relief_cuts(area, centre, bounds, step_m, frame, refinement_reaches_m):
     return cuts
 
 
-def sample_lattice(probes, offset, step, remaining_levels, displacement, cache):
-    # Express every probe on the finest integer lattice so the next level
-    # can reuse its parent's corners and edge midpoints.
-    keys = list(map(tuple, probes << remaining_levels))
+def sample_lattice(keys, origin, stride, step, phase, displacement, cache):
     values = np.fromiter((cache.get(key, np.nan) for key in keys), dtype=float)
     missing = np.flatnonzero(np.isnan(values))
     if len(missing):
-        measured = displacement(probes[missing] * step + offset)
+        keys_missing = keys[missing]
+        y, x = np.divmod(keys_missing, stride)
+        probes = np.column_stack((x, y)) + origin
+        measured = displacement(probes * step + phase)
         values[missing] = measured
-        cache.update(zip((keys[index] for index in missing), measured, strict=True))
+        cache.update(zip(keys_missing, measured, strict=True))
     return values
 
 
@@ -69,9 +87,15 @@ def adaptive_relief_cuts(area, centre, bounds, step_m, frame, displacement, proj
     step, phase = lattice_coordinates(step_m, frame)
     cuts = grid_cuts(area, bounds, step, phase)
     lo, hi = (bounds - phase) / step
+    first, end = np.floor(lo).astype(int), np.ceil(hi).astype(int)
     cells = np.stack(np.meshgrid(
-        *(np.arange(int(np.floor(a)), int(np.ceil(b))) for a, b in zip(lo, hi, strict=True))
+        np.arange(first[0], end[0]), np.arange(first[1], end[1]),
     ), axis=-1).reshape(-1, 2)
+    # Encode the finest lattice relative to the first cell. A single index
+    # per probe allows shared samples to survive cuts at every depth.
+    lattice_size = 1 << (levels + 1)
+    origin, finest_step = first * lattice_size, step / lattice_size
+    stride = (end[0] - first[0]) * lattice_size + 1
     shapely.prepare(area)
     measured = {}
     for level in range(levels):
@@ -81,13 +105,11 @@ def adaptive_relief_cuts(area, centre, bounds, step_m, frame, displacement, proj
         cells, lower, upper = cells[touches], lower[touches], upper[touches]
         if not len(cells):
             break
-        probes, inverse = np.unique(
-            (2 * cells[:, None] + CELL_PROBES).reshape(-1, 2), axis=0, return_inverse=True,
-        )
-        heights = sample_lattice(probes, phase, step / 2, levels - level - 1, displacement, measured)
+        probes = ((4 * cells[:, None] + CELL_PROBES) << (levels - level - 1)) - origin
+        keys, inverse = np.unique(probes[..., 0] + stride * probes[..., 1], return_inverse=True)
+        heights = sample_lattice(keys, origin, stride, finest_step, phase, displacement, measured)
         heights = heights[inverse.reshape(-1, len(CELL_PROBES))]
-        expected = heights[:, PROBE_PAIRS].mean(axis=2)
-        residual = np.abs(heights[:, PROBE_MIDPOINTS] - expected).max(axis=1)
+        residual = cell_interpolation_error(heights)
         middle = (lower + upper) / 2
         distance = np.maximum(0, np.linalg.norm(middle - centre, axis=1) - np.linalg.norm(step) / 2)
         screen = residual * focal / np.maximum(0.7, np.hypot(distance, 0.5 * altitude_m))
@@ -100,7 +122,7 @@ def adaptive_relief_cuts(area, centre, bounds, step_m, frame, displacement, proj
         horizontal = np.stack((np.column_stack((west, y)), np.column_stack((east, y))), axis=1)
         vertical = np.stack((np.column_stack((x, south)), np.column_stack((x, north))), axis=1)
         cuts.extend(shapely.intersection(shapely.linestrings(np.vstack((horizontal, vertical))), area))
-        cells = (2 * cells[active, None] + CELL_PROBES[[0, 1, 3, 4]]).reshape(-1, 2)
+        cells = (2 * cells[active, None] + CELL_CHILDREN).reshape(-1, 2)
         step = step / 2
     return cuts
 
