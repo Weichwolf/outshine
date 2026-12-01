@@ -9,6 +9,7 @@ from outshine.vegetation import AxisLevel, Blade, PlantPlan
 TAXON_ID = "outshine:taxon:wcvp:135781"
 SPECIES = "Nothofagus nitida"
 BARK = f"{SPECIES} bark"
+ROOT = f"{SPECIES} exposed root"
 FOLIAGE = f"{SPECIES} foliage"
 CONAF_UNITS = ("CONAF-R14:0402011205", "CONAF-R14:0402021205", "CONAF-R14:0402031205")
 HEIGHTS_M = (8.2, 14.3, 20.2, 27.5)

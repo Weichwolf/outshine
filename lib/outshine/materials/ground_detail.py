@@ -220,6 +220,7 @@ DETAIL_TINTS = {
 }
 SURFACE_RELIEF = {
     "bald cypress bark": 0.38,
+    nitida.ROOT: 0.62,
     **{worn: 0.12 for worn in SAND_WEAR_MATERIALS.values()},
     SAND_ACCESS: 0.44,
     WADI_VALLEY_SAND: 0.47,
@@ -385,6 +386,7 @@ SURFACE_DETAIL = {
     "mountain birch bark": "mountain birch bark",
     reticulata.BARK: reticulata.BARK,
     nitida.BARK: nitida.BARK,
+    nitida.ROOT: nitida.BARK,
     "umbrella thorn bark": "umbrella thorn bark",
     BARK: BARK,
     HEARTWOOD: BARK,

@@ -282,6 +282,7 @@ from outshine.vegetation.wood_pasture import (
 from outshine.vegetation.wood_pasture_shrubs import pasture_shrub_batches
 from outshine.vegetation.woodland import habitat, tree_batches
 from outshine.vegetation.woodland_prior import atlas_woodland, unmapped_woodland
+from outshine.vegetation.woodland_roots import TRAIL_ROOT_REACH_M, exposed_trail_roots
 from outshine.vegetation.woodland_shrubs import woodland_shrubs
 from outshine.vegetation.woodland_sites import MIN_STEM_SPACING_M
 from outshine.water.bed_outcrops import (
@@ -1195,6 +1196,15 @@ class ReferenceScene:
             z, self.support = max(hits)
             z += config["eye_height_m"]
         self.eye = np.array([*xy, z])
+        self.trail_roots = self.observed_trail_roots(
+            config.get("exposed_root_observations", ())
+        )
+        if self.support == "unpaved path" and self.trail_roots:
+            for root in self.trail_roots:
+                hits = support_height(root, xy)
+                if len(hits):
+                    z = max(z, hits.max() + config["eye_height_m"])
+            self.eye[2] = z
         self.celestial = celestial_bodies(
             place["latitude"], place["longitude"], z + self.source.datum, utc
         )
@@ -1525,6 +1535,8 @@ class ReferenceScene:
             for batch in self.substrate_surfaces(draws, local=True):
                 for surface in self.mediterranean_surfaces(*batch, local=True):
                     yield from self.roadside_surfaces(*surface)
+        for root in self.trail_roots:
+            yield nitida.ROOT, *root
         if (mats := self.paramo_floor_moss) is not None:
             yield MOSS_MAT, mats.vertices, mats.faces
         if self.submerged is not None:
@@ -2341,6 +2353,50 @@ class ReferenceScene:
             )
         return excluded
 
+    def observed_trail_roots(self, observations):
+        if (
+            not observations
+            or self.coihue_forest is None
+            or "unpaved path" not in self.local
+            or "forest floor" not in self.local
+        ):
+            return ()
+        features = (
+            (geometry, tags)
+            for layer, geometry, tags in self.source.features
+            if layer == "transportation" and not tags.get("brunnel")
+        )
+        trails = observed_trail_finishes(self.source, features, observations)
+        if not trails:
+            return ()
+        roots = []
+        xy, marks = self.stands.woodland
+        for trail in trails:
+            reach = trail.reach_m + TRAIL_ROOT_REACH_M
+            anchor = np.array(trail.anchor.coords[0])
+            near = np.linalg.norm(xy - anchor, axis=1) < reach
+            near &= shapely.dwithin(shapely.points(xy), trail.axis, TRAIL_ROOT_REACH_M)
+            positions, ranks = xy[near], marks[near]
+            native = self.coihue_forest(positions, ranks[:, 1])
+            if not native.any():
+                continue
+            positions, ranks = positions[native], ranks[native]
+            forms = nitida.cohort(ranks[:, 0], canopy=True)
+            radii = np.array([nitida.plan(int(form)).radii(())[0] for form in forms])
+            radii *= nitida.site_scale(ranks[:, 2])
+            support = planting_surface(
+                self.local, anchor, ("forest floor", "unpaved path"), reach=reach
+            )
+            if support is None:
+                continue
+            for mesh, soil in exposed_trail_roots(
+                self.source, trail, support, positions, radii, ranks[:, 1],
+                self.plant_exclusion,
+            ):
+                roots.append(mesh)
+                self.substrate_blends[id(mesh[0])] = soil
+        return tuple(roots)
+
     def grass_and_understory(self, seed):
         exclude = self.ground_cover_exclusion if self.open_cover else None
         snow_depth = (
@@ -2574,6 +2630,8 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name == nitida.ROOT:
+            return self.substrate_blends[id(vertices)]
         if name == MOSS_MAT:
             return self.paramo_floor_moss.litter
         if name == VERGE_STONE:

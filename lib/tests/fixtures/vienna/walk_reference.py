@@ -64,6 +64,7 @@ def plan_walk(world, config, profile):
     bounds = np.asarray(route.bounds) + tolerance * np.array([-1, -1, 1, 1])
     if not projected_support(mesh, bounds).buffer(tolerance).covers(route):
         raise ValueError("walk crosses a gap in the solved support mesh")
+    overlays = world.trail_roots if world.support == "unpaved path" else ()
 
     def stations(resolution):
         count = max(1, int(np.ceil(route.length / resolution - 1e-9)))
@@ -71,7 +72,16 @@ def plan_walk(world, config, profile):
         return shapely.get_coordinates(shapely.line_interpolate_point(route, distance))
 
     def elevation(points):
-        return np.array([support_height(mesh, xy).max() for xy in points])
+        surfaces = (mesh, *overlays)
+        return np.array(
+            [
+                max(
+                    support_height(surface, xy).max(initial=-np.inf)
+                    for surface in surfaces
+                )
+                for xy in points
+            ]
+        )
 
     xy = stations(step)
     height = elevation(xy) + config["eye_height_m"]
