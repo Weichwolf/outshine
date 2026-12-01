@@ -104,8 +104,11 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 77)
-        self.assertEqual(len(catalog.aliases), 88)
+        self.assertEqual(len(catalog.records), 78)
+        self.assertEqual(len(catalog.aliases), 89)
+        tree = catalog.aliases["Polylepis reticulata"]
+        self.assertIn(tree, catalog.candidate_ids(("ECU",)))
+        self.assertNotIn(tree, catalog.candidate_ids(("BOL",)))
         fern = catalog.aliases["Blechnum loxense"]
         self.assertEqual(fern, catalog.aliases["Lomaria loxensis"])
         self.assertIn(fern, catalog.candidate_ids(("ECU",)))

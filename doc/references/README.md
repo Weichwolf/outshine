@@ -656,6 +656,20 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Höhe und Verteilung der Mulden bleiben Modellannahmen.
   [Pinos et al.](https://doi.org/10.1659/MRD-JOURNAL-D-16-00004.1)
 
+- **Polylepis-Kronen und Papierborke am Páramo**. Die Belege 1108 und 5402
+  von der Laguna Toreadora geben Wuchshöhen und Merkmale von
+  *Polylepis reticulata* vor. Die Monografie dokumentiert gefiederte
+  Blätter, helle Blattunterseiten und die Rinde. Bestandsstudien im Cajas
+  geben Größenordnungen für Stammdichte und Blattfläche. Die Wegfotos
+  zeigen die Biegung der Stämme aus Fußgängerperspektive. Outshine nutzt
+  *P. reticulata* als Wuchsform für den belegten Habitattyp. Der Bestand
+  im Park kann auch *P. simpsoniae* enthalten.
+  [Herbarbeleg 1108](https://herbario.uazuay.edu.ec/muestras/polylepis-reticulata-1108) ·
+  [Herbarbeleg 5402](https://herbario.uazuay.edu.ec/muestras/polylepis-reticulata-5402) ·
+  [Boza Espinoza und Kessler, CC BY 4.0, Auszug S. 1 und 129–132](vegetation/botany/2022-boza-kessler-polylepis-reticulata-excerpt.pdf) ·
+  [Bestandsstudie](https://bibliotecadigital.exactas.uba.ar/download/ecologiaaustral/ecologiaaustral_v028_n01bis_p249.pdf) ·
+  [Wegfotos](https://kbmisc.com/blog/cajas-national-park-ecuador/)
+
 - **Rippenfarn im Polylepis-Bestand an der Laguna Toreadora**. Herbarbeleg
   5492 dokumentiert einen terrestrischen *Blechnum loxense* mit rotbrauner
   Blattspindel. Die Oyacachi-Flora beschreibt ledrige, einfach gefiederte

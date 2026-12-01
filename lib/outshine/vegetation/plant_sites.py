@@ -1,6 +1,7 @@
 """Sample tile-stable plant sites and root their geometry in the solved ground."""
 
 import numpy as np
+import shapely
 
 from outshine.places.sources import tile_geography
 from outshine.vegetation.ground_cover import GroundCoverPlan
@@ -39,7 +40,26 @@ def scatter_mesh(mesh, anchors, angles, scales):
     return points.reshape(-1, 3), (faces + offsets[:, None, None]).reshape(-1, 3)
 
 
-def tile_sites(source, centre, radius, seed, *, density, cell_size, receipts=None):
+def plant_windows(lo, hi, footprint, anchor, metres):
+    if footprint is None:
+        yield lo, hi
+        return
+    lower, upper = (np.array([lo, hi]) - anchor) * metres
+    covered = shapely.clip_by_rect(footprint, *lower, *upper)
+    if covered.is_empty:
+        return
+    west, south, east, north = covered.bounds
+    for x in np.arange(west, east, 512.0):
+        for y in np.arange(south, north, 512.0):
+            end = (min(x + 512.0, east), min(y + 512.0, north))
+            if shapely.intersects(covered, shapely.box(x, y, *end)):
+                yield anchor + [x, y] / metres, anchor + end / metres
+
+
+def tile_sites(
+    source, centre, radius, seed, *, density, cell_size, receipts=None, footprint=None
+):
+    """Draw tile-stable sites, with an optional bounded geographic footprint."""
     anchor = np.array([source.lon, source.lat])
     lower = anchor + (centre - radius) / source.metres
     upper = anchor + (centre + radius) / source.metres
@@ -56,10 +76,15 @@ def tile_sites(source, centre, radius, seed, *, density, cell_size, receipts=Non
         plan = GroundCoverPlan(
             seed ^ (tile[1] << 24) ^ tile[2], density_m2=density, cell_m=cell_size
         )
-        sites = plan.sites((lo - sw) * metres, (hi - sw) * metres, max_cells=65536)
-        if sites is None:
-            raise RuntimeError(f"plant site query exceeds budget for tile {tile}")
-        xy = (sw - anchor + sites["xy"] / metres) * source.metres
-        keep = np.sum((xy - centre) ** 2, axis=1) < radius**2
-        if keep.any():
-            yield xy[keep], sites["marks"][keep]
+        for first, last in plant_windows(lo, hi, footprint, anchor, source.metres):
+            sites = plan.sites(
+                (first - sw) * metres, (last - sw) * metres, max_cells=65536
+            )
+            if sites is None:
+                raise RuntimeError(f"plant site query exceeds budget for tile {tile}")
+            xy = (sw - anchor + sites["xy"] / metres) * source.metres
+            keep = np.sum((xy - centre) ** 2, axis=1) < radius**2
+            if footprint is not None:
+                keep &= shapely.contains_xy(footprint, *xy.T)
+            if keep.any():
+                yield xy[keep], sites["marks"][keep]

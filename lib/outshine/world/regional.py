@@ -727,11 +727,12 @@ def regional_stands(
     eucalypt_atlas=None,
     woodland_prior=None,
     wood_pasture_atlas=None,
+    polylepis=None,
 ):
     reach, extent = inputs.reach, inputs.extent
     receipts, features = inputs.receipts, inputs.features
     domain = habitat(source, features=features, woodland_prior=woodland_prior)
-    woodland = mature_stand(source, domain, reach, seed, receipts)
+    woodland = mature_stand(source, domain, reach, seed, receipts, polylepis=polylepis)
     redwoods = None
     if redwood is not None:
         planting = habitat(source, stems=False, features=features)
@@ -813,6 +814,7 @@ def regional_meshes(
     stands=None,
     redcedar=None,
     borneo=None,
+    polylepis=None,
     woodland_prior=None,
 ):
     boundary = box(-radius, -radius, radius, radius).boundary
@@ -902,6 +904,7 @@ def regional_meshes(
                                 profile=profile,
                                 redcedar=redcedar,
                                 borneo=borneo,
+                                polylepis=polylepis,
                             )
                         )
             tile_products = []

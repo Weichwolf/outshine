@@ -695,7 +695,7 @@
         {
           "date": "2024-11-28",
           "url": "https://kbmisc.com/blog/polylepis-forest-1.webp",
-          "use": "Route-level comparison for exposed weathered stone faces, patchy low growth and dark earth under Polylepis. Date is publication",
+          "use": "Route-level comparison for curved Polylepis trunks, exfoliating bark, weathered stone faces and patchy ground cover. Date is publication",
           "sha256": "4e55d22da590c747da8d25918f3368ab82c7f2309740efde87ff91a688078616"
         }
       ],
@@ -710,6 +710,9 @@
         "https://doi.org/10.1080/23766808.2020.1809273",
         "https://herbario.uazuay.edu.ec/muestras/calamagrostis-intermedia-8399",
         "https://herbario.uazuay.edu.ec/muestras/blechnum-loxense-5492",
+        "https://herbario.uazuay.edu.ec/muestras/polylepis-reticulata-1108",
+        "https://herbario.uazuay.edu.ec/muestras/polylepis-reticulata-5402",
+        "https://doi.org/10.3897/phytokeys.203.83529",
         "https://repositorio.puce.edu.ec/server/api/core/bitstreams/81d438c7-f5e1-4bf0-9c36-3a3c6cc64b8c/content#page=30"
       ],
       "checks": [
@@ -719,7 +722,8 @@
         "Inspect the shallow organic relief at the wooded margin and its transition to open páramo",
         "Check mineral relief on uncovered stone and patchy lichen and moss on sheltered faces under walking-height diffuse and grazing-light views",
         "Check small terrestrial Blechnum loxense on fitted woodland soil. Compare reddish rachises, narrow rolled pinnae and sparse to clustered cover at the edge",
-        "Inspect low bryophyte mats between exposed litter and stones. Check their contact with sloped woodland soil and the reserved tread"
+        "Inspect low bryophyte mats between exposed litter and stones. Check their contact with sloped woodland soil and the reserved tread",
+        "Compare curved stems, near-ground limbs, papery bark and pinnate crown volume in the Polylepis woodland"
       ],
       "evidence_gaps": [
         "The comparison records rain on one day. Cloud-base height, soil moisture and long-term water level are unknown",
@@ -728,7 +732,8 @@
         "Local species cover and mineral surface colour need closer evidence",
         "The park inventory documents bryophytes and lichens on rock. Colony positions, thickness and coverage at this viewpoint are inferred",
         "Herbarium voucher 5492 documents a terrestrial Blechnum loxense in the woodland by the lake. Exact positions and local abundance are inferred",
-        "Ground bryophytes are recorded in park woodlands. The mat locations, height and species composition at the modelled camera are unresolved"
+        "Ground bryophytes are recorded in park woodlands. The mat locations, height and species composition at the modelled camera are unresolved",
+        "The local vouchers document Polylepis reticulata of 7–8 m. Crest heights, stem locations and the mix with other Polylepis species are inferred"
       ],
       "walk": "Toreadora-Footpath"
     },
