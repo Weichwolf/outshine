@@ -12,6 +12,36 @@ from outshine.vegetation.open_cover import mesh_footprint
 FOOTPRINT_CLOSE_M = 0.002
 
 
+def grid_cuts(area, bounds, step, phase):
+    lo, hi = bounds
+    cuts = []
+    for axis in (0, 1):
+        start, stop = np.ceil((bounds[:, axis] - phase[axis]) / step[axis]).astype(int)
+        positions = np.arange(start, stop) * step[axis] + phase[axis]
+        lines = np.broadcast_to([lo, hi], (len(positions), 2, 2)).copy()
+        lines[:, :, axis] = positions[:, None]
+        cuts.extend(shapely.intersection(shapely.linestrings(lines), area))
+    return cuts
+
+
+def relief_cuts(area, centre, bounds, step_m, frame, refinement_reaches_m):
+    scale = np.ones(2) if frame is None else frame.scale[:2]
+    phase = np.zeros(2) if frame is None else -frame.offset(step_m)[:2] / scale
+    step = step_m / scale
+    cuts = grid_cuts(area, bounds, step, phase)
+    for reach in refinement_reaches_m:
+        window = centre + np.array([[-reach], [reach]])
+        coarse_cells = (window - phase) / step
+        limits = np.stack((np.floor(coarse_cells[0]), np.ceil(coarse_cells[1])))
+        bounds = limits * step + phase
+        area = area.intersection(shapely.box(*bounds.ravel()))
+        if area.is_empty:
+            break
+        step /= 2
+        cuts.extend(grid_cuts(area, bounds, step, phase))
+    return cuts
+
+
 def refine_surface_relief(
     mesh,
     centre,
@@ -23,6 +53,8 @@ def refine_surface_relief(
     reserve=None,
     exclusion=None,
     habitat=None,
+    frame=None,
+    refinement_reaches_m=(),
 ):
     """Apply a metric displacement while preserving existing support boundaries."""
     original, faces = np.asarray(mesh[0], dtype=float), np.asarray(mesh[1], dtype=int)
@@ -58,14 +90,9 @@ def refine_surface_relief(
         return mesh
     sample = indexed_surface_elevations(support)
 
-    cuts = []
-    for axis in (0, 1):
-        positions = (
-            np.arange(np.ceil(lo[axis] / step_m), np.ceil(hi[axis] / step_m)) * step_m
-        )
-        lines = np.broadcast_to([lo, hi], (len(positions), 2, 2)).copy()
-        lines[:, :, axis] = positions[:, None]
-        cuts.extend(shapely.intersection(shapely.linestrings(lines), area))
+    cuts = relief_cuts(
+        area, centre, np.stack((lo, hi)), step_m, frame, refinement_reaches_m,
+    )
 
     vertices, triangles = [original], [faces[~near]]
     size = len(original)

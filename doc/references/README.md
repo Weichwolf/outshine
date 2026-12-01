@@ -120,6 +120,12 @@ Code, surface assets and training datasets follow separate decisions.
   Aufnahmezeitpunkt sind nicht dokumentiert.
   [Kakum National Park Canopy Walkway, Foto 92684300](https://www.komoot.com/highlight/7800816)
 
+- **Kakum, Bodenrelief neben der Steintreppe zum Kronenweg**. Das Foto
+  vom 30. Mai 2019 zeigt Mulden, Streu und Erdschultern entlang der
+  gefassten Stufen. Es dient als Vergleich für die natürlichen Ränder.
+  Die Position auf dem Zustieg ist unbekannt.
+  [ArabaDankwa, Kakum Forest](https://commons.wikimedia.org/wiki/File:Kakum_Forest.jpg)
+
 - **Laubstreu im Tieflandregenwald von Danum**. Robin Haywards Feldfoto von
   markierten Keimlingen zeigt einzelne gekrümmte Blätter zwischen dunkler,
   zersetzter Streu und Zweigen. Die Aufnahme dient als Nahreferenz für die
