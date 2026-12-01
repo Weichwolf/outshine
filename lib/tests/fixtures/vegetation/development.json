@@ -4048,6 +4048,83 @@
         "The September photograph shows timber stairs near the geotag. Check that contact under infrastructure before site acceptance."
       ],
       "walk": "Myllykoski-Footpath"
+    },
+    {
+      "id": "ca-lynn-canyon-coastal-forest",
+      "continent": "North America",
+      "stratum": "Pacific coastal conifer woodland with open needle litter and moss at stem bases",
+      "latitude": 49.3444379802,
+      "longitude": -123.0182182707,
+      "partition": "development",
+      "capture": "development/lynn-canyon.json",
+      "views": ["LynnCanyon-Trail", "LynnCanyon-Stand"],
+      "reference_photos": [
+        {
+          "date": "2013-04-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Lynn_Canyon_forest.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/82/Lynn_Canyon_forest.jpg",
+          "sha256": "2bd5d0794ebeed24c9672e7093e86f2eb2126e96c6ae0473e8adde6f706a6439",
+          "camera": {"latitude": 49.3445, "longitude": -123.018167},
+          "use": "frostnova, CC BY 2.0. Compare straight conifer boles, mossy stem bases and substantial openings in the reddish forest litter."
+        }
+      ],
+      "habitat_references": ["https://ecologycentre.ca/trail-information/"],
+      "checks": [
+        "Keep patches of exposed litter among the low plants and localize moss to sheltered ground and stem bases",
+        "Compare the same understory from the trail and upslope and check that the traversable tread stays clear"
+      ],
+      "evidence_gaps": [
+        "The near station is about 7.8 m from the panorama geotag. The rendered bearings, overcast lighting and second station are inferred.",
+        "The panorama supports qualitative comparisons of form and density. Its stitched projection, individual plants and local soil moisture are unresolved."
+      ],
+      "walk": "LynnCanyon-Footpath"
+    },
+    {
+      "id": "jp-yakushima-shiratani-ravine",
+      "continent": "Asia",
+      "stratum": "Humid Japanese cedar and evergreen broadleaf ravine with mossy granite and roots",
+      "latitude": 30.3772593863,
+      "longitude": 130.5736025242,
+      "partition": "development",
+      "capture": "development/shiratani.json",
+      "views": ["Shiratani-Trail", "Shiratani-Stand"],
+      "reference_photos": [
+        {
+          "date": "2016-10-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Kugurisugi_Cedar_(31536833473).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/2b/Kugurisugi_Cedar_%2831536833473%29.jpg",
+          "sha256": "84fec5b70750044196a02bc9c04176511eef16da3824417f286434cacd0d3808",
+          "camera": {"latitude": 30.376855, "longitude": 130.57399},
+          "use": "David Stanley, CC BY 2.0. Specimen-scale evidence for exposed cedar roots and moss on a shaded trail."
+        },
+        {
+          "date": "2016-10-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Moss-Covered_Rocks_(32190383762).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/0f/Moss-Covered_Rocks_%2832190383762%29.jpg",
+          "sha256": "c2a9ac1bed414edf76c8d2b8171fec935b1c1c35091d56c5eb4184a1066ea69f",
+          "use": "David Stanley, CC BY 2.0. Moss draping granite blocks around flowing water in the ravine."
+        },
+        {
+          "date": "2024-05-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Yaku-Island_Shiratani-Unsui-Gorge.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b5/Yaku-Island_Shiratani-Unsui-Gorge.jpg",
+          "sha256": "959bc532894382f6b8d2c5448e56eb974cd92b7ce9f1298a140769bde6a9514c",
+          "use": "MaedaAkihiko, CC0 1.0. Stand-scale mixed canopy and moss wrapping boulders and roots at a higher ravine station."
+        }
+      ],
+      "habitat_references": [
+        "https://www.env.go.jp/en/park/yakushima/ywhcc/route/destination.html",
+        "https://www.env.go.jp/nature/isan/worldheritage/english/yakushima/plant.html"
+      ],
+      "checks": [
+        "Compare damp granite relief, moss continuity between blocks and roots, and natural gaps in the low vegetation",
+        "Check cedar and evergreen stand layering from a mapped path while reserving its walkable surface"
+      ],
+      "evidence_gaps": [
+        "The nearest mapped path used by the render is about 58 m from the Kugurisugi photo geotag. The middle ravine photos guide regional materials and vegetation. Camera bearings, overcast light and plant positions are inferred.",
+        "The individually photographed cedar, timber steps, exact boulder positions and water stage are unresolved."
+      ],
+      "walk": "Shiratani-Footpath"
     }
   ]
 }

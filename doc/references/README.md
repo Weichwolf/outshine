@@ -1049,6 +1049,17 @@ Code, surface assets and training datasets follow separate decisions.
   [Flora of North America](https://efloras.org/florataxon.aspx?flora_id=1&taxon_id=250101502) ·
   [Kew, Plants of the World Online](https://powo.science.kew.org/taxon/178283-2)
 
+- **Feuchte Wälder in Lynn Canyon und Shiratani**. Das datierte Panorama
+  aus Lynn Canyon zeigt offene Nadelstreu und Moos an Stammbasen. Die
+  Aufnahmen aus Shiratani zeigen Moos auf Granit, Wurzeln am Weg und
+  Lücken zwischen den bewachsenen Blöcken. Die Standortbeschreibungen
+  stützen die Zuordnung zu den Waldgesellschaften und zum Substrat.
+  Die Renderkameras und die einzelnen Steine und Pflanzen sind abgeleitet.
+  [Lynn Canyon, Panorama von frostnova](https://commons.wikimedia.org/wiki/File:Lynn_Canyon_forest.jpg) ·
+  [Lynn Canyon Ecology Centre, Wege](https://ecologycentre.ca/trail-information/) ·
+  [Shiratani, Detailaufnahme von David Stanley](https://commons.wikimedia.org/wiki/File:Moss-Covered_Rocks_(32190383762).jpg) ·
+  [Japanisches Umweltministerium, Shiratani](https://www.env.go.jp/en/park/yakushima/ywhcc/route/destination.html)
+
 - **Kronenschichtung im Tieflandregenwald Borneos**. Milodowski et al. verbinden
   Waldinventuren mit LiDAR. Die beiden Danum-Parzellen liefern Größenordnungen
   für das obere Kronendach und die Blattdichte der unteren Schichten.
