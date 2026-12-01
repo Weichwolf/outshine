@@ -92,22 +92,22 @@ def plan(form):
     )
     limbs = AxisLevel(
         (36, 47)[form],
-        (2.4, 4.3)[form],
-        (0.033, 0.085)[form],
-        0.006,
-        whorl_size=(4, 4)[form],
+        (2.15, 4.3)[form],
+        (0.023, 0.085)[form],
+        (0.0021, 0.006)[form],
+        whorl_size=4,
         first=(0.24, 0.51)[form],
         last=0.98,
-        tip_scale=(0.12, 0.32)[form],
-        length_shape="rounded" if form else "taper",
+        tip_scale=(0.36, 0.32)[form],
+        length_shape="rounded",
         radius_parent_ratio=0.44,
         attachment_jitter=0.46,
         azimuth_variation=0.65,
-        angle=(1.56, 1.65)[form],
-        angle_tip=0.87,
-        angle_variation=0.22,
-        bend=0.32,
-        bend_variation=0.22,
+        angle=(1.73, 1.65)[form],
+        angle_tip=(0.80, 0.87)[form],
+        angle_variation=(0.38, 0.22)[form],
+        bend=(0.50, 0.32)[form],
+        bend_variation=(0.27, 0.22)[form],
     )
     return conifer_plan(
         38163 + 257 * form, stem, limbs, NEEDLE, spacing=0.005, spread=0.72

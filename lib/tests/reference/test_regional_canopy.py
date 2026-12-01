@@ -90,6 +90,16 @@ class RegionalCanopyTest(unittest.TestCase):
                         self.assertGreater(cover, 0.70 * reference)
                         self.assertLess(cover, 1.36 * reference)
 
+    def test_young_douglas_fir_has_a_short_lower_whorl(self):
+        wood = menziesii.plan(0).wood
+        limbs = wood.children(())
+        lengths = np.array([wood.axis(path).length for path in limbs])
+        whorl_size = wood.levels[1].whorl_size
+        longest = lengths.argmax()
+        self.assertGreater(wood.axis(limbs[longest]).origin[2], wood.axis(limbs[0]).origin[2])
+        self.assertLess(lengths[:whorl_size].max(), 0.55 * lengths.max())
+        self.assertLess(lengths[-whorl_size:].max(), 0.55 * lengths.max())
+
     def test_douglas_fir_keeps_individual_needles_in_the_middle_distance(self):
         plant = menziesii.plan(0)
         for distance, step in ((4, 1), (10, 4), (24, 16), (90, 32)):
