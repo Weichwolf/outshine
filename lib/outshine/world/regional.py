@@ -595,7 +595,7 @@ def regional_transport(
         if row["kind"] != "vector":
             return
         nw, se = tile_rect(source, row["tile"])
-        data = nearby[row["url"]] = decode_vector(row)
+        data = nearby[row["url"]] = source.vector_layers(row)
         for name in ("water", "transportation"):
             group = data.get(name)
             if not group:
