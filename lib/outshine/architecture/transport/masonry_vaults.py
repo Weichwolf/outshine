@@ -21,6 +21,14 @@ from .heights import (
     fit_surface_heights,
     surface_bends,
 )
+from .masonry_balustrade import (
+    PLINTH_TOP_M,
+    RAIL_BOTTOM_M,
+    RAIL_DEPTH_M,
+    RAIL_TOP_M,
+    MasonryBalustrade,
+    masonry_balustrade,
+)
 from .passage_pavement import MAXIMUM_GRADE, profile_triangles, profile_vertices
 from .walk_landings import LANDING_CROSSFALL
 
@@ -37,6 +45,7 @@ class VaultProfile:
     region: str | None = None
     year: int | None = None
     finishes: tuple[tuple[str, str], ...] = ()
+    balustrade: MasonryBalustrade | None = None
 
     def __post_init__(self):
         measures = (self.span_m, self.length_m, self.crown_m)
@@ -60,6 +69,8 @@ def masonry_vaults_by_way(records):
     for key, record in dict(records).items():
         fields = dict(record)
         fields["finishes"] = tuple(fields.get("finishes", {}).items())
+        if "balustrade" in fields:
+            fields["balustrade"] = MasonryBalustrade(**fields["balustrade"])
         profiles[int(key)] = VaultProfile(**fields)
     if any(key <= 0 for key in profiles):
         raise ValueError("A masonry vault must identify its upper mapped way")
@@ -194,22 +205,33 @@ def _arch_ring(row, profile, floor, portal, outward):
 def _parapet(row, xs, cap, portal, outward, profile):
     reverse = outward > 0
     material = profile.surface("parapet")
-    for base, top, depth in ((0.0, 0.17, 0.28), (0.74, 0.87, 0.28)):
+    for base, top in ((0.0, PLINTH_TOP_M), (RAIL_BOTTOM_M, RAIL_TOP_M)):
         lower = row(xs, portal, cap + base)
         upper = row(xs, portal, cap + top)
-        inset = portal - outward * depth
+        inset = portal - outward * RAIL_DEPTH_M
         inside = row(xs, inset, cap + top)
         yield material, _panels(lower, upper, reverse=reverse)
         yield material, _panels(upper, inside, reverse=reverse)
         yield material, _panels(inside, row(xs, inset, cap + base), reverse=reverse)
+    if profile.balustrade is not None:
+        for element, mesh in masonry_balustrade(
+            profile.balustrade, xs, cap, portal, outward
+        ):
+            yield profile.surface(element), Mesh(row(*mesh.vertices.T), mesh.triangles)
+        return
     count = max(1, int(np.ceil(np.ptp(xs) / 0.20)))
     centres = xs[0] + (np.arange(count) + 0.5) * np.ptp(xs) / count
     facade = np.interp(centres, xs, cap)
     square = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]])
     rows = []
-    for height, width in ((0.17, 0.13), (0.31, 0.10), (0.53, 0.08), (0.74, 0.13)):
+    for height, width in (
+        (PLINTH_TOP_M, 0.13),
+        (0.31, 0.10),
+        (0.53, 0.08),
+        (RAIL_BOTTOM_M, 0.13),
+    ):
         x = centres[:, None] + square[:, 0] * width / 2
-        y = portal - outward * 0.14 + square[:, 1] * width / 2
+        y = portal - outward * RAIL_DEPTH_M / 2 + square[:, 1] * width / 2
         z = np.broadcast_to(facade[:, None] + height, x.shape)
         rows.append(row(x.ravel(), np.broadcast_to(y, x.shape).ravel(), z.ravel()))
     columns = np.stack(rows, axis=1).reshape(count, 16, 3)

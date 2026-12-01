@@ -124,9 +124,12 @@ span, 50 ft 7 in covered length and 10 ft crown convert to 8.9916, 15.4178 and
 those inputs. Fit the two lower grades to the pinned surface paths. Arch curvature,
 stone sections and approach elevations are recipe choices. The construction
 catalog records sandstone on the portals and fired clay brick inside the
-vault. The restoration record identifies 30 cast-stone replacement balusters
-from 1981. The current balustrade uses a generic layout until the positions
-of original and replacement pieces can be distinguished.
+vault. The archive and Conservancy views show panelled piers, moulded caps
+and turned balusters. The recipe fits eight bays per side using nominal
+2.45 m openings, 1.05 m piers and nine balusters per bay. These dimensions
+are inferred. All balusters share the resolved sandstone finish. The
+restoration record identifies 30 cast-stone replacements from 1981 whose
+positions require separate evidence.
 [Central Park Conservancy](https://www.centralparknyc.org/locations/glade-arch) ·
 [Greensward Foundation and Municipal Archives drawings](https://www.echonyc.com/~parks/books/bridges21.html)
 
