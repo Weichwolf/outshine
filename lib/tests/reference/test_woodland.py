@@ -11,6 +11,8 @@ from outshine.vegetation.borneo_trees import BORNEO_TREE
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.montane_trees import conifer_sites, needle_sprays
 from outshine.vegetation.plants.picea.abies import spruce_plan
+from outshine.vegetation.plants.polylepis import reticulata
+from outshine.vegetation.regional_canopy import crown_template
 from outshine.vegetation.woodland import (
     avenue_plan,
     crown_leaf_frames,
@@ -72,6 +74,22 @@ class WoodlandTest(unittest.TestCase):
             triangle_counts.append(len(faces))
         np.testing.assert_allclose(areas[1:], areas[0], rtol=0.025)
         self.assertLess(triangle_counts[-1], triangle_counts[0] / 8)
+
+    def test_polylepis_compound_foliage_preserves_area_and_crown_in_distance(self):
+        plan = stand_plan(reticulata.SPECIES, 0)
+        detailed = geometry(plan, 1, has_stem=False, species=reticulata.SPECIES)
+        grouped = geometry(plan, 16, has_stem=False, species=reticulata.SPECIES)
+        regional, _ = crown_template(reticulata.SPECIES, 0)
+        near = tuple(map(np.asarray, detailed[reticulata.FOLIAGE]))
+        area = leaf_area_centre(*near)[0]
+        for mesh in (grouped[reticulata.FOLIAGE], regional):
+            points, faces = map(np.asarray, mesh)
+            np.testing.assert_allclose(leaf_area_centre(points, faces)[0], area, rtol=0.035)
+            self.assertGreater(points[:, 2].max(), 0.94 * near[0][:, 2].max())
+            self.assertLess(len(faces), len(near[1]) / 16)
+        first_fork = plan.axis((0,))
+        self.assertLess(first_fork.origin[2], 0.26 * plan.axis(()).length)
+        self.assertGreater(plan.radii((0,))[0], 0.042)
 
     def test_conifer_selection_uses_local_elevation_and_mapped_leaf_type(self):
         xy = np.column_stack((np.arange(6), np.zeros(6)))
@@ -325,6 +343,7 @@ class WoodlandTest(unittest.TestCase):
             ("beech", stand_plan("beech", 0)),
             ("chestnut", avenue_plan(0)),
             ("chestnut", avenue_plan(1)),
+            (reticulata.SPECIES, stand_plan(reticulata.SPECIES, 0)),
         ):
             with self.subTest(species=species, seed=plan.seed):
                 oak = species == "oak"

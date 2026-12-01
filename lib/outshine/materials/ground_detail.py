@@ -103,6 +103,7 @@ from outshine.terrain.volcanic import (
 )
 from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
+from outshine.vegetation.plants.polylepis import reticulata
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import (
     CARBONATE_REEF_BED,
@@ -184,6 +185,7 @@ DETAIL_SCALES = {
     "eucalypt pale bark": (1.81, 11.6, 0.014),
     "mangrove bark": (1.21, 12.7, 0.011),
     "mountain birch bark": (1.67, 13.3, 0.014),
+    reticulata.BARK: (0.64, 2.77, 0.009),
     "birch forest floor": (2.73, 29.5, 0.023),
     "birch forest footpath": (3.10, 28.3, 0.018),
     "sonoran gravelly soil": (3.06, 32.7, 0.024),
@@ -366,6 +368,7 @@ SURFACE_DETAIL = {
     "red mangrove bark": "mangrove bark",
     "black mangrove bark": "mangrove bark",
     "mountain birch bark": "mountain birch bark",
+    reticulata.BARK: reticulata.BARK,
     "umbrella thorn bark": "umbrella thorn bark",
     BARK: BARK,
     HEARTWOOD: BARK,
@@ -1016,6 +1019,7 @@ def ground_detail(name):
         VERGE_STONE,
         CLAST_COVER,
         MOSS_MAT,
+        reticulata.BARK,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1288,6 +1292,16 @@ def ground_detail(name):
         roughness = 0.88 + 0.045 * fine + 0.06 * seam
         height = 0.0011 * grain - 0.0038 * seam + 0.0014 * salt
         macro = 0.5 + 0.14 * noise(rng, 26)
+    elif name == reticulata.BARK:
+        sheet = noise(rng, (3.7, 18.0)) + 0.36 * noise(rng, (8, 24))
+        exposed = np.tanh(0.88 * noise(rng, (13, 7)) + 0.32 * patches)
+        curl = np.exp(-((sheet + 0.26 * grain) / 0.24) ** 2)
+        curl *= np.clip(0.47 + 0.36 * noise(rng, (5, 18)), 0, 1)
+        torn = np.clip(-noise(rng, (2.4, 4.4)) - 0.48, 0, 1.25)
+        tint = 0.88 + 0.28 * exposed + 0.30 * curl - 0.24 * torn + 0.05 * fine
+        roughness = 0.86 + 0.068 * curl - 0.037 * exposed
+        height = 0.0031 * curl - 0.0016 * torn + 0.00063 * grain
+        macro = 0.49 + 0.20 * exposed
     elif name == "mountain birch bark":
         lenticels = np.clip((noise(rng, (2.2, 18)) - 1.12) * 1.45, 0, 1)
         scars = np.clip((noise(rng, (12, 23)) - 0.53) * 1.18, 0, 1)

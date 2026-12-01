@@ -32,6 +32,7 @@ from outshine.vegetation.plants.juniperus.virginiana import (
     redcedar_sprays,
 )
 from outshine.vegetation.plants.picea.abies import spruce_plan
+from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.woodland_fork import joined_wood
 from outshine.vegetation.woodland_leaves import (
     chestnut_blades,
@@ -53,6 +54,7 @@ from outshine.world.mesh import Meshes, terrain_grid, terrain_height
 
 COARSE_LEAF_STEP = 16
 DISTANT_LEAF_STEP = 32
+COMPOUND_LEAVES = {"chestnut": chestnut_leaf, reticulata.SPECIES: reticulata.pinnate_leaf}
 
 
 def foliage_step(width_px, *, compound):
@@ -70,6 +72,8 @@ def foliage_step(width_px, *, compound):
 def stand_plan(species, form):
     if species == BORNEO_TREE:
         return borneo_plan(form)
+    if species == reticulata.SPECIES:
+        return reticulata.plan(form)
     data = files("outshine.vegetation").joinpath("data", f"stand-{species}.json")
     base = PlantPlan.from_recipe(json.loads(data.read_text()))
     stem, limbs, twigs = base.levels
@@ -308,11 +312,13 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
         meshes.add(f"{species} foliage", lean_tree(plan, vertices, oak=False), faces)
         return meshes
     variants = rows["leaf_variants"]
-    chestnut = species == "chestnut"
+    compound = COMPOUND_LEAVES.get(species)
+    is_polylepis = species == reticulata.SPECIES
+    foliage = reticulata.FOLIAGE if is_polylepis else "foliage"
     centres = None
-    if chestnut:
+    if compound is not None:
         full_leaves = [
-            chestnut_leaf(blade, variant, 3)
+            compound(blade, variant, 2 if is_polylepis else 3)
             for variant, blade in enumerate(plan.blades)
         ]
         properties = [leaf_area_centre(**part) for part in full_leaves]
@@ -332,7 +338,7 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
             ),
             centres=centres,
         )
-        meshes.add("foliage", lean_tree(plan, vertices, oak=oak), faces)
+        meshes.add(foliage, lean_tree(plan, vertices, oak=oak), faces)
         return meshes
 
     selected, size, origins = represented_leaves(rows, areas, step)
@@ -341,11 +347,13 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
         where = variants[selected] == variant
         if not where.any():
             continue
-        if chestnut:
+        if is_polylepis and step > 1:
+            part = replace(blade, petiole=0).mesh(2)
+        elif compound is not None:
             part = (
                 full_leaves[variant]
                 if step == 1
-                else chestnut_leaf(replace(blade, petiole=0), variant, 2)
+                else compound(replace(blade, petiole=0), variant, 2)
             )
         else:
             part = blade.mesh(4 if step == 1 else 2)
@@ -355,7 +363,7 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
         if step > 1:
             coarse_area, coarse_centre = leaf_area_centre(local, part["faces"])
             leaf_scale = leaf_scale * np.sqrt(areas[variant] / coarse_area)
-            if chestnut:
+            if compound is not None:
                 local = local - coarse_centre
                 placement = placement + frames[where] @ centres[variant]
         verts = (
@@ -367,7 +375,7 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
             + (len(part["vertices"]) * np.arange(len(verts)))[:, None, None]
         )
         meshes.add(
-            "foliage",
+            foliage,
             lean_tree(plan, verts.reshape(-1, 3), oak=oak),
             faces.reshape(-1, 3),
         )
@@ -414,6 +422,7 @@ def tree_batches(
     exclude=None,
     redcedar=None,
     borneo=None,
+    polylepis=None,
     skylight=False,
     woodland_prior=None,
 ):
@@ -424,7 +433,7 @@ def tree_batches(
         canopy = np.empty(0, dtype=bool)
     else:
         positions, marks, canopy = woodland_sites(
-            source, domain, np.zeros(2), radius, seed, mature=mature
+            source, domain, np.zeros(2), radius, seed, mature=mature, polylepis=polylepis
         )
     if riverside is not None:
         sites, values = riverside
@@ -480,6 +489,11 @@ def tree_batches(
         else np.zeros(stand_count, dtype=bool)
     )
     tropical_forms = borneo_forms(marks[:stand_count, 0], canopy)
+    andean = (
+        polylepis(positions[:stand_count])
+        if polylepis is not None
+        else np.zeros(stand_count, dtype=bool)
+    )
     distances = (
         shapely.distance(shapely.points(positions), eye_route)
         if eye_route is not None
@@ -491,6 +505,8 @@ def tree_batches(
         managed = index >= stand_count
         if managed:
             species = "chestnut"
+        elif andean[index]:
+            species = reticulata.SPECIES
         elif tropical[index]:
             species = BORNEO_TREE
         elif cedars[index]:
@@ -521,6 +537,8 @@ def tree_batches(
             if conifer
             else plan.blades[0].width
         )
+        if species == reticulata.SPECIES:
+            width = reticulata.LEAFLET_WIDTH_M
         width_px = width * scale * focal_pixels / max(1, distance)
         group = foliage_step(width_px, compound=species == "chestnut")
         angle = rotation * 2 * np.pi
@@ -550,7 +568,7 @@ def tree_batches(
                     stem, scaffolds[scaffold], position, angle, scale, plan.radii(())[0]
                 )
             stems.add(f"{species} bark", *wood)
-            if sampler is not None and species in ("oak", "beech") and canopy[index]:
+            if sampler is not None and species in ("oak", "beech", reticulata.SPECIES) and canopy[index]:
                 for root in lateral_roots(
                     stem,
                     xy,
@@ -573,7 +591,9 @@ def tree_batches(
         )
         if skylight and group < COARSE_LEAF_STEP:
             name = (
-                f"{species} foliage" if species in ("spruce", REDCEDAR) else "foliage"
+                f"{species} foliage"
+                if species in ("spruce", REDCEDAR, reticulata.SPECIES)
+                else "foliage"
             )
             key = species, form
             if key not in grouped_foliage:

@@ -245,6 +245,7 @@ from outshine.vegetation.open_cover import (
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.macrocystis._detail import KelpDetail
+from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.sequoia.sempervirens import RADIUS as REDWOOD_RADIUS
 from outshine.vegetation.plants.sequoia.sempervirens import REDWOOD_TAXON
 from outshine.vegetation.plants.taxodium.distichum import POND_CYPRESS_TAXON_ID
@@ -1068,6 +1069,11 @@ class ReferenceScene:
         self.paramo_grassland = paramo.available(
             self.open_cover, ground_centre, paramo.GEOMETRY_REACH_M
         )
+        self.polylepis = (
+            self.polylepis_evidence
+            if paramo.available(self.open_cover, ground_centre, 250, taxon=reticulata.TAXON_ID)
+            else None
+        )
         self.paramo_woodland = "forest floor" in self.local and paramo.available(
             self.open_cover,
             ground_centre,
@@ -1529,6 +1535,7 @@ class ReferenceScene:
             crown_sites=crown_sites,
             redcedar=self.redcedar,
             borneo=self.borneo_forest,
+            polylepis=self.polylepis,
             seed=self.canopy_seed,
             local_shore=self.local.shore.protection,
             local_terrain=self.local.terrain_lattice,
@@ -2221,6 +2228,7 @@ class ReferenceScene:
             eucalypt_atlas=self.eucalypt_atlas,
             woodland_prior=self.woodland_prior,
             wood_pasture_atlas=self.wood_pasture_atlas,
+            polylepis=self.polylepis,
         )
 
     def redwood_evidence(self, xy):
@@ -2478,6 +2486,9 @@ class ReferenceScene:
             )
             > 0
         )
+
+    def polylepis_evidence(self, xy):
+        return paramo.woodland_habitat(self.open_cover, xy, taxon=reticulata.TAXON_ID) > 0.15
 
     @cached_property
     def paramo_floor_moss(self):
@@ -2776,6 +2787,7 @@ class ReferenceScene:
             exclude=self.tree_exclusion,
             redcedar=self.redcedar,
             borneo=self.borneo_forest,
+            polylepis=self.polylepis,
             skylight=skylight,
             woodland_prior=self.woodland_prior,
         )

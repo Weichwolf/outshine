@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.vegetation.plant_sites import tile_sites
 from outshine.vegetation.woodland import habitat
 from outshine.vegetation.woodland_prior import atlas_woodland, unmapped_woodland
 from outshine.vegetation.woodland_sites import spaced_sites, woodland_sites
@@ -11,6 +12,27 @@ from shapely.affinity import translate
 
 
 class WoodlandSitesTest(unittest.TestCase):
+    def test_dense_site_query_keeps_mapped_woodland_within_the_tile_budget(self):
+        source = SimpleNamespace(
+            lon=0.01095,
+            lat=-0.01095,
+            metres=np.array([111319.49, 111132.0]),
+            receipts=({"kind": "vector", "tile": (14, 8192, 8192)},),
+        )
+        wood = shapely.box(-31, -29, 45, 41)
+        options = {"density": 0.20, "cell_size": 16}
+        selected = list(
+            tile_sites(source, np.zeros(2), 3400, 1729, footprint=wood, **options)
+        )
+        reference = list(tile_sites(source, np.zeros(2), 85, 1729, **options))
+        candidates = np.concatenate([np.column_stack(pair) for pair in reference])
+        expected = candidates[shapely.contains_xy(wood, *candidates[:, :2].T)]
+        actual = np.concatenate([np.column_stack(pair) for pair in selected])
+        self.assertGreater(len(actual), 500)
+        np.testing.assert_array_equal(
+            actual[np.argsort(actual[:, 0])], expected[np.argsort(expected[:, 0])]
+        )
+
     def test_atlas_woodland_preserves_gaps_across_overlapping_windows(self):
         metres = np.full(2, 120_000.0)
 
