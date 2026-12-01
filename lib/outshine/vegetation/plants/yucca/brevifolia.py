@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.woody_axis import woody_axis
 
 from ._rosettes import GOLDEN_ANGLE, JOSHUA_BARK, rosette, unit
@@ -10,6 +11,14 @@ JOSHUA_TAXON = "outshine:taxon:wcvp:291788"
 
 
 JOSHUA_PROFILE = "western-joshua-tree-1"
+
+MATERIALS = {
+    "joshua tree bark": PlantMaterial(
+        (0.144, 0.116, 0.086), 0.92,
+        detail="umbrella thorn bark",
+    ),
+    "joshua tree leaves": PlantMaterial((0.18, 0.219, 0.087), 0.75, transmission=0.16),
+}
 
 
 def grow_branch(meshes, start, heading, reach, rise, girth, forks, rng, detailed):

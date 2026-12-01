@@ -6,6 +6,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.plants._pinnate_palm import (
     STIPE_BURIAL_M,
     pinnate_frond,
@@ -19,6 +20,17 @@ SCARS = "kentia palm leaf scars"
 RACHIS = "kentia palm rachis"
 PINNAE = "kentia palm pinnae"
 VARIANTS = 4
+
+MATERIALS = {
+    STIPE: PlantMaterial((0.218, 0.216, 0.175), 0.82),
+    SCARS: PlantMaterial((0.276, 0.273, 0.221), 0.79),
+    RACHIS: PlantMaterial((0.241, 0.295, 0.119), 0.69),
+    PINNAE: PlantMaterial(
+        (0.108, 0.231, 0.054), 0.53,
+        transmission=0.2,
+        backface=(0.163, 0.277, 0.093),
+    ),
+}
 
 
 @cache

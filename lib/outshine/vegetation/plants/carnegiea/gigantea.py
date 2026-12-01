@@ -5,6 +5,7 @@ from functools import cache
 import numpy as np
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.tube_topology import close_rings
 
 SAGUARO_TAXON = "outshine:taxon:wcvp:2701125"
@@ -14,6 +15,11 @@ SPINES = "saguaro areoles"
 HEIGHT = (1.14, 3.12, 5.12, 7.15)
 VARIANTS = 5
 ARM_COUNTS = ((0, 0, 0, 0, 0), (0, 0, 0, 0, 0), (0, 1, 2, 1, 2), (1, 2, 3, 2, 4))
+
+MATERIALS = {
+    SKIN: PlantMaterial((0.133, 0.173, 0.06), 0.78),
+    SPINES: PlantMaterial((0.295, 0.246, 0.142), 0.91),
+}
 
 
 def ribbed_shoot(centres, radius, ribs, phase, detailed):

@@ -3,8 +3,10 @@
 from functools import cache
 
 import numpy as np
+from scipy.ndimage import map_coordinates
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.tube_topology import close_rings
@@ -34,6 +36,31 @@ CROWN_REACH = (4.1, 6.0, 8.4, 10.2)
 
 
 MAX_RADIUS_MULTIPLIER = 2.10
+
+
+def _bake_bark(noise, fine, grain, patches):
+    y, x = np.indices(fine.shape, dtype=np.float32)
+    channels = noise((52, 3.2))
+    offsets = 6.4 * noise((41, 13))
+    fibres = map_coordinates(channels, [y, x + offsets], order=1, mode="grid-wrap")
+    ridges = np.tanh(0.86 * fibres + 0.32 * noise((16, 6)))
+    furrows = np.clip(-ridges - 0.19, 0, 1)
+    tint = 0.91 + 0.20 * ridges - 0.22 * furrows + 0.06 * grain
+    roughness = 0.89 + 0.045 * fibres + 0.023 * fine
+    height = 0.026 * ridges - 0.025 * furrows + 0.0018 * fine
+    macro = 0.50 + 0.13 * noise((39, 15))
+    return tint, roughness, height, macro
+
+
+MATERIALS = {
+    REDWOOD_BARK: PlantMaterial(
+        (0.172, 0.084, 0.046), 0.88,
+        detail=REDWOOD_BARK,
+        detail_scale=(2.42, 14.8, 0.088),
+        bake_detail=_bake_bark,
+    ),
+    REDWOOD_FOLIAGE: PlantMaterial((0.046, 0.112, 0.039), 0.77, transmission=0.18),
+}
 
 
 def trunk_centre(form, t):

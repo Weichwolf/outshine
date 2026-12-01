@@ -39,6 +39,14 @@ growth forms live outside species modules. Habitat code imports the taxon ID
 from its species module. `lib/tests/test_species_catalog.py` checks recipe paths
 and taxon IDs.
 
+I keep species-specific appearance in the species module's `MATERIALS` records.
+Long detail recipes may live in a private module alongside the species. A
+genuinely shared genus recipe may live in a private module in that genus.
+Register records in `vegetation/plant_materials.py` and keep surface IDs
+stable. The shared `materials/` package owns the common description, detail
+generation and rendering inputs. Generic litter, moss cover and substrate
+blends belong to the habitat and ground recipes.
+
 I use physically based rendering. The A18 Pro with 8 GB of unified memory is
 the development and acceptance device. I allocate its budget to image quality,
 smooth motion and complete scenes. I compare profiles on the same device under

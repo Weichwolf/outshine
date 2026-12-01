@@ -4,6 +4,7 @@ from functools import cache
 
 import numpy as np
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.plants._low_shrubs import coarse_blade
 from outshine.vegetation.woodland_leaves import leaf_area_centre
@@ -11,6 +12,10 @@ from outshine.vegetation.woodland_shrubs import shrub_mesh
 
 TAXON_ID = "outshine:taxon:wcvp:2372754"
 FOLIAGE = "Maireana pyramidata foliage"
+
+MATERIALS = {
+    FOLIAGE: PlantMaterial((0.154, 0.197, 0.168), 0.89, transmission=0.12),
+}
 
 
 def bluebush_plan(variant):

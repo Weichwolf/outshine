@@ -5,6 +5,7 @@ from functools import cache
 import numpy as np
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.tube_topology import close_rings
 from outshine.vegetation.woody_axis import woody_axis
 
@@ -21,6 +22,15 @@ CROWN_RESERVATION_M = (3.70, 5.00, 6.86, 8.96)
 DWARF_HEIGHTS = (1.65, 2.33, 2.89, 3.53)
 DWARF_STEM_RADII = (0.024, 0.029, 0.038, 0.044)
 DWARF_RESERVATION_M = (1.08, 1.22, 1.85, 2.23)
+
+MATERIALS = {
+    BARK: PlantMaterial(
+        (0.157, 0.142, 0.128), 0.92,
+        detail="eucalypt fibrous bark",
+        relief=0.38,
+    ),
+    FOLIAGE: PlantMaterial((0.118, 0.202, 0.056), 0.72, transmission=0.19, detail="leaf"),
+}
 
 
 def foliage_in_season(month):

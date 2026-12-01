@@ -6,6 +6,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.woodland_leaves import crown_sector_hulls
@@ -27,6 +28,28 @@ BIRCH_HEIGHT = (3.45, 4.35, 5.05, 5.85)
 
 
 LEADERS = (3, 4, 5, 4)
+
+
+def _bake_bark(noise, fine, grain, patches):
+    lenticels = np.clip((noise((2.2, 18)) - 1.12) * 1.45, 0, 1)
+    scars = np.clip((noise((12, 23)) - 0.53) * 1.18, 0, 1)
+    blotches = np.clip((noise((47, 63)) - 0.2) * 0.89, 0, 1)
+    tint = 0.96 + 0.087 * grain - 0.42 * lenticels - 0.51 * scars - 0.41 * blotches
+    roughness = 0.82 + 0.085 * scars + 0.045 * fine
+    height = 0.0012 * grain - 0.0018 * lenticels - 0.0046 * scars
+    macro = 0.5 + 0.17 * noise(12)
+    return tint, roughness, height, macro
+
+
+MATERIALS = {
+    BIRCH_BARK: PlantMaterial(
+        (0.435, 0.407, 0.352), 0.93,
+        detail=BIRCH_BARK,
+        detail_scale=(1.67, 13.3, 0.014),
+        bake_detail=_bake_bark,
+    ),
+    BIRCH_LEAVES: PlantMaterial((0.1, 0.221, 0.047), 0.58, transmission=0.29),
+}
 
 
 def birch_leader(form, index, length, radius, bend, detailed):

@@ -6,6 +6,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.blade_surface import Blade
 from outshine.vegetation.curve_frame import arc_frame
@@ -14,6 +15,20 @@ TAXON_ID = "outshine:taxon:wcvp:3176084"
 RACHIS = "kiokio rachis"
 STERILE = "kiokio sterile pinnae"
 FERTILE = "kiokio fertile pinnae"
+
+MATERIALS = {
+    RACHIS: PlantMaterial((0.234, 0.099, 0.081), 0.79),
+    STERILE: PlantMaterial(
+        (0.082, 0.222, 0.038), 0.59,
+        transmission=0.3,
+        backface=(0.119, 0.243, 0.065),
+    ),
+    FERTILE: PlantMaterial(
+        (0.124, 0.189, 0.045), 0.72,
+        transmission=0.17,
+        backface=(0.183, 0.099, 0.052),
+    ),
+}
 
 
 @cache

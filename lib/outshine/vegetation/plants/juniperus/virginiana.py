@@ -1,5 +1,6 @@
 """Compact evergreen crowns of Juniperus virginiana."""
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import (
     AxisLevel,
     Needle,
@@ -13,6 +14,16 @@ REDCEDAR = "eastern redcedar"
 REDCEDAR_HEIGHTS = (3.3, 5.4)
 REDCEDAR_SPRAY_WIDTH_M = 0.148
 REDCEDAR_TAXON = "outshine:taxon:wcvp:377287"
+
+MATERIALS = {
+    f"{REDCEDAR} bark": PlantMaterial(
+        (0.132, 0.085, 0.064), 0.91,
+        detail="redwood bark",
+        relief=0.32,
+    ),
+    f"{REDCEDAR} foliage": PlantMaterial((0.063, 0.117, 0.032), 0.64, transmission=0.15),
+    f"{REDCEDAR} crown": PlantMaterial((0.055, 0.088, 0.027), 0.84, detail="crown sprays"),
+}
 
 
 def redcedar_plan(form):

@@ -5,11 +5,17 @@ from functools import cache
 import numpy as np
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 
 TAXON_ID = "outshine:taxon:wcvp:463172"
 FRESH = "pingao leaves"
 DRY = "pingao golden leaves"
+
+MATERIALS = {
+    FRESH: PlantMaterial((0.315, 0.312, 0.079), 0.84, transmission=0.29),
+    DRY: PlantMaterial((0.529, 0.268, 0.052), 0.88, transmission=0.19),
+}
 
 
 @cache

@@ -2,8 +2,10 @@
 
 import numpy as np
 import shapely
+from scipy.ndimage import map_coordinates
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.bole_epiphytes import hanging_colonies
 from outshine.vegetation.bryophytes import BARK_MOSS, bole_moss
@@ -17,6 +19,32 @@ PROFILE = "Fitzroya cupressoides"
 BARK = "Fitzroya bark"
 FOLIAGE = "Fitzroya foliage"
 BREAST_HEIGHT_M = 1.3
+
+
+def _bake_bark(noise, fine, grain, patches):
+    y, x = np.indices(fine.shape, dtype=np.float32)
+    fibres = noise((28, 1.25))
+    curl = 1.08 * noise((42, 9)) + 0.42 * noise((16, 5))
+    strands = map_coordinates(fibres, [y, x + curl], order=1, mode="grid-wrap")
+    plates = np.tanh(0.72 * noise((47, 5)) + 0.19 * strands)
+    splits = np.clip(-0.76 * strands - 0.28 * plates - 0.56, 0, 1)
+    torn = np.clip(0.68 * strands + 0.38 * noise((22, 3.4)) - 0.60, 0, 1)
+    tint = 0.87 + 0.20 * plates + 0.69 * torn - 0.52 * splits + 0.07 * grain
+    roughness = 0.89 + 0.051 * splits - 0.036 * torn + 0.03 * plates
+    height = 0.0058 * plates + 0.0056 * torn - 0.0103 * splits + 0.0008 * fine
+    macro = 0.49 + 0.24 * patches
+    return tint, roughness, height, macro
+
+
+MATERIALS = {
+    BARK: PlantMaterial(
+        (0.204, 0.093, 0.046), 0.91,
+        detail=BARK,
+        detail_scale=(8.5, 37.0, 0.04),
+        bake_detail=_bake_bark,
+    ),
+    FOLIAGE: PlantMaterial((0.061, 0.128, 0.045), 0.72, transmission=0.17),
+}
 
 
 def stem_centre(z, height):

@@ -4,11 +4,18 @@ from functools import cache
 
 import numpy as np
 
+from outshine.materials.plant import PlantMaterial
+
 TAXON_ID = "outshine:taxon:wcvp:537366"
 GREEN_BLADES = "cinnagrostis blades"
 DRY_BLADES = "cinnagrostis straw"
 GREEN_RGB = (0.172, 0.206, 0.080)
 DRY_RGB = (0.315, 0.241, 0.114)
+
+MATERIALS = {
+    GREEN_BLADES: PlantMaterial(GREEN_RGB, 0.84, transmission=0.3),
+    DRY_BLADES: PlantMaterial(DRY_RGB, 0.91, transmission=0.18),
+}
 
 
 @cache

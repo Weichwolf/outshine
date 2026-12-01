@@ -1,5 +1,6 @@
 """Coastal growth forms of Avicennia germinans."""
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.plants._mangrove import MangroveForm
 
 TAXON_ID = "outshine:taxon:wcvp:18443"
@@ -27,3 +28,8 @@ FORMS = (
         prop_roots=False,
     ),
 )
+
+MATERIALS = {
+    BARK: PlantMaterial((0.087, 0.074, 0.062), 0.91, detail="mangrove bark"),
+    FOLIAGE: PlantMaterial((0.097, 0.166, 0.057), 0.56, transmission=0.22),
+}

@@ -6,6 +6,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.blade_surface import Blade
 from outshine.vegetation.curve_frame import arc_frame
@@ -15,6 +16,21 @@ STOCK = "Blechnum loxense scaly stock"
 RACHIS = "Blechnum loxense rachis"
 STERILE = "Blechnum loxense sterile pinnae"
 FERTILE = "Blechnum loxense fertile pinnae"
+
+MATERIALS = {
+    STOCK: PlantMaterial((0.071, 0.039, 0.022), 0.95),
+    RACHIS: PlantMaterial((0.173, 0.063, 0.029), 0.84),
+    STERILE: PlantMaterial(
+        (0.054, 0.167, 0.031), 0.66,
+        transmission=0.26,
+        backface=(0.108, 0.197, 0.048),
+    ),
+    FERTILE: PlantMaterial(
+        (0.094, 0.161, 0.041), 0.74,
+        transmission=0.14,
+        backface=(0.154, 0.087, 0.036),
+    ),
+}
 
 
 @cache

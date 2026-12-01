@@ -2,10 +2,15 @@
 
 from functools import cache
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.plants._low_shrubs import shrub_product
 
 TAXON_ID = "outshine:taxon:wcvp:3258308"
+
+MATERIALS = {
+    "skunkbush leaves": PlantMaterial((0.122, 0.195, 0.073), 0.76, transmission=0.23),
+}
 
 
 @cache

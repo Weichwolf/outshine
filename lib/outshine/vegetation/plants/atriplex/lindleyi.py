@@ -2,11 +2,16 @@
 
 from functools import cache
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.plants._low_shrubs import shrub_product
 
 TAXON_ID = "outshine:taxon:wcvp:2665452"
 FOLIAGE = "Atriplex lindleyi foliage"
+
+MATERIALS = {
+    FOLIAGE: PlantMaterial((0.168, 0.235, 0.12), 0.85, transmission=0.22),
+}
 
 
 @cache

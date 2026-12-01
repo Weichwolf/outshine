@@ -3,11 +3,17 @@
 import numpy as np
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.curve_frame import arc_frame
 
 TAXON_ID = "outshine:taxon:wcvp:308468"
 MATERIAL = "posidonia"
 OLD_LEAF = "posidonia old leaf"
+
+MATERIALS = {
+    MATERIAL: PlantMaterial((0.064, 0.139, 0.027), 0.62, transmission=0.3),
+    OLD_LEAF: PlantMaterial((0.138, 0.168, 0.047), 0.73, transmission=0.23),
+}
 
 
 def strap(length, width, bend, roll, cup):

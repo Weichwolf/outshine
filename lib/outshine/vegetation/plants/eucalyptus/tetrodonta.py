@@ -1,5 +1,7 @@
 """Growth forms of Eucalyptus tetrodonta."""
 
+from outshine.materials.plant import PlantMaterial
+
 from ._crown import CrownForm
 
 TAXON_ID = "outshine:taxon:wcvp:74033"
@@ -31,3 +33,11 @@ FORMS = (
         foliage="stringybark leaves",
     ),
 )
+
+MATERIALS = {
+    "stringybark leaves": PlantMaterial(
+        (0.124, 0.192, 0.071), 0.79,
+        transmission=0.25,
+        detail="leaf",
+    ),
+}

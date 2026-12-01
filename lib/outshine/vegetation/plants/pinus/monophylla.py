@@ -5,6 +5,7 @@ from functools import cache
 import numpy as np
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.needle_pattern import NeedlePattern
 from outshine.vegetation.plant_levels import GOLDEN_ANGLE
 from outshine.vegetation.woody_axis import woody_axis
@@ -26,6 +27,11 @@ NEEDLE_PATTERN = NeedlePattern(
 )
 NEEDLE_LENGTH_M = 0.030
 NEEDLE_RADIUS_M = 0.00084
+
+MATERIALS = {
+    BARK: PlantMaterial((0.126, 0.101, 0.076), 0.93, detail="spruce bark"),
+    FOLIAGE: PlantMaterial((0.098, 0.144, 0.06), 0.76, transmission=0.16),
+}
 
 
 def shoot_crown(curve, heading, extent, rng, shoots):

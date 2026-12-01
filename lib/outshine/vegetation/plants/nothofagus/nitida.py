@@ -4,6 +4,7 @@ from functools import cache
 
 import numpy as np
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 
 TAXON_ID = "outshine:taxon:wcvp:135781"
@@ -14,6 +15,51 @@ FOLIAGE = f"{SPECIES} foliage"
 CONAF_UNITS = ("CONAF-R14:0402011205", "CONAF-R14:0402021205", "CONAF-R14:0402031205")
 HEIGHTS_M = (8.2, 14.3, 20.2, 27.5)
 CROWN_WIDTHS_M = (3.2, 4.6, 5.5, 7.0)
+
+
+def _bake_bark(noise, fine, grain, patches):
+    plate = np.tanh(0.71 * noise((10, 6)) + 0.32 * patches)
+    seams = noise((19, 4)) + 0.33 * noise((6, 2.8)) + 0.29 * plate
+    breaks = np.clip(0.53 + 0.52 * noise((24, 10)), 0, 1)
+    fissures = np.exp(-((seams / 0.18) ** 2)) * breaks
+    shoulders = np.tanh(3.2 * seams) * (0.29 + 0.71 * breaks)
+    lenticels = np.clip(
+        0.77 * noise((1.1, 5.8)) + 0.38 * noise((2.4, 16)) - 1.23,
+        0,
+        1,
+    ) * (1 - fissures)
+    patina = np.tanh(0.68 * noise((32, 13)) + 0.26 * patches)
+    tint = (
+        0.92 + 0.18 * plate + 0.23 * patina + 0.09 * shoulders
+        - 0.46 * fissures + 0.58 * lenticels
+    )
+    roughness = 0.88 + 0.047 * fissures + 0.034 * patina - 0.035 * lenticels
+    height = (
+        0.0031 * plate + 0.00165 * shoulders - 0.0063 * fissures
+        + 0.00062 * grain + 0.00029 * lenticels
+    )
+    macro = 0.48 + 0.23 * patina
+    return tint, roughness, height, macro
+
+
+MATERIALS = {
+    BARK: PlantMaterial(
+        (0.151, 0.139, 0.129), 0.89,
+        detail=BARK,
+        detail_scale=(1.58, 7.8, 0.022),
+        bake_detail=_bake_bark,
+    ),
+    ROOT: PlantMaterial(
+        (0.15, 0.104, 0.071), 0.94,
+        detail=BARK,
+        relief=0.62,
+    ),
+    FOLIAGE: PlantMaterial(
+        (0.052, 0.143, 0.04), 0.66,
+        transmission=0.23,
+        backface=(0.134, 0.225, 0.095),
+    ),
+}
 
 
 def has_stand_window(cover, centre, reach):
