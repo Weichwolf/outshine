@@ -1067,6 +1067,12 @@ class ReferenceScene:
         self.paramo_grassland = paramo.available(
             self.open_cover, ground_centre, paramo.GEOMETRY_REACH_M
         )
+        self.paramo_woodland = "forest floor" in self.local and paramo.available(
+            self.open_cover,
+            ground_centre,
+            paramo.WOODLAND_FERN.reach,
+            taxon=paramo.WOODLAND_FERN.taxon,
+        )
         if self.paramo_grassland and "ground" in self.local:
             self.local["ground"] = paramo.ground_relief(
                 self.open_cover, self.local, ground_centre, self.canopy_seed
@@ -2402,6 +2408,7 @@ class ReferenceScene:
             )
             maquis = self.maquis_floor_exclusion if self.maquis else None
             glades_marsh = self.glades_marsh_mask if self.glades_marsh else None
+            paramo_ferns = self.paramo_fern_habitat if self.paramo_woodland else None
             yield from woodland_cover(
                 self.local["forest floor"],
                 self.source,
@@ -2409,6 +2416,7 @@ class ReferenceScene:
                 self.eye,
                 seed,
                 exclude=redwood or birch or summit or maquis or self.borneo_forest or glades_marsh,
+                fern_exclude=paramo_ferns,
             )
             if self.borneo_forest is not None:
                 yield from borneo_understory.understory_batches(
@@ -2459,6 +2467,9 @@ class ReferenceScene:
 
     def glades_marsh_mask(self, xy):
         return surveyed_wetland(self.open_cover, xy, GLADES_MARSH)
+
+    def paramo_fern_habitat(self, xy):
+        return paramo.woodland_fern_habitat(self.open_cover, xy) > 0
 
     @cached_property
     def paramo_tufts(self):
@@ -2663,6 +2674,10 @@ class ReferenceScene:
             yield from kiokio_batches(
                 self.open_cover, self.local, self.water_plan, self.eye[:2], seed
             )
+            if self.paramo_woodland:
+                yield from paramo.woodland_ferns(
+                    self.open_cover, self.local, self.eye[:2], seed
+                )
             yield from steppe_shrubs(self.open_cover, self.local, self.eye[:2], seed)
             yield from craters_woodland(self.open_cover, self.local, self.eye[:2], seed)
             yield from mojave_yuccas(self.open_cover, self.local, self.eye[:2], seed)

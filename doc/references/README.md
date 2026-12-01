@@ -656,6 +656,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Höhe und Verteilung der Mulden bleiben Modellannahmen.
   [Pinos et al.](https://doi.org/10.1659/MRD-JOURNAL-D-16-00004.1)
 
+- **Rippenfarn im Polylepis-Bestand an der Laguna Toreadora**. Herbarbeleg
+  5492 dokumentiert einen terrestrischen *Blechnum loxense* mit rotbrauner
+  Blattspindel. Die Oyacachi-Flora beschreibt ledrige, einfach gefiederte
+  Wedel mit schmalen, eingerollten Fiedern und dichtere Gruppen am
+  Waldrand. Das Rezept nutzt diese Merkmale mit der WCVP-Verbreitung
+  und dem gelösten Waldboden. Die Bestandsdichte vor Ort bleibt eine Annahme.
+  [Herbario Azuay](https://herbario.uazuay.edu.ec/muestras/blechnum-loxense-5492) ·
+  [Romoleroux et al., S. 30](https://repositorio.puce.edu.ec/server/api/core/bitstreams/81d438c7-f5e1-4bf0-9c36-3a3c6cc64b8c/content#page=30) ·
+  [Kew](https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:77186436-1)
+
 - **Wegoberflächen am Übergang vom Páramo zum Polylepis-Wald**. Die
   Fotostrecke zu Toreadora und Lagunas Unidas zeigt dunkle Erde, eingebettete
   kantige Steine und unterschiedlich bewachsene Ränder entlang der Route.

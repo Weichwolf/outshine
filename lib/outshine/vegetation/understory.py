@@ -137,7 +137,7 @@ def woodland_low_cover(mesh, source, domain, eye, seed, *, exclude=None):
         )
 
 
-def woodland_cover(mesh, source, domain, eye, seed, *, exclude=None):
+def woodland_cover(mesh, source, domain, eye, seed, *, exclude=None, fern_exclude=None):
     if domain is None:
         return
     yield from woodland_low_cover(mesh, source, domain, eye, seed, exclude=exclude)
@@ -171,8 +171,11 @@ def woodland_cover(mesh, source, domain, eye, seed, *, exclude=None):
     coverage = np.clip((UNDERSTORY_REACH_M - reach) / 12, 0, 1)
     scales = 0.62 + 0.56 * marks[:, 1]
     angles = 2 * np.pi * marks[:, 0]
+    ferns = marks[:, 2] < coverage * (0.07 + 0.57 * fern_cover)
+    if fern_exclude is not None:
+        ferns[ferns] = ~fern_exclude(xy[ferns])
     for name, group, plant in (
-        ("woodland ferns", marks[:, 2] < coverage * (0.07 + 0.57 * fern_cover), fern),
+        ("woodland ferns", ferns, fern),
         (
             "woodland grasses",
             1 - marks[:, 2] < coverage * (0.55 - 0.32 * fern_cover),

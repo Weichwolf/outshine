@@ -31,6 +31,7 @@ from outshine.vegetation.open_cover import (
     steppe_turf,
 )
 from outshine.vegetation.plant_sites import scatter_mesh
+from outshine.vegetation.plants.blechnum import loxense
 from outshine.vegetation.plants.cinnagrostis import intermedia
 from shapely.geometry import LineString, box
 
@@ -41,6 +42,70 @@ def slope(lower, upper):
 
 
 class RegionalOpenCoverTest(unittest.TestCase):
+    def test_paramo_fern_uses_native_woodland_and_fitted_soil(self):
+        source = SimpleNamespace(
+            lon=0.0,
+            lat=0.0,
+            metres=np.full(2, 100_000.0),
+            datum=3900.0,
+            covered_height=lambda xy: np.zeros(len(xy)),
+            features=[],
+        )
+        atlas = SimpleNamespace(
+            land_cells=lambda lat, lon: (
+                np.where(lon < -5e-5, 30, 10),
+                np.full(len(lat), 593),
+            ),
+            native_mask=lambda lat, lon, taxon: (
+                (lon < 6e-5) & (taxon == loxense.TAXON_ID)
+            ),
+        )
+        exclusion = box(3.5, -1, 4.5, 1)
+        cover = RegionalOpenCover(
+            atlas, source, datetime(2026, 8, 12, tzinfo=UTC), exclusion=exclusion
+        )
+        points = np.column_stack(([-7, -4, 0, 2.5, 4, 7], np.zeros(6)))
+        marks = np.zeros((len(points), 3))
+        surfaces = {"forest floor": slope(-8, 8), "unpaved path": slope(-1, 1)}
+        with patch.object(paramo, "tile_sites", return_value=[(points, marks)]):
+            ((_, _, meshes, placement),) = paramo.woodland_ferns(
+                cover, surfaces, np.zeros(2), 2083
+            )
+        self.assertEqual(set(meshes), {loxense.STOCK, loxense.RACHIS, loxense.STERILE})
+        np.testing.assert_allclose(placement[:, 0], [-4, 2.5])
+        np.testing.assert_allclose(
+            placement[:, 2], placement[:, 0] * 0.12 - paramo.WOODLAND_FERN.burial_m
+        )
+        for mesh in meshes.values():
+            vertices, _ = scatter_mesh(
+                tuple(map(np.asarray, mesh)), placement[:, :3], placement[:, 3], placement[:, 4]
+            )
+            self.assertTrue((abs(vertices[:, 0]) > 1).all())
+            self.assertTrue((vertices[:, 0] < 3.5).all())
+        detailed, _ = loxense.crown(3, True)
+        coarse, _ = loxense.crown(3, False)
+        np.testing.assert_allclose(
+            detailed[loxense.STOCK][0], coarse[loxense.STOCK][0]
+        )
+        self.assertGreater(
+            len(detailed[loxense.STERILE][1]), len(coarse[loxense.STERILE][1])
+        )
+        self.assertIn(loxense.FERTILE, detailed)
+        source.features = [("landcover", box(-12, -12, 12, 12), {"class": "wood"})]
+        mapped_cover = RegionalOpenCover(
+            atlas, source, datetime(2026, 8, 12, tzinfo=UTC)
+        )
+        interior_site = [(np.array([[4.8, 2.0]]), np.array([[0.0, 0.0, 0.2]]))]
+        with (
+            patch.object(paramo, "tile_sites", return_value=interior_site),
+            patch.object(paramo, "patch_density", return_value=np.array([0.5])),
+        ):
+            for upper in (8.0, 5.6):
+                floor = {"forest floor": slope(-8, upper)}
+                self.assertFalse(
+                    tuple(paramo.woodland_ferns(mapped_cover, floor, np.zeros(2), 2083))
+                )
+
     def test_paramo_tussocks_follow_native_grass_and_leave_the_path_clear(self):
         source = SimpleNamespace(
             lon=0.0,
