@@ -147,6 +147,18 @@ ground and low vegetation so the same place keeps its habitat as camera
 distance changes. Place fallback grasses and low shrubs on solved soil
 and keep their full footprints clear of routes, structures and water.
 
+For mapped native wet cliffs on Hawaiʻi, use the Carbon Assessment
+land cover unit classified as native wet shrubland. Apply the same
+canopy opening after retaining independent woodland inventory. Use the
+documented ʻuluhe understory to infer overlapping mats on exposed soil.
+Each plant uses arching fronds with repeated forks and divided narrow
+pinnae. Vary patches in world coordinates and require the full frond
+footprint to clear the fitted paths. The survey class describes the
+habitat at 30 m. Where WorldCover also supports grass or shrub cover,
+fade inferred fern recruitment over at most half of a survey cell.
+Retain the mapped cliff class, the observed regional occurrence and
+the inferred distribution of individual plants as separate evidence.
+
 For open dry ground, interpolate relief strength over geographic atlas
 cells. Desert and xeric shrubland retain the full strength. Dry open
 grasslands and the Eurasian steppe use two thirds. Use the same height

@@ -60,6 +60,7 @@ from outshine.vegetation.atlas import (
 )
 from outshine.vegetation.florida_wetlands import NWI_CYPRESS_SCRUB
 from outshine.vegetation.fynbos import COMMUNITY_PREFIX as SANBI_VEGMAP
+from outshine.vegetation.hawaiian_cliffs import NATIVE_WET_CLIFF
 from outshine.vegetation.plants.howea.forsteriana import TAXON_ID as KENTIA_TAXON
 from outshine.vegetation.plants.quercus import rotundifolia, suber
 from outshine.vegetation.species_catalog import (
@@ -265,6 +266,34 @@ CRMO_OBSERVATIONS = {
     "layer": "CRMO_VegPolys",
     "crs": "EPSG:26912",
     "minimum_unit_ha": 0.5,
+}
+HAWAII_CAH_EXTENT = box(-159.6500, 22.1470, -159.6400, 22.1565)
+HAWAII_CAH_FILE = "hawaii-cah-kalalau-2015.geojson"
+HAWAII_CAH = {
+    "url": (
+        "https://geodata.hawaii.gov/arcgis/rest/services/LandUseLandCover/MapServer/16/query?"
+        + urlencode({
+            "f": "geojson",
+            "where": "1=1",
+            "geometry": "-159.6500,22.1470,-159.6400,22.1565",
+            "geometryType": "esriGeometryEnvelope",
+            "inSR": "4326",
+            "outSR": "4326",
+            "spatialRel": "esriSpatialRelIntersects",
+            "outFields": "objectid,detailed_lc_unit,general_lc_unit,moisture_zone,habitat_status",
+            "orderByFields": "objectid",
+            "geometryPrecision": "8",
+            "returnGeometry": "true",
+        })
+    ),
+    "metadata_url": "https://files.hawaii.gov/dbedt/op/gis/data/lulc_cah_land_cover.html",
+    "doi": "https://doi.org/10.5066/F7DB80B9",
+    "release": "Carbon Assessment of Hawaiʻi Land Cover Map 2015",
+    "attribution": "U.S. Geological Survey and Hawaiʻi Statewide GIS Program",
+    "license": "Public state GIS service. See the linked data-use metadata.",
+    "sha256": "efc1689298f4e0a92d99634da2c46238fb0f60e96b97262da080777986305784",
+    "bounds_wgs84": HAWAII_CAH_EXTENT.bounds,
+    "source_cell_size_m": 30,
 }
 FLORIDA_CLC_EXTENT = box(-81.160, 25.862, -81.144, 25.875)
 FLORIDA_CLC_SERVICE = (
@@ -1298,6 +1327,31 @@ def ontario_peatland_observations(keys, offset):
             "window": path.name,
         },
     }
+
+
+def hawaiian_cliff_observations(cache, keys, fetch, offset):
+    region = shapely.union_all([
+        box(*tile_bounds(key)).intersection(HAWAII_CAH_EXTENT) for key in keys
+    ])
+    if not region.area:
+        return [], [], {}
+    path = pinned_source(cache, HAWAII_CAH_FILE, HAWAII_CAH, fetch)
+    label = "Native wet cliff community"
+    shapes = [
+        (geometry, offset + 1)
+        for geometry, attributes in wetland_features(path, "Hawaiʻi CAH land cover", region)
+        if attributes["detailed_lc_unit"] == label
+    ]
+    if not shapes:
+        return [], [], {}
+    return [{
+        "map_unit": NATIVE_WET_CLIFF,
+        "label": label,
+        "height_class": 0,
+        "density_class": 0,
+        "map_year": 2014,
+        "cover": "scrub",
+    }], shapes, {"hawaii_cah_land_cover": HAWAII_CAH}
 
 
 def florida_wetland_observations(cache, keys, fetch, offset):
@@ -2369,6 +2423,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     observation_records.extend(peatland_records)
     observations.extend(peatland_shapes)
     observation_sources.update(peatland_sources)
+    cliff_records, cliff_shapes, cliff_sources = hawaiian_cliff_observations(
+        cache, keys, fetch, len(observation_records)
+    )
+    observation_records.extend(cliff_records)
+    observations.extend(cliff_shapes)
+    observation_sources.update(cliff_sources)
     geology_records, geology, geology_sources = jotr_geology(cache, keys, fetch)
     kakadu_records, kakadu_shapes, kakadu_sources = kakadu_geology(
         cache, keys, fetch, len(geology_records)

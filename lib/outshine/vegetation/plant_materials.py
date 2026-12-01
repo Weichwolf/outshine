@@ -17,6 +17,7 @@ from outshine.vegetation.plants.cocos import nucifera
 from outshine.vegetation.plants.coleogyne import ramosissima
 from outshine.vegetation.plants.curatella import americana
 from outshine.vegetation.plants.davilla import elliptica
+from outshine.vegetation.plants.dicranopteris import linearis
 from outshine.vegetation.plants.empetrum import nigrum
 from outshine.vegetation.plants.eucalyptus import _crown, miniata, tetrodonta
 from outshine.vegetation.plants.ficinia import spiralis
@@ -69,6 +70,7 @@ def _collect_materials():
         pubescens,
         loxense,
         novae_zelandiae,
+        linearis,
         breviseta,
         gigantea,
         quindiuense,

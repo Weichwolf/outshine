@@ -109,6 +109,17 @@ Code, surface assets and training datasets follow separate decisions.
   [WCVP](https://powo.science.kew.org/about-wcvp) ·
   [SoilGrids](https://docs.isric.org/globaldata/soilgrids/)
 
+- **Feuchte Klippen auf Kauaʻi**. Die Landbedeckungskarte des Carbon
+  Assessment verortet die heimische feuchte Strauchvegetation am Kalalau-Rand
+  im 30-m-Raster. Der Managementplan beschreibt ʻUluhe als Teil der
+  Bodendecke. Die Flora der Hawaiʻi-Inseln liefert die Größenordnungen
+  der schmalen Fiederabschnitte. Die University of Hawaiʻi dokumentiert
+  die wiederholt gegabelten, aus kriechenden Rhizomen wachsenden Wedel.
+  [USGS-Landbedeckung](https://doi.org/10.5066/F7DB80B9) ·
+  [Hawaiʻi DLNR](https://dlnr.hawaii.gov/wildlife/files/2020/05/Appendix-A_Kahuamaa_Management_Plan-3-8-20.pdf#page=15) ·
+  [Smithsonian Flora](https://naturalhistory2.si.edu/botany/hawaiianflora/speciesdescr.cfm?genus=Dicranopteris&species=linearis) ·
+  [University of Hawaiʻi](https://manoa.hawaii.edu/lifesciences/faculty/carr/gleicheni.htm)
+
 - **Küstenwälder im pazifischen Nordwesten**. Das Forstinventar von British
   Columbia erfasst die Artenmischung und Höhe kartierter Bestände. Bei älteren
   Beständen sind die Artenanteile nach Grundfläche bemessen. Die USDA-Profile

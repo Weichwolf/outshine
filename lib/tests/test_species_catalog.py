@@ -57,10 +57,16 @@ class SpeciesCatalogTests(unittest.TestCase):
         self.assertNotIn("Pinus flexilis", old_woodland.aliases)
         saltbushes = {"outshine:taxon:wcvp:2665452", "outshine:taxon:wcvp:2665906"}
         coastal_shrub = {"outshine:taxon:wcvp:2589099"}
+        uluhe = {"outshine:taxon:wcvp:3143186"}
         self.assertEqual(
             set(current.candidate_ids(("NTA",))),
-            set(old.candidate_ids(("NTA",))) | saltbushes | coastal_shrub,
+            set(old.candidate_ids(("NTA",))) | saltbushes | coastal_shrub | uluhe,
         )
+        previous = load_species_catalog(
+            "bafae37bf444016b99700b16f096b394dc0c785b2344c6a91574ff53df99e5b3"
+        )
+        self.assertFalse(uluhe.intersection(previous.records))
+        self.assertTrue(uluhe <= set(current.candidate_ids(("HAW",))))
         self.assertTrue(saltbushes <= set(current.candidate_ids(("NSW",))))
         self.assertIn("outshine:taxon:wcvp:2372754", current.candidate_ids(("NSW",)))
         with self.assertRaisesRegex(ValueError, "matching species catalogue"):
@@ -138,8 +144,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 93)
-        self.assertEqual(len(catalog.aliases), 105)
+        self.assertEqual(len(catalog.records), 94)
+        self.assertEqual(len(catalog.aliases), 106)
         posidonia = catalog.aliases["Posidonia oceanica"]
         self.assertIn(posidonia, catalog.candidate_ids(("COR",)))
         self.assertNotIn(posidonia, catalog.candidate_ids(("FLO",)))
