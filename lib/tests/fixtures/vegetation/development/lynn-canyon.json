@@ -1,0 +1,34 @@
+{
+  "seed": 2083,
+  "utc": "2013-04-02T23:57:26Z",
+  "weather": "overcast",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "lynn-canyon-sources.json",
+  "places": [
+    {
+      "id": "LynnCanyon-Trail",
+      "latitude": 49.3444379802,
+      "longitude": -123.0182182707,
+      "heading_deg": 298.4,
+      "pitch_deg": -7,
+      "support": "unpaved path"
+    },
+    {
+      "id": "LynnCanyon-Stand",
+      "latitude": 49.3445786221,
+      "longitude": -123.0185322925,
+      "heading_deg": 60,
+      "pitch_deg": 0,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "LynnCanyon-Footpath": {
+      "origin": "LynnCanyon-Trail",
+      "station_offsets_m": [0, 7.2],
+      "step_m": 0.45
+    }
+  }
+}

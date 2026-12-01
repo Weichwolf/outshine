@@ -64,6 +64,23 @@ horizon uses the highest available source at each location and pins any
 coarser tiles it needs for gaps. A replay uses the recorded absence and
 retained tile bytes.
 
+Lynn Canyon and Shiratani are contrasting humid forest development sites.
+The Lynn Canyon panorama supports open needle litter and moss at stem bases.
+The Shiratani photographs support moss on cedar roots and granite, with
+open water visible between blocks. The test cameras follow mapped trails.
+The site records give the offsets from the photo geotags and the limits
+of the comparison. Use the dated photographs for cover and relief checks.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site ca-lynn-canyon-coastal-forest --site jp-yakushima-shiratani-ravine \
+  --check-pins lib/tests/fixtures/vegetation/atlas-lynn-shiratani-pins.json \
+  --output build/vegetation-atlas/lynn-shiratani
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site ca-lynn-canyon-coastal-forest --vegetation-site jp-yakushima-shiratani-ravine \
+  --vegetation-atlas build/vegetation-atlas/lynn-shiratani --vegetation-walks --backend glsl
+```
+
 Myllykoski is the boreal conifer development comparison. Both cameras
 use fitted dry trail support above the Kitkajoki. The first is aligned
 with the trail near the geotagged 2010 photo, and the second looks toward

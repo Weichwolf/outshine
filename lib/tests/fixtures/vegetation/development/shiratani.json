@@ -1,0 +1,34 @@
+{
+  "seed": 2083,
+  "utc": "2016-10-17T04:44:00Z",
+  "weather": "overcast",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "shiratani-sources.json",
+  "places": [
+    {
+      "id": "Shiratani-Trail",
+      "latitude": 30.3772593863,
+      "longitude": 130.5736025242,
+      "heading_deg": 50.3,
+      "pitch_deg": -11,
+      "support": "unpaved path"
+    },
+    {
+      "id": "Shiratani-Stand",
+      "latitude": 30.3774207865,
+      "longitude": 130.5738265903,
+      "heading_deg": 325,
+      "pitch_deg": 0,
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "Shiratani-Footpath": {
+      "origin": "Shiratani-Trail",
+      "station_offsets_m": [0, 7.2],
+      "step_m": 0.45
+    }
+  }
+}
