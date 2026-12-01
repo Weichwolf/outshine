@@ -11,6 +11,27 @@ from lib.tests.fixtures.vegetation.build_atlas import alerce_recorded_tree
 
 
 class FitzroyaTest(unittest.TestCase):
+    def test_bark_ridges_retain_geometric_relief_in_the_coarse_bole(self):
+        heights = np.linspace(1.6, 6.0, 45)[:, None]
+        taper = np.ones(len(heights))
+        spans = []
+        for detailed, count in ((True, 224), (False, 64)):
+            angles = np.linspace(-np.pi, np.pi, count, endpoint=False)
+            relief = cupressoides.bark_relief(
+                angles, heights, 2.35, taper, detailed, 1044
+            )
+            low, high = np.percentile(relief, [5, 95])
+            spans.append(high - low)
+            np.testing.assert_allclose(
+                relief,
+                cupressoides.bark_relief(
+                    angles + 2 * np.pi, heights, 2.35, taper, detailed, 1044
+                ),
+            )
+            self.assertGreater(np.std(np.diff(relief, axis=0)), 0.001)
+        self.assertGreater(spans[0], spans[1])
+        self.assertGreater(spans[1], 0.025)
+
     def test_measured_bole_scale_and_slope_contact_at_both_levels(self):
         def grade(xy):
             return xy @ [0.44, 0.51]
