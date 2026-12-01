@@ -17,7 +17,12 @@ from outshine.terrain.ground_surface import (
 
 from .bridge_approach import APPROACH_REACH
 from .bridge_junctions import BridgeJunction, patch_mesh
-from .heights import _gradient_matrix, _gradient_weights
+from .heights import (
+    _gradient_matrix,
+    _gradient_weights,
+    fit_height_adjustment,
+    surface_bends,
+)
 from .road_grades import GRADE_BUDGET, GRADE_LIMITS, SHOULDER_GRADE
 from .route_graph import _attributes
 
@@ -27,6 +32,8 @@ LOCAL_ROAD_CROSSFALL = 0.10
 CONTACT_TOLERANCE_M = 2e-6
 # Micron-snapped mesh boundaries can create these contact slivers.
 CONTACT_AREA_M2 = 1e-7
+SHOULDER_BLEND_REACH_M = 8.0
+PAVEMENT_EDGE_MARGIN_M = 0.10
 
 
 @dataclass(frozen=True)
@@ -388,3 +395,46 @@ def _fit_region(
     if fitted is None:
         return None
     return ground, BridgeJunction(footprint, fitted), grade
+
+
+def smooth_landing_shoulders(mesh, ground, grade, protected):
+    xy, heights = mesh.vertices[:, :2], mesh.vertices[:, 2]
+    correction = heights - ground(xy)
+    points = shapely.points(xy)
+    edited = abs(correction) > 0.02 * LANDING_MESH_SPACING_M
+    if not edited.any():
+        return mesh
+    sites, _ = shapely.STRtree(points[edited]).query_nearest(
+        points, max_distance=SHOULDER_BLEND_REACH_M, all_matches=False
+    )
+    active = np.zeros(len(xy), dtype=bool)
+    active[sites] = True
+    faces = mesh.triangles
+    panels = shapely.polygons(xy[faces])
+    area = shapely.union_all(protected).buffer(PAVEMENT_EDGE_MARGIN_M)
+    shapely.prepare(area)
+    active[faces[shapely.intersects(area, panels)]] = False
+    active[grade.pins] = False
+    free = np.flatnonzero(active)
+    if not len(free):
+        return mesh
+    bend = surface_bends(
+        xy,
+        faces,
+        xy[faces].mean(axis=1),
+        _gradient_weights(xy, faces),
+        weight=(2 * LANDING_MESH_SPACING_M) ** 4,
+    )
+    penalty = bend.T @ bend
+    fitted = fit_height_adjustment(
+        heights,
+        vstack((grade.gradients, -grade.gradients), format="csc"),
+        np.tile(grade.limits, 2),
+        diags(grade.weights, format="csc") + penalty,
+        free,
+        (penalty @ correction)[free],
+        GRADE_BUDGET,
+    )
+    if fitted is None:
+        return mesh
+    return Mesh(np.c_[xy, fitted], faces)

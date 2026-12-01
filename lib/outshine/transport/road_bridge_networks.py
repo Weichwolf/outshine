@@ -29,7 +29,7 @@ from .bridge_lane_layout import bridge_link_paint, network_lane_paint
 from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridges import draw_pier, slab
 from .elevated_rail import TRACK_HALF_WIDTH
-from .heights import _gradient_matrix, _gradient_weights
+from .heights import _gradient_matrix, _gradient_weights, surface_bends
 from .parking_decks import PARKING_SERVICE, parking_bay_lines, parking_deck_layouts
 from .passage_pavement import triangle_weights
 from .pavement_paint import draw_projected_paint
@@ -38,7 +38,7 @@ from .road_bridge_coupling import TERRAIN_BLEND_M, fit_coupled_bridgeheads
 from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL, fit_bridgeheads
 from .road_bridges import APPROACH_SLOPE_SAMPLE_M, BridgeGround, _lower_routes
 from .road_grades import GRADE_LIMITS, carriageway_width, fit_road_grades
-from .road_landing_grades import landing_grade_candidates
+from .road_landing_grades import landing_grade_candidates, smooth_landing_shoulders
 from .road_landing_profiles import fit_landing_profiles
 from .surface import _sorted_boundary, close_surface
 from .viaducts import SLAB_DEPTH
@@ -278,23 +278,7 @@ def _grade_limits(xy, faces, centres, axes, road_limits, anchors, coefficients):
 
 
 def _curvature_cost(xy, faces, centres, coefficients):
-    edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
-    order = np.lexsort(edges.T[::-1])
-    edges = edges[order]
-    shared = np.flatnonzero(np.all(edges[1:] == edges[:-1], axis=1))
-    first, second = order[shared] // 3, order[shared + 1] // 3
-    edge = xy[edges[shared, 1]] - xy[edges[shared, 0]]
-    lengths = np.linalg.norm(edge, axis=1)
-    normal = edge[:, ::-1] * [-1, 1] / lengths[:, None]
-    gradient = _gradient_matrix(faces, coefficients, len(xy))[:, : len(xy)].tocsr()
-    delta = (gradient[2 * first] - gradient[2 * second]).multiply(normal[:, :1])
-    delta += (gradient[2 * first + 1] - gradient[2 * second + 1]).multiply(
-        normal[:, 1:]
-    )
-    dual = np.maximum(0.25, np.linalg.norm(centres[first] - centres[second], axis=1))
-    bend = delta.multiply(
-        np.sqrt(SMOOTHING_LENGTH_M**4 * lengths / dual)[:, None]
-    ).tocsc()
+    bend = surface_bends(xy, faces, centres, coefficients, weight=SMOOTHING_LENGTH_M**4)
     return bend.T @ bend
 
 
@@ -1055,6 +1039,37 @@ def _fit_deck_link_requests(
     return tuple(result), revisions, problems
 
 
+def _finish_landing_patch(ground, fitted, grade, networks, profiles, context):
+    patch = fitted.patch
+    surface = patch.mesh
+    try:
+        adjusted = fit_landing_profiles(
+            surface, grade, profiles, PORTAL_GRADING_REACH_M
+        )
+    except (ValueError, shapely.GEOSException):
+        adjusted = None
+    if adjusted is not None:
+        surface, *decks = adjusted
+        networks = tuple(
+            replace(item, top=top, solid=close_surface(top, SLAB_DEPTH))
+            for item, top in zip(networks, decks, strict=True)
+        )
+    try:
+        protected = [item.footprint for item in networks]
+        for axis, tags in context:
+            width = at_grade_width(tags)
+            if width is not None and axis.dwithin(patch.footprint, width):
+                protected.append(route_area(axis, width))
+        surface = smooth_landing_shoulders(surface, ground.height, grade, protected)
+    except (ValueError, shapely.GEOSException):
+        pass
+    if surface is patch.mesh:
+        return networks, fitted
+    return networks, BridgeGround(
+        fitted.source, ground.vertices, ground.quads, replace(patch, mesh=surface)
+    )
+
+
 def fit_road_deck_landings(
     source,
     decks,
@@ -1080,21 +1095,9 @@ def fit_road_deck_landings(
             source, requests, context, lambda _, ground=fitted: ground, *options
         )
         if len(networks) == len(requests):
-            try:
-                adjusted = fit_landing_profiles(
-                    patch.mesh, grade, profiles, PORTAL_GRADING_REACH_M
-                )
-            except (ValueError, shapely.GEOSException):
-                adjusted = None
-            if adjusted is not None:
-                soil, *decks = adjusted
-                fitted = BridgeGround(
-                    source, ground.vertices, ground.quads, replace(patch, mesh=soil)
-                )
-                networks = tuple(
-                    replace(item, top=top, solid=close_surface(top, SLAB_DEPTH))
-                    for item, top in zip(networks, decks, strict=True)
-                )
+            networks, fitted = _finish_landing_patch(
+                ground, fitted, grade, networks, profiles, context
+            )
             return networks, revisions, fitted
     pavement = defaultdict(list)
     receivers = set()

@@ -329,7 +329,11 @@ ground join, fit deck and apron together. Across the central 6.75 m of the
 7.5 m pavement, the change between adjacent 2 m mean grades drops from
 5.00 to at most 1.20 percentage points on 21 tracks. The 20 interleaved
 checks reach 1.24 percentage points. The 1.20 target is the recipe value.
-The parent-deck joins and the shoulder finish remain open.
+Smooth the terrain correction along the shoulders with the pavement,
+structure contacts and patch boundary pinned. At this crop, the 95th
+percentile of the slope-vector change across affected triangle edges falls
+from 0.243 to 0.206. The parent-deck joins remain open. Pale bands farther up
+the hillside include mapped footways and need a separate material review.
 Carry the edge lines and lane-divider dash phase onto each compatible
 receiving way. Project the markings onto the emitted pavement.
 [Lower road outside the approach](https://www.openstreetmap.org/way/226854604/history/24) ·
