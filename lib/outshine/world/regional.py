@@ -942,8 +942,7 @@ def skyline_meshes(source, receipts, focal, radius):
             )
 
 
-def beyond_region(vertices, faces, tiles):
-    domain = shapely.union_all(tiles)
+def beyond_region(vertices, faces, domain):
     footprint = shapely.polygons(vertices[faces, :2])
     touched = shapely.intersects(footprint, domain)
     border = np.flatnonzero(touched & ~shapely.covered_by(footprint, domain))

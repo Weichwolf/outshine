@@ -345,6 +345,7 @@ from outshine.water.bed_outcrops import (
     OUTCROP_BED_MATERIAL,
 )
 from outshine.water.caustics import sees_caustic_depth, water_caustics
+from outshine.water.ocean_horizon import ocean_horizon
 from outshine.water.optics import (
     optics_profiles,
 )
@@ -1315,7 +1316,16 @@ class SceneView:
                         for surface in self.mediterranean_surfaces(*batch):
                             yield from self.colonized_stone(*surface)
             bounds.append(tile)
-        yield "distant terrain", *beyond_region(self.far, self.faces, bounds)
+        covered = shapely.union_all(bounds)
+        terrain, ocean, extension = ocean_horizon(
+            self.source, self.far, self.faces, self.region.far_elevations,
+            self.water_plan, covered,
+        )
+        yield "distant terrain", *beyond_region(self.far, terrain, covered)
+        if ocean is not None:
+            yield "regional water", *beyond_region(*ocean, covered)
+        if extension is not None:
+            yield "regional water", *extension
         yield from skyline_meshes(self.source, self.skyline, self.focal, 250)
 
     def mediterranean_floor_weights(self, xy):

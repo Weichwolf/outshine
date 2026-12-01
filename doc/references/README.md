@@ -2656,8 +2656,10 @@ Implementierungswissen ersetzen.
   linked to current code and open generation gaps.
   [Outshine generation](procedural/outshine-generation.md)
 - **Medium · Water presentation.** Analytic and Gerstner waves as a baseline.
-  World generation supplies level and geometry.
-  [GPU Gems, Effective Water Simulation from Physical Models](water/game-water-rendering.md)
+  World generation supplies level and geometry. Connected sea-level cells
+  in the terrain tiles support an open-ocean continuation from mapped water.
+  [Water rendering methods](water/game-water-rendering.md) ·
+  [Mapterhorn elevation format](https://mapterhorn.com/data-access/)
 - **Future · NPCs.** Reynolds, GDC 1999. Goal selection, steering and
   locomotion complement navigation and physics.
   [Steering Behaviors for Autonomous Characters](animation/gdc/1999-steering-autonomous-characters.pdf) ·
