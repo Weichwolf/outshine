@@ -5,6 +5,24 @@
   "eye_height_m": 1.65,
   "vertical_fov_deg": 38,
   "source_snapshot": "20260927_080001_pt",
+  "terrain_detail_raster": {
+    "zoom": 17,
+    "feather_m": 45.0,
+    "coverage_feather_m": 2.5,
+    "elevation": {
+      "url": "https://www.gis.gov.sc/portal/sharing/rest/content/items/f1409f441e9f48128a530b300b3594d9/data",
+      "sha256": "3fe927406d9204978bb2c9ad33f57aca57f6612349aaa05f3d436041e650d34c",
+      "format": "calibrated_terrain_cache",
+      "crs": 3857,
+      "cache_zoom": 18,
+      "window": [43960947, 34369326, 1510, 1888],
+      "height_calibration_m": [0.90, 1.25],
+      "smooth_m": 2.4,
+      "low_edge_m": [3.5, 2.2],
+      "vertical_datum": "inferred from the modeled sea level and inland elevation",
+      "source": "Seychelles Centre for GIS, 2011 La Digue DTM display cache, CC BY 4.0"
+    }
+  },
   "water_optics": [
     {
       "water_class": "ocean",

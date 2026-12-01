@@ -1,17 +1,70 @@
 from hashlib import sha256
 from io import BytesIO
+from json import dumps
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
+from zipfile import ZipFile
 
 import numpy as np
 from affine import Affine
 from outshine.sources.contour_elevation import interpolate_contours
 from outshine.sources.raster import pinned_raster_window
+from outshine.sources.terrain_tile_package import display_terrain_window
+from PIL import Image
 from rasterio.io import MemoryFile
 
 
 class TerrainRasterTest(TestCase):
+    def test_calibrated_terrain_cache_retains_opaque_black_and_masks_empty_tiles(self):
+        buffer = BytesIO()
+        pixels = np.zeros((256, 256, 4), dtype=np.uint8)
+        pixels[0, :2] = [[0, 0, 0, 255], [4, 4, 4, 255]]
+        Image.fromarray(pixels).save(buffer, format="PNG")
+        encoded = buffer.getvalue()
+        index = bytearray(64 + 4 * 8)
+        index[80:88] = ((len(encoded) << 40) | len(index)).to_bytes(8, "little")
+        metadata = {
+            "tileInfo": {
+                "rows": 256,
+                "cols": 256,
+                "spatialReference": {"latestWkid": 3857},
+                "origin": {"x": 0, "y": 8192},
+                "lods": [{"level": 18, "resolution": 1.0}],
+            },
+            "storageInfo": {
+                "packetSize": 2,
+                "storageFormat": "esriMapCacheStorageModeCompactV2",
+            },
+        }
+        archive = BytesIO()
+        with ZipFile(archive, "w") as package:
+            package.writestr("root.json", dumps(metadata))
+            package.writestr("tile/L18/R0000C0000.bundle", bytes(index) + encoded)
+        payload = archive.getvalue()
+        recipe = {
+            "url": "https://example.org/terrain.tpkx",
+            "sha256": sha256(payload).hexdigest(),
+            "crs": 3857,
+            "cache_zoom": 18,
+            "window": [0, 255, 2, 2],
+            "height_calibration_m": [1.0, 1.25],
+            "smooth_m": 0.1,
+        }
+        with (
+            TemporaryDirectory() as cache,
+            patch("outshine.sources.tiles.urlopen", return_value=BytesIO(payload)),
+        ):
+            heights, affine, crs = display_terrain_window(recipe, cache)
+            extended, _, _ = display_terrain_window(
+                recipe | {"low_edge_m": [1.0, 2.0]},
+                cache,
+            )
+        self.assertEqual(crs.to_epsg(), 3857)
+        self.assertEqual(affine, Affine(1, 0, 0, 0, -1, 8192 - 255))
+        np.testing.assert_array_equal(heights, [[np.nan, np.nan], [1, 6]])
+        np.testing.assert_array_equal(extended, [[1, np.nan], [1, 6]])
+
     def test_contour_grid_interpolates_inside_coverage_and_masks_wide_gaps(self):
         xy = np.array([[0, 0], [10, 0], [0, -10], [10, -10]])
         values = np.c_[xy, 90 + xy @ [1, 2]]
