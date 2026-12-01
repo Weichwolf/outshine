@@ -127,8 +127,12 @@ def adaptive_relief_cuts(area, centre, bounds, step_m, frame, displacement, proj
     return cuts
 
 
-def refine_surface_relief(
-    mesh,
+def refine_surface_relief(mesh, centre, displacement, **options):
+    return refine_surface_reliefs({None: mesh}, centre, displacement, **options)[None]
+
+
+def refine_surface_reliefs(
+    meshes,
     centre,
     displacement,
     *,
@@ -143,25 +147,29 @@ def refine_surface_relief(
     reference_ground=None,
     adaptive_projection=None,
 ):
-    """Apply a metric displacement while preserving existing support boundaries."""
-    original, faces = np.asarray(mesh[0], dtype=float), np.asarray(mesh[1], dtype=int)
-    if not len(faces):
-        return mesh
-    corners = original[faces, :2]
+    """Share the relief domain and lattice across material meshes on one support."""
     lo, hi = centre - reach_m, centre + reach_m
     limit = shapely.box(*lo, *hi)
     if habitat is not None:
         limit = limit.intersection(habitat)
         if limit.is_empty:
-            return mesh
+            return meshes
         bounds = np.asarray(limit.bounds).reshape(2, 2)
         lo, hi = bounds[0], bounds[1]
-    near = np.all(corners.max(axis=1) >= lo, axis=1) & np.all(
-        corners.min(axis=1) <= hi, axis=1
-    )
-    if not near.any():
-        return mesh
-    support = (original, faces[near]) if reference_ground is None else reference_ground
+    targets = {}
+    for name, mesh in meshes.items():
+        vertices, faces = np.asarray(mesh[0], dtype=float), np.asarray(mesh[1], dtype=int)
+        if not len(faces):
+            continue
+        corners = vertices[faces, :2]
+        near = np.all(corners.max(axis=1) >= lo, axis=1) & np.all(
+            corners.min(axis=1) <= hi, axis=1
+        )
+        if near.any():
+            targets[name] = vertices, faces, near
+    if not targets:
+        return meshes
+    support = relief_support(targets.values()) if reference_ground is None else reference_ground
     # A non-conforming parent edge can leave a sliver far narrower than the
     # sampled relief. It is not a trail or a bank.
     footprint = (
@@ -174,7 +182,7 @@ def refine_surface_relief(
     boundary = footprint.boundary
     area = footprint.buffer(-clearance_m, quad_segs=4).intersection(limit)
     if area.is_empty:
-        return mesh
+        return meshes
     sample = indexed_surface_elevations(support)
 
     bounds = np.stack((lo, hi))
@@ -190,6 +198,23 @@ def refine_surface_relief(
 
         cuts = adaptive_relief_cuts(area, centre, bounds, step_m, frame, measure, adaptive_projection)
 
+    refined = dict(meshes)
+    for name, (vertices, faces, near) in targets.items():
+        result = displace_mesh(vertices, faces, near, area, cuts, displacement, boundary, sample)
+        if result is not None:
+            refined[name] = result
+    return refined
+
+
+def relief_support(targets):
+    if len(targets) == 1:
+        vertices, faces, near = next(iter(targets))
+        return vertices, faces[near]
+    points = np.concatenate([vertices[faces[near]] for vertices, faces, near in targets])
+    return points.reshape(-1, 3), np.arange(points.size // 3).reshape(-1, 3)
+
+
+def displace_mesh(original, faces, near, area, cuts, displacement, boundary, sample):
     vertices, triangles = [original], [faces[~near]]
     size = len(original)
     changed = False
@@ -216,4 +241,4 @@ def refine_surface_relief(
             size += len(points)
     if changed:
         return np.concatenate(vertices), np.concatenate(triangles)
-    return mesh
+    return None

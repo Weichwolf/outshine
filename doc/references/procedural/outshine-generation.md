@@ -170,6 +170,12 @@ the fitted surfaces and their material boundaries. The radial estimate is
 independent of heading. Measure the resulting error in the camera frustum
 and in moving views.
 
+Build one contact footprint, fitted-height sampler and cut lattice for
+the adjoining dry-ground material meshes on the same support. Beach
+ground and sand also share their fitted support, so the contact fade
+follows the surveyed habitat and protected shore edges across both
+materials. Keep the existing material boundaries when applying the cuts.
+
 Refine shallow soft beds before evaluating their optical depth and rock or
 plant attachment. Use mapped sand on reef flats and a smaller sediment
 prior for inferred beds of still lakes and ponds. Infer low rolls from a

@@ -1,8 +1,10 @@
 from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.terrain import surface_relief
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.natural_relief import (
     BEACH_RELIEF,
@@ -11,6 +13,7 @@ from outshine.terrain.natural_relief import (
     dry_relief_prior,
     grade_difference,
     natural_surface_relief,
+    natural_surface_reliefs,
     relief_reaches,
 )
 from outshine.terrain.surface_relief import adaptive_relief_cuts, grid_cuts
@@ -135,18 +138,46 @@ class NaturalReliefTest(TestCase):
         across = (np.vstack((left[0], right[0])), np.vstack((left[1], right[1] + 4)))
         route = plane(4.4, -14, 5.6, 14)
         settings = (self.source, np.zeros(2), 844, 1.65, 2699, DRY_RELIEF)
-        west, east = (
-            indexed_surface_elevations(natural_surface_relief(
-                mesh, *settings, reference_ground=across, reserve=route, field=dry_relief_field,
-            ))
-            for mesh in (left, right)
-        )
+        with patch.object(
+            surface_relief, "adaptive_relief_cuts", wraps=adaptive_relief_cuts,
+        ) as cuts:
+            refined = natural_surface_reliefs(
+                {"sand": left, "grass": right}, *settings,
+                reference_ground=across, reserve=route, field=dry_relief_field,
+            )
+        cuts.assert_called_once()
+        west = indexed_surface_elevations(refined["sand"])
+        east = indexed_surface_elevations(refined["grass"])
         stations = np.linspace(-12, 12, 57)
         seam = np.column_stack((np.zeros_like(stations), stations))
         np.testing.assert_allclose(west(seam), east(seam), atol=1e-7)
         self.assertGreater(np.ptp(west(seam)), 0.09)
         centreline = np.column_stack((np.full_like(stations, 5.0), stations))
         np.testing.assert_allclose(east(centreline), 0.70, atol=1e-7)
+
+    def test_beach_relief_crosses_the_material_seam_and_pins_the_water_contact(self):
+        left = plane(-13, -14, 0, 14)
+        right = plane(0, -14, 13, 14)
+        habitat = shapely.box(-13, -14, 13, 10)
+        protected = plane(-13, -14, 13, -11)
+        outside = plane(60, -14, 72, 14)
+        settings = (self.source, np.zeros(2), 844, 1.65, 2699, BEACH_RELIEF)
+        refined = natural_surface_reliefs(
+            {"ground": left, "sand": right, "outside": outside}, *settings,
+            habitat=habitat, reserve=protected,
+        )
+        self.assertIs(refined["outside"], outside)
+        west = indexed_surface_elevations(refined["ground"])
+        east = indexed_surface_elevations(refined["sand"])
+        seam = np.column_stack((np.zeros(31), np.linspace(-9, 8, 31)))
+        np.testing.assert_allclose(west(seam), east(seam), atol=1e-7)
+        self.assertGreater(np.ptp(west(seam)), 0.09)
+
+        x = np.linspace(0, 12, 25)
+        for edge in (-11, 10):
+            np.testing.assert_allclose(
+                east(np.column_stack((x, np.full_like(x, edge)))), 0.14 * x, atol=1e-7,
+            )
 
     def test_dry_relief_prior_interpolates_regional_weights_in_world_space(self):
         source = self.source
