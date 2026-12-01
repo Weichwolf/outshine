@@ -54,11 +54,10 @@ from outshine.architecture.transport.bridge_banks import (
 )
 from outshine.architecture.transport.bridge_contacts import bank_cuts
 from outshine.architecture.transport.bridge_junctions import (
-    clip_bank_junctions,
     crossing_features,
     junction_pavement,
 )
-from outshine.architecture.transport.bridge_passages import CLEARANCE_M, bridge_terrain
+from outshine.architecture.transport.bridge_passages import CLEARANCE_M
 from outshine.architecture.transport.bridgehead_fit import (
     bridgehead_deck_limit,
     draw_bridgehead,
@@ -100,7 +99,7 @@ from outshine.architecture.transport.elevated_rail import (
     draw_elevated_rail,
     plan_elevated_rail,
 )
-from outshine.architecture.transport.fords import fit_fords, submerged_ford_surfaces
+from outshine.architecture.transport.fords import submerged_ford_surfaces
 from outshine.architecture.transport.funicular import (
     draw_funicular,
     funicular_bridge_outline,
@@ -151,7 +150,6 @@ from outshine.architecture.transport.stacked_bridge_feeders import (
     draw_water_bridge_feeder,
     fit_feeders_over_rails,
     fit_stacked_bridges,
-    fit_water_bridge_feeders,
 )
 from outshine.architecture.transport.stair_branches import local_stair_branches
 from outshine.architecture.transport.stair_guards import draw_stair_guards
@@ -188,6 +186,7 @@ from outshine.architecture.transport.viaducts import (
     carried_clearance,
     draw_viaduct,
 )
+from outshine.architecture.transport.water_crossing_sites import fit_water_crossing_site
 from outshine.geometry.mesh_buffers import (
     MeshBuffers,
     add_polygon_cap,
@@ -398,124 +397,37 @@ def ground_surfaces(
     )
     stairs.extend(branches)
     replaced_paths.update(carried_stairs)
-    original = crossings
-    floors = [(footprint, body) for body, footprint in water]
-    while True:
-        crossings, junctions, joined_spans, passages = bridge_terrain(
-            source,
-            original,
-            extent,
-            bodies,
-            roads,
-            vertices,
-            quads,
-            height,
-            stairs,
-            floors,
-        )
-        joined = {id(span) for span in joined_spans}
-        supported = [
-            old
-            for old, fitted in zip(original, crossings, strict=True)
-            if not old.requires_bank_fit or id(fitted.span) in joined
-        ]
-        if len(supported) == len(original):
-            break
-        original = supported
-    if crossings and (
-        getattr(source, "road_bridge_feeders", None) is not None
-        or getattr(source, "shared_bridge_feeders", None) is not None
-    ):
-        crossings, architecture.water_bridge_feeders = fit_water_bridge_feeders(
-            source,
-            crossings,
-            vertices,
-            quads,
-            shapely.union_all(
-                [
-                    *(body.footprint for body in water_plan),
-                    *(deck.footprint for deck in (*crossings, *viaducts)),
-                ]
-            ),
-            building_volumes=building_volumes,
-            ground_reservations=shapely.union_all(
-                [
-                    *(patch.footprint for patch in junctions),
-                    *(
-                        apron.footprint
-                        for deck in architecture.bridge_networks
-                        for apron in deck.aprons
-                    ),
-                    *(
-                        head.terrain.footprint
-                        for head in architecture.water_bridgeheads
-                    ),
-                    *(stair.footprint for stair in stairs),
-                ]
-            ),
-        )
-        junctions.extend(
-            clip_bank_junctions(
-                (
-                    feeder.walk_landing
-                    for feeder in architecture.water_bridge_feeders
-                    if feeder.walk_landing is not None
-                ),
-                extent,
-            )
-        )
-    junctions.extend(
-        clip_bank_junctions(
-            (apron for deck in architecture.bridge_networks for apron in deck.aprons),
-            extent,
-        )
+    water_site = fit_water_crossing_site(
+        source,
+        extent,
+        vertices,
+        quads,
+        height,
+        water=water,
+        water_plan=water_plan,
+        bodies=bodies,
+        roads=roads,
+        crossings=crossings,
+        viaducts=viaducts,
+        approaches=approaches,
+        stairs=stairs,
+        transport=transport,
+        structures=structures,
+        building_volumes=building_volumes,
+        bridgeheads=architecture.water_bridgeheads,
+        bridge_networks=architecture.bridge_networks,
     )
-    head_terrain = tuple(
-        clip_bank_junctions(
-            (head.terrain for head in architecture.water_bridgeheads), extent
-        )
-    )
-    if head_terrain:
-        replaced = shapely.union_all([patch.footprint for patch in head_terrain])
-        junctions = [
-            *clip_bank_junctions(junctions, extent.difference(replaced)),
-            *head_terrain,
-        ]
-    architecture.fords = (
-        tuple(
-            fit_fords(
-                source,
-                extent,
-                tuple({id(body): body for body, _ in water}.values()),
-                GroundSections(vertices, quads, height, junctions),
-                shapely.union_all(
-                    [
-                        *structures,
-                        *(
-                            item.footprint
-                            for item in (*junctions, *crossings, *passages)
-                        ),
-                    ]
-                ),
-            )
-        )
-        if water and any(tags.get("brunnel") == "ford" for _, tags in transport)
-        else ()
-    )
-    junctions.extend(ford.ground for ford in architecture.fords)
-    support.bank_boundary = tuple(
-        patch.mesh for patch in junctions if patch.footprint.intersects(extent.boundary)
-    )
-    openings = shapely.union_all([passage.footprint for passage in passages])
-    junction_area = shapely.union_all([j.footprint for j in junctions])
-    approaches = [
-        a
-        for a in approaches
-        if not any(
-            a.span is old.span and any(new.span is span for span in joined_spans)
-            for old, new in zip(original, crossings, strict=True)
-        )
-    ]
+    original = water_site.original
+    crossings = list(water_site.crossings)
+    joined_spans = water_site.joined_spans
+    joined = {id(span) for span in joined_spans}
+    passages = list(water_site.passages)
+    approaches = list(water_site.approaches)
+    junctions = list(water_site.junctions)
+    architecture.water_bridge_feeders = water_site.feeders
+    architecture.fords = water_site.fords
+    support.bank_boundary = water_site.bank_boundary
+    openings, junction_area = water_site.openings, water_site.junction_area
     if replaced_paths:
         roads = at_grade_routes(paved, extent, replaced_paths=replaced_paths)
     routes = tram_routes(
@@ -1546,7 +1458,7 @@ def ground_surfaces(
             [
                 track_paving,
                 *(c.footprint for c in crossings),
-                *(patch.footprint for patch in head_terrain),
+                *(patch.footprint for patch in water_site.bridgehead_patches),
                 *(
                     geom
                     for key, geom in footprints.items()

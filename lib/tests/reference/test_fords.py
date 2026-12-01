@@ -84,8 +84,8 @@ class FordTest(unittest.TestCase):
         look = np.array([1.0, 0.0, -0.25])
         camera = SimpleNamespace(
             fords=result.architecture.fords,
-            source=source,
-            water_beds=(),
+            frame=source,
+            aquatic=SimpleNamespace(water_beds=()),
             water_optics={},
             rocky_habitats={},
             submerged=None,
