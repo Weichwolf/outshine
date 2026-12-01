@@ -18,10 +18,12 @@ Install `elevation` for the pinned Vicmap DEM in the Gariwerd reference.
 
 Install from the checkout. For Blender, use a virtual environment with the same
 Python major and minor as Blender. The reference launches Blender with Metal on
-macOS and Vulkan on Linux and Windows. The GLSL backend uses the shared native
-shader includes from the checkout. It uses a hardware OpenGL 4.1 context, via
-EGL on headless Linux. Its atmosphere supplies the background, surface lighting
-and water reflections.
+macOS and Vulkan on Linux and Windows. On Linux and macOS, each Outshine Blender
+process waits for the previous one on the same host and account to exit. Blender
+runs at CPU niceness 10 or higher. The GLSL backend uses the shared native shader
+includes from the checkout. It uses a hardware OpenGL 4.1 context, via EGL on
+headless Linux. Its atmosphere supplies the background, surface lighting and
+water reflections.
 
 ```sh
 nice -n 10 python -m pip install -e './lib[render,assets,roofs]'

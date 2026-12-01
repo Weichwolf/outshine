@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from datetime import UTC, datetime
@@ -60,16 +61,40 @@ class RenderCameraTest(unittest.TestCase):
                 )
 
     def test_blender_launch_selects_the_platform_gpu_backend(self):
-        for platform, backend in (
-            ("darwin", "metal"),
-            ("linux", "vulkan"),
-            ("win32", "vulkan"),
+        for platform, backend, prefix in (
+            ("darwin", "metal", ["nice", "-n", "5"]),
+            ("linux", "vulkan", ["nice", "-n", "5"]),
+            ("win32", "vulkan", []),
         ):
+            if prefix and os.name != "posix":
+                continue
             with (
                 self.subTest(platform=platform),
+                tempfile.TemporaryDirectory() as home,
+                patch("outshine.rendering.image.Path.home", return_value=Path(home)),
                 patch("outshine.rendering.image.sys.platform", platform),
+                patch("os.getpriority", return_value=5, create=True),
                 patch("outshine.rendering.image.subprocess.run") as run,
             ):
+                if prefix:
+                    import fcntl
+
+                    def verify_lock(_command, **options):
+                        (lock_path,) = (Path(home) / ".cache" / "outshine").glob(
+                            "*.lock"
+                        )
+                        with lock_path.open("a") as contender:
+                            self.assertEqual(
+                                os.fstat(options["pass_fds"][0]).st_ino,
+                                os.fstat(contender.fileno()).st_ino,
+                            )
+                            with self.assertRaises(BlockingIOError):
+                                fcntl.flock(
+                                    contender.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB
+                                )
+
+                    run.side_effect = verify_lock
                 blender_run("pass", [], binary="blender")
                 command = run.call_args.args[0]
-                self.assertEqual(command[:3], ["blender", "--gpu-backend", backend])
+                start = prefix + ["blender", "--gpu-backend", backend]
+                self.assertEqual(command[: len(start)], start)
