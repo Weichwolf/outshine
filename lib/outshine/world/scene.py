@@ -228,6 +228,7 @@ from outshine.vegetation.florida_wetlands import (
     wetland_graminoids,
 )
 from outshine.vegetation.foredunes import foredune_batches, foredune_habitat
+from outshine.vegetation.forest_sorrel import ForestSorrel
 from outshine.vegetation.grass_cover import GRASS_REACH_M, blades
 from outshine.vegetation.kinabalu import (
     KINABALU_ECOREGION,
@@ -290,6 +291,7 @@ from outshine.vegetation.pacific_ferns import sword_fern_batches, sword_fern_hab
 from outshine.vegetation.peatland import Peatland
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.nothofagus import nitida
+from outshine.vegetation.plants.oxalis import oregana
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.sequoia.sempervirens import RADIUS as REDWOOD_RADIUS
 from outshine.vegetation.plants.sequoia.sempervirens import REDWOOD_TAXON
@@ -1912,6 +1914,8 @@ class SceneView:
             dem=self.transport.dem,
             paramo_tufts=self.paramo_tufts,
         )
+        if cover is None and self.forest_sorrel is not None:
+            cover = self.forest_sorrel.landscape()
         if cover is None and self.marsh_month is not None:
             features = regional_marsh_features(
                 self.source, self.transport, REGIONAL_MARSH_REACH_M
@@ -2321,19 +2325,37 @@ class SceneView:
         redwood = self.redwood_evidence if self.redwood_atlas is not None else None
         return sword_fern_habitat(self.open_cover, self.eye[:2], redwood)
 
-    def sword_ferns(self, seed):
-        evidence = self.sword_fern_evidence
-        if evidence is None or (floor := self.woodland_floor) is None:
-            return
-        if self.stands.redwoods is not None:
+    @cached_property
+    def woodland_planting_floor(self):
+        floor = self.woodland_floor
+        if floor is not None and self.stands.redwoods is not None:
             xy, marks = self.stands.redwoods
             near = np.linalg.norm(xy - self.eye[:2], axis=1) < 84
             radius = REDWOOD_RADIUS[redwood_forms(marks[near])] * marks[near, 2] * 1.52
             stems = shapely.union_all(shapely.buffer(shapely.points(xy[near]), radius))
             floor = floor.difference(stems)
+        return floor
+
+    def sword_ferns(self, seed):
+        evidence = self.sword_fern_evidence
+        if evidence is None or (floor := self.woodland_planting_floor) is None:
+            return
         yield from sword_fern_batches(
             self.open_cover, self.local, floor, self.eye[:2], seed, evidence,
         )
+
+    @cached_property
+    def forest_sorrel(self):
+        if self.open_cover is None or oregana.TAXON_ID not in self.open_cover.atlas.species.records:
+            return None
+        evidence = self.sword_fern_evidence
+        if evidence is None or (floor := self.woodland_floor) is None or floor.is_empty:
+            return None
+        stems = self.stands.woodland[0]
+        if self.stands.redwoods is not None:
+            stems = np.concatenate((stems, self.stands.redwoods[0]))
+        snow = self.weather_state.snow_depth_m if self.weather_state is not None else 0.0
+        return ForestSorrel(self.open_cover, floor, evidence, stems, self.canopy_seed, snow)
 
     def glades_marsh_mask(self, xy):
         return surveyed_wetland(self.open_cover, xy, GLADES_MARSH)
@@ -2614,6 +2636,8 @@ class SceneView:
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
         yield from self.recorded_trees
         yield from self.sword_ferns(seed)
+        if self.forest_sorrel is not None:
+            yield from self.forest_sorrel.batches(self.local, self.eye[:2], self.woodland_planting_floor)
         if self.shoreline_strand is not None:
             yield from self.shoreline_strand.batches
         if self.canopy_survey is not None:
