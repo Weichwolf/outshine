@@ -2,6 +2,7 @@ from outshine.buildings.modelling.material_schema import colour, srgb_to_linear
 from outshine.materials.aeolian_sand import (
     SAND_BED_BLENDS,
     SAND_BED_MATERIALS,
+    SAND_EROSION_BLENDS,
     SAND_PARENT_BASES,
     SAND_PARENT_BLENDS,
     SAND_PROFILES,
@@ -541,6 +542,7 @@ SHOULDER_TARGET_BLEND = 1
 TREAD_EDGE_BLEND = 2
 SECONDARY_GROUND_BLENDS = {
     OBSERVED_GRAVEL_TRAIL: ("forest floor", TREAD_EDGE_BLEND),
+    **{sand: (clay, TREAD_EDGE_BLEND) for sand, clay in SAND_EROSION_BLENDS.items()},
     **{
         material: (GROUND_BLENDS[base], TREAD_EDGE_BLEND)
         for base, material in ROCKY_TRAIL_SURFACES.items()

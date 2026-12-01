@@ -102,6 +102,7 @@ from outshine.terrain.open_trails import (
     observed_trail_finishes,
 )
 from outshine.terrain.quartzite import BALDIM_NAMESPACE
+from outshine.terrain.sand_erosion import exposed_clay_weights, sand_scarp_relief
 from outshine.terrain.sandstone import (
     SANDSTONE_BLENDS,
     SANDSTONE_RECIPES,
@@ -930,6 +931,8 @@ class ReferenceScene:
             substrate_breaks=substrate_breaks,
             woodland_prior=self.woodland_prior,
         )
+        if self.sand_area is not None and self.sand is not None and self.sand.erosion:
+            self.refine_sand_scarp(domain)
         has_verge_rock = any(
             trail.verge_rock == VOLCANIC_VERGE for trail in self.rocky_trails
         )
@@ -1512,6 +1515,23 @@ class ReferenceScene:
                 for part in parts
             )
         return result
+
+    def refine_sand_scarp(self, domain):
+        if "ground" not in self.local:
+            return
+        centre = np.array(domain.centroid.coords[0])
+        reserve = planting_surface(
+            self.local, centre, (*ROUTE_MATERIALS, "water"), reach=250
+        )
+        self.local["ground"] = sand_scarp_relief(
+            self.local["ground"],
+            self.source,
+            self.sand_area,
+            domain,
+            self.canopy_seed,
+            self.sand.erosion,
+            reserve,
+        )
 
     def refine_woodland_floor(self, atlas, centre, *, exclusion=None):
         if (
@@ -2727,7 +2747,15 @@ class ReferenceScene:
             and self.sand.transition_m
             and name == self.sand.sand
         ):
-            return sand_margin(self.sand_edge, vertices, self.sand.transition_m)
+            margin = sand_margin(self.sand_edge, vertices, self.sand.transition_m)
+            if self.sand.erosion is None or self.local.terrain_lattice is None:
+                return margin
+            clay = exposed_clay_weights(
+                vertices, self.local.terrain_lattice, self.source, self.canopy_seed
+            )
+            if margin is None:
+                margin = np.zeros_like(clay)
+            return np.column_stack((margin, (1 - margin) * clay))
         if (
             self.sand
             and self.sand.tread_transition_width

@@ -22,6 +22,7 @@ def refine_surface_relief(
     clearance_m,
     reserve=None,
     exclusion=None,
+    habitat=None,
 ):
     """Apply a metric displacement while preserving existing support boundaries."""
     original, faces = np.asarray(mesh[0], dtype=float), np.asarray(mesh[1], dtype=int)
@@ -29,6 +30,13 @@ def refine_surface_relief(
         return mesh
     corners = original[faces, :2]
     lo, hi = centre - reach_m, centre + reach_m
+    limit = shapely.box(*lo, *hi)
+    if habitat is not None:
+        limit = limit.intersection(habitat)
+        if limit.is_empty:
+            return mesh
+        bounds = np.asarray(limit.bounds).reshape(2, 2)
+        lo, hi = bounds[0], bounds[1]
     near = np.all(corners.max(axis=1) >= lo, axis=1) & np.all(
         corners.min(axis=1) <= hi, axis=1
     )
@@ -45,9 +53,7 @@ def refine_surface_relief(
     if exclusion is not None:
         footprint = footprint.difference(exclusion)
     boundary = footprint.boundary
-    area = footprint.buffer(-clearance_m, quad_segs=4).intersection(
-        shapely.box(*lo, *hi)
-    )
+    area = footprint.buffer(-clearance_m, quad_segs=4).intersection(limit)
     if area.is_empty:
         return mesh
     sample = indexed_surface_elevations(support)

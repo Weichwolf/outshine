@@ -15,6 +15,17 @@ SAND_PARENT_MATERIALS = ("ground", "regional soil", "sand", "bare rock", "scree"
 
 
 @dataclass(frozen=True)
+class SandErosion:
+    anchor_lonlat: tuple[float, float]
+    downslope_deg: float
+    channel_spacing_m: float
+    incision_m: float
+    min_grade: float
+    exposed_material: str
+    exposed_reflectance: tuple[float, float, float]
+
+
+@dataclass(frozen=True)
 class SandProfile:
     sand: str
     tread: str
@@ -25,6 +36,7 @@ class SandProfile:
     vegetation_margin_m: float = 0.0
     wet_roughness: float = 0.68
     tread_transition_m: float | None = None
+    erosion: SandErosion | None = None
 
     @property
     def parent_surfaces(self):
@@ -60,6 +72,8 @@ class SandProfile:
         }
         if self.tread_transition_width:
             surfaces[self.tread_margin] = surfaces[self.tread]
+        if self.erosion is not None:
+            surfaces[self.erosion.exposed_material] = self.erosion.exposed_reflectance, 0.87
         return surfaces
 
 
@@ -104,9 +118,23 @@ SAND_PROFILES = {
         "Mungo lunette tread",
         (0.52, 0.414, 0.298),
         transition_m=32.0,
+        erosion=SandErosion(
+            anchor_lonlat=(143.13, -33.74),
+            downslope_deg=252,
+            channel_spacing_m=10.5,
+            incision_m=1.85,
+            min_grade=0.023,
+            exposed_material="lunette sandy clay",
+            exposed_reflectance=(0.369, 0.192, 0.102),
+        ),
     ),
 }
 ECOREGION_SAND = {103: "namib-dune", 485: "restinga-dune"}
+SAND_EROSION_BLENDS = {
+    profile.sand: profile.erosion.exposed_material
+    for profile in SAND_PROFILES.values()
+    if profile.erosion is not None
+}
 SAND_BED_MATERIALS = {
     profile.sand: f"sediment with {profile.sand}"
     for profile in SAND_PROFILES.values()
@@ -142,7 +170,10 @@ SAND_RUT_MATERIALS = {
 SAND_RUT_BASES = {rutted: sand for sand, rutted in SAND_RUT_MATERIALS.items()}
 SAND_WEAR_MATERIALS = {
     "sand": SAND_WHEEL_WEAR,
-    **{profile.sand: f"{profile.sand} with flattened ripples" for profile in SAND_PROFILES.values()},
+    **{
+        profile.sand: f"{profile.sand} with flattened ripples"
+        for profile in SAND_PROFILES.values()
+    },
 }
 
 
