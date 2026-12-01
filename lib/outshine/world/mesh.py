@@ -158,6 +158,7 @@ from outshine.transport.rail_tunnels import (
 )
 from outshine.transport.road_bridge_networks import (
     draw_road_bridge_network,
+    fit_road_deck_links,
     plan_road_bridge_networks,
 )
 from outshine.transport.road_bridges import (
@@ -2643,6 +2644,31 @@ def assemble(
     )
     original_viaducts = viaducts
     viaducts = tuple(revised_viaducts.get(id(deck), deck) for deck in original_viaducts)
+
+    def link_ground(area):
+        if station_ground().extent.covers(area):
+            return station_ground()
+        reach = max(abs(value) for value in area.bounds) + 3.0
+        wider = surface.grid(reach) if surface is not None else None
+        return BridgeGround(source, *wider) if wider is not None else None
+
+    road_links, link_pavement = fit_road_deck_links(
+        source,
+        viaducts,
+        link_ground,
+        extent,
+        (
+            bodies,
+            crossing_space,
+            *geometries,
+            *(
+                deck.footprint
+                for deck in (*meshes.road_bridges, *meshes.bridge_networks)
+            ),
+        ),
+        meshes.rail_tunnels,
+    )
+    meshes.bridge_networks += road_links
     if surface_stations:
         forms = [
             replace(
@@ -2723,6 +2749,7 @@ def assemble(
             lower=lower,
             water=truss_water,
             footing=bridge_footing,
+            joined_pavement=link_pavement.get(id(viaduct)),
             ground_minimum=lambda area: station_ground().minimum(area),
             rail_landings=(
                 entry

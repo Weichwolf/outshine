@@ -17,12 +17,14 @@ from outshine.transport.bridges import (
     plan_water_crossings,
 )
 from outshine.transport.rail_hardware import RailRecipe
+from outshine.transport.road_bridge_networks import fit_road_deck_links
+from outshine.transport.road_bridges import BridgeGround
 from outshine.transport.tram_rails import (
     RAIL_HEAD_RISE_M,
     RAIL_HEAD_SPACING_M,
     RAIL_HEAD_WIDTH_M,
 )
-from outshine.transport.viaducts import local_viaducts
+from outshine.transport.viaducts import SLAB_DEPTH, Viaduct, local_viaducts
 from outshine.transport.water_span import (
     DECK_PROFILE_ERROR_M,
     WaterBridgeProfile,
@@ -67,6 +69,68 @@ def stepped_bridge_source():
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_deck_link_seats_both_ends_and_preserves_crossing_rail_clearance(self):
+        parent = LineString([(-50, 0), (0, 0)])
+        link = LineString([(0, 0), (150, 0)])
+        ground_axis = LineString([(150, 0), (175, 0)])
+        highway = {"class": "motorway", "surface": "paved", "oneway": 1}
+        bridge = highway | {"brunnel": "bridge"}
+        area = box(-50, -5, 0, 5)
+        deck = Viaduct(
+            area,
+            box(-50, -3.75, 0, 3.75),
+            3,
+            frozenset({id(parent)}),
+            Polygon(),
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            50.0,
+            8.0,
+            0.0,
+            stack_spacing=6.0,
+            prescribed_profile=True,
+        )
+        source = SimpleNamespace(
+            features=[
+                ("transportation", parent, bridge | {"layer": 3}),
+                ("transportation", link, bridge | {"layer": 4}),
+            ],
+            road_bridge_context=({}, [(ground_axis, highway)]),
+            height=lambda xy: np.full(len(xy), 2.0),
+        )
+        points, quads = lattice(
+            np.arange(-55, 180, 5), np.arange(-20, 25, 5), source.height
+        )
+        ground = BridgeGround(source, points, quads)
+        crossing = SimpleNamespace(
+            bore=SimpleNamespace(
+                footprint=box(49, -12, 51, 12),
+                points=np.array(
+                    [[[49, -12, 1], [51, -12, 1]], [[49, 12, 1], [51, 12, 1]]]
+                ),
+                faces=np.array([[0, 1, 2], [1, 3, 2]]),
+                clearance=4.7,
+            )
+        )
+        args = ((deck,), lambda _: ground, ground.extent, (area,), (crossing,))
+        (fitted,), paint_contacts = fit_road_deck_links(source, *args)
+        xx = np.linspace(0.01, 149.99, 501)
+        heights = fitted.height(np.c_[xx, np.zeros_like(xx)])
+        self.assertTrue(np.isfinite(heights).all())
+        self.assertLessEqual(np.max(abs(np.diff(heights) / np.diff(xx))), 0.07 + 1e-6)
+        np.testing.assert_allclose(fitted.height(np.array([[0, 0], [150, 0]])), [8, 2])
+        self.assertGreaterEqual(
+            fitted.height(np.array([[50, 0]]))[0] - SLAB_DEPTH - 1, 4.7
+        )
+        self.assertTrue(fitted.pier_exclusions.intersects(crossing.bore.footprint))
+        self.assertFalse(paint_contacts[id(deck)].is_empty)
+        source.features[-1] = (
+            "transportation",
+            link,
+            bridge | {"layer": 4, "oneway": -1},
+        )
+        self.assertEqual(fit_road_deck_links(source, *args), ((), {}))
+
     def test_fragmented_carriageway_sets_the_water_span_and_joins_its_pavement(self):
         water = box(-43, -40, 43, 40).union(box(43, 3, 88, 40))
         outline = box(-50, -8, 50, 8)
