@@ -2886,7 +2886,8 @@ class ReferenceScene:
                 self.open_cover, self.local, self.eye[:2], seed
             )
             yield from chenopod_shrubs(
-                self.open_cover, self.local, self.eye[:2], seed
+                self.open_cover, self.local, self.eye[:2], seed,
+                gravel_tread=self.mineral_roads.get(PALE_GRAVEL),
             )
             if self.foredunes is not None:
                 yield from foredune_batches(

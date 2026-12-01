@@ -15,13 +15,13 @@ def black_bluebush(variant, detailed):
     trunk = AxisLevel(1, 0.14 * growth, 0.020, 0.007, bend=0.28)
     branches = AxisLevel(
         12,
-        0.66 * growth,
+        0.77 * growth,
         0.009,
         0.0021,
         radius_parent_ratio=0.88,
         first=0.10,
         last=0.94,
-        angle=(1.07, 0.98, 0.88, 1.20)[variant],
+        angle=(1.17, 1.08, 0.98, 1.30)[variant],
         angle_tip=0.53,
         bend=0.38,
         upward_bias=0.17,
@@ -58,4 +58,5 @@ def black_bluebush(variant, detailed):
         PlantPlan(37231 + 229 * variant, (trunk, branches, sprays), (blade,)),
         FOLIAGE,
         detailed,
+        leaf_group=120,
     )

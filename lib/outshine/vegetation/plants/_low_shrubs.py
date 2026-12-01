@@ -23,7 +23,7 @@ def trifoliate(leaf):
     }
 
 
-def shrub_product(plan, foliage, detailed, *, compound=False):
+def shrub_product(plan, foliage, detailed, *, compound=False, leaf_group=0):
     segments = 3 if detailed else 2
     blade = plan.blades[0]
     leaf = blade.mesh(segments) if detailed else coarse_blade(blade)
@@ -33,6 +33,7 @@ def shrub_product(plan, foliage, detailed, *, compound=False):
         foliage,
         segments,
         leaf_mesh=trifoliate(leaf) if compound else leaf,
+        leaf_group=leaf_group if not detailed else 0,
     )
     return {
         name: (vertices.astype(np.float32), faces.astype(np.int32))

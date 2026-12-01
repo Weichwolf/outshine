@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 from outshine.places.sources import pinned_snapshot
 from PIL import Image
-from scipy.ndimage import map_coordinates
+from scipy.ndimage import gaussian_filter, grey_closing, label, map_coordinates
 from scipy.optimize import minimize_scalar
 
 from .catalog import ROOT, load_sites
@@ -156,6 +156,39 @@ def corridor_agreement(first, second, span, corridor):
     }
 
 
+def offroad_dark_patches(first, second, span, step, corridor):
+    height, width = first.shape
+    x = (np.arange(width) + 0.5) * step[0] - span[0] / 2
+    y = (np.arange(height) + 0.5) * step[1] - span[1] / 2
+    angle = np.deg2rad(corridor["bearing_deg"])
+    distance = np.abs(x[None, :] * np.cos(angle) + y[:, None] * np.sin(angle))
+    low, high = corridor["offroad_distance_m"]
+    interior = (np.abs(x)[None, :] < 0.44 * span[0]) & (
+        np.abs(y)[:, None] < 0.44 * span[1]
+    )
+    sample = (distance > low) & (distance < high) & interior
+    if not sample.any():
+        raise ValueError("no common samples in the declared off-road comparison strip")
+    window = tuple(2 * np.maximum(1, np.rint(3.25 / step[::-1]).astype(int)) + 1)
+    deficits = []
+    for lightness in (first, second):
+        substrate = gaussian_filter(
+            grey_closing(lightness, size=window, mode="nearest"), 0.65 / step[::-1]
+        )
+        deficits.append((substrate - lightness) / np.maximum(substrate, 20))
+    result = {}
+    for threshold in (0.105, 0.23):
+        fractions = []
+        for deficit in deficits:
+            requested = deficit >= threshold
+            groups, _ = label(requested)
+            counts = np.bincount(groups.ravel())
+            visible = requested & (counts[groups] >= 2) & sample
+            fractions.append(float(visible.sum() / sample.sum()))
+        result[str(threshold)] = fractions
+    return {"sample_area_m2": float(sample.sum() * step.prod()), "fractions": result}
+
+
 def compare_images(reference, render, span_m, source_resolution_m, *, corridor=None):
     if reference.width * render.height != render.width * reference.height:
         raise ValueError(
@@ -199,6 +232,10 @@ def compare_images(reference, render, span_m, source_resolution_m, *, corridor=N
         report["corridor"] = corridor_agreement(
             first[..., 0], second[..., 0], span, corridor
         )
+        if "offroad_distance_m" in corridor:
+            report["offroad_dark_patches"] = offroad_dark_patches(
+                first[..., 0], second[..., 0], span, step, corridor
+            )
     return report
 
 
