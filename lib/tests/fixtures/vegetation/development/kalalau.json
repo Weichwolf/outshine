@@ -1,0 +1,42 @@
+{
+  "seed": 2083,
+  "utc": "2021-10-07T22:18:29Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "kalalau-sources.json",
+  "places": [
+    {
+      "id": "Kalalau-Overlook",
+      "latitude": 22.151092,
+      "longitude": -159.645264,
+      "heading_deg": 1.9231262,
+      "pitch_deg": -24,
+      "vertical_fov_deg": 57,
+      "support": "ground"
+    },
+    {
+      "id": "Kalalau-RimPath",
+      "latitude": 22.151092,
+      "longitude": -159.645264,
+      "heading_deg": 351,
+      "pitch_deg": -17,
+      "support": "sidewalk",
+      "offset_east_north_m": [
+        -12.589681,
+        -2.795433
+      ]
+    }
+  ],
+  "walks": {
+    "Kalalau-RimWalk": {
+      "origin": "Kalalau-RimPath",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}
