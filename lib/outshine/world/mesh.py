@@ -14,9 +14,8 @@ from outshine.architecture.buildings.bridge_towers import (
     draw_bridge_tower,
 )
 from outshine.architecture.buildings.building_colours import (
-    FACADE_SURFACE,
     facade_colours,
-    wall_material,
+    facade_material,
 )
 from outshine.architecture.buildings.building_envelope import (
     building_groups,
@@ -2147,7 +2146,7 @@ def assemble(
     parents = building_groups(geometries, tags)
     groups = {geometries[i]: parent for i, parent in parents.items()}
     buildings = [
-        (polygon, properties, wall_material(FACADE_SURFACE, colour))
+        (polygon, properties, facade_material(colour))
         for (polygon, properties), colour in zip(footprints, colours, strict=True)
         if not suppressed(properties)
     ]

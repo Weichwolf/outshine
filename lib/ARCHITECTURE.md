@@ -138,6 +138,15 @@ clearance inputs where they change geometry. Generate an asset on a miss.
 Load a hit as the prepared product. Camera-driven detail is a separate,
 disposable view product.
 
+Construction generators request a known type and component from
+`architecture/construction.py`. The runtime looks up the type and selected
+finish by primary key in a read-only SQLite catalog. The bounded decoded
+record cache holds records used by recent queries. Specificity ranks
+geographic and dated constraints, then narrower geography. Authored order
+breaks remaining ties. Rebuild the runtime catalog from editable recipes
+with `python -m outshine.architecture.compile_recipes SOURCE OUTPUT`.
+The scale experiment is `experiments/transport/recipe_catalog_scale.py`.
+
 ## Migration through the normal camera path
 
 The current `ReferenceScene` prepares `LocalScene` sources and calls

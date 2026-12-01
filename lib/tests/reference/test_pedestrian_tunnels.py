@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.heights import _face_gradients
-from outshine.architecture.transport.masonry_vaults import BRICK, STONE, VaultProfile
+from outshine.architecture.transport.masonry_vaults import VaultProfile
 from outshine.architecture.transport.pedestrian_tunnels import HEADROOM
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.route_graph import route_graph
@@ -153,7 +153,7 @@ class PedestrianTunnelTest(unittest.TestCase):
                 self.assertAlmostEqual(indoor[0], lawn[0], places=5)
         lower = vault.floor.vertices[0, 2]
         self.assertAlmostEqual(
-            support_height(stone_world[BRICK], (0, 0)).min() - lower, 3.0
+            support_height(stone_world["vault brick"], (0, 0)).min() - lower, 3.0
         )
         points = np.array(
             [
@@ -164,11 +164,11 @@ class PedestrianTunnelTest(unittest.TestCase):
             ]
         )
         sweep = ClearanceCut(points[[[0, 1, 2], [0, 2, 3]]], 2.4)
-        for name in (STONE, BRICK, "ground", "sidewalk"):
+        for name in ("arch sandstone", "vault brick", "ground", "sidewalk"):
             self.assertFalse(sweep.intersects_surface(*stone_world[name]), name)
         side_points = points + [3.45, 0.0, 0.0]
         side_sweep = ClearanceCut(side_points[[[0, 1, 2], [0, 2, 3]]], 2.4)
-        self.assertTrue(side_sweep.intersects_surface(*stone_world[BRICK]))
+        self.assertTrue(side_sweep.intersects_surface(*stone_world["vault brick"]))
         for approach in vault.approaches:
             mesh = approach.surface.mesh
             vertices, triangles = mesh.vertices, mesh.triangles
