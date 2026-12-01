@@ -28,6 +28,15 @@ def is_water_feature(name, tags):
     return name in ("water", "waterway") or is_water_control(tags)
 
 
+def dry_still_water(feature, observed_dry_ids):
+    tags = feature["properties"]
+    return (
+        tags.get("class") in STILL_WATER
+        and tags.get("intermittent") in (1, "1", "yes")
+        and str(tags.get("id", feature.get("id", ""))) in observed_dry_ids
+    )
+
+
 def is_open_waterway(tags):
     no = (None, "", 0, "0", "no")
     return (

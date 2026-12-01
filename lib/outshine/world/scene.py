@@ -554,6 +554,9 @@ class ReferenceScene:
             transport_attributes=config.get("transport_attributes", ()),
             water_bridge_profiles=config.get("water_bridge_profiles", ()),
             masonry_vaults=config.get("masonry_vaults", ()),
+            dry_intermittent_ids=place.get(
+                "dry_intermittent_ids", config.get("dry_intermittent_ids", ())
+            ),
         )
         self.canopy_survey = None
         if (canopy := config.get("canopy_surface_raster")) is not None:

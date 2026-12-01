@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -22,6 +23,7 @@ from outshine.water.water_surface import WaterBody, clipped_water, water_bodies
 from outshine.world.mesh import Meshes, assemble, shore_walls
 from outshine.world.regional import RegionalTransport
 from outshine.world.scene import support_height
+from outshine.world.sources import LocalScene
 from shapely.geometry import (
     GeometryCollection,
     LineString,
@@ -33,6 +35,25 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_dry_capture_filters_only_the_selected_intermittent_basin(self):
+        source = LocalScene.__new__(LocalScene)
+        source.dry_intermittent_ids = frozenset(("14", "16", "17"))
+        data = {
+            "water": {
+                "features": [
+                    {"id": 14, "properties": {"class": "lake", "intermittent": 1}},
+                    {"id": 15, "properties": {"class": "lake", "intermittent": 1}},
+                    {"id": 16, "properties": {"class": "lake"}},
+                    {"id": 17, "properties": {"class": "ocean", "intermittent": 1}},
+                ]
+            },
+            "transportation": {"features": [{"id": 14}]},
+        }
+        with patch("outshine.world.sources.decode_vector", return_value=data):
+            result = source.vector_layers(None)
+        self.assertEqual([row["id"] for row in result["water"]["features"]], [15, 16, 17])
+        self.assertEqual(result["transportation"]["features"], [{"id": 14}])
+
     def test_charted_draft_fits_the_emitted_water_surface_and_retains_the_banks(self):
         axis = LineString([(1.1, -26), (1.1, 26)])
         source = SimpleNamespace(

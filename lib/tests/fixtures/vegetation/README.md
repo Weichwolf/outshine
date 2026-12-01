@@ -25,6 +25,23 @@ horizon uses the highest available source at each location and pins any
 coarser tiles it needs for gaps. A replay uses the recorded absence and
 retained tile bytes.
 
+Lake Mungo's dated dry captures name the intermittent OpenFreeMap lake
+feature in `dry_intermittent_ids`. The local and regional water plans and
+the transport grade use the same dry state. Keep the supporting field
+evidence in the site record. Castlepoint compares exposed shore and
+coastal slope at two dated stations. Its tide and bathymetry are unresolved.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site au-lake-mungo-lunette --site nz-castlepoint-deliverance-cove \
+  --check-pins lib/tests/fixtures/vegetation/atlas-mungo-castlepoint-pins.json \
+  --output build/vegetation-atlas/mungo-castlepoint
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site au-lake-mungo-lunette --vegetation-site nz-castlepoint-deliverance-cove \
+  --vegetation-walks --vegetation-atlas build/vegetation-atlas/mungo-castlepoint \
+  --backend blender --blender build/blender-5.3.1/blender
+```
+
 Toreadora's overcast capture uses the 21 August 2023 22:00 UTC ERA5 surface
 sample evaluated at 3,940 m. The reference photo's EXIF capture time is
 16:58:44, or approximately 22:00 UTC using local Ecuador time. Air temperature

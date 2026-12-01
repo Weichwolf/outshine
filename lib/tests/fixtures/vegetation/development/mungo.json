@@ -1,0 +1,38 @@
+{
+  "seed": 2226,
+  "utc": "2013-10-02T01:24:21Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 46,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "mungo-sources.json",
+  "dry_intermittent_ids": [183253235],
+  "places": [
+    {
+      "id": "Mungo-Lunette",
+      "latitude": -33.741583,
+      "longitude": 143.127111,
+      "heading_deg": 92,
+      "pitch_deg": -4,
+      "vertical_fov_deg": 34,
+      "support": "sidewalk"
+    },
+    {
+      "id": "Mungo-WallsRoad",
+      "latitude": -33.73380623,
+      "longitude": 143.0533535,
+      "heading_deg": 303.02,
+      "pitch_deg": -4,
+      "utc": "2025-02-16T00:41:09Z",
+      "support": "unpaved road"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Mungo-WallsRoad-Shoulder",
+      "origin": "Mungo-WallsRoad",
+      "heading_deg": 13,
+      "pitch_deg": -27
+    }
+  ]
+}

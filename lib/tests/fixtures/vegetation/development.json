@@ -3706,6 +3706,101 @@
         "The bank view uses a fitted ground point east of the photo geotag and an inferred heading. Sky and wind are comparison settings. The wet pair is placed about 7.5 m south of Schneider et al.'s LB1 station to enter the pinned mapped water.",
         "No local underwater image, simultaneous water level or surveyed bed at the virtual station is pinned. The 2017 survey provides seasonal macrophyte evidence. The historical 6.5 m northwest basin transparency is used as a Secchi-equivalent optics prior."
       ]
+    },
+    {
+      "id": "au-lake-mungo-lunette",
+      "name": "Lake Mungo, Walls of China and Walls Road",
+      "continent": "Oceania",
+      "stratum": "Dry intermittent lake floor, eroded sand and fine-sediment lunette, and sparse shrubland beside an unsealed road",
+      "latitude": -33.741583,
+      "longitude": 143.127111,
+      "partition": "development",
+      "capture": "development/mungo.json",
+      "views": ["Mungo-Lunette", "Mungo-WallsRoad", "Mungo-WallsRoad-Shoulder"],
+      "reference_photos": [
+        {
+          "date": "2013-10-02",
+          "url": "https://commons.wikimedia.org/wiki/File:MungoNationalParkWallsOfChina.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/32/MungoNationalParkWallsOfChina.jpg",
+          "sha256": "7d8cd4292b8f7b4391cd8a3f60f03a71f0f718ea5e4a1c61e966f123a8d789bb",
+          "author": "Will Hore-Lacy",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the fluted erosion forms, exposed pale sediment, airborne sand and irregular low shrub islands.",
+          "camera": {"latitude": -33.741583, "longitude": 143.127111}
+        },
+        {
+          "date": "2025-02-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Walls_Road_(Lake_Mungo_Scenic_Drive)_@_Mungo_National_Park_2025-02-16_11-41-09.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/0f/Walls_Road_%28Lake_Mungo_Scenic_Drive%29_%40_Mungo_National_Park_2025-02-16_11-41-09.jpg",
+          "sha256": "ca5bf27284f7e31ab3b14de968b40fc02a1ed57599198eba668c74bc239fd066",
+          "author": "RegionVisitor90",
+          "license": "CC0 1.0",
+          "use": "Check the pale unsealed tread, loose shoulder material and encroaching sparse plants across the dry lake floor.",
+          "camera": {"latitude": -33.733769, "longitude": 143.053375, "heading_deg": 303.01921079958}
+        }
+      ],
+      "habitat_references": [
+        "https://www.nationalparks.nsw.gov.au/visit-a-park/parks/mungo-national-park/learn-more",
+        "https://www.nationalparks.nsw.gov.au/get-inspired/stories/mungo-national-park-the-land-frozen-in-time",
+        "https://www.nationalparks.nsw.gov.au/things-to-do/lookouts/walls-of-china-viewing-platform"
+      ],
+      "checks": [
+        "Keep the mapped intermittent basin dry for the observed comparison dates and preserve the fitted unsealed route on its exposed floor.",
+        "Check broad sediment bands, erosion relief and natural gaps between sparse low shrubs at the lunette.",
+        "Compare the loose material and vegetation across the fitted road shoulder with the oblique photo and a downward view."
+      ],
+      "evidence_gaps": [
+        "The photographs establish a dry state on both comparison dates. OpenFreeMap lake 183253235 is marked intermittent. The dry setting concerns this source feature for these captures.",
+        "The lunette camera uses the geotag and an inferred bearing. The road camera is snapped to the mapped road centre. A surveyed erosion surface, plant counts, and airborne dust inputs are unavailable."
+      ]
+    },
+    {
+      "id": "nz-castlepoint-deliverance-cove",
+      "name": "Castlepoint / Rangiwhakaoma, Deliverance Cove",
+      "continent": "Oceania",
+      "stratum": "Wind-exposed coastal grass and scrub, fossil-rich limestone and a sandy cove with an intertidal margin",
+      "latitude": -40.91057833,
+      "longitude": 176.21717722,
+      "partition": "development",
+      "capture": "development/castlepoint.json",
+      "views": ["Castlepoint-DeliveranceCove", "Castlepoint-Backshore", "Castlepoint-TrackEdge"],
+      "walk": "Castlepoint-Reservetrack",
+      "reference_photos": [
+        {
+          "date": "2021-02-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Deliverance_Cove_and_Castlepoint_lighthouse.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/91/Deliverance_Cove_and_Castlepoint_lighthouse.jpg",
+          "sha256": "2f8edfa66cc6fd104a9901cf233f2ad27c67b47ce148c5fb7ae62688b39f6574",
+          "author": "Pseudopanax",
+          "license": "Public domain",
+          "use": "Compare wind-exposed grass and rock on the slope, the pale reef and the curved sand strip enclosing the cove.",
+          "camera": {"latitude": -40.910583, "longitude": 176.217167}
+        },
+        {
+          "date": "2007-01-23",
+          "url": "https://commons.wikimedia.org/wiki/File:Deliverance_Cove_beach,_Castlepoint.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Deliverance_Cove_beach%2C_Castlepoint.jpg",
+          "sha256": "9eeca694fcb945e7738a1009682626a504188949085e2ae3497050166cfa45af",
+          "author": "Pseudopanax",
+          "license": "Public domain",
+          "use": "Check the broad open backshore, wrack and sediment at the waterline, and the vegetation-backed beach edge.",
+          "camera": {"latitude": -40.906389, "longitude": 176.224444}
+        }
+      ],
+      "habitat_references": [
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/wairarapa/places/castlepoint-scenic-reserve/",
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/wairarapa/places/castlepoint-scenic-reserve/things-to-do/deliverance-cove-track/",
+        "https://iugs-geoheritage.org/geoheritage_sites/accretionary-prism-of-castlepoint/"
+      ],
+      "checks": [
+        "Compare exposed limestone, adjacent low grass and scrub, and the loose sand in the sheltered backshore.",
+        "Walk the mapped track and check low vegetation, visible substrate and clear walking support across the coastal slope.",
+        "Keep the open sand sparse and check the position and character of the exposed shore against the dated photos."
+      ],
+      "evidence_gaps": [
+        "The walking camera is snapped about 1 m to the mapped track. The dry backshore camera is moved about 19 m north of the 2007 geotag to clear the pinned mean coastline. Both headings are inferred.",
+        "The photos provide exposed shore and land-cover evidence. Their tide stages, local bathymetry and underwater vegetation are unresolved, so this is a terrestrial and intertidal comparison."
+      ]
     }
   ]
 }

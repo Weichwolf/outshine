@@ -43,7 +43,11 @@ from outshine.transport.source_attributes import (
 from outshine.transport.suspension_bridges import suspension_designs_by_outline
 from outshine.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.transport.water_span import water_bridge_profiles_by_outline
-from outshine.water.connected_water import WATER_CONTROL_LAYERS, is_water_control
+from outshine.water.connected_water import (
+    WATER_CONTROL_LAYERS,
+    dry_still_water,
+    is_water_control,
+)
 
 from .rail_tunnel_elevation import load_elevation_samples
 from .road_terrain import (
@@ -127,11 +131,13 @@ class LocalScene:
         transport_attributes=(),
         water_bridge_profiles=(),
         masonry_vaults=(),
+        dry_intermittent_ids=(),
     ):
         self.lat, self.lon = place["latitude"], place["longitude"]
         self.metres = metres_at(self.lat)
         self.receipts = []
         self.features = []
+        self.dry_intermittent_ids = frozenset(map(str, dry_intermittent_ids))
         self._radius = radius
         self._snapshot, self._cache, self._pins = snapshot, Path(cache), pins
         self._rail_designs = rail_designs_by_way(rail_designs)
@@ -197,7 +203,7 @@ class LocalScene:
                 if kind == "vector":
                     if tile not in local and receipt.get("missing"):
                         continue
-                    data = decode_vector(
+                    data = self.vector_layers(
                         receipt, layers=LOCAL_LAYERS if tile in local else ROAD_LAYERS
                     )
                     data = enrich_transportation(data, self._transport_attributes)
@@ -538,6 +544,16 @@ class LocalScene:
     def metric(self, longitude, latitude):
         return local_metric(longitude, latitude, (self.lon, self.lat), self.metres)
 
+    def vector_layers(self, receipt, *, layers=None):
+        data = decode_vector(receipt, layers=layers)
+        if self.dry_intermittent_ids and "water" in data:
+            water = data["water"]
+            water["features"] = [
+                feature for feature in water["features"]
+                if not dry_still_water(feature, self.dry_intermittent_ids)
+            ]
+        return data
+
     def metric_features(
         self,
         receipt,
@@ -551,7 +567,7 @@ class LocalScene:
         project = self.metric if project is None else project
         tile = receipt["tile"]
         if data is None:
-            data = decode_vector(receipt, layers=names)
+            data = self.vector_layers(receipt, layers=names)
         for name in names:
             if name not in data:
                 continue
@@ -563,6 +579,12 @@ class LocalScene:
 
             for feature in layer["features"]:
                 tags = feature["properties"]
+                if (
+                    name == "water"
+                    and self.dry_intermittent_ids
+                    and dry_still_water(feature, self.dry_intermittent_ids)
+                ):
+                    continue
                 if select is not None and not select(name, tags):
                     continue
                 geom = shapely.transform(shape(feature["geometry"]), local)

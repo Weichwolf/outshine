@@ -461,6 +461,26 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [NSW-Gesellschaftsbeschreibungen](vegetation/ecography/2008-nsw-lord-howe-island-plant-communities.pdf) ([Primärquelle](https://www.environment.nsw.gov.au/sites/default/files/lord-howe-island-biodiversity-management-plan-communities-appendix-070469.pdf)) ·
   [Vegetationskarte VIS 4450](https://data.nsw.gov.au/data/dataset/lordhoweislandveg2016-vis4450)
 
+- **Trockener Seeboden und Lunette am Lake Mungo**. NSW National Parks
+  beschreibt den trockenen Beckenboden und die erodierten Schichten aus
+  Sand und Feinsediment. Die datierten Aufnahmen zeigen die lückige
+  Vegetation auf der Lunette und den Übergang der unversiegelten Straße
+  zum trockenen Beckenboden. In Outshine belegen sie den Zustand des
+  zeitweise wasserführenden Beckens an den Vergleichstagen.
+  [NSW National Parks](https://www.nationalparks.nsw.gov.au/get-inspired/stories/mungo-national-park-the-land-frozen-in-time) ·
+  [Lunette, 2013](https://commons.wikimedia.org/wiki/File:MungoNationalParkWallsOfChina.jpg) ·
+  [Walls Road, 2025](https://commons.wikimedia.org/wiki/File:Walls_Road_(Lake_Mungo_Scenic_Drive)_@_Mungo_National_Park_2025-02-16_11-41-09.jpg)
+
+- **Kalkstein und Strandsand bei Castlepoint**. Das neuseeländische
+  Department of Conservation belegt das fossile Kalksteinriff und den
+  Küstenpfad. Die datierten Fotos stützen den Übergang zwischen
+  freiliegendem Fels, windgeprägter Vegetation und offenem Sand.
+  Outshine verwendet sie für den Vergleich vom Pfad und vom Strand.
+  [Schutzgebiet und Pfad](https://www.doc.govt.nz/parks-and-recreation/places-to-go/wairarapa/places/castlepoint-scenic-reserve/) ·
+  [IUGS, Geologie](https://iugs-geoheritage.org/geoheritage_sites/accretionary-prism-of-castlepoint/) ·
+  [Bucht, 2021](https://commons.wikimedia.org/wiki/File:Deliverance_Cove_and_Castlepoint_lighthouse.jpg) ·
+  [Strand, 2007](https://commons.wikimedia.org/wiki/File:Deliverance_Cove_beach,_Castlepoint.jpg)
+
 - **Serra-Sandstein in Gariwerd**. Die geologische Karte im Maßstab 1:50.000
   liefert den Gesteinstyp für die prozedurale Oberfläche. Vicmap kartiert den
   anstehenden Fels im Maßstab 1:25.000. Die überlappenden Flächen stützen auch
