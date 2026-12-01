@@ -374,6 +374,13 @@ def surface_elevations(mesh, xy):
     return indexed_surface_elevations(mesh)(xy)
 
 
+def height_on_triangles(xy, xyz):
+    a = xyz[:, 0]
+    n = np.cross(xyz[:, 1] - a, xyz[:, 2] - a)
+    dz = -np.einsum("ijk,ik->ij", xy - a[:, None, :2], n[:, :2]) / n[:, 2, None]
+    return a[:, 2, None] + dz
+
+
 def project_triangles(cells, ground):
     triangles, owner = shapely.get_parts(
         shapely.constrained_delaunay_triangles(cells), return_index=True
@@ -382,10 +389,10 @@ def project_triangles(cells, ground):
         :, :3
     ]
     xyz = ground[owner]
-    a = xyz[:, 0]
-    n = np.cross(xyz[:, 1] - a, xyz[:, 2] - a)
-    dz = -np.einsum("ijk,ik->ij", xy - a[:, None, :2], n[:, :2]) / n[:, 2, None]
-    vertices = np.dstack((xy, a[:, 2, None] + dz)).reshape(-1, 3)
+    heights = [height_on_triangles(xy, xyz[..., :3])]
+    if xyz.shape[2] == 4:
+        heights.append(height_on_triangles(xy, xyz[..., [0, 1, 3]]))
+    vertices = np.dstack((xy, *heights)).reshape(-1, xyz.shape[2])
     return vertices, np.arange(len(vertices)).reshape(-1, 3)
 
 

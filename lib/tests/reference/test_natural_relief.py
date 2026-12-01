@@ -6,7 +6,11 @@ import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain import surface_relief
-from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.ground_surface import (
+    indexed_surface_elevations,
+    terrain_triangles,
+)
+from outshine.terrain.lattice import lattice
 from outshine.terrain.natural_relief import (
     BEACH_RELIEF,
     DRY_RELIEF,
@@ -24,6 +28,7 @@ from outshine.terrain.surface_relief import (
     adaptive_relief_cuts,
     grid_cuts,
     indexed_boundary_distance,
+    refine_surface_relief,
 )
 from outshine.world.geometry_products import LocalGeometry
 
@@ -172,6 +177,37 @@ class NaturalReliefTest(TestCase):
             self.ground, source, centre, 844, 85, 2699, FOREST_RELIEF, reserve=self.path,
         )
         self.assertLess(len(aerial[1]), len(first[1]))
+
+    def test_fine_relief_fades_into_the_same_coarse_surface(self):
+        axis = np.arange(-8, 9, dtype=float)
+        vertices, quads = lattice(axis, axis, lambda xy: np.zeros(len(xy)))
+        mesh = vertices, terrain_triangles(quads)
+        protected = plane(-5.4, -6, -4.6, 6)
+        near_protected = plane(0.8, -1, 1.2, 1)
+        fine_reserve = (
+            np.vstack((protected[0], near_protected[0])),
+            np.vstack((protected[1], near_protected[1] + len(protected[0]))),
+        )
+
+        def displacement(points, distance_to_boundary, _):
+            x, y = points[:, :2].T
+            clearance = distance_to_boundary(points[:, :2], 0.5)
+            ripple = np.sin(2 * np.pi * x) * np.sin(2 * np.pi * y)
+            return (0.12 + 0.015 * ripple) * np.clip(clearance / 0.5, 0, 1)
+
+        def window(centre_x):
+            centre = np.array([centre_x, 0])
+            return refine_surface_relief(
+                mesh, centre, displacement, reach_m=2.75, step_m=0.25,
+                clearance_m=0.05, reserve=fine_reserve, retain_coarse=True,
+                coarse_contacts=(protected, None),
+                taper=lambda xy: np.clip(2.75 - np.linalg.norm(xy - centre, axis=1), 0, 1),
+            )
+
+        first, moved = map(indexed_surface_elevations, (window(0), window(1.75)))
+        centres = np.array([[0.25, 0.25], [2.75, 0.25], [6.25, 0.25], [-5, 0], [1, 0]])
+        np.testing.assert_allclose(first(centres), [0.135, 0.12, 0.12, 0.0, 0.0], atol=1e-6)
+        np.testing.assert_allclose(moved(centres), [0.135, 0.105, 0.12, 0.0, 0.0], atol=1e-6)
 
     def test_dry_relief_shares_a_material_edge_and_keeps_a_protected_route(self):
         left = plane(-13, -14, 0, 14)

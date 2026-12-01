@@ -196,7 +196,11 @@ geographic lattice. At walking height the target residual is 6 mm.
 Measure it on the underlying field before applying the outer coverage
 fade. Independently framed cameras can then use the same subdivisions
 and heights in the full-strength portions of their overlapping windows.
-The outer ring blends to the fitted surface. Aerial views may use a
+The outer ring fades the difference between the fine and coarse relief.
+The coarse field is sampled on the fitted triangles across the loaded
+woodland support. Keep the fitted vertices of any parent face that
+crosses a reservation. At each cut, interpolate the two height fields
+through the same parent before blending them. Aerial views may use a
 larger error allowance from projection.
 
 Refine shallow soft beds before evaluating their optical depth and rock or

@@ -65,7 +65,7 @@ def trail_litter_weights(edge, vertices, source, seed):
 
 def woodland_floor_relief(
     mesh, source, eye_xy, seed, *, reserve=None, prior=None, exclusion=None,
-    focal=None, altitude_m=0.0,
+    focal=None, altitude_m=0.0, coarse_contacts=None,
 ):
     def organic(points, sample, setback):
         return organic_relief(points, source, sample, seed, setback)
@@ -77,6 +77,7 @@ def woodland_floor_relief(
             exclusion=exclusion,
             prior=prior,
             organic=organic,
+            coarse_contacts=coarse_contacts,
         )
 
     def displacement(points, distance_to_boundary, sample):
@@ -105,6 +106,7 @@ def woodland_floor_relief(
 
 def conifer_floor_relief(
     meshes, source, centre, focal, altitude_m, seed, *, reserve, prior, exclusion, ground,
+    coarse_contacts=None,
 ):
     def organic(points, sample, setback):
         return organic_relief(points, source, sample, seed, setback)
@@ -112,6 +114,7 @@ def conifer_floor_relief(
     return natural_surface_reliefs(
         meshes, source, centre, focal, altitude_m, seed, FOREST_RELIEF,
         reserve=reserve, prior=prior, exclusion=exclusion, organic=organic, reference_ground=ground,
+        coarse_contacts=coarse_contacts,
     )
 
 
