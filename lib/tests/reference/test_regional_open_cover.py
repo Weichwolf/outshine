@@ -7,7 +7,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.terrain.native_tracks import native_tracks
-from outshine.vegetation import borneo_understory, cerrado
+from outshine.vegetation import borneo_understory, cerrado, paramo
 from outshine.vegetation.atlantic_bog import (
     ATLANTIC_BLANKET_BOG,
     MOUNTAIN_BLANKET_BOG,
@@ -31,6 +31,7 @@ from outshine.vegetation.open_cover import (
     steppe_turf,
 )
 from outshine.vegetation.plant_sites import scatter_mesh
+from outshine.vegetation.plants.cinnagrostis import intermedia
 from shapely.geometry import LineString, box
 
 
@@ -40,6 +41,48 @@ def slope(lower, upper):
 
 
 class RegionalOpenCoverTest(unittest.TestCase):
+    def test_paramo_tussocks_follow_native_grass_and_leave_the_path_clear(self):
+        source = SimpleNamespace(
+            lon=0.0,
+            lat=0.0,
+            metres=np.full(2, 100_000.0),
+            datum=3900.0,
+            covered_height=lambda xy: np.where(xy[:, 0] < -6, 700.0, 0.0),
+            features=[
+                ("landcover", box(3, -1, 4, 1), {"class": "rock"}),
+                ("water", box(4, -1, 5, 1), {}),
+            ],
+        )
+        atlas = SimpleNamespace(
+            land_cells=lambda lat, lon: (
+                np.full(len(lat), 30),
+                np.where(lon > 6e-5, 587, 593),
+            ),
+            native_mask=lambda lat, lon, taxon: (
+                (lon < 5e-5) & (taxon == intermedia.TAXON_ID)
+            ),
+        )
+        cover = RegionalOpenCover(atlas, source, datetime(2026, 8, 12, tzinfo=UTC))
+        points = np.column_stack(([-7, -4, 0, 2.5, 3.5, 4.5, 5.5, 7], np.zeros(8)))
+        marks = np.zeros((len(points), 3))
+        np.testing.assert_array_equal(
+            paramo.suitability(cover, points), [0, 1, 1, 1, 0, 0, 0, 0]
+        )
+        with patch.object(paramo, "tile_sites", return_value=iter([(points, marks)])):
+            ((_, meshes, placements),) = paramo.tuft_instances(
+                cover,
+                {"ground": slope(-8, 8), "unpaved path": slope(-1, 1)},
+                np.array([0.0, 0.0, 1.7]),
+                2083,
+            )
+        self.assertEqual(set(meshes), {intermedia.GREEN_BLADES, intermedia.DRY_BLADES})
+        np.testing.assert_allclose(placements[:, :3], [[-4, 0, -0.48], [2.5, 0, 0.30]])
+        for mesh in meshes.values():
+            vertices, _ = scatter_mesh(
+                mesh, placements[:, :3], placements[:, 3], placements[:, 4]
+            )
+            self.assertTrue((abs(vertices[:, 0]) > 1.0).all())
+
     def test_cerrado_wetland_keeps_open_grass_and_respects_exclusions(self):
         source = SimpleNamespace(
             lon=0,

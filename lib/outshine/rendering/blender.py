@@ -1320,6 +1320,7 @@ def render(place, config, args):
         may_contribute=may_contribute if world.submerged is not None else None,
     )
     place_plant_instances(world.aquatic_plants(), geometry)
+    place_plant_instances(world.paramo_tufts(config["seed"]), geometry)
     if world.water_bed is not None and world.submerged is None:
         apply_water_bed(world.water_bed)
     scene.eevee.taa_render_samples = 6

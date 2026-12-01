@@ -662,6 +662,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Die Aufnahmen dienen zur Kalibrierung des steinigen Trittmaterials.
   [Fotostrecke im Cajas-Nationalpark](https://kbmisc.com/blog/cajas-national-park-ecuador/)
 
+- **Horstgras im andinen Páramo**. Ansaloni et al. grenzen die
+  Horstgrasfluren von Feuchtflächen, Fels und Polylepis-Wald ab. Der
+  Herbarbeleg 8399 bestätigt *Cinnagrostis intermedia* bei Toreadora.
+  Die illustrierte Flora beschreibt eingerollte Blätter und Horstmaße
+  für das prozedurale Modell. Kew führt *Calamagrostis intermedia*
+  als Synonym.
+  [Ansaloni et al., CC BY 4.0](vegetation/botany/2022-ansaloni-cajas-paramo-flora.pdf) ·
+  [Herbarbeleg](https://herbario.uazuay.edu.ec/muestras/calamagrostis-intermedia-8399) ·
+  [Illustrierte Flora](https://www.mobot.org/mobot/ParamoCajas/results.aspx?taxname=Calamagrostis+intermedia) ·
+  [Kew](https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:77206631-1)
+
 - **Kiokio in Neuseeland**. Die Artenliste von Karori belegt Kiokio für
   das Schutzgebiet. Die NZPCN-Beschreibung dient als Vorlage für
   sterile und fertile Wedel, Fiederung und feuchte Standorte. Outshine

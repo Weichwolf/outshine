@@ -421,6 +421,16 @@ different location. Repeated `--at` values build all selected windows in one
 manifest. Use `--site` to select individual captures by ID. Use
 `--development` to build all captures from `development.json`.
 
+Build Toreadora and the dry-puna control at Sajama against the same taxon
+catalogue and pinned atlas sources.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site ec-cajas-laguna-toreadora --site bo-sajama-quenual-puna \
+  --check-pins lib/tests/fixtures/vegetation/atlas-paramo-pins.json \
+  --output build/vegetation-atlas/paramo
+```
+
 Cocora's palm-pasture atlas uses the retained OpenStreetMap way and the
 usual land-cover and soil windows. The published plot 3 station supplies
 the pasture and canopy comparison views.
