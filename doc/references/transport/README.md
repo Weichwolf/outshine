@@ -49,6 +49,9 @@ River piers on shared bridge surfaces bear against the solved slab underside
 and embed at least 3 m into the inferred bed, using the same geometric
 footing recipe as other water spans. Bathymetry and structural capacity
 require independent evidence.
+Dry viaduct piers overlap the slab underside and extend at least 0.20 m below
+the lowest terrain-lattice height under the whole footing. These offsets are
+mesh contact allowances. Keep piers whose footprints cross the scene boundary.
 
 | Scope | Recipe use | Source |
 |---|---|---|

@@ -2712,6 +2712,7 @@ def assemble(
             lower=lower_decks.get(viaduct.footprint) if viaduct.stack_spacing else None,
             water=truss_water,
             footing=truss_footing,
+            ground_minimum=lambda area: station_ground().minimum(area),
             rail_landings=(
                 entry
                 for entry in meshes.viaduct_rail_landings

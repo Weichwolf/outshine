@@ -114,14 +114,20 @@ class BridgeGround:
             heights[~local] = self.source.height(points[~local])
         return heights
 
-    def maximum(self, area):
+    def _area_heights(self, area):
         indices = self.index.query(area, "intersects")
         overlay = shapely.intersection(self.index.geometries[indices], area)
         outside = area.difference(self.extent)
         points = shapely.get_coordinates(
             np.r_[overlay, shapely.segmentize(outside, 1.75)]
         )
-        return float(self.height(points).max(initial=-np.inf))
+        return self.height(points)
+
+    def maximum(self, area):
+        return float(self._area_heights(area).max(initial=-np.inf))
+
+    def minimum(self, area):
+        return float(self._area_heights(area).min(initial=np.inf))
 
     def deck_floor(self, pavement, station):
         # Both surfaces are affine over each overlap polygon.
