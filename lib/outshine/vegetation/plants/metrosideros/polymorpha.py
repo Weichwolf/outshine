@@ -43,7 +43,7 @@ def ridge_plan(form):
     )
     leaf = Blade(
         length=(0.052, 0.061, 0.066, 0.072)[form], width=(0.034, 0.041, 0.047, 0.050)[form],
-        petiole=0.004, widest=0.64, fold=0.10, lobes=0,
+        petiole=0.004, widest=0.58, bend=0.24, fold=0.10, lobes=0,
     )
     return PlantPlan(15408 + 193 * form, (stem, limbs, shoots, tips), (leaf,))
 
@@ -51,6 +51,6 @@ def ridge_plan(form):
 @cache
 def ridge_shrub(form, detailed):
     return shrub_mesh(
-        ridge_plan(form), BARK, FOLIAGE, 3, leaf_group=0 if detailed else 4,
+        ridge_plan(form), BARK, FOLIAGE, 9, leaf_group=0 if detailed else 4,
         wood_orders=4 if detailed else 2, split_leaf_normals=True,
     )
