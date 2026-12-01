@@ -10,6 +10,12 @@ import numpy as np
 import shapely
 
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.transport.bridge_approach import (
+    APPROACH_SEARCH,
+    bridge_approaches,
+)
+from outshine.architecture.transport.bridges import plan_water_crossings
+from outshine.architecture.transport.viaducts import local_viaducts
 from outshine.materials.aeolian_sand import (
     COASTAL_IRONSAND,
     ECOREGION_SAND,
@@ -141,9 +147,6 @@ from outshine.terrain.woodland_floor import (
     woodland_floor_relief,
     woodland_relief_prior,
 )
-from outshine.architecture.transport.bridge_approach import APPROACH_SEARCH, bridge_approaches
-from outshine.architecture.transport.bridges import plan_water_crossings
-from outshine.architecture.transport.viaducts import local_viaducts
 from outshine.vegetation import borneo_understory, cerrado, guinean_forest, paramo
 from outshine.vegetation.afromontane_ferns import afromontane_ferns
 from outshine.vegetation.aquatic_plants import (

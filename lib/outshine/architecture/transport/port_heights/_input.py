@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from outshine.contracts import Mesh
+
 from ._arrays import immutable_mesh, owned
 
 

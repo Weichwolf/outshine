@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 
 from outshine.contracts import Mesh
+
 from ._build import build_rail_hardware
 from ._planar_types import PlanarRailHardware
 from ._types import RailBudget, RailRecipe

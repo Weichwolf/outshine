@@ -4,6 +4,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.welding import weld_vertices
+
 from .skeleton_plan import SkeletonBudgetExceeded
 
 

@@ -12,7 +12,10 @@ from outshine.architecture.transport.bridgehead_roads import (
     mapped_bridgehead_roads,
 )
 from outshine.architecture.transport.rail_design import index_rail_designs
-from outshine.architecture.transport.rail_routes import surface_rail_chains, surface_rail_lines
+from outshine.architecture.transport.rail_routes import (
+    surface_rail_chains,
+    surface_rail_lines,
+)
 from outshine.architecture.transport.rail_tunnel_context import extend_tunnel_graph
 from outshine.architecture.transport.road_bridge_components import canonical_width_roads
 from outshine.architecture.transport.route_graph import route_graph

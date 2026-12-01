@@ -5,13 +5,12 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.terrain.ground_surface import (
-    indexed_surface_elevations,
-    terrain_triangles,
-)
 from outshine.architecture.transport.deck_road_forks import plan_deck_road_forks
 from outshine.architecture.transport.deck_road_tunnels import plan_deck_road_tunnels
-from outshine.architecture.transport.passage_pavement import GroundSections, profile_triangles
+from outshine.architecture.transport.passage_pavement import (
+    GroundSections,
+    profile_triangles,
+)
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.road_tunnels import (
     PREFERRED_CLEARANCE,
@@ -23,6 +22,10 @@ from outshine.architecture.transport.road_tunnels import (
 from outshine.architecture.transport.route_graph import RouteNode
 from outshine.architecture.transport.shared_rail import shared_tunnel_rails
 from outshine.architecture.transport.viaducts import Viaduct
+from outshine.terrain.ground_surface import (
+    indexed_surface_elevations,
+    terrain_triangles,
+)
 from outshine.world.mesh import assemble, terrain_grid, terrain_height
 from outshine.world.scene import support_height
 

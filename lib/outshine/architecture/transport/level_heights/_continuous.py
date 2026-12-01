@@ -5,6 +5,7 @@ import time
 import numpy as np
 
 from outshine.contracts import Mesh
+
 from ..heights import (
     HeightBudget,
     HeightFit,

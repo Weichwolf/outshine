@@ -7,6 +7,7 @@ permits its own geometric field, never a World join or external height claim.
 from types import MappingProxyType
 
 from outshine.contracts import immutable
+
 from ._end_candidates import float_word
 from ._ground_recipe import (
     NETWORK_RECIPE,

@@ -5,6 +5,7 @@ from collections import deque
 import numpy as np
 
 from outshine.contracts import Mesh
+
 from ._geodesy import frame, positions_in_frame
 from ._source import source_chain
 

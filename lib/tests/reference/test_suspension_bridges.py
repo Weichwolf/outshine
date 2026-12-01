@@ -6,7 +6,6 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.terrain.lattice import lattice
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.suspension_bridges import (
     draw_suspension,
@@ -19,6 +18,7 @@ from outshine.architecture.transport.viaducts import (
     draw_viaduct,
     local_viaducts,
 )
+from outshine.terrain.lattice import lattice
 from outshine.world.mesh import Meshes
 from outshine.world.road_terrain import metres_at
 from outshine.world.scene import support_height

@@ -6,11 +6,15 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.canonical_ports import PortBudget
-from outshine.architecture.transport.canonical_ports._ground_network_geometry import layout
+from outshine.architecture.transport.canonical_ports._ground_network_geometry import (
+    layout,
+)
 from outshine.architecture.transport.canonical_ports._ground_network_input import (
     prepare_network_ground,
 )
-from outshine.architecture.transport.canonical_ports._ground_recipe import source_network
+from outshine.architecture.transport.canonical_ports._ground_recipe import (
+    source_network,
+)
 
 
 class GroundNetwork(unittest.TestCase):

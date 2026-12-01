@@ -5,8 +5,12 @@ from dataclasses import replace
 from unittest.mock import patch
 
 import numpy as np
+from outshine.architecture.transport import (
+    PortHeightBudget,
+    PortHeightInput,
+    plan_port_heights,
+)
 from outshine.contracts import Mesh
-from outshine.architecture.transport import PortHeightBudget, PortHeightInput, plan_port_heights
 
 
 def terminal(junction=True, gradient=(0.02, 0.012)):

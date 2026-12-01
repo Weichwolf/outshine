@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from outshine.contracts import immutable
+
 from ._end_candidates import CandidateGroup, CandidateWay
 from ._source import source_index
 from ._types import PortBudget, PortSource

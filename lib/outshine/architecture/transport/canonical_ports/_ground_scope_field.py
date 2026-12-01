@@ -9,6 +9,7 @@ from types import MappingProxyType
 import numpy as np
 
 from outshine.contracts import Mesh, immutable
+
 from ..port_heights._world import finite_ports, normal_gradients
 from ._ground import fit_ground, prepare_ground
 from ._ground_recipe import NETWORK_RECIPE, known_geometry_recipe

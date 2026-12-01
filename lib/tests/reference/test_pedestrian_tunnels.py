@@ -3,7 +3,6 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.masonry_vaults import BRICK, STONE, VaultProfile
 from outshine.architecture.transport.pedestrian_tunnels import HEADROOM
@@ -11,6 +10,7 @@ from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, grid_point
 from outshine.architecture.transport.walk_landings import LANDING_CROSSFALL
+from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.world.mesh import assemble
 from outshine.world.scene import support_height
 

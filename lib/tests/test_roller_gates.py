@@ -5,7 +5,12 @@ from dataclasses import replace
 from unittest.mock import patch
 
 import numpy as np
-from outshine.architecture.buildings.roller_gates import RollerGate, leaf_surface, lift, profile
+from outshine.architecture.buildings.roller_gates import (
+    RollerGate,
+    leaf_surface,
+    lift,
+    profile,
+)
 
 
 class RollerGates(unittest.TestCase):

@@ -3,11 +3,14 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.terrain.lattice import lattice
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.stair_landings import fit_landing
 from outshine.architecture.transport.stairs import StairPort
-from outshine.architecture.transport.walk_landings import fit_walk_landing, ground_with_landing
+from outshine.architecture.transport.walk_landings import (
+    fit_walk_landing,
+    ground_with_landing,
+)
+from outshine.terrain.lattice import lattice
 from shapely.geometry import LineString, Point, Polygon, box
 
 

@@ -2,7 +2,10 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
-from outshine.architecture.buildings.building_colours import facade_colours, mapped_colour
+from outshine.architecture.buildings.building_colours import (
+    facade_colours,
+    mapped_colour,
+)
 from outshine.materials.palette import surface_properties
 from outshine.world.mesh import assemble
 from outshine.world.regional_detail import building_shells

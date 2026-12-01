@@ -2,7 +2,6 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.terrain.ground_surface import partition_ground
 from outshine.architecture.transport.bridge_approach import (
     bridge_approaches,
     earthwork_meshes,
@@ -11,6 +10,7 @@ from outshine.architecture.transport.bridge_approach import (
 from outshine.architecture.transport.bridge_contacts import bank_cuts
 from outshine.architecture.transport.bridges import WaterCrossing
 from outshine.architecture.transport.water_span import WaterSpan
+from outshine.terrain.ground_surface import partition_ground
 from shapely.affinity import affine_transform
 from shapely.geometry import LineString, box
 

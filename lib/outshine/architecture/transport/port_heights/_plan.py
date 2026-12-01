@@ -9,6 +9,7 @@ from types import MappingProxyType
 import numpy as np
 
 from outshine.contracts import Mesh
+
 from ._arrays import immutable_mesh, owned
 from ._field import PlaneField
 

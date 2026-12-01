@@ -6,7 +6,11 @@ from itertools import pairwise
 from unittest.mock import patch
 
 import numpy as np
-from outshine.architecture.buildings.facade_frames import FacadeFrame, frame_surface, region
+from outshine.architecture.buildings.facade_frames import (
+    FacadeFrame,
+    frame_surface,
+    region,
+)
 from test_opening_panels import hits
 
 

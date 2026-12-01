@@ -4,9 +4,11 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.terrain.lattice import lattice
 from outshine.architecture.transport.bridge_junctions import patch_mesh
-from outshine.architecture.transport.road_bridge_networks import face_height, surface_overlay
+from outshine.architecture.transport.road_bridge_networks import (
+    face_height,
+    surface_overlay,
+)
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.stacked_road_profiles import (
     RoadOpening,
@@ -14,6 +16,7 @@ from outshine.architecture.transport.stacked_road_profiles import (
     fit_stacked_road_profiles,
 )
 from outshine.architecture.transport.viaducts import SLAB_DEPTH
+from outshine.terrain.lattice import lattice
 
 
 class StackedRoadProfilesTest(unittest.TestCase):

@@ -4,9 +4,9 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
-from outshine.contracts import Mesh
 from outshine.architecture.transport.heights import HeightBudget, HeightFit
 from outshine.architecture.transport.weighted_heights import fit_weighted_heights
+from outshine.contracts import Mesh
 
 
 class WeightedHeights(unittest.TestCase):

@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.contracts import Mesh
 from outshine.architecture.transport.supports import SupportBudget, SupportVolumeBuilder
 from outshine.architecture.transport.supports._geometry import preflight_noding
+from outshine.contracts import Mesh
 
 
 def grid(height):

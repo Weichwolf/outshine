@@ -7,6 +7,7 @@ from dataclasses import replace
 import numpy as np
 
 from outshine.contracts import immutable
+
 from ._ground_recipe import known_geometry_recipe
 from ._ground_scope_field import derive_scoped_ground_field
 from ._ground_scope_index import prepare_ground_scope_index

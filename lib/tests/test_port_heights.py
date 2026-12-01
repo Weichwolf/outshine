@@ -5,13 +5,13 @@ from dataclasses import FrozenInstanceError, replace
 
 import numpy as np
 import shapely
-from outshine.contracts import Mesh
 from outshine.architecture.transport import (
     PortHeightBudget,
     PortHeightInput,
     PortPlaneField,
     plan_port_heights,
 )
+from outshine.contracts import Mesh
 
 
 def strip(curved=True):

@@ -4,7 +4,10 @@ import numpy as np
 import shapely
 from shapely.geometry import box, shape
 
-from outshine.architecture.buildings.building_colours import facade_colours, wall_material
+from outshine.architecture.buildings.building_colours import (
+    facade_colours,
+    wall_material,
+)
 from outshine.architecture.buildings.building_footprints import building_footprints
 from outshine.architecture.buildings.building_roofs import plan_roofs
 from outshine.architecture.buildings.structures import suppressed

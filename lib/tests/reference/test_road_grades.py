@@ -4,14 +4,14 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
-from outshine.terrain.lattice import boundary_stations, lattice, terrain_height
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.road_grades import (
     _reserved_cells,
     carriageway_width,
     fit_road_grades,
 )
+from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
+from outshine.terrain.lattice import boundary_stations, lattice, terrain_height
 from outshine.world.mesh import assemble, terrain_grid
 from outshine.world.road_terrain import (
     RoadTerrain,

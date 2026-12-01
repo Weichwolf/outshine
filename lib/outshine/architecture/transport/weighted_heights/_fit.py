@@ -6,6 +6,7 @@ from numbers import Real
 import numpy as np
 
 from outshine.contracts import Mesh
+
 from ..heights import HeightBudget, HeightFit, _gradient_weights
 from ._checks import conservative_candidate, inspect
 from ._solve import solve

@@ -4,6 +4,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.welding import weld_vertices
+
 from ._roof_contours import shared_points, subdivide_ring
 from .skeleton_plan import SkeletonBudgetExceeded, face_boundaries
 

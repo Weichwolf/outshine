@@ -8,6 +8,7 @@ import numpy as np
 import shapely
 
 from outshine.contracts import immutable
+
 from .modelling.scope import scalar
 from .modelling.triangle_null import exact_null_candidates
 

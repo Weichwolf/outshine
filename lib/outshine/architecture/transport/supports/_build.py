@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 
 from outshine.contracts import Mesh
+
 from ._geometry import arrangement, close, heights
 from ._types import SupportBudget
 

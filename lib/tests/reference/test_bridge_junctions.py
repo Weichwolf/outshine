@@ -4,15 +4,14 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.contracts import Mesh
-from outshine.terrain.ground_surface import (
-    cut_terrain,
-    indexed_surface_elevations,
-    terrain_triangles,
+from outshine.architecture.transport.balanced_cantilever import (
+    PAINTED_STEEL,
+    BalancedCantilever,
 )
-from outshine.terrain.lattice import lattice
-from outshine.architecture.transport.balanced_cantilever import PAINTED_STEEL, BalancedCantilever
-from outshine.architecture.transport.bridge_approaches import BridgeApproach, BridgeFeeder
+from outshine.architecture.transport.bridge_approaches import (
+    BridgeApproach,
+    BridgeFeeder,
+)
 from outshine.architecture.transport.bridge_junctions import deck_bank_contacts
 from outshine.architecture.transport.bridges import (
     STAIR_SOFFIT_THICKNESS,
@@ -43,6 +42,13 @@ from outshine.architecture.transport.water_span import (
     WaterSpan,
     water_bridge_profiles_by_outline,
 )
+from outshine.contracts import Mesh
+from outshine.terrain.ground_surface import (
+    cut_terrain,
+    indexed_surface_elevations,
+    terrain_triangles,
+)
+from outshine.terrain.lattice import lattice
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import Meshes, assemble
 from outshine.world.regional import TerrainSeam

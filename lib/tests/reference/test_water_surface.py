@@ -4,11 +4,14 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.contracts import Mesh
-from outshine.geometry.surface_overlay import face_height, surface_overlay
-from outshine.architecture.transport.bridge_passages import FLOOR_ABOVE_WATER_M, water_clearance
+from outshine.architecture.transport.bridge_passages import (
+    FLOOR_ABOVE_WATER_M,
+    water_clearance,
+)
 from outshine.architecture.transport.bridges import WaterCrossing
 from outshine.architecture.transport.water_span import WaterBridgeProfile, WaterSpan
+from outshine.contracts import Mesh
+from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.water.navigation import NavigationProfile
 from outshine.water.optics import (
     DEFAULT_OPTICS,

@@ -8,6 +8,7 @@ import numpy as np
 import shapely
 
 from outshine.contracts import Mesh
+
 from ._affine import affine_prior
 from ._budget import DEFAULT_BUDGET, PortHeightBudget, PortLimit
 from ._contacts import contact_audit

@@ -7,11 +7,18 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.escalators import DEFAULT_ESCALATOR_PROFILE, draw_escalator
-from outshine.architecture.buildings.indoor_route import draw_indoor_route, fit_indoor_route
-from outshine.architecture.buildings.indoor_stairs import plan_indoor_escalators, plan_indoor_stairs
-from outshine.contracts import Mesh
-from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.architecture.buildings.escalators import (
+    DEFAULT_ESCALATOR_PROFILE,
+    draw_escalator,
+)
+from outshine.architecture.buildings.indoor_route import (
+    draw_indoor_route,
+    fit_indoor_route,
+)
+from outshine.architecture.buildings.indoor_stairs import (
+    plan_indoor_escalators,
+    plan_indoor_stairs,
+)
 from outshine.architecture.transport.bridges import WaterCrossing, slab
 from outshine.architecture.transport.cycleway_approaches import covered_stairway
 from outshine.architecture.transport.stair_guards import draw_stair_guards
@@ -25,6 +32,8 @@ from outshine.architecture.transport.underdeck_paths import (
     plan_underdeck_path,
 )
 from outshine.architecture.transport.water_span import WaterSpan
+from outshine.contracts import Mesh
+from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.world.mesh import Meshes, assemble, ground_surfaces, terrain_grid
 from outshine.world.road_terrain import local_metric, metres_at
 from outshine.world.scene import support_height

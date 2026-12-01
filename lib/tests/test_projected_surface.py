@@ -5,6 +5,11 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.transport import (
+    close_surface,
+    mesh_projected_profile,
+    plan_vertical_transition,
+)
 from outshine.geometry import (
     ProjectedSurfaceBudget,
     SurfaceSampler,
@@ -12,11 +17,6 @@ from outshine.geometry import (
     projected_height_surface,
 )
 from outshine.geometry.projected_surface import _weld_xy
-from outshine.architecture.transport import (
-    close_surface,
-    mesh_projected_profile,
-    plan_vertical_transition,
-)
 
 
 def field_error(mesh, curve, origin, axis, start):

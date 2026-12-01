@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 
 from outshine.contracts import Mesh
+
 from ..port_heights import PortHeightInput, plan_port_heights
 from ._affine import AffineGround
 from ._geodesy import ground_geographic_at, positions_in_frame

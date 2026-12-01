@@ -8,9 +8,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
-from outshine.contracts import Mesh
 from outshine.architecture.transport import HeightBudget, fit_surface_heights
 from outshine.architecture.transport.level_heights import fit_level_heights
+from outshine.contracts import Mesh
 
 
 def strip():

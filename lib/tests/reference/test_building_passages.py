@@ -8,6 +8,7 @@ from outshine.architecture.buildings.building_passages import (
     BuildingPassage,
     building_passages,
 )
+from outshine.architecture.transport.passage_guards import draw_passage_guards
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.rendering.passage_light import (
@@ -16,7 +17,6 @@ from outshine.rendering.passage_light import (
     passage_probe_regions,
 )
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.architecture.transport.passage_guards import draw_passage_guards
 from outshine.world.mesh import Meshes, assemble
 from outshine.world.scene import support_height
 

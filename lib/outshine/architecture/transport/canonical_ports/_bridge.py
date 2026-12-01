@@ -6,6 +6,7 @@ from itertools import pairwise
 import numpy as np
 
 from outshine.contracts import Mesh
+
 from ..endpoint_grades import plan_endpoint_transition
 from ._bridge_lift import clear_coarse_observations, source_observations
 from ._geodesy import ground_geographic_at, positions_in_frame

@@ -9,6 +9,7 @@ from shapely.affinity import affine_transform
 
 from outshine.contracts import geometry
 from outshine.contracts import identifier as check_identifier
+
 from .geometry import AGENT_RADIUS_M, edges, polygons
 from .routes import routes
 

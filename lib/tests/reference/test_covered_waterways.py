@@ -3,9 +3,6 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.contracts import Mesh
-from outshine.materials.channel_bank import CHANNEL_BANK, MOISTURE_HEIGHT_M
-from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.architecture.transport.covered_waterways import (
     FALL,
     HEADROOM_M,
@@ -16,8 +13,14 @@ from outshine.architecture.transport.covered_waterways import (
     CoveredWaterway,
     _fit_open_reaches,
 )
-from outshine.architecture.transport.road_bridge_networks import face_height, surface_overlay
+from outshine.architecture.transport.road_bridge_networks import (
+    face_height,
+    surface_overlay,
+)
 from outshine.architecture.transport.waterway_shore import draw_bank
+from outshine.contracts import Mesh
+from outshine.materials.channel_bank import CHANNEL_BANK, MOISTURE_HEIGHT_M
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.optics import BED_MATERIAL
 from outshine.world.mesh import Meshes, assemble
 from outshine.world.scene import ReferenceScene, support_height

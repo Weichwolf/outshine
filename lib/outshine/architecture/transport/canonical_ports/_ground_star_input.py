@@ -5,6 +5,7 @@ import time
 import numpy as np
 
 from outshine.contracts import Mesh
+
 from ..port_heights import PortHeightInput
 from ._geodesy import ground_geographic_at, positions_in_frame
 from ._ground_recipe import source_star

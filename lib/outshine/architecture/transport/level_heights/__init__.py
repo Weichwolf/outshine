@@ -6,6 +6,7 @@ from collections.abc import Sequence
 import numpy as np
 
 from outshine.contracts import Mesh
+
 from ..heights import HeightBudget, HeightFit, _face_gradients
 from ._continuous import fit_groups
 from ._input import checked_frames, checked_groups

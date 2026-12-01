@@ -8,6 +8,36 @@ import shapely
 from shapely.geometry import box, shape
 
 from outshine.architecture.buildings.building_footprints import building_footprints
+from outshine.architecture.transport.bridge_approaches import (
+    mapped_approaches,
+    mapped_bridge_feeders,
+    mapped_bridge_ramps,
+)
+from outshine.architecture.transport.masonry_vaults import masonry_vaults_by_way
+from outshine.architecture.transport.rail_design import (
+    index_rail_designs,
+    rail_designs_by_way,
+)
+from outshine.architecture.transport.rail_routes import (
+    surface_rail_courses,
+    surface_rail_lines,
+)
+from outshine.architecture.transport.rail_tunnel_context import (
+    extend_tunnel_graph,
+    rail_layer,
+)
+from outshine.architecture.transport.road_bridge_components import canonical_width_roads
+from outshine.architecture.transport.route_graph import route_graph
+from outshine.architecture.transport.route_tiles import geography, grid_point
+from outshine.architecture.transport.source_attributes import (
+    enrich_transportation,
+    transport_attributes_by_id,
+)
+from outshine.architecture.transport.suspension_bridges import (
+    suspension_designs_by_outline,
+)
+from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
+from outshine.architecture.transport.water_span import water_bridge_profiles_by_outline
 from outshine.places.esri_elevation import EsriElevation
 from outshine.places.height import Elevation, ElevationDetail
 from outshine.places.raster_elevation import RasterElevationDetail
@@ -21,28 +51,6 @@ from outshine.places.sources import (
 )
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width, route_area
 from outshine.terrain.horizon import HORIZON_RANGE_M
-from outshine.architecture.transport.bridge_approaches import (
-    mapped_approaches,
-    mapped_bridge_feeders,
-    mapped_bridge_ramps,
-)
-from outshine.architecture.transport.masonry_vaults import masonry_vaults_by_way
-from outshine.architecture.transport.rail_design import (
-    index_rail_designs,
-    rail_designs_by_way,
-)
-from outshine.architecture.transport.rail_routes import surface_rail_courses, surface_rail_lines
-from outshine.architecture.transport.rail_tunnel_context import extend_tunnel_graph, rail_layer
-from outshine.architecture.transport.road_bridge_components import canonical_width_roads
-from outshine.architecture.transport.route_graph import route_graph
-from outshine.architecture.transport.route_tiles import geography, grid_point
-from outshine.architecture.transport.source_attributes import (
-    enrich_transportation,
-    transport_attributes_by_id,
-)
-from outshine.architecture.transport.suspension_bridges import suspension_designs_by_outline
-from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
-from outshine.architecture.transport.water_span import water_bridge_profiles_by_outline
 from outshine.water.connected_water import (
     WATER_CONTROL_LAYERS,
     dry_still_water,

@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from math import isfinite
 
 from outshine.contracts import immutable
+
 from ..port_heights import PortHeightBudget
 
 

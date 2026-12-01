@@ -5,6 +5,7 @@ import shapely
 
 from outshine.contracts import Mesh
 from outshine.geometry import SurfaceSampler, conform_triangles
+
 from ..surface import _sorted_boundary
 from ._types import SupportVolume
 

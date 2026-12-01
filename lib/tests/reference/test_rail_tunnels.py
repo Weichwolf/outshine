@@ -5,26 +5,29 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.contracts import Mesh
-from outshine.geometry.sampling import SurfaceSampler
-from outshine.terrain.ground_surface import (
-    indexed_surface_elevations,
-    terrain_triangles,
+from outshine.architecture.transport.deck_rail_tunnels import (
+    DeckPortalSite,
+    plan_deck_tunnels,
 )
-from outshine.architecture.transport.deck_rail_tunnels import DeckPortalSite, plan_deck_tunnels
 from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
     ElevatedRailDeck,
 )
-from outshine.architecture.transport.passage_pavement import GroundSections, PavementProfile
+from outshine.architecture.transport.passage_pavement import (
+    GroundSections,
+    PavementProfile,
+)
 from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.architecture.transport.rail_ballast import (
     RailBallastAnchor,
     RailBoreConnection,
     fit_connected_rail_ballast,
 )
-from outshine.architecture.transport.rail_design import index_rail_designs, rail_designs_by_way
+from outshine.architecture.transport.rail_design import (
+    index_rail_designs,
+    rail_designs_by_way,
+)
 from outshine.architecture.transport.rail_hardware import RailRecipe
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_tunnel_floor import fit_context_floor
@@ -47,6 +50,12 @@ from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_WIDTH_M
 from outshine.architecture.transport.viaduct_tracks import ViaductTrack
 from outshine.architecture.transport.viaducts import Viaduct
+from outshine.contracts import Mesh
+from outshine.geometry.sampling import SurfaceSampler
+from outshine.terrain.ground_surface import (
+    indexed_surface_elevations,
+    terrain_triangles,
+)
 from outshine.world.mesh import assemble, terrain_grid
 from outshine.world.scene import support_height
 

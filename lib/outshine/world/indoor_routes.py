@@ -18,9 +18,9 @@ from outshine.architecture.buildings.indoor_route import (
     indoor_clearance,
 )
 from outshine.architecture.buildings.indoor_stairs import plan_indoor_escalators
-from outshine.terrain.ground_surface import SOIL_MATERIALS, indexed_surface_elevations
 from outshine.architecture.transport.bridges import slab
 from outshine.architecture.transport.route_graph import NON_PUBLIC
+from outshine.terrain.ground_surface import SOIL_MATERIALS, indexed_surface_elevations
 
 APRON_REACH_M = 0.65
 PORTAL_SEARCH_M = 0.30

@@ -3,13 +3,16 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.geometry.sampling import SurfaceSampler
-from outshine.terrain.lattice import lattice
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.heights import _face_gradients
-from outshine.architecture.transport.road_bridge_networks import face_height, surface_overlay
+from outshine.architecture.transport.road_bridge_networks import (
+    face_height,
+    surface_overlay,
+)
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_cut import fit_road_cut
+from outshine.geometry.sampling import SurfaceSampler
+from outshine.terrain.lattice import lattice
 
 
 class RoadCutTest(unittest.TestCase):

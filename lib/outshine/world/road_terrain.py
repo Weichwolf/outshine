@@ -6,9 +6,6 @@ import numpy as np
 import shapely
 
 from outshine.architecture.buildings.building_footprints import building_footprints
-from outshine.places.sources import covering_tiles, tile_geography
-from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
-from outshine.terrain.lattice import lattice
 from outshine.architecture.transport.elevated_rail import BALLAST_WIDTH
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_turnouts import track_layout
@@ -28,6 +25,9 @@ from outshine.architecture.transport.route_tiles import WORLD_CELLS
 from outshine.architecture.transport.tram_curves import tram_corners
 from outshine.architecture.transport.tram_grades import fit_tram_grades
 from outshine.architecture.transport.tram_rails import TRAM_BED_WIDTH_M
+from outshine.places.sources import covering_tiles, tile_geography
+from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
+from outshine.terrain.lattice import lattice
 
 from .crown_surface import CrownPatch, CrownSurface
 

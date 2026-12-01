@@ -3,8 +3,6 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.rendering.water_transmission import aperture_geometry
-from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.architecture.transport.fords import FORD_DEPTH_M
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
@@ -13,6 +11,8 @@ from outshine.architecture.transport.route_graph import (
     RoutePath,
 )
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
+from outshine.rendering.water_transmission import aperture_geometry
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
 

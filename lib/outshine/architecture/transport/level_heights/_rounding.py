@@ -6,6 +6,7 @@ import time
 import numpy as np
 
 from outshine.contracts import Mesh
+
 from ..heights import _gradient_weights
 
 MAX_CHANGE_M = 0.005

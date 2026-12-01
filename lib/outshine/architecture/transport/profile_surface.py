@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry import ProjectedSurfaceBudget, projected_height_surface
+
 from .heights import _face_gradients
 from .vertical import VerticalTransition, sample_vertical_transition
 

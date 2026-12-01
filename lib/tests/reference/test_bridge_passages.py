@@ -3,10 +3,11 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.contracts import Mesh
-from outshine.geometry.sampling import SurfaceSampler
-from outshine.terrain.ground_surface import at_grade_routes, indexed_surface_elevations
-from outshine.architecture.transport.bridge_banks import approach_banks, bank_rim, fit_approach_bank
+from outshine.architecture.transport.bridge_banks import (
+    approach_banks,
+    bank_rim,
+    fit_approach_bank,
+)
 from outshine.architecture.transport.bridge_passages import (
     CLEARANCE_M,
     FLOOR_ABOVE_WATER_M,
@@ -19,9 +20,15 @@ from outshine.architecture.transport.bridge_passages import (
 )
 from outshine.architecture.transport.bridges import WaterCrossing, slab
 from outshine.architecture.transport.cycleway_approaches import fit_cycleway
-from outshine.architecture.transport.passage_pavement import GroundSections, sample_profile
+from outshine.architecture.transport.passage_pavement import (
+    GroundSections,
+    sample_profile,
+)
 from outshine.architecture.transport.rail_approaches import RailFormation
 from outshine.architecture.transport.water_span import WaterSpan
+from outshine.contracts import Mesh
+from outshine.geometry.sampling import SurfaceSampler
+from outshine.terrain.ground_surface import at_grade_routes, indexed_surface_elevations
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import Meshes, assemble, bank_protection, terrain_grid
 from outshine.world.scene import support_height
