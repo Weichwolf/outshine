@@ -1023,7 +1023,7 @@ def viaduct_columns(deck):
             yield position, column
 
 
-def _guard_openings(outline, deck, approaches, track_beds):
+def _guard_openings(outline, deck, approaches, track_beds, joined_pavement=None):
     edges = np.asarray(outline.exterior.coords)
     direction = deck.direction
     stations = edges @ direction
@@ -1033,27 +1033,28 @@ def _guard_openings(outline, deck, approaches, track_beds):
     transverse = abs(delta @ direction) < DECK_EDGE_ALIGNMENT * np.linalg.norm(
         delta, axis=1
     )
-    at_ends = (np.maximum(stations[:-1], stations[1:]) <= start + bands) | (
-        np.minimum(stations[:-1], stations[1:]) >= stop - bands
-    )
-    ends = [
-        shapely.LineString(edges[i : i + 2])
-        for i in np.flatnonzero(transverse & at_ends)
-    ]
+    at_start = np.maximum(stations[:-1], stations[1:]) <= start + bands
+    at_stop = np.minimum(stations[:-1], stations[1:]) >= stop - bands
     mouths = tuple(
         shore.joins[-1] for shore in deck.shore_approaches if shore.crosses_deck
     )
-    if mouths:
-        joined = shapely.union_all(mouths).buffer(5e-6)
-        resolved = shapely.length(shapely.intersection(ends, joined)) > 1e-5
+    contacts = (*mouths, joined_pavement)
+    joined = shapely.union_all(contacts).buffer(5e-6)
+    ends = []
+    for end in (at_start, at_stop):
+        terminal = shapely.union_all(
+            [
+                shapely.LineString(edges[i : i + 2])
+                for i in np.flatnonzero(transverse & end)
+            ]
+        )
+        if terminal.intersection(joined).length <= 1e-5:
+            ends.append(terminal)
+            continue
         ports = deck.lane_space if not deck.lane_space.is_empty else deck.pavement
-        carried = shapely.union_all([ports, track_beds, *mouths])
-        boundary = shapely.union_all(np.asarray(ends, dtype=object)[resolved])
+        carried = shapely.union_all([ports, track_beds, *contacts])
         clearance = GUARD_INSET_M + GUARD_POST_HALF_WIDTH_M
-        ends = [
-            *(end for end, fitted in zip(ends, resolved, strict=True) if not fitted),
-            carried.buffer(clearance).intersection(boundary),
-        ]
+        ends.append(carried.buffer(clearance).intersection(terminal))
     return [
         *ends,
         *(a.mouth_edge for a in approaches),
@@ -1223,7 +1224,7 @@ def draw_viaduct(
             piece,
             deck,
             [
-                *_guard_openings(piece, deck, approaches, track_beds),
+                *_guard_openings(piece, deck, approaches, track_beds, joined_pavement),
                 *(a.mouth_edge for a in stairs),
             ],
             all_edges=True,

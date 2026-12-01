@@ -212,6 +212,39 @@ class ViaductTest(unittest.TestCase):
         self.assertAlmostEqual(actual[0], 5.05)
         self.assertTrue(np.isneginf(actual[1:]).all())
 
+    def test_joined_carriageways_keep_two_ports_open_on_a_segmented_deck_end(self):
+        outline = shapely.Polygon(
+            [(-20, -10), (20, -10), (20, -4), (20, 4), (20, 10), (-20, 10)]
+        )
+        pavement = shapely.union_all(
+            [shapely.box(-20, -8, 18, -5), shapely.box(-20, 5, 18, 8)]
+        )
+        joined = shapely.union_all(
+            [shapely.box(16, -8, 20, -5), shapely.box(16, 5, 20, 8)]
+        )
+        deck = Viaduct(
+            outline,
+            pavement,
+            1,
+            frozenset(),
+            shapely.Polygon(),
+            np.array([-20.0, 0.0]),
+            np.array([1.0, 0.0]),
+            40.0,
+            4.0,
+            0.0,
+            lane_space=pavement,
+        )
+        meshes = Meshes()
+        draw_viaduct(meshes, deck, lambda xy: np.zeros(len(xy)), joined_pavement=joined)
+        guard = indexed_surface_elevations(meshes["bridge metal"])
+        np.testing.assert_allclose(guard([[19.92, -9], [19.92, 0], [19.92, 9]]), 5.05)
+        ports = np.array([[19.92, -6.5], [19.92, 6.5]])
+        self.assertTrue(np.isneginf(guard(ports)).all())
+        self.assertTrue(np.isneginf(guard([[-19.92, 0]])).all())
+        road = indexed_surface_elevations(meshes["road"])
+        np.testing.assert_allclose(road(ports), 4.0)
+
     def test_road_landing_extends_paving_and_preserves_the_adjacent_track(self):
         carried = shapely.LineString([(-80, 0), (0.15, 0)])
         ground = shapely.LineString([(0.15, 0), (40, 0)])
