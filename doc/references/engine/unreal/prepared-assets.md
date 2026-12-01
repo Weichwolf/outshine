@@ -1,53 +1,51 @@
-# Vorbereitete Assets, räumliche Pakete und Residency
+# Prepared assets, spatial packages and residency
 
-Stand: 2026-10-26. Primärquellen unten sind Online-Dokumentation von Epic und ein
-SIGGRAPH-Paper. Diese Notiz fasst Verfahren zusammen; sie ist keine Kopie der Dokumentation.
-Aktuelle Umsetzung: [#1968](https://github.com/Weichwolf/outshine/issues/1968).
-Ergänzung 19.11.2026: [SQLite/R*Tree/WAL und etablierte Asset-DB-Muster](../asset-database.md).
-Runtime-Miss→Generator kombiniert bewährte Cache-/Ladeverfahren; das Forschungsfeld
-ist die Generierung des Inhalts, nicht eine neue Speicher- oder Streamingtheorie.
+Reviewed on 2026-10-26. Sources are Epic documentation and a SIGGRAPH
+paper. Implementation is tracked in [#1968](https://github.com/Weichwolf/outshine/issues/1968).
+The 2026-11-19 addition covers [SQLite, R*Tree, WAL and asset database patterns](../asset-database.md).
+Runtime cache misses use established storage and loading methods and invoke
+Outshine's procedural generation.
 
-## Referenzen und Grenzen
+## References and limits
 
-| Quelle | Belegtes Verfahren | Grenze der Übertragung |
+| Source | Established method | Application and limits |
 |---|---|---|
-| [Unreal Derived Data Cache](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-derived-data-cache-in-unreal-engine) | Hierarchischer Lookup; Miss erzeugt abgeleitete Daten und speichert sie asynchron. | UE nutzt DDC beim Asset-Build. Cooked Games benötigen keinen DDC. Outshines Runtime-Misses sind unsere Übertragung. |
-| [World Partition](https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition-in-unreal-engine) | Räumliche Zellen, Ladebedarf durch Streaming Sources und deren Reichweite. | Belegt keine konkrete Datenbank, Radiusabfrage oder Ladezeit für Outshine. |
-| [World Partition HLOD](https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition---hierarchical-level-of-detail-in-unreal-engine) | Vorbereitete vereinfachte Verbandsmeshes und Materialien stellen entfernte Zellen dar. | Proxies müssen unsere dynamische Beleuchtung und Bildstabilität erhalten; keine universelle Geometrieform. |
-| [Zen Loader](https://dev.epicgames.com/documentation/unreal-engine/zen-loader-in-unreal-engine) | Runtime-IO adressiert Chunks; vorbereitete Paket-/Objektabhängigkeiten reduzieren Ladevorarbeit. | Graph/Container werden beim Staging vorbereitet; kein unveränderter Vertrag für dynamisch generierte Produkte. Häufig erneut benötigte Bulkdata müssen unabhängig lesbar bleiben. |
-| [Texture Streaming Overview](https://dev.epicgames.com/documentation/en-us/unreal-engine/texture-streaming-overview-for-unreal-engine) | Sichtbedarf, Speicherbudget und Retention-Prioritäten einschließlich letzter Nutzung bestimmen residente Mips. | Texturverfahren; feste TTL-Sekunden je Geometrie-LOD sind damit nicht belegt. |
-| [Geometry Clipmaps, Losasso/Hoppe, SIGGRAPH 2004](https://hhoppe.com/geomclipmap.pdf), [lokales PDF](../../terrain/siggraph/2004-geometry-clipmaps.pdf) | Komprimierte Terrainbasis, verschachtelte kamerazentrierte Gitter, inkrementelle Aktualisierung und synthetisierte feinere Details. | Heightfields; kein direkter Ersatz für Gebäude-, Vegetations- oder beliebige Objekt-LOD. |
+| [Unreal Derived Data Cache](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-derived-data-cache-in-unreal-engine) | Hierarchical lookup. A miss creates derived data and saves it asynchronously. | Unreal uses DDC during asset builds. Cooked games can run without it. Outshine applies the pattern to runtime misses. |
+| [World Partition](https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition-in-unreal-engine) | Spatial cells selected by streaming sources and their ranges. | Measure Outshine's database, spatial queries and load time independently. |
+| [World Partition HLOD](https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition---hierarchical-level-of-detail-in-unreal-engine) | Prepared simplified group meshes and materials present distant cells. | Proxies need to preserve dynamic lighting and image stability. Choose representation by content. |
+| [Zen Loader](https://dev.epicgames.com/documentation/unreal-engine/zen-loader-in-unreal-engine) | Runtime IO addresses chunks. Prepared package and object dependencies reduce setup work. | Staging builds the graph and container. Dynamic assets use their own contract and frequently reused bulk data stays independently readable. |
+| [Texture Streaming Overview](https://dev.epicgames.com/documentation/en-us/unreal-engine/texture-streaming-overview-for-unreal-engine) | Visibility demand, memory budget, retention priority and recent use select resident mips. | Texture residency informs the policy. Measure any time-based retention of geometry LODs separately. |
+| [Geometry Clipmaps, Losasso and Hoppe, SIGGRAPH 2004](https://hhoppe.com/geomclipmap.pdf) · [Local PDF](../../terrain/siggraph/2004-geometry-clipmaps.pdf) | Compressed terrain base, nested camera-centered grids, incremental updates and synthesized fine detail. | Applies to heightfields. Buildings, vegetation and general object LOD need suitable representations. |
 
-## Entscheidung für Outshine
+## Outshine design
 
-Assetbedarf → räumlicher Index → Hit: Rohling laden; Miss: asynchron erzeugen,
-vollständig anreichern und atomar veröffentlichen. Gemeinsame Misses teilen einen Job.
-Räumliche Pakete bündeln Produkte; keine Datei und kein Job je Haus oder Baum.
+Resolve demand through a spatial asset index. Load prepared products on a
+hit. On a miss generate, enrich and publish atomically in a background job.
+Coalesce equivalent misses. Spatial packages group multiple products.
 
-Rohlinge enthalten vollständige ergänzte Pläne, Seeds, Abhängigkeiten und native
-Basis-/Fernprodukte. Nahgeometrie entsteht budgetiert daraus. Licht, Wetter, Wind und
-dynamische Pose bleiben Laufzeitaufgaben. Treffer wiederholen keinen Quellen-Decode,
-keine Anreicherung und keinen Rohling-Aufbau.
+Prepared products hold enriched plans, seeds, dependencies and native base
+and distant assets. Generate near detail within budget. Lighting, weather,
+wind and dynamic poses stay live. On a hit, read the prepared product
+directly.
 
-Angenommene Rezepte und dauerhafte Weltentscheidungen sind keine wegwerfbaren
-abgeleiteten Daten. Ziel #1974 und Sandbox #1969 erhalten diese Trennung; erst daraus
-reproduzierbare Produkte dürfen Cachebereinigung unterliegen. DDC/Zen Storage und
-Zen Loader haben verschiedene Aufgaben; keine Format-/Dienstübernahme folgt daraus.
+Persist accepted recipes and world decisions independently so their derived
+products can be regenerated after eviction. See product goal #1974 and
+sandbox #1969. DDC and Zen Storage address derived data storage, while Zen
+Loader addresses runtime loading. Outshine uses its own format and service.
 
-| Ebene | Gültigkeit und Freigabe |
+| Layer | Validity and release |
 |---|---|
-| Netzwerk-Quellcache | Unveränderte Eingaben bis ausdrücklicher Leerung; keine automatische Aktualisierung. |
-| SSD-Assetcache | Input-/Generator-/Formatversion bestimmt Gültigkeit. Speicherbudget darf ungenutzte, regenerierbare Produkte entfernen. Detailgrad allein macht sie nicht zeitlich ungültig. |
-| RAM/GPU | Bedarf, Wiederbeschaffungskosten, letzte Nutzung und Budget bestimmen Residency. Benötigte Produkte bleiben resident; GPU-Freigabe erst nach letzter Nutzung. |
-| Runtime-Nahdetails | Aus Rohlingen erzeugen, bei unverändertem Bedarf wiederverwenden; ungenutzte Details vor grober Rundumabdeckung freigeben. |
+| Source cache | Retain fetched inputs until explicit eviction or clearing. |
+| SSD asset cache | Input, generator and format versions govern validity. Evict unused reproducible products under the size budget. |
+| RAM and GPU | Demand, replacement cost, recent use and budget govern residency. Retain needed products. Release GPU resources after their last use. |
+| Runtime near detail | Generate from prepared products and reuse while demand holds. Release unused detail before coarse coverage. |
 
-TTL ist höchstens eine gemessene Freigabeverzögerung gegen Thrashing, kein Ablaufdatum
-gültiger Assets. Konkrete Zeiten bleiben offen. Fehlende Feinprodukte behalten gültige
-grobe Eltern; Frustumwechsel löst keinen vollständigen Neuaufbau aus.
+Use a measured retention delay only to avoid thrashing. Keep valid coarse
+parents while finer products are missing. Reuse the existing world across
+frustum changes.
 
-Die Quellen stützen diese Bausteine. Ladezeit, Speicherverbrauch und Bildqualität
-der Kombination bleiben nativ an wechselnden Szenarien und geografischen Gegenfällen
-zu prüfen. HLOD-Merge kann Öffnungen schließen oder ortsabhängige Materialien verändern;
-Bildproxy, funktionale Geometrie und konservative Verdeckung sind getrennte Verträge.
-Original-/Abbildungsprüfung und Grenzen:
-[#1225](https://github.com/Weichwolf/outshine/issues/1225#issuecomment-6410933180).
+Measure combined loading, memory and image quality on changing native
+scenes and geographic counterexamples. HLOD merging can close openings or
+alter location-dependent materials. Image proxies, functional geometry and
+conservative occlusion each have their own contract.
+[Source and image review #1225](https://github.com/Weichwolf/outshine/issues/1225#issuecomment-6410933180)

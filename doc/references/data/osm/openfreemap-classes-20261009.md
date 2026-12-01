@@ -1,10 +1,10 @@
-# OpenFreeMap: gelieferter Klassenkatalog
+# OpenFreeMap class inventory
 
-Stand: 2026-10-09. [Messdaten](openfreemap-inventory-20261009.json),
-[TileJSON](openfreemap-tilejson-20261009.json). Stichprobe; keine weltweite Vollständigkeit.
-Featurezahlen zählen Kachelpuffer und wiederholte Zoomabdeckung mit. Keine eindeutigen Objektzahlen.
+Sampled 2026-10-09. The counts include tile buffers and repeated features
+across zoom levels. The scope is the sampled tiles.
+[Measurements](openfreemap-inventory-20261009.json) · [TileJSON](openfreemap-tilejson-20261009.json)
 
-| Layer | Feature-Vorkommen | Gelieferte Schlüssel ohne Namen |
+| Layer | Feature occurrences | Delivered keys excluding names |
 |---|---:|---|
 | `aerodrome_label` | 136 | `class`, `ele`, `ele_ft`, `iata`, `icao` |
 | `aeroway` | 4854 | `class`, `ref` |
