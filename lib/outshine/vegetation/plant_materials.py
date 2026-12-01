@@ -38,6 +38,7 @@ from outshine.vegetation.plants.poliomintha import incana
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.polystichum import munitum
 from outshine.vegetation.plants.posidonia import oceanica
+from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.purshia import tridentata
 from outshine.vegetation.plants.quercus import cornelius_mulleri, rotundifolia, suber
 from outshine.vegetation.plants.retama import _materials as retama_materials
@@ -49,6 +50,8 @@ from outshine.vegetation.plants.spinifex import sericeus
 from outshine.vegetation.plants.sporobolus import airoides
 from outshine.vegetation.plants.taxodium import distichum
 from outshine.vegetation.plants.thalassia import testudinum
+from outshine.vegetation.plants.thuja import plicata
+from outshine.vegetation.plants.tsuga import heterophylla
 from outshine.vegetation.plants.vaccinium import myrtillus, vitis_idaea
 from outshine.vegetation.plants.vachellia import erioloba, tortilis
 from outshine.vegetation.plants.yucca import _rosettes, brevifolia, elata, schidigera
@@ -101,6 +104,7 @@ def _collect_materials():
         reticulata,
         munitum,
         oceanica,
+        menziesii,
         tridentata,
         cornelius_mulleri,
         rotundifolia,
@@ -114,6 +118,8 @@ def _collect_materials():
         airoides,
         distichum,
         testudinum,
+        plicata,
+        heterophylla,
         myrtillus,
         vitis_idaea,
         erioloba,

@@ -73,6 +73,11 @@ of the comparison. Use the dated photographs for cover and relief checks.
 On the first Lynn Canyon atlas build use `--fetch` to cache the pinned 2021
 Statistics Canada cartographic provincial boundary archive. Its British
 Columbia polygon fills missing WGSRPD assignments on mapped land.
+The retained British Columbia forest inventory polygons supply canopy species
+shares and projected stand heights. The shares describe basal area in mature
+stands. Both tree geometry and regional crowns use the same woodland anchors
+and convert the shares to stem selection weights using recipe diameters.
+[BC Vegetation Resources Inventory](https://open.canada.ca/data/en/dataset/2ebb35d8-c82f-4a17-9c96-612ac3532d55)
 
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \

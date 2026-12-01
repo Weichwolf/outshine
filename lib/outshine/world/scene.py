@@ -228,6 +228,7 @@ from outshine.vegetation.florida_wetlands import (
     wetland_graminoids,
 )
 from outshine.vegetation.foredunes import foredune_batches, foredune_habitat
+from outshine.vegetation.forest_inventory import ForestInventory
 from outshine.vegetation.forest_sorrel import ForestSorrel
 from outshine.vegetation.grass_cover import GRASS_REACH_M, blades
 from outshine.vegetation.kinabalu import (
@@ -581,6 +582,7 @@ class SceneView:
         self.boreal_woodland = None
         self.boreal_conifers = None
         self.stand_reach = max(250, crown_reach(self.focal)) + MIN_STEM_SPACING_M
+        self.forest_inventory = ForestInventory.from_atlas(atlas, self.source, self.stand_reach)
         self.wood_pasture_atlas = None
         if atlas is not None and DEHESA_UNIT in atlas.observation_indices:
             delta = self.stand_reach / self.source.metres
@@ -1236,6 +1238,7 @@ class SceneView:
             stands=self.stands if crown_sites is not None else None,
             woodland_prior=self.woodland_prior,
             boreal=self.boreal_conifers,
+            inventory=self.forest_inventory,
         ):
             for name, verts, faces in products:
                 if name == "sand" and self.sand and self.sand_footprint is None:
@@ -2777,6 +2780,7 @@ class SceneView:
             skylight=skylight,
             woodland_prior=self.woodland_prior,
             boreal=self.boreal_conifers,
+            inventory=self.forest_inventory,
         )
         if "forest floor" in self.local:
             exclude = None

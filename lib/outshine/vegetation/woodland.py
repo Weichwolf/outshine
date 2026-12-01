@@ -22,6 +22,8 @@ from outshine.vegetation.borneo_trees import (
     borneo_plan,
 )
 from outshine.vegetation.bryophytes import BARK_MOSS, bole_moss
+from outshine.vegetation.coastal_conifer import foliage_step as coastal_foliage_step
+from outshine.vegetation.forest_inventory import COASTAL_CONIFERS
 from outshine.vegetation.guinean_forest import (
     GUINEAN_TREE,
     guinean_forms,
@@ -70,6 +72,7 @@ NEEDLE_SPRAYS = {
     REDCEDAR: redcedar_sprays,
     mariana.SPECIES: mariana.foliage_mesh,
     sylvestris.SPECIES: sylvestris.foliage_mesh,
+    **{name: recipe.foliage_mesh for name, recipe in COASTAL_CONIFERS.items()},
 }
 CONIFERS = tuple(NEEDLE_SPRAYS)
 
@@ -459,6 +462,7 @@ def tree_batches(
     skylight=False,
     woodland_prior=None,
     boreal=None,
+    inventory=None,
 ):
     domain = habitat(source, woodland_prior=woodland_prior)
     lawn, avenue, avenue_marks = avenue_sites(source, radius, seed)
@@ -483,6 +487,9 @@ def tree_batches(
             canopy[eligible],
         )
     stand_count = len(positions)
+    surveyed = None
+    if inventory is not None:
+        surveyed, marks[:, 2] = inventory.classify(positions, marks, canopy)
     positions = np.concatenate((positions, avenue))
     marks = np.concatenate((marks, avenue_marks))
     if not len(positions):
@@ -555,6 +562,8 @@ def tree_batches(
         managed = index >= stand_count
         if managed:
             species = "chestnut"
+        elif surveyed is not None and surveyed[index]:
+            species = surveyed[index]
         elif andean[index]:
             species = reticulata.SPECIES
         elif tropical[index]:
@@ -572,6 +581,7 @@ def tree_batches(
         else:
             species = "oak" if family < 0.5 else "beech"
         conifer = species in CONIFERS
+        coastal = COASTAL_CONIFERS.get(species)
         if species == BORNEO_TREE:
             form = int(tropical_forms[index])
         elif species == GUINEAN_TREE:
@@ -585,6 +595,8 @@ def tree_batches(
         if key not in plans:
             if managed:
                 plans[key] = avenue_plan(form)
+            elif coastal is not None:
+                plans[key] = coastal.plan(form)
             elif species == abies.SPECIES:
                 plans[key] = abies.spruce_plan(form)
             elif species == REDCEDAR:
@@ -595,7 +607,12 @@ def tree_batches(
                 plans[key] = stand_plan(species, form)
         plant = plans[key]
         plan = plant.wood if conifer else plant
-        if species in (abies.SPECIES, sylvestris.SPECIES):
+        if coastal is not None:
+            eye_above_root = 1.7 if eye_z is None else eye_z - z
+            group = coastal_foliage_step(
+                plant, coastal.SPRAY_WIDTH_M, scale, distance, eye_above_root, focal_pixels
+            )
+        elif species in (abies.SPECIES, sylvestris.SPECIES):
             recipe = abies if species == abies.SPECIES else sylvestris
             eye_above_root = 1.7 if eye_z is None else eye_z - z
             group = recipe.foliage_step(form, scale, distance, eye_above_root, focal_pixels)
@@ -647,7 +664,8 @@ def tree_batches(
                         wood[0], plan.levels[0].length, base_z=position[2], scale=scale,
                     )
                 )
-            if species == nitida.SPECIES and sampler is not None and canopy[index]:
+            mossy = species == nitida.SPECIES or coastal is not None and stem_seed % 10 < 7
+            if mossy and sampler is not None and canopy[index]:
                 for colony in bole_moss(
                     stem["rings"], root_domain, surface_height, distance, stem_seed
                 ):
@@ -661,8 +679,12 @@ def tree_batches(
                     )
             if (
                 sampler is not None
+                and not managed
                 and canopy[index]
-                and species in ("oak", "beech", reticulata.SPECIES, nitida.SPECIES)
+                and (
+                    coastal is not None
+                    or species in ("oak", "beech", reticulata.SPECIES, nitida.SPECIES)
+                )
             ):
                 for root in lateral_roots(
                     stem,

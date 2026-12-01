@@ -359,6 +359,12 @@ class VegetationAtlas:
     def coastal_strands(self, extent):
         yield from self._surface_shapes(extent, "coastal_strands", "coastal strand")
 
+    def forest_stands(self, extent):
+        rows = {row["profile"]: row for row in self.manifest.get("forest_stands", ())}
+        for profile, footprint in self._surface_shapes(extent, "forest_stands", "forest stand"):
+            if extent.intersects(footprint):
+                yield rows[profile], footprint
+
     def _surface_shapes(self, extent, field, label):
         for row in self.manifest.get(field, ()):
             if not extent.intersects(shapely.box(*row["bounds"])):
