@@ -142,6 +142,26 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Bodenschicht.
   [Hayward, Dissertation, Kapitel 4](https://dspace.stir.ac.uk/bitstream/1893/34444/1/HaywardRobin_PhD.pdf#page=125)
 
+- **Küstenregenwald in Alerce Costero**. González, Lara, Urrutia-Jalabert,
+  Bustos-Salazar, Ruiz-Gómez und Aravena (2022) vergleichen Inventuren von
+  *Fitzroya cupressoides*-Beständen der chilenischen Küstenkordillere und
+  der Anden. Die Bestandsdaten stützen Größenordnungen für Baumdimensionen,
+  Altersstruktur und Totholz. Die Pfadaufnahme zeigt freiliegende Wurzeln,
+  rostfarbene Streu und Bewuchs an den Stammbasen.
+  [González et al., PDF, CC BY](vegetation/forests/2022-gonzalez-fitzroya-stands.pdf) ·
+  [DOI](https://doi.org/10.3389/ffgc.2022.960429) ·
+  [Pfadfoto von Yiyo Zamorano](https://commons.wikimedia.org/wiki/File:Sendero_Alerces_Milenarios.jpg)
+
+- **Mischwald und Wasserpflanzen in Biogradska Gora**. Die Waldinventur
+  von Motta et al. dokumentiert Buche, Weißtanne und Fichte sowie die
+  Struktur alter Bestände. Schneider et al. liefern sechs verortete
+  Ufertransekte und erklären, wie mehrmeterige Pegelschwankungen den
+  untergetauchten Bewuchs beeinflussen. Die historische Transparenzmessung
+  im Nordwestbecken dient als optische Größenordnung für den Wasservergleich.
+  [Motta et al.](https://doi.org/10.1080/11263504.2014.945978) ·
+  [Schneider et al., Tabelle 1](https://www.acta-zoologica-bulgarica.eu/002370.pdf#page=3) ·
+  [Historische Beckenmessungen](https://gorskeoci.me/index.php/2018-03-04-14-29-18/2018-04-08-16-32-57/2018-02-22-18-48-13)
+
 - **Savannen und Waldinseln in Los Fierros**. Die Feldbeschreibungen
   unterscheiden dichtes Cerradão, lockeres Campo Cerrado und saisonal
   überflutete Grasbestände. Fotos und Geländebeschreibungen dienen der

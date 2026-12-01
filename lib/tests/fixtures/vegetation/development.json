@@ -3585,6 +3585,104 @@
         "The capture uses fitted stage and an inferred bed. The 2016 acoustic survey gives lake-scale context. Current measured stage, camera-scale bathymetry and a dated macrophyte map are missing.",
         "Secchi depth is a representative value from the Ramsar range. The scenario time, wind and sky are comparison settings."
       ]
+    },
+    {
+      "id": "cl-alerce-costero-root-trail",
+      "continent": "South America",
+      "name": "Alerce Costero, Sendero Alerce Milenario",
+      "stratum": "Coastal temperate evergreen forest on a steep ravine approach with exposed roots and a patchy litter tread",
+      "latitude": -40.19533117,
+      "longitude": -73.45144522,
+      "partition": "development",
+      "capture": "development/alerce-costero.json",
+      "views": ["AlerceCostero-RootTrail", "AlerceCostero-Stand"],
+      "walk": "AlerceCostero-RootWalk",
+      "reference_photos": [
+        {
+          "date": "2018-04-18",
+          "url": "https://commons.wikimedia.org/wiki/File:Sendero_Alerces_Milenarios.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d0/Sendero_Alerces_Milenarios.jpg",
+          "sha256": "d472717187e22acc78e681604af0a3aefe51c8507ff18b7fc6783ab0c19b2fb0",
+          "author": "Yiyo Zamorano",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the partly exposed tread, overlapping roots, thin rust-coloured litter and heavy trunk and verge cover."
+        },
+        {
+          "date": "2018-04-17",
+          "url": "https://commons.wikimedia.org/wiki/File:%22El_Gran_Abuelo%22._Alerce_Milenario_de_3.500_a%C3%B1os_aprox.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b8/%22El_Gran_Abuelo%22._Alerce_Milenario_de_3.500_a%C3%B1os_aprox.jpg",
+          "sha256": "62e5330d6a91ed711480b1d0b5b692873a27a72b08bf18cdd9bfa9ee684b9327",
+          "author": "Yiyo Zamorano",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the irregular bole base, fibrous bark and patchy epiphytes of the documented living specimen."
+        }
+      ],
+      "habitat_references": [
+        "https://www.conaf.cl/parque_nacionales/parque-nacional-alerce-costero/",
+        "https://www.frontiersin.org/journals/forests-and-global-change/articles/10.3389/ffgc.2022.960429/full",
+        "https://www.openstreetmap.org/node/3855696279"
+      ],
+      "checks": [
+        "Check woodland extent against the coherent WorldCover tree cells where the pinned vector snapshot has no woodland polygon.",
+        "Compare fitted foothold, exposed woody roots, mineral patches and fine litter along the walk. Compare evergreen structure, bark and epiphytes in the nearby stand."
+      ],
+      "evidence_gaps": [
+        "The photographs establish trail and specimen appearance in the park. Their camera poses are unrecorded. The reference poses are inferred from the pinned mapped approach; clear weather is a comparison setting.",
+        "The baseline lacks local woodland because the current atlas rule extends existing mapped forest. The named Fitzroya specimen also needs a local placement and morphology recipe."
+      ]
+    },
+    {
+      "id": "me-biogradsko-lake-forest",
+      "continent": "Europe",
+      "name": "Biogradska Gora, Biogradsko Lake",
+      "stratum": "Montane mixed forest beside a glacial lake with seasonally exposed littoral sediments",
+      "latitude": 42.90023636,
+      "longitude": 19.59548415,
+      "partition": "development",
+      "capture": "development/biogradsko.json",
+      "views": [
+        "Biogradsko-ForestTrail",
+        "Biogradsko-NorthwestBank",
+        "Biogradsko-LB1-Above",
+        "Biogradsko-LB1-Below"
+      ],
+      "walk": "Biogradsko-ForestWalk",
+      "reference_photos": [
+        {
+          "date": "2011-10-20",
+          "url": "https://commons.wikimedia.org/wiki/File:BiogradskoJezeroSteg.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/cc/BiogradskoJezeroSteg.jpg",
+          "sha256": "6c86c0cc2caf91882e40534e8dc5915ec6a148200f5436f1a91dd50daf2b2bda",
+          "author": "Ramessos",
+          "license": "CC BY-SA 3.0",
+          "use": "Park-level reference for the autumn lakeside understory, slender trunks and sparse scattered leaf litter beside a used route."
+        },
+        {
+          "date": "2013-07-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Biogradsko_jezero_in_July.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f3/Biogradsko_jezero_in_July.jpg",
+          "sha256": "5666ddea5b3aa057edcc8f429d98617cbd611030b128cfdb5c4e45ca450417d5",
+          "author": "Javier Sánchez Portero",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare wooded shore continuity, opposite slope layering and open-water reflections from the northwest bank.",
+          "camera": {"latitude": 42.900419, "longitude": 19.595617}
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/tentativelists/5569/",
+        "https://doi.org/10.1080/11263504.2014.945978",
+        "https://www.acta-zoologica-bulgarica.eu/002370.pdf",
+        "https://gorskeoci.me/index.php/2018-03-04-14-29-18/2018-04-08-16-32-57/2018-02-22-18-48-13"
+      ],
+      "checks": [
+        "Walk the fitted forest trail and check canopy succession, the leaf-litter edge and a continuous autumn understory.",
+        "Compare the woodland reflection from the bank and the same inferred bed patch from above and below at the adjacent LB1 water station. Use the regional macrophyte survey to qualify the sparse-cover baseline."
+      ],
+      "evidence_gaps": [
+        "The autumn photograph shows a different route segment on an unlocated boardwalk. Use its vegetation and litter as local appearance evidence. The virtual trail is a mapped unpaved route.",
+        "The bank view uses a fitted ground point east of the photo geotag and an inferred heading. Sky and wind are comparison settings. The wet pair is placed about 7.5 m south of Schneider et al.'s LB1 station to enter the pinned mapped water.",
+        "No local underwater image, simultaneous water level or surveyed bed at the virtual station is pinned. The 2017 survey provides seasonal macrophyte evidence. The historical 6.5 m northwest basin transparency is used as a Secchi-equivalent optics prior."
+      ]
     }
   ]
 }
