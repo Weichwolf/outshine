@@ -11,6 +11,7 @@ from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR, redcedar_p
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.plants.pinus import sylvestris
+from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.tsuga import heterophylla
 from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
@@ -88,6 +89,35 @@ class RegionalCanopyTest(unittest.TestCase):
                         reference = projected_pixels(local, heading, pitch)
                         self.assertGreater(cover, 0.70 * reference)
                         self.assertLess(cover, 1.36 * reference)
+
+    def test_douglas_fir_keeps_individual_needles_in_the_middle_distance(self):
+        plant = menziesii.plan(0)
+        for distance, step in ((4, 1), (10, 4), (24, 16), (70, 32)):
+            self.assertEqual(menziesii.foliage_step(plant, 1, distance, 1.7, 707), step)
+        mature = menziesii.plan(1)
+        self.assertEqual(menziesii.foliage_step(mature, 1, 4, 1.7, 707), 16)
+
+        fine, medium = [menziesii.foliage_mesh(plant, step) for step in (1, 4)]
+        for mesh, max_width in ((fine, 0.0015), (medium, 0.006)):
+            ribbons = mesh[0].reshape(-1, 4, 3)
+            lengths = np.linalg.norm(ribbons[:, 2] - ribbons[:, 0], axis=1)
+            widths = np.linalg.norm(ribbons[:, 1] - ribbons[:, 3], axis=1)
+            self.assertTrue(np.all((0.015 <= lengths) & (lengths <= 0.030)))
+            self.assertTrue(np.all((0.0 < widths) & (widths <= max_width)))
+        self.assertEqual(2 * len(medium[1]), len(fine[1]))
+
+    def test_douglas_fir_keeps_projected_cover_at_local_detail_changes(self):
+        for form in (0, 1):
+            plant = menziesii.plan(form)
+            fine, medium, coarse = [menziesii.foliage_mesh(plant, step) for step in (1, 4, 16)]
+            for nearer, farther, density in ((fine, medium, 111), (medium, coarse, 43)):
+                for heading, pitch in ((0, 0), (45, 15), (0, 90)):
+                    with self.subTest(form=form, heading=heading, pitch=pitch, density=density):
+                        ratio = projected_pixels(farther, heading, pitch, density) / projected_pixels(
+                            nearer, heading, pitch, density
+                        )
+                        self.assertGreater(ratio, 0.72)
+                        self.assertLess(ratio, 1.12)
 
     def test_redcedar_regional_crown_keeps_age_form_and_low_foliage(self):
         proportions = []

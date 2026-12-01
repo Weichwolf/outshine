@@ -1,21 +1,22 @@
 """Coastal Douglas-fir with a high crown and deeply furrowed mature bark."""
 
-from functools import cache, partial
+from functools import cache
 
 import numpy as np
 
 from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Needle
-from outshine.vegetation.coastal_conifer import conifer_plan
-from outshine.vegetation.coastal_conifer import foliage_step as coastal_foliage_step
+from outshine.vegetation.coastal_conifer import conifer_plan, crown_distance
 from outshine.vegetation.montane_trees import needle_sprays
+from outshine.vegetation.needle_sprays import sample_needles
 
 TAXON_ID = "outshine:taxon:wcvp:379633"
 SPECIES = "coastal Douglas-fir"
 HEIGHTS_M = (10.3, 41.0)
 DBH_M = 0.82
-SPRAY_WIDTH_M = 0.23
-CROWN_SPRAY_FILL = 0.72
+NEEDLE = Needle(length=0.027, radius=0.00066, aspect=0.66)
+SPRAY_WIDTH_M = 0.13
+CROWN_SPRAY_FILL = 0.59
 
 
 def bark_detail(noise, fine, grain, patches):
@@ -40,8 +41,35 @@ MATERIALS = {
     f"{SPECIES} foliage": PlantMaterial((0.044, 0.092, 0.031), 0.64, transmission=0.17),
 }
 
-foliage_mesh = partial(needle_sprays, spray_width=SPRAY_WIDTH_M, cross_width=0.62)
-foliage_step = partial(coastal_foliage_step, width=SPRAY_WIDTH_M)
+
+def foliage_step(plant, scale, horizontal_m, eye_above_root_m, focal_pixels):
+    distance = crown_distance(plant, scale, horizontal_m, eye_above_root_m)
+    pixels_per_m = scale * focal_pixels / max(1.0, distance)
+    needle_pixels = NEEDLE.length * pixels_per_m
+    if needle_pixels >= 3.0:
+        return 1
+    if needle_pixels >= 1.15:
+        return 4
+    return 16 if SPRAY_WIDTH_M * pixels_per_m >= 1.7 else 32
+
+
+def foliage_mesh(plant, step):
+    if step >= 16:
+        return needle_sprays(plant, step, spray_width=SPRAY_WIDTH_M, cross_width=0.62)
+    needle = plant.needles[0]
+    stride = 1 if step == 1 else 2
+    # Widen the retained needles as their physical width falls below a pixel.
+    radius = needle.radius * (1.0 if step == 1 else 4.0)
+    length = needle.length
+    vertices = np.array(
+        [
+            [0, 0, 0],
+            [radius, 0.38 * length, 0],
+            [0, length, 0.09 * length],
+            [-radius, 0.38 * length, 0],
+        ]
+    )
+    return sample_needles(plant, stride, vertices, np.array([[0, 1, 2], [0, 2, 3]]))
 
 
 @cache
@@ -73,7 +101,6 @@ def plan(form):
         bend=0.32,
         bend_variation=0.22,
     )
-    needle = Needle(length=0.027, radius=0.00066, aspect=0.66)
     return conifer_plan(
-        38163 + 257 * form, stem, limbs, needle, spacing=0.005, spread=0.72
+        38163 + 257 * form, stem, limbs, NEEDLE, spacing=0.005, spread=0.72
     )
