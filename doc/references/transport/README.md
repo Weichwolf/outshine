@@ -34,6 +34,15 @@ unmeasured modern construction, additions, retrofits and replacements. Apply it
 to the new component and verify its interface with the existing fabric. Prefer
 evidenced dimensions and regional or network profiles for local differences.
 
+Use the applicable clause as a geometric acceptance bound. Record the edition,
+use class, limit, measured extremum, location and coverage in
+[#2208](https://github.com/Weichwolf/outshine/issues/2208). Measure the emitted
+geometry along the full required route, including transitions. An opening
+meets a vehicle clearance requirement only if the full swept envelope fits.
+Keep inferred recipe limits separate from limits derived from a clause.
+Load capacity, fire safety and other physical claims need their own inputs
+and verification.
+
 For single one-way bridge carriageways, project paint onto the fitted asphalt
 triangles. Keep supplied lane counts when they fit. With only a trunk or
 motorway classification, infer the count from the fitted width and the
