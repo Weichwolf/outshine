@@ -221,6 +221,10 @@ from outshine.world.indoor_routes import (
 
 
 class Meshes(dict):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.surface_blends = {}
+
     shore = None
     terrain_lattice = None
     bank_boundary = ()

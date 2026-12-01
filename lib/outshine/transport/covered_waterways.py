@@ -711,7 +711,12 @@ def draw_covered_waterway(meshes, waterway, ground):
         )
         for side, sections in enumerate(edges):
             draw_bank(
-                meshes, sections, reverse=side == 0, ground=ground, depth=WATER_DEPTH_M
+                meshes,
+                sections,
+                reverse=side == 0,
+                ground=ground,
+                depth=WATER_DEPTH_M,
+                wet=waterway.wet,
             )
         if waterway.wet:
             draw_open_water(meshes, edges, WATER_DEPTH_M)
