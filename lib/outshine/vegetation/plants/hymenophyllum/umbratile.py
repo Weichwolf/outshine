@@ -11,6 +11,21 @@ TAXON_ID = "outshine:taxon:wcvp:3143287"
 LAMINA = "Hymenophyllum umbratile frond"
 VARIANTS = 8
 VALDIVIAN_TEMPERATE_FORESTS = 563
+SEGMENT_OUTLINE = np.array(
+    [
+        (0, 0, 0),
+        (0.40, 0.31, 0.02),
+        (0.50, 0.73, 0.09),
+        (0.29, 0.94, 0.15),
+        (0, 1, 0.18),
+        (-0.29, 0.94, 0.15),
+        (-0.50, 0.73, 0.09),
+        (-0.40, 0.31, 0.02),
+    ]
+)
+SEGMENT_FACES = np.column_stack(
+    (np.zeros(6, dtype=int), np.arange(1, 7), np.arange(2, 8))
+)
 
 
 def habitat(cover, position, elevation):
@@ -22,6 +37,11 @@ def habitat(cover, position, elevation):
         return False
     lon, lat = cover.coordinates(xy)
     return bool(cover.atlas.native_mask(lat, lon, TAXON_ID)[0])
+
+
+def orient(heading):
+    sin, cos = np.sin(heading), np.cos(heading)
+    return np.array([[cos, -sin, 0], [sin, cos, 0], [0, 0, 1]])
 
 
 @cache
@@ -43,30 +63,30 @@ def frond(variant):
         petiole=petiole,
     ).mesh(7)
     mesh.add(LAMINA, stem["vertices"], stem["faces"])
-    for fraction in np.linspace(0.11, 0.92, rng.integers(6, 9)):
+    for fraction in np.linspace(0.065, 0.93, rng.integers(10, 15)):
         profile = np.sin(np.pi * fraction) ** 0.56
         for side in (-1, 1):
-            tilt = side * rng.uniform(0.83, 1.14)
-            sin, cos = np.sin(tilt), np.cos(tilt)
+            tilt = side * (0.99 + 0.36 * profile + rng.uniform(-0.08, 0.08))
             pinna_length = 0.56 * width * profile * rng.uniform(0.86, 1.10)
-            pinna = Blade(
-                length=pinna_length,
-                width=0.24 * width * (0.56 + 0.44 * profile),
-                widest=0.48,
-                lobes=0,
-                base_fill=0.23,
-                bend=0.13,
-                fold=0.09,
-                twist=0.14,
-                petiole=0,
-            ).mesh(6)
-            frame = np.array([[cos, -sin, 0], [sin, cos, 0], [0, 0, 1]])
-            points = pinna["vertices"]
-            # The pinnae divide chiefly toward the frond tip.
-            lobes = 0.33 + 0.67 * np.cos(3 * np.pi * points[:, 1] / pinna_length) ** 2
-            points[:, 0] *= np.where(side * points[:, 0] < 0, 1.28 * lobes, 0.53)
-            points = points @ frame + [0, length * fraction, 0]
-            mesh.add(LAMINA, points, pinna["faces"])
+            segment_width = 0.00135 * (0.64 + 0.36 * profile)
+            base = [0, length * (fraction + rng.uniform(-0.013, 0.013)), 0]
+            frame = orient(tilt)
+            terminal = SEGMENT_OUTLINE * [segment_width, pinna_length, segment_width]
+            mesh.add(LAMINA, terminal @ frame + base, SEGMENT_FACES)
+            # Short divisions fan toward the frond tip from one side of the costa.
+            for at, reach, turn in (
+                (0.17, 0.45, 1.18),
+                (0.34, 0.53, 0.98),
+                (0.52, 0.43, 0.77),
+            ):
+                segment = SEGMENT_OUTLINE * [
+                    segment_width * 0.78,
+                    reach * pinna_length,
+                    segment_width,
+                ]
+                segment = segment @ orient(-side * turn) + [0, at * pinna_length, 0]
+                mesh.add(LAMINA, segment @ frame + base, SEGMENT_FACES)
     vertices, faces = mesh[LAMINA]
     vertices = np.asarray(vertices) + [0, petiole, 0]
+    vertices[:, 0] *= width / np.ptp(vertices[:, 0])
     return vertices, np.asarray(faces, dtype="i4")
