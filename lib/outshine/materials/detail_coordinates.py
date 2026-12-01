@@ -30,6 +30,7 @@ from outshine.terrain.volcanic import (
 )
 from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
+from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import REEF_STONE_MATERIAL
@@ -54,6 +55,7 @@ VARIED_DETAILS = frozenset(
         *COLONIZATION_MATERIALS,
         MOSS_MAT,
         reticulata.BARK,
+        nitida.BARK,
         VERGE_STONE,
         PAHOEHOE_DETAIL,
         BED_MATERIAL,

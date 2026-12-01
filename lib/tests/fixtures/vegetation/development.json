@@ -3595,7 +3595,7 @@
       "longitude": -73.45144522,
       "partition": "development",
       "capture": "development/alerce-costero.json",
-      "views": ["AlerceCostero-RootTrail", "AlerceCostero-Stand"],
+      "views": ["AlerceCostero-RootTrail", "AlerceCostero-Stand", "AlerceCostero-Coihue-Bole"],
       "walk": "AlerceCostero-RootWalk",
       "reference_photos": [
         {
@@ -3621,6 +3621,8 @@
         "https://www.conaf.cl/parque_nacionales/parque-nacional-alerce-costero/",
         "https://geoportal.cl/geoportal/catalog/41779/Cartograf%C3%ADa%20tem%C3%A1tica%20del%20Cambio%20de%20Uso%20de%20la%20Tierra%20para%20la%20Regi%C3%B3n%20de%20los%20R%C3%ADos%20periodo%202001-2023%2C%20Escala%201%3A50.000",
         "https://www.frontiersin.org/journals/forests-and-global-change/articles/10.3389/ffgc.2022.960429/full",
+        "https://www.scielo.cl/pdf/bosque/v38n3/art04.pdf",
+        "https://www.herbariodigital.cl/catalog/details/5250/",
         "https://www.openstreetmap.org/node/3855696279"
       ],
       "forest_reference": {
@@ -3641,7 +3643,8 @@
       ],
       "evidence_gaps": [
         "The photographs establish trail and specimen appearance in the park. Their camera poses are unrecorded. The reference poses are inferred from the pinned mapped approach; clear weather is a comparison setting.",
-        "CONAF polygon OBJECTID 52282 classifies both cameras as native evergreen forest with the Coihue de Chiloé subtype in 2023. The polygon is stand-scale evidence. The current canopy uses broadleaf proxies and the named Fitzroya specimen needs its own placement and morphology recipe."
+        "CONAF polygon OBJECTID 52282 classifies both camera sites as native evergreen forest with the Coihue de Chiloé subtype in 2023. The polygon gives stand-scale evidence. The Coihue share and scaffold dimensions within that stand are modeled. The named Fitzroya specimen needs its own placement and morphology recipe.",
+        "The diffuse bole view is a controlled comparison at a procedural tree position. It does not reproduce the photographer's location or lighting."
       ]
     },
     {

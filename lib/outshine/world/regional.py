@@ -815,6 +815,7 @@ def regional_meshes(
     redcedar=None,
     borneo=None,
     guinean=None,
+    coihue=None,
     polylepis=None,
     woodland_prior=None,
 ):
@@ -906,6 +907,7 @@ def regional_meshes(
                                 redcedar=redcedar,
                                 borneo=borneo,
                                 guinean=guinean,
+                                coihue=coihue,
                                 polylepis=polylepis,
                             )
                         )

@@ -156,6 +156,20 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [CONAF-Kataster Los Ríos 2001–2023](https://geoportal.cl/geoportal/catalog/41779/Cartograf%C3%ADa%20tem%C3%A1tica%20del%20Cambio%20de%20Uso%20de%20la%20Tierra%20para%20la%20Regi%C3%B3n%20de%20los%20R%C3%ADos%20periodo%202001-2023%2C%20Escala%201%3A50.000) ·
   [Pfadfoto von Yiyo Zamorano](https://commons.wikimedia.org/wiki/File:Sendero_Alerces_Milenarios.jpg)
 
+- **Coihue de Chiloé (*Nothofagus nitida*)**. Mathiasen et al. (2017)
+  dokumentieren Form und Glanz der immergrünen Blätter. Florenbeschreibung
+  und Herbarbeleg stützen Blattmaß, Rand und Wuchsform. Die fotografierte
+  Akzession BCCG 1010 zeigt helle Lentizellen und Risse in grauer Borke.
+  Outshine nutzt diese Merkmale für Blattgeometrie, Lichtdurchlässigkeit und
+  das Relief der Stammoberfläche. Der CONAF-Bestandstyp begrenzt zusammen
+  mit dem heimischen Vorkommen die Platzierung.
+  [Mathiasen et al., PDF](vegetation/forests/2017-mathiasen-nothofagus-nitida.pdf) ·
+  [DOI](https://doi.org/10.4067/S0717-92002017000300004) ·
+  [Lizenz der Zeitschrift](https://revistabosque.org/index.php/bosque/copyright) ·
+  [Flora arbórea de Chile](https://www.chilebosque.cl/fac/fac_nothofagus_nitida.html) ·
+  [Herbar CONC](https://www.herbariodigital.cl/catalog/details/5250/) ·
+  [Akzession BCCG 1010](https://www.treesandshrubsonline.org/articles/nothofagus/nothofagus-nitida/)
+
 - **Mischwald und Wasserpflanzen in Biogradska Gora**. Die Waldinventur
   von Motta et al. dokumentiert Buche, Weißtanne und Fichte sowie die
   Struktur alter Bestände. Schneider et al. liefern sechs verortete
