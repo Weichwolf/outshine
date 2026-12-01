@@ -34,10 +34,13 @@ class TerrainRelief:
     contact_fade_m: float
     contact_variation_m: float = 0.0
     adaptive_levels: int = 0
+    height_error_m: float | None = None
 
 
 BEACH_RELIEF = TerrainRelief(42.0, 0.92, (0.012,), 0.15, 0.038, 1.6)
-FOREST_RELIEF = TerrainRelief(35.0, 0.84, (0.016, 0.0064), 0.19, 0.055, 1.2)
+FOREST_RELIEF = TerrainRelief(
+    46.0, 2.44, (), 0.19, 0.055, 1.2, adaptive_levels=4, height_error_m=0.006
+)
 DRY_RELIEF = TerrainRelief(44.0, 2.44, (), 0.27, 0.105, 1.05, 0.58, adaptive_levels=4)
 
 
@@ -111,14 +114,14 @@ def relief_reaches(recipe, focal, height_above_ground):
     return tuple(reaches)
 
 
-def grade_difference(xyz, sample, boundary, edge):
+def grade_difference(xyz, sample, distance_to_boundary, edge):
     probes = xyz[:, None, None, :2] + GRADE_OFFSETS
     adjacent = sample(probes.reshape(-1, 2)).reshape(-1, 2, 2)
     valid = np.isfinite(adjacent)
     weights = valid.astype(float)
     near = (edge[:, None, None] < GRADE_REACH_M + GRADE_BLEND_M) & valid
     if near.any():
-        clearance = shapely.distance(shapely.points(probes[near]), boundary)
+        clearance = distance_to_boundary(probes[near], GRADE_BLEND_M)
         weights[near] *= smoothstep(np.clip(clearance / GRADE_BLEND_M, 0, 1))
     # Blend one-sided height differences. A sample fades before crossing
     # a support edge. With no reliable samples, the estimate tends to zero.
@@ -174,26 +177,30 @@ def natural_surface_reliefs(
     reference_ground=None,
 ):
     habitat_edge = habitat.boundary if habitat is not None else None
+    clearance_reach = max(
+        CONTACT_CLEARANCE_M + recipe.contact_fade_m + 0.5 * recipe.contact_variation_m,
+        GRADE_REACH_M + GRADE_BLEND_M,
+    )
 
-    def displacement(points, boundary, sample):
-        xy = points[:, :2]
+    def taper(xy):
         distance = np.linalg.norm(xy - centre, axis=1)
-        edge = shapely.distance(shapely.points(xy), boundary)
+        return smoothstep(np.clip((recipe.reach_m - distance) / (0.37 * recipe.reach_m), 0, 1))
+
+    def displacement(points, distance_to_boundary, sample):
+        xy = points[:, :2]
+        setback = distance_to_boundary(xy, clearance_reach)
+        edge = setback
         if habitat_edge is not None:
             edge = np.minimum(edge, shapely.distance(shapely.points(xy), habitat_edge))
-        full = recipe.reach_m * 0.63
-        view = smoothstep(
-            np.clip((recipe.reach_m - distance) / (recipe.reach_m - full), 0, 1)
-        )
         fade = recipe.contact_fade_m
         if recipe.contact_variation_m:
             width = patch_density(source, xy, seed ^ 0x606D, scale=0.78) - 0.5
             fade += recipe.contact_variation_m * width
         contact = smoothstep(np.clip((edge - CONTACT_CLEARANCE_M) / fade, 0, 1))
-        grade = grade_difference(points, sample, boundary, edge)
-        result = contact * view * field(source, xy, grade, recipe, seed)
+        grade = grade_difference(points, sample, distance_to_boundary, edge)
+        result = contact * field(source, xy, grade, recipe, seed)
         if organic is not None:
-            result += organic(points, boundary, sample)
+            result += organic(points, sample, setback)
         if prior is not None:
             result *= prior.sample(xy)
         return result
@@ -213,6 +220,8 @@ def natural_surface_reliefs(
         reference_ground=reference_ground,
         adaptive_projection=(focal, altitude_m, TARGET_ERROR_PIXELS, recipe.adaptive_levels)
         if recipe.adaptive_levels else None,
+        height_error_m=recipe.height_error_m,
+        taper=taper,
     )
     return {
         name: mesh if mesh is meshes[name] else index_triangles(*mesh)

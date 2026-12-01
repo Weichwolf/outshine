@@ -3,11 +3,13 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import index_triangles
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     partition_triangles,
 )
 from outshine.vegetation.open_cover import mesh_footprint
+from outshine.water.shore_grade import segment_index
 
 FOOTPRINT_CLOSE_M = 0.002
 CELL_CHILDREN = np.array([(0, 0), (1, 0), (0, 1), (1, 1)])
@@ -18,6 +20,20 @@ CELL_PROBES = np.array([
 PROBE_PAIRS = np.array(((0, 2), (0, 6), (2, 8), (6, 8), (0, 8), (2, 6)))
 PROBE_MIDPOINTS = np.array((1, 3, 5, 7, 4, 4))
 CELL_CORNERS = np.array((0, 2, 6, 8))
+
+
+def indexed_boundary_distance(boundary):
+    index, _ = segment_index((boundary,))
+
+    def distance(xy, reach):
+        rows, distances = index.query_nearest(
+            shapely.points(xy), max_distance=reach, all_matches=False, return_distance=True,
+        )
+        clearance = np.full(len(xy), np.inf)
+        clearance[rows[0]] = distances
+        return clearance
+
+    return distance
 
 
 def cell_interpolation_error(heights):
@@ -81,7 +97,9 @@ def sample_lattice(keys, origin, stride, step, phase, displacement, cache):
     return values
 
 
-def adaptive_relief_cuts(area, centre, bounds, step_m, frame, displacement, projection):
+def adaptive_relief_cuts(
+    area, centre, bounds, step_m, frame, displacement, projection, *, height_error_m=None,
+):
     """Cut world-aligned cells where the sampled height changes warrant it."""
     focal, altitude_m, tolerance, levels = projection
     step, phase = lattice_coordinates(step_m, frame)
@@ -111,9 +129,14 @@ def adaptive_relief_cuts(area, centre, bounds, step_m, frame, displacement, proj
         heights = heights[inverse.reshape(-1, len(CELL_PROBES))]
         residual = cell_interpolation_error(heights)
         middle = (lower + upper) / 2
-        distance = np.maximum(0, np.linalg.norm(middle - centre, axis=1) - np.linalg.norm(step) / 2)
-        screen = residual * focal / np.maximum(0.7, np.hypot(distance, 0.5 * altitude_m))
-        active = screen > tolerance
+        if height_error_m is None:
+            distance = np.maximum(
+                0, np.linalg.norm(middle - centre, axis=1) - np.linalg.norm(step) / 2
+            )
+            screen = residual * focal / np.maximum(0.7, np.hypot(distance, 0.5 * altitude_m))
+            active = screen > tolerance
+        else:
+            active = residual > max(height_error_m, 0.5 * altitude_m * tolerance / focal)
         if not active.any():
             break
         west, south = lower[active].T
@@ -146,6 +169,8 @@ def refine_surface_reliefs(
     refinement_reaches_m=(),
     reference_ground=None,
     adaptive_projection=None,
+    height_error_m=None,
+    taper=None,
 ):
     """Share the relief domain and lattice across material meshes on one support."""
     lo, hi = centre - reach_m, centre + reach_m
@@ -179,10 +204,10 @@ def refine_surface_reliefs(
         footprint = footprint.difference(mesh_footprint(reserve))
     if exclusion is not None:
         footprint = footprint.difference(exclusion)
-    boundary = footprint.boundary
     area = footprint.buffer(-clearance_m, quad_segs=4).intersection(limit)
     if area.is_empty:
         return meshes
+    distance_to_boundary = indexed_boundary_distance(footprint.boundary)
     sample = indexed_surface_elevations(support)
 
     bounds = np.stack((lo, hi))
@@ -193,14 +218,24 @@ def refine_surface_reliefs(
             heights = sample(xy)
             used = np.isfinite(heights) & shapely.intersects_xy(area, *xy.T)
             relief = np.zeros(len(xy))
-            relief[used] = displacement(np.column_stack((xy[used], heights[used])), boundary, sample)
+            relief[used] = displacement(
+                np.column_stack((xy[used], heights[used])), distance_to_boundary, sample,
+            )
+            if taper is not None and height_error_m is None:
+                relief[used] *= taper(xy[used])
             return relief
 
-        cuts = adaptive_relief_cuts(area, centre, bounds, step_m, frame, measure, adaptive_projection)
+        cuts = adaptive_relief_cuts(
+            area, centre, bounds, step_m, frame, measure, adaptive_projection,
+            height_error_m=height_error_m,
+        )
 
     refined = dict(meshes)
     for name, (vertices, faces, near) in targets.items():
-        result = displace_mesh(vertices, faces, near, area, cuts, displacement, boundary, sample)
+        result = displace_mesh(
+            vertices, faces, near, area, cuts, displacement, distance_to_boundary, sample,
+            taper=taper,
+        )
         if result is not None:
             refined[name] = result
     return refined
@@ -214,7 +249,9 @@ def relief_support(targets):
     return points.reshape(-1, 3), np.arange(points.size // 3).reshape(-1, 3)
 
 
-def displace_mesh(original, faces, near, area, cuts, displacement, boundary, sample):
+def displace_mesh(
+    original, faces, near, area, cuts, displacement, distance_to_boundary, sample, *, taper=None,
+):
     vertices, triangles = [original], [faces[~near]]
     size = len(original)
     changed = False
@@ -227,12 +264,12 @@ def displace_mesh(original, faces, near, area, cuts, displacement, boundary, sam
         breaks=cuts,
     ):
         if detailed:
-            used, local = np.unique(indices, return_inverse=True)
-            points = points[used].copy()
-            relief = displacement(points, boundary, sample)
+            points, indices = index_triangles(points, indices)
+            relief = displacement(points, distance_to_boundary, sample)
+            if taper is not None:
+                relief *= taper(points[:, :2])
             changed |= bool(relief.any())
             points[:, 2] += relief
-            indices = local.reshape(indices.shape)
         if points is original:
             triangles.append(indices)
         else:

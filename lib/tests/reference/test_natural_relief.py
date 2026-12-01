@@ -10,6 +10,7 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.natural_relief import (
     BEACH_RELIEF,
     DRY_RELIEF,
+    FOREST_RELIEF,
     dry_relief_field,
     dry_relief_prior,
     grade_difference,
@@ -19,7 +20,11 @@ from outshine.terrain.natural_relief import (
     relief_reaches,
 )
 from outshine.terrain.support_products import SupportProducts, SuspendedRouteDeck
-from outshine.terrain.surface_relief import adaptive_relief_cuts, grid_cuts
+from outshine.terrain.surface_relief import (
+    adaptive_relief_cuts,
+    grid_cuts,
+    indexed_boundary_distance,
+)
 from outshine.world.geometry_products import LocalGeometry
 
 
@@ -38,7 +43,7 @@ class NaturalReliefTest(TestCase):
 
     def test_grade_keeps_the_supported_slope_when_a_probe_crosses_a_cut(self):
         xy = np.array([[0.799, 0], [0.801, 0]])
-        boundary = shapely.box(0, -9, 9, 9).boundary
+        boundary = indexed_boundary_distance(shapely.box(0, -9, 9, 9).boundary)
         edge = xy[:, 0]
 
         def heights(xy, curvature):
@@ -135,6 +140,38 @@ class NaturalReliefTest(TestCase):
         )
         repeat = indexed_surface_elevations(shifted)
         np.testing.assert_allclose(after(xy), repeat(xy - shift), atol=1e-5)
+
+    def test_forest_relief_matches_in_overlapping_camera_windows(self):
+        shift = np.array([8.7, -6.5, 4.1])
+        source = self.source
+        moved = SimpleNamespace(**vars(source))
+        moved.lon, moved.lat = np.array([source.lon, source.lat]) + shift[:2] / source.metres
+        moved.datum += shift[2]
+        centre = np.zeros(2)
+        params = (844, 1.65, 2699, FOREST_RELIEF)
+        first = natural_surface_relief(
+            self.ground, source, centre, *params, reserve=self.path,
+        )
+        second = natural_surface_relief(
+            (self.ground[0] - shift, self.ground[1]),
+            moved,
+            centre,
+            *params,
+            reserve=(self.path[0] - shift, self.path[1]),
+        )
+        after, repeat = map(indexed_surface_elevations, (first, second))
+        stations = np.stack(
+            np.meshgrid(np.linspace(2.6, 8.5, 21), np.linspace(-4, 5, 23)), axis=-1
+        ).reshape(-1, 2)
+        before = indexed_surface_elevations(self.ground)
+        self.assertGreater(np.ptp(after(stations) - before(stations)), 0.08)
+        np.testing.assert_allclose(
+            after(stations), repeat(stations - shift[:2]) + shift[2], rtol=0, atol=1e-5,
+        )
+        aerial = natural_surface_relief(
+            self.ground, source, centre, 844, 85, 2699, FOREST_RELIEF, reserve=self.path,
+        )
+        self.assertLess(len(aerial[1]), len(first[1]))
 
     def test_dry_relief_shares_a_material_edge_and_keeps_a_protected_route(self):
         left = plane(-13, -14, 0, 14)
