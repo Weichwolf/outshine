@@ -22,7 +22,10 @@ def construction_catalog():
 
 
 def _fits(variant, region, year):
-    if "region" in variant and variant["region"] != region:
+    scope = variant.get("region")
+    if scope is not None and (
+        region is None or not (region == scope or region.startswith(f"{scope}-"))
+    ):
         return False
     first, last = variant.get("from_year"), variant.get("through_year")
     if first is None and last is None:
@@ -35,9 +38,9 @@ def _fits(variant, region, year):
 
 
 def _specificity(variant):
-    regional = "region" in variant
+    region = variant.get("region", "")
     dated = "from_year" in variant or "through_year" in variant
-    return regional + dated, regional
+    return bool(region) + dated, len(region)
 
 
 def element_recipe(type_id, element_id, *, region=None, year=None, observed=None):
