@@ -123,6 +123,8 @@ from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
 from outshine.water.surveyed_reef import (
     CARBONATE_REEF_BED,
     CARBONATE_REEF_STONE,
+    LAGOON_BED,
+    LAGOON_HARDGROUND,
     REEF_BED_MATERIAL,
     REEF_STONE_MATERIAL,
 )
@@ -373,6 +375,8 @@ SURFACES = {
     # Heron Reef field spectra 79 (sand) and mean of 76 and 84 (algal cover).
     CARBONATE_REEF_BED: ((0.823, 0.779, 0.575), 0.92),
     CARBONATE_REEF_STONE: ((0.268, 0.163, 0.068), 0.86),
+    LAGOON_BED: ((0.590, 0.550, 0.400), 0.92),
+    LAGOON_HARDGROUND: ((0.078, 0.087, 0.055), 0.87),
     "regional deck": ((0.21, 0.20, 0.18), 0.82),
     "regional roofs": ((0.27, 0.137, 0.09), 0.79),
     "regional walls": ((0.47, 0.39, 0.31), 0.86),
@@ -547,6 +551,7 @@ GROUND_BLENDS = {
     MATTE_BED: DEAD_MATTE,
     REEF_BED_MATERIAL: REEF_STONE_MATERIAL,
     CARBONATE_REEF_BED: CARBONATE_REEF_STONE,
+    LAGOON_BED: LAGOON_HARDGROUND,
     "submerged rock": "periphyton",
     "birch forest footpath": "birch forest floor",
     "sonoran footpath": "sonoran gravelly soil",

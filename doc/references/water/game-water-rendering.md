@@ -40,6 +40,22 @@ and in its projection at eye level.
 
 - Makocho and Stauffer map the arrangement of hard substrate near Mitande on Thumbi West. They report a 25 × 5 m strip at 0.5–2 m depth, with boulders of several sizes, sand and isolated macrophytes. The survey constrains the bed and plant pattern at the independent Malawi comparison. Tyers's dated underwater photograph shows stone relief and contrast through the water. Dalton et al. give relative spectra for the same island at different depths, which support comparisons of color attenuation. [Mitande field survey](https://ecosystems.psu.edu/research/labs/stauffer/publications/2010-present/territoriality.pdf/%40%40download/file/territoriality.pdf) · [Tyers, Mitande Rocks, 2010](https://commons.wikimedia.org/wiki/File:Mitande_Rocks_mbuna.jpg) · [Dalton et al., spectral measurements](https://doi.org/10.1242/jeb.037671)
 
+## Mapped reef flats
+
+Use benthic classes to place bright sediment and darker cover on the bed.
+World-anchored variation adds gaps and surface relief within those classes.
+When only geomorphic classes are available for the bed height, derive an
+explicit shallow-platform or crest prior and taper it into the fitted
+shoreline. Use the same depth evaluator for bed geometry and supported
+coastal blocks.
+
+Project the mapped bed into the water aperture for aerial and shore-level
+views. Fade to ordinary water shading where coverage ends. Compute
+attenuation from the refracted distance under water. Use a wider bounded
+aperture for mapped reefs so elevated views retain visible bed detail.
+The world-space bed, its class weights and its relief are shared with
+the underwater view.
+
 ## Giant kelp on mapped reefs
 
 - The California Department of Fish and Game aerial inventory locates floating canopy. Overlap with the USGS substrate classification constrains likely attachment on rugose rock and the rocky fraction of mixed bottom. The 2 m USGS elevation grid defines the bed in NAVD88. NOAA's Monterey tidal datum supplies a representative mean level for the year-only canopy archive. [CDFG canopy archive](https://purl.stanford.edu/hj447nz0296) · [USGS bathymetry](https://doi.org/10.3133/ds781) · [USGS substrate classes](https://cmgds.marine.usgs.gov/data/csmp/OffshoreMonterey/metadata/SeafloorCharacter_2m_OffshoreMonterey_metadata.faq.html) · [NOAA tidal benchmarks](https://tidesandcurrents.noaa.gov/benchmarks/9413450.html)

@@ -42,7 +42,7 @@ def inferred_depth(body, distance):
     return np.minimum(0.30 * distance, 7.0)
 
 
-def bed_contact_height(source, bodies, structures, terrain):
+def bed_contact_height(source, bodies, structures, terrain, *, lagoons=None, seed=0):
     covered = [
         body
         for body in bodies
@@ -62,7 +62,10 @@ def bed_contact_height(source, bodies, structures, terrain):
             rows = samples[owners == i]
             body = covered[i]
             distance = shapely.distance(points[rows], coast)
-            bed = body.heights(source, xy[rows]) - inferred_depth(body, distance)
+            depth = inferred_depth(body, distance)
+            if lagoons and (lagoon := lagoons.get((body.water_class, body.source_id))):
+                depth = lagoon.bed_depth(source, xy[rows], distance, depth, seed)
+            bed = body.heights(source, xy[rows]) - depth
             np.fmin.at(ground, rows, bed)
         return ground
 
@@ -154,6 +157,7 @@ def inferred_beds(
     surveyed=None,
     outcrops=None,
     reefs=None,
+    lagoons=None,
     seed=0,
     water_surface=None,
 ):
@@ -173,6 +177,7 @@ def inferred_beds(
         regions = outcrops.get(key) if outcrops else None
         survey = surveyed.get(key) if surveyed else None
         reef = reefs.get(key) if reefs and survey is not None else None
+        lagoon = lagoons.get(key) if lagoons and survey is None else None
         grid = OUTCROP_GRID_M if regions is not None else BED_GRID_M
         channels = body_draft_strips(body, strips, neighborhood)
         clip = extent
@@ -195,6 +200,7 @@ def inferred_beds(
                     seed,
                     channels=channels,
                     water=water,
+                    lagoon=lagoon,
                 ),
             )
 
@@ -212,6 +218,7 @@ def bed_surface(
     *,
     channels=(),
     water=None,
+    lagoon=None,
 ):
     lo, hi = np.asarray(footprint.bounds).reshape(2, 2) / grid
     x, y = np.meshgrid(
@@ -237,6 +244,8 @@ def bed_surface(
     points = shapely.points(xy)
     distance = shapely.distance(points, coast)
     depth = inferred_depth(body, distance)
+    if lagoon is not None:
+        depth = lagoon.bed_depth(source, xy, distance, depth, seed)
     if regions:
         depth = outcrop_depths(source, xy, distance, depth, regions, seed)
     if channels:

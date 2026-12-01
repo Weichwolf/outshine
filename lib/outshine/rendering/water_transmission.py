@@ -16,6 +16,7 @@ from outshine.rendering.refracted_bed import (
     refracted_sun,
 )
 from outshine.rendering.water_reflection import camera_axes
+from outshine.terrain.coastal_granite import COASTAL_GRANITE
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.plants.macrocystis.pyrifera import CANOPY_UNDERSIDE
 from outshine.vegetation.waterline_plants import LILY_UNDERSIDE
@@ -29,6 +30,7 @@ from outshine.water.caustics import (
     EDGE_FADE_START,
     SIDE_TEXELS,
 )
+from outshine.water.mapped_lagoon import LAGOON_CAPTURE_M
 from outshine.water.optics import body_optics, daylight, water_path_terms
 from outshine.water.rock_bed import ROCK_BED_MATERIAL
 from outshine.water.shore_grade import smoothstep
@@ -167,11 +169,11 @@ def aperture_faces(faces, screen_x, screen_y, forward, visible):
     return faces
 
 
-def capture_meshes(world, body, bed, level, clip_matrix, sun_inside):
+def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CAPTURE_RANGE_M):
     vertices, faces = bed
     near = np.linalg.norm(vertices[faces, :2].mean(axis=1) - world.eye[:2], axis=1)
     # A triangle that straddles the optical falloff needs its original neighbours.
-    close = faces[near < CAPTURE_RANGE_M + 9]
+    close = faces[near < reach + 9]
     if len(close):
         material, blend = world.bed_material(vertices)
         payload = vertices if blend is None else np.column_stack((vertices, blend))
@@ -194,6 +196,15 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside):
         normals = vertex_normals(field.vertices, field.faces)
         cosine = np.maximum(0, normals @ sun_inside)
         yield ROCK_BED_MATERIAL, field.vertices, field.faces, cosine, field.periphyton
+
+    if body.water_class == "ocean" and (rocks := getattr(world, "coastal_rocks", None)):
+        vertices, faces = rocks.mesh
+        centre = vertices[faces, :2].mean(axis=1)
+        wet = shapely.intersects_xy(body.footprint, *centre.T)
+        levels = np.minimum(body.heights(world.source, vertices[:, :2]), level)
+        vertices, faces = _clip_submerged(vertices, faces[wet], levels)
+        if len(faces):
+            yield COASTAL_GRANITE, vertices, faces, None, None
 
     _, submerged = world.waterline_geometry.get(id(body), ((), ()))
     for name, vertices, faces in submerged:
@@ -293,7 +304,10 @@ def aperture_geometry(world, direct_sun):
         if body.profile is not None:
             continue
         key = body.water_class, body.source_id
-        configured = key in world.water_optics or key in world.rocky_habitats
+        lagoon = getattr(world, "mapped_lagoons", {}).get(key)
+        configured = lagoon is not None or key in world.water_optics or key in world.rocky_habitats
+        reach = LAGOON_CAPTURE_M if lagoon is not None else CAPTURE_RANGE_M
+        full_reach = 0.86 * reach if lagoon is not None else 17.0
         weight = 1.0 if configured else shallow_still_water_weight(body, eye)
         if weight <= 0 and not fords:
             continue
@@ -306,7 +320,7 @@ def aperture_geometry(world, direct_sun):
             bed_weight = None if configured else weight
             surroundings = (
                 (*mesh, bed_weight)
-                for mesh in capture_meshes(world, body, bed, level, basis, sun_inside)
+                for mesh in capture_meshes(world, body, bed, level, basis, sun_inside, reach=reach)
             )
         for name, vertices, faces, cosine, blend, shallow_weight in chain(
             surroundings,
@@ -316,14 +330,12 @@ def aperture_geometry(world, direct_sun):
         ):
             aperture, distance = flat_aperture(world.eye, level, vertices)
             screen_x, screen_y, forward = ((aperture - world.eye) @ basis.T).T
-            opacity = 1 - smoothstep(
-                np.clip(
-                    (np.linalg.norm(aperture[:, :2] - world.eye[:2], axis=1) - 17.0)
-                    / (CAPTURE_RANGE_M - 17.0),
-                    0,
-                    1,
-                )
-            )
+            radius = np.linalg.norm(aperture[:, :2] - world.eye[:2], axis=1)
+            opacity = 1 - smoothstep(np.clip((radius - full_reach) / (reach - full_reach), 0, 1))
+            if lagoon is not None:
+                observed = lagoon.coverage(world.source, vertices[:, :2])
+                near = 1 - smoothstep(np.clip((radius - 17.0) / (CAPTURE_RANGE_M - 17.0), 0, 1))
+                opacity *= np.maximum(observed, near)
             if shallow_weight is not None:
                 start, stop = SHALLOW_STILL_WATER_DEPTH_M
                 depth = level - vertices[:, 2]
@@ -359,7 +371,7 @@ def aperture_geometry(world, direct_sun):
             clip = np.column_stack((screen_x, screen_y, z * forward, forward)).astype(
                 "f4"
             )
-            depth = level - vertices[:, 2]
+            depth = np.maximum(0, level - vertices[:, 2])
             appearance = bed_appearance(name, level, blend is not None)
             reflectance = 1.0 if appearance is not None else surface_properties(name)[1]
             diffuse, beam, scatter = transmitted_light(

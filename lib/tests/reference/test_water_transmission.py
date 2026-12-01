@@ -82,6 +82,7 @@ void main() {
                     aquatic_profiles={},
                     water_optics={},
                     rocky_habitats={},
+                    mapped_lagoons={},
                     water_plan=(body,),
                     bed_rock_geometry={},
                     bed_outcrops={},

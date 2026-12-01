@@ -550,6 +550,17 @@ Code, surface assets and training datasets follow separate decisions.
   [Northern headland aerial](https://commons.wikimedia.org/wiki/File:Beach_Anse_Source_d%27Argent_aerial_La_Digue_Seychelles_%2839616965691%29.jpg) ·
   [Sand pocket aerial](https://commons.wikimedia.org/wiki/File:Anse_Source_d%27Argent_beach_aerial_La_Digue%2C_Seychellen_%2839587432402%29.jpg)
 
+- **Allen Coral Atlas Partnership and Arizona State University, shallow
+  reef habitat maps**. The benthic classes constrain sand, rubble, rock,
+  coral/algae and seagrass cover in the La Digue lagoon. The geomorphic
+  classes distinguish the shallow reef flat and crest from the outer
+  slope. Use them to constrain the inferred bed and compare its visible
+  cover against the dated aerial photographs for #2358. The classes do
+  not supply tide heights, local soundings or species identification.
+  [Dataset and classes](https://developers.google.com/earth-engine/datasets/catalog/ACA_reef_habitat_v2_0) ·
+  [Data access and CC BY 4.0 attribution](https://allencoralatlas.org/resources/) ·
+  [Geomorphic class reference](water/allen-coral-atlas-geomorphic-classes-v3.pdf)
+
 - **Serra-Sandstein in Gariwerd**. Die geologische Karte im Maßstab 1:50.000
   liefert den Gesteinstyp für die prozedurale Oberfläche. Vicmap kartiert den
   anstehenden Fels im Maßstab 1:25.000. Die überlappenden Flächen stützen auch
