@@ -2305,10 +2305,14 @@ class ReferenceScene:
 
     @cached_property
     def recorded_tree_spacing(self):
-        points = [group[3][0, :2] for group in self.recorded_trees]
-        if not points:
+        if not self.recorded_trees:
             return None
-        return shapely.union_all(shapely.buffer(shapely.points(points), 1.5))
+        return shapely.union_all([
+            shapely.Point(placement[0, :2]).buffer(
+                getattr(meshes, "recorded_clearance_m", 1.5)
+            )
+            for _, _, meshes, placement in self.recorded_trees
+        ])
 
     def woodland_exclusion(self, xy, *, regional=False):
         exclude = np.zeros(len(xy), dtype=bool)

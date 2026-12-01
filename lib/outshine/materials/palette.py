@@ -89,6 +89,7 @@ from outshine.vegetation.bryophytes import BARK_MOSS, MOSS_MAT
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.plants.blechnum import loxense
 from outshine.vegetation.plants.cinnagrostis import intermedia
+from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.polylepis import reticulata
@@ -204,6 +205,8 @@ SURFACES = {
     "spruce foliage": ((0.049, 0.121, 0.032), 0.60),
     f"{REDCEDAR} foliage": ((0.063, 0.117, 0.032), 0.64),
     "redwood bark": ((0.172, 0.084, 0.046), 0.88),
+    cupressoides.BARK: ((0.204, 0.093, 0.046), 0.91),
+    cupressoides.FOLIAGE: ((0.061, 0.128, 0.045), 0.72),
     "redwood foliage": ((0.046, 0.112, 0.039), 0.77),
     "redwood fern": ((0.061, 0.163, 0.033), 0.78),
     "red mangrove bark": ((0.108, 0.071, 0.049), 0.87),
@@ -552,6 +555,7 @@ LANDSCAPE_BLEND = {
     **dict.fromkeys(SCREE_BLENDS, (-1, 1)),
 }
 DIFFUSE_TRANSMISSION = {
+    cupressoides.FOLIAGE: 0.17,
     "woollybutt leaves": 0.28,
     "stringybark leaves": 0.25,
     "mountain birch leaves": 0.29,

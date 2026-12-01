@@ -143,7 +143,7 @@ from outshine.terrain.stone_cover import (
     wall_runoff_drop,
 )
 from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
-from outshine.vegetation.bryophytes import MOSS_MAT
+from outshine.vegetation.bryophytes import BARK_MOSS, MOSS_MAT
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
@@ -1025,7 +1025,7 @@ def place_woody_plants(world, seed, geometry, *, eye_route=None, may_contribute=
                 vertices,
                 faces,
                 collection=collection,
-                smooth=name.endswith(" bark"),
+                smooth=name.endswith(" bark") or name == BARK_MOSS,
             )
         for x, y, z, angle, scale in placements:
             instance = bpy.data.objects.new(species, None)

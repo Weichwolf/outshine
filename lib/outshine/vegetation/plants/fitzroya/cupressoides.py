@@ -1,0 +1,131 @@
+"""A broad, weathered Fitzroya bole with discontinuous living sprays."""
+
+import numpy as np
+import shapely
+
+from outshine.vegetation.axis_surface import axis_mesh
+from outshine.vegetation.bryophytes import BARK_MOSS, bole_moss
+from outshine.vegetation.curve_frame import arc_frame
+from outshine.vegetation.plants.sequoia.sempervirens import foliage_spray
+from outshine.vegetation.woodland_stem import stem_shell
+from outshine.world.mesh import Meshes
+
+TAXON_ID = "outshine:taxon:wcvp:385383"
+PROFILE = "Fitzroya cupressoides"
+BARK = "Fitzroya bark"
+FOLIAGE = "Fitzroya foliage"
+BREAST_HEIGHT_M = 1.3
+
+
+def stem_centre(z, height):
+    t = z / height
+    return np.stack((0.052 * z * t, 0.031 * z * t * np.sin(4.6 * t), z), axis=-1)
+
+
+def bole(height, dbh, radius_limit, grade, detailed):
+    """Keep the nominal DBH and meet the slope with a buried root collar."""
+    radius = 0.5 * dbh
+    angle = -np.linspace(0, 2 * np.pi, 144 if detailed else 64, endpoint=False)
+    radial = np.column_stack((np.cos(angle), np.sin(angle), np.zeros(len(angle))))
+    z = np.unique(
+        np.r_[
+            0,
+            0.10,
+            0.27,
+            0.52,
+            0.82,
+            1.10,
+            BREAST_HEIGHT_M,
+            np.linspace(1.6, height, 79 if detailed else 26),
+        ]
+    )
+    height_band = z[:, None]
+    taper = np.interp(
+        z / height,
+        (0, 0.31, 0.56, 0.76, 0.91, 1),
+        (1.025, 0.91, 0.75, 0.51, 0.24, 0.028),
+    )
+    wave = 0.34 * np.sin(0.48 * height_band) + 0.047 * height_band
+    flutes = 0.125 * np.sin(5 * angle + wave) + 0.077 * np.sin(9 * angle - 1.6 * wave)
+    flutes += 0.035 * np.cos(17 * angle + 0.7 * np.cos(1.22 * height_band))
+    lobes = np.exp(18 * (np.cos(angle[:, None] - [-0.42, 0.87, 2.35, 3.68, 5.18]) - 1))
+    roots = lobes @ [0.43, 0.33, 0.21, 0.46, 0.34]
+    collar = np.exp(-((height_band / 0.78) ** 1.4)) * (0.24 + roots)
+    sections = (1 + flutes) * taper[:, None] + collar
+    ring = sections[np.searchsorted(z, BREAST_HEIGHT_M)]
+    polygon_scale = np.sqrt(np.mean(ring * np.roll(ring, 1)) * np.sinc(2 / len(angle)))
+    widths = radius * sections / polygon_scale
+    widths = np.minimum(widths, radius_limit)
+    centre = stem_centre(z, height)
+    surface = centre[:, None, :] + widths[..., None] * radial
+    bottom = grade(surface[0, :, :2])
+    buried = np.where(np.isfinite(bottom), np.minimum(bottom - 0.09, 0.87), -0.09)
+    collar_zone = np.clip(1 - height_band / BREAST_HEIGHT_M, 0, 1)
+    surface[..., 2] += buried * collar_zone**2 * (3 - 2 * collar_zone)
+    tangent = np.gradient(centre, z, axis=0)
+    tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
+    return stem_shell(surface, z, centre, tangent)
+
+
+def crown(meshes, height, dbh, width, detailed, seed):
+    rng = np.random.default_rng(seed ^ 0xF176)
+    stations = np.linspace(0.33, 0.91, 21)
+    for index, station in enumerate(stations):
+        azimuth = 2.39996 * index + rng.uniform(-0.30, 0.30)
+        side = np.array([-np.sin(azimuth), np.cos(azimuth), 0])
+        forward = np.array([np.cos(azimuth), np.sin(azimuth), rng.uniform(0.14, 0.47)])
+        forward /= np.linalg.norm(forward)
+        frame = np.column_stack((side, forward, np.cross(side, forward)))
+        base = stem_centre(station * height, height)
+        alive = (index % 5 not in (1, 3)) and station > 0.43
+        length = 0.56 * width * (1.12 - station) * rng.uniform(0.79, 1.42)
+        major = 0.115 * dbh * (1.15 - station)
+        if not alive:
+            length *= 0.41
+        bend = rng.uniform(0.11, 0.47)
+        arm = axis_mesh(length, bend, major, 0.12 * major, 7 if detailed else 4, 8)
+        meshes.add(BARK, arm["vertices"] @ frame.T + base, arm["faces"])
+        if not alive:
+            continue
+        t = np.linspace(0.35, 1, 10)
+        shoots = arc_frame(length, bend, 0, t)[0] @ frame.T + base
+        for i, (fraction, shoot) in enumerate(zip(t, shoots, strict=True)):
+            hand = -1 if i % 2 else 1
+            # Adult scale leaves project below a pixel from the path.
+            # Model their branching, slightly drooping sprays.
+            reach = (0.31 + 0.53 * (1 - fraction)) * rng.uniform(0.68, 1.25)
+            if not detailed and i % 2:
+                continue
+            tip = 0.44 * forward + 0.69 * hand * side
+            tip[2] -= 0.38
+            tip /= np.linalg.norm(tip)
+            cross = np.cross(tip, [0, 0, 1])
+            for group in np.linspace(0.25, 1, 5 if detailed else 3):
+                meshes.add(
+                    FOLIAGE,
+                    *foliage_spray(
+                        shoot + reach * tip * group,
+                        cross,
+                        tip,
+                        0.24 + 0.26 * (1 - group),
+                        0.09 + 0.18 * (1 - group),
+                        0.045,
+                    ),
+                )
+
+
+def rooted_geometry(height, dbh, canopy_width, grade, clearance, distance, seed):
+    radius_limit = min(0.84 * dbh, clearance - 0.09)
+    if radius_limit <= 0.63 * dbh:
+        return None
+    detailed = distance < 48
+    stem = bole(height, dbh, radius_limit, grade, detailed)
+    meshes = Meshes()
+    meshes.add(BARK, stem["vertices"], stem["faces"])
+    crown(meshes, height, dbh, canopy_width or (0.29 * height), detailed, seed)
+    if detailed:
+        domain = shapely.Point(0, 0).buffer(radius_limit + 0.06)
+        for colony in bole_moss(stem["rings"], domain, grade, distance, seed):
+            meshes.add(BARK_MOSS, *colony)
+    meshes.recorded_clearance_m = radius_limit + 0.30
+    return meshes

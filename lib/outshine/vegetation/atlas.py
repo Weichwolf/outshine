@@ -159,7 +159,7 @@ class RecordedTree:
     longitude: float
     latitude: float
     height_m: float
-    canopy_ns_m: float
+    canopy_ns_m: float | None
     dbh_m: float
 
 
