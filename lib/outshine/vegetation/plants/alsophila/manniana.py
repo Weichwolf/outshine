@@ -6,6 +6,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.axis_surface import axis_mesh, tube_mesh
 from outshine.vegetation.blade_surface import Blade
 from outshine.vegetation.curve_frame import arc_frame
@@ -14,6 +15,16 @@ TAXON_ID = "outshine:taxon:wcvp:3159534"
 CAUDEX = "tree fern caudex"
 RACHIS = "tree fern rachis"
 PINNULES = "tree fern pinnules"
+
+MATERIALS = {
+    CAUDEX: PlantMaterial((0.055, 0.044, 0.027), 0.91, detail="eucalypt fibrous bark"),
+    RACHIS: PlantMaterial((0.121, 0.084, 0.035), 0.74),
+    PINNULES: PlantMaterial(
+        (0.063, 0.165, 0.025), 0.68,
+        transmission=0.37,
+        backface=(0.119, 0.221, 0.056),
+    ),
+}
 
 
 def _caudex(meshes, rng, height, bend, detailed):

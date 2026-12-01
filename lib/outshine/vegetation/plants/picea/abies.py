@@ -1,5 +1,8 @@
 """Whorled branch architecture of Picea abies."""
 
+import numpy as np
+
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import (
     AxisLevel,
     Needle,
@@ -14,6 +17,23 @@ NEEDLE_SPACING_M = 0.012
 
 
 NEEDLES_PER_GROUP = 5
+
+
+def _bake_bark(noise, fine, grain, patches):
+    plates = noise((5.4, 4.0)) + 0.42 * noise((12, 8))
+    lifted = np.clip(0.55 + 0.77 * plates, 0, 1)
+    rims = np.exp(-(((plates + 0.13) / 0.30) ** 2))
+    tint = 0.74 + 0.42 * lifted - 0.28 * rims + 0.19 * patches + 0.044 * fine
+    roughness = 0.91 + 0.021 * grain + 0.030 * rims
+    height = 0.0048 * lifted - 0.0028 * rims + 0.00062 * fine
+    macro = 0.5 + 0.15 * patches
+    return tint, roughness, height, macro
+
+
+MATERIALS = {
+    "spruce bark": PlantMaterial((0.078, 0.054, 0.038), 0.91, detail="spruce bark", bake_detail=_bake_bark),
+    "spruce foliage": PlantMaterial((0.049, 0.121, 0.032), 0.6, transmission=0.17),
+}
 
 
 def spruce_plan(form):

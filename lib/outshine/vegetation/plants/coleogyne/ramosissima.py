@@ -4,11 +4,17 @@ from functools import cache
 
 import numpy as np
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.woodland_shrubs import shrub_mesh
 
 BLACKBRUSH_TAXON = "outshine:taxon:wcvp:2943856"
 BLACKBRUSH_PROFILE = "mojave-blackbrush-1"
+
+MATERIALS = {
+    "blackbrush wood": PlantMaterial((0.091, 0.084, 0.075), 0.93),
+    "blackbrush leaves": PlantMaterial((0.103, 0.123, 0.074), 0.86, transmission=0.19),
+}
 
 
 @cache

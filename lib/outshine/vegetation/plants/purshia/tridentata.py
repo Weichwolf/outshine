@@ -4,6 +4,7 @@ from functools import cache
 
 import numpy as np
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.woodland_shrubs import shrub_mesh
 
@@ -11,6 +12,16 @@ BITTERBRUSH_TAXON = "outshine:taxon:wcvp:2962482"
 BITTERBRUSH_PROFILE = "antelope-bitterbrush-1"
 WOOD = "bitterbrush wood"
 LEAVES = "bitterbrush leaves"
+
+MATERIALS = {
+    WOOD: PlantMaterial((0.156, 0.121, 0.096), 0.92),
+    LEAVES: PlantMaterial(
+        (0.119, 0.163, 0.086), 0.84,
+        transmission=0.17,
+        backface=(0.225, 0.252, 0.196),
+        detail="leaf",
+    ),
+}
 
 
 def bitterbrush_blade(length, width):

@@ -2,12 +2,21 @@
 
 from functools import cache
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.plants._low_shrubs import shrub_product
 
 TAXON_ID = "outshine:taxon:wcvp:2589099"
 PROFILE = "scaevola-taccada-1"
 FOLIAGE = "Scaevola taccada foliage"
+
+MATERIALS = {
+    FOLIAGE: PlantMaterial(
+        (0.08, 0.219, 0.045), 0.54,
+        transmission=0.16,
+        backface=(0.131, 0.267, 0.07),
+    ),
+}
 
 
 @cache

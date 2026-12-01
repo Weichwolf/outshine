@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.woody_axis import woody_axis
 
 JOSHUA_BARK = "joshua tree bark"
@@ -14,6 +15,10 @@ ROSETTE_FACES = np.array([[0, 3, 1], [1, 3, 4], [1, 4, 2], [2, 4, 5]])
 
 
 GOLDEN_ANGLE = np.pi * (3 - np.sqrt(5))
+
+MATERIALS = {
+    DEAD_LEAVES: PlantMaterial((0.242, 0.169, 0.087), 0.93, transmission=0.13),
+}
 
 
 def unit(vector):

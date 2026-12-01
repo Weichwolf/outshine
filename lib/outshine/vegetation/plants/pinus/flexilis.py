@@ -5,6 +5,7 @@ from functools import cache
 import numpy as np
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.needle_pattern import NeedlePattern
 from outshine.vegetation.plant_levels import GOLDEN_ANGLE
 from outshine.vegetation.woody_axis import woody_axis
@@ -24,6 +25,11 @@ FASCICLES = NeedlePattern(
     short_length=0.002,
     scale_variation=0.27,
 )
+
+MATERIALS = {
+    BARK: PlantMaterial((0.15, 0.135, 0.116), 0.91, detail="spruce bark"),
+    NEEDLES: PlantMaterial((0.072, 0.136, 0.063), 0.73, transmission=0.16),
+}
 
 
 def pine_limb(meshes, start, tip, bearing, thickness, rng, shoots):

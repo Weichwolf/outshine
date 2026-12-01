@@ -1,0 +1,125 @@
+"""Collect botanical appearance records for the shared renderer tables."""
+
+from types import MappingProxyType
+
+from outshine.vegetation.plants.alsophila import manniana
+from outshine.vegetation.plants.ambrosia import deltoidea
+from outshine.vegetation.plants.atriplex import canescens, lindleyi, vesicaria
+from outshine.vegetation.plants.avicennia import germinans
+from outshine.vegetation.plants.betula import pubescens
+from outshine.vegetation.plants.blechnum import loxense, novae_zelandiae
+from outshine.vegetation.plants.bouteloua import breviseta
+from outshine.vegetation.plants.carnegiea import gigantea
+from outshine.vegetation.plants.ceroxylon import quindiuense
+from outshine.vegetation.plants.cinnagrostis import intermedia
+from outshine.vegetation.plants.cocos import nucifera
+from outshine.vegetation.plants.coleogyne import ramosissima
+from outshine.vegetation.plants.curatella import americana
+from outshine.vegetation.plants.davilla import elliptica
+from outshine.vegetation.plants.empetrum import nigrum
+from outshine.vegetation.plants.eucalyptus import _crown, miniata, tetrodonta
+from outshine.vegetation.plants.ficinia import spiralis
+from outshine.vegetation.plants.fitzroya import cupressoides
+from outshine.vegetation.plants.halodule import wrightii
+from outshine.vegetation.plants.haloxylon import persicum
+from outshine.vegetation.plants.howea import forsteriana
+from outshine.vegetation.plants.hymenophyllum import umbratile
+from outshine.vegetation.plants.juniperus import virginiana
+from outshine.vegetation.plants.lavandula import pedunculata
+from outshine.vegetation.plants.macrocystis import pyrifera
+from outshine.vegetation.plants.maireana import pyramidata
+from outshine.vegetation.plants.nothofagus import nitida
+from outshine.vegetation.plants.parkinsonia import microphylla
+from outshine.vegetation.plants.picea import abies
+from outshine.vegetation.plants.pinus import flexilis, monophylla, sylvestris
+from outshine.vegetation.plants.poliomintha import incana
+from outshine.vegetation.plants.polylepis import reticulata
+from outshine.vegetation.plants.posidonia import oceanica
+from outshine.vegetation.plants.purshia import tridentata
+from outshine.vegetation.plants.quercus import cornelius_mulleri, rotundifolia, suber
+from outshine.vegetation.plants.retama import _materials as retama_materials
+from outshine.vegetation.plants.rhizophora import mangle
+from outshine.vegetation.plants.rhus import aromatica
+from outshine.vegetation.plants.scaevola import taccada
+from outshine.vegetation.plants.sequoia import sempervirens
+from outshine.vegetation.plants.spinifex import sericeus
+from outshine.vegetation.plants.sporobolus import airoides
+from outshine.vegetation.plants.taxodium import distichum
+from outshine.vegetation.plants.thalassia import testudinum
+from outshine.vegetation.plants.vaccinium import myrtillus, vitis_idaea
+from outshine.vegetation.plants.vachellia import tortilis
+from outshine.vegetation.plants.yucca import _rosettes, brevifolia, elata, schidigera
+
+
+def _collect_materials():
+    records = {}
+    for recipe in (
+        manniana,
+        deltoidea,
+        canescens,
+        lindleyi,
+        vesicaria,
+        germinans,
+        pubescens,
+        loxense,
+        novae_zelandiae,
+        breviseta,
+        gigantea,
+        quindiuense,
+        intermedia,
+        nucifera,
+        ramosissima,
+        americana,
+        elliptica,
+        nigrum,
+        _crown,
+        miniata,
+        tetrodonta,
+        spiralis,
+        cupressoides,
+        wrightii,
+        persicum,
+        forsteriana,
+        umbratile,
+        virginiana,
+        pedunculata,
+        pyrifera,
+        pyramidata,
+        nitida,
+        microphylla,
+        abies,
+        flexilis,
+        monophylla,
+        sylvestris,
+        incana,
+        reticulata,
+        oceanica,
+        tridentata,
+        cornelius_mulleri,
+        rotundifolia,
+        suber,
+        retama_materials,
+        mangle,
+        aromatica,
+        taccada,
+        sempervirens,
+        sericeus,
+        airoides,
+        distichum,
+        testudinum,
+        myrtillus,
+        vitis_idaea,
+        tortilis,
+        _rosettes,
+        brevifolia,
+        elata,
+        schidigera,
+    ):
+        duplicates = records.keys() & recipe.MATERIALS.keys()
+        if duplicates:
+            raise ValueError(f"duplicate plant materials: {sorted(duplicates)}")
+        records.update(recipe.MATERIALS)
+    return MappingProxyType(records)
+
+
+PLANT_MATERIALS = _collect_materials()

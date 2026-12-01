@@ -2,11 +2,20 @@
 
 from functools import cache
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.woodland_shrubs import shrub_mesh
 
 TAXON_ID = "outshine:taxon:wcvp:2758407"
 PROFILE_ID = "davilla-elliptica-1"
+
+MATERIALS = {
+    "davilla leaves": PlantMaterial(
+        (0.137, 0.213, 0.068), 0.84,
+        transmission=0.19,
+        detail="leaf",
+    ),
+}
 
 
 @cache

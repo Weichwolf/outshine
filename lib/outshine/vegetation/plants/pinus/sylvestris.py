@@ -1,5 +1,6 @@
 """Whorled young and open-crowned mature Scots pine."""
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import (
     AxisLevel,
     Needle,
@@ -12,6 +13,11 @@ TAXON_ID = "outshine:taxon:wcvp:380126"
 SPECIES = "Scots pine"
 HEIGHTS_M = (5.6, 17.0)
 SPRAY_WIDTH_M = 0.23
+
+MATERIALS = {
+    "Scots pine bark": PlantMaterial((0.144, 0.075, 0.041), 0.9, detail="spruce bark"),
+    "Scots pine foliage": PlantMaterial((0.06, 0.126, 0.073), 0.64, transmission=0.16),
+}
 
 
 def pine_plan(form):

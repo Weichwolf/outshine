@@ -2,10 +2,15 @@
 
 from functools import cache
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.plants._low_shrubs import shrub_product
 
 TAXON_ID = "outshine:taxon:wcvp:162266"
+
+MATERIALS = {
+    "frosted mint leaves": PlantMaterial((0.18, 0.225, 0.151), 0.87, transmission=0.17),
+}
 
 
 @cache

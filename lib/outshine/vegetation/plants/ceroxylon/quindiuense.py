@@ -6,6 +6,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.plants._pinnate_palm import pinnate_frond, stipe_mesh
 
 TAXON_ID = "outshine:taxon:wcvp:37270"
@@ -16,6 +17,17 @@ RACHIS = "wax palm rachis"
 PINNAE = "wax palm pinnae"
 HEIGHTS = (21.4, 29.5, 37.6, 44.4)
 RADII_M = (0.137, 0.170, 0.177, 0.186)
+
+MATERIALS = {
+    STIPE: PlantMaterial((0.515, 0.499, 0.456), 0.75),
+    SCARS: PlantMaterial((0.285, 0.271, 0.238), 0.81),
+    RACHIS: PlantMaterial((0.268, 0.276, 0.149), 0.73),
+    PINNAE: PlantMaterial(
+        (0.137, 0.203, 0.064), 0.61,
+        transmission=0.22,
+        backface=(0.305, 0.347, 0.21),
+    ),
+}
 
 
 @cache

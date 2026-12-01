@@ -4,8 +4,10 @@ from dataclasses import dataclass
 from functools import cache
 
 import numpy as np
+from scipy.ndimage import map_coordinates
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.woodland_leaves import grouped_blades
@@ -13,6 +15,46 @@ from outshine.vegetation.woodland_stem import lean_tree, template_stem
 
 ROUGH_BARK = "eucalypt fibrous bark"
 PALE_BARK = "eucalypt pale bark"
+
+
+def _bake_fibrous_bark(noise, fine, grain, patches):
+    y, x = np.indices(fine.shape, dtype=np.float32)
+    fibres = noise((34, 2.8))
+    warp = 4.2 * noise((26, 11))
+    strips = map_coordinates(fibres, [y, x + warp], order=1, mode="grid-wrap")
+    fissures = np.clip(-0.62 * strips - 0.31 * noise((13, 6)), 0, 1)
+    plates = np.tanh(0.58 * strips + 0.37 * noise((12, 10)))
+    tint = 0.97 + 0.18 * plates - 0.38 * fissures + 0.10 * fine
+    roughness = 0.93 - 0.068 * plates + 0.034 * fissures
+    height = 0.0098 * plates - 0.0086 * fissures + 0.0013 * fine
+    macro = 0.5 + 0.18 * noise((23, 7))
+    return tint, roughness, height, macro
+
+
+def _bake_pale_bark(noise, fine, grain, patches):
+    pigment = np.tanh(0.58 * noise((18, 22)) + 0.48 * noise(42))
+    sheets = np.clip(noise((23, 9)) * 0.65 - 0.70, 0, 1)
+    tint = 0.98 + 0.13 * pigment - 0.19 * sheets + 0.037 * fine
+    roughness = 0.83 + 0.04 * pigment + 0.043 * sheets
+    height = 0.0025 * sheets + 0.00043 * fine
+    macro = 0.48 + 0.23 * pigment
+    return tint, roughness, height, macro
+
+
+MATERIALS = {
+    ROUGH_BARK: PlantMaterial(
+        (0.169, 0.112, 0.077), 0.93,
+        detail=ROUGH_BARK,
+        detail_scale=(0.97, 7.1, 0.042),
+        bake_detail=_bake_fibrous_bark,
+    ),
+    PALE_BARK: PlantMaterial(
+        (0.435, 0.419, 0.377), 0.83,
+        detail=PALE_BARK,
+        detail_scale=(1.81, 11.6, 0.014),
+        bake_detail=_bake_pale_bark,
+    ),
+}
 
 
 @dataclass(frozen=True)

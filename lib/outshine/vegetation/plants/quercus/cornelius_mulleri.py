@@ -4,11 +4,21 @@ from functools import cache
 
 import numpy as np
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.woodland_shrubs import shrub_mesh
 
 MULLER_OAK_TAXON = "outshine:taxon:wcvp:172316"
 MULLER_OAK_PROFILE = "mojave-muller-oak-1"
+
+MATERIALS = {
+    "muller oak bark": PlantMaterial((0.11, 0.101, 0.085), 0.9, detail="oak bark"),
+    "muller oak leaves": PlantMaterial(
+        (0.112, 0.154, 0.083), 0.82,
+        transmission=0.13,
+        backface=(0.289, 0.322, 0.261),
+    ),
+}
 
 
 @cache

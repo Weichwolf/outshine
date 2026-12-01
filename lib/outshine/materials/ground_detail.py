@@ -1,6 +1,6 @@
 """Tileable PBR detail shared by the reference renderers, in metre units."""
 
-from functools import cache
+from functools import cache, partial
 
 import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates
@@ -124,8 +124,8 @@ from outshine.terrain.volcanic import (
 )
 from outshine.vegetation.bryophytes import BARK_MOSS, BOREAL_MOSS_FLOOR, MOSS_MAT
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
+from outshine.vegetation.plant_materials import PLANT_MATERIALS
 from outshine.vegetation.plants.fitzroya import cupressoides
-from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.water.optics import BED_MATERIAL
@@ -160,12 +160,14 @@ FINE_DETAIL_FADE_M = {
     PARACAS_YUMAQUE_DETAIL: 365.0,
 }
 DETAIL_SCALES = {
+    **{
+        name: recipe.detail_scale for name, recipe in PLANT_MATERIALS.items()
+        if recipe.detail_scale is not None
+    },
     WOODLAND_RELIEF: (WOODLAND_RELIEF_SPAN_M, WOODLAND_RELIEF_SPAN_M, 1.0),
     CANOPY_DETAIL: (512.0, 1523.0, 2.4),
     CROWN_DETAIL: (24.8, 127.9, 0.48),
     MEADOW_DETAIL: (MEADOW_TILE_M, 31.0, HEIGHT_SPAN_M),
-    "umbrella thorn bark": (1.30, 8.0, 0.020),
-    "soaptree yucca bark": (1.87, 8.6, 0.013),
     **dict.fromkeys(
         ("soil", "sandy clay loam", "compacted", "compacted road"),
         (DETAIL_SPAN_M, MACRO_SPAN_M, SOIL_HEIGHT_SPAN_M),
@@ -210,16 +212,8 @@ DETAIL_SCALES = {
     "periphyton": (0.32, 6.19, 0.003),
     REEF_STONE_MATERIAL: (1.67, 13.2, 0.017),
     "summit granite": (9.43, 67.3, 0.020),
-    "redwood bark": (2.42, 14.8, 0.088),
-    # A whole bole face fits the long-grain detail without a visible repeat.
-    cupressoides.BARK: (8.50, 37.0, 0.040),
-    "eucalypt fibrous bark": (0.97, 7.1, 0.042),
-    "eucalypt pale bark": (1.81, 11.6, 0.014),
     GUINEAN_BARK: (1.67, 8.4, 0.023),
     "mangrove bark": (1.21, 12.7, 0.011),
-    "mountain birch bark": (1.67, 13.3, 0.014),
-    reticulata.BARK: (0.64, 2.77, 0.009),
-    nitida.BARK: (1.58, 7.8, 0.022),
     "birch forest floor": (2.73, 29.5, 0.023),
     "birch forest footpath": (3.10, 28.3, 0.018),
     "sonoran gravelly soil": (3.06, 32.7, 0.024),
@@ -231,6 +225,10 @@ DETAIL_SCALES = {
     DRY_CLAY: (2.81, 31.3, 0.022),
 }
 DETAIL_TINTS = {
+    **{
+        name: recipe.detail_tint for name, recipe in PLANT_MATERIALS.items()
+        if recipe.detail_tint is not None
+    },
     BASALT_BANK: (0.76, 1.025, 0.53),
     SALT_ROAD: (1.12, 1.035, 0.89),
     EVAPORITE_GROUND: (0.97, 1.11, 1.34),
@@ -244,12 +242,10 @@ DETAIL_TINTS = {
     CARBONATE_REEF_STONE: (0.85, 1.02, 0.87),
 }
 SURFACE_RELIEF = {
-    "bald cypress bark": 0.38,
-    nitida.ROOT: 0.62,
+    **{name: recipe.relief for name, recipe in PLANT_MATERIALS.items() if recipe.relief is not None},
     **{worn: 0.12 for worn in SAND_WEAR_MATERIALS.values()},
     SAND_ACCESS: 0.44,
     WADI_VALLEY_SAND: 0.47,
-    f"{REDCEDAR} bark": 0.32,
     NATIVE_TREAD: 0.37,
     EVAPORITE_TREAD: 0.33,
     "mangrove sediment": 0.72,
@@ -268,6 +264,7 @@ SIZE = 512
 
 
 SURFACE_DETAIL = {
+    **{name: recipe.detail for name, recipe in PLANT_MATERIALS.items() if recipe.detail is not None},
     "road": "asphalt",
     SALT_ROAD: SALT_ROAD,
     PALE_GRAVEL: FINE_GRAVEL,
@@ -377,7 +374,6 @@ SURFACE_DETAIL = {
     MAQUIS_COVER: CANOPY_DETAIL,
     MAQUIS_FLOOR: "meadow",
     "needle crown": CROWN_DETAIL,
-    f"{REDCEDAR} crown": CROWN_DETAIL,
     "grass": "grass",
     GRASS_BANK: "grass",
     "mangrove margin": "grass",
@@ -414,42 +410,8 @@ SURFACE_DETAIL = {
     "borneo broadleaf bark": "beech bark",
     GUINEAN_BARK: GUINEAN_BARK,
     "chestnut bark": "chestnut bark",
-    "spruce bark": "spruce bark",
-    "Scots pine bark": "spruce bark",
-    f"{REDCEDAR} bark": "redwood bark",
-    "redwood bark": "redwood bark",
-    cupressoides.BARK: cupressoides.BARK,
-    "eucalypt fibrous bark": "eucalypt fibrous bark",
-    "tree fern caudex": "eucalypt fibrous bark",
-    "eucalypt pale bark": "eucalypt pale bark",
-    "curatella bark": "eucalypt pale bark",
-    "curatella leaves": "leaf",
-    "davilla leaves": "leaf",
-    "woollybutt leaves": "leaf",
-    "stringybark leaves": "leaf",
-    "red mangrove bark": "mangrove bark",
-    "black mangrove bark": "mangrove bark",
-    "mountain birch bark": "mountain birch bark",
-    reticulata.BARK: reticulata.BARK,
-    nitida.BARK: nitida.BARK,
-    nitida.ROOT: nitida.BARK,
-    "umbrella thorn bark": "umbrella thorn bark",
     BARK: BARK,
     HEARTWOOD: BARK,
-    "joshua tree bark": "umbrella thorn bark",
-    "mojave yucca bark": "umbrella thorn bark",
-    "soaptree yucca bark": "soaptree yucca bark",
-    "pinyon bark": "spruce bark",
-    "limber pine bark": "spruce bark",
-    "bald cypress bark": "eucalypt fibrous bark",
-    "bald cypress foliage": "leaf",
-    "bitterbrush leaves": "leaf",
-    "muller oak bark": "oak bark",
-    "holm oak bark": "oak bark",
-    "cork oak bark": "oak bark",
-    "holm oak leaves": "leaf",
-    "cork oak leaves": "leaf",
-    "lavender winter leaves": "leaf",
     "foliage": "leaf",
     "woodland low leaves": "leaf",
     "weir overflow": "weir overflow",
@@ -1123,7 +1085,10 @@ def ground_detail(name):
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
     macro = 0.5 + 0.15 * patches
-    if name == CANOPY_DETAIL:
+    plant = PLANT_MATERIALS.get(name)
+    if plant is not None and plant.bake_detail is not None:
+        tint, roughness, height, macro = plant.bake_detail(partial(noise, rng), fine, grain, patches)
+    elif name == CANOPY_DETAIL:
         tint, roughness, height, macro = regional_canopy(rng)
     elif name == MEADOW_DETAIL:
         tint, roughness, height, macro = bake_meadow(rng, SIZE, fine, patches)
@@ -1352,17 +1317,6 @@ def ground_detail(name):
         tint, roughness, height, macro = wadi_fracture(rng, fine, grain)
     elif name == KORBOUS_FRACTURE_DETAIL:
         tint, roughness, height, macro = weathered_sandstone(rng, fine, grain)
-    elif name == "eucalypt fibrous bark":
-        y, x = np.indices((SIZE, SIZE), dtype=np.float32)
-        fibres = noise(rng, (34, 2.8))
-        warp = 4.2 * noise(rng, (26, 11))
-        strips = map_coordinates(fibres, [y, x + warp], order=1, mode="grid-wrap")
-        fissures = np.clip(-0.62 * strips - 0.31 * noise(rng, (13, 6)), 0, 1)
-        plates = np.tanh(0.58 * strips + 0.37 * noise(rng, (12, 10)))
-        tint = 0.97 + 0.18 * plates - 0.38 * fissures + 0.10 * fine
-        roughness = 0.93 - 0.068 * plates + 0.034 * fissures
-        height = 0.0098 * plates - 0.0086 * fissures + 0.0013 * fine
-        macro = 0.5 + 0.18 * noise(rng, (23, 7))
     elif name == GUINEAN_BARK:
         fissures = np.clip(-0.57 * noise(rng, (42, 4)) - 0.44 * patches - 0.38, 0, 1)
         plates = np.tanh(0.75 * noise(rng, (24, 9)) + 0.22 * grain)
@@ -1371,58 +1325,6 @@ def ground_detail(name):
         roughness = 0.87 + 0.039 * fissures + 0.034 * patina
         height = 0.0017 * plates - 0.0043 * fissures + 0.00014 * fine
         macro = 0.48 + 0.23 * patina
-    elif name == nitida.BARK:
-        plate = np.tanh(0.71 * noise(rng, (10, 6)) + 0.32 * patches)
-        seams = noise(rng, (19, 4)) + 0.33 * noise(rng, (6, 2.8)) + 0.29 * plate
-        breaks = np.clip(0.53 + 0.52 * noise(rng, (24, 10)), 0, 1)
-        fissures = np.exp(-((seams / 0.18) ** 2)) * breaks
-        shoulders = np.tanh(3.2 * seams) * (0.29 + 0.71 * breaks)
-        lenticels = np.clip(
-            0.77 * noise(rng, (1.1, 5.8)) + 0.38 * noise(rng, (2.4, 16)) - 1.23,
-            0,
-            1,
-        ) * (1 - fissures)
-        patina = np.tanh(0.68 * noise(rng, (32, 13)) + 0.26 * patches)
-        tint = (
-            0.92 + 0.18 * plate + 0.23 * patina + 0.09 * shoulders
-            - 0.46 * fissures + 0.58 * lenticels
-        )
-        roughness = 0.88 + 0.047 * fissures + 0.034 * patina - 0.035 * lenticels
-        height = (
-            0.0031 * plate + 0.00165 * shoulders - 0.0063 * fissures
-            + 0.00062 * grain + 0.00029 * lenticels
-        )
-        macro = 0.48 + 0.23 * patina
-    elif name == "eucalypt pale bark":
-        pigment = np.tanh(0.58 * noise(rng, (18, 22)) + 0.48 * noise(rng, 42))
-        sheets = np.clip(noise(rng, (23, 9)) * 0.65 - 0.70, 0, 1)
-        tint = 0.98 + 0.13 * pigment - 0.19 * sheets + 0.037 * fine
-        roughness = 0.83 + 0.04 * pigment + 0.043 * sheets
-        height = 0.0025 * sheets + 0.00043 * fine
-        macro = 0.48 + 0.23 * pigment
-    elif name == cupressoides.BARK:
-        y, x = np.indices((SIZE, SIZE), dtype=np.float32)
-        fibres = noise(rng, (28, 1.25))
-        curl = 1.08 * noise(rng, (42, 9)) + 0.42 * noise(rng, (16, 5))
-        strands = map_coordinates(fibres, [y, x + curl], order=1, mode="grid-wrap")
-        plates = np.tanh(0.72 * noise(rng, (47, 5)) + 0.19 * strands)
-        splits = np.clip(-0.76 * strands - 0.28 * plates - 0.56, 0, 1)
-        torn = np.clip(0.68 * strands + 0.38 * noise(rng, (22, 3.4)) - 0.60, 0, 1)
-        tint = 0.87 + 0.20 * plates + 0.69 * torn - 0.52 * splits + 0.07 * grain
-        roughness = 0.89 + 0.051 * splits - 0.036 * torn + 0.03 * plates
-        height = 0.0058 * plates + 0.0056 * torn - 0.0103 * splits + 0.0008 * fine
-        macro = 0.49 + 0.24 * patches
-    elif name == "redwood bark":
-        y, x = np.indices((SIZE, SIZE), dtype=np.float32)
-        channels = noise(rng, (52, 3.2))
-        offsets = 6.4 * noise(rng, (41, 13))
-        fibres = map_coordinates(channels, [y, x + offsets], order=1, mode="grid-wrap")
-        ridges = np.tanh(0.86 * fibres + 0.32 * noise(rng, (16, 6)))
-        furrows = np.clip(-ridges - 0.19, 0, 1)
-        tint = 0.91 + 0.20 * ridges - 0.22 * furrows + 0.06 * grain
-        roughness = 0.89 + 0.045 * fibres + 0.023 * fine
-        height = 0.026 * ridges - 0.025 * furrows + 0.0018 * fine
-        macro = 0.50 + 0.13 * noise(rng, (39, 15))
     elif name == "mangrove bark":
         scales = noise(rng, (2.7, 2.1))
         seam = np.clip(0.88 - 3 * np.abs(scales), 0, 1)
@@ -1431,24 +1333,6 @@ def ground_detail(name):
         roughness = 0.88 + 0.045 * fine + 0.06 * seam
         height = 0.0011 * grain - 0.0038 * seam + 0.0014 * salt
         macro = 0.5 + 0.14 * noise(rng, 26)
-    elif name == reticulata.BARK:
-        sheet = noise(rng, (3.7, 18.0)) + 0.36 * noise(rng, (8, 24))
-        exposed = np.tanh(0.88 * noise(rng, (13, 7)) + 0.32 * patches)
-        curl = np.exp(-((sheet + 0.26 * grain) / 0.24) ** 2)
-        curl *= np.clip(0.47 + 0.36 * noise(rng, (5, 18)), 0, 1)
-        torn = np.clip(-noise(rng, (2.4, 4.4)) - 0.48, 0, 1.25)
-        tint = 0.88 + 0.28 * exposed + 0.30 * curl - 0.24 * torn + 0.05 * fine
-        roughness = 0.86 + 0.068 * curl - 0.037 * exposed
-        height = 0.0031 * curl - 0.0016 * torn + 0.00063 * grain
-        macro = 0.49 + 0.20 * exposed
-    elif name == "mountain birch bark":
-        lenticels = np.clip((noise(rng, (2.2, 18)) - 1.12) * 1.45, 0, 1)
-        scars = np.clip((noise(rng, (12, 23)) - 0.53) * 1.18, 0, 1)
-        blotches = np.clip((noise(rng, (47, 63)) - 0.2) * 0.89, 0, 1)
-        tint = 0.96 + 0.087 * grain - 0.42 * lenticels - 0.51 * scars - 0.41 * blotches
-        roughness = 0.82 + 0.085 * scars + 0.045 * fine
-        height = 0.0012 * grain - 0.0018 * lenticels - 0.0046 * scars
-        macro = 0.5 + 0.17 * noise(rng, 12)
     elif name in ("birch forest floor", "birch forest footpath"):
         tint, roughness, height, macro = birch_ground(
             rng, fine, grain, name == "birch forest footpath"
@@ -1528,19 +1412,6 @@ def ground_detail(name):
         roughness = 0.90 + 0.020 * grain + 0.034 * fissures
         height = 0.0028 * scales - 0.0050 * fissures - 0.0021 * cross_breaks
         height += 0.00062 * fine + 0.00085 * flecks
-    elif name == "spruce bark":
-        plates = noise(rng, (5.4, 4.0)) + 0.42 * noise(rng, (12, 8))
-        lifted = np.clip(0.55 + 0.77 * plates, 0, 1)
-        rims = np.exp(-(((plates + 0.13) / 0.30) ** 2))
-        tint = 0.74 + 0.42 * lifted - 0.28 * rims + 0.19 * patches + 0.044 * fine
-        roughness = 0.91 + 0.021 * grain + 0.030 * rims
-        height = 0.0048 * lifted - 0.0028 * rims + 0.00062 * fine
-    elif name == "soaptree yucca bark":
-        fibres = noise(rng, (15, 2.5))
-        scars = np.maximum(noise(rng, (2.7, 8.4)) + 0.18 * fibres - 0.58, 0)
-        tint = 0.97 + 0.082 * fibres - 0.21 * scars + 0.078 * patches
-        roughness = 0.88 + 0.031 * scars + 0.017 * grain
-        height = 0.0009 * fibres - 0.0024 * scars + 0.00036 * fine
     elif name in ("umbrella thorn bark", BARK):
         y, x = np.indices((SIZE, SIZE), dtype=np.float32)
         shift = 5.4 * noise(rng, (27, 17)) + 2.1 * noise(rng, (9, 6))

@@ -5,6 +5,7 @@ from functools import cache
 
 import numpy as np
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.woodland_leaves import KITE_FACES
 
@@ -14,6 +15,34 @@ BARK = f"{SPECIES} bark"
 FOLIAGE = f"{SPECIES} foliage"
 HEIGHTS_M = (5.15, 6.65)
 LEAFLET_WIDTH_M = 0.0065
+
+
+def _bake_bark(noise, fine, grain, patches):
+    sheet = noise((3.7, 18.0)) + 0.36 * noise((8, 24))
+    exposed = np.tanh(0.88 * noise((13, 7)) + 0.32 * patches)
+    curl = np.exp(-((sheet + 0.26 * grain) / 0.24) ** 2)
+    curl *= np.clip(0.47 + 0.36 * noise((5, 18)), 0, 1)
+    torn = np.clip(-noise((2.4, 4.4)) - 0.48, 0, 1.25)
+    tint = 0.88 + 0.28 * exposed + 0.30 * curl - 0.24 * torn + 0.05 * fine
+    roughness = 0.86 + 0.068 * curl - 0.037 * exposed
+    height = 0.0031 * curl - 0.0016 * torn + 0.00063 * grain
+    macro = 0.49 + 0.20 * exposed
+    return tint, roughness, height, macro
+
+
+MATERIALS = {
+    BARK: PlantMaterial(
+        (0.218, 0.104, 0.051), 0.87,
+        detail=BARK,
+        detail_scale=(0.64, 2.77, 0.009),
+        bake_detail=_bake_bark,
+    ),
+    FOLIAGE: PlantMaterial(
+        (0.064, 0.141, 0.044), 0.81,
+        transmission=0.21,
+        backface=(0.213, 0.247, 0.147),
+    ),
+}
 
 
 def plan(form):

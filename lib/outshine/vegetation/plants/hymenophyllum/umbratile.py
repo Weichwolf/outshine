@@ -5,6 +5,7 @@ from functools import cache
 import numpy as np
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.blade_surface import Blade
 
 TAXON_ID = "outshine:taxon:wcvp:3143287"
@@ -26,6 +27,10 @@ SEGMENT_OUTLINE = np.array(
 SEGMENT_FACES = np.column_stack(
     (np.zeros(6, dtype=int), np.arange(1, 7), np.arange(2, 8))
 )
+
+MATERIALS = {
+    LAMINA: PlantMaterial((0.055, 0.198, 0.035), 0.63, transmission=0.42),
+}
 
 
 def habitat(cover, position, elevation):

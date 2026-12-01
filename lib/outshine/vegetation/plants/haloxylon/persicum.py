@@ -2,6 +2,7 @@
 
 from functools import cache
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel
 from outshine.vegetation.plants._stem_crown import stem_crown
 
@@ -9,6 +10,11 @@ SAXAUL_TAXON = "outshine:taxon:wcvp:2838918"
 
 
 SAXAUL_PROFILE = "wadi-white-saxaul-1"
+
+MATERIALS = {
+    "saxaul bark": PlantMaterial((0.147, 0.112, 0.071), 0.87),
+    "saxaul shoots": PlantMaterial((0.123, 0.15, 0.07), 0.76),
+}
 
 
 @cache

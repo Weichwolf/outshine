@@ -2,11 +2,21 @@
 
 from functools import cache
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.woodland_shrubs import shrub_mesh
 
 TAXON_ID = "outshine:taxon:wcvp:2748841"
 PROFILE_ID = "curatella-americana-1"
+
+MATERIALS = {
+    "curatella bark": PlantMaterial((0.254, 0.22, 0.179), 0.92, detail="eucalypt pale bark"),
+    "curatella leaves": PlantMaterial(
+        (0.102, 0.188, 0.048), 0.77,
+        transmission=0.16,
+        detail="leaf",
+    ),
+}
 
 
 @cache

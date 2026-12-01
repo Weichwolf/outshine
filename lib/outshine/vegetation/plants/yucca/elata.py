@@ -5,6 +5,7 @@ from functools import cache
 import numpy as np
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.woody_axis import woody_axis
 
 from ._rosettes import DEAD_LEAVES, GOLDEN_ANGLE, leaf_ribbons, unit, yucca_meshes
@@ -18,6 +19,28 @@ SOAP_LEAVES = "soaptree yucca leaves"
 
 
 SOAP_STALK = "soaptree yucca stalk"
+
+
+def _bake_bark(noise, fine, grain, patches):
+    fibres = noise((15, 2.5))
+    scars = np.maximum(noise((2.7, 8.4)) + 0.18 * fibres - 0.58, 0)
+    tint = 0.97 + 0.082 * fibres - 0.21 * scars + 0.078 * patches
+    roughness = 0.88 + 0.031 * scars + 0.017 * grain
+    height = 0.0009 * fibres - 0.0024 * scars + 0.00036 * fine
+    macro = 0.5 + 0.15 * patches
+    return tint, roughness, height, macro
+
+
+MATERIALS = {
+    SOAP_BARK: PlantMaterial(
+        (0.139, 0.108, 0.073), 0.89,
+        detail=SOAP_BARK,
+        detail_scale=(1.87, 8.6, 0.013),
+        bake_detail=_bake_bark,
+    ),
+    SOAP_LEAVES: PlantMaterial((0.191, 0.256, 0.094), 0.76, transmission=0.19),
+    SOAP_STALK: PlantMaterial((0.164, 0.11, 0.052), 0.89),
+}
 
 
 def spent_panicle(meshes, start, axis, rng, detailed):

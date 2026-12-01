@@ -5,6 +5,7 @@ from functools import cache
 
 import numpy as np
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.waterline_plants import LEAF_DRAFT_M, LEAF_HEIGHT_M, tube
 
 from ._detail import detail_floats, detail_ribbons, detail_stipe
@@ -30,6 +31,15 @@ FLOAT_FACES = np.array(
     ],
     dtype=np.int32,
 )
+
+MATERIALS = {
+    "giant kelp holdfast": PlantMaterial((0.096, 0.061, 0.026), 0.82),
+    "giant kelp stipe": PlantMaterial((0.197, 0.112, 0.036), 0.72),
+    "giant kelp float": PlantMaterial((0.244, 0.158, 0.042), 0.54),
+    "giant kelp blade": PlantMaterial((0.224, 0.152, 0.041), 0.68, transmission=0.37),
+    "giant kelp canopy": PlantMaterial((0.169, 0.104, 0.025), 0.46),
+    CANOPY_UNDERSIDE: PlantMaterial((0.217, 0.135, 0.037), 0.61, transmission=0.33),
+}
 
 
 class KelpMeshes:

@@ -1,5 +1,7 @@
 """Growth forms of Eucalyptus miniata."""
 
+from outshine.materials.plant import PlantMaterial
+
 from ._crown import CrownForm
 
 TAXON_ID = "outshine:taxon:wcvp:73382"
@@ -31,3 +33,12 @@ FORMS = (
         foliage="woollybutt leaves",
     ),
 )
+
+MATERIALS = {
+    "woollybutt leaves": PlantMaterial(
+        (0.102, 0.198, 0.058), 0.72,
+        transmission=0.28,
+        backface=(0.231, 0.283, 0.137),
+        detail="leaf",
+    ),
+}

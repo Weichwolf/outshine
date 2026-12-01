@@ -6,6 +6,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
@@ -15,6 +16,12 @@ LEAVES = "spinifex leaves"
 STOLONS = "spinifex stolons"
 HEADS = "spinifex seed heads"
 FRUIT_MONTHS = frozenset((11, 12, 1, 2, 3, 4, 5))
+
+MATERIALS = {
+    LEAVES: PlantMaterial((0.32, 0.355, 0.239), 0.86, transmission=0.29),
+    STOLONS: PlantMaterial((0.214, 0.152, 0.081), 0.92),
+    HEADS: PlantMaterial((0.42, 0.348, 0.194), 0.89),
+}
 
 
 def female_head(meshes, rng, origin, detailed):

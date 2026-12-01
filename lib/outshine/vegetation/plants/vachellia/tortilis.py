@@ -5,12 +5,26 @@ from functools import cache
 import numpy as np
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.woody_axis import woody_axis
 
 TAXON_ID = "outshine:taxon:wcvp:2609119"
 PROFILE_ID = "umbrella-thorn-east-africa-1"
 BARK = "umbrella thorn bark"
 LEAVES = ("umbrella thorn foliage", "umbrella thorn shaded foliage")
+
+MATERIALS = {
+    BARK: PlantMaterial(
+        (0.118, 0.102, 0.082), 0.89,
+        detail=BARK,
+        detail_scale=(1.3, 8.0, 0.02),
+    ),
+    "umbrella thorn foliage": PlantMaterial((0.105, 0.165, 0.045), 0.74, transmission=0.3),
+    "umbrella thorn shaded foliage": PlantMaterial(
+        (0.067, 0.11, 0.034), 0.76,
+        transmission=0.3,
+    ),
+}
 
 
 def foliage_sprays(meshes, anchor, reach, rng, detailed):

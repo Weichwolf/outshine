@@ -1,5 +1,6 @@
 """Coastal growth forms of Rhizophora mangle."""
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.plants._mangrove import MangroveForm
 
 TAXON_ID = "outshine:taxon:wcvp:2523199"
@@ -27,3 +28,8 @@ FORMS = (
         prop_roots=True,
     ),
 )
+
+MATERIALS = {
+    BARK: PlantMaterial((0.108, 0.071, 0.049), 0.87, detail="mangrove bark"),
+    FOLIAGE: PlantMaterial((0.082, 0.171, 0.041), 0.48, transmission=0.24),
+}

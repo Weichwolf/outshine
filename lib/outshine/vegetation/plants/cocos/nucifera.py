@@ -6,6 +6,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.plants._pinnate_palm import pinnate_frond, stipe_mesh
 
 TAXON_ID = "outshine:taxon:wcvp:44645"
@@ -15,6 +16,18 @@ SCARS = "coconut leaf scars"
 RACHIS = "coconut rachis"
 PINNAE = "coconut pinnae"
 DRY_PINNAE = "coconut dead pinnae"
+
+MATERIALS = {
+    STIPE: PlantMaterial((0.257, 0.231, 0.174), 0.81),
+    SCARS: PlantMaterial((0.16, 0.134, 0.092), 0.86),
+    RACHIS: PlantMaterial((0.253, 0.311, 0.106), 0.61),
+    PINNAE: PlantMaterial(
+        (0.134, 0.22, 0.041), 0.51,
+        transmission=0.19,
+        backface=(0.21, 0.28, 0.069),
+    ),
+    DRY_PINNAE: PlantMaterial((0.29, 0.209, 0.066), 0.74),
+}
 
 
 def crown(meshes, root, count, variant, detailed, rng):

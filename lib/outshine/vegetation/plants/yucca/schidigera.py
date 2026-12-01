@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.woody_axis import woody_axis
 
 from ._rosettes import GOLDEN_ANGLE, rosette, unit
@@ -13,6 +14,11 @@ MOJAVE_YUCCA_PROFILE = "mojave-yucca-1"
 
 
 YUCCA_BARK = "mojave yucca bark"
+
+MATERIALS = {
+    YUCCA_BARK: PlantMaterial((0.133, 0.109, 0.077), 0.91, detail="umbrella thorn bark"),
+    "mojave yucca leaves": PlantMaterial((0.121, 0.156, 0.048), 0.75, transmission=0.16),
+}
 
 
 def mojave_yucca(meshes, rng, variant, detailed):

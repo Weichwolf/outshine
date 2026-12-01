@@ -1,9 +1,14 @@
 """Forest-floor growth form of Vaccinium myrtillus."""
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.plants._field_shrub import field_shrub
 
 TAXON_ID = "outshine:taxon:wcvp:2457648"
 MATERIAL = "bilberry leaves"
+
+MATERIALS = {
+    MATERIAL: PlantMaterial((0.126, 0.226, 0.057), 0.62, transmission=0.27),
+}
 
 
 def geometry(form, detailed):

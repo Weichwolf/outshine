@@ -2,10 +2,20 @@
 
 from functools import cache
 
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.woodland_shrubs import shrub_mesh
 
 TAXON_ID = "outshine:taxon:wcvp:109059"
+
+MATERIALS = {
+    "lavender wood": PlantMaterial((0.118, 0.092, 0.068), 0.92),
+    "lavender winter leaves": PlantMaterial(
+        (0.153, 0.172, 0.11), 0.92,
+        transmission=0.14,
+        detail="leaf",
+    ),
+}
 
 
 @cache
