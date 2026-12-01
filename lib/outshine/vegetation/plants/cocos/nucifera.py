@@ -5,8 +5,8 @@ from functools import cache
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.plants._pinnate_palm import pinnate_frond, stipe_mesh
-from outshine.world.mesh import Meshes
 
 TAXON_ID = "outshine:taxon:wcvp:44645"
 PROFILE = "coconut-palm-1"
@@ -53,7 +53,7 @@ def coconut_palm(variant, detailed):
     height, radius = ((6.4, 0.17), (9.1, 0.19), (12.3, 0.205), (7.3, 0.18))[variant]
     lean = height * np.array([(0.30, 0.17, 0.22, 0.37)[variant], 0.03])
     sweep = height * rng.uniform(-0.027, 0.027, 2)
-    meshes = Meshes()
+    meshes = MeshBuffers()
     root = stipe_mesh(
         meshes,
         height,

@@ -231,9 +231,11 @@ class SpeciesCatalogTests(unittest.TestCase):
             {
                 "Blechnum novae-zelandiae": "blechnum-novae-zelandiae-1",
                 "Cinnagrostis intermedia": "cinnagrostis-intermedia-1",
+                "Cocos nucifera": "coconut-palm-1",
                 "Curatella americana": "curatella-americana-1",
                 "Davilla elliptica": "davilla-elliptica-1",
                 "Ficinia spiralis": "ficinia-spiralis-1",
+                "Scaevola taccada": "scaevola-taccada-1",
                 "Spinifex sericeus": "spinifex-sericeus-1",
             },
         )
