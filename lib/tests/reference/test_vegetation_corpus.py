@@ -4,6 +4,7 @@ import unittest
 from collections import Counter
 from datetime import date
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -244,6 +245,53 @@ class VegetationCorpusTest(unittest.TestCase):
         for call, view_id in zip(render.call_args_list, expected, strict=True):
             self.assertEqual(Path(call.args[2]).name, f"{view_id}.png")
             self.assertTrue(call.args[1]["source_pins"])
+
+    def test_cli_preserves_both_linear_frames_for_the_common_agx_view(self):
+        site_id = "ca-lynn-canyon-coastal-forest"
+        expected = load_sites()[site_id]["views"]
+        with TemporaryDirectory() as directory:
+            output = Path(directory)
+            sky = output / "retained-sky"
+            args = [
+                "render_places",
+                "--vegetation-site",
+                site_id,
+                "--paired",
+                "--sky-dir",
+                str(sky),
+                "--output",
+                str(output),
+            ]
+            with (
+                patch("sys.argv", args),
+                patch("lib.tests.render_places.render_scene") as render,
+                patch("lib.tests.render_places.blender_run") as blender,
+            ):
+                main()
+
+            frames = []
+            self.assertEqual(render.call_count, 2 * len(expected))
+            for view, (glsl, eevee) in zip(
+                expected,
+                zip(
+                    render.call_args_list[::2], render.call_args_list[1::2], strict=True
+                ),
+                strict=True,
+            ):
+                self.assertEqual(glsl.args[:2], eevee.args[:2])
+                self.assertEqual(glsl.args[0]["id"], view)
+                for call, backend, label in (
+                    (glsl, "glsl", "glsl"),
+                    (eevee, "blender", "eevee"),
+                ):
+                    self.assertEqual(call.kwargs["backend"], backend)
+                    self.assertEqual(call.kwargs["sky_dir"], sky)
+                    self.assertTrue(call.kwargs["linear"])
+                    frame = output / "linear" / f"{view}-{label}.npy"
+                    self.assertEqual(call.args[2], frame)
+                    frames.append(str(frame))
+            blender.assert_called_once()
+            self.assertEqual(blender.call_args.args[1], [frames, str(output / "agx")])
 
     def test_holdout_captures_pin_sources_and_reference_photos(self):
         view_counts = {

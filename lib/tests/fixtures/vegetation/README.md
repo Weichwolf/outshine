@@ -89,6 +89,18 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/lynn-shiratani --vegetation-walks --backend glsl
 ```
 
+Use `--paired` for a comparison under the common research AgX view. It
+retains scene-linear arrays in `linear/`, display PNGs in `agx/` and camera
+sky archives in `sky/` when generated. Each camera and walk keyframe sends
+the same sky archive to both renderers. The AgX comparison uses a fixed
++1.5 EV for all frames. Use the scene-linear arrays to measure lighting.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site ca-lynn-canyon-coastal-forest --vegetation-walks --paired \
+  --vegetation-atlas build/vegetation-atlas/lynn-shiratani --output build/shots/paired-lynn
+```
+
 Myllykoski is the boreal conifer development comparison. Both cameras
 use fitted dry trail support above the Kitkajoki. The first is aligned
 with the trail near the geotagged 2010 photo, and the second looks toward

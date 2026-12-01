@@ -30,6 +30,41 @@ def vegetation_views(records, site_ids, catalog, atlas, *, walks):
                     )
 
 
+def render_pairs(views, output, *, engine, blender, sky_dir, **options):
+    """Retain matched scene-linear frames and apply one display transform to both."""
+    linear = output / "linear"
+    linear.mkdir(parents=True, exist_ok=True)
+    display_sources = []
+    sky_output = sky_dir or output / "sky"
+    for view, config in views:
+        if sky_dir is None:
+            from outshine.rendering.glsl import export_sky
+            from outshine.world.scene import prepare_view
+
+            with gl_context() as ctx:
+                export_sky(ctx, prepare_view(view, config), view, sky_output)
+        for backend, label in (("glsl", "glsl"), ("blender", engine)):
+            frame = linear / f"{view['id']}-{label}.npy"
+            render_scene(
+                view,
+                config,
+                frame,
+                backend=backend,
+                engine=engine,
+                blender=blender,
+                sky_dir=sky_output,
+                linear=True,
+                **options,
+            )
+            display_sources.append(str(frame))
+    if display_sources:
+        blender_run(
+            "from outshine.rendering.blender import display_request; display_request()",
+            [display_sources, str(output / "agx")],
+            blender,
+        )
+
+
 def main():
     config = load_catalog()
     sites = load_sites()
@@ -58,7 +93,13 @@ def main():
         choices=weather_sites,
         help="render the pinned weather comparisons for a corpus site",
     )
-    parser.add_argument("--backend", choices=("blender", "glsl"), default="blender")
+    rendering = parser.add_mutually_exclusive_group()
+    rendering.add_argument("--backend", choices=("blender", "glsl"), default="blender")
+    rendering.add_argument(
+        "--paired",
+        action="store_true",
+        help="render both backends with a shared sky and apply the same AgX view",
+    )
     parser.add_argument(
         "--weather-receipt", type=Path, help="ERA5 data for one weather site"
     )
@@ -87,6 +128,8 @@ def main():
         help="also render keyframes along each pinned vegetation walk",
     )
     args = parser.parse_args()
+    if args.paired and (args.linear or args.export_sky or args.display_linear):
+        parser.error("--paired includes scene-linear, sky and display output")
     vegetation = args.vegetation_site or args.vegetation_holdout
     if args.vegetation_walks and not vegetation:
         parser.error(
@@ -137,13 +180,27 @@ def main():
             for view, view_config in views
         ]
     default = (
-        "glsl-agx"
+        "paired"
+        if args.paired
+        else "glsl-agx"
         if args.display_linear
         else "glsl"
         if args.backend == "glsl"
         else "places"
     )
     output = args.output or ROOT / "build/shots" / default
+    if args.paired:
+        render_pairs(
+            views,
+            output,
+            engine=args.engine,
+            blender=args.blender,
+            sky_dir=args.sky_dir,
+            street_bounce=args.street_bounce,
+            street_sky=args.street_sky,
+            cycles_samples=args.cycles_samples,
+        )
+        return
     if args.display_linear:
         request = [list(map(str, args.display_linear)), str(output)]
         blender_run(
