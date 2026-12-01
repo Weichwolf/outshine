@@ -184,7 +184,7 @@ SURFACES = {
     "davilla leaves": ((0.137, 0.213, 0.068), 0.84),
     "frosted mint leaves": ((0.180, 0.225, 0.151), 0.87),
     "saltbush leaves": ((0.221, 0.260, 0.191), 0.89),
-    pyramidata.FOLIAGE: ((0.167, 0.208, 0.141), 0.87),
+    pyramidata.FOLIAGE: ((0.154, 0.197, 0.168), 0.89),
     vesicaria.FOLIAGE: ((0.205, 0.249, 0.167), 0.89),
     lindleyi.FOLIAGE: ((0.168, 0.235, 0.120), 0.85),
     "blackbrush wood": ((0.091, 0.084, 0.075), 0.93),
