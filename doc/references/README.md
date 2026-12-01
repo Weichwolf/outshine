@@ -174,6 +174,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Stammfoto](https://commons.wikimedia.org/wiki/File:%22El_Gran_Abuelo%22._Alerce_Milenario_de_3.500_a%C3%B1os_aprox.jpg) ·
   [Artbeschreibung](https://threatenedconifers.rbge.org.uk/conifers/fitzroya-cupressoides)
 
+- **Hautfarne im valdivianischen Küstenregenwald**. Die Revision von Larsen,
+  Ponce und Scataglini (2013, Abb. 24) stützt Größe und Teilung der schmalen
+  Wedel von *Hymenophyllum umbratile*. Ein Herbarbeleg verortet die Art im
+  Schutzgebiet Alerce Costero. Outshine verwendet beide Quellen für die
+  Form und die regionale Auswahl, die Verteilung am einzelnen Stamm
+  wird prozedural abgeleitet.
+  [Revision, PDF, bildkomprimiert](vegetation/botany/2013-larsen-hymenophyllum.pdf) ·
+  [DOI](https://doi.org/10.4067/S0717-66432013000200009) ·
+  [Verlagslizenz CC BY-NC 4.0](https://gayanabotanica.cl/index.php/gb/about) ·
+  [Artbeschreibung mit Herbarbeleg](https://clasificacionespecies.mma.gob.cl/wp-content/uploads/2019/10/Hymenophyllum_umbratile_RES_10RCE_PAC_02.pdf#page=1)
+
 - **Coihue de Chiloé (*Nothofagus nitida*)**. Mathiasen et al. (2017)
   dokumentieren Form und Glanz der immergrünen Blätter sowie vergleichsweise
   glatte, dunkelgraue Borke. Die Artbeschreibung ergänzt helle Lentizellen und

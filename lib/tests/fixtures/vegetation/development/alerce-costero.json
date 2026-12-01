@@ -56,6 +56,14 @@
       "id": "AlerceCostero-GranAbuelo-Diffuse",
       "origin": "AlerceCostero-GranAbuelo",
       "weather": "overcast"
+    },
+    {
+      "id": "AlerceCostero-GranAbuelo-Epiphytes",
+      "origin": "AlerceCostero-GranAbuelo",
+      "pitch_deg": -2,
+      "vertical_fov_deg": 26,
+      "weather": "overcast",
+      "exposure_ev": 1.5
     }
   ],
   "walks": {
