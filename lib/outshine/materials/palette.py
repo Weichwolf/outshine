@@ -90,6 +90,7 @@ from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.plants.blechnum import loxense
 from outshine.vegetation.plants.cinnagrostis import intermedia
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
+from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
 from outshine.water.surveyed_reef import (
@@ -132,6 +133,8 @@ SURFACES = {
     "oak bark": ((0.135, 0.098, 0.070), 0.91),
     reticulata.BARK: ((0.218, 0.104, 0.051), 0.87),
     reticulata.FOLIAGE: ((0.064, 0.141, 0.044), 0.81),
+    nitida.BARK: ((0.151, 0.139, 0.129), 0.89),
+    nitida.FOLIAGE: ((0.052, 0.143, 0.040), 0.66),
     "beech bark": ((0.158, 0.150, 0.131), 0.84),
     "borneo broadleaf bark": ((0.246, 0.233, 0.203), 0.81),
     GUINEAN_BARK: ((0.263, 0.203, 0.145), 0.89),
@@ -458,6 +461,7 @@ BACKFACE_REFLECTANCE["kiokio fertile pinnae"] = (0.183, 0.099, 0.052)
 BACKFACE_REFLECTANCE[loxense.STERILE] = (0.108, 0.197, 0.048)
 BACKFACE_REFLECTANCE[loxense.FERTILE] = (0.154, 0.087, 0.036)
 BACKFACE_REFLECTANCE[reticulata.FOLIAGE] = (0.213, 0.247, 0.147)
+BACKFACE_REFLECTANCE[nitida.FOLIAGE] = (0.134, 0.225, 0.095)
 BACKFACE_REFLECTANCE["wax palm pinnae"] = (0.305, 0.347, 0.210)
 BACKFACE_REFLECTANCE["kentia palm pinnae"] = (0.163, 0.277, 0.093)
 GROUND_BLENDS = {
@@ -620,6 +624,7 @@ DIFFUSE_TRANSMISSION = {
     loxense.STERILE: 0.26,
     loxense.FERTILE: 0.14,
     reticulata.FOLIAGE: 0.21,
+    nitida.FOLIAGE: 0.23,
     "woodland grasses": 0.34,
     "woodland low leaves": 0.31,
     "borneo aroid": 0.35,

@@ -247,6 +247,7 @@ from outshine.vegetation.open_cover import (
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.macrocystis._detail import KelpDetail
+from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.sequoia.sempervirens import RADIUS as REDWOOD_RADIUS
 from outshine.vegetation.plants.sequoia.sempervirens import REDWOOD_TAXON
@@ -1130,6 +1131,13 @@ class ReferenceScene:
             if self.open_cover is not None
             else None
         )
+        self.coihue_forest = (
+            partial(nitida.stand_evidence, self.open_cover)
+            if atlas is not None
+            and nitida.TAXON_ID in atlas.species.records
+            and any(unit in atlas.observation_indices for unit in nitida.CONAF_UNITS)
+            else None
+        )
         self.marsh_month = (
             utc.month if sample is not None and sample.biome_id == MEDITERRANEAN_BIOME
             else None
@@ -1555,6 +1563,7 @@ class ReferenceScene:
             redcedar=self.redcedar,
             borneo=self.borneo_forest,
             guinean=self.guinean_forest,
+            coihue=self.coihue_forest,
             polylepis=self.polylepis,
             seed=self.canopy_seed,
             local_shore=self.local.shore.protection,
@@ -2817,6 +2826,7 @@ class ReferenceScene:
             redcedar=self.redcedar,
             borneo=self.borneo_forest,
             guinean=self.guinean_forest,
+            coihue=self.coihue_forest,
             polylepis=self.polylepis,
             skylight=skylight,
             woodland_prior=self.woodland_prior,

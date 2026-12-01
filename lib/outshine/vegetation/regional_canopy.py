@@ -47,6 +47,7 @@ from outshine.vegetation.plants.juniperus.virginiana import (
     redcedar_plan,
     redcedar_sprays,
 )
+from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.picea.abies import spruce_plan
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.sequoia.sempervirens import (
@@ -120,6 +121,11 @@ def broadleaf_crown(species, form):
         ]
         areas, centres = map(np.asarray, zip(*properties))
         step = 192
+    elif species == nitida.SPECIES:
+        step = 384
+        # Calibrate the projected area of overlapping tiny blades when a
+        # cluster is flattened into a coarse sheet.
+        areas *= 2.0
     # A regional sheet represents a 3D cluster of many individual blades.
     clusters = tuple(
         replace(blade, fold=REGIONAL_CLUSTER_FOLD) for blade in plan.blades
@@ -128,7 +134,7 @@ def broadleaf_crown(species, form):
         rows, clusters, frames, areas, step, parent_levels=2, centres=centres
     )
     vertices = lean_tree(plan, vertices, oak=oak)
-    if species not in (BORNEO_TREE, GUINEAN_TREE):
+    if species not in (BORNEO_TREE, GUINEAN_TREE, nitida.SPECIES):
         vertices[:, 2] *= min(1, CROWN_HEIGHT_M / vertices[:, 2].max())
     return vertices, faces
 
@@ -169,7 +175,7 @@ def redcedar_crown(form):
 
 @cache
 def crown_template(species, form):
-    if species in (BORNEO_TREE, GUINEAN_TREE, reticulata.SPECIES):
+    if species in (BORNEO_TREE, GUINEAN_TREE, reticulata.SPECIES, nitida.SPECIES):
         plan = stand_plan(species, form)
         axis = plan.axis(())
         stem = axis_mesh(axis.length, axis.bend, *plan.radii(()), 4, 4)
@@ -202,6 +208,7 @@ def rooted_crowns(
     redcedar=None,
     borneo=None,
     guinean=None,
+    coihue=None,
     polylepis=None,
 ):
     xy, marks = stand
@@ -230,6 +237,14 @@ def rooted_crowns(
     )
     guinean_cohorts = guinean_forms(marks[:, 0], canopy=True)
     canopy_height[guineans] = np.asarray(GUINEAN_WIDTHS_M)[guinean_cohorts[guineans]]
+    coihues = (
+        coihue(xy, marks[:, 1])
+        if coihue is not None and profile is None
+        else np.zeros(len(xy), dtype=bool)
+    )
+    coihue_cohorts = nitida.cohort(marks[:, 0], canopy=True)
+    canopy_height[coihues] = np.asarray(nitida.CROWN_WIDTHS_M)[coihue_cohorts[coihues]]
+    scale = np.where(coihues, nitida.site_scale(scale), scale)
     andean = (
         polylepis(xy)
         if polylepis is not None and profile is None
@@ -259,6 +274,7 @@ def rooted_crowns(
     cedars = cedars[keep]
     tropical, tropical_forms = tropical[keep], tropical_forms[keep]
     guineans, guinean_cohorts = guineans[keep], guinean_cohorts[keep]
+    coihues, coihue_cohorts = coihues[keep], coihue_cohorts[keep]
     andean, forms = andean[keep], forms[keep]
     xy, marks, scale = xy[keep], marks[keep], scale[keep]
     height = ground_heights(forest, xy)
@@ -268,6 +284,7 @@ def rooted_crowns(
     cedars = cedars[keep]
     tropical, tropical_forms = tropical[keep], tropical_forms[keep]
     guineans, guinean_cohorts = guineans[keep], guinean_cohorts[keep]
+    coihues, coihue_cohorts = coihues[keep], coihue_cohorts[keep]
     andean, forms = andean[keep], forms[keep]
     xy, marks, scale, height = xy[keep], marks[keep], scale[keep], height[keep]
     bury = {
@@ -298,6 +315,8 @@ def rooted_crowns(
         yield (BORNEO_TREE, int(form)), placements[tropical & (tropical_forms == form)]
     for form in np.unique(guinean_cohorts[guineans]):
         yield (GUINEAN_TREE, int(form)), placements[guineans & (guinean_cohorts == form)]
+    for form in np.unique(coihue_cohorts[coihues]):
+        yield (nitida.SPECIES, int(form)), placements[coihues & (coihue_cohorts == form)]
     oak = marks[:, 0] < 0.5
     forms[conifers | cedars] = 1
     for species, selected in (
@@ -308,7 +327,7 @@ def rooted_crowns(
         (reticulata.SPECIES, andean),
     ):
         for form in (0, 1):
-            retained = selected & ~(tropical | guineans) & (forms == form)
+            retained = selected & ~(tropical | guineans | coihues) & (forms == form)
             if species != reticulata.SPECIES:
                 retained &= ~andean
             if retained.any():
@@ -364,10 +383,10 @@ def crown_batches(sites):
             )
             continue
         crown, stem = crown_template(species, form)
-        if species == reticulata.SPECIES:
+        if species in (reticulata.SPECIES, nitida.SPECIES):
             yield (
                 f"Regional {species} {form}",
-                {reticulata.FOLIAGE: crown, reticulata.BARK: stem},
+                {f"{species} foliage": crown, f"{species} bark": stem},
                 np.concatenate(placements),
             )
             continue

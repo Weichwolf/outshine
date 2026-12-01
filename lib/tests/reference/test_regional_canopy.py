@@ -7,6 +7,7 @@ import shapely
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.guinean_forest import GUINEAN_TREE
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR, redcedar_plan
+from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
     broadleaf_crown,
@@ -93,6 +94,65 @@ class RegionalCanopyTest(unittest.TestCase):
                         projected_pixels(coarse, 0, 90),
                         1.18 * projected_pixels(local, 0, 90),
                     )
+
+    def test_coihue_regional_crowns_keep_projected_evergreen_cover(self):
+        for form in range(len(nitida.HEIGHTS_M)):
+            with self.subTest(form=form):
+                local = geometry(
+                    nitida.plan(form),
+                    DISTANT_LEAF_STEP,
+                    has_stem=False,
+                    species=nitida.SPECIES,
+                )[nitida.FOLIAGE]
+                coarse = broadleaf_crown(nitida.SPECIES, form)
+                for elevation in (0, 15, 90):
+                    headings = (0, 45, 90, 135)
+                    cover = sum(
+                        projected_pixels(coarse, h, elevation) for h in headings
+                    )
+                    reference = sum(
+                        projected_pixels(local, h, elevation) for h in headings
+                    )
+                    self.assertGreater(cover, 0.9 * reference)
+                    self.assertLess(cover, 1.1 * reference)
+                np.testing.assert_allclose(
+                    np.ptp(coarse[0], axis=0),
+                    np.ptp(local[0], axis=0),
+                    rtol=0.06,
+                )
+
+    def test_coihue_requires_typed_stand_and_native_occurrence(self):
+        def observed_cells(lat, lon):
+            return np.arange(len(lon)), None
+
+        def observation_mask(indices, units):
+            self.assertEqual(
+                units,
+                (
+                    "CONAF-R14:0402011205",
+                    "CONAF-R14:0402021205",
+                    "CONAF-R14:0402031205",
+                ),
+            )
+            return np.isin(indices, (0, 2, 3))
+
+        def native_mask(lat, lon, taxon):
+            self.assertEqual(taxon, nitida.TAXON_ID)
+            return lon != 2
+
+        cover = SimpleNamespace(
+            coordinates=lambda positions: positions.T,
+            atlas=SimpleNamespace(
+                observed_cells=observed_cells,
+                observation_mask=observation_mask,
+                native_mask=native_mask,
+            ),
+        )
+        xy = np.column_stack((np.arange(4), np.zeros(4)))
+        np.testing.assert_array_equal(
+            nitida.stand_evidence(cover, xy, np.array([0.01, 0.01, 0.01, 0.049])),
+            (True, False, False, False),
+        )
 
     def test_woodland_distances_share_mature_placements_and_respect_buildings(self):
         features = (
@@ -224,3 +284,28 @@ class RegionalCanopyTest(unittest.TestCase):
         _, meshes, _ = next(crown_batches(guinean))
         self.assertGreater(meshes[GUINEAN_BARK][0][:, 2].max(), 20)
         self.assertGreater(np.ptp(meshes["foliage"][0][:, 1]), 8.0)
+        chilean = list(
+            rooted_crowns(
+                source,
+                receipt,
+                {},
+                forest,
+                700,
+                12,
+                stand,
+                (0, 0, 18, 20),
+                coihue=lambda xy, rank: xy[:, 0] < 10,
+            )
+        )
+        selected = [
+            (kind, placement)
+            for kind, placement in chilean
+            if kind[0] == nitida.SPECIES
+        ]
+        [(kind, placement)] = selected
+        form = int(nitida.cohort(near_marks[0, 0], near_canopy[0]))
+        self.assertEqual(kind, (nitida.SPECIES, form))
+        np.testing.assert_allclose(placement[:, :4], products[0][1][:, :4])
+        self.assertAlmostEqual(placement[0, 4], nitida.site_scale(near_marks[0, 2]))
+        _, meshes, _ = next(crown_batches(selected))
+        self.assertEqual(set(meshes), {nitida.BARK, nitida.FOLIAGE})

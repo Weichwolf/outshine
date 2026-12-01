@@ -141,6 +141,14 @@ and process. Litter curls and overlaps, shale splits along bedding, and
 sand shows loose grains and wind ripples where local conditions support
 them.
 
+Review the shape of the surface and its light response independently.
+A shallow depression can collect sediment on a broad rock face, and a
+leaf can have a glossy cuticle over curved geometry and raised veins.
+Record which features can be resolved at walking distance and which
+only affect the aggregate light response. Where flow, abrasion or wetting
+locally smooths the surface, retain the relief and material transitions
+supported by the surrounding evidence.
+
 When local detail is unknown, start with a conservative, structured
 default for the evidenced substrate and climate. Refine scale, direction
 and amplitude from local evidence. Check how the larger relief reads in

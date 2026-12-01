@@ -76,6 +76,7 @@ from outshine.terrain.volcanic import (
     coherent_lava_footprint,
 )
 from outshine.vegetation import bryophytes
+from outshine.vegetation.plants.nothofagus import nitida
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.shore_grade import ShoreGrade, ShoreProtection
 from outshine.world.dry_pan import DryPan
@@ -122,6 +123,18 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_coihue_bark_retains_plate_and_grain_relief(self):
+        detail = SURFACE_DETAIL[nitida.BARK]
+        span, _, height_span = detail_scale(detail)
+        _, roughness, height, _ = np.moveaxis(ground_detail(detail), -1, 0)
+        relief = (height - 0.5) * height_span
+        plates = gaussian_filter(relief, 0.015 * len(relief) / span, mode="wrap")
+        self.assertIn(detail, VARIED_DETAILS)
+        self.assertGreater(plates.std(), 0.001)
+        self.assertGreater((relief - plates).std(), 0.0005)
+        self.assertGreater(roughness.std(), 0.01)
+        self.assertLess(abs(np.corrcoef(roughness.flat, relief.flat)[0, 1]), 0.8)
+
     def test_exposed_soil_has_more_clod_and_deposit_relief_than_a_worn_tread(self):
         def relief_bands(surface):
             detail = SURFACE_DETAIL[surface]

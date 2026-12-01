@@ -469,7 +469,9 @@ Alerce Costero captures a rooted forest path with coherent ESA tree cover
 and a gap in the pinned vector woodland. The atlas reads the 2023 CONAF
 Los Ríos inventory from its SHA-256-pinned archive. Adult and regrowth native
 evergreen stands supply forest coverage. Dwarf stand records retain their
-inventory class. The Biogradsko
+inventory class. The Coihue bole view turns from the same rooted path
+station in diffuse light to resolve stem form, root contact and bark relief.
+The Biogradsko
 capture pairs the mapped autumn path and a summer bank with a shared wet
 station just south of the published LB1 survey anchor. The water poses use
 the same fitted stage and aim at the same inferred bed patch. The site

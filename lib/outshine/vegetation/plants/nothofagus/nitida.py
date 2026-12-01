@@ -1,0 +1,121 @@
+"""Evergreen Coihue de Chiloé cohorts in the Valdivian coastal rainforest."""
+
+from functools import cache
+
+import numpy as np
+
+from outshine.vegetation import AxisLevel, Blade, PlantPlan
+
+TAXON_ID = "outshine:taxon:wcvp:135781"
+SPECIES = "Nothofagus nitida"
+BARK = f"{SPECIES} bark"
+FOLIAGE = f"{SPECIES} foliage"
+CONAF_UNITS = ("CONAF-R14:0402011205", "CONAF-R14:0402021205", "CONAF-R14:0402031205")
+HEIGHTS_M = (8.2, 14.3, 20.2, 27.5)
+CROWN_WIDTHS_M = (3.2, 4.6, 5.5, 7.0)
+
+
+def stand_evidence(cover, xy, rank):
+    """Place a dominant cohort in inventory types supported by the native range."""
+    longitude, latitude = cover.coordinates(xy)
+    indices, _ = cover.atlas.observed_cells(latitude, longitude)
+    present = cover.atlas.observation_mask(indices, CONAF_UNITS)
+    native = cover.atlas.native_mask(latitude, longitude, TAXON_ID)
+    # The stand class names a dominant species. The source gives no stem shares.
+    return present & native & (np.mod(17 * rank, 1) < 0.72)
+
+
+def cohort(family, canopy):
+    return np.where(canopy, 1 + np.searchsorted((0.49, 0.88), family), 0)
+
+
+def site_scale(scale):
+    """Keep within-cohort variation smaller than the difference between ages."""
+    return 0.92 + 0.24 * (scale - 1)
+
+
+@cache
+def plan(form):
+    """An irregular, ascending scaffold with small leathery serrate blades."""
+    stem = AxisLevel(
+        branches=1,
+        length=HEIGHTS_M[form],
+        base_radius=(0.087, 0.151, 0.238, 0.337)[form],
+        tip_radius=(0.011, 0.017, 0.023, 0.029)[form],
+        bend=(0.23, 0.16, 0.12, 0.095)[form],
+        bend_variation=0.05,
+    )
+    limbs = AxisLevel(
+        branches=(8, 10, 12, 13)[form],
+        length=(2.16, 3.08, 4.25, 5.70)[form],
+        base_radius=(0.056, 0.089, 0.125, 0.161)[form],
+        tip_radius=0.004,
+        radius_parent_ratio=0.70,
+        first=(0.26, 0.31, 0.39, 0.44)[form],
+        last=0.97,
+        angle=1.15,
+        angle_tip=0.79,
+        angle_variation=0.37,
+        azimuth_variation=1.07,
+        attachment_jitter=0.48,
+        bend=0.26,
+        bend_variation=0.33,
+        upward_bias=0.20,
+        length_shape="rounded",
+        tip_scale=0.47,
+    )
+    twigs = AxisLevel(
+        branches=(10, 12, 13, 15)[form],
+        length=(0.89, 1.13, 1.40, 1.62)[form],
+        base_radius=0.018,
+        tip_radius=0.0016,
+        radius_parent_ratio=0.46,
+        first=0.23,
+        last=0.98,
+        angle=1.02,
+        angle_tip=0.75,
+        angle_variation=0.34,
+        azimuth_variation=0.96,
+        attachment_jitter=0.43,
+        bend=0.26,
+        bend_variation=0.25,
+        upward_bias=0.19,
+        tip_scale=0.44,
+    )
+    sprays = AxisLevel(
+        branches=11,
+        length=0.49 if form < 2 else 0.59,
+        base_radius=0.0018,
+        tip_radius=0.00035,
+        radius_parent_ratio=0.60,
+        first=0.21,
+        last=0.98,
+        angle=0.98,
+        angle_tip=0.69,
+        angle_variation=0.32,
+        azimuth_variation=0.76,
+        attachment_jitter=0.41,
+        bend=0.19,
+        bend_variation=0.17,
+        upward_bias=0.23,
+        leaf_first=0.22,
+        leaf_internode=0.012,
+        leaf_sky_alignment=0.57,
+        arrangement="distichous",
+    )
+    blades = tuple(
+        Blade(
+            length=length,
+            width=width,
+            widest=0.39,
+            lobes=9,
+            lobe_depth=0.085,
+            base_fill=0.06,
+            bend=-0.17,
+            fold=0.18,
+            twist=0.12,
+            petiole=0.004,
+        )
+        for length, width in ((0.025, 0.016), (0.032, 0.020), (0.039, 0.023))
+    )
+    return PlantPlan(60421 + form * 47, (stem, limbs, twigs, sprays), blades)

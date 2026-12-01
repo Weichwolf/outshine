@@ -39,6 +39,7 @@ from outshine.vegetation.plants.juniperus.virginiana import (
     redcedar_plan,
     redcedar_sprays,
 )
+from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.picea.abies import spruce_plan
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.trunk_climbers import climbing_bole
@@ -84,6 +85,8 @@ def stand_plan(species, form):
         return borneo_plan(form)
     if species == GUINEAN_TREE:
         return guinean_plan(form)
+    if species == nitida.SPECIES:
+        return nitida.plan(form)
     if species == reticulata.SPECIES:
         return reticulata.plan(form)
     data = files("outshine.vegetation").joinpath("data", f"stand-{species}.json")
@@ -329,7 +332,10 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
     variants = rows["leaf_variants"]
     compound = COMPOUND_LEAVES.get(species)
     is_polylepis = species == reticulata.SPECIES
-    foliage = reticulata.FOLIAGE if is_polylepis else "foliage"
+    foliage = {
+        reticulata.SPECIES: reticulata.FOLIAGE,
+        nitida.SPECIES: nitida.FOLIAGE,
+    }.get(species, "foliage")
     centres = None
     if compound is not None:
         full_leaves = [
@@ -439,6 +445,7 @@ def tree_batches(
     redcedar=None,
     borneo=None,
     guinean=None,
+    coihue=None,
     polylepis=None,
     skylight=False,
     woodland_prior=None,
@@ -512,6 +519,12 @@ def tree_batches(
         else np.zeros(stand_count, dtype=bool)
     )
     guinean_cohorts = guinean_forms(marks[:stand_count, 0], canopy)
+    coihues = (
+        coihue(positions[:stand_count], marks[:stand_count, 1])
+        if coihue is not None
+        else np.zeros(stand_count, dtype=bool)
+    )
+    coihue_cohorts = nitida.cohort(marks[:stand_count, 0], canopy)
     andean = (
         polylepis(positions[:stand_count])
         if polylepis is not None
@@ -534,6 +547,8 @@ def tree_batches(
             species = BORNEO_TREE
         elif guineans[index]:
             species = GUINEAN_TREE
+        elif coihues[index]:
+            species = nitida.SPECIES
         elif cedars[index]:
             species = REDCEDAR
         elif conifers[index]:
@@ -545,6 +560,9 @@ def tree_batches(
             form = int(tropical_forms[index])
         elif species == GUINEAN_TREE:
             form = int(guinean_cohorts[index])
+        elif species == nitida.SPECIES:
+            form = int(coihue_cohorts[index])
+            scale = nitida.site_scale(scale)
         else:
             form = int(canopy[index]) if conifer else int(family * 4) % 2
         key = species, form
@@ -572,7 +590,7 @@ def tree_batches(
                 z + 0.69 * plan.levels[0].length * scale
                 - (z + 1.7 if eye_z is None else eye_z),
             )
-            if species == GUINEAN_TREE
+            if species in (GUINEAN_TREE, nitida.SPECIES)
             else distance
         )
         width_px = width * scale * focal_pixels / max(1, leaf_distance)
@@ -611,7 +629,11 @@ def tree_batches(
                     climbing_bole(
                         stems, stem["rings"], root_domain, stem_seed, detail=detail
                     )
-            if sampler is not None and species in ("oak", "beech", reticulata.SPECIES) and canopy[index]:
+            if (
+                sampler is not None
+                and canopy[index]
+                and species in ("oak", "beech", reticulata.SPECIES, nitida.SPECIES)
+            ):
                 for root in lateral_roots(
                     stem,
                     xy,
@@ -635,7 +657,7 @@ def tree_batches(
         if skylight and group < COARSE_LEAF_STEP:
             name = (
                 f"{species} foliage"
-                if species in ("spruce", REDCEDAR, reticulata.SPECIES)
+                if species in ("spruce", REDCEDAR, reticulata.SPECIES, nitida.SPECIES)
                 else "foliage"
             )
             key = species, form

@@ -24,6 +24,16 @@
       "utc": "2018-04-17T13:23:39Z"
     }
   ],
+  "comparison_views": [
+    {
+      "id": "AlerceCostero-Coihue-Bole",
+      "origin": "AlerceCostero-RootTrail",
+      "heading_deg": 130.93,
+      "pitch_deg": 16.2,
+      "vertical_fov_deg": 47,
+      "weather": "overcast"
+    }
+  ],
   "walks": {
     "AlerceCostero-RootWalk": {
       "origin": "AlerceCostero-RootTrail",
