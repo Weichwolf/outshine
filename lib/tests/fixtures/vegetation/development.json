@@ -3431,6 +3431,43 @@
         "Photos describe the grove without reliable camera poses. The virtual cameras sit on mapped at-grade access trails.",
         "No plot inventory fixes exact tree ages or positions. The mapped deck network is outside the walk used for this capture."
       ]
+    },
+    {
+      "id": "fr-calvi-alga-posidonia",
+      "continent": "Europe",
+      "stratum": "Mediterranean Corsican upper Posidonia meadow across the shallow bed",
+      "latitude": 42.57324322,
+      "longitude": 8.72802563,
+      "partition": "development",
+      "capture": "development/calvi-alga.json",
+      "views": [
+        "CalviAlga-Above",
+        "CalviAlga-Below",
+        "CalviAlga-Below-Step"
+      ],
+      "reference_photos": [
+        {
+          "date": "2005-04-28",
+          "url": "https://commons.wikimedia.org/wiki/File:Calvi_Revellata_plage_de_l%27Alga.jpg",
+          "use": "Pierre Bona's view from the Plage de l'Alga documents the colour of the bay and its exposed, rocky shore."
+        }
+      ],
+      "habitat_references": [
+        "https://doi.org/10.17183/L3D_MAR_CORSE_2017_2018",
+        "https://www.data.gouv.fr/datasets/inventaire-des-donnees-disponibles-spatialisant-les-herbiers-de-posidonie-en-france-metropolitaine-polygone-1",
+        "https://doi.org/10.3390/w16121702",
+        "https://orbi.uliege.be/handle/2268/330686",
+        "https://orbi.uliege.be/handle/2268/11517",
+        "https://www.uibk.ac.at/media/filer_public/73/8a/738afc0a-f798-4d48-925a-026c622aa2f3/calvi-2016-endbericht.pdf#page=57"
+      ],
+      "checks": [
+        "Compare the surveyed bed and common root contacts at the surface station and underwater.",
+        "Follow the upper meadow edge into the bare shallows and compare the elongated, alternating leaves and dense interior to field photographs."
+      ],
+      "evidence_gaps": [
+        "The known photographic stations differ from the render stations and use different camera depths, wind and light.",
+        "The inventory supplies living-meadow extent. The locations of individual shoots, within-patch cover and local spectral attenuation are inferred."
+      ]
     }
   ]
 }

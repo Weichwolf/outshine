@@ -9,10 +9,11 @@ from outshine.vegetation import Blade, Shoot
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.plants.halodule import wrightii
+from outshine.vegetation.plants.posidonia import oceanica
 from outshine.vegetation.plants.thalassia import testudinum
 from outshine.world.mesh import Meshes
 
-SEAGRASS = {recipe.MATERIAL: recipe.shoot for recipe in (testudinum, wrightii)}
+SEAGRASS = {recipe.MATERIAL: recipe.shoot for recipe in (testudinum, wrightii, oceanica)}
 
 
 def milfoil_leaf():

@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -17,7 +18,8 @@ from outshine.vegetation.aquatic_plants import (
     aquatic_batches,
 )
 from outshine.vegetation.aquatic_shoots import submerged_shoot
-from outshine.vegetation.plant_sites import scatter_mesh
+from outshine.vegetation.ground_cover import GroundCoverPlan
+from outshine.vegetation.plant_sites import bounded_sites, scatter_mesh
 from outshine.vegetation.waterline_plants import (
     LEAF_DRAFT_M,
     WaterlineStand,
@@ -32,6 +34,25 @@ from outshine.water.water_surface import WaterBody
 
 
 class AquaticPlantsTest(TestCase):
+    def test_dense_queries_partition_on_cells_without_moving_shoots(self):
+        lower, upper = np.array([0.3, 0.1]), np.array([8.7, 2.5])
+        plan = GroundCoverPlan(2083, density_m2=450, cell_m=2)
+        evaluate = GroundCoverPlan.sites
+        expected = evaluate(plan, lower, upper)
+
+        def small_query(plan, low, high, **kwargs):
+            if high[0] - low[0] <= 5:
+                return evaluate(plan, low, high, **kwargs)
+            return None
+
+        with patch.object(GroundCoverPlan, "sites", small_query):
+            halves = list(bounded_sites(plan, lower, upper))
+        self.assertEqual(len(halves), 2)
+        for key in ("xy", "marks", "ids"):
+            np.testing.assert_array_equal(
+                np.concatenate([batch[key] for batch in halves]), expected[key]
+            )
+
     def test_real_tile_scatter_follows_bed_and_keeps_overlap_and_exclusions(self):
         lat, lon = 48.226, 16.507
         source = SimpleNamespace(

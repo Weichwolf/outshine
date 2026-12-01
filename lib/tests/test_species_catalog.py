@@ -104,8 +104,11 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 78)
-        self.assertEqual(len(catalog.aliases), 89)
+        self.assertEqual(len(catalog.records), 79)
+        self.assertEqual(len(catalog.aliases), 90)
+        posidonia = catalog.aliases["Posidonia oceanica"]
+        self.assertIn(posidonia, catalog.candidate_ids(("COR",)))
+        self.assertNotIn(posidonia, catalog.candidate_ids(("FLO",)))
         tree = catalog.aliases["Polylepis reticulata"]
         self.assertIn(tree, catalog.candidate_ids(("ECU",)))
         self.assertNotIn(tree, catalog.candidate_ids(("BOL",)))

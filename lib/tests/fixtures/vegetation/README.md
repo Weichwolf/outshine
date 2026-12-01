@@ -373,6 +373,21 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-turquoise-bay --backend glsl
 ```
 
+Calvi's Alga Bay pairs views above and below the upper Posidonia meadow at a
+surveyed station. The coastal survey reads one 1 m IGN78 grid from the Shom
+archive and uses the OFB polygons for living meadow. A nearby submerged
+station checks root contact and leaf silhouettes after translation.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site fr-calvi-alga-posidonia \
+  --check-pins lib/tests/fixtures/vegetation/atlas-calvi-alga-pins.json \
+  --output build/vegetation-atlas/calvi-alga
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site fr-calvi-alga-posidonia \
+  --vegetation-atlas build/vegetation-atlas/calvi-alga --backend glsl
+```
+
 Lake Minnewanka uses the native Alberta Geological Survey ASCII bed grid. Its
 archive metadata supplies the horizontal CRS. The manifest pins the Water
 Survey of Canada daily records used for both scenario water levels and gives
