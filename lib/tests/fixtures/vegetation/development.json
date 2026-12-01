@@ -695,7 +695,7 @@
         {
           "date": "2024-11-28",
           "url": "https://kbmisc.com/blog/polylepis-forest-1.webp",
-          "use": "Route-level comparison for larger stones and dark earth under Polylepis. Date is publication",
+          "use": "Route-level comparison for exposed weathered stone faces, patchy low growth and dark earth under Polylepis. Date is publication",
           "sha256": "4e55d22da590c747da8d25918f3368ab82c7f2309740efde87ff91a688078616"
         }
       ],
@@ -706,19 +706,22 @@
         "https://doi.org/10.3390/su14053120",
         "https://doi.org/10.1659/MRD-JOURNAL-D-16-00004.1",
         "https://doi.org/10.5209/mbot.76491",
+        "https://dspace.utpl.edu.ec/handle/20.500.11962/23203",
         "https://herbario.uazuay.edu.ec/muestras/calamagrostis-intermedia-8399"
       ],
       "checks": [
         "Keep Cinnagrostis tussocks, low shrubs, exposed bedrock and standing water distinct. Keep the mapped path clear",
         "Check slopes and ground transitions from the mapped footpath",
         "Check the darker compacted tread and the transition to sparse embedded volcanic fragments at the verge. Compare the larger blocks near woodland with the November 2024 route photos",
-        "Inspect the shallow organic relief at the wooded margin and its transition to open páramo"
+        "Inspect the shallow organic relief at the wooded margin and its transition to open páramo",
+        "Check mineral relief on uncovered stone and patchy lichen and moss on sheltered faces under walking-height diffuse and grazing-light views"
       ],
       "evidence_gaps": [
         "The comparison records rain on one day. Cloud-base height, soil moisture and long-term water level are unknown",
         "Plot measurements document litter in the Polylepis woodland. The woodland camera and local relief are inferred",
         "The photographed trail substrate is a route-level reference. The matched span, individual stones and their lithology are inferred from route photos and regional geology",
-        "Local species cover and mineral surface colour need closer evidence"
+        "Local species cover and mineral surface colour need closer evidence",
+        "The park inventory documents bryophytes and lichens on rock. Colony positions, thickness and coverage at this viewpoint are inferred"
       ],
       "walk": "Toreadora-Footpath"
     },

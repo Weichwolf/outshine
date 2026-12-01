@@ -2495,6 +2495,8 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name == VERGE_STONE:
+            return self.verge_stones.colonization
         if name in ROCKY_TRAIL_SURFACES.values():
             return self.rocky_trail_blends[name]
         if name == OBSERVED_GRAVEL_TRAIL or (name == "unpaved path" and self.gravel_trails):

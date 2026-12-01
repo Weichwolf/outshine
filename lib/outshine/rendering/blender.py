@@ -132,12 +132,12 @@ from outshine.terrain.sandstone import (
     bedding_projection,
 )
 from outshine.terrain.stone_cover import (
+    COLONIZATION_MATERIALS,
     RETAINING_RUNOFF_SURFACE,
     RUNOFF_DROP_M,
     RUNOFF_WARP_M,
     RUNOFF_WAVE_M,
     RUNOFF_WIDTH_M,
-    STONE_COVER,
     WALL_RUNOFF,
     wall_runoff_drop,
 )
@@ -403,10 +403,10 @@ def detail_nodes(material, name, colour, surface):
     )
 
 
-def blend_stone_cover(material, edge, colour, roughness, height):
+def blend_stone_cover(material, target, edge, colour, roughness, height):
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
-    detail, _ = detail_texels(material, STONE_COVER)
+    detail, _ = detail_texels(material, target)
     channels = nodes.new("ShaderNodeSeparateColor")
     link(detail.outputs["Color"], channels.inputs[0])
     weight = nodes.new("ShaderNodeMath")
@@ -414,7 +414,7 @@ def blend_stone_cover(material, edge, colour, roughness, height):
     link(edge, weight.inputs[0])
     link(detail.outputs["Alpha"], weight.inputs[1])
     pigment = nodes.new("ShaderNodeMixRGB")
-    pigment.inputs[1].default_value = (*SURFACES[STONE_COVER][0], 1)
+    pigment.inputs[1].default_value = (*SURFACES[target][0], 1)
     pigment.inputs[2].default_value = (*STONE_MOSS_RGB, 1)
     link(channels.outputs["Green"], pigment.inputs[0])
     brightness = nodes.new("ShaderNodeMath")
@@ -433,10 +433,10 @@ def blend_stone_cover(material, edge, colour, roughness, height):
     surface_roughness.data_type = "FLOAT"
     link(weight.outputs[0], surface_roughness.inputs[0])
     link(roughness, surface_roughness.inputs[2])
-    surface_roughness.inputs[3].default_value = SURFACES[STONE_COVER][1]
+    surface_roughness.inputs[3].default_value = SURFACES[target][1]
     relief = nodes.new("ShaderNodeMath")
     relief.operation = "MULTIPLY_ADD"
-    relief.inputs[1].default_value = detail_scale(STONE_COVER)[2]
+    relief.inputs[1].default_value = detail_scale(target)[2]
     relief.inputs[2].default_value = -0.5 * relief.inputs[1].default_value
     link(channels.outputs["Blue"], relief.inputs[0])
     combined_height = nodes.new("ShaderNodeMath")
@@ -501,8 +501,8 @@ def mix_ground_fields(material, factor, interior, exterior):
 
 def blend_ground(material, target, colour, roughness, height, surface):
     edge = ground_blend_mask(material, "ground blend")
-    if target == STONE_COVER:
-        return blend_stone_cover(material, edge, colour, roughness, height)
+    if target in COLONIZATION_MATERIALS:
+        return blend_stone_cover(material, target, edge, colour, roughness, height)
     interior = (colour, roughness, height)
     exterior, weight = ground_blend_fields(material, target, edge)
     secondary = SECONDARY_GROUND_BLENDS.get(surface)

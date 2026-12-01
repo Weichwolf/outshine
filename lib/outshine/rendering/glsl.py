@@ -111,12 +111,12 @@ from outshine.terrain.sandstone import (
     bedding_projection,
 )
 from outshine.terrain.stone_cover import (
+    COLONIZATION_MATERIALS,
     RETAINING_RUNOFF_SURFACE,
     RUNOFF_DROP_M,
     RUNOFF_WARP_M,
     RUNOFF_WAVE_M,
     RUNOFF_WIDTH_M,
-    STONE_COVER,
     WALL_RUNOFF,
     wall_runoff_drop,
 )
@@ -1005,7 +1005,7 @@ def draw_surfaces(
         )
         prog["hasShoreSubstrate"].value = shore
         prog["hasGroundBlend"].value = target is not None
-        prog["surfaceColonization"].value = target == STONE_COVER
+        prog["surfaceColonization"].value = target in COLONIZATION_MATERIALS
         prog["hasWallRunoff"].value = runoff
         if runoff:
             detail_texture(ctx, textures, WALL_RUNOFF).use(SHORE_TEXTURE_UNIT)
@@ -1044,7 +1044,7 @@ def draw_surfaces(
             prog["overlayRoughness"].value = overlay_roughness
             prog["overlayTint"].value = (
                 STONE_MOSS_RGB
-                if target == STONE_COVER
+                if target in COLONIZATION_MATERIALS
                 else surface_detail_tint(overlay, target) or (1, 1, 1)
             )
             prog["overlayVaried"].value = overlay in VARIED_DETAILS

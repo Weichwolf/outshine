@@ -672,6 +672,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Navarrete et al., Auszug aus S. 1 und 12](terrain/2022-navarrete-cajas-geosites-excerpt.pdf) ·
   [Wegfotos](https://kbmisc.com/blog/cajas-national-park-ecuador/)
 
+- **Flechten und Moose auf Stein im Cajas-Nationalpark**. Granda Macas
+  erfasst Flechten und Moose auf Gestein, Waldboden und Bäumen in
+  Polylepis-Beständen. Der Substratnachweis stützt die Eignung geschützter
+  Steinflächen am Boden. Die Wegfotos zeigen freiliegende Bruchflächen
+  und bodennahen Bewuchs nebeneinander. Sie dienen zur Kalibrierung von
+  Verwitterungsrelief und lückigem Bewuchs auf einzelnen Geröllen.
+  [Granda Macas und Benítez Chávez](https://dspace.utpl.edu.ec/handle/20.500.11962/23203) ·
+  [Wegfotos](https://kbmisc.com/blog/cajas-national-park-ecuador/)
+
 - **Horstgras im andinen Páramo**. Ansaloni et al. grenzen die
   Horstgrasfluren von Feuchtflächen, Fels und Polylepis-Wald ab. Der
   Herbarbeleg 8399 bestätigt *Cinnagrostis intermedia* bei Toreadora.

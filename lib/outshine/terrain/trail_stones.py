@@ -1,17 +1,18 @@
 """Fit evidenced weathered volcanic fragments along natural footpath verges."""
 
-from dataclasses import replace
+from dataclasses import dataclass
 
 import numpy as np
 import shapely
 
-from outshine.terrain.rock_support import rock_field_mesh, rock_support
+from outshine.terrain.rock_support import RockField, rock_field_mesh, rock_support
 from outshine.terrain.sandstone_talus import (
     SOIL_SUPPORT,
     TalusBlock,
     fit_block,
     unobstructed_blocks,
 )
+from outshine.terrain.stone_cover import CLAST_SHELTER_M, clast_stone_weights
 from outshine.vegetation.open_cover import mesh_footprint, planting_surface
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 
@@ -20,6 +21,11 @@ VERGE_STONE = "weathered volcanic clast"
 STONE_REACH_M = 35.0
 STONE_HALO_M = 1.5
 VERGE_WIDTH_FROM_AXIS_M = 3.6
+
+
+@dataclass(frozen=True, kw_only=True)
+class VergeRockField(RockField):
+    colonization: np.ndarray
 
 
 def verge_sites(source, eye, trails, seed):
@@ -64,7 +70,9 @@ def trail_stones(source, surfaces, eye, trails, seed, *, exclusion=None):
         return None
     height_at, clearance = support
     shapely.prepare(clearance)
-    woodland = planting_surface(surfaces, eye, ("forest floor",), reach=reach)
+    woodland = planting_surface(
+        surfaces, eye, ("forest floor",), reach=reach + CLAST_SHELTER_M
+    )
     wood = mesh_footprint(woodland) if woodland is not None else shapely.Polygon()
     meshes, outlines, blocks, visible = [], [], [], []
     for xy, mark in verge_sites(source, eye, trails, seed):
@@ -74,7 +82,9 @@ def trail_stones(source, surfaces, eye, trails, seed, *, exclusion=None):
         identifier = (int(mark[0] * 2**32) << 32) | int(mark[1] * 2**32)
         rng = np.random.default_rng(identifier ^ seed ^ 0x82F3)
         shelter = (
-            0.0 if wood.is_empty else np.clip(1 - wood.distance(point) / 3.0, 0, 1)
+            0.0
+            if wood.is_empty
+            else np.clip(1 - wood.distance(point) / CLAST_SHELTER_M, 0, 1)
         )
         length = 0.052 + (0.158 + 0.135 * shelter) * mark[1] ** 2.1
         radii = length * np.array(
@@ -108,5 +118,8 @@ def trail_stones(source, surfaces, eye, trails, seed, *, exclusion=None):
     if not selected:
         return None
     footprint = shapely.union_all([outlines[i] for i in selected])
-    field = rock_field_mesh([meshes[i] for i in selected], footprint)
-    return replace(field, blocks=tuple(blocks[i] for i in selected))
+    mesh = rock_field_mesh([meshes[i] for i in selected], footprint).mesh
+    colonization = clast_stone_weights(source, *mesh, height_at, wood, seed)
+    return VergeRockField(
+        mesh, footprint, tuple(blocks[i] for i in selected), colonization=colonization
+    )
