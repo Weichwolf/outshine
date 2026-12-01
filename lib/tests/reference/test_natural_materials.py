@@ -38,6 +38,7 @@ from outshine.terrain.mineral_roads import (
     mapped_mineral_roads,
     mineral_road_draws,
 )
+from outshine.terrain.open_trails import TrailObservation
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
@@ -65,6 +66,7 @@ from outshine.terrain.stone_cover import (
     shore_stone_weights,
     wall_runoff_drop,
 )
+from outshine.terrain.trail_stones import VERGE_STONE, VOLCANIC_VERGE, trail_stones
 from outshine.terrain.volcanic import (
     PAHOEHOE_DETAIL,
     PAHOEHOE_FORM,
@@ -211,6 +213,38 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertLess(relief.min(), 0.0)
         self.assertGreater(relief.max(), 0.4)
         self.assertEqual(SURFACE_DETAIL[GLACIAL_BLOCK], "lichen on granodiorite")
+
+    def test_evidenced_verge_fragments_embed_and_respect_solved_reservations(self):
+        surfaces = Meshes()
+        surfaces["ground"] = ground(-23, 23)
+        surfaces["unpaved path"] = ground(-1, 1)
+        surfaces["water"] = ground(7, 9)
+        surfaces["foundation"] = ground(11, 13)
+        axis = shapely.LineString([(0, -22), (0, 22)])
+        observed = TrailObservation(axis, shapely.Point(0, 0), 20.0, VOLCANIC_VERGE)
+        unspecified = TrailObservation(axis, shapely.Point(0, 0), 20.0)
+        sites = [
+            (np.array([x, 1.0]), np.array([0.08 * index, 0.86, 0.0]))
+            for index, x in enumerate((-3.0, 0.0, 1.12, 8.0, 12.0), 1)
+        ]
+        with patch("outshine.terrain.trail_stones.verge_sites", return_value=sites):
+            self.assertIsNone(
+                trail_stones(None, surfaces, np.zeros(2), (unspecified,), 2083)
+            )
+            field = trail_stones(None, surfaces, np.zeros(2), (observed,), 2083)
+            shifted = trail_stones(
+                None, surfaces, np.array([1.0, 2.0]), (observed,), 2083
+            )
+        self.assertEqual(len(field.blocks), 1)
+        self.assertEqual(field.blocks, shifted.blocks)
+        self.assertGreater(field.footprints.distance(box(-1, -23, 1, 23)), 0.28)
+        vertices, faces = field.mesh
+        relief = vertices[:, 2] - vertices[:, :2] @ [0.11, 0.02]
+        self.assertLess(relief.min(), -0.03)
+        self.assertGreater(relief.max(), 0.02)
+        np.testing.assert_array_equal(vertices, shifted.mesh[0])
+        np.testing.assert_array_equal(faces, shifted.mesh[1])
+        self.assertEqual(SURFACE_DETAIL[VERGE_STONE], VERGE_STONE)
 
     def test_scree_yields_to_mapped_coherent_lava(self):
         source = SimpleNamespace(lon=-113.56, lat=43.46, metres=np.array([80800., 111132.]))
