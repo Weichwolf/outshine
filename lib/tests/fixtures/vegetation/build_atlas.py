@@ -1844,6 +1844,27 @@ def coastal_boulder_observations(keys):
     return records, evidence
 
 
+def coastal_strand_observations(output, keys):
+    document = json.loads(Path(__file__).with_name("coastal-strands.json").read_text())
+    if document["format"] != "outshine-coastal-strand-1":
+        raise ValueError("unsupported coastal strand observations")
+    extent = shapely.union_all([box(*tile_bounds(key)) for key in keys])
+    areas, evidence = defaultdict(list), {}
+    for feature in document["features"]:
+        footprint = shape(feature["geometry"]).intersection(extent)
+        if footprint.area:
+            areas[feature["profile"]].append(footprint)
+            evidence[feature["source"]] = document["sources"][feature["source"]]
+    records = []
+    for profile, parts in sorted(areas.items()):
+        footprint = shapely.normalize(shapely.union_all(parts))
+        payload = shapely.to_wkb(footprint, byte_order=1)
+        digest = hashlib.sha256(payload).hexdigest()
+        write_bytes(output / f"{profile}-{digest}.wkb", payload)
+        records.append({"profile": profile, "bounds": footprint.bounds, "sha256": digest})
+    return records, evidence
+
+
 def korbous_geology(cache, keys, fetch, offset):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(KORBOUS_GEOLOGY_EXTENT) for key in keys]
@@ -2344,6 +2365,10 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     if coastal_boulders:
         manifest["coastal_boulders"] = coastal_boulders
         manifest["sources"]["coastal_boulder_observations"] = coastal_evidence
+    coastal_strands, strand_evidence = coastal_strand_observations(output, keys)
+    if coastal_strands:
+        manifest["coastal_strands"] = coastal_strands
+        manifest["sources"]["coastal_strand_observations"] = strand_evidence
     recorded = {}
     for records, key, source in (
         (sydney_recorded_trees(keys), SYDNEY_TREE_SOURCE, SYDNEY_KENTIA),

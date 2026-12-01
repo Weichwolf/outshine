@@ -550,6 +550,20 @@ Code, surface assets and training datasets follow separate decisions.
   [Northern headland aerial](https://commons.wikimedia.org/wiki/File:Beach_Anse_Source_d%27Argent_aerial_La_Digue_Seychelles_%2839616965691%29.jpg) ·
   [Sand pocket aerial](https://commons.wikimedia.org/wiki/File:Anse_Source_d%27Argent_beach_aerial_La_Digue%2C_Seychellen_%2839587432402%29.jpg)
 
+- **Coastal strand vegetation on La Digue**. The Seychelles coastal
+  vegetation inventory and the Anse Caiman trail guide identify coconut
+  palms and sea cabbage on the island. Reuse the dated aerials to constrain
+  the palm and shrub fringes at the sand and granite edge. The WCVP treats
+  coconut as introduced in the Seychelles and resolves the guide's
+  `Scaevola sericea` to the accepted `Scaevola taccada`. Use the floras to
+  size the curved stipe, pinnate crown and fleshy obovate shrub leaves.
+  The photographs bound where growth belongs and individual roots are
+  inferred on solved ground.
+  [Seychelles coastal vegetation inventory](https://unfccc.int/resource/docs/natc/sycnc2.pdf#page=204) ·
+  [Anse Caiman trail guide](https://www.spga.gov.sc/sites/default/files/2022-03/leaflet-la-digue-anse-caiman.pdf) ·
+  [Smithsonian coconut morphology](https://naturalhistory2.si.edu/botany/hawaiianflora/speciesdescr.cfm?genus=Cocos&species=nucifera) ·
+  [Flora of Australia shrub morphology](https://profiles.ala.org.au/opus/foa/profile/Scaevola%20taccada)
+
 - **Allen Coral Atlas Partnership and Arizona State University, shallow
   reef habitat maps**. The benthic classes constrain sand, rubble, rock,
   coral/algae and seagrass cover in the La Digue lagoon. The geomorphic

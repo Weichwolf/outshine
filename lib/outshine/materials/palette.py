@@ -113,12 +113,14 @@ from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.plants.atriplex import lindleyi, vesicaria
 from outshine.vegetation.plants.blechnum import loxense
 from outshine.vegetation.plants.cinnagrostis import intermedia
+from outshine.vegetation.plants.cocos import nucifera
 from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.hymenophyllum import umbratile
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
 from outshine.vegetation.plants.maireana import pyramidata
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.polylepis import reticulata
+from outshine.vegetation.plants.scaevola import taccada
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
 from outshine.water.surveyed_reef import (
     CARBONATE_REEF_BED,
@@ -220,6 +222,12 @@ SURFACES = {
     "kentia palm leaf scars": ((0.276, 0.273, 0.221), 0.79),
     "kentia palm rachis": ((0.241, 0.295, 0.119), 0.69),
     "kentia palm pinnae": ((0.108, 0.231, 0.054), 0.53),
+    nucifera.STIPE: ((0.257, 0.231, 0.174), 0.81),
+    nucifera.SCARS: ((0.160, 0.134, 0.092), 0.86),
+    nucifera.RACHIS: ((0.253, 0.311, 0.106), 0.61),
+    nucifera.PINNAE: ((0.134, 0.220, 0.041), 0.51),
+    nucifera.DRY_PINNAE: ((0.290, 0.209, 0.066), 0.74),
+    taccada.FOLIAGE: ((0.080, 0.219, 0.045), 0.54),
     CYPRESS_LITTER: ((0.052, 0.046, 0.038), 0.88),
     DAMP_TWIG: ((0.069, 0.051, 0.041), 0.91),
     WEATHERED_TWIG: ((0.177, 0.143, 0.112), 0.91),
@@ -519,6 +527,8 @@ BACKFACE_REFLECTANCE[reticulata.FOLIAGE] = (0.213, 0.247, 0.147)
 BACKFACE_REFLECTANCE[nitida.FOLIAGE] = (0.134, 0.225, 0.095)
 BACKFACE_REFLECTANCE["wax palm pinnae"] = (0.305, 0.347, 0.210)
 BACKFACE_REFLECTANCE["kentia palm pinnae"] = (0.163, 0.277, 0.093)
+BACKFACE_REFLECTANCE[nucifera.PINNAE] = (0.210, 0.280, 0.069)
+BACKFACE_REFLECTANCE[taccada.FOLIAGE] = (0.131, 0.267, 0.070)
 GROUND_BLENDS = {
     FOREST_ROADSIDE: ROADSIDE_AGGREGATE,
     COASTAL_GRANITE: TIDAL_GRANITE,
@@ -650,6 +660,8 @@ DIFFUSE_TRANSMISSION = {
     "bald cypress foliage": 0.19,
     "wax palm pinnae": 0.22,
     "kentia palm pinnae": 0.20,
+    nucifera.PINNAE: 0.19,
+    taccada.FOLIAGE: 0.16,
     "bitterbrush leaves": 0.17,
     "muller oak leaves": 0.13,
     "lavender winter leaves": 0.14,
