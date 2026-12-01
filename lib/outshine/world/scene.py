@@ -168,7 +168,7 @@ from outshine.vegetation.eurasian_steppe import (
     track_turf_blend,
 )
 from outshine.vegetation.fallen_branches import fallen_branches
-from outshine.vegetation.floor_litter import broadleaf_litter
+from outshine.vegetation.floor_litter import broadleaf_litter, rooted_trail_litter
 from outshine.vegetation.florida_wetlands import (
     CYPRESS_FOREST,
     CYPRESS_SCRUB,
@@ -1196,9 +1196,10 @@ class ReferenceScene:
             z, self.support = max(hits)
             z += config["eye_height_m"]
         self.eye = np.array([*xy, z])
-        self.trail_roots = self.observed_trail_roots(
+        self.root_trails = self.observed_root_trails(
             config.get("exposed_root_observations", ())
         )
+        self.trail_roots = self.observed_trail_roots(self.root_trails)
         if self.support == "unpaved path" and self.trail_roots:
             for root in self.trail_roots:
                 hits = support_height(root, xy)
@@ -2353,7 +2354,7 @@ class ReferenceScene:
             )
         return excluded
 
-    def observed_trail_roots(self, observations):
+    def observed_root_trails(self, observations):
         if (
             not observations
             or self.coihue_forest is None
@@ -2366,7 +2367,9 @@ class ReferenceScene:
             for layer, geometry, tags in self.source.features
             if layer == "transportation" and not tags.get("brunnel")
         )
-        trails = observed_trail_finishes(self.source, features, observations)
+        return observed_trail_finishes(self.source, features, observations)
+
+    def observed_trail_roots(self, trails):
         if not trails:
             return ()
         roots = []
@@ -2494,6 +2497,11 @@ class ReferenceScene:
                 self.open_cover, self.local, self.eye, seed, snow_depth_m=snow_depth
             )
         yield from summit_tufts(self.summit_sites, self.eye)
+        if self.trail_roots:
+            yield from rooted_trail_litter(
+                self.source, self.local, self.root_trails, self.trail_roots,
+                self.eye, self.canopy_seed, exclusion=self.plant_exclusion,
+            )
         if "forest floor" in self.local:
             if self.open_cover is not None:
                 yield from broadleaf_litter(

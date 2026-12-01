@@ -35,6 +35,12 @@
       "pitch_deg": 16.2,
       "vertical_fov_deg": 47,
       "weather": "overcast"
+    },
+    {
+      "id": "AlerceCostero-RootTread",
+      "origin": "AlerceCostero-RootTrail",
+      "pitch_deg": -29,
+      "weather": "overcast"
     }
   ],
   "walks": {

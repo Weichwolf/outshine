@@ -51,7 +51,7 @@ class WalkReferenceTest(unittest.TestCase):
         inputs = (source, trail, support, np.array([[1.5, -2.5]]), [0.24], [0.31])
         roots = tuple(exposed_trail_roots(*inputs))
         world.trail_roots = tuple(root for root, _ in roots)
-        self.assertTrue(world.trail_roots)
+        self.assertEqual(len(world.trail_roots), 4)
         for (points, _), soil in roots:
             self.assertLessEqual(
                 (points[:, 2] - 0.25 * points[:, 0]).max(),
@@ -60,6 +60,14 @@ class WalkReferenceTest(unittest.TestCase):
             self.assertTrue(np.less(points[::9, 2], 0.25 * points[::9, 0]).all())
             np.testing.assert_array_equal(soil[::9], 1)
             self.assertLess(soil.min(), 0.6)
+        for parent_mesh, fork_mesh in zip(
+            world.trail_roots[::2], world.trail_roots[1::2]
+        ):
+            parent, fork = parent_mesh[0], fork_mesh[0]
+            junction = np.linalg.norm(parent[4::9, :2] - fork[4, :2], axis=1)
+            self.assertLess(junction.min(), 1e-10)
+            self.assertLess(fork[4, 2], 0.25 * fork[4, 0])
+            self.assertGreater((fork[:, 2] - 0.25 * fork[:, 0]).max(), 0.012)
         walk = plan_walk(
             world, {"eye_height_m": 1.7}, {"station_offsets_m": [0, 5], "step_m": 0.1}
         )

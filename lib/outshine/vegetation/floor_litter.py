@@ -23,6 +23,7 @@ from outshine.vegetation.woodland_prior import TREE_COVER
 LITTER_REACH_M = 15.0
 FULL_LITTER_REACH_M = 9.0
 MAX_LEAF_RADIUS_M = 0.105
+TRAIL_LEAF_RANGE_M = (0.017, 0.042)
 LEAF_FORMS = (
     (0.48, 0.39, 0.51, 0.39, -0.17),
     (0.38, 0.52, -0.36, 0.59, 0.31),
@@ -128,9 +129,62 @@ def broadleaf_litter(cover, surfaces, woodland, eye, seed):
         yield from fitted_leaves(sample, xy[present], marks[present], size)
 
 
-def fitted_leaves(sample, xy, marks, size):
+def rooted_trail_litter(source, surfaces, trails, roots, eye, seed, *, exclusion=None):
+    """Collect small, partly decomposed leaves on dirt and over shallow roots."""
+    near = 9.0
+    centre = eye[:2]
+    if not trails or not any(
+        shapely.dwithin(trail.footprint, shapely.Point(centre), near)
+        for trail in trails
+    ):
+        return
+    footprint = shapely.union_all([trail.footprint for trail in trails])
+    if exclusion is not None:
+        footprint = footprint.difference(exclusion.buffer(TRAIL_LEAF_RANGE_M[1]))
+    axes = shapely.union_all([trail.axis for trail in trails])
+    forest = planting_surface(
+        surfaces, centre, ("unpaved path", "forest floor"), reach=near
+    )
+    if forest is None:
+        return
+    vertices, triangles = zip(forest, *roots, strict=True)
+    starts = np.cumsum([0, *map(len, vertices[:-1])])
+    mesh = (
+        np.concatenate(vertices),
+        np.concatenate(
+            [faces + start for faces, start in zip(triangles, starts, strict=True)]
+        ),
+    )
+    sample = indexed_surface_elevations(mesh)
+    for xy, marks in tile_sites(
+        source,
+        centre,
+        near,
+        seed ^ 0xAF52,
+        density=156,
+        cell_size=0.75,
+        footprint=footprint,
+    ):
+        verge = shapely.distance(shapely.points(xy), axes)
+        pockets = patch_density(source, xy, seed ^ 0xC6B2, scale=0.17)
+        retained = 0.08 + 0.57 * smooth_ramp(verge, 0.21, 0.95)
+        density = (0.14 + 0.86 * pockets) * retained
+        fade = 1 - smooth_ramp(np.linalg.norm(xy - centre, axis=1), 4.0, near)
+        rank = marks[:, 2]
+        keep = rank < density * fade
+        size = np.sqrt(
+            (density[keep] * fade[keep] - rank[keep]) / (density[keep] - rank[keep])
+        )
+        yield from fitted_leaves(
+            sample, xy[keep], marks[keep], size, leaf_range=TRAIL_LEAF_RANGE_M
+        )
+
+
+def fitted_leaves(sample, xy, marks, size, *, leaf_range=(0.052, 0.190)):
     forms = (marks[:, 0] * len(LEAF_FORMS)).astype(int)
-    lengths = size * (0.052 + 0.138 * np.mod(marks[:, 0] * len(LEAF_FORMS), 1) ** 1.3)
+    short, long = leaf_range
+    sizes = np.mod(marks[:, 0] * len(LEAF_FORMS), 1) ** 1.3
+    lengths = size * (short + (long - short) * sizes)
     tones = np.searchsorted((0.39, 0.77), np.mod(marks[:, 1] * 21, 1))
     for tone, name in enumerate(FALLEN_LEAF_SURFACES):
         batches = []

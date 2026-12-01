@@ -18,7 +18,7 @@ TRAIL_ROOT_REACH_M = 6.2
 TRAIL_ROOT_MAX_RELIEF_M = 0.074
 
 
-def trail_root_mesh(centre, end, bend, radius, domain, height, trail, wear):
+def trail_root_axis(centre, end, bend, wear):
     length = np.linalg.norm(end - centre)
     t = np.linspace(0, 1, int(np.ceil(length / 0.075)) + 1)
     bearing = (end - centre) / length
@@ -27,6 +27,11 @@ def trail_root_mesh(centre, end, bend, radius, domain, height, trail, wear):
     irregularity = wear(xy)
     sway = bend + 0.19 * (irregularity - 0.5)
     xy += (sway * np.sin(np.pi * t))[:, None] * normal
+    return xy, t, irregularity
+
+
+def trail_root_mesh(axis, radius, domain, height, trail, *, fork=False):
+    xy, t, irregularity = axis
     tangent = np.gradient(xy, axis=0)
     lateral = tangent[:, ::-1] * [-1, 1]
     lateral /= np.linalg.norm(lateral, axis=1, keepdims=True)
@@ -41,22 +46,30 @@ def trail_root_mesh(centre, end, bend, radius, domain, height, trail, wear):
     if not np.isfinite(floor).all():
         return None
 
-    # The shoulder submerges most of the wood. Wear exposes the centre
-    # of the root across the tread, with the edges seated in both surfaces.
+    # Wear exposes the crown on the tread. Soil pockets bury intermittent
+    # sections on the shoulder, and the root tip sinks back below the grade.
     exposure = trail.weight(xy)
     retreat = np.clip((1 - t) / 0.18, 0, 1)
+    retreat = retreat**2 * (3 - 2 * retreat)
     uncover = np.clip(0.28 + 1.18 * irregularity, 0.49, 1)
     crest = width * (0.20 + 1.16 * exposure) * uncover
-    crest = np.minimum(crest, TRAIL_ROOT_MAX_RELIEF_M)
-    crest *= retreat**2 * (3 - 2 * retreat)
-    relief = (crest[:, None] + 0.009) * (1 - section**2) ** 1.25 - 0.009
+    crest = np.minimum(crest, TRAIL_ROOT_MAX_RELIEF_M) * retreat
+    pockets = np.clip((0.55 - irregularity) / 0.38, 0, 1)
+    burial = 0.043 * (1 - exposure) ** 2 * pockets + 0.009 * (1 - retreat)
+    if fork:
+        # Hide the first ring beneath its parent so the two crests join cleanly.
+        blend = np.clip(t / 0.13, 0, 1)
+        crest *= blend**2 * (3 - 2 * blend)
+        burial += 0.009 * (1 - blend)
+    relief = (crest[:, None] + 0.009) * (1 - section**2) ** 1.25
+    relief -= (0.009 + burial)[:, None]
     points = np.concatenate((sides, (floor + relief)[..., None]), axis=2)
     ids = np.arange(points.shape[0] * len(section)).reshape(-1, len(section))
     a, b = ids[:-1, :-1], ids[1:, :-1]
     indices = np.stack((a, b, b + 1, a, b + 1, a + 1), axis=-1).reshape(-1, 3)
     soil = np.maximum(
         np.abs(section)[None, :] ** 1.3,
-        0.10 + 0.42 * (1 - exposure[:, None]) + 0.28 * (1 - irregularity[:, None]),
+        0.10 + 0.53 * (1 - exposure[:, None]) + 0.32 * (1 - irregularity[:, None]),
     )
     return (points.reshape(-1, 3), indices), soil.ravel().astype("f4")
 
@@ -88,9 +101,22 @@ def exposed_trail_roots(source, trail, support, anchors, radii, ranks, exclusion
             end = centre + across / distance * (0.82 + 0.58 * rank)
             bend = np.sign(offset) * (0.15 + 0.29 * rank)
             radius = np.clip(stem_radius * (0.58 + 0.27 * rank), 0.055, 0.18)
-            mesh = trail_root_mesh(xy, end, bend, radius, domain, height, trail, wear)
-            if mesh is not None:
-                yield mesh
+            main = trail_root_axis(xy, end, bend, wear)
+            mesh = trail_root_mesh(main, radius, domain, height, trail)
+            if mesh is None:
+                continue
+            yield mesh
+            line, fraction, _ = main
+            junction = np.searchsorted(fraction, 0.48 + 0.18 * rank)
+            outward = (across / distance)[::-1] * [-1, 1]
+            divergence = np.sign(offset) * (0.54 + 0.55 * rank)
+            fork_end = end - 0.20 * across / distance + divergence * outward
+            side = trail_root_axis(line[junction], fork_end, -0.43 * bend, wear)
+            fork = trail_root_mesh(
+                side, radius * 0.51, domain, height, trail, fork=True
+            )
+            if fork is not None:
+                yield fork
 
 
 def root_mesh(domain, height, centre_xy, bearing, radius, reach, bend, detail):
