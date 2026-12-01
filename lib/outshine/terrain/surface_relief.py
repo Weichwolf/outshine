@@ -55,6 +55,7 @@ def refine_surface_relief(
     habitat=None,
     frame=None,
     refinement_reaches_m=(),
+    reference_ground=None,
 ):
     """Apply a metric displacement while preserving existing support boundaries."""
     original, faces = np.asarray(mesh[0], dtype=float), np.asarray(mesh[1], dtype=int)
@@ -74,7 +75,7 @@ def refine_surface_relief(
     )
     if not near.any():
         return mesh
-    support = (original, faces[near])
+    support = (original, faces[near]) if reference_ground is None else reference_ground
     # A non-conforming parent edge can leave a sliver far narrower than the
     # sampled relief. It is not a trail or a bank.
     footprint = (

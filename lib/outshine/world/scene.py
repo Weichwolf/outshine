@@ -102,7 +102,10 @@ from outshine.terrain.native_tracks import (
 )
 from outshine.terrain.natural_relief import (
     BEACH_RELIEF,
+    DRY_RELIEF,
     FOREST_RELIEF,
+    dry_relief_field,
+    dry_relief_prior,
     natural_surface_relief,
 )
 from outshine.terrain.open_trails import (
@@ -639,7 +642,10 @@ class SceneView:
                 else self.source.height(np.asarray([xy]))[0]
             )
             altitude_m = max(0.0, anchor.provisional_height - support_z)
-            self.refine_beach_terrain(np.asarray(xy), altitude_m)
+            centre = np.asarray(xy)
+            beach = self.beach_relief_area()
+            self.refine_dry_terrain(atlas, centre, altitude_m, beach)
+            self.refine_beach_terrain(centre, altitude_m, beach)
         has_verge_rock = any(
             trail.verge_rock == VOLCANIC_VERGE for trail in self.rocky_trails
         )
@@ -987,9 +993,9 @@ class SceneView:
             self.canopy_seed, reserve=reserve,
         )
 
-    def refine_beach_terrain(self, centre, altitude_m):
+    def beach_relief_area(self):
         if self.sand_area is None or (self.sand and self.sand.erosion):
-            return
+            return None
         shore = self.local.support.shore
         coastal = shapely.union_all(
             [
@@ -998,9 +1004,13 @@ class SceneView:
                 if body.water_class == "ocean"
             ]
         )
-        habitat = self.sand_area.intersection(coastal.buffer(24, quad_segs=2))
+        return self.sand_area.intersection(coastal.buffer(24, quad_segs=2))
+
+    def refine_beach_terrain(self, centre, altitude_m, habitat):
         reach = BEACH_RELIEF.reach_m
-        if not habitat.intersects(shapely.box(*(centre - reach), *(centre + reach))):
+        if habitat is None or not habitat.intersects(
+            shapely.box(*(centre - reach), *(centre + reach))
+        ):
             return
         reserve = planting_surface(
             self.local, centre, (*ROUTE_MATERIALS, "water", "foundation"),
@@ -1012,8 +1022,37 @@ class SceneView:
                     self.local[material], self.source, centre, self.focal,
                     altitude_m, self.canopy_seed, BEACH_RELIEF,
                     reserve=reserve,
-                    exclusion=shore.protection.footprint,
+                    exclusion=self.local.support.shore.protection.footprint,
                     habitat=habitat,
+                )
+
+    def refine_dry_terrain(self, atlas, centre, altitude_m, beach):
+        if atlas is None or (prior := dry_relief_prior(atlas, self.source, centre)) is None:
+            return
+        materials = ("ground", "sand", "scrub", "grass", "meadow")
+        reach = DRY_RELIEF.reach_m + 2
+        ground = planting_surface(self.local, centre, materials, reach=reach)
+        if ground is None:
+            return
+        reserve = planting_surface(
+            self.local, centre, (*ROUTE_MATERIALS, "water", "foundation"), reach=reach,
+        )
+        exclusions = [self.local.support.shore.protection.footprint]
+        if beach is not None:
+            exclusions.append(beach)
+        if self.dry_pan is not None:
+            exclusions.append(self.dry_pan.footprint)
+        if self.sand and self.sand.erosion:
+            exclusions.append(self.sand_area)
+        if self.serra_outcrop is not None:
+            exclusions.append(self.serra_outcrop)
+        exclusion = shapely.union_all(exclusions)
+        for name in materials:
+            if name in self.local:
+                self.local.geometry[name] = natural_surface_relief(
+                    self.local[name], self.source, centre, self.focal, altitude_m,
+                    self.canopy_seed, DRY_RELIEF, reserve=reserve, exclusion=exclusion,
+                    prior=prior, field=dry_relief_field, reference_ground=ground,
                 )
 
     def refine_woodland_floor(self, atlas, centre, *, exclusion=None, altitude_m=None):
