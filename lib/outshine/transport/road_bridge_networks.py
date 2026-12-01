@@ -920,16 +920,16 @@ def _bridge_edge_paint(footprint, anchors):
     return sides.buffer(EDGE_PAINT_WIDTH_M / 2, cap_style="flat", quad_segs=2)
 
 
-def _fit_bridge_deck_link(link, deck, context, ground, source, rail_tunnels):
+def _fit_bridge_deck_link(link, deck, context, ground, source, lower_tunnels):
     mouth = shapely.Point(link.axis.coords[-1])
     lower = tuple(_lower_routes(link.footprint, (mouth,), (link.ground_axis,), context))
-    rail = tuple(
+    clearance_floors = tuple(
         (
             Mesh(tunnel.bore.points.reshape(-1, 3), tunnel.bore.faces),
             tunnel.bore.footprint,
             tunnel.bore.clearance + 0.15,
         )
-        for tunnel in rail_tunnels
+        for tunnel in lower_tunnels
         if tunnel.bore.footprint.intersection(link.footprint).area > 1e-7
     )
     shoulder = link.deck_edge.buffer(2.0).boundary.intersection(link.footprint)
@@ -954,13 +954,13 @@ def _fit_bridge_deck_link(link, deck, context, ground, source, rail_tunnels):
         (),
         ground,
         source,
-        clearance_floors=rail,
+        clearance_floors=clearance_floors,
     )
     if top is None:
         return None
     lower_routes = shapely.union_all([area for area, _, _ in lower])
     exclusions = shapely.union_all(
-        [*(area for _, _, area in lower), *(area for _, area, _ in rail)]
+        [*(area for _, _, area in lower), *(area for _, area, _ in clearance_floors)]
     )
     paint = network_lane_paint(
         ((link.course, link.tags, link.width),), link.footprint, edge_lines=True
@@ -980,7 +980,7 @@ def _fit_bridge_deck_link(link, deck, context, ground, source, rail_tunnels):
     )
 
 
-def fit_road_deck_links(source, decks, ground_for, extent, occupied, rail_tunnels):
+def fit_road_deck_links(source, decks, ground_for, extent, occupied, lower_tunnels):
     parents = [deck for deck in decks if deck.stack_spacing and deck.prescribed_profile]
     if not parents:
         return (), {}
@@ -1007,7 +1007,7 @@ def fit_road_deck_links(source, decks, ground_for, extent, occupied, rail_tunnel
                 continue
             try:
                 candidate = _fit_bridge_deck_link(
-                    link, deck, context, ground, source, rail_tunnels
+                    link, deck, context, ground, source, lower_tunnels
                 )
             except (ValueError, shapely.GEOSException):
                 continue

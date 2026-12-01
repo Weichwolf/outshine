@@ -121,6 +121,10 @@ from outshine.transport.covered_waterways import (
 )
 from outshine.transport.cycleway_approaches import cycleway_approaches
 from outshine.transport.deck_rail_tunnels import DeckPortalSite, plan_deck_tunnels
+from outshine.transport.deck_road_tunnels import (
+    draw_deck_road_tunnel,
+    plan_deck_road_tunnels,
+)
 from outshine.transport.deck_walk_links import DeckWalkLink, deck_walk_links
 from outshine.transport.elevated_rail import (
     BALLAST_DEPTH,
@@ -230,6 +234,7 @@ class Meshes(dict):
     ramp_rail_conflicts = ()
     covered_waterways = ()
     rail_tunnels = ()
+    deck_road_tunnels = ()
     buried_rails = ()
     funiculars = ()
     fords = ()
@@ -1573,6 +1578,28 @@ def ground_surfaces(
         cuts = cuts.union(rail_cuts)
         openings = openings.union(rail_cuts)
         reserved_decks = reserved_decks.union(rail_cuts)
+    meshes.deck_road_tunnels = plan_deck_road_tunnels(
+        source.features,
+        (deck for deck in viaducts if isinstance(deck, Viaduct)),
+        extent,
+        structures,
+        (
+            bodies,
+            *(tunnel.footprint for tunnel in tunnels),
+            *(item.bore.footprint for item in meshes.pedestrian_tunnels),
+        ),
+        vertices,
+        outside_rail_height,
+        roads=(*roads.values(), junction_area),
+        rail_tunnels=meshes.rail_tunnels,
+    )
+    if meshes.deck_road_tunnels:
+        road_cuts = shapely.union_all(
+            [item.bore.openings for item in meshes.deck_road_tunnels]
+        )
+        cuts = cuts.union(road_cuts)
+        openings = openings.union(road_cuts)
+        reserved_decks = reserved_decks.union(road_cuts)
     revised_viaducts, meshes.ramp_rail_conflicts = fit_feeders_over_rails(
         source, viaducts, surface_rails, vertices, quads
     )
@@ -2205,6 +2232,8 @@ def ground_surfaces(
                 dry_banks.append(dry_shore_edges(shore, terrain, triangles))
     for tunnel in tunnels:
         draw_terrain_tunnel(meshes, tunnel, height)
+    for tunnel in meshes.deck_road_tunnels:
+        draw_deck_road_tunnel(meshes, tunnel, height, extent)
 
     def vault_bank(xy):
         return bank_rim(np.c_[xy, height(xy)], bank_grades)
@@ -2666,7 +2695,7 @@ def assemble(
                 for deck in (*meshes.road_bridges, *meshes.bridge_networks)
             ),
         ),
-        meshes.rail_tunnels,
+        (*meshes.rail_tunnels, *meshes.deck_road_tunnels),
     )
     meshes.bridge_networks += road_links
     if surface_stations:
@@ -2740,6 +2769,9 @@ def assemble(
     )
     for original, viaduct in zip(original_viaducts, viaducts, strict=True):
         lower = lower_decks.get(viaduct.footprint) if viaduct.stack_spacing else None
+        road_tunnels = tuple(
+            item for item in meshes.deck_road_tunnels if item.parent == id(original)
+        )
         draw_viaduct(
             meshes,
             viaduct,
@@ -2750,6 +2782,7 @@ def assemble(
             water=truss_water,
             footing=bridge_footing,
             joined_pavement=link_pavement.get(id(viaduct)),
+            road_tunnels=road_tunnels,
             ground_minimum=lambda area: station_ground().minimum(area),
             rail_landings=(
                 entry

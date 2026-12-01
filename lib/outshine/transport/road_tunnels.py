@@ -233,6 +233,8 @@ def floor_constraints(
     clearance=(MINIMUM_CLEARANCE, PREFERRED_CLEARANCE),
     grade=MAXIMUM_GRADE,
     grade_change=GRADE_CHANGE_PER_M,
+    floor_minima=(),
+    floor_maxima=(),
 ):
     pavement, cover = section.pavement, section.overlap
     target = pavement.prior
@@ -274,6 +276,10 @@ def floor_constraints(
                 continue
             for sign in (-1, 1):
                 bound([i, i + 1], [-sign, sign], sign * slope * steps[i] + 1e-6)
+    for indices, coefficients, elevation in floor_minima:
+        bound(indices, -coefficients, -elevation)
+    for indices, coefficients, elevation in floor_maxima:
+        bound(indices, coefficients, elevation)
     selected = section.required[cover.sections.min(axis=1)]
     for indices, coefficients, z in zip(
         cover.sections[selected],
@@ -298,9 +304,17 @@ def fit_floor(
     grade=MAXIMUM_GRADE,
     grade_change=GRADE_CHANGE_PER_M,
     terminal_minima=(None, None),
+    floor_minima=(),
+    floor_maxima=(),
 ):
     matrix, values, limits, selected = floor_constraints(
-        section, end_grades, clearance=clearance, grade=grade, grade_change=grade_change
+        section,
+        end_grades,
+        clearance=clearance,
+        grade=grade,
+        grade_change=grade_change,
+        floor_minima=floor_minima,
+        floor_maxima=floor_maxima,
     )
     count = len(section.station)
     cover = section.overlap
@@ -411,6 +425,7 @@ def prepare_tunnel(
     approach_width_limits=None,
     buried_end=False,
     require_midpoint_cover=True,
+    start_height=None,
 ):
     bore_start, bore_end = bore_stations
     width_profile = None
@@ -487,7 +502,7 @@ def prepare_tunnel(
         if not coverable[required].all():
             return None
     guides = SimpleNamespace(sections=sections, station=station, stair_contacts=())
-    pavement = sample_profile(guides, ground)
+    pavement = sample_profile(guides, ground, start_height=start_height)
     if rail_floor:
         pavement = replace(pavement, offsets=np.zeros_like(pavement.offsets))
     cover = ground_cover_constraints(pavement, terrain, height, *lattice)

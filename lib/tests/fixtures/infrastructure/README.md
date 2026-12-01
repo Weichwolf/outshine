@@ -308,8 +308,12 @@ remains 5.71 m. At a 320 m render radius, follow the two layer-4 motorway
 segments from the concrete deck to their at-grade continuations. Fit each
 carriageway to both transverse contacts and keep supports clear of the
 rail corridors. The tightest modeled rail opening below the extensions is
-5.52 m above the running bed. The private operating-road tunnel connections
-and the steepness of the receiving motorway terrain still need review.
+5.52 m above the running bed. The one-way operating road leaves the lower
+deck under the upper slab, spans both crossing roads below it and enters the
+hillside in one lane. Its covered section starts about 98 m along the modeled
+route. The receiving road stays above the separate rail lining. The reversible
+operating road and its fork, plus the steep receiving motorway terrain, remain
+open.
 [Lower road outside the approach](https://www.openstreetmap.org/way/226854604/history/24) ·
 [Lower road over the approach](https://www.openstreetmap.org/way/1466757759/history/5)
 
