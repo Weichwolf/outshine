@@ -20,7 +20,7 @@ MAT_SPACING_M = 0.63
 MAX_RADIUS_M = 0.31
 RIM_EMBED_M = 0.011
 RING_STATIONS = np.array([0.27, 0.52, 0.73, 0.88, 1.0])
-RING_CORNERS = 14
+RING_CORNERS = 18
 
 
 @dataclass(frozen=True)
@@ -49,13 +49,18 @@ def mat_topology():
 
 def fit_mats(xy, marks, radii, height_at, centre):
     direction = marks[:, 0, None, None] * (2 * np.pi)
+    phase = np.remainder(7 * marks[:, 1] + 13 * marks[:, 2], 1)[:, None, None]
+    phase *= 2 * np.pi
     ring = RING_STATIONS[None, :, None]
     theta = np.arange(RING_CORNERS)[None, None, :] * (2 * np.pi / RING_CORNERS)
-    theta = theta + 0.33 * ring
-    outline = 0.84 + 0.08 * np.sin(3 * theta + direction)
-    outline += 0.078 * np.cos(5 * theta - 2 * direction)
+    # Keep all lobes inside the reserved footprint used by the site sampler.
+    lobes = np.cos(2 * theta + phase)
+    branching = np.sin(3 * theta - 2 * phase)
+    tips = np.cos(5 * theta + direction)
+    outline = 0.78 + 0.125 * lobes + 0.07 * branching + 0.025 * tips
     radius = radii[:, None, None] * ring * outline
-    x = radius * np.cos(theta) * (0.67 + 0.33 * marks[:, 1, None, None])
+    width = 0.56 + 0.44 * np.remainder(11 * marks[:, 1] + 5 * marks[:, 2], 1) ** 0.57
+    x = radius * np.cos(theta) * width[:, None, None]
     y = radius * np.sin(theta)
     cos, sin = np.cos(direction), np.sin(direction)
     offsets = np.stack((cos * x - sin * y, sin * x + cos * y), axis=-1)
@@ -70,21 +75,20 @@ def fit_mats(xy, marks, radii, height_at, centre):
 
     distance = np.linalg.norm(xy - centre, axis=1)
     fade = smoothstep(np.clip((MAT_REACH_M - distance) / 5.0, 0, 1))
-    height = 0.017 + 0.018 * marks[:, 1]
-    lobes = (
-        0.83
-        + 0.14 * np.cos(4 * theta + direction)
-        + 0.12 * np.cos(7 * theta - direction)
-    )
-    relief = height[:, None, None] * np.maximum(0, 1 - ring**2) ** 1.38 * lobes
+    height = 0.016 + 0.017 * marks[:, 1]
+    # Let the living fringe extend unevenly over the supporting soil or bark.
+    fringe_end = 0.81 + 0.10 * lobes + 0.06 * branching + 0.022 * tips
+    fringe_width = 0.27 + 0.08 * np.sin(theta + phase + direction)
+    cover = smoothstep(np.clip((fringe_end - ring) / fringe_width, 0, 1))
+    shoots = 0.87 + 0.16 * np.cos(3 * theta + phase + 3.5 * ring)
+    relief = height[:, None, None] * (1 - 0.44 * ring) * shoots * cover
     relief = np.column_stack((height, relief.reshape(len(xy), -1)))
-    radii01 = np.r_[0, np.repeat(RING_STATIONS, RING_CORNERS)]
-    edge = smoothstep(np.clip((radii01 - 0.53) / 0.37, 0, 1))
+    cover = np.column_stack((np.ones(len(xy)), cover.reshape(len(xy), -1)))
     # Embed the rim and let thinning distant mats meet the litter at ground level.
-    ground += fade[:, None] * (relief + RIM_EMBED_M * (1 - edge)) - RIM_EMBED_M
-    litter = 1 - fade[:, None] * (1 - edge)
+    ground += fade[:, None] * (relief + RIM_EMBED_M * cover) - RIM_EMBED_M
+    litter = 1 - fade[:, None] * cover
     points = np.dstack((plane[retained], ground[retained]))
-    starts = len(radii01) * np.arange(len(points), dtype="i4")
+    starts = points.shape[1] * np.arange(len(points), dtype="i4")
     faces = mat_topology()[None, :, :] + starts[:, None, None]
     return MossMats(
         points.reshape(-1, 3),
