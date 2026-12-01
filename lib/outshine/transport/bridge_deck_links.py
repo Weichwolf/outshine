@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
-from outshine.terrain.ground_surface import route_area
+from outshine.terrain.ground_surface import at_grade_width, route_area
 
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_graph import _attributes
@@ -22,6 +22,7 @@ class BridgeDeckLink:
     ground_edge: shapely.Geometry
     deck_fill: shapely.Geometry
     width: float
+    ground_width: float
     tags: dict
     key: int
 
@@ -111,15 +112,17 @@ def bridge_deck_links(deck, roads, ground_roads):
             start = _orient(before, endpoint, starts_here=False)
             end = _orient(after, axis.coords[-1], starts_here=True)
             directions = _directions(axis, raw, tags)
+            ground_width = at_grade_width(after_tags)
             if (
                 not directions
                 or _directions(start, before, before_tags) != directions
                 or _directions(end, after, after_tags) != directions
                 or abs(carriageway_width(before_tags) - width) > 1e-6
+                or ground_width is None
             ):
                 continue
             result = _link_footprint(
-                start, axis, end, width, deck.footprint, carriageway_width(after_tags)
+                start, axis, end, width, deck.footprint, ground_width
             )
             if result is None:
                 continue
@@ -135,6 +138,7 @@ def bridge_deck_links(deck, roads, ground_roads):
                 downstream,
                 fill,
                 width,
+                ground_width,
                 tags,
                 id(raw),
             )

@@ -383,6 +383,33 @@ def project_triangles(cells, ground):
     return vertices, np.arange(len(vertices)).reshape(-1, 3)
 
 
+def cut_terrain(vertices, faces, area):
+    if area.is_empty or not len(faces):
+        return vertices, faces
+    xy = vertices[faces, :2]
+    west, south, east, north = area.bounds
+    nearby = np.flatnonzero(
+        np.all(xy.max(axis=1) >= [west, south], axis=1)
+        & np.all(xy.min(axis=1) <= [east, north], axis=1)
+    )
+    cells = shapely.polygons(xy[nearby])
+    touched = shapely.intersects(area, cells)
+    if not touched.any():
+        return vertices, faces
+    removed = nearby[touched]
+    remaining, parents = shapely.get_parts(
+        shapely.difference(cells[touched], area), return_index=True
+    )
+    points, replacement = project_triangles(
+        remaining, vertices[faces[removed[parents]]]
+    )
+    unchanged = np.ones(len(faces), dtype=bool)
+    unchanged[removed] = False
+    return np.vstack((vertices, points)), np.vstack(
+        (faces[unchanged], replacement + len(vertices))
+    )
+
+
 def grassland_material(properties):
     if properties.get("class") == "grass":
         return "meadow" if properties.get("subclass") == "meadow" else "grass"

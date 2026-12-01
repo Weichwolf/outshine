@@ -71,6 +71,7 @@ from outshine.terrain.ground_surface import (
     at_grade_routes,
     at_grade_width,
     carriageway_footprint,
+    cut_terrain,
     forest_trail_edges,
     grassland_material,
     partition_ground,
@@ -80,7 +81,7 @@ from outshine.terrain.ground_surface import (
     sidewalk_terrain_edges,
     terrain_triangles,
 )
-from outshine.terrain.lattice import lattice, terrain_height
+from outshine.terrain.lattice import axes, lattice, terrain_height
 from outshine.terrain.native_tracks import (
     SAND_RUT_WIDTHS,
     native_footpaths,
@@ -163,7 +164,7 @@ from outshine.transport.rail_tunnels import (
 )
 from outshine.transport.road_bridge_networks import (
     draw_road_bridge_network,
-    fit_road_deck_links,
+    fit_road_deck_landings,
     plan_road_bridge_networks,
 )
 from outshine.transport.road_bridges import (
@@ -197,6 +198,7 @@ from outshine.transport.tram_rails import (
 from outshine.transport.tram_routes import tram_routes
 from outshine.transport.viaduct_excavation import (
     excavation_wall_edges,
+    pavement_excavation,
     viaduct_excavation,
 )
 from outshine.transport.viaduct_rail_landings import plan_viaduct_rail_landings
@@ -227,6 +229,7 @@ class Meshes(dict):
     surface_platforms = ()
     road_bridges = ()
     bridge_networks = ()
+    deck_landings = (), {}
     water_bridgeheads = ()
     water_bridge_feeders = ()
     road_crossing_gaps = ()
@@ -606,6 +609,21 @@ def terrain_grid(source, radius):
     return lattice(axis, axis, source.height)
 
 
+def _terrain_overlap(wider, local):
+    east, north = axes(wider)
+    x, y = axes(local)
+    column = np.searchsorted(east, x)
+    row = np.searchsorted(north, y)
+    if (
+        column[-1] >= len(east)
+        or row[-1] >= len(north)
+        or not np.array_equal(east[column], x)
+        or not np.array_equal(north[row], y)
+    ):
+        return None
+    return (row[:, None] * len(east) + column).ravel()
+
+
 def boundary_edges(edges, boundary):
     xy = edges[:, :, :2]
     shapely.prepare(boundary)
@@ -818,6 +836,77 @@ def draw_bank_cover(meshes, banks, cover):
         meshes.grass_bank = GrassBank(
             slice(start, len(meshes["grass"][1])), first, np.concatenate(exposure)
         )
+
+
+def _fit_deck_landings(
+    meshes,
+    source,
+    decks,
+    extent,
+    vertices,
+    quads,
+    water,
+    structures,
+    cuts,
+    junction_area,
+    reservations,
+):
+    if not any(deck.stack_spacing and deck.prescribed_profile for deck in decks):
+        return (), {}
+    local = BridgeGround(source, vertices, quads)
+    terrain = getattr(source, "road_terrain", None)
+
+    def ground_for(area):
+        if local.extent.covers(area):
+            return local
+        reach = max(abs(value) for value in area.bounds) + 3.0
+        wider = None if terrain is None else terrain.grid(reach)
+        if wider is None:
+            return None
+        xy, faces = wider
+        overlap = _terrain_overlap(xy, vertices)
+        if overlap is None:
+            return None
+        xy[overlap, 2] = vertices[:, 2]
+        return BridgeGround(source, xy, faces)
+
+    tunnels = (
+        *meshes.rail_tunnels,
+        *meshes.deck_road_tunnels,
+        *(arm for fork in meshes.deck_road_forks for arm in fork.arms),
+    )
+    occupied = (
+        water,
+        *structures,
+        *(deck.footprint for deck in decks),
+        *(deck.footprint for deck in (*meshes.road_bridges, *meshes.bridge_networks)),
+    )
+    protected = (
+        *occupied,
+        cuts,
+        junction_area,
+        *reservations,
+        *(tunnel.bore.footprint for tunnel in tunnels),
+        *(fork.footprint for fork in meshes.deck_road_forks),
+    )
+    result, revisions, fitted = fit_road_deck_landings(
+        source,
+        decks,
+        ground_for,
+        extent,
+        occupied,
+        protected,
+        tunnels,
+        approach_floors=tuple(
+            (fork.floor, fork.footprint, 4.65) for fork in meshes.deck_road_forks
+        ),
+    )
+    if fitted is not None:
+        overlap = _terrain_overlap(fitted.vertices, vertices)
+        if overlap is None:
+            raise ValueError("Graded landings must share the terrain lattice")
+        vertices[:, 2] = fitted.vertices[overlap, 2]
+    return result, revisions
 
 
 def ground_surfaces(
@@ -1623,6 +1712,27 @@ def ground_surfaces(
         cuts = cuts.union(road_cuts)
         openings = openings.union(road_cuts)
         reserved_decks = reserved_decks.union(road_cuts)
+    meshes.deck_landings = _fit_deck_landings(
+        meshes,
+        source,
+        road_tunnel_decks,
+        extent,
+        vertices,
+        quads,
+        bodies,
+        (*structures, *(deck.footprint for deck in original)),
+        cuts,
+        junction_area,
+        (
+            crossing_cuts,
+            *(piece.footprint for piece in stairs),
+            *(piece.footprint for piece in aprons),
+            *(piece.footprint for piece, _ in earthworks),
+            *(piece.footprint for piece in tunnels),
+            *(piece.bore.footprint for piece in meshes.pedestrian_tunnels),
+            *(formation.footprint for formation, _ in surface_rails),
+        ),
+    )
     revised_viaducts, meshes.ramp_rail_conflicts = fit_feeders_over_rails(
         source, viaducts, surface_rails, vertices, quads
     )
@@ -1880,6 +1990,20 @@ def ground_surfaces(
                 np.dstack((edges, floor)),
                 np.maximum(floor, natural),
             )
+    road_cut = shapely.Polygon()
+    if road_links := meshes.deck_landings[0]:
+        road_cut = shapely.union_all(
+            [
+                pavement_excavation(
+                    link.top,
+                    surface,
+                    indices,
+                    link.footprint.intersection(extent).difference(bodies),
+                )
+                for link in road_links
+            ]
+        )
+        cut_banks.append(road_cut)
     if cut_banks:
         bridge_cuts = shapely.union_all([bridge_cuts, *cut_banks], grid_size=1e-7)
     footprints = {}
@@ -2185,6 +2309,8 @@ def ground_surfaces(
             "outside local terrain",
         }:
             continue
+        # Boundary noding can leave a terrain face across a pavement cut.
+        points, faces = cut_terrain(points, faces, road_cut)
         if name in TRAM_SURFACE_OFFSETS:
             rise = TRAM_SURFACE_OFFSETS[name]
             rail_material = "rail head" if name == "tram rail" else name
@@ -2699,36 +2825,7 @@ def assemble(
     original_viaducts = viaducts
     viaducts = tuple(revised_viaducts.get(id(deck), deck) for deck in original_viaducts)
 
-    def link_ground(area):
-        if station_ground().extent.covers(area):
-            return station_ground()
-        reach = max(abs(value) for value in area.bounds) + 3.0
-        wider = surface.grid(reach) if surface is not None else None
-        return BridgeGround(source, *wider) if wider is not None else None
-
-    road_links, link_pavement = fit_road_deck_links(
-        source,
-        viaducts,
-        link_ground,
-        extent,
-        (
-            bodies,
-            crossing_space,
-            *geometries,
-            *(
-                deck.footprint
-                for deck in (*meshes.road_bridges, *meshes.bridge_networks)
-            ),
-        ),
-        (
-            *meshes.rail_tunnels,
-            *meshes.deck_road_tunnels,
-            *(arm for fork in meshes.deck_road_forks for arm in fork.arms),
-        ),
-        approach_floors=tuple(
-            (fork.floor, fork.footprint, 4.65) for fork in meshes.deck_road_forks
-        ),
-    )
+    road_links, link_pavement = meshes.deck_landings
     meshes.bridge_networks += road_links
     if surface_stations:
         forms = [
@@ -2815,7 +2912,7 @@ def assemble(
             lower=lower,
             water=truss_water,
             footing=bridge_footing,
-            joined_pavement=link_pavement.get(id(viaduct)),
+            joined_pavement=link_pavement.get(id(original)),
             road_tunnels=road_tunnels,
             ground_minimum=lambda area: station_ground().minimum(area),
             rail_landings=(

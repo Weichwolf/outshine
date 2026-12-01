@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.contracts import Mesh
+from outshine.terrain.ground_surface import cut_terrain, indexed_surface_elevations
 from outshine.terrain.lattice import lattice
 from outshine.transport.balanced_cantilever import PAINTED_STEEL, BalancedCantilever
 from outshine.transport.bridge_approaches import BridgeApproach, BridgeFeeder
@@ -17,13 +18,14 @@ from outshine.transport.bridges import (
     plan_water_crossings,
 )
 from outshine.transport.rail_hardware import RailRecipe
-from outshine.transport.road_bridge_networks import fit_road_deck_links
+from outshine.transport.road_bridge_networks import fit_road_deck_landings
 from outshine.transport.road_bridges import BridgeGround
 from outshine.transport.tram_rails import (
     RAIL_HEAD_RISE_M,
     RAIL_HEAD_SPACING_M,
     RAIL_HEAD_WIDTH_M,
 )
+from outshine.transport.viaduct_excavation import pavement_excavation
 from outshine.transport.viaducts import SLAB_DEPTH, Viaduct, local_viaducts
 from outshine.transport.water_span import (
     DECK_PROFILE_ERROR_M,
@@ -69,6 +71,27 @@ def stepped_bridge_source():
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_cut_removes_terrain_across_a_sloped_triangle_boundary(self):
+        vertices, _ = lattice([-2, 2], [-2, 2], lambda xy: 2 * xy[:, 0] + xy[:, 1])
+        faces = np.array([[0, 1, 3], [0, 3, 2]])
+        area = box(-1, -0.5, 1, 0.5)
+        points, triangles = cut_terrain(vertices, faces, area)
+        self.assertAlmostEqual(
+            shapely.area(shapely.polygons(points[triangles, :2])).sum(), 14
+        )
+        height = indexed_surface_elevations((points, triangles))
+        self.assertEqual(height([[0, 0]])[0], -np.inf)
+        np.testing.assert_allclose(height([[-1.5, 0], [0, 1.5]]), [-3, 1.5])
+
+    def test_bank_contact_exposes_the_exact_pavement_surface(self):
+        pavement, _ = lattice([-2, 2], [-1, 1], lambda xy: np.zeros(len(xy)))
+        terrain, _ = lattice([-2, 2], [-1, 1], lambda xy: 0.003 * xy[:, 0])
+        road = Mesh(pavement, np.array([[0, 1, 3], [0, 3, 2]]))
+        ground = np.array([[0, 1, 2], [1, 3, 2]])
+        contact = box(-1, -1, 1, 1)
+        cut = pavement_excavation(road, terrain, ground, contact)
+        self.assertTrue(cut.equals(box(0, -1, 1, 1)))
+
     def test_deck_link_seats_both_ends_and_preserves_crossing_rail_clearance(self):
         parent = LineString([(-50, 0), (0, 0)])
         link = LineString([(0, 0), (150, 0)])
@@ -112,8 +135,11 @@ class BridgeJunctionTest(unittest.TestCase):
                 clearance=4.7,
             )
         )
-        args = ((deck,), lambda _: ground, ground.extent, (area,), (crossing,))
-        (fitted,), paint_contacts = fit_road_deck_links(source, *args)
+        args = ((deck,), lambda _: ground, ground.extent, (area,), (), (crossing,))
+        (fitted,), paint_contacts, revised_ground = fit_road_deck_landings(
+            source, *args
+        )
+        self.assertIsNone(revised_ground)
         xx = np.linspace(0.01, 149.99, 501)
         heights = fitted.height(np.c_[xx, np.zeros_like(xx)])
         self.assertTrue(np.isfinite(heights).all())
@@ -124,12 +150,45 @@ class BridgeJunctionTest(unittest.TestCase):
         )
         self.assertTrue(fitted.pier_exclusions.intersects(crossing.bore.footprint))
         self.assertFalse(paint_contacts[id(deck)].is_empty)
+
+        neighbour = LineString([(145, 16), (175, 16)])
+        source.road_bridge_context[1].append((neighbour, {"class": "minor"}))
+        hills, faces = lattice(
+            np.arange(-56, 200, 2),
+            np.arange(-24, 26, 2),
+            lambda xy: 2 + 1.5 * np.maximum(1 - abs(xy[:, 0] - 165) / 10, 0),
+        )
+        original_ground = BridgeGround(source, hills, faces)
+        (fitted,), _, revised_ground = fit_road_deck_landings(
+            source,
+            (deck,),
+            lambda _: original_ground,
+            ground.extent,
+            (area,),
+            (),
+            (crossing,),
+        )
+        self.assertIsNotNone(revised_ground)
+        stations = np.arange(150.0, 171.0)
+        drive = np.c_[stations, stations * 0]
+        self.assertGreater(np.max(abs(np.diff(original_ground.height(drive)))), 0.07)
+        self.assertLessEqual(
+            np.max(abs(np.diff(revised_ground.height(drive)))), 0.07 + 1e-6
+        )
+        self.assertAlmostEqual(
+            fitted.height(drive[:1])[0], revised_ground.height(drive[:1])[0]
+        )
+        side = drive + [0, 16]
+        np.testing.assert_array_equal(
+            revised_ground.height(side), original_ground.height(side)
+        )
+
         source.features[-1] = (
             "transportation",
             link,
             bridge | {"layer": 4, "oneway": -1},
         )
-        self.assertEqual(fit_road_deck_links(source, *args), ((), {}))
+        self.assertEqual(fit_road_deck_landings(source, *args), ((), {}, None))
 
     def test_fragmented_carriageway_sets_the_water_span_and_joins_its_pavement(self):
         water = box(-43, -40, 43, 40).union(box(43, 3, 88, 40))

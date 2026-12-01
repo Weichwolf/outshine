@@ -5,17 +5,53 @@ from itertools import pairwise
 import numpy as np
 import shapely
 
+from outshine.geometry.surface_overlay import face_height, triangle_weights
 
-def _above_floor(triangle, levels):
+
+def _above_floor(polygon, levels):
     result = []
-    for i, j in ((2, 0), (0, 1), (1, 2)):
-        a, b = levels[[i, j]]
+    for j in range(len(polygon)):
+        i = j - 1
+        a, b = levels[i], levels[j]
         if (a > 0) != (b > 0):
             t = a / (a - b)
-            result.append(triangle[i] + t * (triangle[j] - triangle[i]))
+            result.append(polygon[i] + t * (polygon[j] - polygon[i]))
         if b > 0:
-            result.append(triangle[j])
+            result.append(polygon[j])
     return shapely.Polygon(result) if len(result) >= 3 else shapely.Polygon()
+
+
+def pavement_excavation(pavement, vertices, faces, area):
+    if area.is_empty:
+        return area
+    road = shapely.polygons(pavement.vertices[pavement.triangles, :2])
+    xy = vertices[faces, :2]
+    west, south, east, north = area.bounds
+    near = np.flatnonzero(
+        np.all(xy.max(axis=1) >= [west, south], axis=1)
+        & np.all(xy.min(axis=1) <= [east, north], axis=1)
+    )
+    soil = shapely.polygons(xy[near])
+    below, above = shapely.STRtree(road).query(soil, "intersects")
+    panels = shapely.intersection(soil[below], road[above])
+    valid = shapely.area(panels) > 1e-9
+    points, owner = shapely.get_coordinates(
+        shapely.get_exterior_ring(panels[valid]), return_index=True
+    )
+    ground = vertices[faces[near[below[valid][owner]]]]
+    elevation = (triangle_weights(ground[:, :, :2], points) * ground[:, :, 2]).sum(
+        axis=1
+    )
+    gaps = elevation - face_height(pavement, above[valid][owner], points)
+    stops = np.flatnonzero(np.diff(owner)) + 1
+    patches = [
+        _above_floor(outline[:-1], dz[:-1])
+        for outline, dz in zip(
+            np.split(points, stops), np.split(gaps, stops), strict=True
+        )
+        if (dz > 1e-7).any()
+    ]
+    return area.intersection(shapely.union_all(patches, grid_size=1e-7), grid_size=1e-7)
 
 
 def viaduct_excavation(deck, vertices, faces, extent, water):
