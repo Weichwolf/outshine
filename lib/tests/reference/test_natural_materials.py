@@ -19,7 +19,6 @@ from outshine.materials.aeolian_sand import (
     mapped_sand,
 )
 from outshine.materials.cypress_litter import CYPRESS_LITTER
-from outshine.materials.deadwood import BARK as CAMELTHORN_BARK
 from outshine.materials.detail_coordinates import (
     METRES_PER_DEGREE,
     VARIED_DETAILS,
@@ -102,6 +101,7 @@ from outshine.vegetation import bryophytes, default_cover
 from outshine.vegetation.atlas import CoastalBoulder
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.pinus import sylvestris
+from outshine.vegetation.plants.vachellia.erioloba import BARK as CAMELTHORN_BARK
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.shore_grade import ShoreGrade, ShoreProtection
 from outshine.world.dry_pan import DryPan

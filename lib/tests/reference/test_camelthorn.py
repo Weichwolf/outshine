@@ -1,7 +1,6 @@
 import unittest
 
 import numpy as np
-from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.vegetation.camelthorn import (
     ROOT_BURIAL_M,
     CamelthornStand,
@@ -10,7 +9,12 @@ from outshine.vegetation.camelthorn import (
     root_geometry,
     rooted_batches,
 )
-from outshine.vegetation.plants.vachellia.erioloba import dead_geometry, dead_plan
+from outshine.vegetation.plants.vachellia.erioloba import (
+    BARK,
+    HEARTWOOD,
+    dead_geometry,
+    dead_plan,
+)
 from shapely.geometry import LineString, box
 
 

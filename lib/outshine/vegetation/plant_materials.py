@@ -47,7 +47,7 @@ from outshine.vegetation.plants.sporobolus import airoides
 from outshine.vegetation.plants.taxodium import distichum
 from outshine.vegetation.plants.thalassia import testudinum
 from outshine.vegetation.plants.vaccinium import myrtillus, vitis_idaea
-from outshine.vegetation.plants.vachellia import tortilis
+from outshine.vegetation.plants.vachellia import erioloba, tortilis
 from outshine.vegetation.plants.yucca import _rosettes, brevifolia, elata, schidigera
 
 
@@ -109,6 +109,7 @@ def _collect_materials():
         testudinum,
         myrtillus,
         vitis_idaea,
+        erioloba,
         tortilis,
         _rosettes,
         brevifolia,

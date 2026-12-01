@@ -27,7 +27,6 @@ from outshine.materials.cypress_litter import (
     CYPRESS_LITTER_SPAN_M,
     bake_cypress_litter,
 )
-from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
 from outshine.materials.leaf_litter import (
     LEAF_LITTER_DETAIL,
@@ -128,6 +127,7 @@ from outshine.vegetation.plant_materials import PLANT_MATERIALS
 from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.polylepis import reticulata
+from outshine.vegetation.plants.vachellia import erioloba, tortilis
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import (
     CARBONATE_REEF_BED,
@@ -173,7 +173,6 @@ DETAIL_SCALES = {
         (DETAIL_SPAN_M, MACRO_SPAN_M, SOIL_HEIGHT_SPAN_M),
     ),
     CYPRESS_LITTER: (CYPRESS_LITTER_SPAN_M, 8.2, 0.009),
-    BARK: (1.64, 9.7, 0.021),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
     FINE_GRAVEL: (DETAIL_SPAN_M, 18.7, 0.012),
     ROCKY_FOOTPATH: (DETAIL_SPAN_M, 14.8, 0.035),
@@ -410,8 +409,6 @@ SURFACE_DETAIL = {
     "borneo broadleaf bark": "beech bark",
     GUINEAN_BARK: GUINEAN_BARK,
     "chestnut bark": "chestnut bark",
-    BARK: BARK,
-    HEARTWOOD: BARK,
     "foliage": "leaf",
     "woodland low leaves": "leaf",
     "weir overflow": "weir overflow",
@@ -1008,7 +1005,7 @@ def ground_detail(name):
         "spruce bark",
         CROWN_DETAIL,
         MEADOW_DETAIL,
-        "umbrella thorn bark",
+        tortilis.BARK,
         "sandy clay loam",
         "compacted road",
         "gravelly soil",
@@ -1025,7 +1022,7 @@ def ground_detail(name):
         "summit granite",
         "rail ballast",
         DRY_CLAY,
-        BARK,
+        erioloba.BARK,
         "soaptree yucca bark",
         BED_MATERIAL,
         "periphyton",
@@ -1414,18 +1411,6 @@ def ground_detail(name):
         roughness = 0.90 + 0.020 * grain + 0.034 * fissures
         height = 0.0028 * scales - 0.0050 * fissures - 0.0021 * cross_breaks
         height += 0.00062 * fine + 0.00085 * flecks
-    elif name in ("umbrella thorn bark", BARK):
-        y, x = np.indices((SIZE, SIZE), dtype=np.float32)
-        shift = 5.4 * noise(rng, (27, 17)) + 2.1 * noise(rng, (9, 6))
-        ridges = map_coordinates(
-            noise(rng, (25, 4)), [y, x + shift], order=1, mode="grid-wrap"
-        )
-        scales = np.tanh(noise(rng, (9, 6)) + 0.31 * ridges)
-        fissures = np.exp(-(((ridges + 0.17 * scales) / 0.26) ** 2))
-        breaks = np.clip(-noise(rng, (2.2, 6)) - 0.75, 0, 1)
-        tint = 0.92 + 0.26 * scales - 0.46 * fissures - 0.27 * breaks + 0.08 * patches
-        roughness = 0.90 + 0.035 * fissures + 0.015 * grain
-        height = 0.0037 * scales - 0.0058 * fissures - 0.0021 * breaks + 0.0004 * fine
     elif name == "weir overflow":
         threads = noise(rng, (15, 1.5))
         air = np.clip(0.5 + 0.24 * threads + 0.12 * grain, 0, 1)

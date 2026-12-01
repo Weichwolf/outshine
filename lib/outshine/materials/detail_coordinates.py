@@ -11,7 +11,6 @@ from outshine.materials.aeolian_sand import (
     TREAD_DETAIL,
 )
 from outshine.materials.cypress_litter import CYPRESS_LITTER
-from outshine.materials.deadwood import BARK
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.leaf_litter import LEAF_LITTER_DETAIL, WOODLAND_RELIEF
 from outshine.materials.posidonia_matte import DEAD_MATTE
@@ -40,6 +39,7 @@ from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.polylepis import reticulata
+from outshine.vegetation.plants.vachellia import erioloba
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import REEF_STONE_MATERIAL
 
@@ -106,7 +106,7 @@ VARIED_DETAILS = frozenset(
         BEACH_DETAIL,
         BEACH_TREAD_DETAIL,
         DRY_CLAY,
-        BARK,
+        erioloba.BARK,
         *UNWARPED_DETAILS,
     )
 )

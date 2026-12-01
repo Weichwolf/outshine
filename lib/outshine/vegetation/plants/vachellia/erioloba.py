@@ -5,7 +5,7 @@ from functools import cache
 import numpy as np
 
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.materials.deadwood import BARK, HEARTWOOD
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.woodland_stem import (
@@ -14,10 +14,21 @@ from outshine.vegetation.woodland_stem import (
     template_stem,
 )
 
+from ._bark import bake_bark
+
 CAMELTHORN_TAXON = "outshine:taxon:wcvp:2609114"
 
-
 FORMS = 12
+BARK = "dead camelthorn bark"
+HEARTWOOD = "weathered camelthorn wood"
+
+MATERIALS = {
+    BARK: PlantMaterial(
+        (0.053, 0.045, 0.038), 0.94,
+        detail=BARK, detail_scale=(1.64, 9.7, 0.021), bake_detail=bake_bark,
+    ),
+    HEARTWOOD: PlantMaterial((0.203, 0.172, 0.140), 0.93, detail=BARK),
+}
 
 
 @cache
