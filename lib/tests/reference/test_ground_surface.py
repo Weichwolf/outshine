@@ -14,7 +14,11 @@ from outshine.materials.aeolian_sand import (
     SAND_WHEEL_WEAR,
 )
 from outshine.materials.ground_detail import SURFACE_DETAIL, surface_detail_scale
-from outshine.materials.palette import GROUND_BLENDS, surface_properties
+from outshine.materials.palette import (
+    GROUND_BLENDS,
+    SECONDARY_GROUND_BLENDS,
+    surface_properties,
+)
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.forest_roadside import (
     FOREST_ROADSIDE,
@@ -48,10 +52,11 @@ from outshine.terrain.native_tracks import (
 from outshine.terrain.open_trails import (
     OBSERVED_GRAVEL_TRAIL,
     OPEN_SOIL_FOOTPATH,
+    ROCKY_TRAIL_SURFACES,
     TRAIL_BLEND_TARGETS,
     TRAIL_TREAD_OFFSET_M,
     gravel_trail_draws,
-    observed_gravel_trails,
+    observed_trail_finishes,
     paired_trails,
 )
 from outshine.terrain.volcanic import (
@@ -71,6 +76,50 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_rocky_footpath_blends_into_its_existing_shoulder(self):
+        source = SimpleNamespace(metric=lambda lon, lat: (lon, lat))
+        native = LineString([(-28, 0), (28, 0)])
+        gravel = LineString([(-28, 1), (28, 1)])
+        scene = object.__new__(ReferenceScene)
+        scene.rocky_trails = observed_trail_finishes(
+            source,
+            [
+                (gravel, {"class": "path", "surface": "gravel"}),
+                (native, {"class": "path", "surface": "unpaved"}),
+            ],
+            [{"latitude": 0.75, "longitude": 0, "reach_m": 20}],
+            native_only=True,
+        )
+        self.assertEqual(scene.rocky_trails[0].axis, native)
+        vertices = np.array(
+            [
+                [0, 0.9, 4],
+                [0, 0, 4],
+                [17, 0.3, 4],
+                [20, 0.9, 4],
+                [21, 0, 4],
+                [22, 0.9, 4],
+            ]
+        )
+        faces = np.array([[0, 1, 2], [3, 4, 5]])
+        shoulder = np.array([1, 0, 0.25, 1, 0, 1], dtype="f4")
+        scene.local = {"unpaved path": (vertices, faces)}
+        scene.trail_blends = {OPEN_SOIL_FOOTPATH: shoulder}
+        scene.rocky_trail_blends = {}
+        rocky = ROCKY_TRAIL_SURFACES[OPEN_SOIL_FOOTPATH]
+        draws = [(OPEN_SOIL_FOOTPATH, vertices, faces)]
+        near, far = list(scene.rocky_trail_surfaces(draws))
+        self.assertEqual((near[0], far[0]), (rocky, OPEN_SOIL_FOOTPATH))
+        self.assertIs(near[1], vertices)
+        self.assertIs(far[1], vertices)
+        np.testing.assert_array_equal(near[2], faces[:1])
+        np.testing.assert_array_equal(far[2], faces[1:])
+        self.assertEqual(GROUND_BLENDS[rocky], "unpaved path")
+        self.assertEqual(SECONDARY_GROUND_BLENDS[rocky][0], "ground")
+        weights = scene.ground_blend(rocky, vertices)
+        np.testing.assert_array_equal(weights[:, 1], shoulder)
+        np.testing.assert_allclose(weights[:, 0], [0, 0, 0.501, 1, 1, 1], atol=1e-3)
+
     def test_observed_gravel_blend_belongs_to_its_vertex_buffer(self):
         scene = object.__new__(ReferenceScene)
         scene.gravel_trails = (object(),)
@@ -92,7 +141,7 @@ class GroundSurfaceTest(unittest.TestCase):
         path_tags = {"class": "path", "surface": "unpaved"}
         main = LineString([(-28, 0), (28, 0)])
         neighbour = LineString([(-28, 4), (28, 4)])
-        trails = observed_gravel_trails(
+        trails = observed_trail_finishes(
             source,
             [(neighbour, path_tags), (main, path_tags)],
             [{"latitude": 0.0, "longitude": 0.0, "reach_m": 20.0}],

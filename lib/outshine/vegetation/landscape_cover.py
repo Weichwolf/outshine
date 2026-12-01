@@ -17,7 +17,7 @@ from outshine.terrain.granodiorite import (
 from outshine.terrain.ground_surface import at_grade_routes
 from outshine.terrain.mapped_scree import SCREE_BLENDS
 from outshine.terrain.native_tracks import NATIVE_ROAD
-from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
+from outshine.terrain.open_trails import ROCKY_TRAIL_SURFACES, TRAIL_BLEND_TARGETS
 from outshine.terrain.quartzite import (
     BALDIM_SOURCE,
     QUARTZITE_REACH_M,
@@ -47,6 +47,7 @@ LANDSCAPE_MATERIALS = frozenset(
         "meadow",
         "scrub",
         *TRAIL_BLEND_TARGETS,
+        *(ROCKY_TRAIL_SURFACES[name] for name in TRAIL_BLEND_TARGETS),
         *SCREE_BLENDS,
     )
 )

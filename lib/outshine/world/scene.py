@@ -96,9 +96,10 @@ from outshine.terrain.open_trails import (
     DUNE_TRAIL_SURFACES,
     OBSERVED_GRAVEL_TRAIL,
     OPEN_SOIL_FOOTPATH,
+    ROCKY_TRAIL_SURFACES,
     TRAIL_BLEND_TARGETS,
     gravel_trail_draws,
-    observed_gravel_trails,
+    observed_trail_finishes,
 )
 from outshine.terrain.quartzite import BALDIM_NAMESPACE
 from outshine.terrain.sandstone import (
@@ -515,6 +516,7 @@ def reference_water(source, transport, domain, radius, controls):
 
 class ReferenceScene:
     gravel_trails = ()
+    rocky_trails = ()
 
     def __init__(self, place, config):
         cache = config["source_cache"]
@@ -661,15 +663,20 @@ class ReferenceScene:
             local_approaches=approaches,
             connect_bridgeheads=self.bridgeheads,
         )
-        self.gravel_trails = observed_gravel_trails(
-            self.source,
-            (
+        gravel_observations = config.get("gravel_trail_observations", ())
+        rocky_observations = config.get("rocky_trail_observations", ())
+        if gravel_observations or rocky_observations:
+            route_features = [
                 (geom, tags)
                 for layer, geom, tags in self.source.features
                 if layer == "transportation"
-            ),
-            config.get("gravel_trail_observations", ()),
-        )
+            ]
+            self.gravel_trails = observed_trail_finishes(
+                self.source, route_features, gravel_observations
+            )
+            self.rocky_trails = observed_trail_finishes(
+                self.source, route_features, rocky_observations, native_only=True
+            )
         self.water_plan = reference_water(
             self.source, self.transport, domain, 250, config.get("water_controls", ())
         )
@@ -1099,6 +1106,7 @@ class ReferenceScene:
         )
         self.substrate_blends = {}
         self.gravel_blends = {}
+        self.rocky_trail_blends = {}
         self.weather = place.get("weather", config.get("weather", "clear"))
         observed = place.get("observed_weather")
         weather_state = WeatherState(**observed) if observed is not None else None
@@ -1442,9 +1450,10 @@ class ReferenceScene:
 
     def surfaces(self, *, crown_sites=None):
         for name, (verts, faces) in self.local.items():
-            for batch in self.substrate_surfaces(
-                self.local_material(name, verts, faces), local=True
-            ):
+            draws = self.local_material(name, verts, faces)
+            if name == "unpaved path" and self.rocky_trails:
+                draws = self.rocky_trail_surfaces(draws)
+            for batch in self.substrate_surfaces(draws, local=True):
                 for surface in self.mediterranean_surfaces(*batch, local=True):
                     yield from self.roadside_surfaces(*surface)
         if self.submerged is not None:
@@ -1913,6 +1922,30 @@ class ReferenceScene:
             # Regional path draws can reuse IDs of discarded local buffers.
             self.gravel_blends[id(points)] = ref(points), litter
             yield name, points, triangles
+
+    @cached_property
+    def rocky_trail_coverage(self):
+        vertices, _ = self.local["unpaved path"]
+        return np.maximum.reduce([trail.weight(vertices) for trail in self.rocky_trails])
+
+    def rocky_trail_surfaces(self, draws):
+        for name, vertices, faces in draws:
+            material = ROCKY_TRAIL_SURFACES.get(name)
+            if material is not None and vertices is self.local["unpaved path"][0]:
+                faces = np.asarray(faces).reshape(-1, 3)
+                confidence = self.rocky_trail_coverage
+                observed = (confidence[faces] > 0).any(axis=1)
+                if observed.any():
+                    shoulder = self.ground_blend(name, vertices)
+                    if shoulder is None:
+                        shoulder = np.zeros(len(vertices), dtype="f4")
+                    self.rocky_trail_blends[material] = np.column_stack(
+                        (1 - confidence, shoulder)
+                    ).astype("f4")
+                    yield material, vertices, faces[observed]
+                    faces = faces[~observed]
+            if len(faces):
+                yield name, vertices, faces
 
     def local_material(self, name, vertices, faces):
         if name in SHORE_STONE_SURFACES and len(faces) and self.local.shore.contacts:
@@ -2415,6 +2448,8 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name in ROCKY_TRAIL_SURFACES.values():
+            return self.rocky_trail_blends[name]
         if name == OBSERVED_GRAVEL_TRAIL or (name == "unpaved path" and self.gravel_trails):
             weights = self.gravel_blends.get(id(vertices))
             if weights is not None and weights[0]() is vertices:

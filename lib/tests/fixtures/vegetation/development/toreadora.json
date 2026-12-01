@@ -11,6 +11,14 @@
   "vertical_fov_deg": 54,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "toreadora-sources.json",
+  "rocky_trail_observations": [
+    {
+      "latitude": -2.78295442,
+      "longitude": -79.22314363,
+      "reach_m": 68,
+      "source": "https://kbmisc.com/blog/cajas-national-park-ecuador/"
+    }
+  ],
   "places": [
     {
       "id": "Toreadora-Near",

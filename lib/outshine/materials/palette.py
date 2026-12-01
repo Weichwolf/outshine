@@ -55,6 +55,7 @@ from outshine.terrain.open_trails import (
     DUNE_TRAIL_SHOULDERS,
     FINE_GRAVEL,
     OBSERVED_GRAVEL_TRAIL,
+    ROCKY_TRAIL_SURFACES,
     TRAIL_BLEND_TARGETS,
 )
 from outshine.terrain.sandstone import (
@@ -393,6 +394,9 @@ SURFACES.update({worn: SURFACES[sand] for sand, worn in SAND_WEAR_MATERIALS.item
 SURFACES[SAND_ACCESS] = (tuple(0.97 * c for c in SURFACES["sand"][0]), 0.91)
 SURFACES[FOREST_ROADSIDE] = SURFACES["forest floor"]
 SURFACES[OBSERVED_GRAVEL_TRAIL] = SURFACES["unpaved path"]
+SURFACES.update(
+    dict.fromkeys(ROCKY_TRAIL_SURFACES.values(), ((0.098, 0.084, 0.068), 0.91))
+)
 SURFACES[NATIVE_ROAD] = SURFACES["ground"]
 SURFACES[NATIVE_TREAD] = (SURFACES["ground"][0], 0.88)
 for soil, road in DRY_ROAD_MATERIALS.items():
@@ -458,6 +462,7 @@ GROUND_BLENDS = {
     GRASS_BANK: "ground",
     "unpaved path": "forest floor",
     OBSERVED_GRAVEL_TRAIL: FINE_GRAVEL,
+    **dict.fromkeys(ROCKY_TRAIL_SURFACES.values(), "unpaved path"),
     **TRAIL_BLEND_TARGETS,
     **{
         name: TRAIL_BLEND_TARGETS[material]
@@ -487,6 +492,10 @@ TREAD_EDGE_BLEND = 2
 SECONDARY_GROUND_BLENDS = {
     OBSERVED_GRAVEL_TRAIL: ("forest floor", TREAD_EDGE_BLEND),
     **{
+        material: (GROUND_BLENDS[base], TREAD_EDGE_BLEND)
+        for base, material in ROCKY_TRAIL_SURFACES.items()
+    },
+    **{
         name: (sand, SHOULDER_TARGET_BLEND)
         for (sand, _), name in DUNE_TRAIL_SHOULDERS.items()
     },
@@ -499,6 +508,7 @@ SECONDARY_GROUND_BLENDS = {
 LANDSCAPE_BLEND = {
     NATIVE_ROAD: (-1, 0),
     **dict.fromkeys(TRAIL_BLEND_TARGETS, (1, 0)),
+    **{ROCKY_TRAIL_SURFACES[name]: (1, 0) for name in TRAIL_BLEND_TARGETS},
     **dict.fromkeys(SCREE_BLENDS, (-1, 1)),
 }
 DIFFUSE_TRANSMISSION = {
