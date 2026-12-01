@@ -8,15 +8,15 @@ from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Needle
 from outshine.vegetation.coastal_conifer import conifer_plan, crown_distance
 from outshine.vegetation.montane_trees import needle_sprays
-from outshine.vegetation.needle_sprays import sample_needles
+from outshine.vegetation.needle_sprays import sample_needles, twig_sprays
 
 TAXON_ID = "outshine:taxon:wcvp:379633"
 SPECIES = "coastal Douglas-fir"
 HEIGHTS_M = (10.3, 41.0)
 DBH_M = 0.82
 NEEDLE = Needle(length=0.027, radius=0.00066, aspect=0.66)
-SPRAY_WIDTH_M = 0.13
-CROWN_SPRAY_FILL = 0.59
+SPRAY_WIDTH_M = 0.18
+CROWN_SPRAY_FILL = 0.66
 
 
 def bark_detail(noise, fine, grain, patches):
@@ -54,12 +54,23 @@ def foliage_step(plant, scale, horizontal_m, eye_above_root_m, focal_pixels):
 
 
 def foliage_mesh(plant, step):
-    if step >= 16:
+    if step >= 32:
         return needle_sprays(plant, step, spray_width=SPRAY_WIDTH_M, cross_width=0.62)
+    if step == 16:
+        return twig_sprays(plant, 0.24, 3, 3, 0.072, end_span_m=0.050)
+    near = step == 1
+    needles, faces = needle_ribbons(plant, stride=1 if near else 2)
+    # Short lobes represent overlapping foliage on unresolved side shoots.
+    sprays, lobes = twig_sprays(
+        plant, 0.12 if near else 0.15, 3, 5, 0.052 if near else 0.064, end_span_m=0.038
+    )
+    return np.vstack((needles, sprays)), np.vstack((faces, lobes + len(needles)))
+
+
+def needle_ribbons(plant, *, stride):
     needle = plant.needles[0]
-    stride = 1 if step == 1 else 2
     # Widen the retained needles as their physical width falls below a pixel.
-    radius = needle.radius * (1.0 if step == 1 else 4.0)
+    radius = needle.radius * (1.0 if stride == 1 else 4.0)
     length = needle.length
     vertices = np.array(
         [

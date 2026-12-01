@@ -92,12 +92,12 @@ class RegionalCanopyTest(unittest.TestCase):
 
     def test_douglas_fir_keeps_individual_needles_in_the_middle_distance(self):
         plant = menziesii.plan(0)
-        for distance, step in ((4, 1), (10, 4), (24, 16), (70, 32)):
+        for distance, step in ((4, 1), (10, 4), (24, 16), (90, 32)):
             self.assertEqual(menziesii.foliage_step(plant, 1, distance, 1.7, 707), step)
         mature = menziesii.plan(1)
         self.assertEqual(menziesii.foliage_step(mature, 1, 4, 1.7, 707), 16)
 
-        fine, medium = [menziesii.foliage_mesh(plant, step) for step in (1, 4)]
+        fine, medium = [menziesii.needle_ribbons(plant, stride=stride) for stride in (1, 2)]
         for mesh, max_width in ((fine, 0.0015), (medium, 0.006)):
             ribbons = mesh[0].reshape(-1, 4, 3)
             lengths = np.linalg.norm(ribbons[:, 2] - ribbons[:, 0], axis=1)
@@ -116,7 +116,7 @@ class RegionalCanopyTest(unittest.TestCase):
                         ratio = projected_pixels(farther, heading, pitch, density) / projected_pixels(
                             nearer, heading, pitch, density
                         )
-                        self.assertGreater(ratio, 0.72)
+                        self.assertGreater(ratio, 0.95)
                         self.assertLess(ratio, 1.12)
 
     def test_redcedar_regional_crown_keeps_age_form_and_low_foliage(self):
