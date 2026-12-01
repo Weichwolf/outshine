@@ -3623,6 +3623,18 @@
         "https://www.frontiersin.org/journals/forests-and-global-change/articles/10.3389/ffgc.2022.960429/full",
         "https://www.openstreetmap.org/node/3855696279"
       ],
+      "forest_reference": {
+        "dataset": "https://geoportal.cl/geoportal/catalog/41779/Cartograf%C3%ADa%20tem%C3%A1tica%20del%20Cambio%20de%20Uso%20de%20la%20Tierra%20para%20la%20Regi%C3%B3n%20de%20los%20R%C3%ADos%20periodo%202001-2023%2C%20Escala%201%3A50.000",
+        "url": "https://ide.minagri.gob.cl/wp-content/uploads/DESCARGAS/CAPAS/PLANIFICACION_CATASTRAL/CAMBIO_USO_TIERRA_CONAF/cut_2001_2023_r14.rar",
+        "sha256": "c9665276498af2033b8d4409caadc8c6e53e5aa253b34d6c04d34f19c4b050e1",
+        "date": "2025-02-27",
+        "attribution": "Corporación Nacional Forestal (CONAF), Gobierno de Chile",
+        "mapping_scale": 50000,
+        "camera_polygons": {
+          "AlerceCostero-RootTrail": 52282,
+          "AlerceCostero-Stand": 52282
+        }
+      },
       "checks": [
         "Check woodland extent against the coherent WorldCover tree cells where the pinned vector snapshot has no woodland polygon.",
         "Compare fitted foothold, exposed woody roots, mineral patches and fine litter along the walk. Compare evergreen structure, bark and epiphytes in the nearby stand."
