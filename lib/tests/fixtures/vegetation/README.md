@@ -7,6 +7,31 @@ photographic references and habitat checks. Use the Python image driver with
 record cases where that URL serves a smaller rendition. Its `camera` records
 the photographer's pose where available.
 
+Lake Bohinj and Ria Formosa include paired views above and below the
+fitted water surface at one position. Each pair aims at the same inferred
+bed. Bohinj has a separate lake and mountain view for the dated
+photograph. The 2022 Secchi measurement supplies the lake optics.
+Ria Formosa uses a published lagoon attenuation example and exposes
+duplicate lake and ocean tags in the vector snapshot. The comparison
+currently uses the fitted lake body. Cabo Polonio compares exposed
+Atlantic dune sand and sparse cover.
+Jalapão compares orange inland dune sand, the valley vegetation and the
+sandstone escarpment. The Lakeside and Jalapão trail stations include
+short walks on mapped footpaths.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site si-bohinj-ukanc-littoral --site pt-ria-formosa-faro-tidal-flat \
+  --site uy-cabo-polonio-mobile-dunes --site br-jalapao-dune-vereda \
+  --check-pins lib/tests/fixtures/vegetation/atlas-bohinj-ria-formosa-cabo-polonio-jalapao-pins.json \
+  --output build/vegetation-atlas/bohinj-ria-formosa-cabo-polonio-jalapao
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site si-bohinj-ukanc-littoral --vegetation-site pt-ria-formosa-faro-tidal-flat \
+  --vegetation-site uy-cabo-polonio-mobile-dunes --vegetation-site br-jalapao-dune-vereda \
+  --vegetation-walks --vegetation-atlas build/vegetation-atlas/bohinj-ria-formosa-cabo-polonio-jalapao \
+  --backend glsl
+```
+
 Tijuca pairs the forest geotag with a separate fitted trail. Nong Phak Chi
 pairs the tower approach with a meadow-height view towards the pond.
 Kalalau pairs a geotagged view over the valley with a walk on the fitted

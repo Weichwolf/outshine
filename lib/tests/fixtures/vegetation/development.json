@@ -4266,6 +4266,198 @@
         "The fixed rim path is a separate view. The photograph does not identify individual plants or resolve the seabed."
       ],
       "walk": "Kalalau-RimWalk"
+    },
+    {
+      "id": "si-bohinj-ukanc-littoral",
+      "name": "Lake Bohinj, Ukanc",
+      "continent": "Europe",
+      "stratum": "Julian Alpine lake littoral below a wooded limestone slope",
+      "latitude": 46.279561,
+      "longitude": 13.837631,
+      "partition": "development",
+      "capture": "development/bohinj.json",
+      "views": [
+        "Bohinj-LakeAndSlopes",
+        "Bohinj-ShallowAbove",
+        "Bohinj-ShallowBelow",
+        "Bohinj-LakesidePath"
+      ],
+      "reference_photos": [
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Lake_Bohinj_in_Slovenia.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f2/Lake_Bohinj_in_Slovenia.jpg",
+          "sha256": "868dc702bd52773b7436fea9401d26a9ec458c9cbbb5670140db7390fd454a09",
+          "date": "2025-07-18",
+          "author": "Viktar Palstsiuk",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 46.279561,
+            "longitude": 13.837631
+          },
+          "use": "Compare visible stony shallows, glassy reflections and the forest and exposed rock across the lake."
+        }
+      ],
+      "habitat_references": [
+        "https://www.tnp.si/en/visiting-park/landmaks/lake-bohinj/",
+        "https://www.tnp.si/en/park/nature-and-culture/ecosystems/",
+        "https://doi.org/10.3390/d15111115"
+      ],
+      "checks": [
+        "Open the shared above- and below-water station and examine bed continuity and nearshore clarity.",
+        "Compare the far-slope rock and woodland boundary and its reflection.",
+        "Follow the fitted dry path and inspect litter and vegetation beside the tread."
+      ],
+      "evidence_gaps": [
+        "The geotag falls about 8 m inside the mapped lake. Heading and pitch are estimated.",
+        "The photo supports appearance above water and through the visible surface. Both water cameras target the inferred nearshore bed. The 9.2 m Secchi depth measured in 2022 sets the optical profile, with no measurement for the photo date.",
+        "The photo's GPS altitude is approximately 560 m. Its datum and accuracy are unknown and it does not set the model water level."
+      ],
+      "walk": "Bohinj-LakesideWalk"
+    },
+    {
+      "id": "pt-ria-formosa-faro-tidal-flat",
+      "name": "Ria Formosa tidal flat, Faro",
+      "continent": "Europe",
+      "stratum": "Sheltered Atlantic tidal lagoon with exposed mud, tidal channels and saltmarsh",
+      "latitude": 37.010947,
+      "longitude": -7.991725,
+      "partition": "development",
+      "capture": "development/ria-formosa.json",
+      "views": [
+        "RiaFormosa-Marsh",
+        "RiaFormosa-ChannelAbove",
+        "RiaFormosa-ChannelBelow"
+      ],
+      "reference_photos": [
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Ria_Formosa_near_Ilha_de_Faro.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/73/Ria_Formosa_near_Ilha_de_Faro.JPG",
+          "sha256": "039b17d461e9fd5939044cb308fcc32dcd4b5723935b25ba93330bf6dc9841ea",
+          "date": "2014-08-03",
+          "author": "Benoît Prieur",
+          "license": "CC0 1.0",
+          "camera": {
+            "latitude": 37.010947,
+            "longitude": -7.991725
+          },
+          "use": "Compare exposed flats, small channels and the low, patchy saltmarsh."
+        }
+      ],
+      "habitat_references": [
+        "https://www.icnf.pt/api/file/doc/f61c223d0d89e467#page=11",
+        "https://riaformosa.pt/sobre-a-ria-formosa/",
+        "https://doi.org/10.3390/w15162966"
+      ],
+      "checks": [
+        "Open the elevated marsh view and compare the connected channels and exposed flats with the reference.",
+        "Open the shared channel station on both sides of the rendered surface and check bed continuity.",
+        "Distinguish emergent saltmarsh, bare mud and potential seagrass habitat using the regional ecology as evidence."
+      ],
+      "evidence_gaps": [
+        "The marsh view uses the mapped sidewalk 7.4 m from the photo geotag. The heading, pitch and photographed tidal level are inferred.",
+        "The map duplicates the lagoon as ocean and lake over the comparison area. The current solver selects the lake body.",
+        "The channel comparison uses an inferred bed. Its optical prior comes from a published lagoon example of 0.4 inverse metres diffuse attenuation and is independent of the photographed tide and station. The seagrass evidence applies at lagoon scale."
+      ]
+    },
+    {
+      "id": "uy-cabo-polonio-mobile-dunes",
+      "name": "Cabo Polonio mobile dunes",
+      "continent": "South America",
+      "stratum": "Temperate Atlantic mobile sand with rock exposures and sparse dune flora",
+      "latitude": -34.353782,
+      "longitude": -53.784599,
+      "partition": "development",
+      "capture": "development/cabo-polonio.json",
+      "views": [
+        "CaboPolonio-DuneSurface",
+        "CaboPolonio-DuneCoast"
+      ],
+      "reference_photos": [
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Cabo_Polonio_%2837861594546%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/c3/Cabo_Polonio_%2837861594546%29.jpg",
+          "sha256": "d91f105630e44291b3504de702df406c0db1f3228c6daec0bb7f9eed9a9983c9",
+          "date": "2017-10-24",
+          "author": "Marcelo Campi",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": -34.353782,
+            "longitude": -53.784599
+          },
+          "use": "Compare buried and exposed rock, sparse dune colonization, pale sand and depressions behind the active coast."
+        }
+      ],
+      "habitat_references": [
+        "https://www.gub.uy/ministerio-ambiente/politicas-y-gestion/parque-nacional-cabo-polonio-rocha",
+        "https://www.gub.uy/ministerio-ambiente/sites/ministerio-ambiente/files/documentos/publicaciones/Guia_Cabo_Polonio.pdf#page=7"
+      ],
+      "checks": [
+        "Inspect scale and continuity of sand at eye level and at the oblique coastal station.",
+        "Compare exposed substrate, bare sand and the first patches of low dune vegetation.",
+        "Check that the broader shore remains legible without a continuous band of woody growth."
+      ],
+      "evidence_gaps": [
+        "The photo altitude, orientation and exact boulder locations are unknown. The virtual cameras use walkable ground. The coastal view is a separate stance about 783 m from the photo geotag.",
+        "The scene is an exposed dune control. The geotag has no nearby mapped pedestrian route and the reference does not constrain submerged terrain.",
+        "Mobile sand and the interdune water state may differ between the photo date and the pinned map. The scenario uses an estimated daylight time."
+      ]
+    },
+    {
+      "id": "br-jalapao-dune-vereda",
+      "name": "Jalapão dunes and Córrego da Areia",
+      "continent": "South America",
+      "stratum": "Inland orange sand on the Cerrado edge, vereda, and sandstone escarpment",
+      "latitude": -10.564722,
+      "longitude": -46.661111,
+      "partition": "development",
+      "capture": "development/jalapao.json",
+      "views": [
+        "Jalapao-DuneRidge",
+        "Jalapao-DuneTrail"
+      ],
+      "reference_photos": [
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Dunas_do_Jalap%C3%A3o_com_vista_para_a_Serra_do_Esp%C3%ADrito_Santo.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/cc/Dunas_do_Jalap%C3%A3o_com_vista_para_a_Serra_do_Esp%C3%ADrito_Santo.jpg",
+          "sha256": "39af0a00a6c16248a87d5cce163b64941354772bb289da9163f334b0f595e4c6",
+          "date": "2015-07-05",
+          "author": "Rodrigo José Fernandes",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -10.564722,
+            "longitude": -46.661111
+          },
+          "use": "Compare the orange slope, the vegetated belt along Córrego da Areia and the sandstone escarpment."
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Dunas_do_Jalap%C3%A3o_-_Mateiros_TO_%286%29_%2853036527542%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/fe/Dunas_do_Jalap%C3%A3o_-_Mateiros_TO_%286%29_%2853036527542%29.jpg",
+          "sha256": "b82792d321b77873c212dc7eb1cbe8e455384cff1aad9921edd836a390888f04",
+          "date": "2023-07-02",
+          "author": "Alexandre Marino",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": -10.564187,
+            "longitude": -46.661895
+          },
+          "use": "Compare tread and ripple scale on exposed sand. The panorama is a separate stance and light condition."
+        }
+      ],
+      "habitat_references": [
+        "https://documentacao.socioambiental.org/ato_normativo/UC/2506_20170131_164559.pdf#page=83",
+        "https://turismo.mateiros.to.gov.br/atrativos/dunas/"
+      ],
+      "checks": [
+        "Compare dry sand, the dune slip face and the lower Cerrado and vereda vegetation belts.",
+        "Follow the fitted unpaved trail and examine sand variation and contact with low plants.",
+        "Check the sandstone escarpment silhouette and ensure the dune crest retains exposed sand."
+      ],
+      "evidence_gaps": [
+        "The 2015 geotag is used for the ridge; the virtual bearing faces the mapped sandstone skyline. The trail station is 52 m away on the fitted path. Both photo bearings are unresolved.",
+        "The identified vereda community supports placement at habitat scale. Fine wetland boundaries and the stream level remain unresolved.",
+        "The 2023 panorama has a different viewing position and light and is used for material detail."
+      ],
+      "walk": "Jalapao-DuneWalk"
     }
   ]
 }

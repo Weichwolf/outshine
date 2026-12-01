@@ -1,0 +1,27 @@
+{
+  "seed": 2226,
+  "utc": "2017-10-24T18:53:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 46,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "cabo-polonio-sources.json",
+  "places": [
+    {
+      "id": "CaboPolonio-DuneSurface",
+      "latitude": -34.353782,
+      "longitude": -53.784599,
+      "heading_deg": 60,
+      "pitch_deg": -13,
+      "support": "ground"
+    },
+    {
+      "id": "CaboPolonio-DuneCoast",
+      "latitude": -34.3474717,
+      "longitude": -53.7807947,
+      "heading_deg": 20,
+      "pitch_deg": -6,
+      "support": "ground"
+    }
+  ]
+}
