@@ -1,0 +1,95 @@
+{
+  "seed": 2083,
+  "utc": "2016-08-29T10:50:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "calvi-alga-sources.json",
+  "water_wind": {
+    "speed_m_s": 1.2
+  },
+  "coastal_surveys": {
+    "calvi-alga": {
+      "water_class": "ocean",
+      "source_id": "12620728553469134050",
+      "vertical_datum": "IGN78",
+      "water_level_m": 0.02,
+      "gauge": "Representative mean sea level: +0.02 m IGN78 at Calvi (Shom data cited in the L'Île-Rousse coastal planning report, p. 38). No concurrent observation for these views.",
+      "bed": {
+        "url": "https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup/L3D_MAR_CORSE_2017_2018_PACK_DL/prepackage/1170_6185/file/1170_6185.7z",
+        "sha256": "28d7bf932ed00c8c983c8a32f1ae47ba693aa084acfdc67e44c5c66c9da92970",
+        "crs": 2154,
+        "vertical_datum": "IGN78",
+        "lzma2_member": {
+          "packed_offset": 32,
+          "packed_size": 1506162,
+          "offset": 25522,
+          "size": 6372464,
+          "dict_size": 65536
+        },
+        "reference": "Shom - Collectivité de Corse - Dreal Corse, 2020. doi:10.17183/L3D_MAR_CORSE_2017_2018. Native 1 m grid 1170_6181, CORSE-MAR_FRA_1170_6181_MNT_20210531_L93_RGF93_IGN78.asc, CRC32 E76DC74E."
+      },
+      "seagrass": {
+        "url": "https://wxs.ofb.fr/geoserver/habitat/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=habitat%3Aeco_med_herbier_posidonia_oceanica_2022_pol_3857&srsName=EPSG%3A4326&bbox=42.566%2C8.724%2C42.581%2C8.743%2Curn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326&outputFormat=application%2Fjson&sortBy=id",
+        "sha256": "eb6e12ca5f074dd31a38d6f567a72b7e765a82f53364e6122e09fa3b18a260a8",
+        "canonical_geojson": true,
+        "class_field": "legende",
+        "class_fractions": {
+          "Herbier de Posidonia oceanica": 1
+        },
+        "reference": "Office français de la biodiversité, Life Marha inventory of French Posidonia habitats, layer eco_med_herbier_posidonia_oceanica_2022_pol_3857. Live meadow class only."
+      },
+      "secchi_depth_m": 16,
+      "clarity_reference": "Clear Mediterranean coastal proxy; no concurrent attenuation or Secchi observation at the views.",
+      "forms": [
+        {
+          "form": "posidonia",
+          "taxon": "Posidonia oceanica",
+          "depth_m": [
+            3,
+            37
+          ],
+          "depth_fade_m": [
+            0.85,
+            2.1
+          ],
+          "shoots_per_m2": 450
+        }
+      ]
+    }
+  },
+  "places": [
+    {
+      "id": "CalviAlga-Above",
+      "latitude": 42.57324322,
+      "longitude": 8.72802563,
+      "heading_deg": 120,
+      "coastal_survey": "calvi-alga",
+      "pitch_deg": -49,
+      "water_eye_offset_m": 0.92
+    },
+    {
+      "id": "CalviAlga-Below",
+      "latitude": 42.57324322,
+      "longitude": 8.72802563,
+      "heading_deg": 120,
+      "coastal_survey": "calvi-alga",
+      "pitch_deg": -10,
+      "water_eye_offset_m": -2.45
+    },
+    {
+      "id": "CalviAlga-Below-Step",
+      "latitude": 42.57324322,
+      "longitude": 8.72802563,
+      "heading_deg": 120,
+      "coastal_survey": "calvi-alga",
+      "pitch_deg": -10,
+      "water_eye_offset_m": -2.45,
+      "offset_east_north_m": [
+        3.2,
+        -0.7
+      ]
+    }
+  ]
+}

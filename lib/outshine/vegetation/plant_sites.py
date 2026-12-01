@@ -56,6 +56,24 @@ def plant_windows(lo, hi, footprint, anchor, metres):
                 yield anchor + [x, y] / metres, anchor + end / metres
 
 
+def bounded_sites(plan, lower, upper):
+    sites = plan.sites(lower, upper, max_cells=65536)
+    if sites is not None:
+        yield sites
+        return
+    cell_counts = np.ceil(upper / plan.cell_m) - np.floor(lower / plan.cell_m)
+    axis = int(np.argmax(cell_counts))
+    if cell_counts[axis] <= 1:
+        raise RuntimeError("canonical plant cell exceeds the site query budget")
+    midpoint = plan.cell_m * (
+        np.floor(lower[axis] / plan.cell_m) + cell_counts[axis] // 2
+    )
+    left, right = upper.copy(), lower.copy()
+    left[axis] = right[axis] = midpoint
+    yield from bounded_sites(plan, lower, left)
+    yield from bounded_sites(plan, right, upper)
+
+
 def tile_sites(
     source, centre, radius, seed, *, density, cell_size, receipts=None, footprint=None
 ):
@@ -77,14 +95,11 @@ def tile_sites(
             seed ^ (tile[1] << 24) ^ tile[2], density_m2=density, cell_m=cell_size
         )
         for first, last in plant_windows(lo, hi, footprint, anchor, source.metres):
-            sites = plan.sites(
-                (first - sw) * metres, (last - sw) * metres, max_cells=65536
-            )
-            if sites is None:
-                raise RuntimeError(f"plant site query exceeds budget for tile {tile}")
-            xy = (sw - anchor + sites["xy"] / metres) * source.metres
-            keep = np.sum((xy - centre) ** 2, axis=1) < radius**2
-            if footprint is not None:
-                keep &= shapely.contains_xy(footprint, *xy.T)
-            if keep.any():
-                yield xy[keep], sites["marks"][keep]
+            local_lo, local_hi = (np.array([first, last]) - sw) * metres
+            for sites in bounded_sites(plan, local_lo, local_hi):
+                xy = (sw - anchor + sites["xy"] / metres) * source.metres
+                keep = np.sum((xy - centre) ** 2, axis=1) < radius**2
+                if footprint is not None:
+                    keep &= shapely.contains_xy(footprint, *xy.T)
+                if keep.any():
+                    yield xy[keep], sites["marks"][keep]

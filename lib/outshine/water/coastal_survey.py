@@ -1,7 +1,7 @@
 """Pinned bed elevations, tidal datum and mapped cover for a reference water body."""
 
 import json
-from functools import cached_property
+from functools import cached_property, partial
 
 import numpy as np
 import shapely
@@ -9,12 +9,13 @@ from scipy.ndimage import distance_transform_edt, map_coordinates
 from shapely.geometry import shape
 
 from outshine.places.raster import pinned_raster_window as survey_window
-from outshine.places.sources import pinned_snapshot
+from outshine.places.sources import lzma2_file_range, pinned_snapshot
 from outshine.terrain.ground_surface import polygons
 from outshine.water.shore_grade import smoothstep
 
 # Representative cover within the survey's continuous and patchy classes.
 SEAGRASS_COVER = {"Continuous Seagrass": 0.58, "Patchy (Discontinuous) Seagrass": 0.17}
+COVER_EDGE_M = 2.5
 SURVEY_RADIUS_M = 320
 
 
@@ -27,7 +28,9 @@ def survey_raster(source, recipe, cache):
         return survey_window(recipe, cache)
     member = recipe.get("member")
     limit = (256 if member else 16) * 1024**2
-    payload = pinned_snapshot(recipe, cache, max_bytes=limit)
+    extraction = recipe.get("lzma2_member")
+    read_member = partial(lzma2_file_range, **extraction) if extraction else None
+    payload = pinned_snapshot(recipe, cache, max_bytes=limit, extract=read_member)
     archive = ZipMemoryFile(payload) if member else MemoryFile(payload)
     with archive, archive.open(member) if member else archive.open() as raster:
         crs = raster.crs
@@ -65,6 +68,12 @@ def raster_coordinates(source, xy, grid, project):
     lon, lat = (xy / source.metres + [source.lon, source.lat]).T
     col, row = grid * project(lon, lat)
     return np.array([row - 0.5, col - 0.5])
+
+
+def geojson_feature_collection(payload):
+    document = json.loads(payload)
+    retained = {key: document[key] for key in ("type", "crs", "features") if key in document}
+    return json.dumps(retained, sort_keys=True, separators=(",", ":")).encode()
 
 
 class SurveyedDepth:
@@ -154,16 +163,24 @@ class MappedCover:
                 )
                 fractions.append(fraction)
         self.index = shapely.STRtree(geometries)
-        self.fractions = np.array(fractions)
+        shapely.prepare(self.index.geometries)
+        self.fractions = np.asarray(fractions, dtype=float)
         self.boundaries = shapely.boundary(geometries)
+        self.interiors = shapely.buffer(geometries, -COVER_EDGE_M)
+        shapely.prepare(self.interiors)
 
     def sample(self, source, xy, *, attachment=False):
         points = shapely.points(xy)
-        rows, zones = self.index.query(points, predicate="within")
+        rows, zones = self.index.query(points)
+        inside = shapely.contains(self.index.geometries[zones], points[rows])
+        rows, zones = rows[inside], zones[inside]
         weights = self.fractions[zones]
         if not attachment:
-            distance = shapely.distance(points[rows], self.boundaries[zones])
-            weights = weights * smoothstep(np.clip(distance / 2.5, 0, 1))
+            boundary = ~shapely.contains(self.interiors[zones], points[rows])
+            distance = shapely.distance(
+                points[rows[boundary]], self.boundaries[zones[boundary]]
+            )
+            weights[boundary] *= smoothstep(np.clip(distance / COVER_EDGE_M, 0, 1))
         result = np.zeros(len(points))
         np.maximum.at(result, rows, weights)
         return result
@@ -173,7 +190,7 @@ class CoastalSurvey:
     def __init__(self, source, recipe, cache):
         datum = recipe["vertical_datum"]
         bed_datum = recipe.get("bed", {}).get("vertical_datum", "NAVD88")
-        if datum not in ("NAVD88", "local_msl") or bed_datum != datum:
+        if datum not in ("NAVD88", "local_msl", "IGN78") or bed_datum != datum:
             raise ValueError("coastal bed and water level require the same datum")
         self.source = source
         self.cache = cache
@@ -219,8 +236,15 @@ class CoastalSurvey:
 
     @cached_property
     def cover(self):
-        document = json.loads(pinned_snapshot(self.recipe["seagrass"], self.cache))
-        return MappedCover(self.source, document, "DESCRIPT", SEAGRASS_COVER)
+        recipe = self.recipe["seagrass"]
+        normalize = geojson_feature_collection if recipe.get("canonical_geojson") else None
+        document = json.loads(pinned_snapshot(recipe, self.cache, normalize=normalize))
+        return MappedCover(
+            self.source,
+            document,
+            recipe.get("class_field", "DESCRIPT"),
+            recipe.get("class_fractions", SEAGRASS_COVER),
+        )
 
     @cached_property
     def kelp_cover(self):

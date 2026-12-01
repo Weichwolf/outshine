@@ -1,4 +1,5 @@
 import json
+import lzma
 from hashlib import sha256
 from io import BytesIO
 from tempfile import TemporaryDirectory
@@ -14,6 +15,7 @@ from outshine.water.coastal_survey import (
     CoastalSurvey,
     SurveyedDepth,
     SurveyedSubstrate,
+    geojson_feature_collection,
     survey_raster,
 )
 from outshine.water.water_bed import inferred_beds
@@ -58,6 +60,66 @@ class CoastalSurveyTest(TestCase):
             density = survey.plant_cover(np.array([[-7, 0], [-2.5, 0], [0, 0], [7, 0]]))
         np.testing.assert_allclose(density[[0, 2, 3]], [0.58, 0, 0.17], atol=1e-10)
         self.assertTrue(0 < density[1] < 0.15)
+
+    def test_live_meadow_classes_and_timestamp_independent_pin(self):
+        source = self.source
+        features = []
+        for label, x in (("Live meadow", 0), ("Dead matte", 12)):
+            region = shapely.box(x - 4, -4, x + 4, 4)
+            geom = shapely.transform(
+                region, lambda xy: xy / source.metres + [source.lon, source.lat]
+            )
+            features.append({"geometry": mapping(geom), "properties": {"class": label}})
+        recipe = {
+            "vertical_datum": "IGN78",
+            "bed": {"vertical_datum": "IGN78"},
+            "water_class": "ocean",
+            "source_id": 42,
+            "water_level_m": 0.02,
+            "seagrass": {"class_field": "class", "class_fractions": {"Live meadow": 1}},
+        }
+        document = {"type": "FeatureCollection", "features": features}
+        earlier = json.dumps(document | {"timeStamp": "2022-01-01"}).encode()
+        later = json.dumps(document | {"timeStamp": "2023-01-01"}).encode()
+        self.assertEqual(geojson_feature_collection(earlier), geojson_feature_collection(later))
+        with patch("outshine.water.coastal_survey.pinned_snapshot", return_value=earlier):
+            survey = CoastalSurvey(source, recipe, None)
+            np.testing.assert_allclose(survey.plant_cover(np.array([[0, 0], [12, 0]])), [1, 0])
+
+    def test_archived_native_grid_reads_only_its_pinned_raster_member(self):
+        asc = b"ncols 2\nnrows 2\nxllcenter 1\nyllcenter 3\ncellsize 1\nnodata_value -99999\n-3 -5\n-2 -99999\n"
+        block = lzma.compress(
+            b"previous member\n" + asc + b"later member\n",
+            format=lzma.FORMAT_RAW,
+            filters=[{"id": lzma.FILTER_LZMA2, "dict_size": 65536}],
+        )
+        interval = f"32-{31 + len(block)}"
+        recipe = {
+            "url": "https://example.test/survey.7z",
+            "sha256": sha256(asc).hexdigest(),
+            "crs": 2154,
+            "lzma2_member": {
+                "packed_offset": 32,
+                "packed_size": len(block),
+                "offset": len(b"previous member\n"),
+                "size": len(asc),
+                "dict_size": 65536,
+            },
+        }
+        response = BytesIO(block)
+        response.status = 206
+        response.headers = {"Content-Range": f"bytes {interval}/5000"}
+        with TemporaryDirectory() as cache, patch(
+            "outshine.places.sources.urlopen", return_value=response
+        ) as fetch:
+            values, grid, crs = survey_raster(self.source, recipe, cache)
+            cached, _, _ = survey_raster(self.source, recipe, cache)
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(fetch.call_args.args[0].get_header("Range"), f"bytes={interval}")
+        self.assertEqual(crs.to_epsg(), 2154)
+        self.assertEqual(grid * (0.5, 0.5), (1, 4))
+        np.testing.assert_array_equal(values, [[-3, -5], [-2, np.nan]])
+        np.testing.assert_array_equal(cached, values)
 
     def test_measured_bed_shares_wet_contact_and_preserves_unmeasured_floor(self):
         extent = shapely.box(0, 0, 32, 32)

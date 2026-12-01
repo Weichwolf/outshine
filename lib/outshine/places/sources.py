@@ -117,12 +117,50 @@ def _retain(path, data):
             temporary.unlink(missing_ok=True)
 
 
-def pinned_snapshot(recipe, root, *, max_bytes=16 * 1024**2, extract=None):
+def lzma2_file_range(url, *, packed_offset, packed_size, offset, size, dict_size):
+    """Read a bounded member from a known LZMA2 block in a published archive."""
+    import lzma
+
+    bounds = packed_offset, packed_size, offset, size, dict_size
+    if (
+        any(type(value) is not int for value in bounds)
+        or min(packed_offset, offset) < 0
+        or not 0 < packed_size <= 16 * 1024**2
+        or not 0 < size <= 16 * 1024**2
+        or offset + size > 64 * 1024**2
+        or not 4096 <= dict_size <= 16 * 1024**2
+    ):
+        raise ValueError("expected bounded archive member offsets and sizes")
+    interval = f"{packed_offset}-{packed_offset + packed_size - 1}"
+    request = Request(
+        url,
+        headers={
+            "Range": f"bytes={interval}",
+            "User-Agent": "Outshine reference renderer/1.0",
+        },
+    )
+    with urlopen(request, timeout=45) as stream:
+        if stream.status != 206 or not stream.headers.get("Content-Range", "").startswith(
+            f"bytes {interval}/"
+        ):
+            raise ValueError("pinned archive server returned a different byte range")
+        block = stream.read(packed_size + 1)
+    if len(block) != packed_size:
+        raise ValueError("pinned archive block length changed")
+    decoder = lzma.LZMADecompressor(
+        format=lzma.FORMAT_RAW,
+        filters=[{"id": lzma.FILTER_LZMA2, "dict_size": dict_size}],
+    )
+    return decoder.decompress(block, max_length=offset + size)[offset:]
+
+
+def pinned_snapshot(recipe, root, *, max_bytes=16 * 1024**2, extract=None, normalize=None):
     url, digest = recipe["url"], recipe["sha256"]
     if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
         raise ValueError("a pinned snapshot requires a SHA-256 digest")
     path = Path(root) / "surveys" / digest
-    if path.is_file():
+    cached = path.is_file()
+    if cached:
         with path.open("rb") as stream:
             data = stream.read(max_bytes + 1)
     elif extract is not None:
@@ -133,6 +171,8 @@ def pinned_snapshot(recipe, root, *, max_bytes=16 * 1024**2, extract=None):
         )
         with urlopen(request, timeout=45) as stream:
             data = stream.read(max_bytes + 1)
+    if not cached and normalize is not None and 0 < len(data) <= max_bytes:
+        data = normalize(data)
     if not 0 < len(data) <= max_bytes or hashlib.sha256(data).hexdigest() != digest:
         raise ValueError(f"invalid pinned survey payload: {url}")
     if not path.is_file():
