@@ -27,6 +27,8 @@ from outshine.transport.bridge_truss import (
 )
 from outshine.transport.bridges import (
     DECK_EDGE_ALIGNMENT,
+    GUARD_INSET_M,
+    GUARD_POST_HALF_WIDTH_M,
     draw_pier,
     edge_girders,
     edge_guards,
@@ -834,7 +836,7 @@ def viaduct_columns(deck):
             yield position, column
 
 
-def _guard_openings(outline, deck, approaches):
+def _guard_openings(outline, deck, approaches, track_beds):
     edges = np.asarray(outline.exterior.coords)
     direction = deck.direction
     stations = edges @ direction
@@ -851,6 +853,20 @@ def _guard_openings(outline, deck, approaches):
         shapely.LineString(edges[i : i + 2])
         for i in np.flatnonzero(transverse & at_ends)
     ]
+    mouths = tuple(
+        shore.joins[-1] for shore in deck.shore_approaches if shore.crosses_deck
+    )
+    if mouths:
+        joined = shapely.union_all(mouths).buffer(5e-6)
+        resolved = shapely.length(shapely.intersection(ends, joined)) > 1e-5
+        ports = deck.lane_space if not deck.lane_space.is_empty else deck.pavement
+        carried = shapely.union_all([ports, track_beds, *mouths])
+        boundary = shapely.union_all(np.asarray(ends, dtype=object)[resolved])
+        clearance = GUARD_INSET_M + GUARD_POST_HALF_WIDTH_M
+        ends = [
+            *(end for end, fitted in zip(ends, resolved, strict=True) if not fitted),
+            carried.buffer(clearance).intersection(boundary),
+        ]
     return [
         *ends,
         *(a.mouth_edge for a in approaches),
@@ -979,7 +995,7 @@ def draw_viaduct(
             piece,
             deck,
             [
-                *_guard_openings(piece, deck, approaches),
+                *_guard_openings(piece, deck, approaches, track_beds),
                 *(a.mouth_edge for a in stairs),
             ],
             all_edges=True,

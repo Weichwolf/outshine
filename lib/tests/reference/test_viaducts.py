@@ -13,6 +13,7 @@ from outshine.transport.bridge_approaches import (
 )
 from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.bridge_truss import draw_double_deck_truss, draw_through_truss
+from outshine.transport.bridges import edge_guards
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
 from outshine.transport.rail_parameters import BALLAST_DEPTH
@@ -35,6 +36,7 @@ from outshine.transport.viaducts import (
     VEHICLE_CLEARANCE_M,
     Viaduct,
     _draw_shore,
+    _guard_openings,
     carried_clearance,
     draw_viaduct,
     local_viaducts,
@@ -46,6 +48,33 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_fitted_viaduct_end_guards_unused_edge_and_keeps_road_and_rail_open(self):
+        outline = shapely.box(-20, -5, 20, 5)
+        road = shapely.box(-20, -3, 20, -2)
+        tracks = shapely.box(-20, -1.25, 20, 1.25)
+        mouth = shapely.LineString([(20, -3), (20, -2)])
+        deck = SimpleNamespace(
+            direction=np.array([1.0, 0.0]),
+            length=40.0,
+            lane_space=road,
+            shore_approaches=(SimpleNamespace(crosses_deck=True, joins=(mouth,)),),
+            height=lambda xy: np.full(len(xy), 4.0),
+        )
+        meshes = Meshes()
+        edge_guards(
+            meshes,
+            outline,
+            deck,
+            _guard_openings(outline, deck, (), tracks),
+            all_edges=True,
+            join_corners=True,
+        )
+        guard = indexed_surface_elevations(meshes["bridge metal"])
+        points = np.array([[19.92, 3], [19.92, -2.5], [19.92, 0], [-19.92, 3]])
+        actual = guard(points)
+        self.assertAlmostEqual(actual[0], 5.05)
+        self.assertTrue(np.isneginf(actual[1:]).all())
+
     def test_road_landing_extends_paving_and_preserves_the_adjacent_track(self):
         carried = shapely.LineString([(-80, 0), (0.15, 0)])
         ground = shapely.LineString([(0.15, 0), (40, 0)])
