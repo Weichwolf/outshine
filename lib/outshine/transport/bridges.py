@@ -39,6 +39,7 @@ from outshine.transport.bridge_lane_layout import (
 )
 from outshine.transport.bridge_truss import draw_open_truss
 from outshine.transport.bridgehead_recipe import BridgeheadRecipe
+from outshine.transport.deck_grades import section_deck_edge
 from outshine.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.transport.pavement_paint import draw_projected_paint
 from outshine.transport.road_grades import GRADE_LIMITS
@@ -119,28 +120,10 @@ def _slab_sections(polygon, span):
     return shapely.polygons(corners + span.origin)
 
 
-def _sectioned_ring(xy, span):
-    if span is None:
-        return xy
-    stations = (xy - span.origin) @ span.direction
-    breaks = span.deck_breaks()
-    points = []
-    for start, end, s0, s1 in zip(
-        xy[:-1], xy[1:], stations[:-1], stations[1:], strict=True
-    ):
-        points.append(start)
-        between = breaks[(breaks > min(s0, s1)) & (breaks < max(s0, s1))]
-        if len(between):
-            if s1 < s0:
-                between = between[::-1]
-            points.extend(start + (between - s0)[:, None] * ((end - start) / (s1 - s0)))
-    return np.asarray([*points, xy[-1]])
-
-
 def slab_walls(meshes, material, polygon, height, thickness, *, span=None):
     for part in shapely.get_parts(shapely.orient_polygons(polygon)):
         for ring in (part.exterior, *part.interiors):
-            xy = _sectioned_ring(np.asarray(ring.coords), span)
+            xy = section_deck_edge(np.asarray(ring.coords), span)
             top = np.column_stack((xy, height(xy)))
             count = len(xy)
             a = np.arange(count - 1)
@@ -375,7 +358,7 @@ def edge_guards(
         rails = (shapely.segmentize(rail, section_length) for rail in rails)
     if isinstance(span, WaterSpan) and span.crown is not None:
         rails = (
-            shapely.LineString(_sectioned_ring(np.asarray(rail.coords), span))
+            shapely.LineString(section_deck_edge(np.asarray(rail.coords), span))
             for rail in rails
         )
     height = span.height

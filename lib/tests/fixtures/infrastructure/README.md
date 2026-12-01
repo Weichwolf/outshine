@@ -296,9 +296,12 @@ box to the two mapped motorway axes and retain the two tracks below it.
 Carry the original single-lane operating-road width through its explicit
 source join and keep the road private. The second operating road enters a
 different tunnel directly from the main span. The approach ends at the
-mapped transitions to layer 4 and tunnel ways. The current deck height
-requires a separate grade fit before a connection to the mapped bores can
-be accepted.
+mapped transitions to layer 4 and tunnel ways. The two decks share a
+100 m eased grade transition near the Ma Wan seam and descend toward
+Lantau at up to 1.07%. The lower slab target is 52 m in the fixture datum.
+At both railway mouths the running bed is about 3 m above the terrain.
+The operating-road crossing constrains further lowering. Accept the tunnel
+connection after fitting the clearance and cover of the crossing together.
 [Lower road outside the approach](https://www.openstreetmap.org/way/226854604/history/24) ·
 [Lower road over the approach](https://www.openstreetmap.org/way/1466757759/history/5)
 

@@ -8,6 +8,7 @@ import shapely
 from shapely.affinity import affine_transform
 
 from outshine.geometry.mesh_members import rectangular_member
+from outshine.transport.deck_grades import section_deck_edge
 from outshine.transport.rail_parameters import BALLAST_WIDTH
 
 LOWER_CHORD_M = 0.28
@@ -35,7 +36,7 @@ def draw_box_sides(meshes, upper, lower, edges, material):
     for side in shapely.get_parts(shapely.line_merge(edges)):
         if side.geom_type != "LineString" or side.is_empty:
             continue
-        xy = np.asarray(side.coords)
+        xy = section_deck_edge(np.asarray(side.coords), upper.deck_grade)
         rim = np.column_stack((xy, upper.soffit(xy)))
         sole = np.column_stack((xy, lower.height(xy)))
         a = np.arange(len(xy) - 1)

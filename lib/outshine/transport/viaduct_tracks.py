@@ -10,11 +10,13 @@ from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.ground_surface import route_area
 
 from .bridges import slab
+from .deck_grades import section_deck_edge
 from .rail_hardware import (
     RAIL_SECTION_HEIGHT,
     RailRecipe,
     bake_rail_sleepers,
     build_planar_rail_hardware,
+    build_rail_hardware,
     rail_foot_reach,
     rail_recipe_from_tags,
 )
@@ -88,13 +90,14 @@ def viaduct_tracks(footprint, layer, direction, upper, courses=None):
     return tuple(accepted)
 
 
-def _seated_ends(stations, shape, recipe, gradient):
+def _seated_ends(stations, shape, recipe, deck):
     adjusted = stations.copy()
     reach = rail_foot_reach(recipe.gauge_m)
-    normal = np.r_[-gradient, 1.0]
-    normal /= np.linalg.norm(normal)
-    rail_top = normal[:2] * (recipe.sleeper_height_m + RAIL_SECTION_HEIGHT)
     for end, other in ((0, 1), (-1, -2)):
+        gradient = deck.surface_gradient(stations[end])
+        normal = np.r_[-gradient, 1.0]
+        normal /= np.linalg.norm(normal)
+        rail_top = normal[:2] * (recipe.sleeper_height_m + RAIL_SECTION_HEIGHT)
         vector = stations[other] - stations[end]
         length = np.linalg.norm(vector)
         if length <= 1e-7:
@@ -115,9 +118,12 @@ def _seated_ends(stations, shape, recipe, gradient):
 
 
 def _hardware_on_bed(stations, deck, recipe, clip, bed):
-    xy = stations[0] + np.array([[0, 0], [1, 0], [0, 1]])
-    plane = np.c_[xy, deck.height(xy) + BALLAST_DEPTH]
-    hardware, _ = build_planar_rail_hardware(stations, plane, recipe)
+    if deck.deck_grade is None:
+        xy = stations[0] + np.array([[0, 0], [1, 0], [0, 1]])
+        plane = np.c_[xy, deck.height(xy) + BALLAST_DEPTH]
+        hardware, _ = build_planar_rail_hardware(stations, plane, recipe)
+    else:
+        hardware, _ = build_rail_hardware(stations, 0.0, recipe)
     if hardware is None:
         return None
     local = shapely.intersection(np.asarray(hardware.footprints, dtype=object), clip)
@@ -136,11 +142,11 @@ def _track_parts(track, deck, clip, occupied):
         bed = route_area(axis, BALLAST_WIDTH).intersection(shape).difference(occupied)
         if bed.is_empty:
             continue
-        stations = np.asarray(axis.coords)
+        stations = section_deck_edge(np.asarray(axis.coords), deck.deck_grade)
         allowed = bed.buffer(4e-6)
         hardware = _hardware_on_bed(stations, deck, track.recipe, clip, allowed)
         if hardware is None:
-            seated = _seated_ends(stations, allowed, track.recipe, deck.gradient)
+            seated = _seated_ends(stations, allowed, track.recipe, deck)
             if seated is not None and not np.array_equal(seated, stations):
                 hardware = _hardware_on_bed(seated, deck, track.recipe, clip, allowed)
         if hardware is not None:
@@ -172,13 +178,18 @@ def draw_viaduct_tracks(meshes, deck, occupied, extent, landings=()):
                 polygon,
                 lambda xy: deck.height(xy) + BALLAST_DEPTH,
                 BALLAST_DEPTH,
+                span=deck.deck_grade,
             )
     for _, hardware in products:
         for material, mesh in (
             ("rail head", hardware.rails),
             ("rail sleeper", bake_rail_sleepers(hardware.sleeper_transforms)),
         ):
-            vertices, faces = crop_triangles(mesh.vertices, mesh.triangles, clip.bounds)
+            points = mesh.vertices
+            if deck.deck_grade is not None:
+                points = points.copy()
+                points[:, 2] += deck.height(points[:, :2]) + BALLAST_DEPTH
+            vertices, faces = crop_triangles(points, mesh.triangles, clip.bounds)
             if len(faces):
                 meshes.add(material, vertices, faces)
     return beds

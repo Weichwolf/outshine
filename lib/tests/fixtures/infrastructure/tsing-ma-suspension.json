@@ -35,6 +35,12 @@
       "tower_width_m": 6,
       "minimum_deck_underside_elevation_m": 62,
       "paint_origin_lon_lat": [114.06065241, 22.34728423],
+      "deck_grade": {
+        "start_lon_lat": [114.06296254, 22.34804107],
+        "end_lon_lat_elevation_m": [114.051946, 22.341858, 52.0],
+        "transition_m": 100,
+        "minimum_soffit_elevation_m": 45.0
+      },
       "connected_decks": [
         {
           "osm_way_id": 635348629,
@@ -78,6 +84,7 @@
         "https://www.openstreetmap.org/way/636356919/history/7",
         "https://www.hyd.gov.hk/en/information_corner/hyd_factsheets/doc/e_Tsing_Ma_Bridge.pdf",
         "https://www.hyd.gov.hk/en/information_corner/hyd_factsheets/doc/e_Kap_Shui_Mun_Bridge.pdf",
+        "https://www.mardep.gov.hk/en/public-services/port-services/KapShuiMun/index.html",
         "https://www.mardep.gov.hk/filemanager/en/share/aboutus/pdf/pac/pac_m101215.pdf"
       ]
     }
@@ -87,6 +94,6 @@
     "inferred": "Align the spans to the center of the full OSM outline. Apply the reported physical clearance at the local reference sea level, without a tidal correction. Saddle and anchorage elevations, sag, cable spacing and tower width approximate the reference elevation within the local terrain datum. Use two hanger stations per typical deck segment.",
     "western_approach": "The Ma Wan Viaduct is 503 m long with six concrete spans. Keep the two traffic levels at the modeled suspension-deck elevations. Approximate five intermediate pier positions from the outline and move their bases clear of lower roads and buildings. The Kap Shui Mun outline is mapped at layer 3; its carried road and rail routes continue at layers 3 and 2. Use the shared geometric deck plane through the mapped seam.",
     "cable_stays": "The Highways Department documents 160/430/160 m spans excluding the 70 m Lantau approach, 150 m towers, 8.7 m main-span fabrication units and 176 stays. Scale those spans to the mapped 753.69 m outline. The axis joins the midpoints of its mapped ends. Infer 22 stays per side and fan direction, tower top relative to an approximate sea-level datum, leg sections, brackets and cable radii. Concrete side spans and the steel main-span web follow the published construction materials. The foundations use inferred bed elevations.",
-    "deck_controls": "Interpolate a shared plane through the easternmost sampled ferry section and the eastern rail contact. The ferry point allows 62 m under a 1 m slab plus 0.15 m allowance. At the rail contact the 0.18 m ballast brings the running-bed surface to 61.0 m. The fit estimates the deck grade from these two independent geometric constraints."
+    "deck_controls": "Interpolate a shared base plane through the eastern ferry section and east rail contact. Its 62 m ferry clearance applies to Tsing Ma. West of the Ma Wan seam ease over 100 m into a straight 1.07 percent descent. The 52 m western lower-deck target retains clearance to the crossing service roads. The 45 m western navigation floor is a modelling assumption with margin above the Marine Department's 35 m crane/boom threshold. The current terrain and the service-road clearances prevent lowering the deck directly into either rail bore."
   }
 }
