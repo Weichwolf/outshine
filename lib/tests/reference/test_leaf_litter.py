@@ -6,10 +6,37 @@ import numpy as np
 import shapely
 from outshine.materials.ground_detail import DETAIL_TINTS, SURFACE_DETAIL, ground_detail
 from outshine.materials.leaf_litter import WOODLAND_RELIEF, WOODLAND_RELIEF_SPAN_M
+from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.woodland_floor import woodland_floor_relief
 from outshine.vegetation.understory import woodland_low_cover
 
 
 class LeafLitterTest(unittest.TestCase):
+    def test_organic_relief_keeps_the_fitted_edge_and_is_fixed_during_a_walk(self):
+        xy = np.array([[-32.0, 0], [32.0, 0], [32.0, 32], [-32.0, 32]])
+        vertices = np.column_stack((xy, xy @ [0.02, -0.08]))
+        mesh = (vertices, np.array([[0, 1, 2], [0, 2, 3]]))
+        source = SimpleNamespace(
+            lon=172.85, lat=-41.8, metres=np.array([83000.0, 111000.0])
+        )
+        first = woodland_floor_relief(mesh, source, np.array([0.0, 2.0]), 2083)
+        later = woodland_floor_relief(mesh, source, np.array([6.0, 2.0]), 2083)
+        before, after, moved = (
+            indexed_surface_elevations(surface) for surface in (mesh, first, later)
+        )
+        east = np.linspace(-8, 10, 35)
+        edge = np.column_stack((east, np.full_like(east, 0.05)))
+        np.testing.assert_allclose(after(edge), before(edge), atol=1e-6)
+        bare = np.column_stack((east, np.full_like(east, -0.03)))
+        self.assertTrue(np.all(np.isneginf(after(bare))))
+
+        grid = np.stack(np.meshgrid(east, np.linspace(2, 8, 19)), axis=-1)
+        points = grid.reshape(-1, 2)
+        delta = after(points) - before(points)
+        self.assertGreater(np.ptp(delta), 0.045)
+        self.assertLess(np.max(np.abs(delta)), 0.0721)
+        np.testing.assert_allclose(after(points), moved(points), atol=2e-6)
+
     def test_humus_keeps_metre_scale_height_under_filtered_leaf_litter(self):
         height = ground_detail(WOODLAND_RELIEF)[..., 0]
         expected_range = np.percentile(height, (10, 90))

@@ -128,6 +128,10 @@ from outshine.terrain.volcanic import (
     volcanic_near,
     volcanic_weights,
 )
+from outshine.terrain.woodland_floor import (
+    TEMPERATE_BROADLEAF_BIOME,
+    woodland_floor_relief,
+)
 from outshine.transport.bridge_approach import APPROACH_SEARCH, bridge_approaches
 from outshine.transport.bridges import plan_water_crossings
 from outshine.transport.viaducts import local_viaducts
@@ -897,6 +901,16 @@ class ReferenceScene:
             substrate_breaks=substrate_breaks,
             woodland_prior=self.woodland_prior,
         )
+        if (
+            sample is not None
+            and sample.biome_id == TEMPERATE_BROADLEAF_BIOME
+            and self.birch_atlas is None
+            and self.mangrove_atlas is None
+            and "forest floor" in self.local
+        ):
+            self.local["forest floor"] = woodland_floor_relief(
+                self.local["forest floor"], self.source, np.asarray(xy), self.canopy_seed
+            )
         replaced = {
             network.outline
             for network in self.local.bridge_networks
