@@ -240,6 +240,8 @@ Add `--vegetation-walks` to render keyframes at the midpoint and end of each
 available pinned walk. The driver also renders the start if it differs from
 the origin camera. The route follows the solved path mesh and the keyframes
 reuse the same scene coordinates, inputs and camera orientation.
+Walk frames also keep the original camera's natural terrain relief window
+so its fade and tessellation stay fixed as the eye moves.
 
 For one pinned site or holdout, repeat `--vegetation-walk-sample N` to
 render only the selected stations in walking order. Station 0 is the

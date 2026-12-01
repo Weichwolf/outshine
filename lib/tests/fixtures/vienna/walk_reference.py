@@ -94,6 +94,18 @@ def plan_walk(world, config, profile):
     )
 
 
+def walk_view(view, suffix, xy):
+    """Move the eye while retaining the source camera's terrain relief window."""
+    return view | {
+        "id": f"{view['id']}-Walk{suffix}",
+        "offset_east_north_m": list(xy),
+        "terrain_relief_origin_east_north_m": view.get(
+            "terrain_relief_origin_east_north_m",
+            view.get("offset_east_north_m", [0.0, 0.0]),
+        ),
+    }
+
+
 def walk_keyframes(view, config, profile):
     """Sample the solved route using the capture's original coordinate frame."""
     world = prepare_view(view, config)
@@ -102,10 +114,7 @@ def walk_keyframes(view, config, profile):
         point = route.interpolate(fraction, normalized=True).coords[0]
         if suffix == "Start" and np.allclose(point, world.eye[:2], rtol=0, atol=0.001):
             continue
-        yield view | {
-            "id": f"{view['id']}-Walk{suffix}",
-            "offset_east_north_m": list(point),
-        }
+        yield walk_view(view, suffix, point)
 
 
 def walk_samples(view, config, profile, stations):
@@ -116,7 +125,4 @@ def walk_samples(view, config, profile, stations):
     if indices and (indices[0] < 0 or indices[-1] >= len(eyes)):
         raise ValueError(f"{view['id']}: walk sample must be between 0 and {len(eyes) - 1}")
     for index in indices:
-        yield view | {
-            "id": f"{view['id']}-Walk{index:04d}",
-            "offset_east_north_m": eyes[index, :2].tolist(),
-        }
+        yield walk_view(view, f"{index:04d}", eyes[index, :2].tolist())

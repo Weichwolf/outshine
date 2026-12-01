@@ -670,26 +670,32 @@ class SceneView:
         )
         if self.sand_area is not None and self.sand is not None and self.sand.erosion:
             self.refine_sand_scarp(domain)
-        self.refine_peninsula_sandstone(atlas, np.asarray(xy))
+        relief_anchor = anchor
+        if (relief_origin := place.get("terrain_relief_origin_east_north_m")) is not None:
+            relief_anchor = locate_camera(
+                place | {"offset_east_north_m": relief_origin},
+                config["eye_height_m"], self.source, self.water_plan,
+            )
+        relief_centre = np.asarray(relief_anchor.xy)
+        self.refine_peninsula_sandstone(atlas, relief_centre)
         altitude_m = None
         if config.get("natural_terrain_relief", True):
             support_z = (
-                anchor.water[0]
-                if anchor.water is not None
-                else self.source.height(np.asarray([xy]))[0]
+                relief_anchor.water[0]
+                if relief_anchor.water is not None
+                else self.source.height(relief_centre[None])[0]
             )
-            altitude_m = max(0.0, anchor.provisional_height - support_z)
-            centre = np.asarray(xy)
+            altitude_m = max(0.0, relief_anchor.provisional_height - support_z)
             beach = self.beach_relief_area()
-            self.refine_dry_terrain(atlas, centre, altitude_m, beach)
-            self.refine_beach_terrain(centre, altitude_m, beach)
+            self.refine_dry_terrain(atlas, relief_centre, altitude_m, beach)
+            self.refine_beach_terrain(relief_centre, altitude_m, beach)
         has_verge_rock = any(
             trail.verge_rock == VOLCANIC_VERGE for trail in self.rocky_trails
         )
         if not has_verge_rock:
-            self.refine_woodland_floor(atlas, np.asarray(xy), altitude_m=altitude_m)
+            self.refine_woodland_floor(atlas, relief_centre, altitude_m=altitude_m)
             if altitude_m is not None:
-                self.refine_conifer_terrain(atlas, np.asarray(xy), altitude_m)
+                self.refine_conifer_terrain(atlas, relief_centre, altitude_m)
         self.stone_treads = trail_treads(
             self.local, np.asarray(xy), self.rocky_trails, self.canopy_seed,
         )
@@ -851,7 +857,7 @@ class SceneView:
                 else occupied.union(self.verge_stones.footprints)
             )
         if has_verge_rock:
-            self.refine_woodland_floor(atlas, np.asarray(xy), exclusion=occupied)
+            self.refine_woodland_floor(atlas, relief_centre, exclusion=occupied)
         self.plant_exclusion = occupied
         self.open_cover = (
             RegionalOpenCover(atlas, self.source, utc, exclusion=self.plant_exclusion)
