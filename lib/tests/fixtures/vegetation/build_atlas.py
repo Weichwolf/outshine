@@ -98,6 +98,17 @@ TDWG = {
     "license": "TDWG metadata specifies no use constraints. Original boundaries © 1992–1997 ESRI, GMi, used with permission.",
     "sha256": "c172bcf6aba20e19477adc60aebf0023068f0175dca8480f0760b090dcf64840",
 }
+BC_BOTANICAL_BOUNDARY = "bc_botanical_boundary"
+STATCAN_PROVINCES = {
+    "url": "https://data.source.coop/dataforcanada/d4c-datapkg-statistical/archive/statcan/boundaries/2021/lpr_000b21a_e.zip",
+    "reference_url": "https://www150.statcan.gc.ca/n1/pub/92-160-g/92-160-g2021002-eng.htm",
+    "release": "2021 Census, cartographic provincial boundaries, PRUID 59",
+    "attribution": "Statistics Canada",
+    "license": "Open Government Licence - Canada",
+    "sha256": "d28bbb15d7b49e3d1828755a5f1b4ebcee699ad70efe8b0f1b902d29ebffd20b",
+    "use": "Fill unassigned WGSRPD cells on mapped land in British Columbia (BRC)",
+}
+BRITISH_COLUMBIA_EXTENT = box(-140, 48, -114, 60.01)
 WORLDCOVER = {
     "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/",
     "release": "2021 v200",
@@ -764,6 +775,45 @@ def polygon_layer(features, bounds):
         transform=from_bounds(*bounds, TILE_CELLS, TILE_CELLS),
         dtype="uint16",
     )
+
+
+def british_columbia_boundary_windows(cache, keys, fetch, code, wgsrpd):
+    windows = {key: box(*tile_bounds(key)) for key in keys}
+    shapely.prepare(wgsrpd)
+    windows = {
+        key: window
+        for key, window in windows.items()
+        if BRITISH_COLUMBIA_EXTENT.intersects(window) and not wgsrpd.covers(window)
+    }
+    if not windows:
+        return {}
+    archive = pinned_source(cache, "lpr_000b21a_e.zip", STATCAN_PROVINCES, fetch)
+    with shapefile.Reader(str(archive), encoding="latin-1") as reader:
+        row = next(
+            row for row in reader.iterRecords(fields=["PRUID"]) if row["PRUID"] == "59"
+        )
+        province = shape(reader.shape(row.oid).__geo_interface__)
+
+    def geographic(coords):
+        x, y = transform("EPSG:3347", "EPSG:4326", coords[:, 0], coords[:, 1])
+        return np.column_stack((x, y))
+
+    parts = shapely.get_parts(shapely.transform(province, geographic))
+    index = shapely.STRtree(parts)
+    return {
+        key: [
+            (shapely.make_valid(shapely.clip_by_rect(parts[i], *window.bounds)), code)
+            for i in index.query(window)
+        ]
+        for key, window in windows.items()
+    }
+
+
+def fill_botanical_land(botanical, cover, boundary, bounds):
+    supplement = polygon_layer(boundary, bounds)
+    fill = (botanical == 0) & (supplement != 0) & ~np.isin(cover, (0, 70, 80))
+    botanical[fill] = supplement[fill]
+    return bool(fill.any())
 
 
 def chile_communities(cache, keys, fetch):
@@ -2079,6 +2129,7 @@ def build_tile(
     geology,
     vrt_layers=SOIL_LAYERS,
     worldcover_index=None,
+    botanical_boundary=(),
 ):
     name = tile_name(key)
     bounds = tile_bounds(key)
@@ -2097,6 +2148,10 @@ def build_tile(
         "botanical": polygon_layer(botanical_polygons, bounds),
     }
     flags = {}
+    if botanical_boundary and fill_botanical_land(
+        layers["botanical"], cover, botanical_boundary, bounds
+    ):
+        flags["botanical_boundary"] = BC_BOTANICAL_BOUNDARY
     for layer, field, shapes in (
         ("community", "potential_community", communities),
         ("observation", "observed_vegetation", observations),
@@ -2194,6 +2249,14 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
         )
         for row in features
     ]
+    bc_code = indices["BRC"]
+    bc_boundary = british_columbia_boundary_windows(
+        cache,
+        keys,
+        fetch,
+        bc_code,
+        next(polygon for code, polygon in botanical if code == bc_code),
+    )
     community_codes, communities, regional_sources = chile_communities(
         cache, keys, fetch
     )
@@ -2362,6 +2425,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
                     geology,
                     pinned_vrt_layers(pinned, key),
                     worldcover_index,
+                    botanical_boundary=bc_boundary.get(key, ()),
                 ),
                 keys,
             )
@@ -2375,6 +2439,11 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
             "soil": SOILGRID,
             "species": dict(load_species_catalog().document["source"])
             | {"catalog_sha256": species_catalog_digest()},
+            **(
+                {BC_BOTANICAL_BOUNDARY: STATCAN_PROVINCES}
+                if any("botanical_boundary" in tile for tile in tiles.values())
+                else {}
+            ),
             **regional_sources,
             **observation_sources,
             **geology_sources,

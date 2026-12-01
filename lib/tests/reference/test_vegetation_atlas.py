@@ -37,7 +37,9 @@ from rasterio.errors import RasterioIOError
 from shapely.geometry import LineString, Point, box
 
 from lib.tests.fixtures.vegetation.build_atlas import (
+    british_columbia_boundary_windows,
     covering_keys,
+    fill_botanical_land,
     mungo_pct_observations,
     ontario_peatland_observations,
     wadi_surfaces,
@@ -46,6 +48,30 @@ from lib.tests.fixtures.vegetation.build_atlas import (
 
 
 class VegetationAtlasTest(unittest.TestCase):
+    def test_bc_boundary_fills_unassigned_mapped_land_only(self):
+        botanical = np.zeros((TILE_CELLS, TILE_CELLS), dtype="<u2")
+        botanical[0, 1] = 9
+        cover = np.full(botanical.shape, 10, dtype="u1")
+        cover[0, 2:5] = (80, 0, 70)
+        bounds = (-124, 49, -123, 50)
+        boundary = ((box(-124, 49, -123.5, 50), 5),)
+
+        self.assertTrue(fill_botanical_land(botanical, cover, boundary, bounds))
+        np.testing.assert_array_equal(botanical[0, :5], (5, 9, 0, 0, 0))
+        self.assertEqual(botanical[0, -1], 0)
+        self.assertFalse(fill_botanical_land(botanical, cover, boundary, bounds))
+
+    def test_bc_source_is_skipped_for_covered_and_distant_windows(self):
+        keys = covering_keys(((49.3, -123.0), (30.3, 135.7)), padding=0)
+        with patch("lib.tests.fixtures.vegetation.build_atlas.pinned_source") as source:
+            self.assertEqual(
+                british_columbia_boundary_windows(
+                    Path("unused"), keys, False, 5, box(-124, 49, -122, 50)
+                ),
+                {},
+            )
+            source.assert_not_called()
+
     def test_ontario_peatland_preserves_fen_and_swamp_classes(self):
         keys = covering_keys(((45.5873896, -78.3703606),))
         records, polygons, sources = ontario_peatland_observations(keys, 4)

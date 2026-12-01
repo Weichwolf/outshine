@@ -91,6 +91,8 @@ Code, surface assets and training datasets follow separate decisions.
 - **Vegetationsatlas und natürliche Böden**. RESOLVE-Ökoregionen geben den
   regionalen Rahmen. ESA WorldCover liefert die lokale Landbedeckung. WGSRPD
   verbindet einen Ort mit regionalen Vorkommenskandidaten aus dem WCVP.
+  Die kartografische Provinzgrenze von Statistics Canada ergänzt fehlende
+  WGSRPD-Zuordnungen auf kartiertem Land in British Columbia.
   SoilGrids liefert grobe Hinweise auf das mineralische Substrat und organischen
   Kohlenstoff. Der ESA-Kachelindex kennzeichnet Gebiete ohne WorldCover-Evidenz,
   darunter Lord Howe Island. Zusammenhängende Baumdeckungszellen der Klasse 10
@@ -101,6 +103,7 @@ Code, surface assets and training datasets follow separate decisions.
   [WorldCover-Produkthandbuch, S. 15](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=15) ·
   [ESA-Kachelindex 2021](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/esa_worldcover_grid.geojson) ·
   [WGSRPD](https://github.com/tdwg/wgsrpd) ·
+  [Statistics Canada Provinzgrenzen 2021](https://www150.statcan.gc.ca/n1/pub/92-160-g/92-160-g2021002-eng.htm) ·
   [WCVP](https://powo.science.kew.org/about-wcvp) ·
   [SoilGrids](https://docs.isric.org/globaldata/soilgrids/)
 
