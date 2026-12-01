@@ -192,6 +192,7 @@ DETAIL_SCALES = {
     LIMESTONE_GLADES: (2.32, 17.8, 0.022),
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
     PENINSULA_SANDSTONE_DETAIL: (7.43, 42.9, 0.102),
+    QUARTZ_TREAD: (0.71, 4.85, 0.026),
     SERRA_SANDSTONE_DETAIL: (4.73, 47.2, 0.058),
     WADI_SANDSTONE_DETAIL: (31.3, 367.1, 0.210),
     PARACAS_AMBO_DETAIL: (22.7, 147.1, 0.17),
@@ -337,7 +338,7 @@ SURFACE_DETAIL = {
     PARACAS_YUMAQUE_DETAIL: PARACAS_YUMAQUE_DETAIL,
     WADI_REGOLITH: "soil",
     SANDSTONE_BLOCK: FRACTURED_SANDSTONE_DETAIL,
-    QUARTZ_TREAD: PENINSULA_SANDSTONE_DETAIL,
+    QUARTZ_TREAD: QUARTZ_TREAD,
     PENINSULA_SANDSTONE_DETAIL: PENINSULA_SANDSTONE_DETAIL,
     KORBOUS_SANDSTONE_BLOCK: KORBOUS_FRACTURE_DETAIL,
     WADI_SANDSTONE_BLOCK: WADI_FRACTURE_DETAIL,
@@ -1069,6 +1070,7 @@ def ground_detail(name):
         cupressoides.BARK,
         CRUST_COVER,
         PENINSULA_SANDSTONE_DETAIL,
+        QUARTZ_TREAD,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1303,6 +1305,14 @@ def ground_detail(name):
         stain = np.clip(0.72 * patches + 0.30 * noise(rng, (26, 55)) - 0.38, 0, 1)
         tint = 1.05 * tint - 0.17 * stain
         height += 0.006 * noise(rng, (4.5, 24))
+    elif name == QUARTZ_TREAD:
+        ridges = np.tanh(0.60 * noise(rng, (10, 4.8)) + 0.45 * noise(rng, 21))
+        quartz = np.clip(0.67 * grain + 0.33 * fine - 0.60, 0, 1.3)
+        stain = np.tanh(0.75 * patches + 0.35 * noise(rng, 14))
+        tint = 0.98 + 0.095 * ridges + 0.20 * quartz + 0.19 * stain
+        roughness = 0.91 - 0.038 * quartz + 0.035 * ridges
+        height = 0.0022 * ridges + 0.0011 * quartz + 0.0005 * fine
+        macro = 0.50 + 0.18 * stain
     elif name == SERRA_SANDSTONE_DETAIL:
         tint, roughness, height, macro = serra_sandstone(rng, fine, grain)
     elif name == WADI_SANDSTONE_DETAIL:
