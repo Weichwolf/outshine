@@ -466,8 +466,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Sand und Feinsediment. Die datierten Aufnahmen zeigen die lückige
   Vegetation auf der Lunette und den Übergang der unversiegelten Straße
   zum trockenen Beckenboden. In Outshine belegen sie den Zustand des
-  zeitweise wasserführenden Beckens an den Vergleichstagen.
+  zeitweise wasserführenden Beckens an den Vergleichstagen. Das
+  photogrammetrische Höhenmodell von NSW Spatial Services liefert die
+  großräumige Form der Lunette am Aussichtspunkt. Die Erosionsrinnen im
+  Gehmaßstab liegen unter der Auflösung des 5-m-Rasters. Outshine
+  verwendet die kartierte Sandfläche für die Materialauswahl und
+  lässt Sediment und Boden entlang ihres Rands ineinander übergehen.
   [NSW National Parks](https://www.nationalparks.nsw.gov.au/get-inspired/stories/mungo-national-park-the-land-frozen-in-time) ·
+  [NSW Spatial Services, 5-m-Höhenmodell](https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_5M_Elevation/ImageServer) ·
   [Lunette, 2013](https://commons.wikimedia.org/wiki/File:MungoNationalParkWallsOfChina.jpg) ·
   [Walls Road, 2025](https://commons.wikimedia.org/wiki/File:Walls_Road_(Lake_Mungo_Scenic_Drive)_@_Mungo_National_Park_2025-02-16_11-41-09.jpg)
 

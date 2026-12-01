@@ -3716,7 +3716,7 @@
       "longitude": 143.127111,
       "partition": "development",
       "capture": "development/mungo.json",
-      "views": ["Mungo-Lunette", "Mungo-WallsRoad", "Mungo-WallsRoad-Shoulder"],
+      "views": ["Mungo-Lunette", "Mungo-WallsRoad", "Mungo-Lunette-Scarp", "Mungo-WallsRoad-Shoulder"],
       "reference_photos": [
         {
           "date": "2013-10-02",
@@ -3742,16 +3742,18 @@
       "habitat_references": [
         "https://www.nationalparks.nsw.gov.au/visit-a-park/parks/mungo-national-park/learn-more",
         "https://www.nationalparks.nsw.gov.au/get-inspired/stories/mungo-national-park-the-land-frozen-in-time",
-        "https://www.nationalparks.nsw.gov.au/things-to-do/lookouts/walls-of-china-viewing-platform"
+        "https://www.nationalparks.nsw.gov.au/things-to-do/lookouts/walls-of-china-viewing-platform",
+        "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_5M_Elevation/ImageServer"
       ],
       "checks": [
         "Keep the mapped intermittent basin dry for the observed comparison dates and preserve the fitted unsealed route on its exposed floor.",
-        "Check broad sediment bands, erosion relief and natural gaps between sparse low shrubs at the lunette.",
+        "Check broad sediment bands, erosion relief and natural gaps between sparse low shrubs at the lunette. Compare the diffuse sediment transition at the mapped sand edge.",
         "Compare the loose material and vegetation across the fitted road shoulder with the oblique photo and a downward view."
       ],
       "evidence_gaps": [
         "The photographs establish a dry state on both comparison dates. OpenFreeMap lake 183253235 is marked intermittent. The dry setting concerns this source feature for these captures.",
-        "The lunette camera uses the geotag and an inferred bearing. The road camera is snapped to the mapped road centre. A surveyed erosion surface, plant counts, and airborne dust inputs are unavailable."
+        "The lunette camera uses the geotag and an inferred bearing. The north-east comparison uses the same station and looks across the rougher face of the mapped ridge. The road camera is snapped to the mapped road centre.",
+        "The NSW photogrammetric DEM records the broad shape of the lunette at 5 m post spacing in the service grid. It does not resolve individual narrow gullies or establish their state on the photo date. Plant counts and airborne dust inputs are unavailable."
       ]
     },
     {

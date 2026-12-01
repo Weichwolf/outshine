@@ -7,6 +7,19 @@
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "mungo-sources.json",
   "dry_intermittent_ids": [183253235],
+  "terrain_detail_raster": {
+    "zoom": 16,
+    "feather_m": 52,
+    "elevation": {
+      "url": "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_5M_Elevation/ImageServer/exportImage?bbox=15932503.2030%2C-3994599.9388%2C15933503.2030%2C-3993699.9388&bboxSR=3857&imageSR=3857&size=200%2C180&format=tiff&pixelType=F32&interpolation=RSP_NearestNeighbor&f=image",
+      "sha256": "67fbc42ca9b402c033e8509b457a8150d79f3f9c92a155025e94e90f62057ae1",
+      "crs": 3857,
+      "window": [0, 0, 200, 180],
+      "transform": [5.0, 0.0, 15932503.203, 0.0, -5.0, -3993699.9388],
+      "vertical_datum": "orthometric",
+      "download": true
+    }
+  },
   "places": [
     {
       "id": "Mungo-Lunette",
@@ -28,6 +41,13 @@
     }
   ],
   "comparison_views": [
+    {
+      "id": "Mungo-Lunette-Scarp",
+      "origin": "Mungo-Lunette",
+      "heading_deg": 64,
+      "pitch_deg": -2,
+      "vertical_fov_deg": 28
+    },
     {
       "id": "Mungo-WallsRoad-Shoulder",
       "origin": "Mungo-WallsRoad",

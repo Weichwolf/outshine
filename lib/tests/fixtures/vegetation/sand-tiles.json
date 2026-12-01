@@ -20,5 +20,18 @@
       "https://www.tiakitamakimakaurau.nz/discover-tamaki-makaurau/learn-about-your-area/bfa-karekare-dunes/",
       "https://commons.wikimedia.org/wiki/File:Karekare_Beach_in_2010.jpg"
     ]
+  },
+  {
+    "profile": "mungo-lunette",
+    "tiles": [[14, 14705, 9824], [14, 14705, 9825], [14, 14706, 9824], [14, 14706, 9825]],
+    "landcover_ids": [1873797002],
+    "provenance": [
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/14705/9824.pbf",
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/14705/9825.pbf",
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/14706/9824.pbf",
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/14706/9825.pbf",
+      "https://www.nationalparks.nsw.gov.au/get-inspired/stories/mungo-national-park-the-land-frozen-in-time",
+      "https://commons.wikimedia.org/wiki/File:MungoNationalParkWallsOfChina.jpg"
+    ]
   }
 ]

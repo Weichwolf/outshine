@@ -99,6 +99,12 @@ SAND_PROFILES = {
         transition_m=54.0,
         margin_ground=WADI_REGOLITH,
     ),
+    "mungo-lunette": SandProfile(
+        "Mungo lunette sand",
+        "Mungo lunette tread",
+        (0.52, 0.414, 0.298),
+        transition_m=32.0,
+    ),
 }
 ECOREGION_SAND = {103: "namib-dune", 485: "restinga-dune"}
 SAND_BED_MATERIALS = {

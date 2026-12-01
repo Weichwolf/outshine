@@ -1,4 +1,6 @@
-"""Read content-addressed native windows from remotely tiled rasters."""
+"""Read content-addressed native windows from tiled rasters and bounded exports."""
+
+from urllib.request import Request, urlopen
 
 import numpy as np
 
@@ -22,22 +24,36 @@ def pinned_raster_window(recipe, cache):
     crs = rasterio.crs.CRS.from_epsg(recipe["crs"])
     size = 4 * width * height
 
+    def read_window(raster, url):
+        if (
+            raster.crs != crs
+            or raster.window_transform(window) != transform
+            or col + width > raster.width
+            or row + height > raster.height
+        ):
+            raise ValueError(f"pinned raster grid changed: {url}")
+        values = raster.read(1, window=window, masked=True)
+        return values.astype("<f4").filled(np.nan).tobytes()
+
     def extract(url):
+        if recipe.get("download", False):
+            request = Request(
+                url, headers={"User-Agent": "Outshine reference renderer/1.0"}
+            )
+            limit = 4 * 1024**2
+            with urlopen(request, timeout=45) as response:
+                data = response.read(limit + 1)
+            if not 0 < len(data) <= limit:
+                raise ValueError(f"invalid raster download size: {url}")
+            with rasterio.MemoryFile(data) as memory, memory.open() as raster:
+                return read_window(raster, url)
         with (
             rasterio.Env(
                 GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_TIMEOUT="20"
             ),
             rasterio.open(f"/vsicurl/{url}") as raster,
         ):
-            if (
-                raster.crs != crs
-                or raster.window_transform(window) != transform
-                or col + width > raster.width
-                or row + height > raster.height
-            ):
-                raise ValueError(f"pinned raster grid changed: {url}")
-            values = raster.read(1, window=window, masked=True)
-            return values.astype("<f4").filled(np.nan).tobytes()
+            return read_window(raster, url)
 
     data = pinned_snapshot(recipe, cache, max_bytes=size, extract=extract)
     if len(data) != size:
