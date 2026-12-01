@@ -314,7 +314,13 @@ hillside in one lane. Its covered section starts about 98 m along the modeled
 route. The receiving road stays above the separate rail lining. The reversible
 operating road uses one shared descending pavement and separate inbound and
 outbound bores. The gallery and ramp limits apply to their respective sections.
-The steep terrain at the motorway landing still needs a receiving-road fit.
+At a 350 m radius, refit the receiving terrain while holding nearby routes
+and crossings fixed. At 0.125 m sample spacing along the emitted centerline,
+the 31.10 m continuation drops from 9.19% to 6.83% peak grade. The 84.58 m
+continuation still reaches 8.79% where it shares terrain with other roads.
+The 7% limit is the motorway recipe target. Full-width acceptance of the
+landings is still open. Cut the emitted terrain where it rises through
+the fitted asphalt. Review the cut from both driving views and the side.
 [Lower road outside the approach](https://www.openstreetmap.org/way/226854604/history/24) ·
 [Lower road over the approach](https://www.openstreetmap.org/way/1466757759/history/5)
 

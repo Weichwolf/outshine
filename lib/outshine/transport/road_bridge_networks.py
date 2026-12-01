@@ -16,6 +16,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import (
+    at_grade_width,
     carriageway_material,
     indexed_surface_elevations,
     route_area,
@@ -36,7 +37,7 @@ from .road_bridge_components import contextual_bridge_roads
 from .road_bridge_coupling import TERRAIN_BLEND_M, fit_coupled_bridgeheads
 from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL, fit_bridgeheads
 from .road_bridges import APPROACH_SLOPE_SAMPLE_M, BridgeGround, _lower_routes
-from .road_grades import GRADE_LIMITS, carriageway_width
+from .road_grades import GRADE_LIMITS, carriageway_width, fit_road_grades
 from .surface import _sorted_boundary, close_surface
 from .viaducts import SLAB_DEPTH
 
@@ -993,13 +994,10 @@ def _fit_bridge_deck_link(
     )
 
 
-def fit_road_deck_links(
-    source, decks, ground_for, extent, occupied, lower_tunnels, *, approach_floors=()
-):
+def _deck_link_requests(source, decks, extent):
     parents = [deck for deck in decks if deck.stack_spacing and deck.prescribed_profile]
     if not parents:
-        return (), {}
-    occupied = shapely.union_all(occupied)
+        return (), ()
     roads = [
         (axis, tags)
         for name, axis, tags in source.features
@@ -1009,31 +1007,98 @@ def fit_road_deck_links(
         and axis.geom_type == "LineString"
     ]
     _, context = getattr(source, "road_bridge_context", ({}, ()))
+    requests = tuple(
+        (deck, link)
+        for deck in parents
+        for link in bridge_deck_links(deck, roads, context)
+        if extent.intersects(link.footprint)
+    )
+    return requests, context
+
+
+def _fit_deck_link_requests(
+    source, requests, context, ground_for, occupied, lower_tunnels, approach_floors
+):
     result, revisions = [], {}
-    for deck in parents:
-        for link in bridge_deck_links(deck, roads, context):
+    for deck, link in requests:
+        if link.footprint.intersection(occupied).area > 1e-6:
+            continue
+        ground = ground_for(link.footprint)
+        if ground is None:
+            continue
+        try:
+            candidate = _fit_bridge_deck_link(
+                link, deck, context, ground, source, lower_tunnels, approach_floors
+            )
+        except (ValueError, shapely.GEOSException):
+            continue
+        if candidate is None:
+            continue
+        result.append(candidate)
+        occupied = occupied.union(link.footprint)
+        revisions[id(deck)] = revisions.get(id(deck), shapely.Polygon()).union(
+            link.deck_fill
+        )
+    return tuple(result), revisions
+
+
+def fit_road_deck_landings(
+    source,
+    decks,
+    ground_for,
+    extent,
+    occupied,
+    protected,
+    lower_tunnels,
+    *,
+    approach_floors=(),
+):
+    requests, context = _deck_link_requests(source, decks, extent)
+    if not requests:
+        return (), {}, None
+    occupied = shapely.union_all(occupied)
+    options = occupied, lower_tunnels, approach_floors
+    pavement = defaultdict(list)
+    receivers = set()
+    for _, link in requests:
+        receivers.add(shapely.normalize(link.ground_axis))
+        pavement[GRADE_LIMITS[link.tags["class"]]].append(
+            route_area(link.ground_axis, link.ground_width)
+        )
+    landing = shapely.union_all([area for roads in pavement.values() for area in roads])
+    reach = 4 * max(link.width for _, link in requests)
+    region = shapely.union_all(
+        [landing.buffer(reach), *(link.footprint for _, link in requests)]
+    )
+    ground = ground_for(region)
+    if ground is not None:
+        preserved = list(protected)
+        for axis, tags in context:
+            width = at_grade_width(tags)
             if (
-                not extent.intersects(link.footprint)
-                or link.footprint.intersection(occupied).area > 1e-6
+                width is None
+                or not axis.dwithin(landing, reach)
+                or shapely.normalize(axis) in receivers
             ):
                 continue
-            ground = ground_for(link.footprint)
-            if ground is None:
-                continue
-            try:
-                candidate = _fit_bridge_deck_link(
-                    link, deck, context, ground, source, lower_tunnels, approach_floors
-                )
-            except (ValueError, shapely.GEOSException):
-                continue
-            if candidate is None:
-                continue
-            result.append(candidate)
-            occupied = occupied.union(link.footprint)
-            revisions[id(deck)] = revisions.get(id(deck), shapely.Polygon()).union(
-                link.deck_fill
+            preserved.append(route_area(axis, width))
+        fit = fit_road_grades(
+            ground.vertices,
+            ground.quads,
+            pavement,
+            tuple(preserved),
+        )
+        if fit.vertices is not ground.vertices:
+            fitted = BridgeGround(source, fit.vertices, ground.quads)
+            networks, revisions = _fit_deck_link_requests(
+                source, requests, context, lambda _: fitted, *options
             )
-    return tuple(result), revisions
+            if len(networks) == len(requests):
+                return networks, revisions, fitted
+    networks, revisions = _fit_deck_link_requests(
+        source, requests, context, ground_for, *options
+    )
+    return networks, revisions, None
 
 
 def _draw_pavement_paint(meshes, deck, extent):

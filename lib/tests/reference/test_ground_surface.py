@@ -34,6 +34,7 @@ from outshine.terrain.ground_surface import (
     TRAIL_SHOULDER_M,
     at_grade_routes,
     carriageway_footprint,
+    cut_terrain,
     dirt_road_weights,
     forest_trail_edges,
     indexed_surface_elevations,
@@ -76,6 +77,18 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_cut_removes_terrain_across_a_sloped_triangle_boundary(self):
+        vertices, _ = lattice([-2, 2], [-2, 2], lambda xy: 2 * xy[:, 0] + xy[:, 1])
+        faces = np.array([[0, 1, 3], [0, 3, 2]])
+        area = box(-1, -0.5, 1, 0.5)
+        points, triangles = cut_terrain(vertices, faces, area)
+        self.assertAlmostEqual(
+            shapely.area(shapely.polygons(points[triangles, :2])).sum(), 14
+        )
+        height = indexed_surface_elevations((points, triangles))
+        self.assertEqual(height([[0, 0]])[0], -np.inf)
+        np.testing.assert_allclose(height([[-1.5, 0], [0, 1.5]]), [-3, 1.5])
+
     def test_rocky_footpath_blends_into_its_existing_shoulder(self):
         source = SimpleNamespace(metric=lambda lon, lat: (lon, lat))
         native = LineString([(-28, 0), (28, 0)])
@@ -243,7 +256,8 @@ class GroundSurfaceTest(unittest.TestCase):
             features=[
                 ("transportation", road, {"class": "secondary", "surface": "paved"}),
                 (
-                    "transportation", sidewalk,
+                    "transportation",
+                    sidewalk,
                     {"class": "path", "subclass": "footway", "surface": "paved"},
                 ),
                 ("landcover", box(-22, -16, 22, 16), {"class": "wood"}),
@@ -332,13 +346,17 @@ class GroundSurfaceTest(unittest.TestCase):
     def test_volcanic_contacts_select_dominant_crust_with_combined_coverage(self):
         scene = SimpleNamespace(
             volcanic_exposures={
-                BASALT_FORM: SimpleNamespace(sample=lambda points: np.full(len(points), 0.2)),
-                PAHOEHOE_FORM: SimpleNamespace(sample=lambda points: np.full(len(points), 0.8)),
+                BASALT_FORM: SimpleNamespace(
+                    sample=lambda points: np.full(len(points), 0.2)
+                ),
+                PAHOEHOE_FORM: SimpleNamespace(
+                    sample=lambda points: np.full(len(points), 0.8)
+                ),
             },
             substrate_blends={},
         )
         points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
-        (material, vertices, _), = ReferenceScene.volcanic_surfaces(
+        ((material, vertices, _),) = ReferenceScene.volcanic_surfaces(
             scene, "ground", points, np.array([[0, 1, 2]])
         )
         self.assertEqual(GROUND_BLENDS[material], PAHOEHOE_GROUND)
@@ -556,12 +574,20 @@ class GroundSurfaceTest(unittest.TestCase):
         rim = (-5, TYRE_OFFSET_M + 0.25)
         shoulder = (-5, ROAD_WIDTH["track"] / 2)
         points = np.array([tyre, rim, shoulder, (-5, 0), (7, TYRE_OFFSET_M), (-5, 4)])
-        strengths = {0xB90F: 0.50, 0x93E5: 0.50, 0xBA37: 0.97, 0x5D91: 0.50, 0xDE41: 0.20}
+        strengths = {
+            0xB90F: 0.50,
+            0x93E5: 0.50,
+            0xBA37: 0.97,
+            0x5D91: 0.50,
+            0xDE41: 0.20,
+        }
 
         def strong_traffic(source, xy, seed, scale):
             return np.full(len(xy), strengths[seed ^ 2083])
 
-        with patch("outshine.terrain.native_tracks.patch_density", side_effect=strong_traffic):
+        with patch(
+            "outshine.terrain.native_tracks.patch_density", side_effect=strong_traffic
+        ):
             displacements, wear = tracks.sand_surface(points, source, 2083)
         self.assertLess(displacements[0], -0.03)
         self.assertGreater(displacements[1], 0.01)
@@ -587,7 +613,9 @@ class GroundSurfaceTest(unittest.TestCase):
             summit_atlas=None,
         )
         road = meshes["unpaved road"]
-        with patch("outshine.terrain.native_tracks.patch_density", side_effect=strong_traffic):
+        with patch(
+            "outshine.terrain.native_tracks.patch_density", side_effect=strong_traffic
+        ):
             batches = {
                 name: (vertices, faces)
                 for name, vertices, faces in ReferenceScene.local_material(
@@ -620,8 +648,12 @@ class GroundSurfaceTest(unittest.TestCase):
         profile_ruts = SAND_RUT_MATERIALS[scene.sand.sand]
         profile_wear = SAND_WEAR_MATERIALS[scene.sand.sand]
         self.assertEqual(GROUND_BLENDS[profile_ruts], profile_wear)
-        self.assertEqual(surface_properties(profile_wear)[1:], surface_properties(profile_ruts)[1:])
-        with patch("outshine.terrain.native_tracks.patch_density", side_effect=strong_traffic):
+        self.assertEqual(
+            surface_properties(profile_wear)[1:], surface_properties(profile_ruts)[1:]
+        )
+        with patch(
+            "outshine.terrain.native_tracks.patch_density", side_effect=strong_traffic
+        ):
             np.testing.assert_array_equal(
                 ReferenceScene.ground_blend(scene, profile_ruts, points), wear
             )
@@ -649,13 +681,15 @@ class GroundSurfaceTest(unittest.TestCase):
             ],
         )
         tracks = assemble(source, 12).sandy_tracks
-        sites = np.array([
-            [-4, TYRE_OFFSET_M],
-            [4, TYRE_OFFSET_M],
-            [4, TYRE_OFFSET_M - 0.30],
-            [4, -TYRE_OFFSET_M - 0.30],
-            [4, -TYRE_OFFSET_M + 0.30],
-        ])
+        sites = np.array(
+            [
+                [-4, TYRE_OFFSET_M],
+                [4, TYRE_OFFSET_M],
+                [4, TYRE_OFFSET_M - 0.30],
+                [4, -TYRE_OFFSET_M - 0.30],
+                [4, -TYRE_OFFSET_M + 0.30],
+            ]
+        )
 
         def field(source, feet, seed, scale):
             if seed == 2083 ^ 0xDE41:
