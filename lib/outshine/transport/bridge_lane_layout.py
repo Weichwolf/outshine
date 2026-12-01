@@ -49,10 +49,7 @@ def _lane_travel(tags):
 
 def _lane_count(rows, kind, width):
     if not rows or any(
-        not _lane_travel(tags)
-        or tags.get("lane_markings") in (0, "0", "no", "false")
-        or carriageway_material(tags) != "road"
-        for tags in rows
+        not _lane_travel(tags) or not _marked_pavement(tags) for tags in rows
     ):
         return 0
     counts = {count for tags in rows if (count := mapped_lane_count(tags))}
@@ -65,6 +62,19 @@ def _lane_count(rows, kind, width):
             return 0
         count = max(1, int(width / nominal))
     return count if width / count >= MINIMUM_LANE_WIDTH_M else 1
+
+
+def _marked_pavement(tags):
+    return (
+        tags.get("lane_markings")
+        not in (
+            0,
+            "0",
+            "no",
+            "false",
+        )
+        and carriageway_material(tags) == "road"
+    )
 
 
 def lane_divider_paint(course, width, count, *, origin=None):
@@ -87,6 +97,15 @@ def lane_divider_paint(course, width, count, *, origin=None):
     return paint
 
 
+def _edge_paint(course, width):
+    edge = width / 2 - EDGE_PAINT_INSET_M
+    return [
+        stripe
+        for offset in (-edge, edge)
+        for stripe in paint_stripes(course.offset_curve(offset, quad_segs=2))
+    ]
+
+
 def _fork_pavement(point, arms):
     mouth = shapely.Point(point).buffer(max(width for _, width in arms) / 2)
     bands = [route_area(axis, width) for axis, width in arms]
@@ -99,24 +118,28 @@ def _fork_pavement(point, arms):
     return shapely.union_all([mouth, *overlap])
 
 
-def network_lane_dividers(carriageways, footprint):
+def network_lane_paint(carriageways, footprint, *, edge_lines=False):
     routes, ports = defaultdict(list), defaultdict(list)
     for axis, tags, width in carriageways:
         count = _lane_count((tags,), route_class(tags), width)
-        if count >= 2:
-            routes[width, count].append(shapely.normalize(axis))
+        edges = edge_lines and width >= MINIMUM_LANE_WIDTH_M and _marked_pavement(tags)
+        if count >= 2 or edges:
+            routes[width, count if count >= 2 else 0, edges].append(
+                shapely.normalize(axis)
+            )
         for point in np.round(np.asarray(axis.coords)[[0, -1]], 6):
             ports[tuple(point)].append((axis, width))
     if not routes:
         return None
-    paint = [
-        stripe
-        for (width, count), axes in routes.items()
+    paint = []
+    for (width, count, edges), axes in routes.items():
         for course in shapely.get_parts(
             shapely.line_merge(shapely.MultiLineString(axes))
-        )
-        for stripe in lane_divider_paint(shapely.normalize(course), width, count)
-    ]
+        ):
+            course = shapely.normalize(course)
+            paint.extend(lane_divider_paint(course, width, count))
+            if edges:
+                paint.extend(_edge_paint(course, width))
     junctions = shapely.union_all(
         [_fork_pavement(point, arms) for point, arms in ports.items() if len(arms) > 2]
     )
@@ -224,9 +247,7 @@ class BridgeRoadPaint:
         paint = lane_divider_paint(
             course, width, count, origin=shapely.Point(axis.coords[0])
         )
-        edge = width / 2 - EDGE_PAINT_INSET_M
-        for offset in (-edge, edge):
-            paint.extend(paint_stripes(course.offset_curve(offset, quad_segs=2)))
+        paint.extend(_edge_paint(course, width))
         return shapely.union_all(paint)
 
     def mapped_deck(self, routes, footprint, span_length):

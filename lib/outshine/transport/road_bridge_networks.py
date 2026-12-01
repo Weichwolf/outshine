@@ -23,7 +23,7 @@ from outshine.terrain.ground_surface import (
 
 from .bridge_approaches import extend_carriageway
 from .bridge_junctions import patch_mesh
-from .bridge_lane_layout import network_lane_dividers
+from .bridge_lane_layout import network_lane_paint
 from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridges import draw_pier, slab
 from .elevated_rail import TRACK_HALF_WIDTH
@@ -876,7 +876,7 @@ def plan_road_bridge_networks(
         )
         material, mark_edges = _carriageway_appearance(owned, road_properties, bays)
         dividers = (
-            network_lane_dividers(
+            network_lane_paint(
                 [
                     (axis, tags, carriageway_width(tags))
                     for axis, (_, tags) in zip(axes, paths, strict=True)

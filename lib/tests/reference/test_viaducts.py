@@ -48,6 +48,60 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_stacked_viaduct_markings_keep_their_level_and_dash_phase(self):
+        outline = shapely.box(-20, -8, 20, 8)
+        wet = shapely.box(-7, -12, 7, 12)
+        road = {"class": "motorway", "brunnel": "bridge", "oneway": 1}
+        features = (
+            (
+                "transportation",
+                outline,
+                {"class": "bridge", "brunnel": "bridge", "layer": 1},
+            ),
+            ("water", wet, {}),
+            (
+                "transportation",
+                shapely.LineString([(-20, 0), (0.7, 0)]),
+                road | {"layer": 2, "lanes": "2"},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(0.7, 0), (20, 0)]),
+                road | {"layer": 2, "lanes": "2"},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(-20, 0), (20, 0)]),
+                road | {"layer": 1, "lanes": "1", "width": "3.75"},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(-20, 5), (20, 5)]),
+                road | {"layer": 1, "lane_markings": "no", "width": "3"},
+            ),
+        )
+        height = lambda xy: np.zeros(len(xy))
+        extent = shapely.box(-21, -9, 21, 9)
+        lower, upper = local_viaducts(features, extent, height)
+        self.assertGreater(upper.elevation, lower.elevation)
+        for deck in (lower, upper):
+            meshes = Meshes()
+            draw_viaduct(meshes, deck, height, extent=extent, lower=lower)
+            paint = indexed_surface_elevations(meshes["pavement paint"])
+            edge = 1.675 if deck is lower else 3.55
+            self.assertAlmostEqual(
+                paint(np.array([[4.0, edge]]))[0], deck.elevation + 0.008
+            )
+            centre = paint(np.array([[0.8, 0], [2.0, 0]]))
+            if deck is upper:
+                self.assertAlmostEqual(centre[0], deck.elevation + 0.008)
+            else:
+                self.assertTrue(np.isneginf(centre[0]))
+                self.assertTrue(
+                    np.isneginf(paint(np.array([[5.0, 3.7], [5.0, 6.3]]))).all()
+                )
+            self.assertTrue(np.isneginf(centre[1]))
+
     def test_fitted_viaduct_end_guards_unused_edge_and_keeps_road_and_rail_open(self):
         outline = shapely.box(-20, -5, 20, 5)
         road = shapely.box(-20, -3, 20, -2)
