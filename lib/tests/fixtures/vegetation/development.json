@@ -4262,6 +4262,7 @@
       ],
       "evidence_gaps": [
         "The overlook camera retains the recorded heading. Its pitch, field of view and weather are inferred.",
+        "The photo EXIF reports about 1254.75 m of altitude. Its vertical datum and accuracy are unverified.",
         "The fixed rim path is a separate view. The photograph does not identify individual plants or resolve the seabed."
       ],
       "walk": "Kalalau-RimWalk"
