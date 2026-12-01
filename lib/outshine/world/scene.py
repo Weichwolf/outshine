@@ -106,7 +106,7 @@ from outshine.terrain.natural_relief import (
     FOREST_RELIEF,
     dry_relief_field,
     dry_relief_prior,
-    natural_surface_relief,
+    natural_surface_reliefs,
 )
 from outshine.terrain.open_trails import (
     DUNE_TRAIL_SHOULDERS,
@@ -1016,15 +1016,13 @@ class SceneView:
             self.local, centre, (*ROUTE_MATERIALS, "water", "foundation"),
             reach=reach,
         )
-        for material in ("ground", "sand"):
-            if material in self.local:
-                self.local.geometry[material] = natural_surface_relief(
-                    self.local[material], self.source, centre, self.focal,
-                    altitude_m, self.canopy_seed, BEACH_RELIEF,
-                    reserve=reserve,
-                    exclusion=self.local.support.shore.protection.footprint,
-                    habitat=habitat,
-                )
+        substrates = {name: self.local[name] for name in ("ground", "sand") if name in self.local}
+        self.local.geometry.update(natural_surface_reliefs(
+            substrates, self.source, centre, self.focal, altitude_m,
+            self.canopy_seed, BEACH_RELIEF,
+            reserve=reserve, exclusion=self.local.support.shore.protection.footprint,
+            habitat=habitat,
+        ))
 
     def refine_dry_terrain(self, atlas, centre, altitude_m, beach):
         if atlas is None or (prior := dry_relief_prior(atlas, self.source, centre)) is None:
@@ -1047,13 +1045,12 @@ class SceneView:
         if self.serra_outcrop is not None:
             exclusions.append(self.serra_outcrop)
         exclusion = shapely.union_all(exclusions)
-        for name in materials:
-            if name in self.local:
-                self.local.geometry[name] = natural_surface_relief(
-                    self.local[name], self.source, centre, self.focal, altitude_m,
-                    self.canopy_seed, DRY_RELIEF, reserve=reserve, exclusion=exclusion,
-                    prior=prior, field=dry_relief_field, reference_ground=ground,
-                )
+        substrates = {name: self.local[name] for name in materials if name in self.local}
+        self.local.geometry.update(natural_surface_reliefs(
+            substrates, self.source, centre, self.focal, altitude_m,
+            self.canopy_seed, DRY_RELIEF, reserve=reserve, exclusion=exclusion,
+            prior=prior, field=dry_relief_field, reference_ground=ground,
+        ))
 
     def refine_woodland_floor(self, atlas, centre, *, exclusion=None, altitude_m=None):
         if (

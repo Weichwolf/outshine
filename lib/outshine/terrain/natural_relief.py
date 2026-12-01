@@ -8,7 +8,7 @@ import shapely
 from outshine.geometry.mesh_buffers import index_triangles
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.terrain.exposure import TerrainExposure, land_cell_window
-from outshine.terrain.surface_relief import refine_surface_relief
+from outshine.terrain.surface_relief import refine_surface_reliefs
 from outshine.vegetation.atlas import DESERT_BIOME
 from outshine.vegetation.eurasian_steppe import STEPPE_ECOREGIONS
 from outshine.vegetation.plant_sites import patch_density
@@ -112,8 +112,12 @@ def dry_relief_field(source, xy, grade, recipe, seed):
     return steep * (recipe.broad_m * broad + recipe.narrow_m * small)
 
 
-def natural_surface_relief(
-    mesh,
+def natural_surface_relief(mesh, *args, **options):
+    return natural_surface_reliefs({None: mesh}, *args, **options)[None]
+
+
+def natural_surface_reliefs(
+    meshes,
     source,
     centre,
     focal,
@@ -154,8 +158,8 @@ def natural_surface_relief(
             result *= prior.sample(xy)
         return result
 
-    refined = refine_surface_relief(
-        mesh,
+    refined = refine_surface_reliefs(
+        meshes,
         centre,
         displacement,
         reach_m=recipe.reach_m,
@@ -170,4 +174,7 @@ def natural_surface_relief(
         adaptive_projection=(focal, altitude_m, TARGET_ERROR_PIXELS, recipe.adaptive_levels)
         if recipe.adaptive_levels else None,
     )
-    return mesh if refined is mesh else index_triangles(*refined)
+    return {
+        name: mesh if mesh is meshes[name] else index_triangles(*mesh)
+        for name, mesh in refined.items()
+    }
