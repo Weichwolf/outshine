@@ -166,6 +166,8 @@ soil, sand and cover that the neighbouring terrain uses.
 Photographed root exposure on an unpaved woodland path can refine the
 walking surface. Attach low woody ridges to existing stems, seat the edges
 in the fitted ground and keep the ridge at a bounded height over the tread.
+Start secondary roots at an existing root axis and taper them into soil.
+Sample the finished surface when placing litter, including exposed wood.
 Use the same geometry for shading, camera support and foot-height samples.
 Record the permitted reach and the source for exposure. Keep other route
 surfaces and protected clearances out of the root footprint.

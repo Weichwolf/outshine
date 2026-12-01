@@ -9,18 +9,53 @@ from outshine.materials.ground_detail import DETAIL_TINTS, SURFACE_DETAIL, groun
 from outshine.materials.leaf_litter import WOODLAND_RELIEF, WOODLAND_RELIEF_SPAN_M
 from outshine.places.sources import covering_tiles
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.open_trails import TrailObservation
 from outshine.terrain.woodland_floor import (
     trail_litter_weights,
     woodland_floor_relief,
     woodland_relief_prior,
 )
-from outshine.vegetation.floor_litter import broadleaf_litter
+from outshine.vegetation.floor_litter import broadleaf_litter, rooted_trail_litter
 from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.vegetation.understory import woodland_low_cover
 from outshine.world.mesh import Meshes
 
 
 class LeafLitterTest(unittest.TestCase):
+    def test_small_trail_leaves_can_rest_on_wood_and_stay_clear_of_reserves(self):
+        corners = np.array([[-3, -4], [3, -4], [3, 4], [-3, 4]])
+        floor = np.column_stack((corners, np.zeros(len(corners))))
+        root = floor.copy()
+        root[:, 1] *= 0.055
+        root[:, 2] = 0.05
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        axis = shapely.LineString([(0, -4), (0, 4)])
+        trail = TrailObservation(axis, shapely.Point(0, 0), 9)
+        xy = np.array([[0.2, 0], [0.2, 1.2], [0.2, -1.2]])
+        reserve = shapely.box(0, -1.4, 0.4, -1.0)
+        source = SimpleNamespace(lon=8, lat=-40, metres=np.array([85600, 111132]))
+
+        def sites(*_, footprint, **_kw):
+            keep = shapely.intersects_xy(footprint, *xy.T)
+            return [(xy[keep], np.tile([0.40, 0.36, 0], (keep.sum(), 1)))]
+
+        with patch("outshine.vegetation.floor_litter.tile_sites", side_effect=sites):
+            batches = rooted_trail_litter(
+                source,
+                {"unpaved path": (floor, faces)},
+                (trail,),
+                ((root, faces),),
+                np.array([0, 0.0, 1.7]),
+                775,
+                exclusion=reserve,
+            )
+            points = np.concatenate([vertices for _, vertices, _ in batches])
+        self.assertTrue((points[:, 1] < 0.1).any())
+        self.assertTrue((points[:, 1] > 1.1).any())
+        self.assertGreaterEqual(points[points[:, 1] < 0.1, 2].min(), 0.05149)
+        self.assertLess(points[points[:, 1] > 1.1, 2].max(), 0.015)
+        self.assertGreater(points[:, 1].min(), -0.03)
+
     def test_fallen_leaves_stay_on_solved_support_outside_walk_and_reserved_ground(
         self,
     ):

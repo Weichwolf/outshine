@@ -3595,7 +3595,7 @@
       "longitude": -73.45144522,
       "partition": "development",
       "capture": "development/alerce-costero.json",
-      "views": ["AlerceCostero-RootTrail", "AlerceCostero-Stand", "AlerceCostero-Coihue-Bole"],
+      "views": ["AlerceCostero-RootTrail", "AlerceCostero-Stand", "AlerceCostero-Coihue-Bole", "AlerceCostero-RootTread"],
       "walk": "AlerceCostero-RootWalk",
       "reference_photos": [
         {
@@ -3644,7 +3644,7 @@
       "evidence_gaps": [
         "The photographs establish trail and specimen appearance in the park. Their camera poses are unrecorded. The reference poses are inferred from the pinned mapped approach; clear weather is a comparison setting.",
         "CONAF polygon OBJECTID 52282 classifies both camera sites as native evergreen forest with the Coihue de Chiloé subtype in 2023. The polygon gives stand-scale evidence. The Coihue share and scaffold dimensions within that stand are modeled. The named Fitzroya specimen needs its own placement and morphology recipe.",
-        "The diffuse bole view is a controlled comparison at a procedural tree position. It does not reproduce the photographer's location or lighting."
+        "The diffuse bole and downward tread views are controlled comparisons at modeled placements. The photographer's location and lighting are unrecorded."
       ]
     },
     {
