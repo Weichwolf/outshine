@@ -102,6 +102,25 @@ class PlantTests(unittest.TestCase):
                     np.testing.assert_array_equal(a[name], b[name])
         self.assertEqual(len(full["axes"]), restored.summary()["axes"])
 
+    def test_different_lengths_in_one_whorl_survive_recipe_replay(self):
+        original = plant()
+        stem, limb = original.levels
+        limb = replace(limb, whorl_size=2, length_scales=(0.48, 0.94))
+        plan = replace(original, levels=(stem, limb))
+        self.assertEqual(
+            plan.axis((0,)).parent_parameter, plan.axis((1,)).parent_parameter
+        )
+        self.assertEqual(plan.recipe()["version"], "branching-plant-5")
+        replay = PlantPlan.from_recipe(json.loads(json.dumps(plan.recipe())))
+        self.assertEqual(replay.identity, plan.identity)
+        np.testing.assert_allclose(
+            [replay.axis((slot,)).length for slot in range(limb.branches)], [0.24, 0.47]
+        )
+        self.assertLess(replay.slot_leaf_counts[1][0], replay.slot_leaf_counts[1][1])
+        for scales in ((0.4,), (0.0, 1.0), (1.1, 1.0), (True, 1.0), (0.001, 0.9)):
+            with self.subTest(scales=scales), self.assertRaises(ValueError):
+                replace(limb, length_scales=scales)
+
     def test_shared_states_and_shoot_tables_cannot_be_poisoned(self):
         plan = plant()
         state = plan.axis((0,))
