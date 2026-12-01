@@ -110,14 +110,16 @@ class RegionalCanopyTest(unittest.TestCase):
                 pitches = []
                 for path in limbs:
                     axis = wood.axis(path)
-                    _, tangents, _, _ = arc_frame(axis.length, axis.bend, 0, [0, 1])
+                    _, tangents, _, _ = arc_frame(axis.length, axis.bend, 0, [0, 1 / 3, 1])
                     pitches.append(np.rad2deg(np.arcsin(tangents @ axis.frame[2])))
                 pitches = np.asarray(pitches)
                 lower, upper = pitches[: 2 * size], pitches[-2 * size :]
                 self.assertGreater(np.ptp(lower[:, 0]), 15)
-                self.assertTrue(np.all(lower[:, 1] < lower[:, 0] - 10))
-                self.assertLess(np.median(lower[:, 1]), -15)
-                self.assertGreater(np.median(upper[:, 1]), 0)
+                # The slope must be visible in the thicker inner wood.
+                self.assertLess(np.median(lower[:, 1]), -8)
+                self.assertTrue(np.all(lower[:, -1] < lower[:, 0] - 10))
+                self.assertLess(np.median(lower[:, -1]), -15)
+                self.assertGreater(np.median(upper[:, -1]), 0)
 
     def test_douglas_fir_keeps_individual_needles_in_the_middle_distance(self):
         plant = menziesii.plan(0)
