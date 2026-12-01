@@ -15,10 +15,9 @@ from outshine.transport.elevated_rail import deck_rail_mode, track_centreline
 from outshine.transport.endpoint_grades import plan_endpoint_transition
 from outshine.transport.passage_pavement import profile_triangles
 from outshine.transport.rail_hardware import RailRecipe, build_rail_hardware
-from outshine.transport.rail_parameters import MAXIMUM_RAIL_GRADE
+from outshine.transport.rail_parameters import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_turnouts import TrackLayout
 
-MAXIMUM_GRADE_CHANGE = 0.002
 MAXIMUM_BALLAST_CUT = 0.08
 RAIL_CONTACT_TOLERANCE_M = 4e-6
 

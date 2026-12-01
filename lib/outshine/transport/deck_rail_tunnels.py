@@ -134,10 +134,14 @@ def _outlined_ports(join, mapped, observed, decks, extent):
             for bed, hardware in _track_parts(track, deck, extent, occupied):
                 if not bed.dwithin(shapely.Point(point), CONTACT_TOLERANCE_M):
                     continue
-                normal = hardware.plane_frame[:, 2]
-                origin = hardware.plane_origin
-                gradient = -normal[:2] / normal[2]
-                elevation = float(origin[2] + (point - origin[:2]) @ gradient)
+                if deck.deck_grade is None:
+                    normal = hardware.plane_frame[:, 2]
+                    origin = hardware.plane_origin
+                    gradient = -normal[:2] / normal[2]
+                    elevation = float(origin[2] + (point - origin[:2]) @ gradient)
+                else:
+                    gradient = deck.surface_gradient(point)
+                    elevation = float(deck.height(point) + BALLAST_DEPTH)
                 if (
                     abs(elevation - deck.height(point) - BALLAST_DEPTH)
                     <= CONTACT_TOLERANCE_M

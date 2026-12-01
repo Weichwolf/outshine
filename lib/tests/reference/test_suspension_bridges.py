@@ -31,7 +31,12 @@ class SuspensionBridgeTest(unittest.TestCase):
             / "fixtures/infrastructure/tsing-ma-suspension.json"
         )
         fixture = json.loads(path.read_text())
-        self.profiled = suspension_designs_by_outline(fixture["suspension_designs"])
+        self.profiled = {
+            key: replace(design, grade_control=None)
+            for key, design in suspension_designs_by_outline(
+                fixture["suspension_designs"]
+            ).items()
+        }
         self.designs = {
             key: replace(design, deck_controls=())
             for key, design in self.profiled.items()

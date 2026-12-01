@@ -14,6 +14,7 @@ from outshine.transport.bridge_approaches import (
 from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.bridge_truss import draw_double_deck_truss, draw_through_truss
 from outshine.transport.bridges import edge_guards
+from outshine.transport.deck_grades import deck_grade_control, fit_deck_grade
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
 from outshine.transport.rail_parameters import BALLAST_DEPTH
@@ -48,6 +49,62 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_vertical_transition_is_shared_by_road_ballast_and_rails(self):
+        controls = deck_grade_control(
+            {
+                "start_lon_lat": [0, 0],
+                "end_lon_lat_elevation_m": [0.14, 0, 7.8],
+                "transition_m": 24,
+            }
+        )
+        grade = fit_deck_grade(
+            controls,
+            lambda lon, lat: 1000 * np.column_stack((lon, lat)),
+            0,
+            (10.0, np.zeros(2)),
+        )
+        rectangle = shapely.box(-35, -7, 150, 7)
+        road = shapely.box(-35, -6, 150, -2)
+        track = ViaductTrack(shapely.LineString([(-32, 2), (147, 2)]), RailRecipe())
+        deck = Viaduct(
+            rectangle,
+            road,
+            2,
+            frozenset(),
+            shapely.Polygon(),
+            np.array([-35.0, 0.0]),
+            np.array([1.0, 0.0]),
+            185,
+            10.0,
+            0.0,
+            supports=(),
+            tracks=(track,),
+            lane_space=road,
+            deck_grade=grade,
+        )
+        world = Meshes()
+        draw_viaduct(
+            world, deck, lambda points: np.zeros(len(points)), extent=rectangle
+        )
+        self.assertAlmostEqual(deck.height([-2, 0]), 10)
+        self.assertAlmostEqual(deck.height([140, 0]), 7.8)
+        self.assertLess(
+            np.linalg.norm(deck.surface_gradient([140, 0])), MAXIMUM_RAIL_GRADE
+        )
+        station = np.arange(-24.0, 142.0, 0.25)
+        for material, lateral, offset in (
+            ("road", -4, 0),
+            ("rail ballast", 2, BALLAST_DEPTH),
+            (
+                "rail head",
+                2 - track.recipe.gauge_m / 2 - 0.035,
+                BALLAST_DEPTH + RAIL_TOP_ABOVE_BED,
+            ),
+        ):
+            points = np.column_stack((station, np.full(len(station), lateral)))
+            actual = indexed_surface_elevations(world[material])(points)
+            np.testing.assert_allclose(actual, deck.height(points) + offset, atol=0.002)
+
     def test_equal_width_stacked_roads_keep_asphalt_across_a_way_split(self):
         outline = shapely.box(-30, -10, 30, 10)
         wet = shapely.box(-8, -12, 8, 12)
@@ -362,6 +419,8 @@ class ViaductTest(unittest.TestCase):
             footprint=footprint,
             tracks=(track,),
             gradient=np.zeros(2),
+            deck_grade=None,
+            surface_gradient=lambda _: np.zeros(2),
             height=lambda xy: np.zeros(len(xy)),
         )
         meshes = Meshes()
@@ -431,6 +490,8 @@ class ViaductTest(unittest.TestCase):
             footprint=shapely.box(0, -5, 100, 5),
             tracks=(track,),
             gradient=gradient,
+            deck_grade=None,
+            surface_gradient=lambda _: gradient,
             height=lambda xy: xy @ gradient,
         )
         meshes = Meshes()

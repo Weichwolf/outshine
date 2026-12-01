@@ -72,6 +72,7 @@ class CableStayedBridgeTest(unittest.TestCase):
         )
         upper = SimpleNamespace(
             footprint=span,
+            deck_grade=None,
             stayed_spans=((design, span),),
             height=lambda points: np.full(len(np.atleast_2d(points)), 72.0),
             soffit=lambda points: np.full(len(np.atleast_2d(points)), 71.0),

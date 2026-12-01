@@ -12,6 +12,7 @@ from outshine.transport.cable_stayed_bridges import (
     CableStayedDesign,
     cable_stayed_design,
 )
+from outshine.transport.deck_grades import DeckGradeControl, deck_grade_control
 from outshine.transport.rail_parameters import MAXIMUM_RAIL_GRADE
 
 
@@ -59,6 +60,7 @@ class SuspensionDesign:
     connected_decks: tuple[tuple[int, int], ...] = ()
     lower_deck_layer: int | None = None
     stayed_decks: tuple[tuple[int, CableStayedDesign], ...] = ()
+    grade_control: DeckGradeControl | None = None
 
 
 def suspension_designs_by_outline(records):
@@ -147,6 +149,7 @@ def suspension_designs_by_outline(records):
                 for deck in linked
                 if (stays := deck.get("cable_stays")) is not None
             ),
+            deck_grade_control(grade) if (grade := record.get("deck_grade")) else None,
         )
         if designs.setdefault(outline_id, design) != design:
             raise ValueError(

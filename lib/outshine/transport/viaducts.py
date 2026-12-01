@@ -44,6 +44,7 @@ from outshine.transport.cable_stayed_bridges import (
     CableStayedDesign,
     concrete_start_approach,
 )
+from outshine.transport.deck_grades import DeckGrade, fit_deck_grade
 from outshine.transport.pavement_paint import draw_projected_paint
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
@@ -105,15 +106,23 @@ class Viaduct:
     road_paint: shapely.Geometry | None = None
     stayed_spans: tuple[tuple[CableStayedDesign, shapely.Geometry], ...] = ()
     stayed_approach: shapely.Geometry = field(default_factory=shapely.Polygon)
+    deck_grade: DeckGrade | None = None
 
     @cached_property
     def gradient(self):
         transversal = self.direction[::-1] * [-1, 1]
         return self.direction * self.grade + transversal * self.cross_grade
 
+    def surface_gradient(self, point):
+        if self.deck_grade is None:
+            return self.gradient
+        return self.gradient + self.deck_grade.gradient_at(point)
+
     def _surface_height(self, points, underside):
         xy = np.asarray(points)
         height = self.elevation + (xy - self.origin) @ self.gradient
+        if self.deck_grade is not None:
+            height += self.deck_grade.height(xy)
         if underside:
             height -= SLAB_DEPTH
         for approach in self.shore_approaches:
@@ -448,6 +457,7 @@ def _fit_stacked_crossing(
     rail_courses,
     deck_plane=None,
     paint_origin=None,
+    deck_grade=None,
 ):
     local = footprint.intersection(domain)
     wet = local.intersection(water)
@@ -503,6 +513,7 @@ def _fit_stacked_crossing(
         minimum_soffit,
         obstacles,
         deck_plane,
+        deck_grade,
     )
     if base is None:
         return ()
@@ -545,31 +556,34 @@ def _fit_stacked_crossing(
                 ),
                 stack_spacing=lift,
                 prescribed_profile=deck_plane is not None,
+                deck_grade=deck_grade,
             )
         )
     return tuple(result)
 
 
 def _stacked_deck_base(
-    origin, wet, local, transverse, ferries, height, minimum, obstacles, plane
+    origin, wet, local, transverse, ferries, height, minimum, obstacles, plane, grade
 ):
     wet_samples = shapely.get_coordinates(shapely.segmentize(wet, 8.0))
     if plane is not None:
         intercept, gradient = plane
+
+        def underside(points):
+            elevation = intercept + points @ gradient - SLAB_DEPTH
+            return elevation if grade is None else elevation + grade.height(points)
+
         demands = [*obstacles]
         if len(wet_samples):
             demands.append((wet, wet_samples, WATERWAY_HEADROOM_M))
         for _, points, clearance in demands:
-            if not np.all(
-                intercept + points @ gradient - SLAB_DEPTH
-                >= height(points) + clearance - 1e-6
-            ):
+            if not np.all(underside(points) >= height(points) + clearance - 1e-6):
                 return None
-        navigation = shapely.get_coordinates(ferries)
-        if (
-            len(navigation)
-            and np.min(intercept + navigation @ gradient - SLAB_DEPTH) < minimum - 1e-6
-        ):
+        navigation = shapely.get_coordinates(shapely.segmentize(ferries, 2.0))
+        clearance = (
+            minimum if grade is None else grade.navigation_minimum(navigation, minimum)
+        )
+        if len(navigation) and np.any(underside(navigation) < clearance - 1e-6):
             return None
         return intercept + origin @ gradient
     samples = (
@@ -867,6 +881,21 @@ def local_viaducts(
             if design and design.paint_origin and project is not None
             else None
         )
+        plane = suspension_deck_plane(design, project, datum)
+        deck_grade = (
+            fit_deck_grade(design.grade_control, project, datum, plane)
+            if design is not None and design.grade_control is not None
+            else None
+        )
+        if (
+            deck_grade is not None
+            and np.max(
+                (shapely.get_coordinates(extended) - deck_grade.origin)
+                @ deck_grade.direction
+            )
+            <= 0
+        ):
+            deck_grade = None
         stack = _fit_stacked_crossing(
             extended,
             layer,
@@ -878,8 +907,9 @@ def local_viaducts(
             fit_domain,
             minimum_soffit,
             tracks,
-            suspension_deck_plane(design, project, datum),
+            plane,
             paint_origin,
+            deck_grade,
         )
         if stack:
             spans = (*spans, *approach_spans)
@@ -1145,6 +1175,7 @@ def draw_viaduct(
             paved=paved,
             pedestrian=walks,
             paint=paint,
+            span=deck.deck_grade,
         )
     if deck.stack_spacing:
         open_sides = outline.difference(deck.concrete_approach)
@@ -1185,7 +1216,7 @@ def draw_viaduct(
             ],
             all_edges=True,
             join_corners=True,
-            section_length=1.8 if follows_grade else None,
+            section_length=1.8 if follows_grade or deck.deck_grade else None,
         )
     columns = tuple(viaduct_columns(deck))
     if deck.steel_truss:
