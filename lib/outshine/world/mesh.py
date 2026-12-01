@@ -9,8 +9,15 @@ import numpy as np
 import shapely
 from shapely.geometry import Point, box
 
-from outshine.architecture.buildings.bridge_towers import bridge_towers, draw_bridge_tower
-from outshine.architecture.buildings.building_colours import facade_colours, wall_material
+from outshine.architecture.buildings.bridge_towers import (
+    bridge_towers,
+    draw_bridge_tower,
+)
+from outshine.architecture.buildings.building_colours import (
+    FACADE_SURFACE,
+    facade_colours,
+    wall_material,
+)
 from outshine.architecture.buildings.building_envelope import (
     BuildingVolume,
     building_groups,
@@ -24,9 +31,15 @@ from outshine.architecture.buildings.building_foundations import (
     BuildingStamps,
     building_foundations,
 )
-from outshine.architecture.buildings.building_passages import building_passages, vault_panels
+from outshine.architecture.buildings.building_passages import (
+    building_passages,
+    vault_panels,
+)
 from outshine.architecture.buildings.building_roofs import plan_roofs
-from outshine.architecture.buildings.covered_bridge_walks import ROOF_DEPTH_M, covered_bridge_walks
+from outshine.architecture.buildings.covered_bridge_walks import (
+    ROOF_DEPTH_M,
+    covered_bridge_walks,
+)
 from outshine.architecture.buildings.covered_station_rails import (
     covered_station_rails,
     join_covered_rail_axes,
@@ -50,48 +63,12 @@ from outshine.architecture.buildings.rail_station import (
 )
 from outshine.architecture.buildings.station_concourses import plan_station_concourses
 from outshine.architecture.buildings.station_walks import plan_station_walks
-from outshine.architecture.buildings.street_facade import draw_low_front, draw_street_storey
+from outshine.architecture.buildings.street_facade import (
+    draw_low_front,
+    draw_street_storey,
+)
 from outshine.architecture.buildings.structures import suppressed
 from outshine.architecture.buildings.surface_platforms import plan_surface_platforms
-from outshine.geometry.mesh_crop import crop_triangles
-from outshine.materials.aeolian_sand import SAND_TRAIL_SHOULDER_M
-from outshine.terrain.bank_cover import GrassBank, bank_soil, cover_bank
-from outshine.terrain.forest_roadside import forest_road_contacts, shoulder_breaks
-from outshine.terrain.ground_surface import (
-    CARRIAGEWAY_MATERIALS,
-    DIRT_ROAD_CENTRE_M,
-    DIRT_ROAD_SHOULDER_M,
-    MEADOW_MARGIN_M,
-    MINERAL_TRAIL_SHOULDER_M,
-    ROAD_WIDTH,
-    ROUTE_MATERIALS,
-    SIDEWALK_DUST_MARGIN_M,
-    SOIL_MATERIALS,
-    TRAIL_LITTER_REACH_M,
-    TRAIL_SHOULDER_M,
-    at_grade_routes,
-    at_grade_width,
-    carriageway_footprint,
-    cut_terrain,
-    forest_trail_edges,
-    grassland_material,
-    partition_ground,
-    partition_triangles,
-    polygons,
-    replace_terrain_patch,
-    shared_edges,
-    sidewalk_terrain_edges,
-    terrain_triangles,
-)
-from outshine.terrain.lattice import axes, lattice, terrain_height
-from outshine.terrain.native_tracks import (
-    SAND_RUT_WIDTHS,
-    native_footpaths,
-    native_tracks,
-    sandy_tracks,
-)
-from outshine.terrain.open_trails import paired_trails, trail_shoulders
-from outshine.terrain.wall_ground import WallGround
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
 from outshine.architecture.transport.bridge_banks import (
     BANK_REACH_M,
@@ -114,22 +91,37 @@ from outshine.architecture.transport.bridgehead_fit import (
     draw_bridgehead,
     plan_water_bridgeheads,
 )
-from outshine.architecture.transport.bridges import draw_water_crossings, plan_water_crossings, slab
+from outshine.architecture.transport.bridges import (
+    draw_water_crossings,
+    plan_water_crossings,
+    slab,
+)
 from outshine.architecture.transport.buried_rail import plan_buried_rails
 from outshine.architecture.transport.cable_stayed_bridges import draw_cable_stayed
-from outshine.architecture.transport.construction_closures import draw_construction_closures
+from outshine.architecture.transport.construction_closures import (
+    draw_construction_closures,
+)
 from outshine.architecture.transport.covered_waterways import (
     draw_covered_waterway,
     plan_covered_waterways,
 )
 from outshine.architecture.transport.cycleway_approaches import cycleway_approaches
-from outshine.architecture.transport.deck_rail_tunnels import DeckPortalSite, plan_deck_tunnels
-from outshine.architecture.transport.deck_road_forks import draw_deck_road_fork, plan_deck_road_forks
+from outshine.architecture.transport.deck_rail_tunnels import (
+    DeckPortalSite,
+    plan_deck_tunnels,
+)
+from outshine.architecture.transport.deck_road_forks import (
+    draw_deck_road_fork,
+    plan_deck_road_forks,
+)
 from outshine.architecture.transport.deck_road_tunnels import (
     draw_deck_road_tunnel,
     plan_deck_road_tunnels,
 )
-from outshine.architecture.transport.deck_walk_links import DeckWalkLink, deck_walk_links
+from outshine.architecture.transport.deck_walk_links import (
+    DeckWalkLink,
+    deck_walk_links,
+)
 from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
@@ -176,9 +168,14 @@ from outshine.architecture.transport.road_bridges import (
     plan_road_bridges,
     unresolved_road_crossings,
 )
-from outshine.architecture.transport.road_tunnels import draw_terrain_tunnel, plan_road_tunnels
+from outshine.architecture.transport.road_tunnels import (
+    draw_terrain_tunnel,
+    plan_road_tunnels,
+)
 from outshine.architecture.transport.route_class import route_class
-from outshine.architecture.transport.stacked_bridge_approaches import stacked_approach_clearances
+from outshine.architecture.transport.stacked_bridge_approaches import (
+    stacked_approach_clearances,
+)
 from outshine.architecture.transport.stacked_bridge_feeders import (
     draw_water_bridge_feeder,
     fit_feeders_over_rails,
@@ -189,7 +186,9 @@ from outshine.architecture.transport.stair_branches import local_stair_branches
 from outshine.architecture.transport.stair_guards import draw_stair_guards
 from outshine.architecture.transport.stair_landings import local_landings
 from outshine.architecture.transport.stairs import local_stairways
-from outshine.architecture.transport.stepped_bridge_landings import stepped_bridge_landings
+from outshine.architecture.transport.stepped_bridge_landings import (
+    stepped_bridge_landings,
+)
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.suspension_bridges import draw_suspension
 from outshine.architecture.transport.tram_rails import (
@@ -203,10 +202,60 @@ from outshine.architecture.transport.viaduct_excavation import (
     pavement_excavation,
     viaduct_excavation,
 )
-from outshine.architecture.transport.viaduct_rail_landings import plan_viaduct_rail_landings
-from outshine.architecture.transport.viaduct_road_landings import fit_viaduct_road_landings
-from outshine.architecture.transport.viaduct_stairs import draw_viaduct_stair, plan_viaduct_stairs
-from outshine.architecture.transport.viaducts import Viaduct, carried_clearance, draw_viaduct
+from outshine.architecture.transport.viaduct_rail_landings import (
+    plan_viaduct_rail_landings,
+)
+from outshine.architecture.transport.viaduct_road_landings import (
+    fit_viaduct_road_landings,
+)
+from outshine.architecture.transport.viaduct_stairs import (
+    draw_viaduct_stair,
+    plan_viaduct_stairs,
+)
+from outshine.architecture.transport.viaducts import (
+    Viaduct,
+    carried_clearance,
+    draw_viaduct,
+)
+from outshine.geometry.mesh_crop import crop_triangles
+from outshine.materials.aeolian_sand import SAND_TRAIL_SHOULDER_M
+from outshine.terrain.bank_cover import GrassBank, bank_soil, cover_bank
+from outshine.terrain.forest_roadside import forest_road_contacts, shoulder_breaks
+from outshine.terrain.ground_surface import (
+    CARRIAGEWAY_MATERIALS,
+    DIRT_ROAD_CENTRE_M,
+    DIRT_ROAD_SHOULDER_M,
+    MEADOW_MARGIN_M,
+    MINERAL_TRAIL_SHOULDER_M,
+    ROAD_WIDTH,
+    ROUTE_MATERIALS,
+    SIDEWALK_DUST_MARGIN_M,
+    SOIL_MATERIALS,
+    TRAIL_LITTER_REACH_M,
+    TRAIL_SHOULDER_M,
+    at_grade_routes,
+    at_grade_width,
+    carriageway_footprint,
+    cut_terrain,
+    forest_trail_edges,
+    grassland_material,
+    partition_ground,
+    partition_triangles,
+    polygons,
+    replace_terrain_patch,
+    shared_edges,
+    sidewalk_terrain_edges,
+    terrain_triangles,
+)
+from outshine.terrain.lattice import axes, lattice, terrain_height
+from outshine.terrain.native_tracks import (
+    SAND_RUT_WIDTHS,
+    native_footpaths,
+    native_tracks,
+    sandy_tracks,
+)
+from outshine.terrain.open_trails import paired_trails, trail_shoulders
+from outshine.terrain.wall_ground import WallGround
 from outshine.water.shore_grade import SHORE_REACH_M, bridge_revetments, shore_grade
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import (
@@ -2687,7 +2736,7 @@ def assemble(
     parents = building_groups(geometries, tags)
     groups = {geometries[i]: parent for i, parent in parents.items()}
     buildings = [
-        (polygon, properties, wall_material("wall", colour))
+        (polygon, properties, wall_material(FACADE_SURFACE, colour))
         for (polygon, properties), colour in zip(footprints, colours, strict=True)
         if not suppressed(properties)
     ]

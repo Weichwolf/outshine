@@ -7,17 +7,19 @@ import numpy as np
 import shapely
 from shapely.affinity import affine_transform
 
-from outshine.geometry.mesh_members import rectangular_member
+from outshine.architecture.construction import element_recipe
 from outshine.architecture.transport.deck_grades import section_deck_edge
 from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
+from outshine.geometry.mesh_members import rectangular_member
 
+TRUSS_SURFACE = element_recipe("bridge.steel_truss", "truss").surface
 LOWER_CHORD_M = 0.28
 TRUSS_RIM_MARGIN_M = 0.04
 FLOOR_BEAM_DEPTH_M = 0.28
 
 
 def steel_member(meshes, start, end, transverse, size):
-    rectangular_member(meshes, start, end, transverse, size, size, "bridge metal")
+    rectangular_member(meshes, start, end, transverse, size, size, TRUSS_SURFACE)
 
 
 def longitudinal_edges(rim, along):

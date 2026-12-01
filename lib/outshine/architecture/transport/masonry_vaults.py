@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.architecture.construction import element_recipe
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 
@@ -23,8 +24,9 @@ from .heights import (
 from .passage_pavement import MAXIMUM_GRADE, profile_triangles, profile_vertices
 from .walk_landings import LANDING_CROSSFALL
 
-STONE = "arch sandstone"
-BRICK = "vault brick"
+CONSTRUCTION_TYPE = "bridge.masonry_arch"
+STONE = element_recipe(CONSTRUCTION_TYPE, "spandrel").surface
+BRICK = element_recipe(CONSTRUCTION_TYPE, "intrados").surface
 THICKNESS_M = 0.40
 WALK_HEADROOM_M = 2.40
 
@@ -34,15 +36,33 @@ class VaultProfile:
     span_m: float
     length_m: float
     crown_m: float
+    region: str | None = None
+    year: int | None = None
+    finishes: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self):
         measures = (self.span_m, self.length_m, self.crown_m)
         if not np.isfinite(measures).all() or min(measures) <= 0:
             raise ValueError("A masonry vault requires positive finite dimensions")
+        for element, finish in self.finishes:
+            element_recipe(CONSTRUCTION_TYPE, element, observed=finish)
+
+    def surface(self, element):
+        return element_recipe(
+            CONSTRUCTION_TYPE,
+            element,
+            region=self.region,
+            year=self.year,
+            observed=dict(self.finishes).get(element),
+        ).surface
 
 
 def masonry_vaults_by_way(records):
-    profiles = {int(key): VaultProfile(**value) for key, value in dict(records).items()}
+    profiles = {}
+    for key, record in dict(records).items():
+        fields = dict(record)
+        fields["finishes"] = tuple(fields.get("finishes", {}).items())
+        profiles[int(key)] = VaultProfile(**fields)
     if any(key <= 0 for key in profiles):
         raise ValueError("A masonry vault must identify its upper mapped way")
     return profiles
@@ -173,16 +193,17 @@ def _arch_ring(row, profile, floor, portal, outward):
     )
 
 
-def _parapet(row, xs, cap, portal, outward):
+def _parapet(row, xs, cap, portal, outward, profile):
     reverse = outward > 0
+    material = profile.surface("parapet")
     for base, top, depth in ((0.0, 0.17, 0.28), (0.74, 0.87, 0.28)):
         lower = row(xs, portal, cap + base)
         upper = row(xs, portal, cap + top)
         inset = portal - outward * depth
         inside = row(xs, inset, cap + top)
-        yield _panels(lower, upper, reverse=reverse)
-        yield _panels(upper, inside, reverse=reverse)
-        yield _panels(inside, row(xs, inset, cap + base), reverse=reverse)
+        yield material, _panels(lower, upper, reverse=reverse)
+        yield material, _panels(upper, inside, reverse=reverse)
+        yield material, _panels(inside, row(xs, inset, cap + base), reverse=reverse)
     count = max(1, int(np.ceil(np.ptp(xs) / 0.20)))
     centres = xs[0] + (np.arange(count) + 0.5) * np.ptp(xs) / count
     facade = np.interp(centres, xs, cap)
@@ -199,9 +220,12 @@ def _parapet(row, xs, cap, portal, outward):
     faces = np.stack(
         (ring, next_corner, next_corner + 4, ring, next_corner + 4, ring + 4), axis=-1
     )
-    yield Mesh(
-        columns.reshape(-1, 3),
-        (faces.ravel()[None] + 16 * np.arange(count)[:, None]).reshape(-1, 3),
+    yield (
+        profile.surface("baluster"),
+        Mesh(
+            columns.reshape(-1, 3),
+            (faces.ravel()[None] + 16 * np.arange(count)[:, None]).reshape(-1, 3),
+        ),
     )
 
 
@@ -215,16 +239,16 @@ def _shell(position, frame, xs, longitudinal, floor_z, plaza, profile):
     vault = np.abs(xs) <= span
     a, b = longitudinal
     near, far = row(xs[vault], a, intrados[vault]), row(xs[vault], b, intrados[vault])
-    yield BRICK, _panels(near, far, reverse=True)
+    yield profile.surface("intrados"), _panels(near, far, reverse=True)
+    stone = profile.surface("spandrel")
+    ring = profile.surface("arch_ring")
     for y, top, reverse in ((a, plaza[0], False), (b, plaza[-1], True)):
-        yield STONE, _panels(row(xs, y, intrados), top, reverse=reverse)
-        yield STONE, _arch_ring(row, profile, floor_z, y, np.sign(y))
-        yield from (
-            (STONE, barrier) for barrier in _parapet(row, xs, top[:, 2], y, np.sign(y))
-        )
+        yield stone, _panels(row(xs, y, intrados), top, reverse=reverse)
+        yield ring, _arch_ring(row, profile, floor_z, y, np.sign(y))
+        yield from _parapet(row, xs, top[:, 2], y, np.sign(y), profile)
     for top, reverse in ((plaza[:, 0], True), (plaza[:, -1], False)):
         yield (
-            STONE,
+            stone,
             _panels(
                 np.c_[top[:, :2], np.full(len(top), floor_z)], top, reverse=reverse
             ),
