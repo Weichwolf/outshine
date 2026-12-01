@@ -94,6 +94,14 @@ deck and the ground or stream below it. An embankment changes its adjacent
 ground and a culvert preserves the connected watercourse. Later layers attach
 to the resulting supports and respect their protected geometry and usage.
 
+Register camera metadata and shoreline landmarks before using aerial
+photographs to infer individual coastal blocks. Keep their footprint axes and
+exposed height with the atlas evidence. Fit weathered closed meshes to the
+solved land or bed contact after protecting the mapped route. Use the fitted
+water surface for the wave-washed material band and allow documented blocks
+to cross that surface. Retain the photograph registration uncertainty and
+the reconstruction status of hidden faces, the bed and the water level.
+
 The surface query in [#2228](https://github.com/Weichwolf/outshine/issues/2228)
 returns three-dimensional position and normal, a stable support identity,
 substrate properties and use constraints. Supply the local inputs for moisture

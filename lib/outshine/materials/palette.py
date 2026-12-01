@@ -28,6 +28,7 @@ from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.leaf_litter import FALLEN_LEAF_SURFACES
 from outshine.materials.posidonia_matte import DEAD_MATTE, MATTE_BED
 from outshine.terrain.bank_cover import GRASS_BANK
+from outshine.terrain.coastal_granite import COASTAL_GRANITE, TIDAL_GRANITE
 from outshine.terrain.evaporite import (
     EVAPORITE_BLENDS,
     EVAPORITE_GROUND,
@@ -397,6 +398,8 @@ SURFACES = {
     "patagonian footpath": PATAGONIAN_GRAVEL,
     "mojave gravelly sand": ((0.248, 0.193, 0.133), 0.94),
     "granodiorite rock": ((0.291, 0.252, 0.203), 0.88),
+    COASTAL_GRANITE: ((0.245, 0.211, 0.192), 0.87),
+    TIDAL_GRANITE: ((0.419, 0.369, 0.307), 0.81),
     "glacial granodiorite block": ((0.183, 0.191, 0.193), 0.90),
     VERGE_STONE: ((0.225, 0.222, 0.204), 0.90),
     "submerged rock": ((0.267, 0.237, 0.187), 0.86),
@@ -514,6 +517,7 @@ BACKFACE_REFLECTANCE["wax palm pinnae"] = (0.305, 0.347, 0.210)
 BACKFACE_REFLECTANCE["kentia palm pinnae"] = (0.163, 0.277, 0.093)
 GROUND_BLENDS = {
     FOREST_ROADSIDE: ROADSIDE_AGGREGATE,
+    COASTAL_GRANITE: TIDAL_GRANITE,
     **MINERAL_ROAD_BLENDS,
     PALE_GRAVEL: "ground",
     **{rutted: SAND_WEAR_MATERIALS[sand] for rutted, sand in SAND_RUT_BASES.items()},

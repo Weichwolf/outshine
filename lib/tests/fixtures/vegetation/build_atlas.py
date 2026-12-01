@@ -1828,6 +1828,22 @@ def letterfrack_outcrops(cache, output, keys, fetch):
     }
 
 
+def coastal_boulder_observations(keys):
+    path = Path(__file__).with_name("coastal-boulders.json")
+    surveys = json.loads(path.read_text())
+    tiles = set(keys)
+    records, evidence = [], {}
+    for survey in surveys:
+        selected = [
+            row for row in survey["boulders"]
+            if grid_cell(row["latitude"], row["longitude"])[0] in tiles
+        ]
+        if selected:
+            records.extend(selected)
+            evidence[survey["id"]] = survey["evidence"]
+    return records, evidence
+
+
 def korbous_geology(cache, keys, fetch, offset):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(KORBOUS_GEOLOGY_EXTENT) for key in keys]
@@ -2324,6 +2340,10 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     }
     if rock_outcrops:
         manifest["rock_outcrops"] = rock_outcrops
+    coastal_boulders, coastal_evidence = coastal_boulder_observations(keys)
+    if coastal_boulders:
+        manifest["coastal_boulders"] = coastal_boulders
+        manifest["sources"]["coastal_boulder_observations"] = coastal_evidence
     recorded = {}
     for records, key, source in (
         (sydney_recorded_trees(keys), SYDNEY_TREE_SOURCE, SYDNEY_KENTIA),

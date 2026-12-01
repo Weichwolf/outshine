@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -31,6 +32,12 @@ from outshine.materials.ground_detail import (
     surface_detail_scale,
 )
 from outshine.materials.palette import GROUND_BLENDS
+from outshine.terrain.coastal_granite import (
+    COASTAL_GRANITE,
+    TIDAL_GRANITE,
+    fit_boulder,
+    tidal_weathering,
+)
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granodiorite import cube_surface, rock_field
 from outshine.terrain.mapped_scree import SCREE_DETAIL, mapped_scree
@@ -88,6 +95,7 @@ from outshine.terrain.volcanic import (
     coherent_lava_footprint,
 )
 from outshine.vegetation import bryophytes, default_cover
+from outshine.vegetation.atlas import CoastalBoulder
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.shore_grade import ShoreGrade, ShoreProtection
@@ -298,6 +306,45 @@ class NaturalMaterialsTest(unittest.TestCase):
         relocated = stone_cover_weights(east, points + [-10, 0, 6], faces, (), 0.7, 59, 0.67)
         self.assertGreater(np.ptp(weights[::2]), 0.05)
         np.testing.assert_allclose(weights, relocated, atol=1e-8)
+
+    def test_coastal_boulder_fits_above_and_below_solved_water(self):
+        rock = CoastalBoulder(1, 55.8, -4.3, 3.1, 2.4, 6.7, 71, 0.72, 0.85, True)
+        source = SimpleNamespace()
+        coast = SimpleNamespace(
+            water_class="ocean",
+            footprint=box(-50, -50, 0, 50),
+            heights=lambda source, xy: np.full(len(xy), 0.4),
+        )
+        centre = np.array([-1.8, 2.0])
+
+        def ground(xy):
+            return np.where(xy[:, 0] < 0, -np.inf, 0.67)
+
+        def bed(xy):
+            return np.full(len(xy), -0.65)
+
+        empty = shapely.Polygon()
+
+        def fit(record, clearance=empty):
+            return fit_boulder(record, centre, ground, bed, source, coast, clearance, 2357)
+
+        (vertices, faces), footprint = fit(rock)
+        self.assertTrue(np.isfinite(vertices).all())
+        self.assertGreater(footprint.intersection(coast.footprint).area, 5.0)
+        self.assertLess(vertices[:, 2].min(), -0.65)
+        self.assertAlmostEqual(vertices[:, 2].max(), 7.1)
+        edges = np.sort(np.concatenate((faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [0, 2]])))
+        np.testing.assert_array_equal(np.unique(edges, axis=0, return_counts=True)[1], 2)
+        self.assertIsNone(fit(replace(rock, intertidal=False)))
+        self.assertIsNone(fit(rock, box(0, -3, 4, 8)))
+        self.assertEqual(GROUND_BLENDS[COASTAL_GRANITE], TIDAL_GRANITE)
+        wet = tidal_weathering(
+            source, np.array([[-2, 0, z] for z in (-1, 0, 0.5, 1.6, 5)]), (coast,)
+        )
+        self.assertEqual(wet[0], 0)
+        self.assertEqual(wet[-1], 0)
+        self.assertGreater(wet[2], wet[1])
+        self.assertGreater(wet[2], wet[3])
 
     def test_glacial_blocks_keep_mapped_roads_and_water_clear(self):
         surfaces = MeshBuffers()

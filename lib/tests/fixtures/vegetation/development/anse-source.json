@@ -48,6 +48,39 @@
       "vertical_fov_deg": 35,
       "utc": "2016-12-24T07:02:00Z",
       "water_eye_offset_m": -0.32
+    },
+    {
+      "id": "AnseSource-GraniteHeadlandAerial",
+      "latitude": -4.371436,
+      "longitude": 55.827246,
+      "offset_east_north_m": [-168.8, 163.7],
+      "heading_deg": 51.2,
+      "pitch_deg": -62.3,
+      "vertical_fov_deg": 59,
+      "utc": "2017-10-24T10:48:00Z",
+      "water_eye_offset_m": 85.94
+    },
+    {
+      "id": "AnseSource-GranitePocketAerial",
+      "latitude": -4.371436,
+      "longitude": 55.827246,
+      "offset_east_north_m": [-6.44, -87.91],
+      "heading_deg": 28.02,
+      "pitch_deg": -32.0,
+      "vertical_fov_deg": 51.3,
+      "utc": "2017-10-24T13:10:00Z",
+      "water_eye_offset_m": 46.39
+    },
+    {
+      "id": "AnseSource-GraniteCove",
+      "latitude": -4.372924,
+      "longitude": 55.828869,
+      "offset_east_north_m": [-24, -14],
+      "heading_deg": 86,
+      "pitch_deg": 3,
+      "vertical_fov_deg": 35,
+      "utc": "2016-12-24T07:02:00Z",
+      "water_eye_offset_m": 0.7
     }
   ],
   "source_pins": "anse-source-sources.json"
