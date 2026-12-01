@@ -38,6 +38,14 @@ class JunctionGrade:
     shoulder_m: float
 
 
+@dataclass(frozen=True, slots=True)
+class LandingGrade:
+    gradients: csc_matrix
+    limits: np.ndarray
+    pins: np.ndarray
+    weights: np.ndarray
+
+
 def _junction_grade(at, keys, ways, roads):
     incoming = 0
     for key in keys:
@@ -216,20 +224,22 @@ def _grade_rows(faces, gradients, prior, index, roads, junctions):
     return vstack(rows, format="csc"), np.concatenate([*caps, shoulder])
 
 
-def _fit_heights(mesh, matrix, bounds, pins, areas):
+def _fit_heights(mesh, grade):
     count = len(mesh.vertices)
     datum = np.median(mesh.vertices[:, 2])
     target = mesh.vertices[:, 2] - datum
+    matrix, bounds, pins, weights = (
+        grade.gradients,
+        grade.limits,
+        grade.pins,
+        grade.weights,
+    )
     equality = csc_matrix(
         (np.ones(len(pins)), (np.arange(len(pins)), pins)), shape=(len(pins), count)
     )
     constraints = vstack((matrix, -matrix, equality), format="csc")
     limits = np.r_[bounds, bounds, target[pins]]
     scale = 1 / np.maximum(abs(constraints).max(axis=1).toarray().ravel(), 1)
-    weights = np.maximum(
-        1e-3,
-        np.bincount(mesh.triangles.ravel(), np.repeat(areas / 3, 3), minlength=count),
-    )
     settings = clarabel.DefaultSettings()
     settings.verbose = False
     settings.max_threads = 1
@@ -365,7 +375,16 @@ def _fit_region(
     )
     if not len(pins):
         return None
-    fitted = _fit_heights(mesh, *system, pins, shapely.area(panels))
+    weights = np.maximum(
+        1e-3,
+        np.bincount(
+            faces.ravel(),
+            np.repeat(shapely.area(panels) / 3, 3),
+            minlength=len(vertices),
+        ),
+    )
+    grade = LandingGrade(*system, pins, weights)
+    fitted = _fit_heights(mesh, grade)
     if fitted is None:
         return None
-    return ground, BridgeJunction(footprint, fitted)
+    return ground, BridgeJunction(footprint, fitted), grade

@@ -324,8 +324,12 @@ At 390 m, the shared pavement stays within the 4.5% recipe crossfall over
 the final 20 m on both incoming merge arms and the first 12 m on all three
 arms of the reverse split. Both landing routes remain continuous, and the
 tightest measured rail opening stays at 5.52 m. Blender driving views show
-continuous pavement and angular cuts along some shoulders. The rate of
-grade change at the bridge joints and the shoulder finish remain open.
+continuous pavement and angular cuts along some shoulders. At the long
+ground join, fit deck and apron together. Across the central 6.75 m of the
+7.5 m pavement, the change between adjacent 2 m mean grades drops from
+5.00 to at most 1.20 percentage points on 21 tracks. The 20 interleaved
+checks reach 1.24 percentage points. The 1.20 target is the recipe value.
+The parent-deck joins and the shoulder finish remain open.
 Carry the edge lines and lane-divider dash phase onto each compatible
 receiving way. Project the markings onto the emitted pavement.
 [Lower road outside the approach](https://www.openstreetmap.org/way/226854604/history/24) ·
