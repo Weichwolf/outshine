@@ -5,7 +5,9 @@ from unittest.mock import patch
 
 import numpy as np
 from outshine.rendering.water_transmission import aperture_geometry
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.mapped_lagoon import MappedLagoon, canonical_habitat_geojson
+from outshine.water.sediment_relief import SedimentRelief
 from outshine.water.surveyed_reef import LAGOON_BED
 from outshine.water.water_bed import bed_contact_height, inferred_beds
 from outshine.water.water_surface import WaterBody
@@ -92,6 +94,63 @@ class MappedLagoonTest(TestCase):
         self.assertEqual(cover[0], 0)
         self.assertGreater(cover[1], 0.86)
         self.assertGreater(cover[2], 0.60)
+
+    def test_sediment_mesh_and_support_queries_share_the_fitted_shallow_bed(self):
+        reserve = box(2, -4, 9, 4)
+        sediment = SedimentRelief(reserve)
+        lagoons = {self.key: self.lagoon}
+        extent = box(-20, -34, 144, 33)
+        inputs = {"lagoons": lagoons, "sediment": sediment, "seed": 9}
+        ((_, mesh),) = inferred_beds(self.source, (self.body,), extent, **inputs)
+        ((_, overlapping),) = inferred_beds(
+            self.source, (self.body,), box(-10, 8, 148, 55), **inputs
+        )
+        vertices = mesh[0]
+        sample = bed_contact_height(
+            self.source, (self.body,), extent, lambda xy: np.full(len(xy), np.nan), **inputs
+        )
+        original = bed_contact_height(
+            self.source, (self.body,), extent,
+            lambda xy: np.full(len(xy), np.nan), lagoons=lagoons, seed=9,
+        )
+        np.testing.assert_allclose(sample(vertices[:, :2]), vertices[:, 2], atol=1e-9)
+        bank = vertices[:, 0] == 0
+        np.testing.assert_array_equal(
+            vertices[bank, 2], self.body.heights(self.source, vertices[bank, :2])
+        )
+        protected = np.array([[3.5, -2.5], [6.0, 0.0], [8.5, 1.0], [25.0, 0.0]])
+        np.testing.assert_array_equal(sample(protected), original(protected))
+        ((_, aligned_control),) = inferred_beds(
+            self.source, (self.body,), extent, lagoons=lagoons,
+            sediment=SedimentRelief(extent), seed=9,
+        )
+        np.testing.assert_array_equal(mesh[0][:, :2], aligned_control[0][:, :2])
+        np.testing.assert_array_equal(mesh[1], aligned_control[1])
+        np.testing.assert_allclose(
+            indexed_surface_elevations(mesh)(protected),
+            indexed_surface_elevations(aligned_control)(protected), atol=1e-8,
+        )
+
+        east, north = np.meshgrid(np.linspace(2.0, 14.0, 37), np.linspace(12.0, 28.0, 39))
+        xy = np.column_stack((east.ravel(), north.ravel()))
+        self.assertGreater(np.ptp(sample(xy) - original(xy)), 0.08)
+        elevation = indexed_surface_elevations(mesh)(xy)
+        np.testing.assert_allclose(elevation, indexed_surface_elevations(overlapping)(xy), atol=1e-8)
+        self.assertLess(np.percentile(abs(elevation - sample(xy)), 95), 0.023)
+
+        survey = {
+            self.key: SimpleNamespace(
+                sample=lambda _, xy: (np.full(len(xy), 2.1), np.ones(len(xy)))
+            )
+        }
+        ((_, surveyed),) = inferred_beds(
+            self.source, (self.body,), extent, surveyed=survey, **inputs,
+        )
+        ((_, survey_control),) = inferred_beds(
+            self.source, (self.body,), extent, surveyed=survey, lagoons=lagoons, seed=9,
+        )
+        for a, b in zip(surveyed, survey_control, strict=True):
+            np.testing.assert_array_equal(a, b)
 
     def test_the_optical_capture_keeps_the_mapped_reef_beyond_the_near_aperture(self):
         points = np.array(

@@ -137,6 +137,17 @@ crowns must clear the path. An elevated palm crown can extend beyond its
 rooting patch where its stipe and low fronds clear travel. Retain the
 regional woodland outside the observed fringe.
 
+Refine shallow soft beds before evaluating their optical depth and rock or
+plant attachment. Use mapped sand on reef flats and a smaller sediment
+prior for inferred beds of still lakes and ponds. Infer low rolls from a
+world-anchored field warped along the fitted coast. Fade the displacement
+into the shoreline, deeper bed and protected contacts. Surveyed beds,
+charted channels and separately modelled rocky beds retain their own depth
+procedures. Split neighboring triangles at shared edges on a world-aligned
+lattice. Both renderers and plant placement use the resulting triangles.
+Coastal block contacts and the shallow transmission proxy evaluate the
+same continuous depth field. [Field observations of coastal sediment](../water/2007-usgs-sax04-bedforms-excerpt.pdf)
+
 The surface query in [#2228](https://github.com/Weichwolf/outshine/issues/2228)
 returns three-dimensional position and normal, a stable support identity,
 substrate properties and use constraints. Supply the local inputs for moisture

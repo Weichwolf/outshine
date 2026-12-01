@@ -3589,7 +3589,7 @@
       ],
       "checks": [
         "Compare the fitted land-to-water contact, wet sediment, open-water gaps and the structure of emergent and floating cover.",
-        "Qualify the water surface and the depth-dependent reduction of bed contrast at the same mapped shallow-water station."
+        "Qualify the water surface and the depth-dependent reduction of bed contrast at the same mapped shallow-water station. Check the shared shallow sediment bed through the surface and from below."
       ],
       "evidence_gaps": [
         "The photographs show different lake levels and seasons. The recent boat position is approximate and the virtual cameras use the pinned mapped shoreline.",
@@ -3945,7 +3945,8 @@
         "AnseSource-Headland", "AnseSource-RockPocket", "AnseSource-ShallowAbove",
         "AnseSource-RockPocketBelow", "AnseSource-GraniteHeadlandAerial",
         "AnseSource-GranitePocketAerial", "AnseSource-GraniteCove", "AnseSource-StrandPath",
-        "AnseSource-NorthCapeAbove", "AnseSource-NorthCapeBelow"
+        "AnseSource-NorthCapeAbove", "AnseSource-NorthCapeBelow",
+        "AnseSource-SandFlatAbove", "AnseSource-SandFlatBelow"
       ],
       "reference_photos": [
         {
@@ -3983,11 +3984,12 @@
         "Compare the cap and shallow bay contours against the 2017 north aerial. Inspect the shared bank and bed near the traced segment in the paired water-relative north views.",
         "Compare the photo-constrained palm and low coastal scrub bands against the three aerial photographs. Preserve sand openings, exposed block tops and the solved path.",
         "Check coastal block groups and intervening sand from the aerial stations against the 2017 reference photographs pinned in coastal-boulders.json.",
-        "Compare mapped pale sand and dark substrate in the aerial views and the same bed in the paired water-relative views. Check the minimum bed clearance below the lower camera."
+        "Compare mapped pale sand and dark substrate in the aerial views and the same bed in the paired water-relative views. Check sediment relief in mapped sand, immersion at granite contact and clearance below the lower camera."
       ],
       "evidence_gaps": [
         "The 2025 image is pinned at 1280 px. Its geotag falls inside the mapped beach, so the headland camera is moved about 27 m seaward. The above-water shore comparison is moved about 28 m offshore from the 2016 geotag. The shallow pair shares the 2016 geotag. All bearings and tilts are inferred.",
         "Allen Coral Atlas geomorphic classes constrain the inferred depths. Site tidal levels and wavelength-dependent extinction remain estimates. The lower view checks geometry and rendering and lacks a matched underwater photograph or evidence of individual aquatic plants.",
+        "The sand-flat station targets an Allen Coral Atlas sand class close to the traced north shore. The class supports substrate selection. The paired cameras and small bedforms are inferred.",
         "Aerial registration uses the mapped shoreline. Heights, buried parts and occluded back faces of individual blocks are inferred. GraniteCove is a shore-level check of the southern group using the 2016 station.",
         "StrandPath is an inferred eye-level diagnostic placed on the mapped walking route. The aerials constrain the coastal planting envelope and the individual rooted plants are procedural.",
         "The refined north-coast trace is registered to mapped controls with 5.52 m residual RMS. Rock interruptions and tidal stage are inferred. The north pair is an inferred diagnostic at a shared above- and below-surface station."

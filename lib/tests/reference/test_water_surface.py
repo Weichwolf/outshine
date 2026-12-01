@@ -21,9 +21,16 @@ from outshine.water.optics import (
     water_contact,
 )
 from outshine.water.river_control import RiverControl, control_surfaces
+from outshine.water.sediment_relief import SedimentRelief
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
 from outshine.water.shore_mesh import shore_walls
-from outshine.water.water_bed import inferred_bed_surfaces, inferred_beds, nearshore_bed
+from outshine.water.water_bed import (
+    BED_TEXEL_M,
+    bed_contact_height,
+    inferred_bed_surfaces,
+    inferred_beds,
+    nearshore_bed,
+)
 from outshine.water.water_surface import WaterBody, clipped_water, water_bodies
 from outshine.world.mesh import assemble
 from outshine.world.regional import RegionalTransport
@@ -106,6 +113,14 @@ class WaterSurfaceTests(TestCase):
         np.testing.assert_allclose(
             bed.vertices[banks, 2], body.heights(source, bed.vertices[banks, :2])
         )
+        lake = WaterBody(body.footprint, body.level, water_class="lake")
+        water_input = {"water_surface": (water, panels)}
+        ((_, original),) = inferred_beds(source, (lake,), extent, **water_input)
+        ((_, refined),) = inferred_beds(
+            source, (lake,), extent, sediment=SedimentRelief(Polygon()), **water_input,
+        )
+        for a, b in zip(original, refined, strict=True):
+            np.testing.assert_array_equal(a, b)
 
     def test_narrow_bridge_bank_uses_a_retaining_face_below_the_paved_walk(self):
         water = box(-12, -80, 12, 80)
@@ -410,6 +425,29 @@ class WaterSurfaceTests(TestCase):
         self.assertLess(channel[1], channel[2])
         np.testing.assert_array_equal(texel(-0.5, 15), [0, 0, 0])
         self.assertTrue((texel(-0.5, 29) < 0.08).all())
+
+    def test_freshwater_sediment_uses_the_same_depth_in_transmission(self):
+        source = SimpleNamespace(lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0)
+        body = WaterBody(box(-100, -120, 0, 120), 1.2, water_class="lake")
+        extent = box(-36, -30, 30, 30)
+        shore = shore_grade((body,), extent, Polygon())
+        relief = SedimentRelief(shore.protection.footprint)
+        bed = nearshore_bed(shore, extent, source=source, sediment=relief, seed=73)
+        original = nearshore_bed(shore, extent, source=source)
+        h, w = bed.transmission.shape[:2]
+        column, row = np.meshgrid(np.arange(w), np.arange(h))
+        xy = np.column_stack((column.ravel(), row.ravel())) * BED_TEXEL_M
+        xy += np.array(bed.origin) + BED_TEXEL_M / 2
+        near = (abs(xy[:, 1]) < 10) & (xy[:, 0] < -2) & (xy[:, 0] > -6)
+        contacts = bed_contact_height(
+            source, (body,), extent, lambda points: np.full(len(points), np.nan),
+            sediment=relief, seed=73,
+        )
+        depth = body.heights(source, xy[near]) - contacts(xy[near])
+        extinction = np.asarray(body_optics(body, {}).extinction)
+        expected = np.exp(-2.5 * depth[:, None] * extinction)
+        np.testing.assert_allclose(bed.transmission.reshape(-1, 3)[near], expected)
+        self.assertGreater(np.max(abs(bed.transmission - original.transmission)), 0.006)
 
     def test_inferred_bed_covers_water_without_treating_tile_edge_as_bank(self):
         source = SimpleNamespace(

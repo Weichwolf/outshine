@@ -11,6 +11,7 @@ from outshine.terrain.ground_surface import route_area
 from outshine.water.bed_outcrops import outcrop_depths
 from outshine.water.navigation import navigation_axes
 from outshine.water.optics import BED_MATERIAL, body_optics
+from outshine.water.sediment_relief import geographic_bed_grid
 from outshine.water.shore_grade import coast_feet, smoothstep
 from outshine.water.water_surface import clipped_water
 
@@ -42,7 +43,18 @@ def inferred_depth(body, distance):
     return np.minimum(0.30 * distance, 7.0)
 
 
-def bed_contact_height(source, bodies, structures, terrain, *, lagoons=None, seed=0):
+def natural_depth(source, body, xy, distance, lagoon, sediment, seed):
+    depth = inferred_depth(body, distance)
+    if lagoon is not None:
+        depth = lagoon.bed_depth(source, xy, distance, depth, seed)
+    if sediment is not None:
+        depth = sediment.depth(source, xy, distance, depth, lagoon, seed)
+    return depth
+
+
+def bed_contact_height(
+    source, bodies, structures, terrain, *, lagoons=None, sediment=None, seed=0,
+):
     covered = [
         body
         for body in bodies
@@ -53,6 +65,7 @@ def bed_contact_height(source, bodies, structures, terrain, *, lagoons=None, see
     footprints = [body.footprint for body in covered]
     coast = shapely.union_all(footprints).boundary
     index = shapely.STRtree(footprints)
+    channels = tuple(draft_strips(source, structures)) if sediment is not None else ()
 
     def height(xy):
         ground = np.asarray(terrain(xy), dtype=float).copy()
@@ -62,9 +75,13 @@ def bed_contact_height(source, bodies, structures, terrain, *, lagoons=None, see
             rows = samples[owners == i]
             body = covered[i]
             distance = shapely.distance(points[rows], coast)
-            depth = inferred_depth(body, distance)
-            if lagoons and (lagoon := lagoons.get((body.water_class, body.source_id))):
-                depth = lagoon.bed_depth(source, xy[rows], distance, depth, seed)
+            lagoon = (lagoons or {}).get((body.water_class, body.source_id))
+            relief = sediment if (
+                sediment is not None
+                and sediment.applies(body, lagoon)
+                and not body_draft_strips(body, channels, structures)
+            ) else None
+            depth = natural_depth(source, body, xy[rows], distance, lagoon, relief, seed)
             bed = body.heights(source, xy[rows]) - depth
             np.fmin.at(ground, rows, bed)
         return ground
@@ -158,6 +175,7 @@ def inferred_beds(
     outcrops=None,
     reefs=None,
     lagoons=None,
+    sediment=None,
     seed=0,
     water_surface=None,
 ):
@@ -180,11 +198,22 @@ def inferred_beds(
         lagoon = lagoons.get(key) if lagoons and survey is None else None
         grid = OUTCROP_GRID_M if regions is not None else BED_GRID_M
         channels = body_draft_strips(body, strips, neighborhood)
+        relief = sediment if (
+            sediment is not None
+            and survey is None
+            and regions is None
+            and not channels
+            and sediment.applies(body, lagoon)
+        ) else None
+        step, phase = (
+            geographic_bed_grid(source, grid) if relief is not None else (grid, 0.0)
+        )
         clip = extent
-        if regions is not None or reef is not None:
+        if regions is not None or reef is not None or relief is not None:
             # Whole cells keep their triangulation across camera crops.
-            low, high = np.asarray(extent.bounds).reshape(2, 2) / grid
-            clip = shapely.box(*(np.r_[np.floor(low), np.ceil(high)] * grid))
+            low, high = (np.asarray(extent.bounds).reshape(2, 2) - phase) / step
+            bounds = np.stack((np.floor(low), np.ceil(high))) * step + phase
+            clip = shapely.box(*bounds.ravel())
         for _, footprint in clipped_water((body,), clip):
             yield (
                 body,
@@ -193,7 +222,7 @@ def inferred_beds(
                     body,
                     footprint,
                     coast,
-                    grid,
+                    step,
                     regions,
                     reef,
                     survey,
@@ -201,6 +230,8 @@ def inferred_beds(
                     channels=channels,
                     water=water,
                     lagoon=lagoon,
+                    sediment=relief,
+                    phase=phase,
                 ),
             )
 
@@ -210,7 +241,7 @@ def bed_surface(
     body,
     footprint,
     coast,
-    grid,
+    step,
     regions,
     reef,
     survey,
@@ -219,33 +250,51 @@ def bed_surface(
     channels=(),
     water=None,
     lagoon=None,
+    sediment=None,
+    phase=0.0,
 ):
-    lo, hi = np.asarray(footprint.bounds).reshape(2, 2) / grid
-    x, y = np.meshgrid(
-        *(np.arange(np.floor(a), np.ceil(b)) * grid for a, b in zip(lo, hi))
+    lo, hi = (np.asarray(footprint.bounds).reshape(2, 2) - phase) / step
+    indices = np.stack((np.floor(lo), np.ceil(hi))).astype(int)
+    spans, offsets = np.broadcast_to(step, 2), np.broadcast_to(phase, 2)
+    axes = [
+        np.arange(first, last + 1) * span + offset
+        for (first, last), span, offset in zip(indices.T, spans, offsets, strict=True)
+    ]
+    x, y = np.meshgrid(*(axis[:-1] for axis in axes))
+    east, north = np.meshgrid(*(axis[1:] for axis in axes))
+    cells = shapely.box(x.ravel(), y.ravel(), east.ravel(), north.ravel())
+    # Use a fixed diagonal on complete lattice cells. The Delaunay tie on a
+    # rectangle is sensitive to small coordinate changes when recentering.
+    full = (
+        shapely.covered_by(cells, footprint)
+        if sediment is not None else np.zeros(len(cells), dtype=bool)
     )
-    cells = shapely.box(x.ravel(), y.ravel(), x.ravel() + grid, y.ravel() + grid)
-    pieces = shapely.intersection(footprint, cells)
+    pieces = shapely.intersection(footprint, cells[~full])
     pieces = pieces[shapely.area(pieces) > 0]
     if channels:
         pieces = split_draft_cells(pieces, channels)
     triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(pieces))
-    rings = shapely.get_coordinates(shapely.orient_polygons(triangles)).reshape(
-        -1, 4, 2
-    )
+    rings = shapely.get_coordinates(shapely.orient_polygons(triangles)).reshape(-1, 4, 2)
     corners = rings[:, :3]
+    if full.any():
+        left, bottom, right, top = shapely.bounds(cells[full]).T
+        rectangle = np.stack([np.column_stack(pair) for pair in (
+            (left, bottom), (right, bottom), (right, top), (left, top),
+        )], axis=1)
+        interiors = rectangle[:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3, 2)
+        corners = np.concatenate((corners, interiors))
     # Midpoints give narrow reaches bed samples even when both banks cut one cell.
-    midpoints = (corners + rings[:, 1:]) * 0.5
+    midpoints = (corners + np.roll(corners, -1, axis=1)) * 0.5
     refined = np.concatenate((corners, midpoints), axis=1)[:, REFINED_FACES]
     xy, faces = np.unique(refined.reshape(-1, 2), axis=0, return_inverse=True)
     faces = faces.reshape(-1, 3)
     if reef is not None:
         xy, faces = reef.refine(source, xy, faces)
+    if sediment is not None:
+        xy, faces = sediment.refine(source, xy, faces, coast, lagoon)
     points = shapely.points(xy)
     distance = shapely.distance(points, coast)
-    depth = inferred_depth(body, distance)
-    if lagoon is not None:
-        depth = lagoon.bed_depth(source, xy, distance, depth, seed)
+    depth = natural_depth(source, body, xy, distance, lagoon, sediment, seed)
     if regions:
         depth = outcrop_depths(source, xy, distance, depth, regions, seed)
     if channels:
@@ -268,7 +317,9 @@ def inferred_bed_surfaces(source, bodies, extent):
         yield BED_MATERIAL, *mesh
 
 
-def nearshore_bed(shore, extent, *, source=None, optics=None):
+def nearshore_bed(
+    shore, extent, *, source=None, optics=None, lagoons=None, sediment=None, seed=0,
+):
     if not shore.contacts:
         return None
     coast = shapely.union_all(shore.contacts)
@@ -304,10 +355,19 @@ def nearshore_bed(shore, extent, *, source=None, optics=None):
     channels = tuple(draft_strips(source, extent)) if source is not None else ()
     for i, body in enumerate(shore.bodies):
         uses = body_ids == i
-        depth = inferred_depth(body, distance[uses])
-        if channels:
-            strips = body_draft_strips(body, channels, extent)
-            depth = channel_depth(depth, distance[uses], points[rows[uses]], strips)
+        lagoon = (lagoons or {}).get((body.water_class, body.source_id))
+        strips = body_draft_strips(body, channels, extent)
+        if (
+            source is not None
+            and sediment is not None
+            and not strips
+            and sediment.applies(body, lagoon)
+        ):
+            xy = shapely.get_coordinates(points[rows[uses]])
+            depth = natural_depth(source, body, xy, distance[uses], lagoon, sediment, seed)
+        else:
+            depth = inferred_depth(body, distance[uses])
+        depth = channel_depth(depth, distance[uses], points[rows[uses]], strips)
         extinction = np.asarray(body_optics(body, optics or {}).extinction)
         transmission[uses] = np.exp(-2.5 * depth[:, None] * extinction)
     off_bank = 1 - smoothstep(np.clip((distance - 7.0) / 3.0, 0, 1))
