@@ -10,8 +10,17 @@ from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 
 from .bridge_passages import Passage, PassageRoute, route_sections
-from .heights import HeightBudget, _face_gradients, fit_surface_heights
+from .heights import (
+    HeightBudget,
+    _face_gradients,
+    _gradient_matrix,
+    _gradient_weights,
+    fit_height_adjustment,
+    fit_surface_heights,
+    surface_bends,
+)
 from .passage_pavement import MAXIMUM_GRADE, profile_triangles, profile_vertices
+from .walk_landings import LANDING_CROSSFALL
 
 STONE = "arch sandstone"
 BRICK = "vault brick"
@@ -244,18 +253,85 @@ def _plaza_sections(position, frame, xs, longitudinal, cap, span, ground):
     return stations, np.dstack((points, height))
 
 
-def _walking_grade(plaza, faces, upper, width):
-    xyz = plaza.reshape(-1, 3)
+def _walking_facets(xy, faces, upper, width):
     route = np.asarray(upper.coords)
     directions = np.diff(route, axis=0)
     lengths = np.linalg.norm(directions, axis=1)
     samples = np.stack((route[:-1], route[1:]), axis=1)[lengths > 1e-6]
     strips = shapely.buffer(shapely.linestrings(samples), width / 2, cap_style="square")
-    area = shapely.polygons(xyz[faces, :2])
+    area = shapely.polygons(xy[faces])
     segment, panel = shapely.STRtree(area).query(strips, "intersects")
     direction = directions[lengths > 1e-6] / lengths[lengths > 1e-6, None]
-    grades = _face_gradients(xyz[:, :2], faces[panel], xyz[:, 2])
-    return abs((grades * direction[segment]).sum(axis=1)).max(initial=0.0)
+    overlap = shapely.area(shapely.intersection(strips[segment], area[panel])) > 1e-8
+    return panel[overlap], direction[segment[overlap]]
+
+
+def _fit_plaza_walk(plaza, faces, stations, upper, width, crown):
+    xyz = plaza.reshape(-1, 3)
+    xy, z = xyz[:, :2], xyz[:, 2]
+    panel, direction = _walking_facets(xy, faces, upper, width)
+    if not len(panel):
+        return None
+    frame = np.stack((direction, direction[:, ::-1] * [-1, 1]), axis=1)
+    gradient = _face_gradients(xy, faces, z)
+    travel = abs(np.einsum("fij,fj->fi", frame, gradient[panel]))
+    if travel[:, 0].max() > MAXIMUM_GRADE + 1e-7:
+        return None
+
+    ends = np.minimum(stations - stations[0], stations[-1] - stations)
+    distance = np.tile(ends, plaza.shape[0])
+    reach = np.clip(1 - distance[faces[panel]].min(axis=1) / (2 * width), 0, 1)
+    blend = reach**2 * (3 - 2 * reach)
+    crossfall = LANDING_CROSSFALL + blend * np.maximum(
+        travel[:, 1] - LANDING_CROSSFALL, 0
+    )
+    if np.all(travel[:, 1] <= crossfall + 1e-7):
+        return plaza
+    free = np.flatnonzero(
+        (distance > 1e-7) & (shapely.distance(shapely.points(xy), upper) < 2 * width)
+    )
+    if not len(free):
+        return plaza
+
+    from scipy.sparse import diags, vstack
+
+    count = len(xy)
+    gradient_weights = _gradient_weights(xy, faces)
+    projected = np.einsum("fij,fjk->fik", frame, gradient_weights[panel])
+    walking = _gradient_matrix(faces[panel], projected, count)[:, :count]
+    surface = _gradient_matrix(faces, gradient_weights, count)[:, :count]
+    cover, minimum = crown
+    crown_rows = diags(np.ones(count), format="csc")[np.tile(cover, plaza.shape[0])]
+    constraints = vstack((walking, -walking, surface, -surface, -crown_rows))
+    travel_limits = np.column_stack((np.full(len(panel), MAXIMUM_GRADE), crossfall))
+    outside_limits = np.maximum(abs(gradient), 1.5 * MAXIMUM_GRADE).ravel()
+    limits = np.r_[
+        np.tile(travel_limits.ravel(), 2),
+        np.tile(outside_limits, 2),
+        np.full(crown_rows.shape[0], -minimum),
+    ]
+    corners = xy[faces]
+    mass = abs(np.linalg.det(corners[:, 1:] - corners[:, :1])) / 6
+    mass = np.bincount(faces.ravel(), np.repeat(mass, 3), minlength=count)
+    bend = surface_bends(
+        xy,
+        faces,
+        corners.mean(axis=1),
+        gradient_weights,
+        weight=(width / 3) ** 4,
+    )
+    fitted = fit_height_adjustment(
+        z,
+        constraints,
+        limits,
+        diags(mass / mass.mean()) + bend.T @ bend,
+        free,
+        np.zeros(len(free)),
+        HeightBudget(time_limit_s=2),
+    )
+    if fitted is None:
+        return plaza
+    return np.dstack((plaza[:, :, :2], fitted.reshape(plaza.shape[:2])))
 
 
 def fit_masonry_vault(bridge, approaches, profile, width, ground, extent, blocked):
@@ -319,11 +395,18 @@ def fit_masonry_vault(bridge, approaches, profile, width, ground, extent, blocke
     stations, plaza = _plaza_sections(
         position, frame, xs, longitudinal, cap, span, ground
     )
+    if not np.isfinite(plaza).all():
+        return None
     roof_faces = profile_triangles(*plaza.shape[:2])
-    if (
-        not np.isfinite(plaza).all()
-        or _walking_grade(plaza, roof_faces, bridge.upper, width) > MAXIMUM_GRADE
-    ):
+    plaza = _fit_plaza_walk(
+        plaza,
+        roof_faces,
+        stations,
+        bridge.upper,
+        width,
+        (abs(stations) <= span, floor_z + profile.crown_m + THICKNESS_M),
+    )
+    if plaza is None:
         return None
     mouths = position + longitudinal[:, None] * along
     ties = tuple(
