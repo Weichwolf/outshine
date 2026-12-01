@@ -262,7 +262,7 @@ def fit_viaduct(
     )
 
 
-def _viaduct_road_paint(rows, routes, pavement, lanes):
+def _viaduct_road_paint(rows, routes, pavement, lanes, *, origin=None):
     uses_lane_space = not lanes.is_empty
     widths = {
         key: carriageway_width(tags) if uses_lane_space else width
@@ -276,6 +276,7 @@ def _viaduct_road_paint(rows, routes, pavement, lanes):
         ),
         lanes if uses_lane_space else pavement,
         edge_lines=True,
+        origin=origin,
     )
 
 
@@ -425,6 +426,7 @@ def _fit_stacked_crossing(
     minimum_soffit,
     rail_courses,
     deck_plane=None,
+    paint_origin=None,
 ):
     local = footprint.intersection(domain)
     wet = local.intersection(water)
@@ -517,7 +519,9 @@ def _fit_stacked_crossing(
                 cross_grade=float(gradient @ transverse),
                 tracks=tracks if level == layer else (),
                 lane_space=pavement,
-                road_paint=_viaduct_road_paint(rows, upper, pavement, pavement),
+                road_paint=_viaduct_road_paint(
+                    rows, upper, pavement, pavement, origin=paint_origin
+                ),
                 stack_spacing=lift,
                 prescribed_profile=deck_plane is not None,
             )
@@ -736,6 +740,11 @@ def local_viaducts(
             routes = _viaduct_routes(fit_features, fit_domain)
         upper, lower, by_layer, ferries, water = routes
         minimum_soffit = design.underside_elevation - datum if design else -np.inf
+        paint_origin = (
+            shapely.Point(project(*design.paint_origin))
+            if design and design.paint_origin and project is not None
+            else None
+        )
         stack = _fit_stacked_crossing(
             footprint,
             layer,
@@ -748,6 +757,7 @@ def local_viaducts(
             minimum_soffit,
             tracks,
             suspension_deck_plane(design, project, datum),
+            paint_origin,
         )
         if stack:
             supports = _approach_piers(spans, features, water, domain, layer, project)

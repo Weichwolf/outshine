@@ -53,7 +53,17 @@ class SuspensionBridgeTest(unittest.TestCase):
             suspension_designs=self.designs,
         )
 
-    def decks(self, source, extent, vessels, *, approach=False, designs=None, wet=True):
+    def decks(
+        self,
+        source,
+        extent,
+        vessels,
+        *,
+        approach=False,
+        designs=None,
+        wet=True,
+        trim_road=0.0,
+    ):
         frame = suspension_frame(self.design, source)
         stops = frame.stations[[0, -1]]
 
@@ -78,14 +88,21 @@ class SuspensionBridgeTest(unittest.TestCase):
             stops[0] -= 300.0
             concrete = self.design.concrete_approaches[0]
             features.append(outline(concrete.outline_id, np.array([stops[0], 0.0])))
+        route_stops = stops + [trim_road, 0.0]
         for layer in (2, 3):
             for across in (-6, 6):
-                axis = shapely.LineString(frame.xy(stops, across))
+                axis = shapely.LineString(frame.xy(route_stops, across))
                 features.append(
                     (
                         "transportation",
                         axis,
-                        {"class": "motorway", "layer": layer, "brunnel": "bridge"},
+                        {
+                            "class": "motorway",
+                            "layer": layer,
+                            "brunnel": "bridge",
+                            "oneway": 1,
+                            "lanes": "2",
+                        },
                     )
                 )
         if vessels:
@@ -163,6 +180,17 @@ class SuspensionBridgeTest(unittest.TestCase):
                 self.assertTrue(np.any(vertices[:, 2] == lower.elevation))
             else:
                 self.assertTrue(upper.footprint.equals(upper.concrete_approach))
+
+    def test_concrete_approach_markings_keep_phase_when_source_is_clipped(self):
+        source = self.crop_source(np.asarray(self.design.paint_origin), 0.0)
+        domain = shapely.box(-50, -50, 50, 50)
+        _, before = self.decks(source, domain, False, approach=True)
+        _, clipped = self.decks(source, domain, False, approach=True, trim_road=6.5)
+        overlap = domain.buffer(-15)
+        a = before.road_paint.intersection(overlap)
+        b = clipped.road_paint.intersection(overlap)
+        self.assertGreater(a.area, 1.0)
+        self.assertLess(a.symmetric_difference(b).area, 1e-6)
 
     def test_soffit_is_shared_across_crops_and_only_upper_deck_gets_cables(self):
         mid = np.mean(self.frame.stations[1:3])

@@ -51,6 +51,7 @@ class SuspensionDesign:
     underside_elevation: float
     concrete_approaches: tuple[ConcreteApproach, ...] = ()
     deck_controls: tuple = ()
+    paint_origin: tuple = ()
 
 
 def suspension_designs_by_outline(records):
@@ -73,6 +74,7 @@ def suspension_designs_by_outline(records):
         controls = np.asarray(
             record.get("lower_deck_controls_lon_lat_elevation_m", ()), dtype=float
         )
+        paint_origin = np.asarray(record.get("paint_origin_lon_lat", ()), dtype=float)
         if (
             source["tags"].get("bridge:structure") != "suspension"
             or type(source["id"]) is not int
@@ -87,6 +89,14 @@ def suspension_designs_by_outline(records):
             or min(dimensions) <= 0
             or max(anchors[[0, -1], 2]) >= min(anchors[1:3, 2])
             or dimensions[1] >= dimensions[3]
+            or (
+                paint_origin.shape != (0,)
+                and (
+                    paint_origin.shape != (2,)
+                    or not np.isfinite(paint_origin).all()
+                    or np.any(abs(paint_origin) > [180, 90])
+                )
+            )
             or (
                 controls.shape != (0,)
                 and (
@@ -112,6 +122,7 @@ def suspension_designs_by_outline(records):
             underside,
             approaches,
             tuple(map(tuple, controls)),
+            tuple(paint_origin),
         )
         if designs.setdefault(outline_id, design) != design:
             raise ValueError(

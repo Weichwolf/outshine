@@ -118,7 +118,7 @@ def _fork_pavement(point, arms):
     return shapely.union_all([mouth, *overlap])
 
 
-def network_lane_paint(carriageways, footprint, *, edge_lines=False):
+def network_lane_paint(carriageways, footprint, *, edge_lines=False, origin=None):
     routes, ports = defaultdict(list), defaultdict(list)
     for axis, tags, width in carriageways:
         count = _lane_count((tags,), route_class(tags), width)
@@ -137,7 +137,7 @@ def network_lane_paint(carriageways, footprint, *, edge_lines=False):
             shapely.line_merge(shapely.MultiLineString(axes))
         ):
             course = shapely.normalize(course)
-            paint.extend(lane_divider_paint(course, width, count))
+            paint.extend(lane_divider_paint(course, width, count, origin=origin))
             if edges:
                 paint.extend(_edge_paint(course, width))
     junctions = shapely.union_all(
