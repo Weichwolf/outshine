@@ -132,12 +132,17 @@ construction, erosion and water boundaries where the source supports them.
 
 Use low grass tufts on suitable soil where no detailed grass profile applies.
 Limit unclassified soil to a sparse inferred layer. Use a woodland moss
-default where a regional mat profile is absent, and crust-forming lichen on
-compatible natural rock and built stone or concrete above the solved water
-level. Known bare or mobile substrate, fitted waters and active travel
-surfaces constrain the relevant growth forms even when regional data is
-missing. Check these defaults at the same camera positions with and without
-regional inputs.
+default where a regional mat profile is absent. Apply one colony field to
+compatible exposed bedrock, blocks, masonry and structural concrete above
+the solved water level. Estimate recurring moisture conservatively from the
+biome where available, then modulate patch coverage by orientation and
+material susceptibility. Use crustose lichen in dry and unknown habitats and
+include moss relief where the climate or recurring shore contact supports
+it. Keep the field fixed across weather changes and vary it over the height
+of vertical supports. Known bare or mobile substrate, fitted waters and
+active travel surfaces constrain the relevant growth forms even when
+regional data is missing. Check these defaults at the same camera positions
+with and without regional inputs.
 
 Admit inventory woodland on satellite tree cells or where satellite cover is
 unknown. Retain the original classification, source and mapping scale.
@@ -304,6 +309,16 @@ ruts and other features that require geometry.
 On unpaved paths that cross a substrate boundary, grade the tread along
 the solved route. Across the route, blend the worn surface into the same
 soil, sand and cover that the neighbouring terrain uses.
+
+On rocky treads with fitted stones, derive the compacted fragments from
+distance to the fitted stone footprints. Fade those fragments into the
+local shoulder soil and leave gaps between stones. Use the fitted stone
+geometry when sampling the walking surface.
+
+Use mapped lithology and slope together to locate bedding relief. Anchor
+the beds in absolute height and vary the ledge depth along the slope.
+Keep fitted route, water and building contacts fixed. Apply the relief
+before placing rocks and vegetation on the ground.
 
 Photographed root exposure on an unpaved woodland path can refine the
 walking surface. Attach low woody ridges to existing stems, seat the edges

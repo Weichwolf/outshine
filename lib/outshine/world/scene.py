@@ -107,6 +107,7 @@ from outshine.terrain.open_trails import (
 from outshine.terrain.quartzite import BALDIM_NAMESPACE
 from outshine.terrain.sand_erosion import exposed_clay_weights, sand_scarp_relief
 from outshine.terrain.sandstone import (
+    PENINSULA_SANDSTONE_UNIT,
     SANDSTONE_BLENDS,
     SANDSTONE_RECIPES,
     SERRA_SANDSTONE_UNIT,
@@ -114,14 +115,26 @@ from outshine.terrain.sandstone import (
     mapped_serra_outcrop,
     sandstone_weights,
 )
+from outshine.terrain.sandstone_relief import (
+    PENINSULA_RELIEF_REACH_M,
+    peninsula_sandstone_relief,
+)
 from outshine.terrain.sandstone_talus import sandstone_talus
 from outshine.terrain.stone_cover import (
     CRUST_SURFACES,
     CRUST_SUSCEPTIBILITY,
+    DAMP_STONE_SURFACES,
+    MOSS_STONE_MOISTURE,
     SHORE_STONE_SURFACES,
     SHORE_STONE_SUSCEPTIBILITY,
-    crust_weights,
+    STONE_BLEND_BASES,
     shore_stone_weights,
+    stone_cover_weights,
+)
+from outshine.terrain.stone_treads import (
+    QUARTZ_TREAD,
+    trail_treads,
+    tread_sediment_weight,
 )
 from outshine.terrain.trail_stones import VERGE_STONE, VOLCANIC_VERGE, trail_stones
 from outshine.terrain.volcanic import (
@@ -354,6 +367,7 @@ def prepare_view(place, config):
 class SceneView:
     gravel_trails = ()
     rocky_trails = ()
+    stone_treads = None
 
     def __init__(self, region, projection, place, config):
         self.utc = datetime.fromisoformat(place.get("utc", config["utc"]))
@@ -574,7 +588,7 @@ class SceneView:
                     self.summit_atlas is not None,
                     sample
                     and sample.geology
-                    and sample.geology.map_unit not in BLANKET_PEAT
+                    and sample.geology.map_unit not in (*BLANKET_PEAT, PENINSULA_SANDSTONE_UNIT)
                     and not sample.geology.map_unit.startswith(f"{BALDIM_NAMESPACE}:"),
                 )
             ),
@@ -597,6 +611,10 @@ class SceneView:
         )
         if self.sand_area is not None and self.sand is not None and self.sand.erosion:
             self.refine_sand_scarp(domain)
+        self.refine_peninsula_sandstone(atlas, np.asarray(xy))
+        self.stone_treads = trail_treads(
+            self.local, np.asarray(xy), self.rocky_trails, self.canopy_seed,
+        )
         has_verge_rock = any(
             trail.verge_rock == VOLCANIC_VERGE for trail in self.rocky_trails
         )
@@ -850,12 +868,11 @@ class SceneView:
             config.get("exposed_root_observations", ())
         )
         self.trail_roots = self.observed_trail_roots(self.root_trails)
-        if self.support == "unpaved path" and self.trail_roots:
-            for root in self.trail_roots:
-                hits = support_height(root, xy)
-                if len(hits):
-                    z = max(z, hits.max() + config["eye_height_m"])
-            self.eye[2] = z
+        for overlay in self.walkable_overlays(self.support):
+            hits = support_height(overlay, xy)
+            if len(hits):
+                z = max(z, hits.max() + config["eye_height_m"])
+        self.eye[2] = z
         self.celestial = celestial_bodies(
             place["latitude"], place["longitude"], z + self.source.datum, utc
         )
@@ -908,6 +925,20 @@ class SceneView:
             reserve,
         )
 
+    def refine_peninsula_sandstone(self, atlas, centre):
+        if "ground" not in self.local or not mapped_sandstone(
+            atlas, self.source, PENINSULA_SANDSTONE_UNIT
+        ):
+            return
+        reserve = planting_surface(
+            self.local, centre, (*ROUTE_MATERIALS, "water", "foundation"),
+            reach=PENINSULA_RELIEF_REACH_M,
+        )
+        self.local.geometry["ground"] = peninsula_sandstone_relief(
+            self.local["ground"], atlas, self.source, self.transport.dem, centre,
+            self.canopy_seed, reserve=reserve,
+        )
+
     def refine_woodland_floor(self, atlas, centre, *, exclusion=None):
         if (
             atlas is None
@@ -946,6 +977,14 @@ class SceneView:
         for name, verts, faces in self.grass_and_understory(self.canopy_seed):
             yield SurfaceDraw(name, verts, faces, None, PAVEMENT_DRY)
 
+    def walkable_overlays(self, name):
+        if name != "unpaved path":
+            return ()
+        return (
+            *self.trail_roots,
+            *((self.stone_treads.mesh,) if self.stone_treads is not None else ()),
+        )
+
     def surfaces(self, *, crown_sites=None):
         gravel = self.mineral_roads.get(PALE_GRAVEL)
         for name, (verts, faces) in self.local.items():
@@ -957,9 +996,12 @@ class SceneView:
                 draws = self.gravel_road_surfaces(draws, gravel, tyres)
             for batch in self.substrate_surfaces(draws, local=True):
                 for surface in self.mediterranean_surfaces(*batch, local=True):
-                    yield from self.roadside_surfaces(*surface)
+                    for roadside in self.roadside_surfaces(*surface):
+                        yield from self.colonized_stone(*roadside)
         for root in self.trail_roots:
             yield nitida.ROOT, *root
+        if self.stone_treads is not None:
+            yield QUARTZ_TREAD, *self.stone_treads.mesh
         if (mats := self.forest_floor_moss) is not None:
             yield MOSS_MAT, mats.vertices, mats.faces
         if self.submerged is not None:
@@ -973,9 +1015,9 @@ class SceneView:
             if self.submerged is not None:
                 yield from below
         if self.rocks is not None:
-            yield ROCK_MATERIAL, *self.rocks.mesh
+            yield from self.colonized_stone(ROCK_MATERIAL, *self.rocks.mesh)
         if self.talus is not None:
-            yield self.talus.material, *self.talus.field.mesh
+            yield from self.colonized_stone(self.talus.material, *self.talus.field.mesh)
         if self.scree is not None:
             yield self.scree.material, *self.scree.field.mesh
         if self.lava_blocks is not None:
@@ -983,7 +1025,7 @@ class SceneView:
         if self.basalt_blocks is not None:
             yield self.basalt_blocks.material, *self.basalt_blocks.field.mesh
         if self.glacial_rocks is not None:
-            yield GLACIAL_BLOCK, *self.glacial_rocks.mesh
+            yield from self.colonized_stone(GLACIAL_BLOCK, *self.glacial_rocks.mesh)
         if self.verge_stones is not None:
             yield VERGE_STONE, *self.verge_stones.mesh
         yield from control_surfaces(self.source, self.water_plan)
@@ -1029,7 +1071,7 @@ class SceneView:
                         )
                     ):
                         for surface in self.mediterranean_surfaces(*batch):
-                            yield from self.default_stone_surface(*surface)
+                            yield from self.colonized_stone(*surface)
             bounds.append(tile)
         yield "distant terrain", *beyond_region(self.far, self.faces, bounds)
         yield from skyline_meshes(self.source, self.skyline, self.focal, 250)
@@ -1438,7 +1480,14 @@ class SceneView:
     @cached_property
     def rocky_trail_coverage(self):
         vertices, _ = self.local["unpaved path"]
-        return np.maximum.reduce([trail.weight(vertices) for trail in self.rocky_trails])
+        return np.maximum.reduce([
+            tread_sediment_weight(
+                self.source, vertices, trail, self.stone_treads, self.canopy_seed
+            )
+            if trail.tread_rock == QUARTZ_TREAD and self.stone_treads is not None
+            else trail.weight(vertices)
+            for trail in self.rocky_trails
+        ])
 
     def rocky_trail_surfaces(self, draws):
         for name, vertices, faces in draws:
@@ -1469,39 +1518,33 @@ class SceneView:
                     self.substrate_blends[id(vertices)] = weights
                 yield material, vertices, indices
 
-    def default_stone_surface(self, name, vertices, faces):
-        if name in CRUST_SURFACES and len(faces):
-            points = np.asarray(vertices)
-            weights = crust_weights(
-                self.source, points, self.water_plan,
-                CRUST_SUSCEPTIBILITY[name], self.canopy_seed,
+    def colonized_stone(self, name, vertices, faces):
+        if name not in CRUST_SURFACES or not len(faces):
+            yield name, vertices, faces
+            return
+        points = np.asarray(vertices)
+        moisture = self.ground_vegetation_prior.stone_moisture
+        weights = stone_cover_weights(
+            self.source, points, faces, self.water_plan, CRUST_SUSCEPTIBILITY[name],
+            self.canopy_seed, moisture,
+        )
+        material = (
+            DAMP_STONE_SURFACES[name] if moisture >= MOSS_STONE_MOISTURE else CRUST_SURFACES[name]
+        )
+        if name in SHORE_STONE_SURFACES and self.local.support.shore.contacts:
+            shore = shore_stone_weights(
+                self.local.support.shore, self.source, points, SHORE_STONE_SUSCEPTIBILITY[name],
             )
-            if weights.any():
-                self.substrate_blends[id(points)] = weights
-                yield CRUST_SURFACES[name], points, faces
-                return
-        yield name, vertices, faces
+            if shore.any():
+                weights = np.maximum(weights, shore) if moisture >= MOSS_STONE_MOISTURE else shore
+                material = SHORE_STONE_SURFACES[name]
+        if weights.any():
+            self.substrate_blends[id(points)] = weights
+            yield material, points, faces
+        else:
+            yield name, vertices, faces
 
     def local_material(self, name, vertices, faces):
-        if (
-            name in SHORE_STONE_SURFACES
-            and len(faces)
-            and self.local.support.shore.contacts
-        ):
-            points = np.asarray(vertices)
-            weights = shore_stone_weights(
-                self.local.support.shore,
-                self.source,
-                points,
-                SHORE_STONE_SUSCEPTIBILITY[name],
-            )
-            if weights.any():
-                self.substrate_blends[id(points)] = weights
-                yield SHORE_STONE_SURFACES[name], points, faces
-                return
-        if name in CRUST_SURFACES:
-            yield from self.default_stone_surface(name, vertices, faces)
-            return
         if name == "road" and len(faces) and self.mineral_roads:
             for material, points, indices, weight in mineral_road_draws(
                 self.source,
@@ -2205,8 +2248,7 @@ class SceneView:
             or name in CYPRESS_FLOOR_BLENDS
             or name in VOLCANIC_BASES
             or name in BASALT_BANK_BASES
-            or name in SHORE_STONE_SURFACES.values()
-            or name in CRUST_SURFACES.values()
+            or name in STONE_BLEND_BASES
         ):
             return self.substrate_blends[id(vertices)]
         if name in NATIVE_SOIL_ROADS:

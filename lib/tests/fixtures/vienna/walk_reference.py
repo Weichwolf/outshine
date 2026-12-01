@@ -65,7 +65,7 @@ def plan_walk(world, config, profile):
     bounds = np.asarray(route.bounds) + tolerance * np.array([-1, -1, 1, 1])
     if not projected_support(mesh, bounds).buffer(tolerance).covers(route):
         raise ValueError("walk crosses a gap in the solved support mesh")
-    overlays = world.trail_roots if world.support == "unpaved path" else ()
+    overlays = world.walkable_overlays(world.support)
 
     def stations(resolution):
         count = max(1, int(np.ceil(route.length / resolution - 1e-9)))

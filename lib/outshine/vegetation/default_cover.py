@@ -17,6 +17,7 @@ from outshine.water.shore_grade import smoothstep
 REACH_M = 54.0
 GROUND_MATERIALS = ("ground", "scrub")
 DRY_BIOMES = (2, 7, 12, DESERT_BIOME)
+MESIC_BIOMES = (1, 4, 5, 6, 9, 11, 14)
 OPEN_CODES = {"grass": 30, "meadow": 30, "scrub": 20}
 
 
@@ -28,6 +29,7 @@ class GroundVegetationPrior:
     unknown_grass: float
     moss: float
     straw: float
+    stone_moisture: float
 
     @classmethod
     def from_site(cls, latitude, time, biome, *, elevation_m=0.0):
@@ -37,14 +39,18 @@ class GroundVegetationPrior:
         offset = 6 if latitude < 0 else 0
         winter = (1 + cos(pi * (time.month - 1 - offset) / 6)) / 2
         if biome == DESERT_BIOME:
-            return cls(0.14, 0.0, 0.019, 0.82)
+            return cls(0.14, 0.0, 0.019, 0.82, 0.14)
         if biome in DRY_BIOMES:
-            return cls(0.64, 0.039 * (1 - alpine), 0.085, 0.40 + 0.28 * seasonal * winter)
+            return cls(
+                0.64, 0.039 * (1 - alpine), 0.085, 0.40 + 0.28 * seasonal * winter, 0.42
+            )
+        stone_moisture = 0.84 if biome in MESIC_BIOMES else 0.54
         return cls(
             0.88 - 0.64 * poleward,
             0.075 * (1 - max(poleward, alpine)),
             0.26 - 0.14 * poleward,
             0.16 + 0.56 * seasonal * winter,
+            stone_moisture,
         )
 
 

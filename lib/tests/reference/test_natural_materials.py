@@ -69,12 +69,14 @@ from outshine.terrain.stone_cover import (
     CRUST_COVER,
     CRUST_SURFACES,
     CRUST_SUSCEPTIBILITY,
+    DAMP_STONE_SURFACES,
+    ROCK_COLONIES,
     RUNOFF_DROP_M,
     SHORE_STONE_SURFACES,
     STONE_COVER,
     WALL_RUNOFF,
-    crust_weights,
     shore_stone_weights,
+    stone_cover_weights,
     wall_runoff_drop,
 )
 from outshine.terrain.trail_stones import VERGE_STONE, VOLCANIC_VERGE, trail_stones
@@ -251,24 +253,51 @@ class NaturalMaterialsTest(unittest.TestCase):
 
     def test_default_lichen_shares_stone_and_wall_coverage_above_water(self):
         source = SimpleNamespace(
-            lon=-6.0, lat=53.0, metres=np.array([67200.0, 111132.0])
+            lon=-6.0, lat=53.0, metres=np.array([67200.0, 111132.0]), datum=0.0,
         )
         body = SimpleNamespace(
             footprint=box(-1, -1, 1, 1),
             heights=lambda source, xy: np.full(len(xy), 3.0),
         )
         points = np.array([(0, 0, 2.9), (0, 0, 3.1), (0, 0, 3.8), (4, 0, 2.9)])
-        stone = crust_weights(source, points, (body,), CRUST_SUSCEPTIBILITY["bare rock"], 59)
-        wall = crust_weights(source, points, (body,), CRUST_SUSCEPTIBILITY["retaining wall"], 59)
+        faces = np.array([(0, 3, 1), (1, 3, 2)])
+        def weights(name, moisture, source=source, points=points):
+            return stone_cover_weights(
+                source, points, faces, (body,), CRUST_SUSCEPTIBILITY[name], 59, moisture,
+            )
+
+        stone = weights("bare rock", 0.84)
+        wall = weights("retaining wall", 0.84)
         self.assertEqual(stone[0], 0)
         self.assertTrue(0 < stone[1] < stone[2])
         self.assertTrue(np.all(wall[1:] < stone[1:]))
         self.assertGreater(stone[3], 0)
+        self.assertLess(weights("bare rock", 0.14).sum(), 0.4 * stone.sum())
         self.assertNotIn("bridge deck", CRUST_SURFACES)
+        self.assertNotIn("loose scree", CRUST_SURFACES)
         self.assertEqual(GROUND_BLENDS[CRUST_SURFACES["bare rock"]], CRUST_COVER)
+        block = "glacial granodiorite block"
+        self.assertEqual(GROUND_BLENDS[DAMP_STONE_SURFACES[block]], ROCK_COLONIES)
+        self.assertEqual(SURFACE_DETAIL[DAMP_STONE_SURFACES[block]], SURFACE_DETAIL[block])
+        colonies = ground_detail(ROCK_COLONIES)
+        self.assertGreater(colonies[..., 3].max(), 0.8)
+        self.assertGreater(colonies[..., 1].max(), 0.8)
         texture = ground_detail(CRUST_COVER)
         np.testing.assert_array_equal(texture[..., 1], 0)
         self.assertGreater(texture[..., 3].max(), 0.7)
+
+    def test_wall_colonies_vary_vertically_and_survive_recentering(self):
+        metres = np.array([67200.0, 111132.0])
+        southwest = SimpleNamespace(lon=-6.0, lat=53.0, metres=metres, datum=17.0)
+        east = SimpleNamespace(lon=-6.0 + 10 / metres[0], lat=53.0, metres=metres, datum=11.0)
+        points = np.array([[x, 0, z] for z in range(4) for x in range(2)], dtype=float)
+        row = np.arange(0, 6, 2)
+        faces = np.column_stack((row, row + 2, row + 1))
+        faces = np.concatenate((faces, np.column_stack((row + 2, row + 3, row + 1))))
+        weights = stone_cover_weights(southwest, points, faces, (), 0.7, 59, 0.67)
+        relocated = stone_cover_weights(east, points + [-10, 0, 6], faces, (), 0.7, 59, 0.67)
+        self.assertGreater(np.ptp(weights[::2]), 0.05)
+        np.testing.assert_allclose(weights, relocated, atol=1e-8)
 
     def test_glacial_blocks_keep_mapped_roads_and_water_clear(self):
         surfaces = MeshBuffers()
@@ -307,7 +336,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         relief = vertices[:, 2] - vertices[:, :2] @ [0.11, 0.02]
         self.assertLess(relief.min(), 0.0)
         self.assertGreater(relief.max(), 0.4)
-        self.assertEqual(SURFACE_DETAIL[GLACIAL_BLOCK], "lichen on granodiorite")
+        self.assertEqual(SURFACE_DETAIL[GLACIAL_BLOCK], "granodiorite")
 
     def test_bryophyte_mats_follow_ground_and_exclude_travel_and_rock(self):
         source = SimpleNamespace(

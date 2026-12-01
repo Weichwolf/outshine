@@ -75,6 +75,7 @@ from outshine.terrain.sandstone import (
     KORBOUS_SANDSTONE_BLOCK,
     PARACAS_AMBO_DETAIL,
     PARACAS_YUMAQUE_DETAIL,
+    PENINSULA_SANDSTONE_DETAIL,
     SANDSTONE_BLENDS,
     SANDSTONE_BLOCK,
     SANDSTONE_DETAIL,
@@ -87,9 +88,13 @@ from outshine.terrain.stone_cover import (
     CLAST_COVER,
     CRUST_BASES,
     CRUST_COVER,
+    DAMP_STONE_BASES,
+    ROCK_COLONIES,
     SHORE_STONE_BASES,
+    STONE_BLEND_BASES,
     STONE_COVER,
 )
+from outshine.terrain.stone_treads import QUARTZ_TREAD
 from outshine.terrain.trail_stones import VERGE_STONE
 from outshine.terrain.volcanic import (
     BASALT_BANK,
@@ -383,6 +388,8 @@ SURFACES = {
     PARACAS_YUMAQUE_DETAIL: ((0.205, 0.158, 0.109), 0.91),
     WADI_REGOLITH: ((0.285, 0.174, 0.112), 0.94),
     SANDSTONE_BLOCK: ((0.179, 0.121, 0.091), 0.92),
+    QUARTZ_TREAD: ((0.308, 0.258, 0.190), 0.88),
+    PENINSULA_SANDSTONE_DETAIL: ((0.333, 0.290, 0.230), 0.91),
     KORBOUS_SANDSTONE_BLOCK: ((0.278, 0.244, 0.195), 0.89),
     WADI_SANDSTONE_BLOCK: ((0.240, 0.142, 0.097), 0.90),
     "dry savanna soil": ((0.177, 0.108, 0.060), 0.94),
@@ -481,9 +488,8 @@ STONE_MOSS_RGB = (0.047, 0.077, 0.021)
 SURFACES[STONE_COVER] = ((0.230, 0.240, 0.196), 0.96)
 SURFACES[CLAST_COVER] = ((0.253, 0.267, 0.224), 0.96)
 SURFACES[CRUST_COVER] = ((0.278, 0.290, 0.231), 0.94)
-SURFACES.update({
-    mixed: SURFACES[base] for mixed, base in (CRUST_BASES | SHORE_STONE_BASES).items()
-})
+SURFACES[ROCK_COLONIES] = ((0.54, 0.54, 0.48), 0.96)
+SURFACES.update({mixed: SURFACES[base] for mixed, base in STONE_BLEND_BASES.items()})
 SURFACES.update(
     {mixed: SURFACES[base] for base, mixed in (MAQUIS_SURFACES | MAQUIS_FLOORS).items()}
 )
@@ -522,6 +528,7 @@ GROUND_BLENDS = {
     **VOLCANIC_BLENDS,
     **dict.fromkeys(BASALT_BANK_BASES, BASALT_BANK),
     **dict.fromkeys(SHORE_STONE_BASES, STONE_COVER),
+    **dict.fromkeys(DAMP_STONE_BASES, ROCK_COLONIES),
     **dict.fromkeys(CRUST_BASES, CRUST_COVER),
     VERGE_STONE: CLAST_COVER,
     MOSS_MAT: "forest floor",

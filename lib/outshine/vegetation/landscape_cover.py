@@ -26,6 +26,7 @@ from outshine.terrain.quartzite import (
     QUARTZITE_UNITS,
     quartzite_cover,
 )
+from outshine.terrain.sandstone import PENINSULA_SANDSTONE_UNIT, SANDSTONE_RECIPES
 from outshine.vegetation import cerrado, fynbos, paramo
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.chenopod_shrubland import ANNUAL_SALTBUSH
@@ -227,7 +228,10 @@ def fynbos_landscape(cover, seed):
     if coarse is None:
         return None
     fine = fynbos_raster(cover, seed, 142.0, 120_000)
-    materials = LANDSCAPE_MATERIALS | {"distant terrain", "forest floor", "regional wood"}
+    _, rock_surfaces = SANDSTONE_RECIPES[PENINSULA_SANDSTONE_UNIT]
+    materials = LANDSCAPE_MATERIALS | {
+        "distant terrain", "forest floor", "regional wood", *rock_surfaces.values()
+    }
     return LandscapeCover(
         *coarse, materials, CoverDetail(*fine, (90, 130)) if fine is not None else None
     )
