@@ -5,6 +5,7 @@ import io
 import json
 from dataclasses import dataclass
 from functools import lru_cache
+from math import isfinite
 from pathlib import Path
 
 import numpy as np
@@ -215,6 +216,40 @@ def mapped_cover_at(features, xy):
     return "cropland" if name in CROP_SURFACES else name
 
 
+@dataclass(frozen=True)
+class CoastalBoulder:
+    """Photo-constrained footprint axes and exposed height on a solved support."""
+
+    identifier: int
+    longitude: float
+    latitude: float
+    radius_along_m: float
+    radius_across_m: float
+    height_m: float
+    bearing_deg: float
+    roundness: float
+    fluting: float
+    intertidal: bool
+
+    def __post_init__(self):
+        values = (
+            self.longitude, self.latitude, self.radius_along_m, self.radius_across_m,
+            self.height_m, self.bearing_deg, self.roundness, self.fluting,
+        )
+        if (
+            not isinstance(self.identifier, int)
+            or self.identifier <= 0
+            or not all(map(isfinite, values))
+            or abs(self.longitude) > 180
+            or abs(self.latitude) > 90
+            or min(self.radius_along_m, self.radius_across_m, self.height_m) <= 0
+            or max(self.radius_along_m, self.radius_across_m, self.height_m) > 75
+            or not 0 <= self.roundness <= 1
+            or not 0 <= self.fluting <= 1
+        ):
+            raise ValueError(f"invalid coastal boulder observation {self.identifier}")
+
+
 class VegetationAtlas:
     """Read versioned tiles and report evidence separately from planting decisions."""
 
@@ -260,6 +295,11 @@ class VegetationAtlas:
             if row.surface_form is not None:
                 forms.setdefault(row.surface_form, []).append(index)
         self.geology_forms = {form: tuple(indices) for form, indices in forms.items()}
+        self.coastal_boulders = tuple(
+            CoastalBoulder(**row) for row in self.manifest.get("coastal_boulders", ())
+        )
+        if len({row.identifier for row in self.coastal_boulders}) != len(self.coastal_boulders):
+            raise ValueError("duplicate coastal boulder observation")
         self._density_classes = np.array(
             [0, *(row.density_class for row in self.observations[1:])], dtype=np.uint8
         )
