@@ -29,6 +29,7 @@ from outshine.sources.tiles import (
     covering_tiles,
     decode_vector,
     tile_geography,
+    tile_source,
 )
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
@@ -172,10 +173,7 @@ def regional_dem_sources(vector_tiles):
         for i in (-1, 0, 1)
         for j in (-1, 0, 1)
     }
-    return [
-        ("elevation", (z, x, y), f"https://tiles.mapterhorn.com/{z}/{x}/{y}.webp")
-        for z, x, y in sorted(tiles)
-    ]
+    return [tile_source("elevation", tile) for tile in sorted(tiles)]
 
 
 def view_sector(place, focal, reach):
@@ -199,24 +197,14 @@ def regional_sources(
     for t in covering_tiles(source.lat, source.lon, reach, 14):
         bounds = tile_rect(source, t)
         tile = box(*bounds.min(axis=0), *bounds.max(axis=0))
-        path = "/".join(map(str, t))
-        url = f"https://tiles.openfreemap.org/planet/{snapshot}/{path}.pbf"
+        url = tile_source("vector", t, snapshot)[2]
         if sector.intersects(tile) or (
             transport_domain is not None
             and (pins is None or url in pins)
             and transport_domain.intersects(tile)
         ):
             tiles.append(t)
-    sources = [
-        (
-            "vector",
-            t,
-            f"https://tiles.openfreemap.org/planet/{snapshot}/"
-            + "/".join(map(str, t))
-            + ".pbf",
-        )
-        for t in tiles
-    ]
+    sources = [tile_source("vector", t, snapshot) for t in tiles]
     sources.extend(regional_dem_sources(tiles))
     with ThreadPoolExecutor(max_workers=6) as workers:
         return list(workers.map(lambda s: acquire(s, cache, fetch=True), sources))
@@ -236,14 +224,7 @@ def skyline_source_specs(source, place, snapshot, focal, region):
         if sector.intersects(box(*bounds.min(axis=0), *bounds.max(axis=0))):
             tiles.append(tile)
     return [
-        (
-            "vector",
-            tile,
-            f"https://tiles.openfreemap.org/planet/{snapshot}/"
-            + "/".join(map(str, tile))
-            + ".pbf",
-        )
-        for tile in tiles
+        tile_source("vector", tile, snapshot) for tile in tiles
     ] + regional_dem_sources(tiles)
 
 
@@ -272,14 +253,13 @@ def bridgehead_sources(source, spans, receipts, snapshot, cache, pins):
     vectors = []
     for tile in sorted(needed):
         _, x, y = tile
-        key = "/".join(map(str, tile))
-        vector = f"https://tiles.openfreemap.org/planet/{snapshot}/{key}.pbf"
-        dem = f"https://tiles.mapterhorn.com/12/{x >> 2}/{y >> 2}.webp"
-        if vector in known or (
-            pins is not None and (vector not in pins or dem not in pins)
+        vector = tile_source("vector", tile, snapshot)
+        dem = tile_source("elevation", (12, x >> 2, y >> 2))[2]
+        if vector[2] in known or (
+            pins is not None and (vector[2] not in pins or dem not in pins)
         ):
             continue
-        vectors.append(("vector", tile, vector))
+        vectors.append(vector)
     elevations = regional_dem_sources(tile for _, tile, _ in vectors)
     nearby = []
     for kind, tile, url in [*elevations, *vectors]:

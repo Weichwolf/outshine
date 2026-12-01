@@ -12,6 +12,18 @@ import numpy as np
 SOURCE_WINDOW_TILE_LIMIT = 4096
 
 
+def tile_source(kind, tile, snapshot=None):
+    z, x, y = tile
+    path = f"{z}/{x}/{y}"
+    if kind == "elevation":
+        url = f"https://tiles.mapterhorn.com/{path}.webp"
+    elif kind == "vector" and snapshot:
+        url = f"https://tiles.openfreemap.org/planet/{snapshot}/{path}.pbf"
+    else:
+        raise ValueError("Tile sources require a known kind and vector snapshot")
+    return kind, tile, url
+
+
 def tile_tuple(value):
     if (
         not isinstance(value, (tuple, list))

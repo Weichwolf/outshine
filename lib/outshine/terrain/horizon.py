@@ -6,7 +6,7 @@ import numpy as np
 
 from outshine.geometry.geodesy import axes, ecef
 from outshine.sources.elevation import Elevation
-from outshine.sources.tiles import acquire
+from outshine.sources.tiles import acquire, tile_source
 
 HORIZON_RANGE_M = 100_000
 
@@ -18,10 +18,10 @@ def horizon_heights(lat, lon, world, zoom, cache, pins, *, detail=None):
     ]
 
     def load(tile):
-        url = "https://tiles.mapterhorn.com/" + "/".join(map(str, tile)) + ".webp"
-        if pins is not None and url not in pins:
-            raise ValueError(f"Unpinned horizon elevation source: {url}")
-        return acquire(("elevation", tile, url), cache, fetch=True, pins=pins)
+        spec = tile_source("elevation", tile)
+        if pins is not None and spec[2] not in pins:
+            raise ValueError(f"Unpinned horizon elevation source: {spec[2]}")
+        return acquire(spec, cache, fetch=True, pins=pins)
 
     with ThreadPoolExecutor(max_workers=6) as workers:
         receipts = list(workers.map(load, tiles))

@@ -48,6 +48,7 @@ from outshine.sources.tiles import (
     covering_tiles,
     decode_vector,
     tile_geography,
+    tile_source,
 )
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width, route_area
 from outshine.terrain.horizon import HORIZON_RANGE_M
@@ -146,17 +147,12 @@ class LocalScene:
             local = set(covering_tiles(self.lat, self.lon, radius, zoom))
             tiles = local | support[kind]
             for tile in sorted(tiles):
-                key = "/".join(map(str, tile))
-                url = (
-                    f"https://tiles.mapterhorn.com/{key}.webp"
-                    if kind == "elevation"
-                    else f"https://tiles.openfreemap.org/planet/{snapshot}/{key}.pbf"
-                )
-                if tile not in local and pins is not None and url not in pins:
+                spec = tile_source(kind, tile, snapshot)
+                if tile not in local and pins is not None and spec[2] not in pins:
                     continue
                 receipt = acquire(
-                    (kind, tile, url),
-                    Path(cache),
+                    spec,
+                    self._cache,
                     fetch=True,
                     optional=tile not in local,
                 )
@@ -391,16 +387,12 @@ class LocalScene:
     def _tunnel_source(self, kind, tile):
         key = kind, tile
         if key not in self._tunnel_receipts:
-            zxy = "/".join(map(str, tile))
-            url = (
-                f"https://tiles.mapterhorn.com/{zxy}.webp"
-                if kind == "elevation"
-                else f"https://tiles.openfreemap.org/planet/{self._snapshot}/{zxy}.pbf"
-            )
+            spec = tile_source(kind, tile, self._snapshot)
+            url = spec[2]
             if self._pins is not None and url not in self._pins:
                 return None
             receipt = acquire(
-                (kind, tile, url),
+                spec,
                 self._cache,
                 fetch=True,
                 optional=True,
