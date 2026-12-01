@@ -320,9 +320,12 @@ At 350 m and 390 m crop radii, both centerlines peak at 7.00%. At 350 m
 the same bound holds at roughly 0.125 m stations on the centerline and
 four parallel alignments out to 3.5 m on each side. The raw centerlines
 reached 8.79% and 9.19%. The 7% limit is the motorway recipe target.
-The downstream merge and the rate of grade change through the landings
-still need acceptance. Cut terrain where it rises through the asphalt.
-Review the result from both driving views and the side.
+At 390 m, the shared pavement stays within the 4.5% recipe crossfall over
+the final 20 m on both incoming merge arms and the first 12 m on all three
+arms of the reverse split. Both landing routes remain continuous, and the
+tightest measured rail opening stays at 5.52 m. Blender driving views show
+continuous pavement and angular cuts along some shoulders. The rate of
+grade change at the bridge joints and the shoulder finish remain open.
 Carry the edge lines and lane-divider dash phase onto each compatible
 receiving way. Project the markings onto the emitted pavement.
 [Lower road outside the approach](https://www.openstreetmap.org/way/226854604/history/24) ·
