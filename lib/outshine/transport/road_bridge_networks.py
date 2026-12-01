@@ -39,6 +39,7 @@ from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL, fit_bridgeheads
 from .road_bridges import APPROACH_SLOPE_SAMPLE_M, BridgeGround, _lower_routes
 from .road_grades import GRADE_LIMITS, carriageway_width, fit_road_grades
 from .road_landing_grades import landing_grade_candidates
+from .road_landing_profiles import fit_landing_profiles
 from .surface import _sorted_boundary, close_surface
 from .viaducts import SLAB_DEPTH
 
@@ -535,8 +536,15 @@ def fit_bridge_surface(
         bounded_corridors=bounded_corridors,
         crossfall_contacts=crossfall_contacts,
     )
-    if problem is None:
-        return None
+    return (
+        _solve_bridge_surface(problem, tie_adjustment_m)
+        if problem is not None
+        else None
+    )
+
+
+def _solve_bridge_surface(problem, tie_adjustment_m):
+    surface = problem.surface
     rows, bound, cones = problem.constraints(tie_adjustment_m)
     options = clarabel.DefaultSettings()
     options.verbose = False
@@ -961,7 +969,7 @@ def _fit_bridge_deck_link(
 
     surface = patch_mesh(link.footprint, target, np.zeros(2), 3.0, breaks=(shoulder,))
     anchors = link.deck_edge, link.ground_edge
-    top = fit_bridge_surface(
+    problem = _bridge_surface_problem(
         surface,
         (link.axis,),
         np.array([GRADE_LIMITS[link.tags["class"]]]),
@@ -972,6 +980,7 @@ def _fit_bridge_deck_link(
         source,
         clearance_floors=clearance_floors,
     )
+    top = _solve_bridge_surface(problem, 0.0) if problem is not None else None
     if top is None:
         return None
     lower_routes = shapely.union_all([area for area, _, _ in lower])
@@ -979,7 +988,7 @@ def _fit_bridge_deck_link(
         [*(area for _, _, area in lower), *(area for _, area, _ in clearance_floors)]
     )
     paint, ground_paint = bridge_link_paint(link)
-    return RoadBridgeNetwork(
+    candidate = RoadBridgeNetwork(
         link.footprint,
         lower_routes,
         exclusions,
@@ -993,6 +1002,7 @@ def _fit_bridge_deck_link(
         lane_dividers=paint,
         ground_paint=ground_paint,
     )
+    return candidate, problem
 
 
 def _deck_link_requests(source, decks, extent):
@@ -1020,7 +1030,7 @@ def _deck_link_requests(source, decks, extent):
 def _fit_deck_link_requests(
     source, requests, context, ground_for, occupied, lower_tunnels, approach_floors
 ):
-    result, revisions = [], {}
+    result, revisions, problems = [], {}, []
     for deck, link in requests:
         if link.footprint.intersection(occupied).area > 1e-6:
             continue
@@ -1028,19 +1038,21 @@ def _fit_deck_link_requests(
         if ground is None:
             continue
         try:
-            candidate = _fit_bridge_deck_link(
+            fitted = _fit_bridge_deck_link(
                 link, deck, context, ground, source, lower_tunnels, approach_floors
             )
         except (ValueError, shapely.GEOSException):
             continue
-        if candidate is None:
+        if fitted is None:
             continue
+        candidate, problem = fitted
         result.append(candidate)
+        problems.append((link, candidate.top, problem))
         occupied = occupied.union(link.footprint)
         revisions[id(deck)] = revisions.get(id(deck), shapely.Polygon()).union(
             link.deck_fill
         )
-    return tuple(result), revisions
+    return tuple(result), revisions, problems
 
 
 def fit_road_deck_landings(
@@ -1060,14 +1072,29 @@ def fit_road_deck_landings(
     occupied = shapely.union_all(occupied)
     options = occupied, lower_tunnels, approach_floors
     links = tuple(link for _, link in requests)
-    for ground, patch in landing_grade_candidates(
+    for ground, patch, grade in landing_grade_candidates(
         links, context, ground_for, protected
     ):
         fitted = BridgeGround(source, ground.vertices, ground.quads, patch)
-        networks, revisions = _fit_deck_link_requests(
+        networks, revisions, profiles = _fit_deck_link_requests(
             source, requests, context, lambda _, ground=fitted: ground, *options
         )
         if len(networks) == len(requests):
+            try:
+                adjusted = fit_landing_profiles(
+                    patch.mesh, grade, profiles, PORTAL_GRADING_REACH_M
+                )
+            except (ValueError, shapely.GEOSException):
+                adjusted = None
+            if adjusted is not None:
+                soil, *decks = adjusted
+                fitted = BridgeGround(
+                    source, ground.vertices, ground.quads, replace(patch, mesh=soil)
+                )
+                networks = tuple(
+                    replace(item, top=top, solid=close_surface(top, SLAB_DEPTH))
+                    for item, top in zip(networks, decks, strict=True)
+                )
             return networks, revisions, fitted
     pavement = defaultdict(list)
     receivers = set()
@@ -1101,12 +1128,12 @@ def fit_road_deck_landings(
         )
         if fit.vertices is not ground.vertices:
             fitted = BridgeGround(source, fit.vertices, ground.quads)
-            networks, revisions = _fit_deck_link_requests(
+            networks, revisions, _ = _fit_deck_link_requests(
                 source, requests, context, lambda _: fitted, *options
             )
             if len(networks) == len(requests):
                 return networks, revisions, fitted
-    networks, revisions = _fit_deck_link_requests(
+    networks, revisions, _ = _fit_deck_link_requests(
         source, requests, context, ground_for, *options
     )
     return networks, revisions, None
