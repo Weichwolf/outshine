@@ -30,7 +30,6 @@ from outshine.terrain.volcanic import (
 )
 from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
-from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.water.optics import BED_MATERIAL
@@ -80,7 +79,6 @@ VARIED_DETAILS = frozenset(
         WOODLAND_RELIEF,
         CYPRESS_LITTER,
         "redwood bark",
-        cupressoides.BARK,
         "eucalypt fibrous bark",
         "eucalypt pale bark",
         GUINEAN_BARK,

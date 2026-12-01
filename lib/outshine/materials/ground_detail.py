@@ -191,7 +191,8 @@ DETAIL_SCALES = {
     REEF_STONE_MATERIAL: (1.67, 13.2, 0.017),
     "summit granite": (9.43, 67.3, 0.020),
     "redwood bark": (2.42, 14.8, 0.088),
-    cupressoides.BARK: (1.97, 12.6, 0.040),
+    # A whole bole face fits the long-grain detail without a visible repeat.
+    cupressoides.BARK: (8.50, 37.0, 0.040),
     "eucalypt fibrous bark": (0.97, 7.1, 0.042),
     "eucalypt pale bark": (1.81, 11.6, 0.014),
     GUINEAN_BARK: (1.67, 8.4, 0.023),
@@ -1334,12 +1335,12 @@ def ground_detail(name):
         macro = 0.48 + 0.23 * pigment
     elif name == cupressoides.BARK:
         y, x = np.indices((SIZE, SIZE), dtype=np.float32)
-        fibres = noise(rng, (61, 1.8))
-        curl = 1.75 * noise(rng, (58, 11)) + 0.82 * noise(rng, (21, 6))
+        fibres = noise(rng, (28, 1.25))
+        curl = 1.08 * noise(rng, (42, 9)) + 0.42 * noise(rng, (16, 5))
         strands = map_coordinates(fibres, [y, x + curl], order=1, mode="grid-wrap")
-        plates = np.tanh(0.72 * noise(rng, (58, 11)) + 0.19 * strands)
+        plates = np.tanh(0.72 * noise(rng, (47, 5)) + 0.19 * strands)
         splits = np.clip(-0.76 * strands - 0.28 * plates - 0.56, 0, 1)
-        torn = np.clip(0.68 * strands + 0.38 * noise(rng, (34, 6)) - 0.60, 0, 1)
+        torn = np.clip(0.68 * strands + 0.38 * noise(rng, (22, 3.4)) - 0.60, 0, 1)
         tint = 0.87 + 0.20 * plates + 0.69 * torn - 0.52 * splits + 0.07 * grain
         roughness = 0.89 + 0.051 * splits - 0.036 * torn + 0.03 * plates
         height = 0.0058 * plates + 0.0056 * torn - 0.0103 * splits + 0.0008 * fine
