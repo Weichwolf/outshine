@@ -436,6 +436,25 @@ different location. Repeated `--at` values build all selected windows in one
 manifest. Use `--site` to select individual captures by ID. Use
 `--development` to build all captures from `development.json`.
 
+Kakum pairs a fitted ground-level trail with a forest stand view. The
+canopy-walk photograph supplies evidence for stratification and crown
+structure. Naivasha pairs a bank view with a shared above- and below-water
+station. The Ramsar Secchi range sets the turbid-water comparison and the
+2016 survey supplies lake-scale depth context. Use the following commands
+to replay both development captures. Repeat the image command with
+`--backend glsl` for the matching GLSL views.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site gh-kakum-forest-trail --site ke-naivasha-crescent-littoral \
+  --check-pins lib/tests/fixtures/vegetation/atlas-kakum-naivasha-pins.json \
+  --output build/vegetation-atlas/kakum-naivasha
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site gh-kakum-forest-trail --vegetation-site ke-naivasha-crescent-littoral \
+  --vegetation-walks --vegetation-atlas build/vegetation-atlas/kakum-naivasha \
+  --backend blender --blender build/blender-5.3.1/blender
+```
+
 Build Toreadora and the dry-puna control at Sajama against the same taxon
 catalogue and pinned atlas sources.
 

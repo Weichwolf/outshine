@@ -3471,6 +3471,115 @@
         "The known photographic stations differ from the render stations and use different camera depths, wind and light.",
         "The inventory supplies live meadow and dead matte extent. Individual shoot locations, rhizome exposure and local spectral attenuation are inferred. The deep underwater camera uses two stops of exposure compensation."
       ]
+    },
+    {
+      "id": "gh-kakum-forest-trail",
+      "continent": "Africa",
+      "name": "Kakum Forest Trail, Ghana",
+      "stratum": "West African moist forest with lianas and layered canopy on a steep footpath",
+      "latitude": 5.3534383,
+      "longitude": -1.38364352,
+      "partition": "development",
+      "capture": "development/kakum-trail.json",
+      "views": [
+        "Kakum-Forest-Trail",
+        "Kakum-Forest-Stand"
+      ],
+      "walk": "Kakum-Forest-Walk",
+      "reference_photos": [
+        {
+          "date": "2014-02-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Forest_walk_at_Kakum_National_Park.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Forest_walk_at_Kakum_National_Park.jpg",
+          "sha256": "e463d9f1d02df87e6e5e9fbe3d451ab8bdb23d06f141eb1a42285ee390647741",
+          "author": "Minham0910",
+          "license": "CC BY-SA 3.0",
+          "use": "Use the close trunks for mottled bark, vertical fissures, climbing foliage and accumulated understory shade."
+        },
+        {
+          "date": "2025-07-18",
+          "url": "https://commons.wikimedia.org/wiki/File:Canopy_walkway_at_Kakum_National_Park_2025.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/be/Canopy_walkway_at_Kakum_National_Park_2025.jpg",
+          "sha256": "f8ab98cda3e26a4c0923fbe1494396e17b2b69582b5655ab7b6840e9444408f5",
+          "author": "Afus199620",
+          "license": "CC0 1.0",
+          "use": "Use the canopy-walk photograph to compare crown layering, variation in foliage and the continuity of dense forest across the ravine.",
+          "camera": {
+            "latitude": 5.353564,
+            "longitude": -1.383625,
+            "magnetic_heading_deg": 322.1902
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://fc.gov.gh/kakum-national-park-assin/",
+        "https://doi.org/10.11648/j.eeb.20160102.12"
+      ],
+      "checks": [
+        "Compare trunk girth variation, bark relief, visible lianas and the depth of foliage on the steep slope.",
+        "Follow the fitted ground-level trail and compare the compacted tread, litter, roots and the cover at its edge."
+      ],
+      "evidence_gaps": [
+        "The ground photograph has an unknown pose. The mapped ground trail is distinct from the photographed suspension route.",
+        "The date of each capture follows its photographic reference. Clear daylight is a comparison setting. The plot inventory gives park-scale composition and height classes."
+      ]
+    },
+    {
+      "id": "ke-naivasha-crescent-littoral",
+      "continent": "Africa",
+      "name": "Crescent Island Littoral, Lake Naivasha, Kenya",
+      "stratum": "Turbid Rift Valley freshwater littoral with wet sediment, floating plants and riparian woodland",
+      "latitude": -0.77459366,
+      "longitude": 36.41806972,
+      "partition": "development",
+      "capture": "development/naivasha-crescent.json",
+      "views": [
+        "Naivasha-Crescent-Bank",
+        "Naivasha-Crescent-Above",
+        "Naivasha-Crescent-Below"
+      ],
+      "reference_photos": [
+        {
+          "date": "2025-08-19",
+          "url": "https://commons.wikimedia.org/wiki/File:Hippos_in_Lake_Naivasha%2C_Kenya.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/90/Hippos_in_Lake_Naivasha%2C_Kenya.jpg",
+          "sha256": "d8bc8c3b7fdbed06ec0eed23627a44cb5a66a8f3ee6c3eb32031db4cac295d15",
+          "author": "Daniel Case",
+          "license": "CC BY-SA 4.0",
+          "use": "The estimated station near Crescent Island shows floating leaf mats beside denser bank cover and a lightly rippled surface.",
+          "camera": {
+            "latitude": -0.77433,
+            "longitude": 36.41758,
+            "location_estimated": true
+          }
+        },
+        {
+          "date": "2011-01-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Lake_Naivasha_National_Park_-_panoramio_-_%D0%9D%D0%B8%D0%BA%D0%BE%D0%BB%D0%B0%D0%B9_%D0%9C%D0%B0%D0%BA%D1%81%D0%B8%D0%BC%D0%BE%D0%B2%D0%B8%D1%87.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/e4/Lake_Naivasha_National_Park_-_panoramio_-_%D0%9D%D0%B8%D0%BA%D0%BE%D0%BB%D0%B0%D0%B9_%D0%9C%D0%B0%D0%BA%D1%81%D0%B8%D0%BC%D0%BE%D0%B2%D0%B8%D1%87.jpg",
+          "sha256": "f80ea669623e34a6fad67327ad2b445b28a99dfdf16ed56f22380b1234dff61b",
+          "author": "Николай Максимович",
+          "license": "CC BY 3.0",
+          "use": "Regional view of low floating rosettes, emergent stands, exposed litter and drier woodland behind the margin.",
+          "camera": {
+            "latitude": -0.766783,
+            "longitude": 36.415095
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://rsis.ramsar.org/RISapp/files/RISrep/KE724RIS_2405_en.pdf",
+        "https://doi.org/10.1111/lre.12247"
+      ],
+      "checks": [
+        "Compare the fitted land-to-water contact, wet sediment, open-water gaps and the structure of emergent and floating cover.",
+        "Qualify the water surface and the depth-dependent reduction of bed contrast at the same mapped shallow-water station."
+      ],
+      "evidence_gaps": [
+        "The photographs show different lake levels and seasons. The recent boat position is approximate and the virtual cameras use the pinned mapped shoreline.",
+        "The capture uses fitted stage and an inferred bed. The 2016 acoustic survey gives lake-scale context. Current measured stage, camera-scale bathymetry and a dated macrophyte map are missing.",
+        "Secchi depth is a representative value from the Ramsar range. The scenario time, wind and sky are comparison settings."
+      ]
     }
   ]
 }
