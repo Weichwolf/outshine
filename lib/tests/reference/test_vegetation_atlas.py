@@ -277,6 +277,10 @@ class VegetationAtlasTest(unittest.TestCase):
             self.assertIsNone(observation.soil.silt_g_kg)
             self.assertEqual(observation.soil.coarse_fragments_pct, 3.7)
             self.assertEqual(observation.soil.organic_carbon_g_kg, 20.4)
+            np.testing.assert_equal(
+                atlas.organic_carbon_cells(latitude, [longitude, longitude + 0.1]),
+                [20.4, np.nan],
+            )
             scene = SimpleNamespace(
                 lat=latitude,
                 lon=longitude,

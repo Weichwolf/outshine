@@ -1,8 +1,11 @@
 """Ground-layer cover for the grass páramo of the tropical Andes."""
 
 import numpy as np
+import shapely
 
-from outshine.vegetation.open_cover import rooted_open_sites
+from outshine.terrain.ground_surface import ROUTE_MATERIALS
+from outshine.terrain.surface_relief import refine_surface_relief
+from outshine.vegetation.open_cover import planting_surface, rooted_open_sites
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.plants.cinnagrostis import intermedia
 
@@ -11,6 +14,8 @@ NORTHERN_ANDEAN_PARAMO = 593
 PARAMO_REGIONS = (CORDILLERA_CENTRAL_PARAMO, NORTHERN_ANDEAN_PARAMO)
 GEOMETRY_REACH_M = 68.0
 LANDSCAPE_REACH_M = 180.0
+SOIL_RELIEF_REACH_M = 22.0
+SOIL_RELIEF_CLEARANCE_M = 0.22
 
 
 def available(cover, centre, reach):
@@ -47,6 +52,50 @@ def grass_density(source, xy, seed):
     stands = patch_density(source, xy, seed ^ 0xC1A6, scale=1.8)
     openings = patch_density(source, xy, seed ^ 0x35AD, scale=0.48)
     return (0.23 + 0.77 * stands**0.64) * (0.74 + 0.26 * openings)
+
+
+def organic_soil(cover, xy):
+    longitude, latitude = cover.coordinates(xy)
+    carbon = cover.atlas.organic_carbon_cells(latitude, longitude)
+    strength = np.nan_to_num(np.clip((carbon - 24) / 72, 0, 1))
+    return strength * suitability(cover, xy)
+
+
+def soil_structure(source, xy, seed):
+    pockets = patch_density(source, xy, seed ^ 0x8DA3, scale=0.28)
+    fines = patch_density(source, xy, seed ^ 0xC35B, scale=0.084)
+    return pockets, fines
+
+
+def ground_relief(cover, surfaces, centre, seed):
+    reserve = planting_surface(
+        surfaces,
+        centre,
+        (*ROUTE_MATERIALS, "water", "foundation"),
+        reach=SOIL_RELIEF_REACH_M,
+    )
+
+    def displacement(points, boundary, _):
+        xy = points[:, :2]
+        carbon = organic_soil(cover, xy)
+        pockets, fines = soil_structure(cover.source, xy, seed)
+        setback = shapely.distance(shapely.points(xy), boundary)
+        edge = np.clip((setback - SOIL_RELIEF_CLEARANCE_M) / 0.63, 0, 1)
+        distance = np.linalg.norm(xy - centre, axis=1)
+        fade = np.clip((SOIL_RELIEF_REACH_M - distance) / 8.0, 0, 1)
+        metres = 0.052 * (0.67 * pockets + 0.33 * fines - 0.5)
+        return carbon * metres * edge**2 * (3 - 2 * edge) * fade**2 * (3 - 2 * fade)
+
+    return refine_surface_relief(
+        surfaces["ground"],
+        centre,
+        displacement,
+        reach_m=SOIL_RELIEF_REACH_M,
+        step_m=0.22,
+        clearance_m=SOIL_RELIEF_CLEARANCE_M,
+        reserve=reserve,
+        exclusion=cover.exclusion,
+    )
 
 
 def tuft_instances(cover, surfaces, eye, seed):

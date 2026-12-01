@@ -1062,6 +1062,14 @@ class ReferenceScene:
             if atlas is not None
             else None
         )
+        ground_centre = np.asarray(xy)
+        self.paramo_grassland = paramo.available(
+            self.open_cover, ground_centre, paramo.GEOMETRY_REACH_M
+        )
+        if self.paramo_grassland and "ground" in self.local:
+            self.local["ground"] = paramo.ground_relief(
+                self.open_cover, self.local, ground_centre, self.canopy_seed
+            )
         self.foredunes = (
             foredune_habitat(self.open_cover, self.sand_footprint, self.water_plan)
             if (
@@ -2120,7 +2128,11 @@ class ReferenceScene:
             if bog is not None:
                 return bog
         cover = landscape_cover(
-            self.open_cover, self.eye, self.canopy_seed, dem=self.transport.dem
+            self.open_cover,
+            self.eye,
+            self.canopy_seed,
+            dem=self.transport.dem,
+            paramo_tufts=self.paramo_tufts,
         )
         if cover is None and self.marsh_month is not None:
             features = regional_marsh_features(
@@ -2427,12 +2439,14 @@ class ReferenceScene:
         return surveyed_wetland(self.open_cover, xy, GLADES_MARSH)
 
     @cached_property
-    def paramo_grassland(self):
-        return paramo.available(self.open_cover, self.eye[:2], paramo.GEOMETRY_REACH_M)
-
-    def paramo_tufts(self, seed):
+    def paramo_tufts(self):
         if self.paramo_grassland:
-            yield from paramo.tuft_instances(self.open_cover, self.local, self.eye, seed)
+            return tuple(
+                paramo.tuft_instances(
+                    self.open_cover, self.local, self.eye, self.canopy_seed
+                )
+            )
+        return ()
 
     def ground_cover_exclusion(self, xy):
         exclusion = self.open_cover.replaces(xy)

@@ -407,6 +407,11 @@ class VegetationAtlas:
     def geology_cells(self, latitude, longitude):
         return self._cells(latitude, longitude, {"geology": GEOLOGY_DTYPE})[0]
 
+    def organic_carbon_cells(self, latitude, longitude):
+        """Return SoilGrids organic carbon in g/kg, with missing windows as NaN."""
+        (carbon,) = self._cells(latitude, longitude, {"soc": "<i2"}, fill=NO_SOIL)
+        return np.where(carbon == NO_SOIL, np.nan, carbon / 10)
+
     def geology_mask(self, indices, codes):
         return np.isin(
             indices,
@@ -452,9 +457,9 @@ class VegetationAtlas:
             ):
                 yield name, tile
 
-    def _cells(self, latitude, longitude, fields):
+    def _cells(self, latitude, longitude, fields, *, fill=0):
         x, y = grid_indices(latitude, longitude)
-        values = tuple(np.zeros(x.shape, dtype=dtype) for dtype in fields.values())
+        values = tuple(np.full(x.shape, fill, dtype=dtype) for dtype in fields.values())
         keys, owners = np.unique(
             np.column_stack((x.ravel(), y.ravel())) // TILE_CELLS,
             axis=0,

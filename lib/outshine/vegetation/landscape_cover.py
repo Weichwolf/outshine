@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 from scipy.ndimage import distance_transform_edt, gaussian_filter
+from scipy.spatial import cKDTree
 
 from outshine.materials.palette import SURFACES
 from outshine.terrain.granodiorite import (
@@ -155,7 +156,7 @@ def reserved_routes(source, xy, pitch, bounds):
     return shapely.intersects_xy(occupied.buffer(padding), xy[:, 0], xy[:, 1])
 
 
-def landscape_cover(cover, eye, seed, *, dem=None):
+def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=()):
     if cover is None:
         return None
     if cover.steppe_ecoregion is not None:
@@ -163,7 +164,7 @@ def landscape_cover(cover, eye, seed, *, dem=None):
     if cover.has_japanese_open_ground:
         return japanese_landscape(cover, seed)
     if paramo.available(cover, eye[:2], paramo.LANDSCAPE_REACH_M) and (
-        grassland := paramo_landscape(cover, eye, seed)
+        grassland := paramo_landscape(cover, eye, seed, paramo_tufts)
     ):
         return grassland
     if GRANODIORITE_UNITS.intersection(getattr(cover.atlas, "geology_indices", ())):
@@ -211,7 +212,7 @@ def landscape_cover(cover, eye, seed, *, dem=None):
     return LandscapeCover(pixels, transform)
 
 
-def paramo_landscape(cover, eye, seed):
+def paramo_landscape(cover, eye, seed, tufts):
     reach = paramo.LANDSCAPE_REACH_M
     window = raster_window(cover, "worldcover", reach_m=reach, cells_per_degree=75_000)
     if window is None:
@@ -234,7 +235,41 @@ def paramo_landscape(cover, eye, seed):
     pixels = gaussian_filter(fields, (0.55, 0.55, 0), mode="constant")
     pixels[[0, -1], :] = 0
     pixels[:, [0, -1]] = 0
-    return LandscapeCover(np.rint(255 * pixels).astype(np.uint8), transform)
+    detail = paramo_ground_detail(cover, seed, tufts)
+    return LandscapeCover(np.rint(255 * pixels).astype(np.uint8), transform, detail=detail)
+
+
+def paramo_ground_detail(cover, seed, tufts):
+    window = raster_window(cover, "worldcover", reach_m=35.0, cells_per_degree=680_000)
+    if window is None or not tufts:
+        return None
+    points, _, transform = window
+    xy = points.reshape(-1, 2)
+    organic = paramo.organic_soil(cover, xy)
+    if not organic.any():
+        return None
+    positions = np.concatenate([placements for _, _, placements in tufts])
+    reach = 0.36 * positions[:, 4]
+    neighbours = min(len(positions), 4)
+    distance, index = cKDTree(positions[:, :2]).query(
+        xy, k=list(range(1, neighbours + 1))
+    )
+    relative = (distance / reach[index]).min(axis=1)
+    skirt = 1 - smooth_ramp(relative, 0.36, 1.30)
+    pockets, fines = paramo.soil_structure(cover.source, xy, seed)
+    bare = np.array((0.074, 0.052, 0.034)) * (
+        0.68 + 0.55 * pockets[:, None] + 0.24 * fines[:, None]
+    )
+    straw = np.array((0.240, 0.168, 0.081))
+    litter = skirt * (0.44 + 0.56 * fines)
+    colour = bare + litter[:, None] * (straw - bare)
+    alpha = organic * (0.29 + 0.46 * skirt)
+    fields = np.column_stack((colour * alpha[:, None], alpha)).reshape(
+        *points.shape[:2], 4
+    )
+    fields[[0, -1], :] = 0
+    fields[:, [0, -1], :] = 0
+    return CoverDetail(np.rint(fields * 255).astype(np.uint8), transform, (15.0, 31.0))
 
 
 def cerrado_landscape(cover, seed, *, dem=None):

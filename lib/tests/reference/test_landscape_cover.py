@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 from outshine.terrain.quartzite import BALDIM_SOURCE, QUARTZITE_UNITS, quartzite_cover
 from outshine.vegetation import cerrado
-from outshine.vegetation.landscape_cover import landscape_cover
+from outshine.vegetation.landscape_cover import landscape_cover, paramo_ground_detail
 from outshine.vegetation.open_cover import RegionalOpenCover
 from shapely.geometry import LineString, box
 
@@ -59,6 +59,46 @@ def sample_pixel(product, xy):
 
 
 class LandscapeCoverTest(unittest.TestCase):
+    def test_paramo_litter_follows_root_sites_and_keeps_exposed_rock(self):
+        def detail(shift):
+            shift = np.asarray(shift)
+            source = SimpleNamespace(
+                lon=shift[0] / METRES[0],
+                lat=shift[1] / METRES[1],
+                metres=METRES,
+                datum=3900.0,
+                features=[
+                    (
+                        "landcover",
+                        box(*(np.array([4, -2, 6, 2]) - np.tile(shift, 2))),
+                        {"class": "rock"},
+                    )
+                ],
+                covered_height=lambda xy: np.zeros(len(xy)),
+            )
+            atlas = SimpleNamespace(
+                evidence_windows=lambda bounds, field: [(-0.01, -0.01, 0.01, 0.01)],
+                land_cells=lambda lat, lon: (
+                    np.full(len(lat), 30),
+                    np.full(len(lat), 593),
+                ),
+                native_mask=lambda lat, lon, taxon: np.ones(len(lon), dtype=bool),
+                organic_carbon_cells=lambda lat, lon: np.full(len(lon), 109.9),
+            )
+            cover = RegionalOpenCover(atlas, source, datetime(2026, 8, 21, tzinfo=UTC))
+            root = np.r_[np.array([0.2, 0.1]) - shift, 0.0, 0.0, 1.0].reshape(1, 5)
+            return paramo_ground_detail(cover, 2083, [("grass", {}, root)])
+
+        unshifted = detail((0, 0))
+        recentered = detail((2.2, -3.5))
+        near, bare, rock = np.array([[0.2, 0.1], [1.1, 0.1], [5.1, 0.1]])
+        self.assertGreater(sample_pixel(unshifted, near)[3], sample_pixel(unshifted, bare)[3])
+        self.assertFalse(sample_pixel(unshifted, rock).any())
+        for point in (near, bare, rock):
+            np.testing.assert_array_equal(
+                sample_pixel(unshifted, point), sample_pixel(recentered, point - [2.2, -3.5])
+            )
+
     def test_quartzite_exposure_requires_eligible_habitat_slope_and_mapped_bedrock(
         self,
     ):

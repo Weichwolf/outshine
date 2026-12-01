@@ -4,12 +4,8 @@ import numpy as np
 import shapely
 
 from outshine.terrain.exposure import TerrainExposure
-from outshine.terrain.ground_surface import (
-    indexed_surface_elevations,
-    partition_triangles,
-)
+from outshine.terrain.surface_relief import refine_surface_relief
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
-from outshine.vegetation.open_cover import mesh_footprint
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.woodland_prior import TREE_COVER
 
@@ -20,7 +16,6 @@ FULL_RELIEF_REACH_M = 17.0
 RELIEF_REACH_M = 26.0
 CLEARANCE_M = 0.22
 GRID_STEP_M = 0.43
-FOOTPRINT_CLOSE_M = 0.002
 
 
 def woodland_relief_prior(atlas, source, eye_xy):
@@ -57,68 +52,21 @@ def woodland_relief_prior(atlas, source, eye_xy):
 
 
 def woodland_floor_relief(mesh, source, eye_xy, seed, *, reserve=None, prior=None):
-    """Refine existing support and keep its perimeter and route contacts fixed."""
-    original, faces = np.asarray(mesh[0], dtype=float), np.asarray(mesh[1], dtype=int)
-    if not len(faces):
-        return mesh
-    corners = original[faces, :2]
-    lo, hi = eye_xy - RELIEF_REACH_M, eye_xy + RELIEF_REACH_M
-    near = np.all(corners.max(axis=1) >= lo, axis=1) & np.all(
-        corners.min(axis=1) <= hi, axis=1
-    )
-    if not near.any():
-        return mesh
-    support = (original, faces[near])
-    # A non-conforming parent edge can leave a sliver far narrower than the
-    # sampled relief. It is not a trail or a bank.
-    footprint = (
-        mesh_footprint(support).buffer(FOOTPRINT_CLOSE_M).buffer(-FOOTPRINT_CLOSE_M)
-    )
-    if reserve is not None:
-        footprint = footprint.difference(mesh_footprint(reserve))
-    boundary = footprint.boundary
-    area = footprint.buffer(-CLEARANCE_M, quad_segs=4).intersection(
-        shapely.box(*lo, *hi)
-    )
-    if area.is_empty:
-        return mesh
-    sample = indexed_surface_elevations(support)
+    def displacement(points, boundary, sample):
+        relief = organic_relief(points, source, eye_xy, boundary, sample, seed)
+        if prior is not None:
+            relief *= prior.sample(points[:, :2])
+        return relief
 
-    cuts = []
-    for axis in (0, 1):
-        positions = (
-            np.arange(np.ceil(lo[axis] / GRID_STEP_M), np.ceil(hi[axis] / GRID_STEP_M))
-            * GRID_STEP_M
-        )
-        lines = np.broadcast_to([lo, hi], (len(positions), 2, 2)).copy()
-        lines[:, :, axis] = positions[:, None]
-        cuts.extend(shapely.intersection(shapely.linestrings(lines), area))
-
-    vertices, triangles = [original], [faces[~near]]
-    size = len(original)
-    for detailed, points, indices in partition_triangles(
-        original,
-        faces[near],
-        np.zeros(near.sum(), dtype=int),
-        (False, True),
-        {1: area},
-        breaks=cuts,
-    ):
-        if detailed:
-            used, local = np.unique(indices, return_inverse=True)
-            points = points[used].copy()
-            relief = organic_relief(points, source, eye_xy, boundary, sample, seed)
-            if prior is not None:
-                relief *= prior.sample(points[:, :2])
-            points[:, 2] += relief
-            indices = local.reshape(indices.shape)
-        if points is original:
-            triangles.append(indices)
-        else:
-            vertices.append(points)
-            triangles.append(indices + size)
-            size += len(points)
-    return np.concatenate(vertices), np.concatenate(triangles)
+    return refine_surface_relief(
+        mesh,
+        eye_xy,
+        displacement,
+        reach_m=RELIEF_REACH_M,
+        step_m=GRID_STEP_M,
+        clearance_m=CLEARANCE_M,
+        reserve=reserve,
+    )
 
 
 def organic_relief(points, source, eye_xy, boundary, sample, seed):

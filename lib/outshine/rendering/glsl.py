@@ -1525,7 +1525,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
                 if caster is not None:
                     skylight_foliage[id(batch)] = caster
     for _, meshes, plants in chain(
-        crown_batches(crown_sites), world.aquatic_plants(), world.paramo_tufts(config["seed"])
+        crown_batches(crown_sites), world.aquatic_plants(), world.paramo_tufts
     ):
         draws.extend(upload(ctx, prog, n, v, f, plants) for n, (v, f) in meshes.items())
     draws = [batch for batch in draws if batch is not None]

@@ -673,6 +673,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Illustrierte Flora](https://www.mobot.org/mobot/ParamoCajas/results.aspx?taxname=Calamagrostis+intermedia) ·
   [Kew](https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:77206631-1)
 
+- **Humus und Streu zwischen den Páramo-Horsten**. Die Cajas-Flora
+  beschreibt die organikreichen Andosole der Region. SoilGrids liefert
+  die räumliche Vorinformation zum Kohlenstoffgehalt. Die Wegaufnahmen
+  zeigen freiliegenden dunklen Boden und trockene Pflanzenreste an den
+  Horsten. Outshine nutzt diese Belege für Bodenfarbe, flaches Relief und
+  kleinräumige Streubedeckung.
+  [Cajas-Flora](vegetation/botany/2022-ansaloni-cajas-paramo-flora.pdf) ·
+  [SoilGrids](https://docs.isric.org/globaldata/soilgrids/) ·
+  [Wegaufnahmen](https://kbmisc.com/blog/cajas-national-park-ecuador/)
+
 - **Kiokio in Neuseeland**. Die Artenliste von Karori belegt Kiokio für
   das Schutzgebiet. Die NZPCN-Beschreibung dient als Vorlage für
   sterile und fertile Wedel, Fiederung und feuchte Standorte. Outshine
