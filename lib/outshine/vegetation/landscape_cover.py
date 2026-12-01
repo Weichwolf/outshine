@@ -26,7 +26,7 @@ from outshine.terrain.quartzite import (
     QUARTZITE_UNITS,
     quartzite_cover,
 )
-from outshine.vegetation import cerrado, paramo
+from outshine.vegetation import cerrado, fynbos, paramo
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.chenopod_shrubland import ANNUAL_SALTBUSH
 from outshine.vegetation.eurasian_steppe import (
@@ -161,6 +161,10 @@ def reserved_routes(source, xy, pitch, bounds):
 def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=()):
     if cover is None:
         return None
+    if fynbos.available(cover, eye[:2], LANDSCAPE_REACH_M):
+        landscape = fynbos_landscape(cover, seed)
+        if landscape is not None:
+            return landscape
     if ANNUAL_SALTBUSH.intersection(
         getattr(cover.atlas, "observation_indices", ())
     ) and (claypan := claypan_landscape(cover, seed)):
@@ -216,6 +220,48 @@ def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=()):
         colour * (255 * weight.ravel()[picked, None])
     )
     return LandscapeCover(pixels, transform)
+
+
+def fynbos_landscape(cover, seed):
+    coarse = fynbos_raster(cover, seed, LANDSCAPE_REACH_M, CELLS_PER_DEGREE)
+    if coarse is None:
+        return None
+    fine = fynbos_raster(cover, seed, 142.0, 120_000)
+    materials = LANDSCAPE_MATERIALS | {"distant terrain", "forest floor", "regional wood"}
+    return LandscapeCover(
+        *coarse, materials, CoverDetail(*fine, (90, 130)) if fine is not None else None
+    )
+
+
+def fynbos_raster(cover, seed, reach, resolution):
+    window = raster_window(cover, reach_m=reach, cells_per_degree=resolution)
+    if window is None:
+        return None
+    points, pitch, transform = window
+    if min(points.shape[:2]) < 2:
+        return None
+    xy = points.reshape(-1, 2)
+    strength = fynbos.habitat(cover, xy)
+    if not strength.any():
+        return None
+    bounds = (*(points[0, 0] - pitch / 2), *(points[-1, -1] + pitch / 2))
+    eligible = (strength > 0) & ~reserved_routes(cover.source, xy, pitch, bounds)
+    height = cover.source.covered_height(xy).reshape(points.shape[:2])
+    north, east = np.gradient(height, *pitch[::-1])
+    grade = np.nan_to_num(np.hypot(north, east).ravel(), nan=0.72)
+    selected = xy[eligible]
+    abundance = fynbos.patch_cover(cover.source, selected, strength[eligible], grade[eligible], seed)
+    variation = patch_density(cover.source, selected, seed ^ 0xC71E, scale=0.92)
+    leaves = np.array((0.079, 0.109, 0.034))
+    brown = np.array((0.151, 0.124, 0.060))
+    colour = leaves + (brown - leaves) * (0.25 + 0.65 * variation[:, None])
+    weight = np.clip(0.94 * abundance**0.77, 0, 0.96)
+    pixels = np.zeros((len(xy), 4))
+    pixels[eligible] = np.column_stack((colour * weight[:, None], weight))
+    pixels = gaussian_filter(pixels.reshape(*points.shape[:2], 4), (0.58, 0.58, 0), mode="constant")
+    pixels[[0, -1], :] = 0
+    pixels[:, [0, -1]] = 0
+    return np.rint(pixels * 255).astype(np.uint8), transform
 
 
 def claypan_landscape(cover, seed):

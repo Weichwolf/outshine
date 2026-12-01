@@ -395,3 +395,8 @@ class VegetationAtlasTest(unittest.TestCase):
                 [True, False],
             )
             self.assertIsNone(atlas.sample(latitude, longitude + 1).potential_community)
+            nearby = (longitude - 0.01, latitude - 0.01, longitude + 0.01, latitude + 0.01)
+            missing = (longitude + 0.1, latitude - 0.01, longitude + 0.2, latitude + 0.01)
+            self.assertTrue(atlas.contains_communities(nearby, ("CHL-2017:P70",)))
+            self.assertFalse(atlas.contains_communities(nearby, ("other",)))
+            self.assertFalse(atlas.contains_communities(missing, ("CHL-2017:P70",)))

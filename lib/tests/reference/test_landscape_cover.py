@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 from outshine.terrain.quartzite import BALDIM_SOURCE, QUARTZITE_UNITS, quartzite_cover
-from outshine.vegetation import cerrado
+from outshine.vegetation import cerrado, fynbos
 from outshine.vegetation.chenopod_shrubland import ANNUAL_SALTBUSH
 from outshine.vegetation.landscape_cover import landscape_cover, paramo_ground_detail
 from outshine.vegetation.open_cover import RegionalOpenCover
@@ -60,6 +60,32 @@ def sample_pixel(product, xy):
 
 
 class LandscapeCoverTest(unittest.TestCase):
+    def test_fynbos_cover_resolves_habitat_without_occupying_rock_and_trail(self):
+        source = SimpleNamespace(
+            lon=LONGITUDE, lat=LATITUDE, metres=METRES,
+            covered_height=lambda xy: 0.14 * xy[:, 0],
+            features=[
+                ("landcover", box(12, -28, 34, 28), {"class": "rock"}),
+                ("transportation", LineString([(-55, 0), (60, 0)]),
+                 {"class": "path", "subclass": "footway"}),
+            ],
+        )
+        atlas = SimpleNamespace(
+            community_indices=dict.fromkeys(fynbos.COMMUNITIES, 1),
+            contains_communities=lambda bounds, codes: True,
+            community_windows=lambda bounds: [
+                (LONGITUDE - 0.002, LATITUDE - 0.002, LONGITUDE + 0.002, LATITUDE + 0.002)
+            ],
+            community_mask=lambda lat, lon, codes: lon > LONGITUDE - 30 / METRES[0],
+            land_cells=lambda lat, lon: (np.full(len(lat), 20), np.full(len(lat), 89)),
+        )
+        cover = RegionalOpenCover(atlas, source, datetime(2026, 7, 20, tzinfo=UTC))
+        result = landscape_cover(cover, np.zeros(2), 2226)
+        self.assertIsNotNone(result.detail)
+        self.assertGreater(sample_pixel(result.detail, (-20, 14))[3], 70)
+        for point in ((-46, 14), (23, 15), (-20, 0)):
+            np.testing.assert_array_equal(sample_pixel(result.detail, point), 0)
+
     def test_saline_clay_uses_the_dry_basin_and_shares_world_coordinates(self):
         def product(shift, known_basin=True):
             cover = fixture_cover(shift)

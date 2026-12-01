@@ -58,6 +58,7 @@ from outshine.vegetation.atlas import (
     tile_name,
 )
 from outshine.vegetation.florida_wetlands import NWI_CYPRESS_SCRUB
+from outshine.vegetation.fynbos import COMMUNITY_PREFIX as SANBI_VEGMAP
 from outshine.vegetation.plants.howea.forsteriana import TAXON_ID as KENTIA_TAXON
 from outshine.vegetation.plants.quercus import rotundifolia, suber
 from outshine.vegetation.species_catalog import (
@@ -150,6 +151,20 @@ CHILE_COMMUNITIES = {
 }
 CHILE_EXTENT = box(-75.70, -55.99, -66.41, -17.49)
 CHILE_CRS = "EPSG:5360"
+PENINSULA_FYNBOS_WINDOWS = {
+    "FFs9": (
+        (18.312232, -34.35785, 18.490823, -33.933201),
+        "c3c4a4f91ec37de87508911ae882a8f5568d4a0f2a3defe4443009feb87e7b4e",
+    ),
+    "FFg3": (
+        (18.307590, -34.357216, 18.520046, -33.919820),
+        "75d2f1aabdf009711b14b781c3f335a0a16b95cbff7f66e9628fdba93ee8f178",
+    ),
+    "FFh11": (
+        (18.408387, -33.999699, 18.473590, -33.936361),
+        "5b94cfdbab7039e8ebaf0fb68abf809b98cdb4afcb524127cfc608b3fc3807a2",
+    ),
+}
 CONAF_R14 = {
     "url": "https://ide.minagri.gob.cl/wp-content/uploads/DESCARGAS/CAPAS/PLANIFICACION_CATASTRAL/CAMBIO_USO_TIERRA_CONAF/cut_2001_2023_r14.rar",
     "release": "CONAF Los Ríos land-use change 2001–2023, published 2025-02-27",
@@ -787,6 +802,57 @@ def chile_communities(cache, keys, fetch):
         [(polygon, indices[code]) for polygon, code in polygons],
         {"chile_potential_vegetation": CHILE_COMMUNITIES},
     )
+
+
+def fynbos_source(code, bounds, digest):
+    url = (
+        "https://gis.westerncape.gov.za/server2/rest/services/SpatialDataWarehouse/"
+        "Conservation/MapServer/20/query?"
+        + urlencode({
+            "where": f"MAPCODE18='{code}'",
+            "outFields": "OBJECTID,MAPCODE18,Name_18",
+            "orderByFields": "OBJECTID ASC",
+            "outSR": 4326,
+            "geometryPrecision": 6,
+            "f": "geojson",
+        })
+    )
+    return {
+        "url": url,
+        "sha256": digest,
+        "release": "SANBI National Vegetation Map 2018, Western Cape publication",
+        "attribution": "South African National Biodiversity Institute",
+        "meaning": "Potential or historical ecological vegetation unit at landscape scale",
+        "bounds_wgs84": bounds,
+    }
+
+
+def peninsula_fynbos_community(cache, keys, fetch, codes, polygons, sources):
+    tiles = [box(*tile_bounds(key)) for key in keys]
+    for code, (bounds, digest) in PENINSULA_FYNBOS_WINDOWS.items():
+        extent = box(*bounds)
+        window = shapely.union_all([tile for tile in tiles if tile.intersects(extent)])
+        if window.is_empty:
+            continue
+        source = fynbos_source(code, bounds, digest)
+        path = pinned_source(cache, f"sanbi-vegmap-2018-{code}.geojson", source, fetch)
+        collection = json.loads(path.read_bytes())
+        features = collection["features"]
+        if (
+            collection.get("type") != "FeatureCollection"
+            or not features
+            or collection.get("exceededTransferLimit")
+            or any(row["properties"]["MAPCODE18"] != code for row in features)
+        ):
+            raise ValueError(f"incomplete SANBI vegetation unit {code}")
+        clipped = [
+            shapely.make_valid(shape(row["geometry"])).intersection(window) for row in features
+        ]
+        matched = [(footprint, len(codes)) for footprint in clipped if footprint.area]
+        if matched:
+            codes.append(SANBI_VEGMAP + code)
+            polygons.extend(matched)
+            sources["sanbi_vegmap_2018_" + code] = source
 
 
 def lachay_study_community(keys, codes, polygons, sources):
@@ -2017,6 +2083,9 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
         cache, keys, fetch
     )
     lachay_study_community(keys, community_codes, communities, regional_sources)
+    peninsula_fynbos_community(
+        cache, keys, fetch, community_codes, communities, regional_sources
+    )
     observation_records, observations, observation_sources = jotr_observations(
         cache, keys, fetch
     )
