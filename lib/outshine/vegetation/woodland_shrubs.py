@@ -77,13 +77,20 @@ def prototype(sapling, form):
 
 def shrub_mesh(
     plan, bark, foliage, blade_segments=3, *,
-    leaf_mesh=None, leaf_group=0, leaf_area_ratio=1.0,
+    leaf_mesh=None, leaf_group=0, leaf_area_ratio=1.0, wood_orders=None,
+    leaf_parent_levels=1,
 ):
     rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
     meshes = Meshes()
-    for index, origin in enumerate(rows["axis_origins"]):
-        if leaf_group and rows["axis_parent_ids"][index] > 0:
-            continue
+    if wood_orders is not None:
+        orders = (rows["axis_paths"] >= 0).sum(axis=1)
+        axes = np.flatnonzero(orders < wood_orders)
+    elif leaf_group:
+        axes = np.flatnonzero(rows["axis_parent_ids"] <= 0)
+    else:
+        axes = range(len(rows["axis_ids"]))
+    for index in axes:
+        origin = rows["axis_origins"][index]
         length, bend = rows["axis_lengths"][index], rows["axis_bends"][index]
         segments = 6 if index == 0 else 3
         part = axis_mesh(length, bend, *rows["axis_radii"][index], segments, 5)
@@ -92,7 +99,8 @@ def shrub_mesh(
     if leaf_group:
         areas = leaf_area_ratio * np.array([blade.area() for blade in plan.blades])
         vertices, faces = grouped_blades(
-            rows, plan.blades, rows["leaf_frames"], areas, leaf_group, parent_levels=1
+            rows, plan.blades, rows["leaf_frames"], areas, leaf_group,
+            parent_levels=leaf_parent_levels,
         )
     else:
         leaf = plan.blades[0].mesh(blade_segments) if leaf_mesh is None else leaf_mesh
