@@ -127,6 +127,73 @@ contacts and access first. Then inspect the grain and transitions of bare
 substrate, stone, lichen, moss and vegetation. Keep a case open when the
 dominant visible form or contact still fails the reference.
 
+### Multiscale aerial comparison
+
+Pin a dated, georeferenced aerial or satellite image and at least two
+overlapping camera footprints where coverage permits. Use the smaller
+footprint for small patches and contact edges and the wider footprint for
+stand continuity, exposed substrate and shoreline layout. Record the
+image digest, capture date or date range, CRS, bounds, native ground
+sample distance, camera, datum and observable class limits. Keep the
+original imagery in the reference cache and the recipe and receipt in the
+fixture. Use an independent holdout for evaluation of fitted parameters.
+
+**Registration.** Pick a common metric east/north grid. Sample the
+orthophoto by its geotransform. Project the same world point
+`X = (east, north, height)` into the render by
+`(u, v) = perspective(K R (X - C))`, using camera centre `C`, rotation
+`R` and intrinsics `K`. The Mungo pilot uses a near-nadir perspective
+and a fitted road-plane height. For a nearly flat site, the vertical span
+is `2 (C_z - height) tan(vertical_fov / 2)`, and the horizontal span
+scales by the image aspect ratio. On uneven ground, use a DEM or the
+matching visible surface wherever its height changes registration by more
+than one comparison pixel. Record alignment residuals at independent
+road, rock or shoreline controls. Score only their common, observable
+footprint. Coarsen the grid or mask areas whose registration or surface
+height is uncertain. Use a grid at least as coarse as both images'
+effective ground resolution.
+
+**Colour and coverage.** Convert display images to CIELAB with a D65
+white point. Compare
+lightness separately from the joint chroma histogram. For normalized
+histograms `p, q`, agreement is
+`S(p, q) = sum_i min(p_i, q_i) = 1 - sum_i abs(p_i - q_i)/2`.
+Report the full-footprint score and the area-weighted score in fixed
+8, 32 and 64 m windows. Stable landmarks constrain registration, and known
+shadow, glare, water level and seasonal changes limit colour use.
+Calibrate reflectance from colour only when exposure and illumination
+are comparable. Where the aerial image supports labels, apply the same
+histogram comparison to class area fractions in each window and report
+intersection-over-union for visible classes. For reliably traced contacts,
+also report the 95th percentile of nearest-boundary distances in both
+directions, in metres. Inspect against the image and registration error.
+
+**Spatial frequency.** Remove the weighted mean lightness, apply a 2D Hann
+window, take the two-dimensional FFT and sum squared magnitudes by
+wavelength `lambda = 1 / sqrt(k_east^2 + k_north^2)` in metres. Normalize
+the band powers and compare them with `S`. Use the bands that both
+sources resolve between twice the common pixel size and half the shorter
+footprint dimension. Report lightness contrast separately. Match low
+frequency power to patch spacing and high frequency power to smaller
+visible detail. Inspect directional peaks for regular stripes or tile
+repetition. Use window scores and mapped classes to check location because
+power spectra discard phase.
+
+**Calibration.** Fit candidate cover fractions, patch sizes, spacing and
+material mixtures using the measured discrepancies at both scales. Hold
+camera, illumination, region and seed fixed between candidates. Declare
+weights for the observable terms before fitting and keep geometric
+contact and class placement as separate checks. If a baseline loss
+`J_0` and reviewed acceptance target `J_target < J_0` exist, track the
+automated fraction of the gap closed as
+`(J_0 - J_auto) / (J_0 - J_target)`. Aim to close 60–80% of that gap in
+the automated pass where the evidence supports it. Review the result
+against the imagery, including class identity, surface structure,
+silhouette and material transitions at eye level, then evaluate on
+holdouts. Track each score and its evidence limits separately.
+
+### Ground and material detail
+
 Give natural surfaces structure at every scale visible in reference views.
 Continuous terrain provides landform and drainage relief. Rock shelves,
 stones and other features that affect silhouette, contact or cast shadows

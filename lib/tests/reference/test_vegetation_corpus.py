@@ -1,4 +1,5 @@
 import json
+import math
 import unittest
 from collections import Counter
 from datetime import date
@@ -6,8 +7,14 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import numpy as np
 from outshine.vegetation.atlas import tile_name
+from PIL import Image
 
+from lib.tests.fixtures.vegetation.aerial_metrics import (
+    compare_images,
+    wavelength_power,
+)
 from lib.tests.fixtures.vegetation.build_atlas import development_keys
 from lib.tests.fixtures.vegetation.catalog import (
     CONTINENTS,
@@ -101,15 +108,62 @@ class VegetationCorpusTest(unittest.TestCase):
                         date.fromisoformat(photo["date"]).isoformat(), photo["date"]
                     )
                 captures = site_views(site, config)
+                aerial = {row["view"]: row for row in site.get("aerial_references", ())}
+                self.assertEqual(
+                    set(aerial),
+                    {view["id"] for view, _ in captures if "absolute_eye_m" in view},
+                )
                 for view, view_config in captures:
-                    self.assertNotIn("absolute_eye_m", view)
                     self.assertTrue(view.get("utc", view_config["utc"]))
                     self.assertTrue(view_config["source_pins"])
+                    if row := aerial.get(view["id"]):
+                        height = view["absolute_eye_m"] - row["ground_plane_m"]
+                        fov = math.radians(
+                            view.get(
+                                "vertical_fov_deg", view_config["vertical_fov_deg"]
+                            )
+                        )
+                        width_px, height_px = row["size_px"]
+                        self.assertGreater(height, 0)
+                        self.assertEqual(view["heading_deg"], 0)
+                        self.assertLess(view["pitch_deg"], -89.9)
+                        self.assertAlmostEqual(
+                            row["span_m"][1], 2 * height * math.tan(fov / 2), places=2
+                        )
+                        self.assertAlmostEqual(
+                            row["span_m"][0] / row["span_m"][1],
+                            width_px / height_px,
+                            places=4,
+                        )
+                        self.assertEqual(
+                            date.fromisoformat(row["date"]).isoformat(), row["date"]
+                        )
+                        self.assertRegex(row["sha256"], r"^[0-9a-f]{64}$")
                 if "walk" in site:
                     walk_config = captures[0][1]
                     self.assertIn(
                         walk_config["walks"][site["walk"]]["origin"], site["views"]
                     )
+
+    def test_aerial_colour_preserves_location_and_frequency_uses_metres(self):
+        image = np.empty((64, 128, 3), dtype=np.uint8)
+        image[:, :64] = (173, 145, 118)
+        image[:, 64:] = (63, 89, 56)
+        reference = Image.fromarray(image)
+        flipped = Image.fromarray(image[:, ::-1])
+        self.assertEqual(
+            compare_images(reference, reference, (128, 64), 1)[
+                "window_lightness_chroma_overlap"
+            ]["32.0"],
+            [1.0, 1.0],
+        )
+        result = compare_images(reference, flipped, (128, 64), 1)
+        self.assertEqual(result["global_lightness_chroma_overlap"], (1.0, 1.0))
+        self.assertEqual(result["window_lightness_chroma_overlap"]["32.0"], [0.0, 0.0])
+
+        east_m = np.arange(128) * 0.5
+        wave = np.broadcast_to(np.sin(2 * np.pi * east_m / 6.4), (96, 128))
+        self.assertEqual(wavelength_power(wave, (0.5, 0.5), (2, 4, 8, 16)).argmax(), 1)
 
     def test_atlas_pins_cover_every_development_window(self):
         path = DEVELOPMENT.with_name("atlas-development-pins.json")
@@ -217,7 +271,9 @@ class VegetationCorpusTest(unittest.TestCase):
                     if view["id"] == "Forsinard-Pools":
                         self.assertEqual(view["absolute_eye_m"], 170.4)
                     elif "water_eye_offset_m" in view:
-                        self.assertIn(view.get("support"), (None, "water", "absolute station"))
+                        self.assertIn(
+                            view.get("support"), (None, "water", "absolute station")
+                        )
                         self.assertNotIn("absolute_eye_m", view)
                     else:
                         self.assertTrue(view.get("support", "ground"))
@@ -349,4 +405,6 @@ class VegetationCorpusTest(unittest.TestCase):
         self.assertTrue(config["source_pins"])
         for photo in site["reference_photos"]:
             self.assertRegex(photo["sha256"], r"^[0-9a-f]{64}$")
-            self.assertEqual(date.fromisoformat(photo["date"]).isoformat(), photo["date"])
+            self.assertEqual(
+                date.fromisoformat(photo["date"]).isoformat(), photo["date"]
+            )

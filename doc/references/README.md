@@ -471,12 +471,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   großräumige Form der Lunette am Aussichtspunkt. Luftbild, Querprofil
   und die Feldkartierung von Fitzsimmons, Stern und Murray-Wallace belegen
   Rinnen, stehengebliebene Rücken und wechselnde sandige und tonige Schichten.
+  Zwei Ausschnitte der datierten NSW-Orthofotografie helfen, Vegetationsmosaik,
+  offene Sedimente und die Ausdehnung des Straßenkorridors zu vergleichen.
   Outshine verfeinert das Gelände auf kartierten Sandhängen in Gefällerichtung
   und lässt die modellierten Einschnitte tonigen Sand freilegen. Die Position
   einzelner Rinnen und die Mächtigkeit der Deckschicht sind modelliert.
   [NSW National Parks](https://www.nationalparks.nsw.gov.au/get-inspired/stories/mungo-national-park-the-land-frozen-in-time) ·
   [NSW Spatial Services, 5-m-Höhenmodell](https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_5M_Elevation/ImageServer) ·
   [NSW Spatial Services, Luftbild](https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer) ·
+  [NSW Spatial Services, Aufnahmeblöcke](https://data.nsw.gov.au/data/en/dataset/nsw-imagery-date-web-service) ·
   [Geologisches Querprofil an der Lunette](https://www.environment.nsw.gov.au/sites/default/files/mungo-national-park-conservation-management-cultural-tourism-plan-030134.pdf#page=81) ·
   [Fitzsimmons et al. (2014)](https://doi.org/10.1016/j.jas.2013.08.004) ·
   [Lunette, 2013](https://commons.wikimedia.org/wiki/File:MungoNationalParkWallsOfChina.jpg) ·

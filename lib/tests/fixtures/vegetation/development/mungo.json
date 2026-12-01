@@ -53,6 +53,22 @@
       "origin": "Mungo-WallsRoad",
       "heading_deg": 13,
       "pitch_deg": -27
+    },
+    {
+      "id": "Mungo-WallsRoad-AerialNear",
+      "origin": "Mungo-WallsRoad",
+      "absolute_eye_m": 190.0,
+      "heading_deg": 0,
+      "pitch_deg": -89.99,
+      "utc": "2014-10-30T01:30:00Z"
+    },
+    {
+      "id": "Mungo-WallsRoad-AerialWide",
+      "origin": "Mungo-WallsRoad",
+      "absolute_eye_m": 355.0,
+      "heading_deg": 0,
+      "pitch_deg": -89.99,
+      "utc": "2014-10-30T01:30:00Z"
     }
   ]
 }
