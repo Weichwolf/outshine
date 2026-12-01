@@ -25,7 +25,7 @@ from .bridge_approaches import extend_carriageway
 from .bridge_junctions import patch_mesh
 from .bridge_lane_layout import network_lane_dividers
 from .bridge_passages import GRADE_CHANGE_PER_M
-from .bridges import slab
+from .bridges import draw_pier, slab
 from .elevated_rail import TRACK_HALF_WIDTH
 from .heights import _gradient_matrix, _gradient_weights
 from .parking_decks import PARKING_SERVICE, parking_bay_lines, parking_deck_layouts
@@ -933,7 +933,21 @@ def _draw_pavement_paint(meshes, deck, extent):
     draw_projected_paint(meshes, markings, deck.top.vertices, deck.top.triangles)
 
 
-def draw_road_bridge_network(meshes, deck, height, regional_height, extent):
+def _draw_wet_pier(meshes, pier, surface, panels, bed):
+    faces = panels.query(pier, "intersects")
+    xy, owners = shapely.get_coordinates(
+        shapely.intersection(pier, panels.geometries[faces]), return_index=True
+    )
+    heights = face_height(surface, faces[owners], xy)
+    if len(heights):
+        seat = float(heights.max()) - SLAB_DEPTH
+        if seat <= heights.min():
+            draw_pier(meshes, pier, lambda xy: np.full(len(xy), seat), bed)
+
+
+def draw_road_bridge_network(
+    meshes, deck, height, regional_height, extent, *, water, footing_height
+):
     target = meshes
     bounds = extent.bounds
 
@@ -974,6 +988,7 @@ def draw_road_bridge_network(meshes, deck, height, regional_height, extent):
             ),
             0.92,
         )
+    wet_panels = None
     for axis in deck.axes:
         points = shapely.get_coordinates(
             shapely.line_interpolate_point(
@@ -987,6 +1002,12 @@ def draw_road_bridge_network(meshes, deck, height, regional_height, extent):
                 or deck.pier_exclusions.intersects(pier)
                 or not deck.footprint.covers(pier)
             ):
+                continue
+            if water.intersects(pier):
+                if wet_panels is None:
+                    xy = deck.top.vertices[deck.top.triangles, :2]
+                    wet_panels = shapely.STRtree(shapely.polygons(xy))
+                _draw_wet_pier(meshes, pier, deck.top, wet_panels, footing_height)
                 continue
             underside = deck.height(point[None, :])[0] - SLAB_DEPTH
             sample = height if extent.covers(pier) else regional_height

@@ -13,9 +13,11 @@ from outshine.transport.bridge_lane_layout import DASH_M, DASH_PITCH_M
 from outshine.transport.passage_pavement import triangle_weights
 from outshine.transport.road_bridge_coupling import fit_coupled_bridgeheads
 from outshine.transport.road_bridge_networks import (
+    RoadBridgeNetwork,
     _axis_grade_change,
     _bridge_edge_paint,
     _bridge_surface_problem,
+    draw_road_bridge_network,
     face_height,
     fit_bridge_surface,
     surface_overlay,
@@ -23,12 +25,60 @@ from outshine.transport.road_bridge_networks import (
 from outshine.transport.road_bridges import BridgeGround
 from outshine.transport.route_graph import RouteAttributes, RouteNode, RoutePath
 from outshine.transport.route_tiles import WORLD_CELLS, geography
+from outshine.transport.surface import close_surface
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH, local_viaducts
-from outshine.world.mesh import assemble
+from outshine.water.water_bed import bed_contact_height
+from outshine.water.water_surface import WaterBody
+from outshine.world.mesh import Meshes, assemble
+from outshine.world.scene import support_height
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_river_pier_is_seated_in_the_slab_and_embedded_below_the_bed(self):
+        deck = shapely.box(0, -3, 65, 3)
+        water = shapely.box(12, -9, 29, 9)
+        river = WaterBody(water, 4.0, water_class="river")
+        elevation = lambda xy: 8.0 + xy @ [0.07, 0.02]
+        ground = lambda xy: np.full(len(xy), 4.0)
+        top = patch_mesh(deck, elevation, np.zeros(2), 4.0)
+        network = RoadBridgeNetwork(
+            footprint=deck,
+            lower_routes=shapely.Polygon(),
+            pier_exclusions=shapely.Polygon(),
+            outline_layer=1,
+            carriageways=frozenset(),
+            outline=None,
+            top=top,
+            solid=close_surface(top, SLAB_DEPTH),
+            anchors=(),
+            axes=(shapely.LineString([(0, 0), (65, 0)]),),
+        )
+        source = SimpleNamespace(
+            lat=0.0, lon=0.0, datum=0.0, metres=np.full(2, 111000.0)
+        )
+        bed = bed_contact_height(source, [river], deck, ground)
+        meshes = Meshes()
+        draw_road_bridge_network(
+            meshes,
+            network,
+            ground,
+            ground,
+            shapely.box(-10, -10, 75, 10),
+            water=water,
+            footing_height=bed,
+        )
+        points = shapely.get_coordinates(shapely.Point(18, 0).buffer(0.8, quad_segs=3))
+        seat = elevation(points).max() - SLAB_DEPTH
+        for xy, floor in zip(points, bed(points), strict=True):
+            layers = support_height(meshes["bridge deck"], xy)
+            self.assertLessEqual(layers.min(), floor - 3.0 + 1e-7)
+            self.assertTrue(np.isclose(layers, seat, rtol=0, atol=1e-7).any())
+            self.assertLess(seat, elevation(xy[None])[0])
+        self.assertAlmostEqual(
+            support_height(meshes["bridge deck"], (42, 0)).min(), 3.0
+        )
+
     def test_bridge_edge_paint_leaves_the_ground_ties_open(self):
         road = shapely.box(0, -3.5, 32, 3.5)
         ties = tuple(shapely.LineString([(x, -3.5), (x, 3.5)]) for x in (0, 32))
