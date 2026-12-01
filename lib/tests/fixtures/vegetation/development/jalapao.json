@@ -1,0 +1,41 @@
+{
+  "seed": 2226,
+  "utc": "2015-07-05T20:26:03Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 46,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "jalapao-sources.json",
+  "places": [
+    {
+      "id": "Jalapao-DuneRidge",
+      "latitude": -10.564722,
+      "longitude": -46.661111,
+      "heading_deg": 205,
+      "pitch_deg": -8,
+      "support": "ground"
+    },
+    {
+      "id": "Jalapao-DuneTrail",
+      "latitude": -10.564722,
+      "longitude": -46.661111,
+      "heading_deg": 20,
+      "pitch_deg": -11,
+      "support": "unpaved path",
+      "offset_east_north_m": [
+        -48.54795,
+        17.52747
+      ]
+    }
+  ],
+  "walks": {
+    "Jalapao-DuneWalk": {
+      "origin": "Jalapao-DuneTrail",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

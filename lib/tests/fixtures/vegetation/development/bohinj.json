@@ -1,0 +1,49 @@
+{
+  "seed": 2226,
+  "utc": "2025-07-18T09:49:14Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 46,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "bohinj-sources.json",
+  "places": [
+    {
+      "id": "Bohinj-ShallowAbove",
+      "latitude": 46.279561,
+      "longitude": 13.837631,
+      "heading_deg": 12,
+      "pitch_deg": 3,
+      "water_eye_offset_m": 0.9
+    },
+    {
+      "id": "Bohinj-ShallowBelow",
+      "latitude": 46.279561,
+      "longitude": 13.837631,
+      "heading_deg": 12,
+      "pitch_deg": -24,
+      "water_eye_offset_m": -0.32
+    },
+    {
+      "id": "Bohinj-LakesidePath",
+      "latitude": 46.279561,
+      "longitude": 13.837631,
+      "heading_deg": 137,
+      "pitch_deg": -7,
+      "support": "unpaved path",
+      "offset_east_north_m": [
+        23.23403,
+        -0.60748
+      ]
+    }
+  ],
+  "walks": {
+    "Bohinj-LakesideWalk": {
+      "origin": "Bohinj-LakesidePath",
+      "station_offsets_m": [
+        0,
+        -7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

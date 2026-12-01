@@ -1,0 +1,47 @@
+{
+  "seed": 2226,
+  "utc": "2014-08-03T10:56:21Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 46,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "ria-formosa-sources.json",
+  "places": [
+    {
+      "id": "RiaFormosa-Marsh",
+      "latitude": 37.010947,
+      "longitude": -7.991725,
+      "heading_deg": 310,
+      "pitch_deg": -9,
+      "support": "sidewalk",
+      "offset_east_north_m": [
+        5.57,
+        -4.862
+      ]
+    },
+    {
+      "id": "RiaFormosa-ChannelAbove",
+      "latitude": 37.010947,
+      "longitude": -7.991725,
+      "heading_deg": 285,
+      "pitch_deg": -11,
+      "water_eye_offset_m": 0.7,
+      "offset_east_north_m": [
+        -25,
+        -5
+      ]
+    },
+    {
+      "id": "RiaFormosa-ChannelBelow",
+      "latitude": 37.010947,
+      "longitude": -7.991725,
+      "heading_deg": 285,
+      "pitch_deg": -24,
+      "water_eye_offset_m": -0.32,
+      "offset_east_north_m": [
+        -25,
+        -5
+      ]
+    }
+  ]
+}
