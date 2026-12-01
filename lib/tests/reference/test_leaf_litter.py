@@ -7,11 +7,58 @@ import shapely
 from outshine.materials.ground_detail import DETAIL_TINTS, SURFACE_DETAIL, ground_detail
 from outshine.materials.leaf_litter import WOODLAND_RELIEF, WOODLAND_RELIEF_SPAN_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.terrain.woodland_floor import woodland_floor_relief, woodland_relief_prior
+from outshine.terrain.woodland_floor import (
+    trail_litter_weights,
+    woodland_floor_relief,
+    woodland_relief_prior,
+)
 from outshine.vegetation.understory import woodland_low_cover
 
 
 class LeafLitterTest(unittest.TestCase):
+    def test_tropical_floor_relief_requires_local_tree_cover(self):
+        source = SimpleNamespace(
+            lon=0.0, lat=0.0, metres=np.array([111319.49, 111132.0])
+        )
+
+        def land_cells(latitude, longitude):
+            north, east = np.broadcast_arrays(latitude, longitude)
+            return np.where(north > 0, 10, 30), np.where(east > 0, 7, 1)
+
+        atlas = SimpleNamespace(
+            land_cells=land_cells,
+            manifest={"ecoregions": {"1": ["Moist forest", 1], "7": ["Dry forest", 2]}},
+        )
+        prior = woodland_relief_prior(atlas, source, np.zeros(2))
+        np.testing.assert_allclose(
+            prior.sample([[-14, 14], [-14, -14], [14, 14]]), [0.8, 0, 0]
+        )
+
+    def test_litter_thins_toward_the_tread_and_keeps_world_position(self):
+        source = SimpleNamespace(
+            lon=-1.38, lat=5.35, metres=np.array([110834.0, 110585.0])
+        )
+        east = np.linspace(-12, 12, 65)
+        xy = np.stack(np.meshgrid(east, (0, 0.20, 0.40, 0.69)), axis=-1)
+        edge = shapely.LineString([(-14, 0), (14, 0)])
+        weights = trail_litter_weights(edge, xy.reshape(-1, 2), source, 775).reshape(
+            4, -1
+        )
+        np.testing.assert_array_equal(
+            weights[[0, -1]], np.broadcast_to([[1], [0]], (2, len(east)))
+        )
+        self.assertTrue(np.all(np.diff(weights, axis=0) <= 0))
+        self.assertGreater(np.ptp(weights[1]), 0.28)
+
+        shift = np.array([3.0, -7.0])
+        origin = np.array([source.lon, source.lat]) + shift / source.metres
+        moved = SimpleNamespace(lon=origin[0], lat=origin[1], metres=source.metres)
+        shifted_edge = shapely.LineString(np.asarray(edge.coords) - shift)
+        shifted_weights = trail_litter_weights(
+            shifted_edge, xy.reshape(-1, 2) - shift, moved, 775
+        )
+        np.testing.assert_allclose(shifted_weights.reshape(4, -1), weights, atol=1e-6)
+
     def test_montane_relief_uses_local_canopy_and_follows_geographic_cells(self):
         source = SimpleNamespace(
             lon=0.0, lat=0.0, metres=np.array([111319.49, 111132.0])

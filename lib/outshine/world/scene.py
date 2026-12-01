@@ -59,7 +59,6 @@ from outshine.terrain.ground_surface import (
     SIDEWALK_DUST_FRACTION,
     SIDEWALK_DUST_MARGIN_M,
     SOIL_MATERIALS,
-    TRAIL_SHOULDER_M,
     dirt_road_weights,
     margin_weights,
 )
@@ -134,6 +133,7 @@ from outshine.terrain.volcanic import (
 )
 from outshine.terrain.woodland_floor import (
     RELIEF_REACH_M,
+    trail_litter_weights,
     woodland_floor_relief,
     woodland_relief_prior,
 )
@@ -1972,7 +1972,7 @@ class ReferenceScene:
         for name, points, triangles in batches:
             points, triangles = track_draw_mesh(points, triangles)
             litter = (
-                margin_weights(edge, points, TRAIL_SHOULDER_M)
+                trail_litter_weights(edge, points, self.source, self.canopy_seed)
                 if edge is not None
                 else np.zeros(len(points), dtype="f4")
             )
@@ -2681,8 +2681,8 @@ class ReferenceScene:
                 self.local.meadow_woodland_edges, vertices, MEADOW_MARGIN_M
             )
         if name == "unpaved path" and self.local.trail_litter_edges is not None:
-            return margin_weights(
-                self.local.trail_litter_edges, vertices, TRAIL_SHOULDER_M
+            return trail_litter_weights(
+                self.local.trail_litter_edges, vertices, self.source, self.canopy_seed
             )
         return None
 

@@ -28,6 +28,7 @@ CARRIAGEWAY_MATERIALS = ("road", "unpaved road")
 ROUTE_MATERIALS = ("road", "sidewalk", "paving", "unpaved path", "unpaved road")
 SOIL_MATERIALS = ("ground", "forest floor", "grass", "meadow")
 TRAIL_SHOULDER_M = 0.42
+TRAIL_LITTER_REACH_M = 0.68
 SIDEWALK_DUST_MARGIN_M = 0.45
 SIDEWALK_DUST_FRACTION = 0.91
 MINERAL_TRAIL_SHOULDER_M = 0.54
@@ -170,7 +171,7 @@ def forest_trail_edges(path, woodland, reserved):
     return shared_edges(
         path,
         woodland.difference(path),
-        reserved.buffer(2 * TRAIL_SHOULDER_M, quad_segs=2),
+        reserved.buffer(2 * TRAIL_LITTER_REACH_M, quad_segs=2),
     )
 
 

@@ -127,6 +127,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Abban et al., PDF](terrain/2017-abban-soil-microroughness.pdf) ·
   [DOI](https://doi.org/10.5194/npg-24-569-2017)
 
+- **Kakum, Übergang von der Wegsohle zum Waldboden**. Die am 23. August
+  2025 auf Komoot eingestellte Aufnahme am Kronenweg zeigt eine verdichtete,
+  körnige Wegmitte. Am Rand häufen sich Laub und Holz, einzelne Stücke
+  reichen in die Laufspur. Das Foto stützt den weichen, unregelmäßigen
+  Übergang und die Trennung der Reliefskalen. Die Aufnahmeposition und der
+  Aufnahmezeitpunkt sind nicht dokumentiert.
+  [Kakum National Park Canopy Walkway, Foto 92684300](https://www.komoot.com/highlight/7800816)
+
 - **Savannen und Waldinseln in Los Fierros**. Die Feldbeschreibungen
   unterscheiden dichtes Cerradão, lockeres Campo Cerrado und saisonal
   überflutete Grasbestände. Fotos und Geländebeschreibungen dienen der
