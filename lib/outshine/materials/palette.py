@@ -88,7 +88,10 @@ from outshine.terrain.stone_cover import (
     CLAST_COVER,
     CRUST_BASES,
     CRUST_COVER,
+    DAMP_STONE_BASES,
+    ROCK_COLONIES,
     SHORE_STONE_BASES,
+    STONE_BLEND_BASES,
     STONE_COVER,
 )
 from outshine.terrain.stone_treads import QUARTZ_TREAD
@@ -485,9 +488,8 @@ STONE_MOSS_RGB = (0.047, 0.077, 0.021)
 SURFACES[STONE_COVER] = ((0.230, 0.240, 0.196), 0.96)
 SURFACES[CLAST_COVER] = ((0.253, 0.267, 0.224), 0.96)
 SURFACES[CRUST_COVER] = ((0.278, 0.290, 0.231), 0.94)
-SURFACES.update({
-    mixed: SURFACES[base] for mixed, base in (CRUST_BASES | SHORE_STONE_BASES).items()
-})
+SURFACES[ROCK_COLONIES] = ((0.54, 0.54, 0.48), 0.96)
+SURFACES.update({mixed: SURFACES[base] for mixed, base in STONE_BLEND_BASES.items()})
 SURFACES.update(
     {mixed: SURFACES[base] for base, mixed in (MAQUIS_SURFACES | MAQUIS_FLOORS).items()}
 )
@@ -526,6 +528,7 @@ GROUND_BLENDS = {
     **VOLCANIC_BLENDS,
     **dict.fromkeys(BASALT_BANK_BASES, BASALT_BANK),
     **dict.fromkeys(SHORE_STONE_BASES, STONE_COVER),
+    **dict.fromkeys(DAMP_STONE_BASES, ROCK_COLONIES),
     **dict.fromkeys(CRUST_BASES, CRUST_COVER),
     VERGE_STONE: CLAST_COVER,
     MOSS_MAT: "forest floor",

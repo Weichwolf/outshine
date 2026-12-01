@@ -4,14 +4,23 @@ import numpy as np
 import shapely
 
 from outshine.geometry.normals import vertex_normals
+from outshine.terrain.glacial_blocks import GLACIAL_BLOCK
+from outshine.terrain.granodiorite import ROCK_MATERIAL
+from outshine.terrain.sandstone import (
+    KORBOUS_SANDSTONE_BLOCK,
+    SANDSTONE_BLOCK,
+    WADI_SANDSTONE_BLOCK,
+)
 from outshine.vegetation.plant_sites import patch_density
 from outshine.water.shore_grade import smoothstep
 
 STONE_COVER = "stone moss and lichen"
 CLAST_COVER = "clast moss and lichen"
 CRUST_COVER = "crustose lichen"
-COLONIZATION_MATERIALS = frozenset((STONE_COVER, CLAST_COVER, CRUST_COVER))
+ROCK_COLONIES = "exposed stone colonies"
+COLONIZATION_MATERIALS = frozenset((STONE_COVER, CLAST_COVER, CRUST_COVER, ROCK_COLONIES))
 CLAST_SHELTER_M = 3.0
+MOSS_STONE_MOISTURE = 0.70
 SHORE_STONE_SUSCEPTIBILITY = {
     "retaining wall": 1.0,
     "bridge limestone": 0.75,
@@ -23,12 +32,22 @@ SHORE_STONE_SURFACES = {
 SHORE_STONE_BASES = {mixed: base for base, mixed in SHORE_STONE_SURFACES.items()}
 CRUST_SUSCEPTIBILITY = {
     "bare rock": 0.72,
+    ROCK_MATERIAL: 0.73,
+    GLACIAL_BLOCK: 0.88,
+    SANDSTONE_BLOCK: 0.65,
+    KORBOUS_SANDSTONE_BLOCK: 0.57,
+    WADI_SANDSTONE_BLOCK: 0.50,
+    "summit granite": 0.45,
     "retaining wall": 0.57,
     "bridge limestone": 0.43,
     "arch sandstone": 0.53,
+    "bridge structural concrete": 0.32,
 }
 CRUST_SURFACES = {name: f"{name} with lichen" for name in CRUST_SUSCEPTIBILITY}
 CRUST_BASES = {mixed: base for base, mixed in CRUST_SURFACES.items()}
+DAMP_STONE_SURFACES = {name: f"{name} with damp colonies" for name in CRUST_SUSCEPTIBILITY}
+DAMP_STONE_BASES = {mixed: base for base, mixed in DAMP_STONE_SURFACES.items()}
+STONE_BLEND_BASES = CRUST_BASES | DAMP_STONE_BASES | SHORE_STONE_BASES
 RETAINING_RUNOFF_SURFACE = SHORE_STONE_SURFACES["retaining wall"]
 WALL_RUNOFF = "wall runoff"
 RUNOFF_WIDTH_M = 18.4
@@ -75,19 +94,29 @@ def shore_stone_weights(shore, source, vertices, susceptibility):
     return weights
 
 
-def crust_weights(source, vertices, water_bodies, susceptibility, seed):
-    """Resolve substrate exposure on land and separate it from the waterline."""
+def stone_cover_weights(source, vertices, faces, water_bodies, susceptibility, seed, moisture):
+    """Weight exposed stone colonies by recurring moisture and surface orientation."""
     xy = vertices[:, :2]
-    broad = patch_density(source, xy, seed ^ 0x7B01, scale=1.3)
-    local = patch_density(source, xy, seed ^ 0xC469, scale=0.36)
-    wet = np.ones(len(xy))
+    altitude = vertices[:, 2] + source.datum
+    # Oblique projections give a vertical face different colonies at each height.
+    phase = altitude[:, None] * (source.metres / [111319.49, 111132.0])
+    broad = patch_density(source, xy + phase * [0.47, -0.28], seed ^ 0x7B01, scale=1.3)
+    local = patch_density(source, xy + phase * [-0.31, 0.61], seed ^ 0xC469, scale=0.36)
+    exposed = np.ones(len(xy))
     for body in water_bodies:
         overlap = shapely.intersects_xy(body.footprint, *xy.T)
         if overlap.any():
             rise = vertices[overlap, 2] - body.heights(source, xy[overlap])
-            wet[overlap] = np.minimum(wet[overlap], smoothstep(np.clip(rise / 0.50, 0, 1)))
-    patch = smoothstep(np.clip((0.67 * broad + 0.33 * local - 0.19) / 0.60, 0, 1))
-    return (susceptibility * wet * patch).astype("f4")
+            exposed[overlap] = np.minimum(
+                exposed[overlap], smoothstep(np.clip(rise / 0.50, 0, 1))
+            )
+    normal = vertex_normals(vertices, faces)
+    polar = normal[:, 1] * np.clip(source.lat / 15.0, -1, 1)
+    equator_facing = np.maximum(0, -polar)
+    exposure = 0.86 + 0.14 * polar - 0.12 * equator_facing * np.maximum(normal[:, 2], 0)
+    signal = 0.67 * broad + 0.33 * local
+    patch = smoothstep(np.clip((signal + 0.60 * moisture - 0.55) / 0.54, 0, 1))
+    return (susceptibility * exposed * exposure * patch).astype("f4")
 
 
 def clast_stone_weights(source, vertices, faces, height_at, woodland, seed):

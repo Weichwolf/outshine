@@ -96,11 +96,11 @@ from outshine.terrain.sandstone import (
 from outshine.terrain.stone_cover import (
     CLAST_COVER,
     COLONIZATION_MATERIALS,
-    CRUST_BASES,
     CRUST_COVER,
+    ROCK_COLONIES,
     RUNOFF_DROP_M,
     RUNOFF_WIDTH_M,
-    SHORE_STONE_BASES,
+    STONE_BLEND_BASES,
     STONE_COVER,
     WALL_RUNOFF,
 )
@@ -176,6 +176,7 @@ DETAIL_SCALES = {
     STONE_COVER: (6.37, 29.1, 0.085),
     CLAST_COVER: (0.92, 3.12, 0.024),
     CRUST_COVER: (0.83, 3.68, 0.0035),
+    ROCK_COLONIES: (1.42, 6.13, 0.047),
     MOSS_MAT: (0.57, 1.72, 0.012),
     PAHOEHOE_DETAIL: (4.20, 42.9, 0.102),
     "sidewalk concrete": (2.67, 33.2, 0.012),
@@ -188,7 +189,6 @@ DETAIL_SCALES = {
     "tactile pavers": (0.64, 23.0, 0.010),
     "granodiorite": (2.31, 38.9, 0.012),
     VERGE_STONE: (0.82, 3.09, 0.014),
-    "lichen on granodiorite": (1.66, 4.8, 0.009),
     LIMESTONE_GLADES: (2.32, 17.8, 0.022),
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
     PENINSULA_SANDSTONE_DETAIL: (7.43, 42.9, 0.102),
@@ -314,7 +314,7 @@ SURFACE_DETAIL = {
     "sonoran gravelly soil": "sonoran gravelly soil",
     "sonoran footpath": "sonoran footpath",
     "granodiorite rock": "granodiorite",
-    "glacial granodiorite block": "lichen on granodiorite",
+    "glacial granodiorite block": "granodiorite",
     VERGE_STONE: VERGE_STONE,
     "scree": SCREE_DETAIL,
     SCREE_CLAST: "granodiorite",
@@ -327,6 +327,7 @@ SURFACE_DETAIL = {
     STONE_COVER: STONE_COVER,
     CLAST_COVER: CLAST_COVER,
     CRUST_COVER: CRUST_COVER,
+    ROCK_COLONIES: ROCK_COLONIES,
     MOSS_MAT: MOSS_MAT,
     BARK_MOSS: MOSS_MAT,
     LAVA_BLOCK: "granodiorite",
@@ -493,7 +494,7 @@ SURFACE_DETAIL.update(
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
-        for mixed, base in (BASALT_BANK_BASES | CRUST_BASES | SHORE_STONE_BASES).items()
+        for mixed, base in (BASALT_BANK_BASES | STONE_BLEND_BASES).items()
         if base in SURFACE_DETAIL
     }
 )
@@ -1050,7 +1051,7 @@ def ground_detail(name):
         KORBOUS_FRACTURE_DETAIL,
         "terrazzo",
         "tactile pavers",
-        "lichen on granodiorite",
+        ROCK_COLONIES,
         PARACAS_AMBO_DETAIL,
         PARACAS_YUMAQUE_DETAIL,
         SALT_ROAD,
@@ -1150,7 +1151,8 @@ def ground_detail(name):
             height = 0.0012 * lichen * areoles
         if name == CLAST_COVER:
             height *= 0.30
-        macro = lichen if name == CRUST_COVER else np.maximum(moss, 0.60 * lichen)
+        lichen_alpha = 1.0 if name in (CRUST_COVER, ROCK_COLONIES) else 0.60
+        macro = np.maximum(moss, lichen_alpha * lichen)
         # The cover blend reads the green channel as the moss colour fraction.
         roughness = moss / np.maximum(0.04, moss + lichen)
         tint = 0.64 + 0.42 * (areoles * (1 - roughness) + roughness * shoots)
@@ -1268,7 +1270,7 @@ def ground_detail(name):
         height = 0.0031 * chips - 0.0040 * partings + 0.0015 * rind
         height += 0.0012 * crystals - 0.0015 * pores + 0.0002 * fine
         macro = 0.50 + 0.21 * patches
-    elif name in ("granodiorite", "lichen on granodiorite"):
+    elif name == "granodiorite":
         quartz = np.clip(noise(rng, (1.4, 1.9)) - 0.30, 0, 1.8)
         mafic = np.clip(-noise(rng, 1.0) - 1.04, 0, 1.9)
         weathering = np.tanh(0.72 * noise(rng, 21) + 0.31 * patches)
@@ -1277,14 +1279,6 @@ def ground_detail(name):
         roughness = 0.86 - 0.05 * quartz + 0.047 * weathering + 0.032 * mafic
         height = 0.0012 * quartz + 0.0021 * chips + 0.00028 * fine
         macro = 0.5 + 0.12 * noise(rng, 27)
-        if name == "lichen on granodiorite":
-            colonies = 0.76 * noise(rng, 10.0) + 0.43 * noise(rng, 4.8)
-            crust = np.clip(2.3 * (colonies - 0.28) + 0.24 * grain, 0, 1)
-            exposed = np.clip(0.80 + 0.32 * noise(rng, 24), 0.12, 1)
-            crust = crust**2 * exposed
-            tint = tint * (1 - 0.44 * crust) + 1.02 * crust
-            roughness = np.minimum(1.0, roughness + 0.075 * crust)
-            height += 0.00075 * crust
     elif name == LIMESTONE_GLADES:
         joint_x = np.abs(noise(rng, (28, 3.8)) + 0.35 * patches)
         joint_y = np.abs(noise(rng, (3.5, 25)) - 0.28 * patches)

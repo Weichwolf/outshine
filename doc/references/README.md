@@ -2316,6 +2316,14 @@ Code, surface assets and training datasets follow separate decisions.
 
 ### Surface sampling and growth
 
+- **Orange, Saxicolous Lichen and Bryophyte Communities in Upland Britain.**
+  JNCC Report 404 surveys rocky habitats across 14 protected areas. Use its
+  recorded slope, aspect, shade, runoff, shelter and rock type to inform
+  colonization on exposed rock in #2228 and #2229. The survey is regional
+  and supports the choice of inputs. Calibrate cover and species mixtures
+  against local evidence in other climates and on engineered surfaces.
+  [Survey and licence](https://jncc.gov.uk/resources/d61e6d80-5165-438a-8ee9-cdcee51fabe6) ·
+  [PDF](vegetation/ecography/2009-jncc-upland-rock-lichens-and-bryophytes.pdf)
 - **Microsoft Flight Simulator 2024 SDK.** Use biomes, ecoregions and
   local vegetation and geological overrides as a model for global defaults
   with regional refinements. Separate parameters for artificial surfaces

@@ -13,6 +13,7 @@ from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.terrain.mapped_scree import SCREE_BLENDS, SCREE_CLAST
 from outshine.terrain.native_tracks import DRY_ROAD_MATERIALS
 from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
+from outshine.terrain.stone_cover import STONE_BLEND_BASES
 from outshine.terrain.trail_stones import VERGE_STONE
 from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.weather.visibility import SNOW_DIAMETER_M, SNOW_FALL_SPEED_M_S
@@ -49,6 +50,7 @@ _RANGE_M = 8.0
 
 
 def ground_snow(name, depth_m):
+    name = STONE_BLEND_BASES.get(name, name)
     return -expm1(-depth_m / 0.035) if name in _TERRAIN else 0.0
 
 
