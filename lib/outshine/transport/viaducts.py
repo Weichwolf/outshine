@@ -587,13 +587,21 @@ def _shared_bridge_outlines(outlines, domain, designs):
             *(item.outline_id for item in design.concrete_approaches),
         )
     }
+    linked = {
+        entry: owner
+        for owner, design in designs.items()
+        for entry in design.connected_decks
+    }
     grouped = defaultdict(list)
     for layer, identifier, shape in mapped_bridge_outlines(outlines, domain):
-        owner = memberships.get(identifier)
+        owner = linked.get((identifier, layer), memberships.get(identifier))
         if owner is None:
             yield layer, identifier, shape, None, ()
         else:
-            grouped[layer, owner].append((identifier, shape))
+            lower = designs[owner].lower_deck_layer
+            grouped[layer if lower is None else lower, owner].append(
+                (identifier, shape)
+            )
     for (layer, owner), members in grouped.items():
         design = designs[owner]
         for shape in polygons(shapely.union_all([part for _, part in members])):

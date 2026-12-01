@@ -66,18 +66,19 @@ class SuspensionBridgeTest(unittest.TestCase):
         designs=None,
         wet=True,
         trim_road=0.0,
+        linked=False,
     ):
         frame = suspension_frame(self.design, source)
         stops = frame.stations[[0, -1]]
 
-        def outline(identifier, interval):
+        def outline(identifier, interval, layer=2):
             left, right = frame.xy(interval, -16), frame.xy(interval[::-1], 16)
             return (
                 "transportation",
                 shapely.Polygon(np.vstack((left, right))),
                 {
                     "class": "bridge",
-                    "layer": 2,
+                    "layer": layer,
                     "brunnel": "bridge",
                     "id": identifier,
                 },
@@ -91,6 +92,11 @@ class SuspensionBridgeTest(unittest.TestCase):
             stops[0] -= 300.0
             concrete = self.design.concrete_approaches[0]
             features.append(outline(concrete.outline_id, np.array([stops[0], 0.0])))
+        if linked:
+            identifier, layer = self.design.connected_decks[0]
+            end = stops[0] - 120.0
+            features.append(outline(identifier, np.array([end, stops[0]]), layer))
+            stops[0] = end
         route_stops = stops + [trim_road, 0.0]
         for layer in (2, 3):
             for across in (-6, 6):
@@ -213,6 +219,27 @@ class SuspensionBridgeTest(unittest.TestCase):
         lowest = support_height(meshes["bridge deck"], (1.2, 0.3)).min()
         self.assertAlmostEqual(lowest, -2.20)
         self.assertEqual(support_height(meshes["bridge deck"], (0, 0)).size, 0)
+
+    def test_connected_deck_keeps_both_route_levels_across_different_outline_layers(
+        self,
+    ):
+        west = np.asarray(self.design.anchors[0][:2])
+        source = self.crop_source(west - 300 * self.frame.along / self.scale, 0.0)
+        domain = shapely.box(-40, -40, 40, 40)
+        lower, upper = self.decks(source, domain, False, approach=True, linked=True)
+        self.assertEqual((lower.outline_layer, upper.outline_layer), (2, 3))
+        cuts = np.outer([-8, 8], self.frame.along) + 6.0 * self.frame.across
+        self.assertTrue(lower.concrete_approach.covers(shapely.Point(cuts[1])))
+        self.assertFalse(lower.concrete_approach.covers(shapely.Point(cuts[0])))
+
+        meshes = Meshes()
+        for deck in (lower, upper):
+            draw_viaduct(
+                meshes, deck, source.covered_height, extent=domain, lower=lower
+            )
+        for xy in cuts:
+            visible = np.unique(support_height(meshes["road"], xy).round(6))
+            np.testing.assert_allclose(visible, [lower.height(xy), upper.height(xy)])
 
     def test_soffit_is_shared_across_crops_and_only_upper_deck_gets_cables(self):
         mid = np.mean(self.frame.stations[1:3])
