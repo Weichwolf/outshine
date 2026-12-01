@@ -155,6 +155,7 @@ from outshine.vegetation.bryophytes import MAT_REACH_M, MOSS_MAT, woodland_mats
 from outshine.vegetation.camelthorn import camelthorn_batches
 from outshine.vegetation.canopy_survey import CanopySurvey, surveyed_regrowth
 from outshine.vegetation.cerrado_woody import cerrado_woody
+from outshine.vegetation.chenopod_shrubland import chenopod_shrubs
 from outshine.vegetation.craters_woodland import craters_woodland
 from outshine.vegetation.eastern_redcedar import redcedar_sites
 from outshine.vegetation.eucalypt import (
@@ -2836,6 +2837,9 @@ class ReferenceScene:
             yield from mojave_woodland(self.open_cover, self.local, self.eye[:2], seed)
             yield from sonoran_woody(self.open_cover, self.local, self.eye[:2], seed)
             yield from white_sands_woody(
+                self.open_cover, self.local, self.eye[:2], seed
+            )
+            yield from chenopod_shrubs(
                 self.open_cover, self.local, self.eye[:2], seed
             )
             if self.foredunes is not None:
