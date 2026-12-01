@@ -18,14 +18,20 @@ flowchart LR
     Base --> Built
     Base --> Support[Finished support surfaces]
     Built --> Support
-    Support --> Plants[Vegetation placement]
+    Support --> Relief[Natural terrain and bed refinement]
+    Snapshot --> Relief
+    Relief --> Rocks[Discrete rock placement]
+    Rocks --> Substrate[Natural material assignment]
+    Substrate --> Plants[Vegetation placement]
+    Snapshot --> Canopy[Coarse canopy and litter]
+    Relief --> Canopy
+    Canopy --> Plants
     Built --> Plants
-    Support --> Materials[Material assignment]
-    Plants --> Materials
     Built --> Scene[Prepared scene]
-    Support --> Scene
+    Relief --> Scene
+    Rocks --> Scene
+    Substrate --> Scene
     Plants --> Scene
-    Materials --> Scene
     Scene --> View[Camera and light state]
     Snapshot --> View
     View --> Blender
@@ -40,7 +46,7 @@ through the boundaries below. Renderers read prepared products and a view.
 |---|---|---|
 | `outshine/sources/` | Geographic coverage, source snapshot and cache policy | Tile and raster adapters plus a source coverage manifest. Receipts record source identity, payload revision and missing coverage. Regional source selection uses these adapters. |
 | `outshine/geometry/` and `contracts.py` | Numeric arrays, shapes and declared coordinate frames | Shared mesh and shape operations, spatial queries and boundary types. |
-| `outshine/terrain/` and `outshine/water/` | Elevation, land and water observations, then fitted site contacts | Base height, banks, beds and levels. After fitting, publish finished terrain and water surfaces with stable sample and boundary queries. |
+| `outshine/terrain/` and `outshine/water/` | Elevation, land and water observations, parent substrate and fitted site contacts | Base height, banks, beds and levels. Refine natural terrain and bed within the fitted contacts, then publish stable sample and boundary queries. |
 | `outshine/architecture/` | OSM observations, base support queries and construction recipes | Coordinated routes, structures, ports, swept clearances and terrain edits. Transport fits networks. Buildings fit envelopes, foundations and access. Shared site composition owns their joins. |
 | `outshine/vegetation/` | Finished support, climate and habitat evidence, building occupancy and use clearances | Taxon-qualified stands, instances, canopy and litter coverage and growth geometry. |
 | `outshine/materials/` | Surface roles, ground and water attributes, construction finishes and vegetation coverage | Material IDs and physical parameters, procedural texture inputs and blend masks. Both renderers use the same material meaning. |
@@ -57,9 +63,11 @@ renderer reads the prepared view and owns presentation. Move Place drivers
 to tests and put reusable camera math next to the view contract.
 
 Architecture sets road grades and deck clearance. Terrain fits the ground to
-the published profiles. Vegetation reads the finished support and reserved
-volumes. Materials select finishes. The world composer carries the results
-between these stages.
+the published profiles and refines natural relief. Discrete rocks attach to
+that surface. Natural substrate materials use the resulting topography and
+rock cover. Vegetation reads the finished support, materials and reserved
+volumes. Coarse stand shade and litter guide low growth before larger plants
+are instantiated. Both renderers read the prepared scene.
 
 ## Interface contract
 
@@ -103,9 +111,12 @@ The stage sequence is explicit. These names describe the target boundaries.
 read_sources(coverage, snapshot)  → RegionalInputs, SourceCoverage
 prepare_base(RegionalInputs)     → GroundSupport, WaterSupport
 fit_architecture(inputs, base)   → BuiltPlan, Contacts, Reservations
-fit_surfaces(base, Contacts)      → FinishedSupport
-place_vegetation(habitat, support, Reservations) → StandPlan
-assign_materials(support, BuiltPlan, StandPlan)  → MaterialBindings
+fit_surfaces(base, Contacts)      → FittedSupport
+refine_natural_terrain(FittedSupport, SubstrateEvidence, Reservations) → RefinedSupport
+place_rocks(RefinedSupport, Geology, Reservations) → RockGeometry
+assign_ground_materials(RefinedSupport, RockGeometry, SubstrateEvidence) → SurfaceMaterials
+plan_canopy(Habitat, RefinedSupport) → Shade, Litter
+place_vegetation(RefinedSupport, RockGeometry, SurfaceMaterials, Shade, Litter, Reservations) → StandPlan
 prepare_region(stage products)   → PreparedRegion
 select_view(region, camera, time) → SceneView
 render(SceneView)                 → PNG, RenderMetrics

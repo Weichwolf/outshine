@@ -25,7 +25,7 @@ core in the application.
 | Goal and roadmap #1974 / #1972 | [Outshine generation methods and Python reference](procedural/outshine-generation.md) |
 | Demand and assets #1958 / #1968 / #1977 | [Cesium and MapLibre selection](engine/visibility-driven-demand.md), [DDC, Zen, R*Tree and WAL](engine/asset-database.md) |
 | Group impostors and panorama #1975 / #1976 | [Hierarchical Image Caching, LDI and Impostor Baker](geometry/image-based-distance.md) |
-| Terrain #1957 | [Geometry Clipmaps 2004](terrain/siggraph/2004-geometry-clipmaps.pdf), [terrain contacts and height reconstruction](procedural/outshine-generation.md) |
+| Terrain #1957, Python relief #2699 | [Geometry Clipmaps 2004](terrain/siggraph/2004-geometry-clipmaps.pdf), [terrain contacts and height reconstruction](procedural/outshine-generation.md#ground-and-material-detail) |
 | Materials and lighting #1962 / #1965 | [Frostbite PBR](lighting/siggraph/2014-frostbite-pbr-course-notes.pdf), [Surface Gradients](materials/jcgt/2020-surface-gradient-bump-mapping.pdf), [Clustered Shading](lighting/hpg/2012-clustered-shading.pdf), [sun and contact shadows](lighting/established-lighting.md) |
 | Architecture and vegetation #2210 / #1964 / #1963 / #1961 | [Generator methods and research gaps](procedural/outshine-generation.md), [transport references](transport/README.md) |
 | Terrain, substrate and growth #2225 / #2227 / #2228 / #2229 | [Outshine layers and interfaces](procedural/outshine-generation.md#surface-and-vegetation-layers), [surface sampling and growth](#surface-sampling-and-growth) |

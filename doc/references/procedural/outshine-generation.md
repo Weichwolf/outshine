@@ -82,17 +82,28 @@ visible detail to the supports produced by the previous stages.
 | Stage | Inputs and result |
 |---|---|
 | Base terrain and water | Derive continuous ground, banks, beds and natural drainage from elevation and mapped water. Publish a common height and water reference for infrastructure fitting. |
-| Infrastructure and final terrain contacts | Fit roads, bridges, structures, foundations and walkable levels to the base inputs. Apply cut, fill, approaches and bank or foundation contacts back to the local terrain. Resolve walkable and wetted layers and publish their clearances before placing loose rock or vegetation. Add rock shelves, hollows and drainage detail where they preserve those resolved contacts. |
-| Rock and sediment | Place discrete boulders against solved support, then derive smaller stones and sediment from lithology, weathering, slope and transport. Blend gravel, sand and soil across depositional edges. Publish exposed rock faces for later attachment. |
+| Infrastructure and fitted contacts | Fit roads, bridges, structures, foundations and walkable levels to the base inputs. Apply cut, fill, approaches, banks and foundation contacts to the local terrain. Publish the solved walkable and wetted layers and their reservations. |
+| Natural terrain refinement | Refine the continuous natural surface and bed within the fitted contacts. Use source evidence for contours and use the substrate, slope and drainage for shelves, hollows and sediment relief. Publish the refined ground and bed before placing discrete rocks. |
+| Detached rocks and stones | Fit boulders, stones and scree to the refined support using lithology, weathering, slope and transport. Publish exposed faces and clearances for the next layers. |
+| Natural materials | Assign gravel, sand, soil, litter and exposed rock to the resulting surfaces. Blend deposition, compaction, moisture and wet-to-dry boundaries. |
 | Lichens and mosses | Use the same colonization rules on exposed bedrock, boulders, masonry, concrete and other suitable materials. Lichen crust changes colour, roughness and fine relief. Moss forms mats and cushions with geometry where it contributes visible silhouette or shadow. |
-| Low vegetation | Root herbs, grasses and ferns in soil, stable sediment or sufficiently deep and moist crevices. Use the solved bed and wet geometry for aquatic roots, holdfasts and floating cover. |
-| Shrubs and trees | Establish coarse stands and canopy shade before resolving understory and litter. Refine the individual plants and canopy after the shared habitat and support are available. |
+| Low vegetation | Root herbs, grasses and then ferns in soil, stable sediment or sufficiently deep and moist crevices. Use the refined bed and wetted supports for aquatic roots, holdfasts and floating cover. |
+| Shrubs and trees | Place the larger growth forms on the final support. Establish coarse stand distribution, shade and litter before resolving the smaller forms. |
 
 The first terrain pass establishes the natural setting. The contact pass uses
 the solved infrastructure to finish local terrain. A bridge retains a separate
 deck and the ground or stream below it. An embankment changes its adjacent
 ground and a culvert preserves the connected watercourse. Later layers attach
 to the resulting supports and respect their protected geometry and usage.
+
+Linux owns natural terrain and bed refinement in Python under
+[#2699](https://github.com/Weichwolf/outshine/issues/2699). The Mac OSM
+package publishes engineered supports, wetted contacts and reservations.
+The world composer passes the refined surface to rock placement, material
+assignment and vegetation. Substrate evidence informs the shape from the
+start, and coarse canopy information informs the smaller plants. The
+300-site reference acceptance includes 60 independent holdouts. La Digue
+and the steep Kakum Forest Trail are initial development cases.
 
 Register camera metadata and shoreline landmarks before using aerial
 photographs to infer individual coastal blocks. Keep their footprint axes and
@@ -291,6 +302,17 @@ silhouette and material transitions at eye level, then evaluate on
 holdouts. Track each score and its evidence limits separately.
 
 ### Ground and material detail
+
+Fit the large-scale shape and natural edge from elevation and local evidence
+before adding detail. Evaluate a world-anchored metric height function
+`h = h_fitted + m * delta_h`. Fade relief at protected contacts with
+`m = smoothstep(clamp(d / r, 0, 1))`, where `d` is distance to the protection
+region on that support and `r` is the transition width. Use the same sampled
+surface for EEVEE, GLSL and attachment queries. Choose subdivision by the
+projected error between the mesh and the refined surface. Evaluate 0.75 pixels
+as an initial threshold. Share edge samples across adjacent patches and test
+the transition in walking and vehicle motion. Carry the evidence and cost
+measurements into the [native terrain package](https://github.com/Weichwolf/outshine/issues/1957).
 
 Give natural surfaces structure at every scale visible in reference views.
 Continuous terrain provides landform and drainage relief. Rock shelves,
