@@ -21,10 +21,12 @@ from outshine.transport.bridge_junctions import bridge_routes
 from outshine.transport.bridge_truss import (
     draw_concrete_box_sides,
     draw_double_deck_truss,
+    draw_through_truss,
     draw_tower_truss,
 )
 from outshine.transport.bridges import (
     DECK_EDGE_ALIGNMENT,
+    draw_pier,
     edge_girders,
     edge_guards,
     fit_joined_road_span,
@@ -82,6 +84,7 @@ class Viaduct:
     outline_id: int | None = None
     concrete_approach: shapely.Geometry = field(default_factory=shapely.Polygon)
     prescribed_profile: bool = False
+    steel_truss: bool = False
 
     @cached_property
     def gradient(self):
@@ -156,7 +159,9 @@ def clearance_surfaces(footprint, along, ends, lower, road_classes):
         yield overlap, points, LOWER_CLEARANCE.get(kind, 4.8)
 
 
-def fit_viaduct(footprint, layer, upper, lower, water, height, rail_courses=None):
+def fit_viaduct(
+    footprint, layer, upper, lower, water, height, rail_courses=None, *, wet_piers=False
+):
     along, start, stop = footprint_axis(footprint)
     length = stop - start
     carried = list(
@@ -229,12 +234,15 @@ def fit_viaduct(footprint, layer, upper, lower, water, height, rail_courses=None
             for key, area in walks
             if (clear := area.difference(lane_space)).area > 1e-6
         )
+    protected = [area for area, _, _ in nearby]
+    if not wet_piers:
+        protected.append(wet)
     return Viaduct(
         footprint,
         pavement,
         layer,
         frozenset(key for _, key, _, _ in carried),
-        shapely.union_all([wet, *(area for area, _, _ in nearby)]),
+        shapely.union_all(protected),
         origin,
         along,
         length,
@@ -627,9 +635,11 @@ def local_viaducts(
     datum=0.0,
     project=None,
     rail_courses=None,
+    water_bridge_profiles=None,
 ):
     outlines, upper, lower, by_layer = [], [], [], {}
     ferries = []
+    steel_trusses = set()
     water = shapely.union_all(
         [shapely.make_valid(geom) for name, geom, _ in features if name == "water"]
     )
@@ -643,6 +653,12 @@ def local_viaducts(
             and geom.geom_type.endswith("Polygon")
         ):
             outlines.append((geom, tags))
+            if (
+                tags.get("bridge:structure") == "truss"
+                and tags.get("material") in {"steel", "metal"}
+                and tags.get("id") is not None
+            ):
+                steel_trusses.add(tags["id"])
             continue
         if not geom.intersects(domain):
             continue
@@ -705,7 +721,23 @@ def local_viaducts(
                     is not None
                 ):
                     continue
-            deck = fit_viaduct(footprint, layer, upper, lower, water, height, tracks)
+            steel_truss = identifier in steel_trusses
+            profile = (water_bridge_profiles or {}).get(identifier)
+            wet_piers = (
+                steel_truss
+                and (profile is None or profile.navigation is None)
+                and not any(route.intersects(footprint) for route in ferries)
+            )
+            deck = fit_viaduct(
+                footprint,
+                layer,
+                upper,
+                lower,
+                water,
+                height,
+                tracks,
+                wet_piers=wet_piers,
+            )
             if deck is None:
                 if covers is None:
                     context = lower if lower_context is None else lower_context()
@@ -722,7 +754,13 @@ def local_viaducts(
                 )
                 deck = _fit_rail_cover(footprint, layer, upper, covers, blocked, height)
             if deck is not None:
-                candidate_decks.append(replace(deck, outline_id=identifier))
+                candidate_decks.append(
+                    replace(
+                        deck,
+                        outline_id=identifier,
+                        steel_truss=steel_truss,
+                    )
+                )
     return candidate_decks
 
 
@@ -734,6 +772,16 @@ def elevated_outline(geometry, layer, viaducts):
     )
 
 
+def _truss_pier_centres(deck, axes, side):
+    relative = (shapely.get_coordinates(deck.footprint) - deck.origin) @ side
+    limits = np.array([relative.min() - 1, relative.max() + 1])
+    cuts = shapely.linestrings(axes[:, None, :] + limits[None, :, None] * side)
+    sections = shapely.intersection(cuts, deck.footprint)
+    simple = sections[shapely.get_type_id(sections) == 1]
+    xy = shapely.line_interpolate_point(simple[:, None], [0.26, 0.74], normalized=True)
+    return shapely.get_coordinates(xy)
+
+
 def viaduct_columns(deck):
     if deck.supports is not None:
         yield from deck.supports
@@ -741,14 +789,19 @@ def viaduct_columns(deck):
     width = deck.footprint.area / deck.length
     divisions = int(np.ceil(deck.length / max(24.0, 0.75 * width)))
     side = deck.direction[::-1] * [1, -1]
-    for distance in np.linspace(0, deck.length, divisions + 1)[1:-1]:
-        axis = deck.origin + distance * deck.direction
-        for position in (axis - 0.24 * width * side, axis + 0.24 * width * side):
-            column = shapely.Point(position).buffer(PIER_RADIUS_M, quad_segs=2)
-            if deck.footprint.covers(column) and not deck.lower_routes.intersects(
-                column
-            ):
-                yield position, column
+    stations = np.linspace(0, deck.length, divisions + 1)[1:-1]
+    axes = deck.origin + stations[:, None] * deck.direction
+    centres = (
+        _truss_pier_centres(deck, axes, side)
+        if deck.steel_truss
+        else (
+            axes[:, None, :] + np.array([-0.24, 0.24])[:, None] * width * side
+        ).reshape(-1, 2)
+    )
+    for position in centres:
+        column = shapely.Point(position).buffer(PIER_RADIUS_M, quad_segs=2)
+        if deck.footprint.covers(column) and not deck.lower_routes.intersects(column):
+            yield position, column
 
 
 def _guard_openings(outline, deck, approaches):
@@ -805,9 +858,11 @@ def draw_viaduct(
     approaches=(),
     *,
     extent=None,
-    foot_access=(),
+    stairs=(),
     lower=None,
     towers=(),
+    water=None,
+    footing=None,
 ):
     if deck.supports is not None and extent is not None:
         target = meshes
@@ -819,6 +874,7 @@ def draw_viaduct(
 
         meshes = SimpleNamespace(add=add)
     outline = shapely.orient_polygons(deck.footprint)
+    stairs = tuple(stairs)
     approaches = tuple(a for a in approaches if a.span is deck)
     pavement = shapely.union_all([deck.pavement, *(a.deck_contact for a in approaches)])
     walks = shapely.union_all([area for _, area in deck.walks])
@@ -887,13 +943,27 @@ def draw_viaduct(
             meshes,
             piece,
             deck,
-            [*_guard_openings(piece, deck, approaches), *foot_access],
+            [
+                *_guard_openings(piece, deck, approaches),
+                *(a.mouth_edge for a in stairs),
+            ],
             all_edges=True,
             join_corners=True,
             section_length=1.8 if follows_grade else None,
         )
+    columns = tuple(viaduct_columns(deck))
+    if deck.steel_truss:
+        draw_through_truss(
+            meshes,
+            deck,
+            (point for point, _ in columns),
+            extent,
+            carried_clearance(deck.tracks),
+            SLAB_DEPTH,
+            shapely.union_all([a.footprint for a in stairs]),
+        )
     supports = (
-        *((deck.soffit, *support) for support in viaduct_columns(deck)),
+        *((deck.soffit, *support) for support in columns),
         *(
             (shore.soffit, *support)
             for shore in deck.shore_approaches
@@ -906,6 +976,10 @@ def draw_viaduct(
             and extent is not None
             and not extent.intersects(column)
         ):
+            continue
+        if deck.steel_truss and footing is not None and column.intersects(water):
+            top = lambda xy, surface=soffit: surface(xy) + 0.03
+            draw_pier(meshes, column, top, footing)
             continue
         depth = float((soffit(position[None]) - height(position[None]))[0])
         if depth > 0:

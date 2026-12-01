@@ -79,6 +79,84 @@ def draw_open_truss(meshes, outline, span):
     return True
 
 
+def _truss_portals(landings, first, last, offsets, chord):
+    margin = chord / 2 + TRUSS_RIM_MARGIN_M
+    for side in offsets:
+        cut = shapely.box(first - margin, side - margin, last + margin, side + margin)
+        passages = shapely.get_parts(cut.intersection(landings))
+        yield tuple(
+            (part.bounds[0] - margin, part.bounds[2] + margin)
+            for part in passages
+            if not part.is_empty
+        )
+
+
+def draw_through_truss(meshes, deck, bearings, extent, clearance, deck_depth, landings):
+    frame = np.stack((deck.direction, deck.direction[::-1] * [-1, 1]))
+    along, across = np.column_stack((frame, np.zeros(2)))
+    transform = [*frame.ravel(), *(-frame @ deck.origin)]
+    outline = affine_transform(deck.footprint, transform)
+    landings = affine_transform(landings, transform)
+    _, west, _, east = outline.bounds
+    window = (
+        None
+        if extent is None
+        else (shapely.get_coordinates(extent) - deck.origin) @ frame[0]
+    )
+    stations = np.unique(
+        np.round([(point - deck.origin) @ frame[0] for point in bearings], 5)
+    )
+    for first, last in pairwise(stations):
+        if window is not None and (last < window.min() or first > window.max()):
+            continue
+        span = last - first
+        section = outline.intersection(shapely.box(first, west - 1, last, east + 1))
+        if span < 2 or section.geom_type != "Polygon" or section.area <= 0:
+            continue
+        _, left, _, right = section.bounds
+        panels = max(2, math.ceil(span / 5))
+        chord = np.clip(span * 0.012, 0.22, 0.48)
+        rim = chord / 2 + TRUSS_RIM_MARGIN_M
+        offsets = np.array([left - rim, right + rim])
+        portals = tuple(_truss_portals(landings, first, last, offsets, chord))
+        stops = [
+            x for side in portals for limits in side for x in limits if first < x < last
+        ]
+        nodes = np.unique(np.r_[np.linspace(first, last, panels + 1), stops])
+        if window is not None:
+            start = max(0, np.searchsorted(nodes, window.min()) - 1)
+            stop = np.searchsorted(nodes, window.max(), side="right") + 1
+            nodes = nodes[start:stop]
+        xy = (
+            deck.origin
+            + nodes[:, None, None] * frame[0]
+            + offsets[None, :, None] * frame[1]
+        )
+        level = deck.height(xy)
+        low = np.dstack((xy, level - deck_depth + chord / 2))
+        rise = clearance + chord + 0.15
+        progress = (nodes - first) / span
+        crown = 1 - abs(2 * progress - 1)
+        high = np.dstack((xy, level + rise + min(0.05 * span, 2.0) * crown[:, None]))
+        for i, fraction in enumerate(progress):
+            steel_member(meshes, *low[i], along, chord)
+            steel_member(meshes, *high[i], along, chord * 0.7)
+            for side, openings in enumerate(portals):
+                if not any(a < nodes[i] < b for a, b in openings):
+                    steel_member(
+                        meshes, low[i, side], high[i, side], across, chord * 0.75
+                    )
+                if i + 1 == len(nodes):
+                    continue
+                steel_member(meshes, low[i, side], low[i + 1, side], across, chord)
+                steel_member(meshes, high[i, side], high[i + 1, side], across, chord)
+                if not any(nodes[i] < b and nodes[i + 1] > a for a, b in openings):
+                    a, b = (i, i + 1) if fraction < 0.5 else (i + 1, i)
+                    steel_member(
+                        meshes, high[a, side], low[b, side], across, chord * 0.55
+                    )
+
+
 def draw_double_deck_truss(meshes, outline, upper, extent, slab_depth, *, lower=None):
     separation = upper.stack_spacing
     bays = max(1, math.ceil(upper.length / (1.4 * separation)))

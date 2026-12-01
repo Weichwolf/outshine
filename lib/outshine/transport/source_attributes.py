@@ -4,9 +4,11 @@ WAY_ATTRIBUTES = frozenset(
     (
         "access",
         "bicycle",
+        "bridge:structure",
         "foot",
         "gauge",
         "lanes",
+        "material",
         "motor_vehicle",
         "oneway",
     )
