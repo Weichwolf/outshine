@@ -12,8 +12,8 @@ from outshine.vegetation import PlantPlan
 from outshine.vegetation.borneo_trees import BORNEO_TREE
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.guinean_forest import guinean_plan
-from outshine.vegetation.montane_trees import conifer_sites, needle_sprays
-from outshine.vegetation.plants.picea.abies import spruce_plan
+from outshine.vegetation.montane_trees import conifer_sites
+from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.regional_canopy import crown_template
 from outshine.vegetation.trunk_climbers import bole_contact, climbing_bole
@@ -157,9 +157,9 @@ class WoodlandTest(unittest.TestCase):
     def test_spruce_keeps_a_conical_crown_in_the_grouped_representation(self):
         for form in (0, 1):
             with self.subTest(form=form):
-                plant = spruce_plan(form)
-                close, near_faces = needle_sprays(plant, 1)
-                coarse, far_faces = needle_sprays(plant, 32)
+                plant = abies.spruce_plan(form)
+                close, near_faces = abies.foliage_mesh(plant, 1)
+                coarse, far_faces = abies.foliage_mesh(plant, 32)
                 self.assertLess(len(far_faces), len(near_faces) / 8)
                 self.assertGreater(coarse[:, 2].max(), 0.93 * close[:, 2].max())
                 height = plant.wood.axis(()).length

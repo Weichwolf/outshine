@@ -10,13 +10,16 @@ from outshine.vegetation import (
     NeedlePattern,
     PlantPlan,
 )
+from outshine.vegetation.montane_trees import needle_sprays
+from outshine.vegetation.needle_sprays import sample_needles, twig_sprays
 
 TAXON_ID = "outshine:taxon:wcvp:380406"
+SPECIES = "spruce"
 
-NEEDLE_SPACING_M = 0.012
-
-
-NEEDLES_PER_GROUP = 5
+HEIGHTS_M = (4.8, 11.1)
+NEEDLE_SPACING_M = 0.0024
+NEEDLE_LENGTH_M = 0.019
+NEEDLE_RADIUS_M = 0.00062
 
 
 def _bake_bark(noise, fine, grain, patches):
@@ -36,10 +39,40 @@ MATERIALS = {
 }
 
 
+def foliage_step(form, scale, horizontal_m, eye_above_root_m, focal_pixels):
+    height = HEIGHTS_M[form] * scale
+    vertical_gap = max(
+        (0.11, 0.19)[form] * height - eye_above_root_m,
+        eye_above_root_m - height,
+        0,
+    )
+    radius = (1.35, 3.05)[form] * scale
+    distance = np.hypot(max(0, horizontal_m - radius), vertical_gap)
+    projected = NEEDLE_LENGTH_M * scale * focal_pixels / max(1, distance)
+    if projected >= 4.5:
+        return 1
+    if projected >= 1.65:
+        return 4
+    return 16 if projected >= 0.52 else 32
+
+
+def foliage_mesh(plant, step):
+    if step == 1:
+        sprays, faces = twig_sprays(plant, 0.12, 3, 4, 0.078, end_span_m=0.043)
+        mesh = plant.needles[0].mesh(2, 4, axial_sampling="profile")
+        points, detail = sample_needles(plant, 40, mesh["vertices"], mesh["faces"])
+        return np.vstack((sprays, points)), np.vstack((faces, detail + len(sprays)))
+    if step == 4:
+        return twig_sprays(plant, 0.15, 3, 5, 0.085, end_span_m=0.043)
+    if step == 16:
+        return twig_sprays(plant, 0.22, 3, 4, 0.076, end_span_m=0.043)
+    return needle_sprays(plant, step)
+
+
 def spruce_plan(form):
     trunk = AxisLevel(
         1,
-        (4.8, 11.1)[form],
+        HEIGHTS_M[form],
         (0.063, 0.172)[form],
         0.009,
         bend=0.075,
@@ -93,11 +126,12 @@ def spruce_plan(form):
         angle_tip=0.64,
         bend=0.19,
     )
-    pattern = NeedlePattern(spacing=NEEDLE_SPACING_M, group_size=NEEDLES_PER_GROUP)
+    pattern = NeedlePattern(spacing=NEEDLE_SPACING_M, group_size=1, short_length=0.0005)
     wood = PlantPlan(2941 + 83 * form, (trunk, branches, twigs, shoots), ())
     branch_pattern = NeedlePattern(
-        spacing=NEEDLE_SPACING_M, group_size=NEEDLES_PER_GROUP, first=0.30
+        spacing=NEEDLE_SPACING_M, group_size=1, first=0.30, short_length=0.0005,
     )
     return NeedledPlant(
-        wood, (None, branch_pattern, pattern, pattern), (Needle(length=0.024),)
+        wood, (None, branch_pattern, pattern, pattern),
+        (Needle(length=NEEDLE_LENGTH_M, radius=NEEDLE_RADIUS_M, section="rhombus"),),
     )

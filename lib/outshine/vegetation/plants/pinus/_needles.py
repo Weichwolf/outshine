@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from outshine.vegetation.needle_sprays import sample_needles
 from outshine.vegetation.plant_plan import AxisState
 from outshine.vegetation.shoot_plan import normal_frame
 
@@ -21,18 +22,8 @@ def needle_ribbon(width, length):
 
 def plan_needles(plant, stride):
     """Turn a stable sample of whole fascicles into physical needle ribbons."""
-    rows = plant.tables(sum(plant.wood.axis_counts), sum(plant.needle_counts))
-    groups, axes = rows["foliage_group_ids"], rows["foliage_axis_ids"]
-    keep = (groups + (axes * np.uint64(0x9E3779B1))) % stride == 0
     needle = plant.needles[0]
-    corners, faces = needle_ribbon(needle.radius, needle.length)
-    frames = rows["foliage_frames"][keep]
-    origins = rows["foliage_origins"][keep]
-    scales = rows["foliage_scales"][keep]
-    points = np.einsum("mj,nij->nmi", corners, frames)
-    panels = points * scales[:, None, None] + origins[:, None, :]
-    offsets = np.arange(len(panels), dtype=np.int32) * len(corners)
-    return panels.reshape(-1, 3), (faces + offsets[:, None, None]).reshape(-1, 3)
+    return sample_needles(plant, stride, *needle_ribbon(needle.radius, needle.length))
 
 
 def needle_mesh(

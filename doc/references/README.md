@@ -2214,6 +2214,9 @@ Code, surface assets and training datasets follow separate decisions.
     in [#2228](https://github.com/Weichwolf/outshine/issues/2228).
     Zweiernadeln, der längere freie Stamm und die offene Alterskrone
     unterscheiden die Waldkiefer von der Fichte.
+    Für die Fichte kalibrieren 10–25 mm lange, vierkantige Einzelnadeln
+    und die Stellung der Astquirle das prozedurale Trieb- und Kronenmodell.
+    [Fichtentrieb in Sogndal, April 2017](https://commons.wikimedia.org/wiki/File:Picea_abies_shoot_with_buds,_Sogndal,_Norway.jpg)
     Die Waldkiefer nutzt am Stammfuß graubraune Platten mit Längsrissen und
     weiter oben dünnere, wärmere Schuppen als prozedurale Materialreferenz.
     [Grimberg-Nahaufnahme](https://commons.wikimedia.org/wiki/File:Bark_of_Grimberg_natural_monument_Scots_pine_(Pinus_sylvestris).jpg)

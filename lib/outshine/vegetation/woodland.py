@@ -30,11 +30,7 @@ from outshine.vegetation.guinean_forest import (
 from outshine.vegetation.guinean_forest import (
     HEIGHTS_M as GUINEAN_HEIGHTS_M,
 )
-from outshine.vegetation.montane_trees import (
-    SPRAY_WIDTH_M,
-    conifer_sites,
-    needle_sprays,
-)
+from outshine.vegetation.montane_trees import conifer_sites
 from outshine.vegetation.park_avenue import avenue_sites
 from outshine.vegetation.plants.juniperus.virginiana import (
     REDCEDAR,
@@ -43,7 +39,7 @@ from outshine.vegetation.plants.juniperus.virginiana import (
     redcedar_sprays,
 )
 from outshine.vegetation.plants.nothofagus import nitida
-from outshine.vegetation.plants.picea.abies import spruce_plan
+from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.trunk_climbers import climbing_bole
@@ -69,7 +65,7 @@ COARSE_LEAF_STEP = 16
 DISTANT_LEAF_STEP = 32
 CLIMBER_FADE_M = 8.0
 COMPOUND_LEAVES = {"chestnut": chestnut_leaf, reticulata.SPECIES: reticulata.pinnate_leaf}
-CONIFERS = ("spruce", REDCEDAR, sylvestris.SPECIES)
+CONIFERS = (abies.SPECIES, REDCEDAR, sylvestris.SPECIES)
 
 
 def foliage_step(width_px, *, compound):
@@ -329,7 +325,7 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
         vertices = part["vertices"] @ rows["axis_frames"][i].T + rows["axis_origins"][i]
         meshes.add(bark, lean_tree(plan, vertices, oak=oak), part["faces"])
     if conifer:
-        sprays = redcedar_sprays if species == REDCEDAR else needle_sprays
+        sprays = redcedar_sprays if species == REDCEDAR else abies.foliage_mesh
         if species == sylvestris.SPECIES:
             sprays = sylvestris.foliage_mesh
             meshes.surface_blends[bark] = sylvestris.bark_transition(
@@ -568,7 +564,7 @@ def tree_batches(
         elif pines[index]:
             species = sylvestris.SPECIES
         elif conifers[index]:
-            species = "spruce"
+            species = abies.SPECIES
         else:
             species = "oak" if family < 0.5 else "beech"
         conifer = species in CONIFERS
@@ -585,8 +581,8 @@ def tree_batches(
         if key not in plans:
             if managed:
                 plans[key] = avenue_plan(form)
-            elif species == "spruce":
-                plans[key] = spruce_plan(form)
+            elif species == abies.SPECIES:
+                plans[key] = abies.spruce_plan(form)
             elif species == REDCEDAR:
                 plans[key] = redcedar_plan(form)
             elif species == sylvestris.SPECIES:
@@ -595,15 +591,12 @@ def tree_batches(
                 plans[key] = stand_plan(species, form)
         plant = plans[key]
         plan = plant.wood if conifer else plant
-        if species == sylvestris.SPECIES:
+        if species in (abies.SPECIES, sylvestris.SPECIES):
+            recipe = abies if species == abies.SPECIES else sylvestris
             eye_above_root = 1.7 if eye_z is None else eye_z - z
-            group = sylvestris.foliage_step(form, scale, distance, eye_above_root, focal_pixels)
+            group = recipe.foliage_step(form, scale, distance, eye_above_root, focal_pixels)
         else:
-            width = (
-                0.30 * (REDCEDAR_SPRAY_WIDTH_M if species == REDCEDAR else SPRAY_WIDTH_M)
-                if conifer
-                else plan.blades[0].width
-            )
+            width = 0.30 * REDCEDAR_SPRAY_WIDTH_M if conifer else plan.blades[0].width
             if species == reticulata.SPECIES:
                 width = reticulata.LEAFLET_WIDTH_M
             leaf_distance = (

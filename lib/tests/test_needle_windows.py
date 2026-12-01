@@ -10,6 +10,7 @@ from outshine.vegetation import (
     PlantPlan,
 )
 from outshine.vegetation.curve_frame import arc_frame
+from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.pinus._needles import plan_needles
 
@@ -30,6 +31,25 @@ def plant(seed=29):
 
 
 class NeedleWindowTests(unittest.TestCase):
+    def test_spruce_places_single_spiral_needles_with_four_sided_section(self):
+        spruce = abies.spruce_plan(1)
+        for path in ((0,), (0, 0), (0, 0, 0)):
+            leaves = spruce.foliage(path, 4096)
+            self.assertGreater(len(leaves["ids"]), 4)
+            np.testing.assert_array_equal(np.diff(leaves["group_ids"]), 1)
+            change = np.sum(
+                leaves["parent_radials"][:-1] * leaves["parent_radials"][1:], axis=1,
+            )
+            self.assertTrue(np.all(change < -0.4))
+        needle = spruce.needles[0]
+        self.assertTrue(0.01 <= needle.length <= 0.025)
+        self.assertEqual(needle.section, "rhombus")
+        self.assertGreater(sum(spruce.needle_counts), 100000)
+        with patch.object(NeedledPlant, "tables", side_effect=AssertionError("whole tree")):
+            vertices, faces = abies.foliage_mesh(spruce, 1)
+        self.assertTrue(np.isfinite(vertices).all())
+        self.assertLess(faces.max(), len(vertices))
+
     def test_rendered_scots_pine_needles_keep_their_pair_and_physical_width(self):
         pine = sylvestris.pine_plan(0)
         vertices, faces = plan_needles(pine, 5)
