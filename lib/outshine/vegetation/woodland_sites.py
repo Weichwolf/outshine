@@ -11,8 +11,10 @@ CANOPY_CANDIDATES_PER_M2 = 0.012
 MIN_STEM_SPACING_M = 2.9
 EDGE_REGENERATION_M = 8.0
 CANOPY_SCALE = (0.95, 1.90)
-POLYLEPIS_SPACING_M = 2.05
-POLYLEPIS_CANOPY_DENSITY_M2 = 0.17
+POLYLEPIS_EDGE_SPACING_M = 2.24
+POLYLEPIS_INTERIOR_SPACING_M = (1.28, 1.62)
+POLYLEPIS_INTERIOR_DEPTH_M = 4.8
+POLYLEPIS_CANOPY_DENSITY_M2 = 0.22
 
 
 def stem_reservations(features, bounds, *, margin):
@@ -28,6 +30,7 @@ def stem_reservations(features, bounds, *, margin):
 
 
 def spaced_sites(xy, rank, spacing):
+    """Thin candidates using the larger clearance when two stems differ."""
     points = shapely.points(xy)
     owner, neighbour = shapely.STRtree(points).query(
         points, predicate="dwithin", distance=spacing
@@ -40,6 +43,8 @@ def spaced_sites(xy, rank, spacing):
     )
     keep = np.ones(len(xy), dtype=bool)
     keep[owner[better]] = False
+    if np.ndim(spacing) > 0:
+        keep[neighbour[(owner != neighbour) & ~better]] = False
     return keep
 
 
@@ -108,10 +113,24 @@ def canopy_sites(source, domain, centre, reach, seed, *, receipts=None, polylepi
     )
 
 
-def stem_spacing(xy, polylepis):
+def stem_spacing(source, xy, domain, seed, polylepis):
     if polylepis is None:
         return MIN_STEM_SPACING_M
-    return np.where(polylepis(xy), POLYLEPIS_SPACING_M, MIN_STEM_SPACING_M)
+    spacing = np.full(len(xy), MIN_STEM_SPACING_M)
+    selected = polylepis(xy)
+    if not selected.any():
+        return spacing
+    sites = xy[selected]
+    depth = shapely.distance(shapely.points(sites), domain.boundary)
+    interior = np.clip(depth / POLYLEPIS_INTERIOR_DEPTH_M, 0, 1)
+    interior = interior**2 * (3 - 2 * interior)
+    neighbourhood = patch_density(source, sites, seed ^ 0x1F47, scale=1.5)
+    low, high = POLYLEPIS_INTERIOR_SPACING_M
+    competing = low + (high - low) * neighbourhood
+    spacing[selected] = POLYLEPIS_EDGE_SPACING_M + interior * (
+        competing - POLYLEPIS_EDGE_SPACING_M
+    )
+    return spacing
 
 
 def mature_stand(source, domain, reach, seed, receipts, *, polylepis=None):
@@ -121,7 +140,7 @@ def mature_stand(source, domain, reach, seed, receipts, *, polylepis=None):
         source, domain, np.zeros(2), reach, seed, receipts=receipts, polylepis=polylepis
     )
     ranks = patch_density(source, xy, seed ^ 0xA91B, scale=0.125)
-    keep = spaced_sites(xy, ranks, stem_spacing(xy, polylepis))
+    keep = spaced_sites(xy, ranks, stem_spacing(source, xy, domain, seed, polylepis))
     return xy[keep], marks[keep]
 
 
@@ -145,6 +164,10 @@ def woodland_sites(
     marks = np.concatenate((canopy_marks, young_marks))
     rank = patch_density(source, xy, seed ^ 0xA91B, scale=0.125)
     rank[len(canopy) :] += 1
-    keep = spaced_sites(xy, rank, stem_spacing(xy, polylepis))
+    spacing = stem_spacing(source, xy, domain, seed, polylepis)
+    keep = spaced_sites(xy, rank, spacing)
+    if polylepis is not None and mature is not None:
+        # The regional woodland mask owns the persistent canopy anchors.
+        keep[: len(canopy)] |= spacing[: len(canopy)] < MIN_STEM_SPACING_M
     keep &= np.all(np.abs(xy - centre) < half_extent, axis=1)
     return xy[keep], marks[keep], np.flatnonzero(keep) < len(canopy)

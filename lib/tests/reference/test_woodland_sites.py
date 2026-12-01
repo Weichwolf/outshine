@@ -7,7 +7,11 @@ import shapely
 from outshine.vegetation.plant_sites import tile_sites
 from outshine.vegetation.woodland import habitat
 from outshine.vegetation.woodland_prior import atlas_woodland, unmapped_woodland
-from outshine.vegetation.woodland_sites import spaced_sites, woodland_sites
+from outshine.vegetation.woodland_sites import (
+    spaced_sites,
+    stem_spacing,
+    woodland_sites,
+)
 from shapely.affinity import translate
 
 
@@ -124,6 +128,46 @@ class WoodlandSitesTest(unittest.TestCase):
         np.testing.assert_array_equal(
             spaced_sites(xy[::-1], ranks[::-1], 2.9)[::-1], keep
         )
+
+    def test_mixed_spacing_honours_larger_exclusion_in_either_rank_order(self):
+        xy = np.array([[0, 0], [1.7, 0], [3.7, 0]], dtype=float)
+        spacing = np.array([2.3, 1.4, 1.4])
+        np.testing.assert_array_equal(
+            spaced_sites(xy, np.array([0.8, 0.3, 0.5]), spacing), [False, True, True]
+        )
+        np.testing.assert_array_equal(
+            spaced_sites(xy, np.array([0.2, 0.3, 0.5]), spacing), [True, False, True]
+        )
+
+    def test_mapped_polylepis_interior_supports_a_closer_spacing(self):
+        source = SimpleNamespace(
+            lon=-79.22, lat=-2.78, metres=np.array([111190.0, 111132.0])
+        )
+        mapped = shapely.box(0, 0, 20, 20)
+        xy = np.array([[0.3, 10], [10, 10], [18, 10]])
+        spacing = stem_spacing(source, xy, mapped, 2083, lambda sites: sites[:, 0] < 15)
+        self.assertGreater(spacing[0], 2.1)
+        self.assertLess(spacing[1], 1.65)
+        self.assertEqual(spacing[2], 2.9)
+
+    def test_local_polylepis_edge_keeps_stems_already_selected_by_the_region(self):
+        source = SimpleNamespace(
+            lon=-79.22, lat=-2.78, metres=np.array([111190.0, 111132.0])
+        )
+        local = shapely.box(-10, -0.2, 10, 10)
+        mature = (np.array([[-0.7, 0.0], [0.7, 0.0]]), np.ones((2, 3)))
+        with patch("outshine.vegetation.woodland_sites.tile_sites", return_value=[]):
+            xy, _, canopy = woodland_sites(
+                source,
+                local,
+                np.zeros(2),
+                9,
+                2083,
+                mature=mature,
+                polylepis=lambda positions: np.ones(len(positions), dtype=bool),
+            )
+        np.testing.assert_array_equal(xy, mature[0])
+        np.testing.assert_array_equal(canopy, [True, True])
 
     def test_crop_keeps_neighbour_competition_and_the_walking_reservation(self):
         xy = np.array([[0, 0], [4, 0], [9, 0], [11, 0], [18, 0], [8, 8]], dtype=float)
