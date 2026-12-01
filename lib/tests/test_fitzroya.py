@@ -54,7 +54,8 @@ class FitzroyaTest(unittest.TestCase):
 
         cases = []
         for shift in (0, 0.023):
-            def grade(xy):
+
+            def grade(xy, shift=shift):
                 return anchor_grade(xy) + shift
 
             geometry = cupressoides.rooted_geometry(
@@ -101,7 +102,9 @@ class FitzroyaTest(unittest.TestCase):
                 self.assertAlmostEqual(2 * np.sqrt(area / np.pi), 4.7)
                 self.assertAlmostEqual(stem["vertices"][:, 2].max(), 30)
                 self.assertGreater(np.linalg.norm(foot[:, :2], axis=1).max(), 3.3)
-                self.assertLessEqual(np.linalg.norm(foot[:, :2], axis=1).max(), 3.88 + 1e-12)
+                self.assertLessEqual(
+                    np.linalg.norm(foot[:, :2], axis=1).max(), 3.88 + 1e-12
+                )
 
     def test_record_is_selected_only_in_its_atlas_tile(self):
         tile, _ = grid_cell(-40.1951633, -73.4511986)

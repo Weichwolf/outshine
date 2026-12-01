@@ -76,7 +76,12 @@ def recorded_tree_batches(cover, surfaces, eye_xy):
             if umbratile.habitat(cover, position, ground + cover.source.datum):
                 canonical_ground = cover.source.covered_height(position[None, :])[0]
 
-                def epiphyte_grade(xy):
+                def epiphyte_grade(
+                    xy,
+                    position=position,
+                    frame=frame,
+                    canonical_ground=canonical_ground,
+                ):
                     return (
                         cover.source.covered_height(position + xy @ frame)
                         - canonical_ground
