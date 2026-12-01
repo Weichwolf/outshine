@@ -48,7 +48,13 @@ from outshine.terrain.limestone_glade import (
     LIMESTONE_GLADES,
 )
 from outshine.terrain.mapped_scree import SCREE_BLENDS, SCREE_CLAST, SCREE_SURFACES
-from outshine.terrain.mineral_roads import MINERAL_ROAD_BLENDS, SALT_ROAD, SAND_ACCESS
+from outshine.terrain.mineral_roads import (
+    LOOSE_GRAVEL,
+    MINERAL_ROAD_BLENDS,
+    PALE_GRAVEL,
+    SALT_ROAD,
+    SAND_ACCESS,
+)
 from outshine.terrain.native_tracks import (
     DRY_ROAD_MATERIALS,
     DRY_TREAD_MATERIALS,
@@ -388,6 +394,8 @@ SURFACES = {
     "mojave unpaved road": ((0.227, 0.180, 0.130), 0.91),
     "road": ((0.075, 0.08, 0.082), 0.82),
     SALT_ROAD: ((0.24, 0.218, 0.178), 0.91),
+    PALE_GRAVEL: ((0.64, 0.577, 0.467), 0.91),
+    LOOSE_GRAVEL: ((0.46, 0.376, 0.270), 0.92),
     "pavement paint": ((0.62, 0.61, 0.55), 0.77),
     "platform warning": ((0.65, 0.47, 0.065), 0.81),
     "rail buffer": ((0.55, 0.075, 0.05), 0.56),
@@ -482,6 +490,7 @@ BACKFACE_REFLECTANCE["kentia palm pinnae"] = (0.163, 0.277, 0.093)
 GROUND_BLENDS = {
     FOREST_ROADSIDE: ROADSIDE_AGGREGATE,
     **MINERAL_ROAD_BLENDS,
+    PALE_GRAVEL: "ground",
     **{rutted: SAND_WEAR_MATERIALS[sand] for rutted, sand in SAND_RUT_BASES.items()},
     **SAND_PARENT_BLENDS,
     **SAND_VEGETATION_BLENDS,
@@ -544,6 +553,7 @@ SHOULDER_TARGET_BLEND = 1
 TREAD_EDGE_BLEND = 2
 SECONDARY_GROUND_BLENDS = {
     OBSERVED_GRAVEL_TRAIL: ("forest floor", TREAD_EDGE_BLEND),
+    PALE_GRAVEL: (LOOSE_GRAVEL, TREAD_EDGE_BLEND),
     **{sand: (clay, TREAD_EDGE_BLEND) for sand, clay in SAND_EROSION_BLENDS.items()},
     **{
         material: (GROUND_BLENDS[base], TREAD_EDGE_BLEND)

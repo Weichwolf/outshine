@@ -485,6 +485,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Lunette, 2013](https://commons.wikimedia.org/wiki/File:MungoNationalParkWallsOfChina.jpg) ·
   [Walls Road, 2025](https://commons.wikimedia.org/wiki/File:Walls_Road_(Lake_Mungo_Scenic_Drive)_@_Mungo_National_Park_2025-02-16_11-41-09.jpg)
 
+- **Kies und Sediment an der Walls Road**. Das NSW-Straßenaudit belegt
+  verdichteten, unversiegelten Untergrund und losen Kies. Das Luftbild
+  stützt den Querverlauf des hellen Korridors einschließlich der Randflächen.
+  Outshine mischt verdichteten Kies, lose Körnung und den angrenzenden Boden
+  auf den vorhandenen Stützflächen. Die Fahrgeometrie folgt der gelösten Straße.
+  [NSW-Straßenaudit](https://www2.environment.nsw.gov.au/sites/default/files/mungo-conservation-management-cultural-tourism-plan-appendix-G-030134.pdf#page=3) ·
+  [Walls Road, 2025](https://commons.wikimedia.org/wiki/File:Walls_Road_(Lake_Mungo_Scenic_Drive)_@_Mungo_National_Park_2025-02-16_11-41-09.jpg)
+
 - **Niedrige Salzsträucher am Lake Mungo**. Westbrooke und Miller
   unterscheiden Bluebush- und Bladder-Saltbush-Bestände von einjährigem
   Salzkraut auf offenen Tonflächen. Outshine nutzt die NSW-Vegetationskarte

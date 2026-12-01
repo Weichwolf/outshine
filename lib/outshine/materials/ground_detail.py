@@ -58,7 +58,12 @@ from outshine.terrain.land_cover import (
 from outshine.terrain.lava_blocks import LAVA_BLOCK
 from outshine.terrain.limestone_glade import GLADE_SURFACES, LIMESTONE_GLADES
 from outshine.terrain.mapped_scree import SCREE_CLAST, SCREE_DETAIL, SCREE_SURFACES
-from outshine.terrain.mineral_roads import SALT_ROAD, SAND_ACCESS
+from outshine.terrain.mineral_roads import (
+    LOOSE_GRAVEL,
+    PALE_GRAVEL,
+    SALT_ROAD,
+    SAND_ACCESS,
+)
 from outshine.terrain.native_tracks import (
     DRY_ROAD_MATERIALS,
     DRY_TREAD_MATERIALS,
@@ -250,6 +255,8 @@ SIZE = 512
 SURFACE_DETAIL = {
     "road": "asphalt",
     SALT_ROAD: SALT_ROAD,
+    PALE_GRAVEL: FINE_GRAVEL,
+    LOOSE_GRAVEL: "gravelly soil",
     SAND_ACCESS: TREAD_DETAIL,
     "paving": "stone",
     "non-slip steel plate": "non-slip steel plate",

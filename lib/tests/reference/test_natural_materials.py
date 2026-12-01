@@ -33,8 +33,11 @@ from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granodiorite import cube_surface, rock_field
 from outshine.terrain.mapped_scree import SCREE_DETAIL, mapped_scree
 from outshine.terrain.mineral_roads import (
+    PALE_GRAVEL,
     SALT_ROAD,
     SAND_ACCESS,
+    gravel_apron_draws,
+    gravel_apron_weights,
     mapped_mineral_roads,
     mineral_road_draws,
 )
@@ -559,15 +562,32 @@ class NaturalMaterialsTest(unittest.TestCase):
             {"id": 30, "properties": {"class": "service", "surface": "asphalt"}},
             {"id": 40, "properties": {"class": "service", "brunnel": "bridge"}},
             {"id": 50, "properties": {"class": "service", "surface": "paved"}},
+            {"id": 60, "properties": {"class": "minor", "surface": "unpaved"}},
+            {"id": 70, "properties": {"class": "minor", "surface": "asphalt"}},
+            {"id": 80, "properties": {"class": "track", "surface": "unpaved"}},
+            {"id": 90, "properties": {"class": "minor", "surface": "unpaved", "layer": 1}},
+            {"id": 100, "properties": {"class": "minor", "surface": "sand"}},
         ]
         source = SimpleNamespace(
             receipts=[{"kind": "vector", "tile": tile}],
             metric_features=lambda receipt, names, data: (
-                ("transportation", geometry, row["properties"])
+                (
+                    "transportation",
+                    geometry if row["id"] <= 60 else LineString(
+                        [(row["id"], 0), (row["id"], 6)]
+                    ),
+                    row["properties"],
+                )
                 for row in data["transportation"]["features"]
             ),
         )
-        profiles = {tile: {10: SALT_ROAD, 20: SAND_ACCESS, 30: SALT_ROAD, 40: SALT_ROAD}}
+        profiles = {
+            tile: {
+                10: SALT_ROAD, 20: SAND_ACCESS, 30: SALT_ROAD, 40: SALT_ROAD,
+                60: PALE_GRAVEL, 70: PALE_GRAVEL, 80: PALE_GRAVEL, 90: PALE_GRAVEL,
+                100: PALE_GRAVEL,
+            }
+        }
         with patch("outshine.terrain.mineral_roads.decode_vector", return_value={
             "transportation": {"features": features}
         }):
@@ -575,6 +595,26 @@ class NaturalMaterialsTest(unittest.TestCase):
         np.testing.assert_allclose(
             [mapped[name].area for name in (SALT_ROAD, SAND_ACCESS)], [36, 20.4]
         )
+        self.assertEqual(mapped[PALE_GRAVEL].area, 33)
+
+    def test_gravel_apron_keeps_the_grade_and_meets_ground_continuously(self):
+        xy = np.array(((-24, -20), (24, -20), (24, 20), (-24, 20)))
+        vertices = np.c_[xy, xy @ [0.03, -0.01]]
+        faces = np.array(((0, 1, 2), (0, 2, 3)))
+        source = SimpleNamespace(lon=143, lat=-34, metres=np.array([92600, 111000]))
+        tread = box(-30, -2.75, 30, 2.75)
+        batches = list(gravel_apron_draws(source, vertices, faces, "ground", tread, 2226))
+        self.assertEqual({row[0] for row in batches}, {"ground", PALE_GRAVEL})
+        areas = []
+        for _, points, indices, _ in batches:
+            np.testing.assert_allclose(points[:, 2], points[:, :2] @ [0.03, -0.01])
+            areas.append(shapely.area(shapely.polygons(points[indices, :2])).sum())
+        self.assertAlmostEqual(sum(areas), 48 * 40)
+        test = np.array([[0, 0], [0, 2.75], [0, 3.25], [0, 7.5], [0, 17]])
+        weights = gravel_apron_weights(source, test, tread, 2226)
+        np.testing.assert_array_equal(weights[[0, 1, 4]], [[0, 0], [0, 0], [1, 0]])
+        self.assertTrue(0 < weights[2, 0] < weights[3, 0] < 1)
+        self.assertGreater(weights[3, 1], 0)
 
     def test_tilted_bedding_is_continuous_between_reference_origins(self):
         world = np.array((-8495400.0, -1545600.0, 24.0))

@@ -9,6 +9,8 @@ from pathlib import Path
 import numpy as np
 from outshine.places.sources import pinned_snapshot
 from PIL import Image
+from scipy.ndimage import map_coordinates
+from scipy.optimize import minimize_scalar
 
 from .catalog import ROOT, load_sites
 
@@ -16,6 +18,7 @@ SCALES_M = (8.0, 32.0, 64.0)
 WAVELENGTH_M = (2.0, 4.0, 8.0, 16.0, 32.0, 64.0)
 LIGHTNESS_BINS = np.linspace(0, 100, 11)
 CHROMA_BINS = (-np.inf, -32, -16, -8, 0, 8, 16, 24, 32, 48, 64, np.inf)
+TRANSECT_M = np.arange(-28, 28.01, 0.25)
 
 
 def lab_image(image, shape):
@@ -93,7 +96,67 @@ def wavelength_power(lightness, pixel_m, wavelength_bounds):
     )
 
 
-def compare_images(reference, render, span_m, source_resolution_m):
+def corridor_lightness(lightness, span, bearing_deg):
+    angle = np.deg2rad(bearing_deg)
+    tangent = np.array([np.sin(angle), -np.cos(angle)])
+    normal = np.array([-tangent[1], tangent[0]])
+    size = np.array(lightness.shape[::-1])
+    available = span / 2 - TRANSECT_M[-1] * np.abs(normal) - span / size
+    half_span = min(0.38 * span[0], min(available / np.maximum(np.abs(tangent), 1e-12)))
+    if half_span <= 0:
+        raise ValueError("corridor transects do not fit the common aerial footprint")
+    along = np.linspace(-half_span, half_span, 71)
+    points = along[:, None, None] * tangent + TRANSECT_M[None, :, None] * normal
+    pixels = (points / span + 0.5) * size - 0.5
+    coordinates = pixels.transpose(2, 0, 1)[::-1]
+    return np.median(map_coordinates(lightness, coordinates, order=1), axis=0)
+
+
+def normalized_corridor(profile):
+    background = np.median(profile[np.abs(TRANSECT_M) > 20])
+    contrast = float(profile.max() - background)
+    if contrast < 1e-9:
+        return np.zeros_like(profile), {
+            "centre_m": None,
+            "width_m": 0.0,
+            "contrast": 0.0,
+        }
+    normalized = (profile - background) / contrast
+    inside = TRANSECT_M[normalized >= 0.5]
+    return normalized, {
+        "centre_m": float((inside[0] + inside[-1]) / 2),
+        "width_m": float(inside[-1] - inside[0] + 0.25),
+        "contrast": contrast,
+    }
+
+
+def corridor_agreement(first, second, span, corridor):
+    bearing = corridor["bearing_deg"]
+    expected, reference = normalized_corridor(corridor_lightness(first, span, bearing))
+    actual, render = normalized_corridor(corridor_lightness(second, span, bearing))
+    falloff = None
+    if reference["centre_m"] is not None:
+        shoulder = np.maximum(
+            np.abs(TRANSECT_M - reference["centre_m"]) - corridor["tread_width_m"] / 2,
+            0,
+        )
+
+        def loss(apron):
+            t = np.clip(shoulder / apron, 0, 1)
+            model = 1 - t * t * (3 - 2 * t)
+            return np.mean((expected - model) ** 2)
+
+        fit = minimize_scalar(loss, bounds=(1, 18), method="bounded")
+        falloff = float(fit.x) if fit.success else None
+    return {
+        "reference": reference,
+        "render": render,
+        "normalized_lightness_rmse": float(np.sqrt(np.mean((expected - actual) ** 2))),
+        "fit_initial_falloff_m": falloff,
+    }
+
+
+def compare_images(reference, render, span_m, source_resolution_m, *, corridor=None):
     if reference.width * render.height != render.width * reference.height:
         raise ValueError(
             "registered render and reference must have the same aspect ratio"
@@ -118,7 +181,7 @@ def compare_images(reference, render, span_m, source_resolution_m):
             for image in (first, second)
         )
     )
-    return {
+    report = {
         "pixel_m": step.tolist(),
         "lightness_mean": [float(image[..., 0].mean()) for image in (first, second)],
         "lightness_stddev": [float(image[..., 0].std()) for image in (first, second)],
@@ -132,6 +195,11 @@ def compare_images(reference, render, span_m, source_resolution_m):
         "wavelength_bounds_m": wavelength_bounds,
         "spectrum_overlap": spectrum,
     }
+    if corridor is not None:
+        report["corridor"] = corridor_agreement(
+            first[..., 0], second[..., 0], span, corridor
+        )
+    return report
 
 
 def compare_renders(references, render_root, cache):
@@ -148,7 +216,11 @@ def compare_renders(references, render_root, cache):
             if reference.size != tuple(record["size_px"]):
                 raise ValueError(f"{name}: reference image dimensions changed")
             results[name] = compare_images(
-                reference, render, record["span_m"], record["source_resolution_m"]
+                reference,
+                render,
+                record["span_m"],
+                record["source_resolution_m"],
+                corridor=record.get("corridor"),
             )
     return results
 

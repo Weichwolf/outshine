@@ -19,5 +19,16 @@
       "https://reservanacionalparacas.wordpress.com/2017/12/29/primera-entrada-del-blog/",
       "https://reservanacionalparacas.wordpress.com/wp-content/uploads/2017/12/carrros-viejos.jpg?w=676"
     ]
+  },
+  {
+    "profile": "pale compacted gravel",
+    "road_ids": [1847264762],
+    "tiles": [[14, 14702, 9824]],
+    "provenance": [
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/14702/9824.pbf",
+      "https://www2.environment.nsw.gov.au/sites/default/files/mungo-conservation-management-cultural-tourism-plan-appendix-G-030134.pdf#page=3",
+      "https://commons.wikimedia.org/wiki/File:Walls_Road_(Lake_Mungo_Scenic_Drive)_@_Mungo_National_Park_2025-02-16_11-41-09.jpg",
+      "https://data.nsw.gov.au/data/en/dataset/nsw-imagery-date-web-service"
+    ]
   }
 ]
