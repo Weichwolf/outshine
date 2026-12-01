@@ -41,7 +41,11 @@ RECEIVERS = (
     }
 )
 WOODLAND_RECEIVERS = {"forest floor", "unpaved path", *TRAIL_BLEND_TARGETS, "meadow"}
-DECK_RECEIVERS = WOODLAND_RECEIVERS | {"bridge deck", "retaining wall"}
+DECK_RECEIVERS = WOODLAND_RECEIVERS | {
+    "bridge deck",
+    "bridge structural concrete",
+    "retaining wall",
+}
 WOODLAND_BARK = {
     "oak bark", "beech bark", "chestnut bark", "spruce bark", "borneo broadleaf bark",
 }

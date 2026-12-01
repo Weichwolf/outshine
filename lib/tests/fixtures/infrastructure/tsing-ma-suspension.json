@@ -32,7 +32,22 @@
       "tower_width_m": 6,
       "minimum_deck_underside_elevation_m": 62,
       "paint_origin_lon_lat": [114.06065241, 22.34728423],
-      "connected_decks": [{"osm_way_id": 635348629, "outline_layer": 3}],
+      "connected_decks": [
+        {
+          "osm_way_id": 635348629,
+          "outline_layer": 3,
+          "cable_stays": {
+            "axis_lon_lat": [[114.0525001282, 22.3422191592], [114.0584921837, 22.3461239705]],
+            "spans_m": [160, 430, 160],
+            "tower_top_elevation_m": 150,
+            "tower_width_m": 5.4,
+            "deck_width_m": 32.83,
+            "deck_panel_m": 8.7,
+            "stay_radius_m": 0.12,
+            "stay_count": 176
+          }
+        }
+      ],
       "lower_deck_controls_lon_lat_elevation_m": [
         [114.073178746, 22.350884564, 63.15],
         [114.083156558, 22.353661705, 60.82]
@@ -66,7 +81,8 @@
   "dimensions": {
     "documented_m": {"spans": [495, 1377, 288], "tower_base_to_saddle": 206, "cable_diameter": 1.1, "typical_deck_segment": 36, "physical_underbridge_clearance": 62},
     "inferred": "Align the spans to the center of the full OSM outline. Apply the reported physical clearance at the local reference sea level, without a tidal correction. Saddle and anchorage elevations, sag, cable spacing and tower width approximate the reference elevation within the local terrain datum. Use two hanger stations per typical deck segment.",
-    "western_approach": "The Ma Wan Viaduct is 503 m long with six concrete spans. Keep the two traffic levels at the modeled suspension-deck elevations. Approximate five intermediate pier positions from the outline and move their bases clear of lower roads and buildings. The Kap Shui Mun outline is mapped at layer 3; its carried road and rail routes continue at layers 3 and 2. Use the shared geometric deck plane through the mapped seam. Exact as-built elevations and the cable-stayed structure are unverified.",
+    "western_approach": "The Ma Wan Viaduct is 503 m long with six concrete spans. Keep the two traffic levels at the modeled suspension-deck elevations. Approximate five intermediate pier positions from the outline and move their bases clear of lower roads and buildings. The Kap Shui Mun outline is mapped at layer 3; its carried road and rail routes continue at layers 3 and 2. Use the shared geometric deck plane through the mapped seam.",
+    "cable_stays": "The Highways Department documents 160/430/160 m spans excluding the 70 m Lantau approach, 150 m towers, 8.7 m main-span fabrication units and 176 stays. Scale those spans to the mapped 753.69 m outline. The axis joins the midpoints of its mapped ends. Infer 22 stays per side and fan direction, tower top relative to an approximate sea-level datum, leg sections, brackets and cable radii. Concrete side spans and the steel main-span web follow the published construction materials. The foundations use inferred bed elevations.",
     "deck_controls": "Interpolate a shared plane through the easternmost sampled ferry section and the eastern rail contact. The ferry point allows 62 m under a 1 m slab plus 0.15 m allowance. At the rail contact the 0.18 m ballast brings the running-bed surface to 61.0 m. The fit estimates the deck grade from these two independent geometric constraints."
   }
 }

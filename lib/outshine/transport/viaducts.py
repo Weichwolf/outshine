@@ -21,7 +21,7 @@ from outshine.terrain.ground_surface import (
 from outshine.transport.bridge_junctions import bridge_routes
 from outshine.transport.bridge_lane_layout import network_lane_paint
 from outshine.transport.bridge_truss import (
-    draw_concrete_box_sides,
+    draw_box_sides,
     draw_double_deck_truss,
     draw_through_truss,
     draw_tower_truss,
@@ -38,6 +38,7 @@ from outshine.transport.bridges import (
     retaining_edge_guards,
     slab,
 )
+from outshine.transport.cable_stayed_bridges import CableStayedDesign
 from outshine.transport.pavement_paint import draw_projected_paint
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
@@ -94,6 +95,7 @@ class Viaduct:
     prescribed_profile: bool = False
     steel_truss: bool = False
     road_paint: shapely.Geometry | None = None
+    stayed_spans: tuple[tuple[CableStayedDesign, shapely.Geometry], ...] = ()
 
     @cached_property
     def gradient(self):
@@ -604,7 +606,7 @@ def _shared_bridge_outlines(outlines, domain, designs):
     for layer, identifier, shape in mapped_bridge_outlines(outlines, domain):
         owner = linked.get((identifier, layer), memberships.get(identifier))
         if owner is None:
-            yield layer, identifier, shape, None, ()
+            yield layer, identifier, shape, None, (), ()
         else:
             lower = designs[owner].lower_deck_layer
             grouped[layer if lower is None else lower, owner].append(
@@ -622,12 +624,18 @@ def _shared_bridge_outlines(outlines, domain, designs):
                 for item in design.concrete_approaches
                 if item.outline_id in pieces
             )
+            stayed = tuple(
+                (profile, shapely.union_all(pieces[key]))
+                for key, profile in design.stayed_decks
+                if key in pieces
+            )
             yield (
                 layer,
                 owner if owner in pieces else next(iter(pieces)),
                 shape,
                 design,
                 spans,
+                stayed,
             )
 
 
@@ -745,7 +753,7 @@ def local_viaducts(
     covers = None
     road_axes = None
     tracks = rail_courses() if rail_courses is not None and outlines else None
-    for layer, identifier, footprint, design, spans in _shared_bridge_outlines(
+    for layer, identifier, footprint, design, spans, stayed in _shared_bridge_outlines(
         outlines, domain, suspension_designs or {}
     ):
         steel_truss = identifier in steel_trusses
@@ -787,6 +795,7 @@ def local_viaducts(
                     outline_id=identifier,
                     concrete_approach=concrete,
                     supports=deck.supports if deck.stack_spacing else supports,
+                    stayed_spans=stayed if deck.stack_spacing else (),
                 )
                 for deck in stack
             )
@@ -1042,12 +1051,17 @@ def draw_viaduct(
         )
     if deck.stack_spacing:
         open_sides = outline.difference(deck.concrete_approach)
+        if deck.stayed_spans:
+            open_sides = open_sides.difference(
+                shapely.union_all([span for _, span in deck.stayed_spans])
+            )
         if not open_sides.is_empty:
             draw_double_deck_truss(
                 meshes, open_sides, deck, extent, SLAB_DEPTH, lower=lower
             )
         if lower is not None and not deck.concrete_approach.is_empty:
-            draw_concrete_box_sides(meshes, deck, lower)
+            rim = outline.boundary.intersection(deck.concrete_approach)
+            draw_box_sides(meshes, deck, lower, rim, "bridge deck")
         draw_tower_truss(meshes, deck, towers, extent, carried_clearance(deck.tracks))
     follows_grade = any(
         shore.replaced_surface is not None and not shore.crosses_deck

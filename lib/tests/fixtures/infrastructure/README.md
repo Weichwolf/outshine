@@ -278,8 +278,17 @@ on layer 3 while the two rail tracks and lower roads continue on layer 2. The
 linked outlines use one deck profile for the carried layers so that the
 outline's own layer cannot cut a track or change its elevation. Inspect this
 seam at 22.34613° N, 114.05850° E with a 235 m render radius and the same pinned
-source tiles. The profile estimates the seam geometry. The cable-stayed
-assembly needs its own fit.
+source tiles. The profile estimates the seam geometry.
+
+View the cable-stayed assembly at 22.34417156° N, 114.05549615° E with a
+435 m render radius and 490 m source radius. The 160 m side spans and 430 m
+main span scale to the 753.69 m outline, excluding the 70 m Lantau approach.
+Two concrete towers carry 176 stays in paired fans. The main span uses steel
+webs between the concrete slabs, and the side spans use concrete box walls.
+Member sizes, tower cap datum, stay stations and founding elevations are
+inferred. The documented lane cross-section, the central air gap and the
+landing toward Lantau still require a fit.
+[Highways Department factsheet](https://www.hyd.gov.hk/en/information_corner/hyd_factsheets/doc/e_Kap_Shui_Mun_Bridge.pdf)
 
 Pass `transport_attributes` from the same fixture to retain the 1,432 mm
 gauge and the single-lane private service roads. The Tsing Yi context pins
