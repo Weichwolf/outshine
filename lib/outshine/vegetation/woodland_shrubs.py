@@ -1,6 +1,6 @@
 """Place low woody growth between the forest floor and mature crowns."""
 
-from functools import cache
+from functools import cache, partial
 
 import numpy as np
 import shapely
@@ -121,6 +121,12 @@ def shrub_mesh(
 
 
 def woodland_shrubs(mesh, source, domain, eye, seed, *, exclude=None):
+    yield from shrub_batches(
+        partial(surface_elevations, mesh), source, domain, eye, seed, exclude=exclude,
+    )
+
+
+def shrub_batches(heights_at, source, domain, eye, seed, *, include_saplings=True, exclude=None):
     if domain is None or domain.is_empty:
         return
     centre = eye[:2]
@@ -147,10 +153,10 @@ def woodland_shrubs(mesh, source, domain, eye, seed, *, exclude=None):
     if exclude is not None:
         active &= ~exclude(xy)
     xy, marks = xy[active], marks[active]
-    elevations = surface_elevations(mesh, xy)
+    elevations = heights_at(xy)
     anchors = np.column_stack((xy, elevations - 0.025))
     clearance = shapely.distance(habitat.boundary, shapely.points(xy))
-    saplings = marks[:, 0] >= 0.71
+    saplings = (marks[:, 0] >= 0.71) & include_saplings
     forms = marks[:, 1] >= 0.5
     scales = 0.66 + 0.75 * np.mod(2 * marks[:, 1], 1)
     headings = 2 * np.pi * np.mod(17 * marks[:, 0], 1)

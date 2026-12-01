@@ -26,7 +26,7 @@ class GroundCoverPlan:
 
 
 def plan_ground_cover(
-    features, extent, footprints, names, path, *, woodland_prior=None
+    features, extent, footprints, names, path, *, woodland_prior=None, woodland_openings=None
 ):
     trail_litter_edges = meadow_woodland_edges = None
     breaks = []
@@ -46,6 +46,8 @@ def plan_ground_cover(
         name: shapely.union_all(areas).intersection(extent)
         for name, areas in cover.items()
     }
+    if woodland_openings is not None:
+        cover["forest floor"] = cover["forest floor"].difference(woodland_openings)
     meadow, grass, woodland = cover.values()
     if not woodland.is_empty and not (path.is_empty and meadow.is_empty):
         forest = woodland.difference(meadow.union(grass))

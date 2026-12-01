@@ -132,6 +132,7 @@ def assemble(
     sand_area=None,
     substrate_breaks=(),
     woodland_prior=None,
+    woodland_openings=None,
 ):
     facade_view = facade_view or FacadeView()
     meshes = MeshBuffers()
@@ -350,6 +351,7 @@ def assemble(
         sand_area=sand_area,
         substrate_breaks=substrate_breaks,
         woodland_prior=woodland_prior,
+        woodland_openings=woodland_openings,
     )
     architecture, support = fitted.architecture, fitted.support
     crossings = fitted.crossings

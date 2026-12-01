@@ -1,14 +1,19 @@
 import unittest
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.terrain.cover_plan import plan_ground_cover
+from outshine.vegetation.default_cover import ground_codes
+from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.vegetation.plant_sites import tile_sites
 from outshine.vegetation.woodland import habitat
 from outshine.vegetation.woodland_prior import (
     atlas_woodland,
     boreal_conifers,
+    mapped_woodland_openings,
     unmapped_woodland,
 )
 from outshine.vegetation.woodland_sites import (
@@ -20,6 +25,59 @@ from shapely.affinity import translate
 
 
 class WoodlandSitesTest(unittest.TestCase):
+    def test_mapped_woodland_preserves_coherent_openings_across_scene_origins(self):
+        metres = np.full(2, 120_000.0)
+
+        def land_cells(lat, lon):
+            north, east = np.broadcast_arrays(lat * metres[1], lon * metres[0])
+            opening = (abs(east) < 33) & (abs(north) < 28)
+            isolated = (abs(east - 55) < 2) & (abs(north - 45) < 2)
+            code = np.where(opening | isolated, np.where(north < 0, 20, 30), 10)
+            return np.where((east > 45) & (north < 0), 0, code), np.zeros_like(code)
+
+        atlas = SimpleNamespace(
+            land_cells=land_cells,
+            evidence_windows=lambda bounds, field: ((-0.02, -0.02, 0.02, 0.02),),
+        )
+        woods = shapely.box(-65, -65, 65, 65)
+        inventoried = shapely.box(-29, -5, -16, 5)
+        typed = shapely.box(8, -5, 18, 5)
+        features = (
+            ("landcover", woods, {"class": "wood"}),
+            ("landcover", typed, {"class": "wood", "leaf_type": "broadleaved"}),
+        )
+        source = SimpleNamespace(lon=0, lat=0, metres=metres, features=features)
+        openings = mapped_woodland_openings(
+            atlas, source, 70, features, protected=(inventoried,),
+        )
+        probes = np.array([[0, 0], [12, 0], [-22, 0], [55, -20], [55, 45]])
+        np.testing.assert_array_equal(
+            shapely.covers(openings, shapely.points(probes)), [True, False, False, False, False],
+        )
+        ground = plan_ground_cover(
+            features, woods, {}, (), shapely.Polygon(), woodland_openings=openings,
+        )
+        self.assertEqual(ground.materials["forest floor"].intersection(openings).area, 0)
+        domain = habitat(source, woodland_openings=openings)
+        self.assertEqual(domain.symmetric_difference(ground.materials["forest floor"]).area, 0)
+        cover = RegionalOpenCover(
+            atlas, source, datetime(2026, 6, 1, tzinfo=UTC), woodland_openings=openings,
+        )
+        np.testing.assert_array_equal(cover.land_cells(probes, include_wood=True)[0], [30, 10, 10, 10, 10])
+        np.testing.assert_array_equal(
+            ground_codes(source, cover, probes, woods, woodland_openings=openings),
+            [30, 255, 255, 255, 255],
+        )
+
+        offset = 17.5
+        shifted = SimpleNamespace(lon=offset / metres[0], lat=0, metres=metres)
+        shifted_features = tuple((layer, translate(geometry, xoff=-offset), tags)
+                                 for layer, geometry, tags in features)
+        second = mapped_woodland_openings(
+            atlas, shifted, 70, shifted_features, protected=(translate(inventoried, xoff=-offset),),
+        )
+        self.assertLess(openings.symmetric_difference(translate(second, xoff=offset)).area, 1e-8)
+
     def test_dense_site_query_keeps_mapped_woodland_within_the_tile_budget(self):
         source = SimpleNamespace(
             lon=0.01095,

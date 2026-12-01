@@ -381,6 +381,7 @@ def tile_surface(
     water_plan,
     local_shore=None,
     woodland_prior=None,
+    woodland_openings=None,
 ):
     nw, se = tile_rect(source, receipt["tile"])
     tile = box(nw[0], se[1], se[0], nw[1])
@@ -407,6 +408,9 @@ def tile_surface(
         available = land == REGIONAL_CODES["regional soil"]
         selected = shapely.contains_xy(woodland_prior, xc[None, :], yc[:, None])
         land[available & selected] = REGIONAL_CODES["regional wood"]
+    if woodland_openings is not None and woodland_openings.intersects(tile):
+        opening = shapely.contains_xy(woodland_openings, xc[None, :], yc[:, None])
+        land[opening & (land == REGIONAL_CODES["regional wood"])] = REGIONAL_CODES["regional soil"]
     gx, gy = np.meshgrid(xx, yy)
     xy = np.stack((gx, gy), axis=-1)
     lon, lat = (xy / source.metres + [source.lon, source.lat]).T
@@ -707,12 +711,15 @@ def regional_stands(
     dry_pan=None,
     eucalypt_atlas=None,
     woodland_prior=None,
+    woodland_openings=None,
     wood_pasture_atlas=None,
     polylepis=None,
 ):
     reach, extent = inputs.reach, inputs.extent
     receipts, features = inputs.receipts, inputs.features
-    domain = habitat(source, features=features, woodland_prior=woodland_prior)
+    domain = habitat(
+        source, features=features, woodland_prior=woodland_prior, woodland_openings=woodland_openings,
+    )
     woodland = mature_stand(source, domain, reach, seed, receipts, polylepis=polylepis)
     redwoods = None
     if redwood is not None:
@@ -799,6 +806,7 @@ def regional_meshes(
     coihue=None,
     polylepis=None,
     woodland_prior=None,
+    woodland_openings=None,
     boreal=None,
     inventory=None,
 ):
@@ -834,6 +842,7 @@ def regional_meshes(
                 water_plan=water_plan,
                 local_shore=local_shore,
                 woodland_prior=woodland_prior,
+                woodland_openings=woodland_openings,
             )
             if crown_sites is not None and stands.camelthorns:
                 crown_sites.extend(

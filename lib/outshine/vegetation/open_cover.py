@@ -102,7 +102,7 @@ def dry_savanna_season(time):
 
 
 class RegionalOpenCover:
-    def __init__(self, atlas, source, time, *, exclusion=None):
+    def __init__(self, atlas, source, time, *, exclusion=None, woodland_openings=None):
         self.atlas = atlas
         self.source = source
         self.exclusion = exclusion
@@ -119,16 +119,13 @@ class RegionalOpenCover:
                 name = cover_material(layer, properties)
             if name is not None:
                 covers.setdefault(name, []).append(shapely.make_valid(geometry))
-        self.overrides = tuple(
-            (name, shapely.union_all(covers[name]))
-            for name in sorted(
-                covers,
-                key=lambda name: (
-                    name in ("water", "settlement"),
-                    COVER_PRIORITY.get(name, 0),
-                ),
-            )
+        ordered = sorted(
+            covers, key=lambda name: (name in ("water", "settlement"), COVER_PRIORITY.get(name, 0))
         )
+        merged = {name: shapely.union_all(covers[name]) for name in ordered}
+        if woodland_openings is not None and "wood" in merged:
+            merged["wood"] = merged["wood"].difference(woodland_openings)
+        self.overrides = tuple(merged.items())
         if exclusion is not None:
             self.overrides += ((None, exclusion),)
         for _, geometry in self.overrides:

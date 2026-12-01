@@ -1,4 +1,6 @@
-"""Conservative woodland support from contiguous ESA WorldCover tree cells."""
+"""Resolve woodland and openings from mapped and satellite cover."""
+
+from functools import partial
 
 import numpy as np
 import shapely
@@ -11,13 +13,18 @@ from outshine.vegetation.plants.picea.abies import TAXON_ID as SPRUCE_TAXON
 from outshine.vegetation.plants.pinus.sylvestris import TAXON_ID as PINE_TAXON
 
 TREE_COVER = 10
+LOW_COVER_CODES = (20, 30)
+OPENING_CORNER_M = 1.5
 MAX_EDGE_EXTENSION_M = 60.0
 
 
+def coherent_cover(mask):
+    neighbours = convolve(mask.astype(np.uint8), np.ones((3, 3)), mode="constant")
+    return mask & (neighbours >= 6)
+
+
 def coherent_tree_cover(cover):
-    trees = cover == TREE_COVER
-    neighbours = convolve(trees.astype(np.uint8), np.ones((3, 3)), mode="constant")
-    return trees & (neighbours >= 6)
+    return coherent_cover(cover == TREE_COVER)
 
 
 def atlas_woodland(atlas, source, reach, *, observed=False, boreal=False):
@@ -30,6 +37,13 @@ def atlas_woodland(atlas, source, reach, *, observed=False, boreal=False):
     ] if boreal else None
     if boreal and not boreal_regions:
         return shapely.Polygon()
+    select = atlas.observed_woodland if observed else partial(
+        tree_cells, atlas, boreal_regions=boreal_regions
+    )
+    return atlas_cover_regions(atlas, source, reach, field, select)
+
+
+def atlas_cover_regions(atlas, source, reach, field, select):
     origin = np.array([source.lon, source.lat])
     radius = np.minimum(reach / source.metres, [180, 180])
     west, south = origin - radius
@@ -46,39 +60,65 @@ def atlas_woodland(atlas, source, reach, *, observed=False, boreal=False):
             start, stop = np.rint(limits * CELLS_PER_DEGREE).astype(int)
             lower, upper = np.maximum(first, start), np.minimum(last, stop)
             rectangles.extend(
-                tree_cell_rectangles(
-                    atlas, source, origin, lower, upper, observed, boreal_regions,
+                cover_cell_rectangles(
+                    source, origin, lower, upper, select,
                 )
             )
     return shapely.union_all(rectangles)
 
 
-def tree_cell_rectangles(atlas, source, origin, lower, upper, observed, boreal_regions=None):
+def cover_cell_rectangles(source, origin, lower, upper, select):
     """Merge runs with a sampling halo so tile borders use the same neighbours."""
     x = (np.arange(lower[0] - 1, upper[0] + 1) + 0.5) / CELLS_PER_DEGREE
     y = (np.arange(lower[1] - 1, upper[1] + 1) + 0.5) / CELLS_PER_DEGREE
     latitude = np.clip(y, -90, 90)[:, None]
     longitude = ((x + 180) % 360 - 180)[None, :]
-    if observed:
-        trees = atlas.observed_woodland(latitude, longitude)
-    else:
-        cover, regions = atlas.land_cells(latitude, longitude)
-        trees = coherent_tree_cover(cover)
-        if boreal_regions is not None:
-            eligible = trees & np.isin(regions, boreal_regions)
-            north, east = np.broadcast_arrays(latitude, longitude)
-            trees = np.zeros(cover.shape, dtype=bool)
-            if eligible.any():
-                trees[eligible] = (
-                    atlas.native_mask(north[eligible], east[eligible], PINE_TAXON)
-                    | atlas.native_mask(north[eligible], east[eligible], SPRUCE_TAXON)
-                )
-    inner = trees[1:-1, 1:-1]
+    inner = select(latitude, longitude)[1:-1, 1:-1]
     row, edge = np.nonzero(np.diff(inner, axis=1, prepend=False, append=False))
     x = ((lower[0] + edge) / CELLS_PER_DEGREE - origin[0]) * source.metres[0]
     y0 = ((lower[1] + row[::2]) / CELLS_PER_DEGREE - origin[1]) * source.metres[1]
     y1 = ((lower[1] + row[::2] + 1) / CELLS_PER_DEGREE - origin[1]) * source.metres[1]
     return shapely.box(x[::2], y0, x[1::2], y1)
+
+
+def tree_cells(atlas, latitude, longitude, *, boreal_regions):
+    cover, regions = atlas.land_cells(latitude, longitude)
+    trees = coherent_tree_cover(cover)
+    if boreal_regions is None:
+        return trees
+    eligible = trees & np.isin(regions, boreal_regions)
+    north, east = np.broadcast_arrays(latitude, longitude)
+    trees = np.zeros(cover.shape, dtype=bool)
+    if eligible.any():
+        trees[eligible] = (
+            atlas.native_mask(north[eligible], east[eligible], PINE_TAXON)
+            | atlas.native_mask(north[eligible], east[eligible], SPRUCE_TAXON)
+        )
+    return trees
+
+
+def mapped_woodland_openings(atlas, source, reach, features, *, protected=()):
+    """Retain coherent open cover inside untyped mapped woods."""
+    general, typed = [], []
+    for layer, geometry, tags in features:
+        if layer == "landcover" and tags.get("class") == "wood":
+            areas = typed if tags.get("leaf_type") not in (None, "", "unknown") else general
+            areas.append(shapely.make_valid(geometry))
+    if not general:
+        return shapely.Polygon()
+
+    def open_cells(latitude, longitude):
+        cover, _ = atlas.land_cells(latitude, longitude)
+        return coherent_cover(np.isin(cover, LOW_COVER_CODES))
+
+    openings = atlas_cover_regions(atlas, source, reach, "worldcover", open_cells)
+    # Round raster corners without extending the evidence area.
+    openings = openings.buffer(-OPENING_CORNER_M, quad_segs=4).buffer(
+        OPENING_CORNER_M, quad_segs=4
+    ).intersection(openings)
+    return openings.intersection(shapely.union_all(general)).difference(
+        shapely.union_all([*typed, *protected])
+    )
 
 
 def unmapped_woodland(woodland, features, protected=(), *, observed=None, boreal=None):
