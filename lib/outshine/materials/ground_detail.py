@@ -8,6 +8,7 @@ from scipy.ndimage import gaussian_filter, map_coordinates
 from outshine.materials.aeolian_sand import (
     SAND_BED_BLENDS,
     SAND_DETAIL,
+    SAND_EROSION_BLENDS,
     SAND_PARENT_BASES,
     SAND_PROFILES,
     SAND_VEGETATION_BASES,
@@ -360,6 +361,7 @@ SURFACE_DETAIL = {
     "patagonian unpaved road": "compacted road",
     "mojave unpaved road": "compacted road",
     **{profile.sand: SAND_DETAIL for profile in SAND_PROFILES.values()},
+    **dict.fromkeys(SAND_EROSION_BLENDS.values(), TREAD_DETAIL),
     **{profile.tread: TREAD_DETAIL for profile in SAND_PROFILES.values()},
     **{
         profile.tread_margin: TREAD_DETAIL

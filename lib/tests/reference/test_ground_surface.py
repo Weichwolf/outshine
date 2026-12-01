@@ -59,6 +59,7 @@ from outshine.terrain.open_trails import (
     observed_trail_finishes,
     paired_trails,
 )
+from outshine.terrain.sand_erosion import exposed_clay_weights, sand_scarp_relief
 from outshine.terrain.volcanic import (
     BASALT_FORM,
     BASALT_GROUND,
@@ -76,6 +77,43 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_sand_erosion_keeps_contacts_and_respects_grade(self):
+        recipe = SAND_PROFILES["mungo-lunette"].erosion
+        lon, lat = recipe.anchor_lonlat
+        source = SimpleNamespace(lon=lon, lat=lat, metres=np.array([92_500, 110_900]))
+        source.covered_height = lambda xy: 0.14 * xy[:, 0]
+        axis = np.arange(-35, 36, 5)
+        vertices, quads = lattice(axis, axis, source.covered_height)
+        faces = np.concatenate((quads[:, :3], quads[:, (0, 2, 3)]))
+        ground = vertices, faces
+        sand = box(-13, -30, 31, 30)
+        extent = box(-35, -35, 35, 35)
+        reserve = (
+            np.array([[-4, -35, 0], [4, -35, 0], [4, 35, 0], [-4, 35, 0]]),
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        slope = sand_scarp_relief(ground, source, sand, extent, 2226, recipe, reserve)
+        sample = indexed_surface_elevations(slope)
+        y = np.linspace(-29, 29, 250)
+        xy = np.column_stack((np.full_like(y, 19), y))
+        self.assertLess((sample(xy) - source.covered_height(xy)).min(), -0.5)
+        for x in (-15, -4, 0, 4, 31, 34):
+            xy[:, 0] = x
+            np.testing.assert_allclose(sample(xy), source.covered_height(xy), atol=1e-8)
+
+        sites = np.array([[20, 0], [20, 0], [40, 0]])
+        heights = source.covered_height(sites) - [0, 1.5, 1.5]
+        weights = exposed_clay_weights(
+            np.column_stack((sites, heights)), vertices, source, 2226
+        )
+        np.testing.assert_allclose(weights, [0, 0.86, 0], atol=1e-7)
+
+        source.covered_height = lambda xy: np.zeros(len(xy))
+        self.assertIs(
+            sand_scarp_relief(ground, source, sand, extent, 2226, recipe, reserve),
+            ground,
+        )
+
     def test_rocky_footpath_blends_into_its_existing_shoulder(self):
         source = SimpleNamespace(metric=lambda lon, lat: (lon, lat))
         native = LineString([(-28, 0), (28, 0)])
