@@ -52,6 +52,7 @@ def vertical_faces(meshes, name, edges, heights):
 def index_triangles(vertices, triangles):
     """Deduplicate vertices within this triangle batch."""
     vertices = np.asarray(vertices)
-    points = vertices[triangles].reshape(-1, vertices.shape[1])
+    width = vertices.shape[1] if vertices.ndim == 2 else 3
+    points = vertices[triangles].reshape(-1, width)
     visible, indices = np.unique(points, axis=0, return_inverse=True)
     return visible, indices.reshape(triangles.shape)
