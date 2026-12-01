@@ -286,6 +286,7 @@ from outshine.vegetation.open_cover import (
     planting_surface,
     steppe_turf,
 )
+from outshine.vegetation.peatland import Peatland
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.polylepis import reticulata
@@ -898,6 +899,7 @@ class SceneView:
             and PALM_PASTURE in atlas.observation_indices
         )
         self.blanket_bog = AtlanticBlanketBog.from_scene(self.open_cover, self.water_plan)
+        self.peatland = Peatland.from_scene(self.open_cover, self.water_plan)
         self.lomas = LomasCover.from_scene(self.open_cover)
         self.maquis = sample is not None and sample.ecoregion_id == MEDITERRANEAN_WOODLANDS
         self.borneo_forest = (
@@ -1898,6 +1900,10 @@ class SceneView:
             bog = self.blanket_bog.landscape(self.canopy_seed)
             if bog is not None:
                 return bog
+        if self.peatland is not None:
+            peatland = self.peatland.landscape(self.canopy_seed)
+            if peatland is not None:
+                return peatland
         cover = landscape_cover(
             self.open_cover,
             self.eye,
@@ -2044,6 +2050,8 @@ class SceneView:
             exclude |= surveyed_wetland(self.open_cover, xy, CYPRESS_FOREST)
         if self.cypress_scrub:
             exclude |= surveyed_wetland(self.open_cover, xy, CYPRESS_SCRUB)
+        if self.peatland is not None:
+            exclude |= self.peatland.contains(xy)
         if self.redwood_atlas is not None:
             exclude |= self.redwood_evidence(xy)
         if self.mangrove_atlas is not None:
@@ -2214,6 +2222,8 @@ class SceneView:
             yield from self.blanket_bog.batches(
                 self.local, self.eye, seed, snow_depth_m=snow_depth
             )
+        if self.peatland is not None:
+            yield from self.peatland.field(self.local, self.eye, seed, snow_depth)
         if self.lomas is not None:
             yield from self.lomas.batches(
                 self.local, self.eye, seed, focal_pixels=self.focal
@@ -2267,7 +2277,7 @@ class SceneView:
                 seed,
                 exclude=(
                     redwood or birch or summit or maquis or self.borneo_forest or glades_marsh
-                    or boreal
+                    or boreal or (self.peatland.contains if self.peatland is not None else None)
                 ),
                 fern_exclude=paramo_ferns,
             )
@@ -2420,6 +2430,8 @@ class SceneView:
             exclusion |= shapely.intersects_xy(self.foredunes, *xy.T)
         if self.blanket_bog is not None:
             exclusion |= self.blanket_bog.contains(xy)
+        if self.peatland is not None:
+            exclusion |= self.peatland.contains(xy)
         if self.lomas is not None:
             exclusion |= self.lomas.contains(xy)
         if self.maquis:
@@ -2639,6 +2651,10 @@ class SceneView:
             )
         if self.open_cover is not None:
             yield from savanna_woody(self.open_cover, self.local, self.eye[:2], seed)
+            if self.peatland is not None:
+                yield from self.peatland.woody(self.local, self.eye, seed, self.focal)
+                snow = self.weather_state.snow_depth_m if self.weather_state is not None else 0.0
+                yield from self.peatland.shrubs(self.local, self.eye, seed, snow)
             yield from cerrado_woody(self.open_cover, self.local, self.eye[:2], seed)
             yield from afromontane_ferns(
                 self.open_cover, self.local, self.water_plan, self.eye[:2], seed

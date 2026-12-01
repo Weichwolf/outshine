@@ -307,6 +307,22 @@ support the regional recipes. Modulate the continuous moss and litter response
 with the same shelter field and fade the moss at the fitted trail edge.
 [Oulanka boreal field plots](../vegetation/ecography/2021-vaisanen-oulanka-boreal-floor.pdf)
 
+Where wetland inventories distinguish open fens and wooded swamps, preserve
+both classes. Combine them with the native range of black spruce and leatherleaf.
+Keep fens sparse in trees, use more and taller spruce in suitable swamp
+patches, and alternate low evergreen shrubs with graminoid and peat cover.
+Sample the same world-anchored moisture patches for ground colour and plant
+density. Root plants on the fitted surfaces and reserve the path and water.
+Documented hydrographic polygons can fill gaps in mapped water. Pass the
+supplement through the common water solver before terrain and crossing contacts.
+Each `water_inventory_footprints` record carries a geographic Polygon or
+MultiPolygon, a stable source ID, a water class and source provenance. Fit the
+level from the complete regional footprint where DEM coverage permits.
+[Ontario wetland inventory](https://data.ontario.ca/en/dataset/wetlands)
+· [Ontario Hydro Network](https://data.ontario.ca/en/dataset/ontario-hydro-network-waterbody)
+· [Black spruce silvics](https://research.fs.usda.gov/silvics/black-spruce)
+· [Leatherleaf flora](https://efloras.org/florataxon.aspx?flora_id=1&taxon_id=220002665)
+
 Where aligned surface and bare-earth surveys cover woodland, derive the
 height above ground in their shared vertical datum. Aggregate returns at
 stand scale and apply the observed height and cover to the appropriate

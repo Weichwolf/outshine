@@ -39,7 +39,7 @@ from outshine.vegetation.plants.juniperus.virginiana import (
     redcedar_sprays,
 )
 from outshine.vegetation.plants.nothofagus import nitida
-from outshine.vegetation.plants.picea import abies
+from outshine.vegetation.plants.picea import abies, mariana
 from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.trunk_climbers import climbing_bole
@@ -65,7 +65,13 @@ COARSE_LEAF_STEP = 16
 DISTANT_LEAF_STEP = 32
 CLIMBER_FADE_M = 8.0
 COMPOUND_LEAVES = {"chestnut": chestnut_leaf, reticulata.SPECIES: reticulata.pinnate_leaf}
-CONIFERS = (abies.SPECIES, REDCEDAR, sylvestris.SPECIES)
+NEEDLE_SPRAYS = {
+    abies.SPECIES: abies.foliage_mesh,
+    REDCEDAR: redcedar_sprays,
+    mariana.SPECIES: mariana.foliage_mesh,
+    sylvestris.SPECIES: sylvestris.foliage_mesh,
+}
+CONIFERS = tuple(NEEDLE_SPRAYS)
 
 
 def foliage_step(width_px, *, compound):
@@ -325,13 +331,11 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
         vertices = part["vertices"] @ rows["axis_frames"][i].T + rows["axis_origins"][i]
         meshes.add(bark, lean_tree(plan, vertices, oak=oak), part["faces"])
     if conifer:
-        sprays = redcedar_sprays if species == REDCEDAR else abies.foliage_mesh
         if species == sylvestris.SPECIES:
-            sprays = sylvestris.foliage_mesh
             meshes.surface_blends[bark] = sylvestris.bark_transition(
                 meshes[bark][0], plan.levels[0].length,
             )
-        vertices, faces = sprays(plant, step)
+        vertices, faces = NEEDLE_SPRAYS[species](plant, step)
         meshes.add(f"{species} foliage", lean_tree(plan, vertices, oak=False), faces)
         return meshes
     variants = rows["leaf_variants"]

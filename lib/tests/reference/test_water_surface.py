@@ -14,6 +14,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.water.inventory_footprints import inventory_water_features
 from outshine.water.navigation import NavigationProfile
 from outshine.water.optics import (
     DEFAULT_OPTICS,
@@ -50,6 +51,29 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_inventory_fills_only_unmapped_water_and_uses_the_shared_height_solver(self):
+        source = SimpleNamespace(metric=lambda lon, lat: np.column_stack((lon, lat)) * 1000)
+        survey = {
+            "source_id": "inventory:1",
+            "source": "reference inventory",
+            "water_class": "river",
+            "geometry": mapping(box(0.0, 0.0, 0.1, 0.06)),
+        }
+        domain = box(-10, -10, 110, 80)
+        mapped = box(0, 0, 62, 60)
+        supplement = list(inventory_water_features(source, (survey,), domain, (mapped,)))
+        [(_, footprint, _)] = supplement
+        self.assertTrue(footprint.equals(box(62, 0, 100, 60)))
+        bodies = tuple(water_bodies(
+            [("water", mapped, {"class": "river", "id": "2"}), *supplement],
+            domain, np.array([[20, 20], [90, 20]]), lambda points: np.full(len(points), 3.1),
+            regional_height=lambda points: np.full(len(points), 3.5),
+        ))
+        self.assertEqual({(body.source_id, body.level) for body in bodies}, {
+            ("2", 3.1), ("inventory:1", 3.5),
+        })
+        self.assertEqual(list(inventory_water_features(source, (survey,), box(200, 200, 300, 300), ())), [])
+
     def test_dry_capture_filters_only_the_selected_intermittent_basin(self):
         source = LocalScene.__new__(LocalScene)
         source.dry_intermittent_ids = frozenset(("14", "16", "17"))
