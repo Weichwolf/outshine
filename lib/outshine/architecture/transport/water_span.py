@@ -46,6 +46,7 @@ class WaterBridgeProfile:
     stone_faced_arch: bool = False
     stone_balustrade: bool = False
     deck_grade: float | None = None
+    arch_centres: int = 1
 
 
 def water_bridge_profiles_by_outline(records):
@@ -82,6 +83,13 @@ def water_bridge_profiles_by_outline(records):
             type(stone) is not bool for stone in (stone_faced_arch, stone_balustrade)
         ):
             raise ValueError("bridge arch and balustrade options require booleans")
+        arch_centres = record.get("arch_centres", 1)
+        if (
+            type(arch_centres) is not int
+            or arch_centres not in (1, 3)
+            or (arch_centres == 3 and not stone_faced_arch)
+        ):
+            raise ValueError("a stone arch can use one or three centres")
         design = BalancedCantilever(**cantilever) if cantilever else None
         deck_grade = record.get("deck_grade")
         if deck_grade is not None:
@@ -111,6 +119,7 @@ def water_bridge_profiles_by_outline(records):
             stone_faced_arch,
             stone_balustrade,
             deck_grade,
+            arch_centres,
         )
         if profiles.setdefault(identifier, profile) != profile:
             raise ValueError(f"Conflicting water bridge profiles for way {way['id']}")

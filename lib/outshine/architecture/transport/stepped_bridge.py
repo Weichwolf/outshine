@@ -6,10 +6,17 @@ import numpy as np
 import shapely
 from shapely.affinity import affine_transform
 
-from outshine.terrain.ground_surface import ROAD_WIDTH
-from outshine.architecture.transport.stair_bridge_arch import StairBridgeArch, fit_stair_bridge_arch
+from outshine.architecture.transport.stair_bridge_arch import (
+    StairBridgeArch,
+    fit_stair_bridge_arch,
+)
 from outshine.architecture.transport.stairs import riser_layout
-from outshine.architecture.transport.water_span import StairRampRetrofit, WaterSpan, crosses_water
+from outshine.architecture.transport.water_span import (
+    StairRampRetrofit,
+    WaterSpan,
+    crosses_water,
+)
+from outshine.terrain.ground_surface import ROAD_WIDTH
 
 OUTLINE_TOLERANCE_M = 0.10
 SOFFIT_DEPTH_M = 0.55
@@ -198,7 +205,12 @@ def fit_stepped_bridge(source, crossing, water):
     return replace(
         steps,
         arch=fit_stair_bridge_arch(
-            steps, wet_sections, water_top, SOFFIT_DEPTH_M, navigation
+            steps,
+            wet_sections,
+            water_top,
+            SOFFIT_DEPTH_M,
+            navigation,
+            centres=crossing.arch_centres,
         ),
     )
 
