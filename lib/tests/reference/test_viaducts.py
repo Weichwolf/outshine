@@ -6,7 +6,11 @@ import numpy as np
 import shapely
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.transport.bridge_approaches import BridgeApproach, MappedBridgeRamp
+from outshine.transport.bridge_approaches import (
+    BridgeApproach,
+    GroundRoadArm,
+    MappedBridgeRamp,
+)
 from outshine.transport.bridge_junctions import patch_mesh
 from outshine.transport.bridge_truss import draw_double_deck_truss, draw_through_truss
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
@@ -23,6 +27,7 @@ from outshine.transport.stacked_bridge_feeders import (
 from outshine.transport.surface import close_surface
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.transport.viaduct_rail_landings import plan_viaduct_rail_landings
+from outshine.transport.viaduct_road_landings import fit_viaduct_road_landings
 from outshine.transport.viaduct_tracks import ViaductTrack, draw_viaduct_tracks
 from outshine.transport.viaducts import (
     LOWER_CLEARANCE,
@@ -40,6 +45,65 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_road_landing_extends_paving_and_preserves_the_adjacent_track(self):
+        carried = shapely.LineString([(-80, 0), (0.15, 0)])
+        ground = shapely.LineString([(0.15, 0), (40, 0)])
+        outline = shapely.box(-80, -8, 0, 8)
+        pavement = shapely.box(-80, -0.5, -0.12, 0.5)
+        deck = Viaduct(
+            outline,
+            pavement,
+            1,
+            frozenset({id(carried)}),
+            shapely.Polygon(),
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            80.0,
+            4.0,
+            0.0,
+            lane_space=pavement,
+            steel_truss=True,
+        )
+        arms = tuple(
+            GroundRoadArm(shapely.LineString([(40, 0), (86, y)]), 3.25, 0.12)
+            for y in (-22, 22)
+        )
+        approach = BridgeApproach(
+            np.asarray(ground.coords),
+            True,
+            False,
+            arms,
+            road=GroundRoadArm(ground, 2.75, 0.16),
+        )
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            road_bridge_context=({(1, (0.15, 0)): approach}, ()),
+            viaduct_context=(
+                ("transportation", carried, {"class": "minor", "width": "1"}),
+            ),
+        )
+        rail_axis = np.array([[-80.0, 4.5], [30.0, 4.5]])
+        rail = SimpleNamespace(
+            deck=deck,
+            deck_bed=shapely.box(-80, 3, 0, 6),
+            land_bed=shapely.box(0, 3, 30, 6),
+            formation=SimpleNamespace(centreline=rail_axis),
+        )
+        extent = shapely.box(-100, -100, 100, 100)
+        grid = terrain_grid(source, 100)
+        fitted = fit_viaduct_road_landings(
+            source, (rail,), (deck,), extent, shapely.Polygon(), *grid
+        )[id(deck)]
+        (landing,) = fitted.shore_approaches
+        self.assertTrue(fitted.pavement.covers(shapely.Point(-0.05, 0)))
+        self.assertFalse(landing.footprint.intersects(rail.land_bed))
+        self.assertTrue(len(landing.retaining))
+        xy = np.c_[np.linspace(0.01, 38, 130), np.full(130, 0.3)]
+        heights = landing.heights(xy)
+        self.assertTrue(np.isfinite(heights).all())
+        self.assertGreater(heights[0], 3.99)
+        self.assertLess(heights[-1], heights[0])
+
     def test_steel_truss_uses_one_profile_with_offscreen_clearance_controls(self):
         outline = shapely.box(-80, -6, 80, 6)
         tags = {

@@ -246,6 +246,8 @@ class RouteGraphTest(unittest.TestCase):
         self.assertFalse(approach.entry)
         self.assertEqual(len(approach.points), 2)
         self.assertEqual(len(approach.junction), 2)
+        self.assertEqual(approach.road.width, 2.75)
+        np.testing.assert_array_equal(approach.road.axis.coords, approach.points)
         for arm in approach.junction:
             np.testing.assert_array_equal(arm.axis.coords[0], approach.points[-1])
 

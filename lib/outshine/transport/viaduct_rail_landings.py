@@ -28,6 +28,7 @@ class ViaductRailLanding:
     deck: Viaduct
     track: shapely.LineString
     deck_bed: shapely.Geometry
+    land_bed: shapely.Geometry
     formation: RailFormation
     products: tuple
 
@@ -159,7 +160,9 @@ def _fit_landing(source, deck, track, carried, ground, extent, blocked):
         points[~on_deck, 2] += land_z
         points[on_deck, 2] += deck.height(xy[on_deck]) + BALLAST_DEPTH
         products.append((material, points, faces))
-    return ViaductRailLanding(deck, track.axis, deck_bed, formation, tuple(products))
+    return ViaductRailLanding(
+        deck, track.axis, deck_bed, land, formation, tuple(products)
+    )
 
 
 def plan_viaduct_rail_landings(source, decks, extent, blocked):
