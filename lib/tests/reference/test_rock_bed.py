@@ -101,9 +101,8 @@ class RockyBedTest(TestCase):
         self.assertIs(vertices, field.vertices)
         self.assertIs(faces, field.faces)
         self.assertIs(blend, field.periphyton)
-        colour = submerged_light(
+        diffuse, beam, scatter = submerged_light(
             name,
-            np.ones(2),
             np.ones(2),
             np.ones(2),
             0.8,
@@ -111,4 +110,5 @@ class RockyBedTest(TestCase):
             DEFAULT_OPTICS,
             blend=np.array([0.0, 1.0]),
         )
+        colour = diffuse + beam + scatter
         self.assertTrue((colour[1] < colour[0]).all())

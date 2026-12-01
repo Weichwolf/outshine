@@ -95,7 +95,11 @@ from outshine.rendering.water_transmission import (
     CAUSTIC_SAMPLE,
     CAUSTIC_UNIFORMS,
     MAX_WARP_UV,
+    SEDIMENT_BUFFER_BYTES,
+    SEDIMENT_DECLARATIONS,
+    SEDIMENT_SAMPLE,
     aperture_geometry,
+    sediment_parameters,
     transmission_axes,
 )
 from outshine.terrain.ground_surface import terrain_triangles
@@ -1148,7 +1152,7 @@ def bind_caustics(ctx, program, field):
     return image
 
 
-def capture_transmission(ctx, world, direct_sun):
+def capture_transmission(ctx, world, direct_sun, textures):
     geometry = aperture_geometry(world, direct_sun)
     first = next(geometry, None)
     if first is None:
@@ -1156,35 +1160,47 @@ def capture_transmission(ctx, world, direct_sun):
     field = world.caustics if np.any(np.asarray(direct_sun) > 0) else None
     program = ctx.program(
         vertex_shader="""#version 410 core
-in vec4 aperture, light;
-in vec3 beam, bedPoint;
-out vec4 radiance;
-out vec3 sunlight, receiver;
+in vec4 aperture, light, beam;
+in vec3 veil, bedPoint;
+out vec4 radiance, sunlight;
+out vec3 scattered, receiver;
 """ + CAPTURE_VERTEX,
         fragment_shader="""#version 410 core
-in vec4 radiance;
-in vec3 sunlight, receiver;
+in vec4 radiance, sunlight;
+in vec3 scattered, receiver;
 out vec4 fragColor;
-""" + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE + CAPTURE_FRAGMENT,
+""" + CAUSTIC_UNIFORMS + SEDIMENT_DECLARATIONS + CAUSTIC_SAMPLE + SEDIMENT_SAMPLE
+        + CAPTURE_FRAGMENT,
     )
     caustics = bind_caustics(ctx, program, field)
+    sediment = ctx.buffer(reserve=SEDIMENT_BUFFER_BYTES)
+    sediment.bind_to_uniform_block(program["SedimentParameters"].binding)
     image = ctx.texture(CAPTURE_SIZE, 4, dtype="f2")
     image.repeat_x = image.repeat_y = False
     depth = ctx.depth_renderbuffer(CAPTURE_SIZE)
     capture = ctx.framebuffer([image], depth)
     capture.use()
     capture.clear(0, 0, 0, 0, depth=1)
-    for clip, light, beam, receiver, faces in chain((first,), geometry):
-        vertices = ctx.buffer(np.column_stack((clip, light, beam, receiver)).tobytes())
-        indices = ctx.buffer(faces.astype("i4").tobytes())
+    program["sedimentMap"].value = 2
+    for batch in chain((first,), geometry):
+        level = batch.sediment_level
+        program["hasSediment"].value = int(level is not None)
+        if level is not None:
+            detail_texture(ctx, textures, BED_MATERIAL).use(2)
+            parameters = sediment_parameters(world.detail_frame, level, world.sun)
+            sediment.write(parameters.tobytes())
+        attributes = (batch.clip, batch.light, batch.beam, batch.scatter, batch.receiver)
+        vertices = ctx.buffer(np.column_stack(attributes).tobytes())
+        indices = ctx.buffer(batch.faces.astype("i4").tobytes())
         array = ctx.vertex_array(
-            program, [(vertices, "4f 4f 3f 3f", "aperture", "light", "beam", "bedPoint")],
+            program,
+            [(vertices, "4f 4f 4f 3f 3f", "aperture", "light", "beam", "veil", "bedPoint")],
             indices,
         )
         array.render(moderngl.TRIANGLES)
         for buffer in (array, vertices, indices):
             buffer.release()
-    for resource in (capture, depth, program):
+    for resource in (capture, depth, program, sediment):
         resource.release()
     if caustics is not None:
         caustics.release()
@@ -1568,7 +1584,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
     )
     refraction_start = perf_counter()
     refraction = capture_transmission(
-        ctx, world, direct_sun * (cloud_sun if cloud_map is not None else 1)
+        ctx, world, direct_sun * (cloud_sun if cloud_map is not None else 1), textures
     )
     refraction_s = perf_counter() - refraction_start
     (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)

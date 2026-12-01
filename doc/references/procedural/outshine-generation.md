@@ -128,11 +128,12 @@ solved walkable and wetted contacts.
 
 Define the feature size and relief amplitude in metres for each visible
 band of a natural-surface recipe. Keep those values independent of
-reflectance and roughness. Exposed surfaces should still read as structured
-in grazing light with a neutral base colour. Choose the character and
-distribution of each band from the substrate and process. Litter curls
-and overlaps, shale splits along bedding, and sand shows loose grains and
-wind ripples where local conditions support them.
+reflectance and roughness. Accept an exposed substrate only if its
+expected relief is visible in grazing light with a neutral base colour.
+Choose the character and distribution of each band from the substrate
+and process. Litter curls and overlaps, shale splits along bedding, and
+sand shows loose grains and wind ripples where local conditions support
+them.
 
 When local detail is unknown, start with a conservative, structured
 default for the evidenced substrate and climate. Refine scale, direction
@@ -157,13 +158,19 @@ wear in the recipe provenance.
 
 Check bare substrates from walking height in grazing light and from a
 distance that resolves the larger relief. Check that surface normals and
-shadows show the expected structure. Preserve locally smooth surfaces
-where the process or site evidence supports them. Use a natural surface and
-an engineered finish in the same case where possible. A cast concrete slab
-can remain planar at metre scale and still show pores, joints and wear up close.
+shadows show the expected structure. Record the process and evidence
+before using a locally smooth natural surface in a reference. Use a
+natural surface and an engineered finish in the same case where possible.
+A cast concrete slab can remain planar at metre scale and still show
+pores, joints and wear up close.
 Evaluate the water surface and the bed independently. Calm water can
 preserve a smooth reflection while the submerged bed retains visible
 sediment and rock structure at the distance the water clarity allows.
+For a visible shallow bed, carry the substrate's world-anchored grain
+and relief into the refracted view from above. Use the same substrate
+recipe in the direct underwater view. Apply attenuation and water-column
+scattering independently of the substrate detail. Compare the same patch
+from both sides of the surface, with a grazing-light view where feasible.
 
 Use matching EEVEE and GLSL cameras for eye-level, oblique and moving
 views. Include a dry/wet pair and a tile or detail boundary. For water

@@ -1388,7 +1388,10 @@ def render(place, config, args):
     capture_s = 0.0
     refraction_start = perf_counter()
     refraction = capture_transmission(
-        world, (sun.data.energy / light_scale) * np.asarray(sun.data.color), light_scale
+        world,
+        (sun.data.energy / light_scale) * np.asarray(sun.data.color),
+        light_scale,
+        material_detail_image,
     )
     refraction_s = perf_counter() - refraction_start
     if planes:
