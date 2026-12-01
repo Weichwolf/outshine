@@ -20,6 +20,31 @@
     {
       "vector_id": 283781320,
       "osm_way": {"id": 28378132, "version": 17, "tags": {"gauge": "1000"}}
+    },
+    {
+      "vector_id": 1630498602,
+      "osm_way": {
+        "id": 163049860, "version": 49,
+        "tags": {"width": "1", "lanes": "1", "motorcar": "no", "motorcycle": "yes"}
+      }
+    },
+    {
+      "vector_id": 4523165452,
+      "osm_way": {
+        "id": 452316545, "version": 40,
+        "tags": {"width": "1", "lanes": "1", "motorcar": "no", "motorcycle": "yes"}
+      }
+    },
+    {
+      "vector_id": 1630498612,
+      "osm_way": {"id": 163049861, "version": 21, "tags": {"lanes": "1", "motorcar": "no"}}
+    },
+    {
+      "vector_id": 12421484912,
+      "osm_way": {
+        "id": 1242148491, "version": 9,
+        "tags": {"lanes": "2", "motorcar": "no", "motorcycle": "yes"}
+      }
     }
   ]
 }

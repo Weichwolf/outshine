@@ -11,6 +11,8 @@ from scipy.ndimage import binary_dilation, label
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     at_grade_width,
+    mapped_carriageway_width,
+    mapped_lane_count,
     marked_ground_carriageway_width,
     route_area,
     terrain_triangles,
@@ -36,17 +38,17 @@ GRADE_BUDGET = HeightBudget()
 
 
 def carriageway_width(tags):
-    marked = marked_ground_carriageway_width(tags)
-    if marked is not None:
-        return marked
+    mapped = mapped_carriageway_width(tags) or marked_ground_carriageway_width(tags)
+    if mapped is not None:
+        return mapped
     kind = tags["class"]
     width = ROAD_WIDTH[kind]
-    if kind in {"primary", "secondary", "tertiary", "minor"} or tags.get("ramp"):
-        lanes = str(tags.get("lanes", ""))
-        if lanes.isdecimal() and int(lanes) > 0:
-            return width * (int(lanes) / 2)
-        if tags.get("oneway") in (1, -1, "yes", "1", "-1"):
-            return width / 2
+    if tags.get("ramp") and (lanes := mapped_lane_count(tags)):
+        return width * lanes / 2
+    if (kind in {"primary", "secondary", "tertiary", "minor"} or tags.get("ramp")) and (
+        tags.get("oneway") in (1, -1, "yes", "1", "-1")
+    ):
+        return width / 2
     return width
 
 

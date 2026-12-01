@@ -33,6 +33,7 @@ from outshine.transport.rail_design import (
 )
 from outshine.transport.rail_routes import surface_rail_courses, surface_rail_lines
 from outshine.transport.rail_tunnel_context import extend_tunnel_graph, rail_layer
+from outshine.transport.road_bridge_components import canonical_width_roads
 from outshine.transport.route_graph import route_graph
 from outshine.transport.route_tiles import geography, grid_point
 from outshine.transport.source_attributes import (
@@ -342,13 +343,14 @@ class LocalScene:
 
     @cached_property
     def viaduct_context(self):
-        return tuple(
+        features = tuple(
             feature
             for tile, layers in self.road_terrain.vectors.items()
             for feature in self.metric_features(
-                {"tile": tile}, ("transportation", "water"), layers
+                {"tile": tile}, ("transportation", "water"), layers, preserve_ids=True
             )
         )
+        return canonical_width_roads(features, self.road_bridge_graph, self.metric)
 
     @cached_property
     def road_bridge_context(self):
@@ -536,7 +538,16 @@ class LocalScene:
     def metric(self, longitude, latitude):
         return local_metric(longitude, latitude, (self.lon, self.lat), self.metres)
 
-    def metric_features(self, receipt, names, data=None, *, project=None, select=None):
+    def metric_features(
+        self,
+        receipt,
+        names,
+        data=None,
+        *,
+        project=None,
+        select=None,
+        preserve_ids=False,
+    ):
         project = self.metric if project is None else project
         tile = receipt["tile"]
         if data is None:
@@ -565,6 +576,10 @@ class LocalScene:
                         )
                     )
                 )
-                if preserves_id and "id" not in tags and feature.get("id"):
+                if (
+                    (preserve_ids or preserves_id)
+                    and "id" not in tags
+                    and feature.get("id")
+                ):
                     tags = tags | {"id": feature["id"]}
                 yield name, geom, tags

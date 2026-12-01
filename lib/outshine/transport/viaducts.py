@@ -13,6 +13,7 @@ from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     clip_route_areas,
+    mapped_carriageway_width,
     partition_triangles,
     polygons,
     route_area,
@@ -131,7 +132,7 @@ def footprint_axis(footprint):
 
 def carried_routes(footprint, along, candidates):
     for geom, tags in candidates:
-        width = ROAD_WIDTH.get(tags["class"])
+        width = mapped_carriageway_width(tags) or ROAD_WIDTH.get(tags["class"])
         if not width:
             continue
         for line in shapely.get_parts(geom.intersection(footprint)):
@@ -145,7 +146,7 @@ def carried_routes(footprint, along, candidates):
 def clearance_surfaces(footprint, along, ends, lower, road_classes):
     for geom, tags in lower:
         kind = tags["class"]
-        width = ROAD_WIDTH.get(kind, 4.0)
+        width = mapped_carriageway_width(tags) or ROAD_WIDTH.get(kind, 4.0)
         overlap = clip_route_areas((route_area(geom, width),), footprint)
         if overlap.area == 0:
             continue

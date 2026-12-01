@@ -14,6 +14,7 @@ from outshine.transport.bridgehead_roads import (
 from outshine.transport.rail_design import index_rail_designs
 from outshine.transport.rail_routes import surface_rail_chains, surface_rail_lines
 from outshine.transport.rail_tunnel_context import extend_tunnel_graph
+from outshine.transport.road_bridge_components import canonical_width_roads
 from outshine.transport.route_graph import route_graph
 from outshine.transport.route_tiles import WORLD_CELLS, geography
 from outshine.transport.source_attributes import (
@@ -42,6 +43,29 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_measured_bridge_road_has_one_axis_across_a_vector_seam(self):
+        tags = ROAD | {"brunnel": "bridge", "layer": 1, "oneway": 1, "width": "1"}
+        graph = route_graph(
+            {
+                WEST: layer(way(70, [(2, 8), (8, 8), (20, 8)], tags)),
+                EAST: layer(way(70, [(-4, 8), (6, 8), (12, 8)], tags)),
+            }
+        )
+        pieces = (
+            ("transportation", shapely.LineString([(0, 0), (6, 0)]), tags | {"id": 70}),
+            (
+                "transportation",
+                shapely.LineString([(4, 1), (10, 1)]),
+                tags | {"id": 70},
+            ),
+        )
+        ((name, axis, observed),) = canonical_width_roads(
+            pieces, graph, lambda x, y: np.column_stack((x, y))
+        )
+        self.assertEqual(name, "transportation")
+        self.assertGreater(len(axis.coords), 3)
+        self.assertEqual(observed["width"], "1")
+
     def test_surface_gauge_follows_connected_source_rail_with_unmarked_fragments(self):
         observed = way(70, [(2, 8), (7, 8)], RAIL | {"gauge": "1000"})
         separate = way(90, [(2, 9), (12, 9)], RAIL)

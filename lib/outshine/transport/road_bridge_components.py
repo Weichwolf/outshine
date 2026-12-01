@@ -5,6 +5,8 @@ from collections import defaultdict
 import numpy as np
 import shapely
 
+from outshine.terrain.ground_surface import mapped_carriageway_width
+
 from .road_grades import GRADE_LIMITS
 from .route_tiles import geography
 
@@ -76,3 +78,39 @@ def contextual_bridge_roads(graph, project, local, extent):
                 owned.add(id(line))
         if owned:
             yield layer, roads, frozenset(owned)
+
+
+def canonical_width_roads(features, graph, project):
+    evidence = {
+        tags["id"]: tags
+        for name, geom, tags in features
+        if name == "transportation"
+        and tags.get("id") is not None
+        and tags.get("brunnel") == "bridge"
+        and tags.get("class") in GRADE_LIMITS
+        and tags.get("width") is not None
+        and mapped_carriageway_width(tags) is not None
+        and geom.geom_type.endswith("LineString")
+    }
+    if not evidence:
+        return features
+    routes = defaultdict(list)
+    for path in graph.bridge_road_paths:
+        identifier = path.source[1]
+        if identifier in evidence and path.attributes.domain[2] == "bridge":
+            xy = project(*np.asarray([geography(n.point) for n in path.nodes]).T)
+            routes[identifier].append(shapely.LineString(xy))
+    return (
+        *(
+            (name, geom, tags)
+            for name, geom, tags in features
+            if name != "transportation" or tags.get("id") not in routes
+        ),
+        *(
+            ("transportation", line, evidence[identifier])
+            for identifier, pieces in routes.items()
+            for line in shapely.get_parts(
+                shapely.line_merge(shapely.MultiLineString(pieces), directed=True)
+            )
+        ),
+    )
