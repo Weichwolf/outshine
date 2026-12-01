@@ -185,12 +185,14 @@ mapped crossings and clearances. Keep the width and depth of inferred
 wear in the recipe provenance.
 
 Check bare substrates from walking height in grazing light and from a
-distance that resolves the larger relief. Check that surface normals and
-shadows show the expected structure. Record the process and evidence
-before using a locally smooth natural surface in a reference. Use a
-natural surface and an engineered finish in the same case where possible.
-A cast concrete slab can remain planar at metre scale and still show
-pores, joints and wear up close.
+distance that resolves the larger relief. Inspect exposed areas between
+plants, moss and stones. Large natural surfaces need measurable variation
+in height or normals at the scales the view resolves. Give broad bedrock
+faces structure from bedding and weathering, and tree boles structure from
+growth and bark fracture. Record the process and evidence before using a
+locally smooth natural surface in a reference. Use a natural surface and an
+engineered finish in the same case where possible. A cast concrete slab can
+remain planar at metre scale and still show pores, joints and wear up close.
 Evaluate the water surface and the bed independently. Calm water can
 preserve a smooth reflection while the submerged bed retains visible
 sediment and rock structure at the distance the water clarity allows.

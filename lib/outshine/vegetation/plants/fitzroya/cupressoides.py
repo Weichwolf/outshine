@@ -22,10 +22,38 @@ def stem_centre(z, height):
     return np.stack((0.052 * z * t, 0.031 * z * t * np.sin(4.6 * t), z), axis=-1)
 
 
-def bole(height, dbh, radius_limit, grade, detailed):
+def bark_relief(angle, z, radius, taper, detailed, seed):
+    """Build split, overlapping bark ridges on the standing bole."""
+    rng = np.random.default_rng(seed ^ 0xBA41)
+    circumference = 2 * np.pi * radius
+    count = max(8, round(circumference / 0.33))
+    spacing = rng.uniform(0.62, 1.49, count)
+    bearings = 2 * np.pi * np.r_[0, np.cumsum(spacing[:-1])] / spacing.sum()
+    bearings += rng.uniform(-np.pi, np.pi)
+    phase = rng.uniform(-np.pi, np.pi, (4, count))
+    lift = np.minimum(rng.uniform(0.037, 0.105, count), 0.067 * radius)
+    width = np.minimum(rng.uniform(0.057, 0.112, count), 0.22 * radius)
+    wander = 0.065 * np.sin(1.15 * z + phase[0])
+    wander += 0.13 * np.sin(0.34 * z + phase[1])
+    delta = angle[None, :, None] - bearings - wander[:, None, :] / radius
+    arc = ((delta + np.pi) % (2 * np.pi) - np.pi) * radius
+    split = np.tanh(2.1 * np.sin(rng.uniform(2.7, 5.4, count) * z + phase[2]))
+    raised = (0.58 + 0.42 * np.sin(0.83 * z + phase[3])) * (0.76 + 0.24 * split)
+
+    # Filter the ridges at the coarse mesh spacing.
+    sample = 0.42 * circumference / len(angle)
+    filtered = np.hypot(width, sample)
+    crest = np.exp(-0.5 * (arc / filtered) ** 2)
+    furrow = np.exp(-0.5 * ((arc - 1.05 * width) / (0.68 * filtered)) ** 2)
+    depth = 0.72 if detailed else 0.46
+    profile = (crest - depth * furrow) * (lift * width / filtered)
+    return taper[:, None] * np.sum(profile * raised[:, None, :], axis=-1)
+
+
+def bole(height, dbh, radius_limit, grade, detailed, seed=0):
     """Keep the nominal DBH and meet the slope with a buried root collar."""
     radius = 0.5 * dbh
-    angle = -np.linspace(0, 2 * np.pi, 144 if detailed else 64, endpoint=False)
+    angle = -np.linspace(0, 2 * np.pi, 224 if detailed else 64, endpoint=False)
     radial = np.column_stack((np.cos(angle), np.sin(angle), np.zeros(len(angle))))
     z = np.unique(
         np.r_[
@@ -36,6 +64,7 @@ def bole(height, dbh, radius_limit, grade, detailed):
             0.82,
             1.10,
             BREAST_HEIGHT_M,
+            np.arange(1.45, min(height, 12), 0.16) if detailed else [],
             np.linspace(1.6, height, 79 if detailed else 26),
         ]
     )
@@ -52,6 +81,7 @@ def bole(height, dbh, radius_limit, grade, detailed):
     roots = lobes @ [0.43, 0.33, 0.21, 0.46, 0.34]
     collar = np.exp(-((height_band / 0.78) ** 1.4)) * (0.24 + roots)
     sections = (1 + flutes) * taper[:, None] + collar
+    sections += bark_relief(angle, height_band, radius, taper, detailed, seed) / radius
     ring = sections[np.searchsorted(z, BREAST_HEIGHT_M)]
     polygon_scale = np.sqrt(np.mean(ring * np.roll(ring, 1)) * np.sinc(2 / len(angle)))
     widths = radius * sections / polygon_scale
@@ -119,7 +149,7 @@ def rooted_geometry(height, dbh, canopy_width, grade, clearance, distance, seed)
     if radius_limit <= 0.63 * dbh:
         return None
     detailed = distance < 48
-    stem = bole(height, dbh, radius_limit, grade, detailed)
+    stem = bole(height, dbh, radius_limit, grade, detailed, seed)
     meshes = Meshes()
     meshes.add(BARK, stem["vertices"], stem["faces"])
     crown(meshes, height, dbh, canopy_width or (0.29 * height), detailed, seed)
