@@ -27,10 +27,12 @@ from outshine.architecture.transport.passage_pavement import (
 from outshine.architecture.transport.rail_approaches import RailFormation
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import at_grade_routes, indexed_surface_elevations
+from outshine.terrain.lattice import terrain_grid
 from outshine.water.water_surface import WaterBody
-from outshine.world.mesh import Meshes, assemble, bank_protection, terrain_grid
+from outshine.world.mesh import assemble, bank_protection
 from outshine.world.scene import support_height
 from shapely.geometry import LineString, Point, Polygon, box
 
@@ -220,7 +222,7 @@ class BridgePassageTest(unittest.TestCase):
         )
         recess = box(-12, 189.64, 25, 191.88)
         portal = box(recess.bounds[0], 189.9, recess.bounds[2], 191.6)
-        meshes = Meshes()
+        meshes = MeshBuffers()
         slab(
             meshes,
             "bridge deck",
@@ -250,7 +252,7 @@ class BridgePassageTest(unittest.TestCase):
             [(0, 0), (0, 8), (8, 8), (8, 0)],
             holes=[[(2, 2), (6, 2), (6, 6), (2, 6)]],
         )
-        meshes = Meshes()
+        meshes = MeshBuffers()
         slab(meshes, "bridge deck", polygon, lambda xy: 5 + 0.03 * xy[:, 0], 1)
         vertices, faces = meshes["bridge deck"]
         triangles = np.asarray(vertices)[faces]

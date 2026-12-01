@@ -5,13 +5,13 @@ from functools import cache
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import SOIL_MATERIALS, surface_elevations
 from outshine.vegetation import Blade, Shoot
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_sites
-from outshine.world.mesh import Meshes
 
 BANK_REACH_M = 40.0
 WET_MARGIN_M = 5.5
@@ -50,7 +50,7 @@ def reed():
     )
     leaves = shoot.detail(shoot.count)
     leaf = blade.mesh(3)
-    meshes = Meshes()
+    meshes = MeshBuffers()
     meshes.add("reed culms", culm["vertices"], culm["faces"])
     for origin, frame in zip(leaves["origins"], leaves["frames"], strict=True):
         meshes.add("reed leaves", leaf["vertices"] @ frame.T + origin, leaf["faces"])

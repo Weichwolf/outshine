@@ -4,10 +4,10 @@ from functools import cache
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.needle_pattern import NeedlePattern
 from outshine.vegetation.plant_levels import GOLDEN_ANGLE
 from outshine.vegetation.woody_axis import woody_axis
-from outshine.world.mesh import Meshes
 
 from ._needles import needle_mesh, needle_sprays, shoot_wood
 
@@ -88,7 +88,7 @@ def pine_axes(meshes, variant, rng):
 @cache
 def limber_pine(variant, detailed):
     seed = 0x68AF + variant * 257
-    mesh = Meshes()
+    mesh = MeshBuffers()
     shoots = pine_axes(mesh, variant, np.random.default_rng(seed))
     mesh.add(BARK, *shoot_wood(shoots))
     mesh.add(NEEDLES, *needle_sprays(shoots, seed))

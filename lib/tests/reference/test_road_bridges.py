@@ -34,11 +34,12 @@ from outshine.architecture.transport.viaducts import (
     local_viaducts,
 )
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import lattice
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import WaterBody
-from outshine.world.mesh import Meshes, assemble
+from outshine.world.mesh import assemble
 from outshine.world.scene import support_height
 
 
@@ -66,7 +67,7 @@ class RoadBridgeTest(unittest.TestCase):
             lat=0.0, lon=0.0, datum=0.0, metres=np.full(2, 111000.0)
         )
         bed = bed_contact_height(source, [river], deck, ground)
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_road_bridge_network(
             meshes,
             network,

@@ -2,8 +2,8 @@
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.curve_frame import arc_frame
-from outshine.world.mesh import Meshes
 
 TAXON_ID = "outshine:taxon:wcvp:308468"
 MATERIAL = "posidonia"
@@ -29,7 +29,7 @@ def strap(length, width, bend, roll, cup):
 
 
 def shoot(rng):
-    plant = Meshes()
+    plant = MeshBuffers()
     count = rng.integers(6, 9)
     scale = rng.uniform(0.85, 1.16)
     for index in range(count):

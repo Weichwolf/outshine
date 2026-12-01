@@ -11,6 +11,7 @@ from outshine.architecture.transport.bridge_passages import (
 from outshine.architecture.transport.bridges import WaterCrossing
 from outshine.architecture.transport.water_span import WaterBridgeProfile, WaterSpan
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.water.navigation import NavigationProfile
 from outshine.water.optics import (
@@ -23,7 +24,7 @@ from outshine.water.river_control import RiverControl, control_surfaces
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
 from outshine.water.water_bed import inferred_bed_surfaces, inferred_beds, nearshore_bed
 from outshine.water.water_surface import WaterBody, clipped_water, water_bodies
-from outshine.world.mesh import Meshes, assemble, shore_walls
+from outshine.world.mesh import assemble, shore_walls
 from outshine.world.regional import RegionalTransport
 from outshine.world.scene import support_height
 from outshine.world.sources import LocalScene
@@ -329,7 +330,7 @@ class WaterSurfaceTests(TestCase):
         quay = np.array(
             [[[0.0, 6.0, 3.0], [0.0, 1.0, 2.5]], [[0.0, 1.0, 2.5], [0.0, -6.0, 2.0]]]
         )
-        meshes = Meshes()
+        meshes = MeshBuffers()
         shore_walls(meshes, "ground", source, shore, wet, dry_banks=quay)
         vertices, faces = meshes["ground"]
         walls = np.asarray(vertices).reshape(-1, 4, 3)
@@ -348,7 +349,7 @@ class WaterSurfaceTests(TestCase):
         body = WaterBody(box(-10, -10, 0, 10), 0.0)
         shore = shore_grade((body,), box(-6, -6, 6, 6), Polygon())
         bank = np.array([[[0.0, 2.0, 1.0], [0.0, -2.0, -1.0]]])
-        meshes = Meshes()
+        meshes = MeshBuffers()
         shore_walls(meshes, "ground", source, shore, dry_banks=bank)
         vertices, faces = meshes["ground"]
         points = np.asarray(vertices)[faces]
@@ -518,7 +519,7 @@ class WaterSurfaceTests(TestCase):
 
         wet = np.array([[[8.0, -0.5, 0], [8.0, 0.0, 0]]])
         dry = np.array([[[8.0, 0.0, 3.8], [8.0, -0.5, 4.2]]])
-        meshes = Meshes()
+        meshes = MeshBuffers()
         shore_walls(meshes, "ground", source, shore, wet, dry_banks=dry)
         wall_points, faces = meshes["retaining wall"]
         np.testing.assert_allclose(wall_points[:2], dry[0])

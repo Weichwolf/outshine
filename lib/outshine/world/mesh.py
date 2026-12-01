@@ -221,6 +221,7 @@ from outshine.architecture.transport.viaducts import (
     carried_clearance,
     draw_viaduct,
 )
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.materials.aeolian_sand import SAND_TRAIL_SHOULDER_M
 from outshine.terrain.bank_cover import GrassBank, bank_soil, cover_bank
@@ -251,7 +252,7 @@ from outshine.terrain.ground_surface import (
     sidewalk_terrain_edges,
     terrain_triangles,
 )
-from outshine.terrain.lattice import axes, lattice, terrain_height
+from outshine.terrain.lattice import axes, terrain_grid, terrain_height
 from outshine.terrain.native_tracks import (
     SAND_RUT_WIDTHS,
     native_footpaths,
@@ -269,11 +270,7 @@ from outshine.water.water_surface import (
 )
 
 
-class Meshes(dict):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.surface_blends = {}
-
+class Meshes(MeshBuffers):
     shore = None
     terrain_lattice = None
     bank_boundary = ()
@@ -314,11 +311,6 @@ class Meshes(dict):
     meadow_woodland_edges = None
     skylight_foliage = None
     grass_bank = None
-
-    def add(self, name, vertices, faces):
-        points, triangles = self.setdefault(name, ([], []))
-        triangles.extend((np.asarray(faces) + len(points)).tolist())
-        points.extend(np.asarray(vertices).tolist())
 
 
 def cap(meshes, name, polygon, elevation, *, underside=False):
@@ -658,11 +650,6 @@ def building_walls(
                 exposed=exposed_wall(a, b, floor_top, top, neighbours),
                 buried=buried,
             )
-
-
-def terrain_grid(source, radius):
-    axis = np.linspace(-radius, radius, 65)
-    return lattice(axis, axis, source.height)
 
 
 def _terrain_overlap(wider, local):

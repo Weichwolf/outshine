@@ -26,7 +26,8 @@ from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     terrain_triangles,
 )
-from outshine.world.mesh import assemble, terrain_grid, terrain_height
+from outshine.terrain.lattice import terrain_grid, terrain_height
+from outshine.world.mesh import assemble
 from outshine.world.scene import support_height
 
 

@@ -5,12 +5,12 @@ from functools import cache
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import surface_elevations
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.plant_sites import tile_sites
 from outshine.vegetation.woodland_leaves import grouped_blades
-from outshine.world.mesh import Meshes
 
 SHRUB_REACH_M = 42.0
 
@@ -81,7 +81,7 @@ def shrub_mesh(
     leaf_parent_levels=1, split_leaf_normals=False,
 ):
     rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
-    meshes = Meshes()
+    meshes = MeshBuffers()
     if wood_orders is not None:
         orders = (rows["axis_paths"] >= 0).sum(axis=1)
         axes = np.flatnonzero(orders < wood_orders)

@@ -5,6 +5,7 @@ from functools import cache
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import (
     MEADOW_MARGIN_M,
     margin_weights,
@@ -15,7 +16,6 @@ from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_sites
-from outshine.world.mesh import Meshes
 
 MEADOW_REACH_M = 28.0
 FULL_MEADOW_COVER_M = 11.0
@@ -57,7 +57,7 @@ def flowering_stalk():
     grain = axis_mesh(0.044, 0.19, 0.005, 0.0012, 2, 3)
     t = np.linspace(0.81, 0.98, 5)
     sites, tangent, lateral, normal = arc_frame(length, bend, 0, t)
-    meshes = Meshes()
+    meshes = MeshBuffers()
     meshes.add("meadow stems", stem["vertices"], stem["faces"])
     for index, site in enumerate(sites):
         angle = 2.4 * index
@@ -84,7 +84,7 @@ def meadow_forb(cream):
     positions, tangent, lateral, normal = arc_frame(
         length, bend, 0, [0.26, 0.46, 0.65, 1]
     )
-    meshes = Meshes()
+    meshes = MeshBuffers()
     meshes.add("meadow stems", stem["vertices"], stem["faces"])
     for i, site in enumerate(positions[:-1]):
         heading = i * 2.4

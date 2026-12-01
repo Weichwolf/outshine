@@ -72,6 +72,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.horizon import HORIZON_RANGE_M, terrain_horizon
 from outshine.terrain.horizon_cover import distant_cover
 from outshine.terrain.land_cover import MAQUIS_FLOORS, MAQUIS_SURFACES
+from outshine.terrain.lattice import terrain_grid
 from outshine.terrain.lava_blocks import basalt_bank_field, lava_block_field
 from outshine.terrain.limestone_glade import (
     GLADE_BLENDS,
@@ -339,7 +340,7 @@ from outshine.weather.series import WeatherState
 from outshine.weather.visibility import ground_fog, precipitation_veil
 from outshine.world.celestial import celestial_bodies
 from outshine.world.dry_pan import mapped_dry_pan
-from outshine.world.mesh import assemble, terrain_grid
+from outshine.world.mesh import assemble
 from outshine.world.regional import (
     beyond_region,
     bridgehead_sources,

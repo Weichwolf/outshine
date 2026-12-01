@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.deadwood import BARK
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
@@ -29,7 +30,6 @@ from outshine.vegetation.woodland_sites import spaced_sites
 from outshine.vegetation.woodland_stem import (
     rooted_stem,
 )
-from outshine.world.mesh import Meshes
 
 ROOT_CLEARANCE_M = 1.7
 STEM_SPACING_M = 5.0
@@ -50,7 +50,7 @@ def root_geometry(form, domain, sample, pose):
     )
     parts, caps = dead_limbs(form, True)
     count = plan.levels[1].branches
-    meshes = Meshes()
+    meshes = MeshBuffers()
     meshes.add(
         BARK,
         *joined_wood(stem, parts[:count], position, angle, scale, plan.radii(())[0]),

@@ -43,6 +43,7 @@ from outshine.architecture.transport.water_span import (
     water_bridge_profiles_by_outline,
 )
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import (
     cut_terrain,
     indexed_surface_elevations,
@@ -50,7 +51,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.lattice import lattice
 from outshine.water.water_surface import WaterBody
-from outshine.world.mesh import Meshes, assemble
+from outshine.world.mesh import assemble
 from outshine.world.regional import TerrainSeam
 from outshine.world.scene import support_height
 from shapely.affinity import rotate, scale
@@ -425,7 +426,7 @@ class BridgeJunctionTest(unittest.TestCase):
         deck = WaterCrossing(
             outline, span, Polygon(), 1, bank_contact=entries, axis=axis
         )
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_water_crossings(
             meshes, (deck,), box(-19, -20, 19, 30), lambda xy: np.zeros(len(xy))
         )
@@ -487,7 +488,7 @@ class BridgeJunctionTest(unittest.TestCase):
         span = WaterSpan(np.array([-21, 0]), np.array([1, 0]), 42, 4, 0.04)
         water = box(-16, -30, 16, 30)
         deck = WaterCrossing(outline, span, box(-21, -2.75, 21, 2.75), 1)
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_water_crossings(meshes, (deck,), water, lambda xy: np.zeros(len(xy)))
         points, faces = map(np.asarray, meshes["bridge metal"])
         steel = points[faces]
@@ -526,7 +527,7 @@ class BridgeJunctionTest(unittest.TestCase):
         ]
         [widened] = deck_bank_contacts(transport, [deck], water)
         self.assertTrue(widened.footprint.covers(shapely.Point(0, 6.5)))
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_water_crossings(meshes, (widened,), water, lambda xy: np.zeros(len(xy)))
         points, faces = map(np.asarray, meshes["bridge metal"])
         guard = indexed_surface_elevations((points, faces))
@@ -569,7 +570,7 @@ class BridgeJunctionTest(unittest.TestCase):
             walks = shapely.get_parts(probe.intersection(crossing.pedestrian_paving))
             np.testing.assert_allclose(shapely.length(walks), [3, 3])
 
-        mesh = Meshes()
+        mesh = MeshBuffers()
         draw_water_crossings(mesh, (crossing,), domain, lambda xy: height(xy) - 8)
         vertices, faces = map(np.asarray, mesh["bridge metal"])
         relief = vertices[:, 2] - crossing.span.height(vertices[:, :2])
@@ -650,7 +651,7 @@ class BridgeJunctionTest(unittest.TestCase):
         self.assertAlmostEqual(levels[0], levels[-1])
         self.assertGreater(levels[1], levels[0])
         np.testing.assert_allclose(crossing.span.grade_at(probes), [0.04, 0, -0.04])
-        mesh = Meshes()
+        mesh = MeshBuffers()
         draw_water_crossings(mesh, (crossing,), river, height)
         vertices, faces = map(np.asarray, mesh[PAINTED_STEEL])
         relief = vertices[:, 2] - crossing.span.height(vertices[:, :2])
@@ -704,7 +705,7 @@ class BridgeJunctionTest(unittest.TestCase):
         )
         self.assertEqual(crossing.cantilever, design)
         self.assertAlmostEqual(crossing.pavement.area, 18 * 300)
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_water_crossings(meshes, (crossing,), water, base)
         paint = indexed_surface_elevations(meshes["pavement paint"])
         road = indexed_surface_elevations(meshes["road"])
@@ -741,7 +742,7 @@ class BridgeJunctionTest(unittest.TestCase):
                     ("transportation", LineString(end), trunk | properties),
                 ]
                 (crossing,) = plan_water_crossings(source, domain, water, base)
-                meshes = Meshes()
+                meshes = MeshBuffers()
                 draw_water_crossings(meshes, (crossing,), water, base)
                 if properties.get("lane_markings") == "no":
                     self.assertNotIn("pavement paint", meshes)
@@ -833,7 +834,7 @@ class BridgeJunctionTest(unittest.TestCase):
             span.grade_at(span.origin + span.direction * span.length), -0.05
         )
 
-        mesh = Meshes()
+        mesh = MeshBuffers()
         draw_water_crossings(mesh, (crossing,), river, height)
         xy = np.linspace(-49.99, 49.99, 801)[:, None] * direction
         road = indexed_surface_elevations(mesh["road"])(xy)
@@ -847,7 +848,7 @@ class BridgeJunctionTest(unittest.TestCase):
         np.testing.assert_allclose(road - underside, crossing.thickness)
 
         recess = rotate(box(-46, -3, -42, 3), 27, origin=(0, 0))
-        mesh = Meshes()
+        mesh = MeshBuffers()
         draw_water_crossings(
             mesh, (replace(crossing, stair_recess=recess),), river, height
         )
@@ -1852,7 +1853,7 @@ class BridgeJunctionTest(unittest.TestCase):
         ]
         base = lambda xy: np.full(len(xy), 2.0)
         (span,) = plan_water_crossings(features, box(-90, -90, 90, 90), water, base)
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_water_crossings(meshes, (span,), water, base)
         paint = indexed_surface_elevations(meshes["pavement paint"])
         asphalt = indexed_surface_elevations(meshes["road"])

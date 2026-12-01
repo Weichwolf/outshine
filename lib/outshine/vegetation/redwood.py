@@ -3,6 +3,7 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_sites
 from outshine.vegetation.plants.sequoia.sempervirens import (
     HEIGHT,
@@ -15,7 +16,6 @@ from outshine.vegetation.plants.sequoia.sempervirens import (
 )
 from outshine.vegetation.woodland import woodland_surface
 from outshine.vegetation.woodland_sites import spaced_sites
-from outshine.world.mesh import Meshes
 
 OLD_GROWTH_REDWOOD = "REDW-OG:Redwood (SESE)"
 STEM_SPACING = 10.4
@@ -82,7 +82,7 @@ def redwood_batches(soil, sites, eye, radius, *, eye_route=None):
         if eye_route is not None
         else np.linalg.norm(xy - eye, axis=1)
     )
-    rooted = Meshes()
+    rooted = MeshBuffers()
     placements = np.column_stack((anchors, angles, scales))
     for form in range(len(HEIGHT)):
         nearby = (forms == form) & (distance < 36)

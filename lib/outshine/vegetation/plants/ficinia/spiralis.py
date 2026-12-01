@@ -4,8 +4,8 @@ from functools import cache
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
-from outshine.world.mesh import Meshes
 
 TAXON_ID = "outshine:taxon:wcvp:463172"
 FRESH = "pingao leaves"
@@ -15,7 +15,7 @@ DRY = "pingao golden leaves"
 @cache
 def pingao(variant, detailed):
     rng = np.random.default_rng(0xAED9 + variant)
-    meshes = Meshes()
+    meshes = MeshBuffers()
     for index in range(3):
         angle = 2.4 * index + rng.uniform(-0.25, 0.25)
         distance = rng.uniform(0.065, 0.14)

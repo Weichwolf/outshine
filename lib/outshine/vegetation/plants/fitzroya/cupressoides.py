@@ -3,6 +3,7 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.bole_epiphytes import hanging_colonies
 from outshine.vegetation.bryophytes import BARK_MOSS, bole_moss
@@ -10,7 +11,6 @@ from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.plants.hymenophyllum import umbratile
 from outshine.vegetation.plants.sequoia.sempervirens import foliage_spray
 from outshine.vegetation.woodland_stem import stem_shell
-from outshine.world.mesh import Meshes
 
 TAXON_ID = "outshine:taxon:wcvp:385383"
 PROFILE = "Fitzroya cupressoides"
@@ -154,7 +154,7 @@ def rooted_geometry(
         return None
     detailed = distance < 48
     stem = bole(height, dbh, radius_limit, grade, detailed, seed)
-    meshes = Meshes()
+    meshes = MeshBuffers()
     meshes.add(BARK, stem["vertices"], stem["faces"])
     crown(meshes, height, dbh, canopy_width or (0.29 * height), detailed, seed)
     if detailed:

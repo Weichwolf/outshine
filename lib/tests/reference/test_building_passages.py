@@ -10,6 +10,7 @@ from outshine.architecture.buildings.building_passages import (
 )
 from outshine.architecture.transport.passage_guards import draw_passage_guards
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.rendering.passage_light import (
     PORTAL_MARGIN_M,
@@ -17,7 +18,7 @@ from outshine.rendering.passage_light import (
     passage_probe_regions,
 )
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.world.mesh import Meshes, assemble
+from outshine.world.mesh import assemble
 from outshine.world.scene import support_height
 
 FOOTWAY = {"class": "path", "subclass": "footway", "surface": "paving_stones"}
@@ -61,7 +62,7 @@ class BuildingPassageTest(unittest.TestCase):
             side_openings=(),
             joined_edge=None,
         )
-        meshes = Meshes()
+        meshes = MeshBuffers()
         for name, bounds, z in (
             ("ground", (-6, -1, 6, 13), 0),
             ("paving", (-6, -1, 6, 13), 5),

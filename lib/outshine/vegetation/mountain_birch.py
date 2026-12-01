@@ -4,6 +4,7 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     surface_elevations,
@@ -20,7 +21,6 @@ from outshine.vegetation.plants.betula.pubescens import (
 from outshine.vegetation.plants.empetrum import nigrum
 from outshine.vegetation.plants.vaccinium import myrtillus, vitis_idaea
 from outshine.vegetation.woodland_sites import spaced_sites
-from outshine.world.mesh import Meshes
 
 BIRCH_ECOREGION = 780
 BIRCH_FLOOR = "birch forest floor"
@@ -115,7 +115,7 @@ def birch_batches(surfaces, stand, eye, radius, *, eye_route=None):
         if eye_route is not None
         else np.linalg.norm(xy - eye, axis=1)
     )
-    stems = Meshes()
+    stems = MeshBuffers()
     for form in range(4):
         active = (marks[:, 0] == form) & np.isfinite(height)
         near = active & (distance < 25)

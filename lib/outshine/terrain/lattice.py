@@ -12,6 +12,11 @@ def lattice(x, y, z):
     return np.column_stack((xy, elevation)), first[:, None] + [0, 1, len(x) + 1, len(x)]
 
 
+def terrain_grid(source, radius):
+    axis = np.linspace(-radius, radius, 65)
+    return lattice(axis, axis, source.height)
+
+
 def axes(vertices):
     size = np.searchsorted(vertices[:, 1], vertices[0, 1], side="right")
     return vertices[:size, 0], vertices[::size, 1]

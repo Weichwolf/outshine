@@ -6,13 +6,13 @@ from itertools import product
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.tube_topology import close_rings
 from outshine.vegetation.woodland_leaves import crown_sector_hulls
 from outshine.vegetation.woodland_shrubs import shrub_mesh
-from outshine.world.mesh import Meshes
 
 
 @dataclass(frozen=True)
@@ -97,7 +97,7 @@ def mangrove_crown(form):
     angular = np.mod(np.arctan2(*((leaves - centre)[:, :2].T)), 2 * np.pi)
     sectors = (angular * (7 / (2 * np.pi))).astype(int)
     directions = np.asarray(tuple(product((-1, 0, 1), repeat=3)))
-    meshes = Meshes()
+    meshes = MeshBuffers()
     for part in crown_sector_hulls(leaves, sectors, directions):
         meshes.add(form.foliage, *part)
     stem = mangrove_plan(form, False).levels[0]
@@ -149,7 +149,7 @@ def mangrove_roots(form, placements, sample):
     if not form.prop_roots:
         # Black mangroves produce short aerating pegs from shallow cable roots.
         feet = np.concatenate((feet * 0.67, feet * 0.95, feet * 1.22))
-    meshes = Meshes()
+    meshes = MeshBuffers()
     for x, y, z, yaw, scale in placements:
         rotation = np.array(((np.cos(yaw), np.sin(yaw)), (-np.sin(yaw), np.cos(yaw))))
         tips = feet @ rotation * scale + [x, y]

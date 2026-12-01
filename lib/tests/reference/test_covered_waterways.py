@@ -19,10 +19,11 @@ from outshine.architecture.transport.road_bridge_networks import (
 )
 from outshine.architecture.transport.waterway_shore import draw_bank
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.channel_bank import CHANNEL_BANK, MOISTURE_HEIGHT_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.optics import BED_MATERIAL
-from outshine.world.mesh import Meshes, assemble
+from outshine.world.mesh import assemble
 from outshine.world.scene import ReferenceScene, support_height
 from shapely.geometry import LineString
 
@@ -48,7 +49,7 @@ class CoveredWaterwayTest(unittest.TestCase):
         toe = np.array([[0, 0, -1], [4, 0, -1]], dtype=float)
         crest = np.array([[0, 0, 0], [4, 2, 0]], dtype=float)
         ground = SimpleNamespace(heights=lambda xy: np.zeros(len(xy)))
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_bank(meshes, [(toe, crest)], reverse=False, ground=ground, depth=0.12)
         vertices, faces = map(np.asarray, meshes["ground"])
         triangles = vertices[faces]

@@ -4,10 +4,10 @@ from functools import cache
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.tube_topology import close_rings
-from outshine.world.mesh import Meshes
 
 REDWOOD_TAXON = "outshine:taxon:wcvp:378988"
 
@@ -114,7 +114,7 @@ def foliage_spray(origin, side, forward, length, width, lift):
 
 @cache
 def redwood_geometry(form, detailed, has_stem):
-    meshes = Meshes()
+    meshes = MeshBuffers()
     if has_stem:
         meshes.add(REDWOOD_BARK, *redwood_stem(form, False))
     rng = np.random.default_rng(2063 + 23 * form)

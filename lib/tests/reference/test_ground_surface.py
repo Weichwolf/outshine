@@ -6,6 +6,7 @@ from weakref import ref
 import numpy as np
 import shapely
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.aeolian_sand import (
     SAND_DETAIL,
     SAND_PROFILES,
@@ -69,7 +70,7 @@ from outshine.terrain.volcanic import (
 )
 from outshine.vegetation.woodland import woodland_surface
 from outshine.water.water_surface import WaterBody
-from outshine.world.mesh import Meshes, assemble, draw_bank_cover
+from outshine.world.mesh import assemble, draw_bank_cover
 from outshine.world.regional import REGIONAL_LAND, class_fields
 from outshine.world.scene import ReferenceScene, support_height
 from shapely.affinity import translate
@@ -455,7 +456,7 @@ class GroundSurfaceTest(unittest.TestCase):
             exterior=LineString([(0, 0), (0, 3)]),
             surface=SimpleNamespace(mesh=slope),
         )
-        scene = Meshes()
+        scene = MeshBuffers()
         scene.add("grass", slope.vertices + [10, 0, 6], slope.triangles)
         draw_bank_cover(
             scene, [bank], {"grass": box(0, 0, 2.5, 3), "meadow": box(3, 0, 4, 3)}

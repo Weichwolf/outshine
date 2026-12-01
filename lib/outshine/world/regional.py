@@ -22,6 +22,7 @@ from outshine.architecture.transport.bridges import (
     plan_water_crossings,
 )
 from outshine.architecture.transport.viaducts import elevated_outline
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.places.height import Elevation
 from outshine.places.sources import (
     acquire,
@@ -45,7 +46,7 @@ from outshine.terrain.land_cover import (
     cover_material,
     paint_cover,
 )
-from outshine.terrain.lattice import boundary_stations
+from outshine.terrain.lattice import boundary_stations, terrain_grid, terrain_height
 from outshine.vegetation.camelthorn import (
     CamelthornStand,
     camelthorn_stands,
@@ -65,7 +66,7 @@ from outshine.vegetation.woodland_sites import mature_stand
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import clipped_water
-from outshine.world.mesh import Meshes, shore_walls, terrain_grid, terrain_height
+from outshine.world.mesh import shore_walls
 from outshine.world.regional_detail import building_shells, metric_polygons
 
 
@@ -78,14 +79,14 @@ class RegionalTransport:
     crossings: list
     elevated: set
     water: shapely.Geometry
-    bridges: Meshes = field(default_factory=Meshes)
+    bridges: MeshBuffers = field(default_factory=MeshBuffers)
 
     def build_bridges(self, source, water_plan):
         if not self.crossings:
             return
         area = shapely.union_all([crossing.footprint for crossing in self.crossings])
         terrain = partial(bridge_ground_height, source, self.dem)
-        self.bridges = Meshes()
+        self.bridges = MeshBuffers()
         draw_water_crossings(
             self.bridges,
             self.crossings,
@@ -503,7 +504,7 @@ def tile_surface(
         retaining_height=retaining_height,
     )
     if detail or tile_water:
-        shore_parts = Meshes()
+        shore_parts = MeshBuffers()
         seam_band = local.boundary.buffer(SHORE_REACH_M, quad_segs=2)
         seam_band = seam_band.intersection(tile.difference(local))
         parts = partition_ground(

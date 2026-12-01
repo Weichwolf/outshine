@@ -4,17 +4,17 @@ from functools import cache
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.plants.yucca._rosettes import yucca_meshes
 from outshine.vegetation.plants.yucca.brevifolia import JOSHUA_TAXON, joshua_tree
 from outshine.vegetation.plants.yucca.schidigera import mojave_yucca
-from outshine.world.mesh import Meshes
 
 
 @cache
 def yucca_geometry(taxon, variant, mature, detailed):
     joshua = taxon == JOSHUA_TAXON
     rng = np.random.default_rng(0xDF29 + variant * 177 + 231 * mature + 127 * joshua)
-    meshes = Meshes()
+    meshes = MeshBuffers()
     if joshua:
         joshua_tree(meshes, rng, variant, mature, detailed)
     else:

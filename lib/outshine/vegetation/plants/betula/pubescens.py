@@ -5,11 +5,11 @@ from functools import cache
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.woodland_leaves import crown_sector_hulls
 from outshine.vegetation.woodland_shrubs import shrub_mesh
-from outshine.world.mesh import Meshes
 
 TAXON_ID = "outshine:taxon:wcvp:21636"
 MOUNTAIN_TAXON_ID = "outshine:taxon:wcvp:21659"
@@ -106,7 +106,7 @@ def birch_leaders(form, detailed):
 
 @cache
 def birch_geometry(form, detailed):
-    meshes = Meshes()
+    meshes = MeshBuffers()
     for plan, origin, rotation in birch_leaders(form, detailed):
         parts, _ = shrub_mesh(plan, BIRCH_BARK, BIRCH_LEAVES, 3 if detailed else 2)
         for name, (vertices, faces) in parts.items():
@@ -116,7 +116,7 @@ def birch_geometry(form, detailed):
 
 @cache
 def birch_crown(form):
-    meshes = Meshes()
+    meshes = MeshBuffers()
     template = birch_geometry(form, False)
     leaves = template[BIRCH_LEAVES][0]
     east, north = (leaves[:, :2] - leaves[:, :2].mean(axis=0)).T
