@@ -14,7 +14,11 @@ from outshine.vegetation.woodland_roots import (
 from outshine.world.scene import SceneView
 from shapely.geometry import LineString, Point, box
 
-from lib.tests.fixtures.vienna.walk_reference import plan_walk, walk_keyframes
+from lib.tests.fixtures.vienna.walk_reference import (
+    plan_walk,
+    walk_keyframes,
+    walk_samples,
+)
 
 
 def fixture(mesh):
@@ -105,6 +109,24 @@ class WalkReferenceTest(unittest.TestCase):
         self.assertEqual(reversed_frames[-1]["offset_east_north_m"], [1, 0])
         self.assertEqual(view["offset_east_north_m"], [1, 0])
         self.assertTrue(all(row["heading_deg"] == 90 for row in reversed_frames))
+
+    def test_walk_samples_keep_solved_station_order_and_pose(self):
+        world = fixture((strip(0, 7), [[0, 1, 2], [0, 2, 3]]))
+        view = {"id": "View", "offset_east_north_m": [1, 0], "heading_deg": 90}
+        config = {"eye_height_m": 1.7}
+        profile = {"station_offsets_m": [0, 3], "step_m": 0.6}
+        with patch(
+            "lib.tests.fixtures.vienna.walk_reference.prepare_view",
+            return_value=world,
+        ):
+            frames = list(walk_samples(view, config, profile, [5, 2, 5]))
+            with self.assertRaisesRegex(ValueError, "between 0 and 5"):
+                list(walk_samples(view, config, profile, [6]))
+        self.assertEqual([row["id"] for row in frames], ["View-Walk0002", "View-Walk0005"])
+        np.testing.assert_allclose(
+            [row["offset_east_north_m"] for row in frames], [[2.2, 0], [4, 0]]
+        )
+        self.assertTrue(all(row["heading_deg"] == 90 for row in frames))
 
     def test_inferred_stone_treads_stay_on_the_path_and_supply_the_walking_height(self):
         world = fixture((strip(0, 7), [[0, 1, 2], [0, 2, 3]]))

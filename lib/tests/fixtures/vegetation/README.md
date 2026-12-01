@@ -241,6 +241,11 @@ available pinned walk. The driver also renders the start if it differs from
 the origin camera. The route follows the solved path mesh and the keyframes
 reuse the same scene coordinates, inputs and camera orientation.
 
+For one pinned site or holdout, repeat `--vegetation-walk-sample N` to
+render only the selected stations in walking order. Station 0 is the
+first solved position. The walk profile's step sets the sample spacing.
+Use adjacent stations with `--paired` to inspect short changes.
+
 Doñana covers an interdune hollow, a sandy track and footpath, and spring
 inundation at El Rocío. Santa Rosa contrasts two forest views on an unpaved
 path in the dry season. Both walking profiles follow mapped footpaths at

@@ -106,3 +106,17 @@ def walk_keyframes(view, config, profile):
             "id": f"{view['id']}-Walk{suffix}",
             "offset_east_north_m": list(point),
         }
+
+
+def walk_samples(view, config, profile, stations):
+    """Replay specific solved stations in walking order."""
+    world = prepare_view(view, config)
+    eyes = plan_walk(world, config, profile).eyes
+    indices = sorted(set(stations))
+    if indices and (indices[0] < 0 or indices[-1] >= len(eyes)):
+        raise ValueError(f"{view['id']}: walk sample must be between 0 and {len(eyes) - 1}")
+    for index in indices:
+        yield view | {
+            "id": f"{view['id']}-Walk{index:04d}",
+            "offset_east_north_m": eyes[index, :2].tolist(),
+        }
