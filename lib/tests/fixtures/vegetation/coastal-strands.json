@@ -10,7 +10,7 @@
       "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/7d/Beach_Anse_Source_d%27Argent_aerial_La_Digue_Seychelles_%2839616965691%29.jpg",
       "sha256": "427bbb999134da4fa12634f72a7035bb28d8b88f4d138a7683b267ce86dcb251",
       "registration_rms_m": 5.52,
-      "interpretation": "Inferred corestone centres and dimensions from image geometry and mapped shore. Registration RMS describes coastal controls, not individual block error."
+      "interpretation": "Registered to the mapped shore. The RMS estimates the fit of coastal control points. The rooting zones are inferred from the visible plant fringe."
     },
     "la-digue-pocket": {
       "author": "dronepicr",
@@ -21,7 +21,7 @@
       "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/71/Anse_Source_d%27Argent_beach_aerial_La_Digue%2C_Seychellen_%2839587432402%29.jpg",
       "sha256": "48688c1392e87a26629a701a56dc9cc2e9cef288218fbe15a44d3618ac80b715",
       "registration_rms_m": 2.41,
-      "interpretation": "Inferred corestone centres and dimensions from image geometry and mapped shore. Registration RMS describes coastal controls, not individual block error."
+      "interpretation": "Registered to the mapped shore. The RMS estimates the fit of coastal control points. The rooting zones are inferred from the visible plant fringe."
     },
     "la-digue-south": {
       "author": "dronepicr",
@@ -32,7 +32,7 @@
       "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Anse_Source_d%27Argent_beach_aerial%2C_La_Digue_Seychelles_%2839616938791%29.jpg",
       "sha256": "a039c72e40cd89ef385c643b5844cedabce114c2dbb7a6b7e954e7b1929bee3b",
       "registration_rms_m": 3.95,
-      "interpretation": "Inferred corestone centres and dimensions from image geometry and mapped shore. The three southern shore blocks are fitted seaward of the mapped path within the approximate aerial reconstruction. Registration RMS describes coastal controls, not individual block error."
+      "interpretation": "Registered to the mapped shore. The RMS estimates the fit of coastal control points. The rooting zones are inferred from the visible plant fringe."
     }
   },
   "interpretation": "Woody strand extent traced from the 2017 photographs after shoreline registration. The ground footprint and individual rooted positions are inferred.",
