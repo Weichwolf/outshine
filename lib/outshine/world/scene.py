@@ -150,7 +150,13 @@ from outshine.terrain.woodland_floor import (
     woodland_floor_relief,
     woodland_relief_prior,
 )
-from outshine.vegetation import borneo_understory, cerrado, guinean_forest, paramo
+from outshine.vegetation import (
+    borneo_understory,
+    cerrado,
+    fynbos,
+    guinean_forest,
+    paramo,
+)
 from outshine.vegetation.afromontane_ferns import afromontane_ferns
 from outshine.vegetation.aquatic_plants import (
     REACH_M,
@@ -1095,6 +1101,7 @@ class ReferenceScene:
             else None
         )
         ground_centre = np.asarray(xy)
+        self.fynbos = fynbos.available(self.open_cover, ground_centre, fynbos.REACH_M)
         self.paramo_grassland = paramo.available(
             self.open_cover, ground_centre, paramo.GEOMETRY_REACH_M
         )
@@ -2394,6 +2401,8 @@ class ReferenceScene:
             exclude |= shapely.intersects_xy(self.recorded_tree_spacing, *xy.T)
         if self.maquis:
             exclude |= maquis_habitat(self.open_cover, xy) > 0
+        if self.fynbos:
+            exclude |= fynbos.habitat(self.open_cover, xy) > 0.45
         if self.cedar_glade_atlas is not None:
             exclude |= open_glade_mask(self.cedar_glade_atlas, self.source, xy)
         if self.open_cover is not None and self.open_cover.has_japanese_open_ground:
@@ -2729,6 +2738,8 @@ class ReferenceScene:
             exclusion |= self.lomas.contains(xy)
         if self.maquis:
             exclusion |= self.maquis_floor_exclusion(xy)
+        if self.fynbos:
+            exclusion |= fynbos.habitat(self.open_cover, xy) > 0.45
         if self.marsh is not None:
             exclusion |= shapely.intersects_xy(self.marsh.footprint, *xy.T)
         if self.glades_marsh:
@@ -2912,6 +2923,11 @@ class ReferenceScene:
             )
         if self.maquis:
             yield from maquis_batches(self.open_cover, self.local, self.eye[:2], seed)
+        if self.fynbos:
+            yield from fynbos.fynbos_batches(
+                self.open_cover, self.local, self.eye[:2], self.canopy_seed,
+                self.default_cover_exclusion,
+            )
         if self.dry_pan is not None and self.dry_pan.standing_dead:
             yield from camelthorn_batches(
                 self.stands.camelthorns,

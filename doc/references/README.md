@@ -521,11 +521,15 @@ Code, surface assets and training datasets follow separate decisions.
   [Bucht, 2021](https://commons.wikimedia.org/wiki/File:Deliverance_Cove_and_Castlepoint_lighthouse.jpg) ·
   [Strand, 2007](https://commons.wikimedia.org/wiki/File:Deliverance_Cove_beach,_Castlepoint.jpg)
 
-- **Sandstone fynbos at Platteklip Gorge**. SANParks documents the
-  growth forms of the Cape fynbos and the University of Cape Town describes
-  the exposed sandstone cliffs. The two dated trail photographs constrain
-  the visible proportions of shrub cover, bare bedding and stone treads.
+- **Cape Peninsula fynbos at Platteklip Gorge**. SANBI's National
+  Vegetation Map provides the potential footprints of peninsula sandstone,
+  granite and shale fynbos. WorldCover and mapped ground use constrain
+  inferred present-day growth. SANParks and SANBI describe the shrub and
+  restio growth forms. The trail photographs constrain visible proportions
+  of shrub cover, bare bedding and stone treads.
+  [SANBI map through Western Cape GIS](https://gis.westerncape.gov.za/server2/rest/services/SpatialDataWarehouse/Conservation/MapServer/20) ·
   [SANParks vegetation](https://www.sanparks.org/parks/table-mountain/explore/fauna-flora/vegetation) ·
+  [SANBI Kirstenbosch habitat descriptions](https://www.sanbi.org/gardens/kirstenboch/safety-on-the-mountain/nursery-ravine/kirstenbosch-natural-vegetation/) ·
   [University of Cape Town geology](https://science.uct.ac.za/department-geological-sciences/geology-cape-town-0)
 
 - **Granite and sand at Anse Source d’Argent**. The La Digue outcrops
