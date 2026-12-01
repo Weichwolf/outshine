@@ -320,15 +320,8 @@ from outshine.water.water_bed import (
     shallow_still_water_weight,
 )
 from outshine.water.waves import water_waves
-from outshine.weather.air_profile import aerosol_extinction
-from outshine.weather.cloud_profile import (
-    cloud_base_km,
-    cloud_profile,
-    observed_cloud_profile,
-)
 from outshine.weather.geomagnetic import GeomagneticActivity
-from outshine.weather.series import WeatherState
-from outshine.weather.visibility import ground_fog, precipitation_veil
+from outshine.weather.view import view_weather
 from outshine.world.celestial import celestial_bodies
 from outshine.world.dry_pan import mapped_dry_pan
 from outshine.world.mesh import assemble
@@ -904,10 +897,10 @@ class ReferenceScene:
         self.substrate_blends = {}
         self.gravel_blends = {}
         self.rocky_trail_blends = {}
-        self.weather = place.get("weather", config.get("weather", "clear"))
-        observed = place.get("observed_weather")
-        weather_state = WeatherState(**observed) if observed is not None else None
-        self.weather_state = weather_state
+        weather = view_weather(place, config, utc, xy)
+        self.weather = weather.preset
+        self.weather_state = weather.observed
+        weather_state = weather.observed
         self.water_waves = water_waves(
             self.detail_frame,
             utc.timestamp(),
@@ -918,17 +911,7 @@ class ReferenceScene:
             if weather_state is not None
             else None,
         )
-        self.aerosol_extinction = (
-            aerosol_extinction(self.weather)
-            if weather_state is None
-            else aerosol_extinction(
-                self.weather,
-                weather_state.aerosol_optical_depth_550,
-                weather_state.aerosol_elevation_m
-                if weather_state.aerosol_elevation_m is not None
-                else weather_state.elevation_m,
-            )
-        )
+        self.aerosol_extinction = weather.aerosol_extinction
         z, self.support = camera_support(
             anchor, place, config["eye_height_m"], self.local
         )
@@ -948,44 +931,9 @@ class ReferenceScene:
         )
         self.sun = self.celestial.sun.direction
         self.submerged = submerged_view(anchor, self.source, z, self.water_optics)
-        surface_weather = place.get("surface_weather", config.get("surface_weather"))
-        self.visibility_layers = []
-        self.ground_fog = None
-        if weather_state is None:
-            self.clouds = cloud_profile(
-                self.weather,
-                place["longitude"],
-                place["latitude"],
-                xy,
-                (utc - datetime.fromisoformat(config["utc"])).total_seconds(),
-                config["seed"],
-                surface_weather=surface_weather,
-            )
-            if self.weather == "overcast" and surface_weather is not None:
-                self.visibility_layers.append(self.clouds.veil_layer())
-        else:
-            self.clouds = observed_cloud_profile(
-                weather_state, place["longitude"], place["latitude"], xy, config["seed"]
-            )
-            layer = self.clouds.veil_layer()
-            if layer.extinction_per_km > 0:
-                self.visibility_layers.append(layer)
-            if weather_state.fog_extinction_per_km > 0:
-                self.ground_fog = ground_fog(
-                    weather_state.elevation_m,
-                    weather_state.fog_depth_m,
-                    weather_state.fog_extinction_per_km,
-                )
-                self.visibility_layers.append(self.ground_fog)
-            if weather_state.rain_mm_h > 0 or weather_state.snowfall_cm_h > 0:
-                self.visibility_layers.append(
-                    precipitation_veil(
-                        weather_state.elevation_m,
-                        cloud_base_km(**weather_state.surface_weather),
-                        weather_state.rain_mm_h,
-                        weather_state.snowfall_cm_h,
-                    )
-                )
+        self.clouds = weather.clouds
+        self.ground_fog = weather.ground_fog
+        self.visibility_layers = weather.layers
         self.solar_disk = solar_disk_transport(
             self.sun,
             self.celestial.sun.angular_radius_rad,
