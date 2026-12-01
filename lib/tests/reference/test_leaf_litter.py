@@ -12,6 +12,7 @@ from outshine.sources.tiles import covering_tiles
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.open_trails import TrailObservation
 from outshine.terrain.woodland_floor import (
+    conifer_floor_relief,
     trail_litter_weights,
     woodland_floor_relief,
     woodland_relief_prior,
@@ -199,6 +200,48 @@ class LeafLitterTest(unittest.TestCase):
         moved = SimpleNamespace(lon=origin[0], lat=origin[1], metres=source.metres)
         same_cells = woodland_relief_prior(atlas, moved, np.zeros(2))
         np.testing.assert_allclose(same_cells.sample(xy - shift), weights, atol=1e-6)
+
+    def test_conifer_relief_respects_open_and_wet_cells_in_both_climates(self):
+        source = SimpleNamespace(
+            lon=0.0, lat=0.0, metres=np.array([111319.49, 111132.0])
+        )
+
+        def land_cells(latitude, longitude):
+            north, east = np.broadcast_arrays(latitude, longitude)
+            stray_tree = (abs(north + 0.000125) < 1e-6) & (abs(east - 0.000125) < 1e-6)
+            cover = np.where((north > 0) | stray_tree, 10, np.where(east > 0, 90, 30))
+            return cover, np.where(east > 0, 2, 1)
+
+        atlas = SimpleNamespace(
+            land_cells=land_cells,
+            manifest={"ecoregions": {"1": ["Temperate conifer", 5], "2": ["Boreal", 6]}},
+        )
+        prior = woodland_relief_prior(atlas, source, np.zeros(2), conifers=True)
+        stations = [[-18, 18], [18, 18], [-18, -18], [24, -24]]
+        np.testing.assert_allclose(prior.sample(stations), [0.75, 0.65, 0.0, 0.0])
+        isolated = np.array([[0.000125, -0.000125]]) * source.metres
+        np.testing.assert_array_equal(prior.sample(isolated), [0.0])
+
+    def test_conifer_relief_spans_the_ground_material_boundary(self):
+        source = SimpleNamespace(
+            lon=29.4, lat=66.26, datum=0.0, metres=np.array([44941.0, 111511.0])
+        )
+        prior = SimpleNamespace(sample=lambda xy: np.full(len(xy), 0.65))
+        vertices = np.array([
+            [-12, -12, 0], [0, -12, 0], [12, -12, 0],
+            [-12, 12, 0], [0, 12, 0], [12, 12, 0],
+        ])
+        left = np.array([[0, 1, 4], [0, 4, 3]])
+        right = np.array([[1, 2, 5], [1, 5, 4]])
+        meshes = {"forest floor": (vertices, left), "ground": (vertices, right)}
+        refined = conifer_floor_relief(
+            meshes, source, np.zeros(2), 844, 1.7, 2083,
+            reserve=None, prior=prior, exclusion=None, ground=(vertices, np.vstack((left, right))),
+        )
+        seam = np.column_stack((np.zeros(31), np.linspace(-8, 8, 31)))
+        west, east = (indexed_surface_elevations(mesh)(seam) for mesh in refined.values())
+        np.testing.assert_allclose(west, east, atol=1e-7)
+        self.assertGreater(np.ptp(west), 0.06)
 
     def test_organic_relief_keeps_the_fitted_edge_and_is_fixed_during_a_walk(self):
         xy = np.array([[-32.0, 0], [32.0, 0], [32.0, 32], [-32.0, 32]])

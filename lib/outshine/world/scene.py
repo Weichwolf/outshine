@@ -167,8 +167,10 @@ from outshine.terrain.volcanic import (
     volcanic_weights,
 )
 from outshine.terrain.woodland_floor import (
+    CONIFER_RELIEF,
     MAX_ORGANIC_RISE_M,
     RELIEF_REACH_M,
+    conifer_floor_relief,
     trail_litter_weights,
     woodland_floor_relief,
     woodland_relief_prior,
@@ -653,6 +655,8 @@ class SceneView:
         )
         if not has_verge_rock:
             self.refine_woodland_floor(atlas, np.asarray(xy), altitude_m=altitude_m)
+            if altitude_m is not None:
+                self.refine_conifer_terrain(atlas, np.asarray(xy), altitude_m)
         self.stone_treads = trail_treads(
             self.local, np.asarray(xy), self.rocky_trails, self.canopy_seed,
         )
@@ -1083,6 +1087,31 @@ class SceneView:
             focal=self.focal if altitude_m is not None else None,
             altitude_m=altitude_m if altitude_m is not None else 0.0,
         )
+
+    def refine_conifer_terrain(self, atlas, centre, altitude_m):
+        if atlas is None or self.birch_atlas is not None or self.mangrove_atlas is not None:
+            return
+        reach = CONIFER_RELIEF.reach_m
+        prior = woodland_relief_prior(atlas, self.source, centre, reach_m=reach, conifers=True)
+        if prior is None:
+            return
+        materials = ("ground", "forest floor")
+        ground = planting_surface(self.local, centre, materials, reach=reach + 2)
+        if ground is None:
+            return
+        exclusion = shapely.union_all([
+            self.local.support.shore.protection.footprint, self.sand_area,
+            self.dry_pan.footprint if self.dry_pan is not None else None, self.serra_outcrop,
+        ])
+        maximum_rise = CONIFER_RELIEF.broad_m + CONIFER_RELIEF.narrow_m + MAX_ORGANIC_RISE_M
+        reserve, exclusion = relief_contacts(
+            self.local, centre, reach, materials, maximum_rise, exclusion=exclusion, ground=ground,
+        )
+        substrates = {name: self.local[name] for name in materials if name in self.local}
+        self.local.geometry.update(conifer_floor_relief(
+            substrates, self.source, centre, self.focal, altitude_m, self.canopy_seed,
+            reserve=reserve, prior=prior, exclusion=exclusion, ground=ground,
+        ))
 
     @property
     def fords(self):
