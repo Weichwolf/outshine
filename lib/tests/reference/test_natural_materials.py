@@ -213,9 +213,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         vertices = np.concatenate((lower, upper, floor))
         fall = wall_runoff_drop(vertices, faces)
         np.testing.assert_allclose(fall, [0, 0, 3, 4] * 2 + [RUNOFF_DROP_M] * 3)
-        np.testing.assert_array_equal(
-            fall, wall_runoff_drop(vertices + [9, -12, -7], faces)
-        )
+        np.testing.assert_array_equal(fall, wall_runoff_drop(vertices + [9, -12, -7], faces))
         texture = ground_detail(WALL_RUNOFF)[..., 0]
         self.assertGreater(texture[0].max(), 0.50)
         self.assertGreater(np.ptp(texture[0]), 0.40)
@@ -224,9 +222,7 @@ class NaturalMaterialsTest(unittest.TestCase):
     def test_shore_stone_cover_uses_solved_water_and_preserves_base_detail(self):
         body = SimpleNamespace(heights=lambda source, xy: np.full(len(xy), 7.0))
         shore = ShoreGrade(
-            (body,),
-            (LineString([(-20, 1), (20, 1)]),),
-            ShoreProtection(shapely.Polygon()),
+            (body,), (LineString([(-20, 1), (20, 1)]),), ShoreProtection(shapely.Polygon())
         )
         points = np.array(
             [(0, 1, 6.8), (0, 1, 7.1), (0, 1, 8.5), (0, 1, 10.5), (0, 12, 7.1)]
@@ -368,22 +364,14 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertGreater(np.ptp(cover[..., 2]) * detail_scale(CLAST_COVER)[2], 0.005)
 
     def test_scree_yields_to_mapped_coherent_lava(self):
-        source = SimpleNamespace(
-            lon=-113.56, lat=43.46, metres=np.array([80800.0, 111132.0])
-        )
+        source = SimpleNamespace(lon=-113.56, lat=43.46, metres=np.array([80800., 111132.]))
         atlas = SimpleNamespace(
             geology_forms={PAHOEHOE_FORM: (1,)},
             geology_cells=lambda lat, lon: (lat > source.lat).astype(int),
         )
         crust = coherent_lava_footprint(atlas, source, 50)
         scree = mapped_scree(
-            [
-                (
-                    "landcover",
-                    box(-30, -30, 30, 30),
-                    {"class": "rock", "subclass": "scree"},
-                )
-            ],
+            [("landcover", box(-30, -30, 30, 30), {"class": "rock", "subclass": "scree"})],
             crust=crust,
             source=source,
             seed=83,
@@ -400,9 +388,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertGreater((high - low) * height_m, 0.025)
         frame = DetailFrame.from_source(
             SimpleNamespace(
-                lon=-113.560958,
-                lat=43.457663,
-                datum=1787.0,
+                lon=-113.560958, lat=43.457663, datum=1787.0,
                 metres=np.array([80814.0, 111132.0]),
             )
         )
@@ -550,9 +536,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         xy = np.array(((-8, -3), (8, -3), (8, 3), (-8, 3)))
         vertices = np.c_[xy, xy @ [0.03, -0.01]]
         faces = np.array(((0, 1, 2), (0, 2, 3)))
-        source = SimpleNamespace(
-            lon=-76.3, lat=-13.9, metres=np.array([108000, 110000])
-        )
+        source = SimpleNamespace(lon=-76.3, lat=-13.9, metres=np.array([108000, 110000]))
         areas = {"road": 0.0, SALT_ROAD: 0.0}
         for material, points, indices, weights in mineral_road_draws(
             source, vertices, faces, road, sand, {SALT_ROAD: mineral}, 123
@@ -583,13 +567,10 @@ class NaturalMaterialsTest(unittest.TestCase):
                 for row in data["transportation"]["features"]
             ),
         )
-        profiles = {
-            tile: {10: SALT_ROAD, 20: SAND_ACCESS, 30: SALT_ROAD, 40: SALT_ROAD}
-        }
-        with patch(
-            "outshine.terrain.mineral_roads.decode_vector",
-            return_value={"transportation": {"features": features}},
-        ):
+        profiles = {tile: {10: SALT_ROAD, 20: SAND_ACCESS, 30: SALT_ROAD, 40: SALT_ROAD}}
+        with patch("outshine.terrain.mineral_roads.decode_vector", return_value={
+            "transportation": {"features": features}
+        }):
             mapped = mapped_mineral_roads(source, profiles)
         np.testing.assert_allclose(
             [mapped[name].area for name in (SALT_ROAD, SAND_ACCESS)], [36, 20.4]
@@ -613,11 +594,9 @@ class NaturalMaterialsTest(unittest.TestCase):
                 )
                 self.assertAlmostEqual(np.dot(along_bed / scale, gradient), 0.0)
                 depth = np.dot((world - origin) / scale, gradient)
-                warped = (
-                    depth
-                    + np.sin(depth * BEDDING_ANGULAR + bedding_phase(datum))
-                    @ BEDDING_AMPLITUDE_M
-                )
+                warped = depth + np.sin(
+                    depth * BEDDING_ANGULAR + bedding_phase(datum)
+                ) @ BEDDING_AMPLITUDE_M
                 fine, broad, _ = detail_scale(detail)
                 spans = np.array([fine, broad])
                 sampled.append(np.remainder(warped + datum % spans, spans))
