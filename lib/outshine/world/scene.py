@@ -168,6 +168,7 @@ from outshine.vegetation.eurasian_steppe import (
     track_turf_blend,
 )
 from outshine.vegetation.fallen_branches import fallen_branches
+from outshine.vegetation.floor_litter import broadleaf_litter
 from outshine.vegetation.florida_wetlands import (
     CYPRESS_FOREST,
     CYPRESS_SCRUB,
@@ -2425,6 +2426,11 @@ class ReferenceScene:
             )
         yield from summit_tufts(self.summit_sites, self.eye)
         if "forest floor" in self.local:
+            if self.open_cover is not None:
+                yield from broadleaf_litter(
+                    self.open_cover, self.local, self.woodland_floor,
+                    self.eye, self.canopy_seed,
+                )
             redwood = self.redwood_evidence if self.redwood_atlas is not None else None
             summit = self.summit_evidence if self.summit_atlas is not None else None
             birch = (

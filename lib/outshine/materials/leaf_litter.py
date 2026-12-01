@@ -6,6 +6,11 @@ from scipy.ndimage import gaussian_filter
 LEAF_LITTER_DETAIL = "leaf litter"
 WOODLAND_RELIEF = "woodland soil relief"
 WOODLAND_RELIEF_SPAN_M = 37.1
+FALLEN_LEAF_SURFACES = {
+    "dark fallen leaves": ((0.074, 0.043, 0.024), 0.91),
+    "brown fallen leaves": ((0.132, 0.076, 0.038), 0.86),
+    "tan fallen leaves": ((0.210, 0.142, 0.075), 0.79),
+}
 
 
 def woodland_relief_texels():

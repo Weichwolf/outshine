@@ -1,0 +1,160 @@
+"""Fit curled broadleaf litter to the solved woodland floor and trail shoulder."""
+
+from functools import cache
+
+import numpy as np
+import shapely
+
+from outshine.materials.leaf_litter import FALLEN_LEAF_SURFACES
+from outshine.terrain.ground_surface import (
+    TRAIL_LITTER_REACH_M,
+    indexed_surface_elevations,
+)
+from outshine.terrain.woodland_floor import (
+    TROPICAL_MOIST_BROADLEAF_BIOME,
+    trail_litter_weights,
+)
+from outshine.vegetation import Blade
+from outshine.vegetation.landscape_cover import smooth_ramp
+from outshine.vegetation.open_cover import mesh_footprint, planting_surface
+from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_sites
+from outshine.vegetation.woodland_prior import TREE_COVER
+
+LITTER_REACH_M = 15.0
+FULL_LITTER_REACH_M = 9.0
+MAX_LEAF_RADIUS_M = 0.105
+LEAF_FORMS = (
+    (0.48, 0.39, 0.51, 0.39, -0.17),
+    (0.38, 0.52, -0.36, 0.59, 0.31),
+    (0.62, 0.44, 0.24, -0.30, 0.22),
+    (0.53, 0.33, 0.80, 0.31, -0.37),
+)
+
+
+@cache
+def curled_leaf(form):
+    width, widest, bend, fold, twist = LEAF_FORMS[form]
+    blade = Blade(
+        length=1.0,
+        width=width,
+        widest=widest,
+        lobes=4,
+        lobe_depth=0.11,
+        base_fill=0.04,
+        bend=bend,
+        fold=fold,
+        twist=twist,
+        petiole=0,
+    ).mesh(4)
+    points = blade["vertices"]
+    points[:, 1] -= (points[:, 1].min() + points[:, 1].max()) / 2
+    points[:, 2] = 0.68 * (points[:, 2] - points[:, 2].min())
+    return points, blade["faces"]
+
+
+def broadleaf_litter(cover, surfaces, woodland, eye, seed):
+    """Generate near ground scatter over the fine-grained litter material."""
+    if woodland is None or woodland.is_empty:
+        return
+    centre = eye[:2]
+    reach = LITTER_REACH_M + MAX_LEAF_RADIUS_M
+    bounds = shapely.box(*(centre - reach), *(centre + reach))
+    lon, lat = cover.coordinates(np.array([centre - reach, centre + reach]))
+    moist_regions = [
+        int(key)
+        for key, value in cover.atlas.manifest["ecoregions"].items()
+        if int(value[1]) == TROPICAL_MOIST_BROADLEAF_BIOME
+    ]
+    if not moist_regions or not cover.atlas.contains_ecoregions(
+        (lon[0], lat[0], lon[1], lat[1]), moist_regions
+    ):
+        return
+    forest = woodland.intersection(bounds)
+    edge = surfaces.trail_litter_edges
+    ground_names = ("forest floor",)
+    domain = forest
+    if (
+        edge is not None
+        and (
+            tread := planting_surface(surfaces, centre, ("unpaved path",), reach=reach)
+        )
+        is not None
+    ):
+        path = mesh_footprint(tread)
+        forest = forest.difference(path)
+        shoulder = path.intersection(
+            edge.intersection(bounds).buffer(TRAIL_LITTER_REACH_M)
+        )
+        domain = forest.union(shoulder)
+        ground_names += ("unpaved path",)
+    if cover.exclusion is not None:
+        domain = domain.difference(cover.exclusion)
+    domain = domain.buffer(-MAX_LEAF_RADIUS_M)
+    ground = planting_surface(surfaces, centre, ground_names, reach=reach)
+    if domain.is_empty or ground is None:
+        return
+
+    source = cover.source
+    sample = indexed_surface_elevations(ground)
+    for xy, marks in tile_sites(
+        source,
+        centre,
+        LITTER_REACH_M,
+        seed ^ 0x1A72,
+        density=11,
+        cell_size=2,
+        footprint=domain,
+    ):
+        land, regions = cover.land_cells(xy, include_wood=True)
+        eligible = (land == TREE_COVER) & np.isin(regions, moist_regions)
+        if not eligible.any():
+            continue
+        xy, marks = xy[eligible], marks[eligible]
+        pockets = patch_density(source, xy, seed ^ 0xC692, scale=0.19)
+        density = np.clip((pockets - 0.21) * 1.32, 0, 1)
+        distance = np.linalg.norm(xy - centre, axis=1)
+        density *= 1 - smooth_ramp(distance, FULL_LITTER_REACH_M, LITTER_REACH_M)
+        if edge is not None:
+            on_trail = ~shapely.intersects_xy(forest, *xy.T)
+            density[on_trail] *= trail_litter_weights(edge, xy[on_trail], source, seed)
+        present = marks[:, 2] < density
+        yield from fitted_leaves(sample, xy[present], marks[present])
+
+
+def fitted_leaves(sample, xy, marks):
+    forms = (marks[:, 0] * len(LEAF_FORMS)).astype(int)
+    lengths = 0.052 + 0.138 * np.mod(marks[:, 0] * len(LEAF_FORMS), 1) ** 1.3
+    tones = np.searchsorted((0.39, 0.77), np.mod(marks[:, 1] * 21, 1))
+    for tone, name in enumerate(FALLEN_LEAF_SURFACES):
+        batches = []
+        for form in range(len(LEAF_FORMS)):
+            keep = (forms == form) & (tones == tone)
+            if not keep.any():
+                continue
+            template = curled_leaf(form)
+            anchors = np.column_stack((xy[keep], np.zeros(keep.sum())))
+            points, _ = scatter_mesh(
+                template, anchors, 2 * np.pi * marks[keep, 1], lengths[keep]
+            )
+            floor = sample(points[:, :2]).reshape(len(anchors), -1)
+            supported = np.isfinite(floor).all(axis=1)
+            if not supported.any():
+                continue
+            points = points.reshape(-1, len(template[0]), 3)[supported]
+            points[:, :, 2] += floor[supported] + 0.0015
+            offsets = len(template[0]) * np.arange(len(points))
+            triangles = template[1] + offsets[:, None, None]
+            batches.append((points.reshape(-1, 3), triangles.reshape(-1, 3)))
+        if batches:
+            vertices, faces = zip(*batches, strict=True)
+            offsets = np.cumsum([0, *map(len, vertices[:-1])])
+            yield (
+                name,
+                np.concatenate(vertices),
+                np.concatenate(
+                    [
+                        triangles + offset
+                        for triangles, offset in zip(faces, offsets, strict=True)
+                    ]
+                ),
+            )

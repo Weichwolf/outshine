@@ -135,6 +135,13 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Aufnahmezeitpunkt sind nicht dokumentiert.
   [Kakum National Park Canopy Walkway, Foto 92684300](https://www.komoot.com/highlight/7800816)
 
+- **Laubstreu im Tieflandregenwald von Danum**. Robin Haywards Feldfoto von
+  markierten Keimlingen zeigt einzelne gekrümmte Blätter zwischen dunkler,
+  zersetzter Streu und Zweigen. Die Aufnahme dient als Nahreferenz für die
+  aufliegenden Blätter, ihren Zerfallszustand und den Übergang zur feinen
+  Bodenschicht.
+  [Hayward, Dissertation, Kapitel 4](https://dspace.stir.ac.uk/bitstream/1893/34444/1/HaywardRobin_PhD.pdf#page=125)
+
 - **Savannen und Waldinseln in Los Fierros**. Die Feldbeschreibungen
   unterscheiden dichtes Cerradão, lockeres Campo Cerrado und saisonal
   überflutete Grasbestände. Fotos und Geländebeschreibungen dienen der
