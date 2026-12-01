@@ -112,6 +112,7 @@ from outshine.transport.bridgehead_fit import (
 )
 from outshine.transport.bridges import draw_water_crossings, plan_water_crossings, slab
 from outshine.transport.buried_rail import plan_buried_rails
+from outshine.transport.cable_stayed_bridges import draw_cable_stayed
 from outshine.transport.construction_closures import draw_construction_closures
 from outshine.transport.covered_waterways import (
     draw_covered_waterway,
@@ -2691,27 +2692,33 @@ def assemble(
         for deck in viaducts
         if isinstance(deck, Viaduct) and deck.stack_spacing == 0
     }
-    truss_space = shapely.union_all(
-        [deck.footprint for deck in viaducts if deck.steel_truss]
+    bearing_space = shapely.union_all(
+        [
+            *(deck.footprint for deck in viaducts if deck.steel_truss),
+            *(span for deck in viaducts for _, span in deck.stayed_spans),
+        ]
     )
     truss_water = shapely.union_all(
         [
             body.footprint
             for body in water_plan
-            if truss_space.intersects(body.footprint)
+            if bearing_space.intersects(body.footprint)
         ]
     )
-    truss_footing = bed_contact_height(source, water_plan, truss_space, bridge_height)
+    bridge_footing = bed_contact_height(
+        source, water_plan, bearing_space, bridge_height
+    )
     for original, viaduct in zip(original_viaducts, viaducts, strict=True):
+        lower = lower_decks.get(viaduct.footprint) if viaduct.stack_spacing else None
         draw_viaduct(
             meshes,
             viaduct,
             source.height,
             approaches,
             extent=extent,
-            lower=lower_decks.get(viaduct.footprint) if viaduct.stack_spacing else None,
+            lower=lower,
             water=truss_water,
-            footing=truss_footing,
+            footing=bridge_footing,
             ground_minimum=lambda area: station_ground().minimum(area),
             rail_landings=(
                 entry
@@ -2732,6 +2739,8 @@ def assemble(
         draw_suspension(
             meshes, viaduct, source, extent, carried_clearance(viaduct.tracks)
         )
+        if lower is not None and viaduct.stayed_spans:
+            draw_cable_stayed(meshes, viaduct, lower, extent, source, bridge_footing)
     for deck in meshes.road_bridges:
         draw_road_bridge(meshes, deck, grade, extent)
     if meshes.bridge_networks:

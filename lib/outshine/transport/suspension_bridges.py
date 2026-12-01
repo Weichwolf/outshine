@@ -8,6 +8,10 @@ import shapely
 
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.mesh_members import circular_sweep, rectangular_member
+from outshine.transport.cable_stayed_bridges import (
+    CableStayedDesign,
+    cable_stayed_design,
+)
 from outshine.transport.rail_parameters import MAXIMUM_RAIL_GRADE
 
 
@@ -54,6 +58,7 @@ class SuspensionDesign:
     paint_origin: tuple = ()
     connected_decks: tuple[tuple[int, int], ...] = ()
     lower_deck_layer: int | None = None
+    stayed_decks: tuple[tuple[int, CableStayedDesign], ...] = ()
 
 
 def suspension_designs_by_outline(records):
@@ -137,6 +142,11 @@ def suspension_designs_by_outline(records):
                 (deck["osm_way_id"] * 10 + 2, deck["outline_layer"]) for deck in linked
             ),
             int(source["tags"]["layer"]) if linked else None,
+            tuple(
+                (deck["osm_way_id"] * 10 + 2, cable_stayed_design(stays))
+                for deck in linked
+                if (stays := deck.get("cable_stays")) is not None
+            ),
         )
         if designs.setdefault(outline_id, design) != design:
             raise ValueError(

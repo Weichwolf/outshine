@@ -19,10 +19,8 @@ def steel_member(meshes, start, end, transverse, size):
     rectangular_member(meshes, start, end, transverse, size, size, "bridge metal")
 
 
-def draw_concrete_box_sides(meshes, upper, lower):
-    outline = shapely.orient_polygons(upper.footprint)
-    visible_sides = outline.boundary.intersection(upper.concrete_approach)
-    for side in shapely.get_parts(shapely.line_merge(visible_sides)):
+def draw_box_sides(meshes, upper, lower, edges, material):
+    for side in shapely.get_parts(shapely.line_merge(edges)):
         if side.geom_type != "LineString" or side.is_empty:
             continue
         xy = np.asarray(side.coords)
@@ -31,7 +29,7 @@ def draw_concrete_box_sides(meshes, upper, lower):
         a = np.arange(len(xy) - 1)
         b = a + len(xy)
         faces = np.column_stack((a, b, a + 1, a + 1, b, b + 1))
-        meshes.add("bridge deck", np.vstack((rim, sole)), faces.reshape(-1, 3))
+        meshes.add(material, np.vstack((rim, sole)), faces.reshape(-1, 3))
 
 
 def draw_open_truss(meshes, outline, span):

@@ -237,6 +237,7 @@ SURFACE_DETAIL = {
     "paving": "stone",
     "non-slip steel plate": "non-slip steel plate",
     "bridge deck": "concrete",
+    "bridge structural concrete": "concrete",
     "bridge limestone": "limestone ashlar",
     "balustrade limestone": "concrete",
     "retaining wall": "concrete",
