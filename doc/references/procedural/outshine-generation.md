@@ -66,6 +66,11 @@ Structural condition remains a separate input. The proposed field is
 and granularity with the infrastructure package through the shared PR workflow.
 [Interface review #2580](https://github.com/Weichwolf/outshine/pull/2580)
 
+Fit moss on a standing tree to the emitted triangles of the lower bole
+and root collar. Set its height range from the local soil contact. Embed
+each patch rim and leave irregular spaces of exposed bark. Use the same
+moss detail on nearby forest floor supports and preserve the walked tread.
+
 Derive conservative default coverage, size and seasonal ranges from climate,
 elevation and water regime. Refine them with regional ecoregions, geology and
 floras, then with local surveys, mapped land use and terrain or structure

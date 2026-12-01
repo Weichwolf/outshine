@@ -19,6 +19,7 @@ from outshine.vegetation.borneo_trees import (
     borneo_forms,
     borneo_plan,
 )
+from outshine.vegetation.bryophytes import BARK_MOSS, bole_moss
 from outshine.vegetation.guinean_forest import (
     GUINEAN_TREE,
     guinean_forms,
@@ -622,6 +623,11 @@ def tree_batches(
                     stem, scaffolds[scaffold], position, angle, scale, plan.radii(())[0]
                 )
             stems.add(f"{species} bark", *wood)
+            if species == nitida.SPECIES and sampler is not None and canopy[index]:
+                for colony in bole_moss(
+                    stem["rings"], root_domain, surface_height, distance, stem_seed
+                ):
+                    stems.add(BARK_MOSS, *colony)
             if species == GUINEAN_TREE and stem_seed % 10 < 3:
                 fraction = min(1.0, (ROOTED_STEM_REACH_M - distance) / CLIMBER_FADE_M)
                 detail = fraction**2 * (3 - 2 * fraction)

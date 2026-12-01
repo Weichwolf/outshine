@@ -128,7 +128,7 @@ from outshine.terrain.stone_cover import (
     wall_runoff_drop,
 )
 from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
-from outshine.vegetation.bryophytes import MOSS_MAT
+from outshine.vegetation.bryophytes import BARK_MOSS, MOSS_MAT
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
@@ -643,7 +643,7 @@ def upload(
     if (
         name in (
             BED_MATERIAL, MATTE_BED, OUTCROP_BED_MATERIAL, MOSS_MAT,
-            nitida.ROOT, *REEF_BED_MATERIALS,
+            BARK_MOSS, nitida.ROOT, *REEF_BED_MATERIALS,
         )
         or name in NATIVE_SOIL_ROADS
         or name in VOLCANIC_TRACK_BLENDS

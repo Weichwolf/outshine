@@ -85,7 +85,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_BASES,
     VOLCANIC_BLENDS,
 )
-from outshine.vegetation.bryophytes import MOSS_MAT
+from outshine.vegetation.bryophytes import BARK_MOSS, MOSS_MAT
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.plants.blechnum import loxense
 from outshine.vegetation.plants.cinnagrostis import intermedia
@@ -366,6 +366,7 @@ SURFACES = {
     "mojave footpath": ((0.272, 0.213, 0.151), 0.91),
     "forest floor": ((0.098, 0.073, 0.047), 0.91),
     MOSS_MAT: ((0.086, 0.142, 0.030), 0.91),
+    BARK_MOSS: ((0.105, 0.136, 0.026), 0.91),
     FINE_GRAVEL: ((0.254, 0.225, 0.181), 0.91),
     ROADSIDE_AGGREGATE: ((0.161, 0.122, 0.079), 0.92),
     "unpaved path": ((0.17, 0.135, 0.095), 0.89),

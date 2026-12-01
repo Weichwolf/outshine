@@ -107,7 +107,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_BASES,
     VOLCANIC_GRAVEL_DETAIL,
 )
-from outshine.vegetation.bryophytes import MOSS_MAT
+from outshine.vegetation.bryophytes import BARK_MOSS, MOSS_MAT
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
 from outshine.vegetation.plants.nothofagus import nitida
@@ -307,6 +307,7 @@ SURFACE_DETAIL = {
     STONE_COVER: STONE_COVER,
     CLAST_COVER: CLAST_COVER,
     MOSS_MAT: MOSS_MAT,
+    BARK_MOSS: MOSS_MAT,
     LAVA_BLOCK: "granodiorite",
     LIMESTONE_GLADES: LIMESTONE_GLADES,
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
