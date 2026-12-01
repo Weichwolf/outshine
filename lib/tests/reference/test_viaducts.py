@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.contracts import Mesh
-from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
 from outshine.transport.bridge_approaches import (
     BridgeApproach,
     GroundRoadArm,
@@ -48,6 +48,32 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_equal_width_stacked_roads_keep_asphalt_across_a_way_split(self):
+        outline = shapely.box(-30, -10, 30, 10)
+        wet = shapely.box(-8, -12, 8, 12)
+        axes = [(-24, -3), (0, 0), (24, -3)]
+        deck_tags = {"class": "bridge", "brunnel": "bridge", "layer": 1}
+        road_tags = {"class": "motorway", "brunnel": "bridge", "width": "7.5"}
+        features = [
+            ("transportation", outline, deck_tags),
+            ("water", wet, {}),
+            ("transportation", shapely.LineString(axes), road_tags | {"layer": 1}),
+            *(
+                ("transportation", shapely.LineString(pair), road_tags | {"layer": 2})
+                for pair in (axes[:2], axes[1:])
+            ),
+        ]
+        height = lambda xy: np.zeros(len(xy))
+        _, upper = local_viaducts(features, outline, height)
+        meshes = Meshes()
+        draw_viaduct(meshes, upper, height, extent=outline)
+        vertices, faces = map(np.asarray, meshes["road"])
+        built = shapely.union_all(shapely.polygons(vertices[faces, :2]))
+        expected = route_area(shapely.LineString(axes), 7.5).intersection(
+            shapely.box(-4, -10, 4, 10)
+        )
+        self.assertLess(expected.difference(built).area, 1e-6)
+
     def test_stacked_viaduct_markings_keep_their_level_and_dash_phase(self):
         outline = shapely.box(-20, -8, 20, 8)
         wet = shapely.box(-7, -12, 7, 12)

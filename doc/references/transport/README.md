@@ -44,6 +44,8 @@ through an unambiguous at-grade chain while width, lane count, surface and
 travel direction match. Project approach paint only on fitted bank pavement.
 On a shared bridge surface, join equal-width, equal-count sections before
 spacing dashes. Keep separators clear of overlapping merge and split arms.
+Join equal-width pavement axes before buffering so bends at OSM way splits
+keep a continuous asphalt surface.
 
 River piers on shared bridge surfaces bear against the solved slab underside
 and embed at least 3 m into the inferred bed, using the same geometric
