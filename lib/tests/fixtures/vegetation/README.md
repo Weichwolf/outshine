@@ -90,9 +90,10 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
 Platteklip Gorge compares sandstone bedding, low fynbos and the steep
 mapped footpath. It includes a seven-metre ascent from the upstream-facing
 station. Anse Source d’Argent compares a boulder-backed beach and a shallow
-coast. The above- and below-water pocket views share a horizontal station.
-The lower camera looks down at the inferred bed. The shore
-photographs provide daytime appearance evidence at unresolved tides.
+coast. The above- and below-water views at the shallow station share a
+horizontal position and the lower camera looks at the inferred bed. A
+separate offshore station frames the shore. The photographs provide
+daytime appearance evidence at unresolved tides.
 
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \

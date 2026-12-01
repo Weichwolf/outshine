@@ -3930,7 +3930,7 @@
       "longitude": 55.828869,
       "partition": "development",
       "capture": "development/anse-source.json",
-      "views": ["AnseSource-Headland", "AnseSource-RockPocket", "AnseSource-RockPocketBelow"],
+      "views": ["AnseSource-Headland", "AnseSource-RockPocket", "AnseSource-ShallowAbove", "AnseSource-RockPocketBelow"],
       "reference_photos": [
         {
           "date": "2025-12-13",
@@ -3963,7 +3963,7 @@
         "Compare the shoreline and bed appearance from the paired water-relative views. Check the minimum bed clearance below the lower camera."
       ],
       "evidence_gaps": [
-        "The 2025 image is pinned at 1280 px. Its geotag falls inside the mapped beach, so the headland camera is moved about 27 m seaward. The pocket pair is moved about 28 m offshore from the 2016 geotag to frame the shore. All bearings and tilts are inferred.",
+        "The 2025 image is pinned at 1280 px. Its geotag falls inside the mapped beach, so the headland camera is moved about 27 m seaward. The above-water shore comparison is moved about 28 m offshore from the 2016 geotag. The shallow pair shares the 2016 geotag. All bearings and tilts are inferred.",
         "The two dates have unresolved tides, optical water properties and bathymetry. The lower view is a provisional geometry and rendering check with no matched underwater photograph or evidence of individual aquatic plants."
       ]
     }

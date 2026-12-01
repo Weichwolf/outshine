@@ -30,12 +30,21 @@
       "water_eye_offset_m": 0.7
     },
     {
+      "id": "AnseSource-ShallowAbove",
+      "latitude": -4.372924,
+      "longitude": 55.828869,
+      "heading_deg": 29,
+      "pitch_deg": -3,
+      "vertical_fov_deg": 35,
+      "utc": "2016-12-24T07:02:00Z",
+      "water_eye_offset_m": 0.7
+    },
+    {
       "id": "AnseSource-RockPocketBelow",
       "latitude": -4.372924,
       "longitude": 55.828869,
-      "offset_east_north_m": [-24, -14],
-      "heading_deg": 35,
-      "pitch_deg": -38,
+      "heading_deg": 29,
+      "pitch_deg": -5,
       "vertical_fov_deg": 35,
       "utc": "2016-12-24T07:02:00Z",
       "water_eye_offset_m": -0.32
