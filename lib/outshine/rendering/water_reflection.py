@@ -19,8 +19,8 @@ class ReflectionPlane:
     offset: float
 
     @classmethod
-    def through(cls, eye_xy, height, gradient):
-        normal = np.array([-gradient[0], -gradient[1], 1.0])
+    def through(cls, eye_xy, height, gradient, *, facing=1):
+        normal = facing * np.array([-gradient[0], -gradient[1], 1.0])
         normal /= np.linalg.norm(normal)
         return cls(height, normal, -float(normal @ [*eye_xy, height]))
 
@@ -45,6 +45,14 @@ def reflection_axes(look, focal):
     return REFLECTION_WARP * np.array((right * focal / 1280, up * focal / 720))
 
 
+def reflection_range(world):
+    water = getattr(world, "submerged", None)
+    if water is None:
+        return REFLECTION_RANGE_M
+    extinction = max(min(water.optics.extinction), 1e-6)
+    return min(REFLECTION_RANGE_M, -np.log(0.02) / extinction)
+
+
 def fit_plane(world, body, xy, level):
     gradient = np.zeros(2)
     if getattr(body, "profile", None) is not None and len(xy) >= 3:
@@ -60,6 +68,20 @@ def fit_plane(world, body, xy, level):
 
 def reflection_planes(world):
     right, up = camera_axes(world.look)
+    if water := getattr(world, "submerged", None):
+        plane = ReflectionPlane.through(
+            world.eye[:2],
+            world.eye[2] + water.depth,
+            water.surface_slope,
+            facing=-1,
+        )
+        reach = reflection_range(world)
+        half_tangent = 360 / world.focal
+        cosine = -world.look @ plane.normal + half_tangent * (
+            abs(up @ plane.normal) + (1280 / 720) * abs(right @ plane.normal)
+        )
+        distance = world.eye @ plane.normal + plane.offset
+        return (plane,) if cosine * reach > distance else ()
     x, y = np.meshgrid(np.arange(-20, 20) + 0.5, np.arange(-11, 11) + 0.5)
     rays = world.look + (x.ravel()[:, None] * right + y.ravel()[:, None] * up) * (
         360 / world.focal / 11

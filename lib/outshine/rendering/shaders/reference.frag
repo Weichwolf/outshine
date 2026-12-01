@@ -316,31 +316,26 @@ float sunVisibility(vec3 position, vec3 normal) {
   return mix(regionalVisibility, localVisibility * outsideVisibility, localWeight);
 }
 
-vec3 reflectedEnvironment(vec3 ray, vec3 flatRay, float lunarVisibility, float unresolved) {
-  vec2 skyUV = archivedSkyUV(ray);
-  vec3 sky = mix(textureLod(waterSky, vec3(skyUV, 0.), 0.).rgb,
-                 textureLod(waterSky, vec3(skyUV, 1.), 0.).rgb, unresolved);
-  sky += moonReflectionRadiance * lunarVisibility *
-         smoothstep(moonReflectionEdge.x, moonReflectionEdge.y, dot(ray, moonDirection));
+vec3 reflectedSurface(vec3 ray, vec3 flatRay, vec3 fallback) {
   float distance = length(point.xy - eye.xy);
   if (reflectionCount == 0 || distance >= reflectionRange)
-    return sky;
+    return fallback;
   vec4 worldPoint = vec4(point,1.);
   vec2 signedError = vec2(dot(reflectionPlane0,worldPoint),dot(reflectionPlane1,worldPoint));
   vec2 error = abs(signedError);
   int layer = reflectionCount > 1 && error.y < error.x ? 1 : 0;
   if (error[layer] > reflectionTolerance)
-    return sky;
+    return fallback;
   vec3 normal = layer == 0 ? reflectionPlane0.xyz : reflectionPlane1.xyz;
   vec4 projection = viewProjection * vec4(point-2.*signedError[layer]*normal,1.);
   if (projection.w<=0.)
-    return sky;
+    return fallback;
   vec2 uv = .5 + .5*projection.xy/projection.w;
   vec3 offset = reflect(ray - flatRay, normal);
   uv += clamp(vec2(dot(offset, reflectionRight), dot(offset, reflectionUp)),
               -maxReflectionShift, maxReflectionShift);
   if (any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.))))
-    return sky;
+    return fallback;
   vec2 extent = vec2(textureSize(surfaceAuxiliaryMap,0));
   float height = extent.y / float(reflectionCount);
   float first = float(layer) * height;
@@ -355,7 +350,27 @@ vec3 reflectedEnvironment(vec3 ray, vec3 flatRay, float lunarVisibility, float u
   scene += .15 * texture(surfaceAuxiliaryMap,clamp(centre-vec2(0.,blur),lo,hi)/extent);
   float weight = (1.-smoothstep(.8*reflectionRange,reflectionRange,distance)) *
                  (1.-smoothstep(.75*reflectionTolerance,reflectionTolerance,error[layer]));
-  return weight*scene.rgb + sky * (1.-weight*scene.a);
+  return weight*scene.rgb + fallback * (1.-weight*scene.a);
+}
+
+vec3 reflectedEnvironment(vec3 ray, vec3 flatRay, float lunarVisibility, float unresolved) {
+  vec2 skyUV = archivedSkyUV(ray);
+  vec3 sky = mix(textureLod(waterSky, vec3(skyUV, 0.), 0.).rgb,
+                 textureLod(waterSky, vec3(skyUV, 1.), 0.).rgb, unresolved);
+  sky += moonReflectionRadiance * lunarVisibility *
+         smoothstep(moonReflectionEdge.x, moonReflectionEdge.y, dot(ray, moonDirection));
+  return reflectedSurface(ray, flatRay, sky);
+}
+
+vec3 underwaterSegment(vec3 light, float distance, float startDepth, float hitDepth) {
+  vec3 tau = waterExtinction * distance;
+  vec3 incident = exp(-waterDownwelling * hitDepth);
+  vec3 start = exp(-waterDownwelling * startDepth);
+  vec3 end = exp(-tau) * incident;
+  vec3 delta = abs(tau + waterDownwelling * (hitDepth - startDepth));
+  vec3 mean = mix(abs(start - end) / max(delta, vec3(1e-4)),
+                  sqrt(start * end), lessThan(delta, vec3(1e-4)));
+  return light * end + waterScatter * tau * mean;
 }
 
 float waterFresnel(float cosine, float iorRatio) {
@@ -633,7 +648,13 @@ void main(){
 #endif
   gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
   if (reflectionCapture) {
-    if (visibilityLayers[0].z > 0.) {
+    if (submergedView) {
+      float offset = reflectionClip.w - .5 * reflectionTolerance;
+      float depth = max(dot(point, reflectionClip.xyz) + offset, 0.);
+      float mirrorHeight = max(-dot(eye, reflectionClip.xyz) - offset, 0.);
+      float reflectedLength = length(point - eye) * depth / max(depth + mirrorHeight, 1e-5);
+      light = underwaterSegment(light, reflectedLength, 0., depth / abs(reflectionClip.z));
+    } else if (visibilityLayers[0].z > 0.) {
       vec3 ray = -view;
       float end = length(point - eye) * .001;
       float offset = reflectionClip.w - .5 * reflectionTolerance;
@@ -651,18 +672,13 @@ void main(){
       vec3 exitRay = refract(-view, n, waterIor);
       float reflection = waterFresnel(dot(n, view), 1. / waterIor);
       vec3 sky = mix(waterHorizon, waterZenith, clamp(exitRay.z / .7, 0., 1.));
-      light = mix(sky, waterScatter, reflection);
+      vec3 reflected = reflectedSurface(
+          reflect(-view, n), reflect(-view, geometricNormal), waterScatter);
+      light = mix(sky, reflected, reflection);
       hitDepth = 0.;
     } else
       light += solar * (waterCaustic(vec3(point.xy, hitDepth)) - 1.);
-    vec3 tau = waterExtinction * length(offset);
-    vec3 incident = exp(-waterDownwelling * hitDepth);
-    vec3 start = exp(-waterDownwelling * waterEyeDepth);
-    vec3 end = exp(-tau) * incident;
-    vec3 delta = abs(tau + waterDownwelling * (hitDepth - waterEyeDepth));
-    vec3 mean = mix(abs(start - end) / max(delta, vec3(1e-4)),
-                    sqrt(start * end), lessThan(delta, vec3(1e-4)));
-    light = light * end + waterScatter * tau * mean;
+    light = underwaterSegment(light, length(offset), waterEyeDepth, hitDepth);
     colour = vec4(linearOutput ? light : pow(filmic(exp2(cameraExposure) * max(light,vec3(0.))),vec3(1./2.2)),1.);
     return;
   }

@@ -14,6 +14,7 @@ from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
     REFLECTION_RANGE_M,
     reflection_axes,
+    reflection_range,
 )
 from outshine.rendering.water_transmission import MAX_WARP_UV, transmission_axes
 from outshine.water.optics import SKY_WINDOW_HORIZON, SKY_WINDOW_ZENITH, daylight
@@ -283,11 +284,50 @@ def shared_water_shaders(
     return body.outputs[0], emission.outputs[0]
 
 
-def apply_submerged_interface(material, world, light_scale=1.0):
+def submerged_reflection_colour(
+    tree, geometry, world, base, normal, incoming, capture, fallback, light_scale
+):
+    plane, image = capture
+    coordinates = tree.nodes.new("ShaderNodeTexCoord")
+    window = vector(tree, "MULTIPLY", coordinates.outputs["Window"], (1, -1, 1))
+    window = vector(tree, "ADD", window, (0, 1, 0))
+    ray = vector(tree, "REFLECT", incoming, normal)
+    flat = vector(tree, "REFLECT", incoming, base)
+    delta = vector(tree, "SUBTRACT", ray, flat)
+    texture = tree.nodes.new("ShaderNodeTexImage")
+    texture.image = image
+    texture.extension = "CLIP"
+    axes = reflection_axes(world.look, world.focal)
+    tree.links.new(warped_window(tree, window, delta, plane, axes), texture.inputs[0])
+    position = geometry.outputs["Position"]
+    signed = scalar(
+        tree,
+        "ADD",
+        vector(tree, "DOT_PRODUCT", position, tuple(plane.normal)),
+        plane.offset,
+    )
+    error = scalar(tree, "ABSOLUTE", signed, 0)
+    match = fade_out(tree, error, 0.75 * LEVEL_TOLERANCE_M, LEVEL_TOLERANCE_M)
+    xy = vector(tree, "MULTIPLY", position, (1, 1, 0))
+    distance = vector(tree, "DISTANCE", xy, (*world.eye[:2], 0))
+    reach = reflection_range(world)
+    coverage = scalar(
+        tree, "MULTIPLY", match, fade_out(tree, distance, 0.8 * reach, reach)
+    )
+    masked = scalar(tree, "MULTIPLY", texture.outputs["Alpha"], coverage)
+    scale = scalar(tree, "DIVIDE", coverage, light_scale)
+    reflected = vector(tree, "SCALE", texture.outputs["Color"], scale=scale)
+    background = vector(
+        tree, "SCALE", fallback, scale=scalar(tree, "SUBTRACT", 1, masked)
+    )
+    return vector(tree, "ADD", reflected, background)
+
+
+def apply_submerged_interface(material, world, light_scale=1.0, *, capture=None):
     tree = material.node_tree
     nodes, link = tree.nodes, tree.links.new
     geometry = nodes.new("ShaderNodeNewGeometry")
-    _, normal, _ = ripple_normal(tree, geometry, world)
+    base, normal, _ = ripple_normal(tree, geometry, world)
     ray = vector(tree, "SCALE", geometry.outputs["Incoming"], scale=-1)
     exit_ray = vector(tree, "REFRACT", ray, normal, scale=WATER_IOR)
     axes = nodes.new("ShaderNodeSeparateXYZ")
@@ -308,7 +348,24 @@ def apply_submerged_interface(material, world, light_scale=1.0):
     colour = nodes.new("ShaderNodeMixRGB")
     link(fresnel.outputs[0], colour.inputs[0])
     link(sky.outputs[0], colour.inputs[1])
-    colour.inputs[2].default_value = (*world.submerged.scatter_radiance(sun_up), 1)
+    scatter = world.submerged.scatter_radiance(sun_up)
+    if capture is None:
+        colour.inputs[2].default_value = (*scatter, 1)
+    else:
+        link(
+            submerged_reflection_colour(
+                tree,
+                geometry,
+                world,
+                base,
+                normal,
+                ray,
+                capture,
+                scatter,
+                light_scale,
+            ),
+            colour.inputs[2],
+        )
     emission = nodes.new("ShaderNodeEmission")
     emission.inputs["Strength"].default_value = light_scale
     link(colour.outputs[0], emission.inputs["Color"])

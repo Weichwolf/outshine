@@ -2658,7 +2658,10 @@ Implementierungswissen ersetzen.
 - **Medium · Water presentation.** Analytic and Gerstner waves as a baseline.
   World generation supplies level and geometry. Connected sea-level cells
   in the terrain tiles support an open-ocean continuation from mapped water.
+  Preisendorfer describes the underwater viewing window and total internal
+  reflection, which guide the submerged surface pass.
   [Water rendering methods](water/game-water-rendering.md) ·
+  [Hydrologic Optics, excerpt](water/1976-preisendorfer-water-surface-excerpt.pdf) ·
   [Mapterhorn elevation format](https://mapterhorn.com/data-access/)
 - **Future · NPCs.** Reynolds, GDC 1999. Goal selection, steering and
   locomotion complement navigation and physics.

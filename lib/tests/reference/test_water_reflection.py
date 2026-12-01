@@ -2,7 +2,12 @@ from types import SimpleNamespace
 from unittest import TestCase
 
 import numpy as np
-from outshine.rendering.water_reflection import ReflectionPlane, reflection_planes
+from outshine.rendering.water_reflection import (
+    ReflectionPlane,
+    reflection_planes,
+    reflection_range,
+)
+from outshine.water.optics import SubmergedView, WaterOptics
 from shapely import box
 
 
@@ -13,6 +18,23 @@ def flat_water(footprint, height):
 
 
 class WaterReflectionTests(TestCase):
+    def test_submerged_camera_reflects_the_wet_side_only_when_visible(self):
+        optics = WaterOptics((0.47, 0.145, 0.095), (0.24, 0.071, 0.051))
+        camera = SimpleNamespace(
+            eye=np.array([0.0, 0.0, -0.32]),
+            look=np.array([0.0, 1.0, 0.0]),
+            focal=707.0,
+            submerged=SubmergedView(0.32, optics, (0.0003, 0.0002)),
+        )
+        (plane,) = reflection_planes(camera)
+        self.assertLess(plane.normal[2], 0)
+        self.assertGreater(plane.normal @ camera.eye + plane.offset, 0)
+        reflected = (plane.mirror() @ [*camera.eye, 1])[:3]
+        self.assertLess(plane.normal @ reflected + plane.offset, 0)
+        self.assertAlmostEqual(reflection_range(camera), 41.17919, places=4)
+        camera.look = np.array([0.0, 0.4, -np.sqrt(0.84)])
+        self.assertEqual(reflection_planes(camera), ())
+
     def test_captures_the_two_levels_in_view_and_skips_water_behind(self):
         camera = SimpleNamespace(
             eye=np.array([0.0, 0.0, 4.0]),
