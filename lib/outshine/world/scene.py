@@ -1,7 +1,6 @@
 """Camera-driven world products shared by both reference renderers."""
 
 import math
-from dataclasses import replace
 from datetime import datetime
 from functools import cached_property, partial
 from weakref import ref
@@ -10,12 +9,6 @@ import numpy as np
 import shapely
 
 from outshine.architecture.buildings.facade import FacadeView
-from outshine.architecture.transport.bridge_approach import (
-    APPROACH_SEARCH,
-    bridge_approaches,
-)
-from outshine.architecture.transport.bridges import plan_water_crossings
-from outshine.architecture.transport.viaducts import local_viaducts
 from outshine.materials.aeolian_sand import (
     COASTAL_IRONSAND,
     ECOREGION_SAND,
@@ -69,10 +62,9 @@ from outshine.terrain.ground_surface import (
     dirt_road_weights,
     margin_weights,
 )
-from outshine.terrain.horizon import HORIZON_RANGE_M, terrain_horizon
+from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.terrain.horizon_cover import distant_cover
 from outshine.terrain.land_cover import MAQUIS_FLOORS, MAQUIS_SURFACES
-from outshine.terrain.lattice import terrain_grid
 from outshine.terrain.lava_blocks import basalt_bank_field, lava_block_field
 from outshine.terrain.limestone_glade import (
     GLADE_BLENDS,
@@ -170,7 +162,7 @@ from outshine.vegetation.atlas import DESERT_BIOME, VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.bryophytes import MAT_REACH_M, MOSS_MAT, woodland_mats
 from outshine.vegetation.camelthorn import camelthorn_batches
-from outshine.vegetation.canopy_survey import CanopySurvey, surveyed_regrowth
+from outshine.vegetation.canopy_survey import surveyed_regrowth
 from outshine.vegetation.cerrado_woody import cerrado_woody
 from outshine.vegetation.chenopod_shrubland import chenopod_shrubs
 from outshine.vegetation.craters_woodland import craters_woodland
@@ -310,8 +302,6 @@ from outshine.water.bed_outcrops import (
     outcrop_weights,
 )
 from outshine.water.caustics import sees_caustic_depth, water_caustics
-from outshine.water.coastal_survey import CoastalSurvey
-from outshine.water.connected_water import WATER_CONTROL_LAYERS, is_water_feature
 from outshine.water.optics import (
     BED_MATERIAL,
     SubmergedView,
@@ -319,7 +309,7 @@ from outshine.water.optics import (
     optics_profiles,
     water_contact,
 )
-from outshine.water.river_control import RiverControl, control_surfaces
+from outshine.water.river_control import control_surfaces
 from outshine.water.rock_bed import (
     ROCK_BED_MATERIAL,
     ROCK_REACH_M,
@@ -333,7 +323,6 @@ from outshine.water.water_bed import (
     nearshore_bed,
     shallow_still_water_weight,
 )
-from outshine.water.water_surface import water_bodies
 from outshine.water.waves import water_waves
 from outshine.weather.air_profile import aerosol_extinction
 from outshine.weather.cloud_profile import (
@@ -347,18 +336,14 @@ from outshine.weather.visibility import ground_fog, precipitation_veil
 from outshine.world.celestial import celestial_bodies
 from outshine.world.dry_pan import mapped_dry_pan
 from outshine.world.mesh import assemble
+from outshine.world.region_preparation import prepare_region
 from outshine.world.regional import (
     beyond_region,
-    bridgehead_sources,
     regional_marsh_features,
     regional_meshes,
-    regional_sources,
     regional_stands,
-    regional_transport,
     skyline_meshes,
-    skyline_sources,
     stand_sources,
-    tile_rect,
     view_sector,
 )
 from outshine.world.road_terrain import dem_longitude
@@ -368,7 +353,6 @@ from outshine.world.sand_deposits import (
     sand_deposit,
     sand_margin,
 )
-from outshine.world.sources import LocalScene
 
 SUPPORT_MATERIALS = {
     "ground": ("ground", "forest floor", "grass"),
@@ -471,81 +455,11 @@ def track_draw_mesh(vertices, triangles):
     return visible, indices.reshape(triangles.shape)
 
 
-def local_bridge_approaches(source, spans, domain, region):
-    if not spans:
-        return []
-    features = []
-    for receipt in region:
-        if receipt["kind"] != "vector":
-            continue
-        nw, se = tile_rect(source, receipt["tile"])
-        tile = shapely.box(*np.minimum(nw, se), *np.maximum(nw, se))
-        if tile.intersects(domain):
-            features.extend(
-                (name, geom, tags)
-                for name, geom, tags in source.metric_features(
-                    receipt, ("transportation", "water")
-                )
-                if geom.intersects(domain)
-            )
-    water = shapely.union_all(
-        [shapely.make_valid(geom) for name, geom, _ in features if name == "water"]
-    )
-    return bridge_approaches(spans, features, source.covered_height, water)
-
-
-def reference_water(source, transport, domain, radius, controls):
-    receipts = {
-        row["url"]: row
-        for row in [*source.receipts, *transport.receipts]
-        if row["kind"] == "vector"
-    }
-
-    def features():
-        for url, row in receipts.items():
-            nw, se = tile_rect(source, row["tile"])
-            bounds = shapely.box(*np.minimum(nw, se), *np.maximum(nw, se))
-            for name, shape, tags in source.metric_features(
-                row,
-                ("water", "waterway", *WATER_CONTROL_LAYERS),
-                transport.nearby.get(url),
-                select=is_water_feature,
-            ):
-                yield name, shapely.make_valid(shape).intersection(bounds), tags
-
-    # A land-surface mosaic can contain flattened water from a different epoch.
-    local_dem = source.elevation(source.receipts, for_water_level=True)
-    regional_dem = source.elevation(
-        [*source.receipts, *transport.receipts], for_water_level=True
-    )
-
-    def height(dem, points, *, allow_missing=False):
-        lon, lat = (points / source.metres + [source.lon, source.lat]).T
-        values, _ = dem.sample_with_zoom(
-            lat, dem_longitude(lon), allow_missing=allow_missing
-        )
-        return values - source.datum
-
-    samples = terrain_grid(source, radius)[0][:, :2]
-    return tuple(
-        water_bodies(
-            features(),
-            domain,
-            samples,
-            lambda points: height(local_dem, points),
-            lambda points: height(regional_dem, points, allow_missing=True),
-            source=source,
-            controls=tuple(RiverControl.from_recipe(control) for control in controls),
-        )
-    )
-
-
 class ReferenceScene:
     gravel_trails = ()
     rocky_trails = ()
 
     def __init__(self, place, config):
-        cache = config["source_cache"]
         self.utc = datetime.fromisoformat(place.get("utc", config["utc"]))
         activity = place.get("geomagnetic_activity", config.get("geomagnetic_activity"))
         self.geomagnetic_activity = (
@@ -556,180 +470,27 @@ class ReferenceScene:
             raise ValueError("camera exposure requires finite compensation in stops")
         lights = (Spotlight(**values) for values in config.get("spotlights", ()))
         self.spotlights = tuple(light for light in lights if light.intensity_cd > 0)
-        pins = config.get("source_pins")
-        self.source = LocalScene(
-            place,
-            config["source_snapshot"],
-            cache,
-            250,
-            pins=pins,
-            detail_tiles=config.get("terrain_detail_tiles", ()),
-            detail_provider=config.get("terrain_detail_provider", "mapterhorn"),
-            detail_raster=config.get("terrain_detail_raster"),
-            rail_designs=config.get("rail_designs", ()),
-            indoor_routes=config.get("indoor_routes", ()),
-            buried_rails=config.get("buried_rails", ()),
-            suspension_designs=config.get("suspension_designs", ()),
-            transport_attributes=config.get("transport_attributes", ()),
-            water_bridge_profiles=config.get("water_bridge_profiles", ()),
-            masonry_vaults=config.get("masonry_vaults", ()),
-            dry_intermittent_ids=place.get(
-                "dry_intermittent_ids", config.get("dry_intermittent_ids", ())
-            ),
-        )
-        self.canopy_survey = None
-        if (canopy := config.get("canopy_surface_raster")) is not None:
-            terrain = config.get("terrain_detail_raster")
-            if terrain is None or (
-                canopy["vertical_datum"] != terrain["elevation"]["vertical_datum"]
-            ):
-                raise ValueError(
-                    "canopy and terrain observations require the same vertical datum"
-                )
-            self.canopy_survey = CanopySurvey(
-                self.source.terrain_detail.elevation, canopy, cache, pins=pins
-            )
-        domain = shapely.box(-250, -250, 250, 250)
-        self.viaducts = local_viaducts(
-            self.source.features,
-            domain,
-            self.source.covered_height,
-            lower_context=lambda: self.source.road_bridge_context[1],
-            suspension_designs=self.source.suspension_designs,
-            datum=self.source.datum,
-            project=self.source.metric,
-            rail_courses=lambda: self.source.viaduct_rail_courses,
-            water_bridge_profiles=self.source.water_bridge_profiles,
-            truss_context=lambda: self.source.viaduct_context,
-        )
-        water = shapely.union_all(
-            [
-                shapely.make_valid(geom)
-                for name, geom, _ in self.source.features
-                if name == "water"
-            ]
-        )
-        crossings = list(
-            plan_water_crossings(
-                self.source.features,
-                domain,
-                water,
-                self.source.covered_height,
-                profiles=self.source.water_bridge_profiles,
-                tram_context=lambda: self.source.tram_bridge_context,
-            )
-        )
-        spans = [
-            *((deck.footprint, deck) for deck in self.viaducts if deck.carriageways),
-            *((crossing.footprint, crossing.span) for crossing in crossings),
-        ]
         self.fov = place.get("vertical_fov_deg", config["vertical_fov_deg"])
         self.focal = 360 / math.tan(math.radians(self.fov) / 2)
         self.canopy_seed = config["seed"]
-        self.bridgeheads = partial(
-            bridgehead_sources,
-            self.source,
-            snapshot=config["source_snapshot"],
-            cache=cache,
-            pins=pins,
-        )
-        transport_domain = shapely.union_all(
-            [
-                shapely.Point(end).buffer(APPROACH_SEARCH)
-                for _, span in spans
-                for end in (span.origin, span.origin + span.length * span.direction)
-            ]
-        )
-        region = regional_sources(
-            self.source,
-            place,
-            config["source_snapshot"],
-            cache,
-            self.fov,
-            transport_domain=transport_domain,
-            pins=pins,
-        )
-        self.far, self.faces, receipts = terrain_horizon(
-            self.source, cache, 250, pins=pins
-        )
-        self.terrain_cover_sources = (
-            self.source,
-            place,
-            config["source_snapshot"],
-            self.focal,
-            cache,
-            pins,
-        )
-        self.skyline = skyline_sources(
-            self.source,
-            place,
-            config["source_snapshot"],
-            cache,
-            self.focal,
-            region,
-            pins,
-        )
-        self._base_receipts = (
-            *self.source.detail_receipts,
-            *((self.canopy_survey.receipt,) if self.canopy_survey is not None else ()),
-            *receipts,
-            *region,
-            *self.skyline,
-        )
-        if pins is not None:
-            for row in (*self.source.receipts, *self._base_receipts):
-                url = row["url"]
-                if url not in pins or pins[url] != row.get("sha256"):
-                    raise ValueError(f"Unpinned or changed reference source: {url}")
-        approaches = local_bridge_approaches(
-            self.source, spans, transport_domain, region
-        )
-        self.transport = regional_transport(
-            self.source,
-            region,
-            self.focal,
-            250,
-            viaducts=self.viaducts,
-            local_crossings=crossings,
-            local_approaches=approaches,
-            connect_bridgeheads=self.bridgeheads,
-        )
-        gravel_observations = config.get("gravel_trail_observations", ())
-        rocky_observations = config.get("rocky_trail_observations", ())
-        if gravel_observations or rocky_observations:
-            route_features = [
-                (geom, tags)
-                for layer, geom, tags in self.source.features
-                if layer == "transportation"
-            ]
-            self.gravel_trails = observed_trail_finishes(
-                self.source, route_features, gravel_observations
-            )
-            self.rocky_trails = observed_trail_finishes(
-                self.source, route_features, rocky_observations, native_only=True
-            )
-        self.water_plan = reference_water(
-            self.source, self.transport, domain, 250, config.get("water_controls", ())
-        )
-        self.coastal_survey = None
-        if survey_id := place.get("coastal_survey"):
-            self.coastal_survey = CoastalSurvey(
-                self.source, config["coastal_surveys"][survey_id], cache
-            )
-            key = self.coastal_survey.key
-            if not any(
-                (body.water_class, body.source_id) == key for body in self.water_plan
-            ):
-                raise ValueError(
-                    f"missing mapped water body for coastal survey {survey_id}"
-                )
-            self.water_plan = tuple(
-                replace(body, level=self.coastal_survey.level_m - self.source.datum)
-                if (body.water_class, body.source_id) == key
-                else body
-                for body in self.water_plan
-            )
-        self.transport.build_bridges(self.source, self.water_plan)
+        region = prepare_region(place, config, self.fov, self.focal)
+        self.source = region.source
+        domain = region.domain
+        self.viaducts = region.viaducts
+        approaches = region.approaches
+        crossings = region.crossings
+        self.canopy_survey = region.canopy_survey
+        self.bridgeheads = region.bridgeheads
+        self.far = region.far
+        self.faces = region.faces
+        self.skyline = region.skyline
+        self.terrain_cover_sources = region.terrain_cover_sources
+        self._base_receipts = region.base_receipts
+        self.transport = region.transport
+        self.gravel_trails = region.gravel_trails
+        self.rocky_trails = region.rocky_trails
+        self.water_plan = region.water_plan
+        self.coastal_survey = region.coastal_survey
         xy = place.get("offset_east_north_m", (0.0, 0.0))
         contact = water_contact(self.source, self.water_plan, xy)
         water_offset = place.get("water_eye_offset_m")
