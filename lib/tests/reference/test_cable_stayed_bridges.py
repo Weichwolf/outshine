@@ -5,11 +5,36 @@ import numpy as np
 import shapely
 from outshine.transport.cable_stayed_bridges import (
     cable_stayed_design,
+    concrete_start_approach,
     draw_cable_stayed,
 )
 
 
 class CableStayedBridgeTest(unittest.TestCase):
+    def test_axis_only_approach_requires_both_mapped_carriageways(self):
+        design = cable_stayed_design(
+            {
+                "axis_lon_lat": [[0, 0], [0.75, 0]],
+                "spans_m": [160, 430, 160],
+                "tower_top_elevation_m": 150,
+                "tower_width_m": 5.4,
+                "deck_width_m": 32.83,
+                "deck_panel_m": 8.7,
+                "stay_radius_m": 0.12,
+                "stay_count": 176,
+                "start_approach_m": 70,
+            }
+        )
+        width = design.deck_width / 2
+        outline = shapely.box(0, -width, 750, width)
+        roads = [shapely.LineString([(-75, y), (45, y)]) for y in (-8, 8)]
+        metric = lambda lon, lat: 1000 * np.column_stack((lon, lat))
+        self.assertIsNone(concrete_start_approach(design, outline, metric, roads[:1]))
+        area, _ = concrete_start_approach(design, outline, metric, roads)
+        self.assertEqual(area.area, 70 * design.deck_width)
+        self.assertAlmostEqual(area.intersection(outline).length, design.deck_width)
+        self.assertTrue(area.covers(shapely.Point(-70, 8)))
+
     def test_fans_join_the_two_towers_to_both_sides_of_the_deck(self):
         design = cable_stayed_design(
             {

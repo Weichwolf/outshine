@@ -9,7 +9,7 @@ import shapely
 
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.mesh_members import circular_sweep, rectangular_member
-from outshine.transport.bridge_truss import draw_box_sides
+from outshine.transport.bridge_truss import draw_box_sides, longitudinal_edges
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,6 +22,7 @@ class CableStayedDesign:
     panel_length: float
     stay_radius: float
     stays_per_fan: int
+    start_approach: float = 0.0
 
 
 def cable_stayed_design(record):
@@ -38,6 +39,7 @@ def cable_stayed_design(record):
         )
     )
     stays = record["stay_count"]
+    approach = float(record.get("start_approach_m", 0.0))
     if (
         axis.shape != (2, 2)
         or not np.isfinite(axis).all()
@@ -46,7 +48,7 @@ def cable_stayed_design(record):
         or spans.shape != (3,)
         or not np.isfinite(spans).all()
         or not np.isfinite(
-            [tower_top, tower_width, deck_width, panel_length, stay_radius]
+            [tower_top, tower_width, deck_width, panel_length, stay_radius, approach]
         ).all()
         or min(tower_width, deck_width, panel_length, stay_radius) <= 0
         or spans.min() < 4 * tower_width
@@ -54,6 +56,7 @@ def cable_stayed_design(record):
         or type(stays) is not int
         or stays < 8
         or stays % 8
+        or not 0 <= approach <= spans[0]
     ):
         raise ValueError(
             "Cable-stayed deck needs an axis, three spans and equal stay fans"
@@ -67,7 +70,42 @@ def cable_stayed_design(record):
         panel_length,
         stay_radius,
         stays // 8,
+        approach,
     )
+
+
+def concrete_start_approach(design, span, project, roads):
+    length = design.start_approach
+    if not length or project is None:
+        return None
+    ends = project(*np.asarray(design.axis).T)
+    travel = ends[1] - ends[0]
+    run = np.linalg.norm(travel)
+    if not np.isfinite(run) or run <= 0:
+        return None
+    along = travel / run
+    cap = [
+        np.array([a, b])
+        for ring in shapely.get_rings(span)
+        for a, b in pairwise(np.asarray(ring.coords))
+        if max(abs((a - ends[0]) @ along), abs((b - ends[0]) @ along)) < 0.8
+        and np.linalg.norm(b - a) >= 0.8 * design.deck_width
+    ]
+    if len(cap) != 1:
+        return None
+    edge = cap[0]
+    base = shapely.Polygon(np.vstack((edge, edge[::-1] - length * along)))
+    through = []
+    for course in shapely.get_parts(shapely.line_merge(shapely.MultiLineString(roads))):
+        part = course.intersection(base)
+        if part.geom_type != "LineString" or part.length < 0.95 * length:
+            continue
+        stations = (shapely.get_coordinates(part) - ends[0]) @ along
+        if stations.max() >= -0.8 and stations.min() <= 0.8 - length:
+            through.append(part)
+    if len(through) != 2 or through[0].distance(through[1]) < 0.2 * design.deck_width:
+        return None
+    return base, run
 
 
 def _tower(meshes, upper, lower, feet, along, across, design, top, bearing):
@@ -193,15 +231,7 @@ def draw_cable_stayed(meshes, upper, lower, extent, source, bearing):
             + np.array([-reach, -reach, reach, reach])[:, None] * across
         )
         rim = shapely.orient_polygons(upper.footprint).boundary.intersection(span)
-        sides = shapely.MultiLineString(
-            [
-                (start, end)
-                for part in shapely.get_parts(rim)
-                if part.geom_type == "LineString"
-                for start, end in pairwise(np.asarray(part.coords))
-                if abs((end - start) @ along) >= 0.8 * np.linalg.norm(end - start)
-            ]
-        )
+        sides = longitudinal_edges(rim, along)
         draw_box_sides(
             target, upper, lower, sides.intersection(main_area), "painted bridge steel"
         )

@@ -286,9 +286,21 @@ main span scale to the 753.69 m outline, excluding the 70 m Lantau approach.
 Two concrete towers carry 176 stays in paired fans. The main span uses steel
 webs between the concrete slabs, and the side spans use concrete box walls.
 Member sizes, tower cap datum, stay stations and founding elevations are
-inferred. The documented lane cross-section, the central air gap and the
-landing toward Lantau still require a fit.
+inferred. The documented lane cross-section and the central air gap still
+require a fit.
 [Highways Department factsheet](https://www.hyd.gov.hk/en/information_corner/hyd_factsheets/doc/e_Kap_Shui_Mun_Bridge.pdf)
+
+At 22.34221916° N, 114.05250013° E, use a 190 m render radius with the
+same source receipts for the 70 m concrete Lantau approach. Fit its upper
+box to the two mapped motorway axes and retain the two tracks below it.
+Carry the original single-lane operating-road width through its explicit
+source join and keep the road private. The second operating road enters a
+different tunnel directly from the main span. The approach ends at the
+mapped transitions to layer 4 and tunnel ways. The current deck height
+requires a separate grade fit before a connection to the mapped bores can
+be accepted.
+[Lower road outside the approach](https://www.openstreetmap.org/way/226854604/history/24) ·
+[Lower road over the approach](https://www.openstreetmap.org/way/1466757759/history/5)
 
 Pass `transport_attributes` from the same fixture to retain the 1,432 mm
 gauge and the single-lane private service roads. The Tsing Yi context pins
