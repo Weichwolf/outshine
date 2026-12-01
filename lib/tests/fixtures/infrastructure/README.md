@@ -126,12 +126,14 @@ stone sections and approach elevations are recipe choices.
 [Central Park Conservancy](https://www.centralparknyc.org/locations/glade-arch) ·
 [Greensward Foundation and Municipal Archives drawings](https://www.echonyc.com/~parks/books/bridges21.html)
 
-Grade the upper walking strip independently of the lower vault. With the
-two terrain edges fixed, the maximum tested crossfall on the central 21.02 m
-of the 1.80 m strip falls from 5.94% to 2.00%. This region starts 4 m in
-from each abutment in the deck frame. Check every intersecting roof facet.
-The adjoining ground retains its steeper crossfall, so continuous
-step-free access remains open.
+The Conservancy documents the plaza above the arch. Keep its width and fit
+the 1.80 m walking strip together with both mapped approaches. Each fitted
+ground patch reaches 7.20 m beyond the deck in its frame. Every intersecting
+walking facet over 36.28 m of the course meets the recipe bounds of 8.00%
+longitudinal grade and 2.00% crossfall. This region includes the full deck
+and 3.60 m of each ground patch measured in the deck frame. The outer parts
+of both patches blend back to the native crossfall. The lower vault and ramps
+retain their geometry.
 
 [`chicago-union-levels.json`](chicago-union-levels.json) supplements
 `na-chicago-union-2` with original OSM way revisions and shared nodes. The

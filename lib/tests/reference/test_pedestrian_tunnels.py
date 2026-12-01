@@ -130,23 +130,26 @@ class PedestrianTunnelTest(unittest.TestCase):
         self.assertIsNotNone(vault)
         self.assertFalse(stone_crossing.stairs)
         plaza = (vault.roof.vertices, vault.roof.triangles)
-        points, faces = plaza
-        route = stone_crossing.bridge.upper.buffer(0.9, cap_style="flat")
-        interior = np.all(abs(points[faces, 0]) <= 14 - 3.6, axis=1)
-        walking = (
-            shapely.area(
-                shapely.intersection(shapely.polygons(points[faces, :2]), route)
+        self.assertEqual(len(vault.landings), 2)
+        route = shapely.box(-16.0, -0.9, 16.0, 0.9)
+        for surface in (vault.roof, *(landing.mesh for landing in vault.landings)):
+            points, faces = surface.vertices, surface.triangles
+            walking = (
+                shapely.area(
+                    shapely.intersection(shapely.polygons(points[faces, :2]), route)
+                )
+                > 1e-8
             )
-            > 1e-8
-        )
-        self.assertTrue((interior & walking).any())
-        grades = _face_gradients(points[:, :2], faces[interior & walking], points[:, 2])
-        self.assertLessEqual(abs(grades[:, 1]).max(), LANDING_CROSSFALL + 1e-7)
+            self.assertTrue(walking.any())
+            slopes = _face_gradients(points[:, :2], faces[walking], points[:, 2])
+            self.assertLessEqual(abs(slopes[:, 1]).max(), LANDING_CROSSFALL + 1e-7)
         for side in (-1, 1):
             for y in (-6.2, -2.0, 1.75, 6.2):
                 indoor = support_height(plaza, (side * (14 - 0.0001), y))
                 lawn = support_height(stone_world["ground"], (side * (14 + 0.0001), y))
-                self.assertEqual((len(indoor), len(lawn)), (1, 1))
+                self.assertTrue(len(indoor) and len(lawn))
+                np.testing.assert_allclose(indoor, indoor[0], atol=1e-7)
+                np.testing.assert_allclose(lawn, lawn[0], atol=1e-7)
                 self.assertAlmostEqual(indoor[0], lawn[0], places=5)
         lower = vault.floor.vertices[0, 2]
         self.assertAlmostEqual(

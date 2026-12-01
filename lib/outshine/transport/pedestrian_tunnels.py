@@ -69,6 +69,7 @@ class WalkBridgeCover:
     ends: tuple[shapely.LineString, shapely.LineString]
     material: str
     way_id: int | None = None
+    land_paths: tuple[shapely.LineString, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,6 +166,7 @@ def _layered_paths(features, extent, graph, project):
             footprint,
             (shapely.LineString(sections[0]), shapely.LineString(sections[-1])),
             *upper[bridge],
+            _walk_approaches(bridge, ground),
         )
         yield axis, approaches, cover, step_free
 

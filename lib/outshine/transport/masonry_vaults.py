@@ -9,6 +9,7 @@ from shapely.ops import substring
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 
+from .bridge_junctions import BridgeJunction
 from .bridge_passages import Passage, PassageRoute, route_sections
 from .heights import (
     HeightBudget,
@@ -54,6 +55,7 @@ class MasonryVault:
     floor: Mesh
     roof: Mesh
     shell: tuple[tuple[str, Mesh], ...]
+    landings: tuple[BridgeJunction, ...] = ()
 
     @property
     def abutments(self):
@@ -229,15 +231,27 @@ def _shell(position, frame, xs, longitudinal, floor_z, plaza, profile):
         )
 
 
-def _plaza_sections(position, frame, xs, longitudinal, cap, span, ground):
+def _plaza_sections(position, frame, xs, longitudinal, cap, span, ground, reach=0):
     outer = [
         np.linspace(a, b, 1 + int(np.ceil(abs(a - b))))
         for a, b in ((xs[0], -span), (span, xs[-1]))
     ]
-    stations = np.unique(np.r_[xs, *outer])
+    ends = xs[[0, -1]]
+    outside = ends + np.array([-reach, reach])
+    if reach:
+        for start, stop in zip(ends, outside, strict=True):
+            outer.append(np.linspace(start, stop, 1 + int(np.ceil(reach))))
+            for side in longitudinal:
+                edge = position + np.array([[start, side], [stop, side]]) @ frame
+                outer.append(start + (stop - start) * ground.end_breaks(*edge))
+    stations = np.sort(np.r_[xs, *outer])
+    stations = stations[np.diff(stations, prepend=-np.inf) > 1e-8]
     borders = (
         position
-        + np.stack(np.meshgrid(xs[[0, -1]], longitudinal, indexing="ij"), axis=-1)
+        + np.stack(
+            np.meshgrid(np.unique(np.r_[ends, outside]), longitudinal, indexing="ij"),
+            axis=-1,
+        )
         @ frame
     )
     uniform = np.linspace(0, 1, 1 + int(np.ceil(np.ptp(longitudinal))))
@@ -245,11 +259,21 @@ def _plaza_sections(position, frame, xs, longitudinal, cap, span, ground):
     fractions = fractions[np.diff(fractions, prepend=-np.inf) > 1e-7]
     ys = longitudinal[0] + fractions * np.ptp(longitudinal)
     points = position + np.stack(np.meshgrid(stations, ys), axis=-1) @ frame
-    height = np.broadcast_to(np.interp(stations, xs, cap), points.shape[:2]).copy()
+    deck = (stations >= xs[0]) & (stations <= xs[-1])
+    height = np.empty(points.shape[:2])
+    if reach:
+        height[:, ~deck] = ground.heights(points[:, ~deck].reshape(-1, 2)).reshape(
+            len(ys), -1
+        )
+    top = np.broadcast_to(
+        np.interp(stations[deck], xs, cap), (len(ys), deck.sum())
+    ).copy()
+    deck_indices = np.flatnonzero(deck)
     for index, edge, inside in ((0, xs[0], -span), (-1, xs[-1], span)):
-        native = ground.heights(points[:, index])
-        blend = np.clip(1 - abs(stations - edge) / abs(inside - edge), 0, 1)
-        height += (native - cap[index])[:, None] * (blend**2 * (3 - 2 * blend))
+        native = ground.heights(points[:, deck_indices[index]])
+        blend = np.clip(1 - abs(stations[deck] - edge) / abs(inside - edge), 0, 1)
+        top += (native - cap[index])[:, None] * (blend**2 * (3 - 2 * blend))
+    height[:, deck] = top
     return stations, np.dstack((points, height))
 
 
@@ -266,7 +290,9 @@ def _walking_facets(xy, faces, upper, width):
     return panel[overlap], direction[segment[overlap]]
 
 
-def _fit_plaza_walk(plaza, faces, stations, upper, width, crown):
+def _fit_plaza_walk(plaza, faces, stations, upper, width, crown, *, joined=False):
+    if not np.isfinite(plaza).all():
+        return None
     xyz = plaza.reshape(-1, 3)
     xy, z = xyz[:, :2], xyz[:, 2]
     panel, direction = _walking_facets(xy, faces, upper, width)
@@ -275,23 +301,28 @@ def _fit_plaza_walk(plaza, faces, stations, upper, width, crown):
     frame = np.stack((direction, direction[:, ::-1] * [-1, 1]), axis=1)
     gradient = _face_gradients(xy, faces, z)
     travel = abs(np.einsum("fij,fj->fi", frame, gradient[panel]))
-    if travel[:, 0].max() > MAXIMUM_GRADE + 1e-7:
+    if not joined and travel[:, 0].max() > MAXIMUM_GRADE + 1e-7:
         return None
 
     ends = np.minimum(stations - stations[0], stations[-1] - stations)
     distance = np.tile(ends, plaza.shape[0])
     reach = np.clip(1 - distance[faces[panel]].min(axis=1) / (2 * width), 0, 1)
     blend = reach**2 * (3 - 2 * reach)
-    crossfall = LANDING_CROSSFALL + blend * np.maximum(
-        travel[:, 1] - LANDING_CROSSFALL, 0
-    )
-    if np.all(travel[:, 1] <= crossfall + 1e-7):
+    target = np.array([MAXIMUM_GRADE, LANDING_CROSSFALL])
+    transition = blend[:, None] * np.maximum(travel - target, 0)
+    if not joined:
+        transition[:, 0] = 0
+    travel_limits = target + transition
+    if np.all(travel <= travel_limits + 1e-7):
         return plaza
-    free = np.flatnonzero(
-        (distance > 1e-7) & (shapely.distance(shapely.points(xy), upper) < 2 * width)
+    movable = (distance > 1e-7) & (
+        shapely.distance(shapely.points(xy), upper) < 2 * width
     )
+    if joined:
+        movable.reshape(plaza.shape[:2])[[0, -1]] = False
+    free = np.flatnonzero(movable)
     if not len(free):
-        return plaza
+        return None if joined else plaza
 
     from scipy.sparse import diags, vstack
 
@@ -303,8 +334,8 @@ def _fit_plaza_walk(plaza, faces, stations, upper, width, crown):
     cover, minimum = crown
     crown_rows = diags(np.ones(count), format="csc")[np.tile(cover, plaza.shape[0])]
     constraints = vstack((walking, -walking, surface, -surface, -crown_rows))
-    travel_limits = np.column_stack((np.full(len(panel), MAXIMUM_GRADE), crossfall))
-    outside_limits = np.maximum(abs(gradient), 1.5 * MAXIMUM_GRADE).ravel()
+    verge_limit = (2 if joined else 1.5) * MAXIMUM_GRADE
+    outside_limits = np.maximum(abs(gradient), verge_limit).ravel()
     limits = np.r_[
         np.tile(travel_limits.ravel(), 2),
         np.tile(outside_limits, 2),
@@ -330,8 +361,81 @@ def _fit_plaza_walk(plaza, faces, stations, upper, width, crown):
         HeightBudget(time_limit_s=2),
     )
     if fitted is None:
-        return plaza
+        return None if joined else plaza
     return np.dstack((plaza[:, :, :2], fitted.reshape(plaza.shape[:2])))
+
+
+def _grid_footprint(grid):
+    return shapely.Polygon(grid[[0, 0, -1, -1], [0, -1, -1, 0], :2])
+
+
+def _landing_course(bridge, grid):
+    across = grid[0, -1, :2] - grid[0, 0, :2]
+    leads = sorted(
+        bridge.land_paths, key=lambda path: np.asarray(path.coords[0]) @ across
+    )
+    tails = []
+    for lead, edge in zip(leads, (grid[:, 0], grid[:, -1]), strict=True):
+        join = lead.intersection(shapely.LineString(edge[:, :2]))
+        if join.geom_type != "Point" or join.is_empty:
+            return None
+        tail = substring(lead, 0, lead.project(join))
+        if tail.geom_type != "LineString":
+            return None
+        tails.append(tail)
+    course = shapely.line_merge(shapely.MultiLineString([*tails, bridge.upper]))
+    return course if course.geom_type == "LineString" else None
+
+
+def _grade_plaza(bridge, width, sections, ends, span, minimum, extent, blocked):
+    if len(bridge.land_paths) == 2:
+        # Keep two widths for the transition back to native ground.
+        for reach in (4 * width, 3 * width):
+            stations, grid = sections(reach)
+            footprint = _grid_footprint(grid)
+            first, last = np.searchsorted(stations, ends)
+            sections_to_land = (slice(None, first + 1), slice(last, None))
+            areas = tuple(_grid_footprint(grid[:, part]) for part in sections_to_land)
+            if not extent.covers(footprint) or any(
+                area.intersection(blocked).area > 1e-6 for area in areas
+            ):
+                continue
+            course = _landing_course(bridge, grid)
+            if course is None or not footprint.buffer(1e-6).covers(course):
+                continue
+            roof_faces = profile_triangles(*grid.shape[:2])
+            top = _fit_plaza_walk(
+                grid,
+                roof_faces,
+                stations,
+                course,
+                width,
+                (abs(stations) <= span, minimum),
+                joined=True,
+            )
+            if top is None:
+                continue
+            landings = tuple(
+                BridgeJunction(
+                    area,
+                    Mesh(part.reshape(-1, 3), profile_triangles(*part.shape[:2])),
+                )
+                for area, part in zip(
+                    areas, (top[:, s] for s in sections_to_land), strict=True
+                )
+            )
+            return stations[first : last + 1], top[:, first : last + 1], landings
+
+    stations, grid = sections(0)
+    top = _fit_plaza_walk(
+        grid,
+        profile_triangles(*grid.shape[:2]),
+        stations,
+        bridge.upper,
+        width,
+        (abs(stations) <= span, minimum),
+    )
+    return stations, top, ()
 
 
 def fit_masonry_vault(bridge, approaches, profile, width, ground, extent, blocked):
@@ -392,22 +496,6 @@ def fit_masonry_vault(bridge, approaches, profile, width, ground, extent, blocke
         return None
     aperture = np.abs(xs) <= span
     floor_z = float(cap[aperture].min() - THICKNESS_M - profile.crown_m)
-    stations, plaza = _plaza_sections(
-        position, frame, xs, longitudinal, cap, span, ground
-    )
-    if not np.isfinite(plaza).all():
-        return None
-    roof_faces = profile_triangles(*plaza.shape[:2])
-    plaza = _fit_plaza_walk(
-        plaza,
-        roof_faces,
-        stations,
-        bridge.upper,
-        width,
-        (abs(stations) <= span, floor_z + profile.crown_m + THICKNESS_M),
-    )
-    if plaza is None:
-        return None
     mouths = position + longitudinal[:, None] * along
     ties = tuple(
         _fit_approach(
@@ -428,6 +516,20 @@ def fit_masonry_vault(bridge, approaches, profile, width, ground, extent, blocke
         return None
     if any(tie.footprint.intersection(footprint).area > 1e-5 for tie in ties):
         return None
+    stations, plaza, landings = _grade_plaza(
+        bridge,
+        width,
+        lambda reach: _plaza_sections(
+            position, frame, xs, longitudinal, cap, span, ground, reach
+        ),
+        x_end,
+        span,
+        floor_z + profile.crown_m + THICKNESS_M,
+        extent,
+        shapely.union_all([blocked, *(tie.footprint for tie in ties)]),
+    )
+    if plaza is None:
+        return None
     floor_ends = tuple(
         np.c_[mouth + np.outer([-span, span], across), [floor_z, floor_z]]
         for mouth in mouths
@@ -436,6 +538,7 @@ def fit_masonry_vault(bridge, approaches, profile, width, ground, extent, blocke
         footprint,
         ties,
         _panels(*floor_ends),
-        Mesh(plaza.reshape(-1, 3), roof_faces),
+        Mesh(plaza.reshape(-1, 3), profile_triangles(*plaza.shape[:2])),
         tuple(_shell(position, frame, stations, longitudinal, floor_z, plaza, profile)),
+        landings,
     )
