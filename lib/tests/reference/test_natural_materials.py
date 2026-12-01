@@ -123,6 +123,55 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_bole_moss_seats_its_rims_and_preserves_clearance(self):
+        azimuth = -np.arange(48) * (2 * np.pi / 48)
+        circle = 0.30 * np.column_stack((np.cos(azimuth), np.sin(azimuth)))
+        levels = np.linspace(-0.08, 2.0, 21)
+        rings = np.empty((len(levels), len(circle), 3))
+        rings[:, :, :2] = circle
+        rings[:, :, 2] = levels[:, None]
+
+        def grade(xy):
+            return xy @ [0.15, -0.18]
+
+        domain = shapely.box(-1, -1, 1, 1)
+        mats = list(bryophytes.bole_moss(rings, domain, grade, 4.0, 101))
+        self.assertGreater(len(mats), 8)
+        for points, faces in mats:
+            radius = np.linalg.norm(points[:, :2], axis=1)
+            self.assertGreater(radius[0], 0.31)
+            self.assertLess(radius[-bryophytes.RING_CORNERS :].max(), 0.300)
+            self.assertLess(radius.max(), 0.33)
+            a, b, c = points[faces].transpose(1, 0, 2)
+            outward = np.einsum("ij,ij->i", np.cross(b - a, c - a)[:, :2], a[:, :2])
+            self.assertTrue((outward > 0).all())
+
+        shift = np.array([13.4, -8.8, 2.1])
+        translated = bryophytes.bole_moss(
+            rings + shift,
+            shapely.box(*(np.tile(shift[:2], 2) + [-1, -1, 1, 1])),
+            lambda xy: grade(xy - shift[:2]) + shift[2],
+            4.0,
+            101,
+        )
+        for (points, faces), (moved, moved_faces) in zip(mats, translated, strict=True):
+            np.testing.assert_allclose(moved - shift, points, atol=1e-12)
+            np.testing.assert_array_equal(moved_faces, faces)
+        self.assertEqual(
+            list(
+                bryophytes.bole_moss(
+                    rings, shapely.box(-0.1, -0.1, 0.1, 0.1), grade, 4.0, 101
+                )
+            ),
+            [],
+        )
+        self.assertEqual(
+            list(
+                bryophytes.bole_moss(rings, domain, grade, bryophytes.MAT_REACH_M, 101)
+            ),
+            [],
+        )
+
     def test_coihue_bark_retains_plate_and_grain_relief(self):
         detail = SURFACE_DETAIL[nitida.BARK]
         span, _, height_span = detail_scale(detail)

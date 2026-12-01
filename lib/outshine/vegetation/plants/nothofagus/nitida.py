@@ -16,14 +16,25 @@ HEIGHTS_M = (8.2, 14.3, 20.2, 27.5)
 CROWN_WIDTHS_M = (3.2, 4.6, 5.5, 7.0)
 
 
-def stand_evidence(cover, xy, rank):
-    """Place a dominant cohort in inventory types supported by the native range."""
+def has_stand_window(cover, centre, reach):
+    lon, lat = cover.coordinates(np.array([centre - reach, centre + reach]))
+    return cover.atlas.contains_observations(
+        (lon[0], lat[0], lon[1], lat[1]), CONAF_UNITS
+    )
+
+
+def native_stand(cover, xy):
     longitude, latitude = cover.coordinates(xy)
     indices, _ = cover.atlas.observed_cells(latitude, longitude)
     present = cover.atlas.observation_mask(indices, CONAF_UNITS)
     native = cover.atlas.native_mask(latitude, longitude, TAXON_ID)
+    return present & native
+
+
+def stand_evidence(cover, xy, rank):
+    """Place a dominant cohort in inventory types supported by the native range."""
     # The stand class names a dominant species. The source gives no stem shares.
-    return present & native & (np.mod(17 * rank, 1) < 0.72)
+    return native_stand(cover, xy) & (np.mod(17 * rank, 1) < 0.72)
 
 
 def cohort(family, canopy):

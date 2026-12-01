@@ -1538,7 +1538,7 @@ class ReferenceScene:
                     yield from self.roadside_surfaces(*surface)
         for root in self.trail_roots:
             yield nitida.ROOT, *root
-        if (mats := self.paramo_floor_moss) is not None:
+        if (mats := self.forest_floor_moss) is not None:
             yield MOSS_MAT, mats.vertices, mats.faces
         if self.submerged is not None:
             for _, (vertices, faces) in self.water_beds:
@@ -2589,19 +2589,22 @@ class ReferenceScene:
         return paramo.woodland_habitat(self.open_cover, xy, taxon=reticulata.TAXON_ID) > 0.15
 
     @cached_property
-    def paramo_floor_moss(self):
+    def forest_floor_moss(self):
         centre = self.eye[:2]
-        if "forest floor" in self.local and paramo.available(
-            self.open_cover, centre, MAT_REACH_M, taxon=None
+        if "forest floor" not in self.local:
+            return None
+        if paramo.available(self.open_cover, centre, MAT_REACH_M, taxon=None):
+            habitat = paramo.woodland_habitat
+        elif self.coihue_forest is not None and nitida.has_stand_window(
+            self.open_cover, centre, MAT_REACH_M
         ):
-            return woodland_mats(
-                self.open_cover,
-                self.local,
-                centre,
-                self.canopy_seed,
-                partial(paramo.woodland_habitat, self.open_cover),
-            )
-        return None
+            habitat = nitida.native_stand
+        else:
+            return None
+        return woodland_mats(
+            self.open_cover, self.local, centre, self.canopy_seed,
+            partial(habitat, self.open_cover),
+        )
 
     @cached_property
     def paramo_tufts(self):
@@ -2641,7 +2644,7 @@ class ReferenceScene:
         if name == nitida.ROOT:
             return self.substrate_blends[id(vertices)]
         if name == MOSS_MAT:
-            return self.paramo_floor_moss.litter
+            return self.forest_floor_moss.litter
         if name == VERGE_STONE:
             return self.verge_stones.colonization
         if name in ROCKY_TRAIL_SURFACES.values():

@@ -8,10 +8,12 @@ import shapely
 from outshine.terrain.rock_support import rock_support
 from outshine.vegetation.open_cover import mesh_footprint, planting_surface
 from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.trunk_climbers import bole_contact
 from outshine.vegetation.woodland_sites import spaced_sites
 from outshine.water.shore_grade import smoothstep
 
 MOSS_MAT = "terrestrial bryophyte mat"
+BARK_MOSS = "bark bryophyte mat"
 MAT_REACH_M = 22.0
 MAT_SPACING_M = 0.63
 MAX_RADIUS_M = 0.31
@@ -89,6 +91,49 @@ def fit_mats(xy, marks, radii, height_at, centre):
         litter[retained].astype("f4").ravel(),
         xy[retained],
     )
+
+
+def bole_moss(rings, domain, soil_height, distance, seed):
+    """Fit individual moss colonies to the solved lower bole and root collar."""
+    fade = smoothstep(np.clip((MAT_REACH_M - distance) / 5.0, 0, 1))
+    if fade == 0:
+        return
+    rng = np.random.default_rng(seed ^ 0x76D1)
+    axis = rings.mean(axis=1)
+    heights = np.maximum.accumulate(axis[:, 2])
+    radius = np.mean(np.linalg.norm(rings[0, :, :2] - axis[0, :2], axis=1))
+    # Broad, vertically staggered islands with gaps between the occupied flanks.
+    count = rng.integers(11, 19)
+    sector = rng.integers(0, 3, count)
+    phase = rng.uniform(0, 2 * np.pi)
+    bearings = phase + (2 * np.pi / 3) * sector + rng.uniform(-0.47, 0.47, count)
+    collar, _ = bole_contact(rings, np.zeros(count), bearings)
+    ground = soil_height(collar[:, :2])
+    size = rng.uniform(0.061, 0.188, count)
+    height = rng.beta(1.05, 2.9, count) * (0.54 + min(1.80 * radius, 0.59))
+    centre_z = ground + 0.04 + height - heights[0]
+    keep = np.isfinite(ground) & (centre_z > -0.09)
+    xy = np.column_stack((radius * bearings, np.maximum(centre_z, size * 1.38)))
+    if not keep.any():
+        return
+    mats = fit_mats(
+        xy[keep],
+        rng.random((count, 3))[keep],
+        size[keep],
+        lambda xy: np.zeros(len(xy)),
+        np.zeros(2),
+    )
+    points_per_colony = 1 + len(RING_STATIONS) * RING_CORNERS
+    faces = mat_topology()[:, ::-1]
+    for recipe in mats.vertices.reshape(-1, points_per_colony, 3):
+        arc, z, relief = recipe.T
+        level = np.interp(z + heights[0], heights, np.arange(len(heights)))
+        contact, radial = bole_contact(rings, level, arc / radius)
+        # The outside ring sinks into the same bark triangles.
+        outward = fade * (0.77 * relief + 0.009) - 0.009
+        points = contact + radial * outward[:, None]
+        if domain.covers(shapely.MultiPoint(points[:, :2])):
+            yield points, faces
 
 
 def woodland_mats(cover, surfaces, centre, seed, habitat):
