@@ -53,7 +53,7 @@ def sword_fern_habitat(cover, eye_xy, redwood):
     return partial(fern_mask, cover, redwood=redwood)
 
 
-def sword_fern_batches(cover, surfaces, habitat, eye_xy, seed, evidence):
+def sword_fern_batches(cover, surfaces, habitat, eye_xy, seed, evidence, *, floor_weight=None):
     if habitat is None or habitat.is_empty:
         return
     fern = SWORD_FERN
@@ -77,6 +77,8 @@ def sword_fern_batches(cover, surfaces, habitat, eye_xy, seed, evidence):
     distance = np.linalg.norm(xy - eye_xy, axis=1)
     patch = patch_density(cover.source, xy, seed ^ 0x77AF, scale=fern.patch_m)
     density = (0.15 + 0.74 * patch**1.25) * np.clip((fern.reach - distance) / 20, 0, 1)
+    if floor_weight is not None:
+        density *= floor_weight(xy)
     planted = marks[:, 2] < density
     yield from rooted_woody_batches(
         cover,

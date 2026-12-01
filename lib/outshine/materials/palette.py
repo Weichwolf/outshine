@@ -25,6 +25,7 @@ from outshine.materials.cypress_litter import (
 )
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.leaf_litter import FALLEN_LEAF_SURFACES
+from outshine.materials.needle_litter import NEEDLE_FLOOR, NEEDLE_LITTER, NEEDLE_TRAIL
 from outshine.materials.posidonia_matte import DEAD_MATTE, MATTE_BED
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.coastal_granite import COASTAL_GRANITE, TIDAL_GRANITE
@@ -349,6 +350,9 @@ SURFACES[SCREE_CLAST] = SURFACES["scree"]
 SURFACES.update({worn: SURFACES[sand] for sand, worn in SAND_WEAR_MATERIALS.items()})
 SURFACES[SAND_ACCESS] = (tuple(0.97 * c for c in SURFACES["sand"][0]), 0.91)
 SURFACES[FOREST_ROADSIDE] = SURFACES["forest floor"]
+SURFACES[NEEDLE_FLOOR] = SURFACES["forest floor"]
+SURFACES[NEEDLE_LITTER] = ((0.154, 0.087, 0.043), 0.90)
+SURFACES[NEEDLE_TRAIL] = SURFACES["unpaved path"]
 SURFACES[BOREAL_MOSS_FLOOR] = SURFACES["forest floor"]
 SURFACES[OBSERVED_GRAVEL_TRAIL] = SURFACES["unpaved path"]
 SURFACES.update(
@@ -408,6 +412,8 @@ GROUND_BLENDS = {
     VERGE_STONE: CLAST_COVER,
     MOSS_MAT: "forest floor",
     BOREAL_MOSS_FLOOR: MOSS_MAT,
+    NEEDLE_FLOOR: NEEDLE_LITTER,
+    NEEDLE_TRAIL: "forest floor",
     nitida.ROOT: "unpaved path",
     **dict.fromkeys(MAQUIS_SURFACES.values(), MAQUIS_COVER),
     **dict.fromkeys(MAQUIS_FLOORS.values(), MAQUIS_FLOOR),
@@ -456,6 +462,7 @@ GROUND_BLENDS = {
 SHOULDER_TARGET_BLEND = 1
 TREAD_EDGE_BLEND = 2
 SECONDARY_GROUND_BLENDS = {
+    NEEDLE_TRAIL: (NEEDLE_LITTER, SHOULDER_TARGET_BLEND),
     OBSERVED_GRAVEL_TRAIL: ("forest floor", TREAD_EDGE_BLEND),
     PALE_GRAVEL: (LOOSE_GRAVEL, TREAD_EDGE_BLEND),
     **{sand: (clay, TREAD_EDGE_BLEND) for sand, clay in SAND_EROSION_BLENDS.items()},

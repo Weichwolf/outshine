@@ -5,6 +5,7 @@ import shapely
 from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 
+from outshine.materials.needle_litter import NEEDLE_FLOOR
 from outshine.vegetation.landscape_cover import (
     CoverDetail,
     LandscapeCover,
@@ -32,12 +33,13 @@ SORREL = ObservedPlant(
 
 
 class ForestSorrel:
-    def __init__(self, cover, domain, woodland_evidence, stems, seed, snow_depth_m):
+    def __init__(self, cover, domain, woodland_evidence, stems, seed, snow_depth_m, *, floor_weight=None):
         self.cover = cover
         self.domain = domain
         self.woodland_evidence = woodland_evidence
         self.stems = cKDTree(stems)
         self.seed = seed
+        self.floor_weight = floor_weight
         self.exposure = 1 - smooth_ramp(snow_depth_m, 0.043, 0.145)
         shapely.prepare(domain)
         self.edge = domain.boundary
@@ -76,6 +78,8 @@ class ForestSorrel:
             self.cover.source, supported, self.seed ^ 0xA872, scale=0.29
         )
         carpet = smooth_ramp(0.73 * colony + 0.27 * gaps, 0.25, 0.71)
+        if self.floor_weight is not None:
+            carpet *= self.floor_weight(supported)
         weight[native] = self.exposure * shelter * carpet
         return weight
 
@@ -147,5 +151,5 @@ class ForestSorrel:
         fine = self.raster(63, 172_000)
         detail = CoverDetail(*fine, (39, 56)) if fine is not None else None
         return LandscapeCover(
-            *coarse, frozenset(("forest floor", "regional wood")), detail
+            *coarse, frozenset(("forest floor", NEEDLE_FLOOR, "regional wood")), detail
         )
