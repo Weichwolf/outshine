@@ -459,6 +459,13 @@ class VegetationAtlas:
             for name, _ in self._evidence_tiles(bounds, "observed_vegetation")
         )
 
+    def contains_communities(self, bounds, codes):
+        indices = [self.community_indices[code] for code in codes if code in self.community_indices]
+        return bool(indices) and any(
+            np.isin(self._tiles(name)["community"], indices).any()
+            for name, _ in self._evidence_tiles(bounds, "potential_community")
+        )
+
     def _evidence_tiles(self, bounds, field):
         west, south, east, north = bounds
         for name, record in self.manifest["tiles"].items():
