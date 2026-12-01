@@ -2289,7 +2289,11 @@ def ground_surfaces(
     ).intersection(junction_area)
     ground_paint = shapely.get_parts(
         shapely.union_all(
-            [approach_paint, *(f.ground_paint for f in meshes.water_bridge_feeders)]
+            [
+                approach_paint,
+                *(f.ground_paint for f in meshes.water_bridge_feeders),
+                *(link.ground_paint for link in meshes.deck_landings[0]),
+            ]
         ).intersection(extent)
     )
     for name, points, faces in partition_triangles(

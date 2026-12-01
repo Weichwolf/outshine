@@ -25,7 +25,7 @@ from outshine.terrain.ground_surface import (
 from .bridge_approaches import extend_carriageway
 from .bridge_deck_links import bridge_deck_links
 from .bridge_junctions import patch_mesh
-from .bridge_lane_layout import network_lane_paint
+from .bridge_lane_layout import bridge_link_paint, network_lane_paint
 from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridges import draw_pier, slab
 from .elevated_rail import TRACK_HALF_WIDTH
@@ -70,6 +70,7 @@ class RoadBridgeNetwork:
     road_material: str = "road"
     edge_markings: bool = False
     lane_dividers: shapely.Geometry | None = None
+    ground_paint: shapely.Geometry | None = None
 
     @cached_property
     def _elevations(self):
@@ -976,9 +977,7 @@ def _fit_bridge_deck_link(
     exclusions = shapely.union_all(
         [*(area for _, _, area in lower), *(area for _, area, _ in clearance_floors)]
     )
-    paint = network_lane_paint(
-        ((link.course, link.tags, link.width),), link.footprint, edge_lines=True
-    )
+    paint, ground_paint = bridge_link_paint(link)
     return RoadBridgeNetwork(
         link.footprint,
         lower_routes,
@@ -991,6 +990,7 @@ def _fit_bridge_deck_link(
         anchors,
         (link.axis,),
         lane_dividers=paint,
+        ground_paint=ground_paint,
     )
 
 

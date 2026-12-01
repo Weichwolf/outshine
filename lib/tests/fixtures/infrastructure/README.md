@@ -321,6 +321,8 @@ continuation still reaches 8.79% where it shares terrain with other roads.
 The 7% limit is the motorway recipe target. Full-width acceptance of the
 landings is still open. Cut the emitted terrain where it rises through
 the fitted asphalt. Review the cut from both driving views and the side.
+Carry the edge lines and lane-divider dash phase onto each compatible
+receiving way. Project the markings onto the emitted pavement.
 [Lower road outside the approach](https://www.openstreetmap.org/way/226854604/history/24) ·
 [Lower road over the approach](https://www.openstreetmap.org/way/1466757759/history/5)
 
