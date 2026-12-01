@@ -1142,10 +1142,11 @@ def ground_detail(name):
         wear = np.tanh(0.8 * patches + 0.55 * noise(rng, (29, 19)))
         exposed = np.clip(0.45 + 0.24 * wear + 0.32 * noise(rng, 6), 0, 1)
         aggregate = exposed * np.clip(grain + 0.32 * fine - 0.75, 0, 1.7)
-        tint = 0.90 + 0.14 * wear + 0.17 * aggregate + 0.047 * fine
-        roughness = 0.90 - 0.047 * aggregate + 0.023 * wear
+        clods = soil_aggregate_relief(rng, grain)
+        tint = 0.88 + 0.14 * wear + 0.17 * aggregate + 0.047 * fine + 11 * clods
+        roughness = 0.90 - 0.047 * aggregate + 0.023 * wear + 3 * clods
         height = 0.0030 * aggregate + 0.00045 * fine + 0.00085 * wear
-        height += 0.32 * soil_aggregate_relief(rng, grain)
+        height += 0.41 * clods
     elif name == "soil":
         humus = noise(rng, 30)
         litter = np.maximum(noise(rng, (2.5, 0.95)) - 0.7, 0)

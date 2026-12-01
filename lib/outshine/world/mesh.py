@@ -66,6 +66,7 @@ from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
     SIDEWALK_DUST_MARGIN_M,
     SOIL_MATERIALS,
+    TRAIL_LITTER_REACH_M,
     TRAIL_SHOULDER_M,
     at_grade_routes,
     at_grade_width,
@@ -772,9 +773,12 @@ def ground_cover(
             edges = forest_trail_edges(path, forest, protected)
             if not edges.is_empty:
                 meshes.trail_litter_edges = edges
-                breaks.append(
-                    edges.buffer(TRAIL_SHOULDER_M, quad_segs=4).boundary.intersection(
-                        path
+                breaks.extend(
+                    edges.buffer(width, quad_segs=4).boundary.intersection(path)
+                    for width in (
+                        TRAIL_SHOULDER_M / 2,
+                        TRAIL_SHOULDER_M,
+                        TRAIL_LITTER_REACH_M,
                     )
                 )
         if not meadow.is_empty:
