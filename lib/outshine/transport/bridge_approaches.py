@@ -31,6 +31,7 @@ class BridgeApproach:
     exit: bool
     junction: tuple["GroundRoadArm", ...] = ()
     marked_road: "GroundRoadArm | None" = None
+    road: "GroundRoadArm | None" = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,10 +173,26 @@ def mapped_approaches(graph, project, *, mode="motor"):
             next_point = None
         if len(points) >= 2:
             xy = project(*np.asarray([geography(p.point) for p in points]).T)
+            road = _ground_road(points, xy, road_tags)
             result[layer, tuple(np.round(xy[0], 6))] = BridgeApproach(
-                xy, enter, exit, arms, _marked_ground_arm(points, xy, road_tags)
+                xy, enter, exit, arms, _marked_ground_arm(points, xy, road_tags), road
             )
     return result
+
+
+def _ground_road(nodes, xy, road_tags):
+    if road_tags is None:
+        return None
+    design = set()
+    for edge in pairwise(nodes):
+        tags = road_tags.get(edge)
+        if tags is None:
+            return None
+        design.add((carriageway_width(tags), GRADE_LIMITS[tags["class"]]))
+    if len(design) != 1:
+        return None
+    ((width, grade),) = design
+    return GroundRoadArm(shapely.LineString(xy), width, grade)
 
 
 def _marked_ground_arm(nodes, points, road_tags):

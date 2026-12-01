@@ -192,6 +192,7 @@ from outshine.transport.viaduct_excavation import (
     viaduct_excavation,
 )
 from outshine.transport.viaduct_rail_landings import plan_viaduct_rail_landings
+from outshine.transport.viaduct_road_landings import fit_viaduct_road_landings
 from outshine.transport.viaduct_stairs import draw_viaduct_stair, plan_viaduct_stairs
 from outshine.transport.viaducts import Viaduct, carried_clearance, draw_viaduct
 from outshine.water.shore_grade import SHORE_REACH_M, bridge_revetments, shore_grade
@@ -1569,6 +1570,18 @@ def ground_surfaces(
     revised_viaducts, meshes.ramp_rail_conflicts = fit_feeders_over_rails(
         source, viaducts, surface_rails, vertices, quads
     )
+    if meshes.viaduct_rail_landings:
+        revised_viaducts.update(
+            fit_viaduct_road_landings(
+                source,
+                meshes.viaduct_rail_landings,
+                viaducts,
+                extent,
+                shapely.union_all([bodies, cuts, *structures, *rail_obstacles]),
+                vertices,
+                quads,
+            )
+        )
     if revised_viaducts:
         viaducts = tuple(revised_viaducts.get(id(deck), deck) for deck in viaducts)
     earthworks.extend((formation, "rail ballast") for formation, _ in surface_rails)
