@@ -2759,7 +2759,7 @@ class SceneView:
                 exclude = self.birch_evidence
             elif (
                 self.cedar_glade_atlas is not None or self.maquis or self.glades_marsh
-                or self.wood_pasture_atlas is not None
+                or self.wood_pasture_atlas is not None or self.peatland is not None
             ):
                 exclude = self.woodland_exclusion
             yield from woodland_shrubs(
