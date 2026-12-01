@@ -4413,6 +4413,8 @@
       "capture": "development/jalapao.json",
       "views": [
         "Jalapao-DuneRidge",
+        "Jalapao-Vereda",
+        "Jalapao-VeredaEdge",
         "Jalapao-DuneTrail"
       ],
       "reference_photos": [
@@ -4445,16 +4447,19 @@
       ],
       "habitat_references": [
         "https://documentacao.socioambiental.org/ato_normativo/UC/2506_20170131_164559.pdf#page=83",
+        "https://doi.org/10.1590/01000683rbcs20140364",
+        "https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a/items/S2A_T23LLJ_20230703T132237_L2A",
         "https://turismo.mateiros.to.gov.br/atrativos/dunas/"
       ],
       "checks": [
         "Compare dry sand, the dune slip face and the lower Cerrado and vereda vegetation belts.",
+        "Inspect the moist corridor, individual Buriti crowns and the contact between the low wetland plants and open sand.",
         "Follow the fitted unpaved trail and examine sand variation and contact with low plants.",
         "Check the sandstone escarpment silhouette and ensure the dune crest retains exposed sand."
       ],
       "evidence_gaps": [
         "The 2015 geotag is used for the ridge; the virtual bearing faces the mapped sandstone skyline. The trail station is 52 m away on the fitted path. Both photo bearings are unresolved.",
-        "The identified vereda community supports placement at habitat scale. Fine wetland boundaries and the stream level remain unresolved.",
+        "The two vereda cameras are 57 m and 126 m from the 2015 geotag and use an earlier daylight time on the same date. The July 2023 optical observation constrains the approximate moist vegetation belt. Individual plants are generated and the water level remains unresolved.",
         "The 2023 panorama has a different viewing position and light and is used for material detail."
       ],
       "walk": "Jalapao-DuneWalk"

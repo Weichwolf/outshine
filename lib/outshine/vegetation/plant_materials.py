@@ -30,6 +30,7 @@ from outshine.vegetation.plants.juniperus import virginiana
 from outshine.vegetation.plants.lavandula import pedunculata
 from outshine.vegetation.plants.macrocystis import pyrifera
 from outshine.vegetation.plants.maireana import pyramidata
+from outshine.vegetation.plants.mauritia import flexuosa
 from outshine.vegetation.plants.metrosideros import polymorpha
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.oxalis import oregana
@@ -95,6 +96,7 @@ def _collect_materials():
         pedunculata,
         pyrifera,
         pyramidata,
+        flexuosa,
         polymorpha,
         nitida,
         oregana,

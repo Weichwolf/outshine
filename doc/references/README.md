@@ -261,6 +261,20 @@ Code, surface assets and training datasets follow separate decisions.
   [Feldführer zur Savannenvegetation](https://assets.publishing.service.gov.uk/media/57a08cdae5274a27b2001495/R7475_-_VegSabanas-1A.pdf) ·
   [Landsat-Phänologie des Cerrado](https://pmc.ncbi.nlm.nih.gov/articles/PMC5953907/)
 
+- **Feuchte Veredas im Jalapão**. Geländetransekte und der Managementplan
+  belegen feuchte Grasfluren, lückige Buriti-Palmen und Gehölze an den
+  Dünensäumen. Eine Sentinel-2-Aufnahme aus der Trockenzeit grenzt den
+  grünen, feuchten Saum am Córrego da Areia ein. Kew und Flora do Brasil
+  stützen Verbreitung und gefaltete Fächerblätter von *Mauritia flexuosa*.
+  Das Artenrezept setzt die Palmen in den feuchteren Kern. Kronenpositionen,
+  Unterwuchs und Substratreflexion werden prozedural aus den Habitatdaten
+  abgeleitet.
+  [Santana et al., Bodentransekte](vegetation/botany/2015-santana-jalapao-vereda-soils.pdf) ([DOI](https://doi.org/10.1590/01000683rbcs20140364), CC BY 4.0) ·
+  [Managementplan Jalapão](https://documentacao.socioambiental.org/ato_normativo/UC/2506_20170131_164559.pdf#page=83) ·
+  [Sentinel-2 L2A, 3. Juli 2023](https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a/items/S2A_T23LLJ_20230703T132237_L2A) ·
+  [Kew](https://powo.science.kew.org/taxon/668158-1) ·
+  [Flora do Brasil](https://www.worldfloraonline.org/taxon/wfo-0000238075)
+
 - **Grasnarbe und Trittbelastung am Farofa-Weg**. Bodenprofile und
   Penetrometermessungen belegen die Verdichtung der Wegsohle. Die
   Vegetationsaufnahme erfasst Gräser am Wegrand und in der angrenzenden
