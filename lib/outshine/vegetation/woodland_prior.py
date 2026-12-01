@@ -7,6 +7,8 @@ from scipy.ndimage import convolve
 from outshine.terrain.ground_surface import at_grade_width, route_area
 from outshine.terrain.land_cover import COVER_LAYERS, cover_material
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
+from outshine.vegetation.plants.picea.abies import TAXON_ID as SPRUCE_TAXON
+from outshine.vegetation.plants.pinus.sylvestris import TAXON_ID as PINE_TAXON
 
 TREE_COVER = 10
 MAX_EDGE_EXTENSION_M = 60.0
@@ -18,11 +20,16 @@ def coherent_tree_cover(cover):
     return trees & (neighbours >= 6)
 
 
-def atlas_woodland(atlas, source, reach, *, observed=False):
+def atlas_woodland(atlas, source, reach, *, observed=False, boreal=False):
     """Read coherent satellite tree cells or inventory woodland in the scene frame."""
     if observed and not atlas.woodland_indices:
         return shapely.Polygon()
     field = "observed_vegetation" if observed else "worldcover"
+    boreal_regions = [
+        int(key) for key, row in atlas.manifest["ecoregions"].items() if int(row[1]) == 6
+    ] if boreal else None
+    if boreal and not boreal_regions:
+        return shapely.Polygon()
     origin = np.array([source.lon, source.lat])
     radius = np.minimum(reach / source.metres, [180, 180])
     west, south = origin - radius
@@ -39,12 +46,14 @@ def atlas_woodland(atlas, source, reach, *, observed=False):
             start, stop = np.rint(limits * CELLS_PER_DEGREE).astype(int)
             lower, upper = np.maximum(first, start), np.minimum(last, stop)
             rectangles.extend(
-                tree_cell_rectangles(atlas, source, origin, lower, upper, observed)
+                tree_cell_rectangles(
+                    atlas, source, origin, lower, upper, observed, boreal_regions,
+                )
             )
     return shapely.union_all(rectangles)
 
 
-def tree_cell_rectangles(atlas, source, origin, lower, upper, observed):
+def tree_cell_rectangles(atlas, source, origin, lower, upper, observed, boreal_regions=None):
     """Merge runs with a sampling halo so tile borders use the same neighbours."""
     x = (np.arange(lower[0] - 1, upper[0] + 1) + 0.5) / CELLS_PER_DEGREE
     y = (np.arange(lower[1] - 1, upper[1] + 1) + 0.5) / CELLS_PER_DEGREE
@@ -53,8 +62,17 @@ def tree_cell_rectangles(atlas, source, origin, lower, upper, observed):
     if observed:
         trees = atlas.observed_woodland(latitude, longitude)
     else:
-        cover, _ = atlas.land_cells(latitude, longitude)
+        cover, regions = atlas.land_cells(latitude, longitude)
         trees = coherent_tree_cover(cover)
+        if boreal_regions is not None:
+            eligible = trees & np.isin(regions, boreal_regions)
+            north, east = np.broadcast_arrays(latitude, longitude)
+            trees = np.zeros(cover.shape, dtype=bool)
+            if eligible.any():
+                trees[eligible] = (
+                    atlas.native_mask(north[eligible], east[eligible], PINE_TAXON)
+                    | atlas.native_mask(north[eligible], east[eligible], SPRUCE_TAXON)
+                )
     inner = trees[1:-1, 1:-1]
     row, edge = np.nonzero(np.diff(inner, axis=1, prepend=False, append=False))
     x = ((lower[0] + edge) / CELLS_PER_DEGREE - origin[0]) * source.metres[0]
@@ -63,16 +81,17 @@ def tree_cell_rectangles(atlas, source, origin, lower, upper, observed):
     return shapely.box(x[::2], y0, x[1::2], y1)
 
 
-def unmapped_woodland(woodland, features, protected=(), *, observed=None):
+def unmapped_woodland(woodland, features, protected=(), *, observed=None, boreal=None):
     """Extend mapped stands and fill gaps supported by a forest inventory."""
     observed = shapely.Polygon() if observed is None else observed
-    candidates = woodland if observed.is_empty else woodland.union(observed)
+    independent = observed if boreal is None else observed.union(boreal)
+    candidates = woodland if independent.is_empty else woodland.union(independent)
     if candidates.is_empty:
         return candidates
     shapely.prepare(candidates)
     mapped, woods = [], []
     for layer, geometry, tags in features:
-        if layer in ("water", "building") and observed.intersects(geometry):
+        if layer in ("water", "building") and independent.intersects(geometry):
             mapped.append(shapely.make_valid(geometry))
         if (
             layer not in COVER_LAYERS
@@ -83,15 +102,27 @@ def unmapped_woodland(woodland, features, protected=(), *, observed=None):
             woods.append(shapely.make_valid(geometry))
         elif candidates.intersects(geometry):
             mapped.append(shapely.make_valid(geometry))
-    if not woods and observed.is_empty:
+    if not woods and independent.is_empty:
         return shapely.Polygon()
     existing = shapely.union_all(woods)
     adjoining = woodland.intersection(
         existing.buffer(MAX_EDGE_EXTENSION_M, quad_segs=4)
     )
     reserved = shapely.union_all([*protected, *mapped, existing])
-    additions = adjoining if observed.is_empty else adjoining.union(observed)
+    additions = adjoining if independent.is_empty else adjoining.union(independent)
     return additions.difference(reserved)
+
+
+def boreal_conifers(atlas, source, footprint, xy, rank):
+    use = shapely.intersects_xy(footprint, *xy.T)
+    pine, spruce = np.zeros((2, len(xy)), dtype=bool)
+    if use.any():
+        east, north = (np.array([source.lon, source.lat]) + xy[use] / source.metres).T
+        has_pine = atlas.native_mask(north, east, PINE_TAXON)
+        has_spruce = atlas.native_mask(north, east, SPRUCE_TAXON)
+        pine[use] = has_pine & (~has_spruce | (rank[use] < 0.67))
+        spruce[use] = has_spruce & ~pine[use]
+    return pine, spruce
 
 
 def woodland_clearance(woodland, features):

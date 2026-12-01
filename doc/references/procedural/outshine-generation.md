@@ -266,8 +266,16 @@ with and without regional inputs.
 Admit inventory woodland on satellite tree cells or where satellite cover is
 unknown. Retain the original classification, source and mapping scale.
 Apply local land-use evidence, engineered clearances and fitted water
-reservations before placing plants. Satellite tree cover alone extends
-nearby mapped stands conservatively.
+reservations before placing plants. Satellite tree cover extends nearby
+mapped stands conservatively. In boreal forest ecoregions, coherent cover
+also supplies a stand where vectors omit woodland and the botanical
+catalogue supports a native Scots pine or Norway spruce recipe. Use the
+same candidate positions and native range checks for nearby trunks and
+regional crowns. Retain explicit broadleaved and mixed composition where mapped.
+The Scots pine recipe uses paired needles and a more open mature crown
+above a longer clear stem. Preserve crown openings in the coarse stand.
+[Scots pine morphology](https://forest.jrc.ec.europa.eu/en/european-atlas/qr-trees/scots-pine/)
+· [Oulanka forest types](https://julkaisut.metsa.fi/wp-content/uploads/sites/2/2021/06/land-of-nps-by-photos.pdf)
 
 Where aligned surface and bare-earth surveys cover woodland, derive the
 height above ground in their shared vertical datum. Aggregate returns at

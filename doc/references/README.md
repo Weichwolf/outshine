@@ -2209,8 +2209,11 @@ Code, surface assets and training datasets follow separate decisions.
   [JRC-Primärquelle](https://forest.jrc.ec.europa.eu/en/european-atlas/atlas-data-and-metadata/).
 
   - **Relevanz: Mittel — Botanisches Referenzwerk / #1, #131.**
-  - **Einsatz:** Vier Artenkapitel; Wuchsform, Nadeln, Rinde, Habitat; geteilte Artenrezepte:
-    Einzel-/Zweier-/Fünfernadeln, Lärchen-Kurztriebe.
+  - **Einsatz:** Vier Artenkapitel für Wuchsform, Nadeln, Rinde und Habitat.
+    Waldkiefer und Fichte liefern die Formreferenz für boreale Bestände
+    in [#2228](https://github.com/Weichwolf/outshine/issues/2228).
+    Zweiernadeln, der längere freie Stamm und die offene Alterskrone
+    unterscheiden die Waldkiefer von der Fichte.
   - **Grenzen:** Fotos nur Vergleich; europäische Kapitel ohne Weltabdeckungs-/Allometrienachweis;
     Bestandsverteilung, Formfehler, Fernprodukte separat.
   - **Bezüge:** [#131](https://github.com/Weichwolf/outshine/issues/131) · [Fichte](https://www.infoflora.ch/de/flora/picea-abies.html) · [Wald-Föhre](https://www.infoflora.ch/de/flora/pinus-sylvestris.html) · [Arve](https://www.infoflora.ch/de/flora/pinus-cembra.html) · [Europäische Lärche](https://www.infoflora.ch/de/flora/larix-decidua.html).

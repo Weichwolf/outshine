@@ -414,6 +414,7 @@ SURFACE_DETAIL = {
     GUINEAN_BARK: GUINEAN_BARK,
     "chestnut bark": "chestnut bark",
     "spruce bark": "spruce bark",
+    "Scots pine bark": "spruce bark",
     f"{REDCEDAR} bark": "redwood bark",
     "redwood bark": "redwood bark",
     cupressoides.BARK: cupressoides.BARK,

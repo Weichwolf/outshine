@@ -799,6 +799,7 @@ def regional_meshes(
     coihue=None,
     polylepis=None,
     woodland_prior=None,
+    boreal=None,
 ):
     boundary = box(-radius, -radius, radius, radius).boundary
     align_seam = any(
@@ -890,6 +891,7 @@ def regional_meshes(
                                 guinean=guinean,
                                 coihue=coihue,
                                 polylepis=polylepis,
+                                boreal=boreal,
                             )
                         )
             tile_products = []

@@ -49,6 +49,7 @@ from outshine.vegetation.plants.juniperus.virginiana import (
 )
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.picea.abies import spruce_plan
+from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.sequoia.sempervirens import (
     HEIGHT,
@@ -173,6 +174,45 @@ def redcedar_crown(form):
     return needle_lobe((0, 0, base), profile)
 
 
+def pine_crown(form):
+    plant = sylvestris.pine_plan(form)
+    sprays, _ = needle_sprays(plant, 32, spray_width=sylvestris.SPRAY_WIDTH_M)
+    sprays = lean_tree(plant.wood, sprays, oak=False)
+    if form == 1:
+        return open_pine_crown(sprays)
+    base, top = sprays[:, 2].min(), sprays[:, 2].max()
+    rise = top - base
+    fractions = (sprays[:, 2] - base) / rise
+    radius = np.linalg.norm(sprays[:, :2], axis=1)
+    lower = 0.93 * np.quantile(radius[fractions < 0.55], 0.89)
+    upper = 0.93 * np.quantile(radius[fractions >= 0.55], 0.89)
+    return needle_lobe(
+        (0, 0, base), ((0, 0), (0.27 * rise, lower), (0.67 * rise, upper), (rise, 0)),
+    )
+
+
+def open_pine_crown(sprays):
+    # The two crossed quads per spray have eight vertices. Fit separate
+    # lobes to their clusters to retain the open spaces in the mature crown.
+    sprays = sprays.reshape(-1, 8, 3)
+    centres = sprays.mean(axis=1)
+    quadrant = (centres[:, 0] >= 0).astype(int) + 2 * (centres[:, 1] >= 0)
+    bands = quadrant + 4 * (centres[:, 2] > np.median(centres[:, 2]))
+    directions = np.concatenate((np.eye(3), -np.eye(3)))
+    vertices, faces, offset = [], [], 0
+    for label in np.unique(bands):
+        points = sprays[bands == label].reshape(-1, 3)
+        origin = points.mean(axis=0)
+        _, axes = np.linalg.eigh(np.cov(points.T))
+        lo, hi = np.quantile((points - origin) @ axes, [0.03, 0.97], axis=0)
+        lobes = ((lo + hi) / 2 + 0.97 * directions * (hi - lo) / 2) @ axes.T + origin
+        points, triangles = hull_mesh(lobes)
+        vertices.append(points)
+        faces.append(triangles + offset)
+        offset += len(points)
+    return np.concatenate(vertices), np.concatenate(faces)
+
+
 @cache
 def crown_template(species, form):
     if species in (BORNEO_TREE, GUINEAN_TREE, reticulata.SPECIES, nitida.SPECIES):
@@ -185,12 +225,18 @@ def crown_template(species, form):
         crown = redcedar_crown(form)
         level = redcedar_plan(form).wood.levels[0]
         stem = axis_mesh(level.length, 0.025, level.base_radius, level.tip_radius, 2, 3)
+    elif species == sylvestris.SPECIES:
+        crown = pine_crown(form)
+        level = sylvestris.pine_plan(form).wood.levels[0]
+        stem = axis_mesh(level.length, 0.025, level.base_radius, level.tip_radius, 2, 4)
     else:
         crown = (
             needle_crown() if species == "spruce" else broadleaf_crown(species, form)
         )
         stem = axis_mesh(7.0, 0.04, 0.28, 0.09, 2, 3)
     upright = stem["vertices"][:, (0, 2, 1)] * (1, -1, 1)
+    if species == sylvestris.SPECIES:
+        upright = lean_tree(sylvestris.pine_plan(form).wood, upright, oak=False)
     return crown, (upright, stem["faces"])
 
 
@@ -210,6 +256,7 @@ def rooted_crowns(
     guinean=None,
     coihue=None,
     polylepis=None,
+    boreal=None,
 ):
     xy, marks = stand
     lo, hi = np.asarray(bounds).reshape(2, 2)
@@ -310,7 +357,12 @@ def rooted_crowns(
         return
     features = source.metric_features(receipt, ("landcover",), data)
     conifers = conifer_sites(source, xy, height, marks[:, 0], features=features)
-    conifers &= ~(cedars | andean)
+    pines = np.zeros(len(xy), dtype=bool)
+    if boreal is not None and profile is None:
+        pines, spruces = boreal(xy, marks[:, 0])
+        pines &= ~(cedars | andean)
+        conifers |= spruces
+    conifers &= ~(pines | cedars | andean)
     for form in np.unique(tropical_forms[tropical]):
         yield (BORNEO_TREE, int(form)), placements[tropical & (tropical_forms == form)]
     for form in np.unique(guinean_cohorts[guineans]):
@@ -318,11 +370,12 @@ def rooted_crowns(
     for form in np.unique(coihue_cohorts[coihues]):
         yield (nitida.SPECIES, int(form)), placements[coihues & (coihue_cohorts == form)]
     oak = marks[:, 0] < 0.5
-    forms[conifers | cedars] = 1
+    forms[conifers | pines | cedars] = 1
     for species, selected in (
-        ("oak", ~(conifers | cedars) & oak),
-        ("beech", ~(conifers | cedars) & ~oak),
+        ("oak", ~(conifers | pines | cedars) & oak),
+        ("beech", ~(conifers | pines | cedars) & ~oak),
         ("spruce", conifers),
+        (sylvestris.SPECIES, pines),
         (REDCEDAR, cedars),
         (reticulata.SPECIES, andean),
     ):
@@ -383,7 +436,7 @@ def crown_batches(sites):
             )
             continue
         crown, stem = crown_template(species, form)
-        if species in (reticulata.SPECIES, nitida.SPECIES):
+        if species in (reticulata.SPECIES, nitida.SPECIES, sylvestris.SPECIES):
             yield (
                 f"Regional {species} {form}",
                 {f"{species} foliage": crown, f"{species} bark": stem},

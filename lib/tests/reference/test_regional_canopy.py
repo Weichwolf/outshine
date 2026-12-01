@@ -8,6 +8,7 @@ from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.guinean_forest import GUINEAN_TREE
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR, redcedar_plan
 from outshine.vegetation.plants.nothofagus import nitida
+from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
     broadleaf_crown,
@@ -94,6 +95,23 @@ class RegionalCanopyTest(unittest.TestCase):
                         projected_pixels(coarse, 0, 90),
                         1.18 * projected_pixels(local, 0, 90),
                     )
+
+    def test_mature_scots_pine_keeps_open_cover_at_the_regional_distance(self):
+        species = sylvestris.SPECIES
+        local = geometry(
+            sylvestris.pine_plan(1), DISTANT_LEAF_STEP, has_stem=False, species=species,
+        )[f"{species} foliage"]
+        [(_, meshes, _)] = crown_batches([((species, 1), np.array([[0, 0, 0, 0, 1]]))])
+        crown = meshes[f"{species} foliage"]
+        self.assertLessEqual(len(crown[1]), 64)
+        for heading in (0, 45, 90, 135):
+            for pitch in (0, 15, 90):
+                with self.subTest(heading=heading, pitch=pitch):
+                    ratio = projected_pixels(crown, heading, pitch) / projected_pixels(
+                        local, heading, pitch,
+                    )
+                    self.assertGreater(ratio, 0.73)
+                    self.assertLess(ratio, 1.35)
 
     def test_coihue_regional_crowns_keep_projected_evergreen_cover(self):
         for form in range(len(nitida.HEIGHTS_M)):

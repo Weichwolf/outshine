@@ -314,7 +314,11 @@ from outshine.vegetation.wood_pasture import (
 )
 from outshine.vegetation.wood_pasture_shrubs import pasture_shrub_batches
 from outshine.vegetation.woodland import habitat, tree_batches
-from outshine.vegetation.woodland_prior import atlas_woodland, unmapped_woodland
+from outshine.vegetation.woodland_prior import (
+    atlas_woodland,
+    boreal_conifers,
+    unmapped_woodland,
+)
 from outshine.vegetation.woodland_roots import TRAIL_ROOT_REACH_M, exposed_trail_roots
 from outshine.vegetation.woodland_shrubs import woodland_shrubs
 from outshine.vegetation.woodland_sites import MIN_STEM_SPACING_M
@@ -564,6 +568,7 @@ class SceneView:
         if self.dry_pan is not None:
             substrate_breaks.extend((self.dry_pan.edge, self.dry_pan.inner_edge))
         self.woodland_prior = None
+        self.boreal_conifers = None
         self.stand_reach = max(250, crown_reach(self.focal)) + MIN_STEM_SPACING_M
         self.wood_pasture_atlas = None
         if atlas is not None and DEHESA_UNIT in atlas.observation_indices:
@@ -577,7 +582,19 @@ class SceneView:
             observed_woodland = atlas_woodland(
                 atlas, self.source, self.stand_reach, observed=True
             )
-            if not (woodland.is_empty and observed_woodland.is_empty):
+            boreal = atlas_woodland(atlas, self.source, self.stand_reach, boreal=True)
+            if not boreal.is_empty:
+                typed = shapely.union_all([
+                    shapely.make_valid(geom)
+                    for layer, geom, tags in self.stand_sources.features
+                    if layer == "landcover" and tags.get("class") == "wood"
+                    and tags.get("leaf_type") in ("broadleaved", "mixed")
+                    and boreal.intersects(geom)
+                ])
+                self.boreal_conifers = partial(
+                    boreal_conifers, atlas, self.source, boreal.difference(typed),
+                )
+            if not (woodland.is_empty and observed_woodland.is_empty and boreal.is_empty):
                 reserves = [body.footprint for body in self.water_plan]
                 if self.sand_footprint is not None:
                     reserves.append(self.sand_footprint)
@@ -587,7 +604,7 @@ class SceneView:
                     reserves.append(self.serra_outcrop)
                 self.woodland_prior = unmapped_woodland(
                     woodland, self.stand_sources.features, reserves,
-                    observed=observed_woodland,
+                    observed=observed_woodland, boreal=boreal,
                 )
         volcanic_trails = atlas is not None and volcanic_near(atlas, self.source, 250)
         self.local = assemble(
@@ -1205,6 +1222,7 @@ class SceneView:
             local_banks=self.local.support.bank_boundary,
             stands=self.stands if crown_sites is not None else None,
             woodland_prior=self.woodland_prior,
+            boreal=self.boreal_conifers,
         ):
             for name, verts, faces in products:
                 if name == "sand" and self.sand and self.sand_footprint is None:
@@ -2671,6 +2689,7 @@ class SceneView:
             polylepis=self.polylepis,
             skylight=skylight,
             woodland_prior=self.woodland_prior,
+            boreal=self.boreal_conifers,
         )
         if "forest floor" in self.local:
             exclude = None
