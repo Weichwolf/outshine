@@ -29,7 +29,12 @@ from .bridge_lane_layout import bridge_link_paint, network_lane_paint
 from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridges import draw_pier, slab
 from .elevated_rail import TRACK_HALF_WIDTH
-from .heights import _gradient_matrix, _gradient_weights, surface_bends
+from .heights import (
+    _gradient_matrix,
+    _gradient_weights,
+    fit_height_adjustment,
+    surface_bends,
+)
 from .parking_decks import PARKING_SERVICE, parking_bay_lines, parking_deck_layouts
 from .passage_pavement import triangle_weights
 from .pavement_paint import draw_projected_paint
@@ -37,9 +42,9 @@ from .road_bridge_components import contextual_bridge_roads
 from .road_bridge_coupling import TERRAIN_BLEND_M, fit_coupled_bridgeheads
 from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL, fit_bridgeheads
 from .road_bridges import APPROACH_SLOPE_SAMPLE_M, BridgeGround, _lower_routes
-from .road_grades import GRADE_LIMITS, carriageway_width, fit_road_grades
+from .road_grades import GRADE_BUDGET, GRADE_LIMITS, carriageway_width, fit_road_grades
 from .road_landing_grades import landing_grade_candidates, smooth_landing_shoulders
-from .road_landing_profiles import fit_landing_profiles
+from .road_landing_profiles import fit_landing_profiles, parent_join_curvature
 from .surface import _sorted_boundary, close_surface
 from .viaducts import SLAB_DEPTH
 
@@ -918,6 +923,43 @@ def _bridge_edge_paint(footprint, anchors):
     return sides.buffer(EDGE_PAINT_WIDTH_M / 2, cap_style="flat", quad_segs=2)
 
 
+def _fit_parent_join(link, deck, problem, top):
+    tracks = tuple(parent_join_curvature(link, deck, top))
+    if not tracks:
+        return top, problem
+    matrix = vstack([track[0] for track in tracks], format="csc")
+    bias = np.concatenate([track[1] for track in tracks])
+    bounded = replace(
+        problem,
+        grades_and_clearance=vstack(
+            (problem.grades_and_clearance, matrix, -matrix), format="csc"
+        ),
+        limits=np.r_[
+            problem.limits, GRADE_CHANGE_PER_M - bias, GRADE_CHANGE_PER_M + bias
+        ],
+    )
+    vertices = top.vertices
+    if np.max(abs(matrix @ vertices[:, 2] + bias)) <= GRADE_CHANGE_PER_M + 1e-7:
+        return top, bounded
+    free = shapely.dwithin(
+        shapely.points(vertices[:, :2]), link.deck_edge, PORTAL_GRADING_REACH_M
+    )
+    free[problem.fixed] = False
+    free = np.flatnonzero(free)
+    heights = fit_height_adjustment(
+        vertices[:, 2],
+        bounded.grades_and_clearance,
+        bounded.limits,
+        problem.objective,
+        free,
+        np.zeros(len(free)),
+        GRADE_BUDGET,
+    )
+    if heights is None:
+        return top, problem
+    return Mesh(np.c_[vertices[:, :2], heights], top.triangles), bounded
+
+
 def _fit_bridge_deck_link(
     link, deck, context, ground, source, lower_tunnels, approach_floors
 ):
@@ -967,6 +1009,10 @@ def _fit_bridge_deck_link(
     top = _solve_bridge_surface(problem, 0.0) if problem is not None else None
     if top is None:
         return None
+    try:
+        top, problem = _fit_parent_join(link, deck, problem, top)
+    except (ValueError, shapely.GEOSException):
+        pass
     lower_routes = shapely.union_all([area for area, _, _ in lower])
     exclusions = shapely.union_all(
         [*(area for _, _, area in lower), *(area for _, area, _ in clearance_floors)]
