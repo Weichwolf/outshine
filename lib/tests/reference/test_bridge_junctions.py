@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.contracts import Mesh
-from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.ground_surface import cut_terrain, indexed_surface_elevations
 from outshine.terrain.lattice import lattice
 from outshine.transport.balanced_cantilever import PAINTED_STEEL, BalancedCantilever
 from outshine.transport.bridge_approaches import BridgeApproach, BridgeFeeder
@@ -71,6 +71,18 @@ def stepped_bridge_source():
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_cut_removes_terrain_across_a_sloped_triangle_boundary(self):
+        vertices, _ = lattice([-2, 2], [-2, 2], lambda xy: 2 * xy[:, 0] + xy[:, 1])
+        faces = np.array([[0, 1, 3], [0, 3, 2]])
+        area = box(-1, -0.5, 1, 0.5)
+        points, triangles = cut_terrain(vertices, faces, area)
+        self.assertAlmostEqual(
+            shapely.area(shapely.polygons(points[triangles, :2])).sum(), 14
+        )
+        height = indexed_surface_elevations((points, triangles))
+        self.assertEqual(height([[0, 0]])[0], -np.inf)
+        np.testing.assert_allclose(height([[-1.5, 0], [0, 1.5]]), [-3, 1.5])
+
     def test_bank_contact_exposes_the_exact_pavement_surface(self):
         pavement, _ = lattice([-2, 2], [-1, 1], lambda xy: np.zeros(len(xy)))
         terrain, _ = lattice([-2, 2], [-1, 1], lambda xy: 0.003 * xy[:, 0])
