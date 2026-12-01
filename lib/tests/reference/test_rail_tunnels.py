@@ -802,7 +802,7 @@ class RailTunnelTest(unittest.TestCase):
         ).product()
         np.testing.assert_allclose(bed.centreline[0], (42, 3))
         with patch(
-            "outshine.world.mesh.plan_surface_rail",
+            "outshine.world.ground_contacts.plan_surface_rail",
             return_value=[west, (bed, hardware)],
         ):
             world = assemble(scene, 61)
@@ -837,7 +837,7 @@ class RailTunnelTest(unittest.TestCase):
             "rail",
             (),
         )
-        with patch("outshine.world.mesh.plan_elevated_rail", return_value=[deck]):
+        with patch("outshine.world.ground_contacts.plan_elevated_rail", return_value=[deck]):
             world = assemble(scene, 92)
         [tunnel] = world.architecture.rail_tunnels
         floor = indexed_surface_elevations(world["rail ballast"])
@@ -993,7 +993,7 @@ class RailTunnelTest(unittest.TestCase):
             outline, TrackLayout(axes, ()), axes, height, (), ()
         ).product()
         with patch(
-            "outshine.world.mesh.plan_surface_rail",
+            "outshine.world.ground_contacts.plan_surface_rail",
             return_value=[west, (old, hardware)],
         ):
             world = assemble(scene, 110)
