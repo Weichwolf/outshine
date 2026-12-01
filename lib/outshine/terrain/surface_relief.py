@@ -4,6 +4,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.mesh_buffers import index_triangles
+from outshine.geometry.triangulation import split_edges
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     partition_triangles,
@@ -12,6 +13,7 @@ from outshine.vegetation.open_cover import mesh_footprint
 from outshine.water.shore_grade import segment_index
 
 FOOTPRINT_CLOSE_M = 0.002
+FOOTPRINT_ROUNDING_M = 1e-5
 CELL_CHILDREN = np.array([(0, 0), (1, 0), (0, 1), (1, 1)])
 CELL_PROBES = np.array([
     *((x, y) for y in range(0, 5, 2) for x in range(0, 5, 2)),
@@ -20,6 +22,8 @@ CELL_PROBES = np.array([
 PROBE_PAIRS = np.array(((0, 2), (0, 6), (2, 8), (6, 8), (0, 8), (2, 6)))
 PROBE_MIDPOINTS = np.array((1, 3, 5, 7, 4, 4))
 CELL_CORNERS = np.array((0, 2, 6, 8))
+TRIANGLE_EDGES = np.array(((0, 1), (1, 2), (2, 0)))
+COARSE_MIN_EDGE_M = 1.0
 
 
 def indexed_boundary_distance(boundary):
@@ -173,6 +177,7 @@ def refine_surface_reliefs(
     taper=None,
     retain_coarse=False,
     coarse_contacts=None,
+    coarse_error_m=None,
 ):
     """Share the relief domain and lattice across material meshes on one support."""
     lo, hi = centre - reach_m, centre + reach_m
@@ -197,17 +202,16 @@ def refine_surface_reliefs(
     if not targets:
         return meshes
     refined = dict(meshes)
+    details = targets
     if retain_coarse:
         base = relief_support(targets.values(), whole=True)
         coarse_area = relief_footprint(base, *(coarse_contacts or (reserve, exclusion)))
         coarse_distance = indexed_boundary_distance(coarse_area.boundary)
         coarse_sample = indexed_surface_elevations(base)
-        for name, (vertices, faces, _) in targets.items():
-            coarse = coarse_relief(
-                vertices, faces, coarse_area, displacement, coarse_distance, coarse_sample,
-            )
-            if coarse is not vertices:
-                refined[name] = coarse, faces
+        details = coarse_reliefs(
+            targets, refined, base, coarse_area, displacement, coarse_distance,
+            coarse_sample, coarse_error_m,
+        )
 
     local = {name: target for name, target in targets.items() if target[2].any()}
     if not local:
@@ -240,7 +244,9 @@ def refine_surface_reliefs(
             height_error_m=height_error_m,
         )
 
-    for name, (vertices, faces, near) in local.items():
+    for name, (vertices, faces, near) in details.items():
+        if name not in local:
+            continue
         coarse = refined[name][0] if refined[name] is not meshes[name] else vertices
         result = displace_mesh(
             vertices, faces, near, area, cuts, displacement, distance_to_boundary, sample,
@@ -271,21 +277,82 @@ def relief_support(targets, *, whole=False):
     return points.reshape(-1, 3), np.arange(points.size // 3).reshape(-1, 3)
 
 
-def coarse_relief(vertices, faces, area, displacement, distance_to_boundary, sample):
+def coarse_vertex_relief(vertices, faces, area, displacement, distance_to_boundary, sample):
     # A face crossing a reservation must keep its fitted vertex heights.
+    # Allow for the micron grid and rounded footprint cleanup. Displacement
+    # still measures clearance against the original, unbuffered boundary.
+    coverage = area.buffer(FOOTPRINT_ROUNDING_M, quad_segs=1)
     triangles = shapely.polygons(vertices[faces, :2])
-    shapely.prepare(area)
-    outside = ~shapely.covers(area, triangles)
-    used = np.setdiff1d(faces, faces[outside])
-    if not len(used):
-        return vertices
-    points = vertices[used]
-    dz = displacement(points, distance_to_boundary, sample)
+    shapely.prepare(coverage)
+    inside = shapely.covers(coverage, triangles)
+    movable = np.zeros(len(vertices), dtype=bool)
+    movable[faces] = True
+    movable[faces[~inside]] = False
+    dz = np.zeros(len(vertices))
+    if movable.any():
+        dz[movable] = displacement(vertices[movable], distance_to_boundary, sample)
+    return dz, inside
+
+
+def coarse_reliefs(targets, refined, base, area, displacement, distance_to_boundary, sample, error):
+    fitted, faces = index_triangles(*base)
+    dz, inside = coarse_vertex_relief(
+        fitted, faces, area, displacement, distance_to_boundary, sample,
+    )
+    parents = np.arange(len(faces))
+    if error is not None:
+        active = coarse_edge_splits(
+            fitted, faces, dz, inside, displacement, distance_to_boundary, sample, error,
+        )
+        if active.any():
+            old_size = len(fitted)
+            fitted, faces, parents = split_edges(fitted, faces, active, return_parents=True)
+            # Every incident parent of a marked edge lies on unreserved ground.
+            midpoints = fitted[old_size:]
+            dz = np.r_[dz, displacement(midpoints, distance_to_boundary, sample)]
     if not dz.any():
-        return vertices
-    result = vertices.copy()
-    result[used, 2] += dz
-    return result
+        return targets
+    coarse = fitted.copy()
+    coarse[:, 2] += dz
+    details = {}
+    start = 0
+    for name, (_, original_faces, near) in targets.items():
+        stop = start + len(original_faces)
+        select = (parents >= start) & (parents < stop)
+        subfaces = faces[select]
+        details[name] = fitted, subfaces, near[parents[select] - start]
+        refined[name] = coarse, subfaces
+        start = stop
+    return details
+
+
+def coarse_edge_splits(vertices, faces, dz, inside, displacement, distance_to_boundary, sample, error):
+    edges = np.sort(faces[:, TRIANGLE_EDGES], axis=-1)
+    edge_ids = len(vertices) * edges[..., 0].astype(np.int64) + edges[..., 1]
+    valid = ~np.isin(edge_ids, edge_ids[~inside])
+    pairs, inverse = np.unique(edges[valid], axis=0, return_inverse=True)
+    points = vertices[pairs]
+    delta = points[:, 1, :2] - points[:, 0, :2]
+    length_squared = np.sum(delta**2, axis=1)
+    long = length_squared >= COARSE_MIN_EDGE_M**2
+    chosen = np.zeros(valid.shape, dtype=bool)
+    if not long.any():
+        return chosen
+    measured = displacement(points[long].mean(axis=1), distance_to_boundary, sample)
+    selected = np.zeros(len(pairs), dtype=bool)
+    selected[long] = abs(measured - dz[pairs[long]].mean(axis=1)) > error
+    chosen[valid] = selected[inverse]
+    eligible_length = np.full(valid.shape, -1.0)
+    eligible_length[valid] = np.where(long, length_squared, -1.0)[inverse]
+    candidates = (eligible_length >= 0).any(axis=1)
+    centres = vertices[faces[candidates]].mean(axis=1)
+    centre_error = abs(
+        displacement(centres, distance_to_boundary, sample) - dz[faces[candidates]].mean(axis=1)
+    )
+    missed_centres = np.flatnonzero(candidates)[centre_error > error]
+    longest = eligible_length[missed_centres].argmax(axis=1)
+    chosen[missed_centres, longest] = True
+    return chosen
 
 
 def displace_mesh(

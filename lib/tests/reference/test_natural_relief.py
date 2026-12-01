@@ -29,6 +29,7 @@ from outshine.terrain.surface_relief import (
     grid_cuts,
     indexed_boundary_distance,
     refine_surface_relief,
+    refine_surface_reliefs,
 )
 from outshine.world.geometry_products import LocalGeometry
 
@@ -208,6 +209,58 @@ class NaturalReliefTest(TestCase):
         centres = np.array([[0.25, 0.25], [2.75, 0.25], [6.25, 0.25], [-5, 0], [1, 0]])
         np.testing.assert_allclose(first(centres), [0.135, 0.12, 0.12, 0.0, 0.0], atol=1e-6)
         np.testing.assert_allclose(moved(centres), [0.135, 0.105, 0.12, 0.0, 0.0], atol=1e-6)
+
+    def test_coarse_relief_splits_an_underresolved_shared_edge(self):
+        def patch(east):
+            vertices, quads = lattice(
+                east, np.arange(-4, 5, 2, dtype=float), lambda xy: np.zeros(len(xy)),
+            )
+            return vertices, terrain_triangles(quads)
+
+        meshes = {
+            "ground": patch(np.arange(-4, 1, 2, dtype=float)),
+            "forest floor": patch(np.arange(0, 5, 2, dtype=float)),
+        }
+
+        def displacement(points, _distance, _sample):
+            distance = np.linalg.norm(points[:, :2] - [0, 1], axis=1)
+            return 0.12 * np.maximum(1 - distance, 0)
+
+        refined = refine_surface_reliefs(
+            meshes, np.array([20, 20]), displacement,
+            reach_m=2.75, step_m=0.25, clearance_m=0.05,
+            reserve=plane(-0.3, -1.5, 0.3, -0.5),
+            retain_coarse=True, coarse_error_m=0.028,
+        )
+        for name in meshes:
+            surface = indexed_surface_elevations(refined[name])
+            np.testing.assert_allclose(surface(np.array([[0, 1], [0, -1], [0, -3]])), [0.12, 0.0, 0.0])
+            self.assertGreater(len(refined[name][1]), len(meshes[name][1]))
+            self.assertLess(len(refined[name][1]), 2 * len(meshes[name][1]))
+
+    def test_coarse_relief_ignores_micron_footprint_rounding(self):
+        mesh = (
+            np.array([[0., 0., 0.], [4., 0., 0.], [4., 4., 0.], [0., 4., 0.]]),
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+
+        def displacement(points, boundary, _sample):
+            clearance = boundary(points[:, :2], 0.5)
+            return 0.2 * np.clip((clearance - 0.01) / 0.49, 0, 1)
+
+        def height(boundary_y):
+            refined = refine_surface_relief(
+                mesh, np.array([20, 20]), displacement,
+                reach_m=2.75, step_m=0.25, clearance_m=0.05,
+                exclusion=shapely.box(-1, -1, 5, boundary_y),
+                retain_coarse=True, coarse_error_m=0.028,
+            )
+            return indexed_surface_elevations(refined)(np.array([[2., 2.], [1., 0.]]))
+
+        baseline = height(-4e-7)
+        self.assertGreater(baseline[0], 0.15)
+        np.testing.assert_allclose(height(4e-7), baseline, atol=1e-6)
+        np.testing.assert_allclose(height(0.10), [0.0, 0.0])
 
     def test_dry_relief_shares_a_material_edge_and_keeps_a_protected_route(self):
         left = plane(-13, -14, 0, 14)
