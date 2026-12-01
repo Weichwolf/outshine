@@ -6,10 +6,15 @@ import math
 from pathlib import Path
 
 import numpy as np
-
-from outshine.places.camera import axes, ecef
+from outshine.geometry.geodesy import axes, ecef
 from pack_surface_tile import pack
-from terrain_cached_page import eligible, package, page_fractions, page_prefix, page_records
+from terrain_cached_page import (
+    eligible,
+    package,
+    page_fractions,
+    page_prefix,
+    page_records,
+)
 
 
 def height_samples(pages, x, y):

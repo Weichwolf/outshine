@@ -4,7 +4,7 @@ import numpy as np
 from pyproj import Transformer
 from pyproj.enums import TransformDirection
 
-from outshine.places.camera import axes
+from outshine.geometry.geodesy import axes
 from outshine.water.geodetic import WGS84_A, WGS84_E2, local_points
 
 

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
-from outshine.places.sources import tile_geography
+from outshine.sources.tiles import tile_geography
 from outshine.world import regional
 from outshine.world.rail_tunnel_elevation import load_elevation_samples
 from outshine.world.sources import LocalScene

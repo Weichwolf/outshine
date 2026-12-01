@@ -4,9 +4,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from outshine.places.camera import axes, ecef
-from outshine.places.height import Elevation
-from outshine.places.sources import acquire
+from outshine.geometry.geodesy import axes, ecef
+from outshine.sources.elevation import Elevation
+from outshine.sources.tiles import acquire
 
 HORIZON_RANGE_M = 100_000
 

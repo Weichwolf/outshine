@@ -11,7 +11,7 @@ from outshine.architecture.buildings.building_colours import (
 from outshine.architecture.buildings.building_footprints import building_footprints
 from outshine.architecture.buildings.building_roofs import plan_roofs
 from outshine.architecture.buildings.structures import suppressed
-from outshine.places.camera import axes, ecef
+from outshine.geometry.geodesy import axes, ecef
 
 SKYLINE_MIN_PIXEL_HEIGHT = 2.0
 

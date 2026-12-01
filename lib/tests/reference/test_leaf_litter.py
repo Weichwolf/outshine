@@ -8,7 +8,7 @@ import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.ground_detail import DETAIL_TINTS, SURFACE_DETAIL, ground_detail
 from outshine.materials.leaf_litter import WOODLAND_RELIEF, WOODLAND_RELIEF_SPAN_M
-from outshine.places.sources import covering_tiles
+from outshine.sources.tiles import covering_tiles
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.open_trails import TrailObservation
 from outshine.terrain.woodland_floor import (

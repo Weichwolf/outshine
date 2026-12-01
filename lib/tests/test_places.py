@@ -9,22 +9,20 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.places import (
-    Elevation,
-    PlaceCamera,
+from outshine.sources.elevation import Elevation, ElevationDetail, decode_terrarium
+from outshine.sources.esri_elevation import EsriElevation, reconcile_elevation_nodes
+from outshine.sources.raster_elevation import RasterElevationDetail
+from outshine.sources.tiles import (
     acquire,
     covering_tiles,
-    decode_terrarium,
     decode_vector,
-    read_camera,
     receipt_bytes,
     tile_geography,
 )
-from outshine.places.esri_elevation import EsriElevation, reconcile_elevation_nodes
-from outshine.places.height import ElevationDetail
-from outshine.places.raster_elevation import RasterElevationDetail
 from outshine.terrain.horizon import horizon_heights
 from PIL import Image
+
+from .fixtures.native_camera import PlaceCamera, read_camera
 
 
 def north_camera():
@@ -129,7 +127,7 @@ class PlaceHeightTests(unittest.TestCase):
             left[:, 127:130] = np.nan
             right = np.full((257, 257), 30.0)
             with patch(
-                "outshine.places.esri_elevation.decode_elevation_nodes",
+                "outshine.sources.esri_elevation.decode_elevation_nodes",
                 side_effect=(left, right),
             ):
                 detail = EsriElevation([west, east])
@@ -273,7 +271,7 @@ class PlaceHeightTests(unittest.TestCase):
         prefix = "https://tiles.mapterhorn.com/"
         with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
             with patch(
-                "outshine.places.sources.subprocess.check_output",
+                "outshine.sources.tiles.subprocess.check_output",
                 side_effect=lambda args: data[args[-1].removeprefix(prefix)],
             ):
                 heights, receipts = horizon_heights(lat, lon, world, zoom, root, None)
@@ -283,7 +281,7 @@ class PlaceHeightTests(unittest.TestCase):
             self.assertIsNone(pins[prefix + "2/1/1.webp"])
             np.testing.assert_allclose(heights, [42, 17])
             with patch(
-                "outshine.places.sources.subprocess.check_output",
+                "outshine.sources.tiles.subprocess.check_output",
                 side_effect=AssertionError("offline horizon attempted fetch"),
             ):
                 replay, _ = horizon_heights(lat, lon, world, zoom, root, pins)
@@ -416,12 +414,12 @@ class PlaceSourceTests(unittest.TestCase):
         source = "vector", (1, 1, 1), "https://example.test/1/1/1.pbf"
         with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
             with patch(
-                "outshine.places.sources.subprocess.check_output",
+                "outshine.sources.tiles.subprocess.check_output",
                 return_value=b"source\n200\napplication/vnd.mapbox-vector-tile",
             ) as network:
                 first = acquire(source, root, fetch=True)
                 self.assertEqual(network.call_count, 1)
-            with patch("outshine.places.sources.subprocess.check_output") as network:
+            with patch("outshine.sources.tiles.subprocess.check_output") as network:
                 second = acquire(source, root, fetch=True)
                 network.assert_not_called()
             self.assertEqual(first["sha256"], second["sha256"])
@@ -432,7 +430,7 @@ class PlaceSourceTests(unittest.TestCase):
     def test_explicit_404_and_failure_budget_leave_no_payload(self):
         with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
             with patch(
-                "outshine.places.sources.subprocess.check_output",
+                "outshine.sources.tiles.subprocess.check_output",
                 return_value=b"absent\n404\ntext/plain",
             ):
                 result = acquire(
@@ -449,7 +447,7 @@ class PlaceSourceTests(unittest.TestCase):
                     acquire(vector, root, fetch=True)
             with (
                 patch(
-                    "outshine.places.sources.subprocess.check_output",
+                    "outshine.sources.tiles.subprocess.check_output",
                     return_value=b"long source\n200\napplication/vnd.mapbox-vector-tile",
                 ),
                 self.assertRaises(ValueError),
@@ -467,14 +465,14 @@ class PlaceSourceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
             with (
                 patch(
-                    "outshine.places.sources.subprocess.check_output",
+                    "outshine.sources.tiles.subprocess.check_output",
                     return_value=b"\n200\ntext/html",
                 ),
                 self.assertRaises(ValueError),
             ):
                 acquire(source, root, fetch=True)
             with patch(
-                "outshine.places.sources.subprocess.check_output",
+                "outshine.sources.tiles.subprocess.check_output",
                 return_value=b"\n200\napplication/vnd.mapbox-vector-tile",
             ):
                 first = acquire(source, root, fetch=True)

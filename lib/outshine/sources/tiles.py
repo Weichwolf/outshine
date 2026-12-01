@@ -140,9 +140,9 @@ def lzma2_file_range(url, *, packed_offset, packed_size, offset, size, dict_size
         },
     )
     with urlopen(request, timeout=45) as stream:
-        if stream.status != 206 or not stream.headers.get("Content-Range", "").startswith(
-            f"bytes {interval}/"
-        ):
+        if stream.status != 206 or not stream.headers.get(
+            "Content-Range", ""
+        ).startswith(f"bytes {interval}/"):
             raise ValueError("pinned archive server returned a different byte range")
         block = stream.read(packed_size + 1)
     if len(block) != packed_size:
@@ -154,7 +154,9 @@ def lzma2_file_range(url, *, packed_offset, packed_size, offset, size, dict_size
     return decoder.decompress(block, max_length=offset + size)[offset:]
 
 
-def pinned_snapshot(recipe, root, *, max_bytes=16 * 1024**2, extract=None, normalize=None):
+def pinned_snapshot(
+    recipe, root, *, max_bytes=16 * 1024**2, extract=None, normalize=None
+):
     url, digest = recipe["url"], recipe["sha256"]
     if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
         raise ValueError("a pinned snapshot requires a SHA-256 digest")

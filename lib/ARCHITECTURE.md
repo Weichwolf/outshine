@@ -38,7 +38,7 @@ through the boundaries below. Renderers read prepared products and a view.
 
 | Owner under `lib/` | Consumes | Publishes |
 |---|---|---|
-| `outshine/sources/` | Geographic coverage, source snapshot and cache policy | Typed DEM, OSM and weather observations with source identity, resolution, provenance and missing coverage. Takes over source access now spread across `places/` and `world/sources.py`. |
+| `outshine/sources/` | Geographic coverage, source snapshot and cache policy | Typed DEM, OSM and weather observations with source identity, resolution, provenance and missing coverage. Low-level tile and raster readers live here. Regional context preparation still lives in `world/sources.py`. |
 | `outshine/geometry/` and `contracts.py` | Numeric arrays, shapes and declared coordinate frames | Shared mesh and shape operations, spatial queries and boundary types. |
 | `outshine/terrain/` and `outshine/water/` | Elevation, land and water observations, then fitted site contacts | Base height, banks, beds and levels. After fitting, publish finished terrain and water surfaces with stable sample and boundary queries. |
 | `outshine/architecture/` | OSM observations, base support queries and construction recipes | Coordinated routes, structures, ports, swept clearances and terrain edits. Transport fits networks. Buildings fit envelopes, foundations and access. Shared site composition owns their joins. |
@@ -142,8 +142,9 @@ disposable view product.
 
 The current `ReferenceScene` prepares `LocalScene` sources and calls
 `world.mesh.assemble()`. In `world/mesh.py`, `ground_surfaces()` fits both
-infrastructure and terrain. `Meshes` collects vertices alongside planner
-state. Break those dependencies in this order.
+infrastructure and terrain. Local assembly now publishes geometry,
+architecture plans and fitted support separately. Complete the separation
+in this order.
 
 1. **Separate the outputs.** Move the geometry accumulator to a reusable
    geometry module. Keep planning state in an explicit assembly-local record.

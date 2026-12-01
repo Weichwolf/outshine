@@ -7,7 +7,7 @@ from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
-from outshine.places.sources import pinned_snapshot
+from outshine.sources.tiles import pinned_snapshot
 from PIL import Image
 from scipy.ndimage import gaussian_filter, grey_closing, label, map_coordinates
 from scipy.optimize import minimize_scalar

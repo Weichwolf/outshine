@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import numpy as np
 from affine import Affine
-from outshine.places.raster import pinned_raster_window
+from outshine.sources.raster import pinned_raster_window
 from rasterio.io import MemoryFile
 
 
@@ -42,11 +42,11 @@ class TerrainRasterTest(TestCase):
         }
         with TemporaryDirectory() as cache:
             with patch(
-                "outshine.places.raster.urlopen", return_value=BytesIO(payload)
+                "outshine.sources.raster.urlopen", return_value=BytesIO(payload)
             ) as download:
                 values, affine, crs = pinned_raster_window(recipe, cache)
                 download.assert_called_once()
-            with patch("outshine.places.raster.urlopen") as download:
+            with patch("outshine.sources.raster.urlopen") as download:
                 cached, _, _ = pinned_raster_window(recipe, cache)
                 download.assert_not_called()
         self.assertEqual(affine, window_transform)
@@ -57,7 +57,7 @@ class TerrainRasterTest(TestCase):
         changed = recipe | {"transform": tuple(transform)[:6]}
         with (
             TemporaryDirectory() as cache,
-            patch("outshine.places.raster.urlopen", return_value=BytesIO(payload)),
+            patch("outshine.sources.raster.urlopen", return_value=BytesIO(payload)),
             self.assertRaisesRegex(ValueError, "pinned raster grid changed"),
         ):
             pinned_raster_window(changed, cache)

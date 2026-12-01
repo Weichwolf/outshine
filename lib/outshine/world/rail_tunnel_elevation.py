@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from outshine.places.height import mercator_samples
+from outshine.sources.elevation import mercator_samples
 
 DEM_ZOOM = 12
 SIDE = 1 << DEM_ZOOM

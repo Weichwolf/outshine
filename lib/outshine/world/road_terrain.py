@@ -25,7 +25,7 @@ from outshine.architecture.transport.route_tiles import WORLD_CELLS
 from outshine.architecture.transport.tram_curves import tram_corners
 from outshine.architecture.transport.tram_grades import fit_tram_grades
 from outshine.architecture.transport.tram_rails import TRAM_BED_WIDTH_M
-from outshine.places.sources import covering_tiles, tile_geography
+from outshine.sources.tiles import covering_tiles, tile_geography
 from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
 from outshine.terrain.lattice import lattice
 

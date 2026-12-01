@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from outshine.contracts import Mesh
-from outshine.places.camera import axes, ecef
+from outshine.geometry.geodesy import axes, ecef
 
 
 def to_world(anchor, points):

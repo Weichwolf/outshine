@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from outshine.places.camera import axes, ecef
+from outshine.geometry.geodesy import axes, ecef
 from outshine.rendering.sky_environment import CameraSkyImage, sample_radiance
 from outshine.rendering.water_reflection import camera_axes
 from outshine.weather.air_profile import directional_air_transmission

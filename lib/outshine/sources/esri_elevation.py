@@ -2,8 +2,8 @@
 
 import numpy as np
 
-from .height import Elevation
-from .sources import receipt_bytes
+from .elevation import Elevation
+from .tiles import receipt_bytes
 
 
 def decode_elevation_nodes(data):

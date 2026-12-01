@@ -5,7 +5,7 @@ import io
 import numpy as np
 from PIL import Image
 
-from .sources import receipt_bytes, tile_tuple
+from .tiles import receipt_bytes, tile_tuple
 
 DETAIL_FEATHER_FRACTION = 1 / 32
 

@@ -3,7 +3,7 @@ from unittest import TestCase
 
 import numpy as np
 import shapely
-from outshine.places.sources import covering_tiles
+from outshine.sources.tiles import covering_tiles
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.vegetation.kelp import (
     REACH_M,

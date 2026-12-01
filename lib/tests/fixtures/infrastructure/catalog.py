@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
-from outshine.places.sources import (
+from outshine.sources.tiles import (
     acquire,
     covering_tiles,
     decode_vector,

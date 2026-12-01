@@ -23,8 +23,8 @@ from outshine.architecture.transport.bridges import (
 )
 from outshine.architecture.transport.viaducts import elevated_outline
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.places.height import Elevation
-from outshine.places.sources import (
+from outshine.sources.elevation import Elevation
+from outshine.sources.tiles import (
     acquire,
     covering_tiles,
     decode_vector,
