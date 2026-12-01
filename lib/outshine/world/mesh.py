@@ -53,6 +53,7 @@ from outshine.buildings.station_walks import plan_station_walks
 from outshine.buildings.street_facade import draw_low_front, draw_street_storey
 from outshine.buildings.structures import suppressed
 from outshine.buildings.surface_platforms import plan_surface_platforms
+from outshine.geometry.mesh_crop import crop_triangles
 from outshine.materials.aeolian_sand import SAND_TRAIL_SHOULDER_M
 from outshine.terrain.bank_cover import GrassBank, bank_soil, cover_bank
 from outshine.terrain.forest_roadside import forest_road_contacts, shoulder_breaks
@@ -77,6 +78,7 @@ from outshine.terrain.ground_surface import (
     partition_ground,
     partition_triangles,
     polygons,
+    replace_terrain_patch,
     shared_edges,
     sidewalk_terrain_edges,
     terrain_triangles,
@@ -230,6 +232,7 @@ class Meshes(dict):
     road_bridges = ()
     bridge_networks = ()
     deck_landings = (), {}
+    landing_ground = None
     water_bridgeheads = ()
     water_bridge_feeders = ()
     road_crossing_gaps = ()
@@ -901,7 +904,9 @@ def _fit_deck_landings(
             (fork.floor, fork.footprint, 4.65) for fork in meshes.deck_road_forks
         ),
     )
-    if fitted is not None:
+    if fitted is not None and fitted.patch is not None:
+        meshes.landing_ground = fitted
+    elif fitted is not None:
         overlap = _terrain_overlap(fitted.vertices, vertices)
         if overlap is None:
             raise ValueError("Graded landings must share the terrain lattice")
@@ -1155,7 +1160,10 @@ def ground_surfaces(
 
     @cache
     def bridge_ground():
-        return GroundSections(vertices, quads, height, junctions)
+        patches = junctions
+        if meshes.landing_ground is not None:
+            patches = (*patches, meshes.landing_ground.patch)
+        return GroundSections(vertices, quads, height, patches)
 
     cycleways = list(
         cycleway_approaches(
@@ -1733,6 +1741,9 @@ def ground_surfaces(
             *(formation.footprint for formation, _ in surface_rails),
         ),
     )
+    if meshes.landing_ground is not None:
+        height = meshes.landing_ground.height
+        bridge_ground.cache_clear()
     revised_viaducts, meshes.ramp_rail_conflicts = fit_feeders_over_rails(
         source, viaducts, surface_rails, vertices, quads
     )
@@ -1966,6 +1977,14 @@ def ground_surfaces(
             )
     names.update({i: i for i in stair_tops.keys() | graded.keys()})
     surface, indices = compound_ground(vertices, quads, junctions, junction_area)
+    if meshes.landing_ground is not None:
+        patch = meshes.landing_ground.patch.mesh
+        vertices_in_crop, faces_in_crop = crop_triangles(
+            patch.vertices, patch.triangles, (*vertices[0, :2], *vertices[-1, :2])
+        )
+        surface, indices = replace_terrain_patch(
+            surface, indices, vertices_in_crop, faces_in_crop
+        )
     cut_banks = []
     for deck, cut in (
         *deck_excavations,
@@ -2918,7 +2937,9 @@ def assemble(
             footing=bridge_footing,
             joined_pavement=link_pavement.get(id(original)),
             road_tunnels=road_tunnels,
-            ground_minimum=lambda area: station_ground().minimum(area),
+            ground_minimum=lambda area: (
+                meshes.landing_ground or station_ground()
+            ).minimum(area),
             rail_landings=(
                 entry
                 for entry in meshes.viaduct_rail_landings
