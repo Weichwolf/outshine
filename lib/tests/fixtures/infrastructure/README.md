@@ -126,6 +126,13 @@ stone sections and approach elevations are recipe choices.
 [Central Park Conservancy](https://www.centralparknyc.org/locations/glade-arch) ·
 [Greensward Foundation and Municipal Archives drawings](https://www.echonyc.com/~parks/books/bridges21.html)
 
+Grade the upper walking strip independently of the lower vault. With the
+two terrain edges fixed, the maximum tested crossfall on the central 21.02 m
+of the 1.80 m strip falls from 5.94% to 2.00%. This region starts 4 m in
+from each abutment in the deck frame. Check every intersecting roof facet.
+The adjoining ground retains its steeper crossfall, so continuous
+step-free access remains open.
+
 [`chicago-union-levels.json`](chicago-union-levels.json) supplements
 `na-chicago-union-2` with original OSM way revisions and shared nodes. The
 pinned tile groups 70 corridor fragments under one feature ID, with no floor
