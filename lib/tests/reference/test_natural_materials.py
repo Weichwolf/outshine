@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -64,10 +65,14 @@ from outshine.terrain.sandstone import (
 )
 from outshine.terrain.stone_cover import (
     CLAST_COVER,
+    CRUST_COVER,
+    CRUST_SURFACES,
+    CRUST_SUSCEPTIBILITY,
     RUNOFF_DROP_M,
     SHORE_STONE_SURFACES,
     STONE_COVER,
     WALL_RUNOFF,
+    crust_weights,
     shore_stone_weights,
     wall_runoff_drop,
 )
@@ -79,7 +84,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_GRAVEL_DETAIL,
     coherent_lava_footprint,
 )
-from outshine.vegetation import bryophytes
+from outshine.vegetation import bryophytes, default_cover
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.shore_grade import ShoreGrade, ShoreProtection
@@ -243,6 +248,27 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertTrue(np.any(cover[:, :, 3] == 0))
         self.assertTrue(np.any(cover[:, :, 3] > 0.7))
 
+    def test_default_lichen_shares_stone_and_wall_coverage_above_water(self):
+        source = SimpleNamespace(
+            lon=-6.0, lat=53.0, metres=np.array([67200.0, 111132.0])
+        )
+        body = SimpleNamespace(
+            footprint=box(-1, -1, 1, 1),
+            heights=lambda source, xy: np.full(len(xy), 3.0),
+        )
+        points = np.array([(0, 0, 2.9), (0, 0, 3.1), (0, 0, 3.8), (4, 0, 2.9)])
+        stone = crust_weights(source, points, (body,), CRUST_SUSCEPTIBILITY["bare rock"], 59)
+        wall = crust_weights(source, points, (body,), CRUST_SUSCEPTIBILITY["retaining wall"], 59)
+        self.assertEqual(stone[0], 0)
+        self.assertTrue(0 < stone[1] < stone[2])
+        self.assertTrue(np.all(wall[1:] < stone[1:]))
+        self.assertGreater(stone[3], 0)
+        self.assertNotIn("bridge deck", CRUST_SURFACES)
+        self.assertEqual(GROUND_BLENDS[CRUST_SURFACES["bare rock"]], CRUST_COVER)
+        texture = ground_detail(CRUST_COVER)
+        np.testing.assert_array_equal(texture[..., 1], 0)
+        self.assertGreater(texture[..., 3].max(), 0.7)
+
     def test_glacial_blocks_keep_mapped_roads_and_water_clear(self):
         surfaces = Meshes()
         surfaces["ground"] = ground(-23, 23)
@@ -286,7 +312,6 @@ class NaturalMaterialsTest(unittest.TestCase):
         source = SimpleNamespace(
             lon=-79.22, lat=-2.78, metres=np.array([111190.0, 111132.0])
         )
-        cover = SimpleNamespace(source=source, exclusion=box(2.5, -1, 3.5, 1))
         surfaces = Meshes()
         surfaces["forest floor"] = ground(-26, 26)
         surfaces["unpaved path"] = ground(-1, 1)
@@ -295,7 +320,8 @@ class NaturalMaterialsTest(unittest.TestCase):
         marks = np.tile([0.17, 0.76, 0], (len(xy), 1))
         with patch.object(bryophytes, "tile_sites", return_value=[(xy, marks)]):
             mats = bryophytes.woodland_mats(
-                cover, surfaces, np.zeros(2), 2083, lambda points: points[:, 0] != 8
+                source, surfaces, np.zeros(2), 2083, lambda points: points[:, 0] != 8,
+                exclusion=box(2.5, -1, 3.5, 1),
             )
         np.testing.assert_array_equal(mats.anchors, [[-3, 0], [20, 0]])
         points = mats.vertices.reshape(2, -1, 3)
@@ -311,6 +337,37 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertLess(relief[1, 0], 0.015)
         self.assertEqual(GROUND_BLENDS[bryophytes.MOSS_MAT], "forest floor")
         self.assertIn(bryophytes.MOSS_MAT, VARIED_DETAILS)
+
+    def test_default_grass_uses_unclassified_soil_and_solved_reservations(self):
+        source = SimpleNamespace(
+            lon=15.0, lat=43.0, metres=np.array([80000.0, 111132.0]),
+            features=[("landcover", box(8, -10, 12, 10), {"class": "rock"})],
+        )
+        surfaces = Meshes()
+        surfaces["ground"] = ground(-26, 26)
+        surfaces["unpaved path"] = ground(-1, 1)
+        xy = np.column_stack(([-4, 0, 3, 6, 9, 14], np.zeros(6)))
+        marks = np.tile([0.17, 0.76, 1e-5], (len(xy), 1))
+        season = datetime(2025, 7, 1)
+        wet = default_cover.GroundVegetationPrior.from_site(43, season, None)
+        desert = default_cover.GroundVegetationPrior.from_site(43, season, 13)
+        def sites(*args, footprint, **kwargs):
+            inside = shapely.contains_xy(footprint, *xy.T)
+            return [(xy[inside], marks[inside])]
+
+        with patch.object(default_cover, "tile_sites", side_effect=sites):
+            def draws(prior):
+                return list(default_cover.grass_batches(
+                    source, surfaces, np.zeros(3), 2083, prior, None,
+                    box(2, -3, 4, 3), lambda points: points[:, 0] == 6,
+                ))
+
+            self.assertFalse(draws(desert))
+            batches = draws(wet)
+        points = np.concatenate([vertices for _, vertices, _ in batches])
+        self.assertTrue(np.any(points[:, 0] < -3))
+        self.assertTrue(np.any(points[:, 0] > 13))
+        self.assertTrue(np.all((points[:, 0] < -3) | (points[:, 0] > 13)))
 
     def test_evidenced_verge_fragments_embed_and_respect_solved_reservations(self):
         surfaces = Meshes()
