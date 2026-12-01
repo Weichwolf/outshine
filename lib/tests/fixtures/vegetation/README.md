@@ -70,6 +70,9 @@ The Shiratani photographs support moss on cedar roots and granite, with
 open water visible between blocks. The test cameras follow mapped trails.
 The site records give the offsets from the photo geotags and the limits
 of the comparison. Use the dated photographs for cover and relief checks.
+On the first Lynn Canyon atlas build use `--fetch` to cache the pinned 2021
+Statistics Canada cartographic provincial boundary archive. Its British
+Columbia polygon fills missing WGSRPD assignments on mapped land.
 
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
