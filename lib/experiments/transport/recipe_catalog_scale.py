@@ -3,7 +3,9 @@
 import argparse
 import json
 import random
+import resource
 import statistics
+import sys
 import tracemalloc
 from pathlib import Path
 from time import perf_counter_ns
@@ -55,6 +57,8 @@ def measure(path, count):
         sample.record("types", identity)
     _, peak = tracemalloc.get_traced_memory()
     tracemalloc.stop()
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    rss_bytes = rss if sys.platform == "darwin" else rss * 1024
     print(
         json.dumps(
             {
@@ -66,6 +70,7 @@ def measure(path, count):
                 "miss_p99_ms": round(sorted(uncached)[252] / 1e6, 3),
                 "hit_p50_us": round(statistics.median(cached) / 1e3, 3),
                 "peak_python_bytes": peak,
+                "process_peak_rss_bytes": rss_bytes,
             }
         )
     )

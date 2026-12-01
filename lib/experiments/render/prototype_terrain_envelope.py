@@ -68,12 +68,19 @@ def envelope(store, key, radius, side=129):
     normals /= np.linalg.norm(normals, axis=1, keepdims=True)
     lower, upper = vertices.min(axis=0), vertices.max(axis=0)
     # This direct benchmark attachment is one envelope, with no indexed tile address.
-    return pack(dict(version=1, coverage=[0, 0, 0], origin_lon_lat=[lon, lat],
-                     revision=hashlib.sha256(vertices.tobytes()).hexdigest(),
-                     geometric_error_m=float(np.linalg.norm(upper.astype(float) - lower)),
-                     bounds_eus_m=[lower.tolist(), upper.tolist()],
-                     vertices_eus_m=vertices.tolist(), normals_eus=normals.tolist(),
-                     indices=triangles.ravel().tolist()))
+    return pack(
+        {
+            "version": 1,
+            "coverage": [0, 0, 0],
+            "origin_lon_lat": [lon, lat],
+            "revision": hashlib.sha256(vertices.tobytes()).hexdigest(),
+            "geometric_error_m": float(np.linalg.norm(upper.astype(float) - lower)),
+            "bounds_eus_m": [lower.tolist(), upper.tolist()],
+            "vertices_eus_m": vertices.tolist(),
+            "normals_eus": normals.tolist(),
+            "indices": triangles.ravel().tolist(),
+        }
+    )
 
 
 def main():
