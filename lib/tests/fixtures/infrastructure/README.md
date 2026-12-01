@@ -304,8 +304,12 @@ terrain. Run the two tracks on the mapped axes through open approaches.
 The generated portals occur where the rising ground can cover the full bore,
 about 80 m and 89 m from the bridge. Both transitions retain the gauge and
 meet the deck grade. The modeled operating-road clearance below the deck
-remains 5.71 m. The motorway and operating-road continuations still need
-their own connections beyond the concrete approach.
+remains 5.71 m. At a 320 m render radius, follow the two layer-4 motorway
+segments from the concrete deck to their at-grade continuations. Fit each
+carriageway to both transverse contacts and keep supports clear of the
+rail corridors. The tightest modeled rail opening below the extensions is
+5.52 m above the running bed. The private operating-road tunnel connections
+and the steepness of the receiving motorway terrain still need review.
 [Lower road outside the approach](https://www.openstreetmap.org/way/226854604/history/24) ·
 [Lower road over the approach](https://www.openstreetmap.org/way/1466757759/history/5)
 

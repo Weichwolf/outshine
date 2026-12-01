@@ -1102,6 +1102,7 @@ def draw_viaduct(
     footing=None,
     ground_minimum=None,
     rail_landings=(),
+    joined_pavement=None,
 ):
     if deck.supports is not None and extent is not None:
         target = meshes
@@ -1116,6 +1117,8 @@ def draw_viaduct(
     stairs = tuple(stairs)
     approaches = tuple(a for a in approaches if a.span is deck)
     pavement = shapely.union_all([deck.pavement, *(a.deck_contact for a in approaches)])
+    if joined_pavement is not None:
+        pavement = pavement.union(joined_pavement)
     walks = shapely.union_all([area for _, area in deck.walks])
     track_beds = draw_viaduct_tracks(
         meshes, deck, deck.lane_space.union(walks), extent, rail_landings

@@ -22,6 +22,7 @@ from outshine.terrain.ground_surface import (
 )
 
 from .bridge_approaches import extend_carriageway
+from .bridge_deck_links import bridge_deck_links
 from .bridge_junctions import patch_mesh
 from .bridge_lane_layout import network_lane_paint
 from .bridge_passages import GRADE_CHANGE_PER_M
@@ -917,6 +918,107 @@ def _bridge_edge_paint(footprint, anchors):
     barrier_openings = shapely.union_all(anchors).buffer(2 * EDGE_PAINT_INSET_M)
     sides = inset.boundary.difference(barrier_openings)
     return sides.buffer(EDGE_PAINT_WIDTH_M / 2, cap_style="flat", quad_segs=2)
+
+
+def _fit_bridge_deck_link(link, deck, context, ground, source, rail_tunnels):
+    mouth = shapely.Point(link.axis.coords[-1])
+    lower = tuple(_lower_routes(link.footprint, (mouth,), (link.ground_axis,), context))
+    rail = tuple(
+        (
+            Mesh(tunnel.bore.points.reshape(-1, 3), tunnel.bore.faces),
+            tunnel.bore.footprint,
+            tunnel.bore.clearance + 0.15,
+        )
+        for tunnel in rail_tunnels
+        if tunnel.bore.footprint.intersection(link.footprint).area > 1e-7
+    )
+    shoulder = link.deck_edge.buffer(2.0).boundary.intersection(link.footprint)
+    if shoulder.length < link.width / 2:
+        return None
+
+    def target(xy):
+        points = shapely.points(xy)
+        start = shapely.distance(points, link.deck_edge)
+        stop = shapely.distance(points, link.ground_edge)
+        blend = np.maximum(start - 2.0, 0.0) / np.maximum(start + stop - 2.0, 1.0)
+        return (1 - blend) * deck.height(xy) + blend * ground.height(xy)
+
+    surface = patch_mesh(link.footprint, target, np.zeros(2), 3.0, breaks=(shoulder,))
+    anchors = link.deck_edge, link.ground_edge
+    top = fit_bridge_surface(
+        surface,
+        (link.axis,),
+        np.array([GRADE_LIMITS[link.tags["class"]]]),
+        (*anchors, shoulder),
+        lower,
+        (),
+        ground,
+        source,
+        clearance_floors=rail,
+    )
+    if top is None:
+        return None
+    lower_routes = shapely.union_all([area for area, _, _ in lower])
+    exclusions = shapely.union_all(
+        [*(area for _, _, area in lower), *(area for _, area, _ in rail)]
+    )
+    paint = network_lane_paint(
+        ((link.course, link.tags, link.width),), link.footprint, edge_lines=True
+    )
+    return RoadBridgeNetwork(
+        link.footprint,
+        lower_routes,
+        exclusions,
+        link.tags["layer"],
+        frozenset({link.key}),
+        None,
+        top,
+        close_surface(top, SLAB_DEPTH),
+        anchors,
+        (link.axis,),
+        lane_dividers=paint,
+    )
+
+
+def fit_road_deck_links(source, decks, ground_for, extent, occupied, rail_tunnels):
+    parents = [deck for deck in decks if deck.stack_spacing and deck.prescribed_profile]
+    if not parents:
+        return (), {}
+    occupied = shapely.union_all(occupied)
+    roads = [
+        (axis, tags)
+        for name, axis, tags in source.features
+        if name == "transportation"
+        and tags.get("brunnel") == "bridge"
+        and tags.get("class") in GRADE_LIMITS
+        and axis.geom_type == "LineString"
+    ]
+    _, context = getattr(source, "road_bridge_context", ({}, ()))
+    result, revisions = [], {}
+    for deck in parents:
+        for link in bridge_deck_links(deck, roads, context):
+            if (
+                not extent.intersects(link.footprint)
+                or link.footprint.intersection(occupied).area > 1e-6
+            ):
+                continue
+            ground = ground_for(link.footprint)
+            if ground is None:
+                continue
+            try:
+                candidate = _fit_bridge_deck_link(
+                    link, deck, context, ground, source, rail_tunnels
+                )
+            except (ValueError, shapely.GEOSException):
+                continue
+            if candidate is None:
+                continue
+            result.append(candidate)
+            occupied = occupied.union(link.footprint)
+            revisions[id(deck)] = revisions.get(id(deck), shapely.Polygon()).union(
+                link.deck_fill
+            )
+    return tuple(result), revisions
 
 
 def _draw_pavement_paint(meshes, deck, extent):
