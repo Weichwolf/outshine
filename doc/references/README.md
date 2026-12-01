@@ -656,6 +656,12 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Höhe und Verteilung der Mulden bleiben Modellannahmen.
   [Pinos et al.](https://doi.org/10.1659/MRD-JOURNAL-D-16-00004.1)
 
+- **Wegoberflächen am Übergang vom Páramo zum Polylepis-Wald**. Die
+  Fotostrecke zu Toreadora und Lagunas Unidas zeigt dunkle Erde, eingebettete
+  kantige Steine und unterschiedlich bewachsene Ränder entlang der Route.
+  Die Aufnahmen dienen zur Kalibrierung des steinigen Trittmaterials.
+  [Fotostrecke im Cajas-Nationalpark](https://kbmisc.com/blog/cajas-national-park-ecuador/)
+
 - **Kiokio in Neuseeland**. Die Artenliste von Karori belegt Kiokio für
   das Schutzgebiet. Die NZPCN-Beschreibung dient als Vorlage für
   sterile und fertile Wedel, Fiederung und feuchte Standorte. Outshine

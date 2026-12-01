@@ -542,7 +542,8 @@ void main(){
     n=bumpNormal(n,dx,dy,height);
   }
   if (terrainCoverMode==kLandscapeCover) {
-    float regrowth = clamp(landscapeBlend.x*blendWeight+landscapeBlend.y,0.,1.);
+    float shoulder = secondaryGroundMode == kBlendTreadEdge ? secondaryBlendWeight : blendWeight;
+    float regrowth = clamp(landscapeBlend.x*shoulder+landscapeBlend.y,0.,1.);
     material.rgb=material.rgb*(1.-regrowth*coverage.a)+regrowth*coverage.rgb;
   }
   if (terrainCoverMode==kHorizonCover && hasHorizonLandscape) {

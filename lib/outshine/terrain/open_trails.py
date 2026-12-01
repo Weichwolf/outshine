@@ -25,6 +25,11 @@ TRAIL_BLEND_TARGETS = {
     "footpath adjoining grass": "grass",
     OPEN_SOIL_FOOTPATH: "ground",
 }
+ROCKY_FOOTPATH = "rocky footpath"
+ROCKY_TRAIL_SURFACES = {
+    "unpaved path": ROCKY_FOOTPATH,
+    **{name: f"rocky {name}" for name in TRAIL_BLEND_TARGETS},
+}
 DUNE_TRAIL_SHOULDERS = {
     (profile.sand, material): f"{material} on {profile.sand}"
     for profile in SAND_PROFILES.values()
@@ -46,7 +51,7 @@ GRAVEL_AXIS_FADE_M = 0.72
 
 
 @dataclass(frozen=True, slots=True)
-class GravelTrail:
+class TrailObservation:
     axis: shapely.Geometry
     anchor: shapely.Point
     reach_m: float
@@ -66,7 +71,7 @@ class GravelTrail:
         return along * across
 
 
-def observed_gravel_trails(source, features, observations):
+def observed_trail_finishes(source, features, observations, *, native_only=False):
     """Match observed surface finish to the closest unpaved at-grade path."""
     if not observations:
         return ()
@@ -77,6 +82,7 @@ def observed_gravel_trails(source, features, observations):
             tags.get("class") == "path"
             and at_grade_width(tags) is not None
             and path_material(tags) == "unpaved path"
+            and (not native_only or tags.get("surface") in NATIVE_SURFACES | {None})
             and geom.geom_type.endswith("LineString")
         )
     ]
@@ -88,19 +94,20 @@ def observed_gravel_trails(source, features, observations):
         anchor = shapely.Point(source.metric(record["longitude"], record["latitude"]))
         reach = float(record["reach_m"])
         if not np.isfinite(reach) or reach <= GRAVEL_OBSERVATION_FADE_M:
-            raise ValueError("A gravel observation must include its transition distance")
+            raise ValueError("A trail observation must include its transition distance")
         distance = shapely.distance(axes, anchor)
         index = np.argmin(distance)
         if distance[index] <= 2.0:
-            result.append(GravelTrail(axes[index], anchor, reach))
+            result.append(TrailObservation(axes[index], anchor, reach))
     return tuple(result)
 
 
 def gravel_trail_draws(vertices, faces, trails):
     footprints = [trail.footprint for trail in trails]
     breaks = [
-        trail.anchor.buffer(trail.reach_m - GRAVEL_OBSERVATION_FADE_M).boundary
-        .intersection(footprint)
+        trail.anchor.buffer(
+            trail.reach_m - GRAVEL_OBSERVATION_FADE_M
+        ).boundary.intersection(footprint)
         for trail, footprint in zip(trails, footprints, strict=True)
     ]
     return partition_triangles(

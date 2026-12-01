@@ -61,6 +61,8 @@ from outshine.terrain.open_trails import (
     DUNE_TRAIL_SHOULDERS,
     FINE_GRAVEL,
     OBSERVED_GRAVEL_TRAIL,
+    ROCKY_FOOTPATH,
+    ROCKY_TRAIL_SURFACES,
     TRAIL_BLEND_TARGETS,
 )
 from outshine.terrain.sandstone import (
@@ -141,6 +143,7 @@ DETAIL_SCALES = {
     BARK: (1.64, 9.7, 0.021),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
     FINE_GRAVEL: (DETAIL_SPAN_M, 18.7, 0.012),
+    ROCKY_FOOTPATH: (DETAIL_SPAN_M, 14.8, 0.035),
     SCREE_DETAIL: (4.72, 37.9, 0.043),
     SALT_ROAD: (5.83, 49.2, 0.072),
     VOLCANIC_GRAVEL_DETAIL: (3.92, 34.7, 0.028),
@@ -316,6 +319,7 @@ SURFACE_DETAIL = {
     "orchard": "grass",
     "unpaved path": "compacted",
     OBSERVED_GRAVEL_TRAIL: "compacted",
+    **dict.fromkeys(ROCKY_TRAIL_SURFACES.values(), ROCKY_FOOTPATH),
     FINE_GRAVEL: FINE_GRAVEL,
     **dict.fromkeys(TRAIL_BLEND_TARGETS, "compacted"),
     **dict.fromkeys(DUNE_TRAIL_SHOULDERS.values(), "compacted"),
@@ -633,6 +637,21 @@ def compacted_gravel(rng, grain, patches):
     height = chips * (0.0016 + 0.0028 * relief + 0.001 * tilt * face)
     height += 0.0017 * packing + 0.00038 * fines
     return tint, roughness, height, 0.50 + 0.13 * np.tanh(patches)
+
+
+def rocky_footpath(rng, fine, grain, patches):
+    clasts, colour, relief, tilt, face, facet = angular_chips(rng, 31)
+    grit, grit_colour, grit_relief, *_ = angular_chips(rng, 101)
+    fines = np.tanh(0.65 * grain + 0.32 * fine)
+    deposits = np.tanh(0.74 * noise(rng, 13) + 0.42 * patches)
+    clasts *= np.clip(3.8 * (relief + 0.40 * deposits - 0.57), 0, 1)
+    grit *= np.clip(0.34 + 0.25 * deposits, 0.08, 0.65) * (1 - clasts)
+    tint = 0.80 + 0.088 * fines + 0.11 * deposits
+    tint += clasts * (0.33 + 0.51 * colour) + grit * (0.25 + 0.25 * grit_colour)
+    roughness = 0.90 + 0.022 * fines + 0.040 * deposits - 0.07 * clasts
+    height = clasts * (0.007 + 0.011 * relief + 0.005 * tilt * face - 0.004 * facet)
+    height += grit * (0.001 + 0.005 * grit_relief) + 0.0014 * deposits + 0.00044 * fines
+    return tint, roughness, height, 0.50 + 0.21 * deposits
 
 
 def scree_gravel(rng, fine, grain, patches):
@@ -983,6 +1002,7 @@ def ground_detail(name):
         BASALT_BANK,
         STONE_COVER,
         FINE_GRAVEL,
+        ROCKY_FOOTPATH,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1128,6 +1148,8 @@ def ground_detail(name):
         macro = 0.5 + 0.20 * noise(rng, 24)
     elif name == FINE_GRAVEL:
         tint, roughness, height, macro = compacted_gravel(rng, grain, patches)
+    elif name == ROCKY_FOOTPATH:
+        tint, roughness, height, macro = rocky_footpath(rng, fine, grain, patches)
     elif name == BED_MATERIAL:
         silt = np.tanh(0.64 * noise(rng, 31) + 0.35 * patches)
         grains = np.clip(noise(rng, 2.2) + 0.28 * grain - 1.44, 0, 1.4)

@@ -685,21 +685,36 @@
             "longitude": -79.222584
           },
           "sha256": "bfea1bbc8060d67af47dedbb9a82e2c520f9aab289663409415bd82923f3ae5d"
+        },
+        {
+          "date": "2024-11-28",
+          "url": "https://kbmisc.com/blog/trail-conditions.webp",
+          "use": "Route-level comparison for compacted earth, angular stones and broken tussock shoulders. Date is publication",
+          "sha256": "395540cd7f8e1fbd5d1ce620b8ddaef7c7f5229bf03934e44c6489ff46963c49"
+        },
+        {
+          "date": "2024-11-28",
+          "url": "https://kbmisc.com/blog/polylepis-forest-1.webp",
+          "use": "Route-level comparison for larger stones and dark earth under Polylepis. Date is publication",
+          "sha256": "4e55d22da590c747da8d25918f3368ab82c7f2309740efde87ff91a688078616"
         }
       ],
       "habitat_references": [
         "https://www.etapa.net.ec/gestion-ambiental/parque-nacional-cajas/visitar-el-pnc/informacion/",
         "https://www.ambiente.gob.ec/wp-content/uploads/downloads/2018/03/ACUERDO-001-ANEXO-PAQUE-NACIONAL-CAJAS.pdf",
+        "https://kbmisc.com/blog/cajas-national-park-ecuador/",
         "https://doi.org/10.1659/MRD-JOURNAL-D-16-00004.1"
       ],
       "checks": [
         "Keep bunchgrass, low shrubs, exposed bedrock and standing water distinct",
         "Check slopes and ground transitions from the mapped footpath",
+        "Check embedded angular stones, dark tread and varied shoulders against the November 2024 photo essay covering the route",
         "Inspect the shallow organic relief at the wooded margin and its transition to open páramo"
       ],
       "evidence_gaps": [
         "The comparison records rain on one day. Cloud-base height, soil moisture and long-term water level are unknown",
         "Plot measurements document litter in the Polylepis woodland. The woodland camera and local relief are inferred",
+        "The photographed trail substrate is a route-level reference. The matched span and local stone coverage are inferred",
         "Local species cover and mineral surface colour need closer evidence"
       ],
       "walk": "Toreadora-Footpath"

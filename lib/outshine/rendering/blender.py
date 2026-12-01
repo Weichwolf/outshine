@@ -44,6 +44,7 @@ from outshine.materials.palette import (
     SHOULDER_TARGET_BLEND,
     STONE_MOSS_RGB,
     SURFACES,
+    TREAD_EDGE_BLEND,
     WATER_IOR,
     WATER_MATERIALS,
     surface_properties,
@@ -777,7 +778,10 @@ def apply_landscape_cover(cover):
             colour, alpha = blend_landscape_detail(material, texture, detail, cover.detail.fade_m)
         if affine := LANDSCAPE_BLEND.get(name):
             masks = tree.nodes.new("ShaderNodeAttribute")
-            masks.attribute_name = "ground blend"
+            _, mode = SECONDARY_GROUND_BLENDS.get(name, (None, None))
+            masks.attribute_name = (
+                "ground secondary blend" if mode == TREAD_EDGE_BLEND else "ground blend"
+            )
             regrowth = tree.nodes.new("ShaderNodeMath")
             regrowth.operation = "MULTIPLY_ADD"
             regrowth.inputs[1].default_value, regrowth.inputs[2].default_value = affine
