@@ -278,11 +278,15 @@ catalogue supports a native Scots pine or Norway spruce recipe. Use the
 same candidate positions and native range checks for nearby trunks and
 regional crowns. Retain explicit broadleaved and mixed composition where mapped.
 The Scots pine recipe uses paired needles and a more open mature crown
-above a longer clear stem. Preserve crown openings in the coarse stand.
+above a longer clear stem. Use narrow, tapered needle silhouettes around
+successive growth windows on the twigs and retain physical needle pairs
+where their length resolves. Select the view detail from the projected needle
+length at the nearest crown extent. Preserve crown openings in the coarse stand.
 The bark transitions from deep basal fissures and weathered plates to
 thinner, warmer upper flakes. Compute the blend from each bole's own height
 and carry it through rooted, instanced and regional meshes for both renderers.
 [Scots pine morphology](https://forest.jrc.ec.europa.eu/en/european-atlas/qr-trees/scots-pine/)
+· [Scots pine needle dimensions](https://doi.org/10.3390/f12040396)
 · [Oulanka forest types](https://julkaisut.metsa.fi/wp-content/uploads/sites/2/2021/06/land-of-nps-by-photos.pdf)
 
 Within supported boreal forest, estimate shelter from nearby canopy anchors.

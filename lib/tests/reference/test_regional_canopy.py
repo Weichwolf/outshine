@@ -25,14 +25,14 @@ from outshine.vegetation.woodland_sites import mature_stand, woodland_sites
 from PIL import Image, ImageDraw
 
 
-def projected_pixels(mesh, heading, elevation):
+def projected_pixels(mesh, heading, elevation, samples_per_m=32):
     vertices, faces = map(np.asarray, mesh)
     yaw, pitch = np.deg2rad([heading, elevation])
     side = np.array([np.cos(yaw), -np.sin(yaw), 0])
     up = np.array(
         [-np.sin(yaw) * np.sin(pitch), -np.cos(yaw) * np.sin(pitch), np.cos(pitch)]
     )
-    pixels = np.floor(32 * (vertices @ np.column_stack((side, up)))).astype(int)
+    pixels = np.floor(samples_per_m * (vertices @ np.column_stack((side, up)))).astype(int)
     pixels -= pixels.min(axis=0)
     mask = Image.new("1", tuple(pixels.max(axis=0) + 1))
     draw = ImageDraw.Draw(mask)
@@ -112,6 +112,25 @@ class RegionalCanopyTest(unittest.TestCase):
                     )
                     self.assertGreater(ratio, 0.73)
                     self.assertLess(ratio, 1.35)
+
+    def test_scots_pine_silhouette_survives_local_detail_changes(self):
+        for form in range(len(sylvestris.HEIGHTS_M)):
+            plant = sylvestris.pine_plan(form)
+            meshes = [sylvestris.foliage_mesh(plant, step) for step in (1, 4, 16, 32)]
+            for heading, pitch in ((0, 0), (45, 15), (0, 90)):
+                with self.subTest(form=form, heading=heading, pitch=pitch):
+                    areas = np.array([
+                        projected_pixels(mesh, heading, pitch, samples_per_m=192)
+                        for mesh in meshes
+                    ])
+                    change = areas[1:] / areas[:-1]
+                    self.assertTrue(np.all((change > 0.80) & (change < 1.22)), change)
+
+    def test_scots_pine_detail_uses_crown_distance_in_three_dimensions(self):
+        self.assertEqual(sylvestris.foliage_step(1, 1, 4, 12, 700), 1)
+        self.assertEqual(sylvestris.foliage_step(1, 1, 4, 0, 700), 4)
+        self.assertEqual(sylvestris.foliage_step(1, 1, 4, 41, 700), 16)
+        self.assertEqual(sylvestris.foliage_step(1, 1, 80, 12, 700), 32)
 
     def test_scots_pine_bark_transition_is_relative_to_each_bole(self):
         for form, length in enumerate(sylvestris.HEIGHTS_M):
