@@ -2653,6 +2653,17 @@ def assemble(
         for deck in viaducts
         if isinstance(deck, Viaduct) and deck.stack_spacing == 0
     }
+    truss_space = shapely.union_all(
+        [deck.footprint for deck in viaducts if deck.steel_truss]
+    )
+    truss_water = shapely.union_all(
+        [
+            body.footprint
+            for body in water_plan
+            if truss_space.intersects(body.footprint)
+        ]
+    )
+    truss_footing = bed_contact_height(source, water_plan, truss_space, bridge_height)
     for original, viaduct in zip(original_viaducts, viaducts, strict=True):
         draw_viaduct(
             meshes,
@@ -2661,9 +2672,9 @@ def assemble(
             approaches,
             extent=extent,
             lower=lower_decks.get(viaduct.footprint) if viaduct.stack_spacing else None,
-            foot_access=(
-                a.mouth_edge for a in meshes.viaduct_stairs if a.deck is original
-            ),
+            water=truss_water,
+            footing=truss_footing,
+            stairs=(a for a in meshes.viaduct_stairs if a.deck is original),
             towers=(
                 tuple(
                     tower

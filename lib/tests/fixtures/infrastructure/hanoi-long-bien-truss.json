@@ -1,0 +1,13 @@
+{
+  "cases": ["as-hanoi-long-bien-1", "as-hanoi-long-bien-2"],
+  "transport_attributes": [
+    {
+      "vector_id": 8740828962,
+      "osm_way": {
+        "id": 874082896,
+        "version": 17,
+        "tags": {"bridge:structure": "truss", "material": "steel"}
+      }
+    }
+  ]
+}

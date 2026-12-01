@@ -8,7 +8,7 @@ from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.transport.bridge_approaches import BridgeApproach, MappedBridgeRamp
 from outshine.transport.bridge_junctions import patch_mesh
-from outshine.transport.bridge_truss import draw_double_deck_truss
+from outshine.transport.bridge_truss import draw_double_deck_truss, draw_through_truss
 from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
 from outshine.transport.rail_parameters import BALLAST_DEPTH
@@ -25,6 +25,8 @@ from outshine.transport.viaducts import (
     LOWER_CLEARANCE,
     SLAB_DEPTH,
     VEHICLE_CLEARANCE_M,
+    Viaduct,
+    carried_clearance,
     draw_viaduct,
     local_viaducts,
     viaduct_columns,
@@ -35,6 +37,52 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_through_truss_frames_a_stair_landing(self):
+        outline = shapely.box(0, -4, 30, 4)
+        landing = shapely.box(5, 3.9, 9, 6)
+        deck = SimpleNamespace(
+            footprint=outline,
+            direction=np.array([1.0, 0.0]),
+            origin=np.zeros(2),
+            height=lambda xy: np.zeros(xy.shape[:-1]),
+        )
+        bearings = np.array([[2.0, 0.0], [28.0, 0.0]])
+        for access, blocked in ((shapely.Polygon(), True), (landing, False)):
+            meshes = Meshes()
+            draw_through_truss(
+                meshes, deck, bearings, None, VEHICLE_CLEARANCE_M, SLAB_DEPTH, access
+            )
+            verts, faces = map(np.asarray, meshes["bridge metal"])
+            steel = verts[faces]
+            near = (steel[..., 2].min(axis=1) < 2.7) & (steel[..., 2].max(axis=1) > 0)
+            plan = shapely.convex_hull(shapely.multipoints(steel[near, :, :2]))
+            self.assertEqual(bool(shapely.intersects(plan, landing).any()), blocked)
+
+    def test_truss_piers_follow_the_deck_across_a_lateral_shift(self):
+        outline = shapely.LineString([(0, 0), (60, 0), (90, 9), (150, 9)]).buffer(
+            5, cap_style="flat"
+        )
+        crossing = shapely.box(62, -30, 66, 30)
+        deck = Viaduct(
+            outline,
+            outline,
+            1,
+            frozenset(),
+            crossing,
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            150.0,
+            12.0,
+            0.0,
+            steel_truss=True,
+        )
+        columns = list(viaduct_columns(deck))
+        stations = np.unique(np.round([point[0] for point, _ in columns], 6))
+        self.assertGreater(stations[-1], 120)
+        self.assertEqual(len(columns), 2 * len(stations))
+        self.assertTrue(all(outline.covers(footing) for _, footing in columns))
+        self.assertFalse(any(crossing.intersects(footing) for _, footing in columns))
+
     def test_tapered_truss_uses_open_bay_at_a_rail_mouth(self):
         outline = shapely.Polygon([(0, -5), (24, -0.5), (24, 5), (0, 5)])
         track = ViaductTrack(shapely.LineString([(0, 0), (24, 0)]), RailRecipe())
@@ -740,7 +788,16 @@ class ViaductTest(unittest.TestCase):
         paths = bridge | {"class": "path", "subclass": "footway"}
         axis = lambda start, stop, y: shapely.LineString([(start, y), (stop, y)])
         shapes = [
-            (outline, bridge | {"class": "bridge"}),
+            (
+                outline,
+                bridge
+                | {
+                    "class": "bridge",
+                    "id": 19,
+                    "bridge:structure": "truss",
+                    "material": "steel",
+                },
+            ),
             (axis(-48, 48, 0), rail),
             (axis(-21, 44, 0.03), rail),
             *((axis(-48, 48, y), roads) for y in (-2.9, 2.9)),
@@ -753,6 +810,7 @@ class ViaductTest(unittest.TestCase):
         )
         extent = shapely.box(-38, -38, 38, 38)
         [deck] = local_viaducts(source.features, extent, source.height)
+        self.assertTrue(deck.steel_truss)
         self.assertEqual(len(deck.tracks), 1)
         self.assertEqual(deck.tracks[0].recipe.gauge_m, 1.0)
         world = assemble(source, 38, [deck])
@@ -775,6 +833,15 @@ class ViaductTest(unittest.TestCase):
             np.testing.assert_allclose(
                 paving(strip(y)), deck.height(strip(y)), atol=3e-6
             )
+        metal = np.asarray(world["bridge metal"][0])[world["bridge metal"][1]]
+        height = metal[..., 2] - deck.height(metal[..., :2])
+        clearance = carried_clearance(deck.tracks)
+        self.assertTrue(np.any(height.min(axis=1) > clearance))
+        near = (height.min(axis=1) < clearance) & (height.max(axis=1) > 0)
+        projection = shapely.convex_hull(shapely.multipoints(metal[near, :, :2]))
+        self.assertFalse(
+            shapely.intersects(projection, shapely.box(-38, -6, 38, 6)).any()
+        )
 
     def test_outline_only_deck_and_unfitted_upper_walk_keep_the_rail_clear(self):
         footprint = shapely.box(-40, -8, 40, 8)

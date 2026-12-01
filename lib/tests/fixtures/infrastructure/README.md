@@ -61,6 +61,14 @@ The Rabat Bouregreg context extends the existing approach crop to both river
 spans and uses the same manifest pins. Check the emitted soffits against the
 modeled water surface and the pier foundations against the inferred bed.
 
+[`hanoi-long-bien-truss.json`](hanoi-long-bien-truss.json) restores the steel
+truss tags on the identified outline from [OSM way 874082896 revision 17](https://www.openstreetmap.org/way/874082896/history/17).
+The generated truss follows the fitted deck and pier pairs across its local
+sections. Panel and member dimensions are inferred. River piers use the
+inferred bed wherever the bounds of a navigation opening are unspecified and
+there is no mapped ferry route through the outline. Check the road and rail
+envelopes and both stair landings for interference from steel members.
+
 The pinned Arthur’s Pass pedestrian underpass uses the mapped approaches
 on either side of the rail formation. The west approach fits a 22.32 m ramp
 whose steepest surface grade is 6.40%. The steeper east approach retains
