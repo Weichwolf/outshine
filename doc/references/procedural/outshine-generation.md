@@ -148,6 +148,17 @@ lattice. Both renderers and plant placement use the resulting triangles.
 Coastal block contacts and the shallow transmission proxy evaluate the
 same continuous depth field. [Field observations of coastal sediment](../water/2007-usgs-sax04-bedforms-excerpt.pdf)
 
+For a still-water bed without a mapped depth profile, select its two
+additional subdivisions using diffuse attenuation. For each candidate face,
+bound the smallest depth from the centroid's shore distance minus the face
+radius, then allow for the maximum sediment uplift. If the least attenuated
+RGB channel passes less than 8% of the surface irradiance at that depth,
+retain the base triangles. The finer subdivision needs 27%. This fixed
+world-space rule gives overlapping views the same topology and leaves the
+continuous contact field and coarse bed coverage intact. Mapped lagoons
+use their own depth evidence. Retain both subdivisions across the mapped
+sand and its softly weighted margins to resolve the change in bed slope.
+
 The surface query in [#2228](https://github.com/Weichwolf/outshine/issues/2228)
 returns three-dimensional position and normal, a stable support identity,
 substrate properties and use constraints. Supply the local inputs for moisture

@@ -80,6 +80,7 @@ class AquaticView:
             "seed": self.canopy_seed,
             "water_surface": self.surface,
             "sediment": self.sediment,
+            "optics": self.water_optics,
         }
         if self.submerged is not None:
             return tuple(inferred_beds(self.source, self.water_plan, domain, **options))
