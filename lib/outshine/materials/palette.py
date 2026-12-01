@@ -71,6 +71,7 @@ from outshine.terrain.sandstone import (
     WADI_SANDSTONE_DETAIL,
 )
 from outshine.terrain.stone_cover import SHORE_STONE_BASES, STONE_COVER
+from outshine.terrain.trail_stones import VERGE_STONE
 from outshine.terrain.volcanic import (
     BASALT_BANK,
     BASALT_BANK_BASES,
@@ -332,6 +333,7 @@ SURFACES = {
     "mojave gravelly sand": ((0.248, 0.193, 0.133), 0.94),
     "granodiorite rock": ((0.291, 0.252, 0.203), 0.88),
     "glacial granodiorite block": ((0.183, 0.191, 0.193), 0.90),
+    VERGE_STONE: ((0.225, 0.222, 0.204), 0.90),
     "submerged rock": ((0.267, 0.237, 0.187), 0.86),
     "periphyton": ((0.112, 0.119, 0.048), 0.88),
     "summit granite": ((0.238, 0.234, 0.225), 0.83),

@@ -51,7 +51,9 @@ def woodland_relief_prior(atlas, source, eye_xy):
     return TerrainExposure(weight, centre, source.metres / CELLS_PER_DEGREE)
 
 
-def woodland_floor_relief(mesh, source, eye_xy, seed, *, reserve=None, prior=None):
+def woodland_floor_relief(
+    mesh, source, eye_xy, seed, *, reserve=None, prior=None, exclusion=None
+):
     def displacement(points, boundary, sample):
         relief = organic_relief(points, source, eye_xy, boundary, sample, seed)
         if prior is not None:
@@ -66,6 +68,7 @@ def woodland_floor_relief(mesh, source, eye_xy, seed, *, reserve=None, prior=Non
         step_m=GRID_STEP_M,
         clearance_m=CLEARANCE_M,
         reserve=reserve,
+        exclusion=exclusion,
     )
 
 

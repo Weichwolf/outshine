@@ -116,6 +116,7 @@ from outshine.terrain.stone_cover import (
     SHORE_STONE_SUSCEPTIBILITY,
     shore_stone_weights,
 )
+from outshine.terrain.trail_stones import VERGE_STONE, VOLCANIC_VERGE, trail_stones
 from outshine.terrain.volcanic import (
     BASALT_BANK_BASES,
     BASALT_BANK_FORM,
@@ -902,7 +903,8 @@ class ReferenceScene:
                 and self.sand.tread_transition_m is not None
             ),
             native_dirt=self.native_road_material in (EVAPORITE_ROAD, NATIVE_ROAD),
-            native_trails=volcanic_trails or (
+            native_trails=volcanic_trails
+            or (
                 self.sand_area is not None
                 and self.sand is not None
                 and self.sand.tread_transition_m is not None
@@ -913,29 +915,11 @@ class ReferenceScene:
             substrate_breaks=substrate_breaks,
             woodland_prior=self.woodland_prior,
         )
-        if (
-            atlas is not None
-            and self.birch_atlas is None
-            and self.mangrove_atlas is None
-            and "forest floor" in self.local
-        ):
-            eye_xy = np.asarray(xy)
-            prior = woodland_relief_prior(atlas, self.source, eye_xy)
-            if prior is not None:
-                reserve = planting_surface(
-                    self.local,
-                    eye_xy,
-                    (*ROUTE_MATERIALS, "water"),
-                    reach=RELIEF_REACH_M,
-                )
-                self.local["forest floor"] = woodland_floor_relief(
-                    self.local["forest floor"],
-                    self.source,
-                    eye_xy,
-                    self.canopy_seed,
-                    reserve=reserve,
-                    prior=prior,
-                )
+        has_verge_rock = any(
+            trail.verge_rock == VOLCANIC_VERGE for trail in self.rocky_trails
+        )
+        if not has_verge_rock:
+            self.refine_woodland_floor(atlas, np.asarray(xy))
         replaced = {
             network.outline
             for network in self.local.bridge_networks
@@ -1056,6 +1040,22 @@ class ReferenceScene:
         if self.glacial_rocks is not None:
             exclusions.append(self.glacial_rocks.footprints)
             occupied = shapely.union_all(exclusions)
+        self.verge_stones = trail_stones(
+            self.source,
+            self.local,
+            np.asarray(xy),
+            self.rocky_trails,
+            self.canopy_seed,
+            exclusion=occupied,
+        )
+        if self.verge_stones is not None:
+            occupied = (
+                self.verge_stones.footprints
+                if occupied is None
+                else occupied.union(self.verge_stones.footprints)
+            )
+        if has_verge_rock:
+            self.refine_woodland_floor(atlas, np.asarray(xy), exclusion=occupied)
         self.plant_exclusion = occupied
         self.open_cover = (
             RegionalOpenCover(atlas, self.source, utc, exclusion=self.plant_exclusion)
@@ -1457,6 +1457,25 @@ class ReferenceScene:
             )
         return result
 
+    def refine_woodland_floor(self, atlas, centre, *, exclusion=None):
+        if (
+            atlas is None
+            or self.birch_atlas is not None
+            or self.mangrove_atlas is not None
+            or "forest floor" not in self.local
+        ):
+            return
+        prior = woodland_relief_prior(atlas, self.source, centre)
+        if prior is None:
+            return
+        reserve = planting_surface(
+            self.local, centre, (*ROUTE_MATERIALS, "water"), reach=RELIEF_REACH_M
+        )
+        self.local["forest floor"] = woodland_floor_relief(
+            self.local["forest floor"], self.source, centre, self.canopy_seed,
+            reserve=reserve, prior=prior, exclusion=exclusion,
+        )
+
     def surfaces(self, *, crown_sites=None):
         for name, (verts, faces) in self.local.items():
             draws = self.local_material(name, verts, faces)
@@ -1487,6 +1506,8 @@ class ReferenceScene:
             yield self.basalt_blocks.material, *self.basalt_blocks.field.mesh
         if self.glacial_rocks is not None:
             yield GLACIAL_BLOCK, *self.glacial_rocks.mesh
+        if self.verge_stones is not None:
+            yield VERGE_STONE, *self.verge_stones.mesh
         yield from control_surfaces(self.source, self.water_plan)
         bounds = []
         for products, tile in regional_meshes(

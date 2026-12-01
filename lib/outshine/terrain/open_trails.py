@@ -55,6 +55,7 @@ class TrailObservation:
     axis: shapely.Geometry
     anchor: shapely.Point
     reach_m: float
+    verge_rock: str | None = None
 
     @property
     def footprint(self):
@@ -98,7 +99,9 @@ def observed_trail_finishes(source, features, observations, *, native_only=False
         distance = shapely.distance(axes, anchor)
         index = np.argmin(distance)
         if distance[index] <= 2.0:
-            result.append(TrailObservation(axes[index], anchor, reach))
+            result.append(
+                TrailObservation(axes[index], anchor, reach, record.get("verge_rock"))
+            )
     return tuple(result)
 
 

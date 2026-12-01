@@ -86,6 +86,7 @@ from outshine.terrain.stone_cover import (
     STONE_COVER,
     WALL_RUNOFF,
 )
+from outshine.terrain.trail_stones import VERGE_STONE
 from outshine.terrain.volcanic import (
     BASALT_BANK,
     BASALT_BANK_BASES,
@@ -158,6 +159,7 @@ DETAIL_SCALES = {
     "terrazzo": (1.28, 17.0, 0.004),
     "tactile pavers": (0.64, 23.0, 0.010),
     "granodiorite": (2.31, 38.9, 0.012),
+    VERGE_STONE: (0.82, 3.09, 0.007),
     "lichen on granodiorite": (1.66, 4.8, 0.009),
     LIMESTONE_GLADES: (2.32, 17.8, 0.022),
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
@@ -271,6 +273,7 @@ SURFACE_DETAIL = {
     "sonoran footpath": "sonoran footpath",
     "granodiorite rock": "granodiorite",
     "glacial granodiorite block": "lichen on granodiorite",
+    VERGE_STONE: VERGE_STONE,
     "scree": SCREE_DETAIL,
     SCREE_CLAST: "granodiorite",
     SCORIA_GROUND: VOLCANIC_GRAVEL_DETAIL,
@@ -1003,6 +1006,7 @@ def ground_detail(name):
         STONE_COVER,
         FINE_GRAVEL,
         ROCKY_FOOTPATH,
+        VERGE_STONE,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1172,6 +1176,14 @@ def ground_detail(name):
         roughness = 0.86 + 0.054 * crust - 0.038 * chips
         height = 0.0031 * chips + 0.0014 * crust + 0.00063 * fine
         macro = 0.11 + 0.84 * crust
+    elif name == VERGE_STONE:
+        rind = np.tanh(0.85 * noise(rng, (27, 15)) + 0.46 * patches)
+        crystals = np.clip(0.75 * grain + 0.38 * fine - 0.48, 0, 1.35)
+        pores = np.clip(-noise(rng, 2.8) - 0.26 * fine - 0.91, 0, 1.3)
+        tint = 0.91 + 0.20 * rind + 0.18 * crystals - 0.24 * pores + 0.052 * fine
+        roughness = 0.89 + 0.048 * rind - 0.035 * crystals + 0.054 * pores
+        height = 0.0011 * rind + 0.0012 * crystals - 0.0015 * pores + 0.0002 * fine
+        macro = 0.50 + 0.21 * patches
     elif name in ("granodiorite", "lichen on granodiorite"):
         quartz = np.clip(noise(rng, (1.4, 1.9)) - 0.30, 0, 1.8)
         mafic = np.clip(-noise(rng, 1.0) - 1.04, 0, 1.9)

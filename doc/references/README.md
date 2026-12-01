@@ -662,6 +662,16 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Die Aufnahmen dienen zur Kalibrierung des steinigen Trittmaterials.
   [Fotostrecke im Cajas-Nationalpark](https://kbmisc.com/blog/cajas-national-park-ecuador/)
 
+- **Eingebettete vulkanische Gerölle bei Toreadora**. Der Parkplan
+  nennt rhyolithische und rhyodazitische Tuffe sowie Brekzien der
+  Chulo-Einheit am See. Navarrete et al. ordnen den See der glazialen
+  Landschaft zu. Die Wegfotos belegen flache, kantige Gerölle und
+  gröbere Blöcke unter Polylepis. Sie bestimmen das Größenverhältnis
+  und die verwitterte Oberfläche für das geometrische Modell.
+  [Parkplan](https://www.ambiente.gob.ec/wp-content/uploads/downloads/2018/03/ACUERDO-001-ANEXO-PAQUE-NACIONAL-CAJAS.pdf#page=30) ·
+  [Navarrete et al., Auszug aus S. 1 und 12](terrain/2022-navarrete-cajas-geosites-excerpt.pdf) ·
+  [Wegfotos](https://kbmisc.com/blog/cajas-national-park-ecuador/)
+
 - **Horstgras im andinen Páramo**. Ansaloni et al. grenzen die
   Horstgrasfluren von Feuchtflächen, Fels und Polylepis-Wald ab. Der
   Herbarbeleg 8399 bestätigt *Cinnagrostis intermedia* bei Toreadora.
