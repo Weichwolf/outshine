@@ -160,17 +160,18 @@ class RoadGradeTest(unittest.TestCase):
         np.testing.assert_allclose(terrain_height(vertices, xy), expected, atol=1e-9)
 
     def test_steep_connected_pavement_uses_one_surface_with_fixed_terrain_edges(self):
-        terrain = SimpleNamespace(
-            height=lambda p: 2.0 * np.maximum(1.0 - (p[:, 0] / 7) ** 2, 0.0)
+        vertices, quads = lattice(
+            np.arange(-24, 25),
+            np.arange(-16, 17),
+            lambda p: 2.0 * np.maximum(1.0 - (p[:, 0] / 7) ** 2, 0.0),
         )
-        vertices, quads = terrain_grid(terrain, 24)
         road = shapely.box(-12, -2.5, 12, 2.5).union(shapely.box(-2.5, -8, 2.5, 8))
         result = fit_road_grades(vertices, quads, {0.12: road}, shapely.Polygon())
         self.assertGreater(np.max(abs(result.vertices[:, 2] - vertices[:, 2])), 0.5)
         self.assertGreater(len(result.faces), 0)
         self.assertEqual(result.unresolved_faces, 0)
         xy = vertices[:, :2]
-        boundary = (abs(xy) == 24).any(axis=1)
+        boundary = (abs(xy) == [24, 16]).any(axis=1)
         np.testing.assert_array_equal(result.vertices[boundary], vertices[boundary])
         np.testing.assert_array_equal(result.vertices[:, :2], xy)
         grades = _face_gradients(xy, result.faces, result.vertices[:, 2])
