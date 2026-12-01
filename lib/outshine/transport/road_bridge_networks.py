@@ -38,7 +38,7 @@ from .road_bridge_coupling import TERRAIN_BLEND_M, fit_coupled_bridgeheads
 from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL, fit_bridgeheads
 from .road_bridges import APPROACH_SLOPE_SAMPLE_M, BridgeGround, _lower_routes
 from .road_grades import GRADE_LIMITS, carriageway_width, fit_road_grades
-from .road_landing_grades import fit_landing_grades
+from .road_landing_grades import landing_grade_candidates
 from .surface import _sorted_boundary, close_surface
 from .viaducts import SLAB_DEPTH
 
@@ -1060,15 +1060,12 @@ def fit_road_deck_landings(
     occupied = shapely.union_all(occupied)
     options = occupied, lower_tunnels, approach_floors
     links = tuple(link for _, link in requests)
-    try:
-        refined = fit_landing_grades(links, context, ground_for, protected)
-    except (ValueError, shapely.GEOSException):
-        refined = None
-    if refined is not None:
-        ground, patch = refined
+    for ground, patch in landing_grade_candidates(
+        links, context, ground_for, protected
+    ):
         fitted = BridgeGround(source, ground.vertices, ground.quads, patch)
         networks, revisions = _fit_deck_link_requests(
-            source, requests, context, lambda _: fitted, *options
+            source, requests, context, lambda _, ground=fitted: ground, *options
         )
         if len(networks) == len(requests):
             return networks, revisions, fitted

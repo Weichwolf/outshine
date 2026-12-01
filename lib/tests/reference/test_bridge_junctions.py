@@ -20,6 +20,7 @@ from outshine.transport.bridges import (
 from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.road_bridge_networks import fit_road_deck_landings
 from outshine.transport.road_bridges import BridgeGround
+from outshine.transport.road_landing_grades import landing_grade_candidates
 from outshine.transport.tram_rails import (
     RAIL_HEAD_RISE_M,
     RAIL_HEAD_SPACING_M,
@@ -71,6 +72,37 @@ def stepped_bridge_source():
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_one_way_merge_grades_the_pavement_across_its_connected_arms(self):
+        highway = {"class": "motorway", "oneway": 1, "surface": "paved"}
+        ramp = highway | {"class": "minor"}
+        receiving = LineString([(0, 0), (20, 0)])
+        roads = [
+            (receiving, highway),
+            (LineString([(20, 0), (57, 0)]), highway),
+            (LineString([(8, 12), (35, 6), (57, 0)]), ramp),
+            (LineString([(57, 0), (110, 0)]), highway),
+        ]
+        source = SimpleNamespace(height=lambda xy: 0.23 * xy[:, 1])
+        vertices, quads = lattice(
+            np.arange(-40, 146, 2), np.arange(-40, 46, 2), source.height
+        )
+        ground = BridgeGround(source, vertices, quads)
+        link = SimpleNamespace(
+            ground_axis=receiving,
+            ground_width=7.5,
+            tags=highway,
+            footprint=box(-5, -3.75, 0, 3.75),
+        )
+        _, patch = next(landing_grade_candidates((link,), roads, lambda _: ground, ()))
+        fitted = BridgeGround(source, vertices, quads, patch)
+        across = np.linspace(-3.5, 3.5, 29)
+        for station in (38.0, 49.0, 57.0, 67.0):
+            sites = np.c_[np.full(len(across), station), across]
+            crossfall = np.abs(np.diff(fitted.height(sites)) / np.diff(across))
+            self.assertLessEqual(crossfall.max(), 0.045 + 1e-6)
+        adjacent = np.array([[57.0, 32.0], [70.0, 32.0]])
+        np.testing.assert_array_equal(fitted.height(adjacent), ground.height(adjacent))
+
     def test_cut_removes_terrain_across_a_sloped_triangle_boundary(self):
         vertices, _ = lattice([-2, 2], [-2, 2], lambda xy: 2 * xy[:, 0] + xy[:, 1])
         faces = np.array([[0, 1, 3], [0, 3, 2]])

@@ -1,6 +1,7 @@
 """Fit full-width receiving roads and their adjoining ground."""
 
 from collections import defaultdict
+from dataclasses import dataclass
 
 import clarabel
 import numpy as np
@@ -8,12 +9,17 @@ import shapely
 from scipy.sparse import csc_matrix, diags, vstack
 
 from outshine.contracts import Mesh
-from outshine.terrain.ground_surface import at_grade_width, route_area
+from outshine.terrain.ground_surface import (
+    at_grade_width,
+    carriageway_material,
+    route_area,
+)
 
 from .bridge_approach import APPROACH_REACH
 from .bridge_junctions import BridgeJunction, patch_mesh
 from .heights import _gradient_matrix, _gradient_weights
 from .road_grades import GRADE_BUDGET, GRADE_LIMITS, SHOULDER_GRADE
+from .route_graph import _attributes
 
 LANDING_MESH_SPACING_M = 1.5
 ROAD_CROSSFALL = 0.045
@@ -23,13 +29,57 @@ CONTACT_TOLERANCE_M = 2e-6
 CONTACT_AREA_M2 = 1e-7
 
 
+@dataclass(frozen=True)
+class JunctionGrade:
+    point: shapely.Point
+    routes: tuple
+    core_m: float
+    taper_m: float
+    shoulder_m: float
+
+
+def _junction_grade(at, keys, ways, roads):
+    incoming = 0
+    for key in keys:
+        if key not in ways:
+            return None
+        axis, tags = ways[key]
+        traffic = _attributes(tags)
+        if (
+            "motor" not in traffic.public_modes
+            or len(traffic.directions) != 1
+            or carriageway_material(tags) != "road"
+        ):
+            return None
+        incoming += int(at == axis.coords[-1 if traffic.directions[0] == 1 else 0])
+    if incoming not in (1, 2):
+        return None
+    width = max(roads[key][1] for key in keys)
+    shortest = min(roads[key][0].length for key in keys)
+    if incoming == 2:
+        core = min(3 * width, shortest - width)
+    else:
+        core = min(2 * width, shortest / 2 - LANDING_MESH_SPACING_M)
+    if core < width:
+        return None
+    return JunctionGrade(
+        shapely.Point(at),
+        tuple(keys),
+        core,
+        2 * width,
+        2 * width + LANDING_MESH_SPACING_M,
+    )
+
+
 def _receiving_network(links, context):
-    roads = {
-        shapely.normalize(axis): (axis, width, GRADE_LIMITS.get(tags.get("class")))
-        for axis, tags in context
-        if axis.geom_type == "LineString"
-        and (width := at_grade_width(tags)) is not None
-    }
+    ways, roads = {}, {}
+    for axis, tags in context:
+        width = at_grade_width(tags)
+        if axis.geom_type != "LineString" or axis.length <= 1e-7 or width is None:
+            continue
+        key = shapely.normalize(axis)
+        ways[key] = axis, tags
+        roads[key] = axis, width, GRADE_LIMITS.get(tags.get("class"))
     primary = {
         shapely.normalize(link.ground_axis): (
             link.ground_axis,
@@ -46,6 +96,7 @@ def _receiving_network(links, context):
             endpoints[axis.coords[-1]].append(key)
 
     selected = dict(primary)
+    junctions = {}
     for axis, _, _ in primary.values():
         previous = shapely.normalize(axis)
         at = axis.coords[-1]
@@ -54,6 +105,10 @@ def _receiving_network(links, context):
             exits = [key for key in endpoints[at] if key != previous]
             new = [key for key in exits if key not in selected]
             selected.update((key, roads[key]) for key in new)
+            if len(exits) == 2 and at not in junctions:
+                junction = _junction_grade(at, [previous, *exits], ways, roads)
+                if junction is not None:
+                    junctions[at] = junction
             if len(exits) != 1 or not new:
                 break
             (previous,) = new
@@ -64,7 +119,7 @@ def _receiving_network(links, context):
                 else continuation.coords[0]
             )
             reach -= continuation.length
-    return primary, selected, roads
+    return primary, selected, roads, tuple(junctions.values())
 
 
 def _line_parts(shape):
@@ -110,7 +165,7 @@ def _road_bands(axis, width, footprint):
     return bands, directions
 
 
-def _grade_rows(faces, gradients, prior, index, roads):
+def _grade_rows(faces, gradients, prior, index, roads, junctions):
     points = faces.max() + 1
     rows, caps = [], []
     needs_fit = False
@@ -131,10 +186,26 @@ def _grade_rows(faces, gradients, prior, index, roads):
             [limit, ROAD_CROSSFALL if limit <= 0.085 else LOCAL_ROAD_CROSSFALL],
             (len(face), 1),
         )
-        if strict:
-            needs_fit |= bool(np.any(actual > bounds + 1e-7))
-        else:
-            bounds = np.maximum(actual, bounds)
+        if not strict:
+            key = shapely.normalize(axis)
+            transitions = [
+                np.clip(
+                    (shapely.distance(index.geometries[face], j.point) - j.core_m)
+                    / j.taper_m,
+                    0,
+                    1,
+                )
+                for j in junctions
+                if key in j.routes
+            ]
+            if transitions:
+                t = np.minimum.reduce(transitions)
+                blend = t * t * (3 - 2 * t)
+                bounds[:, 1] = ROAD_CROSSFALL + blend * (bounds[:, 1] - ROAD_CROSSFALL)
+                bounds += blend[:, None] * np.maximum(actual - bounds, 0)
+            else:
+                bounds = np.maximum(actual, bounds)
+        needs_fit |= bool(np.any(actual > bounds + 1e-7))
         direct = np.einsum("fki,fij->fkj", frame, gradients[face])
         rows.append(_gradient_matrix(faces[face], direct, points)[:, :points])
         caps.append(bounds.ravel())
@@ -182,28 +253,70 @@ def _fit_heights(mesh, matrix, bounds, pins, areas):
     return Mesh(np.c_[mesh.vertices[:, :2], heights + datum], mesh.triangles)
 
 
-def fit_landing_grades(links, context, ground_for, protected):
-    primary, routes, context = _receiving_network(links, context)
+def landing_grade_candidates(links, context, ground_for, protected):
+    primary, routes, context, junctions = _receiving_network(links, context)
     road_rows = [
         (axis, width, limit, route_area(axis, width), key in primary)
         for key, (axis, width, limit) in routes.items()
     ]
-    receiving = shapely.union_all(
-        [area for _, _, _, area, strict in road_rows if strict]
-    )
-    influence = receiving.buffer(APPROACH_REACH)
+    receiving = shapely.union_all([row[3] for row in road_rows if row[4]])
+    pavement = shapely.union_all([row[3] for row in road_rows])
     shoulder = max(link.ground_width for link in links)
-    area = shapely.union_all([row[3] for row in road_rows]).buffer(
-        shoulder, quad_segs=2
+    area = pavement.buffer(shoulder, quad_segs=2).intersection(
+        receiving.buffer(APPROACH_REACH)
     )
-    area = area.intersection(influence)
+    for active in (junctions, ()) if junctions else ((),):
+        target, domain = receiving, area
+        if active:
+            target = receiving.union(
+                shapely.union_all(
+                    [
+                        route_area(routes[key][0], routes[key][1]).intersection(
+                            j.point.buffer(j.core_m)
+                        )
+                        for j in active
+                        for key in j.routes
+                    ]
+                )
+            )
+            domain = area.union(
+                shapely.union_all(
+                    [
+                        pavement.buffer(j.shoulder_m, quad_segs=2).intersection(
+                            j.point.buffer(j.core_m + j.taper_m + j.shoulder_m)
+                        )
+                        for j in active
+                    ]
+                )
+            )
+        try:
+            fitted = _fit_region(
+                links,
+                ground_for,
+                protected,
+                routes,
+                context,
+                road_rows,
+                target,
+                domain,
+                active,
+            )
+        except (ValueError, shapely.GEOSException):
+            continue
+        if fitted is not None:
+            yield fitted
+
+
+def _fit_region(
+    links, ground_for, protected, routes, context, road_rows, target, area, junctions
+):
     reserves = [
         route_area(axis, width)
         for key, (axis, width, _) in context.items()
         if key not in routes and axis.dwithin(area, width / 2)
     ]
     area = area.difference(shapely.union_all([*protected, *reserves]))
-    if area.is_empty or receiving.difference(area).area > 1e-6:
+    if area.is_empty or target.difference(area).area > 1e-6:
         return None
     columns, rows = (
         np.ceil(
@@ -217,7 +330,9 @@ def fit_landing_grades(links, context, ground_for, protected):
     ground = ground_for(shapely.union_all([area, *(link.footprint for link in links)]))
     if ground is None or area.difference(ground.extent).area > 1e-6:
         return None
-    origin = np.asarray(min(axis.coords[0] for axis, _, _ in primary.values()))
+    origin = np.asarray(
+        min(axis.coords[0] for axis, _, _, _, strict in road_rows if strict)
+    )
     mesh = _landing_mesh(
         area,
         [row[3] for row in road_rows],
@@ -240,7 +355,7 @@ def fit_landing_grades(links, context, ground_for, protected):
     index = shapely.STRtree(panels)
     weights = _gradient_weights(vertices[:, :2], faces)
     prior = np.einsum("fij,fj->fi", weights, vertices[faces, 2])
-    system = _grade_rows(faces, weights, prior, index, road_rows)
+    system = _grade_rows(faces, weights, prior, index, road_rows, junctions)
     if system is None:
         return None
     pins = np.flatnonzero(
