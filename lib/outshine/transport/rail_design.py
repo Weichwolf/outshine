@@ -7,7 +7,7 @@ from math import isfinite
 import numpy as np
 import shapely
 
-from .rail_hardware import RailRecipe
+from .rail_hardware import RailRecipe, rail_recipe_from_tags
 from .rail_parameters import MAXIMUM_RAIL_GRADE
 from .route_tiles import geography
 
@@ -54,12 +54,19 @@ def rail_designs_by_way(records):
 def index_rail_designs(by_way, graph, project):
     ribbons = defaultdict(list)
     for path in graph.paths:
-        design = by_way.get(path.source[1])
-        if design is None or path.attributes.domain != ("rail", 0, "", "", False):
+        if path.attributes.domain != ("rail", 0, "", "", False):
             continue
+        design = by_way.get(path.source[1])
+        configured = design is not None
+        if not configured:
+            tags = dict(path.attributes.tags)
+            if "gauge" not in tags:
+                continue
+            recipe = rail_recipe_from_tags(tags)
+            design = None if recipe is None else RailDesign(recipe)
         coordinates = np.array([geography(node.point) for node in path.nodes])
         axis = shapely.LineString(project(*coordinates.T))
-        ribbons[design].append(axis.buffer(SOURCE_CONTACT_M))
+        ribbons[configured, design].append(axis.buffer(SOURCE_CONTACT_M))
     designs = tuple(ribbons)
     footprints = [shapely.union_all(ribbons[design]) for design in designs]
     index = shapely.STRtree(footprints)
@@ -75,10 +82,14 @@ def index_rail_designs(by_way, graph, project):
             for match in index.query(axis, predicate="intersects")
             if axis.intersection(footprints[match]).length > 0.01
         ]
-        if not matches:
+        selected = [i for i in matches if designs[i][0]]
+        if selected:
+            if len(selected) == 1 and footprints[selected[0]].covers(axis):
+                return designs[selected[0]][1]
+            return None
+        observed = {designs[i][1] for i in matches}
+        if not observed:
             return DEFAULT_RAIL_DESIGN
-        if len(matches) == 1 and footprints[matches[0]].covers(axis):
-            return designs[matches[0]]
-        return None
+        return observed.pop() if len(observed) == 1 else None
 
     return resolve

@@ -8,6 +8,18 @@
         "version": 17,
         "tags": {"bridge:structure": "truss", "material": "steel"}
       }
+    },
+    {
+      "vector_id": 283668700,
+      "osm_way": {"id": 28366870, "version": 25, "tags": {"gauge": "1000"}}
+    },
+    {
+      "vector_id": 283668702,
+      "osm_way": {"id": 28366870, "version": 25, "tags": {"gauge": "1000"}}
+    },
+    {
+      "vector_id": 283781320,
+      "osm_way": {"id": 28378132, "version": 17, "tags": {"gauge": "1000"}}
     }
   ]
 }
