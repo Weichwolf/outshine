@@ -40,7 +40,40 @@ class BridgeJunction:
     mesh: Mesh
 
 
+def crossing_features(features, crossings):
+    return merge_bridge_context(
+        features, (row for deck in crossings for row in deck.route_context)
+    )
+
+
+def merge_bridge_context(features, context):
+    context = tuple(context)
+    if not context:
+        return features
+
+    def identity(row):
+        name, shape, tags = row
+        return (
+            name,
+            shape,
+            tags.get("class"),
+            tags.get("subclass"),
+            tags.get("layer"),
+            tags.get("brunnel"),
+        )
+
+    rows = list(features)
+    seen = {identity(row) for row in rows}
+    for row in context:
+        key = identity(row)
+        if key not in seen:
+            rows.append(row)
+            seen.add(key)
+    return rows
+
+
 def bridge_bank_fitter(source, decks, domain, water, roads, vertices, terrain):
+    features = crossing_features(source.features, decks)
     surface = getattr(source, "road_terrain", None)
     if surface is not None and any(
         shapely.dwithin(deck.footprint, domain.boundary, BANK_SHOULDER_M)
@@ -52,14 +85,16 @@ def bridge_bank_fitter(source, decks, domain, water, roads, vertices, terrain):
                 continue
             mouths = shapely.points([deck.axis.coords[0], deck.axis.coords[-1]])
             outside = shapely.distance(mouths, domain).max()
-            if 0 < outside <= APPROACH_REACH:
+            if outside > 0 and (
+                outside <= APPROACH_REACH or deck.outline_id is not None
+            ):
                 reach = max(reach, float(outside) + 2 * BANK_SHOULDER_M)
         support = domain.buffer(reach, join_style="mitre")
         if grid := surface.grid(max(abs(bound) for bound in support.bounds)):
             outside = support.difference(domain)
             routes = [
                 (geom, tags)
-                for layer, geom, tags in source.features
+                for layer, geom, tags in features
                 if layer == "transportation" and geom.intersects(outside)
             ]
             roads = {
@@ -81,7 +116,7 @@ def bridge_bank_fitter(source, decks, domain, water, roads, vertices, terrain):
             domain = support
     return partial(
         bridge_junctions,
-        source.features,
+        features,
         domain=domain,
         water=water,
         roads=roads,
@@ -532,7 +567,8 @@ def bank_walk_openings(features, decks, junctions, joined):
 
 def approach_core(crossing, contacts=None):
     span = crossing.span
-    width = crossing.footprint.area / span.length
+    axis = crossing.axis
+    width = crossing.footprint.area / (span.length if axis is None else axis.length)
     trapezoid = np.array(
         [
             [-4, -0.8 * width],
@@ -549,11 +585,17 @@ def approach_core(crossing, contacts=None):
             np.any(stations < span.length / 2),
             np.any(stations >= span.length / 2),
         )
-    for station, sign, keep in zip((0, span.length), (-1, 1), nearby, strict=True):
+    if axis is None:
+        ends = (span.origin, span.origin + span.length * span.direction)
+        directions = (-span.direction, span.direction)
+    else:
+        course = np.asarray(axis.coords)
+        ends = course[[0, -1]]
+        directions = ends - course[[1, -2]]
+        directions /= np.linalg.norm(directions, axis=1)[:, None]
+    for end, direction, keep in zip(ends, directions, nearby, strict=True):
         if not keep:
             continue
-        end = span.origin + span.direction * station
-        direction = sign * span.direction
         lateral = direction[[1, 0]] * [1, -1]
         pieces.append(shapely.Polygon(end + trapezoid @ [direction, lateral]))
     return shapely.union_all(pieces)

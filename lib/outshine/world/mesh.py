@@ -99,7 +99,11 @@ from outshine.transport.bridge_banks import (
     bank_slopes,
 )
 from outshine.transport.bridge_contacts import bank_cuts
-from outshine.transport.bridge_junctions import clip_bank_junctions, junction_pavement
+from outshine.transport.bridge_junctions import (
+    clip_bank_junctions,
+    crossing_features,
+    junction_pavement,
+)
 from outshine.transport.bridge_passages import CLEARANCE_M, bridge_terrain
 from outshine.transport.bridgehead_fit import (
     bridgehead_deck_limit,
@@ -993,7 +997,7 @@ def ground_surfaces(
     if replaced_paths:
         roads = at_grade_routes(paved, extent, replaced_paths=replaced_paths)
     routes = tram_routes(
-        source.features,
+        crossing_features(source.features, crossings),
         [c for c in crossings if any(c.span is span for span in joined_spans)],
     )
     track_paving = shapely.union_all(
@@ -2304,6 +2308,7 @@ def assemble(
                 span_water,
                 bridge_height,
                 profiles=getattr(source, "water_bridge_profiles", None),
+                tram_context=lambda: getattr(source, "tram_bridge_context", ()),
             )
         )
     stacked = [

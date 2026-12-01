@@ -17,7 +17,11 @@ from outshine.transport.bridges import (
     plan_water_crossings,
 )
 from outshine.transport.rail_hardware import RailRecipe
-from outshine.transport.tram_rails import RAIL_HEAD_RISE_M, RAIL_HEAD_WIDTH_M
+from outshine.transport.tram_rails import (
+    RAIL_HEAD_RISE_M,
+    RAIL_HEAD_SPACING_M,
+    RAIL_HEAD_WIDTH_M,
+)
 from outshine.transport.viaducts import local_viaducts
 from outshine.transport.water_span import (
     DECK_PROFILE_ERROR_M,
@@ -1941,6 +1945,71 @@ class BridgeJunctionTest(unittest.TestCase):
                     rail = support_height(mesh["rail head"], xy).max()
                     road = support_height(mesh["road"], xy).max()
                     self.assertAlmostEqual(rail - road, RAIL_HEAD_RISE_M, places=5)
+
+    def test_curved_tram_bridge_carries_both_tracks_and_side_paths(self):
+        course = LineString([(-78, 0), (-34, 29), (35, 29), (78, 0)])
+        outline = course.buffer(6.2, cap_style="flat", quad_segs=2)
+        water = box(-24, -100, 24, 100)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        tram = {"class": "transit", "subclass": "tram"}
+        walk = {"class": "path", "subclass": "footway", "surface": "paved"}
+        cycle = {"class": "path", "subclass": "cycleway", "surface": "paving_stones"}
+        features = [
+            ("water", water, {}),
+            ("transportation", outline, bridge | {"class": "bridge", "id": 71}),
+        ]
+        approaches = []
+        for offset, tags in ((-4.5, cycle), (-1.6, tram), (1.6, tram), (4.5, walk)):
+            path = course.offset_curve(offset, quad_segs=2)
+            features.append(("transportation", path, bridge | tags))
+            xy = np.asarray(path.coords)
+            for end, near in ((xy[0], xy[1]), (xy[-1], xy[-2])):
+                direction = end - near
+                outside = end + direction * (70 / np.linalg.norm(direction))
+                approaches.append(("transportation", LineString([end, outside]), tags))
+        elevation = lambda xy: 4.9 + 0.003 * xy[:, 0]
+        source = SimpleNamespace(
+            height=elevation,
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[*features, *approaches],
+        )
+        extent = box(-155, -155, 155, 155)
+        (crossing,) = plan_water_crossings(source.features, extent, water, elevation)
+        self.assertIsNotNone(crossing.axis)
+        self.assertEqual(crossing.outline_id, 71)
+        world = assemble(source, 155, water_plan=[WaterBody(water, 0)])
+        rail = indexed_surface_elevations(world["rail head"])
+        z = rail(
+            [
+                [0, 29 + offset + side * RAIL_HEAD_SPACING_M / 2]
+                for offset in (-1.6, 1.6)
+                for side in (-1, 1)
+            ]
+        )
+        self.assertTrue(np.isfinite(z).all())
+        sidewalk = indexed_surface_elevations(world["sidewalk"])
+        paving = indexed_surface_elevations(world["paving"])
+        np.testing.assert_allclose(
+            sidewalk([[0, 33.5]]), z.mean() - RAIL_HEAD_RISE_M, atol=0.01
+        )
+        np.testing.assert_allclose(
+            paving([[0, 24.5]]), z.mean() - RAIL_HEAD_RISE_M, atol=0.01
+        )
+        unconnected = [*features, *(row for row in approaches if row[2] != tram)]
+        self.assertEqual(
+            list(plan_water_crossings(unconnected, extent, water, elevation)), []
+        )
+        (recovered,) = plan_water_crossings(
+            unconnected, extent, water, elevation, tram_context=lambda: approaches
+        )
+        self.assertEqual(recovered.axis, crossing.axis)
+        np.testing.assert_allclose(
+            recovered.span.height(recovered.axis.coords),
+            crossing.span.height(crossing.axis.coords),
+        )
 
     def test_separate_tram_lane_joins_both_mixed_deck_approaches(self):
         water = box(-15, -100, 15, 100)

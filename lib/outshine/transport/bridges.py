@@ -29,6 +29,7 @@ from outshine.transport.balanced_cantilever import (
 from outshine.transport.bridge_junctions import (
     bridge_path_materials,
     bridge_routes,
+    merge_bridge_context,
     route_with_banks,
 )
 from outshine.transport.bridge_lane_layout import (
@@ -60,6 +61,11 @@ from outshine.transport.stone_balustrades import (
     CAP_TOP_M,
     PLINTH_TOP_M,
     stone_guard_runs,
+)
+from outshine.transport.tram_routes import (
+    TRAM_GRADE_LIMIT,
+    linked_tram_routes,
+    tram_network,
 )
 from outshine.transport.water_span import (
     StairRampRetrofit,
@@ -413,6 +419,7 @@ class WaterCrossing:
     stone_faced_arch: bool = False
     stone_balustrade: bool = False
     road_paint: shapely.Geometry | None = None
+    route_context: tuple = ()
 
     @property
     def requires_bank_fit(self):
@@ -603,8 +610,46 @@ def fit_joined_road_span(footprint, routes, water, height):
     return None
 
 
+def _curved_tram_span(footprint, network, layer, water, height):
+    routes = sorted(
+        linked_tram_routes(network, layer, footprint),
+        key=lambda pair: (-pair[0].intersection(footprint).length, pair[0].wkb),
+    )
+    for line, _ in routes:
+        axis = shapely.line_merge(line.intersection(footprint))
+        if (
+            axis.geom_type != "LineString"
+            or axis.is_empty
+            or not axis.is_simple
+            or not shapely.relate_pattern(axis, water, "1********")
+        ):
+            continue
+        ends = np.asarray(axis.coords)[[0, -1]]
+        if shapely.intersects_xy(water, *ends.T).any():
+            continue
+        chord = ends[1] - ends[0]
+        length = np.linalg.norm(chord)
+        if length == 0:
+            continue
+        elevations = height(ends)
+        grade = (elevations[1] - elevations[0]) / length
+        if np.isfinite(elevations).all() and abs(grade) <= TRAM_GRADE_LIMIT:
+            return axis, WaterSpan(
+                ends[0], chord / length, length, elevations[0], grade
+            )
+    return None
+
+
 def plan_water_crossings(
-    features, extent, water, height, *, exclude=None, owned=(), profiles=None
+    features,
+    extent,
+    water,
+    height,
+    *,
+    exclude=None,
+    owned=(),
+    profiles=None,
+    tram_context=None,
 ):
     if water.is_empty:
         return
@@ -676,6 +721,8 @@ def plan_water_crossings(
     topology = bridge_routes(features)
     endpoints, bridge_axes = topology
     occupied = defaultdict(list)
+    trams = None
+    context_rows = ()
     for level, outline_id, footprint in mapped_bridge_outlines(outlines, extent):
         occupied[level].append(footprint)
         if exclude is not None and exclude.covers(footprint):
@@ -690,8 +737,16 @@ def plan_water_crossings(
                 navigation = (route_area(axis, opening.width_m), opening.headroom_m)
         axes = bridge_axes.get(level, ())
         span = solve_water_span(footprint, routes[level], water, height)
+        curved_axis = None
         if span is None and footprint.intersects(water):
             span = fit_joined_road_span(footprint, axes, water, height)
+            if span is None and any(mode == "tram" for _, mode, _, _ in axes):
+                if trams is None:
+                    context_rows = () if tram_context is None else tram_context()
+                    trams = tram_network(merge_bridge_context(features, context_rows))
+                fitted = _curved_tram_span(footprint, trams, level, water, height)
+                if fitted is not None:
+                    curved_axis, span = fitted
         if span is None:
             fitted = _mapped_walk_span(
                 footprint,
@@ -846,6 +901,29 @@ def plan_water_crossings(
             and (layer_paint := paint_layers.get(level)) is not None
         ):
             paint = layer_paint.mapped_deck(axes, paved, span.length)
+        context = (
+            tuple(row for row in context_rows if row[1].dwithin(footprint, span.length))
+            if curved_axis is not None
+            else ()
+        )
+        bank_paths = endpoints["pedestrian"]
+        side_paths = sidewalks[level]
+        if context:
+            linked_features = merge_bridge_context(features, context)
+            bank_paths = bridge_routes(linked_features)[0]["pedestrian"]
+            side_paths = [
+                (line, path_material(tags))
+                for _, shape, tags in linked_features
+                if route_class(tags) == "path"
+                and tags.get("brunnel") == "bridge"
+                and tags.get("layer", 1) == level
+                and tags.get("subclass") in ("footway", "path", "pedestrian")
+                and tags.get("access") not in NON_PUBLIC
+                and tags.get("foot") not in NON_PUBLIC
+                and not tags.get("indoor")
+                and shape.geom_type.endswith("LineString")
+                for line in shapely.get_parts(shape)
+            ]
         yield WaterCrossing(
             footprint,
             span,
@@ -853,6 +931,7 @@ def plan_water_crossings(
             level,
             pedestrian_paving=walks,
             outline_id=outline_id,
+            axis=curved_axis,
             stair_route=stairs,
             cantilever=cantilever,
             road_access=profile.road_access if cantilever is not None else None,
@@ -862,10 +941,11 @@ def plan_water_crossings(
             stone_balustrade=profile.stone_balustrade if profile is not None else False,
             road_paint=paint,
             walk_surfaces=_sidewalk_surfaces(
-                footprint, span, paved, sidewalks[level], endpoints["pedestrian"]
+                footprint, span, paved, side_paths, bank_paths
             )
-            if not paved.is_empty
+            if not paved.is_empty or curved_axis is not None
             else (),
+            route_context=context,
         )
     yield from _axis_spans(
         features,
