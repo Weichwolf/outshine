@@ -51,6 +51,8 @@ from outshine.transport.viaduct_tracks import (
 from outshine.transport.water_span import WATERWAY_HEADROOM_M, solve_water_span
 
 SLAB_DEPTH = 1.0
+PIER_DECK_CONTACT_M = 0.03
+PIER_TERRAIN_EMBED_M = 0.20
 LOWER_CLEARANCE = {"path": 2.7, "track": 2.7, "rail": 5.4, "transit": 5.4}
 PIER_RADIUS_M = 0.95
 COVER_PIER_SPAN_M = 36.0
@@ -617,7 +619,8 @@ def _approach_piers(spans, features, water, domain, layer, project):
     if not spans or project is None:
         return ()
     support_area = shapely.union_all([part for _, part in spans]).intersection(domain)
-    road_context = support_area.buffer(max(ROAD_WIDTH.values()) / 2)
+    radius = max(spec.pier_radius for spec, _ in spans)
+    road_context = support_area.buffer(radius + max(ROAD_WIDTH.values()) / 2)
     blocked = shapely.union_all(
         [
             water,
@@ -647,10 +650,10 @@ def _approach_piers(spans, features, water, domain, layer, project):
         (point, column)
         for spec, shape in spans
         for point in project(*np.asarray(spec.pier_positions).T)
-        if shapely.Point(point).intersects(domain)
-        and shape.covers(
+        if (
             column := shapely.Point(point).buffer(spec.pier_radius, quad_segs=2)
-        )
+        ).intersects(domain)
+        and shape.covers(column)
         and not blocked.intersects(column)
     )
 
@@ -945,6 +948,7 @@ def draw_viaduct(
     towers=(),
     water=None,
     footing=None,
+    ground_minimum=None,
     rail_landings=(),
 ):
     if deck.supports is not None and extent is not None:
@@ -1065,23 +1069,23 @@ def draw_viaduct(
             for support in shore.supports
         ),
     )
-    for soffit, position, column in supports:
+    for soffit, _, column in supports:
         if (
             deck.supports is not None
             and extent is not None
             and not extent.intersects(column)
         ):
             continue
+        top = lambda xy, surface=soffit: surface(xy) + PIER_DECK_CONTACT_M
         if deck.steel_truss and footing is not None and column.intersects(water):
-            top = lambda xy, surface=soffit: surface(xy) + 0.03
             draw_pier(meshes, column, top, footing)
             continue
-        depth = float((soffit(position[None]) - height(position[None]))[0])
-        if depth > 0:
-            slab(
-                meshes,
-                "bridge deck",
-                column,
-                lambda xy, surface=soffit: surface(xy) + 0.03,
-                depth + 0.23,
-            )
+        edge = shapely.get_coordinates(column)
+        ground = (
+            ground_minimum(column)
+            if ground_minimum is not None
+            else height(np.vstack((edge, column.centroid.coords))).min()
+        )
+        depth = float(top(edge).max() - ground)
+        if np.isfinite(depth) and depth > PIER_DECK_CONTACT_M:
+            slab(meshes, "bridge deck", column, top, depth + PIER_TERRAIN_EMBED_M)

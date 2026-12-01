@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.terrain.lattice import lattice
+from outshine.transport.road_bridges import BridgeGround
 from outshine.transport.suspension_bridges import (
     draw_suspension,
     suspension_designs_by_outline,
@@ -19,6 +21,7 @@ from outshine.transport.viaducts import (
 )
 from outshine.world.mesh import Meshes
 from outshine.world.road_terrain import metres_at
+from outshine.world.scene import support_height
 
 
 class SuspensionBridgeTest(unittest.TestCase):
@@ -191,6 +194,25 @@ class SuspensionBridgeTest(unittest.TestCase):
         b = clipped.road_paint.intersection(overlap)
         self.assertGreater(a.area, 1.0)
         self.assertLess(a.symmetric_difference(b).area, 1e-6)
+
+    def test_concrete_pier_remains_grounded_across_the_crop_boundary(self):
+        origin = np.asarray(self.design.paint_origin)
+        source = self.crop_source(origin, 0.0)
+        domain = shapely.box(0.75, -30, 30, 30)
+        lower, _ = self.decks(source, domain, False, approach=True)
+        source.height = source.covered_height
+        vertices, quads = lattice(
+            [-10, 1.2, 10], [-10, 0.3, 10], [[0, 0, 0], [0, -2, 0], [0, 0, 0]]
+        )
+        ground = BridgeGround(source, vertices, quads)
+        meshes = Meshes()
+        draw_viaduct(
+            meshes, lower, ground.height, extent=domain, ground_minimum=ground.minimum
+        )
+
+        lowest = support_height(meshes["bridge deck"], (1.2, 0.3)).min()
+        self.assertAlmostEqual(lowest, -2.20)
+        self.assertEqual(support_height(meshes["bridge deck"], (0, 0)).size, 0)
 
     def test_soffit_is_shared_across_crops_and_only_upper_deck_gets_cables(self):
         mid = np.mean(self.frame.stations[1:3])
