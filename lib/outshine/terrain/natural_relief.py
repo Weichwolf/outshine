@@ -28,11 +28,12 @@ class TerrainRelief:
     narrow_m: float
     contact_fade_m: float
     contact_variation_m: float = 0.0
+    adaptive_levels: int = 0
 
 
 BEACH_RELIEF = TerrainRelief(42.0, 0.92, (0.012,), 0.15, 0.038, 1.6)
 FOREST_RELIEF = TerrainRelief(35.0, 0.84, (0.016, 0.0064), 0.19, 0.055, 1.2)
-DRY_RELIEF = TerrainRelief(44.0, 1.22, (0.017, 0.0045), 0.27, 0.105, 1.05, 0.58)
+DRY_RELIEF = TerrainRelief(44.0, 2.44, (), 0.27, 0.105, 1.05, 0.58, adaptive_levels=4)
 
 
 def dry_relief_prior(atlas, source, centre):
@@ -158,5 +159,7 @@ def natural_surface_relief(
         frame=DetailFrame.from_source(source),
         refinement_reaches_m=relief_reaches(recipe, focal, altitude_m),
         reference_ground=reference_ground,
+        adaptive_projection=(focal, altitude_m, TARGET_ERROR_PIXELS, recipe.adaptive_levels)
+        if recipe.adaptive_levels else None,
     )
     return mesh if refined is mesh else index_triangles(*refined)
