@@ -1,0 +1,235 @@
+"""Fit station platform surfaces to the assembled rail formations."""
+
+from dataclasses import dataclass, replace
+
+import numpy as np
+import shapely
+from scipy.optimize import linprog
+from scipy.sparse import csr_matrix, diags, vstack
+
+from outshine.terrain.ground_surface import polygons
+from outshine.architecture.transport.elevated_rail import BALLAST_WIDTH
+from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
+from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
+from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
+
+from .rail_station import BOARDING_EDGE_TOLERANCE_M, BOARDING_HEIGHT_M
+
+PROFILE_SPACING_M = 5.0
+BOARDING_SAMPLE_M = 0.5
+MINIMUM_BOARDING_RUN_M = 4.0
+MAXIMUM_CROSSFALL = 0.02
+MAXIMUM_BOARDING_ERROR_M = 0.15
+MAXIMUM_OUTSIDE_EDGE_ERROR_M = 0.65
+
+
+@dataclass(frozen=True, slots=True)
+class PlatformLanding:
+    edge: np.ndarray
+    elevation: float
+    run: float
+    approach: shapely.LineString
+
+
+@dataclass(frozen=True, slots=True)
+class SurfacePlatform:
+    footprint: shapely.Polygon
+    origin: np.ndarray
+    along: np.ndarray
+    across: np.ndarray
+    stations: np.ndarray
+    elevation: np.ndarray
+    crossfall: float
+    landings: tuple[PlatformLanding, ...] = ()
+    open_boundary: shapely.Geometry | None = None
+    boarding_edges: tuple[shapely.LineString, ...] = ()
+
+    @property
+    def retaining_edge(self):
+        boundary = self.footprint.boundary
+        return (
+            boundary
+            if self.open_boundary is None
+            else boundary.difference(self.open_boundary)
+        )
+
+    @property
+    def breaks(self):
+        side = (shapely.get_coordinates(self.footprint) - self.origin) @ self.across
+        centre = self.origin + self.stations[1:-1, None] * self.along
+        ends = centre[:, None] + np.outer([side.min(), side.max()], self.across)
+        edges = shapely.linestrings(ends)
+        return (
+            *edges,
+            *(
+                shapely.LineString(landing.edge)
+                .buffer(landing.run, quad_segs=2)
+                .boundary.intersection(self.footprint)
+                for landing in self.landings
+            ),
+        )
+
+    def heights(self, ground):
+        relative = ground[:, :2] - self.origin
+        level = np.interp(
+            relative @ self.along, self.stations, self.elevation
+        ) + self.crossfall * (relative @ self.across)
+        for landing in self.landings:
+            distance = shapely.distance(
+                shapely.points(ground[:, :2]), shapely.LineString(landing.edge)
+            )
+            level += np.clip(1 - distance / landing.run, 0, 1) * (
+                landing.elevation - level
+            )
+        return level
+
+
+def _boarding_samples(area, beds):
+    half = BALLAST_WIDTH / 2
+    reach = half + BOARDING_EDGE_TOLERANCE_M
+    near_platform = area.buffer(reach)
+    for bed in beds:
+        if not bed.footprint.dwithin(area, BOARDING_EDGE_TOLERANCE_M):
+            continue
+        axes = bed.running_axes or (shapely.LineString(bed.centreline),)
+        for axis in axes:
+            for part in shapely.get_parts(axis.intersection(near_platform)):
+                if (
+                    part.geom_type != "LineString"
+                    or part.length < MINIMUM_BOARDING_RUN_M
+                ):
+                    continue
+                count = 1 + int(np.ceil(part.length / BOARDING_SAMPLE_M))
+                stations = np.linspace(0, part.length, count)
+                points = shapely.line_interpolate_point(part, stations)
+                rail = shapely.get_coordinates(points)
+                edge = shapely.get_coordinates(
+                    shapely.get_point(shapely.shortest_line(points, area), -1)
+                )
+                difference = edge - rail
+                gap = np.linalg.norm(difference, axis=1)
+                tangent = np.gradient(rail, axis=0)
+                skew = abs((difference * tangent).sum(axis=1))
+                use = (gap >= half - 2e-6) & (gap <= reach)
+                use &= skew <= 0.3 * gap * np.linalg.norm(tangent, axis=1)
+                if (
+                    np.count_nonzero(use) * np.diff(stations)[0]
+                    < MINIMUM_BOARDING_RUN_M
+                ):
+                    continue
+                head = bed.surface.partition_heights(rail[use]) + RAIL_TOP_ABOVE_BED
+                if np.isfinite(head).all():
+                    yield edge[use], head + BOARDING_HEIGHT_M
+
+
+def _fit_platform(area, targets, covered):
+    xy, target = map(np.concatenate, zip(*targets, strict=True))
+    corners = shapely.get_coordinates(area.minimum_rotated_rectangle)
+    edges = np.diff(corners, axis=0)
+    length = np.linalg.norm(edges, axis=1)
+    along = edges[length.argmax()] / length.max()
+    across = along[::-1] * [-1, 1]
+    origin = np.asarray(area.centroid.coords[0])
+    boundary = shapely.get_coordinates(area) - origin
+    span = boundary @ along
+    count = 1 + int(np.ceil(np.ptp(span) / PROFILE_SPACING_M))
+    stations = np.linspace(span.min(), span.max(), count)
+    spacing = np.diff(stations)
+    contact = (xy - origin) @ along
+    band = np.clip(np.searchsorted(stations, contact) - 1, 0, count - 2)
+    mix = np.clip((contact - stations[band]) / spacing[band], 0.0, 1.0)
+    outside = ~shapely.dwithin(shapely.points(xy), covered, 2e-6)
+    outside_limit = (
+        MAXIMUM_BOARDING_ERROR_M if outside.all() else MAXIMUM_OUTSIDE_EDGE_ERROR_M
+    )
+    columns = np.column_stack(
+        (band, band + 1, np.full(len(xy), count), count + 1 + outside)
+    )
+    weights = np.column_stack((1 - mix, mix, (xy - origin) @ across, -np.ones(len(xy))))
+    rows = np.repeat(np.arange(len(xy)), 4)
+    shape = (len(xy), count + 3)
+    matrix = csr_matrix((weights.ravel(), (rows, columns.ravel())), shape=shape)
+    weights[:, :3] *= -1
+    opposite = csr_matrix((weights.ravel(), (rows, columns.ravel())), shape=shape)
+    along_grade = diags((-1.0, 1.0), (0, 1), shape=(count - 1, count + 3))
+    grade_limit = MAXIMUM_RAIL_GRADE * spacing
+    crossfall = MAXIMUM_CROSSFALL if len(targets) > 1 else 0.0
+    fit = linprog(
+        np.r_[np.zeros(count + 1), 1.0, 1.0],
+        A_ub=vstack((matrix, opposite, along_grade, -along_grade), format="csr"),
+        b_ub=np.r_[target, -target, grade_limit, grade_limit],
+        bounds=[(None, None)] * count
+        + [
+            (-crossfall, crossfall),
+            (0, MAXIMUM_BOARDING_ERROR_M),
+            (0, outside_limit),
+        ],
+        method="highs",
+        options={"time_limit": 2.0},
+    )
+    if not fit.success:
+        return None
+    return SurfacePlatform(
+        area, origin, along, across, stations, fit.x[:count], float(fit.x[count])
+    )
+
+
+def _headroom(platform, halls):
+    for hall in halls:
+        roof = hall.footprint.intersection(platform.footprint)
+        if roof.area <= 1e-6:
+            continue
+        vertices = np.vstack(
+            (
+                shapely.get_coordinates(roof),
+                shapely.get_coordinates(shapely.intersection(platform.breaks, roof)),
+            )
+        )
+        if hall.ceiling - np.max(platform.heights(vertices)) < LOWER_CLEARANCE["path"]:
+            return False
+    return True
+
+
+def _boarding_edges(platform, targets):
+    for xy, goal in targets:
+        valid = np.abs(platform.heights(xy) - goal) <= MAXIMUM_BOARDING_ERROR_M + 1e-7
+        gaps = np.linalg.norm(np.diff(xy, axis=0), axis=1) > 1.5 * BOARDING_SAMPLE_M
+        breaks = np.flatnonzero(gaps | ~valid[:-1] | ~valid[1:]) + 1
+        for section in np.split(xy, breaks):
+            if len(section) < 2:
+                continue
+            edge = shapely.LineString(section)
+            if edge.length >= MINIMUM_BOARDING_RUN_M:
+                yield edge
+
+
+def plan_surface_platforms(mapped, halls, occupied, rail_formations, extent):
+    if mapped.is_empty or not rail_formations:
+        return ()
+    domain = shapely.union_all([hall.footprint for hall in halls])
+    obstacles = shapely.union_all(
+        [*occupied, *(bed.footprint for bed in rail_formations)], grid_size=1e-6
+    )
+    result = []
+    open_boundary = extent.boundary.buffer(2e-6)
+    for area in polygons(
+        mapped.intersection(extent).difference(obstacles, grid_size=1e-6)
+    ):
+        covered = domain.intersection(area)
+        for candidate in (area, *polygons(covered)) if covered.area > 0 else (area,):
+            if candidate.buffer(-0.5).is_empty:
+                continue
+            targets = tuple(_boarding_samples(candidate, rail_formations))
+            if not targets:
+                continue
+            platform = _fit_platform(candidate, targets, covered)
+            if platform is None or not _headroom(platform, halls):
+                continue
+            edges = tuple(_boarding_edges(platform, targets))
+            if edges:
+                result.append(
+                    replace(platform, open_boundary=open_boundary, boarding_edges=edges)
+                )
+            if candidate is area and edges:
+                break
+    return tuple(result)

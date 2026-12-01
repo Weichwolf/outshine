@@ -5,22 +5,22 @@ from dataclasses import dataclass, replace
 import numpy as np
 import shapely
 
-from outshine.buildings.indoor_platforms import (
+from outshine.architecture.buildings.indoor_platforms import (
     IndoorPlatform,
     draw_indoor_platform,
     fit_indoor_platform,
 )
-from outshine.buildings.indoor_route import (
+from outshine.architecture.buildings.indoor_route import (
     SLAB_DEPTH_M,
     IndoorRoute,
     draw_indoor_route,
     fit_indoor_route,
     indoor_clearance,
 )
-from outshine.buildings.indoor_stairs import plan_indoor_escalators
+from outshine.architecture.buildings.indoor_stairs import plan_indoor_escalators
 from outshine.terrain.ground_surface import SOIL_MATERIALS, indexed_surface_elevations
-from outshine.transport.bridges import slab
-from outshine.transport.route_graph import NON_PUBLIC
+from outshine.architecture.transport.bridges import slab
+from outshine.architecture.transport.route_graph import NON_PUBLIC
 
 APRON_REACH_M = 0.65
 PORTAL_SEARCH_M = 0.30

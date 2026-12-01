@@ -7,14 +7,14 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.terrain.lattice import lattice
-from outshine.transport.road_bridges import BridgeGround
-from outshine.transport.suspension_bridges import (
+from outshine.architecture.transport.road_bridges import BridgeGround
+from outshine.architecture.transport.suspension_bridges import (
     draw_suspension,
     suspension_designs_by_outline,
     suspension_frame,
 )
-from outshine.transport.viaduct_excavation import viaduct_excavation
-from outshine.transport.viaducts import (
+from outshine.architecture.transport.viaduct_excavation import viaduct_excavation
+from outshine.architecture.transport.viaducts import (
     VEHICLE_CLEARANCE_M,
     draw_viaduct,
     local_viaducts,

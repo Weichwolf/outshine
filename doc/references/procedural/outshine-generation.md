@@ -12,8 +12,8 @@ provide historical comparisons.
 
 | Area | Reference | Next research |
 |---|---|---|
-| [Transport #1964](https://github.com/Weichwolf/outshine/issues/1964) | [Canonical ports](../../../lib/outshine/transport/canonical_ports/), [height fitting](../../../lib/outshine/transport/port_heights/), [junction pads](../../../lib/outshine/transport/junction_pads.py), [fixtures](../../../lib/tests/fixtures/) | Generalised and clipped ways, grade-separated continuity, bounded recipe choice, bridge and tunnel transitions, connected terrain and building contacts |
-| [Buildings #1963](https://github.com/Weichwolf/outshine/issues/1963) | [Roof and facade recipes](../../../lib/outshine/buildings/), [interiors](../../../lib/outshine/buildings/interiors/) | Incomplete classes and heights, regional variation, difficult footprints, industrial types and reliable placement |
+| [Transport #1964](https://github.com/Weichwolf/outshine/issues/1964) | [Canonical ports](../../../lib/outshine/architecture/transport/canonical_ports/), [height fitting](../../../lib/outshine/architecture/transport/port_heights/), [junction pads](../../../lib/outshine/architecture/transport/junction_pads.py), [fixtures](../../../lib/tests/fixtures/) | Generalised and clipped ways, grade-separated continuity, bounded recipe choice, bridge and tunnel transitions, connected terrain and building contacts |
+| [Buildings #1963](https://github.com/Weichwolf/outshine/issues/1963) | [Roof and facade recipes](../../../lib/outshine/architecture/buildings/), [interiors](../../../lib/outshine/architecture/buildings/interiors/) | Incomplete classes and heights, regional variation, difficult footprints, industrial types and reliable placement |
 | [Vegetation #1961](https://github.com/Weichwolf/outshine/issues/1961) | [Habitats and plant reference](../../../lib/outshine/vegetation/), [species recipes](../../../data/world/species/) | Site and season-dependent populations, ground contact, forest edges, understory and near/mid/far appearance |
 | [Ground #1980](https://github.com/Weichwolf/outshine/issues/1980) | [Material composition](../../../lib/outshine/materials/), [ground recipes](../../../data/world/ground-materials.json) | Terrain-relative material distribution, drainage, erosion and coherent surface variation |
 | [Water #1966](https://github.com/Weichwolf/outshine/issues/1966) | [Water profiles](../../../lib/outshine/water/) | Shorelines, crossings, plausible connected levels and constraints shared with transport and terrain |
@@ -22,6 +22,27 @@ Primary methods include [procedural roads and interactive street modelling](../t
 [procedural building modelling](../buildings/siggraph/2006-procedural-modeling-of-buildings.pdf),
 [plant ecosystems](../vegetation/siggraph/1998-plant-ecosystems.pdf), and
 [parameterised trees](../vegetation/siggraph/1995-creation-and-rendering-of-realistic-trees.pdf).
+
+## Construction classification
+
+[`outshine.architecture`](../../../lib/outshine/architecture/) owns the built
+environment. `transport` fits networks and crossings. `buildings` fits
+envelopes, foundations and building access. A station or covered bridge can use
+both. Share construction types, physical materials and the contracts for ports,
+support surfaces and swept clearances across the two packages. Terrain and
+water supply base levels and take back the fitted contacts. Vegetation uses
+the resulting surfaces and reserved volumes.
+
+Use stable Outshine identifiers for construction systems and their elements.
+Keep use, construction system, element and construction phase independent. A
+pedestrian route can cross the same masonry arch that supports a road, and
+repair work can replace a single element without changing the arch type.
+
+Use [ISO 12006-2](https://www.iso.org/standard/61753.html) for the classification
+framework, [Uniclass](https://uniclass.thenbs.com/Download) for construction
+terminology and [IFC 4.3 bridge and part types](https://ifc43-docs.standards.buildingsmart.org/IFC/RELEASE/IFC4x3/HTML/lexical/IfcBridgePartTypeEnum.htm)
+for exchange names. Apply the [design profiles](../transport/README.md#design-references)
+separately when inferring missing dimensions.
 
 ## Surface and vegetation layers
 

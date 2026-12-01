@@ -5,7 +5,7 @@ from dataclasses import FrozenInstanceError
 
 import numpy as np
 import shapely
-from outshine.buildings.interiors.doors import DoorLeaf, pose, sweep
+from outshine.architecture.buildings.interiors.doors import DoorLeaf, pose, sweep
 
 
 class DoorGeometry(unittest.TestCase):

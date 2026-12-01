@@ -7,12 +7,12 @@ import shapely
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import lattice
-from outshine.transport.bridge_approaches import BridgeApproach
-from outshine.transport.bridge_junctions import patch_mesh
-from outshine.transport.bridge_lane_layout import DASH_M, DASH_PITCH_M
-from outshine.transport.passage_pavement import triangle_weights
-from outshine.transport.road_bridge_coupling import fit_coupled_bridgeheads
-from outshine.transport.road_bridge_networks import (
+from outshine.architecture.transport.bridge_approaches import BridgeApproach
+from outshine.architecture.transport.bridge_junctions import patch_mesh
+from outshine.architecture.transport.bridge_lane_layout import DASH_M, DASH_PITCH_M
+from outshine.architecture.transport.passage_pavement import triangle_weights
+from outshine.architecture.transport.road_bridge_coupling import fit_coupled_bridgeheads
+from outshine.architecture.transport.road_bridge_networks import (
     RoadBridgeNetwork,
     _axis_grade_change,
     _bridge_edge_paint,
@@ -22,12 +22,12 @@ from outshine.transport.road_bridge_networks import (
     fit_bridge_surface,
     surface_overlay,
 )
-from outshine.transport.road_bridges import BridgeGround
-from outshine.transport.route_graph import RouteAttributes, RouteNode, RoutePath
-from outshine.transport.route_tiles import WORLD_CELLS, geography
-from outshine.transport.surface import close_surface
-from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
-from outshine.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH, local_viaducts
+from outshine.architecture.transport.road_bridges import BridgeGround
+from outshine.architecture.transport.route_graph import RouteAttributes, RouteNode, RoutePath
+from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
+from outshine.architecture.transport.surface import close_surface
+from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
+from outshine.architecture.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH, local_viaducts
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import Meshes, assemble

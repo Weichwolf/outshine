@@ -3,14 +3,14 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.buildings.entrances import (
+from outshine.architecture.buildings.entrances import (
     APPROACH_DEPTH_M,
     DOOR_HEIGHT_M,
     frontages,
     pave_entrances,
 )
-from outshine.buildings.facade import FacadeView
-from outshine.buildings.street_facade import draw_low_front
+from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.street_facade import draw_low_front
 from outshine.terrain.ground_surface import surface_elevations
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.mesh import Meshes

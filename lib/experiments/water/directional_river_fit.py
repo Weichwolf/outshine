@@ -13,7 +13,7 @@ from scipy.optimize import linprog
 from shapely.strtree import STRtree
 
 from outshine.contracts import Mesh
-from outshine.transport.heights import HeightFit
+from outshine.architecture.transport.heights import HeightFit
 
 from river_profiles import RiverProfile
 from river_linear_model import linear_system

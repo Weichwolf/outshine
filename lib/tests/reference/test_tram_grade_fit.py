@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 import shapely
 from outshine.terrain.lattice import lattice, terrain_height
-from outshine.transport.tram_grades import fit_tram_grades
+from outshine.architecture.transport.tram_grades import fit_tram_grades
 
 
 class TramGradeFitTests(unittest.TestCase):

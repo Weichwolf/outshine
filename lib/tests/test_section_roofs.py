@@ -5,8 +5,8 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.buildings.modelling import heightfield_envelope
-from outshine.buildings.section_roofs import RoofSection, section_surface
+from outshine.architecture.buildings.modelling import heightfield_envelope
+from outshine.architecture.buildings.section_roofs import RoofSection, section_surface
 
 
 class SectionRoofs(unittest.TestCase):

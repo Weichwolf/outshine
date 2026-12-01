@@ -3,11 +3,11 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.buildings.building_envelope import BuildingVolume, building_neighbours
-from outshine.buildings.entrances import STREET_STOREY_M, frontages
-from outshine.buildings.facade import FacadeView, draw_facade, flat_bays
-from outshine.buildings.facades import FacadeRepeat
-from outshine.buildings.street_facade import draw_street_storey
+from outshine.architecture.buildings.building_envelope import BuildingVolume, building_neighbours
+from outshine.architecture.buildings.entrances import STREET_STOREY_M, frontages
+from outshine.architecture.buildings.facade import FacadeView, draw_facade, flat_bays
+from outshine.architecture.buildings.facades import FacadeRepeat
+from outshine.architecture.buildings.street_facade import draw_street_storey
 from outshine.world.mesh import Meshes
 
 

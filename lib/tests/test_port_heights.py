@@ -6,7 +6,7 @@ from dataclasses import FrozenInstanceError, replace
 import numpy as np
 import shapely
 from outshine.contracts import Mesh
-from outshine.transport import (
+from outshine.architecture.transport import (
     PortHeightBudget,
     PortHeightInput,
     PortPlaneField,

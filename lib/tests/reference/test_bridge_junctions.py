@@ -11,33 +11,33 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 from outshine.terrain.lattice import lattice
-from outshine.transport.balanced_cantilever import PAINTED_STEEL, BalancedCantilever
-from outshine.transport.bridge_approaches import BridgeApproach, BridgeFeeder
-from outshine.transport.bridge_junctions import deck_bank_contacts
-from outshine.transport.bridges import (
+from outshine.architecture.transport.balanced_cantilever import PAINTED_STEEL, BalancedCantilever
+from outshine.architecture.transport.bridge_approaches import BridgeApproach, BridgeFeeder
+from outshine.architecture.transport.bridge_junctions import deck_bank_contacts
+from outshine.architecture.transport.bridges import (
     STAIR_SOFFIT_THICKNESS,
     WaterCrossing,
     draw_water_crossings,
     guard_segments,
     plan_water_crossings,
 )
-from outshine.transport.heights import _gradient_matrix, _gradient_weights
-from outshine.transport.rail_hardware import RailRecipe
-from outshine.transport.road_bridge_networks import fit_road_deck_landings
-from outshine.transport.road_bridges import BridgeGround
-from outshine.transport.road_landing_grades import (
+from outshine.architecture.transport.heights import _gradient_matrix, _gradient_weights
+from outshine.architecture.transport.rail_hardware import RailRecipe
+from outshine.architecture.transport.road_bridge_networks import fit_road_deck_landings
+from outshine.architecture.transport.road_bridges import BridgeGround
+from outshine.architecture.transport.road_landing_grades import (
     LandingGrade,
     landing_grade_candidates,
     smooth_landing_shoulders,
 )
-from outshine.transport.tram_rails import (
+from outshine.architecture.transport.tram_rails import (
     RAIL_HEAD_RISE_M,
     RAIL_HEAD_SPACING_M,
     RAIL_HEAD_WIDTH_M,
 )
-from outshine.transport.viaduct_excavation import pavement_excavation
-from outshine.transport.viaducts import SLAB_DEPTH, Viaduct, local_viaducts
-from outshine.transport.water_span import (
+from outshine.architecture.transport.viaduct_excavation import pavement_excavation
+from outshine.architecture.transport.viaducts import SLAB_DEPTH, Viaduct, local_viaducts
+from outshine.architecture.transport.water_span import (
     DECK_PROFILE_ERROR_M,
     WaterBridgeProfile,
     WaterSpan,

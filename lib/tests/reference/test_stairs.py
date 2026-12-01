@@ -7,24 +7,24 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.buildings.escalators import DEFAULT_ESCALATOR_PROFILE, draw_escalator
-from outshine.buildings.indoor_route import draw_indoor_route, fit_indoor_route
-from outshine.buildings.indoor_stairs import plan_indoor_escalators, plan_indoor_stairs
+from outshine.architecture.buildings.escalators import DEFAULT_ESCALATOR_PROFILE, draw_escalator
+from outshine.architecture.buildings.indoor_route import draw_indoor_route, fit_indoor_route
+from outshine.architecture.buildings.indoor_stairs import plan_indoor_escalators, plan_indoor_stairs
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
-from outshine.transport.bridges import WaterCrossing, slab
-from outshine.transport.cycleway_approaches import covered_stairway
-from outshine.transport.stair_guards import draw_stair_guards
-from outshine.transport.stairs import (
+from outshine.architecture.transport.bridges import WaterCrossing, slab
+from outshine.architecture.transport.cycleway_approaches import covered_stairway
+from outshine.architecture.transport.stair_guards import draw_stair_guards
+from outshine.architecture.transport.stairs import (
     draw_suspended_stair,
     fit_counted_stairway,
     fit_stairway,
 )
-from outshine.transport.underdeck_paths import (
+from outshine.architecture.transport.underdeck_paths import (
     join_underdeck_stairs,
     plan_underdeck_path,
 )
-from outshine.transport.water_span import WaterSpan
+from outshine.architecture.transport.water_span import WaterSpan
 from outshine.world.mesh import Meshes, assemble, ground_surfaces, terrain_grid
 from outshine.world.road_terrain import local_metric, metres_at
 from outshine.world.scene import support_height

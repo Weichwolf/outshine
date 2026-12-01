@@ -8,7 +8,7 @@ import shapely
 from shapely.geometry import shape
 
 from outshine.materials.channel_bank import CHANNEL_BANK
-from outshine.transport.route_class import route_class
+from outshine.architecture.transport.route_class import route_class
 
 ROAD_WIDTH = {
     "motorway": 7.5,

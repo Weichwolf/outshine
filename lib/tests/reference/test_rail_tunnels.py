@@ -11,42 +11,42 @@ from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     terrain_triangles,
 )
-from outshine.transport.deck_rail_tunnels import DeckPortalSite, plan_deck_tunnels
-from outshine.transport.elevated_rail import (
+from outshine.architecture.transport.deck_rail_tunnels import DeckPortalSite, plan_deck_tunnels
+from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
     ElevatedRailDeck,
 )
-from outshine.transport.passage_pavement import GroundSections, PavementProfile
-from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
-from outshine.transport.rail_ballast import (
+from outshine.architecture.transport.passage_pavement import GroundSections, PavementProfile
+from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
+from outshine.architecture.transport.rail_ballast import (
     RailBallastAnchor,
     RailBoreConnection,
     fit_connected_rail_ballast,
 )
-from outshine.transport.rail_design import index_rail_designs, rail_designs_by_way
-from outshine.transport.rail_hardware import RailRecipe
-from outshine.transport.rail_routes import surface_rail_courses
-from outshine.transport.rail_tunnel_floor import fit_context_floor
-from outshine.transport.rail_tunnels import (
+from outshine.architecture.transport.rail_design import index_rail_designs, rail_designs_by_way
+from outshine.architecture.transport.rail_hardware import RailRecipe
+from outshine.architecture.transport.rail_routes import surface_rail_courses
+from outshine.architecture.transport.rail_tunnel_floor import fit_context_floor
+from outshine.architecture.transport.rail_tunnels import (
     RAIL_BORE_CLEARANCE_M,
     RAIL_BORE_WIDTH_M,
     _track_hardware,
     plan_rail_tunnels,
 )
-from outshine.transport.rail_turnouts import TrackLayout
-from outshine.transport.road_tunnels import (
+from outshine.architecture.transport.rail_turnouts import TrackLayout
+from outshine.architecture.transport.road_tunnels import (
     LINING_DEPTH,
     fit_floor,
     prepare_tunnel,
     tunnel_surface,
 )
-from outshine.transport.route_graph import route_graph
-from outshine.transport.shared_rail import fit_rail_bed
-from outshine.transport.surface_rail import plan_surface_rail
-from outshine.transport.tram_rails import RAIL_HEAD_WIDTH_M
-from outshine.transport.viaduct_tracks import ViaductTrack
-from outshine.transport.viaducts import Viaduct
+from outshine.architecture.transport.route_graph import route_graph
+from outshine.architecture.transport.shared_rail import fit_rail_bed
+from outshine.architecture.transport.surface_rail import plan_surface_rail
+from outshine.architecture.transport.tram_rails import RAIL_HEAD_WIDTH_M
+from outshine.architecture.transport.viaduct_tracks import ViaductTrack
+from outshine.architecture.transport.viaducts import Viaduct
 from outshine.world.mesh import assemble, terrain_grid
 from outshine.world.scene import support_height
 

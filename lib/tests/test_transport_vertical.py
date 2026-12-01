@@ -3,7 +3,7 @@
 import unittest
 
 import numpy as np
-from outshine.transport import (
+from outshine.architecture.transport import (
     VerticalTransition,
     minimum_transition_length,
     plan_vertical_transition,

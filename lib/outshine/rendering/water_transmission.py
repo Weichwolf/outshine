@@ -15,7 +15,7 @@ from outshine.rendering.refracted_bed import (
     refracted_sun,
 )
 from outshine.rendering.water_reflection import camera_axes
-from outshine.transport.fords import submerged_ford_surfaces
+from outshine.architecture.transport.fords import submerged_ford_surfaces
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.plants.macrocystis.pyrifera import CANOPY_UNDERSIDE
 from outshine.vegetation.waterline_plants import LILY_UNDERSIDE

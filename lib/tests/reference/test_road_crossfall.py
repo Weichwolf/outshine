@@ -2,8 +2,8 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.transport.crown_constraints import CrownConstraints
-from outshine.transport.road_crossfall import (
+from outshine.architecture.transport.crown_constraints import CrownConstraints
+from outshine.architecture.transport.road_crossfall import (
     GROUND,
     METRES_PER_CELL,
     WORLD_METRES,
@@ -11,13 +11,13 @@ from outshine.transport.road_crossfall import (
     geodetic,
     grade_crossfall,
 )
-from outshine.transport.route_graph import (
+from outshine.architecture.transport.route_graph import (
     RouteAttributes,
     RouteGraph,
     RouteNode,
     RoutePath,
 )
-from outshine.transport.route_tiles import WORLD_CELLS
+from outshine.architecture.transport.route_tiles import WORLD_CELLS
 from outshine.world.crown_surface import CrownPatch, CrownSurface
 from outshine.world.road_terrain import _reservations
 

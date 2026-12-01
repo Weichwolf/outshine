@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.buildings.building_passages import (
+from outshine.architecture.buildings.building_passages import (
     PORTAL_WIDTH_M,
     BuildingPassage,
     building_passages,
@@ -16,7 +16,7 @@ from outshine.rendering.passage_light import (
     passage_probe_regions,
 )
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.transport.passage_guards import draw_passage_guards
+from outshine.architecture.transport.passage_guards import draw_passage_guards
 from outshine.world.mesh import Meshes, assemble
 from outshine.world.scene import support_height
 

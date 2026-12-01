@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.transport.construction_closures import draw_construction_closures
-from outshine.transport.route_graph import RouteAttributes, RouteNode, RoutePath
-from outshine.transport.route_tiles import grid_point
+from outshine.architecture.transport.construction_closures import draw_construction_closures
+from outshine.architecture.transport.route_graph import RouteAttributes, RouteNode, RoutePath
+from outshine.architecture.transport.route_tiles import grid_point
 from outshine.world.mesh import Meshes
 
 

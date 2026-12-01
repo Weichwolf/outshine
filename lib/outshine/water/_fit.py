@@ -5,7 +5,7 @@ import time
 import numpy as np
 
 from outshine.contracts import Mesh
-from outshine.transport.heights import HeightFit
+from outshine.architecture.transport.heights import HeightFit
 from outshine.water._contacts import point_contact_errors, prepare_contacts
 from outshine.water._program import solve_program
 from outshine.water.frame import normal_caps, normal_norm_bounds, tangent_directions

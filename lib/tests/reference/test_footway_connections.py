@@ -3,9 +3,9 @@ import unittest
 import numpy as np
 import shapely
 from outshine.geometry.sampling import SurfaceSampler
-from outshine.transport.bridge_passages import PassageRoute, floor_mesh, route_sections
-from outshine.transport.footway_connections import footway_connections, mapped_footways
-from outshine.transport.passage_pavement import GroundSections, sample_profile
+from outshine.architecture.transport.bridge_passages import PassageRoute, floor_mesh, route_sections
+from outshine.architecture.transport.footway_connections import footway_connections, mapped_footways
+from outshine.architecture.transport.passage_pavement import GroundSections, sample_profile
 from outshine.world.mesh import terrain_grid
 from shapely.geometry import LineString, box
 

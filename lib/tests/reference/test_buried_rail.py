@@ -4,8 +4,8 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.transport.buried_rail import plan_buried_rails
-from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
+from outshine.architecture.transport.buried_rail import plan_buried_rails
+from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.world.mesh import assemble
 
 

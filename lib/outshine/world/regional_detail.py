@@ -4,10 +4,10 @@ import numpy as np
 import shapely
 from shapely.geometry import box, shape
 
-from outshine.buildings.building_colours import facade_colours, wall_material
-from outshine.buildings.building_footprints import building_footprints
-from outshine.buildings.building_roofs import plan_roofs
-from outshine.buildings.structures import suppressed
+from outshine.architecture.buildings.building_colours import facade_colours, wall_material
+from outshine.architecture.buildings.building_footprints import building_footprints
+from outshine.architecture.buildings.building_roofs import plan_roofs
+from outshine.architecture.buildings.structures import suppressed
 from outshine.places.camera import axes, ecef
 
 SKYLINE_MIN_PIXEL_HEIGHT = 2.0

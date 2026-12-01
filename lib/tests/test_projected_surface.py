@@ -12,7 +12,7 @@ from outshine.geometry import (
     projected_height_surface,
 )
 from outshine.geometry.projected_surface import _weld_xy
-from outshine.transport import (
+from outshine.architecture.transport import (
     close_surface,
     mesh_projected_profile,
     plan_vertical_transition,

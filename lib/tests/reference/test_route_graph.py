@@ -2,27 +2,27 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.transport.bridge_approaches import (
+from outshine.architecture.transport.bridge_approaches import (
     mapped_approaches,
     mapped_bridge_feeders,
     mapped_bridge_ramps,
 )
-from outshine.transport.bridgehead_roads import (
+from outshine.architecture.transport.bridgehead_roads import (
     lower_bridgehead_roads,
     mapped_bridgehead_roads,
 )
-from outshine.transport.rail_design import index_rail_designs
-from outshine.transport.rail_routes import surface_rail_chains, surface_rail_lines
-from outshine.transport.rail_tunnel_context import extend_tunnel_graph
-from outshine.transport.road_bridge_components import canonical_width_roads
-from outshine.transport.route_graph import route_graph
-from outshine.transport.route_tiles import WORLD_CELLS, geography
-from outshine.transport.source_attributes import (
+from outshine.architecture.transport.rail_design import index_rail_designs
+from outshine.architecture.transport.rail_routes import surface_rail_chains, surface_rail_lines
+from outshine.architecture.transport.rail_tunnel_context import extend_tunnel_graph
+from outshine.architecture.transport.road_bridge_components import canonical_width_roads
+from outshine.architecture.transport.route_graph import route_graph
+from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
+from outshine.architecture.transport.source_attributes import (
     enrich_transportation,
     transport_attributes_by_id,
 )
-from outshine.transport.viaduct_tracks import canonical_viaduct_tracks
-from outshine.transport.water_span import WaterSpan
+from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
+from outshine.architecture.transport.water_span import WaterSpan
 
 WEST = (14, 8942, 5683)
 EAST = (14, 8943, 5683)

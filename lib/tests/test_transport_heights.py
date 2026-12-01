@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 
 from outshine.contracts import Mesh
-from outshine.transport import HeightBudget, fit_surface_heights
+from outshine.architecture.transport import HeightBudget, fit_surface_heights
 
 
 class TransportHeights(unittest.TestCase):

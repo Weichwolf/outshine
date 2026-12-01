@@ -5,9 +5,9 @@ import numpy as np
 import shapely
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.lattice import lattice
-from outshine.transport.rail_turnouts import TrackLayout, Turnout, track_layout
-from outshine.transport.route_graph import RouteNode
-from outshine.transport.tram_rails import (
+from outshine.architecture.transport.rail_turnouts import TrackLayout, Turnout, track_layout
+from outshine.architecture.transport.route_graph import RouteNode
+from outshine.architecture.transport.tram_rails import (
     FLANGEWAY_WIDTH_M,
     RAIL_HEAD_SPACING_M,
     RAIL_HEAD_WIDTH_M,
