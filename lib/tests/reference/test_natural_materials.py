@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.aeolian_sand import (
     SAND_DETAIL,
     SAND_PROFILES,
@@ -89,7 +90,7 @@ from outshine.vegetation.plants.nothofagus import nitida
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.shore_grade import ShoreGrade, ShoreProtection
 from outshine.world.dry_pan import DryPan
-from outshine.world.mesh import Meshes
+from outshine.world.geometry_products import LocalGeometry
 from outshine.world.sand_deposits import SandVegetationMargin, regional_sand
 from outshine.world.scene import ReferenceScene
 from scipy.ndimage import gaussian_filter, map_coordinates
@@ -270,11 +271,11 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertGreater(texture[..., 3].max(), 0.7)
 
     def test_glacial_blocks_keep_mapped_roads_and_water_clear(self):
-        surfaces = Meshes()
+        surfaces = MeshBuffers()
         surfaces["ground"] = ground(-23, 23)
         surfaces["unpaved path"] = ground(-1, 1)
         pool = box(4, 4, 8, 8)
-        surfaces.shore = SimpleNamespace(bodies=(SimpleNamespace(footprint=pool),))
+        shore = SimpleNamespace(bodies=(SimpleNamespace(footprint=pool),))
 
         def candidates(source, eye, outcrop, seed, *, large):
             if large:
@@ -298,7 +299,7 @@ class NaturalMaterialsTest(unittest.TestCase):
                 side_effect=candidates,
             ),
         ):
-            field = glacial_blocks(None, None, surfaces, np.zeros(2), 2083)
+            field = glacial_blocks(None, None, surfaces, np.zeros(2), 2083, shore=shore)
         self.assertEqual([block.identifier for block in field.blocks], [10 << 3])
         self.assertGreater(field.footprints.distance(box(-1, -23, 1, 23)), 0.28)
         self.assertTrue(field.footprints.disjoint(pool))
@@ -312,7 +313,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         source = SimpleNamespace(
             lon=-79.22, lat=-2.78, metres=np.array([111190.0, 111132.0])
         )
-        surfaces = Meshes()
+        surfaces = MeshBuffers()
         surfaces["forest floor"] = ground(-26, 26)
         surfaces["unpaved path"] = ground(-1, 1)
         surfaces["water"] = ground(5, 6)
@@ -343,7 +344,7 @@ class NaturalMaterialsTest(unittest.TestCase):
             lon=15.0, lat=43.0, metres=np.array([80000.0, 111132.0]),
             features=[("landcover", box(8, -10, 12, 10), {"class": "rock"})],
         )
-        surfaces = Meshes()
+        surfaces = MeshBuffers()
         surfaces["ground"] = ground(-26, 26)
         surfaces["unpaved path"] = ground(-1, 1)
         xy = np.column_stack(([-4, 0, 3, 6, 9, 14], np.zeros(6)))
@@ -351,6 +352,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         season = datetime(2025, 7, 1)
         wet = default_cover.GroundVegetationPrior.from_site(43, season, None)
         desert = default_cover.GroundVegetationPrior.from_site(43, season, 13)
+
         def sites(*args, footprint, **kwargs):
             inside = shapely.contains_xy(footprint, *xy.T)
             return [(xy[inside], marks[inside])]
@@ -370,7 +372,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertTrue(np.all((points[:, 0] < -3) | (points[:, 0] > 13)))
 
     def test_evidenced_verge_fragments_embed_and_respect_solved_reservations(self):
-        surfaces = Meshes()
+        surfaces = MeshBuffers()
         surfaces["ground"] = ground(-23, 23)
         surfaces["unpaved path"] = ground(-1, 1)
         surfaces["water"] = ground(7, 9)
@@ -978,12 +980,12 @@ class NaturalMaterialsTest(unittest.TestCase):
             ["rail ballast"],
         )
 
-        scene.local = Meshes()
+        scene.local = LocalGeometry()
         edge = LineString([(0, -2), (0, 2)])
-        scene.local.mineral_trail_edges = edge
+        scene.local.support.mineral_trail_edges = edge
         width = SAND_TRAIL_SHOULDER_M
         route = [(0, 0, 0), (width / 2, 0, 0), (width, 0, 0)]
-        scene.local["unpaved path"] = route, []
+        scene.local.geometry["unpaved path"] = route, []
         np.testing.assert_allclose(
             scene.ground_blend(scene.sand.tread, route), [1, 0.5, 0]
         )
@@ -1048,7 +1050,7 @@ class NaturalMaterialsTest(unittest.TestCase):
 
     def test_sand_tread_fades_into_the_same_unpaved_path(self):
         scene = object.__new__(ReferenceScene)
-        scene.local = Meshes()
+        scene.local = LocalGeometry()
         scene.source = None
         scene.summit_atlas = scene.birch_atlas = scene.mangrove_atlas = None
         scene.evaporite_atlas = None
@@ -1079,7 +1081,7 @@ class NaturalMaterialsTest(unittest.TestCase):
 
     def test_ironsand_tread_join_is_independent_of_bare_sand_and_gravel(self):
         scene = object.__new__(ReferenceScene)
-        scene.local = Meshes()
+        scene.local = LocalGeometry()
         scene.source = None
         scene.summit_atlas = scene.birch_atlas = scene.mangrove_atlas = None
         scene.evaporite_atlas = None
@@ -1089,7 +1091,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         width = scene.sand.tread_transition_width
         scene.sand_core = scene.sand_area.buffer(-width)
         scene.sand_edge = scene.sand_area.boundary
-        scene.local.native_footpaths = box(-4, -1, 12, 1)
+        scene.local.support.native_footpaths = box(-4, -1, 12, 1)
         vertices = [
             (x + dx, y + dy, 0)
             for x, y in ((1, 0), (6, 0), (1, 4))
@@ -1106,7 +1108,7 @@ class NaturalMaterialsTest(unittest.TestCase):
             np.testing.assert_array_equal(batch, [expected])
 
         samples = [(0, 0, 0), (width / 2, 0, 0), (width, 0, 0)]
-        scene.local.mineral_trail_edges = LineString([(0, 0.9), (10, 0.9)])
+        scene.local.support.mineral_trail_edges = LineString([(0, 0.9), (10, 0.9)])
         weights = scene.ground_blend(scene.sand.tread_margin, samples)
         np.testing.assert_allclose(weights, [[1, 0], [0.5, 0], [0, 0]])
         verge = [(x, 0.9, z) for x, _, z in samples]

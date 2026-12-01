@@ -1115,7 +1115,7 @@ class ViaductTest(unittest.TestCase):
         decks = local_viaducts(source.features, extent, source.height)
         (deck,) = decks
         mesh = assemble(source, 29, decks)
-        (access,) = mesh.viaduct_stairs
+        (access,) = mesh.architecture.viaduct_stairs
         heights = access.flight.heights
         self.assertLessEqual(np.diff(heights).max(), 0.20)
         self.assertLessEqual(np.count_nonzero(np.diff(heights)), 36)
@@ -1134,7 +1134,7 @@ class ViaductTest(unittest.TestCase):
             steps,
         )
         detached = assemble(source, 29, decks)
-        self.assertFalse(detached.viaduct_stairs)
+        self.assertFalse(detached.architecture.viaduct_stairs)
         guard = indexed_surface_elevations(detached["bridge metal"])
         self.assertAlmostEqual(guard(np.array([[-5, -3.92]]))[0], heights[-1] + 1.05)
         features[-1] = (
@@ -1149,7 +1149,7 @@ class ViaductTest(unittest.TestCase):
                 {"class": "path", "subclass": "footway"},
             )
         )
-        self.assertFalse(assemble(source, 29, decks).viaduct_stairs)
+        self.assertFalse(assemble(source, 29, decks).architecture.viaduct_stairs)
 
     def test_guards_follow_stepped_edges_and_leave_connected_mouths_open(self):
         outline = shapely.Polygon(

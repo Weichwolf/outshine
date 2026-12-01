@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.ground_detail import DETAIL_TINTS, SURFACE_DETAIL, ground_detail
 from outshine.materials.leaf_litter import WOODLAND_RELIEF, WOODLAND_RELIEF_SPAN_M
 from outshine.places.sources import covering_tiles
@@ -18,7 +19,6 @@ from outshine.terrain.woodland_floor import (
 from outshine.vegetation.floor_litter import broadleaf_litter, rooted_trail_litter
 from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.vegetation.understory import woodland_low_cover
-from outshine.world.mesh import Meshes
 
 
 class LeafLitterTest(unittest.TestCase):
@@ -66,7 +66,7 @@ class LeafLitterTest(unittest.TestCase):
             return np.column_stack((xy, xy @ slope))
 
         faces = np.array([[0, 1, 2], [0, 2, 3]])
-        local = Meshes(
+        local = MeshBuffers(
             {
                 "forest floor": (
                     np.vstack((ground(-12, -1), ground(1, 12))),
@@ -75,7 +75,7 @@ class LeafLitterTest(unittest.TestCase):
                 "unpaved path": (ground(-1, 1), faces),
             }
         )
-        local.trail_litter_edges = shapely.MultiLineString(
+        trail_edges = shapely.MultiLineString(
             [
                 [(-1, -12), (-1, 12)],
                 [(1, -12), (1, 12)],
@@ -108,7 +108,11 @@ class LeafLitterTest(unittest.TestCase):
         )
 
         def sample(eye):
-            draws = list(broadleaf_litter(cover, local, woods, np.asarray(eye), 775))
+            draws = list(
+                broadleaf_litter(
+                    cover, local, woods, np.asarray(eye), 775, trail_edges=trail_edges
+                )
+            )
             return np.concatenate([points for _, points, _ in draws])
 
         points = sample((0, 0, 1.7))

@@ -336,7 +336,7 @@ class RailTunnelTest(unittest.TestCase):
             rail_designs_by_way([profile]), scene.transport_graph, scene.metric
         )
         world = assemble(scene, 61)
-        self.assertEqual(len(world.rail_tunnels), 1)
+        self.assertEqual(len(world.architecture.rail_tunnels), 1)
         heads = indexed_surface_elevations(world["rail head"])
         for offset in (-1, 1):
             x = np.linspace(-52, 52, 209)
@@ -350,7 +350,7 @@ class RailTunnelTest(unittest.TestCase):
             scene.transport_graph,
             scene.metric,
         )
-        self.assertFalse(assemble(scene, 61).rail_tunnels)
+        self.assertFalse(assemble(scene, 61).architecture.rail_tunnels)
 
     def test_long_bore_profile_reaches_both_ties_without_exceeding_facet_grade(self):
         station = np.linspace(0, 8688, 4975)
@@ -446,7 +446,7 @@ class RailTunnelTest(unittest.TestCase):
 
     def test_parallel_bores_connect_their_own_rail_approaches_under_a_road(self):
         meshes = assemble(self._scene((60, 68), 8), 61)
-        first, second = meshes.rail_tunnels
+        first, second = meshes.architecture.rail_tunnels
         self.assertFalse(first.bore.footprint.intersects(second.bore.footprint))
         self.assertFalse(first.replaced_formations & second.replaced_formations)
         floor = indexed_surface_elevations(meshes["rail ballast"])
@@ -472,7 +472,7 @@ class RailTunnelTest(unittest.TestCase):
         radius = 25
         self._crop_rail_graph(scene)
         world = assemble(scene, radius)
-        [tunnel] = world.rail_tunnels
+        [tunnel] = world.architecture.rail_tunnels
         self.assertEqual(tunnel.bore.footprint.bounds[::2], (-radius, radius))
         self.assertGreater(abs(tunnel.bore.points[0, 1, 0]), radius)
         self.assertGreater(abs(tunnel.bore.points[-1, 1, 0]), radius)
@@ -493,13 +493,13 @@ class RailTunnelTest(unittest.TestCase):
         self.assertFalse(np.isclose(abs(x), radius).all(axis=1).any())
 
         scene.covered_height = lambda xy: np.full(len(xy), np.nan)
-        self.assertEqual(assemble(scene, radius).rail_tunnels, ())
+        self.assertEqual(assemble(scene, radius).architecture.rail_tunnels, ())
 
     def test_separate_bores_can_converge_on_the_same_approach_outside_the_scene(self):
         scene = self._scene((60, 68), 8, east_join=(122, 64))
         self._crop_rail_graph(scene)
         world = assemble(scene, 25)
-        first, second = world.rail_tunnels
+        first, second = world.architecture.rail_tunnels
         self.assertFalse(first.bore.footprint.intersects(second.bore.footprint))
         x = np.linspace(-24.9, 24.9, 101)
         ballast = indexed_surface_elevations(world["rail ballast"])
@@ -523,7 +523,7 @@ class RailTunnelTest(unittest.TestCase):
         )
         self._crop_rail_graph(scene)
         world = assemble(scene, 25)
-        [product] = world.rail_tunnels
+        [product] = world.architecture.rail_tunnels
         self.assertGreater(product.bore.points[:, :, 0].max(), 55)
         ballast = indexed_surface_elevations(world["rail ballast"])([(0, 0)])[0]
         roof = indexed_surface_elevations(world["bridge deck"])([(0, 0)])[0]
@@ -535,7 +535,7 @@ class RailTunnelTest(unittest.TestCase):
         self._crop_rail_graph(scene)
         radius = 10
         world = assemble(scene, radius)
-        [tunnel] = world.rail_tunnels
+        [tunnel] = world.architecture.rail_tunnels
         x = np.r_[np.linspace(-17, -11, 25), np.linspace(11, 17, 25)]
         outside = np.c_[x, np.zeros_like(x)]
         roof = indexed_surface_elevations(world["bridge deck"])(outside)
@@ -595,7 +595,7 @@ class RailTunnelTest(unittest.TestCase):
         shell = ("building", enclosure, {"render_height": 7})
         scene.features.append(shell)
         world = assemble(scene, 38)
-        [tunnel] = world.rail_tunnels
+        [tunnel] = world.architecture.rail_tunnels
         self.assertEqual(tunnel.enclosures, (enclosure,))
         lining = indexed_surface_elevations(world["bridge deck"])
         ballast = indexed_surface_elevations(world["rail ballast"])
@@ -616,11 +616,11 @@ class RailTunnelTest(unittest.TestCase):
             {"render_height": 7},
         )
         world = assemble(scene, 38)
-        self.assertEqual(len(world.rail_tunnels), 1)
+        self.assertEqual(len(world.architecture.rail_tunnels), 1)
         lining = indexed_surface_elevations(world["bridge deck"])
         self.assertTrue(np.isneginf(lining([[-8, 0]])[0]))
         scene.features[-1] = ("building", enclosure, {"render_height": 3})
-        self.assertFalse(assemble(scene, 38).rail_tunnels)
+        self.assertFalse(assemble(scene, 38).architecture.rail_tunnels)
 
     def test_context_bore_keeps_rails_and_sleepers_on_a_trimmed_open_approach(self):
         scene = self._scene((64,), 8)
@@ -667,7 +667,7 @@ class RailTunnelTest(unittest.TestCase):
 
     def test_cover_fit_preserves_rail_ties_when_the_hill_is_too_low(self):
         meshes = assemble(self._scene((60,), 3), 61)
-        [tunnel] = meshes.rail_tunnels
+        [tunnel] = meshes.architecture.rail_tunnels
         self.assertGreater(np.max(abs(tunnel.bore.lift.displacement)), 1.0)
         z = tunnel.bore.points
         np.testing.assert_allclose(z[[0, -1], :, 2], 0.18, atol=1e-6)
@@ -721,7 +721,7 @@ class RailTunnelTest(unittest.TestCase):
             ("building", shapely.box(-2, -9, 2, 7), {"render_height": 12})
         )
         world = assemble(scene, 61)
-        [tunnel] = world.rail_tunnels
+        [tunnel] = world.architecture.rail_tunnels
         points, faces = world["foundation"]
         panels = np.asarray(points)[faces]
         selected = np.isclose(panels[:, :, 0], -2).all(axis=1)
@@ -736,9 +736,11 @@ class RailTunnelTest(unittest.TestCase):
 
     def test_parallel_bores_share_one_terrain_fit_beneath_the_same_road(self):
         meshes = assemble(self._scene((60, 68), 3), 61)
-        first, second = meshes.rail_tunnels
+        first, second = meshes.architecture.rail_tunnels
         self.assertFalse(first.bore.footprint.intersects(second.bore.footprint))
-        self.assertEqual(sum(t.bore.lift is not None for t in meshes.rail_tunnels), 1)
+        self.assertEqual(
+            sum(t.bore.lift is not None for t in meshes.architecture.rail_tunnels), 1
+        )
         ballast = indexed_surface_elevations(meshes["rail ballast"])
         road = indexed_surface_elevations(meshes["road"])
         roof = indexed_surface_elevations(meshes["bridge deck"])
@@ -762,7 +764,7 @@ class RailTunnelTest(unittest.TestCase):
     def test_open_approach_passes_a_parallel_track_without_reducing_bore_width(self):
         scene = self._scene((64,), 8, beside=[(106, 68), (123, 68)], lateral_scale=0.85)
         world = assemble(scene, 61)
-        [tunnel] = world.rail_tunnels
+        [tunnel] = world.architecture.rail_tunnels
         points = tunnel.bore.points
         widths = np.linalg.norm(points[:, 0, :2] - points[:, -1, :2], axis=1)
         first, last = tunnel.bore.covered
@@ -804,7 +806,7 @@ class RailTunnelTest(unittest.TestCase):
             return_value=[west, (bed, hardware)],
         ):
             world = assemble(scene, 61)
-        [tunnel] = world.rail_tunnels
+        [tunnel] = world.architecture.rail_tunnels
         self.assertEqual(tunnel.replaced_formations, {0})
         self.assertEqual(tunnel.bore.footprint.intersection(bed.footprint).area, 0)
         entry = tunnel.bore.points[-1]
@@ -837,7 +839,7 @@ class RailTunnelTest(unittest.TestCase):
         )
         with patch("outshine.world.mesh.plan_elevated_rail", return_value=[deck]):
             world = assemble(scene, 92)
-        [tunnel] = world.rail_tunnels
+        [tunnel] = world.architecture.rail_tunnels
         floor = indexed_surface_elevations(world["rail ballast"])
         rail = indexed_surface_elevations(world["rail head"])
         points = [-55, 0] + np.linspace(-0.12, 0.12, 17)[:, None] * direction
@@ -995,7 +997,7 @@ class RailTunnelTest(unittest.TestCase):
             return_value=[west, (old, hardware)],
         ):
             world = assemble(scene, 110)
-        [tunnel] = world.rail_tunnels
+        [tunnel] = world.architecture.rail_tunnels
         self.assertIsNone(tunnel.bore.lift)
         roof = indexed_surface_elevations(world["bridge deck"])
         floor = indexed_surface_elevations(world["rail ballast"])

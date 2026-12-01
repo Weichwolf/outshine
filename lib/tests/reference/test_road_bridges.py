@@ -232,7 +232,7 @@ class RoadBridgeTest(unittest.TestCase):
         )
         [lower] = local_viaducts(features, shapely.box(-150, -150, 150, 150), ground)
         world = assemble(source, 150, [lower])
-        [upper] = world.road_bridges
+        [upper] = world.architecture.road_bridges
 
         centre = upper.sections.mean(axis=1)
         np.testing.assert_allclose(upper.height(centre[[0, -1]]), 0, atol=1e-6)
@@ -255,7 +255,7 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertTrue(np.isfinite(ballast).all())
 
         broad = replace(lower, footprint=shapely.box(-40, -60, 40, 60))
-        self.assertFalse(assemble(source, 150, [broad]).road_bridges)
+        self.assertFalse(assemble(source, 150, [broad]).architecture.road_bridges)
 
     def test_two_one_way_ramps_merge_on_one_deck_over_an_independent_road(self):
         west, northwest, east = (-90.0, -30.0), (-90.0, 30.0), (110.0, 0.0)
@@ -311,7 +311,7 @@ class RoadBridgeTest(unittest.TestCase):
             ),
         )
         meshes = assemble(scene, 185.0, viaducts=[candidate])
-        [deck] = meshes.bridge_networks
+        [deck] = meshes.architecture.bridge_networks
         self.assertEqual(len(deck.anchors), 3)
         self.assertEqual(deck.carriageways, candidate.carriageways)
         port = np.array([node])
@@ -365,7 +365,7 @@ class RoadBridgeTest(unittest.TestCase):
             carriageways=frozenset(id(axis) for axis, _ in roads),
         )
         world = assemble(source, 175, viaducts=[ownership])
-        [deck] = world.bridge_networks
+        [deck] = world.architecture.bridge_networks
         paint = indexed_surface_elevations(world["pavement paint"])
         asphalt = indexed_surface_elevations(world["road"])
         stations = np.arange(-100.13, -25.0, 0.29)
@@ -431,13 +431,13 @@ class RoadBridgeTest(unittest.TestCase):
             ),
         )
         model = assemble(source, 80.0)
-        [deck] = model.bridge_networks
+        [deck] = model.architecture.bridge_networks
         self.assertEqual(len(deck.axes), 3)
         self.assertEqual(len(deck.anchors), 3)
         self.assertEqual(deck.carriageways, frozenset({id(first)}))
         self.assertIn("pavement paint", model)
         self.assertGreaterEqual(deck.height([[0.0, 0.0]])[0] - SLAB_DEPTH, 4.80)
-        self.assertFalse(model.road_crossing_gaps)
+        self.assertFalse(model.architecture.road_crossing_gaps)
         rendered = np.asarray(model["bridge deck"][0])
         self.assertLessEqual(np.abs(rendered[:, :2]).max(), 80.0)
 
@@ -473,7 +473,7 @@ class RoadBridgeTest(unittest.TestCase):
             street_tram_lines=(tram,),
         )
         meshes = assemble(source, 115.0)
-        [deck] = meshes.road_bridges
+        [deck] = meshes.architecture.road_bridges
         self.assertAlmostEqual(deck.width, 3.25)
         centre = deck.sections.mean(axis=1)
         anchors = centre[[0, -1]]

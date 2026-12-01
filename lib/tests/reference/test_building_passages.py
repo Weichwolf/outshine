@@ -108,7 +108,7 @@ class BuildingPassageTest(unittest.TestCase):
             ]
         )
         meshes = assemble(source, 16)
-        (passage,) = meshes.covered_walks
+        (passage,) = meshes.architecture.covered_walks
         self.assertLess(passage.floor_m, 0)
         for y in range(-8, 9):
             point = (0.0, y + 0.13)
@@ -148,13 +148,13 @@ class BuildingPassageTest(unittest.TestCase):
             ),
             20,
         )
-        self.assertEqual(len(world.covered_walks), 2)
+        self.assertEqual(len(world.architecture.covered_walks), 2)
         route = indexed_surface_elevations(world["paving"])
         y, x = np.meshgrid(np.linspace(-12.9, 14.9, 279), [-0.75, 0, 0.75])
         z = route(np.c_[x.ravel(), y.ravel()]).reshape(y.shape)
         self.assertTrue(np.isfinite(z).all())
         self.assertLessEqual(np.max(abs(np.diff(z))) / 0.1, 0.08001)
-        regions = list(passage_probe_regions(world.covered_walks, (0, 0)))
+        regions = list(passage_probe_regions(world.architecture.covered_walks, (0, 0)))
         for y in (-4.9, 0, 4.9, 7.1, 10, 12.9):
             floor = route([[0, y]])[0]
             ceiling = support_height(world["wall"], (0, y)).min()

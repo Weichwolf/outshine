@@ -955,13 +955,13 @@ class ReferenceScene:
             self.refine_woodland_floor(atlas, np.asarray(xy))
         replaced = {
             network.outline
-            for network in self.local.bridge_networks
+            for network in self.local.architecture.bridge_networks
             if network.outline is not None
         }
         self.viaducts = (
             *(deck for deck in self.viaducts if deck.footprint not in replaced),
-            *self.local.bridge_networks,
-            *self.local.road_bridges,
+            *self.local.architecture.bridge_networks,
+            *self.local.architecture.road_bridges,
         )
         survey = () if self.coastal_survey is None else (self.coastal_survey.recipe,)
         self.aquatic_profiles = aquatic_profiles(
@@ -970,12 +970,15 @@ class ReferenceScene:
         self.water_optics = optics_profiles((*config.get("water_optics", ()), *survey))
         self.rocky_habitats = rocky_habitats(config.get("rocky_beds", ()))
         self.water_bed = nearshore_bed(
-            self.local.shore, domain, source=self.source, optics=self.water_optics
+            self.local.support.shore,
+            domain,
+            source=self.source,
+            optics=self.water_optics,
         )
         self.look = direction(place["heading_deg"], place["pitch_deg"])
         self.mineral_shore = (
             mineral_shore(
-                self.local.shore,
+                self.local.support.shore,
                 atlas.shore_substrates,
                 sand=self.sand,
                 sand_area=self.sand_area,
@@ -1058,6 +1061,7 @@ class ReferenceScene:
             np.asarray(xy),
             self.canopy_seed,
             exclusion=occupied,
+            shore=self.local.support.shore,
         )
         if self.basalt_blocks is not None:
             exclusions.append(self.basalt_blocks.field.footprints)
@@ -1069,6 +1073,7 @@ class ReferenceScene:
             np.asarray(xy),
             self.canopy_seed,
             exclusion=occupied,
+            shore=self.local.support.shore,
         )
         if self.glacial_rocks is not None:
             exclusions.append(self.glacial_rocks.footprints)
@@ -1111,7 +1116,7 @@ class ReferenceScene:
             taxon=paramo.WOODLAND_FERN.taxon,
         )
         if self.paramo_grassland and "ground" in self.local:
-            self.local["ground"] = paramo.ground_relief(
+            self.local.geometry["ground"] = paramo.ground_relief(
                 self.open_cover, self.local, ground_centre, self.canopy_seed
             )
         self.foredunes = (
@@ -1344,7 +1349,7 @@ class ReferenceScene:
 
     @cached_property
     def aquatic_exclusion(self):
-        exclusion = self.local.shore.protection.footprint
+        exclusion = self.local.support.shore.protection.footprint
         if self.plant_exclusion is not None:
             exclusion = exclusion.union(self.plant_exclusion)
         return exclusion
@@ -1538,7 +1543,7 @@ class ReferenceScene:
         reserve = planting_surface(
             self.local, centre, (*ROUTE_MATERIALS, "water"), reach=250
         )
-        self.local["ground"] = sand_scarp_relief(
+        self.local.geometry["ground"] = sand_scarp_relief(
             self.local["ground"],
             self.source,
             self.sand_area,
@@ -1562,10 +1567,19 @@ class ReferenceScene:
         reserve = planting_surface(
             self.local, centre, (*ROUTE_MATERIALS, "water"), reach=RELIEF_REACH_M
         )
-        self.local["forest floor"] = woodland_floor_relief(
-            self.local["forest floor"], self.source, centre, self.canopy_seed,
-            reserve=reserve, prior=prior, exclusion=exclusion,
+        self.local.geometry["forest floor"] = woodland_floor_relief(
+            self.local["forest floor"],
+            self.source,
+            centre,
+            self.canopy_seed,
+            reserve=reserve,
+            prior=prior,
+            exclusion=exclusion,
         )
+
+    @property
+    def fords(self):
+        return self.local.architecture.fords
 
     def surfaces(self, *, crown_sites=None):
         gravel = self.mineral_roads.get(PALE_GRAVEL)
@@ -1622,9 +1636,9 @@ class ReferenceScene:
             coihue=self.coihue_forest,
             polylepis=self.polylepis,
             seed=self.canopy_seed,
-            local_shore=self.local.shore.protection,
-            local_terrain=self.local.terrain_lattice,
-            local_banks=self.local.bank_boundary,
+            local_shore=self.local.support.shore.protection,
+            local_terrain=self.local.support.terrain_lattice,
+            local_banks=self.local.support.bank_boundary,
             stands=self.stands if crown_sites is not None else None,
             woodland_prior=self.woodland_prior,
         ):
@@ -1765,11 +1779,11 @@ class ReferenceScene:
             not len(faces)
             or atlas is None
             or BASALT_BANK_FORM not in atlas.geology_forms
-            or not self.local.shore.contacts
+            or not self.local.support.shore.contacts
         ):
             return None, faces
         points, triangles = np.asarray(vertices), np.asarray(faces)
-        index, _ = self.local.shore.coast_segments
+        index, _ = self.local.support.shore.coast_segments
         weights = basalt_bank_weights(atlas, self.source, points, triangles, index)
         rock = (weights[triangles] > 0).any(axis=1)
         if not rock.any():
@@ -1877,7 +1891,7 @@ class ReferenceScene:
             if margin is None:
                 yield name, vertices, faces
                 return
-        ribbon = self.local.native_footpaths if name in VOLCANIC_PATHS else None
+        ribbon = self.local.support.native_footpaths if name in VOLCANIC_PATHS else None
         if name in VOLCANIC_PATHS and ribbon is None:
             yield name, vertices, faces
             return
@@ -1961,10 +1975,10 @@ class ReferenceScene:
         return TerrainExposure(weights, points[0, 0], pitch) if weights.any() else None
 
     def native_route(self, name):
-        if name == "unpaved road" and self.local.native_tracks is not None:
-            return self.native_road_material, self.local.native_tracks.footprint
+        if name == "unpaved road" and self.local.support.native_tracks is not None:
+            return self.native_road_material, self.local.support.native_tracks.footprint
         if name == "unpaved path" and self.evaporite_atlas is not None:
-            return EVAPORITE_PATH, self.local.native_footpaths
+            return EVAPORITE_PATH, self.local.support.native_footpaths
         return None, None
 
     @cached_property
@@ -1972,7 +1986,7 @@ class ReferenceScene:
         vertices, _ = self.local["unpaved path"]
         xy = np.asarray(vertices)[:, :2]
         wear = patch_density(self.source, xy, self.canopy_seed ^ 0x246B, scale=0.68)
-        shoulders = self.local.trail_shoulders or {}
+        shoulders = self.local.support.trail_shoulders or {}
         turf = (
             pasture_trail_turf(self.open_cover, xy, self.canopy_seed)
             if self.wood_pasture_atlas is not None and OPEN_SOIL_FOOTPATH in shoulders
@@ -1984,7 +1998,7 @@ class ReferenceScene:
             )
             for material, shoulder in shoulders.items()
         }
-        for track in self.local.paired_trails:
+        for track in self.local.support.paired_trails:
             _, turf, confidence = track.fields(self.source, xy)
             base = weights.setdefault(OPEN_SOIL_FOOTPATH, np.zeros(len(xy), dtype="f4"))
             base += (turf - base) * confidence
@@ -1998,7 +2012,7 @@ class ReferenceScene:
         return weights
 
     def pasture_ground_patches(self, cover, xy, seed, *, material=False):
-        shoulder = (self.local.trail_shoulders or {}).get(OPEN_SOIL_FOOTPATH)
+        shoulder = (self.local.support.trail_shoulders or {}).get(OPEN_SOIL_FOOTPATH)
         verge = shoulder.edges if shoulder is not None else None
         patches = pasture_grass_patches(cover, xy, seed, verge=verge)
         if material and verge is not None:
@@ -2011,7 +2025,7 @@ class ReferenceScene:
         vertices, _ = self.local["forest floor"]
         xy = np.asarray(vertices)[:, :2]
         points = shapely.points(xy)
-        contacts = self.local.forest_road_contacts
+        contacts = self.local.support.forest_road_contacts
         nearby = shapely.dwithin(points, contacts, SHOULDER_WIDTH_M)
         weights = np.zeros(len(xy), dtype="f4")
         if nearby.any():
@@ -2026,7 +2040,7 @@ class ReferenceScene:
         if (
             name == "forest floor"
             and len(faces)
-            and self.local.forest_road_contacts is not None
+            and self.local.support.forest_road_contacts is not None
             and vertices is self.local["forest floor"][0]
         ):
             faces = np.asarray(faces, dtype=int).reshape(-1, 3)
@@ -2038,7 +2052,7 @@ class ReferenceScene:
             yield name, vertices, faces
 
     def gravel_surfaces(self, vertices, faces):
-        edge = self.local.trail_litter_edges
+        edge = self.local.support.trail_litter_edges
         batches = gravel_trail_draws(vertices, faces, self.gravel_trails)
         for name, points, triangles in batches:
             points, triangles = track_draw_mesh(points, triangles)
@@ -2104,10 +2118,17 @@ class ReferenceScene:
         yield name, vertices, faces
 
     def local_material(self, name, vertices, faces):
-        if name in SHORE_STONE_SURFACES and len(faces) and self.local.shore.contacts:
+        if (
+            name in SHORE_STONE_SURFACES
+            and len(faces)
+            and self.local.support.shore.contacts
+        ):
             points = np.asarray(vertices)
             weights = shore_stone_weights(
-                self.local.shore, self.source, points, SHORE_STONE_SUSCEPTIBILITY[name]
+                self.local.support.shore,
+                self.source,
+                points,
+                SHORE_STONE_SUSCEPTIBILITY[name],
             )
             if weights.any():
                 self.substrate_blends[id(points)] = weights
@@ -2118,8 +2139,13 @@ class ReferenceScene:
             return
         if name == "road" and len(faces) and self.mineral_roads:
             for material, points, indices, weight in mineral_road_draws(
-                self.source, vertices, faces, self.local.road_footprint,
-                self.sand_area, self.mineral_roads, self.canopy_seed ^ 0x6F24,
+                self.source,
+                vertices,
+                faces,
+                self.local.support.road_footprint,
+                self.sand_area,
+                self.mineral_roads,
+                self.canopy_seed ^ 0x6F24,
             ):
                 if weight is not None:
                     self.substrate_blends[id(points)] = weight
@@ -2129,9 +2155,9 @@ class ReferenceScene:
         if (
             name == "unpaved road"
             and len(faces)
-            and self.local.sandy_tracks is not None
+            and self.local.support.sandy_tracks is not None
         ):
-            tracks = self.local.sandy_tracks
+            tracks = self.local.support.sandy_tracks
             triangles = np.asarray(faces, dtype=int).reshape(-1, 3)
             points = np.asarray(vertices)
             centres = points[triangles, :2].mean(axis=1)
@@ -2163,11 +2189,13 @@ class ReferenceScene:
                         )
                     xy = visible[:, :2]
                     pressure = track_pressure(self.source, xy, self.canopy_seed)
-                    visible[:, 2] += self.local.native_tracks.soil_relief(
+                    visible[:, 2] += self.local.support.native_tracks.soil_relief(
                         visible, pressure
                     )
                     if tread == NATIVE_ROAD:
-                        wear = self.local.native_tracks.vegetation_blend(xy, pressure)
+                        wear = self.local.support.native_tracks.vegetation_blend(
+                            xy, pressure
+                        )
                         self.substrate_blends[id(visible)] = track_turf_blend(
                             self.source, xy, self.canopy_seed, wear
                         )
@@ -2200,7 +2228,7 @@ class ReferenceScene:
             centres = np.asarray(vertices)[triangles, :2].mean(axis=1)
             sandy = shapely.intersects_xy(self.sand_area, *centres.T)
             if name == "unpaved path" and self.sand.tread_transition_m is not None:
-                native = self.local.native_footpaths
+                native = self.local.support.native_footpaths
                 sandy &= shapely.intersects_xy(native, *centres.T)
             if sandy.any():
                 faces = triangles[~sandy]
@@ -2218,8 +2246,10 @@ class ReferenceScene:
                             else self.sand.sand
                         )
                     yield material, vertices, triangles[sandy]
-        if name == "unpaved path" and len(faces) and (
-            self.local.trail_shoulders or self.local.paired_trails
+        if (
+            name == "unpaved path"
+            and len(faces)
+            and (self.local.support.trail_shoulders or self.local.support.paired_trails)
         ):
             faces = np.asarray(faces, dtype=int).reshape(-1, 3)
             for material, weights in self.trail_blends.items():
@@ -2234,9 +2264,9 @@ class ReferenceScene:
         if (
             base == "grass"
             and self.summit_atlas is None
-            and self.local.grass_bank is not None
+            and self.local.support.grass_bank is not None
         ):
-            yield from self.local.grass_bank.surfaces(vertices, faces)
+            yield from self.local.support.grass_bank.surfaces(vertices, faces)
             return
         yield from summit_surfaces(
             self.summit_atlas, self.source, base, vertices, faces
@@ -2487,7 +2517,7 @@ class ReferenceScene:
         )
         if "grass" in self.local:
             grass = self.local["grass"]
-            bank = self.local.grass_bank
+            bank = self.local.support.grass_bank
             density = (
                 bank.density(grass)
                 if bank is not None
@@ -2535,14 +2565,29 @@ class ReferenceScene:
                 self.eye,
                 seed,
                 focal_pixels=self.focal,
-                woodland_edges=self.local.meadow_woodland_edges,
+                woodland_edges=self.local.support.meadow_woodland_edges,
                 exclude=exclude,
                 snow_depth_m=snow_depth,
             )
         if self.open_cover is not None:
-            yield from self.open_cover.batches(self.local, self.eye, seed)
-            yield from cerrado_turf(self.open_cover, self.local, self.eye, seed)
-            yield from steppe_turf(self.open_cover, self.local, self.eye, seed)
+            yield from self.open_cover.batches(
+                self.local, self.eye, seed, tracks=self.local.support.native_tracks
+            )
+            yield from cerrado_turf(
+                self.open_cover,
+                self.local,
+                self.eye,
+                seed,
+                tracks=self.local.support.native_tracks,
+                paired=self.local.support.paired_trails,
+            )
+            yield from steppe_turf(
+                self.open_cover,
+                self.local,
+                self.eye,
+                seed,
+                tracks=self.local.support.native_tracks,
+            )
         if self.glades_marsh or self.cypress_forest or self.cypress_scrub:
             yield from wetland_graminoids(self.open_cover, self.local, self.eye, seed)
         if self.cypress_forest:
@@ -2584,8 +2629,12 @@ class ReferenceScene:
         if "forest floor" in self.local:
             if self.open_cover is not None:
                 yield from broadleaf_litter(
-                    self.open_cover, self.local, self.woodland_floor,
-                    self.eye, self.canopy_seed,
+                    self.open_cover,
+                    self.local,
+                    self.woodland_floor,
+                    self.eye,
+                    self.canopy_seed,
+                    trail_edges=self.local.support.trail_litter_edges,
                 )
             redwood = self.redwood_evidence if self.redwood_atlas is not None else None
             summit = self.summit_evidence if self.summit_atlas is not None else None
@@ -2644,7 +2693,7 @@ class ReferenceScene:
         yield from bank_plants(
             self.local,
             self.source,
-            self.local.shore,
+            self.local.support.shore,
             self.eye,
             seed,
             exclusion=self.plant_exclusion,
@@ -2744,7 +2793,7 @@ class ReferenceScene:
 
     def ground_blend(self, name, vertices):
         if name == CHANNEL_BANK:
-            return np.asarray(self.local.surface_blends[name], dtype="f4")
+            return np.asarray(self.local.geometry.surface_blends[name], dtype="f4")
         if name == nitida.ROOT:
             return self.substrate_blends[id(vertices)]
         if name == MOSS_MAT:
@@ -2760,7 +2809,7 @@ class ReferenceScene:
         if name in SAND_VEGETATION_BLENDS:
             return self.sand_vegetation_margin.sand_fraction(np.asarray(vertices)[:, :2])
         if name == GRASS_BANK:
-            return self.local.grass_bank.weights(len(vertices))
+            return self.local.support.grass_bank.weights(len(vertices))
         if name == FOREST_ROADSIDE:
             return self.forest_roadside_blend
         if name in MAQUIS_SURFACES.values() or name in MAQUIS_FLOORS.values():
@@ -2768,7 +2817,7 @@ class ReferenceScene:
         if name in SAND_RUT_BASES:
             if (wear := self.substrate_blends.get(id(vertices))) is not None:
                 return wear
-            _, wear = self.local.sandy_tracks.sand_surface(
+            _, wear = self.local.support.sandy_tracks.sand_surface(
                 vertices, self.source, self.canopy_seed
             )
             return wear
@@ -2798,13 +2847,13 @@ class ReferenceScene:
             xy = np.asarray(vertices)[:, :2]
             pressure = track_pressure(self.source, xy, self.canopy_seed)
             if name == NATIVE_ROAD:
-                wear = self.local.native_tracks.vegetation_blend(xy, pressure)
+                wear = self.local.support.native_tracks.vegetation_blend(xy, pressure)
                 return track_turf_blend(self.source, xy, self.canopy_seed, wear)
-            return self.local.native_tracks.wheel_wear(xy, pressure)
+            return self.local.support.native_tracks.wheel_wear(xy, pressure)
         if name == EVAPORITE_ROAD:
-            return self.local.native_tracks.wear(vertices)
+            return self.local.support.native_tracks.wear(vertices)
         if name == EVAPORITE_PATH:
-            edge = self.local.mineral_trail_edges
+            edge = self.local.support.mineral_trail_edges
             if edge is None:
                 return None
             return 0.82 * (1 - margin_weights(edge, vertices, MINERAL_TRAIL_SHOULDER_M))
@@ -2820,16 +2869,15 @@ class ReferenceScene:
                         return field.periphyton
         if name == DRY_CLAY:
             return self.dry_pan.sand_weights(vertices)
-        if (
-            self.sand
-            and self.sand.transition_m
-            and name == self.sand.sand
-        ):
+        if self.sand and self.sand.transition_m and name == self.sand.sand:
             margin = sand_margin(self.sand_edge, vertices, self.sand.transition_m)
-            if self.sand.erosion is None or self.local.terrain_lattice is None:
+            if self.sand.erosion is None or self.local.support.terrain_lattice is None:
                 return margin
             clay = exposed_clay_weights(
-                vertices, self.local.terrain_lattice, self.source, self.canopy_seed
+                vertices,
+                self.local.support.terrain_lattice,
+                self.source,
+                self.canopy_seed,
             )
             if margin is None:
                 margin = np.zeros_like(clay)
@@ -2845,7 +2893,7 @@ class ReferenceScene:
                 return weights
             if weights is None:
                 weights = np.zeros(len(vertices), dtype="f4")
-            edge = self.local.mineral_trail_edges
+            edge = self.local.support.mineral_trail_edges
             shoulders = (
                 margin_weights(edge, vertices, SAND_TRAIL_SHOULDER_M)
                 if edge is not None
@@ -2862,29 +2910,36 @@ class ReferenceScene:
         if (
             (name in ("mojave footpath", SONORAN_PATH) or sand_tread)
             and vertices is self.local.get("unpaved path", (None,))[0]
-            and self.local.mineral_trail_edges is not None
+            and self.local.support.mineral_trail_edges is not None
         ):
             width = SAND_TRAIL_SHOULDER_M if sand_tread else MINERAL_TRAIL_SHOULDER_M
-            return margin_weights(self.local.mineral_trail_edges, vertices, width)
+            return margin_weights(
+                self.local.support.mineral_trail_edges, vertices, width
+            )
         if name == self.soil_surfaces.get("unpaved road") or (
             sand_tread and vertices is self.local.get("unpaved road", (None,))[0]
         ):
             name = "unpaved road"
         if vertices is not self.local.get(name, (None,))[0]:
             return None
-        if name == "unpaved road" and self.local.dirt_road_edges is not None:
-            return dirt_road_weights(self.local.dirt_road_edges, vertices)
-        if name == "sidewalk" and self.local.sidewalk_terrain_edges is not None:
+        if name == "unpaved road" and self.local.support.dirt_road_edges is not None:
+            return dirt_road_weights(self.local.support.dirt_road_edges, vertices)
+        if name == "sidewalk" and self.local.support.sidewalk_terrain_edges is not None:
             return SIDEWALK_DUST_FRACTION * margin_weights(
-                self.local.sidewalk_terrain_edges, vertices, SIDEWALK_DUST_MARGIN_M
+                self.local.support.sidewalk_terrain_edges,
+                vertices,
+                SIDEWALK_DUST_MARGIN_M,
             )
-        if name == "meadow" and self.local.meadow_woodland_edges is not None:
+        if name == "meadow" and self.local.support.meadow_woodland_edges is not None:
             return margin_weights(
-                self.local.meadow_woodland_edges, vertices, MEADOW_MARGIN_M
+                self.local.support.meadow_woodland_edges, vertices, MEADOW_MARGIN_M
             )
-        if name == "unpaved path" and self.local.trail_litter_edges is not None:
+        if name == "unpaved path" and self.local.support.trail_litter_edges is not None:
             return trail_litter_weights(
-                self.local.trail_litter_edges, vertices, self.source, self.canopy_seed
+                self.local.support.trail_litter_edges,
+                vertices,
+                self.source,
+                self.canopy_seed,
             )
         return None
 

@@ -19,6 +19,7 @@ from outshine.architecture.buildings.indoor_stairs import (
     plan_indoor_escalators,
     plan_indoor_stairs,
 )
+from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.architecture.transport.bridges import WaterCrossing, slab
 from outshine.architecture.transport.cycleway_approaches import covered_stairway
 from outshine.architecture.transport.stair_guards import draw_stair_guards
@@ -34,8 +35,10 @@ from outshine.architecture.transport.underdeck_paths import (
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.lattice import terrain_grid
-from outshine.world.mesh import Meshes, assemble, ground_surfaces
+from outshine.terrain.support_products import SupportProducts
+from outshine.world.mesh import assemble, ground_surfaces
 from outshine.world.road_terrain import local_metric, metres_at
 from outshine.world.scene import support_height
 from shapely.geometry import LineString, box
@@ -62,7 +65,7 @@ class StairwayTest(unittest.TestCase):
             walk = SimpleNamespace(
                 footprint=footprint, surface=SimpleNamespace(mesh=surface)
             )
-            mesh = Meshes()
+            mesh = MeshBuffers()
             draw_stair_guards(mesh, [stair], [], keep_clear=(walk,), headroom=2.6)
             clearance = ClearanceCut(surface.vertices[triangles], 2.6)
             self.assertFalse(
@@ -94,7 +97,7 @@ class StairwayTest(unittest.TestCase):
                 shapely.reverse(axis), 1.8, (1.12, 0.0), 7, minimum_going=0.28
             ),
         ):
-            mesh = Meshes()
+            mesh = MeshBuffers()
             draw_suspended_stair(mesh, reversed_flight, 0.25)
             points, faces = mesh["sidewalk"]
             visible = np.asarray(points)[faces]
@@ -167,7 +170,7 @@ class StairwayTest(unittest.TestCase):
         self.assertAlmostEqual(rise, 6.30768, places=4)
         self.assertTrue(np.all(np.diff(flight.heights) > 0))
         self.assertLess(np.diff(flight.heights).max(), 0.2)
-        mesh = Meshes()
+        mesh = MeshBuffers()
         draw_escalator(mesh, flight)
         self.assertTrue(mesh["painted iron"][1])
         self.assertFalse(fit({(lower, -2): 1.648 - rise - 0.01, (upper, 0): 1.648}))
@@ -204,7 +207,7 @@ class StairwayTest(unittest.TestCase):
                 corridor.footprint.boundary.intersection(mouth).length, mouth.length
             )
             self.assertEqual(corridor.height, height)
-        world = Meshes()
+        world = MeshBuffers()
         draw_indoor_route(world, route)
         for corridor in (route.approach, route.exit):
             path = corridor.path
@@ -248,7 +251,7 @@ class StairwayTest(unittest.TestCase):
             indoor_routes=(record,),
         )
         world = assemble(source, 55)
-        [mounted] = world.indoor_routes
+        [mounted] = world.architecture.indoor_routes
         self.assertEqual(mounted.route.exit.height, 0.0)
         self.assertTrue(mounted.apron.covers(shapely.Point(-0.5, 0)))
         self.assertAlmostEqual(support_height(world["paving"], (-0.5, 0)).max(), 0)
@@ -281,10 +284,10 @@ class StairwayTest(unittest.TestCase):
         self.assertTrue(world["rail buffer"][1])
         road = ("transportation", LineString([(-6, 0), (6, 0)]), {"class": "service"})
         source.features.append(road)
-        self.assertFalse(assemble(source, 55).indoor_routes)
+        self.assertFalse(assemble(source, 55).architecture.indoor_routes)
         source.features.pop()
         source.features[0] = ("building", box(1, -9, 15, 13), {"render_height": 8})
-        self.assertFalse(assemble(source, 55).indoor_routes)
+        self.assertFalse(assemble(source, 55).architecture.indoor_routes)
 
     def test_underdeck_path_levels_both_stair_ports_and_joins_the_banks(self):
         domain = box(-50, -10, 50, 10)
@@ -366,7 +369,7 @@ class StairwayTest(unittest.TestCase):
             route, 1.8, ground, stair, crossing, shapely.Polygon()
         )
         self.assertIsNotNone(recess)
-        meshes = Meshes()
+        meshes = MeshBuffers()
         slab(meshes, "deck", roof, span.height, crossing.thickness, recess=recess)
         for old, new in zip(stair.ports, fitted.ports, strict=True):
             np.testing.assert_array_equal(old.edge, new.edge)
@@ -386,10 +389,17 @@ class StairwayTest(unittest.TestCase):
 
     def test_ground_without_stairs_keeps_its_walkable_surface(self):
         source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=[])
-        meshes = Meshes()
+        meshes = MeshBuffers()
         vertices, quads = terrain_grid(source, 4)
         ground_surfaces(
-            meshes, source, box(-4, -4, 4, 4), shapely.Polygon(), vertices, quads
+            meshes,
+            source,
+            box(-4, -4, 4, 4),
+            shapely.Polygon(),
+            vertices,
+            quads,
+            architecture=ArchitecturePlan(),
+            support=SupportProducts(),
         )
         self.assertEqual(set(meshes), {"ground"})
         self.assertEqual(support_height(meshes["ground"]).max(), 0)
@@ -413,10 +423,17 @@ class StairwayTest(unittest.TestCase):
                 ),
             ],
         )
-        meshes = Meshes()
+        meshes = MeshBuffers()
         vertices, quads = terrain_grid(source, 9)
         ground_surfaces(
-            meshes, source, box(-9, -9, 9, 9), shapely.Polygon(), vertices, quads
+            meshes,
+            source,
+            box(-9, -9, 9, 9),
+            shapely.Polygon(),
+            vertices,
+            quads,
+            architecture=ArchitecturePlan(),
+            support=SupportProducts(),
         )
         z = lambda x, y: support_height(meshes["sidewalk"], (x, y)).max()
         for y in np.linspace(0.1, 1.7, 9):
@@ -446,10 +463,17 @@ class StairwayTest(unittest.TestCase):
                 )
             ],
         )
-        meshes = Meshes()
+        meshes = MeshBuffers()
         vertices, quads = terrain_grid(source, 6)
         ground_surfaces(
-            meshes, source, box(-6, -6, 6, 6), shapely.Polygon(), vertices, quads
+            meshes,
+            source,
+            box(-6, -6, 6, 6),
+            shapely.Polygon(),
+            vertices,
+            quads,
+            architecture=ArchitecturePlan(),
+            support=SupportProducts(),
         )
         for y in np.linspace(-0.8, 0.8, 17):
             tread = support_height(meshes["sidewalk"], (-0.902, y)).max()
@@ -472,10 +496,17 @@ class StairwayTest(unittest.TestCase):
                 ),
             ],
         )
-        meshes = Meshes()
+        meshes = MeshBuffers()
         vertices, quads = terrain_grid(source, 5)
         ground_surfaces(
-            meshes, source, box(-5, -5, 5, 5), shapely.Polygon(), vertices, quads
+            meshes,
+            source,
+            box(-5, -5, 5, 5),
+            shapely.Polygon(),
+            vertices,
+            quads,
+            architecture=ArchitecturePlan(),
+            support=SupportProducts(),
         )
         for y in np.linspace(-0.8, 0.8, 17):
             self.assertAlmostEqual(
@@ -507,10 +538,17 @@ class StairwayTest(unittest.TestCase):
                 ("transportation", route, {"class": "path", "subclass": "steps"})
             ],
         )
-        meshes = Meshes()
+        meshes = MeshBuffers()
         vertices, quads = terrain_grid(source, 4)
         ground_surfaces(
-            meshes, source, box(-4, -4, 4, 4), shapely.Polygon(), vertices, quads
+            meshes,
+            source,
+            box(-4, -4, 4, 4),
+            shapely.Polygon(),
+            vertices,
+            quads,
+            architecture=ArchitecturePlan(),
+            support=SupportProducts(),
         )
         vertices, indices = meshes["sidewalk"]
         triangles = np.asarray(vertices)[indices]

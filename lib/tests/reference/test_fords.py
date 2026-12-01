@@ -68,7 +68,7 @@ class FordTest(unittest.TestCase):
         )
         body = WaterBody(shapely.box(-14, -8, 14, 8), 0.0, water_class="river")
         result = assemble(source, 34, water_plan=(body,))
-        [ford] = result.fords
+        [ford] = result.architecture.fords
         self.assertAlmostEqual(ford.axis.length, 28)
         sample_at = np.linspace(-30, 30, 121)
         xyz = np.column_stack((sample_at, np.zeros(len(sample_at))))
@@ -83,7 +83,7 @@ class FordTest(unittest.TestCase):
         self.assertNotIn("bridge deck", result)
         look = np.array([1.0, 0.0, -0.25])
         camera = SimpleNamespace(
-            local=result,
+            fords=result.architecture.fords,
             source=source,
             water_beds=(),
             water_optics={},

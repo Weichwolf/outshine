@@ -178,7 +178,7 @@ def replay(source_cache, *, assembled=False, radius=None):
         world = assemble(source, radius, crossings=[crossing])
         if not all(np.isfinite(points).all() for points, _ in world.values()):
             raise ValueError("the assembled world contains nonfinite geometry")
-        approaches = world.water_bridgeheads
+        approaches = world.architecture.water_bridgeheads
     else:
         vertices, quads = source.road_terrain.grid(radius)
         approaches = plan_water_bridgeheads(source, vertices, quads, crossing)

@@ -271,7 +271,7 @@ def _transmission_meshes(world, level, ford):
 def _transmission_bodies(world):
     beds = {id(body): (body, bed) for body, bed in world.water_beds}
     fords = defaultdict(list)
-    for ford in getattr(getattr(world, "local", None), "fords", ()):
+    for ford in getattr(world, "fords", ()):
         identity = id(ford.body)
         beds.setdefault(identity, (ford.body, None))
         fords[identity].append(ford)

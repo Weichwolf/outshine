@@ -1358,7 +1358,12 @@ def render(place, config, args):
     if (
         args.engine == "eevee"
         and sun.data.energy > 0
-        and not (trace_sky or bounce or world.clouds or world.local.covered_walks)
+        and not (
+            trace_sky
+            or bounce
+            or world.clouds
+            or world.local.architecture.covered_walks
+        )
     ):
         may_contribute = reference_visibility_test(
             world,
@@ -1398,7 +1403,7 @@ def render(place, config, args):
     probes, bake_s = (
         bake_reference_irradiance(
             scene,
-            world.local.covered_walks,
+            world.local.architecture.covered_walks,
             world.eye[:2],
             sun.data,
             street_sky=bool(receivers) and not (below_deck or woodland),
@@ -1547,7 +1552,7 @@ def render(place, config, args):
         timing = {"seconds_to_npy": perf_counter() - start}
     else:
         timing = {"seconds_to_png": render_png(scene, image)}
-    road_gaps = len(world.local.road_crossing_gaps)
+    road_gaps = len(world.local.architecture.road_crossing_gaps)
     print(
         json.dumps(
             {

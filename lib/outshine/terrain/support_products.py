@@ -1,0 +1,33 @@
+"""Fitted terrain and water contacts available to scene consumers."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import numpy as np
+    from shapely.geometry.base import BaseGeometry
+
+    from outshine.terrain.bank_cover import GrassBank
+    from outshine.water.shore_grade import ShoreGrade
+
+
+@dataclass(slots=True)
+class SupportProducts:
+    shore: ShoreGrade | None = None
+    terrain_lattice: np.ndarray | None = None
+    bank_boundary: tuple = ()
+    trail_litter_edges: BaseGeometry | None = None
+    trail_shoulders: object | None = None
+    paired_trails: tuple = ()
+    forest_road_contacts: object | None = None
+    sidewalk_terrain_edges: BaseGeometry | None = None
+    mineral_trail_edges: BaseGeometry | None = None
+    dirt_road_edges: BaseGeometry | None = None
+    road_footprint: BaseGeometry | None = None
+    native_tracks: object | None = None
+    sandy_tracks: object | None = None
+    native_footpaths: object | None = None
+    meadow_woodland_edges: BaseGeometry | None = None
+    grass_bank: GrassBank | None = None

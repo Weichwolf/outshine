@@ -66,7 +66,7 @@ class PedestrianTunnelTest(unittest.TestCase):
             ],
         )
         world = assemble(scene, 58)
-        self.assertFalse(world.pedestrian_tunnels)
+        self.assertFalse(world.architecture.pedestrian_tunnels)
         self.assertEqual(len(support_height(world["sidewalk"], (0, 5))), 0)
         self.assertGreater(len(support_height(world["sidewalk"], (-25, 0))), 0)
 
@@ -107,7 +107,7 @@ class PedestrianTunnelTest(unittest.TestCase):
             all(port.enter_modes == port.exit_modes == {"walk"} for port in portals)
         )
         world = assemble(scene, 60)
-        (crossing,) = world.pedestrian_tunnels
+        (crossing,) = world.architecture.pedestrian_tunnels
         self.assertTrue(world["bridge metal"][1])
         for xy in ((0, 0), (0.5, 0), (-0.5, 0)):
             walkways = support_height(world["sidewalk"], xy)
@@ -125,7 +125,7 @@ class PedestrianTunnelTest(unittest.TestCase):
             0.04 * xy[:, 1] * np.clip((abs(xy[:, 0]) - 4.5) / 8.0, 0, 1)
         )
         stone_world = assemble(scene, 60)
-        (stone_crossing,) = stone_world.pedestrian_tunnels
+        (stone_crossing,) = stone_world.architecture.pedestrian_tunnels
         vault = stone_crossing.vault
         self.assertIsNotNone(vault)
         self.assertFalse(stone_crossing.stairs)
@@ -181,7 +181,7 @@ class PedestrianTunnelTest(unittest.TestCase):
             )
 
         ways[4]["properties"]["wheelchair"] = "yes"
-        (ramped,) = assemble(source(), 60).pedestrian_tunnels
+        (ramped,) = assemble(source(), 60).architecture.pedestrian_tunnels
         self.assertFalse(ramped.stairs)
         sections = ramped.bore.points.mean(axis=1)
         grades = np.diff(sections[:, 2]) / np.linalg.norm(
@@ -189,7 +189,7 @@ class PedestrianTunnelTest(unittest.TestCase):
         )
         self.assertLessEqual(np.max(np.abs(grades)), 0.08001)
         ways[4]["properties"].pop("layer")
-        self.assertFalse(assemble(source(), 60).pedestrian_tunnels)
+        self.assertFalse(assemble(source(), 60).architecture.pedestrian_tunnels)
 
     def test_mapped_approaches_form_a_stair_accessed_rail_underpass(self):
         foot = {"class": "path", "subclass": "footway"}
@@ -220,7 +220,7 @@ class PedestrianTunnelTest(unittest.TestCase):
             )
 
         meshes = assemble(source(), 58)
-        [passage] = meshes.pedestrian_tunnels
+        [passage] = meshes.architecture.pedestrian_tunnels
         self.assertAlmostEqual(passage.bore.clearance, HEADROOM)
         self.assertAlmostEqual(
             passage.openings.intersection(shapely.box(-1.65, -40, 1.65, 40)).area, 0
@@ -239,7 +239,7 @@ class PedestrianTunnelTest(unittest.TestCase):
         hillside = source()
         hillside.height = lambda xy: -2.23 * np.clip((-xy[:, 0] - 3) / 10, 0, 1)
         on_hill = assemble(hillside, 58)
-        [mixed] = on_hill.pedestrian_tunnels
+        [mixed] = on_hill.architecture.pedestrian_tunnels
         [ramp] = mixed.ramps
         [stair] = mixed.stairs
         self.assertGreater(stair.ports[0].point[0], 0)
@@ -266,7 +266,7 @@ class PedestrianTunnelTest(unittest.TestCase):
             line for _, line in joined.surface_rail_courses
         )
         combined = assemble(joined, 58)
-        self.assertEqual(len(combined.pedestrian_tunnels), 1)
+        self.assertEqual(len(combined.architecture.pedestrian_tunnels), 1)
         self.assertGreater(
             support_height(combined["rail ballast"], (7, -32)).max(),
             roof,
@@ -276,7 +276,7 @@ class PedestrianTunnelTest(unittest.TestCase):
             roof,
         )
         ways[1]["properties"] |= {"wheelchair": "yes"}
-        self.assertFalse(assemble(source(), 58).pedestrian_tunnels)
+        self.assertFalse(assemble(source(), 58).architecture.pedestrian_tunnels)
 
     def test_parallel_mapped_footway_uses_a_continuous_grade_below_tracks(self):
         foot = {"class": "path", "subclass": "footway"}
@@ -304,7 +304,7 @@ class PedestrianTunnelTest(unittest.TestCase):
             ],
         )
         meshes = assemble(source, 63)
-        [passage] = meshes.pedestrian_tunnels
+        [passage] = meshes.architecture.pedestrian_tunnels
         self.assertFalse(passage.stairs)
         self.assertEqual(len(shapely.get_parts(passage.openings)), 2)
         for y in (-4.7, -4.0, -3.3):

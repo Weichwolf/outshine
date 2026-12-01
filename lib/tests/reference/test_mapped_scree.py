@@ -65,7 +65,7 @@ class MappedScreeTests(unittest.TestCase):
         surfaces = MeshBuffers(
             {"ground": (ground, faces), "unpaved path": plane(-1, 0, 1, 25)}
         )
-        surfaces.shore = ShoreGrade(
+        shore = ShoreGrade(
             (SimpleNamespace(footprint=wet),),
             (shapely.LineString([(-30, 0), (30, 0)]),),
             ShoreProtection(protected),
@@ -77,12 +77,16 @@ class MappedScreeTests(unittest.TestCase):
         with patch(
             "outshine.terrain.lava_blocks.tile_sites", return_value=[(xy, marks)]
         ):
-            near = basalt_bank_field(atlas, source, surfaces, np.zeros(2), 77)
+            near = basalt_bank_field(
+                atlas, source, surfaces, np.zeros(2), 77, shore=shore
+            )
             shifted = basalt_bank_field(
-                atlas, source, surfaces, np.array([2.0, 2.0]), 77
+                atlas, source, surfaces, np.array([2.0, 2.0]), 77, shore=shore
             )
             ground[:, 2] = 0
-            flat = basalt_bank_field(atlas, source, surfaces, np.zeros(2), 77)
+            flat = basalt_bank_field(
+                atlas, source, surfaces, np.zeros(2), 77, shore=shore
+            )
         self.assertEqual([block.centre[:2] for block in near.blocks], [(-4, 3.5)])
         self.assertEqual(near.blocks, shifted.blocks)
         self.assertIsNone(flat)

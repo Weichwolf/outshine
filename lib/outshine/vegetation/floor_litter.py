@@ -53,7 +53,7 @@ def curled_leaf(form):
     return points, blade["faces"]
 
 
-def broadleaf_litter(cover, surfaces, woodland, eye, seed):
+def broadleaf_litter(cover, surfaces, woodland, eye, seed, *, trail_edges=None):
     """Generate near ground scatter over the fine-grained litter material."""
     if woodland is None or woodland.is_empty:
         return
@@ -69,7 +69,7 @@ def broadleaf_litter(cover, surfaces, woodland, eye, seed):
         (lon[0], lat[0], lon[1], lat[1]), moist_regions
     ):
         return
-    edge = surfaces.trail_litter_edges
+    edge = trail_edges
     ground_names = ("forest floor",)
     sample_tread = None
     if (

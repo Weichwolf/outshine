@@ -1321,7 +1321,7 @@ class BridgeJunctionTest(unittest.TestCase):
             self.assertGreaterEqual(at([[44, y]])[0], 5.4)
         road = indexed_surface_elevations(model["road"])
         np.testing.assert_allclose(road([[44, 0], [44, 7]]), 0)
-        (feeder,) = model.water_bridge_feeders
+        (feeder,) = model.architecture.water_bridge_feeders
         self.assertTrue(feeder.supports)
         nearest_pier = min(pier.distance(lower) for _, pier in feeder.supports)
         self.assertGreaterEqual(nearest_pier, 2.75)
@@ -1682,7 +1682,9 @@ class BridgeJunctionTest(unittest.TestCase):
         self.assertAlmostEqual(support_height(path, (47.01, 0)).max(), 1.6, delta=0.002)
         self.assertGreater(support_height(path, (49.9, 0)).max(), 1.35)
         self.assertEqual(support_height(path, (50.01, 0)).size, 0)
-        seam = TerrainSeam(meshes.terrain_lattice, 50, meshes.bank_boundary)
+        seam = TerrainSeam(
+            meshes.support.terrain_lattice, 50, meshes.support.bank_boundary
+        )
         at_edge = support_height(path, (50, 0)).max()
         self.assertGreater(at_edge, 1.35)
         self.assertAlmostEqual(seam.height(np.array([[50, 0]]))[0], at_edge)
@@ -2132,7 +2134,7 @@ class BridgeJunctionTest(unittest.TestCase):
         road = indexed_surface_elevations(model["road"])
         self.assertTrue(np.isfinite(road([[-12, 0], [0, 0], [12, 0], [14, -18]])).all())
         self.assertFalse(np.isfinite(road([[0, -12], [0, 12], [5, 12]])).any())
-        [gap] = model.road_crossing_gaps
+        [gap] = model.architecture.road_crossing_gaps
         self.assertEqual(gap.layer, 1)
         self.assertTrue(gap.axis.equals(crossing))
         self.assertEqual(gap.crossings, shapely.Point(0, 0))

@@ -51,9 +51,11 @@ class PedestrianOverpassTest(unittest.TestCase):
             ],
         )
         world = assemble(source, 48)
-        (deck,) = world.pedestrian_overpasses
+        (deck,) = world.architecture.pedestrian_overpasses
         self.assertEqual(len(deck.stairs), 6)
-        self.assertEqual([len(p.landings) for p in world.surface_platforms], [2, 2])
+        self.assertEqual(
+            [len(p.landings) for p in world.architecture.surface_platforms], [2, 2]
+        )
         paving = indexed_surface_elevations(world["paving"])
         for stair in deck.stairs:
             np.testing.assert_allclose(
@@ -80,7 +82,7 @@ class PedestrianOverpassTest(unittest.TestCase):
         )
 
         source.features.pop()
-        self.assertFalse(assemble(source, 48).pedestrian_overpasses)
+        self.assertFalse(assemble(source, 48).architecture.pedestrian_overpasses)
 
     def test_station_stairs_join_raised_platforms_under_a_clear_ceiling(self):
         outline = shapely.box(-18, -20, 18, 20)
@@ -128,14 +130,14 @@ class PedestrianOverpassTest(unittest.TestCase):
             ],
         )
         world = assemble(source, 48)
-        (deck,) = world.pedestrian_overpasses
+        (deck,) = world.architecture.pedestrian_overpasses
         paving = indexed_surface_elevations(world["paving"])
         handrail = indexed_surface_elevations(world["painted iron"])
         for stair in deck.stairs:
             toe = stair.ports[0]
             platform, landing = next(
                 (platform, landing)
-                for platform in world.surface_platforms
+                for platform in world.architecture.surface_platforms
                 for landing in platform.landings
                 if landing.approach.coords[0] == toe.point
             )
@@ -164,7 +166,7 @@ class PedestrianOverpassTest(unittest.TestCase):
         )
 
         source.features[0] = ("building", outline, {"render_height": 8})
-        self.assertFalse(assemble(source, 48).pedestrian_overpasses)
+        self.assertFalse(assemble(source, 48).architecture.pedestrian_overpasses)
 
         source.features[0] = ("building", outline, {"render_height": 13})
         name, _, tags = source.features[3]
@@ -173,8 +175,8 @@ class PedestrianOverpassTest(unittest.TestCase):
         )
         source.features[3] = name, platform, tags
         pinched = assemble(source, 48)
-        self.assertEqual(len(pinched.surface_platforms), 2)
-        self.assertFalse(pinched.pedestrian_overpasses)
+        self.assertEqual(len(pinched.architecture.surface_platforms), 2)
+        self.assertFalse(pinched.architecture.pedestrian_overpasses)
 
     def test_walk_joins_both_stairs_and_keeps_the_track_open(self):
         bridge = shapely.LineString([(-8, 0), (8, 0)])
@@ -205,7 +207,7 @@ class PedestrianOverpassTest(unittest.TestCase):
         )
 
         world = assemble(source, 32)
-        (overpass,) = world.pedestrian_overpasses
+        (overpass,) = world.architecture.pedestrian_overpasses
         path = indexed_surface_elevations(world["sidewalk"])
         for stair, contact in zip(overpass.stairs, overpass.contacts, strict=True):
             np.testing.assert_allclose(
@@ -232,4 +234,4 @@ class PedestrianOverpassTest(unittest.TestCase):
             shapely.LineString([(8, 0), (10, 0)]),
             stairs_tags,
         )
-        self.assertFalse(assemble(source, 32).pedestrian_overpasses)
+        self.assertFalse(assemble(source, 32).architecture.pedestrian_overpasses)

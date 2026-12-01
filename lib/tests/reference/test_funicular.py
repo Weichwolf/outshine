@@ -39,7 +39,7 @@ class FunicularTest(unittest.TestCase):
             ],
         )
         world = assemble(scene, 48)
-        (route,) = world.funiculars
+        (route,) = world.architecture.funiculars
         (bore,) = route.tunnels
         xy = np.array([[-20, 0], [20, 0], [21, 0]])
         deck = indexed_surface_elevations(world["rail ballast"])
