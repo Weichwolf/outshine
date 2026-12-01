@@ -9,9 +9,11 @@ from outshine.transport.covered_waterways import (
     FALL,
     HEADROOM_M,
     ROAD_COVER_M,
+    WATER_DEPTH_M,
     WIDTH_M,
     CoveredJunction,
     CoveredWaterway,
+    _fit_open_reaches,
 )
 from outshine.transport.road_bridge_networks import face_height, surface_overlay
 from outshine.transport.waterway_shore import draw_bank
@@ -205,6 +207,28 @@ class CoveredWaterwayTest(unittest.TestCase):
             bank = support_height(world["ground"], xy)
             self.assertTrue(len(water) and len(bank))
             self.assertLess(float(np.min(abs(bank - water[0]))), 1e-6)
+
+    def test_open_bed_follows_terrain_without_spilling_or_steepening(self):
+        distance = np.arange(6.0)
+        sections = np.stack(
+            (np.c_[distance, np.zeros(6)], np.c_[distance, np.ones(6)]), axis=1
+        )
+        heights = [2.0, 2.0, 0.48, 0.8, 0.37, 0.8, -0.1]
+        stations = [0.0, 1.0, 2.0, 3.0, 3.5, 4.0, 5.0]
+        ground = SimpleNamespace(
+            heights=lambda xy: np.interp(xy[:, 0], stations, heights),
+            end_breaks=lambda left, _: np.array([0.5]) if left[0] == 3 else np.empty(0),
+        )
+        bed = np.array([1.55, 0.0, 0.0, 0.0, 0.0, -0.5])
+
+        self.assertTrue(_fit_open_reaches(bed, distance, sections, [(0, 5)], ground))
+        np.testing.assert_array_equal(bed[[0, -1]], [1.55, -0.5])
+        self.assertGreater(bed[4], 0.1)
+        fall = -np.diff(bed)
+        self.assertGreaterEqual(float(fall.min()), FALL - 1e-6)
+        original_grade = 1.14 - (0.48 - WATER_DEPTH_M - 1e-6)
+        self.assertLessEqual(float(fall.max()), original_grade + 1e-9)
+        self.assertLessEqual((bed[3] + bed[4]) / 2 + WATER_DEPTH_M, 0.37)
 
     def test_flat_trail_retains_its_full_width_over_the_culvert(self):
         before = stream((-18, 0), (-3, 0))
