@@ -150,6 +150,17 @@ class BridgeJunctionTest(unittest.TestCase):
         )
         self.assertTrue(fitted.pier_exclusions.intersects(crossing.bore.footprint))
         self.assertFalse(paint_contacts[id(deck)].is_empty)
+        self.assertTrue(fitted.lane_dividers.covers(shapely.Point(149.5, 0)))
+        self.assertTrue(fitted.ground_paint.covers(shapely.Point(150.5, 0)))
+        self.assertFalse(fitted.ground_paint.covers(shapely.Point(152, 0)))
+        source.road_bridge_context[1][0] = (
+            ground_axis,
+            highway | {"lane_markings": "no"},
+        )
+        (unmarked,), _, _ = fit_road_deck_landings(source, *args)
+        self.assertTrue(unmarked.ground_paint.is_empty)
+        self.assertTrue(unmarked.lane_dividers.equals(fitted.lane_dividers))
+        source.road_bridge_context[1][0] = ground_axis, highway
 
         neighbour = LineString([(145, 16), (175, 16)])
         source.road_bridge_context[1].append((neighbour, {"class": "minor"}))

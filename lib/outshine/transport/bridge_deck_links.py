@@ -24,6 +24,7 @@ class BridgeDeckLink:
     width: float
     ground_width: float
     tags: dict
+    ground_tags: dict
     key: int
 
 
@@ -140,6 +141,7 @@ def bridge_deck_links(deck, roads, ground_roads):
                 width,
                 ground_width,
                 tags,
+                after_tags,
                 id(raw),
             )
             break

@@ -146,6 +146,30 @@ def network_lane_paint(carriageways, footprint, *, edge_lines=False, origin=None
     return shapely.union_all(paint).intersection(footprint).difference(junctions)
 
 
+def bridge_link_paint(link):
+    deck_count = _lane_count((link.tags,), route_class(link.tags), link.width)
+    ground_count = _lane_count(
+        (link.ground_tags,), route_class(link.ground_tags), link.ground_width
+    )
+    ground = shapely.Polygon()
+    if (
+        abs(link.width - link.ground_width) <= 1e-6
+        and deck_count == ground_count
+        and _marked_pavement(link.ground_tags)
+    ):
+        ground = route_area(link.ground_axis, link.ground_width).difference(
+            link.footprint
+        )
+    paint = network_lane_paint(
+        ((link.course, link.tags, link.width),),
+        link.footprint.union(ground),
+        edge_lines=True,
+    )
+    if paint is None:
+        return None, None
+    return paint.intersection(link.footprint), paint.intersection(ground)
+
+
 class ApproachRoads:
     def __init__(self, features):
         self.features = features
