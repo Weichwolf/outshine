@@ -208,6 +208,13 @@ class PedestrianOverpassTest(unittest.TestCase):
 
         world = assemble(source, 32)
         (overpass,) = world.architecture.pedestrian_overpasses
+        (suspended,) = world.support.suspended_route_decks
+        vertices, faces = map(np.asarray, world[overpass.material])
+        top = vertices[faces[suspended.faces]]
+        self.assertEqual(suspended.material, overpass.material)
+        self.assertAlmostEqual(suspended.soffit_m, overpass.elevation - DECK_DEPTH_M)
+        np.testing.assert_allclose(top[:, :, 2], overpass.elevation)
+        self.assertTrue(suspended.footprint.equals(overpass.footprint))
         path = indexed_surface_elevations(world["sidewalk"])
         for stair, contact in zip(overpass.stairs, overpass.contacts, strict=True):
             np.testing.assert_allclose(

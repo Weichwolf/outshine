@@ -8,9 +8,11 @@ import shapely
 from outshine.geometry.mesh_buffers import index_triangles
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.terrain.exposure import TerrainExposure, land_cell_window
+from outshine.terrain.ground_surface import ROUTE_MATERIALS
 from outshine.terrain.surface_relief import refine_surface_reliefs
 from outshine.vegetation.atlas import DESERT_BIOME
 from outshine.vegetation.eurasian_steppe import STEPPE_ECOREGIONS
+from outshine.vegetation.open_cover import planting_surface
 from outshine.vegetation.plant_sites import patch_density
 from outshine.water.shore_grade import smoothstep
 
@@ -37,6 +39,44 @@ class TerrainRelief:
 BEACH_RELIEF = TerrainRelief(42.0, 0.92, (0.012,), 0.15, 0.038, 1.6)
 FOREST_RELIEF = TerrainRelief(35.0, 0.84, (0.016, 0.0064), 0.19, 0.055, 1.2)
 DRY_RELIEF = TerrainRelief(44.0, 2.44, (), 0.27, 0.105, 1.05, 0.58, adaptive_levels=4)
+
+
+def relief_contacts(local, centre, reach, materials, maximum_rise, *, exclusion=None, ground=None):
+    reserved = (*ROUTE_MATERIALS, "water", "foundation")
+    decks = local.support.suspended_route_decks
+    if not decks:
+        return planting_surface(local, centre, reserved, reach=reach), exclusion
+    window = shapely.box(*(centre - reach), *(centre + reach))
+    decks = tuple(deck for deck in decks if deck.footprint.intersects(window))
+    if not decks:
+        return planting_surface(local, centre, reserved, reach=reach), exclusion
+    if ground is None:
+        ground = planting_surface(local, centre, materials, reach=reach)
+    if ground is None:
+        return planting_surface(local, centre, reserved, reach=reach), exclusion
+
+    vertices, faces = ground
+    triangles = np.asarray(vertices)[np.asarray(faces)]
+    footprint = shapely.polygons(triangles[..., :2])
+    terrain = shapely.STRtree(footprint)
+    skipped = {}
+    for deck in decks:
+        if deck.material not in reserved:
+            continue
+        covered = terrain.query(deck.footprint, predicate="intersects")
+        # The highest vertex also bounds the height on each fitted triangle.
+        if len(covered) and triangles[covered, :, 2].max() + maximum_rise < deck.soffit_m:
+            skipped.setdefault(deck.material, []).append(deck.faces)
+    surfaces = {role: local[role] for role in reserved if role in local}
+    for role, caps in skipped.items():
+        vertices, faces = surfaces[role]
+        keep = np.ones(len(faces), dtype=bool)
+        for cap in caps:
+            keep[cap] = False
+        surfaces[role] = vertices, np.asarray(faces)[keep]
+    contacts = [part for deck in decks for part in deck.ground_contacts]
+    exclusion = shapely.union_all([exclusion, *contacts])
+    return planting_surface(surfaces, centre, reserved, reach=reach), exclusion
 
 
 def dry_relief_prior(atlas, source, centre):

@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain import surface_relief
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.natural_relief import (
@@ -14,9 +15,12 @@ from outshine.terrain.natural_relief import (
     grade_difference,
     natural_surface_relief,
     natural_surface_reliefs,
+    relief_contacts,
     relief_reaches,
 )
+from outshine.terrain.support_products import SupportProducts, SuspendedRouteDeck
 from outshine.terrain.surface_relief import adaptive_relief_cuts, grid_cuts
+from outshine.world.geometry_products import LocalGeometry
 
 
 def plane(left, bottom, right, top):
@@ -178,6 +182,36 @@ class NaturalReliefTest(TestCase):
             np.testing.assert_allclose(
                 east(np.column_stack((x, np.full_like(x, edge)))), 0.14 * x, atol=1e-7,
             )
+
+    def test_releases_a_separate_deck_and_keeps_pavement_contacts_and_low_soffits(self):
+        ground = self.ground
+        high = shapely.box(-5, -2, 5, 2)
+        low = shapely.box(-5, 4, 5, 7)
+        bearing = shapely.box(3.25, -0.8, 4.15, 0.8)
+        carriageway = shapely.box(-0.8, -2, 0.8, 2)
+        geometry = MeshBuffers(ground=ground)
+        for area, offset in ((high, 4.0), (low, 0.6), (carriageway, 0.0)):
+            vertices, indices = plane(*area.bounds)
+            geometry.add("sidewalk", vertices + [0, 0, offset], indices)
+        support = SupportProducts(suspended_route_decks=(
+            SuspendedRouteDeck("sidewalk", slice(0, 2), high, 3.0, (bearing, carriageway)),
+            SuspendedRouteDeck("sidewalk", slice(2, 4), low, 0.15, ()),
+        ))
+        local = LocalGeometry(geometry=geometry, support=support)
+        centre = np.zeros(2)
+        reserve, exclusion = relief_contacts(
+            local, centre, DRY_RELIEF.reach_m, ("ground",),
+            DRY_RELIEF.broad_m + DRY_RELIEF.narrow_m,
+        )
+        refined = natural_surface_relief(
+            ground, self.source, centre, 844, 1.65, 2699, DRY_RELIEF,
+            reserve=reserve, exclusion=exclusion, field=dry_relief_field,
+        )
+        height = indexed_surface_elevations(refined)
+        open_xy = np.column_stack((np.linspace(-4.5, -2, 19), np.zeros(19)))
+        self.assertGreater(np.ptp(height(open_xy) - 0.14 * open_xy[:, 0]), 0.01)
+        pinned = np.array([[0, 0], [3.7, 0], [-3, 5], [4, 6]])
+        np.testing.assert_allclose(height(pinned), 0.14 * pinned[:, 0], atol=1e-7)
 
     def test_dry_relief_prior_interpolates_regional_weights_in_world_space(self):
         source = self.source

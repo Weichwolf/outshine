@@ -60,6 +60,7 @@ from outshine.architecture.transport.funicular import (
 from outshine.architecture.transport.passage_guards import draw_passage_guards
 from outshine.architecture.transport.passage_pavement import GroundSections
 from outshine.architecture.transport.pedestrian_overpasses import (
+    DECK_DEPTH_M,
     draw_pedestrian_overpass,
     plan_pedestrian_overpasses,
 )
@@ -101,6 +102,7 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 from outshine.terrain.lattice import terrain_grid, terrain_height
+from outshine.terrain.support_products import SuspendedRouteDeck
 from outshine.terrain.wall_ground import WallGround
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import (
@@ -495,8 +497,14 @@ def assemble(
                 water=network_water,
                 footing_height=network_bed,
             )
-    for deck in architecture.pedestrian_overpasses:
-        draw_pedestrian_overpass(meshes, deck, grade)
+    support.suspended_route_decks = tuple(
+        SuspendedRouteDeck(
+            deck.material, draw_pedestrian_overpass(meshes, deck, grade),
+            deck.footprint, deck.elevation - DECK_DEPTH_M,
+            (deck.lower_routes.intersection(deck.footprint), *(pier for _, pier in deck.supports)),
+        )
+        for deck in architecture.pedestrian_overpasses
+    )
     bank_ground = (
         WallGround.from_triangles(
             np.concatenate(

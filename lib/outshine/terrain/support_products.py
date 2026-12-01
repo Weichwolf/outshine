@@ -13,10 +13,20 @@ if TYPE_CHECKING:
     from outshine.water.shore_grade import ShoreGrade
 
 
+@dataclass(frozen=True, slots=True)
+class SuspendedRouteDeck:
+    material: str
+    faces: slice
+    footprint: BaseGeometry
+    soffit_m: float
+    ground_contacts: tuple[BaseGeometry, ...]
+
+
 @dataclass(slots=True)
 class SupportProducts:
     shore: ShoreGrade | None = None
     terrain_lattice: np.ndarray | None = None
+    suspended_route_decks: tuple[SuspendedRouteDeck, ...] = ()
     bank_boundary: tuple = ()
     trail_litter_edges: BaseGeometry | None = None
     trail_shoulders: object | None = None

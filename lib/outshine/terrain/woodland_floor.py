@@ -19,6 +19,7 @@ FULL_RELIEF_REACH_M = 17.0
 RELIEF_REACH_M = 26.0
 CLEARANCE_M = 0.22
 GRID_STEP_M = 0.43
+MAX_ORGANIC_RISE_M = 0.072
 
 
 def woodland_relief_prior(atlas, source, eye_xy, *, reach_m=RELIEF_REACH_M):
@@ -111,7 +112,7 @@ def organic_relief(points, source, eye_xy, boundary, sample, seed):
     broad = patch_density(source, xy, seed ^ 0x64F5, scale=0.48)
     pockets = patch_density(source, xy, seed ^ 0xE733, scale=0.21)
     age = np.tanh(3 * (0.72 * broad + 0.28 * pockets - 0.5))
-    metres = np.clip(0.066 * age + 0.020 * shelter, -0.063, 0.072)
+    metres = np.clip(0.066 * age + 0.020 * shelter, -0.063, MAX_ORGANIC_RISE_M)
     taper = fade[active] ** 2 * (3 - 2 * fade[active])
     result[active] = metres * taper * rim**2 * (3 - 2 * rim)
     return result
