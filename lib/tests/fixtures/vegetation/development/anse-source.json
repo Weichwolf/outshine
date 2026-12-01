@@ -5,6 +5,28 @@
   "eye_height_m": 1.65,
   "vertical_fov_deg": 38,
   "source_snapshot": "20260927_080001_pt",
+  "water_optics": [
+    {
+      "water_class": "ocean",
+      "source_id": "15653776783903437364",
+      "beam_extinction_rgb_m_inv": [0.47, 0.145, 0.095],
+      "downwelling_rgb_m_inv": [0.24, 0.071, 0.051]
+    }
+  ],
+  "mapped_lagoons": [
+    {
+      "source_id": "15653776783903437364",
+      "bounds_lon_lat": [55.822, -4.38, 55.831, -4.365],
+      "benthic": {
+        "url": "https://allencoralatlas.org/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=coral-atlas%3Abenthic_data_verbose&srsName=EPSG%3A4326&outputFormat=application%2Fjson&bbox=-4.380,55.822,-4.365,55.831,urn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326",
+        "sha256": "f9bf862161946873463f9f29d54c6eac1621674fc2678bc54593bb9c93ba5f9f"
+      },
+      "geomorphic": {
+        "url": "https://allencoralatlas.org/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=coral-atlas%3Ageomorphic_data_verbose&srsName=EPSG%3A4326&outputFormat=application%2Fjson&bbox=-4.380,55.822,-4.365,55.831,urn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326",
+        "sha256": "fdb3b7397ca017100b040b97ad206fe0f1da63470f4484b19ff1787484121441"
+      }
+    }
+  ],
   "places": [
     {
       "id": "AnseSource-Headland",

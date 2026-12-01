@@ -329,6 +329,7 @@ from outshine.water.bed_outcrops import (
 from outshine.water.caustics import sees_caustic_depth, water_caustics
 from outshine.water.coastal_survey import CoastalSurvey
 from outshine.water.connected_water import WATER_CONTROL_LAYERS, is_water_feature
+from outshine.water.mapped_lagoon import LAGOON_CAPTURE_M, lagoon_profiles
 from outshine.water.optics import (
     BED_MATERIAL,
     SubmergedView,
@@ -344,7 +345,11 @@ from outshine.water.rock_bed import (
     rocky_habitats,
 )
 from outshine.water.shore_substrate import mineral_shore
-from outshine.water.surveyed_reef import REEF_BED_MATERIALS, SurveyedReef
+from outshine.water.surveyed_reef import (
+    LAGOON_BED,
+    REEF_BED_MATERIALS,
+    SurveyedReef,
+)
 from outshine.water.water_bed import (
     inferred_beds,
     nearshore_bed,
@@ -996,6 +1001,9 @@ class ReferenceScene:
             (*config.get("water_vegetation", ()), *survey)
         )
         self.water_optics = optics_profiles((*config.get("water_optics", ()), *survey))
+        self.mapped_lagoons = lagoon_profiles(
+            self.source, self.water_plan, config.get("mapped_lagoons", ()), cache
+        )
         self.rocky_habitats = rocky_habitats(config.get("rocky_beds", ()))
         self.water_bed = nearshore_bed(
             self.local.shore, domain, source=self.source, optics=self.water_optics
@@ -1045,7 +1053,8 @@ class ReferenceScene:
             exclusion=self.bare_shore,
         )
         self.coastal_rocks = coastal_granite(
-            atlas, self.source, self.local, np.asarray(xy), self.water_plan, self.canopy_seed
+            atlas, self.source, self.local, np.asarray(xy), self.water_plan, self.canopy_seed,
+            lagoons=self.mapped_lagoons,
         )
         exclusions = [
             footprint
@@ -1332,6 +1341,7 @@ class ReferenceScene:
             "surveyed": surveyed,
             "outcrops": self.bed_outcrops,
             "reefs": self.surveyed_reefs,
+            "lagoons": self.mapped_lagoons,
             "seed": self.canopy_seed,
             "water_surface": self.local.get("water"),
         }
@@ -1345,11 +1355,22 @@ class ReferenceScene:
         nearby = shapely.Point(self.eye[:2])
         # Refraction samples the local aperture and its neighbours, not the far floor.
         reach = max(REACH_M + 13, ROCK_REACH_M + 5)
+        mapped = tuple(
+            body for body in self.water_plan
+            if (body.water_class, body.source_id) in self.mapped_lagoons
+            and nearby.dwithin(body.footprint, LAGOON_CAPTURE_M)
+        )
+        lagoon_reach = LAGOON_CAPTURE_M + 9
+        lagoon_domain = shapely.box(*np.r_[self.eye[:2] - lagoon_reach, self.eye[:2] + lagoon_reach])
+        broad = tuple(
+            inferred_beds(self.source, self.water_plan, lagoon_domain, selected=mapped, **options)
+        ) if mapped else ()
         lower, upper = self.eye[:2] - reach, self.eye[:2] + reach
         domain = domain.intersection(shapely.box(*lower, *upper))
         bodies = tuple(
             body
             for body in self.water_plan
+            if (body.water_class, body.source_id) not in self.mapped_lagoons
             if (
                 (body.water_class, body.source_id) in self.rocky_habitats
                 and nearby.dwithin(body.footprint, ROCK_REACH_M)
@@ -1367,12 +1388,12 @@ class ReferenceScene:
             or shallow_still_water_weight(body, nearby) > 0
         )
         if not bodies:
-            return ()
+            return broad
         return tuple(
             inferred_beds(
                 self.source, self.water_plan, domain, selected=bodies, **options
             )
-        )
+        ) + broad
 
     @cached_property
     def aquatic_exclusion(self):
@@ -1413,6 +1434,7 @@ class ReferenceScene:
             sand is None
             and matte is None
             and not self.bed_outcrops
+            and not self.mapped_lagoons
             and (survey is None or survey.substrate is None)
         ):
             return {}
@@ -1435,6 +1457,11 @@ class ReferenceScene:
                 reef = self.surveyed_reefs.get(key)
                 material = reef.bed_material if reef else OUTCROP_BED_MATERIAL
                 result[id(vertices)] = material, blend
+                continue
+            if lagoon := self.mapped_lagoons.get(key):
+                result[id(vertices)] = LAGOON_BED, lagoon.substrate(
+                    self.source, vertices[:, :2], self.canopy_seed
+                )
                 continue
             if matte is not None and survey.key == key:
                 blend = matte.sample(self.source, vertices[:, :2])

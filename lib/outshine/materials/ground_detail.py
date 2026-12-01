@@ -129,6 +129,8 @@ from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import (
     CARBONATE_REEF_BED,
     CARBONATE_REEF_STONE,
+    LAGOON_BED,
+    LAGOON_HARDGROUND,
     REEF_BED_MATERIAL,
     REEF_STONE_MATERIAL,
 )
@@ -310,6 +312,8 @@ SURFACE_DETAIL = {
     REEF_STONE_MATERIAL: REEF_STONE_MATERIAL,
     CARBONATE_REEF_BED: BED_MATERIAL,
     CARBONATE_REEF_STONE: REEF_STONE_MATERIAL,
+    LAGOON_BED: BED_MATERIAL,
+    LAGOON_HARDGROUND: REEF_STONE_MATERIAL,
     "mojave gravelly sand": "gravelly soil",
     "mojave footpath": "compacted",
     "sonoran gravelly soil": "sonoran gravelly soil",

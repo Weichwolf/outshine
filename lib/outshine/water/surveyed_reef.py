@@ -13,7 +13,9 @@ REEF_BED_MATERIAL = "submerged coastal reef"
 REEF_STONE_MATERIAL = "coralline reef stone"
 CARBONATE_REEF_BED = "submerged carbonate reef"
 CARBONATE_REEF_STONE = "algae-covered carbonate reef stone"
-REEF_BED_MATERIALS = (REEF_BED_MATERIAL, CARBONATE_REEF_BED)
+LAGOON_BED = "submerged carbonate flat"
+LAGOON_HARDGROUND = "biofilm over lagoon substrate"
+REEF_BED_MATERIALS = (REEF_BED_MATERIAL, CARBONATE_REEF_BED, LAGOON_BED)
 REEF_PALETTES = {"coralline": REEF_BED_MATERIAL, "carbonate": CARBONATE_REEF_BED}
 
 
