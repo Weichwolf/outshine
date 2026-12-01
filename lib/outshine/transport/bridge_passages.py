@@ -23,6 +23,7 @@ from outshine.transport.bridge_junctions import (
     bridge_routes,
     clip_bank_junctions,
     connected_bridge_crossings,
+    crossing_features,
     crossing_routes,
     deck_bank_contacts,
 )
@@ -623,9 +624,10 @@ def fit_bridge_levels(
 def bridge_terrain(
     source, crossings, domain, water, roads, vertices, quads, terrain, stairs, floors
 ):
-    decks = deck_bank_contacts(source.features, crossings, water)
+    features = crossing_features(source.features, crossings)
+    decks = deck_bank_contacts(features, crossings, water)
     decks = fit_water_clearance(source, decks, floors)
-    aligned = align_walkway_profiles(source.features, decks, water)
+    aligned = align_walkway_profiles(features, decks, water)
     if any(a is not d for a, d in zip(aligned, decks, strict=True)):
         decks = fit_water_clearance(source, aligned, floors)
     fallback = [
@@ -658,7 +660,7 @@ def bridge_terrain(
         fitted if id(fitted.span) in joined else initial
         for initial, fitted in zip(fallback, decks, strict=True)
     ]
-    decks = bank_walk_openings(source.features, decks, junctions, joined)
+    decks = bank_walk_openings(features, decks, junctions, joined)
     decks = [
         replace(deck, steps=fit_stepped_bridge(source, deck, floors))
         if deck.stair_route is not None

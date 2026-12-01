@@ -323,6 +323,21 @@ class LocalScene:
         return self._road_route_graph
 
     @cached_property
+    def tram_bridge_context(self):
+        return tuple(
+            feature
+            for tile, layer in self._road_transport.items()
+            for feature in self.metric_features(
+                {"tile": tile},
+                ("transportation",),
+                {"transportation": layer},
+                select=lambda _, tags: (
+                    tags.get("subclass") == "tram" or tags.get("class") == "path"
+                ),
+            )
+        )
+
+    @cached_property
     def viaduct_rail_courses(self):
         return canonical_viaduct_tracks(self.road_bridge_graph, self.metric)
 

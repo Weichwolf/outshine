@@ -580,6 +580,7 @@ class ReferenceScene:
                 water,
                 self.source.covered_height,
                 profiles=self.source.water_bridge_profiles,
+                tram_context=lambda: self.source.tram_bridge_context,
             )
         )
         spans = [

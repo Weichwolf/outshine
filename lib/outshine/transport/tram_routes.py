@@ -5,6 +5,7 @@ from collections import defaultdict
 import shapely
 
 TRAM_BED_WIDTH_M = 2.04
+TRAM_GRADE_LIMIT = 0.06
 
 
 def bank_route(port, layer, neighbors):
@@ -28,7 +29,7 @@ def bank_route(port, layer, neighbors):
         visited.add(port)
 
 
-def tram_routes(features, crossings):
+def tram_network(features):
     carried, neighbors = {}, defaultdict(list)
     seen = set()
     for name, shape, tags in features:
@@ -50,21 +51,34 @@ def tram_routes(features, crossings):
             else:
                 neighbors[line.coords[0]].append((line, layer))
                 neighbors[line.coords[-1]].append((shapely.reverse(line), layer))
-    result = []
-    for crossing in crossings:
-        for line in carried.get(crossing.layer, ()):
-            if line.intersection(crossing.footprint).length <= max(
-                crossing.span.length / 2, line.length / 2
-            ):
-                continue
-            a = bank_route(line.coords[0], crossing.layer, neighbors)
-            b = bank_route(line.coords[-1], crossing.layer, neighbors)
-            if a is None or b is None:
-                continue
-            chain = [*(shapely.reverse(part) for part in reversed(a)), line, *b]
-            coords = [
-                *chain[0].coords,
-                *(xy for part in chain[1:] for xy in part.coords[1:]),
-            ]
-            result.append((crossing, shapely.LineString(coords)))
-    return result
+    return carried, neighbors
+
+
+def linked_tram_routes(network, layer, footprint, minimum=0):
+    carried, neighbors = network
+    for line in carried.get(layer, ()):
+        if line.intersection(footprint).length <= max(minimum, line.length / 2):
+            continue
+        a = bank_route(line.coords[0], layer, neighbors)
+        b = bank_route(line.coords[-1], layer, neighbors)
+        if a is None or b is None:
+            continue
+        chain = [*(shapely.reverse(part) for part in reversed(a)), line, *b]
+        coords = [
+            *chain[0].coords,
+            *(xy for part in chain[1:] for xy in part.coords[1:]),
+        ]
+        yield line, shapely.LineString(coords)
+
+
+def tram_routes(features, crossings):
+    if not crossings:
+        return []
+    network = tram_network(features)
+    return [
+        (crossing, course)
+        for crossing in crossings
+        for _, course in linked_tram_routes(
+            network, crossing.layer, crossing.footprint, crossing.span.length / 2
+        )
+    ]
