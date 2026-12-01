@@ -134,6 +134,11 @@ distribution of each band from the substrate and process. Litter curls
 and overlaps, shale splits along bedding, and sand shows loose grains and
 wind ripples where local conditions support them.
 
+When local detail is unknown, start with a conservative, structured
+default for the evidenced substrate and climate. Refine scale, direction
+and amplitude from local evidence. Check how the larger relief reads in
+diffuse light too, with grain and cover visible at the intended distance.
+
 On exposed soil, use separate scales for individual clods and broader
 deposits. Compaction reduces the relief while an unpaved tread retains the
 local substrate. Assess this scale separately from terrain grades, visible

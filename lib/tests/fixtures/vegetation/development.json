@@ -672,7 +672,8 @@
       "capture": "development/toreadora.json",
       "views": [
         "Toreadora-Near",
-        "Toreadora-Stand"
+        "Toreadora-Stand",
+        "Toreadora-Woodland"
       ],
       "reference_photos": [
         {
@@ -688,14 +689,17 @@
       ],
       "habitat_references": [
         "https://www.etapa.net.ec/gestion-ambiental/parque-nacional-cajas/visitar-el-pnc/informacion/",
-        "https://www.ambiente.gob.ec/wp-content/uploads/downloads/2018/03/ACUERDO-001-ANEXO-PAQUE-NACIONAL-CAJAS.pdf"
+        "https://www.ambiente.gob.ec/wp-content/uploads/downloads/2018/03/ACUERDO-001-ANEXO-PAQUE-NACIONAL-CAJAS.pdf",
+        "https://doi.org/10.1659/MRD-JOURNAL-D-16-00004.1"
       ],
       "checks": [
         "Keep bunchgrass, low shrubs, exposed bedrock and standing water distinct",
-        "Check slopes and ground transitions from the mapped footpath"
+        "Check slopes and ground transitions from the mapped footpath",
+        "Inspect the shallow organic relief at the wooded margin and its transition to open páramo"
       ],
       "evidence_gaps": [
         "The comparison records rain on one day. Cloud-base height, soil moisture and long-term water level are unknown",
+        "Plot measurements document litter in the Polylepis woodland. The woodland camera and local relief are inferred",
         "Local species cover and mineral surface colour need closer evidence"
       ],
       "walk": "Toreadora-Footpath"

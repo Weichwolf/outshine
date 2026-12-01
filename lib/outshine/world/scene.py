@@ -131,8 +131,8 @@ from outshine.terrain.volcanic import (
 )
 from outshine.terrain.woodland_floor import (
     RELIEF_REACH_M,
-    TEMPERATE_BROADLEAF_BIOME,
     woodland_floor_relief,
+    woodland_relief_prior,
 )
 from outshine.transport.bridge_approach import APPROACH_SEARCH, bridge_approaches
 from outshine.transport.bridges import plan_water_crossings
@@ -905,23 +905,28 @@ class ReferenceScene:
             woodland_prior=self.woodland_prior,
         )
         if (
-            sample is not None
-            and sample.biome_id == TEMPERATE_BROADLEAF_BIOME
+            atlas is not None
             and self.birch_atlas is None
             and self.mangrove_atlas is None
             and "forest floor" in self.local
         ):
             eye_xy = np.asarray(xy)
-            reserve = planting_surface(
-                self.local, eye_xy, (*ROUTE_MATERIALS, "water"), reach=RELIEF_REACH_M
-            )
-            self.local["forest floor"] = woodland_floor_relief(
-                self.local["forest floor"],
-                self.source,
-                eye_xy,
-                self.canopy_seed,
-                reserve=reserve,
-            )
+            prior = woodland_relief_prior(atlas, self.source, eye_xy)
+            if prior is not None:
+                reserve = planting_surface(
+                    self.local,
+                    eye_xy,
+                    (*ROUTE_MATERIALS, "water"),
+                    reach=RELIEF_REACH_M,
+                )
+                self.local["forest floor"] = woodland_floor_relief(
+                    self.local["forest floor"],
+                    self.source,
+                    eye_xy,
+                    self.canopy_seed,
+                    reserve=reserve,
+                    prior=prior,
+                )
         replaced = {
             network.outline
             for network in self.local.bridge_networks

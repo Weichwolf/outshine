@@ -7,11 +7,38 @@ import shapely
 from outshine.materials.ground_detail import DETAIL_TINTS, SURFACE_DETAIL, ground_detail
 from outshine.materials.leaf_litter import WOODLAND_RELIEF, WOODLAND_RELIEF_SPAN_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.terrain.woodland_floor import woodland_floor_relief
+from outshine.terrain.woodland_floor import woodland_floor_relief, woodland_relief_prior
 from outshine.vegetation.understory import woodland_low_cover
 
 
 class LeafLitterTest(unittest.TestCase):
+    def test_montane_relief_uses_local_canopy_and_follows_geographic_cells(self):
+        source = SimpleNamespace(
+            lon=0.0, lat=0.0, metres=np.array([111319.49, 111132.0])
+        )
+
+        def land_cells(latitude, longitude):
+            north, east = np.broadcast_arrays(latitude, longitude)
+            return np.where(north > 0, 10, 30), np.where(east > 0, 9, 2)
+
+        atlas = SimpleNamespace(
+            land_cells=land_cells,
+            manifest={
+                "ecoregions": {"2": ["Montane mosaic", 10], "9": ["Temperate", 4]}
+            },
+        )
+        xy = np.array([[-14, -14], [-14, -2], [-14, 2], [-14, 14], [14, -14]])
+        prior = woodland_relief_prior(atlas, source, np.zeros(2))
+        weights = prior.sample(xy)
+        np.testing.assert_allclose(weights[[0, 3, 4]], [0, 0.70, 1])
+        self.assertTrue(np.all(np.diff(weights) > 0))
+
+        shift = np.array([3.0, -7.0])
+        origin = shift / source.metres
+        moved = SimpleNamespace(lon=origin[0], lat=origin[1], metres=source.metres)
+        same_cells = woodland_relief_prior(atlas, moved, np.zeros(2))
+        np.testing.assert_allclose(same_cells.sample(xy - shift), weights, atol=1e-6)
+
     def test_organic_relief_keeps_the_fitted_edge_and_is_fixed_during_a_walk(self):
         xy = np.array([[-32.0, 0], [32.0, 0], [32.0, 32], [-32.0, 32]])
         vertices = np.column_stack((xy, xy @ [0.02, -0.08]))
