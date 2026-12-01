@@ -109,6 +109,15 @@ STATCAN_PROVINCES = {
     "use": "Fill unassigned WGSRPD cells on mapped land in British Columbia (BRC)",
 }
 BRITISH_COLUMBIA_EXTENT = box(-140, 48, -114, 60.01)
+BC_VRI = {
+    "url": "https://openmaps.gov.bc.ca/geo/pub/WHSE_FOREST_VEGETATION.VEG_COMP_LYR_R1_POLY/ows",
+    "metadata_url": "https://open.canada.ca/data/en/dataset/2ebb35d8-c82f-4a17-9c96-612ac3532d55",
+    "release": "BC Vegetation Resources Inventory, Forest Vegetation Composite Rank 1 (2025)",
+    "license": "Open Government Licence - British Columbia",
+    "attribution": "British Columbia Forest Analysis and Inventory Branch",
+    "wfs_bounds": [-123.025, 49.337, -123.011, 49.351],
+    "sha256": "adfa7b5a7ed7b104840ab86fa5ef84492cf1a37e63ce91c8d3691c7abfeee9c4",
+}
 WORLDCOVER = {
     "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/",
     "release": "2021 v200",
@@ -814,6 +823,33 @@ def fill_botanical_land(botanical, cover, boundary, bounds):
     fill = (botanical == 0) & (supplement != 0) & ~np.isin(cover, (0, 70, 80))
     botanical[fill] = supplement[fill]
     return bool(fill.any())
+
+
+def bc_forest_stands(output, keys):
+    # The retained features are whole inventory polygons around the WFS window.
+    extent = box(-123.15, 49.29, -123.00, 49.38)
+    windows = [box(*tile_bounds(key)) for key in keys]
+    selection = shapely.union_all([window for window in windows if extent.intersects(window)])
+    if selection.is_empty:
+        return []
+    path = Path(__file__).with_name("bc-lynn-vri.geojson")
+    payload = path.read_bytes()
+    if hashlib.sha256(payload).hexdigest() != BC_VRI["sha256"]:
+        raise ValueError(f"changed forest inventory source {path}")
+    stands = []
+    for feature in json.loads(payload)["features"]:
+        footprint = shapely.make_valid(shape(feature["geometry"]))
+        if not selection.intersects(footprint):
+            continue
+        profile = f"bc-vri-{feature['id']}"
+        geometry = shapely.to_wkb(footprint, byte_order=1)
+        digest = hashlib.sha256(geometry).hexdigest()
+        write_bytes(output / f"{profile}-{digest}.wkb", geometry)
+        stands.append({
+            "profile": profile, "bounds": list(footprint.bounds), "sha256": digest,
+            **feature["properties"],
+        })
+    return stands
 
 
 def chile_communities(cache, keys, fetch):
@@ -2469,6 +2505,9 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     }
     if rock_outcrops:
         manifest["rock_outcrops"] = rock_outcrops
+    if forest_stands := bc_forest_stands(output, keys):
+        manifest["forest_stands"] = forest_stands
+        manifest["sources"]["bc_forest_inventory"] = BC_VRI
     coastal_boulders, coastal_evidence = coastal_boulder_observations(keys)
     if coastal_boulders:
         manifest["coastal_boulders"] = coastal_boulders

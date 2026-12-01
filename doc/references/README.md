@@ -107,6 +107,18 @@ Code, surface assets and training datasets follow separate decisions.
   [WCVP](https://powo.science.kew.org/about-wcvp) ·
   [SoilGrids](https://docs.isric.org/globaldata/soilgrids/)
 
+- **Küstenwälder im pazifischen Nordwesten**. Das Forstinventar von British
+  Columbia erfasst die Artenmischung und Höhe kartierter Bestände. Bei älteren
+  Beständen sind die Artenanteile nach Grundfläche bemessen. Die USDA-Profile
+  beschreiben die hoch ansetzende Krone der Küstendouglasie, die schmale Krone
+  der Westamerikanischen Hemlocktanne und die flachen Zweigfächer des
+  Riesen-Lebensbaums.
+  [BC Vegetation Resources Inventory](https://open.canada.ca/data/en/dataset/2ebb35d8-c82f-4a17-9c96-612ac3532d55) ·
+  [Inventarmethode](https://www2.gov.bc.ca/assets/gov/farming-natural-resources-and-industry/forestry/stewardship/forest-analysis-inventory/forest-cover-inventories/photo-interpretation/standards/vri_photo_interpretation_procedures_version_38.pdf#page=93) ·
+  [Küstendouglasie](https://research.fs.usda.gov/feis/species-reviews/psemenm) ·
+  [Westamerikanische Hemlocktanne](https://research.fs.usda.gov/feis/species-reviews/tsuhet) ·
+  [Riesen-Lebensbaum](https://research.fs.usda.gov/feis/species-reviews/thupli)
+
 - **Mikrorelief offener Böden**. Abban et al. unterscheiden Bodenkörner und
   feine Aggregate von gröberen Schollen und dokumentieren die Höhenstreuung
   selbst auf einer eingeebneten Versuchsfläche. Die Größenordnungen stützen

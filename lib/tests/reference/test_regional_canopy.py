@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.vegetation.forest_inventory import COASTAL_CONIFERS
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.guinean_forest import GUINEAN_TREE
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR, redcedar_plan
@@ -14,6 +15,7 @@ from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
     broadleaf_crown,
     crown_batches,
+    crown_template,
     rooted_crowns,
 )
 from outshine.vegetation.woodland import (
@@ -43,6 +45,22 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_mature_coastal_conifers_preserve_open_crown_projection(self):
+        for species, recipe in COASTAL_CONIFERS.items():
+            plant = recipe.plan(1)
+            local = geometry(
+                plant, DISTANT_LEAF_STEP, has_stem=False, species=species
+            )[f"{species} foliage"]
+            regional, _ = crown_template(species, 1)
+            self.assertLessEqual(len(regional[1]), 120)
+            for heading in (0, 45, 90, 135):
+                for pitch in (0, 15, 90):
+                    with self.subTest(species=species, heading=heading, pitch=pitch):
+                        cover = projected_pixels(regional, heading, pitch)
+                        reference = projected_pixels(local, heading, pitch)
+                        self.assertGreater(cover, 0.70 * reference)
+                        self.assertLess(cover, 1.36 * reference)
+
     def test_redcedar_regional_crown_keeps_age_form_and_low_foliage(self):
         proportions = []
         for form in (0, 1):

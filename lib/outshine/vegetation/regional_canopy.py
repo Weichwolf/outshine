@@ -22,6 +22,7 @@ from outshine.vegetation.eucalypt import (
 from outshine.vegetation.eucalypt import (
     ROOT_SINK_M as EUCALYPT_ROOT_SINK_M,
 )
+from outshine.vegetation.forest_inventory import COASTAL_CONIFERS
 from outshine.vegetation.guinean_forest import (
     CROWN_WIDTHS_M as GUINEAN_WIDTHS_M,
 )
@@ -214,8 +215,44 @@ def open_pine_crown(sprays):
     return np.concatenate(vertices), np.concatenate(faces)
 
 
+def coastal_crown_sprays(sprays, fill):
+    # Fit crossed planes to nearby sprays. Whole crown hulls fill the open
+    # space between branch tiers, especially when seen from above.
+    sprays = sprays.reshape(-1, 8, 3)
+    centres = sprays.mean(axis=1)
+    azimuth = np.arctan2(centres[:, 1], centres[:, 0])
+    sectors, bands = 6, 10
+    column = (sectors * (azimuth + np.pi) / (2 * np.pi)).astype(int) % sectors
+    height = centres[:, 2]
+    row = np.minimum(bands - 1, (bands * (height - height.min()) / np.ptp(height)).astype(int))
+    labels = column + sectors * row
+    directions = np.concatenate((np.eye(3), -np.eye(3)))
+    triangles = np.array([[2, 1, 5], [2, 5, 4], [2, 0, 5], [2, 5, 3]])
+    vertices, faces = [], []
+    for label in np.unique(labels):
+        points = sprays[labels == label].reshape(-1, 3)
+        if len(points) < 16:
+            continue
+        origin = points.mean(axis=0)
+        _, axes = np.linalg.eigh(np.cov(points.T))
+        lo, hi = np.quantile((points - origin) @ axes, [0.03, 0.97], axis=0)
+        planes = ((lo + hi) / 2 + fill * directions * (hi - lo) / 2) @ axes.T
+        faces.append(triangles + 6 * len(vertices))
+        vertices.append(planes + origin)
+    return np.concatenate(vertices), np.concatenate(faces)
+
+
 @cache
 def crown_template(species, form):
+    if (coastal := COASTAL_CONIFERS.get(species)) is not None:
+        plant = coastal.plan(form)
+        sprays, _ = coastal.foliage_mesh(plant, 32)
+        axis = plant.wood.axis(())
+        stem = axis_mesh(axis.length, axis.bend, *plant.wood.radii(()), 4, 5)
+        rooted = lean_tree(plant.wood, stem["vertices"] @ axis.frame.T + axis.origin, oak=False)
+        sprays = lean_tree(plant.wood, sprays, oak=False)
+        crown = coastal_crown_sprays(sprays, coastal.CROWN_SPRAY_FILL)
+        return crown, (rooted, stem["faces"])
     if species in (BORNEO_TREE, GUINEAN_TREE, reticulata.SPECIES, nitida.SPECIES):
         plan = stand_plan(species, form)
         axis = plan.axis(())
@@ -258,6 +295,7 @@ def rooted_crowns(
     coihue=None,
     polylepis=None,
     boreal=None,
+    inventory=None,
 ):
     xy, marks = stand
     lo, hi = np.asarray(bounds).reshape(2, 2)
@@ -269,6 +307,9 @@ def rooted_crowns(
         else np.zeros(len(xy), dtype=bool)
     )
     scale = marks[:, 2]
+    surveyed = np.full(len(xy), "", dtype="<U24")
+    if inventory is not None and profile is None:
+        surveyed, scale = inventory.classify(xy, marks, True)
     distance = np.linalg.norm(xy, axis=1)
     canopy_height = np.where(cedars, REDCEDAR_HEIGHTS[1], CROWN_HEIGHT_M)
     tropical = (
@@ -324,6 +365,7 @@ def rooted_crowns(
     guineans, guinean_cohorts = guineans[keep], guinean_cohorts[keep]
     coihues, coihue_cohorts = coihues[keep], coihue_cohorts[keep]
     andean, forms = andean[keep], forms[keep]
+    surveyed = surveyed[keep]
     xy, marks, scale = xy[keep], marks[keep], scale[keep]
     height = ground_heights(forest, xy)
     keep = np.isfinite(height)
@@ -334,6 +376,7 @@ def rooted_crowns(
     guineans, guinean_cohorts = guineans[keep], guinean_cohorts[keep]
     coihues, coihue_cohorts = coihues[keep], coihue_cohorts[keep]
     andean, forms = andean[keep], forms[keep]
+    surveyed = surveyed[keep]
     xy, marks, scale, height = xy[keep], marks[keep], scale[keep], height[keep]
     bury = {
         REDWOOD_PROFILE: 0.12,
@@ -364,6 +407,12 @@ def rooted_crowns(
         pines &= ~(cedars | andean)
         conifers |= spruces
     conifers &= ~(pines | cedars | andean)
+    inventoried = surveyed != ""
+    for species in np.unique(surveyed[inventoried]):
+        yield (species, 1), placements[surveyed == species]
+    tropical &= ~inventoried
+    guineans &= ~inventoried
+    coihues &= ~inventoried
     for form in np.unique(tropical_forms[tropical]):
         yield (BORNEO_TREE, int(form)), placements[tropical & (tropical_forms == form)]
     for form in np.unique(guinean_cohorts[guineans]):
@@ -381,7 +430,7 @@ def rooted_crowns(
         (reticulata.SPECIES, andean),
     ):
         for form in (0, 1):
-            retained = selected & ~(tropical | guineans | coihues) & (forms == form)
+            retained = selected & ~(tropical | guineans | coihues | inventoried) & (forms == form)
             if species != reticulata.SPECIES:
                 retained &= ~andean
             if retained.any():
@@ -437,7 +486,7 @@ def crown_batches(sites):
             )
             continue
         crown, stem = crown_template(species, form)
-        if species in (reticulata.SPECIES, nitida.SPECIES, sylvestris.SPECIES):
+        if species in (*COASTAL_CONIFERS, reticulata.SPECIES, nitida.SPECIES, sylvestris.SPECIES):
             meshes = MeshBuffers({f"{species} foliage": crown, f"{species} bark": stem})
             if species == sylvestris.SPECIES:
                 meshes.surface_blends[sylvestris.BARK] = sylvestris.bark_transition(
