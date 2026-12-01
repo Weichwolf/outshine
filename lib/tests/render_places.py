@@ -9,7 +9,7 @@ from outshine.rendering.image import blender_run, gl_context, render_scene
 
 from .fixtures.vegetation.catalog import load_holdout_captures, load_sites, site_views
 from .fixtures.vienna.catalog import ROOT, available_views, load_catalog, selected_views
-from .fixtures.vienna.walk_reference import walk_keyframes
+from .fixtures.vienna.walk_reference import walk_keyframes, walk_samples
 from .fixtures.weather.catalog import load_sites as load_weather_sites
 from .fixtures.weather.catalog import site_views as weather_views
 
@@ -28,6 +28,16 @@ def vegetation_views(records, site_ids, catalog, atlas, *, walks):
                         (frame, config)
                         for frame in walk_keyframes(view, config, profile)
                     )
+
+
+def vegetation_walk_samples(site, catalog, atlas, indices):
+    for view, config in site_views(site, catalog):
+        profile = config["walks"][site["walk"]]
+        if view["id"] == profile["origin"]:
+            if atlas is not None:
+                config = config | {"vegetation_atlas": atlas}
+            return [(frame, config) for frame in walk_samples(view, config, profile, indices)]
+    raise ValueError(f"{site['id']}: missing pinned walk origin")
 
 
 def render_pairs(views, output, *, engine, blender, sky_dir, **options):
@@ -122,10 +132,17 @@ def main():
     parser.add_argument(
         "--vegetation-atlas", type=Path, help="directory containing the compiled atlas"
     )
-    parser.add_argument(
+    walk = parser.add_mutually_exclusive_group()
+    walk.add_argument(
         "--vegetation-walks",
         action="store_true",
         help="also render keyframes along each pinned vegetation walk",
+    )
+    walk.add_argument(
+        "--vegetation-walk-sample",
+        action="append",
+        type=int,
+        help="render only the selected zero-based stations of one pinned vegetation walk",
     )
     args = parser.parse_args()
     if args.paired and (args.linear or args.export_sky or args.display_linear):
@@ -135,6 +152,8 @@ def main():
         parser.error(
             "--vegetation-walks requires --vegetation-site or --vegetation-holdout"
         )
+    if args.vegetation_walk_sample is not None and not vegetation:
+        parser.error("--vegetation-walk-sample requires one vegetation site or holdout")
     atlas = str(args.vegetation_atlas.resolve()) if args.vegetation_atlas else None
     if args.weather_receipt and (not args.weather_site or len(args.weather_site) != 1):
         parser.error("--weather-receipt requires one --weather-site")
@@ -148,9 +167,20 @@ def main():
         ]
     elif vegetation:
         records = sites if args.vegetation_site else holdouts
-        views = vegetation_views(
-            records, vegetation, config, atlas, walks=args.vegetation_walks
-        )
+        if args.vegetation_walk_sample is not None:
+            unique_sites = tuple(dict.fromkeys(vegetation))
+            if len(unique_sites) != 1 or "walk" not in records[unique_sites[0]]:
+                parser.error("--vegetation-walk-sample requires one site with a pinned walk")
+            try:
+                views = vegetation_walk_samples(
+                    records[unique_sites[0]], config, atlas, args.vegetation_walk_sample
+                )
+            except ValueError as error:
+                parser.error(str(error))
+        else:
+            views = vegetation_views(
+                records, vegetation, config, atlas, walks=args.vegetation_walks
+            )
     else:
         views = [(view, config) for view in selected_views(config, args.place)]
     if args.weather_receipt:

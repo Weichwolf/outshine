@@ -293,6 +293,32 @@ class VegetationCorpusTest(unittest.TestCase):
             blender.assert_called_once()
             self.assertEqual(blender.call_args.args[1], [frames, str(output / "agx")])
 
+    def test_cli_replays_only_selected_walk_samples(self):
+        args = [
+            "render_places",
+            "--vegetation-site",
+            "ca-lynn-canyon-coastal-forest",
+            "--vegetation-walk-sample",
+            "4",
+            "--vegetation-walk-sample",
+            "5",
+            "--vegetation-atlas",
+            "/tmp/test-atlas",
+        ]
+        frames = [{"id": "Walk0004"}, {"id": "Walk0005"}]
+        with (
+            patch("sys.argv", args),
+            patch("lib.tests.render_places.walk_samples", return_value=frames) as samples,
+            patch("lib.tests.render_places.render_scene") as render,
+        ):
+            main()
+        samples.assert_called_once()
+        view, config, profile, indices = samples.call_args.args
+        self.assertEqual(view["id"], profile["origin"])
+        self.assertEqual(config["vegetation_atlas"], "/tmp/test-atlas")
+        self.assertEqual(indices, [4, 5])
+        self.assertEqual([call.args[0] for call in render.call_args_list], frames)
+
     def test_holdout_captures_pin_sources_and_reference_photos(self):
         view_counts = {
             "whc-8": 3,
