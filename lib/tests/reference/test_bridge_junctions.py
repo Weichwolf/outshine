@@ -5,7 +5,11 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.contracts import Mesh
-from outshine.terrain.ground_surface import cut_terrain, indexed_surface_elevations
+from outshine.terrain.ground_surface import (
+    cut_terrain,
+    indexed_surface_elevations,
+    terrain_triangles,
+)
 from outshine.terrain.lattice import lattice
 from outshine.transport.balanced_cantilever import PAINTED_STEEL, BalancedCantilever
 from outshine.transport.bridge_approaches import BridgeApproach, BridgeFeeder
@@ -17,10 +21,15 @@ from outshine.transport.bridges import (
     guard_segments,
     plan_water_crossings,
 )
+from outshine.transport.heights import _gradient_matrix, _gradient_weights
 from outshine.transport.rail_hardware import RailRecipe
 from outshine.transport.road_bridge_networks import fit_road_deck_landings
 from outshine.transport.road_bridges import BridgeGround
-from outshine.transport.road_landing_grades import landing_grade_candidates
+from outshine.transport.road_landing_grades import (
+    LandingGrade,
+    landing_grade_candidates,
+    smooth_landing_shoulders,
+)
 from outshine.transport.tram_rails import (
     RAIL_HEAD_RISE_M,
     RAIL_HEAD_SPACING_M,
@@ -72,6 +81,41 @@ def stepped_bridge_source():
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_landing_shoulders_round_the_cut_with_road_and_terrain_edges_fixed(self):
+        def ground(xy):
+            return 0.08 * xy[:, 0]
+
+        def cut(xy):
+            return ground(xy) + np.maximum(
+                0, 0.9 - 0.45 * np.maximum(abs(xy[:, 1]) - 2, 0)
+            )
+
+        vertices, quads = lattice(np.arange(-12, 13), np.arange(-12, 13), cut)
+        faces = terrain_triangles(quads)
+        xy = vertices[:, :2]
+        edges = np.flatnonzero((abs(xy) == 12).any(axis=1))
+        gradients = _gradient_matrix(faces, _gradient_weights(xy, faces), len(xy))[
+            :, : len(xy)
+        ]
+        grade = LandingGrade(
+            gradients, np.full(2 * len(faces), 0.55), edges, np.ones(len(xy))
+        )
+        original = Mesh(vertices, faces)
+        fitted = smooth_landing_shoulders(
+            original, ground, grade, [box(-12, -2, 12, 2)]
+        )
+        fixed = (abs(xy[:, 1]) <= 2) | (abs(xy) == 12).any(axis=1)
+        np.testing.assert_array_equal(original.vertices[fixed], fitted.vertices[fixed])
+        self.assertLessEqual(
+            np.max(abs(gradients @ fitted.vertices[:, 2])), 0.55 + 1e-7
+        )
+        across = (xy[:, 0] == 0) & (xy[:, 1] >= 2)
+        before, after = (m.vertices[across, 2] for m in (original, fitted))
+        self.assertLess(
+            np.linalg.norm(np.diff(after, n=2)),
+            0.8 * np.linalg.norm(np.diff(before, n=2)),
+        )
+
     def test_one_way_merge_grades_the_pavement_across_its_connected_arms(self):
         highway = {"class": "motorway", "oneway": 1, "surface": "paved"}
         ramp = highway | {"class": "minor"}

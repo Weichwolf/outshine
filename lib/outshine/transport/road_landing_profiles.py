@@ -1,15 +1,15 @@
 """Limit the change of road grade across a fitted bridge-to-ground join."""
 
-import clarabel
 import numpy as np
 import shapely
-from scipy.sparse import block_diag, csc_matrix, diags, hstack, triu, vstack
+from scipy.sparse import block_diag, csc_matrix, diags, hstack, vstack
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import triangle_weights
 
 from .bridge_passages import GRADE_CHANGE_PER_M
+from .heights import fit_height_adjustment
 from .road_bridges import APPROACH_SLOPE_SAMPLE_M
 from .road_grades import GRADE_BUDGET
 
@@ -113,34 +113,9 @@ def _limit_curvature(heights, curvature, grades, limits, cost, free):
         return None
     full = vstack((grades, curvature, -curvature), format="csc")
     limits = np.r_[limits, np.full(2 * len(initial), GRADE_CHANGE_PER_M)]
-    local = full[:, free].tocsr()
-    active = np.diff(local.indptr) > 0
-    residual = limits - full @ heights
-    if not active.any() or np.min(residual[~active], initial=0) < -GRADE_TOLERANCE:
-        return None
-    matrix = local[active].tocsc()
-    scale = 1 / np.maximum(abs(matrix).max(axis=1).toarray().ravel(), 1)
-    settings = clarabel.DefaultSettings()
-    settings.verbose = False
-    settings.max_threads = 1
-    settings.max_iter = GRADE_BUDGET.max_iterations
-    settings.time_limit = GRADE_BUDGET.time_limit_s
-    settings.tol_feas = 1e-9
-    settings.tol_gap_abs = 1e-8
-    result = clarabel.DefaultSolver(
-        triu(cost[free][:, free], format="csc"),
-        np.zeros(len(free)),
-        matrix.multiply(scale[:, None]).tocsc(),
-        residual[active] * scale,
-        [clarabel.NonnegativeConeT(matrix.shape[0])],
-        settings,
-    ).solve()
-    delta = np.asarray(result.x)
-    if delta.shape != free.shape or not np.isfinite(delta).all():
-        return None
-    fitted = heights.copy()
-    fitted[free] += delta
-    return fitted if np.max(full @ fitted - limits) <= GRADE_TOLERANCE else None
+    return fit_height_adjustment(
+        heights, full, limits, cost, free, np.zeros(len(free)), GRADE_BUDGET
+    )
 
 
 def _stable_contact(terrain, index, fitted, links):

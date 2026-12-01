@@ -85,6 +85,59 @@ def _gradient_matrix(faces, coefficients, count):
     )
 
 
+def surface_bends(xy, faces, centres, coefficients, *, weight=1.0):
+    edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    order = np.lexsort(edges.T[::-1])
+    edges = edges[order]
+    shared = np.flatnonzero(np.all(edges[1:] == edges[:-1], axis=1))
+    first, second = order[shared] // 3, order[shared + 1] // 3
+    edge = xy[edges[shared, 1]] - xy[edges[shared, 0]]
+    lengths = np.linalg.norm(edge, axis=1)
+    normal = edge[:, ::-1] * [-1, 1] / lengths[:, None]
+    gradient = _gradient_matrix(faces, coefficients, len(xy))[:, : len(xy)].tocsr()
+    delta = (gradient[2 * first] - gradient[2 * second]).multiply(normal[:, :1])
+    delta += (gradient[2 * first + 1] - gradient[2 * second + 1]).multiply(
+        normal[:, 1:]
+    )
+    dual = np.maximum(0.25, np.linalg.norm(centres[first] - centres[second], axis=1))
+    return delta.multiply(np.sqrt(weight * lengths / dual)[:, None]).tocsc()
+
+
+def fit_height_adjustment(heights, constraints, limits, cost, free, linear, budget):
+    import clarabel
+    from scipy import sparse
+
+    tolerance = 1e-7
+    local = constraints[:, free].tocsr()
+    active = np.diff(local.indptr) > 0
+    residual = limits - constraints @ heights
+    if not active.any() or np.min(residual[~active], initial=0) < -tolerance:
+        return None
+    matrix = local[active].tocsc()
+    scale = 1 / np.maximum(abs(matrix).max(axis=1).toarray().ravel(), 1)
+    settings = clarabel.DefaultSettings()
+    settings.verbose = False
+    settings.max_threads = 1
+    settings.max_iter = budget.max_iterations
+    settings.time_limit = budget.time_limit_s
+    settings.tol_feas = 1e-9
+    settings.tol_gap_abs = 1e-8
+    result = clarabel.DefaultSolver(
+        sparse.triu(cost[free][:, free], format="csc"),
+        linear,
+        matrix.multiply(scale[:, None]).tocsc(),
+        residual[active] * scale,
+        [clarabel.NonnegativeConeT(matrix.shape[0])],
+        settings,
+    ).solve()
+    delta = np.asarray(result.x)
+    if delta.shape != free.shape or not np.isfinite(delta).all():
+        return None
+    fitted = heights.copy()
+    fitted[free] += delta
+    return fitted if np.max(constraints @ fitted - limits) <= tolerance else None
+
+
 def _conic_fit(
     xy, faces, target, frames, seconds, iterations, pins, ranges, ceiling, area_weighted
 ):
