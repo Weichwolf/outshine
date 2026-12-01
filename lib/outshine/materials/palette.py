@@ -575,6 +575,7 @@ LANDSCAPE_BLEND = {
     **{ROCKY_TRAIL_SURFACES[name]: (1, 0) for name in TRAIL_BLEND_TARGETS},
     **dict.fromkeys(SCREE_BLENDS, (-1, 1)),
 }
+LANDSCAPE_SUBSTRATES = frozenset((PALE_GRAVEL,))
 DIFFUSE_TRANSMISSION = {
     cupressoides.FOLIAGE: 0.17,
     umbratile.LAMINA: 0.42,

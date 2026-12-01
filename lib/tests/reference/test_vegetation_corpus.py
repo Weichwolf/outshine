@@ -14,6 +14,7 @@ from PIL import Image
 from lib.tests.fixtures.vegetation.aerial_metrics import (
     compare_images,
     corridor_agreement,
+    offroad_appearance,
     offroad_dark_patches,
     wavelength_power,
 )
@@ -200,6 +201,23 @@ class VegetationCorpusTest(unittest.TestCase):
         self.assertAlmostEqual(
             report["sample_area_m2"] * report["fractions"]["0.23"][1], 4.0
         )
+
+    def test_offroad_contrast_excludes_the_road_from_each_blur_scale(self):
+        plain = np.zeros((140, 180, 3))
+        plain[..., 0] = 70
+        road = plain.copy()
+        road[67:73, :, 0] = 19
+        corridor = {"bearing_deg": 90, "offroad_distance_m": [10, 28]}
+        report = offroad_appearance(
+            plain, road, np.array([90, 70]), np.full(2, 0.5), corridor
+        )
+        np.testing.assert_allclose(report["lightness_band_stddev"], 0, atol=1e-10)
+        self.assertEqual(*report["lab_p10_p50_p90"])
+        road[35:39, 66:70, 0] = 45
+        planted = offroad_appearance(
+            plain, road, np.array([90, 70]), np.full(2, 0.5), corridor
+        )
+        self.assertGreater(planted["lightness_band_stddev"][1][0], 0.1)
 
     def test_atlas_pins_cover_every_development_window(self):
         path = DEVELOPMENT.with_name("atlas-development-pins.json")

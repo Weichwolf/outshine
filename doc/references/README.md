@@ -493,6 +493,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [NSW-Straßenaudit](https://www2.environment.nsw.gov.au/sites/default/files/mungo-conservation-management-cultural-tourism-plan-appendix-G-030134.pdf#page=3) ·
   [Walls Road, 2025](https://commons.wikimedia.org/wiki/File:Walls_Road_(Lake_Mungo_Scenic_Drive)_@_Mungo_National_Park_2025-02-16_11-41-09.jpg)
 
+- **Salzton im trockenen Mungobecken**. Der Managementplan beschreibt ein
+  Mosaik grauer und roter Tone in den ehemaligen Seebecken. Outshine
+  verwendet die trocken belegte Wasserfläche für die Ausdehnung des
+  Tonbodens und die kartierte Salzstrauchgesellschaft als regionalen
+  Hinweis. Die Farbvariation folgt prozeduralen Flecken. Am Straßenrand
+  liegt sie unter dem bereits modellierten Kies und seiner Streuung.
+  [Managementplan, Playas and Basins](https://visitmungo.com.au/downloads/Mungomgmtplan.pdf#page=17) ·
+  [Willandra Lakes, australisches Umweltministerium](https://www.dcceew.gov.au/parks-heritage/heritage/places/world/willandra)
+
 - **Niedrige Salzsträucher am Lake Mungo**. Westbrooke und Miller
   unterscheiden Bluebush- und Bladder-Saltbush-Bestände von einjährigem
   Salzkraut auf offenen Tonflächen. Outshine nutzt die NSW-Vegetationskarte
