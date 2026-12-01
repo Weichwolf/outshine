@@ -19,6 +19,7 @@ from outshine.terrain.ground_surface import (
     partition_ground,
     partition_triangles,
     path_material,
+    path_width,
     route_area,
 )
 from outshine.terrain.lattice import terrain_height
@@ -158,7 +159,7 @@ def junction_pavement(features, crossings, junctions, joined_spans, roads):
     carried = {}
     for geom, tags in features:
         kind = route_class(tags)
-        width = ROAD_WIDTH.get(kind)
+        width = path_width(tags) if kind == "path" else ROAD_WIDTH.get(kind)
         if (
             width is None
             or tags.get("brunnel") != "bridge"
@@ -285,7 +286,9 @@ def bridge_routes(features):
             if line.is_empty:
                 continue
             if tags.get("brunnel") == "bridge":
-                width = ROAD_WIDTH.get(kind)
+                width = (
+                    path_width(tags) if mode == "pedestrian" else ROAD_WIDTH.get(kind)
+                )
                 level = tags.get("layer", 1)
                 if mode == "road":
                     road_fragments[level, kind].add(shapely.normalize(line))

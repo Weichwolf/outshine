@@ -15,6 +15,7 @@ from outshine.terrain.ground_surface import (
     at_grade_routes,
     clip_route_areas,
     path_material,
+    path_width,
     polygons,
     route_area,
 )
@@ -592,14 +593,14 @@ def mapped_bridge_outlines(pieces, extent):
 
 def _sidewalk_surfaces(footprint, span, pavement, walks, landings):
     groups = defaultdict(list)
-    for line, material in walks:
+    for line, material, width in walks:
         if not all(end in landings for end in (line.coords[0], line.coords[-1])):
             continue
         carried = line.intersection(footprint)
         if carried.length <= span.length / 2 or carried.intersection(pavement).length:
             continue
         merged = route_with_banks(line, landings)
-        groups[material].append(route_area(merged, ROAD_WIDTH["path"]))
+        groups[material].append(route_area(merged, width))
     sides = footprint.difference(pavement)
     return tuple(
         (material, clip_route_areas(areas, sides))
@@ -719,7 +720,7 @@ def plan_water_crossings(
             if kind in ROAD_WIDTH and kind != "path":
                 lanes[level].extend((line, prop) for line in shapely.get_parts(geom))
             elif kind == "path" and prop.get("subclass") == "cycleway":
-                cycleways[level].append(geom)
+                cycleways[level].append((geom, path_width(prop)))
             elif (
                 kind == "path"
                 and prop.get("subclass") in {"footway", "path", "pedestrian"}
@@ -728,7 +729,8 @@ def plan_water_crossings(
                 and not prop.get("indoor")
             ):
                 sidewalks[level].extend(
-                    (line, path_material(prop)) for line in shapely.get_parts(geom)
+                    (line, path_material(prop), path_width(prop))
+                    for line in shapely.get_parts(geom)
                 )
     approach_roads = ApproachRoads(features)
     paint_layers = {
@@ -800,8 +802,8 @@ def plan_water_crossings(
                 *pedestrian[level],
                 *(area for area in pedestrian[None] if matching.covers(area)),
                 *(
-                    route_area(line, ROAD_WIDTH["path"])
-                    for line in cycleways[level]
+                    route_area(line, width)
+                    for line, width in cycleways[level]
                     if line.intersects(footprint)
                 ),
             ]
@@ -880,8 +882,8 @@ def plan_water_crossings(
                 [
                     walks,
                     *(
-                        route_area(line, ROAD_WIDTH["path"])
-                        for line, _ in sidewalks[level]
+                        route_area(line, width)
+                        for line, _, width in sidewalks[level]
                         if line.intersects(footprint)
                     ),
                 ]
@@ -928,7 +930,7 @@ def plan_water_crossings(
             linked_features = merge_bridge_context(features, context)
             bank_paths = bridge_routes(linked_features)[0]["pedestrian"]
             side_paths = [
-                (line, path_material(tags))
+                (line, path_material(tags), path_width(tags))
                 for _, shape, tags in linked_features
                 if route_class(tags) == "path"
                 and tags.get("brunnel") == "bridge"

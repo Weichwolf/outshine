@@ -70,19 +70,27 @@ def mapped_lane_count(props):
     return int(value) if value.isdecimal() else 0
 
 
+def _mapped_width(props):
+    value = props.get("width")
+    if value is None:
+        return None
+    try:
+        width = float(str(value).strip().removesuffix(" m"))
+    except ValueError:
+        return None
+    return width if isfinite(width) and width > 0 else None
+
+
+def path_width(props):
+    return _mapped_width(props) or ROAD_WIDTH["path"]
+
+
 def mapped_carriageway_width(props):
     kind = route_class(props)
     if kind == "path" or kind not in ROAD_WIDTH:
         return None
-    mapped = props.get("width")
-    if mapped is not None:
-        try:
-            width = float(str(mapped).strip().removesuffix(" m"))
-        except ValueError:
-            pass
-        else:
-            if isfinite(width) and width > 0:
-                return width
+    if (width := _mapped_width(props)) is not None:
+        return width
     count = mapped_lane_count(props)
     if not count or kind not in {"primary", "secondary", "tertiary", "minor"}:
         return None
@@ -118,10 +126,13 @@ def at_grade_width(props):
         and (not structure or structure == "ford")
         and props.get("layer", 0) == 0
     ):
+        kind = route_class(props)
+        if kind == "path":
+            return path_width(props)
         return (
             mapped_carriageway_width(props)
             or marked_ground_carriageway_width(props)
-            or ROAD_WIDTH.get(route_class(props))
+            or ROAD_WIDTH.get(kind)
         )
     return None
 

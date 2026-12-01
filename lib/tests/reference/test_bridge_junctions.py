@@ -1747,7 +1747,12 @@ class BridgeJunctionTest(unittest.TestCase):
             self.assertAlmostEqual(unchanged, 1.0)
 
     def test_connected_footbridge_without_outline_has_its_own_deck(self):
-        tags = {"class": "path", "subclass": "footway", "surface": "cobblestone"}
+        tags = {
+            "class": "path",
+            "subclass": "footway",
+            "surface": "cobblestone",
+            "width": "1.2",
+        }
         route = LineString([(-16, 0), (16, 0)])
         water = box(-16.4, -50, 16.4, 50)
         height = lambda xy: 2 - 0.3 * np.maximum(14 - abs(xy[:, 0]), 0)
@@ -1772,6 +1777,8 @@ class BridgeJunctionTest(unittest.TestCase):
         meshes = assemble(source, 50)
         for x in (-17.01, -16.55, -15.99, 0, 15.99, 16.55, 17.01):
             self.assertAlmostEqual(support_height(meshes["paving"], (x, 0)).max(), 2)
+            self.assertAlmostEqual(support_height(meshes["paving"], (x, 0.55)).max(), 2)
+            self.assertEqual(len(support_height(meshes["paving"], (x, 0.8))), 0)
         self.assertAlmostEqual(support_height(meshes["bridge deck"], (0, 0)).max(), 1.2)
 
     def test_road_axis_spans_offset_shore_with_paved_contacts_and_clearance(self):
@@ -1906,7 +1913,11 @@ class BridgeJunctionTest(unittest.TestCase):
             ],
         )
         footway = {"class": "path", "subclass": "footway"}
-        routes = [(0, 20, {"class": "primary"}), (-5, 21, footway), (5, 21, footway)]
+        routes = [
+            (0, 20, {"class": "primary"}),
+            (-5, 21, footway | {"width": "2.4 m"}),
+            (5, 21, footway | {"width": "1.0"}),
+        ]
         routes.append((6.3, 21, footway | {"foot": "private"}))
         for offset, mouth, tags in routes:
             for start, end, extra in (
@@ -1924,10 +1935,13 @@ class BridgeJunctionTest(unittest.TestCase):
         model = assemble(source, 42, water_plan=[WaterBody(water, 0.0)])
         x = np.linspace(-22.8, 22.8, 191)
         sidewalk = indexed_surface_elevations(model["sidewalk"])
-        for side in (-5, 5):
-            xy = np.stack(np.meshgrid(x, [side - 0.7, side, side + 0.7]), axis=-1)
+        for side, lateral in ((-5, 1.1), (5, 0.4)):
+            xy = np.stack(
+                np.meshgrid(x, [side - lateral, side, side + lateral]), axis=-1
+            )
             heights = sidewalk(xy.reshape(-1, 2)).reshape(3, -1)
             np.testing.assert_allclose(heights, 2.0, atol=1e-6)
+        self.assertFalse(np.isfinite(sidewalk(np.c_[x, np.full(len(x), 4.25)])).any())
         self.assertFalse(np.isfinite(sidewalk([[0, 0], [0, 6.3]])).any())
         road = indexed_surface_elevations(model["road"])
         np.testing.assert_allclose(road(np.c_[x, np.zeros(len(x))]), 2.0, atol=1e-6)

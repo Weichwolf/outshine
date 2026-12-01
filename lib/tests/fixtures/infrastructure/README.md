@@ -339,8 +339,11 @@ the upper layer for this check so a rounded seam coordinate cannot return
 the road below. The 32.83 m transverse edge reserves 15.46 m for the two
 joined carriageways and their guard clearances. Guard mesh was found at all
 666 sampled positions on the remaining edge spans and at none of 580
-sampled positions inside the road ports. Hillside footway materials need
-separate review.
+sampled positions inside the road ports. Four driving views replayed the
+normal sidewalk edge blend. The pale hillside bands still trace to mapped
+footways. The pinned at-grade footways carry neither `surface` nor `width`;
+one group has `access=no`. Their concrete-like render and 1.8 m width are
+provisional defaults. Field surface and width remain unverified.
 Carry the edge lines and lane-divider dash phase onto each compatible
 receiving way. Project the markings onto the emitted pavement.
 [Lower road outside the approach](https://www.openstreetmap.org/way/226854604/history/24) ·
