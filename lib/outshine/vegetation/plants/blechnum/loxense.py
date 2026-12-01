@@ -5,10 +5,10 @@ from functools import cache
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.blade_surface import Blade
 from outshine.vegetation.curve_frame import arc_frame
-from outshine.world.mesh import Meshes
 
 TAXON_ID = "outshine:taxon:wcvp:3176058"
 STOCK = "Blechnum loxense scaly stock"
@@ -97,7 +97,7 @@ def rootstock(meshes, height, variant, detailed):
 @cache
 def crown(variant, detailed):
     rng = np.random.default_rng(0xB1E5 + variant)
-    meshes = Meshes()
+    meshes = MeshBuffers()
     crown_height = 0.065 + 0.022 * variant
     rootstock(meshes, crown_height, variant, detailed)
     for frond in range(6 + variant):

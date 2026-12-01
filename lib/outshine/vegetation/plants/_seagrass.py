@@ -2,12 +2,12 @@
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation import Blade
-from outshine.world.mesh import Meshes
 
 
 def seagrass_shoot(form, rng, *, length, width, segments):
-    plant = Meshes()
+    plant = MeshBuffers()
     phase = rng.uniform(0, 2 * np.pi)
     for index in range(rng.integers(3, 6)):
         azimuth = phase + 2.4 * index + rng.uniform(-0.35, 0.35)

@@ -3,8 +3,8 @@ import unittest
 import numpy as np
 import shapely
 from outshine.architecture.buildings.facade import FacadeView, draw_facade
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.wall_ground import WallGround
-from outshine.world.mesh import Meshes
 
 
 class WallGroundTest(unittest.TestCase):
@@ -20,7 +20,7 @@ class WallGroundTest(unittest.TestCase):
         self.assertTrue(buried.covers(shapely.Point(4.5, 2.3)))
         self.assertFalse(buried.intersects(shapely.box(4, 3.3, 5, 6.0)))
 
-        mesh = Meshes()
+        mesh = MeshBuffers()
         draw_facade(
             mesh,
             a,

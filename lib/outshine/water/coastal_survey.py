@@ -8,9 +8,9 @@ import shapely
 from scipy.ndimage import distance_transform_edt, map_coordinates
 from shapely.geometry import shape
 
-from outshine.places.raster import pinned_raster_window as survey_window
-from outshine.places.sources import lzma2_file_range, pinned_snapshot
-from outshine.terrain.ground_surface import polygons
+from outshine.geometry.polygons import polygons
+from outshine.sources.raster import pinned_raster_window as survey_window
+from outshine.sources.tiles import lzma2_file_range, pinned_snapshot
 from outshine.water.shore_grade import smoothstep
 
 # Representative cover within the survey's continuous and patchy classes.

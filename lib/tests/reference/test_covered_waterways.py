@@ -19,11 +19,13 @@ from outshine.architecture.transport.road_bridge_networks import (
 )
 from outshine.architecture.transport.waterway_shore import draw_bank
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.channel_bank import CHANNEL_BANK, MOISTURE_HEIGHT_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.optics import BED_MATERIAL
-from outshine.world.mesh import Meshes, assemble
-from outshine.world.scene import ReferenceScene, support_height
+from outshine.world.mesh import assemble
+from outshine.world.scene import SceneView
+from outshine.world.view import support_height
 from shapely.geometry import LineString
 
 
@@ -48,7 +50,7 @@ class CoveredWaterwayTest(unittest.TestCase):
         toe = np.array([[0, 0, -1], [4, 0, -1]], dtype=float)
         crest = np.array([[0, 0, 0], [4, 2, 0]], dtype=float)
         ground = SimpleNamespace(heights=lambda xy: np.zeros(len(xy)))
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_bank(meshes, [(toe, crest)], reverse=False, ground=ground, depth=0.12)
         vertices, faces = map(np.asarray, meshes["ground"])
         triangles = vertices[faces]
@@ -64,7 +66,7 @@ class CoveredWaterwayTest(unittest.TestCase):
         baseline = crossing(before, after)
         world = crossing(before, stream((-3, 0), (3, 0), brunnel="tunnel", id=7), after)
 
-        (waterway,) = world.covered_waterways
+        (waterway,) = world.architecture.covered_waterways
         self.assertEqual([barrel.source_id for barrel in waterway.barrels], [7])
         self.assertTrue(waterway.wet)
         centre = waterway.bed.mean(axis=1)
@@ -89,14 +91,18 @@ class CoveredWaterwayTest(unittest.TestCase):
         bore = stream((-3, 0), (3, 0), brunnel="tunnel", id=7)
         ambiguous = stream((-18, 1), (-3, 0))
         after = stream((3, 0), (19, 0))
-        self.assertEqual(crossing(before, bore).covered_waterways, ())
-        self.assertEqual(crossing(before, ambiguous, bore, after).covered_waterways, ())
+        self.assertEqual(crossing(before, bore).architecture.covered_waterways, ())
+        self.assertEqual(
+            crossing(before, ambiguous, bore, after).architecture.covered_waterways, ()
+        )
 
     def test_skips_an_open_reach_wholly_inside_the_carriageway(self):
         before = stream((-1, 0), (0, 0))
         bore = stream((0, 0), (3, 0), brunnel="tunnel", id=7)
         after = stream((3, 0), (19, 0))
-        self.assertEqual(crossing(before, bore, after).covered_waterways, ())
+        self.assertEqual(
+            crossing(before, bore, after).architecture.covered_waterways, ()
+        )
 
     def test_steep_chute_preserves_clearance_inclined_with_the_hillside(self):
         before = stream((-18, 0), (-3, 0))
@@ -104,7 +110,7 @@ class CoveredWaterwayTest(unittest.TestCase):
         after = stream((3, 0), (19, 0))
         world = crossing(before, bore, after, grade=0.7)
 
-        (waterway,) = world.covered_waterways
+        (waterway,) = world.architecture.covered_waterways
         (barrel,) = waterway.barrels
         inlet, outlet = waterway.bed[[barrel.first, barrel.last]].mean(axis=1)
         np.testing.assert_allclose(inlet[2] - outlet[2], 0.7 * (outlet[0] - inlet[0]))
@@ -123,7 +129,7 @@ class CoveredWaterwayTest(unittest.TestCase):
         )
 
         self.assertEqual(
-            crossing(before, bore, after, grade=-0.7).covered_waterways, ()
+            crossing(before, bore, after, grade=-0.7).architecture.covered_waterways, ()
         )
 
     def test_neighboring_road_crossings_share_one_downhill_open_reach(self):
@@ -135,7 +141,7 @@ class CoveredWaterwayTest(unittest.TestCase):
             stream((13, 0), (19, 0)),
         ]
         world = crossing(*reversed(streams), roads=(0, 10))
-        (waterway,) = world.covered_waterways
+        (waterway,) = world.architecture.covered_waterways
         upper, lower = waterway.barrels
         self.assertEqual([upper.source_id, lower.source_id], [7, 8])
         centre = waterway.bed[upper.last : lower.first + 1].mean(axis=1)
@@ -163,12 +169,12 @@ class CoveredWaterwayTest(unittest.TestCase):
         world = crossing(*reversed(streams), grade=0.2)
         (junction,) = (
             item
-            for item in world.covered_waterways
+            for item in world.architecture.covered_waterways
             if isinstance(item, CoveredJunction)
         )
         paths = [
             item
-            for item in world.covered_waterways
+            for item in world.architecture.covered_waterways
             if isinstance(item, CoveredWaterway)
         ]
         stems = [path for path in paths if path.barrels]
@@ -224,10 +230,10 @@ class CoveredWaterwayTest(unittest.TestCase):
         self.assertNotIn(CHANNEL_BANK, dry)
         self.assertNotIn("water", dry)
         points = np.asarray(wet[CHANNEL_BANK][0])
-        moisture = ReferenceScene.ground_blend(
+        moisture = SceneView.ground_blend(
             SimpleNamespace(local=wet), CHANNEL_BANK, points
         )
-        invert = wet.covered_waterways[0].bed.mean(axis=1)
+        invert = wet.architecture.covered_waterways[0].bed.mean(axis=1)
         level = np.interp(points[:, 0], invert[:, 0], invert[:, 2]) + WATER_DEPTH_M
         np.testing.assert_allclose(
             moisture,
@@ -271,7 +277,7 @@ class CoveredWaterwayTest(unittest.TestCase):
 
         baseline = crossing(before, after, route=trail, height=terrain)
         world = crossing(before, bore, after, route=trail, height=terrain)
-        (waterway,) = world.covered_waterways
+        (waterway,) = world.architecture.covered_waterways
         self.assertEqual([barrel.source_id for barrel in waterway.barrels], [7])
         old_height = indexed_surface_elevations(baseline["unpaved path"])
         new_height = indexed_surface_elevations(world["unpaved path"])

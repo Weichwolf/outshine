@@ -5,8 +5,8 @@ from functools import cache
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.plants._pinnate_palm import pinnate_frond, stipe_mesh
-from outshine.world.mesh import Meshes
 
 TAXON_ID = "outshine:taxon:wcvp:37270"
 PROFILE = "quindio-wax-palm-1"
@@ -33,7 +33,7 @@ def wax_palm(variant, detailed):
     petiole = rng.uniform(0.48, 0.79, count)
     pinnae = rng.integers(84, 115, count)
     reaches = rng.uniform(0.89, 1.45, count)
-    meshes = Meshes()
+    meshes = MeshBuffers()
     stem = stipe_mesh(
         meshes,
         height,

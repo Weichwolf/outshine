@@ -9,7 +9,7 @@ from outshine.architecture.buildings.building_envelope import (
     exposed_wall,
 )
 from outshine.architecture.buildings.facade import FacadeView, draw_facade
-from outshine.world.mesh import Meshes
+from outshine.geometry.mesh_buffers import MeshBuffers
 from shapely.geometry import box
 
 
@@ -43,7 +43,7 @@ class BuildingEnvelopeTest(unittest.TestCase):
         near = FacadeView((6, -8))
         block = BuildingVolume(box(1.9, -2, 2.2, 1), 0, 2.2)
         uncovered = exposed_wall(a, b, 0, 6.4, [(block, False)])
-        whole, clipped = Meshes(), Meshes()
+        whole, clipped = MeshBuffers(), MeshBuffers()
         draw_facade(whole, a, b, 0, 6.4, near, grounded=False, bays=True)
         draw_facade(
             clipped, a, b, 0, 6.4, near, grounded=False, bays=True, exposed=uncovered

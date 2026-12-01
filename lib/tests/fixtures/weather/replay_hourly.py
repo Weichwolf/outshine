@@ -77,6 +77,7 @@ def main():
     backends = list(dict.fromkeys(args.backend or ("glsl", "blender")))
     suffix = ".npy" if args.linear else ".png"
     from outshine.rendering.glsl import export_sky
+    from outshine.world.scene import prepare_view
 
     for name in selection:
         sequence = sequences[name]
@@ -100,7 +101,7 @@ def main():
                 with TemporaryDirectory(dir=sky_dir, prefix=".sky-") as staging:
                     staged = Path(staging)
                     with gl_context() as ctx:
-                        export_sky(ctx, view, view_config, staged)
+                        export_sky(ctx, prepare_view(view, view_config), view, staged)
                     environment_path(staged, view).replace(archive)
             for backend in backends:
                 render_scene(

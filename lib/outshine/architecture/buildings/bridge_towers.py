@@ -9,11 +9,12 @@ import shapely
 from outshine.architecture.buildings.building_envelope import BuildingVolume
 from outshine.architecture.buildings.building_foundations import building_foundations
 from outshine.architecture.buildings.structures import suppressed
-from outshine.terrain.ground_surface import polygons, route_area
 from outshine.architecture.transport.bridge_truss import steel_member
 from outshine.architecture.transport.bridges import ROAD_GUARD_SHOULDER_M, slab
 from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.viaducts import carried_clearance
+from outshine.geometry.polygons import polygons
+from outshine.terrain.ground_surface import route_area
 
 MINIMUM_LEG_WIDTH_M = 1.5
 

@@ -12,6 +12,11 @@ def lattice(x, y, z):
     return np.column_stack((xy, elevation)), first[:, None] + [0, 1, len(x) + 1, len(x)]
 
 
+def terrain_grid(source, radius):
+    axis = np.linspace(-radius, radius, 65)
+    return lattice(axis, axis, source.height)
+
+
 def axes(vertices):
     size = np.searchsorted(vertices[:, 1], vertices[0, 1], side="right")
     return vertices[:size, 0], vertices[::size, 1]
@@ -79,3 +84,18 @@ def boundary_stations(vertices, radius):
                 fraction = (edge - cells[i]) / (cells[i + 1] - cells[i])
                 result.append(cross[:-1] + fraction * np.diff(cross))
     return np.unique(np.concatenate(xx)), np.unique(np.concatenate(yy))
+
+
+def overlap_indices(wider, local):
+    east, north = axes(wider)
+    x, y = axes(local)
+    column = np.searchsorted(east, x)
+    row = np.searchsorted(north, y)
+    if (
+        column[-1] >= len(east)
+        or row[-1] >= len(north)
+        or not np.array_equal(east[column], x)
+        or not np.array_equal(north[row], y)
+    ):
+        return None
+    return (row[:, None] * len(east) + column).ravel()

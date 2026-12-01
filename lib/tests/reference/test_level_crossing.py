@@ -8,7 +8,7 @@ from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, grid_point
 from outshine.world.mesh import assemble
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 
 from lib.tests.reference.test_route_graph import WEST, layer, way
 

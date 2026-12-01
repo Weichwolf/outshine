@@ -18,7 +18,7 @@ class WaterReflectionTests(TestCase):
             eye=np.array([0.0, 0.0, 4.0]),
             look=np.array([0.0, 12 / 13, -5 / 13]),
             focal=707.0,
-            source=None,
+            frame=None,
             water_plan=[
                 flat_water(box(-30, 2, 0, 30), 1.0),
                 flat_water(box(0, 2, 30, 30), -1.0),
@@ -43,7 +43,7 @@ class WaterReflectionTests(TestCase):
             eye=np.array([0.0, 0.0, 4.0]),
             look=np.array([0.0, 12 / 13, -5 / 13]),
             focal=707.0,
-            source=None,
+            frame=None,
             water_plan=[body],
         )
         (plane,) = reflection_planes(camera)

@@ -3,7 +3,7 @@
 import numpy as np
 import shapely
 
-from outshine.places.sources import tile_geography
+from outshine.sources.tiles import tile_geography
 from outshine.vegetation.ground_cover import GroundCoverPlan
 
 

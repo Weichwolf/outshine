@@ -5,12 +5,12 @@ from functools import cache, lru_cache
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.plants._pinnate_palm import (
     STIPE_BURIAL_M,
     pinnate_frond,
     stipe_mesh,
 )
-from outshine.world.mesh import Meshes
 
 TAXON_ID = "outshine:taxon:wcvp:100448"
 PROFILE = "kentia-palm-1"
@@ -33,7 +33,7 @@ def kentia_crown(variant, detailed):
     petioles = rng.uniform(0.59, 0.88, count)
     pairs = rng.integers(36, 53, count)
     reaches = rng.uniform(0.73, 0.96, count)
-    meshes = Meshes()
+    meshes = MeshBuffers()
     for index, heading in enumerate(headings):
         pinnate_frond(
             meshes,
@@ -71,7 +71,7 @@ def kentia_palm(variant, detailed, height_m, canopy_ns_m, dbh_m, angle):
     rng = np.random.default_rng([0xE17A, variant])
     lean = rng.uniform(-0.037, 0.037, 2) * stipe_height
     wave = rng.uniform(-0.018, 0.018, 2) * stipe_height
-    meshes = Meshes()
+    meshes = MeshBuffers()
     crown_root = stipe_mesh(
         meshes,
         stipe_height,

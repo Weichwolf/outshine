@@ -4,12 +4,10 @@ import json
 
 import numpy as np
 import shapely
-from affine import Affine
-from rasterio.features import rasterize
 from scipy.ndimage import gaussian_filter, map_coordinates
 from shapely.geometry import shape
 
-from outshine.places.sources import pinned_snapshot
+from outshine.sources.tiles import pinned_snapshot
 from outshine.vegetation.plant_sites import patch_density
 from outshine.water.coastal_survey import raster_coordinates
 from outshine.water.shore_grade import smoothstep
@@ -55,6 +53,8 @@ def canonical_habitat_geojson(payload):
 
 
 def raster_classes(rows, names, bounds, transform, size):
+    from rasterio.features import rasterize
+
     by_name = {name: index for index, name in enumerate(names, 1)}
     shapes = []
     for name, geometry in rows:
@@ -70,6 +70,8 @@ def raster_classes(rows, names, bounds, transform, size):
 
 class MappedLagoon:
     def __init__(self, recipe, cache):
+        from affine import Affine
+
         limits = np.asarray(recipe["bounds_lon_lat"], dtype=float).reshape(2, 2)
         lo, hi = limits
         if not np.all((hi > lo) & (hi - lo <= 0.05)) or np.any(abs(limits) > [180, 90]):

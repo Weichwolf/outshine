@@ -86,7 +86,7 @@ class CelestialTest(unittest.TestCase):
         world = SimpleNamespace(
             celestial=sky,
             eye=(0, 0, 2),
-            source=SimpleNamespace(datum=1220),
+            frame=SimpleNamespace(datum=1220),
             aerosol_extinction=0.04,
         )
         full = replace(sky, lunar_illuminated_fraction=1.0)

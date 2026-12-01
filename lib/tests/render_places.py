@@ -154,10 +154,11 @@ def main():
         return
     if args.export_sky:
         from outshine.rendering.glsl import export_sky
+        from outshine.world.scene import prepare_view
 
         with gl_context() as ctx:
             for view, view_config in views:
-                export_sky(ctx, view, view_config, output)
+                export_sky(ctx, prepare_view(view, view_config), view, output)
         return
     suffix = ".npy" if args.linear else ".png"
     for view, view_config in views:

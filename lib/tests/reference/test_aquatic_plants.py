@@ -4,8 +4,8 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.places.sources import covering_tiles
 from outshine.rendering.water_transmission import capture_meshes
+from outshine.sources.tiles import covering_tiles
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     surface_elevations,
@@ -245,10 +245,12 @@ class WaterlinePlantsTest(TestCase):
         )
         world = SimpleNamespace(
             eye=np.array([0.0, 0.0, 0.55]),
-            bed_material=lambda vertices: (BED_MATERIAL, None),
-            waterline_geometry={id(self.body): ((), meshes)},
-            bed_rock_geometry={},
-            bed_plants=lambda body, bed: (),
+            aquatic=SimpleNamespace(
+                bed_material=lambda vertices: (BED_MATERIAL, None),
+                waterline_geometry={id(self.body): ((), meshes)},
+                bed_rock_geometry={},
+                bed_plants=lambda body, bed: (),
+            ),
         )
         names = [
             name

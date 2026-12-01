@@ -270,7 +270,7 @@ class WeatherSeriesTest(unittest.TestCase):
             utc=clock,
             eye=np.array((0.0, 0.0, 0.0)),
             look=np.array((0.0, 1.0, 0.0)),
-            source=SimpleNamespace(datum=weather.elevation_m),
+            frame=SimpleNamespace(datum=weather.elevation_m),
             visibility_layers=[precipitation_veil(weather.elevation_m, 1.8, 0, 2.87)],
         )
         vertices, faces = visible_snow(world, 2083)

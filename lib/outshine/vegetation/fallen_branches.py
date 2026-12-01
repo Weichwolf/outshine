@@ -2,13 +2,13 @@
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.cypress_litter import DAMP_TWIG, WEATHERED_TWIG
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.vegetation.landscape_cover import smooth_ramp
 from outshine.vegetation.open_cover import planting_surface, rooted_open_sites
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.waterline_plants import tube
-from outshine.world.mesh import Meshes
 
 TWIG_REACH_M = 43.0
 
@@ -58,7 +58,7 @@ def fallen_branches(cover, surfaces, eye, seed, *, eligible, materials):
     main, front, radius = twig_axes(sample, xy, angle, length, marks)
     supported = np.isfinite(main).all(axis=(1, 2))
     pale = np.mod(11 * marks[:, 0], 1) < 0.46
-    branches = Meshes()
+    branches = MeshBuffers()
     for colour, phase in ((WEATHERED_TWIG, pale), (DAMP_TWIG, ~pale)):
         group = phase & supported
         if not group.any():

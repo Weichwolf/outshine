@@ -1,0 +1,30 @@
+"""Fitted transport and shared structures in one local site."""
+
+from dataclasses import dataclass, field
+
+
+@dataclass(slots=True)
+class ArchitecturePlan:
+    covered_walks: tuple = ()
+    indoor_routes: tuple = ()
+    pedestrian_tunnels: tuple = ()
+    pedestrian_overpasses: tuple = ()
+    surface_platforms: tuple = ()
+    road_bridges: tuple = ()
+    bridge_networks: tuple = ()
+    deck_landings: tuple[tuple, dict] = field(default_factory=lambda: ((), {}))
+    landing_ground: object | None = None
+    water_bridgeheads: tuple = ()
+    water_bridge_feeders: tuple = ()
+    road_crossing_gaps: tuple = ()
+    viaduct_stairs: tuple = ()
+    viaduct_rail_landings: tuple = ()
+    ramp_rail_conflicts: tuple = ()
+    covered_waterways: tuple = ()
+    rail_tunnels: tuple = ()
+    deck_road_tunnels: tuple = ()
+    deck_road_forks: tuple = ()
+    buried_rails: tuple = ()
+    funiculars: tuple = ()
+    fords: tuple = ()
+    rail_deck_hardware: frozenset = frozenset()

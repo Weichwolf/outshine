@@ -4,8 +4,8 @@ from functools import cache
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.woody_axis import woody_axis
-from outshine.world.mesh import Meshes
 
 from ._rosettes import DEAD_LEAVES, GOLDEN_ANGLE, leaf_ribbons, unit, yucca_meshes
 
@@ -69,7 +69,7 @@ def soaptree_yucca(variant, detailed):
     height = (0.24, 0.84, 1.37, 1.89)[variant] * rng.uniform(0.94, 1.08)
     lean = rng.uniform(-0.23, 0.23, 2) * height
     end = np.r_[lean, height]
-    meshes = Meshes()
+    meshes = MeshBuffers()
     trunk = woody_axis(
         meshes,
         ((0, 0, -0.35), (*(-0.19 * lean), 0.26 * height), end),

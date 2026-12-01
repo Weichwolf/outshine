@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from outshine.places.camera import axes, ecef
+from outshine.geometry.geodesy import axes, ecef
 from outshine.rendering.sky_environment import CameraSkyImage, sample_radiance
 from outshine.rendering.water_reflection import camera_axes
 from outshine.weather.air_profile import directional_air_transmission
@@ -151,10 +151,10 @@ def visible_aurora(world, environment=None):
         world.look
         + (x.ravel()[:, None] * right + y.ravel()[:, None] * up) / world.focal
     )
-    eye_m = world.eye[2] + world.source.datum
+    eye_m = world.eye[2] + world.frame.datum
     light = auroral_radiance(
-        world.source.lat,
-        world.source.lon,
+        world.frame.lat,
+        world.frame.lon,
         eye_m,
         rays,
         world.sun,

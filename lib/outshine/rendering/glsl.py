@@ -56,6 +56,7 @@ from outshine.materials.palette import (
     WATER_MATERIALS,
     surface_properties,
 )
+from outshine.materials.pavement_rain import PAVEMENT_DRY, WET_ROUGHNESS
 from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.rendering.aurora import visible_aurora
 from outshine.rendering.lunar import (
@@ -64,7 +65,6 @@ from outshine.rendering.lunar import (
     reflected_moon_parameters,
     visible_lunar_image,
 )
-from outshine.rendering.pavement_rain import PAVEMENT_DRY, WET_ROUGHNESS, rain_surfaces
 from outshine.rendering.refracted_bed import (
     BED_BUFFER_BYTES,
     BED_DECLARATIONS,
@@ -93,7 +93,6 @@ from outshine.rendering.snow import (
     snow_radiance,
     visible_snow,
 )
-from outshine.rendering.solar import solar_disk_transport
 from outshine.rendering.stars import visible_stars
 from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
@@ -163,7 +162,7 @@ from outshine.water.waves import (
 )
 from outshine.weather.air_profile import EARTH_RADIUS_KM
 from outshine.weather.cloud_profile import SUN_MAP_RADIUS_KM, SUN_MAP_SIZE, cloud_noise
-from outshine.world.scene import ReferenceScene
+from outshine.weather.solar import solar_disk_transport
 
 HERE = Path(__file__).with_name("shaders")
 ROOT = Path(__file__).resolve().parents[3]
@@ -233,7 +232,7 @@ def shader(path):
 
 def atmospheric_eye_km(world):
     # Match the native atmosphere's 10 m ground lift at the model boundary.
-    return EARTH_RADIUS_KM + max(10.0, float(world.eye[2] + world.source.datum)) * 0.001
+    return EARTH_RADIUS_KM + max(10.0, float(world.eye[2] + world.frame.datum)) * 0.001
 
 
 def atmosphere(
@@ -262,7 +261,7 @@ def atmosphere(
     prog["linearOutput"].value = linear
     prog["cameraExposure"].value = world.exposure_ev
     if fog_airlight is not None:
-        eye_m = world.eye[2] + world.source.datum
+        eye_m = world.eye[2] + world.frame.datum
         prog["fogLayer"].value = world.ground_fog.parameters(eye_m)
         prog["fogAirlight"].value = fog_airlight
     water = world.submerged
@@ -332,7 +331,7 @@ def atmosphere(
         solar = solar_disk_transport(
             world.sun,
             world.celestial.sun.angular_radius_rad,
-            world.eye[2] + world.source.datum,
+            world.eye[2] + world.frame.datum,
             world.aerosol_extinction,
         )
     solar_texture = placeholder
@@ -425,7 +424,7 @@ def atmosphere(
         prog["extent"].value = sun_map_target.size
         prog["cloudSunMapRadiusKm"].value = SUN_MAP_RADIUS_KM
         origin_m = (
-            clouds.sun_map_origin(world.eye, world.source.datum)[2] + world.source.datum
+            clouds.sun_map_origin(world.eye, world.frame.datum)[2] + world.frame.datum
         )
         prog["cloudSunMapOriginKm"].value = EARTH_RADIUS_KM + origin_m * 0.001
         prog["cloudObserverSun"].value = tuple(sun_bands)
@@ -450,8 +449,7 @@ def atmosphere(
     return veil, sky_view, cloud_sun, sun_map, cloud_moon, lunar_sky_view
 
 
-def export_sky(ctx, place, config, out):
-    world = ReferenceScene(place, config)
+def export_sky(ctx, world, place, out):
     _, right, up = projection(world)
     size = CLOUD_ENVIRONMENT_SIZE if world.clouds else SKY_ENVIRONMENT_SIZE
     target = ctx.simple_framebuffer(size, components=4, dtype="f4")
@@ -470,7 +468,7 @@ def export_sky(ctx, place, config, out):
         np.average((opacity >= 0.5).mean(axis=1), weights=np.cos(elevation))
     )
     path = environment_path(out, place)
-    eye_m = world.eye[2] + world.source.datum
+    eye_m = world.eye[2] + world.frame.datum
     save_environment(
         path,
         rgba[..., :3].copy(),
@@ -823,7 +821,7 @@ def render_spotlight_shadows(ctx, prog, draws, world):
     table = np.zeros((count, 8, 4), dtype="f4")
     projections = []
     for i, light in enumerate(world.spotlights):
-        position = light.position(world.source)
+        position = light.position(world.frame)
         projection = spotlight_projection(light, position)
         projections.append(projection)
         outer_cos, inner_cos = light.beam_cosines
@@ -1131,7 +1129,7 @@ def capture_reflections(
             reflected_eye = (mirror @ np.r_[world.eye, 1.0])[:3]
             prog["eye"].value = tuple(reflected_eye)
             if world.visibility_layers:
-                altitude = reflected_eye[2] + world.source.datum
+                altitude = reflected_eye[2] + world.frame.datum
                 prog["eyeKm"].value = EARTH_RADIUS_KM + altitude * 0.001
                 set_visibility_layers(prog, world, altitude)
             prog["reflectionClip"].value = (
@@ -1153,7 +1151,7 @@ def capture_reflections(
     prog["reflectionCapture"].value = False
     prog["eye"].value = tuple(world.eye)
     if world.visibility_layers:
-        altitude = world.eye[2] + world.source.datum
+        altitude = world.eye[2] + world.frame.datum
         prog["eyeKm"].value = EARTH_RADIUS_KM + altitude * 0.001
         set_visibility_layers(prog, world, altitude)
     capture.release()
@@ -1276,9 +1274,11 @@ def draw_snow(ctx, world, matrix, radiance, seed, *, linear):
     return len(faces)
 
 
-def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky=False):
+def render(
+    ctx, world, place, config, output, *,
+    prepare_seconds, sky_dir=None, linear=False, street_sky=False,
+):
     start = perf_counter()
-    world = ReferenceScene(place, config)
     lunar_flux = lunar_irradiance(world.celestial)
     sky_path = environment_path(sky_dir, place) if sky_dir is not None else None
     if world.clouds and sky_path is None:
@@ -1287,7 +1287,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         load_environment(
             sky_path,
             world.sun,
-            world.eye[2] + world.source.datum,
+            world.eye[2] + world.frame.datum,
             aerosol=world.aerosol_extinction,
             clouds=world.clouds,
             moon=world.celestial.moon.direction,
@@ -1403,17 +1403,17 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
         0 if cloud_map is None else 1e-3 / (2 * SUN_MAP_RADIUS_KM)
     )
     bounds = (
-        world.clouds.shadow_bounds(world.source.datum) if cloud_map is not None else ()
+        world.clouds.shadow_bounds(world.frame.datum) if cloud_map is not None else ()
     )
     prog["cloudSunMapBounds"].value = bounds + ((0, 0),) * (3 - len(bounds))
     prog["cloudSunMapBands"].value = len(bounds)
     prog["cloudSunMapOrigin"].value = (
-        tuple(world.clouds.sun_map_origin(world.eye, world.source.datum))
+        tuple(world.clouds.sun_map_origin(world.eye, world.frame.datum))
         if cloud_map is not None
         else (0, 0, 0)
     )
     prog["cloudSunMap"].value = 11
-    set_visibility_layers(prog, world, world.eye[2] + world.source.datum)
+    set_visibility_layers(prog, world, world.eye[2] + world.frame.datum)
     prog["visibilityAirlight"].value = (
         cloud_veil_radiance(radiance) if world.visibility_layers else (0, 0, 0)
     )
@@ -1551,16 +1551,11 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
             v,
             f,
             [(0, 0, 0, 0, 1)],
-            ground_blend=world.ground_blend(n, v),
+            ground_blend=blend,
             pavement_response=rain,
         )
-        for n, v, f, rain in rain_surfaces(
-            chain(
-                world.surfaces(crown_sites=crown_sites),
-                world.grass_and_understory(config["seed"]),
-            ),
-            world.local,
-            world.weather_state,
+        for n, v, f, blend, rain in chain(
+            world.surface_draws(crown_sites=crown_sites), world.understory_draws()
         )
     ]
     skylight_foliage = {}
@@ -1574,7 +1569,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
                 if caster is not None:
                     skylight_foliage[id(batch)] = caster
     for _, meshes, plants in chain(
-        crown_batches(crown_sites), world.aquatic_plants(), world.paramo_tufts
+        crown_batches(crown_sites), world.aquatic.aquatic_plants(), world.paramo_tufts
     ):
         draws.extend(upload(ctx, prog, n, v, f, plants) for n, (v, f) in meshes.items())
     draws = [batch for batch in draws if batch is not None]
@@ -1697,7 +1692,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
                 "transmission_prepare_s": round(refraction_s, 3),
                 "submerged_caustic_s": round(caustic_s, 3),
                 "build_and_npy_s" if linear else "build_and_png_s": round(
-                    perf_counter() - start, 2
+                    prepare_seconds + perf_counter() - start, 2
                 ),
             }
         ),

@@ -7,11 +7,11 @@ import shapely
 from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, diags, vstack
 
-from outshine.terrain.ground_surface import polygons
 from outshine.architecture.transport.elevated_rail import BALLAST_WIDTH
 from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
+from outshine.geometry.polygons import polygons
 
 from .rail_station import BOARDING_EDGE_TOLERANCE_M, BOARDING_HEIGHT_M
 

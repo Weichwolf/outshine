@@ -19,7 +19,6 @@ from outshine.rendering.sky_environment import (
     scene_sky_radiance,
     sky_brightness_radiance,
 )
-from outshine.rendering.solar import solar_disk_transport
 from outshine.weather.air_profile import (
     AEROSOL_HEIGHT_KM,
     aerosol_extinction,
@@ -32,6 +31,7 @@ from outshine.weather.cloud_profile import (
     CloudProfile,
     cloud_profile,
 )
+from outshine.weather.solar import solar_disk_transport
 
 
 class SkyEnvironmentTest(unittest.TestCase):
@@ -61,7 +61,7 @@ class SkyEnvironmentTest(unittest.TestCase):
             clouds=True,
             aerosol_extinction=0,
             eye=(0, 0, 0),
-            source=SimpleNamespace(datum=1000),
+            frame=SimpleNamespace(datum=1000),
         )
         profile = airglow_profile(4, 1000, 0, -1)
         result = scene_sky_radiance(environment, world, {})
@@ -349,7 +349,7 @@ void main() {
             exposure_ev=0.0,
             submerged=None,
             aerosol_extinction=0.0,
-            source=SimpleNamespace(datum=0.0),
+            frame=SimpleNamespace(datum=0.0),
             eye=(0.0, 0.0, 170.0),
             sun=sun,
             look=sun,
@@ -422,7 +422,7 @@ void main() {
             exposure_ev=0.0,
             submerged=None,
             aerosol_extinction=0.0,
-            source=SimpleNamespace(datum=0.0),
+            frame=SimpleNamespace(datum=0.0),
             eye=(0, 0, eye_m),
             sun=sun,
             look=sun,
@@ -502,7 +502,7 @@ void main() {
             exposure_ev=0.0,
             submerged=None,
             aerosol_extinction=0.04,
-            source=SimpleNamespace(datum=0.0),
+            frame=SimpleNamespace(datum=0.0),
             eye=(0.0, 0.0, 170.0),
             sun=light,
             look=light,
@@ -565,7 +565,7 @@ void main() {
             exposure_ev=0.0,
             submerged=None,
             aerosol_extinction=0.0,
-            source=SimpleNamespace(datum=0.0),
+            frame=SimpleNamespace(datum=0.0),
             eye=(0.0, 0.0, 5.338),
             look=(1.0, 0.0, 0.0),
             celestial=body,

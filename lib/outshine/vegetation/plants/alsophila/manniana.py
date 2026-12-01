@@ -5,10 +5,10 @@ from functools import cache
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.axis_surface import axis_mesh, tube_mesh
 from outshine.vegetation.blade_surface import Blade
 from outshine.vegetation.curve_frame import arc_frame
-from outshine.world.mesh import Meshes
 
 TAXON_ID = "outshine:taxon:wcvp:3159534"
 CAUDEX = "tree fern caudex"
@@ -78,7 +78,7 @@ def _pinna(detailed):
         ).mesh(8)
         return blade["vertices"], blade["faces"]
 
-    meshes = Meshes()
+    meshes = MeshBuffers()
     midrib = axis_mesh(1, -0.57, 0.006, 0.0015, 9, 4)
     meshes.add(PINNULES, midrib["vertices"], midrib["faces"])
     pinnule = Blade(
@@ -121,7 +121,7 @@ def spiny_tree_fern(variant, detailed):
     curvature = rng.uniform(-1.51, -1.19, fronds)
     attachments = rng.uniform(-0.075, -0.017, (fronds, 3))
     attachments[:, :2] += 0.046
-    meshes = Meshes()
+    meshes = MeshBuffers()
     # Keep the two detail levels on the same stem and phyllotaxis.
     crown = _caudex(
         meshes, np.random.default_rng([variant, 0xCA7]), height, bend, detailed

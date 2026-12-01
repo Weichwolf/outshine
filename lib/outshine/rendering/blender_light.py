@@ -60,7 +60,7 @@ def add_spotlights(scene, world, light_scale):
         lamp.cutoff_distance = spotlight.reach_m
         lamp.use_shadow_jitter = True
         obj = bpy.data.objects.new("Geodetic spotlight", lamp)
-        obj.location = spotlight.position(world.source)
+        obj.location = spotlight.position(world.frame)
         obj.rotation_euler = (
             Vector(spotlight.direction).to_track_quat("-Z", "Y").to_euler()
         )

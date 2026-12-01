@@ -121,7 +121,7 @@ class CoastalSurveyTest(TestCase):
         response.status = 206
         response.headers = {"Content-Range": f"bytes {interval}/5000"}
         with TemporaryDirectory() as cache, patch(
-            "outshine.places.sources.urlopen", return_value=response
+            "outshine.sources.tiles.urlopen", return_value=response
         ) as fetch:
             values, grid, crs = survey_raster(self.source, recipe, cache)
             cached, _, _ = survey_raster(self.source, recipe, cache)

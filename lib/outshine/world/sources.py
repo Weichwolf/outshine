@@ -38,16 +38,17 @@ from outshine.architecture.transport.suspension_bridges import (
 )
 from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.architecture.transport.water_span import water_bridge_profiles_by_outline
-from outshine.places.esri_elevation import EsriElevation
-from outshine.places.height import Elevation, ElevationDetail
-from outshine.places.raster_elevation import RasterElevationDetail
-from outshine.places.sources import (
+from outshine.geometry.geodesy import local_metric
+from outshine.sources.elevation import Elevation, ElevationDetail
+from outshine.sources.elevation_sources import terrain_detail_sources
+from outshine.sources.esri_elevation import EsriElevation
+from outshine.sources.raster_elevation import RasterElevationDetail
+from outshine.sources.tiles import (
     acquire,
     covering_tiles,
     decode_vector,
-    pinned_snapshot,
     tile_geography,
-    tile_tuple,
+    tile_source,
 )
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width, route_area
 from outshine.terrain.horizon import HORIZON_RANGE_M
@@ -65,59 +66,12 @@ from .road_terrain import (
     crossfall_tiles,
     dem_longitude,
     elevation_tiles,
-    local_metric,
     metres_at,
     terrain_halo,
     terrain_tiles,
 )
 
 LOCAL_LAYERS = (*ROAD_LAYERS, "landcover", "waterway", *WATER_CONTROL_LAYERS)
-VICMAP_TILE_URL = (
-    "https://tiles-ap1.arcgis.com/P744lA0wf4LlBZ84/arcgis/rest/services/"
-    "Vicmap_10m_DEM/ImageServer/tile/{z}/{y}/{x}"
-)
-
-
-def terrain_detail_sources(tiles, cache, pins, provider="mapterhorn"):
-    if not isinstance(tiles, (list, tuple)) or len(tiles) > 64:
-        raise ValueError("expected up to 64 explicitly selected terrain detail tiles")
-    if provider not in ("mapterhorn", "vicmap-10m"):
-        raise ValueError("unknown terrain detail provider")
-    if not tiles:
-        return []
-    tiles = sorted({tile_tuple(tile) for tile in tiles})
-    if tiles[0][0] <= 12 or tiles[0][0] != tiles[-1][0]:
-        raise ValueError("terrain detail requires one zoom above local terrain zoom 12")
-    if provider == "vicmap-10m":
-        return [vicmap_elevation_receipt(tile, cache, pins) for tile in tiles]
-    receipts = []
-    for tile in tiles:
-        url = "https://tiles.mapterhorn.com/" + "/".join(map(str, tile)) + ".webp"
-        if pins is not None and url not in pins:
-            raise ValueError(f"Unpinned terrain detail source: {url}")
-        receipt = acquire(("elevation", tile, url), cache, fetch=True, pins=pins)
-        if pins is not None and receipt.get("sha256") != pins[url]:
-            raise ValueError(f"Changed terrain detail source: {url}")
-        receipts.append(receipt)
-    return receipts
-
-
-def vicmap_elevation_receipt(tile, cache, pins):
-    z, x, y = tile
-    url = VICMAP_TILE_URL.format(z=z, x=x, y=y)
-    digest = pins.get(url) if pins is not None else None
-    if digest is None:
-        raise ValueError(f"Unpinned terrain detail source: {url}")
-    data = pinned_snapshot({"url": url, "sha256": digest}, cache, max_bytes=1024**2)
-    return {
-        "kind": "elevation",
-        "tile": list(tile),
-        "url": url,
-        "path": str(cache / "surveys" / digest),
-        "bytes": len(data),
-        "sha256": digest,
-        "vertical_datum": "AHD",
-    }
 
 
 class LocalScene:
@@ -193,17 +147,12 @@ class LocalScene:
             local = set(covering_tiles(self.lat, self.lon, radius, zoom))
             tiles = local | support[kind]
             for tile in sorted(tiles):
-                key = "/".join(map(str, tile))
-                url = (
-                    f"https://tiles.mapterhorn.com/{key}.webp"
-                    if kind == "elevation"
-                    else f"https://tiles.openfreemap.org/planet/{snapshot}/{key}.pbf"
-                )
-                if tile not in local and pins is not None and url not in pins:
+                spec = tile_source(kind, tile, snapshot)
+                if tile not in local and pins is not None and spec[2] not in pins:
                     continue
                 receipt = acquire(
-                    (kind, tile, url),
-                    Path(cache),
+                    spec,
+                    self._cache,
                     fetch=True,
                     optional=tile not in local,
                 )
@@ -438,16 +387,12 @@ class LocalScene:
     def _tunnel_source(self, kind, tile):
         key = kind, tile
         if key not in self._tunnel_receipts:
-            zxy = "/".join(map(str, tile))
-            url = (
-                f"https://tiles.mapterhorn.com/{zxy}.webp"
-                if kind == "elevation"
-                else f"https://tiles.openfreemap.org/planet/{self._snapshot}/{zxy}.pbf"
-            )
+            spec = tile_source(kind, tile, self._snapshot)
+            url = spec[2]
             if self._pins is not None and url not in self._pins:
                 return None
             receipt = acquire(
-                (kind, tile, url),
+                spec,
                 self._cache,
                 fetch=True,
                 optional=True,

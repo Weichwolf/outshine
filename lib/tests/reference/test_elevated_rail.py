@@ -17,10 +17,12 @@ from outshine.architecture.transport.rail_deck_supports import (
 )
 from outshine.architecture.transport.viaducts import SLAB_DEPTH
 from outshine.architecture.transport.water_span import WaterSpan
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import route_area
+from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.water.water_surface import WaterBody
-from outshine.world.mesh import Meshes, assemble, terrain_grid, terrain_height
-from outshine.world.scene import support_height
+from outshine.world.mesh import assemble
+from outshine.world.view import support_height
 from shapely.affinity import rotate
 
 
@@ -71,7 +73,7 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertFalse(shapely.intersects(upper.supports, lower.footprint).any())
         self.assertTrue(shapely.covers(upper.superstructure, upper.supports).all())
         self.assertGreaterEqual(upper.elevation - SLAB_DEPTH, lower.clearance_top)
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_elevated_rail(meshes, upper, height, {}, {})
         x, y = upper.headers[0].intersection(upper_axis).centroid.coords[0]
         elevation = support_height(meshes["bridge deck"], (x, y))
@@ -462,7 +464,7 @@ class ElevatedRailTest(unittest.TestCase):
             ],
         )
         world = assemble(source, 50)
-        (platform,) = world.surface_platforms
+        (platform,) = world.architecture.surface_platforms
         self.assertTrue(platform.footprint.covers(shapely.Point(0, 0)))
         self.assertAlmostEqual(
             support_height(world["paving"], (0, 0)).max()
@@ -502,7 +504,7 @@ class ElevatedRailTest(unittest.TestCase):
 
         source.features.pop()
         closed = assemble(source, 50)
-        self.assertFalse(closed.surface_platforms)
+        self.assertFalse(closed.architecture.surface_platforms)
         self.assertEqual(support_height(closed["rail ballast"], (0, 3)).size, 0)
 
     def test_mapped_station_cover_joins_parallel_rail_leads(self):
@@ -532,7 +534,7 @@ class ElevatedRailTest(unittest.TestCase):
                 if abs(x) < 15.0:
                     ceiling = support_height(world["bridge deck"], (x, y)).max()
                     self.assertGreaterEqual(ceiling - head, 5.4)
-        (raised,) = world.surface_platforms
+        (raised,) = world.architecture.surface_platforms
         self.assertTrue(raised.boarding_edges)
         for x in np.linspace(-24, 24, 193):
             self.assertAlmostEqual(support_height(world["paving"], (x, 0)).max(), 1.332)
@@ -558,7 +560,7 @@ class ElevatedRailTest(unittest.TestCase):
             ],
         )
         world = assemble(source, 48)
-        (platform,) = world.surface_platforms
+        (platform,) = world.architecture.surface_platforms
         for x in (-45.0, 0.0, 45.0):
             self.assertAlmostEqual(support_height(world["paving"], (x, 0)).max(), 1.332)
         self.assertGreater(sum(edge.length for edge in platform.boarding_edges), 80.0)

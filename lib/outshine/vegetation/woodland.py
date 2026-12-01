@@ -9,8 +9,10 @@ import numpy as np
 import shapely
 
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import SOIL_MATERIALS, at_grade_width, route_area
+from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.vegetation import PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.borneo_trees import (
@@ -61,7 +63,6 @@ from outshine.vegetation.woodland_stem import (
     scaffold_mesh,
     template_stem,
 )
-from outshine.world.mesh import Meshes, terrain_grid, terrain_height
 
 COARSE_LEAF_STEP = 16
 DISTANT_LEAF_STEP = 32
@@ -286,7 +287,7 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
     conifer = species in ("spruce", REDCEDAR)
     plan = plant.wood if conifer else plant
     rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
-    meshes = Meshes()
+    meshes = MeshBuffers()
     bark = f"{species} bark"
     oak = species == "oak"
     if has_stem:
@@ -481,7 +482,7 @@ def tree_batches(
     templates = {}
     plans = {}
     scaffolds = {}
-    stems = Meshes()
+    stems = MeshBuffers()
     terrain, _ = terrain_grid(source, radius)
     sampler = woodland_surface(soil) if soil is not None else None
 

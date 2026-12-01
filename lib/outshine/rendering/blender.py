@@ -56,6 +56,11 @@ from outshine.materials.palette import (
     WATER_MATERIALS,
     surface_properties,
 )
+from outshine.materials.pavement_rain import (
+    PAVEMENT_ALBEDO,
+    PAVEMENT_BASE,
+    WET_ROUGHNESS,
+)
 from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.rendering.aurora import visible_aurora
 from outshine.rendering.blender_air import (
@@ -95,12 +100,6 @@ from outshine.rendering.passage_light import (
     bake_light_probes,
     bake_reference_irradiance,
     near_lower_deck,
-)
-from outshine.rendering.pavement_rain import (
-    PAVEMENT_ALBEDO,
-    PAVEMENT_BASE,
-    WET_ROUGHNESS,
-    rain_surfaces,
 )
 from outshine.rendering.sky_environment import (
     cloud_veil_radiance,
@@ -162,7 +161,6 @@ from outshine.water.shore_substrate import (
 )
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 from outshine.water.waves import filter_water_sky
-from outshine.world.scene import ReferenceScene
 
 SUN_SHADOW_MIN_TEXEL_M = 0.016
 CYCLES_REFERENCE_SAMPLES = 128
@@ -1187,12 +1185,11 @@ def configure_cycles_reference(scene, samples):
     return device
 
 
-def render(place, config, args):
+def render(world, place, config, args):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     device = configure_gpu(scene, "eevee")
     configure_daylight(scene)
-    world = ReferenceScene(place, config)
     # Preserve faint sky irradiance in EEVEE's intermediate light buffers.
     exposure_before_shading = (
         max(0.0, min(16.0, world.exposure_ev)) if args.engine == "eevee" else 0.0
@@ -1215,7 +1212,7 @@ def render(place, config, args):
     sun.data.use_shadow_jitter = True
     sky_dir = Path(args.sky_dir) if args.sky_dir is not None else None
     sky_path = environment_path(sky_dir, place) if sky_dir is not None else None
-    eye_m = world.eye[2] + world.source.datum
+    eye_m = world.eye[2] + world.frame.datum
     if world.clouds and sky_path is None:
         raise ValueError(f"{place['id']}: export its cloud sky and specify --sky-dir")
     environment = (
@@ -1297,9 +1294,7 @@ def render(place, config, args):
     scene.collection.children.link(geometry)
     configure_detail_domain(world.detail_frame)
     crown_sites = []
-    for name, verts, faces, rain in rain_surfaces(
-        world.surfaces(crown_sites=crown_sites), world.local, world.weather_state
-    ):
+    for name, verts, faces, blend, rain in world.surface_draws(crown_sites=crown_sites):
         upload(
             name,
             verts,
@@ -1319,7 +1314,7 @@ def render(place, config, args):
             or name in SANDSTONE_BLENDS
             or name.endswith(" rock")
             or name.startswith("giant kelp "),
-            ground_blend=world.ground_blend(name, verts),
+            ground_blend=blend,
             material=wet_pavement_material(name, rain),
         )
     if material := bpy.data.materials.get("distant terrain"):
@@ -1330,7 +1325,7 @@ def render(place, config, args):
         apply_shore_appearance(shore)
     if world.weather_state is not None and world.weather_state.snow_depth_m > 0:
         apply_ground_snow(world.weather_state.snow_depth_m)
-    for name, verts, faces in world.grass_and_understory(config["seed"]):
+    for name, verts, faces, _, _ in world.understory_draws():
         upload(name, verts, faces, collection=geometry)
     eye, look = Vector(world.eye), Vector(world.look)
     scene.camera = configure_camera(
@@ -1358,7 +1353,12 @@ def render(place, config, args):
     if (
         args.engine == "eevee"
         and sun.data.energy > 0
-        and not (trace_sky or bounce or world.clouds or world.local.covered_walks)
+        and not (
+            trace_sky
+            or bounce
+            or world.clouds
+            or world.local.architecture.covered_walks
+        )
     ):
         may_contribute = reference_visibility_test(
             world,
@@ -1376,7 +1376,7 @@ def render(place, config, args):
         crown_batches(crown_sites), geometry,
         may_contribute=may_contribute if world.submerged is not None else None,
     )
-    place_plant_instances(world.aquatic_plants(), geometry)
+    place_plant_instances(world.aquatic.aquatic_plants(), geometry)
     place_plant_instances(world.paramo_tufts, geometry)
     if world.water_bed is not None and world.submerged is None:
         apply_water_bed(world.water_bed)
@@ -1398,7 +1398,7 @@ def render(place, config, args):
     probes, bake_s = (
         bake_reference_irradiance(
             scene,
-            world.local.covered_walks,
+            world.local.architecture.covered_walks,
             world.eye[:2],
             sun.data,
             street_sky=bool(receivers) and not (below_deck or woodland),
@@ -1547,7 +1547,7 @@ def render(place, config, args):
         timing = {"seconds_to_npy": perf_counter() - start}
     else:
         timing = {"seconds_to_png": render_png(scene, image)}
-    road_gaps = len(world.local.road_crossing_gaps)
+    road_gaps = len(world.local.architecture.road_crossing_gaps)
     print(
         json.dumps(
             {
@@ -1661,10 +1661,13 @@ def display_linear(paths, output):
 
 
 def render_request():
+    from outshine.world.scene import prepare_view
+
     place, config, options = json.loads(
         Path(sys.argv[sys.argv.index("--") + 1]).read_text()
     )
-    render(place, config, SimpleNamespace(**options))
+    world = prepare_view(place, config)
+    render(world, place, config, SimpleNamespace(**options))
 
 
 def display_request():

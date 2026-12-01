@@ -78,7 +78,7 @@ def scene_sky_radiance(environment, world, config):
     ):
         profile = airglow_profile(
             len(radiance),
-            world.eye[2] + world.source.datum,
+            world.eye[2] + world.frame.datum,
             world.aerosol_extinction,
             world.sun[2],
         )

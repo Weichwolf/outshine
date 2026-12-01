@@ -11,7 +11,7 @@ from outshine.vegetation.woodland_roots import (
     TRAIL_ROOT_MAX_RELIEF_M,
     exposed_trail_roots,
 )
-from outshine.world.scene import ReferenceScene
+from outshine.world.scene import SceneView
 from shapely.geometry import LineString, Point, box
 
 from lib.tests.fixtures.vienna.walk_reference import plan_walk, walk_keyframes
@@ -19,7 +19,7 @@ from lib.tests.fixtures.vienna.walk_reference import plan_walk, walk_keyframes
 
 def fixture(mesh):
     path = LineString([(0, 0), (7, 0)])
-    world = ReferenceScene.__new__(ReferenceScene)
+    world = SceneView.__new__(SceneView)
     world.source = SimpleNamespace(
         features=[("transportation", path, {"class": "path"})],
     )
@@ -88,7 +88,7 @@ class WalkReferenceTest(unittest.TestCase):
         config = {"eye_height_m": 1.7}
         profile = {"station_offsets_m": [0, 3], "step_m": 0.6}
         with patch(
-            "lib.tests.fixtures.vienna.walk_reference.ReferenceScene",
+            "lib.tests.fixtures.vienna.walk_reference.prepare_view",
             return_value=world,
         ):
             frames = list(walk_keyframes(view, config, profile))

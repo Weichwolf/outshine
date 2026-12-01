@@ -10,16 +10,21 @@ from outshine.architecture.transport.road_grades import (
     carriageway_width,
     fit_road_grades,
 )
+from outshine.geometry.geodesy import local_metric
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
-from outshine.terrain.lattice import boundary_stations, lattice, terrain_height
-from outshine.world.mesh import assemble, terrain_grid
+from outshine.terrain.lattice import (
+    boundary_stations,
+    lattice,
+    terrain_grid,
+    terrain_height,
+)
+from outshine.world.mesh import assemble
 from outshine.world.road_terrain import (
     RoadTerrain,
-    local_metric,
     metres_at,
     terrain_tiles,
 )
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 
 
 class RoadGradeTest(unittest.TestCase):

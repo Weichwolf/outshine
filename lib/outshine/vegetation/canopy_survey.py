@@ -7,7 +7,7 @@ import shapely
 from pyproj import Transformer
 from scipy.ndimage import gaussian_filter
 
-from outshine.places.raster_elevation import RasterSamples
+from outshine.sources.raster_elevation import RasterSamples
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.open_cover import rooted_open_sites

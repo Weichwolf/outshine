@@ -5,12 +5,9 @@ from functools import cache, cached_property
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import polygons
 from outshine.materials.channel_bank import CHANNEL_BANK
-from outshine.terrain.ground_surface import (
-    ROUTE_MATERIALS,
-    polygons,
-    surface_elevations,
-)
+from outshine.terrain.ground_surface import ROUTE_MATERIALS, surface_elevations
 from outshine.terrain.land_cover import COVER_PRIORITY, cover_material
 from outshine.vegetation import cerrado
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
@@ -313,7 +310,7 @@ class RegionalOpenCover:
     def replaces(self, xy):
         return self.classify(xy) != 0
 
-    def batches(self, surfaces, eye, seed):
+    def batches(self, surfaces, eye, seed, *, tracks=None):
         candidates = list(
             tile_sites(
                 self.source, eye[:2], REACH_M, seed ^ 0x23A9, density=6.2, cell_size=3
@@ -377,7 +374,7 @@ class RegionalOpenCover:
             probability[steppe] = self.steppe_density(
                 xy[steppe], land[steppe], ecoregion[steppe], seed
             )
-        tracks = getattr(surfaces, "native_tracks", None)
+
         recovery = None
         if steppe.any() and tracks is not None:
             recovery = tracks.plantable_ground()
@@ -532,7 +529,7 @@ def cerrado_tuft(width, height):
     return (vertices, faces), np.linalg.norm(vertices[:, :2], axis=1).max()
 
 
-def cerrado_turf(cover, surfaces, eye, seed):
+def cerrado_turf(cover, surfaces, eye, seed, *, tracks=None, paired=()):
     reach = 18.0
     centre = eye[:2]
     lon, lat = cover.coordinates(np.array([centre - reach, centre + reach]))
@@ -552,14 +549,14 @@ def cerrado_turf(cover, surfaces, eye, seed):
         return
     patch = cerrado.grass_patch(cover.source, xy, seed)
     density = cerrado.sward_fraction(cover.source, xy, land, patch, seed)
-    tracks = getattr(surfaces, "native_tracks", None)
+
     recovery = None
     materials = OPEN_SURFACES + ("scrub", "wetland")
     if tracks is not None:
         recovery = tracks.plantable_ground()
         apply_track_regrowth(tracks, cover.source, xy, density, True, seed)
         materials += ("unpaved road",)
-    paired = getattr(surfaces, "paired_trails", ())
+
     if paired:
         verges = [trail.regrowth() for trail in paired]
         strength = np.zeros(len(xy))
@@ -609,7 +606,7 @@ def cerrado_turf(cover, surfaces, eye, seed):
             )
 
 
-def steppe_turf(cover, surfaces, eye, seed):
+def steppe_turf(cover, surfaces, eye, seed, *, tracks=None):
     if cover.steppe_ecoregion is None:
         return
     reach = 18.0
@@ -626,7 +623,7 @@ def steppe_turf(cover, surfaces, eye, seed):
         cover.steppe_density(xy, land, ecoregion, seed), land, ecoregion
     )
     steppe = np.isin(ecoregion, STEPPE_ECOREGIONS)
-    tracks = getattr(surfaces, "native_tracks", None)
+
     recovery = None
     materials = OPEN_SURFACES
     if tracks is not None:

@@ -18,10 +18,10 @@ from outshine.architecture.transport.viaducts import (
     draw_viaduct,
     local_viaducts,
 )
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.lattice import lattice
-from outshine.world.mesh import Meshes
 from outshine.world.road_terrain import metres_at
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 
 
 class SuspensionBridgeTest(unittest.TestCase):
@@ -186,7 +186,7 @@ class SuspensionBridgeTest(unittest.TestCase):
             )
             if offset == 0:
                 self.assertGreater(upper.footprint.area, upper.concrete_approach.area)
-                meshes = Meshes()
+                meshes = MeshBuffers()
                 draw_viaduct(
                     meshes, upper, source.covered_height, extent=domain, lower=lower
                 )
@@ -216,7 +216,7 @@ class SuspensionBridgeTest(unittest.TestCase):
             [-10, 1.2, 10], [-10, 0.3, 10], [[0, 0, 0], [0, -2, 0], [0, 0, 0]]
         )
         ground = BridgeGround(source, vertices, quads)
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_viaduct(
             meshes, lower, ground.height, extent=domain, ground_minimum=ground.minimum
         )
@@ -237,7 +237,7 @@ class SuspensionBridgeTest(unittest.TestCase):
         self.assertTrue(lower.concrete_approach.covers(shapely.Point(cuts[1])))
         self.assertFalse(lower.concrete_approach.covers(shapely.Point(cuts[0])))
 
-        meshes = Meshes()
+        meshes = MeshBuffers()
         for deck in (lower, upper):
             draw_viaduct(
                 meshes, deck, source.covered_height, extent=domain, lower=lower
@@ -257,7 +257,7 @@ class SuspensionBridgeTest(unittest.TestCase):
             lower, upper = self.decks(source, extent, vessels)
             expected = self.design.underside_elevation + 0.15
             self.assertAlmostEqual(lower.soffit(np.zeros(2)) + datum, expected)
-            meshes = Meshes()
+            meshes = MeshBuffers()
             draw_suspension(meshes, lower, source, extent, VEHICLE_CLEARANCE_M)
             draw_suspension(
                 meshes,
@@ -283,7 +283,7 @@ class SuspensionBridgeTest(unittest.TestCase):
     def test_tower_legs_clear_deck_and_reach_ground_and_saddles(self):
         extent = shapely.box(-100, -100, 100, 100)
         _, upper = self.decks(self.source, extent, False)
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_suspension(meshes, upper, self.source, extent, VEHICLE_CLEARANCE_M)
         vertices, _ = meshes["bridge deck"]
         points = np.asarray(vertices)
@@ -298,7 +298,7 @@ class SuspensionBridgeTest(unittest.TestCase):
         source = self.crop_source(np.array([lon, lat]), 0.0)
         extent = shapely.box(-100, -100, 100, 100)
         _, upper = self.decks(source, extent, False)
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_suspension(meshes, upper, source, extent, VEHICLE_CLEARANCE_M)
         concrete = np.asarray(meshes["bridge deck"][0])
         cables = np.asarray(meshes["bridge metal"][0])

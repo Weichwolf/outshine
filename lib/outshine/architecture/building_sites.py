@@ -1,0 +1,206 @@
+"""Fit building envelopes and their connections to local transport."""
+
+from dataclasses import dataclass, replace
+
+import shapely
+from shapely.geometry import Point
+
+from outshine.geometry.polygons import polygons
+
+from .buildings.bridge_towers import bridge_towers
+from .buildings.building_colours import facade_colours, facade_material
+from .buildings.building_envelope import building_groups
+from .buildings.building_form import building_form
+from .buildings.building_foundations import building_foundations
+from .buildings.building_passages import building_passages
+from .buildings.covered_bridge_walks import ROOF_DEPTH_M, covered_bridge_walks
+from .buildings.covered_station_rails import (
+    covered_station_rails,
+    join_covered_rail_axes,
+)
+from .buildings.platform_canopies import platform_canopies
+from .buildings.rail_station import MINIMUM_LINTEL, plan_surface_station_halls
+from .buildings.structures import suppressed
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class BuildingSurvey:
+    footprints: tuple
+    canopies: tuple
+
+    @property
+    def geometries(self):
+        return tuple(polygon for polygon, _ in self.footprints)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class BuildingSites:
+    forms: tuple
+    form_tags: tuple
+    foundations: tuple
+    towers: dict
+    bridge_walks: tuple
+    replaced_walks: dict
+    covered_walks: tuple
+    surface_stations: dict
+    surface_rail_routes: object | None
+    has_buildings: bool
+
+
+def survey_buildings(features, radius, rail_lines):
+    centre = Point(0, 0)
+    footprints = [
+        (polygon, properties)
+        for name, geometry, properties in features
+        if name == "building"
+        for polygon in polygons(
+            geometry if geometry.is_valid else shapely.make_valid(geometry)
+        )
+        if polygon.distance(centre) <= radius
+    ]
+    canopies = platform_canopies(features, footprints, rail_lines)
+    canopy_plans = tuple(dict.fromkeys(canopies.values()))
+    return BuildingSurvey(
+        tuple((g, tags) for g, tags in footprints if g not in canopies),
+        canopy_plans,
+    )
+
+
+def fit_building_sites(
+    survey,
+    source,
+    extent,
+    planar_decks,
+    transport,
+    bridge_height,
+    grade,
+    sections,
+    ground_maximum,
+):
+    footprints = survey.footprints
+    geometries = survey.geometries
+    tags = [p for _, p in footprints]
+    colours = facade_colours(geometries, tags)
+    parents = building_groups(geometries, tags)
+    groups = {geometries[i]: parent for i, parent in parents.items()}
+    buildings = [
+        (polygon, properties, facade_material(colour))
+        for (polygon, properties), colour in zip(footprints, colours, strict=True)
+        if not suppressed(properties)
+    ]
+    foundations = building_foundations(
+        [
+            polygon
+            for polygon, properties, _ in buildings
+            if properties.get("render_min_height", 0) == 0
+            and properties.get("render_height", 0) > 0
+        ],
+        bridge_height,
+    )
+    by_footprint = {foundation.footprint: foundation for foundation in foundations}
+    roofs = {
+        polygon: by_footprint[polygon].seat_m + properties["render_height"]
+        for polygon, properties, _ in buildings
+        if polygon in by_footprint and properties.get("render_height", 0) > 3.4
+    }
+    towers = bridge_towers(source.features, planar_decks, bridge_height)
+    if towers:
+        foundations = [f for f in foundations if f.footprint not in towers]
+        for footprint in towers:
+            roofs.pop(footprint, None)
+    passages = building_passages(
+        transport,
+        [polygon for polygon, properties, _ in buildings if polygon in roofs],
+        extent,
+        grade,
+    )
+    for polygon, properties, _ in buildings:
+        if polygon in passages:
+            ridge = by_footprint[polygon].seat_m + properties["render_height"]
+            passages[polygon] = [
+                item for item in passages[polygon] if item.crown_m + 0.4 < ridge
+            ]
+    bridge_walks = tuple(covered_bridge_walks(transport, roofs, extent, sections))
+    replaced_walks = {}
+    for walk in bridge_walks:
+        for footprint, passage in walk.openings:
+            passages.setdefault(footprint, []).append(passage)
+            roofs[footprint] = max(roofs[footprint], passage.crown_m + ROOF_DEPTH_M)
+        for key in walk.replaced:
+            replaced_walks[key] = walk.floor.footprint.union(
+                replaced_walks.get(key, shapely.Polygon())
+            )
+    covered_walks = tuple(item for group in passages.values() for item in group)
+    forms = []
+    form_tags = []
+    for polygon, properties, wall in buildings:
+        if polygon in towers:
+            continue
+        floor = properties.get("render_min_height", 0)
+        roof = properties.get("render_height", 0)
+        if polygon in roofs:
+            roof = roofs[polygon] - by_footprint[polygon].seat_m
+        if roof > floor:
+            forms.append(
+                building_form(
+                    polygon,
+                    floor,
+                    roof,
+                    source,
+                    by_footprint.get(polygon) if floor == 0 else None,
+                    passages.get(polygon, ()),
+                    wall,
+                    groups.get(polygon),
+                )
+            )
+            form_tags.append(properties)
+
+    base_rail_axes, covered_axes = covered_station_rails(
+        source.features, forms, extent, getattr(source, "surface_rail_lines", None)
+    )
+    station_axes = (
+        join_covered_rail_axes(
+            base_rail_axes, (axis for axes in covered_axes.values() for axis in axes)
+        )
+        if covered_axes
+        else base_rail_axes
+    )
+    surface_stations = plan_surface_station_halls(
+        source.features,
+        forms,
+        extent,
+        ground_maximum,
+        station_axes,
+        covers=covered_axes,
+    )
+    surface_rail_routes = None
+    if covered_axes:
+        accepted = [
+            axis
+            for outline, axes in covered_axes.items()
+            if outline in surface_stations
+            for axis in axes
+        ]
+        if accepted:
+            surface_rail_routes = join_covered_rail_axes(base_rail_axes, accepted)
+    if surface_stations:
+        forms = [
+            replace(
+                form, station=hall, top=max(form.top, hall.ceiling + MINIMUM_LINTEL)
+            )
+            if (hall := surface_stations.get(form.polygon)) is not None
+            else form
+            for form in forms
+        ]
+    return BuildingSites(
+        tuple(forms),
+        tuple(form_tags),
+        tuple(foundations),
+        towers,
+        bridge_walks,
+        replaced_walks,
+        covered_walks,
+        surface_stations,
+        surface_rail_routes,
+        bool(buildings),
+    )

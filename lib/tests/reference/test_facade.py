@@ -11,7 +11,7 @@ from outshine.architecture.buildings.entrances import STREET_STOREY_M, frontages
 from outshine.architecture.buildings.facade import FacadeView, draw_facade, flat_bays
 from outshine.architecture.buildings.facades import FacadeRepeat
 from outshine.architecture.buildings.street_facade import draw_street_storey
-from outshine.world.mesh import Meshes
+from outshine.geometry.mesh_buffers import MeshBuffers
 
 
 class FacadeTest(unittest.TestCase):
@@ -56,7 +56,7 @@ class FacadeTest(unittest.TestCase):
             len(frontages(homes, neighbours, road, shapely.Polygon(), ground)), 2
         )
         a, b = np.asarray(shapes[index].exterior.coords)[entry.side : entry.side + 2]
-        mesh = Meshes()
+        mesh = MeshBuffers()
         draw_street_storey(
             mesh,
             a,
@@ -86,7 +86,7 @@ class FacadeTest(unittest.TestCase):
         self.assertEqual(triangles["glass"], 2 * repeat.columns * repeat.rows)
 
     def test_long_wall_keeps_near_relief_and_distant_openings_in_the_same_grid(self):
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_facade(
             meshes,
             np.array([0, 0]),

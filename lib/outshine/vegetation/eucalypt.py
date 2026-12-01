@@ -3,6 +3,7 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import (
     SOIL_MATERIALS,
     indexed_surface_elevations,
@@ -21,7 +22,6 @@ from outshine.vegetation.plants.eucalyptus._crown import (
     eucalypt_geometry as crown_geometry,
 )
 from outshine.vegetation.woodland_sites import spaced_sites, stem_reservations
-from outshine.world.mesh import Meshes
 
 EUCALYPT_PROFILE = "top end eucalypt"
 EUCALYPT_TAXA = (miniata.TAXON_ID, tetrodonta.TAXON_ID)
@@ -134,7 +134,7 @@ def eucalypt_batches(surfaces, stand, eye, radius, *, eye_route=None, exclusion=
         if eye_route is not None
         else np.linalg.norm(xy - eye, axis=1)
     )
-    anchored = Meshes()
+    anchored = MeshBuffers()
     for form in range(len(EUCALYPT_HEIGHT_M)):
         valid = (marks[:, 0] == form) & np.isfinite(height)
         close = distance < 18 * poses[:, 4]

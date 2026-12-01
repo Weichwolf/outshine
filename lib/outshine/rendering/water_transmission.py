@@ -175,7 +175,7 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CA
     # A triangle that straddles the optical falloff needs its original neighbours.
     close = faces[near < reach + 9]
     if len(close):
-        material, blend = world.bed_material(vertices)
+        material, blend = world.aquatic.bed_material(vertices)
         payload = vertices if blend is None else np.column_stack((vertices, blend))
         triangles = payload[close]
         triangles = subdivide(triangles)
@@ -192,7 +192,7 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CA
         blend = None if blend is None else points[rows, 3]
         yield material, vertices, faces, np.maximum(0, normals @ sun_inside), blend
 
-    for field in world.bed_rock_geometry.get(id(body), ()):
+    for field in world.aquatic.bed_rock_geometry.get(id(body), ()):
         normals = vertex_normals(field.vertices, field.faces)
         cosine = np.maximum(0, normals @ sun_inside)
         yield ROCK_BED_MATERIAL, field.vertices, field.faces, cosine, field.periphyton
@@ -201,19 +201,19 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CA
         vertices, faces = rocks.mesh
         centre = vertices[faces, :2].mean(axis=1)
         wet = shapely.intersects_xy(body.footprint, *centre.T)
-        levels = np.minimum(body.heights(world.source, vertices[:, :2]), level)
+        levels = np.minimum(body.heights(world.frame, vertices[:, :2]), level)
         vertices, faces = _clip_submerged(vertices, faces[wet], levels)
         if len(faces):
             yield COASTAL_GRANITE, vertices, faces, None, None
 
-    _, submerged = world.waterline_geometry.get(id(body), ((), ()))
+    _, submerged = world.aquatic.waterline_geometry.get(id(body), ((), ()))
     for name, vertices, faces in submerged:
         # The floating leaf already supplies this silhouette at the interface.
         if name in (LILY_UNDERSIDE, CANOPY_UNDERSIDE):
             continue
         yield name, vertices, faces, None, None
 
-    for _, geometry, instances in world.bed_plants(body, bed):
+    for _, geometry, instances in world.aquatic.bed_plants(body, bed):
         aperture, _ = flat_aperture(world.eye, level, instances[:, :3])
         x, y, forward = ((aperture - world.eye) @ clip_matrix.T).T
         margin = 0.55
@@ -273,16 +273,16 @@ def _clip_submerged(vertices, faces, levels):
 
 def _transmission_meshes(world, level, ford):
     for name, vertices, faces in submerged_ford_surfaces(ford):
-        water = ford.body.heights(world.source, vertices[:, :2])
+        water = ford.body.heights(world.frame, vertices[:, :2])
         vertices, faces = _clip_submerged(vertices, faces, np.minimum(water, level))
         if len(faces):
             yield name, vertices, faces, None, None, None
 
 
 def _transmission_bodies(world):
-    beds = {id(body): (body, bed) for body, bed in world.water_beds}
+    beds = {id(body): (body, bed) for body, bed in world.aquatic.water_beds}
     fords = defaultdict(list)
-    for ford in getattr(getattr(world, "local", None), "fords", ()):
+    for ford in getattr(world, "fords", ()):
         identity = id(ford.body)
         beds.setdefault(identity, (ford.body, None))
         fords[identity].append(ford)
@@ -304,14 +304,14 @@ def aperture_geometry(world, direct_sun):
         if body.profile is not None:
             continue
         key = body.water_class, body.source_id
-        lagoon = getattr(world, "mapped_lagoons", {}).get(key)
+        lagoon = world.aquatic.mapped_lagoons.get(key)
         configured = lagoon is not None or key in world.water_optics or key in world.rocky_habitats
         reach = LAGOON_CAPTURE_M if lagoon is not None else CAPTURE_RANGE_M
         full_reach = 0.86 * reach if lagoon is not None else 17.0
         weight = 1.0 if configured else shallow_still_water_weight(body, eye)
         if weight <= 0 and not fords:
             continue
-        level = float(body.heights(world.source, world.eye[None, :2])[0])
+        level = float(body.heights(world.frame, world.eye[None, :2])[0])
         if world.eye[2] <= level + 0.01:
             continue
         optics = body_optics(body, world.water_optics)
@@ -333,7 +333,7 @@ def aperture_geometry(world, direct_sun):
             radius = np.linalg.norm(aperture[:, :2] - world.eye[:2], axis=1)
             opacity = 1 - smoothstep(np.clip((radius - full_reach) / (reach - full_reach), 0, 1))
             if lagoon is not None:
-                observed = lagoon.coverage(world.source, vertices[:, :2])
+                observed = lagoon.coverage(world.frame, vertices[:, :2])
                 near = 1 - smoothstep(np.clip((radius - 17.0) / (CAPTURE_RANGE_M - 17.0), 0, 1))
                 opacity *= np.maximum(observed, near)
             if shallow_weight is not None:

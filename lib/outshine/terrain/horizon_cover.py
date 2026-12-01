@@ -7,9 +7,9 @@ import numpy as np
 import shapely
 from PIL import Image
 
+from outshine.geometry.geodesy import axes, ecef
 from outshine.materials.palette import SURFACES
-from outshine.places.camera import axes, ecef
-from outshine.places.sources import acquire, covering_tiles, decode_vector
+from outshine.sources.tiles import acquire, covering_tiles, decode_vector
 from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.terrain.land_cover import (
     COVER_LAYERS,

@@ -25,8 +25,6 @@ from .passage_pavement import MAXIMUM_GRADE, profile_triangles, profile_vertices
 from .walk_landings import LANDING_CROSSFALL
 
 CONSTRUCTION_TYPE = "bridge.masonry_arch"
-STONE = element_recipe(CONSTRUCTION_TYPE, "spandrel").surface
-BRICK = element_recipe(CONSTRUCTION_TYPE, "intrados").surface
 THICKNESS_M = 0.40
 WALK_HEADROOM_M = 2.40
 

@@ -9,16 +9,6 @@ import numpy as np
 import shapely
 from shapely.affinity import affine_transform
 
-from outshine.geometry.mesh_members import circular_sweep, rectangular_member
-from outshine.terrain.ground_surface import (
-    ROAD_WIDTH,
-    at_grade_routes,
-    clip_route_areas,
-    path_material,
-    path_width,
-    polygons,
-    route_area,
-)
 from outshine.architecture.transport.balanced_cantilever import (
     BalancedCantilever,
     cantilever_deck_outline,
@@ -76,6 +66,16 @@ from outshine.architecture.transport.water_span import (
     fit_camber,
     fit_connected_span,
     solve_water_span,
+)
+from outshine.geometry.mesh_members import circular_sweep, rectangular_member
+from outshine.geometry.polygons import polygons
+from outshine.terrain.ground_surface import (
+    ROAD_WIDTH,
+    at_grade_routes,
+    clip_route_areas,
+    path_material,
+    path_width,
+    route_area,
 )
 from outshine.water.navigation import navigation_axes
 

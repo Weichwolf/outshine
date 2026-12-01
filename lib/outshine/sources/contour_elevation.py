@@ -7,7 +7,7 @@ import shapely
 from scipy.interpolate import LinearNDInterpolator
 from scipy.spatial import cKDTree
 
-from outshine.places.sources import pinned_snapshot
+from outshine.sources.tiles import pinned_snapshot
 
 
 def contour_window(recipe, cache):

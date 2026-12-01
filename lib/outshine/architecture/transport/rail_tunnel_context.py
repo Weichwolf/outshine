@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-from outshine.places.sources import SOURCE_WINDOW_TILE_LIMIT
+from outshine.sources.tiles import SOURCE_WINDOW_TILE_LIMIT
 
 from .route_graph import route_graph
 

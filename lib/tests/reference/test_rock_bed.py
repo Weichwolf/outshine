@@ -3,9 +3,9 @@ from unittest import TestCase
 
 import numpy as np
 import shapely
-from outshine.places.sources import covering_tiles
 from outshine.rendering.refracted_bed import bed_appearance
 from outshine.rendering.water_transmission import capture_meshes
+from outshine.sources.tiles import covering_tiles
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.optics import BED_MATERIAL, DEFAULT_OPTICS
 from outshine.water.rock_bed import ROCK_BED_MATERIAL, RockyHabitat, rock_beds
@@ -87,10 +87,12 @@ class RockyBedTest(TestCase):
         field = self.query(eye[:2])
         world = SimpleNamespace(
             eye=eye,
-            bed_material=lambda vertices: (BED_MATERIAL, None),
-            bed_rock_geometry={id(self.body): (field,)},
-            waterline_geometry={},
-            bed_plants=lambda body, bed: (),
+            aquatic=SimpleNamespace(
+                bed_material=lambda vertices: (BED_MATERIAL, None),
+                bed_rock_geometry={id(self.body): (field,)},
+                waterline_geometry={},
+                bed_plants=lambda body, bed: (),
+            ),
         )
         [(name, vertices, faces, _, blend)] = [
             batch

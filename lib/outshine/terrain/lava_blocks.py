@@ -188,10 +188,9 @@ def fit_bank_blocks(source, xy, marks, distance, seed, height_at, clearance):
             yield mesh, outline, TalusBlock(identifier << 3, centre, tuple(radii))
 
 
-def basalt_bank_field(atlas, source, surfaces, eye, seed, *, exclusion=None):
+def basalt_bank_field(atlas, source, surfaces, eye, seed, *, shore, exclusion=None):
     if atlas is None or BASALT_BANK_FORM not in atlas.geology_forms:
         return None
-    shore = surfaces.shore
     if not shore.contacts:
         return None
     reach = BANK_BLOCK_REACH_M + BANK_BLOCK_HALO_M

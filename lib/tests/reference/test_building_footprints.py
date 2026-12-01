@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.buildings.building_footprints import building_footprints
-from outshine.places.camera import axes, ecef
+from outshine.geometry.geodesy import axes, ecef
 from outshine.world.regional_detail import building_shells
 from shapely.geometry import mapping
 

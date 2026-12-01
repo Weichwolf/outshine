@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.places.sources import tile_geography
+from outshine.sources.tiles import tile_geography
 from outshine.terrain.lattice import lattice, terrain_height
 from outshine.world.road_terrain import RoadTerrain, TerrainTile, _geography
 

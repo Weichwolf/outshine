@@ -55,10 +55,12 @@ from outshine.architecture.transport.viaducts import (
     viaduct_columns,
 )
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
-from outshine.world.mesh import Meshes, assemble, terrain_grid
+from outshine.terrain.lattice import terrain_grid
+from outshine.world.mesh import assemble
 from outshine.world.road_terrain import metres_at
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 
 
 class ViaductTest(unittest.TestCase):
@@ -95,7 +97,7 @@ class ViaductTest(unittest.TestCase):
             lane_space=road,
             deck_grade=grade,
         )
-        world = Meshes()
+        world = MeshBuffers()
         draw_viaduct(
             world, deck, lambda points: np.zeros(len(points)), extent=rectangle
         )
@@ -135,7 +137,7 @@ class ViaductTest(unittest.TestCase):
         ]
         height = lambda xy: np.zeros(len(xy))
         _, upper = local_viaducts(features, outline, height)
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_viaduct(meshes, upper, height, extent=outline)
         vertices, faces = map(np.asarray, meshes["road"])
         built = shapely.union_all(shapely.polygons(vertices[faces, :2]))
@@ -181,7 +183,7 @@ class ViaductTest(unittest.TestCase):
         lower, upper = local_viaducts(features, extent, height)
         self.assertGreater(upper.elevation, lower.elevation)
         for deck in (lower, upper):
-            meshes = Meshes()
+            meshes = MeshBuffers()
             draw_viaduct(meshes, deck, height, extent=extent, lower=lower)
             paint = indexed_surface_elevations(meshes["pavement paint"])
             edge = 1.675 if deck is lower else 3.55
@@ -210,7 +212,7 @@ class ViaductTest(unittest.TestCase):
             shore_approaches=(SimpleNamespace(crosses_deck=True, joins=(mouth,)),),
             height=lambda xy: np.full(len(xy), 4.0),
         )
-        meshes = Meshes()
+        meshes = MeshBuffers()
         edge_guards(
             meshes,
             outline,
@@ -248,7 +250,7 @@ class ViaductTest(unittest.TestCase):
             0.0,
             lane_space=pavement,
         )
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_viaduct(meshes, deck, lambda xy: np.zeros(len(xy)), joined_pavement=joined)
         guard = indexed_surface_elevations(meshes["bridge metal"])
         np.testing.assert_allclose(guard([[19.92, -9], [19.92, 0], [19.92, 9]]), 5.05)
@@ -317,7 +319,7 @@ class ViaductTest(unittest.TestCase):
         self.assertGreater(heights[0], 3.99)
         self.assertLess(heights[-1], heights[0])
         self.assertTrue(landing.guard_runs)
-        meshes = Meshes()
+        meshes = MeshBuffers()
         _draw_shore(meshes, landing, landing.pavement, shapely.Polygon())
         verts, faces = map(np.asarray, meshes["bridge metal"])
         metal = shapely.union_all(shapely.polygons(verts[faces, :2]))
@@ -394,7 +396,7 @@ class ViaductTest(unittest.TestCase):
         )
         bearings = np.array([[2.0, 0.0], [28.0, 0.0]])
         for access, blocked in ((shapely.Polygon(), True), (landing, False)):
-            meshes = Meshes()
+            meshes = MeshBuffers()
             draw_through_truss(
                 meshes, deck, bearings, None, VEHICLE_CLEARANCE_M, SLAB_DEPTH, access
             )
@@ -444,7 +446,7 @@ class ViaductTest(unittest.TestCase):
             shore_approaches=(),
             height=lambda xy: np.zeros(len(xy)),
         )
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_double_deck_truss(meshes, outline, upper, None, 1.0, lower=lower)
         vertices, faces = map(np.asarray, meshes["bridge metal"])
         triangles = vertices[faces]
@@ -469,7 +471,7 @@ class ViaductTest(unittest.TestCase):
             surface_gradient=lambda _: np.zeros(2),
             height=lambda xy: np.zeros(len(xy)),
         )
-        meshes = Meshes()
+        meshes = MeshBuffers()
         ballast = draw_viaduct_tracks(meshes, deck, shapely.Polygon(), None)
         rail_xy = np.asarray(meshes["rail head"][0])[:, :2]
         self.assertTrue(ballast.buffer(4e-6).covers(shapely.MultiPoint(rail_xy)))
@@ -540,7 +542,7 @@ class ViaductTest(unittest.TestCase):
             surface_gradient=lambda _: gradient,
             height=lambda xy: xy @ gradient,
         )
-        meshes = Meshes()
+        meshes = MeshBuffers()
         ballast = draw_viaduct_tracks(meshes, deck, shapely.Polygon(), None)
         rail_xy = np.asarray(meshes["rail head"][0])[:, :2]
         self.assertTrue(ballast.buffer(4e-6).covers(shapely.MultiPoint(rail_xy)))
@@ -1113,7 +1115,7 @@ class ViaductTest(unittest.TestCase):
         decks = local_viaducts(source.features, extent, source.height)
         (deck,) = decks
         mesh = assemble(source, 29, decks)
-        (access,) = mesh.viaduct_stairs
+        (access,) = mesh.architecture.viaduct_stairs
         heights = access.flight.heights
         self.assertLessEqual(np.diff(heights).max(), 0.20)
         self.assertLessEqual(np.count_nonzero(np.diff(heights)), 36)
@@ -1132,7 +1134,7 @@ class ViaductTest(unittest.TestCase):
             steps,
         )
         detached = assemble(source, 29, decks)
-        self.assertFalse(detached.viaduct_stairs)
+        self.assertFalse(detached.architecture.viaduct_stairs)
         guard = indexed_surface_elevations(detached["bridge metal"])
         self.assertAlmostEqual(guard(np.array([[-5, -3.92]]))[0], heights[-1] + 1.05)
         features[-1] = (
@@ -1147,7 +1149,7 @@ class ViaductTest(unittest.TestCase):
                 {"class": "path", "subclass": "footway"},
             )
         )
-        self.assertFalse(assemble(source, 29, decks).viaduct_stairs)
+        self.assertFalse(assemble(source, 29, decks).architecture.viaduct_stairs)
 
     def test_guards_follow_stepped_edges_and_leave_connected_mouths_open(self):
         outline = shapely.Polygon(
@@ -1174,7 +1176,7 @@ class ViaductTest(unittest.TestCase):
             mouth_edge=shapely.LineString([(-5, 5), (-3, 5)]),
             deck_contact=shapely.box(-5, 4, -3, 5),
         )
-        mesh = Meshes()
+        mesh = MeshBuffers()
         draw_viaduct(mesh, deck, ground, (approach,))
         guard = indexed_surface_elevations(mesh["bridge metal"])
         defended = np.array(
@@ -1454,7 +1456,7 @@ class ViaductTest(unittest.TestCase):
         )
         self.assertTrue(deck.lower_routes.covers(shapely.Point(0, 0)))
 
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_viaduct(meshes, deck, ground)
         projected = []
         for name in ("bridge deck", "road"):

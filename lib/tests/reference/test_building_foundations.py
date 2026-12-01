@@ -8,7 +8,7 @@ from outshine.architecture.buildings.building_foundations import (
     building_foundations,
 )
 from outshine.world.mesh import assemble
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 
 
 class BuildingFoundationTest(unittest.TestCase):

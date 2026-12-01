@@ -75,11 +75,11 @@ def candidate_blocks(source, eye, outcrop, seed, *, large):
         yield point, radii, rng.uniform(0, np.pi), rng, identifier, reach
 
 
-def glacial_blocks(atlas, source, surfaces, eye, seed, *, exclusion=None):
+def glacial_blocks(atlas, source, surfaces, eye, seed, *, shore, exclusion=None):
     outcrop = mapped_outcrop(atlas, source, eye)
     if outcrop is None:
         return None
-    reserved = [body.footprint for body in surfaces.shore.bodies]
+    reserved = [body.footprint for body in shore.bodies]
     if exclusion is not None:
         reserved.append(exclusion)
     support = rock_support(

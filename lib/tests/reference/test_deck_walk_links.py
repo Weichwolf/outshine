@@ -5,7 +5,7 @@ import numpy as np
 from outshine.architecture.transport.bridges import WaterCrossing
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.world.mesh import assemble
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 from shapely.geometry import LineString, box
 
 

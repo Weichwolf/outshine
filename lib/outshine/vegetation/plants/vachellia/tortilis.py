@@ -4,8 +4,8 @@ from functools import cache
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.woody_axis import woody_axis
-from outshine.world.mesh import Meshes
 
 TAXON_ID = "outshine:taxon:wcvp:2609119"
 PROFILE_ID = "umbrella-thorn-east-africa-1"
@@ -115,7 +115,7 @@ def crown_sector(meshes, start, end, heading, radius, spread, rng, detailed):
 @cache
 def umbrella_thorn(variant, mature, detailed):
     rng = np.random.default_rng(0x9F50 + variant * 187 + 113 * mature)
-    meshes = Meshes()
+    meshes = MeshBuffers()
     width = rng.uniform(0.90, 1.10) * (1.0 if mature else 0.67)
     girth = rng.uniform(0.25, 0.40) * (1.0 if mature else 0.79)
     top = np.array([rng.uniform(0.4, 1.45), rng.uniform(-0.8, 1.0), 7.05])
