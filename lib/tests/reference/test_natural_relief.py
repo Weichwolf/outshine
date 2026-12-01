@@ -78,6 +78,23 @@ class NaturalReliefTest(TestCase):
         )
         self.assertLess(len(aerial), len(cuts))
 
+    def test_adaptive_grid_detects_a_hollow_between_the_coarse_midpoints(self):
+        step = 2.44
+        centre = np.zeros(2)
+        bounds = np.array([[0, 0], [step, step]])
+        area = shapely.box(*bounds.ravel())
+        hollow = np.full(2, step / 4)
+
+        def relief(xy):
+            return -0.16 * np.exp(-np.sum((xy - hollow) ** 2, axis=1) / 0.15**2)
+
+        fixed = grid_cuts(area, bounds, np.full(2, step), centre)
+        cuts = adaptive_relief_cuts(
+            area, centre, bounds, step, None, relief, (800.0, 1.65, 0.75, 4),
+        )
+        detail = shapely.union_all(cuts[len(fixed):])
+        self.assertLess(detail.distance(shapely.Point(hollow)), 1e-7)
+
     def test_preserves_fit_at_the_path_and_pins_the_world_lattice(self):
         source = self.source
         params = (844, 1.65, 2699, BEACH_RELIEF)
