@@ -10,9 +10,13 @@ the photographer's pose where available.
 Tijuca pairs the forest geotag with a separate fitted trail. Nong Phak Chi
 pairs the tower approach with a meadow-height view towards the pond.
 Kalalau pairs a geotagged view over the valley with a walk on the fitted
-paved rim path. Use the dated images for vegetation structure, visible
-substrate and the landscape silhouette. The manifest records the limits
-of camera registration and underwater evidence.
+paved rim path. Its atlas includes the pinned 30 m native wet cliff
+class from the Carbon Assessment of Hawaiʻi. It constrains the ʻuluhe
+fern layer and replaces generic tall canopy within the mapped shrubland.
+Use the dated images for vegetation structure, visible substrate and
+the landscape silhouette. The manifest records the limits of camera
+registration and underwater evidence. Include `--fetch` on the first
+atlas build to acquire the CAH window.
 
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \

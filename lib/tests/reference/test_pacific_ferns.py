@@ -1,13 +1,62 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
+import shapely
+from outshine.vegetation import hawaiian_cliffs
 from outshine.vegetation.pacific_ferns import fern_mask
+from outshine.vegetation.plants.dicranopteris import linearis
 from outshine.vegetation.plants.polystichum import munitum
 from outshine.vegetation.species_catalog import load_species_catalog
 
 
 class PacificFernTest(unittest.TestCase):
+    def test_uluhe_placement_requires_a_mapped_cliff_and_native_range(self):
+        plant = hawaiian_cliffs.ULUHE
+        atlas = SimpleNamespace(
+            species=load_species_catalog(),
+            observation_indices={hawaiian_cliffs.NATIVE_WET_CLIFF: (1,)},
+            contains_observations=lambda bounds, units: True,
+            land_cells=lambda lat, lon: (
+                np.where(lon == 8, 10, 30), np.full(len(lat), 623),
+            ),
+        )
+
+        def native_mask(lat, lon, taxon, *, regional_fallback):
+            self.assertEqual(taxon, linearis.TAXON_ID)
+            self.assertEqual(regional_fallback, {623: "HAW"})
+            return lon != 12
+
+        atlas.native_mask = native_mask
+        source = SimpleNamespace(datum=1200, covered_height=lambda xy: np.zeros(len(xy)))
+        cover = SimpleNamespace(atlas=atlas, source=source, coordinates=lambda xy: xy.T)
+        points = np.array([[3.0, 4.0], [8.0, 4.0], [12.0, 4.0], [6.0, 4.0], [20.0, 4.0]])
+        marks = np.zeros((len(points), 3))
+        with (
+            patch.object(hawaiian_cliffs, "tile_sites", return_value=((points, marks),)),
+            patch.object(hawaiian_cliffs, "cliff_shrubland", return_value=shapely.box(1, 2, 4, 6)),
+            patch.object(hawaiian_cliffs, "patch_density", return_value=np.ones(4)),
+            patch.object(hawaiian_cliffs, "rooted_woody_batches", return_value=()) as rooted,
+        ):
+            list(hawaiian_cliffs.cliff_ferns(cover, {}, np.zeros(2), 2083))
+        self.assertEqual(rooted.call_args.args[1], plant)
+        np.testing.assert_array_equal(rooted.call_args.args[5], points[[0, 3]])
+
+    def test_uluhe_detail_resamples_pinnules_without_moving_the_fronds(self):
+        for variant in range(4):
+            with self.subTest(variant=variant):
+                coarse, coarse_radius = linearis.uluhe(variant, False)
+                fine, fine_radius = linearis.uluhe(variant, True)
+                c, low_faces = coarse[linearis.LEAF]
+                f, high_faces = fine[linearis.LEAF]
+                self.assertTrue(np.isfinite(c).all() and np.isfinite(f).all())
+                self.assertGreater(fine_radius, 0.7)
+                self.assertLess(fine_radius, 1.25)
+                self.assertAlmostEqual(coarse_radius, fine_radius, delta=0.006)
+                self.assertAlmostEqual(np.max(c, axis=0)[2], np.max(f, axis=0)[2], delta=0.006)
+                self.assertGreater(len(high_faces), 2 * len(low_faces))
+
     def test_woodland_and_native_range_gate_the_regional_recipe(self):
         xy = np.zeros((4, 2))
         cover = SimpleNamespace(
