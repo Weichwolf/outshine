@@ -9,6 +9,7 @@ from outshine.terrain.natural_relief import (
     DRY_RELIEF,
     dry_relief_field,
     dry_relief_prior,
+    grade_difference,
     natural_surface_relief,
     relief_reaches,
 )
@@ -27,6 +28,26 @@ class NaturalReliefTest(TestCase):
         )
         self.ground = plane(-13, -14, 13, 14)
         self.path = plane(-0.85, -14, 0.85, 14)
+
+    def test_grade_keeps_the_supported_slope_when_a_probe_crosses_a_cut(self):
+        xy = np.array([[0.799, 0], [0.801, 0]])
+        boundary = shapely.box(0, -9, 9, 9).boundary
+        edge = xy[:, 0]
+
+        def heights(xy, curvature):
+            x, y = xy.T
+            return 0.14 * x - 0.02 * y + curvature * x**2
+
+        def on_support(xy, curvature):
+            return np.where(xy[:, 0] >= 0, heights(xy, curvature), -np.inf)
+
+        linear = np.column_stack((xy, heights(xy, 0)))
+        grade = grade_difference(linear, lambda xy: on_support(xy, 0), boundary, edge)
+        np.testing.assert_allclose(grade, [[0.224, -0.032]] * 2, atol=1e-8)
+
+        curved = np.column_stack((xy, heights(xy, 0.06)))
+        grade = grade_difference(curved, lambda xy: on_support(xy, 0.06), boundary, edge)
+        self.assertLess(abs(grade[1, 0] - grade[0, 0]), 0.0005)
 
     def test_adaptive_grid_samples_curvature_and_keeps_planar_cells_coarse(self):
         area = shapely.box(-16, -16, 16, 16)

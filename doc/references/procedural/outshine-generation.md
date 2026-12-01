@@ -149,6 +149,12 @@ specialized coastal relief retain their own geometry. Dated views of the
 Wadi Rum tracks and the Saikhan approach constrain the shape and scale of
 the shoulders qualitatively. [Wadi Rum field photograph](https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_10.JPG) · [Saikhan field photograph](https://commons.wikimedia.org/wiki/File:Dirt_Road_in_Mongolia.JPG)
 
+Estimate the slope from one-sided height differences at 0.8 m along both
+horizontal axes. Taper each sample's weight over 0.35 m from the support
+boundary and normalize by the available weight. A sample entering a gap
+reaches zero smoothly while the remaining supported side supplies the
+grade. This keeps the runoff pattern continuous at the fitted shoulder.
+
 Start dry relief with a 2.44 m geographic lattice. Compare the displacement
 at each edge midpoint and cell centre with linear interpolation of the
 corners. Estimate the screen size of the largest residual `e` as

@@ -17,6 +17,9 @@ from outshine.water.shore_grade import smoothstep
 TARGET_ERROR_PIXELS = 0.75
 CONTACT_CLEARANCE_M = 0.22
 OPEN_GRASSLAND_BIOMES = (7, 8)
+GRADE_REACH_M = 0.8
+GRADE_BLEND_M = 0.35
+GRADE_OFFSETS = GRADE_REACH_M * np.array([[[-1, 0], [1, 0]], [[0, -1], [0, 1]]])
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,27 +71,31 @@ def relief_reaches(recipe, focal, height_above_ground):
     return tuple(reaches)
 
 
-def grade_difference(xyz, sample):
-    xy = xyz[:, :2]
-    offsets = np.array([[-0.8, 0], [0.8, 0], [0, -0.8], [0, 0.8]])
-    adjacent = sample((xy[:, None] + offsets).reshape(-1, 2)).reshape(-1, 2, 2)
-    safe = np.where(np.isfinite(adjacent), adjacent, xyz[:, 2, None, None])
-    return safe[..., 1] - safe[..., 0]
+def grade_difference(xyz, sample, boundary, edge):
+    probes = xyz[:, None, None, :2] + GRADE_OFFSETS
+    adjacent = sample(probes.reshape(-1, 2)).reshape(-1, 2, 2)
+    valid = np.isfinite(adjacent)
+    weights = valid.astype(float)
+    near = (edge[:, None, None] < GRADE_REACH_M + GRADE_BLEND_M) & valid
+    if near.any():
+        clearance = shapely.distance(shapely.points(probes[near]), boundary)
+        weights[near] *= smoothstep(np.clip(clearance / GRADE_BLEND_M, 0, 1))
+    # Blend one-sided height differences. A sample fades before crossing
+    # a support edge. With no reliable samples, the estimate tends to zero.
+    delta = np.where(valid, adjacent - xyz[:, 2, None, None], 0.0) * [-1, 1]
+    return 2 * (weights * delta).sum(axis=2) / np.maximum(1, weights.sum(axis=2))
 
 
-def relief_field(source, xyz, sample, recipe, seed):
-    xy = xyz[:, :2]
+def relief_field(source, xy, grade, recipe, seed):
     broad = 2 * patch_density(source, xy, seed ^ 0x5426, scale=0.57) - 1
     fine = 2 * patch_density(source, xy, seed ^ 0xA54B, scale=0.24) - 1
-    slope = np.linalg.norm(grade_difference(xyz, sample), axis=1) / 1.6
+    slope = np.linalg.norm(grade, axis=1) / (2 * GRADE_REACH_M)
     runoff = smoothstep(np.clip((slope - 0.10) / 0.55, 0, 1))
     troughs = -(np.maximum(-fine, 0) ** 1.4)
     return recipe.broad_m * broad + recipe.narrow_m * (fine + runoff * (troughs - fine))
 
 
-def dry_relief_field(source, xyz, sample, recipe, seed):
-    xy = xyz[:, :2]
-    grade = grade_difference(xyz, sample)
+def dry_relief_field(source, xy, grade, recipe, seed):
     magnitude = np.linalg.norm(grade, axis=1)
     fall_line = grade / np.maximum(magnitude[:, None], 0.10)
     broad = 2 * patch_density(source, xy, seed ^ 0x928E, scale=0.89) - 1
@@ -98,7 +105,7 @@ def dry_relief_field(source, xyz, sample, recipe, seed):
     stations = xy[:, None] + fall_line[:, None] * np.array([-1.8, 0, 1.8])[None, :, None]
     noise = patch_density(source, stations.reshape(-1, 2), seed ^ 0xA35F, scale=0.28)
     channels = smoothstep(np.clip((0.62 - noise.reshape(-1, 3).mean(axis=1)) / 0.35, 0, 1))
-    slope = magnitude / 1.6
+    slope = magnitude / (2 * GRADE_REACH_M)
     runoff = smoothstep(np.clip((slope - 0.035) / 0.25, 0, 1))
     steep = 1 - smoothstep(np.clip((slope - 0.73) / 0.47, 0, 1))
     small = (1 - runoff) * fine - runoff * channels
@@ -139,7 +146,8 @@ def natural_surface_relief(
             width = patch_density(source, xy, seed ^ 0x606D, scale=0.78) - 0.5
             fade += recipe.contact_variation_m * width
         contact = smoothstep(np.clip((edge - CONTACT_CLEARANCE_M) / fade, 0, 1))
-        result = contact * view * field(source, points, sample, recipe, seed)
+        grade = grade_difference(points, sample, boundary, edge)
+        result = contact * view * field(source, xy, grade, recipe, seed)
         if organic is not None:
             result += organic(points, boundary, sample)
         if prior is not None:
