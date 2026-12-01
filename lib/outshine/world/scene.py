@@ -84,7 +84,7 @@ from outshine.terrain.mineral_roads import (
     MINERAL_ROAD_BLENDS,
     PALE_GRAVEL,
     gravel_apron_draws,
-    mapped_mineral_roads,
+    mapped_mineral_road_plan,
     mineral_road_draws,
 )
 from outshine.terrain.native_tracks import (
@@ -737,9 +737,9 @@ class ReferenceScene:
         atlas_path = config.get("vegetation_atlas")
         atlas = VegetationAtlas(atlas_path) if atlas_path is not None else None
         self.serra_outcrop = mapped_serra_outcrop(atlas, self.source)
-        self.mineral_roads = (
-            mapped_mineral_roads(self.source, atlas.mineral_road_tiles)
-            if atlas is not None and atlas.mineral_road_tiles else {}
+        self.mineral_roads, self.gravel_tyres = (
+            mapped_mineral_road_plan(self.source, atlas.mineral_road_tiles)
+            if atlas is not None and atlas.mineral_road_tiles else ({}, None)
         )
         sample = atlas.sample(self.source.lat, self.source.lon) if atlas else None
         self.birch_atlas = (
@@ -1562,7 +1562,8 @@ class ReferenceScene:
             if name == "unpaved path" and self.rocky_trails:
                 draws = self.rocky_trail_surfaces(draws)
             if gravel is not None and name in ("ground", "unpaved road"):
-                draws = self.gravel_road_surfaces(draws, gravel)
+                tyres = self.gravel_tyres if name == "unpaved road" else None
+                draws = self.gravel_road_surfaces(draws, gravel, tyres)
             for batch in self.substrate_surfaces(draws, local=True):
                 for surface in self.mediterranean_surfaces(*batch, local=True):
                     yield from self.roadside_surfaces(*surface)
@@ -2066,10 +2067,11 @@ class ReferenceScene:
             if len(faces):
                 yield name, vertices, faces
 
-    def gravel_road_surfaces(self, draws, tread):
+    def gravel_road_surfaces(self, draws, tread, tyres=None):
         for name, points, faces in draws:
             for material, vertices, indices, weights in gravel_apron_draws(
-                self.source, points, faces, name, tread, self.canopy_seed ^ 0x2049
+                self.source, points, faces, name, tread, self.canopy_seed ^ 0x2049,
+                tyres=tyres,
             ):
                 if weights is not None:
                     self.substrate_blends[id(vertices)] = weights

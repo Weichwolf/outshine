@@ -38,7 +38,8 @@ from outshine.terrain.mineral_roads import (
     SAND_ACCESS,
     gravel_apron_draws,
     gravel_apron_weights,
-    mapped_mineral_roads,
+    gravel_loose_tread,
+    mapped_mineral_road_plan,
     mineral_road_draws,
 )
 from outshine.terrain.open_trails import TrailObservation
@@ -591,11 +592,13 @@ class NaturalMaterialsTest(unittest.TestCase):
         with patch("outshine.terrain.mineral_roads.decode_vector", return_value={
             "transportation": {"features": features}
         }):
-            mapped = mapped_mineral_roads(source, profiles)
+            mapped, tracks = mapped_mineral_road_plan(source, profiles)
         np.testing.assert_allclose(
             [mapped[name].area for name in (SALT_ROAD, SAND_ACCESS)], [36, 20.4]
         )
         self.assertEqual(mapped[PALE_GRAVEL].area, 33)
+        self.assertAlmostEqual(tracks.length, 12)
+        np.testing.assert_allclose(tracks.bounds, (-0.79, 0, 0.79, 6))
 
     def test_gravel_apron_keeps_the_grade_and_meets_ground_continuously(self):
         xy = np.array(((-24, -20), (24, -20), (24, 20), (-24, 20)))
@@ -615,6 +618,30 @@ class NaturalMaterialsTest(unittest.TestCase):
         np.testing.assert_array_equal(weights[[0, 1, 4]], [[0, 0], [0, 0], [1, 0]])
         self.assertTrue(0 < weights[2, 0] < weights[3, 0] < 1)
         self.assertGreater(weights[3, 1], 0)
+
+    def test_gravel_wear_follows_tyres_on_the_solved_plane(self):
+        xy = np.array(((-24, -5), (24, -5), (24, 5), (-24, 5)))
+        vertices = np.c_[xy, xy @ [0.03, -0.01]]
+        faces = np.array(((0, 1, 2), (0, 2, 3)))
+        source = SimpleNamespace(lon=143, lat=-34, metres=np.array([92600, 111000]))
+        tread = box(-30, -2.75, 30, 2.75)
+        tyres = shapely.MultiLineString(
+            [[(-30, offset), (30, offset)] for offset in (-0.79, 0.79)]
+        )
+        test = np.array([[0, 0], [0, 0.79], [0, -0.79], [0, 2.75], [0, 2.85]])
+        weights = gravel_loose_tread(source, test, tread, tyres, 2226)
+        self.assertGreater(weights[0], max(weights[1:3]) + 0.10)
+        np.testing.assert_array_equal(weights[3:], 0)
+        area = 0
+        for _, points, indices, fields in gravel_apron_draws(
+            source, vertices, faces, "unpaved road", tread, 2226, tyres=tyres
+        ):
+            np.testing.assert_allclose(points[:, 2], points[:, :2] @ [0.03, -0.01])
+            area += shapely.area(shapely.polygons(points[indices, :2])).sum()
+            if fields is not None:
+                np.testing.assert_array_less(-1e-8, fields)
+                np.testing.assert_array_less(fields, 1.000001)
+        self.assertAlmostEqual(area, 480)
 
     def test_tilted_bedding_is_continuous_between_reference_origins(self):
         world = np.array((-8495400.0, -1545600.0, 24.0))
