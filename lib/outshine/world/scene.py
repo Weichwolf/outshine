@@ -24,6 +24,7 @@ from outshine.materials.aeolian_sand import (
     WADI_VALLEY_SAND,
     mapped_sand,
 )
+from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.materials.cypress_litter import (
     CYPRESS_FLOOR_BLENDS,
     CYPRESS_FLOOR_SURFACES,
@@ -2669,6 +2670,8 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name == CHANNEL_BANK:
+            return np.asarray(self.local.surface_blends[name], dtype="f4")
         if name == nitida.ROOT:
             return self.substrate_blends[id(vertices)]
         if name == MOSS_MAT:

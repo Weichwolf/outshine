@@ -17,6 +17,7 @@ from outshine.materials.aeolian_sand import (
     WADI_REGOLITH,
     WADI_VALLEY_SAND,
 )
+from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.materials.cypress_litter import (
     CYPRESS_FLOOR_SURFACES,
     CYPRESS_LITTER,
@@ -270,6 +271,7 @@ SURFACE_DETAIL = {
     "portal stone": "concrete",
     "window sill": "concrete",
     "ground": "soil",
+    CHANNEL_BANK: "soil",
     "sand": SAND_DETAIL,
     **{worn: SAND_DETAIL for worn in SAND_WEAR_MATERIALS.values()},
     NATIVE_ROAD: "soil",

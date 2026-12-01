@@ -5,6 +5,7 @@ from functools import cache, cached_property
 import numpy as np
 import shapely
 
+from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
     polygons,
@@ -37,7 +38,7 @@ from outshine.vegetation.plants.bouteloua import breviseta
 from outshine.vegetation.plants.sporobolus import airoides
 
 OPEN_COVER = {"grass", "meadow", "scrub"}
-OPEN_SURFACES = ("ground", "grass", "meadow")
+OPEN_SURFACES = ("ground", "grass", "meadow", CHANNEL_BANK)
 MESH_FOOTPRINT_GRID_M = 1e-6
 REACH_M = 95.0
 SAVANNA = 1

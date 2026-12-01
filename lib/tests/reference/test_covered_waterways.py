@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.contracts import Mesh
+from outshine.materials.channel_bank import CHANNEL_BANK, MOISTURE_HEIGHT_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.transport.covered_waterways import (
     FALL,
@@ -19,7 +20,7 @@ from outshine.transport.road_bridge_networks import face_height, surface_overlay
 from outshine.transport.waterway_shore import draw_bank
 from outshine.water.optics import BED_MATERIAL
 from outshine.world.mesh import Meshes, assemble
-from outshine.world.scene import support_height
+from outshine.world.scene import ReferenceScene, support_height
 from shapely.geometry import LineString
 
 
@@ -204,9 +205,34 @@ class CoveredWaterwayTest(unittest.TestCase):
         self.assertGreater(transverse.length, WIDTH_M)
         for xy in (transverse.coords[0], transverse.coords[-1]):
             water = support_height(world["water"], xy)
-            bank = support_height(world["ground"], xy)
+            bank = support_height(world[CHANNEL_BANK], xy)
             self.assertTrue(len(water) and len(bank))
             self.assertLess(float(np.min(abs(bank - water[0]))), 1e-6)
+
+    def test_bank_moisture_uses_the_local_running_water_level(self):
+        reaches = (
+            stream((-18, 0), (-3, 0)),
+            stream((3, 0), (19, 0)),
+        )
+        wet = crossing(*reaches, stream((-3, 0), (3, 0), brunnel="tunnel"))
+        dry = crossing(
+            *reaches, stream((-3, 0), (3, 0), brunnel="tunnel", intermittent=1)
+        )
+        self.assertNotIn(CHANNEL_BANK, dry)
+        self.assertNotIn("water", dry)
+        points = np.asarray(wet[CHANNEL_BANK][0])
+        moisture = ReferenceScene.ground_blend(
+            SimpleNamespace(local=wet), CHANNEL_BANK, points
+        )
+        invert = wet.covered_waterways[0].bed.mean(axis=1)
+        level = np.interp(points[:, 0], invert[:, 0], invert[:, 2]) + WATER_DEPTH_M
+        np.testing.assert_allclose(
+            moisture,
+            1 - (points[:, 2] - level) / MOISTURE_HEIGHT_M,
+            atol=1e-6,
+        )
+        self.assertTrue((moisture >= 1).any())
+        self.assertTrue((moisture <= 0).any())
 
     def test_open_bed_follows_terrain_without_spilling_or_steepening(self):
         distance = np.arange(6.0)

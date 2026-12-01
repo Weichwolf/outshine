@@ -14,6 +14,11 @@ from PIL import Image
 
 from outshine.geometry.normals import vertex_normals
 from outshine.materials.aeolian_sand import SAND_RUT_BASES
+from outshine.materials.channel_bank import (
+    CHANNEL_BANK,
+    SOIL_WET_ALBEDO_FACTOR,
+    SOIL_WET_ROUGHNESS,
+)
 from outshine.materials.detail_coordinates import (
     UNWARPED_DETAILS,
     VARIED_DETAILS,
@@ -949,7 +954,11 @@ def draw_surfaces(
             continue
         base, rgb, rough = surface_properties(name)
         prog["surface"].value = (*rgb, rough)
-        prog["pavementRain"].value = (*batch.pavement_response, WET_ROUGHNESS)
+        prog["surfaceMoisture"].value = (
+            (SOIL_WET_ALBEDO_FACTOR, 1, SOIL_WET_ROUGHNESS, 1)
+            if name == CHANNEL_BANK
+            else (*batch.pavement_response, WET_ROUGHNESS, 0)
+        )
         prog["backfaceReflectance"].value = BACKFACE_REFLECTANCE.get(base, rgb)
         prog["metalness"].value = METALLIC.get(name, 0.0)
         prog["diffuseTransmission"].value = DIFFUSE_TRANSMISSION.get(name, 0.0)
