@@ -1,10 +1,15 @@
 import unittest
+from dataclasses import replace
 from functools import partial
 from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.terrain.ground_surface import terrain_triangles
+from outshine.terrain.ground_surface import (
+    indexed_surface_elevations,
+    terrain_triangles,
+)
+from outshine.transport.deck_road_forks import plan_deck_road_forks
 from outshine.transport.deck_road_tunnels import plan_deck_road_tunnels
 from outshine.transport.passage_pavement import GroundSections, profile_triangles
 from outshine.transport.road_grades import GRADE_LIMITS
@@ -23,6 +28,76 @@ from outshine.world.scene import support_height
 
 
 class RoadTunnelTest(unittest.TestCase):
+    def test_reversible_lane_joins_two_directional_bores_on_one_surface(self):
+        trunk = shapely.LineString([(-70, 0), (0, 0)])
+        incoming = shapely.LineString([(125, -30), (0, 0)])
+        outgoing = shapely.LineString([(0, 0), (125, 30)])
+        roads = [
+            shapely.LineString([(230, -55.2), (125, -30)]),
+            shapely.LineString([(125, 30), (230, 55.2)]),
+        ]
+        minor = {"class": "minor", "oneway": 1}
+        tunnel = minor | {"brunnel": "tunnel", "layer": -1}
+        features = [
+            (
+                "transportation",
+                trunk,
+                minor | {"oneway": "reversible", "motor_vehicle": "private"},
+            ),
+            ("transportation", incoming, tunnel),
+            ("transportation", outgoing, tunnel),
+            *(("transportation", road, minor) for road in roads),
+        ]
+        extent = shapely.box(-240, -240, 240, 240)
+        outline = shapely.box(-85, -6, 0, 6)
+        lower = Viaduct(
+            outline,
+            trunk.buffer(1.6, cap_style="flat"),
+            2,
+            frozenset({id(trunk)}),
+            shapely.Polygon(),
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            85,
+            8,
+            0,
+            stack_spacing=0.0,
+            prescribed_profile=True,
+        )
+        upper = replace(lower, elevation=15, stack_spacing=7.0, outline_layer=3)
+
+        def terrain(xy):
+            return np.clip((xy[:, 0] + 15) * 0.15, -4, 9)
+
+        vertices, quads = terrain_grid(SimpleNamespace(height=terrain), 240)
+        args = (
+            (lower, upper),
+            extent,
+            (),
+            (),
+            shapely.Polygon(),
+            vertices,
+            quads,
+            terrain,
+            (),
+            (),
+        )
+        [fork] = plan_deck_road_forks(features, *args)
+        self.assertEqual(len(fork.arms), 2)
+        self.assertTrue(
+            fork.arms[0].bore.footprint.disjoint(fork.arms[1].bore.footprint)
+        )
+        floor = indexed_surface_elevations((fork.floor.vertices, fork.floor.triangles))
+        for arm in fork.arms:
+            bore = arm.bore
+            seam = bore.points[0, [0, -1], :2].mean(axis=0)
+            mouth = indexed_surface_elevations((bore.points.reshape(-1, 3), bore.faces))
+            self.assertAlmostEqual(floor(seam[None])[0], mouth(seam[None])[0], places=5)
+            self.assertGreaterEqual(bore.clearance, 4.0)
+            self.assertGreater(bore.covered[1], bore.covered[0])
+        features[1] = ("transportation", incoming.reverse(), tunnel)
+        self.assertEqual(plan_deck_road_forks(features, *args), ())
+
     def test_private_tunnel_descends_from_lower_deck_to_covered_bore(self):
         bridge = shapely.LineString([(-48, 0), (0, 0)])
         tunnel = shapely.LineString([(0, 0), (115, 0)])

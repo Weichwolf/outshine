@@ -79,13 +79,15 @@ def _tunnel_rows(features):
     return tunnels, roads
 
 
-def _follow_tunnel(tunnels, roads, point, kind, allowed):
+def _follow_tunnel(tunnels, roads, point, kind, allowed, *, first=None):
     coords, accepted = [point], set()
     layer = None
     while True:
         arms = [
             (line, tags) for line, tags in tunnels[point, kind] if line not in accepted
         ]
+        if first is not None and not accepted:
+            arms = [arm for arm in arms if arm[0] == first]
         if not arms:
             break
         if len(arms) != 1:
