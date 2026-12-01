@@ -9,17 +9,6 @@ import numpy as np
 import shapely
 from scipy.optimize import linprog
 
-from outshine.geometry.mesh_crop import crop_triangles
-from outshine.terrain.ground_surface import (
-    ROAD_WIDTH,
-    clip_route_areas,
-    mapped_carriageway_width,
-    mapped_lane_count,
-    partition_triangles,
-    path_width,
-    polygons,
-    route_area,
-)
 from outshine.architecture.transport.bridge_junctions import bridge_routes
 from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
 from outshine.architecture.transport.bridge_truss import (
@@ -59,7 +48,21 @@ from outshine.architecture.transport.viaduct_tracks import (
     draw_viaduct_tracks,
     viaduct_tracks,
 )
-from outshine.architecture.transport.water_span import WATERWAY_HEADROOM_M, solve_water_span
+from outshine.architecture.transport.water_span import (
+    WATERWAY_HEADROOM_M,
+    solve_water_span,
+)
+from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.polygons import polygons
+from outshine.terrain.ground_surface import (
+    ROAD_WIDTH,
+    clip_route_areas,
+    mapped_carriageway_width,
+    mapped_lane_count,
+    partition_triangles,
+    path_width,
+    route_area,
+)
 
 SLAB_DEPTH = 1.0
 PIER_DECK_CONTACT_M = 0.03

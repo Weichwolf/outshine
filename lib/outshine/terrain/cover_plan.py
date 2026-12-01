@@ -5,13 +5,14 @@ from dataclasses import dataclass
 import shapely
 from shapely.geometry.base import BaseGeometry
 
+from outshine.geometry.polygons import polygons
+
 from .ground_surface import (
     MEADOW_MARGIN_M,
     TRAIL_LITTER_REACH_M,
     TRAIL_SHOULDER_M,
     forest_trail_edges,
     grassland_material,
-    polygons,
     shared_edges,
 )
 

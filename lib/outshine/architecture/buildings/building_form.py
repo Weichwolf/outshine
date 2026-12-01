@@ -14,7 +14,7 @@ from outshine.geometry.mesh_buffers import (
     boundary_edges,
     vertical_faces,
 )
-from outshine.terrain.ground_surface import polygons
+from outshine.geometry.polygons import polygons
 
 from .building_envelope import BuildingVolume, exposed_cap, exposed_wall
 from .building_foundations import BuildingFoundation

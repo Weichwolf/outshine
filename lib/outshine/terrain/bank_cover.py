@@ -5,7 +5,9 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
-from .ground_surface import indexed_surface_elevations, partition_triangles, polygons
+from outshine.geometry.polygons import polygons
+
+from .ground_surface import indexed_surface_elevations, partition_triangles
 
 GRASS_BANK = "grass bank"
 

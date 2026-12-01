@@ -7,7 +7,7 @@ from functools import cached_property
 import numpy as np
 import shapely
 
-from outshine.terrain.ground_surface import polygons
+from outshine.geometry.polygons import polygons
 
 SHORE_REACH_M = 14.0
 CONTACT_TOLERANCE_M = 2e-6

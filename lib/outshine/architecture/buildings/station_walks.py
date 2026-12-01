@@ -5,7 +5,6 @@ from dataclasses import replace
 import numpy as np
 import shapely
 
-from outshine.terrain.ground_surface import polygons
 from outshine.architecture.transport.pedestrian_overpasses import (
     CORRIDOR_MARGIN_M,
     DECK_DEPTH_M,
@@ -18,6 +17,7 @@ from outshine.architecture.transport.pedestrian_overpasses import (
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.stairs import fit_stairway_with_rest
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
+from outshine.geometry.polygons import polygons
 
 from .surface_platforms import PlatformLanding
 

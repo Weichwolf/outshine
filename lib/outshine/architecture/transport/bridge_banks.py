@@ -11,12 +11,12 @@ from outshine.architecture.transport.bridge_passages import Passage
 from outshine.architecture.transport.heights import HeightBudget, fit_surface_heights
 from outshine.architecture.transport.surface import _sorted_boundary
 from outshine.contracts import Mesh
+from outshine.geometry.polygons import polygons
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     boundary_contact,
     carriageway_footprint,
-    polygons,
 )
 
 if TYPE_CHECKING:

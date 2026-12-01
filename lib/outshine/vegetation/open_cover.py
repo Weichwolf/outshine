@@ -5,12 +5,9 @@ from functools import cache, cached_property
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import polygons
 from outshine.materials.channel_bank import CHANNEL_BANK
-from outshine.terrain.ground_surface import (
-    ROUTE_MATERIALS,
-    polygons,
-    surface_elevations,
-)
+from outshine.terrain.ground_surface import ROUTE_MATERIALS, surface_elevations
 from outshine.terrain.land_cover import COVER_PRIORITY, cover_material
 from outshine.vegetation import cerrado
 from outshine.vegetation.atlas import CELLS_PER_DEGREE

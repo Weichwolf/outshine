@@ -8,22 +8,28 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from outshine.contracts import Mesh
-from outshine.geometry.mesh_crop import crop_triangles
-from outshine.terrain.ground_surface import (
-    ROAD_WIDTH,
-    indexed_surface_elevations,
-    polygons,
-    route_area,
+from outshine.architecture.transport.bridge_approaches import (
+    DESIGN_TIE_IN_M,
+    GroundRoadArm,
 )
-from outshine.architecture.transport.bridge_approaches import DESIGN_TIE_IN_M, GroundRoadArm
 from outshine.architecture.transport.bridge_junctions import patch_mesh
-from outshine.architecture.transport.bridges import cap_mesh, edge_girders, edge_guards, slab
-from outshine.architecture.transport.footbridge_truss import FootbridgeTruss, fit_footbridge_trusses
+from outshine.architecture.transport.bridges import (
+    cap_mesh,
+    edge_girders,
+    edge_guards,
+    slab,
+)
+from outshine.architecture.transport.footbridge_truss import (
+    FootbridgeTruss,
+    fit_footbridge_trusses,
+)
 from outshine.architecture.transport.pavement_paint import draw_projected_paint
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH
-from outshine.architecture.transport.ramp_lane_packing import LANE_GIRDER_WIDTH_M, pack_ramp_lanes
+from outshine.architecture.transport.ramp_lane_packing import (
+    LANE_GIRDER_WIDTH_M,
+    pack_ramp_lanes,
+)
 from outshine.architecture.transport.road_bridge_networks import (
     face_height,
     fit_bridge_surface,
@@ -58,6 +64,14 @@ from outshine.architecture.transport.walk_landings import (
     WalkLanding,
     fit_walk_landing,
     ground_with_landing,
+)
+from outshine.contracts import Mesh
+from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.polygons import polygons
+from outshine.terrain.ground_surface import (
+    ROAD_WIDTH,
+    indexed_surface_elevations,
+    route_area,
 )
 
 FEEDER_TIE_REACH_M = 40.0

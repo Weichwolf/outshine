@@ -5,11 +5,11 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
-from outshine.terrain.ground_surface import polygons
 from outshine.architecture.transport.bridges import slab
 from outshine.architecture.transport.elevated_rail import TRACK_HALF_WIDTH
 from outshine.architecture.transport.rail_approaches import rail_neighbors
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
+from outshine.geometry.polygons import polygons
 
 MINIMUM_PLATFORM_OVERLAP = 0.6
 MINIMUM_ROOF_ASPECT = 3.0
