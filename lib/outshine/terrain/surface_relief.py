@@ -171,6 +171,8 @@ def refine_surface_reliefs(
     adaptive_projection=None,
     height_error_m=None,
     taper=None,
+    retain_coarse=False,
+    coarse_contacts=None,
 ):
     """Share the relief domain and lattice across material meshes on one support."""
     lo, hi = centre - reach_m, centre + reach_m
@@ -190,23 +192,31 @@ def refine_surface_reliefs(
         near = np.all(corners.max(axis=1) >= lo, axis=1) & np.all(
             corners.min(axis=1) <= hi, axis=1
         )
-        if near.any():
+        if retain_coarse or near.any():
             targets[name] = vertices, faces, near
     if not targets:
         return meshes
-    support = relief_support(targets.values()) if reference_ground is None else reference_ground
-    # A non-conforming parent edge can leave a sliver far narrower than the
-    # sampled relief. It is not a trail or a bank.
-    footprint = (
-        mesh_footprint(support).buffer(FOOTPRINT_CLOSE_M).buffer(-FOOTPRINT_CLOSE_M)
-    )
-    if reserve is not None:
-        footprint = footprint.difference(mesh_footprint(reserve))
-    if exclusion is not None:
-        footprint = footprint.difference(exclusion)
+    refined = dict(meshes)
+    if retain_coarse:
+        base = relief_support(targets.values(), whole=True)
+        coarse_area = relief_footprint(base, *(coarse_contacts or (reserve, exclusion)))
+        coarse_distance = indexed_boundary_distance(coarse_area.boundary)
+        coarse_sample = indexed_surface_elevations(base)
+        for name, (vertices, faces, _) in targets.items():
+            coarse = coarse_relief(
+                vertices, faces, coarse_area, displacement, coarse_distance, coarse_sample,
+            )
+            if coarse is not vertices:
+                refined[name] = coarse, faces
+
+    local = {name: target for name, target in targets.items() if target[2].any()}
+    if not local:
+        return refined
+    support = reference_ground if reference_ground is not None else relief_support(local.values())
+    footprint = relief_footprint(support, reserve, exclusion)
     area = footprint.buffer(-clearance_m, quad_segs=4).intersection(limit)
     if area.is_empty:
-        return meshes
+        return refined
     distance_to_boundary = indexed_boundary_distance(footprint.boundary)
     sample = indexed_surface_elevations(support)
 
@@ -230,50 +240,88 @@ def refine_surface_reliefs(
             height_error_m=height_error_m,
         )
 
-    refined = dict(meshes)
-    for name, (vertices, faces, near) in targets.items():
+    for name, (vertices, faces, near) in local.items():
+        coarse = refined[name][0] if refined[name] is not meshes[name] else vertices
         result = displace_mesh(
             vertices, faces, near, area, cuts, displacement, distance_to_boundary, sample,
-            taper=taper,
+            taper=taper, coarse=coarse,
         )
         if result is not None:
             refined[name] = result
     return refined
 
 
-def relief_support(targets):
+def relief_footprint(support, reserve, exclusion):
+    # Ignore narrow noding slivers in the parent mesh.
+    footprint = mesh_footprint(support).buffer(FOOTPRINT_CLOSE_M).buffer(-FOOTPRINT_CLOSE_M)
+    if reserve is not None:
+        footprint = footprint.difference(mesh_footprint(reserve))
+    if exclusion is not None:
+        footprint = footprint.difference(exclusion)
+    return footprint
+
+
+def relief_support(targets, *, whole=False):
     if len(targets) == 1:
         vertices, faces, near = next(iter(targets))
-        return vertices, faces[near]
-    points = np.concatenate([vertices[faces[near]] for vertices, faces, near in targets])
+        return vertices, faces if whole else faces[near]
+    points = np.concatenate([
+        vertices[faces if whole else faces[near]] for vertices, faces, near in targets
+    ])
     return points.reshape(-1, 3), np.arange(points.size // 3).reshape(-1, 3)
 
 
+def coarse_relief(vertices, faces, area, displacement, distance_to_boundary, sample):
+    # A face crossing a reservation must keep its fitted vertex heights.
+    triangles = shapely.polygons(vertices[faces, :2])
+    shapely.prepare(area)
+    outside = ~shapely.covers(area, triangles)
+    used = np.setdiff1d(faces, faces[outside])
+    if not len(used):
+        return vertices
+    points = vertices[used]
+    dz = displacement(points, distance_to_boundary, sample)
+    if not dz.any():
+        return vertices
+    result = vertices.copy()
+    result[used, 2] += dz
+    return result
+
+
 def displace_mesh(
-    original, faces, near, area, cuts, displacement, distance_to_boundary, sample, *, taper=None,
+    original, faces, near, area, cuts, displacement, distance_to_boundary, sample, *,
+    taper, coarse,
 ):
-    vertices, triangles = [original], [faces[~near]]
-    size = len(original)
-    changed = False
+    vertices, triangles = [coarse], [faces[~near]]
+    size = len(coarse)
+    changed = coarse is not original
+    # Project both height fields through the same parent triangles at cuts.
+    mesh = np.c_[original, coarse[:, 2]] if changed else original
     for detailed, points, indices in partition_triangles(
-        original,
+        mesh,
         faces[near],
         np.zeros(near.sum(), dtype=int),
         (False, True),
         {1: area},
         breaks=cuts,
     ):
-        if detailed:
+        if detailed or coarse is not original:
             points, indices = index_triangles(points, indices)
-            relief = displacement(points, distance_to_boundary, sample)
+            relief = (
+                displacement(points[:, :3], distance_to_boundary, sample)
+                if detailed else np.zeros(len(points))
+            )
+            if points.shape[1] == 4:
+                relief += points[:, 2] - points[:, 3]
+                points[:, 2] = points[:, 3]
             if taper is not None:
                 relief *= taper(points[:, :2])
             changed |= bool(relief.any())
             points[:, 2] += relief
-        if points is original:
+        if points is mesh:
             triangles.append(indices)
         else:
-            vertices.append(points)
+            vertices.append(points[:, :3])
             triangles.append(indices + size)
             size += len(points)
     if changed:

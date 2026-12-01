@@ -360,7 +360,7 @@ from outshine.weather.view import view_weather
 from outshine.world.celestial import celestial_bodies
 from outshine.world.dry_pan import mapped_dry_pan
 from outshine.world.mesh import assemble
-from outshine.world.region_preparation import prepare_region
+from outshine.world.region_preparation import LOCAL_RADIUS_M, prepare_region
 from outshine.world.regional import (
     beyond_region,
     regional_marsh_features,
@@ -1105,13 +1105,20 @@ class SceneView:
             or "forest floor" not in self.local
         ):
             return
+        support_centre = np.zeros(2) if altitude_m is not None else centre
         reach = FOREST_RELIEF.reach_m if altitude_m is not None else RELIEF_REACH_M
-        prior = woodland_relief_prior(atlas, self.source, centre, reach_m=reach)
+        prior_reach = LOCAL_RADIUS_M if altitude_m is not None else reach
+        prior = woodland_relief_prior(atlas, self.source, support_centre, reach_m=prior_reach)
         if prior is None:
             return
         maximum_rise = MAX_ORGANIC_RISE_M
+        coarse_contacts = None
         if altitude_m is not None:
             maximum_rise += FOREST_RELIEF.broad_m + FOREST_RELIEF.narrow_m
+            coarse_contacts = relief_contacts(
+                self.local, support_centre, LOCAL_RADIUS_M, ("forest floor",), maximum_rise,
+                exclusion=exclusion,
+            )
         reserve, exclusion = relief_contacts(
             self.local, centre, reach, ("forest floor",), maximum_rise, exclusion=exclusion,
         )
@@ -1125,13 +1132,17 @@ class SceneView:
             exclusion=exclusion,
             focal=self.focal if altitude_m is not None else None,
             altitude_m=altitude_m if altitude_m is not None else 0.0,
+            coarse_contacts=coarse_contacts,
         )
 
     def refine_conifer_terrain(self, atlas, centre, altitude_m):
         if atlas is None or self.birch_atlas is not None or self.mangrove_atlas is not None:
             return
+        support_centre = np.zeros(2)
         reach = FOREST_RELIEF.reach_m
-        prior = woodland_relief_prior(atlas, self.source, centre, reach_m=reach, conifers=True)
+        prior = woodland_relief_prior(
+            atlas, self.source, support_centre, reach_m=LOCAL_RADIUS_M, conifers=True,
+        )
         if prior is None:
             return
         materials = ("ground", "forest floor")
@@ -1143,6 +1154,10 @@ class SceneView:
             self.dry_pan.footprint if self.dry_pan is not None else None, self.serra_outcrop,
         ])
         maximum_rise = FOREST_RELIEF.broad_m + FOREST_RELIEF.narrow_m + MAX_ORGANIC_RISE_M
+        coarse_contacts = relief_contacts(
+            self.local, support_centre, LOCAL_RADIUS_M, materials, maximum_rise,
+            exclusion=exclusion,
+        )
         reserve, exclusion = relief_contacts(
             self.local, centre, reach, materials, maximum_rise, exclusion=exclusion, ground=ground,
         )
@@ -1150,6 +1165,7 @@ class SceneView:
         self.local.geometry.update(conifer_floor_relief(
             substrates, self.source, centre, self.focal, altitude_m, self.canopy_seed,
             reserve=reserve, prior=prior, exclusion=exclusion, ground=ground,
+            coarse_contacts=coarse_contacts,
         ))
 
     @property

@@ -35,11 +35,13 @@ class TerrainRelief:
     contact_variation_m: float = 0.0
     adaptive_levels: int = 0
     height_error_m: float | None = None
+    retain_coarse: bool = False
 
 
 BEACH_RELIEF = TerrainRelief(42.0, 0.92, (0.012,), 0.15, 0.038, 1.6)
 FOREST_RELIEF = TerrainRelief(
-    46.0, 2.44, (), 0.19, 0.055, 1.2, adaptive_levels=4, height_error_m=0.006
+    46.0, 2.44, (), 0.19, 0.055, 1.2, adaptive_levels=4, height_error_m=0.006,
+    retain_coarse=True,
 )
 DRY_RELIEF = TerrainRelief(44.0, 2.44, (), 0.27, 0.105, 1.05, 0.58, adaptive_levels=4)
 
@@ -175,6 +177,7 @@ def natural_surface_reliefs(
     organic=None,
     field=relief_field,
     reference_ground=None,
+    coarse_contacts=None,
 ):
     habitat_edge = habitat.boundary if habitat is not None else None
     clearance_reach = max(
@@ -222,6 +225,8 @@ def natural_surface_reliefs(
         if recipe.adaptive_levels else None,
         height_error_m=recipe.height_error_m,
         taper=taper,
+        retain_coarse=recipe.retain_coarse,
+        coarse_contacts=coarse_contacts,
     )
     return {
         name: mesh if mesh is meshes[name] else index_triangles(*mesh)
