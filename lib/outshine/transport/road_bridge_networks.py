@@ -539,11 +539,14 @@ def fit_bridge_surface(
     options.verbose = False
     options.time_limit = 5.0
     options.max_threads = 1
+    options.tol_feas = 1e-9
+    row_scale = 1 / np.maximum(abs(rows).max(axis=1).toarray().ravel(), 1)
+    objective_scale = 1 / max(1, np.percentile(problem.objective.diagonal(), 95))
     solution = clarabel.DefaultSolver(
-        problem.objective,
-        problem.linear,
-        rows,
-        bound,
+        problem.objective * objective_scale,
+        problem.linear * objective_scale,
+        rows.multiply(row_scale[:, None]).tocsc(),
+        bound * row_scale,
         cones,
         options,
     ).solve()
@@ -920,10 +923,12 @@ def _bridge_edge_paint(footprint, anchors):
     return sides.buffer(EDGE_PAINT_WIDTH_M / 2, cap_style="flat", quad_segs=2)
 
 
-def _fit_bridge_deck_link(link, deck, context, ground, source, lower_tunnels):
+def _fit_bridge_deck_link(
+    link, deck, context, ground, source, lower_tunnels, approach_floors
+):
     mouth = shapely.Point(link.axis.coords[-1])
     lower = tuple(_lower_routes(link.footprint, (mouth,), (link.ground_axis,), context))
-    clearance_floors = tuple(
+    tunnels = tuple(
         (
             Mesh(tunnel.bore.points.reshape(-1, 3), tunnel.bore.faces),
             tunnel.bore.footprint,
@@ -931,6 +936,14 @@ def _fit_bridge_deck_link(link, deck, context, ground, source, lower_tunnels):
         )
         for tunnel in lower_tunnels
         if tunnel.bore.footprint.intersection(link.footprint).area > 1e-7
+    )
+    clearance_floors = (
+        *tunnels,
+        *(
+            floor
+            for floor in approach_floors
+            if floor[1].intersection(link.footprint).area > 1e-7
+        ),
     )
     shoulder = link.deck_edge.buffer(2.0).boundary.intersection(link.footprint)
     if shoulder.length < link.width / 2:
@@ -980,7 +993,9 @@ def _fit_bridge_deck_link(link, deck, context, ground, source, lower_tunnels):
     )
 
 
-def fit_road_deck_links(source, decks, ground_for, extent, occupied, lower_tunnels):
+def fit_road_deck_links(
+    source, decks, ground_for, extent, occupied, lower_tunnels, *, approach_floors=()
+):
     parents = [deck for deck in decks if deck.stack_spacing and deck.prescribed_profile]
     if not parents:
         return (), {}
@@ -1007,7 +1022,7 @@ def fit_road_deck_links(source, decks, ground_for, extent, occupied, lower_tunne
                 continue
             try:
                 candidate = _fit_bridge_deck_link(
-                    link, deck, context, ground, source, lower_tunnels
+                    link, deck, context, ground, source, lower_tunnels, approach_floors
                 )
             except (ValueError, shapely.GEOSException):
                 continue

@@ -258,13 +258,14 @@ def floor_constraints(
         bound([i, count + i], [1, -1], z)
         bound([i, count + i], [-1, -1], -z)
     steps = np.diff(section.station)
+    panel_grades = np.broadcast_to(grade, steps.shape)
     panels, gains, bias = pavement.longitudinal_grade_terms(section)
     for panel, gain, slope in zip(panels, gains, bias, strict=True):
         for sign in (-1, 1):
             bound(
                 [panel, panel + 1],
                 [-sign * gain, sign * gain],
-                grade - sign * slope,
+                panel_grades[panel] - sign * slope,
             )
     for i, (a, b) in enumerate(pairwise(steps)):
         rate = np.array((1 / a, -1 / a - 1 / b, 1 / b))

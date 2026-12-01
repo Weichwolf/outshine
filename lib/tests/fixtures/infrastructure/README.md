@@ -312,8 +312,9 @@ rail corridors. The tightest modeled rail opening below the extensions is
 deck under the upper slab, spans both crossing roads below it and enters the
 hillside in one lane. Its covered section starts about 98 m along the modeled
 route. The receiving road stays above the separate rail lining. The reversible
-operating road and its fork, plus the steep receiving motorway terrain, remain
-open.
+operating road uses one shared descending pavement and separate inbound and
+outbound bores. The gallery and ramp limits apply to their respective sections.
+The steep terrain at the motorway landing still needs a receiving-road fit.
 [Lower road outside the approach](https://www.openstreetmap.org/way/226854604/history/24) ·
 [Lower road over the approach](https://www.openstreetmap.org/way/1466757759/history/5)
 
