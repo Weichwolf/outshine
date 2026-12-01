@@ -862,7 +862,10 @@ class ReferenceScene:
                 self.wood_pasture_atlas = atlas
         if atlas is not None:
             woodland = atlas_woodland(atlas, self.source, self.stand_reach)
-            if not woodland.is_empty:
+            observed_woodland = atlas_woodland(
+                atlas, self.source, self.stand_reach, observed=True
+            )
+            if not (woodland.is_empty and observed_woodland.is_empty):
                 reserves = [body.footprint for body in self.water_plan]
                 if self.sand_footprint is not None:
                     reserves.append(self.sand_footprint)
@@ -871,7 +874,8 @@ class ReferenceScene:
                 if self.serra_outcrop is not None:
                     reserves.append(self.serra_outcrop)
                 self.woodland_prior = unmapped_woodland(
-                    woodland, self.stand_sources.features, reserves
+                    woodland, self.stand_sources.features, reserves,
+                    observed=observed_woodland,
                 )
         volcanic_trails = atlas is not None and volcanic_near(atlas, self.source, 250)
         self.local = assemble(

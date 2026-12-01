@@ -6,6 +6,8 @@ import io
 import json
 import shutil
 import sqlite3
+import subprocess
+import sys
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -139,6 +141,17 @@ CHILE_COMMUNITIES = {
 }
 CHILE_EXTENT = box(-75.70, -55.99, -66.41, -17.49)
 CHILE_CRS = "EPSG:5360"
+CONAF_R14 = {
+    "url": "https://ide.minagri.gob.cl/wp-content/uploads/DESCARGAS/CAPAS/PLANIFICACION_CATASTRAL/CAMBIO_USO_TIERRA_CONAF/cut_2001_2023_r14.rar",
+    "release": "CONAF Los Ríos land-use change 2001–2023, published 2025-02-27",
+    "sha256": "c9665276498af2033b8d4409caadc8c6e53e5aa253b34d6c04d34f19c4b050e1",
+    "attribution": "Corporación Nacional Forestal (CONAF), Gobierno de Chile",
+    "terms": "The official catalog asks users to credit the provider and lists no dataset-specific license.",
+    "mapping_scale": 50000,
+    "crs": "EPSG:32718",
+    "bounds_wgs84": (-73.7254, -40.6809, -71.593, -39.2875),
+}
+CONAF_R14_ARCHIVE = "cut_2001_2023_r14"
 STRI_EXTENT = box(-86.4437, 35.8495, -86.4078, 35.8927)
 STRI_OBSERVATIONS = {
     "url": "https://irma.nps.gov/DataStore/DownloadFile/569307?Reference=2233396",
@@ -1222,6 +1235,69 @@ def extremadura_dehesa_observations(cache, keys, fetch, offset):
     return records, polygons, {"extremadura_dehesa": EXTREMADURA_DEHESA}
 
 
+def conaf_forest_observations(cache, keys, fetch, offset):
+    extent = box(*CONAF_R14["bounds_wgs84"])
+    windows = [box(*tile_bounds(key)) for key in keys]
+    region = shapely.union_all(
+        [window for window in windows if window.intersects(extent)]
+    )
+    if region.is_empty:
+        return [], [], {}
+    archive = pinned_source(cache, f"{CONAF_R14_ARCHIVE}.rar", CONAF_R14, fetch)
+    bsdtar = shutil.which("bsdtar") or (
+        "/usr/bin/tar" if sys.platform == "darwin" else None
+    )
+    if bsdtar is None:
+        raise RuntimeError("bsdtar is required to read the pinned CONAF forest archive")
+    basename = f"{CONAF_R14_ARCHIVE}/{CONAF_R14_ARCHIVE}"
+    crs = CONAF_R14["crs"]
+    projected = transform_bounds("EPSG:4326", crs, *region.bounds)
+    rows = []
+    records = {}
+    with TemporaryDirectory(prefix="outshine-conaf-") as directory:
+        subprocess.run(
+            [
+                bsdtar, "-xf", str(archive.resolve()), "-C", directory,
+                *(f"{basename}.{suffix}" for suffix in ("shp", "shx", "dbf")),
+            ],
+            check=True,
+        )
+        with shapefile.Reader(Path(directory) / basename, encoding="utf-8") as source:
+            for item in source.iterShapeRecords(bbox=projected):
+                row = item.record
+                if (row["ID_USO_23"], row["ID_SUB_23"], row["T_F_23"]) != (
+                    "04", "02", "Siempreverde",
+                ):
+                    continue
+                geometry = shape(
+                    transform_geom(crs, "EPSG:4326", item.shape.__geo_interface__)
+                )
+                footprint = shapely.make_valid(geometry).intersection(region)
+                if not footprint.area:
+                    continue
+                unit = f"CONAF-R14:{row['CL_2023']}"
+                records[unit] = {
+                    "map_unit": unit,
+                    "label": f"{row['EST_23']} / {row['T_F_23']} / {row['S_TF_23']}",
+                    "height_class": 0,
+                    "density_class": 0,
+                    "map_year": 2023,
+                }
+                if row["ID_EST_23"] in ("01", "02", "03"):
+                    records[unit].update(
+                        cover="wood",
+                        growth_forms=("evergreen broadleaf trees", "conifers", "shrubs", "ferns"),
+                    )
+                rows.append((footprint, unit))
+    units = sorted(records)
+    indices = {unit: index for index, unit in enumerate(units, offset + 1)}
+    return (
+        [records[unit] for unit in units],
+        [(footprint, indices[unit]) for footprint, unit in rows],
+        {"conaf_los_rios_forest": CONAF_R14},
+    )
+
+
 def sydney_recorded_trees(keys):
     path = Path(__file__).parent / "development/sydney-kentia-inventory.geojson"
     payload = path.read_bytes()
@@ -1934,6 +2010,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     observation_records.extend(dehesa_records)
     observations.extend(dehesa_shapes)
     observation_sources.update(dehesa_sources)
+    conaf_records, conaf_shapes, conaf_sources = conaf_forest_observations(
+        cache, keys, fetch, len(observation_records)
+    )
+    observation_records.extend(conaf_records)
+    observations.extend(conaf_shapes)
+    observation_sources.update(conaf_sources)
     geology_records, geology, geology_sources = jotr_geology(cache, keys, fetch)
     kakadu_records, kakadu_shapes, kakadu_sources = kakadu_geology(
         cache, keys, fetch, len(geology_records)

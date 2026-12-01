@@ -101,6 +101,30 @@ class WoodlandSitesTest(unittest.TestCase):
         isolated = ("landcover", shapely.box(95, 0, 105, 10), {"class": "wood"})
         self.assertTrue(unmapped_woodland(candidates, (isolated,)).is_empty)
 
+    def test_inventory_fills_a_vector_gap_and_keeps_route_and_surface_reservations(
+        self,
+    ):
+        confirmed = shapely.box(-30, -30, 30, 30)
+        unconfirmed = shapely.box(30, -30, 80, 30)
+        grass, water, building, wet_contact = [
+            shapely.box(x - 2, 8, x + 2, 12) for x in (-18, -6, 6, 18)
+        ]
+        route = shapely.LineString([(-30, 0), (30, 0)])
+        features = [
+            ("landcover", grass, {"class": "grass"}),
+            ("water", water, {}),
+            ("building", building, {}),
+            ("transportation", route, {"class": "trunk"}),
+        ]
+        prior = unmapped_woodland(
+            unconfirmed, features, (wet_contact,), observed=confirmed
+        )
+        for reserved in (grass, water, building, wet_contact, unconfirmed):
+            self.assertEqual(prior.intersection(reserved).area, 0)
+        self.assertTrue(prior.contains(shapely.Point(0, -7)))
+        stems = habitat(SimpleNamespace(features=features), woodland_prior=prior)
+        self.assertFalse(stems.covers(shapely.Point(0, -3.9)))
+
     def test_atlas_tree_cells_join_across_the_dateline(self):
         def land_cells(lat, lon):
             self.assertTrue((abs(lon) <= 180).all())

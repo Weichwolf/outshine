@@ -74,6 +74,12 @@ forms where the evidence supports only a habitat and named taxa when supported.
 Blend environmental gradients at their physical scale. Preserve real
 construction, erosion and water boundaries where the source supports them.
 
+Admit inventory woodland on satellite tree cells or where satellite cover is
+unknown. Retain the original classification, source and mapping scale.
+Apply local land-use evidence, engineered clearances and fitted water
+reservations before placing plants. Satellite tree cover alone extends
+nearby mapped stands conservatively.
+
 Where aligned surface and bare-earth surveys cover woodland, derive the
 height above ground in their shared vertical datum. Aggregate returns at
 stand scale and apply the observed height and cover to the appropriate

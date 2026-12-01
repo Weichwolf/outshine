@@ -133,9 +133,14 @@ class VegetationObservation:
     shrub_cover_pct: int | None = None
     shrub_height_dm: int | None = None
     shrub_formation: str | None = None
+    cover: str | None = None
+    growth_forms: tuple[str, ...] = ()
 
     def __post_init__(self):
         object.__setattr__(self, "canopy_taxa", tuple(map(tuple, self.canopy_taxa)))
+        object.__setattr__(self, "growth_forms", tuple(self.growth_forms))
+        if self.cover is not None and self.cover not in MAPPED_CLASSES:
+            raise ValueError(f"unknown observed vegetation cover {self.cover!r}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -238,6 +243,11 @@ class VegetationAtlas:
         self.observation_indices = {}
         for index, record in enumerate(self.observations[1:], 1):
             self.observation_indices.setdefault(record.map_unit, []).append(index)
+        self.woodland_indices = tuple(
+            index
+            for index, record in enumerate(self.observations[1:], 1)
+            if record.cover == "wood"
+        )
         self.geology = (
             None,
             *(GeologyObservation(**row) for row in self.manifest.get("geology", ())),
@@ -296,9 +306,8 @@ class VegetationAtlas:
             for y in range(first[1], last[1] + 1):
                 for tree in self._recorded_trees.get(tile_name((x, y)), ()):
                     if (
-                        (tree.longitude - west) % 360 <= width
-                        and south <= tree.latitude <= north
-                    ):
+                        tree.longitude - west
+                    ) % 360 <= width and south <= tree.latitude <= north:
                         yield tree
 
     def sand_deposits(self, extent):
@@ -404,6 +413,13 @@ class VegetationAtlas:
             ],
         )
 
+    def observed_woodland(self, latitude, longitude):
+        """Use inventory woodland in tree cells and where satellite cover is missing."""
+        cover, observed = self._cells(
+            latitude, longitude, {"cover": "u1", "observation": OBSERVATION_DTYPE}
+        )
+        return np.isin(observed, self.woodland_indices) & np.isin(cover, (0, 10))
+
     def geology_cells(self, latitude, longitude):
         return self._cells(latitude, longitude, {"geology": GEOLOGY_DTYPE})[0]
 
@@ -497,14 +513,24 @@ class VegetationAtlas:
                 observation = self.observations[layers["observation"][cell]]
             if "geology" in layers:
                 geology = self.geology[layers["geology"][cell]]
-        cover = mapped_cover or COVER_CLASSES.get(code)
-        source = "mapped" if mapped_cover else "worldcover" if cover else None
+        cover = COVER_CLASSES.get(code)
+        source = "worldcover" if cover else None
+        if mapped_cover is not None:
+            cover, source = mapped_cover, "mapped"
+        elif (
+            observation is not None
+            and observation.cover == "wood"
+            and code in (None, 10)
+        ):
+            cover, source = "wood", observation.map_unit
         regions = (region,) if region else ()
         ecoregion_info = self.manifest["ecoregions"].get(str(ecoregion))
         biome = int(ecoregion_info[1]) if ecoregion_info else None
         forms = GROWTH_FORMS.get(cover, ())
         if cover == "wood":
             forms = WOODED_BIOMES.get(biome, forms)
+            if observation is not None and observation.cover == cover:
+                forms = observation.growth_forms or forms
         return HabitatSample(
             cover,
             source,

@@ -143,9 +143,9 @@ class VegetationAtlasTest(unittest.TestCase):
             weights, glade_exposure_weights(atlas, moved, xy - [shift, 0], 2083)
         )
 
-    def build_fixture(self, root, key, *, community=False, observed=False):
+    def build_fixture(self, root, key, *, community=False, observed=False, cover=10):
         values = {
-            "cover": 10,
+            "cover": cover,
             "ecoregion": 265,
             "botanical": 1,
             "sand": 422,
@@ -205,6 +205,42 @@ class VegetationAtlasTest(unittest.TestCase):
             )
         )
         return product
+
+    def test_inventory_cover_fills_missing_cells_and_respects_surface_evidence(self):
+        latitude, longitude = -40.19533117, -73.45144522
+        key, _ = grid_cell(latitude, longitude)
+        for code, expected in ((0, "wood"), (10, "wood"), (30, "grass"), (80, "water")):
+            with (
+                self.subTest(worldcover=code),
+                tempfile.TemporaryDirectory() as directory,
+            ):
+                root = Path(directory)
+                self.build_fixture(root, key, observed=True, cover=code)
+                manifest = root / "atlas.json"
+                document = json.loads(manifest.read_text())
+                document["observations"][1].update(
+                    map_unit="CONAF-R14:0402031205",
+                    cover="wood",
+                    growth_forms=["evergreen broadleaf trees", "ferns"],
+                )
+                manifest.write_text(json.dumps(document))
+                atlas = VegetationAtlas(root)
+                sample = atlas.sample(latitude, longitude)
+                self.assertEqual(sample.cover, expected)
+                self.assertEqual(
+                    sample.cover_source,
+                    "CONAF-R14:0402031205" if expected == "wood" else "worldcover",
+                )
+                self.assertEqual(
+                    bool(atlas.observed_woodland(latitude, longitude)),
+                    expected == "wood",
+                )
+                if expected == "wood":
+                    self.assertIn("evergreen broadleaf trees", sample.growth_forms)
+                self.assertEqual(
+                    atlas.sample(latitude, longitude, mapped_cover="settlement").cover,
+                    "settlement",
+                )
 
     def test_observation_raster_has_its_own_classes_and_preserves_unknown(self):
         latitude, longitude = 34.01348287, -116.16867665

@@ -3636,12 +3636,12 @@
         }
       },
       "checks": [
-        "Check woodland extent against the coherent WorldCover tree cells where the pinned vector snapshot has no woodland polygon.",
+        "Check the CONAF woodland coverage and coherent WorldCover tree cells where the pinned vector snapshot has no woodland polygon.",
         "Compare fitted foothold, exposed woody roots, mineral patches and fine litter along the walk. Compare evergreen structure, bark and epiphytes in the nearby stand."
       ],
       "evidence_gaps": [
         "The photographs establish trail and specimen appearance in the park. Their camera poses are unrecorded. The reference poses are inferred from the pinned mapped approach; clear weather is a comparison setting.",
-        "The baseline lacks local woodland because the current atlas rule extends existing mapped forest. CONAF polygon OBJECTID 52282 independently classifies both cameras as native evergreen forest with the Coihue de Chiloé subtype in 2023. The named Fitzroya specimen needs its own placement and morphology recipe."
+        "CONAF polygon OBJECTID 52282 classifies both cameras as native evergreen forest with the Coihue de Chiloé subtype in 2023. The polygon is stand-scale evidence. The current canopy uses broadleaf proxies and the named Fitzroya specimen needs its own placement and morphology recipe."
       ]
     },
     {
