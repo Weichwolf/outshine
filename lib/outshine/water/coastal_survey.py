@@ -235,15 +235,33 @@ class CoastalSurvey:
         )
 
     @cached_property
+    def seagrass_map(self):
+        recipe = self.recipe["seagrass"]
+        normalize = (
+            geojson_feature_collection if recipe.get("canonical_geojson") else None
+        )
+        return json.loads(pinned_snapshot(recipe, self.cache, normalize=normalize))
+
+    @cached_property
     def cover(self):
         recipe = self.recipe["seagrass"]
-        normalize = geojson_feature_collection if recipe.get("canonical_geojson") else None
-        document = json.loads(pinned_snapshot(recipe, self.cache, normalize=normalize))
         return MappedCover(
             self.source,
-            document,
+            self.seagrass_map,
             recipe.get("class_field", "DESCRIPT"),
             recipe.get("class_fractions", SEAGRASS_COVER),
+        )
+
+    @cached_property
+    def dead_matte(self):
+        recipe = self.recipe.get("seagrass", {})
+        if not (classes := recipe.get("dead_matte_classes")):
+            return None
+        return MappedCover(
+            self.source,
+            self.seagrass_map,
+            recipe.get("class_field", "DESCRIPT"),
+            classes,
         )
 
     @cached_property

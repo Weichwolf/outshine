@@ -20,6 +20,7 @@ from outshine.materials.cypress_litter import (
 )
 from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.materials.posidonia_matte import DEAD_MATTE, MATTE_BED
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.evaporite import (
     EVAPORITE_BLENDS,
@@ -312,6 +313,8 @@ SURFACES = {
     f"{REDCEDAR} crown": ((0.055, 0.088, 0.027), 0.84),
     "regional water": ((0.028, 0.084, 0.095), 0.09),
     BED_MATERIAL: (BED_ALBEDO, 0.92),
+    MATTE_BED: (BED_ALBEDO, 0.92),
+    DEAD_MATTE: ((0.222, 0.159, 0.109), 0.90),
     "submerged mixed bed": (BED_ALBEDO, 0.92),
     "submerged bedrock": ((0.233, 0.163, 0.083), 0.87),
     LIMESTONE_GLADES: ((0.38, 0.364, 0.332), 0.91),
@@ -475,6 +478,7 @@ GROUND_BLENDS = {
     EVAPORITE_ROAD: EVAPORITE_TREAD,
     EVAPORITE_PATH: EVAPORITE_TREAD,
     "submerged mixed bed": "submerged bedrock",
+    MATTE_BED: DEAD_MATTE,
     REEF_BED_MATERIAL: REEF_STONE_MATERIAL,
     CARBONATE_REEF_BED: CARBONATE_REEF_STONE,
     "submerged rock": "periphyton",

@@ -49,6 +49,7 @@ from outshine.materials.palette import (
     WATER_MATERIALS,
     surface_properties,
 )
+from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.rendering.aurora import visible_aurora
 from outshine.rendering.lunar import (
     direct_moonlight,
@@ -629,6 +630,7 @@ def upload(
     ]
     buffers = [instances]
     if ground_blend is not None:
+        ground_blend = np.asarray(ground_blend, dtype="f4")
         blend = ctx.buffer(ground_blend.tobytes())
         layout = "1f" if ground_blend.ndim == 1 else "2f"
         content.append((blend, layout, "groundBlend"))
@@ -638,7 +640,9 @@ def upload(
         content.append((fall, "1f", "runoffDrop"))
         buffers.append(fall)
     if (
-        name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, MOSS_MAT, *REEF_BED_MATERIALS)
+        name in (
+            BED_MATERIAL, MATTE_BED, OUTCROP_BED_MATERIAL, MOSS_MAT, *REEF_BED_MATERIALS
+        )
         or name in NATIVE_SOIL_ROADS
         or name in VOLCANIC_TRACK_BLENDS
         or name in SAND_RUT_BASES

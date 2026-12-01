@@ -9,6 +9,7 @@ from outshine.materials.cypress_litter import CYPRESS_LITTER
 from outshine.materials.deadwood import BARK
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.leaf_litter import LEAF_LITTER_DETAIL, WOODLAND_RELIEF
+from outshine.materials.posidonia_matte import DEAD_MATTE
 from outshine.terrain.evaporite import EVAPORITE_GROUND
 from outshine.terrain.limestone_glade import LIMESTONE_GLADES
 from outshine.terrain.mapped_scree import SCREE_DETAIL
@@ -55,6 +56,7 @@ VARIED_DETAILS = frozenset(
         VERGE_STONE,
         PAHOEHOE_DETAIL,
         BED_MATERIAL,
+        DEAD_MATTE,
         "rail ballast",
         "compacted",
         "compacted road",

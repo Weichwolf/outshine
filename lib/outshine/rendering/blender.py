@@ -49,6 +49,7 @@ from outshine.materials.palette import (
     WATER_MATERIALS,
     surface_properties,
 )
+from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.rendering.aurora import visible_aurora
 from outshine.rendering.blender_air import (
     capture_without_sun,
@@ -1257,7 +1258,11 @@ def render(place, config, args):
             faces,
             collection=geometry,
             smooth=name in (
-                BED_MATERIAL, OUTCROP_BED_MATERIAL, MOSS_MAT, *REEF_BED_MATERIALS
+                BED_MATERIAL,
+                MATTE_BED,
+                OUTCROP_BED_MATERIAL,
+                MOSS_MAT,
+                *REEF_BED_MATERIALS,
             )
             or name in NATIVE_SOIL_ROADS
             or name in VOLCANIC_TRACK_BLENDS
