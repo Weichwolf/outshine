@@ -32,7 +32,9 @@ evidence in the site record. The lunette uses a pinned float GeoTIFF
 export from the NSW 5 m photogrammetric DEM. The `download` flag retains
 the native raster samples after checking the export grid and the
 sample digest. The same terrain sampler serves both renderers and
-the lookout support. Castlepoint compares exposed shore and
+the lookout support. Rebuild this atlas to include the retained NSW
+vegetation polygons and the native chenopod catalogue. Castlepoint
+compares exposed shore and
 coastal slope at two dated stations. Its tide and bathymetry are unresolved.
 
 ```sh

@@ -477,6 +477,18 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Lunette, 2013](https://commons.wikimedia.org/wiki/File:MungoNationalParkWallsOfChina.jpg) ·
   [Walls Road, 2025](https://commons.wikimedia.org/wiki/File:Walls_Road_(Lake_Mungo_Scenic_Drive)_@_Mungo_National_Park_2025-02-16_11-41-09.jpg)
 
+- **Niedrige Salzsträucher am Lake Mungo**. Westbrooke und Miller
+  unterscheiden Bluebush- und Bladder-Saltbush-Bestände von einjährigem
+  Salzkraut auf offenen Tonflächen. Outshine nutzt die NSW-Vegetationskarte
+  für die Lage der Bestände und die Feldstudie für die Artwahl.
+  PlantNET stützt die Wuchsformen und Blattmaße der prozeduralen Rezepte.
+  [Westbrooke und Miller, PDF](vegetation/botany/1995-westbrooke-mungo-vegetation.pdf) ·
+  [Zeitschriftenarchiv und Lizenz CC BY-NC-SA 4.0](https://www.biodiversitylibrary.org/page/62047014) ·
+  [NSW-Vegetationskarte, CC BY](https://data.nsw.gov.au/data/dataset/nsw-state-vegetation-type-map/resource/2ce3631a-782a-4a41-b8e7-41da23583bd2) ·
+  [Maireana pyramidata](https://plantnet.rbgsyd.nsw.gov.au/cgi-bin/NSWfl.pl?lvl=sp&name=Maireana~pyramidata&page=nswfl) ·
+  [Atriplex vesicaria](https://plantnet.rbgsyd.nsw.gov.au/cgi-bin/NSWfl.pl?lvl=sp&name=Atriplex~vesicaria&page=nswfl) ·
+  [Atriplex lindleyi](https://plantnet.rbgsyd.nsw.gov.au/cgi-bin/NSWfl.pl?lvl=sp&name=Atriplex~lindleyi&page=nswfl)
+
 - **Kalkstein und Strandsand bei Castlepoint**. Das neuseeländische
   Department of Conservation belegt das fossile Kalksteinriff und den
   Küstenpfad. Die datierten Fotos stützen den Übergang zwischen

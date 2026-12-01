@@ -36,10 +36,32 @@ from outshine.vegetation.species_catalog import (
 from rasterio.errors import RasterioIOError
 from shapely.geometry import LineString, Point, box
 
-from lib.tests.fixtures.vegetation.build_atlas import wadi_surfaces, worldcover_window
+from lib.tests.fixtures.vegetation.build_atlas import (
+    covering_keys,
+    mungo_pct_observations,
+    wadi_surfaces,
+    worldcover_window,
+)
 
 
 class VegetationAtlasTest(unittest.TestCase):
+    def test_mungo_observations_distinguish_road_verge_and_lunette(self):
+        stations = (
+            (143.0533535, -33.73380623, "NSW-SVTM:0"),
+            (143.05305, -33.7336, "NSW-SVTM:166"),
+            (143.127111, -33.741583, "NSW-SVTM:152"),
+        )
+        keys = covering_keys((lat, lon) for lon, lat, _ in stations)
+        records, polygons, sources = mungo_pct_observations(keys, 4)
+        self.assertIn("fixture_sha256", sources["nsw_mungo_pct"])
+        for lon, lat, unit in stations:
+            found = {
+                records[index - 5]["map_unit"]
+                for footprint, index in polygons
+                if footprint.contains(Point(lon, lat))
+            }
+            self.assertEqual(found, {unit})
+
     def test_worldcover_absence_uses_the_release_index(self):
         tile, _ = grid_cell(-31.519024, 159.065629)
         bounds = tile_bounds(tile)

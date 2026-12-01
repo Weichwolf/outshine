@@ -87,11 +87,13 @@ from outshine.terrain.volcanic import (
 )
 from outshine.vegetation.bryophytes import BARK_MOSS, MOSS_MAT
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
+from outshine.vegetation.plants.atriplex import lindleyi, vesicaria
 from outshine.vegetation.plants.blechnum import loxense
 from outshine.vegetation.plants.cinnagrostis import intermedia
 from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.hymenophyllum import umbratile
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
+from outshine.vegetation.plants.maireana import pyramidata
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
@@ -174,6 +176,9 @@ SURFACES = {
     "davilla leaves": ((0.137, 0.213, 0.068), 0.84),
     "frosted mint leaves": ((0.180, 0.225, 0.151), 0.87),
     "saltbush leaves": ((0.221, 0.260, 0.191), 0.89),
+    pyramidata.FOLIAGE: ((0.167, 0.208, 0.141), 0.87),
+    vesicaria.FOLIAGE: ((0.205, 0.249, 0.167), 0.89),
+    lindleyi.FOLIAGE: ((0.168, 0.235, 0.120), 0.85),
     "blackbrush wood": ((0.091, 0.084, 0.075), 0.93),
     "blackbrush leaves": ((0.103, 0.123, 0.074), 0.86),
     "pinyon bark": ((0.126, 0.101, 0.076), 0.93),
@@ -585,6 +590,9 @@ DIFFUSE_TRANSMISSION = {
     "davilla leaves": 0.19,
     "frosted mint leaves": 0.17,
     "saltbush leaves": 0.16,
+    pyramidata.FOLIAGE: 0.12,
+    vesicaria.FOLIAGE: 0.16,
+    lindleyi.FOLIAGE: 0.22,
     "blackbrush leaves": 0.19,
     "pinyon needles": 0.16,
     "limber pine needles": 0.16,

@@ -1196,6 +1196,40 @@ def cocora_pasture_observations(keys, offset):
     return [record], [(geometry, offset + 1)], {"cocora_pasture": COCORA_PASTURE}
 
 
+def mungo_pct_observations(keys, offset):
+    extent = box(143.048, -33.746, 143.132, -33.7295)
+    region = shapely.union_all(
+        [box(*tile_bounds(key)) for key in keys if extent.intersects(box(*tile_bounds(key)))]
+    )
+    if region.is_empty:
+        return [], [], {}
+    path = Path(__file__).parent / "development/mungo-vegetation-pct.geojson"
+    raw = path.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != "3b0b1bdf187f482c7857e3f74dd6ce777f86361646d4b12bf1819feaf0a04027":
+        raise ValueError("Mungo vegetation fixture digest changed")
+    document = json.loads(raw)
+    records, polygons, indices = [], [], {}
+    for feature in document["features"]:
+        footprint = shapely.make_valid(shape(feature["geometry"])).intersection(region)
+        if not footprint.area:
+            continue
+        props = feature["properties"]
+        code = props["PCTID"]
+        if code not in indices:
+            indices[code] = offset + len(records) + 1
+            records.append(
+                {
+                    "map_unit": f"NSW-SVTM:{code}",
+                    "label": props["PCTName"],
+                    "height_class": 0,
+                    "density_class": 0,
+                }
+            )
+        polygons.append((footprint, indices[code]))
+    return records, polygons, {"nsw_mungo_pct": document["source"] | {"fixture_sha256": digest}}
+
+
 def extremadura_dehesa_observations(cache, keys, fetch, offset):
     extent = box(*EXTREMADURA_DEHESA["bounds_wgs84"])
     if not any(extent.intersects(box(*tile_bounds(key))) for key in keys):
@@ -2028,6 +2062,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     observation_records.extend(cocora_records)
     observations.extend(cocora_shapes)
     observation_sources.update(cocora_sources)
+    mungo_records, mungo_shapes, mungo_sources = mungo_pct_observations(
+        keys, len(observation_records)
+    )
+    observation_records.extend(mungo_records)
+    observations.extend(mungo_shapes)
+    observation_sources.update(mungo_sources)
     dehesa_records, dehesa_shapes, dehesa_sources = extremadura_dehesa_observations(
         cache, keys, fetch, len(observation_records)
     )
