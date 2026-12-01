@@ -233,7 +233,7 @@ from outshine.vegetation.foredunes import foredune_batches, foredune_habitat
 from outshine.vegetation.forest_inventory import ForestInventory
 from outshine.vegetation.forest_sorrel import ForestSorrel
 from outshine.vegetation.grass_cover import GRASS_REACH_M, blades
-from outshine.vegetation.hawaiian_cliffs import cliff_ferns, cliff_shrubland
+from outshine.vegetation.hawaiian_cliffs import cliff_plants, cliff_shrubland
 from outshine.vegetation.kinabalu import (
     KINABALU_ECOREGION,
     sheltered_sites,
@@ -2797,7 +2797,7 @@ class SceneView:
                 eye_route=eye_route,
             )
         if self.open_cover is not None:
-            yield from cliff_ferns(self.open_cover, self.local, self.eye[:2], seed)
+            yield from cliff_plants(self.open_cover, self.local, self.eye[:2], seed)
             yield from savanna_woody(self.open_cover, self.local, self.eye[:2], seed)
             if self.peatland is not None:
                 yield from self.peatland.woody(self.local, self.eye, seed, self.focal)

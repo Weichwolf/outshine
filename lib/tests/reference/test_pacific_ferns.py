@@ -39,7 +39,9 @@ class PacificFernTest(unittest.TestCase):
             patch.object(hawaiian_cliffs, "patch_density", return_value=np.ones(4)),
             patch.object(hawaiian_cliffs, "rooted_woody_batches", return_value=()) as rooted,
         ):
-            list(hawaiian_cliffs.cliff_ferns(cover, {}, np.zeros(2), 2083))
+            list(hawaiian_cliffs.cliff_plant_batches(
+                plant, cover, {}, np.zeros(2), 2083, (10, 20, 30, 60)
+            ))
         self.assertEqual(rooted.call_args.args[1], plant)
         np.testing.assert_array_equal(rooted.call_args.args[5], points[[0, 3]])
 

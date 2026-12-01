@@ -67,6 +67,12 @@ class SpeciesCatalogTests(unittest.TestCase):
         )
         self.assertFalse(uluhe.intersection(previous.records))
         self.assertTrue(uluhe <= set(current.candidate_ids(("HAW",))))
+        ohia = current.aliases["Metrosideros polymorpha"]
+        self.assertIn(ohia, current.candidate_ids(("HAW",)))
+        previous_hawaii = load_species_catalog(
+            "1c6e5e5750d5195b6359bda09f6fd7df3daa634dd2a1057b12a03b45d8d761e7"
+        )
+        self.assertNotIn(ohia, previous_hawaii.records)
         self.assertTrue(saltbushes <= set(current.candidate_ids(("NSW",))))
         self.assertIn("outshine:taxon:wcvp:2372754", current.candidate_ids(("NSW",)))
         with self.assertRaisesRegex(ValueError, "matching species catalogue"):
@@ -144,8 +150,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 94)
-        self.assertEqual(len(catalog.aliases), 106)
+        self.assertEqual(len(catalog.records), 95)
+        self.assertEqual(len(catalog.aliases), 107)
         posidonia = catalog.aliases["Posidonia oceanica"]
         self.assertIn(posidonia, catalog.candidate_ids(("COR",)))
         self.assertNotIn(posidonia, catalog.candidate_ids(("FLO",)))
