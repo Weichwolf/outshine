@@ -4,8 +4,8 @@ from functools import cache
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.tube_topology import close_rings
-from outshine.world.mesh import Meshes
 
 SAGUARO_TAXON = "outshine:taxon:wcvp:2701125"
 SAGUARO = "saguaro"
@@ -111,7 +111,7 @@ def saguaro(age, variant, detailed):
     thickness = (0.079, 0.138, 0.208, 0.273)[age] * rng.uniform(0.91, 1.11)
     lean = rng.uniform(-0.16, 0.16) * min(length / 6, 1)
     ribs = (12, 14, 17, 20)[age] + variant % 3
-    meshes = Meshes()
+    meshes = MeshBuffers()
     # Keep the broad geometry and poses identical across the two detail levels.
     arm_count = ARM_COUNTS[age][variant]
     bearing = rng.uniform(0, 2 * np.pi)

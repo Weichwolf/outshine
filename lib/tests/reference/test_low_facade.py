@@ -11,9 +11,9 @@ from outshine.architecture.buildings.entrances import (
 )
 from outshine.architecture.buildings.facade import FacadeView
 from outshine.architecture.buildings.street_facade import draw_low_front
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import surface_elevations
 from outshine.terrain.wall_ground import WallGround
-from outshine.world.mesh import Meshes
 
 
 class LowFacadeTest(unittest.TestCase):
@@ -57,7 +57,7 @@ class LowFacadeTest(unittest.TestCase):
         )
         corners = np.array(polygon.exterior.coords)
         a, b = corners[front.side : front.side + 2]
-        meshes = Meshes()
+        meshes = MeshBuffers()
         draw_low_front(meshes, a, b, 0.50, 4.50, "wall", FacadeView((0, -9)), front)
         door = np.asarray(meshes["entrance door"][0])
         stairs = np.asarray(meshes["foundation"][0])

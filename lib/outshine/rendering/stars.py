@@ -101,7 +101,7 @@ def visible_stars(world, environment=None):
 
     local = directions[index]
     air = directional_air_transmission(
-        world.eye[2] + world.source.datum, local[:, 2], world.aerosol_extinction
+        world.eye[2] + world.frame.datum, local[:, 2], world.aerosol_extinction
     )
     tint = _catalog_colors()[index] * air
     if cloud is not None:

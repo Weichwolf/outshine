@@ -1,0 +1,326 @@
+"""Prepare pinned sources and fitted regional context for a reference view."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from functools import partial
+
+import numpy as np
+import shapely
+
+from outshine.architecture.transport.bridge_approach import (
+    APPROACH_SEARCH,
+    bridge_approaches,
+)
+from outshine.architecture.transport.bridges import plan_water_crossings
+from outshine.architecture.transport.viaducts import local_viaducts
+from outshine.geometry.geodesy import LocalMetricFrame
+from outshine.sources.coverage import check_source_pins
+from outshine.terrain.horizon import terrain_horizon
+from outshine.terrain.lattice import terrain_grid
+from outshine.terrain.open_trails import observed_trail_finishes
+from outshine.vegetation.canopy_survey import CanopySurvey
+from outshine.water.coastal_survey import CoastalSurvey
+from outshine.water.connected_water import WATER_CONTROL_LAYERS, is_water_feature
+from outshine.water.mapped_lagoon import lagoon_profiles
+from outshine.water.river_control import RiverControl
+from outshine.water.water_surface import WaterBody, water_bodies
+
+from .regional import (
+    RegionalTransport,
+    bridgehead_sources,
+    regional_sources,
+    regional_transport,
+    skyline_sources,
+    tile_rect,
+)
+from .road_terrain import dem_longitude
+from .sources import LocalScene
+
+LOCAL_RADIUS_M = 250
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class PreparedRegion:
+    source: LocalScene
+    snapshot: str
+    frame: LocalMetricFrame
+    domain: shapely.Geometry
+    viaducts: Sequence
+    approaches: Sequence
+    crossings: Sequence
+    canopy_survey: CanopySurvey | None
+    bridgeheads: Callable
+    far: np.ndarray
+    faces: np.ndarray
+    skyline: Sequence
+    terrain_cover_sources: tuple
+    base_receipts: tuple
+    transport: RegionalTransport
+    gravel_trails: Sequence
+    rocky_trails: Sequence
+    water_plan: tuple[WaterBody, ...]
+    mapped_lagoons: dict
+    coastal_survey: CoastalSurvey | None
+
+
+def local_bridge_approaches(source, spans, domain, region):
+    if not spans:
+        return []
+    features = []
+    for receipt in region:
+        if receipt["kind"] != "vector":
+            continue
+        nw, se = tile_rect(source, receipt["tile"])
+        tile = shapely.box(*np.minimum(nw, se), *np.maximum(nw, se))
+        if tile.intersects(domain):
+            features.extend(
+                (name, geom, tags)
+                for name, geom, tags in source.metric_features(
+                    receipt, ("transportation", "water")
+                )
+                if geom.intersects(domain)
+            )
+    water = shapely.union_all(
+        [shapely.make_valid(geom) for name, geom, _ in features if name == "water"]
+    )
+    return bridge_approaches(spans, features, source.covered_height, water)
+
+
+def reference_water(source, transport, domain, radius, controls):
+    receipts = {
+        row["url"]: row
+        for row in [*source.receipts, *transport.receipts]
+        if row["kind"] == "vector"
+    }
+
+    def features():
+        for url, row in receipts.items():
+            nw, se = tile_rect(source, row["tile"])
+            bounds = shapely.box(*np.minimum(nw, se), *np.maximum(nw, se))
+            for name, shape, tags in source.metric_features(
+                row,
+                ("water", "waterway", *WATER_CONTROL_LAYERS),
+                transport.nearby.get(url),
+                select=is_water_feature,
+            ):
+                yield name, shapely.make_valid(shape).intersection(bounds), tags
+
+    # A land-surface mosaic can contain flattened water from a different epoch.
+    local_dem = source.elevation(source.receipts, for_water_level=True)
+    regional_dem = source.elevation(
+        [*source.receipts, *transport.receipts], for_water_level=True
+    )
+
+    def height(dem, points, *, allow_missing=False):
+        lon, lat = (points / source.metres + [source.lon, source.lat]).T
+        values, _ = dem.sample_with_zoom(
+            lat, dem_longitude(lon), allow_missing=allow_missing
+        )
+        return values - source.datum
+
+    samples = terrain_grid(source, radius)[0][:, :2]
+    return tuple(
+        water_bodies(
+            features(),
+            domain,
+            samples,
+            lambda points: height(local_dem, points),
+            lambda points: height(regional_dem, points, allow_missing=True),
+            source=source,
+            controls=tuple(RiverControl.from_recipe(control) for control in controls),
+        )
+    )
+
+
+def prepare_region(place, config, fov, focal):
+    cache = config["source_cache"]
+    pins = config.get("source_pins")
+    source = LocalScene(
+        place,
+        config["source_snapshot"],
+        cache,
+        LOCAL_RADIUS_M,
+        pins=pins,
+        detail_tiles=config.get("terrain_detail_tiles", ()),
+        detail_provider=config.get("terrain_detail_provider", "mapterhorn"),
+        detail_raster=config.get("terrain_detail_raster"),
+        rail_designs=config.get("rail_designs", ()),
+        indoor_routes=config.get("indoor_routes", ()),
+        buried_rails=config.get("buried_rails", ()),
+        suspension_designs=config.get("suspension_designs", ()),
+        transport_attributes=config.get("transport_attributes", ()),
+        water_bridge_profiles=config.get("water_bridge_profiles", ()),
+        masonry_vaults=config.get("masonry_vaults", ()),
+        dry_intermittent_ids=place.get(
+            "dry_intermittent_ids", config.get("dry_intermittent_ids", ())
+        ),
+    )
+    canopy_survey = None
+    if (canopy := config.get("canopy_surface_raster")) is not None:
+        terrain = config.get("terrain_detail_raster")
+        if terrain is None or (
+            canopy["vertical_datum"] != terrain["elevation"]["vertical_datum"]
+        ):
+            raise ValueError(
+                "canopy and terrain observations require the same vertical datum"
+            )
+        canopy_survey = CanopySurvey(
+            source.terrain_detail.elevation, canopy, cache, pins=pins
+        )
+    domain = shapely.box(
+        -LOCAL_RADIUS_M, -LOCAL_RADIUS_M, LOCAL_RADIUS_M, LOCAL_RADIUS_M
+    )
+    viaducts = local_viaducts(
+        source.features,
+        domain,
+        source.covered_height,
+        lower_context=lambda: source.road_bridge_context[1],
+        suspension_designs=source.suspension_designs,
+        datum=source.datum,
+        project=source.metric,
+        rail_courses=lambda: source.viaduct_rail_courses,
+        water_bridge_profiles=source.water_bridge_profiles,
+        truss_context=lambda: source.viaduct_context,
+    )
+    water = shapely.union_all(
+        [
+            shapely.make_valid(geom)
+            for name, geom, _ in source.features
+            if name == "water"
+        ]
+    )
+    crossings = list(
+        plan_water_crossings(
+            source.features,
+            domain,
+            water,
+            source.covered_height,
+            profiles=source.water_bridge_profiles,
+            tram_context=lambda: source.tram_bridge_context,
+        )
+    )
+    spans = [
+        *((deck.footprint, deck) for deck in viaducts if deck.carriageways),
+        *((crossing.footprint, crossing.span) for crossing in crossings),
+    ]
+    bridgeheads = partial(
+        bridgehead_sources,
+        source,
+        snapshot=config["source_snapshot"],
+        cache=cache,
+        pins=pins,
+    )
+    transport_domain = shapely.union_all(
+        [
+            shapely.Point(end).buffer(APPROACH_SEARCH)
+            for _, span in spans
+            for end in (span.origin, span.origin + span.length * span.direction)
+        ]
+    )
+    region = regional_sources(
+        source,
+        place,
+        config["source_snapshot"],
+        cache,
+        fov,
+        transport_domain=transport_domain,
+        pins=pins,
+    )
+    far, faces, receipts = terrain_horizon(source, cache, LOCAL_RADIUS_M, pins=pins)
+    terrain_cover_sources = (
+        source,
+        place,
+        config["source_snapshot"],
+        focal,
+        cache,
+        pins,
+    )
+    skyline = skyline_sources(
+        source,
+        place,
+        config["source_snapshot"],
+        cache,
+        focal,
+        region,
+        pins,
+    )
+    base_receipts = (
+        *source.detail_receipts,
+        *((canopy_survey.receipt,) if canopy_survey is not None else ()),
+        *receipts,
+        *region,
+        *skyline,
+    )
+    check_source_pins((*source.receipts, *base_receipts), pins)
+    approaches = local_bridge_approaches(source, spans, transport_domain, region)
+    transport = regional_transport(
+        source,
+        region,
+        focal,
+        LOCAL_RADIUS_M,
+        viaducts=viaducts,
+        local_crossings=crossings,
+        local_approaches=approaches,
+        connect_bridgeheads=bridgeheads,
+    )
+    gravel_trails = rocky_trails = ()
+    gravel_observations = config.get("gravel_trail_observations", ())
+    rocky_observations = config.get("rocky_trail_observations", ())
+    if gravel_observations or rocky_observations:
+        route_features = [
+            (geom, tags)
+            for layer, geom, tags in source.features
+            if layer == "transportation"
+        ]
+        gravel_trails = observed_trail_finishes(
+            source, route_features, gravel_observations
+        )
+        rocky_trails = observed_trail_finishes(
+            source, route_features, rocky_observations, native_only=True
+        )
+    water_plan = reference_water(
+        source, transport, domain, LOCAL_RADIUS_M, config.get("water_controls", ())
+    )
+    coastal_survey = None
+    if survey_id := place.get("coastal_survey"):
+        coastal_survey = CoastalSurvey(
+            source, config["coastal_surveys"][survey_id], cache
+        )
+        key = coastal_survey.key
+        if not any((body.water_class, body.source_id) == key for body in water_plan):
+            raise ValueError(
+                f"missing mapped water body for coastal survey {survey_id}"
+            )
+        water_plan = tuple(
+            replace(body, level=coastal_survey.level_m - source.datum)
+            if (body.water_class, body.source_id) == key
+            else body
+            for body in water_plan
+        )
+    transport.build_bridges(source, water_plan)
+    return PreparedRegion(
+        source=source,
+        snapshot=config["source_snapshot"],
+        frame=LocalMetricFrame(source.lat, source.lon, source.datum, tuple(source.metres)),
+        domain=domain,
+        viaducts=viaducts,
+        approaches=approaches,
+        crossings=crossings,
+        canopy_survey=canopy_survey,
+        bridgeheads=bridgeheads,
+        far=far,
+        faces=faces,
+        skyline=skyline,
+        terrain_cover_sources=terrain_cover_sources,
+        base_receipts=base_receipts,
+        transport=transport,
+        gravel_trails=gravel_trails,
+        rocky_trails=rocky_trails,
+        water_plan=water_plan,
+        mapped_lagoons=lagoon_profiles(
+            source, water_plan, config.get("mapped_lagoons", ()), cache
+        ),
+        coastal_survey=coastal_survey,
+    )

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import vertical_faces
 from outshine.terrain.ground_surface import at_grade_width, path_material
 
 
@@ -281,3 +282,14 @@ def draw_suspended_stair(meshes, stair, depth):
     lo, ro, le, re = (bed + np.arange(4)).T
     sides = np.c_[a, lo, le, a, le, c, b, d, re, b, re, ro].reshape(-1, 3)
     meshes.add("bridge deck", np.vstack((treads, below)), np.vstack((soffit, sides)))
+
+
+def draw_stair_risers(meshes, stairs):
+    for stair in stairs:
+        changes = np.flatnonzero(np.diff(stair.heights))
+        edges = shapely.intersection(stair.treads[changes], stair.treads[changes + 1])
+        for i, edge in zip(changes, edges, strict=True):
+            xy = shapely.get_coordinates(edge)
+            if len(xy) == 2:
+                face = np.column_stack((xy, np.full(2, stair.heights[i])))
+                vertical_faces(meshes, "sidewalk", face[None], stair.heights[i + 1])

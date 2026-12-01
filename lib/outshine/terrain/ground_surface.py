@@ -50,12 +50,6 @@ UNPAVED_SURFACES = {
 _TRACK_SURFACE_PRIORS = {"grade1": None, "grade2": "compacted"}
 
 
-def polygons(geometry):
-    if geometry.geom_type == "Polygon" and not geometry.is_empty:
-        yield shapely.orient_polygons(geometry)
-    elif hasattr(geometry, "geoms"):
-        for part in geometry.geoms:
-            yield from polygons(part)
 
 
 def route_area(geom, width):

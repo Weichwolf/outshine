@@ -11,11 +11,11 @@ from jplephem.daf import DAF
 from jplephem.pck import PCK
 from PIL import Image
 
-from outshine.places.sources import pinned_snapshot
 from outshine.rendering.sky_environment import (
     REFERENCE_SOLAR_IRRADIANCE,
     CameraSkyImage,
 )
+from outshine.sources.tiles import pinned_snapshot
 from outshine.weather.air_profile import direct_sun_transmission
 from outshine.world.celestial import AU_KM
 
@@ -64,7 +64,7 @@ def lunar_irradiance(celestial):
 def lunar_air_transmission(world):
     return np.asarray(
         direct_sun_transmission(
-            world.eye[2] + world.source.datum,
+            world.eye[2] + world.frame.datum,
             world.celestial.moon.direction[2],
             world.aerosol_extinction,
         )

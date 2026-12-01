@@ -16,7 +16,7 @@ from outshine.architecture.transport.passage_pavement import (
     sample_profile,
 )
 from outshine.geometry.sampling import SurfaceSampler
-from outshine.world.mesh import terrain_grid
+from outshine.terrain.lattice import terrain_grid
 from shapely.geometry import LineString, box
 
 

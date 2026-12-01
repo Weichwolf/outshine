@@ -56,7 +56,7 @@ class ParkingDeckTest(unittest.TestCase):
             height=lambda xy: np.asarray(xy) @ [0.003, 0.001],
         )
         meshes = assemble(scene, 135.0)
-        [deck] = meshes.bridge_networks
+        [deck] = meshes.architecture.bridge_networks
         [connection] = deck.inferred_connections
         self.assertAlmostEqual(connection.length, 0.22)
         self.assertEqual(len(deck.parking_cells), 1)

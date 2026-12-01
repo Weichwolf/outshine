@@ -62,10 +62,12 @@ class BedOutcropTest(TestCase):
         weights = outcrop_weights(self.source, self.body, vertices, self.regions, 2083)
         world = SimpleNamespace(
             eye=np.array([0.0, 8.0, 0.6]),
-            bed_material=lambda points: (OUTCROP_BED_MATERIAL, weights),
-            bed_rock_geometry={},
-            waterline_geometry={},
-            bed_plants=lambda *args: (),
+            aquatic=SimpleNamespace(
+                bed_material=lambda points: (OUTCROP_BED_MATERIAL, weights),
+                bed_rock_geometry={},
+                waterline_geometry={},
+                bed_plants=lambda *args: (),
+            ),
         )
         ((name, detailed, _, _, blend),) = capture_meshes(
             world, self.body, bed, 0.0, np.eye(3), np.array([0.0, 0.0, 1.0])

@@ -6,10 +6,15 @@ import math
 from pathlib import Path
 
 import numpy as np
-
-from outshine.places.camera import axes, ecef
+from outshine.geometry.geodesy import axes, ecef
 from pack_surface_tile import pack
-from terrain_cached_page import eligible, package, page_fractions, page_prefix, page_records
+from terrain_cached_page import (
+    eligible,
+    package,
+    page_fractions,
+    page_prefix,
+    page_records,
+)
 
 
 def height_samples(pages, x, y):
@@ -63,12 +68,19 @@ def envelope(store, key, radius, side=129):
     normals /= np.linalg.norm(normals, axis=1, keepdims=True)
     lower, upper = vertices.min(axis=0), vertices.max(axis=0)
     # This direct benchmark attachment is one envelope, with no indexed tile address.
-    return pack(dict(version=1, coverage=[0, 0, 0], origin_lon_lat=[lon, lat],
-                     revision=hashlib.sha256(vertices.tobytes()).hexdigest(),
-                     geometric_error_m=float(np.linalg.norm(upper.astype(float) - lower)),
-                     bounds_eus_m=[lower.tolist(), upper.tolist()],
-                     vertices_eus_m=vertices.tolist(), normals_eus=normals.tolist(),
-                     indices=triangles.ravel().tolist()))
+    return pack(
+        {
+            "version": 1,
+            "coverage": [0, 0, 0],
+            "origin_lon_lat": [lon, lat],
+            "revision": hashlib.sha256(vertices.tobytes()).hexdigest(),
+            "geometric_error_m": float(np.linalg.norm(upper.astype(float) - lower)),
+            "bounds_eus_m": [lower.tolist(), upper.tolist()],
+            "vertices_eus_m": vertices.tolist(),
+            "normals_eus": normals.tolist(),
+            "indices": triangles.ravel().tolist(),
+        }
+    )
 
 
 def main():

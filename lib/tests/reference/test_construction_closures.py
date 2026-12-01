@@ -12,7 +12,7 @@ from outshine.architecture.transport.route_graph import (
     RoutePath,
 )
 from outshine.architecture.transport.route_tiles import grid_point
-from outshine.world.mesh import Meshes
+from outshine.geometry.mesh_buffers import MeshBuffers
 
 
 class ConstructionClosureTest(unittest.TestCase):
@@ -36,7 +36,7 @@ class ConstructionClosureTest(unittest.TestCase):
         )
         xy = np.array([[-16, -2.75], [20, -2.75], [20, 2.75], [-16, 2.75]])
         z = lambda points: 1 + points @ [0.05, 0.02]
-        meshes = Meshes()
+        meshes = MeshBuffers()
         meshes.add("road", np.c_[xy, z(xy)], [(0, 1, 2), (0, 2, 3)])
         crossing = shapely.LineString([(2, -6), (2, 6)])
         draw_construction_closures(

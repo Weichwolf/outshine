@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
+from outshine.sources.coverage import SourceCoverage
 from outshine.vegetation.atlas import tile_name
 from PIL import Image
 
@@ -71,29 +72,31 @@ class VegetationCorpusTest(unittest.TestCase):
 
     def test_pin_inventory_preserves_missing_tiles_and_rejects_changed_receipts(self):
         near = SimpleNamespace(
-            source_receipts=(
+            source_coverage=SourceCoverage.collect("sample", (
                 {"url": "local", "sha256": "a"},
                 {"url": "missing-dem", "missing": True},
-            )
+            ))
         )
         regional = SimpleNamespace(
-            source_receipts=(
+            source_coverage=SourceCoverage.collect("sample", (
                 {"url": "regional", "sha256": "b"},
                 {"url": "local", "sha256": "a"},
-            )
+            ))
         )
         with patch(
-            "lib.tests.fixtures.vegetation.pin_sources.ReferenceScene",
+            "lib.tests.fixtures.vegetation.pin_sources.prepare_view",
             side_effect=[near, regional],
         ):
             self.assertEqual(
                 collect_pins({}, ["near", "regional"]),
                 {"local": "a", "regional": "b", "missing-dem": None},
             )
-        changed = SimpleNamespace(source_receipts=({"url": "local", "sha256": "c"},))
+        changed = SimpleNamespace(
+            source_coverage=SourceCoverage.collect("sample", ({"url": "local", "sha256": "c"},))
+        )
         with (
             patch(
-                "lib.tests.fixtures.vegetation.pin_sources.ReferenceScene",
+                "lib.tests.fixtures.vegetation.pin_sources.prepare_view",
                 side_effect=[near, changed],
             ),
             self.assertRaisesRegex(ValueError, "Source changed during capture: local"),

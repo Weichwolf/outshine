@@ -7,7 +7,7 @@ import numpy as np
 import shapely
 
 from outshine.architecture.transport.bridges import cap_mesh
-from outshine.terrain.ground_surface import polygons
+from outshine.geometry.polygons import polygons
 from outshine.water.connected_water import (
     STILL_WATER,
     InletProfile,

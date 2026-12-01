@@ -5,10 +5,10 @@ from functools import cache
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
-from outshine.world.mesh import Meshes
 
 TAXON_ID = "outshine:taxon:wcvp:443917"
 LEAVES = "spinifex leaves"
@@ -32,7 +32,7 @@ def female_head(meshes, rng, origin, detailed):
 @cache
 def spinifex(variant, detailed, *, fruit=False):
     rng = np.random.default_rng(0x56A9 + variant)
-    meshes = Meshes()
+    meshes = MeshBuffers()
     for runner in range(3):
         direction = 2.4 * runner + rng.uniform(-0.31, 0.31)
         rotation = Rotation.from_euler("Z", direction)

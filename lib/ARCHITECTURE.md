@@ -38,14 +38,14 @@ through the boundaries below. Renderers read prepared products and a view.
 
 | Owner under `lib/` | Consumes | Publishes |
 |---|---|---|
-| `outshine/sources/` | Geographic coverage, source snapshot and cache policy | Typed DEM, OSM and weather observations with source identity, resolution, provenance and missing coverage. Takes over source access now spread across `places/` and `world/sources.py`. |
+| `outshine/sources/` | Geographic coverage, source snapshot and cache policy | Tile and raster adapters plus a source coverage manifest. Receipts record source identity, payload revision and missing coverage. Regional source selection uses these adapters. |
 | `outshine/geometry/` and `contracts.py` | Numeric arrays, shapes and declared coordinate frames | Shared mesh and shape operations, spatial queries and boundary types. |
 | `outshine/terrain/` and `outshine/water/` | Elevation, land and water observations, then fitted site contacts | Base height, banks, beds and levels. After fitting, publish finished terrain and water surfaces with stable sample and boundary queries. |
 | `outshine/architecture/` | OSM observations, base support queries and construction recipes | Coordinated routes, structures, ports, swept clearances and terrain edits. Transport fits networks. Buildings fit envelopes, foundations and access. Shared site composition owns their joins. |
 | `outshine/vegetation/` | Finished support, climate and habitat evidence, building occupancy and use clearances | Taxon-qualified stands, instances, canopy and litter coverage and growth geometry. |
 | `outshine/materials/` | Surface roles, ground and water attributes, construction finishes and vegetation coverage | Material IDs and physical parameters, procedural texture inputs and blend masks. Both renderers use the same material meaning. |
 | `outshine/weather/` | Dated weather observations, geodetic location and scenario time | Weather and illumination inputs in physical units. Derive celestial positions from location and time. |
-| `outshine/world/` | Camera coverage, normalized inputs and stage products | A prepared region and a view of it. Owns sequencing, spatial queries across products and result coverage. |
+| `outshine/world/` | Camera coverage, normalized inputs and stage products | A prepared region and a view of it. Owns sequencing, cross-domain surface contacts, shared render batches and result coverage. |
 | `outshine/rendering/` | Prepared geometry or instances, materials, camera, weather and light state | Blender or GLSL PNG and render telemetry. Owns backend state and GPU resource lifetimes. |
 | `experiments/` | A stated question, real inputs or analytic controls | Comparable measurements and images. Product modules and regression tests run independently of exploratory programs. |
 | `tests/` | Checked-in cases, pinned source manifests and product entry points | Geometry, interface and image regressions. Tests own camera presets and Place names. |
@@ -138,37 +138,42 @@ clearance inputs where they change geometry. Generate an asset on a miss.
 Load a hit as the prepared product. Camera-driven detail is a separate,
 disposable view product.
 
-## Migration through the normal camera path
+Construction generators request a known type and component from
+`architecture/construction.py`. The runtime looks up the type and selected
+finish by primary key in a read-only SQLite catalog. The bounded decoded
+record cache holds records used by recent queries. Specificity ranks
+geographic and dated constraints, then narrower geography. Authored order
+breaks remaining ties. Rebuild the runtime catalog from editable recipes
+with `python -m outshine.architecture.compile_recipes SOURCE OUTPUT`.
+The scale experiment is `experiments/transport/recipe_catalog_scale.py`.
 
-The current `ReferenceScene` prepares `LocalScene` sources and calls
-`world.mesh.assemble()`. In `world/mesh.py`, `ground_surfaces()` fits both
-infrastructure and terrain. `Meshes` collects vertices alongside planner
-state. Break those dependencies in this order.
+## Reference execution path
 
-1. **Separate the outputs.** Move the geometry accumulator to a reusable
-   geometry module. Keep planning state in an explicit assembly-local record.
-   Name the published surfaces, ports and clearances before migrating consumers.
-2. **Give architecture its fitted site.** Move `BuildingForm`, envelope drawing
-   and passage finishing to building modules. Extract transport plans by
-   corridor system. Put shared station, bridgehead and entrance fits in
-   architecture's site composition. Replace readers of provisional mesh
-   heights with the relevant support query.
-3. **Separate ground fitting by input and result.** Terrain and water own
-   base surfaces. Architecture produces attachments, cuts and grade profiles.
-   Terrain and water apply them. Ground cover and vegetation run on settled
-   supports. Name the owner of each join as it leaves `ground_surfaces()`.
-4. **Consolidate scene preparation.** Move source access out of
-   `ReferenceScene` and shrink it to a prepared-region and view adapter.
-   Bring reusable contracts from `pipeline.py` into the production composer
-   as its harness and callers migrate. Keep one composition sequence.
-5. **Scale recipe data on demand.** Expand the versioned construction catalog
-   with the next generator family. Add the index when measured lookup and
-   loading costs call for it. Carry the existing IDs and schema.
+`render_png()` and the CLI resolve the same request through
+`rendering.image.render_scene()` and `world.scene.prepare_view()`. The latter
+selects the camera projection and prepares regional inputs before composing
+`SceneView`. Blender prepares the view inside its subprocess. GLSL reuses
+the prepared view for an automatic sky capture and the image.
 
-At each step use the normal camera path and pinned OSM cases. Check shared
-portals, grade, clearance, terrain and material contacts. Reopen a mixed
-transport and building site and a natural site when a support contract
-changes. Keep fixture data in `tests/fixtures/`, exploratory programs in
-`experiments/` and evidence in the relevant issue.
+| Stage | Entry and result |
+|---|---|
+| Select source coverage | `world.region_preparation.prepare_region()` fetches through `sources/`. It publishes the requested region, local metric frame, water observations, source receipts and transport context. |
+| Fit the built site | `architecture.building_sites.fit_building_sites()` publishes envelopes, stamped foundations, shared passage openings and station contacts. `architecture.transport.water_crossing_sites` publishes fitted crossings, bridgeheads, fords and bank patches. |
+| Fit surfaces | `world.ground_contacts.fit_ground_contacts()` coordinates the bounded fits of terrain, water and transport. Its result owns the fitted architecture and support records. |
+| Assemble local geometry | `world.mesh.assemble()` emits the fitted products into `LocalGeometry`, which carries separate geometry, architecture and support. |
+| Prepare the view | `world.view` resolves the camera against finished support. `weather.view` publishes weather optics. `water.scene_detail` resolves the aquatic geometry and materials used by the view. |
+| Present | Both renderers receive the geographic frame and the same material-resolved surface draws. They select GPU resources, lighting passes and PNG output. |
+
+`pipeline.py` is an in-memory harness for experiments with typed footprint
+adjustments and reservations. Those contracts can be tested without loading
+tiles or starting a renderer. Camera requests use the composition above.
+
+The local metric frame carries WGS84 coordinates and the numerical elevation
+at its origin. The origin elevation is an offset. A surveyed raster declares
+its own vertical datum in its observation record.
+
+Check mixed and natural pinned cameras when changing shared contacts or view
+products. Keep fixture data in `tests/fixtures/` and exploratory programs in
+`experiments/`. Record the result in the relevant issue.
 [Architecture and contacts #2297](https://github.com/Weichwolf/outshine/issues/2297) ·
 [OSM recipes #2210](https://github.com/Weichwolf/outshine/issues/2210)

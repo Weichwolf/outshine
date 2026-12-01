@@ -5,10 +5,10 @@ from functools import cache
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.blade_surface import Blade
 from outshine.vegetation.curve_frame import arc_frame
-from outshine.world.mesh import Meshes
 
 TAXON_ID = "outshine:taxon:wcvp:3176084"
 RACHIS = "kiokio rachis"
@@ -68,7 +68,7 @@ def frond_pinnae(length, bend, pairs, fertile, rng, detailed):
 @cache
 def kiokio(variant, detailed):
     rng = np.random.default_rng(0xB0A6 + variant)
-    meshes = Meshes()
+    meshes = MeshBuffers()
     for frond in range(6 + variant):
         fertile = frond in (0, 5) and variant != 0
         length = rng.uniform(0.77, 1.13) * (1 + 0.074 * variant)

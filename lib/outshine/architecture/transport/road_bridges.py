@@ -9,7 +9,7 @@ import shapely
 from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
 
-from outshine.architecture.construction import element_recipe
+from outshine.architecture.construction import default_surface
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
@@ -36,10 +36,6 @@ from .tram_routes import TRAM_BED_WIDTH_M
 from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 
 ROAD_BRIDGE_TYPE = "bridge.concrete_slab"
-DECK_SURFACE = element_recipe(ROAD_BRIDGE_TYPE, "deck").surface
-ROAD_SURFACE = element_recipe(ROAD_BRIDGE_TYPE, "wearing_course").surface
-PARAPET_SURFACE = element_recipe(ROAD_BRIDGE_TYPE, "parapet").surface
-PIER_SURFACE = element_recipe(ROAD_BRIDGE_TYPE, "pier").surface
 APPROACH_SLOPE_SAMPLE_M = 2.0
 PIER_INTERVAL_M = 24.0
 
@@ -495,8 +491,8 @@ def unresolved_road_crossings(transport, carried, extent):
 def draw_road_bridge(meshes, bridge, height, extent):
     body = close_surface(bridge.top, SLAB_DEPTH)
     count = len(bridge.top.triangles)
-    meshes.add(ROAD_SURFACE, body.vertices, body.triangles[:count])
-    meshes.add(DECK_SURFACE, body.vertices, body.triangles[count:])
+    meshes.add(default_surface(ROAD_BRIDGE_TYPE, "wearing_course"), body.vertices, body.triangles[:count])
+    meshes.add(default_surface(ROAD_BRIDGE_TYPE, "deck"), body.vertices, body.triangles[count:])
     grid = bridge.top.vertices.reshape(len(bridge.station), -1, 3)[bridge.deck_range]
     for side in (0, 1):
         rows = grid if side == 0 else grid[:, ::-1]
@@ -513,7 +509,7 @@ def draw_road_bridge(meshes, bridge, height, extent):
         vertices[:, 2] += 0.95
         faces = profile_triangles(len(stations), width=2)
         rail = close_surface(Mesh(vertices, faces if side else faces[:, ::-1]), 0.95)
-        meshes.add(PARAPET_SURFACE, rail.vertices, rail.triangles)
+        meshes.add(default_surface(ROAD_BRIDGE_TYPE, "parapet"), rail.vertices, rail.triangles)
     for _, xy, post in _pier_candidates(
         bridge.station, bridge.sections, bridge.footprint, bridge.pier_exclusions
     ):
@@ -524,7 +520,7 @@ def draw_road_bridge(meshes, bridge, height, extent):
         if depth > 0.05:
             slab(
                 meshes,
-                PIER_SURFACE,
+                default_surface(ROAD_BRIDGE_TYPE, "pier"),
                 post,
                 lambda xy, top=underside: np.full(len(xy), top),
                 depth + 0.05,

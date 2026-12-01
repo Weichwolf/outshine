@@ -4,7 +4,7 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 
-from .sources import pinned_snapshot
+from .tiles import pinned_snapshot
 
 
 def pinned_raster_window(recipe, cache):

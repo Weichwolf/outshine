@@ -6,9 +6,13 @@ from PIL import ImageColor
 
 from outshine.architecture.buildings.building_envelope import outline_matches
 from outshine.architecture.buildings.structures import suppressed
-from outshine.architecture.construction import element_recipe
+from outshine.architecture.construction import default_surface
 
-FACADE_SURFACE = element_recipe("building.rendered_envelope", "facade_finish").surface
+
+def facade_material(colour):
+    return wall_material(
+        default_surface("building.rendered_envelope", "facade_finish"), colour
+    )
 
 
 def mapped_colour(properties):

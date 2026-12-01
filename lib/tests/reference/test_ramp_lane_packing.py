@@ -123,7 +123,7 @@ class RampLanePackingTest(unittest.TestCase):
         world = assemble(
             source, 300, crossings=[crossing], water_plan=[WaterBody(water, 0)]
         )
-        inbound, outbound = world.water_bridge_feeders
+        inbound, outbound = world.architecture.water_bridge_feeders
         self.assertIsNotNone(inbound.road_paint)
         self.assertIsNotNone(outbound.road_paint)
         pavement = indexed_surface_elevations(world["road"])

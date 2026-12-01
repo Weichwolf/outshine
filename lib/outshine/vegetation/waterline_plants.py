@@ -6,10 +6,10 @@ from functools import cache, lru_cache
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.water.shore_grade import smoothstep
-from outshine.world.mesh import Meshes
 
 LEAF_HEIGHT_M = 0.003
 LEAF_DRAFT_M = 0.004
@@ -42,7 +42,7 @@ class WaterlineStand:
 
 
 def waterline_meshes(source, body, mesh, exclusion, eye, seed, stands):
-    above, below = Meshes(), Meshes()
+    above, below = MeshBuffers(), MeshBuffers()
     if not stands or not len(mesh[1]):
         return above, below
     habitat = body.footprint.difference(exclusion)

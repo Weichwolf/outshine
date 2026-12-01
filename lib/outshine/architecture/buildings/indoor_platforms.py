@@ -7,10 +7,6 @@ import numpy as np
 import shapely
 
 from outshine.architecture.buildings.indoor_route import IndoorRoute
-from outshine.geometry.clearance_cut import ClearanceCut
-from outshine.geometry.mesh_crop import crop_triangles
-from outshine.geometry.mesh_members import rectangular_member
-from outshine.terrain.ground_surface import polygons
 from outshine.architecture.transport.bridges import cap_mesh, slab
 from outshine.architecture.transport.elevated_rail import BALLAST_WIDTH
 from outshine.architecture.transport.rail_hardware import (
@@ -21,6 +17,10 @@ from outshine.architecture.transport.rail_hardware import (
     build_rail_hardware,
 )
 from outshine.architecture.transport.road_tunnels import wall_panels
+from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.mesh_members import rectangular_member
+from outshine.geometry.polygons import polygons
 
 PORTAL_LEAD_M = 0.30
 CASING_DEPTH_M = 0.24

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.places.sources import covering_tiles
+from outshine.sources.tiles import covering_tiles
 from outshine.terrain.open_trails import OpenTrailShoulders
 from outshine.vegetation.atlas import VegetationAtlas, VegetationObservation
 from outshine.vegetation.plants.quercus import rotundifolia, suber

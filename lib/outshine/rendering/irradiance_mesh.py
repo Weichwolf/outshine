@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from outshine.rendering.pavement_rain import PAVEMENT_BASE
+from outshine.materials.pavement_rain import PAVEMENT_BASE
 
 GROUND_RECEIVERS = {"paving", "sidewalk", "road", "ground", "grass"}
 # Triangle corners are 0–2, with midpoints on AB, BC, and CA at 3–5.

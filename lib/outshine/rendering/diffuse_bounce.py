@@ -14,13 +14,13 @@ from outshine.materials.palette import (
     SURFACES,
     surface_properties,
 )
+from outshine.materials.pavement_rain import PAVEMENT_ALBEDO, PAVEMENT_BASE
 from outshine.rendering.irradiance_mesh import (
     GROUND_RECEIVERS,
     mesh_points,
     mesh_triangles,
     refine_receivers,
 )
-from outshine.rendering.pavement_rain import PAVEMENT_ALBEDO, PAVEMENT_BASE
 from outshine.rendering.ray_instances import InstancedRays, RayInstance
 from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
 

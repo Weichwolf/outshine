@@ -1,11 +1,10 @@
 """Classify built elements and resolve their physical finish from source context."""
 
-import json
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, lru_cache
 from importlib.resources import files
 
-from outshine.contracts import immutable
+from .recipe_catalog import RecipeCatalog
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,8 +16,8 @@ class ElementRecipe:
 
 @cache
 def construction_catalog():
-    path = files("outshine.architecture").joinpath("data", "construction-1.json")
-    return immutable(json.loads(path.read_text(encoding="utf-8")))
+    path = files("outshine.architecture").joinpath("data", "construction-1.sqlite3")
+    return RecipeCatalog(path)
 
 
 def _fits(variant, region, year):
@@ -45,7 +44,7 @@ def _specificity(variant):
 
 def element_recipe(type_id, element_id, *, region=None, year=None, observed=None):
     catalog = construction_catalog()
-    element = catalog["types"][type_id]["elements"][element_id]
+    element = catalog.record("types", type_id)["elements"][element_id]
     finish, provenance = element["finish"], "global"
     if observed is not None:
         finish, provenance = observed, "observed"
@@ -56,4 +55,9 @@ def element_recipe(type_id, element_id, *, region=None, year=None, observed=None
         rule = max(matches, key=_specificity, default=None)
         if rule is not None:
             finish, provenance = rule["finish"], rule["reference"]
-    return ElementRecipe(**catalog["finishes"][finish], provenance=provenance)
+    return ElementRecipe(**catalog.record("finishes", finish), provenance=provenance)
+
+
+@lru_cache(maxsize=256)
+def default_surface(type_id, element_id):
+    return element_recipe(type_id, element_id).surface

@@ -2,9 +2,9 @@
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation import PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
-from outshine.world.mesh import Meshes
 
 
 def stem_crown(seed, levels, bark, shoots, detailed):
@@ -12,7 +12,7 @@ def stem_crown(seed, levels, bark, shoots, detailed):
     rows = plan.tables(sum(plan.axis_counts), 0)
     orders = (rows["axis_paths"] >= 0).sum(axis=1)
     wood_samples, shoot_samples = ((5, 6), (3, 4)) if detailed else ((3, 4), (2, 3))
-    meshes = Meshes()
+    meshes = MeshBuffers()
     for origin, frame, length, bend, radii, order in zip(
         rows["axis_origins"],
         rows["axis_frames"],

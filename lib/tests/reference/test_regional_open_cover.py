@@ -197,16 +197,11 @@ class RegionalOpenCoverTest(unittest.TestCase):
             box(-1.7, -8, 1.7, 8),
         )
 
-        class Meshes(dict):
-            native_tracks = tracks
-
-        surfaces = Meshes(
-            {
-                "ground": slope(-8, 8),
-                "unpaved road": slope(-1.7, 1.7),
-                "unpaved path": slope(-6, -5),
-            }
-        )
+        surfaces = {
+            "ground": slope(-8, 8),
+            "unpaved road": slope(-1.7, 1.7),
+            "unpaved path": slope(-6, -5),
+        }
         points = np.column_stack(([-4, 0, 0.79, 1.55, 6, -5.5, -7], np.zeros(7)))
         marks = np.column_stack((np.zeros(7), np.full(7, 0.85), np.zeros(7)))
         with (
@@ -220,7 +215,7 @@ class RegionalOpenCoverTest(unittest.TestCase):
             ) as scatter,
         ):
             ((name, vertices, _),) = cerrado_turf(
-                cover, surfaces, np.array([0, 0, 1.7]), 2083
+                cover, surfaces, np.array([0, 0, 1.7]), 2083, tracks=tracks
             )
         self.assertEqual(name, cerrado.GREEN_BLADES)
         np.testing.assert_allclose(
@@ -370,10 +365,7 @@ class RegionalOpenCoverTest(unittest.TestCase):
             box(-1.7, -8, 1.7, 8),
         )
 
-        class Meshes(dict):
-            native_tracks = tracks
-
-        surfaces = Meshes({"ground": slope(-8, 8), "unpaved road": slope(-1.7, 1.7)})
+        surfaces = {"ground": slope(-8, 8), "unpaved road": slope(-1.7, 1.7)}
         points = np.array([
             [0, 0], [-0.79, 0], [0.79, 0], [-4, 0], [0, 7.8], [0, 3], [1.55, 0],
         ])
@@ -399,7 +391,9 @@ class RegionalOpenCoverTest(unittest.TestCase):
                     "outshine.vegetation.open_cover.scatter_mesh", wraps=scatter_mesh
                 ) as scatter,
             ):
-                batches = list(plant(surfaces, np.array([0, 0, 1.7]), 2083))
+                batches = list(
+                    plant(surfaces, np.array([0, 0, 1.7]), 2083, tracks=tracks)
+                )
             self.assertEqual([name for name, *_ in batches], ["steppe straw blades"])
             np.testing.assert_allclose(
                 scatter.call_args.args[1],

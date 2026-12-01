@@ -6,7 +6,7 @@ orthometric/ASL-to-ellipsoid conversion. No source/solver constraints are change
 
 import numpy as np
 
-from outshine.places.camera import axes, ecef
+from outshine.geometry.geodesy import axes, ecef
 
 WGS84_A = 6378137.0
 WGS84_E2 = 6.6943799901413165e-3

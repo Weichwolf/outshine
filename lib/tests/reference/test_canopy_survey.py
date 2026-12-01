@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 from affine import Affine
-from outshine.places.raster_elevation import RasterSamples
+from outshine.sources.raster_elevation import RasterSamples
 from outshine.vegetation.canopy_survey import CanopySurvey, surveyed_regrowth
 from pyproj import Transformer
 from rasterio.crs import CRS
@@ -26,7 +26,7 @@ class CanopySurveyTest(unittest.TestCase):
 
     def test_samples_canopy_above_ground_and_preserves_invalid_and_tall_cells(self):
         with patch(
-            "outshine.places.raster_elevation.pinned_raster_window",
+            "outshine.sources.raster_elevation.pinned_raster_window",
             side_effect=[
                 (self.ground, self.grid, self.crs),
                 (self.surface, self.grid, self.crs),
@@ -49,7 +49,7 @@ class CanopySurveyTest(unittest.TestCase):
 
     def test_source_requires_its_pin_and_an_aligned_grid(self):
         with patch(
-            "outshine.places.raster_elevation.pinned_raster_window",
+            "outshine.sources.raster_elevation.pinned_raster_window",
             side_effect=[
                 (self.ground, self.grid, self.crs),
                 (self.surface, self.grid @ Affine.translation(1, 0), self.crs),

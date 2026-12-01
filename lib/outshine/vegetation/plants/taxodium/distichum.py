@@ -4,9 +4,9 @@ from functools import cache
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.tube_topology import close_rings
 from outshine.vegetation.woody_axis import woody_axis
-from outshine.world.mesh import Meshes
 
 TAXON_ID = "outshine:taxon:wcvp:378596"
 PROFILE = "bald-cypress-1"
@@ -328,7 +328,7 @@ def grouped_feathers(meshes, shoots, rng):
 @cache
 def bald_cypress(variant, detailed, *, leaf_on):
     seed = 0xAD12 + 163 * variant
-    meshes = Meshes()
+    meshes = MeshBuffers()
     bole, t, axis = fluted_bole(variant, detailed, np.random.default_rng(seed))
     meshes.add(BARK, bole["vertices"], bole["faces"])
     shoots = crown_limbs(
@@ -352,7 +352,7 @@ def bald_cypress(variant, detailed, *, leaf_on):
 @cache
 def dwarf_pond_cypress(variant, detailed, *, leaf_on):
     seed = 0x2633 + 163 * variant
-    meshes = Meshes()
+    meshes = MeshBuffers()
     bole, t, axis = fluted_bole(
         variant, detailed, np.random.default_rng(seed), dwarf=True
     )

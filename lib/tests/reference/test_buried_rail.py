@@ -95,7 +95,7 @@ class BuriedRailTest(unittest.TestCase):
             buried_rails=(record,),
         )
         world = assemble(source, 25)
-        [bore] = world.buried_rails
+        [bore] = world.architecture.buried_rails
         self.assertEqual((bore.ways, bore.direction), ((1, 2), 1))
         x = np.linspace(-24.99, 24.99, 122)
         centre = np.c_[x, np.zeros_like(x)]
@@ -156,7 +156,7 @@ class BuriedRailTest(unittest.TestCase):
             buried_rails=(record | {"platform": profile, "concourse": concourse},),
         )
         world = assemble(source, 25)
-        [bore] = world.buried_rails
+        [bore] = world.architecture.buried_rails
         platform = bore.platform
         self.assertEqual((platform.start, platform.end), (35.0, 55.0))
         self.assertAlmostEqual(platform.edge - bore.gauge_m / 2, 0.705)
@@ -211,11 +211,11 @@ class BuriedRailTest(unittest.TestCase):
             np.testing.assert_allclose(np.sort(hits[:, 0]), mid[0] + [-1.5, 1.5])
         self.assertTrue(np.isneginf(walkway([[0, -11]])).all())
         concourse["level"] = "-3"
-        [no_gallery] = assemble(source, 25).buried_rails
+        [no_gallery] = assemble(source, 25).architecture.buried_rails
         self.assertIsNone(no_gallery.concourse)
         self.assertEqual(no_gallery.platform, platform)
         profile["stop"]["id"] = 8
-        [unmarked] = assemble(source, 25).buried_rails
+        [unmarked] = assemble(source, 25).architecture.buried_rails
         self.assertIsNone(unmarked.platform)
         self.assertEqual(unmarked.axis, bore.axis)
 
@@ -253,7 +253,7 @@ class BuriedRailTest(unittest.TestCase):
             buried_rails=(north, south),
         )
         world = assemble(source, 40)
-        a, b = world.buried_rails
+        a, b = world.architecture.buried_rails
         self.assertEqual(a.platform.end - a.platform.start, 22)
         self.assertEqual(a.platform.top, b.concourse.floor)
         [passage] = a.passages

@@ -7,10 +7,15 @@ import json
 from pathlib import Path
 
 import numpy as np
-
-from outshine.places.camera import axes, ecef
+from outshine.geometry.geodesy import axes, ecef
 from terrain_cached_page import (
-    PrefixReader, checked_heights, eligible, package, page_fractions, page_records, select_window,
+    PrefixReader,
+    checked_heights,
+    eligible,
+    package,
+    page_fractions,
+    page_records,
+    select_window,
 )
 
 

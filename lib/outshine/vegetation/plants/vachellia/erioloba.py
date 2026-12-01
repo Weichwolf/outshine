@@ -4,6 +4,7 @@ from functools import cache
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.vegetation import AxisLevel, PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
@@ -12,7 +13,6 @@ from outshine.vegetation.woodland_stem import (
     scaffold_mesh,
     template_stem,
 )
-from outshine.world.mesh import Meshes
 
 CAMELTHORN_TAXON = "outshine:taxon:wcvp:2609114"
 
@@ -145,7 +145,7 @@ def dead_geometry(form):
     stem = template_stem(plan, oak=True)
     tips = np.random.default_rng(plan.seed)
     vertices = broken_tip(stem["vertices"], 12, plan.radii(())[1], tips)
-    meshes = Meshes()
+    meshes = MeshBuffers()
     meshes.add(BARK, vertices, stem["faces"][:-12])
     meshes.add(HEARTWOOD, vertices, stem["faces"][-12:])
     add_limbs(meshes, dead_limbs(form, False))

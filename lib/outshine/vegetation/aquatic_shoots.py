@@ -5,13 +5,13 @@ from functools import cache
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation import Blade, Shoot
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.plants.halodule import wrightii
 from outshine.vegetation.plants.posidonia import oceanica
 from outshine.vegetation.plants.thalassia import testudinum
-from outshine.world.mesh import Meshes
 
 SEAGRASS = {recipe.MATERIAL: recipe.shoot for recipe in (testudinum, wrightii, oceanica)}
 
@@ -114,7 +114,7 @@ def thin_branchlet(length, radius, bend):
 
 
 def stonewort_branchlet(scale, detailed):
-    mesh = Meshes()
+    mesh = MeshBuffers()
     length, bend = 0.051, 0.43
     mesh.add("branchlet", *thin_branchlet(length, 0.0011, bend))
     if not detailed:
@@ -144,7 +144,7 @@ def stonewort_colony(variant, variation, rng, detailed):
         leaf_angle=0.76,
     )
     leaf = stonewort_branchlet(variation, detailed)
-    mesh = Meshes()
+    mesh = MeshBuffers()
     for name, part in assemble_shoot("stonewort", main, leaf, rng).items():
         mesh.add(name, *part)
     for i in range(2 + variant % 2):
@@ -174,7 +174,7 @@ def stonewort_colony(variant, variation, rng, detailed):
 
 def assemble_shoot(form, shoot, leaf, rng):
     stem = axis_mesh(shoot.length, shoot.bend, 0.00195, 0.00060, 7, 4)
-    mesh = Meshes()
+    mesh = MeshBuffers()
     mesh.add("submerged stems", stem["vertices"], stem["faces"])
     verts, faces = leaf
     attachments = shoot.detail(shoot.count)

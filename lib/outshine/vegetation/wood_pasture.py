@@ -5,6 +5,7 @@ from functools import cache
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import SOIL_MATERIALS, indexed_surface_elevations
 from outshine.terrain.land_cover import COVER_LAYERS, cover_material
 from outshine.vegetation.atlas import CROP_SURFACES
@@ -16,7 +17,6 @@ from outshine.vegetation.woodland import foliage_step, geometry, scaffold_parts
 from outshine.vegetation.woodland_fork import joined_wood
 from outshine.vegetation.woodland_sites import spaced_sites, stem_reservations
 from outshine.vegetation.woodland_stem import rooted_stem
-from outshine.world.mesh import Meshes
 
 DEHESA_UNIT = "MFE25:bosque-adehesado"
 OAKS = (rotundifolia, suber)
@@ -180,7 +180,7 @@ def pasture_batches(
         if eye_route is not None
         else np.linalg.norm(xy - eye, axis=1)
     )
-    stems = Meshes()
+    stems = MeshBuffers()
     placements = {}
     scaffolds = {}
     for point, height, (form, turn, scale), depth in zip(

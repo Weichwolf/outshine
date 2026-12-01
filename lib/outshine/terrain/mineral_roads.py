@@ -5,7 +5,7 @@ from collections import defaultdict
 import numpy as np
 import shapely
 
-from outshine.places.sources import decode_vector
+from outshine.sources.tiles import decode_vector
 from outshine.vegetation.plant_sites import patch_density
 
 from .ground_surface import at_grade_width, partition_triangles, route_area

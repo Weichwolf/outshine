@@ -5,11 +5,11 @@ from functools import cache
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.woodland_leaves import grouped_blades
 from outshine.vegetation.woodland_stem import lean_tree, template_stem
-from outshine.world.mesh import Meshes
 
 ROUGH_BARK = "eucalypt fibrous bark"
 PALE_BARK = "eucalypt pale bark"
@@ -169,7 +169,7 @@ def eucalypt_rows(form):
 def eucalypt_geometry(form, detail, *, regional=False):
     plan = eucalypt_plan(form)
     rows = eucalypt_rows(form)
-    meshes = Meshes()
+    meshes = MeshBuffers()
     if regional:
         axis = plan.axis(())
         part = axis_mesh(axis.length, axis.bend, *plan.radii(()), 5, 5)

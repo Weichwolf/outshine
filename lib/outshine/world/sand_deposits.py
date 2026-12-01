@@ -7,7 +7,7 @@ import numpy as np
 import shapely
 
 from outshine.materials.aeolian_sand import SAND_PROFILES, SandProfile
-from outshine.places.sources import decode_vector
+from outshine.sources.tiles import decode_vector
 from outshine.terrain.ground_surface import (
     margin_weights,
     partition_triangles,

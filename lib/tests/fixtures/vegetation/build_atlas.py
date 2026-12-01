@@ -24,7 +24,7 @@ import numpy as np
 import rasterio
 import shapefile
 import shapely
-from outshine.places.sources import tile_geography
+from outshine.sources.tiles import tile_geography
 from outshine.terrain.evaporite import EVAPORITE_UNIT
 from outshine.terrain.glacial_blocks import LETTERFRACK_GRANODIORITE
 from outshine.terrain.quartzite import BALDIM_NAMESPACE, BALDIM_SOURCE

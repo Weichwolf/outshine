@@ -1,26 +1,20 @@
 """Camera-driven world products shared by both reference renderers."""
 
 import math
-from dataclasses import replace
 from datetime import datetime
 from functools import cached_property, partial
+from typing import NamedTuple
 from weakref import ref
 
 import numpy as np
 import shapely
 
 from outshine.architecture.buildings.facade import FacadeView
-from outshine.architecture.transport.bridge_approach import (
-    APPROACH_SEARCH,
-    bridge_approaches,
-)
-from outshine.architecture.transport.bridges import plan_water_crossings
-from outshine.architecture.transport.viaducts import local_viaducts
+from outshine.geometry.mesh_buffers import index_triangles
 from outshine.materials.aeolian_sand import (
     COASTAL_IRONSAND,
     ECOREGION_SAND,
     SAND_BED_BLENDS,
-    SAND_BED_MATERIALS,
     SAND_PARENT_BLENDS,
     SAND_PROFILES,
     SAND_RUT_BASES,
@@ -38,9 +32,11 @@ from outshine.materials.cypress_litter import (
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.palette import SECONDARY_GROUND_BLENDS
+from outshine.materials.pavement_rain import PAVEMENT_DRY, rain_surfaces
 from outshine.materials.posidonia_matte import MATTE_BED
-from outshine.rendering.solar import solar_disk_transport
+from outshine.materials.soil_palette import soil_palette
 from outshine.rendering.spotlights import Spotlight
+from outshine.sources.coverage import SourceCoverage
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.coastal_granite import (
     COASTAL_GRANITE,
@@ -64,17 +60,15 @@ from outshine.terrain.forest_roadside import (
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granodiorite import GRANODIORITE_UNITS, ROCK_MATERIAL, rock_field
 from outshine.terrain.ground_surface import (
-    CARRIAGEWAY_MATERIALS,
     MEADOW_MARGIN_M,
     MINERAL_TRAIL_SHOULDER_M,
     ROUTE_MATERIALS,
     SIDEWALK_DUST_FRACTION,
     SIDEWALK_DUST_MARGIN_M,
-    SOIL_MATERIALS,
     dirt_road_weights,
     margin_weights,
 )
-from outshine.terrain.horizon import HORIZON_RANGE_M, terrain_horizon
+from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.terrain.horizon_cover import distant_cover
 from outshine.terrain.land_cover import MAQUIS_FLOORS, MAQUIS_SURFACES
 from outshine.terrain.lava_blocks import basalt_bank_field, lava_block_field
@@ -177,17 +171,14 @@ from outshine.vegetation import (
 )
 from outshine.vegetation.afromontane_ferns import afromontane_ferns
 from outshine.vegetation.aquatic_plants import (
-    REACH_M,
-    aquatic_batches,
     aquatic_profiles,
-    underwater_reach,
 )
 from outshine.vegetation.atlantic_bog import BLANKET_PEAT, AtlanticBlanketBog
 from outshine.vegetation.atlas import DESERT_BIOME, VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.bryophytes import MAT_REACH_M, MOSS_MAT, woodland_mats
 from outshine.vegetation.camelthorn import camelthorn_batches
-from outshine.vegetation.canopy_survey import CanopySurvey, surveyed_regrowth
+from outshine.vegetation.canopy_survey import surveyed_regrowth
 from outshine.vegetation.cerrado_woody import cerrado_woody
 from outshine.vegetation.chenopod_shrubland import chenopod_shrubs
 from outshine.vegetation.coastal_strand import coastal_strand
@@ -219,7 +210,6 @@ from outshine.vegetation.florida_wetlands import (
 )
 from outshine.vegetation.foredunes import foredune_batches, foredune_habitat
 from outshine.vegetation.grass_cover import GRASS_REACH_M, blades
-from outshine.vegetation.kelp import kelp_meshes
 from outshine.vegetation.kinabalu import (
     KINABALU_ECOREGION,
     sheltered_sites,
@@ -272,18 +262,12 @@ from outshine.vegetation.mountain_birch import (
 )
 from outshine.vegetation.nz_ferns import kiokio_batches
 from outshine.vegetation.open_cover import (
-    ACACIA_COMMIPHORA_BUSHLANDS,
-    MOJAVE_DESERT,
-    SONORAN_DESERT,
     RegionalOpenCover,
     cerrado_turf,
-    dry_savanna_season,
     planting_surface,
     steppe_turf,
 )
-from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
-from outshine.vegetation.plants.macrocystis._detail import KelpDetail
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.sequoia.sempervirens import RADIUS as REDWOOD_RADIUS
@@ -299,10 +283,9 @@ from outshine.vegetation.redwood import (
 )
 from outshine.vegetation.regional_canopy import crown_reach
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
-from outshine.vegetation.sonoran import SONORAN_PATH, SONORAN_SOIL, sonoran_woody
+from outshine.vegetation.sonoran import SONORAN_PATH, sonoran_woody
 from outshine.vegetation.understory import redwood_ferns, woodland_cover
 from outshine.vegetation.wadi_shrubs import wadi_shrubs
-from outshine.vegetation.waterline_plants import waterline_meshes
 from outshine.vegetation.wax_palm_pasture import (
     PALM_PASTURE,
     WAX_PALM,
@@ -324,64 +307,37 @@ from outshine.vegetation.woodland_shrubs import woodland_shrubs
 from outshine.vegetation.woodland_sites import MIN_STEM_SPACING_M
 from outshine.water.bed_outcrops import (
     OUTCROP_BED_MATERIAL,
-    outcrop_regions,
-    outcrop_weights,
 )
 from outshine.water.caustics import sees_caustic_depth, water_caustics
-from outshine.water.coastal_survey import CoastalSurvey
-from outshine.water.connected_water import WATER_CONTROL_LAYERS, is_water_feature
-from outshine.water.mapped_lagoon import LAGOON_CAPTURE_M, lagoon_profiles
 from outshine.water.optics import (
-    BED_MATERIAL,
-    SubmergedView,
-    body_optics,
     optics_profiles,
-    water_contact,
 )
-from outshine.water.river_control import RiverControl, control_surfaces
+from outshine.water.river_control import control_surfaces
 from outshine.water.rock_bed import (
     ROCK_BED_MATERIAL,
-    ROCK_REACH_M,
-    rock_beds,
     rocky_habitats,
 )
+from outshine.water.scene_detail import AquaticView
 from outshine.water.shore_substrate import mineral_shore
-from outshine.water.surveyed_reef import (
-    LAGOON_BED,
-    REEF_BED_MATERIALS,
-    SurveyedReef,
-)
+from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 from outshine.water.water_bed import (
-    inferred_beds,
     nearshore_bed,
-    shallow_still_water_weight,
 )
-from outshine.water.water_surface import water_bodies
 from outshine.water.waves import water_waves
-from outshine.weather.air_profile import aerosol_extinction
-from outshine.weather.cloud_profile import (
-    cloud_base_km,
-    cloud_profile,
-    observed_cloud_profile,
-)
 from outshine.weather.geomagnetic import GeomagneticActivity
-from outshine.weather.series import WeatherState
-from outshine.weather.visibility import ground_fog, precipitation_veil
+from outshine.weather.solar import solar_disk_transport
+from outshine.weather.view import view_weather
 from outshine.world.celestial import celestial_bodies
 from outshine.world.dry_pan import mapped_dry_pan
-from outshine.world.mesh import assemble, terrain_grid
+from outshine.world.mesh import assemble
+from outshine.world.region_preparation import prepare_region
 from outshine.world.regional import (
     beyond_region,
-    bridgehead_sources,
     regional_marsh_features,
     regional_meshes,
-    regional_sources,
     regional_stands,
-    regional_transport,
     skyline_meshes,
-    skyline_sources,
     stand_sources,
-    tile_rect,
     view_sector,
 )
 from outshine.world.road_terrain import dem_longitude
@@ -391,185 +347,35 @@ from outshine.world.sand_deposits import (
     sand_deposit,
     sand_margin,
 )
-from outshine.world.sources import LocalScene
-
-SUPPORT_MATERIALS = {
-    "ground": ("ground", "forest floor", "grass"),
-    "sidewalk": ("sidewalk", "paving", "unpaved path"),
-    "street": ("sidewalk", "paving", "unpaved path", *CARRIAGEWAY_MATERIALS),
-    "road": CARRIAGEWAY_MATERIALS,
-}
-SAVANNA_SURFACES = {
-    "ground": "dry savanna soil",
-    "grass": "dry savanna soil",
-    "unpaved road": "savanna unpaved road",
-}
-PATAGONIAN_SURFACES = {
-    "ground": "patagonian gravel soil",
-    "grass": "patagonian gravel soil",
-    "unpaved path": "patagonian footpath",
-    "unpaved road": "patagonian unpaved road",
-}
-MOJAVE_SURFACES = {
-    "ground": "mojave gravelly sand",
-    "grass": "mojave gravelly sand",
-    "unpaved path": "mojave footpath",
-    "unpaved road": "mojave unpaved road",
-}
-SONORAN_SURFACES = {
-    "ground": SONORAN_SOIL,
-    "grass": SONORAN_SOIL,
-    "scrub": SONORAN_SOIL,
-    "unpaved path": SONORAN_PATH,
-}
+from outshine.world.view import (
+    Projection,
+    camera_support,
+    locate_camera,
+    submerged_view,
+    support_height,
+)
 
 
-def soil_surfaces(sample, time):
-    if sample is None:
-        return {}
-    soil = sample.soil
-    if soil is None or soil.sand_g_kg is None:
-        return {}
-    if (
-        sample.ecoregion_id == ACACIA_COMMIPHORA_BUSHLANDS
-        and dry_savanna_season(time)
-        and soil.clay_g_kg is not None
-        and 450 <= soil.sand_g_kg <= 650
-        and 200 <= soil.clay_g_kg <= 380
-    ):
-        return SAVANNA_SURFACES
-    if (
-        sample.potential_community in PATAGONIAN_COMMUNITIES
-        and soil.coarse_fragments_pct is not None
-        and 450 <= soil.sand_g_kg <= 750
-        and soil.coarse_fragments_pct >= 5
-    ):
-        return PATAGONIAN_SURFACES
-    if (
-        sample.ecoregion_id == MOJAVE_DESERT
-        and soil.sand_g_kg >= 490
-        and soil.coarse_fragments_pct is not None
-        and soil.coarse_fragments_pct >= 5
-    ):
-        return MOJAVE_SURFACES
-    if (
-        sample.ecoregion_id == SONORAN_DESERT
-        and 400 <= soil.sand_g_kg <= 800
-        and soil.coarse_fragments_pct is not None
-        and soil.coarse_fragments_pct >= 5
-    ):
-        return SONORAN_SURFACES
-    return {}
+class SurfaceDraw(NamedTuple):
+    material: str
+    vertices: np.ndarray
+    faces: np.ndarray
+    blend: np.ndarray | None
+    pavement: tuple[float, float]
 
 
-def direction(bearing, altitude):
-    yaw, pitch = np.deg2rad([bearing, altitude])
-    return np.array(
-        [np.sin(yaw) * np.cos(pitch), np.cos(yaw) * np.cos(pitch), np.sin(pitch)]
-    )
+def prepare_view(place, config):
+    projection = Projection.from_camera(place, config)
+    region = prepare_region(place, config, projection.fov_deg, projection.focal_pixels)
+    return SceneView(region, projection, place, config)
 
 
-def support_height(mesh, xy=(0.0, 0.0)):
-    vertices, faces = mesh
-    if not len(faces):
-        return np.empty(0)
-    tri = np.asarray(vertices)[np.asarray(faces, dtype=int)]
-    a, b, c = tri.transpose(1, 0, 2)
-    edge = b - a
-    side = c - a
-    cross = lambda p, q: p[:, 0] * q[:, 1] - p[:, 1] * q[:, 0]
-    det = cross(edge, side)
-    keep = abs(det) > 1e-12
-    point = np.asarray(xy) - a[keep, :2]
-    w = cross(point, side[keep]) / det[keep]
-    v = cross(edge[keep], point) / det[keep]
-    hits = (w >= -1e-7) & (v >= -1e-7) & (w + v <= 1 + 1e-7)
-    return (a[keep, 2] + w * edge[keep, 2] + v * side[keep, 2])[hits]
-
-
-def track_draw_mesh(vertices, triangles):
-    """Keep shared vertices within the draw batch and leave route support intact."""
-    points = np.asarray(vertices)[triangles].reshape(-1, 3)
-    visible, indices = np.unique(points, axis=0, return_inverse=True)
-    return visible, indices.reshape(triangles.shape)
-
-
-def local_bridge_approaches(source, spans, domain, region):
-    if not spans:
-        return []
-    features = []
-    for receipt in region:
-        if receipt["kind"] != "vector":
-            continue
-        nw, se = tile_rect(source, receipt["tile"])
-        tile = shapely.box(*np.minimum(nw, se), *np.maximum(nw, se))
-        if tile.intersects(domain):
-            features.extend(
-                (name, geom, tags)
-                for name, geom, tags in source.metric_features(
-                    receipt, ("transportation", "water")
-                )
-                if geom.intersects(domain)
-            )
-    water = shapely.union_all(
-        [shapely.make_valid(geom) for name, geom, _ in features if name == "water"]
-    )
-    return bridge_approaches(spans, features, source.covered_height, water)
-
-
-def reference_water(source, transport, domain, radius, controls):
-    receipts = {
-        row["url"]: row
-        for row in [*source.receipts, *transport.receipts]
-        if row["kind"] == "vector"
-    }
-
-    def features():
-        for url, row in receipts.items():
-            nw, se = tile_rect(source, row["tile"])
-            bounds = shapely.box(*np.minimum(nw, se), *np.maximum(nw, se))
-            for name, shape, tags in source.metric_features(
-                row,
-                ("water", "waterway", *WATER_CONTROL_LAYERS),
-                transport.nearby.get(url),
-                select=is_water_feature,
-            ):
-                yield name, shapely.make_valid(shape).intersection(bounds), tags
-
-    # A land-surface mosaic can contain flattened water from a different epoch.
-    local_dem = source.elevation(source.receipts, for_water_level=True)
-    regional_dem = source.elevation(
-        [*source.receipts, *transport.receipts], for_water_level=True
-    )
-
-    def height(dem, points, *, allow_missing=False):
-        lon, lat = (points / source.metres + [source.lon, source.lat]).T
-        values, _ = dem.sample_with_zoom(
-            lat, dem_longitude(lon), allow_missing=allow_missing
-        )
-        return values - source.datum
-
-    samples = terrain_grid(source, radius)[0][:, :2]
-    return tuple(
-        water_bodies(
-            features(),
-            domain,
-            samples,
-            lambda points: height(local_dem, points),
-            lambda points: height(regional_dem, points, allow_missing=True),
-            source=source,
-            controls=tuple(RiverControl.from_recipe(control) for control in controls),
-        )
-    )
-
-
-class ReferenceScene:
+class SceneView:
     gravel_trails = ()
     rocky_trails = ()
     stone_treads = None
 
-    def __init__(self, place, config):
-        cache = config["source_cache"]
+    def __init__(self, region, projection, place, config):
         self.utc = datetime.fromisoformat(place.get("utc", config["utc"]))
         activity = place.get("geomagnetic_activity", config.get("geomagnetic_activity"))
         self.geomagnetic_activity = (
@@ -580,197 +386,30 @@ class ReferenceScene:
             raise ValueError("camera exposure requires finite compensation in stops")
         lights = (Spotlight(**values) for values in config.get("spotlights", ()))
         self.spotlights = tuple(light for light in lights if light.intensity_cd > 0)
-        pins = config.get("source_pins")
-        self.source = LocalScene(
-            place,
-            config["source_snapshot"],
-            cache,
-            250,
-            pins=pins,
-            detail_tiles=config.get("terrain_detail_tiles", ()),
-            detail_provider=config.get("terrain_detail_provider", "mapterhorn"),
-            detail_raster=config.get("terrain_detail_raster"),
-            rail_designs=config.get("rail_designs", ()),
-            indoor_routes=config.get("indoor_routes", ()),
-            buried_rails=config.get("buried_rails", ()),
-            suspension_designs=config.get("suspension_designs", ()),
-            transport_attributes=config.get("transport_attributes", ()),
-            water_bridge_profiles=config.get("water_bridge_profiles", ()),
-            masonry_vaults=config.get("masonry_vaults", ()),
-            dry_intermittent_ids=place.get(
-                "dry_intermittent_ids", config.get("dry_intermittent_ids", ())
-            ),
-        )
-        self.canopy_survey = None
-        if (canopy := config.get("canopy_surface_raster")) is not None:
-            terrain = config.get("terrain_detail_raster")
-            if terrain is None or (
-                canopy["vertical_datum"] != terrain["elevation"]["vertical_datum"]
-            ):
-                raise ValueError(
-                    "canopy and terrain observations require the same vertical datum"
-                )
-            self.canopy_survey = CanopySurvey(
-                self.source.terrain_detail.elevation, canopy, cache, pins=pins
-            )
-        domain = shapely.box(-250, -250, 250, 250)
-        self.viaducts = local_viaducts(
-            self.source.features,
-            domain,
-            self.source.covered_height,
-            lower_context=lambda: self.source.road_bridge_context[1],
-            suspension_designs=self.source.suspension_designs,
-            datum=self.source.datum,
-            project=self.source.metric,
-            rail_courses=lambda: self.source.viaduct_rail_courses,
-            water_bridge_profiles=self.source.water_bridge_profiles,
-            truss_context=lambda: self.source.viaduct_context,
-        )
-        water = shapely.union_all(
-            [
-                shapely.make_valid(geom)
-                for name, geom, _ in self.source.features
-                if name == "water"
-            ]
-        )
-        crossings = list(
-            plan_water_crossings(
-                self.source.features,
-                domain,
-                water,
-                self.source.covered_height,
-                profiles=self.source.water_bridge_profiles,
-                tram_context=lambda: self.source.tram_bridge_context,
-            )
-        )
-        spans = [
-            *((deck.footprint, deck) for deck in self.viaducts if deck.carriageways),
-            *((crossing.footprint, crossing.span) for crossing in crossings),
-        ]
-        self.fov = place.get("vertical_fov_deg", config["vertical_fov_deg"])
-        self.focal = 360 / math.tan(math.radians(self.fov) / 2)
+        self.fov, self.focal = projection.fov_deg, projection.focal_pixels
         self.canopy_seed = config["seed"]
-        self.bridgeheads = partial(
-            bridgehead_sources,
-            self.source,
-            snapshot=config["source_snapshot"],
-            cache=cache,
-            pins=pins,
+        self.region = region
+        self.source = region.source
+        self.frame = region.frame
+        domain = region.domain
+        self.viaducts = region.viaducts
+        approaches = region.approaches
+        crossings = region.crossings
+        self.canopy_survey = region.canopy_survey
+        self.bridgeheads = region.bridgeheads
+        self.far = region.far
+        self.faces = region.faces
+        self.skyline = region.skyline
+        self.terrain_cover_sources = region.terrain_cover_sources
+        self.transport = region.transport
+        self.gravel_trails = region.gravel_trails
+        self.rocky_trails = region.rocky_trails
+        self.water_plan = region.water_plan
+        self.coastal_survey = region.coastal_survey
+        anchor = locate_camera(
+            place, config["eye_height_m"], self.source, self.water_plan
         )
-        transport_domain = shapely.union_all(
-            [
-                shapely.Point(end).buffer(APPROACH_SEARCH)
-                for _, span in spans
-                for end in (span.origin, span.origin + span.length * span.direction)
-            ]
-        )
-        region = regional_sources(
-            self.source,
-            place,
-            config["source_snapshot"],
-            cache,
-            self.fov,
-            transport_domain=transport_domain,
-            pins=pins,
-        )
-        self.far, self.faces, receipts = terrain_horizon(
-            self.source, cache, 250, pins=pins
-        )
-        self.terrain_cover_sources = (
-            self.source,
-            place,
-            config["source_snapshot"],
-            self.focal,
-            cache,
-            pins,
-        )
-        self.skyline = skyline_sources(
-            self.source,
-            place,
-            config["source_snapshot"],
-            cache,
-            self.focal,
-            region,
-            pins,
-        )
-        self._base_receipts = (
-            *self.source.detail_receipts,
-            *((self.canopy_survey.receipt,) if self.canopy_survey is not None else ()),
-            *receipts,
-            *region,
-            *self.skyline,
-        )
-        if pins is not None:
-            for row in (*self.source.receipts, *self._base_receipts):
-                url = row["url"]
-                if url not in pins or pins[url] != row.get("sha256"):
-                    raise ValueError(f"Unpinned or changed reference source: {url}")
-        approaches = local_bridge_approaches(
-            self.source, spans, transport_domain, region
-        )
-        self.transport = regional_transport(
-            self.source,
-            region,
-            self.focal,
-            250,
-            viaducts=self.viaducts,
-            local_crossings=crossings,
-            local_approaches=approaches,
-            connect_bridgeheads=self.bridgeheads,
-        )
-        gravel_observations = config.get("gravel_trail_observations", ())
-        rocky_observations = config.get("rocky_trail_observations", ())
-        if gravel_observations or rocky_observations:
-            route_features = [
-                (geom, tags)
-                for layer, geom, tags in self.source.features
-                if layer == "transportation"
-            ]
-            self.gravel_trails = observed_trail_finishes(
-                self.source, route_features, gravel_observations
-            )
-            self.rocky_trails = observed_trail_finishes(
-                self.source, route_features, rocky_observations, native_only=True
-            )
-        self.water_plan = reference_water(
-            self.source, self.transport, domain, 250, config.get("water_controls", ())
-        )
-        self.coastal_survey = None
-        if survey_id := place.get("coastal_survey"):
-            self.coastal_survey = CoastalSurvey(
-                self.source, config["coastal_surveys"][survey_id], cache
-            )
-            key = self.coastal_survey.key
-            if not any(
-                (body.water_class, body.source_id) == key for body in self.water_plan
-            ):
-                raise ValueError(
-                    f"missing mapped water body for coastal survey {survey_id}"
-                )
-            self.water_plan = tuple(
-                replace(body, level=self.coastal_survey.level_m - self.source.datum)
-                if (body.water_class, body.source_id) == key
-                else body
-                for body in self.water_plan
-            )
-        self.transport.build_bridges(self.source, self.water_plan)
-        xy = place.get("offset_east_north_m", (0.0, 0.0))
-        contact = water_contact(self.source, self.water_plan, xy)
-        water_offset = place.get("water_eye_offset_m")
-        if water_offset is not None:
-            if (
-                contact is None
-                or not math.isfinite(water_offset)
-                or "absolute_eye_m" in place
-            ):
-                raise ValueError(
-                    f"{place['id']}: water-relative camera needs a water contact"
-                )
-            view_z = contact[0] + water_offset
-        elif "absolute_eye_m" in place:
-            view_z = place["absolute_eye_m"] - self.source.datum
-        else:
-            view_z = self.source.height(np.array([xy]))[0] + config["eye_height_m"]
+        xy = anchor.xy
         utc = self.utc
         atlas_path = config.get("vegetation_atlas")
         atlas = VegetationAtlas(atlas_path) if atlas_path is not None else None
@@ -808,7 +447,8 @@ class ReferenceScene:
             and OLD_GROWTH_REDWOOD in atlas.observation_indices
             else None
         )
-        self.soil_surfaces = soil_surfaces(sample, utc)
+        palette = soil_palette(sample, utc)
+        self.soil_surfaces = palette.surfaces
         self.cedar_glade_atlas = (
             atlas if mapped_cedar_glades(atlas, self.source) else None
         )
@@ -937,10 +577,9 @@ class ReferenceScene:
             approaches,
             crossings=crossings,
             water_plan=self.water_plan,
-            facade_view=FacadeView(tuple(xy), self.focal, view_z),
+            facade_view=FacadeView(xy, self.focal, anchor.provisional_height),
             blend_mineral_trails=(
-                self.soil_surfaces is MOJAVE_SURFACES
-                or self.soil_surfaces is SONORAN_SURFACES
+                palette.mineral_trails
                 or self.evaporite_atlas is not None
                 or volcanic_trails
             ),
@@ -989,30 +628,30 @@ class ReferenceScene:
             self.refine_woodland_floor(atlas, np.asarray(xy))
         replaced = {
             network.outline
-            for network in self.local.bridge_networks
+            for network in self.local.architecture.bridge_networks
             if network.outline is not None
         }
         self.viaducts = (
             *(deck for deck in self.viaducts if deck.footprint not in replaced),
-            *self.local.bridge_networks,
-            *self.local.road_bridges,
+            *self.local.architecture.bridge_networks,
+            *self.local.architecture.road_bridges,
         )
         survey = () if self.coastal_survey is None else (self.coastal_survey.recipe,)
         self.aquatic_profiles = aquatic_profiles(
             (*config.get("water_vegetation", ()), *survey)
         )
         self.water_optics = optics_profiles((*config.get("water_optics", ()), *survey))
-        self.mapped_lagoons = lagoon_profiles(
-            self.source, self.water_plan, config.get("mapped_lagoons", ()), cache
-        )
         self.rocky_habitats = rocky_habitats(config.get("rocky_beds", ()))
         self.water_bed = nearshore_bed(
-            self.local.shore, domain, source=self.source, optics=self.water_optics
+            self.local.support.shore,
+            domain,
+            source=self.source,
+            optics=self.water_optics,
         )
-        self.look = direction(place["heading_deg"], place["pitch_deg"])
+        self.look = projection.look
         self.mineral_shore = (
             mineral_shore(
-                self.local.shore,
+                self.local.support.shore,
                 atlas.shore_substrates,
                 sand=self.sand,
                 sand_area=self.sand_area,
@@ -1055,7 +694,7 @@ class ReferenceScene:
         )
         self.coastal_rocks = coastal_granite(
             atlas, self.source, self.local, np.asarray(xy), self.water_plan, self.canopy_seed,
-            lagoons=self.mapped_lagoons,
+            lagoons=region.mapped_lagoons,
         )
         exclusions = [
             footprint
@@ -1100,6 +739,7 @@ class ReferenceScene:
             np.asarray(xy),
             self.canopy_seed,
             exclusion=occupied,
+            shore=self.local.support.shore,
         )
         if self.basalt_blocks is not None:
             exclusions.append(self.basalt_blocks.field.footprints)
@@ -1111,6 +751,7 @@ class ReferenceScene:
             np.asarray(xy),
             self.canopy_seed,
             exclusion=occupied,
+            shore=self.local.support.shore,
         )
         if self.glacial_rocks is not None:
             exclusions.append(self.glacial_rocks.footprints)
@@ -1154,7 +795,7 @@ class ReferenceScene:
             taxon=paramo.WOODLAND_FERN.taxon,
         )
         if self.paramo_grassland and "ground" in self.local:
-            self.local["ground"] = paramo.ground_relief(
+            self.local.geometry["ground"] = paramo.ground_relief(
                 self.open_cover, self.local, ground_centre, self.canopy_seed
             )
         self.foredunes = (
@@ -1215,10 +856,10 @@ class ReferenceScene:
         self.substrate_blends = {}
         self.gravel_blends = {}
         self.rocky_trail_blends = {}
-        self.weather = place.get("weather", config.get("weather", "clear"))
-        observed = place.get("observed_weather")
-        weather_state = WeatherState(**observed) if observed is not None else None
-        self.weather_state = weather_state
+        weather = view_weather(place, config, utc, xy)
+        self.weather = weather.preset
+        self.weather_state = weather.observed
+        weather_state = weather.observed
         self.water_waves = water_waves(
             self.detail_frame,
             utc.timestamp(),
@@ -1229,37 +870,10 @@ class ReferenceScene:
             if weather_state is not None
             else None,
         )
-        self.aerosol_extinction = (
-            aerosol_extinction(self.weather)
-            if weather_state is None
-            else aerosol_extinction(
-                self.weather,
-                weather_state.aerosol_optical_depth_550,
-                weather_state.aerosol_elevation_m
-                if weather_state.aerosol_elevation_m is not None
-                else weather_state.elevation_m,
-            )
+        self.aerosol_extinction = weather.aerosol_extinction
+        z, self.support = camera_support(
+            anchor, place, config["eye_height_m"], self.local
         )
-        if water_offset is not None or "absolute_eye_m" in place:
-            self.support = "absolute station"
-            z = view_z
-        else:
-            support = place.get("support")
-            names = (
-                SUPPORT_MATERIALS.get(support, (support,))
-                if support is not None
-                else (*SOIL_MATERIALS, *ROUTE_MATERIALS, "bridge deck", "water")
-            )
-            hits = [
-                (h, n)
-                for n in names
-                if n in self.local
-                for h in support_height(self.local[n], xy)
-            ]
-            if not hits:
-                raise ValueError(f"{place['id']}: no walkable surface under camera")
-            z, self.support = max(hits)
-            z += config["eye_height_m"]
         self.eye = np.array([*xy, z])
         self.root_trails = self.observed_root_trails(
             config.get("exposed_root_observations", ())
@@ -1274,55 +888,10 @@ class ReferenceScene:
             place["latitude"], place["longitude"], z + self.source.datum, utc
         )
         self.sun = self.celestial.sun.direction
-        self.submerged = None
-        if contact is not None and z < contact[0]:
-            level, body = contact
-            probes = np.asarray(xy) + np.array(
-                ((1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0))
-            )
-            grades = body.heights(self.source, probes).reshape(2, 2)
-            slope = tuple(0.5 * (grades[:, 0] - grades[:, 1]))
-            self.submerged = SubmergedView(
-                level - z, body_optics(body, self.water_optics), slope
-            )
-        surface_weather = place.get("surface_weather", config.get("surface_weather"))
-        self.visibility_layers = []
-        self.ground_fog = None
-        if weather_state is None:
-            self.clouds = cloud_profile(
-                self.weather,
-                place["longitude"],
-                place["latitude"],
-                xy,
-                (utc - datetime.fromisoformat(config["utc"])).total_seconds(),
-                config["seed"],
-                surface_weather=surface_weather,
-            )
-            if self.weather == "overcast" and surface_weather is not None:
-                self.visibility_layers.append(self.clouds.veil_layer())
-        else:
-            self.clouds = observed_cloud_profile(
-                weather_state, place["longitude"], place["latitude"], xy, config["seed"]
-            )
-            layer = self.clouds.veil_layer()
-            if layer.extinction_per_km > 0:
-                self.visibility_layers.append(layer)
-            if weather_state.fog_extinction_per_km > 0:
-                self.ground_fog = ground_fog(
-                    weather_state.elevation_m,
-                    weather_state.fog_depth_m,
-                    weather_state.fog_extinction_per_km,
-                )
-                self.visibility_layers.append(self.ground_fog)
-            if weather_state.rain_mm_h > 0 or weather_state.snowfall_cm_h > 0:
-                self.visibility_layers.append(
-                    precipitation_veil(
-                        weather_state.elevation_m,
-                        cloud_base_km(**weather_state.surface_weather),
-                        weather_state.rain_mm_h,
-                        weather_state.snowfall_cm_h,
-                    )
-                )
+        self.submerged = submerged_view(anchor, self.source, z, self.water_optics)
+        self.clouds = weather.clouds
+        self.ground_fog = weather.ground_fog
+        self.visibility_layers = weather.layers
         self.solar_disk = solar_disk_transport(
             self.sun,
             self.celestial.sun.angular_radius_rad,
@@ -1331,265 +900,25 @@ class ReferenceScene:
         )
 
     @cached_property
-    def water_beds(self):
-        domain = shapely.box(-250, -250, 250, 250)
-        surveyed = (
-            {self.coastal_survey.key: self.coastal_survey.bottom}
-            if self.coastal_survey is not None
-            else None
+    def aquatic(self):
+        return AquaticView(
+            source=self.source,
+            domain=self.region.domain,
+            water_plan=self.water_plan,
+            mapped_lagoons=self.region.mapped_lagoons,
+            surface=self.local.get("water"),
+            shore_exclusion=self.local.support.shore.protection.footprint,
+            plant_exclusion=self.plant_exclusion,
+            mineral_shore=self.mineral_shore,
+            coastal_survey=self.coastal_survey,
+            aquatic_profiles=self.aquatic_profiles,
+            rocky_habitats=self.rocky_habitats,
+            water_optics=self.water_optics,
+            eye=self.eye,
+            focal=self.focal,
+            submerged=self.submerged,
+            canopy_seed=self.canopy_seed,
         )
-        options = {
-            "surveyed": surveyed,
-            "outcrops": self.bed_outcrops,
-            "reefs": self.surveyed_reefs,
-            "lagoons": self.mapped_lagoons,
-            "seed": self.canopy_seed,
-            "water_surface": self.local.get("water"),
-        }
-        if self.submerged is not None:
-            return tuple(inferred_beds(self.source, self.water_plan, domain, **options))
-        waterline = {
-            key
-            for key, profile in self.aquatic_profiles.items()
-            if profile.waterline_stands
-        }
-        nearby = shapely.Point(self.eye[:2])
-        # Refraction samples the local aperture and its neighbours, not the far floor.
-        reach = max(REACH_M + 13, ROCK_REACH_M + 5)
-        mapped = tuple(
-            body for body in self.water_plan
-            if (body.water_class, body.source_id) in self.mapped_lagoons
-            and nearby.dwithin(body.footprint, LAGOON_CAPTURE_M)
-        )
-        lagoon_reach = LAGOON_CAPTURE_M + 9
-        lagoon_domain = shapely.box(*np.r_[self.eye[:2] - lagoon_reach, self.eye[:2] + lagoon_reach])
-        broad = tuple(
-            inferred_beds(self.source, self.water_plan, lagoon_domain, selected=mapped, **options)
-        ) if mapped else ()
-        lower, upper = self.eye[:2] - reach, self.eye[:2] + reach
-        domain = domain.intersection(shapely.box(*lower, *upper))
-        bodies = tuple(
-            body
-            for body in self.water_plan
-            if (body.water_class, body.source_id) not in self.mapped_lagoons
-            if (
-                (body.water_class, body.source_id) in self.rocky_habitats
-                and nearby.dwithin(body.footprint, ROCK_REACH_M)
-            )
-            or (
-                nearby.dwithin(body.footprint, REACH_M)
-                and (
-                    (body.water_class, body.source_id) in waterline
-                    or (
-                        body.profile is None
-                        and (body.water_class, body.source_id) in self.water_optics
-                    )
-                )
-            )
-            or shallow_still_water_weight(body, nearby) > 0
-        )
-        if not bodies:
-            return broad
-        return tuple(
-            inferred_beds(
-                self.source, self.water_plan, domain, selected=bodies, **options
-            )
-        ) + broad
-
-    @cached_property
-    def aquatic_exclusion(self):
-        exclusion = self.local.shore.protection.footprint
-        if self.plant_exclusion is not None:
-            exclusion = exclusion.union(self.plant_exclusion)
-        return exclusion
-
-    @cached_property
-    def bed_outcrops(self):
-        return {
-            key: outcrop_regions(self.source, habitats, self.aquatic_exclusion)
-            for key, habitats in self.rocky_habitats.items()
-            if any(habitat.outcrop is not None for habitat in habitats)
-        }
-
-    @cached_property
-    def surveyed_reefs(self):
-        survey = self.coastal_survey
-        if survey is None or "reef" not in survey.recipe:
-            return {}
-        return {
-            survey.key: SurveyedReef.from_recipe(
-                self.source,
-                survey.substrate,
-                survey.recipe["reef"],
-                self.aquatic_exclusion,
-            )
-        }
-
-    @cached_property
-    def bed_material_blends(self):
-        survey = self.coastal_survey
-        shore = self.mineral_shore
-        sand = SAND_BED_MATERIALS.get(shore.sand_material) if shore else None
-        matte = survey.dead_matte if survey is not None else None
-        if (
-            sand is None
-            and matte is None
-            and not self.bed_outcrops
-            and not self.mapped_lagoons
-            and (survey is None or survey.substrate is None)
-        ):
-            return {}
-        result = {}
-        for body, (vertices, _) in self.water_beds:
-            key = body.water_class, body.source_id
-            blend = None
-            if regions := self.bed_outcrops.get(key):
-                blend = outcrop_weights(
-                    self.source, body, vertices, regions, self.canopy_seed
-                )
-            if (
-                survey is not None
-                and survey.key == key
-                and survey.substrate is not None
-            ):
-                mapped = survey.substrate.sample(self.source, vertices[:, :2])
-                blend = mapped if blend is None else np.maximum(mapped, blend)
-            if blend is not None:
-                reef = self.surveyed_reefs.get(key)
-                material = reef.bed_material if reef else OUTCROP_BED_MATERIAL
-                result[id(vertices)] = material, blend
-                continue
-            if lagoon := self.mapped_lagoons.get(key):
-                result[id(vertices)] = LAGOON_BED, lagoon.substrate(
-                    self.source, vertices[:, :2], self.canopy_seed
-                )
-                continue
-            if matte is not None and survey.key == key:
-                blend = matte.sample(self.source, vertices[:, :2])
-                if blend.any():
-                    result[id(vertices)] = MATTE_BED, blend
-                    continue
-            if sand is not None:
-                blend = shore.submerged_sand(body, vertices)
-                if blend is not None and blend.any():
-                    result[id(vertices)] = sand, blend
-        return result
-
-    def bed_material(self, vertices):
-        return self.bed_material_blends.get(id(vertices), (BED_MATERIAL, None))
-
-    def bed_plants(self, body, mesh):
-        key = body.water_class, body.source_id
-        profile = self.aquatic_profiles.get(key)
-        if profile is None or not profile.forms:
-            return
-        cover = (
-            self.coastal_survey.plant_cover
-            if self.coastal_survey is not None and self.coastal_survey.key == key
-            else None
-        )
-        yield from aquatic_batches(
-            self.source,
-            body,
-            mesh,
-            self.rooted_water_exclusion(body),
-            self.eye[:2],
-            self.canopy_seed,
-            profile.forms,
-            body_optics(body, self.water_optics),
-            cover_zones=profile.cover_zones,
-            cover=cover,
-            reach_m=underwater_reach(self.submerged.optics)
-            if self.submerged
-            else REACH_M,
-        )
-
-    def aquatic_plants(self):
-        if self.submerged is not None:
-            for body, mesh in self.water_beds:
-                yield from self.bed_plants(body, mesh)
-
-    @cached_property
-    def bed_rock_geometry(self):
-        if not self.rocky_habitats:
-            return {}
-        result = {}
-        for body, mesh in self.water_beds:
-            key = body.water_class, body.source_id
-            if habitats := self.rocky_habitats.get(key):
-                result[id(body)] = tuple(
-                    rock_beds(
-                        self.source,
-                        body,
-                        mesh,
-                        self.aquatic_exclusion,
-                        self.eye[:2],
-                        self.canopy_seed,
-                        habitats,
-                        body_optics(body, self.water_optics),
-                    )
-                )
-        return result
-
-    def rooted_water_exclusion(self, body):
-        rocks = self.bed_rock_geometry.get(id(body), ())
-        if not rocks:
-            return self.aquatic_exclusion
-        return shapely.union_all(
-            [self.aquatic_exclusion, *(rock.footprint for rock in rocks)]
-        )
-
-    @cached_property
-    def waterline_geometry(self):
-        result = {}
-        survey = self.coastal_survey
-        kelp_key = (
-            survey.key if survey is not None and "kelp" in survey.recipe else None
-        )
-        if kelp_key is None and not any(
-            profile.waterline_stands for profile in self.aquatic_profiles.values()
-        ):
-            return result
-        for body, mesh in self.water_beds:
-            key = body.water_class, body.source_id
-            profile = self.aquatic_profiles.get(key)
-            if key == kelp_key:
-                parts = kelp_meshes(
-                    self.source,
-                    body,
-                    mesh,
-                    self.rooted_water_exclusion(body),
-                    self.eye[:2],
-                    self.canopy_seed,
-                    survey,
-                    detail=KelpDetail(
-                        self.eye,
-                        self.focal,
-                        min(self.submerged.optics.extinction),
-                    )
-                    if self.submerged is not None
-                    else None,
-                )
-            elif profile and profile.waterline_stands:
-                parts = waterline_meshes(
-                    self.source,
-                    body,
-                    mesh,
-                    self.rooted_water_exclusion(body),
-                    self.eye[:2],
-                    self.canopy_seed,
-                    profile.waterline_stands,
-                )
-            else:
-                continue
-            result[id(body)] = tuple(
-                tuple(
-                    (name, np.asarray(v), np.asarray(f))
-                    for name, (v, f) in part.items()
-                )
-                for part in parts
-            )
-        return result
 
     def refine_sand_scarp(self, domain):
         if "ground" not in self.local:
@@ -1598,7 +927,7 @@ class ReferenceScene:
         reserve = planting_surface(
             self.local, centre, (*ROUTE_MATERIALS, "water"), reach=250
         )
-        self.local["ground"] = sand_scarp_relief(
+        self.local.geometry["ground"] = sand_scarp_relief(
             self.local["ground"],
             self.source,
             self.sand_area,
@@ -1617,7 +946,7 @@ class ReferenceScene:
             self.local, centre, (*ROUTE_MATERIALS, "water", "foundation"),
             reach=PENINSULA_RELIEF_REACH_M,
         )
-        self.local["ground"] = peninsula_sandstone_relief(
+        self.local.geometry["ground"] = peninsula_sandstone_relief(
             self.local["ground"], atlas, self.source, self.transport.dem, centre,
             self.canopy_seed, reserve=reserve,
         )
@@ -1636,10 +965,29 @@ class ReferenceScene:
         reserve = planting_surface(
             self.local, centre, (*ROUTE_MATERIALS, "water"), reach=RELIEF_REACH_M
         )
-        self.local["forest floor"] = woodland_floor_relief(
-            self.local["forest floor"], self.source, centre, self.canopy_seed,
-            reserve=reserve, prior=prior, exclusion=exclusion,
+        self.local.geometry["forest floor"] = woodland_floor_relief(
+            self.local["forest floor"],
+            self.source,
+            centre,
+            self.canopy_seed,
+            reserve=reserve,
+            prior=prior,
+            exclusion=exclusion,
         )
+
+    @property
+    def fords(self):
+        return self.local.architecture.fords
+
+    def surface_draws(self, *, crown_sites):
+        for name, verts, faces, response in rain_surfaces(
+            self.surfaces(crown_sites=crown_sites), self.local, self.weather_state
+        ):
+            yield SurfaceDraw(name, verts, faces, self.ground_blend(name, verts), response)
+
+    def understory_draws(self):
+        for name, verts, faces in self.grass_and_understory(self.canopy_seed):
+            yield SurfaceDraw(name, verts, faces, None, PAVEMENT_DRY)
 
     def walkable_overlays(self, name):
         if name != "unpaved path":
@@ -1669,12 +1017,12 @@ class ReferenceScene:
         if (mats := self.forest_floor_moss) is not None:
             yield MOSS_MAT, mats.vertices, mats.faces
         if self.submerged is not None:
-            for _, (vertices, faces) in self.water_beds:
-                yield self.bed_material(vertices)[0], vertices, faces
-            for group in self.bed_rock_geometry.values():
+            for _, (vertices, faces) in self.aquatic.water_beds:
+                yield self.aquatic.bed_material(vertices)[0], vertices, faces
+            for group in self.aquatic.bed_rock_geometry.values():
                 for field in group:
                     yield ROCK_BED_MATERIAL, field.vertices, field.faces
-        for above, below in self.waterline_geometry.values():
+        for above, below in self.aquatic.waterline_geometry.values():
             yield from above
             if self.submerged is not None:
                 yield from below
@@ -1709,9 +1057,9 @@ class ReferenceScene:
             coihue=self.coihue_forest,
             polylepis=self.polylepis,
             seed=self.canopy_seed,
-            local_shore=self.local.shore.protection,
-            local_terrain=self.local.terrain_lattice,
-            local_banks=self.local.bank_boundary,
+            local_shore=self.local.support.shore.protection,
+            local_terrain=self.local.support.terrain_lattice,
+            local_banks=self.local.support.bank_boundary,
             stands=self.stands if crown_sites is not None else None,
             woodland_prior=self.woodland_prior,
         ):
@@ -1852,11 +1200,11 @@ class ReferenceScene:
             not len(faces)
             or atlas is None
             or BASALT_BANK_FORM not in atlas.geology_forms
-            or not self.local.shore.contacts
+            or not self.local.support.shore.contacts
         ):
             return None, faces
         points, triangles = np.asarray(vertices), np.asarray(faces)
-        index, _ = self.local.shore.coast_segments
+        index, _ = self.local.support.shore.coast_segments
         weights = basalt_bank_weights(atlas, self.source, points, triangles, index)
         rock = (weights[triangles] > 0).any(axis=1)
         if not rock.any():
@@ -1964,7 +1312,7 @@ class ReferenceScene:
             if margin is None:
                 yield name, vertices, faces
                 return
-        ribbon = self.local.native_footpaths if name in VOLCANIC_PATHS else None
+        ribbon = self.local.support.native_footpaths if name in VOLCANIC_PATHS else None
         if name in VOLCANIC_PATHS and ribbon is None:
             yield name, vertices, faces
             return
@@ -2048,10 +1396,10 @@ class ReferenceScene:
         return TerrainExposure(weights, points[0, 0], pitch) if weights.any() else None
 
     def native_route(self, name):
-        if name == "unpaved road" and self.local.native_tracks is not None:
-            return self.native_road_material, self.local.native_tracks.footprint
+        if name == "unpaved road" and self.local.support.native_tracks is not None:
+            return self.native_road_material, self.local.support.native_tracks.footprint
         if name == "unpaved path" and self.evaporite_atlas is not None:
-            return EVAPORITE_PATH, self.local.native_footpaths
+            return EVAPORITE_PATH, self.local.support.native_footpaths
         return None, None
 
     @cached_property
@@ -2059,7 +1407,7 @@ class ReferenceScene:
         vertices, _ = self.local["unpaved path"]
         xy = np.asarray(vertices)[:, :2]
         wear = patch_density(self.source, xy, self.canopy_seed ^ 0x246B, scale=0.68)
-        shoulders = self.local.trail_shoulders or {}
+        shoulders = self.local.support.trail_shoulders or {}
         turf = (
             pasture_trail_turf(self.open_cover, xy, self.canopy_seed)
             if self.wood_pasture_atlas is not None and OPEN_SOIL_FOOTPATH in shoulders
@@ -2071,7 +1419,7 @@ class ReferenceScene:
             )
             for material, shoulder in shoulders.items()
         }
-        for track in self.local.paired_trails:
+        for track in self.local.support.paired_trails:
             _, turf, confidence = track.fields(self.source, xy)
             base = weights.setdefault(OPEN_SOIL_FOOTPATH, np.zeros(len(xy), dtype="f4"))
             base += (turf - base) * confidence
@@ -2085,7 +1433,7 @@ class ReferenceScene:
         return weights
 
     def pasture_ground_patches(self, cover, xy, seed, *, material=False):
-        shoulder = (self.local.trail_shoulders or {}).get(OPEN_SOIL_FOOTPATH)
+        shoulder = (self.local.support.trail_shoulders or {}).get(OPEN_SOIL_FOOTPATH)
         verge = shoulder.edges if shoulder is not None else None
         patches = pasture_grass_patches(cover, xy, seed, verge=verge)
         if material and verge is not None:
@@ -2098,7 +1446,7 @@ class ReferenceScene:
         vertices, _ = self.local["forest floor"]
         xy = np.asarray(vertices)[:, :2]
         points = shapely.points(xy)
-        contacts = self.local.forest_road_contacts
+        contacts = self.local.support.forest_road_contacts
         nearby = shapely.dwithin(points, contacts, SHOULDER_WIDTH_M)
         weights = np.zeros(len(xy), dtype="f4")
         if nearby.any():
@@ -2113,7 +1461,7 @@ class ReferenceScene:
         if (
             name == "forest floor"
             and len(faces)
-            and self.local.forest_road_contacts is not None
+            and self.local.support.forest_road_contacts is not None
             and vertices is self.local["forest floor"][0]
         ):
             faces = np.asarray(faces, dtype=int).reshape(-1, 3)
@@ -2125,10 +1473,10 @@ class ReferenceScene:
             yield name, vertices, faces
 
     def gravel_surfaces(self, vertices, faces):
-        edge = self.local.trail_litter_edges
+        edge = self.local.support.trail_litter_edges
         batches = gravel_trail_draws(vertices, faces, self.gravel_trails)
         for name, points, triangles in batches:
-            points, triangles = track_draw_mesh(points, triangles)
+            points, triangles = index_triangles(points, triangles)
             litter = (
                 trail_litter_weights(edge, points, self.source, self.canopy_seed)
                 if edge is not None
@@ -2197,9 +1545,9 @@ class ReferenceScene:
         material = (
             DAMP_STONE_SURFACES[name] if moisture >= MOSS_STONE_MOISTURE else CRUST_SURFACES[name]
         )
-        if name in SHORE_STONE_SURFACES and self.local.shore.contacts:
+        if name in SHORE_STONE_SURFACES and self.local.support.shore.contacts:
             shore = shore_stone_weights(
-                self.local.shore, self.source, points, SHORE_STONE_SUSCEPTIBILITY[name],
+                self.local.support.shore, self.source, points, SHORE_STONE_SUSCEPTIBILITY[name],
             )
             if shore.any():
                 weights = np.maximum(weights, shore) if moisture >= MOSS_STONE_MOISTURE else shore
@@ -2213,8 +1561,13 @@ class ReferenceScene:
     def local_material(self, name, vertices, faces):
         if name == "road" and len(faces) and self.mineral_roads:
             for material, points, indices, weight in mineral_road_draws(
-                self.source, vertices, faces, self.local.road_footprint,
-                self.sand_area, self.mineral_roads, self.canopy_seed ^ 0x6F24,
+                self.source,
+                vertices,
+                faces,
+                self.local.support.road_footprint,
+                self.sand_area,
+                self.mineral_roads,
+                self.canopy_seed ^ 0x6F24,
             ):
                 if weight is not None:
                     self.substrate_blends[id(points)] = weight
@@ -2224,15 +1577,15 @@ class ReferenceScene:
         if (
             name == "unpaved road"
             and len(faces)
-            and self.local.sandy_tracks is not None
+            and self.local.support.sandy_tracks is not None
         ):
-            tracks = self.local.sandy_tracks
+            tracks = self.local.support.sandy_tracks
             triangles = np.asarray(faces, dtype=int).reshape(-1, 3)
             points = np.asarray(vertices)
             centres = points[triangles, :2].mean(axis=1)
             loose = shapely.intersects_xy(tracks.footprint, *centres.T)
             if loose.any():
-                visible, indices = track_draw_mesh(points, triangles[loose])
+                visible, indices = index_triangles(points, triangles[loose])
                 visible, indices = tracks.refine_sand_draw(visible, indices, self.eye)
                 relief, wear = tracks.sand_surface(
                     visible, self.source, self.canopy_seed
@@ -2251,18 +1604,20 @@ class ReferenceScene:
             worn = shapely.intersects_xy(native, *centres.T)
             if worn.any():
                 if tread in NATIVE_SOIL_ROADS:
-                    visible, indices = track_draw_mesh(vertices, triangles[worn])
+                    visible, indices = index_triangles(vertices, triangles[worn])
                     if tread == NATIVE_ROAD:
                         visible, indices = refine_steppe_draw(
                             visible, indices, self.eye
                         )
                     xy = visible[:, :2]
                     pressure = track_pressure(self.source, xy, self.canopy_seed)
-                    visible[:, 2] += self.local.native_tracks.soil_relief(
+                    visible[:, 2] += self.local.support.native_tracks.soil_relief(
                         visible, pressure
                     )
                     if tread == NATIVE_ROAD:
-                        wear = self.local.native_tracks.vegetation_blend(xy, pressure)
+                        wear = self.local.support.native_tracks.vegetation_blend(
+                            xy, pressure
+                        )
                         self.substrate_blends[id(visible)] = track_turf_blend(
                             self.source, xy, self.canopy_seed, wear
                         )
@@ -2295,7 +1650,7 @@ class ReferenceScene:
             centres = np.asarray(vertices)[triangles, :2].mean(axis=1)
             sandy = shapely.intersects_xy(self.sand_area, *centres.T)
             if name == "unpaved path" and self.sand.tread_transition_m is not None:
-                native = self.local.native_footpaths
+                native = self.local.support.native_footpaths
                 sandy &= shapely.intersects_xy(native, *centres.T)
             if sandy.any():
                 faces = triangles[~sandy]
@@ -2313,8 +1668,10 @@ class ReferenceScene:
                             else self.sand.sand
                         )
                     yield material, vertices, triangles[sandy]
-        if name == "unpaved path" and len(faces) and (
-            self.local.trail_shoulders or self.local.paired_trails
+        if (
+            name == "unpaved path"
+            and len(faces)
+            and (self.local.support.trail_shoulders or self.local.support.paired_trails)
         ):
             faces = np.asarray(faces, dtype=int).reshape(-1, 3)
             for material, weights in self.trail_blends.items():
@@ -2329,9 +1686,9 @@ class ReferenceScene:
         if (
             base == "grass"
             and self.summit_atlas is None
-            and self.local.grass_bank is not None
+            and self.local.support.grass_bank is not None
         ):
-            yield from self.local.grass_bank.surfaces(vertices, faces)
+            yield from self.local.support.grass_bank.surfaces(vertices, faces)
             return
         yield from summit_surfaces(
             self.summit_atlas, self.source, base, vertices, faces
@@ -2396,13 +1753,15 @@ class ReferenceScene:
         return self.mineral_shore.appearance(self.source, self.eye, self.canopy_seed)
 
     @property
-    def source_receipts(self):
-        """Report the terrain and vector inputs used by the reference scene."""
-        return (
-            *self.source.receipts,
-            *self._base_receipts,
-            *self.transport.receipts,
-            *self.terrain_cover.receipts,
+    def source_coverage(self):
+        return SourceCoverage.collect(
+            self.region.snapshot,
+            (
+                *self.source.receipts,
+                *self.region.base_receipts,
+                *self.transport.receipts,
+                *self.terrain_cover.receipts,
+            ),
         )
 
     @cached_property
@@ -2594,7 +1953,7 @@ class ReferenceScene:
         )
         if "grass" in self.local:
             grass = self.local["grass"]
-            bank = self.local.grass_bank
+            bank = self.local.support.grass_bank
             density = (
                 bank.density(grass)
                 if bank is not None
@@ -2642,14 +2001,29 @@ class ReferenceScene:
                 self.eye,
                 seed,
                 focal_pixels=self.focal,
-                woodland_edges=self.local.meadow_woodland_edges,
+                woodland_edges=self.local.support.meadow_woodland_edges,
                 exclude=exclude,
                 snow_depth_m=snow_depth,
             )
         if self.open_cover is not None:
-            yield from self.open_cover.batches(self.local, self.eye, seed)
-            yield from cerrado_turf(self.open_cover, self.local, self.eye, seed)
-            yield from steppe_turf(self.open_cover, self.local, self.eye, seed)
+            yield from self.open_cover.batches(
+                self.local, self.eye, seed, tracks=self.local.support.native_tracks
+            )
+            yield from cerrado_turf(
+                self.open_cover,
+                self.local,
+                self.eye,
+                seed,
+                tracks=self.local.support.native_tracks,
+                paired=self.local.support.paired_trails,
+            )
+            yield from steppe_turf(
+                self.open_cover,
+                self.local,
+                self.eye,
+                seed,
+                tracks=self.local.support.native_tracks,
+            )
         if self.glades_marsh or self.cypress_forest or self.cypress_scrub:
             yield from wetland_graminoids(self.open_cover, self.local, self.eye, seed)
         if self.cypress_forest:
@@ -2691,8 +2065,12 @@ class ReferenceScene:
         if "forest floor" in self.local:
             if self.open_cover is not None:
                 yield from broadleaf_litter(
-                    self.open_cover, self.local, self.woodland_floor,
-                    self.eye, self.canopy_seed,
+                    self.open_cover,
+                    self.local,
+                    self.woodland_floor,
+                    self.eye,
+                    self.canopy_seed,
+                    trail_edges=self.local.support.trail_litter_edges,
                 )
             redwood = self.redwood_evidence if self.redwood_atlas is not None else None
             summit = self.summit_evidence if self.summit_atlas is not None else None
@@ -2751,7 +2129,7 @@ class ReferenceScene:
         yield from bank_plants(
             self.local,
             self.source,
-            self.local.shore,
+            self.local.support.shore,
             self.eye,
             seed,
             exclusion=self.plant_exclusion,
@@ -2855,7 +2233,7 @@ class ReferenceScene:
         if name == COASTAL_GRANITE:
             return tidal_weathering(self.source, vertices, self.water_plan)
         if name == CHANNEL_BANK:
-            return np.asarray(self.local.surface_blends[name], dtype="f4")
+            return np.asarray(self.local.geometry.surface_blends[name], dtype="f4")
         if name == nitida.ROOT:
             return self.substrate_blends[id(vertices)]
         if name == MOSS_MAT:
@@ -2871,7 +2249,7 @@ class ReferenceScene:
         if name in SAND_VEGETATION_BLENDS:
             return self.sand_vegetation_margin.sand_fraction(np.asarray(vertices)[:, :2])
         if name == GRASS_BANK:
-            return self.local.grass_bank.weights(len(vertices))
+            return self.local.support.grass_bank.weights(len(vertices))
         if name == FOREST_ROADSIDE:
             return self.forest_roadside_blend
         if name in MAQUIS_SURFACES.values() or name in MAQUIS_FLOORS.values():
@@ -2879,7 +2257,7 @@ class ReferenceScene:
         if name in SAND_RUT_BASES:
             if (wear := self.substrate_blends.get(id(vertices))) is not None:
                 return wear
-            _, wear = self.local.sandy_tracks.sand_surface(
+            _, wear = self.local.support.sandy_tracks.sand_surface(
                 vertices, self.source, self.canopy_seed
             )
             return wear
@@ -2908,13 +2286,13 @@ class ReferenceScene:
             xy = np.asarray(vertices)[:, :2]
             pressure = track_pressure(self.source, xy, self.canopy_seed)
             if name == NATIVE_ROAD:
-                wear = self.local.native_tracks.vegetation_blend(xy, pressure)
+                wear = self.local.support.native_tracks.vegetation_blend(xy, pressure)
                 return track_turf_blend(self.source, xy, self.canopy_seed, wear)
-            return self.local.native_tracks.wheel_wear(xy, pressure)
+            return self.local.support.native_tracks.wheel_wear(xy, pressure)
         if name == EVAPORITE_ROAD:
-            return self.local.native_tracks.wear(vertices)
+            return self.local.support.native_tracks.wear(vertices)
         if name == EVAPORITE_PATH:
-            edge = self.local.mineral_trail_edges
+            edge = self.local.support.mineral_trail_edges
             if edge is None:
                 return None
             return 0.82 * (1 - margin_weights(edge, vertices, MINERAL_TRAIL_SHOULDER_M))
@@ -2922,24 +2300,23 @@ class ReferenceScene:
             name in (OUTCROP_BED_MATERIAL, MATTE_BED, *REEF_BED_MATERIALS)
             or name in SAND_BED_BLENDS
         ):
-            return self.bed_material_blends[id(vertices)][1]
+            return self.aquatic.bed_material_blends[id(vertices)][1]
         if name == ROCK_BED_MATERIAL:
-            for group in self.bed_rock_geometry.values():
+            for group in self.aquatic.bed_rock_geometry.values():
                 for field in group:
                     if field.vertices is vertices:
                         return field.periphyton
         if name == DRY_CLAY:
             return self.dry_pan.sand_weights(vertices)
-        if (
-            self.sand
-            and self.sand.transition_m
-            and name == self.sand.sand
-        ):
+        if self.sand and self.sand.transition_m and name == self.sand.sand:
             margin = sand_margin(self.sand_edge, vertices, self.sand.transition_m)
-            if self.sand.erosion is None or self.local.terrain_lattice is None:
+            if self.sand.erosion is None or self.local.support.terrain_lattice is None:
                 return margin
             clay = exposed_clay_weights(
-                vertices, self.local.terrain_lattice, self.source, self.canopy_seed
+                vertices,
+                self.local.support.terrain_lattice,
+                self.source,
+                self.canopy_seed,
             )
             if margin is None:
                 margin = np.zeros_like(clay)
@@ -2955,7 +2332,7 @@ class ReferenceScene:
                 return weights
             if weights is None:
                 weights = np.zeros(len(vertices), dtype="f4")
-            edge = self.local.mineral_trail_edges
+            edge = self.local.support.mineral_trail_edges
             shoulders = (
                 margin_weights(edge, vertices, SAND_TRAIL_SHOULDER_M)
                 if edge is not None
@@ -2972,29 +2349,36 @@ class ReferenceScene:
         if (
             (name in ("mojave footpath", SONORAN_PATH) or sand_tread)
             and vertices is self.local.get("unpaved path", (None,))[0]
-            and self.local.mineral_trail_edges is not None
+            and self.local.support.mineral_trail_edges is not None
         ):
             width = SAND_TRAIL_SHOULDER_M if sand_tread else MINERAL_TRAIL_SHOULDER_M
-            return margin_weights(self.local.mineral_trail_edges, vertices, width)
+            return margin_weights(
+                self.local.support.mineral_trail_edges, vertices, width
+            )
         if name == self.soil_surfaces.get("unpaved road") or (
             sand_tread and vertices is self.local.get("unpaved road", (None,))[0]
         ):
             name = "unpaved road"
         if vertices is not self.local.get(name, (None,))[0]:
             return None
-        if name == "unpaved road" and self.local.dirt_road_edges is not None:
-            return dirt_road_weights(self.local.dirt_road_edges, vertices)
-        if name == "sidewalk" and self.local.sidewalk_terrain_edges is not None:
+        if name == "unpaved road" and self.local.support.dirt_road_edges is not None:
+            return dirt_road_weights(self.local.support.dirt_road_edges, vertices)
+        if name == "sidewalk" and self.local.support.sidewalk_terrain_edges is not None:
             return SIDEWALK_DUST_FRACTION * margin_weights(
-                self.local.sidewalk_terrain_edges, vertices, SIDEWALK_DUST_MARGIN_M
+                self.local.support.sidewalk_terrain_edges,
+                vertices,
+                SIDEWALK_DUST_MARGIN_M,
             )
-        if name == "meadow" and self.local.meadow_woodland_edges is not None:
+        if name == "meadow" and self.local.support.meadow_woodland_edges is not None:
             return margin_weights(
-                self.local.meadow_woodland_edges, vertices, MEADOW_MARGIN_M
+                self.local.support.meadow_woodland_edges, vertices, MEADOW_MARGIN_M
             )
-        if name == "unpaved path" and self.local.trail_litter_edges is not None:
+        if name == "unpaved path" and self.local.support.trail_litter_edges is not None:
             return trail_litter_weights(
-                self.local.trail_litter_edges, vertices, self.source, self.canopy_seed
+                self.local.support.trail_litter_edges,
+                vertices,
+                self.source,
+                self.canopy_seed,
             )
         return None
 

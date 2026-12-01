@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.vegetation import PlantPlan
 from outshine.vegetation.borneo_trees import BORNEO_TREE
 from outshine.vegetation.curve_frame import arc_frame
@@ -40,7 +42,6 @@ from outshine.vegetation.woodland_stem import (
     stem_profile,
     template_stem,
 )
-from outshine.world.mesh import Meshes, terrain_grid, terrain_height
 from scipy.spatial import cKDTree
 
 
@@ -64,13 +65,13 @@ class WoodlandTest(unittest.TestCase):
         first, second = host["vertices"][host["faces"][2 * rings.shape[1] :][:2]]
         np.testing.assert_allclose(points[0], [0.3, 0.3, 0.4] @ first)
         np.testing.assert_allclose(points[1], [0.3, 0.3, 0.4] @ second)
-        meshes = Meshes()
+        meshes = MeshBuffers()
         climbing_bole(meshes, rings, forest, 46)
         for name in ("shrub wood", "woodland low leaves"):
             vertices, faces = meshes[name]
             self.assertGreater(len(faces), 0)
             self.assertTrue(np.isfinite(vertices).all())
-        blocked = Meshes()
+        blocked = MeshBuffers()
         climbing_bole(blocked, rings, shapely.box(0.9, 0.9, 5, 5), 46)
         self.assertFalse(blocked)
 

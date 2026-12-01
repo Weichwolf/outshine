@@ -4,10 +4,10 @@ from functools import cache
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.needle_pattern import NeedlePattern
 from outshine.vegetation.plant_levels import GOLDEN_ANGLE
 from outshine.vegetation.woody_axis import woody_axis
-from outshine.world.mesh import Meshes
 
 from ._needles import needle_mesh, needle_sprays, shoot_wood
 
@@ -126,7 +126,7 @@ def pinyon_scaffold(meshes, variant, rng):
 @cache
 def pinyon(variant, detailed):
     seed = 0xE851 + variant * 193
-    scaffold = Meshes()
+    scaffold = MeshBuffers()
     shoots = pinyon_scaffold(scaffold, variant, np.random.default_rng(seed))
     scaffold.add(BARK, *shoot_wood(shoots))
     points, faces = needle_sprays(shoots, seed)

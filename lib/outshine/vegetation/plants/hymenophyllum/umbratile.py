@@ -4,8 +4,8 @@ from functools import cache
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.blade_surface import Blade
-from outshine.world.mesh import Meshes
 
 TAXON_ID = "outshine:taxon:wcvp:3143287"
 LAMINA = "Hymenophyllum umbratile frond"
@@ -51,7 +51,7 @@ def frond(variant):
     petiole = rng.uniform(0.015, 0.025)
     length = rng.uniform(0.040, 0.090)
     width = rng.uniform(0.010, 0.025)
-    mesh = Meshes()
+    mesh = MeshBuffers()
     stem = Blade(
         length=length,
         width=0.0011,

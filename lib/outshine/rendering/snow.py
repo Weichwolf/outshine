@@ -97,7 +97,7 @@ def visible_snow(world, seed):
     positions = offsets[None, :, :] + copies[:, None, None] * np.array([1, 0, 0])
     distances = np.linalg.norm(positions, axis=-1)
     forward = positions @ world.look
-    altitude = (positions[..., 2] + world.eye[2] + world.source.datum) * 0.001
+    altitude = (positions[..., 2] + world.eye[2] + world.frame.datum) * 0.001
     layer = world.visibility_layers[-1]
     layer_fraction = (altitude - layer.bottom_km) / (layer.top_km - layer.bottom_km)
     area = (

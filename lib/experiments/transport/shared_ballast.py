@@ -80,11 +80,14 @@ def main():
     if any(item.get("sha256") != pins.get(item["url"]) for item in source.receipts):
         raise ValueError("source bytes differ from the pinned development case")
     world = assemble(source, radius)
-    if len(world.pedestrian_tunnels) != 1 or world.terrain_lattice is None:
+    if (
+        len(world.architecture.pedestrian_tunnels) != 1
+        or world.support.terrain_lattice is None
+    ):
         parser.error(
             "the case must have one solved pedestrian tunnel and a terrain lattice"
         )
-    [passage] = world.pedestrian_tunnels
+    [passage] = world.architecture.pedestrian_tunnels
     outline, courses = formation_domain(
         source.surface_rail_lines, shapely.box(*args.window), passage.bore
     )
@@ -92,7 +95,7 @@ def main():
     product, report = fit_shared_ballast(
         outline,
         courses,
-        lambda xy: terrain_height(world.terrain_lattice, xy),
+        lambda xy: terrain_height(world.support.terrain_lattice, xy),
         (passage.bore,),
     )
     print(

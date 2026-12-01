@@ -22,12 +22,14 @@ from outshine.architecture.transport.bridges import (
     plan_water_crossings,
 )
 from outshine.architecture.transport.viaducts import elevated_outline
-from outshine.places.height import Elevation
-from outshine.places.sources import (
+from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.sources.elevation import Elevation
+from outshine.sources.tiles import (
     acquire,
     covering_tiles,
     decode_vector,
     tile_geography,
+    tile_source,
 )
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
@@ -45,7 +47,7 @@ from outshine.terrain.land_cover import (
     cover_material,
     paint_cover,
 )
-from outshine.terrain.lattice import boundary_stations
+from outshine.terrain.lattice import boundary_stations, terrain_grid, terrain_height
 from outshine.vegetation.camelthorn import (
     CamelthornStand,
     camelthorn_stands,
@@ -63,9 +65,9 @@ from outshine.vegetation.wood_pasture import WOOD_PASTURE_PROFILE, pasture_sites
 from outshine.vegetation.woodland import habitat
 from outshine.vegetation.woodland_sites import mature_stand
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
+from outshine.water.shore_mesh import shore_walls
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import clipped_water
-from outshine.world.mesh import Meshes, shore_walls, terrain_grid, terrain_height
 from outshine.world.regional_detail import building_shells, metric_polygons
 
 
@@ -78,14 +80,14 @@ class RegionalTransport:
     crossings: list
     elevated: set
     water: shapely.Geometry
-    bridges: Meshes = field(default_factory=Meshes)
+    bridges: MeshBuffers = field(default_factory=MeshBuffers)
 
     def build_bridges(self, source, water_plan):
         if not self.crossings:
             return
         area = shapely.union_all([crossing.footprint for crossing in self.crossings])
         terrain = partial(bridge_ground_height, source, self.dem)
-        self.bridges = Meshes()
+        self.bridges = MeshBuffers()
         draw_water_crossings(
             self.bridges,
             self.crossings,
@@ -171,10 +173,7 @@ def regional_dem_sources(vector_tiles):
         for i in (-1, 0, 1)
         for j in (-1, 0, 1)
     }
-    return [
-        ("elevation", (z, x, y), f"https://tiles.mapterhorn.com/{z}/{x}/{y}.webp")
-        for z, x, y in sorted(tiles)
-    ]
+    return [tile_source("elevation", tile) for tile in sorted(tiles)]
 
 
 def view_sector(place, focal, reach):
@@ -198,24 +197,14 @@ def regional_sources(
     for t in covering_tiles(source.lat, source.lon, reach, 14):
         bounds = tile_rect(source, t)
         tile = box(*bounds.min(axis=0), *bounds.max(axis=0))
-        path = "/".join(map(str, t))
-        url = f"https://tiles.openfreemap.org/planet/{snapshot}/{path}.pbf"
+        url = tile_source("vector", t, snapshot)[2]
         if sector.intersects(tile) or (
             transport_domain is not None
             and (pins is None or url in pins)
             and transport_domain.intersects(tile)
         ):
             tiles.append(t)
-    sources = [
-        (
-            "vector",
-            t,
-            f"https://tiles.openfreemap.org/planet/{snapshot}/"
-            + "/".join(map(str, t))
-            + ".pbf",
-        )
-        for t in tiles
-    ]
+    sources = [tile_source("vector", t, snapshot) for t in tiles]
     sources.extend(regional_dem_sources(tiles))
     with ThreadPoolExecutor(max_workers=6) as workers:
         return list(workers.map(lambda s: acquire(s, cache, fetch=True), sources))
@@ -235,14 +224,7 @@ def skyline_source_specs(source, place, snapshot, focal, region):
         if sector.intersects(box(*bounds.min(axis=0), *bounds.max(axis=0))):
             tiles.append(tile)
     return [
-        (
-            "vector",
-            tile,
-            f"https://tiles.openfreemap.org/planet/{snapshot}/"
-            + "/".join(map(str, tile))
-            + ".pbf",
-        )
-        for tile in tiles
+        tile_source("vector", tile, snapshot) for tile in tiles
     ] + regional_dem_sources(tiles)
 
 
@@ -271,14 +253,13 @@ def bridgehead_sources(source, spans, receipts, snapshot, cache, pins):
     vectors = []
     for tile in sorted(needed):
         _, x, y = tile
-        key = "/".join(map(str, tile))
-        vector = f"https://tiles.openfreemap.org/planet/{snapshot}/{key}.pbf"
-        dem = f"https://tiles.mapterhorn.com/12/{x >> 2}/{y >> 2}.webp"
-        if vector in known or (
-            pins is not None and (vector not in pins or dem not in pins)
+        vector = tile_source("vector", tile, snapshot)
+        dem = tile_source("elevation", (12, x >> 2, y >> 2))[2]
+        if vector[2] in known or (
+            pins is not None and (vector[2] not in pins or dem not in pins)
         ):
             continue
-        vectors.append(("vector", tile, vector))
+        vectors.append(vector)
     elevations = regional_dem_sources(tile for _, tile, _ in vectors)
     nearby = []
     for kind, tile, url in [*elevations, *vectors]:
@@ -503,7 +484,7 @@ def tile_surface(
         retaining_height=retaining_height,
     )
     if detail or tile_water:
-        shore_parts = Meshes()
+        shore_parts = MeshBuffers()
         seam_band = local.boundary.buffer(SHORE_REACH_M, quad_segs=2)
         seam_band = seam_band.intersection(tile.difference(local))
         parts = partition_ground(
