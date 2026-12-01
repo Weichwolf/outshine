@@ -22,6 +22,7 @@ from outshine.terrain.sandstone import (
     WADI_FRACTURE_DETAIL,
 )
 from outshine.terrain.stone_cover import COLONIZATION_MATERIALS
+from outshine.terrain.stone_treads import QUARTZ_TREAD
 from outshine.terrain.trail_stones import VERGE_STONE
 from outshine.terrain.volcanic import (
     BASALT_BANK,
@@ -55,6 +56,7 @@ VARIED_DETAILS = frozenset(
         VOLCANIC_GRAVEL_DETAIL,
         BASALT_BANK,
         *COLONIZATION_MATERIALS,
+        QUARTZ_TREAD,
         MOSS_MAT,
         reticulata.BARK,
         nitida.BARK,

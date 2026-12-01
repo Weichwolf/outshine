@@ -11,7 +11,12 @@ class RasterSamples:
     def __init__(self, recipe, cache):
         from pyproj import Transformer
 
-        values, self.affine, self.crs = pinned_raster_window(recipe, cache)
+        if recipe.get("format") == "contour_geojson":
+            from .contour_elevation import contour_window
+
+            values, self.affine, self.crs = contour_window(recipe, cache)
+        else:
+            values, self.affine, self.crs = pinned_raster_window(recipe, cache)
         self.valid = np.isfinite(values)
         self.values = np.where(self.valid, values, 0)
         self.shape = values.shape

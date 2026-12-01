@@ -526,10 +526,15 @@ Code, surface assets and training datasets follow separate decisions.
   granite and shale fynbos. WorldCover and mapped ground use constrain
   inferred present-day growth. SANParks and SANBI describe the shrub and
   restio growth forms. The trail photographs constrain visible proportions
-  of shrub cover, bare bedding and stone treads.
+  of shrub cover, bare bedding and stone treads. The city's LiDAR-derived
+  contours constrain the broad relief and the Council for Geoscience map
+  constrains lithology at regional scale. Individual tread stones and
+  exposed bedding profiles require procedural interpretation.
   [SANBI map through Western Cape GIS](https://gis.westerncape.gov.za/server2/rest/services/SpatialDataWarehouse/Conservation/MapServer/20) ·
   [SANParks vegetation](https://www.sanparks.org/parks/table-mountain/explore/fauna-flora/vegetation) ·
   [SANBI Kirstenbosch habitat descriptions](https://www.sanbi.org/gardens/kirstenboch/safety-on-the-mountain/nursery-ravine/kirstenbosch-natural-vegetation/) ·
+  [Cape Town elevation contours](https://gis.westerncape.gov.za/server2/rest/services/SpatialDataWarehouse/Elevation/MapServer/0) ·
+  [Council for Geoscience map](https://dpmegis.dpme.gov.za/arcgis/rest/services/Geology/MapServer/5) ·
   [University of Cape Town geology](https://science.uct.ac.za/department-geological-sciences/geology-cape-town-0)
 
 - **Granite and sand at Anse Source d’Argent**. The La Digue outcrops

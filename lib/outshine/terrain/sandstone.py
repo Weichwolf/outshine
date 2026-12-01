@@ -13,7 +13,9 @@ WADI_SANDSTONE_UNIT = "JO-WR:EXPOSED_SANDSTONE"
 KORBOUS_SANDSTONE_UNIT = "TN-KB:OLIGOCENE_SANDSTONE_PRIOR"
 PARACAS_AMBO_UNIT = "INGEMMET-50K:Cm-a2"
 PARACAS_YUMAQUE_UNIT = "INGEMMET-50K:Peo-yu3"
+PENINSULA_SANDSTONE_UNIT = "CGS-1M:84"
 SANDSTONE_DETAIL = "bedded quartz sandstone"
+PENINSULA_SANDSTONE_DETAIL = "Peninsula quartz sandstone"
 WADI_SANDSTONE_DETAIL = "wadi ferruginous sandstone"
 PARACAS_AMBO_DETAIL = "Ambo sandstone and shale"
 PARACAS_YUMAQUE_DETAIL = "Yumaque laminated mudstone"
@@ -25,6 +27,7 @@ WADI_FRACTURE_DETAIL = "iron-stained sandstone fractures"
 KORBOUS_FRACTURE_DETAIL = "weathered Korbous sandstone"
 BEDDED_SANDSTONE_DETAILS = (
     SANDSTONE_DETAIL,
+    PENINSULA_SANDSTONE_DETAIL,
     WADI_SANDSTONE_DETAIL,
     FRACTURED_SANDSTONE_DETAIL,
     PARACAS_AMBO_DETAIL,
@@ -49,6 +52,10 @@ WADI_SANDSTONE_SURFACES = {
 }
 SANDSTONE_RECIPES = {
     SANDSTONE_UNIT: (SANDSTONE_DETAIL, SANDSTONE_SURFACES),
+    PENINSULA_SANDSTONE_UNIT: (
+        PENINSULA_SANDSTONE_DETAIL,
+        {name: f"{name} with Peninsula sandstone" for name in SANDSTONE_SURFACES},
+    ),
     SERRA_SANDSTONE_UNIT: (
         SERRA_SANDSTONE_DETAIL,
         {
@@ -83,6 +90,7 @@ SANDSTONE_SOURCES = {
     KORBOUS_SANDSTONE_UNIT: "korbous_sandstone_prior",
     PARACAS_AMBO_UNIT: "paracas_geology",
     PARACAS_YUMAQUE_UNIT: "paracas_geology",
+    PENINSULA_SANDSTONE_UNIT: "peninsula_sandstone_geology",
 }
 SLOPE_PROBE_M = 4.0
 GEOLOGY_PROBE_M = 12.0
@@ -163,7 +171,10 @@ def sandstone_weights(
     heights, _ = dem.sample_with_zoom(lat, lon, allow_missing=True)
     grade = np.hypot(heights[:, 1] - heights[:, 0], heights[:, 3] - heights[:, 2])
     grade = np.nan_to_num(grade) / (2 * SLOPE_PROBE_M)
-    if unit in (PARACAS_AMBO_UNIT, PARACAS_YUMAQUE_UNIT):
+    if unit == PENINSULA_SANDSTONE_UNIT:
+        steep = np.clip((grade - 0.62) / 0.71, 0, 1)
+        exposed_fraction = np.maximum(steep, np.where(cover[exposed] == 60, 0.72, 0))
+    elif unit in (PARACAS_AMBO_UNIT, PARACAS_YUMAQUE_UNIT):
         # WorldCover's sparse class also includes loose sand at this coast.
         exposed_fraction = np.clip((grade - 0.23) / 0.24, 0, 1)
     else:

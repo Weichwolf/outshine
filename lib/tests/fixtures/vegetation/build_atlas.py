@@ -30,6 +30,7 @@ from outshine.terrain.glacial_blocks import LETTERFRACK_GRANODIORITE
 from outshine.terrain.quartzite import BALDIM_NAMESPACE, BALDIM_SOURCE
 from outshine.terrain.sandstone import (
     KORBOUS_SANDSTONE_UNIT,
+    PENINSULA_SANDSTONE_UNIT,
     SANDSTONE_UNIT,
     SERRA_OUTCROP,
     SERRA_SANDSTONE_UNIT,
@@ -1857,6 +1858,50 @@ def korbous_geology(cache, keys, fetch, offset):
         {"korbous_sandstone_prior": KORBOUS_GEOLOGY},
     )
 
+PENINSULA_GEOLOGY = {
+    "url": (
+        "https://dpmegis.dpme.gov.za/arcgis/rest/services/Geology/MapServer/5/query?"
+        + urlencode({
+            "where": "GEOLOGY_ID=84",
+            "geometry": "18.375,-33.998,18.456,-33.925",
+            "geometryType": "esriGeometryEnvelope",
+            "inSR": 4326,
+            "outSR": 4326,
+            "outFields": "OBJECTID,GEOLOGY_ID,STRAT_NAME,LITHO_1",
+            "orderByFields": "OBJECTID ASC",
+            "geometryPrecision": 6,
+            "f": "geojson",
+        })
+    ),
+    "sha256": "2548776bf31efec84128b6665f0b456451d90b8f5f12c5bc345f4584c08430b8",
+    "bounds_wgs84": (18.375, -33.998, 18.456, -33.925),
+    "release": "Council for Geoscience 1:1,000,000 geology, DPME service",
+}
+
+
+def peninsula_geology(cache, keys, fetch, offset):
+    extent = box(*PENINSULA_GEOLOGY["bounds_wgs84"])
+    region = shapely.union_all([box(*tile_bounds(key)).intersection(extent) for key in keys])
+    if not region.area:
+        return [], [], {}
+    path = pinned_source(cache, "cgs-cape-peninsula-arenite.geojson", PENINSULA_GEOLOGY, fetch)
+    data = json.loads(path.read_bytes())
+    if data.get("type") != "FeatureCollection" or data.get("exceededTransferLimit"):
+        raise ValueError("incomplete Cape Peninsula geology window")
+    polygons = [
+        shapely.make_valid(shape(row["geometry"])).intersection(region)
+        for row in data["features"] if row["properties"]["GEOLOGY_ID"] == 84
+    ]
+    observed = [(polygon, offset + 1) for polygon in polygons if polygon.area]
+    if not observed:
+        return [], [], {}
+    return (
+        [{"map_unit": PENINSULA_SANDSTONE_UNIT, "label": "Peninsula Formation",
+          "lithology": "quartz arenite sandstone"}],
+        observed,
+        {"peninsula_sandstone_geology": PENINSULA_GEOLOGY},
+    )
+
 
 def chile_evaporite_geology(cache, keys, fetch, offset):
     region = shapely.union_all(
@@ -2186,6 +2231,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology_records.extend(korbous_records)
     geology.extend(korbous_shapes)
     geology_sources.update(korbous_sources)
+    peninsula_records, peninsula_shapes, peninsula_sources = peninsula_geology(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(peninsula_records)
+    geology.extend(peninsula_shapes)
+    geology_sources.update(peninsula_sources)
     peat_records, peat_shapes, peat_sources = irish_blanket_peat(
         cache, keys, fetch, len(geology_records)
     )

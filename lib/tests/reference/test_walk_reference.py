@@ -6,10 +6,12 @@ from unittest.mock import patch
 
 import numpy as np
 from outshine.terrain.open_trails import TrailObservation
+from outshine.terrain.stone_treads import MAX_RISE_M, QUARTZ_TREAD, trail_treads
 from outshine.vegetation.woodland_roots import (
     TRAIL_ROOT_MAX_RELIEF_M,
     exposed_trail_roots,
 )
+from outshine.world.scene import ReferenceScene
 from shapely.geometry import LineString, Point, box
 
 from lib.tests.fixtures.vienna.walk_reference import plan_walk, walk_keyframes
@@ -17,14 +19,15 @@ from lib.tests.fixtures.vienna.walk_reference import plan_walk, walk_keyframes
 
 def fixture(mesh):
     path = LineString([(0, 0), (7, 0)])
-    source = SimpleNamespace(features=[("transportation", path, {"class": "path"})])
-    return SimpleNamespace(
-        source=source,
-        eye=np.array([1.0, 0.0, 2.0]),
-        support="unpaved path",
-        local={"unpaved path": mesh},
-        trail_roots=(),
+    world = ReferenceScene.__new__(ReferenceScene)
+    world.source = SimpleNamespace(
+        features=[("transportation", path, {"class": "path"})],
     )
+    world.eye = np.array([1.0, 0.0, 2.0])
+    world.support = "unpaved path"
+    world.local = {"unpaved path": mesh}
+    world.trail_roots = ()
+    return world
 
 
 def strip(start, end):
@@ -102,6 +105,22 @@ class WalkReferenceTest(unittest.TestCase):
         self.assertEqual(reversed_frames[-1]["offset_east_north_m"], [1, 0])
         self.assertEqual(view["offset_east_north_m"], [1, 0])
         self.assertTrue(all(row["heading_deg"] == 90 for row in reversed_frames))
+
+    def test_inferred_stone_treads_stay_on_the_path_and_supply_the_walking_height(self):
+        world = fixture((strip(0, 7), [[0, 1, 2], [0, 2, 3]]))
+        trail = TrailObservation(
+            world.source.features[0][1], Point(3, 0), 20, tread_rock=QUARTZ_TREAD
+        )
+        world.stone_treads = trail_treads(world.local, world.eye[:2], (trail,), 2226)
+        self.assertIsNotNone(world.stone_treads)
+        self.assertTrue(box(0, -1, 7, 1).covers(world.stone_treads.footprints))
+        walk = plan_walk(
+            world, {"eye_height_m": 1.7}, {"station_offsets_m": [0, 5], "step_m": 0.1}
+        )
+        rise = walk.eyes[:, 2] - 1.7 - 0.25 * walk.eyes[:, 0]
+        self.assertGreater(rise.max(), 0.05)
+        self.assertLessEqual(rise.max(), MAX_RISE_M + 1e-9)
+        self.assertGreaterEqual(rise.min(), -1e-9)
 
     def test_detects_a_support_gap_between_frame_and_height_samples(self):
         vertices = strip(0, 2.019) + strip(2.031, 7)
