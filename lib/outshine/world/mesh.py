@@ -1362,6 +1362,18 @@ def ground_surfaces(
             roads[bridge.material] = roads[bridge.material].union(
                 bridge.footprint, grid_size=1e-6
             )
+    upper_landings = [
+        landing
+        for passage in meshes.pedestrian_tunnels
+        if passage.vault is not None
+        for landing in passage.vault.landings
+    ]
+    if upper_landings:
+        junctions.extend(upper_landings)
+        junction_area = shapely.union_all(
+            [junction_area, *(landing.footprint for landing in upper_landings)]
+        )
+        bridge_ground.cache_clear()
     cuts = shapely.union_all(
         [
             *(tunnel.openings for tunnel in (*tunnels, *meshes.pedestrian_tunnels)),
