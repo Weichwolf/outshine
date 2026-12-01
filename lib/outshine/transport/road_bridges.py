@@ -14,6 +14,7 @@ from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     at_grade_width,
     indexed_surface_elevations,
+    replace_terrain_patch,
     route_area,
     terrain_triangles,
 )
@@ -95,23 +96,42 @@ def _sections(line, width):
 
 
 class BridgeGround:
-    def __init__(self, source, vertices, quads):
+    def __init__(self, source, vertices, quads, patch=None):
         self.source = source
         self.vertices = vertices
         self.extent = shapely.box(*vertices[0, :2], *vertices[-1, :2])
         self.quads = quads
-        self.index = shapely.STRtree(
-            shapely.polygons(vertices[terrain_triangles(quads), :2])
-        )
-        self.sections = GroundSections(vertices, quads, self.height, ())
+        self.patch = patch
+        ground, faces = vertices, terrain_triangles(quads)
+        self._patch_height = None
+        if patch is not None:
+            surface = patch.mesh
+            ground, faces = replace_terrain_patch(
+                ground, faces, surface.vertices, surface.triangles
+            )
+            self._patch_height = indexed_surface_elevations(
+                (surface.vertices, surface.triangles)
+            )
+        self.index = shapely.STRtree(shapely.polygons(ground[faces, :2]))
+        patches = () if patch is None else (patch,)
+        self.sections = GroundSections(vertices, quads, self._base_height, patches)
 
-    def height(self, points):
+    def _base_height(self, points):
         local = shapely.intersects_xy(self.extent, points[:, 0], points[:, 1])
         heights = np.empty(len(points))
         if local.any():
             heights[local] = terrain_height(self.vertices, points[local])
         if not local.all():
             heights[~local] = self.source.height(points[~local])
+        return heights
+
+    def height(self, points):
+        if self._patch_height is None:
+            return self._base_height(points)
+        heights = self._patch_height(points)
+        outside = ~np.isfinite(heights)
+        if outside.any():
+            heights[outside] = self._base_height(points[outside])
         return heights
 
     def _area_heights(self, area):

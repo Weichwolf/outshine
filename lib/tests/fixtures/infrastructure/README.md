@@ -314,13 +314,15 @@ hillside in one lane. Its covered section starts about 98 m along the modeled
 route. The receiving road stays above the separate rail lining. The reversible
 operating road uses one shared descending pavement and separate inbound and
 outbound bores. The gallery and ramp limits apply to their respective sections.
-At a 350 m radius, refit the receiving terrain while holding nearby routes
-and crossings fixed. At 0.125 m sample spacing along the emitted centerline,
-the 31.10 m continuation drops from 9.19% to 6.83% peak grade. The 84.58 m
-continuation still reaches 8.79% where it shares terrain with other roads.
-The 7% limit is the motorway recipe target. Full-width acceptance of the
-landings is still open. Cut the emitted terrain where it rises through
-the fitted asphalt. Review the cut from both driving views and the side.
+Refine the terrain along the connected receiving roads, preserving the
+original terrain edges at the patch boundary and the existing crossings.
+At 350 m and 390 m crop radii, both centerlines peak at 7.00%. At 350 m
+the same bound holds at roughly 0.125 m stations on the centerline and
+four parallel alignments out to 3.5 m on each side. The raw centerlines
+reached 8.79% and 9.19%. The 7% limit is the motorway recipe target.
+The downstream merge and the rate of grade change through the landings
+still need acceptance. Cut terrain where it rises through the asphalt.
+Review the result from both driving views and the side.
 Carry the edge lines and lane-divider dash phase onto each compatible
 receiving way. Project the markings onto the emitted pavement.
 [Lower road outside the approach](https://www.openstreetmap.org/way/226854604/history/24) ·

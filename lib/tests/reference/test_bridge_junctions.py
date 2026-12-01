@@ -180,12 +180,15 @@ class BridgeJunctionTest(unittest.TestCase):
             (crossing,),
         )
         self.assertIsNotNone(revised_ground)
+        self.assertIsNotNone(revised_ground.patch)
         stations = np.arange(150.0, 171.0)
         drive = np.c_[stations, stations * 0]
         self.assertGreater(np.max(abs(np.diff(original_ground.height(drive)))), 0.07)
-        self.assertLessEqual(
-            np.max(abs(np.diff(revised_ground.height(drive)))), 0.07 + 1e-6
-        )
+        for offset in (-3.5, 0, 3.5):
+            self.assertLessEqual(
+                np.max(abs(np.diff(revised_ground.height(drive + [0, offset])))),
+                0.07 + 1e-6,
+            )
         self.assertAlmostEqual(
             fitted.height(drive[:1])[0], revised_ground.height(drive[:1])[0]
         )

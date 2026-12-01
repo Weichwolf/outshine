@@ -410,6 +410,16 @@ def cut_terrain(vertices, faces, area):
     )
 
 
+def replace_terrain_patch(vertices, faces, patch_vertices, patch_faces):
+    if not len(patch_faces):
+        return vertices, faces
+    footprint = shapely.union_all(shapely.polygons(patch_vertices[patch_faces, :2]))
+    ground, remaining = cut_terrain(vertices, faces, footprint)
+    return np.vstack((ground, patch_vertices)), np.vstack(
+        (remaining, patch_faces + len(ground))
+    )
+
+
 def grassland_material(properties):
     if properties.get("class") == "grass":
         return "meadow" if properties.get("subclass") == "meadow" else "grass"
