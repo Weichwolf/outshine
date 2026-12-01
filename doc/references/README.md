@@ -142,6 +142,30 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Bodenschicht.
   [Hayward, Dissertation, Kapitel 4](https://dspace.stir.ac.uk/bitstream/1893/34444/1/HaywardRobin_PhD.pdf#page=125)
 
+- **Küstenregenwald in Alerce Costero**. González, Lara, Urrutia-Jalabert,
+  Bustos-Salazar, Ruiz-Gómez und Aravena (2022) vergleichen Inventuren von
+  *Fitzroya cupressoides*-Beständen der chilenischen Küstenkordillere und
+  der Anden. Die Bestandsdaten stützen Größenordnungen für Baumdimensionen,
+  Altersstruktur und Totholz. Der CONAF-Kataster klassifiziert den
+  Pfadabschnitt als immergrünen Naturwald mit dem Untertyp Coihue de
+  Chiloé. Das stützt die Waldfläche und die Artenwahl im Bestand. Die
+  Pfadaufnahme zeigt freiliegende Wurzeln, rostfarbene Streu und Bewuchs
+  an den Stammbasen.
+  [González et al., PDF, CC BY](vegetation/forests/2022-gonzalez-fitzroya-stands.pdf) ·
+  [DOI](https://doi.org/10.3389/ffgc.2022.960429) ·
+  [CONAF-Kataster Los Ríos 2001–2023](https://geoportal.cl/geoportal/catalog/41779/Cartograf%C3%ADa%20tem%C3%A1tica%20del%20Cambio%20de%20Uso%20de%20la%20Tierra%20para%20la%20Regi%C3%B3n%20de%20los%20R%C3%ADos%20periodo%202001-2023%2C%20Escala%201%3A50.000) ·
+  [Pfadfoto von Yiyo Zamorano](https://commons.wikimedia.org/wiki/File:Sendero_Alerces_Milenarios.jpg)
+
+- **Mischwald und Wasserpflanzen in Biogradska Gora**. Die Waldinventur
+  von Motta et al. dokumentiert Buche, Weißtanne und Fichte sowie die
+  Struktur alter Bestände. Schneider et al. liefern sechs verortete
+  Ufertransekte und erklären, wie mehrmeterige Pegelschwankungen den
+  untergetauchten Bewuchs beeinflussen. Die historische Transparenzmessung
+  im Nordwestbecken dient als optische Größenordnung für den Wasservergleich.
+  [Motta et al.](https://doi.org/10.1080/11263504.2014.945978) ·
+  [Schneider et al., Tabelle 1](https://www.acta-zoologica-bulgarica.eu/002370.pdf#page=3) ·
+  [Historische Beckenmessungen](https://gorskeoci.me/index.php/2018-03-04-14-29-18/2018-04-08-16-32-57/2018-02-22-18-48-13)
+
 - **Savannen und Waldinseln in Los Fierros**. Die Feldbeschreibungen
   unterscheiden dichtes Cerradão, lockeres Campo Cerrado und saisonal
   überflutete Grasbestände. Fotos und Geländebeschreibungen dienen der

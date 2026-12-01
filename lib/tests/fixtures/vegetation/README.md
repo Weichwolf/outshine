@@ -465,6 +465,24 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.buil
   --output build/vegetation-atlas/paramo
 ```
 
+Alerce Costero captures a rooted forest path with coherent ESA tree cover
+and no woodland polygon in the pinned vector window. The Biogradsko
+capture pairs the mapped autumn path and a summer bank with a shared wet
+station just south of the published LB1 survey anchor. The water poses use
+the same fitted stage and aim at the same inferred bed patch. The site
+records describe the photo poses and field evidence.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site cl-alerce-costero-root-trail --site me-biogradsko-lake-forest \
+  --check-pins lib/tests/fixtures/vegetation/atlas-alerce-biograd-pins.json \
+  --output build/vegetation-atlas/alerce-biograd
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site cl-alerce-costero-root-trail --vegetation-site me-biogradsko-lake-forest \
+  --vegetation-walks --vegetation-atlas build/vegetation-atlas/alerce-biograd \
+  --backend blender --blender build/blender-5.3.1/blender
+```
+
 Cocora's palm-pasture atlas uses the retained OpenStreetMap way and the
 usual land-cover and soil windows. The published plot 3 station supplies
 the pasture and canopy comparison views.
