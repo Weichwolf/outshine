@@ -57,6 +57,9 @@ The wet Kyoto case uses a crossing split across two tiles and checks both bank
 joins, the submerged paved width and the independent river surface.
 The Otira `contexts` entry supplies pinned sources up to both rail portals for
 the two existing development crops. It adds no new acceptance sites.
+The Rabat Bouregreg context extends the existing approach crop to both river
+spans and uses the same manifest pins. Check the emitted soffits against the
+modeled water surface and the pier foundations against the inferred bed.
 
 The pinned Arthur’s Pass pedestrian underpass uses the mapped approaches
 on either side of the rail formation. The west approach fits a 22.32 m ramp

@@ -2674,8 +2674,27 @@ def assemble(
         )
     for deck in meshes.road_bridges:
         draw_road_bridge(meshes, deck, grade, extent)
-    for deck in meshes.bridge_networks:
-        draw_road_bridge_network(meshes, deck, grade, source.height, extent)
+    if meshes.bridge_networks:
+        network_space = shapely.union_all(
+            [deck.footprint for deck in meshes.bridge_networks]
+        )
+        network_bodies = [
+            body for body in water_plan if network_space.intersects(body.footprint)
+        ]
+        network_water = shapely.union_all([body.footprint for body in network_bodies])
+        network_bed = bed_contact_height(
+            source, water_plan, network_space, bridge_height
+        )
+        for deck in meshes.bridge_networks:
+            draw_road_bridge_network(
+                meshes,
+                deck,
+                grade,
+                source.height,
+                extent,
+                water=network_water,
+                footing_height=network_bed,
+            )
     for deck in meshes.pedestrian_overpasses:
         draw_pedestrian_overpass(meshes, deck, grade)
     bank_ground = (

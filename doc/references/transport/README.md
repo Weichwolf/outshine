@@ -45,6 +45,11 @@ travel direction match. Project approach paint only on fitted bank pavement.
 On a shared bridge surface, join equal-width, equal-count sections before
 spacing dashes. Keep separators clear of overlapping merge and split arms.
 
+River piers on shared bridge surfaces bear against the solved slab underside
+and embed at least 3 m into the inferred bed, using the same geometric
+footing recipe as other water spans. Bathymetry and structural capacity
+require independent evidence.
+
 | Scope | Recipe use | Source |
 |---|---|---|
 | Historic fabric | Preserve evidence from each construction phase and distinguish modern additions | [ICOMOS Venice Charter, Articles 9–13](https://www.icomos.org/images/DOCUMENTS/Charters/venice_e.pdf) |

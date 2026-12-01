@@ -3,6 +3,15 @@
   "source_manifest": "cases.json",
   "contexts": [
     {
+      "id": "af-rabat-bouregreg-river-spans",
+      "for_cases": ["af-rabat-bouregreg-1"],
+      "at": [34.02489387, -6.8212166],
+      "radius_m": 385,
+      "tiles": ["12/1970/1635", "14/7880/6543", "14/7881/6543"],
+      "utc": "2026-06-21T10:00:00+00:00",
+      "checks": ["verify slab soffit clearance over mapped river surface 8692302 for both road decks", "seat all river piers against their slab and check embedment in the inferred bed", "inspect the two sides from the water and drive a main span"]
+    },
+    {
       "id": "as-hong-kong-tsing-yi-through-rail",
       "for_cases": ["as-hong-kong-tsing-ma-1", "as-hong-kong-tsing-ma-2"],
       "at": [22.3564, 114.0922],
