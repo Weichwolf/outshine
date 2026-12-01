@@ -497,7 +497,10 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   unterscheiden Bluebush- und Bladder-Saltbush-Bestände von einjährigem
   Salzkraut auf offenen Tonflächen. Outshine nutzt die NSW-Vegetationskarte
   für die Lage der Bestände und die Feldstudie für die Artwahl.
-  PlantNET stützt die Wuchsformen und Blattmaße der prozeduralen Rezepte.
+  PlantNET und die Flora of South Australia stützen die Wuchsformen und
+  Blattmaße der prozeduralen Rezepte. Beim Black Bluebush verwenden beide
+  Detailstufen denselben verzweigten Bauplan. Die Fernstufe bündelt dessen
+  kleine Blätter mit ihrer Blattfläche.
   Beim Vergleich der Straßenränder stützen die NSW-Luftbilder die
   Verteilung der Flecken. Aus der Luft umfasst deren Helligkeit sowohl
   Pflanzen und Schatten als auch den freiliegenden Boden.
@@ -505,6 +508,8 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Zeitschriftenarchiv und Lizenz CC BY-NC-SA 4.0](https://www.biodiversitylibrary.org/page/62047014) ·
   [NSW-Vegetationskarte, CC BY](https://data.nsw.gov.au/data/dataset/nsw-state-vegetation-type-map/resource/2ce3631a-782a-4a41-b8e7-41da23583bd2) ·
   [Maireana pyramidata](https://plantnet.rbgsyd.nsw.gov.au/cgi-bin/NSWfl.pl?lvl=sp&name=Maireana~pyramidata&page=nswfl) ·
+  [Flora of South Australia, Chenopodiaceae](https://spapps.environment.sa.gov.au/SeedsOfSA/Flora5/Chenopodiaceae.html) ·
+  [Feldaufnahme von Bluebush-Beständen](https://spapps.environment.sa.gov.au/SeedsOfSA/Flora5/Chenopodiaceae/small/Chenopodiaceae_Plate_12D.jpg) ·
   [Atriplex vesicaria](https://plantnet.rbgsyd.nsw.gov.au/cgi-bin/NSWfl.pl?lvl=sp&name=Atriplex~vesicaria&page=nswfl) ·
   [Atriplex lindleyi](https://plantnet.rbgsyd.nsw.gov.au/cgi-bin/NSWfl.pl?lvl=sp&name=Atriplex~lindleyi&page=nswfl)
 

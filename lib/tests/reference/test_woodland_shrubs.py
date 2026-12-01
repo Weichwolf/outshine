@@ -5,10 +5,31 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.vegetation.plant_sites import scatter_mesh
+from outshine.vegetation.plants.maireana.pyramidata import FOLIAGE, black_bluebush
 from outshine.vegetation.woodland_shrubs import woodland_shrubs
 
 
 class WoodlandShrubsTest(unittest.TestCase):
+    def test_bluebush_detail_switch_preserves_wood_and_leaf_area(self):
+        for variant in range(4):
+            with self.subTest(variant=variant):
+                coarse, _ = black_bluebush(variant, False)
+                fine, _ = black_bluebush(variant, True)
+                for actual, expected in zip(
+                    coarse["dune shrub wood"], fine["dune shrub wood"], strict=True
+                ):
+                    np.testing.assert_array_equal(actual, expected)
+                areas, counts = [], []
+                for vertices, faces in (coarse[FOLIAGE], fine[FOLIAGE]):
+                    a, b, c = vertices[faces].transpose(1, 0, 2)
+                    areas.append(
+                        0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1).sum()
+                    )
+                    counts.append(len(faces))
+                self.assertGreater(areas[1], 0.2)
+                self.assertLess(counts[0], counts[1] / 100)
+                np.testing.assert_allclose(areas[0], areas[1], rtol=1e-4)
+
     def test_crowns_leave_the_reserved_path_clear_on_sloping_ground(self):
         xy = np.array([[-5, -5], [7, -5], [7, 5], [-5, 5]])
         ground = np.column_stack((xy, 0.2 * xy[:, 0]))

@@ -3716,7 +3716,7 @@
       "longitude": 143.127111,
       "partition": "development",
       "capture": "development/mungo.json",
-      "views": ["Mungo-Lunette", "Mungo-WallsRoad", "Mungo-Lunette-Scarp", "Mungo-WallsRoad-Shoulder", "Mungo-WallsRoad-AerialNear", "Mungo-WallsRoad-AerialWide"],
+      "views": ["Mungo-Lunette", "Mungo-WallsRoad", "Mungo-Lunette-Scarp", "Mungo-WallsRoad-Shoulder", "Mungo-Bluebush-Approach", "Mungo-Bluebush-Departure", "Mungo-WallsRoad-AerialNear", "Mungo-WallsRoad-AerialWide"],
       "aerial_references": [
         {
           "view": "Mungo-WallsRoad-AerialNear",
@@ -3810,6 +3810,7 @@
         "Compare the compacted tread and loose aggregate on the adjacent ground with the aerial brightness profiles and the ground-level photograph. Preserve the solved carriageway and check the material field during a drive.",
         "Compare the annual saltbush verge and the adjoining shrub patches with the dated road view. Keep crowns off the fitted road and retain exposed sediment between stands.",
         "Compare the off-road patch fraction across both aerial footprints and verify the established root positions on the fitted road drive.",
+        "Check the same centered black bluebush from Approach to Departure on the fitted road. Compare its crown silhouette and opacity across the foliage detail switch.",
         "Compare the planted cover, exposed ground and apparent graded road corridor in the two registered aerial footprints. Review colour distributions and spatial frequencies at shared metre scales.",
         "Compare narrow gully relief and the exposure of darker clayey layers on the mapped sand slope. Check the resolved road, platform and seam as geometric controls.",
         "Check broad sediment bands, erosion relief and natural gaps between sparse low shrubs at the lunette. Compare the diffuse sediment transition at the mapped sand edge.",

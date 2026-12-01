@@ -55,6 +55,22 @@
       "pitch_deg": -27
     },
     {
+      "id": "Mungo-Bluebush-Approach",
+      "origin": "Mungo-WallsRoad",
+      "heading_deg": 341.873805,
+      "pitch_deg": -5.242228,
+      "offset_east_north_m": [-82.223865, 39.681329],
+      "vertical_fov_deg": 24
+    },
+    {
+      "id": "Mungo-Bluebush-Departure",
+      "origin": "Mungo-WallsRoad",
+      "heading_deg": 341.012223,
+      "pitch_deg": -5.166226,
+      "offset_east_north_m": [-81.953683, 39.550938],
+      "vertical_fov_deg": 24
+    },
+    {
       "id": "Mungo-WallsRoad-AerialNear",
       "origin": "Mungo-WallsRoad",
       "absolute_eye_m": 190.0,
