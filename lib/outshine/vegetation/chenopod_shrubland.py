@@ -3,6 +3,7 @@
 import numpy as np
 
 from outshine.terrain.ground_surface import SOIL_MATERIALS
+from outshine.terrain.mineral_roads import gravel_apron_weights
 from outshine.vegetation.observed_woody import ObservedPlant, rooted_woody_batches
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.plants.atriplex import lindleyi, vesicaria
@@ -19,10 +20,10 @@ CHENOPODS = (
         "black-bluebush-1",
         BLUEBUSH | LUNETTE,
         pyramidata.black_bluebush,
-        reach=210,
-        spacing=1.14,
-        candidates_m2=0.36,
-        patch_m=11.5,
+        reach=261,
+        spacing=0.66,
+        candidates_m2=1.76,
+        patch_m=8.9,
         fine_reach=17,
         salt=0x5BC2,
         scale=(0.72, 1.14),
@@ -47,19 +48,19 @@ CHENOPODS = (
         "lindley-saltbush-1",
         ANNUAL_SALTBUSH,
         lindleyi.lindley_saltbush,
-        reach=138,
-        spacing=0.49,
-        candidates_m2=0.49,
-        patch_m=7.6,
+        reach=261,
+        spacing=0.36,
+        candidates_m2=2.85,
+        patch_m=6.8,
         fine_reach=17,
         salt=0xAFB0,
-        scale=(0.58, 1.10),
+        scale=(0.68, 1.10),
         burial_m=0.012,
     ),
 )
 
 
-def chenopod_shrubs(cover, surfaces, eye_xy, seed):
+def chenopod_shrubs(cover, surfaces, eye_xy, seed, *, gravel_tread=None):
     if not any(
         plant.units.intersection(cover.atlas.observation_indices) for plant in CHENOPODS
     ):
@@ -74,14 +75,20 @@ def chenopod_shrubs(cover, surfaces, eye_xy, seed):
         ):
             continue
         yield from rooted_chenopods(
-            cover, surfaces, eye_xy, seed ^ plant.salt, plant, halo
+            cover, surfaces, eye_xy, seed, plant, halo, gravel_tread
         )
 
 
-def rooted_chenopods(cover, surfaces, eye_xy, seed, plant, halo):
+def rooted_chenopods(cover, surfaces, eye_xy, seed, plant, halo, gravel_tread):
+    plant_seed = seed ^ plant.salt
     candidates = list(
         tile_sites(
-            cover.source, eye_xy, halo, seed, density=plant.candidates_m2, cell_size=8
+            cover.source,
+            eye_xy,
+            halo,
+            plant_seed,
+            density=plant.candidates_m2,
+            cell_size=8,
         )
     )
     if not candidates:
@@ -99,16 +106,21 @@ def rooted_chenopods(cover, surfaces, eye_xy, seed, plant, halo):
     if not len(xy):
         return
     wind_exposed = cover.atlas.observation_mask(units, LUNETTE)
-    patch = patch_density(cover.source, xy, seed ^ 0xE591, scale=plant.patch_m)
-    stand = patch_density(cover.source, xy, seed ^ 0x27DA, scale=4 * plant.patch_m)
+    patch = patch_density(cover.source, xy, plant_seed ^ 0xE591, scale=plant.patch_m)
+    stand = patch_density(
+        cover.source, xy, plant_seed ^ 0x27DA, scale=4 * plant.patch_m
+    )
     probes = xy[:, None, :] + np.array(((1.8, 0), (-1.8, 0), (0, 1.8), (0, -1.8)))
     east, west, north, south = (
         cover.source.covered_height(probes.reshape(-1, 2)).reshape(-1, 4).T
     )
     slope = np.hypot(east - west, north - south) / 3.6
-    probability = (0.035 + 1.65 * patch**1.8 * stand) * np.where(
-        wind_exposed, 0.22, 1.0
-    )
+    basin = 0.10 + 1.64 * patch**1.65 * (0.34 + 0.66 * stand)
+    lunette = 0.042 * (0.035 + 1.65 * patch**1.8 * stand)
+    probability = np.where(wind_exposed, lunette, basin)
+    if gravel_tread is not None:
+        soil = gravel_apron_weights(cover.source, xy, gravel_tread, seed ^ 0x2049)[:, 0]
+        probability *= 0.12 + 0.88 * soil
     chosen = (slope < 0.52) & (marks[:, 2] < probability)
     yield from rooted_woody_batches(
         cover,

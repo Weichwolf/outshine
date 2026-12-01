@@ -33,6 +33,14 @@ the tread in metres. Compare a subsequent render against the same
 normalized optical profile. The fitted falloff parameter describes
 material coverage over the solved ground.
 
+For the off-road comparison, use the interior of the image from
+18 to 120 m away from the fitted road axis. Estimate local substrate
+lightness with a 6.5 m morphological closing and smooth it over 0.65 m.
+Report areas at least 10.5% and 23% darker than that local envelope.
+Require connected patches of at least two samples on the common grid.
+This optical proxy includes crown, shadow and substrate contrasts.
+Use the mapped community and botanical evidence to constrain the plants.
+
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.aerial_metrics \
   --site au-lake-mungo-lunette --renders build/shots/places

@@ -498,6 +498,9 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Salzkraut auf offenen Tonflächen. Outshine nutzt die NSW-Vegetationskarte
   für die Lage der Bestände und die Feldstudie für die Artwahl.
   PlantNET stützt die Wuchsformen und Blattmaße der prozeduralen Rezepte.
+  Beim Vergleich der Straßenränder stützen die NSW-Luftbilder die
+  Verteilung der Flecken. Aus der Luft umfasst deren Helligkeit sowohl
+  Pflanzen und Schatten als auch den freiliegenden Boden.
   [Westbrooke und Miller, PDF](vegetation/botany/1995-westbrooke-mungo-vegetation.pdf) ·
   [Zeitschriftenarchiv und Lizenz CC BY-NC-SA 4.0](https://www.biodiversitylibrary.org/page/62047014) ·
   [NSW-Vegetationskarte, CC BY](https://data.nsw.gov.au/data/dataset/nsw-state-vegetation-type-map/resource/2ce3631a-782a-4a41-b8e7-41da23583bd2) ·

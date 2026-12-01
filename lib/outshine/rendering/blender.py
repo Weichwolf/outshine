@@ -1049,6 +1049,11 @@ def place_woody_plants(world, seed, geometry, *, eye_route=None, may_contribute=
             placements = visible_woody_placements(meshes, placements, may_contribute)
             if not len(placements):
                 continue
+        if len(placements) >= 2048:
+            count += place_plant_instances(
+                ((f"{species} group {group}", meshes, placements),), geometry, woody=True
+            )
+            continue
         collection = bpy.data.collections.new(f"{species} group {group}")
         for name, (vertices, faces) in meshes.items():
             upload(
@@ -1070,7 +1075,7 @@ def place_woody_plants(world, seed, geometry, *, eye_route=None, may_contribute=
     return count
 
 
-def place_plant_instances(batches, geometry, *, may_contribute=None):
+def place_plant_instances(batches, geometry, *, may_contribute=None, woody=False):
     count = 0
     for species, meshes, placements in batches:
         if may_contribute is not None:
@@ -1085,7 +1090,9 @@ def place_plant_instances(batches, geometry, *, may_contribute=None):
                 vertices,
                 faces,
                 collection=template,
-                smooth=name.endswith(" crown"),
+                smooth=(name.endswith(" bark") or name == BARK_MOSS)
+                if woody
+                else name.endswith(" crown"),
             )
 
         mesh = bpy.data.meshes.new(species)
