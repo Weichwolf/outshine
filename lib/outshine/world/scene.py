@@ -32,6 +32,7 @@ from outshine.materials.cypress_litter import (
 )
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.materials.needle_litter import NEEDLE_FLOOR, NEEDLE_TRAIL
 from outshine.materials.palette import SECONDARY_GROUND_BLENDS
 from outshine.materials.pavement_rain import PAVEMENT_DRY, rain_surfaces
 from outshine.materials.posidonia_matte import MATTE_BED
@@ -200,6 +201,7 @@ from outshine.vegetation.camelthorn import camelthorn_batches
 from outshine.vegetation.canopy_survey import surveyed_regrowth
 from outshine.vegetation.cerrado_woody import cerrado_woody
 from outshine.vegetation.chenopod_shrubland import chenopod_shrubs
+from outshine.vegetation.coastal_floor import CoastalFloor
 from outshine.vegetation.coastal_strand import coastal_strand
 from outshine.vegetation.craters_woodland import craters_woodland
 from outshine.vegetation.default_cover import GroundVegetationPrior, grass_batches
@@ -1184,7 +1186,8 @@ class SceneView:
             for batch in self.substrate_surfaces(draws, local=True):
                 for surface in self.mediterranean_surfaces(*batch, local=True):
                     for roadside in self.roadside_surfaces(*surface):
-                        yield from self.colonized_stone(*self.boreal_floor_surface(*roadside))
+                        ground = self.boreal_floor_surface(*roadside)
+                        yield from self.colonized_stone(*self.coastal_floor_surface(*ground))
         for root in self.trail_roots:
             yield nitida.ROOT, *root
         if self.stone_treads is not None:
@@ -2277,16 +2280,19 @@ class SceneView:
             boreal_floor = self.boreal_floor
             boreal = boreal_floor.replaces_understory if boreal_floor is not None else None
             paramo_ferns = self.paramo_fern_habitat if self.paramo_woodland else None
+            exclude = (
+                redwood or birch or summit or maquis or self.borneo_forest or glades_marsh
+                or boreal or (self.peatland.contains if self.peatland is not None else None)
+            )
+            if (coastal := self.coastal_floor) is not None:
+                exclude = partial(coastal.generic_exclusion, fallback=exclude)
             yield from woodland_cover(
                 self.local["forest floor"],
                 self.source,
                 self.woodland_floor,
                 self.eye,
                 seed,
-                exclude=(
-                    redwood or birch or summit or maquis or self.borneo_forest or glades_marsh
-                    or boreal or (self.peatland.contains if self.peatland is not None else None)
-                ),
+                exclude=exclude,
                 fern_exclude=paramo_ferns or self.sword_fern_evidence,
             )
             if boreal_floor is not None:
@@ -2345,6 +2351,7 @@ class SceneView:
             return
         yield from sword_fern_batches(
             self.open_cover, self.local, floor, self.eye[:2], seed, evidence,
+            floor_weight=self.coastal_floor.understory_weight if self.coastal_floor is not None else None,
         )
 
     @cached_property
@@ -2358,7 +2365,10 @@ class SceneView:
         if self.stands.redwoods is not None:
             stems = np.concatenate((stems, self.stands.redwoods[0]))
         snow = self.weather_state.snow_depth_m if self.weather_state is not None else 0.0
-        return ForestSorrel(self.open_cover, floor, evidence, stems, self.canopy_seed, snow)
+        return ForestSorrel(
+            self.open_cover, floor, evidence, stems, self.canopy_seed, snow,
+            floor_weight=self.coastal_floor.understory_weight if self.coastal_floor is not None else None,
+        )
 
     def glades_marsh_mask(self, xy):
         return surveyed_wetland(self.open_cover, xy, GLADES_MARSH)
@@ -2407,6 +2417,35 @@ class SceneView:
         return name, vertices, faces
 
     @cached_property
+    def coastal_floor(self):
+        inventory = self.forest_inventory
+        if inventory is None or inventory.conifer_floor.is_empty:
+            return None
+        return CoastalFloor(self.source, inventory.conifer_floor, self.stands.woodland[0], self.canopy_seed)
+
+    def coastal_floor_surface(self, name, vertices, faces):
+        trail = name == "unpaved path"
+        if name != "forest floor" and not trail:
+            return name, vertices, faces
+        coastal = self.coastal_floor
+        if coastal is None:
+            return name, vertices, faces
+        edge = self.local.support.trail_litter_edges
+        if trail and edge is None:
+            return name, vertices, faces
+        weights = coastal.weight(np.asarray(vertices)[:, :2]).astype("f4")
+        if not weights.any():
+            return name, vertices, faces
+        if trail:
+            shoulder = trail_litter_weights(edge, vertices, self.source, self.canopy_seed)
+            weights = np.column_stack((shoulder, weights))
+            name = NEEDLE_TRAIL
+        else:
+            name = NEEDLE_FLOOR
+        self.substrate_blends[id(vertices)] = weights
+        return name, vertices, faces
+
+    @cached_property
     def forest_floor_moss(self):
         centre = self.eye[:2]
         if "forest floor" not in self.local:
@@ -2423,6 +2462,8 @@ class SceneView:
             radius_scale = boreal.moss_radius_scale
         else:
             habitat = self.default_moss_habitat
+        if (coastal := self.coastal_floor) is not None:
+            habitat = partial(coastal.moss_suitability, fallback=habitat)
         return woodland_mats(
             self.source, self.local, centre, self.canopy_seed, habitat,
             exclusion=self.default_cover_exclusion, radius_scale=radius_scale,
@@ -2486,7 +2527,7 @@ class SceneView:
             return self.substrate_blends[id(vertices)]
         if name == MOSS_MAT:
             return self.forest_floor_moss.litter
-        if name == BOREAL_MOSS_FLOOR:
+        if name in (BOREAL_MOSS_FLOOR, NEEDLE_FLOOR, NEEDLE_TRAIL):
             return self.substrate_blends[id(vertices)]
         if name == VERGE_STONE:
             return self.verge_stones.colonization
@@ -2793,6 +2834,8 @@ class SceneView:
                 or self.wood_pasture_atlas is not None or self.peatland is not None
             ):
                 exclude = self.woodland_exclusion
+            if (coastal := self.coastal_floor) is not None:
+                exclude = partial(coastal.generic_exclusion, fallback=exclude)
             yield from woodland_shrubs(
                 self.local["forest floor"],
                 self.source,

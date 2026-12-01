@@ -50,6 +50,11 @@ class ForestInventory:
             ]
         )
         self.mixes = tuple(stand_mix(record) for record, _ in records)
+        conifers = np.array([
+            sum(share for code, share in record["species"] if code in VRI_RECIPES) >= 70
+            for record, _ in records
+        ], dtype=bool)
+        self.conifer_floor = shapely.union_all(self.footprints.geometries[conifers])
 
     @classmethod
     def from_atlas(cls, atlas, source, reach):

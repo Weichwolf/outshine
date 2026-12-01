@@ -8,6 +8,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+from outshine.materials.needle_litter import NEEDLE_FLOOR, NEEDLE_TRAIL
 from outshine.materials.palette import (
     DIFFUSE_TRANSMISSION,
     METALLIC,
@@ -40,7 +41,9 @@ RECEIVERS = (
         "frame",
     }
 )
-WOODLAND_RECEIVERS = {"forest floor", "unpaved path", *TRAIL_BLEND_TARGETS, "meadow"}
+WOODLAND_RECEIVERS = {
+    "forest floor", "unpaved path", NEEDLE_FLOOR, NEEDLE_TRAIL, *TRAIL_BLEND_TARGETS, "meadow",
+}
 DECK_RECEIVERS = WOODLAND_RECEIVERS | {
     "bridge deck",
     "bridge structural concrete",

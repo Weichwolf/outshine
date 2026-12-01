@@ -36,6 +36,13 @@ from outshine.materials.leaf_litter import (
     woodland_relief_texels,
 )
 from outshine.materials.meadow_material import MEADOW_TILE_M, bake_meadow
+from outshine.materials.needle_litter import (
+    NEEDLE_FLOOR,
+    NEEDLE_LITTER,
+    NEEDLE_LITTER_SPAN_M,
+    NEEDLE_TRAIL,
+    bake_needle_litter,
+)
 from outshine.materials.posidonia_matte import (
     DEAD_MATTE,
     MATTE_BED,
@@ -173,6 +180,7 @@ DETAIL_SCALES = {
         (DETAIL_SPAN_M, MACRO_SPAN_M, SOIL_HEIGHT_SPAN_M),
     ),
     CYPRESS_LITTER: (CYPRESS_LITTER_SPAN_M, 8.2, 0.009),
+    NEEDLE_LITTER: (NEEDLE_LITTER_SPAN_M, 7.3, 0.014),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
     FINE_GRAVEL: (DETAIL_SPAN_M, 18.7, 0.012),
     ROCKY_FOOTPATH: (DETAIL_SPAN_M, 14.8, 0.035),
@@ -360,6 +368,9 @@ SURFACE_DETAIL = {
     "periphyton": "periphyton",
     "summit granite": "summit granite",
     "forest floor": LEAF_LITTER_DETAIL,
+    NEEDLE_FLOOR: LEAF_LITTER_DETAIL,
+    NEEDLE_LITTER: NEEDLE_LITTER,
+    NEEDLE_TRAIL: "compacted",
     BOREAL_MOSS_FLOOR: LEAF_LITTER_DETAIL,
     CYPRESS_LITTER: CYPRESS_LITTER,
     FOREST_ROADSIDE: LEAF_LITTER_DETAIL,
@@ -1064,6 +1075,7 @@ def ground_detail(name):
         PENINSULA_SANDSTONE_DETAIL,
         QUARTZ_TREAD,
         BEACH_DETAIL,
+        NEEDLE_LITTER,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1365,6 +1377,10 @@ def ground_detail(name):
     elif name == CYPRESS_LITTER:
         tint, roughness, height, macro = bake_cypress_litter(
             rng, fine, grain, noise(rng, 28), noise(rng, 10)
+        )
+    elif name == NEEDLE_LITTER:
+        tint, roughness, height, macro = bake_needle_litter(
+            rng, fine, grain, noise(rng, 27), noise(rng, 9.5)
         )
     elif name == "plaster":
         pits = np.maximum(-fine - 0.9, 0)

@@ -13,6 +13,7 @@ from outshine.materials.aeolian_sand import (
 from outshine.materials.cypress_litter import CYPRESS_LITTER
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.leaf_litter import LEAF_LITTER_DETAIL, WOODLAND_RELIEF
+from outshine.materials.needle_litter import NEEDLE_LITTER
 from outshine.materials.posidonia_matte import DEAD_MATTE
 from outshine.terrain.evaporite import EVAPORITE_GROUND
 from outshine.terrain.limestone_glade import LIMESTONE_GLADES
@@ -88,6 +89,7 @@ VARIED_DETAILS = frozenset(
         LEAF_LITTER_DETAIL,
         WOODLAND_RELIEF,
         CYPRESS_LITTER,
+        NEEDLE_LITTER,
         "redwood bark",
         "eucalypt fibrous bark",
         "eucalypt pale bark",
