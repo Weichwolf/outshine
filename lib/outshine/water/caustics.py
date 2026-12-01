@@ -1,15 +1,16 @@
 """Local solar irradiance from the shared short wind waves."""
 
 from dataclasses import dataclass
+from math import ceil
 
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
 from outshine.materials.palette import WATER_IOR
 
-TEXEL_M = 0.02
-SIDE_TEXELS = 384
-RAY_PADDING_TEXELS = 40
+TEXEL_M = 0.015
+SIDE_TEXELS = 512
+RAY_PADDING_TEXELS = ceil(0.8 / TEXEL_M)
 DEPTH_STEP_M = 0.2
 ATLAS_SIDE = 4
 DEPTH_LAYERS = ATLAS_SIDE**2
@@ -75,6 +76,26 @@ def splat_rays(positions, side):
     return hits.reshape(side, side)
 
 
+def ripple_gradient(axis, origin, texel, waves):
+    """Evaluate the two slope fields on the regular ray lattice."""
+    samples = origin + (axis[:, None] + 0.5) * texel
+    east = np.outer(samples[:, 0], waves[:, 0]) + waves[:, 2]
+    north = np.outer(samples[:, 1], waves[:, 1])
+    east_cos, east_sin = np.cos(east), np.sin(east)
+    north_cos, north_sin = np.cos(north), np.sin(north)
+    # cos(east + north) is separable. Form each slope with two matrix products.
+    slope_amplitudes = waves[:, :2] * waves[:, 3, None]
+    return np.column_stack(
+        [
+            (
+                north_cos @ (east_cos * amplitudes).T
+                - north_sin @ (east_sin * amplitudes).T
+            ).ravel()
+            for amplitudes in slope_amplitudes.T
+        ]
+    )
+
+
 def water_caustics(centre, frame, waves, sun, sun_radius):
     """Bake relative direct irradiance at increasing depths on a shared world lattice."""
     sun = np.asarray(sun)
@@ -87,10 +108,7 @@ def water_caustics(centre, frame, waves, sun, sun_radius):
     texel = TEXEL_M / scale
     axis = np.arange(-RAY_PADDING_TEXELS, SIDE_TEXELS + RAY_PADDING_TEXELS)
     rays = np.column_stack([grid.ravel() for grid in np.meshgrid(axis, axis)])
-    points = origin + (rays + 0.5) * texel
-    vectors = waves[:, :2]
-    phase = points @ vectors.T + waves[:, 2]
-    gradient = (np.cos(phase) * waves[:, 3]) @ vectors
+    gradient = ripple_gradient(axis, origin, texel, waves)
     flat, _ = refracted_rays(sun, np.zeros((1, 2)))
     slopes, enters = refracted_rays(sun, gradient)
     rays = rays[enters]

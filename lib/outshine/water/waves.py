@@ -9,7 +9,7 @@ from outshine.materials.detail_coordinates import METRES_PER_DEGREE
 
 WAVELENGTH_BANDS_M = np.array((0.075, 0.135, 0.26, 0.53, 1.10, 2.65))
 BAND_RMS_SLOPE = np.array((0.079, 0.064, 0.030, 0.029, 0.040))
-WAVES_PER_BAND = 6
+WAVES_PER_BAND = 12
 DEFAULT_BEARING_DEG = 73.0
 GOLDEN_ANGLE = tau * (3 - np.sqrt(5)) / 2
 SURFACE_TENSION_PER_DENSITY = 7.28e-5
@@ -24,10 +24,16 @@ def _ripple_modes():
     log_edges = np.log(WAVELENGTH_BANDS_M)
     fractions = (np.arange(WAVES_PER_BAND) + 0.5) / WAVES_PER_BAND
     wavelengths = np.exp(log_edges[:-1, None] + np.diff(log_edges)[:, None] * fractions)
+    # Decorrelate angular and wavelength strata to break long coherent crests.
+    rng = np.random.default_rng(57915)
+    angular_bins = np.arange(WAVES_PER_BAND) + 0.5 + rng.uniform(
+        -0.43, 0.43, (len(BAND_RMS_SLOPE), WAVES_PER_BAND)
+    )
+    angular_samples = np.stack([rng.permutation(row) for row in angular_bins])
     angles = (
         np.radians(DEFAULT_BEARING_DEG)
         + GOLDEN_ANGLE * np.arange(len(BAND_RMS_SLOPE))[:, None]
-        + tau * fractions
+        + tau * angular_samples / WAVES_PER_BAND
     )
     return wavelengths.ravel(), np.column_stack(
         (np.sin(angles.ravel()), np.cos(angles.ravel()))

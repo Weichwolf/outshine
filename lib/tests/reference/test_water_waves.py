@@ -7,6 +7,8 @@ import numpy as np
 from outshine.materials.detail_coordinates import METRES_PER_DEGREE, DetailFrame
 from outshine.water.caustics import (
     SIDE_TEXELS,
+    TEXEL_M,
+    ripple_gradient,
     sees_caustic_depth,
     splat_rays,
     water_caustics,
@@ -27,6 +29,20 @@ class WaterWaveTest(unittest.TestCase):
     def test_caustic_ray_footprint_keeps_only_weights_inside_the_grid(self):
         positions = np.array([[-0.25, 0.5], [1.25, 0], [0.5, 1.25]])
         np.testing.assert_array_equal(splat_rays(positions, 2), [[0.375, 0.75], [0.75, 0.375]])
+
+    def test_lattice_slope_matches_the_direct_surface_evaluation(self):
+        axis = np.arange(-2, 3)
+        origin = np.array([0.28, 3.91])
+        texel = np.array([0.91, 1.05]) * TEXEL_M
+        frame = DetailFrame(np.zeros(3), np.ones(3))
+        waves = water_waves(frame, self.seconds, 2083, "clear")
+        rays = np.column_stack([grid.ravel() for grid in np.meshgrid(axis, axis)])
+        points = origin + (rays + 0.5) * texel
+        vectors = waves[:, :2]
+        direct = (np.cos(points @ vectors.T + waves[:, 2]) * waves[:, 3]) @ vectors
+        np.testing.assert_allclose(
+            ripple_gradient(axis, origin, texel, waves), direct, atol=1e-12
+        )
 
     def test_deep_camera_bakes_caustics_when_it_can_see_shallower_surface_points(self):
         deep = SubmergedView(13.4, DEFAULT_OPTICS)
@@ -77,7 +93,8 @@ class WaterWaveTest(unittest.TestCase):
     def test_caustic_irradiance_redistributes_the_beam_and_follows_world_phase(self):
         origin = np.array([1837425.0, 5356837.6, 150.0])
         frame = DetailFrame(origin, np.ones(3))
-        moved = DetailFrame(origin + [1.0, 0, 0], frame.scale)
+        offset = 60
+        moved = DetailFrame(origin + [offset * TEXEL_M, 0, 0], frame.scale)
         sun = np.array([0.0, 0.6, 0.8])
         centre = np.array([0.001, 0.001])
         waves = water_waves(frame, self.seconds, 2083, "clear")
@@ -94,11 +111,17 @@ class WaterWaveTest(unittest.TestCase):
         self.assertTrue((depths[0] == 1).all())
         np.testing.assert_array_equal(depths[5], a.pixels[size : 2 * size, size : 2 * size])
         first = depths[5, 40:-40, 100:-40].astype(float)
-        shifted = b.layers()[5, 40:-40, 50:-90].astype(float)
+        shifted = b.layers()[5, 40:-40, 100 - offset : -40 - offset].astype(float)
         self.assertAlmostEqual(first.mean(), 1, delta=0.015)
         self.assertGreater(float(np.percentile(first, 95)), 1.20)
         self.assertGreater(first.min(), 0)
-        np.testing.assert_allclose(first, shifted, atol=0.001)
+        np.testing.assert_allclose(first, shifted, atol=0.0001, rtol=0.001)
+        width = round(4.8 / TEXEL_M)
+        start = (size - width) // 2
+        patch = depths[5, start : start + width, start : start + width].astype(float)
+        taper = np.hanning(width)
+        power = np.abs(np.fft.rfft2((patch - patch.mean()) * taper[:, None] * taper))**2
+        self.assertLess(power.max() / power.sum(), 0.03)
 
     def test_observed_wind_changes_amplitudes_at_fixed_phases(self):
         frame = DetailFrame(np.array([1_700_000, 8_600_000, 0]), np.ones(3))
