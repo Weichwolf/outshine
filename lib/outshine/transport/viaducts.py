@@ -625,43 +625,27 @@ def _approach_piers(spans, features, water, domain, layer, project):
     )
 
 
-def local_viaducts(
-    features,
-    domain,
-    height,
-    *,
-    lower_context=None,
-    suspension_designs=None,
-    datum=0.0,
-    project=None,
-    rail_courses=None,
-    water_bridge_profiles=None,
-):
-    outlines, upper, lower, by_layer = [], [], [], {}
+def _bridge_outlines(features):
+    return [
+        (geom, tags)
+        for name, geom, tags in features
+        if name == "transportation"
+        and tags.get("brunnel") == "bridge"
+        and tags.get("class") == "bridge"
+        and geom.geom_type.endswith("Polygon")
+    ]
+
+
+def _viaduct_routes(features, domain):
+    upper, lower, by_layer = [], [], {}
     ferries = []
-    steel_trusses = set()
     water = shapely.union_all(
         [shapely.make_valid(geom) for name, geom, _ in features if name == "water"]
     )
     for name, geom, tags in features:
-        if name != "transportation":
+        if name != "transportation" or not geom.intersects(domain):
             continue
         kind = tags.get("class")
-        if (
-            tags.get("brunnel") == "bridge"
-            and kind == "bridge"
-            and geom.geom_type.endswith("Polygon")
-        ):
-            outlines.append((geom, tags))
-            if (
-                tags.get("bridge:structure") == "truss"
-                and tags.get("material") in {"steel", "metal"}
-                and tags.get("id") is not None
-            ):
-                steel_trusses.add(tags["id"])
-            continue
-        if not geom.intersects(domain):
-            continue
         if kind == "ferry":
             ferries.append(geom)
         if tags.get("brunnel") == "bridge":
@@ -675,6 +659,39 @@ def local_viaducts(
             and (kind in ROAD_WIDTH or kind in {"rail", "transit"})
         ):
             lower.append((geom, tags))
+    return upper, lower, by_layer, ferries, water
+
+
+def local_viaducts(
+    features,
+    domain,
+    height,
+    *,
+    lower_context=None,
+    suspension_designs=None,
+    datum=0.0,
+    project=None,
+    rail_courses=None,
+    water_bridge_profiles=None,
+    truss_context=None,
+):
+    outlines = _bridge_outlines(features)
+    steel_trusses = {
+        tags["id"]
+        for geom, tags in outlines
+        if tags.get("bridge:structure") == "truss"
+        and tags.get("material") in {"steel", "metal"}
+        and tags.get("id") is not None
+        and geom.intersects(domain)
+    }
+    support = truss_context() if steel_trusses and truss_context is not None else ()
+    if support:
+        outlines.extend(
+            (geom, tags)
+            for geom, tags in _bridge_outlines(support)
+            if tags.get("id") in steel_trusses
+        )
+    local_routes = _viaduct_routes(features, domain)
     candidate_decks = []
     covers = None
     road_axes = None
@@ -682,6 +699,16 @@ def local_viaducts(
     for layer, identifier, footprint, design, spans in _shared_bridge_outlines(
         outlines, domain, suspension_designs or {}
     ):
+        steel_truss = identifier in steel_trusses
+        fit_features, fit_domain = features, domain
+        routes = local_routes
+        if steel_truss and support:
+            fit_features = support
+            fit_domain = footprint.envelope.buffer(
+                max(ROAD_WIDTH.values()), join_style="mitre"
+            )
+            routes = _viaduct_routes(fit_features, fit_domain)
+        upper, lower, by_layer, ferries, water = routes
         minimum_soffit = design.underside_elevation - datum if design else -np.inf
         stack = _fit_stacked_crossing(
             footprint,
@@ -691,7 +718,7 @@ def local_viaducts(
             water,
             ferries,
             height,
-            domain,
+            fit_domain,
             minimum_soffit,
             tracks,
             suspension_deck_plane(design, project, datum),
@@ -712,16 +739,17 @@ def local_viaducts(
             solve_water_span(footprint, by_layer.get(layer, ()), water, height) is None
         ):
             if footprint.intersects(water):
-                if road_axes is None:
-                    road_axes = bridge_routes(features)[1]
+                if fit_features is support:
+                    axes = bridge_routes(fit_features)[1]
+                else:
+                    if road_axes is None:
+                        road_axes = bridge_routes(features)[1]
+                    axes = road_axes
                 if (
-                    fit_joined_road_span(
-                        footprint, road_axes.get(layer, ()), water, height
-                    )
+                    fit_joined_road_span(footprint, axes.get(layer, ()), water, height)
                     is not None
                 ):
                     continue
-            steel_truss = identifier in steel_trusses
             profile = (water_bridge_profiles or {}).get(identifier)
             wet_piers = (
                 steel_truss

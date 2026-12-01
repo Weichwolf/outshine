@@ -572,6 +572,7 @@ class ReferenceScene:
             project=self.source.metric,
             rail_courses=lambda: self.source.viaduct_rail_courses,
             water_bridge_profiles=self.source.water_bridge_profiles,
+            truss_context=lambda: self.source.viaduct_context,
         )
         water = shapely.union_all(
             [

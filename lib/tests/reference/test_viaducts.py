@@ -37,6 +37,55 @@ from outshine.world.scene import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_steel_truss_uses_one_profile_with_offscreen_clearance_controls(self):
+        outline = shapely.box(-80, -6, 80, 6)
+        tags = {
+            "class": "bridge",
+            "id": 27,
+            "layer": 1,
+            "brunnel": "bridge",
+            "bridge:structure": "truss",
+            "material": "steel",
+        }
+        track = shapely.LineString([(-80, 0), (80, 0)])
+        rail = {"class": "rail", "brunnel": "bridge", "layer": 1, "gauge": "1000"}
+        lane = shapely.LineString([(-80, 3.5), (80, 3.5)])
+        road = {"class": "minor", "brunnel": "bridge", "layer": 1, "oneway": 1}
+        below = shapely.LineString([(-25, -15), (-25, 15)])
+        context = (
+            ("transportation", outline, tags),
+            ("transportation", track, rail),
+            ("transportation", lane, road),
+            ("transportation", below, {"class": "secondary"}),
+        )
+        east = shapely.box(10, -20, 100, 20)
+        visible = (
+            ("transportation", outline.intersection(east), tags),
+            ("transportation", track.intersection(east), rail),
+            ("transportation", lane.intersection(east), road),
+        )
+
+        def height(xy):
+            return 0.008 * xy[:, 0]
+
+        self.assertFalse(local_viaducts(visible, east, height))
+        (from_east,) = local_viaducts(
+            visible, east, height, truss_context=lambda: context
+        )
+        (from_west,) = local_viaducts(
+            context,
+            shapely.box(-100, -20, 10, 20),
+            height,
+            truss_context=lambda: context,
+        )
+        self.assertTrue(from_east.footprint.equals(outline))
+        self.assertEqual(from_east.tracks[0].recipe.gauge_m, 1.0)
+        np.testing.assert_allclose(
+            from_east.height([[0, 0], [80, 0]]), from_west.height([[0, 0], [80, 0]])
+        )
+        crossing = np.array([[-25, -5], [-25, 0], [-25, 5]])
+        self.assertTrue(np.all(from_east.soffit(crossing) - height(crossing) >= 4.8))
+
     def test_through_truss_frames_a_stair_landing(self):
         outline = shapely.box(0, -4, 30, 4)
         landing = shapely.box(5, 3.9, 9, 6)

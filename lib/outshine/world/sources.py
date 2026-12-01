@@ -341,6 +341,16 @@ class LocalScene:
         return canonical_viaduct_tracks(self.road_bridge_graph, self.metric)
 
     @cached_property
+    def viaduct_context(self):
+        return tuple(
+            feature
+            for tile, layers in self.road_terrain.vectors.items()
+            for feature in self.metric_features(
+                {"tile": tile}, ("transportation", "water"), layers
+            )
+        )
+
+    @cached_property
     def road_bridge_context(self):
         approaches = mapped_approaches(self._road_route_graph, self.metric)
         features = [
