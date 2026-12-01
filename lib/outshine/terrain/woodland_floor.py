@@ -1,16 +1,21 @@
-"""Resolve the coarse organic relief on a fitted temperate forest floor."""
+"""Resolve coarse organic relief on fitted forest floors."""
 
 import numpy as np
 import shapely
 
+from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     partition_triangles,
 )
+from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.open_cover import mesh_footprint
 from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.woodland_prior import TREE_COVER
 
 TEMPERATE_BROADLEAF_BIOME = 4
+MONTANE_GRASSLAND_BIOME = 10
+MONTANE_WOODLAND_RELIEF = 0.70
 FULL_RELIEF_REACH_M = 17.0
 RELIEF_REACH_M = 26.0
 CLEARANCE_M = 0.22
@@ -18,7 +23,40 @@ GRID_STEP_M = 0.43
 FOOTPRINT_CLOSE_M = 0.002
 
 
-def woodland_floor_relief(mesh, source, eye_xy, seed, *, reserve=None):
+def woodland_relief_prior(atlas, source, eye_xy):
+    """Use a regional prior and require local canopy evidence in montane mosaics."""
+    origin = np.array([source.lon, source.lat])
+    extent = (
+        origin
+        + (eye_xy + np.array([-RELIEF_REACH_M, RELIEF_REACH_M])[:, None])
+        / source.metres
+    )
+    first, last = np.floor(extent * CELLS_PER_DEGREE).astype(int) + [[-1], [2]]
+    longitude = (np.arange(first[0], last[0]) + 0.5) / CELLS_PER_DEGREE
+    latitude = (np.arange(first[1], last[1]) + 0.5) / CELLS_PER_DEGREE
+    cover, regions = atlas.land_cells(
+        np.clip(latitude, -90, 90)[:, None], ((longitude + 180) % 360 - 180)[None, :]
+    )
+    biomes = atlas.manifest["ecoregions"]
+    temperate = [
+        int(key)
+        for key, value in biomes.items()
+        if int(value[1]) == TEMPERATE_BROADLEAF_BIOME
+    ]
+    montane = [
+        int(key)
+        for key, value in biomes.items()
+        if int(value[1]) == MONTANE_GRASSLAND_BIOME
+    ]
+    weight = np.isin(regions, temperate).astype("f4")
+    weight[(cover == TREE_COVER) & np.isin(regions, montane)] = MONTANE_WOODLAND_RELIEF
+    if not weight.any():
+        return None
+    centre = (np.array([longitude[0], latitude[0]]) - origin) * source.metres
+    return TerrainExposure(weight, centre, source.metres / CELLS_PER_DEGREE)
+
+
+def woodland_floor_relief(mesh, source, eye_xy, seed, *, reserve=None, prior=None):
     """Refine existing support and keep its perimeter and route contacts fixed."""
     original, faces = np.asarray(mesh[0], dtype=float), np.asarray(mesh[1], dtype=int)
     if not len(faces):
@@ -69,9 +107,10 @@ def woodland_floor_relief(mesh, source, eye_xy, seed, *, reserve=None):
         if detailed:
             used, local = np.unique(indices, return_inverse=True)
             points = points[used].copy()
-            points[:, 2] += organic_relief(
-                points, source, eye_xy, boundary, sample, seed
-            )
+            relief = organic_relief(points, source, eye_xy, boundary, sample, seed)
+            if prior is not None:
+                relief *= prior.sample(points[:, :2])
+            points[:, 2] += relief
             indices = local.reshape(indices.shape)
         if points is original:
             triangles.append(indices)

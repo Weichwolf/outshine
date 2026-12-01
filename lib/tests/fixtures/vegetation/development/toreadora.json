@@ -27,6 +27,14 @@
       "heading_deg": 329,
       "pitch_deg": -8,
       "support": "unpaved path"
+    },
+    {
+      "id": "Toreadora-Woodland",
+      "latitude": -2.78295416,
+      "longitude": -79.22354882,
+      "heading_deg": 354.4,
+      "pitch_deg": -16,
+      "support": "unpaved path"
     }
   ],
   "walks": {

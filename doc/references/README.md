@@ -648,6 +648,14 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Cajas-Managementplan](https://www.ambiente.gob.ec/wp-content/uploads/downloads/2018/03/ACUERDO-001-ANEXO-PAQUE-NACIONAL-CAJAS.pdf) ·
   [Zealandia-Pflanzenliste](https://www.visitzealandia.com/learn/nature-and-wildlife/plants/)
 
+- **Laubstreu in den Polylepis-Hainen am Páramo**. Pinos et al. untersuchten
+  Laubfall und Zersetzung in Beständen von *Polylepis reticulata* im
+  Cajas-Nationalpark. Die Feldbelege stützen organisches Streurelief in den
+  Hainen. Outshine kombiniert dort die montane Biomklasse mit örtlich
+  erfasster Baumbedeckung und der gelösten Waldbodenfläche. Die genaue
+  Höhe und Verteilung der Mulden bleiben Modellannahmen.
+  [Pinos et al.](https://doi.org/10.1659/MRD-JOURNAL-D-16-00004.1)
+
 - **Kiokio in Neuseeland**. Die Artenliste von Karori belegt Kiokio für
   das Schutzgebiet. Die NZPCN-Beschreibung dient als Vorlage für
   sterile und fertile Wedel, Fiederung und feuchte Standorte. Outshine
