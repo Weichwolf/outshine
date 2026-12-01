@@ -7,6 +7,24 @@ photographic references and habitat checks. Use the Python image driver with
 record cases where that URL serves a smaller rendition. Its `camera` records
 the photographer's pose where available.
 
+Tijuca pairs the forest geotag with a separate fitted trail. Nong Phak Chi
+pairs the tower approach with a meadow-height view towards the pond.
+Kalalau pairs a geotagged view over the valley with a walk on the fitted
+paved rim path. Use the dated images for vegetation structure, visible
+substrate and the landscape silhouette. The manifest records the limits
+of camera registration and underwater evidence.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site br-rio-tijuca-forest --site th-khao-yai-nong-phak-chi --site us-kauai-kalalau-rim \
+  --check-pins lib/tests/fixtures/vegetation/atlas-tijuca-nong-phak-chi-kalalau-pins.json \
+  --output build/vegetation-atlas/tijuca-nong-phak-chi-kalalau
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site br-rio-tijuca-forest --vegetation-site th-khao-yai-nong-phak-chi \
+  --vegetation-site us-kauai-kalalau-rim --vegetation-walks \
+  --vegetation-atlas build/vegetation-atlas/tijuca-nong-phak-chi-kalalau --backend glsl
+```
+
 The Mungo site also includes two north-up aerial comparisons over Walls
 Road. `aerial_references` pins the NSW orthoimage exports, footprint, camera
 plane and nominal 0.5 m source sampling. The NSW date inventory names the

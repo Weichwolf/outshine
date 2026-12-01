@@ -1,0 +1,41 @@
+{
+  "seed": 2083,
+  "utc": "2019-08-06T02:41:41Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "nong-phak-chi-sources.json",
+  "places": [
+    {
+      "id": "NongPhakChi-TowerApproach",
+      "latitude": 14.453986,
+      "longitude": 101.359458,
+      "heading_deg": 105,
+      "pitch_deg": -3,
+      "support": "unpaved path",
+      "offset_east_north_m": [
+        -7.933217,
+        -0.213535
+      ]
+    },
+    {
+      "id": "NongPhakChi-PondAndGrassland",
+      "latitude": 14.453986,
+      "longitude": 101.359458,
+      "heading_deg": 40,
+      "pitch_deg": -13,
+      "support": "meadow"
+    }
+  ],
+  "walks": {
+    "NongPhakChi-ApproachWalk": {
+      "origin": "NongPhakChi-TowerApproach",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

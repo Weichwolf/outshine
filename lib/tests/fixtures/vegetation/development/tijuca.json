@@ -1,0 +1,41 @@
+{
+  "seed": 2083,
+  "utc": "2015-05-09T16:15:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "tijuca-sources.json",
+  "places": [
+    {
+      "id": "Tijuca-MappedTrail",
+      "latitude": -22.958732,
+      "longitude": -43.27683,
+      "heading_deg": 157,
+      "pitch_deg": -4,
+      "support": "unpaved path",
+      "offset_east_north_m": [
+        -42.543593,
+        -21.393377
+      ]
+    },
+    {
+      "id": "Tijuca-GeotagForest",
+      "latitude": -22.958732,
+      "longitude": -43.27683,
+      "heading_deg": 247,
+      "pitch_deg": -6,
+      "support": "forest floor"
+    }
+  ],
+  "walks": {
+    "Tijuca-Footpath": {
+      "origin": "Tijuca-MappedTrail",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

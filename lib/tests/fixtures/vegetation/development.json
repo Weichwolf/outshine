@@ -4125,6 +4125,147 @@
         "The individually photographed cedar, timber steps, exact boulder positions and water stage are unresolved."
       ],
       "walk": "Shiratani-Footpath"
+    },
+    {
+      "id": "br-rio-tijuca-forest",
+      "name": "Tijuca National Park, Rio de Janeiro",
+      "continent": "South America",
+      "stratum": "Urban Atlantic Forest on a humid mountain slope with a shaded path and a fern-rich trail edge",
+      "latitude": -22.958732,
+      "longitude": -43.27683,
+      "partition": "development",
+      "capture": "development/tijuca.json",
+      "views": [
+        "Tijuca-MappedTrail",
+        "Tijuca-GeotagForest"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-05-09",
+          "url": "https://commons.wikimedia.org/wiki/File:Trilha_na_Floresta_da_Tijuca.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/6e/Trilha_na_Floresta_da_Tijuca.jpg",
+          "sha256": "74144df3444eb1dcc0335b79e625da37ed10b09d388532302fceb64179da82b7",
+          "author": "Andrew Vieira",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": -22.958732,
+            "longitude": -43.27683
+          },
+          "use": "Compare fern and shrub cover at the edge, canopy enclosure and the heterogeneous shaded tread."
+        }
+      ],
+      "habitat_references": [
+        "https://www.gov.br/icmbio/pt-br/assuntos/unidade-de-conservacao/unidades-de-biomas/mata-atlantica/lista-de-ucs/parna-da-tijuca"
+      ],
+      "checks": [
+        "Compare the trail-edge profiles and the opening under the canopy against the photograph.",
+        "Follow the mapped trail for 7.2 m and inspect the tread contact and understory clearance.",
+        "Use the geotagged forest view to check canopy depth and understory density beside the fitted route."
+      ],
+      "evidence_gaps": [
+        "The photograph has no recorded heading. The pinned snapshot has no mapped at-grade footpath at the geotag.",
+        "The route camera samples the nearest mapped trail about 47.6 m away. The forest camera retains the geotag. Both bearings and the scenario hour are inferred.",
+        "The photograph supports vegetation structure and substrate appearance. Plant taxa, precise tread alignment and substrate moisture are unresolved."
+      ],
+      "walk": "Tijuca-Footpath"
+    },
+    {
+      "id": "th-khao-yai-nong-phak-chi",
+      "name": "Nong Phak Chi, Khao Yai National Park",
+      "continent": "Asia",
+      "stratum": "Managed humid tropical grassland and secondary forest around a sheltered freshwater pond and red-soil trail",
+      "latitude": 14.453986,
+      "longitude": 101.359458,
+      "partition": "development",
+      "capture": "development/nong-phak-chi.json",
+      "views": [
+        "NongPhakChi-TowerApproach",
+        "NongPhakChi-PondAndGrassland"
+      ],
+      "reference_photos": [
+        {
+          "date": "2019-08-06",
+          "url": "https://commons.wikimedia.org/wiki/File:Nong_Phak_Chi_%28I%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/5f/Nong_Phak_Chi_%28I%29.jpg",
+          "sha256": "4d8b139949f91f68d6ccf5c721d7582395369adc78487e0656d318550338770d",
+          "author": "Supanut Arunoprayote",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": 14.453986,
+            "longitude": 101.359458
+          },
+          "use": "Compare open grassy slopes, scattered shrubs, the continuous wooded rim and the reflected pond margin."
+        },
+        {
+          "date": "2019-08-06",
+          "url": "https://commons.wikimedia.org/wiki/File:Nong_Phak_Chi_%28II%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/1c/Nong_Phak_Chi_%28II%29.jpg",
+          "sha256": "87541e37d7a377e016368a3dde6e817cb755b9016e178e51fddfed441775f4af",
+          "author": "Supanut Arunoprayote",
+          "license": "CC BY 4.0",
+          "use": "Compare tall verges, the red tread and the clear approach to the observation tower."
+        }
+      ],
+      "habitat_references": [
+        "https://www.khaoyainationalpark.com/en/about/forests",
+        "https://khaoyainationalpark.com/en/plan-your-visit/thing-to-do/hiking"
+      ],
+      "checks": [
+        "Keep open grass from filling with forest, with irregular shrub groups along the pond and taller closed forest on the rim.",
+        "Compare the red trail and layered grass verge from the approach and during the supported walk.",
+        "Use the oblique pond view to compare shoreline vegetation, reflected cover and open water."
+      ],
+      "evidence_gaps": [
+        "The pond photo was taken from the observation tower. The virtual camera retains the geotag at meadow height. Its orientation and pitch are inferred.",
+        "The approach photograph has no geotag. The virtual camera uses the nearest solved route leading to the tower.",
+        "The images resolve the above-water boundary and the reflected canopy. They supply no surveyed pond level, last burn date, optical profile or submerged-bed evidence."
+      ],
+      "walk": "NongPhakChi-ApproachWalk"
+    },
+    {
+      "id": "us-kauai-kalalau-rim",
+      "name": "Kalalau Lookout, Kauaʻi",
+      "continent": "Oceania",
+      "stratum": "Wind-exposed Hawaiian montane mesic forest, shrub and fern patches at a steep vegetated volcanic valley rim",
+      "latitude": 22.151092,
+      "longitude": -159.645264,
+      "partition": "development",
+      "capture": "development/kalalau.json",
+      "views": [
+        "Kalalau-Overlook",
+        "Kalalau-RimPath"
+      ],
+      "reference_photos": [
+        {
+          "date": "2021-10-07",
+          "url": "https://commons.wikimedia.org/wiki/File:2021-10-07_12_18_29_View_north_from_the_Kalalau_Lookout_within_the_N%C4%81_Pali_Coast_State_Park_in_Kauai%2C_Hawaii.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/91/2021-10-07_12_18_29_View_north_from_the_Kalalau_Lookout_within_the_N%C4%81_Pali_Coast_State_Park_in_Kauai%2C_Hawaii.jpg",
+          "sha256": "662084fd0febe76ac843acc29079ec6fb4d299750e504e139d55b1b1c8ed7bcd",
+          "author": "Famartin",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 22.151092,
+            "longitude": -159.645264,
+            "heading_deg": 1.9231262
+          },
+          "use": "Compare the dense foreground shrub edge, cover changes down the cliff and the valley and ocean silhouette."
+        }
+      ],
+      "habitat_references": [
+        "https://dlnr.hawaii.gov/wildlife/files/2018/08/Appendix-A_Kahuamaa_Management_Plan_10-5-17.pdf#page=15",
+        "https://files.hawaii.gov/dbedt/erp/EA_EIS_Library/2006-05-23-KA-DEIS-Kokee-and-Waimea-Canyon-State-Parks-Master-Plan-App.pdf#page=37"
+      ],
+      "checks": [
+        "Compare shrub and fern height near the rim and forest cover on the steep valley sides.",
+        "Inspect the slope contacts and vegetation boundaries while moving along the fitted rim trail.",
+        "Keep the sea, exposed cliff and forested valley separately readable in the oblique view."
+      ],
+      "evidence_gaps": [
+        "The overlook camera retains the recorded heading. Its pitch, field of view and weather are inferred.",
+        "The photo EXIF reports about 1254.75 m of altitude. Its vertical datum and accuracy are unverified.",
+        "The fixed rim path is a separate view. The photograph does not identify individual plants or resolve the seabed."
+      ],
+      "walk": "Kalalau-RimWalk"
     }
   ]
 }
