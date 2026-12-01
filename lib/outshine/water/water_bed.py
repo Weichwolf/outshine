@@ -1,6 +1,7 @@
 """Inferred bed geometry and nearshore transmission."""
 
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 import shapely
@@ -176,6 +177,7 @@ def inferred_beds(
     reefs=None,
     lagoons=None,
     sediment=None,
+    optics=None,
     seed=0,
     water_surface=None,
 ):
@@ -214,6 +216,10 @@ def inferred_beds(
             low, high = (np.asarray(extent.bounds).reshape(2, 2) - phase) / step
             bounds = np.stack((np.floor(low), np.ceil(high))) * step + phase
             clip = shapely.box(*bounds.ravel())
+        diffuse_extinction = (
+            min(body_optics(body, optics or {}).diffuse_extinction)
+            if relief is not None and lagoon is None else None
+        )
         for _, footprint in clipped_water((body,), clip):
             yield (
                 body,
@@ -232,6 +238,7 @@ def inferred_beds(
                     lagoon=lagoon,
                     sediment=relief,
                     phase=phase,
+                    diffuse_extinction=diffuse_extinction,
                 ),
             )
 
@@ -252,6 +259,7 @@ def bed_surface(
     lagoon=None,
     sediment=None,
     phase=0.0,
+    diffuse_extinction=None,
 ):
     lo, hi = (np.asarray(footprint.bounds).reshape(2, 2) - phase) / step
     indices = np.stack((np.floor(lo), np.ceil(hi))).astype(int)
@@ -291,7 +299,10 @@ def bed_surface(
     if reef is not None:
         xy, faces = reef.refine(source, xy, faces)
     if sediment is not None:
-        xy, faces = sediment.refine(source, xy, faces, coast, lagoon)
+        xy, faces = sediment.refine(
+            source, xy, faces, coast, lagoon,
+            depth_profile=partial(inferred_depth, body), diffuse_extinction=diffuse_extinction,
+        )
     points = shapely.points(xy)
     distance = shapely.distance(points, coast)
     depth = natural_depth(source, body, xy, distance, lagoon, sediment, seed)

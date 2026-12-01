@@ -13,9 +13,11 @@ from outshine.architecture.transport.water_span import WaterBridgeProfile, Water
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.surface_overlay import face_height, surface_overlay
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.navigation import NavigationProfile
 from outshine.water.optics import (
     DEFAULT_OPTICS,
+    WaterOptics,
     body_optics,
     optics_profiles,
     water_contact,
@@ -448,6 +450,32 @@ class WaterSurfaceTests(TestCase):
         expected = np.exp(-2.5 * depth[:, None] * extinction)
         np.testing.assert_allclose(bed.transmission.reshape(-1, 3)[near], expected)
         self.assertGreater(np.max(abs(bed.transmission - original.transmission)), 0.006)
+
+    def test_still_water_diffuse_attenuation_limits_sediment_tessellation(self):
+        source = SimpleNamespace(lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0)
+        body = WaterBody(box(-100, -120, 0, 120), 1.2, water_class="lake", source_id="8")
+        extent = box(-30, -30, 10, 30)
+        key = body.water_class, body.source_id
+        clear = WaterOptics((3.0, 2.5, 2.4), (0.01, 0.01, 0.01), (1.6, 1.6, 0.07))
+        turbid = WaterOptics((3.0, 2.5, 2.4), (0.01, 0.01, 0.01), (1.6, 1.6, 1.6))
+        relief = SedimentRelief(Polygon())
+        inputs = {"sediment": relief, "seed": 73}
+        ((_, bright),) = inferred_beds(source, (body,), extent, optics={key: clear}, **inputs)
+        ((_, dark),) = inferred_beds(source, (body,), extent, optics={key: turbid}, **inputs)
+        ((_, overlap),) = inferred_beds(
+            source, (body,), box(-21, -12, 10, 16), optics={key: turbid}, **inputs,
+        )
+        self.assertLess(len(dark[1]), 0.55 * len(bright[1]))
+        xp, yp = np.meshgrid(np.linspace(-2.0, -0.3, 15), np.linspace(-11.5, 11.5, 31))
+        near = np.column_stack((xp.ravel(), yp.ravel()))
+        bright_support, dark_support, overlap_support = map(
+            indexed_surface_elevations, (bright, dark, overlap)
+        )
+        np.testing.assert_allclose(bright_support(near), dark_support(near), atol=1e-9)
+        np.testing.assert_allclose(dark_support(near), overlap_support(near), atol=1e-9)
+        far = np.column_stack((np.full(31, -17.0), np.linspace(-11.5, 11.5, 31)))
+        np.testing.assert_allclose(dark_support(far), overlap_support(far), atol=1e-9)
+        self.assertTrue(np.isfinite(dark_support(np.concatenate((near, far)))).all())
 
     def test_inferred_bed_covers_water_without_treating_tile_edge_as_bank(self):
         source = SimpleNamespace(
