@@ -19,16 +19,17 @@ class WoodlandShrubsTest(unittest.TestCase):
                     coarse["dune shrub wood"], fine["dune shrub wood"], strict=True
                 ):
                     np.testing.assert_array_equal(actual, expected)
-                areas, counts = [], []
+                areas, side_areas, counts = [], [], []
                 for vertices, faces in (coarse[FOLIAGE], fine[FOLIAGE]):
                     a, b, c = vertices[faces].transpose(1, 0, 2)
-                    areas.append(
-                        0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1).sum()
-                    )
+                    triangle_areas = 0.5 * np.cross(b - a, c - a)
+                    areas.append(np.linalg.norm(triangle_areas, axis=1).sum())
+                    side_areas.append(np.abs(triangle_areas[:, :2]).sum(axis=0))
                     counts.append(len(faces))
-                self.assertGreater(areas[1], 0.2)
-                self.assertLess(counts[0], counts[1] / 100)
+                self.assertGreater(areas[1], 0.32)
+                self.assertLess(counts[0], counts[1] / 80)
                 np.testing.assert_allclose(areas[0], areas[1], rtol=1e-4)
+                np.testing.assert_array_less(0.55 * side_areas[1], side_areas[0])
 
     def test_crowns_leave_the_reserved_path_clear_on_sloping_ground(self):
         xy = np.array([[-5, -5], [7, -5], [7, 5], [-5, 5]])

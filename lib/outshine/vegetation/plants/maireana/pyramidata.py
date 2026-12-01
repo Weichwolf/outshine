@@ -1,4 +1,4 @@
-"""Black bluebush with open woody branches and very small, mealy leaves."""
+"""Black bluebush with spreading shoots and very small, mealy leaves."""
 
 from functools import cache
 
@@ -15,38 +15,48 @@ FOLIAGE = "Maireana pyramidata foliage"
 
 def bluebush_plan(variant):
     growth = (0.76, 0.94, 1.19, 1.04)[variant]
-    trunk = AxisLevel(1, 0.14 * growth, 0.020, 0.007, bend=0.28)
+    trunk = AxisLevel(1, 0.097 * growth, 0.016, 0.005, bend=0.33)
     branches = AxisLevel(
-        12,
-        0.77 * growth,
-        0.009,
-        0.0021,
+        14,
+        0.69 * growth,
+        0.007,
+        0.0015,
         radius_parent_ratio=0.88,
-        first=0.10,
-        last=0.94,
-        angle=(1.17, 1.08, 0.98, 1.30)[variant],
-        angle_tip=0.53,
-        bend=0.38,
+        first=0.06,
+        last=0.93,
+        attachment_jitter=0.41,
+        angle=(1.27, 1.12, 1.06, 1.39)[variant],
+        angle_tip=0.61,
+        angle_variation=0.31,
+        bend=0.49,
+        bend_variation=0.24,
         upward_bias=0.17,
-        azimuth_variation=0.41,
+        azimuth_variation=0.63,
         length_shape="rounded",
         tip_scale=0.62,
     )
     sprays = AxisLevel(
-        15,
-        0.235 * growth,
+        16,
+        0.208 * growth,
         0.0017,
         0.00038,
         radius_parent_ratio=0.75,
-        first=0.22,
-        last=0.96,
-        angle=1.02,
-        bend=0.16,
-        upward_bias=0.25,
+        first=0.16,
+        last=0.97,
+        angle=1.19,
+        bend=0.29,
+        attachment_jitter=0.36,
+        azimuth_variation=0.46,
+        length_shape="rounded",
+        tip_scale=0.58,
+        upward_bias=0.29,
+        leaf_internode=0.006,
+        leaf_first=0.57,
+        leaf_sky_alignment=0.24,
     )
     branchlets = AxisLevel(
-        20,
-        0.076 * growth,
+        22,
+        0.077 * growth,
         0.00054,
         0.00014,
         radius_parent_ratio=0.69,
@@ -59,9 +69,9 @@ def bluebush_plan(variant):
         azimuth_variation=0.29,
         length_shape="rounded",
         tip_scale=0.71,
-        leaf_internode=0.0034,
-        leaf_first=0.25,
-        leaf_sky_alignment=0.29,
+        leaf_internode=0.00365,
+        leaf_first=0.13,
+        leaf_sky_alignment=0.13,
         arrangement="spiral",
     )
     blade = Blade(
@@ -85,7 +95,7 @@ def bluebush_meshes(variant):
     area, _ = leaf_area_centre(leaf["vertices"], leaf["faces"])
     leaf_area_ratio = area / blade.area()
     result = []
-    for group in (288, 0):
+    for group in (640, 0):
         mesh, radius = shrub_mesh(
             plan,
             "dune shrub wood",
@@ -93,8 +103,9 @@ def bluebush_meshes(variant):
             leaf_mesh=leaf,
             leaf_group=group,
             leaf_area_ratio=leaf_area_ratio,
-            wood_orders=2,
+            wood_orders=3,
             leaf_parent_levels=2,
+            split_leaf_normals=True,
         )
         result.append(
             (
