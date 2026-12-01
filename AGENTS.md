@@ -55,6 +55,7 @@ I focus on plausible OSM architecture and vegetation. Reviewed views guide
 the application. I choose the smallest representative scene for each change.
 Individual source tiles suit generator work. Larger areas show composition,
 movement and distant appearance.
+[Python module and interface contract](lib/ARCHITECTURE.md)
 
 ## Visual acceptance
 

@@ -1,10 +1,11 @@
-# Erhaltene Weltregressionen
+# Retained world regressions
 
-Diese Szenarien gehören nicht zu den zwölf aktuellen Arbeits-Places. Daten, Kameras
-und bisherige Befunde bleiben erhalten. Der externe Treiber wählt den Katalog:
+The diagnostic catalog holds scenarios outside the current twelve working
+Places. It preserves the sources, cameras and earlier findings for regression
+work. Select the catalog in the external driver.
 
 ```sh
 python3 -B test/scripts/places.py --catalog test/outshine/data/diagnostic-places Venice
 ```
 
-Die Verlagerung behebt weder Lade- noch Bildfehler dieser Szenarien.
+Loading and rendering issues still need to be resolved in their scenarios.

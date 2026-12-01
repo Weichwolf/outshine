@@ -3,6 +3,7 @@
 `outshine` prepares a geographic scene and renders one PNG per camera. It contains
 sources, procedural generators, materials and the Blender and GLSL renderers.
 The C++ realtime application lives in `src/` and its tests live in `test/`.
+[Architecture and interface contract](ARCHITECTURE.md)
 
 Install the optional `bathymetry` extra alongside `render` to load surveyed
 GeoTIFFs for coastal references such as Weedon Island.

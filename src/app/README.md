@@ -1,33 +1,32 @@
-# Szenarien
+# Scenarios
 
-Native Shader liegen unter `shaders/` neben dem ausführbaren Programm. Beim
-Verschieben des Programms das Shaderpaket mitnehmen. Ein fehlendes Paket ist ein
-Ladefehler; Buildbaum und Arbeitsverzeichnis sind keine Ersatzquellen.
+Native shaders live in `shaders/` next to the executable. Move the shader
+package with the program. Loading requires that package at the executable path.
 
 `outshine run [options] <scenario> [name]`
 
-`scenario` ist eine XML-/JSON-Datei oder ein vollständiges JSON-Objekt als Argument.
-JSON verwendet die bestehenden Szenariofelder: skalare Werte entsprechen Attributen,
-Objekte Sektionen, Objektarrays wiederholten Kindern. Skalare Arrays ergeben Vektoren.
-Boolesche Werte sind `true`/`false`; Feldnamen und Validierung bleiben identisch zu XML.
+Supply an XML or JSON file or a complete inline JSON object. JSON scalars map
+to attributes, objects to sections, object arrays to repeated children and
+scalar arrays to vectors. Booleans are `true` and `false`. Field names and
+validation follow the XML format.
 
 ```sh
 build/outshine run --offline --view station /path/to/world.scenario
 build/outshine run --scenario-overrides '{"world":{"vegetation":false}}' /path/to/world.scenario
 ```
 
-`--scenario-overrides <JSON object>` gilt für `run`, `measures` und `benchmark`.
-Objekte ergänzen vorhandene Felder, Arrays ersetzen Sammlungen, `null` entfernt Felder.
-Overrides bestimmen zuerst die Layerwahl und gewinnen anschließend gegenüber geladenen
-Layern. Relative Layerpfade beziehen sich bei Dateien auf deren Verzeichnis, bei Inline-JSON
-auf das Verzeichnis der mitgelieferten Daten. Eingabe, Overrides und geladene Layer zusammen: maximal 16 MiB.
-Unbekannte Felder, doppelte Schlüssel und ungültige Werte werden abgewiesen.
-Szenarioinhalte bekommen keine einzelnen CLI-Schalter.
+`--scenario-overrides <JSON object>` applies to `run`, `measures` and
+`benchmark`. Objects merge fields, arrays replace collections and `null`
+removes a field. Overrides select layers first and then take precedence over
+their contents. Resolve relative layer paths from the scenario file's
+directory, or the supplied data directory for inline JSON. Input, overrides
+and loaded layers share a 16 MiB limit. Validation rejects unknown fields,
+duplicate keys and invalid values. Set content through scenario fields.
 
-Benannte Bildprüfungen und ihre Kamerakataloge gehören zum
-[Testtreiber](../../test/outshine/data/places/README.md), nicht zur Anwendung.
+The [test driver](../../test/outshine/data/places/README.md) owns named views
+and their camera catalogs.
 
-# Hardwaremessung
+# Hardware benchmark
 
 ```sh
 build/outshine benchmark
@@ -35,20 +34,22 @@ build/outshine benchmark --output /tmp/outshine-calibration.json
 MTL_DEBUG_LAYER=1 build/outshine benchmark --gpu-validation --output /tmp/outshine-calibration-validated.json
 ```
 
-Der explizite Befehl misst die festen CPU-, GPU- und Speicherarbeitsmengen der Version 2.
-Metal benötigt `MTL_DEBUG_LAYER=1` vor Prozessstart; Vulkan ignoriert diese Umgebungsvariable.
-Er benötigt weder Szenario noch Netzwerk, Python oder Compiler zur Laufzeit. Ein Ausgabepfad
-allein wählt dieselbe synthetische Messung. Ohne Pfad schreibt er JSON nach stdout; eine Datei
-wird erst nach vollständiger Ergebnisprüfung atomar ersetzt. Fehler lassen alte Ergebnisse erhalten.
+This command measures the fixed version 2 CPU, GPU and memory workloads.
+Metal validation needs `MTL_DEBUG_LAYER=1` before process launch. Vulkan
+ignores that variable. The benchmark runs with the executable alone. An
+output path by itself still selects the synthetic workload. It writes JSON
+to stdout by default and replaces a result file atomically after successful
+validation.
 
-Jede Arbeitsmenge hat einen Vorbereitungslauf und fünf gemessene Stichproben. CPU-FMA nutzt
-denselben Gesamtumfang mit 1/2/4/6 Rechenarbeitern; das Betriebssystem wählt die Kerne.
-Die JSON-Daten nennen Gerät, tatsächliche Compilerflags, Buildstand, Hostlast und Validierung.
-GPU-Zeitstempel, Host-Encoding, Einreichung und Warten bleiben getrennt. Fehlende GPU-Zeiten
-stehen als null im Ergebnis. Logische Bytes und Operationen sind keine physische DRAM-Bandbreite
-oder zugesicherte Hardwareleistung. Validierte Läufe getrennt von Vergleichsmessungen auswerten.
+Each workload has one preparation run and five timed samples. CPU FMA uses
+the same total work across 1, 2, 4 and 6 workers. The OS chooses the cores.
+JSON records the device, compiler flags, build, host load and validation
+state. GPU timestamps, host encoding, submission and waits are separate.
+Missing GPU measurements are `null`. Logical bytes and operations describe
+the workload. Measure physical DRAM traffic and hardware performance
+separately. Compare validated runs separately.
 
-# Szenariomessung
+# Scenario benchmark
 
 ```sh
 build/outshine benchmark --scenario /path/to/world.json --view station --frames 60 \
@@ -56,26 +57,26 @@ build/outshine benchmark --scenario /path/to/world.json --view station --frames 
   --output /tmp/outshine-scene.json --image /tmp/outshine-scene.png
 ```
 
-Szenario-Dateien und Inline-JSON verwenden dieselbe Aufbereitung wie `run`.
-`--scenario-overrides` ergänzt generische Szenariofelder; Auflösung, Inhalte und Ziel-fps
-stehen im Szenario. Ohne deklarierte Bildgröße gilt 1280×720. `--frames` fordert exakt
-1..1.000.000 Frames; diese Speichergrenze beschränkt keine normale Szenario-Wiedergabe.
-`--linear-velocity x,y,z` bezeichnet Weltmeter pro Sekunde, `--angular-velocity x,y,z`
-einen rechtshändigen Weltachsenvektor in Grad pro Sekunde. Geografische Weltachsen sind
-Ost/Oben/Süd. Die Kamera folgt der Startpose bei `(i+1)/fps`; ihre Linse bleibt erhalten.
+Files and inline JSON use the same setup as `run`. Set resolution, content
+and target fps in the scenario and optionally use `--scenario-overrides`.
+The image defaults to 1280×720. `--frames` accepts 1 through 1,000,000
+samples. Normal scenario playback has its own duration.
+`--linear-velocity x,y,z` uses world metres per second.
+`--angular-velocity x,y,z` uses a right-handed world-axis vector in degrees
+per second. Geographic world axes are east, up and south. At sample `i`,
+update the initial camera pose by `(i+1)/fps` with the original lens.
 
-Benchmarks laufen immer mit maximalem Durchsatz ohne künstliche FPS-Wartezeit.
-Die Ziel-fps bestimmen Simulationsschritt und Budget; Framezahl, Kamera und Linse bleiben
-explizit. Berichtversion2 kennzeichnet `profile.pacing` als `unpaced` und die Messphase
-als `unpaced_window`. `wall_throughput_fps` zählt vollständig abgearbeitete Frames pro
-Fensterzeit einschließlich abschließendem GPU-Warten. Das gilt auch für Places-Messungen;
-deren Ziel-fps-Sekunde bezeichnet exakt diese Zahl Simulationsschritte.
+The benchmark runs at maximum throughput. Target fps determines simulation
+step and budget. Frame count, pose and lens are explicit. Report version 2
+sets `profile.pacing` to `unpaced` and labels the sample window
+`unpaced_window`. `wall_throughput_fps` counts complete frames divided by
+elapsed window time including the final GPU wait. This also applies to
+Places. One scenario second contains the declared number of simulation steps.
 
-Fertige gemeinsame Overrides unter `data/profiles/` bieten720p/1080p/1440p/2160p,
-jeweils30oder60fps, z.B. `720p30.json` oder `2160p60.json`. Derselbe Inhalt gilt für
-`run` und `benchmark`; im laufenden Szenario gilt die Zielrate, im Benchmark maximaler
-Durchsatz. Die Dateien sind Vergleichsprofile für Bildgröße und Zielrate. Der passende
-Kompromiss zwischen Bildqualität, Speicher und Bildrate wird auf dem Zielgerät beurteilt.
+Shared profiles under `data/profiles/` cover 720p, 1080p, 1440p and 2160p at
+30 and 60 fps, such as `720p30.json` and `2160p60.json`. Both commands use
+the same profile data. Playback targets its rate and benchmarks measure
+throughput. Compare image quality, memory and frame rate on the target device.
 
 ```sh
 build/outshine run --scenario-overrides "$(cat data/profiles/1080p60.json)" /path/to/world.json
@@ -83,123 +84,126 @@ build/outshine benchmark --scenario /path/to/world.json --frames 60 \
   --scenario-overrides "$(cat data/profiles/1080p60.json)" --offline
 ```
 
-Vor dem Fenster wird die gewählte Ansicht vollständig in Refined-Qualität vorbereitet.
-`--preload-seconds` setzt deren Deadline, standardmäßig zehn Sekunden. Es gibt keine
-Warmup- oder Zusatzframes. Nur das letzte gemessene Bild wird auf Wunsch atomar als PNG
-geschrieben. JSON und PNG brauchen unterschiedliche Pfade; Eingabe-/Lade-/Gerätefehler
-erhalten bestehende Dateien. Ohne `--output` geht das JSON allein nach stdout.
+Prepare the selected view fully at Refined quality before sampling.
+`--preload-seconds` sets the deadline, ten seconds by default. Only timed
+frames are submitted. If requested, the last measured frame is written as
+PNG atomically. Use distinct JSON and PNG paths. Input, loading or device
+errors preserve existing files. Without `--output`, JSON goes to stdout.
 
-Der Bericht trennt CPU-Wallzeit ohne absichtliches Pacing von nativen GPU-Zeitstempeln,
-vollständige Framezahl, Weltvollständigkeit und vollständige GPU-Stichproben. CPU-Zeit
-enthält synchrone Warteanteile. GPU-Erfassung fügt keine Abfragen oder Warteoperationen
-hinzu; ihr begrenzter Speicher wird vor dem Fenster angelegt. Fehlende GPU-Zeit bleibt
-unbewiesen: keine vollständigen GPU-Perzentile und kein grünes Budget-Gate.
-Aufbau, Preload, ungepacetes Fenster, abschließendes GPU-Warten und PNG liegen getrennt vor.
-Der SHA-256 der effektiven Szenariodeklaration bindet Overrides und Providerkonfiguration;
-er ersetzt keinen Inhaltsnachweis extern geladener Assets. Quellen-/Cachekosten und
-Hardware-/Build-/Lastangaben bleiben im Bericht erhalten.
+The report separates CPU wall time, native GPU timestamps, complete frame
+count, world coverage and GPU sample completeness. CPU time includes
+synchronous waits. GPU reporting uses bounded storage prepared before the
+sample window and adds zero queries or waits. Full GPU percentiles and
+budget acceptance require complete GPU timings. Setup, preload, unpaced
+window, final GPU wait and PNG writing are reported separately.
 
-Das Geräteziel nach AGENTS ist 1280×720/60, einschließlich p99≤16,67 ms. Andere Profile
-sind deklarierte Vergleiche. Ein funktional erfolgreicher Bericht kann rote Welt-/Zeitbudgets
-enthalten. `--gpu-validation` gehört zum getrennten synthetischen Messmodus.
-Für den JSON-Bericht wird die Headerbibliothek `nlohmann_json` über pkg-config benötigt
-(`nlohmann-json3-dev` unter apt, `nlohmann-json` unter Homebrew).
+The SHA-256 of the effective declaration includes overrides and provider
+configuration. Verify external asset content separately. The report retains
+source and cache costs, device, build and load. For a 720p60 benchmark,
+the p99 budget is 1,000 / 60 ≈ 16.67 ms. A successful invocation can report
+over-budget time or incomplete world coverage. Use `--gpu-validation`
+with the synthetic benchmark. JSON reporting requires the header package
+`nlohmann_json` via pkg-config. Install `nlohmann-json3-dev` with apt or
+`nlohmann-json` with Homebrew.
 
-# Cachewartung
+# Cache maintenance
 
 ```sh
 build/outshine cache trim --assets-mib 8192 --sources-mib 2048
 build/outshine cache trim --assets-mib 8192 --sources-mib 2048 --apply --compact
 ```
 
-Standard ist eine Vorschau. `--apply` entfernt die ausgewählten Inhalte. Null leert den
-gewählten Cache. `--root <Verzeichnis>` wählt einen Cache-Elternordner mit `assets/` und
-`sources/`. Standard sind `assets/` neben dem Outshine-Programm und `sources/` im
-Anwendungsverzeichnis von SDL. Netzwerk und GPU starten nicht.
+The default is a preview. `--apply` removes selected entries. A size of
+zero empties the selected cache. `--root <directory>` selects a parent with
+`assets/` and `sources/`. Defaults are `assets/` next to the executable
+and `sources/` in the SDL application preferences directory. The command
+requires neither a network connection nor GPU initialization.
 
-Das persistente Dateilimit ist getrennt vom einmaligen Trim-Nutzdatenbudget:
+Set the persistent physical limit separately from the one-time trim payload
+budget.
 
 ```sh
 outshine cache limit
 outshine cache limit --assets-mib 32768
 ```
 
-Standard: 32 GiB = 32 × 1024³ Byte gemeinsam für die generierten Assetbanken.
-Der Elternordner einer Bank ist eine eigene Assetroot. Das Limit zählt deren
-Banken und Begleitdateien gemeinsam; ein gemeinsames System-Tempverzeichnis ist
-keine Assetroot. Private Tests verwenden eigene, vollständig bereinigbare Ordner.
-`--root` hat dieselbe Bedeutung wie bei `trim`; für eine Änderung müssen die
-Cachebenutzer geschlossen sein. Dateilängen, zugewiesene Blöcke, WAL/SHM und
-Budgetmetadaten zählen gemeinsam. Quellen und Spielstände gehören nicht zur Assetroot.
-Das Backend hält zusätzlich Platz für Checkpoint/Wartung frei. Bei Quoten-Rückstau
-bleibt die vorbereitete Publikation erhalten; ein Versuch entfernt höchstens ein
-LRU-Paket oder gibt höchstens 256 freie Seiten zurück. Aktive SQLite-Leser behalten
-ihr Snapshot, geladene Produkte ihre Bytes. Dateilinks innerhalb der Root sind unzulässig.
+The default is 32 GiB = 32 × 1024³ bytes for the generated asset banks
+combined. A bank's parent directory is its asset root. The limit counts banks
+and sidecar files within one root. Give tests a dedicated temporary root so
+they can remove it as a unit. `--root` has the same meaning as for `trim`.
+Close cache clients before changing the limit. Account for file lengths,
+allocated blocks, WAL and SHM files and budget metadata. Sources and saves
+have their own storage. Links inside the asset root are disallowed.
 
-`over_budget=1` weist bestehende Übergröße aus; sie ist keine erfüllte Grenze.
-Übergröße wird bei Publikationen und durch einen koaleszierten Wartungsjob des
-dauerhaften Engine-Dienstes schrittweise bereinigt, auch bei reinen Cachetreffern.
-Der vorhandene Workerpool führt höchstens ein Paket beziehungsweise 256 freie Seiten
-pro Schritt aus; Frame-Aufrufe erledigen nur Dispatch und Status. Festgehaltene Leser
-führen zu Aufschub mit späterem Retry. Die Übergangsreserve eines übergroßen Bestands
-endet erst, wenn wieder regulärer Checkpoint-/Wartungsraum frei ist; neue Publikationen
-müssen immer das konfigurierte Limit einhalten. Feste Diagnosewerte melden Phase,
-Fehler, Schritte, Dateibedarf und Limit. Altbanken ohne inkrementelle Freigabe benötigen
-weiterhin explizites `trim --compact` samt Arbeitsraum; Öffnen ersetzt keine laufenden
-Datenbankdateien. Automatische Altbankumstellung und Dauerabnahme bleiben #1920.
+The backend reserves space for checkpointing and maintenance. Quota
+backpressure retains prepared publications. An attempt removes at most one
+LRU package or returns at most 256 free pages. Live SQLite readers retain
+their snapshots and loaded products retain their bytes.
 
-Das Assetbudget gilt gemeinsam für komprimierte Pakete in `assets.sqlite` und
-`prototypes.sqlite`. Verwaiste Pakete werden zuerst entfernt, anschließend die am längsten
-nicht verwendeten. Ein Paket wird mit sämtlichen Mitgliedern, Request-Bindungen und
-R*Tree-Einträgen gelöscht. Fertige Assets bleiben eigenständige Produkte; ein späterer Miss
-nutzt wieder den normalen Generatorpfad. Bereits geladene Leases behalten ihre Bytes.
+`over_budget=1` indicates an oversized existing root. Publications and a
+coalesced persistent engine job reduce it incrementally, including when
+runtime requests hit the cache. The existing worker pool performs at most
+one package or 256 free pages per step. Frames only dispatch work and read
+status. Active readers cause deferred retries. The transition reserve ends
+when there is regular checkpoint and maintenance headroom. Every new
+publication must meet the configured limit. Diagnostics report phase,
+errors, steps, physical bytes and limit.
 
-Quellen werden als erkannte Hash-Dateien samt Abwesenheitsmarkern budgetiert. Unbekannte
-Dateien, Symlinks und fremde Verzeichnisse bleiben erhalten. Auch verwaiste Nutzungsmetadaten
-werden entfernt. Bekannte letzte Nutzungen bestimmen die Reihenfolge; Altbestände sind als
-unbekannt gezählt. Deren Ersatzreihenfolge ist die Paket-Einfügereihenfolge beziehungsweise
-die Schreibzeit einzelner Quelldateien. Daraus werden keine Nutzungszeiten gespeichert.
+Legacy banks without incremental reclaim need explicit `trim --compact`
+and working space. Opening preserves current database files. Automatic
+conversion and long-run acceptance are tracked in #1920.
 
-Budgets zählen Nutzdaten. Die kompakten `CACHE`-Zeilen melden zusätzlich Dateigrößen inklusive
-SQLite-/WAL-/SHM-Kosten. Ohne `--compact` werden SQLite-Seiten intern wiederverwendbar;
-mit dem Flag gibt Kompaktierung sie an das Dateisystem zurück. Neue Assetbanken erlauben
-inkrementelle Freigabe in Schritten von höchstens 256 freien Seiten mit WAL-Checkpoint
-zwischen den Schritten. Explizite Kompaktierung stellt Altbestände einmalig per VACUUM
-auf diesen Speichermodus um und benötigt dafür zusätzlichen freien Arbeitsraum.
-Eine blockierte Kompaktion meldet den bereits erfolgten
-Trim und den Fehler. Vorschauen melden ausgewählte, noch nicht entfernte Einträge.
+`assets.sqlite` and `prototypes.sqlite` share the compressed payload budget.
+Trim removes orphaned packages first, then least recently used packages.
+Each removal includes the members, request bindings and R*Tree entries.
+Prepared assets are independent products and a later miss invokes the
+generator. Loaded leases retain their bytes.
 
-Quellen und Assetpakete speichern künftig Bytezahl, letzte erfolgreiche Nutzung und eine
-bekannte Erstellungszeit. Frühere Einträge ohne diese Angaben bleiben ausdrücklich unbekannt.
-Wiederholte Zugriffe werden im begrenzten Puffer zusammengefasst und zeitlich gedrosselt
-persistiert; das Laden bleibt bei einem Metadatenfehler möglich. Einmalige weltweite Besuche
-können so später gegenüber zuletzt verwendeten Inhalten aus dem Speicherbudget fallen.
+The source budget counts recognized hash files and negative-cache markers.
+It preserves unknown files, symlinks and foreign directories. Orphaned use
+metadata is removed. Known last use controls ordering. Older entries are
+counted as unknown and fall back to package insertion order or source-file
+write time. Those fallback values are not persisted as last use.
 
-Wartung erfolgt zwischen Läufen. Metadaten werden gebündelt geschrieben; ein laufender
-Prozess kann noch ungespeicherte Beobachtungen oder neue Cacheeinträge besitzen. Datenbanken
-bleiben jeweils transaktional konsistent; mehrere Datenbanken und Quelldateien bilden keine
-gemeinsame Transaktion. Teilfehler werden mit dem betroffenen Cache gemeldet.
+Budget settings count payload. Compact `CACHE` records also include physical
+SQLite, WAL and SHM sizes. By default SQLite retains reclaimed pages for
+reuse. `--compact` releases pages to the filesystem. New banks support
+incremental reclamation in steps of at most 256 free pages with WAL
+checkpoints in between. Explicit compaction converts legacy banks to this
+mode with VACUUM and needs free working space. When compaction is blocked,
+the command reports completed trim work and the error. Previews list
+selections for potential removal.
 
-## Metal-Kachelbenchmark
+Source and package metadata records byte count, last successful use and a
+known creation time. Legacy entries without these fields remain unknown.
+Bounded buffers coalesce and rate-limit updates. A metadata error leaves
+assets loadable. This lets one-off visits be evicted before recent content.
+
+Run maintenance between application sessions. A live process can still
+hold unsaved observations or new cache entries. Each database is
+transactionally consistent. Separate databases and source files have
+independent transactions. Partial errors identify the affected cache.
+
+## Metal tile benchmark
 
 ```sh
 build/outshine benchmark --scenario "$scenario" --tile-product "$tile" --frames 30 \
   --image "$image" --output "$report"
 ```
 
-Der Kachelbenchmark nimmt eine geografische Kamera mit absoluter Höhe und eine vorbereitete
-Oberflächenkachel bei 1280×720. `lib/experiments/render/export_surface_tile.py` exportiert
-eine explizite Z/X/Y-Seite aus einer Ground-Region mit eingebetteten Seiten oder einem
-vollständigen Terrain-Pack (`--kind ground-terrain-pack`). Der Export verwendet die gespeicherten Höhen und die Triangulierung des
-Terrain-Meshers. Die Fehlerschranke bezieht sich auf die Triangulierung derselben Höhenzellen.
+The benchmark takes a geodetic camera at an absolute height and a prepared
+surface tile at 1280×720. `lib/experiments/render/export_surface_tile.py`
+exports an explicit Z/X/Y page from a Ground region with embedded pages
+or a complete terrain pack (`--kind ground-terrain-pack`). The exporter
+uses stored elevations and the terrain mesher's triangulation. Its error
+bound refers to the triangulation of those same elevation cells.
 
-Gebäude aus vorbereiteten Quellkacheln werden beim Offline-Bake einer Geländekachel
-je Detailstufe zugeordnet. Die Zuordnung hält vollständige Gebäude zusammen und prüft
-die Gebäudemengen bei jedem vollständigen Ersatz einer Elternkachel. Wo die Daten
-vorliegen, lassen sich Gebäudeschlüssel wiederholen und der Bereich per
-`--extent WEST SOUTH EAST NORTH` begrenzen. Das Werkzeug benötigt Python ab 3.10.
-Passt die Detailgeometrie nicht ins Kachelformat, schreibt das Werkzeug die vollständigen
-Gebäudehüllen dieser Kachel.
+The offline bake assigns buildings from prepared source tiles at each
+detail level. It keeps complete buildings together and checks set coverage
+whenever children fully replace a parent. Repeat building keys where the
+data is available and restrict the area with `--extent WEST SOUTH EAST NORTH`.
+The tool needs Python 3.10 or later. If detailed meshes exceed tile format
+capacity, it writes complete building envelopes for the tile.
 
 ```sh
 cmake --build build --target outshine_experiment_surface_buildings
@@ -208,8 +212,9 @@ python3 -B lib/experiments/render/bake_surface_buildings.py "$asset_cache" \
   --building-key "$building_key" --fine-level "$fine_level"
 ```
 
-Für den SSD-Vergleich importiert der Client gepackte Kacheln und Fernpanoramen unter einer gemeinsamen
-SHA-256-Revision, die Quellen und Generatorversion identifiziert.
+For the SSD comparison, the client imports packed tiles and distant
+panoramas under a shared SHA-256 revision identifying the source and
+generator version.
 
 ```sh
 python3 -B lib/experiments/render/pack_surface_tile.py "$tile" "$packed"
@@ -219,9 +224,10 @@ build/outshine benchmark --scenario "$scenario" --product-store "$database" \
   --product-revision "$revision" --frames 30 --image "$image" --output "$report"
 ```
 
-Für den Materialvergleich übernimmt der experimentelle Bake die Bodenklassen und
-Materialrezepte einer Ground-Region mit eingebetteten Seiten. Pro Rasterpunkt speichert
-er drei Byte lineare Farbe und ein Byte Rauheit. Geometrie und Gebäudefarben bleiben erhalten.
+For the material comparison, the experimental bake uses ground classes
+and material recipes from a Ground region with embedded pages. It stores
+three bytes of linear colour and one byte of roughness per sample and
+preserves geometry and building colours.
 
 ```sh
 cmake --build build --target outshine_experiment_surface_ground
@@ -229,19 +235,21 @@ python3 -B lib/experiments/render/bake_surface_ground.py "$cache" "$region_key" 
   build/outshine_experiment_surface_ground "$output_dir" "$packed"
 ```
 
-Der SSD-Pfad wählt bei einer Tiefen-Cubemap mit Nahgrenze einen Kachelschnitt für den
-Kamerapfad. Die räumliche Suche liefert Startpunkte. Die Hierarchiesuche ergänzt Eltern und
-fehlende Geschwister für eine vollständige Abdeckung. Fehlt eine Kindkachel oder ist sie
-beschädigt, bleibt die übergeordnete Kachel.
-`--stream-products` startet die Messung mit groben Kacheln und taktet die Frames nach der
-Szenariorate. Ein Worker liest und lädt den feineren Schnitt in Metal-Puffer. Der Renderer
-wechselt an einer Framegrenze, sobald die Puffer fertig sind und die gleiche Fläche abdecken.
-`surface_stream` meldet die Vorbereitungszeit, wiederverwendete Puffer und den ersten Frame mit
-dem feineren Schnitt. Ohne die Option liegt der gewählte Schnitt vor dem ersten Frame bereit.
-Panoramen decken die ganze Flugstrecke mit einer Aufnahme oder zwei kompatiblen
-Aufnahmen ab. Für einen direkten Vergleich akzeptiert der Benchmark weiterhin
-`--panorama-product` und `--panorama-next`.
-Der Bericht erfasst angeforderte Bytes, physisch gelesene Paketbytes, dekodierte Bytes
-und GPU-Upload. Ohne Produktparameter misst dieselbe Szene den gewohnten Weltpfad.
-Der Kachelbericht enthält Szene-Hash, Kachelrevision, Start- und Endkamera, Initialisierung,
-Upload und GPU-Zeit pro Frame. Die GPU-Zeit umfasst den Metal-Command-Buffer des Kachelpasses.
+With a depth cubemap and near boundary, the SSD path selects a tile cut
+for the camera path. Spatial queries find entry points. Hierarchy
+traversal adds parents and missing siblings to preserve full coverage.
+Missing or corrupt children retain the parent. `--stream-products` begins
+with coarse tiles and paces frames at the scenario rate. A worker reads and
+uploads a finer cut to Metal buffers. The renderer switches at a frame
+boundary once the finer buffers are ready and cover the same area.
+`surface_stream` records preparation time, buffer reuse and the first
+frame with the finer cut. The default prepares the selected cut before
+the first frame.
+
+One panorama or two compatible panoramas cover the flight. Compare
+directly with `--panorama-product` and `--panorama-next`. The result reports
+requested bytes, physical package reads, decoded bytes and GPU uploads.
+Without product parameters the same scenario uses the standard world
+path. The tile report includes scene hash, tile revision, start and end
+camera, initialization, upload and per-frame GPU time for the Metal
+command buffer that renders the tile pass.

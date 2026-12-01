@@ -1,49 +1,50 @@
-# Native Abhängigkeiten
+# Native dependencies
 
-Keine gebündelten Bibliotheksquellen. Systempakete bleiben hinter nativen Verträgen;
-Installation ist noch keine Integration oder ein Performancebeweis.
+Use system packages behind native interfaces. Verify integration and
+performance on the consuming path.
 
-SDL3, SDL3_image und SDL3_ttf verwenden ihre installierten CMake-Config-Pakete und
-importierten Targets. CMake bestimmt transitive Libraries und Runtimepfade.
-Verfügbare Linkpolicies CMP0156/CMP0179 deduplizieren nach Linkerfähigkeiten und
-erhalten den ersten Archiveintrag. CMake 3.28 bleibt die Untergrenze; diese neueren
-Policies stehen dort noch nicht zur Verfügung.
+SDL3, SDL3_image and SDL3_ttf use installed CMake config packages and
+imported targets. CMake resolves transitive libraries and runtime paths.
+When available, CMP0156 and CMP0179 deduplicate library arguments based on
+linker capabilities and retain the first archive occurrence. CMake 3.28
+remains the minimum and predates those policies.
 
-| Bibliothek | Geprüfter lokaler Stand | Zuständiger WI | Verwendung |
+| Library | Locally checked version | Issue | Use |
 |---|---|---|---|
-| GEOS | 3.15.0 | [#8](https://github.com/Weichwolf/outshine/issues/8) | Polygonoperationen, Triangulation und Dachkonturen über C-API; mindestens 3.12 |
-| OSQP | 1.0.0 | [#760](https://github.com/Weichwolf/outshine/issues/760) | Nativer physischer Wasserfit über C-API, Float64; Solver und vollständige Prüfungen nur beim Asset-Aufbau |
-| HiGHS | 1.15.1 | [#1003](https://github.com/Weichwolf/outshine/issues/1003) | Begrenzter nativer Treppen-/Wegprofilfit über C-API; ursprüngliche Bedingungen werden nachgerechnet, Weltanbindung noch offen |
-| SQLite | 3.54.0 | [#10](https://github.com/Weichwolf/outshine/issues/10) | Nativer Asset-Paketindex mit transaktionalen Metadaten und R*Tree |
-| Zstandard | 1.5.7 | [#10](https://github.com/Weichwolf/outshine/issues/10) | Verlustfreie native Paketkompression; unveränderte Assetidentität und Ladeschranke |
-| OpenSSL libcrypto | 3.5.7 | [#1098](https://github.com/Weichwolf/outshine/issues/1098) | Linux-Einmal-Digests für SHA-256; nur tatsächliche SHA-Verbraucher, Apple verwendet CommonCrypto |
+| GEOS | 3.15.0 | [#8](https://github.com/Weichwolf/outshine/issues/8) | Polygon operations, triangulation and roof contours via the C API. Requires 3.12 or newer. |
+| OSQP | 1.0.0 | [#760](https://github.com/Weichwolf/outshine/issues/760) | Native physical water fit through the Float64 C API. The solver and full checks run during asset creation. |
+| HiGHS | 1.15.1 | [#1003](https://github.com/Weichwolf/outshine/issues/1003) | Bounded stair and path profile fitting via the C API. Rechecks the original constraints. World integration is pending. |
+| SQLite | 3.54.0 | [#10](https://github.com/Weichwolf/outshine/issues/10) | Native asset package index with transactional metadata and R*Tree. |
+| Zstandard | 1.5.7 | [#10](https://github.com/Weichwolf/outshine/issues/10) | Lossless native package compression. Preserves asset identity and load bounds. |
+| OpenSSL libcrypto | 3.5.7 | [#1098](https://github.com/Weichwolf/outshine/issues/1098) | One-shot SHA-256 for Linux callers that need it. Apple uses CommonCrypto. |
 
-Wartung geprüft am 2026-10-20: [GEOS](https://libgeos.org/usage/download/)
-3.15.0 (2026-09),
-[OSQP](https://github.com/osqp/osqp/releases) 1.0.0 (2025-03), letzter geprüfter
-Hauptzweig-Commit 2025-11, [SQLite](https://sqlite.org/changes.html) 3.54.1 (2026-10)
-und [Zstd](https://github.com/facebook/zstd/releases) 1.5.7 (2025-02),
-Hauptzweigänderungen 2026-10. Lokaler Paketstand und Upstream-Stand sind verschieden;
-Commitaktivität allein beweist keine Fehlerfreiheit oder künftige Wartung.
+The 2026-10-20 maintenance review checked local packages against upstream
+activity. GEOS 3.15.0 was dated 2026-09. OSQP 1.0.0 was dated 2025-03 with
+a checked main-branch commit in 2025-11. SQLite 3.54.1 was dated 2026-10.
+Zstd 1.5.7 was dated 2025-02 with main-branch changes in 2026-10.
+[GEOS](https://libgeos.org/usage/download/) ·
+[OSQP](https://github.com/osqp/osqp/releases) ·
+[SQLite](https://sqlite.org/changes.html) ·
+[Zstd](https://github.com/facebook/zstd/releases)
 
-## Weitere tatsächlich genutzte Bibliotheken
+## Other dependencies in use
 
-| Bibliothek | Nutzung und Entscheidung |
+| Library | Use |
 |---|---|
-| SDL3 | Fenster, Eingabe, Audio und Plattformdienste; bleibt. Native Metal-/Vulkan-Ausführung ersetzt SDL3_GPU. |
-| SDL3_image / SDL3_ttf | Bildcodecs / Schrift; bestehende Funktionen erhalten, Bildpfade erst nach Nutzerinventur zusammenführen. |
-| libcurl | HTTP/TLS und Transfers; bleibt, kein eigener Netzwerk-/Zertifikatsstack. |
-| zlib | PNG und bestehende Cachepfade; bleibt für diese Formate. |
-| libtiff / libwebp | Copernicus-Raster / Terrarium-Höhen; Quellformatdecoder, kein eigener Codec-Eigenbau. |
-| SPIRV-Cross | Native Shaderübersetzung/Reflexion; bleibt. glslang ist ein Buildwerkzeug. |
-| Vulkan-Header / Loader | Linux-Backend; Header müssen `VK_KHR_internally_synchronized_queues` enthalten (geprüft mit 1.4.363). Runtimefähigkeiten werden unabhängig am Gerät geprüft. |
-| QuickJS-NG | JavaScript-Semantik und VM statt eigenem Parser/Interpreter; MIT, keine transitiven Laufzeitpakete. Speicher, Stack und kooperative Ausführung begrenzt; kein JS-Datei-/Netzwerkmodul eingebunden. |
-| nlohmann/json | Native Benchmarkberichte; vorhandene Systembibliothek weiterverwenden. JSON-Eingaben verwenden derzeit den eigenen Parser unter `src/base/format/`; dessen Ablösung braucht die Vertragsprüfung aus #1320. |
+| SDL3 | Windowing, input, audio and platform services. Rendering uses native Metal and Vulkan. |
+| SDL3_image / SDL3_ttf | Image codecs and fonts. Inventory actual image consumers before combining paths. |
+| libcurl | HTTP, TLS and transfers. |
+| zlib | PNG and existing cache formats. |
+| libtiff / libwebp | Copernicus raster and Terrarium elevation decoding. |
+| SPIRV-Cross | Native shader translation and reflection. glslang is a build tool. |
+| Vulkan headers / loader | Linux backend. The headers must contain `VK_KHR_internally_synchronized_queues`, checked with 1.4.363. Check runtime support independently on the device. |
+| QuickJS-NG | JavaScript semantics and VM. MIT. Limits memory, stack and cooperative execution. Has zero transitive runtime packages. The host provides only its declared JS capabilities. |
+| nlohmann/json | Native benchmark reports. Scenario inputs currently use the parser in `src/base/format/`. Replacement requires the contract checks in #1320. |
 
-Die Installation oben betrifft die numerischen/Assetpakete, nicht das gesamte Toolchain-
-Setup. Plattform-SDK, SDL/Codecs/Shaderwerkzeuge stehen in den Buildprofilen und
-`src/app/README.md`. Metal und Vulkan verwenden die nativen Backendverträge;
-SDL3_shadercross ist keine Produkt- oder Buildabhängigkeit.
+The install commands below cover the numerical and asset packages. See the
+build profiles and [application notes](../src/app/README.md) for platform
+SDKs, SDL, codecs and shader tools. Metal and Vulkan use their native
+backend interfaces.
 
 ## Installation
 
@@ -51,109 +52,111 @@ SDL3_shadercross ist keine Produkt- oder Buildabhängigkeit.
 brew install ccache geos osqp highs sqlite zstd quickjs-ng nlohmann-json
 ```
 
-Debian/Ubuntu, abhängig von der Distributionsversion:
+Debian or Ubuntu, subject to release package availability.
 
 ```sh
 sudo apt install ccache libgeos-dev libsqlite3-dev libzstd-dev libssl-dev nlohmann-json3-dev
 ```
 
-Linux verwendet für Einmal-SHA-256 die Systembibliothek libcrypto; `libssl-dev`
-liefert Header und `libcrypto.pc`. `pkg-config --modversion libcrypto` prüft den Stand.
-Prefix-/Append-Zustände und Cacheformate bleiben erhalten; isolierte native Render-/
-Stage-Profile benötigen libcrypto nicht. Apple bleibt bei CommonCrypto ohne OpenSSL-Paket.
+Linux uses system libcrypto for one-shot SHA-256. `libssl-dev` supplies the
+headers and `libcrypto.pc`. Check with `pkg-config --modversion libcrypto`.
+Prefix and append states and cache formats are preserved. Isolated render
+and stage profiles omit libcrypto. On Apple use CommonCrypto.
 
-Linux prüft beim CMake-Konfigurieren die Vulkan-Featurestruktur und Queueflags für
-die Ein-Queue-Präsentation der Iris Xe. Header 1.4.309 enthalten diesen Vertrag
-nicht; ein erfolgreicher Offscreen-Build ersetzt die benötigte Fensterfähigkeit
-nicht. CMake weist ungeeignete Header vor dem Produktbau mit einer Fehlermeldung
-zurück. Die Prüfung wird auch nach einem SDK-Wechsel erneut ausgeführt;
-Änderungen der gewählten Headerdatei lösen beim Ninja-Build die Konfiguration neu aus.
-Ein separates Header-SDK lässt sich mit `-DVulkan_INCLUDE_DIR=<SDK>/include`
-wählen; bei diesem Pfad liegt `vulkan/vulkan_core.h`. Loader und Treiber werden
-weiter separat gefunden, keine Fremdheader werden im Repository gebündelt.
-Die geprüfte Kombination ist Header 1.4.363, Loader 1.4.309 und Mesa 26.1.6.
-Der Treiber muss die benötigte Erweiterung und ihr Feature tatsächlich anbieten;
-fehlende Runtimefähigkeit bleibt ein erklärter Unsupported-Fehler. Apple/Metal
-benötigt diesen Vulkan-Vertrag nicht. Entscheidung und Gegenproben: [#1346](https://github.com/Weichwolf/outshine/issues/1346).
+On Linux, CMake checks the Vulkan feature structure and queue flags for
+Iris Xe single-queue presentation. Header 1.4.309 lacks the required API.
+Check windowed presentation separately from an offscreen build. CMake
+rejects incompatible headers before compiling the product. Switching SDKs
+or editing the chosen header triggers a new check with Ninja. Set
+`-DVulkan_INCLUDE_DIR=<SDK>/include` to a directory containing
+`vulkan/vulkan_core.h`. Discover the loader and driver separately. The
+checked combination uses headers 1.4.363, loader 1.4.309 and Mesa 26.1.6.
+The driver must advertise and enable the required feature or the backend
+reports unsupported. This check applies to Vulkan.
+[Decision and counterexamples #1346](https://github.com/Weichwolf/outshine/issues/1346)
 
-Scripting benötigt QuickJS-NG (geprüft mit 0.18.0) mit `qjsConfig.cmake` und dem
-importierten CMake-Target `qjs`. Paketverfügbarkeit unter Linux distributionsabhängig;
-Systempräfix bei Bedarf mit `CMAKE_PREFIX_PATH` angeben. Bellards QuickJS ist kein
-stillschweigender ABI-Ersatz. Nur Scripting bindet die Bibliothek direkt ein.
+Scripting uses QuickJS-NG, checked with 0.18.0, with `qjsConfig.cmake`
+and the imported target `qjs`. Package availability depends on the Linux
+distribution. Use `CMAKE_PREFIX_PATH` for a separate prefix. Require the
+QuickJS-NG ABI when selecting the library. Scripting is its only direct
+consumer.
 
-GEOS benötigt mindestens 3.12 (`GEOSOrientPolygons`); die Paketversion mit
-`pkg-config --modversion geos` prüfen. GEOS, SQLite und Zstandard liefern pkg-config-Metadaten.
-Der Wasser-Höhenfit benötigt OSQP 1.x mit Float64. Ohne OSQP-pkg-config-Metadaten
-werden die üblichen Systempräfixe geprüft; einen eigenen Installationspräfix setzt
-`OSQP_PREFIX`. Die Verfügbarkeit eines OSQP-Entwicklungspakets hängt von der Distribution ab.
-HiGHS benötigt Systembibliothek und `highs.pc`; `pkg-config --modversion highs` prüft den Stand.
-Die Verfügbarkeit eines HiGHS-Entwicklungspakets hängt ebenfalls von der Distribution ab.
-Der Profilfit verwendet einen Thread und begrenzte Dualsimplex-Iterationen/Laufzeit;
-Abbruch und Originalmatrixprüfung bleiben im nativen Besitzer. Die vorhandene
-OSQP-Variante wurde am identischen lokalen LP geprüft und erreichte das Laufzeitlimit
-mit verletzten Bedingungen; andere Skalierungen wurden damit nicht ausgeschlossen.
+GEOS requires 3.12 for `GEOSOrientPolygons`. Check with
+`pkg-config --modversion geos`. GEOS, SQLite and Zstandard supply pkg-config
+metadata. The water elevation fit requires OSQP 1.x with Float64. If
+pkg-config metadata is absent, the build checks common system prefixes.
+Set `OSQP_PREFIX` for a separate install. HiGHS requires its system library
+and `highs.pc`. Check with `pkg-config --modversion highs`. OSQP and HiGHS
+development packages depend on distribution availability.
+Profile fitting uses one thread and bounded dual-simplex iterations and
+time. The native owner handles cancellation and rechecks the original
+matrix. In the same local LP, the OSQP alternative reached the time limit
+with violated constraints. Other scalings remain open for experimentation.
 
-Meshoptimizer ist keine Produktabhängigkeit. Einzelne optionale Forschungsvergleiche
-nutzen eine separat installierte Bibliothek; Aufrufe und historische Versionen stehen
-bei den Experimenten. Outshine pflegt dafür kein eigenes Paketrezept.
+Meshoptimizer is used by optional research comparisons with a separately
+installed library. Their invocation and historical versions are recorded
+with the experiments.
 
-## Reduktion und gemeinsame Mathematik
+## Reduction and shared mathematics
 
-Entscheidung und Umsetzung: [#954](https://github.com/Weichwolf/outshine/issues/954).
-simdjson, pugixml und Bullet sind ungenutzt und keine Installationsanforderungen.
-JSON/XML und die vorhandene Physik bleiben erhalten. Forschungspakete sind keine
-nativen Produktabhängigkeiten; installierte Systempakete werden nicht pauschal entfernt.
+[#954](https://github.com/Weichwolf/outshine/issues/954) records the decision.
+The unused simdjson, pugixml and Bullet were removed from installation
+requirements. JSON, XML and the current physics remain available. Keep
+research packages separate from native product requirements.
 
-Eigen ist durch den gemeinsamen CSC-Baustein `src/base/math/SparseMatrix.h` ersetzt:
-sortierte Tripel/zusammengefasste Duplikate, obere Dreiecksmatrix und gewöhnliche/
-transponierte Matrix-Vektor-Produkte. OSQP erhält die eigenen Arrays ohne Matrixkopie.
-GeographicLib ist durch `src/base/geo/Geocentric.h` ersetzt. Wasser, Gelände und Kamera
-nutzen dieselbe Vorwärts-/Rücktransformation und dieselben abgeleiteten WGS84-Konstanten.
-Die Inverse löst die Ellipsoidnormalenbedingung mit begrenztem Newton-Verfahren;
-Höhe folgt aus der Normalprojektion statt einer polnahen Division durch cos(Breite).
-Nichtendliche, zentral mehrdeutige oder nicht konvergierte Eingaben werden abgelehnt.
-Der Anwendungsbereich ist Erdoberfläche/Untergrund bis Orbit, keine inverse Vermessung
-des Erdkerns. Alte geodätische Referenzkorpora bleiben Testdaten, keine Runtime-Library.
+The shared CSC component at `src/base/math/SparseMatrix.h` replaces Eigen.
+It handles sorted triplets, merged duplicates, upper triangles and ordinary
+and transposed matrix-vector products. OSQP consumes those arrays directly.
+`src/base/geo/Geocentric.h` replaces GeographicLib. Water, terrain and the
+camera use the same forward and inverse transforms and derived WGS84
+constants. The inverse solves the ellipsoid normal condition with bounded
+Newton iteration and derives heights by normal projection. Reject
+non-finite, centrally ambiguous or unconverged inputs. The supported range
+covers the Earth surface, subsurface and orbit. Historical geodesic corpora
+remain in tests.
 
-SFCGAL ist durch den begrenzten nativen Konturpfad ersetzt (#955). Rechtecke bleiben
-analytisch; konkave Grundrisse und Höfe verwenden gerichtete Konturereignisse,
-quelleneigene überstrichene Facetten und gemeinsame Firstknoten. GEOS übernimmt
-Polygonoperationen. Originaltraufen, Ebenen, Deckung, Kapazität und Deadline werden
-weiter geprüft. Die Dachimplementierung benötigt weder SFCGAL noch dessen
-transitive CGAL-/Boost-/GMP-/MPFR-/Eigen-Abhängigkeiten. Historische Python-
-Vergleiche behalten ihre Herkunft, sind keine Produktabhängigkeiten.
-Ein gemeinsamer Geometriekern wächst nur mit konkreten weiteren Verbrauchern;
-GPU-Eignung fester Rezepte und verzweigte CPU-Topologie bleiben getrennte Fragen.
-GEOS bleibt für robuste Polygonoperationen, OSQP für den beschränkten Wasser-QP.
-Der frühere ArtifactStore samt LZ4-Container und optionalem Taskpfad ist ohne
-Produktkonsumenten entfernt (#1032). Aktive Gebäudeprodukte verwenden AssetCache
-mit SQLite/Zstd; ihre Formate und gespeicherten Pakete bleiben unverändert.
-JSON vereinheitlichen, soweit die tatsächlichen Eingabeverträge erhalten bleiben:
-doppelte Schlüssel erkennen, Quelltextausschnitte/Schlüsselreihenfolge erhalten,
-Zahlengrenzen und maximale Verschachtelung prüfen, Fehler ohne Exceptions liefern.
-Ein DOM-Austausch allein belegt das nicht; bestehende atomare Fälle und echte
-Szenario-/Rezeptverbraucher gegenprüfen (#1320). Weitere Reduktionskandidaten: Bildcodecs.
-Bestehende Formate und Inhalte dürfen bei einer Reduktion nicht unlesbar werden.
+[#955](https://github.com/Weichwolf/outshine/issues/955) replaced SFCGAL with
+the bounded native contour path. Rectangles use analytical solutions.
+Concave footprints and courtyards use directed contour events, source-owned
+swept facets and shared ridge nodes. GEOS handles polygons. Keep checking
+original eaves, planes, coverage, capacity and deadlines. The roof path
+has dropped SFCGAL and its transitive CGAL, Boost, GMP, MPFR and Eigen
+dependencies. Historical Python comparisons retain their provenance.
+Expand the common geometry kernel when another consumer needs it.
+Assess fixed GPU recipes and branched CPU topology independently.
 
-Python-Experimente prüfen native Umsetzungen. Shapely/GEOS und Python-OSQP/native OSQP
-teilen jedoch Kerne; analytische Fälle und unabhängige Invarianten ergänzen den Vergleich.
+GEOS handles robust polygon operations and OSQP handles the constrained
+water QP. [#1032](https://github.com/Weichwolf/outshine/issues/1032) removed
+the unused ArtifactStore, LZ4 container and optional task path. Current
+building products use AssetCache over SQLite and Zstandard with the same
+formats and packages.
 
-## SQLite oder DuckDB
+Consolidate JSON where the input contracts can be retained. Detect duplicate
+keys, preserve source slices and key order, check numeric bounds and
+maximum nesting, and report errors without exceptions. Check atomic cases
+and real scenario and recipe consumers under #1320. Image codecs remain
+candidates if existing formats and data stay readable.
 
-SQLite bleibt der transaktionale Assetindex mit gezielten Schlüssel-/Raumabfragen und
-versionierten, bereits Zstd-komprimierten Nutzdatenpaketen. DuckDBs Spaltenkompression
-bietet für dieses Layout keinen belegten Zusatzgewinn; größere Einsparungen würden
-einen anderen Datenzuschnitt voraussetzen. Dateigröße, RAM und Decode-Arbeit getrennt
-messen. DuckDB ist ein möglicher optionaler Analysehelfer, keine zweite Runtime-Datenbank.
-Grundlagen: [DuckDB-Speicherformat](https://duckdb.org/docs/current/internals/storage),
-[DuckDB-Ausführung](https://duckdb.org/docs/current/guides/performance/how_to_tune_workloads),
-[SQLite R*Tree](https://sqlite.org/rtree.html).
+Compare native code with Python experiments. Because Shapely shares GEOS
+and both OSQP interfaces share the solver, add analytical cases and
+independent invariants.
 
-Der integrierte native Assetcache benötigt SQLite und Zstandard auch im Runtime-Link. Statische
-Nutzer von `liboutshine.a` binden zusätzlich `pkg-config --libs sqlite3 libzstd` ein.
-Die Polygon- und Dachverfahren benötigen beim statischen Link `pkg-config --libs geos`.
+## SQLite and DuckDB
 
-Native Builds benötigen `ccache`. Der Compiler-Cache liegt standardmäßig unter
-`${TMPDIR:-/tmp}/outshine-compiler-cache`, auf 1 GiB begrenzt; bestehende
-`CCACHE_DIR`/`CCACHE_MAXSIZE`-Vorgaben gehen vor. Er enthält ausschließlich
-wiederherstellbare Compilerprodukte, keine Weltquellen oder Game-Assets.
+SQLite provides transactional indexing and targeted key and spatial queries
+over versioned, Zstandard-compressed payloads. The layout has no measured
+additional savings from DuckDB column compression. Larger savings would
+need a different layout. Measure file size, RAM and decode work separately.
+DuckDB remains an optional analysis candidate.
+[DuckDB storage](https://duckdb.org/docs/current/internals/storage) ·
+[DuckDB execution](https://duckdb.org/docs/current/guides/performance/how_to_tune_workloads) ·
+[SQLite R*Tree](https://sqlite.org/rtree.html)
+
+The native asset cache links SQLite and Zstandard at runtime. Static
+`liboutshine.a` consumers add `pkg-config --libs sqlite3 libzstd`. Polygon
+and roof methods also require `pkg-config --libs geos`.
+
+Native builds use `ccache`. The default compiler cache lives under
+`${TMPDIR:-/tmp}/outshine-compiler-cache` and is limited to 1 GiB.
+Existing `CCACHE_DIR` and `CCACHE_MAXSIZE` settings take precedence.
+The cache contains disposable compiler products.

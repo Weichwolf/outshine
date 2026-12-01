@@ -1,75 +1,74 @@
-# OSM-Lieferumfang und Rezeptplan
+# OSM coverage and recipe plan
 
-Der aktuelle [Rezeptplan #2210](https://github.com/Weichwolf/outshine/issues/2210)
-enthält Reihenfolge, Abhängigkeiten und Abnahme. [#2211](https://github.com/Weichwolf/outshine/issues/2211)
-ordnet gelieferte Layer, Klassen und Attribute den Rezepten und Metadaten zu.
-Der [fixierte Infrastrukturkorpus](../../../../lib/tests/fixtures/infrastructure/README.md)
-erfasst 16 Layer aus 474 Vektorkacheln.
+The [recipe plan #2210](https://github.com/Weichwolf/outshine/issues/2210)
+defines order, dependencies and acceptance. [#2211](https://github.com/Weichwolf/outshine/issues/2211)
+maps delivered layers, classes and attributes to recipes and metadata.
+The [pinned infrastructure corpus](../../../../lib/tests/fixtures/infrastructure/README.md)
+covers 16 layers across 474 vector tiles.
 
-## Stichprobe vom Oktober
+## October sample
 
-Stand: 2026-10-09. Anbieter: OpenFreeMap. Runtime bleibt auf
-`20260927_080001_pt`; Inventur nutzt denselben Endpunkt. Aktuelles
-[TileJSON](https://tiles.openfreemap.org/planet) nennt `20261004_113936_pt`.
-Das aktualisiert weder Runtime noch bestehende Caches automatisch.
+Date 2026-10-09. Provider OpenFreeMap. The runtime and this inventory
+use `20260927_080001_pt`. The current
+[TileJSON](https://tiles.openfreemap.org/planet) listed `20261004_113936_pt`
+at the time. Changing the published snapshot leaves runtime and cache pins intact.
 
-## Befund und Grenzen
+## Findings and limits
 
-32 gezielte Standorte, je eine Kachel auf z10/z12 und 3×3 auf z14:
-32 × (1 + 1 + 9) = 352 Kacheln. 352 erfolgreiche HTTP-Antworten, null Fehler.
-69.298.575 Payload-Bytes / 1.048.576 = 66,09 MiB. Vier parallele Transfers.
-Städte, Altstädte, Häfen, Kraftwerke, Wind-/Solarparks, Flughäfen und Alpen;
-Europa, Asien, Afrika, Nord-/Südamerika und Ozeanien. Kein Beweis globaler Vollständigkeit.
+The sample contains 32 targeted locations with one tile each at z10 and z12
+and a 3×3 area at z14. 32 × (1 + 1 + 9) = 352 tiles, all served successfully.
+69,298,575 payload bytes / 1,048,576 = 66.09 MiB. Four concurrent transfers.
+Sites cover cities, old towns, ports, power plants, wind and solar farms,
+airports and the Alps across Europe, Asia, Africa, North and South America,
+and Oceania. The findings describe this sample.
 
-[Messdaten samt Koordinaten, URLs und Hashes](openfreemap-inventory-20261009.json),
-[alle beobachteten Klassen und Schlüssel](openfreemap-classes-20261009.md),
-[geliefertes TileJSON](openfreemap-tilejson-20261009.json).
-Featurezahlen enthalten Zoom- und Kachelpuffer-Duplikate, sind keine Objektzahlen.
-Die Standortnamen benennen Untersuchungsgebiete, keine bewiesenen Einzelobjekte.
+[Measurements with coordinates, URLs and hashes](openfreemap-inventory-20261009.json) ·
+[Observed classes and keys](openfreemap-classes-20261009.md) ·
+[Delivered TileJSON](openfreemap-tilejson-20261009.json)
 
-**Gebäude liefern ausschließlich `render_height`, `render_min_height`, `colour`, `hide_3d`.**
-Die Stichprobe bestätigt das veröffentlichte Feldschema. Nutzung, Dachform, Material,
-Baujahr, Geschosse und Schornstein-/Kühlturmklasse fehlen. Der
-[OpenMapTiles-Gebäudelayer](https://github.com/openmaptiles/openmaptiles/blob/master/layers/building/building.yaml)
-importiert OSM-Gebäude intern, exportiert aber nur diese vier Eigenschaften.
-Mehr OSM-Tags beim Import bedeutet deshalb keine vollständigen Tags im gelieferten MVT.
+Feature counts include zoom and tile-buffer duplicates. Location names
+identify areas sampled. Identifying individual objects needs further evidence.
 
-POI: 137 Klassen und 476 Unterklassen beobachtet, überwiegend Einrichtungen/Nutzungen.
-Kein beobachteter Eintrag bezeichnet Schornstein, Kühlturm, Windgenerator oder Solarpark;
-ihre Quellschlüssel fehlen auch im veröffentlichten TileJSON. Diese speziellen Klassen fehlen in der Stichprobe.
-Generische Industrieflächen beweisen keine bestimmte Anlage. Nicht beobachtet heißt
-bei anderen Klassen nicht weltweit ausgeschlossen. Upstream-Schemata sind Referenzen;
-das tatsächliche Anbieter-TileJSON und Payload entscheiden.
+**The building layer delivers four keys: `render_height`, `render_min_height`,
+`colour` and `hide_3d`.** The sample matches the published schema.
+Use, roof form, material, construction year, storeys and chimney and cooling
+tower classifications are absent from those payloads. The
+[OpenMapTiles building layer](https://github.com/openmaptiles/openmaptiles/blob/master/layers/building/building.yaml)
+ingests more OSM data internally and exports these four properties.
 
-**Innenkorridore in Chicago Union Station.** Eine OpenFreeMap-ID bezeichnet hier
-70 kanonische Fragmente ohne Geschoss. Im Vergleich mit dem Original-OSM
-liegen für 50 Fragmente räumliche Kandidaten vor, verteilt auf 50 Ways. Diese
-enthalten unterschiedliche Geschosse, Treppenkontakte und offene Angaben.
-Der Outshine-Graph behandelt `corridor` als Innenroute und hält Fragmente ohne
-Geschoss vom Routing und der Geländeprojektion fern. Für den Ausbau der
-Stationsgeometrie dient die [fixierte Stichprobe](../../../../lib/tests/fixtures/infrastructure/chicago-union-levels.json)
-mit originalen Knotenverbindungen und Way-Versionen.
+POIs include 137 classes and 476 subclasses, mostly facilities and uses.
+Chimneys, cooling towers, wind turbines and solar farms were absent as
+explicit POI classes in the sample. Their source keys are also absent from
+the published TileJSON. Treat generic industrial areas as context and
+qualify coverage against the actual provider TileJSON and payload.
 
-## Rezeptwahl
+**Indoor corridors at Chicago Union Station.** One OpenFreeMap ID groups
+70 canonical fragments with no floor labels. The original OSM records
+provide spatial candidates for 50 fragments across 50 ways, including
+multiple levels, stair contacts and open questions. The Outshine graph
+treats `corridor` as an indoor route and excludes fragments without levels
+from routing and ground projection. The
+[pinned station sample](../../../../lib/tests/fixtures/infrastructure/chicago-union-levels.json)
+includes original node connections and way revisions.
 
-Gemeinsame Primitive und Parameterrezepte statt eines Generators je Tagwert. Grenzen,
-Ortsnamen und mehrsprachige Namen bleiben Metadaten; nicht jedes Attribut erzeugt Geometrie.
-Nutzung ist keine Bauform: Ein Restaurant-POI kann nur ein Geschoss eines Gebäudes belegen.
-POI-Zuordnung braucht räumliche und fachliche Eindeutigkeit; kein pauschales Nearest-Neighbor.
-Fehlende Sonderklassendaten lassen sich durch einen besseren Shader nicht wiederherstellen.
-Der vorhandene Lieferumfang ist unmittelbar nutzbar. Fehlende Klassen dürfen aus Form, Höhe,
-Lage und Umfeld heuristisch ergänzt werden; Rendervergleiche verbessern allgemeine Regeln.
-Herkunft und Unsicherheit bleiben prüfbar. Evidenz und Lücken erfasst
-[#2211](https://github.com/Weichwolf/outshine/issues/2211).
+## Recipe selection
 
-## Optische Abnahme
+Share primitives and parameterized recipes. Boundaries, place names and
+multilingual labels remain metadata. Handle use and construction form
+independently. A restaurant POI might occupy one floor. Qualify POI
+association by space and function. Missing specialist classes require
+source evidence or inferences based on shape, height, location and
+context. Use render comparisons to refine the general rules. Record
+provenance, uncertainty and gaps in [#2211](https://github.com/Weichwolf/outshine/issues/2211).
 
-Wähle kleine Ausschnitte mit tatsächlich gelieferten Merkmalen. Prüfe die Bildwirkung
-runder und konkaver Formen, von Gebäudeteilen, Höhenintervallen und Übergängen.
-Dokumentiere Herkunft, sichtbare Abdeckung und plausible Ergänzungen. Größere Szenen
-zeigen Zusammenspiel, Bewegung und Ressourcenbedarf.
-Diese Inventur enthält keine neuen gerenderten Sonderbau-Abnahmen.
+## Visual acceptance
 
-Schema-Snapshots in diesem Ordner sind Forschungsreferenzen aus
-`https://raw.githubusercontent.com/openmaptiles/openmaptiles/master/layers/<layer>/<layer>.yaml`,
-abgerufen am 2026-10-09; keine eingebundene Bibliothek oder Laufzeitabhängigkeit.
+Choose small crops with delivered features. Inspect round and concave
+shapes, building parts, height intervals and transitions. Record
+provenance, visible coverage and plausible additions. Use larger scenes
+to assess composition, movement and resource use. The inventory is
+input evidence for later specialist structure renders.
+
+The schema snapshots in this directory are research references fetched
+from `https://raw.githubusercontent.com/openmaptiles/openmaptiles/master/layers/<layer>/<layer>.yaml`
+on 2026-10-09.

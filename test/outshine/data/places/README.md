@@ -1,18 +1,19 @@
-# Native Places und Szenariovergleiche
+# Native Places and scenario comparisons
 
-Orte, Kameras und Inhalte richten sich nach der Bildfrage. Wald, Parkrand und
-Stadtgrün profitieren von Ansichten mit Vegetation. Diagnoseansichten machen
-Gelände-, Gebäude- und Verkehrskontakte sichtbar. Für Phase 1 stehen die
-[Python-/Blender-Ansichten](../../../../lib/tests/fixtures/vienna/) zur Verfügung.
-`references.json` erhält Webcam-Herkunft und Archivvergleiche, auch für archivierte Orte.
-Datierte Webcam-Aufnahmen sind die erste Bildreferenz. Vergleiche wiederholte Ansichten
-über Tageszeiten, Wetter und Jahreszeiten und gleiche die Kamera vor einem Geometrievergleich ab.
-Referenzen bleiben unter build/shots/reference/webcams/, aktuelle Kontrollbilder lokal
-unter build/shots/places/. In doc/ und README werden vorerst keine Bilder veröffentlicht.
+Choose locations, cameras and content for the visual question. Use vegetation
+for forest, park edges and urban green space. Diagnostic views expose terrain,
+building and transport contacts. Phase 1 uses the
+[Python and Blender views](../../../../lib/tests/fixtures/vienna/).
+`references.json` preserves webcam sources and archive comparisons, including
+archived locations. Use dated webcam captures as the primary visual references.
+Compare repeated views across time of day, weather and season. Align the camera
+before comparing geometry. Keep references in `build/shots/reference/webcams/`
+and current local review images in `build/shots/places/`. Publishing to the
+README or `doc/` requires a separate request.
 
-Jede .scenario-Datei ist ein normales Outshine-Szenario. Der Dateistamm ist der
-Testname; Outshine selbst kennt keinen Katalog. Der Testtreiber verlangt eine
-geodätische Kamera, feste Uhr und positive Rendergröße.
+Each `.scenario` file is an ordinary Outshine scenario. The external driver
+uses its filename stem as the test name. It requires a geodetic camera,
+fixed time and positive render size.
 
 ```sh
 make shots PLACE=Wien
@@ -21,27 +22,30 @@ make bench BENCH_PROFILE=a18 BENCH_ARGS=Wien
 python3 -B test/scripts/places.py --catalog test/outshine/data/places Wien Tokyo
 ```
 
-`shots` und der direkte Treiber sind standardmäßig offline; `prepare-place` lädt
-fehlende Quellen online, baut fehlende Assets und nimmt anschließend die Szene auf.
-`PLACES_CATALOG` wählt einen anderen Katalog, `OUTSHINE_CACHE_DIR` den Quellcache.
-`SHOTS_ARGS` übergibt zusätzliche Treiberparameter, etwa `--check-budget`.
-`make bench` misst Stillstand, Drehung, Gehen und Flug offline mit drei Wiederholungen.
-Eine vollständige Drehung aktualisiert das Place-Bild. Ohne Ortsfilter nimmt der
-Benchmark den gesamten Katalog. `BENCH_ARGS` wählt Orte oder Treiberparameter.
-Mit `--online` darf der Vorlauf fehlende Quellen laden. Die drei gemessenen Läufe
-bleiben offline. Der Ergebnisbericht enthält den Vorlauf separat.
-Pro Ort bleibt das neueste erfolgreiche Hash-PNG unter build/shots/places erhalten.
-Private Berichte/Logdateien liegen im System-Tempverzeichnis. CPU/GPU-p99 und
-Vollständigkeit stehen im unveränderten nativen Benchmarkbericht; eine erfolgreiche
-Aufnahme allein bestätigt das Framebudget nicht.
+`shots` and the direct driver run offline by default. `prepare-place`
+downloads missing source data, builds missing assets and captures the scene.
+`PLACES_CATALOG` selects a catalog. `OUTSHINE_CACHE_DIR` selects the source
+cache. `SHOTS_ARGS` passes driver options such as `--check-budget`.
 
-WI [#5](https://github.com/Weichwolf/outshine/issues/5) beschreibt Bildaufgaben, Auswahl und Kamerakalibrierung. Bestehende
-Höhen/Pitch/FOV sind teilweise Schätzungen, keine bestätigte Fotoausrichtung. Flensburg
-verwendet veröffentlichte Position/Bearing/Höhe und aus 57 Grad horizontalem Sektor bei
-16:9 abgeleiteten vertikalen FOV; Pitch und Höhendatum sind noch offen. Wetter und Zeit
-müssen für quantitative Vergleiche zusammenpassen; Archivbilder sind keine Wetterquelle.
+`make bench` measures still views, rotation, walking and flight offline with
+three repetitions. A complete rotation updates the Place image. Without a
+location filter the benchmark covers the catalog. `BENCH_ARGS` selects
+locations or driver options. `--online` allows the preparation run to fetch
+missing sources. The three measured runs stay offline. The report records
+preparation separately.
 
-Weitere Szenarien stehen über `--catalog test/outshine/data/diagnostic-places` zur
-Verfügung. Beurteile Bildqualität, Vollständigkeit, Aufbau und Framezeit auf dem
-A18 Pro im gewählten Vergleichsprofil. Quelldownload und Cacheaufbau separat
-erfassen.
+Keep the latest successful hashed PNG per location in `build/shots/places/`.
+Keep private reports and logs in the system temporary directory. Use the
+native benchmark report for CPU and GPU p99, completeness and frame-budget
+acceptance.
+
+[#5](https://github.com/Weichwolf/outshine/issues/5) covers visual questions,
+location selection and camera calibration. Some heights, pitches and fields
+of view are estimates. Flensburg uses the published position, bearing and
+height. Its vertical field of view comes from a 57-degree horizontal sector
+at 16:9. Pitch and vertical datum are unresolved. Match weather and time for
+quantitative comparison. Obtain weather observations separately from images.
+
+Select additional scenarios with `--catalog test/outshine/data/diagnostic-places`.
+Check appearance, completeness, setup and frame time on the A18 Pro in the
+chosen comparison profile. Measure source downloads and cache setup separately.
