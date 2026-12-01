@@ -708,6 +708,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [PDF](vegetation/botany/2021-milodowski-borneo-canopy-structure.pdf) ·
   [Publikation](https://doi.org/10.1111/1365-2664.13895)
 
+- **Flache Seitenwurzeln an ausgewachsenen Laubbäumen**. Devine und
+  Harrington haben Wurzelsysteme der Oregon-Weiß-Eiche in
+  Schmelzwassersedimenten freigelegt und vermessen. Die beobachteten
+  Seitenwurzeln und ihre ungleichmäßige Ausrichtung stützen die Form
+  der prozeduralen Wurzeln am Stammfuß. Die sichtbare Freilegung und
+  die Verhältnisse in anderen Waldtypen bleiben lokale Annahmen.
+  [PDF](vegetation/botany/2005-devine-harrington-oregon-white-oak-roots.pdf) ·
+  [US Forest Service](https://research.fs.usda.gov/treesearch/27162)
+
 - **Atlantische Mangroven am Gezeitenrand**. Die Habitatbeschreibung für
   Tampa Bay belegt den Gradient vom wasserwärts gelegenen Rotmangrovensaum
   zur höher stehenden Schwarzmangrove. Die Quellen unterscheiden seitliche

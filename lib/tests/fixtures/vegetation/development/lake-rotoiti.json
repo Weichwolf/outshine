@@ -33,6 +33,17 @@
       "support": "unpaved path"
     },
     {
+      "id": "Rotoiti-Forest-Roots",
+      "latitude": -41.806822888,
+      "longitude": 172.847897846,
+      "heading_deg": 102,
+      "pitch_deg": -23,
+      "vertical_fov_deg": 47,
+      "utc": "2010-05-19T00:15:00Z",
+      "exposure_ev": 1.5,
+      "support": "unpaved path"
+    },
+    {
       "id": "Rotoiti-KerrBay",
       "latitude": -41.806989,
       "longitude": 172.846892,
