@@ -115,10 +115,17 @@ Code, surface assets and training datasets follow separate decisions.
   Bodendecke. Die Flora der Hawaiʻi-Inseln liefert die Größenordnungen
   der schmalen Fiederabschnitte. Die University of Hawaiʻi dokumentiert
   die wiederholt gegabelten, aus kriechenden Rhizomen wachsenden Wedel.
+  Die Kartierung des Kalalau-Rands verknüpft ʻŌhiʻa mit Mischsträuchern
+  und Farnbeständen. Die Flora und das Bishop Museum beschreiben
+  gegenständige Blätter und die Wuchsformen, die das Rezept für
+  exponierte Standorte verwendet.
   [USGS-Landbedeckung](https://doi.org/10.5066/F7DB80B9) ·
   [Hawaiʻi DLNR](https://dlnr.hawaii.gov/wildlife/files/2020/05/Appendix-A_Kahuamaa_Management_Plan-3-8-20.pdf#page=15) ·
   [Smithsonian Flora](https://naturalhistory2.si.edu/botany/hawaiianflora/speciesdescr.cfm?genus=Dicranopteris&species=linearis) ·
-  [University of Hawaiʻi](https://manoa.hawaii.edu/lifesciences/faculty/carr/gleicheni.htm)
+  [University of Hawaiʻi](https://manoa.hawaii.edu/lifesciences/faculty/carr/gleicheni.htm) ·
+  [Vegetationskartierung Kalalau](https://files.hawaii.gov/dbedt/erp/EA_EIS_Library/1997-09-23-KA-FEA-Kalalau-Rim-Endangered-Plant-Exclosure.pdf#page=27) ·
+  [ʻŌhiʻa-Blätter in der Smithsonian Flora](https://naturalhistory2.si.edu/botany/hawaiianflora/speciesdescr.cfm?genus=Metrosideros&species=polymorpha) ·
+  [ʻŌhiʻa-Belege des Bishop Museum](https://www.plantsofhawaii.org/detail/%7B8AA1EF0B-8E46-4CB5-A7DA-E8D7E35C3A6D%7D)
 
 - **Küstenwälder im pazifischen Nordwesten**. Das Forstinventar von British
   Columbia erfasst die Artenmischung und Höhe kartierter Bestände. Bei älteren

@@ -152,12 +152,14 @@ land cover unit classified as native wet shrubland. Apply the same
 canopy opening after retaining independent woodland inventory. Use the
 documented ʻuluhe understory to infer overlapping mats on exposed soil.
 Each plant uses arching fronds with repeated forks and divided narrow
-pinnae. Vary patches in world coordinates and require the full frond
-footprint to clear the fitted paths. The survey class describes the
-habitat at 30 m. Where WorldCover also supports grass or shrub cover,
-fade inferred fern recruitment over at most half of a survey cell.
-Retain the mapped cliff class, the observed regional occurrence and
-the inferred distribution of individual plants as separate evidence.
+pinnae. Add low, spreading ʻŌhiʻa with opposite leaves for exposed shrub
+cover supported by the rim survey. Share the branch scaffold across detail
+levels. Vary both species in world-space patches and clear fitted paths
+with the full foliage footprint. The survey class describes habitat
+at 30 m. Where WorldCover also supports grass or shrub cover, fade
+inferred recruitment over at most half of a survey cell. Plant ʻŌhiʻa
+only in vegetated classes. Retain the mapped habitat, regional species
+evidence and inferred positions of individual plants.
 
 For open dry ground, interpolate relief strength over geographic atlas
 cells. Desert and xeric shrubland retain the full strength. Dry open
