@@ -30,6 +30,7 @@ from outshine.vegetation.plants.lavandula import pedunculata
 from outshine.vegetation.plants.macrocystis import pyrifera
 from outshine.vegetation.plants.maireana import pyramidata
 from outshine.vegetation.plants.nothofagus import nitida
+from outshine.vegetation.plants.oxalis import oregana
 from outshine.vegetation.plants.parkinsonia import microphylla
 from outshine.vegetation.plants.picea import abies, mariana
 from outshine.vegetation.plants.pinus import flexilis, monophylla, sylvestris
@@ -89,6 +90,7 @@ def _collect_materials():
         pyrifera,
         pyramidata,
         nitida,
+        oregana,
         microphylla,
         abies,
         mariana,

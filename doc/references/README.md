@@ -1039,6 +1039,16 @@ Code, surface assets and training datasets follow separate decisions.
   [Flora of North America](https://efloras.org/florataxon.aspx?flora_id=1&taxon_id=200004619) ·
   [NPS, Common Ferns of Redwoods](https://www.nps.gov/redw/planyourvisit/upload/Common_Native_Ferns-with-black-bar-508.pdf)
 
+- **Redwood-Sauerklee in schattigen Küstenwäldern**. Der NPS nennt
+  *Oxalis oregana* als häufigen Bodendecker unter Mammutbäumen. Die Flora
+  of North America beschreibt die gestielten, dreiteiligen Blätter mit
+  verkehrt herzförmigen Fiederblättchen. Outshine verwendet diese Merkmale
+  für die Nahgeometrie und das bei Kew belegte natürliche Areal für die
+  Platzierung. Koloniegrenzen und lokale Deckung sind abgeleitet.
+  [NPS, Plants](https://home.nps.gov/redw/learn/nature/plants.htm) ·
+  [Flora of North America](https://efloras.org/florataxon.aspx?flora_id=1&taxon_id=250101502) ·
+  [Kew, Plants of the World Online](https://powo.science.kew.org/taxon/178283-2)
+
 - **Kronenschichtung im Tieflandregenwald Borneos**. Milodowski et al. verbinden
   Waldinventuren mit LiDAR. Die beiden Danum-Parzellen liefern Größenordnungen
   für das obere Kronendach und die Blattdichte der unteren Schichten.
