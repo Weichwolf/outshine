@@ -133,7 +133,11 @@ class RouteGraphTest(unittest.TestCase):
                     "osm_way": {
                         "id": 10,
                         "version": 4,
-                        "tags": {"lanes": "1", "motor_vehicle": "private"},
+                        "tags": {
+                            "lanes": "1",
+                            "motor_vehicle": "private",
+                            "surface": "gravel",
+                        },
                     },
                 },
             )
@@ -142,6 +146,7 @@ class RouteGraphTest(unittest.TestCase):
         graph = route_graph({WEST: patched})
         private, public = graph.paths
         self.assertEqual(dict(private.attributes.tags)["lanes"], "1")
+        self.assertEqual(dict(private.attributes.tags)["surface"], "gravel")
         self.assertNotIn("motor", private.attributes.public_modes)
         self.assertIn("walk", private.attributes.public_modes)
         self.assertIn("motor", public.attributes.public_modes)

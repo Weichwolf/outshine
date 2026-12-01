@@ -1235,14 +1235,16 @@ class GroundSurfaceTest(unittest.TestCase):
         forest = LineString([(0, 3), (20, 3)])
         products = at_grade_routes(
             [
-                (paved, {"class": "path", "surface": "sett"}),
-                (forest, {"class": "path", "surface": "compacted"}),
+                (paved, {"class": "path", "surface": "sett", "width": "2.4 m"}),
+                (forest, {"class": "path", "surface": "compacted", "width": "0.8"}),
             ],
             box(0, -5, 20, 8),
         )
         self.assertTrue(products["paving"].covers(Point(10, 0)))
         self.assertFalse(products["paving"].covers(Point(10, 3)))
         self.assertTrue(products["unpaved path"].covers(Point(10, 3)))
+        self.assertAlmostEqual(products["paving"].area / paved.length, 2.4)
+        self.assertAlmostEqual(products["unpaved path"].area / forest.length, 0.8)
 
     def test_track_surface_defaults_preserve_explicit_surfaces_and_firmness(self):
         routes = [

@@ -16,6 +16,7 @@ from outshine.terrain.ground_surface import (
     mapped_carriageway_width,
     mapped_lane_count,
     partition_triangles,
+    path_width,
     polygons,
     route_area,
 )
@@ -397,7 +398,7 @@ def _fit_rail_cover(footprint, layer, upper, lower, blocked, height):
         for line, tags in upper
         if tags["class"] == "path"
         and tags.get("layer", 1) == layer
-        and (area := route_area(line, ROAD_WIDTH["path"]).intersection(footprint)).area
+        and (area := route_area(line, path_width(tags)).intersection(footprint)).area
         > 0
     )
     return Viaduct(
