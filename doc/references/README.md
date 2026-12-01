@@ -1027,10 +1027,17 @@ Code, surface assets and training datasets follow separate decisions.
   Messungen an Waldbeständen stützen die Größenordnung der Stämme, die hoch
   angesetzten Kronen und die Schwertfarne im Unterwuchs. Outshine nutzt die
   Karte für die Bestandswahl und die Messungen für prozedurale Baumformen.
+  Die Flora of North America beschreibt die bogigen Wedel, den unbefiederten
+  Stielansatz und die gesägten Fiedern mit basalem Öhrchen. Diese Merkmale
+  bestimmen das Rezept für *Polystichum munitum*. Der NPS belegt die Art im
+  feuchten Redwood-Unterwuchs. Einzelpflanzen und ihre lokale Dichte bleiben
+  prozedurale Annahmen.
   [NPS Park Atlas](https://irma.nps.gov/DataStore/Reference/Profile/2316675) ·
   [Van Pelt et al., Bestandsstruktur](vegetation/botany/2016-coast-redwood-stand-structure.pdf)
   ([DOI](https://doi.org/10.1016/j.foreco.2016.05.018), [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/)) ·
-  [USFS Silvics](https://research.fs.usda.gov/silvics/redwood)
+  [USFS Silvics](https://research.fs.usda.gov/silvics/redwood) ·
+  [Flora of North America](https://efloras.org/florataxon.aspx?flora_id=1&taxon_id=200004619) ·
+  [NPS, Common Ferns of Redwoods](https://www.nps.gov/redw/planyourvisit/upload/Common_Native_Ferns-with-black-bar-508.pdf)
 
 - **Kronenschichtung im Tieflandregenwald Borneos**. Milodowski et al. verbinden
   Waldinventuren mit LiDAR. Die beiden Danum-Parzellen liefern Größenordnungen

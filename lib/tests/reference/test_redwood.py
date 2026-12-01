@@ -14,7 +14,6 @@ from outshine.vegetation.plants.sequoia.sempervirens import (
 )
 from outshine.vegetation.redwood import OLD_GROWTH_REDWOOD, redwood_mask
 from outshine.vegetation.species_catalog import load_species_catalog
-from outshine.vegetation.understory import sword_fern
 
 
 class RedwoodTest(unittest.TestCase):
@@ -64,12 +63,3 @@ class RedwoodTest(unittest.TestCase):
         )
         xy = shapely.get_coordinates(shapely.points([(-5, 0), (5, 0)]))
         np.testing.assert_array_equal(redwood_mask(atlas, source, xy), [False, True])
-
-    def test_sword_fern_detail_levels_remain_finite_and_bounded(self):
-        for form in (0, 1):
-            detailed, detailed_faces = sword_fern(form, True)
-            coarse, coarse_faces = sword_fern(form, False)
-            for vertices in (detailed, coarse):
-                self.assertTrue(np.isfinite(vertices).all())
-                self.assertLess(np.linalg.norm(vertices[:, :2], axis=1).max(), 1.0)
-            self.assertLess(len(coarse_faces), len(detailed_faces) / 3)

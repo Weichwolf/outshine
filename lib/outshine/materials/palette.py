@@ -163,7 +163,6 @@ SURFACES = {
     WEATHERED_TWIG: ((0.177, 0.143, 0.112), 0.91),
     **FALLEN_LEAF_SURFACES,
     "foliage": ((0.095, 0.205, 0.044), 0.52),
-    "redwood fern": ((0.061, 0.163, 0.033), 0.78),
     "mangrove sediment": ((0.146, 0.117, 0.075), 0.89),
     "mangrove margin": ((0.097, 0.145, 0.043), 0.90),
     "birch forest floor": ((0.109, 0.132, 0.052), 0.94),
@@ -486,7 +485,6 @@ DIFFUSE_TRANSMISSION = {
         name: recipe.transmission for name, recipe in PLANT_MATERIALS.items()
         if recipe.transmission is not None
     },
-    "redwood fern": 0.31,
     "foliage": 0.32,
     "grass blades": 0.34,
     "grass pale blades": 0.34,
