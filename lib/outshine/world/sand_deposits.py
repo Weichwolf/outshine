@@ -20,6 +20,8 @@ from outshine.water.shore_grade import smoothstep
 from .regional import tile_rect
 from .sources import LocalScene
 
+SAND_COAST_JOIN_M = 0.0001
+
 
 def sand_deposit(atlas, source, receipts, visible):
     geographic = np.asarray(visible.bounds).reshape(2, 2) / source.metres
@@ -61,6 +63,31 @@ def mapped_deposits(source, receipts, tile_profiles):
                 grouped.setdefault(profile, []).extend(polygon_components(clipped))
     for profile, areas in sorted(grouped.items()):
         yield profile, shapely.union_all(areas, grid_size=1e-6)
+
+
+def sand_at_observed_shore(footprint, changes):
+    if footprint is None or not changes:
+        return footprint
+    for change in changes:
+        adjoining = footprint.buffer(0.28)
+        extensions = [
+            part
+            for part in polygon_components(change.dry)
+            if part.boundary.intersection(adjoining).length > 0.28
+        ]
+        # Independently clipped shore and sand boundaries can differ by roundoff.
+        # Close that gap where the old sand meets the added dry ground.
+        joins = []
+        if extensions:
+            edge = footprint.buffer(SAND_COAST_JOIN_M, quad_segs=2)
+            joins = [
+                part.buffer(SAND_COAST_JOIN_M, quad_segs=2).intersection(edge)
+                for part in extensions
+            ]
+        footprint = shapely.union_all((footprint, *extensions, *joins)).difference(
+            change.wet
+        )
+    return footprint
 
 
 def regional_sand(name, vertices, faces, footprint, material, inner_edge=None):

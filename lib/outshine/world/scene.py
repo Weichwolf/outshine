@@ -345,6 +345,7 @@ from outshine.world.road_terrain import dem_longitude
 from outshine.world.sand_deposits import (
     SandVegetationMargin,
     regional_sand,
+    sand_at_observed_shore,
     sand_deposit,
     sand_margin,
 )
@@ -494,6 +495,9 @@ class SceneView:
             else None
         )
         if self.sand_footprint is not None:
+            self.sand_footprint = sand_at_observed_shore(
+                self.sand_footprint, region.shoreline_changes,
+            )
             self.sand_area = self.sand_footprint.intersection(domain.buffer(2))
         else:
             self.sand = (
@@ -501,7 +505,9 @@ class SceneView:
                 if sample
                 else None
             )
-            self.sand_area = mapped_sand(self.source.features)
+            self.sand_area = sand_at_observed_shore(
+                mapped_sand(self.source.features), region.shoreline_changes,
+            )
         if self.sand_area is not None and self.sand_area.is_empty:
             self.sand_area = None
             if self.sand_footprint is None:
