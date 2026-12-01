@@ -12,8 +12,11 @@ TREE_COVER = 10
 MAX_EDGE_EXTENSION_M = 60.0
 
 
-def atlas_woodland(atlas, source, reach):
-    """Fill only windows with recorded WorldCover, including across the dateline."""
+def atlas_woodland(atlas, source, reach, *, observed=False):
+    """Read coherent satellite tree cells or inventory woodland in the scene frame."""
+    if observed and not atlas.woodland_indices:
+        return shapely.Polygon()
+    field = "observed_vegetation" if observed else "worldcover"
     origin = np.array([source.lon, source.lat])
     radius = np.minimum(reach / source.metres, [180, 180])
     west, south = origin - radius
@@ -25,55 +28,66 @@ def atlas_woodland(atlas, source, reach):
         bounds = west - offset, south, east - offset, north
         if bounds[0] >= 180 or bounds[2] <= -180:
             continue
-        for tile in atlas.evidence_windows(bounds, "worldcover"):
+        for tile in atlas.evidence_windows(bounds, field):
             limits = np.asarray(tile).reshape(2, 2) + [offset, 0]
             start, stop = np.rint(limits * CELLS_PER_DEGREE).astype(int)
             lower, upper = np.maximum(first, start), np.minimum(last, stop)
-            rectangles.extend(tree_cell_rectangles(atlas, source, origin, lower, upper))
+            rectangles.extend(
+                tree_cell_rectangles(atlas, source, origin, lower, upper, observed)
+            )
     return shapely.union_all(rectangles)
 
 
-def tree_cell_rectangles(atlas, source, origin, lower, upper):
+def tree_cell_rectangles(atlas, source, origin, lower, upper, observed):
     """Merge runs with a sampling halo so tile borders use the same neighbours."""
     x = (np.arange(lower[0] - 1, upper[0] + 1) + 0.5) / CELLS_PER_DEGREE
     y = (np.arange(lower[1] - 1, upper[1] + 1) + 0.5) / CELLS_PER_DEGREE
-    cover, _ = atlas.land_cells(
-        np.clip(y, -90, 90)[:, None], ((x + 180) % 360 - 180)[None, :]
-    )
-    trees = cover == TREE_COVER
-    neighbours = convolve(trees.astype(np.uint8), np.ones((3, 3)), mode="constant")
-    coherent = (trees & (neighbours >= 6))[1:-1, 1:-1]
-    row, edge = np.nonzero(np.diff(coherent, axis=1, prepend=False, append=False))
+    latitude = np.clip(y, -90, 90)[:, None]
+    longitude = ((x + 180) % 360 - 180)[None, :]
+    if observed:
+        trees = atlas.observed_woodland(latitude, longitude)
+    else:
+        cover, _ = atlas.land_cells(latitude, longitude)
+        trees = cover == TREE_COVER
+        neighbours = convolve(trees.astype(np.uint8), np.ones((3, 3)), mode="constant")
+        trees &= neighbours >= 6
+    inner = trees[1:-1, 1:-1]
+    row, edge = np.nonzero(np.diff(inner, axis=1, prepend=False, append=False))
     x = ((lower[0] + edge) / CELLS_PER_DEGREE - origin[0]) * source.metres[0]
     y0 = ((lower[1] + row[::2]) / CELLS_PER_DEGREE - origin[1]) * source.metres[1]
     y1 = ((lower[1] + row[::2] + 1) / CELLS_PER_DEGREE - origin[1]) * source.metres[1]
     return shapely.box(x[::2], y0, x[1::2], y1)
 
 
-def unmapped_woodland(woodland, features, protected=()):
-    """Extend mapped stands locally while keeping other surface evidence intact."""
-    if woodland.is_empty:
-        return woodland
-    shapely.prepare(woodland)
+def unmapped_woodland(woodland, features, protected=(), *, observed=None):
+    """Extend mapped stands and fill gaps supported by a forest inventory."""
+    observed = shapely.Polygon() if observed is None else observed
+    candidates = woodland if observed.is_empty else woodland.union(observed)
+    if candidates.is_empty:
+        return candidates
+    shapely.prepare(candidates)
     mapped, woods = [], []
     for layer, geometry, tags in features:
+        if layer in ("water", "building") and observed.intersects(geometry):
+            mapped.append(shapely.make_valid(geometry))
         if (
             layer not in COVER_LAYERS
             or (material := cover_material(layer, tags)) is None
         ):
             continue
-        if material == "wood" and woodland.dwithin(geometry, MAX_EDGE_EXTENSION_M):
+        if material == "wood" and candidates.dwithin(geometry, MAX_EDGE_EXTENSION_M):
             woods.append(shapely.make_valid(geometry))
-        elif woodland.intersects(geometry):
+        elif candidates.intersects(geometry):
             mapped.append(shapely.make_valid(geometry))
-    if not woods:
+    if not woods and observed.is_empty:
         return shapely.Polygon()
     existing = shapely.union_all(woods)
     adjoining = woodland.intersection(
         existing.buffer(MAX_EDGE_EXTENSION_M, quad_segs=4)
     )
     reserved = shapely.union_all([*protected, *mapped, existing])
-    return adjoining.difference(reserved)
+    additions = adjoining if observed.is_empty else adjoining.union(observed)
+    return additions.difference(reserved)
 
 
 def woodland_clearance(woodland, features):

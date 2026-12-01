@@ -466,20 +466,27 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.buil
 ```
 
 Alerce Costero captures a rooted forest path with coherent ESA tree cover
-and no woodland polygon in the pinned vector window. The Biogradsko
+and a gap in the pinned vector woodland. The atlas reads the 2023 CONAF
+Los Ríos inventory from its SHA-256-pinned archive. Adult and regrowth native
+evergreen stands supply forest coverage. Dwarf stand records retain their
+inventory class. The Biogradsko
 capture pairs the mapped autumn path and a summer bank with a shared wet
 station just south of the published LB1 survey anchor. The water poses use
 the same fitted stage and aim at the same inferred bed patch. The site
 records describe the photo poses and field evidence.
 
+Add `--fetch` for the first atlas build. The CONAF RAR archive is extracted
+with BSD tar (`bsdtar` from `libarchive-tools` on Debian or Ubuntu, or the
+system tar on macOS).
+
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
   --site cl-alerce-costero-root-trail --site me-biogradsko-lake-forest \
   --check-pins lib/tests/fixtures/vegetation/atlas-alerce-biograd-pins.json \
-  --output build/vegetation-atlas/alerce-biograd
+  --output build/vegetation-atlas/alerce-biograd-conaf
 nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-site cl-alerce-costero-root-trail --vegetation-site me-biogradsko-lake-forest \
-  --vegetation-walks --vegetation-atlas build/vegetation-atlas/alerce-biograd \
+  --vegetation-walks --vegetation-atlas build/vegetation-atlas/alerce-biograd-conaf \
   --backend blender --blender build/blender-5.3.1/blender
 ```
 

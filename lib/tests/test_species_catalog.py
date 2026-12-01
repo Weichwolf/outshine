@@ -71,6 +71,22 @@ class SpeciesCatalogTests(unittest.TestCase):
         self.assertEqual(catalog.candidate_ids(("SWI", "AUT", "SWI")), (one, two))
         self.assertEqual(catalog.candidate_ids(("ZZZ",)), ())
 
+    def test_chilean_evergreen_taxa_keep_native_ranges_and_previous_catalogue(self):
+        catalog = load_species_catalog()
+        previous = load_species_catalog(
+            "c14522a22d91f079e4e21d84903df26e8f5e958d25f27e15c8ed515109622c91"
+        )
+        names = ("Nothofagus nitida", "Fitzroya cupressoides")
+        coihue, alerce = (catalog.aliases[name] for name in names)
+        self.assertEqual(coihue, "outshine:taxon:wcvp:135781")
+        self.assertEqual(alerce, "outshine:taxon:wcvp:385383")
+        self.assertNotIn(names[0], previous.aliases)
+        self.assertTrue({coihue, alerce}.issubset(catalog.candidate_ids(("CLS",))))
+        self.assertNotIn(coihue, catalog.candidate_ids(("AGS",)))
+        self.assertIn(alerce, catalog.candidate_ids(("AGS",)))
+        self.assertFalse(catalog.records[coihue]["visually_accepted"])
+        self.assertFalse(catalog.records[alerce]["visually_accepted"])
+
     def test_inputs_are_copied_and_metadata_keeps_excluded_occurrence_evidence(self):
         data = document()
         before = copy.deepcopy(data)
@@ -104,8 +120,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 79)
-        self.assertEqual(len(catalog.aliases), 90)
+        self.assertEqual(len(catalog.records), 81)
+        self.assertEqual(len(catalog.aliases), 92)
         posidonia = catalog.aliases["Posidonia oceanica"]
         self.assertIn(posidonia, catalog.candidate_ids(("COR",)))
         self.assertNotIn(posidonia, catalog.candidate_ids(("FLO",)))
