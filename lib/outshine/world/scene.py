@@ -129,10 +129,13 @@ from outshine.terrain.sandstone_talus import sandstone_talus
 from outshine.terrain.stone_cover import (
     CRUST_SURFACES,
     CRUST_SUSCEPTIBILITY,
+    DAMP_STONE_SURFACES,
+    MOSS_STONE_MOISTURE,
     SHORE_STONE_SURFACES,
     SHORE_STONE_SUSCEPTIBILITY,
-    crust_weights,
+    STONE_BLEND_BASES,
     shore_stone_weights,
+    stone_cover_weights,
 )
 from outshine.terrain.stone_treads import (
     QUARTZ_TREAD,
@@ -1620,7 +1623,8 @@ class ReferenceScene:
                 draws = self.gravel_road_surfaces(draws, gravel, tyres)
             for batch in self.substrate_surfaces(draws, local=True):
                 for surface in self.mediterranean_surfaces(*batch, local=True):
-                    yield from self.roadside_surfaces(*surface)
+                    for roadside in self.roadside_surfaces(*surface):
+                        yield from self.colonized_stone(*roadside)
         for root in self.trail_roots:
             yield nitida.ROOT, *root
         if self.stone_treads is not None:
@@ -1638,9 +1642,9 @@ class ReferenceScene:
             if self.submerged is not None:
                 yield from below
         if self.rocks is not None:
-            yield ROCK_MATERIAL, *self.rocks.mesh
+            yield from self.colonized_stone(ROCK_MATERIAL, *self.rocks.mesh)
         if self.talus is not None:
-            yield self.talus.material, *self.talus.field.mesh
+            yield from self.colonized_stone(self.talus.material, *self.talus.field.mesh)
         if self.scree is not None:
             yield self.scree.material, *self.scree.field.mesh
         if self.lava_blocks is not None:
@@ -1648,7 +1652,7 @@ class ReferenceScene:
         if self.basalt_blocks is not None:
             yield self.basalt_blocks.material, *self.basalt_blocks.field.mesh
         if self.glacial_rocks is not None:
-            yield GLACIAL_BLOCK, *self.glacial_rocks.mesh
+            yield from self.colonized_stone(GLACIAL_BLOCK, *self.glacial_rocks.mesh)
         if self.verge_stones is not None:
             yield VERGE_STONE, *self.verge_stones.mesh
         yield from control_surfaces(self.source, self.water_plan)
@@ -1694,7 +1698,7 @@ class ReferenceScene:
                         )
                     ):
                         for surface in self.mediterranean_surfaces(*batch):
-                            yield from self.default_stone_surface(*surface)
+                            yield from self.colonized_stone(*surface)
             bounds.append(tile)
         yield "distant terrain", *beyond_region(self.far, self.faces, bounds)
         yield from skyline_meshes(self.source, self.skyline, self.focal, 250)
@@ -2141,32 +2145,33 @@ class ReferenceScene:
                     self.substrate_blends[id(vertices)] = weights
                 yield material, vertices, indices
 
-    def default_stone_surface(self, name, vertices, faces):
-        if name in CRUST_SURFACES and len(faces):
-            points = np.asarray(vertices)
-            weights = crust_weights(
-                self.source, points, self.water_plan,
-                CRUST_SUSCEPTIBILITY[name], self.canopy_seed,
+    def colonized_stone(self, name, vertices, faces):
+        if name not in CRUST_SURFACES or not len(faces):
+            yield name, vertices, faces
+            return
+        points = np.asarray(vertices)
+        moisture = self.ground_vegetation_prior.stone_moisture
+        weights = stone_cover_weights(
+            self.source, points, faces, self.water_plan, CRUST_SUSCEPTIBILITY[name],
+            self.canopy_seed, moisture,
+        )
+        material = (
+            DAMP_STONE_SURFACES[name] if moisture >= MOSS_STONE_MOISTURE else CRUST_SURFACES[name]
+        )
+        if name in SHORE_STONE_SURFACES and self.local.shore.contacts:
+            shore = shore_stone_weights(
+                self.local.shore, self.source, points, SHORE_STONE_SUSCEPTIBILITY[name],
             )
-            if weights.any():
-                self.substrate_blends[id(points)] = weights
-                yield CRUST_SURFACES[name], points, faces
-                return
-        yield name, vertices, faces
+            if shore.any():
+                weights = np.maximum(weights, shore) if moisture >= MOSS_STONE_MOISTURE else shore
+                material = SHORE_STONE_SURFACES[name]
+        if weights.any():
+            self.substrate_blends[id(points)] = weights
+            yield material, points, faces
+        else:
+            yield name, vertices, faces
 
     def local_material(self, name, vertices, faces):
-        if name in SHORE_STONE_SURFACES and len(faces) and self.local.shore.contacts:
-            points = np.asarray(vertices)
-            weights = shore_stone_weights(
-                self.local.shore, self.source, points, SHORE_STONE_SUSCEPTIBILITY[name]
-            )
-            if weights.any():
-                self.substrate_blends[id(points)] = weights
-                yield SHORE_STONE_SURFACES[name], points, faces
-                return
-        if name in CRUST_SURFACES:
-            yield from self.default_stone_surface(name, vertices, faces)
-            return
         if name == "road" and len(faces) and self.mineral_roads:
             for material, points, indices, weight in mineral_road_draws(
                 self.source, vertices, faces, self.local.road_footprint,
@@ -2840,8 +2845,7 @@ class ReferenceScene:
             or name in CYPRESS_FLOOR_BLENDS
             or name in VOLCANIC_BASES
             or name in BASALT_BANK_BASES
-            or name in SHORE_STONE_SURFACES.values()
-            or name in CRUST_SURFACES.values()
+            or name in STONE_BLEND_BASES
         ):
             return self.substrate_blends[id(vertices)]
         if name in NATIVE_SOIL_ROADS:
