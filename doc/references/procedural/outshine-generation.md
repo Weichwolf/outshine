@@ -183,6 +183,14 @@ its soffit. Retain the lower route and bearings as ground contacts. This
 allows independent ground relief under the span and preserves the fitted
 approaches and deck geometry.
 
+Use a shared ground and forest-floor surface for conifer relief. Weight
+the recipe at 0.75 in temperate conifer forests and 0.65 in boreal forests.
+Require at least six tree cells in the centred 3 × 3 WorldCover window
+and interpolate the atlas weights across canopy boundaries. Share the
+same adaptive subdivision across the ground materials. Keep the fitted
+shore and route contacts and the separately resolved substrates in the
+ground reservation.
+
 Refine shallow soft beds before evaluating their optical depth and rock or
 plant attachment. Use mapped sand on reef flats and a smaller sediment
 prior for inferred beds of still lakes and ponds. Infer low rolls from a

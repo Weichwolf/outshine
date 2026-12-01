@@ -3995,6 +3995,46 @@
         "StrandPath is an inferred eye-level diagnostic placed on the mapped walking route. The aerials constrain the coastal planting envelope and the individual rooted plants are procedural.",
         "The refined north-coast trace is registered to mapped controls with 5.52 m residual RMS. Rock interruptions and tidal stage are inferred. The north pair is an inferred diagnostic at a shared above- and below-surface station."
       ]
+    },
+    {
+      "id": "fi-oulanka-myllykoski",
+      "continent": "Europe",
+      "stratum": "Boreal conifer trail and rocky riverbank above the Kitkajoki",
+      "latitude": 66.26032812,
+      "longitude": 29.4139948,
+      "partition": "development",
+      "capture": "development/myllykoski.json",
+      "views": [
+        "Myllykoski-BorealTrail",
+        "Myllykoski-BorealBank"
+      ],
+      "reference_photos": [
+        {
+          "date": "2010-10-30",
+          "url": "https://commons.wikimedia.org/wiki/File:Pieni_Karhunkierros.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/0a/Pieni_Karhunkierros.jpg",
+          "sha256": "f9ebb88ea87c64bf1315c93afdc8e3dbef229df998e856a1c196a72c2d9d836d",
+          "use": "Rocky forest banks, conifers and the suspension bridge above the rapids",
+          "camera": {
+            "latitude": 66.260326,
+            "longitude": 29.413876
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.luontoon.fi/fi/kohteet/oulangan-kansallispuisto/luonto"
+      ],
+      "checks": [
+        "Compare inferred conifer forest relief beside the mapped trail and keep the fitted path and water contact",
+        "Retain the river corridor and rocky gaps in the boreal canopy",
+        "Check continuity between trail stations as the viewpoint moves"
+      ],
+      "evidence_gaps": [
+        "The trail camera moves 5.34 m from the photograph's geotag to the fitted route centre. The two test bearings and the bank station are inferred.",
+        "The October photograph shows thin snow and the suspension bridge. The terrain diagnostic uses July daylight and exposed ground. Bridge reconstruction and local water stage are separate from the relief comparison.",
+        "WorldCover and a boreal forest ecoregion support the woodland prior. Hummock size, rock exposure and individual plant locations at the stations remain inferred."
+      ],
+      "walk": "Myllykoski-Footpath"
     }
   ]
 }

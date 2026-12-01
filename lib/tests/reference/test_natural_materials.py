@@ -311,7 +311,9 @@ class NaturalMaterialsTest(unittest.TestCase):
         faces = np.column_stack((row, row + 2, row + 1))
         faces = np.concatenate((faces, np.column_stack((row + 2, row + 3, row + 1))))
         weights = stone_cover_weights(southwest, points, faces, (), 0.7, 59, 0.67)
-        relocated = stone_cover_weights(east, points + [-10, 0, 6], faces, (), 0.7, 59, 0.67)
+        relocated = stone_cover_weights(
+            east, points + [-10, 0, 6], faces.tolist(), (), 0.7, 59, 0.67,
+        )
         self.assertGreater(np.ptp(weights[::2]), 0.05)
         np.testing.assert_allclose(weights, relocated, atol=1e-8)
 

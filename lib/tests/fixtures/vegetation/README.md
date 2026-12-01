@@ -64,6 +64,23 @@ horizon uses the highest available source at each location and pins any
 coarser tiles it needs for gaps. A replay uses the recorded absence and
 retained tile bytes.
 
+Myllykoski is the boreal conifer development comparison. Both cameras
+use fitted dry trail support above the Kitkajoki. The first is aligned
+with the trail near the geotagged 2010 photo, and the second looks toward
+the bank. The October photo shows thin snow. The geometry comparison uses
+July daylight and exposed ground to inspect inferred woodland relief and
+the protected contacts.
+[Pieni Karhunkierros photograph by Timo Newton-Syms](https://commons.wikimedia.org/wiki/File:Pieni_Karhunkierros.jpg)
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site fi-oulanka-myllykoski --check-pins lib/tests/fixtures/vegetation/atlas-myllykoski-pins.json \
+  --output build/vegetation-atlas/oulanka-myllykoski
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site fi-oulanka-myllykoski --vegetation-atlas build/vegetation-atlas/oulanka-myllykoski \
+  --vegetation-walks --backend glsl
+```
+
 Lake Mungo's dated dry captures name the intermittent OpenFreeMap lake
 feature in `dry_intermittent_ids`. The local and regional water plans and
 the transport grade use the same dry state. Keep the supporting field

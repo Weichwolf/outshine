@@ -110,7 +110,7 @@ def stone_cover_weights(source, vertices, faces, water_bodies, susceptibility, s
             exposed[overlap] = np.minimum(
                 exposed[overlap], smoothstep(np.clip(rise / 0.50, 0, 1))
             )
-    normal = vertex_normals(vertices, faces)
+    normal = vertex_normals(vertices, np.asarray(faces))
     polar = normal[:, 1] * np.clip(source.lat / 15.0, -1, 1)
     equator_facing = np.maximum(0, -polar)
     exposure = 0.86 + 0.14 * polar - 0.12 * equator_facing * np.maximum(normal[:, 2], 0)

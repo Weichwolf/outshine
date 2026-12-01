@@ -12,6 +12,12 @@ TREE_COVER = 10
 MAX_EDGE_EXTENSION_M = 60.0
 
 
+def coherent_tree_cover(cover):
+    trees = cover == TREE_COVER
+    neighbours = convolve(trees.astype(np.uint8), np.ones((3, 3)), mode="constant")
+    return trees & (neighbours >= 6)
+
+
 def atlas_woodland(atlas, source, reach, *, observed=False):
     """Read coherent satellite tree cells or inventory woodland in the scene frame."""
     if observed and not atlas.woodland_indices:
@@ -48,9 +54,7 @@ def tree_cell_rectangles(atlas, source, origin, lower, upper, observed):
         trees = atlas.observed_woodland(latitude, longitude)
     else:
         cover, _ = atlas.land_cells(latitude, longitude)
-        trees = cover == TREE_COVER
-        neighbours = convolve(trees.astype(np.uint8), np.ones((3, 3)), mode="constant")
-        trees &= neighbours >= 6
+        trees = coherent_tree_cover(cover)
     inner = trees[1:-1, 1:-1]
     row, edge = np.nonzero(np.diff(inner, axis=1, prepend=False, append=False))
     x = ((lower[0] + edge) / CELLS_PER_DEGREE - origin[0]) * source.metres[0]

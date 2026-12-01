@@ -1,43 +1,60 @@
 """Resolve coarse organic relief on fitted forest floors."""
 
+from dataclasses import replace
+
 import numpy as np
 import shapely
 
 from outshine.terrain.exposure import TerrainExposure, land_cell_window
 from outshine.terrain.ground_surface import TRAIL_LITTER_REACH_M, margin_weights
-from outshine.terrain.natural_relief import FOREST_RELIEF, natural_surface_relief
+from outshine.terrain.natural_relief import (
+    FOREST_RELIEF,
+    natural_surface_relief,
+    natural_surface_reliefs,
+)
 from outshine.terrain.surface_relief import refine_surface_relief
 from outshine.vegetation.plant_sites import patch_density
-from outshine.vegetation.woodland_prior import TREE_COVER
+from outshine.vegetation.woodland_prior import TREE_COVER, coherent_tree_cover
 
 TROPICAL_MOIST_BROADLEAF_BIOME = 1
 TEMPERATE_BROADLEAF_BIOME = 4
+TEMPERATE_CONIFER_BIOME = 5
+BOREAL_FOREST_BIOME = 6
 MONTANE_GRASSLAND_BIOME = 10
-TROPICAL_WOODLAND_RELIEF = 0.80
-MONTANE_WOODLAND_RELIEF = 0.70
+CANOPY_RELIEF = {
+    TROPICAL_MOIST_BROADLEAF_BIOME: 0.80,
+    MONTANE_GRASSLAND_BIOME: 0.70,
+}
+CONIFER_CANOPY_RELIEF = {
+    TEMPERATE_CONIFER_BIOME: 0.75,
+    BOREAL_FOREST_BIOME: 0.65,
+}
 FULL_RELIEF_REACH_M = 17.0
 RELIEF_REACH_M = 26.0
 CLEARANCE_M = 0.22
 GRID_STEP_M = 0.43
 MAX_ORGANIC_RISE_M = 0.072
+CONIFER_RELIEF = replace(
+    FOREST_RELIEF, grid_m=2.44, level_error_m=(), adaptive_levels=4,
+)
 
 
-def woodland_relief_prior(atlas, source, eye_xy, *, reach_m=RELIEF_REACH_M):
-    """Use a regional prior with canopy evidence in tropical and montane mosaics."""
+def woodland_relief_prior(atlas, source, eye_xy, *, reach_m=RELIEF_REACH_M, conifers=False):
+    """Weight relief by climate and mapped canopy on the fitted forest floor."""
     cover, regions, anchor, pitch = land_cell_window(atlas, source, eye_xy, reach_m)
     biome_groups = {}
     for key, value in atlas.manifest["ecoregions"].items():
         biome_groups.setdefault(int(value[1]), []).append(int(key))
-    weight = np.isin(regions, biome_groups.get(TEMPERATE_BROADLEAF_BIOME, [])).astype(
-        "f4"
-    )
-    for biome, strength in (
-        (TROPICAL_MOIST_BROADLEAF_BIOME, TROPICAL_WOODLAND_RELIEF),
-        (MONTANE_GRASSLAND_BIOME, MONTANE_WOODLAND_RELIEF),
-    ):
-        weight[
-            (cover == TREE_COVER) & np.isin(regions, biome_groups.get(biome, []))
-        ] = strength
+    if conifers:
+        weight = np.zeros(regions.shape, dtype="f4")
+        trees = coherent_tree_cover(cover)
+        bands = CONIFER_CANOPY_RELIEF
+    else:
+        weight = np.isin(regions, biome_groups.get(TEMPERATE_BROADLEAF_BIOME, [])).astype("f4")
+        trees = cover == TREE_COVER
+        bands = CANOPY_RELIEF
+    for biome, strength in bands.items():
+        weight[trees & np.isin(regions, biome_groups.get(biome, []))] = strength
     if not weight.any():
         return None
     return TerrainExposure(weight, anchor, pitch)
@@ -83,6 +100,18 @@ def woodland_floor_relief(
         clearance_m=CLEARANCE_M,
         reserve=reserve,
         exclusion=exclusion,
+    )
+
+
+def conifer_floor_relief(
+    meshes, source, centre, focal, altitude_m, seed, *, reserve, prior, exclusion, ground,
+):
+    def organic(points, boundary, sample):
+        return organic_relief(points, source, centre, boundary, sample, seed)
+
+    return natural_surface_reliefs(
+        meshes, source, centre, focal, altitude_m, seed, CONIFER_RELIEF,
+        reserve=reserve, prior=prior, exclusion=exclusion, organic=organic, reference_ground=ground,
     )
 
 
