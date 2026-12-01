@@ -707,21 +707,25 @@
         "https://doi.org/10.1659/MRD-JOURNAL-D-16-00004.1",
         "https://doi.org/10.5209/mbot.76491",
         "https://dspace.utpl.edu.ec/handle/20.500.11962/23203",
-        "https://herbario.uazuay.edu.ec/muestras/calamagrostis-intermedia-8399"
+        "https://herbario.uazuay.edu.ec/muestras/calamagrostis-intermedia-8399",
+        "https://herbario.uazuay.edu.ec/muestras/blechnum-loxense-5492",
+        "https://repositorio.puce.edu.ec/server/api/core/bitstreams/81d438c7-f5e1-4bf0-9c36-3a3c6cc64b8c/content#page=30"
       ],
       "checks": [
         "Keep Cinnagrostis tussocks, low shrubs, exposed bedrock and standing water distinct. Keep the mapped path clear",
         "Check slopes and ground transitions from the mapped footpath",
         "Check the darker compacted tread and the transition to sparse embedded volcanic fragments at the verge. Compare the larger blocks near woodland with the November 2024 route photos",
         "Inspect the shallow organic relief at the wooded margin and its transition to open páramo",
-        "Check mineral relief on uncovered stone and patchy lichen and moss on sheltered faces under walking-height diffuse and grazing-light views"
+        "Check mineral relief on uncovered stone and patchy lichen and moss on sheltered faces under walking-height diffuse and grazing-light views",
+        "Check small terrestrial Blechnum loxense on fitted woodland soil. Compare reddish rachises, narrow rolled pinnae and sparse to clustered cover at the edge"
       ],
       "evidence_gaps": [
         "The comparison records rain on one day. Cloud-base height, soil moisture and long-term water level are unknown",
         "Plot measurements document litter in the Polylepis woodland. The woodland camera and local relief are inferred",
         "The photographed trail substrate is a route-level reference. The matched span, individual stones and their lithology are inferred from route photos and regional geology",
         "Local species cover and mineral surface colour need closer evidence",
-        "The park inventory documents bryophytes and lichens on rock. Colony positions, thickness and coverage at this viewpoint are inferred"
+        "The park inventory documents bryophytes and lichens on rock. Colony positions, thickness and coverage at this viewpoint are inferred",
+        "Herbarium voucher 5492 documents a terrestrial Blechnum loxense in the woodland by the lake. Exact positions and local abundance are inferred"
       ],
       "walk": "Toreadora-Footpath"
     },

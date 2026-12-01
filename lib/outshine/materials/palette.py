@@ -83,6 +83,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_BASES,
     VOLCANIC_BLENDS,
 )
+from outshine.vegetation.plants.blechnum import loxense
 from outshine.vegetation.plants.cinnagrostis import intermedia
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
@@ -258,6 +259,9 @@ SURFACES = {
     "kiokio rachis": ((0.234, 0.099, 0.081), 0.79),
     "kiokio sterile pinnae": ((0.082, 0.222, 0.038), 0.59),
     "kiokio fertile pinnae": ((0.124, 0.189, 0.045), 0.72),
+    loxense.RACHIS: ((0.173, 0.063, 0.029), 0.84),
+    loxense.STERILE: ((0.054, 0.167, 0.031), 0.66),
+    loxense.FERTILE: ((0.094, 0.161, 0.041), 0.74),
     "woodland grasses": ((0.127, 0.174, 0.043), 0.89),
     "gyp grama blades": ((0.146, 0.208, 0.065), 0.81),
     "gyp grama straw": ((0.301, 0.232, 0.110), 0.91),
@@ -434,6 +438,8 @@ BACKFACE_REFLECTANCE["woollybutt leaves"] = (0.231, 0.283, 0.137)
 BACKFACE_REFLECTANCE["tree fern pinnules"] = (0.119, 0.221, 0.056)
 BACKFACE_REFLECTANCE["kiokio sterile pinnae"] = (0.119, 0.243, 0.065)
 BACKFACE_REFLECTANCE["kiokio fertile pinnae"] = (0.183, 0.099, 0.052)
+BACKFACE_REFLECTANCE[loxense.STERILE] = (0.108, 0.197, 0.048)
+BACKFACE_REFLECTANCE[loxense.FERTILE] = (0.154, 0.087, 0.036)
 BACKFACE_REFLECTANCE["wax palm pinnae"] = (0.305, 0.347, 0.210)
 BACKFACE_REFLECTANCE["kentia palm pinnae"] = (0.163, 0.277, 0.093)
 GROUND_BLENDS = {
@@ -591,6 +597,8 @@ DIFFUSE_TRANSMISSION = {
     "tree fern pinnules": 0.37,
     "kiokio sterile pinnae": 0.30,
     "kiokio fertile pinnae": 0.17,
+    loxense.STERILE: 0.26,
+    loxense.FERTILE: 0.14,
     "woodland grasses": 0.34,
     "woodland low leaves": 0.31,
     "borneo aroid": 0.35,

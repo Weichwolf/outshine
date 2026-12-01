@@ -1,12 +1,18 @@
-"""Ground-layer cover for the grass páramo of the tropical Andes."""
+"""Ground-layer cover for grass páramo and its Andean woodland patches."""
 
 import numpy as np
 import shapely
 
 from outshine.terrain.ground_surface import ROUTE_MATERIALS
 from outshine.terrain.surface_relief import refine_surface_relief
-from outshine.vegetation.open_cover import planting_surface, rooted_open_sites
+from outshine.vegetation.observed_woody import ObservedPlant, rooted_woody_batches
+from outshine.vegetation.open_cover import (
+    mesh_footprint,
+    planting_surface,
+    rooted_open_sites,
+)
 from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.plants.blechnum import loxense
 from outshine.vegetation.plants.cinnagrostis import intermedia
 
 CORDILLERA_CENTRAL_PARAMO = 590
@@ -16,17 +22,85 @@ GEOMETRY_REACH_M = 68.0
 LANDSCAPE_REACH_M = 180.0
 SOIL_RELIEF_REACH_M = 22.0
 SOIL_RELIEF_CLEARANCE_M = 0.22
+WOODLAND_FERN = ObservedPlant(
+    loxense.TAXON_ID,
+    "blechnum-loxense-1",
+    frozenset(),
+    loxense.crown,
+    reach=33.0,
+    spacing=0.71,
+    candidates_m2=1.24,
+    patch_m=0.82,
+    fine_reach=8.5,
+    salt=0x513D,
+    scale=(0.72, 1.13),
+    burial_m=0.015,
+)
 
 
-def available(cover, centre, reach):
+def available(cover, centre, reach, *, taxon=intermedia.TAXON_ID):
     if cover is None:
         return False
     catalog = getattr(cover.atlas, "species", None)
-    if catalog is None or intermedia.TAXON_ID not in catalog.records:
+    if catalog is None or taxon not in catalog.records:
         return False
     longitude, latitude = cover.coordinates(np.array([centre - reach, centre + reach]))
     return cover.atlas.contains_ecoregions(
         (longitude[0], latitude[0], longitude[1], latitude[1]), PARAMO_REGIONS
+    )
+
+
+def woodland_fern_habitat(cover, xy):
+    land, region = cover.land_cells(xy, include_wood=True)
+    candidates = np.flatnonzero((land == 10) & np.isin(region, PARAMO_REGIONS))
+    strength = np.zeros(len(xy))
+    if len(candidates):
+        longitude, latitude = cover.coordinates(xy[candidates])
+        native = cover.atlas.native_mask(latitude, longitude, loxense.TAXON_ID)
+        candidates = candidates[native]
+        height = cover.source.covered_height(xy[candidates]) + cover.source.datum
+        envelope = np.minimum((height - 3380) / 200, (4190 - height) / 180)
+        strength[candidates] = np.nan_to_num(np.clip(envelope, 0, 1))
+    return strength
+
+
+def woodland_ferns(cover, surfaces, centre, seed):
+    plant = WOODLAND_FERN
+    halo = plant.reach + plant.spacing
+    ground = planting_surface(surfaces, centre, ("forest floor",), reach=halo + 5)
+    if ground is None:
+        return
+    woodland = mesh_footprint(ground)
+    sites = list(
+        tile_sites(
+            cover.source,
+            centre,
+            halo,
+            seed ^ plant.salt,
+            density=plant.candidates_m2,
+            cell_size=4,
+        )
+    )
+    if not sites:
+        return
+    xy, marks = (np.concatenate(rows) for rows in zip(*sites, strict=True))
+    habitat = woodland_fern_habitat(cover, xy)
+    supported = (habitat > 0) & shapely.contains_xy(woodland, *xy.T)
+    xy, marks, habitat = xy[supported], marks[supported], habitat[supported]
+    distance = shapely.distance(shapely.points(xy), woodland.boundary)
+    interior = np.clip(distance / 4.0, 0, 1)
+    patches = patch_density(cover.source, xy, seed ^ 0x5D5E, scale=plant.patch_m)
+    keep = marks[:, 2] < habitat * (1 - 0.65 * interior) * (0.10 + 0.82 * patches**1.7)
+    yield from rooted_woody_batches(
+        cover,
+        plant,
+        surfaces,
+        centre,
+        halo,
+        xy[keep],
+        marks[keep],
+        habitat=woodland,
+        materials=("forest floor",),
     )
 
 
