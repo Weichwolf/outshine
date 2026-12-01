@@ -18,14 +18,14 @@ EDGE_SPLITS = (
 )
 
 
-def split_edges(vertices, faces, active):
+def split_edges(vertices, faces, active, *, return_parents=False):
     """Bisect marked edges, sharing each new midpoint with adjacent faces."""
     edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]], axis=-1)
     length = len(vertices)
     ids = edges[..., 0].astype(np.int64) * length + edges[..., 1]
     split = np.unique(ids[active])
     if not len(split):
-        return vertices, faces
+        return (vertices, faces, np.arange(len(faces))) if return_parents else (vertices, faces)
     lookup = np.searchsorted(split, ids)
     present = split[np.minimum(lookup, len(split) - 1)] == ids
     nodes = np.column_stack((faces, length + lookup))
@@ -36,7 +36,14 @@ def split_edges(vertices, faces, active):
     ]
     edge_vertices = np.column_stack(divmod(split, length))
     midpoints = vertices[edge_vertices].mean(axis=1)
-    return np.vstack((vertices, midpoints)), np.concatenate(panels)
+    mesh = np.vstack((vertices, midpoints)), np.concatenate(panels)
+    if not return_parents:
+        return mesh
+    parents = np.concatenate([
+        np.repeat(np.flatnonzero(state == mask), len(pattern))
+        for mask, pattern in enumerate(EDGE_SPLITS)
+    ])
+    return *mesh, parents
 
 
 def _interface_candidates(tree, vertices, tolerance, maximum):

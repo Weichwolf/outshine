@@ -198,10 +198,15 @@ fade. Independently framed cameras can then use the same subdivisions
 and heights in the full-strength portions of their overlapping windows.
 The outer ring fades the difference between the fine and coarse relief.
 The coarse field is sampled on the fitted triangles across the loaded
-woodland support. Keep the fitted vertices of any parent face that
-crosses a reservation. At each cut, interpolate the two height fields
-through the same parent before blending them. Aerial views may use a
-larger error allowance from projection.
+woodland support. Check the interpolated height at edge midpoints and
+face centres. Bisect eligible edges where the residual exceeds 28 mm,
+using at most two passes and a common midpoint across material seams.
+Keep the fitted vertices of any parent face that crosses a reservation.
+A 10 µm tolerance accounts for geometric rounding when classifying the
+faces. The height field measures the true clearance to the reservation.
+At each cut, interpolate the two height fields through the same parent
+before blending them. Aerial views may use a larger fine-scale error
+allowance from projection.
 
 Refine shallow soft beds before evaluating their optical depth and rock or
 plant attachment. Use mapped sand on reef flats and a smaller sediment

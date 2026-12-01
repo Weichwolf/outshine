@@ -36,12 +36,13 @@ class TerrainRelief:
     adaptive_levels: int = 0
     height_error_m: float | None = None
     retain_coarse: bool = False
+    coarse_error_m: float | None = None
 
 
 BEACH_RELIEF = TerrainRelief(42.0, 0.92, (0.012,), 0.15, 0.038, 1.6)
 FOREST_RELIEF = TerrainRelief(
     46.0, 2.44, (), 0.19, 0.055, 1.2, adaptive_levels=4, height_error_m=0.006,
-    retain_coarse=True,
+    retain_coarse=True, coarse_error_m=0.028,
 )
 DRY_RELIEF = TerrainRelief(44.0, 2.44, (), 0.27, 0.105, 1.05, 0.58, adaptive_levels=4)
 
@@ -227,6 +228,7 @@ def natural_surface_reliefs(
         taper=taper,
         retain_coarse=recipe.retain_coarse,
         coarse_contacts=coarse_contacts,
+        coarse_error_m=recipe.coarse_error_m,
     )
     return {
         name: mesh if mesh is meshes[name] else index_triangles(*mesh)
