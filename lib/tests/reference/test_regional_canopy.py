@@ -106,6 +106,16 @@ class RegionalCanopyTest(unittest.TestCase):
             self.assertTrue(np.all((0.0 < widths) & (widths <= max_width)))
         self.assertEqual(2 * len(medium[1]), len(fine[1]))
 
+        fine_vertices, fine_faces = menziesii.foliage_mesh(plant, 1)
+        middle_vertices, middle_faces = menziesii.foliage_mesh(plant, 4)
+        np.testing.assert_array_equal(
+            fine_vertices[len(fine[0]) :], middle_vertices[len(medium[0]) :]
+        )
+        np.testing.assert_array_equal(
+            fine_faces[len(fine[1]) :] - len(fine[0]),
+            middle_faces[len(medium[1]) :] - len(medium[0]),
+        )
+
     def test_douglas_fir_keeps_projected_cover_at_local_detail_changes(self):
         for form in (0, 1):
             plant = menziesii.plan(form)

@@ -58,12 +58,9 @@ def foliage_mesh(plant, step):
         return needle_sprays(plant, step, spray_width=SPRAY_WIDTH_M, cross_width=0.62)
     if step == 16:
         return twig_sprays(plant, 0.24, 3, 3, 0.072, end_span_m=0.050)
-    near = step == 1
-    needles, faces = needle_ribbons(plant, stride=1 if near else 2)
-    # Short lobes represent overlapping foliage on unresolved side shoots.
-    sprays, lobes = twig_sprays(
-        plant, 0.12 if near else 0.15, 3, 5, 0.052 if near else 0.064, end_span_m=0.038
-    )
+    needles, faces = needle_ribbons(plant, stride=1 if step == 1 else 2)
+    # Keep unresolved side shoots fixed when the needle detail changes.
+    sprays, lobes = twig_sprays(plant, 0.15, 3, 5, 0.064, end_span_m=0.038)
     return np.vstack((needles, sprays)), np.vstack((faces, lobes + len(needles)))
 
 
