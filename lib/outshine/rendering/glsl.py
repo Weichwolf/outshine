@@ -163,7 +163,6 @@ from outshine.water.waves import (
 )
 from outshine.weather.air_profile import EARTH_RADIUS_KM
 from outshine.weather.cloud_profile import SUN_MAP_RADIUS_KM, SUN_MAP_SIZE, cloud_noise
-from outshine.world.scene import ReferenceScene
 
 HERE = Path(__file__).with_name("shaders")
 ROOT = Path(__file__).resolve().parents[3]
@@ -450,8 +449,7 @@ def atmosphere(
     return veil, sky_view, cloud_sun, sun_map, cloud_moon, lunar_sky_view
 
 
-def export_sky(ctx, place, config, out):
-    world = ReferenceScene(place, config)
+def export_sky(ctx, world, place, out):
     _, right, up = projection(world)
     size = CLOUD_ENVIRONMENT_SIZE if world.clouds else SKY_ENVIRONMENT_SIZE
     target = ctx.simple_framebuffer(size, components=4, dtype="f4")
@@ -1276,9 +1274,11 @@ def draw_snow(ctx, world, matrix, radiance, seed, *, linear):
     return len(faces)
 
 
-def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky=False):
+def render(
+    ctx, world, place, config, output, *,
+    prepare_seconds, sky_dir=None, linear=False, street_sky=False,
+):
     start = perf_counter()
-    world = ReferenceScene(place, config)
     lunar_flux = lunar_irradiance(world.celestial)
     sky_path = environment_path(sky_dir, place) if sky_dir is not None else None
     if world.clouds and sky_path is None:
@@ -1692,7 +1692,7 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
                 "transmission_prepare_s": round(refraction_s, 3),
                 "submerged_caustic_s": round(caustic_s, 3),
                 "build_and_npy_s" if linear else "build_and_png_s": round(
-                    perf_counter() - start, 2
+                    prepare_seconds + perf_counter() - start, 2
                 ),
             }
         ),

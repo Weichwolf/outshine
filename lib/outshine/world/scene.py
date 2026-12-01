@@ -331,8 +331,8 @@ from outshine.world.sand_deposits import (
     sand_margin,
 )
 from outshine.world.view import (
+    Projection,
     camera_support,
-    direction,
     locate_camera,
     submerged_view,
     support_height,
@@ -416,11 +416,17 @@ class SurfaceDraw(NamedTuple):
     pavement: tuple[float, float]
 
 
-class ReferenceScene:
+def prepare_view(place, config):
+    projection = Projection.from_camera(place, config)
+    region = prepare_region(place, config, projection.fov_deg, projection.focal_pixels)
+    return SceneView(region, projection, place, config)
+
+
+class SceneView:
     gravel_trails = ()
     rocky_trails = ()
 
-    def __init__(self, place, config):
+    def __init__(self, region, projection, place, config):
         self.utc = datetime.fromisoformat(place.get("utc", config["utc"]))
         activity = place.get("geomagnetic_activity", config.get("geomagnetic_activity"))
         self.geomagnetic_activity = (
@@ -431,10 +437,8 @@ class ReferenceScene:
             raise ValueError("camera exposure requires finite compensation in stops")
         lights = (Spotlight(**values) for values in config.get("spotlights", ()))
         self.spotlights = tuple(light for light in lights if light.intensity_cd > 0)
-        self.fov = place.get("vertical_fov_deg", config["vertical_fov_deg"])
-        self.focal = 360 / math.tan(math.radians(self.fov) / 2)
+        self.fov, self.focal = projection.fov_deg, projection.focal_pixels
         self.canopy_seed = config["seed"]
-        region = prepare_region(place, config, self.fov, self.focal)
         self.region = region
         self.source = region.source
         domain = region.domain
@@ -691,7 +695,7 @@ class ReferenceScene:
             source=self.source,
             optics=self.water_optics,
         )
-        self.look = direction(place["heading_deg"], place["pitch_deg"])
+        self.look = projection.look
         self.mineral_shore = (
             mineral_shore(
                 self.local.support.shore,

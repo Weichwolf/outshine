@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from outshine.world.scene import ReferenceScene
+from outshine.world.scene import prepare_view
 
 from ..vienna.catalog import available_views
 from .catalog import SOURCE_CACHE
@@ -13,7 +13,7 @@ from .catalog import SOURCE_CACHE
 def collect_pins(config, places):
     pins = {}
     for place in places:
-        for receipt in ReferenceScene(place, config).source_receipts:
+        for receipt in prepare_view(place, config).source_receipts:
             url = receipt["url"]
             digest = None if receipt.get("missing") else receipt["sha256"]
             if pins.setdefault(url, digest) != digest:

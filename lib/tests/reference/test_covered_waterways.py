@@ -24,7 +24,7 @@ from outshine.materials.channel_bank import CHANNEL_BANK, MOISTURE_HEIGHT_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.optics import BED_MATERIAL
 from outshine.world.mesh import assemble
-from outshine.world.scene import ReferenceScene
+from outshine.world.scene import SceneView
 from outshine.world.view import support_height
 from shapely.geometry import LineString
 
@@ -230,7 +230,7 @@ class CoveredWaterwayTest(unittest.TestCase):
         self.assertNotIn(CHANNEL_BANK, dry)
         self.assertNotIn("water", dry)
         points = np.asarray(wet[CHANNEL_BANK][0])
-        moisture = ReferenceScene.ground_blend(
+        moisture = SceneView.ground_blend(
             SimpleNamespace(local=wet), CHANNEL_BANK, points
         )
         invert = wet.architecture.covered_waterways[0].bed.mean(axis=1)

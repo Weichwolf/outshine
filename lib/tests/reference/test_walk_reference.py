@@ -85,7 +85,7 @@ class WalkReferenceTest(unittest.TestCase):
         config = {"eye_height_m": 1.7}
         profile = {"station_offsets_m": [0, 3], "step_m": 0.6}
         with patch(
-            "lib.tests.fixtures.vienna.walk_reference.ReferenceScene",
+            "lib.tests.fixtures.vienna.walk_reference.prepare_view",
             return_value=world,
         ):
             frames = list(walk_keyframes(view, config, profile))

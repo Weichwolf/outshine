@@ -161,7 +161,6 @@ from outshine.water.shore_substrate import (
 )
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 from outshine.water.waves import filter_water_sky
-from outshine.world.scene import ReferenceScene
 
 SUN_SHADOW_MIN_TEXEL_M = 0.016
 CYCLES_REFERENCE_SAMPLES = 128
@@ -1186,12 +1185,11 @@ def configure_cycles_reference(scene, samples):
     return device
 
 
-def render(place, config, args):
+def render(world, place, config, args):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     device = configure_gpu(scene, "eevee")
     configure_daylight(scene)
-    world = ReferenceScene(place, config)
     # Preserve faint sky irradiance in EEVEE's intermediate light buffers.
     exposure_before_shading = (
         max(0.0, min(16.0, world.exposure_ev)) if args.engine == "eevee" else 0.0
@@ -1663,10 +1661,13 @@ def display_linear(paths, output):
 
 
 def render_request():
+    from outshine.world.scene import prepare_view
+
     place, config, options = json.loads(
         Path(sys.argv[sys.argv.index("--") + 1]).read_text()
     )
-    render(place, config, SimpleNamespace(**options))
+    world = prepare_view(place, config)
+    render(world, place, config, SimpleNamespace(**options))
 
 
 def display_request():

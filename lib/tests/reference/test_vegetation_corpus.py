@@ -83,7 +83,7 @@ class VegetationCorpusTest(unittest.TestCase):
             )
         )
         with patch(
-            "lib.tests.fixtures.vegetation.pin_sources.ReferenceScene",
+            "lib.tests.fixtures.vegetation.pin_sources.prepare_view",
             side_effect=[near, regional],
         ):
             self.assertEqual(
@@ -93,7 +93,7 @@ class VegetationCorpusTest(unittest.TestCase):
         changed = SimpleNamespace(source_receipts=({"url": "local", "sha256": "c"},))
         with (
             patch(
-                "lib.tests.fixtures.vegetation.pin_sources.ReferenceScene",
+                "lib.tests.fixtures.vegetation.pin_sources.prepare_view",
                 side_effect=[near, changed],
             ),
             self.assertRaisesRegex(ValueError, "Source changed during capture: local"),

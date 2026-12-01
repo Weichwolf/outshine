@@ -92,7 +92,7 @@ from outshine.water.shore_grade import ShoreGrade, ShoreProtection
 from outshine.world.dry_pan import DryPan
 from outshine.world.geometry_products import LocalGeometry
 from outshine.world.sand_deposits import SandVegetationMargin, regional_sand
-from outshine.world.scene import ReferenceScene
+from outshine.world.scene import SceneView
 from scipy.ndimage import gaussian_filter, map_coordinates
 from shapely.geometry import LineString, box
 
@@ -945,7 +945,7 @@ class NaturalMaterialsTest(unittest.TestCase):
                         self.assertLess(np.max(np.abs(correlation)), 0.35)
 
     def test_sand_overlay_preserves_mesh_support_and_uses_mapped_coverage(self):
-        scene = object.__new__(ReferenceScene)
+        scene = object.__new__(SceneView)
         scene.source = None
         scene.summit_atlas = None
         scene.birch_atlas = None
@@ -1031,7 +1031,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         np.testing.assert_allclose(list(areas.values()), [14 * 46, 18 * 46])
 
     def test_wadi_sand_uses_one_ground_recipe_across_near_and_regional_batches(self):
-        scene = object.__new__(ReferenceScene)
+        scene = object.__new__(SceneView)
         scene.sand = SAND_PROFILES["wadi-valley"]
         scene.sand_footprint = box(-1, -10, 0, 10)
         scene.substrate_blends = {}
@@ -1049,7 +1049,7 @@ class NaturalMaterialsTest(unittest.TestCase):
             np.testing.assert_allclose(scene.ground_blend(mixed, points), [1, 0.5, 0])
 
     def test_sand_tread_fades_into_the_same_unpaved_path(self):
-        scene = object.__new__(ReferenceScene)
+        scene = object.__new__(SceneView)
         scene.local = LocalGeometry()
         scene.source = None
         scene.summit_atlas = scene.birch_atlas = scene.mangrove_atlas = None
@@ -1080,7 +1080,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         )
 
     def test_ironsand_tread_join_is_independent_of_bare_sand_and_gravel(self):
-        scene = object.__new__(ReferenceScene)
+        scene = object.__new__(SceneView)
         scene.local = LocalGeometry()
         scene.source = None
         scene.summit_atlas = scene.birch_atlas = scene.mangrove_atlas = None

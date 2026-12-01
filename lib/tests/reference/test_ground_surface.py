@@ -74,7 +74,7 @@ from outshine.water.water_surface import WaterBody
 from outshine.world.geometry_products import LocalGeometry
 from outshine.world.mesh import assemble
 from outshine.world.regional import REGIONAL_LAND, class_fields
-from outshine.world.scene import ReferenceScene
+from outshine.world.scene import SceneView
 from outshine.world.view import support_height
 from shapely.affinity import translate
 from shapely.geometry import LineString, Point, Polygon, box
@@ -122,7 +122,7 @@ class GroundSurfaceTest(unittest.TestCase):
         source = SimpleNamespace(metric=lambda lon, lat: (lon, lat))
         native = LineString([(-28, 0), (28, 0)])
         gravel = LineString([(-28, 1), (28, 1)])
-        scene = object.__new__(ReferenceScene)
+        scene = object.__new__(SceneView)
         scene.rocky_trails = observed_trail_finishes(
             source,
             [
@@ -163,7 +163,7 @@ class GroundSurfaceTest(unittest.TestCase):
         np.testing.assert_allclose(weights[:, 0], [0, 0, 0.501, 1, 1, 1], atol=1e-3)
 
     def test_observed_gravel_blend_belongs_to_its_vertex_buffer(self):
-        scene = object.__new__(ReferenceScene)
+        scene = object.__new__(SceneView)
         scene.gravel_trails = (object(),)
         scene.sand = None
         scene.soil_surfaces = {}
@@ -296,7 +296,7 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertLess(contacts.distance(Point(0, 3.25)), 1e-5)
         self.assertGreater(contacts.distance(Point(0, -3.25)), SHOULDER_WIDTH_M)
 
-        scene = object.__new__(ReferenceScene)
+        scene = object.__new__(SceneView)
         scene.local, scene.source, scene.canopy_seed = meshes, source, 2083
         points, faces = meshes["forest floor"]
         batches = list(scene.roadside_surfaces("forest floor", points, faces))
@@ -315,7 +315,7 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertTrue(np.any((distance > 0.20) & (distance < 0.65) & (weights > 0)))
 
         shift = np.array([12.0, -6.0])
-        recentered = object.__new__(ReferenceScene)
+        recentered = object.__new__(SceneView)
         recentered.local = LocalGeometry()
         recentered.local.geometry["forest floor"] = (
             np.asarray(points) - [*shift, 0.0],
@@ -339,7 +339,7 @@ class GroundSurfaceTest(unittest.TestCase):
             [[0, 0, 0], [1, 0, 0], [0, 1, 0], [3, 0, 0], [4, 0, 0], [3, 1, 0]]
         )
         faces = np.array([[0, 1, 2], [3, 4, 5]])
-        mixed, original = ReferenceScene.volcanic_surfaces(
+        mixed, original = SceneView.volcanic_surfaces(
             scene, "unpaved path", vertices, faces
         )
         materials = VOLCANIC_SURFACES[BASALT_FORM]
@@ -365,7 +365,7 @@ class GroundSurfaceTest(unittest.TestCase):
             [[0, 0, 0], [1, 0, 0], [0, 1, 0], [3, 0, 0], [4, 0, 0], [3, 1, 0]]
         )
         faces = np.array([[0, 1, 2], [3, 4, 5]])
-        mixed, paved = ReferenceScene.volcanic_surfaces(
+        mixed, paved = SceneView.volcanic_surfaces(
             scene, "sidewalk", points, faces
         )
         self.assertEqual(GROUND_BLENDS[mixed[0]], BASALT_GROUND)
@@ -383,7 +383,7 @@ class GroundSurfaceTest(unittest.TestCase):
             substrate_blends={},
         )
         points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
-        (material, vertices, _), = ReferenceScene.volcanic_surfaces(
+        (material, vertices, _), = SceneView.volcanic_surfaces(
             scene, "ground", points, np.array([[0, 1, 2]])
         )
         self.assertEqual(GROUND_BLENDS[material], PAHOEHOE_GROUND)
@@ -434,11 +434,11 @@ class GroundSurfaceTest(unittest.TestCase):
             mangrove_atlas=None,
             summit_atlas=None,
         )
-        scene.native_route = lambda name: ReferenceScene.native_route(scene, name)
+        scene.native_route = lambda name: SceneView.native_route(scene, name)
         support = meshes["unpaved road"]
         batches = {
             name: (points, faces)
-            for name, points, faces in ReferenceScene.local_material(
+            for name, points, faces in SceneView.local_material(
                 scene, "unpaved road", *support
             )
         }
@@ -449,7 +449,7 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertLess(relief[0], -0.008)
         np.testing.assert_allclose(relief[1:], 0, atol=1e-8)
         points, _ = batches[material]
-        wear = ReferenceScene.ground_blend(scene, material, points)
+        wear = SceneView.ground_blend(scene, material, points)
         self.assertGreater(wear.max(), 0.5)
         self.assertTrue(np.all(wear[np.isclose(points[:, 1], 1.25)] == 0))
         self.assertIn("unpaved road", batches)
@@ -476,7 +476,7 @@ class GroundSurfaceTest(unittest.TestCase):
             )
             np.testing.assert_allclose(vertices[:, 2], 0.6 * vertices[:, 0], atol=1e-7)
         vertices, faces = map(np.asarray, scene["grass"])
-        reference = ReferenceScene.__new__(ReferenceScene)
+        reference = SceneView.__new__(SceneView)
         reference.local = LocalGeometry(
             scene, support=SupportProducts(grass_bank=grass_bank)
         )
@@ -569,7 +569,7 @@ class GroundSurfaceTest(unittest.TestCase):
         road = meshes["unpaved road"]
         batches = {
             name: (vertices, faces)
-            for name, vertices, faces in ReferenceScene.local_material(
+            for name, vertices, faces in SceneView.local_material(
                 scene, "unpaved road", *road
             )
         }
@@ -637,7 +637,7 @@ class GroundSurfaceTest(unittest.TestCase):
         with patch("outshine.terrain.native_tracks.patch_density", side_effect=strong_traffic):
             batches = {
                 name: (vertices, faces)
-                for name, vertices, faces in ReferenceScene.local_material(
+                for name, vertices, faces in SceneView.local_material(
                     scene, "unpaved road", *road
                 )
             }
@@ -661,7 +661,7 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertAlmostEqual(
             support_height(batches["unpaved road"], (-5, 4)).max(), 0.0
         )
-        ground = list(ReferenceScene.local_material(scene, "ground", *meshes["ground"]))
+        ground = list(SceneView.local_material(scene, "ground", *meshes["ground"]))
         self.assertIn("sand", [name for name, *_ in ground])
         scene.sand = SAND_PROFILES["wadi-valley"]
         profile_ruts = SAND_RUT_MATERIALS[scene.sand.sand]
@@ -670,11 +670,11 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertEqual(surface_properties(profile_wear)[1:], surface_properties(profile_ruts)[1:])
         with patch("outshine.terrain.native_tracks.patch_density", side_effect=strong_traffic):
             np.testing.assert_array_equal(
-                ReferenceScene.ground_blend(scene, profile_ruts, points), wear
+                SceneView.ground_blend(scene, profile_ruts, points), wear
             )
         batches = {
             name: (vertices, faces)
-            for name, vertices, faces in ReferenceScene.local_material(
+            for name, vertices, faces in SceneView.local_material(
                 scene, "unpaved road", *road
             )
         }
@@ -792,7 +792,7 @@ class GroundSurfaceTest(unittest.TestCase):
             [1, 0.5, 0, 0, 0, 0],
         )
         scene = SimpleNamespace(local=meshes, sand=None, soil_surfaces={})
-        weights = ReferenceScene.ground_blend(scene, "sidewalk", meshes["sidewalk"][0])
+        weights = SceneView.ground_blend(scene, "sidewalk", meshes["sidewalk"][0])
         self.assertAlmostEqual(weights.max(), SIDEWALK_DUST_FRACTION)
         self.assertEqual(weights.min(), 0)
 
@@ -1070,14 +1070,14 @@ class GroundSurfaceTest(unittest.TestCase):
             summit_atlas=None,
         )
         batches = list(
-            ReferenceScene.local_material(scene, "unpaved path", vertices, faces)
+            SceneView.local_material(scene, "unpaved path", vertices, faces)
         )
         self.assertEqual(
             [name for name, *_ in batches], [OPEN_SOIL_FOOTPATH, "unpaved path"]
         )
         self.assertEqual(sum(len(triangles) for _, _, triangles in batches), len(faces))
         self.assertIs(
-            ReferenceScene.ground_blend(scene, OPEN_SOIL_FOOTPATH, vertices), weights
+            SceneView.ground_blend(scene, OPEN_SOIL_FOOTPATH, vertices), weights
         )
         np.testing.assert_allclose(
             indexed_surface_elevations(after["unpaved path"])(points),

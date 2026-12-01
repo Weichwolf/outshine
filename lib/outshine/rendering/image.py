@@ -5,11 +5,13 @@ import os
 import shutil
 import subprocess
 import sys
+from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from math import isfinite, radians, sin
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import perf_counter
 
 
 @dataclass(frozen=True, slots=True)
@@ -258,56 +260,55 @@ def render_scene(
         raise ValueError(f"output must be a {suffix[1:].upper()} path")
     if backend not in ("blender", "glsl"):
         raise ValueError(f"unknown renderer {backend!r}")
-    if sky_dir is None and _needs_sky_archive(place, config, backend):
-        from .glsl import export_sky
+    needs_sky = sky_dir is None and _needs_sky_archive(place, config, backend)
+    if backend == "glsl" or needs_sky:
+        from outshine.world.scene import prepare_view
 
-        with TemporaryDirectory(prefix="outshine-reference-sky-") as directory:
+        start = perf_counter()
+        view = prepare_view(place, config)
+        prepare_seconds = perf_counter() - start
+    with ExitStack() as resources:
+        if needs_sky:
+            from .glsl import export_sky
+
+            sky_dir = resources.enter_context(
+                TemporaryDirectory(prefix="outshine-reference-sky-")
+            )
             with gl_context() as ctx:
-                export_sky(ctx, place, config, Path(directory))
-            return render_scene(
-                place,
-                config,
-                output,
-                backend=backend,
-                engine=engine,
-                blender=blender,
-                sky_dir=directory,
-                street_bounce=street_bounce,
-                street_sky=street_sky,
-                cycles_samples=cycles_samples,
-                linear=linear,
-            )
-    sky_dir = Path(sky_dir).resolve() if sky_dir is not None else None
-    if backend == "glsl":
-        from .glsl import render
+                export_sky(ctx, view, place, Path(sky_dir))
+        sky_dir = Path(sky_dir).resolve() if sky_dir is not None else None
+        if backend == "glsl":
+            from .glsl import render
 
-        with gl_context() as ctx:
-            render(
-                ctx,
+            with gl_context() as ctx:
+                render(
+                    ctx,
+                    view,
+                    place,
+                    config,
+                    output,
+                    prepare_seconds=prepare_seconds,
+                    sky_dir=sky_dir,
+                    linear=linear,
+                    street_sky=street_sky,
+                )
+        else:
+            request = [
                 place,
                 config,
-                output,
-                sky_dir=sky_dir,
-                linear=linear,
-                street_sky=street_sky,
+                {
+                    "output": str(output),
+                    "engine": engine,
+                    "sky_dir": str(sky_dir) if sky_dir is not None else None,
+                    "street_bounce": street_bounce,
+                    "street_sky": street_sky,
+                    "cycles_samples": cycles_samples,
+                    "linear": linear,
+                },
+            ]
+            blender_run(
+                "from outshine.rendering.blender import render_request; render_request()",
+                request,
+                blender,
             )
-    else:
-        request = [
-            place,
-            config,
-            {
-                "output": str(output),
-                "engine": engine,
-                "sky_dir": str(sky_dir) if sky_dir is not None else None,
-                "street_bounce": street_bounce,
-                "street_sky": street_sky,
-                "cycles_samples": cycles_samples,
-                "linear": linear,
-            },
-        ]
-        blender_run(
-            "from outshine.rendering.blender import render_request; render_request()",
-            request,
-            blender,
-        )
     return output

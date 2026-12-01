@@ -12,7 +12,7 @@ from outshine.vegetation.mediterranean_maquis import (
     maquis_habitat,
     maquis_shrub,
 )
-from outshine.world.scene import ReferenceScene
+from outshine.world.scene import SceneView
 from shapely import box
 
 
@@ -105,27 +105,27 @@ class MediterraneanMaquisTest(TestCase):
             substrate_blends={},
             mediterranean_floor_weights=lambda xy: np.where(xy[:, 0] < 3, 0.5, 0),
         )
-        selected, unchanged = ReferenceScene.mediterranean_surfaces(
+        selected, unchanged = SceneView.mediterranean_surfaces(
             scene, "regional soil", vertices, faces
         )
         self.assertEqual(selected[0], MAQUIS_SURFACES["regional soil"])
         np.testing.assert_array_equal(selected[1][selected[2]], vertices[faces[:1]])
         self.assertTrue(
-            (ReferenceScene.ground_blend(scene, selected[0], selected[1]) > 0).all()
+            (SceneView.ground_blend(scene, selected[0], selected[1]) > 0).all()
         )
         self.assertEqual(unchanged[0], "regional soil")
         np.testing.assert_array_equal(unchanged[2], faces[1:])
-        selected, unchanged = ReferenceScene.mediterranean_surfaces(
+        selected, unchanged = SceneView.mediterranean_surfaces(
             scene, "forest floor", vertices, faces, local=True
         )
         self.assertEqual(selected[0], MAQUIS_FLOORS["forest floor"])
         np.testing.assert_array_equal(selected[1][selected[2]], vertices[faces[:1]])
         np.testing.assert_array_equal(
-            ReferenceScene.ground_blend(scene, selected[0], selected[1]), 0.5
+            SceneView.ground_blend(scene, selected[0], selected[1]), 0.5
         )
         self.assertEqual(unchanged[0], "forest floor")
         np.testing.assert_array_equal(unchanged[2], faces[1:])
-        [(road, _, road_faces)] = ReferenceScene.mediterranean_surfaces(
+        [(road, _, road_faces)] = SceneView.mediterranean_surfaces(
             scene, "road", vertices, faces, local=True
         )
         self.assertEqual(road, "road")

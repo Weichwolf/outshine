@@ -21,6 +21,22 @@ SUPPORT_MATERIALS = {
 }
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class Projection:
+    fov_deg: float
+    focal_pixels: float
+    look: np.ndarray
+
+    @classmethod
+    def from_camera(cls, place, config):
+        fov = place.get("vertical_fov_deg", config["vertical_fov_deg"])
+        return cls(
+            fov,
+            360 / math.tan(math.radians(fov) / 2),
+            direction(place["heading_deg"], place["pitch_deg"]),
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class CameraAnchor:
     xy: tuple[float, float]

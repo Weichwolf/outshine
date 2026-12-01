@@ -16,7 +16,7 @@ from outshine.vegetation.plants.yucca._rosettes import JOSHUA_BARK
 from outshine.vegetation.plants.yucca.brevifolia import JOSHUA_PROFILE, JOSHUA_TAXON
 from outshine.vegetation.yuccas import yucca_geometry
 from outshine.world.geometry_products import LocalGeometry
-from outshine.world.scene import ReferenceScene
+from outshine.world.scene import SceneView
 from shapely.geometry import LineString, box
 
 
@@ -82,7 +82,7 @@ class MojaveYuccasTest(unittest.TestCase):
         np.testing.assert_allclose(positions[:, 2], grade(xy[[0, 3]]))
 
     def test_compaction_fades_from_the_footpath_to_matching_gravelly_sand(self):
-        scene = object.__new__(ReferenceScene)
+        scene = object.__new__(SceneView)
         scene.sand = None
         scene.local = LocalGeometry()
         scene.local.support.mineral_trail_edges = LineString([(0, -2), (0, 2)])

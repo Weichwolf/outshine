@@ -15,7 +15,7 @@ from outshine.vegetation.sonoran import (
     sonoran_woody,
 )
 from outshine.world.geometry_products import LocalGeometry
-from outshine.world.scene import ReferenceScene
+from outshine.world.scene import SceneView
 from shapely.geometry import LineString, box
 
 
@@ -85,7 +85,7 @@ class SonoranVegetationTest(unittest.TestCase):
         )
 
     def test_tread_blends_to_bare_soil_on_the_existing_shoulder(self):
-        scene = object.__new__(ReferenceScene)
+        scene = object.__new__(SceneView)
         scene.local = LocalGeometry()
         scene.sand = None
         scene.local.support.mineral_trail_edges = LineString([(0, -2), (0, 2)])
