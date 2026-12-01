@@ -58,7 +58,7 @@ def foliage_step(form, scale, horizontal_m, eye_above_root_m, focal_pixels):
 
 def foliage_mesh(plant, step):
     if step == 1:
-        sprays, faces = twig_sprays(plant, 0.12, 3, 4, 0.078, end_span_m=0.043)
+        sprays, faces = twig_sprays(plant, 0.105, 4, 9, 0.060, end_span_m=0.030)
         mesh = plant.needles[0].mesh(2, 4, axial_sampling="profile")
         points, detail = sample_needles(plant, 40, mesh["vertices"], mesh["faces"])
         return np.vstack((sprays, points)), np.vstack((faces, detail + len(sprays)))
