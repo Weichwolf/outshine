@@ -73,7 +73,7 @@ uniform vec3 cloudSunMapOrigin;
 uniform vec3 visibilityLayers[3];
 uniform vec3 visibilityAirlight;
 uniform float snowCover;
-uniform vec3 pavementRain;
+uniform vec4 surfaceMoisture;
 uniform vec4 snowSurface;
 uniform vec2 snowSlope;
 uniform float glassIor;
@@ -559,8 +559,9 @@ void main(){
     material=mix(material,gravelMineral,weights.b);
     material=mix(mix(material,wetMineral,weights.r),crustMineral,weights.g*mineralGrain);
   }
-  material.rgb *= pavementRain.x;
-  material.a = mix(material.a, pavementRain.z, pavementRain.y);
+  float moisture = surfaceMoisture.w > 0. ? smoothstep(0.,1.,blendWeight) : 1.;
+  material.rgb *= mix(1.,surfaceMoisture.x,moisture);
+  material.a = mix(material.a,surfaceMoisture.z,surfaceMoisture.y*moisture);
   if (snowCover > 0.)
     material = mix(material, snowSurface, snowCover * smoothstep(snowSlope.x, snowSlope.y, geometricNormal.z));
   vec3 h=normalize(view+sun);

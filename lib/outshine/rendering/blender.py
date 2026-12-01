@@ -16,6 +16,11 @@ from shapely import Point
 
 from outshine.geometry.normals import vertex_normals
 from outshine.materials.aeolian_sand import SAND_RUT_BASES
+from outshine.materials.channel_bank import (
+    CHANNEL_BANK,
+    SOIL_WET_ALBEDO_FACTOR,
+    SOIL_WET_ROUGHNESS,
+)
 from outshine.materials.detail_coordinates import (
     UNWARPED_DETAILS,
     VARIED_DETAILS,
@@ -594,6 +599,27 @@ def wall_runoff_tint(material, reflectance):
     return colour.outputs[0]
 
 
+def damp_channel_bank(material, reflectance, roughness):
+    nodes = material.node_tree.nodes
+    link = material.node_tree.links.new
+    moisture = ground_blend_mask(material, "ground blend")
+    attenuation = nodes.new("ShaderNodeMath")
+    attenuation.operation = "MULTIPLY_ADD"
+    attenuation.inputs[1].default_value = SOIL_WET_ALBEDO_FACTOR - 1
+    attenuation.inputs[2].default_value = 1
+    link(moisture, attenuation.inputs[0])
+    pigment = nodes.new("ShaderNodeVectorMath")
+    pigment.operation = "SCALE"
+    link(reflectance, pigment.inputs[0])
+    link(attenuation.outputs[0], pigment.inputs["Scale"])
+    finish = nodes.new("ShaderNodeMix")
+    finish.data_type = "FLOAT"
+    link(moisture, finish.inputs[0])
+    link(roughness, finish.inputs[2])
+    finish.inputs[3].default_value = SOIL_WET_ROUGHNESS
+    return pigment.outputs["Vector"], finish.outputs[0]
+
+
 def apply_detail(material, bsdf, name, colour, base_roughness, ground_target, surface):
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
@@ -609,6 +635,8 @@ def apply_detail(material, bsdf, name, colour, base_roughness, ground_target, su
         )
     if surface == RETAINING_RUNOFF_SURFACE:
         reflectance = wall_runoff_tint(material, reflectance)
+    if surface == CHANNEL_BANK:
+        reflectance, roughness = damp_channel_bank(material, reflectance, roughness)
     if ground_target is not None:
         reflectance, roughness, height, coverage = blend_ground(
             material, ground_target, reflectance, roughness, height, surface

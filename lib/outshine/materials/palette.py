@@ -12,6 +12,7 @@ from outshine.materials.aeolian_sand import (
     SAND_WEAR_MATERIALS,
     WADI_REGOLITH,
 )
+from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.materials.cypress_litter import (
     CYPRESS_FLOOR_BLENDS,
     CYPRESS_FLOOR_SURFACES,
@@ -468,6 +469,7 @@ SURFACES.update(
     {mixed: SURFACES[base] for base, mixed in (MAQUIS_SURFACES | MAQUIS_FLOORS).items()}
 )
 SURFACES[GRASS_BANK] = SURFACES["grass"]
+SURFACES[CHANNEL_BANK] = SURFACES["ground"]
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
 METALLIC = {"rail head": 1.0, "conductor rail": 1.0, "stainless steel": 1.0}

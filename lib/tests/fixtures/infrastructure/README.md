@@ -67,8 +67,13 @@ propagates the existing grade bounds upstream and downstream.
 Rise is the maximum difference at matching bed vertices. Cover is the minimum
 vertical separation over the intersection of route and roof triangles. All
 four retain 0.720 m of normal headroom and the pre-cut route profile. These
-checks use the culvert recipe dimensions. Bank materials and vegetation along
-the open reaches are a separate visual acceptance task.
+checks use the culvert recipe dimensions.
+
+Both renderers preserve the bank's soil relief and shade it from the
+water level carried by its triangles. The damp band fades over an inferred
+0.24 m above flowing water. The dry culvert case keeps the soil response
+without a water-driven band. Regionally distinct sediment, revetment and
+vegetation still require visual review.
 
 The paved Denver ford preserves its at-grade walking and cycling connections.
 Its pinned crossing has no overlap with a mapped water surface.

@@ -4,6 +4,7 @@ from itertools import pairwise
 
 import numpy as np
 
+from outshine.materials.channel_bank import CHANNEL_BANK, MOISTURE_HEIGHT_M
 from outshine.transport.road_tunnels import wall_panels
 
 PANEL_FACES = np.array([[0, 1, 2], [0, 2, 3]])
@@ -24,16 +25,32 @@ def _segments(points):
     return np.stack((points[:-1], points[1:]), axis=1)
 
 
-def draw_bank(meshes, sections, *, reverse, ground=None, depth=0.0):
+def draw_bank(meshes, sections, *, reverse, ground=None, depth=0.0, wet=False):
     low = np.concatenate([_segments(lower) for lower, _ in sections])
     high = np.concatenate([_segments(upper) for _, upper in sections])
     bank = (np.linalg.norm(high[:, :, :2] - low[:, :, :2], axis=2) > 1e-6).any(axis=1)
     wall_panels(meshes, low[~bank], high[~bank], reverse=reverse)
-    if bank.any():
-        faces = _soil_panels(low[bank], high[bank], ground, depth)
-        points, indices = np.unique(faces.reshape(-1, 3), axis=0, return_inverse=True)
-        indices = indices.reshape(-1, 3)
-        meshes.add("ground", points, indices[:, ::-1] if reverse else indices)
+    if not bank.any():
+        return
+    toe, crest = low[bank], high[bank]
+    if wet:
+        water_level = toe[:, :, 2:3] + depth
+        toe = np.concatenate((toe, water_level), axis=2)
+        crest = np.concatenate((crest, water_level), axis=2)
+    faces = _soil_panels(toe, crest, ground, depth)
+    points, indices = np.unique(
+        faces.reshape(-1, faces.shape[-1]), axis=0, return_inverse=True
+    )
+    indices = indices.reshape(-1, 3)
+    if reverse:
+        indices = indices[:, ::-1]
+    if not wet:
+        meshes.add("ground", points, indices)
+        return
+    meshes.add(CHANNEL_BANK, points[:, :3], indices)
+    meshes.surface_blends.setdefault(CHANNEL_BANK, []).extend(
+        (1 - (points[:, 2] - points[:, 3]) / MOISTURE_HEIGHT_M).tolist()
+    )
 
 
 def _water_contacts(low, high, depth):
@@ -45,6 +62,7 @@ def _water_contacts(low, high, depth):
 
 
 def _normal(faces):
+    faces = faces[..., :3]
     return np.cross(
         faces[..., 1, :] - faces[..., 0, :], faces[..., 2, :] - faces[..., 0, :]
     )
@@ -80,13 +98,14 @@ def _shoulder_faces(rows):
         (rows[:, :-1, :-1], rows[:, 1:, :-1], rows[:, 1:, 1:], rows[:, :-1, 1:]),
         axis=-2,
     )
-    return quads[..., PANEL_FACES, :].reshape(len(rows), -1, 3, 3)
+    return quads[..., PANEL_FACES, :].reshape(len(rows), -1, 3, rows.shape[-1])
 
 
 def _soil_panels(low, high, ground, depth):
     original = np.concatenate((low, high[:, ::-1]), axis=1)[:, PANEL_FACES]
+    fields = low.shape[-1]
     if ground is None:
-        return original.reshape(-1, 3, 3)
+        return original.reshape(-1, 3, fields)
     shore, diagonal, fraction = _water_contacts(low, high, depth)
     crest_middle = high[:, 0] + fraction[:, None] * (high[:, 1] - high[:, 0])
     waterline = np.stack((shore[:, 0], diagonal, shore[:, 1]), axis=1)
@@ -102,17 +121,17 @@ def _soil_panels(low, high, ground, depth):
     valid &= (abs(projected) > 1e-10).all(axis=1)
     valid &= (blend[:, (0, 2)] > 0).any(axis=1)
     if not valid.any():
-        return original.reshape(-1, 3, 3)
+        return original.reshape(-1, 3, fields)
     if not valid.all():
         # Adjacent flat panels need the same elevations along their shared section.
-        flat = {tuple(point) for point in low[~valid].reshape(-1, 3)}
+        flat = {tuple(point) for point in low[~valid].reshape(-1, fields)}
         for side, row in enumerate((0, 2)):
             boundary = np.array([tuple(point) in flat for point in low[:, side]])
             rows[boundary, row, 1, 2] = linear[boundary, row]
         refined = np.concatenate((wet[valid], _shoulder_faces(rows[valid])), axis=1)
-    refined = refined.reshape(-1, 3, 3)
+    refined = refined.reshape(-1, 3, fields)
     visible = np.linalg.norm(_normal(refined), axis=1) > 1e-10
-    return np.concatenate((original[~valid].reshape(-1, 3, 3), refined[visible]))
+    return np.concatenate((original[~valid].reshape(-1, 3, fields), refined[visible]))
 
 
 def _wet_bank(lower, upper, depth, *, reverse):
