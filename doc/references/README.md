@@ -674,6 +674,15 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Kerr Bay, 19. Mai 2010](https://commons.wikimedia.org/wiki/File:View_of_Lake_Rotoiti_from_Kerr_Bay_in_St_Arnaud_(4671533263).jpg) ·
   [Novis und Schallenberg, Tabelle 1](https://www.envirolink.govt.nz/assets/Envirolink/2101-TSDC170-Risk-assessment-for-the-development-of-mucilage-events-lake-snow-in-Lakes-Rotoiti-and-Rotoroa-Tasman-District.pdf)
 
+- **Mulden und Humuspolster in gemäßigten Laubwäldern**. Die
+  Geländeaufnahmen von Kooijman et al. belegen unregelmäßiges Relief von
+  wenigen Zentimetern. Für Nelson und North Westland beschreibt Webster
+  Aufbau und Stärke der organischen Auflage in Buchenwäldern. Outshine
+  nutzt diese Quellen für die Größenordnung des groben Streureliefs und
+  lässt es zu den gelösten Weg- und Uferkontakten auslaufen.
+  [Kooijman et al.](https://doi.org/10.1016/j.scitotenv.2019.05.285) ·
+  [Webster, unveröffentlichter Bericht](https://digitallibrary.landcareresearch.co.nz/digital/api/collection/p20022coll6/id/134/download)
+
 - **Geländeform in Zealandia**. Das 1-m-Geländemodell von 2025 ergänzt
   die Form von Böschungen und Mulden in der Python-Referenz. Outshine
   verwendet einen gepinnten Ausschnitt in NZTM2000 und NZVD2016 und
