@@ -83,6 +83,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_BASES,
     VOLCANIC_BLENDS,
 )
+from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.plants.blechnum import loxense
 from outshine.vegetation.plants.cinnagrostis import intermedia
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
@@ -346,6 +347,7 @@ SURFACES = {
     "alpine myrtle leaves": ((0.091, 0.114, 0.049), 0.65),
     "mojave footpath": ((0.272, 0.213, 0.151), 0.91),
     "forest floor": ((0.098, 0.073, 0.047), 0.91),
+    MOSS_MAT: ((0.086, 0.142, 0.030), 0.91),
     FINE_GRAVEL: ((0.254, 0.225, 0.181), 0.91),
     ROADSIDE_AGGREGATE: ((0.161, 0.122, 0.079), 0.92),
     "unpaved path": ((0.17, 0.135, 0.095), 0.89),
@@ -459,6 +461,7 @@ GROUND_BLENDS = {
     **dict.fromkeys(BASALT_BANK_BASES, BASALT_BANK),
     **dict.fromkeys(SHORE_STONE_BASES, STONE_COVER),
     VERGE_STONE: CLAST_COVER,
+    MOSS_MAT: "forest floor",
     **dict.fromkeys(MAQUIS_SURFACES.values(), MAQUIS_COVER),
     **dict.fromkeys(MAQUIS_FLOORS.values(), MAQUIS_FLOOR),
     NATIVE_ROAD: NATIVE_TREAD,

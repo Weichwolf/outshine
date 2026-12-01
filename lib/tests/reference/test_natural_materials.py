@@ -75,6 +75,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_GRAVEL_DETAIL,
     coherent_lava_footprint,
 )
+from outshine.vegetation import bryophytes
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.shore_grade import ShoreGrade, ShoreProtection
 from outshine.world.dry_pan import DryPan
@@ -214,6 +215,36 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertLess(relief.min(), 0.0)
         self.assertGreater(relief.max(), 0.4)
         self.assertEqual(SURFACE_DETAIL[GLACIAL_BLOCK], "lichen on granodiorite")
+
+    def test_bryophyte_mats_follow_ground_and_exclude_travel_and_rock(self):
+        source = SimpleNamespace(
+            lon=-79.22, lat=-2.78, metres=np.array([111190.0, 111132.0])
+        )
+        cover = SimpleNamespace(source=source, exclusion=box(2.5, -1, 3.5, 1))
+        surfaces = Meshes()
+        surfaces["forest floor"] = ground(-26, 26)
+        surfaces["unpaved path"] = ground(-1, 1)
+        surfaces["water"] = ground(5, 6)
+        xy = np.column_stack(([-3, 0, 3, 5.5, 8, 20], np.zeros(6)))
+        marks = np.tile([0.17, 0.76, 0], (len(xy), 1))
+        with patch.object(bryophytes, "tile_sites", return_value=[(xy, marks)]):
+            mats = bryophytes.woodland_mats(
+                cover, surfaces, np.zeros(2), 2083, lambda points: points[:, 0] != 8
+            )
+        np.testing.assert_array_equal(mats.anchors, [[-3, 0], [20, 0]])
+        points = mats.vertices.reshape(2, -1, 3)
+        relief = points[..., 2] - points[..., :2] @ [0.11, 0.02]
+        np.testing.assert_allclose(
+            relief[:, -bryophytes.RING_CORNERS :], -bryophytes.RIM_EMBED_M, atol=1e-8
+        )
+        weights = mats.litter.reshape(2, -1)
+        self.assertEqual(weights.dtype, np.dtype("f4"))
+        self.assertGreater(relief[0, 0], 0.025)
+        self.assertEqual(weights[0, 0], 0)
+        self.assertGreater(weights[1, 0], 0.5)
+        self.assertLess(relief[1, 0], 0.015)
+        self.assertEqual(GROUND_BLENDS[bryophytes.MOSS_MAT], "forest floor")
+        self.assertIn(bryophytes.MOSS_MAT, VARIED_DETAILS)
 
     def test_evidenced_verge_fragments_embed_and_respect_solved_reservations(self):
         surfaces = Meshes()

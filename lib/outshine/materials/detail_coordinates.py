@@ -27,6 +27,7 @@ from outshine.terrain.volcanic import (
     PAHOEHOE_DETAIL,
     VOLCANIC_GRAVEL_DETAIL,
 )
+from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import REEF_STONE_MATERIAL
 
@@ -48,6 +49,7 @@ VARIED_DETAILS = frozenset(
         VOLCANIC_GRAVEL_DETAIL,
         BASALT_BANK,
         *COLONIZATION_MATERIALS,
+        MOSS_MAT,
         VERGE_STONE,
         PAHOEHOE_DETAIL,
         BED_MATERIAL,
