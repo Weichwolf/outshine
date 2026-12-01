@@ -96,10 +96,10 @@ from outshine.rendering.snow import (
 from outshine.rendering.stars import visible_stars
 from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
-    REFLECTION_RANGE_M,
     camera_axes,
     reflection_axes,
     reflection_planes,
+    reflection_range,
 )
 from outshine.rendering.water_transmission import (
     CAPTURE_FRAGMENT,
@@ -1100,7 +1100,7 @@ def capture_reflections(
     ctx, prog, draws, textures, terrain, world, projection_matrix, planes
 ):
     prog["surfaceAuxiliaryMap"].value = AUXILIARY_TEXTURE_UNIT
-    prog["reflectionRange"].value = REFLECTION_RANGE_M
+    prog["reflectionRange"].value = reflection_range(world)
     prog["reflectionTolerance"].value = LEVEL_TOLERANCE_M
     for i in range(2):
         coefficients = planes[i].coefficients() if i < len(planes) else (0.0,) * 4
@@ -1612,7 +1612,7 @@ def render(
     if world.spotlights:
         shadow_maps += render_spotlight_shadows(ctx, prog, draws, world)
     textures = {}
-    planes = () if water is not None else reflection_planes(world)
+    planes = reflection_planes(world)
     reflection, reflection_ms = capture_reflections(
         ctx, prog, draws, textures, terrain_maps, world, m, planes
     )

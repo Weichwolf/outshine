@@ -1,5 +1,6 @@
 """Composite atmospheric extinction and airlight using the render's distance pass."""
 
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -283,32 +284,90 @@ def attenuate_colour(
     return result.outputs["Image"]
 
 
-def configure_submerged(scene, world, surface_filter, light_scale):
-    ground = scene.view_layers[0]
-    ground.use_pass_position = True
-    ground.use_pass_z = True
-    tree = bpy.data.node_groups.new("Water extinction", "CompositorNodeTree")
+def underwater_compositor(name, layer):
+    tree = bpy.data.node_groups.new(name, "CompositorNodeTree")
     tree.interface.new_socket(
         name="Image", in_out="OUTPUT", socket_type="NodeSocketColor"
     )
-    scene.compositing_node_group = tree
     surface = tree.nodes.new("CompositorNodeRLayers")
-    surface.layer = ground.name
-    colour = (
-        surface.outputs["Image"]
-        if surface_filter is None
-        else surface_filter(tree, surface)
-    )
+    surface.layer = layer.name
+    return tree, surface
+
+
+def position_path(tree, surface, eye):
     position = tree.nodes.new("ShaderNodeSeparateXYZ")
     tree.links.new(surface.outputs["Position"], position.inputs[0])
     squared = 0.0
     offsets = tuple(
         math_node(tree, "SUBTRACT", position.outputs[axis], origin)
-        for axis, origin in zip(("X", "Y", "Z"), world.eye, strict=True)
+        for axis, origin in zip(("X", "Y", "Z"), eye, strict=True)
     )
     for delta in offsets:
         squared = math_node(tree, "MULTIPLY_ADD", delta, delta, squared)
-    distance = math_node(tree, "SQRT", squared)
+    return offsets, math_node(tree, "SQRT", squared)
+
+
+@contextmanager
+def submerged_reflection(scene, plane, *, world, light_scale):
+    layer = scene.view_layers[0]
+    previous = (
+        scene.compositing_node_group,
+        scene.render.use_compositing,
+        layer.use_pass_position,
+    )
+    tree, surface = underwater_compositor("Reflected water extinction", layer)
+    try:
+        layer.use_pass_position = True
+        scene.compositing_node_group = tree
+        scene.render.use_compositing = True
+        mirror = (plane.mirror() @ np.r_[world.eye, 1])[:3]
+        offsets, distance = position_path(tree, surface, mirror)
+        signed = float(mirror @ plane.normal + plane.offset)
+        height = max(-signed, 0.0)
+        depth = signed
+        for direction, offset in zip(plane.normal, offsets, strict=True):
+            depth = math_node(tree, "MULTIPLY_ADD", offset, direction, depth)
+        depth = math_node(tree, "MAXIMUM", depth, 0)
+        total = math_node(tree, "ADD", depth, height)
+        fraction = math_node(
+            tree, "DIVIDE", depth, math_node(tree, "MAXIMUM", total, 1e-5)
+        )
+        distance = math_node(tree, "MULTIPLY", distance, fraction)
+        column = math_node(tree, "DIVIDE", depth, abs(plane.normal[2]))
+        colour = underwater_transport(
+            tree,
+            surface.outputs["Image"],
+            distance,
+            column,
+            world.submerged,
+            world.sun[2],
+            light_scale,
+            start_depth=0.0,
+            premultiply_airlight=True,
+        )
+        tree.links.new(colour, tree.nodes.new("NodeGroupOutput").inputs["Image"])
+        yield
+    finally:
+        (
+            scene.compositing_node_group,
+            scene.render.use_compositing,
+            layer.use_pass_position,
+        ) = previous
+        bpy.data.node_groups.remove(tree)
+
+
+def configure_submerged(scene, world, surface_filter, light_scale):
+    ground = scene.view_layers[0]
+    ground.use_pass_position = True
+    ground.use_pass_z = True
+    tree, surface = underwater_compositor("Water extinction", ground)
+    scene.compositing_node_group = tree
+    colour = (
+        surface.outputs["Image"]
+        if surface_filter is None
+        else surface_filter(tree, surface)
+    )
+    offsets, distance = position_path(tree, surface, world.eye)
     background = math_node(
         tree, "GREATER_THAN", surface.outputs["Depth"], scene.camera.data.clip_end
     )
@@ -335,10 +394,22 @@ def submerged_depth(tree, view, offsets):
     return math_node(tree, "MAXIMUM", depth, 0)
 
 
-def underwater_transport(tree, colour, distance, depth, view, sun_up, light_scale):
+def underwater_transport(
+    tree,
+    colour,
+    distance,
+    depth,
+    view,
+    sun_up,
+    light_scale,
+    *,
+    start_depth=None,
+    premultiply_airlight=False,
+):
     surface = tree.nodes.new("CompositorNodeSeparateColor")
     result = tree.nodes.new("CompositorNodeCombineColor")
     tree.links.new(colour, surface.inputs["Image"])
+    start_depth = view.depth if start_depth is None else start_depth
     for channel, beam, diffuse, scatter in zip(
         ("Red", "Green", "Blue"),
         view.optics.extinction,
@@ -347,7 +418,7 @@ def underwater_transport(tree, colour, distance, depth, view, sun_up, light_scal
         strict=True,
     ):
         tau = math_node(tree, "MULTIPLY", distance, beam)
-        start = np.exp(-diffuse * view.depth)
+        start = np.exp(-diffuse * start_depth)
         end = math_node(
             tree,
             "EXPONENT",
@@ -359,7 +430,7 @@ def underwater_transport(tree, colour, distance, depth, view, sun_up, light_scal
                 math_node(tree, "MULTIPLY", tau, -1),
             ),
         )
-        difference = math_node(tree, "SUBTRACT", depth, view.depth)
+        difference = math_node(tree, "SUBTRACT", depth, start_depth)
         delta = math_node(
             tree, "ABSOLUTE", math_node(tree, "MULTIPLY_ADD", difference, diffuse, tau)
         )
@@ -377,6 +448,8 @@ def underwater_transport(tree, colour, distance, depth, view, sun_up, light_scal
             mean,
             math_node(tree, "MULTIPLY", tau, scatter * light_scale),
         )
+        if premultiply_airlight:
+            airlight = math_node(tree, "MULTIPLY", airlight, surface.outputs["Alpha"])
         light = math_node(tree, "MULTIPLY_ADD", surface.outputs[channel], end, airlight)
         tree.links.new(light, result.inputs[channel])
     tree.links.new(surface.outputs["Alpha"], result.inputs["Alpha"])

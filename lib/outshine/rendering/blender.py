@@ -67,6 +67,7 @@ from outshine.rendering.blender_air import (
     capture_without_sun,
     configure_aerial,
     save_linear,
+    submerged_reflection,
 )
 from outshine.rendering.blender_camera import configure_camera
 from outshine.rendering.blender_caustics import add_caustic_pass, mix_caustics
@@ -1353,7 +1354,7 @@ def render(world, place, config, args):
     bounce = getattr(args, "street_bounce", False) and sun.data.energy > 0
     planes = (
         reflection_planes(world)
-        if args.engine == "eevee" and world.submerged is None
+        if args.engine == "eevee"
         else ()
     )
     may_contribute = None
@@ -1457,23 +1458,26 @@ def render(world, place, config, args):
     )
     refraction_s = perf_counter() - refraction_start
     if planes:
-        reflection_compositor = (
-            partial(
+        reflection_compositor = None
+        if world.submerged is not None:
+            reflection_compositor = partial(
+                submerged_reflection, world=world, light_scale=light_scale
+            )
+        elif cloud_lighting is not None or cloud_airlight is not None:
+            reflection_compositor = partial(
                 cloud_reflection,
                 world=world,
                 lighting=cloud_lighting,
                 airlight=cloud_airlight,
             )
-            if cloud_lighting is not None or cloud_airlight is not None
-            else None
-        )
         images, capture_s = capture_images(
             scene, geometry, planes, compositor=reflection_compositor
         )
     if world.submerged is not None:
+        capture = (planes[0], images[0]) if images else None
         for name in WATER_MATERIALS:
             if material := bpy.data.materials.get(name):
-                apply_submerged_interface(material, world, light_scale)
+                apply_submerged_interface(material, world, light_scale, capture=capture)
     else:
         filtered_sky = None
         if args.engine == "eevee" and radiance is not None and world.water_plan:
