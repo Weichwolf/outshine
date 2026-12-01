@@ -94,7 +94,7 @@ uniform vec4 waterWaveFilter;  // Phase footprint fade start/end, grazing floor,
 uniform vec3 reflectionRight, reflectionUp;
 uniform float maxReflectionShift;
 uniform bool shadowPass;
-uniform bool blendDetailAxes, beddedDetail, beddedOverlay;
+uniform bool blendDetailAxes, overlayBlendAxes, beddedDetail, beddedOverlay;
 uniform vec2 beddingAngular, beddingAmplitude;
 uniform vec3 detailBedding, overlayBedding;
 uniform vec4 detailBeddingPhase, overlayBeddingPhase;
@@ -178,7 +178,7 @@ vec4 filterFineDetail(vec4 fine, float fadeStart) {
   return mix(fine, vec4(.5, .9, .5, .5), fade);
 }
 
-vec4 boxDetail(vec3 normal, vec3 position, float span) {
+vec4 boxDetail(sampler2D detail, vec3 normal, vec3 position, float span) {
   vec3 axis=abs(normal);
   vec3 ratios=axis/max(axis.x,max(axis.y,axis.z));
   vec3 w=smoothstep(vec3(1.-barkBoxBlend),vec3(1.),ratios);
@@ -186,7 +186,7 @@ vec4 boxDetail(vec3 normal, vec3 position, float span) {
   vec2 x=vec2(normal.x<0. ? -position.y : position.y,position.z)/span;
   vec2 y=vec2(normal.y>0. ? -position.x : position.x,position.z)/span;
   vec2 z=vec2(normal.z>0. ? -position.y : position.y,position.x)/span;
-  return w.x*texture(detailMap,x)+w.y*texture(detailMap,y)+w.z*texture(detailMap,z);
+  return w.x*texture(detail,x)+w.y*texture(detail,y)+w.z*texture(detail,z);
 }
 
 vec3 bumpNormal(vec3 normal, vec3 dx, vec3 dy, float height) {
@@ -472,11 +472,11 @@ void main(){
         uv = vec2(finePoint.x+finePoint.y,bedding+detailBeddingPhase.x);
         broadUv = vec2(broadPoint.x+broadPoint.y,bedding+detailBeddingPhase.y);
       }
-      vec4 fine=blendDetailAxes ? boxDetail(objectNormal,finePoint,detailScale.x) : texture(detailMap,uv/detailScale.x);
+      vec4 fine=blendDetailAxes ? boxDetail(detailMap,objectNormal,finePoint,detailScale.x) : texture(detailMap,uv/detailScale.x);
       fine = filterFineDetail(fine, detailFadeM);
       if (hasShoreSubstrate)
         mineralGrain=clamp(fine.r*crustGrain.x+crustGrain.y,0.,1.);
-      float macro=blendDetailAxes ? boxDetail(objectNormal,broadPoint,detailScale.y).a : texture(detailMap,broadUv/detailScale.y).a;
+      float macro=blendDetailAxes ? boxDetail(detailMap,objectNormal,broadPoint,detailScale.y).a : texture(detailMap,broadUv/detailScale.y).a;
       material.rgb*=fine.r*(1.68+.64*macro)*mix(vec3(1.),detailTint,fine.a);
       material.a=fine.g;
       height = (fine.b-.5) * detailScale.z + woodlandHeight.x;
@@ -502,14 +502,19 @@ void main(){
         overlayUv = detailCoordinates(objectNormal,overlayPoint);
         overlayBroadUv = detailCoordinates(objectNormal,overlayBroad);
       }
-      vec4 overlay = filterFineDetail(texture(overlayMap,overlayUv/overlayScale.x), overlayFadeM);
+      vec4 overlay = overlayBlendAxes
+        ? boxDetail(overlayMap,objectNormal,overlayPoint,overlayScale.x)
+        : texture(overlayMap,overlayUv/overlayScale.x);
+      overlay = filterFineDetail(overlay, overlayFadeM);
       if (surfaceColonization) {
         float weight = smoothstep(0.,1.,blendWeight) * overlay.a;
         vec3 albedo = mix(overlayColour, overlayTint, overlay.g) * (2. * overlay.r);
         material = mix(material, vec4(albedo, overlayRoughness), weight);
         height += (overlay.b - .5) * overlayScale.z * weight;
       } else {
-        float broad = texture(overlayMap,overlayBroadUv/overlayScale.y).a;
+        float broad = overlayBlendAxes
+          ? boxDetail(overlayMap,objectNormal,overlayBroad,overlayScale.y).a
+          : texture(overlayMap,overlayBroadUv/overlayScale.y).a;
         float weight = pow(smoothstep(0.,1.,blendWeight),1.35 - .70 * overlay.a);
         vec3 albedo = overlayColour * overlay.r * (1.68 + .64 * broad) *
                       mix(vec3(1.),overlayTint,overlay.a);

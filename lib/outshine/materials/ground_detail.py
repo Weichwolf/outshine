@@ -1077,15 +1077,17 @@ def ground_detail(name):
         "limestone ashlar": 50,
     }
     pattern = {TREAD_DETAIL: SAND_DETAIL, BEACH_TREAD_DETAIL: BEACH_DETAIL}.get(name, name)
-    seed = (
-        infrastructure_seeds[pattern]
-        if pattern in infrastructure_seeds
-        else materials.index(pattern)
-    )
+    plant = PLANT_MATERIALS.get(name)
+    seed = plant.detail_seed if plant is not None else None
+    if seed is None:
+        seed = (
+            infrastructure_seeds[pattern]
+            if pattern in infrastructure_seeds
+            else materials.index(pattern)
+        )
     rng = np.random.default_rng(seed)
     fine, grain, patches = (noise(rng, scale) for scale in (0.65, 1.6, 12))
     macro = 0.5 + 0.15 * patches
-    plant = PLANT_MATERIALS.get(name)
     if plant is not None and plant.bake_detail is not None:
         tint, roughness, height, macro = plant.bake_detail(partial(noise, rng), fine, grain, patches)
     elif name == CANOPY_DETAIL:

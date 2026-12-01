@@ -44,4 +44,7 @@ class PlantMaterialsTest(unittest.TestCase):
                     self.assertEqual(ground_detail.SURFACE_RELIEF.get(name), recipe.relief)
                     if recipe.bake_detail is not None:
                         self.assertEqual(recipe.detail, name)
+                    if recipe.blend_to is not None:
+                        self.assertEqual(palette.GROUND_BLENDS[name], recipe.blend_to)
+                        self.assertIn(recipe.blend_to, species.MATERIALS)
         self.assertEqual(authors, PLANT_MATERIALS)

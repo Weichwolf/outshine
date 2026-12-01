@@ -6,6 +6,7 @@ from functools import cache
 import numpy as np
 from scipy.spatial import ConvexHull
 
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import ground_heights
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.borneo_trees import (
@@ -437,9 +438,14 @@ def crown_batches(sites):
             continue
         crown, stem = crown_template(species, form)
         if species in (reticulata.SPECIES, nitida.SPECIES, sylvestris.SPECIES):
+            meshes = MeshBuffers({f"{species} foliage": crown, f"{species} bark": stem})
+            if species == sylvestris.SPECIES:
+                meshes.surface_blends[sylvestris.BARK] = sylvestris.bark_transition(
+                    stem[0], sylvestris.HEIGHTS_M[form],
+                )
             yield (
                 f"Regional {species} {form}",
-                {f"{species} foliage": crown, f"{species} bark": stem},
+                meshes,
                 np.concatenate(placements),
             )
             continue

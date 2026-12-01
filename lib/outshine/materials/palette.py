@@ -390,6 +390,7 @@ BACKFACE_REFLECTANCE = {
     if recipe.backface is not None
 }
 GROUND_BLENDS = {
+    **{name: recipe.blend_to for name, recipe in PLANT_MATERIALS.items() if recipe.blend_to},
     FOREST_ROADSIDE: ROADSIDE_AGGREGATE,
     COASTAL_GRANITE: TIDAL_GRANITE,
     **MINERAL_ROAD_BLENDS,

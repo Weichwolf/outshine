@@ -1077,6 +1077,7 @@ def draw_surfaces(
                 else surface_detail_tint(overlay, target) or (1, 1, 1)
             )
             prog["overlayVaried"].value = overlay in VARIED_DETAILS
+            prog["overlayBlendAxes"].value = target.endswith(" bark")
             if overlay in VARIED_DETAILS:
                 fine, broad, _ = detail_scale(overlay)
                 prog["overlayFineOffset"].value = tuple(frame.offset(fine))
@@ -1562,8 +1563,9 @@ def render(
     skylight_foliage = {}
     for _, _, meshes, plants in world.woody_plants(config["seed"], skylight=street_sky):
         grouped = getattr(meshes, "skylight_foliage", None) if street_sky else None
+        blends = getattr(meshes, "surface_blends", {})
         for name, (vertices, faces) in meshes.items():
-            batch = upload(ctx, prog, name, vertices, faces, plants)
+            batch = upload(ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name))
             draws.append(batch)
             if batch is not None and grouped is not None and name == grouped[0]:
                 caster = upload(ctx, prog, name, *grouped[1], plants)
@@ -1572,7 +1574,11 @@ def render(
     for _, meshes, plants in chain(
         crown_batches(crown_sites), world.aquatic.aquatic_plants(), world.paramo_tufts
     ):
-        draws.extend(upload(ctx, prog, n, v, f, plants) for n, (v, f) in meshes.items())
+        blends = getattr(meshes, "surface_blends", {})
+        draws.extend(
+            upload(ctx, prog, n, v, f, plants, ground_blend=blends.get(n))
+            for n, (v, f) in meshes.items()
+        )
     draws = [batch for batch in draws if batch is not None]
     sky_origin_y = REGIONAL_SHADOW_RESOLUTION + LOCAL_SHADOW_RESOLUTION
     shadow_height = sky_origin_y + (

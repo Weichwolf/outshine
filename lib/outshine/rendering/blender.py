@@ -1048,9 +1048,13 @@ def place_woody_plants(world, seed, geometry, *, eye_route=None, may_contribute=
     for species, group, meshes, placements in world.woody_plants(
         seed, eye_route=eye_route
     ):
+        blends = getattr(meshes, "surface_blends", {})
         if group is None:
             for name, (vertices, faces) in meshes.items():
-                upload(name, vertices, faces, collection=geometry, smooth=True)
+                upload(
+                    name, vertices, faces, collection=geometry, smooth=True,
+                    ground_blend=blends.get(name),
+                )
             continue
         if may_contribute is not None:
             placements = visible_woody_placements(meshes, placements, may_contribute)
@@ -1069,6 +1073,7 @@ def place_woody_plants(world, seed, geometry, *, eye_route=None, may_contribute=
                 faces,
                 collection=collection,
                 smooth=name.endswith(" bark") or name == BARK_MOSS,
+                ground_blend=blends.get(name),
             )
         for x, y, z, angle, scale in placements:
             instance = bpy.data.objects.new(species, None)
@@ -1091,6 +1096,7 @@ def place_plant_instances(batches, geometry, *, may_contribute=None, woody=False
             continue
         count += len(placements)
         template = bpy.data.collections.new(species)
+        blends = getattr(meshes, "surface_blends", {})
         for name, (vertices, faces) in meshes.items():
             upload(
                 name,
@@ -1100,6 +1106,7 @@ def place_plant_instances(batches, geometry, *, may_contribute=None, woody=False
                 smooth=(name.endswith(" bark") or name == BARK_MOSS)
                 if woody
                 else name.endswith(" crown"),
+                ground_blend=blends.get(name),
             )
 
         mesh = bpy.data.meshes.new(species)

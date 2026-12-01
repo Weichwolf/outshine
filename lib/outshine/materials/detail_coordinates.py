@@ -38,6 +38,7 @@ from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.nothofagus import nitida
+from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import REEF_STONE_MATERIAL
@@ -93,6 +94,8 @@ VARIED_DETAILS = frozenset(
         GUINEAN_BARK,
         "mangrove bark",
         "mountain birch bark",
+        sylvestris.BARK,
+        sylvestris.UPPER_BARK,
         "soaptree yucca bark",
         "birch forest floor",
         "birch forest footpath",

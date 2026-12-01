@@ -23,3 +23,5 @@ class PlantMaterial:
     detail_tint: Rgb | None = None
     relief: float | None = None
     bake_detail: DetailBaker | None = None
+    detail_seed: int | None = None
+    blend_to: str | None = None

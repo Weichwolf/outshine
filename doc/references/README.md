@@ -2214,6 +2214,9 @@ Code, surface assets and training datasets follow separate decisions.
     in [#2228](https://github.com/Weichwolf/outshine/issues/2228).
     Zweiernadeln, der längere freie Stamm und die offene Alterskrone
     unterscheiden die Waldkiefer von der Fichte.
+    Die Waldkiefer nutzt am Stammfuß graubraune Platten mit Längsrissen und
+    weiter oben dünnere, wärmere Schuppen als prozedurale Materialreferenz.
+    [Grimberg-Nahaufnahme](https://commons.wikimedia.org/wiki/File:Bark_of_Grimberg_natural_monument_Scots_pine_(Pinus_sylvestris).jpg)
   - **Grenzen:** Fotos nur Vergleich; europäische Kapitel ohne Weltabdeckungs-/Allometrienachweis;
     Bestandsverteilung, Formfehler, Fernprodukte separat.
   - **Bezüge:** [#131](https://github.com/Weichwolf/outshine/issues/131) · [Fichte](https://www.infoflora.ch/de/flora/picea-abies.html) · [Wald-Föhre](https://www.infoflora.ch/de/flora/pinus-sylvestris.html) · [Arve](https://www.infoflora.ch/de/flora/pinus-cembra.html) · [Europäische Lärche](https://www.infoflora.ch/de/flora/larix-decidua.html).

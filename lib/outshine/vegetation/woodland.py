@@ -332,6 +332,9 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
         sprays = redcedar_sprays if species == REDCEDAR else needle_sprays
         if species == sylvestris.SPECIES:
             sprays = partial(needle_sprays, spray_width=sylvestris.SPRAY_WIDTH_M)
+            meshes.surface_blends[bark] = sylvestris.bark_transition(
+                meshes[bark][0], plan.levels[0].length,
+            )
         vertices, faces = sprays(plant, step)
         meshes.add(f"{species} foliage", lean_tree(plan, vertices, oak=False), faces)
         return meshes
@@ -639,6 +642,12 @@ def tree_batches(
                     stem, scaffolds[scaffold], position, angle, scale, plan.radii(())[0]
                 )
             stems.add(f"{species} bark", *wood)
+            if species == sylvestris.SPECIES:
+                stems.surface_blends.setdefault(sylvestris.BARK, []).extend(
+                    sylvestris.bark_transition(
+                        wood[0], plan.levels[0].length, base_z=position[2], scale=scale,
+                    )
+                )
             if species == nitida.SPECIES and sampler is not None and canopy[index]:
                 for colony in bole_moss(
                     stem["rings"], root_domain, surface_height, distance, stem_seed
