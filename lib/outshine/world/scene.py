@@ -2654,7 +2654,7 @@ class SceneView:
             if self.peatland is not None:
                 yield from self.peatland.woody(self.local, self.eye, seed, self.focal)
                 snow = self.weather_state.snow_depth_m if self.weather_state is not None else 0.0
-                yield from self.peatland.shrubs(self.local, self.eye, seed, snow)
+                yield from self.peatland.shrubs(self.local, self.eye, seed, snow, self.focal)
             yield from cerrado_woody(self.open_cover, self.local, self.eye[:2], seed)
             yield from afromontane_ferns(
                 self.open_cover, self.local, self.water_plan, self.eye[:2], seed
