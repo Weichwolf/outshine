@@ -46,14 +46,14 @@ def peninsula_sandstone_relief(mesh, atlas, source, dem, centre, seed, *, reserv
     habitat = shapely.union_all(cells).buffer(4.0, quad_segs=2)
     prior = TerrainExposure(exposure, low, np.full(2, EXPOSURE_STEP_M))
 
-    def displacement(vertices, boundary, _):
+    def displacement(vertices, distance_to_boundary, _):
         xy = vertices[:, :2]
         distance = np.max(np.abs(xy - centre), axis=1)
         range_weight = smoothstep(np.clip((reach - distance) / 28, 0, 1))
         sites = shapely.points(xy)
         setback = np.minimum(
             shapely.distance(sites, habitat.boundary),
-            shapely.distance(sites, boundary),
+            distance_to_boundary(xy, CONTACT_M + 5.4),
         )
         edge = smoothstep(np.clip((setback - CONTACT_M) / 5.4, 0, 1))
         amount = smoothstep(np.clip((prior.sample(xy) - MIN_EXPOSURE) / 0.59, 0, 1))

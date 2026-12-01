@@ -168,7 +168,6 @@ from outshine.terrain.volcanic import (
     volcanic_weights,
 )
 from outshine.terrain.woodland_floor import (
-    CONIFER_RELIEF,
     MAX_ORGANIC_RISE_M,
     RELIEF_REACH_M,
     conifer_floor_relief,
@@ -1131,7 +1130,7 @@ class SceneView:
     def refine_conifer_terrain(self, atlas, centre, altitude_m):
         if atlas is None or self.birch_atlas is not None or self.mangrove_atlas is not None:
             return
-        reach = CONIFER_RELIEF.reach_m
+        reach = FOREST_RELIEF.reach_m
         prior = woodland_relief_prior(atlas, self.source, centre, reach_m=reach, conifers=True)
         if prior is None:
             return
@@ -1143,7 +1142,7 @@ class SceneView:
             self.local.support.shore.protection.footprint, self.sand_area,
             self.dry_pan.footprint if self.dry_pan is not None else None, self.serra_outcrop,
         ])
-        maximum_rise = CONIFER_RELIEF.broad_m + CONIFER_RELIEF.narrow_m + MAX_ORGANIC_RISE_M
+        maximum_rise = FOREST_RELIEF.broad_m + FOREST_RELIEF.narrow_m + MAX_ORGANIC_RISE_M
         reserve, exclusion = relief_contacts(
             self.local, centre, reach, materials, maximum_rise, exclusion=exclusion, ground=ground,
         )

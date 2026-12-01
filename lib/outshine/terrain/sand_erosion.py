@@ -57,11 +57,11 @@ def sand_scarp_relief(mesh, source, sand, extent, seed, recipe, reserve):
         return mesh
     rim = habitat.boundary
 
-    def displacement(points, boundary, _):
+    def displacement(points, distance_to_boundary, _):
         xy = points[:, :2]
         sites = shapely.points(xy)
         edge = np.minimum(
-            shapely.distance(sites, rim), shapely.distance(sites, boundary)
+            shapely.distance(sites, rim), distance_to_boundary(xy, 5.0)
         )
         fade = transition(edge, 0.65, 5.0)
         active = fade > 0

@@ -191,6 +191,14 @@ same adaptive subdivision across the ground materials. Keep the fitted
 shore and route contacts and the separately resolved substrates in the
 ground reservation.
 
+Forest floors choose subdivisions from the sampled height error on the
+geographic lattice. At walking height the target residual is 6 mm.
+Measure it on the underlying field before applying the outer coverage
+fade. Independently framed cameras can then use the same subdivisions
+and heights in the full-strength portions of their overlapping windows.
+The outer ring blends to the fitted surface. Aerial views may use a
+larger error allowance from projection.
+
 Refine shallow soft beds before evaluating their optical depth and rock or
 plant attachment. Use mapped sand on reef flats and a smaller sediment
 prior for inferred beds of still lakes and ponds. Infer low rolls from a

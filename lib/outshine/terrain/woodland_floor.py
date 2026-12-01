@@ -1,9 +1,6 @@
 """Resolve coarse organic relief on fitted forest floors."""
 
-from dataclasses import replace
-
 import numpy as np
-import shapely
 
 from outshine.terrain.exposure import TerrainExposure, land_cell_window
 from outshine.terrain.ground_surface import TRAIL_LITTER_REACH_M, margin_weights
@@ -34,9 +31,6 @@ RELIEF_REACH_M = 26.0
 CLEARANCE_M = 0.22
 GRID_STEP_M = 0.43
 MAX_ORGANIC_RISE_M = 0.072
-CONIFER_RELIEF = replace(
-    FOREST_RELIEF, grid_m=2.44, level_error_m=(), adaptive_levels=4,
-)
 
 
 def woodland_relief_prior(atlas, source, eye_xy, *, reach_m=RELIEF_REACH_M, conifers=False):
@@ -73,8 +67,8 @@ def woodland_floor_relief(
     mesh, source, eye_xy, seed, *, reserve=None, prior=None, exclusion=None,
     focal=None, altitude_m=0.0,
 ):
-    def organic(points, boundary, sample):
-        return organic_relief(points, source, eye_xy, boundary, sample, seed)
+    def organic(points, sample, setback):
+        return organic_relief(points, source, sample, seed, setback)
 
     if focal is not None:
         return natural_surface_relief(
@@ -85,8 +79,14 @@ def woodland_floor_relief(
             organic=organic,
         )
 
-    def displacement(points, boundary, sample):
-        relief = organic(points, boundary, sample)
+    def displacement(points, distance_to_boundary, sample):
+        setback = distance_to_boundary(points[:, :2], CLEARANCE_M + 0.89)
+        relief = organic(points, sample, setback)
+        distance = np.linalg.norm(points[:, :2] - eye_xy, axis=1)
+        fade = np.clip(
+            (RELIEF_REACH_M - distance) / (RELIEF_REACH_M - FULL_RELIEF_REACH_M), 0, 1
+        )
+        relief *= fade**2 * (3 - 2 * fade)
         if prior is not None:
             relief *= prior.sample(points[:, :2])
         return relief
@@ -106,27 +106,17 @@ def woodland_floor_relief(
 def conifer_floor_relief(
     meshes, source, centre, focal, altitude_m, seed, *, reserve, prior, exclusion, ground,
 ):
-    def organic(points, boundary, sample):
-        return organic_relief(points, source, centre, boundary, sample, seed)
+    def organic(points, sample, setback):
+        return organic_relief(points, source, sample, seed, setback)
 
     return natural_surface_reliefs(
-        meshes, source, centre, focal, altitude_m, seed, CONIFER_RELIEF,
+        meshes, source, centre, focal, altitude_m, seed, FOREST_RELIEF,
         reserve=reserve, prior=prior, exclusion=exclusion, organic=organic, reference_ground=ground,
     )
 
 
-def organic_relief(points, source, eye_xy, boundary, sample, seed):
+def organic_relief(points, source, sample, seed, setback):
     xy = points[:, :2]
-    distance = np.linalg.norm(xy - eye_xy, axis=1)
-    fade = np.clip(
-        (RELIEF_REACH_M - distance) / (RELIEF_REACH_M - FULL_RELIEF_REACH_M), 0, 1
-    )
-    active = fade > 0
-    points, xy = points[active], xy[active]
-    result = np.zeros(len(distance))
-    if not active.any():
-        return result
-    setback = shapely.distance(shapely.points(xy), boundary)
     rim = np.clip((setback - CLEARANCE_M) / 0.89, 0, 1)
 
     # Estimate shelter using the original floor around each point. A planar
@@ -142,6 +132,4 @@ def organic_relief(points, source, eye_xy, boundary, sample, seed):
     pockets = patch_density(source, xy, seed ^ 0xE733, scale=0.21)
     age = np.tanh(3 * (0.72 * broad + 0.28 * pockets - 0.5))
     metres = np.clip(0.066 * age + 0.020 * shelter, -0.063, MAX_ORGANIC_RISE_M)
-    taper = fade[active] ** 2 * (3 - 2 * fade[active])
-    result[active] = metres * taper * rim**2 * (3 - 2 * rim)
-    return result
+    return metres * rim**2 * (3 - 2 * rim)
