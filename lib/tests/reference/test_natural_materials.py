@@ -425,6 +425,24 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertEqual(GROUND_BLENDS[bryophytes.MOSS_MAT], "forest floor")
         self.assertIn(bryophytes.MOSS_MAT, VARIED_DETAILS)
 
+    def test_bryophyte_fringe_varies_inside_the_reserved_radius(self):
+        marks = np.random.default_rng(2229).random((64, 3))
+        xy = np.column_stack((np.linspace(-6, 6, len(marks)), np.zeros(len(marks))))
+        radii = 0.11 + 0.36 * marks[:, 1]
+        mats = bryophytes.fit_mats(xy, marks, radii, lambda xy: xy[:, 0] * 0.33, np.zeros(2))
+        n = bryophytes.RING_CORNERS
+        points = mats.vertices.reshape(len(marks), -1, 3)
+        offset = points[..., :2] - xy[:, None, :]
+        lengths = np.linalg.norm(offset, axis=2)
+        self.assertTrue((lengths.max(axis=1) <= radii).all())
+        relief = points[..., 2] - 0.33 * points[..., 0]
+        np.testing.assert_allclose(relief[:, -n:], -bryophytes.RIM_EMBED_M)
+        litter = mats.litter.reshape(len(marks), -1)
+        np.testing.assert_array_equal(litter[:, -n:], 1)
+        self.assertGreater(np.median(np.ptp(litter[:, 1 + 2 * n : 1 + 3 * n], axis=1)), 0.45)
+        a, b, c = mats.vertices[mats.faces].transpose(1, 0, 2)
+        self.assertTrue((np.cross(b - a, c - a)[:, 2] > 0).all())
+
     def test_default_grass_uses_unclassified_soil_and_solved_reservations(self):
         source = SimpleNamespace(
             lon=15.0, lat=43.0, metres=np.array([80000.0, 111132.0]),

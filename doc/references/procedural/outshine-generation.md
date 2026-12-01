@@ -263,6 +263,11 @@ active travel surfaces constrain the relevant growth forms even when
 regional data is missing. Check these defaults at the same camera positions
 with and without regional inputs.
 
+Seat the outer vertices of a moss mat below the sampled support. Vary both
+the shape of the colony and the width of its living fringe. Use the same
+fringe to taper thickness and expose the litter or bark below. Bound the
+whole template by its reserved radius and preserve the seed across views.
+
 Admit inventory woodland on satellite tree cells or where satellite cover is
 unknown. Retain the original classification, source and mapping scale.
 Apply local land-use evidence, engineered clearances and fitted water
