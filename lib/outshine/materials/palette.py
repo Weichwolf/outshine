@@ -1,4 +1,7 @@
-from outshine.buildings.modelling.material_schema import colour, srgb_to_linear
+from outshine.architecture.buildings.modelling.material_schema import (
+    colour,
+    srgb_to_linear,
+)
 from outshine.materials.aeolian_sand import (
     SAND_BED_BLENDS,
     SAND_BED_MATERIALS,

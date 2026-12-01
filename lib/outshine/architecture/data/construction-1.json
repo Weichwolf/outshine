@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "finishes": {
+    "asphalt": {"material": "asphalt", "surface": "road"},
+    "brick_lining": {"material": "fired_clay_brick", "surface": "vault brick"},
+    "cast_stone_replica": {"material": "cast_stone", "surface": "arch sandstone"},
+    "concrete": {"material": "reinforced_concrete", "surface": "bridge deck"},
+    "masonry_sandstone": {"material": "sandstone", "surface": "arch sandstone"},
+    "mineral_render": {"material": "mineral_render", "surface": "wall"},
+    "new_painted_steel": {"material": "steel", "surface": "painted bridge steel"},
+    "weathered_painted_steel": {"material": "steel", "surface": "bridge metal"}
+  },
+  "types": {
+    "bridge.concrete_slab": {
+      "ifc": "IfcBridge",
+      "elements": {
+        "deck": {"ifc": "IfcBridgePartTypeEnum.SUPERSTRUCTURE", "finish": "concrete"},
+        "wearing_course": {"ifc": "IfcCourse", "finish": "asphalt"},
+        "parapet": {"ifc": "IfcRailing", "finish": "concrete"},
+        "pier": {"ifc": "IfcBridgePartTypeEnum.PIER", "finish": "concrete"}
+      }
+    },
+    "bridge.masonry_arch": {
+      "ifc": "IfcBridge",
+      "elements": {
+        "spandrel": {"ifc": "IfcBridgePartTypeEnum.SUPERSTRUCTURE", "finish": "masonry_sandstone"},
+        "arch_ring": {"ifc": "IfcBridgePartTypeEnum.SUPERSTRUCTURE", "finish": "masonry_sandstone"},
+        "intrados": {"ifc": "IfcCovering", "finish": "brick_lining"},
+        "parapet": {"ifc": "IfcRailing", "finish": "masonry_sandstone"},
+        "baluster": {"ifc": "IfcRailing", "finish": "masonry_sandstone"}
+      }
+    },
+    "bridge.steel_truss": {
+      "ifc": "IfcBridge",
+      "elements": {
+        "truss": {"ifc": "IfcBridgePartTypeEnum.SUPERSTRUCTURE", "finish": "weathered_painted_steel"}
+      }
+    },
+    "building.rendered_envelope": {
+      "ifc": "IfcBuilding",
+      "elements": {
+        "facade_finish": {"ifc": "IfcCovering", "finish": "mineral_render"}
+      }
+    }
+  }
+}

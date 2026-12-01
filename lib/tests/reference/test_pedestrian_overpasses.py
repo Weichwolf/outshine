@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.pedestrian_overpasses import DECK_DEPTH_M
+from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.transport.pedestrian_overpasses import DECK_DEPTH_M
-from outshine.transport.viaducts import LOWER_CLEARANCE
 from outshine.world.mesh import assemble
 
 

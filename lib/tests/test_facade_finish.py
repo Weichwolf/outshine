@@ -3,8 +3,8 @@
 import unittest
 
 import numpy as np
-from outshine.buildings.facade_finish import FacadeFinish
-from outshine.buildings.facades import FacadeRepeat
+from outshine.architecture.buildings.facade_finish import FacadeFinish
+from outshine.architecture.buildings.facades import FacadeRepeat
 
 
 def rectangles(repeat, finish):

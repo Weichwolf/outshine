@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.transport.rail_hardware import (
+from outshine.architecture.transport.rail_hardware import (
     RailBudget,
     RailHardware,
     RailRecipe,
@@ -12,8 +12,8 @@ from outshine.transport.rail_hardware import (
     build_rail_hardware,
     rail_hardware_sections,
 )
-from outshine.transport.rail_switch_hardware import plan_switch_hardware
-from outshine.transport.rail_turnouts import TrackLayout
+from outshine.architecture.transport.rail_switch_hardware import plan_switch_hardware
+from outshine.architecture.transport.rail_turnouts import TrackLayout
 
 
 class RailHardwareAPI(unittest.TestCase):

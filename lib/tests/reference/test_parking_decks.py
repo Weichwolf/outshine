@@ -3,8 +3,8 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.transport.bridge_approaches import BridgeApproach
-from outshine.transport.parking_decks import parking_deck_layouts
+from outshine.architecture.transport.bridge_approaches import BridgeApproach
+from outshine.architecture.transport.parking_decks import parking_deck_layouts
 from outshine.world.mesh import assemble
 
 

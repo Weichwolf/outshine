@@ -122,7 +122,11 @@ whose steepest surface grade is 6.40%. The steeper east approach retains
 span, 50 ft 7 in covered length and 10 ft crown convert to 8.9916, 15.4178 and
 3.048 metres. Generate the sandstone portals, balustrades and brick vault from
 those inputs. Fit the two lower grades to the pinned surface paths. Arch curvature,
-stone sections and approach elevations are recipe choices.
+stone sections and approach elevations are recipe choices. The construction
+catalog records sandstone on the portals and fired clay brick inside the
+vault. The restoration record identifies 30 cast-stone replacement balusters
+from 1981. The current balustrade uses a generic layout until the positions
+of original and replacement pieces can be distinguished.
 [Central Park Conservancy](https://www.centralparknyc.org/locations/glade-arch) ·
 [Greensward Foundation and Municipal Archives drawings](https://www.echonyc.com/~parks/books/bridges21.html)
 

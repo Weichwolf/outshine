@@ -2,11 +2,11 @@ import unittest
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.bridge_junctions import patch_mesh
+from outshine.architecture.transport.road_bridge_piers import fit_road_bridge_piers
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.lattice import lattice, terrain_height
-from outshine.transport.bridge_junctions import patch_mesh
-from outshine.transport.road_bridge_piers import fit_road_bridge_piers
 
 
 class RoadBridgePierTest(unittest.TestCase):

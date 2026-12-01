@@ -5,13 +5,19 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.buildings.rail_station import StationHall
+from outshine.architecture.buildings.rail_station import StationHall
+from outshine.architecture.transport.bridges import WaterCrossing
+from outshine.architecture.transport.elevated_rail import (
+    draw_elevated_rail,
+    plan_elevated_rail,
+)
+from outshine.architecture.transport.rail_deck_supports import (
+    FRAME_SPAN_M,
+    support_footprints,
+)
+from outshine.architecture.transport.viaducts import SLAB_DEPTH
+from outshine.architecture.transport.water_span import WaterSpan
 from outshine.terrain.ground_surface import route_area
-from outshine.transport.bridges import WaterCrossing
-from outshine.transport.elevated_rail import draw_elevated_rail, plan_elevated_rail
-from outshine.transport.rail_deck_supports import FRAME_SPAN_M, support_footprints
-from outshine.transport.viaducts import SLAB_DEPTH
-from outshine.transport.water_span import WaterSpan
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import Meshes, assemble, terrain_grid, terrain_height
 from outshine.world.scene import support_height

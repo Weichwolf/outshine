@@ -9,7 +9,19 @@ import shapely
 from PIL import Image, ImageDraw
 from shapely.geometry import Polygon, box, shape
 
-from outshine.buildings.structures import suppressed
+from outshine.architecture.buildings.structures import suppressed
+from outshine.architecture.transport.bridge_approach import (
+    APPROACH_SEARCH,
+    bridge_approaches,
+    earthwork_meshes,
+)
+from outshine.architecture.transport.bridge_contacts import bank_cuts
+from outshine.architecture.transport.bridges import (
+    draw_water_crossings,
+    owns_crossing_outline,
+    plan_water_crossings,
+)
+from outshine.architecture.transport.viaducts import elevated_outline
 from outshine.places.height import Elevation
 from outshine.places.sources import (
     acquire,
@@ -34,18 +46,6 @@ from outshine.terrain.land_cover import (
     paint_cover,
 )
 from outshine.terrain.lattice import boundary_stations
-from outshine.transport.bridge_approach import (
-    APPROACH_SEARCH,
-    bridge_approaches,
-    earthwork_meshes,
-)
-from outshine.transport.bridge_contacts import bank_cuts
-from outshine.transport.bridges import (
-    draw_water_crossings,
-    owns_crossing_outline,
-    plan_water_crossings,
-)
-from outshine.transport.viaducts import elevated_outline
 from outshine.vegetation.camelthorn import (
     CamelthornStand,
     camelthorn_stands,

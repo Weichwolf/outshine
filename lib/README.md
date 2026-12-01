@@ -11,6 +11,7 @@ Install `elevation` for the pinned Vicmap DEM in the Gariwerd reference.
 | Path | Contents |
 |---|---|
 | `outshine/` | Python implementation and reference shader sources |
+| `outshine/architecture/` | Built-environment generators for transport, buildings and their shared construction rules |
 | `tests/` | Python tests, pinned camera and source fixtures, image comparisons |
 | `experiments/` | Standalone Python research probes |
 

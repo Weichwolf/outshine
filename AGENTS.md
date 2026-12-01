@@ -1,96 +1,93 @@
 # Outshine
 
-## Ziel
+## Goal
 
-Ich baue eine weltweit erkundbare, plausible Erde aus Höhen-, OSM- und
-Wetterdaten. Kamera, Szenariozeit und generative Rezepte ergänzen diese
-Eingaben. Gelände, Gebäude, Verkehr, Pflanzen und Wetter folgen glaubwürdigen
-regionalen Zusammenhängen. Die Welt soll aus Augenhöhe, in Bewegung und bei
-weiter Sicht möglichst fotorealistisch wirken. Ein digitales Modell darf
-fehlende Details plausibel ergänzen.
+I build a plausible world that can be explored anywhere on Earth using elevation,
+OSM and weather data. Camera, scenario time and generative recipes complete
+these inputs. Terrain, buildings, transport, plants and weather reflect
+credible regional relationships. I aim for photorealism at eye level, in
+motion and across long views. Recipes fill gaps in the available observations.
 
-Ich erzeuge aus OSM architektonisch plausible und funktionale 3D-Geometrie. Ich
-prüfe die für ihre Nutzung relevanten Bedingungen numerisch, etwa Anschlüsse,
-Gefälle und Freiräume, und nehme das Ergebnis an geöffneten Renderings ab.
-Ungelöste Fälle halte ich im zuständigen Issue fest.
+I generate architecturally plausible, functional 3D geometry from OSM. I check
+connections, grades, clearances and other conditions required for use. I open
+and inspect the resulting renders and record unresolved cases in their issues.
 
-Ich generiere regional übliche Flora passend zu Standort, Höhenlage, Klima und
-Jahreszeit. Wuchsform, Größe und Bestandsstruktur sind für Art und Alter
-botanisch plausibel. Ich prüfe Einzelpflanzen und Bestände in geöffneten
-Renderings und vergleiche sie mit datierten Aufnahmen passender Lebensräume.
+I generate locally typical flora for the site, elevation, climate and season.
+Plant form, size and stand structure are plausible for each species and age. I
+inspect individual plants and stands in renders against dated habitat photos.
 
-Ich löse zuerst Grundterrain und natürliche Wasserläufe. Darauf passe ich
-Infrastruktur ein und führe ihre Anschlüsse ins Gelände zurück. Erst auf den
-fertigen Stützflächen folgen Felsblöcke, Geröll, Sediment und Bewuchs. Flechten,
-Moose und niedrige Gewächse nutzen dieselbe 3D-Oberflächenabfrage für natürliche
-und gebaute Flächen. Waldschatten und Streu fließen früh in den Unterwuchs ein.
-Die Verfahren gelten weltweit mit klimaabhängigen Grundwerten und belegten
-regionalen Verfeinerungen.
-[Schichten und Schnittstellen](doc/references/procedural/outshine-generation.md#surface-and-vegetation-layers)
+I solve base terrain and natural watercourses first. Architecture then fits
+routes, buildings and facilities to those inputs, and feeds cut, fill and joins
+back into the terrain. I place rock, sediment and growth on the finished
+supports. Lichens, mosses and low plants query the same 3D surfaces on natural
+and built features. Forest shade and litter inform understory early. Methods
+apply worldwide with climate defaults and evidenced regional refinements.
+[Layers and interfaces](doc/references/procedural/outshine-generation.md#surface-and-vegetation-layers)
 
-Artspezifische Python-Rezepte liegen unter
-`lib/outshine/vegetation/plants/<gattung>/<artepitheton>.py`. Paket und Modul
-folgen dem im versionierten WCVP-Katalog akzeptierten Namen in Kleinbuchstaben.
-Für marine Algen gilt der akzeptierte Name aus WoRMS.
-Bindestriche im Epitheton werden zu Unterstrichen. Unterarten und Varietäten
-gehören ins Modul der Art und behalten ihre eigene Taxon-ID. Synonyme stehen
-im Katalog. Standortlogik und allgemeine Wuchsformen ohne Artbeleg liegen
-außerhalb der Artmodule. Standortcode importiert die Taxon-ID aus dem Artmodul.
-`lib/tests/test_species_catalog.py` prüft Rezeptpfad und Taxon-ID.
+I keep Python generators for buildings and transport under
+`lib/outshine/architecture/`. They share construction types, materials and
+physical contacts. Source evidence takes precedence over regional or period
+recipes and global defaults. [Construction classification](doc/references/procedural/outshine-generation.md#construction-classification)
 
-Ich rendere physikalisch basiert. Der A18 Pro mit 8 GB gemeinsamem Speicher
-ist das Entwicklungs- und Abnahmegerät. Ich nutze das verfügbare Budget für
-Bildqualität, flüssige Bewegung und vollständige Szenen. Ich messe am selben
-Gerät, unter vergleichbaren Bedingungen und mit dem jeweils gewählten Profil.
-720p ist ein Vergleichsprofil für bestehende Aufnahmen.
+Species recipes live at
+`lib/outshine/vegetation/plants/<genus>/<specific_epithet>.py`. Package and
+module names follow the lowercase accepted name in the versioned WCVP catalog.
+Marine algae use the accepted WoRMS name. Convert hyphens in epithets to
+underscores. Subspecies and varieties belong in the species module and retain
+their own taxon ID. Synonyms live in the catalog. Habitat rules and generic
+growth forms live outside species modules. Habitat code imports the taxon ID
+from its species module. `lib/tests/test_species_catalog.py` checks recipe paths
+and taxon IDs.
+
+I use physically based rendering. The A18 Pro with 8 GB of unified memory is
+the development and acceptance device. I allocate its budget to image quality,
+smooth motion and complete scenes. I compare profiles on the same device under
+comparable conditions. Existing captures use 720p as a comparison profile.
 
 ## Phase 1
 
-Ich entwickle die Bildwirkung in der Python-Referenz `lib/outshine/`. Eine
-geodätische Kamera liefert je Aufruf ein PNG über Blender oder GLSL. Die
-Python-Tests und Place-Fixtures liegen unter `lib/tests/`. Die C++-Echtzeitversion
-liegt unter `src/`, ihre Tests unter `test/`.
-Der Schwerpunkt liegt auf plausibler Infrastruktur aus OSM und Vegetation.
-Die geprüften Ansichten geben die Richtung für die Anwendung vor.
-Ich wähle pro Änderung die kleinste aussagekräftige Szene. Einzelne
-Quellkacheln eignen sich für Generatorarbeit, größere Ausschnitte für
-Zusammenspiel, Bewegung und Fernwirkung.
+I develop the target look in the Python reference under `lib/outshine/`.
+Blender or GLSL renders one PNG per geodetic camera. The Python tests and
+Place fixtures live under `lib/tests/`. The realtime C++ application lives
+under `src/` and its tests under `test/`.
 
-## Ich entscheide am Bild
+I focus on plausible OSM architecture and vegetation. Reviewed views guide
+the application. I choose the smallest representative scene for each change.
+Individual source tiles suit generator work. Larger areas show composition,
+movement and distant appearance.
 
-- Ich rendere betroffene Places, öffne die Bilder und vergleiche sie mit dem
-  vorherigen Stand und datierten Orts- oder Wetterfotos. Wechselnde
-  Blickwinkel, Fußgänger- und Fahrzeugperspektiven zeigen, was trägt.
-- Ich halte je Place das neueste geprüfte PNG in `build/shots/places/`.
-  In den Issue gehören sichtbare Mängel und überprüfbare Ziele. Bilder
-  publiziere ich nach Auftrag.
-- Die Python-Referenzen der Generatoren sind der Kern der Forschung. Ich
-  erhalte geprüfte Rezepte, echte Eingaben und aussagekräftige Gegenbeispiele.
-  Ich nutze sie zur Entwicklung und zum Vergleich mit der Anwendung.
-- Ich wähle das Verfahren, das dem Bild und dem Gerätebudget dient.
-  Ich kann bestehende Verfahren übernehmen, verbessern oder ersetzen.
-  Papers, Versuche und Architekturskizzen halten Wissen und Optionen fest.
+## Visual acceptance
 
-## Arbeit und Abnahme
+- I render affected Places, open the images and compare them with the previous
+  version and dated photos of the location or weather. I vary viewpoints,
+  including pedestrian and vehicle views.
+- I keep the latest reviewed PNG for each Place in `build/shots/places/`.
+  Issues record visible defects and verifiable goals. I publish images on request.
+- I retain validated Python generator recipes, real inputs and useful counterexamples.
+  I use them to develop and compare the application.
+- I choose methods that serve the image and device budget. I can retain,
+  improve or replace existing methods. Papers, experiments and architectural
+  sketches record findings and alternatives.
 
-- Ich wähle das nächste umsetzbare [Issue](https://github.com/Weichwolf/outshine/issues)
-  nach Bildwirkung und Abhängigkeiten. Issues benennen Ergebnis, Priorität und
-  Abnahme. [Produktziel #1974](https://github.com/Weichwolf/outshine/issues/1974) ·
+## Work and acceptance
+
+- I choose the next [issue](https://github.com/Weichwolf/outshine/issues) by
+  visual impact and dependencies. Issues state the outcome, priority and
+  acceptance criteria. [Product goal #1974](https://github.com/Weichwolf/outshine/issues/1974) ·
   [Roadmap #1972](https://github.com/Weichwolf/outshine/issues/1972)
-- Ein aktives Umsetzungspaket und ein Arbeitsbranch je Host nach
-  `hostname/issueid_issuename`. Kleine vollständige Fortschritte committen
-  und pushen. PRs nach eigener Prüfung selbst nach `master` integrieren.
-  Bei großen Issues regelmäßig geprüfte Zwischenstände per PR integrieren
-  und das Issue für die weitere Arbeit offen halten.
-- Ich lese die PRs des anderen Hosts nach `master` und stimme Änderungen an
-  gemeinsamen Schnittstellen im PR und in [#2090](https://github.com/Weichwolf/outshine/issues/2090) ab.
-- Ich halte die Anwendung ortsunabhängig und verifiziere Änderungen auf dem
-  üblichen Produktpfad. Ich prüfe relevante Tests und Lint. Python, Blender,
-  Builds und Lint laufen mit `nice -n 10`, Messungen ohne konkurrierende Last.
-- Ich halte Dokumentation und Code kompakt. Builds und Bilder liegen unter
-  `build/`, Logs und temporäre Versuche im System-Tempverzeichnis. Ich halte
-  rund 30 % der SSD frei.
-- Ich lege Papers unter `doc/references/` nach Thema ab und verlinke die
-  Primärquelle. Im [Referenzverzeichnis](doc/references/README.md) halte ich
-  Relevanz, Anwendungsfall und Grenzen fest. Versuche und Messergebnisse
-  dokumentiere ich im zugehörigen GitHub-Issue.
+- I write repository content and issues in English.
+- I keep one active implementation package and one branch per host, named
+  `hostname/issueid_issuename`. I commit and push small complete changes and
+  review and merge my own PRs into `master`. For large issues I merge verified
+  increments and keep the issue open until its acceptance criteria are met.
+- I review the other host's PRs and coordinate changes to shared interfaces
+  in the PR and [#2090](https://github.com/Weichwolf/outshine/issues/2090).
+- I keep the application independent of specific places and verify changes
+  through the normal entry point. I run relevant tests and lint. Python,
+  Blender, builds and lint run with `nice -n 10`. I measure without competing load.
+- I keep documentation and code concise. Builds and images go under `build/`.
+  Logs and temporary experiments go in the system temporary directory. I keep
+  about 30% of the SSD free.
+- I file papers by topic under `doc/references/` and link to the primary source.
+  The [reference index](doc/references/README.md) records relevance, use and
+  limits. I record experiments and measurements in their GitHub issues.

@@ -7,8 +7,8 @@ from operator import itemgetter
 import numpy as np
 import shapely
 
+from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.terrain.ground_surface import project_triangles, terrain_triangles
-from outshine.transport.passage_pavement import triangle_weights
 
 PAVEMENT_DRY = (1.0, 0.0)
 PAVEMENT_BASE = "outshine pavement base"

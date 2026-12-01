@@ -3,7 +3,11 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.buildings.building_roofs import compile_gable, gable_plan, plan_roofs
+from outshine.architecture.buildings.building_roofs import (
+    compile_gable,
+    gable_plan,
+    plan_roofs,
+)
 from outshine.world.mesh import assemble
 
 

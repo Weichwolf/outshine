@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.transport.cable_stayed_bridges import (
+from outshine.architecture.transport.cable_stayed_bridges import (
     cable_stayed_design,
     concrete_start_approach,
     draw_cable_stayed,

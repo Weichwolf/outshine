@@ -2,8 +2,8 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
-from outshine.transport.bridges import WaterCrossing
-from outshine.transport.water_span import WaterSpan
+from outshine.architecture.transport.bridges import WaterCrossing
+from outshine.architecture.transport.water_span import WaterSpan
 from outshine.world.mesh import assemble
 from outshine.world.scene import support_height
 from shapely.geometry import LineString, box

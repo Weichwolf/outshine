@@ -7,7 +7,7 @@ import clarabel
 import numpy as np
 from scipy import sparse
 
-from outshine.transport.heights import _gradient_weights
+from outshine.architecture.transport.heights import _gradient_weights
 
 from ._contacts import contact_equations
 from ._mass import area_mass

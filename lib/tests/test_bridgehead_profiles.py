@@ -1,6 +1,9 @@
 import unittest
 
-from outshine.transport.endpoint_grades import GRADE_CHANGE_PER_M, derivative_bounds
+from outshine.architecture.transport.endpoint_grades import (
+    GRADE_CHANGE_PER_M,
+    derivative_bounds,
+)
 
 from lib.tests.experiments.bridgehead_profiles import (
     BridgeheadArm,

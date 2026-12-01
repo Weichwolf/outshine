@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.transport.rail_routes import surface_rail_lines
-from outshine.transport.route_graph import route_graph
-from outshine.transport.route_tiles import WORLD_CELLS, geography
+from outshine.architecture.transport.rail_routes import surface_rail_lines
+from outshine.architecture.transport.route_graph import route_graph
+from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
 from outshine.world.road_terrain import RoadTerrain, local_metric, metres_at
 
 TILE = (14, 8192, 8191)

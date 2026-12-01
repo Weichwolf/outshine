@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 import numpy as np
-from outshine.transport.endpoint_grades import (
+from outshine.architecture.transport.endpoint_grades import (
     GRADE_CHANGE_PER_M,
     EndpointTransition,
     derivative_bounds,
