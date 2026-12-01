@@ -91,6 +91,20 @@ class RegionalOpenCoverTest(unittest.TestCase):
             len(detailed[loxense.STERILE][1]), len(coarse[loxense.STERILE][1])
         )
         self.assertIn(loxense.FERTILE, detailed)
+        source.features = [("landcover", box(-12, -12, 12, 12), {"class": "wood"})]
+        mapped_cover = RegionalOpenCover(
+            atlas, source, datetime(2026, 8, 12, tzinfo=UTC)
+        )
+        interior_site = [(np.array([[4.8, 2.0]]), np.array([[0.0, 0.0, 0.2]]))]
+        with (
+            patch.object(paramo, "tile_sites", return_value=interior_site),
+            patch.object(paramo, "patch_density", return_value=np.array([0.5])),
+        ):
+            for upper in (8.0, 5.6):
+                floor = {"forest floor": slope(-8, upper)}
+                self.assertFalse(
+                    tuple(paramo.woodland_ferns(mapped_cover, floor, np.zeros(2), 2083))
+                )
 
     def test_paramo_tussocks_follow_native_grass_and_leave_the_path_clear(self):
         source = SimpleNamespace(

@@ -3,7 +3,7 @@
 import numpy as np
 import shapely
 
-from outshine.terrain.ground_surface import ROUTE_MATERIALS
+from outshine.terrain.ground_surface import ROUTE_MATERIALS, polygons
 from outshine.terrain.surface_relief import refine_surface_relief
 from outshine.vegetation.observed_woody import ObservedPlant, rooted_woody_batches
 from outshine.vegetation.open_cover import (
@@ -87,7 +87,16 @@ def woodland_ferns(cover, surfaces, centre, seed):
     habitat = woodland_fern_habitat(cover, xy)
     supported = (habitat > 0) & shapely.contains_xy(woodland, *xy.T)
     xy, marks, habitat = xy[supported], marks[supported], habitat[supported]
-    distance = shapely.distance(shapely.points(xy), woodland.boundary)
+    # The mapped edge stays fixed when the solved soil is retessellated.
+    mapped_edge = shapely.union_all(
+        [
+            part.exterior
+            for name, geometry in cover.overrides
+            if name == "wood"
+            for part in polygons(geometry)
+        ]
+    )
+    distance = np.nan_to_num(shapely.distance(shapely.points(xy), mapped_edge), nan=4.0)
     interior = np.clip(distance / 4.0, 0, 1)
     patches = patch_density(cover.source, xy, seed ^ 0x5D5E, scale=plant.patch_m)
     keep = marks[:, 2] < habitat * (1 - 0.65 * interior) * (0.10 + 0.82 * patches**1.7)
