@@ -9,6 +9,7 @@ from outshine.sources.elevation import Elevation
 from outshine.sources.tiles import acquire, tile_source
 
 HORIZON_RANGE_M = 100_000
+HORIZON_STATIONS = 512
 
 
 def horizon_heights(lat, lon, world, zoom, cache, pins, *, detail=None):
@@ -53,8 +54,16 @@ def horizon_heights(lat, lon, world, zoom, cache, pins, *, detail=None):
     return heights, receipts
 
 
+def ring_faces(rings, stations):
+    a = np.arange((rings - 1) * stations)
+    b = a - a % stations + (a + 1) % stations
+    return np.column_stack(
+        (a, b + stations, b, a, a + stations, b + stations)
+    ).reshape(-1, 3)
+
+
 def terrain_horizon(source, cache, radius, *, pins=None):
-    edge = np.linspace(-1, 1, 129)[:-1]
+    edge = np.linspace(-1, 1, HORIZON_STATIONS // 4 + 1)[:-1]
     side = np.ones_like(edge)
     perimeter = np.concatenate(
         [
@@ -95,9 +104,4 @@ def terrain_horizon(source, cache, radius, *, pins=None):
     vertices[:count, :2] = xy[0]
     vertices[:count:2, 2] = anchor_z
     vertices[1:count:2, 2] = (anchor_z + np.roll(anchor_z, -1)) * 0.5
-    a = np.arange((len(radii) - 1) * count)
-    b = a - a % count + (a + 1) % count
-    triangles = np.column_stack((a, b + count, b, a, a + count, b + count)).reshape(
-        -1, 3
-    )
-    return vertices, triangles, receipts
+    return vertices, ring_faces(len(radii), count), heights, receipts

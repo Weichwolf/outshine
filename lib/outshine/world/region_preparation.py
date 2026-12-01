@@ -56,6 +56,7 @@ class PreparedRegion:
     bridgeheads: Callable
     far: np.ndarray
     faces: np.ndarray
+    far_elevations: np.ndarray
     skyline: Sequence
     terrain_cover_sources: tuple
     base_receipts: tuple
@@ -237,7 +238,7 @@ def prepare_region(place, config, fov, focal):
         transport_domain=transport_domain,
         pins=pins,
     )
-    far, faces, receipts = terrain_horizon(source, cache, LOCAL_RADIUS_M, pins=pins)
+    far, faces, far_elevations, receipts = terrain_horizon(source, cache, LOCAL_RADIUS_M, pins=pins)
     terrain_cover_sources = (
         source,
         place,
@@ -325,6 +326,7 @@ def prepare_region(place, config, fov, focal):
         bridgeheads=bridgeheads,
         far=far,
         faces=faces,
+        far_elevations=far_elevations,
         skyline=skyline,
         terrain_cover_sources=terrain_cover_sources,
         base_receipts=base_receipts,
