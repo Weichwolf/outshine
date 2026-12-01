@@ -501,6 +501,49 @@ class BridgeJunctionTest(unittest.TestCase):
                     probes = [[-50, 0], [30.35, 3.035]]
                     np.testing.assert_allclose(paint(probes) - road(probes), 0.008)
 
+    def test_markings_cross_the_deck_joint_and_stop_at_the_approach_fork(self):
+        water = box(-44, -70, 44, 70)
+        trunk = {"class": "trunk", "oneway": 1, "surface": "paved"}
+        bridge = {"brunnel": "bridge", "layer": 1}
+        outline = box(-60, -6, 60, 6)
+        for incoming in (1, -1):
+            with self.subTest(incoming=incoming):
+                source = SimpleNamespace(
+                    height=lambda xy: 3.8 + xy[:, 0] * 0.005,
+                    datum=0,
+                    lat=0,
+                    lon=0,
+                    metres=np.full(2, 111000.0),
+                    features=[
+                        ("water", water, {}),
+                        ("transportation", outline, bridge | {"class": "bridge"}),
+                        *(
+                            ("transportation", LineString(points), tags)
+                            for points, tags in (
+                                ([(-110, 0), (-72, 0)], trunk),
+                                ([(-72, 0), (-61, 0)], trunk | {"oneway": incoming}),
+                                ([(-61, 0), (62, 0)], trunk | bridge),
+                                ([(62, 0), (78, 0), (100, 0)], trunk),
+                                ([(78, 0), (100, 9)], trunk),
+                            )
+                        ),
+                    ],
+                )
+                world = assemble(source, 105, water_plan=[WaterBody(water, 0)])
+                paint = indexed_surface_elevations(world["pavement paint"])
+                road = indexed_surface_elevations(world["road"])
+                probes = [
+                    [-60.01, 0],
+                    [-59.99, 0],
+                    [59.99, 3.3],
+                    [60.01, 3.3],
+                    [66, 0],
+                    [75, -3.3],
+                ]
+                np.testing.assert_allclose(paint(probes) - road(probes), 0.008)
+                self.assertFalse(np.isfinite(paint([[82, -3.3], [69, 0]])).any())
+                self.assertEqual(np.isfinite(paint([[-75, -3.3]])[0]), incoming == 1)
+
     def test_profiled_bridge_emits_camber_between_unchanged_bank_seats(self):
         outline, axis, river = (
             rotate(geometry, 27, origin=(0, 0))

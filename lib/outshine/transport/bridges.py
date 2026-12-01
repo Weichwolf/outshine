@@ -31,7 +31,11 @@ from outshine.transport.bridge_junctions import (
     bridge_routes,
     route_with_banks,
 )
-from outshine.transport.bridge_lane_layout import BridgeRoadPaint, mapped_deck_lanes
+from outshine.transport.bridge_lane_layout import (
+    ApproachRoads,
+    BridgeRoadPaint,
+    mapped_deck_lanes,
+)
 from outshine.transport.bridge_truss import draw_open_truss
 from outshine.transport.bridgehead_recipe import BridgeheadRecipe
 from outshine.transport.passage_pavement import MAXIMUM_GRADE
@@ -665,7 +669,10 @@ def plan_water_crossings(
                 sidewalks[level].extend(
                     (line, path_material(prop)) for line in shapely.get_parts(geom)
                 )
-    paint_layers = {level: BridgeRoadPaint(rows) for level, rows in lanes.items()}
+    approach_roads = ApproachRoads(features)
+    paint_layers = {
+        level: BridgeRoadPaint(rows, approach_roads) for level, rows in lanes.items()
+    }
     topology = bridge_routes(features)
     endpoints, bridge_axes = topology
     occupied = defaultdict(list)
