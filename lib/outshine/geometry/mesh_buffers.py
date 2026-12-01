@@ -1,6 +1,7 @@
 """Accumulate indexed surface geometry by material."""
 
 import numpy as np
+import shapely
 
 
 class MeshBuffers(dict):
@@ -12,3 +13,37 @@ class MeshBuffers(dict):
         points, triangles = self.setdefault(name, ([], []))
         triangles.extend((np.asarray(faces) + len(points)).tolist())
         points.extend(np.asarray(vertices).tolist())
+
+
+def add_polygon_cap(meshes, name, polygon, elevation, *, underside=False):
+    triangles = shapely.orient_polygons(
+        shapely.get_parts(shapely.constrained_delaunay_triangles(polygon))
+    )
+    if not len(triangles):
+        return
+    xy = np.array([t.exterior.coords[:3] for t in triangles]).reshape(-1, 2)
+    z = np.broadcast_to(elevation(xy), len(xy))
+    faces = np.arange(len(xy)).reshape(-1, 3)
+    meshes.add(name, np.column_stack((xy, z)), faces[:, ::-1] if underside else faces)
+
+
+def boundary_edges(edges, boundary):
+    xy = edges[:, :, :2]
+    shapely.prepare(boundary)
+    midpoint = shapely.dwithin(boundary, shapely.points(xy.mean(axis=1)), 1e-6)
+    endpoints = shapely.dwithin(
+        boundary, shapely.points(xy[midpoint].reshape(-1, 2)), 1e-6
+    ).reshape(-1, 2)
+    return edges[midpoint][endpoints.all(axis=1)]
+
+
+def vertical_faces(meshes, name, edges, heights):
+    if len(edges):
+        other = edges.copy()
+        other[:, :, 2] = heights
+        open_ends = other[:, :, 2] != edges[:, :, 2]
+        if not open_ends.any():
+            return
+        walls = np.concatenate((edges, other), axis=1).reshape(-1, 3)
+        faces = np.arange(len(edges))[:, None] * 4 + [0, 2, 1, 1, 2, 3]
+        meshes.add(name, walls, faces.reshape(-1, 3)[open_ends.ravel()])

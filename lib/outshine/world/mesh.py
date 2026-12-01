@@ -1,7 +1,7 @@
 """Assemble source geometry in local east/north/up metres for Blender."""
 
 import itertools
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from functools import cache, partial
 from types import SimpleNamespace
 
@@ -19,21 +19,17 @@ from outshine.architecture.buildings.building_colours import (
     wall_material,
 )
 from outshine.architecture.buildings.building_envelope import (
-    BuildingVolume,
     building_groups,
     building_neighbours,
-    exposed_cap,
-    exposed_wall,
 )
+from outshine.architecture.buildings.building_form import building_form, draw_building
 from outshine.architecture.buildings.building_foundations import (
     SINK_M,
-    BuildingFoundation,
     BuildingStamps,
     building_foundations,
 )
 from outshine.architecture.buildings.building_passages import (
     building_passages,
-    vault_panels,
 )
 from outshine.architecture.buildings.building_roofs import plan_roofs
 from outshine.architecture.buildings.covered_bridge_walks import (
@@ -45,28 +41,21 @@ from outshine.architecture.buildings.covered_station_rails import (
     join_covered_rail_axes,
 )
 from outshine.architecture.buildings.entrances import (
-    STREET_STOREY_M,
     frontages,
-    has_street_storey,
     pave_entrances,
 )
-from outshine.architecture.buildings.facade import FacadeView, draw_facade
+from outshine.architecture.buildings.facade import FacadeView
 from outshine.architecture.buildings.platform_canopies import (
     draw_platform_canopies,
     platform_canopies,
 )
 from outshine.architecture.buildings.rail_station import (
     MINIMUM_LINTEL,
-    StationHall,
     plan_station_halls,
     plan_surface_station_halls,
 )
 from outshine.architecture.buildings.station_concourses import plan_station_concourses
 from outshine.architecture.buildings.station_walks import plan_station_walks
-from outshine.architecture.buildings.street_facade import (
-    draw_low_front,
-    draw_street_storey,
-)
 from outshine.architecture.buildings.structures import suppressed
 from outshine.architecture.buildings.surface_platforms import plan_surface_platforms
 from outshine.architecture.mounted_indoor_routes import (
@@ -98,7 +87,6 @@ from outshine.architecture.transport.bridgehead_fit import (
 from outshine.architecture.transport.bridges import (
     draw_water_crossings,
     plan_water_crossings,
-    slab,
 )
 from outshine.architecture.transport.buried_rail import plan_buried_rails
 from outshine.architecture.transport.cable_stayed_bridges import draw_cable_stayed
@@ -143,7 +131,6 @@ from outshine.architecture.transport.funicular import (
 from outshine.architecture.transport.level_crossings import plan_level_crossings
 from outshine.architecture.transport.passage_guards import draw_passage_guards
 from outshine.architecture.transport.passage_pavement import GroundSections
-from outshine.architecture.transport.passage_trim import draw_passage_trim
 from outshine.architecture.transport.pavement_paint import draw_projected_paint
 from outshine.architecture.transport.pedestrian_overpasses import (
     draw_pedestrian_overpass,
@@ -221,7 +208,12 @@ from outshine.architecture.transport.viaducts import (
     carried_clearance,
     draw_viaduct,
 )
-from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.mesh_buffers import (
+    MeshBuffers,
+    add_polygon_cap,
+    boundary_edges,
+    vertical_faces,
+)
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.materials.aeolian_sand import SAND_TRAIL_SHOULDER_M
 from outshine.terrain.bank_cover import GrassBank, bank_soil, cover_bank
@@ -313,345 +305,6 @@ class Meshes(MeshBuffers):
     grass_bank = None
 
 
-def cap(meshes, name, polygon, elevation, *, underside=False):
-    triangles = shapely.orient_polygons(
-        shapely.get_parts(shapely.constrained_delaunay_triangles(polygon))
-    )
-    if not len(triangles):
-        return
-    xy = np.array([t.exterior.coords[:3] for t in triangles]).reshape(-1, 2)
-    z = np.broadcast_to(elevation(xy), len(xy))
-    faces = np.arange(len(xy)).reshape(-1, 3)
-    meshes.add(name, np.column_stack((xy, z)), faces[:, ::-1] if underside else faces)
-
-
-@dataclass(frozen=True)
-class BuildingForm:
-    polygon: shapely.Polygon
-    bottom: float
-    top: float
-    foundation: BuildingFoundation | None
-    passages: tuple
-    wall: str
-    minimum_height: float
-    corridor: shapely.Polygon
-    piers: tuple
-    soffit: float
-    group: int | None
-    station: StationHall | None = None
-
-    def volumes(self, top):
-        foot = self.foundation.sole_m if self.foundation else self.bottom
-        if self.station is not None:
-            hall = self.station
-            return [
-                *(
-                    []
-                    if hall.at_grade
-                    else [BuildingVolume(self.polygon, foot, hall.floor)]
-                ),
-                *(
-                    BuildingVolume(
-                        pier, foot if hall.at_grade else hall.floor, hall.ceiling
-                    )
-                    for pier in polygons(hall.solid_below(self.polygon))
-                ),
-                BuildingVolume(self.polygon, hall.upper_ceiling or hall.ceiling, top),
-            ]
-        if self.passages:
-            return [
-                *(BuildingVolume(pier, foot, self.soffit) for pier in self.piers),
-                BuildingVolume(self.polygon, self.soffit, top),
-            ]
-        return [BuildingVolume(self.polygon, foot, top)]
-
-
-def building_form(polygon, floor, roof, source, foundation, passages, wall, group):
-    base = (
-        foundation.seat_m
-        if foundation
-        else float(source.height(np.asarray(polygon.representative_point().coords))[0])
-    )
-    corridor = shapely.union_all([item.corridor for item in passages])
-    piers = tuple(polygons(polygon.difference(corridor))) if passages else ()
-    soffit = max((item.crown_m for item in passages), default=base + floor)
-    return BuildingForm(
-        polygon,
-        base + floor,
-        base + roof,
-        foundation,
-        tuple(passages),
-        wall,
-        floor,
-        corridor,
-        piers,
-        soffit,
-        group,
-    )
-
-
-def building(
-    meshes,
-    form,
-    wall_top,
-    grade,
-    facade_view,
-    neighbours,
-    front=None,
-    wall_ground=None,
-    *,
-    rail_enclosure=False,
-):
-    if wall_top == form.top:
-        for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):
-            cap(meshes, "roof", roof, lambda xy: form.top)
-    if form.minimum_height > 0:
-        for underside in polygons(
-            exposed_cap(form.polygon, form.bottom, neighbours, underside=True)
-        ):
-            cap(meshes, form.wall, underside, lambda xy: form.bottom, underside=True)
-    passages = form.passages
-    if form.station is not None:
-        station_envelope(meshes, form, facade_view, neighbours, front, wall_ground)
-    elif passages:
-        passage_ceilings(
-            meshes, form.polygon, passages, form.corridor, form.soffit, grade, form.wall
-        )
-        for pier in form.piers:
-            building_walls(
-                meshes,
-                pier,
-                form.bottom,
-                form.soffit,
-                facade_view,
-                neighbours,
-                form.foundation,
-                bays=False,
-                wall=form.wall,
-            )
-        building_walls(
-            meshes,
-            form.polygon,
-            form.soffit,
-            form.top,
-            facade_view,
-            neighbours,
-            wall_ground=wall_ground,
-            wall=form.wall,
-        )
-    else:
-        building_walls(
-            meshes,
-            form.polygon,
-            form.bottom,
-            wall_top,
-            facade_view,
-            neighbours,
-            form.foundation,
-            grounded=form.minimum_height == 0,
-            bays=not rail_enclosure,
-            wall=form.wall,
-            front=front,
-            street=has_street_storey(form) and wall_top - form.bottom > STREET_STOREY_M,
-            wall_ground=wall_ground,
-        )
-
-
-def station_envelope(meshes, form, view, neighbours, front, wall_ground):
-    hall = form.station
-    if not hall.at_grade:
-        building_walls(
-            meshes,
-            form.polygon,
-            form.bottom,
-            hall.floor,
-            view,
-            neighbours,
-            form.foundation,
-            grounded=form.minimum_height == 0,
-            wall=form.wall,
-            front=front,
-            street=has_street_storey(form)
-            and hall.floor - form.bottom > STREET_STOREY_M,
-            wall_ground=wall_ground,
-        )
-    for pier in polygons(hall.solid_below(form.polygon)):
-        building_walls(
-            meshes,
-            pier,
-            hall.floor,
-            hall.ceiling,
-            view,
-            neighbours,
-            form.foundation if hall.at_grade else None,
-            bays=False,
-            wall=form.wall,
-        )
-    building_walls(
-        meshes,
-        form.polygon,
-        hall.ceiling,
-        form.top,
-        view,
-        neighbours,
-        bays=False,
-        wall=form.wall,
-    )
-    lower_openings = form.polygon.intersection(hall.openings, grid_size=1e-6)
-    if hall.concourse is not None:
-        cuts = shapely.union_all([hall.concourse, hall.stairwells], grid_size=1e-6)
-        lower_openings = lower_openings.difference(cuts, grid_size=1e-6)
-        cap(
-            meshes,
-            "bridge deck",
-            form.polygon,
-            lambda xy: hall.upper_ceiling,
-            underside=True,
-        )
-    for opening in polygons(lower_openings):
-        if not hall.at_grade:
-            cap(meshes, "bridge deck", opening, lambda xy: hall.floor)
-        cap(meshes, "bridge deck", opening, lambda xy: hall.ceiling, underside=True)
-    if hall.at_grade:
-        return
-    for bed in polygons(hall.ballast):
-        slab(
-            meshes,
-            "rail ballast",
-            bed,
-            lambda xy: np.full(len(xy), hall.floor + BALLAST_DEPTH),
-            BALLAST_DEPTH,
-        )
-    if hall.platform is not None:
-        for platform in polygons(hall.platform):
-            slab(
-                meshes,
-                "paving",
-                platform,
-                lambda xy: np.full(len(xy), hall.platform_top),
-                hall.platform_top - hall.floor,
-            )
-
-
-def passage_ceilings(meshes, polygon, passages, corridor, storey_top, grade, wall):
-    if sum(item.corridor.area for item in passages) - corridor.area > 1e-6:
-        for cut in polygons(polygon.intersection(corridor)):
-            cap(meshes, "wall", cut, lambda xy: storey_top, underside=True)
-        return
-    for item in passages:
-        cut = polygon.intersection(item.corridor)
-        panels = list(vault_panels(item, cut, item.crown_m))
-        if panels:
-            draw_passage_trim(meshes, polygon, item, grade)
-        if not panels:
-            for patch in polygons(cut):
-                passage_ceiling(
-                    meshes,
-                    patch,
-                    polygon.boundary,
-                    storey_top,
-                    lambda xy, z=item.crown_m: np.full(xy.shape[:-1], z),
-                    wall,
-                )
-        for piece, normal, low, offset, slope in panels:
-
-            def elevation(xy, low=low, normal=normal, offset=offset, slope=slope):
-                return low + (xy @ normal - offset) * slope
-
-            for panel in polygons(piece):
-                passage_ceiling(
-                    meshes, panel, polygon.boundary, storey_top, elevation, wall
-                )
-
-
-def passage_ceiling(meshes, panel, boundary, storey_top, elevation, wall):
-    cap(meshes, "wall", panel, elevation, underside=True)
-    for ring in [panel.exterior, *panel.interiors]:
-        xy = np.asarray(ring.coords)
-        top = np.column_stack((xy, np.full(len(xy), storey_top)))
-        edges = boundary_edges(np.stack((top[:-1], top[1:]), axis=1), boundary)
-        vertical_faces(meshes, wall, edges, elevation(edges[:, :, :2]))
-
-
-def building_walls(
-    meshes,
-    polygon,
-    bottom,
-    top,
-    view,
-    neighbours,
-    foundation=None,
-    *,
-    grounded=False,
-    bays=True,
-    wall,
-    front=None,
-    street=False,
-    wall_ground=None,
-):
-    for ring_index, ring in enumerate([polygon.exterior, *polygon.interiors]):
-        corners = np.asarray(ring.coords)
-        if foundation and not neighbours:
-            support = np.column_stack((corners, np.full(len(corners), bottom)))
-            edges = np.stack((support[:-1], support[1:]), axis=1)
-            vertical_faces(meshes, "foundation", edges, foundation.sole_m)
-        for side, (a, b) in enumerate(itertools.pairwise(corners)):
-            if foundation and neighbours:
-                sole = foundation.sole_m
-                draw_facade(
-                    meshes,
-                    a,
-                    b,
-                    sole,
-                    bottom,
-                    view,
-                    grounded=False,
-                    bays=False,
-                    wall="foundation",
-                    exposed=exposed_wall(a, b, sole, bottom, neighbours),
-                )
-            entry = (
-                front
-                if front is not None and ring_index == 0 and side == front.side
-                else None
-            )
-            buried = (
-                wall_ground.buried(a, b, bottom, top)
-                if bays and wall_ground is not None
-                else None
-            )
-            if entry is not None and entry.low:
-                draw_low_front(meshes, a, b, bottom, top, wall, view, entry, buried)
-                continue
-            floor_top = bottom + STREET_STOREY_M if street else bottom
-            if street:
-                draw_street_storey(
-                    meshes,
-                    a,
-                    b,
-                    bottom,
-                    floor_top,
-                    wall,
-                    view,
-                    exposed_wall(a, b, bottom, floor_top, neighbours),
-                    entry,
-                    buried,
-                )
-            draw_facade(
-                meshes,
-                a,
-                b,
-                floor_top,
-                top,
-                view,
-                grounded=grounded and not street,
-                bays=bays and (front is None or not front.low),
-                wall=wall,
-                exposed=exposed_wall(a, b, floor_top, top, neighbours),
-                buried=buried,
-            )
-
-
 def _terrain_overlap(wider, local):
     east, north = axes(wider)
     x, y = axes(local)
@@ -665,28 +318,6 @@ def _terrain_overlap(wider, local):
     ):
         return None
     return (row[:, None] * len(east) + column).ravel()
-
-
-def boundary_edges(edges, boundary):
-    xy = edges[:, :, :2]
-    shapely.prepare(boundary)
-    midpoint = shapely.dwithin(boundary, shapely.points(xy.mean(axis=1)), 1e-6)
-    endpoints = shapely.dwithin(
-        boundary, shapely.points(xy[midpoint].reshape(-1, 2)), 1e-6
-    ).reshape(-1, 2)
-    return edges[midpoint][endpoints.all(axis=1)]
-
-
-def vertical_faces(meshes, name, edges, heights):
-    if len(edges):
-        other = edges.copy()
-        other[:, :, 2] = heights
-        open_ends = other[:, :, 2] != edges[:, :, 2]
-        if not open_ends.any():
-            return
-        walls = np.concatenate((edges, other), axis=1).reshape(-1, 3)
-        faces = np.arange(len(edges))[:, None] * 4 + [0, 2, 1, 1, 2, 3]
-        meshes.add(name, walls, faces.reshape(-1, 3)[open_ends.ravel()])
 
 
 def staircase_risers(meshes, stairs):
@@ -3135,7 +2766,7 @@ def assemble(
     pave_entrances(meshes, fronts)
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
         rail_enclosure = form.polygon in portal_enclosures
-        building(
+        draw_building(
             building_meshes,
             form,
             eaves[index],
@@ -3358,7 +2989,7 @@ def assemble(
             if id(geom) in replaced_walks:
                 clipped = clipped.difference(replaced_walks[id(geom)])
             for poly in polygons(clipped):
-                cap(
+                add_polygon_cap(
                     meshes,
                     material,
                     poly,
