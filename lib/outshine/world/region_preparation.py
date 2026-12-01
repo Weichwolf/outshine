@@ -15,6 +15,7 @@ from outshine.architecture.transport.bridge_approach import (
 )
 from outshine.architecture.transport.bridges import plan_water_crossings
 from outshine.architecture.transport.viaducts import local_viaducts
+from outshine.geometry.geodesy import LocalMetricFrame
 from outshine.terrain.horizon import terrain_horizon
 from outshine.terrain.lattice import terrain_grid
 from outshine.terrain.open_trails import observed_trail_finishes
@@ -41,6 +42,7 @@ LOCAL_RADIUS_M = 250
 @dataclass(frozen=True, slots=True, eq=False)
 class PreparedRegion:
     source: LocalScene
+    frame: LocalMetricFrame
     domain: shapely.Geometry
     viaducts: Sequence
     approaches: Sequence
@@ -300,6 +302,7 @@ def prepare_region(place, config, fov, focal):
     transport.build_bridges(source, water_plan)
     return PreparedRegion(
         source=source,
+        frame=LocalMetricFrame(source.lat, source.lon, source.datum, tuple(source.metres)),
         domain=domain,
         viaducts=viaducts,
         approaches=approaches,

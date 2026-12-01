@@ -1212,7 +1212,7 @@ def render(world, place, config, args):
     sun.data.use_shadow_jitter = True
     sky_dir = Path(args.sky_dir) if args.sky_dir is not None else None
     sky_path = environment_path(sky_dir, place) if sky_dir is not None else None
-    eye_m = world.eye[2] + world.source.datum
+    eye_m = world.eye[2] + world.frame.datum
     if world.clouds and sky_path is None:
         raise ValueError(f"{place['id']}: export its cloud sky and specify --sky-dir")
     environment = (

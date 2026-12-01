@@ -49,7 +49,7 @@ def fit_plane(world, body, xy, level):
     gradient = np.zeros(2)
     if getattr(body, "profile", None) is not None and len(xy) >= 3:
         design = np.column_stack((xy - world.eye[:2], np.ones(len(xy))))
-        heights = body.heights(world.source, xy)
+        heights = body.heights(world.frame, xy)
         fit, _, rank, _ = np.linalg.lstsq(design, heights, rcond=None)
         if rank == 3 and np.linalg.norm(fit[:2]) < 0.002:
             gradient, level = fit[:2], float(fit[2])
@@ -75,7 +75,7 @@ def reflection_planes(world):
     for body in world.water_plan:
         if body.footprint.distance(viewpoint) >= REFLECTION_RANGE_M:
             continue
-        level = float(body.heights(world.source, world.eye[None, :2])[0])
+        level = float(body.heights(world.frame, world.eye[None, :2])[0])
         distance = (level - world.eye[2]) / rays[:, 2]
         hit = (0 < distance) & (distance < distances)
         xy = world.eye[:2] + distance[hit, None] * rays[hit, :2]

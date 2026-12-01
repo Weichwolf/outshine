@@ -1,5 +1,8 @@
 """WGS84 positions and local east, north and up axes."""
 
+from dataclasses import dataclass
+from typing import ClassVar
+
 import numpy as np
 
 
@@ -33,3 +36,21 @@ def axes(latitude, longitude):
             (np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)),
         )
     )
+
+
+def local_metric(longitude, latitude, origin, metres):
+    east = longitude - origin[0]
+    east = np.where(np.abs(east) > 180, east - np.sign(east) * 360, east)
+    return np.column_stack((east, latitude - origin[1])) * metres
+
+
+@dataclass(frozen=True, slots=True)
+class LocalMetricFrame:
+    lat: float
+    lon: float
+    datum: float
+    metres: tuple[float, float]
+    horizontal_crs: ClassVar[str] = "EPSG:4326"
+
+    def metric(self, longitude, latitude):
+        return local_metric(longitude, latitude, (self.lon, self.lat), self.metres)

@@ -64,7 +64,7 @@ def lunar_irradiance(celestial):
 def lunar_air_transmission(world):
     return np.asarray(
         direct_sun_transmission(
-            world.eye[2] + world.source.datum,
+            world.eye[2] + world.frame.datum,
             world.celestial.moon.direction[2],
             world.aerosol_extinction,
         )

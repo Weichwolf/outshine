@@ -81,7 +81,7 @@ class HipparcosTest(unittest.TestCase):
             look=direction(205, 32),
             focal=360 / tan(np.deg2rad(35)),
             eye=(0, 0, 5.338),
-            source=SimpleNamespace(datum=0),
+            frame=SimpleNamespace(datum=0),
             aerosol_extinction=0,
             clouds=None,
         )

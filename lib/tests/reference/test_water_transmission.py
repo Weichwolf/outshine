@@ -72,7 +72,7 @@ void main() {
                 source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0)
                 world = SimpleNamespace(
                     eye=np.array([4.0, 0.0, 0.65]),
-                    source=source,
+                    frame=source,
                     look=direction(90, -65),
                     sun=np.array([0.0, 0.0, 1.0]),
                     focal=700,

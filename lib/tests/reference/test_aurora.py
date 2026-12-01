@@ -83,7 +83,7 @@ class AuroraTest(unittest.TestCase):
             look=direction(67.5, 29),
             focal=692,
             eye=[0, 0, altitude],
-            source=SimpleNamespace(datum=0, lat=latitude, lon=longitude),
+            frame=SimpleNamespace(datum=0, lat=latitude, lon=longitude),
             utc=time,
             aerosol_extinction=0,
             clouds=None,

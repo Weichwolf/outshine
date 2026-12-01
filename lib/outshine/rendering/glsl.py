@@ -232,7 +232,7 @@ def shader(path):
 
 def atmospheric_eye_km(world):
     # Match the native atmosphere's 10 m ground lift at the model boundary.
-    return EARTH_RADIUS_KM + max(10.0, float(world.eye[2] + world.source.datum)) * 0.001
+    return EARTH_RADIUS_KM + max(10.0, float(world.eye[2] + world.frame.datum)) * 0.001
 
 
 def atmosphere(
@@ -261,7 +261,7 @@ def atmosphere(
     prog["linearOutput"].value = linear
     prog["cameraExposure"].value = world.exposure_ev
     if fog_airlight is not None:
-        eye_m = world.eye[2] + world.source.datum
+        eye_m = world.eye[2] + world.frame.datum
         prog["fogLayer"].value = world.ground_fog.parameters(eye_m)
         prog["fogAirlight"].value = fog_airlight
     water = world.submerged
@@ -331,7 +331,7 @@ def atmosphere(
         solar = solar_disk_transport(
             world.sun,
             world.celestial.sun.angular_radius_rad,
-            world.eye[2] + world.source.datum,
+            world.eye[2] + world.frame.datum,
             world.aerosol_extinction,
         )
     solar_texture = placeholder
@@ -424,7 +424,7 @@ def atmosphere(
         prog["extent"].value = sun_map_target.size
         prog["cloudSunMapRadiusKm"].value = SUN_MAP_RADIUS_KM
         origin_m = (
-            clouds.sun_map_origin(world.eye, world.source.datum)[2] + world.source.datum
+            clouds.sun_map_origin(world.eye, world.frame.datum)[2] + world.frame.datum
         )
         prog["cloudSunMapOriginKm"].value = EARTH_RADIUS_KM + origin_m * 0.001
         prog["cloudObserverSun"].value = tuple(sun_bands)
@@ -468,7 +468,7 @@ def export_sky(ctx, world, place, out):
         np.average((opacity >= 0.5).mean(axis=1), weights=np.cos(elevation))
     )
     path = environment_path(out, place)
-    eye_m = world.eye[2] + world.source.datum
+    eye_m = world.eye[2] + world.frame.datum
     save_environment(
         path,
         rgba[..., :3].copy(),
@@ -821,7 +821,7 @@ def render_spotlight_shadows(ctx, prog, draws, world):
     table = np.zeros((count, 8, 4), dtype="f4")
     projections = []
     for i, light in enumerate(world.spotlights):
-        position = light.position(world.source)
+        position = light.position(world.frame)
         projection = spotlight_projection(light, position)
         projections.append(projection)
         outer_cos, inner_cos = light.beam_cosines
@@ -1129,7 +1129,7 @@ def capture_reflections(
             reflected_eye = (mirror @ np.r_[world.eye, 1.0])[:3]
             prog["eye"].value = tuple(reflected_eye)
             if world.visibility_layers:
-                altitude = reflected_eye[2] + world.source.datum
+                altitude = reflected_eye[2] + world.frame.datum
                 prog["eyeKm"].value = EARTH_RADIUS_KM + altitude * 0.001
                 set_visibility_layers(prog, world, altitude)
             prog["reflectionClip"].value = (
@@ -1151,7 +1151,7 @@ def capture_reflections(
     prog["reflectionCapture"].value = False
     prog["eye"].value = tuple(world.eye)
     if world.visibility_layers:
-        altitude = world.eye[2] + world.source.datum
+        altitude = world.eye[2] + world.frame.datum
         prog["eyeKm"].value = EARTH_RADIUS_KM + altitude * 0.001
         set_visibility_layers(prog, world, altitude)
     capture.release()
@@ -1287,7 +1287,7 @@ def render(
         load_environment(
             sky_path,
             world.sun,
-            world.eye[2] + world.source.datum,
+            world.eye[2] + world.frame.datum,
             aerosol=world.aerosol_extinction,
             clouds=world.clouds,
             moon=world.celestial.moon.direction,
@@ -1403,17 +1403,17 @@ def render(
         0 if cloud_map is None else 1e-3 / (2 * SUN_MAP_RADIUS_KM)
     )
     bounds = (
-        world.clouds.shadow_bounds(world.source.datum) if cloud_map is not None else ()
+        world.clouds.shadow_bounds(world.frame.datum) if cloud_map is not None else ()
     )
     prog["cloudSunMapBounds"].value = bounds + ((0, 0),) * (3 - len(bounds))
     prog["cloudSunMapBands"].value = len(bounds)
     prog["cloudSunMapOrigin"].value = (
-        tuple(world.clouds.sun_map_origin(world.eye, world.source.datum))
+        tuple(world.clouds.sun_map_origin(world.eye, world.frame.datum))
         if cloud_map is not None
         else (0, 0, 0)
     )
     prog["cloudSunMap"].value = 11
-    set_visibility_layers(prog, world, world.eye[2] + world.source.datum)
+    set_visibility_layers(prog, world, world.eye[2] + world.frame.datum)
     prog["visibilityAirlight"].value = (
         cloud_veil_radiance(radiance) if world.visibility_layers else (0, 0, 0)
     )

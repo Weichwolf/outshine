@@ -441,6 +441,7 @@ class SceneView:
         self.canopy_seed = config["seed"]
         self.region = region
         self.source = region.source
+        self.frame = region.frame
         domain = region.domain
         self.viaducts = region.viaducts
         approaches = region.approaches

@@ -36,7 +36,7 @@ class CloudLighting:
 
     def mix(self, tree, surface, *, ambient):
         world = self.world
-        origin = world.clouds.sun_map_origin(world.eye, world.source.datum)
+        origin = world.clouds.sun_map_origin(world.eye, world.frame.datum)
         beam = np.asarray(world.solar_disk.beam_direction)
         direction = beam[:2] / max(beam[2], 0.01)
         scale = 1e-3 / (2 * SUN_MAP_RADIUS_KM)
@@ -62,7 +62,7 @@ class CloudLighting:
         lookup = tree.nodes.new("CompositorNodeMapUV")
         tree.links.new(texture.outputs["Image"], lookup.inputs["Image"])
         tree.links.new(uv.outputs["Vector"], lookup.inputs["UV"])
-        bounds = world.clouds.shadow_bounds(world.source.datum)
+        bounds = world.clouds.shadow_bounds(world.frame.datum)
         if len(bounds) == 1:
             above = math_node(tree, "GREATER_THAN", position.outputs["Z"], bounds[0][1])
             transmission = math_node(tree, "MAXIMUM", lookup.outputs["Image"], above)
@@ -99,7 +99,7 @@ class CloudLighting:
 
 def reflected_veil(tree, surface, colour, world, plane, airlight):
     eye = (plane.mirror() @ np.r_[world.eye, 1.0])[:3]
-    altitude = eye[2] + world.source.datum
+    altitude = eye[2] + world.frame.datum
     radius = EARTH_RADIUS_KM + altitude * 0.001
     position = tree.nodes.new("ShaderNodeSeparateXYZ")
     tree.links.new(surface.outputs["Position"], position.inputs[0])

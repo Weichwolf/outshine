@@ -38,6 +38,7 @@ from outshine.architecture.transport.suspension_bridges import (
 )
 from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.architecture.transport.water_span import water_bridge_profiles_by_outline
+from outshine.geometry.geodesy import local_metric
 from outshine.sources.elevation import Elevation, ElevationDetail
 from outshine.sources.elevation_sources import terrain_detail_sources
 from outshine.sources.esri_elevation import EsriElevation
@@ -64,7 +65,6 @@ from .road_terrain import (
     crossfall_tiles,
     dem_longitude,
     elevation_tiles,
-    local_metric,
     metres_at,
     terrain_halo,
     terrain_tiles,

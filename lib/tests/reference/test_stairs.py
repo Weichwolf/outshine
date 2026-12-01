@@ -35,11 +35,12 @@ from outshine.architecture.transport.underdeck_paths import (
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.geometry.geodesy import local_metric
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.lattice import terrain_grid
 from outshine.terrain.support_products import SupportProducts
 from outshine.world.mesh import assemble, ground_surfaces
-from outshine.world.road_terrain import local_metric, metres_at
+from outshine.world.road_terrain import metres_at
 from outshine.world.view import support_height
 from shapely.geometry import LineString, box
 

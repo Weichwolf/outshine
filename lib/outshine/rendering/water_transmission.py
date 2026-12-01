@@ -262,7 +262,7 @@ def _clip_submerged(vertices, faces, levels):
 
 def _transmission_meshes(world, level, ford):
     for name, vertices, faces in submerged_ford_surfaces(ford):
-        water = ford.body.heights(world.source, vertices[:, :2])
+        water = ford.body.heights(world.frame, vertices[:, :2])
         vertices, faces = _clip_submerged(vertices, faces, np.minimum(water, level))
         if len(faces):
             yield name, vertices, faces, None, None, None
@@ -297,7 +297,7 @@ def aperture_geometry(world, direct_sun):
         weight = 1.0 if configured else shallow_still_water_weight(body, eye)
         if weight <= 0 and not fords:
             continue
-        level = float(body.heights(world.source, world.eye[None, :2])[0])
+        level = float(body.heights(world.frame, world.eye[None, :2])[0])
         if world.eye[2] <= level + 0.01:
             continue
         optics = body_optics(body, world.water_optics)

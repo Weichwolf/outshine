@@ -6,7 +6,8 @@ import shapely
 from outshine.architecture.transport.rail_routes import surface_rail_lines
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
-from outshine.world.road_terrain import RoadTerrain, local_metric, metres_at
+from outshine.geometry.geodesy import local_metric
+from outshine.world.road_terrain import RoadTerrain, metres_at
 
 TILE = (14, 8192, 8191)
 EXTENT = 4096

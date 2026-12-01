@@ -25,6 +25,7 @@ from outshine.architecture.transport.route_tiles import WORLD_CELLS
 from outshine.architecture.transport.tram_curves import tram_corners
 from outshine.architecture.transport.tram_grades import fit_tram_grades
 from outshine.architecture.transport.tram_rails import TRAM_BED_WIDTH_M
+from outshine.geometry.geodesy import local_metric
 from outshine.sources.tiles import covering_tiles, tile_geography
 from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
 from outshine.terrain.lattice import lattice
@@ -45,12 +46,6 @@ def metres_at(latitude):
             111132.92 - 559.82 * np.cos(2 * latitude),
         ]
     )
-
-
-def local_metric(longitude, latitude, origin, metres):
-    east = longitude - origin[0]
-    east = np.where(np.abs(east) > 180, east - np.sign(east) * 360, east)
-    return np.column_stack((east, latitude - origin[1])) * metres
 
 
 def dem_longitude(longitude):
