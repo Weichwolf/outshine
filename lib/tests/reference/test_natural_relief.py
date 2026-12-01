@@ -12,6 +12,7 @@ from outshine.terrain.natural_relief import (
     natural_surface_relief,
     relief_reaches,
 )
+from outshine.terrain.surface_relief import adaptive_relief_cuts, grid_cuts
 
 
 def plane(left, bottom, right, top):
@@ -26,6 +27,35 @@ class NaturalReliefTest(TestCase):
         )
         self.ground = plane(-13, -14, 13, 14)
         self.path = plane(-0.85, -14, 0.85, 14)
+
+    def test_adaptive_grid_samples_curvature_and_keeps_planar_cells_coarse(self):
+        area = shapely.box(-16, -16, 16, 16)
+        bounds = np.array([[-16, -16], [16, 16]])
+        centre = np.zeros(2)
+        scale = (800.0, 1.65, 0.75, 4)
+        fixed = grid_cuts(area, bounds, np.full(2, 2.44), centre)
+        plane_cuts = adaptive_relief_cuts(
+            area, centre, bounds, 2.44, None, lambda xy: 0.12 * xy[:, 0], scale,
+        )
+        self.assertEqual(len(plane_cuts), len(fixed))
+
+        occupied = set()
+
+        def relief(xy):
+            stations = {tuple(point) for point in xy}
+            self.assertTrue(occupied.isdisjoint(stations))
+            occupied.update(stations)
+            return 0.28 * np.exp(-np.sum((xy - [3.2, 1.4]) ** 2, axis=1) / 1.22)
+
+        cuts = adaptive_relief_cuts(area, centre, bounds, 2.44, None, relief, scale)
+        detail = shapely.union_all(cuts[len(fixed):])
+        self.assertGreater(detail.length, 1.0)
+        self.assertTrue(shapely.box(-1, -4, 8, 7).covers(detail))
+        occupied.clear()
+        aerial = adaptive_relief_cuts(
+            area, centre, bounds, 2.44, None, relief, (800.0, 90.0, 0.75, 4),
+        )
+        self.assertLess(len(aerial), len(cuts))
 
     def test_preserves_fit_at_the_path_and_pins_the_world_lattice(self):
         source = self.source

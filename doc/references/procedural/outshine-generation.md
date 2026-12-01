@@ -149,6 +149,18 @@ specialized coastal relief retain their own geometry. Dated views of the
 Wadi Rum tracks and the Saikhan approach constrain the shape and scale of
 the shoulders qualitatively. [Wadi Rum field photograph](https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_10.JPG) · [Saikhan field photograph](https://commons.wikimedia.org/wiki/File:Dirt_Road_in_Mongolia.JPG)
 
+Start dry relief with a 2.44 m geographic lattice. Compare the displacement
+at each edge midpoint and cell centre with linear interpolation of the
+corners. Estimate the screen size of the largest residual `e` as
+`f * e / max(0.7, hypot(d, 0.5 * h))`, where `f` is the focal length in
+pixels, `d` is the horizontal distance to the cell's enclosing disk and
+`h` is the camera height above the ground. Split the cell in both axes
+when this estimate exceeds 0.75 px. Reuse shared height probes and limit
+subdivision to four halvings. Node the cuts against the fitted surfaces
+and their material boundaries. The radial estimate is independent of
+heading. Measure the resulting error in the actual camera frustum and
+in moving views.
+
 Refine shallow soft beds before evaluating their optical depth and rock or
 plant attachment. Use mapped sand on reef flats and a smaller sediment
 prior for inferred beds of still lakes and ponds. Infer low rolls from a
