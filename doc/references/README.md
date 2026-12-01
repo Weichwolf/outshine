@@ -116,6 +116,8 @@ Code, surface assets and training datasets follow separate decisions.
   Nadeln für die prozedurale Streu und die Nahgeometrie. Die Nahgeometrie
   folgt der spiraligen Nadelstellung der Küstendouglasie und der flachen,
   überwiegend zweireihig wirkenden Anordnung der Westamerikanischen Hemlocktanne.
+  Die Beschreibung der Küstendouglasie stützt den Erhalt tiefer Astquirle bei
+  jungen Bäumen und die Unterscheidung von älteren Kronen.
   Die USDA-Übersicht dokumentiert die unterschiedliche Zersetzung von Nadeln
   und Holzfragmenten.
   [BC Vegetation Resources Inventory](https://open.canada.ca/data/en/dataset/2ebb35d8-c82f-4a17-9c96-612ac3532d55) ·
