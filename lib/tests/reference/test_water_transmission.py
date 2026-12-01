@@ -21,10 +21,10 @@ from outshine.rendering.water_transmission import (
 )
 from outshine.water.caustics import ATLAS_SIDE, SIDE_TEXELS, WaterCaustics
 from outshine.water.optics import BED_MATERIAL
+from outshine.water.scene_detail import AquaticView
 from outshine.water.surveyed_reef import CARBONATE_REEF_BED, REEF_STONE_MATERIAL
 from outshine.water.water_bed import shallow_still_water_weight
 from outshine.water.water_surface import WaterBody
-from outshine.world.scene import ReferenceScene
 from outshine.world.view import direction
 from shapely import Point, box
 
@@ -78,22 +78,31 @@ void main() {
                     focal=700,
                     submerged=None,
                     coastal_survey=None,
-                    surveyed_reefs={},
                     canopy_seed=0,
                     aquatic_profiles={},
                     water_optics={},
                     rocky_habitats={},
                     water_plan=(body,),
-                    bed_rock_geometry={},
-                    bed_outcrops={},
-                    waterline_geometry={},
-                    local={},
-                    bed_material=lambda _: (BED_MATERIAL, None),
-                    bed_plants=lambda *_: (),
+                    aquatic=AquaticView(
+                        source=source,
+                        domain=box(-250, -250, 250, 250),
+                        water_plan=(body,),
+                        surface=None,
+                        shore_exclusion=box(-250, -250, -249, -249),
+                        plant_exclusion=None,
+                        mineral_shore=None,
+                        coastal_survey=None,
+                        aquatic_profiles={},
+                        rocky_habitats={},
+                        water_optics={},
+                        eye=np.array([4.0, 0.0, 0.65]),
+                        focal=700,
+                        submerged=None,
+                        canopy_seed=0,
+                    ),
                 )
-                world.water_beds = ReferenceScene.water_beds.func(world)
-                self.assertEqual(len(world.water_beds), 1)
-                self.assertIs(world.water_beds[0][0], body)
+                self.assertEqual(len(world.aquatic.water_beds), 1)
+                self.assertIs(world.aquatic.water_beds[0][0], body)
                 capture = list(aperture_geometry(world, (1, 1, 1)))
                 self.assertTrue(capture)
                 batch = capture[0]
@@ -106,7 +115,9 @@ void main() {
                 self.assertIsNone(batch.bed.cover)
 
                 world.eye[0] = 24
-                self.assertFalse(ReferenceScene.water_beds.func(world))
+                world.aquatic.eye[0] = 24
+                del world.aquatic.water_beds
+                self.assertFalse(world.aquatic.water_beds)
                 self.assertFalse(list(aperture_geometry(world, (1, 1, 1))))
 
     def test_aperture_preserves_bed_relief_mapped_cover_and_the_water_veil(self):

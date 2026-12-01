@@ -87,10 +87,12 @@ class RockyBedTest(TestCase):
         field = self.query(eye[:2])
         world = SimpleNamespace(
             eye=eye,
-            bed_material=lambda vertices: (BED_MATERIAL, None),
-            bed_rock_geometry={id(self.body): (field,)},
-            waterline_geometry={},
-            bed_plants=lambda body, bed: (),
+            aquatic=SimpleNamespace(
+                bed_material=lambda vertices: (BED_MATERIAL, None),
+                bed_rock_geometry={id(self.body): (field,)},
+                waterline_geometry={},
+                bed_plants=lambda body, bed: (),
+            ),
         )
         [(name, vertices, faces, _, blend)] = [
             batch

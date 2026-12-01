@@ -245,10 +245,12 @@ class WaterlinePlantsTest(TestCase):
         )
         world = SimpleNamespace(
             eye=np.array([0.0, 0.0, 0.55]),
-            bed_material=lambda vertices: (BED_MATERIAL, None),
-            waterline_geometry={id(self.body): ((), meshes)},
-            bed_rock_geometry={},
-            bed_plants=lambda body, bed: (),
+            aquatic=SimpleNamespace(
+                bed_material=lambda vertices: (BED_MATERIAL, None),
+                waterline_geometry={id(self.body): ((), meshes)},
+                bed_rock_geometry={},
+                bed_plants=lambda body, bed: (),
+            ),
         )
         names = [
             name

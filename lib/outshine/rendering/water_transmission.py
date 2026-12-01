@@ -173,7 +173,7 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside):
     # A triangle that straddles the optical falloff needs its original neighbours.
     close = faces[near < CAPTURE_RANGE_M + 9]
     if len(close):
-        material, blend = world.bed_material(vertices)
+        material, blend = world.aquatic.bed_material(vertices)
         payload = vertices if blend is None else np.column_stack((vertices, blend))
         triangles = payload[close]
         triangles = subdivide(triangles)
@@ -190,19 +190,19 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside):
         blend = None if blend is None else points[rows, 3]
         yield material, vertices, faces, np.maximum(0, normals @ sun_inside), blend
 
-    for field in world.bed_rock_geometry.get(id(body), ()):
+    for field in world.aquatic.bed_rock_geometry.get(id(body), ()):
         normals = vertex_normals(field.vertices, field.faces)
         cosine = np.maximum(0, normals @ sun_inside)
         yield ROCK_BED_MATERIAL, field.vertices, field.faces, cosine, field.periphyton
 
-    _, submerged = world.waterline_geometry.get(id(body), ((), ()))
+    _, submerged = world.aquatic.waterline_geometry.get(id(body), ((), ()))
     for name, vertices, faces in submerged:
         # The floating leaf already supplies this silhouette at the interface.
         if name in (LILY_UNDERSIDE, CANOPY_UNDERSIDE):
             continue
         yield name, vertices, faces, None, None
 
-    for _, geometry, instances in world.bed_plants(body, bed):
+    for _, geometry, instances in world.aquatic.bed_plants(body, bed):
         aperture, _ = flat_aperture(world.eye, level, instances[:, :3])
         x, y, forward = ((aperture - world.eye) @ clip_matrix.T).T
         margin = 0.55
@@ -269,7 +269,7 @@ def _transmission_meshes(world, level, ford):
 
 
 def _transmission_bodies(world):
-    beds = {id(body): (body, bed) for body, bed in world.water_beds}
+    beds = {id(body): (body, bed) for body, bed in world.aquatic.water_beds}
     fords = defaultdict(list)
     for ford in getattr(world, "fords", ()):
         identity = id(ford.body)

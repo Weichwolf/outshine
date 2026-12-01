@@ -1,0 +1,303 @@
+"""Prepare aquatic draws from finished water and shore support."""
+
+from functools import cached_property
+
+import numpy as np
+import shapely
+
+from outshine.materials.aeolian_sand import SAND_BED_MATERIALS
+from outshine.materials.posidonia_matte import MATTE_BED
+from outshine.vegetation.aquatic_plants import (
+    REACH_M,
+    aquatic_batches,
+    underwater_reach,
+)
+from outshine.vegetation.kelp import kelp_meshes
+from outshine.vegetation.plants.macrocystis._detail import KelpDetail
+from outshine.vegetation.waterline_plants import waterline_meshes
+
+from .bed_outcrops import OUTCROP_BED_MATERIAL, outcrop_regions, outcrop_weights
+from .optics import BED_MATERIAL, body_optics
+from .rock_bed import ROCK_REACH_M, rock_beds
+from .surveyed_reef import SurveyedReef
+from .water_bed import inferred_beds, shallow_still_water_weight
+
+
+class AquaticView:
+    def __init__(
+        self,
+        *,
+        source,
+        domain,
+        water_plan,
+        surface,
+        shore_exclusion,
+        plant_exclusion,
+        mineral_shore,
+        coastal_survey,
+        aquatic_profiles,
+        rocky_habitats,
+        water_optics,
+        eye,
+        focal,
+        submerged,
+        canopy_seed,
+    ):
+        self.source = source
+        self.domain = domain
+        self.water_plan = water_plan
+        self.surface = surface
+        self.shore_exclusion = shore_exclusion
+        self.plant_exclusion = plant_exclusion
+        self.mineral_shore = mineral_shore
+        self.coastal_survey = coastal_survey
+        self.aquatic_profiles = aquatic_profiles
+        self.rocky_habitats = rocky_habitats
+        self.water_optics = water_optics
+        self.eye = eye
+        self.focal = focal
+        self.submerged = submerged
+        self.canopy_seed = canopy_seed
+
+    @cached_property
+    def water_beds(self):
+        domain = self.domain
+        surveyed = (
+            {self.coastal_survey.key: self.coastal_survey.bottom}
+            if self.coastal_survey is not None
+            else None
+        )
+        options = {
+            "surveyed": surveyed,
+            "outcrops": self.bed_outcrops,
+            "reefs": self.surveyed_reefs,
+            "seed": self.canopy_seed,
+            "water_surface": self.surface,
+        }
+        if self.submerged is not None:
+            return tuple(inferred_beds(self.source, self.water_plan, domain, **options))
+        waterline = {
+            key
+            for key, profile in self.aquatic_profiles.items()
+            if profile.waterline_stands
+        }
+        nearby = shapely.Point(self.eye[:2])
+        # Refraction samples the local aperture and its neighbours, not the far floor.
+        reach = max(REACH_M + 13, ROCK_REACH_M + 5)
+        lower, upper = self.eye[:2] - reach, self.eye[:2] + reach
+        domain = domain.intersection(shapely.box(*lower, *upper))
+        bodies = tuple(
+            body
+            for body in self.water_plan
+            if (
+                (body.water_class, body.source_id) in self.rocky_habitats
+                and nearby.dwithin(body.footprint, ROCK_REACH_M)
+            )
+            or (
+                nearby.dwithin(body.footprint, REACH_M)
+                and (
+                    (body.water_class, body.source_id) in waterline
+                    or (
+                        body.profile is None
+                        and (body.water_class, body.source_id) in self.water_optics
+                    )
+                )
+            )
+            or shallow_still_water_weight(body, nearby) > 0
+        )
+        if not bodies:
+            return ()
+        return tuple(
+            inferred_beds(
+                self.source, self.water_plan, domain, selected=bodies, **options
+            )
+        )
+
+    @cached_property
+    def aquatic_exclusion(self):
+        exclusion = self.shore_exclusion
+        if self.plant_exclusion is not None:
+            exclusion = exclusion.union(self.plant_exclusion)
+        return exclusion
+
+    @cached_property
+    def bed_outcrops(self):
+        return {
+            key: outcrop_regions(self.source, habitats, self.aquatic_exclusion)
+            for key, habitats in self.rocky_habitats.items()
+            if any(habitat.outcrop is not None for habitat in habitats)
+        }
+
+    @cached_property
+    def surveyed_reefs(self):
+        survey = self.coastal_survey
+        if survey is None or "reef" not in survey.recipe:
+            return {}
+        return {
+            survey.key: SurveyedReef.from_recipe(
+                self.source,
+                survey.substrate,
+                survey.recipe["reef"],
+                self.aquatic_exclusion,
+            )
+        }
+
+    @cached_property
+    def bed_material_blends(self):
+        survey = self.coastal_survey
+        shore = self.mineral_shore
+        sand = SAND_BED_MATERIALS.get(shore.sand_material) if shore else None
+        matte = survey.dead_matte if survey is not None else None
+        if (
+            sand is None
+            and matte is None
+            and not self.bed_outcrops
+            and (survey is None or survey.substrate is None)
+        ):
+            return {}
+        result = {}
+        for body, (vertices, _) in self.water_beds:
+            key = body.water_class, body.source_id
+            blend = None
+            if regions := self.bed_outcrops.get(key):
+                blend = outcrop_weights(
+                    self.source, body, vertices, regions, self.canopy_seed
+                )
+            if (
+                survey is not None
+                and survey.key == key
+                and survey.substrate is not None
+            ):
+                mapped = survey.substrate.sample(self.source, vertices[:, :2])
+                blend = mapped if blend is None else np.maximum(mapped, blend)
+            if blend is not None:
+                reef = self.surveyed_reefs.get(key)
+                material = reef.bed_material if reef else OUTCROP_BED_MATERIAL
+                result[id(vertices)] = material, blend
+                continue
+            if matte is not None and survey.key == key:
+                blend = matte.sample(self.source, vertices[:, :2])
+                if blend.any():
+                    result[id(vertices)] = MATTE_BED, blend
+                    continue
+            if sand is not None:
+                blend = shore.submerged_sand(body, vertices)
+                if blend is not None and blend.any():
+                    result[id(vertices)] = sand, blend
+        return result
+
+    def bed_material(self, vertices):
+        return self.bed_material_blends.get(id(vertices), (BED_MATERIAL, None))
+
+    def bed_plants(self, body, mesh):
+        key = body.water_class, body.source_id
+        profile = self.aquatic_profiles.get(key)
+        if profile is None or not profile.forms:
+            return
+        cover = (
+            self.coastal_survey.plant_cover
+            if self.coastal_survey is not None and self.coastal_survey.key == key
+            else None
+        )
+        yield from aquatic_batches(
+            self.source,
+            body,
+            mesh,
+            self.rooted_water_exclusion(body),
+            self.eye[:2],
+            self.canopy_seed,
+            profile.forms,
+            body_optics(body, self.water_optics),
+            cover_zones=profile.cover_zones,
+            cover=cover,
+            reach_m=underwater_reach(self.submerged.optics)
+            if self.submerged
+            else REACH_M,
+        )
+
+    def aquatic_plants(self):
+        if self.submerged is not None:
+            for body, mesh in self.water_beds:
+                yield from self.bed_plants(body, mesh)
+
+    @cached_property
+    def bed_rock_geometry(self):
+        if not self.rocky_habitats:
+            return {}
+        result = {}
+        for body, mesh in self.water_beds:
+            key = body.water_class, body.source_id
+            if habitats := self.rocky_habitats.get(key):
+                result[id(body)] = tuple(
+                    rock_beds(
+                        self.source,
+                        body,
+                        mesh,
+                        self.aquatic_exclusion,
+                        self.eye[:2],
+                        self.canopy_seed,
+                        habitats,
+                        body_optics(body, self.water_optics),
+                    )
+                )
+        return result
+
+    def rooted_water_exclusion(self, body):
+        rocks = self.bed_rock_geometry.get(id(body), ())
+        if not rocks:
+            return self.aquatic_exclusion
+        return shapely.union_all(
+            [self.aquatic_exclusion, *(rock.footprint for rock in rocks)]
+        )
+
+    @cached_property
+    def waterline_geometry(self):
+        result = {}
+        survey = self.coastal_survey
+        kelp_key = (
+            survey.key if survey is not None and "kelp" in survey.recipe else None
+        )
+        if kelp_key is None and not any(
+            profile.waterline_stands for profile in self.aquatic_profiles.values()
+        ):
+            return result
+        for body, mesh in self.water_beds:
+            key = body.water_class, body.source_id
+            profile = self.aquatic_profiles.get(key)
+            if key == kelp_key:
+                parts = kelp_meshes(
+                    self.source,
+                    body,
+                    mesh,
+                    self.rooted_water_exclusion(body),
+                    self.eye[:2],
+                    self.canopy_seed,
+                    survey,
+                    detail=KelpDetail(
+                        self.eye,
+                        self.focal,
+                        min(self.submerged.optics.extinction),
+                    )
+                    if self.submerged is not None
+                    else None,
+                )
+            elif profile and profile.waterline_stands:
+                parts = waterline_meshes(
+                    self.source,
+                    body,
+                    mesh,
+                    self.rooted_water_exclusion(body),
+                    self.eye[:2],
+                    self.canopy_seed,
+                    profile.waterline_stands,
+                )
+            else:
+                continue
+            result[id(body)] = tuple(
+                tuple(
+                    (name, np.asarray(v), np.asarray(f))
+                    for name, (v, f) in part.items()
+                )
+                for part in parts
+            )
+        return result
