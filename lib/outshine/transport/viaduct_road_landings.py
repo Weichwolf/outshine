@@ -12,6 +12,7 @@ from outshine.terrain.ground_surface import route_area
 from .bridge_approaches import DESIGN_TIE_IN_M
 from .bridge_junctions import patch_mesh
 from .bridge_passages import route_sections
+from .bridges import GUARD_POST_HALF_WIDTH_M
 from .road_bridge_networks import fit_bridge_surface
 from .road_bridges import _lower_routes
 from .road_grades import GRADE_LIMITS, carriageway_width
@@ -91,6 +92,30 @@ def _landing_arms(main, arms, junction, forbidden, context):
         if run <= arm.width:
             return
         yield replace(arm, axis=substring(arm.axis, 0, run - CONTACT_M))
+
+
+def _guard_runs(footprint, retaining, openings, occupied):
+    edges = retaining[:, :2].copy()
+    edges[:, :, 2] += SLAB_DEPTH
+    delta = edges[:, 1, :2] - edges[:, 0, :2]
+    lengths = np.linalg.norm(delta, axis=1)
+    valid = lengths > CONTACT_M
+    edges = edges[valid]
+    right = delta[valid, ::-1] * [1, -1] / lengths[valid, None]
+    probe = edges[:, :, :2].mean(axis=1) + CONTACT_M * right
+    reverse = shapely.intersects_xy(footprint, *probe.T)
+    edges[reverse] = edges[reverse, ::-1, :]
+    clearance = shapely.union_all([*openings, occupied]).buffer(
+        GUARD_POST_HALF_WIDTH_M + CONTACT_M
+    )
+    selected = shapely.get_parts(
+        shapely.difference(shapely.linestrings(edges), clearance)
+    )
+    lines = [
+        s for s in selected if s.geom_type == "LineString" and s.length > CONTACT_M
+    ]
+    continuous = shapely.line_merge(shapely.MultiLineString(lines), directed=True)
+    return tuple(shapely.get_parts(continuous))
 
 
 def _fit_landing(
@@ -188,15 +213,21 @@ def _fit_landing(
         solid = close_surface(top, SLAB_DEPTH)
     except ValueError:
         return None
+    retaining = _retaining_wall(top, footprint, ground)
+    openings = (*anchors, mouth)
+    guards = _guard_runs(
+        footprint, retaining, openings, blocked.union(land_bed).union(deck.footprint)
+    )
     return on_deck, StackedBridgeApproach(
         footprint,
         footprint,
         footprint,
-        (*anchors, mouth),
+        openings,
         top,
         solid,
-        _retaining_wall(top, footprint, ground),
+        retaining,
         replaced_surface=shapely.Polygon(),
+        guard_runs=guards,
     )
 
 

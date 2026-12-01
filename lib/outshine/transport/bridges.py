@@ -81,6 +81,9 @@ STAIR_SOFFIT_THICKNESS = 0.40
 SOFFIT_EDGE_MARGIN = 0.22
 ROAD_GUARD_SHOULDER_M = 0.26
 GUARD_INSET_M = 0.08
+GUARD_BAR_WIDTH_M = 0.032
+GUARD_POST_HALF_WIDTH_M = 0.036
+GUARD_POST_SPACING_M = 1.8
 DECK_EDGE_ALIGNMENT = 0.72
 FOOTING_EMBED_M = 3.0
 RAMP_PLATE = "non-slip steel plate"
@@ -287,6 +290,58 @@ def _stone_edge_guards(meshes, outline, span, steps, access, water, pavement):
     return True
 
 
+def _guard_bars(meshes, polygon, start, end, height, side_mounted):
+    bar = shapely.LineString([start, end]).buffer(
+        -GUARD_BAR_WIDTH_M if side_mounted else GUARD_BAR_WIDTH_M,
+        cap_style="flat",
+        single_sided=side_mounted,
+    )
+    if side_mounted:
+        bar = bar.difference(polygon)
+    for rise in (0.55, 1.05):
+        for strip in polygons(bar):
+            slab(
+                meshes, "bridge metal", strip, lambda xy, h=rise: height(xy) + h, 0.065
+            )
+
+
+def _guard_post(meshes, polygon, position, along, height, side_mounted, depth):
+    x, y = position
+    half = GUARD_POST_HALF_WIDTH_M
+    if side_mounted:
+        seat = position + np.array([[-half], [half]]) * along
+        outer = seat + half * np.array([along[1], -along[0]])
+        post = shapely.Polygon(np.vstack((seat, outer[::-1]))).difference(polygon)
+    else:
+        post = shapely.box(x - half, y - half, x + half, y + half)
+    for base in polygons(post):
+        slab(meshes, "bridge metal", base, lambda xy: height(xy) + 1.05, depth)
+
+
+def retaining_edge_guards(meshes, pavement, runs):
+    half = GUARD_POST_HALF_WIDTH_M
+    for run in runs:
+        xyz = np.asarray(run.coords)
+        delta = np.diff(xyz, axis=0)
+        length = np.linalg.norm(delta[:, :2], axis=1)
+        tangent = delta[:, :2] / length[:, None]
+        heights = [
+            lambda xy, p=p, d=d, along=along: p[2] + (xy - p[:2]) @ along * d
+            for p, along, d in zip(xyz[:-1], tangent, delta[:, 2] / length, strict=True)
+        ]
+        for start, end, height in zip(xyz[:-1, :2], xyz[1:, :2], heights, strict=True):
+            _guard_bars(meshes, pavement, start, end, height, True)
+        stations = np.r_[0, np.cumsum(length)]
+        run_length = stations[-1]
+        count = max(2, int(np.ceil(run_length / GUARD_POST_SPACING_M)) + 1)
+        end_margin = min(half, run_length / 4)
+        posts = np.linspace(end_margin, run_length - end_margin, count)
+        owners = np.searchsorted(stations[1:], posts)
+        for distance, i in zip(posts, owners, strict=True):
+            xy = xyz[i, :2] + (distance - stations[i]) * tangent[i]
+            _guard_post(meshes, pavement, xy, tangent[i], heights[i], True, 1.21)
+
+
 def edge_guards(
     meshes,
     polygon,
@@ -336,39 +391,17 @@ def edge_guards(
         outward = np.array([along[1], -along[0]])
         inset = 0.0 if join_corners or side_mounted else -GUARD_INSET_M * outward
         start, end = a + inset, b + inset
-        bar = shapely.LineString([start, end]).buffer(
-            -0.032 if side_mounted else 0.032,
-            cap_style="flat",
-            single_sided=side_mounted,
-        )
-        if side_mounted:
-            bar = bar.difference(polygon)
-        for rise in (0.55, 1.05):
-            for strip in polygons(bar):
-                slab(
-                    meshes,
-                    "bridge metal",
-                    strip,
-                    lambda xy, h=rise: height(xy) + h,
-                    0.065,
-                )
-        divisions = max(1, int(np.ceil(length / 1.8)))
+        _guard_bars(meshes, polygon, start, end, height, side_mounted)
+        divisions = max(1, int(np.ceil(length / GUARD_POST_SPACING_M)))
         for x, y in np.linspace(start, end, divisions + 1):
             if join_corners:
                 if (x, y) in posts:
                     continue
                 posts.add((x, y))
-            if side_mounted:
-                seat = np.array([x, y]) + np.array([[-0.036], [0.036]]) * along
-                outer = seat + 0.036 * outward
-                post = shapely.Polygon(np.vstack((seat, outer[::-1]))).difference(
-                    polygon
-                )
-            else:
-                post = shapely.box(x - 0.036, y - 0.036, x + 0.036, y + 0.036)
             depth = 1.21 if side_mounted else 1.15 if steps is not None else 1.05
-            for base in polygons(post):
-                slab(meshes, "bridge metal", base, lambda xy: height(xy) + 1.05, depth)
+            _guard_post(
+                meshes, polygon, np.array([x, y]), along, height, side_mounted, depth
+            )
 
 
 def edge_girders(meshes, polygon, span, openings, *, width=0.18):
