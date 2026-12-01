@@ -177,6 +177,7 @@ class BridgeJunctionTest(unittest.TestCase):
         highway = {"class": "motorway", "surface": "paved", "oneway": 1}
         bridge = highway | {"brunnel": "bridge"}
         area = box(-50, -5, 0, 5)
+        deck_height = 10.0
         deck = Viaduct(
             area,
             box(-50, -3.75, 0, 3.75),
@@ -186,7 +187,7 @@ class BridgeJunctionTest(unittest.TestCase):
             np.zeros(2),
             np.array([1.0, 0.0]),
             50.0,
-            8.0,
+            deck_height,
             0.0,
             stack_spacing=6.0,
             prescribed_profile=True,
@@ -222,7 +223,18 @@ class BridgeJunctionTest(unittest.TestCase):
         heights = fitted.height(np.c_[xx, np.zeros_like(xx)])
         self.assertTrue(np.isfinite(heights).all())
         self.assertLessEqual(np.max(abs(np.diff(heights) / np.diff(xx))), 0.07 + 1e-6)
-        np.testing.assert_allclose(fitted.height(np.array([[0, 0], [150, 0]])), [8, 2])
+        np.testing.assert_allclose(
+            fitted.height(np.array([[0, 0], [150, 0]])), [deck_height, 2]
+        )
+        join = np.linspace(-2, 2, 161)[:, None] + [-2, 0, 2]
+        for lateral in np.linspace(-3.375, 3.375, 21):
+            xy = np.c_[join.ravel(), np.full(join.size, lateral)]
+            height = np.where(
+                join.ravel() < 0, deck.height(xy), fitted.height(xy)
+            ).reshape(join.shape)
+            self.assertLessEqual(
+                np.max(abs(np.diff(height, n=2, axis=1))) / 4, 0.006001
+            )
         self.assertGreaterEqual(
             fitted.height(np.array([[50, 0]]))[0] - SLAB_DEPTH - 1, 4.7
         )
