@@ -93,7 +93,9 @@ class BridgeJunctionTest(unittest.TestCase):
             tags=highway,
             footprint=box(-5, -3.75, 0, 3.75),
         )
-        _, patch = next(landing_grade_candidates((link,), roads, lambda _: ground, ()))
+        _, patch, _ = next(
+            landing_grade_candidates((link,), roads, lambda _: ground, ())
+        )
         fitted = BridgeGround(source, vertices, quads, patch)
         across = np.linspace(-3.5, 3.5, 29)
         for station in (38.0, 49.0, 57.0, 67.0):
@@ -196,10 +198,19 @@ class BridgeJunctionTest(unittest.TestCase):
 
         neighbour = LineString([(145, 16), (175, 16)])
         source.road_bridge_context[1].append((neighbour, {"class": "minor"}))
+
+        def hillside(xy):
+            x = xy[:, 0]
+            return (
+                2
+                - 0.025 * np.clip(x - 150, 0, 19)
+                + 1.5 * np.maximum(1 - abs(x - 168) / 6, 0)
+            )
+
         hills, faces = lattice(
             np.arange(-56, 200, 2),
             np.arange(-24, 26, 2),
-            lambda xy: 2 + 1.5 * np.maximum(1 - abs(xy[:, 0] - 165) / 10, 0),
+            hillside,
         )
         original_ground = BridgeGround(source, hills, faces)
         (fitted,), _, revised_ground = fit_road_deck_landings(
@@ -224,6 +235,16 @@ class BridgeJunctionTest(unittest.TestCase):
         self.assertAlmostEqual(
             fitted.height(drive[:1])[0], revised_ground.height(drive[:1])[0]
         )
+        cross = 150 + np.linspace(-2, 2, 161)[:, None] + [-2, 0, 2]
+        for lateral in np.linspace(-3.375, 3.375, 5):
+            positions = np.c_[cross.ravel(), np.full(cross.size, lateral)]
+            elevations = np.where(
+                cross.ravel() < 150,
+                fitted.height(positions),
+                revised_ground.height(positions),
+            ).reshape(cross.shape)
+            grade_change = np.abs(np.diff(elevations, n=2, axis=1)) / 4
+            self.assertLessEqual(grade_change.max(), 0.006 + 1e-6)
         side = drive + [0, 16]
         np.testing.assert_array_equal(
             revised_ground.height(side), original_ground.height(side)
