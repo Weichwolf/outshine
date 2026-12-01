@@ -60,7 +60,7 @@ from outshine.terrain.ground_surface import indexed_surface_elevations, route_ar
 from outshine.terrain.lattice import terrain_grid
 from outshine.world.mesh import assemble
 from outshine.world.road_terrain import metres_at
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 
 
 class ViaductTest(unittest.TestCase):

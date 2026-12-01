@@ -40,7 +40,7 @@ from outshine.terrain.lattice import terrain_grid
 from outshine.terrain.support_products import SupportProducts
 from outshine.world.mesh import assemble, ground_surfaces
 from outshine.world.road_terrain import local_metric, metres_at
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 from shapely.geometry import LineString, box
 
 

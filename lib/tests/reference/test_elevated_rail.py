@@ -22,7 +22,7 @@ from outshine.terrain.ground_surface import route_area
 from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 from shapely.affinity import rotate
 
 

@@ -12,7 +12,7 @@ from outshine.architecture.transport.route_tiles import WORLD_CELLS, grid_point
 from outshine.architecture.transport.walk_landings import LANDING_CROSSFALL
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.world.mesh import assemble
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 
 from lib.tests.reference.test_route_graph import WEST, layer, way
 

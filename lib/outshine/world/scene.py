@@ -52,13 +52,11 @@ from outshine.terrain.forest_roadside import (
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granodiorite import GRANODIORITE_UNITS, ROCK_MATERIAL, rock_field
 from outshine.terrain.ground_surface import (
-    CARRIAGEWAY_MATERIALS,
     MEADOW_MARGIN_M,
     MINERAL_TRAIL_SHOULDER_M,
     ROUTE_MATERIALS,
     SIDEWALK_DUST_FRACTION,
     SIDEWALK_DUST_MARGIN_M,
-    SOIL_MATERIALS,
     dirt_road_weights,
     margin_weights,
 )
@@ -304,10 +302,8 @@ from outshine.water.bed_outcrops import (
 from outshine.water.caustics import sees_caustic_depth, water_caustics
 from outshine.water.optics import (
     BED_MATERIAL,
-    SubmergedView,
     body_optics,
     optics_profiles,
-    water_contact,
 )
 from outshine.water.river_control import control_surfaces
 from outshine.water.rock_bed import (
@@ -353,13 +349,14 @@ from outshine.world.sand_deposits import (
     sand_deposit,
     sand_margin,
 )
+from outshine.world.view import (
+    camera_support,
+    direction,
+    locate_camera,
+    submerged_view,
+    support_height,
+)
 
-SUPPORT_MATERIALS = {
-    "ground": ("ground", "forest floor", "grass"),
-    "sidewalk": ("sidewalk", "paving", "unpaved path"),
-    "street": ("sidewalk", "paving", "unpaved path", *CARRIAGEWAY_MATERIALS),
-    "road": CARRIAGEWAY_MATERIALS,
-}
 SAVANNA_SURFACES = {
     "ground": "dry savanna soil",
     "grass": "dry savanna soil",
@@ -423,31 +420,6 @@ def soil_surfaces(sample, time):
     return {}
 
 
-def direction(bearing, altitude):
-    yaw, pitch = np.deg2rad([bearing, altitude])
-    return np.array(
-        [np.sin(yaw) * np.cos(pitch), np.cos(yaw) * np.cos(pitch), np.sin(pitch)]
-    )
-
-
-def support_height(mesh, xy=(0.0, 0.0)):
-    vertices, faces = mesh
-    if not len(faces):
-        return np.empty(0)
-    tri = np.asarray(vertices)[np.asarray(faces, dtype=int)]
-    a, b, c = tri.transpose(1, 0, 2)
-    edge = b - a
-    side = c - a
-    cross = lambda p, q: p[:, 0] * q[:, 1] - p[:, 1] * q[:, 0]
-    det = cross(edge, side)
-    keep = abs(det) > 1e-12
-    point = np.asarray(xy) - a[keep, :2]
-    w = cross(point, side[keep]) / det[keep]
-    v = cross(edge[keep], point) / det[keep]
-    hits = (w >= -1e-7) & (v >= -1e-7) & (w + v <= 1 + 1e-7)
-    return (a[keep, 2] + w * edge[keep, 2] + v * side[keep, 2])[hits]
-
-
 def track_draw_mesh(vertices, triangles):
     """Keep shared vertices within the draw batch and leave route support intact."""
     points = np.asarray(vertices)[triangles].reshape(-1, 3)
@@ -491,23 +463,10 @@ class ReferenceScene:
         self.rocky_trails = region.rocky_trails
         self.water_plan = region.water_plan
         self.coastal_survey = region.coastal_survey
-        xy = place.get("offset_east_north_m", (0.0, 0.0))
-        contact = water_contact(self.source, self.water_plan, xy)
-        water_offset = place.get("water_eye_offset_m")
-        if water_offset is not None:
-            if (
-                contact is None
-                or not math.isfinite(water_offset)
-                or "absolute_eye_m" in place
-            ):
-                raise ValueError(
-                    f"{place['id']}: water-relative camera needs a water contact"
-                )
-            view_z = contact[0] + water_offset
-        elif "absolute_eye_m" in place:
-            view_z = place["absolute_eye_m"] - self.source.datum
-        else:
-            view_z = self.source.height(np.array([xy]))[0] + config["eye_height_m"]
+        anchor = locate_camera(
+            place, config["eye_height_m"], self.source, self.water_plan
+        )
+        xy = anchor.xy
         utc = self.utc
         atlas_path = config.get("vegetation_atlas")
         atlas = VegetationAtlas(atlas_path) if atlas_path is not None else None
@@ -674,7 +633,7 @@ class ReferenceScene:
             approaches,
             crossings=crossings,
             water_plan=self.water_plan,
-            facade_view=FacadeView(tuple(xy), self.focal, view_z),
+            facade_view=FacadeView(xy, self.focal, anchor.provisional_height),
             blend_mineral_trails=(
                 self.soil_surfaces is MOJAVE_SURFACES
                 or self.soil_surfaces is SONORAN_SURFACES
@@ -970,26 +929,9 @@ class ReferenceScene:
                 else weather_state.elevation_m,
             )
         )
-        if water_offset is not None or "absolute_eye_m" in place:
-            self.support = "absolute station"
-            z = view_z
-        else:
-            support = place.get("support")
-            names = (
-                SUPPORT_MATERIALS.get(support, (support,))
-                if support is not None
-                else (*SOIL_MATERIALS, *ROUTE_MATERIALS, "bridge deck", "water")
-            )
-            hits = [
-                (h, n)
-                for n in names
-                if n in self.local
-                for h in support_height(self.local[n], xy)
-            ]
-            if not hits:
-                raise ValueError(f"{place['id']}: no walkable surface under camera")
-            z, self.support = max(hits)
-            z += config["eye_height_m"]
+        z, self.support = camera_support(
+            anchor, place, config["eye_height_m"], self.local
+        )
         self.eye = np.array([*xy, z])
         self.root_trails = self.observed_root_trails(
             config.get("exposed_root_observations", ())
@@ -1005,17 +947,7 @@ class ReferenceScene:
             place["latitude"], place["longitude"], z + self.source.datum, utc
         )
         self.sun = self.celestial.sun.direction
-        self.submerged = None
-        if contact is not None and z < contact[0]:
-            level, body = contact
-            probes = np.asarray(xy) + np.array(
-                ((1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0))
-            )
-            grades = body.heights(self.source, probes).reshape(2, 2)
-            slope = tuple(0.5 * (grades[:, 0] - grades[:, 1]))
-            self.submerged = SubmergedView(
-                level - z, body_optics(body, self.water_optics), slope
-            )
+        self.submerged = submerged_view(anchor, self.source, z, self.water_optics)
         surface_weather = place.get("surface_weather", config.get("surface_weather"))
         self.visibility_layers = []
         self.ground_fog = None

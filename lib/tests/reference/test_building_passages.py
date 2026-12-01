@@ -19,7 +19,7 @@ from outshine.rendering.passage_light import (
 )
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 
 FOOTWAY = {"class": "path", "subclass": "footway", "surface": "paving_stones"}
 TUNNEL = FOOTWAY | {"brunnel": "tunnel", "layer": -1}

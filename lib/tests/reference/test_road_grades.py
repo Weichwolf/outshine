@@ -24,7 +24,7 @@ from outshine.world.road_terrain import (
     metres_at,
     terrain_tiles,
 )
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 
 
 class RoadGradeTest(unittest.TestCase):

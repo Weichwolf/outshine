@@ -24,7 +24,8 @@ from outshine.materials.channel_bank import CHANNEL_BANK, MOISTURE_HEIGHT_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.optics import BED_MATERIAL
 from outshine.world.mesh import assemble
-from outshine.world.scene import ReferenceScene, support_height
+from outshine.world.scene import ReferenceScene
+from outshine.world.view import support_height
 from shapely.geometry import LineString
 
 

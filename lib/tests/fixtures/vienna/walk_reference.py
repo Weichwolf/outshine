@@ -5,7 +5,8 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 from outshine.terrain.ground_surface import at_grade_width
-from outshine.world.scene import ReferenceScene, support_height
+from outshine.world.scene import ReferenceScene
+from outshine.world.view import support_height
 from shapely.geometry import LineString, Point
 from shapely.ops import substring
 

@@ -58,7 +58,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.lattice import terrain_grid
 from outshine.world.mesh import assemble
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 
 from lib.tests.reference.test_pedestrian_tunnels import metric
 from lib.tests.reference.test_route_graph import WEST, layer, way

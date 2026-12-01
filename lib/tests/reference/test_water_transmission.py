@@ -24,7 +24,8 @@ from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import CARBONATE_REEF_BED, REEF_STONE_MATERIAL
 from outshine.water.water_bed import shallow_still_water_weight
 from outshine.water.water_surface import WaterBody
-from outshine.world.scene import ReferenceScene, direction
+from outshine.world.scene import ReferenceScene
+from outshine.world.view import direction
 from shapely import Point, box
 
 

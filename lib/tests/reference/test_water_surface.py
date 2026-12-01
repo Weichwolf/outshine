@@ -27,8 +27,8 @@ from outshine.water.water_bed import inferred_bed_surfaces, inferred_beds, nears
 from outshine.water.water_surface import WaterBody, clipped_water, water_bodies
 from outshine.world.mesh import assemble
 from outshine.world.regional import RegionalTransport
-from outshine.world.scene import support_height
 from outshine.world.sources import LocalScene
+from outshine.world.view import support_height
 from shapely.geometry import (
     GeometryCollection,
     LineString,

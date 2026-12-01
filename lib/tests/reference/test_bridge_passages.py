@@ -34,7 +34,7 @@ from outshine.terrain.ground_surface import at_grade_routes, indexed_surface_ele
 from outshine.terrain.lattice import terrain_grid
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 from shapely.geometry import LineString, Point, Polygon, box
 
 

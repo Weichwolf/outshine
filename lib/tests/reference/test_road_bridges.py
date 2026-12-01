@@ -40,7 +40,7 @@ from outshine.terrain.lattice import lattice
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 
 
 class RoadBridgeTest(unittest.TestCase):

@@ -14,7 +14,7 @@ from outshine.weather.geomagnetic import (
     oval_boundaries,
 )
 from outshine.world.celestial import celestial_bodies
-from outshine.world.scene import direction
+from outshine.world.view import direction
 
 from lib.tests.fixtures.weather.catalog import PILOT
 

@@ -21,7 +21,7 @@ from outshine.architecture.transport.viaducts import (
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.lattice import lattice
 from outshine.world.road_terrain import metres_at
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 
 
 class SuspensionBridgeTest(unittest.TestCase):

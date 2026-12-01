@@ -28,7 +28,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.world.mesh import assemble
-from outshine.world.scene import support_height
+from outshine.world.view import support_height
 
 
 class RoadTunnelTest(unittest.TestCase):

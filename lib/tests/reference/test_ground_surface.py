@@ -74,7 +74,8 @@ from outshine.water.water_surface import WaterBody
 from outshine.world.geometry_products import LocalGeometry
 from outshine.world.mesh import assemble
 from outshine.world.regional import REGIONAL_LAND, class_fields
-from outshine.world.scene import ReferenceScene, support_height
+from outshine.world.scene import ReferenceScene
+from outshine.world.view import support_height
 from shapely.affinity import translate
 from shapely.geometry import LineString, Point, Polygon, box
 

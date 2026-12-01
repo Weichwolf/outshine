@@ -14,8 +14,8 @@ from outshine.rendering.sky_environment import (
 )
 from outshine.rendering.stars import _flux, _pixel_solid_angle, _splat, visible_stars
 from outshine.world.celestial import celestial_bodies
-from outshine.world.scene import direction
 from outshine.world.stars import hipparcos_catalog, stellar_directions
+from outshine.world.view import direction
 
 from lib.tests.fixtures.weather.catalog import PILOT
 
