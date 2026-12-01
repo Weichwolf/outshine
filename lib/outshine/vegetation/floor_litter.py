@@ -16,7 +16,7 @@ from outshine.terrain.woodland_floor import (
 )
 from outshine.vegetation import Blade
 from outshine.vegetation.landscape_cover import smooth_ramp
-from outshine.vegetation.open_cover import mesh_footprint, planting_surface
+from outshine.vegetation.open_cover import planting_surface
 from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_sites
 from outshine.vegetation.woodland_prior import TREE_COVER
 
@@ -58,7 +58,6 @@ def broadleaf_litter(cover, surfaces, woodland, eye, seed):
         return
     centre = eye[:2]
     reach = LITTER_REACH_M + MAX_LEAF_RADIUS_M
-    bounds = shapely.box(*(centre - reach), *(centre + reach))
     lon, lat = cover.coordinates(np.array([centre - reach, centre + reach]))
     moist_regions = [
         int(key)
@@ -69,10 +68,9 @@ def broadleaf_litter(cover, surfaces, woodland, eye, seed):
         (lon[0], lat[0], lon[1], lat[1]), moist_regions
     ):
         return
-    forest = woodland.intersection(bounds)
     edge = surfaces.trail_litter_edges
     ground_names = ("forest floor",)
-    domain = forest
+    sample_tread = None
     if (
         edge is not None
         and (
@@ -80,18 +78,10 @@ def broadleaf_litter(cover, surfaces, woodland, eye, seed):
         )
         is not None
     ):
-        path = mesh_footprint(tread)
-        forest = forest.difference(path)
-        shoulder = path.intersection(
-            edge.intersection(bounds).buffer(TRAIL_LITTER_REACH_M)
-        )
-        domain = forest.union(shoulder)
+        sample_tread = indexed_surface_elevations(tread)
         ground_names += ("unpaved path",)
-    if cover.exclusion is not None:
-        domain = domain.difference(cover.exclusion)
-    domain = domain.buffer(-MAX_LEAF_RADIUS_M)
     ground = planting_surface(surfaces, centre, ground_names, reach=reach)
-    if domain.is_empty or ground is None:
+    if ground is None:
         return
 
     source = cover.source
@@ -103,27 +93,44 @@ def broadleaf_litter(cover, surfaces, woodland, eye, seed):
         seed ^ 0x1A72,
         density=11,
         cell_size=2,
-        footprint=domain,
     ):
         land, regions = cover.land_cells(xy, include_wood=True)
         eligible = (land == TREE_COVER) & np.isin(regions, moist_regions)
+        contact = shapely.intersects_xy(woodland, *xy.T).astype("f4")
+        if sample_tread is not None:
+            on_trail = np.isfinite(sample_tread(xy))
+            points = xy[on_trail]
+            weights = trail_litter_weights(edge, points, source, seed)
+            outside_shoulder = shapely.distance(shapely.points(points), edge) > (
+                TRAIL_LITTER_REACH_M - MAX_LEAF_RADIUS_M
+            )
+            weights[outside_shoulder] = 0
+            contact[on_trail] = weights
+        eligible &= contact > 0
+        if cover.exclusion is not None:
+            eligible &= ~shapely.dwithin(
+                shapely.points(xy), cover.exclusion, MAX_LEAF_RADIUS_M
+            )
         if not eligible.any():
             continue
         xy, marks = xy[eligible], marks[eligible]
         pockets = patch_density(source, xy, seed ^ 0xC692, scale=0.19)
-        density = np.clip((pockets - 0.21) * 1.32, 0, 1)
+        density = np.clip((pockets - 0.21) * 1.32, 0, 1) * contact[eligible]
         distance = np.linalg.norm(xy - centre, axis=1)
-        density *= 1 - smooth_ramp(distance, FULL_LITTER_REACH_M, LITTER_REACH_M)
-        if edge is not None:
-            on_trail = ~shapely.intersects_xy(forest, *xy.T)
-            density[on_trail] *= trail_litter_weights(edge, xy[on_trail], source, seed)
-        present = marks[:, 2] < density
-        yield from fitted_leaves(sample, xy[present], marks[present])
+        fade = 1 - smooth_ramp(distance, FULL_LITTER_REACH_M, LITTER_REACH_M)
+        rank = marks[:, 2]
+        present = rank < density * fade
+        # Let each blade disappear into the material layer at its own threshold.
+        size = np.sqrt(
+            (density[present] * fade[present] - rank[present])
+            / (density[present] - rank[present])
+        )
+        yield from fitted_leaves(sample, xy[present], marks[present], size)
 
 
-def fitted_leaves(sample, xy, marks):
+def fitted_leaves(sample, xy, marks, size):
     forms = (marks[:, 0] * len(LEAF_FORMS)).astype(int)
-    lengths = 0.052 + 0.138 * np.mod(marks[:, 0] * len(LEAF_FORMS), 1) ** 1.3
+    lengths = size * (0.052 + 0.138 * np.mod(marks[:, 0] * len(LEAF_FORMS), 1) ** 1.3)
     tones = np.searchsorted((0.39, 0.77), np.mod(marks[:, 1] * 21, 1))
     for tone, name in enumerate(FALLEN_LEAF_SURFACES):
         batches = []
