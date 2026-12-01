@@ -35,7 +35,12 @@ from outshine.transport.rail_tunnels import (
     plan_rail_tunnels,
 )
 from outshine.transport.rail_turnouts import TrackLayout
-from outshine.transport.road_tunnels import fit_floor, prepare_tunnel, tunnel_surface
+from outshine.transport.road_tunnels import (
+    LINING_DEPTH,
+    fit_floor,
+    prepare_tunnel,
+    tunnel_surface,
+)
 from outshine.transport.route_graph import route_graph
 from outshine.transport.shared_rail import fit_rail_bed
 from outshine.transport.surface_rail import plan_surface_rail
@@ -203,6 +208,48 @@ class RailTunnelTest(unittest.TestCase):
         self.assertFalse(
             plan_deck_tunnels(
                 sealed, project, (deck,), extent, (road,), (), vertices, terrain
+            ).tunnels
+        )
+
+        def rising_ground(xy):
+            return np.maximum(xy[:, 0], 0) * 0.055
+
+        higher_deck = replace(deck, elevation=6.6, grade=-0.01)
+        vertices, _ = terrain_grid(SimpleNamespace(height=rising_ground), 260)
+        crossing = shapely.box(175, -10, 182, 10)
+        [late] = plan_deck_tunnels(
+            graph,
+            project,
+            (higher_deck,),
+            extent,
+            (crossing,),
+            (),
+            vertices,
+            rising_ground,
+        ).tunnels
+        bore = late.bore
+        running_bed = bore.points[:, 0, 2]
+        x = bore.points[:, 0, 0]
+        self.assertAlmostEqual(running_bed[0], 6.6 + BALLAST_DEPTH)
+        self.assertAlmostEqual(np.diff(running_bed)[0] / np.diff(x)[0], -0.01, places=5)
+        first, last = bore.covered
+        self.assertGreater(x[first], 125)
+        self.assertLess(x[first], crossing.bounds[0])
+        self.assertEqual(last, len(x) - 1)
+        self.assertTrue(bore.openings.disjoint(crossing))
+        air = rising_ground(bore.points[first:, 0, :2]) - running_bed[first:]
+        self.assertTrue(np.all(air >= bore.clearance + LINING_DEPTH - 1e-6))
+        too_early = shapely.box(60, -10, 67, 10)
+        self.assertFalse(
+            plan_deck_tunnels(
+                graph,
+                project,
+                (higher_deck,),
+                extent,
+                (too_early,),
+                (),
+                vertices,
+                rising_ground,
             ).tunnels
         )
 

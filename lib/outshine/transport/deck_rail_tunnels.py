@@ -206,6 +206,54 @@ def _deck_bore_layout(axis, first, last):
     return None if smoothed is None else shapely.reverse(smoothed)
 
 
+def _fit_bore_floor(section, terrain, first, last, terminal_minima):
+    prior = section.pavement.prior.copy()
+    covered = np.flatnonzero(section.required)
+    prior[covered[0] : covered[-1] + 2] -= RAIL_BORE_CLEARANCE_M + LINING_DEPTH
+    prior[0] = first.elevation
+    if last is not None:
+        prior[-1] = last.elevation
+    section = replace(section, pavement=replace(section.pavement, prior=prior))
+    trials = [(None, None)]
+    if any(minimum is not None for minimum in terminal_minima):
+        trials.append(terminal_minima)
+    for minima in trials:
+        fit = fit_floor(
+            section,
+            (first.grade, None if last is None else -last.grade),
+            terrain,
+            None,
+            (RAIL_BORE_CLEARANCE_M, RAIL_BORE_CLEARANCE_M),
+            grade=MAXIMUM_RAIL_GRADE,
+            grade_change=MAXIMUM_GRADE_CHANGE,
+            terminal_minima=minima,
+        )
+        if fit is not None:
+            return tunnel_surface(section, *fit[:2])
+    return None
+
+
+def _fit_covered_suffix(section, terrain, first, terminal_minima):
+    fallback = _fit_bore_floor(section, terrain, first, None, terminal_minima)
+    if fallback is None:
+        return None
+    lo = int(np.flatnonzero(section.coverable)[0])
+    hi = fallback.covered[0]
+    panels = np.arange(len(section.cells))
+    for _ in range(5):
+        if lo >= hi:
+            break
+        middle = (lo + hi) // 2
+        earlier = replace(section, required=section.required | (panels >= middle))
+        bore = _fit_bore_floor(earlier, terrain, first, None, terminal_minima)
+        if bore is None:
+            lo = middle + 1
+        else:
+            fallback = bore
+            hi = bore.covered[0]
+    return fallback
+
+
 def _fit_deck_bore(
     route,
     first,
@@ -224,47 +272,32 @@ def _fit_deck_bore(
         return None
     faces = terrain_triangles(quads)
     terrain = shapely.STRtree(shapely.polygons(ground[faces, :2]))
-    section = prepare_tunnel(
-        route,
-        width,
-        (2 * width, route.length - 2 * width if last is not None else route.length),
-        corridor.envelope,
-        protected,
-        occupied,
-        terrain,
-        GroundSections(ground, quads, height, ()),
-        height,
-        (ground, faces),
-        rail_floor=True,
-        approach_width=BALLAST_WIDTH,
-        buried_end=last is None,
-    )
-    if section is None:
-        return None
-    prior = section.pavement.prior.copy()
-    covered = np.flatnonzero(section.required)
-    prior[covered[0] : covered[-1] + 2] -= RAIL_BORE_CLEARANCE_M + LINING_DEPTH
-    prior[0] = first.elevation
-    if last is not None:
-        prior[-1] = last.elevation
-    section = replace(section, pavement=replace(section.pavement, prior=prior))
-    trials = [(None, None)]
-    if any(minimum is not None for minimum in terminal_minima):
-        trials.append(terminal_minima)
-    for minima in trials:
-        fit = fit_floor(
-            section,
-            (first.grade, None if last is None else -last.grade),
+
+    def section(require_midpoint_cover):
+        return prepare_tunnel(
+            route,
+            width,
+            (2 * width, route.length - 2 * width if last is not None else route.length),
+            corridor.envelope,
+            protected,
+            occupied,
+            terrain,
+            GroundSections(ground, quads, height, ()),
+            height,
             (ground, faces),
-            None,
-            (RAIL_BORE_CLEARANCE_M, RAIL_BORE_CLEARANCE_M),
-            grade=MAXIMUM_RAIL_GRADE,
-            grade_change=MAXIMUM_GRADE_CHANGE,
-            terminal_minima=minima,
+            rail_floor=True,
+            approach_width=BALLAST_WIDTH,
+            buried_end=last is None,
+            require_midpoint_cover=require_midpoint_cover,
         )
-        if fit is not None:
-            break
-    bore = tunnel_surface(section, *fit[:2]) if fit is not None else None
+
+    normal = section(True)
+    if normal is None:
+        return None
+    lattice = ground, faces
+    bore = _fit_bore_floor(normal, lattice, first, last, terminal_minima)
+    if bore is None and last is None and (deferred := section(False)) is not None:
+        bore = _fit_covered_suffix(deferred, lattice, first, terminal_minima)
     if bore is None or bore.openings.intersection(protected).area > AREA_TOLERANCE_M2:
         return None
     hardware = _track_hardware(bore, first.track)
