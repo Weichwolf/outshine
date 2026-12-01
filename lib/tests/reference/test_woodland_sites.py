@@ -6,7 +6,11 @@ import numpy as np
 import shapely
 from outshine.vegetation.plant_sites import tile_sites
 from outshine.vegetation.woodland import habitat
-from outshine.vegetation.woodland_prior import atlas_woodland, unmapped_woodland
+from outshine.vegetation.woodland_prior import (
+    atlas_woodland,
+    boreal_conifers,
+    unmapped_woodland,
+)
 from outshine.vegetation.woodland_sites import (
     spaced_sites,
     stem_spacing,
@@ -100,6 +104,43 @@ class WoodlandSitesTest(unittest.TestCase):
         candidates = shapely.box(-30, -30, 30, 30)
         isolated = ("landcover", shapely.box(95, 0, 105, 10), {"class": "wood"})
         self.assertTrue(unmapped_woodland(candidates, (isolated,)).is_empty)
+
+    def test_boreal_canopy_stands_require_native_conifers_and_keep_mapped_gaps(self):
+        source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 120_000.0))
+
+        def land_cells(lat, lon):
+            north, east = np.broadcast_arrays(lat * 120_000, lon * 120_000)
+            cover = np.where((abs(east) < 70) & (abs(north) < 50), 10, 30)
+            return cover, np.where(east < 20, 11, 12)
+
+        def native_mask(lat, lon, taxon):
+            return np.broadcast_to(taxon.endswith("380126"), np.broadcast(lat, lon).shape)
+
+        atlas = SimpleNamespace(
+            manifest={"ecoregions": {"11": ["Taiga", 6], "12": ["Temperate forest", 5]}},
+            land_cells=land_cells,
+            evidence_windows=lambda bounds, field: ((-0.02, -0.02, 0.02, 0.02),),
+            native_mask=native_mask,
+        )
+        woodland = atlas_woodland(atlas, source, 70)
+        boreal = atlas_woodland(atlas, source, 70, boreal=True)
+        clearing = shapely.box(-14, 4, -6, 11)
+        water = shapely.box(-45, -12, -35, 12)
+        features = (
+            ("landcover", clearing, {"class": "grass"}),
+            ("water", water, {}),
+        )
+        inferred = unmapped_woodland(woodland, features, boreal=boreal)
+        self.assertTrue(inferred.covers(shapely.Point(-25, 5)))
+        self.assertFalse(inferred.covers(shapely.Point(40, 5)))
+        self.assertEqual(inferred.intersection(clearing.union(water)).area, 0)
+        pine, spruce = boreal_conifers(
+            atlas, source, boreal, np.array([[-25, 5], [40, 5]]), np.array([0.9, 0.1]),
+        )
+        np.testing.assert_array_equal(pine, [True, False])
+        self.assertFalse(spruce.any())
+        atlas.native_mask = lambda lat, lon, taxon: np.zeros(np.broadcast(lat, lon).shape, bool)
+        self.assertTrue(atlas_woodland(atlas, source, 70, boreal=True).is_empty)
 
     def test_inventory_fills_a_vector_gap_and_keeps_route_and_surface_reservations(
         self,

@@ -44,6 +44,7 @@ from outshine.vegetation.plants.juniperus.virginiana import (
 )
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.picea.abies import spruce_plan
+from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.trunk_climbers import climbing_bole
 from outshine.vegetation.woodland_fork import joined_wood
@@ -68,6 +69,7 @@ COARSE_LEAF_STEP = 16
 DISTANT_LEAF_STEP = 32
 CLIMBER_FADE_M = 8.0
 COMPOUND_LEAVES = {"chestnut": chestnut_leaf, reticulata.SPECIES: reticulata.pinnate_leaf}
+CONIFERS = ("spruce", REDCEDAR, sylvestris.SPECIES)
 
 
 def foliage_step(width_px, *, compound):
@@ -274,7 +276,7 @@ def crown_leaf_frames(rows, seed, *, oak):
 
 def scaffold_parts(plan, step, species):
     rings, sides = (9, 10) if step <= 4 else (5, 8)
-    if step >= 128 or (species in ("spruce", REDCEDAR) and step >= COARSE_LEAF_STEP):
+    if step >= 128 or (species in CONIFERS and step >= COARSE_LEAF_STEP):
         rings, sides = 3, 5
     for path in plan.children(()):
         axis = plan.axis(path)
@@ -284,7 +286,7 @@ def scaffold_parts(plan, step, species):
 
 
 def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
-    conifer = species in ("spruce", REDCEDAR)
+    conifer = species in CONIFERS
     plan = plant.wood if conifer else plant
     rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
     meshes = MeshBuffers()
@@ -328,6 +330,8 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
         meshes.add(bark, lean_tree(plan, vertices, oak=oak), part["faces"])
     if conifer:
         sprays = redcedar_sprays if species == REDCEDAR else needle_sprays
+        if species == sylvestris.SPECIES:
+            sprays = partial(needle_sprays, spray_width=sylvestris.SPRAY_WIDTH_M)
         vertices, faces = sprays(plant, step)
         meshes.add(f"{species} foliage", lean_tree(plan, vertices, oak=False), faces)
         return meshes
@@ -451,6 +455,7 @@ def tree_batches(
     polylepis=None,
     skylight=False,
     woodland_prior=None,
+    boreal=None,
 ):
     domain = habitat(source, woodland_prior=woodland_prior)
     lawn, avenue, avenue_marks = avenue_sites(source, radius, seed)
@@ -504,6 +509,10 @@ def tree_batches(
     conifers = conifer_sites(
         source, positions[:stand_count], heights[:stand_count], marks[:stand_count, 0]
     )
+    pines = np.zeros(stand_count, dtype=bool)
+    if boreal is not None:
+        pines, spruces = boreal(positions[:stand_count], marks[:stand_count, 0])
+        conifers |= spruces
     cedars = (
         redcedar(positions[:stand_count], marks[:stand_count, 0])
         if redcedar is not None
@@ -553,11 +562,13 @@ def tree_batches(
             species = nitida.SPECIES
         elif cedars[index]:
             species = REDCEDAR
+        elif pines[index]:
+            species = sylvestris.SPECIES
         elif conifers[index]:
             species = "spruce"
         else:
             species = "oak" if family < 0.5 else "beech"
-        conifer = species in ("spruce", REDCEDAR)
+        conifer = species in CONIFERS
         if species == BORNEO_TREE:
             form = int(tropical_forms[index])
         elif species == GUINEAN_TREE:
@@ -575,12 +586,16 @@ def tree_batches(
                 plans[key] = spruce_plan(form)
             elif species == REDCEDAR:
                 plans[key] = redcedar_plan(form)
+            elif species == sylvestris.SPECIES:
+                plans[key] = sylvestris.pine_plan(form)
             else:
                 plans[key] = stand_plan(species, form)
         plant = plans[key]
         plan = plant.wood if conifer else plant
         width = (
-            0.30 * (REDCEDAR_SPRAY_WIDTH_M if species == REDCEDAR else SPRAY_WIDTH_M)
+            0.30 * {
+                REDCEDAR: REDCEDAR_SPRAY_WIDTH_M, sylvestris.SPECIES: sylvestris.SPRAY_WIDTH_M,
+            }.get(species, SPRAY_WIDTH_M)
             if conifer
             else plan.blades[0].width
         )
@@ -664,7 +679,7 @@ def tree_batches(
         if skylight and group < COARSE_LEAF_STEP:
             name = (
                 f"{species} foliage"
-                if species in ("spruce", REDCEDAR, reticulata.SPECIES, nitida.SPECIES)
+                if species in (*CONIFERS, reticulata.SPECIES, nitida.SPECIES)
                 else "foliage"
             )
             key = species, form

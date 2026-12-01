@@ -47,7 +47,7 @@ DECK_RECEIVERS = WOODLAND_RECEIVERS | {
     "retaining wall",
 }
 WOODLAND_BARK = {
-    "oak bark", "beech bark", "chestnut bark", "spruce bark", "borneo broadleaf bark",
+    "oak bark", "beech bark", "chestnut bark", "spruce bark", "Scots pine bark", "borneo broadleaf bark",
 }
 
 
