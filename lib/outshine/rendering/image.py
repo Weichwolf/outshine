@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 from contextlib import ExitStack
@@ -192,26 +193,42 @@ def blender_run(expression, request, binary=None):
             *(entry for entry in sys.path if Path(entry).name == "site-packages"),
         ]
     )
-    with TemporaryDirectory(prefix="outshine-blender-") as directory:
+    with ExitStack() as stack:
+        directory = stack.enter_context(TemporaryDirectory(prefix="outshine-blender-"))
         payload = Path(directory) / "request.json"
         payload.write_text(json.dumps(request))
+        command = [
+            str(binary),
+            "--gpu-backend",
+            gpu_backend,
+            "-b",
+            "--factory-startup",
+            "--python-use-system-env",
+            "--python-exit-code",
+            "1",
+            "--python-expr",
+            expression,
+            "--",
+            str(payload),
+        ]
+        process_options = {}
+        if sys.platform == "darwin" or sys.platform.startswith("linux"):
+            import fcntl
+
+            lock_directory = Path.home() / ".cache" / "outshine"
+            lock_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            lock_path = lock_directory / f"blender-{socket.gethostname()}.lock"
+            lock = stack.enter_context(lock_path.open("a"))
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            # Blender can outlive the Python client after an interruption.
+            process_options["pass_fds"] = (lock.fileno(),)
+            adjustment = max(0, 10 - os.getpriority(os.PRIO_PROCESS, 0))
+            command[:0] = ["nice", "-n", str(adjustment)]
         subprocess.run(
-            [
-                str(binary),
-                "--gpu-backend",
-                gpu_backend,
-                "-b",
-                "--factory-startup",
-                "--python-use-system-env",
-                "--python-exit-code",
-                "1",
-                "--python-expr",
-                expression,
-                "--",
-                str(payload),
-            ],
+            command,
             env=os.environ | {"PYTHONPATH": os.pathsep.join(python_paths)},
             check=True,
+            **process_options,
         )
 
 

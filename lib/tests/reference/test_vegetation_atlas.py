@@ -39,12 +39,24 @@ from shapely.geometry import LineString, Point, box
 from lib.tests.fixtures.vegetation.build_atlas import (
     covering_keys,
     mungo_pct_observations,
+    ontario_peatland_observations,
     wadi_surfaces,
     worldcover_window,
 )
 
 
 class VegetationAtlasTest(unittest.TestCase):
+    def test_ontario_peatland_preserves_fen_and_swamp_classes(self):
+        keys = covering_keys(((45.5873896, -78.3703606),))
+        records, polygons, sources = ontario_peatland_observations(keys, 4)
+        self.assertEqual({record["map_unit"] for record in records}, {
+            "CA-ON-WETLAND:Fen", "CA-ON-WETLAND:Swamp",
+        })
+        self.assertEqual({index for _, index in polygons}, {5, 6})
+        self.assertTrue(sources["ontario_wetland_inventory"]["sha256"])
+        self.assertEqual(ontario_peatland_observations(covering_keys(((48, 16),)), 4),
+                         ([], [], {}))
+
     def test_mungo_observations_distinguish_road_verge_and_lunette(self):
         stations = (
             (143.0533535, -33.73380623, "NSW-SVTM:0"),

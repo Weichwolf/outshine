@@ -138,8 +138,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 86)
-        self.assertEqual(len(catalog.aliases), 98)
+        self.assertEqual(len(catalog.records), 88)
+        self.assertEqual(len(catalog.aliases), 100)
         posidonia = catalog.aliases["Posidonia oceanica"]
         self.assertIn(posidonia, catalog.candidate_ids(("COR",)))
         self.assertNotIn(posidonia, catalog.candidate_ids(("FLO",)))
@@ -162,6 +162,8 @@ class SpeciesCatalogTests(unittest.TestCase):
             ("Blechnum novae-zelandiae", "NZN"),
             ("Blechnum novae-zelandiae", "NZS"),
             ("Picea abies", "SWI"),
+            ("Picea mariana", "ONT"),
+            ("Chamaedaphne calyculata", "ONT"),
             ("Ceroxylon quindiuense", "CLM"),
             ("Ceroxylon quindiuense", "PER"),
             ("Eucalyptus globulus", "TAS"),

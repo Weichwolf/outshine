@@ -101,9 +101,12 @@ def water_bodies(
     controls=(),
 ):
     surfaces, waterways, barriers = [], [], []
+    inventory = set()
     for name, geometry, tags in features:
         if name == "water":
             surfaces.append((geometry, tags))
+            if tags.get("inventory"):
+                inventory.add((tags["class"], str(tags["id"])))
         if is_water_control(tags):
             barriers.append(shapely.make_valid(geometry))
         elif name == "waterway" and is_open_waterway(tags):
@@ -128,7 +131,9 @@ def water_bodies(
         local = footprint.intersection(domain)
         in_scene = local.area > 0
         level = None
-        if regional_height is not None and (key[0] in STILL_WATER or not in_scene):
+        if regional_height is not None and (
+            key in inventory or key[0] in STILL_WATER or not in_scene
+        ):
             level = footprint_water_level(footprint, regional_height, complete=in_scene)
         if level is None and in_scene:
             level = water_level(local, samples, local_height)

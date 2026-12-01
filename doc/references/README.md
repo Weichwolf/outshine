@@ -689,6 +689,17 @@ Code, surface assets and training datasets follow separate decisions.
   [Irish Peat Soils Map](https://data.gov.ie/dataset/irish-peat-soil-map) ·
   [Connemara National Park](https://www.nationalparks.ie/connemara/nature-conservation/)
 
+- **Feuchtgebiete und Wasserflächen in Ontario**. Ontarios Feuchtgebietsinventar
+  liefert die kartierten Fen- und Swamp-Klassen für die Verteilung von
+  Schwarzfichten, niedrigem Moorbewuchs und saisonaler Torfdeckung. Das
+  Ontario Hydro Network liefert fehlende Flächen des Sunday Creek für die
+  gemeinsame Ufer- und Höhenanpassung. Die Karten enthalten weder genaue
+  Pflanzenstandorte noch gemessene Wasserstände für das Szenario.
+  [Feuchtgebietsinventar](https://data.ontario.ca/en/dataset/wetlands) ·
+  [Ontario Hydro Network](https://data.ontario.ca/en/dataset/ontario-hydro-network-waterbody) ·
+  [Schwarzfichte](https://research.fs.usda.gov/silvics/black-spruce) ·
+  [Lederblatt](https://efloras.org/florataxon.aspx?flora_id=1&taxon_id=220002665)
+
 - **Aufschlüsse und Felsblöcke in Connemara**. Geological Survey Ireland
   liefert die Aufschlussflächen und den Letterfrack-Granodiorit. Ihre
   Schnittfläche begrenzt die Platzierung verwitterter Blöcke und kleiner

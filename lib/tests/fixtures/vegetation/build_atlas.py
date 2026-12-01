@@ -1181,6 +1181,39 @@ def wetland_features(path, inventory, region):
             yield geometry, feature["properties"]
 
 
+def ontario_peatland_observations(keys, offset):
+    bounds = box(-78.378, 45.581, -78.360, 45.596)
+    region = shapely.union_all([
+        box(*tile_bounds(key)).intersection(bounds) for key in keys
+    ])
+    if not region.area:
+        return [], [], {}
+    path = Path(__file__).with_name("ontario-algonquin-wetlands.geojson")
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != "87e030491e6163e379f66f57dc4d284c7b4d2372579efc760346c4d3ddddf12d":
+        raise ValueError("changed Ontario wetland inventory window")
+    categories = ("Fen", "Swamp")
+    indices = {kind: index for index, kind in enumerate(categories, offset + 1)}
+    shapes = [
+        (geometry, indices[attrs["WETLAND_TYPE"]])
+        for geometry, attrs in wetland_features(path, "Ontario Wetland", region)
+        if attrs["WETLAND_TYPE"] in indices
+    ]
+    records = [
+        {"map_unit": f"CA-ON-WETLAND:{kind}", "label": f"Ontario {kind.lower()}",
+         "height_class": 0, "density_class": 0}
+        for kind in categories
+    ]
+    return records, shapes, {
+        "ontario_wetland_inventory": {
+            "url": "https://data.ontario.ca/en/dataset/wetlands",
+            "license": "Open Government Licence – Ontario",
+            "sha256": digest,
+            "window": path.name,
+        },
+    }
+
+
 def florida_wetland_observations(cache, keys, fetch, offset):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(FLORIDA_CLC_EXTENT) for key in keys]
@@ -2231,6 +2264,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     observation_records.extend(conaf_records)
     observations.extend(conaf_shapes)
     observation_sources.update(conaf_sources)
+    peatland_records, peatland_shapes, peatland_sources = ontario_peatland_observations(
+        keys, len(observation_records)
+    )
+    observation_records.extend(peatland_records)
+    observations.extend(peatland_shapes)
+    observation_sources.update(peatland_sources)
     geology_records, geology, geology_sources = jotr_geology(cache, keys, fetch)
     kakadu_records, kakadu_shapes, kakadu_sources = kakadu_geology(
         cache, keys, fetch, len(geology_records)

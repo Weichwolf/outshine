@@ -24,6 +24,7 @@ from outshine.vegetation.canopy_survey import CanopySurvey
 from outshine.water.coastal_shoreline import ShorelineChange, refine_coastal_shorelines
 from outshine.water.coastal_survey import CoastalSurvey
 from outshine.water.connected_water import WATER_CONTROL_LAYERS, is_water_feature
+from outshine.water.inventory_footprints import inventory_water_features
 from outshine.water.mapped_lagoon import lagoon_profiles
 from outshine.water.river_control import RiverControl
 from outshine.water.water_surface import WaterBody, water_bodies
@@ -90,7 +91,7 @@ def local_bridge_approaches(source, spans, domain, region):
     return bridge_approaches(spans, features, source.covered_height, water)
 
 
-def reference_water(source, transport, domain, radius, controls):
+def reference_water(source, transport, domain, radius, controls, inventory=()):
     receipts = {
         row["url"]: row
         for row in [*source.receipts, *transport.receipts]
@@ -98,6 +99,7 @@ def reference_water(source, transport, domain, radius, controls):
     }
 
     def features():
+        mapped = []
         for url, row in receipts.items():
             nw, se = tile_rect(source, row["tile"])
             bounds = shapely.box(*np.minimum(nw, se), *np.maximum(nw, se))
@@ -107,7 +109,12 @@ def reference_water(source, transport, domain, radius, controls):
                 transport.nearby.get(url),
                 select=is_water_feature,
             ):
-                yield name, shapely.make_valid(shape).intersection(bounds), tags
+                local = shapely.make_valid(shape).intersection(bounds)
+                if inventory and name == "water" and local.area:
+                    mapped.append(local)
+                yield name, local, tags
+        if inventory:
+            yield from inventory_water_features(source, inventory, domain, mapped)
 
     # A land-surface mosaic can contain flattened water from a different epoch.
     local_dem = source.elevation(source.receipts, for_water_level=True)
@@ -283,7 +290,8 @@ def prepare_region(place, config, fov, focal):
             source, route_features, rocky_observations, native_only=True
         )
     water_plan = reference_water(
-        source, transport, domain, LOCAL_RADIUS_M, config.get("water_controls", ())
+        source, transport, domain, LOCAL_RADIUS_M, config.get("water_controls", ()),
+        inventory=config.get("water_inventory_footprints", ()),
     )
     water_plan, shoreline_changes = refine_coastal_shorelines(
         source, water_plan, config.get("coastal_shorelines", ()),
