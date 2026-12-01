@@ -282,6 +282,7 @@ def fit_ground_contacts(
     sand_area=None,
     substrate_breaks=(),
     woodland_prior=None,
+    woodland_openings=None,
 ):
     architecture = replace(architecture)
     support = SupportProducts(terrain_lattice=terrain_lattice)
@@ -1501,6 +1502,7 @@ def fit_ground_contacts(
         names,
         roads["unpaved path"],
         woodland_prior=woodland_prior,
+        woodland_openings=woodland_openings,
     )
     vegetation = ground_cover.materials
     breaks.extend(ground_cover.breaks)

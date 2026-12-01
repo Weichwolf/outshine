@@ -196,7 +196,7 @@ def stand_plan(species, form):
     return PlantPlan(base.seed + 19 * form, (stem, limbs, twigs, shoots), base.blades)
 
 
-def habitat(source, *, stems=True, features=None, woodland_prior=None):
+def habitat(source, *, stems=True, features=None, woodland_prior=None, woodland_openings=None):
     features = source.features if features is None else features
     woods, excluded = [], []
     if woodland_prior is not None and not woodland_prior.is_empty:
@@ -218,6 +218,8 @@ def habitat(source, *, stems=True, features=None, woodland_prior=None):
             )
     if not woods:
         return None
+    if woodland_openings is not None:
+        excluded.append(woodland_openings)
     return shapely.union_all(woods).difference(shapely.union_all(excluded))
 
 
@@ -460,10 +462,11 @@ def tree_batches(
     polylepis=None,
     skylight=False,
     woodland_prior=None,
+    woodland_openings=None,
     boreal=None,
     inventory=None,
 ):
-    domain = habitat(source, woodland_prior=woodland_prior)
+    domain = habitat(source, woodland_prior=woodland_prior, woodland_openings=woodland_openings)
     lawn, avenue, avenue_marks = avenue_sites(source, radius, seed)
     if domain is None or domain.is_empty:
         positions, marks = np.empty((0, 2)), np.empty((0, 3))

@@ -121,6 +121,7 @@ from outshine.terrain.open_trails import (
     observed_trail_finishes,
 )
 from outshine.terrain.quartzite import BALDIM_NAMESPACE
+from outshine.terrain.rock_support import rock_support
 from outshine.terrain.sand_erosion import exposed_clay_weights, sand_scarp_relief
 from outshine.terrain.sandstone import (
     PENINSULA_SANDSTONE_UNIT,
@@ -329,10 +330,15 @@ from outshine.vegetation.woodland import habitat, tree_batches
 from outshine.vegetation.woodland_prior import (
     atlas_woodland,
     boreal_conifers,
+    mapped_woodland_openings,
     unmapped_woodland,
 )
 from outshine.vegetation.woodland_roots import TRAIL_ROOT_REACH_M, exposed_trail_roots
-from outshine.vegetation.woodland_shrubs import woodland_shrubs
+from outshine.vegetation.woodland_shrubs import (
+    SHRUB_REACH_M,
+    shrub_batches,
+    woodland_shrubs,
+)
 from outshine.vegetation.woodland_sites import MIN_STEM_SPACING_M
 from outshine.water.bed_outcrops import (
     OUTCROP_BED_MATERIAL,
@@ -580,6 +586,7 @@ class SceneView:
         if self.dry_pan is not None:
             substrate_breaks.extend((self.dry_pan.edge, self.dry_pan.inner_edge))
         self.woodland_prior = None
+        self.woodland_openings = None
         self.boreal_woodland = None
         self.boreal_conifers = None
         self.stand_reach = max(250, crown_reach(self.focal)) + MIN_STEM_SPACING_M
@@ -596,6 +603,16 @@ class SceneView:
             observed_woodland = atlas_woodland(
                 atlas, self.source, self.stand_reach, observed=True
             )
+            inventoried = (
+                () if self.forest_inventory is None else self.forest_inventory.footprints.geometries
+            )
+            openings = mapped_woodland_openings(
+                atlas, self.source, self.stand_reach, self.stand_sources.features,
+                protected=(observed_woodland, *inventoried),
+            )
+            if not openings.is_empty:
+                shapely.prepare(openings)
+                self.woodland_openings = openings
             boreal = atlas_woodland(atlas, self.source, self.stand_reach, boreal=True)
             if not boreal.is_empty:
                 typed = shapely.union_all([
@@ -666,6 +683,7 @@ class SceneView:
             sand_area=self.sand_area,
             substrate_breaks=substrate_breaks,
             woodland_prior=self.woodland_prior,
+            woodland_openings=self.woodland_openings,
         )
         if self.sand_area is not None and self.sand is not None and self.sand.erosion:
             self.refine_sand_scarp(domain)
@@ -859,7 +877,10 @@ class SceneView:
             self.refine_woodland_floor(atlas, relief_centre, exclusion=occupied)
         self.plant_exclusion = occupied
         self.open_cover = (
-            RegionalOpenCover(atlas, self.source, utc, exclusion=self.plant_exclusion)
+            RegionalOpenCover(
+                atlas, self.source, utc, exclusion=self.plant_exclusion,
+                woodland_openings=self.woodland_openings,
+            )
             if atlas is not None
             else None
         )
@@ -1261,6 +1282,7 @@ class SceneView:
             local_banks=self.local.support.bank_boundary,
             stands=self.stands if crown_sites is not None else None,
             woodland_prior=self.woodland_prior,
+            woodland_openings=self.woodland_openings,
             boreal=self.boreal_conifers,
             inventory=self.forest_inventory,
         ):
@@ -1979,7 +2001,10 @@ class SceneView:
 
     @cached_property
     def woodland_floor(self):
-        ground = habitat(self.source, stems=False, woodland_prior=self.woodland_prior)
+        ground = habitat(
+            self.source, stems=False, woodland_prior=self.woodland_prior,
+            woodland_openings=self.woodland_openings,
+        )
         if ground is not None:
             if self.plant_exclusion is not None:
                 ground = ground.difference(self.plant_exclusion)
@@ -2006,6 +2031,7 @@ class SceneView:
             dry_pan=self.dry_pan,
             eucalypt_atlas=self.eucalypt_atlas,
             woodland_prior=self.woodland_prior,
+            woodland_openings=self.woodland_openings,
             wood_pasture_atlas=self.wood_pasture_atlas,
             polylepis=self.polylepis,
         )
@@ -2165,6 +2191,7 @@ class SceneView:
             self.source, self.local, self.eye, seed, self.ground_vegetation_prior,
             self.open_cover, self.default_cover_exclusion, self.ground_cover_exclusion,
             snow_depth_m=snow_depth,
+            woodland_openings=self.woodland_openings,
         )
         if "grass" in self.local:
             grass = self.local["grass"]
@@ -2698,8 +2725,31 @@ class SceneView:
             )
         return None
 
+    def opening_shrubs(self, seed):
+        openings = self.woodland_openings
+        if openings is None or not openings.dwithin(shapely.Point(self.eye[:2]), SHRUB_REACH_M):
+            return
+        support = rock_support(
+            self.local, self.eye[:2], SHRUB_REACH_M + 3, self.default_cover_exclusion,
+            materials=("ground", "scrub", "grass", "meadow"),
+        )
+        if support is None:
+            return
+        heights_at, domain = support
+        opening = domain.intersection(openings)
+
+        def exclude(xy):
+            cover, _ = self.open_cover.land_cells(xy)
+            return (cover != 20) | self.woodland_exclusion(xy)
+
+        yield from shrub_batches(
+            heights_at, self.source, opening, self.eye, seed,
+            include_saplings=False, exclude=exclude,
+        )
+
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
         yield from self.recorded_trees
+        yield from self.opening_shrubs(seed)
         yield from self.sword_ferns(seed)
         if self.forest_sorrel is not None:
             yield from self.forest_sorrel.batches(self.local, self.eye[:2], self.woodland_planting_floor)
@@ -2841,6 +2891,7 @@ class SceneView:
             polylepis=self.polylepis,
             skylight=skylight,
             woodland_prior=self.woodland_prior,
+            woodland_openings=self.woodland_openings,
             boreal=self.boreal_conifers,
             inventory=self.forest_inventory,
         )

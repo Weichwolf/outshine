@@ -54,7 +54,7 @@ class GroundVegetationPrior:
         )
 
 
-def ground_codes(source, regional, xy, footprint):
+def ground_codes(source, regional, xy, footprint, *, woodland_openings=None):
     codes = np.zeros(len(xy), dtype=np.uint8)
     if regional is not None:
         lon, lat = regional.coordinates(xy)
@@ -67,8 +67,14 @@ def ground_codes(source, regional, xy, footprint):
             name = cover_material(layer, tags)
             if name is not None:
                 overlays.append((name, geometry))
+    openings = (
+        None if woodland_openings is None else shapely.intersects_xy(woodland_openings, *xy.T)
+    )
     for name, geometry in sorted(overlays, key=lambda row: COVER_PRIORITY[row[0]]):
-        codes[shapely.intersects_xy(geometry, *xy.T)] = OPEN_CODES.get(name, 255)
+        selected = shapely.intersects_xy(geometry, *xy.T)
+        if name == "wood" and openings is not None:
+            selected &= ~openings
+        codes[selected] = OPEN_CODES.get(name, 255)
     return codes
 
 
@@ -83,7 +89,8 @@ def default_tuft(short, variant):
 
 
 def grass_batches(
-    source, surfaces, eye, seed, prior, regional, blocked, exclude, *, snow_depth_m=0.0,
+    source, surfaces, eye, seed, prior, regional, blocked, exclude, *,
+    snow_depth_m=0.0, woodland_openings=None,
 ):
     support = rock_support(surfaces, eye[:2], REACH_M, blocked, materials=GROUND_MATERIALS)
     if support is None:
@@ -96,7 +103,7 @@ def grass_batches(
     if not sites:
         return
     xy, marks = (np.concatenate(parts) for parts in zip(*sites, strict=True))
-    codes = ground_codes(source, regional, xy, domain)
+    codes = ground_codes(source, regional, xy, domain, woodland_openings=woodland_openings)
     probability = np.select(
         [codes == 30, codes == 20, codes == 0],
         [0.92 * prior.grass, 0.51 * prior.grass, prior.unknown_grass],

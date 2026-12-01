@@ -137,6 +137,16 @@ crowns must clear the path. An elevated palm crown can extend beyond its
 rooting patch where its stipe and low fronds clear travel. Retain the
 regional woodland outside the observed fringe.
 
+Refine untyped mapped woodland with coherent grass and shrub openings.
+Require an open WorldCover cell and at least six grass or shrub cells in
+its centred 3 × 3 neighbourhood. Sample neighbours across atlas tile
+edges. Round the opening corners inside the supported footprint. Preserve
+mapped leaf types and independently inventoried woodland. Share the
+resolved openings across local and regional canopy, recruitment, exposed
+ground and low vegetation so the same place keeps its habitat as camera
+distance changes. Place fallback grasses and low shrubs on solved soil
+and keep their full footprints clear of routes, structures and water.
+
 For open dry ground, interpolate relief strength over geographic atlas
 cells. Desert and xeric shrubland retain the full strength. Dry open
 grasslands and the Eurasian steppe use two thirds. Use the same height
