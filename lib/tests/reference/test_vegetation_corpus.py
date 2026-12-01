@@ -13,6 +13,7 @@ from PIL import Image
 
 from lib.tests.fixtures.vegetation.aerial_metrics import (
     compare_images,
+    corridor_agreement,
     wavelength_power,
 )
 from lib.tests.fixtures.vegetation.build_atlas import development_keys
@@ -164,6 +165,22 @@ class VegetationCorpusTest(unittest.TestCase):
         east_m = np.arange(128) * 0.5
         wave = np.broadcast_to(np.sin(2 * np.pi * east_m / 6.4), (96, 128))
         self.assertEqual(wavelength_power(wave, (0.5, 0.5), (2, 4, 8, 16)).argmax(), 1)
+
+    def test_corridor_fit_recovers_the_width_of_a_known_lightness_profile(self):
+        cross_m = (np.arange(160) + 0.5) / 2 - 40
+        t = np.clip((np.abs(cross_m) - 2.75) / 9.5, 0, 1)
+        reference = np.broadcast_to(
+            (50 + 30 * (1 - t**2 * (3 - 2 * t)))[:, None], (160, 320)
+        )
+        result = corridor_agreement(
+            reference,
+            reference,
+            np.array([160, 80]),
+            {"bearing_deg": 90, "tread_width_m": 5.5},
+        )
+        self.assertEqual(result["normalized_lightness_rmse"], 0)
+        self.assertAlmostEqual(result["reference"]["width_m"], 15.0, delta=0.25)
+        self.assertAlmostEqual(result["fit_initial_falloff_m"], 9.5, delta=0.1)
 
     def test_atlas_pins_cover_every_development_window(self):
         path = DEVELOPMENT.with_name("atlas-development-pins.json")

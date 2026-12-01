@@ -25,6 +25,14 @@ window scores remain separate. The output measures agreement for the registered 
 Review actual cover classes and the eye-level view before accepting a
 recipe.
 
+The Walls Road receipt also declares the corridor bearing and solved
+tread width. The script samples the median lightness across 71 parallel
+cross-sections. It reports the apparent width at half the peak lightness
+above the local background, and fits an initial smoothstep falloff beyond
+the tread in metres. Compare a subsequent render against the same
+normalized optical profile. The fitted falloff parameter describes
+material coverage over the solved ground.
+
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.aerial_metrics \
   --site au-lake-mungo-lunette --renders build/shots/places

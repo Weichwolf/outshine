@@ -3742,7 +3742,8 @@
           ],
           "image_url": "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/export?bbox=15924510.297%2C-3993180.117%2C15924742.639%2C-3993048.817&bboxSR=3857&imageSR=3857&size=384%2C216&format=jpg&transparent=false&f=image",
           "sha256": "9baa917c63c61676a24feda2e7ae52deae58b93ebeb8571b1d4da6a8b750c154",
-          "ground_plane_m": 61.8422211555
+          "ground_plane_m": 61.8422211555,
+          "corridor": {"bearing_deg": 116.2, "tread_width_m": 5.5}
         },
         {
           "view": "Mungo-WallsRoad-AerialWide",
@@ -3768,7 +3769,8 @@
           ],
           "image_url": "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/export?bbox=15924360.730%2C-3993264.641%2C15924892.206%2C-3992964.295&bboxSR=3857&imageSR=3857&size=864%2C486&format=jpg&transparent=false&f=image",
           "sha256": "29fa551f24224cce6b253288d807699d6c8b37e1f9fa16373162022da609ca39",
-          "ground_plane_m": 61.8422211555
+          "ground_plane_m": 61.8422211555,
+          "corridor": {"bearing_deg": 116.2, "tread_width_m": 5.5}
         }
       ],
       "reference_photos": [
@@ -3805,6 +3807,7 @@
       ],
       "checks": [
         "Keep the mapped intermittent basin dry for the observed comparison dates and preserve the fitted unsealed route on its exposed floor.",
+        "Compare the compacted tread and loose aggregate on the adjacent ground with the aerial brightness profiles and the ground-level photograph. Preserve the solved carriageway and check the material field during a drive.",
         "Compare the annual saltbush verge and the adjoining shrub patches with the dated road view. Keep crowns off the fitted road and retain exposed sediment between stands.",
         "Compare the planted cover, exposed ground and apparent graded road corridor in the two registered aerial footprints. Review colour distributions and spatial frequencies at shared metre scales.",
         "Compare narrow gully relief and the exposure of darker clayey layers on the mapped sand slope. Check the resolved road, platform and seam as geometric controls.",

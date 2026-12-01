@@ -81,6 +81,8 @@ from outshine.terrain.mapped_scree import (
 )
 from outshine.terrain.mineral_roads import (
     MINERAL_ROAD_BLENDS,
+    PALE_GRAVEL,
+    gravel_apron_draws,
     mapped_mineral_roads,
     mineral_road_draws,
 )
@@ -1553,10 +1555,13 @@ class ReferenceScene:
         )
 
     def surfaces(self, *, crown_sites=None):
+        gravel = self.mineral_roads.get(PALE_GRAVEL)
         for name, (verts, faces) in self.local.items():
             draws = self.local_material(name, verts, faces)
             if name == "unpaved path" and self.rocky_trails:
                 draws = self.rocky_trail_surfaces(draws)
+            if gravel is not None and name in ("ground", "unpaved road"):
+                draws = self.gravel_road_surfaces(draws, gravel)
             for batch in self.substrate_surfaces(draws, local=True):
                 for surface in self.mediterranean_surfaces(*batch, local=True):
                     yield from self.roadside_surfaces(*surface)
@@ -2059,6 +2064,15 @@ class ReferenceScene:
                     faces = faces[~observed]
             if len(faces):
                 yield name, vertices, faces
+
+    def gravel_road_surfaces(self, draws, tread):
+        for name, points, faces in draws:
+            for material, vertices, indices, weights in gravel_apron_draws(
+                self.source, points, faces, name, tread, self.canopy_seed ^ 0x2049
+            ):
+                if weights is not None:
+                    self.substrate_blends[id(vertices)] = weights
+                yield material, vertices, indices
 
     def local_material(self, name, vertices, faces):
         if name in SHORE_STONE_SURFACES and len(faces) and self.local.shore.contacts:
@@ -2701,6 +2715,7 @@ class ReferenceScene:
         if (
             name in SAND_PARENT_BLENDS
             or name in MINERAL_ROAD_BLENDS
+            or name == PALE_GRAVEL
             or name in SANDSTONE_BLENDS
             or name in EVAPORITE_BLENDS
             or name in GLADE_BLENDS
