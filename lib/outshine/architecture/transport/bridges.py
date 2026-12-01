@@ -437,6 +437,7 @@ class WaterCrossing:
     stone_balustrade: bool = False
     road_paint: shapely.Geometry | None = None
     route_context: tuple = ()
+    arch_centres: int = 1
 
     @property
     def requires_bank_fit(self):
@@ -957,6 +958,7 @@ def plan_water_crossings(
             stair_retrofit=profile.stair_retrofit if profile is not None else None,
             stone_faced_arch=profile.stone_faced_arch if profile is not None else False,
             stone_balustrade=profile.stone_balustrade if profile is not None else False,
+            arch_centres=profile.arch_centres if profile is not None else 1,
             road_paint=paint,
             walk_surfaces=_sidewalk_surfaces(
                 footprint, span, paved, side_paths, bank_paths

@@ -290,9 +290,14 @@ to `render_png` for the Piazzale Roma stair bridge. The Iuav atlas records 12
 steel inserts per flight, a 1.25 m lane, 7% treads and 20% overall insert grade.
 Fit each insert length to the mapped stair run and estimated landing height.
 The retrofit needs mapped stair flights with a ramp and adjoining walking ways.
-The stone-faced concrete arch uses a circular segment fitted to the mapped
-canal and the landing clearance. The atlas documents a polycentric arch.
-Fit the limestone balustrades outside the documented ramp and its handrails.
+The atlas documents a polycentric arch. The recipe fits three tangent
+circular arcs to the mapped canal and the landing clearance. A shoulder
+radius of half the rise is a recipe assumption. The crown radius follows
+from tangency. A bounded solve sets the rise, the mesh limits arc
+approximation error to 5 mm, and the fitted stair deck retains at least
+0.25 m of cover. The pinned opening clears 2.40 m over 6.42 m across
+5,445 samples. The limestone balustrades sit outside the documented ramp
+and its handrails.
 
 [`tsing-ma-suspension.json`](tsing-ma-suspension.json) supplies `suspension_designs`
 to `render_png` for the two Tsing Ma development cases. OpenFreeMap preserves
