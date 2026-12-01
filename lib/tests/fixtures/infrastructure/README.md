@@ -273,6 +273,14 @@ road and rail continuity across the shared seam and after a dry crop drops the
 suspension outline. The Ma Wan context in [`supplemental.json`](supplemental.json)
 pins the approach window. [#2219](https://github.com/Weichwolf/outshine/issues/2219)
 
+The inland outline shares its end edge with Kap Shui Mun. The latter is mapped
+on layer 3 while the two rail tracks and lower roads continue on layer 2. The
+linked outlines use one deck profile for the carried layers so that the
+outline's own layer cannot cut a track or change its elevation. Inspect this
+seam at 22.34613° N, 114.05850° E with a 235 m render radius and the same pinned
+source tiles. The profile estimates the seam geometry. The cable-stayed
+assembly needs its own fit.
+
 Pass `transport_attributes` from the same fixture to retain the 1,432 mm
 gauge and the single-lane private service roads. The Tsing Yi context pins
 the eastern rail window and cross-tile approach. Both direct bridge-to-tunnel

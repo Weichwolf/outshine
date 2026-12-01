@@ -397,6 +397,19 @@ def _fit_rail_cover(footprint, layer, upper, lower, blocked, height):
     )
 
 
+def _carried_pavement(rows, footprint):
+    widths = defaultdict(list)
+    for line, _, tags, _ in rows:
+        widths[carriageway_width(tags)].append(line)
+    return clip_route_areas(
+        [
+            route_area(shapely.line_merge(shapely.MultiLineString(axes)), width)
+            for width, axes in widths.items()
+        ],
+        footprint,
+    )
+
+
 def _stacked_surfaces(footprint, direction, upper):
     lanes = defaultdict(list)
     for row in carried_routes(
@@ -406,12 +419,7 @@ def _stacked_surfaces(footprint, direction, upper):
     ):
         lanes[row[2].get("layer", 1)].append(row)
     return {
-        level: (
-            rows,
-            shapely.union_all(
-                [route_area(axis, carriageway_width(tags)) for axis, _, tags, _ in rows]
-            ).intersection(footprint),
-        )
+        level: (rows, _carried_pavement(rows, footprint))
         for level, rows in lanes.items()
     }
 
@@ -587,13 +595,21 @@ def _shared_bridge_outlines(outlines, domain, designs):
             *(item.outline_id for item in design.concrete_approaches),
         )
     }
+    linked = {
+        entry: owner
+        for owner, design in designs.items()
+        for entry in design.connected_decks
+    }
     grouped = defaultdict(list)
     for layer, identifier, shape in mapped_bridge_outlines(outlines, domain):
-        owner = memberships.get(identifier)
+        owner = linked.get((identifier, layer), memberships.get(identifier))
         if owner is None:
             yield layer, identifier, shape, None, ()
         else:
-            grouped[layer, owner].append((identifier, shape))
+            lower = designs[owner].lower_deck_layer
+            grouped[layer if lower is None else lower, owner].append(
+                (identifier, shape)
+            )
     for (layer, owner), members in grouped.items():
         design = designs[owner]
         for shape in polygons(shapely.union_all([part for _, part in members])):

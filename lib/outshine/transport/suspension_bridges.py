@@ -52,6 +52,8 @@ class SuspensionDesign:
     concrete_approaches: tuple[ConcreteApproach, ...] = ()
     deck_controls: tuple = ()
     paint_origin: tuple = ()
+    connected_decks: tuple[tuple[int, int], ...] = ()
+    lower_deck_layer: int | None = None
 
 
 def suspension_designs_by_outline(records):
@@ -115,6 +117,14 @@ def suspension_designs_by_outline(records):
         approaches = tuple(
             _concrete_approach(x) for x in record.get("concrete_approaches", ())
         )
+        linked = tuple(record.get("connected_decks", ()))
+        if any(
+            type(deck["osm_way_id"]) is not int
+            or deck["osm_way_id"] <= 0
+            or type(deck["outline_layer"]) is not int
+            for deck in linked
+        ):
+            raise ValueError("Connected deck requires an identified, layered outline")
         design = SuspensionDesign(
             tuple(map(tuple, anchors)),
             tuple(sag),
@@ -123,13 +133,21 @@ def suspension_designs_by_outline(records):
             approaches,
             tuple(map(tuple, controls)),
             tuple(paint_origin),
+            tuple(
+                (deck["osm_way_id"] * 10 + 2, deck["outline_layer"]) for deck in linked
+            ),
+            int(source["tags"]["layer"]) if linked else None,
         )
         if designs.setdefault(outline_id, design) != design:
             raise ValueError(
                 f"Conflicting suspension designs for OSM way {source['id']}"
             )
     for outline_id, design in designs.items():
-        identifiers = [outline_id, *(x.outline_id for x in design.concrete_approaches)]
+        identifiers = [
+            outline_id,
+            *(x.outline_id for x in design.concrete_approaches),
+            *(key for key, _ in design.connected_decks),
+        ]
         if len(set(identifiers)) != len(identifiers) or claimed.intersection(
             identifiers
         ):
