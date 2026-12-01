@@ -20,7 +20,7 @@ from outshine.materials.palette import (
     SECONDARY_GROUND_BLENDS,
     surface_properties,
 )
-from outshine.terrain.bank_cover import GRASS_BANK
+from outshine.terrain.bank_cover import GRASS_BANK, draw_bank_cover
 from outshine.terrain.forest_roadside import (
     FOREST_ROADSIDE,
     ROADSIDE_AGGREGATE,
@@ -72,7 +72,7 @@ from outshine.terrain.volcanic import (
 from outshine.vegetation.woodland import woodland_surface
 from outshine.water.water_surface import WaterBody
 from outshine.world.geometry_products import LocalGeometry
-from outshine.world.mesh import assemble, draw_bank_cover
+from outshine.world.mesh import assemble
 from outshine.world.regional import REGIONAL_LAND, class_fields
 from outshine.world.scene import ReferenceScene, support_height
 from shapely.affinity import translate

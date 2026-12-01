@@ -22,9 +22,10 @@ from outshine.water.optics import (
 )
 from outshine.water.river_control import RiverControl, control_surfaces
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
+from outshine.water.shore_mesh import shore_walls
 from outshine.water.water_bed import inferred_bed_surfaces, inferred_beds, nearshore_bed
 from outshine.water.water_surface import WaterBody, clipped_water, water_bodies
-from outshine.world.mesh import assemble, shore_walls
+from outshine.world.mesh import assemble
 from outshine.world.regional import RegionalTransport
 from outshine.world.scene import support_height
 from outshine.world.sources import LocalScene

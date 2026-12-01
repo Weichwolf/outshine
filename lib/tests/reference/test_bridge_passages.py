@@ -5,6 +5,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_banks import (
     approach_banks,
+    bank_protection,
     bank_rim,
     fit_approach_bank,
 )
@@ -32,7 +33,7 @@ from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import at_grade_routes, indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid
 from outshine.water.water_surface import WaterBody
-from outshine.world.mesh import assemble, bank_protection
+from outshine.world.mesh import assemble
 from outshine.world.scene import support_height
 from shapely.geometry import LineString, Point, Polygon, box
 

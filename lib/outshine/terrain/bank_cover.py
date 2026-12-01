@@ -84,3 +84,21 @@ def bank_soil(bank, vertices, faces):
     return (
         0.72 * _smooth_fraction((grade - 0.30) / 0.45) * _smooth_fraction(away / 0.85)
     )
+
+
+def draw_bank_cover(meshes, banks, cover):
+    grass, triangles = meshes.get("grass", ((), ()))
+    first = len(grass)
+    start = len(triangles)
+    exposure = []
+    for bank in banks:
+        if bank.surface is None:
+            continue
+        for material, vertices, faces in cover_bank(bank, cover):
+            if material == "grass":
+                exposure.append(bank_soil(bank, vertices, faces))
+            meshes.add(material, vertices, faces)
+    if exposure:
+        return GrassBank(
+            slice(start, len(meshes["grass"][1])), first, np.concatenate(exposure)
+        )

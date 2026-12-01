@@ -84,3 +84,18 @@ def boundary_stations(vertices, radius):
                 fraction = (edge - cells[i]) / (cells[i + 1] - cells[i])
                 result.append(cross[:-1] + fraction * np.diff(cross))
     return np.unique(np.concatenate(xx)), np.unique(np.concatenate(yy))
+
+
+def overlap_indices(wider, local):
+    east, north = axes(wider)
+    x, y = axes(local)
+    column = np.searchsorted(east, x)
+    row = np.searchsorted(north, y)
+    if (
+        column[-1] >= len(east)
+        or row[-1] >= len(north)
+        or not np.array_equal(east[column], x)
+        or not np.array_equal(north[row], y)
+    ):
+        return None
+    return (row[:, None] * len(east) + column).ravel()

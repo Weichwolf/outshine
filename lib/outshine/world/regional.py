@@ -64,9 +64,9 @@ from outshine.vegetation.wood_pasture import WOOD_PASTURE_PROFILE, pasture_sites
 from outshine.vegetation.woodland import habitat
 from outshine.vegetation.woodland_sites import mature_stand
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
+from outshine.water.shore_mesh import shore_walls
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import clipped_water
-from outshine.world.mesh import shore_walls
 from outshine.world.regional_detail import building_shells, metric_polygons
 
 

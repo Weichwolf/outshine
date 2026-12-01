@@ -67,9 +67,9 @@ from outshine.architecture.transport.bridge_approach import earthwork_meshes
 from outshine.architecture.transport.bridge_banks import (
     BANK_REACH_M,
     RAIL_BANK_REACH_M,
-    TRANSPORT_MARGIN_M,
     BankSlope,
     approach_banks,
+    bank_protection,
     bank_rim,
     bank_slopes,
 )
@@ -177,7 +177,7 @@ from outshine.architecture.transport.stacked_bridge_feeders import (
 from outshine.architecture.transport.stair_branches import local_stair_branches
 from outshine.architecture.transport.stair_guards import draw_stair_guards
 from outshine.architecture.transport.stair_landings import local_landings
-from outshine.architecture.transport.stairs import local_stairways
+from outshine.architecture.transport.stairs import draw_stair_risers, local_stairways
 from outshine.architecture.transport.stepped_bridge_landings import (
     stepped_bridge_landings,
 )
@@ -217,35 +217,30 @@ from outshine.geometry.mesh_buffers import (
 )
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.materials.aeolian_sand import SAND_TRAIL_SHOULDER_M
-from outshine.terrain.bank_cover import GrassBank, bank_soil, cover_bank
+from outshine.terrain.bank_cover import draw_bank_cover
+from outshine.terrain.contact_surface import compound_ground
+from outshine.terrain.cover_plan import plan_ground_cover
 from outshine.terrain.forest_roadside import forest_road_contacts, shoulder_breaks
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     DIRT_ROAD_CENTRE_M,
     DIRT_ROAD_SHOULDER_M,
-    MEADOW_MARGIN_M,
     MINERAL_TRAIL_SHOULDER_M,
     ROAD_WIDTH,
     ROUTE_MATERIALS,
     SIDEWALK_DUST_MARGIN_M,
     SOIL_MATERIALS,
-    TRAIL_LITTER_REACH_M,
-    TRAIL_SHOULDER_M,
     at_grade_routes,
     at_grade_width,
     carriageway_footprint,
     cut_terrain,
-    forest_trail_edges,
-    grassland_material,
-    partition_ground,
     partition_triangles,
     polygons,
     replace_terrain_patch,
-    shared_edges,
     sidewalk_terrain_edges,
     terrain_triangles,
 )
-from outshine.terrain.lattice import axes, terrain_grid, terrain_height
+from outshine.terrain.lattice import overlap_indices, terrain_grid, terrain_height
 from outshine.terrain.native_tracks import (
     SAND_RUT_WIDTHS,
     native_footpaths,
@@ -256,220 +251,14 @@ from outshine.terrain.open_trails import paired_trails, trail_shoulders
 from outshine.terrain.support_products import SupportProducts
 from outshine.terrain.wall_ground import WallGround
 from outshine.water.shore_grade import SHORE_REACH_M, bridge_revetments, shore_grade
+from outshine.water.shore_mesh import dry_shore_edges, shore_walls
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import (
     clipped_water,
     maximum_water_height,
     water_bodies,
 )
-from outshine.world.geometry_products import LocalGeometry
-
-
-def _terrain_overlap(wider, local):
-    east, north = axes(wider)
-    x, y = axes(local)
-    column = np.searchsorted(east, x)
-    row = np.searchsorted(north, y)
-    if (
-        column[-1] >= len(east)
-        or row[-1] >= len(north)
-        or not np.array_equal(east[column], x)
-        or not np.array_equal(north[row], y)
-    ):
-        return None
-    return (row[:, None] * len(east) + column).ravel()
-
-
-def staircase_risers(meshes, stairs):
-    for stair in stairs:
-        changes = np.flatnonzero(np.diff(stair.heights))
-        edges = shapely.intersection(stair.treads[changes], stair.treads[changes + 1])
-        for i, edge in zip(changes, edges, strict=True):
-            xy = shapely.get_coordinates(edge)
-            if len(xy) == 2:
-                face = np.column_stack((xy, np.full(2, stair.heights[i])))
-                vertical_faces(meshes, "sidewalk", face[None], stair.heights[i + 1])
-
-
-def retained_wall_edges(body, source, edges):
-    if body.control is None or body.control.retaining_limits_m is None:
-        return np.zeros(len(edges), dtype=bool)
-    strength, _ = body.control.retaining_profile(source, edges[:, :, :2].mean(axis=1))
-    return strength > 0.02
-
-
-def dry_shore_edges(shore, vertices, faces):
-    triangles = vertices[faces]
-    a, b, c = triangles[:, :, :2].transpose(1, 0, 2)
-    u, v = b - a, c - a
-    up = u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0] > 1e-12
-    sides = triangles[up][:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2, 3)
-    return shore.shoreline_edges(sides)
-
-
-def shore_walls(meshes, material, source, shore, banks=None, *, dry_banks=None):
-    banks = shore.shoreline_edges(banks) if dry_banks is None else dry_banks
-    if not len(banks):
-        return
-    for body, contact in zip(shore.bodies, shore.contacts, strict=True):
-        top = boundary_edges(banks, contact)
-        if not len(top):
-            continue
-        if dry_banks is None:
-            top = shore.deform(source, top[:, ::-1].reshape(-1, 3)).reshape(-1, 2, 3)
-        level = body.heights(source, top[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
-        exposed = (top[:, :, 2] > level + 0.005).any(axis=1)
-        top, level = top[exposed], level[exposed] - 0.005
-        retained = retained_wall_edges(body, source, top) | shore.revetment_edges(top)
-        top, level = clip_wall_to_water(top, level)
-        vertical_faces(meshes, material, top[~retained], level[~retained])
-        vertical_faces(meshes, "retaining wall", top[retained], level[retained])
-
-
-def clip_wall_to_water(top, level):
-    rise = top[:, :, 2] - level
-    rows, bank = np.nonzero(rise < 0)
-    other = 1 - bank
-    fraction = -rise[rows, bank] / (rise[rows, other] - rise[rows, bank])
-    top[rows, bank] += fraction[:, None] * (top[rows, other] - top[rows, bank])
-    level[rows, bank] = top[rows, bank, 2]
-    return top, level
-
-
-def compound_ground(vertices, quads, junctions, footprint):
-    if not junctions:
-        return vertices, terrain_triangles(quads)
-    points, faces = [], []
-    offset = 0
-    parts = partition_ground(
-        vertices,
-        quads,
-        np.zeros(len(quads), dtype=int),
-        {0: "land", 1: "junction"},
-        {1: footprint},
-    )
-    for name, xyz, indices in parts:
-        if name == "land":
-            used, inverse = np.unique(indices, return_inverse=True)
-            points.append(xyz[used])
-            faces.append(offset + inverse.reshape(-1, 3))
-            offset += len(used)
-    for junction in junctions:
-        points.append(junction.mesh.vertices)
-        faces.append(offset + junction.mesh.triangles)
-        offset += len(junction.mesh.vertices)
-    return np.concatenate(points), np.concatenate(faces)
-
-
-def bank_protection(source, extent, bodies, openings, roads, crossings, fixtures):
-    interest = openings.buffer(BANK_REACH_M + TRANSPORT_MARGIN_M).intersection(extent)
-    shapely.prepare(interest)
-    buildings = [
-        shapely.make_valid(geom).intersection(interest)
-        for layer, geom, _ in source.features
-        if layer == "building" and interest.intersects(geom)
-    ]
-    decks = shapely.union_all([crossing.footprint for crossing in crossings])
-    tracks = [
-        geom.intersection(interest).buffer(1.2, cap_style="flat").difference(decks)
-        for layer, geom, tags in source.features
-        if layer == "transportation"
-        and tags.get("class") in {"rail", "transit"}
-        and not tags.get("brunnel")
-        and tags.get("layer", 0) == 0
-        and interest.intersects(geom)
-    ]
-    land_routes = carriageway_footprint(roads).difference(decks)
-    paths = shapely.union_all(
-        [shape for name, shape in roads.items() if name not in CARRIAGEWAY_MATERIALS]
-    ).difference(openings.buffer(0.4))
-    occupied = shapely.union_all(
-        [
-            land_routes.intersection(interest),
-            paths.intersection(interest),
-            *buildings,
-            *tracks,
-            *(fixture.footprint.intersection(interest) for fixture in fixtures),
-        ]
-    )
-    return occupied.buffer(TRANSPORT_MARGIN_M).union(bodies)
-
-
-def ground_cover(
-    support, features, extent, footprints, names, path, breaks, *, woodland_prior=None
-):
-    woodland = [] if woodland_prior is None else [woodland_prior]
-    cover = {"meadow": [], "grass": [], "forest floor": woodland}
-    for layer, geometry, properties in features:
-        if layer != "landcover":
-            continue
-        material = (
-            "forest floor"
-            if properties.get("class") == "wood"
-            else grassland_material(properties)
-        )
-        if material:
-            cover[material].extend(polygons(shapely.make_valid(geometry)))
-    cover = {
-        name: shapely.union_all(areas).intersection(extent)
-        for name, areas in cover.items()
-    }
-    meadow, grass, woodland = cover.values()
-    if not woodland.is_empty and not (path.is_empty and meadow.is_empty):
-        forest = woodland.difference(meadow.union(grass))
-        if forest.is_empty:
-            return cover
-        protected = shapely.union_all(
-            [
-                extent.boundary,
-                *(
-                    geom
-                    for label, geom in footprints.items()
-                    if names[label] != "unpaved path"
-                ),
-            ]
-        )
-        if not path.is_empty:
-            edges = forest_trail_edges(path, forest, protected)
-            if not edges.is_empty:
-                support.trail_litter_edges = edges
-                breaks.extend(
-                    edges.buffer(width, quad_segs=4).boundary.intersection(path)
-                    for width in (
-                        TRAIL_SHOULDER_M / 2,
-                        TRAIL_SHOULDER_M,
-                        TRAIL_LITTER_REACH_M,
-                    )
-                )
-        if not meadow.is_empty:
-            occupied = protected.union(path)
-            edges = shared_edges(meadow, forest.difference(occupied), occupied)
-            if not edges.is_empty:
-                support.meadow_woodland_edges = edges
-                breaks.append(
-                    edges.buffer(MEADOW_MARGIN_M, quad_segs=4).boundary.intersection(
-                        meadow
-                    )
-                )
-    return cover
-
-
-def draw_bank_cover(meshes, banks, cover):
-    grass, triangles = meshes.get("grass", ((), ()))
-    first = len(grass)
-    start = len(triangles)
-    exposure = []
-    for bank in banks:
-        if bank.surface is None:
-            continue
-        for material, vertices, faces in cover_bank(bank, cover):
-            if material == "grass":
-                exposure.append(bank_soil(bank, vertices, faces))
-            meshes.add(material, vertices, faces)
-    if exposure:
-        return GrassBank(
-            slice(start, len(meshes["grass"][1])), first, np.concatenate(exposure)
-        )
+from outshine.world.geometry_products import GroundContactFit, LocalGeometry
 
 
 def _fit_deck_landings(
@@ -498,7 +287,7 @@ def _fit_deck_landings(
         if wider is None:
             return None
         xy, faces = wider
-        overlap = _terrain_overlap(xy, vertices)
+        overlap = overlap_indices(xy, vertices)
         if overlap is None:
             return None
         xy[overlap, 2] = vertices[:, 2]
@@ -541,7 +330,7 @@ def _fit_deck_landings(
     if fitted is not None and fitted.patch is not None:
         architecture.landing_ground = fitted
     elif fitted is not None:
-        overlap = _terrain_overlap(fitted.vertices, vertices)
+        overlap = overlap_indices(fitted.vertices, vertices)
         if overlap is None:
             raise ValueError("Graded landings must share the terrain lattice")
         vertices[:, 2] = fitted.vertices[overlap, 2]
@@ -1881,16 +1670,18 @@ def ground_surfaces(
                 )
             )
     cover_start = first_tram + len(tram)
-    vegetation = ground_cover(
-        support,
+    ground_cover = plan_ground_cover(
         source.features,
         extent,
         footprints,
         names,
         roads["unpaved path"],
-        breaks,
         woodland_prior=woodland_prior,
     )
+    vegetation = ground_cover.materials
+    breaks.extend(ground_cover.breaks)
+    support.trail_litter_edges = ground_cover.trail_litter_edges
+    support.meadow_woodland_edges = ground_cover.meadow_woodland_edges
     forest = vegetation["forest floor"]
     road = roads["road"]
     if not road.is_empty and not forest.is_empty:
@@ -2120,7 +1911,7 @@ def ground_surfaces(
     for walk in bridge_walks:
         pavement = walk.floor.surface.mesh
         meshes.add(walk.floor.route.material, pavement.vertices, pavement.triangles)
-    staircase_risers(meshes, stairs)
+    draw_stair_risers(meshes, stairs)
     station_stair_ids = {id(stair) for stair in station_stairs}
     draw_stair_guards(
         meshes,
@@ -2154,18 +1945,18 @@ def ground_surfaces(
             walk_edges.setdefault(link.span_id, []).append(link.deck_edge)
     for landing in cycleways:
         walk_edges.setdefault(id(landing.span), []).append(landing.path.joined_edge)
-    return (
-        approaches,
-        carried,
-        track_paving,
-        crossings,
-        openings,
-        walk_edges,
-        wall_ground,
-        rail_decks,
-        rail_approaches,
-        junctions,
-        revised_viaducts,
+    return GroundContactFit(
+        approaches=approaches,
+        carried=carried,
+        track_paving=track_paving,
+        crossings=crossings,
+        openings=openings,
+        walk_edges=walk_edges,
+        wall_ground=wall_ground,
+        rail_decks=rail_decks,
+        rail_approaches=rail_approaches,
+        junctions=junctions,
+        revised_viaducts=revised_viaducts,
     )
 
 
@@ -2476,19 +2267,7 @@ def assemble(
             else form
             for form in forms
         ]
-    (
-        approaches,
-        carried,
-        track_paving,
-        crossings,
-        openings,
-        walk_edges,
-        wall_ground,
-        rail_decks,
-        rail_approaches,
-        junctions,
-        revised_viaducts,
-    ) = ground_surfaces(
+    fitted = ground_surfaces(
         meshes,
         source,
         extent,
@@ -2534,8 +2313,11 @@ def assemble(
         substrate_breaks=substrate_breaks,
         woodland_prior=woodland_prior,
     )
+    crossings = fitted.crossings
     original_viaducts = viaducts
-    viaducts = tuple(revised_viaducts.get(id(deck), deck) for deck in original_viaducts)
+    viaducts = tuple(
+        fitted.revised_viaducts.get(id(deck), deck) for deck in original_viaducts
+    )
 
     road_links, link_pavement = architecture.deck_landings
     architecture.bridge_networks += road_links
@@ -2552,10 +2334,13 @@ def assemble(
             else form
             for form in forms
         ]
-    if not track_paving.is_empty:
+    if not fitted.track_paving.is_empty:
         crossings = [
             replace(
-                c, pavement=c.pavement.union(track_paving.intersection(c.footprint))
+                c,
+                pavement=c.pavement.union(
+                    fitted.track_paving.intersection(c.footprint)
+                ),
             )
             for c in crossings
         ]
@@ -2572,8 +2357,8 @@ def assemble(
         crossings,
         crossing_water,
         bridge_height,
-        approaches,
-        walk_edges=walk_edges,
+        fitted.approaches,
+        walk_edges=fitted.walk_edges,
         deck_limits=deck_limits,
         deck_contacts=deck_contacts,
         cantilever_banks=cantilever_banks,
@@ -2619,7 +2404,7 @@ def assemble(
             meshes,
             viaduct,
             source.height,
-            approaches,
+            fitted.approaches,
             extent=extent,
             lower=lower,
             water=truss_water,
@@ -2677,9 +2462,11 @@ def assemble(
         draw_pedestrian_overpass(meshes, deck, grade)
     bank_ground = (
         WallGround.from_triangles(
-            np.concatenate([j.mesh.vertices[j.mesh.triangles] for j in junctions])
+            np.concatenate(
+                [j.mesh.vertices[j.mesh.triangles] for j in fitted.junctions]
+            )
         )
-        if junctions and foundations
+        if fitted.junctions and foundations
         else None
     )
     if bank_ground is not None:
@@ -2692,7 +2479,7 @@ def assemble(
                         form, foundation=replace(foundation, sole_m=bed - SINK_M)
                     )
     station_halls, station_tracks = plan_station_halls(
-        source.features, rail_decks, forms, rail_approaches
+        source.features, fitted.rail_decks, forms, fitted.rail_approaches
     )
     if station_halls:
         forms = [
@@ -2701,12 +2488,12 @@ def assemble(
             else form
             for form in forms
         ]
-    for deck in rail_decks:
+    for deck in fitted.rail_decks:
         draw_elevated_rail(
             meshes,
             deck,
             grade,
-            rail_approaches,
+            fitted.rail_approaches,
             station_tracks,
             architecture.rail_deck_hardware,
         )
@@ -2769,7 +2556,9 @@ def assemble(
         footprints,
         [form.volumes(eave) for form, eave in zip(forms, eaves, strict=True)],
     )
-    fronts = frontages(forms, neighbours, source.features, bodies, meshes, wall_ground)
+    fronts = frontages(
+        forms, neighbours, source.features, bodies, meshes, fitted.wall_ground
+    )
     for index, footprint in enumerate(footprints):
         if footprint in portal_enclosures:
             fronts.pop(index, None)
@@ -2784,7 +2573,7 @@ def assemble(
             facade_view,
             adjacent,
             fronts.get(index),
-            wall_ground,
+            fitted.wall_ground,
             rail_enclosure=rail_enclosure,
         )
     for tower in towers.values():
@@ -2929,7 +2718,7 @@ def assemble(
                         not in profiled_walks
                     ]
                 )
-            if owned := carried.get(id(geom)):
+            if owned := fitted.carried.get(id(geom)):
                 geometry = geometry.difference(owned)
             material = "sidewalk" if kind == "path" else "road"
             bridge = prop.get("brunnel") == "bridge"
@@ -2998,8 +2787,8 @@ def assemble(
                 for deck in viaducts:
                     if deck.supports is not None and level >= deck.outline_layer:
                         clipped = clipped.difference(deck.footprint)
-            if not openings.is_empty:
-                clipped = clipped.difference(openings)
+            if not fitted.openings.is_empty:
+                clipped = clipped.difference(fitted.openings)
             if id(geom) in replaced_walks:
                 clipped = clipped.difference(replaced_walks[id(geom)])
             for poly in polygons(clipped):

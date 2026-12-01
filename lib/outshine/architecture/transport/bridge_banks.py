@@ -6,13 +6,18 @@ from typing import TYPE_CHECKING
 import numpy as np
 import shapely
 
-from outshine.contracts import Mesh
-from outshine.geometry.sampling import SurfaceSampler
-from outshine.terrain.ground_surface import boundary_contact, polygons
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridge_passages import Passage
 from outshine.architecture.transport.heights import HeightBudget, fit_surface_heights
 from outshine.architecture.transport.surface import _sorted_boundary
+from outshine.contracts import Mesh
+from outshine.geometry.sampling import SurfaceSampler
+from outshine.terrain.ground_surface import (
+    CARRIAGEWAY_MATERIALS,
+    boundary_contact,
+    carriageway_footprint,
+    polygons,
+)
 
 if TYPE_CHECKING:
     from outshine.architecture.transport.rail_approaches import RailFormation
@@ -386,3 +391,37 @@ def bank_rim(ground, slopes):
                 z[missing] = approach_rim(slope, ground[hit][missing])
             heights[hit] = z
     return heights
+
+
+def bank_protection(source, extent, bodies, openings, roads, crossings, fixtures):
+    interest = openings.buffer(BANK_REACH_M + TRANSPORT_MARGIN_M).intersection(extent)
+    shapely.prepare(interest)
+    buildings = [
+        shapely.make_valid(geom).intersection(interest)
+        for layer, geom, _ in source.features
+        if layer == "building" and interest.intersects(geom)
+    ]
+    decks = shapely.union_all([crossing.footprint for crossing in crossings])
+    tracks = [
+        geom.intersection(interest).buffer(1.2, cap_style="flat").difference(decks)
+        for layer, geom, tags in source.features
+        if layer == "transportation"
+        and tags.get("class") in {"rail", "transit"}
+        and not tags.get("brunnel")
+        and tags.get("layer", 0) == 0
+        and interest.intersects(geom)
+    ]
+    land_routes = carriageway_footprint(roads).difference(decks)
+    paths = shapely.union_all(
+        [shape for name, shape in roads.items() if name not in CARRIAGEWAY_MATERIALS]
+    ).difference(openings.buffer(0.4))
+    occupied = shapely.union_all(
+        [
+            land_routes.intersection(interest),
+            paths.intersection(interest),
+            *buildings,
+            *tracks,
+            *(fixture.footprint.intersection(interest) for fixture in fixtures),
+        ]
+    )
+    return occupied.buffer(TRANSPORT_MARGIN_M).union(bodies)

@@ -1,11 +1,19 @@
 """Geometry and fitted products from the local world assembly."""
 
-from collections.abc import Mapping
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.support_products import SupportProducts
+
+if TYPE_CHECKING:
+    from shapely.geometry.base import BaseGeometry
+
+    from outshine.terrain.wall_ground import WallGround
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -22,3 +30,18 @@ class LocalGeometry(Mapping):
 
     def __len__(self):
         return len(self.geometry)
+
+
+@dataclass(frozen=True, slots=True)
+class GroundContactFit:
+    approaches: Sequence
+    carried: Mapping
+    track_paving: BaseGeometry
+    crossings: Sequence
+    openings: BaseGeometry
+    walk_edges: dict[int, list[BaseGeometry]]
+    wall_ground: WallGround | None
+    rail_decks: Sequence
+    rail_approaches: Mapping
+    junctions: Sequence
+    revised_viaducts: Mapping
