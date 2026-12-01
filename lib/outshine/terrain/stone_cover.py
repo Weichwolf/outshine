@@ -9,7 +9,8 @@ from outshine.water.shore_grade import smoothstep
 
 STONE_COVER = "stone moss and lichen"
 CLAST_COVER = "clast moss and lichen"
-COLONIZATION_MATERIALS = frozenset((STONE_COVER, CLAST_COVER))
+CRUST_COVER = "crustose lichen"
+COLONIZATION_MATERIALS = frozenset((STONE_COVER, CLAST_COVER, CRUST_COVER))
 CLAST_SHELTER_M = 3.0
 SHORE_STONE_SUSCEPTIBILITY = {
     "retaining wall": 1.0,
@@ -20,6 +21,14 @@ SHORE_STONE_SURFACES = {
     name: f"{name} with shore colonization" for name in SHORE_STONE_SUSCEPTIBILITY
 }
 SHORE_STONE_BASES = {mixed: base for base, mixed in SHORE_STONE_SURFACES.items()}
+CRUST_SUSCEPTIBILITY = {
+    "bare rock": 0.72,
+    "retaining wall": 0.57,
+    "bridge limestone": 0.43,
+    "arch sandstone": 0.53,
+}
+CRUST_SURFACES = {name: f"{name} with lichen" for name in CRUST_SUSCEPTIBILITY}
+CRUST_BASES = {mixed: base for base, mixed in CRUST_SURFACES.items()}
 RETAINING_RUNOFF_SURFACE = SHORE_STONE_SURFACES["retaining wall"]
 WALL_RUNOFF = "wall runoff"
 RUNOFF_WIDTH_M = 18.4
@@ -64,6 +73,21 @@ def shore_stone_weights(shore, source, vertices, susceptibility):
         near = 1 - smoothstep(np.clip((distance[use] - 0.75) / 7.25, 0, 1))
         np.maximum.at(weights, rows, susceptibility * dry * low * near)
     return weights
+
+
+def crust_weights(source, vertices, water_bodies, susceptibility, seed):
+    """Resolve substrate exposure on land and separate it from the waterline."""
+    xy = vertices[:, :2]
+    broad = patch_density(source, xy, seed ^ 0x7B01, scale=1.3)
+    local = patch_density(source, xy, seed ^ 0xC469, scale=0.36)
+    wet = np.ones(len(xy))
+    for body in water_bodies:
+        overlap = shapely.intersects_xy(body.footprint, *xy.T)
+        if overlap.any():
+            rise = vertices[overlap, 2] - body.heights(source, xy[overlap])
+            wet[overlap] = np.minimum(wet[overlap], smoothstep(np.clip(rise / 0.50, 0, 1)))
+    patch = smoothstep(np.clip((0.67 * broad + 0.33 * local - 0.19) / 0.60, 0, 1))
+    return (susceptibility * wet * patch).astype("f4")
 
 
 def clast_stone_weights(source, vertices, faces, height_at, woodland, seed):

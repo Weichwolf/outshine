@@ -122,8 +122,11 @@ from outshine.terrain.sandstone import (
 )
 from outshine.terrain.sandstone_talus import sandstone_talus
 from outshine.terrain.stone_cover import (
+    CRUST_SURFACES,
+    CRUST_SUSCEPTIBILITY,
     SHORE_STONE_SURFACES,
     SHORE_STONE_SUSCEPTIBILITY,
+    crust_weights,
     shore_stone_weights,
 )
 from outshine.terrain.trail_stones import VERGE_STONE, VOLCANIC_VERGE, trail_stones
@@ -164,6 +167,7 @@ from outshine.vegetation.canopy_survey import CanopySurvey, surveyed_regrowth
 from outshine.vegetation.cerrado_woody import cerrado_woody
 from outshine.vegetation.chenopod_shrubland import chenopod_shrubs
 from outshine.vegetation.craters_woodland import craters_woodland
+from outshine.vegetation.default_cover import GroundVegetationPrior, grass_batches
 from outshine.vegetation.eastern_redcedar import redcedar_sites
 from outshine.vegetation.eucalypt import (
     EUCALYPT_TAXA,
@@ -745,6 +749,10 @@ class ReferenceScene:
             if atlas is not None and atlas.mineral_road_tiles else ({}, None)
         )
         sample = atlas.sample(self.source.lat, self.source.lon) if atlas else None
+        self.ground_vegetation_prior = GroundVegetationPrior.from_site(
+            self.source.lat, utc, sample.biome_id if sample else None,
+            elevation_m=self.source.datum,
+        )
         self.birch_atlas = (
             atlas if sample and sample.ecoregion_id == BIRCH_ECOREGION else None
         )
@@ -1640,7 +1648,8 @@ class ReferenceScene:
                             triangles,
                         )
                     ):
-                        yield from self.mediterranean_surfaces(*batch)
+                        for surface in self.mediterranean_surfaces(*batch):
+                            yield from self.default_stone_surface(*surface)
             bounds.append(tile)
         yield "distant terrain", *beyond_region(self.far, self.faces, bounds)
         yield from skyline_meshes(self.source, self.skyline, self.focal, 250)
@@ -2080,6 +2089,19 @@ class ReferenceScene:
                     self.substrate_blends[id(vertices)] = weights
                 yield material, vertices, indices
 
+    def default_stone_surface(self, name, vertices, faces):
+        if name in CRUST_SURFACES and len(faces):
+            points = np.asarray(vertices)
+            weights = crust_weights(
+                self.source, points, self.water_plan,
+                CRUST_SUSCEPTIBILITY[name], self.canopy_seed,
+            )
+            if weights.any():
+                self.substrate_blends[id(points)] = weights
+                yield CRUST_SURFACES[name], points, faces
+                return
+        yield name, vertices, faces
+
     def local_material(self, name, vertices, faces):
         if name in SHORE_STONE_SURFACES and len(faces) and self.local.shore.contacts:
             points = np.asarray(vertices)
@@ -2090,6 +2112,9 @@ class ReferenceScene:
                 self.substrate_blends[id(points)] = weights
                 yield SHORE_STONE_SURFACES[name], points, faces
                 return
+        if name in CRUST_SURFACES:
+            yield from self.default_stone_surface(name, vertices, faces)
+            return
         if name == "road" and len(faces) and self.mineral_roads:
             for material, points, indices, weight in mineral_road_draws(
                 self.source, vertices, faces, self.local.road_footprint,
@@ -2454,6 +2479,11 @@ class ReferenceScene:
             self.weather_state.snow_depth_m if self.weather_state is not None else 0.0
         )
         deposit = self.scree_deposit
+        yield from grass_batches(
+            self.source, self.local, self.eye, seed, self.ground_vegetation_prior,
+            self.open_cover, self.default_cover_exclusion, self.ground_cover_exclusion,
+            snow_depth_m=snow_depth,
+        )
         if "grass" in self.local:
             grass = self.local["grass"]
             bank = self.local.grass_bank
@@ -2637,22 +2667,42 @@ class ReferenceScene:
         return paramo.woodland_habitat(self.open_cover, xy, taxon=reticulata.TAXON_ID) > 0.15
 
     @cached_property
+    def default_cover_exclusion(self):
+        masks = [body.footprint for body in self.water_plan]
+        masks.extend(
+            geometry for geometry in (self.plant_exclusion, self.sand_footprint)
+            if geometry is not None
+        )
+        masks.extend(
+            geometry for layer, geometry, _ in self.source.features if layer == "building"
+        )
+        return shapely.union_all(masks)
+
+    @cached_property
     def forest_floor_moss(self):
         centre = self.eye[:2]
         if "forest floor" not in self.local:
             return None
         if paramo.available(self.open_cover, centre, MAT_REACH_M, taxon=None):
-            habitat = paramo.woodland_habitat
+            habitat = partial(paramo.woodland_habitat, self.open_cover)
         elif self.coihue_forest is not None and nitida.has_stand_window(
             self.open_cover, centre, MAT_REACH_M
         ):
-            habitat = nitida.native_stand
+            habitat = partial(nitida.native_stand, self.open_cover)
         else:
-            return None
+            habitat = self.default_moss_habitat
         return woodland_mats(
-            self.open_cover, self.local, centre, self.canopy_seed,
-            partial(habitat, self.open_cover),
+            self.source, self.local, centre, self.canopy_seed, habitat,
+            exclusion=self.default_cover_exclusion,
         )
+
+    def default_moss_habitat(self, xy):
+        woodland = self.woodland_floor
+        if woodland is None or woodland.is_empty:
+            return np.zeros(len(xy))
+        inset = shapely.distance(woodland.boundary, shapely.points(xy))
+        shelter = np.clip(inset / 4.0, 0, 1)
+        return self.ground_vegetation_prior.moss * (0.31 + 0.69 * shelter)
 
     @cached_property
     def paramo_tufts(self):
@@ -2665,7 +2715,10 @@ class ReferenceScene:
         return ()
 
     def ground_cover_exclusion(self, xy):
-        exclusion = self.open_cover.replaces(xy)
+        exclusion = (
+            np.zeros(len(xy), dtype=bool)
+            if self.open_cover is None else self.open_cover.replaces(xy)
+        )
         if self.paramo_grassland:
             exclusion |= paramo.suitability(self.open_cover, xy) > 0
         if self.foredunes is not None:
@@ -2732,6 +2785,7 @@ class ReferenceScene:
             or name in VOLCANIC_BASES
             or name in BASALT_BANK_BASES
             or name in SHORE_STONE_SURFACES.values()
+            or name in CRUST_SURFACES.values()
         ):
             return self.substrate_blends[id(vertices)]
         if name in NATIVE_SOIL_ROADS:

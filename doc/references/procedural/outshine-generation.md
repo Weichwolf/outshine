@@ -129,6 +129,15 @@ forms where the evidence supports only a habitat and named taxa when supported.
 Blend environmental gradients at their physical scale. Preserve real
 construction, erosion and water boundaries where the source supports them.
 
+Use low grass tufts on suitable soil where no detailed grass profile applies.
+Limit unclassified soil to a sparse inferred layer. Use a woodland moss
+default where a regional mat profile is absent, and crust-forming lichen on
+compatible natural rock and built stone or concrete above the solved water
+level. Known bare or mobile substrate, fitted waters and active travel
+surfaces constrain the relevant growth forms even when regional data is
+missing. Check these defaults at the same camera positions with and without
+regional inputs.
+
 Admit inventory woodland on satellite tree cells or where satellite cover is
 unknown. Retain the original classification, source and mapping scale.
 Apply local land-use evidence, engineered clearances and fitted water

@@ -136,9 +136,9 @@ def bole_moss(rings, domain, soil_height, distance, seed):
             yield points, faces
 
 
-def woodland_mats(cover, surfaces, centre, seed, habitat):
+def woodland_mats(source, surfaces, centre, seed, habitat, *, exclusion=None):
     halo = MAT_REACH_M + MAT_SPACING_M
-    blocked = cover.exclusion
+    blocked = exclusion
     reserve = planting_surface(surfaces, centre, ("foundation", "water"), reach=halo)
     if reserve is not None:
         protected = mesh_footprint(reserve)
@@ -148,7 +148,7 @@ def woodland_mats(cover, surfaces, centre, seed, habitat):
         return None
     height_at, soil = support
     sites = list(
-        tile_sites(cover.source, centre, halo, seed ^ 0x2ACE, density=7.2, cell_size=3)
+        tile_sites(source, centre, halo, seed ^ 0x2ACE, density=7.2, cell_size=3)
     )
     if not sites:
         return None
@@ -158,8 +158,8 @@ def woodland_mats(cover, surfaces, centre, seed, habitat):
     if not len(xy):
         return None
     suitable = habitat(xy)
-    patches = patch_density(cover.source, xy, seed ^ 0xEDA5, scale=0.54)
-    microsites = patch_density(cover.source, xy, seed ^ 0xB8F3, scale=0.11)
+    patches = patch_density(source, xy, seed ^ 0xEDA5, scale=0.54)
+    microsites = patch_density(source, xy, seed ^ 0xB8F3, scale=0.11)
     frequency = suitable * (0.08 + 0.75 * patches**1.75) * (0.48 + 0.52 * microsites)
     radii = 0.085 + (MAX_RADIUS_M - 0.085) * marks[:, 1] ** 0.84
     setback = shapely.distance(shapely.points(xy), soil.boundary)

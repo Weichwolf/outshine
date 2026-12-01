@@ -95,6 +95,8 @@ from outshine.terrain.sandstone import (
 from outshine.terrain.stone_cover import (
     CLAST_COVER,
     COLONIZATION_MATERIALS,
+    CRUST_BASES,
+    CRUST_COVER,
     RUNOFF_DROP_M,
     RUNOFF_WIDTH_M,
     SHORE_STONE_BASES,
@@ -171,6 +173,7 @@ DETAIL_SCALES = {
     BASALT_BANK: (6.37, 29.1, 0.18),
     STONE_COVER: (6.37, 29.1, 0.085),
     CLAST_COVER: (0.92, 3.12, 0.024),
+    CRUST_COVER: (0.83, 3.68, 0.0035),
     MOSS_MAT: (0.57, 1.72, 0.012),
     PAHOEHOE_DETAIL: (4.20, 42.9, 0.102),
     "sidewalk concrete": (2.67, 33.2, 0.012),
@@ -319,6 +322,7 @@ SURFACE_DETAIL = {
     BASALT_BANK: BASALT_BANK,
     STONE_COVER: STONE_COVER,
     CLAST_COVER: CLAST_COVER,
+    CRUST_COVER: CRUST_COVER,
     MOSS_MAT: MOSS_MAT,
     BARK_MOSS: MOSS_MAT,
     LAVA_BLOCK: "granodiorite",
@@ -483,7 +487,7 @@ SURFACE_DETAIL.update(
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
-        for mixed, base in (BASALT_BANK_BASES | SHORE_STONE_BASES).items()
+        for mixed, base in (BASALT_BANK_BASES | CRUST_BASES | SHORE_STONE_BASES).items()
         if base in SURFACE_DETAIL
     }
 )
@@ -1058,6 +1062,7 @@ def ground_detail(name):
         GUINEAN_BARK,
         nitida.BARK,
         cupressoides.BARK,
+        CRUST_COVER,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1132,9 +1137,12 @@ def ground_detail(name):
         tint, roughness, height, macro = jointed_basalt(rng, fine, grain, patches)
     elif name in COLONIZATION_MATERIALS:
         moss, lichen, areoles, shoots, height = stone_colonies(rng, fine, grain)
+        if name == CRUST_COVER:
+            moss = np.zeros_like(lichen)
+            height = 0.0012 * lichen * areoles
         if name == CLAST_COVER:
             height *= 0.30
-        macro = np.maximum(moss, 0.60 * lichen)
+        macro = lichen if name == CRUST_COVER else np.maximum(moss, 0.60 * lichen)
         # The cover blend reads the green channel as the moss colour fraction.
         roughness = moss / np.maximum(0.04, moss + lichen)
         tint = 0.64 + 0.42 * (areoles * (1 - roughness) + roughness * shoots)
@@ -1518,7 +1526,7 @@ def ground_detail(name):
     pixels = np.stack(
         (
             np.clip(tint * 0.5, 0, 1),
-            np.clip(roughness, 0.05, 1),
+            np.clip(roughness, 0.0 if name == CRUST_COVER else 0.05, 1),
             np.clip(0.5 + height / detail_scale(name)[2], 0, 1),
             np.clip(macro, 0, 1),
         ),
