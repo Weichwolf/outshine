@@ -3,6 +3,7 @@
 import math
 from datetime import datetime
 from functools import cached_property, partial
+from typing import NamedTuple
 from weakref import ref
 
 import numpy as np
@@ -30,6 +31,7 @@ from outshine.materials.cypress_litter import (
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.palette import SECONDARY_GROUND_BLENDS
+from outshine.materials.pavement_rain import PAVEMENT_DRY, rain_surfaces
 from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.rendering.solar import solar_disk_transport
 from outshine.rendering.spotlights import Spotlight
@@ -404,6 +406,14 @@ def track_draw_mesh(vertices, triangles):
     points = np.asarray(vertices)[triangles].reshape(-1, 3)
     visible, indices = np.unique(points, axis=0, return_inverse=True)
     return visible, indices.reshape(triangles.shape)
+
+
+class SurfaceDraw(NamedTuple):
+    material: str
+    vertices: np.ndarray
+    faces: np.ndarray
+    blend: np.ndarray | None
+    pavement: tuple[float, float]
 
 
 class ReferenceScene:
@@ -992,6 +1002,16 @@ class ReferenceScene:
     @property
     def fords(self):
         return self.local.architecture.fords
+
+    def surface_draws(self, *, crown_sites):
+        for name, verts, faces, response in rain_surfaces(
+            self.surfaces(crown_sites=crown_sites), self.local, self.weather_state
+        ):
+            yield SurfaceDraw(name, verts, faces, self.ground_blend(name, verts), response)
+
+    def understory_draws(self):
+        for name, verts, faces in self.grass_and_understory(self.canopy_seed):
+            yield SurfaceDraw(name, verts, faces, None, PAVEMENT_DRY)
 
     def surfaces(self, *, crown_sites=None):
         gravel = self.mineral_roads.get(PALE_GRAVEL)

@@ -56,6 +56,7 @@ from outshine.materials.palette import (
     WATER_MATERIALS,
     surface_properties,
 )
+from outshine.materials.pavement_rain import PAVEMENT_DRY, WET_ROUGHNESS
 from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.rendering.aurora import visible_aurora
 from outshine.rendering.lunar import (
@@ -64,7 +65,6 @@ from outshine.rendering.lunar import (
     reflected_moon_parameters,
     visible_lunar_image,
 )
-from outshine.rendering.pavement_rain import PAVEMENT_DRY, WET_ROUGHNESS, rain_surfaces
 from outshine.rendering.refracted_bed import (
     BED_BUFFER_BYTES,
     BED_DECLARATIONS,
@@ -1551,16 +1551,11 @@ def render(ctx, place, config, output, *, sky_dir=None, linear=False, street_sky
             v,
             f,
             [(0, 0, 0, 0, 1)],
-            ground_blend=world.ground_blend(n, v),
+            ground_blend=blend,
             pavement_response=rain,
         )
-        for n, v, f, rain in rain_surfaces(
-            chain(
-                world.surfaces(crown_sites=crown_sites),
-                world.grass_and_understory(config["seed"]),
-            ),
-            world.local,
-            world.weather_state,
+        for n, v, f, blend, rain in chain(
+            world.surface_draws(crown_sites=crown_sites), world.understory_draws()
         )
     ]
     skylight_foliage = {}

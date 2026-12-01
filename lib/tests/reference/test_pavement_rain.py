@@ -2,7 +2,7 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
-from outshine.rendering.pavement_rain import PAVEMENT_DRY, rain_surfaces
+from outshine.materials.pavement_rain import PAVEMENT_DRY, rain_surfaces
 from outshine.terrain.ground_surface import terrain_triangles
 
 

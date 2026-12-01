@@ -56,6 +56,11 @@ from outshine.materials.palette import (
     WATER_MATERIALS,
     surface_properties,
 )
+from outshine.materials.pavement_rain import (
+    PAVEMENT_ALBEDO,
+    PAVEMENT_BASE,
+    WET_ROUGHNESS,
+)
 from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.rendering.aurora import visible_aurora
 from outshine.rendering.blender_air import (
@@ -95,12 +100,6 @@ from outshine.rendering.passage_light import (
     bake_light_probes,
     bake_reference_irradiance,
     near_lower_deck,
-)
-from outshine.rendering.pavement_rain import (
-    PAVEMENT_ALBEDO,
-    PAVEMENT_BASE,
-    WET_ROUGHNESS,
-    rain_surfaces,
 )
 from outshine.rendering.sky_environment import (
     cloud_veil_radiance,
@@ -1297,9 +1296,7 @@ def render(place, config, args):
     scene.collection.children.link(geometry)
     configure_detail_domain(world.detail_frame)
     crown_sites = []
-    for name, verts, faces, rain in rain_surfaces(
-        world.surfaces(crown_sites=crown_sites), world.local, world.weather_state
-    ):
+    for name, verts, faces, blend, rain in world.surface_draws(crown_sites=crown_sites):
         upload(
             name,
             verts,
@@ -1319,7 +1316,7 @@ def render(place, config, args):
             or name in SANDSTONE_BLENDS
             or name.endswith(" rock")
             or name.startswith("giant kelp "),
-            ground_blend=world.ground_blend(name, verts),
+            ground_blend=blend,
             material=wet_pavement_material(name, rain),
         )
     if material := bpy.data.materials.get("distant terrain"):
@@ -1330,7 +1327,7 @@ def render(place, config, args):
         apply_shore_appearance(shore)
     if world.weather_state is not None and world.weather_state.snow_depth_m > 0:
         apply_ground_snow(world.weather_state.snow_depth_m)
-    for name, verts, faces in world.grass_and_understory(config["seed"]):
+    for name, verts, faces, _, _ in world.understory_draws():
         upload(name, verts, faces, collection=geometry)
     eye, look = Vector(world.eye), Vector(world.look)
     scene.camera = configure_camera(
