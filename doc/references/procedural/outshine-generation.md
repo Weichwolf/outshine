@@ -305,6 +305,16 @@ On unpaved paths that cross a substrate boundary, grade the tread along
 the solved route. Across the route, blend the worn surface into the same
 soil, sand and cover that the neighbouring terrain uses.
 
+On rocky treads with fitted stones, derive the compacted fragments from
+distance to the fitted stone footprints. Fade those fragments into the
+local shoulder soil and leave gaps between stones. Use the fitted stone
+geometry when sampling the walking surface.
+
+Use mapped lithology and slope together to locate bedding relief. Anchor
+the beds in absolute height and vary the ledge depth along the slope.
+Keep fitted route, water and building contacts fixed. Apply the relief
+before placing rocks and vegetation on the ground.
+
 Photographed root exposure on an unpaved woodland path can refine the
 walking surface. Attach low woody ridges to existing stems, seat the edges
 in the fitted ground and keep the ridge at a bounded height over the tread.
