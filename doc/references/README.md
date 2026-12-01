@@ -1117,6 +1117,13 @@ Code, surface assets and training datasets follow separate decisions.
   [Shiratani, Detailaufnahme von David Stanley](https://commons.wikimedia.org/wiki/File:Moss-Covered_Rocks_(32190383762).jpg) ·
   [Japanisches Umweltministerium, Shiratani](https://www.env.go.jp/en/park/yakushima/ywhcc/route/destination.html)
 
+- **Astlängen in Küsten-Douglasien**. Ishii und Wilson vermessen lebende und
+  abgestorbene Äste alter Küsten-Douglasien in den westlichen Kaskaden.
+  Die starke Streuung der Astgrößen in der unteren Krone dient als Vorlage
+  für unterschiedlich lange Äste innerhalb eines Quirls. Die Werte für
+  jüngere Bäume und die Ausrichtung der Seitentriebe sind Rezeptparameter.
+  [Kronenstruktur nach Ishii und Wilson](https://www.fsl.orst.edu/rna/Documents/publications/crown%20structure%20of%20old-growth%20douglas%20fir%20in%20pub2835.pdf)
+
 - **Kronenschichtung im Tieflandregenwald Borneos**. Milodowski et al. verbinden
   Waldinventuren mit LiDAR. Die beiden Danum-Parzellen liefern Größenordnungen
   für das obere Kronendach und die Blattdichte der unteren Schichten.

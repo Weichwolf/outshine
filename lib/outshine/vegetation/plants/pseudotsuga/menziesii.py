@@ -82,6 +82,9 @@ def needle_ribbons(plant, *, stride):
 
 @cache
 def plan(form):
+    seed = 38163 + 257 * form
+    limb_count = (36, 47)[form]
+    lengths = np.random.default_rng(seed).uniform(0.52, 1.0, limb_count)
     stem = AxisLevel(
         1,
         HEIGHTS_M[form],
@@ -91,7 +94,7 @@ def plan(form):
         bend_variation=0.048,
     )
     limbs = AxisLevel(
-        (36, 47)[form],
+        limb_count,
         (2.15, 4.3)[form],
         (0.023, 0.085)[form],
         (0.0021, 0.006)[form],
@@ -100,15 +103,22 @@ def plan(form):
         last=0.98,
         tip_scale=(0.36, 0.32)[form],
         length_shape="rounded",
+        length_scales=tuple(lengths.tolist()),
         radius_parent_ratio=0.44,
         attachment_jitter=0.46,
         azimuth_variation=0.65,
-        angle=(1.48, 1.51)[form],
-        angle_tip=(0.64, 0.83)[form],
-        angle_variation=(0.29, 0.22)[form],
-        bend=(-0.67, -0.43)[form],
-        bend_variation=(0.19, 0.20)[form],
+        angle=(1.34, 1.42)[form],
+        angle_tip=(0.64, 0.76)[form],
+        angle_variation=(0.42, 0.33)[form],
+        bend=(-0.56, -0.38)[form],
+        bend_variation=(0.32, 0.26)[form],
     )
     return conifer_plan(
-        38163 + 257 * form, stem, limbs, NEEDLE, spacing=0.005, spread=0.72
+        seed,
+        stem,
+        limbs,
+        NEEDLE,
+        spacing=0.005,
+        spread=0.72,
+        twig_upward_bias=0.18,
     )

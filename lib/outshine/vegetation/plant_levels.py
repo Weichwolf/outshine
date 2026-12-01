@@ -36,6 +36,7 @@ class AxisLevel:
     whorl_size: int = 1
     angle_tip: float | None = None
     radius_parent_ratio: float | None = None
+    length_scales: tuple[float, ...] = ()
 
     def __post_init__(self):
         capacity = 64 if self.radius_parent_ratio is None else 256
@@ -70,10 +71,26 @@ class AxisLevel:
             raise ValueError("bounded attachment jitter and upward bias required")
         if not 0 <= self.azimuth_variation <= np.pi:
             raise ValueError("bounded azimuth variation required")
+        if not isinstance(self.length_scales, tuple) or (
+            self.length_scales
+            and (
+                len(self.length_scales) != self.branches
+                or any(
+                    not isinstance(scale, (int, float))
+                    or isinstance(scale, bool)
+                    or not 0 < scale <= 1
+                    for scale in self.length_scales
+                )
+            )
+        ):
+            raise ValueError("one immutable length scale in (0, 1] per branch required")
         curvature = abs(self.bend) + self.bend_variation
         if self.bend_variation < 0 or curvature > np.pi:
             raise ValueError("bounded bend variation required")
-        if self.length * self.tip_scale <= curvature * self.base_radius:
+        shortest = self.length * self.tip_scale
+        if self.length_scales:
+            shortest = min(self.length_at(slot) for slot in range(self.branches))
+        if shortest <= curvature * self.base_radius:
             raise ValueError("length profile must preserve regular tubes")
         if not 0 <= self.first <= self.last <= 1 or self.angle_variation < 0:
             raise ValueError("valid parent interval and angular variation required")
@@ -97,11 +114,14 @@ class AxisLevel:
             (self.branches - 1) // self.whorl_size + 1,
         )
         fraction = group / (groups - 1) if groups > 1 else 0
+        scale = self.length_scales[slot] if self.length_scales else 1.0
         if self.length_shape == "rounded":
-            return self.length * (
-                self.tip_scale + (1 - self.tip_scale) * np.sin(np.pi * fraction)
+            return (
+                scale
+                * self.length
+                * (self.tip_scale + (1 - self.tip_scale) * np.sin(np.pi * fraction))
             )
-        return self.length * (1 + (self.tip_scale - 1) * fraction)
+        return scale * self.length * (1 + (self.tip_scale - 1) * fraction)
 
     def attachment(self, slot, jitter=0.0):
         group, groups = (

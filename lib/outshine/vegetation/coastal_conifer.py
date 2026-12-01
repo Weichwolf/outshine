@@ -6,7 +6,17 @@ from outshine.vegetation import AxisLevel, NeedledPlant, NeedlePattern, PlantPla
 from outshine.vegetation.curve_frame import arc_frame
 
 
-def conifer_plan(seed, stem, branches, needle, *, spacing, spread, flattened=False):
+def conifer_plan(
+    seed,
+    stem,
+    branches,
+    needle,
+    *,
+    spacing,
+    spread,
+    flattened=False,
+    twig_upward_bias=0.0,
+):
     twigs = AxisLevel(
         11,
         spread,
@@ -18,6 +28,7 @@ def conifer_plan(seed, stem, branches, needle, *, spacing, spread, flattened=Fal
         radius_parent_ratio=0.48,
         attachment_jitter=0.34,
         azimuth_variation=0.75,
+        upward_bias=twig_upward_bias,
         angle=1.02,
         angle_tip=0.56,
         bend=0.17,

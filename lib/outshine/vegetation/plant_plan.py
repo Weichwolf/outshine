@@ -133,23 +133,31 @@ class PlantPlan:
         ).hexdigest()
 
     def recipe(self):
+        scaled = any(level.length_scales for level in self.levels)
         adaptive = any(level.radius_parent_ratio is not None for level in self.levels)
         extended = not self.blades or any(
             level.whorl_size != 1 or level.angle_tip is not None
             for level in self.levels
         )
         levels = [asdict(level) for level in self.levels]
-        if not adaptive:
-            for level in levels:
+        for level in levels:
+            if not scaled:
+                level.pop("length_scales")
+            if not adaptive and not scaled:
                 level.pop("radius_parent_ratio")
-        if not extended:
-            for level in levels:
+            if not extended and not scaled:
                 level.pop("whorl_size")
                 level.pop("angle_tip")
         return {
-            "version": "branching-plant-4"
-            if adaptive
-            else ("branching-plant-3" if extended else PLAN_VERSION),
+            "version": (
+                "branching-plant-5"
+                if scaled
+                else "branching-plant-4"
+                if adaptive
+                else "branching-plant-3"
+                if extended
+                else PLAN_VERSION
+            ),
             "seed": self.seed,
             "levels": levels,
             "blades": [asdict(blade) for blade in self.blades],
@@ -161,14 +169,26 @@ class PlantPlan:
             not isinstance(recipe, dict)
             or set(recipe) != {"version", "seed", "levels", "blades"}
             or recipe["version"]
-            not in (PLAN_VERSION, "branching-plant-3", "branching-plant-4")
+            not in (
+                PLAN_VERSION,
+                "branching-plant-3",
+                "branching-plant-4",
+                "branching-plant-5",
+            )
         ):
             raise ValueError("complete supported plant recipe required")
+        scaled = recipe["version"] == "branching-plant-5"
         adaptive = recipe["version"] == "branching-plant-4"
-        extended = recipe["version"] in ("branching-plant-3", "branching-plant-4")
+        extended = scaled or adaptive or recipe["version"] == "branching-plant-3"
         for level in recipe["levels"]:
-            if ("radius_parent_ratio" in level) != adaptive:
+            if ("radius_parent_ratio" in level) != (adaptive or scaled):
                 raise ValueError("declared plant version must match radius semantics")
+            if ("length_scales" in level) != scaled or (
+                scaled and not isinstance(level["length_scales"], (tuple, list))
+            ):
+                raise ValueError(
+                    "declared plant version must match branch length semantics"
+                )
             keys = {"whorl_size", "angle_tip"}
             if (extended and not keys.issubset(level)) or (
                 not extended and keys.intersection(level)
@@ -178,11 +198,18 @@ class PlantPlan:
             level["radius_parent_ratio"] is not None for level in recipe["levels"]
         ):
             raise ValueError("plant v4 requires explicit parent-relative radii")
+        if scaled and not any(level["length_scales"] for level in recipe["levels"]):
+            raise ValueError("plant v5 requires explicit branch length scales")
         if not extended and not recipe["blades"]:
             raise ValueError("bladeless wood plans require plant v3")
         return cls(
             recipe["seed"],
-            tuple(AxisLevel(**level) for level in recipe["levels"]),
+            tuple(
+                AxisLevel(**(level | {"length_scales": tuple(level["length_scales"])}))
+                if scaled
+                else AxisLevel(**level)
+                for level in recipe["levels"]
+            ),
             tuple(Blade(**blade) for blade in recipe["blades"]),
         )
 
