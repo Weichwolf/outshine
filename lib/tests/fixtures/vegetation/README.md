@@ -471,6 +471,9 @@ Los Ríos inventory from its SHA-256-pinned archive. Adult and regrowth native
 evergreen stands supply forest coverage. Dwarf stand records retain their
 inventory class. The Coihue bole view turns from the same rooted path
 station in diffuse light to resolve stem form, root contact and bark relief.
+The path photograph supports a local exposure window. Within it, the recipe
+extends roots from nearby procedural Coihue stems across the fitted dirt tread.
+The walk samples the exposed ridges alongside the original terrain mesh.
 The Biogradsko
 capture pairs the mapped autumn path and a summer bank with a shared wet
 station just south of the published LB1 survey anchor. The water poses use

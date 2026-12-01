@@ -5,7 +5,12 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
-from shapely.geometry import LineString
+from outshine.terrain.open_trails import TrailObservation
+from outshine.vegetation.woodland_roots import (
+    TRAIL_ROOT_MAX_RELIEF_M,
+    exposed_trail_roots,
+)
+from shapely.geometry import LineString, Point, box
 
 from lib.tests.fixtures.vienna.walk_reference import plan_walk, walk_keyframes
 
@@ -18,6 +23,7 @@ def fixture(mesh):
         eye=np.array([1.0, 0.0, 2.0]),
         support="unpaved path",
         local={"unpaved path": mesh},
+        trail_roots=(),
     )
 
 
@@ -33,6 +39,37 @@ class WalkReferenceTest(unittest.TestCase):
         np.testing.assert_allclose(walk.eyes[:, 0], np.linspace(4, 1, 6))
         np.testing.assert_allclose(walk.eyes[:, 2], 1.7 + 0.25 * walk.eyes[:, 0])
         self.assertEqual(len(walk.foot_heights), 31)
+
+    def test_anchored_roots_lift_the_footing_on_an_observed_unpaved_path(self):
+        world = fixture((strip(0, 7), [[0, 1, 2], [0, 2, 3]]))
+        trail = TrailObservation(world.source.features[0][1], Point(3, 0), 9)
+        support = (
+            np.array([[-3, -4, -0.75], [8, -4, 2], [8, 4, 2], [-3, 4, -0.75]]),
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        source = SimpleNamespace(lon=5, lat=46, metres=np.array([77000, 111000]))
+        inputs = (source, trail, support, np.array([[1.5, -2.5]]), [0.24], [0.31])
+        roots = tuple(exposed_trail_roots(*inputs))
+        world.trail_roots = tuple(root for root, _ in roots)
+        self.assertTrue(world.trail_roots)
+        for (points, _), soil in roots:
+            self.assertLessEqual(
+                (points[:, 2] - 0.25 * points[:, 0]).max(),
+                TRAIL_ROOT_MAX_RELIEF_M + 1e-9,
+            )
+            self.assertTrue(np.less(points[::9, 2], 0.25 * points[::9, 0]).all())
+            np.testing.assert_array_equal(soil[::9], 1)
+            self.assertLess(soil.min(), 0.6)
+        walk = plan_walk(
+            world, {"eye_height_m": 1.7}, {"station_offsets_m": [0, 5], "step_m": 0.1}
+        )
+        raised = walk.eyes[:, 2] - 1.7 - 0.25 * walk.eyes[:, 0]
+        self.assertGreater(raised.max(), 0.025)
+        self.assertLessEqual(raised.max(), TRAIL_ROOT_MAX_RELIEF_M + 1e-9)
+        self.assertEqual(
+            tuple(exposed_trail_roots(*inputs, exclusion=box(-3, -0.12, 8, 0.12))),
+            (),
+        )
 
     def test_keyframes_keep_absolute_offsets_in_the_capture_frame(self):
         world = fixture((strip(0, 7), [[0, 1, 2], [0, 2, 3]]))

@@ -6,6 +6,9 @@
   "vertical_fov_deg": 50,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "alerce-costero-sources.json",
+  "exposed_root_observations": [
+    {"latitude": -40.19533117, "longitude": -73.45144522, "reach_m": 21.0}
+  ],
   "places": [
     {
       "id": "AlerceCostero-RootTrail",

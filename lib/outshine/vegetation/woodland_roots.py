@@ -1,14 +1,96 @@
 """Fit exposed sections of shallow structural roots to the solved forest floor."""
 
+from functools import partial
+
 import numpy as np
 import shapely
 
+from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.vegetation.open_cover import mesh_footprint
+from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.tube_topology import InvalidTubeSurface
 from outshine.vegetation.woodland_stem import stem_shell
 
 EXPOSED_ROOT_FULL_M = 21.0
 ROOTED_STEM_REACH_M = 32.0
 MIN_STEM_RADIUS_M = 0.13
+TRAIL_ROOT_REACH_M = 6.2
+TRAIL_ROOT_MAX_RELIEF_M = 0.074
+
+
+def trail_root_mesh(centre, end, bend, radius, domain, height, trail, wear):
+    length = np.linalg.norm(end - centre)
+    t = np.linspace(0, 1, int(np.ceil(length / 0.075)) + 1)
+    bearing = (end - centre) / length
+    normal = bearing[::-1] * [-1, 1]
+    xy = centre + (end - centre) * t[:, None]
+    irregularity = wear(xy)
+    sway = bend + 0.19 * (irregularity - 0.5)
+    xy += (sway * np.sin(np.pi * t))[:, None] * normal
+    tangent = np.gradient(xy, axis=0)
+    lateral = tangent[:, ::-1] * [-1, 1]
+    lateral /= np.linalg.norm(lateral, axis=1, keepdims=True)
+    section = np.linspace(-1, 1, 9)
+    swell = 0.78 + 0.49 * irregularity
+    width = radius * swell * (0.29 + 0.71 * (1 - t) ** 0.72)
+    sides = xy[:, None] + lateral[:, None] * (width[:, None] * section)[..., None]
+    boundary = shapely.Polygon(np.vstack((sides[:, 0], sides[::-1, -1])))
+    if not domain.covers(boundary):
+        return None
+    floor = height(sides.reshape(-1, 2)).reshape(sides.shape[:2])
+    if not np.isfinite(floor).all():
+        return None
+
+    # The shoulder submerges most of the wood. Wear exposes the centre
+    # of the root across the tread, with the edges seated in both surfaces.
+    exposure = trail.weight(xy)
+    retreat = np.clip((1 - t) / 0.18, 0, 1)
+    uncover = np.clip(0.28 + 1.18 * irregularity, 0.49, 1)
+    crest = width * (0.20 + 1.16 * exposure) * uncover
+    crest = np.minimum(crest, TRAIL_ROOT_MAX_RELIEF_M)
+    crest *= retreat**2 * (3 - 2 * retreat)
+    relief = (crest[:, None] + 0.009) * (1 - section**2) ** 1.25 - 0.009
+    points = np.concatenate((sides, (floor + relief)[..., None]), axis=2)
+    ids = np.arange(points.shape[0] * len(section)).reshape(-1, len(section))
+    a, b = ids[:-1, :-1], ids[1:, :-1]
+    indices = np.stack((a, b, b + 1, a, b + 1, a + 1), axis=-1).reshape(-1, 3)
+    soil = np.maximum(
+        np.abs(section)[None, :] ** 1.3,
+        0.10 + 0.42 * (1 - exposure[:, None]) + 0.28 * (1 - irregularity[:, None]),
+    )
+    return (points.reshape(-1, 3), indices), soil.ravel().astype("f4")
+
+
+def exposed_trail_roots(source, trail, support, anchors, radii, ranks, exclusion=None):
+    """Drape supported woody ridges from existing stems across an observed path."""
+    domain = mesh_footprint(support).buffer(0.002).buffer(-0.002)
+    if exclusion is not None:
+        domain = domain.difference(exclusion)
+    height = indexed_surface_elevations(support)
+    wear = partial(patch_density, source, seed=0x4F91, scale=0.065)
+    observed = trail.footprint
+    for xy, stem_radius, rank in zip(anchors, radii, ranks, strict=True):
+        point = shapely.Point(xy)
+        projection = trail.axis.project(point)
+        direction = 1 if rank < 0.5 else -1
+        offsets = direction * (0.85 + 0.95 * rank), -direction * (2.1 + 2.2 * rank)
+        for offset in offsets:
+            station = trail.axis.interpolate(
+                np.clip(projection + offset, 0, trail.axis.length)
+            )
+            if not observed.covers(station):
+                continue
+            centre = np.array(station.coords[0])
+            across = centre - xy
+            distance = np.linalg.norm(across)
+            if not (0.5 <= distance <= TRAIL_ROOT_REACH_M):
+                continue
+            end = centre + across / distance * (0.82 + 0.58 * rank)
+            bend = np.sign(offset) * (0.15 + 0.29 * rank)
+            radius = np.clip(stem_radius * (0.58 + 0.27 * rank), 0.055, 0.18)
+            mesh = trail_root_mesh(xy, end, bend, radius, domain, height, trail, wear)
+            if mesh is not None:
+                yield mesh
 
 
 def root_mesh(domain, height, centre_xy, bearing, radius, reach, bend, detail):

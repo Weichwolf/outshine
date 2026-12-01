@@ -150,7 +150,9 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Pfadabschnitt als immergrünen Naturwald mit dem Untertyp Coihue de
   Chiloé. Der Atlas nutzt die Bestandsklasse für die Waldabdeckung und
   gibt die zugehörigen Wuchsformen aus. Die Pfadaufnahme zeigt freiliegende
-  Wurzeln, rostfarbene Streu und Bewuchs an den Stammbasen.
+  Wurzeln, rostfarbene Streu und Bewuchs an den Stammbasen. Die sichtbaren
+  Wurzeln dienen als Vorlage für verwitterte Holzrücken, die auf unbefestigten
+  Wegen Teil der begehbaren Oberfläche sind.
   [González et al., PDF, CC BY](vegetation/forests/2022-gonzalez-fitzroya-stands.pdf) ·
   [DOI](https://doi.org/10.3389/ffgc.2022.960429) ·
   [CONAF-Kataster Los Ríos 2001–2023](https://geoportal.cl/geoportal/catalog/41779/Cartograf%C3%ADa%20tem%C3%A1tica%20del%20Cambio%20de%20Uso%20de%20la%20Tierra%20para%20la%20Regi%C3%B3n%20de%20los%20R%C3%ADos%20periodo%202001-2023%2C%20Escala%201%3A50.000) ·

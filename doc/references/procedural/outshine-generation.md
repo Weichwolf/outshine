@@ -163,6 +163,13 @@ On unpaved paths that cross a substrate boundary, grade the tread along
 the solved route. Across the route, blend the worn surface into the same
 soil, sand and cover that the neighbouring terrain uses.
 
+Photographed root exposure on an unpaved woodland path can refine the
+walking surface. Attach low woody ridges to existing stems, seat the edges
+in the fitted ground and keep the ridge at a bounded height over the tread.
+Use the same geometry for shading, camera support and foot-height samples.
+Record the permitted reach and the source for exposure. Keep other route
+surfaces and protected clearances out of the root footprint.
+
 When a dated survey or photograph shows paired wear on a route mapped as a
 single unpaved path, derive two shallow treads within the solved width. Use
 the same cross-section for terrain relief, material coverage and the reserve
