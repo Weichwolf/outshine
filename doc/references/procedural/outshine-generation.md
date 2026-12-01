@@ -61,8 +61,9 @@ Select each element's finish in this order:
 1. Use an observed finish when evidence applies to that element. A mapped
    façade colour still controls the tint of the emitted finish.
 2. Match both region and construction or replacement year, then region alone,
-   then year alone. A dated variant requires a known year. Add variants only
-   with a relevant reference and apply them to the documented scope.
+   then year alone. Country variants also apply to their subdivisions, with
+   more specific regions preferred among equally qualified matches. A dated
+   variant requires a known year. Apply variants within their evidenced scope.
 3. Use the type's global default. Modern slab and truss systems use concrete
    and steel respectively. A masonry arch retains masonry defaults.
 
@@ -347,4 +348,4 @@ transitions. State the profile and workloads alongside the results.
 
 [Worldwide environment #2225](https://github.com/Weichwolf/outshine/issues/2225)
 · [Shared coordination #2090](https://github.com/Weichwolf/outshine/issues/2090)
-· [Surface generation references](../README.md#oberflächenabfrage-und-bewuchs)
+· [Surface generation references](../README.md#surface-sampling-and-growth)

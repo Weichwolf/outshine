@@ -47,6 +47,12 @@ class ConstructionCatalog(unittest.TestCase):
                 "finish": "cast_stone_replica",
                 "reference": "regional restoration",
             },
+            {
+                "region": "XX-N",
+                "from_year": 1990,
+                "finish": "brick_lining",
+                "reference": "local restoration",
+            },
         )
         catalog = {
             "finishes": construction_catalog()["finishes"],
@@ -67,6 +73,9 @@ class ConstructionCatalog(unittest.TestCase):
             ({"region": "XX"}, "reinforced_concrete", "regional"),
             ({"region": "XX", "year": 1979}, "reinforced_concrete", "regional"),
             ({"region": "XX", "year": 1980}, "cast_stone", "regional restoration"),
+            ({"region": "XX-N", "year": 1980}, "cast_stone", "regional restoration"),
+            ({"region": "XX-N", "year": 1990}, "fired_clay_brick", "local restoration"),
+            ({"region": "XX-S", "year": 1990}, "cast_stone", "regional restoration"),
             ({"region": "XY", "year": 1980}, "sandstone", "global"),
             (
                 {"region": "XX", "year": 1980, "observed": "masonry_sandstone"},
