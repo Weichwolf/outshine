@@ -56,6 +56,7 @@ uniform vec4 gravelMineral;
 uniform vec2 crustGrain;
 uniform int terrainCoverMode;
 uniform vec2 landscapeBlend;
+uniform bool landscapeSubstrate;
 uniform sampler2D terrainCover;
 uniform vec4 terrainTransform;
 uniform bool hasHorizonLandscape;
@@ -512,6 +513,8 @@ void main(){
         float weight = pow(smoothstep(0.,1.,blendWeight),1.35 - .70 * overlay.a);
         vec3 albedo = overlayColour * overlay.r * (1.68 + .64 * broad) *
                       mix(vec3(1.),overlayTint,overlay.a);
+        if (terrainCoverMode == kLandscapeCover && landscapeSubstrate)
+          albedo = albedo*(1.-coverage.a)+coverage.rgb;
         vec4 exterior = vec4(albedo,overlay.g);
         float exteriorHeight = (overlay.b-.5) * overlayScale.z + woodlandHeight.y;
         vec4 secondarySurface = vec4(0.);
@@ -541,7 +544,7 @@ void main(){
     }
     n=bumpNormal(n,dx,dy,height);
   }
-  if (terrainCoverMode==kLandscapeCover) {
+  if (terrainCoverMode==kLandscapeCover && !landscapeSubstrate) {
     float shoulder = secondaryGroundMode == kBlendTreadEdge ? secondaryBlendWeight : blendWeight;
     float regrowth = clamp(landscapeBlend.x*shoulder+landscapeBlend.y,0.,1.);
     material.rgb=material.rgb*(1.-regrowth*coverage.a)+regrowth*coverage.rgb;

@@ -562,6 +562,35 @@ class LocalScene:
             ]
         return data
 
+    @cached_property
+    def dry_basin_footprint(self):
+        if not self.dry_intermittent_ids:
+            return None
+        basins = []
+        for receipt in self.receipts:
+            if (
+                receipt["kind"] != "vector"
+                or receipt.get("missing")
+                or receipt["tile"][0] != VECTOR_ZOOM
+            ):
+                continue
+            water = decode_vector(receipt, layers=("water",)).get("water")
+            if water is None:
+                continue
+            dry = [
+                feature
+                for feature in water["features"]
+                if dry_still_water(feature, self.dry_intermittent_ids)
+            ]
+            data = {"water": water | {"features": dry}}
+            basins.extend(
+                shapely.make_valid(geometry)
+                for _, geometry, _ in self.metric_features(
+                    receipt, ("water",), data, include_dry=True
+                )
+            )
+        return shapely.union_all(basins) if basins else None
+
     def metric_features(
         self,
         receipt,
@@ -571,11 +600,16 @@ class LocalScene:
         project=None,
         select=None,
         preserve_ids=False,
+        include_dry=False,
     ):
         project = self.metric if project is None else project
         tile = receipt["tile"]
         if data is None:
-            data = self.vector_layers(receipt, layers=names)
+            data = (
+                decode_vector(receipt, layers=names)
+                if include_dry
+                else self.vector_layers(receipt, layers=names)
+            )
         for name in names:
             if name not in data:
                 continue
@@ -589,6 +623,7 @@ class LocalScene:
                 tags = feature["properties"]
                 if (
                     name == "water"
+                    and not include_dry
                     and self.dry_intermittent_ids
                     and dry_still_water(feature, self.dry_intermittent_ids)
                 ):

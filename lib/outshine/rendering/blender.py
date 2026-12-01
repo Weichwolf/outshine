@@ -45,6 +45,7 @@ from outshine.materials.palette import (
     GLASS_IOR,
     GROUND_BLENDS,
     LANDSCAPE_BLEND,
+    LANDSCAPE_SUBSTRATES,
     METALLIC,
     SECONDARY_GROUND_BLENDS,
     SHOULDER_TARGET_BLEND,
@@ -167,6 +168,7 @@ SUN_SHADOW_MIN_TEXEL_M = 0.016
 CYCLES_REFERENCE_SAMPLES = 128
 CYCLES_NOISE_THRESHOLD = 0.025
 DETAIL_DOMAIN = "Outshine natural material coordinates"
+LANDSCAPE_SUBSTRATE_NODE = "Landscape substrate"
 
 
 def configure_detail_domain(frame):
@@ -526,6 +528,8 @@ def blend_ground(material, target, colour, roughness, height, surface):
         exterior = mix_ground_fields(material, weight_secondary, exterior, field)
         return (*mix_ground_fields(material, weight, interior, exterior), edge)
     combined = mix_ground_fields(material, weight, interior, exterior)
+    if surface in LANDSCAPE_SUBSTRATES:
+        combined[0].node.name = LANDSCAPE_SUBSTRATE_NODE
     return (*mix_ground_fields(material, weight_secondary, combined, field), edge)
 
 
@@ -805,7 +809,12 @@ def apply_landscape_cover(cover):
         texture = cover_texture(material, cover.transform, image)
         tree = material.node_tree
         link = tree.links.new
-        base = tree.nodes["Principled BSDF"].inputs["Base Color"]
+        substrate = tree.nodes.get(LANDSCAPE_SUBSTRATE_NODE)
+        base = (
+            substrate.inputs[2]
+            if substrate is not None
+            else tree.nodes["Principled BSDF"].inputs["Base Color"]
+        )
         colour, alpha = texture["Color"], texture["Alpha"]
         if fine is not None:
             detail = cover_texture(material, cover.detail.transform, fine)

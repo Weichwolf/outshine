@@ -34,6 +34,7 @@ from shapely.geometry import (
     Point,
     Polygon,
     box,
+    mapping,
 )
 
 
@@ -41,10 +42,18 @@ class WaterSurfaceTests(TestCase):
     def test_dry_capture_filters_only_the_selected_intermittent_basin(self):
         source = LocalScene.__new__(LocalScene)
         source.dry_intermittent_ids = frozenset(("14", "16", "17"))
+        source.receipts = [{"kind": "vector", "tile": (14, 20, 20)}]
+        source.metric = lambda lon, lat: np.column_stack((lon, lat))
+        basin = box(1, 2, 3, 5)
         data = {
             "water": {
+                "extent": 4096,
                 "features": [
-                    {"id": 14, "properties": {"class": "lake", "intermittent": 1}},
+                    {
+                        "id": 14,
+                        "properties": {"class": "lake", "intermittent": 1},
+                        "geometry": mapping(basin),
+                    },
                     {"id": 15, "properties": {"class": "lake", "intermittent": 1}},
                     {"id": 16, "properties": {"class": "lake"}},
                     {"id": 17, "properties": {"class": "ocean", "intermittent": 1}},
@@ -52,7 +61,14 @@ class WaterSurfaceTests(TestCase):
             },
             "transportation": {"features": [{"id": 14}]},
         }
-        with patch("outshine.world.sources.decode_vector", return_value=data):
+        with (
+            patch("outshine.world.sources.decode_vector", return_value=data),
+            patch(
+                "outshine.world.sources.tile_geography",
+                side_effect=lambda xy, extent, tile: xy.T[::-1],
+            ),
+        ):
+            self.assertTrue(source.dry_basin_footprint.equals(basin))
             result = source.vector_layers(None)
         self.assertEqual([row["id"] for row in result["water"]["features"]], [15, 16, 17])
         self.assertEqual(result["transportation"]["features"], [{"id": 14}])
