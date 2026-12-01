@@ -653,7 +653,10 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   Cajas-Nationalpark. Die Feldbelege stützen organisches Streurelief in den
   Hainen. Outshine kombiniert dort die montane Biomklasse mit örtlich
   erfasster Baumbedeckung und der gelösten Waldbodenfläche. Die genaue
-  Höhe und Verteilung der Mulden bleiben Modellannahmen.
+  Höhe und Verteilung der Mulden bleiben Modellannahmen. Die
+  Bestandsmessungen aus dem Inneren der Waldinseln liefern außerdem
+  Vergleichswerte für Stammabstand und Blattfläche. Die kartierte
+  Waldgrenze bestimmt den Übergang zu lichteren Rändern.
   [Pinos et al.](https://doi.org/10.1659/MRD-JOURNAL-D-16-00004.1)
 
 - **Polylepis-Kronen und Papierborke am Páramo**. Die Belege 1108 und 5402
