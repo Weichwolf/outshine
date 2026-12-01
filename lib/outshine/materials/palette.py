@@ -20,6 +20,7 @@ from outshine.materials.cypress_litter import (
 )
 from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.materials.leaf_litter import FALLEN_LEAF_SURFACES
 from outshine.materials.posidonia_matte import DEAD_MATTE, MATTE_BED
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.evaporite import (
@@ -186,6 +187,7 @@ SURFACES = {
     CYPRESS_LITTER: ((0.052, 0.046, 0.038), 0.88),
     DAMP_TWIG: ((0.069, 0.051, 0.041), 0.91),
     WEATHERED_TWIG: ((0.177, 0.143, 0.112), 0.91),
+    **FALLEN_LEAF_SURFACES,
     "bitterbrush wood": ((0.156, 0.121, 0.096), 0.92),
     "bitterbrush leaves": ((0.119, 0.163, 0.086), 0.84),
     "muller oak bark": ((0.110, 0.101, 0.085), 0.90),

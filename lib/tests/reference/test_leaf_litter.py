@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -6,16 +7,90 @@ import numpy as np
 import shapely
 from outshine.materials.ground_detail import DETAIL_TINTS, SURFACE_DETAIL, ground_detail
 from outshine.materials.leaf_litter import WOODLAND_RELIEF, WOODLAND_RELIEF_SPAN_M
+from outshine.places.sources import covering_tiles
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.woodland_floor import (
     trail_litter_weights,
     woodland_floor_relief,
     woodland_relief_prior,
 )
+from outshine.vegetation.floor_litter import broadleaf_litter
+from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.vegetation.understory import woodland_low_cover
+from outshine.world.mesh import Meshes
 
 
 class LeafLitterTest(unittest.TestCase):
+    def test_fallen_leaves_stay_on_solved_support_outside_walk_and_reserved_ground(
+        self,
+    ):
+        slope = np.array([0.18, -0.08])
+
+        def ground(x1, x2):
+            xy = np.array([(x1, -12), (x2, -12), (x2, 12), (x1, 12)])
+            return np.column_stack((xy, xy @ slope))
+
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        local = Meshes(
+            {
+                "forest floor": (
+                    np.vstack((ground(-12, -1), ground(1, 12))),
+                    np.vstack((faces, faces + 4)),
+                ),
+                "unpaved path": (ground(-1, 1), faces),
+            }
+        )
+        local.trail_litter_edges = shapely.MultiLineString(
+            [
+                [(-1, -12), (-1, 12)],
+                [(1, -12), (1, 12)],
+            ]
+        )
+        reservation = shapely.box(1.5, -2, 4, 2)
+        source = SimpleNamespace(
+            lon=-1.38,
+            lat=5.35,
+            metres=np.array([110834.0, 110585.0]),
+            features=[],
+            receipts=[
+                {"kind": "vector", "tile": tile}
+                for tile in covering_tiles(5.35, -1.38, 25, 14)
+            ],
+        )
+        atlas = SimpleNamespace(
+            manifest={"ecoregions": {"1": ["Moist forest", 1]}},
+            contains_ecoregions=lambda bounds, regions: 1 in regions,
+            land_cells=lambda lat, lon: (
+                np.full(len(lat), 10),
+                np.ones(len(lat), dtype=int),
+            ),
+        )
+        cover = RegionalOpenCover(
+            atlas, source, datetime(2025, 7, 1), exclusion=reservation
+        )
+        woods = shapely.union(
+            shapely.box(-12, -12, -1, 12), shapely.box(1, -12, 12, 12)
+        )
+
+        def sample(eye):
+            draws = list(broadleaf_litter(cover, local, woods, np.asarray(eye), 775))
+            return np.concatenate([points for _, points, _ in draws])
+
+        points = sample((0, 0, 1.7))
+        height = points[:, 2] - points[:, :2] @ slope
+        self.assertGreater(len(points), 400)
+        self.assertGreater(np.ptp(height), 0.025)
+        self.assertGreaterEqual(height.min(), 0.00149)
+        self.assertFalse(shapely.intersects_xy(reservation, *points[:, :2].T).any())
+        self.assertGreater(np.abs(points[:, 0]).min(), 1 - 0.68)
+        self.assertTrue((np.abs(points[:, 0]) < 1).any())
+
+        def inner_vertices(vertices):
+            shared = vertices[np.all(np.abs(vertices[:, :2]) < 4, axis=1)]
+            return {tuple(row) for row in shared.round(8)}
+
+        self.assertEqual(inner_vertices(points), inner_vertices(sample((0, 3, 1.7))))
+
     def test_tropical_floor_relief_requires_local_tree_cover(self):
         source = SimpleNamespace(
             lon=0.0, lat=0.0, metres=np.array([111319.49, 111132.0])
