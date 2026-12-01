@@ -1,0 +1,45 @@
+{
+  "seed": 2226,
+  "utc": "2025-12-13T07:24:21Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 38,
+  "source_snapshot": "20260927_080001_pt",
+  "places": [
+    {
+      "id": "AnseSource-Headland",
+      "latitude": -4.371436,
+      "longitude": 55.827246,
+      "offset_east_north_m": [
+        -22.0,
+        -14.765
+      ],
+      "heading_deg": 59,
+      "pitch_deg": 4,
+      "water_eye_offset_m": 0.9
+    },
+    {
+      "id": "AnseSource-RockPocket",
+      "latitude": -4.372924,
+      "longitude": 55.828869,
+      "offset_east_north_m": [-24, -14],
+      "heading_deg": 35,
+      "pitch_deg": -3,
+      "vertical_fov_deg": 35,
+      "utc": "2016-12-24T07:02:00Z",
+      "water_eye_offset_m": 0.7
+    },
+    {
+      "id": "AnseSource-RockPocketBelow",
+      "latitude": -4.372924,
+      "longitude": 55.828869,
+      "offset_east_north_m": [-24, -14],
+      "heading_deg": 35,
+      "pitch_deg": -5,
+      "vertical_fov_deg": 35,
+      "utc": "2016-12-24T07:02:00Z",
+      "water_eye_offset_m": -0.32
+    }
+  ],
+  "source_pins": "anse-source-sources.json"
+}
