@@ -134,8 +134,8 @@ def _reserved_cells(vertices, quads, protected):
 
 
 def _patches(vertices, quads, violations, protected):
-    side = int(np.sqrt(len(quads)))
-    shape = (side, side)
+    columns = int(quads[0, 3] - quads[0, 0] - 1)
+    shape = (len(quads) // columns, columns)
     spacing = vertices[1, 0] - vertices[0, 0]
     reach = max(2, ceil(2 * max(ROAD_WIDTH.values()) / spacing))
     neighbors = np.ones((3, 3), dtype=bool)
