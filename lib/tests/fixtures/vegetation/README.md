@@ -174,7 +174,10 @@ if the atlas source downloads are missing. Anse Source d’Argent compares a bou
 beach and a shallow coast. The above- and below-water views share a
 horizontal position and the lower camera looks at the inferred bed. A
 separate offshore station frames the shore. The photographs provide
-daytime appearance evidence at unresolved tides.
+daytime appearance evidence at unresolved tides. The pinned 2011 Seychelles
+terrain display cache supplies the relative shape of the coastal shelf.
+The capture records the inferred height calibration, smoothing and the
+short extrapolation where the cache and fitted shoreline disagree.
 
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \

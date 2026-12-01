@@ -607,6 +607,15 @@ Code, surface assets and training datasets follow separate decisions.
   [Northern headland aerial](https://commons.wikimedia.org/wiki/File:Beach_Anse_Source_d%27Argent_aerial_La_Digue_Seychelles_%2839616965691%29.jpg) ·
   [Sand pocket aerial](https://commons.wikimedia.org/wiki/File:Anse_Source_d%27Argent_beach_aerial_La_Digue%2C_Seychellen_%2839587432402%29.jpg)
 
+- **La Digue coastal elevations.** The Seychelles Centre for GIS publishes
+  a grayscale terrain cache from its 2011 orthophoto project. Its low
+  elevation band constrains the coastal shelf beneath the sand, pathways
+  and strand vegetation. Metric heights use a calibrated estimate from
+  the visible relief and modeled shoreline level. The published tiles
+  provide 8-bit display values, and the calibration does not establish a
+  survey vertical datum.
+  [La Digue terrain cache, CC BY 4.0](https://www.gis.gov.sc/portal/home/item.html?id=f1409f441e9f48128a530b300b3594d9)
+
 - **Coastal strand vegetation on La Digue**. The Seychelles coastal
   vegetation inventory and the Anse Caiman trail guide identify coconut
   palms and sea cabbage on the island. Reuse the dated aerials to constrain

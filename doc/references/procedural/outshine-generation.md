@@ -114,6 +114,15 @@ classification across areas that meet the previous sand edge and derive
 wetness from the resulting contact. Preserve source registration and tide
 uncertainty with the trace.
 
+At La Digue, the public Seychelles DTM cache supplies the relative shape
+of the low coastal shelf where the coarse DEM spreads inland heights across
+the beach. Decode the pinned grayscale window, smooth the quantized values
+and apply an explicit elevation calibration. Extend only the low shelf into
+the short gap between the survey mask and the fitted shoreline. Feather the
+edge of the rectangular window into the coarse terrain separately. Feed this
+height estimate into the common terrain source so paths, rocks and vegetation
+fit the same surface. Continue to use the original level and bed inputs.
+
 Register camera metadata and shoreline landmarks before using aerial
 photographs to infer individual coastal blocks. Keep their footprint axes and
 exposed height with the atlas evidence. Fit weathered closed meshes to the

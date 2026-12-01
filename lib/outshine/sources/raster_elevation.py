@@ -15,6 +15,10 @@ class RasterSamples:
             from .contour_elevation import contour_window
 
             values, self.affine, self.crs = contour_window(recipe, cache)
+        elif recipe.get("format") == "calibrated_terrain_cache":
+            from .terrain_tile_package import display_terrain_window
+
+            values, self.affine, self.crs = display_terrain_window(recipe, cache)
         else:
             values, self.affine, self.crs = pinned_raster_window(recipe, cache)
         self.valid = np.isfinite(values)
@@ -66,11 +70,12 @@ class RasterElevationDetail:
             )
         self.zoom = recipe["zoom"]
         self.feather_m = float(recipe["feather_m"])
+        self.coverage_feather_m = float(recipe.get("coverage_feather_m", self.feather_m))
         if (
             type(self.zoom) is not int
             or not 13 <= self.zoom <= 22
-            or not np.isfinite(self.feather_m)
-            or self.feather_m <= 0
+            or not np.isfinite((self.feather_m, self.coverage_feather_m)).all()
+            or min(self.feather_m, self.coverage_feather_m) <= 0
         ):
             raise ValueError(
                 "terrain raster requires a detail zoom and a positive feather"
@@ -159,7 +164,11 @@ class RasterElevationDetail:
         edge = np.minimum(pixels, np.asarray(self.elevation.shape)[:, None] - pixels)
         edge_distance = (edge * self.spacing[:, None]).min(axis=0)
         valid_distance = self.elevation.interpolate(self.valid_distance, pixels)
-        t = np.clip(np.minimum(edge_distance, valid_distance) / self.feather_m, 0, 1)
+        t = np.clip(
+            np.minimum(edge_distance / self.feather_m, valid_distance / self.coverage_feather_m),
+            0,
+            1,
+        )
         weight = t * t * (3 - 2 * t)
         if self.route_weight is not None:
             weight *= self.elevation.interpolate(self.route_weight, pixels)
