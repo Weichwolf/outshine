@@ -3716,7 +3716,61 @@
       "longitude": 143.127111,
       "partition": "development",
       "capture": "development/mungo.json",
-      "views": ["Mungo-Lunette", "Mungo-WallsRoad", "Mungo-Lunette-Scarp", "Mungo-WallsRoad-Shoulder"],
+      "views": ["Mungo-Lunette", "Mungo-WallsRoad", "Mungo-Lunette-Scarp", "Mungo-WallsRoad-Shoulder", "Mungo-WallsRoad-AerialNear", "Mungo-WallsRoad-AerialWide"],
+      "aerial_references": [
+        {
+          "view": "Mungo-WallsRoad-AerialNear",
+          "date": "2014-10-30",
+          "author": "NSW Spatial Services",
+          "url": "https://portal.spatial.nsw.gov.au/client/services?id=c04ce33be7a04a7884f786f5beb20b19",
+          "date_url": "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery_Dates/MapServer/0/query?where=OBJECTID%3D269&f=pjson&returnGeometry=false&outFields=OBJECTID%2CBlockName%2CBlockStartDate%2CResolution_cm",
+          "source_resolution_m": 0.5,
+          "crs": 3857,
+          "bounds": [
+            15924509.756888889,
+            -3993180.117,
+            15924743.179111112,
+            -3993048.817
+          ],
+          "size_px": [
+            384,
+            216
+          ],
+          "span_m": [
+            193.421,
+            108.799
+          ],
+          "image_url": "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/export?bbox=15924510.297%2C-3993180.117%2C15924742.639%2C-3993048.817&bboxSR=3857&imageSR=3857&size=384%2C216&format=jpg&transparent=false&f=image",
+          "sha256": "9baa917c63c61676a24feda2e7ae52deae58b93ebeb8571b1d4da6a8b750c154",
+          "ground_plane_m": 61.8422211555
+        },
+        {
+          "view": "Mungo-WallsRoad-AerialWide",
+          "date": "2014-10-30",
+          "author": "NSW Spatial Services",
+          "url": "https://portal.spatial.nsw.gov.au/client/services?id=c04ce33be7a04a7884f786f5beb20b19",
+          "date_url": "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery_Dates/MapServer/0/query?where=OBJECTID%3D269&f=pjson&returnGeometry=false&outFields=OBJECTID%2CBlockName%2CBlockStartDate%2CResolution_cm",
+          "source_resolution_m": 0.5,
+          "crs": 3857,
+          "bounds": [
+            15924359.493777774,
+            -3993264.6409999994,
+            15924893.442222219,
+            -3992964.2949999995
+          ],
+          "size_px": [
+            864,
+            486
+          ],
+          "span_m": [
+            442.447,
+            248.876
+          ],
+          "image_url": "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/export?bbox=15924360.730%2C-3993264.641%2C15924892.206%2C-3992964.295&bboxSR=3857&imageSR=3857&size=864%2C486&format=jpg&transparent=false&f=image",
+          "sha256": "29fa551f24224cce6b253288d807699d6c8b37e1f9fa16373162022da609ca39",
+          "ground_plane_m": 61.8422211555
+        }
+      ],
       "reference_photos": [
         {
           "date": "2013-10-02",
@@ -3752,6 +3806,7 @@
       "checks": [
         "Keep the mapped intermittent basin dry for the observed comparison dates and preserve the fitted unsealed route on its exposed floor.",
         "Compare the annual saltbush verge and the adjoining shrub patches with the dated road view. Keep crowns off the fitted road and retain exposed sediment between stands.",
+        "Compare the planted cover, exposed ground and apparent graded road corridor in the two registered aerial footprints. Review colour distributions and spatial frequencies at shared metre scales.",
         "Compare narrow gully relief and the exposure of darker clayey layers on the mapped sand slope. Check the resolved road, platform and seam as geometric controls.",
         "Check broad sediment bands, erosion relief and natural gaps between sparse low shrubs at the lunette. Compare the diffuse sediment transition at the mapped sand edge.",
         "Compare the loose material and vegetation across the fitted road shoulder with the oblique photo and a downward view."
@@ -3759,6 +3814,7 @@
       "evidence_gaps": [
         "The photographs establish a dry state on both comparison dates. OpenFreeMap lake 183253235 is marked intermittent. The dry setting concerns this source feature for these captures.",
         "The lunette camera uses the geotag and an inferred bearing. The north-east comparison uses the same station and looks across the rougher face of the mapped ridge. The road camera is snapped to the mapped road centre.",
+        "The 2014 aerial exports use the agency's Turlee date footprint. The matching cameras use the local road plane and a representative daylight time. The aerial and ground photographs show different dates and the imagery carries no absolute reflectance calibration.",
         "The NSW photogrammetric DEM records the broad shape of the lunette at 5 m post spacing in the service grid. The finer gullies and cap thickness are modeled from the observed drainage direction and documented materials. Their positions and dated states are inferred.",
         "The retained NSW community map locates annual saltbush forbland, Bluebush shrubland, Bladder Saltbush shrubland and the lunette chenopod community. Historic field plots support the representative taxa. The positions, cover and annual regrowth state are inferred for the comparison dates. Airborne dust inputs are unavailable."
       ]

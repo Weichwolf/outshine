@@ -7,6 +7,29 @@ photographic references and habitat checks. Use the Python image driver with
 record cases where that URL serves a smaller rendition. Its `camera` records
 the photographer's pose where available.
 
+The Mungo site also includes two north-up aerial comparisons over Walls
+Road. `aerial_references` pins the NSW orthoimage exports, footprint, camera
+plane and nominal 0.5 m source sampling. The NSW date inventory names the
+Turlee capture of 30 October 2014. Both views share the same centre and
+cover approximately 193 m and 442 m horizontally. Use the optical
+comparison for placement, cover and apparent corridor width. Local solar
+time is estimated and the RGB reference has no reflectance calibration.
+[Aerial comparison protocol](../../../../doc/references/procedural/outshine-generation.md#multiscale-aerial-comparison)
+
+Run the aerial comparison after rendering the site. Repeat `--renders`
+to rank variants from the same renderer, camera and light. The default
+ranking averages the 32 m chroma score, the spectral score and
+`min(sigma_reference, sigma_render) / max(sigma_reference, sigma_render)`
+for lightness contrast over both views. Mean lightness and the other
+window scores remain separate. The output measures agreement for the registered RGB inputs.
+Review actual cover classes and the eye-level view before accepting a
+recipe.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.aerial_metrics \
+  --site au-lake-mungo-lunette --renders build/shots/places
+```
+
 For shared surface layers, choose matched close and oblique views of wet
 natural rock, damp masonry or concrete next to a used route, and a dry or
 bare control. Record which relief, exposed stone, thin cover and rooted

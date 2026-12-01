@@ -1,0 +1,199 @@
+"""Compare registered aerial frames in physical space against pinned imagery."""
+
+import argparse
+import io
+import json
+from itertools import pairwise
+from pathlib import Path
+
+import numpy as np
+from outshine.places.sources import pinned_snapshot
+from PIL import Image
+
+from .catalog import ROOT, load_sites
+
+SCALES_M = (8.0, 32.0, 64.0)
+WAVELENGTH_M = (2.0, 4.0, 8.0, 16.0, 32.0, 64.0)
+LIGHTNESS_BINS = np.linspace(0, 100, 11)
+CHROMA_BINS = (-np.inf, -32, -16, -8, 0, 8, 16, 24, 32, 48, 64, np.inf)
+
+
+def lab_image(image, shape):
+    rgb = np.asarray(image.convert("RGB").resize(shape, Image.Resampling.BOX)) / 255
+    srgb = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+    xyz = srgb @ np.array(
+        (
+            (0.4124564, 0.2126729, 0.0193339),
+            (0.3575761, 0.7151522, 0.1191920),
+            (0.1804375, 0.0721750, 0.9503041),
+        )
+    )
+    relative = xyz / np.array((0.95047, 1.0, 1.08883))
+    x, y, z = np.where(
+        relative > (6 / 29) ** 3,
+        np.cbrt(relative),
+        relative / (3 * (6 / 29) ** 2) + 4 / 29,
+    ).transpose(2, 0, 1)
+    return np.stack(
+        (np.clip(116 * y - 16, 0, 100), 500 * (x - y), 200 * (y - z)), axis=-1
+    )
+
+
+def overlap(first, second):
+    total_first, total_second = first.sum(), second.sum()
+    if total_first <= 0 or total_second <= 0:
+        return None
+    return float(np.minimum(first / total_first, second / total_second).sum())
+
+
+def colour_agreement(first, second):
+    luminance = [
+        np.histogram(image[..., 0], LIGHTNESS_BINS)[0] for image in (first, second)
+    ]
+    chroma = [
+        np.histogram2d(
+            image[..., 1].ravel(), image[..., 2].ravel(), (CHROMA_BINS, CHROMA_BINS)
+        )[0]
+        for image in (first, second)
+    ]
+    return overlap(*luminance), overlap(*chroma)
+
+
+def window_agreement(first, second, step_xy):
+    nx, ny = step_xy
+    width, height = first.shape[1], first.shape[0]
+    total = np.zeros(2)
+    for y in range(0, height, ny):
+        for x in range(0, width, nx):
+            window = np.s_[y : y + ny, x : x + nx]
+            target, actual = first[window], second[window]
+            total += (
+                target.shape[0]
+                * target.shape[1]
+                * np.array(colour_agreement(target, actual))
+            )
+    return (total / (width * height)).tolist()
+
+
+def wavelength_power(lightness, pixel_m, wavelength_bounds):
+    if np.ptp(lightness) < 1e-9:
+        return np.zeros(max(0, len(wavelength_bounds) - 1))
+    height, width = lightness.shape
+    taper = np.hanning(height)[:, None] * np.hanning(width)[None, :]
+    centred = (lightness - np.sum(lightness * taper) / taper.sum()) * taper
+    power = np.abs(np.fft.fft2(centred)) ** 2
+    x = np.fft.fftfreq(width, d=pixel_m[0])
+    y = np.fft.fftfreq(height, d=pixel_m[1])
+    frequency = np.hypot(x[None, :], y[:, None])
+    return np.array(
+        [
+            power[(frequency > 1 / high) & (frequency <= 1 / low)].sum()
+            for low, high in pairwise(wavelength_bounds)
+        ]
+    )
+
+
+def compare_images(reference, render, span_m, source_resolution_m):
+    if reference.width * render.height != render.width * reference.height:
+        raise ValueError(
+            "registered render and reference must have the same aspect ratio"
+        )
+    span = np.asarray(span_m)
+    pixel_m = max(
+        float(source_resolution_m), max(span / reference.size), max(span / render.size)
+    )
+    shape = tuple((span / pixel_m).astype(int))
+    if min(shape) < 8:
+        raise ValueError(
+            "the common grid needs at least eight samples in each direction"
+        )
+    step = span / shape
+    first, second = (lab_image(image, shape) for image in (reference, render))
+    wavelength_bounds = [
+        metres for metres in WAVELENGTH_M if 2 * max(step) <= metres <= min(span) / 2
+    ]
+    spectrum = overlap(
+        *(
+            wavelength_power(image[..., 0], step, wavelength_bounds)
+            for image in (first, second)
+        )
+    )
+    return {
+        "pixel_m": step.tolist(),
+        "lightness_mean": [float(image[..., 0].mean()) for image in (first, second)],
+        "lightness_stddev": [float(image[..., 0].std()) for image in (first, second)],
+        "global_lightness_chroma_overlap": colour_agreement(first, second),
+        "window_lightness_chroma_overlap": {
+            str(window): window_agreement(
+                first, second, np.maximum(1, np.rint(window / step).astype(int))
+            )
+            for window in SCALES_M
+        },
+        "wavelength_bounds_m": wavelength_bounds,
+        "spectrum_overlap": spectrum,
+    }
+
+
+def compare_renders(references, render_root, cache):
+    results = {}
+    for record in references:
+        name = record["view"]
+        data = pinned_snapshot(
+            {"url": record["image_url"], "sha256": record["sha256"]}, cache
+        )
+        with (
+            Image.open(io.BytesIO(data)) as reference,
+            Image.open(render_root / f"{name}.png") as render,
+        ):
+            if reference.size != tuple(record["size_px"]):
+                raise ValueError(f"{name}: reference image dimensions changed")
+            results[name] = compare_images(
+                reference, render, record["span_m"], record["source_resolution_m"]
+            )
+    return results
+
+
+def candidate_score(results):
+    agreement = []
+    for view in results.values():
+        spectral = view["spectrum_overlap"]
+        if spectral is None:
+            return None
+        target, actual = view["lightness_stddev"]
+        contrast = min(target, actual) / max(target, actual)
+        chroma = view["window_lightness_chroma_overlap"]["32.0"][1]
+        agreement.append((chroma, spectral, contrast))
+    return float(np.mean(agreement))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sites = {
+        name: site
+        for name, site in load_sites().items()
+        if site.get("aerial_references")
+    }
+    parser.add_argument("--site", required=True, choices=sites)
+    parser.add_argument("--renders", action="append", required=True, type=Path)
+    parser.add_argument("--cache", type=Path, default=ROOT / "build/aerial-references")
+    args = parser.parse_args()
+    references = sites[args.site]["aerial_references"]
+    candidates = []
+    for directory in dict.fromkeys(args.renders):
+        results = compare_renders(references, directory, args.cache)
+        candidates.append(
+            {
+                "renders": str(directory),
+                "score": candidate_score(results),
+                "views": results,
+            }
+        )
+    candidates.sort(
+        key=lambda item: item["score"] if item["score"] is not None else -1,
+        reverse=True,
+    )
+    print(json.dumps(candidates, indent=2))
+
+
+if __name__ == "__main__":
+    main()
