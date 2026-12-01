@@ -6,7 +6,10 @@ import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates
 
 from outshine.materials.aeolian_sand import (
+    BEACH_DETAIL,
+    BEACH_TREAD_DETAIL,
     SAND_BED_BLENDS,
+    SAND_BED_MATERIALS,
     SAND_DETAIL,
     SAND_EROSION_BLENDS,
     SAND_PARENT_BASES,
@@ -223,6 +226,8 @@ DETAIL_SCALES = {
     "sonoran footpath": (2.71, 26.3, 0.016),
     SAND_DETAIL: (1.41, 34.7, 0.012),
     TREAD_DETAIL: (1.41, 34.7, 0.016),
+    BEACH_DETAIL: (0.92, 38.3, 0.008),
+    BEACH_TREAD_DETAIL: (0.92, 38.3, 0.008),
     DRY_CLAY: (2.81, 31.3, 0.022),
 }
 DETAIL_TINTS = {
@@ -290,7 +295,8 @@ SURFACE_DETAIL = {
     "ground": "soil",
     CHANNEL_BANK: "soil",
     "sand": SAND_DETAIL,
-    **{worn: SAND_DETAIL for worn in SAND_WEAR_MATERIALS.values()},
+    SAND_WEAR_MATERIALS["sand"]: SAND_DETAIL,
+    **{SAND_WEAR_MATERIALS[p.sand]: p.detail for p in SAND_PROFILES.values()},
     NATIVE_ROAD: "soil",
     NATIVE_TREAD: "soil",
     EVAPORITE_GROUND: EVAPORITE_GROUND,
@@ -305,7 +311,11 @@ SURFACE_DETAIL = {
     MATTE_BED: BED_MATERIAL,
     DEAD_MATTE: DEAD_MATTE,
     **dict.fromkeys(SAND_BED_BLENDS, BED_MATERIAL),
-    **dict.fromkeys(SAND_BED_BLENDS.values(), SAND_DETAIL),
+    **{
+        SAND_BED_BLENDS[SAND_BED_MATERIALS[p.sand]]: p.detail
+        for p in SAND_PROFILES.values()
+        if p.wet is not None
+    },
     "submerged mixed bed": BED_MATERIAL,
     "submerged bedrock": "granodiorite",
     REEF_BED_MATERIAL: BED_MATERIAL,
@@ -387,11 +397,11 @@ SURFACE_DETAIL = {
     "savanna unpaved road": "compacted road",
     "patagonian unpaved road": "compacted road",
     "mojave unpaved road": "compacted road",
-    **{profile.sand: SAND_DETAIL for profile in SAND_PROFILES.values()},
+    **{profile.sand: profile.detail for profile in SAND_PROFILES.values()},
     **dict.fromkeys(SAND_EROSION_BLENDS.values(), TREAD_DETAIL),
-    **{profile.tread: TREAD_DETAIL for profile in SAND_PROFILES.values()},
+    **{profile.tread: profile.tread_detail for profile in SAND_PROFILES.values()},
     **{
-        profile.tread_margin: TREAD_DETAIL
+        profile.tread_margin: profile.tread_detail
         for profile in SAND_PROFILES.values()
         if profile.tread_transition_width
     },
@@ -614,6 +624,19 @@ def aeolian_sand(rng, fine, grain, tread):
     roughness = (0.88 if tread else 0.91) + 0.019 * grain + 0.014 * drift
     height = 0.0041 * relief + 0.00031 * fine + 0.00022 * grain
     return tint, roughness, height, macro
+
+
+def beach_sand(rng, fine, grain, tread):
+    sorted_grains = np.tanh(0.76 * noise(rng, 10.5) + 0.37 * noise(rng, 22))
+    shell = np.maximum(grain + 0.55 * sorted_grains - 1.25, 0)
+    mineral = np.maximum(-fine - 0.58 * sorted_grains - 1.40, 0)
+    tint = 0.98 + 0.058 * sorted_grains + 0.095 * shell - 0.084 * mineral
+    roughness = (0.86 if tread else 0.92) + 0.020 * grain - 0.023 * shell
+    height = 0.0011 * sorted_grains + 0.00031 * fine + 0.00022 * grain
+    if tread:
+        height *= 0.44
+    broad = np.tanh(0.71 * noise(rng, 26.7) + 0.41 * noise(rng, 61.2))
+    return tint, roughness, height, 0.52 + 0.15 * broad
 
 
 def birch_ground(rng, fine, grain, tread):
@@ -1079,6 +1102,7 @@ def ground_detail(name):
         CRUST_COVER,
         PENINSULA_SANDSTONE_DETAIL,
         QUARTZ_TREAD,
+        BEACH_DETAIL,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1088,7 +1112,7 @@ def ground_detail(name):
         "non-slip steel plate": 49,
         "limestone ashlar": 50,
     }
-    pattern = SAND_DETAIL if name == TREAD_DETAIL else name
+    pattern = {TREAD_DETAIL: SAND_DETAIL, BEACH_TREAD_DETAIL: BEACH_DETAIL}.get(name, name)
     seed = (
         infrastructure_seeds[pattern]
         if pattern in infrastructure_seeds
@@ -1434,6 +1458,10 @@ def ground_detail(name):
     elif name in (SAND_DETAIL, TREAD_DETAIL):
         tint, roughness, height, macro = aeolian_sand(
             rng, fine, grain, tread=name == TREAD_DETAIL
+        )
+    elif name in (BEACH_DETAIL, BEACH_TREAD_DETAIL):
+        tint, roughness, height, macro = beach_sand(
+            rng, fine, grain, tread=name == BEACH_TREAD_DETAIL
         )
     elif name == DRY_CLAY:
         tint, roughness, height, macro = bake_dry_clay(

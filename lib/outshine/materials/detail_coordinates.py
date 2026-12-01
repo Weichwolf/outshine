@@ -4,7 +4,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from outshine.materials.aeolian_sand import SAND_DETAIL, TREAD_DETAIL
+from outshine.materials.aeolian_sand import (
+    BEACH_DETAIL,
+    BEACH_TREAD_DETAIL,
+    SAND_DETAIL,
+    TREAD_DETAIL,
+)
 from outshine.materials.cypress_litter import CYPRESS_LITTER
 from outshine.materials.deadwood import BARK
 from outshine.materials.dry_clay import DRY_CLAY
@@ -95,6 +100,8 @@ VARIED_DETAILS = frozenset(
         "sonoran footpath",
         SAND_DETAIL,
         TREAD_DETAIL,
+        BEACH_DETAIL,
+        BEACH_TREAD_DETAIL,
         DRY_CLAY,
         BARK,
         *UNWARPED_DETAILS,

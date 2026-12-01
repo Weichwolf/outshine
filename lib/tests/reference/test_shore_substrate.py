@@ -22,6 +22,22 @@ def weights_at(appearance, xy):
 
 
 class ShoreSubstrateTest(unittest.TestCase):
+    def test_aerial_sand_mask_covers_distant_coast_and_respects_solved_routes(self):
+        water = WaterBody(box(-35, -30, 15, 0), 0, water_class="ocean")
+        grade = shore_grade((water,), box(-160, -140, 160, 140), box(6, -3, 11, 3))
+        profile = SAND_PROFILES["pale-mixed-beach"]
+        shore = mineral_shore(grade, {}, sand=profile, sand_area=box(-30, 0, 14, 8))
+        source = SimpleNamespace(
+            lon=55.827, lat=-4.37, metres=np.array([111000, 111132]), features=[]
+        )
+        eye = np.array([0, -97, 83])
+        self.assertIsNone(shore.appearance(source, eye, 2083))
+        aerial = shore.appearance(source, eye, 2083, view_reach_m=166)
+        self.assertGreater(weights_at(aerial, (-15, 0.1))[0], 220)
+        self.assertGreater(weights_at(aerial, (-15, 1.2))[0], 35)
+        self.assertEqual(weights_at(aerial, (-15, 4.0))[0], 0)
+        np.testing.assert_array_equal(weights_at(aerial, (8, 1)), [0, 0, 0])
+
     def test_wet_sand_varies_only_at_mapped_sandy_water_contacts(self):
         water = WaterBody(box(-35, -30, 15, 0), 0, water_class="pond")
         grade = shore_grade((water,), box(-90, -90, 90, 90), box(6, -3, 11, 3))

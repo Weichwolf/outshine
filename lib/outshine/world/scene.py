@@ -12,6 +12,7 @@ import shapely
 from outshine.architecture.buildings.facade import FacadeView
 from outshine.geometry.mesh_buffers import index_triangles
 from outshine.materials.aeolian_sand import (
+    BEACH_SAND_SURFACES,
     COASTAL_IRONSAND,
     ECOREGION_SAND,
     SAND_BED_BLENDS,
@@ -318,7 +319,7 @@ from outshine.water.rock_bed import (
     rocky_habitats,
 )
 from outshine.water.scene_detail import AquaticView
-from outshine.water.shore_substrate import mineral_shore
+from outshine.water.shore_substrate import SHORE_VIEW_M, mineral_shore
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 from outshine.water.water_bed import (
     nearshore_bed,
@@ -983,6 +984,11 @@ class SceneView:
         for name, verts, faces, response in rain_surfaces(
             self.surfaces(crown_sites=crown_sites), self.local, self.weather_state
         ):
+            if name in BEACH_SAND_SURFACES and len(faces):
+                verts, faces = index_triangles(np.asarray(verts, dtype="f4"), faces)
+                if faces.shape[1] == 3:
+                    valid = np.all(np.diff(np.sort(faces, axis=1), axis=1) > 0, axis=1)
+                    faces = faces[valid]
             yield SurfaceDraw(name, verts, faces, self.ground_blend(name, verts), response)
 
     def understory_draws(self):
@@ -1750,7 +1756,13 @@ class SceneView:
     def shore_appearance(self):
         if self.mineral_shore is None:
             return None
-        return self.mineral_shore.appearance(self.source, self.eye, self.canopy_seed)
+        height = max(
+            (self.eye[2] - body.level for body in self.local.support.shore.bodies), default=0
+        )
+        reach_m = float(np.clip(2 * height, SHORE_VIEW_M, 220))
+        return self.mineral_shore.appearance(
+            self.source, self.eye, self.canopy_seed, view_reach_m=reach_m,
+        )
 
     @property
     def source_coverage(self):
@@ -2309,7 +2321,11 @@ class SceneView:
         if name == DRY_CLAY:
             return self.dry_pan.sand_weights(vertices)
         if self.sand and self.sand.transition_m and name == self.sand.sand:
-            margin = sand_margin(self.sand_edge, vertices, self.sand.transition_m)
+            margin = sand_margin(
+                self.sand_edge, vertices, self.sand.transition_m,
+                source=self.source, seed=self.canopy_seed,
+                variation_m=self.sand.transition_variation_m,
+            )
             if self.sand.erosion is None or self.local.support.terrain_lattice is None:
                 return margin
             clay = exposed_clay_weights(

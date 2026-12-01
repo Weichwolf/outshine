@@ -63,19 +63,20 @@ class MineralShore:
         weight *= self.protection.weight(points, xy, distance)
         return weight.astype("f4")
 
-    def appearance(self, source, eye, seed):
-        view = shapely.box(*(eye[:2] - SHORE_VIEW_M), *(eye[:2] + SHORE_VIEW_M))
+    def appearance(self, source, eye, seed, *, view_reach_m=SHORE_VIEW_M):
+        texel_m = min(0.40, SHORE_TEXEL_M * view_reach_m / SHORE_VIEW_M)
+        view = shapely.box(*(eye[:2] - view_reach_m), *(eye[:2] + view_reach_m))
         contact = self.contact.intersection(view.buffer(MARGIN_REACH_M, quad_segs=2))
         if contact.is_empty:
             return None
         strip = contact.buffer(MARGIN_REACH_M, quad_segs=4).intersection(view)
         if strip.is_empty:
             return None
-        first, stop = np.asarray(strip.bounds).reshape(2, 2) / SHORE_TEXEL_M
+        first, stop = np.asarray(strip.bounds).reshape(2, 2) / texel_m
         first = np.floor(first).astype(int) - 1
         stop = np.ceil(stop).astype(int) + 1
         x, y = [
-            (np.arange(a, b) + 0.5) * SHORE_TEXEL_M
+            (np.arange(a, b) + 0.5) * texel_m
             for a, b in zip(first, stop, strict=True)
         ]
         xx, yy = np.meshgrid(x, y)
@@ -92,7 +93,7 @@ class MineralShore:
         chosen = rows[0]
         xy = shapely.get_coordinates(points[chosen])
         natural = self.protection.weight(points[chosen], xy, distance)
-        edge = SHORE_VIEW_M - np.abs(xy - eye[:2]).max(axis=1)
+        edge = view_reach_m - np.abs(xy - eye[:2]).max(axis=1)
         fade = smoothstep(np.clip(edge / 8, 0, 1)) * natural
         weights = (
             sand_shore_weights(source, xy, distance, seed)
@@ -103,8 +104,8 @@ class MineralShore:
         packed = np.rint(255 * fade[:, None] * np.column_stack(weights))
         pixels.reshape(-1, 4)[np.flatnonzero(mask)[chosen], :3] = packed
         pixels[..., 3] = 255
-        span = SHORE_TEXEL_M * (stop - first)
-        transform = (*(first * SHORE_TEXEL_M), *(1 / span))
+        span = texel_m * (stop - first)
+        transform = (*(first * texel_m), *(1 / span))
         if self.wet_sand is not None:
             return ShoreAppearance(
                 pixels, transform, self.wet_sand, frozenset((self.sand_material,))
