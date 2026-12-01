@@ -71,7 +71,7 @@ class RegionalOpenCoverTest(unittest.TestCase):
             ((_, _, meshes, placement),) = paramo.woodland_ferns(
                 cover, surfaces, np.zeros(2), 2083
             )
-        self.assertEqual(set(meshes), {loxense.RACHIS, loxense.STERILE})
+        self.assertEqual(set(meshes), {loxense.STOCK, loxense.RACHIS, loxense.STERILE})
         np.testing.assert_allclose(placement[:, 0], [-4, 2.5])
         np.testing.assert_allclose(
             placement[:, 2], placement[:, 0] * 0.12 - paramo.WOODLAND_FERN.burial_m
@@ -85,7 +85,7 @@ class RegionalOpenCoverTest(unittest.TestCase):
         detailed, _ = loxense.crown(3, True)
         coarse, _ = loxense.crown(3, False)
         np.testing.assert_allclose(
-            detailed[loxense.RACHIS][0][:36], coarse[loxense.RACHIS][0][:36]
+            detailed[loxense.STOCK][0], coarse[loxense.STOCK][0]
         )
         self.assertGreater(
             len(detailed[loxense.STERILE][1]), len(coarse[loxense.STERILE][1])

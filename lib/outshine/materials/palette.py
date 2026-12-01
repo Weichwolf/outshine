@@ -259,6 +259,7 @@ SURFACES = {
     "kiokio rachis": ((0.234, 0.099, 0.081), 0.79),
     "kiokio sterile pinnae": ((0.082, 0.222, 0.038), 0.59),
     "kiokio fertile pinnae": ((0.124, 0.189, 0.045), 0.72),
+    loxense.STOCK: ((0.071, 0.039, 0.022), 0.95),
     loxense.RACHIS: ((0.173, 0.063, 0.029), 0.84),
     loxense.STERILE: ((0.054, 0.167, 0.031), 0.66),
     loxense.FERTILE: ((0.094, 0.161, 0.041), 0.74),

@@ -11,6 +11,7 @@ from outshine.vegetation.curve_frame import arc_frame
 from outshine.world.mesh import Meshes
 
 TAXON_ID = "outshine:taxon:wcvp:3176058"
+STOCK = "Blechnum loxense scaly stock"
 RACHIS = "Blechnum loxense rachis"
 STERILE = "Blechnum loxense sterile pinnae"
 FERTILE = "Blechnum loxense fertile pinnae"
@@ -63,14 +64,42 @@ def pinnae(length, bend, first, pairs, fertile, detailed, rng):
     return points.reshape(-1, 3), faces.reshape(-1, 3)
 
 
+def rootstock(meshes, height, variant, detailed):
+    stock = axis_mesh(height, 0.08, 0.025, 0.018, 5, 9)
+    stem = Rotation.from_euler("X", np.pi / 2).apply(stock["vertices"])
+    theta = np.arctan2(stem[:, 1], stem[:, 0])
+    ripple = 1 + 0.13 * np.sin(3 * theta + 45 * stem[:, 2] + variant)
+    stem[:, :2] *= ripple[:, None]
+    meshes.add(STOCK, stem, stock["faces"])
+    rng = np.random.default_rng(0xC318 + variant)
+    for i in range(24 if detailed else 10):
+        length = rng.uniform(0.014, 0.030)
+        blade = Blade(
+            length=length,
+            width=rng.uniform(0.003, 0.006),
+            widest=0.39,
+            lobes=0,
+            base_fill=0.32,
+            bend=-0.31,
+            fold=-0.52,
+            petiole=0,
+        ).mesh(3 if detailed else 2)
+        heading = 2.39996 * i + rng.uniform(-0.22, 0.22)
+        lean = rng.uniform(-1.34, -0.72)
+        z = rng.uniform(0.022, height)
+        outward = np.array([-np.sin(heading), np.cos(heading), 0])
+        radius = 0.024 - 0.006 * z / height
+        offset = outward * radius + [0, 0, z]
+        rotate = Rotation.from_euler("ZX", (heading, lean))
+        meshes.add(RACHIS, rotate.apply(blade["vertices"]) + offset, blade["faces"])
+
+
 @cache
 def crown(variant, detailed):
     rng = np.random.default_rng(0xB1E5 + variant)
     meshes = Meshes()
     crown_height = 0.065 + 0.022 * variant
-    stock = axis_mesh(crown_height, 0.08, 0.025, 0.016, 4, 7)
-    stem = Rotation.from_euler("X", np.pi / 2).apply(stock["vertices"])
-    meshes.add(RACHIS, stem, stock["faces"])
+    rootstock(meshes, crown_height, variant, detailed)
     for frond in range(6 + variant):
         fertile = frond in (1, 4) and variant != 0
         length = rng.uniform(0.33, 0.47) + 0.013 * variant
