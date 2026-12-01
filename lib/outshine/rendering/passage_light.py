@@ -7,7 +7,7 @@ from time import perf_counter
 import numpy as np
 import shapely
 
-from outshine.transport.viaducts import SLAB_DEPTH
+from outshine.architecture.transport.viaducts import SLAB_DEPTH
 
 PORTAL_MARGIN_M = 3.5
 PROBE_RANGE_M = 48.0

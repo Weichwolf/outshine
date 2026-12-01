@@ -3,7 +3,10 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.buildings.building_foundations import BuildingStamps, building_foundations
+from outshine.architecture.buildings.building_foundations import (
+    BuildingStamps,
+    building_foundations,
+)
 from outshine.world.mesh import assemble
 from outshine.world.scene import support_height
 

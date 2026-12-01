@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.buildings.facade import FacadeView, draw_facade
+from outshine.architecture.buildings.facade import FacadeView, draw_facade
 from outshine.terrain.wall_ground import WallGround
 from outshine.world.mesh import Meshes
 

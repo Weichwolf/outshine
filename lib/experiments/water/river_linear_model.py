@@ -1,7 +1,7 @@
 """The shared finite LP rows used by Python and native solver comparisons."""
 
 import numpy as np
-from outshine.transport.heights import _gradient_weights
+from outshine.architecture.transport.heights import _gradient_weights
 from scipy import sparse
 
 

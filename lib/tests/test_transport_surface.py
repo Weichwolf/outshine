@@ -5,10 +5,11 @@ import unittest
 import numpy as np
 from shapely.geometry import LineString, box
 
-from outshine import buildings, transport, vegetation
+from outshine import vegetation
+from outshine.architecture import buildings, transport
 from outshine.contracts import BuildingFootprint, HeightInterval, LocalFrame, Mesh, Reservation, SourceFeature, SourceInputs
 from outshine.pipeline import prepare
-from outshine.transport.surface import close_surface, _sorted_boundary
+from outshine.architecture.transport.surface import close_surface, _sorted_boundary
 
 
 def audit_closed(mesh):

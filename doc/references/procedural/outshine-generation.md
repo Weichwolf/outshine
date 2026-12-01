@@ -12,8 +12,7 @@ provide historical comparisons.
 
 | Area | Reference | Next research |
 |---|---|---|
-| [Transport #1964](https://github.com/Weichwolf/outshine/issues/1964) | [Canonical ports](../../../lib/outshine/transport/canonical_ports/), [height fitting](../../../lib/outshine/transport/port_heights/), [junction pads](../../../lib/outshine/transport/junction_pads.py), [fixtures](../../../lib/tests/fixtures/) | Generalised and clipped ways, grade-separated continuity, bounded recipe choice, bridge and tunnel transitions, connected terrain and building contacts |
-| [Buildings #1963](https://github.com/Weichwolf/outshine/issues/1963) | [Roof and facade recipes](../../../lib/outshine/buildings/), [interiors](../../../lib/outshine/buildings/interiors/) | Incomplete classes and heights, regional variation, difficult footprints, industrial types and reliable placement |
+| [OSM architecture #2210](https://github.com/Weichwolf/outshine/issues/2210) | [Transport networks](../../../lib/outshine/architecture/transport/), [building envelopes](../../../lib/outshine/architecture/buildings/), [construction types](../../../lib/outshine/architecture/data/construction-1.json), [fixtures](../../../lib/tests/fixtures/infrastructure/) | Grade-separated continuity, building access, difficult footprints, specialist facilities, coordinated ground and water contacts |
 | [Vegetation #1961](https://github.com/Weichwolf/outshine/issues/1961) | [Habitats and plant reference](../../../lib/outshine/vegetation/), [species recipes](../../../data/world/species/) | Site and season-dependent populations, ground contact, forest edges, understory and near/mid/far appearance |
 | [Ground #1980](https://github.com/Weichwolf/outshine/issues/1980) | [Material composition](../../../lib/outshine/materials/), [ground recipes](../../../data/world/ground-materials.json) | Terrain-relative material distribution, drainage, erosion and coherent surface variation |
 | [Water #1966](https://github.com/Weichwolf/outshine/issues/1966) | [Water profiles](../../../lib/outshine/water/) | Shorelines, crossings, plausible connected levels and constraints shared with transport and terrain |
@@ -22,6 +21,57 @@ Primary methods include [procedural roads and interactive street modelling](../t
 [procedural building modelling](../buildings/siggraph/2006-procedural-modeling-of-buildings.pdf),
 [plant ecosystems](../vegetation/siggraph/1998-plant-ecosystems.pdf), and
 [parameterised trees](../vegetation/siggraph/1995-creation-and-rendering-of-realistic-trees.pdf).
+
+## Construction classification
+
+[`outshine.architecture`](../../../lib/outshine/architecture/) owns the built
+environment. `transport` fits networks and crossings. `buildings` fits
+envelopes, foundations and building access. A station or covered bridge can use
+both. Share construction types, physical materials and the contracts for ports,
+support surfaces and swept clearances across the two packages. Terrain and
+water supply base levels and take back the fitted contacts. Vegetation uses
+the resulting surfaces and reserved volumes.
+
+[Mounted indoor routes](../../../lib/outshine/architecture/mounted_indoor_routes.py)
+show the shared boundary. They fit a building entrance to a usable outdoor
+walking surface, check road and rail clearance and return the resulting apron
+and passage geometry to the scene assembler.
+
+Use stable Outshine identifiers for construction systems and their elements.
+Keep use, construction system, element and construction phase independent. A
+pedestrian route can cross the same masonry arch that supports a road, and
+repair work can replace a single element without changing the arch type.
+
+Use [ISO 12006-2](https://www.iso.org/standard/61753.html) for the classification
+framework, [Uniclass](https://uniclass.thenbs.com/Download) for construction
+terminology and [IFC 4.3 bridge and part types](https://ifc43-docs.standards.buildingsmart.org/IFC/RELEASE/IFC4x3/HTML/lexical/IfcBridgePartTypeEnum.htm)
+for exchange names. Apply the [design profiles](../transport/README.md#design-references)
+separately when inferring missing dimensions.
+
+The [versioned catalog](../../../lib/outshine/architecture/data/construction-1.json)
+separates physical materials from renderer surface names. The current recipes
+cover reinforced-concrete slab decks, steel trusses, masonry vaults and
+mineral-rendered façades. These are the types that the geometry recipes already
+build. A type describes the fit selected by the generator. A finish describes
+an element, and the carried route or building use stays in the original plan.
+The generic rendered façade defines a finish even when the wall structure is unknown.
+
+Select each element's finish in this order:
+
+1. Use an observed finish when evidence applies to that element. A mapped
+   façade colour still controls the tint of the emitted finish.
+2. Match both region and construction or replacement year, then region alone,
+   then year alone. A dated variant requires a known year. Add variants only
+   with a relevant reference and apply them to the documented scope.
+3. Use the type's global default. Modern slab and truss systems use concrete
+   and steel respectively. A masonry arch retains masonry defaults.
+
+The [Glade Arch fixture](../../../lib/tests/fixtures/infrastructure/central-park-glade-arch.json)
+records sandstone portals and a brick vault from site evidence. The documented
+1981 cast-stone baluster replacements apply to identified components. A vintage
+or regional rule needs broader evidence before it can apply to other works.
+Use numerical geometry checks and opened views to accept additional recipes.
+[Restoration record](https://www.echonyc.com/~parks/books/bridges21.html)
 
 ## Surface and vegetation layers
 

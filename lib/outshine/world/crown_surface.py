@@ -7,7 +7,7 @@ import numpy as np
 from scipy.optimize import linprog
 from scipy.sparse import coo_matrix, vstack
 
-from outshine.transport.crown_constraints import CrownConstraints
+from outshine.architecture.transport.crown_constraints import CrownConstraints
 
 HEIGHT_TOLERANCE = 1e-8
 GRADE_TOLERANCE = 1e-8

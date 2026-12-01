@@ -13,7 +13,13 @@
     "4263248972": {
       "span_m": 8.9916,
       "length_m": 15.4178,
-      "crown_m": 3.048
+      "crown_m": 3.048,
+      "region": "US-NY",
+      "finishes": {
+        "spandrel": "masonry_sandstone",
+        "arch_ring": "masonry_sandstone",
+        "intrados": "brick_lining"
+      }
     }
   }
 }

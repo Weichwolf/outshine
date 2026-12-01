@@ -7,8 +7,9 @@ from shapely.geometry import Point, box
 
 from outshine import (
     BuildingFootprint, FootprintAdjustment, HeightInterval, Hint, LocalFrame,
-    Mesh, Reservation, SourceFeature, SourceInputs, buildings, prepare, transport, vegetation,
+    Mesh, Reservation, SourceFeature, SourceInputs, prepare, vegetation,
 )
+from outshine.architecture import buildings, transport
 from outshine.geometry import conform_triangles
 from outshine.pipeline import adjusted_footprints
 

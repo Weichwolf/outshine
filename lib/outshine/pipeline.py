@@ -3,7 +3,8 @@
 from dataclasses import dataclass
 from typing import Callable
 
-from . import buildings, transport, vegetation
+from . import vegetation
+from .architecture import buildings, transport
 from .contracts import BuildingFootprint, FootprintAdjustment, SourceInputs
 
 

@@ -5,33 +5,42 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.transport.elevated_rail import (
+from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
     ElevatedRailDeck,
 )
-from outshine.transport.rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
-from outshine.transport.rail_ballast import SPACING_M
-from outshine.transport.rail_deck_crossing import _fit_formation, fit_deck_crossing
-from outshine.transport.rail_deck_routes import bridge_track_layout
-from outshine.transport.rail_hardware import RailRecipe
-from outshine.transport.rail_routes import (
+from outshine.architecture.transport.rail_approaches import (
+    MAXIMUM_GRADE_CHANGE,
+    MAXIMUM_RAIL_GRADE,
+)
+from outshine.architecture.transport.rail_ballast import SPACING_M
+from outshine.architecture.transport.rail_deck_crossing import (
+    _fit_formation,
+    fit_deck_crossing,
+)
+from outshine.architecture.transport.rail_deck_routes import bridge_track_layout
+from outshine.architecture.transport.rail_hardware import RailRecipe
+from outshine.architecture.transport.rail_routes import (
     ground_rail_extensions,
     surface_rail_courses,
     surface_rail_lines,
 )
-from outshine.transport.rail_switch_hardware import plan_switch_hardware
-from outshine.transport.rail_turnouts import (
+from outshine.architecture.transport.rail_switch_hardware import plan_switch_hardware
+from outshine.architecture.transport.rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
     RailDiamond,
     TrackLayout,
     track_layout,
 )
-from outshine.transport.route_graph import route_graph
-from outshine.transport.route_tiles import geography
-from outshine.transport.surface_rail import plan_surface_rail
-from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M, RAIL_HEAD_WIDTH_M
+from outshine.architecture.transport.route_graph import route_graph
+from outshine.architecture.transport.route_tiles import geography
+from outshine.architecture.transport.surface_rail import plan_surface_rail
+from outshine.architecture.transport.tram_rails import (
+    RAIL_HEAD_SPACING_M,
+    RAIL_HEAD_WIDTH_M,
+)
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 from shapely.affinity import rotate
 

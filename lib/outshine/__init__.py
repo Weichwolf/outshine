@@ -19,7 +19,7 @@ _EXPORTS = {
     "rendering.spotlights": ("Spotlight",),
     "weather.series": ("WeatherSeries",),
 }
-_MODULES = ("buildings", "geometry", "transport", "vegetation")
+_MODULES = ("architecture", "geometry", "vegetation")
 __all__ = [name for names in _EXPORTS.values() for name in names] + list(_MODULES)
 
 

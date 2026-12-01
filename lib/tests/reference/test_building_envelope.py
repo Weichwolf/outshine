@@ -2,13 +2,13 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.buildings.building_envelope import (
+from outshine.architecture.buildings.building_envelope import (
     BuildingVolume,
     building_neighbours,
     exposed_cap,
     exposed_wall,
 )
-from outshine.buildings.facade import FacadeView, draw_facade
+from outshine.architecture.buildings.facade import FacadeView, draw_facade
 from outshine.world.mesh import Meshes
 from shapely.geometry import box
 

@@ -28,8 +28,7 @@ class ReferenceImports(unittest.TestCase):
 class BlockGenerators:
     def find_spec(self, name, *args):
         blocked = ('shapely', 'outshine.contracts', 'outshine.pipeline',
-                   'outshine.buildings', 'outshine.geometry',
-                   'outshine.transport', 'outshine.vegetation')
+                   'outshine.architecture', 'outshine.geometry', 'outshine.vegetation')
         if name.startswith(blocked):
             raise AssertionError('rendering requested generator dependency: ' + name)
 sys.meta_path.insert(0, BlockGenerators())
@@ -41,14 +40,14 @@ assert all(callable(fn) for fn in (configure_camera, verify_camera, configure_da
     def test_consumed_exports_retain_their_original_objects(self):
         self.fresh("""
 import outshine as reference
-from outshine import LocalFrame, PreparedWorld, buildings, geometry, transport, vegetation
+from outshine import LocalFrame, PreparedWorld, architecture, geometry, vegetation
 from outshine.contracts import LocalFrame as contract
 from outshine.pipeline import PreparedWorld as world, prepare
 assert reference.LocalFrame is LocalFrame is contract
 assert reference.PreparedWorld is PreparedWorld is world
 assert reference.prepare is prepare
-for name, module in [('buildings', buildings), ('geometry', geometry),
-                     ('transport', transport), ('vegetation', vegetation)]:
+for name, module in [('architecture', architecture), ('geometry', geometry),
+                     ('vegetation', vegetation)]:
     assert getattr(reference, name) is module
 """)
 

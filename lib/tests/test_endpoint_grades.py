@@ -4,13 +4,13 @@ import json
 import unittest
 
 import numpy as np
-from outshine.transport import (
+from outshine.architecture.transport import (
     EndpointTransition,
     plan_endpoint_transition,
     sample_vertical_transition,
 )
-from outshine.transport.endpoint_grades import fit_section_heights
-from outshine.transport.passage_pavement import section_grade_bounds
+from outshine.architecture.transport.endpoint_grades import fit_section_heights
+from outshine.architecture.transport.passage_pavement import section_grade_bounds
 
 
 class EndpointGradeChecks(unittest.TestCase):

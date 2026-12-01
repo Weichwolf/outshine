@@ -4,34 +4,45 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.contracts import Mesh
-from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
-from outshine.transport.bridge_approaches import (
+from outshine.architecture.transport.bridge_approaches import (
     BridgeApproach,
     GroundRoadArm,
     MappedBridgeRamp,
 )
-from outshine.transport.bridge_junctions import patch_mesh
-from outshine.transport.bridge_truss import draw_double_deck_truss, draw_through_truss
-from outshine.transport.bridges import edge_guards
-from outshine.transport.deck_grades import deck_grade_control, fit_deck_grade
-from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
-from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
-from outshine.transport.rail_parameters import BALLAST_DEPTH
-from outshine.transport.road_bridges import _lower_routes
-from outshine.transport.route_graph import RouteNode
-from outshine.transport.route_portals import RoutePortal
-from outshine.transport.stacked_bridge_feeders import (
+from outshine.architecture.transport.bridge_junctions import patch_mesh
+from outshine.architecture.transport.bridge_truss import (
+    draw_double_deck_truss,
+    draw_through_truss,
+)
+from outshine.architecture.transport.bridges import edge_guards
+from outshine.architecture.transport.deck_grades import (
+    deck_grade_control,
+    fit_deck_grade,
+)
+from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
+from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
+from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH
+from outshine.architecture.transport.road_bridges import _lower_routes
+from outshine.architecture.transport.route_graph import RouteNode
+from outshine.architecture.transport.route_portals import RoutePortal
+from outshine.architecture.transport.stacked_bridge_feeders import (
     BridgeFeeder,
     _feeders_clear,
     fit_feeders_over_rails,
 )
-from outshine.transport.surface import close_surface
-from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
-from outshine.transport.viaduct_rail_landings import plan_viaduct_rail_landings
-from outshine.transport.viaduct_road_landings import fit_viaduct_road_landings
-from outshine.transport.viaduct_tracks import ViaductTrack, draw_viaduct_tracks
-from outshine.transport.viaducts import (
+from outshine.architecture.transport.surface import close_surface
+from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
+from outshine.architecture.transport.viaduct_rail_landings import (
+    plan_viaduct_rail_landings,
+)
+from outshine.architecture.transport.viaduct_road_landings import (
+    fit_viaduct_road_landings,
+)
+from outshine.architecture.transport.viaduct_tracks import (
+    ViaductTrack,
+    draw_viaduct_tracks,
+)
+from outshine.architecture.transport.viaducts import (
     LOWER_CLEARANCE,
     SLAB_DEPTH,
     VEHICLE_CLEARANCE_M,
@@ -43,6 +54,8 @@ from outshine.transport.viaducts import (
     local_viaducts,
     viaduct_columns,
 )
+from outshine.contracts import Mesh
+from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
 from outshine.world.mesh import Meshes, assemble, terrain_grid
 from outshine.world.road_terrain import metres_at
 from outshine.world.scene import support_height

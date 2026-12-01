@@ -6,8 +6,8 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from outshine.buildings.modelling import Asset, Branch, Face, Frame, Material, Part, Shape, Texture
-from outshine.buildings.modelling.selectors import tagged
+from outshine.architecture.buildings.modelling import Asset, Branch, Face, Frame, Material, Part, Shape, Texture
+from outshine.architecture.buildings.modelling.selectors import tagged
 
 
 def volume(mesh):

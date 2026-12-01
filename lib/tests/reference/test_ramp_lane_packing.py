@@ -3,17 +3,17 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.transport.balanced_cantilever import BalancedCantilever
-from outshine.transport.bridge_approaches import (
+from outshine.architecture.transport.balanced_cantilever import BalancedCantilever
+from outshine.architecture.transport.bridge_approaches import (
     BridgeApproach,
     BridgeFeeder,
     GroundRoadArm,
     MappedLaneSection,
 )
-from outshine.transport.bridges import WaterCrossing
-from outshine.transport.ramp_lane_packing import pack_ramp_lanes
-from outshine.transport.water_span import WaterSpan
+from outshine.architecture.transport.bridges import WaterCrossing
+from outshine.architecture.transport.ramp_lane_packing import pack_ramp_lanes
+from outshine.architecture.transport.water_span import WaterSpan
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
 from shapely.geometry import LineString, box
