@@ -113,6 +113,27 @@ class RegionalCanopyTest(unittest.TestCase):
                     self.assertGreater(ratio, 0.73)
                     self.assertLess(ratio, 1.35)
 
+    def test_scots_pine_bark_transition_is_relative_to_each_bole(self):
+        for form, length in enumerate(sylvestris.HEIGHTS_M):
+            with self.subTest(form=form):
+                local = geometry(
+                    sylvestris.pine_plan(form), DISTANT_LEAF_STEP, has_stem=True,
+                    species=sylvestris.SPECIES,
+                )
+                [(_, regional, _)] = crown_batches([
+                    ((sylvestris.SPECIES, form), np.array([[0, 0, 0, 0, 1]])),
+                ])
+                for meshes in (local, regional):
+                    vertices, _ = meshes[sylvestris.BARK]
+                    weights = meshes.surface_blends[sylvestris.BARK]
+                    self.assertEqual(len(weights), len(vertices))
+                    self.assertEqual(weights.min(), 0)
+                    self.assertEqual(weights.max(), 1)
+                    moved = np.asarray(vertices) * 1.7 + [23, -11, 610]
+                    np.testing.assert_allclose(sylvestris.bark_transition(
+                        moved, length, base_z=610, scale=1.7,
+                    ), weights, atol=1e-6)
+
     def test_coihue_regional_crowns_keep_projected_evergreen_cover(self):
         for form in range(len(nitida.HEIGHTS_M)):
             with self.subTest(form=form):

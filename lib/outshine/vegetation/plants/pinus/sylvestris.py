@@ -1,5 +1,7 @@
 """Whorled young and open-crowned mature Scots pine."""
 
+import numpy as np
+
 from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import (
     AxisLevel,
@@ -9,15 +11,34 @@ from outshine.vegetation import (
     PlantPlan,
 )
 
+from ._sylvestris_materials import lower_bark, upper_bark
+
 TAXON_ID = "outshine:taxon:wcvp:380126"
 SPECIES = "Scots pine"
 HEIGHTS_M = (5.6, 17.0)
 SPRAY_WIDTH_M = 0.23
+BARK = f"{SPECIES} bark"
+UPPER_BARK = f"{SPECIES} upper bark"
 
 MATERIALS = {
-    "Scots pine bark": PlantMaterial((0.144, 0.075, 0.041), 0.9, detail="spruce bark"),
+    BARK: PlantMaterial(
+        (0.128, 0.095, 0.076), 0.90,
+        detail=BARK, detail_scale=(1.22, 11.7, 0.046),
+        bake_detail=lower_bark, detail_seed=42071, blend_to=UPPER_BARK,
+    ),
+    UPPER_BARK: PlantMaterial(
+        (0.207, 0.105, 0.058), 0.84,
+        detail=UPPER_BARK, detail_scale=(0.57, 7.6, 0.011),
+        bake_detail=upper_bark, detail_seed=17437,
+    ),
     "Scots pine foliage": PlantMaterial((0.06, 0.126, 0.073), 0.64, transmission=0.16),
 }
+
+
+def bark_transition(vertices, length, *, base_z=0.0, scale=1.0):
+    fraction = (np.asarray(vertices)[:, 2] - base_z) / (length * scale)
+    onset = 0.20 if length < 9.0 else 0.32
+    return np.clip((fraction - onset) / 0.36, 0, 1).astype("f4")
 
 
 def pine_plan(form):

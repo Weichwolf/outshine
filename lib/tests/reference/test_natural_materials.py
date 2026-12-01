@@ -101,6 +101,7 @@ from outshine.terrain.volcanic import (
 from outshine.vegetation import bryophytes, default_cover
 from outshine.vegetation.atlas import CoastalBoulder
 from outshine.vegetation.plants.nothofagus import nitida
+from outshine.vegetation.plants.pinus import sylvestris
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.shore_grade import ShoreGrade, ShoreProtection
 from outshine.world.dry_pan import DryPan
@@ -151,6 +152,22 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_scots_pine_lower_bark_has_deeper_axial_fissures(self):
+        def relief(material):
+            self.assertIn(material, VARIED_DETAILS)
+            self.assertEqual(SURFACE_DETAIL[material], material)
+            return (ground_detail(material)[..., 2] - 0.5) * detail_scale(material)[2]
+
+        base = relief(sylvestris.BARK)
+        upper = relief(sylvestris.UPPER_BARK)
+        span = np.ptp(np.quantile(base, (0.05, 0.95)))
+        self.assertGreater(span, 0.011)
+        self.assertLess(span, 0.021)
+        self.assertLess(np.ptp(np.quantile(upper, (0.05, 0.95))), 0.005)
+        across = (base - np.roll(base, 4, axis=1)).std()
+        along = (base - np.roll(base, 4, axis=0)).std()
+        self.assertGreater(across, 1.38 * along)
+
     def test_bole_moss_seats_its_rims_and_preserves_clearance(self):
         azimuth = -np.arange(48) * (2 * np.pi / 48)
         circle = 0.30 * np.column_stack((np.cos(azimuth), np.sin(azimuth)))

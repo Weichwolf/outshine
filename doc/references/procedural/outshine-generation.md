@@ -279,6 +279,9 @@ same candidate positions and native range checks for nearby trunks and
 regional crowns. Retain explicit broadleaved and mixed composition where mapped.
 The Scots pine recipe uses paired needles and a more open mature crown
 above a longer clear stem. Preserve crown openings in the coarse stand.
+The bark transitions from deep basal fissures and weathered plates to
+thinner, warmer upper flakes. Compute the blend from each bole's own height
+and carry it through rooted, instanced and regional meshes for both renderers.
 [Scots pine morphology](https://forest.jrc.ec.europa.eu/en/european-atlas/qr-trees/scots-pine/)
 · [Oulanka forest types](https://julkaisut.metsa.fi/wp-content/uploads/sites/2/2021/06/land-of-nps-by-photos.pdf)
 
