@@ -85,6 +85,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_BLENDS,
 )
 from outshine.vegetation.bryophytes import MOSS_MAT
+from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.plants.blechnum import loxense
 from outshine.vegetation.plants.cinnagrostis import intermedia
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
@@ -132,6 +133,7 @@ SURFACES = {
     reticulata.FOLIAGE: ((0.064, 0.141, 0.044), 0.81),
     "beech bark": ((0.158, 0.150, 0.131), 0.84),
     "borneo broadleaf bark": ((0.246, 0.233, 0.203), 0.81),
+    GUINEAN_BARK: ((0.263, 0.203, 0.145), 0.89),
     "eucalypt fibrous bark": ((0.169, 0.112, 0.077), 0.93),
     "eucalypt pale bark": ((0.435, 0.419, 0.377), 0.83),
     "woollybutt leaves": ((0.102, 0.198, 0.058), 0.72),
