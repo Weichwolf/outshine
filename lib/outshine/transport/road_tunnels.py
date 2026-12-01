@@ -410,6 +410,7 @@ def prepare_tunnel(
     approach_width=None,
     approach_width_limits=None,
     buried_end=False,
+    require_midpoint_cover=True,
 ):
     bore_start, bore_end = bore_stations
     width_profile = None
@@ -467,10 +468,11 @@ def prepare_tunnel(
     if not domain.covers(footprint) or footprint.intersects(occupied):
         return None
     must_cover = shapely.intersects(cells, protected)
-    middle = (bore_start + bore_end) / 2
-    cover_start = max(bore_start, middle - width)
-    cover_end = min(bore_end, middle + width)
-    must_cover |= (station[1:] > cover_start) & (station[:-1] < cover_end)
+    if require_midpoint_cover or not buried_end:
+        middle = (bore_start + bore_end) / 2
+        cover_start = max(bore_start, middle - width)
+        cover_end = min(bore_end, middle + width)
+        must_cover |= (station[1:] > cover_start) & (station[:-1] < cover_end)
     if buried_end:
         must_cover |= station[1:] > line.length - 2 * width
     indices = np.flatnonzero(must_cover)

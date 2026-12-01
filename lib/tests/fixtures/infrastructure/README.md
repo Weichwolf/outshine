@@ -299,9 +299,13 @@ different tunnel directly from the main span. The approach ends at the
 mapped transitions to layer 4 and tunnel ways. The two decks share a
 100 m eased grade transition near the Ma Wan seam and descend toward
 Lantau at up to 1.07%. The lower slab target is 52 m in the fixture datum.
-At both railway mouths the running bed is about 3 m above the terrain.
-The operating-road crossing constrains further lowering. Accept the tunnel
-connection after fitting the clearance and cover of the crossing together.
+At both mapped railway transitions the running bed is about 3 m above the
+terrain. Run the two tracks on the mapped axes through open approaches.
+The generated portals occur where the rising ground can cover the full bore,
+about 80 m and 89 m from the bridge. Both transitions retain the gauge and
+meet the deck grade. The modeled operating-road clearance below the deck
+remains 5.71 m. The motorway and operating-road continuations still need
+their own connections beyond the concrete approach.
 [Lower road outside the approach](https://www.openstreetmap.org/way/226854604/history/24) ·
 [Lower road over the approach](https://www.openstreetmap.org/way/1466757759/history/5)
 
