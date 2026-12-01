@@ -453,6 +453,10 @@ as an initial threshold. Share edge samples across adjacent patches and test
 the transition in walking and vehicle motion. Carry the evidence and cost
 measurements into the [native terrain package](https://github.com/Weichwolf/outshine/issues/1957).
 
+For a pinned Python walk, keep the local relief window and subdivision
+parameters at the origin camera. The eye follows the solved path over that
+support while both renderers and the attachment queries use the same relief.
+
 The Python sand and woodland relief recipes use bounded height fields and
 aligned nested grids. Slope changes the contribution of shallow runoff
 depressions. Select the denser grids from the estimated projected error of

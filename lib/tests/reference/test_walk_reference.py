@@ -104,6 +104,9 @@ class WalkReferenceTest(unittest.TestCase):
         self.assertEqual(
             [row["offset_east_north_m"] for row in frames], [[2.5, 0], [4, 0]]
         )
+        self.assertTrue(
+            all(row["terrain_relief_origin_east_north_m"] == [1, 0] for row in frames)
+        )
         self.assertEqual(reversed_frames[0]["id"], "View-WalkStart")
         self.assertEqual(reversed_frames[0]["offset_east_north_m"], [4, 0])
         self.assertEqual(reversed_frames[-1]["offset_east_north_m"], [1, 0])
@@ -125,6 +128,9 @@ class WalkReferenceTest(unittest.TestCase):
         self.assertEqual([row["id"] for row in frames], ["View-Walk0002", "View-Walk0005"])
         np.testing.assert_allclose(
             [row["offset_east_north_m"] for row in frames], [[2.2, 0], [4, 0]]
+        )
+        self.assertTrue(
+            all(row["terrain_relief_origin_east_north_m"] == [1, 0] for row in frames)
         )
         self.assertTrue(all(row["heading_deg"] == 90 for row in frames))
 
