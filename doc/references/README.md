@@ -564,6 +564,17 @@ Code, surface assets and training datasets follow separate decisions.
   [Smithsonian coconut morphology](https://naturalhistory2.si.edu/botany/hawaiianflora/speciesdescr.cfm?genus=Cocos&species=nucifera) ·
   [Flora of Australia shrub morphology](https://profiles.ala.org.au/opus/foa/profile/Scaevola%20taccada)
 
+- **Pale beach sand at Anse Source d’Argent**. Use the 2017 aerials to
+  distinguish the fine pale beach, its darker wet margin and mixed sand
+  at the backshore. Match the exposed sediment to the OpenFreeMap beach
+  feature and derive wetness from the solved water contact. The photographs
+  support the relative colour and placement of the material bands. The
+  regional inventory describes reef-derived carbonate grains. Local mineral
+  fractions are undetermined.
+  [Seychelles coastal habitats](https://environment.gov.sc/seychelles-clearing-house-mechanism/ecosystems/) ·
+  [Northern headland aerial](https://commons.wikimedia.org/wiki/File:Beach_Anse_Source_d%27Argent_aerial_La_Digue_Seychelles_%2839616965691%29.jpg) ·
+  [Sand pocket aerial](https://commons.wikimedia.org/wiki/File:Anse_Source_d%27Argent_beach_aerial_La_Digue%2C_Seychellen_%2839587432402%29.jpg)
+
 - **Allen Coral Atlas Partnership and Arizona State University, shallow
   reef habitat maps**. The benthic classes constrain sand, rubble, rock,
   coral/algae and seagrass cover in the La Digue lagoon. The geomorphic

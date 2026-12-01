@@ -8,6 +8,10 @@ import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.aeolian_sand import (
+    BEACH_DETAIL,
+    BEACH_TREAD_DETAIL,
+    SAND_BED_BLENDS,
+    SAND_BED_MATERIALS,
     SAND_DETAIL,
     SAND_PROFILES,
     SAND_TRAIL_SHOULDER_M,
@@ -101,7 +105,11 @@ from outshine.water.optics import BED_MATERIAL
 from outshine.water.shore_grade import ShoreGrade, ShoreProtection
 from outshine.world.dry_pan import DryPan
 from outshine.world.geometry_products import LocalGeometry
-from outshine.world.sand_deposits import SandVegetationMargin, regional_sand
+from outshine.world.sand_deposits import (
+    SandVegetationMargin,
+    regional_sand,
+    sand_margin,
+)
 from outshine.world.scene import SceneView
 from scipy.ndimage import gaussian_filter, map_coordinates
 from shapely.geometry import LineString, box
@@ -903,6 +911,39 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertLess(
             ripple_slope(tread, TREAD_DETAIL),
             0.7 * ripple_slope(open_sand, SAND_DETAIL),
+        )
+
+    def test_beach_sand_uses_shared_grains_with_a_flatter_tread(self):
+        profile = SAND_PROFILES["pale-mixed-beach"]
+        submerged = SAND_BED_BLENDS[SAND_BED_MATERIALS[profile.sand]]
+        self.assertEqual(SURFACE_DETAIL[submerged], BEACH_DETAIL)
+        self.assertEqual(SURFACE_DETAIL[profile.sand], BEACH_DETAIL)
+        self.assertEqual(SURFACE_DETAIL[profile.tread], BEACH_TREAD_DETAIL)
+        sand, tread = (ground_detail(recipe) for recipe in (BEACH_DETAIL, BEACH_TREAD_DETAIL))
+        np.testing.assert_array_equal(sand[..., 0], tread[..., 0])
+        np.testing.assert_array_equal(sand[..., 3], tread[..., 3])
+        self.assertGreater(sand[..., 2].std(), 2 * tread[..., 2].std())
+        self.assertIn(BEACH_DETAIL, VARIED_DETAILS)
+        self.assertIn(BEACH_TREAD_DETAIL, VARIED_DETAILS)
+
+    def test_beach_margin_varies_along_the_edge_and_replays_at_recentered_origin(self):
+        source = SimpleNamespace(lon=55.827, lat=-4.37, metres=np.array([111000., 111132.]))
+        edge = LineString([(-40, 0), (40, 0)])
+        points = np.array([[-13, 0], [-13, 2.4], [17, 2.4], [17, 4.8]])
+        variation = {"seed": 2083, "variation_m": 1.85}
+        weights = sand_margin(edge, points, 4.8, source=source, **variation)
+        np.testing.assert_array_equal(weights[[0, 3]], [1, 0])
+        self.assertNotAlmostEqual(weights[1], weights[2])
+        delta = np.array([3., -8.])
+        shifted = SimpleNamespace(
+            lon=source.lon + delta[0] / source.metres[0],
+            lat=source.lat + delta[1] / source.metres[1],
+            metres=source.metres,
+        )
+        translated = shapely.transform(edge, lambda xy: xy - delta)
+        np.testing.assert_array_equal(
+            sand_margin(translated, points - delta, 4.8, source=shifted, **variation),
+            weights,
         )
 
     def test_clay_cracks_and_patina_vary_at_both_deadvlei_views(self):

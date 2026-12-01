@@ -102,6 +102,13 @@ water surface for the wave-washed material band and allow documented blocks
 to cross that surface. Retain the photograph registration uncertainty and
 the reconstruction status of hidden faces, the bed and the water level.
 
+Select a beach sediment recipe where the mapping and photographs establish
+the exposed material. Use placed grain and microrelief for loose and
+compacted sand. Grade into adjacent soil at the landward margin with a
+width that varies over the beach. Derive the wet sand band from the fitted
+water contact and reserve engineered surfaces. Keep the band visible in
+aerial comparisons by covering a larger area as the view rises.
+
 Use photo-constrained coastal growth bands to refine the coarse woodland
 edge when beach vegetation occupies narrow pockets between rock and sand.
 Trace shrub and palm rooting areas separately. Fit roots to dry solved

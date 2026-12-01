@@ -15,7 +15,7 @@ from PIL import Image
 from shapely import Point
 
 from outshine.geometry.normals import vertex_normals
-from outshine.materials.aeolian_sand import SAND_RUT_BASES
+from outshine.materials.aeolian_sand import BEACH_SAND_SURFACES, SAND_RUT_BASES
 from outshine.materials.channel_bank import (
     CHANNEL_BANK,
     SOIL_WET_ALBEDO_FACTOR,
@@ -1010,7 +1010,7 @@ def upload(
         attribute.data.foreach_set("value", fall[used] if array_mesh else fall)
     if smooth:
         mesh.polygons.foreach_set("use_smooth", np.ones(len(mesh.polygons), dtype=bool))
-    mesh.update()
+    mesh.update(calc_edges=name in BEACH_SAND_SURFACES)
     if smooth and name in SANDSTONE_BLENDS and len(faces):
         if not array_mesh:
             coordinates, topology = np.asarray(vertices, "f4"), np.asarray(faces, "i4")
@@ -1311,6 +1311,7 @@ def render(world, place, config, args):
             or name in NATIVE_SOIL_ROADS
             or name in VOLCANIC_TRACK_BLENDS
             or name in SAND_RUT_BASES
+            or name in BEACH_SAND_SURFACES
             or name in SANDSTONE_BLENDS
             or name.endswith(" rock")
             or name.startswith("giant kelp "),

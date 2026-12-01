@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image
 
 from outshine.geometry.normals import vertex_normals
-from outshine.materials.aeolian_sand import SAND_RUT_BASES
+from outshine.materials.aeolian_sand import BEACH_SAND_SURFACES, SAND_RUT_BASES
 from outshine.materials.channel_bank import (
     CHANNEL_BANK,
     SOIL_WET_ALBEDO_FACTOR,
@@ -653,6 +653,7 @@ def upload(
         or name in NATIVE_SOIL_ROADS
         or name in VOLCANIC_TRACK_BLENDS
         or name in SAND_RUT_BASES
+        or name in BEACH_SAND_SURFACES
         or name in SANDSTONE_BLENDS
         or name.endswith((" bark", " crown", " rock"))
         or name.startswith("giant kelp ")

@@ -33,5 +33,17 @@
       "https://www.nationalparks.nsw.gov.au/get-inspired/stories/mungo-national-park-the-land-frozen-in-time",
       "https://commons.wikimedia.org/wiki/File:MungoNationalParkWallsOfChina.jpg"
     ]
+  },
+  {
+    "profile": "pale-mixed-beach",
+    "tiles": [[14, 10732, 8390], [14, 10732, 8391]],
+    "landcover_ids": [1276522602],
+    "provenance": [
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/10732/8390.pbf",
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/10732/8391.pbf",
+      "https://environment.gov.sc/seychelles-clearing-house-mechanism/ecosystems/",
+      "https://commons.wikimedia.org/wiki/File:Beach_Anse_Source_d%27Argent_aerial_La_Digue_Seychelles_%2839616965691%29.jpg",
+      "https://commons.wikimedia.org/wiki/File:Anse_Source_d%27Argent_beach_aerial_La_Digue%2C_Seychellen_%2839587432402%29.jpg"
+    ]
   }
 ]

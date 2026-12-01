@@ -15,6 +15,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.stand_habitat import polygon_components
+from outshine.water.shore_grade import smoothstep
 
 from .regional import tile_rect
 from .sources import LocalScene
@@ -102,13 +103,20 @@ def partition_substrate(name, vertices, faces, footprint, material, inner_edge=N
         )
 
 
-def sand_margin(edge, vertices, width):
+def sand_margin(edge, vertices, width, *, source=None, seed=0, variation_m=0.0):
     points = np.asarray(vertices)[:, :2]
     if not len(points):
         return None
     window = shapely.box(*np.r_[points.min(axis=0) - width, points.max(axis=0) + width])
     nearby = edge.intersection(window)
-    return None if nearby.is_empty else margin_weights(nearby, points, width)
+    if nearby.is_empty:
+        return None
+    if not variation_m:
+        return margin_weights(nearby, points, width)
+    distance = shapely.distance(shapely.points(points), nearby)
+    modulation = patch_density(source, points, seed, scale=2.4)
+    reach = width - variation_m * modulation
+    return (1 - smoothstep(np.clip(distance / reach, 0, 1))).astype("f4")
 
 
 @dataclass(frozen=True)

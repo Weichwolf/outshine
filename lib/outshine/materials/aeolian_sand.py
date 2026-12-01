@@ -6,6 +6,8 @@ import shapely
 
 SAND_DETAIL = "aeolian sand"
 TREAD_DETAIL = "aeolian sand tread"
+BEACH_DETAIL = "beach sand grains"
+BEACH_TREAD_DETAIL = "compacted beach sand grains"
 SAND_WHEEL_WEAR = "sand with flattened ripples"
 SAND_TRAIL_SHOULDER_M = 0.70
 WADI_VALLEY_SAND = "wadi valley sand"
@@ -37,6 +39,9 @@ class SandProfile:
     wet_roughness: float = 0.68
     tread_transition_m: float | None = None
     erosion: SandErosion | None = None
+    detail: str = SAND_DETAIL
+    tread_detail: str = TREAD_DETAIL
+    transition_variation_m: float = 0.0
 
     @property
     def parent_surfaces(self):
@@ -106,6 +111,17 @@ SAND_PROFILES = {
         wet_roughness=0.90,
         tread_transition_m=3.8,
     ),
+    "pale-mixed-beach": SandProfile(
+        "pale mixed beach sand",
+        "pale mixed beach tread",
+        (0.65, 0.57, 0.45),
+        (0.44, 0.37, 0.285),
+        transition_m=4.8,
+        wet_roughness=0.63,
+        detail=BEACH_DETAIL,
+        tread_detail=BEACH_TREAD_DETAIL,
+        transition_variation_m=1.85,
+    ),
     "wadi-valley": SandProfile(
         WADI_VALLEY_SAND,
         "wadi sand tread",
@@ -130,6 +146,12 @@ SAND_PROFILES = {
     ),
 }
 ECOREGION_SAND = {103: "namib-dune", 485: "restinga-dune"}
+BEACH_SAND_SURFACES = frozenset(
+    name
+    for profile in SAND_PROFILES.values()
+    if profile.detail == BEACH_DETAIL
+    for name in profile.surfaces
+)
 SAND_EROSION_BLENDS = {
     profile.sand: profile.erosion.exposed_material
     for profile in SAND_PROFILES.values()
