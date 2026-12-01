@@ -145,7 +145,18 @@ def mapped_approaches(graph, project, *, mode="motor"):
         points = [ground]
         next_point = portal.ground_next
         explored = {ground}
+        arms = ()
         while len(points) <= 64:
+            if (
+                next_point is None
+                and road_tags is not None
+                and len(outward[ground]) > 2
+            ):
+                arms = _ground_junction(
+                    ground, explored, outward[ground], road_tags, project
+                )
+                if arms:
+                    break
             choices = [
                 peer
                 for peer, modes in outward[ground].items()
@@ -161,11 +172,6 @@ def mapped_approaches(graph, project, *, mode="motor"):
             next_point = None
         if len(points) >= 2:
             xy = project(*np.asarray([geography(p.point) for p in points]).T)
-            arms = (
-                _ground_junction(ground, explored, outward[ground], road_tags, project)
-                if road_tags is not None
-                else ()
-            )
             result[layer, tuple(np.round(xy[0], 6))] = BridgeApproach(
                 xy, enter, exit, arms, _marked_ground_arm(points, xy, road_tags)
             )

@@ -227,6 +227,28 @@ class RouteGraphTest(unittest.TestCase):
         for arm in approach.junction:
             np.testing.assert_array_equal(arm.axis.coords[0], approach.points[-1])
 
+    def test_one_way_bridge_exit_stops_at_the_first_shared_road_junction(self):
+        minor = {"class": "minor", "oneway": 1}
+        graph = route_graph(
+            {
+                WEST: layer(
+                    way(1, [(2, 8), (5, 8)], minor | {"brunnel": "bridge", "layer": 1}),
+                    way(2, [(5, 8), (8, 8)], minor),
+                    way(3, [(8, 8), (13, 8)], minor),
+                    way(4, [(11, 12), (8, 8)], minor),
+                )
+            }
+        )
+        (approach,) = mapped_approaches(
+            graph, lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
+        ).values()
+        self.assertTrue(approach.exit)
+        self.assertFalse(approach.entry)
+        self.assertEqual(len(approach.points), 2)
+        self.assertEqual(len(approach.junction), 2)
+        for arm in approach.junction:
+            np.testing.assert_array_equal(arm.axis.coords[0], approach.points[-1])
+
     def test_ground_approach_retains_lane_width_up_to_the_mapped_change(self):
         trunk = {"class": "trunk", "oneway": 1}
         for tags, paint_count in (({}, 3), ({"lane_markings": "no"}, 0)):
