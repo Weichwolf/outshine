@@ -44,6 +44,7 @@ class AquaticView:
         focal,
         submerged,
         canopy_seed,
+        sediment=None,
     ):
         self.source = source
         self.domain = domain
@@ -61,6 +62,7 @@ class AquaticView:
         self.focal = focal
         self.submerged = submerged
         self.canopy_seed = canopy_seed
+        self.sediment = sediment
 
     @cached_property
     def water_beds(self):
@@ -77,6 +79,7 @@ class AquaticView:
             "lagoons": self.mapped_lagoons,
             "seed": self.canopy_seed,
             "water_surface": self.surface,
+            "sediment": self.sediment,
         }
         if self.submerged is not None:
             return tuple(inferred_beds(self.source, self.water_plan, domain, **options))

@@ -92,6 +92,8 @@ class MappedLagoon:
         self.support = gaussian_filter((zones != 0).astype("f4"), 0.85, mode="constant")
         lookup = np.asarray(((0.0, 0.0), *BENTHIC_RESPONSE.values()), dtype="f4")
         self.cover, self.hardground = lookup[bottom].transpose(2, 0, 1)
+        sand = (bottom == tuple(BENTHIC_RESPONSE).index("Sand") + 1).astype("f4")
+        self.sand = gaussian_filter(sand, 0.65, mode="constant")
 
     @staticmethod
     def _rows(recipe, cache):
@@ -102,6 +104,9 @@ class MappedLagoon:
 
     def coverage(self, source, xy):
         return map_coordinates(self.support, self._coordinates(source, xy), order=1, mode="constant")
+
+    def sand_fraction(self, source, xy):
+        return map_coordinates(self.sand, self._coordinates(source, xy), order=1, mode="constant")
 
     def substrate(self, source, xy, seed):
         mapped = map_coordinates(

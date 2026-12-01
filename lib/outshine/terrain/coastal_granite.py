@@ -82,7 +82,9 @@ def fit_boulder(record, xy, ground_at, bed_at, source, coast, reserved, seed):
     return (vertices, faces), footprint
 
 
-def coastal_granite(atlas, source, surfaces, eye, water_bodies, seed, *, lagoons=None):
+def coastal_granite(
+    atlas, source, surfaces, eye, water_bodies, seed, *, lagoons=None, sediment=None,
+):
     if atlas is None:
         return None
     observations = []
@@ -108,8 +110,9 @@ def coastal_granite(atlas, source, surfaces, eye, water_bodies, seed, *, lagoons
     reserved = shapely.union_all(reservations)
     coast = next((body for body in water_bodies if body.water_class == "ocean"), None)
     extent = shapely.MultiPoint([xy for _, xy in observations]).convex_hull
+    bed_bodies = water_bodies if sediment is not None else (coast,) if coast else ()
     bed_at = bed_contact_height(
-        source, (coast,) if coast else (), extent, ground_at, lagoons=lagoons, seed=seed
+        source, bed_bodies, extent, ground_at, lagoons=lagoons, sediment=sediment, seed=seed,
     )
     blocks, outlines, records = [], [], []
     for record, xy in observations:

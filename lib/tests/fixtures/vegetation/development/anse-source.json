@@ -168,6 +168,28 @@
       "water_eye_offset_m": -0.28
     },
     {
+      "id": "AnseSource-SandFlatAbove",
+      "latitude": -4.371436,
+      "longitude": 55.827246,
+      "offset_east_north_m": [-166.0, 224.5],
+      "heading_deg": 84,
+      "pitch_deg": -24,
+      "vertical_fov_deg": 48,
+      "utc": "2017-10-24T10:48:00Z",
+      "water_eye_offset_m": 0.70
+    },
+    {
+      "id": "AnseSource-SandFlatBelow",
+      "latitude": -4.371436,
+      "longitude": 55.827246,
+      "offset_east_north_m": [-166.0, 224.5],
+      "heading_deg": 84,
+      "pitch_deg": -18,
+      "vertical_fov_deg": 48,
+      "utc": "2017-10-24T10:48:00Z",
+      "water_eye_offset_m": -0.28
+    },
+    {
       "id": "AnseSource-GranitePocketAerial",
       "latitude": -4.371436,
       "longitude": 55.827246,

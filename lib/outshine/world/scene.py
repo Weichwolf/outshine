@@ -324,6 +324,7 @@ from outshine.water.rock_bed import (
     rocky_habitats,
 )
 from outshine.water.scene_detail import AquaticView
+from outshine.water.sediment_relief import SedimentRelief
 from outshine.water.shore_substrate import SHORE_VIEW_M, mineral_shore
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 from outshine.water.water_bed import (
@@ -663,11 +664,23 @@ class SceneView:
         )
         self.water_optics = optics_profiles((*config.get("water_optics", ()), *survey))
         self.rocky_habitats = rocky_habitats(config.get("rocky_beds", ()))
+        shore = self.local.support.shore
+        excluded_beds = set(self.rocky_habitats)
+        if self.coastal_survey is not None:
+            excluded_beds.add(self.coastal_survey.key)
+        self.sediment = (
+            SedimentRelief(shore.protection.footprint, frozenset(excluded_beds))
+            if config.get("natural_bed_relief", altitude_m is not None)
+            else None
+        )
         self.water_bed = nearshore_bed(
-            self.local.support.shore,
+            shore,
             domain,
             source=self.source,
             optics=self.water_optics,
+            lagoons=region.mapped_lagoons,
+            sediment=self.sediment,
+            seed=self.canopy_seed,
         )
         self.look = projection.look
         self.mineral_shore = (
@@ -716,6 +729,7 @@ class SceneView:
         self.coastal_rocks = coastal_granite(
             atlas, self.source, self.local, np.asarray(xy), self.water_plan, self.canopy_seed,
             lagoons=region.mapped_lagoons,
+            sediment=self.sediment,
         )
         exclusions = [
             footprint
@@ -939,6 +953,7 @@ class SceneView:
             focal=self.focal,
             submerged=self.submerged,
             canopy_seed=self.canopy_seed,
+            sediment=self.sediment,
         )
 
     def refine_sand_scarp(self, domain):
