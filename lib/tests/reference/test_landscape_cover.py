@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 from outshine.terrain.quartzite import BALDIM_SOURCE, QUARTZITE_UNITS, quartzite_cover
 from outshine.vegetation import cerrado
+from outshine.vegetation.chenopod_shrubland import ANNUAL_SALTBUSH
 from outshine.vegetation.landscape_cover import landscape_cover, paramo_ground_detail
 from outshine.vegetation.open_cover import RegionalOpenCover
 from shapely.geometry import LineString, box
@@ -59,6 +60,45 @@ def sample_pixel(product, xy):
 
 
 class LandscapeCoverTest(unittest.TestCase):
+    def test_saline_clay_uses_the_dry_basin_and_shares_world_coordinates(self):
+        def product(shift, known_basin=True):
+            cover = fixture_cover(shift)
+            cover.atlas.observation_indices = {next(iter(ANNUAL_SALTBUSH)): (1,)}
+            cover.atlas.observed_cells = lambda lat, lon: (
+                (lon > LONGITUDE - 50 / METRES[0]).astype(int),
+                np.zeros(len(lat)),
+            )
+            cover.atlas.observation_mask = lambda units, codes: units == 1
+            cover.atlas.evidence_windows = lambda bounds, field: [
+                (
+                    LONGITUDE - 0.002,
+                    LATITUDE - 0.001,
+                    LONGITUDE + 0.002,
+                    LATITUDE + 0.001,
+                )
+            ]
+            if known_basin:
+                cover.source.dry_basin_footprint = box(
+                    *(np.array([-120, -65, 120, 65]) - np.tile(shift, 2))
+                )
+            return landscape_cover(cover, np.zeros(2), 2226)
+
+        shift = np.array([16, -28])
+        first = product(np.zeros(2))
+        second = product(shift)
+        self.assertFalse(sample_pixel(first, (8, 80)).any())
+        self.assertGreater(sample_pixel(first, (-70, 24))[3], 150)
+        self.assertFalse(sample_pixel(product(np.zeros(2), False), (-70, 24)).any())
+        self.assertGreater(sample_pixel(first, (8, 24))[3], 150)
+        self.assertLess(
+            sample_pixel(first, (8, 63))[3], sample_pixel(first, (8, 50))[3]
+        )
+        self.assertTrue(np.all(first.pixels[..., :3] <= first.pixels[..., 3:]))
+        for point in np.array([(8, 0), (8, 5), (8, 24), (-30, 24)]):
+            np.testing.assert_array_equal(
+                sample_pixel(first, point), sample_pixel(second, point - shift)
+            )
+
     def test_paramo_litter_follows_root_sites_and_keeps_exposed_rock(self):
         def detail(shift):
             shift = np.asarray(shift)

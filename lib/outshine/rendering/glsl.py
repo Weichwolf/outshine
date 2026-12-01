@@ -47,6 +47,7 @@ from outshine.materials.palette import (
     GLASS_IOR,
     GROUND_BLENDS,
     LANDSCAPE_BLEND,
+    LANDSCAPE_SUBSTRATES,
     METALLIC,
     SECONDARY_GROUND_BLENDS,
     STONE_MOSS_RGB,
@@ -989,6 +990,7 @@ def draw_surfaces(
             auxiliary_map.use(AUXILIARY_TEXTURE_UNIT)
             auxiliary = auxiliary_map
         prog["landscapeBlend"].value = LANDSCAPE_BLEND.get(base, (0, 1))
+        prog["landscapeSubstrate"].value = base in LANDSCAPE_SUBSTRATES
         prog["glassIor"].value = GLASS_IOR if name == "glass" else 1.0
         detail = SURFACE_DETAIL.get(base)
         use_warp = detail not in UNWARPED_DETAILS

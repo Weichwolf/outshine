@@ -179,6 +179,16 @@ visible detail. Inspect directional peaks for regular stripes or tile
 repetition. Use window scores and mapped classes to check location because
 power spectra discard phase.
 
+For a linear corridor, also measure the declared off-road strip. Report
+the 10th, 50th and 90th percentiles of each Lab channel. To measure patch
+contrast, smooth lightness at metric scales using
+`L_sigma = G_sigma * (M L) / (G_sigma * M)`, where `M` is the shared
+off-road mask and `G_sigma` is a Gaussian with standard deviation in
+metres. Within the mask, report the standard deviation of each difference
+`L_sigma1 - L_sigma2` between adjacent scales, starting from unsmoothed
+lightness. This keeps the bright carriageway out of the contrast estimate.
+The strip can include exposed soil, vegetation and shadows.
+
 **Calibration.** Fit candidate cover fractions, patch sizes, spacing and
 material mixtures using the measured discrepancies at both scales. Hold
 camera, illumination, region and seed fixed between candidates. Declare

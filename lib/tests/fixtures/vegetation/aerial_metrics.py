@@ -16,6 +16,7 @@ from .catalog import ROOT, load_sites
 
 SCALES_M = (8.0, 32.0, 64.0)
 WAVELENGTH_M = (2.0, 4.0, 8.0, 16.0, 32.0, 64.0)
+PATCH_SIGMA_M = (0.0, 0.65, 2.0, 5.0, 11.0, 22.0)
 LIGHTNESS_BINS = np.linspace(0, 100, 11)
 CHROMA_BINS = (-np.inf, -32, -16, -8, 0, 8, 16, 24, 32, 48, 64, np.inf)
 TRANSECT_M = np.arange(-28, 28.01, 0.25)
@@ -156,8 +157,8 @@ def corridor_agreement(first, second, span, corridor):
     }
 
 
-def offroad_dark_patches(first, second, span, step, corridor):
-    height, width = first.shape
+def offroad_selection(shape, span, step, corridor):
+    height, width = shape
     x = (np.arange(width) + 0.5) * step[0] - span[0] / 2
     y = (np.arange(height) + 0.5) * step[1] - span[1] / 2
     angle = np.deg2rad(corridor["bearing_deg"])
@@ -169,6 +170,11 @@ def offroad_dark_patches(first, second, span, step, corridor):
     sample = (distance > low) & (distance < high) & interior
     if not sample.any():
         raise ValueError("no common samples in the declared off-road comparison strip")
+    return sample
+
+
+def offroad_dark_patches(first, second, span, step, corridor):
+    sample = offroad_selection(first.shape, span, step, corridor)
     window = tuple(2 * np.maximum(1, np.rint(3.25 / step[::-1]).astype(int)) + 1)
     deficits = []
     for lightness in (first, second):
@@ -187,6 +193,32 @@ def offroad_dark_patches(first, second, span, step, corridor):
             fractions.append(float(visible.sum() / sample.sum()))
         result[str(threshold)] = fractions
     return {"sample_area_m2": float(sample.sum() * step.prod()), "fractions": result}
+
+
+def offroad_appearance(first, second, span, step, corridor):
+    sample = offroad_selection(first.shape[:2], span, step, corridor)
+    support = sample.astype(float)
+    sigmas = np.asarray(PATCH_SIGMA_M[1:])[:, None] / step[::-1]
+    weights = [gaussian_filter(support, sigma)[sample] for sigma in sigmas]
+    bands = []
+    for image in (first, second):
+        lightness = image[..., 0]
+        selected = lightness * support
+        levels = [lightness[sample]] + [
+            gaussian_filter(selected, sigma)[sample] / weight
+            for sigma, weight in zip(sigmas, weights, strict=True)
+        ]
+        bands.append(
+            [float((finer - coarser).std()) for finer, coarser in pairwise(levels)]
+        )
+    return {
+        "lab_p10_p50_p90": [
+            np.percentile(image[sample], (10, 50, 90), axis=0).tolist()
+            for image in (first, second)
+        ],
+        "blur_sigma_m": PATCH_SIGMA_M,
+        "lightness_band_stddev": bands,
+    }
 
 
 def compare_images(reference, render, span_m, source_resolution_m, *, corridor=None):
@@ -235,6 +267,9 @@ def compare_images(reference, render, span_m, source_resolution_m, *, corridor=N
         if "offroad_distance_m" in corridor:
             report["offroad_dark_patches"] = offroad_dark_patches(
                 first[..., 0], second[..., 0], span, step, corridor
+            )
+            report["offroad_appearance"] = offroad_appearance(
+                first, second, span, step, corridor
             )
     return report
 

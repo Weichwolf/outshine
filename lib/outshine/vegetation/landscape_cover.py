@@ -17,6 +17,7 @@ from outshine.terrain.granodiorite import (
 )
 from outshine.terrain.ground_surface import at_grade_routes
 from outshine.terrain.mapped_scree import SCREE_BLENDS
+from outshine.terrain.mineral_roads import PALE_GRAVEL
 from outshine.terrain.native_tracks import NATIVE_ROAD
 from outshine.terrain.open_trails import ROCKY_TRAIL_SURFACES, TRAIL_BLEND_TARGETS
 from outshine.terrain.quartzite import (
@@ -27,6 +28,7 @@ from outshine.terrain.quartzite import (
 )
 from outshine.vegetation import cerrado, paramo
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
+from outshine.vegetation.chenopod_shrubland import ANNUAL_SALTBUSH
 from outshine.vegetation.eurasian_steppe import (
     SELENGE_ORKHON_FOREST_STEPPE,
     STEPPE_ECOREGIONS,
@@ -159,6 +161,10 @@ def reserved_routes(source, xy, pitch, bounds):
 def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=()):
     if cover is None:
         return None
+    if ANNUAL_SALTBUSH.intersection(
+        getattr(cover.atlas, "observation_indices", ())
+    ) and (claypan := claypan_landscape(cover, seed)):
+        return claypan
     if cover.steppe_ecoregion is not None:
         return steppe_landscape(cover, seed)
     if cover.has_japanese_open_ground:
@@ -210,6 +216,54 @@ def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=()):
         colour * (255 * weight.ravel()[picked, None])
     )
     return LandscapeCover(pixels, transform)
+
+
+def claypan_landscape(cover, seed):
+    window = raster_window(
+        cover, "observed_vegetation", reach_m=370, cells_per_degree=300_000
+    )
+    if window is None:
+        return None
+    points, pitch, transform = window
+    xy = points.reshape(-1, 2)
+    basin = getattr(cover.source, "dry_basin_footprint", None)
+    if basin is not None:
+        shapely.prepare(basin)
+        mapped = shapely.intersects_xy(basin, *xy.T)
+    else:
+        lon, lat = cover.coordinates(xy)
+        units, _ = cover.atlas.observed_cells(lat, lon)
+        mapped = cover.atlas.observation_mask(units, ANNUAL_SALTBUSH)
+    if not mapped.any():
+        return None
+    shape = points.shape[:2]
+    border = distance_transform_edt(
+        np.pad(mapped.reshape(shape), 1), sampling=pitch[::-1]
+    )[1:-1, 1:-1]
+    weight = 0.86 * smooth_ramp(border, max(pitch), 13)
+    picked = weight.ravel() > 0
+    samples = xy[picked]
+    warp = np.column_stack(
+        [
+            patch_density(cover.source, samples, seed ^ salt, scale=0.56)
+            for salt in (0xADF3, 0xCB31)
+        ]
+    )
+    irregular = samples + 2.3 * (warp - 0.5)
+    grain = patch_density(cover.source, irregular, seed ^ 0x7859, scale=0.18)
+    scald = patch_density(cover.source, irregular, seed ^ 0x01D4, scale=0.39)
+    drift = patch_density(cover.source, samples, seed ^ 0xE4C1, scale=1.1)
+    pale = smooth_ramp(0.53 * grain + 0.40 * scald + 0.07 * drift, 0.25, 0.75)
+    dark_clay = np.array([0.110, 0.118, 0.073])
+    pale_clay = np.array([0.480, 0.450, 0.281])
+    clay = dark_clay + pale[:, None] * (pale_clay - dark_clay)
+    alpha = weight.ravel()[picked]
+    pixels = np.zeros((*shape, 4), dtype=np.uint8)
+    pixels.reshape(-1, 4)[picked] = np.rint(
+        255 * np.column_stack((clay * alpha[:, None], alpha))
+    )
+    materials = frozenset(("ground", "regional soil", "grass", "scrub", PALE_GRAVEL))
+    return LandscapeCover(pixels, transform, materials)
 
 
 def paramo_landscape(cover, eye, seed, tufts):
