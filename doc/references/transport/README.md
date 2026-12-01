@@ -42,6 +42,8 @@ Curve offsets, stripe width and dash spacing are recipe parameters.
 Keep a shared dash phase across loaded deck and ground surfaces. Continue
 through an unambiguous at-grade chain while width, lane count, surface and
 travel direction match. Project approach paint only on fitted bank pavement.
+On a shared bridge surface, join equal-width, equal-count sections before
+spacing dashes. Keep separators clear of overlapping merge and split arms.
 
 | Scope | Recipe use | Source |
 |---|---|---|

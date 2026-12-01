@@ -9,6 +9,7 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import lattice
 from outshine.transport.bridge_approaches import BridgeApproach
 from outshine.transport.bridge_junctions import patch_mesh
+from outshine.transport.bridge_lane_layout import DASH_M, DASH_PITCH_M
 from outshine.transport.passage_pavement import triangle_weights
 from outshine.transport.road_bridge_coupling import fit_coupled_bridgeheads
 from outshine.transport.road_bridge_networks import (
@@ -272,6 +273,58 @@ class RoadBridgeTest(unittest.TestCase):
         )
         seam = np.array([west + 65.0 * outward])
         np.testing.assert_allclose(deck.height(seam), ground(seam), atol=1e-6)
+
+    def test_network_keeps_lane_dashes_through_fragments_and_clear_of_the_fork(self):
+        west, split, fork = (-125, 0), (-61, 0), (0, 0)
+        main, ramp = (125, -31), (115, 33)
+        trunk = {"class": "trunk", "oneway": 1, "brunnel": "bridge", "layer": 1}
+        roads = (
+            (shapely.LineString([west, split]), trunk),
+            (shapely.LineString([split, fork]), trunk),
+            (shapely.LineString([fork, main]), trunk),
+            (shapely.LineString([fork, ramp]), trunk | {"ramp": 1, "lanes": "1"}),
+        )
+        approaches = {
+            (1, west): BridgeApproach(np.array([west, (-166, 0)]), True, False),
+            (1, main): BridgeApproach(np.array([main, (164, -41)]), False, True),
+            (1, ramp): BridgeApproach(np.array([ramp, (155, 44)]), False, True),
+        }
+        crossing = shapely.LineString([(-50, -30), (-50, 30)])
+        lower = {"class": "minor"}
+        outline = shapely.box(-127, -35, 127, 36)
+        source = SimpleNamespace(
+            features=[
+                *(("transportation", axis, tags) for axis, tags in roads),
+                ("transportation", crossing, lower),
+            ],
+            height=lambda xy: np.zeros(len(xy)),
+            road_bridge_context=(approaches, [(crossing, lower)]),
+        )
+        ownership = SimpleNamespace(
+            footprint=outline,
+            outline_layer=1,
+            carriageways=frozenset(id(axis) for axis, _ in roads),
+        )
+        world = assemble(source, 175, viaducts=[ownership])
+        [deck] = world.bridge_networks
+        paint = indexed_surface_elevations(world["pavement paint"])
+        asphalt = indexed_surface_elevations(world["road"])
+        stations = np.arange(-100.13, -25.0, 0.29)
+        phase = (stations - deck.axes[0].coords[0][0]) % DASH_PITCH_M
+        safe = (
+            (0.01 < phase)
+            & (phase < DASH_PITCH_M - 0.01)
+            & (abs(phase - DASH_M) > 0.01)
+        )
+        xy = np.c_[stations[safe], np.zeros(safe.sum())]
+        z = paint(xy)
+        marked = phase[safe] < DASH_M
+        np.testing.assert_array_equal(np.isfinite(z), marked)
+        np.testing.assert_allclose(z[marked] - asphalt(xy[marked]), 0.008)
+        self.assertFalse(np.isfinite(paint([fork, (1, -0.25)])).any())
+        at = np.linspace(50, 90, 81)
+        self.assertFalse(np.isfinite(paint(np.c_[at, at * ramp[1] / ramp[0]])).any())
+        self.assertTrue(np.isfinite(paint(np.c_[at, at * main[1] / main[0]])).any())
 
     def test_bridge_component_keeps_the_mapped_fork_outside_the_render_crop(self):
         west, junction = (-64.0, 0.0), (92.0, 0.0)

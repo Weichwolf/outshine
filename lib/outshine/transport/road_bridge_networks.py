@@ -23,6 +23,7 @@ from outshine.terrain.ground_surface import (
 
 from .bridge_approaches import extend_carriageway
 from .bridge_junctions import patch_mesh
+from .bridge_lane_layout import network_lane_dividers
 from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridges import slab
 from .elevated_rail import TRACK_HALF_WIDTH
@@ -66,6 +67,7 @@ class RoadBridgeNetwork:
     aprons: tuple = ()
     road_material: str = "road"
     edge_markings: bool = False
+    lane_dividers: shapely.Geometry | None = None
 
     @cached_property
     def _elevations(self):
@@ -585,6 +587,7 @@ def _network_inputs(roads, outlines, approaches, buildings):
                 layout[0],
                 (),
                 (),
+                paths,
             )
     for park in parking_deck_layouts(roads, approaches):
         if len(buildings.query(park.footprint, "intersects")):
@@ -605,6 +608,7 @@ def _network_inputs(roads, outlines, approaches, buildings):
             park.elevated,
             park.cells,
             park.inferred,
+            (),
         )
 
 
@@ -644,7 +648,7 @@ def _context_network_inputs(source, roads, extent, approaches):
     ):
         layout = _layout(rows, layer, approaches)
         if layout is not None:
-            yield layer, owned, None, layout, layout[0], (), ()
+            yield layer, owned, None, layout, layout[0], (), (), rows
 
 
 def _fit_network(layout, lower, water, ground, source, protected, *, contextual):
@@ -811,7 +815,7 @@ def plan_road_bridge_networks(
         else ()
     )
     for from_context, candidate in chain(regular, contextual):
-        layer, owned, outline, layout, elevated, bays, inferred = candidate
+        layer, owned, outline, layout, elevated, bays, inferred, paths = candidate
         footprint, axes, _, anchors, mouths, extensions = layout
         structures = shapely.union_all([fixed, *(deck.footprint for deck in decks)])
         if (
@@ -871,6 +875,17 @@ def plan_road_bridge_networks(
             _rail_foundation_exclusions(source.features, footprint) if bays else ()
         )
         material, mark_edges = _carriageway_appearance(owned, road_properties, bays)
+        dividers = (
+            network_lane_dividers(
+                [
+                    (axis, tags, carriageway_width(tags))
+                    for axis, (_, tags) in zip(axes, paths, strict=True)
+                ],
+                footprint,
+            )
+            if paths
+            else None
+        )
         decks.append(
             RoadBridgeNetwork(
                 footprint,
@@ -890,6 +905,7 @@ def plan_road_bridge_networks(
                 aprons,
                 road_material=material,
                 edge_markings=mark_edges,
+                lane_dividers=dividers,
             )
         )
         claimed.update(owned)
@@ -909,6 +925,8 @@ def _draw_pavement_paint(meshes, deck, extent):
         markings.extend(
             shapely.get_parts(_bridge_edge_paint(deck.footprint, deck.anchors))
         )
+    if deck.lane_dividers is not None:
+        markings.extend(shapely.get_parts(deck.lane_dividers))
     markings = [
         part.intersection(extent) for part in markings if part.intersects(extent)
     ]

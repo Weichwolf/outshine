@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from functools import cached_property
-from itertools import pairwise
+from itertools import combinations, pairwise
 from math import dist
 
 import numpy as np
@@ -14,6 +14,7 @@ from outshine.terrain.ground_surface import (
     at_grade_width,
     carriageway_material,
     mapped_lane_count,
+    route_area,
 )
 
 from .balanced_cantilever import deck_band
@@ -64,6 +65,62 @@ def _lane_count(rows, kind, width):
             return 0
         count = max(1, int(width / nominal))
     return count if width / count >= MINIMUM_LANE_WIDTH_M else 1
+
+
+def lane_divider_paint(course, width, count, *, origin=None):
+    if count < 2:
+        return []
+    origin = shapely.Point(course.coords[0]) if origin is None else origin
+    anchor = course.project(origin)
+    paint = []
+    for offset in np.linspace(-width / 2, width / 2, count + 1)[1:-1]:
+        stripes = course.offset_curve(offset, quad_segs=2)
+        for line in shapely.get_parts(stripes):
+            if line.length == 0:
+                continue
+            station = (
+                -line.project(origin)
+                if stripes.geom_type == "LineString"
+                else course.project(shapely.Point(line.coords[0])) - anchor
+            )
+            paint.extend(paint_stripes(line, station % DASH_PITCH_M))
+    return paint
+
+
+def _fork_pavement(point, arms):
+    mouth = shapely.Point(point).buffer(max(width for _, width in arms) / 2)
+    bands = [route_area(axis, width) for axis, width in arms]
+    overlap = [
+        piece
+        for a, b in combinations(bands, 2)
+        for piece in shapely.get_parts(a.intersection(b))
+        if piece.area > 0 and piece.intersects(mouth)
+    ]
+    return shapely.union_all([mouth, *overlap])
+
+
+def network_lane_dividers(carriageways, footprint):
+    routes, ports = defaultdict(list), defaultdict(list)
+    for axis, tags, width in carriageways:
+        count = _lane_count((tags,), route_class(tags), width)
+        if count >= 2:
+            routes[width, count].append(shapely.normalize(axis))
+        for point in np.round(np.asarray(axis.coords)[[0, -1]], 6):
+            ports[tuple(point)].append((axis, width))
+    if not routes:
+        return None
+    paint = [
+        stripe
+        for (width, count), axes in routes.items()
+        for course in shapely.get_parts(
+            shapely.line_merge(shapely.MultiLineString(axes))
+        )
+        for stripe in lane_divider_paint(shapely.normalize(course), width, count)
+    ]
+    junctions = shapely.union_all(
+        [_fork_pavement(point, arms) for point, arms in ports.items() if len(arms) > 2]
+    )
+    return shapely.union_all(paint).intersection(footprint).difference(junctions)
 
 
 class ApproachRoads:
@@ -164,25 +221,12 @@ class BridgeRoadPaint:
             return None
         fitted = axis if fitted_axis is None else fitted_axis
         course = self._course(axis, fitted, rows, count, width)
-        origin = shapely.Point(axis.coords[0])
-        anchor = course.project(origin)
+        paint = lane_divider_paint(
+            course, width, count, origin=shapely.Point(axis.coords[0])
+        )
         edge = width / 2 - EDGE_PAINT_INSET_M
-        paint = []
-        separators = np.linspace(-width / 2, width / 2, count + 1)[1:-1]
-        for offset in (-edge, edge, *separators):
-            stripes = course.offset_curve(offset, quad_segs=2)
-            for line in shapely.get_parts(stripes):
-                if line.length == 0:
-                    continue
-                phase = None
-                if abs(offset) != edge:
-                    station = (
-                        -line.project(origin)
-                        if stripes.geom_type == "LineString"
-                        else course.project(shapely.Point(line.coords[0])) - anchor
-                    )
-                    phase = station % DASH_PITCH_M
-                paint.extend(paint_stripes(line, phase))
+        for offset in (-edge, edge):
+            paint.extend(paint_stripes(course.offset_curve(offset, quad_segs=2)))
         return shapely.union_all(paint)
 
     def mapped_deck(self, routes, footprint, span_length):
