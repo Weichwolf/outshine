@@ -31,6 +31,7 @@ from outshine.materials.cypress_litter import (
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.palette import SECONDARY_GROUND_BLENDS
+from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.rendering.solar import solar_disk_transport
 from outshine.rendering.spotlights import Spotlight
 from outshine.terrain.bank_cover import GRASS_BANK
@@ -1324,8 +1325,10 @@ class ReferenceScene:
         survey = self.coastal_survey
         shore = self.mineral_shore
         sand = SAND_BED_MATERIALS.get(shore.sand_material) if shore else None
+        matte = survey.dead_matte if survey is not None else None
         if (
             sand is None
+            and matte is None
             and not self.bed_outcrops
             and (survey is None or survey.substrate is None)
         ):
@@ -1349,7 +1352,13 @@ class ReferenceScene:
                 reef = self.surveyed_reefs.get(key)
                 material = reef.bed_material if reef else OUTCROP_BED_MATERIAL
                 result[id(vertices)] = material, blend
-            elif sand is not None:
+                continue
+            if matte is not None and survey.key == key:
+                blend = matte.sample(self.source, vertices[:, :2])
+                if blend.any():
+                    result[id(vertices)] = MATTE_BED, blend
+                    continue
+            if sand is not None:
                 blend = shore.submerged_sand(body, vertices)
                 if blend is not None and blend.any():
                     result[id(vertices)] = sand, blend
@@ -2599,7 +2608,10 @@ class ReferenceScene:
             if edge is None:
                 return None
             return 0.82 * (1 - margin_weights(edge, vertices, MINERAL_TRAIL_SHOULDER_M))
-        if name in (OUTCROP_BED_MATERIAL, *REEF_BED_MATERIALS) or name in SAND_BED_BLENDS:
+        if (
+            name in (OUTCROP_BED_MATERIAL, MATTE_BED, *REEF_BED_MATERIALS)
+            or name in SAND_BED_BLENDS
+        ):
             return self.bed_material_blends[id(vertices)][1]
         if name == ROCK_BED_MATERIAL:
             for group in self.bed_rock_geometry.values():

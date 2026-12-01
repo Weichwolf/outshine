@@ -38,7 +38,10 @@
         "class_fractions": {
           "Herbier de Posidonia oceanica": 1
         },
-        "reference": "Office français de la biodiversité, Life Marha inventory of French Posidonia habitats, layer eco_med_herbier_posidonia_oceanica_2022_pol_3857. Live meadow class only."
+        "dead_matte_classes": {
+          "Matte morte": 1
+        },
+        "reference": "Office français de la biodiversité, Life Marha inventory of French Posidonia habitats, layer eco_med_herbier_posidonia_oceanica_2022_pol_3857. Use live meadow for rooted shoots and dead matte for rhizome and sediment relief."
       },
       "secchi_depth_m": 16,
       "clarity_reference": "Clear Mediterranean coastal proxy; no concurrent attenuation or Secchi observation at the views.",
@@ -90,6 +93,25 @@
         3.2,
         -0.7
       ]
+    },
+    {
+      "id": "CalviAlga-MatteBelow",
+      "latitude": 42.57258075,
+      "longitude": 8.72961904,
+      "heading_deg": 25,
+      "coastal_survey": "calvi-alga",
+      "pitch_deg": -26,
+      "water_eye_offset_m": -15.2,
+      "exposure_ev": 2.0
+    },
+    {
+      "id": "CalviAlga-MatteAbove",
+      "latitude": 42.57258075,
+      "longitude": 8.72961904,
+      "heading_deg": 25,
+      "coastal_survey": "calvi-alga",
+      "pitch_deg": -78,
+      "water_eye_offset_m": 0.92
     }
   ]
 }

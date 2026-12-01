@@ -8,6 +8,41 @@ from outshine.terrain.sandstone import PARACAS_YUMAQUE_UNIT, SANDSTONE_RECIPES
 
 
 class GlslShadowTest(unittest.TestCase):
+    def test_ground_cover_weights_upload_with_the_vertex_stride(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        with context as ctx:
+            program = ctx.program(
+                vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
+                fragment_shader=(
+                    "#version 410 core\nin float blendWeight, secondaryBlendWeight;\n"
+                    "out vec4 color;\n"
+                    "void main() { color = vec4(blendWeight, secondaryBlendWeight, 0., 1.); }"
+                ),
+            )
+            weights = np.array([[0.1, 0.2], [0.5, 0.7], [1.0, 0.0]], dtype="f8")
+            batch = glsl.upload(
+                ctx,
+                program,
+                "ground",
+                [(0, 0, 0), (1, 0, 0), (0, 1, 0)],
+                [(0, 1, 2)],
+                [(0, 0, 0, 0, 1)],
+                ground_blend=weights,
+            )
+            try:
+                data = batch.instance_and_vertex_buffers[1].read()
+                np.testing.assert_array_equal(
+                    np.frombuffer(data, dtype="f4"), weights.astype("f4").ravel()
+                )
+            finally:
+                batch.release()
+                program.release()
+
     def test_smooth_bedrock_quads_use_the_shared_triangle_diagonal(self):
         try:
             from outshine.rendering import glsl

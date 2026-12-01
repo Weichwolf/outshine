@@ -13,6 +13,7 @@ from outshine.materials.ground_detail import (
     surface_detail_tint,
 )
 from outshine.materials.palette import GROUND_BLENDS, WATER_IOR, surface_properties
+from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.rock_bed import ROCK_BED_MATERIAL
@@ -21,6 +22,7 @@ from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 BED_SURFACES = frozenset(
     (
         BED_MATERIAL,
+        MATTE_BED,
         OUTCROP_BED_MATERIAL,
         ROCK_BED_MATERIAL,
         *REEF_BED_MATERIALS,

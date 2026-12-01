@@ -32,6 +32,12 @@ from outshine.materials.leaf_litter import (
     woodland_relief_texels,
 )
 from outshine.materials.meadow_material import MEADOW_TILE_M, bake_meadow
+from outshine.materials.posidonia_matte import (
+    DEAD_MATTE,
+    MATTE_BED,
+    MATTE_SPAN_M,
+    bake_matte,
+)
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.evaporite import (
     EVAPORITE_GROUND,
@@ -161,6 +167,7 @@ DETAIL_SCALES = {
     "vault brick": (2.56, 23.0, 0.007),
     "limestone ashlar": (3.60, 23.0, 0.006),
     BED_MATERIAL: (0.81, 17.9, 0.009),
+    DEAD_MATTE: (MATTE_SPAN_M, 18.3, 0.046),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
     "terrazzo": (1.28, 17.0, 0.004),
     "tactile pavers": (0.64, 23.0, 0.010),
@@ -266,6 +273,8 @@ SURFACE_DETAIL = {
     "patagonian gravel soil": "gravelly soil",
     "patagonian footpath": "gravelly soil",
     BED_MATERIAL: BED_MATERIAL,
+    MATTE_BED: BED_MATERIAL,
+    DEAD_MATTE: DEAD_MATTE,
     **dict.fromkeys(SAND_BED_BLENDS, BED_MATERIAL),
     **dict.fromkeys(SAND_BED_BLENDS.values(), SAND_DETAIL),
     "submerged mixed bed": BED_MATERIAL,
@@ -1020,6 +1029,7 @@ def ground_detail(name):
         CLAST_COVER,
         MOSS_MAT,
         reticulata.BARK,
+        DEAD_MATTE,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1183,6 +1193,8 @@ def ground_detail(name):
         roughness = 0.92 - 0.05 * grains + 0.018 * silt
         height = 0.0022 * grains + 0.00064 * silt + 0.00034 * fine
         macro = 0.5 + 0.18 * noise(rng, 18)
+    elif name == DEAD_MATTE:
+        tint, roughness, height, macro = bake_matte(rng, fine, grain, patches)
     elif name == "periphyton":
         film = np.tanh(0.68 * noise(rng, 12) + 0.26 * patches)
         aggregates = np.clip(grain + 0.35 * fine - 0.67, 0, 1.5)

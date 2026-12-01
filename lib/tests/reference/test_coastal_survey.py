@@ -76,15 +76,26 @@ class CoastalSurveyTest(TestCase):
             "water_class": "ocean",
             "source_id": 42,
             "water_level_m": 0.02,
-            "seagrass": {"class_field": "class", "class_fractions": {"Live meadow": 1}},
+            "seagrass": {
+                "class_field": "class",
+                "class_fractions": {"Live meadow": 1},
+                "dead_matte_classes": {"Dead matte": 1},
+            },
         }
         document = {"type": "FeatureCollection", "features": features}
         earlier = json.dumps(document | {"timeStamp": "2022-01-01"}).encode()
         later = json.dumps(document | {"timeStamp": "2023-01-01"}).encode()
         self.assertEqual(geojson_feature_collection(earlier), geojson_feature_collection(later))
-        with patch("outshine.water.coastal_survey.pinned_snapshot", return_value=earlier):
+        with patch(
+            "outshine.water.coastal_survey.pinned_snapshot", return_value=earlier
+        ) as fetch:
             survey = CoastalSurvey(source, recipe, None)
             np.testing.assert_allclose(survey.plant_cover(np.array([[0, 0], [12, 0]])), [1, 0])
+            probes = np.array([[0, 0], [12, 0], [15.4, 0], [17, 0]])
+            matte = survey.dead_matte.sample(source, probes)
+            np.testing.assert_allclose(matte[[0, 1, 3]], [0, 1, 0])
+            self.assertTrue(0 < matte[2] < 0.2)
+        self.assertEqual(fetch.call_count, 1)
 
     def test_archived_native_grid_reads_only_its_pinned_raster_member(self):
         asc = b"ncols 2\nnrows 2\nxllcenter 1\nyllcenter 3\ncellsize 1\nnodata_value -99999\n-3 -5\n-2 -99999\n"

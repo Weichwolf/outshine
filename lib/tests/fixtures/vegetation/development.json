@@ -3443,7 +3443,9 @@
       "views": [
         "CalviAlga-Above",
         "CalviAlga-Below",
-        "CalviAlga-Below-Step"
+        "CalviAlga-Below-Step",
+        "CalviAlga-MatteBelow",
+        "CalviAlga-MatteAbove"
       ],
       "reference_photos": [
         {
@@ -3462,11 +3464,12 @@
       ],
       "checks": [
         "Compare the surveyed bed and common root contacts at the surface station and underwater.",
-        "Follow the upper meadow edge into the bare shallows and compare the elongated, alternating leaves and dense interior to field photographs."
+        "Follow the upper meadow edge into the bare shallows and compare the elongated, alternating leaves and dense interior to field photographs.",
+        "At the deeper matte edge distinguish exposed rhizomes and sediment from live shoots. Compare how this relief reads at the bed and through the full water column."
       ],
       "evidence_gaps": [
         "The known photographic stations differ from the render stations and use different camera depths, wind and light.",
-        "The inventory supplies living-meadow extent. The locations of individual shoots, within-patch cover and local spectral attenuation are inferred."
+        "The inventory supplies live meadow and dead matte extent. Individual shoot locations, rhizome exposure and local spectral attenuation are inferred. The deep underwater camera uses two stops of exposure compensation."
       ]
     }
   ]
