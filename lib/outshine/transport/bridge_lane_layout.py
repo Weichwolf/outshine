@@ -1,6 +1,9 @@
 """Lay out lane markings along fitted bridge carriageways."""
 
 from collections import defaultdict
+from functools import cached_property
+from itertools import pairwise
+from math import dist
 
 import numpy as np
 import shapely
@@ -8,11 +11,13 @@ from shapely.ops import substring
 
 from outshine.terrain.ground_surface import (
     MARKED_GROUND_LANE_WIDTH_M,
+    at_grade_width,
     carriageway_material,
     mapped_lane_count,
 )
 
 from .balanced_cantilever import deck_band
+from .bridge_approach import APPROACH_REACH
 from .route_class import route_class
 
 MINIMUM_LANE_WIDTH_M = 2.75
@@ -34,50 +39,151 @@ def paint_stripes(line, phase=None):
     ]
 
 
+def _lane_travel(tags):
+    oneway = tags.get("oneway")
+    if oneway in (1, -1, "yes", "1", "-1"):
+        return -1 if oneway in (-1, "-1") else 1
+    return 0
+
+
+def _lane_count(rows, kind, width):
+    if not rows or any(
+        not _lane_travel(tags)
+        or tags.get("lane_markings") in (0, "0", "no", "false")
+        or carriageway_material(tags) != "road"
+        for tags in rows
+    ):
+        return 0
+    counts = {count for tags in rows if (count := mapped_lane_count(tags))}
+    count = 1
+    if len(counts) == 1:
+        (count,) = counts
+    elif not counts:
+        nominal = MARKED_GROUND_LANE_WIDTH_M.get(kind)
+        if nominal is None:
+            return 0
+        count = max(1, int(width / nominal))
+    return count if width / count >= MINIMUM_LANE_WIDTH_M else 1
+
+
+class ApproachRoads:
+    def __init__(self, features):
+        self.features = features
+
+    @cached_property
+    def edges(self):
+        graph = defaultdict(dict)
+        for name, shape, tags in self.features:
+            kind = route_class(tags)
+            if (
+                name != "transportation"
+                or kind == "path"
+                or not shape.geom_type.endswith("LineString")
+                or (width := at_grade_width(tags)) is None
+            ):
+                continue
+            count = _lane_count((tags,), kind, width)
+            direction = _lane_travel(tags)
+            for line in shapely.get_parts(shape):
+                for a, b in pairwise(line.coords):
+                    if a == b:
+                        continue
+                    for start, stop, travel in ((a, b, direction), (b, a, -direction)):
+                        layout = (width, count, travel)
+                        if graph[start].setdefault(stop, layout) != layout:
+                            graph[start][stop] = None
+        return graph
+
+    def extend(self, node, width, count, direction):
+        layout = (width, count, direction)
+        visited = {node}
+        previous = None
+        remaining = APPROACH_REACH
+        points = []
+        while remaining > 0:
+            exits = self.edges.get(node, {})
+            choices = tuple(point for point in exits if point != previous)
+            if len(choices) != 1:
+                break
+            (stop,) = choices
+            if stop in visited or exits[stop] != layout:
+                break
+            length = dist(node, stop)
+            if length > remaining:
+                points.append(
+                    tuple(
+                        np.add(node, (np.subtract(stop, node) * (remaining / length)))
+                    )
+                )
+                break
+            points.append(stop)
+            previous, node = node, stop
+            visited.add(node)
+            remaining -= length
+        return points
+
+
 class BridgeRoadPaint:
-    def __init__(self, roads):
+    def __init__(self, roads, approaches):
         self.index = shapely.STRtree([axis for axis, _ in roads])
         self.properties = tuple(tags for _, tags in roads)
+        self.approaches = approaches
+
+    def _course(self, axis, fitted, rows, count, width):
+        flows = {
+            _lane_travel(self.properties[i])
+            * np.sign(
+                axis.project(shapely.Point(road.coords[-1]))
+                - axis.project(shapely.Point(road.coords[0]))
+            )
+            for i in rows
+            if (road := self.index.geometries[i]).length > 0
+        }
+        if len(flows) != 1 or 0 in flows:
+            return fitted
+        (flow,) = flows
+        first, last = axis.coords[0], axis.coords[-1]
+        prefix = self.approaches.extend(first, width, count, -flow)
+        suffix = self.approaches.extend(last, width, count, flow)
+        if not prefix and not suffix:
+            return fitted
+        original = tuple(fitted.coords)
+        start = prefix[::-1] if prefix else original[: original.index(first)]
+        end = suffix if suffix else original[original.index(last) + 1 :]
+        return shapely.LineString([*start, *axis.coords, *end])
 
     def carriageway(self, axis, kind, width, deck, *, fitted_axis=None):
         rows = [
-            self.properties[i]
+            i
             for i in self.index.query(axis, predicate="covers")
             if route_class(self.properties[i]) == kind
             and self.index.geometries[i].intersection(deck).length > 0
         ]
-        if not rows or any(
-            tags.get("oneway") not in (1, -1, "yes", "1", "-1")
-            or tags.get("lane_markings") in (0, "0", "no", "false")
-            or carriageway_material(tags) != "road"
-            for tags in rows
-        ):
+        count = _lane_count([self.properties[i] for i in rows], kind, width)
+        if not count:
             return None
-        counts = {count for tags in rows if (count := mapped_lane_count(tags))}
-        count = 1
-        if len(counts) == 1:
-            (count,) = counts
-        elif not counts:
-            nominal = MARKED_GROUND_LANE_WIDTH_M.get(kind)
-            if nominal is None:
-                return None
-            count = max(1, int(width / nominal))
-        count = count if width / count >= MINIMUM_LANE_WIDTH_M else 1
-        course = axis if fitted_axis is None else fitted_axis
+        fitted = axis if fitted_axis is None else fitted_axis
+        course = self._course(axis, fitted, rows, count, width)
+        origin = shapely.Point(axis.coords[0])
+        anchor = course.project(origin)
         edge = width / 2 - EDGE_PAINT_INSET_M
         paint = []
         separators = np.linspace(-width / 2, width / 2, count + 1)[1:-1]
         for offset in (-edge, edge, *separators):
-            for line in shapely.get_parts(course.offset_curve(offset, quad_segs=2)):
+            stripes = course.offset_curve(offset, quad_segs=2)
+            for line in shapely.get_parts(stripes):
                 if line.length == 0:
                     continue
-                phase = (
-                    None
-                    if abs(offset) == edge
-                    else course.project(shapely.Point(line.coords[0])) % DASH_PITCH_M
-                )
+                phase = None
+                if abs(offset) != edge:
+                    station = (
+                        -line.project(origin)
+                        if stripes.geom_type == "LineString"
+                        else course.project(shapely.Point(line.coords[0])) - anchor
+                    )
+                    phase = station % DASH_PITCH_M
                 paint.extend(paint_stripes(line, phase))
-        return shapely.union_all(paint).intersection(deck)
+        return shapely.union_all(paint)
 
     def mapped_deck(self, routes, footprint, span_length):
         paint = [
@@ -90,19 +196,15 @@ class BridgeRoadPaint:
 
 
 def _flow(line, tags, span, footprint):
-    oneway = tags.get("oneway")
-    count = str(tags.get("lanes", ""))
-    if (
-        oneway not in (1, -1, "1", "-1", "yes")
-        or not count.isdecimal()
-        or int(count) < 1
-    ):
+    direction = _lane_travel(tags)
+    count = mapped_lane_count(tags)
+    if not direction or not count:
         return None
     coords = shapely.get_coordinates(line)
     run = (coords[-1] - coords[0]) @ span.direction
     if abs(run) <= 0.9 * line.length:
         return None
-    travel = (1 if run > 0 else -1) * (-1 if oneway in (-1, "-1") else 1)
+    travel = direction if run > 0 else -direction
     across = span.direction[::-1] * [-1, 1]
     clipped = shapely.get_coordinates(line.intersection(footprint))
     if len(clipped) < 2:
@@ -115,7 +217,7 @@ def _flow(line, tags, span, footprint):
     else:
         return None
     stations = (clipped - span.origin) @ span.direction
-    return side, travel, int(count), (float(stations.min()), float(stations.max()))
+    return side, travel, count, (float(stations.min()), float(stations.max()))
 
 
 def _lane_counts(span, footprint, roads):

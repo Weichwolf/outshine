@@ -2059,9 +2059,16 @@ def ground_surfaces(
         if not cover.is_empty:
             names[label] = material
             footprints[label] = cover
+    approach_paint = shapely.union_all(
+        [
+            crossing.road_paint.difference(crossing.footprint)
+            for crossing in crossings
+            if id(crossing.span) in joined and crossing.road_paint is not None
+        ]
+    ).intersection(junction_area)
     ground_paint = shapely.get_parts(
         shapely.union_all(
-            [feeder.ground_paint for feeder in meshes.water_bridge_feeders]
+            [approach_paint, *(f.ground_paint for f in meshes.water_bridge_feeders)]
         ).intersection(extent)
     )
     for name, points, faces in partition_triangles(

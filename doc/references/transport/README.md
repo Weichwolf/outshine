@@ -39,6 +39,9 @@ triangles. Keep supplied lane counts when they fit. With only a trunk or
 motorway classification, infer the count from the fitted width and the
 existing 3.0 m or 3.75 m lane recipe. Markings signify the generated layout.
 Curve offsets, stripe width and dash spacing are recipe parameters.
+Keep a shared dash phase across loaded deck and ground surfaces. Continue
+through an unambiguous at-grade chain while width, lane count, surface and
+travel direction match. Project approach paint only on fitted bank pavement.
 
 | Scope | Recipe use | Source |
 |---|---|---|
