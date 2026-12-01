@@ -16,7 +16,7 @@ HEIGHTS_M = (10.3, 41.0)
 DBH_M = 0.82
 NEEDLE = Needle(length=0.027, radius=0.00066, aspect=0.66)
 SPRAY_WIDTH_M = 0.18
-CROWN_SPRAY_FILL = 0.66
+CROWN_SPRAY_FILL = 0.74
 
 
 def bark_detail(noise, fine, grain, patches):
@@ -96,8 +96,8 @@ def plan(form):
     limbs = AxisLevel(
         limb_count,
         (2.15, 4.3)[form],
-        (0.023, 0.085)[form],
-        (0.0021, 0.006)[form],
+        (0.0175, 0.070)[form],
+        (0.0012, 0.0038)[form],
         whorl_size=4,
         first=(0.24, 0.51)[form],
         last=0.98,
@@ -107,11 +107,12 @@ def plan(form):
         radius_parent_ratio=0.44,
         attachment_jitter=0.46,
         azimuth_variation=0.65,
-        angle=(1.48, 1.51)[form],
+        # Lower limbs start dipping near the stem, where the wood is thickest.
+        angle=(1.90, 1.76)[form],
         angle_tip=(0.56, 0.70)[form],
         angle_variation=(0.42, 0.33)[form],
-        bend=(-0.72, -0.46)[form],
-        bend_variation=(0.32, 0.26)[form],
+        bend=(-0.60, -0.46)[form],
+        bend_variation=(0.36, 0.26)[form],
     )
     return conifer_plan(
         seed,
