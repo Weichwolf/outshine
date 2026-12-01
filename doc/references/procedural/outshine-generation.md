@@ -176,6 +176,13 @@ ground and sand also share their fitted support, so the contact fade
 follows the surveyed habitat and protected shore edges across both
 materials. Keep the existing material boundaries when applying the cuts.
 
+The terrain reservation uses suspended walking deck faces identified by
+the contact pass. Remove an identified cap from the terrain reservation
+when the fitted ground triangles plus the recipe's maximum rise fit below
+its soffit. Retain the lower route and bearings as ground contacts. This
+allows independent ground relief under the span and preserves the fitted
+approaches and deck geometry.
+
 Refine shallow soft beds before evaluating their optical depth and rock or
 plant attachment. Use mapped sand on reef flats and a smaller sediment
 prior for inferred beds of still lakes and ponds. Infer low rolls from a

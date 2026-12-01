@@ -254,6 +254,7 @@ def plan_pedestrian_overpasses(source, extent, vertices, quads, occupied):
 def draw_pedestrian_overpass(meshes, bridge, ground):
     footprint = shapely.orient_polygons(bridge.footprint)
     vertices, faces = cap_mesh(footprint, bridge.height)
+    first = len(meshes.get(bridge.material, ((), ()))[1])
     meshes.add(bridge.material, vertices, faces)
     meshes.add("bridge deck", vertices - [0, 0, DECK_DEPTH_M], faces[:, ::-1])
     slab_walls(meshes, "bridge deck", footprint, bridge.height, DECK_DEPTH_M)
@@ -271,3 +272,4 @@ def draw_pedestrian_overpass(meshes, bridge, ground):
                 lambda xy: np.full(len(xy), top),
                 top - base + 0.20,
             )
+    return slice(first, first + len(faces))

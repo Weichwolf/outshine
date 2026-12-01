@@ -107,6 +107,7 @@ from outshine.terrain.natural_relief import (
     dry_relief_field,
     dry_relief_prior,
     natural_surface_reliefs,
+    relief_contacts,
 )
 from outshine.terrain.open_trails import (
     DUNE_TRAIL_SHOULDERS,
@@ -166,6 +167,7 @@ from outshine.terrain.volcanic import (
     volcanic_weights,
 )
 from outshine.terrain.woodland_floor import (
+    MAX_ORGANIC_RISE_M,
     RELIEF_REACH_M,
     trail_litter_weights,
     woodland_floor_relief,
@@ -1012,16 +1014,16 @@ class SceneView:
             shapely.box(*(centre - reach), *(centre + reach))
         ):
             return
-        reserve = planting_surface(
-            self.local, centre, (*ROUTE_MATERIALS, "water", "foundation"),
-            reach=reach,
+        materials = ("ground", "sand")
+        reserve, exclusion = relief_contacts(
+            self.local, centre, reach, materials, BEACH_RELIEF.broad_m + BEACH_RELIEF.narrow_m,
+            exclusion=self.local.support.shore.protection.footprint,
         )
-        substrates = {name: self.local[name] for name in ("ground", "sand") if name in self.local}
+        substrates = {name: self.local[name] for name in materials if name in self.local}
         self.local.geometry.update(natural_surface_reliefs(
             substrates, self.source, centre, self.focal, altitude_m,
             self.canopy_seed, BEACH_RELIEF,
-            reserve=reserve, exclusion=self.local.support.shore.protection.footprint,
-            habitat=habitat,
+            reserve=reserve, exclusion=exclusion, habitat=habitat,
         ))
 
     def refine_dry_terrain(self, atlas, centre, altitude_m, beach):
@@ -1032,9 +1034,6 @@ class SceneView:
         ground = planting_surface(self.local, centre, materials, reach=reach)
         if ground is None:
             return
-        reserve = planting_surface(
-            self.local, centre, (*ROUTE_MATERIALS, "water", "foundation"), reach=reach,
-        )
         exclusions = [self.local.support.shore.protection.footprint]
         if beach is not None:
             exclusions.append(beach)
@@ -1044,7 +1043,10 @@ class SceneView:
             exclusions.append(self.sand_area)
         if self.serra_outcrop is not None:
             exclusions.append(self.serra_outcrop)
-        exclusion = shapely.union_all(exclusions)
+        reserve, exclusion = relief_contacts(
+            self.local, centre, reach, materials, DRY_RELIEF.broad_m + DRY_RELIEF.narrow_m,
+            exclusion=shapely.union_all(exclusions), ground=ground,
+        )
         substrates = {name: self.local[name] for name in materials if name in self.local}
         self.local.geometry.update(natural_surface_reliefs(
             substrates, self.source, centre, self.focal, altitude_m,
@@ -1064,9 +1066,11 @@ class SceneView:
         prior = woodland_relief_prior(atlas, self.source, centre, reach_m=reach)
         if prior is None:
             return
-        reserve = planting_surface(
-            self.local, centre, (*ROUTE_MATERIALS, "water", "foundation"),
-            reach=reach,
+        maximum_rise = MAX_ORGANIC_RISE_M
+        if altitude_m is not None:
+            maximum_rise += FOREST_RELIEF.broad_m + FOREST_RELIEF.narrow_m
+        reserve, exclusion = relief_contacts(
+            self.local, centre, reach, ("forest floor",), maximum_rise, exclusion=exclusion,
         )
         self.local.geometry["forest floor"] = woodland_floor_relief(
             self.local["forest floor"],
