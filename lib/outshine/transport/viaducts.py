@@ -14,6 +14,7 @@ from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     clip_route_areas,
     mapped_carriageway_width,
+    mapped_lane_count,
     partition_triangles,
     polygons,
     route_area,
@@ -25,6 +26,7 @@ from outshine.transport.bridge_truss import (
     draw_double_deck_truss,
     draw_through_truss,
     draw_tower_truss,
+    longitudinal_edges,
 )
 from outshine.transport.bridges import (
     DECK_EDGE_ALIGNMENT,
@@ -38,12 +40,18 @@ from outshine.transport.bridges import (
     retaining_edge_guards,
     slab,
 )
-from outshine.transport.cable_stayed_bridges import CableStayedDesign
+from outshine.transport.cable_stayed_bridges import (
+    CableStayedDesign,
+    concrete_start_approach,
+)
 from outshine.transport.pavement_paint import draw_projected_paint
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.transport.road_grades import carriageway_width
-from outshine.transport.suspension_bridges import suspension_deck_plane
+from outshine.transport.suspension_bridges import (
+    ConcreteApproach,
+    suspension_deck_plane,
+)
 from outshine.transport.viaduct_tracks import (
     ViaductTrack,
     draw_viaduct_tracks,
@@ -96,6 +104,7 @@ class Viaduct:
     steel_truss: bool = False
     road_paint: shapely.Geometry | None = None
     stayed_spans: tuple[tuple[CableStayedDesign, shapely.Geometry], ...] = ()
+    stayed_approach: shapely.Geometry = field(default_factory=shapely.Polygon)
 
     @cached_property
     def gradient(self):
@@ -602,8 +611,21 @@ def _shared_bridge_outlines(outlines, domain, designs):
         for owner, design in designs.items()
         for entry in design.connected_decks
     }
+    approaches = {
+        key: profile.start_approach
+        for design in designs.values()
+        for key, profile in design.stayed_decks
+        if profile.start_approach
+    }
+    search = (
+        domain.buffer(max(approaches.values()), quad_segs=1) if approaches else domain
+    )
     grouped = defaultdict(list)
-    for layer, identifier, shape in mapped_bridge_outlines(outlines, domain):
+    for layer, identifier, shape in mapped_bridge_outlines(outlines, search):
+        if not shape.intersects(domain) and not (
+            identifier in approaches and shape.dwithin(domain, approaches[identifier])
+        ):
+            continue
         owner = linked.get((identifier, layer), memberships.get(identifier))
         if owner is None:
             yield layer, identifier, shape, None, (), ()
@@ -637,6 +659,71 @@ def _shared_bridge_outlines(outlines, domain, designs):
                 spans,
                 stayed,
             )
+
+
+def _stayed_approaches(stayed, features, domain, project):
+    if project is None:
+        return
+    for design, span in stayed:
+        if not design.start_approach or not domain.dwithin(
+            shapely.Point(project(*design.axis[0])),
+            design.start_approach + design.deck_width / 2,
+        ):
+            continue
+        roads = [
+            geom
+            for name, geom, tags in features
+            if name == "transportation"
+            and tags.get("class") == "motorway"
+            and tags.get("brunnel") == "bridge"
+            and geom.geom_type == "LineString"
+            and geom.dwithin(span, design.start_approach)
+        ]
+        fit = concrete_start_approach(design, span, project, roads)
+        if fit is None or not fit[0].intersects(domain):
+            continue
+        area, run = fit
+        start, end = np.asarray(design.axis)
+        pier = start - (end - start) * (0.72 * design.start_approach / run)
+        yield ConcreteApproach(None, (tuple(pier),), 2.6), area
+
+
+def _approach_road_levels(rows, all_features, approach, footprint, layer):
+    if approach.is_empty:
+        return rows
+    ports = defaultdict(set)
+    for name, axis, tags in all_features:
+        if (
+            name == "transportation"
+            and tags.get("class") in ROAD_WIDTH
+            and tags.get("brunnel") == "bridge"
+            and tags.get("layer", 1) == layer
+            and axis.geom_type == "LineString"
+            and axis.intersection(footprint).length > 4
+        ):
+            for point in (axis.coords[0], axis.coords[-1]):
+                if approach.dwithin(shapely.Point(point), 0.8):
+                    ports[tags.get("class"), point].add(mapped_lane_count(tags))
+    result = []
+    for axis, tags in rows:
+        if (
+            tags.get("class") in ROAD_WIDTH
+            and axis.geom_type == "LineString"
+            and tags.get("layer", 1) == layer + 1
+            and axis.intersection(approach).length > 4
+            and axis.intersection(footprint).length < 0.8
+        ):
+            counts = ports.get((tags.get("class"), axis.coords[0]), set()).union(
+                ports.get((tags.get("class"), axis.coords[-1]), ())
+            )
+            if counts:
+                tags = tags | {"layer": layer}
+                if len(counts) == 1 and not mapped_lane_count(tags):
+                    (lanes,) = counts
+                    if lanes:
+                        tags["lanes"] = lanes
+        result.append((axis, tags))
+    return result
 
 
 def _approach_piers(spans, features, water, domain, layer, project):
@@ -766,6 +853,14 @@ def local_viaducts(
             )
             routes = _viaduct_routes(fit_features, fit_domain)
         upper, lower, by_layer, ferries, water = routes
+        approach_spans = tuple(
+            _stayed_approaches(stayed, fit_features, fit_domain, project)
+        )
+        stayed_approach = shapely.union_all([area for _, area in approach_spans])
+        upper = _approach_road_levels(
+            upper, fit_features, stayed_approach, footprint, layer
+        )
+        extended = footprint.union(stayed_approach) if approach_spans else footprint
         minimum_soffit = design.underside_elevation - datum if design else -np.inf
         paint_origin = (
             shapely.Point(project(*design.paint_origin))
@@ -773,7 +868,7 @@ def local_viaducts(
             else None
         )
         stack = _fit_stacked_crossing(
-            footprint,
+            extended,
             layer,
             upper,
             lower,
@@ -787,6 +882,7 @@ def local_viaducts(
             paint_origin,
         )
         if stack:
+            spans = (*spans, *approach_spans)
             supports = _approach_piers(spans, features, water, domain, layer, project)
             concrete = shapely.union_all([part for _, part in spans])
             candidate_decks.extend(
@@ -796,6 +892,7 @@ def local_viaducts(
                     concrete_approach=concrete,
                     supports=deck.supports if deck.stack_spacing else supports,
                     stayed_spans=stayed if deck.stack_spacing else (),
+                    stayed_approach=stayed_approach,
                 )
                 for deck in stack
             )
@@ -1061,6 +1158,16 @@ def draw_viaduct(
             )
         if lower is not None and not deck.concrete_approach.is_empty:
             rim = outline.boundary.intersection(deck.concrete_approach)
+            if not deck.stayed_approach.is_empty:
+                approach_rim = rim.intersection(deck.stayed_approach)
+                draw_box_sides(
+                    meshes,
+                    deck,
+                    lower,
+                    longitudinal_edges(approach_rim, deck.direction),
+                    "bridge structural concrete",
+                )
+                rim = rim.difference(deck.stayed_approach)
             draw_box_sides(meshes, deck, lower, rim, "bridge deck")
         draw_tower_truss(meshes, deck, towers, extent, carried_clearance(deck.tracks))
     follows_grade = any(

@@ -10,7 +10,10 @@
     {"vector_id": 2200960500, "osm_way": {"id": 220096050, "version": 14, "tags": {"gauge": "1432"}}},
     {"vector_id": 2200960612, "osm_way": {"id": 220096061, "version": 13, "tags": {"gauge": "1432"}}},
     {"vector_id": 5177110482, "osm_way": {"id": 517711048, "version": 16, "tags": {"lanes": "1", "oneway": "reversible", "motor_vehicle": "private", "foot": "no", "bicycle": "no"}}},
-    {"vector_id": 5177110512, "osm_way": {"id": 517711051, "version": 14, "tags": {"lanes": "1", "oneway": "yes", "motor_vehicle": "private", "foot": "no", "bicycle": "no"}}}
+    {"vector_id": 5177110512, "osm_way": {"id": 517711051, "version": 14, "tags": {"lanes": "1", "oneway": "yes", "motor_vehicle": "private", "foot": "no", "bicycle": "no"}}},
+    {"vector_id": 2268546040, "osm_way": {"id": 226854604, "version": 24, "tags": {"lanes": "1", "oneway": "reversible", "motor_vehicle": "private", "foot": "no", "bicycle": "no"}}},
+    {"vector_id": 14986912002, "osm_way": {"id": 1498691200, "version": 3, "tags": {"lanes": "1", "oneway": "yes", "motor_vehicle": "private", "foot": "no", "bicycle": "no"}}},
+    {"vector_id": 14667577592, "osm_way": {"id": 1466757759, "version": 5, "tags": {"oneway": "reversible", "motor_vehicle": "private", "foot": "no", "bicycle": "no"}}}
   ],
   "suspension_designs": [
     {
@@ -43,6 +46,7 @@
             "tower_width_m": 5.4,
             "deck_width_m": 32.83,
             "deck_panel_m": 8.7,
+            "start_approach_m": 70,
             "stay_radius_m": 0.12,
             "stay_count": 176
           }

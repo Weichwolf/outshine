@@ -19,6 +19,18 @@ def steel_member(meshes, start, end, transverse, size):
     rectangular_member(meshes, start, end, transverse, size, size, "bridge metal")
 
 
+def longitudinal_edges(rim, along):
+    return shapely.MultiLineString(
+        [
+            (start, end)
+            for part in shapely.get_parts(rim)
+            if part.geom_type == "LineString"
+            for start, end in pairwise(np.asarray(part.coords))
+            if abs((end - start) @ along) >= 0.8 * np.linalg.norm(end - start)
+        ]
+    )
+
+
 def draw_box_sides(meshes, upper, lower, edges, material):
     for side in shapely.get_parts(shapely.line_merge(edges)):
         if side.geom_type != "LineString" or side.is_empty:

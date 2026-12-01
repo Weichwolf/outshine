@@ -17,7 +17,7 @@ from outshine.transport.rail_parameters import MAXIMUM_RAIL_GRADE
 
 @dataclass(frozen=True)
 class ConcreteApproach:
-    outline_id: int
+    outline_id: int | None
     pier_positions: tuple
     pier_radius: float
 
