@@ -294,34 +294,64 @@ def _open_reaches(covered, end):
     return zip(before, after, strict=True)
 
 
-def _lower_open_bed(z, sections, ground):
+def _open_bed_limits(sections, ground):
     for i, (start, stop) in enumerate(pairwise(sections)):
-        free = np.array([i > 0, i + 2 < len(z)])
-        pair = z[i : i + 2]
-        lowering = 0.0
+        weights, caps = [], []
         for left, right in zip(start, stop, strict=True):
             t = ground.end_breaks(left, right)
             if not len(t):
                 continue
             xy = left + t[:, None] * (right - left)
-            cap = ground.heights(xy) - WATER_DEPTH_M - 1e-6
-            weight = np.c_[1 - t, t]
-            excess = weight @ pair - cap
-            above = excess > 0
-            if not above.any():
-                continue
-            if not free.any():
-                return False
-            # A fixed portal cannot absorb any of the required lowering.
-            lowering = max(
-                lowering, float(np.max(excess[above] / (weight[above] @ free)))
-            )
-        pair[free] -= lowering
+            weights.append(np.c_[1 - t, t])
+            caps.append(ground.heights(xy) - WATER_DEPTH_M - 1e-6)
+        if caps:
+            yield i, np.concatenate(weights), np.concatenate(caps)
+
+
+def _lower_open_bed(z, limits):
+    for i, weight, cap in limits:
+        pair = z[i : i + 2]
+        excess = weight @ pair - cap
+        above = excess > 0
+        if not above.any():
+            continue
+        free = np.array([i > 0, i + 2 < len(z)])
+        if not free.any():
+            return False
+        pair[free] -= np.max(excess[above] / (weight[above] @ free))
     return True
+
+
+def _raise_open_bed(z, distance, target, limits):
+    raise_by = np.r_[0.0, np.maximum(0.0, target - z[1:-1]), 0.0]
+    if not raise_by.any():
+        return
+    fraction = np.ones(len(z))
+    for i, weight, ceiling in limits:
+        pair = slice(i, i + 2)
+        wanted = weight @ raise_by[pair]
+        positive = wanted > 0
+        if positive.any():
+            slack = np.maximum(0.0, ceiling - weight @ z[pair])
+            np.minimum(
+                fraction[pair],
+                np.min(slack[positive] / wanted[positive]),
+                out=fraction[pair],
+            )
+    maximum_grade = np.max(-np.diff(z) / np.diff(distance))
+    cap = z + raise_by * fraction
+    # Propagate each cap in both directions, keeping the original steepest fall.
+    upstream = np.minimum.accumulate(cap + FALL * distance) - FALL * distance
+    downstream = cap + maximum_grade * distance
+    downstream = (
+        np.minimum.accumulate(downstream[::-1])[::-1] - maximum_grade * distance
+    )
+    z[1:-1] = np.maximum(z[1:-1], np.minimum(upstream, downstream)[1:-1])
 
 
 def _fit_open_reaches(z, station, sections, reaches, ground):
     sides = ground.heights(sections.reshape(-1, 2)).reshape(-1, 2)
+    terrain = ground.heights(sections.mean(axis=1))
     for first, last in reaches:
         if first == last:
             continue
@@ -331,12 +361,15 @@ def _fit_open_reaches(z, station, sections, reaches, ground):
         cap = sides[run].min(axis=1) - WATER_DEPTH_M - 1e-6
         z[run] = np.minimum(z[run], cap)
         reach = slice(first, last + 1)
-        if not _lower_open_bed(z[reach], sections[reach], ground):
+        limits = tuple(_open_bed_limits(sections[reach], ground))
+        if not _lower_open_bed(z[reach], limits):
             return False
         adjusted = np.minimum.accumulate(z[run] + FALL * stations) - FALL * stations
         z[run] = np.minimum(z[run], adjusted)
         if np.any(np.diff(z[reach]) > -FALL * np.diff(station[reach]) + 1e-6):
             return False
+        target = np.minimum(terrain[run] - CHANNEL_DEPTH_M, cap)
+        _raise_open_bed(z[reach], station[reach] - station[first], target, limits)
     return True
 
 

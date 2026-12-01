@@ -51,6 +51,25 @@ geometry and materials under [#2219](https://github.com/Weichwolf/outshine/issue
 Basel, Wellington and Serra do Rio do Rastro pin covered stream reaches with
 both open approaches and the crossing road. They cover a free portal, a portal
 inside the shoulder and a steep outlet.
+Körbersee, Denver Foothills, Hakone and Innsbruck cover a paved track, a paved
+cycleway, an unpaved track and an unpaved path over wet culverts. Raising the
+open bed towards the local terrain reduces excavation while keeping the portal
+inverts fixed. The fit limits the raise at terrain breaks on both banks and
+propagates the existing grade bounds upstream and downstream.
+
+| Development case | Maximum rise of open bed (m) | Minimum cover under route (m) |
+| --- | ---: | ---: |
+| Körbersee | 1.306 | 0.382 |
+| Denver Foothills | 0.446 | 0.300 |
+| Hakone | 0.139 | 0.388 |
+| Innsbruck | 0.000 | 0.300 |
+
+Rise is the maximum difference at matching bed vertices. Cover is the minimum
+vertical separation over the intersection of route and roof triangles. All
+four retain 0.720 m of normal headroom and the pre-cut route profile. These
+checks use the culvert recipe dimensions. Bank materials and vegetation along
+the open reaches are a separate visual acceptance task.
+
 The paved Denver ford preserves its at-grade walking and cycling connections.
 Its pinned crossing has no overlap with a mapped water surface.
 The wet Kyoto case uses a crossing split across two tiles and checks both bank
