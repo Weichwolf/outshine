@@ -105,6 +105,14 @@ start, and coarse canopy information informs the smaller plants. The
 300-site reference acceptance includes 60 independent holdouts. La Digue
 and the steep Kakum Forest Trail are initial development cases.
 
+Where a registered photograph resolves a natural waterline more closely
+than the mapped contour, fit the traced segment into the same coastal
+footprint before assembling the bank and bed. Join it to the mapped ends
+gradually and keep the fitted level and civil reservations. Carry the sand
+classification across areas that meet the previous sand edge and derive
+wetness from the resulting contact. Preserve source registration and tide
+uncertainty with the trace.
+
 Register camera metadata and shoreline landmarks before using aerial
 photographs to infer individual coastal blocks. Keep their footprint axes and
 exposed height with the atlas evidence. Fit weathered closed meshes to the

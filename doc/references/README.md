@@ -543,8 +543,10 @@ Code, surface assets and training datasets follow separate decisions.
   Dronepicr's geotagged aerial photographs constrain the block groups,
   fluting and the sand openings between them. Use the mapped coast to
   register the photographs and the shore views to check the silhouettes.
-  The photographs show the visible water colour at their capture times.
-  The camera fit and estimated block dimensions do not supply bathymetry.
+  Trace the visible wet edge in the northern aerial to refine the local
+  bank and share it with the bed, sand and vegetation. The photographs
+  show the visible water colour at their capture times. Use separate
+  sources for bathymetry and tide height.
   [Regional field synthesis](https://essd.copernicus.org/articles/13/1633/2021/index.html) ·
   [University of Hamburg, La Digue](https://www.unesco.uni-hamburg.de/en/research-focus/seychelles/snapshot-seychelles-no-2.html) ·
   [Northern headland aerial](https://commons.wikimedia.org/wiki/File:Beach_Anse_Source_d%27Argent_aerial_La_Digue_Seychelles_%2839616965691%29.jpg) ·

@@ -21,6 +21,7 @@ from outshine.terrain.horizon import terrain_horizon
 from outshine.terrain.lattice import terrain_grid
 from outshine.terrain.open_trails import observed_trail_finishes
 from outshine.vegetation.canopy_survey import CanopySurvey
+from outshine.water.coastal_shoreline import ShorelineChange, refine_coastal_shorelines
 from outshine.water.coastal_survey import CoastalSurvey
 from outshine.water.connected_water import WATER_CONTROL_LAYERS, is_water_feature
 from outshine.water.mapped_lagoon import lagoon_profiles
@@ -61,6 +62,7 @@ class PreparedRegion:
     gravel_trails: Sequence
     rocky_trails: Sequence
     water_plan: tuple[WaterBody, ...]
+    shoreline_changes: tuple[ShorelineChange, ...]
     mapped_lagoons: dict
     coastal_survey: CoastalSurvey | None
 
@@ -283,6 +285,9 @@ def prepare_region(place, config, fov, focal):
     water_plan = reference_water(
         source, transport, domain, LOCAL_RADIUS_M, config.get("water_controls", ())
     )
+    water_plan, shoreline_changes = refine_coastal_shorelines(
+        source, water_plan, config.get("coastal_shorelines", ()),
+    )
     coastal_survey = None
     if survey_id := place.get("coastal_survey"):
         coastal_survey = CoastalSurvey(
@@ -319,6 +324,7 @@ def prepare_region(place, config, fov, focal):
         gravel_trails=gravel_trails,
         rocky_trails=rocky_trails,
         water_plan=water_plan,
+        shoreline_changes=shoreline_changes,
         mapped_lagoons=lagoon_profiles(
             source, water_plan, config.get("mapped_lagoons", ()), cache
         ),
