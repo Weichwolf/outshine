@@ -348,4 +348,4 @@ transitions. State the profile and workloads alongside the results.
 
 [Worldwide environment #2225](https://github.com/Weichwolf/outshine/issues/2225)
 · [Shared coordination #2090](https://github.com/Weichwolf/outshine/issues/2090)
-· [Surface generation references](../README.md#oberflächenabfrage-und-bewuchs)
+· [Surface generation references](../README.md#surface-sampling-and-growth)

@@ -1,106 +1,91 @@
-# Forschungsgrundlage für Outshine
+# Outshine research references
 
-Dieses Verzeichnis führt Primärquellen mit ihrer Relevanz, dem konkreten
-Anwendungsfall in Outshine und den Grenzen des Verfahrens. Papers, Kurse und
-Produktdokumentation sind als solche bezeichnet.
-Maßgeblich sind [AGENTS.md](../../AGENTS.md), die aktuellen Issues und
-[Roadmap #1972](https://github.com/Weichwolf/outshine/issues/1972).
+Primary sources are listed with their relevance, use in Outshine and
+transfer limits. The current direction and acceptance criteria live in
+[AGENTS.md](../../AGENTS.md) and the [roadmap #1972](https://github.com/Weichwolf/outshine/issues/1972).
+Entries within each level are ordered by current use.
 
-Bewertete Einträge folgen absteigend dem aktuellen Nutzen innerhalb jeder Stufe.
-
-| Relevanz | Bedeutung |
+| Relevance | Meaning |
 |---|---|
-| Hoch | Direkt benötigtes Verfahren für aktuelle Engpässe oder Bildlücken |
-| Mittel | Nützlicher Baustein mit konkretem Anpassungs- oder späterem Integrationsbedarf |
-| Gering | Spezialfall oder gemessen ungünstiger Ansatz im aktuellen Pfad |
-| Nicht relevant | Veröffentlichtes Verfahren passt nicht zu Eingaben, Ziel oder Kosten |
+| High | Directly informs a current bottleneck or gap in the image. |
+| Medium | Applicable with adaptation or later integration. |
+| Low | Special case or unfavorable result in the current path. |
+| Outside scope | The method does not fit the available inputs, goal or cost. |
 
-## Aktueller Methodeneinstieg
+## Starting points
 
-**Forschungsfeld:** weltweite plausible Asset-Generierung aus wenigen OSM-/DEM-/Wetter-
-und Kontexteingaben. **Präsentation und Asset-DB:** etablierte Verfahren übernehmen,
-anpassen und messen; keine neue Grundlagentheorie voraussetzen.
-Jeder Algorithmus zuerst in Python mit Korrektheits- und ausreichendem Kostennachweis;
-GLSL darf Teil dieser Referenz sein und von Python auf der GPU ausgeführt werden.
-Den geprüften Kern anschließend nativ wiederverwenden und optimieren.
+Research focuses on plausible worldwide asset generation from sparse OSM,
+elevation, weather and contextual inputs. Presentation and the asset
+database use established methods. Validate algorithms in Python first,
+including GLSL on the GPU where appropriate. Reuse and optimize the validated
+core in the application.
 
-| Bereich / aktuelle Issues | Methoden und konkrete Quellen |
+| Area | Methods and primary sources |
 |---|---|
-| Ziel/Roadmap #1974 / #1972 | Gemeinsamer Referenzkern unten; [eigene Generierung und Python/GLSL-Ablauf](procedural/outshine-generation.md) |
-| Bedarf / Assets #1958 / #1968 / #1977 | [Cesium/MapLibre-Auswahl](engine/visibility-driven-demand.md), [DDC/Zen/R*Tree/WAL](engine/asset-database.md) |
-| Gruppen-Impostor / Fernpanorama #1975 / #1976 | [Hierarchical Image Caching, LDI, Impostor Baker](geometry/image-based-distance.md) |
-| Terrain #1957 | [Geometry Clipmaps 2004](terrain/siggraph/2004-geometry-clipmaps.pdf); eigene Kontakt-/Höhenrekonstruktion [separat](procedural/outshine-generation.md) |
-| Material / Licht #1962 / #1965 | [Frostbite PBR](lighting/siggraph/2014-frostbite-pbr-course-notes.pdf), [Surface Gradients](materials/jcgt/2020-surface-gradient-bump-mapping.pdf), [Clustered Shading](lighting/hpg/2012-clustered-shading.pdf), [Sonnen- und Kontaktschatten](lighting/established-lighting.md) |
-| Transport / Gebäude / Vegetation #1964 / #1963 / #1961 | [Eigene Python-/native Verfahren und offene Generierungsfragen](procedural/outshine-generation.md), [Transportvorbilder](transport/README.md) |
-| Gelände, Substrat und Bewuchs #2225 / #2227 / #2228 / #2229 | [Outshine-Schichten und Schnittstellen](procedural/outshine-generation.md#surface-and-vegetation-layers), [Oberflächen- und Biomverfahren](#oberflächenabfrage-und-bewuchs) |
-| Wasser / Wetter #1966 / #1967 / #2358 | [Wellen und Wasseroptik](water/game-water-rendering.md), [Atmosphäre](atmosphere/egsr/2020-production-ready-atmosphere.pdf), [Wolken](clouds/siggraph/2015-horizon-volumetric-cloudscapes.pdf) |
-| Küstenbathymetrie #2226 / #2358 | [Lebrec et al.](water/2021-north-west-shelf-bathymetry.pdf) und der [AusSeabed-Datensatz](https://doi.org/10.26186/144600) liefern satellitengestützte Sohlenhöhen im Küstennahbereich. Der native 10-m-Ausschnitt dient der Abnahme in North Turquoise Bay. [Kobryn et al.](water/2013-ningaloo-benthic-habitats.pdf) beschreiben die Verteilung von Sand, Riff und Bewuchs im Ningaloo-Gebiet als Grundlage für den Habitatvergleich. |
-| Karbonatboden #2226 / #2229 | [AusBathyTopo](https://doi.org/10.4225/25/5a207b36022d2) liefert Sohlenhöhen, [GBR10](https://researchdata.edu.au/great-barrier-reef-gbrmp-benthic/2294994) die Verteilung von Sand, Geröll und Festgrund am Heron Reef. [Gemessene Reflexionsspektren](https://doi.org/10.1594/PANGAEA.804589) liefern die Farbwerte für Sand und Algenbewuchs im prozeduralen Riffmaterial. [CIE 1931](https://doi.org/10.25039/CIE.DS.xvudnb9b) und [D65](https://doi.org/10.25039/CIE.DS.hjfjmt59) dienen zur Umrechnung in lineares RGB. [Georeferenzierte Unterwasserfotos](https://doi.org/10.1594/PANGAEA.792619) zeigen die Übergänge im Gelände. |
-| Seebathymetrie #2226 / #2358 | Das [Sohlenraster des Alberta Geological Survey](https://ags.aer.ca/publications/all-publications/dig-2008-0470) und die [kanadischen Pegelreihen](https://wateroffice.ec.gc.ca/report/data_availability_e.html?parameter_type=Level&station=05BD003&type=historical) liefern die Grundlage für Ansichten über und unter Wasser im Lake Minnewanka. Das Raster stammt aus digitalisierten Tiefenlinien. [Hinweise zum Höhenbezug der Pegel](https://wateroffice.ec.gc.ca/report/datum_faq_e.html) |
-| Brackwasseroptik #2226 / #2358 | Die [Messungen von Oreihaka](water/2001-oreihaka-lake-tegano.md) liefern die historische mittlere Sichttiefe für den Lake Te Nggano. Die Welterbenominierung beschreibt Kalkstein am Ufer und Schlamm im tiefen Becken für den Materialvergleich. |
-| Wasservegetation #2359 | [Asperner See, Tampa Bay und Malawisee](water/game-water-rendering.md#water-clarity-and-the-interface) für Tiefenzonierung, Schwimmblatt- und Röhrichtbestände, Seegras und Periphyton. Der Mitande-Transekt ergänzt die Referenz für Fels, Sand und lückige Makrophyten im Flachwasser. [Kalifornien, Actaeon Island und Rocky Bay](water/game-water-rendering.md#giant-kelp-on-mapped-reefs) für Wedelzahlen, Riffhabitat, schwimmende Riesentangdecken und den unabhängigen Vergleich mit kartierter Tangbedeckung. [Hoppe](https://hhoppe.com/proj/svdlod/) für weiche Detailübergänge anhand der projizierten Abweichung. |
-| Mittelmeer-Seegras #2359 | [Alga-Bucht bei Calvi](water/game-water-rendering.md#water-clarity-and-the-interface) für Blattmaße und Wiesenausdehnung von *Posidonia oceanica* sowie Struktur und Sedimentbedeckung freiliegender Rhizommatten auf der vermessenen Sohle. |
-| Westafrikanischer Feuchtwald #2226 / #2063 | [Wiafe](https://doi.org/10.11648/j.eeb.20160102.12) und [Pappoe et al.](https://www.researchgate.net/publication/266880269_Composition_and_stand_structure_of_a_tropical_moist_semi-deciduous_forest_in_Ghana) liefern Höhen- und Durchmesserklassen für Schattbäume, Kronendach und hohe Einzelbäume. Die [Forstkommission Ghanas](https://fc.gov.gh/kakum-national-park-assin/) beschreibt die hohen Kronen am Kronenweg. [Addo-Fordjour und Rahmad](https://doi.org/10.1080/21513732.2015.1041159) unterscheiden Klettermechanismen und Wirtsbäume für die Modellierung des Stammbewuchses. |
-| Trüber Süßwassersee #2226 / #2358 / #2359 | Das [Ramsar-Datenblatt für Naivasha](https://rsis.ramsar.org/RISapp/files/RISrep/KE724RIS_2405_en.pdf) liefert die Secchi-Spanne und beschreibt den Übergang von Uferwald und Papyrus zu Schwimmpflanzen und offenem Wasser. Die [akustische Seeaufnahme von Maina et al.](https://doi.org/10.1111/lre.12247) liefert den Tiefen- und Pegelkontext für den Vergleich. |
-| Messung / Geräte #1956 / #1960 | [GPU-Zeitstempel und Python/GLSL-Vergleiche](engine/profiling.md) |
-| Sandbox / NPC #1969 / #1978 | [Navigation/Steering/Physik](animation/autonomous-actors.md), [Spatial Audio](audio/bounded-spatial-audio.md) |
-| Koordination #1971 | [Gemeinsame Methoden-/Referenzregeln](../../AGENTS.md); Aufgabenbesitz und Abhängigkeitsgraph, keine neue Algorithmusforschung |
+| Goal and roadmap #1974 / #1972 | [Outshine generation methods and Python reference](procedural/outshine-generation.md) |
+| Demand and assets #1958 / #1968 / #1977 | [Cesium and MapLibre selection](engine/visibility-driven-demand.md), [DDC, Zen, R*Tree and WAL](engine/asset-database.md) |
+| Group impostors and panorama #1975 / #1976 | [Hierarchical Image Caching, LDI and Impostor Baker](geometry/image-based-distance.md) |
+| Terrain #1957 | [Geometry Clipmaps 2004](terrain/siggraph/2004-geometry-clipmaps.pdf), [terrain contacts and height reconstruction](procedural/outshine-generation.md) |
+| Materials and lighting #1962 / #1965 | [Frostbite PBR](lighting/siggraph/2014-frostbite-pbr-course-notes.pdf), [Surface Gradients](materials/jcgt/2020-surface-gradient-bump-mapping.pdf), [Clustered Shading](lighting/hpg/2012-clustered-shading.pdf), [sun and contact shadows](lighting/established-lighting.md) |
+| Architecture and vegetation #2210 / #1964 / #1963 / #1961 | [Generator methods and research gaps](procedural/outshine-generation.md), [transport references](transport/README.md) |
+| Terrain, substrate and growth #2225 / #2227 / #2228 / #2229 | [Outshine layers and interfaces](procedural/outshine-generation.md#surface-and-vegetation-layers), [surface sampling and growth](#surface-sampling-and-growth) |
+| Water and weather #1966 / #1967 / #2358 | [Waves and water optics](water/game-water-rendering.md), [atmosphere](atmosphere/egsr/2020-production-ready-atmosphere.pdf), [clouds](clouds/siggraph/2015-horizon-volumetric-cloudscapes.pdf) |
+| Coastal bathymetry #2226 / #2358 | [Lebrec et al.](water/2021-north-west-shelf-bathymetry.pdf) and [AusSeabed](https://doi.org/10.26186/144600) supply coastal bed elevations. The native 10 m crop supports North Turquoise Bay review. [Kobryn et al.](water/2013-ningaloo-benthic-habitats.pdf) document Ningaloo sand, reef and vegetation. |
+| Carbonate seabed #2226 / #2229 | [AusBathyTopo](https://doi.org/10.4225/25/5a207b36022d2) provides elevations. [GBR10](https://researchdata.edu.au/great-barrier-reef-gbrmp-benthic/2294994) maps sand, rubble and hard substrate at Heron Reef. [Reflectance spectra](https://doi.org/10.1594/PANGAEA.804589), [CIE 1931](https://doi.org/10.25039/CIE.DS.xvudnb9b) and [D65](https://doi.org/10.25039/CIE.DS.hjfjmt59) support linear RGB conversion for sand and algae. [Georeferenced photographs](https://doi.org/10.1594/PANGAEA.792619) show transitions. |
+| Lake bathymetry #2226 / #2358 | [Alberta Geological Survey bed grid](https://ags.aer.ca/publications/all-publications/dig-2008-0470) from digitized contours and [Canadian stage history](https://wateroffice.ec.gc.ca/report/data_availability_e.html?parameter_type=Level&station=05BD003&type=historical) support above- and below-water views at Lake Minnewanka. [Gauge datum](https://wateroffice.ec.gc.ca/report/datum_faq_e.html) |
+| Brackish water #2226 / #2358 | [Oreihaka](water/2001-oreihaka-lake-tegano.md) provides historic mean Secchi depth at Lake Te Nggano. The World Heritage nomination describes shoreline limestone and central basin mud. |
+| Aquatic vegetation #2359 | [Asperner See, Tampa Bay and Lake Malawi](water/game-water-rendering.md#water-clarity-and-the-interface) cover depth zones, floating leaves, reed beds, seagrass and periphyton. The Mitande transect illustrates shallow rock, sand and sparse macrophytes. [California, Actaeon Island and Rocky Bay](water/game-water-rendering.md#giant-kelp-on-mapped-reefs) cover frond counts, reef habitat, floating giant kelp and mapped coverage. [Hoppe](https://hhoppe.com/proj/svdlod/) gives screen-error geomorphs. |
+| Mediterranean seagrass #2359 | [Alga Bay, Calvi](water/game-water-rendering.md#water-clarity-and-the-interface) documents leaf dimensions, meadow extent and exposed rhizome mats on a surveyed seabed. |
+| West African moist forest #2226 / #2063 | [Wiafe](https://doi.org/10.11648/j.eeb.20160102.12) and [Pappoe et al.](https://www.researchgate.net/publication/266880269_Composition_and_stand_structure_of_a_tropical_moist_semi-deciduous_forest_in_Ghana) provide height and diameter classes. The [Ghana Forestry Commission](https://fc.gov.gh/kakum-national-park-assin/) describes tall canopy at Kakum. [Addo-Fordjour and Rahmad](https://doi.org/10.1080/21513732.2015.1041159) distinguish climbing mechanisms and host trees. |
+| Turbid freshwater #2226 / #2358 / #2359 | [Lake Naivasha Ramsar sheet](https://rsis.ramsar.org/RISapp/files/RISrep/KE724RIS_2405_en.pdf) provides the Secchi range and describes transitions from riparian forest and papyrus to floating plants and open water. [Maina et al.](https://doi.org/10.1111/lre.12247) provide acoustic depth and level context. |
+| Measurement #1956 / #1960 | [GPU timestamps and Python/GLSL comparisons](engine/profiling.md) |
+| Sandbox and NPCs #1969 / #1978 | [Navigation, steering and physics](animation/autonomous-actors.md), [spatial audio](audio/bounded-spatial-audio.md) |
+| Coordination #1971 | [Shared project and reference rules](../../AGENTS.md) |
 
-Maßstab sind vollständige bewegte Welten bis 240 km. Algorithmen, Features und Vulkan
-werden zunächst auf RTX 3060 bei 1920×1080/60 entwickelt und optimiert. Iris Xe/Vulkan
-und A18/Metal folgen mit Anpassung und Optimierung für 1280×720 bei mindestens 30 fps;
-alle Budgets einschließlich p99 stehen in #1972. Geräteabnahmen blockieren die
-RTX-Entwicklung nicht. Kleine Rundum-Metadaten → Sicht-/Spielbedarf → passende
-unabhängig lesbare fertige Produkte. Eltern bleiben bis vollständiger Kindabdeckung.
-Render-, Funktions- und Simulationsbedarf bleiben getrennt ([#10](https://github.com/Weichwolf/outshine/issues/10),
-[#12](https://github.com/Weichwolf/outshine/issues/12), [#915](https://github.com/Weichwolf/outshine/issues/915),
-[#2](https://github.com/Weichwolf/outshine/issues/2)); verdeckte Schatten-/Spielwirkung zählt weiterhin.
-IO-Latenz/Batchgröße, Decode, Kopien, geteilte Bandbreite, physische Residency und GPU-/Updatearbeit
-messen; gemeinsame Seiten einmal zählen, Zero-Copy nicht voraussetzen. Historische HDD-/VRAM-
-Modelle und publizierte Zeiten nicht als aktuelle Gerätebelege übernehmen.
+World selection first reads small metadata for surrounding coverage. View,
+movement and gameplay requirements determine which independently readable
+products are needed. Parents remain until children cover the same region.
+Track render, functional and simulation demand separately, including occluded
+content that influences visible shadows or play.
+[#10](https://github.com/Weichwolf/outshine/issues/10) · [#12](https://github.com/Weichwolf/outshine/issues/12) · [#915](https://github.com/Weichwolf/outshine/issues/915) · [#2](https://github.com/Weichwolf/outshine/issues/2)
 
-Der Bedarfsfilter verwirft unbenötigte Nutzdaten vor Laden/Decode und GPU-Nutzung;
-passende fertige LODs begrenzen danach räumliche Frequenzen und Arbeit. Coverage,
-mittlere Lichtantwort und Kontakte erhalten; erforderliche Interaktionsdaten separat laden.
-A18 Pros 8 GB sind der geteilte Systemspeicher, kein Assetbudget. Physische Peaks samt
-komprimierten/entpackten Daten, Übergängen, Renderzielen und Scratch zählen; gemeinsame
-Seiten einmal erfassen. Spätes Aussortieren gibt den vorherigen Ladepeak nicht zurück.
+Measure IO latency and batching, decoding, copies, shared bandwidth, physical
+residency and GPU update work. Count shared pages once. Measure copy behavior
+and peak memory directly. The A18 Pro's 8 GB are shared system memory.
+Account for compressed and unpacked data, transitions, render targets and
+scratch storage. Budget demand before load and decode. Prepared LODs then
+bound detail work while preserving coverage, average light response and
+contacts. See [AGENTS.md](../../AGENTS.md) for the current device scope.
 
-## Gemeinsamer Engine-Referenzkern
+## Core engine references
 
-Bewährte, zusammenpassende Grundlagen tragen unterschiedliche Schritte derselben Pipeline;
-die Auswahl folgt ihrem Nutzen, keiner festen Anzahl. Weitere Einträge bleiben gezielte
-Fachreferenzen. Auswahl, Original-/Abbildungsprüfung und
-Abstimmung: [#1225](https://github.com/Weichwolf/outshine/issues/1225#issuecomment-6410933180).
-Sie begründen Verfahren, keine vollständige Bestands- oder Geräteabnahme.
-
-| Schritt | Grundlage und übernommener Baustein | Grenze |
+| Stage | Established method | Application and limits |
 |---|---|---|
-| Fertige räumliche Produkte | [Unreal DDC / World Partition / HLOD](engine/unreal/prepared-assets.md): regenerierbare Produkte, Zellen und vorbereitete Proxies | Runtime-Miss→Generator ist unsere Anpassung; dauerhafte Rezepte/Weltentscheidungen separat sichern |
-| Bedarf vor Content-IO | [Cesium Native Selection](engine/visibility-driven-demand.md#cesium-native-selection): Hierarchie/SSE und verfügbare Ersatzabdeckung | Fallback und Rundumabdeckung explizit wählen; geometrischer Fehler ist kein Material-/Funktionsfehler |
-| Billige Ferne | [Hierarchical Image Caching 1996 / LDI / Impostor Baker](geometry/image-based-distance.md): Gruppenbilder, Blickgültigkeit, Wiederverwendung und Tiefenreprojektion | Auflösung, Schichten und Erneuerung aus Bildwirkung/Gesamtkosten wählen; kein Welt- oder Geräteleistungsbeweis |
-| Residente Renderauswahl | [GPU-Driven Rendering Pipelines 2015](geometry/siggraph/2015-gpu-driven-rendering-pipelines.pdf): Instanz-/Clusterwahl, Kompaktion, indirekte Submission | Spart vorheriges IO/Decode/Upload nicht automatisch; gemeinsame Metal-/Vulkan-Verträge |
-| Bewegliches Höhenfeld | [Geometry Clipmaps 2004](terrain/siggraph/2004-geometry-clipmaps.pdf): toroidale Wiederverwendung und begrenzte Randupdates | Bei Überlast fällt Feindetail zurück; kein allgemeines Gebäude-/Transport-LOD |
-| Physikalische Bildantwort | [Frostbite PBR, Revision 3](lighting/siggraph/2014-frostbite-pbr-course-notes.pdf): Material-/Licht-/Kameraeinheiten und unabhängiger Referenzvergleich | Geometrie-SSE ersetzt keine Materialfehlerprüfung; historische Pass-/Pufferkosten neu messen |
+| Prepared spatial assets | [Unreal DDC, World Partition and HLOD](engine/unreal/prepared-assets.md) | Regenerable products, cells and prepared proxies. Persist accepted recipes and world decisions separately. |
+| Demand before content IO | [Cesium Native Selection](engine/visibility-driven-demand.md#cesium-native-selection) | Hierarchy, screen-space error and parent coverage. Track material, interaction and simulation criteria separately. |
+| Distant presentation | [Hierarchical Image Caching, LDI and Impostor Baker](geometry/image-based-distance.md) | Group images, valid view ranges, reuse and depth reprojection. Choose resolution, layers and refresh from visual impact and total cost. |
+| Selection of resident draws | [GPU-Driven Rendering Pipelines 2015](geometry/siggraph/2015-gpu-driven-rendering-pipelines.pdf) | Instance and cluster selection, compaction and indirect submission on Metal and Vulkan. Measure earlier IO, decode and upload separately. |
+| Moving heightfield | [Geometry Clipmaps 2004](terrain/siggraph/2004-geometry-clipmaps.pdf) | Toroidal reuse, bounded edge updates and coarse fallback under load. Buildings and transport use their own representations. |
+| Physical appearance | [Frostbite PBR, Revision 3](lighting/siggraph/2014-frostbite-pbr-course-notes.pdf) | Material, lighting and camera units with reference comparisons. Remeasure pass and buffer costs. |
 
-Simulation, Audio, Skripte und Persistenz deckt dieser Referenzkern nicht vollständig ab.
-Die Umsetzung folgt den aktuellen Meilensteinen in #1972; Sandbox gehört zu #1969.
+The sources establish methods. Product and device acceptance use current
+scenes and measurements. Simulation, audio, scripting and persistence follow
+their roadmap packages. [Source and figure review #1225](https://github.com/Weichwolf/outshine/issues/1225#issuecomment-6410933180)
 
-## PDFs und Nutzung
+## PDF library
 
-Alle vorhandenen PDFs liegen nach Bereich/Konferenz direkt unter `doc/references/` und sind versioniert.
-Die kanonischen Downloadlinks stehen bei jeder Quelle. Fehlende Volltexte sind im Eintrag benannt.
-Kein Fremdcode, Texturpaket oder Trainingsdatensatz wird übernommen.
-Versuche und Messergebnisse stehen in den zugehörigen GitHub-Issues.
+Versioned PDFs are grouped by topic and venue under `doc/references/`.
+Each entry identifies its source and any missing full text. Keep experiments
+and measurements in their GitHub issues. The library contains references.
+Code, surface assets and training datasets follow separate decisions.
 
-Fachbesitz: [Vegetation #1](https://github.com/Weichwolf/outshine/issues/1),
-[Transport #11](https://github.com/Weichwolf/outshine/issues/11),
-[Straßen/Wasser #3](https://github.com/Weichwolf/outshine/issues/3),
-[Terrain #13](https://github.com/Weichwolf/outshine/issues/13),
-[Kontakte #14](https://github.com/Weichwolf/outshine/issues/14).
-Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
+[Vegetation #1](https://github.com/Weichwolf/outshine/issues/1) ·
+[Transport #11](https://github.com/Weichwolf/outshine/issues/11) ·
+[Roads and water #3](https://github.com/Weichwolf/outshine/issues/3) ·
+[Terrain #13](https://github.com/Weichwolf/outshine/issues/13) ·
+[Contacts #14](https://github.com/Weichwolf/outshine/issues/14)
 
-## Relevanz: Hoch
+## High relevance
 
 - **Vegetationsatlas und natürliche Böden**. RESOLVE-Ökoregionen geben den
   regionalen Rahmen. ESA WorldCover liefert die lokale Landbedeckung. WGSRPD
@@ -1619,24 +1604,26 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
     Änderungen auf Metal/Vulkan messen; alte PS4-Zahlen/unsichere History keine SSD-/UMA-Freigabe.
 
 - **Procedural Modeling of Buildings**, Müller et al., SIGGRAPH 2006.
-  [Quelle](https://peterwonka.net/Publications/pdfs/2006.SG.Mueller.ProceduralModelingOfBuildings.final.pdf) ·
+  [Source](https://peterwonka.net/Publications/pdfs/2006.SG.Mueller.ProceduralModelingOfBuildings.final.pdf) ·
   [PDF](buildings/siggraph/2006-procedural-modeling-of-buildings.pdf).
 
-  - **Relevanz: Hoch — Gebäudeplan / #8, #33, #915.**
-  - **Einsatz:** Hierarchischer Formplan: Grundriss, Körper, Dach, wiederholte Module; gemeinsame
-    Stufen; Vielfalt ohne Einzelgeometrie je Instanz.
-  - **Grenzen:** Gelieferte Klasse/Höhe plus begrenzte Ergänzungen; kein vollständiger
-    CGA-Interpreter nötig; Hierarchie allein ohne lesbare LOD-Seiten-/Formfehlergarantie.
+  - **High relevance · Building plans / #8, #33, #915.**
+  - **Use.** Hierarchical shape plans for footprints, volumes, roofs and
+    shared modules at multiple detail levels.
+  - **Limits.** Use supplied class and height plus bounded inference.
+    Select relevant shape rules. Independent LOD pages and shape-error
+    bounds need their own design.
 
 - **Grammar-based Encoding of Facades**, Haegler et al., EGSR 2010.
-  [Quelle](https://peterwonka.net/Publications/pdfs/2010.EGSR.Haegler.GrammarBasedEncoding.pdf) ·
+  [Source](https://peterwonka.net/Publications/pdfs/2010.EGSR.Haegler.GrammarBasedEncoding.pdf) ·
   [PDF](buildings/egsr/2010-grammar-based-encoding-of-facades.pdf).
 
-  - **Relevanz: Hoch — Fassaden / #6, #8, #33.**
-  - **Einsatz:** Kompakte Fassadenregeln; wiederholte Elemente; eigene prozedurale Produkte;
-    Paper-Dekodierung pro Pixel mit Zusatzpuffern.
-  - **Grenzen:** Regeltiefe, Divergenz, Scratch, Filterung; Nahsilhouette/Laibungen/Räume als
-    Geometrie; keine Fotofassaden oder Übernahme des CUDA-/VRAM-Pfads.
+  - **High relevance · Façades / #6, #8, #33.**
+  - **Use.** Compact rules and reusable elements for procedural façade
+    products. The paper decodes per pixel with additional buffers.
+  - **Limits.** Measure grammar depth, divergence, scratch storage and
+    filtering. Near silhouettes, reveals and rooms need geometry.
+    Use original procedural data and measure on the target backend.
 
 - **Synthetic Texturing Using Digital Filters**, Feibush / Levoy / Cook, SIGGRAPH1980.
   [Quelle](https://graphics.stanford.edu/papers/texture-filtering/) ·
@@ -1798,7 +1785,7 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   - **Grenzen:** Z-Felder, Tabellen, Artenmischung samt Bytes/Bandbreite; keine ungeprüfte
     Vollübernahme; Wind/Änderungen/Simulation separat; Dichtekarte kein opaker Occluder.
 
-## Relevanz: Mittel
+## Medium relevance
 
 - **Surface Simplification Using Quadric Error Metrics**, Garland / Heckbert, SIGGRAPH 1997.
   [Quelle](https://www.cs.cmu.edu/~garland/Papers/quadrics.pdf) ·
@@ -1811,36 +1798,37 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
     Reduktion spart keinen Miss-Cook.
 
 - **Procedural Generation of Roads**, Galin / Peytavie / Maréchal / Guérin, Eurographics 2010.
-  [Quelle](https://perso.liris.cnrs.fr/egalin/Articles/2010-roads.pdf) ·
+  [Source](https://perso.liris.cnrs.fr/egalin/Articles/2010-roads.pdf) ·
   [PDF](transport/eurographics/2010-procedural-generation-of-roads.pdf).
 
-  - **Relevanz: Mittel — Straßenprofile / #3, #14, #18.**
-  - **Einsatz:** Gemeinsame Trajektorie, Querschnitt, Geländeanpassung;
-    Brücken/Tunnel/Einschnitt/Aufschüttung als eigene Modelle; funktionale Kontakte und kohärente
-    Renderstufen.
-  - **Grenzen:** Anisotrope Pfadsuche kein OSM-Netzersatz; Abtastung/Höhenschwellen ohne Garantie
-    für Knotenanschlüsse, Durchfahrt oder kreuzungsfreie Geometrie.
-  - **Bezüge:** [Codevorbilder und Grenzen](transport/README.md).
+  - **Medium relevance · Road profiles / #3, #14, #18.**
+  - **Use.** Shared trajectory, cross-section and terrain adaptation.
+    Separate models for bridges, tunnels, cuts and embankments.
+    Functional contacts and consistent render levels.
+  - **Limits.** Fit the existing OSM graph. Verify joins, clearance and
+    crossings beyond the paper's sampled elevation thresholds.
+    [Code references and limits](transport/README.md)
 
 - **Interactive Procedural Street Modeling**, Chen et al., SIGGRAPH 2008.
-  [Quelle](https://peterwonka.net/Publications/pdfs/2008.SG.Chen.InteractiveProceduralStreetModeling.pdf) ·
+  [Source](https://peterwonka.net/Publications/pdfs/2008.SG.Chen.InteractiveProceduralStreetModeling.pdf) ·
   [PDF](transport/siggraph/2008-interactive-procedural-street-modeling.pdf).
 
-  - **Relevanz: Mittel — Transportplan / #11, #18.**
-  - **Einsatz:** Graphbearbeitung getrennt von Straßengeometrie; lokale Bearbeitung/Muster als
-    Planungsbausteine.
-  - **Grenzen:** Tensorfeld-Neuerzeugung kein Ersatz gelieferter OSM-Verbindungen/Ebenen/Profile;
-    eigene Brücken-/Tunnel-/Kontaktverträge; unnötiges Vollnetzwachstum vor Fernprodukten.
+  - **Medium relevance · Network plans / #11, #18.**
+  - **Use.** Separate graph edits from road geometry. Use local edits and
+    patterns for planning.
+  - **Limits.** Preserve supplied OSM connections, levels and profiles.
+    Fit structure and terrain contacts. Build distant products from the
+    information they need.
 
 - **Instant Architecture**, Wonka et al., SIGGRAPH 2003.
-  [Quelle](https://peterwonka.net/Publications/pdfs/2003.SG.Wonka.InstantArchitecture.high.pdf) ·
+  [Source](https://peterwonka.net/Publications/pdfs/2003.SG.Wonka.InstantArchitecture.high.pdf) ·
   [PDF](buildings/siggraph/2003-instant-architecture.pdf).
 
-  - **Relevanz: Mittel — Gebäuderezepte / #8, #33.**
-  - **Einsatz:** Split-/Kontrollgrammatik; Attributzuordnung; begrenzte Rezeptwahl aus gelieferten
-    Körpern/Nutzung; geteilte Fassadenmodule.
-  - **Grenzen:** Keine Rekonstruktion unbekannter Fassaden; Regelwahl-/Modulaufwand; Außenform,
-    Dach, begehbare Teile im gemeinsamen späteren Gebäudeplan.
+  - **Medium relevance · Building recipes / #8, #33.**
+  - **Use.** Split and control grammars, attribute assignment and bounded
+    recipe selection from supplied volumes and use. Share façade modules.
+  - **Limits.** Infer unknown façades within the recipe scope. Budget rule
+    choice and modules. Keep envelope, roof and walkable parts in one plan.
 
 - **Mesh Arrangements for Solid Geometry**, Zhou et al., SIGGRAPH 2016.
   [Quelle](https://www.cs.columbia.edu/cg/mesh-arrangements/) ·
@@ -2317,30 +2305,29 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   - **Grenzen:** Kleine lineare Schwingungen, Geometrie-/Materialparameter, Modalaufbau; keine
     Vollmesh-Eigenanalyse je Kontakt; Stimmenzahl, hörbarer Gewinn, Spatial-Audio-Kosten separat.
 
-### Oberflächenabfrage und Bewuchs
+### Surface sampling and growth
 
-- **Microsoft Flight Simulator 2024 SDK.** Biome, Ökoregionen und lokale
-  Vorgaben für Vegetation und geologisch passende Felsen sind ein Vorbild für
-  globale Grundwerte und regionale Überschreibungen. Getrennte Parameter für
-  künstliche Flächen zeigen, wie deren Nutzung in Rezeptdaten eingeht.
-  Die dokumentierten Parameter geben keine lokalen Flechten- oder Moosdichten
-  vor. [Biomregeln](https://docs.flightsimulator.com/msfs2024/retail/content-configuration/environment/vegetation/biome-xml-properties/) ·
-  [Gelände- und Felsvorgaben](https://docs.flightsimulator.com/msfs2024/retail/devmode/editors/scenery-editor/objects/polygon-objects/)
-- **O3DE Vegetation und Unreal PCG Biome Core.** O3DE meldet Oberflächentypen
-  von Gelände und Meshes und filtert Bewuchs über Neigung, Höhe und
-  Gewichtungen. Unreal zeigt die Abfrage von Mesh-Oberflächen und die
-  hierarchische Erzeugung von Felsen und Vegetation. Für #2228 sind das
-  Vorbilder für die Abfrage von Fels, Boden und Bauwerken. Habitate, Arten
-  und Nutzungsgrenzen bleiben Eingaben für Outshine.
+- **Microsoft Flight Simulator 2024 SDK.** Use biomes, ecoregions and
+  local vegetation and geological overrides as a model for global defaults
+  with regional refinements. Separate parameters for artificial surfaces
+  connect their use to recipe data. Determine local moss and lichen
+  densities from appropriate observations.
+  [Biome rules](https://docs.flightsimulator.com/msfs2024/retail/content-configuration/environment/vegetation/biome-xml-properties/) ·
+  [Terrain and rock rules](https://docs.flightsimulator.com/msfs2024/retail/devmode/editors/scenery-editor/objects/polygon-objects/)
+- **O3DE Vegetation and Unreal PCG Biome Core.** O3DE exposes terrain and
+  mesh surface types and filters growth by slope, elevation and weights.
+  Unreal demonstrates mesh sampling and hierarchical rock and vegetation
+  generation. Apply surface queries to rock, ground and structures for
+  #2228. Supply Outshine's own habitat, species and use constraints.
   [O3DE Vegetation](https://www.docs.o3de.org/docs/user-guide/visualization/environments/vegetation/) ·
   [Unreal PCG Biome Core](https://dev.epicgames.com/documentation/unreal-engine/procedural-content-generation-pcg-biome-core-and-sample-plugins-reference-guide-in-unreal-engine)
-- **Cesium, Procedurally Spawning Foliage.** Das Beispiel verankert Instanzen
-  per Strahlabfrage auf georeferenzierten Kacheln. Es dokumentiert schwebende
-  Instanzen beim Wechsel der Stützgeometrie. Für Outshine ist das eine
-  Gegenprobe für stabile Kontaktpunkte bei Kachel- und Detailwechseln.
-  [Cesium-Dokumentation](https://cesium.com/learn/unreal/unreal-procedural-foliage/)
+- **Cesium, Procedurally Spawning Foliage.** Ray queries anchor instances
+  to georeferenced tiles. The example documents floating instances after
+  support geometry changes. Use it to check stable contact across tile
+  and detail transitions.
+  [Cesium documentation](https://cesium.com/learn/unreal/unreal-procedural-foliage/)
 
-## Relevanz: Gering
+## Low relevance
 
 - **The Exponential Time Hypothesis is False**, OpenAI, Preprint 2026.
   [Versionierte Primärquelle](https://github.com/openai/math/tree/4eaee87548250b2682affda7d05d947c05554bae/preprints/The-Exponential-Time-Hypothesis-is-False-October-25-2026) ·
@@ -2429,7 +2416,7 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
     Mikroverschattung kein echter Relieftransport; EEVEE-Positionsoffsets als anderes Verfahren,
     kein Übernahmebeleg.
 
-## Relevanz: Nicht relevant
+## Outside scope
 
 - **Stereo Magnification: Learning view synthesis using multiplane images**,
   Zhou / Tucker / Flynn / Fyffe / Snavely, SIGGRAPH 2018.
@@ -2456,7 +2443,7 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
     linearem RGB.
   - **Bezüge:** [Oklab/OKLCH, Ottosson 2020](https://bottosson.github.io/posts/oklab/).
 
-## Bewertung ausstehend
+## Pending assessment
 
 Ein Eintrag ohne Relevanzurteil; fehlenden Volltext nicht durch Abstract oder
 Implementierungswissen ersetzen.
@@ -2467,56 +2454,67 @@ Implementierungswissen ersetzen.
   - **Relevanz:** offen. Der Volltext zur Eckwinkelgewichtung fehlt.
   - **Bezüge:** [#40](https://github.com/Weichwolf/outshine/issues/40) · [Autorenpreprint](https://escholarship.org/uc/item/7657d8h3) · [#919](https://github.com/Weichwolf/outshine/issues/919).
 
-## Weitere Primärquellen und Fachnotizen
+## Further primary sources and technical notes
 
-### Methodenübersicht
+- **High · Distant imagery.** Method comparison using Epic Impostor Baker
+  documentation and NVIDIA *True Impostors*. The 1996 paper is listed above.
+  [Method comparison](geometry/image-based-distance.md)
+- **High · Asset database.** Epic and SQLite documentation for DDC, Zen,
+  spatial indexing, WAL and physical page reclamation.
+  [Asset database](engine/asset-database.md)
+- **High · Light and shadows.** PBR, clustered shading, PSSM and shadow cache
+  invalidation. [Lighting methods](lighting/established-lighting.md)
+- **High · Measurement.** Official API references for Vulkan and Metal
+  timestamps and Python/GLSL comparisons. [Profiling](engine/profiling.md)
+- **High · Generation.** Transport, building, vegetation and water methods
+  linked to current code and open generation gaps.
+  [Outshine generation](procedural/outshine-generation.md)
+- **Medium · Water presentation.** Analytic and Gerstner waves as a baseline.
+  World generation supplies level and geometry.
+  [GPU Gems, Effective Water Simulation from Physical Models](water/game-water-rendering.md)
+- **Future · NPCs.** Reynolds, GDC 1999. Goal selection, steering and
+  locomotion complement navigation and physics.
+  [Steering Behaviors for Autonomous Characters](animation/gdc/1999-steering-autonomous-characters.pdf) ·
+  [Navigation and physics](animation/autonomous-actors.md) · [Author](https://www.red3d.com/cwr/steer/gdc99/)
 
-- **Hoch — Bildbasierte Distanzdarstellung:** [Methodenvergleich](geometry/image-based-distance.md), mit Epic Impostor Baker und NVIDIA *True Impostors* als Produkt-/Buchreferenzen; das 1996-Paper steht oben.
-- **Hoch — Asset-DB:** [DDC/Zen, räumlicher Index, WAL und physische Rückgewinnung](engine/asset-database.md); offizielle Epic-/SQLite-Dokumentation, kein neues PDF-Paper behauptet.
-- **Hoch — Licht/Schatten:** [PBR, Clustered Shading, PSSM und Schatten-Cache-Invalidierung](lighting/established-lighting.md); bestehende Verfahren statt neuer Beleuchtungstheorie.
-- **Hoch — Messverfahren:** [Vulkan-/Metal-Zeitstempel, Python/GLSL-Vergleich](engine/profiling.md); offizielle API-Dokumentation.
-- **Hoch — Eigene Generierung:** [Benannte Transport-/Gebäude-/Vegetations-/Wasserverfahren und Forschungslücken](procedural/outshine-generation.md); aktuelle Code-/PR-Artefakte statt gelöschter Experimentpfade.
-- **Mittel — Wasserpräsentation:** [GPU Gems: Effective Water Simulation from Physical Models](water/game-water-rendering.md); analytische/Gerstner-Wellen als etablierter Einstieg, Wasserstand/Geometrie bleiben Generierung.
-- **Später — NPCs:** Reynolds, GDC 1999, [Steering Behaviors for Autonomous Characters](animation/gdc/1999-steering-autonomous-characters.pdf). Zielwahl, Steering und Locomotion ergänzen die [Navigation und Physik](animation/autonomous-actors.md). [Autor](https://www.red3d.com/cwr/steer/gdc99/)
+### Assets and view demand
 
-### Assets und Sichtbedarf — WI [#10](https://github.com/Weichwolf/outshine/issues/10) / [#12](https://github.com/Weichwolf/outshine/issues/12)
+Separate SSD validity from system and GPU residency and bounded runtime
+detail. Epic sources are documentation and the clipmaps paper is available
+locally under Terrain/SIGGRAPH. Review the actual MapLibre and CesiumJS
+paths and the Cesium Native fallback and loading rules.
+[#10](https://github.com/Weichwolf/outshine/issues/10) ·
+[#12](https://github.com/Weichwolf/outshine/issues/12) ·
+[Prepared assets and residency](engine/unreal/prepared-assets.md) ·
+[Hierarchical demand](engine/visibility-driven-demand.md)
 
-[Vorbereitete Assets, räumliche Pakete und Residency](engine/unreal/prepared-assets.md)
-fasst Unreal DDC, World Partition/HLOD, Texture Streaming und Geometry Clipmaps zusammen.
-Die Notiz verlinkt die Primärquellen, grenzt deren Übertragung ab und trennt SSD-Gültigkeit
-von RAM-/GPU-Residency und budgetierten Laufzeitdetails. Epic-Referenzen sind Online-Dokumentation;
-das Clipmaps-Paper liegt bereits als PDF unter Terrain/SIGGRAPH.
+### Building inputs
 
-[Hierarchischer Bedarf vor Download und Geometrie](engine/visibility-driven-demand.md)
-prüft konkrete MapLibre-/CesiumJS-Codepfade und ergänzt die getrennte
-Cesium-Native-Originalprüfung samt Fallback-/Ladegrenzen.
+The sampled OSM inventory distinguishes coverage gaps from recipe and
+integration gaps. [#8](https://github.com/Weichwolf/outshine/issues/8) ·
+[#17](https://github.com/Weichwolf/outshine/issues/17) · [OSM inventory](data/osm/inventory.md)
 
-### Gebäudeeingaben — WI [#8](https://github.com/Weichwolf/outshine/issues/8) / [#17](https://github.com/Weichwolf/outshine/issues/17)
+### Audio
 
-Das [OSM-Lieferinventar](data/osm/inventory.md) katalogisiert die gelieferten Layer
-und beobachteten Klassen. Die Stichprobe hilft, Lieferlücken von Rezept- und
-Integrationslücken zu unterscheiden. [#17](https://github.com/Weichwolf/outshine/issues/17)
+Reuse native queries, a coarse shared environment and bounded individual voices
+and reverb buses. Measure the effect of cubemaps and GPU processing at different
+source counts. [#2](https://github.com/Weichwolf/outshine/issues/2) ·
+[Reviewed Steam Audio and Resonance Audio paths](audio/bounded-spatial-audio.md)
 
-### Klang — WI [#2](https://github.com/Weichwolf/outshine/issues/2)
+### Sources by subsystem
 
-- [Begrenztes Spatial Audio: geprüfter Steam-Audio-/Resonance-Audio-Code](audio/bounded-spatial-audio.md).
-  Native Abfragen wiederverwenden; grobe gemeinsame Umgebung, begrenzte Stimmen/Hallbusse.
-  Cubemap/GPU sind zu messende Experimente, keine von der Quellenzahl unabhängige Simulation.
-
-### Bereiche mit geeigneteren Primärquellen
-
-| Bereich / WI | Grundlage | Entscheidung für Outshine |
+| Area | Source | Application |
 |---|---|---|
-| Quellen/HTTP/Cache — [#10](https://github.com/Weichwolf/outshine/issues/10) | [HTTP-Semantik, RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) | libcurl; paralleles begrenztes IO, Status-/Retry-/Abbruchverträge; Quellbytes separat, Assetbedarf → Treffer laden / Miss generieren; räumlicher Assetcache mit LOD/Residency |
-| Weltweite Auswahl — [#12](https://github.com/Weichwolf/outshine/issues/12) | [Cesium Native: Auswahl](engine/visibility-driven-demand.md#cesium-native-selection) | SSE vor Content-IO; Ersatzabdeckung, `forbidHoles` und erreichte Zielqualität unterscheiden; Blick-Culling getrennt von Rundum-Residency |
-| Import/Material/Animation — [#9](https://github.com/Weichwolf/outshine/issues/9) / [#6](https://github.com/Weichwolf/outshine/issues/6) / [#2](https://github.com/Weichwolf/outshine/issues/2) | [Khronos glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) | Material-/Transformkonventionen als Referenz; kein glTF-Import/-Export im Produkt |
-| Backend/Submission — [#9](https://github.com/Weichwolf/outshine/issues/9) / [#4](https://github.com/Weichwolf/outshine/issues/4) | [SDL3 GPU](https://wiki.libsdl.org/SDL3/CategoryGPU) | Historischer SDL3_GPU-Bezug; aktuell native Metal-/Vulkan-Verträge in [#48](https://github.com/Weichwolf/outshine/issues/48) |
-| JS/UI/LLM — [#2](https://github.com/Weichwolf/outshine/issues/2) | [ECMAScript](https://tc39.es/ecma262/) und vorhandene HTML/CSS-Teilmenge | Begrenzte Commands/Events, lokale ausführbare Steuerung, keine Netzwerkabhängigkeit im Tick |
-| Navigation — [#2](https://github.com/Weichwolf/outshine/issues/2) | [Recast/Detour](https://recastnav.com/md_Docs_2__1__Introduction.html) | Begehbare Flächen und lokale Pfadkorridore; Straßengraph für Verkehr, eigene Flug-/Wassermodelle statt einer universellen 2D-Navigation |
-| Astronomie — [#7](https://github.com/Weichwolf/outshine/issues/7) | [IAU SOFA](https://www.iausofa.org/cookbooks) | Zeit-/Koordinatenkonventionen und Beobachterkorrekturen prüfen; Astronomie aus UTC/Ort, nicht als Live-Datenabhängigkeit |
-| Parser/Mathematik/Geometrie/Physik | [Systembibliotheken](../dependencies.md) | Bewährte Implementierungen kapseln; keine Library-Typen in Welt, ABI oder Saveformat |
-| Save/Replay, Telemetrie, Budgets — [#2](https://github.com/Weichwolf/outshine/issues/2) / [#9](https://github.com/Weichwolf/outshine/issues/9) / [#5](https://github.com/Weichwolf/outshine/issues/5) | Eigene Zustands-/Lebensdauerverträge im WI | Versionierte atomare Zustandsübergänge, aufgezeichnete externe Events; Literatur begründet keine Vollständigkeit |
+| Sources, HTTP and cache [#10](https://github.com/Weichwolf/outshine/issues/10) | [HTTP semantics, RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) | libcurl, bounded concurrent IO, retries and cancellation. Keep source bytes separate. Load spatial assets on hits and generate on misses. |
+| Worldwide selection [#12](https://github.com/Weichwolf/outshine/issues/12) | [Cesium Native selection](engine/visibility-driven-demand.md#cesium-native-selection) | SSE before content IO. Track fallback coverage, `forbidHoles` and target quality separately. Keep view culling distinct from surrounding residency. |
+| Materials, transforms and animation [#9](https://github.com/Weichwolf/outshine/issues/9) / [#6](https://github.com/Weichwolf/outshine/issues/6) / [#2](https://github.com/Weichwolf/outshine/issues/2) | [Khronos glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) | Material and transform conventions as references. |
+| Backend and submission [#9](https://github.com/Weichwolf/outshine/issues/9) / [#4](https://github.com/Weichwolf/outshine/issues/4) | [SDL3 GPU](https://wiki.libsdl.org/SDL3/CategoryGPU) | Historical background. Current Metal and Vulkan interfaces are tracked in [#48](https://github.com/Weichwolf/outshine/issues/48). |
+| JS, UI and LLM [#2](https://github.com/Weichwolf/outshine/issues/2) | [ECMAScript](https://tc39.es/ecma262/) and the existing HTML/CSS subset | Bounded commands and events, local executable control and a network-independent tick. |
+| Navigation [#2](https://github.com/Weichwolf/outshine/issues/2) | [Recast/Detour](https://recastnav.com/md_Docs_2__1__Introduction.html) | Walkable surfaces and local path corridors. Use road graphs for traffic and dedicated flight and water models. |
+| Astronomy [#7](https://github.com/Weichwolf/outshine/issues/7) | [IAU SOFA](https://www.iausofa.org/cookbooks) | Check time and coordinate conventions and observer corrections. Derive astronomy from UTC and location. |
+| Parsing, mathematics, geometry and physics | [System libraries](../dependencies.md) | Encapsulate established implementations behind world, ABI and save contracts. |
+| Saves, replay, telemetry and budgets [#2](https://github.com/Weichwolf/outshine/issues/2) / [#9](https://github.com/Weichwolf/outshine/issues/9) / [#5](https://github.com/Weichwolf/outshine/issues/5) | Outshine state and lifetime contracts | Versioned atomic state transitions and recorded external events. |
 
-Offene Implementierungsfragen bleiben im zuständigen WI: Quellsemantik/Sonderbauten,
-globale Abdeckung, konservative Formfehler, Schattenqualität, Reflexionssichtbarkeit,
-bewegliche Kontakte und lokale NPC-Navigation. Eine Quellenliste schließt diese Features nicht.
+Track source semantics, specialist structures, global coverage, conservative
+shape error, shadows, reflections, moving contacts and local NPC navigation in
+their implementation issues.
