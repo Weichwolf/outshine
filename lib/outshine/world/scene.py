@@ -150,6 +150,7 @@ from outshine.vegetation.aquatic_plants import (
 from outshine.vegetation.atlantic_bog import BLANKET_PEAT, AtlanticBlanketBog
 from outshine.vegetation.atlas import DESERT_BIOME, VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
+from outshine.vegetation.bryophytes import MAT_REACH_M, MOSS_MAT, woodland_mats
 from outshine.vegetation.camelthorn import camelthorn_batches
 from outshine.vegetation.canopy_survey import CanopySurvey, surveyed_regrowth
 from outshine.vegetation.cerrado_woody import cerrado_woody
@@ -1491,6 +1492,8 @@ class ReferenceScene:
             for batch in self.substrate_surfaces(draws, local=True):
                 for surface in self.mediterranean_surfaces(*batch, local=True):
                     yield from self.roadside_surfaces(*surface)
+        if (mats := self.paramo_floor_moss) is not None:
+            yield MOSS_MAT, mats.vertices, mats.faces
         if self.submerged is not None:
             for _, (vertices, faces) in self.water_beds:
                 yield self.bed_material(vertices)[0], vertices, faces
@@ -2469,7 +2472,27 @@ class ReferenceScene:
         return surveyed_wetland(self.open_cover, xy, GLADES_MARSH)
 
     def paramo_fern_habitat(self, xy):
-        return paramo.woodland_fern_habitat(self.open_cover, xy) > 0
+        return (
+            paramo.woodland_habitat(
+                self.open_cover, xy, taxon=paramo.WOODLAND_FERN.taxon
+            )
+            > 0
+        )
+
+    @cached_property
+    def paramo_floor_moss(self):
+        centre = self.eye[:2]
+        if "forest floor" in self.local and paramo.available(
+            self.open_cover, centre, MAT_REACH_M, taxon=None
+        ):
+            return woodland_mats(
+                self.open_cover,
+                self.local,
+                centre,
+                self.canopy_seed,
+                partial(paramo.woodland_habitat, self.open_cover),
+            )
+        return None
 
     @cached_property
     def paramo_tufts(self):
@@ -2506,6 +2529,8 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name == MOSS_MAT:
+            return self.paramo_floor_moss.litter
         if name == VERGE_STONE:
             return self.verge_stones.colonization
         if name in ROCKY_TRAIL_SURFACES.values():

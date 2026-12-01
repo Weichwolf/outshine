@@ -14,6 +14,7 @@ from outshine.terrain.mapped_scree import SCREE_BLENDS, SCREE_CLAST
 from outshine.terrain.native_tracks import DRY_ROAD_MATERIALS
 from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
 from outshine.terrain.trail_stones import VERGE_STONE
+from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.weather.visibility import SNOW_DIAMETER_M, SNOW_FALL_SPEED_M_S
 
 from .water_reflection import camera_axes
@@ -36,6 +37,7 @@ _TERRAIN = frozenset(
         *DRY_ROAD_MATERIALS.values(),
         ROCK_MATERIAL,
         VERGE_STONE,
+        MOSS_MAT,
     )
 )
 

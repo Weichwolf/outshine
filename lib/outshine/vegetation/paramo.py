@@ -42,7 +42,7 @@ def available(cover, centre, reach, *, taxon=intermedia.TAXON_ID):
     if cover is None:
         return False
     catalog = getattr(cover.atlas, "species", None)
-    if catalog is None or taxon not in catalog.records:
+    if taxon is not None and (catalog is None or taxon not in catalog.records):
         return False
     longitude, latitude = cover.coordinates(np.array([centre - reach, centre + reach]))
     return cover.atlas.contains_ecoregions(
@@ -50,14 +50,15 @@ def available(cover, centre, reach, *, taxon=intermedia.TAXON_ID):
     )
 
 
-def woodland_fern_habitat(cover, xy):
+def woodland_habitat(cover, xy, *, taxon=None):
     land, region = cover.land_cells(xy, include_wood=True)
     candidates = np.flatnonzero((land == 10) & np.isin(region, PARAMO_REGIONS))
     strength = np.zeros(len(xy))
     if len(candidates):
-        longitude, latitude = cover.coordinates(xy[candidates])
-        native = cover.atlas.native_mask(latitude, longitude, loxense.TAXON_ID)
-        candidates = candidates[native]
+        if taxon is not None:
+            longitude, latitude = cover.coordinates(xy[candidates])
+            native = cover.atlas.native_mask(latitude, longitude, taxon)
+            candidates = candidates[native]
         height = cover.source.covered_height(xy[candidates]) + cover.source.datum
         envelope = np.minimum((height - 3380) / 200, (4190 - height) / 180)
         strength[candidates] = np.nan_to_num(np.clip(envelope, 0, 1))
@@ -84,7 +85,7 @@ def woodland_ferns(cover, surfaces, centre, seed):
     if not sites:
         return
     xy, marks = (np.concatenate(rows) for rows in zip(*sites, strict=True))
-    habitat = woodland_fern_habitat(cover, xy)
+    habitat = woodland_habitat(cover, xy, taxon=plant.taxon)
     supported = (habitat > 0) & shapely.contains_xy(woodland, *xy.T)
     xy, marks, habitat = xy[supported], marks[supported], habitat[supported]
     # The mapped edge stays fixed when the solved soil is retessellated.

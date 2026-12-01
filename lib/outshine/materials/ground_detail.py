@@ -101,6 +101,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_BASES,
     VOLCANIC_GRAVEL_DETAIL,
 )
+from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import (
@@ -153,6 +154,7 @@ DETAIL_SCALES = {
     BASALT_BANK: (6.37, 29.1, 0.18),
     STONE_COVER: (6.37, 29.1, 0.085),
     CLAST_COVER: (0.92, 3.12, 0.024),
+    MOSS_MAT: (0.57, 1.72, 0.012),
     PAHOEHOE_DETAIL: (4.20, 42.9, 0.102),
     "sidewalk concrete": (2.67, 33.2, 0.012),
     "vault brick": (2.56, 23.0, 0.007),
@@ -287,6 +289,7 @@ SURFACE_DETAIL = {
     BASALT_BANK: BASALT_BANK,
     STONE_COVER: STONE_COVER,
     CLAST_COVER: CLAST_COVER,
+    MOSS_MAT: MOSS_MAT,
     LAVA_BLOCK: "granodiorite",
     LIMESTONE_GLADES: LIMESTONE_GLADES,
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
@@ -1012,6 +1015,7 @@ def ground_detail(name):
         ROCKY_FOOTPATH,
         VERGE_STONE,
         CLAST_COVER,
+        MOSS_MAT,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1092,6 +1096,13 @@ def ground_detail(name):
         # The cover blend reads the green channel as the moss colour fraction.
         roughness = moss / np.maximum(0.04, moss + lichen)
         tint = 0.64 + 0.42 * (areoles * (1 - roughness) + roughness * shoots)
+    elif name == MOSS_MAT:
+        cushions = np.tanh(0.68 * noise(rng, 9) + 0.43 * patches)
+        shoots = np.clip(noise(rng, 3.3) + 0.31 * grain + 0.33 * cushions, -1.2, 1.4)
+        tint = 0.93 + 0.22 * cushions + 0.16 * shoots + 0.048 * fine
+        roughness = 0.91 - 0.038 * shoots + 0.024 * cushions
+        height = 0.0020 * cushions + 0.0016 * shoots + 0.00036 * fine
+        macro = 0.48 + 0.19 * patches
     elif name == PAHOEHOE_DETAIL:
         tint, roughness, height, macro = folded_lava(rng, fine, grain)
     elif name == "terrazzo":

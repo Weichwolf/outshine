@@ -121,6 +121,7 @@ from outshine.terrain.stone_cover import (
     wall_runoff_drop,
 )
 from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
+from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
 from outshine.water.optics import (
@@ -631,7 +632,7 @@ def upload(
         content.append((fall, "1f", "runoffDrop"))
         buffers.append(fall)
     if (
-        name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, *REEF_BED_MATERIALS)
+        name in (BED_MATERIAL, OUTCROP_BED_MATERIAL, MOSS_MAT, *REEF_BED_MATERIALS)
         or name in NATIVE_SOIL_ROADS
         or name in VOLCANIC_TRACK_BLENDS
         or name in SAND_RUT_BASES

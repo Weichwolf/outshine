@@ -691,6 +691,17 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Granda Macas und Benítez Chávez](https://dspace.utpl.edu.ec/handle/20.500.11962/23203) ·
   [Wegfotos](https://kbmisc.com/blog/cajas-national-park-ecuador/)
 
+- **Bryophytenmatten auf Waldboden im andinen Páramo**. Das Cajas-Inventar
+  belegt terrestrische Bryophyten. Gradstein und León-Yánez dokumentieren
+  unterschiedliche Mattenformen in andinen Wäldern mit verschiedenem
+  Feuchteklima. Die Wegfotos aus Cajas zeigen kleine grüne Polster im
+  Wechsel mit offener Streu und Stein. Outshine verwendet diese Schichtung
+  für bodennahe Matten mit feinem Relief. Welche Arten die einzelnen
+  Polster im Foto bilden, bleibt offen.
+  [Cajas-Inventar](https://dspace.utpl.edu.ec/handle/20.500.11962/23203) ·
+  [Gradstein und León-Yánez, CC BY-NC 4.0](https://doi.org/10.1080/23766808.2020.1809273) ·
+  [Wegfotos](https://kbmisc.com/blog/cajas-national-park-ecuador/)
+
 - **Horstgras im andinen Páramo**. Ansaloni et al. grenzen die
   Horstgrasfluren von Feuchtflächen, Fels und Polylepis-Wald ab. Der
   Herbarbeleg 8399 bestätigt *Cinnagrostis intermedia* bei Toreadora.
