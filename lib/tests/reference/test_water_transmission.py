@@ -1,13 +1,16 @@
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import patch
 
 import numpy as np
+from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.palette import WATER_IOR
 from outshine.rendering.image import gl_context
 from outshine.rendering.water_transmission import (
     CAUSTIC_SAMPLE,
     CAUSTIC_UNIFORMS,
+    ApertureBatch,
     _clip_submerged,
     aperture_faces,
     aperture_geometry,
@@ -90,16 +93,81 @@ void main() {
                 self.assertIs(world.water_beds[0][0], body)
                 capture = list(aperture_geometry(world, (1, 1, 1)))
                 self.assertTrue(capture)
-                _, radiance, beam, receiver, faces = capture[0]
+                batch = capture[0]
+                faces = batch.faces
                 self.assertTrue(faces.size)
-                self.assertAlmostEqual(radiance[faces, 3].max(), 1)
-                self.assertTrue((beam[faces] <= radiance[faces, :3]).all())
-                self.assertGreater(beam.max(), 0)
-                self.assertGreater(receiver[faces, 2].max(), 0)
+                self.assertAlmostEqual(batch.light[faces, 3].max(), 1)
+                self.assertGreater(batch.beam[faces, :3].max(), 0)
+                self.assertGreater(batch.receiver[faces, 2].max(), 0)
+                self.assertAlmostEqual(batch.sediment_level, 0, places=5)
 
                 world.eye[0] = 24
                 self.assertFalse(ReferenceScene.water_beds.func(world))
                 self.assertFalse(list(aperture_geometry(world, (1, 1, 1))))
+
+    def test_aperture_sediment_varies_the_bed_reflection_and_preserves_the_water_veil(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001 - glcontext can raise a plain Exception.
+            self.skipTest(f"GLSL context unavailable: {error}")
+        world = SimpleNamespace(
+            caustics=None,
+            detail_frame=DetailFrame(np.array([87.0, -118.0, 36.0]), np.ones(3)),
+            sun=np.array([0.8, 0.0, 0.6]),
+        )
+        sides = np.array([[-1, -1], [1, -1], [-1, 1], [1, 1]], dtype="f4")
+        batch = ApertureBatch(
+            clip=np.column_stack((sides, np.zeros(4, "f4"), np.ones(4, "f4"))),
+            light=np.tile(np.array([0.05, 0.05, 0.05, 1], "f4"), (4, 1)),
+            beam=np.tile(np.array([0.20, 0.20, 0.20, 0.8], "f4"), (4, 1)),
+            scatter=np.full((4, 3), 0.125, "f4"),
+            receiver=np.column_stack((sides * 0.5, np.ones(4, "f4"))),
+            faces=np.array([[0, 1, 2], [2, 1, 3]]),
+            sediment_level=0.0,
+        )
+        with context as ctx:
+            textures = {}
+
+            def capture(batch):
+                with patch.object(glsl, "aperture_geometry", return_value=iter([batch])):
+                    image = glsl.capture_transmission(ctx, world, np.ones(3), textures)
+                pixels = np.frombuffer(image.read(), dtype="f2").reshape(720, 1280, 4)
+                image.release()
+                return pixels[180:540, 320:960].astype("f4")
+
+            plain_beam = batch.beam.copy()
+            plain_beam[:, :3] *= plain_beam[:, 3:]
+            plain = capture(replace(batch, beam=plain_beam, sediment_level=None))
+            np.testing.assert_allclose(plain[..., :3], 0.335, atol=0.0003)
+            structured = capture(batch)
+            self.assertGreater(float(structured[..., 0].std()), 0.009)
+            np.testing.assert_array_equal(structured[..., 3], 1)
+            frame = world.detail_frame
+            shift = np.array([32, -16, 4], dtype="f4")
+            world.detail_frame = replace(frame, origin=frame.origin + shift)
+            horizontal_shift = shift * np.array([1, 1, 0], dtype="f4")
+            recentered = capture(
+                replace(
+                    batch,
+                    receiver=batch.receiver - horizontal_shift,
+                    sediment_level=-float(shift[2]),
+                )
+            )
+            world.detail_frame = frame
+            np.testing.assert_allclose(recentered, structured, atol=0.0035)
+            unlit = batch.light.copy()
+            unlit[:, :3] = 0
+            veil = capture(replace(batch, light=unlit, beam=batch.beam * 0))
+            np.testing.assert_array_equal(veil[..., :3], 0.125)
+            textures.pop(BED_MATERIAL).release()
+            relief_only = glsl.ground_detail(BED_MATERIAL).copy()
+            relief_only[..., [0, 3]] = 0.5
+            with patch.object(glsl, "ground_detail", return_value=relief_only):
+                relief = capture(batch)
+            self.assertGreater(float(relief[..., 0].std()), 0.002)
+            textures.pop(BED_MATERIAL).release()
 
     def test_shallow_bed_fades_with_distance_and_respects_controlled_water(self):
         body = WaterBody(box(0, -40, 48, 40), 0, water_class="lake")

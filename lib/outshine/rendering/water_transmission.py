@@ -1,12 +1,15 @@
 """Project shallow underwater geometry through its fitted water interface."""
 
 from collections import defaultdict
+from dataclasses import dataclass
 from itertools import chain
 
 import numpy as np
 import shapely
 
 from outshine.geometry.normals import vertex_normals
+from outshine.materials.detail_coordinates import WARP_METRES, WAVE_STRETCH, WAVES
+from outshine.materials.ground_detail import detail_scale
 from outshine.materials.palette import GROUND_BLENDS, WATER_IOR, surface_properties
 from outshine.rendering.water_reflection import camera_axes
 from outshine.transport.fords import submerged_ford_surfaces
@@ -23,7 +26,7 @@ from outshine.water.caustics import (
     EDGE_FADE_START,
     SIDE_TEXELS,
 )
-from outshine.water.optics import body_optics, daylight, water_path_terms
+from outshine.water.optics import BED_MATERIAL, body_optics, daylight, water_path_terms
 from outshine.water.rock_bed import ROCK_BED_MATERIAL
 from outshine.water.shore_grade import smoothstep
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
@@ -37,12 +40,25 @@ CAPTURE_RANGE_M = 26.0
 WARP_SCALE = 0.38
 MAX_WARP_UV = 0.012
 
+
+@dataclass(frozen=True)
+class ApertureBatch:
+    clip: np.ndarray
+    light: np.ndarray
+    beam: np.ndarray
+    scatter: np.ndarray
+    receiver: np.ndarray
+    faces: np.ndarray
+    sediment_level: float | None
+
+
 # Blender GPU and desktop GLSL arrange their own attribute declarations.
 CAPTURE_VERTEX = """
 void main() {
   gl_Position = aperture;
   radiance = light;
   sunlight = beam;
+  scattered = veil;
   receiver = bedPoint;
 }
 """
@@ -85,12 +101,93 @@ float waterCaustic(vec3 pointDepth) {
     "CAUSTIC_DEPTH_LIMIT", str(DEPTH_LIMIT_M)
 )
 
+SEDIMENT_TYPE = """
+struct SedimentDetail {
+  vec4 frame;
+  vec4 finePhase;
+  vec4 broadPhase;
+  vec4 offsets;
+  vec4 sun;
+};
+"""
+SEDIMENT_DECLARATIONS = SEDIMENT_TYPE + """
+layout(std140) uniform SedimentParameters { SedimentDetail sediment; };
+uniform sampler2D sedimentMap;
+uniform int hasSediment;
+"""
+SEDIMENT_BUFFER_BYTES = 5 * 16
+
+
+def _glsl_vector(values):
+    return "vec3(" + ", ".join(str(float(value)) for value in values) + ")"
+
+
+SEDIMENT_SAMPLE = """
+vec2 sedimentUV(vec3 point, float stretch, vec3 phase, vec2 offset, float span) {
+  vec3 wave = vec3(dot(point, FINE_WAVE_E), dot(point, FINE_WAVE_N), dot(point, FINE_WAVE_Z));
+  vec2 warped = point.xy + offset + (stretch * WARP_METRES * sin(wave / stretch + phase)).xy;
+  return vec2(-warped.y, warped.x) / span;
+}
+
+vec2 sedimentResponse(float cosine) {
+  vec3 point = vec3(receiver.xy, -receiver.z) * sediment.frame.xyz;
+  vec2 fineUV = sedimentUV(point, FINE_STRETCH, sediment.finePhase.xyz, sediment.offsets.xy, FINE_SPAN);
+  vec2 broadUV = sedimentUV(point, BROAD_STRETCH, sediment.broadPhase.xyz, sediment.offsets.zw, BROAD_SPAN);
+  vec4 fine = texture(sedimentMap, fineUV);
+  float broad = texture(sedimentMap, broadUV).a;
+  vec3 dx = dFdx(point), dy = dFdy(point);
+  vec3 up = cross(dx, dy);
+  float height = (fine.b - .5) * HEIGHT_SPAN;
+  vec2 heightDerivatives = vec2(dFdx(height), dFdy(height));
+  vec3 normal = (up.z < 0. ? -up : up) / max(length(up), 1.e-20);
+  vec3 reciprocalX = cross(dy, normal), reciprocalY = cross(normal, dx);
+  float det = dot(dx, reciprocalX);
+  if (abs(det) > 1.e-15) {
+    vec3 gradient = sign(det) * (heightDerivatives.x * reciprocalX + heightDerivatives.y * reciprocalY);
+    vec3 bump = normalize(abs(det) * normal - gradient);
+    cosine = clamp(cosine + dot(bump - normal, sediment.sun.xyz), 0., 1.);
+  }
+  return vec2(fine.r * (1.68 + .64 * broad), cosine);
+}
+""".replace("FINE_WAVE_E", _glsl_vector(WAVES[0])).replace(
+    "FINE_WAVE_N", _glsl_vector(WAVES[1])
+).replace("FINE_WAVE_Z", _glsl_vector(WAVES[2])).replace(
+    "WARP_METRES", _glsl_vector(WARP_METRES)
+).replace("FINE_STRETCH", str(WAVE_STRETCH[0])).replace(
+    "BROAD_STRETCH", str(WAVE_STRETCH[1])
+).replace("FINE_SPAN", str(detail_scale(BED_MATERIAL)[0])).replace(
+    "BROAD_SPAN", str(detail_scale(BED_MATERIAL)[1])
+).replace("HEIGHT_SPAN", str(detail_scale(BED_MATERIAL)[2]))
+
 CAPTURE_FRAGMENT = """
 void main() {
-  vec3 outgoing = radiance.rgb + sunlight * (waterCaustic(receiver) - 1.);
+  vec2 response = hasSediment != 0 ? sedimentResponse(sunlight.a) : vec2(1.);
+  vec3 direct = sunlight.rgb * response.y * waterCaustic(receiver);
+  vec3 outgoing = response.x * (radiance.rgb + direct) + scattered;
   fragColor = vec4(outgoing * radiance.a, radiance.a);
 }
 """
+
+
+def refracted_sun(sun):
+    horizontal = sun[:2] / WATER_IOR
+    return np.r_[horizontal, np.sqrt(1 - horizontal @ horizontal)]
+
+
+def sediment_parameters(frame, level, sun):
+    origin = frame.origin + [0, 0, level]
+    fine_span, broad_span, _ = detail_scale(BED_MATERIAL)
+    fine_stretch, broad_stretch = WAVE_STRETCH
+    return np.asarray(
+        [
+            (*frame.scale, 0),
+            (*np.remainder(WAVES @ (origin / fine_stretch), 2 * np.pi), 0),
+            (*np.remainder(WAVES @ (origin / broad_stretch), 2 * np.pi), 0),
+            (*np.remainder(origin[:2], fine_span), *np.remainder(origin[:2], broad_span)),
+            (*refracted_sun(sun), 0),
+        ],
+        dtype="f4",
+    )
 
 
 def transmission_axes(look, focal):
@@ -266,8 +363,7 @@ def aperture_geometry(world, direct_sun):
     basis = np.array(
         (right * world.focal / (width / 2), up * world.focal / (height / 2), world.look)
     )
-    sun_plane = world.sun[:2] / WATER_IOR
-    sun_inside = np.r_[sun_plane, np.sqrt(1 - sun_plane @ sun_plane)]
+    sun_inside = refracted_sun(world.sun)
     eye = shapely.Point(world.eye[:2])
     for body, bed, fords in _transmission_bodies(world):
         if body.profile is not None:
@@ -340,49 +436,40 @@ def aperture_geometry(world, direct_sun):
                 "f4"
             )
             depth = level - vertices[:, 2]
-            radiance, beam = submerged_light(
+            diffuse, beam, scatter = submerged_light(
                 name,
                 depth,
                 distance,
-                cosine,
                 world.sun[2],
                 direct_sun,
                 optics,
                 blend=blend,
-                split_direct=True,
             )
-            yield (
+            sediment_level = level if name == BED_MATERIAL else None
+            if sediment_level is None:
+                beam *= cosine[:, None]
+            yield ApertureBatch(
                 clip,
-                np.column_stack((radiance, opacity)).astype("f4"),
-                beam.astype("f4"),
+                np.column_stack((diffuse, opacity)).astype("f4"),
+                np.column_stack((beam, cosine)).astype("f4"),
+                scatter.astype("f4"),
                 np.column_stack((vertices[:, :2], depth)).astype("f4"),
                 faces,
+                sediment_level,
             )
 
 
-def submerged_light(
-    name,
-    depth,
-    distance,
-    cosine,
-    sun_up,
-    direct_sun,
-    optics,
-    *,
-    blend=None,
-    split_direct=False,
-):
+def submerged_light(name, depth, distance, sun_up, direct_sun, optics, *, blend=None):
+    """Return substrate diffuse and direct terms and the independent water veil."""
     _, reflectance, _ = surface_properties(name)
     if blend is not None:
         _, overlay, _ = surface_properties(GROUND_BLENDS[name])
         reflectance = reflectance + blend[:, None] * (np.asarray(overlay) - reflectance)
     through, incident, veil = water_path_terms(distance, 0, depth, optics)
     ambient = 0.25 * daylight(sun_up)
-    beam = np.asarray(direct_sun) * cosine[:, None] * (0.96 / np.pi)
+    beam = np.asarray(direct_sun) * (0.96 / np.pi)
     if sun_up <= 0:
         beam.fill(0)
     scatter = np.asarray(optics.scatter) * daylight(sun_up)
-    light = reflectance * (beam + ambient) * incident * through + scatter * veil
-    if split_direct:
-        return light, reflectance * beam * incident * through
-    return light
+    substrate = reflectance * incident * through
+    return substrate * ambient, substrate * beam, scatter * veil

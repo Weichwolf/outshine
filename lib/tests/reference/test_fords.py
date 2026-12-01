@@ -96,10 +96,12 @@ class FordTest(unittest.TestCase):
         )
         projected = list(aperture_geometry(camera, np.ones(3)))
         self.assertTrue(projected)
-        for clip, radiance, beam, receiver, faces in projected:
+        for batch in projected:
+            faces, receiver = batch.faces, batch.receiver
             self.assertGreater(len(faces), 0)
-            self.assertTrue(np.isfinite(clip).all())
-            self.assertGreater(radiance[:, 3].max(), 0)
-            self.assertTrue((beam[faces] <= radiance[faces, :3]).all())
+            self.assertTrue(np.isfinite(batch.clip).all())
+            self.assertGreater(batch.light[:, 3].max(), 0)
+            self.assertTrue((batch.beam[faces, :3] >= 0).all())
+            self.assertIsNone(batch.sediment_level)
             self.assertGreater(receiver[faces, 2].max(), 0)
             self.assertLessEqual(receiver[faces, 2].max(), FORD_DEPTH_M + 1e-5)
