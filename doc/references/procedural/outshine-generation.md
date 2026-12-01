@@ -199,8 +199,9 @@ and heights in the full-strength portions of their overlapping windows.
 The outer ring fades the difference between the fine and coarse relief.
 The coarse field is sampled on the fitted triangles across the loaded
 woodland support. Check the interpolated height at edge midpoints and
-face centres. Bisect eligible edges where the residual exceeds 28 mm,
-using at most two passes and a common midpoint across material seams.
+face centres. In one pass, bisect eligible edges with a residual above
+28 mm. For a face centre above the same tolerance, bisect its longest
+eligible edge. Share each midpoint across material seams.
 Keep the fitted vertices of any parent face that crosses a reservation.
 A 10 µm tolerance accounts for geometric rounding when classifying the
 faces. The height field measures the true clearance to the reservation.

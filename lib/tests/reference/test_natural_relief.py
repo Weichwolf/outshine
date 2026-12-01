@@ -255,7 +255,7 @@ class NaturalReliefTest(TestCase):
                 exclusion=shapely.box(-1, -1, 5, boundary_y),
                 retain_coarse=True, coarse_error_m=0.028,
             )
-            return indexed_surface_elevations(refined)(np.array([[1., 1.], [1., 0.]]))
+            return indexed_surface_elevations(refined)(np.array([[2., 2.], [1., 0.]]))
 
         baseline = height(-4e-7)
         self.assertGreater(baseline[0], 0.15)

@@ -24,7 +24,6 @@ PROBE_MIDPOINTS = np.array((1, 3, 5, 7, 4, 4))
 CELL_CORNERS = np.array((0, 2, 6, 8))
 TRIANGLE_EDGES = np.array(((0, 1), (1, 2), (2, 0)))
 COARSE_MIN_EDGE_M = 1.0
-COARSE_SPLIT_LEVELS = 2
 
 
 def indexed_boundary_distance(boundary):
@@ -302,16 +301,12 @@ def coarse_reliefs(targets, refined, base, area, displacement, distance_to_bound
     )
     parents = np.arange(len(faces))
     if error is not None:
-        for _ in range(COARSE_SPLIT_LEVELS):
-            active = coarse_edge_splits(
-                fitted, faces, dz, inside, displacement, distance_to_boundary, sample, error,
-            )
-            if not active.any():
-                break
+        active = coarse_edge_splits(
+            fitted, faces, dz, inside, displacement, distance_to_boundary, sample, error,
+        )
+        if active.any():
             old_size = len(fitted)
-            fitted, faces, previous = split_edges(fitted, faces, active, return_parents=True)
-            parents = parents[previous]
-            inside = inside[previous]
+            fitted, faces, parents = split_edges(fitted, faces, active, return_parents=True)
             # Every incident parent of a marked edge lies on unreserved ground.
             midpoints = fitted[old_size:]
             dz = np.r_[dz, displacement(midpoints, distance_to_boundary, sample)]
@@ -338,7 +333,8 @@ def coarse_edge_splits(vertices, faces, dz, inside, displacement, distance_to_bo
     pairs, inverse = np.unique(edges[valid], axis=0, return_inverse=True)
     points = vertices[pairs]
     delta = points[:, 1, :2] - points[:, 0, :2]
-    long = np.linalg.norm(delta, axis=1) >= COARSE_MIN_EDGE_M
+    length_squared = np.sum(delta**2, axis=1)
+    long = length_squared >= COARSE_MIN_EDGE_M**2
     chosen = np.zeros(valid.shape, dtype=bool)
     if not long.any():
         return chosen
@@ -346,14 +342,16 @@ def coarse_edge_splits(vertices, faces, dz, inside, displacement, distance_to_bo
     selected = np.zeros(len(pairs), dtype=bool)
     selected[long] = abs(measured - dz[pairs[long]].mean(axis=1)) > error
     chosen[valid] = selected[inverse]
-    long_edges = np.zeros(valid.shape, dtype=bool)
-    long_edges[valid] = long[inverse]
-    candidates = long_edges.any(axis=1) & inside
+    eligible_length = np.full(valid.shape, -1.0)
+    eligible_length[valid] = np.where(long, length_squared, -1.0)[inverse]
+    candidates = (eligible_length >= 0).any(axis=1)
     centres = vertices[faces[candidates]].mean(axis=1)
     centre_error = abs(
         displacement(centres, distance_to_boundary, sample) - dz[faces[candidates]].mean(axis=1)
     )
-    chosen[candidates] |= long_edges[candidates] & (centre_error > error)[:, None]
+    missed_centres = np.flatnonzero(candidates)[centre_error > error]
+    longest = eligible_length[missed_centres].argmax(axis=1)
+    chosen[missed_centres, longest] = True
     return chosen
 
 
