@@ -35,6 +35,7 @@ from outshine.vegetation.plants.picea import abies, mariana
 from outshine.vegetation.plants.pinus import flexilis, monophylla, sylvestris
 from outshine.vegetation.plants.poliomintha import incana
 from outshine.vegetation.plants.polylepis import reticulata
+from outshine.vegetation.plants.polystichum import munitum
 from outshine.vegetation.plants.posidonia import oceanica
 from outshine.vegetation.plants.purshia import tridentata
 from outshine.vegetation.plants.quercus import cornelius_mulleri, rotundifolia, suber
@@ -96,6 +97,7 @@ def _collect_materials():
         sylvestris,
         incana,
         reticulata,
+        munitum,
         oceanica,
         tridentata,
         cornelius_mulleri,

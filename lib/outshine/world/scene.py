@@ -286,6 +286,7 @@ from outshine.vegetation.open_cover import (
     planting_surface,
     steppe_turf,
 )
+from outshine.vegetation.pacific_ferns import sword_fern_batches, sword_fern_habitat
 from outshine.vegetation.peatland import Peatland
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.nothofagus import nitida
@@ -304,7 +305,7 @@ from outshine.vegetation.redwood import (
 from outshine.vegetation.regional_canopy import crown_reach
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
 from outshine.vegetation.sonoran import SONORAN_PATH, sonoran_woody
-from outshine.vegetation.understory import redwood_ferns, woodland_cover
+from outshine.vegetation.understory import woodland_cover
 from outshine.vegetation.wadi_shrubs import wadi_shrubs
 from outshine.vegetation.wax_palm_pasture import (
     PALM_PASTURE,
@@ -2279,7 +2280,7 @@ class SceneView:
                     redwood or birch or summit or maquis or self.borneo_forest or glades_marsh
                     or boreal or (self.peatland.contains if self.peatland is not None else None)
                 ),
-                fern_exclude=paramo_ferns,
+                fern_exclude=paramo_ferns or self.sword_fern_evidence,
             )
             if boreal_floor is not None:
                 yield from boreal_floor.shrub_batches(
@@ -2303,24 +2304,6 @@ class SceneView:
                     seed,
                     birch,
                 )
-            if redwood is not None and self.stands.redwoods is not None:
-                xy, marks = self.stands.redwoods
-                near = np.linalg.norm(xy - self.eye[:2], axis=1) < 84
-                centres, marks = xy[near], marks[near]
-                radius = REDWOOD_RADIUS[redwood_forms(marks)] * marks[:, 2] * 1.52
-                stems = shapely.union_all(
-                    shapely.buffer(shapely.points(centres), radius)
-                )
-                floor = self.woodland_floor
-                if floor is not None:
-                    yield from redwood_ferns(
-                        self.local["forest floor"],
-                        self.source,
-                        floor.difference(stems),
-                        self.eye,
-                        seed,
-                        redwood,
-                    )
         yield from bank_plants(
             self.local,
             self.source,
@@ -2332,6 +2315,25 @@ class SceneView:
 
     def maquis_floor_exclusion(self, xy):
         return maquis_habitat(self.open_cover, xy) > 0
+
+    @cached_property
+    def sword_fern_evidence(self):
+        redwood = self.redwood_evidence if self.redwood_atlas is not None else None
+        return sword_fern_habitat(self.open_cover, self.eye[:2], redwood)
+
+    def sword_ferns(self, seed):
+        evidence = self.sword_fern_evidence
+        if evidence is None or (floor := self.woodland_floor) is None:
+            return
+        if self.stands.redwoods is not None:
+            xy, marks = self.stands.redwoods
+            near = np.linalg.norm(xy - self.eye[:2], axis=1) < 84
+            radius = REDWOOD_RADIUS[redwood_forms(marks[near])] * marks[near, 2] * 1.52
+            stems = shapely.union_all(shapely.buffer(shapely.points(xy[near]), radius))
+            floor = floor.difference(stems)
+        yield from sword_fern_batches(
+            self.open_cover, self.local, floor, self.eye[:2], seed, evidence,
+        )
 
     def glades_marsh_mask(self, xy):
         return surveyed_wetland(self.open_cover, xy, GLADES_MARSH)
@@ -2611,6 +2613,7 @@ class SceneView:
 
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
         yield from self.recorded_trees
+        yield from self.sword_ferns(seed)
         if self.shoreline_strand is not None:
             yield from self.shoreline_strand.batches
         if self.canopy_survey is not None:
