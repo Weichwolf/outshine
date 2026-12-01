@@ -331,7 +331,7 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
     if conifer:
         sprays = redcedar_sprays if species == REDCEDAR else needle_sprays
         if species == sylvestris.SPECIES:
-            sprays = partial(needle_sprays, spray_width=sylvestris.SPRAY_WIDTH_M)
+            sprays = sylvestris.foliage_mesh
             meshes.surface_blends[bark] = sylvestris.bark_transition(
                 meshes[bark][0], plan.levels[0].length,
             )
@@ -595,26 +595,28 @@ def tree_batches(
                 plans[key] = stand_plan(species, form)
         plant = plans[key]
         plan = plant.wood if conifer else plant
-        width = (
-            0.30 * {
-                REDCEDAR: REDCEDAR_SPRAY_WIDTH_M, sylvestris.SPECIES: sylvestris.SPRAY_WIDTH_M,
-            }.get(species, SPRAY_WIDTH_M)
-            if conifer
-            else plan.blades[0].width
-        )
-        if species == reticulata.SPECIES:
-            width = reticulata.LEAFLET_WIDTH_M
-        leaf_distance = (
-            np.hypot(
-                distance,
-                z + 0.69 * plan.levels[0].length * scale
-                - (z + 1.7 if eye_z is None else eye_z),
+        if species == sylvestris.SPECIES:
+            eye_above_root = 1.7 if eye_z is None else eye_z - z
+            group = sylvestris.foliage_step(form, scale, distance, eye_above_root, focal_pixels)
+        else:
+            width = (
+                0.30 * (REDCEDAR_SPRAY_WIDTH_M if species == REDCEDAR else SPRAY_WIDTH_M)
+                if conifer
+                else plan.blades[0].width
             )
-            if species in (GUINEAN_TREE, nitida.SPECIES)
-            else distance
-        )
-        width_px = width * scale * focal_pixels / max(1, leaf_distance)
-        group = foliage_step(width_px, compound=species == "chestnut")
+            if species == reticulata.SPECIES:
+                width = reticulata.LEAFLET_WIDTH_M
+            leaf_distance = (
+                np.hypot(
+                    distance,
+                    z + 0.69 * plan.levels[0].length * scale
+                    - (z + 1.7 if eye_z is None else eye_z),
+                )
+                if species in (GUINEAN_TREE, nitida.SPECIES)
+                else distance
+            )
+            width_px = width * scale * focal_pixels / max(1, leaf_distance)
+            group = foliage_step(width_px, compound=species == "chestnut")
         angle = rotation * 2 * np.pi
         near_stem = distance < ROOTED_STEM_REACH_M
         if near_stem:

@@ -2221,6 +2221,19 @@ Code, surface assets and training datasets follow separate decisions.
     Bestandsverteilung, Formfehler, Fernprodukte separat.
   - **Bezüge:** [#131](https://github.com/Weichwolf/outshine/issues/131) · [Fichte](https://www.infoflora.ch/de/flora/picea-abies.html) · [Wald-Föhre](https://www.infoflora.ch/de/flora/pinus-sylvestris.html) · [Arve](https://www.infoflora.ch/de/flora/pinus-cembra.html) · [Europäische Lärche](https://www.infoflora.ch/de/flora/larix-decidua.html).
 
+- **The Effects of Tree and Stand Traits on the Specific Leaf Area in Managed Scots Pine Forests of Different Ages**,
+  Błasiak et al., Forests 2021, DOI [10.3390/f12040396](https://doi.org/10.3390/f12040396),
+  [PDF](vegetation/forests/2021-blasiak-scots-pine-needle-area.pdf).
+
+  - **Relevanz: Hoch — Nadelmaße und Kronenschichten der Waldkiefer / #2063.**
+  - **Einsatz:** Länge und Breite gescannter Nadeln aus verschiedenen Kronenschichten
+    kalibrieren die physischen Zweiernadeln im Nahbereich. Die Nahaufnahme zeigt
+    Bündelung, Richtung und sichtbare Zwischenräume am Trieb.
+    [Chernilevsky, Oktober 2020](https://commons.wikimedia.org/wiki/File:Pinus_sylvestris_2020_G2.jpg)
+  - **Grenzen:** Vermessene Wirtschaftswälder in Nordwestpolen. Nadelmaße
+    sind von der Deckung ganzer Kronen und Bestände zu unterscheiden.
+  - **Bezüge:** [#2063](https://github.com/Weichwolf/outshine/issues/2063) · [#2228](https://github.com/Weichwolf/outshine/issues/2228).
+
 - **Leaf area index of boreal forests: Theory, techniques, and measurements**,
   Chen et al., JGR 1997, DOI [10.1029/97JD01107](https://doi.org/10.1029/97JD01107).
   [Autorenkopie](https://professorpaul.com/publications/chen_et_al_1997.pdf),

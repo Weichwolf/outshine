@@ -10,6 +10,8 @@ from outshine.vegetation import (
     PlantPlan,
 )
 from outshine.vegetation.curve_frame import arc_frame
+from outshine.vegetation.plants.pinus import sylvestris
+from outshine.vegetation.plants.pinus._needles import plan_needles
 
 
 def plant(seed=29):
@@ -28,6 +30,18 @@ def plant(seed=29):
 
 
 class NeedleWindowTests(unittest.TestCase):
+    def test_rendered_scots_pine_needles_keep_their_pair_and_physical_width(self):
+        pine = sylvestris.pine_plan(0)
+        vertices, faces = plan_needles(pine, 5)
+        pairs = vertices.reshape(-1, 2, 5, 3)
+        roots = pairs[:, :, :2].mean(axis=2)
+        np.testing.assert_allclose(roots[:, 0], roots[:, 1], atol=1e-12)
+        self.assertTrue(np.all(np.linalg.norm(pairs[:, 0, 4] - pairs[:, 1, 4], axis=1) > 0.005))
+        widths = np.linalg.norm(pairs[:, :, 2] - pairs[:, :, 3], axis=-1)
+        self.assertTrue(np.all((widths > 0.0011) & (widths < 0.0015)))
+        self.assertEqual(len(faces), 6 * len(pairs))
+        self.assertLess(len(pairs), sum(pine.needle_counts) / 2)
+
     def test_budget_and_summary_never_expand_axes_or_needles(self):
         p = plant()
         with (
@@ -79,7 +93,7 @@ class NeedleWindowTests(unittest.TestCase):
             np.testing.assert_allclose(
                 windows["parent_parameters"][selected], expected, atol=1e-15
             )
-            centre, tangent, lateral, normal = arc_frame(
+            centre, *_ = arc_frame(
                 axis.length, axis.bend, 0, expected
             )
             np.testing.assert_allclose(
