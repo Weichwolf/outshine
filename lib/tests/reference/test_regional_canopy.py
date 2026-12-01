@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.forest_inventory import COASTAL_CONIFERS
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.guinean_forest import GUINEAN_TREE
@@ -99,6 +100,24 @@ class RegionalCanopyTest(unittest.TestCase):
         self.assertGreater(wood.axis(limbs[longest]).origin[2], wood.axis(limbs[0]).origin[2])
         self.assertLess(lengths[:whorl_size].max(), 0.55 * lengths.max())
         self.assertLess(lengths[-whorl_size:].max(), 0.55 * lengths.max())
+
+    def test_douglas_fir_lower_limbs_bow_and_upper_limbs_ascend(self):
+        for form in (0, 1):
+            with self.subTest(form=form):
+                wood = menziesii.plan(form).wood
+                size = wood.levels[1].whorl_size
+                limbs = wood.children(())
+                pitches = []
+                for path in limbs:
+                    axis = wood.axis(path)
+                    _, tangents, _, _ = arc_frame(axis.length, axis.bend, 0, [0, 1])
+                    pitches.append(np.rad2deg(np.arcsin(tangents @ axis.frame[2])))
+                pitches = np.asarray(pitches)
+                lower, upper = pitches[: 2 * size], pitches[-2 * size :]
+                self.assertGreater(np.ptp(lower[:, 0]), 15)
+                self.assertTrue(np.all(lower[:, 1] < lower[:, 0] - 10))
+                self.assertLess(np.median(lower[:, 1]), -15)
+                self.assertGreater(np.median(upper[:, 1]), 0)
 
     def test_douglas_fir_keeps_individual_needles_in_the_middle_distance(self):
         plant = menziesii.plan(0)
