@@ -32,6 +32,11 @@ support surfaces and swept clearances across the two packages. Terrain and
 water supply base levels and take back the fitted contacts. Vegetation uses
 the resulting surfaces and reserved volumes.
 
+[Mounted indoor routes](../../../lib/outshine/architecture/mounted_indoor_routes.py)
+show the shared boundary. They fit a building entrance to a usable outdoor
+walking surface, check road and rail clearance and return the resulting apron
+and passage geometry to the scene assembler.
+
 Use stable Outshine identifiers for construction systems and their elements.
 Keep use, construction system, element and construction phase independent. A
 pedestrian route can cross the same masonry arch that supports a road, and

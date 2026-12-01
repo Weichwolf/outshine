@@ -69,6 +69,10 @@ from outshine.architecture.buildings.street_facade import (
 )
 from outshine.architecture.buildings.structures import suppressed
 from outshine.architecture.buildings.surface_platforms import plan_surface_platforms
+from outshine.architecture.mounted_indoor_routes import (
+    draw_mounted_indoor_routes,
+    plan_mounted_indoor_routes,
+)
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
 from outshine.architecture.transport.bridge_banks import (
     BANK_REACH_M,
@@ -262,10 +266,6 @@ from outshine.water.water_surface import (
     clipped_water,
     maximum_water_height,
     water_bodies,
-)
-from outshine.world.indoor_routes import (
-    draw_mounted_indoor_routes,
-    plan_mounted_indoor_routes,
 )
 
 
