@@ -78,7 +78,7 @@ def prototype(sapling, form):
 def shrub_mesh(
     plan, bark, foliage, blade_segments=3, *,
     leaf_mesh=None, leaf_group=0, leaf_area_ratio=1.0, wood_orders=None,
-    leaf_parent_levels=1,
+    leaf_parent_levels=1, split_leaf_normals=False,
 ):
     rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
     meshes = Meshes()
@@ -93,14 +93,17 @@ def shrub_mesh(
         origin = rows["axis_origins"][index]
         length, bend = rows["axis_lengths"][index], rows["axis_bends"][index]
         segments = 6 if index == 0 else 3
-        part = axis_mesh(length, bend, *rows["axis_radii"][index], segments, 5)
+        sides = 5
+        if wood_orders is not None and orders[index] >= 2:
+            segments, sides = 2, 3
+        part = axis_mesh(length, bend, *rows["axis_radii"][index], segments, sides)
         vertices = part["vertices"] @ rows["axis_frames"][index].T + origin
         meshes.add(bark, vertices, part["faces"])
     if leaf_group:
         areas = leaf_area_ratio * np.array([blade.area() for blade in plan.blades])
         vertices, faces = grouped_blades(
             rows, plan.blades, rows["leaf_frames"], areas, leaf_group,
-            parent_levels=leaf_parent_levels,
+            parent_levels=leaf_parent_levels, split_normals=split_leaf_normals,
         )
     else:
         leaf = plan.blades[0].mesh(blade_segments) if leaf_mesh is None else leaf_mesh

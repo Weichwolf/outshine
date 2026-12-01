@@ -499,8 +499,10 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   für die Lage der Bestände und die Feldstudie für die Artwahl.
   PlantNET und die Flora of South Australia stützen die Wuchsformen und
   Blattmaße der prozeduralen Rezepte. Beim Black Bluebush verwenden beide
-  Detailstufen denselben verzweigten Bauplan. Die Fernstufe bündelt dessen
-  kleine Blätter mit ihrer Blattfläche.
+  Detailstufen denselben verzweigten Bauplan. Die Fernstufe bündelt die
+  kleinen Blätter nach Lage und Ausrichtung und erhält ihre Blattfläche.
+  Die Beobachtungen an der Fowlers Gap Research Station stützen die
+  dichte Verzweigung und die graugrüne Blattfarbe.
   Beim Vergleich der Straßenränder stützen die NSW-Luftbilder die
   Verteilung der Flecken. Aus der Luft umfasst deren Helligkeit sowohl
   Pflanzen und Schatten als auch den freiliegenden Boden.
@@ -510,6 +512,7 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Maireana pyramidata](https://plantnet.rbgsyd.nsw.gov.au/cgi-bin/NSWfl.pl?lvl=sp&name=Maireana~pyramidata&page=nswfl) ·
   [Flora of South Australia, Chenopodiaceae](https://spapps.environment.sa.gov.au/SeedsOfSA/Flora5/Chenopodiaceae.html) ·
   [Feldaufnahme von Bluebush-Beständen](https://spapps.environment.sa.gov.au/SeedsOfSA/Flora5/Chenopodiaceae/small/Chenopodiaceae_Plate_12D.jpg) ·
+  [Fowlers Gap, Black Bluebush](https://crcleme.org.au/Educ/plantdb/bbb.html) ·
   [Atriplex vesicaria](https://plantnet.rbgsyd.nsw.gov.au/cgi-bin/NSWfl.pl?lvl=sp&name=Atriplex~vesicaria&page=nswfl) ·
   [Atriplex lindleyi](https://plantnet.rbgsyd.nsw.gov.au/cgi-bin/NSWfl.pl?lvl=sp&name=Atriplex~lindleyi&page=nswfl)
 

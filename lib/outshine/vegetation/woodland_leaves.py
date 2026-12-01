@@ -115,7 +115,7 @@ def blade_kite(blade):
     return vertices - centre, area, centre
 
 
-def cluster_leaves(points, areas, normals, indices, valid):
+def cluster_leaves(points, areas, normals, indices, valid, *, split_normals=False):
     indexed = points[indices]
     weights = areas[indices] * valid
     mean = np.einsum("gki,gk->gi", indexed, weights) / weights.sum(axis=1)[:, None]
@@ -124,7 +124,14 @@ def cluster_leaves(points, areas, normals, indices, valid):
     covariance = np.einsum("gki,gkj,gk->gij", centred, centred, weights)
     major = np.linalg.eigh(covariance)[1][:, :, -1]
     positive = np.einsum("gki,gi->gk", centred, major) > 0
-    for side in (valid & positive, valid & ~positive):
+    partitions = (positive, ~positive)
+    if split_normals:
+        dominant_axis = np.argmax(np.abs(normals[indices]), axis=2)
+        partitions = tuple(
+            half & (dominant_axis == axis) for half in partitions for axis in range(3)
+        )
+    for partition in partitions:
+        side = valid & partition
         present = side.any(axis=1)
         positions = indexed[present]
         mass = weights[present] * side[present]
@@ -144,7 +151,17 @@ def cluster_leaves(points, areas, normals, indices, valid):
         yield indices[present][np.arange(len(choice)), choice], total, centre
 
 
-def grouped_blades(rows, blades, frames, areas, step, *, parent_levels, centres=None):
+def grouped_blades(
+    rows,
+    blades,
+    frames,
+    areas,
+    step,
+    *,
+    parent_levels,
+    centres=None,
+    split_normals=False,
+):
     if not len(frames):
         return np.empty((0, 3)), np.empty((0, 3), dtype=np.int32)
     kites, kite_areas, kite_centres = map(
@@ -160,7 +177,12 @@ def grouped_blades(rows, blades, frames, areas, step, *, parent_levels, centres=
     valid = offsets < stop[:, None]
     indices = order[np.where(valid, offsets, first[:, None])]
     groups = cluster_leaves(
-        leaf_centres, areas[variants], frames[:, :, 2], indices, valid
+        leaf_centres,
+        areas[variants],
+        frames[:, :, 2],
+        indices,
+        valid,
+        split_normals=split_normals,
     )
     selected, total, centres = map(np.concatenate, zip(*groups))
     variant = variants[selected]
