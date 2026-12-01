@@ -38,8 +38,8 @@ from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.geodesy import local_metric
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.lattice import terrain_grid
-from outshine.terrain.support_products import SupportProducts
-from outshine.world.mesh import assemble, ground_surfaces
+from outshine.world.ground_contacts import fit_ground_contacts
+from outshine.world.mesh import assemble
 from outshine.world.road_terrain import metres_at
 from outshine.world.view import support_height
 from shapely.geometry import LineString, box
@@ -392,7 +392,7 @@ class StairwayTest(unittest.TestCase):
         source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=[])
         meshes = MeshBuffers()
         vertices, quads = terrain_grid(source, 4)
-        ground_surfaces(
+        fit_ground_contacts(
             meshes,
             source,
             box(-4, -4, 4, 4),
@@ -400,7 +400,6 @@ class StairwayTest(unittest.TestCase):
             vertices,
             quads,
             architecture=ArchitecturePlan(),
-            support=SupportProducts(),
         )
         self.assertEqual(set(meshes), {"ground"})
         self.assertEqual(support_height(meshes["ground"]).max(), 0)
@@ -426,7 +425,7 @@ class StairwayTest(unittest.TestCase):
         )
         meshes = MeshBuffers()
         vertices, quads = terrain_grid(source, 9)
-        ground_surfaces(
+        fit_ground_contacts(
             meshes,
             source,
             box(-9, -9, 9, 9),
@@ -434,7 +433,6 @@ class StairwayTest(unittest.TestCase):
             vertices,
             quads,
             architecture=ArchitecturePlan(),
-            support=SupportProducts(),
         )
         z = lambda x, y: support_height(meshes["sidewalk"], (x, y)).max()
         for y in np.linspace(0.1, 1.7, 9):
@@ -466,7 +464,7 @@ class StairwayTest(unittest.TestCase):
         )
         meshes = MeshBuffers()
         vertices, quads = terrain_grid(source, 6)
-        ground_surfaces(
+        fit_ground_contacts(
             meshes,
             source,
             box(-6, -6, 6, 6),
@@ -474,7 +472,6 @@ class StairwayTest(unittest.TestCase):
             vertices,
             quads,
             architecture=ArchitecturePlan(),
-            support=SupportProducts(),
         )
         for y in np.linspace(-0.8, 0.8, 17):
             tread = support_height(meshes["sidewalk"], (-0.902, y)).max()
@@ -499,7 +496,7 @@ class StairwayTest(unittest.TestCase):
         )
         meshes = MeshBuffers()
         vertices, quads = terrain_grid(source, 5)
-        ground_surfaces(
+        fit_ground_contacts(
             meshes,
             source,
             box(-5, -5, 5, 5),
@@ -507,7 +504,6 @@ class StairwayTest(unittest.TestCase):
             vertices,
             quads,
             architecture=ArchitecturePlan(),
-            support=SupportProducts(),
         )
         for y in np.linspace(-0.8, 0.8, 17):
             self.assertAlmostEqual(
@@ -541,7 +537,7 @@ class StairwayTest(unittest.TestCase):
         )
         meshes = MeshBuffers()
         vertices, quads = terrain_grid(source, 4)
-        ground_surfaces(
+        fit_ground_contacts(
             meshes,
             source,
             box(-4, -4, 4, 4),
@@ -549,7 +545,6 @@ class StairwayTest(unittest.TestCase):
             vertices,
             quads,
             architecture=ArchitecturePlan(),
-            support=SupportProducts(),
         )
         vertices, indices = meshes["sidewalk"]
         triangles = np.asarray(vertices)[indices]

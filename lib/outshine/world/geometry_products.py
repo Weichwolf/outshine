@@ -34,6 +34,8 @@ class LocalGeometry(Mapping):
 
 @dataclass(frozen=True, slots=True)
 class GroundContactFit:
+    architecture: ArchitecturePlan
+    support: SupportProducts
     approaches: Sequence
     carried: Mapping
     track_paving: BaseGeometry
