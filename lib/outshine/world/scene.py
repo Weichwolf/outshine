@@ -138,7 +138,7 @@ from outshine.terrain.woodland_floor import (
 from outshine.transport.bridge_approach import APPROACH_SEARCH, bridge_approaches
 from outshine.transport.bridges import plan_water_crossings
 from outshine.transport.viaducts import local_viaducts
-from outshine.vegetation import borneo_understory, cerrado
+from outshine.vegetation import borneo_understory, cerrado, paramo
 from outshine.vegetation.afromontane_ferns import afromontane_ferns
 from outshine.vegetation.aquatic_plants import (
     REACH_M,
@@ -2426,8 +2426,18 @@ class ReferenceScene:
     def glades_marsh_mask(self, xy):
         return surveyed_wetland(self.open_cover, xy, GLADES_MARSH)
 
+    @cached_property
+    def paramo_grassland(self):
+        return paramo.available(self.open_cover, self.eye[:2], paramo.GEOMETRY_REACH_M)
+
+    def paramo_tufts(self, seed):
+        if self.paramo_grassland:
+            yield from paramo.tuft_instances(self.open_cover, self.local, self.eye, seed)
+
     def ground_cover_exclusion(self, xy):
         exclusion = self.open_cover.replaces(xy)
+        if self.paramo_grassland:
+            exclusion |= paramo.suitability(self.open_cover, xy) > 0
         if self.foredunes is not None:
             exclusion |= shapely.intersects_xy(self.foredunes, *xy.T)
         if self.blanket_bog is not None:

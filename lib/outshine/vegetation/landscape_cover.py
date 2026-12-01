@@ -24,7 +24,7 @@ from outshine.terrain.quartzite import (
     QUARTZITE_UNITS,
     quartzite_cover,
 )
-from outshine.vegetation import cerrado
+from outshine.vegetation import cerrado, paramo
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.eurasian_steppe import (
     SELENGE_ORKHON_FOREST_STEPPE,
@@ -35,6 +35,7 @@ from outshine.vegetation.eurasian_steppe import (
 from outshine.vegetation.japanese_open_ground import open_ground_colour
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.plants.cinnagrostis import intermedia
 
 LANDSCAPE_REACH_M = 2400
 LANDSCAPE_MATERIALS = frozenset(
@@ -161,6 +162,10 @@ def landscape_cover(cover, eye, seed, *, dem=None):
         return steppe_landscape(cover, seed)
     if cover.has_japanese_open_ground:
         return japanese_landscape(cover, seed)
+    if paramo.available(cover, eye[:2], paramo.LANDSCAPE_REACH_M) and (
+        grassland := paramo_landscape(cover, eye, seed)
+    ):
+        return grassland
     if GRANODIORITE_UNITS.intersection(getattr(cover.atlas, "geology_indices", ())):
         geology = geology_landscape(cover, seed)
         if geology is not None:
@@ -204,6 +209,32 @@ def landscape_cover(cover, eye, seed, *, dem=None):
         colour * (255 * weight.ravel()[picked, None])
     )
     return LandscapeCover(pixels, transform)
+
+
+def paramo_landscape(cover, eye, seed):
+    reach = paramo.LANDSCAPE_REACH_M
+    window = raster_window(cover, "worldcover", reach_m=reach, cells_per_degree=75_000)
+    if window is None:
+        return None
+    points, _, transform = window
+    xy = points.reshape(-1, 2)
+    strength = paramo.suitability(cover, xy)
+    if not strength.any():
+        return None
+    stand = paramo.grass_density(cover.source, xy, seed)
+    distance = np.linalg.norm(xy - eye[:2], axis=1)
+    weight = strength * (0.41 + 0.56 * stand) * (1 - smooth_ramp(distance, 145, reach))
+    straw = 0.32 + 0.44 * patch_density(cover.source, xy, seed ^ 0x7A15, scale=0.83)
+    colour = np.asarray(intermedia.GREEN_RGB) + straw[:, None] * (
+        np.asarray(intermedia.DRY_RGB) - intermedia.GREEN_RGB
+    )
+    fields = np.column_stack((colour * weight[:, None], weight)).reshape(
+        *points.shape[:2], 4
+    )
+    pixels = gaussian_filter(fields, (0.55, 0.55, 0), mode="constant")
+    pixels[[0, -1], :] = 0
+    pixels[:, [0, -1]] = 0
+    return LandscapeCover(np.rint(255 * pixels).astype(np.uint8), transform)
 
 
 def cerrado_landscape(cover, seed, *, dem=None):

@@ -104,8 +104,12 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 75)
-        self.assertEqual(len(catalog.aliases), 83)
+        self.assertEqual(len(catalog.records), 76)
+        self.assertEqual(len(catalog.aliases), 86)
+        grass = catalog.aliases["Cinnagrostis intermedia"]
+        self.assertEqual(grass, catalog.aliases["Calamagrostis intermedia"])
+        self.assertEqual(grass, catalog.aliases["Deyeuxia intermedia"])
+        self.assertIn(grass, catalog.candidate_ids(("ECU",)))
         self.assertEqual(
             catalog.aliases["Acacia tortilis"], catalog.aliases["Vachellia tortilis"]
         )
@@ -183,6 +187,7 @@ class SpeciesCatalogTests(unittest.TestCase):
             },
             {
                 "Blechnum novae-zelandiae": "blechnum-novae-zelandiae-1",
+                "Cinnagrostis intermedia": "cinnagrostis-intermedia-1",
                 "Curatella americana": "curatella-americana-1",
                 "Davilla elliptica": "davilla-elliptica-1",
                 "Ficinia spiralis": "ficinia-spiralis-1",

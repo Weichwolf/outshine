@@ -703,10 +703,12 @@
         "https://www.etapa.net.ec/gestion-ambiental/parque-nacional-cajas/visitar-el-pnc/informacion/",
         "https://www.ambiente.gob.ec/wp-content/uploads/downloads/2018/03/ACUERDO-001-ANEXO-PAQUE-NACIONAL-CAJAS.pdf",
         "https://kbmisc.com/blog/cajas-national-park-ecuador/",
-        "https://doi.org/10.1659/MRD-JOURNAL-D-16-00004.1"
+        "https://doi.org/10.1659/MRD-JOURNAL-D-16-00004.1",
+        "https://doi.org/10.5209/mbot.76491",
+        "https://herbario.uazuay.edu.ec/muestras/calamagrostis-intermedia-8399"
       ],
       "checks": [
-        "Keep bunchgrass, low shrubs, exposed bedrock and standing water distinct",
+        "Keep Cinnagrostis tussocks, low shrubs, exposed bedrock and standing water distinct. Keep the mapped path clear",
         "Check slopes and ground transitions from the mapped footpath",
         "Check embedded angular stones, dark tread and varied shoulders against the November 2024 photo essay covering the route",
         "Inspect the shallow organic relief at the wooded margin and its transition to open páramo"

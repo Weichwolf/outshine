@@ -82,6 +82,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_BASES,
     VOLCANIC_BLENDS,
 )
+from outshine.vegetation.plants.cinnagrostis import intermedia
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
 from outshine.water.surveyed_reef import (
@@ -231,6 +232,8 @@ SURFACES = {
     "savanna straw blades": ((0.262, 0.176, 0.061), 0.88),
     "tussock green blades": ((0.126, 0.158, 0.056), 0.86),
     "tussock straw blades": ((0.277, 0.159, 0.057), 0.88),
+    intermedia.GREEN_BLADES: (intermedia.GREEN_RGB, 0.84),
+    intermedia.DRY_BLADES: (intermedia.DRY_RGB, 0.91),
     "patagonian grass blades": ((0.143, 0.160, 0.057), 0.87),
     "patagonian straw blades": ((0.276, 0.194, 0.078), 0.89),
     "steppe grass blades": ((0.106, 0.154, 0.053), 0.86),
@@ -563,6 +566,8 @@ DIFFUSE_TRANSMISSION = {
     "savanna straw blades": 0.19,
     "tussock green blades": 0.32,
     "tussock straw blades": 0.19,
+    intermedia.GREEN_BLADES: 0.30,
+    intermedia.DRY_BLADES: 0.18,
     "patagonian grass blades": 0.31,
     "patagonian straw blades": 0.20,
     "steppe grass blades": 0.31,
