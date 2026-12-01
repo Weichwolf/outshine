@@ -35,14 +35,15 @@ def bole_contact(rings, level, bearing):
 
 def _leaves(meshes, centres, radial, height, phase, rng, domain, detail):
     height_from_root = height - height[0]
-    for index in range(4, len(centres) - 3, 2):
-        if rng.random() > 0.66 + 0.24 * np.sin(phase + 2.6 * height_from_root[index]):
+    handed = 1.0
+    for index in range(4, len(centres) - 3):
+        if rng.random() > 0.49 + 0.44 * np.sin(phase + 2.6 * height_from_root[index]):
             continue
         outward = radial[index]
         side = np.cross([0, 0, 1], outward)
-        handed = -1.0 if (index // 2) % 2 else 1.0
+        handed = -handed
         tip = 0.65 * outward + handed * rng.uniform(0.45, 1.25) * side
-        tip[2] = rng.uniform(-0.48, 0.23)
+        tip[2] = rng.uniform(-1.2, -0.34)
         tip /= np.linalg.norm(tip)
         across = np.cross(tip, [0, 0, 1])
         across /= np.linalg.norm(across)

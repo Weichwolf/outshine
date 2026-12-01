@@ -1285,11 +1285,11 @@ def ground_detail(name):
         macro = 0.5 + 0.18 * noise(rng, (23, 7))
     elif name == GUINEAN_BARK:
         fissures = np.clip(-0.57 * noise(rng, (42, 4)) - 0.44 * patches - 0.38, 0, 1)
-        plates = np.tanh(0.75 * noise(rng, (17, 7)) + 0.40 * grain)
+        plates = np.tanh(0.75 * noise(rng, (24, 9)) + 0.22 * grain)
         patina = np.tanh(0.82 * noise(rng, (34, 15)) + 0.41 * patches)
         tint = 0.93 + 0.31 * patina + 0.15 * plates - 0.45 * fissures + 0.04 * fine
         roughness = 0.87 + 0.039 * fissures + 0.034 * patina
-        height = 0.0027 * plates - 0.0052 * fissures + 0.00021 * fine
+        height = 0.0017 * plates - 0.0043 * fissures + 0.00014 * fine
         macro = 0.48 + 0.23 * patina
     elif name == "eucalypt pale bark":
         pigment = np.tanh(0.58 * noise(rng, (18, 22)) + 0.48 * noise(rng, 42))
