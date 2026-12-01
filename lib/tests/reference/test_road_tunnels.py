@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.terrain.ground_surface import terrain_triangles
+from outshine.transport.deck_road_tunnels import plan_deck_road_tunnels
 from outshine.transport.passage_pavement import GroundSections, profile_triangles
 from outshine.transport.road_grades import GRADE_LIMITS
 from outshine.transport.road_tunnels import (
@@ -16,11 +17,83 @@ from outshine.transport.road_tunnels import (
 )
 from outshine.transport.route_graph import RouteNode
 from outshine.transport.shared_rail import shared_tunnel_rails
+from outshine.transport.viaducts import Viaduct
 from outshine.world.mesh import assemble, terrain_grid, terrain_height
 from outshine.world.scene import support_height
 
 
 class RoadTunnelTest(unittest.TestCase):
+    def test_private_tunnel_descends_from_lower_deck_to_covered_bore(self):
+        bridge = shapely.LineString([(-48, 0), (0, 0)])
+        tunnel = shapely.LineString([(0, 0), (115, 0)])
+        receiving = shapely.LineString([(115, 0), (210, 0)])
+        road = {"class": "minor", "oneway": 1, "lanes": 1}
+        features = (
+            (
+                "transportation",
+                bridge,
+                road | {"brunnel": "bridge", "layer": 2, "motor_vehicle": "private"},
+            ),
+            ("transportation", tunnel, road | {"brunnel": "tunnel", "layer": -1}),
+            ("transportation", receiving, road),
+        )
+        footprint = shapely.box(-48, -5, 30, 5)
+        empty = shapely.Polygon()
+        lower = Viaduct(
+            footprint,
+            bridge.buffer(1.375, cap_style="flat"),
+            2,
+            frozenset({id(bridge)}),
+            empty,
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            78,
+            1.0,
+            0.0,
+            stack_spacing=0.0,
+            prescribed_profile=True,
+        )
+        upper = Viaduct(
+            footprint,
+            empty,
+            3,
+            frozenset(),
+            empty,
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            78,
+            8.0,
+            0.0,
+            stack_spacing=7.0,
+            prescribed_profile=True,
+        )
+
+        def height(xy):
+            return 0.1 * np.clip(xy[:, 0], 0, 62)
+
+        extent = shapely.box(-240, -240, 240, 240)
+        vertices, _ = terrain_grid(SimpleNamespace(height=height), 240)
+        protected = (receiving.buffer(1.375, cap_style="flat"),)
+        [product] = plan_deck_road_tunnels(
+            features, (lower, upper), extent, protected, (), vertices, height
+        )
+        bore = product.bore
+        centres = bore.points.mean(axis=1)
+        first, last = bore.covered
+        self.assertAlmostEqual(centres[0, 2], 1.0)
+        self.assertAlmostEqual(centres[-1, 2], 6.2)
+        self.assertGreater(centres[first, 0], 30.0)
+        self.assertGreater(centres[last, 0] - centres[first, 0], 6.0)
+        self.assertGreaterEqual(bore.clearance, 4.0)
+        self.assertTrue(footprint.covers(product.deck_cut))
+        self.assertGreater(product.deck_cut.area, 50)
+        across = shapely.box(15, -3, 17, 3)
+        self.assertFalse(
+            plan_deck_road_tunnels(
+                features, (lower, upper), extent, protected, (across,), vertices, height
+            )
+        )
+
     def test_tunnel_keeps_a_turnout_when_the_wider_rail_bed_conflicts(self):
         domain = ("land", 0, "", "", False)
         paths = (
