@@ -103,11 +103,11 @@ def plan(form):
         radius_parent_ratio=0.44,
         attachment_jitter=0.46,
         azimuth_variation=0.65,
-        angle=(1.73, 1.65)[form],
-        angle_tip=(0.80, 0.87)[form],
-        angle_variation=(0.38, 0.22)[form],
-        bend=(0.50, 0.32)[form],
-        bend_variation=(0.27, 0.22)[form],
+        angle=(1.48, 1.51)[form],
+        angle_tip=(0.64, 0.83)[form],
+        angle_variation=(0.29, 0.22)[form],
+        bend=(-0.67, -0.43)[form],
+        bend_variation=(0.19, 0.20)[form],
     )
     return conifer_plan(
         38163 + 257 * form, stem, limbs, NEEDLE, spacing=0.005, spread=0.72

@@ -130,12 +130,15 @@ Code, surface assets and training datasets follow separate decisions.
   folgt der spiraligen Nadelstellung der Küstendouglasie und der flachen,
   überwiegend zweireihig wirkenden Anordnung der Westamerikanischen Hemlocktanne.
   Die Beschreibung der Küstendouglasie stützt den Erhalt tiefer Astquirle bei
-  jungen Bäumen und die Unterscheidung von älteren Kronen.
+  jungen Bäumen und die Unterscheidung von älteren Kronen. Die Oregon State
+  University dokumentiert hängende untere und ansteigende obere Äste. Das
+  Artenrezept verbindet die Durchbiegung mit der Neigung nach Kronenhöhe.
   Die USDA-Übersicht dokumentiert die unterschiedliche Zersetzung von Nadeln
   und Holzfragmenten.
   [BC Vegetation Resources Inventory](https://open.canada.ca/data/en/dataset/2ebb35d8-c82f-4a17-9c96-612ac3532d55) ·
   [Inventarmethode](https://www2.gov.bc.ca/assets/gov/farming-natural-resources-and-industry/forestry/stewardship/forest-analysis-inventory/forest-cover-inventories/photo-interpretation/standards/vri_photo_interpretation_procedures_version_38.pdf#page=93) ·
   [Küstendouglasie](https://research.fs.usda.gov/feis/species-reviews/psemenm) ·
+  [Asthaltung der Küstendouglasie](https://landscapeplants.oregonstate.edu/plants/pseudotsuga-menziesii) ·
   [Westamerikanische Hemlocktanne](https://research.fs.usda.gov/feis/species-reviews/tsuhet) ·
   [Hemlocknadeln in Flora of North America](https://www.efloras.org/florataxon.aspx?flora_id=1&taxon_id=233501322) ·
   [Riesen-Lebensbaum](https://research.fs.usda.gov/feis/species-reviews/thupli) ·
