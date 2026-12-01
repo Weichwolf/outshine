@@ -87,6 +87,17 @@ class SpeciesCatalogTests(unittest.TestCase):
         self.assertFalse(catalog.records[coihue]["visually_accepted"])
         self.assertFalse(catalog.records[alerce]["visually_accepted"])
 
+    def test_valdivian_filmy_fern_preserves_the_native_records(self):
+        catalog = load_species_catalog()
+        previous = load_species_catalog(
+            "1738bbc0771f9dba43e9ebf1b8a355f6637a2d76e369d23040bad47fd3569997"
+        )
+        fern = catalog.aliases["Hymenophyllum umbratile"]
+        self.assertEqual(fern, "outshine:taxon:wcvp:3143287")
+        self.assertIn(fern, catalog.candidate_ids(("CLS",)))
+        self.assertIn(fern, catalog.candidate_ids(("AGS",)))
+        self.assertNotIn("Hymenophyllum umbratile", previous.aliases)
+
     def test_inputs_are_copied_and_metadata_keeps_excluded_occurrence_evidence(self):
         data = document()
         before = copy.deepcopy(data)
@@ -120,8 +131,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 81)
-        self.assertEqual(len(catalog.aliases), 92)
+        self.assertEqual(len(catalog.records), 82)
+        self.assertEqual(len(catalog.aliases), 93)
         posidonia = catalog.aliases["Posidonia oceanica"]
         self.assertIn(posidonia, catalog.candidate_ids(("COR",)))
         self.assertNotIn(posidonia, catalog.candidate_ids(("FLO",)))

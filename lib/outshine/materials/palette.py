@@ -90,6 +90,7 @@ from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.plants.blechnum import loxense
 from outshine.vegetation.plants.cinnagrostis import intermedia
 from outshine.vegetation.plants.fitzroya import cupressoides
+from outshine.vegetation.plants.hymenophyllum import umbratile
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.polylepis import reticulata
@@ -207,6 +208,7 @@ SURFACES = {
     "redwood bark": ((0.172, 0.084, 0.046), 0.88),
     cupressoides.BARK: ((0.204, 0.093, 0.046), 0.91),
     cupressoides.FOLIAGE: ((0.061, 0.128, 0.045), 0.72),
+    umbratile.LAMINA: ((0.055, 0.198, 0.035), 0.63),
     "redwood foliage": ((0.046, 0.112, 0.039), 0.77),
     "redwood fern": ((0.061, 0.163, 0.033), 0.78),
     "red mangrove bark": ((0.108, 0.071, 0.049), 0.87),
@@ -556,6 +558,7 @@ LANDSCAPE_BLEND = {
 }
 DIFFUSE_TRANSMISSION = {
     cupressoides.FOLIAGE: 0.17,
+    umbratile.LAMINA: 0.42,
     "woollybutt leaves": 0.28,
     "stringybark leaves": 0.25,
     "mountain birch leaves": 0.29,

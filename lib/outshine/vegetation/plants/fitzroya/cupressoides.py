@@ -4,8 +4,10 @@ import numpy as np
 import shapely
 
 from outshine.vegetation.axis_surface import axis_mesh
+from outshine.vegetation.bole_epiphytes import hanging_colonies
 from outshine.vegetation.bryophytes import BARK_MOSS, bole_moss
 from outshine.vegetation.curve_frame import arc_frame
+from outshine.vegetation.plants.hymenophyllum import umbratile
 from outshine.vegetation.plants.sequoia.sempervirens import foliage_spray
 from outshine.vegetation.woodland_stem import stem_shell
 from outshine.world.mesh import Meshes
@@ -144,7 +146,9 @@ def crown(meshes, height, dbh, width, detailed, seed):
                 )
 
 
-def rooted_geometry(height, dbh, canopy_width, grade, clearance, distance, seed):
+def rooted_geometry(
+    height, dbh, canopy_width, grade, clearance, distance, seed, *, epiphyte_grade=None
+):
     radius_limit = min(0.84 * dbh, clearance - 0.09)
     if radius_limit <= 0.63 * dbh:
         return None
@@ -157,5 +161,20 @@ def rooted_geometry(height, dbh, canopy_width, grade, clearance, distance, seed)
         domain = shapely.Point(0, 0).buffer(radius_limit + 0.06)
         for colony in bole_moss(stem["rings"], domain, grade, distance, seed):
             meshes.add(BARK_MOSS, *colony)
+        if epiphyte_grade is not None:
+            shapes = tuple(
+                umbratile.frond(index) for index in range(umbratile.VARIANTS)
+            )
+            for frond in hanging_colonies(
+                stem["rings"],
+                domain,
+                grade,
+                epiphyte_grade,
+                dbh * 0.5,
+                BREAST_HEIGHT_M,
+                shapes,
+                seed,
+            ):
+                meshes.add(umbratile.LAMINA, *frond)
     meshes.recorded_clearance_m = radius_limit + 0.30
     return meshes

@@ -8,6 +8,7 @@ from outshine.terrain.ground_surface import SOIL_MATERIALS, indexed_surface_elev
 from outshine.vegetation.open_cover import planting_surface, rooted_open_sites
 from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.howea import forsteriana
+from outshine.vegetation.plants.hymenophyllum import umbratile
 
 TREE_RECIPES = {
     forsteriana.TAXON_ID: (
@@ -71,6 +72,16 @@ def recorded_tree_batches(cover, surfaces, eye_xy):
             def grade(xy, sample=sample, position=position, frame=frame, ground=ground):
                 return sample(position + xy @ frame) - ground
 
+            epiphyte_grade = None
+            if umbratile.habitat(cover, position, ground + cover.source.datum):
+                canonical_ground = cover.source.covered_height(position[None, :])[0]
+
+                def epiphyte_grade(xy):
+                    return (
+                        cover.source.covered_height(position + xy @ frame)
+                        - canonical_ground
+                    )
+
             geometry = cupressoides.rooted_geometry(
                 tree.height_m,
                 tree.dbh_m,
@@ -79,6 +90,7 @@ def recorded_tree_batches(cover, surfaces, eye_xy):
                 clearance,
                 distance[index],
                 key,
+                epiphyte_grade=epiphyte_grade,
             )
             if geometry is None:
                 continue
