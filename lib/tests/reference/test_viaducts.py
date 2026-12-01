@@ -34,6 +34,7 @@ from outshine.transport.viaducts import (
     SLAB_DEPTH,
     VEHICLE_CLEARANCE_M,
     Viaduct,
+    _draw_shore,
     carried_clearance,
     draw_viaduct,
     local_viaducts,
@@ -103,6 +104,23 @@ class ViaductTest(unittest.TestCase):
         self.assertTrue(np.isfinite(heights).all())
         self.assertGreater(heights[0], 3.99)
         self.assertLess(heights[-1], heights[0])
+        self.assertTrue(landing.guard_runs)
+        meshes = Meshes()
+        _draw_shore(meshes, landing, landing.pavement, shapely.Polygon())
+        verts, faces = map(np.asarray, meshes["bridge metal"])
+        metal = shapely.union_all(shapely.polygons(verts[faces, :2]))
+        self.assertLess(metal.intersection(landing.pavement).area, 1e-9)
+        self.assertFalse(metal.intersects(rail.land_bed))
+        self.assertFalse(metal.intersects(shapely.union_all(landing.joins)))
+        run = max(landing.guard_runs, key=lambda edge: edge.length)
+        a, b = np.asarray(run.coords)[:2]
+        along = b[:2] - a[:2]
+        outside = along[::-1] * [1, -1] / np.linalg.norm(along)
+        middle = (a + b) / 2
+        guard = indexed_surface_elevations(meshes["bridge metal"])
+        self.assertAlmostEqual(
+            guard((middle[:2] + 0.016 * outside)[None])[0], middle[2] + 1.05
+        )
 
     def test_steel_truss_uses_one_profile_with_offscreen_clearance_controls(self):
         outline = shapely.box(-80, -6, 80, 6)

@@ -32,6 +32,7 @@ from outshine.transport.bridges import (
     edge_guards,
     fit_joined_road_span,
     mapped_bridge_outlines,
+    retaining_edge_guards,
     slab,
 )
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED
@@ -878,6 +879,8 @@ def _draw_shore(meshes, approach, pavement, walks):
     faces = np.arange(len(walls)).reshape(-1, 4)[:, [0, 2, 1, 1, 2, 3]]
     if len(faces):
         meshes.add("retaining wall", walls, faces.reshape(-1, 3))
+    if approach.guard_runs:
+        retaining_edge_guards(meshes, approach.footprint, approach.guard_runs)
 
 
 def draw_viaduct(
