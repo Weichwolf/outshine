@@ -113,12 +113,17 @@ from outshine.terrain.open_trails import (
 from outshine.terrain.quartzite import BALDIM_NAMESPACE
 from outshine.terrain.sand_erosion import exposed_clay_weights, sand_scarp_relief
 from outshine.terrain.sandstone import (
+    PENINSULA_SANDSTONE_UNIT,
     SANDSTONE_BLENDS,
     SANDSTONE_RECIPES,
     SERRA_SANDSTONE_UNIT,
     mapped_sandstone,
     mapped_serra_outcrop,
     sandstone_weights,
+)
+from outshine.terrain.sandstone_relief import (
+    PENINSULA_RELIEF_REACH_M,
+    peninsula_sandstone_relief,
 )
 from outshine.terrain.sandstone_talus import sandstone_talus
 from outshine.terrain.stone_cover import (
@@ -129,7 +134,11 @@ from outshine.terrain.stone_cover import (
     crust_weights,
     shore_stone_weights,
 )
-from outshine.terrain.stone_treads import QUARTZ_TREAD, trail_treads
+from outshine.terrain.stone_treads import (
+    QUARTZ_TREAD,
+    trail_treads,
+    tread_sediment_weight,
+)
 from outshine.terrain.trail_stones import VERGE_STONE, VOLCANIC_VERGE, trail_stones
 from outshine.terrain.volcanic import (
     BASALT_BANK_BASES,
@@ -932,7 +941,7 @@ class ReferenceScene:
                     self.summit_atlas is not None,
                     sample
                     and sample.geology
-                    and sample.geology.map_unit not in BLANKET_PEAT
+                    and sample.geology.map_unit not in (*BLANKET_PEAT, PENINSULA_SANDSTONE_UNIT)
                     and not sample.geology.map_unit.startswith(f"{BALDIM_NAMESPACE}:"),
                 )
             ),
@@ -955,6 +964,7 @@ class ReferenceScene:
         )
         if self.sand_area is not None and self.sand is not None and self.sand.erosion:
             self.refine_sand_scarp(domain)
+        self.refine_peninsula_sandstone(atlas, np.asarray(xy))
         self.stone_treads = trail_treads(
             self.local, np.asarray(xy), self.rocky_trails, self.canopy_seed,
         )
@@ -1558,6 +1568,20 @@ class ReferenceScene:
             reserve,
         )
 
+    def refine_peninsula_sandstone(self, atlas, centre):
+        if "ground" not in self.local or not mapped_sandstone(
+            atlas, self.source, PENINSULA_SANDSTONE_UNIT
+        ):
+            return
+        reserve = planting_surface(
+            self.local, centre, (*ROUTE_MATERIALS, "water", "foundation"),
+            reach=PENINSULA_RELIEF_REACH_M,
+        )
+        self.local["ground"] = peninsula_sandstone_relief(
+            self.local["ground"], atlas, self.source, self.transport.dem, centre,
+            self.canopy_seed, reserve=reserve,
+        )
+
     def refine_woodland_floor(self, atlas, centre, *, exclusion=None):
         if (
             atlas is None
@@ -2079,7 +2103,14 @@ class ReferenceScene:
     @cached_property
     def rocky_trail_coverage(self):
         vertices, _ = self.local["unpaved path"]
-        return np.maximum.reduce([trail.weight(vertices) for trail in self.rocky_trails])
+        return np.maximum.reduce([
+            tread_sediment_weight(
+                self.source, vertices, trail, self.stone_treads, self.canopy_seed
+            )
+            if trail.tread_rock == QUARTZ_TREAD and self.stone_treads is not None
+            else trail.weight(vertices)
+            for trail in self.rocky_trails
+        ])
 
     def rocky_trail_surfaces(self, draws):
         for name, vertices, faces in draws:

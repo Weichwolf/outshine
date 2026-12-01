@@ -3,9 +3,10 @@
 import numpy as np
 import shapely
 
-from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.ground_surface import ROAD_WIDTH, indexed_surface_elevations
 from outshine.terrain.rock_support import rock_field_mesh
 from outshine.vegetation.open_cover import mesh_footprint, planting_surface
+from outshine.vegetation.plant_sites import patch_density
 from outshine.water.shore_grade import smoothstep
 
 QUARTZ_TREAD = "quartz sandstone tread"
@@ -16,6 +17,30 @@ STONE_RIM = np.array([
     [-0.94, -0.63], [-0.66, -0.98], [0.71, -0.94], [1.0, -0.52],
     [0.92, 0.70], [0.54, 1.0], [-0.68, 0.89], [-1.0, 0.44],
 ])
+
+def tread_sediment_weight(source, vertices, trail, stones, seed):
+    """Weathered fragments pool around installed stones and thin at the edge."""
+    xy = np.asarray(vertices)[:, :2]
+    observed = trail.weight(vertices)
+    active = observed > 0
+    weight = np.zeros(len(xy))
+    if not active.any():
+        return weight
+    points = shapely.points(xy[active])
+    noise = patch_density(source, xy[active], seed ^ 0x790AC, scale=0.17)
+    margin = 0.25 + 0.22 * noise
+    across = ROAD_WIDTH["path"] / 2 - shapely.distance(points, trail.axis)
+    edge = smoothstep(np.clip(across / margin, 0, 1))
+    parts = shapely.get_parts(stones.footprints)
+    tree = shapely.STRtree(parts)
+    pairs, hits = tree.query_nearest(
+        points, max_distance=0.44, return_distance=True, all_matches=False
+    )
+    distance = np.full(len(points), 0.44)
+    distance[pairs[0]] = hits
+    mineral = 1 - smoothstep(np.clip(distance / (0.28 + 0.16 * noise), 0, 1))
+    weight[active] = observed[active] * edge * (0.07 + 0.72 * mineral)
+    return weight
 
 
 def step_positions(axis, anchor, reach):

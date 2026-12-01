@@ -55,11 +55,15 @@ from outshine.terrain.open_trails import (
     ROCKY_TRAIL_SURFACES,
     TRAIL_BLEND_TARGETS,
     TRAIL_TREAD_OFFSET_M,
+    TrailObservation,
     gravel_trail_draws,
     observed_trail_finishes,
     paired_trails,
 )
 from outshine.terrain.sand_erosion import exposed_clay_weights, sand_scarp_relief
+from outshine.terrain.sandstone import PENINSULA_SANDSTONE_UNIT
+from outshine.terrain.sandstone_relief import bedding_relief, peninsula_sandstone_relief
+from outshine.terrain.stone_treads import tread_sediment_weight
 from outshine.terrain.volcanic import (
     BASALT_FORM,
     BASALT_GROUND,
@@ -77,6 +81,55 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_sandstone_ledges_follow_steep_bedrock_and_preserve_contacts(self):
+        source = SimpleNamespace(lon=18, lat=-34, metres=np.array([92000, 111132]), datum=443)
+        atlas = SimpleNamespace(
+            geology_indices={PENINSULA_SANDSTONE_UNIT: 1},
+            geology_cells=lambda lat, lon: np.ones_like(lon),
+            land_cells=lambda lat, lon: (np.full(len(lon), 20), None),
+        )
+        dem = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, **_: (1.48 * 92000 * (lon - 18), None)
+        )
+        axis = np.arange(-40, 41, 5)
+        height = lambda xy: 1.48 * xy[:, 0]
+        vertices, quads = lattice(axis, axis, height)
+        faces = np.concatenate((quads[:, :3], quads[:, (0, 2, 3)]))
+        reserve = (
+            np.array([[-3, -40, 0], [3, -40, 0], [3, 40, 0], [-3, 40, 0]]),
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        rock = peninsula_sandstone_relief(
+            (vertices, faces), atlas, source, dem, np.zeros(2), 2226, reserve=reserve
+        )
+        sample = indexed_surface_elevations(rock)
+        xs = np.linspace(-40, 40, 760)
+        xy = np.column_stack((xs, np.full(len(xs), 2.0)))
+        difference = sample(xy) - height(xy)
+        self.assertGreater(np.ptp(difference), 0.85)
+        self.assertLessEqual(np.abs(difference).max(), 1.9)
+        contact = (np.abs(xs) <= 3.9) | (np.abs(xs) >= 39)
+        np.testing.assert_allclose(difference[contact], 0, atol=1e-9)
+        shift = np.array([4.0, -18.0, 32.0])
+        lon, lat = np.array([source.lon, source.lat]) + shift[:2] / source.metres
+        rebased = SimpleNamespace(lon=lon, lat=lat, metres=source.metres, datum=source.datum + shift[2])
+        np.testing.assert_allclose(
+            bedding_relief(vertices, source, 2226),
+            bedding_relief(vertices - shift, rebased, 2226),
+            atol=1e-10,
+        )
+
+    def test_tread_fragments_follow_stones_and_fade_on_the_shoulder(self):
+        source = SimpleNamespace(lon=18, lat=-34, metres=np.array([92000, 111132]))
+        trail = TrailObservation(LineString([(-25, 0), (25, 0)]), Point(0, 0), 20)
+        vertices = np.array([[0, 0, 0], [0, 0.74, 0], [4, 0, 0], [0, 0.9, 0], [23, 0, 0]])
+        stones = SimpleNamespace(footprints=box(-0.4, -0.35, 0.4, 0.35))
+        weights = tread_sediment_weight(source, vertices, trail, stones, 2226)
+        self.assertGreater(weights[0], 0.75)
+        self.assertLess(weights[1], 0.2)
+        self.assertLess(weights[2], 0.1)
+        np.testing.assert_allclose(weights[3:], 0, atol=1e-12)
+
     def test_sand_erosion_keeps_contacts_and_respects_grade(self):
         recipe = SAND_PROFILES["mungo-lunette"].erosion
         lon, lat = recipe.anchor_lonlat
