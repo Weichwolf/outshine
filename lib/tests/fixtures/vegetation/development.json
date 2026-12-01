@@ -4019,20 +4019,33 @@
             "latitude": 66.260326,
             "longitude": 29.413876
           }
+        },
+        {
+          "date": "2009-09-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Pieni_Karhunkierros_(3928254177).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b0/Pieni_Karhunkierros_%283928254177%29.jpg",
+          "sha256": "d7227fca5189560658b45b965cdaf9d002121b02b1d66d4da82ca5ca62b088e3",
+          "use": "Snow-free understory, exposed brown trail shoulders and timber stair contact",
+          "camera": {
+            "latitude": 66.260326,
+            "longitude": 29.413876
+          }
         }
       ],
       "habitat_references": [
-        "https://www.luontoon.fi/fi/kohteet/oulangan-kansallispuisto/luonto"
+        "https://www.luontoon.fi/fi/kohteet/oulangan-kansallispuisto/luonto",
+        "https://doi.org/10.1007/s00442-021-04957-0"
       ],
       "checks": [
         "Compare inferred conifer forest relief beside the mapped trail and keep the fitted path and water contact",
         "Retain the river corridor and rocky gaps in the boreal canopy",
-        "Check continuity between trail stations as the viewpoint moves"
+        "Check continuity of moss patches and dwarf shrubs between walking stations, with openings and a clear tread"
       ],
       "evidence_gaps": [
         "The trail camera moves 5.34 m from the photograph's geotag to the fitted route centre. The two test bearings and the bank station are inferred.",
         "The October photograph shows thin snow and the suspension bridge. The terrain diagnostic uses July daylight and exposed ground. Bridge reconstruction and local water stage are separate from the relief comparison.",
-        "WorldCover and a boreal forest ecoregion support the woodland prior. Hummock size, rock exposure and individual plant locations at the stations remain inferred."
+        "WorldCover and a boreal forest ecoregion support the woodland prior. The Oulanka ecological plots support the floor composition and patch scale. Hummock size, rock exposure and individual plant locations at the stations remain inferred.",
+        "The September photograph shows timber stairs near the geotag. Check that contact under infrastructure before site acceptance."
       ],
       "walk": "Myllykoski-Footpath"
     }

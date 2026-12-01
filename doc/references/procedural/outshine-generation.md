@@ -277,6 +277,16 @@ above a longer clear stem. Preserve crown openings in the coarse stand.
 [Scots pine morphology](https://forest.jrc.ec.europa.eu/en/european-atlas/qr-trees/scots-pine/)
 · [Oulanka forest types](https://julkaisut.metsa.fi/wp-content/uploads/sites/2/2021/06/land-of-nps-by-photos.pdf)
 
+Within supported boreal forest, estimate shelter from nearby canopy anchors.
+Combine it with stable metre-scale patches to retain drier openings among
+larger moss colonies and dwarf shrubs. Atlas native ranges constrain bilberry
+and lingonberry selection. Root the shrubs on the fitted forest floor with
+clearance for their full spread from protected surfaces. Reduce their density
+along the tread and retain generic understory where the native records do not
+support the regional recipes. Modulate the continuous moss and litter response
+with the same shelter field and fade the moss at the fitted trail edge.
+[Oulanka boreal field plots](../vegetation/ecography/2021-vaisanen-oulanka-boreal-floor.pdf)
+
 Where aligned surface and bare-earth surveys cover woodland, derive the
 height above ground in their shared vertical datum. Aggregate returns at
 stand scale and apply the observed height and cover to the appropriate

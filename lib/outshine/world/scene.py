@@ -189,7 +189,13 @@ from outshine.vegetation.aquatic_plants import (
 from outshine.vegetation.atlantic_bog import BLANKET_PEAT, AtlanticBlanketBog
 from outshine.vegetation.atlas import DESERT_BIOME, VegetationAtlas
 from outshine.vegetation.bank_vegetation import bank_plants
-from outshine.vegetation.bryophytes import MAT_REACH_M, MOSS_MAT, woodland_mats
+from outshine.vegetation.boreal_floor import BorealFloor
+from outshine.vegetation.bryophytes import (
+    BOREAL_MOSS_FLOOR,
+    MAT_REACH_M,
+    MOSS_MAT,
+    woodland_mats,
+)
 from outshine.vegetation.camelthorn import camelthorn_batches
 from outshine.vegetation.canopy_survey import surveyed_regrowth
 from outshine.vegetation.cerrado_woody import cerrado_woody
@@ -568,6 +574,7 @@ class SceneView:
         if self.dry_pan is not None:
             substrate_breaks.extend((self.dry_pan.edge, self.dry_pan.inner_edge))
         self.woodland_prior = None
+        self.boreal_woodland = None
         self.boreal_conifers = None
         self.stand_reach = max(250, crown_reach(self.focal)) + MIN_STEM_SPACING_M
         self.wood_pasture_atlas = None
@@ -591,8 +598,9 @@ class SceneView:
                     and tags.get("leaf_type") in ("broadleaved", "mixed")
                     and boreal.intersects(geom)
                 ])
+                self.boreal_woodland = boreal.difference(typed)
                 self.boreal_conifers = partial(
-                    boreal_conifers, atlas, self.source, boreal.difference(typed),
+                    boreal_conifers, atlas, self.source, self.boreal_woodland,
                 )
             if not (woodland.is_empty and observed_woodland.is_empty and boreal.is_empty):
                 reserves = [body.footprint for body in self.water_plan]
@@ -1169,7 +1177,7 @@ class SceneView:
             for batch in self.substrate_surfaces(draws, local=True):
                 for surface in self.mediterranean_surfaces(*batch, local=True):
                     for roadside in self.roadside_surfaces(*surface):
-                        yield from self.colonized_stone(*roadside)
+                        yield from self.colonized_stone(*self.boreal_floor_surface(*roadside))
         for root in self.trail_roots:
             yield nitida.ROOT, *root
         if self.stone_treads is not None:
@@ -2248,6 +2256,8 @@ class SceneView:
             )
             maquis = self.maquis_floor_exclusion if self.maquis else None
             glades_marsh = self.glades_marsh_mask if self.glades_marsh else None
+            boreal_floor = self.boreal_floor
+            boreal = boreal_floor.replaces_understory if boreal_floor is not None else None
             paramo_ferns = self.paramo_fern_habitat if self.paramo_woodland else None
             yield from woodland_cover(
                 self.local["forest floor"],
@@ -2255,9 +2265,17 @@ class SceneView:
                 self.woodland_floor,
                 self.eye,
                 seed,
-                exclude=redwood or birch or summit or maquis or self.borneo_forest or glades_marsh,
+                exclude=(
+                    redwood or birch or summit or maquis or self.borneo_forest or glades_marsh
+                    or boreal
+                ),
                 fern_exclude=paramo_ferns,
             )
+            if boreal_floor is not None:
+                yield from boreal_floor.shrub_batches(
+                    self.local, self.eye[:2], self.default_cover_exclusion,
+                    snow_depth_m=snow_depth,
+                )
             if self.borneo_forest is not None:
                 yield from borneo_understory.understory_batches(
                     self.open_cover,
@@ -2332,21 +2350,45 @@ class SceneView:
         return shapely.union_all(masks)
 
     @cached_property
+    def boreal_floor(self):
+        if self.boreal_woodland is None or self.birch_atlas is not None:
+            return None
+        woodland = self.woodland_floor
+        if woodland is None:
+            return None
+        domain = woodland.intersection(self.boreal_woodland)
+        if domain.is_empty:
+            return None
+        return BorealFloor(self.open_cover, domain, self.stands.woodland[0], self.canopy_seed)
+
+    def boreal_floor_surface(self, name, vertices, faces):
+        if name == "forest floor" and (boreal := self.boreal_floor) is not None:
+            weights = boreal.moss_blend(vertices)
+            if weights.any():
+                self.substrate_blends[id(vertices)] = weights
+                return BOREAL_MOSS_FLOOR, vertices, faces
+        return name, vertices, faces
+
+    @cached_property
     def forest_floor_moss(self):
         centre = self.eye[:2]
         if "forest floor" not in self.local:
             return None
+        radius_scale = None
         if paramo.available(self.open_cover, centre, MAT_REACH_M, taxon=None):
             habitat = partial(paramo.woodland_habitat, self.open_cover)
         elif self.coihue_forest is not None and nitida.has_stand_window(
             self.open_cover, centre, MAT_REACH_M
         ):
             habitat = partial(nitida.native_stand, self.open_cover)
+        elif (boreal := self.boreal_floor) is not None:
+            habitat = partial(boreal.moss_suitability, fallback=self.default_moss_habitat)
+            radius_scale = boreal.moss_radius_scale
         else:
             habitat = self.default_moss_habitat
         return woodland_mats(
             self.source, self.local, centre, self.canopy_seed, habitat,
-            exclusion=self.default_cover_exclusion,
+            exclusion=self.default_cover_exclusion, radius_scale=radius_scale,
         )
 
     def default_moss_habitat(self, xy):
@@ -2405,6 +2447,8 @@ class SceneView:
             return self.substrate_blends[id(vertices)]
         if name == MOSS_MAT:
             return self.forest_floor_moss.litter
+        if name == BOREAL_MOSS_FLOOR:
+            return self.substrate_blends[id(vertices)]
         if name == VERGE_STONE:
             return self.verge_stones.colonization
         if name in ROCKY_TRAIL_SURFACES.values():

@@ -108,7 +108,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_BASES,
     VOLCANIC_BLENDS,
 )
-from outshine.vegetation.bryophytes import BARK_MOSS, MOSS_MAT
+from outshine.vegetation.bryophytes import BARK_MOSS, BOREAL_MOSS_FLOOR, MOSS_MAT
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.plants.atriplex import lindleyi, vesicaria
 from outshine.vegetation.plants.blechnum import loxense
@@ -484,6 +484,7 @@ SURFACES[SCREE_CLAST] = SURFACES["scree"]
 SURFACES.update({worn: SURFACES[sand] for sand, worn in SAND_WEAR_MATERIALS.items()})
 SURFACES[SAND_ACCESS] = (tuple(0.97 * c for c in SURFACES["sand"][0]), 0.91)
 SURFACES[FOREST_ROADSIDE] = SURFACES["forest floor"]
+SURFACES[BOREAL_MOSS_FLOOR] = SURFACES["forest floor"]
 SURFACES[OBSERVED_GRAVEL_TRAIL] = SURFACES["unpaved path"]
 SURFACES.update(
     dict.fromkeys(ROCKY_TRAIL_SURFACES.values(), ((0.098, 0.084, 0.068), 0.91))
@@ -552,6 +553,7 @@ GROUND_BLENDS = {
     **dict.fromkeys(CRUST_BASES, CRUST_COVER),
     VERGE_STONE: CLAST_COVER,
     MOSS_MAT: "forest floor",
+    BOREAL_MOSS_FLOOR: MOSS_MAT,
     nitida.ROOT: "unpaved path",
     **dict.fromkeys(MAQUIS_SURFACES.values(), MAQUIS_COVER),
     **dict.fromkeys(MAQUIS_FLOORS.values(), MAQUIS_FLOOR),

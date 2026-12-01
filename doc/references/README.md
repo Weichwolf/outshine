@@ -2370,6 +2370,15 @@ Code, surface assets and training datasets follow separate decisions.
 
 ### Surface sampling and growth
 
+- **Väisänen et al., Plant and soil nitrogen in oligotrophic boreal forest habitats
+  with varying moss depths** (2021). The Oulanka field plots support metre-scale
+  alternation of sheltered feather moss and ericaceous shrubs with drier
+  open patches. Use that relationship to place moss, bilberry and lingonberry
+  in [#2228](https://github.com/Weichwolf/outshine/issues/2228).
+  The study describes one forest type and supplies no stem map or coverage
+  targets for the Myllykoski trail.
+  [Study, CC BY 4.0](https://doi.org/10.1007/s00442-021-04957-0) ·
+  [PDF](vegetation/ecography/2021-vaisanen-oulanka-boreal-floor.pdf)
 - **Orange, Saxicolous Lichen and Bryophyte Communities in Upland Britain.**
   JNCC Report 404 surveys rocky habitats across 14 protected areas. Use its
   recorded slope, aspect, shade, runoff, shelter and rock type to inform
