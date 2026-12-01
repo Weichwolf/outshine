@@ -29,6 +29,7 @@ from outshine.vegetation.woodland_leaves import (
     grouped_blades,
     leaf_area_centre,
 )
+from outshine.vegetation.woodland_roots import ROOTED_STEM_REACH_M, lateral_roots
 from outshine.vegetation.woodland_stem import (
     lean_tree,
     rooted_stem,
@@ -282,6 +283,39 @@ class WoodlandTest(unittest.TestCase):
                 self.assertGreater(flare[above].max(), 0.25)
             else:
                 self.assertLess(flare[above].max(), 0.05)
+
+    def test_lateral_roots_keep_ground_contact_and_stay_out_of_the_path(self):
+        plan = stand_plan("beech", 1)
+        domain = shapely.box(-4, -4, 0.85, 4)
+        position = np.array([0, 0, -0.08])
+        scale = 1.6
+        radius = plan.radii(())[0] * scale
+
+        def height(xy):
+            return 0.16 * xy[:, 0] - 0.18 * xy[:, 1]
+
+        stem = rooted_stem(
+            plan, domain, height, position, 0.56, scale, oak=False, seed=17
+        )
+        roots = tuple(lateral_roots(stem, position[:2], radius, domain, height, 0, 1))
+        self.assertGreater(len(roots), 0)
+        for vertices, faces in roots:
+            foot = shapely.convex_hull(shapely.MultiPoint(vertices[:, :2]))
+            self.assertTrue(domain.covers(foot))
+            clearance = vertices[:, 2] - height(vertices[:, :2])
+            self.assertGreater(clearance.max(), 0.08)
+            self.assertLess(clearance.min(), -0.01)
+            tip = np.unique(faces[faces[:, 0] == len(vertices) - 1])
+            self.assertLess(clearance[tip].max(), 0)
+            edges = np.sort(faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1)
+            _, counts = np.unique(edges, axis=0, return_counts=True)
+            np.testing.assert_array_equal(counts, 2)
+        self.assertEqual(
+            list(lateral_roots(
+                stem, position[:2], radius, domain, height, ROOTED_STEM_REACH_M, 1,
+            )),
+            [],
+        )
 
     def test_broadleaf_forks_share_one_closed_shell_and_retain_root_shape(self):
         from manifold3d import Error, Manifold, Mesh64

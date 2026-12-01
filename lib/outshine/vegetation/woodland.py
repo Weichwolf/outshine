@@ -41,6 +41,7 @@ from outshine.vegetation.woodland_leaves import (
     leaf_group_ranges,
 )
 from outshine.vegetation.woodland_prior import woodland_clearance
+from outshine.vegetation.woodland_roots import ROOTED_STEM_REACH_M, lateral_roots
 from outshine.vegetation.woodland_sites import woodland_sites
 from outshine.vegetation.woodland_stem import (
     lean_tree,
@@ -450,10 +451,13 @@ def tree_batches(
     terrain, _ = terrain_grid(source, radius)
     sampler = woodland_surface(soil) if soil is not None else None
 
+    def surface_height(xy):
+        return sampler.sample(xy).points_enu_m[:, 2]
+
     def height(xy, fallback):
         if sampler is None:
             return fallback(xy)
-        z = sampler.sample(xy).points_enu_m[:, 2].copy()
+        z = surface_height(xy).copy()
         missing = ~np.isfinite(z)
         if missing.any():
             z[missing] = fallback(xy[missing])
@@ -520,10 +524,11 @@ def tree_batches(
         width_px = width * scale * focal_pixels / max(1, distance)
         group = foliage_step(width_px, compound=species == "chestnut")
         angle = rotation * 2 * np.pi
-        near_stem = distance < 32
+        near_stem = distance < ROOTED_STEM_REACH_M
         if near_stem:
             z = root_height(xy[None])[0]
             position = np.array([*xy, z - 0.08])
+            stem_seed = int(rotation * 2**32)
             stem = rooted_stem(
                 plan,
                 lawn if managed else root_domain,
@@ -532,7 +537,7 @@ def tree_batches(
                 angle,
                 scale,
                 oak=species == "oak",
-                seed=int(rotation * 2**32),
+                seed=stem_seed,
                 buttresses=species == BORNEO_TREE and form >= 2,
             )
             if conifer:
@@ -545,6 +550,17 @@ def tree_batches(
                     stem, scaffolds[scaffold], position, angle, scale, plan.radii(())[0]
                 )
             stems.add(f"{species} bark", *wood)
+            if sampler is not None and species in ("oak", "beech") and canopy[index]:
+                for root in lateral_roots(
+                    stem,
+                    xy,
+                    plan.radii(())[0] * scale,
+                    root_domain,
+                    surface_height,
+                    distance,
+                    stem_seed,
+                ):
+                    stems.add(f"{species} bark", *root)
         key = species, form, group, near_stem
         templates.setdefault(key, []).append((*xy, z - 0.08, angle, scale))
     grouped_foliage = {}
