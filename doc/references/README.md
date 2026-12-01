@@ -157,9 +157,10 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Pfadfoto von Yiyo Zamorano](https://commons.wikimedia.org/wiki/File:Sendero_Alerces_Milenarios.jpg)
 
 - **Coihue de Chiloé (*Nothofagus nitida*)**. Mathiasen et al. (2017)
-  dokumentieren Form und Glanz der immergrünen Blätter. Florenbeschreibung
-  und Herbarbeleg stützen Blattmaß, Rand und Wuchsform. Die fotografierte
-  Akzession BCCG 1010 zeigt helle Lentizellen und Risse in grauer Borke.
+  dokumentieren Form und Glanz der immergrünen Blätter sowie vergleichsweise
+  glatte, dunkelgraue Borke. Die Artbeschreibung ergänzt helle Lentizellen und
+  Risse in älterer Borke. Das Foto der Akzession BCCG 1010 und der Herbarbeleg
+  zeigen die Blattform.
   Outshine nutzt diese Merkmale für Blattgeometrie, Lichtdurchlässigkeit und
   das Relief der Stammoberfläche. Der CONAF-Bestandstyp begrenzt zusammen
   mit dem heimischen Vorkommen die Platzierung.
@@ -168,7 +169,7 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [Lizenz der Zeitschrift](https://revistabosque.org/index.php/bosque/copyright) ·
   [Flora arbórea de Chile](https://www.chilebosque.cl/fac/fac_nothofagus_nitida.html) ·
   [Herbar CONC](https://www.herbariodigital.cl/catalog/details/5250/) ·
-  [Akzession BCCG 1010](https://www.treesandshrubsonline.org/articles/nothofagus/nothofagus-nitida/)
+  [Artbeschreibung und Akzession BCCG 1010](https://www.treesandshrubsonline.org/articles/nothofagus/nothofagus-nitida/)
 
 - **Mischwald und Wasserpflanzen in Biogradska Gora**. Die Waldinventur
   von Motta et al. dokumentiert Buche, Weißtanne und Fichte sowie die

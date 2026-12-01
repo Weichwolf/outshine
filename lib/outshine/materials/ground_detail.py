@@ -196,7 +196,7 @@ DETAIL_SCALES = {
     "mangrove bark": (1.21, 12.7, 0.011),
     "mountain birch bark": (1.67, 13.3, 0.014),
     reticulata.BARK: (0.64, 2.77, 0.009),
-    nitida.BARK: (1.58, 7.8, 0.018),
+    nitida.BARK: (1.58, 7.8, 0.022),
     "birch forest floor": (2.73, 29.5, 0.023),
     "birch forest footpath": (3.10, 28.3, 0.018),
     "sonoran gravelly soil": (3.06, 32.7, 0.024),
@@ -1298,17 +1298,24 @@ def ground_detail(name):
         macro = 0.48 + 0.23 * patina
     elif name == nitida.BARK:
         plate = np.tanh(0.71 * noise(rng, (10, 6)) + 0.32 * patches)
-        fissures = np.clip(-0.71 * noise(rng, (19, 3)) - 0.35 * plate - 0.47, 0, 1)
+        seams = noise(rng, (19, 4)) + 0.33 * noise(rng, (6, 2.8)) + 0.29 * plate
+        breaks = np.clip(0.53 + 0.52 * noise(rng, (24, 10)), 0, 1)
+        fissures = np.exp(-((seams / 0.18) ** 2)) * breaks
+        shoulders = np.tanh(3.2 * seams) * (0.29 + 0.71 * breaks)
         lenticels = np.clip(
             0.77 * noise(rng, (1.1, 5.8)) + 0.38 * noise(rng, (2.4, 16)) - 1.23,
             0,
             1,
         ) * (1 - fissures)
         patina = np.tanh(0.68 * noise(rng, (32, 13)) + 0.26 * patches)
-        tint = 0.89 + 0.17 * plate + 0.21 * patina - 0.41 * fissures + 0.46 * lenticels
+        tint = (
+            0.92 + 0.18 * plate + 0.23 * patina + 0.09 * shoulders
+            - 0.46 * fissures + 0.58 * lenticels
+        )
         roughness = 0.88 + 0.047 * fissures + 0.034 * patina - 0.035 * lenticels
         height = (
-            0.0029 * plate - 0.0048 * fissures + 0.00038 * grain + 0.00023 * lenticels
+            0.0031 * plate + 0.00165 * shoulders - 0.0063 * fissures
+            + 0.00062 * grain + 0.00029 * lenticels
         )
         macro = 0.48 + 0.23 * patina
     elif name == "eucalypt pale bark":
