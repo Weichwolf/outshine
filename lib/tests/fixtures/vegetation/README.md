@@ -28,7 +28,11 @@ retained tile bytes.
 Lake Mungo's dated dry captures name the intermittent OpenFreeMap lake
 feature in `dry_intermittent_ids`. The local and regional water plans and
 the transport grade use the same dry state. Keep the supporting field
-evidence in the site record. Castlepoint compares exposed shore and
+evidence in the site record. The lunette uses a pinned float GeoTIFF
+export from the NSW 5 m photogrammetric DEM. The `download` flag retains
+the native raster samples after checking the export grid and the
+sample digest. The same terrain sampler serves both renderers and
+the lookout support. Castlepoint compares exposed shore and
 coastal slope at two dated stations. Its tide and bathymetry are unresolved.
 
 ```sh
