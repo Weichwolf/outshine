@@ -1,6 +1,7 @@
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
+from weakref import ref
 
 import numpy as np
 import shapely
@@ -70,6 +71,22 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_observed_gravel_blend_belongs_to_its_vertex_buffer(self):
+        scene = object.__new__(ReferenceScene)
+        scene.gravel_trails = (object(),)
+        scene.sand = None
+        scene.soil_surfaces = {}
+        scene.local = {}
+        vertices = np.zeros((3, 3))
+        other = vertices.copy()
+        weights = np.ones(len(vertices))
+        scene.gravel_blends = {
+            id(vertices): (ref(vertices), weights),
+            id(other): (ref(vertices), weights),
+        }
+        self.assertIs(scene.ground_blend("unpaved path", vertices), weights)
+        self.assertIsNone(scene.ground_blend("unpaved path", other))
+
     def test_observed_gravel_fades_without_moving_the_solved_path(self):
         source = SimpleNamespace(metric=lambda lon, lat: (lon, lat))
         path_tags = {"class": "path", "surface": "unpaved"}

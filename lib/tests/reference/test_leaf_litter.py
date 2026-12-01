@@ -19,14 +19,23 @@ class LeafLitterTest(unittest.TestCase):
         source = SimpleNamespace(
             lon=172.85, lat=-41.8, metres=np.array([83000.0, 111000.0])
         )
-        first = woodland_floor_relief(mesh, source, np.array([0.0, 2.0]), 2083)
-        later = woodland_floor_relief(mesh, source, np.array([6.0, 2.0]), 2083)
+        route = vertices.copy()
+        route[:, 1] = [11.0, 11.0, 12.8, 12.8]
+        reserve = (route, mesh[1])
+        first = woodland_floor_relief(
+            mesh, source, np.array([0.0, 2.0]), 2083, reserve=reserve
+        )
+        later = woodland_floor_relief(
+            mesh, source, np.array([6.0, 2.0]), 2083, reserve=reserve
+        )
         before, after, moved = (
             indexed_surface_elevations(surface) for surface in (mesh, first, later)
         )
         east = np.linspace(-8, 10, 35)
         edge = np.column_stack((east, np.full_like(east, 0.05)))
         np.testing.assert_allclose(after(edge), before(edge), atol=1e-6)
+        path = np.stack(np.meshgrid(east, (10.9, 11.8, 12.9)), axis=-1).reshape(-1, 2)
+        np.testing.assert_allclose(after(path), before(path), atol=1e-6)
         bare = np.column_stack((east, np.full_like(east, -0.03)))
         self.assertTrue(np.all(np.isneginf(after(bare))))
 

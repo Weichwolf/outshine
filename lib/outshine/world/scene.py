@@ -4,6 +4,7 @@ import math
 from dataclasses import replace
 from datetime import datetime
 from functools import cached_property, partial
+from weakref import ref
 
 import numpy as np
 import shapely
@@ -129,6 +130,7 @@ from outshine.terrain.volcanic import (
     volcanic_weights,
 )
 from outshine.terrain.woodland_floor import (
+    RELIEF_REACH_M,
     TEMPERATE_BROADLEAF_BIOME,
     woodland_floor_relief,
 )
@@ -234,6 +236,7 @@ from outshine.vegetation.open_cover import (
     RegionalOpenCover,
     cerrado_turf,
     dry_savanna_season,
+    planting_surface,
     steppe_turf,
 )
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
@@ -908,8 +911,16 @@ class ReferenceScene:
             and self.mangrove_atlas is None
             and "forest floor" in self.local
         ):
+            eye_xy = np.asarray(xy)
+            reserve = planting_surface(
+                self.local, eye_xy, (*ROUTE_MATERIALS, "water"), reach=RELIEF_REACH_M
+            )
             self.local["forest floor"] = woodland_floor_relief(
-                self.local["forest floor"], self.source, np.asarray(xy), self.canopy_seed
+                self.local["forest floor"],
+                self.source,
+                eye_xy,
+                self.canopy_seed,
+                reserve=reserve,
             )
         replaced = {
             network.outline
@@ -1081,6 +1092,7 @@ class ReferenceScene:
             if self.marsh_month is not None else None
         )
         self.substrate_blends = {}
+        self.gravel_blends = {}
         self.weather = place.get("weather", config.get("weather", "clear"))
         observed = place.get("observed_weather")
         weather_state = WeatherState(**observed) if observed is not None else None
@@ -1892,7 +1904,8 @@ class ReferenceScene:
                     [trail.weight(points) for trail in self.gravel_trails]
                 )
                 litter = np.column_stack((gravel, litter)).astype("f4")
-            self.substrate_blends[id(points)] = litter
+            # Regional path draws can reuse IDs of discarded local buffers.
+            self.gravel_blends[id(points)] = ref(points), litter
             yield name, points, triangles
 
     def local_material(self, name, vertices, faces):
@@ -2396,11 +2409,10 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
-        if (
-            (name == OBSERVED_GRAVEL_TRAIL or (name == "unpaved path" and self.gravel_trails))
-            and (weights := self.substrate_blends.get(id(vertices))) is not None
-        ):
-            return weights
+        if name == OBSERVED_GRAVEL_TRAIL or (name == "unpaved path" and self.gravel_trails):
+            weights = self.gravel_blends.get(id(vertices))
+            if weights is not None and weights[0]() is vertices:
+                return weights[1]
         if name in SAND_VEGETATION_BLENDS:
             return self.sand_vegetation_margin.sand_fraction(np.asarray(vertices)[:, :2])
         if name == GRASS_BANK:
