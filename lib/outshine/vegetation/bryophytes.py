@@ -14,6 +14,7 @@ from outshine.water.shore_grade import smoothstep
 
 MOSS_MAT = "terrestrial bryophyte mat"
 BARK_MOSS = "bark bryophyte mat"
+BOREAL_MOSS_FLOOR = "forest floor with boreal moss"
 MAT_REACH_M = 22.0
 MAT_SPACING_M = 0.63
 MAX_RADIUS_M = 0.31
@@ -136,7 +137,7 @@ def bole_moss(rings, domain, soil_height, distance, seed):
             yield points, faces
 
 
-def woodland_mats(source, surfaces, centre, seed, habitat, *, exclusion=None):
+def woodland_mats(source, surfaces, centre, seed, habitat, *, exclusion=None, radius_scale=None):
     halo = MAT_REACH_M + MAT_SPACING_M
     blocked = exclusion
     reserve = planting_surface(surfaces, centre, ("foundation", "water"), reach=halo)
@@ -162,6 +163,8 @@ def woodland_mats(source, surfaces, centre, seed, habitat, *, exclusion=None):
     microsites = patch_density(source, xy, seed ^ 0xB8F3, scale=0.11)
     frequency = suitable * (0.08 + 0.75 * patches**1.75) * (0.48 + 0.52 * microsites)
     radii = 0.085 + (MAX_RADIUS_M - 0.085) * marks[:, 1] ** 0.84
+    if radius_scale is not None:
+        radii *= radius_scale(xy)
     setback = shapely.distance(shapely.points(xy), soil.boundary)
     chosen = (marks[:, 2] < frequency) & (setback > radii + 0.01)
     xy, marks, radii = xy[chosen], marks[chosen], radii[chosen]

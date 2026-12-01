@@ -122,7 +122,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_BASES,
     VOLCANIC_GRAVEL_DETAIL,
 )
-from outshine.vegetation.bryophytes import BARK_MOSS, MOSS_MAT
+from outshine.vegetation.bryophytes import BARK_MOSS, BOREAL_MOSS_FLOOR, MOSS_MAT
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
@@ -364,6 +364,7 @@ SURFACE_DETAIL = {
     "periphyton": "periphyton",
     "summit granite": "summit granite",
     "forest floor": LEAF_LITTER_DETAIL,
+    BOREAL_MOSS_FLOOR: LEAF_LITTER_DETAIL,
     CYPRESS_LITTER: CYPRESS_LITTER,
     FOREST_ROADSIDE: LEAF_LITTER_DETAIL,
     ROADSIDE_AGGREGATE: "gravelly soil",
