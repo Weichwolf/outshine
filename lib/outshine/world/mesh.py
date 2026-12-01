@@ -191,6 +191,7 @@ from outshine.transport.viaduct_excavation import (
     excavation_wall_edges,
     viaduct_excavation,
 )
+from outshine.transport.viaduct_rail_landings import plan_viaduct_rail_landings
 from outshine.transport.viaduct_stairs import draw_viaduct_stair, plan_viaduct_stairs
 from outshine.transport.viaducts import Viaduct, carried_clearance, draw_viaduct
 from outshine.water.shore_grade import SHORE_REACH_M, bridge_revetments, shore_grade
@@ -221,6 +222,7 @@ class Meshes(dict):
     water_bridge_feeders = ()
     road_crossing_gaps = ()
     viaduct_stairs = ()
+    viaduct_rail_landings = ()
     ramp_rail_conflicts = ()
     covered_waterways = ()
     rail_tunnels = ()
@@ -1385,6 +1387,19 @@ def ground_surfaces(
         *surface_stations.values(),
     )
     rail_design_for = getattr(source, "rail_design_for", default_rail_design)
+    landing_decks = [
+        d for d in viaducts if isinstance(d, Viaduct) and d.steel_truss and d.tracks
+    ]
+    if landing_decks:
+        meshes.viaduct_rail_landings = plan_viaduct_rail_landings(
+            source,
+            landing_decks,
+            extent,
+            shapely.union_all(
+                [*rail_obstacles, cuts, *rail_road_reservations, crossing_cuts]
+            ),
+        )
+    landing_formations = {id(entry.formation) for entry in meshes.viaduct_rail_landings}
     surface_rails = plan_surface_rail(
         rail_features,
         extent,
@@ -1401,6 +1416,7 @@ def ground_surfaces(
                 if not isinstance(deck, Viaduct)
             ),
             *rail_road_reservations,
+            *(entry.formation.footprint for entry in meshes.viaduct_rail_landings),
             crossing_cuts,
         ],
         platforms=platforms,
@@ -1417,6 +1433,14 @@ def ground_surfaces(
         reserved_deck_tracks=rail_approaches.keys(),
         design_for=rail_design_for,
     )
+    if meshes.viaduct_rail_landings:
+        surface_rails = [
+            *surface_rails,
+            *(
+                (entry.formation, entry.products)
+                for entry in meshes.viaduct_rail_landings
+            ),
+        ]
     tunnel_context = (
         (
             getattr(source, "rail_tunnel_graph", None)
@@ -2120,7 +2144,8 @@ def ground_surfaces(
                 ground_material,
                 rim,
                 wall_material="retaining wall"
-                if ground_material == "rail ballast" and earthwork.deck_hardware
+                if ground_material == "rail ballast"
+                and (earthwork.deck_hardware or id(earthwork) in landing_formations)
                 else "bridge deck",
             ):
                 if id(earthwork) in bridge_floors and material == ground_material:
@@ -2674,6 +2699,11 @@ def assemble(
             lower=lower_decks.get(viaduct.footprint) if viaduct.stack_spacing else None,
             water=truss_water,
             footing=truss_footing,
+            rail_landings=(
+                entry
+                for entry in meshes.viaduct_rail_landings
+                if entry.deck is original
+            ),
             stairs=(a for a in meshes.viaduct_stairs if a.deck is original),
             towers=(
                 tuple(

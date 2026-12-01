@@ -60,6 +60,7 @@ def ballast_profile(
     overpasses=(),
     *,
     ends=None,
+    fixed_stations=(),
     maximum_grade=MAXIMUM_RAIL_GRADE,
     maximum_grade_change=MAXIMUM_GRADE_CHANGE,
 ):
@@ -106,6 +107,15 @@ def ballast_profile(
             return None
         limits[0] = (ends[0], ends[0])
         limits[-1] = (ends[1], ends[1])
+    for i, z in fixed_stations:
+        lower, upper = limits[i]
+        if (
+            not np.isfinite(z)
+            or (lower is not None and z < lower)
+            or (upper is not None and z > upper)
+        ):
+            return None
+        limits[i] = (z, z)
     limits.extend([(0, None)] * count)
     rows, columns, data, rhs = [], [], [], []
     offset = 0
@@ -122,8 +132,18 @@ def ballast_profile(
     return BallastProfile(station, xyz, faces, matrix, np.concatenate(rhs), limits)
 
 
-def fit_ballast(station, sections, prior, floor, overpasses=(), *, ends=None):
-    profile = ballast_profile(station, sections, prior, floor, overpasses, ends=ends)
+def fit_ballast(
+    station, sections, prior, floor, overpasses=(), *, ends=None, fixed_stations=()
+):
+    profile = ballast_profile(
+        station,
+        sections,
+        prior,
+        floor,
+        overpasses,
+        ends=ends,
+        fixed_stations=fixed_stations,
+    )
     if profile is None:
         return None
     fit = linprog(

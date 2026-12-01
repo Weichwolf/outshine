@@ -13,6 +13,8 @@ from outshine.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
 from outshine.transport.rail_parameters import BALLAST_DEPTH
 from outshine.transport.road_bridges import _lower_routes
+from outshine.transport.route_graph import RouteNode
+from outshine.transport.route_portals import RoutePortal
 from outshine.transport.stacked_bridge_feeders import (
     BridgeFeeder,
     _feeders_clear,
@@ -20,6 +22,7 @@ from outshine.transport.stacked_bridge_feeders import (
 )
 from outshine.transport.surface import close_surface
 from outshine.transport.tram_rails import RAIL_HEAD_SPACING_M
+from outshine.transport.viaduct_rail_landings import plan_viaduct_rail_landings
 from outshine.transport.viaduct_tracks import ViaductTrack, draw_viaduct_tracks
 from outshine.transport.viaducts import (
     LOWER_CLEARANCE,
@@ -175,6 +178,60 @@ class ViaductTest(unittest.TestCase):
         rail_xy = np.asarray(meshes["rail head"][0])[:, :2]
         self.assertTrue(ballast.buffer(4e-6).covers(shapely.MultiPoint(rail_xy)))
         self.assertGreater(rail_xy[:, 0].max(), 99.9)
+
+    def test_joined_rail_heads_cross_a_skewed_bridge_mouth_at_grade(self):
+        recipe = RailRecipe(gauge_m=1.0)
+        mapped = ViaductTrack(shapely.LineString([(-65, 0), (0.25, 0)]), recipe)
+        carried = ViaductTrack(shapely.LineString([(-65, 0), (0, 0)]), recipe)
+        ground = shapely.LineString([(0.25, 0), (240, 0)])
+        deck = SimpleNamespace(
+            footprint=shapely.Polygon([(-65, -5), (0.6, -5), (-0.6, 5), (-65, 5)]),
+            outline_layer=1,
+            tracks=(carried,),
+            lane_space=shapely.Polygon(),
+            walks=(),
+            height=lambda xy: np.full(len(xy), 4.0),
+        )
+        source = SimpleNamespace(
+            transport_graph=SimpleNamespace(
+                portals=(
+                    RoutePortal(
+                        RouteNode((0, 0), ("rail", 0, "", "", False)),
+                        RouteNode((0, 0), ("rail", 1, "bridge", "", False)),
+                        (1, 0),
+                        (-1, 0),
+                        frozenset({"rail"}),
+                        frozenset({"rail"}),
+                    ),
+                )
+            ),
+            metric=lambda lon, lat: np.array([[0.25, 0.0]]),
+            viaduct_rail_courses={1: (mapped,)},
+            surface_rail_courses=(((), ground),),
+            rail_design_for=lambda axis: SimpleNamespace(track=recipe),
+            viaduct_context=(),
+            covered_height=lambda xy: np.zeros(len(xy)),
+        )
+        extent = shapely.box(-20, -10, 100, 10)
+        free = shapely.Polygon()
+        (landing,) = plan_viaduct_rail_landings(source, (deck,), extent, free)
+        head = indexed_surface_elevations(landing.products[0][1:])
+        x = np.linspace(-18, 95, 453)
+        for y in (-0.536, 0.536):
+            xy = np.c_[x, np.full(len(x), y)]
+            z = head(xy)
+            self.assertTrue(np.isfinite(z).all())
+            self.assertAlmostEqual(z[0], 4 + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED)
+            self.assertLess(z[-1], z[0] - 1)
+            self.assertLessEqual(
+                np.max(abs(np.diff(z))) / 0.25, MAXIMUM_RAIL_GRADE + 1e-6
+            )
+            on_land = x > 0.6
+            self.assertTrue(
+                landing.formation.footprint.covers(shapely.MultiPoint(xy[on_land]))
+            )
+        source.transport_graph.portals = ()
+        self.assertFalse(plan_viaduct_rail_landings(source, (deck,), extent, free))
 
     def test_sloped_deck_seats_the_projected_rail_heads_at_the_mouth(self):
         track = ViaductTrack(shapely.LineString([(0, 0), (100, 0)]), RailRecipe())
