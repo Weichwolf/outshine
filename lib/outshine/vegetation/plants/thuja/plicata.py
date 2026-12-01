@@ -5,6 +5,7 @@ from functools import cache, partial
 from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Needle
 from outshine.vegetation.coastal_conifer import conifer_plan
+from outshine.vegetation.coastal_conifer import foliage_step as coastal_foliage_step
 from outshine.vegetation.montane_trees import needle_sprays
 
 TAXON_ID = "outshine:taxon:wcvp:378546"
@@ -25,6 +26,7 @@ MATERIALS = {
 }
 
 foliage_mesh = partial(needle_sprays, spray_width=SPRAY_WIDTH_M, cross_width=0.28)
+foliage_step = partial(coastal_foliage_step, width=SPRAY_WIDTH_M)
 
 
 @cache

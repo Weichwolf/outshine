@@ -22,7 +22,6 @@ from outshine.vegetation.borneo_trees import (
     borneo_plan,
 )
 from outshine.vegetation.bryophytes import BARK_MOSS, bole_moss
-from outshine.vegetation.coastal_conifer import foliage_step as coastal_foliage_step
 from outshine.vegetation.forest_inventory import COASTAL_CONIFERS
 from outshine.vegetation.guinean_forest import (
     GUINEAN_TREE,
@@ -609,8 +608,8 @@ def tree_batches(
         plan = plant.wood if conifer else plant
         if coastal is not None:
             eye_above_root = 1.7 if eye_z is None else eye_z - z
-            group = coastal_foliage_step(
-                plant, coastal.SPRAY_WIDTH_M, scale, distance, eye_above_root, focal_pixels
+            group = coastal.foliage_step(
+                plant, scale, distance, eye_above_root, focal_pixels
             )
         elif species in (abies.SPECIES, sylvestris.SPECIES):
             recipe = abies if species == abies.SPECIES else sylvestris

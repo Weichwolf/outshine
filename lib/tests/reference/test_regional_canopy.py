@@ -11,6 +11,7 @@ from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR, redcedar_p
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.plants.pinus import sylvestris
+from outshine.vegetation.plants.tsuga import heterophylla
 from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
     broadleaf_crown,
@@ -45,6 +46,33 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_hemlock_uses_individual_needles_at_resolvable_distances(self):
+        plant = heterophylla.plan(0)
+        for distance, step in ((2, 1), (8, 4), (20, 16), (65, 32)):
+            self.assertEqual(heterophylla.foliage_step(plant, 1, distance, 1.7, 707), step)
+        mature = heterophylla.plan(1)
+        self.assertGreater(heterophylla.foliage_step(mature, 1, 2, 1.7, 707), 1)
+
+        vertices, faces = heterophylla.foliage_mesh(plant, 1)
+        ribbons = vertices.reshape(-1, 4, 3)
+        length = np.linalg.norm(ribbons[:, 2] - ribbons[:, 0], axis=1)
+        width = np.linalg.norm(ribbons[:, 1] - ribbons[:, 3], axis=1)
+        self.assertTrue(np.all((0.009 <= length) & (length < 0.021)))
+        self.assertTrue(np.all((0.00095 <= width) & (width <= 0.00165)))
+        self.assertLessEqual(len(faces), 160_000)
+
+    def test_hemlock_sprays_keep_projected_cover_at_local_detail_changes(self):
+        for form in (0, 1):
+            plant = heterophylla.plan(form)
+            fine, medium, coarse = [heterophylla.foliage_mesh(plant, step) for step in (1, 4, 16)]
+            for heading, pitch in ((0, 0), (45, 15), (0, 90)):
+                for nearer, farther, scale in ((fine, medium, 192), (medium, coarse, 70)):
+                    with self.subTest(form=form, heading=heading, pitch=pitch, pixels_per_m=scale):
+                        near = projected_pixels(nearer, heading, pitch, samples_per_m=scale)
+                        far = projected_pixels(farther, heading, pitch, samples_per_m=scale)
+                        self.assertGreater(far, 0.77 * near)
+                        self.assertLess(far, 1.12 * near)
+
     def test_mature_coastal_conifers_preserve_open_crown_projection(self):
         for species, recipe in COASTAL_CONIFERS.items():
             plant = recipe.plan(1)

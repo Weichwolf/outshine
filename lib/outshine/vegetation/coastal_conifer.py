@@ -48,13 +48,17 @@ def vertical_height(plant):
     return axis.origin[2] + axis.frame[2] @ end
 
 
-def foliage_step(plan, width, scale, horizontal_m, eye_above_root_m, focal_pixels):
+def crown_distance(plan, scale, horizontal_m, eye_above_root_m):
     branches = plan.wood.levels[1]
     height = vertical_height(plan) * scale
     canopy_gap = max(
         branches.first * height - eye_above_root_m, eye_above_root_m - height, 0
     )
-    distance = np.hypot(max(0, horizontal_m - branches.length * scale), canopy_gap)
+    return np.hypot(max(0, horizontal_m - branches.length * scale), canopy_gap)
+
+
+def foliage_step(plan, scale, horizontal_m, eye_above_root_m, focal_pixels, *, width):
+    distance = crown_distance(plan, scale, horizontal_m, eye_above_root_m)
     pixels = width * scale * focal_pixels / max(1, distance)
     if pixels >= 6:
         return 4
