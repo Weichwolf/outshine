@@ -161,6 +161,19 @@ Die Relevanzgruppen nennen weitere konkrete Verbraucher am jeweiligen Eintrag.
   [CONAF-Kataster Los Ríos 2001–2023](https://geoportal.cl/geoportal/catalog/41779/Cartograf%C3%ADa%20tem%C3%A1tica%20del%20Cambio%20de%20Uso%20de%20la%20Tierra%20para%20la%20Regi%C3%B3n%20de%20los%20R%C3%ADos%20periodo%202001-2023%2C%20Escala%201%3A50.000) ·
   [Pfadfoto von Yiyo Zamorano](https://commons.wikimedia.org/wiki/File:Sendero_Alerces_Milenarios.jpg)
 
+- **Gran Abuelo, Alerce Costero**. Truong et al. (2026) vermessen das
+  Einzelexemplar mit 4,70 m Brusthöhendurchmesser und 30 m Höhe. Outshine
+  übernimmt diese Maße für das versioniert kartierte Exemplar und legt
+  den Wurzelanlauf auf den gelösten Hang. Das datierte Stammfoto zeigt
+  tiefe Längsfurchen, helle Holzfasern und Bewuchs am Stammfuß. Die botanische
+  Beschreibung des Royal Botanic Garden Edinburgh stützt die kurzen,
+  beschuppten Zweige der lückigen Krone.
+  [Truong et al., PDF, CC BY](vegetation/forests/2026-truong-alerce-abuelo.pdf) ·
+  [DOI](https://doi.org/10.1007/s10531-026-03277-0) ·
+  [OSM-Knoten, Version 16](https://www.openstreetmap.org/node/3855696279/history/16) ·
+  [Stammfoto](https://commons.wikimedia.org/wiki/File:%22El_Gran_Abuelo%22._Alerce_Milenario_de_3.500_a%C3%B1os_aprox.jpg) ·
+  [Artbeschreibung](https://threatenedconifers.rbge.org.uk/conifers/fitzroya-cupressoides)
+
 - **Coihue de Chiloé (*Nothofagus nitida*)**. Mathiasen et al. (2017)
   dokumentieren Form und Glanz der immergrünen Blätter sowie vergleichsweise
   glatte, dunkelgraue Borke. Die Artbeschreibung ergänzt helle Lentizellen und

@@ -478,6 +478,10 @@ extends roots from nearby procedural Coihue stems across the fitted dirt tread.
 The walk samples the exposed ridges and their forks alongside the original
 terrain mesh. The diffuse downward view shows thin, patchy leaf litter
 resting on dirt and exposed wood.
+The Gran Abuelo view checks a separate, individually recorded Fitzroya
+at the versioned OSM point. Rebuild the atlas to include the specimen
+record. The camera stands on the fitted dirt route and looks toward the
+large, fibrous bole and flared base.
 The Biogradsko
 capture pairs the mapped autumn path and a summer bank with a shared wet
 station just south of the published LB1 survey anchor. The water poses use

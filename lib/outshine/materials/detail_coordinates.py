@@ -30,6 +30,7 @@ from outshine.terrain.volcanic import (
 )
 from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
+from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.water.optics import BED_MATERIAL
@@ -41,6 +42,7 @@ WAVES = np.array(
 )
 WAVE_STRETCH = (1.0, 7.79)
 WARP_METRES = np.array([0.87, 1.04, 0.72])
+UNWARPED_DETAILS = frozenset((cupressoides.BARK,))
 VARIED_DETAILS = frozenset(
     (
         "soil",
@@ -93,6 +95,7 @@ VARIED_DETAILS = frozenset(
         TREAD_DETAIL,
         DRY_CLAY,
         BARK,
+        *UNWARPED_DETAILS,
     )
 )
 

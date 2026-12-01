@@ -17,6 +17,7 @@ from shapely import Point
 from outshine.geometry.normals import vertex_normals
 from outshine.materials.aeolian_sand import SAND_RUT_BASES
 from outshine.materials.detail_coordinates import (
+    UNWARPED_DETAILS,
     VARIED_DETAILS,
     WARP_METRES,
     WAVE_STRETCH,
@@ -143,7 +144,7 @@ from outshine.terrain.stone_cover import (
     wall_runoff_drop,
 )
 from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
-from outshine.vegetation.bryophytes import MOSS_MAT
+from outshine.vegetation.bryophytes import BARK_MOSS, MOSS_MAT
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
@@ -170,7 +171,7 @@ def configure_detail_domain(frame):
     graph.interface.new_socket(
         name="Position", in_out="INPUT", socket_type="NodeSocketVector"
     )
-    for name in ("Fine", "Broad"):
+    for name in ("Fine", "Broad", "Metric"):
         graph.interface.new_socket(
             name=name, in_out="OUTPUT", socket_type="NodeSocketVector"
         )
@@ -182,6 +183,7 @@ def configure_detail_domain(frame):
     metric.operation = "MULTIPLY"
     metric.inputs[1].default_value = tuple(frame.scale)
     link(coordinates.outputs["Position"], metric.inputs[0])
+    link(metric.outputs["Vector"], output.inputs["Metric"])
     for name, stretch in zip(("Fine", "Broad"), WAVE_STRETCH, strict=True):
         displacement = nodes.new("ShaderNodeCombineXYZ")
         for axis, (wave, phase, amplitude) in enumerate(
@@ -292,7 +294,8 @@ def detail_texels(material, name, *, bands=("Fine", "Broad")):
             phase.inputs[1].default_value = tuple(
                 np.remainder(coordinate_group["origin"], span)
             )
-            link(domain.outputs[band], phase.inputs[0])
+            coordinates = "Metric" if name in UNWARPED_DETAILS else band
+            link(domain.outputs[coordinates], phase.inputs[0])
             sample_position = phase.outputs["Vector"]
         if bedded:
             # Side projections follow the beds, including on shallow slopes.
@@ -1025,7 +1028,7 @@ def place_woody_plants(world, seed, geometry, *, eye_route=None, may_contribute=
                 vertices,
                 faces,
                 collection=collection,
-                smooth=name.endswith(" bark"),
+                smooth=name.endswith(" bark") or name == BARK_MOSS,
             )
         for x, y, z, angle, scale in placements:
             instance = bpy.data.objects.new(species, None)

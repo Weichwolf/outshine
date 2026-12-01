@@ -15,6 +15,7 @@ from PIL import Image
 from outshine.geometry.normals import vertex_normals
 from outshine.materials.aeolian_sand import SAND_RUT_BASES
 from outshine.materials.detail_coordinates import (
+    UNWARPED_DETAILS,
     VARIED_DETAILS,
     WARP_METRES,
     WAVE_STRETCH,
@@ -935,6 +936,7 @@ def draw_surfaces(
 ):
     cover_mode = None
     auxiliary = None
+    warped = None
     landscape = terrain.get(LANDSCAPE_COVER)
     horizon_landscape = (
         landscape[0] if landscape is not None and "distant terrain" in landscape[2] else None
@@ -980,6 +982,10 @@ def draw_surfaces(
         prog["landscapeBlend"].value = LANDSCAPE_BLEND.get(base, (0, 1))
         prog["glassIor"].value = GLASS_IOR if name == "glass" else 1.0
         detail = SURFACE_DETAIL.get(base)
+        use_warp = detail not in UNWARPED_DETAILS
+        if use_warp != warped:
+            prog["waveMetres"].value = tuple(WARP_METRES) if use_warp else (0, 0, 0)
+            warped = use_warp
         target = GROUND_BLENDS.get(name, GROUND_BLENDS.get(base))
         overlay = SURFACE_DETAIL.get(target)
         secondary = SECONDARY_GROUND_BLENDS.get(name)

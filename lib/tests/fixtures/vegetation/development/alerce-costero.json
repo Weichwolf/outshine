@@ -25,6 +25,16 @@
       "heading_deg": 132,
       "pitch_deg": 2,
       "utc": "2018-04-17T13:23:39Z"
+    },
+    {
+      "id": "AlerceCostero-GranAbuelo",
+      "latitude": -40.19520069,
+      "longitude": -73.45126237,
+      "heading_deg": 52.60,
+      "pitch_deg": -4.6,
+      "vertical_fov_deg": 47,
+      "utc": "2018-04-17T13:23:39Z",
+      "support": "unpaved path"
     }
   ],
   "comparison_views": [
@@ -40,6 +50,11 @@
       "id": "AlerceCostero-RootTread",
       "origin": "AlerceCostero-RootTrail",
       "pitch_deg": -29,
+      "weather": "overcast"
+    },
+    {
+      "id": "AlerceCostero-GranAbuelo-Diffuse",
+      "origin": "AlerceCostero-GranAbuelo",
       "weather": "overcast"
     }
   ],

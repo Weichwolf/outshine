@@ -3595,7 +3595,7 @@
       "longitude": -73.45144522,
       "partition": "development",
       "capture": "development/alerce-costero.json",
-      "views": ["AlerceCostero-RootTrail", "AlerceCostero-Stand", "AlerceCostero-Coihue-Bole", "AlerceCostero-RootTread"],
+      "views": ["AlerceCostero-RootTrail", "AlerceCostero-Stand", "AlerceCostero-Coihue-Bole", "AlerceCostero-RootTread", "AlerceCostero-GranAbuelo", "AlerceCostero-GranAbuelo-Diffuse"],
       "walk": "AlerceCostero-RootWalk",
       "reference_photos": [
         {
@@ -3623,6 +3623,8 @@
         "https://www.frontiersin.org/journals/forests-and-global-change/articles/10.3389/ffgc.2022.960429/full",
         "https://www.scielo.cl/pdf/bosque/v38n3/art04.pdf",
         "https://www.herbariodigital.cl/catalog/details/5250/",
+        "https://doi.org/10.1007/s10531-026-03277-0",
+        "https://threatenedconifers.rbge.org.uk/conifers/fitzroya-cupressoides",
         "https://www.openstreetmap.org/node/3855696279"
       ],
       "forest_reference": {
@@ -3643,7 +3645,9 @@
       ],
       "evidence_gaps": [
         "The photographs establish trail and specimen appearance in the park. Their camera poses are unrecorded. The reference poses are inferred from the pinned mapped approach; clear weather is a comparison setting.",
-        "CONAF polygon OBJECTID 52282 classifies both camera sites as native evergreen forest with the Coihue de Chiloé subtype in 2023. The polygon gives stand-scale evidence. The Coihue share and scaffold dimensions within that stand are modeled. The named Fitzroya specimen needs its own placement and morphology recipe.",
+        "CONAF polygon OBJECTID 52282 gives stand-scale evidence for native evergreen forest with the Coihue de Chiloé subtype at the original cameras. The Coihue share and scaffold dimensions within that stand are modeled.",
+        "The recorded Fitzroya uses the versioned OSM position and measured height and diameter from Truong et al. (2026). The bark relief, root flare and crown envelope are modeled. AlerceCostero-GranAbuelo uses the mapped unpaved approach. The photograph's platform position is unrecorded in the pinned scene inputs.",
+        "The underlying elevation follows the pinned terrain sample at the OSM point. It is about 52 m higher than the elevation reported in the paper.",
         "The diffuse bole and downward tread views are controlled comparisons at modeled placements. The photographer's location and lighting are unrecorded."
       ]
     },

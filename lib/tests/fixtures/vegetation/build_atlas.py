@@ -115,6 +115,15 @@ SOILGRID = {
 }
 SOIL_VRT_ROOT = "https://files.isric.org/soilgrids/latest/data/"
 SYDNEY_TREE_SOURCE = "city-of-sydney-tree-register"
+ALERCE_ABUELO_SOURCE = "alerce-costero-gran-abuelo"
+ALERCE_ABUELO = {
+    "url": "https://api.openstreetmap.org/api/0.6/node/3855696279/16.json",
+    "release": "OpenStreetMap node 3855696279 version 16, 12 June 2026",
+    "license": "ODbL-1.0",
+    "attribution": "© OpenStreetMap contributors",
+    "sha256": "b688871f5244f0d8f879621ae53ce7fd3f484258ed85290a6c399d27194d8e62",
+    "dimensions_reference": "https://doi.org/10.1007/s10531-026-03277-0",
+}
 SYDNEY_KENTIA = {
     "url": "https://services1.arcgis.com/cNVyNtjGVZybOQWZ/ArcGIS/rest/services/Trees/FeatureServer/0",
     "release": "2026-11-29, species query for Howea forsteriana",
@@ -1331,6 +1340,21 @@ def sydney_recorded_trees(keys):
     return dict(records)
 
 
+def alerce_recorded_tree(keys):
+    tree = {
+        "source": ALERCE_ABUELO_SOURCE,
+        "asset_id": "osm-node-3855696279",
+        "taxon": "outshine:taxon:wcvp:385383",
+        "longitude": -73.4511986,
+        "latitude": -40.1951633,
+        "height_m": 30.0,
+        "canopy_ns_m": None,
+        "dbh_m": 4.70,
+    }
+    tile, _ = grid_cell(tree["latitude"], tree["longitude"])
+    return {tile_name(tile): [tree]} if tile in keys else {}
+
+
 def jotr_geology(cache, keys, fetch):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(JOTR_EXTENT) for key in keys]
@@ -2140,9 +2164,17 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     }
     if rock_outcrops:
         manifest["rock_outcrops"] = rock_outcrops
-    if trees := sydney_recorded_trees(keys):
-        manifest["recorded_trees"] = trees
-        manifest["sources"][SYDNEY_TREE_SOURCE] = SYDNEY_KENTIA
+    recorded = {}
+    for records, key, source in (
+        (sydney_recorded_trees(keys), SYDNEY_TREE_SOURCE, SYDNEY_KENTIA),
+        (alerce_recorded_tree(keys), ALERCE_ABUELO_SOURCE, ALERCE_ABUELO),
+    ):
+        if records:
+            for tile, trees in records.items():
+                recorded.setdefault(tile, []).extend(trees)
+            manifest["sources"][key] = source
+    if recorded:
+        manifest["recorded_trees"] = recorded
     if pinned is not None:
         actual = source_pins(manifest)
         changed = sorted(
