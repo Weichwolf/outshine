@@ -85,7 +85,7 @@ class FordTest(unittest.TestCase):
         camera = SimpleNamespace(
             fords=result.architecture.fords,
             frame=source,
-            aquatic=SimpleNamespace(water_beds=()),
+            aquatic=SimpleNamespace(water_beds=(), mapped_lagoons={}),
             water_optics={},
             rocky_habitats={},
             submerged=None,

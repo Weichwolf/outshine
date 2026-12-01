@@ -87,6 +87,7 @@ void main() {
                         source=source,
                         domain=box(-250, -250, 250, 250),
                         water_plan=(body,),
+                        mapped_lagoons={},
                         surface=None,
                         shore_exclusion=box(-250, -250, -249, -249),
                         plant_exclusion=None,

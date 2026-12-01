@@ -17,9 +17,10 @@ from outshine.vegetation.plants.macrocystis._detail import KelpDetail
 from outshine.vegetation.waterline_plants import waterline_meshes
 
 from .bed_outcrops import OUTCROP_BED_MATERIAL, outcrop_regions, outcrop_weights
+from .mapped_lagoon import LAGOON_CAPTURE_M
 from .optics import BED_MATERIAL, body_optics
 from .rock_bed import ROCK_REACH_M, rock_beds
-from .surveyed_reef import SurveyedReef
+from .surveyed_reef import LAGOON_BED, SurveyedReef
 from .water_bed import inferred_beds, shallow_still_water_weight
 
 
@@ -30,6 +31,7 @@ class AquaticView:
         source,
         domain,
         water_plan,
+        mapped_lagoons,
         surface,
         shore_exclusion,
         plant_exclusion,
@@ -46,6 +48,7 @@ class AquaticView:
         self.source = source
         self.domain = domain
         self.water_plan = water_plan
+        self.mapped_lagoons = mapped_lagoons
         self.surface = surface
         self.shore_exclusion = shore_exclusion
         self.plant_exclusion = plant_exclusion
@@ -71,6 +74,7 @@ class AquaticView:
             "surveyed": surveyed,
             "outcrops": self.bed_outcrops,
             "reefs": self.surveyed_reefs,
+            "lagoons": self.mapped_lagoons,
             "seed": self.canopy_seed,
             "water_surface": self.surface,
         }
@@ -84,11 +88,35 @@ class AquaticView:
         nearby = shapely.Point(self.eye[:2])
         # Refraction samples the local aperture and its neighbours, not the far floor.
         reach = max(REACH_M + 13, ROCK_REACH_M + 5)
+        mapped = tuple(
+            body
+            for body in self.water_plan
+            if (body.water_class, body.source_id) in self.mapped_lagoons
+            and nearby.dwithin(body.footprint, LAGOON_CAPTURE_M)
+        )
+        lagoon_reach = LAGOON_CAPTURE_M + 9
+        lagoon_domain = shapely.box(
+            *np.r_[self.eye[:2] - lagoon_reach, self.eye[:2] + lagoon_reach]
+        )
+        broad = (
+            tuple(
+                inferred_beds(
+                    self.source,
+                    self.water_plan,
+                    lagoon_domain,
+                    selected=mapped,
+                    **options,
+                )
+            )
+            if mapped
+            else ()
+        )
         lower, upper = self.eye[:2] - reach, self.eye[:2] + reach
         domain = domain.intersection(shapely.box(*lower, *upper))
         bodies = tuple(
             body
             for body in self.water_plan
+            if (body.water_class, body.source_id) not in self.mapped_lagoons
             if (
                 (body.water_class, body.source_id) in self.rocky_habitats
                 and nearby.dwithin(body.footprint, ROCK_REACH_M)
@@ -106,11 +134,14 @@ class AquaticView:
             or shallow_still_water_weight(body, nearby) > 0
         )
         if not bodies:
-            return ()
-        return tuple(
-            inferred_beds(
-                self.source, self.water_plan, domain, selected=bodies, **options
+            return broad
+        return (
+            tuple(
+                inferred_beds(
+                    self.source, self.water_plan, domain, selected=bodies, **options
+                )
             )
+            + broad
         )
 
     @cached_property
@@ -152,6 +183,7 @@ class AquaticView:
             sand is None
             and matte is None
             and not self.bed_outcrops
+            and not self.mapped_lagoons
             and (survey is None or survey.substrate is None)
         ):
             return {}
@@ -174,6 +206,12 @@ class AquaticView:
                 reef = self.surveyed_reefs.get(key)
                 material = reef.bed_material if reef else OUTCROP_BED_MATERIAL
                 result[id(vertices)] = material, blend
+                continue
+            if lagoon := self.mapped_lagoons.get(key):
+                result[id(vertices)] = (
+                    LAGOON_BED,
+                    lagoon.substrate(self.source, vertices[:, :2], self.canopy_seed),
+                )
                 continue
             if matte is not None and survey.key == key:
                 blend = matte.sample(self.source, vertices[:, :2])

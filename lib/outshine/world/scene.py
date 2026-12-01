@@ -692,7 +692,8 @@ class SceneView:
             exclusion=self.bare_shore,
         )
         self.coastal_rocks = coastal_granite(
-            atlas, self.source, self.local, np.asarray(xy), self.water_plan, self.canopy_seed
+            atlas, self.source, self.local, np.asarray(xy), self.water_plan, self.canopy_seed,
+            lagoons=region.mapped_lagoons,
         )
         exclusions = [
             footprint
@@ -903,6 +904,7 @@ class SceneView:
             source=self.source,
             domain=self.region.domain,
             water_plan=self.water_plan,
+            mapped_lagoons=self.region.mapped_lagoons,
             surface=self.local.get("water"),
             shore_exclusion=self.local.support.shore.protection.footprint,
             plant_exclusion=self.plant_exclusion,
