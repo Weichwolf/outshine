@@ -19,6 +19,14 @@ from outshine.vegetation.borneo_trees import (
     borneo_forms,
     borneo_plan,
 )
+from outshine.vegetation.guinean_forest import (
+    GUINEAN_TREE,
+    guinean_forms,
+    guinean_plan,
+)
+from outshine.vegetation.guinean_forest import (
+    HEIGHTS_M as GUINEAN_HEIGHTS_M,
+)
 from outshine.vegetation.montane_trees import (
     SPRAY_WIDTH_M,
     conifer_sites,
@@ -33,6 +41,7 @@ from outshine.vegetation.plants.juniperus.virginiana import (
 )
 from outshine.vegetation.plants.picea.abies import spruce_plan
 from outshine.vegetation.plants.polylepis import reticulata
+from outshine.vegetation.trunk_climbers import climbing_bole
 from outshine.vegetation.woodland_fork import joined_wood
 from outshine.vegetation.woodland_leaves import (
     chestnut_blades,
@@ -54,6 +63,7 @@ from outshine.world.mesh import Meshes, terrain_grid, terrain_height
 
 COARSE_LEAF_STEP = 16
 DISTANT_LEAF_STEP = 32
+CLIMBER_FADE_M = 8.0
 COMPOUND_LEAVES = {"chestnut": chestnut_leaf, reticulata.SPECIES: reticulata.pinnate_leaf}
 
 
@@ -72,6 +82,8 @@ def foliage_step(width_px, *, compound):
 def stand_plan(species, form):
     if species == BORNEO_TREE:
         return borneo_plan(form)
+    if species == GUINEAN_TREE:
+        return guinean_plan(form)
     if species == reticulata.SPECIES:
         return reticulata.plan(form)
     data = files("outshine.vegetation").joinpath("data", f"stand-{species}.json")
@@ -277,7 +289,10 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
         part = template_stem(
             plan,
             oak=oak,
-            buttresses=species == BORNEO_TREE and plan.levels[0].length >= BORNEO_HEIGHTS[2],
+            buttresses=(
+                species == BORNEO_TREE and plan.levels[0].length >= BORNEO_HEIGHTS[2]
+                or species == GUINEAN_TREE and plan.levels[0].length >= GUINEAN_HEIGHTS_M[2]
+            ),
         )
         meshes.add(bark, part["vertices"], part["faces"])
     if has_stem or conifer:
@@ -415,6 +430,7 @@ def tree_batches(
     root_domain,
     *,
     eye_xy=(0, 0),
+    eye_z=None,
     soil=None,
     eye_route=None,
     mature=None,
@@ -422,6 +438,7 @@ def tree_batches(
     exclude=None,
     redcedar=None,
     borneo=None,
+    guinean=None,
     polylepis=None,
     skylight=False,
     woodland_prior=None,
@@ -489,6 +506,12 @@ def tree_batches(
         else np.zeros(stand_count, dtype=bool)
     )
     tropical_forms = borneo_forms(marks[:stand_count, 0], canopy)
+    guineans = (
+        guinean(positions[:stand_count])
+        if guinean is not None
+        else np.zeros(stand_count, dtype=bool)
+    )
+    guinean_cohorts = guinean_forms(marks[:stand_count, 0], canopy)
     andean = (
         polylepis(positions[:stand_count])
         if polylepis is not None
@@ -509,6 +532,8 @@ def tree_batches(
             species = reticulata.SPECIES
         elif tropical[index]:
             species = BORNEO_TREE
+        elif guineans[index]:
+            species = GUINEAN_TREE
         elif cedars[index]:
             species = REDCEDAR
         elif conifers[index]:
@@ -518,6 +543,8 @@ def tree_batches(
         conifer = species in ("spruce", REDCEDAR)
         if species == BORNEO_TREE:
             form = int(tropical_forms[index])
+        elif species == GUINEAN_TREE:
+            form = int(guinean_cohorts[index])
         else:
             form = int(canopy[index]) if conifer else int(family * 4) % 2
         key = species, form
@@ -539,7 +566,16 @@ def tree_batches(
         )
         if species == reticulata.SPECIES:
             width = reticulata.LEAFLET_WIDTH_M
-        width_px = width * scale * focal_pixels / max(1, distance)
+        leaf_distance = (
+            np.hypot(
+                distance,
+                z + 0.69 * plan.levels[0].length * scale
+                - (z + 1.7 if eye_z is None else eye_z),
+            )
+            if species == GUINEAN_TREE
+            else distance
+        )
+        width_px = width * scale * focal_pixels / max(1, leaf_distance)
         group = foliage_step(width_px, compound=species == "chestnut")
         angle = rotation * 2 * np.pi
         near_stem = distance < ROOTED_STEM_REACH_M
@@ -556,7 +592,7 @@ def tree_batches(
                 scale,
                 oak=species == "oak",
                 seed=stem_seed,
-                buttresses=species == BORNEO_TREE and form >= 2,
+                buttresses=species in (BORNEO_TREE, GUINEAN_TREE) and form >= 2,
             )
             if conifer:
                 wood = stem["vertices"], stem["faces"]
@@ -568,6 +604,13 @@ def tree_batches(
                     stem, scaffolds[scaffold], position, angle, scale, plan.radii(())[0]
                 )
             stems.add(f"{species} bark", *wood)
+            if species == GUINEAN_TREE and stem_seed % 10 < 3:
+                fraction = min(1.0, (ROOTED_STEM_REACH_M - distance) / CLIMBER_FADE_M)
+                detail = fraction**2 * (3 - 2 * fraction)
+                if detail > 0.02:
+                    climbing_bole(
+                        stems, stem["rings"], root_domain, stem_seed, detail=detail
+                    )
             if sampler is not None and species in ("oak", "beech", reticulata.SPECIES) and canopy[index]:
                 for root in lateral_roots(
                     stem,

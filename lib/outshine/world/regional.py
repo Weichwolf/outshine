@@ -814,6 +814,7 @@ def regional_meshes(
     stands=None,
     redcedar=None,
     borneo=None,
+    guinean=None,
     polylepis=None,
     woodland_prior=None,
 ):
@@ -904,6 +905,7 @@ def regional_meshes(
                                 profile=profile,
                                 redcedar=redcedar,
                                 borneo=borneo,
+                                guinean=guinean,
                                 polylepis=polylepis,
                             )
                         )

@@ -9,10 +9,12 @@ import shapely
 from outshine.vegetation import PlantPlan
 from outshine.vegetation.borneo_trees import BORNEO_TREE
 from outshine.vegetation.curve_frame import arc_frame
+from outshine.vegetation.guinean_forest import guinean_plan
 from outshine.vegetation.montane_trees import conifer_sites, needle_sprays
 from outshine.vegetation.plants.picea.abies import spruce_plan
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.regional_canopy import crown_template
+from outshine.vegetation.trunk_climbers import bole_contact, climbing_bole
 from outshine.vegetation.woodland import (
     avenue_plan,
     crown_leaf_frames,
@@ -38,11 +40,40 @@ from outshine.vegetation.woodland_stem import (
     stem_profile,
     template_stem,
 )
-from outshine.world.mesh import terrain_grid, terrain_height
+from outshine.world.mesh import Meshes, terrain_grid, terrain_height
 from scipy.spatial import cKDTree
 
 
 class WoodlandTest(unittest.TestCase):
+    def test_climbers_follow_rendered_bark_and_respect_the_path(self):
+        plan = guinean_plan(2)
+        forest = shapely.box(-5, -5, 5, 5)
+        host = rooted_stem(
+            plan,
+            forest,
+            lambda xy: 0.15 * xy[:, 0],
+            np.array([0, 0, -0.08]),
+            0.0,
+            1.0,
+            oak=False,
+            buttresses=True,
+        )
+        rings = host["rings"]
+        bearings = np.array([0.4, 0.7]) * 2 * np.pi / rings.shape[1]
+        points, _ = bole_contact(rings, np.array([1.7, 1.3]), bearings)
+        first, second = host["vertices"][host["faces"][2 * rings.shape[1] :][:2]]
+        np.testing.assert_allclose(points[0], [0.3, 0.3, 0.4] @ first)
+        np.testing.assert_allclose(points[1], [0.3, 0.3, 0.4] @ second)
+        meshes = Meshes()
+        climbing_bole(meshes, rings, forest, 46)
+        for name in ("shrub wood", "woodland low leaves"):
+            vertices, faces = meshes[name]
+            self.assertGreater(len(faces), 0)
+            self.assertTrue(np.isfinite(vertices).all())
+        blocked = Meshes()
+        climbing_bole(blocked, rings, shapely.box(0.9, 0.9, 5, 5), 46)
+        self.assertFalse(blocked)
+
     def test_full_chestnut_detail_tracks_the_small_leaflet_width(self):
         widths = (2, 1.99, 1, 0.5, 0.3, 0.29)
         self.assertEqual(

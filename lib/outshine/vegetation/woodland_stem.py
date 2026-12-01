@@ -175,7 +175,9 @@ def stem_shell(surface, t, centre, tangent):
     around = np.roll(surface, -1, axis=1) - np.roll(surface, 1, axis=1)
     normals = np.cross(along, around)
     normals /= np.linalg.norm(normals, axis=2, keepdims=True)
-    return close_rings(surface, normals, centre, tangent)
+    closed = close_rings(surface, normals, centre, tangent)
+    closed["rings"] = closed["vertices"][:-2].reshape(surface.shape)
+    return closed
 
 
 def follow_ground(surface, position, height, blend_height):

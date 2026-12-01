@@ -38,10 +38,11 @@ def rectangular_member(
 def circular_sweep(meshes, centers, lateral, radius, material, sides=8):
     tangent = np.gradient(centers, axis=0)
     tangent /= np.linalg.norm(tangent, axis=1)[:, None]
+    lateral = np.broadcast_to(lateral, tangent.shape)
     vertical = np.cross(tangent, lateral)
     angle = np.arange(sides) * (2 * np.pi / sides)
     radial = (
-        np.cos(angle)[:, None] * lateral
+        np.cos(angle)[None, :, None] * lateral[:, None, :]
         + np.sin(angle)[None, :, None] * vertical[:, None, :]
     )
     vertices = centers[:, None, :] + radial * radius

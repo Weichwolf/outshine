@@ -140,7 +140,7 @@ from outshine.terrain.woodland_floor import (
 from outshine.transport.bridge_approach import APPROACH_SEARCH, bridge_approaches
 from outshine.transport.bridges import plan_water_crossings
 from outshine.transport.viaducts import local_viaducts
-from outshine.vegetation import borneo_understory, cerrado, paramo
+from outshine.vegetation import borneo_understory, cerrado, guinean_forest, paramo
 from outshine.vegetation.afromontane_ferns import afromontane_ferns
 from outshine.vegetation.aquatic_plants import (
     REACH_M,
@@ -1120,6 +1120,11 @@ class ReferenceScene:
             if sample is not None and sample.botanical_region == "BOR"
             else None
         )
+        self.guinean_forest = (
+            partial(guinean_forest.forest_evidence, self.open_cover)
+            if self.open_cover is not None
+            else None
+        )
         self.marsh_month = (
             utc.month if sample is not None and sample.biome_id == MEDITERRANEAN_BIOME
             else None
@@ -1544,6 +1549,7 @@ class ReferenceScene:
             crown_sites=crown_sites,
             redcedar=self.redcedar,
             borneo=self.borneo_forest,
+            guinean=self.guinean_forest,
             polylepis=self.polylepis,
             seed=self.canopy_seed,
             local_shore=self.local.shore.protection,
@@ -2792,6 +2798,7 @@ class ReferenceScene:
             self.focal,
             root_domain,
             eye_xy=self.eye[:2],
+            eye_z=self.eye[2],
             soil=self.local,
             eye_route=eye_route,
             mature=self.stands.woodland,
@@ -2799,6 +2806,7 @@ class ReferenceScene:
             exclude=self.tree_exclusion,
             redcedar=self.redcedar,
             borneo=self.borneo_forest,
+            guinean=self.guinean_forest,
             polylepis=self.polylepis,
             skylight=skylight,
             woodland_prior=self.woodland_prior,

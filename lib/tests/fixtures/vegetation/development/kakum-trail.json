@@ -25,6 +25,17 @@
       "support": "unpaved road"
     }
   ],
+  "comparison_views": [
+    {
+      "id": "Kakum-Climbing-Bole",
+      "origin": "Kakum-Forest-Trail",
+      "offset_east_north_m": [-5.119, -9.058],
+      "support": "forest floor",
+      "vertical_fov_deg": 43,
+      "heading_deg": 124.63,
+      "pitch_deg": 4.96
+    }
+  ],
   "walks": {
     "Kakum-Forest-Walk": {
       "origin": "Kakum-Forest-Trail",

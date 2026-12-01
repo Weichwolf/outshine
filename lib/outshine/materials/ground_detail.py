@@ -108,6 +108,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_GRAVEL_DETAIL,
 )
 from outshine.vegetation.bryophytes import MOSS_MAT
+from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.water.optics import BED_MATERIAL
@@ -190,6 +191,7 @@ DETAIL_SCALES = {
     "redwood bark": (2.42, 14.8, 0.088),
     "eucalypt fibrous bark": (0.97, 7.1, 0.042),
     "eucalypt pale bark": (1.81, 11.6, 0.014),
+    GUINEAN_BARK: (1.67, 8.4, 0.023),
     "mangrove bark": (1.21, 12.7, 0.011),
     "mountain birch bark": (1.67, 13.3, 0.014),
     reticulata.BARK: (0.64, 2.77, 0.009),
@@ -363,6 +365,7 @@ SURFACE_DETAIL = {
     "oak bark": "oak bark",
     "beech bark": "beech bark",
     "borneo broadleaf bark": "beech bark",
+    GUINEAN_BARK: GUINEAN_BARK,
     "chestnut bark": "chestnut bark",
     "spruce bark": "spruce bark",
     f"{REDCEDAR} bark": "redwood bark",
@@ -1031,6 +1034,7 @@ def ground_detail(name):
         MOSS_MAT,
         reticulata.BARK,
         DEAD_MATTE,
+        GUINEAN_BARK,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1279,6 +1283,14 @@ def ground_detail(name):
         roughness = 0.93 - 0.068 * plates + 0.034 * fissures
         height = 0.0098 * plates - 0.0086 * fissures + 0.0013 * fine
         macro = 0.5 + 0.18 * noise(rng, (23, 7))
+    elif name == GUINEAN_BARK:
+        fissures = np.clip(-0.57 * noise(rng, (42, 4)) - 0.44 * patches - 0.38, 0, 1)
+        plates = np.tanh(0.75 * noise(rng, (24, 9)) + 0.22 * grain)
+        patina = np.tanh(0.82 * noise(rng, (34, 15)) + 0.41 * patches)
+        tint = 0.93 + 0.31 * patina + 0.15 * plates - 0.45 * fissures + 0.04 * fine
+        roughness = 0.87 + 0.039 * fissures + 0.034 * patina
+        height = 0.0017 * plates - 0.0043 * fissures + 0.00014 * fine
+        macro = 0.48 + 0.23 * patina
     elif name == "eucalypt pale bark":
         pigment = np.tanh(0.58 * noise(rng, (18, 22)) + 0.48 * noise(rng, 42))
         sheets = np.clip(noise(rng, (23, 9)) * 0.65 - 0.70, 0, 1)

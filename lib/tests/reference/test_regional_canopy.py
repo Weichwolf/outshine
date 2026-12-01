@@ -4,6 +4,8 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
+from outshine.vegetation.guinean_forest import GUINEAN_TREE
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR, redcedar_plan
 from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
@@ -202,3 +204,23 @@ class RegionalCanopyTest(unittest.TestCase):
         self.assertGreater(trunk[:, 2].max(), 21)
         self.assertLess(crown[:, 2].min(), trunk[:, 2].max())
         self.assertGreater(crown[:, 2].max(), trunk[:, 2].max())
+        guinean = list(
+            rooted_crowns(
+                source,
+                receipt,
+                {},
+                forest,
+                700,
+                12,
+                stand,
+                (0, 0, 18, 20),
+                guinean=lambda xy: xy[:, 0] < 10,
+            )
+        )
+        self.assertEqual(
+            [kind for kind, _ in guinean], [(GUINEAN_TREE, 2), ("beech", 0)]
+        )
+        np.testing.assert_array_equal(guinean[0][1], products[0][1])
+        _, meshes, _ = next(crown_batches(guinean))
+        self.assertGreater(meshes[GUINEAN_BARK][0][:, 2].max(), 20)
+        self.assertGreater(np.ptp(meshes["foliage"][0][:, 1]), 8.0)
