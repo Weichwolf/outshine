@@ -15,6 +15,11 @@
       "length_m": 15.4178,
       "crown_m": 3.048,
       "region": "US-NY",
+      "balustrade": {
+        "clear_bay_m": 2.45,
+        "pier_width_m": 1.05,
+        "balusters_per_bay": 9
+      },
       "finishes": {
         "spandrel": "masonry_sandstone",
         "arch_ring": "masonry_sandstone",

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.heights import _face_gradients
+from outshine.architecture.transport.masonry_balustrade import MasonryBalustrade
 from outshine.architecture.transport.masonry_vaults import VaultProfile
 from outshine.architecture.transport.pedestrian_tunnels import HEADROOM
 from outshine.architecture.transport.rail_routes import surface_rail_courses
@@ -120,7 +121,8 @@ class PedestrianTunnelTest(unittest.TestCase):
             self.assertAlmostEqual(flight.heights[-1], -2.4 - 0.3)
 
         scene.features[1] = (*scene.features[1][:2], ways[1]["properties"] | {"id": 2})
-        scene.masonry_vaults = {2: VaultProfile(9.0, 15.0, 3.0)}
+        balustrade = MasonryBalustrade(2.45, 1.05, 9)
+        scene.masonry_vaults = {2: VaultProfile(9.0, 15.0, 3.0, balustrade=balustrade)}
         scene.height = lambda xy: (
             0.04 * xy[:, 1] * np.clip((abs(xy[:, 0]) - 4.5) / 8.0, 0, 1)
         )
@@ -130,6 +132,11 @@ class PedestrianTunnelTest(unittest.TestCase):
         self.assertIsNotNone(vault)
         self.assertFalse(stone_crossing.stairs)
         plaza = (vault.roof.vertices, vault.roof.triangles)
+        pier, _, _, _ = balustrade.layout(-14.0, 14.0)
+        for x, height in ((pier[1], 1.02), (np.mean(pier[:2]), 0.87)):
+            base = support_height(plaza, (x, -7.5)).max()
+            top = support_height(stone_world["arch sandstone"], (x, -7.36)).max()
+            self.assertAlmostEqual(top - base, height, delta=0.002)
         self.assertEqual(len(vault.landings), 2)
         route = shapely.box(-16.0, -0.9, 16.0, 0.9)
         for surface in (vault.roof, *(landing.mesh for landing in vault.landings)):
