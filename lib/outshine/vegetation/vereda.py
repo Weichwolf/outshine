@@ -59,15 +59,15 @@ def gallery_tree(variant, detailed):
             replace(stem, length=2.9 + 0.70 * variant, base_radius=0.070),
             replace(
                 limbs,
-                branches=12,
+                branches=16,
                 length=1.6 + 0.18 * variant,
                 base_radius=0.025,
                 first=0.46,
-                angle=1.15,
+                angle=1.10,
                 angle_tip=0.67,
                 length_shape="rounded",
             ),
-            replace(shoots, length=0.51, branches=9),
+            replace(shoots, length=0.72, branches=13, leaf_internode=0.024),
         ),
     )
     return shrub_mesh(
