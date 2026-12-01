@@ -6,7 +6,6 @@ import numpy as np
 import shapely
 
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.materials.deadwood import BARK
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
     SOIL_MATERIALS,
@@ -17,6 +16,7 @@ from outshine.terrain.ground_surface import (
 from outshine.vegetation.open_cover import mesh_footprint, planting_surface
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.plants.vachellia.erioloba import (
+    BARK,
     CAMELTHORN_TAXON,
     FORMS,
     add_limbs,

@@ -23,7 +23,6 @@ from outshine.materials.cypress_litter import (
     DAMP_TWIG,
     WEATHERED_TWIG,
 )
-from outshine.materials.deadwood import BARK, HEARTWOOD
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.leaf_litter import FALLEN_LEAF_SURFACES
 from outshine.materials.posidonia_matte import DEAD_MATTE, MATTE_BED
@@ -158,8 +157,6 @@ SURFACES = {
     "borneo broadleaf bark": ((0.246, 0.233, 0.203), 0.81),
     GUINEAN_BARK: ((0.263, 0.203, 0.145), 0.89),
     "chestnut bark": ((0.078, 0.071, 0.063), 0.92),
-    BARK: ((0.053, 0.045, 0.038), 0.94),
-    HEARTWOOD: ((0.203, 0.172, 0.140), 0.93),
     "dune shrub wood": ((0.163, 0.132, 0.094), 0.91),
     CYPRESS_LITTER: ((0.052, 0.046, 0.038), 0.88),
     DAMP_TWIG: ((0.069, 0.051, 0.041), 0.91),

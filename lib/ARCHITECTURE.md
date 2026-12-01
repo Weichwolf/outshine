@@ -105,11 +105,14 @@ transmission or emission as needed. World products can refer to prepared
 textures or materials by identity. Put shared formulas in one shader source
 used by the applicable backends.
 
-Species modules under `outshine/vegetation/plants/<genus>/<specific_epithet>.py`
-own their `MATERIALS` maps. A record binds an existing surface ID to linear
+Species under `outshine/vegetation/plants/<genus>/<specific_epithet>` own
+their `MATERIALS` maps. A record binds an existing surface ID to linear
 reflectance, roughness, optional transmission and backface reflectance, and
-the metric detail recipe. Put larger species-only detail recipes in a private
-sibling module. Register each producer in `vegetation/plant_materials.py`.
+the metric detail recipe. A single-file species defines its records in the
+species module. When a species needs separate material logic, use a species
+package and keep its records and detail recipes in `materials.py` inside it.
+Expose `MATERIALS` from the species package and register each producer in
+`vegetation/plant_materials.py`.
 Both backends still resolve the same IDs through the shared palette and detail
 tables. Common procedural detail, habitat-level litter and substrate mixtures
 are shared independently of botanical identity.

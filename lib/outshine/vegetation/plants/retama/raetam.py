@@ -5,6 +5,8 @@ from functools import cache
 from outshine.vegetation import AxisLevel
 from outshine.vegetation.plants._stem_crown import stem_crown
 
+from ._materials import BARK, SHOOTS
+
 RETAMA_TAXON = "outshine:taxon:wcvp:2419228"
 
 
@@ -59,7 +61,7 @@ def white_broom(variant, detailed):
     return stem_crown(
         51677 + 59 * variant,
         (root, limbs, sprays, tips),
-        "retama bark",
-        "retama shoots",
+        BARK,
+        SHOOTS,
         detailed,
     )

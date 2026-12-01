@@ -14,7 +14,8 @@ class PlantMaterialsTest(unittest.TestCase):
         authors = {}
         root = Path(plants.__file__).parent
         for path in sorted(root.rglob("*.py")):
-            module = ".".join(path.relative_to(root).with_suffix("").parts)
+            parts = path.relative_to(root).with_suffix("").parts
+            module = ".".join(parts[:-1] if path.stem == "__init__" else parts)
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
             has_materials = any(
                 isinstance(node, ast.Assign)
@@ -26,8 +27,12 @@ class PlantMaterialsTest(unittest.TestCase):
             )
             if not has_materials:
                 continue
-            species = import_module(f"{plants.__name__}.{module}")
-            for name, recipe in species.MATERIALS.items():
+            owner = import_module(f"{plants.__name__}.{module}")
+            if path.stem == "materials":
+                self.assertEqual(len(parts), 3)
+                species = import_module(owner.__package__)
+                self.assertIs(species.MATERIALS, owner.MATERIALS)
+            for name, recipe in owner.MATERIALS.items():
                 with self.subTest(material=name, owner=module):
                     self.assertNotIn(name, authors)
                     authors[name] = recipe
@@ -46,5 +51,5 @@ class PlantMaterialsTest(unittest.TestCase):
                         self.assertEqual(recipe.detail, name)
                     if recipe.blend_to is not None:
                         self.assertEqual(palette.GROUND_BLENDS[name], recipe.blend_to)
-                        self.assertIn(recipe.blend_to, species.MATERIALS)
+                        self.assertIn(recipe.blend_to, owner.MATERIALS)
         self.assertEqual(authors, PLANT_MATERIALS)

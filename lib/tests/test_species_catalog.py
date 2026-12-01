@@ -261,17 +261,23 @@ class SpeciesCatalogTests(unittest.TestCase):
                 and node.value.startswith("outshine:taxon:")
                 and node.value.rsplit(":", 1)[-1].isdigit()
             }
-            private = module.name.startswith("_")
-            if not taxon_ids and (private or not module.is_relative_to(plants)):
-                continue
+            if not taxon_ids:
+                if not module.is_relative_to(plants):
+                    continue
+                parts = module.relative_to(plants).parts
+                single_file = len(parts) == 2 and not module.name.startswith("_")
+                species_package = len(parts) == 3 and module.name == "__init__.py"
+                if not (single_file or species_package):
+                    continue
             with self.subTest(recipe=module.relative_to(vegetation)):
                 self.assertTrue(taxon_ids, "recipe needs a taxon ID")
                 for taxon_id in sorted(taxon_ids):
                     self.assertIn(taxon_id, accepted)
                     genus, epithet = accepted[taxon_id].split()[:2]
-                    species = epithet.lower().replace("-", "_")
-                    self.assertEqual(module, plants / genus.lower() / f"{species}.py")
-                    self.assertTrue((module.parent / "__init__.py").is_file())
+                    genus_dir = plants / genus.lower()
+                    species = genus_dir / epithet.lower().replace("-", "_")
+                    self.assertIn(module, (species.with_suffix(".py"), species / "__init__.py"))
+                    self.assertTrue((genus_dir / "__init__.py").is_file())
 
 
 if __name__ == "__main__":

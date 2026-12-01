@@ -1,7 +1,19 @@
-"""Weathered basal plates and thin upper flakes of Scots pine bark."""
+"""Scots pine foliage and bark from weathered basal plates to thin upper flakes."""
 
 import numpy as np
 from scipy.ndimage import map_coordinates
+
+from outshine.materials.plant import PlantMaterial
+
+SPECIES = "Scots pine"
+BARK = f"{SPECIES} bark"
+UPPER_BARK = f"{SPECIES} upper bark"
+
+
+def bark_transition(vertices, length, *, base_z=0.0, scale=1.0):
+    fraction = (np.asarray(vertices)[:, 2] - base_z) / (length * scale)
+    onset = 0.20 if length < 9.0 else 0.32
+    return np.clip((fraction - onset) / 0.36, 0, 1).astype("f4")
 
 
 def lower_bark(noise, fine, grain, patches):
@@ -41,3 +53,18 @@ def upper_bark(noise, fine, grain, patches):
     roughness = 0.81 + 0.041 * rim + 0.028 * exposed + 0.021 * grain
     height = 0.0016 * lift - 0.0019 * rim + 0.00038 * thin_fibre + 0.00021 * fine
     return tint, roughness, height, 0.49 + 0.19 * exposed
+
+
+MATERIALS = {
+    BARK: PlantMaterial(
+        (0.128, 0.095, 0.076), 0.90,
+        detail=BARK, detail_scale=(1.22, 11.7, 0.046),
+        bake_detail=lower_bark, detail_seed=42071, blend_to=UPPER_BARK,
+    ),
+    UPPER_BARK: PlantMaterial(
+        (0.207, 0.105, 0.058), 0.84,
+        detail=UPPER_BARK, detail_scale=(0.57, 7.6, 0.011),
+        bake_detail=upper_bark, detail_seed=17437,
+    ),
+    "Scots pine foliage": PlantMaterial((0.06, 0.126, 0.073), 0.64, transmission=0.16),
+}

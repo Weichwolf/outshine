@@ -5,6 +5,8 @@ from functools import cache
 from outshine.vegetation import AxisLevel
 from outshine.vegetation.plants._stem_crown import stem_crown
 
+from ._materials import BARK, SHOOTS
+
 TAXON_ID = "outshine:taxon:wcvp:2428979"
 
 
@@ -57,7 +59,7 @@ def geometry(form, detailed):
     return stem_crown(
         17471 + 197 * form,
         (root, branches, sprays, tips),
-        "retama bark",
-        "retama shoots",
+        BARK,
+        SHOOTS,
         detailed,
     )

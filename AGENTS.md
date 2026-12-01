@@ -30,8 +30,9 @@ physical contacts. Source evidence takes precedence over regional or period
 recipes and global defaults. [Construction classification](doc/references/procedural/outshine-generation.md#construction-classification)
 
 Species recipes live at
-`lib/outshine/vegetation/plants/<genus>/<specific_epithet>.py`. Package and
-module names follow the lowercase accepted name in the versioned WCVP catalog.
+`lib/outshine/vegetation/plants/<genus>/<specific_epithet>.py` or in a package
+at the same import path. Package and module names follow the lowercase
+accepted name in the versioned WCVP catalog.
 Marine algae use the accepted WoRMS name. Convert hyphens in epithets to
 underscores. Subspecies and varieties belong in the species module and retain
 their own taxon ID. Synonyms live in the catalog. Habitat rules and generic
@@ -40,8 +41,9 @@ from its species module. `lib/tests/test_species_catalog.py` checks recipe paths
 and taxon IDs.
 
 I keep species-specific appearance in the species module's `MATERIALS` records.
-Long detail recipes may live in a private module alongside the species. A
-genuinely shared genus recipe may live in a private module in that genus.
+For species with separate material logic I use a species package and put
+the records and detail recipes in its `materials.py`. A genuinely shared
+genus recipe may live in a private module in that genus.
 Register records in `vegetation/plant_materials.py` and keep surface IDs
 stable. The shared `materials/` package owns the common description, detail
 generation and rendering inputs. Generic litter, moss cover and substrate
