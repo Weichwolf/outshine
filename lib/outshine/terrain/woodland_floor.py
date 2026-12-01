@@ -18,7 +18,7 @@ GRID_STEP_M = 0.43
 FOOTPRINT_CLOSE_M = 0.002
 
 
-def woodland_floor_relief(mesh, source, eye_xy, seed):
+def woodland_floor_relief(mesh, source, eye_xy, seed, *, reserve=None):
     """Refine existing support and keep its perimeter and route contacts fixed."""
     original, faces = np.asarray(mesh[0], dtype=float), np.asarray(mesh[1], dtype=int)
     if not len(faces):
@@ -36,6 +36,8 @@ def woodland_floor_relief(mesh, source, eye_xy, seed):
     footprint = (
         mesh_footprint(support).buffer(FOOTPRINT_CLOSE_M).buffer(-FOOTPRINT_CLOSE_M)
     )
+    if reserve is not None:
+        footprint = footprint.difference(mesh_footprint(reserve))
     boundary = footprint.boundary
     area = footprint.buffer(-CLEARANCE_M, quad_segs=4).intersection(
         shapely.box(*lo, *hi)
