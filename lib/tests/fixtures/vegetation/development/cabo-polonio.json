@@ -17,15 +17,11 @@
     },
     {
       "id": "CaboPolonio-DuneCoast",
-      "latitude": -34.353782,
-      "longitude": -53.784599,
-      "heading_deg": 17,
-      "pitch_deg": -5,
-      "support": "ground",
-      "offset_east_north_m": [
-        210,
-        210
-      ]
+      "latitude": -34.3474717,
+      "longitude": -53.7807947,
+      "heading_deg": 20,
+      "pitch_deg": -6,
+      "support": "ground"
     }
   ]
 }

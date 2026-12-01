@@ -4397,7 +4397,7 @@
         "Check that the broader shore remains legible without a continuous band of woody growth."
       ],
       "evidence_gaps": [
-        "The photo altitude, orientation and exact boulder locations are unknown. The virtual cameras use walkable ground.",
+        "The photo altitude, orientation and exact boulder locations are unknown. The virtual cameras use walkable ground. The coastal view is a separate stance about 783 m from the photo geotag.",
         "The scene is an exposed dune control. The geotag has no nearby mapped pedestrian route and the reference does not constrain submerged terrain.",
         "Mobile sand and the interdune water state may differ between the photo date and the pinned map. The scenario uses an estimated daylight time."
       ]
@@ -4453,7 +4453,7 @@
         "Check the sandstone escarpment silhouette and ensure the dune crest retains exposed sand."
       ],
       "evidence_gaps": [
-        "The 2015 geotag is used for the ridge. The trail station is 52 m away on the fitted path. Both bearings are inferred.",
+        "The 2015 geotag is used for the ridge; the virtual bearing faces the mapped sandstone skyline. The trail station is 52 m away on the fitted path. Both photo bearings are unresolved.",
         "The identified vereda community supports placement at habitat scale. Fine wetland boundaries and the stream level remain unresolved.",
         "The 2023 panorama has a different viewing position and light and is used for material detail."
       ],
