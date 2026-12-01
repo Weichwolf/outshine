@@ -4,7 +4,8 @@ from unittest import TestCase
 import numpy as np
 import shapely
 from outshine.places.sources import covering_tiles
-from outshine.rendering.water_transmission import capture_meshes, submerged_light
+from outshine.rendering.refracted_bed import bed_appearance
+from outshine.rendering.water_transmission import capture_meshes
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.optics import BED_MATERIAL, DEFAULT_OPTICS
 from outshine.water.rock_bed import ROCK_BED_MATERIAL, RockyHabitat, rock_beds
@@ -101,14 +102,6 @@ class RockyBedTest(TestCase):
         self.assertIs(vertices, field.vertices)
         self.assertIs(faces, field.faces)
         self.assertIs(blend, field.periphyton)
-        diffuse, beam, scatter = submerged_light(
-            name,
-            np.ones(2),
-            np.ones(2),
-            0.8,
-            (1.0, 1.0, 1.0),
-            DEFAULT_OPTICS,
-            blend=np.array([0.0, 1.0]),
-        )
-        colour = diffuse + beam + scatter
-        self.assertTrue((colour[1] < colour[0]).all())
+        appearance = bed_appearance(name, 0, True)
+        self.assertEqual(appearance.base.recipe, "granodiorite")
+        self.assertEqual(appearance.cover.recipe, "periphyton")

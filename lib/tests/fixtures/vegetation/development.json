@@ -2449,6 +2449,7 @@
       "views": [
         "HeronReef-Above",
         "HeronReef-Below",
+        "HeronReef-Above-Step",
         "HeronReef-Below-Step"
       ],
       "reference_photos": [
