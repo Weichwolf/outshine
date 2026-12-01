@@ -5,6 +5,7 @@ import shapely
 
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.ground_surface import TRAIL_LITTER_REACH_M, margin_weights
+from outshine.terrain.natural_relief import FOREST_RELIEF, natural_surface_relief
 from outshine.terrain.surface_relief import refine_surface_relief
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.plant_sites import patch_density
@@ -21,12 +22,12 @@ CLEARANCE_M = 0.22
 GRID_STEP_M = 0.43
 
 
-def woodland_relief_prior(atlas, source, eye_xy):
+def woodland_relief_prior(atlas, source, eye_xy, *, reach_m=RELIEF_REACH_M):
     """Use a regional prior with canopy evidence in tropical and montane mosaics."""
     origin = np.array([source.lon, source.lat])
     extent = (
         origin
-        + (eye_xy + np.array([-RELIEF_REACH_M, RELIEF_REACH_M])[:, None])
+        + (eye_xy + np.array([-reach_m, reach_m])[:, None])
         / source.metres
     )
     first, last = np.floor(extent * CELLS_PER_DEGREE).astype(int) + [[-1], [2]]
@@ -64,10 +65,23 @@ def trail_litter_weights(edge, vertices, source, seed):
 
 
 def woodland_floor_relief(
-    mesh, source, eye_xy, seed, *, reserve=None, prior=None, exclusion=None
+    mesh, source, eye_xy, seed, *, reserve=None, prior=None, exclusion=None,
+    focal=None, altitude_m=0.0,
 ):
+    def organic(points, boundary, sample):
+        return organic_relief(points, source, eye_xy, boundary, sample, seed)
+
+    if focal is not None:
+        return natural_surface_relief(
+            mesh, source, eye_xy, focal, altitude_m, seed, FOREST_RELIEF,
+            reserve=reserve,
+            exclusion=exclusion,
+            prior=prior,
+            organic=organic,
+        )
+
     def displacement(points, boundary, sample):
-        relief = organic_relief(points, source, eye_xy, boundary, sample, seed)
+        relief = organic(points, boundary, sample)
         if prior is not None:
             relief *= prior.sample(points[:, :2])
         return relief

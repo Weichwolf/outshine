@@ -172,6 +172,7 @@ the prepared view for an automatic sky capture and the image.
 | Fit the built site | `architecture.building_sites.fit_building_sites()` publishes envelopes, stamped foundations, shared passage openings and station contacts. `architecture.transport.water_crossing_sites` publishes fitted crossings, bridgeheads, fords and bank patches. |
 | Fit surfaces | `world.ground_contacts.fit_ground_contacts()` coordinates the bounded fits of terrain, water and transport. Its result owns the fitted architecture and support records. |
 | Assemble local geometry | `world.mesh.assemble()` emits the fitted products into `LocalGeometry`, which carries separate geometry, architecture and support. |
+| Refine terrestrial support | `terrain.natural_relief` samples the world-anchored beach and woodland height fields on the fitted geometry. Both rock and vegetation placement sample the resulting local surfaces. |
 | Prepare the view | `world.view` resolves the camera against finished support. `weather.view` publishes weather optics. `water.scene_detail` resolves the aquatic geometry and materials used by the view. |
 | Present | Both renderers receive the geographic frame and the same material-resolved surface draws. They select GPU resources, lighting passes and PNG output. |
 

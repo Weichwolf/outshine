@@ -3512,6 +3512,15 @@
             "longitude": -1.383625,
             "magnetic_heading_deg": 322.1902
           }
+        },
+        {
+          "date": "2019-05-30",
+          "url": "https://commons.wikimedia.org/wiki/File:Kakum_Forest.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/84/Kakum_Forest.jpg",
+          "sha256": "dd624de76004a7b2002c36d88378dc2bff89159affc9b50bdb74a2247fda21ad",
+          "author": "ArabaDankwa",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare natural soil, small hollows and litter at the margins of the stone access steps. The photograph has no matched coordinates or camera pose."
         }
       ],
       "habitat_references": [
@@ -3522,10 +3531,12 @@
       ],
       "checks": [
         "Compare trunk girth variation, bark relief, visible lianas and the depth of foliage on the steep slope.",
-        "Follow the fitted ground-level trail and compare the compacted tread, litter, roots and the cover at its edge."
+        "Follow the fitted ground-level trail and compare the compacted tread, litter, roots and the cover at its edge.",
+        "Compare the woodland-floor relief beside the fitted trail in a matched renderer pair and check overlapping ground heights as the camera moves."
       ],
       "evidence_gaps": [
         "The ground photograph has an unknown pose. The mapped ground trail is distinct from the photographed suspension route.",
+        "The stone-step photograph gives a qualitative comparison for natural soil relief beside the access route. Its position along the approach is unknown.",
         "The date of each capture follows its photographic reference. Clear daylight is a comparison setting. The plot inventory gives park-scale composition and height classes."
       ]
     },
@@ -3968,6 +3979,7 @@
       "checks": [
         "Compare exposed granite masses and their irregular gaps with the sand and coastal woody cover in the shore photographs.",
         "Compare the pale dry sand, darker water-contact band and irregular landward material transition in the two aerials and the walk-level path view.",
+        "Compare the beach relief at walking height and from the aerial station. Keep the fitted footpath and water contact in the shared geometry check.",
         "Compare the cap and shallow bay contours against the 2017 north aerial. Inspect the shared bank and bed near the traced segment in the paired water-relative north views.",
         "Compare the photo-constrained palm and low coastal scrub bands against the three aerial photographs. Preserve sand openings, exposed block tops and the solved path.",
         "Check coastal block groups and intervening sand from the aerial stations against the 2017 reference photographs pinned in coastal-boulders.json.",

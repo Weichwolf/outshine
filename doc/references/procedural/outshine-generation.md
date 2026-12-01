@@ -101,9 +101,10 @@ Linux owns natural terrain and bed refinement in Python under
 package publishes engineered supports, wetted contacts and reservations.
 The world composer passes the refined surface to rock placement, material
 assignment and vegetation. Substrate evidence informs the shape from the
-start, and coarse canopy information informs the smaller plants. The
-300-site reference acceptance includes 60 independent holdouts. La Digue
-and the steep Kakum Forest Trail are initial development cases.
+start, and coarse canopy information informs the smaller plants. All 300
+sites receive an individual acceptance verdict. The corpus includes 240
+development sites and 60 independent holdouts. La Digue and the steep Kakum
+Forest Trail are initial development cases.
 
 Where a registered photograph resolves a natural waterline more closely
 than the mapped contour, fit the traced segment into the same coastal
@@ -321,6 +322,15 @@ projected error between the mesh and the refined surface. Evaluate 0.75 pixels
 as an initial threshold. Share edge samples across adjacent patches and test
 the transition in walking and vehicle motion. Carry the evidence and cost
 measurements into the [native terrain package](https://github.com/Weichwolf/outshine/issues/1957).
+
+The Python sand and woodland relief recipes use bounded height fields and
+aligned nested grids. Slope changes the contribution of shallow runoff
+depressions. Select the denser grids from the estimated projected error of
+each level. Snap each denser window to its coarser grid and triangulate the
+combined edges on the fitted surface. Measure the actual projected error
+against the height function and retain the fitted route and water geometry
+as controls. Use `natural_terrain_relief=false` in the Python capture
+configuration for a matched comparison with the earlier surface path.
 
 Give natural surfaces structure at every scale visible in reference views.
 Continuous terrain provides landform and drainage relief. Rock shelves,

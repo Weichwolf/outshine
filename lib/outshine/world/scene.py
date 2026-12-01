@@ -100,6 +100,11 @@ from outshine.terrain.native_tracks import (
     NATIVE_SOIL_ROADS,
     refine_steppe_draw,
 )
+from outshine.terrain.natural_relief import (
+    BEACH_RELIEF,
+    FOREST_RELIEF,
+    natural_surface_relief,
+)
 from outshine.terrain.open_trails import (
     DUNE_TRAIL_SHOULDERS,
     DUNE_TRAIL_SURFACES,
@@ -625,14 +630,23 @@ class SceneView:
         if self.sand_area is not None and self.sand is not None and self.sand.erosion:
             self.refine_sand_scarp(domain)
         self.refine_peninsula_sandstone(atlas, np.asarray(xy))
-        self.stone_treads = trail_treads(
-            self.local, np.asarray(xy), self.rocky_trails, self.canopy_seed,
-        )
+        altitude_m = None
+        if config.get("natural_terrain_relief", True):
+            support_z = (
+                anchor.water[0]
+                if anchor.water is not None
+                else self.source.height(np.asarray([xy]))[0]
+            )
+            altitude_m = max(0.0, anchor.provisional_height - support_z)
+            self.refine_beach_terrain(np.asarray(xy), altitude_m)
         has_verge_rock = any(
             trail.verge_rock == VOLCANIC_VERGE for trail in self.rocky_trails
         )
         if not has_verge_rock:
-            self.refine_woodland_floor(atlas, np.asarray(xy))
+            self.refine_woodland_floor(atlas, np.asarray(xy), altitude_m=altitude_m)
+        self.stone_treads = trail_treads(
+            self.local, np.asarray(xy), self.rocky_trails, self.canopy_seed,
+        )
         replaced = {
             network.outline
             for network in self.local.architecture.bridge_networks
@@ -958,7 +972,36 @@ class SceneView:
             self.canopy_seed, reserve=reserve,
         )
 
-    def refine_woodland_floor(self, atlas, centre, *, exclusion=None):
+    def refine_beach_terrain(self, centre, altitude_m):
+        if self.sand_area is None or (self.sand and self.sand.erosion):
+            return
+        shore = self.local.support.shore
+        coastal = shapely.union_all(
+            [
+                contact
+                for body, contact in zip(shore.bodies, shore.contacts, strict=True)
+                if body.water_class == "ocean"
+            ]
+        )
+        habitat = self.sand_area.intersection(coastal.buffer(24, quad_segs=2))
+        reach = BEACH_RELIEF.reach_m
+        if not habitat.intersects(shapely.box(*(centre - reach), *(centre + reach))):
+            return
+        reserve = planting_surface(
+            self.local, centre, (*ROUTE_MATERIALS, "water", "foundation"),
+            reach=reach,
+        )
+        for material in ("ground", "sand"):
+            if material in self.local:
+                self.local.geometry[material] = natural_surface_relief(
+                    self.local[material], self.source, centre, self.focal,
+                    altitude_m, self.canopy_seed, BEACH_RELIEF,
+                    reserve=reserve,
+                    exclusion=shore.protection.footprint,
+                    habitat=habitat,
+                )
+
+    def refine_woodland_floor(self, atlas, centre, *, exclusion=None, altitude_m=None):
         if (
             atlas is None
             or self.birch_atlas is not None
@@ -966,11 +1009,13 @@ class SceneView:
             or "forest floor" not in self.local
         ):
             return
-        prior = woodland_relief_prior(atlas, self.source, centre)
+        reach = FOREST_RELIEF.reach_m if altitude_m is not None else RELIEF_REACH_M
+        prior = woodland_relief_prior(atlas, self.source, centre, reach_m=reach)
         if prior is None:
             return
         reserve = planting_surface(
-            self.local, centre, (*ROUTE_MATERIALS, "water"), reach=RELIEF_REACH_M
+            self.local, centre, (*ROUTE_MATERIALS, "water", "foundation"),
+            reach=reach,
         )
         self.local.geometry["forest floor"] = woodland_floor_relief(
             self.local["forest floor"],
@@ -980,6 +1025,8 @@ class SceneView:
             reserve=reserve,
             prior=prior,
             exclusion=exclusion,
+            focal=self.focal if altitude_m is not None else None,
+            altitude_m=altitude_m if altitude_m is not None else 0.0,
         )
 
     @property
