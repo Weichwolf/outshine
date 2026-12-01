@@ -93,7 +93,6 @@ from outshine.rendering.snow import (
     snow_radiance,
     visible_snow,
 )
-from outshine.rendering.solar import solar_disk_transport
 from outshine.rendering.stars import visible_stars
 from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
@@ -163,6 +162,7 @@ from outshine.water.waves import (
 )
 from outshine.weather.air_profile import EARTH_RADIUS_KM
 from outshine.weather.cloud_profile import SUN_MAP_RADIUS_KM, SUN_MAP_SIZE, cloud_noise
+from outshine.weather.solar import solar_disk_transport
 
 HERE = Path(__file__).with_name("shaders")
 ROOT = Path(__file__).resolve().parents[3]

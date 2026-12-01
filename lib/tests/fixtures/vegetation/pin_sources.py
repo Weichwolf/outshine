@@ -13,7 +13,7 @@ from .catalog import SOURCE_CACHE
 def collect_pins(config, places):
     pins = {}
     for place in places:
-        for receipt in prepare_view(place, config).source_receipts:
+        for receipt in prepare_view(place, config).source_coverage.receipts:
             url = receipt["url"]
             digest = None if receipt.get("missing") else receipt["sha256"]
             if pins.setdefault(url, digest) != digest:

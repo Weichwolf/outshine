@@ -16,6 +16,7 @@ from outshine.architecture.transport.bridge_approach import (
 from outshine.architecture.transport.bridges import plan_water_crossings
 from outshine.architecture.transport.viaducts import local_viaducts
 from outshine.geometry.geodesy import LocalMetricFrame
+from outshine.sources.coverage import check_source_pins
 from outshine.terrain.horizon import terrain_horizon
 from outshine.terrain.lattice import terrain_grid
 from outshine.terrain.open_trails import observed_trail_finishes
@@ -42,6 +43,7 @@ LOCAL_RADIUS_M = 250
 @dataclass(frozen=True, slots=True, eq=False)
 class PreparedRegion:
     source: LocalScene
+    snapshot: str
     frame: LocalMetricFrame
     domain: shapely.Geometry
     viaducts: Sequence
@@ -249,11 +251,7 @@ def prepare_region(place, config, fov, focal):
         *region,
         *skyline,
     )
-    if pins is not None:
-        for row in (*source.receipts, *base_receipts):
-            url = row["url"]
-            if url not in pins or pins[url] != row.get("sha256"):
-                raise ValueError(f"Unpinned or changed reference source: {url}")
+    check_source_pins((*source.receipts, *base_receipts), pins)
     approaches = local_bridge_approaches(source, spans, transport_domain, region)
     transport = regional_transport(
         source,
@@ -302,6 +300,7 @@ def prepare_region(place, config, fov, focal):
     transport.build_bridges(source, water_plan)
     return PreparedRegion(
         source=source,
+        snapshot=config["source_snapshot"],
         frame=LocalMetricFrame(source.lat, source.lon, source.datum, tuple(source.metres)),
         domain=domain,
         viaducts=viaducts,

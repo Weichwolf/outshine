@@ -19,7 +19,6 @@ from outshine.rendering.sky_environment import (
     scene_sky_radiance,
     sky_brightness_radiance,
 )
-from outshine.rendering.solar import solar_disk_transport
 from outshine.weather.air_profile import (
     AEROSOL_HEIGHT_KM,
     aerosol_extinction,
@@ -32,6 +31,7 @@ from outshine.weather.cloud_profile import (
     CloudProfile,
     cloud_profile,
 )
+from outshine.weather.solar import solar_disk_transport
 
 
 class SkyEnvironmentTest(unittest.TestCase):

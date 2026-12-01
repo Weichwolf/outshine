@@ -55,7 +55,7 @@ class SpotlightsTest(unittest.TestCase):
             light = Spotlight(0, 0, 4, 0, -90, 90, 300, 25)
             source = SimpleNamespace(datum=0, metric=lambda lon, lat: [(8 * lon, lat)])
             world = SimpleNamespace(
-                spotlights=(light, replace(light, longitude=1)), source=source
+                spotlights=(light, replace(light, longitude=1)), frame=source
             )
             ctx.enable(moderngl.DEPTH_TEST)
             data, atlas = glsl.render_spotlight_shadows(ctx, program, (blocker,), world)

@@ -47,3 +47,10 @@ def vertical_faces(meshes, name, edges, heights):
         walls = np.concatenate((edges, other), axis=1).reshape(-1, 3)
         faces = np.arange(len(edges))[:, None] * 4 + [0, 2, 1, 1, 2, 3]
         meshes.add(name, walls, faces.reshape(-1, 3)[open_ends.ravel()])
+
+
+def index_triangles(vertices, triangles):
+    """Deduplicate vertices within this triangle batch."""
+    points = np.asarray(vertices)[triangles].reshape(-1, 3)
+    visible, indices = np.unique(points, axis=0, return_inverse=True)
+    return visible, indices.reshape(triangles.shape)

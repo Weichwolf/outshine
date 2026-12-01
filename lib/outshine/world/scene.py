@@ -10,6 +10,7 @@ import numpy as np
 import shapely
 
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.geometry.mesh_buffers import index_triangles
 from outshine.materials.aeolian_sand import (
     COASTAL_IRONSAND,
     ECOREGION_SAND,
@@ -33,8 +34,9 @@ from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.palette import SECONDARY_GROUND_BLENDS
 from outshine.materials.pavement_rain import PAVEMENT_DRY, rain_surfaces
 from outshine.materials.posidonia_matte import MATTE_BED
-from outshine.rendering.solar import solar_disk_transport
+from outshine.materials.soil_palette import soil_palette
 from outshine.rendering.spotlights import Spotlight
+from outshine.sources.coverage import SourceCoverage
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.evaporite import (
     EVAPORITE_BLENDS,
@@ -241,16 +243,11 @@ from outshine.vegetation.mountain_birch import (
 )
 from outshine.vegetation.nz_ferns import kiokio_batches
 from outshine.vegetation.open_cover import (
-    ACACIA_COMMIPHORA_BUSHLANDS,
-    MOJAVE_DESERT,
-    SONORAN_DESERT,
     RegionalOpenCover,
     cerrado_turf,
-    dry_savanna_season,
     planting_surface,
     steppe_turf,
 )
-from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.polylepis import reticulata
@@ -267,7 +264,7 @@ from outshine.vegetation.redwood import (
 )
 from outshine.vegetation.regional_canopy import crown_reach
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
-from outshine.vegetation.sonoran import SONORAN_PATH, SONORAN_SOIL, sonoran_woody
+from outshine.vegetation.sonoran import SONORAN_PATH, sonoran_woody
 from outshine.vegetation.understory import redwood_ferns, woodland_cover
 from outshine.vegetation.wadi_shrubs import wadi_shrubs
 from outshine.vegetation.wax_palm_pasture import (
@@ -309,6 +306,7 @@ from outshine.water.water_bed import (
 )
 from outshine.water.waves import water_waves
 from outshine.weather.geomagnetic import GeomagneticActivity
+from outshine.weather.solar import solar_disk_transport
 from outshine.weather.view import view_weather
 from outshine.world.celestial import celestial_bodies
 from outshine.world.dry_pan import mapped_dry_pan
@@ -337,75 +335,6 @@ from outshine.world.view import (
     submerged_view,
     support_height,
 )
-
-SAVANNA_SURFACES = {
-    "ground": "dry savanna soil",
-    "grass": "dry savanna soil",
-    "unpaved road": "savanna unpaved road",
-}
-PATAGONIAN_SURFACES = {
-    "ground": "patagonian gravel soil",
-    "grass": "patagonian gravel soil",
-    "unpaved path": "patagonian footpath",
-    "unpaved road": "patagonian unpaved road",
-}
-MOJAVE_SURFACES = {
-    "ground": "mojave gravelly sand",
-    "grass": "mojave gravelly sand",
-    "unpaved path": "mojave footpath",
-    "unpaved road": "mojave unpaved road",
-}
-SONORAN_SURFACES = {
-    "ground": SONORAN_SOIL,
-    "grass": SONORAN_SOIL,
-    "scrub": SONORAN_SOIL,
-    "unpaved path": SONORAN_PATH,
-}
-
-
-def soil_surfaces(sample, time):
-    if sample is None:
-        return {}
-    soil = sample.soil
-    if soil is None or soil.sand_g_kg is None:
-        return {}
-    if (
-        sample.ecoregion_id == ACACIA_COMMIPHORA_BUSHLANDS
-        and dry_savanna_season(time)
-        and soil.clay_g_kg is not None
-        and 450 <= soil.sand_g_kg <= 650
-        and 200 <= soil.clay_g_kg <= 380
-    ):
-        return SAVANNA_SURFACES
-    if (
-        sample.potential_community in PATAGONIAN_COMMUNITIES
-        and soil.coarse_fragments_pct is not None
-        and 450 <= soil.sand_g_kg <= 750
-        and soil.coarse_fragments_pct >= 5
-    ):
-        return PATAGONIAN_SURFACES
-    if (
-        sample.ecoregion_id == MOJAVE_DESERT
-        and soil.sand_g_kg >= 490
-        and soil.coarse_fragments_pct is not None
-        and soil.coarse_fragments_pct >= 5
-    ):
-        return MOJAVE_SURFACES
-    if (
-        sample.ecoregion_id == SONORAN_DESERT
-        and 400 <= soil.sand_g_kg <= 800
-        and soil.coarse_fragments_pct is not None
-        and soil.coarse_fragments_pct >= 5
-    ):
-        return SONORAN_SURFACES
-    return {}
-
-
-def track_draw_mesh(vertices, triangles):
-    """Keep shared vertices within the draw batch and leave route support intact."""
-    points = np.asarray(vertices)[triangles].reshape(-1, 3)
-    visible, indices = np.unique(points, axis=0, return_inverse=True)
-    return visible, indices.reshape(triangles.shape)
 
 
 class SurfaceDraw(NamedTuple):
@@ -452,7 +381,6 @@ class SceneView:
         self.faces = region.faces
         self.skyline = region.skyline
         self.terrain_cover_sources = region.terrain_cover_sources
-        self._base_receipts = region.base_receipts
         self.transport = region.transport
         self.gravel_trails = region.gravel_trails
         self.rocky_trails = region.rocky_trails
@@ -499,7 +427,8 @@ class SceneView:
             and OLD_GROWTH_REDWOOD in atlas.observation_indices
             else None
         )
-        self.soil_surfaces = soil_surfaces(sample, utc)
+        palette = soil_palette(sample, utc)
+        self.soil_surfaces = palette.surfaces
         self.cedar_glade_atlas = (
             atlas if mapped_cedar_glades(atlas, self.source) else None
         )
@@ -630,8 +559,7 @@ class SceneView:
             water_plan=self.water_plan,
             facade_view=FacadeView(xy, self.focal, anchor.provisional_height),
             blend_mineral_trails=(
-                self.soil_surfaces is MOJAVE_SURFACES
-                or self.soil_surfaces is SONORAN_SURFACES
+                palette.mineral_trails
                 or self.evaporite_atlas is not None
                 or volcanic_trails
             ),
@@ -1492,7 +1420,7 @@ class SceneView:
         edge = self.local.support.trail_litter_edges
         batches = gravel_trail_draws(vertices, faces, self.gravel_trails)
         for name, points, triangles in batches:
-            points, triangles = track_draw_mesh(points, triangles)
+            points, triangles = index_triangles(points, triangles)
             litter = (
                 trail_litter_weights(edge, points, self.source, self.canopy_seed)
                 if edge is not None
@@ -1600,7 +1528,7 @@ class SceneView:
             centres = points[triangles, :2].mean(axis=1)
             loose = shapely.intersects_xy(tracks.footprint, *centres.T)
             if loose.any():
-                visible, indices = track_draw_mesh(points, triangles[loose])
+                visible, indices = index_triangles(points, triangles[loose])
                 visible, indices = tracks.refine_sand_draw(visible, indices, self.eye)
                 relief, wear = tracks.sand_surface(
                     visible, self.source, self.canopy_seed
@@ -1619,7 +1547,7 @@ class SceneView:
             worn = shapely.intersects_xy(native, *centres.T)
             if worn.any():
                 if tread in NATIVE_SOIL_ROADS:
-                    visible, indices = track_draw_mesh(vertices, triangles[worn])
+                    visible, indices = index_triangles(vertices, triangles[worn])
                     if tread == NATIVE_ROAD:
                         visible, indices = refine_steppe_draw(
                             visible, indices, self.eye
@@ -1768,13 +1696,15 @@ class SceneView:
         return self.mineral_shore.appearance(self.source, self.eye, self.canopy_seed)
 
     @property
-    def source_receipts(self):
-        """Report the terrain and vector inputs used by the reference scene."""
-        return (
-            *self.source.receipts,
-            *self._base_receipts,
-            *self.transport.receipts,
-            *self.terrain_cover.receipts,
+    def source_coverage(self):
+        return SourceCoverage.collect(
+            self.region.snapshot,
+            (
+                *self.source.receipts,
+                *self.region.base_receipts,
+                *self.transport.receipts,
+                *self.terrain_cover.receipts,
+            ),
         )
 
     @cached_property
