@@ -10,7 +10,10 @@ WAY_ATTRIBUTES = frozenset(
         "lanes",
         "material",
         "motor_vehicle",
+        "motorcar",
+        "motorcycle",
         "oneway",
+        "width",
     )
 )
 

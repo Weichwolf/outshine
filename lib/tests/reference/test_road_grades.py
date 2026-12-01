@@ -4,10 +4,14 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.terrain.ground_surface import ROAD_WIDTH
+from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
 from outshine.terrain.lattice import boundary_stations, lattice, terrain_height
 from outshine.transport.heights import _face_gradients
-from outshine.transport.road_grades import _reserved_cells, fit_road_grades
+from outshine.transport.road_grades import (
+    _reserved_cells,
+    carriageway_width,
+    fit_road_grades,
+)
 from outshine.world.mesh import assemble, terrain_grid
 from outshine.world.road_terrain import (
     RoadTerrain,
@@ -19,6 +23,20 @@ from outshine.world.scene import support_height
 
 
 class RoadGradeTest(unittest.TestCase):
+    def test_mapped_width_and_lane_roles_are_shared_by_ground_and_bridge(self):
+        road = {"class": "minor", "oneway": 1}
+        motorcycle = road | {"lanes": "2", "motorcar": "no", "motorcycle": "yes"}
+        for tags, width in (
+            (road | {"lanes": "1"}, 2.75),
+            (motorcycle, 2.5),
+            (motorcycle | {"width": "1 m"}, 1.0),
+            (motorcycle | {"width": "nan"}, 2.5),
+            (motorcycle | {"hgv": "yes"}, 5.5),
+            (road | {"lanes": "2", "motorcycle": "yes"}, 5.5),
+        ):
+            self.assertEqual(at_grade_width(tags), width)
+            self.assertEqual(carriageway_width(tags | {"brunnel": "bridge"}), width)
+
     def test_regional_seam_can_reconstruct_the_clipped_terrain_planes(self):
         vertices, _ = lattice(
             [-2.0, -0.2, 1.4, 2.4],

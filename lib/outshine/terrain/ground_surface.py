@@ -1,6 +1,7 @@
 """Partition terrain along vector shorelines, roads and paths."""
 
 from itertools import pairwise
+from math import isfinite
 
 import numpy as np
 import shapely
@@ -22,6 +23,7 @@ ROAD_WIDTH = {
     "path": 1.8,
 }
 MARKED_GROUND_LANE_WIDTH_M = {"motorway": 3.75, "trunk": 3.0}
+MOTORCYCLE_LANE_WIDTH_M = 1.25
 CARRIAGEWAY_MATERIALS = ("road", "unpaved road")
 ROUTE_MATERIALS = ("road", "sidewalk", "paving", "unpaved path", "unpaved road")
 SOIL_MATERIALS = ("ground", "forest floor", "grass", "meadow")
@@ -67,6 +69,34 @@ def mapped_lane_count(props):
     return int(value) if value.isdecimal() else 0
 
 
+def mapped_carriageway_width(props):
+    kind = route_class(props)
+    if kind == "path" or kind not in ROAD_WIDTH:
+        return None
+    mapped = props.get("width")
+    if mapped is not None:
+        try:
+            width = float(str(mapped).strip().removesuffix(" m"))
+        except ValueError:
+            pass
+        else:
+            if isfinite(width) and width > 0:
+                return width
+    count = mapped_lane_count(props)
+    if not count or kind not in {"primary", "secondary", "tertiary", "minor"}:
+        return None
+    if (
+        kind == "minor"
+        and props.get("motorcar") == "no"
+        and props.get("motorcycle") == "yes"
+        and not any(
+            props.get(mode) in {"yes", "designated"} for mode in ("bus", "hgv", "psv")
+        )
+    ):
+        return count * MOTORCYCLE_LANE_WIDTH_M
+    return count * ROAD_WIDTH[kind] / 2
+
+
 def marked_ground_carriageway_width(props):
     lane_width = MARKED_GROUND_LANE_WIDTH_M.get(route_class(props))
     if (
@@ -87,8 +117,10 @@ def at_grade_width(props):
         and (not structure or structure == "ford")
         and props.get("layer", 0) == 0
     ):
-        return marked_ground_carriageway_width(props) or ROAD_WIDTH.get(
-            route_class(props)
+        return (
+            mapped_carriageway_width(props)
+            or marked_ground_carriageway_width(props)
+            or ROAD_WIDTH.get(route_class(props))
         )
     return None
 

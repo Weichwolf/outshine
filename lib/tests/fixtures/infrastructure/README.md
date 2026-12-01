@@ -77,6 +77,15 @@ For the east-end check, center the 148 m window on the mapped rail tie at
 outline and the lower-route controls outside that window. Verify the same
 deck height from the corpus camera and at the tie before fitting the land
 approach. [OSM tie node](https://www.openstreetmap.org/node/75622718)
+The carried one-way roads use their mapped 1 m widths and canonical tile
+seams. On the east approach the single mapped residential lane uses 2.75 m
+and the two mapped motorcycle lanes share 2.50 m under the procedural
+1.25 m lane rule. The approach widths are inferred from the recorded lane
+counts and access tags.
+[South deck](https://www.openstreetmap.org/way/163049860/history/49)
+· [North deck](https://www.openstreetmap.org/way/452316545/history/40)
+· [South approach](https://www.openstreetmap.org/way/163049861/history/21)
+· [North approach](https://www.openstreetmap.org/way/1242148491/history/9)
 
 The pinned Arthur’s Pass pedestrian underpass uses the mapped approaches
 on either side of the rail formation. The west approach fits a 22.32 m ramp
