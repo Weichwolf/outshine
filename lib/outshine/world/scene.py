@@ -42,6 +42,11 @@ from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.rendering.solar import solar_disk_transport
 from outshine.rendering.spotlights import Spotlight
 from outshine.terrain.bank_cover import GRASS_BANK
+from outshine.terrain.coastal_granite import (
+    COASTAL_GRANITE,
+    coastal_granite,
+    tidal_weathering,
+)
 from outshine.terrain.evaporite import (
     EVAPORITE_BLENDS,
     EVAPORITE_PATH,
@@ -1039,12 +1044,16 @@ class ReferenceScene:
             self.canopy_seed,
             exclusion=self.bare_shore,
         )
+        self.coastal_rocks = coastal_granite(
+            atlas, self.source, self.local, np.asarray(xy), self.water_plan, self.canopy_seed
+        )
         exclusions = [
             footprint
             for footprint in (
                 self.bare_shore,
                 self.rocks.footprints if self.rocks is not None else None,
                 self.talus.field.footprints if self.talus is not None else None,
+                self.coastal_rocks.footprints if self.coastal_rocks is not None else None,
                 self.dry_pan.footprint if self.dry_pan is not None else None,
                 self.serra_outcrop,
             )
@@ -1653,6 +1662,8 @@ class ReferenceScene:
             yield self.basalt_blocks.material, *self.basalt_blocks.field.mesh
         if self.glacial_rocks is not None:
             yield from self.colonized_stone(GLACIAL_BLOCK, *self.glacial_rocks.mesh)
+        if self.coastal_rocks is not None:
+            yield COASTAL_GRANITE, *self.coastal_rocks.mesh
         if self.verge_stones is not None:
             yield VERGE_STONE, *self.verge_stones.mesh
         yield from control_surfaces(self.source, self.water_plan)
@@ -2803,6 +2814,8 @@ class ReferenceScene:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name == COASTAL_GRANITE:
+            return tidal_weathering(self.source, vertices, self.water_plan)
         if name == CHANNEL_BANK:
             return np.asarray(self.local.surface_blends[name], dtype="f4")
         if name == nitida.ROOT:

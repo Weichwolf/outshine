@@ -540,9 +540,15 @@ Code, surface assets and training datasets follow separate decisions.
 - **Granite and sand at Anse Source d’Argent**. The La Digue outcrops
   in the sea-level proxy survey and the dated shore photographs constrain
   the placement and shape of granite at the sand and vegetation edge.
+  Dronepicr's geotagged aerial photographs constrain the block groups,
+  fluting and the sand openings between them. Use the mapped coast to
+  register the photographs and the shore views to check the silhouettes.
   The photographs show the visible water colour at their capture times.
+  The camera fit and estimated block dimensions do not supply bathymetry.
   [Regional field synthesis](https://essd.copernicus.org/articles/13/1633/2021/index.html) ·
-  [University of Hamburg, La Digue](https://www.unesco.uni-hamburg.de/en/research-focus/seychelles/snapshot-seychelles-no-2.html)
+  [University of Hamburg, La Digue](https://www.unesco.uni-hamburg.de/en/research-focus/seychelles/snapshot-seychelles-no-2.html) ·
+  [Northern headland aerial](https://commons.wikimedia.org/wiki/File:Beach_Anse_Source_d%27Argent_aerial_La_Digue_Seychelles_%2839616965691%29.jpg) ·
+  [Sand pocket aerial](https://commons.wikimedia.org/wiki/File:Anse_Source_d%27Argent_beach_aerial_La_Digue%2C_Seychellen_%2839587432402%29.jpg)
 
 - **Serra-Sandstein in Gariwerd**. Die geologische Karte im Maßstab 1:50.000
   liefert den Gesteinstyp für die prozedurale Oberfläche. Vicmap kartiert den
