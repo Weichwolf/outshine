@@ -109,6 +109,37 @@ class WaterSurfaceTests(TestCase):
         self.assertLess(depth[1], depth[0])
         np.testing.assert_array_equal(depth[2:], prior[2:])
 
+    def test_sounding_shoreface_crosses_the_gap_to_the_waterline(self):
+        source = SimpleNamespace(lon=0, lat=0, datum=0, metres=np.array([1e5, 1e5]))
+        water = WaterBody(box(0, 0, 180, 120), 0, water_class="ocean", source_id="s")
+        record = {
+            "water_class": "ocean",
+            "source_id": "s",
+            "mean_sea_above_chart_datum_m": 0,
+            "edge_fade_m": 80,
+            "max_triangle_edge_m": 40,
+            "join_to_shore": True,
+            "soundings": [
+                [0.0008, 0.00036, 0.9], [0.001, 0.00036, 0.9],
+                [0.0008, 0.00052, 1.3], [0.001, 0.00052, 1.3],
+            ],
+        }
+        [body] = with_bed_soundings(source, (water,), (record,))
+        shore_distance = np.array([0.0, 6, 12, 24, 36, 44])
+        xy = np.column_stack((np.full(len(shore_distance), 90), shore_distance))
+        depth = natural_depth(source, body, xy, shore_distance, None, None, 0)
+        np.testing.assert_allclose(depth, 0.025 * shore_distance, atol=1e-6, rtol=0)
+        [(_, mesh)] = inferred_beds(source, (body,), box(60, 0, 120, 56))
+        np.testing.assert_allclose(
+            indexed_surface_elevations(mesh)(xy), body.heights(source, xy) - depth,
+            atol=1e-6, rtol=0,
+        )
+        [narrow] = with_bed_soundings(source, (water,), (record | {"edge_fade_m": 20},))
+        shore_distance = np.array([15.999, 16.0, 16.001])
+        xy = np.column_stack((np.full(len(shore_distance), 90), shore_distance))
+        depth = natural_depth(source, narrow, xy, shore_distance, None, None, 0)
+        np.testing.assert_allclose(depth, inferred_depth(narrow, shore_distance), atol=1e-6)
+
     def test_inventory_fills_only_unmapped_water_and_uses_the_shared_height_solver(self):
         source = SimpleNamespace(metric=lambda lon, lat: np.column_stack((lon, lat)) * 1000)
         survey = {

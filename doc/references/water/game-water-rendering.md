@@ -55,6 +55,19 @@ changes with depth and clarity. [Gege, 2012, §2](https://elib.dlr.de/75266/1/Ge
 
 ## Thin film on sandy coasts
 
+An intertidal survey can leave a gap between the fitted waterline and the
+first submerged soundings. Interpolate soundings on triangles whose edges
+fit the sampling scale and stay in the wet footprint. On a surveyed sand
+shoreface, continue the nearest supported depth `h_s` toward the waterline
+as `h_s * min(d / d_s, 1)`, where `d` and `d_s` are distances to the fitted
+shore at the query and support points. Fade out with the distance beyond
+the shoreward displacement and keep a bounded reach. This lets a shallow
+bar meet the shore over the scale of the observed contours. The shared
+depth informs the bed, attenuation and ripple damping. Missing surf-zone
+samples and a nominal datum alignment limit centimetre-scale accuracy.
+[Wilsons Prom Bathymetry 5 m](https://biod-gis.mapshare.vic.gov.au/arcgis/rest/services/CoastKit/Bathymetry/MapServer/15) ·
+[Australian Height Datum](https://www.ga.gov.au/scientific-topics/positioning-navigation/positioning-australia/geodesy/ahdgm/ahd)
+
 The reference accepts an optional swash profile along a fitted ocean
 contact. It samples the solved sand elevation above still water level.
 Let (H) be the runup amplitude, (R) the reach limit, (P(s,t)) the
