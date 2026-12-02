@@ -1,6 +1,6 @@
 """Infer drainage incision in documented clay badlands on fitted terrain."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from heapq import heapify, heappop, heappush
 
 import numpy as np
@@ -9,19 +9,31 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 from outshine.geometry.mesh_buffers import index_triangles
 from outshine.materials.detail_coordinates import METRES_PER_DEGREE, DetailFrame
+from outshine.sources.tiles import decode_vector
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.land_cover import CLAY_FOOTPATH, WEATHERED_CLAY_ROCK
 from outshine.terrain.natural_relief import TARGET_ERROR_PIXELS, relief_contacts
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
-from outshine.terrain.surface_relief import refine_surface_reliefs
+from outshine.terrain.stone_cover import CRUST_SURFACES, DAMP_STONE_SURFACES
+from outshine.terrain.surface_relief import (
+    indexed_boundary_distance,
+    refine_surface_reliefs,
+)
 from outshine.vegetation.landscape_cover import LandscapeCover, smooth_ramp
 from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.stand_habitat import polygon_components
+from outshine.world.regional import tile_rect
 
 CELLS_PER_DEGREE = 60_000
 MAX_DEPTH_M = 7.5
 CONTACT_FADE_M = 7.0
 CONTACT_CLEARANCE_M = 0.30
 MATERIALS = ("ground", "bare rock", "scrub", "sand", "scree", "grass", "meadow")
+REGIONAL_CLAY_SURFACES = frozenset((
+    "bare rock", CRUST_SURFACES["bare rock"], DAMP_STONE_SURFACES["bare rock"],
+))
+CLAY_COVER_OPACITY = 0.94
+REGIONAL_EDGE_M = 30.0
 NEIGHBOURS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
 
 
@@ -83,14 +95,98 @@ def channel_incisions(height, pitch):
     return -gaussian_filter(depth * wall, 0.47, mode="nearest")
 
 
+def regional_bare_rock(source, transport, extent):
+    parts = []
+    for receipt in transport.receipts:
+        if receipt["kind"] != "vector" or receipt.get("missing"):
+            continue
+        nw, se = tile_rect(source, receipt["tile"])
+        tile = shapely.box(nw[0], se[1], se[0], nw[1])
+        if not tile.intersects(extent):
+            continue
+        data = transport.nearby.get(receipt["url"])
+        if data is None:
+            data = decode_vector(receipt, layers=("landcover",))
+        for _, geometry, tags in source.metric_features(receipt, ("landcover",), data):
+            if tags.get("class") == "rock" and tags.get("subclass") == "bare_rock":
+                parts.append(shapely.make_valid(geometry).intersection(tile))
+    if not parts:
+        return shapely.Polygon()
+    footprint = shapely.union_all(parts, grid_size=1e-6).intersection(extent)
+    if footprint.geom_type == "GeometryCollection":
+        return shapely.union_all(polygon_components(footprint))
+    return footprint
+
+
+def regional_clay_reflectance(source, bounds, footprint, near, atlas, seed):
+    """Fill the mapped exposures around detailed gullies on the same geographic grid."""
+    pitch = source.metres / CELLS_PER_DEGREE
+    local_corner = np.asarray(near.transform[:2])
+    lo, hi = (np.asarray(bounds) - local_corner) / pitch
+    near_size = np.array(near.pixels.shape[1::-1])
+    first = np.minimum(0, np.floor(lo).astype(int)) - 2
+    stop = np.maximum(near_size, np.ceil(hi).astype(int)) + 2
+    size = stop - first
+    centre = local_corner + (first + 0.5) * pitch
+    xx, yy = (axis + np.arange(n) * step for axis, n, step in zip(centre, size, pitch, strict=True))
+    points = np.stack(np.meshgrid(xx, yy), axis=-1)
+    xy = points.reshape(-1, 2)
+
+    inside = shapely.intersects_xy(footprint, *xy.T)
+    edge = indexed_boundary_distance(footprint.boundary)(xy[inside], REGIONAL_EDGE_M)
+    weight = np.zeros(len(xy))
+    weight[inside] = CLAY_COVER_OPACITY * smooth_ramp(edge, 0, REGIONAL_EDGE_M)
+    broad = patch_density(source, xy, seed ^ 0x69B4, scale=12.0)
+    patch = patch_density(source, xy, seed ^ 0x12B6, scale=2.4)
+    ochre = 0.46 * broad + 0.54 * patch
+    red_bed = np.array((0.292, 0.100, 0.043))
+    pale_bed = np.array((0.475, 0.245, 0.116))
+    mineral = red_bed + ochre[:, None] * (pale_bed - red_bed)
+    if atlas is None:
+        cover = np.zeros(points.shape[:2], dtype="u1")
+    else:
+        cover, _ = atlas.land_cells(
+            (source.lat + yy / source.metres[1])[:, None],
+            source.lon + xx / source.metres[0],
+        )
+    # WorldCover classes constrain fractions below a 10 m cell. The fractions
+    # remain inferred, and filter across adjacent cells in world coordinates.
+    fraction = np.select(
+        (cover == 10, cover == 20, cover == 30, cover == 60),
+        (0.78, 0.56, 0.42, 0.05),
+        default=0.08,
+    )
+    filtered = gaussian_filter(fraction, sigma=(4.5 / pitch)[::-1], mode="nearest").ravel()
+    vegetation = filtered * (0.60 + 0.70 * patch)
+    dry_cover = np.array((0.115, 0.135, 0.050))
+    reflectance = mineral + vegetation[:, None] * (dry_cover - mineral)
+    pixels = np.column_stack((reflectance * weight[:, None], weight)).reshape(*points.shape[:2], 4)
+
+    # Keep the detailed colour and its original metres-per-texel. The regional
+    # mixture fills the opacity lost at the boundary of the local relief field.
+    x, y = -first
+    width, height = near_size
+    local = near.pixels.astype(float) / 255
+    remainder = 1 - np.clip(local[..., 3:4] / CLAY_COVER_OPACITY, 0, 1)
+    window = pixels[y:y + height, x:x + width]
+    window *= remainder
+    window += local
+    packed = np.rint(np.clip(pixels, 0, 1) * 255).astype("u1")
+    return LandscapeCover(
+        packed, (*(centre - pitch / 2), *(1 / (size * pitch))),
+        near.materials | REGIONAL_CLAY_SURFACES,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class ClayBadland:
     habitat: object
     incision: TerrainExposure
     reflectance: LandscapeCover
+    regional_surface: shapely.Geometry | None = None
 
     @classmethod
-    def from_scene(cls, source, regions, seed, reach):
+    def from_scene(cls, source, regions, seed, reach, *, transport=None, atlas=None):
         if not regions:
             return None
         origin = np.array((source.lon, source.lat))
@@ -110,7 +206,16 @@ class ClayBadland:
                 continue
             found = extent.intersection(shapely.union_all(mapped))
             if not found.is_empty and found.area > 0:
-                return cls.build(source, coordinates, found, seed)
+                plan = cls.build(source, coordinates, found, seed)
+                if transport is not None and (area := record.get("regional_surface_bounds_wgs84")):
+                    regional = (np.asarray(area).reshape(2, 2) - origin) * source.metres
+                    footprint = regional_bare_rock(source, transport, shapely.box(*regional.ravel()))
+                    if footprint.area > 0:
+                        reflectance = regional_clay_reflectance(
+                            source, regional, footprint, plan.reflectance, atlas, seed,
+                        )
+                        plan = replace(plan, reflectance=reflectance, regional_surface=footprint.union(found))
+                return plan
         return None
 
     @classmethod
@@ -136,7 +241,7 @@ class ClayBadland:
         red = np.array((0.285, 0.079, 0.029))
         ochre = np.array((0.48, 0.233, 0.086))
         colour = red + fraction[:, None] * (ochre - red)
-        alpha = 0.94 * strength
+        alpha = CLAY_COVER_OPACITY * strength
         pixels = np.rint(255 * np.column_stack((colour * alpha[:, None], alpha))).astype(np.uint8)
         corners = points[0, 0] - pitch / 2
         span = pitch * np.array(points.shape[1::-1])
@@ -149,7 +254,8 @@ class ClayBadland:
     def trail_draws(self, draws, path_vertices, native):
         """Give fitted native treads the surrounding clay's reflectance."""
         # Include the outer row that can pick up the field during texture filtering.
-        domain = native.intersection(self.habitat.buffer(self.incision.pitch.max()))
+        habitat = self.habitat if self.regional_surface is None else self.regional_surface
+        domain = native.intersection(habitat.buffer(self.incision.pitch.max()))
         for name, vertices, faces in draws:
             if not len(faces):
                 continue

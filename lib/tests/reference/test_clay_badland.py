@@ -9,15 +9,38 @@ from outshine.terrain.clay_badland import (
     channel_incisions,
     contributing_area,
     drainage_guide,
+    regional_clay_reflectance,
 )
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.land_cover import CLAY_FOOTPATH
 from outshine.terrain.open_trails import OBSERVED_GRAVEL_TRAIL
+from outshine.vegetation.landscape_cover import LandscapeCover
 from outshine.world.geometry_products import LocalGeometry
 
 
 class ClayBadlandTest(TestCase):
+    def test_regional_clay_retains_detailed_texels_and_fades_at_exposure_edges(self):
+        source = SimpleNamespace(lon=0., lat=0., metres=np.full(2, float(CELLS_PER_DEGREE)))
+        pixels = np.broadcast_to(np.array([80, 40, 27, 240], dtype="u1"), (2, 2, 4))
+        near = LandscapeCover(pixels, (0., 0., .5, .5), frozenset(("ground",)))
+        bounds = np.array(((-60, -40), (60, 40)))
+        footprint = shapely.box(-50, -40, 50, 40)
+        atlas = SimpleNamespace(
+            land_cells=lambda lat, lon: (np.full((len(lat), len(lon)), 30), None),
+        )
+        exposed = regional_clay_reflectance(source, bounds, footprint, near, None, 2226)
+        grass = regional_clay_reflectance(source, bounds, footprint, near, atlas, 2226)
+        x, y = np.rint(-np.array(grass.transform[:2])).astype(int)
+
+        np.testing.assert_array_equal(grass.pixels[y:y + 2, x:x + 2], pixels)
+        self.assertEqual(grass.pixels[y, x - 55, 3], 0)
+        self.assertGreater(grass.pixels[y, x - 46, 3], 0)
+        self.assertLess(grass.pixels[y, x - 46, 3], grass.pixels[y, x - 14, 3])
+        self.assertEqual(grass.pixels[y, x - 14, 3], exposed.pixels[y, x - 14, 3])
+        self.assertLess(grass.pixels[y, x - 14, 0], exposed.pixels[y, x - 14, 0])
+        self.assertIn("bare rock with lichen", grass.materials)
+
     def test_applies_clay_to_native_tread_without_replacing_gravel_or_geometry(self):
         xy = np.array(((0., 0.), (0.5, 0.), (0., 0.25)))
         points = np.vstack([xy + (x, 0) for x in (-3., -0.5, 2., 7.)])
