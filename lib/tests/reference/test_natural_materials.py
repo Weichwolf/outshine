@@ -19,6 +19,7 @@ from outshine.materials.aeolian_sand import (
     TREAD_DETAIL,
     mapped_sand,
 )
+from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.materials.cypress_litter import CYPRESS_LITTER
 from outshine.materials.detail_coordinates import (
     METRES_PER_DEGREE,
@@ -34,6 +35,12 @@ from outshine.materials.ground_detail import (
     detail_scale,
     ground_detail,
     surface_detail_scale,
+)
+from outshine.materials.mangrove_floor import (
+    MANGROVE_EDGE_M,
+    MANGROVE_FLOOR_SURFACES,
+    MANGROVE_SEDIMENT,
+    MangroveFloor,
 )
 from outshine.materials.palette import GROUND_BLENDS, SECONDARY_GROUND_BLENDS, SURFACES
 from outshine.terrain.coastal_granite import (
@@ -160,6 +167,56 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_mangrove_sediment_blends_on_fitted_ground_and_preserves_the_channel_bank(self):
+        scene = object.__new__(SceneView)
+        scene.source = SimpleNamespace(lon=39.4, lat=-6.2, metres=np.array([111000, 111132]))
+        scene.local = LocalGeometry()
+        scene.mangrove_atlas = object()
+        scene.mangrove_domain = box(-20, -40, 0, 40)
+        scene.summit_atlas = scene.birch_atlas = scene.sand_area = None
+        scene.soil_surfaces = {}
+        scene.canopy_seed = 21
+        scene.substrate_blends = {}
+        vertices, faces = ground(-6, 6)
+        [(name, points, indices)] = scene.local_material("ground", vertices, faces)
+        self.assertEqual(name, MANGROVE_FLOOR_SURFACES["ground"])
+        self.assertEqual(GROUND_BLENDS[name], MANGROVE_SEDIMENT)
+        self.assertEqual(SURFACES[name], SURFACES["ground"])
+        np.testing.assert_array_equal(points[indices], vertices[faces])
+        blend = scene.ground_blend(name, points)
+        self.assertTrue((blend[points[:, 0] < 0] >= 0.87).all())
+        np.testing.assert_array_equal(blend[points[:, 0] > 0], 0)
+        [(bank, bank_points, bank_faces)] = scene.local_material(CHANNEL_BANK, vertices, faces)
+        self.assertEqual(bank, CHANNEL_BANK)
+        self.assertIs(bank_points, vertices)
+        self.assertIs(bank_faces, faces)
+
+    def test_mangrove_floor_edge_and_detail_stay_in_world_coordinates(self):
+        source = SimpleNamespace(lon=39.4, lat=-6.2, metres=np.array([111000, 111132]))
+        footprint = box(-20, -40, 0, 40)
+        xy = np.column_stack((np.linspace(-MANGROVE_EDGE_M, MANGROVE_EDGE_M, 11), np.zeros(11)))
+        blend = MangroveFloor(footprint, source, 23).sample(xy)
+        self.assertGreater(blend[0], 0.85)
+        self.assertTrue((np.diff(blend) < 0).all())
+        self.assertEqual(blend[-1], 0)
+        shifted = SimpleNamespace(
+            lon=source.lon + 36 / source.metres[0],
+            lat=source.lat,
+            metres=source.metres,
+        )
+        same = MangroveFloor(box(-56, -40, -36, 40), shifted, 23).sample(xy - [36, 0])
+        np.testing.assert_allclose(blend, same, atol=1e-7)
+        self.assertIn(MANGROVE_SEDIMENT, VARIED_DETAILS)
+        for base, mixed in MANGROVE_FLOOR_SURFACES.items():
+            self.assertEqual(
+                surface_detail_scale(SURFACE_DETAIL.get(base), base),
+                surface_detail_scale(SURFACE_DETAIL.get(mixed), mixed),
+            )
+        detail = ground_detail(MANGROVE_SEDIMENT)
+        span = np.ptp(np.quantile(detail[..., 2], (0.05, 0.95))) * detail_scale(MANGROVE_SEDIMENT)[2]
+        self.assertGreater(span, 0.001)
+        self.assertLess(span, 0.009)
+
     def test_regional_draws_share_the_selected_exposed_soil_recipe(self):
         points, faces = ground(-5, 5)
         for natural in ("ground", "mojave gravelly sand"):

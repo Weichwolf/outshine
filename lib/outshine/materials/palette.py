@@ -25,6 +25,11 @@ from outshine.materials.cypress_litter import (
 )
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.leaf_litter import FALLEN_LEAF_SURFACES
+from outshine.materials.mangrove_floor import (
+    MANGROVE_FLOOR_BLENDS,
+    MANGROVE_FLOOR_SURFACES,
+    MANGROVE_SEDIMENT,
+)
 from outshine.materials.needle_litter import NEEDLE_FLOOR, NEEDLE_LITTER, NEEDLE_TRAIL
 from outshine.materials.posidonia_matte import DEAD_MATTE, MATTE_BED
 from outshine.terrain.bank_cover import GRASS_BANK
@@ -186,7 +191,7 @@ SURFACES = {
     WEATHERED_TWIG: ((0.177, 0.143, 0.112), 0.91),
     **FALLEN_LEAF_SURFACES,
     "foliage": ((0.095, 0.205, 0.044), 0.52),
-    "mangrove sediment": ((0.146, 0.117, 0.075), 0.89),
+    MANGROVE_SEDIMENT: ((0.045, 0.039, 0.030), 0.68),
     "mangrove margin": ((0.097, 0.145, 0.043), 0.90),
     "birch forest floor": ((0.109, 0.132, 0.052), 0.94),
     "birch forest footpath": ((0.169, 0.141, 0.099), 0.94),
@@ -376,6 +381,7 @@ for profile in SAND_PROFILES.values():
 SURFACES.update({mixed: SURFACES[base] for base, mixed in EVAPORITE_SURFACES.items()})
 SURFACES.update({mixed: SURFACES[base] for base, mixed in GLADE_SURFACES.items()})
 SURFACES.update({mixed: SURFACES[base] for base, mixed in CYPRESS_FLOOR_SURFACES.items()})
+SURFACES.update({mixed: SURFACES[base] for base, mixed in MANGROVE_FLOOR_SURFACES.items()})
 SURFACES.update({mixed: SURFACES[base] for base, mixed in SCREE_SURFACES.items()})
 SURFACES[SCREE_CLAST] = SURFACES["scree"]
 SURFACES[MORAINE_GRAVEL] = ((0.126, 0.131, 0.136), 0.94)
@@ -442,6 +448,7 @@ GROUND_BLENDS = {
     **EVAPORITE_BLENDS,
     **GLADE_BLENDS,
     **CYPRESS_FLOOR_BLENDS,
+    **MANGROVE_FLOOR_BLENDS,
     **SCREE_BLENDS,
     **MORAINE_BLENDS,
     **VOLCANIC_BLENDS,
@@ -470,7 +477,7 @@ GROUND_BLENDS = {
     "submerged rock": "periphyton",
     "birch forest footpath": "birch forest floor",
     "sonoran footpath": "sonoran gravelly soil",
-    "mangrove margin": "mangrove sediment",
+    "mangrove margin": MANGROVE_SEDIMENT,
     "meadow": "forest floor",
     GRASS_BANK: "ground",
     "unpaved path": "forest floor",
