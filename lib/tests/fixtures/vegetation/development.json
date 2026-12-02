@@ -6032,7 +6032,11 @@
       "evidence_gaps": [
         "Both stations use the photographs' EXIF coordinates, true bearings and UTC. Camera pitch, eye height, framing and cloud geometry are inferred.",
         "The general elevation grid can smooth slender fins. Individual outcrop geometry, geologic contact locations and species mixtures require finer evidence."
-      ]
+      ],
+      "visual_review": {
+        "verdict": "open",
+        "finding": "The trail views reveal the massive fin silhouettes. The faces resolve as large angular slopes with a green ground colour, where the photographs show exposed red sandstone with finer ledges and distinct pockets of woody cover at the base."
+      }
     },
     {
       "id": "na-fish-river-hobas-canyon",
@@ -6162,7 +6166,11 @@
       "evidence_gaps": [
         "The station and UTC follow the published geotag and time. Camera orientation, framing and eye height are inferred.",
         "The ecological survey supports regional community hypotheses. Exact patch boundaries, visible taxon identities and the tide at capture are unresolved."
-      ]
+      ],
+      "visual_review": {
+        "verdict": "open",
+        "finding": "The distant sandy shore, islands and exposed coastal relief are visible. The foreground uses a mostly uniform grass cover with small repeated tufts. The photograph shows taller seed heads, more distinct plant clumps and exposed dark rock."
+      }
     }
   ]
 }
