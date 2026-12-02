@@ -22,7 +22,7 @@ def conifer_plan(
     twig_bend=0.17,
     twig_arrangement="spiral",
     twig_length_scales=(),
-    shoot_bend=0.12,
+    shoots=None,
 ):
     twigs = AxisLevel(
         11,
@@ -43,21 +43,22 @@ def conifer_plan(
         angle_tip=0.56,
         bend=twig_bend,
     )
-    shoots = AxisLevel(
-        4,
-        0.18,
-        0.002,
-        0.00041,
-        first=0.28,
-        last=0.94,
-        tip_scale=0.40,
-        radius_parent_ratio=0.44,
-        attachment_jitter=0.32,
-        azimuth_variation=0.68,
-        angle=0.91,
-        angle_tip=0.52,
-        bend=shoot_bend,
-    )
+    if shoots is None:
+        shoots = AxisLevel(
+            4,
+            0.18,
+            0.002,
+            0.00041,
+            first=0.28,
+            last=0.94,
+            tip_scale=0.40,
+            radius_parent_ratio=0.44,
+            attachment_jitter=0.32,
+            azimuth_variation=0.68,
+            angle=0.91,
+            angle_tip=0.52,
+            bend=0.12,
+        )
     pattern = NeedlePattern(spacing=spacing, group_size=4 if flattened else 1)
     wood = PlantPlan(seed, (stem, branches, twigs, shoots), ())
     return NeedledPlant(wood, (None, None, pattern, pattern), (needle,))

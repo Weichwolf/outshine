@@ -98,6 +98,12 @@ class RegionalCanopyTest(unittest.TestCase):
             for axis in middle
         ]
         self.assertLess(np.median(middle_pitches), -28)
+        for limb in (*lower, *middle):
+            tangents = limb.sample([0.0, 0.25, 0.75, 1.0])[1] @ limb.frame.T
+            turns = np.arccos(np.clip(
+                [tangents[0] @ tangents[1], tangents[2] @ tangents[3]], -1, 1
+            ))
+            self.assertGreater(turns[1], 1.5 * turns[0])
         for limb in middle:
             sprays = [wood.axis(path) for path in wood.children(limb.path)]
             self.assertLess(sprays[0].parent_parameter, 0.13)
@@ -131,6 +137,9 @@ class RegionalCanopyTest(unittest.TestCase):
             np.testing.assert_array_less(0, across * (-1) ** np.arange(len(laterals)))
             self.assertLess(laterals[6].length, 0.8 * laterals[7].length)
             self.assertLess(laterals[-1].length, 0.6 * laterals[5].length)
+            for lateral in laterals:
+                shoots = [wood.axis(path) for path in wood.children(lateral.path)]
+                self.assertGreater(shoots[2].length, 1.2 * shoots[0].length)
 
     def test_hemlock_uses_individual_needles_at_resolvable_distances(self):
         plant = heterophylla.plan(0)
