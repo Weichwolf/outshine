@@ -1080,7 +1080,7 @@ class SceneView:
             self.canopy_seed, reserve=reserve,
         )
 
-    def beach_relief_area(self):
+    def beach_relief_area(self, reach_m=24):
         if self.sand_area is None or (self.sand and self.sand.erosion):
             return None
         shore = self.local.support.shore
@@ -1091,7 +1091,7 @@ class SceneView:
                 if body.water_class == "ocean"
             ]
         )
-        return self.sand_area.intersection(coastal.buffer(24, quad_segs=2))
+        return self.sand_area.intersection(coastal.buffer(reach_m, quad_segs=2))
 
     def refine_beach_terrain(self, centre, altitude_m, habitat):
         reach = BEACH_RELIEF.reach_m
@@ -1112,16 +1112,20 @@ class SceneView:
         ))
 
     def refine_dry_terrain(self, atlas, centre, altitude_m, beach):
-        if atlas is None or (prior := dry_relief_prior(atlas, self.source, centre)) is None:
+        support_centre = np.zeros(2)
+        if atlas is None or (prior := dry_relief_prior(
+            atlas, self.source, support_centre, reach_m=LOCAL_RADIUS_M,
+        )) is None:
             return
         materials = ("ground", "sand", "scrub", "grass", "meadow")
-        reach = DRY_RELIEF.reach_m + 2
-        ground = planting_surface(self.local, centre, materials, reach=reach)
+        ground = planting_surface(self.local, support_centre, materials, reach=LOCAL_RADIUS_M)
         if ground is None:
             return
         exclusions = [self.local.support.shore.protection.footprint]
         if beach is not None:
-            exclusions.append(beach)
+            # A surveyed wet apron can extend beyond the beach relief band.
+            wet_span = self.sand.wet_span_m if self.sand is not None else None
+            exclusions.append(self.beach_relief_area(wet_span[1]) if wet_span else beach)
         if self.dry_pan is not None:
             exclusions.append(self.dry_pan.footprint)
         if self.sand and self.sand.erosion:
@@ -1129,7 +1133,8 @@ class SceneView:
         if self.serra_outcrop is not None:
             exclusions.append(self.serra_outcrop)
         reserve, exclusion = relief_contacts(
-            self.local, centre, reach, materials, DRY_RELIEF.broad_m + DRY_RELIEF.narrow_m,
+            self.local, support_centre, LOCAL_RADIUS_M, materials,
+            DRY_RELIEF.broad_m + DRY_RELIEF.narrow_m,
             exclusion=shapely.union_all(exclusions), ground=ground,
         )
         substrates = {name: self.local[name] for name in materials if name in self.local}

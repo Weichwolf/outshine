@@ -178,6 +178,8 @@ def refine_surface_reliefs(
     retain_coarse=False,
     coarse_contacts=None,
     coarse_error_m=None,
+    coarse_levels=1,
+    lod_residual_m=None,
 ):
     """Share the relief domain and lattice across material meshes on one support."""
     lo, hi = centre - reach_m, centre + reach_m
@@ -210,7 +212,7 @@ def refine_surface_reliefs(
         coarse_sample = indexed_surface_elevations(base)
         details = coarse_reliefs(
             targets, refined, base, coarse_area, displacement, coarse_distance,
-            coarse_sample, coarse_error_m,
+            coarse_sample, coarse_error_m, coarse_levels,
         )
 
     local = {name: target for name, target in targets.items() if target[2].any()}
@@ -250,7 +252,7 @@ def refine_surface_reliefs(
         coarse = refined[name][0] if refined[name] is not meshes[name] else vertices
         result = displace_mesh(
             vertices, faces, near, area, cuts, displacement, distance_to_boundary, sample,
-            taper=taper, coarse=coarse,
+            taper=taper, coarse=coarse, lod_residual_m=lod_residual_m,
         )
         if result is not None:
             refined[name] = result
@@ -277,7 +279,9 @@ def relief_support(targets, *, whole=False):
     return points.reshape(-1, 3), np.arange(points.size // 3).reshape(-1, 3)
 
 
-def coarse_vertex_relief(vertices, faces, area, displacement, distance_to_boundary, sample):
+def coarse_vertex_relief(
+    vertices, faces, area, displacement, distance_to_boundary, sample, *, split_contacts=False,
+):
     # A face crossing a reservation must keep its fitted vertex heights.
     # Allow for the micron grid and rounded footprint cleanup. Displacement
     # still measures clearance against the original, unbuffered boundary.
@@ -291,25 +295,47 @@ def coarse_vertex_relief(vertices, faces, area, displacement, distance_to_bounda
     dz = np.zeros(len(vertices))
     if movable.any():
         dz[movable] = displacement(vertices[movable], distance_to_boundary, sample)
-    return dz, inside
+    contacts = ()
+    if split_contacts:
+        crossing = np.flatnonzero(~inside)
+        contacts = crossing[shapely.intersects(coverage, triangles[crossing])]
+    return dz, inside, contacts
 
 
-def coarse_reliefs(targets, refined, base, area, displacement, distance_to_boundary, sample, error):
+def coarse_reliefs(
+    targets, refined, base, area, displacement, distance_to_boundary, sample, error, levels,
+):
     fitted, faces = index_triangles(*base)
-    dz, inside = coarse_vertex_relief(
-        fitted, faces, area, displacement, distance_to_boundary, sample,
+    split_contacts = levels > 1
+    dz, inside, contacts = coarse_vertex_relief(
+        fitted, faces, area, displacement, distance_to_boundary, sample, split_contacts=split_contacts,
     )
     parents = np.arange(len(faces))
     if error is not None:
-        active = coarse_edge_splits(
-            fitted, faces, dz, inside, displacement, distance_to_boundary, sample, error,
-        )
-        if active.any():
+        for _ in range(levels):
+            active = coarse_edge_splits(
+                fitted, faces, dz, inside, displacement, distance_to_boundary, sample, error,
+            )
+            if len(contacts):
+                # A long face spanning a contact can hide relief several metres
+                # away from it. Split its fitted plane before displacing children.
+                edges = fitted[faces[contacts][:, TRIANGLE_EDGES], :2]
+                length_squared = np.sum((edges[:, :, 1] - edges[:, :, 0]) ** 2, axis=-1)
+                active[contacts] |= length_squared > COARSE_MIN_EDGE_M**2
+            if not active.any():
+                break
             old_size = len(fitted)
-            fitted, faces, parents = split_edges(fitted, faces, active, return_parents=True)
-            # Every incident parent of a marked edge lies on unreserved ground.
-            midpoints = fitted[old_size:]
-            dz = np.r_[dz, displacement(midpoints, distance_to_boundary, sample)]
+            fitted, faces, ancestors = split_edges(fitted, faces, active, return_parents=True)
+            parents = parents[ancestors]
+            if split_contacts:
+                dz, inside, contacts = coarse_vertex_relief(
+                    fitted, faces, area, displacement, distance_to_boundary, sample,
+                    split_contacts=True,
+                )
+            else:
+                # Every incident parent of a marked edge lies on unreserved ground.
+                midpoints = fitted[old_size:]
+                dz = np.r_[dz, displacement(midpoints, distance_to_boundary, sample)]
     if not dz.any():
         return targets
     coarse = fitted.copy()
@@ -357,7 +383,7 @@ def coarse_edge_splits(vertices, faces, dz, inside, displacement, distance_to_bo
 
 def displace_mesh(
     original, faces, near, area, cuts, displacement, distance_to_boundary, sample, *,
-    taper, coarse,
+    taper, coarse, lod_residual_m,
 ):
     vertices, triangles = [coarse], [faces[~near]]
     size = len(coarse)
@@ -381,6 +407,9 @@ def displace_mesh(
             if points.shape[1] == 4:
                 relief += points[:, 2] - points[:, 3]
                 points[:, 2] = points[:, 3]
+            if lod_residual_m is not None:
+                # Bound the camera-dependent correction to the shared surface.
+                relief = lod_residual_m * np.tanh(relief / lod_residual_m)
             if taper is not None:
                 relief *= taper(points[:, :2])
             changed |= bool(relief.any())

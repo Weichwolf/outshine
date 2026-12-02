@@ -285,6 +285,29 @@ class NaturalReliefTest(TestCase):
         centreline = np.column_stack((np.full_like(stations, 5.0), stations))
         np.testing.assert_allclose(east(centreline), 0.70, atol=1e-7)
 
+    def test_dry_land_retains_its_coarse_shape_as_the_camera_moves(self):
+        axis = np.arange(-36, 37, 3.0)
+        vertices, quads = lattice(axis, axis, lambda xy: xy @ [0.09, 0.05])
+        mesh = vertices, terrain_triangles(quads)
+        near, aerial = (
+            natural_surface_relief(
+                mesh, self.source, centre, 844, altitude, 2699, DRY_RELIEF,
+                reserve=self.path, field=dry_relief_field,
+            )
+            for centre, altitude in ((np.zeros(2), 1.65), (np.array([27., -30.]), 90.))
+        )
+        x, y = np.meshgrid(np.linspace(-16, 16, 43), np.linspace(-15, 15, 41))
+        xy = np.column_stack((x.ravel(), y.ravel()))
+        near_height, aerial_height = map(indexed_surface_elevations, (near, aerial))
+        close, far = near_height(xy), aerial_height(xy)
+        self.assertGreater(np.ptp(far - xy @ [0.09, 0.05]), 0.10)
+        np.testing.assert_allclose(close, far, atol=0.035, rtol=0)
+        route_y = np.linspace(-13.5, 13.5, 55)
+        path = np.column_stack((np.zeros_like(route_y), route_y))
+        for height in (near_height, aerial_height):
+            np.testing.assert_allclose(height(path), 0.05 * route_y, atol=1e-7)
+        self.assertLess(len(aerial[1]), len(near[1]))
+
     def test_beach_relief_crosses_the_material_seam_and_pins_the_water_contact(self):
         left = plane(-13, -14, 0, 14)
         right = plane(0, -14, 13, 14)
