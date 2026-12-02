@@ -308,12 +308,12 @@ def aperture_geometry(world, direct_sun):
     )
     sun_inside = refracted_sun(world.sun)
     eye = shapely.Point(world.eye[:2])
+    survey = getattr(world.aquatic, "coastal_survey", None)
     for body, bed, fords in _transmission_bodies(world):
         if body.profile is not None:
             continue
         key = body.water_class, body.source_id
         lagoon = world.aquatic.mapped_lagoons.get(key)
-        survey = world.aquatic.coastal_survey
         configured = (
             lagoon is not None
             or (survey is not None and survey.key == key)
