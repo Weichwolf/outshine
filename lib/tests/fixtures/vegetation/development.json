@@ -5881,14 +5881,27 @@
       "continent": "Europe",
       "partition": "development",
       "stratum": "Incised limestone gorge with exposed ledges, low rim scrub and wooded slopes",
-      "latitude": 39.906642,
-      "longitude": 20.751715,
+      "latitude": 39.907029,
+      "longitude": 20.753464,
       "capture": "development/vikos.json",
       "views": [
         "Vikos-Oxya",
         "Vikos-Rim"
       ],
       "reference_photos": [
+        {
+          "date": "2012-09-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Vikos_Gorge_from_Oxia_viewpoint_-_panoramio_%282%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/43/Vikos_Gorge_from_Oxia_viewpoint_-_panoramio_%282%29.jpg",
+          "sha256": "c11057a8cdd75c4fd5a1dbddf914f056d2e0f2bb37f1c3d1cbc65192f5b765b9",
+          "author": "Numenor",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": 39.907029,
+            "longitude": 20.753464
+          },
+          "use": "Compare the wooded valley floor, exposed ledges and low foreground shrubs from the rim. Use the left frame of the stereo photograph."
+        },
         {
           "date": "2012-09-03",
           "url": "https://commons.wikimedia.org/wiki/File:Vikos_Gorge_from_Oxia_viewpoint_-_panoramio_%281%29.jpg",
@@ -5900,7 +5913,7 @@
             "latitude": 39.906642,
             "longitude": 20.751715
           },
-          "use": "Use one eye of the stereo photograph to compare angular grey limestone at the rim, wooded slopes and exposed ledges across the gorge."
+          "use": "Use one eye of this secondary overlook photograph to compare angular grey limestone fragments near the rim."
         }
       ],
       "habitat_references": [
@@ -5911,7 +5924,7 @@
         "Check rock and low woody cover at the rim in the down-tilted view."
       ],
       "evidence_gaps": [
-        "The station follows the photo geotag. Camera orientation, eye height and framing are inferred. The EXIF clock is interpreted as local daylight time.",
+        "The replay uses the rim photograph's geotag. The northwestern yaw follows the modeled gorge opening. Focal length, viewing pitch and eye height are inferred. The scenario time follows the EXIF camera clock interpreted as local daylight time.",
         "Individual joint spacing, near rock blocks and the local plant mixture are unresolved."
       ]
     },
@@ -5921,8 +5934,8 @@
       "continent": "Asia",
       "partition": "development",
       "stratum": "Temperate coastal dunes with wind-shaped sand and low vegetation along the stabilized margins",
-      "latitude": 35.540502,
-      "longitude": 134.237431,
+      "latitude": 35.541389,
+      "longitude": 134.238611,
       "capture": "development/tottori.json",
       "views": [
         "Tottori-Dunes",
@@ -5944,14 +5957,16 @@
         }
       ],
       "habitat_references": [
-        "https://www.pref.tottori.lg.jp/153183.htm"
+        "https://www.pref.tottori.lg.jp/153183.htm",
+        "https://www.torican.jp/en/spot/detail_1856.html",
+        "https://www.rs.tottori-u.ac.jp/geopark-handbook/pdf/a3.pdf#page=1"
       ],
       "checks": [
         "Compare wind-shaped ridges and the large continuous area of exposed sand.",
         "Check the cover height and feathered patch edges at the dune margin."
       ],
       "evidence_gaps": [
-        "The geotag and recorded clock seed the replay. The magnetic EXIF bearing is used as an approximate starting yaw. Pitch, framing and eye height above the solved surface are inferred.",
+        "The photographs and written sources support an elevated view. The replay uses station 1 from the university guide, about 145 m from the photo geotag, and models a roof-level eye 14.2 m above the solved support using the nearby mapped building height. The magnetic EXIF bearing seeds the yaw. The actual terrace eye, pitch and exact framing are unresolved.",
         "Dune migration, fence positions and the species composition of individual patches are unresolved."
       ]
     },

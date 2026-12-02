@@ -1,18 +1,18 @@
 {
   "seed": 2083,
-  "utc": "2012-09-03T12:19:33Z",
+  "utc": "2012-09-03T12:31:55Z",
   "weather": "clear",
   "eye_height_m": 1.7,
-  "vertical_fov_deg": 62,
+  "vertical_fov_deg": 57,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "vikos-sources.json",
   "places": [
     {
       "id": "Vikos-Oxya",
-      "latitude": 39.906642,
-      "longitude": 20.751715,
-      "heading_deg": 32,
-      "pitch_deg": -16
+      "latitude": 39.907029,
+      "longitude": 20.753464,
+      "heading_deg": 329,
+      "pitch_deg": -14
     }
   ],
   "comparison_views": [

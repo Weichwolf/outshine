@@ -9,17 +9,18 @@
   "places": [
     {
       "id": "Tottori-Dunes",
-      "latitude": 35.540502,
-      "longitude": 134.237431,
+      "latitude": 35.541389,
+      "longitude": 134.238611,
       "heading_deg": 322.97,
-      "pitch_deg": -10
+      "pitch_deg": -6,
+      "eye_height_m": 14.2
     }
   ],
   "comparison_views": [
     {
       "id": "Tottori-SandMargin",
       "origin": "Tottori-Dunes",
-      "pitch_deg": -26
+      "pitch_deg": -21
     }
   ]
 }
