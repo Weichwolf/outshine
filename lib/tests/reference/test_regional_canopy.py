@@ -145,8 +145,20 @@ class RegionalCanopyTest(unittest.TestCase):
         for form in (0, 1):
             wood = plicata.plan(form).wood
             limbs = wood.children(())
-            lengths = [wood.axis(path).length for path in limbs[:len(limbs) // 3]]
-            self.assertGreater(np.std(lengths) / np.mean(lengths), 0.18)
+            lower, middle, upper = np.array_split(
+                [wood.axis(path).length for path in limbs], 3
+            )
+            self.assertGreater(np.std(lower) / np.mean(lower), 0.18)
+            self.assertLess(np.median(lower), np.median(middle))
+            self.assertLess(np.median(upper), np.median(middle))
+
+    def test_western_redcedar_grows_laterals_along_the_inner_limb(self):
+        wood = plicata.plan(1).wood
+        for limb in wood.children(()):
+            twigs = [wood.axis(path) for path in wood.children(limb)]
+            self.assertLess(twigs[0].parent_parameter, 0.16)
+            self.assertGreater(twigs[len(twigs) // 2].length, twigs[0].length)
+            self.assertGreater(twigs[len(twigs) // 2].length, twigs[-1].length)
 
     def test_coastal_limb_forks_survive_middle_distance(self):
         for recipe in (menziesii, plicata):
