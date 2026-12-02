@@ -154,6 +154,7 @@ from outshine.water.shore_substrate import (
     MINERAL_WET,
 )
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
+from outshine.water.swash import FILM_REFLECTION_TOLERANCE_M
 from outshine.water.waves import (
     FILTER_END,
     FILTER_START,
@@ -188,6 +189,7 @@ LUNAR_SKY_TEXTURE_UNIT = 18
 WOODLAND_RELIEF_TEXTURE_UNIT = 19
 SPOTLIGHT_TEXTURE_UNIT = 20
 SPOTLIGHT_DEPTH_UNIT = 21
+REFLECTION_TEXTURE_UNIT = 22
 SPOTLIGHT_SHADOW_SIZE = 512
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
@@ -938,7 +940,6 @@ def draw_surfaces(
     *,
     capture=False,
     bed_map=None,
-    reflection=None,
     snow_depth_m=0.0,
 ):
     cover_mode = None
@@ -979,11 +980,9 @@ def draw_surfaces(
                 texture, transform = terrain[mode][:2]
                 texture.use(TERRAIN_TEXTURE_UNIT)
                 prog["terrainTransform"].value = transform
-        # A draw samples the planar reflection or one of the two landscape maps.
+        # The two landscape maps serve separate terrain draws.
         auxiliary_map = None
-        if water:
-            auxiliary_map = reflection
-        elif mode == HORIZON_COVER:
+        if mode == HORIZON_COVER:
             auxiliary_map = horizon_landscape
         elif mode == LANDSCAPE_COVER and detail_cover is not None:
             auxiliary_map = detail_cover[0]
@@ -1102,6 +1101,7 @@ def capture_reflections(
     ctx, prog, draws, textures, terrain, world, projection_matrix, planes
 ):
     prog["surfaceAuxiliaryMap"].value = AUXILIARY_TEXTURE_UNIT
+    prog["reflectionMap"].value = REFLECTION_TEXTURE_UNIT
     prog["reflectionRange"].value = reflection_range(world)
     prog["reflectionTolerance"].value = LEVEL_TOLERANCE_M
     for i in range(2):
@@ -1109,7 +1109,7 @@ def capture_reflections(
         prog[f"reflectionPlane{i}"].value = coefficients
     prog["reflectionCount"].value = len(planes)
     placeholder = ctx.texture((1, 1), 4, data=b"\0" * 4)
-    placeholder.use(AUXILIARY_TEXTURE_UNIT)
+    placeholder.use(REFLECTION_TEXTURE_UNIT)
     if not planes:
         return placeholder, 0.0
     width, height = REFLECTION_SIZE
@@ -1505,6 +1505,8 @@ def render(
             prog["landscapeDetailFade"].value = cover.detail.fade_m
     if shore := world.shore_appearance:
         terrain_maps[SHORE_SUBSTRATE] = (*cover_texture(ctx, shore), shore.materials)
+    prog["hasSwashFilm"].value = shore is not None and shore.has_film
+    prog["swashReflectionTolerance"].value = FILM_REFLECTION_TOLERANCE_M
     terrain_maps[HORIZON_COVER][0].use(TERRAIN_TEXTURE_UNIT)
     prog["terrainCover"].value = TERRAIN_TEXTURE_UNIT
     for name, (colour, roughness) in (
@@ -1620,6 +1622,7 @@ def render(
     reflection, reflection_ms = capture_reflections(
         ctx, prog, draws, textures, terrain_maps, world, m, planes
     )
+    reflection.use(REFLECTION_TEXTURE_UNIT)
     refraction_start = perf_counter()
     refraction = capture_transmission(
         ctx, world, direct_sun * (cloud_sun if cloud_map is not None else 1), textures
@@ -1649,7 +1652,6 @@ def render(
         terrain_maps,
         frame,
         bed_map=bed_map,
-        reflection=reflection,
         snow_depth_m=world.weather_state.snow_depth_m if world.weather_state else 0.0,
     )
     snowflakes = draw_snow(ctx, world, m, radiance, config["seed"], linear=linear)

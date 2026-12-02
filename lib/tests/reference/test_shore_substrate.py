@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -8,20 +9,59 @@ from outshine.materials.palette import GROUND_BLENDS, surface_properties
 from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.water.shore_grade import shore_grade
 from outshine.water.shore_substrate import BARE_WIDTH_M, mineral_shore, sandy_beds
+from outshine.water.swash import ShoreSwash, SwashProfile
 from outshine.water.water_surface import WaterBody
 from shapely.geometry import Point, box
 
 
-def weights_at(appearance, xy):
+def weights_at(appearance, xy, channels=slice(0, 3)):
     east, north, sx, sy = appearance.transform
     height, width = appearance.pixels.shape[:2]
     x, y = np.floor((np.array(xy) - [east, north]) * [sx * width, sy * height]).astype(
         int
     )
-    return appearance.pixels[y, x, :3]
+    return appearance.pixels[y, x, channels]
 
 
 class ShoreSubstrateTest(unittest.TestCase):
+    def test_swash_film_follows_solved_sand_and_recedes_with_the_pulse(self):
+        sea = WaterBody(box(-30, -20, 30, 0), 0, water_class="ocean")
+        pavement = box(4, 0, 8, 2)
+        grade = shore_grade((sea,), box(-40, -30, 40, 25), pavement)
+        sand = box(-28, 0, 28, 12)
+        profile = SAND_PROFILES["quartz-beach"]
+        shore = mineral_shore(grade, {}, sand=profile, sand_area=sand)
+        source = SimpleNamespace(
+            lon=146.3, lat=-39., metres=np.array([86600, 111017]), datum=0,
+        )
+
+        def ground(xy):
+            x, y = xy.T
+            boundary = (10 < x) & (x < 22) & (2 <= y) & (y < 5.4)
+            basin = (12 < x) & (x < 20) & (2.8 <= y) & (y < 4.7)
+            berm = boundary & ~basin
+            return 0.04 * y + 0.8 * berm
+
+        swash = ShoreSwash(
+            SwashProfile(0.45, 10, 8), sea, shore.contact,
+            sand.difference(pavement), ground, 0,
+        )
+        eye = np.array([0., 3., 1.])
+        peak = shore.appearance(source, eye, 2083, swash=swash)
+        low = shore.appearance(source, eye, 2083, swash=replace(swash, seconds=4))
+        opposite = shore.appearance(source, eye + [8, 0, 0], 2083, swash=swash)
+        self.assertTrue(peak.has_film)
+        self.assertFalse(low.has_film)
+        self.assertEqual(weights_at(peak, (-12, 3.4), 3), 255)
+        self.assertEqual(weights_at(peak, (18, 3.4), 3), 0)
+        self.assertEqual(weights_at(peak, (6, 0.8), 3), 0)
+        self.assertEqual(weights_at(peak, (-12, -0.8), 3), 0)
+        self.assertEqual(weights_at(peak, (-12, 7), 3), 0)
+        np.testing.assert_array_equal(
+            weights_at(peak, (-12, 3.4), slice(None)),
+            weights_at(opposite, (-12, 3.4), slice(None)),
+        )
+
     def test_local_seabed_sand_feathers_to_background_sediment(self):
         source = SimpleNamespace(lon=167.44, lat=-22.66, metres=np.array([103000, 111000]))
         boundary = np.asarray(box(-20, -20, 20, 20).exterior.coords)

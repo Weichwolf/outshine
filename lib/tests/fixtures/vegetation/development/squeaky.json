@@ -49,6 +49,13 @@
       "vertical_datum": "local_msl",
       "water_level_m": 0.0,
       "gauge": "Fixed comparison at modelled mean sea level. Tide during the photograph is unknown.",
+      "swash": {
+        "runup_m": 0.46,
+        "reach_m": 12.0,
+        "period_s": 8.2,
+        "phase_utc": "2015-10-27T06:48:12Z",
+        "reference": "Illustrative open-beach pulse above modelled MSL. The dated photo shows a level reflective sheet; the runup, period and phase are procedural."
+      },
       "shoreline": {
         "reference": "Geoscience Australia, DEA Coastlines 3.1.0, shorelines_annual.43548, 2015, VIC04, good, 0.0 m AMSL; local clipping, CC BY 4.0.",
         "max_offset_m": 55.0,
@@ -104,6 +111,16 @@
     }
   },
   "comparison_views": [
+    {
+      "id": "SqueakyBeach-Swash",
+      "origin": "SqueakyBeach-SandMargin",
+      "coastal_survey": "squeaky-intertidal-msl",
+      "offset_east_north_m": [-45.42, 97.10],
+      "eye_height_m": 0.54,
+      "support": "ground",
+      "heading_deg": 140,
+      "pitch_deg": -5
+    },
     {
       "id": "SqueakyBeach-Intertidal",
       "origin": "SqueakyBeach-SandMargin",

@@ -69,6 +69,7 @@ from outshine.terrain.ground_surface import (
     SIDEWALK_DUST_FRACTION,
     SIDEWALK_DUST_MARGIN_M,
     dirt_road_weights,
+    indexed_surface_elevations,
     margin_weights,
 )
 from outshine.terrain.horizon import HORIZON_RANGE_M
@@ -363,6 +364,7 @@ from outshine.water.scene_detail import AquaticView
 from outshine.water.sediment_relief import SedimentRelief
 from outshine.water.shore_substrate import SHORE_VIEW_M, mineral_shore, sandy_beds
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
+from outshine.water.swash import ShoreSwash, SwashProfile
 from outshine.water.water_bed import (
     nearshore_bed,
 )
@@ -451,8 +453,9 @@ class SceneView:
         self.rocky_trails = region.rocky_trails
         self.water_plan = region.water_plan
         self.coastal_survey = region.coastal_survey
+        self.eye_height_m = place.get("eye_height_m", config["eye_height_m"])
         anchor = locate_camera(
-            place, config["eye_height_m"], self.source, self.water_plan
+            place, self.eye_height_m, self.source, self.water_plan
         )
         xy = anchor.xy
         utc = self.utc
@@ -721,7 +724,7 @@ class SceneView:
         if (relief_origin := place.get("terrain_relief_origin_east_north_m")) is not None:
             relief_anchor = locate_camera(
                 place | {"offset_east_north_m": relief_origin},
-                config["eye_height_m"], self.source, self.water_plan,
+                self.eye_height_m, self.source, self.water_plan,
             )
         relief_centre = np.asarray(relief_anchor.xy)
         self.refine_peninsula_sandstone(atlas, relief_centre)
@@ -1034,7 +1037,7 @@ class SceneView:
         )
         self.aerosol_extinction = weather.aerosol_extinction
         z, self.support = camera_support(
-            anchor, place, config["eye_height_m"], self.local
+            anchor, place, self.eye_height_m, self.local
         )
         self.eye = np.array([*xy, z])
         self.root_trails = self.observed_root_trails(
@@ -1044,7 +1047,7 @@ class SceneView:
         for overlay in self.walkable_overlays(self.support):
             hits = support_height(overlay, xy)
             if len(hits):
-                z = max(z, hits.max() + config["eye_height_m"])
+                z = max(z, hits.max() + self.eye_height_m)
         self.eye[2] = z
         self.celestial = celestial_bodies(
             place["latitude"], place["longitude"], z + self.source.datum, utc
@@ -2071,7 +2074,31 @@ class SceneView:
         reach_m = float(np.clip(2 * height, SHORE_VIEW_M, 220))
         return self.mineral_shore.appearance(
             self.source, self.eye, self.canopy_seed, view_reach_m=reach_m,
+            swash=self.shore_swash(),
         )
+
+    def shore_swash(self):
+        survey = self.coastal_survey
+        if (
+            self.submerged is not None or self.sand_area is None or survey is None
+            or survey.key[0] != "ocean" or "swash" not in survey.recipe
+            or "ground" not in self.local or self.mineral_shore.wet_sand is None
+        ):
+            return None
+        shore = self.local.support.shore
+        for body, contact in zip(shore.bodies, shore.contacts, strict=True):
+            if (body.water_class, body.source_id) == survey.key:
+                row = survey.recipe["swash"]
+                origin = datetime.fromisoformat(row["phase_utc"])
+                return ShoreSwash(
+                    SwashProfile(row["runup_m"], row["reach_m"], row["period_s"]),
+                    body,
+                    contact.intersection(self.mineral_shore.contact),
+                    self.sand_area.difference(shore.protection.footprint),
+                    indexed_surface_elevations(self.local["ground"]),
+                    (self.utc - origin).total_seconds(),
+                )
+        return None
 
     @property
     def source_coverage(self):

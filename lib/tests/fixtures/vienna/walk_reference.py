@@ -85,7 +85,7 @@ def plan_walk(world, config, profile):
         )
 
     xy = stations(step)
-    height = elevation(xy) + config["eye_height_m"]
+    height = elevation(xy) + getattr(world, "eye_height_m", config["eye_height_m"])
     return Walk(
         route,
         np.column_stack((xy, height)),
