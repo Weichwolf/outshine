@@ -1,0 +1,141 @@
+{
+  "seed": 2226,
+  "utc": "2013-10-10T21:19:55Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 48,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "moeraki-boulders-sources.json",
+  "places": [
+    {
+      "id": "Moeraki-BoulderStrand",
+      "latitude": -45.345517,
+      "longitude": 170.826558,
+      "heading_deg": 326,
+      "pitch_deg": -11,
+      "support": "ground",
+      "offset_east_north_m": [
+        -7,
+        0
+      ]
+    },
+    {
+      "id": "Moeraki-MudstoneFoot",
+      "latitude": -45.345517,
+      "longitude": 170.826558,
+      "heading_deg": 262,
+      "pitch_deg": -9,
+      "support": "ground",
+      "offset_east_north_m": [
+        -7,
+        0
+      ],
+      "utc": "2016-04-09T21:37:00Z"
+    },
+    {
+      "id": "Moeraki-ShorePath",
+      "latitude": -45.345517,
+      "longitude": 170.826558,
+      "heading_deg": 324,
+      "pitch_deg": -10,
+      "support": "unpaved path",
+      "offset_east_north_m": [
+        -10.982211,
+        -3.584708
+      ]
+    },
+    {
+      "id": "Moeraki-IntertidalAbove",
+      "pitch_deg": -52,
+      "water_eye_offset_m": 0.55,
+      "latitude": -45.345517,
+      "longitude": 170.826558,
+      "heading_deg": 90,
+      "coastal_survey": "koekohe-intertidal",
+      "offset_east_north_m": [
+        50,
+        0
+      ]
+    },
+    {
+      "id": "Moeraki-IntertidalBelow",
+      "pitch_deg": -28.96152626,
+      "water_eye_offset_m": -0.18,
+      "latitude": -45.345517,
+      "longitude": 170.826558,
+      "heading_deg": 90,
+      "coastal_survey": "koekohe-intertidal",
+      "offset_east_north_m": [
+        50,
+        0
+      ]
+    }
+  ],
+  "walks": {
+    "Moeraki-StrandWalk": {
+      "origin": "Moeraki-ShorePath",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  },
+  "terrain_detail_raster": {
+    "zoom": 17,
+    "feather_m": 18,
+    "coverage_feather_m": 4,
+    "elevation": {
+      "url": "https://nz-elevation.s3.ap-southeast-2.amazonaws.com/otago/coastal-catchments_2021/dem_1m/2193/CC18_10000_0503.tiff",
+      "sha256": "a83b544dedefea92b929a6b7a38000bc2cb2282ba367fdf39bc76d703a122d9a",
+      "crs": 2193,
+      "window": [
+        8,
+        4711,
+        252,
+        241
+      ],
+      "transform": [
+        1.0,
+        0.0,
+        1429608.0,
+        0.0,
+        -1.0,
+        4976489.0
+      ],
+      "vertical_datum": "NZVD2016"
+    }
+  },
+  "coastal_surveys": {
+    "koekohe-intertidal": {
+      "water_class": "ocean",
+      "source_id": "6852286590977581054",
+      "vertical_datum": "NZVD2016",
+      "water_level_m": 0.0,
+      "gauge": "Fixed 0 m NZVD2016 comparison. The historical tide and local mean sea level are unresolved.",
+      "bed": {
+        "url": "https://nz-elevation.s3.ap-southeast-2.amazonaws.com/otago/coastal-catchments_2021/dem_1m/2193/CC18_10000_0503.tiff",
+        "sha256": "a83b544dedefea92b929a6b7a38000bc2cb2282ba367fdf39bc76d703a122d9a",
+        "crs": 2193,
+        "window": [
+          8,
+          4711,
+          252,
+          241
+        ],
+        "transform": [
+          1.0,
+          0.0,
+          1429608.0,
+          0.0,
+          -1.0,
+          4976489.0
+        ],
+        "vertical_datum": "NZVD2016",
+        "reference": "Otago Regional Council Coastal Catchments LiDAR (2021), tile CC18_10000_0503. LINZ Data Service, CC BY 4.0."
+      },
+      "secchi_depth_m": 2.5,
+      "clarity_reference": "Moderate-clarity test setting. No field measurement at this station."
+    }
+  }
+}

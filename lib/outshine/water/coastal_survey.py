@@ -190,7 +190,7 @@ class CoastalSurvey:
     def __init__(self, source, recipe, cache):
         datum = recipe["vertical_datum"]
         bed_datum = recipe.get("bed", {}).get("vertical_datum", "NAVD88")
-        if datum not in ("NAVD88", "local_msl", "IGN78") or bed_datum != datum:
+        if datum not in ("NAVD88", "local_msl", "IGN78", "NZVD2016") or bed_datum != datum:
             raise ValueError("coastal bed and water level require the same datum")
         self.source = source
         self.cache = cache

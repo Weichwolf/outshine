@@ -665,6 +665,30 @@ Code, surface assets and training datasets follow separate decisions.
   [Council for Geoscience map](https://dpmegis.dpme.gov.za/arcgis/rest/services/Geology/MapServer/5) ·
   [University of Cape Town geology](https://science.uct.ac.za/department-geological-sciences/geology-cape-town-0)
 
+- **Jointed shore rock and arid granite**. The Giant’s Causeway geology
+  and conservation records distinguish attached basalt columns, exposed
+  intertidal shelves and plants on sheltered ledges and in crevices. Use
+  Boles et al. for the diameter and calcite-filled fractures of individual
+  concretions on the Moeraki strand. The Spitzkoppe field studies distinguish
+  exposed convex granite, detached blocks and grus. Burke's vegetation map
+  constrains the regional shrub and grass communities at 1:100,000.
+  Dated ground photographs support local shape and cover comparisons.
+  Photographs and regional maps leave exact rock positions and submerged
+  profiles unresolved.
+  [British Geological Survey](https://www.bgs.ac.uk/discovering-geology/maps-and-resources/office-geology/the-giants-causeway-and-causeway-coast/) ·
+  [North Antrim Coast habitats](https://sac.jncc.gov.uk/site/UK0030224) ·
+  [Boles, Landis and Dale, Moeraki concretions](https://doi.org/10.1306/212F86E3-2B24-11D7-8648000102C1865D) ·
+  [Gross Spitzkoppe erosion measurements](https://www.sciencedirect.com/science/article/abs/pii/S0169555X13003152) ·
+  [Burke's Spitzkoppe vegetation survey](https://the-eis.com/elibrary/search/6695)
+
+- **Koekohe Beach elevations**. The 2021 Otago Coastal Catchments LiDAR
+  supplies a 1 m projected terrain and intertidal elevation window in
+  NZVD2016. Use its common grid for the bluff, the supported trail and the
+  same-bed water pair. The survey constrains the wet bed only inside
+  valid coverage. Local mean sea level, historical tides and water clarity
+  require separate sources.
+  [LINZ Data Service, Otago Regional Council, CC BY 4.0](https://data.linz.govt.nz/layer/109627-otago-coastal-catchments-lidar-1m-dem-2021/)
+
 - **Granite and sand at Anse Source d’Argent**. The La Digue outcrops
   in the sea-level proxy survey and the dated shore photographs constrain
   the placement and shape of granite at the sand and vegetation edge.

@@ -177,6 +177,27 @@ class CoastalSurveyTest(TestCase):
         np.testing.assert_allclose(depth, [3.25, 0])
         np.testing.assert_allclose(weight, [1, 0])
 
+    def test_nzvd2016_bed_and_surface_share_one_height_reference(self):
+        from affine import Affine
+
+        recipe = {
+            "vertical_datum": "NZVD2016",
+            "bed": {"vertical_datum": "NZVD2016"},
+            "water_class": self.key[0],
+            "source_id": self.key[1],
+            "water_level_m": 0.0,
+        }
+        affine = Affine(1, 0, self.source.lon - 0.5, 0, -1, self.source.lat + 0.5)
+        with patch(
+            "outshine.water.coastal_survey.survey_raster",
+            return_value=(np.full((3, 3), -0.55), affine, 4326),
+        ):
+            survey = CoastalSurvey(self.source, recipe, None)
+            depth, _ = survey.bottom.sample(self.source, np.array([[0.0, 0.0]]))
+        np.testing.assert_allclose(depth, [0.55])
+        with self.assertRaisesRegex(ValueError, "same datum"):
+            CoastalSurvey(self.source, recipe | {"vertical_datum": "local_msl"}, None)
+
     def test_raster_classes_match_explicit_codes_before_filtering(self):
         from affine import Affine
 
