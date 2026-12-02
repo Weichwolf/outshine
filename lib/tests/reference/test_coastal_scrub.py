@@ -25,9 +25,15 @@ class CoastalScrubTest(unittest.TestCase):
 
     def test_morphology_stays_low_at_each_detail_level(self):
         for variant in range(4):
-            tops = [
-                max(vertices[:, 2].max() for vertices, _ in scrub_geometry(group).values())
+            meshes = [
+                scrub_geometry(group)
                 for group in (variant, variant + 4, variant + 8)
             ]
+            tops = [max(v[:, 2].max() for v, _ in parts.values()) for parts in meshes]
+            radius = max(
+                np.linalg.norm(vertices[:, :2], axis=1).max()
+                for parts in meshes for vertices, _ in parts.values()
+            )
             self.assertLess(max(tops) - min(tops), 0.11)
             self.assertLess(1.39 * max(tops), 1.56)
+            self.assertLess(1.39 * radius, 2.0)

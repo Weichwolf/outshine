@@ -17,6 +17,7 @@ SCRUB_BATCH = "low coastal scrub"
 SCRUB_CROWN = "sclerophyll shrub crown"
 SCRUB_TIPS = "sclerophyll shrub tips crown"
 SCRUB_REACH_M = 970.0
+SCRUB_CROWN_SPREAD = 1.8
 SUPPORT = frozenset(("ground", "regional soil", "forest floor", "grass", "meadow", "scrub"))
 VIC_SCRUB_UNITS = (1, 5, 6, 161)
 VIC_OPEN_UNITS = (*VIC_SCRUB_UNITS, 163, 985, 986, 993)
@@ -90,7 +91,7 @@ def coastal_scrub_sites(source, areas, eye, seed, *, receipts, features, exclusi
             reserves.append(geometry)
         elif layer == "transportation" and (width := at_grade_width(tags)) is not None:
             reserves.append(route_area(geometry, width))
-    clearance = shapely.union_all(reserves).buffer(1.8, quad_segs=3)
+    clearance = shapely.union_all(reserves).buffer(2.0, quad_segs=3)
     planting = planting.difference(clearance)
     if not planting.area:
         return None
@@ -135,10 +136,14 @@ def scrub_geometry(group):
         ),
         (Blade(length=0.039, width=0.012, widest=0.56, fold=0.29, petiole=0.002),),
     )
-    return shrub_mesh(
+    products, _ = shrub_mesh(
         plan, "shrub wood", foliage, 2, leaf_group=0 if lod == 2 else 12,
         wood_orders=3 if lod == 2 else 2, leaf_area_ratio=1.45,
-    )[0]
+    )
+    return {
+        name: (vertices * (SCRUB_CROWN_SPREAD, SCRUB_CROWN_SPREAD, 1), faces)
+        for name, (vertices, faces) in products.items()
+    }
 
 
 def shrub_envelope(form, foliage):
@@ -161,4 +166,5 @@ def shrub_envelope(form, foliage):
         ))
         products.append((np.vstack((lower, upper, top)), faces + 15 * len(products)))
     vertices, faces = zip(*products, strict=True)
-    return {foliage: (np.concatenate(vertices), np.concatenate(faces))}
+    canopy = np.concatenate(vertices) * (SCRUB_CROWN_SPREAD, SCRUB_CROWN_SPREAD, 1)
+    return {foliage: (canopy, np.concatenate(faces))}

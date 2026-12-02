@@ -378,8 +378,8 @@ def coastal_scrub_landscape(cover, footprint, seed):
     inner = distance_transform_edt(np.pad(mapped, 1), sampling=pitch[::-1])[1:-1, 1:-1]
     border = smooth_ramp(inner[mapped], min(pitch), 8.4)
     patches = scrub_patch(cover.source, xy[mapped.ravel()], seed)
-    albedo = np.array((0.079, 0.088, 0.036)) + patches[:, None] * (0.021, 0.029, 0.005)
-    weight = border * (0.52 + 0.31 * patches)
+    albedo = np.array((0.048, 0.075, 0.026)) + patches[:, None] * (0.019, 0.025, 0.006)
+    weight = border * (0.74 + 0.25 * patches)
     pixels = np.zeros((*mapped.shape, 4), dtype=np.uint8)
     pixels[mapped] = np.rint(255 * np.column_stack((albedo * weight[:, None], weight)))
     return LandscapeCover(
