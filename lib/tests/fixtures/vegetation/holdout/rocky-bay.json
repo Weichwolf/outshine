@@ -36,7 +36,12 @@
         "placement": "habitat",
         "depth_m": [3, 19],
         "holdfasts_per_m2": 0.32,
-        "reference": "The Hopkins depth and density recipe is frozen for the transfer check. Regional sources establish the taxon in Recherche Bay. The local 2019 canopy observations are reserved for evaluation."
+        "reference": "The development parameters are frozen for transfer from Actaeon Island, with the original Hopkins depth and density. Regional sources establish the taxon in Recherche Bay. The local 2019 canopy observations are reserved for evaluation.",
+        "growth": {
+          "surface_fronds": [14, 22, 34],
+          "longest_surface_frond_m": [3.0, 7.0],
+          "reference": "Frozen from development/actaeon-kelp.json. The earlier three-mature-frond baseline is archived in PR #2408."
+        }
       }
     }
   },

@@ -3278,7 +3278,11 @@
       "checks": [
         "Compare the giant kelp surface canopy against the dense survey polygon and both aerial passes.",
         "Compare the rocky habitat and adjoining sand through the two submerged stations and the sand control."
-      ]
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "Frozen Actaeon growth produces much more floating blade area. The modeled canopy remains concentrated west of the surveyed stand, with gaps in the eastern arc and growth in the central opening. Close floating blades still look flat and angular in both renderers. The submerged advance preserves shared rock contacts and the sand control stays bare. Local underwater imagery and measured optical conditions remain unresolved."
+      }
     },
     {
       "id": "whc-186",
