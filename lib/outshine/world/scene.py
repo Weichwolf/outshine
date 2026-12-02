@@ -48,6 +48,7 @@ from outshine.terrain.coastal_granite import (
     tidal_weathering,
 )
 from outshine.terrain.concretions import SEPTARIAN_RIND
+from outshine.terrain.cover_transition import regional_cover_transition
 from outshine.terrain.evaporite import (
     EVAPORITE_BLENDS,
     EVAPORITE_PATH,
@@ -482,6 +483,7 @@ class SceneView:
 
     def __init__(self, region, projection, place, config):
         self.utc = datetime.fromisoformat(place.get("utc", config["utc"]))
+        self.regional_ground_transitions = config.get("regional_ground_transitions", True)
         activity = place.get("geomagnetic_activity", config.get("geomagnetic_activity"))
         self.geomagnetic_activity = (
             GeomagneticActivity(**activity) if activity is not None else None
@@ -2178,6 +2180,16 @@ class SceneView:
         return water_caustics(
             self.eye[:2], self.detail_frame, self.water_waves,
             self.sun, self.celestial.sun.angular_radius_rad,
+        )
+
+    @cached_property
+    def ground_transition(self):
+        if not self.regional_ground_transitions:
+            return None
+        return regional_cover_transition(
+            self.source, self.transport, self.water_plan, LOCAL_RADIUS_M, self.canopy_seed,
+            self.soil_surfaces, woodland_prior=self.woodland_prior,
+            woodland_openings=self.woodland_openings, floodplain=self.floodplain_forest is not None,
         )
 
     @cached_property
