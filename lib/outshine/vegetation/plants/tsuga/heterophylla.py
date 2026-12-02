@@ -134,12 +134,32 @@ def plan(form):
         angle=(2.03, 1.83)[form],
         angle_tip=1.05,
         angle_variation=0.33,
-        # The lower limbs sweep down, with a gentler bend continuing into the tip.
-        bend=(-1.32, -0.93)[form],
+        # Young limbs spread gently near the bole and turn down at their ends.
+        bend=(-0.72, -0.93)[form],
         bend_variation=0.25,
-        tip_bend=(-0.27, -0.22)[form],
+        tip_bend=(-1.69, -0.22)[form],
     )
     needle = Needle(length=0.018, radius=0.00056, aspect=0.58)
+    shoots = None
+    if form == 0:
+        # The shorter proximal shoot leaves room for the distal forks.
+        shoots = AxisLevel(
+            4,
+            0.20,
+            0.002,
+            0.00041,
+            first=0.21,
+            last=0.94,
+            tip_scale=0.40,
+            radius_parent_ratio=0.44,
+            attachment_jitter=0.32,
+            azimuth_variation=0.58,
+            angle=0.91,
+            angle_tip=0.52,
+            bend=-0.59,
+            branch_arrangement="distichous",
+            length_scales=(0.47, 0.91, 1.0, 1.0),
+        )
     return conifer_plan(
         seed, stem, limbs, needle, spacing=0.0034, spread=(0.38, 0.48)[form],
         twig_start=(0.09, 0.25)[form],
@@ -152,5 +172,5 @@ def plan(form):
         )[form],
         twig_angle=(0.79, 1.02)[form],
         twig_bend=(-1.05, -0.43)[form],
-        shoot_bend=(-0.42, 0.12)[form],
+        shoots=shoots,
     )

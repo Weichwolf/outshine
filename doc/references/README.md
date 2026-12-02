@@ -1337,9 +1337,10 @@ Code, surface assets and training datasets follow separate decisions.
   Vancouver Island stands. Outshine uses the distinction between the crown's
   widest region and its lower limbs to shape young trees. Ishii et al.
   measured many short laterals interspersed with longer ones in Washington
-  stands. Their branch diagrams and understory photograph guide the
-  irregular, flattened sprays of the young form. Individual limb lengths
-  and angles are procedural estimates.
+  stands. Their branch diagrams and understory photograph guide the irregular,
+  flattened sprays of the young form, with shorter proximal shoots and longer
+  forks farther out. Individual limb lengths, angles and curvature are
+  procedural estimates.
   [Cameron et al. (2020), CC BY 4.0](vegetation/botany/2020-cameron-western-hemlock-crown-profile.pdf) ·
   [Publication](https://doi.org/10.3390/f11030281) ·
   [Ishii, Ford and Sprugel (2003), figures 4 and 8](https://eprints.lib.hokudai.ac.jp/repo/huscap/all/22165/6%282%29_P99-109.pdf) ·
