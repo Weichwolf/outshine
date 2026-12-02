@@ -462,11 +462,20 @@ Admit inventory woodland on satellite tree cells or where satellite cover is
 unknown. Retain the original classification, source and mapping scale.
 Apply local land-use evidence, engineered clearances and fitted water
 reservations before placing plants. Satellite tree cover extends nearby
-mapped stands conservatively. In boreal forest ecoregions, coherent cover
-also supplies a stand where vectors omit woodland and the botanical
-catalogue supports a native Scots pine or Norway spruce recipe. Use the
-same candidate positions and native range checks for nearby trunks and
-regional crowns. Retain explicit broadleaved and mixed composition where mapped.
+mapped stands conservatively. Where vectors omit woodland, admit a generic
+stand only on WorldCover tree cells with at least 6 tree cells in their 3×3
+neighborhood and 34 in their 7×7 neighborhood, counting the center in both.
+Sample the neighborhoods across atlas tiles and preserve mapped and
+surveyed openings, including low coastal scrub. Treat stem locations and
+stature as inferred. WorldCover's tree class includes managed cover and
+provides no species identification.
+[ESA WorldCover class definitions](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=15)
+
+In boreal forest ecoregions, the smaller 3×3 test can supply a stand where
+the botanical catalogue supports a native Scots pine or Norway spruce
+recipe. Use the same candidate positions and native range checks for nearby
+trunks and regional crowns. Retain explicit broadleaved and mixed
+composition where mapped.
 The Scots pine recipe uses paired needles and a more open mature crown
 above a longer clear stem. Use narrow, tapered needle silhouettes around
 successive growth windows on the twigs and retain physical needle pairs
