@@ -160,8 +160,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 103)
-        self.assertEqual(len(catalog.aliases), 116)
+        self.assertEqual(len(catalog.records), 105)
+        self.assertEqual(len(catalog.aliases), 118)
         japanese_conifers = {
             catalog.aliases["Chamaecyparis obtusa"], catalog.aliases["Tsuga sieboldii"],
         }
