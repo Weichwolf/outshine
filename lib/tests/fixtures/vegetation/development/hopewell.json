@@ -1,0 +1,32 @@
+{
+  "seed": 2083,
+  "utc": "2021-07-05T08:10:34Z",
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 43,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "hopewell-sources.json",
+  "tidal_reference": {
+    "station": "Hopewell Cape 00170",
+    "utc": "2021-07-05T08:10:34Z",
+    "predicted_chart_height_m": 4.182,
+    "url": "https://api-iwls.dfo-mpo.gc.ca/api/v1/stations/5cebf1df3d0f4a073c4bbc36/data?time-series-code=wlp&from=2021-07-05T07%3A30%3A00Z&to=2021-07-05T09%3A00%3A00Z",
+    "sha256": "2a291fba9ff3b498fe7bcf44145af90053c34882b1f47efe0be517ff37f574ef"
+  },
+  "places": [
+    {
+      "id": "Hopewell-FlowerpotShore",
+      "latitude": 45.8222,
+      "longitude": -64.57252,
+      "heading_deg": 179,
+      "pitch_deg": 1
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Hopewell-IntertidalBed",
+      "origin": "Hopewell-FlowerpotShore",
+      "pitch_deg": -23
+    }
+  ]
+}

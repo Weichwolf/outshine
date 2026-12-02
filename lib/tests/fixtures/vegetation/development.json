@@ -6181,6 +6181,264 @@
         "verdict": "open",
         "finding": "The distant sandy shore, islands and exposed coastal relief are visible. The foreground uses a mostly uniform grass cover with small repeated tufts. The photograph shows taller seed heads, more distinct plant clumps and exposed dark rock."
       }
+    },
+    {
+      "id": "tz-jozani-mangrove-creek",
+      "name": "Jozani–Chwaka Bay, mangrove creek",
+      "continent": "Africa",
+      "partition": "development",
+      "stratum": "Western Indian Ocean tidal mangrove roots, a sheltered creek and fine estuarine sediment",
+      "latitude": -6.27548333,
+      "longitude": 39.42084444,
+      "capture": "development/jozani.json",
+      "views": [
+        "Jozani-MangroveCreek",
+        "Jozani-RootMargin"
+      ],
+      "reference_photos": [
+        {
+          "date": "2023-12-21",
+          "url": "https://commons.wikimedia.org/wiki/File:Magrove_forest%2C_Jozani_Chwaka_Bay_National_Park%2C_Kusini_DC%2C_South_Zanzibar%2C_Tanzania.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/75/Magrove_forest%2C_Jozani_Chwaka_Bay_National_Park%2C_Kusini_DC%2C_South_Zanzibar%2C_Tanzania.jpg",
+          "sha256": "44a59577f354c118a954cdce40a76a6b467455f8a7ea5efdaabd679c87e01838",
+          "author": "Mnazini",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": -6.27548333,
+            "longitude": 39.42084444
+          },
+          "use": "Compare the narrow creek, continuous prop-root margins and the low canopy above the water."
+        }
+      ],
+      "habitat_references": [
+        "https://www.unesco.org/en/mab/jozani-chwaka-bay"
+      ],
+      "checks": [
+        "Resolve roots at the mud and water contact along the narrow creek.",
+        "Compare the clear central water corridor, canopy spacing and reflected cover with the dated photograph."
+      ],
+      "evidence_gaps": [
+        "The camera coordinates and true bearing come from the photo GPS. Pitch and focal geometry are estimated.",
+        "The photo establishes a sheltered creek. Channel depth, tide stage and individual mangrove species are unsurveyed."
+      ]
+    },
+    {
+      "id": "tw-gaomei-tidal-sedge-flat",
+      "name": "Gaomei Wetlands, Dajia estuary",
+      "continent": "Asia",
+      "partition": "development",
+      "stratum": "Subtropical estuarine sedge marsh, mixed fine tidal sediment and a broad shallow intertidal flat",
+      "latitude": 24.311531,
+      "longitude": 120.550634,
+      "capture": "development/gaomei.json",
+      "views": [
+        "Gaomei-TidalFlat",
+        "Gaomei-WetMargin"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-12-02",
+          "url": "https://commons.wikimedia.org/wiki/File:%E9%AB%98%E7%BE%8E%E6%BF%95%E5%9C%B0_Gaomei_Wetlands_-_panoramio.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/66/%E9%AB%98%E7%BE%8E%E6%BF%95%E5%9C%B0_Gaomei_Wetlands_-_panoramio.jpg",
+          "sha256": "288405862c53f34455a88c15da97dfd37e204f5eb25f5dae46b6c6f774a8ecd3",
+          "author": "lienyuan lee",
+          "license": "CC BY 3.0",
+          "camera": {
+            "latitude": 24.311531,
+            "longitude": 120.550634
+          },
+          "use": "Compare the shallow reflective flat and shoreline breadth at sunset. Use the refuge account for vegetation outside this view."
+        }
+      ],
+      "habitat_references": [
+        "https://www.forest.gov.tw/en/0007992",
+        "https://www.forest.gov.tw/en/0008028"
+      ],
+      "checks": [
+        "Separate the open reflective flat from vegetated reaches of the tidal marsh.",
+        "Compare wet sediment, dry edges and emergent cover across the broad low-gradient contact."
+      ],
+      "evidence_gaps": [
+        "The local time uses Taiwan standard time. The low solar direction in the photo guides the inferred bearing.",
+        "The image does not map individual sedge stands. Historical tide level and the exact placement of the marsh edge are unresolved."
+      ]
+    },
+    {
+      "id": "de-bastei-sandstone-pine-ledge",
+      "name": "Bastei, Neurathener Felsentor",
+      "continent": "Europe",
+      "partition": "development",
+      "stratum": "Central European quartz sandstone towers with wooded benches, dry pine ledges and shaded rock crevices",
+      "latitude": 50.96216833,
+      "longitude": 14.072455,
+      "capture": "development/bastei.json",
+      "views": [
+        "Bastei-Felsentor",
+        "Bastei-PineLedges"
+      ],
+      "reference_photos": [
+        {
+          "date": "2020-06-06",
+          "url": "https://commons.wikimedia.org/wiki/File:Nationalpark_Saechsische_Schweiz_Bastei_31.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/c1/Nationalpark_Saechsische_Schweiz_Bastei_31.jpg",
+          "sha256": "c3b434a57213ee0631a71788d55ec2b7b360fd1887b1f735266cf45904232ff8",
+          "author": "J.-H. Janßen",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 50.96216833,
+            "longitude": 14.072455
+          },
+          "use": "Compare the vegetation on rock ledges, exposed tower profiles and the height of the masonry crossing."
+        }
+      ],
+      "habitat_references": [
+        "https://nationalpark-saechsische-schweiz.de/en/habitats",
+        "https://nationalpark-saechsische-schweiz.de/uploads/images/Downloads/11-Klettern/Kletterkarten/03-Rathener-Gebiet-Blatt-01.pdf"
+      ],
+      "checks": [
+        "Keep exposed sandstone towers legible above the wooded benches.",
+        "Compare rock crevice cover, ledge trees and clearance around the mapped bridge."
+      ],
+      "evidence_gaps": [
+        "The in-camera GPS and the named rock gate constrain the viewpoint. Bearing and pitch are estimated.",
+        "Sub-metre ledges, deck contacts and the species of individual crowns require separate surveys."
+      ]
+    },
+    {
+      "id": "ca-hopewell-fundy-tidal-stacks",
+      "name": "Hopewell Rocks, Bay of Fundy",
+      "continent": "North America",
+      "partition": "development",
+      "stratum": "Macrotidal Atlantic sediment flats, sea stacks with woody caps and intertidal rock cover",
+      "latitude": 45.8222,
+      "longitude": -64.57252,
+      "capture": "development/hopewell.json",
+      "views": [
+        "Hopewell-FlowerpotShore",
+        "Hopewell-IntertidalBed"
+      ],
+      "reference_photos": [
+        {
+          "date": "2021-07-05",
+          "url": "https://commons.wikimedia.org/wiki/File:NB-00035_-_Sea_bed_of_the_Bay_of_Fundy_%2851305045609%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d3/NB-00035_-_Sea_bed_of_the_Bay_of_Fundy_%2851305045609%29.jpg",
+          "sha256": "893fe460b83df1a83babdc9f48cf38aa25f6d79d688f4459a18e13a0ec431d91",
+          "author": "Dennis G. Jarvis",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": 45.81844,
+            "longitude": -64.57756
+          },
+          "use": "Compare the low-water stack bases, dark attached intertidal cover and the evergreen caps."
+        },
+        {
+          "date": "2011-06-29",
+          "url": "https://commons.wikimedia.org/wiki/File:Hopewell_Rocks_%286000931458%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/9b/Hopewell_Rocks_%286000931458%29.jpg",
+          "sha256": "e1a847eb0da86e73dac5cc4e1a7b01a6ed60cca03bf4ca030380707028bacbca",
+          "author": "Benson Kua",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": 45.826107,
+            "longitude": -64.578323
+          },
+          "use": "Check the colour contrast between red rock and exposed tidal sediment from a separate low-tide location."
+        }
+      ],
+      "habitat_references": [
+        "https://www.nbparks.ca/en/parks/33/hopewell-rocks-provincial-park",
+        "https://tides.gc.ca/en/stations/00170"
+      ],
+      "checks": [
+        "Compare dry sediment, exposed wet rock and attached cover at the foot of the stacks.",
+        "Keep intertidal exposure separate from the terrain and vegetation on the crown of each stack."
+      ],
+      "evidence_gaps": [
+        "The reference geotag falls in the visitor area. The diagnostic is placed at the mapped headland near the flowerpot stacks and looks south along the same shore. The photo was taken at a lower station on exposed tidal ground.",
+        "The photographs show exposed intertidal ground. The Canadian Hydrographic Service prediction pins the Hopewell Cape stage in chart datum. The baseline uses the mapped water contact while local datum transfer and bed relief remain unresolved."
+      ]
+    },
+    {
+      "id": "nz-punakaiki-dolomite-point",
+      "name": "Punakaiki, Dolomite Point",
+      "continent": "Oceania",
+      "partition": "development",
+      "stratum": "Wave-exposed limestone stylobedding, coastal cliff crevices and low maritime growth on a west-facing rocky coast",
+      "latitude": -42.114523,
+      "longitude": 171.326272,
+      "capture": "development/punakaiki.json",
+      "views": [
+        "Punakaiki-DolomitePoint",
+        "Punakaiki-LimestoneLedges"
+      ],
+      "reference_photos": [
+        {
+          "date": "2013-10-01",
+          "url": "https://commons.wikimedia.org/wiki/File:Pancake_Rocks_New_Zealand._%2810096566285%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/70/Pancake_Rocks_New_Zealand._%2810096566285%29.jpg",
+          "sha256": "ce728357d4be184beba80f8078aed7becce0bae3a501d07b5fea4180c3fd295c",
+          "author": "Bernard Spragg. NZ",
+          "license": "CC0 1.0",
+          "camera": {
+            "latitude": -42.114523,
+            "longitude": 171.326272
+          },
+          "use": "Compare the limestone ribbing and dark channels against exposed coastal scrub and the wave-washed perimeter."
+        }
+      ],
+      "habitat_references": [
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/west-coast/places/punakaiki-marine-reserve/",
+        "https://teara.govt.nz/en/1966/punakaiki-pancake-rocks"
+      ],
+      "checks": [
+        "Resolve alternating exposed ledges, low cover and rock gaps near pedestrian scale.",
+        "Compare the cliff-to-water contact and keep the exposed rock ledges distinct from vegetated caps."
+      ],
+      "evidence_gaps": [
+        "The source location is geotagged. The southward look follows the visible coast. Camera pitch and the cropped field of view are inferred.",
+        "The terrain coverage gives a shoreline baseline. Sub-metre channels, swash stage and the period of blowhole activity remain unresolved."
+      ]
+    },
+    {
+      "id": "cl-punihuil-maritime-scrub",
+      "name": "Puñihuil, Chiloé",
+      "continent": "South America",
+      "partition": "development",
+      "stratum": "Maritime coastal shrub and rosette cover beside a sandy Chiloé cove with rocky islands and exposed spray slopes",
+      "latitude": -41.927471,
+      "longitude": -74.039882,
+      "capture": "development/punihuil.json",
+      "views": [
+        "Punihuil-Cove",
+        "Punihuil-MaritimeScrub"
+      ],
+      "reference_photos": [
+        {
+          "date": "2024-01-09",
+          "url": "https://commons.wikimedia.org/wiki/File:Vista_al_mar%2C_Pu%C3%B1ihuil_A74117320240109.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/42/Vista_al_mar%2C_Pu%C3%B1ihuil_A74117320240109.jpg",
+          "sha256": "9f3edba03cdaa431b31af6e665b9cb860fcffce1c3f7d6ff4b6498b44a1b2a5f",
+          "author": "Rjcastillo",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -41.927471,
+            "longitude": -74.039882
+          },
+          "use": "Compare the cove curvature, sandy strand, close strap-leaved growth and patchy cover on the exposed slopes."
+        }
+      ],
+      "habitat_references": [
+        "https://www.conaf.cl/parque_nacionales/monumento-natural-islotes-de-punihuil/",
+        "https://simbio.mma.gob.cl/CbaAP/Details/939"
+      ],
+      "checks": [
+        "Compare the low maritime cover and exposed rock between the headland and the strand.",
+        "Check the vegetation-to-sand transition and reserve the route and landing edge."
+      ],
+      "evidence_gaps": [
+        "EXIF supplies the camera position and offset time. The photograph is a wide crop, so composition and focal matching remain approximate.",
+        "CONAF vegetation evidence applies to the headland and nearby islands. Exact rooting zones and the underwater bed remain unresolved."
+      ]
     }
   ]
 }

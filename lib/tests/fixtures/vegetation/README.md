@@ -7,6 +7,14 @@ photographic references and habitat checks. Use the Python image driver with
 record cases where that URL serves a smaller rendition. Its `camera` records
 the photographer's pose where available.
 
+Jozani, Gaomei, Bastei, Hopewell Rocks, Punakaiki and Puñihuil add
+development checks for creek-root contact, shallow estuarine flats,
+vegetated sandstone towers, macrotidal exposure, coastal limestone ledges
+and maritime scrub. The captures pair a landscape camera with a closer
+material or vegetation diagnostic. The Hopewell Cape prediction is pinned
+in chart datum. The baseline uses the mapped coast while the local datum
+and intertidal bed are being resolved.
+
 Postberg, the Frenchman River valley, Gjende, Bekol, Parnka Point and El
 Cuzco add six development sites. The ground cameras compare spring flower
 cover, autumn prairie, sparse late-summer alpine cover, seasonal savanna,

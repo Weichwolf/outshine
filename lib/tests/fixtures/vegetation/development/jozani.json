@@ -1,0 +1,25 @@
+{
+  "seed": 2083,
+  "utc": "2023-12-21T07:59:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "jozani-sources.json",
+  "places": [
+    {
+      "id": "Jozani-MangroveCreek",
+      "latitude": -6.27548333,
+      "longitude": 39.42084444,
+      "heading_deg": 141.53,
+      "pitch_deg": -11
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Jozani-RootMargin",
+      "origin": "Jozani-MangroveCreek",
+      "pitch_deg": -29
+    }
+  ]
+}

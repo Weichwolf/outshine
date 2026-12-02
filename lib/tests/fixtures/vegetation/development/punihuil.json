@@ -1,0 +1,25 @@
+{
+  "seed": 2083,
+  "utc": "2024-01-09T15:22:23Z",
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 34,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "punihuil-sources.json",
+  "places": [
+    {
+      "id": "Punihuil-Cove",
+      "latitude": -41.927471,
+      "longitude": -74.039882,
+      "heading_deg": 78,
+      "pitch_deg": -14
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Punihuil-MaritimeScrub",
+      "origin": "Punihuil-Cove",
+      "pitch_deg": -28
+    }
+  ]
+}

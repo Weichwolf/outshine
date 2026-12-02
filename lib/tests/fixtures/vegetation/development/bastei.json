@@ -1,0 +1,25 @@
+{
+  "seed": 2083,
+  "utc": "2020-06-06T17:21:29Z",
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 43,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "bastei-sources.json",
+  "places": [
+    {
+      "id": "Bastei-Felsentor",
+      "latitude": 50.96216833,
+      "longitude": 14.072455,
+      "heading_deg": 99,
+      "pitch_deg": -7
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Bastei-PineLedges",
+      "origin": "Bastei-Felsentor",
+      "pitch_deg": -24
+    }
+  ]
+}
