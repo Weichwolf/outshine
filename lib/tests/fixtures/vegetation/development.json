@@ -6025,7 +6025,8 @@
         "https://gardenofgods.com/activities/hiking-trails/",
         "https://pubs.usgs.gov/gf/203/text.pdf#page=7",
         "https://coloradogeologicalsurvey.org/publications/geologic-map-manitou-springs-quadrangle-el-paso-teller-colorado/",
-        "https://www.sciencebase.gov/catalog/item/6480140ed34eac007b56ac4f"
+        "https://www.sciencebase.gov/catalog/item/6480140ed34eac007b56ac4f",
+        "https://planetarycomputer.microsoft.com/api/stac/v1/collections/naip/items/co_m_3810401_se_13_030_20231010_20240104"
       ],
       "checks": [
         "Compare the continuity, height and colour of exposed sandstone fins above the surrounding vegetation.",

@@ -64,6 +64,7 @@ from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
     BEDDING_ANGULAR,
+    FRONT_RANGE_OUTCROP,
     PARACAS_AMBO_DETAIL,
     PARACAS_AMBO_UNIT,
     PARACAS_YUMAQUE_DETAIL,
@@ -77,6 +78,7 @@ from outshine.terrain.sandstone import (
     WADI_SANDSTONE_SURFACES,
     bedding_phase,
     bedding_projection,
+    sandstone_outcrop_exposures,
     sandstone_weights,
 )
 from outshine.terrain.slab_lava import SLAB_LAVA_SURFACES
@@ -795,6 +797,20 @@ class NaturalMaterialsTest(unittest.TestCase):
         np.testing.assert_array_equal(
             sandstone_weights(atlas, moved_source, dem, positions - [7, 3]), weights
         )
+
+    def test_sandstone_outcrop_feathers_inside_its_mapped_edge(self):
+        extent = box(0, 0, 0.0001, 0.0001)
+        opening = box(0.000045, 0.000045, 0.000055, 0.000055)
+        atlas = SimpleNamespace(
+            rock_outcrops=lambda _: ((FRONT_RANGE_OUTCROP, extent.difference(opening)),),
+        )
+        source = SimpleNamespace(
+            lon=0, lat=0, metres=np.full(2, 100_000.0),
+            metric=lambda x, y: np.column_stack((x, y)) * 100_000,
+        )
+        exposure = sandstone_outcrop_exposures(atlas, source)[FRONT_RANGE_OUTCROP]
+        weights = exposure.sample(np.array(((-1, 3), (0, 3), (1.1, 3), (2.2, 3), (5, 5))))
+        np.testing.assert_allclose(weights, (0, 0, 0.5, 1, 0), atol=1e-6)
 
     def test_sandstone_partings_run_across_beds_and_have_relief(self):
         texture = ground_detail(SANDSTONE_DETAIL)

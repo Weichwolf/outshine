@@ -87,6 +87,7 @@ from outshine.terrain.open_trails import (
     TRAIL_BLEND_TARGETS,
 )
 from outshine.terrain.sandstone import (
+    FRONT_RANGE_SANDSTONE_DETAIL,
     KORBOUS_SANDSTONE_BLOCK,
     PARACAS_AMBO_DETAIL,
     PARACAS_YUMAQUE_DETAIL,
@@ -289,6 +290,7 @@ SURFACES = {
     SANDSTONE_BLOCK: ((0.179, 0.121, 0.091), 0.92),
     QUARTZ_TREAD: ((0.308, 0.258, 0.190), 0.88),
     PENINSULA_SANDSTONE_DETAIL: ((0.333, 0.290, 0.230), 0.91),
+    FRONT_RANGE_SANDSTONE_DETAIL: ((0.40, 0.166, 0.094), 0.88),
     KORBOUS_SANDSTONE_BLOCK: ((0.278, 0.244, 0.195), 0.89),
     WADI_SANDSTONE_BLOCK: ((0.240, 0.142, 0.097), 0.90),
     "dry savanna soil": ((0.177, 0.108, 0.060), 0.94),

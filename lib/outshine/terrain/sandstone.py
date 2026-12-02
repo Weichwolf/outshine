@@ -1,9 +1,12 @@
 """Estimate mapped sedimentary bedrock exposure on the fitted terrain."""
 
+from dataclasses import dataclass
+
 import numpy as np
 import shapely
 
 from outshine.materials.aeolian_sand import WADI_REGOLITH
+from outshine.water.shore_grade import smoothstep
 
 SANDSTONE_UNIT = "GA-1M:Lshe"
 SERRA_SANDSTONE_UNIT = "GSV-50K:Skms1"
@@ -14,6 +17,8 @@ KORBOUS_SANDSTONE_UNIT = "TN-KB:OLIGOCENE_SANDSTONE_PRIOR"
 PARACAS_AMBO_UNIT = "INGEMMET-50K:Cm-a2"
 PARACAS_YUMAQUE_UNIT = "INGEMMET-50K:Peo-yu3"
 PENINSULA_SANDSTONE_UNIT = "CGS-1M:84"
+FRONT_RANGE_SANDSTONE_DETAIL = "Front Range red sandstone"
+FRONT_RANGE_OUTCROP = "front-range-red-sandstone"
 SANDSTONE_DETAIL = "bedded quartz sandstone"
 PENINSULA_SANDSTONE_DETAIL = "Peninsula quartz sandstone"
 WADI_SANDSTONE_DETAIL = "wadi ferruginous sandstone"
@@ -63,6 +68,10 @@ SANDSTONE_RECIPES = {
             for name in (*SANDSTONE_SURFACES, "unpaved path")
         },
     ),
+    FRONT_RANGE_OUTCROP: (
+        FRONT_RANGE_SANDSTONE_DETAIL,
+        {name: f"{name} with Front Range sandstone" for name in SANDSTONE_SURFACES},
+    ),
     WADI_SANDSTONE_UNIT: (WADI_SANDSTONE_DETAIL, WADI_SANDSTONE_SURFACES),
     **{
         unit: (
@@ -92,6 +101,11 @@ SANDSTONE_SOURCES = {
     PARACAS_YUMAQUE_UNIT: "paracas_geology",
     PENINSULA_SANDSTONE_UNIT: "peninsula_sandstone_geology",
 }
+SANDSTONE_OUTCROP_FEATHER_M = {FRONT_RANGE_OUTCROP: 2.2}
+SANDSTONE_OUTCROP_SURFACES = frozenset(
+    surface for profile in SANDSTONE_OUTCROP_FEATHER_M
+    for surface in SANDSTONE_RECIPES[profile][1].values()
+)
 SLOPE_PROBE_M = 4.0
 GEOLOGY_PROBE_M = 12.0
 EXPOSURE_REACH_M = 2500.0
@@ -115,9 +129,10 @@ def bedding_projection(detail, origin, scale):
 
 
 def mapped_sandstone(atlas, source, unit=SANDSTONE_UNIT):
-    if atlas is None or unit not in atlas.geology_indices:
+    source_name = SANDSTONE_SOURCES.get(unit)
+    if atlas is None or source_name is None or unit not in atlas.geology_indices:
         return False
-    record = atlas.manifest["sources"].get(SANDSTONE_SOURCES[unit])
+    record = atlas.manifest["sources"].get(source_name)
     if record is None:
         return False
     bounds = record["bounds_wgs84"]
@@ -126,6 +141,38 @@ def mapped_sandstone(atlas, source, unit=SANDSTONE_UNIT):
     return np.all(origin + border >= bounds[:2]) and np.all(
         origin - border <= bounds[2:]
     )
+
+
+@dataclass(frozen=True, slots=True)
+class SandstoneOutcropExposure:
+    footprint: shapely.Geometry
+    boundary: shapely.Geometry
+    feather_m: float
+
+    def sample(self, xy):
+        weights = np.zeros(len(xy), dtype="f4")
+        inside = shapely.contains_xy(self.footprint, *xy.T)
+        if inside.any():
+            distance = shapely.distance(shapely.points(xy[inside]), self.boundary)
+            weights[inside] = smoothstep(np.clip(distance / self.feather_m, 0, 1))
+        return weights
+
+
+def sandstone_outcrop_exposures(atlas, source):
+    origin = np.array((source.lon, source.lat))
+    offset = EXPOSURE_REACH_M / source.metres
+    domain = shapely.box(*(origin - offset), *(origin + offset))
+    result = {}
+    for profile, area in atlas.rock_outcrops(domain):
+        if profile not in SANDSTONE_OUTCROP_FEATHER_M:
+            continue
+        footprint = shapely.transform(area.intersection(domain), lambda xy: source.metric(*xy.T))
+        if footprint.area:
+            shapely.prepare(footprint)
+            result[profile] = SandstoneOutcropExposure(
+                footprint, footprint.boundary, SANDSTONE_OUTCROP_FEATHER_M[profile],
+            )
+    return result
 
 
 def mapped_serra_outcrop(atlas, source):
