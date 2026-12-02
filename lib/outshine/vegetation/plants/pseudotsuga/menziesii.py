@@ -96,8 +96,8 @@ def plan(form):
     limbs = AxisLevel(
         limb_count,
         (2.15, 4.3)[form],
-        (0.0175, 0.070)[form],
-        (0.0012, 0.0038)[form],
+        (0.0145, 0.056)[form],
+        (0.0010, 0.0029)[form],
         whorl_size=4,
         first=(0.24, 0.51)[form],
         last=0.98,
