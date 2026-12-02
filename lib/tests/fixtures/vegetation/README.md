@@ -134,13 +134,21 @@ same overpass time, atlas and display transform. Canopy height and the
 satellite display response limit the use of this reference to broad sand
 and vegetation patterns.
 
+Build a current Jalapão atlas for the observed sand and vegetation
+polygons. The compiler uses the pinned red and near-infrared reflectance
+and clear-land flags from the 3 July 2023 window. It retains the connected
+bright, low-NDVI dune and restores low cover where a vegetation signal
+overlaps mapped sand. The transition and surface grain remain procedural.
+
 ```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site br-jalapao-dune-vereda --output build/vegetation-atlas/jalapao
 nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-site br-jalapao-dune-vereda \
-  --vegetation-atlas build/vegetation-atlas/jalapao-vereda \
+  --vegetation-atlas build/vegetation-atlas/jalapao \
   --paired --output build/vegetation-review/jalapao-aerial
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.aerial_metrics \
-  --site br-jalapao-dune-vereda --vegetation-atlas build/vegetation-atlas/jalapao-vereda \
+  --site br-jalapao-dune-vereda --vegetation-atlas build/vegetation-atlas/jalapao \
   --renders build/vegetation-review/jalapao-aerial/agx --paired-backend glsl
 ```
 

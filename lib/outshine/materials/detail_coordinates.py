@@ -8,6 +8,7 @@ from outshine.materials.aeolian_sand import (
     BEACH_DETAIL,
     BEACH_TREAD_DETAIL,
     SAND_DETAIL,
+    SLIP_FACE_DETAIL,
     TREAD_DETAIL,
 )
 from outshine.materials.cypress_litter import CYPRESS_LITTER
@@ -104,6 +105,7 @@ VARIED_DETAILS = frozenset(
         "sonoran gravelly soil",
         "sonoran footpath",
         SAND_DETAIL,
+        SLIP_FACE_DETAIL,
         TREAD_DETAIL,
         BEACH_DETAIL,
         BEACH_TREAD_DETAIL,

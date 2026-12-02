@@ -319,6 +319,9 @@ Code, surface assets and training datasets follow separate decisions.
   derselben Aufnahme stützen den Vergleich von Dünenkontur und
   Vegetationsverteilung bei 10 m Bodenauflösung.
   Die Darstellung des Satellitenprodukts begrenzt den direkten Farbvergleich.
+  Die ungesättigten Rot- und Nahinfrarotbänder stützen die Abgrenzung
+  sonniger Dünenflächen und bewachsener Einschlüsse. Die sichtbaren
+  Reflexionsbänder geben eine Größenordnung für die warme Sandfarbe.
   Kew und Flora do Brasil stützen Verbreitung und gefaltete Fächerblätter
   von *Mauritia flexuosa*.
   Das Artenrezept setzt die Palmen in den feuchteren Kern. Kronenpositionen,

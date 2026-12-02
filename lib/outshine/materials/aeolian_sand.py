@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import shapely
 
 SAND_DETAIL = "aeolian sand"
+SLIP_FACE_DETAIL = "dune slip face"
 TREAD_DETAIL = "aeolian sand tread"
 BEACH_DETAIL = "beach sand grains"
 BEACH_TREAD_DETAIL = "compacted beach sand grains"
@@ -91,6 +92,15 @@ SAND_PROFILES = {
         "restinga sand tread",
         (0.67, 0.602, 0.485),
         (0.35, 0.285, 0.216),
+    ),
+    "jalapao-dune": SandProfile(
+        "Jalapão dune sand",
+        "Jalapão dune tread",
+        (0.445, 0.265, 0.142),
+        transition_m=9.0,
+        tread_transition_m=1.0,
+        transition_variation_m=3.0,
+        detail=SLIP_FACE_DETAIL,
     ),
     "gypsum-dune": SandProfile(
         "gypsum sand", "gypsum sand tread", (0.73, 0.704, 0.651), transition_m=9.0

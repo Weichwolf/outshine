@@ -26,15 +26,44 @@ SAND_COAST_JOIN_M = 0.0001
 def sand_deposit(atlas, source, receipts, visible):
     geographic = np.asarray(visible.bounds).reshape(2, 2) / source.metres
     geographic += (source.lon, source.lat)
-    for profile, area in atlas.sand_deposits(shapely.box(*geographic.ravel())):
+    extent = shapely.box(*geographic.ravel())
+    for profile, area in atlas.sand_deposits(extent):
         footprint = shapely.transform(area, lambda xy: source.metric(*xy.T))
         if footprint.intersects(visible):
-            return SAND_PROFILES[profile], footprint
+            vegetation = dict(atlas.sand_vegetation(extent)).get(profile)
+            if vegetation is not None:
+                vegetation = shapely.transform(vegetation, lambda xy: source.metric(*xy.T))
+            return SAND_PROFILES[profile], footprint, vegetation
 
     for profile, footprint in mapped_deposits(source, receipts, atlas.sand_tiles):
         if footprint.intersects(visible):
-            return SAND_PROFILES[profile], footprint
-    return None, None
+            return SAND_PROFILES[profile], footprint, None
+    return None, None, None
+
+
+def observed_sand_cover(features, footprint, vegetation):
+    """Preserve mapped sand where dated observations leave its cover unresolved."""
+    scoped = shapely.union_all((footprint, vegetation))
+    result, legacy, restored = [], [], []
+    for layer, geometry, tags in features:
+        if layer == "landcover" and tags.get("class") == "sand" and scoped.intersects(geometry):
+            geometry = shapely.make_valid(geometry)
+            remaining = polygon_components(geometry.difference(vegetation))
+            legacy.extend(remaining)
+            restored.extend(polygon_components(geometry.intersection(vegetation)))
+            result.extend((layer, area, tags) for area in remaining)
+        else:
+            result.append((layer, geometry, tags))
+    before = shapely.union_all(legacy)
+    extra = footprint.difference(before).difference(vegetation)
+    result.extend(
+        ("landcover", area, {"class": "sand"}) for area in polygon_components(extra)
+    )
+    result.extend(
+        ("landcover", area, {"class": "grass"})
+        for area in polygon_components(shapely.union_all(restored))
+    )
+    return result, before.union(extra)
 
 
 def mapped_deposits(source, receipts, tile_profiles):
@@ -90,13 +119,18 @@ def sand_at_observed_shore(footprint, changes):
     return footprint
 
 
-def regional_sand(name, vertices, faces, footprint, material, inner_edge=None):
+def regional_sand(
+    name, vertices, faces, footprint, material, inner_edge=None, *, vegetation=None,
+):
     if footprint is None or name not in ("regional soil", "sand"):
         yield name, vertices, faces
         return
-    yield from partition_substrate(
-        name, vertices, faces, footprint, material, inner_edge
+    batches = (
+        partition_substrate(name, vertices, faces, vegetation, "grass")
+        if name == "sand" and vegetation is not None else ((name, vertices, faces),)
     )
+    for base, points, triangles in batches:
+        yield from partition_substrate(base, points, triangles, footprint, material, inner_edge)
 
 
 def partition_substrate(name, vertices, faces, footprint, material, inner_edge=None):

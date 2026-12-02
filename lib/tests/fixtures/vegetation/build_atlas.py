@@ -85,7 +85,7 @@ from shapely.geometry import Polygon, box, shape
 
 from ..vienna.catalog import ROOT, load_catalog
 from .catalog import load_holdout_captures, load_sites, site_views
-from .sentinel_vereda import jalapao_observations
+from .sentinel_vereda import jalapao_observations, jalapao_sand_cover
 
 RESOLVE = {
     "url": "https://storage.googleapis.com/teow2016/Ecoregions2017.zip",
@@ -2512,6 +2512,16 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology.extend(baldim_shapes)
     geology_sources.update(baldim_sources)
     sand_deposits.extend(wadi_deposits)
+    sand_vegetation = []
+    if (cover := jalapao_sand_cover(keys)) is not None:
+        profile = "jalapao-dune"
+        for geometry, records in zip(cover, (sand_deposits, sand_vegetation), strict=True):
+            if geometry.is_empty:
+                continue
+            payload = shapely.to_wkb(shapely.normalize(geometry), byte_order=1)
+            digest = hashlib.sha256(payload).hexdigest()
+            write_bytes(output / f"{profile}-{digest}.wkb", payload)
+            records.append({"profile": profile, "bounds": geometry.bounds, "sha256": digest})
     worldcover_index = worldcover_coverage(cache, keys, fetch)
     with ThreadPoolExecutor(max_workers=6) as pool:
         tiles = dict(
@@ -2572,6 +2582,8 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     }
     if rock_outcrops:
         manifest["rock_outcrops"] = rock_outcrops
+    if sand_vegetation:
+        manifest["sand_vegetation"] = sand_vegetation
     if forest_stands := bc_forest_stands(output, keys):
         manifest["forest_stands"] = forest_stands
         manifest["sources"]["bc_forest_inventory"] = BC_VRI
