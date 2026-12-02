@@ -4507,6 +4507,7 @@
       "evidence_gaps": [
         "The camera bearing and eye height are inferred. In the contemporary map domain the photo geotag lies over water. The separate fitted path starts 35 m away.",
         "The October 2017 lake record is about 6381.5 ft in the source gauge datum. The fixture uses the shared fitted surface and comparable levels require a datum conversion.",
+        "The shore camera uses a 0.2 m/s wave input as a calm proxy for the photographed reflection. There is no wind observation at the camera.",
         "The shallow comparison uses inferred depth. The dated photo shows the bed from above, and underwater photographs and optical measurements at the station are missing."
       ],
       "walk": "MonoLake-TufaWalk"

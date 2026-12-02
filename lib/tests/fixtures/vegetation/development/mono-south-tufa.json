@@ -13,7 +13,10 @@
       "longitude": -119.028806,
       "heading_deg": 17,
       "pitch_deg": -5,
-      "water_eye_offset_m": 0.9
+      "water_eye_offset_m": 0.9,
+      "water_wind": {
+        "speed_m_s": 0.2
+      }
     },
     {
       "id": "MonoLake-TufaTrail",
