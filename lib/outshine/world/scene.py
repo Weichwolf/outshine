@@ -270,6 +270,7 @@ from outshine.vegetation.florida_wetlands import (
 from outshine.vegetation.foredunes import foredune_batches, foredune_habitat
 from outshine.vegetation.forest_inventory import ForestInventory
 from outshine.vegetation.forest_sorrel import ForestSorrel
+from outshine.vegetation.fractional_cover import CoverFractions
 from outshine.vegetation.grass_cover import GRASS_REACH_M, blades
 from outshine.vegetation.grass_season import seasonal_straw
 from outshine.vegetation.hawaiian_cliffs import cliff_plants, cliff_shrubland
@@ -769,6 +770,10 @@ class SceneView:
         self.woodland_openings = None if openings.is_empty else openings
         if self.woodland_openings is not None:
             shapely.prepare(self.woodland_openings)
+        self.scrub_fractions = (
+            CoverFractions.from_atlas(atlas, self.source, SCRUB_LANDSCAPE_REACH_M)
+            if self.scrub_areas else ()
+        )
         volcanic_trails = atlas is not None and volcanic_near(atlas, self.source, 250)
         self.clay_badland = ClayBadland.from_scene(
             self.source, config.get("clay_badlands", ()), self.canopy_seed, LOCAL_RADIUS_M,
@@ -2307,7 +2312,9 @@ class SceneView:
         scrub = self.coastal_scrub
         if scrub is None:
             return None
-        return coastal_scrub_landscape(self.open_cover, scrub.footprint, self.canopy_seed)
+        return coastal_scrub_landscape(
+            self.open_cover, scrub.footprint, self.canopy_seed, self.scrub_fractions,
+        )
 
     @cached_property
     def shore_appearance(self):
@@ -2465,7 +2472,7 @@ class SceneView:
         return coastal_scrub_sites(
             self.source, self.scrub_areas, self.eye[:2], self.canopy_seed,
             receipts=self.stand_sources.receipts, features=self.stand_sources.features,
-            exclusion=self.default_cover_exclusion,
+            exclusion=self.default_cover_exclusion, fractions=self.scrub_fractions,
         )
 
     def woodland_exclusion(self, xy, *, regional=False):

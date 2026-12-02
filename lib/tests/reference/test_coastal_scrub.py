@@ -3,16 +3,38 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from affine import Affine
 from outshine.vegetation.coastal_scrub import (
     SCRUB_BATCH,
     ScrubSites,
     coastal_scrub_sites,
     coastal_woodland_stand,
     scrub_geometry,
+    scrub_patch,
 )
+from outshine.vegetation.fractional_cover import CoverFractions, sample_cover_fractions
+from pyproj import Transformer
 
 
 class CoastalScrubTest(unittest.TestCase):
+    def test_fractional_cover_suppresses_scrub_on_bare_ground_and_fades_into_fallback(self):
+        source = SimpleNamespace(lon=0.0, lat=0.0, metres=np.ones(2))
+        window = CoverFractions(
+            Transformer.from_crs(4326, 4326, always_xy=True),
+            Affine.identity(),
+            np.array([[[170, 5, 0]], [[22, 202, 0]], [[255, 255, 0]]], dtype=np.uint8),
+        )
+        sites = np.array(((0.5, 0.5), (1.5, 0.5), (2.0, 0.5), (2.5, 0.5)))
+        green, bare, confidence = sample_cover_fractions(source, sites, (window,))
+        np.testing.assert_allclose(confidence, (1, 1, 0.5, 0))
+        self.assertAlmostEqual(float(green[0]), 170 / 255)
+        self.assertAlmostEqual(float(bare[2]), 202 / 255)
+        previous = scrub_patch(source, sites, 2228)
+        updated = scrub_patch(source, sites, 2228, (window,))
+        self.assertGreater(updated[0], previous[0])
+        self.assertLess(updated[1], 0.3 * previous[1])
+        self.assertEqual(updated[3], previous[3])
+
     def test_sparse_coastal_woodland_keeps_anchors_and_reduces_crown_height(self):
         xy = np.array(((1, 1), (2, 1), (11, 1), (12, 1), (20, 4)))
         marks = np.array((

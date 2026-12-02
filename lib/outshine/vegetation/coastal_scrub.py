@@ -8,6 +8,7 @@ import shapely
 
 from outshine.terrain.ground_surface import at_grade_width, ground_heights, route_area
 from outshine.vegetation import Blade, PlantPlan
+from outshine.vegetation.fractional_cover import sample_cover_fractions
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.woodland_shrubs import shrub_mesh, shrub_plan
 from outshine.vegetation.woodland_sites import CANOPY_SCALE, spaced_sites
@@ -64,10 +65,17 @@ def coastal_woodland_stand(stand, areas):
     return xy[retain], adjusted[retain]
 
 
-def scrub_patch(source, xy, seed):
+def scrub_patch(source, xy, seed, fractions=()):
     broad = patch_density(source, xy, seed ^ 0xAE15, scale=3.7)
     small = patch_density(source, xy, seed ^ 0x448A, scale=0.78)
-    return 0.64 * broad + 0.36 * small
+    pattern = 0.64 * broad + 0.36 * small
+    if not fractions:
+        return pattern
+    green, bare, confidence = sample_cover_fractions(source, xy, fractions)
+    leaves = 0.58 + 0.42 * smoothstep(np.clip((green - 0.20) / 0.40, 0, 1))
+    rooting = 1 - 0.93 * smoothstep(np.clip((bare - 0.10) / 0.50, 0, 1))
+    supported = (0.38 + 0.62 * pattern) * leaves * rooting
+    return pattern + 0.88 * confidence * (supported - pattern)
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,7 +105,7 @@ class ScrubSites:
             yield (SCRUB_BATCH, int(group)), poses[form == group].astype("f4")
 
 
-def coastal_scrub_sites(source, areas, eye, seed, *, receipts, features, exclusion):
+def coastal_scrub_sites(source, areas, eye, seed, *, receipts, features, exclusion, fractions=()):
     if not areas:
         return None
     view = shapely.Point(eye)
@@ -128,7 +136,7 @@ def coastal_scrub_sites(source, areas, eye, seed, *, receipts, features, exclusi
     if not stamps:
         return ScrubSites(np.empty((0, 2)), np.empty((0, 3)), np.empty(0), footprint)
     xy, marks = (np.concatenate(parts) for parts in zip(*stamps, strict=True))
-    patch = scrub_patch(source, xy, seed)
+    patch = scrub_patch(source, xy, seed, fractions)
     heath = areas.get("vic-evc-6", shapely.Polygon())
     on_heath = shapely.intersects_xy(heath, *xy.T)
     foliage = np.clip(0.06 + 0.92 * patch, 0, 1)
