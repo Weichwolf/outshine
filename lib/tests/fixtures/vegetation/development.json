@@ -5281,6 +5281,283 @@
         "verdict": "open",
         "finding": "The geotag view is screened by intervening terrain. The mapped survey approach shows a broad ridge in both renderers. The stratified escarpment, aperture and woody Caatinga fringe remain unresolved."
       }
+    },
+    {
+      "id": "za-postberg-plankiesbaai-spring",
+      "name": "Postberg, Plankiesbaai spring slopes",
+      "continent": "Africa",
+      "stratum": "Coastal Cape spring flower display with sandy gravel clearings and low shrub cover",
+      "latitude": -33.1315,
+      "longitude": 17.9727,
+      "partition": "development",
+      "capture": "development/postberg.json",
+      "views": [
+        "Postberg-PlankiesbaaiTrack",
+        "Postberg-SpringSlope"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-09-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Postberg%2C_West_Coast_National_Park_7.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/5e/Postberg%2C_West_Coast_National_Park_7.jpg",
+          "sha256": "ac544aecfc6c5d13f5af6d98c477fc7437a8e9494f60ef1a53d6ad981119cb61",
+          "author": "Pipples91",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare flower patches, low shrubs and bare shoulders along one of the roads to Uitkyk."
+        },
+        {
+          "date": "2015-09-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Postberg%2C_West_Coast_National_Park_1.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/fa/Postberg%2C_West_Coast_National_Park_1.jpg",
+          "sha256": "980def50a402644759c22a44b2758ff99a71bf29634f325f78f02c33d91e9747",
+          "author": "Pipples91",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the scale and colour of herbaceous flowering cover among sparse Cape shrubs."
+        }
+      ],
+      "habitat_references": [
+        "https://www.sanparks.org/parks/west-coast/explore/fauna-flora/vegetation",
+        "https://www.sanparks.org/wp-content/uploads/2021/03/wcnp-map.pdf"
+      ],
+      "checks": [
+        "Check seasonal spring flowering in distinct patches with soil showing through the vegetation.",
+        "Compare shrub height, visible sandy ground and the used road shoulder."
+      ],
+      "evidence_gaps": [
+        "The coordinates identify the mapped Plankiesbaai sector of Postberg. The original Uitkyk road camera and its bearing are unresolved.",
+        "The 2015 photographs show regional flowering. Local flower abundance, rainfall history and individual taxa remain uncertain."
+      ]
+    },
+    {
+      "id": "ca-grasslands-frenchman-butte",
+      "name": "Grasslands National Park, Frenchman Valley and 70 Mile Butte",
+      "continent": "North America",
+      "stratum": "Autumn northern mixed-grass prairie with grazed ground and exposed glacial valley slopes",
+      "latitude": 49.2006655747,
+      "longitude": -107.664582689,
+      "partition": "development",
+      "capture": "development/grasslands.json",
+      "views": [
+        "Grasslands-ButteTrail",
+        "Grasslands-FrenchmanPrairie"
+      ],
+      "reference_photos": [
+        {
+          "date": "2009-10-08",
+          "url": "https://commons.wikimedia.org/wiki/File:Frenchman_River_Valley.jpeg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/3d/Frenchman_River_Valley.jpeg",
+          "sha256": "9a99b02e6e9ddcbf3b614a06b378d90dc3e9c18d26624c5c6489f51726f15861",
+          "author": "Caitlin Mroz",
+          "license": "Public domain",
+          "use": "Compare autumn grass, cut coulees, low riparian cover and the sparsity of trees in the valley."
+        }
+      ],
+      "habitat_references": [
+        "https://parks.canada.ca/pn-np/sk/grasslands/activ/experiences/randonee-hiking/70_mile",
+        "https://www.parcs.canada.ca/pn-np/sk/grasslands/nature/environnement-environment/habitats"
+      ],
+      "checks": [
+        "Compare the open autumn prairie and low valley cover at walking and landscape scales.",
+        "Check the trail against the grass shoulder and resolve the ground contact over a short walk."
+      ],
+      "evidence_gaps": [
+        "The Parks Canada trailhead and the fitted vector path locate the virtual cameras. The photograph's exact camera and hour are unreported.",
+        "The valley photograph supports regional structure. Grazing intensity, plant identities, water levels and the historic river bed are unresolved."
+      ],
+      "walk": "Grasslands-ButteWalk"
+    },
+    {
+      "id": "no-gjende-gjendesheim-shallows",
+      "name": "Gjende, Gjendesheim and the Besseggen approach",
+      "continent": "Europe",
+      "stratum": "Glacier-fed alpine lake with exposed slopes, low cover above treeline and shallow rocky margins",
+      "latitude": 61.49494,
+      "longitude": 8.8088,
+      "partition": "development",
+      "capture": "development/gjende.json",
+      "views": [
+        "Gjende-BesseggenApproach",
+        "Gjende-EastLake",
+        "Gjende-EastShallowsAbove",
+        "Gjende-EastShallowsBelow"
+      ],
+      "reference_photos": [
+        {
+          "date": "2012-08-30",
+          "url": "https://commons.wikimedia.org/wiki/File:Gjende_from_Gjendesheim.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/Gjende_from_Gjendesheim.jpg/3840px-Gjende_from_Gjendesheim.jpg",
+          "sha256": "71acfc22e3aa953dcf7222bf8f7c1217fc7022e5a53403b1c74d41ab5c5eaf3c",
+          "author": "Xauxa (Håkan Svensson)",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare the east-end lake profile, exposed shoreline stones and lake appearance."
+        },
+        {
+          "date": "2012-08-29",
+          "url": "https://commons.wikimedia.org/wiki/File:Gjende_Gjendesheim01.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/Gjende_Gjendesheim01.jpg/3840px-Gjende_Gjendesheim01.jpg",
+          "sha256": "5c38ab249e830ccba3e85dae2ba168a716cff7b09d289a77c0d585f035567b82",
+          "author": "Xauxa (Håkan Svensson)",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": 61.496902,
+            "longitude": 8.814383
+          },
+          "use": "Compare the relief, vegetation limits and the water-to-land contact from Besseggen."
+        }
+      ],
+      "habitat_references": [
+        "https://www.nve.no/vann-og-vassdrag/vassdragsforvaltning/verneplan-for-vassdrag/innlandet/002-8-sjoa/",
+        "https://www.miljodirektoratet.no/globalassets/publikasjoner/m925/m925.pdf#page=2"
+      ],
+      "checks": [
+        "Compare the fitted highland path, low slope cover, exposed rock and the transition down to water.",
+        "Inspect the same modeled shallows above and below the lake surface, including bed visibility and suspended sediment appearance."
+      ],
+      "evidence_gaps": [
+        "The high view uses the photographed sector and the fitted path. The shore viewing angle and time are inferred.",
+        "NVE gives a nominal lake elevation of 984 m. The two diagnostic cameras use the fitted lake. Historical level, shallow-bed survey and optical measurements are unresolved."
+      ],
+      "walk": "Gjende-BesseggenWalk"
+    },
+    {
+      "id": "id-baluran-bekol-savanna",
+      "name": "Baluran National Park, Bekol Savanna",
+      "continent": "Asia",
+      "stratum": "Seasonally dry East Java grass savanna with scattered woody cover and a managed cover boundary",
+      "latitude": -7.84107,
+      "longitude": 114.4367,
+      "partition": "development",
+      "capture": "development/baluran.json",
+      "views": [
+        "Baluran-BekolVerge",
+        "Baluran-BekolGrassland"
+      ],
+      "reference_photos": [
+        {
+          "date": "2019-06-09",
+          "url": "https://commons.wikimedia.org/wiki/File:Savana_Bekol_Taman_Nasional_Baluran.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Savana_Bekol_Taman_Nasional_Baluran.jpg/3840px-Savana_Bekol_Taman_Nasional_Baluran.jpg",
+          "sha256": "9a26fc0e80e0d00b410ccafa4781d4f8261bcbc55a214bba5382c82fd3b77247",
+          "author": "Muhammad Farhan Atmawinanda",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the early dry-season grass, light exposed ground and Mount Baluran behind the open stand."
+        }
+      ],
+      "habitat_references": [
+        "https://www.jstage.jst.go.jp/article/tropics/20/2/20_45/_pdf/-char/en",
+        "https://journal.ipb.ac.id/jsilvik/article/view/41841"
+      ],
+      "checks": [
+        "Compare the grass height and extent of open savanna near the access road and at eye level in the grassland.",
+        "Check the transition from open grass to woody patches and the sparse cover against the volcanic skyline."
+      ],
+      "evidence_gaps": [
+        "The author identifies Bekol and Mount Baluran. The camera station is inferred from the mapped viewpoint, and the photograph bytes are the pinned Wikimedia rendition.",
+        "Plot studies distinguish open grass from denser thorny acacia stands. The 2019 individual plants and recent management footprint are unresolved."
+      ]
+    },
+    {
+      "id": "au-coorong-parnka-point",
+      "name": "Coorong, Parnka Point lagoon margin",
+      "continent": "Oceania",
+      "stratum": "Shallow saline lagoon narrows with low coastal scrub, exposed margins and episodic aquatic cover",
+      "latitude": -35.9006,
+      "longitude": 139.39655,
+      "partition": "development",
+      "capture": "development/coorong.json",
+      "views": [
+        "Coorong-ParnkaSunset",
+        "Coorong-ParnkaSaltMargin",
+        "Coorong-ParnkaShallowsAbove",
+        "Coorong-ParnkaShallowsBelow"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-09-26",
+          "url": "https://commons.wikimedia.org/wiki/File:Parnka_Point%2C_Coorong_National_Park_-_Sunset_01.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Parnka_Point%2C_Coorong_National_Park_-_Sunset_01.jpg/3840px-Parnka_Point%2C_Coorong_National_Park_-_Sunset_01.jpg",
+          "sha256": "d5c8753fe98b3b3971da91521353f1053ff6d2ff7c82f03fea1dbf1abbe3875f",
+          "author": "Briggsy66",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -35.888139,
+            "longitude": 139.4005
+          },
+          "use": "Compare low shoreline silhouette, calm water and sunset reflection at the published geotag."
+        },
+        {
+          "date": "2015-09-26",
+          "url": "https://commons.wikimedia.org/wiki/File:Parnka_Point%2C_Coorong_National_Park_-_Sunset_03.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e9/Parnka_Point%2C_Coorong_National_Park_-_Sunset_03.jpg/3840px-Parnka_Point%2C_Coorong_National_Park_-_Sunset_03.jpg",
+          "sha256": "81cc2cd7ed923c80236dfe762f88160d33680b1dc3bcf2980a816d318e49a715",
+          "author": "Briggsy66",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -35.888139,
+            "longitude": 139.4005
+          },
+          "use": "Compare the lagoon surface and the shore silhouette in the same evening series."
+        }
+      ],
+      "habitat_references": [
+        "https://www.parks.sa.gov.au/parks/coorong-national-park",
+        "https://data.environment.sa.gov.au/Content/Publications/CLLMM_220_ECD%20for%20Ruppia%20Tuberosa_2015.pdf#page=2"
+      ],
+      "checks": [
+        "Compare the low opposite bank, open water and scrub at the photo station and exposed salt margin.",
+        "Inspect the fitted shallow lagoon edge above and below water. Check low aquatic cover only against site-specific evidence when available."
+      ],
+      "evidence_gaps": [
+        "The photograph date follows the EXIF timestamp. The public description labels the series October. The camera bearing is inferred.",
+        "The daylight pair samples a separate modeled shallow bed near Parnka Point. Historical salinity, water level, sediment, optics and local Ruppia occupancy are unresolved."
+      ]
+    },
+    {
+      "id": "co-tatacoa-el-cuzco",
+      "name": "Tatacoa, El Cuzco red gullies",
+      "continent": "South America",
+      "stratum": "Tropical dry forest opening with incised clay-rich sediments, scattered scrub and bare gully faces",
+      "latitude": 3.23283,
+      "longitude": -75.17116,
+      "partition": "development",
+      "capture": "development/tatacoa.json",
+      "views": [
+        "Tatacoa-CuscoTrail",
+        "Tatacoa-RedGullies"
+      ],
+      "reference_photos": [
+        {
+          "date": "2014-04-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Tatacoa_Desert.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/Tatacoa_Desert.jpg/3840px-Tatacoa_Desert.jpg",
+          "sha256": "c079c7f7cf9eaa67427e3ec7e326df54e3f2ee9a761f66aa7cb32acf148f1708",
+          "author": "Ricardo Gonzalez Arango",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the reddish eroded gully forms, exposed soil and the sparse plants in drainage pockets."
+        },
+        {
+          "date": "2018-12-27",
+          "url": "https://commons.wikimedia.org/wiki/File:Paisaje_del_Desierto_de_La_Tatacoa_en_el_Huila_Colombia.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/Paisaje_del_Desierto_de_La_Tatacoa_en_el_Huila_Colombia.jpg/3840px-Paisaje_del_Desierto_de_La_Tatacoa_en_el_Huila_Colombia.jpg",
+          "sha256": "0e6c3fab7a40d1a60684f2d231827cfe8fd01ff1608919873aa5401e1c27f556",
+          "author": "CesarRincon",
+          "license": "CC0 1.0",
+          "use": "Compare sparse dry scrub and the scale of the exposed sediment forms at landscape distance."
+        }
+      ],
+      "habitat_references": [
+        "https://www.cam.gov.co/media/filer_public/f8/fa/f8fa3418-e944-49c6-8101-cf277f0c543b/pma_drmi_tatacoa.pdf#page=28",
+        "https://huila.travel/public/inventario/40"
+      ],
+      "checks": [
+        "Compare narrow clay gullies, bare slopes and the shrub cover in their pockets.",
+        "Check the fitted trail and landscape views separately, with continuity of the open edge over a short walk."
+      ],
+      "evidence_gaps": [
+        "The cameras use the mapped red-sector lookout and a fitted path. The two photo stations and exact lenses are unresolved.",
+        "The terrain snapshot supplies broad relief. Individual clay fins, fine erosion, soil moisture and plant identities need local evidence."
+      ],
+      "walk": "Tatacoa-CuscoWalk"
     }
   ]
 }

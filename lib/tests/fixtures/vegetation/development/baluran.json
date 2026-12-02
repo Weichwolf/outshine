@@ -1,0 +1,35 @@
+{
+  "seed": 2226,
+  "utc": "2019-06-09T03:30:03Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "baluran-sources.json",
+  "places": [
+    {
+      "id": "Baluran-BekolVerge",
+      "latitude": -7.84107,
+      "longitude": 114.4367,
+      "heading_deg": 249,
+      "pitch_deg": -8,
+      "offset_east_north_m": [
+        -19.697,
+        20.918
+      ]
+    },
+    {
+      "id": "Baluran-BekolGrassland",
+      "latitude": -7.84107,
+      "longitude": 114.4367,
+      "heading_deg": 252,
+      "pitch_deg": -5,
+      "support": "grass",
+      "eye_height_m": 1.35,
+      "offset_east_north_m": [
+        -15,
+        0
+      ]
+    }
+  ]
+}

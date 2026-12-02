@@ -7,6 +7,32 @@ photographic references and habitat checks. Use the Python image driver with
 record cases where that URL serves a smaller rendition. Its `camera` records
 the photographer's pose where available.
 
+Postberg, the Frenchman River valley, Gjende, Bekol, Parnka Point and El
+Cuzco add six development sites. The ground cameras compare spring flower
+cover, autumn prairie, sparse late-summer alpine cover, seasonal savanna,
+saline lagoon edges and exposed clay-rich gullies. The Frenchman, Besseggen
+and El Cuzco paths each have a fitted 7.2 m walk. The Frenchman route uses
+the solved sidewalk support for the mapped footway.
+
+The Gjende and Parnka Point water pairs each share a horizontal position
+and aim at one modeled bed patch. The diagnostic targets lie about 7.0 m
+and 0.81 m below the fitted surfaces respectively. The Norwegian Water
+Resources and Energy Directorate reports a nominal Gjende level of 984 m.
+The Coorong monitoring describes shallow-water habitat for *Ruppia tuberosa*.
+The historical water levels, local bed surveys and optical measurements for
+the paired cameras remain unresolved.
+[Gjende watershed](https://www.nve.no/vann-og-vassdrag/vassdragsforvaltning/verneplan-for-vassdrag/innlandet/002-8-sjoa/) ·
+[Coorong *Ruppia* monitoring](https://data.environment.sa.gov.au/Content/Publications/CLLMM_220_ECD%20for%20Ruppia%20Tuberosa_2015.pdf#page=2)
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site za-postberg-plankiesbaai-spring --site ca-grasslands-frenchman-butte \
+  --site no-gjende-gjendesheim-shallows --site id-baluran-bekol-savanna \
+  --site au-coorong-parnka-point --site co-tatacoa-el-cuzco \
+  --check-pins lib/tests/fixtures/vegetation/atlas-open-landscapes-pins.json \
+  --output build/vegetation-atlas/open-landscapes
+```
+
 Aokigahara, Bako, the Transpantaneira and Pedra Furada add humid lava
 woodland, an intertidal mangrove edge, a seasonally flooded plain and dry
 Caatinga on sandstone. The Aokigahara, Bako and Pedra Furada walks use
