@@ -380,6 +380,16 @@ active travel surfaces constrain the relevant growth forms even when
 regional data is missing. Check these defaults at the same camera positions
 with and without regional inputs.
 
+On mapped open grass, sample a common world-space field for grass coverage
+and the fraction of standing dry blades. Use the same fractions for near
+geometry and the filtered mixture of soil and grass reflectance. Phase the
+temperate grassland default by hemisphere. Use regional green-up and drying
+calendars where evidence supports them, including monsoon-driven grass curing.
+Surveys and specialised habitat recipes retain their precedence. The
+calendar gives an expected seasonal state. Local rain, grazing and disturbance
+can shift the realised timing and cover.
+[Seasonal open grass references](../README.md#starting-points)
+
 Seat the outer vertices of a moss mat below the sampled support. Vary both
 the shape of the colony and the width of its living fringe. Use the same
 fringe to taper thickness and expose the litter or bark below. Bound the

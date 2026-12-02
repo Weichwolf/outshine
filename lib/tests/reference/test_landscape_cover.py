@@ -6,7 +6,16 @@ import numpy as np
 from outshine.terrain.quartzite import BALDIM_SOURCE, QUARTZITE_UNITS, quartzite_cover
 from outshine.vegetation import cerrado, fynbos
 from outshine.vegetation.chenopod_shrubland import ANNUAL_SALTBUSH
-from outshine.vegetation.landscape_cover import landscape_cover, paramo_ground_detail
+from outshine.vegetation.grass_season import (
+    EASTERN_JAVA_BALI_RAIN_FORESTS,
+    NORTHERN_SHORTGRASS_PRAIRIE,
+    seasonal_straw,
+)
+from outshine.vegetation.landscape_cover import (
+    landscape_cover,
+    paramo_ground_detail,
+    seasonal_grass_landscape,
+)
 from outshine.vegetation.open_cover import RegionalOpenCover
 from shapely.geometry import LineString, box
 
@@ -60,6 +69,44 @@ def sample_pixel(product, xy):
 
 
 class LandscapeCoverTest(unittest.TestCase):
+    def test_open_grass_cures_in_local_dry_or_autumn_season(self):
+        def straw(latitude, region, biome, month, day):
+            habitat = SimpleNamespace(ecoregion_id=region, biome_id=biome)
+            return seasonal_straw(latitude, datetime(2025, month, day, tzinfo=UTC), habitat)
+
+        self.assertGreater(straw(49, NORTHERN_SHORTGRASS_PRAIRIE, 8, 10, 8), 0.85)
+        self.assertLess(straw(49, NORTHERN_SHORTGRASS_PRAIRIE, 8, 7, 1), 0.25)
+        self.assertGreater(straw(-8, EASTERN_JAVA_BALI_RAIN_FORESTS, 1, 6, 9), 0.85)
+        self.assertLess(straw(-8, EASTERN_JAVA_BALI_RAIN_FORESTS, 1, 1, 20), 0.25)
+        self.assertAlmostEqual(
+            straw(-8, EASTERN_JAVA_BALI_RAIN_FORESTS, 1, 12, 31),
+            straw(-8, EASTERN_JAVA_BALI_RAIN_FORESTS, 1, 1, 1),
+        )
+        self.assertGreater(straw(-44, 0, 8, 5, 1), straw(-44, 0, 8, 1, 1))
+        self.assertIsNone(straw(4, 0, 1, 10, 8))
+
+    def test_filtered_grass_shares_world_coordinates_and_leaves_other_cover_clear(self):
+        def render(shift, straw):
+            cover = fixture_cover(shift)
+            cover.atlas.evidence_windows = lambda bounds, field: cover.atlas.community_windows(bounds)
+            return seasonal_grass_landscape(cover, 2226, straw)
+
+        shift = np.array([16, -28])
+        dry = render(np.zeros(2), 0.94)
+        green = render(np.zeros(2), 0.18)
+        shifted = render(shift, 0.94)
+        for a, b, c in ((dry, green, shifted), (dry.detail, green.detail, shifted.detail)):
+            point = (73.2, 43.4)
+            first, second = sample_pixel(a, point), sample_pixel(b, point)
+            self.assertGreater(first[3], 200)
+            self.assertEqual(first[3], second[3])
+            self.assertGreater(int(first[0]) - int(first[1]), int(second[0]) - int(second[1]))
+            np.testing.assert_array_equal(first, sample_pixel(c, point - shift))
+            np.testing.assert_array_equal(sample_pixel(a, (-35, 38)), 0)
+        np.testing.assert_array_equal(sample_pixel(dry, (100, 286)), 0)
+        self.assertNotIn("road", dry.materials)
+        self.assertNotIn("regional wood", dry.materials)
+
     def test_fynbos_cover_resolves_habitat_without_occupying_rock_and_trail(self):
         source = SimpleNamespace(
             lon=LONGITUDE, lat=LATITUDE, metres=METRES,

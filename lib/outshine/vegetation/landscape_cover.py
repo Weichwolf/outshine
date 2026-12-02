@@ -36,6 +36,7 @@ from outshine.vegetation.eurasian_steppe import (
     grass_fraction,
     sward_fraction,
 )
+from outshine.vegetation.grass_season import STRAW_BLADES, sward_fields
 from outshine.vegetation.japanese_open_ground import open_ground_colour
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
@@ -221,6 +222,53 @@ def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=(), wet_banks=No
         colour * (255 * weight.ravel()[picked, None])
     )
     return LandscapeCover(pixels, transform)
+
+
+def seasonal_grass_landscape(cover, seed, straw):
+    coarse = seasonal_grass_raster(cover, seed, straw, LANDSCAPE_REACH_M, CELLS_PER_DEGREE)
+    if coarse is None:
+        return None
+    fine = seasonal_grass_raster(cover, seed, straw, 142, 120_000)
+    return LandscapeCover(
+        *coarse, frozenset(("grass", "ground", "distant terrain")),
+        CoverDetail(*fine, (90, 130)) if fine is not None else None,
+    )
+
+
+def seasonal_grass_raster(cover, seed, straw, reach_m, resolution):
+    window = raster_window(
+        cover, "worldcover", reach_m=reach_m, cells_per_degree=resolution
+    )
+    if window is None:
+        return None
+    points, pitch, transform = window
+    shape = points.shape[:2]
+    if min(shape) < 3:
+        return None
+    xy = points.reshape(-1, 2)
+    land, _ = cover.land_cells(xy, include_wood=True, include_wetland=True)
+    eligible = land == 30
+    if not eligible.any():
+        return None
+    border = distance_transform_edt(
+        np.pad(eligible.reshape(shape), 1), sampling=pitch[::-1]
+    )[1:-1, 1:-1]
+    weight = smooth_ramp(border, 0, 2.8 * max(pitch))
+    weight[[0, -1], :] = 0
+    weight[:, [0, -1]] = 0
+    selected = weight.ravel() > 0
+    fraction, dry = sward_fields(cover.source, xy[selected], seed, straw)
+    green = np.asarray(SURFACES["grass blades"][0])
+    litter = np.asarray(SURFACES[STRAW_BLADES][0])
+    soil = np.asarray(SURFACES["ground"][0])
+    leaf = green + dry[:, None] * (litter - green)
+    colour = soil + fraction[:, None] * (leaf - soil)
+    alpha = weight.ravel()[selected]
+    pixels = np.zeros((*shape, 4), dtype=np.uint8)
+    pixels.reshape(-1, 4)[selected] = np.rint(
+        255 * np.column_stack((colour * alpha[:, None], alpha))
+    )
+    return pixels, transform
 
 
 def fynbos_landscape(cover, seed):
