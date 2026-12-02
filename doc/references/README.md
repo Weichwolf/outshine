@@ -373,6 +373,36 @@ Code, surface assets and training datasets follow separate decisions.
   und Ufergesellschaften für #2359.
   [Pott et al., 2011](https://doi.org/10.1590/S1519-69842011000200004)
 
+- **Lava forest and tidal mangrove references**. Yamanashi documents
+  Aokigahara's lava substrate and humid conditions for bryophytes. The
+  Fugaku photos serve as references for root contacts and moss on the
+  lava surface. Forest plots provide canopy composition and a range of
+  stand structure for hinoki cypress and Japanese hemlock.
+  Sarawak documents tidal access at Bako. Budeng's Telok Assam samples
+  constrain native mangrove selection. The photos support cover and
+  route clearance checks. Tide, underwater clarity and bed relief need
+  separate evidence.
+  [Yamanashi, Aokigahara forest](https://www.yamanashi-kankou.jp/english/recover/aokigahara-forest.html) ·
+  [Japan Tourism Agency, Fugaku](https://www.mlit.go.jp/tagengo-db/en/R1-00157.html) ·
+  [Moriwaki et al., stand structure](https://www.mfri.pref.yamanashi.jp/mfr/pdf/no16/2022-p1-40.pdf) ·
+  [Ohtsuka et al., forest plot](https://doi.org/10.15031/vegsci.25.95) ·
+  [Sarawak Tourism Board, Bako](https://www.sarawaktourism.com/web/things-to-do/thing-view/nature/national-parks-wildlife-reserves/bako-national-park) ·
+  [Budeng, Bako mangrove plots](https://researchonline.jcu.edu.au/39930/1/39930-budeng-2014-thesis.pdf#page=146)
+
+- **Floodplain grass and Caatinga rock contacts**. Pozer and Nogueira
+  measured vegetation responses to seasonal flooding and grazing in the
+  northern Pantanal. Their sampling supports seasonal cover checks
+  alongside the roadside photo. Historical stage at the camera remains
+  unresolved. The Geological Survey of Brazil locates and describes the
+  Pedra Furada sandstone arch. ICMBio describes the Caatinga cover and
+  the trail approaches. Use those sources for escarpment scale and the
+  contrast between woody cover and bare rock. Local shrub density and
+  the geometry of the arch opening require finer evidence.
+  [Pozer and Nogueira, 2004, CC BY-NC 4.0](vegetation/botany/2004-pozer-nogueira-pantanal-flooded-pastures.pdf) ·
+  [Publication](https://www.scielo.br/j/bjb/a/gSn79vdssXs3thBSRXgx6sk/?lang=en) ·
+  [SGB, Pedra Furada](https://rigeo.sgb.gov.br/bitstream/doc/23924/1/relatorio_serra_da_capivara_pi.pdf#page=39) ·
+  [ICMBio, Serra da Capivara](https://www.gov.br/icmbio/pt-br/assuntos/unidade-de-conservacao/unidades-de-biomas/caatinga/lista-de-ucs/parna-da-serra-da-capivara/informacoes-sobre-visitacao-2013-parna-da-serra-da-capivara)
+
 - **Saisonale Überflutung der Marisma von Doñana**. Die Estación
   Biológica de Doñana dokumentiert den Überflutungsverlauf 2025 mit
   Satellitenbildern. Der offene Hidromet-Katalog verortet Pegelstationen

@@ -1,0 +1,41 @@
+{
+  "seed": 2083,
+  "utc": "2019-05-24T02:00:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "aokigahara-sources.json",
+  "places": [
+    {
+      "id": "Aokigahara-WindCaveTrail",
+      "latitude": 35.4775338955,
+      "longitude": 138.6571301314,
+      "heading_deg": 44,
+      "pitch_deg": -8,
+      "support": "unpaved path",
+      "offset_east_north_m": [
+        93.707,
+        93.42
+      ]
+    },
+    {
+      "id": "Aokigahara-LavaForest",
+      "latitude": 35.4775338955,
+      "longitude": 138.6571301314,
+      "heading_deg": 220,
+      "pitch_deg": -13,
+      "support": "forest floor"
+    }
+  ],
+  "walks": {
+    "Aokigahara-WindCaveWalk": {
+      "origin": "Aokigahara-WindCaveTrail",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

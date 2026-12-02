@@ -1,0 +1,32 @@
+{
+  "seed": 2083,
+  "utc": "2016-06-17T18:17:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "pantanal-sources.json",
+  "places": [
+    {
+      "id": "Pantanal-PoconeFloodplain",
+      "latitude": -16.417273,
+      "longitude": -56.670656,
+      "heading_deg": 265,
+      "pitch_deg": -4,
+      "support": "ground",
+      "vertical_fov_deg": 42
+    },
+    {
+      "id": "Pantanal-TranspantaneiraVerge",
+      "latitude": -16.417273,
+      "longitude": -56.670656,
+      "heading_deg": 355,
+      "pitch_deg": -8,
+      "support": "unpaved road",
+      "offset_east_north_m": [
+        30.755,
+        1.105
+      ]
+    }
+  ]
+}

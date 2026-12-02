@@ -1,0 +1,53 @@
+{
+  "seed": 2083,
+  "utc": "2014-09-30T03:33:00Z",
+  "weather": "overcast",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "bako-sources.json",
+  "places": [
+    {
+      "id": "Bako-TelokAssamApproach",
+      "latitude": 1.719702,
+      "longitude": 110.446157,
+      "heading_deg": 310,
+      "pitch_deg": -7,
+      "support": "sidewalk",
+      "offset_east_north_m": [
+        72.488,
+        -34.905
+      ]
+    },
+    {
+      "id": "Bako-TelokAssamBridge",
+      "latitude": 1.719702,
+      "longitude": 110.446157,
+      "heading_deg": 43,
+      "pitch_deg": -9,
+      "support": "sidewalk",
+      "offset_east_north_m": [
+        79.214,
+        -11.017
+      ]
+    },
+    {
+      "id": "Bako-TelokAssamFringe",
+      "latitude": 1.719702,
+      "longitude": 110.446157,
+      "heading_deg": 340,
+      "pitch_deg": -6,
+      "support": "ground"
+    }
+  ],
+  "walks": {
+    "Bako-ApproachWalk": {
+      "origin": "Bako-TelokAssamApproach",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}
