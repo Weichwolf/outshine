@@ -12,7 +12,8 @@
       "latitude": -42.114523,
       "longitude": 171.326272,
       "heading_deg": 192,
-      "pitch_deg": -11
+      "pitch_deg": -11,
+      "offset_east_north_m": [5, 40]
     }
   ],
   "comparison_views": [

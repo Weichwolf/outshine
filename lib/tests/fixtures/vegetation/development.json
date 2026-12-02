@@ -6211,7 +6211,8 @@
         }
       ],
       "habitat_references": [
-        "https://www.unesco.org/en/mab/jozani-chwaka-bay"
+        "https://www.unesco.org/en/mab/jozani-chwaka-bay",
+        "https://documents1.worldbank.org/curated/en/099052824111036693/pdf/P1695611b9d2090a18e111b266a10ec142.pdf#page=32"
       ],
       "checks": [
         "Resolve roots at the mud and water contact along the narrow creek.",
@@ -6395,7 +6396,7 @@
         "Compare the cliff-to-water contact and keep the exposed rock ledges distinct from vegetated caps."
       ],
       "evidence_gaps": [
-        "The source location is geotagged. The southward look follows the visible coast. Camera pitch and the cropped field of view are inferred.",
+        "The geotag resolves over water on the coarse model. The diagnostic uses a mapped footway 40 m north of the geotag and faces south along the coast. Camera pitch and the cropped field of view are inferred.",
         "The terrain coverage gives a shoreline baseline. Sub-metre channels, swash stage and the period of blowhole activity remain unresolved."
       ]
     },
