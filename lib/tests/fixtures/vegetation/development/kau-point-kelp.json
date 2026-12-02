@@ -1,0 +1,154 @@
+{
+  "seed": 2083,
+  "utc": "2022-04-02T01:00:00Z",
+  "weather": "overcast",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "places": [
+    {
+      "latitude": -41.289075659,
+      "longitude": 174.834492188,
+      "heading_deg": 213,
+      "id": "Kau-Point-Kelp-Above",
+      "pitch_deg": -22,
+      "water_eye_offset_m": 0.85,
+      "coastal_survey": "kau-point-reef"
+    },
+    {
+      "latitude": -41.289075659,
+      "longitude": 174.834492188,
+      "heading_deg": 213,
+      "id": "Kau-Point-Kelp-Below",
+      "pitch_deg": -11,
+      "water_eye_offset_m": -1.05,
+      "exposure_ev": 0.45,
+      "coastal_survey": "kau-point-reef"
+    }
+  ],
+  "source_pins": "kau-point-kelp-sources.json",
+  "coastal_surveys": {
+    "kau-point-reef": {
+      "water_class": "ocean",
+      "source_id": "7429145225669216938",
+      "vertical_datum": "NZVD2016",
+      "water_level_m": -0.089,
+      "gauge": "NIWA Table 2-5, observed 2013–2022 Wellington mean sea level. The tide during the April 2022 dives is unresolved.",
+      "bed": {
+        "url": "https://nz-coastal.s3.ap-southeast-2.amazonaws.com/wellington/wellington-harbour-port-nicholson_2025-2026/dem_2m/2193/BQ31.tiff",
+        "crs": 2193,
+        "window": [
+          10506,
+          7080,
+          420,
+          420
+        ],
+        "transform": [
+          2.0,
+          0.0,
+          1753012.0,
+          0.0,
+          -2.0,
+          5427840.0
+        ],
+        "sha256": "e176fd1a2261dc0c215454e9494bb5009a9a152dd7f21fff2b6f507355bc9f1b",
+        "vertical_datum": "NZVD2016",
+        "reference": "LINZ 2 m coastal elevation, Wellington Harbour / Port Nicholson 2025–2026, tile BQ31. CC BY 4.0. The native window retains missing soundings."
+      },
+      "substrate": {
+        "geojson": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "properties": {
+                "substrate": "rocky reef"
+              },
+              "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                  [
+                    [
+                      174.834201422,
+                      -41.288927171
+                    ],
+                    [
+                      174.83426951,
+                      -41.288799986
+                    ],
+                    [
+                      174.834447801,
+                      -41.288770122
+                    ],
+                    [
+                      174.834651983,
+                      -41.288811903
+                    ],
+                    [
+                      174.834798754,
+                      -41.288935664
+                    ],
+                    [
+                      174.834828431,
+                      -41.289142356
+                    ],
+                    [
+                      174.834760343,
+                      -41.289269542
+                    ],
+                    [
+                      174.834547755,
+                      -41.289353995
+                    ],
+                    [
+                      174.834271699,
+                      -41.289304353
+                    ],
+                    [
+                      174.834161747,
+                      -41.289216033
+                    ],
+                    [
+                      174.834201422,
+                      -41.288927171
+                    ]
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        "class_field": "substrate",
+        "rock_classes": {
+          "rocky reef": 1
+        },
+        "reference": "Approximate working zone around the shallow rocky April transect photographed by Project Baseline Wellington. Position is estimated by aligning exposed bedrock on the report map to the georeferenced shore image. The polygon only describes the working extent for the substrate test. Kelp cover and neighboring sediment classes remain unresolved.",
+        "registration_url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer"
+      },
+      "secchi_depth_m": 5,
+      "clarity_reference": "Authored coastal visibility for the paired experiment. The 2022 dive photographs do not provide measured optical coefficients.",
+      "kelp": {
+        "taxon": "Macrocystis pyrifera",
+        "placement": "habitat",
+        "depth_m": [
+          1.2,
+          6.0
+        ],
+        "holdfasts_per_m2": 0.32,
+        "reference": "Test a shallow candidate in the observed Kau Point depth range (approximately 1.6–3 m during the April transect), with fertile Macrocystis observed at 1–3 m at low tide at nearby Scorching Bay. The 1.2 m and 6 m bounds are authored and the candidate density is transferred from the Actaeon development comparison.",
+        "growth": {
+          "surface_fronds": [
+            1,
+            3,
+            5
+          ],
+          "longest_surface_frond_m": [
+            0.65,
+            2.3
+          ],
+          "reference": "Authored shorter floating fronds for the shallow comparison. Southern New Zealand samples (10.1111/jpy.13190) provide regional context on whole-frond length. The local frond length and count distributions are unresolved."
+        }
+      }
+    }
+  }
+}

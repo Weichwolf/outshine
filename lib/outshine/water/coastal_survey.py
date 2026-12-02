@@ -247,9 +247,12 @@ class CoastalSurvey:
         if recipe is None:
             return None
         if "rock_classes" in recipe:
+            document = recipe.get("geojson")
+            if document is None:
+                document = json.loads(pinned_snapshot(recipe, self.cache))
             return MappedCover(
                 self.source,
-                json.loads(pinned_snapshot(recipe, self.cache)),
+                document,
                 recipe["class_field"],
                 recipe["rock_classes"],
             )

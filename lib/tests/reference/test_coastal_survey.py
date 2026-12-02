@@ -171,6 +171,29 @@ class CoastalSurveyTest(TestCase):
         )
         self.assertAlmostEqual(grid.sample(source, points)[0], 0.4, places=6)
 
+    def test_local_substrate_polygon_shares_attachment_and_material_coverage(self):
+        source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 1000.0))
+        reef = shapely.box(-0.01, -0.01, 0.01, 0.01)
+        survey = CoastalSurvey(source, {
+            "vertical_datum": "NAVD88",
+            "water_level_m": 0,
+            "water_class": "ocean",
+            "source_id": 42,
+            "substrate": {
+                "geojson": {"features": [
+                    {"geometry": mapping(reef), "properties": {"substrate": "reef"}}
+                ]},
+                "class_field": "substrate",
+                "rock_classes": {"reef": 1},
+            },
+        }, None)
+        probes = np.array([[0, 0], [9, 0], [11, 0]])
+        substrate = survey.substrate
+        np.testing.assert_array_equal(
+            substrate.sample(source, probes, attachment=True), [1, 1, 0]
+        )
+        np.testing.assert_allclose(substrate.sample(source, probes), [1, 0.352, 0])
+
     def test_global_raster_fades_depth_in_metres(self):
         from rasterio.transform import from_origin
 
